@@ -74,6 +74,13 @@ struct LearnArticleTests {
 	}
 }
 
+struct ProblemReportTests {
+	@Test func aReportOpensTheProjectsIssuesPage() {
+		#expect(ProblemReport.title == "Report a Problem…")
+		#expect(ProblemReport.page?.absoluteString == "https://github.com/hiteacheryouare/veritas/issues")
+	}
+}
+
 struct OnboardingCopyTests {
 	private static let lines: [String] = [
 		OnboardingWords.Hello.title, OnboardingWords.Hello.line, OnboardingWords.Hello.start,

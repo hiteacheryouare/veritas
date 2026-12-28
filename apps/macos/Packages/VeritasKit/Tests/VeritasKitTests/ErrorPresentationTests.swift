@@ -86,7 +86,7 @@ struct ErrorPresentationTests {
 		let presentation = ErrorPresentation(FfiError.Internal(message: "the core hit a bug: index out of bounds"))
 		#expect(presentation == .alert(ErrorAlert(
 			title: "We ran into a bug",
-			message: "We can't tell whether your last change was saved, so check it before you carry on. Copy the details to include them in a bug report.",
+			message: "We can't tell whether your last change was saved, so check it before you carry on. You can report the bug from Help › Report a Problem… and paste in the details. Reports there are public, and the details can include names or amounts from your budget.",
 			details: "the core hit a bug: index out of bounds"
 		)))
 	}
@@ -114,7 +114,7 @@ struct ErrorPresentationTests {
 				Issue.record("\(operation) shows no alert")
 				continue
 			}
-			#expect("\(alert.title): \(alert.message ?? "")" == words + " Copy the details to include them in a bug report.")
+			#expect("\(alert.title): \(alert.message ?? "")" == words + " You can report the bug from Help › Report a Problem… and paste in the details. Reports there are public, and the details can include names or amounts from your budget.")
 			#expect(alert.details == "index out of bounds")
 			guard case .alert(let other) = ErrorPresentation(Unexpected(), during: operation) else {
 				Issue.record("\(operation) shows no alert for another kind of error")

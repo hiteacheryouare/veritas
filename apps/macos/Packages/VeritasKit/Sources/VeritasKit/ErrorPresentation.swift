@@ -146,6 +146,6 @@ public enum ErrorPresentation: Hashable, Sendable {
 		case (_, false?): ("We couldn't make that change", "A bug stopped it before it was saved, so nothing in the budget changed.")
 		case (_, nil): ("We ran into a bug", "We can't tell whether your last change was saved, so check it before you carry on.")
 		}
-		return ErrorAlert(title: title, message: "\(message) Copy the details to include them in a bug report.", details: details)
+		return ErrorAlert(title: title, message: "\(message) You can report the bug from Help › Report a Problem… and paste in the details. Reports there are public, and the details can include names or amounts from your budget.", details: details)
 	}
 }

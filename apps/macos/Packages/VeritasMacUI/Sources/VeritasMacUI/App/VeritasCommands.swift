@@ -234,6 +234,9 @@ struct VeritasCommands: Commands {
 			if let article = LearnArticle.zeroSumBudgeting {
 				Link(LearnArticle.linkTitle, destination: article)
 			}
+			if let issues = ProblemReport.page {
+				Link(ProblemReport.title, destination: issues)
+			}
 		}
 		#if DEBUG
 		CommandMenu("Debug") {
