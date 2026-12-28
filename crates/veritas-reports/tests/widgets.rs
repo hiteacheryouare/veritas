@@ -87,6 +87,31 @@ fn the_cards_that_share_one_read_match_actual_on_a_file_with_leftovers() {
 	net_worth_card_matches_actual(file);
 }
 
+/// A sync clash can leave a transfer payee whose account is deleted. Actual
+/// hides that payee, so its rows are money in and out of the other account.
+#[test]
+fn the_cash_flow_card_counts_a_transfer_with_a_deleted_account_as_actual_does() {
+	let file = edited_fixture(
+		"all-features",
+		"UPDATE accounts SET tombstone = 1 WHERE name IN ('Brokerage', 'Savings');",
+	);
+	let payees_too = edited_fixture(
+		"all-features",
+		"UPDATE accounts SET tombstone = 1 WHERE name IN ('Brokerage', 'Savings');
+		UPDATE payees SET tombstone = 1 WHERE transfer_acct IN (SELECT id FROM accounts WHERE tombstone = 1);",
+	);
+	let file = file.0.to_str().unwrap();
+	let total = |name: &str| {
+		let budget = fixture(name);
+		let all = json!({"timeFrame": {"start": "2020-01", "end": "2026-10", "mode": "static"}});
+		let card = cash_flow_card(&LiveRows::new(&budget), meta(&all).as_ref(), today()).unwrap();
+		(card.income.minor(), card.expense.minor())
+	};
+	assert_eq!(total(file), total(payees_too.0.to_str().unwrap()));
+	assert!(total(file).1 < total("all-features").1);
+	cash_flow_card_matches_actual(file);
+}
+
 #[test]
 fn d73_summary_card_matches_actual() {
 	summary_card_matches_actual("all-features");
