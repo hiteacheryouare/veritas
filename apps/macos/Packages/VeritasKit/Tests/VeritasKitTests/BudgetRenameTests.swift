@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// Rename… on the budget's name in the sidebar: the `.veritas` file moves to
@@ -12,7 +13,7 @@ struct BudgetRenameTests {
 	let documents: URL
 	let library: CoreBudgetLibrary
 	let defaults: UserDefaults
-	let suite = "veritas-rename-tests-\(UUID().uuidString)"
+	let suite = TestDefaults.suite("veritas-rename-tests")
 
 	init() throws {
 		scratch = URL.temporaryDirectory.appending(path: "veritas-rename-\(UUID().uuidString)", directoryHint: .isDirectory)

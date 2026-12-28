@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// Rename… the way a person uses it on a real budget file: next to other
@@ -13,7 +14,7 @@ struct BudgetRenameJourneyTests {
 	let backups: URL
 	let library: CoreBudgetLibrary
 	let defaults: UserDefaults
-	let suite = "veritas-rename-journey-\(UUID().uuidString)"
+	let suite = TestDefaults.suite("veritas-rename-journey")
 
 	init() throws {
 		scratch = URL.temporaryDirectory.appending(path: "veritas-rename-journey-\(UUID().uuidString)", directoryHint: .isDirectory)

@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// Which icon the Dock shows, for every choice, in light and dark, for every
@@ -80,7 +81,7 @@ struct AppIconResolutionTests {
 	}
 
 	@Test func theChoiceAndTheCapToggleAreAppPreferences() throws {
-		let defaults = try #require(UserDefaults(suiteName: "app-icon-\(UUID())"))
+		let defaults = try #require(UserDefaults(suiteName: TestDefaults.suite("app-icon")))
 		#expect(AppIconChoice.stored(defaults) == .standard, "Standard is the default")
 		#expect(AppIconChoice.snowCapIsOn(defaults), "the cap is on unless turned off")
 		defaults.set("pixel", forKey: AppIconChoice.storageKey)

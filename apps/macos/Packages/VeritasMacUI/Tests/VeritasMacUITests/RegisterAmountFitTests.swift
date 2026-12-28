@@ -4,6 +4,7 @@ import Testing
 import VeritasCore
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// A register at 1280 with the sidebar open shows every amount in full, on the
@@ -26,7 +27,7 @@ struct RegisterAmountFitTests {
 
 	@Test(arguments: registers, Sidebar.allCases)
 	func everyAmountShowsInFullAt1280(destination: Destination, sidebar: Sidebar) async throws {
-		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-amount-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let besideWidth = Size.sidebar + 1
@@ -53,7 +54,7 @@ struct RegisterAmountFitTests {
 	}
 
 	@Test func aPageOpenedWithTheRoomAResizeLeftLaysOutAsTheResizedOne() async throws {
-		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-amount-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let destination = Destination.account(id: "checking")
@@ -72,7 +73,7 @@ struct RegisterAmountFitTests {
 
 	/// The smallest window with its sidebar open, where a register has the least room.
 	@Test(arguments: registers) func everyHeadingShowsInFullInTheSmallestWindowWithoutScrollingSideways(destination: Destination) async throws {
-		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-amount-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = await workspace(at: destination, pageOnly: true, width: WorkspaceWindow.minimumSize.width - Size.sidebar - 1, defaults: defaults)
@@ -173,14 +174,15 @@ struct RegisterAmountFitTests {
 
 	/// A very wide drag widens the table past its clip view, which fits the columns
 	/// again while the divider is still held. The drag still lands, held to the room
-	/// that keeps every figure whole.
+	/// that keeps every figure whole. The text columns still split the room in proportion,
+	/// so only a drag far past the window takes the others all the way to their minimums.
 	@Test func aPayeeDragWiderThanTheWindowStopsWhereTheFiguresStillFit() async throws {
 		let (window, table) = try await register(.onBudget)
 		defer { window.close() }
 		let payee = try column(.payee, of: table)
 		let start = payee.width
 		let before = table.columnDragBegan()
-		payee.width += 2000
+		payee.width += 20_000
 		table.fitColumns()
 		window.layoutIfNeeded()
 		table.columnDragEnded(changedFrom: before)
@@ -231,7 +233,7 @@ struct RegisterAmountFitTests {
 	}
 
 	@Test func widthsSurviveARelaunch() async throws {
-		let suite = "veritas-register-widths-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-widths")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let (window, table) = try await register(.all, settings: BookmarkedBudgetSettings(defaults: defaults))

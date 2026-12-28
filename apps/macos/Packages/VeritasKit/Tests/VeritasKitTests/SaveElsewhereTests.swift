@@ -249,6 +249,27 @@ struct SaveElsewhereTests {
 		await model.closeBudget()
 	}
 
+	@MainActor
+	@Test func quittingAsksAboutADeletedBudgetEveryTime() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (model, _, binned) = try await budgetInTheTrash()
+		#expect(await model.agreesToQuit() && !model.isAskingToReplaceDeleted, "the Trash still has it, so nothing is lost")
+		#expect(model.wasInTrash && !model.asksBeforeQuitting, "so a logout isn't called off to ask")
+		try FileManager.default.removeItem(at: binned)
+		await model.retrySave(quietly: true)
+		#expect(!model.wasInTrash && model.asksBeforeQuitting, "the Trash was emptied")
+		for agrees in [false, true, true] {
+			let quitting = Task { await model.agreesToQuit() }
+			await eventually { model.isAskingToReplaceDeleted }
+			#expect(model.isAskingToReplaceDeleted)
+			model.answerReplacingDeleted(agrees)
+			#expect(await quitting.value == agrees)
+			#expect(model.phase == .open && model.trouble?.isDeleted == true, "another window may keep Veritas open")
+		}
+		await model.closeBudget()
+		#expect(!model.asksBeforeQuitting)
+	}
+
 	private static func named(_ name: String) -> NewBudget {
 		NewBudget(
 			name: name, currencyCode: "USD", numberStyle: .commaDot,

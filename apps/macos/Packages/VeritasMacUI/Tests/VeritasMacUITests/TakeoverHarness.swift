@@ -49,14 +49,15 @@ final class TakeoverWindow {
 	}
 
 	/// Waits for `condition`. The default is long because a loaded CI runner queues main-actor work for minutes;
-	/// a check that something stays false passes its own short timeout.
+	/// a check that something stays false passes its own short timeout. A true `condition` is never run again, so it can be the press itself.
 	func until(_ timeout: Double = 60, _ condition: () -> Bool) async -> Bool {
 		let end = ContinuousClock.now + .milliseconds(Int(timeout * 1000))
-		while !condition(), ContinuousClock.now < end {
+		while !condition() {
+			guard ContinuousClock.now < end else { return false }
 			host.layoutSubtreeIfNeeded()
 			try? await Task.sleep(for: .milliseconds(10))
 		}
-		return condition()
+		return true
 	}
 
 	enum Key {
@@ -103,18 +104,36 @@ final class TakeoverWindow {
 		return CGPoint(x: frame.midX, y: host.bounds.height - frame.midY)
 	}
 
-	/// Presses a key as NSApplication would: as a key equivalent, then to the first responder.
+	/// Presses a key. Return and Esc wait until a button on screen takes them: on a busy runner a dialog
+	/// is up well before its default button is drawn or enabled, and a key pressed then is lost.
 	func press(_ key: Key) async {
-		for type in [NSEvent.EventType.keyDown, .keyUp] {
-			let event = NSEvent.keyEvent(
-				with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-				windowNumber: window.windowNumber, context: nil, characters: key.characters,
-				charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code
-			)!
-			if type == .keyDown, window.performKeyEquivalent(with: event) { continue }
-			window.sendEvent(event)
+		switch key {
+		case .return, .escape:
+			let taken = await until { window.performKeyEquivalent(with: event(.keyDown, key)) }
+			if taken {
+				window.sendEvent(event(.keyUp, key))
+				await settle()
+			} else {
+				await pressNow(key)
+			}
+		case .space, .down: await pressNow(key)
 		}
+	}
+
+	/// Presses a key as NSApplication would, whatever is there to take it: as a key equivalent, then to the first responder.
+	func pressNow(_ key: Key) async {
+		let down = event(.keyDown, key)
+		if !window.performKeyEquivalent(with: down) { window.sendEvent(down) }
+		window.sendEvent(event(.keyUp, key))
 		await settle()
+	}
+
+	private func event(_ type: NSEvent.EventType, _ key: Key) -> NSEvent {
+		NSEvent.keyEvent(
+			with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+			windowNumber: window.windowNumber, context: nil, characters: key.characters,
+			charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code
+		)!
 	}
 
 	/// Types into whatever text view is editing, as the field editor receives keys.

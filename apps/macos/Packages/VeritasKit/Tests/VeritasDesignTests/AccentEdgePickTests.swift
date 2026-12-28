@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VeritasTestSupport
 @testable import VeritasDesign
 
 /// The accents people actually reach for at the edges of the color picker,
@@ -97,7 +98,7 @@ struct AccentEdgePickTests {
 
 	@Test func edgePicksSurviveARelaunch() throws {
 		for (name, pick) in Self.picks {
-			let suiteName = "veritas-accent-edge-\(pick.hexString.dropFirst())-\(UUID().uuidString)"
+			let suiteName = TestDefaults.suite("veritas-accent-edge-\(pick.hexString.dropFirst())")
 			let suite = try #require(UserDefaults(suiteName: suiteName))
 			defer { suite.removePersistentDomain(forName: suiteName) }
 			AccentSelection(defaults: suite).choice = .custom(pick)

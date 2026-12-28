@@ -4,6 +4,7 @@ import Testing
 import VeritasCore
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// Each tour step on its real screen over the stub budget, light and dark,
@@ -22,7 +23,7 @@ struct TourScreenshotTests {
 	}
 
 	@Test func everyStepPointsAtItsTargetOnItsOwnScreen() async throws {
-		let suite = "veritas-tour-shots-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-tour-shots")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let workspace = await workspace()

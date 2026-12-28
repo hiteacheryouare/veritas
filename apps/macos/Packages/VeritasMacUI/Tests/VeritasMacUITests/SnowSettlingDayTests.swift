@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The settling snow keeps one clock per day of the person's own calendar,
@@ -17,7 +18,7 @@ struct SnowSettlingDayTests {
 	}()
 
 	private static func snowMarker(at iso: String, settings: [String: Any] = [:]) throws -> String? {
-		let defaults = try #require(UserDefaults(suiteName: "snow-settling-\(UUID())"))
+		let defaults = try #require(UserDefaults(suiteName: TestDefaults.suite("snow-settling")))
 		defaults.set(true, forKey: SeasonalLayer.snow.storageKey)
 		for (key, value) in settings { defaults.set(value, forKey: key) }
 		let now = try #require(ISO8601DateFormatter().date(from: iso))

@@ -24,6 +24,7 @@ final class StubTroubles: @unchecked Sendable {
 		case "missing": .missing(name: "Household")
 		case "changedOnDisk": .changedOnDisk(name: "Household")
 		case "diverged": .diverged(copy: "Household (from Studio)", name: "Household")
+		case "writtenAgain": .writtenAgain(name: "Household", folder: "Documents", generation: "1")
 		case "renamed": .renamed(old: "Household", new: "Household (1)", service: "OneDrive")
 		default: nil
 		}

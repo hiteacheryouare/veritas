@@ -36,10 +36,6 @@ impl Backend for WorkingCopy {
 		WorkingCopy::needs_migration(db)
 	}
 
-	fn holds_packets_and_pins(db: &Path) -> Result<bool, CoreError> {
-		WorkingCopy::holds_packets_and_pins(db)
-	}
-
 	fn read_only_reason(&self) -> Result<Option<ReadOnlyReason>, CoreError> {
 		Ok(match self.access() {
 			StoreAccess::ReadOnly(ReadOnlyReason::NewerVeritasSchema) => {

@@ -64,12 +64,6 @@ pub trait Backend: Store + Sized {
 	fn needs_migration(_db: &Path) -> Result<bool, CoreError> {
 		Ok(false)
 	}
-
-	/// Whether the budget at `db` is from a Veritas that kept statement
-	/// packets and pins in it.
-	fn holds_packets_and_pins(_db: &Path) -> Result<bool, CoreError> {
-		Ok(true)
-	}
 	/// What `PRAGMA quick_check` reports, fast enough to run while opening.
 	/// Empty means the file looks sound.
 	fn quick_problems(&self) -> Result<Vec<String>, CoreError>;
@@ -1369,18 +1363,16 @@ impl<B: Backend> Session<B> {
 	/// `lastScheduleRun` is cleared too: a snapshot holds only the database,
 	/// while Actual's backup brings back metadata.json with it, so restoring
 	/// to before today's run makes Actual's service run again on load
-	/// (`backups.ts` `loadBackup`). A snapshot from before budgets held
-	/// statement packets and pins says nothing about them, so they stay.
+	/// (`backups.ts` `loadBackup`). Statement packets stay only when the
+	/// snapshot has none at all, and pins likewise, as in the snapshot from
+	/// just before the first Mac moved its own into the budget. Otherwise the
+	/// snapshot's win, and later ones are only in the snapshot taken first.
 	pub fn restore(&mut self, snapshot_id: &str) -> Result<ChangeSet, CoreError> {
 		self.ensure_writer()?;
 		let snapshot = self.find_snapshot(snapshot_id)?;
 		self.settle_open_check(true);
 		let document = self.bus()?.store().document_header()?;
-		let packets_and_pins = if B::holds_packets_and_pins(&snapshot.path)? {
-			Vec::new()
-		} else {
-			crate::packets::rows(self.data()?)
-		};
+		let mut packets_and_pins = crate::packets::rows(self.data()?);
 		let listeners = self.close_bus();
 		let restored = match &self.lock {
 			Some(lock) => restore_snapshot(
@@ -1398,6 +1390,11 @@ impl<B: Backend> Session<B> {
 		if let Some(document) = document {
 			self.bus_mut()?.store_mut().keep_document_row(&document)?;
 		}
+		let data = self.data()?;
+		packets_and_pins.retain(|row| match row {
+			Row::StatementPacket(_) => data.statement_packets.is_empty(),
+			_ => data.pins.is_empty(),
+		});
 		self.bus_mut()?
 			.perform_rows_outside_undo(packets_and_pins)?;
 		self.write_schedule_run(None);

@@ -98,6 +98,9 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The sidebar's pins, kept here the same way until they move.
 	func pins(for budget: URL) -> [Pin]
 	func setPins(_ pins: [Pin], for budget: URL)
+	/// What moved from here into the budget's file, until another version of the file is kept instead.
+	func movedIntoFile(for budget: URL) -> MovedIntoFile?
+	func setMovedIntoFile(_ moved: MovedIntoFile?, for budget: URL)
 	/// The column widths a person dragged in a register, by `RegisterScope.settingsKey`.
 	func registerColumnWidths(for budget: URL, register: String) -> RegisterColumnWidths
 	func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String)
@@ -123,6 +126,8 @@ public extension LocalBudgetSettings {
 	func setSetupPending(_ pending: Bool, for budget: URL) {}
 	func dismissedNotices(for budget: URL) -> [String: String] { [:] }
 	func setDismissedNotices(_ notices: [String: String], for budget: URL) {}
+	func movedIntoFile(for budget: URL) -> MovedIntoFile? { nil }
+	func setMovedIntoFile(_ moved: MovedIntoFile?, for budget: URL) {}
 }
 
 public extension AuditCheck {

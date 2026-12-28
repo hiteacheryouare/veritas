@@ -1,12 +1,13 @@
 import Foundation
 import Testing
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// The launch logo's order of events (design/motion.md, launch): it never
 /// hands off before both its animation and the reopen have finished.
 @MainActor
 struct LaunchSplashTests {
-	let suite = "veritas-launch-splash-tests-\(UUID().uuidString)"
+	let suite = TestDefaults.suite("veritas-launch-splash-tests")
 
 	private func defaults() throws -> UserDefaults {
 		let defaults = try #require(UserDefaults(suiteName: suite))

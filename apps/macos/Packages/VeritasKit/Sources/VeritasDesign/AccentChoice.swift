@@ -330,15 +330,19 @@ public final class AccentSelection: Observable, @unchecked Sendable {
 	public static let shared = AccentSelection(defaults: sharedDefaults)
 	nonisolated(unsafe) static let sharedDefaults = sharedStore()
 
-	/// The standard defaults, except in a unit test process, which starts from a cleared
+	#if DEBUG
+	private static let testFolder = FileManager.default.temporaryDirectory.appending(path: "veritas-unit-test-accent-\(getpid())", directoryHint: .isDirectory)
+	#endif
+
+	/// The standard defaults, except in a unit test process, which starts from an empty
 	/// suite of its own so no other run's choice reaches it (as `AppPreferences` does).
 	private static func sharedStore() -> UserDefaults {
 		#if DEBUG
-		let suite = "veritas-unit-test-accent-\(ProcessInfo.processInfo.processIdentifier)"
-		if ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName), let defaults = UserDefaults(suiteName: suite) {
-			defaults.removePersistentDomain(forName: suite)
-			atexit { UserDefaults().removePersistentDomain(forName: "veritas-unit-test-accent-\(getpid())") }
-			return defaults
+		if ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName) {
+			try? FileManager.default.removeItem(at: testFolder)
+			try? FileManager.default.createDirectory(at: testFolder, withIntermediateDirectories: true)
+			atexit { try? FileManager.default.removeItem(at: AccentSelection.testFolder) }
+			if let defaults = UserDefaults(suiteName: testFolder.appending(path: "accent").path(percentEncoded: false)) { return defaults }
 		}
 		#endif
 		return .standard

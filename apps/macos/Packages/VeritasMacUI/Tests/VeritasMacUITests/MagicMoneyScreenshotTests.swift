@@ -4,6 +4,7 @@ import Testing
 import VeritasCore
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// Magic Money in each of its states, light and dark, at the page widths a 1000 and a 1440 pt
@@ -22,7 +23,7 @@ struct MagicMoneyScreenshotTests {
 	@Test func everyStateIsDrawn() async throws {
 		let scratch = URL.temporaryDirectory.appending(path: "veritas-magic-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: scratch) }
-		let suite = "magic-money-screenshots"
+		let suite = TestDefaults.suite("magic-money-screenshots")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let (library, panels) = RealBudgets.library(in: scratch.appending(path: "budgets", directoryHint: .isDirectory))

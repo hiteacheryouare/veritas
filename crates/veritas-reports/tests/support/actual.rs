@@ -2,6 +2,7 @@
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,6 +16,53 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 
 pub fn root() -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// A fixture's file. A full path is already one.
+fn zip_of(fixture: &str) -> PathBuf {
+	if Path::new(fixture).is_absolute() {
+		return PathBuf::from(fixture);
+	}
+	root().join(format!("fixtures/synthetic/{fixture}.zip"))
+}
+
+/// Deletes the file when the test ends.
+pub struct EditedFixture(pub PathBuf);
+
+impl Drop for EditedFixture {
+	fn drop(&mut self) {
+		let _ = std::fs::remove_file(&self.0);
+	}
+}
+
+/// The fixture with `sql` run on the Actual file inside it.
+pub fn edited_fixture(name: &str, sql: &str) -> EditedFixture {
+	let edited = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+		"edited-{name}-{}-{}",
+		std::process::id(),
+		NEXT.fetch_add(1, Ordering::Relaxed)
+	));
+	let database = edited.with_extension("sqlite");
+	let mut original = zip::ZipArchive::new(File::open(zip_of(name)).unwrap()).unwrap();
+	std::io::copy(
+		&mut original.by_name("db.sqlite").unwrap(),
+		&mut File::create(&database).unwrap(),
+	)
+	.unwrap();
+	rusqlite::Connection::open(&database)
+		.unwrap()
+		.execute_batch(sql)
+		.unwrap();
+	let edited = EditedFixture(edited.with_extension("zip"));
+	let mut zip = zip::ZipWriter::new(File::create(&edited.0).unwrap());
+	let options = zip::write::SimpleFileOptions::default();
+	zip.start_file("db.sqlite", options).unwrap();
+	std::io::copy(&mut File::open(&database).unwrap(), &mut zip).unwrap();
+	zip.start_file("metadata.json", options).unwrap();
+	std::io::copy(&mut original.by_name("metadata.json").unwrap(), &mut zip).unwrap();
+	zip.finish().unwrap();
+	std::fs::remove_file(&database).unwrap();
+	edited
 }
 
 /// Runs one oracle command over a fixture with a JSON request file, or
@@ -39,7 +87,7 @@ pub fn oracle(command: &str, fixture: &str, requests: &Value, today: &str) -> Op
 	let output = Command::new("node")
 		.current_dir(&dir)
 		.args(["src/main.ts", command])
-		.arg(root().join(format!("fixtures/synthetic/{fixture}.zip")))
+		.arg(zip_of(fixture))
 		.arg(&file)
 		.args(["--today", today])
 		.output()
@@ -75,16 +123,15 @@ pub fn tracking_fixture(name: &str) -> BudgetData {
 
 fn load_fixture(name: &str, tracking: bool) -> BudgetData {
 	let scratch = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-		"reports-{name}-{}-{}",
+		"reports-{}-{}-{}",
+		zip_of(name).file_stem().unwrap().display(),
 		std::process::id(),
 		NEXT.fetch_add(1, Ordering::Relaxed)
 	));
 	let _ = std::fs::remove_dir_all(&scratch);
-	let veritas_actual::ImportOutcome::Imported(imported) = veritas_actual::import_actual_zip(
-		&root().join(format!("fixtures/synthetic/{name}.zip")),
-		&scratch,
-	)
-	.unwrap() else {
+	let veritas_actual::ImportOutcome::Imported(imported) =
+		veritas_actual::import_actual_zip(&zip_of(name), &scratch).unwrap()
+	else {
 		panic!("{name} imports cleanly");
 	};
 	if tracking {

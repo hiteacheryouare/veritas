@@ -61,6 +61,26 @@ struct RealCoreBillsScreenTests {
 		}
 	}
 
+	@Test func aPostAskedForOnceTheDeleteIsConfirmedWritesNothingAndShowsNoError() async throws {
+		try await RealBudget.with { budget in
+			let model = BillsModel(workspace: budget.workspace)
+			await model.load()
+			let bill = try await create(model, "Gym bag", amount: .exact(amount: 3_000), start: model.today)
+			let card = try #require(model.card(bill.id))
+			let (rows, steps) = (try await budget.transactionRows(), budget.workspace.stepCount)
+
+			var during: Task<Bool, Never>?
+			let deleted = await model.delete(bill.id) { _ in during = Task { await model.post(card, datedToday: true) } }
+			#expect(deleted)
+			#expect(await during?.value == false)
+			#expect(await !model.post(card, datedToday: true), "nor once it's gone, from a card that is behind")
+
+			#expect(model.bill(bill.id) == nil && model.problem(for: bill.id) == nil && budget.workspace.alert == nil)
+			#expect(budget.workspace.stepCount == steps + 1)
+			#expect(try await budget.transactionRows() == rows)
+		}
+	}
+
 	@Test func receivedWithAnEditedAmountPostsThatIncomeAndTheEditorKeepsEachKindsSign() async throws {
 		try await RealBudget.with { budget in
 			let model = BillsModel(workspace: budget.workspace)

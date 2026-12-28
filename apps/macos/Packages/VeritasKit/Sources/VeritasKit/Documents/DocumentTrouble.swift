@@ -31,7 +31,7 @@ public struct DocumentTrouble: Identifiable, Hashable, Sendable {
 	/// The file name a save panel suggests.
 	public var name: String {
 		switch notice {
-		case .changedOnDisk(let name), .diverged(_, let name), .cloudConflict(let name), .inTrash(let name), .saveFailed(let name, _), .missing(let name), .deleted(let name): name
+		case .changedOnDisk(let name), .diverged(_, let name), .cloudConflict(let name), .inTrash(let name), .saveFailed(let name, _), .missing(let name), .deleted(let name), .writtenAgain(let name, _, _): name
 		case .renamed(_, let new, _): new
 		}
 	}

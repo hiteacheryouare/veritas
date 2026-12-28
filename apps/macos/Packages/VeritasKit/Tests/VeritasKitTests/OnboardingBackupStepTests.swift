@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 
 /// D85 section 5: onboarding asks for the backup folder, and the step can be skipped.
 @MainActor
@@ -9,7 +10,7 @@ struct OnboardingBackupStepTests {
 	let library = OnboardingLibrary()
 	let folder = TestFolder("onboarding")
 	let settings = InMemoryBudgetSettings()
-	let defaults = UserDefaults(suiteName: "veritas-onboarding-backups-\(UUID().uuidString)")!
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-onboarding-backups"))!
 
 	private func flow(settings: InMemoryBudgetSettings? = nil) async throws -> OnboardingFlow {
 		let workspace = WorkspaceModel(library: library, localSettings: settings ?? self.settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults), panels: folder.panels)
