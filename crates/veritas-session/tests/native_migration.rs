@@ -245,6 +245,8 @@ fn older_household(dir: &Path, version: i64) -> BudgetData {
 	before
 }
 
+const UNDO_VERSION_12: &str = include_str!("support/undo_v12.sql");
+
 /// Puts every Phase C table back as it was before migration 3, and drops the
 /// inbox too when `version` is 1.
 fn rewind(db: &Path, version: i64) {
@@ -264,8 +266,7 @@ fn rewind(db: &Path, version: i64) {
 		DROP TABLE cards;
 		DROP TABLE asset_valuations;
 		DROP TABLE report_cards; DROP TABLE statement_packets; DROP TABLE budget_pins;
-		DROP TABLE bill_occurrences; DROP TABLE bill_payments;
-		ALTER TABLE loan_payment_parts DROP COLUMN loan_id;
+		{UNDO_VERSION_12}
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;

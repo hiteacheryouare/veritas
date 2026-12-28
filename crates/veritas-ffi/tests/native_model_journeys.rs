@@ -536,6 +536,8 @@ fn save(session: &Session, document: &Path) {
 	session.record_saved(header).unwrap();
 }
 
+const UNDO_VERSION_12: &str = include_str!("../../veritas-session/tests/support/undo_v12.sql");
+
 /// Turns a saved document into the file schema 1 or 2 wrote: every Phase C
 /// table put back as it was, and no inbox for schema 1.
 fn rewind_to_version(document: &Path, version: i64) {
@@ -554,8 +556,7 @@ fn rewind_to_version(document: &Path, version: i64) {
 		DROP TABLE cards;
 		DROP TABLE asset_valuations;
 		DROP TABLE report_cards; DROP TABLE statement_packets; DROP TABLE budget_pins;
-		DROP TABLE bill_occurrences; DROP TABLE bill_payments;
-		ALTER TABLE loan_payment_parts DROP COLUMN loan_id;
+		{UNDO_VERSION_12}
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
