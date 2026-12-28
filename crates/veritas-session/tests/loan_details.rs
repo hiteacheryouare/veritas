@@ -17,7 +17,7 @@ use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate,
 	CoreError, LoanMethod, PayeeId, PeriodStatus, RateBasis, Row, ScheduleId, SpanReason,
-	TransactionId,
+	Transaction, TransactionId,
 };
 use veritas_rules::{
 	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, RuleBook, Sides, WholePayment,
@@ -977,22 +977,29 @@ fn set_span(book: &mut Book, old: Option<&str>, new: Option<SpanEntry>) -> Resul
 /// A monthly loan whose last payment, on December 12, was for December 15. Like
 /// most imported history, its payments have no interest part.
 fn paid_before_its_due_date() -> Book {
-	let mut book = Book::with("2027-01-01", |data| {
+	paid_on(
+		"2027-01-01",
+		&["2026-10-13", "2026-11-12", "2026-12-12"],
+		(LoanMethod::Monthly, 15),
+	)
+}
+
+fn paid_on(today: &str, payments: &[&str], (method, payment_day): (LoanMethod, u8)) -> Book {
+	let mut book = Book::with(today, |data| {
 		let meta = AccountMeta {
 			label: Some(AccountLabel::AutoLoan.code().to_owned()),
 			..AccountMeta::default()
 		};
 		add_loan(data, "debt", 1_200_000, Lent::from(meta));
 	});
-	for paid in ["2026-10-13", "2026-11-12", "2026-12-12"] {
+	for paid in payments {
 		pay(&mut book, paid, 10_000, 0);
 	}
 	save(&mut book, |details| {
 		details.rate_e8 = Some(RATE);
-		details.method = LoanMethod::Monthly;
-		details.payment_day = Some(15);
+		details.method = method;
+		details.payment_day = Some(payment_day);
 	});
-	assert_eq!(starts(&book), day("2026-12-16"));
 	book
 }
 
@@ -1065,6 +1072,112 @@ fn a_moved_stretch_comes_to_what_one_set_there_first_does() {
 			);
 		}
 	}
+}
+
+/// A mistaken stretch can add a row in a later one, for days the last payment
+/// covers once it is gone.
+#[test]
+fn a_deleted_stretch_takes_what_it_added_to_a_later_one() {
+	for (last, payment_day, real, until, mistaken) in [
+		("2027-01-16", 17, "2027-01-17", None, "2026-12-21"),
+		(
+			"2027-01-11",
+			12,
+			"2027-01-12",
+			Some("2027-01-12"),
+			"2026-11-17",
+		),
+	] {
+		let payments = ["2026-10-13", "2026-11-12", "2026-12-12", last];
+		let mut book = paid_on("2027-02-01", &payments, (LoanMethod::Monthly, payment_day));
+		set_span(&mut book, None, Some(stretch(real, until))).unwrap();
+		run(&mut book, "2027-02-02");
+		let before = (settings(&book), added(&book), unpaid(&book));
+		assert!(before.1.is_empty());
+		let one_day = stretch(mistaken, Some(mistaken));
+		set_span(&mut book, None, Some(one_day)).unwrap();
+		run(&mut book, "2027-02-02");
+		assert!(added(&book).len() > 1, "{:?}", added(&book));
+		let gone: i64 = added(&book).iter().map(|(_, amount)| -amount).sum();
+		let removed = set_span(&mut book, Some(mistaken), None).unwrap();
+		assert_eq!(removed, gone, "the confirm names every row");
+		run(&mut book, "2027-02-02");
+		assert_eq!((settings(&book), added(&book), unpaid(&book)), before);
+	}
+}
+
+/// INT-11: a new method or payment day reads the loan as if it had been set up
+/// that way, a moved start too.
+#[test]
+fn a_new_payment_day_keeps_the_payment_a_stretch_moved_past() {
+	let payments = ["2026-10-13", "2026-11-13", "2026-12-13"];
+	let ways = [
+		(LoanMethod::Monthly, 1),
+		(LoanMethod::Monthly, 10),
+		(LoanMethod::Monthly, 15),
+		(LoanMethod::Monthly, 20),
+		(LoanMethod::Daily365, 15),
+	];
+	for (first, then) in ways
+		.iter()
+		.flat_map(|first| ways.map(|then| (*first, then)))
+	{
+		for from in ["2026-11-20", "2026-12-11", "2026-12-13", "2026-12-18"] {
+			let case = format!("{first:?} to {then:?} from {from}");
+			let set_up = |way| {
+				let mut book = paid_on("2027-03-01", &payments, way);
+				set_span(&mut book, None, Some(stretch(from, None))).unwrap();
+				book
+			};
+			let mut book = set_up(first);
+			save(&mut book, |details| {
+				(details.method, details.payment_day) = (then.0, Some(then.1));
+			});
+			let mut fresh = set_up(then);
+			assert_eq!(starts(&book), starts(&fresh), "{case}");
+			for today in ["2027-03-01", "2027-04-20"] {
+				run(&mut book, today);
+				run(&mut fresh, today);
+				assert_eq!(added(&book), added(&fresh), "{case}");
+				assert_eq!(unpaid(&book), unpaid(&fresh), "{case}");
+			}
+			set_span(&mut book, Some(from), None).unwrap();
+			let plain = settings(&paid_on("2027-03-01", &payments, then));
+			let now = settings(&book);
+			assert_eq!(
+				(now.accrue_from, now.last_paid),
+				(plain.accrue_from, plain.last_paid)
+			);
+		}
+	}
+}
+
+#[test]
+fn a_balance_that_stops_including_its_interest_gives_a_stretch_back() {
+	let payments = ["2026-11-14", "2026-12-14"];
+	let mut book = paid_on("2027-01-01", &payments, (LoanMethod::Monthly, 15));
+	book.found(|data| {
+		let start = &data.transactions[&TransactionId::new("debt-start")];
+		vec![Row::Transaction(Transaction {
+			date: day("2027-01-01"),
+			..start.clone()
+		})]
+	});
+	set_span(
+		&mut book,
+		None,
+		Some(stretch("2026-12-02", Some("2026-12-06"))),
+	)
+	.unwrap();
+	run(&mut book, "2027-01-20");
+	let before = (settings(&book), added(&book), unpaid(&book));
+	assert!(!before.1.is_empty());
+	save(&mut book, includes);
+	run(&mut book, "2027-01-20");
+	assert!(added(&book).is_empty());
+	save(&mut book, lacks);
+	run(&mut book, "2027-01-20");
+	assert_eq!((settings(&book), added(&book), unpaid(&book)), before);
 }
 
 #[test]

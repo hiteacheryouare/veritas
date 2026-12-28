@@ -10,7 +10,7 @@ use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts, month_
 
 use super::spans::{
 	Removed, first_due_after, from_first_due, inside, let_go, moved_start, never_paid_start,
-	spans_after, start_after, start_inside, took_before, without_interest,
+	rebuilt, removed_ends, spans_after, start_after, start_inside, took_before, without_interest,
 };
 use super::{
 	invalid, put_period, put_rate, put_settings, put_span, remove_rate, remove_span, stranded,
@@ -457,10 +457,7 @@ fn saved(
 	if let Some(settings) = settings(current, before, wanted, &rates, moved, &spans)? {
 		let taken = included_changed(current, &settings, &change.rows)?;
 		change.rows.extend(taken.rows.clone());
-		change.removed.dates.extend(taken.dates);
-		change.removed.dates.sort();
-		change.removed.total = change.removed.total.checked_add(taken.total)?;
-		change.removed.rows.extend(taken.rows);
+		change.removed.join(taken)?;
 		if new_dates(before, wanted) {
 			let waiting = still_waiting(current, &settings, &spans)?;
 			change.rows.extend(waiting);
@@ -515,13 +512,7 @@ fn included_changed(
 		return Ok(Removed::default());
 	};
 	let (data, account) = (current.data, current.account);
-	let gone: BTreeSet<CivilDate> = changes
-		.iter()
-		.filter_map(|row| match row {
-			Row::InterestPeriod(change) if change.value.is_none() => Some(change.end),
-			_ => None,
-		})
-		.collect();
+	let gone = removed_ends(changes);
 	let whole = interest_day_until(through, after.interest_day)? == through;
 	let next = day_after(through)?;
 	let part = |period: &InterestPeriod| {
@@ -931,11 +922,19 @@ fn settings(
 			let first_due = first_due_after(&base, &current.facts, builds)?;
 			let base = AccountInterest { first_due, ..base };
 			after.first_due = first_due;
-			after.accrue_from = match base.last_paid {
-				Some(paid) => start_after(&current.facts, paid, builds, spans)?,
-				None if base.first_due.is_none() && !spans.is_empty() => base.accrue_from,
-				None => never_paid_start(&base, &current.facts, builds, spans)?,
-			};
+			if let Some(moved) = rebuilt(&base, &current.facts, builds, spans)? {
+				after.accrue_from = moved.accrue_from;
+				after.last_paid = moved.last_paid;
+				after.set_up_paid = moved.set_up_paid;
+				after.unpaid_at_start = moved.unpaid_at_start;
+				after.left_unpaid = moved.left_unpaid;
+			} else {
+				after.accrue_from = match base.last_paid {
+					Some(paid) => start_after(&current.facts, paid, builds, spans)?,
+					None if base.first_due.is_none() && !spans.is_empty() => base.accrue_from,
+					None => never_paid_start(&base, &current.facts, builds, spans)?,
+				};
+			}
 		}
 		if wanted.unpaid != before.unpaid {
 			match (current.facts.left_owing()?, current.facts.last_paid()) {

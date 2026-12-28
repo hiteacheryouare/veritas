@@ -76,6 +76,49 @@ pub struct SpanChange {
 	pub overlap: Option<Overlap>,
 }
 
+impl Removed {
+	pub(super) fn join(&mut self, more: Removed) -> Result<(), CoreError> {
+		self.rows.extend(more.rows);
+		self.dates.extend(more.dates);
+		self.dates.sort();
+		self.total = self.total.checked_add(more.total)?;
+		Ok(())
+	}
+}
+
+impl SpanChange {
+	/// Moves the start, and takes out what other stretches added for days that
+	/// the payment the loan was set up with covers again.
+	fn move_start(
+		&mut self,
+		data: &BudgetData,
+		settings: &AccountInterest,
+		moved: AccountInterest,
+	) -> Result<(), CoreError> {
+		if settings.set_up_paid.is_some() {
+			let gone = removed_ends(&self.rows);
+			let covered = let_go(data, &settings.account, |period| {
+				period.start >= settings.accrue_from
+					&& period.end < moved.accrue_from
+					&& !gone.contains(&period.end)
+			})?;
+			self.rows.extend(covered.rows.clone());
+			self.removed.join(covered)?;
+		}
+		self.rows.push(put_settings(moved));
+		Ok(())
+	}
+}
+
+/// The last days of the periods whose records these changes take out.
+pub(super) fn removed_ends(changes: &[Row]) -> BTreeSet<CivilDate> {
+	let removed = changes.iter().filter_map(|row| match row {
+		Row::InterestPeriod(change) if change.value.is_none() => Some(change.end),
+		_ => None,
+	});
+	removed.collect()
+}
+
 /// Takes out the records `gone` picks, and the rows of those that were booked.
 /// A cleared or reconciled row can't go.
 pub(super) fn let_go(
@@ -160,8 +203,9 @@ pub fn set_span(
 	change.rows.extend(change.removed.rows.clone());
 	let Some(span) = span else {
 		let spans = spans_after(data, account, &change.rows);
-		let moved = moved_start(data, settings, &facts, &spans)?;
-		change.rows.extend(moved.map(put_settings));
+		if let Some(moved) = moved_start(data, settings, &facts, &spans)? {
+			change.move_start(data, settings, moved)?;
+		}
 		change.removed.payments = without_interest(data, account, &change.rows, today, |_| true)?;
 		return Ok(change);
 	};
@@ -170,8 +214,9 @@ pub fn set_span(
 		change.rows.extend(stranded(data, account));
 		change.rows.push(put_span(span));
 		let spans = spans_after(data, account, &change.rows);
-		let moved = moved_start(data, settings, &facts, &spans)?;
-		change.rows.extend(moved.map(put_settings));
+		if let Some(moved) = moved_start(data, settings, &facts, &spans)? {
+			change.move_start(data, settings, moved)?;
+		}
 	}
 	change.removed.payments = without_interest(data, account, &change.rows, today, |_| true)?;
 	if let Some(until) = until {
@@ -426,17 +471,16 @@ fn put_back(
 	let Some(method) = settings.loan_method() else {
 		return Ok(None);
 	};
+	if before == spans {
+		return Ok(None);
+	}
 	let builds = (method, settings.interest_day);
 	let starts = |spans: &[InterestSpan]| -> BTreeSet<CivilDate> {
 		let from = spans.iter().map(|span| span.from);
 		from.filter(|from| *from <= set_up).collect()
 	};
 	let (was, now) = (starts(before), starts(spans));
-	// One from before the start it moved to was over when the loan was set up.
-	let since = |from: &CivilDate| match settings.last_paid {
-		Some(paid) => *from > paid,
-		None => *from >= settings.accrue_from,
-	};
+	let since = |from: &CivilDate| since_moved(settings, *from);
 	let moved_for = was.iter().copied().find(since);
 	let own = start_after(facts, set_up, builds, &[])?;
 	let moves = |from: &CivilDate| {
@@ -444,22 +488,73 @@ fn put_back(
 	};
 	let from = now.into_iter().find(moves);
 	let Some(from) = from.filter(|_| !in_a_figure(settings, set_up)) else {
-		let own = start_after(facts, set_up, builds, spans)?;
-		let back = started(settings, (own, Some(set_up)), None);
-		return Ok(back.map(|back| match back.left_unpaid {
-			Some((on, left)) if on == set_up => AccountInterest {
-				unpaid_at_start: Some(left).filter(|left| *left > Money::ZERO),
-				left_unpaid: None,
-				..back
-			},
-			_ => back,
-		}));
+		return set_up_again(settings, facts, (builds, spans), set_up);
 	};
 	if moved_for == Some(from) {
 		return Ok(None);
 	}
 	let start = start_before(facts, from, builds, spans)?;
 	Ok(started(settings, start, Some(set_up)))
+}
+
+/// Whether a stretch isn't one from before the start another moved it to, which
+/// was over when the loan was set up.
+fn since_moved(settings: &AccountInterest, from: CivilDate) -> bool {
+	match settings.last_paid {
+		Some(paid) => from > paid,
+		None => from >= settings.accrue_from,
+	}
+}
+
+fn set_up_again(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	(builds, spans): ((LoanMethod, u8), &[InterestSpan]),
+	set_up: CivilDate,
+) -> Result<Option<AccountInterest>, CoreError> {
+	let own = start_after(facts, set_up, builds, spans)?;
+	let back = started(settings, (own, Some(set_up)), None);
+	Ok(back.map(|back| match back.left_unpaid {
+		Some((on, left)) if on == set_up => AccountInterest {
+			unpaid_at_start: Some(left).filter(|left| *left > Money::ZERO),
+			left_unpaid: None,
+			..back
+		},
+		_ => back,
+	}))
+}
+
+/// The settings with a start worked out for a new method or payment day, as if
+/// the loan had been set up that way. `None` when no stretch moves it, before or
+/// now.
+pub(super) fn rebuilt(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	builds: (LoanMethod, u8),
+	spans: &[InterestSpan],
+) -> Result<Option<AccountInterest>, CoreError> {
+	let moved_past = set_up_before(settings);
+	let known =
+		|paid: &CivilDate| facts.paid_by(*paid) == Some(*paid) && !in_a_figure(settings, *paid);
+	let Some(set_up) = moved_past.or(settings.last_paid.filter(known)) else {
+		return Ok(None);
+	};
+	let own = start_after(facts, set_up, builds, &[])?;
+	let since = |from: &CivilDate| match moved_past {
+		Some(_) => since_moved(settings, *from),
+		None => *from >= settings.accrue_from,
+	};
+	let from = spans.iter().map(|span| span.from);
+	let from = from.filter(|from| *from <= set_up && *from < own && since(from));
+	let moved = match from.min() {
+		Some(from) => {
+			let start = start_before(facts, from, builds, spans)?;
+			started(settings, start, Some(set_up))
+		}
+		None if moved_past.is_none() => return Ok(None),
+		None => set_up_again(settings, facts, (builds, spans), set_up)?,
+	};
+	Ok(Some(moved.unwrap_or_else(|| settings.clone())))
 }
 
 /// Where interest starts when the payment it was counted from is in a stretch

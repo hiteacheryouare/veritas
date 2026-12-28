@@ -1001,7 +1001,11 @@ fn a_stretch_can_be_deleted_after_a_trip() {
 		..moved
 	};
 	assert_eq!(known, without);
-	assert_eq!(deleted(&mut back).set_up_paid, None);
+	assert_eq!(
+		deleted(&mut back),
+		without,
+		"its start stays where the stretch left it"
+	);
 
 	let options = ExportOptions::default();
 	let scope = ExportScope::default();

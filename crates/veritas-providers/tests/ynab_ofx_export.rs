@@ -1320,17 +1320,16 @@ fn timed(label: &str, data: &BudgetData) -> Duration {
 #[test]
 fn one_export_of_many_same_named_accounts_costs_about_the_same_as_eight_small_ones() {
 	let (large, small) = (big_budget(3_000, 10), big_budget(375, 10));
-	let mut runs = Vec::new();
-	// A busy machine can slow either side of one run, but not of all of them.
-	for _ in 0..5 {
-		let one = timed("one", &large);
-		let eight: Duration = (0..8).map(|_| timed("part", &small)).sum();
-		if one < eight * 2 + Duration::from_millis(50) {
-			return;
-		}
-		runs.push((one, eight));
+	// A busy machine can slow either side of one run, so the fastest are compared.
+	let (mut one, mut eight) = (Duration::MAX, Duration::MAX);
+	for _ in 0..3 {
+		one = one.min(timed("one", &large));
+		eight = eight.min((0..8).map(|_| timed("part", &small)).sum());
 	}
-	panic!("3000 same-named accounts against 8 x 375: {runs:?}");
+	assert!(
+		one < eight * 2 + Duration::from_millis(50),
+		"3000 same-named accounts took {one:?} against {eight:?} for 8 x 375"
+	);
 }
 
 #[test]
