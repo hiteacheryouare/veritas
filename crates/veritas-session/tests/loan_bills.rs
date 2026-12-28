@@ -216,13 +216,13 @@ fn two_missed_dates_each_bring_their_own_interest_and_escrow() {
 }
 
 #[test]
-fn a_catch_up_paid_short_covers_every_dates_interest_first() {
+fn a_catch_up_paid_short_pays_the_first_date_whole_before_the_next() {
 	let mut book = home();
 	book.today = day("2027-02-01");
 	let id = book.pay("home", -300_000, "2027-02-01", StillDue);
-	assert_eq!(book.lines(&id), split(225_000, 75_000, 0));
+	assert_eq!(book.lines(&id), split(208_500, 45_000, 46_500));
 	let rest = book.pay("home", -108_000, "2027-02-02", ThatsAll);
-	assert_eq!(book.lines(&rest), split(0, 15_000, 93_000));
+	assert_eq!(book.lines(&rest), split(16_500, 45_000, 46_500));
 }
 
 #[test]
@@ -2197,4 +2197,97 @@ fn a_row_left_whole_counts_once_its_parts_are_recorded() {
 	.unwrap();
 	let february = preview(&book, "home", 204_000, "2027-02-01");
 	assert_eq!(february[1], ("escrow".to_owned(), escrow));
+}
+
+fn totals(book: &Book, rows: &[TransactionId]) -> Vec<(String, i64)> {
+	let lines: Vec<_> = rows
+		.iter()
+		.flat_map(|row| match book.lines(row) {
+			whole if whole.is_empty() => {
+				vec![("principal".to_owned(), -book.row(row).amount.minor())]
+			}
+			lines => lines,
+		})
+		.collect();
+	["interest", "escrow", "principal"]
+		.map(|name| {
+			let of = lines.iter().filter(|(line, _)| line == name);
+			(name.to_owned(), of.map(|(_, amount)| amount).sum())
+		})
+		.into_iter()
+		.filter(|(_, amount): &(String, i64)| *amount != 0)
+		.collect()
+}
+
+#[test]
+fn two_dates_paid_in_three_parts_come_to_what_they_would_have_apart() {
+	for part in [1, 30_000, 100_000, 150_000, 157_500] {
+		let mut book = home();
+		book.today = day("2027-01-01");
+		let first = book.pay("home", -part, "2027-01-01", StillDue);
+		book.today = day("2027-02-02");
+		let second = book.pay("home", -204_000, "2027-02-01", StillDue);
+		let third = book.pay("home", part - 204_000, "2027-02-02", StillDue);
+		assert_eq!(book.left("home", "2027-02-28"), 0);
+		assert_eq!(
+			totals(&book, &[first, second, third]),
+			split(225_000, 90_000, 93_000),
+			"{part}"
+		);
+	}
+}
+
+#[test]
+fn a_small_part_then_a_catch_up_then_the_rest_split_date_by_date() {
+	for (part, rows) in [
+		(
+			30_000,
+			[
+				(30_000, 0, 0),
+				(112_500, 45_000, 46_500),
+				(82_500, 45_000, 46_500),
+			],
+		),
+		(
+			100_000,
+			[
+				(100_000, 0, 0),
+				(112_500, 45_000, 46_500),
+				(12_500, 45_000, 46_500),
+			],
+		),
+	] {
+		let mut book = home();
+		book.today = day("2027-01-01");
+		let first = book.pay("home", -part, "2027-01-01", StillDue);
+		book.today = day("2027-02-02");
+		let second = book.pay("home", -204_000, "2027-02-01", StillDue);
+		let third = book.pay("home", part - 204_000, "2027-02-02", StillDue);
+		for (row, (interest, escrow, principal)) in [first, second, third].iter().zip(rows) {
+			assert_eq!(
+				totals(&book, std::slice::from_ref(row)),
+				split(interest, escrow, principal),
+				"{part}"
+			);
+		}
+		assert_eq!(owed(&book, "home"), 29_907_000);
+		assert_eq!(
+			preview(&book, "home", 204_000, "2027-03-01"),
+			split(112_151, 45_000, 46_849)
+		);
+	}
+}
+
+#[test]
+fn a_date_a_catch_up_reached_is_never_the_pattern() {
+	for part in [30_000, 100_000, 150_000] {
+		let mut book = home();
+		book.today = day("2027-01-01");
+		book.pay("home", -part, "2027-01-01", StillDue);
+		book.today = day("2027-02-02");
+		book.pay("home", -204_000, "2027-02-01", StillDue);
+		book.pay("home", -204_000, "2027-02-02", StillDue);
+		let march = preview(&book, "home", 204_000, "2027-03-01");
+		assert_eq!(march[1], ("escrow".to_owned(), 45_000), "{part}");
+	}
 }
