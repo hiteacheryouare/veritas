@@ -724,7 +724,7 @@ fn cash_leg(kind: &str, posted: &str, amount: &str, id: &str) -> String {
 
 /// VAL-10.4 and VAL-10.5 (VT-20): an investment statement imported into a
 /// valued account brings its deposits and withdrawals through the D86
-/// review, leaves dividends inside the account out, shows the "Money moved"
+/// review, leaves dividends inside the account out, shows the net-cash
 /// line, and writes the legs and the value in one undo step.
 #[test]
 fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {

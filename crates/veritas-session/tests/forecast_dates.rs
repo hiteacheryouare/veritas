@@ -263,6 +263,39 @@ fn a_transfer_whose_other_side_is_already_in_only_moves_the_side_to_come() {
 	assert_eq!(month_ends(&book, 2)[1], (470_000, 30_000, 500_000));
 }
 
+// FC-2: a bill posts nothing once nothing is owed, and the forecast agrees.
+#[test]
+fn a_loan_paid_off_ahead_still_owes_interest_only_when_no_bill_pays_it() {
+	for (has_bill, owes) in [(false, vec![("2027-01-15", -188)]), (true, vec![])] {
+		let mut book = Book::with("2026-12-28", |data| {
+			let meta = AccountMeta {
+				label: Some(AccountLabel::AutoLoan.code().to_owned()),
+				loan_payment: Some(cents(35_000)),
+				loan_payment_day: Some(15),
+				loan_rate_bps: Some(450),
+				..AccountMeta::default()
+			};
+			add_loan(data, "car", 85_000, meta);
+		});
+		let car = Bill {
+			payee: Some(PayeeId::new("to-car")),
+			category: Some(CategoryId::new("principal")),
+			..bill(exact(-35_000), monthly("2027-01-15"))
+		};
+		if has_bill {
+			book.add("car", &car);
+		}
+		link_loan_payment(&mut book, "car", "car", 35_000, "2026-12-15");
+		link_loan_payment(&mut book, "extra", "car", 50_000, "2027-01-10");
+		let after: Vec<(String, i64)> = flows(&book, "2027-03-31")
+			.iter()
+			.filter(|flow| flow.date > day("2027-01-10"))
+			.map(|flow| (flow.date.to_string(), flow.amount.minor()))
+			.collect();
+		assert_eq!(after, dates(&owes), "paid by a bill: {has_bill}");
+	}
+}
+
 // FC-2 "Double counting": one-time income is tested the way a one-time bill is.
 #[test]
 fn one_time_money_beside_the_same_money_typed_by_hand_may_be_counted_twice() {

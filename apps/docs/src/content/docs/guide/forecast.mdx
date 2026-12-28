@@ -11,7 +11,7 @@ faq:
   - q: Does the forecast assume my investments grow?
     a: No. It assumes no market return and no inflation. Asset values stay at their last update unless a what-if says otherwise.
   - q: Why is the range so wide?
-    a: The range comes from how far Veritas's own past forecasts missed your real months. A budget with irregular spending, or with only a few months of history, gets a wider range, and the range widens the further out you look.
+    a: With enough history, the range comes from how far Veritas's own past forecasts missed your real months, so irregular spending makes it wider. With only a few months to go on, it's a rough range built from your lowest and highest months, and it can look narrower than it should. Either way, it widens the further out you look.
   - q: Do what-ifs change my budget?
     a: No. A what-if only changes the forecast line. Nothing is budgeted, no transaction is made, and you can delete it at any time.
 related:
@@ -37,13 +37,13 @@ With enough history, the band is measured one month ahead, sized so that 8 in 10
 
 Under the chart, the forecast lists everything it used, so nothing is hidden:
 
-- **Bills and payments ahead** are your bills and income from the [Bills screen](../bills/), at their scheduled amounts. An About bill counts at the median of what you've really paid recently, and a Between bill at the middle of its range. Anything due today or overdue and not yet posted counts as due now.
-- **Each envelope's typical month** is your usual month in each envelope, leaving out anything posted from a bill, because bills are already counted above. It's the median of the last six complete months, which for six months is halfway between the two middle ones, and a newer envelope uses the months it has. An income envelope fed by an income bill has no typical month, since the bill covers it. After 13 months of history, an envelope that's always higher in December, like gifts, gets a seasonal adjustment.
+- **Bills and payments ahead** are your bills and paychecks from the [Bills screen](../bills/) and the scheduled transactions on the **Automations** screen, at their scheduled amounts. An About bill counts at the median of what you've really paid recently, and a Between bill at the middle of its range. Anything due today or overdue and not yet posted counts as due now.
+- **Each envelope's typical month** is your usual month in each envelope, leaving out anything posted from a bill or paycheck, because those are already counted above. It's the median of the last six complete months, which for six months is halfway between the two middle ones, and a newer envelope uses the months it has. An income envelope fed by a paycheck that repeats has no typical month while the paycheck is active, since the paycheck covers it, and one-time income adds to its envelope's typical month instead of replacing it. After 13 months of history, an envelope that's always higher in December, like gifts, gets a seasonal adjustment.
 - **Loans** shrink by the principal of each payment, using the rate and payment from their [loan details](../loans-and-assets/#loan-details). A payment smaller than its interest and escrow is listed so you can fix it.
 - **Goals** show when each one should be reached at your current pace.
-- **Expected income** is the paychecks you've set up as income bills, plus a baseline for any income envelope without one.
+- **Expected income** is your paychecks, plus a typical month for any income envelope without an active paycheck that repeats, and any one-time income still to come.
 
-Some items carry a marker. **Estimated** means the amount is a guess, like a loan payment made in Actual Budget without a principal and interest split. **May be counted twice** means a transaction you typed by hand looks like it was really a bill's payment, or income the forecast already expects. Record those with **Mark Paid…** or **Mark Received…** to avoid that.
+Some items carry a marker. **Estimated** means the amount is a guess, like a loan payment made in Actual Budget without a principal and interest split. **May be counted twice** marks an envelope whose typical month, from transactions that aren't linked to a bill or paycheck, is at least half of a bill or income the forecast also counts there, so the two may be the same money. Record payments with **Mark Paid…** or **Mark Received…** instead of typing them, so they're counted once.
 
 <Tip>
 The forecast assumes no investment return and no inflation, and holds asset values at their last update. It's a projection of what you've been doing, not a market prediction. Add a what-if if you want to see a return.
