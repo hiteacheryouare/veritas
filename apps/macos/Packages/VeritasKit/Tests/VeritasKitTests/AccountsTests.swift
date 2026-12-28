@@ -428,7 +428,7 @@ struct OffBudgetFlipTests {
 		await accounts.confirmFlip()
 		let refreshed = try #require(accounts.flipConfirm, "the sheet stays up with the new counts")
 		#expect(refreshed != stale)
-		#expect(refreshed.summary == "3 rows will change how they are counted:")
+		#expect(refreshed.summary == "3 entries will count differently:")
 		#expect(session.commands.isEmpty)
 		await accounts.confirmFlip()
 		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
@@ -506,7 +506,7 @@ struct OffBudgetFlipTests {
 
 	@Test func theLinesReadAsTheWorkedExampleDoes() throws {
 		let confirm = OffBudgetFlipConfirm(AccountsFakeSession.flipPreview(), format: MoneyFormat())
-		#expect(confirm.summary == "7 rows will change how they are counted:")
+		#expect(confirm.summary == "7 entries will count differently:")
 		#expect(confirm.changes == [
 			"3 moves between accounts (1,156.50) become Unreviewed transfers",
 			"1 entry (90.00) becomes an adjustment"
@@ -533,7 +533,7 @@ struct OffBudgetFlipTests {
 			entries: 4, amount: 174_000, toOff: true,
 			effects: [(.income, 100_000, 0), (.expenses, 20_000, 0), (.netProfit, 80_000, 0), (.debtPaydown, 0, 0), (.savings, 50_000, 0), (.netCashFlow, 30_000, 0), (.unreviewedTransfers, 30_000, 0)]
 		)
-		#expect(off.summary == "7 rows will change how they are counted:")
+		#expect(off.summary == "7 entries will count differently:")
 		#expect(off.changes == ["2 moves between accounts (800.00) become transfers outside the budget", "3 entries (1,240.00) become adjustments"])
 		#expect(off.envelopeLine == "4 entries with an envelope (1,740.00) in Checking stop counting in their envelopes")
 		#expect(off.effects == [
@@ -563,7 +563,7 @@ struct OffBudgetFlipTests {
 			rows: 1, changes: [OffBudgetFlipChange(transfer: false, outcome: .adjustments, rows: 1, amount: 1_234)],
 			entries: 1, amount: 1_234, toOff: true, effects: [(.expenses, 1_234, 0), (.netProfit, -1_234, 0), (.netCashFlow, -1_234, 0)]
 		)
-		#expect(single.summary == "1 row will change how it is counted:")
+		#expect(single.summary == "1 entry will count differently:")
 		#expect(single.changes == ["1 entry (12.34) becomes an adjustment"])
 		#expect(single.envelopeLine == "1 entry with an envelope (12.34) in Checking stops counting in its envelope")
 		#expect(single.effects == ["Expenses: 12.34 → 0.00", "Net Profit: −12.34 → 0.00", "Net cash flow: −12.34 → 0.00"])

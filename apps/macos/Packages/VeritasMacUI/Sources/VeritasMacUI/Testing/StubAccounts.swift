@@ -333,7 +333,7 @@ final class StubAccounts: @unchecked Sendable {
 				}
 			case .makeTransfer(let ids, let envelope):
 				guard ids.count == 2, let a = txns.firstIndex(where: { $0.id == ids[0] }), let b = txns.firstIndex(where: { $0.id == ids[1] }) else {
-					throw FfiError.Invalid(message: "Select two transactions to make a transfer.")
+					throw FfiError.Invalid(message: "Select one transaction in each account, then choose Mark as Move Money.")
 				}
 				let (first, second) = (txns[a], txns[b])
 				txns[a].transfer = second.account

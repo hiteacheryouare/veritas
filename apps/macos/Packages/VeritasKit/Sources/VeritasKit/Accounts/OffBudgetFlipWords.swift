@@ -7,7 +7,7 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 	public let accountID: String
 	public let toOffBudget: Bool
 	public let title: String
-	/// "7 rows will change how they are counted:", absent when only
+	/// "7 entries will count differently:", absent when only
 	/// categorized entries are affected.
 	public let summary: String?
 	public let changes: [String]
@@ -37,7 +37,7 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 
 public enum OffBudgetFlipWords {
 	public static func summary(_ rows: UInt32) -> String {
-		rows == 1 ? "1 row will change how it is counted:" : "\(rows) rows will change how they are counted:"
+		rows == 1 ? "1 entry will count differently:" : "\(rows) entries will count differently:"
 	}
 
 	/// "3 moves between accounts (1,156.50) become Unreviewed transfers".

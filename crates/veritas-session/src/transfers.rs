@@ -77,7 +77,7 @@ pub fn transfer_preview(
 ) -> Result<TransferPreview, CoreError> {
 	if amount <= Money::ZERO {
 		return Err(CoreError::Invalid(
-			"Enter how much to move, more than zero.".to_owned(),
+			"Enter an amount above 0 to move.".to_owned(),
 		));
 	}
 	storable(amount)?;

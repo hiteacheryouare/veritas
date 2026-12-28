@@ -441,7 +441,7 @@ pub enum Command {
 	},
 	/// v63, VAL-2.6: the closing value, then the close, as one undo step.
 	/// `closeAccount` refuses a valued account whose balance isn't 0 with
-	/// "Enter its value on the closing date (0 if gone)."; this is the way.
+	/// "Enter what it was worth on the closing date, or 0 if it's gone."; this is the way.
 	CloseValuedAccount {
 		account_id: String,
 		date: String,

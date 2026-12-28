@@ -61,7 +61,7 @@ enum StubImports {
 			startingBalanceDate: nil,
 			statementValue: ImportStatementValue(
 				date: "2026-10-31", value: 3_550_000, replacesLine: nil, unchanged: false,
-				movedLine: "Money moved in the file 300.00, recorded 0.00.", summedRows: nil
+				movedLine: "The statement shows 300.00 moved in or out, and this account has 0.00 recorded for those dates.", summedRows: nil
 			)
 		)
 	}

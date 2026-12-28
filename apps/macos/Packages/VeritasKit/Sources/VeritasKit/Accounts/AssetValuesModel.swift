@@ -171,13 +171,13 @@ public final class AssetValueEditorModel: Identifiable {
 			statement = found
 			if let day = found.date.flatMap({ CivilDate.date($0) }) { date = day }
 			amount.type(found.value.map { CoreAmountReader().editText($0, style: workspace.numberStyle) } ?? "")
-			problem = found.date == nil ? "The statement has no date. Choose the date its value is for." : nil
+			problem = found.date == nil ? "The statement doesn't give a date for its value, so choose one." : nil
 			await refreshPreview()
 		} catch {
 			if case .inline(let message) = ErrorPresentation(error) {
 				problem = message
 			} else {
-				problem = "Can't read that file as an investment statement."
+				problem = "We couldn't read a value from that file. Choose the OFX or QFX statement your brokerage gave you for this account."
 			}
 		}
 	}

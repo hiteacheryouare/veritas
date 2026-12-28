@@ -94,7 +94,7 @@ final class ValuationJourneyTests: XCTestCase {
 		let sheet = app.descendants(matching: .any)["sheet.import"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		XCTAssertTrue(sheet.staticTexts["Value on Oct 31, 2026"].waitForExistence(timeout: 5))
-		XCTAssertTrue(sheet.staticTexts["Money moved in the file 300.00, recorded 0.00."].exists)
+		XCTAssertTrue(sheet.staticTexts["The statement shows 300.00 moved in or out, and this account has 0.00 recorded for those dates."].exists)
 		XCTAssertTrue(sheet.staticTexts["3 entries inside the account were not imported."].exists)
 		XCTAssertTrue(sheet.descendants(matching: .any)["import.row.0"].exists)
 		XCTAssertTrue(sheet.descendants(matching: .any)["import.row.1"].exists)

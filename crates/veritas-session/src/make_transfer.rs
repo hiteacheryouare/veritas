@@ -33,7 +33,7 @@ fn pair<'a>(
 	ids: &[TransactionId],
 ) -> Result<(&'a Transaction, &'a Transaction), CoreError> {
 	let [first, second] = ids else {
-		return Err(invalid("Select two transactions to make a transfer."));
+		return Err(invalid("Select one transaction in each account, then choose Mark as Move Money."));
 	};
 	if first == second {
 		return Err(invalid("Select two different transactions."));
@@ -47,13 +47,13 @@ fn pair<'a>(
 /// the split's lines.
 fn refusal(from: &Transaction, to: &Transaction) -> Option<&'static str> {
 	if from.transfer.is_some() || to.transfer.is_some() {
-		Some("One of these is already a transfer.")
+		Some("One of these already moves money between accounts.")
 	} else if from.account == to.account {
-		Some("A transfer links two different accounts.")
+		Some("Both of these are in the same account. Moving money takes one transaction from each of two accounts.")
 	} else if from.amount.checked_add(to.amount).ok() != Some(Money::ZERO) {
-		Some("A transfer's two amounts must cancel out.")
+		Some("The two amounts need to match, one going out and one coming in.")
 	} else if from.split == SplitRole::Parent || to.split == SplitRole::Parent {
-		Some("A split's total can't be a transfer. Link one of its lines.")
+		Some("A whole split can't move money. Select the split line that moved it instead.")
 	} else {
 		None
 	}
@@ -77,7 +77,7 @@ fn linked(
 	category: Option<CategoryId>,
 ) -> Result<Row, CoreError> {
 	let payee = transfer_payee(data, &other.account)
-		.ok_or_else(|| invalid("The other account has no transfer payee."))?;
+		.ok_or_else(|| invalid("We couldn't link these, so nothing was saved. Reopen the budget and try again."))?;
 	Ok(Row::Transaction(Transaction {
 		payee: Some(payee),
 		transfer: Some(other.id.clone()),
