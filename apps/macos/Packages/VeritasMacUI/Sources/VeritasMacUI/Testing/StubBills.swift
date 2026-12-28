@@ -175,10 +175,13 @@ final class StubBills: @unchecked Sendable {
 			BillPaymentLine(amount: interest, payeeId: "to-carloan", categoryId: "interest", notes: nil, loanAccountId: "carloan", part: .interest)
 		] : []
 		let lines = payment.lines ?? ours
-		let principal = lines.first.map { max(0, -$0.amount) } ?? 0
+		let principal = isDivided ? lines.first : nil
+		let funding = principal.flatMap { line in
+			line.categoryId.map { PrincipalFunding(categoryId: $0, categoryName: StubAccounts.categories[$0] ?? $0, asked: max(0, -line.amount), budgeted: max(0, -line.amount)) }
+		}
 		return BillPaymentPreview(
 			pays: [BillPaidDate(date: payment.occurrence, amount: abs(payment.amount))], short: short > 0 ? short : nil, lines: lines, restLine: isDivided ? 0 : nil,
-			funding: isDivided ? [PrincipalFunding(categoryId: "principal", categoryName: "Car loan principal", asked: principal, budgeted: principal)] : [], asks: [], problem: nil
+			funding: [funding].compactMap(\.self), asks: [], problem: nil
 		)
 	}
 

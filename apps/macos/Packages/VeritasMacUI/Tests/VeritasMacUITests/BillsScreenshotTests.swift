@@ -80,11 +80,15 @@ struct BillsScreenshotTests {
 		let (_, model) = await loaded()
 		let car = try #require(model.card("car"))
 		#expect(car.divides)
-		let says = [BillWords.howMuchIsInterest, BillWords.principal, "331.80", BillWords.part(.interest), BillWords.about, "80.20", "Budget 331.80"]
-		try await draw(named: "bills-pay-loan", size: CGSize(width: TakeoverSize.medium.width, height: 620), says: says) {
+		let read = BillPayModel(card: car, model: model)
+		await read.refresh()
+		let envelope = try #require(model.names.category(read.lines.first(where: \.isPrincipal)?.value.categoryId))
+		let says = [BillWords.howMuchIsInterest, BillWords.principal, "331.80", BillWords.part(.interest), BillWords.about, "80.20", "Budget 331.80 in \(envelope)"]
+		let words = try await draw(named: "bills-pay-loan", size: CGSize(width: TakeoverSize.medium.width, height: 620), says: says) {
 			let pay = BillPayModel(card: car, model: model)
 			return (BillPaySheet(pay: pay, model: model), { pay.canSave })
 		}
+		#expect(words.contains { $0.contains(envelope) && !$0.hasPrefix("Budget") }, "the Principal row and the checkbox name one envelope: \(words)")
 	}
 
 	@Test func aBillWithLinesAndOneThatPaysALoan() async throws {

@@ -219,6 +219,28 @@ struct RealCoreBillToolsTests {
 		}
 	}
 
+	/// The checkbox under a loan payment names the envelope its Principal line is in, and follows it.
+	@Test func budgetingPrincipalNamesTheEnvelopeThePrincipalGoesTo() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let session = try #require(budget.workspace.session)
+			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateBps: 1_200, payment: 30_000, paymentDay: nil, lender: nil))
+			await model.load()
+			let payee = try #require(model.names.payees.first { $0.transferAccountId == loan })
+			let boat = try await loanBill(model, budget, "Boat", payee: payee.id)
+			let pay = await paying(try #require(model.card(boat.id)), model)
+			let principal = try #require(pay.lines.first { $0.isPrincipal })
+			for envelope in [try #require(principal.value.categoryId), F.household] {
+				pay.choose(envelope: envelope, for: principal)
+				await pay.refresh()
+				let named = try #require(model.names.category(principal.value.categoryId))
+				let funding = try #require(pay.preview?.funding)
+				#expect(funding.map(\.categoryId) == [envelope])
+				#expect(funding.map(\.categoryName) == [named])
+			}
+		}
+	}
+
 	/// Which of the lender's transactions it is stays answered while the date changes, and can still be changed (LN-5.8).
 	@Test func markPaidKeepsTheTransactionItWasSaidToBe() async throws {
 		try await RealBudget.with { budget in
