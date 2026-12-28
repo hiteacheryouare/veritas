@@ -16,6 +16,7 @@ faq:
     a: Yes. Edit › Undo takes back the whole import in one step.
 related:
   - guide/transactions
+  - guide/bills
   - guide/automations
   - guide/reconcile
   - guide/import-from-actual
@@ -50,6 +51,21 @@ Rows from an earlier import of the same file are left out without asking. A QIF 
 
 The line at the bottom sums it up, as in "Adds 23 transactions and links 2 to transactions you entered.", and the Import button names the count. The sheet also lists anything it couldn't use. It never adds a row to make your balance agree with the file's.
 
+### Rows that could pay a bill
+
+A row that matches one of your [bills](../bills/) on payee, account, date and amount is linked to it by the bill's own rule as it comes in, the same as a transaction you type, and marks the date paid. When two or more of the bill's dates are waiting, the row pays only as many as its amount covers, oldest first, and rows in one file count in date order however the file lists them. Import your files oldest first too, so each payment lands on its own date.
+
+Some rows could pay a bill without matching it, such as rent your bank lists under the property manager's name, or half the rent paid now and half later. Under a new row like that, the review adds a checkbox, unticked until you tick it:
+
+- **Mark Rent paid for Dec 1**, for a row that's exactly what's left on that date, whatever payee the bank gave it. For a paycheck it reads "Mark Paycheck received for Nov 20".
+- **Put toward Rent for Dec 1**, for a smaller row with the bill's payee, dated within two days of the bill's date. Once you tick it, the review asks what becomes of the rest, under a label such as "The other 600.00", with **Still due** or **That's all**, as [Pay part of a bill](../bills/#pay-part-of-a-bill) describes.
+
+<Screenshot name="import-bill-offer" alt="The Import transactions sheet with a new 1,000.00 row from the landlord, and under it a ticked Put toward Rent for Dec 1 checkbox with The other 600.00 and Still due chosen." />
+
+Only rows in the bill's own account, going the bill's way, are offered, and only for a date the bill is still waiting on. Ticking one records the payment exactly as Mark Paid… would, linked to that date, and for a [bill that pays a loan](../loan-bills/) that means split into principal, interest and escrow. If the loan's own file already brought in the principal, the offer may ask **Which transaction in Car loan is this payment?** too. A loan bill's first payment isn't offered, because only Mark Paid… can ask how much of it is interest and escrow.
+
+A CSV import gathers these rows in its review under **These look like bills and paychecks you were expecting**.
+
 ## CSV files
 
 A CSV has no fixed layout, so the import starts on **Columns**, where you give each column a role. You need a Date column, and one Amount column or a Debit and a Credit column. Set how the dates are written, and turn on **Reverse the signs** if spending shows as positive. Check one purchase and one deposit in the preview before you press **Continue**.
@@ -71,5 +87,5 @@ A file with several accounts adds a step where you match each one to an account 
 A gift card, or a transit card that keeps a balance, is an account too, so if the card's issuer gives you a file, open the card from the Wallet and import it the same way. Rows that get an envelope, from a rule or from the CSV's category step, move budget the same way they would if you'd recorded them on the card yourself. The [Wallet article](../wallet/) explains how that works.
 
 <Tip>
-A transfer in a bank file comes in as an ordinary transaction in one account. Until you join it to the matching row in the other account with Transactions › **Mark as Move Money**, it counts on its own, so a transfer out of checking looks like spending. Import both accounts' files, then pair the two sides in a combined register.
+A transfer in a bank file comes in as an ordinary transaction in one account. Until you join it to the matching row in the other account with Transactions › **Mark as Move Money**, it counts on its own, so a transfer out of checking looks like spending. Import both accounts' files, then pair the two sides in a combined register. When the money comes into your budget from an off-budget account, Mark as Move Money first asks where it's from, as [Move money](../move-money/#coming-into-the-budget) explains.
 </Tip>
