@@ -50,6 +50,8 @@ fn row(id: &str, account: &str, date: &str, amount: i64) -> Transaction {
 	}
 }
 
+type Changed = fn(&mut Transaction);
+
 fn put(data: &mut BudgetData, row: Transaction) {
 	data.transactions.insert(row.id.clone(), row);
 }
@@ -368,7 +370,7 @@ fn a_row_that_looks_like_the_interest_is_asked_about() {
 		let added = run(&mut book, "2027-02-03");
 		(book, added)
 	};
-	let asks: [(&str, fn(&mut Transaction)); 4] = [
+	let asks: [(&str, Changed); 4] = [
 		("a close amount", |_| {}),
 		("its category", |row| {
 			row.amount = cents(9_000);
@@ -387,7 +389,7 @@ fn a_row_that_looks_like_the_interest_is_asked_about() {
 		assert_eq!(added, 0, "{name}");
 		assert!(entries(&book)[0].maybe.is_some(), "{name}");
 	}
-	let books: [(&str, fn(&mut Transaction)); 6] = [
+	let books: [(&str, Changed); 6] = [
 		("an amount that is far off", |row| row.amount = cents(9_000)),
 		("money out", |row| row.amount = cents(-3_664)),
 		("a transfer", |row| {

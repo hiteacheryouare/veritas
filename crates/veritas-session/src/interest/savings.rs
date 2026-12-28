@@ -207,10 +207,11 @@ pub(crate) fn moved_on_budget(
 		if booked.peek().is_some() {
 			return Err(invalid(words::ADDED_STAYS_OFF));
 		}
-		return Ok(settings
-			.active
-			.then(|| off(data, settings))
-			.unwrap_or_default());
+		return Ok(if settings.active {
+			off(data, settings)
+		} else {
+			Vec::new()
+		});
 	};
 	if !settings.active && booked.peek().is_none() {
 		return Ok(Vec::new());

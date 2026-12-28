@@ -115,10 +115,6 @@ pub fn add(
 
 /// Edit: the person's own amount, above 0, on a day from the first the
 /// interest covers through today (INT-3.6).
-#[expect(
-	clippy::too_many_arguments,
-	reason = "each is one thing the person gave"
-)]
 pub fn add_own(
 	data: &BudgetData,
 	account: &AccountId,
