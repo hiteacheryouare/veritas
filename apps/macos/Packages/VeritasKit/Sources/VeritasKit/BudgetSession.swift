@@ -21,13 +21,16 @@ public struct SidebarGroup: Hashable, Identifiable, Sendable {
 	public let accounts: [SidebarAccount]
 	/// The core placed these accounts as liabilities (ST-9.1): Credit and Loans.
 	public let isLiability: Bool
+	/// The core lists these accounts under Loans (ST-9.2).
+	public let isLoans: Bool
 
 	public var id: String { name }
 
-	public init(name: String, accounts: [SidebarAccount], isLiability: Bool = false) {
+	public init(name: String, accounts: [SidebarAccount], isLiability: Bool = false, isLoans: Bool = false) {
 		self.name = name
 		self.accounts = accounts
 		self.isLiability = isLiability
+		self.isLoans = isLoans
 	}
 }
 
@@ -139,7 +142,15 @@ public struct BudgetOverview: Hashable, Sendable {
 public extension BudgetOverview {
 	/// Whether the core places this account as a liability (ST-9.1), as the sidebar groups it.
 	func isLiability(_ accountID: String) -> Bool {
-		accountGroups.first { $0.accounts.contains { $0.id == accountID } }?.isLiability ?? false
+		group(of: accountID)?.isLiability ?? false
+	}
+
+	func isLoan(_ accountID: String) -> Bool {
+		group(of: accountID)?.isLoans ?? false
+	}
+
+	private func group(of accountID: String) -> SidebarGroup? {
+		accountGroups.first { $0.accounts.contains { $0.id == accountID } }
 	}
 }
 

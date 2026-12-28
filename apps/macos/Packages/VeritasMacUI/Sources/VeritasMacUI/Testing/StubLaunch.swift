@@ -178,7 +178,7 @@ struct StubLibrary: BudgetLibrary {
 		}
 		let groups = VeritasCore.AccountGroup.allCases.compactMap { group -> SidebarGroup? in
 			let members = accounts.filter { $0.0 == group }.map(\.1)
-			return members.isEmpty ? nil : SidebarGroup(name: group.title, accounts: members, isLiability: group == .credit || group == .loans)
+			return members.isEmpty ? nil : SidebarGroup(name: group.title, accounts: members, isLiability: group == .credit || group == .loans, isLoans: group == .loans)
 		}
 		return StubSession(readOnly: readOnly, name: budget.name, groups: groups)
 	}

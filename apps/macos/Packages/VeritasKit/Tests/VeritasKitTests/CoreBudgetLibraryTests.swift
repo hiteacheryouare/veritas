@@ -198,6 +198,10 @@ struct CoreBudgetLibraryTests {
 		#expect(groups["Credit"] == ["Visa"])
 		#expect(groups["Loans"] == ["Car loan"])
 		#expect(groups["Investments & other assets"]?.count == 1, "the 401(k)")
+		let loan = try #require(overview.accounts.first { $0.name == "Car loan" })
+		let card = try #require(overview.accounts.first { $0.name == "Visa" })
+		#expect(overview.isLoan(loan.id) && !overview.isLoan(card.id) && !overview.isLoan("gone"), "ST-9.10: only a loan's graph is turned over")
+		#expect(overview.accountGroups.filter(\.isLoans).map(\.name) == ["Loans"])
 		// ST-9.1: the core places Credit and Loans as liabilities; the balance graph reads this.
 		let liability = Dictionary(uniqueKeysWithValues: overview.accountGroups.map { ($0.name, $0.isLiability) })
 		#expect(liability["Loans"] == true, "a loan is a liability")

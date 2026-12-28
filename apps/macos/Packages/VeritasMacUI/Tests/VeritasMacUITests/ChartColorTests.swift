@@ -22,6 +22,38 @@ struct ChartColorTests {
 		#expect(BalanceGraph.aboveArea().token == .moneyAvailableFill)
 	}
 
+	/// ST-9.10: a loan is drawn upside down, so what it owes is above the drawn zero and what it's overpaid is below.
+	@Test func aLoansColorsStayWithTheSignOfItsBalance() {
+		let card = BalanceGraph.tones(isLiability: true, isLoan: false)
+		let loan = BalanceGraph.tones(isLiability: true, isLoan: true)
+		#expect(loan.above == card.below && loan.below == card.above)
+		#expect(loan.above.line == BalanceGraph.belowLine(isLiability: true))
+		#expect(loan.below.line == BalanceGraph.aboveLine())
+	}
+
+	/// ST-9.10's worked examples.
+	@Test(arguments: [
+		(-3_000_000, -2_500_000, "16.7%", "less owed"),
+		(-2_500_000, -3_000_000, "20.0%", "more owed"),
+		(-3_000_000, 0, "100.0%", "less owed"),
+		(-3_000_000, -3_000_100, "0.0%", nil),
+		(-3_000_000, -3_000_000, "0.0%", nil),
+		(-100_000, 5_000, nil, nil),
+		(100_000, -5_000, nil, nil)
+	] as [(Int64, Int64, String?, String?)])
+	func aLoansChangeSaysWhichWayTheDebtWent(first: Int64, last: Int64, figure: String?, direction: String?) {
+		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
+		let history = BalanceHistory(
+			points: [BalancePoint(date: "2026-03-04", balance: first), BalancePoint(date: "2026-12-26", balance: last)],
+			change: Double(last - first) / Double(abs(first))
+		)
+		let shown = BalanceGraph.shownChange(history, isLoan: true)
+		#expect(shown?.figure == figure && shown?.direction == direction)
+		let clause = [figure, direction].compactMap(\.self).joined(separator: " ")
+		#expect(BalanceGraph.spokenRange(history, format: format, isLoan: true) == "Balance from Mar 4, \(format.amount(first)), to Dec 26, \(format.amount(last))" + (clause.isEmpty ? "" : ", \(clause)"))
+		#expect(BalanceGraph.shownChange(history, isLoan: false)?.direction == nil && BalanceGraph.shownChange(history, isLoan: false) != nil, "every other account keeps its signed figure")
+	}
+
 	/// ST-9.8's graph can start years ago, so "Mar 4" alone would read as this year.
 	@MainActor @Test func theBalanceGraphNamesTheYearsWhenItsEndsAreInDifferentOnes() {
 		let format = MoneyFormat(locale: Locale(identifier: "en_US"))

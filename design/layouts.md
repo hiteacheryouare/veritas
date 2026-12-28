@@ -355,6 +355,8 @@ Same header as a single account's register: balance summary, then the balance gr
 
 **The balance graph is a smooth line,** here and in a single account's register, in place of `.stepEnd`. Each day's value is the balance at the end of it. The line stays flat while the balance holds and eases into a change over 1/30 of the shown range, or one day if that is longer, ending on the day of the change (VAL-6.1). A slope only one day wide would still look like a step over a year. It is drawn with `.interpolationMethod(.monotone)`, the curve Actual uses (`BalanceHistoryGraph.tsx:280`), so it never rises above or falls below the two balances it joins and can't invent a peak or a dip below zero. Area, line and the muted stretch all use it. The hover readout snaps to a day and gives that day's balance. Forecast keeps its own rule (§18).
 
+**A loan's graph falls as its debt is paid** (ST-9.10). Its register draws more owed higher, in neutral ink, and anything overpaid below zero in green. The figures around it keep their sign. The change reads as a size over "less owed since" or "more owed since" the first date. Cards and combined registers are drawn the usual way up.
+
 ```
 │  On budget                                      [ Last 12 months ▾ ]         │
 │  $18,402.16  across 4 accounts       cleared 18,110.40   uncleared 291.76   │
