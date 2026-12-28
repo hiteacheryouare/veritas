@@ -857,6 +857,22 @@ impl LoanBook {
 		Money::from_minor(balance.saturating_neg().max(0))
 	}
 
+	/// Added interest whose days ended before `on` with no row yet.
+	fn to_add(&self, on: CivilDate) -> Result<Money, CoreError> {
+		Ok(sum(self.waiting(on)?.into_iter().map(|(_, amount)| amount)))
+	}
+
+	fn waiting(&self, before: CivilDate) -> Result<Vec<(CivilDate, Money)>, CoreError> {
+		let Some(tracked) = self.tracked.as_ref().filter(|of| !of.spans.is_empty()) else {
+			return Ok(Vec::new());
+		};
+		let tiles = tracked.tiles(before)?.into_iter();
+		Ok(tiles
+			.filter(|tile| tile.state.open() && tile.interest > Money::ZERO)
+			.map(|tile| (tile.end, tile.interest))
+			.collect())
+	}
+
 	/// LN-3: only the bill paying the loan the most takes a month's interest. A
 	/// one-time payment only does when nothing repeats. One that ended before
 	/// the month is out of it, and so is one still to start, unless it starts
@@ -1235,10 +1251,12 @@ pub(crate) struct Loans<'a, 'r> {
 	posted: Vec<Posted>,
 	/// The loan rows the payment being divided joins.
 	joined: BTreeSet<TransactionId>,
+	/// Added interest counts from its day, though nothing has added it yet.
+	projects: bool,
 }
 
 struct Posted {
-	bill: ScheduleId,
+	bill: Option<ScheduleId>,
 	dates: Vec<CivilDate>,
 	on: CivilDate,
 	lines: Vec<PaidLine>,
@@ -1290,6 +1308,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 			books: BTreeMap::new(),
 			posted: Vec::new(),
 			joined: BTreeSet::new(),
+			projects: false,
 		}
 	}
 
@@ -1589,6 +1608,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 			terms.is_none_or(|terms| terms.left_after(paid) == Money::ZERO)
 		});
 		let as_of = toward.on.max(self.today);
+		let projects = self.projects;
 		let latest = toward
 			.shares
 			.iter()
@@ -1666,7 +1686,10 @@ impl<'a, 'r> Loans<'a, 'r> {
 					most.insert(loan.clone(), all.escrow);
 				}
 			}
-			let owed = book.owed(toward.on).min(book.owed(as_of));
+			let mut owed = book.owed(toward.on).min(book.owed(as_of));
+			if projects {
+				owed = more(owed, book.to_add(toward.on)?);
+			}
 			let rests = resting.contains(loan) && !only_resting;
 			let takes = if owed == Money::ZERO || book.closed || rests {
 				Money::ZERO
@@ -1782,7 +1805,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 		let joined = std::mem::take(&mut self.joined);
 		self.count(Posted {
 			joined,
-			bill: id.clone(),
+			bill: Some(id.clone()),
 			dates: dates.to_vec(),
 			on,
 			lines: lines.to_vec(),
@@ -1812,7 +1835,8 @@ impl LoanBook {
 		let escrow = of(Some(LoanPart::Escrow));
 		let fees = of(Some(LoanPart::Fees));
 		let principal = of(None);
-		for paying in self.bills.iter_mut().filter(|of| of.id == post.bill) {
+		let own = |of: &&mut PayingBill| Some(&of.id) == post.bill.as_ref();
+		for paying in self.bills.iter_mut().filter(own) {
 			paying.unpaid.retain(|date| !post.dates.contains(date));
 		}
 		let moved = post.moves.iter().filter(|(to, _)| *to == self.loan);
@@ -1829,7 +1853,7 @@ impl LoanBook {
 			row: None,
 			on: post.on,
 			order: f64::INFINITY,
-			bill: Some(post.bill.clone()),
+			bill: post.bill.clone(),
 			dates: post.dates.clone(),
 			settled: true,
 			interest,
@@ -1899,6 +1923,15 @@ pub struct Coming {
 	pub whole: Money,
 }
 
+/// A loan with tracked interest on the day of a payment, as magnitudes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Owing {
+	pub owed: Money,
+	/// What the payment covers. Zero while it is added to the balance.
+	pub interest: Money,
+	pub not_paying: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ComingSplit {
 	/// As magnitudes.
@@ -1915,7 +1948,92 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 	) -> Self {
 		let mut loans = Loans::new(budget, linked, today);
 		loans.through = month_end(through).max(loans.through);
+		loans.projects = true;
 		ComingPayments { loans }
+	}
+
+	/// What a loan with tracked interest is due on a day it gets a payment.
+	/// `None` for any other loan.
+	pub fn owing(
+		&mut self,
+		loan: &AccountId,
+		bill: Option<&ScheduleId>,
+		date: CivilDate,
+	) -> Result<Option<Owing>, CoreError> {
+		if self.loans.budget.tracked_interest(loan).is_none() {
+			return Ok(None);
+		}
+		let on = date.max(self.loans.today);
+		let book = self.loans.book(loan, on)?;
+		let Some(tracked) = &book.tracked else {
+			return Ok(None);
+		};
+		let due = tracked.due_with(&LoanPayment {
+			on,
+			order: f64::INFINITY,
+			bill: bill.cloned(),
+			dates: match bill {
+				Some(_) => book.bill_dates(bill, &[date], tracked.day)?,
+				None => Vec::new(),
+			},
+			row: None,
+			total: Money::ZERO,
+			interest: Money::ZERO,
+			principal: Money::ZERO,
+		})?;
+		Ok(Some(Owing {
+			owed: more(book.owed(on), book.to_add(on)?),
+			interest: due.unwrap_or(Money::ZERO),
+			not_paying: tracked.not_paying(on),
+		}))
+	}
+
+	/// Counts a payment [`Self::owing`] was asked about.
+	pub fn paid(
+		&mut self,
+		loan: &AccountId,
+		bill: Option<&ScheduleId>,
+		date: CivilDate,
+		parts: &[(Option<LoanPart>, Money)],
+	) -> Result<(), CoreError> {
+		let lines = parts.iter().map(|(part, amount)| PaidLine {
+			amount: *amount,
+			payee: None,
+			category: None,
+			notes: None,
+			loan: Some(loan.clone()),
+			part: *part,
+			estimate: false,
+		});
+		self.loans.count(Posted {
+			bill: bill.cloned(),
+			dates: bill.map(|_| date).into_iter().collect(),
+			on: date.max(self.loans.today),
+			lines: lines.collect(),
+			moves: Vec::new(),
+			joined: BTreeSet::new(),
+		})
+	}
+
+	/// Interest every loan's balance takes through a day with no row for it
+	/// yet, once all the payments through it are counted.
+	pub fn added(
+		&mut self,
+		through: CivilDate,
+	) -> Result<Vec<(AccountId, CivilDate, Money)>, CoreError> {
+		let budget = self.loans.budget;
+		let mut found = Vec::new();
+		for loan in budget.account_interest.keys() {
+			if budget.tracked_interest(loan).is_none() || budget.spans_of(loan).next().is_none() {
+				continue;
+			}
+			let book = self.loans.book(loan, through)?;
+			if !book.closed {
+				let waiting = book.waiting(day_after(through)?)?.into_iter();
+				found.extend(waiting.map(|(end, amount)| (loan.clone(), end, amount)));
+			}
+		}
+		Ok(found)
 	}
 
 	/// Counts a move between accounts that pays no loan, such as a draw on one.

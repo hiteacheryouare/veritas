@@ -59,13 +59,13 @@ pub fn rate_text(rate_e8: i64, decimal_point: char) -> String {
 
 /// An account's rates in the order they take effect, each as the interest
 /// rate it means.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RateHistory {
 	undated: Option<Effective>,
 	dated: BTreeMap<CivilDate, Effective>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Effective {
 	rate_e8: i64,
 	waives_unpaid: bool,
@@ -75,6 +75,17 @@ impl RateHistory {
 	/// `a_year` is how often an APY compounds.
 	pub fn of(budget: &BudgetData, account: &AccountId, a_year: u32) -> Result<Self, CoreError> {
 		Self::from_rates(budget.rates_of(account), a_year)
+	}
+
+	/// One rate for every day.
+	pub fn flat(rate_e8: i64) -> Self {
+		RateHistory {
+			undated: Some(Effective {
+				rate_e8,
+				waives_unpaid: false,
+			}),
+			..RateHistory::default()
+		}
 	}
 
 	pub fn from_rates<'a>(

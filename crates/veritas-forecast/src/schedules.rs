@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, ConditionsOp, CoreError, LoanPart,
-	Money, PayeeId, Schedule, ScheduleId, Transaction, TransactionKind,
+	Money, PayeeId, RateHistory, Schedule, ScheduleId, Transaction, TransactionKind,
 };
 use veritas_reports::{ClassifiedRow, Period};
 use veritas_rules::{
@@ -11,7 +11,7 @@ use veritas_rules::{
 };
 
 use crate::flows::{
-	Certainty, FlowKind, KnownFlow, LoanPayment, MonthSoFar, ScheduleAmount, Shortfall,
+	Certainty, FlowKind, KnownFlow, LoanPayment, LoanSplit, MonthSoFar, ScheduleAmount, Shortfall,
 };
 use crate::history::balances;
 use crate::math::round_half_up;
@@ -259,15 +259,17 @@ impl Forecaster<'_> {
 				});
 			}
 		}
+		let mut coming = ComingPayments::new(self.budget, linked, today, through);
 		self.line_flows(
 			in_lines,
 			linked,
 			today,
-			through,
+			&mut coming,
 			&mut scheduled_loans,
 			&mut result,
 		)?;
-		self.loan_flows(today, through, &scheduled_loans, &mut result)?;
+		self.loan_flows(today, through, &scheduled_loans, &mut coming, &mut result)?;
+		self.added_interest(today, through, &mut coming, &mut result)?;
 		result
 			.flows
 			.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));
@@ -376,11 +378,10 @@ impl Forecaster<'_> {
 		bills: Vec<InLines>,
 		linked: &LinkedRows,
 		today: CivilDate,
-		through: CivilDate,
+		coming: &mut ComingPayments,
 		scheduled_loans: &mut BTreeSet<AccountId>,
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
-		let mut coming = ComingPayments::new(self.budget, linked, today, through);
 		for flow in &result.flows {
 			let Some(bill) = &flow.schedule else { continue };
 			coming.moved(bill, &flow.account, flow.date, flow.amount)?;
@@ -402,7 +403,7 @@ impl Forecaster<'_> {
 					self.loan_payment(&loan, bill.name.clone(), bill.amount.checked_neg()?, today)?;
 				match found {
 					Ok(found) if unknown.contains(&loan) && bill.lines.len() == 1 => {
-						self.estimated_loan(bill, found, result)?;
+						self.estimated_loan(bill, found, coming, result)?;
 						estimated.insert(at);
 					}
 					Ok((_, not_repeated, _, _, _, zero_interest)) => {
@@ -503,6 +504,7 @@ impl Forecaster<'_> {
 		&self,
 		bill: &InLines,
 		(payment, not_repeated, escrow_source, so_far, known, zero_interest): Inferred,
+		coming: &mut ComingPayments,
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
 		let payment = LoanPayment {
@@ -514,7 +516,7 @@ impl Forecaster<'_> {
 			.iter()
 			.map(|due| Ok((due.date, due.amount.checked_neg()?)))
 			.collect::<Result<_, CoreError>>()?;
-		let split = payment.split_dues(&dues, so_far)?;
+		let split = loan_split(&payment, Some(&bill.schedule), &dues, so_far, coming)?;
 		result.loans.push(payment.loan.clone());
 		result.not_repeated.extend(not_repeated);
 		result.escrow_sources.extend(escrow_source);
@@ -577,7 +579,8 @@ impl Forecaster<'_> {
 		payment: Money,
 		today: CivilDate,
 	) -> Result<Result<Inferred, String>, CoreError> {
-		let rate = self.budget.rate_on(loan, today);
+		let rates = RateHistory::of(self.budget, loan, 12)?;
+		let rate = rates.on(today);
 		let Some(last) = self.classification.rows().iter().rev().find(|row| {
 			row.date <= today
 				&& row.is_primary()
@@ -611,7 +614,7 @@ impl Forecaster<'_> {
 		// its split is known like a mapped one.
 		if !mapped.is_empty() || parts.is_empty() {
 			return self
-				.mapped_payment(loan, name, payment, today, last, &parts, &mapped, rate)
+				.mapped_payment(loan, name, payment, today, last, &parts, &mapped, rates)
 				.map(Ok);
 		}
 		let order = |row: &&ClassifiedRow| self.category_order(row.category.as_ref());
@@ -697,7 +700,7 @@ impl Forecaster<'_> {
 				loan: loan.clone(),
 				name,
 				payment,
-				rate_e8: rate,
+				rates,
 				last_interest: magnitude(interest)?,
 				escrow: magnitude(escrow)?,
 				outstanding: Money::from_minor(owed).checked_neg()?,
@@ -727,7 +730,7 @@ impl Forecaster<'_> {
 		last: &ClassifiedRow,
 		parts: &[&ClassifiedRow],
 		mapped: &[(LoanPart, &Transaction)],
-		rate: Option<i64>,
+		rates: RateHistory,
 	) -> Result<Inferred, CoreError> {
 		let line = |wanted: LoanPart| {
 			mapped
@@ -758,6 +761,7 @@ impl Forecaster<'_> {
 			row.map_or(Ok(Money::ZERO), |row| row.amount.checked_neg())
 		};
 		let interest_category = interest.and_then(|row| row.category.clone());
+		let no_rate = rates.on(today).is_none();
 		let owed = balances(self.budget, &self.classification, today)?
 			.get(loan)
 			.copied()
@@ -769,7 +773,7 @@ impl Forecaster<'_> {
 				loan: loan.clone(),
 				name,
 				payment,
-				rate_e8: rate,
+				rates,
 				last_interest: magnitude(interest)?,
 				escrow: magnitude(escrow)?,
 				outstanding: Money::from_minor(owed).checked_neg()?,
@@ -781,7 +785,7 @@ impl Forecaster<'_> {
 			None,
 			so_far,
 			true,
-			interest.is_none() && rate.is_none(),
+			interest.is_none() && no_rate,
 		))
 	}
 
@@ -845,6 +849,7 @@ impl Forecaster<'_> {
 		today: CivilDate,
 		through: CivilDate,
 		scheduled: &BTreeSet<AccountId>,
+		coming: &mut ComingPayments,
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
 		for (loan, meta) in &self.budget.account_meta {
@@ -887,11 +892,11 @@ impl Forecaster<'_> {
 				let date = CivilDate::new(month.year(), month.month(), u32::from(day))
 					.unwrap_or(period.last());
 				if today < date && date <= through {
-					dates.push(date);
+					dates.push((date, payment));
 				}
 				month = month.offset(1)?;
 			}
-			let split = loan_payment.split_from(&dates, so_far)?;
+			let split = loan_split(&loan_payment, None, &dates, so_far, coming)?;
 			result.loans.push(loan_payment.loan.clone());
 			result.not_repeated.extend(not_repeated);
 			result.escrow_sources.extend(escrow_source);
@@ -913,4 +918,57 @@ impl Forecaster<'_> {
 		}
 		Ok(())
 	}
+
+	/// INT-12: the interest a loan's balance takes while it is added there. No
+	/// cash moves, but the debt grows. What nothing has added yet counts now.
+	fn added_interest(
+		&self,
+		today: CivilDate,
+		through: CivilDate,
+		coming: &mut ComingPayments,
+		result: &mut ScheduledFlows,
+	) -> Result<(), CoreError> {
+		for (loan, date, amount) in coming.added(through)? {
+			let name = self.budget.accounts.get(&loan);
+			result.flows.push(KnownFlow {
+				date: date.max(today),
+				amount: amount.checked_neg()?,
+				kind: FlowKind::Expense,
+				category: None,
+				schedule: None,
+				name: name.map(|loan| loan.name.clone()).unwrap_or_default(),
+				certainty: Certainty::Estimate,
+				account: loan,
+			});
+		}
+		Ok(())
+	}
+}
+
+/// Divides a loan's coming payments, by its own method when its interest is
+/// tracked. With no bill, one that isn't being paid has none.
+fn loan_split(
+	payment: &LoanPayment,
+	bill: Option<&ScheduleId>,
+	dues: &[(CivilDate, Money)],
+	so_far: Option<MonthSoFar>,
+	coming: &mut ComingPayments,
+) -> Result<LoanSplit, CoreError> {
+	payment.check(dues)?;
+	let mut split = LoanSplit::default();
+	for (date, amount) in dues {
+		let Some(owing) = coming.owing(&payment.loan, bill, *date)? else {
+			return payment.split_dues(dues, so_far);
+		};
+		if owing.not_paying && bill.is_none() {
+			continue;
+		}
+		if owing.owed == Money::ZERO {
+			break;
+		}
+		let parts = payment.pay((*date, *amount), owing.interest, owing.owed)?;
+		coming.paid(&payment.loan, bill, *date, &parts.lines())?;
+		split.add(payment, *date, &parts);
+	}
+	Ok(split)
 }

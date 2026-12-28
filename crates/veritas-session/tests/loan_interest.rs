@@ -17,13 +17,14 @@ use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, AccountRate, AddedInterest, BudgetData,
 	CategoryId, InterestKind, InterestSpan, LoanMethod, PayeeId, ScheduleId, SpanReason,
-	TransactionId,
+	TransactionId, day_after,
 };
-use veritas_forecast::Forecaster;
+use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{
 	Bill, BillDate, Frequency, LinkedRows, PayRequest, Repeat, RepeatEnd, Wait, WeekendMove,
 };
+use veritas_session::interest;
 use veritas_session::loans::{self, Parts, PaymentDraft};
 
 const OWED: i64 = 30_000_000;
@@ -75,8 +76,7 @@ fn pause(data: &mut BudgetData, loan: &str, from: &str, until: Option<&str>) {
 		reason: SpanReason::NotPaying,
 		asked_paying: false,
 	};
-	data.interest_spans
-		.insert((span.account.clone(), span.from), span);
+	put_span(data, span);
 }
 
 fn to(loan: &str, amount: i64, date: BillDate) -> Bill {
@@ -144,6 +144,10 @@ fn home_due(amount: i64, date: BillDate) -> Book {
 
 /// A car loan paid on the 10th that owes 2000000 once January is paid.
 fn car() -> Book {
+	car_with(|_| {})
+}
+
+fn car_with(change: impl FnOnce(&mut BudgetData)) -> Book {
 	let mut book = Book::with("2027-01-10", |data| {
 		add_loan(data, "car", 2_032_685, labeled(AccountLabel::AutoLoan));
 		track(
@@ -154,6 +158,7 @@ fn car() -> Book {
 			"2027-01-10",
 			7_250_000,
 		);
+		change(data);
 	});
 	record(&mut book, "car", "2027-01-10", 45_000, 12_315, 0);
 	book
@@ -481,6 +486,203 @@ fn the_forecast_and_the_register_split_every_payment_the_same_way() {
 		book.run("2027-12-31");
 		assert_eq!(paid(&book), expected);
 	}
+}
+
+/// What the forecast says is owed on `loan` and paid out of checking by the end
+/// of the year, and the interest that costs.
+fn year_end(book: &Book, loan: &str) -> (i64, i64) {
+	let flows = Forecaster::new(book.data())
+		.unwrap()
+		.scheduled_flows(book.today, day("2027-12-31"))
+		.unwrap()
+		.flows;
+	let (mut owes, mut interest) = (owed(book, loan), 0);
+	for flow in flows {
+		let to_loan = matches!(&flow.kind, FlowKind::Transfer { counterpart } if counterpart.as_str() == loan);
+		let added = flow.account.as_str() == loan;
+		if to_loan || added {
+			owes += if added {
+				-flow.amount.minor()
+			} else {
+				flow.amount.minor()
+			};
+		}
+		if added
+			|| flow
+				.category
+				.as_ref()
+				.is_some_and(|of| of.as_str() == "interest")
+		{
+			interest -= flow.amount.minor();
+		}
+		assert_eq!(added, flow.category.is_none());
+	}
+	(owes, interest)
+}
+
+/// Lives the year a day at a time, as the app does each morning.
+fn live(book: &mut Book, loan: &str) -> (i64, i64) {
+	let before = owed(book, loan);
+	let mut date = book.today;
+	while date < day("2028-01-01") {
+		date = day_after(date).unwrap();
+		book.run(&date.to_string());
+		let daily = interest::daily(book.data(), date, 1.0).unwrap();
+		book.found(|_| daily.held.clone());
+		book.act(|_, _, _| Ok(daily.booked.clone())).unwrap();
+	}
+	let paid: i64 = paid(book)
+		.iter()
+		.filter(|(_, name, _)| name == "principal")
+		.map(|(.., amount)| amount)
+		.sum();
+	let owes = -loans::balance_on(book.data(), &AccountId::new(loan), day("2027-12-31"))
+		.unwrap()
+		.minor();
+	let added = owes - before + paid;
+	let in_payments: i64 = self::paid(book)
+		.iter()
+		.filter(|(_, name, _)| name == "interest")
+		.map(|(.., amount)| amount)
+		.sum();
+	(owes, added + in_payments)
+}
+
+fn span(
+	from: &str,
+	until: Option<&str>,
+	reason: SpanReason,
+	capitalizes: Option<&str>,
+) -> InterestSpan {
+	InterestSpan {
+		account: AccountId::new("car"),
+		from: day(from),
+		until: until.map(day),
+		capitalizes_on: capitalizes.map(day),
+		reason,
+		asked_paying: false,
+	}
+}
+
+fn put_span(data: &mut BudgetData, span: InterestSpan) {
+	data.interest_spans
+		.insert((span.account.clone(), span.from), span);
+}
+
+#[test]
+fn a_year_of_added_interest_is_forecast_as_it_will_be_added() {
+	let deferred = SpanReason::NotPaying;
+	let whole = SpanReason::WholeTransfers;
+	for (span, from, added) in [
+		(
+			span("2027-01-11", None, deferred, None),
+			None,
+			AddedInterest::Simple,
+		),
+		(
+			span("2027-01-11", None, deferred, None),
+			None,
+			AddedInterest::Capitalizing,
+		),
+		(
+			span(
+				"2027-01-11",
+				Some("2027-06-30"),
+				deferred,
+				Some("2027-07-01"),
+			),
+			Some("2027-07-10"),
+			AddedInterest::Simple,
+		),
+		(
+			span("2027-01-11", None, whole, None),
+			Some("2027-02-10"),
+			AddedInterest::Simple,
+		),
+	] {
+		let mut book = car_with(|data| {
+			let settings = data.account_interest.get_mut(&span.account).unwrap();
+			settings.kind = InterestKind::Loan {
+				method: LoanMethod::Daily365,
+				added,
+			};
+			let rate = AccountRate {
+				from: Some(day("2027-09-01")),
+				rate_e8: 9_000_000,
+				..data.account_rates.values().next().unwrap().clone()
+			};
+			data.account_rates.insert(rate.key(), rate);
+			put_span(data, span.clone());
+		});
+		if let Some(first) = from {
+			book.add("car", &to("car", 45_000, monthly(first)));
+		}
+		let expected = year_end(&book, "car");
+		assert!(expected.1 > 100_000, "{expected:?}");
+		assert_eq!(live(&mut book, "car"), expected, "{span:?} {added:?}");
+	}
+}
+
+#[test]
+fn interest_that_ended_before_today_and_nothing_added_counts_now() {
+	let paused = span("2027-01-11", None, SpanReason::NotPaying, None);
+	let mut book = car_with(|data| put_span(data, paused));
+	book.today = day("2027-03-20");
+	let flows = Forecaster::new(book.data())
+		.unwrap()
+		.scheduled_flows(book.today, day("2027-04-30"))
+		.unwrap()
+		.flows;
+	let found: Vec<_> = flows
+		.iter()
+		.map(|flow| (flow.date.to_string(), flow.amount.minor()))
+		.collect();
+	let on = |date: &str, amount| (date.to_owned(), amount);
+	assert_eq!(
+		found,
+		[
+			on("2027-03-20", -12_712),
+			on("2027-03-20", -11_123),
+			on("2027-04-10", -12_315)
+		]
+	);
+}
+
+#[test]
+fn a_loan_with_a_payment_and_no_bill_is_divided_by_its_own_method() {
+	let with_payment = |data: &mut BudgetData| {
+		let meta = data.account_meta.get_mut(&AccountId::new("car")).unwrap();
+		meta.loan_payment = Some(cents(45_000));
+		meta.loan_payment_day = Some(10);
+	};
+	let book = car_with(with_payment);
+	let split = forecast(&book, "2027-03-31");
+	let part = |date: &str, name: &str, amount| (date.to_owned(), name.to_owned(), amount);
+	assert_eq!(
+		split,
+		[
+			part("2027-02-10", "interest", 12_315),
+			part("2027-02-10", "principal", 32_685),
+			part("2027-03-10", "interest", 10_942),
+			part("2027-03-10", "principal", 34_058),
+		]
+	);
+	let paused = span("2027-02-11", None, SpanReason::NotPaying, None);
+	let book = car_with(|data| {
+		with_payment(data);
+		put_span(data, paused);
+	});
+	let flows = Forecaster::new(book.data())
+		.unwrap()
+		.scheduled_flows(book.today, day("2027-03-31"))
+		.unwrap()
+		.flows;
+	let last = flows.last().unwrap();
+	assert_eq!(flows.len(), 3);
+	assert_eq!(
+		(last.account.as_str(), last.amount),
+		("car", cents(-11_332))
+	);
 }
 
 fn on_day(bill_day: u32, weekend: Option<WeekendMove>) -> BillDate {

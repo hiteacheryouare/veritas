@@ -1,6 +1,6 @@
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, ScheduleId, SplitRole,
-	YearMonth,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, LoanPart, Money, RateHistory,
+	ScheduleId, SplitRole, YearMonth,
 };
 use veritas_rules::Ledger;
 
@@ -121,7 +121,7 @@ pub struct Shortfall {
 	pub uncovered: Money,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct LoanSplit {
 	pub flows: Vec<KnownFlow>,
 	pub shortfalls: Vec<Shortfall>,
@@ -135,8 +135,7 @@ pub struct LoanPayment {
 	pub name: String,
 	/// The whole payment, a positive magnitude.
 	pub payment: Money,
-	/// The yearly rate times 100,000,000.
-	pub rate_e8: Option<i64>,
+	pub rates: RateHistory,
 	/// The last payment's interest, used when there's no rate.
 	pub last_interest: Money,
 	/// The last payment's escrow (DEBT-3), repeated every payment.
@@ -183,92 +182,81 @@ impl LoanPayment {
 		dates: &[(CivilDate, Money)],
 		so_far: Option<MonthSoFar>,
 	) -> Result<LoanSplit, CoreError> {
-		let escrow = self.escrow.minor();
-		if escrow < 0 || dates.iter().any(|(_, payment)| payment.is_negative()) {
-			return Err(CoreError::Invalid(format!(
-				"{}: a loan payment and its escrow can't be negative",
-				self.name
-			)));
-		}
+		self.check(dates)?;
 		let mut outstanding = self.outstanding.minor().max(0);
-		let mut flows = Vec::new();
-		let mut shortfalls = Vec::new();
+		let mut split = LoanSplit::default();
 		let mut start = 0;
 		while let Some(first) = dates.get(start) {
 			if outstanding == 0 {
 				break;
 			}
 			let month = first.0.year_month();
-			let count = dates[start..]
+			let days: Vec<CivilDate> = dates[start..]
 				.iter()
-				.take_while(|(date, _)| date.year_month() == month)
-				.count();
-			let shares = self.month_interest(outstanding, month, count, so_far)?;
-			for ((date, payment), interest) in dates[start..start + count].iter().zip(shares) {
-				let payment = payment.minor();
+				.map(|(date, _)| *date)
+				.take_while(|date| date.year_month() == month)
+				.collect();
+			let shares = self.month_interest(outstanding, month, &days, so_far)?;
+			for ((date, payment), interest) in dates[start..].iter().zip(shares) {
 				if outstanding == 0 {
 					break;
 				}
-				let owed = interest.checked_add(escrow).ok_or(CoreError::Overflow)?;
-				if payment < owed {
-					shortfalls.push(Shortfall {
-						date: *date,
-						loan: self.loan.clone(),
-						uncovered: Money::from_minor(owed - payment),
-					});
-				}
-				let paid_interest = interest.min(payment);
-				let paid_escrow = escrow.min(payment - paid_interest);
-				let principal = (payment - paid_interest - paid_escrow).min(outstanding);
-				outstanding = outstanding
-					.checked_sub(principal)
-					.ok_or(CoreError::Overflow)?;
-				let flow = |amount: i64, kind: FlowKind, category: &Option<CategoryId>| KnownFlow {
-					date: *date,
-					account: self.from.clone(),
-					amount: Money::from_minor(-amount),
-					kind,
-					category: category.clone(),
-					schedule: None,
-					name: self.name.clone(),
-					certainty: Certainty::Exact,
-				};
-				for (amount, category) in [
-					(paid_interest, &self.interest_category),
-					(paid_escrow, &self.escrow_category),
-				] {
-					if amount > 0 {
-						flows.push(flow(amount, FlowKind::Expense, category));
-					}
-				}
-				if principal > 0 {
-					flows.push(flow(
-						principal,
-						FlowKind::Transfer {
-							counterpart: self.loan.clone(),
-						},
-						&self.principal_category,
-					));
-				}
+				let owed = Money::from_minor(outstanding);
+				let parts = self.pay((*date, *payment), Money::from_minor(interest), owed)?;
+				outstanding -= parts.principal.minor();
+				split.add(self, *date, &parts);
 			}
-			start += count;
+			start += days.len();
 		}
-		Ok(LoanSplit { flows, shortfalls })
+		Ok(split)
+	}
+
+	pub(crate) fn check(&self, dates: &[(CivilDate, Money)]) -> Result<(), CoreError> {
+		if self.escrow.is_negative() || dates.iter().any(|(_, payment)| payment.is_negative()) {
+			return Err(CoreError::Invalid(format!(
+				"{}: a loan payment and its escrow can't be negative",
+				self.name
+			)));
+		}
+		Ok(())
+	}
+
+	/// What one payment is made of when `interest` is due and `owed` is left.
+	pub(crate) fn pay(
+		&self,
+		(date, payment): (CivilDate, Money),
+		interest: Money,
+		owed: Money,
+	) -> Result<Parts, CoreError> {
+		let due = interest.checked_add(self.escrow)?;
+		let paid_interest = interest.min(payment);
+		let left = payment.checked_sub(paid_interest)?;
+		let escrow = self.escrow.min(left);
+		Ok(Parts {
+			interest: paid_interest,
+			escrow,
+			principal: left.checked_sub(escrow)?.min(owed),
+			short: (payment < due)
+				.then(|| due.checked_sub(payment))
+				.transpose()?
+				.map(|uncovered| Shortfall {
+					date,
+					loan: self.loan.clone(),
+					uncovered,
+				}),
+		})
 	}
 
 	/// FC-2: interest accrues per calendar month and is shared among that
-	/// month's `count` payments, leftover cents to the earliest. With no rate
+	/// month's payments, leftover cents to the earliest. With no rate
 	/// each payment repeats the last payment's interest.
 	fn month_interest(
 		&self,
 		outstanding: i64,
 		month: YearMonth,
-		count: usize,
+		days: &[CivilDate],
 		so_far: Option<MonthSoFar>,
 	) -> Result<Vec<i64>, CoreError> {
-		let Some(rate) = self.rate_e8 else {
-			return Ok(vec![self.last_interest.minor().max(0); count]);
-		};
 		let this_month = so_far.filter(|so_far| so_far.month == month);
 		let start = match this_month {
 			Some(so_far) => outstanding
@@ -276,18 +264,73 @@ impl LoanPayment {
 				.ok_or(CoreError::Overflow)?,
 			None => outstanding,
 		};
-		let total = i64::try_from(round_half_up(
-			i128::from(start) * i128::from(rate),
-			1_200_000_000,
-		))
-		.map_err(|_| CoreError::Overflow)?;
 		let booked = this_month.map_or(0, |so_far| so_far.interest.minor());
-		let total = total.checked_sub(booked).ok_or(CoreError::Overflow)?.max(0);
-		let n = i64::try_from(count)
+		let n = i64::try_from(days.len())
 			.map_err(|_| CoreError::Overflow)?
 			.max(1);
-		let (share, extra) = (total / n, total % n);
-		Ok((0..n).map(|k| share + i64::from(k < extra)).collect())
+		let share = |(k, date): (i64, &CivilDate)| {
+			let Some(rate) = self.rates.on(*date) else {
+				return Ok(self.last_interest.minor().max(0));
+			};
+			let total = i64::try_from(round_half_up(
+				i128::from(start) * i128::from(rate),
+				1_200_000_000,
+			))
+			.map_err(|_| CoreError::Overflow)?;
+			let total = total.checked_sub(booked).ok_or(CoreError::Overflow)?.max(0);
+			Ok(total / n + i64::from(k < total % n))
+		};
+		(0..n).zip(days).map(share).collect()
+	}
+}
+
+/// One payment to a loan, as magnitudes.
+pub(crate) struct Parts {
+	pub(crate) interest: Money,
+	pub(crate) escrow: Money,
+	pub(crate) principal: Money,
+	pub(crate) short: Option<Shortfall>,
+}
+
+impl Parts {
+	pub(crate) fn lines(&self) -> [(Option<LoanPart>, Money); 3] {
+		[
+			(Some(LoanPart::Interest), self.interest),
+			(Some(LoanPart::Escrow), self.escrow),
+			(None, self.principal),
+		]
+	}
+}
+
+impl LoanSplit {
+	pub(crate) fn add(&mut self, payment: &LoanPayment, date: CivilDate, parts: &Parts) {
+		let to_loan = FlowKind::Transfer {
+			counterpart: payment.loan.clone(),
+		};
+		let lines = [
+			(
+				parts.interest,
+				FlowKind::Expense,
+				&payment.interest_category,
+			),
+			(parts.escrow, FlowKind::Expense, &payment.escrow_category),
+			(parts.principal, to_loan, &payment.principal_category),
+		];
+		for (amount, kind, category) in lines {
+			if amount > Money::ZERO {
+				self.flows.push(KnownFlow {
+					date,
+					account: payment.from.clone(),
+					amount: Money::from_minor(-amount.minor()),
+					kind,
+					category: category.clone(),
+					schedule: None,
+					name: payment.name.clone(),
+					certainty: Certainty::Exact,
+				});
+			}
+		}
+		self.shortfalls.extend(parts.short.clone());
 	}
 }
 
