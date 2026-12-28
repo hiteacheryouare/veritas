@@ -345,7 +345,8 @@ public final class RegisterModel {
 	public func makeTransfer() async -> Bool {
 		guard canMakeTransfer else { return false }
 		let ids = selection.sorted()
-		if let question = await workspace.report({ try await $0.linkingQuestion(ids) }) ?? nil {
+		guard let asked = await workspace.report({ try await $0.linkingQuestion(ids) }) else { return false }
+		if let question = asked {
 			var rows: [RegisterRow] = []
 			for id in ids {
 				guard let row = await workspace.report({ try await $0.registerRow(id) }) else { return false }

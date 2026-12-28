@@ -62,6 +62,9 @@ public final class MoveMoneyModel: Identifiable {
 	@ObservationIgnored private var leg: RegisterRow?
 	/// The leg arriving in `to`, when it exists.
 	@ObservationIgnored private var arriving: RegisterRow?
+	/// The other side of the transfer being edited couldn't be read, so there's no telling it from one that has a single side.
+	private var isMissingSide = false
+	private var hasLoaded = false
 	public var loanSides = LoanSideAnswers()
 
 	public init(workspace: WorkspaceModel, fromID: String, editing: RegisterRow? = nil, reader: any AmountReader = CoreAmountReader()) {
@@ -108,15 +111,20 @@ public final class MoveMoneyModel: Identifiable {
 	}
 
 	public var canSave: Bool {
-		guard let toID, toID != fromID, workspace.readOnly == nil else { return false }
+		guard let toID, toID != fromID, workspace.readOnly == nil, !isMissingSide else { return false }
+		// The core says whether this move asks anything, so there's no saving until it has.
+		if canPlan, !isPreviewed { return false }
 		if asksPurpose, !purpose.isAnswered { return false }
 		if isLoanPayment, isNew {
-			if case .paymentTooSmall? = loan?.problem { return false }
-			if let question = loan?.asks, loanSides[question] == nil { return false }
+			guard let loan, defaultsFor == toID else { return false }
+			if case .paymentTooSmall? = loan.problem { return false }
+			if let question = loan.asks, loanSides[question] == nil { return false }
 			if principalCategoryID == nil || (previewedInterest != 0 && interestCategoryID == nil) { return false }
 		}
 		return true
 	}
+
+	private var isPreviewed: Bool { preview?.from.accountId == fromID && preview?.to.accountId == toID }
 
 	public func load() async {
 		accounts = (await workspace.report { try await $0.accounts() })?.accounts.filter { !$0.closed || $0.id == editing?.accountId } ?? []
@@ -124,14 +132,27 @@ public final class MoveMoneyModel: Identifiable {
 		let month = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)
 		envelopes = await workspace.budgetMonth(month)?.groups.filter { !$0.hidden } ?? []
 		if let editing, editing.amount > 0, let counterpart = editing.counterpartId {
-			leg = await workspace.report { try await $0.registerRow(counterpart) }
+			leg = await otherSide(counterpart)
 			if let category = leg?.categoryId { purpose.restore(category) }
 		}
 		if let editing, editing.amount < 0, let counterpart = editing.counterpartId {
-			arriving = await workspace.report { try await $0.registerRow(counterpart) }
+			arriving = await otherSide(counterpart)
 		}
 		if canPlan { await purpose.load(envelopes: envelopes) }
+		hasLoaded = true
 		await startFromLoan()
+	}
+
+	/// One that's gone leaves a transfer with a single side. One that couldn't be read says nothing.
+	private func otherSide(_ id: String) async -> RegisterRow? {
+		switch await workspace.attempt({ try await $0.registerRow(id) }) {
+		case .success(let row)?: return row
+		case .failure(FfiError.NotFound)?: return nil
+		case .failure(let error)?: workspace.present(error, isRefresh: true)
+		case nil: break
+		}
+		isMissingSide = true
+		return nil
 	}
 
 	/// Opened on a loan's register, Move money pays the loan (R-DEBT-2).
@@ -150,6 +171,7 @@ public final class MoveMoneyModel: Identifiable {
 	}
 
 	/// The core's figures for what's typed. The view calls this whenever `previewKey` changes.
+	/// A read a later one has overtaken changes nothing, and one that failed leaves no answer behind.
 	public func refreshPreview() async {
 		guard canPlan, let toID, toID != fromID else {
 			preview = nil
@@ -157,19 +179,35 @@ public final class MoveMoneyModel: Identifiable {
 			return
 		}
 		let fromID = fromID
+		func isOvertaken() -> Bool { Task.isCancelled || self.fromID != fromID || self.toID != toID }
+		if hasLoaded, !purpose.isLoaded { await purpose.load(envelopes: envelopes) }
 		let moved = max(await amount.peek() ?? 0, 0)
 		// The core refuses a zero move, so an empty amount asks about one cent
 		// to learn the purpose and whether it pays a loan, and hides After.
-		preview = await workspace.report { try await $0.transferPreview(from: fromID, to: toID, amount: max(moved, 1)) }
+		let shown = await workspace.report { try await $0.transferPreview(from: fromID, to: toID, amount: max(moved, 1)) }
+		var opening = shown?.question
+		var isRead = shown != nil
+		if editing != nil, let shown, !shown.toLoan, let question = shown.question {
+			// A saved transfer opens on the envelope it has.
+			let category = (question.incoming ? arriving : leg)?.categoryId
+			let asked = await workspace.report { try await $0.transferQuestion(from: fromID, to: toID, categoryID: category, isTransfer: true) }
+			isRead = asked != nil
+			opening = (asked ?? nil) ?? question
+		}
+		guard !isOvertaken() else { return }
+		preview = isRead ? shown : nil
 		showsAfter = moved > 0
-		if let question = await openingQuestion(from: fromID, to: toID) { purpose.ask(question) }
+		if isRead, let opening { purpose.ask(opening) }
 		guard isLoanPayment else {
 			loan = nil
 			return
 		}
 		if defaultsFor != toID {
+			guard await fill(from: toID) else {
+				if !isOvertaken() { loan = nil }
+				return
+			}
 			defaultsFor = toID
-			await fill(from: toID)
 		}
 		let total = max(await amount.peek() ?? 0, 0)
 		let interestPart = max(await interest.peek() ?? 0, 0)
@@ -177,14 +215,9 @@ public final class MoveMoneyModel: Identifiable {
 		let escrowPart = max(await escrow.peek() ?? 0, 0)
 		let feesPart = max(await fees.peek() ?? 0, 0)
 		let payment = loanPayment(from: fromID, to: toID, total: total, interest: interestPart, escrow: escrowPart, fees: feesPart, notes: nil)
-		loan = await workspace.report { try await $0.loanPaymentPreview(payment) }
-	}
-
-	/// A saved transfer opens on the envelope it has.
-	private func openingQuestion(from: String, to: String) async -> TransferQuestion? {
-		guard let question = preview?.question, !isLoanPayment, editing != nil else { return preview?.question }
-		let category = (question.incoming ? arriving : leg)?.categoryId
-		return await workspace.report { try await $0.transferQuestion(from: from, to: to, categoryID: category, isTransfer: true) } ?? question
+		let split = await workspace.report { try await $0.loanPaymentPreview(payment) }
+		guard !isOvertaken() else { return }
+		loan = split
 	}
 
 	/// The payment as it stands. The core reads an interest envelope only for interest above 0.
@@ -198,8 +231,9 @@ public final class MoveMoneyModel: Identifiable {
 	}
 
 	/// DEBT-3: the last payment's figures, where nothing was typed yet.
-	private func fill(from loanID: String) async {
-		guard isNew, let defaults = await workspace.report({ try await $0.loanPaymentDefaults(loanID, today: WorkspaceModel.today()) }) else { return }
+	private func fill(from loanID: String) async -> Bool {
+		guard isNew else { return true }
+		guard let defaults = await workspace.report({ try await $0.loanPaymentDefaults(loanID, today: WorkspaceModel.today()) }), toID == loanID else { return false }
 		let style = workspace.numberStyle
 		if !amountTouched, let total = defaults.total { amount.type(reader.editText(total, style: style)) }
 		if let part = defaults.interest { interest.type(reader.editText(part, style: style)) }
@@ -210,6 +244,7 @@ public final class MoveMoneyModel: Identifiable {
 		escrowCategoryID = escrowCategoryID ?? defaults.escrowCategoryId
 		interestCategoryID = interestCategoryID ?? defaults.interestCategoryId
 		principalCategoryID = principalCategoryID ?? defaults.principalCategoryId ?? purpose.fixedDebtEnvelope
+		return true
 	}
 
 	@discardableResult
@@ -222,7 +257,7 @@ public final class MoveMoneyModel: Identifiable {
 	}
 
 	private func write() async -> Bool {
-		guard let toID, canSave else { return false }
+		guard let toID, canSave || (canPlan && !isPreviewed) else { return false }
 		guard let moved = await amount.commit() else {
 			problem = amount.problem
 			return false
@@ -232,6 +267,8 @@ public final class MoveMoneyModel: Identifiable {
 			return false
 		}
 		problem = nil
+		await refreshPreview()
+		guard canSave, self.toID == toID else { return false }
 		let fromID = fromID
 		let day = TransactionEditorModel.civilDate(date)
 		let text = notes.trimmingCharacters(in: .whitespaces)

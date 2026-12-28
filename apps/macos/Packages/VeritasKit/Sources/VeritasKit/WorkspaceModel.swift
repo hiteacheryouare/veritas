@@ -1953,7 +1953,7 @@ public final class WorkspaceModel {
 	}
 
 	/// Without a `retry` the alert only closes, and the form behind it still has its own button.
-	private func show(_ error: any Error, saved: Bool?, retry: (@MainActor () async -> Void)? = nil, inline: (String) -> Void) {
+	func show(_ error: any Error, saved: Bool?, retry: (@MainActor () async -> Void)? = nil, inline: (String) -> Void) {
 		if case .inline(let message) = ErrorPresentation(error) {
 			inline(message)
 		} else {

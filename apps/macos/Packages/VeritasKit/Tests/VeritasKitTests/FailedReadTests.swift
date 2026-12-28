@@ -1,0 +1,245 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// A read that failed or was cancelled isn't an answer: the question stays open, nothing is saved without it, and it can be asked again.
+@MainActor
+struct FailedReadTests {
+	nonisolated static let faults: [FfiError] = [.Cancelled, .Storage(message: "disk")]
+
+	let session = TransferFakeSession()
+
+	private func workspace() async -> WorkspaceModel {
+		let workspace = WorkspaceModel(library: TransferFakeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		return workspace
+	}
+
+	private func move(to: String, amount: String = "50.00") async -> MoveMoneyModel {
+		let model = MoveMoneyModel(workspace: await workspace(), fromID: "checking", reader: FakeAmounts.reader)
+		await model.load()
+		model.toID = to
+		model.typeAmount(amount)
+		return model
+	}
+
+	private func billCard(posts: Int64 = -90_000) -> BillCard {
+		BillCard(
+			billId: "rent", name: "Rent", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out, filing: .bill, allowedFilings: [.bill], inLeftToPay: true,
+			amount: BillFigure(low: 90_000, high: 90_000, about: false, noAmountCount: 0), date: "2026-12-24", status: .upcoming,
+			missedCount: 0, dueToday: true, laterDates: [], autoPost: false, postsAmount: posts, canSkip: true
+		)
+	}
+
+	// MARK: Moving money
+
+	@Test(arguments: faults, ["preview", "target"]) func aMoveIsntSavedUntilTheCoreSaysWhetherItAsks(_ fault: FfiError, _ read: String) async {
+		session.question = TransferFakeSession.leaving
+		session.savings = .one(categoryId: "savings-a")
+		session.faults[read] = fault
+		let model = await move(to: "brokerage")
+		await model.refreshPreview()
+		model.purpose.answer = .saving
+		#expect(!model.canSave)
+		#expect(await !model.save())
+		#expect(session.commands.isEmpty)
+
+		session.faults = [:]
+		await model.refreshPreview()
+		#expect(model.asksPurpose && model.canSave, "asked again, the answer already given counts")
+		#expect(await model.save())
+		guard case .addTransaction(let draft) = session.commands.last else { Issue.record("no add"); return }
+		#expect(draft.categoryId == "savings-a")
+	}
+
+	@Test(arguments: faults, ["loanPreview", "defaults"]) func aLoanPaymentIsntSavedWithoutItsSplit(_ fault: FfiError, _ read: String) async {
+		session.toLoan = true
+		session.defaults = .filled(total: 41_200, interest: 8_020, principalCategoryId: "carloan-cat", interestCategoryId: "interest")
+		session.faults[read] = fault
+		let model = await move(to: "carloan", amount: "412.00")
+		await model.refreshPreview()
+		model.principalCategoryID = "carloan-cat"
+		#expect(!model.canSave)
+		#expect(await !model.save())
+		#expect(session.payments.isEmpty && session.commands.isEmpty)
+
+		session.faults = [:]
+		await model.refreshPreview()
+		#expect(model.interest.text == "80.20", "the last payment's figures still fill in")
+		await model.refreshPreview()
+		#expect(await model.save())
+		#expect(session.payments.last?.interest == 8_020)
+	}
+
+	@Test(arguments: faults) func anotherAccountsAnswerDoesntCount(_ fault: FfiError) async {
+		let model = await move(to: "savings")
+		await model.refreshPreview()
+		#expect(model.canSave)
+		session.question = TransferFakeSession.leaving
+		session.faults["preview"] = fault
+		model.toID = "brokerage"
+		#expect(!model.canSave, "Savings asked nothing, and that says nothing about Brokerage")
+		#expect(await !model.save())
+		#expect(session.commands.isEmpty)
+	}
+
+	@Test(arguments: faults) func aTransferWhoseOtherSideCouldntBeReadIsntTakenForAOneSidedOne(_ fault: FfiError) async {
+		session.faults["row"] = fault
+		let incoming = TransferFakeSession.transfer("in", account: "checking", other: "savings", amount: 15_000, counterpart: "out")
+		let model = MoveMoneyModel(workspace: await workspace(), fromID: "checking", editing: incoming, reader: FakeAmounts.reader)
+		await model.load()
+		await model.refreshPreview()
+		#expect(!model.canSave)
+		#expect(await !model.save())
+		#expect(session.commands.isEmpty)
+	}
+
+	@Test func aTransferWhoseOtherSideIsGoneIsEditedFromItsOwn() async {
+		let incoming = TransferFakeSession.transfer("in", account: "checking", other: "savings", amount: 15_000, counterpart: "gone")
+		let model = MoveMoneyModel(workspace: await workspace(), fromID: "checking", editing: incoming, reader: FakeAmounts.reader)
+		await model.load()
+		await model.refreshPreview()
+		#expect(await model.save())
+		guard case .editTransaction("in", _) = session.commands.last else { Issue.record("no edit"); return }
+	}
+
+	@Test(arguments: faults) func quickEntryAsksAgainBeforeItSavesATransfer(_ fault: FfiError) async {
+		session.question = TransferFakeSession.leaving
+		session.savings = .one(categoryId: "savings-a")
+		session.faults["question"] = fault
+		let editor = TransactionEditorModel(workspace: await workspace(), accountID: "checking", reader: FakeAmounts.reader)
+		await editor.load()
+		await editor.choose(session.payeeList[2])
+		editor.typeAmount("300.00")
+		await editor.refreshTransfer()
+		#expect(await !editor.save())
+		#expect(session.commands.isEmpty)
+
+		session.faults = [:]
+		#expect(await !editor.save(), "now it knows there's a question")
+		#expect(editor.transferAsks && session.commands.isEmpty)
+		editor.transferPurpose.answer = .saving
+		#expect(await editor.save())
+		guard case .addTransaction(let draft) = session.commands.last else { Issue.record("no add"); return }
+		#expect(draft.categoryId == "savings-a")
+	}
+
+	@Test(arguments: faults) func markAsMoveMoneyDoesNothingWhenItCantAsk(_ fault: FfiError) async {
+		session.question = TransferQuestion(outsideAccountId: "brokerage", outsideName: "Brokerage", incoming: true, answer: nil, categoryId: nil, incomeOffered: true, leaves: nil, borrowed: false)
+		session.rows["a"] = TransferFakeSession.transfer("a", account: "brokerage", other: "checking", amount: -5_000, counterpart: nil)
+		session.rows["b"] = TransferFakeSession.transfer("b", account: "checking", other: "brokerage", amount: 5_000, counterpart: nil)
+		session.faults["linking"] = fault
+		let register = RegisterModel(workspace: await workspace(), scope: .all)
+		register.selection = ["a", "b"]
+		await register.refreshMakeTransfer()
+		#expect(register.canMakeTransfer)
+		#expect(await !register.makeTransfer())
+		#expect(session.commands.isEmpty && register.linking == nil)
+
+		session.faults = [:]
+		#expect(await !register.makeTransfer())
+		#expect(session.commands.isEmpty && register.linking != nil, "it asks where the money is from")
+	}
+
+	// MARK: The envelope a kind of money goes in
+
+	@Test(arguments: faults) func anEnvelopeIsntPickedUntilWhatItChangesIsKnown(_ fault: FfiError) async {
+		let purpose = TransferPurposeModel(workspace: await workspace())
+		purpose.answer = .debt
+		await purpose.load(envelopes: session.month.groups)
+		session.faults = ["kindChange": fault, "plan": fault]
+		await purpose.choose("carloan-cat")
+		#expect(purpose.categoryID == nil && !purpose.isAnswered)
+		await purpose.chooseNewEnvelope()
+		#expect(!purpose.createsEnvelope && !purpose.isAnswered, "a hidden group would have been shown without asking")
+
+		session.faults = [:]
+		session.reclassified = 3
+		await purpose.choose("carloan-cat")
+		#expect(purpose.reclassifies == 3 && purpose.isAnswered)
+	}
+
+	// MARK: Split lines
+
+	@Test(arguments: faults, ["question", "preview", "target"]) func aSplitLineWaitsForItsSuggestedEnvelope(_ fault: FfiError, _ read: String) async {
+		session.question = TransferFakeSession.leaving
+		session.toLoan = true
+		session.debt = .one(categoryId: "carloan-cat")
+		let editor = TransactionEditorModel(workspace: await workspace(), accountID: "checking", reader: FakeAmounts.reader)
+		await editor.load()
+		editor.typeAmount("300.00")
+		editor.addSplitLine()
+		session.faults[read] = fault
+		await editor.choose(.account(payeeID: "to-carloan"), for: editor.splits[0])
+		#expect(await !editor.save())
+		#expect(session.commands.isEmpty)
+
+		session.faults = [:]
+		#expect(await editor.save())
+		guard case .addTransaction(let draft) = session.commands.last else { Issue.record("no add"); return }
+		#expect(draft.splits.first?.categoryId == "carloan-cat")
+	}
+
+	@Test(arguments: faults) func aBillsLineWaitsForItsEnvelopeUnlessOneIsPicked(_ fault: FfiError) async {
+		session.question = TransferFakeSession.leaving
+		let bills = BillsModel(workspace: await workspace())
+		await bills.load()
+		let split = BillSplitModel(lines: nil, model: bills)
+		split.start(envelope: "interest")
+		session.faults["question"] = fault
+		await split.choose(.account(payeeID: "to-brokerage"), for: split.lines[1], account: "checking", isIncome: false)
+		var draft = BillDraft(name: nil, payeeId: nil, accountId: "checking", amount: .exact(amount: 90_000), date: .once(date: "2026-12-24"), categoryId: nil, autoPost: false)
+		#expect(await !split.write(to: &draft))
+		#expect(draft.lines == nil)
+		split.lines[1].categoryID = "savings-b"
+		#expect(await split.write(to: &draft))
+		#expect(draft.lines?.last?.categoryId == "savings-b")
+	}
+
+	@Test func theLineThatTookTheRestWaitsForAFigureWhenTheRestIsntKnown() async {
+		let bills = BillsModel(workspace: await workspace())
+		await bills.load()
+		let split = BillSplitModel(lines: nil, model: bills)
+		split.start(envelope: nil)
+		split.takeRest(split.lines[1])
+		var draft = BillDraft(name: nil, payeeId: nil, accountId: "checking", amount: .exact(amount: 90_000), date: .once(date: "2026-12-24"), categoryId: nil, autoPost: false)
+		#expect(await !split.write(to: &draft), "it isn't saved as 0")
+		#expect(split.problem != nil)
+	}
+
+	// MARK: Bills
+
+	@Test(arguments: faults, ["billLoan", "target"]) func aBillsPayeeIsntAnOrdinaryOneUntilTheCoreSaysSo(_ fault: FfiError, _ read: String) async throws {
+		session.billLoan = BillLoan(accountId: "carloan", name: "Car loan", hasPaymentsOutside: false)
+		session.debt = .one(categoryId: "carloan-cat")
+		let bills = BillsModel(workspace: await workspace())
+		await bills.load()
+		await bills.startNew(.bill)
+		let loans = BillLoanModel(model: bills, bill: try #require(bills.editing))
+		session.faults[read] = fault
+		await loans.read(payee: "to-carloan", envelope: nil)
+		#expect(!loans.isRead("to-carloan"))
+
+		session.faults = [:]
+		await loans.read(payee: "to-carloan", envelope: nil)
+		#expect(loans.isRead("to-carloan") && loans.loan?.accountId == "carloan")
+		#expect(loans.principal.isAnswered && loans.principal.categoryID == "carloan-cat")
+		#expect(!loans.isRead("to-savings"), "the answer is for that payee only")
+		#expect(loans.isRead(nil))
+	}
+
+	@Test(arguments: faults + [.Invalid(message: "That date has moved on.")]) func markPaidWritesNothingWithoutAPreview(_ fault: FfiError) async {
+		let bills = BillsModel(workspace: await workspace())
+		await bills.load()
+		let pay = BillPayModel(card: billCard(), model: bills)
+		session.faults["billPayment"] = fault
+		#expect(await !pay.save())
+		#expect(session.commands.isEmpty)
+		if case .Invalid(let message) = fault { #expect(bills.problem(for: "rent") == message) }
+
+		session.faults = [:]
+		#expect(await pay.save())
+		#expect(session.commands.count == 1)
+	}
+}

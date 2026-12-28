@@ -6,6 +6,8 @@ import VeritasCore
 final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
 	let canPlanTransfers = true
+	/// Reads that fail, by name.
+	@Guarded var faults: [String: FfiError] = [:]
 	@Guarded var calls: [String] = []
 	@Guarded var commands: [Command] = []
 	@Guarded var question: TransferQuestion?
@@ -42,6 +44,10 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		EnvelopeRow(id: id, name: name, hidden: false, budgeted: 0, spent: 0, available: 0, carryover: false, tone: .neutral, fill: 0, note: nil)
 	}
 
+	private func read(_ name: String) throws {
+		if let fault = faults[name] { throw fault }
+	}
+
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
@@ -56,12 +62,14 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	func accounts() async throws -> AccountList { list }
 	func payees() async throws -> [PayeeDetail] { payeeList }
 	func registerRow(_ id: String) async throws -> RegisterRow {
+		try read("row")
 		guard let row = rows[id] else { throw FfiError.NotFound(entity: "transaction", id: id) }
 		return row
 	}
 
 	func transferPreview(from: String, to: String, amount: Int64) async throws -> TransferPreview {
 		calls.append("preview \(from)→\(to) \(amount)")
+		try read("preview")
 		let total = { (id: String) in self.list.accounts.first { $0.id == id }?.total ?? 0 }
 		return TransferPreview(
 			from: BalanceAfter(accountId: from, now: total(from), after: total(from) - amount),
@@ -69,8 +77,14 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 			question: question, toLoan: toLoan
 		)
 	}
-	func kindTarget(_ kind: CategoryKind) async throws -> KindTarget { kind == .savings ? savings : debt }
-	func kindChangePreview(_ categoryID: String, kind: CategoryKind) async throws -> UInt64 { reclassified }
+	func kindTarget(_ kind: CategoryKind) async throws -> KindTarget {
+		try read("target")
+		return kind == .savings ? savings : debt
+	}
+	func kindChangePreview(_ categoryID: String, kind: CategoryKind) async throws -> UInt64 {
+		try read("kindChange")
+		return reclassified
+	}
 	func setCategoryKind(_ categoryID: String, kind: CategoryKind) async throws { calls.append("kind \(categoryID) \(kind)") }
 	@Guarded var historyAsked: [String] = []
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory {
@@ -81,17 +95,47 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? { firstDate }
 	func tags() async throws -> [TagSummary] { [TagSummary(name: "medical", color: "#0f8a9a", hidden: false, count: 14)] }
 	@Guarded var groupHidden = false
-	func kindCategoryPlan(_ kind: CategoryKind) async throws -> KindCategoryPlan { KindCategoryPlan(groupName: "Savings and Debt", groupIsHidden: groupHidden) }
+	func kindCategoryPlan(_ kind: CategoryKind) async throws -> KindCategoryPlan {
+		try read("plan")
+		return KindCategoryPlan(groupName: "Savings and Debt", groupIsHidden: groupHidden)
+	}
 	func createKindCategory(kind: CategoryKind, name: String, unhideGroup: Bool) async throws -> String {
 		calls.append("create \(name) \(kind)\(unhideGroup ? " unhiding" : "")")
 		return "made"
 	}
-	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults { defaults }
-	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion? { question }
-	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? { question }
+	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults {
+		try read("defaults")
+		return defaults
+	}
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion? {
+		try read("question")
+		return question
+	}
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? {
+		try read("linking")
+		return question
+	}
 	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
+		try read("loanPreview")
 		let principal = payment.total - payment.interest - payment.escrow - payment.fees
 		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, rateBps: 980, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : nil, principalFunding: 0, principalFundingAsked: 0, asks: nil)
+	}
+	@Guarded var billLoan: BillLoan?
+	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? {
+		try read("billLoan")
+		return billLoan
+	}
+	func canMakeTransfer(_ ids: [String]) async throws -> Bool { true }
+	func bills(today: String) async throws -> [BillSummary] {
+		[BillSummary(
+			id: "rent", name: "Rent", payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil,
+			scheduledAmount: -90_000, isIncome: false, flow: .out, autoPost: false, nextDate: "2026-12-24", state: .active, status: .upcoming, isEnded: false,
+			draft: nil, customRule: false, filing: .bill, allowedFilings: [.bill, .scheduled]
+		)]
+	}
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview {
+		try read("billPayment")
+		return BillPaymentPreview(pays: [BillPaidDate(date: "2026-12-24", amount: payment.amount)], short: nil, lines: [], restLine: nil, funding: [], asks: [], problem: nil)
 	}
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws { payments.append(payment) }
 	@Guarded var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
@@ -117,7 +161,7 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	}
 }
 
-private final class TransferFakeLibrary: BudgetLibrary, @unchecked Sendable {
+final class TransferFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: TransferFakeSession
 	init(session: TransferFakeSession) { self.session = session }
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }

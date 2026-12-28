@@ -12,7 +12,11 @@ public final class BillSplitModel {
 		public nonisolated let id = UUID()
 		public fileprivate(set) var target: SplitTarget
 		/// The envelope beside an account outside the budget.
-		public var categoryID: String?
+		public var categoryID: String? {
+			didSet { awaiting = nil }
+		}
+		/// The accounts whose suggested envelope hasn't been read, unless the person picks one first.
+		@ObservationIgnored fileprivate var awaiting: LineEnds?
 		public let field: AmountFieldModel
 		fileprivate let payeeID: String?
 		fileprivate let notes: String?
@@ -72,10 +76,10 @@ public final class BillSplitModel {
 
 	public func add() { lines.append(Line(target: .envelope(nil), field: field(0))) }
 
-	/// The line that took the rest keeps the figure it showed.
+	/// The line that took the rest keeps the figure it showed, and waits for one when it had none.
 	public func takeRest(_ line: Line) {
 		guard line.id != restID else { return }
-		if let old = lines.first(where: isRest), let rest { old.field.type(model.reader.editText(rest, style: model.numberStyle)) }
+		if let old = lines.first(where: isRest) { old.field.type(rest.map { model.reader.editText($0, style: model.numberStyle) } ?? "") }
 		restID = line.id
 	}
 
@@ -93,8 +97,19 @@ public final class BillSplitModel {
 		line.target = target
 		line.categoryID = nil
 		guard case .account(let payee) = target, let account, let other = model.names.payees.first(where: { $0.id == payee })?.transferAccountId else { return }
-		let found = await model.workspace.suggestedEnvelope(from: isIncome ? other : account, to: isIncome ? account : other)
-		if line.target == target, line.categoryID == nil { line.categoryID = found }
+		line.awaiting = LineEnds(own: account, other: other, receives: isIncome)
+		await suggestEnvelope(for: line)
+	}
+
+	/// False when the core couldn't say, which leaves the line waiting.
+	@discardableResult
+	private func suggestEnvelope(for line: Line) async -> Bool {
+		guard let ends = line.awaiting else { return true }
+		let found = await model.workspace.suggestedEnvelope(ends)
+		guard line.awaiting == ends else { return line.awaiting == nil }
+		guard let found else { return false }
+		line.categoryID = found.id
+		return true
 	}
 
 	/// What the figure for the rest is read from.
@@ -116,7 +131,7 @@ public final class BillSplitModel {
 		rest = figured?[at].amount
 	}
 
-	/// Puts the lines in the draft: empty when they've been taken away. False with `problem` set when one can't be read.
+	/// Puts the lines in the draft: empty when they've been taken away. False when one can't be read, with `problem` set for a figure.
 	public func write(to draft: inout BillDraft) async -> Bool {
 		problem = nil
 		guard isSplit else {
@@ -125,6 +140,7 @@ public final class BillSplitModel {
 		}
 		var out: [BillLine] = []
 		for line in lines {
+			guard await suggestEnvelope(for: line) else { return false }
 			if isRest(line) {
 				out.append(line.bill(nil))
 				continue

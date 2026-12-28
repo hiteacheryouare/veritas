@@ -188,7 +188,10 @@ struct RealCoreBillToolsTests {
 			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateBps: 1_200, payment: 30_000, paymentDay: nil, lender: nil))
 			await model.load()
 			let payee = try #require(model.names.payees.first { $0.transferAccountId == loan })
-			#expect(await model.loan(payee: payee.id, billID: nil)?.accountId == loan)
+			await model.startNew(.bill)
+			let loans = BillLoanModel(model: model, bill: try #require(model.editing))
+			await loans.read(payee: payee.id, envelope: nil)
+			#expect(loans.loan?.accountId == loan && loans.isRead(payee.id))
 
 			let boat = try await loanBill(model, budget, "Boat", payee: payee.id)
 

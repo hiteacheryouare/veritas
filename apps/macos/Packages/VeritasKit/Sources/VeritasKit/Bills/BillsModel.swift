@@ -400,13 +400,6 @@ public final class BillsModel {
 		editing = nil
 	}
 
-	/// The loan a payee is, for a bill that pays it (LN-2).
-	public func loan(payee: String?, billID: String?) async -> BillLoan? {
-		guard let payee else { return nil }
-		let today = today
-		return (await workspace.report { try await $0.billLoan(billID, payeeID: payee, today: today) }) ?? nil
-	}
-
 	/// `principal` is the answer in Principal, for a bill that pays a loan.
 	@discardableResult
 	public func save(principal: TransferPurposeModel? = nil) async -> Bool {
@@ -451,6 +444,13 @@ public final class BillsModel {
 			self?.paidDates[card.billId] = card.date
 			saved(step)
 		}
+	}
+
+	/// An action refused before anything was written. The page can be behind, as in `act`.
+	func refuse(_ billId: String, _ error: any Error) async {
+		problems = [:]
+		workspace.show(error, saved: false) { problems[billId] = ($0, false) }
+		await load()
 	}
 
 	/// The core's message for this bill's last refused action.

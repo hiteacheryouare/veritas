@@ -12,14 +12,32 @@ public enum SplitTarget: Hashable, Sendable {
 	}
 }
 
+/// The two accounts a split line moves money between.
+struct LineEnds: Hashable, Sendable {
+	let from: String
+	let to: String
+
+	init(own: String, other: String, receives: Bool) {
+		(from, to) = receives ? (other, own) : (own, other)
+	}
+}
+
+/// What the core opens a line on, which can be no envelope at all.
+struct SuggestedEnvelope: Hashable, Sendable {
+	var id: String?
+}
+
 extension WorkspaceModel {
 	/// The envelope money to or from an account outside the budget opens on (LN-17), or the only one a loan's principal can take.
-	func suggestedEnvelope(from: String, to: String) async -> String? {
-		guard let question = await report({ try await $0.transferQuestion(from: from, to: to, categoryID: nil, isTransfer: false) }) ?? nil else { return nil }
-		if let category = question.categoryId { return category }
-		guard !question.incoming, await report({ try await $0.transferPreview(from: from, to: to, amount: 1) })?.toLoan == true,
-			case .one(let debt)? = await report({ try await $0.kindTarget(.debtPrincipal) })
-		else { return nil }
-		return debt
+	/// `nil` when it couldn't be read.
+	func suggestedEnvelope(_ ends: LineEnds) async -> SuggestedEnvelope? {
+		let (from, to) = (ends.from, ends.to)
+		guard let asked = await report({ try await $0.transferQuestion(from: from, to: to, categoryID: nil, isTransfer: false) }) else { return nil }
+		guard let question = asked else { return SuggestedEnvelope() }
+		if question.categoryId != nil || question.incoming { return SuggestedEnvelope(id: question.categoryId) }
+		guard let preview = await report({ try await $0.transferPreview(from: from, to: to, amount: 1) }) else { return nil }
+		guard preview.toLoan else { return SuggestedEnvelope() }
+		guard let target = await report({ try await $0.kindTarget(.debtPrincipal) }) else { return nil }
+		return if case .one(let debt) = target { SuggestedEnvelope(id: debt) } else { SuggestedEnvelope() }
 	}
 }

@@ -10,7 +10,11 @@ public final class SplitLineEditor: Identifiable {
 	/// `nil` for a line added in this edit.
 	public let lineID: String?
 	public let amount: AmountFieldModel
-	public var categoryID: String?
+	public var categoryID: String? {
+		didSet { awaiting = nil }
+	}
+	/// The accounts whose suggested envelope hasn't been read, unless the person picks one first.
+	@ObservationIgnored fileprivate var awaiting: LineEnds?
 	public var notes: String
 	/// A line with its own payee keeps it, so a loan payment's principal stays a transfer.
 	public fileprivate(set) var payeeID: String?
@@ -62,6 +66,8 @@ public final class TransactionEditorModel: Identifiable {
 	/// R-XFER-4: a new transfer leaving the budget says what it's for.
 	public let transferPurpose: TransferPurposeModel
 	public private(set) var transferAsks = false
+	/// The `transferKey` that `transferAsks` is the answer for.
+	@ObservationIgnored private var transferRead: String?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 	/// The `#tag` list under the notes field.
@@ -169,18 +175,38 @@ public final class TransactionEditorModel: Identifiable {
 			transferAsks = false
 			return
 		}
+		let key = transferKey
+		func isOvertaken() -> Bool { Task.isCancelled || transferKey != key }
 		let category = isNew ? nil : editing?.categoryId
 		let isTransfer = editing?.transferAccountId != nil
-		let question = await workspace.report { try await $0.transferQuestion(from: ends.from, to: ends.to, categoryID: category, isTransfer: isTransfer) } ?? nil
+		let asked = await workspace.report { try await $0.transferQuestion(from: ends.from, to: ends.to, categoryID: category, isTransfer: isTransfer) }
+		guard !isOvertaken() else { return }
+		guard let question = asked else {
+			transferAsks = false
+			transferRead = nil
+			return
+		}
 		// A saved row's envelope is on the budget's side, so the other side can't change it here.
 		transferAsks = question.map { isNew || $0.outsideAccountId != accountID } ?? false
-		guard transferAsks, let question else { return }
+		guard transferAsks, let question else {
+			transferRead = key
+			return
+		}
 		await transferPurpose.load(envelopes: envelopes)
+		guard transferPurpose.isLoaded, !isOvertaken() else { return }
 		transferPurpose.ask(question)
+		transferRead = key
 		guard !question.incoming, transferPurpose.answer == nil else { return }
 		// Only where it goes is read here, which doesn't depend on the amount; the core refuses zero.
 		let preview = await workspace.report { try await $0.transferPreview(from: ends.from, to: ends.to, amount: 1) }
-		if preview?.toLoan == true { transferPurpose.answer = .debt }
+		if preview?.toLoan == true, !isOvertaken(), transferPurpose.answer == nil { transferPurpose.answer = .debt }
+	}
+
+	/// Whether the core has said if these two accounts need an answer. One that couldn't be read is asked for again.
+	private func knowsTransfer() async -> Bool {
+		guard choseTransfer, !isSplit, workspace.canPlanTransfers else { return true }
+		if transferRead != transferKey { await refreshTransfer() }
+		return transferRead == transferKey
 	}
 
 	/// Written from the on-budget side, so the envelope lands on it (CLS-1, primary leg).
@@ -238,9 +264,20 @@ public final class TransactionEditorModel: Identifiable {
 			line.isTransfer = true
 			line.categoryID = nil
 			guard let other = payees.first(where: { $0.id == payee })?.transferAccountId else { return }
-			let found = await workspace.suggestedEnvelope(from: isDeposit ? other : accountID, to: isDeposit ? accountID : other)
-			if line.target == target, line.categoryID == nil { line.categoryID = found }
+			line.awaiting = LineEnds(own: accountID, other: other, receives: isDeposit)
+			await suggestEnvelope(for: line)
 		}
+	}
+
+	/// False when the core couldn't say, which leaves the line waiting.
+	@discardableResult
+	private func suggestEnvelope(for line: SplitLineEditor) async -> Bool {
+		guard let ends = line.awaiting else { return true }
+		let found = await workspace.suggestedEnvelope(ends)
+		guard line.awaiting == ends else { return line.awaiting == nil }
+		guard let found else { return false }
+		line.categoryID = found.id
+		return true
 	}
 
 	public func removeSplitLine(_ line: SplitLineEditor) {
@@ -253,6 +290,7 @@ public final class TransactionEditorModel: Identifiable {
 			problem = amount.problem
 			return false
 		}
+		guard await knowsTransfer() else { return false }
 		if transferAsks, choseTransfer, !isSplit { return await saveAskedTransfer(magnitude: magnitude) }
 		let sign: Int64 = isDeposit ? 1 : -1
 		var lines: [SplitLineDraft] = []
@@ -261,6 +299,7 @@ public final class TransactionEditorModel: Identifiable {
 				problem = line.amount.problem
 				return false
 			}
+			guard await suggestEnvelope(for: line) else { return false }
 			lines.append(SplitLineDraft(id: line.lineID, amount: sign * value, payeeId: line.payeeID, payeeName: nil, categoryId: line.categoryID, notes: line.notes.isEmpty ? nil : line.notes))
 		}
 		let typed = payeeText.trimmingCharacters(in: .whitespaces)

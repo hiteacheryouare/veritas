@@ -53,6 +53,8 @@ public final class BillPayModel {
 	public private(set) var hasOwnLines = false
 	private var shares: [String: AmountFieldModel] = [:]
 	private var total: Int64 = 0
+	/// Why the core wouldn't say what this pays, such as a date that has moved on.
+	@ObservationIgnored private var refusal: (any Error)?
 	@ObservationIgnored private let model: BillsModel
 
 	public init(card: BillCard, model: BillsModel) {
@@ -123,6 +125,7 @@ public final class BillPayModel {
 	/// Reads what's typed and asks the core what it would do. A read a later one has overtaken changes nothing.
 	public func refresh() async {
 		isCurrent = false
+		refusal = nil
 		guard let typed = await amount.peek(), !Task.isCancelled else { return }
 		let signed = model.signed(abs(typed), for: card)
 		if hasOwnLines, signed != total, !(await rebalance(to: signed)) { return }
@@ -131,17 +134,25 @@ public final class BillPayModel {
 		let asked = payment(lines: hasOwnLines ? lines.map(\.value) : nil)
 		let today = model.today
 		// A refusal here is an amount still being typed. Saving it says why.
-		guard let shown = try? await model.workspace.quietly({ try await $0.billPaymentPreview(asked, today: today) }), !Task.isCancelled else { return }
+		let answer = await model.workspace.attempt { try await $0.billPaymentPreview(asked, today: today) }
+		guard !Task.isCancelled else { return }
+		if case .failure(let error)? = answer { refusal = error }
+		guard case .success(let shown)? = answer else { return }
 		preview = shown
 		if !hasOwnLines { adopt(shown) }
 		isCurrent = !lines.contains { $0.field?.text.trimmingCharacters(in: .whitespaces).isEmpty == true }
 	}
 
-	/// Pays what's on screen. A refusal lands in the bill's problem.
+	/// Pays what's on screen, once the core has said what that does. A refusal lands in the bill's problem.
 	public func save(saved: @escaping BillsModel.SavedStep = { _ in }) async -> Bool {
 		guard let typed = await amount.commit() else { return false }
 		await refresh()
-		guard canSave || !card.divides else { return false }
+		if let refusal {
+			await model.refuse(card.billId, refusal)
+			return false
+		}
+		// The popover has nowhere to show why it can't be saved, so the core says it.
+		guard canSave || (!card.divides && isCurrent) else { return false }
 		total = model.signed(abs(typed), for: card)
 		return await model.pay(payment(lines: lines.isEmpty ? nil : lines.map(\.value)), for: card, saved: saved)
 	}

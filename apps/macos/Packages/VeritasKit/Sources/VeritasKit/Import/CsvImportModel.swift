@@ -461,7 +461,7 @@ public final class CsvImportModel: Identifiable {
 		categoryDrafts = drafts
 		let valid = Set(shown.rows.map(\.row.index))
 		picked = picked.filter { valid.contains($0.key) }
-		bills.keep(valid)
+		bills.keep(shown.rows.map(\.row))
 	}
 
 	// MARK: Review

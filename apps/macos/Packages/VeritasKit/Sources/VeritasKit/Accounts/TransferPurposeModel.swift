@@ -60,11 +60,8 @@ public final class TransferPurposeModel {
 	public var answer: Answer? {
 		didSet {
 			guard answer != oldValue else { return }
-			switch target {
-			case .one(let id)?: select(id)
-			case .oneHidden(let match)?, .oneArchived(let match)?: select(match.categoryId)
-			default: select(nil)
-			}
+			selectOnly()
+			asking = nil
 			createsEnvelope = false
 			newEnvelopeName = answer == .saving ? "Savings" : "Loan Principal"
 			reclassifies = nil
@@ -84,6 +81,11 @@ public final class TransferPurposeModel {
 	public private(set) var envelopes: [EnvelopeGroup] = []
 	/// Where a new envelope would go (CLS-4.1).
 	public private(set) var plan: KindCategoryPlan?
+
+	/// The envelopes of each kind have been read. Until then nothing counts as an answer.
+	public private(set) var isLoaded = false
+	/// What an envelope just picked changes, while the core is being asked.
+	private var asking: UUID?
 
 	/// What the core asks about these two accounts.
 	public private(set) var question: TransferQuestion?
@@ -138,17 +140,25 @@ public final class TransferPurposeModel {
 		all.contains { $0.id == categoryID && $0.isIncome }
 	}
 
+	/// The answer's envelope, when there's no other.
+	private func selectOnly() {
+		switch target {
+		case .one(let id)?: select(id)
+		case .oneHidden(let match)?, .oneArchived(let match)?: select(match.categoryId)
+		default: select(nil)
+		}
+	}
+
 	private func select(_ categoryID: String?) {
 		self.categoryID = categoryID
 		revival = revivals.first { $0.categoryId == categoryID }
 	}
 
 	public func load(envelopes: [EnvelopeGroup]) async {
-		load(PurposeChoices(
-			envelopes: envelopes,
-			debt: await workspace.report { try await $0.kindTarget(.debtPrincipal) } ?? .none,
-			savings: await workspace.report { try await $0.kindTarget(.savings) } ?? .none
-		))
+		guard let debt = await workspace.report({ try await $0.kindTarget(.debtPrincipal) }),
+			let savings = await workspace.report({ try await $0.kindTarget(.savings) })
+		else { return }
+		load(PurposeChoices(envelopes: envelopes, debt: debt, savings: savings))
 	}
 
 	func load(_ choices: PurposeChoices) {
@@ -158,7 +168,10 @@ public final class TransferPurposeModel {
 		if answer == nil, let categoryID {
 			answer = Self.answer(for: categoryID, debt: debt, savings: savings)
 			select(categoryID)
+		} else if !isLoaded, answer != nil, !createsEnvelope {
+			if let categoryID { select(categoryID) } else { selectOnly() }
 		}
+		isLoaded = true
 	}
 
 	var target: KindTarget? {
@@ -227,7 +240,7 @@ public final class TransferPurposeModel {
 	}
 
 	public var isAnswered: Bool {
-		guard answer != nil else { return false }
+		guard isLoaded, asking == nil, answer != nil else { return false }
 		if createsEnvelope { return !newEnvelopeName.trimmingCharacters(in: .whitespaces).isEmpty }
 		return categoryID != nil
 	}
@@ -236,16 +249,30 @@ public final class TransferPurposeModel {
 		select(categoryID)
 		createsEnvelope = false
 		reclassifies = nil
+		asking = nil
 		guard needsKind, revival == nil, let categoryID, let kind = answer?.kind else { return }
-		reclassifies = await workspace.report { try await $0.kindChangePreview(categoryID, kind: kind) }
+		let mine = UUID()
+		asking = mine
+		let count = await workspace.report { try await $0.kindChangePreview(categoryID, kind: kind) }
+		guard asking == mine else { return }
+		asking = nil
+		reclassifies = count
+		if count == nil { select(nil) }
 	}
 
 	public func chooseNewEnvelope() async {
 		select(nil)
 		createsEnvelope = true
 		reclassifies = nil
+		asking = nil
 		guard let kind = answer?.kind else { return }
-		plan = await workspace.report { try await $0.kindCategoryPlan(kind) }
+		let mine = UUID()
+		asking = mine
+		let found = await workspace.report { try await $0.kindCategoryPlan(kind) }
+		guard asking == mine else { return }
+		asking = nil
+		plan = found
+		if found == nil { createsEnvelope = false }
 	}
 
 	/// Asked before saving when the new envelope's group is hidden; the

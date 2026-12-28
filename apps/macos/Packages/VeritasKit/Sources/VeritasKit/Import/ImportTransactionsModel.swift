@@ -42,6 +42,7 @@ public final class ImportTransactionsModel: Identifiable {
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let file: Data
 	@ObservationIgnored private let accountID: String
+	@ObservationIgnored private var reads = 0
 	@ObservationIgnored private let readToday: () -> String
 
 	public init(workspace: WorkspaceModel, file: Data, fileName: String, accountID: String, accountName: String, today: @autoclosure @escaping () -> String = WorkspaceModel.today()) {
@@ -61,19 +62,29 @@ public final class ImportTransactionsModel: Identifiable {
 		ImportRequest(file: file, fileName: fileName, accountId: accountID, statement: statement, dateOrder: dateOrder, today: today)
 	}
 
+	/// A read a later one has overtaken changes nothing.
 	public func load() async {
+		reads += 1
+		let mine = reads
 		isLoading = true
 		problem = nil
-		defer { isLoading = false }
+		defer { if mine == reads { isLoading = false } }
 		let request = request
 		do {
-			guard let shown = try await workspace.quietly({ try await $0.importPreview(request) }) else { return }
+			let answer = try await workspace.quietly { try await $0.importPreview(request) }
+			guard mine == reads else { return }
+			guard let shown = answer else {
+				preview = nil
+				value = nil
+				return
+			}
 			preview = shown
 			picked = [:]
 			bills = ImportBillAnswers()
 			value = shown.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today) }
 			if dateOrder == nil { dateOrder = shown.dateOrderAssumed }
 		} catch {
+			guard mine == reads else { return }
 			preview = nil
 			value = nil
 			if case .inline(let message) = ErrorPresentation(error) {
@@ -141,7 +152,7 @@ public final class ImportTransactionsModel: Identifiable {
 	public var needsCurrencyConfirmation: Bool { preview?.currencyMismatch != nil }
 
 	public var canApply: Bool {
-		guard preview != nil, !isApplying, workspace.readOnly == nil else { return false }
+		guard preview != nil, !isLoading, !isApplying, workspace.readOnly == nil else { return false }
 		if needsCurrencyConfirmation && !confirmedCurrency { return false }
 		if alreadyImportedLine != nil { return false }
 		if let rows = preview?.rows, rows.contains(where: { action(for: $0) == .add && !bills.isReady($0) }) { return false }
@@ -165,6 +176,7 @@ public final class ImportTransactionsModel: Identifiable {
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }
+		let (request, choices) = (request, choices)
 		var stated: ImportValue?
 		switch await value?.outcome() ?? .none {
 		case .none: break

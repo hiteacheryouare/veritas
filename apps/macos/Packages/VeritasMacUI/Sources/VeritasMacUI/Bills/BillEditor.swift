@@ -23,11 +23,7 @@ struct BillEditor: View {
 	@State private var turnedInto: BillFiling?
 	@State private var chosenFiling: BillFiling
 	@State private var split: BillSplitModel
-	@State private var loan: BillLoan?
-	/// The loan it paid when it was opened, for what changing the payee does (LN-2).
-	@State private var openedLoan: BillLoan?
-	@State private var principal: TransferPurposeModel
-	@State private var openedPrincipal: String?
+	@State private var loans: BillLoanModel
 	@State private var isConfirmingPrincipal = false
 	private let toasts: ToastCenter?
 	@FocusState private var isNameFocused: Bool
@@ -40,7 +36,7 @@ struct BillEditor: View {
 		_chosenFiling = State(initialValue: editing.filing)
 		_editing = State(initialValue: editing)
 		_split = State(initialValue: BillSplitModel(lines: editing.draft.lines, model: model))
-		_principal = State(initialValue: TransferPurposeModel(workspace: model.workspace))
+		_loans = State(initialValue: BillLoanModel(model: model, bill: editing))
 		let amount = editing.draft.amount.magnitudes
 		_amountKind = State(initialValue: amount.kind)
 		_low = State(initialValue: AmountFieldModel(amount: amount.low, style: model.numberStyle, reader: model.reader))
@@ -125,7 +121,7 @@ struct BillEditor: View {
 		}
 		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
 		.task(id: directionParts) { await turn() }
-		.task(id: editing.draft.payeeId) { await readLoan() }
+		.task(id: editing.draft.payeeId) { await loans.read(payee: editing.draft.payeeId, envelope: editing.draft.categoryId) }
 		.task(id: [split.key, amountKind, low.text] as [AnyHashable]) { await divide() }
 		.purposeConfirmation(principal.confirmation, isPresented: $isConfirmingPrincipal) { save() }
 		.onChange(of: suggestionParts) { suggestIcon() }
@@ -146,7 +142,7 @@ struct BillEditor: View {
 	private var unsavedDraft: [AnyHashable] {
 		var draft = editing.draft
 		draft.amount = BillAmount(kind: amountKind, low: 0, high: 0)
-		return [draft, editing.isIncome, editing.pickedFiling, editing.hasPickedIcon ? editing.icon : nil, editing.extras?.draft, amountKind, low.text, high.text, principal.createsEnvelope, principal.categoryID == openedPrincipal ? nil : principal.categoryID, split.lines.map { [$0.target, $0.categoryID, $0.field.text] as [AnyHashable] }]
+		return [draft, editing.isIncome, editing.pickedFiling, editing.hasPickedIcon ? editing.icon : nil, editing.extras?.draft, amountKind, low.text, high.text, principal.createsEnvelope, principal.categoryID == loans.openedEnvelope ? nil : principal.categoryID, split.lines.map { [$0.target, $0.categoryID, $0.field.text] as [AnyHashable] }]
 	}
 
 	// MARK: Type and icon
@@ -350,27 +346,16 @@ struct BillEditor: View {
 
 	// MARK: A bill that pays a loan, or has lines
 
-	private var paysLoan: Bool { loan != nil && !editing.isIncome && !split.isSplit }
+	private var principal: TransferPurposeModel { loans.principal }
+	private var canPayLoan: Bool { !editing.isIncome && !split.isSplit }
+	private var paysLoan: Bool { loans.loan != nil && canPayLoan }
 
 	private var principalProblem: String? { paysLoan && triedToSave && !principal.isAnswered ? BillWords.chooseEnvelope : nil }
 
-	private func readLoan() async {
-		let found = await model.loan(payee: editing.draft.payeeId, billID: editing.id)
-		guard !Task.isCancelled else { return }
-		loan = found
-		guard found != nil else { return }
-		if openedLoan == nil, editing.draft.payeeId == editing.id.flatMap(model.bill)?.draft?.payeeId { openedLoan = found }
-		guard principal.answer == nil else { return }
-		await principal.load(envelopes: model.names.categoryGroups.filter { !$0.hidden })
-		principal.answer = .debt
-		if let stored = editing.draft.categoryId, principal.choices.contains(where: { $0.id == stored }), !principal.needsKind { principal.restore(stored) }
-		openedPrincipal = principal.categoryID
-	}
-
 	private var loanNote: String? {
-		if let loan { return loan.hasPaymentsOutside ? BillWords.staysSpending(loan.name) : nil }
-		guard let openedLoan, editing.draft.payeeId != editing.id.flatMap(model.bill)?.draft?.payeeId else { return nil }
-		return BillWords.becomesSpending(openedLoan.name)
+		if let loan = loans.loan { return loan.hasPaymentsOutside ? BillWords.staysSpending(loan.name) : nil }
+		guard let opened = loans.opened, editing.draft.payeeId != editing.id.flatMap(model.bill)?.draft?.payeeId else { return nil }
+		return BillWords.becomesSpending(opened.name)
 	}
 
 	@ViewBuilder private var loanCaption: some View {
@@ -720,6 +705,17 @@ struct BillEditor: View {
 		}
 	}
 
+	/// A payee the core hasn't answered for is asked about again. One that turns out to be a loan
+	/// goes on only when Principal has nothing to ask.
+	private func knowsLoan() async -> Bool {
+		guard canPayLoan, !loans.isRead(editing.draft.payeeId) else { return true }
+		await loans.read(payee: editing.draft.payeeId, envelope: editing.draft.categoryId)
+		guard loans.isRead(editing.draft.payeeId) else { return false }
+		guard paysLoan else { return true }
+		if principal.confirmation != nil { isConfirmingPrincipal = true }
+		return principal.isAnswered && principal.confirmation == nil
+	}
+
 	private func save() {
 		guard !isSaving, !NSEvent.isRepeatClick() else { return }
 		triedToSave = true
@@ -727,6 +723,7 @@ struct BillEditor: View {
 		isSaving = true
 		Task {
 			defer { isSaving = false }
+			guard await knowsLoan() else { return }
 			guard await extraAmounts.commitAll() else { return }
 			guard let lowAmount = await low.commit() else { return }
 			var highAmount = lowAmount
