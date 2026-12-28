@@ -93,6 +93,71 @@ struct WalletCardWordsTests {
 	}
 }
 
+/// A card's picture can be hundreds of kilobytes, so it's read again only when it may have changed.
+@MainActor
+struct CardPictureReadTests {
+	private final class Pictures: BudgetSession, @unchecked Sendable {
+		let canExport = false
+		let reads = Locked(0)
+		let fails = Locked(false)
+		let bytes = Locked(Data([1]))
+		private let card: WalletCard
+
+		init() {
+			var card = VeritasKitTests.card("g", .gift)
+			card.hasPicture = true
+			self.card = card
+		}
+
+		func wallet(today: String) async throws -> WalletPage { WalletPage(leftOnGiftCards: nil, onTransitCards: nil, owedOnCreditCards: nil, cards: [card]) }
+		func walletPicture(_ cardID: String) async throws -> Data? {
+			reads.set(reads.value + 1)
+			if fails.value { throw FfiError.NotFound(entity: "card", id: "g") }
+			return bytes.value
+		}
+		func overview() async throws -> BudgetOverview {
+			BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		}
+		func undo() async throws {}
+		func redo() async throws {}
+		func maintain() async throws {}
+		func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
+		func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+		func close() async {}
+		func perform(_ command: Command) async throws {}
+	}
+
+	@Test func aChangeThatCantTouchAPictureReadsNone() async {
+		let (shelf, session) = (CardShelf(), Pictures())
+		await shelf.refresh(from: session, rereadsPictures: false)
+		#expect(session.reads.value == 1, "the first reading has none to keep")
+		session.bytes.set(Data([2]))
+		await shelf.refresh(from: session, rereadsPictures: false)
+		#expect(session.reads.value == 1 && shelf.pictures["g"]?.data == Data([1]))
+		await shelf.refresh(from: session)
+		#expect(session.reads.value == 2 && shelf.pictures["g"]?.data == Data([2]) && shelf.pictures["g"]?.version == 2)
+	}
+
+	@Test func aReadThatFailedIsTriedAgainByTheNextChangeWhateverItIs() async {
+		let (shelf, session) = (CardShelf(), Pictures())
+		await shelf.refresh(from: session)
+		session.bytes.set(Data([2]))
+		session.fails.set(true)
+		await shelf.refresh(from: session)
+		#expect(shelf.failure != nil && shelf.pictures["g"]?.data == Data([1]))
+		session.fails.set(false)
+		await shelf.refresh(from: session, rereadsPictures: false)
+		#expect(shelf.failure == nil && shelf.pictures["g"]?.data == Data([2]))
+	}
+
+	@Test func onlyACommandThatSetsACardsLookMayChangeItsPicture() {
+		let look = CardLook(design: "tortoise", colorway: 0, picture: nil)
+		#expect(CardShelf.mayChangePicture(.wallet(command: .changeDesign(cardId: "g", look: look), today: "2026-06-15")))
+		#expect(!CardShelf.mayChangePicture(.wallet(command: .putAway(cardId: "g"), today: "2026-06-15")))
+		#expect(!CardShelf.mayChangePicture(.renameAccount(accountId: "a", name: "Everyday")))
+	}
+}
+
 /// The Wallet's page over cards it was handed, with no budget behind them.
 @MainActor
 struct WalletModelTests {

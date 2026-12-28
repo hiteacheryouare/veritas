@@ -33,6 +33,8 @@ public final class CardShelf {
 
 	@ObservationIgnored private var generation = 0
 	@ObservationIgnored private var versions = 0
+	/// Stays true until a read works, so a read that fails or is overtaken leaves nothing stale.
+	@ObservationIgnored private var picturesMayHaveChanged = true
 
 	init() {}
 
@@ -68,16 +70,24 @@ public final class CardShelf {
 		return cards.filter { $0.id != card.id && $0.account?.id == account.id }.map(\.name)
 	}
 
-	func refresh(from session: any BudgetSession, today: String = WorkspaceModel.today()) async {
+	/// Each picture can be hundreds of kilobytes, so they're read again only when one may have changed.
+	func refresh(from session: any BudgetSession, today: String = WorkspaceModel.today(), rereadsPictures: Bool = true) async {
+		picturesMayHaveChanged = picturesMayHaveChanged || rereadsPictures
+		let rereads = picturesMayHaveChanged
 		generation += 1
 		let generation = generation
 		do {
 			let page = try await session.wallet(today: today)
 			var read: [String: Data] = [:]
 			for card in page.cards where card.hasPicture {
-				read[card.id] = try await session.walletPicture(card.id)
+				if !rereads, let kept = pictures[card.id] {
+					read[card.id] = kept.data
+				} else {
+					read[card.id] = try await session.walletPicture(card.id)
+				}
 			}
 			guard generation == self.generation else { return }
+			picturesMayHaveChanged = false
 			show(read)
 			failure = nil
 			if self.page != page { self.page = page }
@@ -95,6 +105,7 @@ public final class CardShelf {
 		page = nil
 		failure = nil
 		pictures = [:]
+		picturesMayHaveChanged = true
 		justUsedUp = []
 	}
 
@@ -131,6 +142,15 @@ public final class CardShelf {
 			}
 		}
 		return Celebrations.mayReachGoal(after: command)
+	}
+
+	/// Undo, a restore and anything else that isn't a command reads the pictures again.
+	static func mayChangePicture(_ command: Command) -> Bool {
+		guard case .wallet(let command, _) = command else { return false }
+		return switch command {
+		case .addCard, .editCard, .changeDesign, .removeCard: true
+		default: false
+		}
 	}
 
 	private func show(_ read: [String: Data]) {
