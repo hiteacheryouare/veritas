@@ -72,10 +72,12 @@ struct PageSummary<Details: View>: View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			ViewThatFits(in: .horizontal) {
 				HStack(alignment: .top, spacing: Spacing.s5) {
-					HStack(alignment: .summaryFigure, spacing: Spacing.s5) {
+					HStack(alignment: .summaryFigure, spacing: 0) {
 						SummaryFigureView(figure: figure, size: .display)
-						Spacer(minLength: 0)
-						ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+						Spacer(minLength: supporting.isEmpty ? 0 : Spacing.s5)
+						HStack(alignment: .summaryFigure, spacing: Spacing.s5) {
+							ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+						}
 					}
 					trailing
 				}
@@ -271,6 +273,7 @@ private struct SummaryFigureView: View {
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(figure.label)
 		.accessibilityValue(spoken)
+		.accessibilityAddTraits(figure.action == nil ? .isStaticText : [])
 		.accessibilityIdentifier(figure.id)
 	}
 

@@ -205,6 +205,7 @@ struct AccountsScreen: View {
 				.accessibilityElement(children: .ignore)
 				.accessibilityLabel(account.name)
 				.accessibilityValue("cleared \(model.format.amount(account.cleared)), uncleared \(model.format.amount(account.uncleared))")
+				.accessibilityAddTraits(.isStaticText)
 			}
 		}
 		.font(.text(.body))
@@ -646,7 +647,7 @@ struct OffBudgetFlipSheet: View {
 						.accessibilityIdentifier("flip.problem")
 				}
 			}
-			.task(id: waiting == nil) { if waiting == nil, confirm.effectsHeading == nil { await model.refreshFlip() } }
+			.task(id: waiting == nil) { if waiting == nil { await model.refreshFlip() } }
 			.task(id: confirm.interest != nil) { if confirm.interest != nil { envelopes = await model.envelopes(income: true) } }
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }

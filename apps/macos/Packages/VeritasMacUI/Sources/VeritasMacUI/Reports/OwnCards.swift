@@ -189,6 +189,7 @@ struct OwnCardBody: View {
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(BillWords.leftToPay(through: card.through))
 		.accessibilityValue(BillWords.spoken(card.leftToPay, format: format))
+		.accessibilityAddTraits(.isStaticText)
 		.accessibilityIdentifier("ownCard.leftToPay")
 	}
 
