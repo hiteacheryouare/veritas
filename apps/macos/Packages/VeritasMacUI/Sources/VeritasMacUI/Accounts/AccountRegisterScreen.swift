@@ -29,7 +29,6 @@ struct AccountRegisterScreen: View {
 	@State private var deleting: [RegisterRow] = []
 	@State private var deletingPayments: [RegisterRow] = []
 	@State private var reconcile: ReconcileModel?
-	@State private var needsYouLimit = CGFloat.infinity
 	@State private var search = ""
 	@State private var isChoosingPicture = false
 	@State private var isEditingNote = false
@@ -53,9 +52,8 @@ struct AccountRegisterScreen: View {
 		_interest = State(initialValue: AccountInterestModel(workspace: workspace, accountID: accountID))
 	}
 
-	private var needsYouRoom: CGFloat {
-		reconcile == nil && (interest.hasFailed || interest.needsAnswer) ? needsYouHeight + Spacing.s3 : 0
-	}
+	private var showsNeedsYou: Bool { reconcile == nil && (interest.hasFailed || interest.needsAnswer) }
+	private var needsYouRoom: CGFloat { showsNeedsYou ? needsYouHeight + Spacing.s3 : 0 }
 
 	private func open(_ destination: InterestDestination) {
 		switch destination {
@@ -198,15 +196,15 @@ struct AccountRegisterScreen: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 0) {
-			if let reconcile {
-				ReconcileBar(model: reconcile, format: register.format, updateValue: values.canUpdate ? { valueEditor = values.editor() } : nil, interest: interest) {
-					self.reconcile = nil
-					register.isReconciling = false
+		AccountPage {
+			VStack(alignment: .leading, spacing: 0) {
+				if let reconcile {
+					ReconcileBar(model: reconcile, format: register.format, updateValue: values.canUpdate ? { valueEditor = values.editor() } : nil, interest: interest) {
+						self.reconcile = nil
+						register.isReconciling = false
+					}
+					.motionTransition(.reveal)
 				}
-				.motionTransition(.reveal)
-			}
-			VStack(alignment: .leading, spacing: Spacing.s3) {
 				AccountHeader(
 					accountID: accountID,
 					name: name,
@@ -218,18 +216,26 @@ struct AccountRegisterScreen: View {
 				.veritasPopover(isPresented: $isEditingNote, arrowEdge: .bottom) {
 					NotePrompt(text: account?.note ?? "", onClose: { isEditingNote = false }) { text in await accounts.setNote(accountID, text) }
 				}
+				.padding(.horizontal, Spacing.s5)
+				.padding(.vertical, Spacing.s2)
+			}
+		} over: {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
 				// Its height is held from the first frame, so the table doesn't drop when the account loads.
 				AccountSummary(
 					balance: balance, cleared: account?.cleared, uncleared: account?.uncleared, filtered: register.totals?.filtered, format: register.format,
 					isLoan: account?.offBudget != false && workspace.overview?.isLoan(accountID) == true, interest: interest, cards: cards, open: open,
 					showRates: { interestSheet = .rates(interest.rates(named: name ?? "")) }, addRate: openInterestSettings, moveOffBudget: moveOffBudget
 				)
-				if reconcile == nil {
-					AccountNeedsYou(model: interest, open: open, limit: needsYouLimit) { workspace.focusRequest += 1 }
+				.revealsWhenFocused("register.summary")
+				if showsNeedsYou {
+					AccountNeedsYou(model: interest, open: open) { workspace.focusRequest += 1 }
 						.onGeometryChange(for: CGFloat.self, of: \.size.height) { needsYouHeight = $0 }
+						.motionTransition(.reveal)
 				}
 				if values.status?.eligible == true {
 					ValueStrip(model: values) { isShowingValueHistory = true }
+						.revealsWhenFocused("register.values")
 				}
 				if !isEmpty, register.hasGraph, let plotHeight = room.plotHeight {
 					BalanceGraphCard(
@@ -237,11 +243,13 @@ struct AccountRegisterScreen: View {
 						isLoan: workspace.overview?.isLoan(accountID) ?? false, marked: values.markedDates, mutedAfter: values.status?.overdue == true ? values.status?.latestDate : nil
 					)
 				}
-				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 			}
-			.padding(.horizontal, Spacing.s5)
-			.padding(.top, Spacing.s2)
-			.padding(.bottom, Spacing.s3)
+		} filters: {
+			RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
+				.padding(.horizontal, Spacing.s5)
+				.padding(.top, Spacing.s2)
+				.padding(.bottom, Spacing.s3)
+		} table: {
 			RegisterTable(model: register, notes: notesContext, markAsInterest: interest.interest?.isOn == true && interest.hasSavingsSettings ? { row in
 				Task { await interest.answers.mark(row.id) }
 			} : nil) { row in
@@ -273,7 +281,6 @@ struct AccountRegisterScreen: View {
 				}
 			}
 		}
-		.onGeometryChange(for: CGFloat.self) { $0.size.height / 2 } action: { needsYouLimit = $0 }
 		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height - needsYouRoom) } action: { room = $0 }
 		.loads(false, failure: register.failure ?? accounts.failure, in: workspace) {
 			await accounts.load()
@@ -314,10 +321,11 @@ struct AccountRegisterScreen: View {
 		}
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) {
+			async let waiting: Void = interest.load()
 			await register.load()
 			await accounts.load()
 			await values.load()
-			await interest.load()
+			await waiting
 			await reconcile?.refresh()
 		}
 		.containerIdentifier("screen.register")

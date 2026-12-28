@@ -8,7 +8,7 @@ final class StubInterest: @unchecked Sendable {
 	enum Scene: String, CaseIterable, Sendable {
 		/// Savings without a rate, and a loan that is being paid.
 		case plain
-		case waiting, twoRates, several, many, mayBeThere, reconciledPast, changed, manyChanged, off, zero, finding, balanceDue, failing
+		case waiting, twoRates, several, many, mayBeThere, reconciledPast, manyReconciled, changed, manyChanged, off, zero, finding, balanceDue, failing
 		case notPaying, notCharged, stillPaying, payingAgain, whole, overpaid
 	}
 
@@ -133,6 +133,11 @@ final class StubInterest: @unchecked Sendable {
 			if index > 2 { entry.rates[0].rateE8 = 4_150_000 }
 			return entry
 		}
+		case .manyReconciled: Self.months.map { month in
+			var entry = Self.entry(month)
+			entry.reconciledPast = "2026-11-04"
+			return entry
+		}
 		default: []
 		}
 		if scene == .twoRates {
@@ -145,8 +150,8 @@ final class StubInterest: @unchecked Sendable {
 		if scene == .mayBeThere { entries[0].candidate = InterestCandidate(transactionId: "savings-deposit", payee: "Harbor Credit Union", amount: 3_110, date: "2026-11-01") }
 		if scene == .reconciledPast { entries[0].reconciledPast = "2026-11-04" }
 		found.waiting = entries.filter { !answered.contains($0.end) }
-		found.canAdd = scene == .mayBeThere || scene == .reconciledPast ? 0 : UInt32(found.waiting.count)
-		if found.waiting.count > 4 {
+		found.canAdd = [.mayBeThere, .reconciledPast, .manyReconciled].contains(scene) ? 0 : UInt32(found.waiting.count)
+		if scene == .many, found.waiting.count > 4 {
 			let rest = found.waiting.dropFirst(3)
 			found.hidden = InterestHidden(ends: rest.map(\.end), count: UInt32(rest.count), total: rest.map(\.amount).reduce(0, +), rates: [InterestRateUsed(rateE8: 4_150_000, basis: .apy)])
 		}

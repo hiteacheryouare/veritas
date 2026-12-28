@@ -140,6 +140,13 @@ enum InterestScreens {
 			await model.load()
 			try #require(model.form != nil)
 			dialogs.append(("loan-details-\(name)", small, AnyView(LoanDetailsSheet(model: model) {})))
+			guard opening == .notPaying else { continue }
+			try #require(model.preview?.adds != nil, "stopping adds months")
+			let included = LoanDetailsModel(workspace: try await workspace(scene), accountID: "carloan", accountName: loan.name, opening: opening)
+			await included.load()
+			included.includesInterest = true
+			await included.refreshPreview()
+			dialogs.append(("loan-details-\(name)-included", small, AnyView(LoanDetailsSheet(model: included) {})))
 		}
 
 		let first = FindRateModel(workspace: waiting, accountID: "savings", accountName: savings.name, isLoan: false, balance: savings.total, finding: nil)

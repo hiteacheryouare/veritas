@@ -30,6 +30,29 @@ struct InterestScreenshotTests {
 		}
 	}
 
+	/// Every month, after Show Them, from the top and at the end of what scrolls.
+	@Test func everyMonthShown() async throws {
+		try await InterestScreens.on {
+			for (size, suffix) in Self.pages {
+				for (appearance, shade) in Self.appearances {
+					let workspace = try await InterestScreens.workspace(.many)
+					let window = TakeoverWindow(size: size) {
+						AccountRegisterScreen(workspace: workspace, accountID: "savings").tint(Color.accentFill).background(.surfaceWindow)
+					}
+					defer { window.close() }
+					window.window.appearance = NSAppearance(named: appearance)
+					try await ConfirmButtonPressTests.press("interest.hidden.show", in: window)
+					#expect(await window.until { ConfirmButtonPressTests.element("interest.hidden", in: window.host) == nil })
+					try write(try await settled(window.host), named: "account-many-shown\(suffix)-\(shade)")
+					let scroll = try #require(AccountPageTests.middle(of: window.host))
+					scroll.contentView.scroll(to: CGPoint(x: 0, y: (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height))
+					scroll.reflectScrolledClipView(scroll.contentView)
+					try write(try await settled(window.host), named: "account-many-shown-end\(suffix)-\(shade)")
+				}
+			}
+		}
+	}
+
 	@Test(arguments: [StubInterest.Scene.waiting, .several, .many, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain])
 	func accounts(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
@@ -93,10 +116,33 @@ struct InterestScreenshotTests {
 		}
 	}
 
-	/// It waits without holding the main thread, so what a page loads by itself is in the picture.
-	private func render(_ view: some View, named name: String, size: CGSize? = nil, settle: TimeInterval = 0.4) async throws {
+	private static let appearances = [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")]
+
+	/// The picture once two in a row are the same, or the last one when something keeps moving.
+	private func settled(_ host: NSView) async throws -> NSBitmapImageRep {
+		var last: Data?
+		for turn in 0..<25 {
+			host.layoutSubtreeIfNeeded()
+			let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+			host.cacheDisplay(in: host.bounds, to: bitmap)
+			let now = bitmap.tiffRepresentation
+			if now == last || turn == 24 { return bitmap }
+			last = now
+			try await Task.sleep(for: .milliseconds(200))
+		}
+		preconditionFailure("the last turn returns")
+	}
+
+	private func write(_ bitmap: NSBitmapImageRep, named name: String) throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
-		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+		let png = try #require(bitmap.representation(using: .png, properties: [:]))
+		try png.write(to: Self.output.appending(path: "\(name).png"))
+	}
+
+	/// It waits without holding the main thread, so what a page loads by itself is in the picture.
+	/// The first layout is this test's own, so those loads start with its day.
+	private func render(_ view: some View, named name: String, size: CGSize? = nil, settle: TimeInterval = 0.4) async throws {
+		for (appearance, suffix) in Self.appearances {
 			let host = NSHostingView(rootView: view.tint(Color.accentFill).background(.surfaceWindow))
 			if size != nil { host.sizingOptions = [] }
 			host.frame.size = size ?? host.fittingSize
@@ -107,6 +153,7 @@ struct InterestScreenshotTests {
 			window.ignoresMouseEvents = true
 			window.appearance = NSAppearance(named: appearance)
 			window.contentView = host
+			host.layoutSubtreeIfNeeded()
 			window.orderFront(nil)
 			defer { window.close() }
 			let end = ContinuousClock.now + .milliseconds(Int(settle * 1_000))
@@ -115,11 +162,7 @@ struct InterestScreenshotTests {
 				host.layoutSubtreeIfNeeded()
 			}
 			if size == nil { host.frame.size = host.fittingSize }
-			host.layoutSubtreeIfNeeded()
-			let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-			host.cacheDisplay(in: host.bounds, to: bitmap)
-			let png = try #require(bitmap.representation(using: .png, properties: [:]))
-			try png.write(to: Self.output.appending(path: "\(name)-\(suffix).png"))
+			try write(try await settled(host), named: "\(name)-\(suffix)")
 		}
 	}
 }

@@ -14,15 +14,12 @@ enum InterestDestination: Equatable {
 struct AccountNeedsYou: View {
 	let model: AccountInterestModel
 	let open: (InterestDestination) -> Void
-	/// The most it takes of a page that doesn't scroll, once every month is shown.
-	var limit = CGFloat.infinity
 	/// Nothing is left to answer, so the keys go on to the table.
 	var finished: () -> Void = {}
 	@FocusState private var focused: String?
 	@State private var answersWidth: CGFloat = 0
 	@State private var showsAllWaiting = false
 	@State private var showsAllRevised = false
-	@State private var rowsHeight: CGFloat = 0
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var words: InterestWords { model.words }
@@ -51,12 +48,9 @@ struct AccountNeedsYou: View {
 					}
 				}
 				.padding(.leading, Spacing.s1)
-				if showsAllWaiting || showsAllRevised {
-					ScrollView { card(interest) }
-						.scrollBounceBehavior(.basedOnSize)
-						.frame(height: min(rowsHeight, limit))
-				} else {
-					card(interest)
+				.revealsWhenFocused("interest.needsYou.header")
+				GroupedRows {
+					Divided { rows(interest) }
 				}
 			}
 			.motion(.settle, value: interest.waiting.map(\.id))
@@ -64,13 +58,6 @@ struct AccountNeedsYou: View {
 			.motionTransition(.reveal)
 			.containerIdentifier("interest.needsYou")
 		}
-	}
-
-	private func card(_ interest: AccountInterest) -> some View {
-		GroupedRows {
-			Divided { rows(interest) }
-		}
-		.onGeometryChange(for: CGFloat.self, of: \.size.height) { rowsHeight = $0 }
 	}
 
 	@ViewBuilder private func rows(_ interest: AccountInterest) -> some View {
@@ -92,7 +79,7 @@ struct AccountNeedsYou: View {
 	private func rest(_ hidden: InterestHidden, before first: InterestEntry?) -> some View {
 		NeedsRow(
 			title: InterestWords.title(hidden), line: words.line(hidden), identifier: "interest.hidden", amount: words.amount(hidden.total), spoken: words.spoken(hidden),
-			endsInMenu: true, answersWidth: $answersWidth, hasAnswers: false
+			answersWidth: $answersWidth, hasAnswers: false
 		) {
 			showButton(hidden.count, id: "interest.hidden", then: first?.id) { showsAllWaiting = true }
 		}
@@ -104,12 +91,12 @@ struct AccountNeedsYou: View {
 		}
 	}
 
-	/// The button goes with its row, so the keys move to an answer.
+	/// The button goes with its row, so the keys move to an answer once the new rows are in the window.
 	private func showButton(_ count: UInt32, id: String, then next: String?, _ show: @escaping () -> Void) -> some View {
 		Button(InterestWords.show(count)) {
 			let hadKeys = focused != nil
 			show()
-			if hadKeys { focused = next }
+			if hadKeys { Task { @MainActor in focused = next } }
 		}
 		.focused($focused, equals: id)
 		.accessibilityIdentifier("\(id).show")

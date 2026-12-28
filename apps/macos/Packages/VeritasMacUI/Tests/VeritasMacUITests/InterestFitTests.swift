@@ -20,15 +20,14 @@ struct InterestFitTests {
 		}
 	}
 
-	/// The page doesn't scroll, so what waits must leave the table some rows.
+	/// However much waits, the table keeps some rows and the rest scrolls.
 	@Test(arguments: StubInterest.Scene.allCases)
 	func theTableKeepsItsRows(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
 			for (size, least) in [(InterestScreens.smallest, 2.0), (InterestScreens.usual, 4.0)] {
 				let rows = try await wholeRows(AccountRegisterScreen(workspace: workspace, accountID: InterestScreens.account(scene)), size: size)
-				let isLong = [.several, .many, .manyChanged].contains(scene) && size == InterestScreens.smallest
-				#expect(rows >= (isLong ? 1 : least), "\(scene) at \(Int(size.width))×\(Int(size.height)) shows \(rows) rows")
+				#expect(rows >= least, "\(scene) at \(Int(size.width))×\(Int(size.height)) shows \(rows) rows")
 			}
 		}
 	}
@@ -69,7 +68,7 @@ struct InterestFitTests {
 		return last
 	}
 
-	private static func wholeRows(in host: NSView) -> Double {
+	static func wholeRows(in host: NSView) -> Double {
 		guard let table = TakeoverWindow.views(in: host, of: NSTableView.self).first, let scroll = table.enclosingScrollView else { return -1 }
 		let clip = scroll.contentView
 		let shown = clip.convert(clip.bounds, to: host).intersection(host.bounds)

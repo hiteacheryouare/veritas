@@ -33,7 +33,7 @@ struct NeedsRow<Actions: View>: View {
 	var insets = true
 	/// ⋯ has its own margin. A text button's label ends at the card's margin only when its padding runs past it.
 	var endsInMenu = false
-	/// The room the first row's answers take, for the rows under it.
+	/// The room from the first row's amount to the card's margin, for the rows under it.
 	var answersWidth: Binding<CGFloat>?
 	var hasAnswers = true
 	/// The answers VoiceOver offers on the row itself.
@@ -71,16 +71,19 @@ struct NeedsRow<Actions: View>: View {
 				.controlSize(.small)
 				.fixedSize()
 				.reportsFrame("\(identifier).actions")
-				.onGeometryChange(for: CGFloat.self, of: \.size.width) { if hasAnswers { answersWidth?.wrappedValue = $0 } }
-				.frame(minWidth: hasAnswers ? nil : answersWidth?.wrappedValue, alignment: .trailing)
-				.padding(.trailing, endsInMenu ? 0 : -Spacing.s2)
+				.onGeometryChange(for: CGFloat.self, of: \.size.width) { if hasAnswers { answersWidth?.wrappedValue = $0 - runsPast } }
+				.frame(minWidth: hasAnswers ? nil : answersWidth.map { $0.wrappedValue + runsPast }, alignment: .trailing)
+				.padding(.trailing, -runsPast)
 		}
 		.padding(.horizontal, insets ? Spacing.s4 : 0)
 		.padding(.vertical, Spacing.s2)
 		.frame(minHeight: Size.row)
 		.fixedSize(horizontal: false, vertical: true)
 		.containerIdentifier(identifier)
+		.revealsWhenFocused(identifier)
 	}
+
+	private var runsPast: CGFloat { endsInMenu ? 0 : Spacing.s2 }
 }
 
 extension AnyView {

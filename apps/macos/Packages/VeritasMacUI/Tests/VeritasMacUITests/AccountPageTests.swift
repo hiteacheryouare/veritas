@@ -1,0 +1,140 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasDesign
+import VeritasKit
+@testable import VeritasMacUI
+
+/// An account's page in a window too short for everything on it: the title and the table stay, and what is between them scrolls.
+@MainActor
+@Suite(.serialized, .processGlobals)
+struct AccountPageTests {
+	private typealias Press = ConfirmButtonPressTests
+
+	/// What scrolls over the table.
+	static func middle(of host: NSView) -> NSScrollView? {
+		TakeoverWindow.views(in: host, of: NSScrollView.self)
+			.filter { !($0.documentView is NSTableView) && $0.frame.width > host.bounds.width / 2 }
+			.max { $0.frame.width < $1.frame.width }
+	}
+
+	private func withPage(_ scene: StubInterest.Scene, _ body: (TakeoverWindow) async throws -> Void) async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(scene)
+			let window = TakeoverWindow(size: InterestScreens.smallest) {
+				AccountRegisterScreen(workspace: workspace, accountID: InterestScreens.account(scene))
+			}
+			defer { window.close() }
+			_ = try await Press.find("interest.needsYou", in: window)
+			await window.settle(0.5)
+			try await body(window)
+		}
+	}
+
+	private func onScreen(_ view: NSView) -> CGRect {
+		view.window?.convertToScreen(view.convert(view.bounds, to: nil)) ?? .null
+	}
+
+	private func frame(_ identifier: String, in window: TakeoverWindow) async throws -> CGRect {
+		try #require(try await Press.find(identifier, in: window) as? any NSAccessibilityElementProtocol, "\(identifier) has a frame").accessibilityFrame()
+	}
+
+	private func expectTitleAndTable(in window: TakeoverWindow, _ when: String) async throws {
+		let page = onScreen(window.host), title = try await frame("account.title", in: window)
+		#expect(!title.isEmpty && page.insetBy(dx: -0.5, dy: -0.5).contains(title), "\(when): the title is at \(title) in \(page)")
+		let rows = InterestFitTests.wholeRows(in: window.host)
+		#expect(rows >= 2, "\(when): \(rows) rows show")
+	}
+
+	@Test(arguments: [(StubInterest.Scene.several, "2026-08-31"), (.many, "2026-05-31")])
+	func theOldestMonthShowsWhole(scene: StubInterest.Scene, end: String) async throws {
+		try await withPage(scene) { window in
+			try await expectTitleAndTable(in: window, "\(scene)")
+			let shown = onScreen(try #require(Self.middle(of: window.host)))
+			for part in ["facts", "add", "skip"] {
+				let frame = try await frame("interest.savings.\(end).\(part)", in: window)
+				#expect(!frame.isEmpty && shown.contains(frame), "\(part) is at \(frame) in \(shown)")
+			}
+		}
+	}
+
+	@Test func showThemLeavesTheTitleAndTheTable() async throws {
+		try await withPage(.many) { window in
+			try await Press.press("interest.hidden.show", in: window)
+			#expect(await window.until { Press.element("interest.hidden", in: window.host) == nil })
+			await window.settle(0.6)
+			try await expectTitleAndTable(in: window, "after Show Them")
+			let middle = try #require(Self.middle(of: window.host))
+			#expect((middle.documentView?.frame.height ?? 0) > middle.contentView.bounds.height + 1, "what waits scrolls")
+		}
+	}
+
+	@Test func openDetailsLeaveTheTitleAndTheTable() async throws {
+		try await withPage(.waiting) { window in
+			try await Press.press("register.details", in: window)
+			await window.settle(0.6)
+			try await expectTitleAndTable(in: window, "with Details open")
+		}
+	}
+
+	@Observable final class Tall {
+		var focus: Int?
+		var table: CGFloat = 0
+	}
+
+	private struct TallPage: View {
+		let state: Tall
+		let rows: Int
+		@FocusState private var focused: Int?
+
+		var body: some View {
+			AccountPage {
+				Text("Savings").frame(height: 60)
+			} over: {
+				VStack(spacing: 0) {
+					ForEach(0..<rows, id: \.self) { row in
+						Text("\(row)")
+							.frame(maxWidth: .infinity)
+							.frame(height: 40)
+							.focusable()
+							.focused($focused, equals: row)
+							.revealsWhenFocused("row.\(row)")
+					}
+				}
+			} filters: {
+				Color.clear.frame(height: 40)
+			} table: {
+				Color.clear.onGeometryChange(for: CGFloat.self, of: \.size.height) { state.table = $0 }
+			}
+			.onChange(of: state.focus) { focused = state.focus }
+		}
+	}
+
+	@Test(arguments: [(456.0, 40, 116.0), (748, 40, 164), (456, 2, 268)])
+	func theTableGivesWayOnlyToItsLeast(height: Double, rows: Int, table: Double) async throws {
+		let state = Tall()
+		let window = TakeoverWindow(size: CGSize(width: 674, height: height)) { TallPage(state: state, rows: rows) }
+		defer { window.close() }
+		#expect(await window.until(10) { abs(state.table - table) < 0.5 }, "the table is \(state.table) tall")
+	}
+
+	@Test func theKeysBringTheirRowIntoViewAndScroll() async throws {
+		let state = Tall()
+		let window = TakeoverWindow(size: CGSize(width: 674, height: 456)) { TallPage(state: state, rows: 20) }
+		defer { window.close() }
+		let middle = try #require(Self.middle(of: window.host))
+		state.focus = 0
+		await window.settle(0.3)
+		let start = middle.contentView.bounds.minY
+		await window.pressNow(.down)
+		#expect(await window.until(5) { middle.contentView.bounds.minY >= start + 39 }, "↓ scrolls by a row, to \(middle.contentView.bounds.minY)")
+
+		state.focus = 15
+		#expect(await window.until(5) {
+			let shown = middle.contentView.bounds
+			return shown.minY <= 604 && shown.maxY >= 644
+		}, "row 15 is in \(middle.contentView.bounds)")
+		state.focus = 1
+		#expect(await window.until(5) { middle.contentView.bounds.minY <= 44 }, "row 1 is in \(middle.contentView.bounds)")
+	}
+}
