@@ -112,11 +112,14 @@ struct BillsDoubleClickTests {
 			let card = try await add("Amber lamp", 1_100, to: model)
 			let (before, steps) = (try await total(workspace), workspace.stepCount)
 
-			async let posted = model.post(card, datedToday: true)
-			async let deleted = model.delete(card.billId)
-			async let again = model.delete(card.billId)
-			#expect(await posted)
-			#expect(await [deleted, again].filter(\.self).count == 1, "confirmed twice, deleted once")
+			var deletes: [Task<Bool, Never>] = []
+			let posted = await model.post(card, datedToday: true) { _ in
+				deletes = (0..<2).map { _ in Task { await model.delete(card.billId) } }
+			}
+			#expect(posted)
+			var deleted = 0
+			for delete in deletes where await delete.value { deleted += 1 }
+			#expect(deleted == 1, "confirmed twice while the post was finishing, deleted once")
 
 			#expect(model.bill(card.billId) == nil)
 			#expect(workspace.alert == nil)

@@ -179,8 +179,11 @@ jobs:
       - name: Generate the Swift bindings
         run: cargo xtask bindings
 
+      # Uncapped, every test starts at once and starves the main actor past the time limits.
       - name: Swift tests
         working-directory: apps/macos/Packages/VeritasKit
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 6
         run: swift test
 
   # The app needs the macOS 27 SDK, which only GitHub's xcode-27 preview image has.
@@ -209,8 +212,11 @@ jobs:
       - name: Generate the Swift bindings
         run: cargo xtask bindings
 
+      # Uncapped, every test starts at once and starves the main actor past the time limits.
       - name: Swift tests
         working-directory: apps/macos/Packages/VeritasKit
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 6
         run: swift test
 
       # The screen package's tests, including the check that every bundled bank logo and icon draws.

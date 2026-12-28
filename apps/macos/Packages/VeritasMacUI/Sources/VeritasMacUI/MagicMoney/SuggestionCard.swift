@@ -328,30 +328,6 @@ private struct SuggestionFacts: View {
 	}
 }
 
-/// Something to look at before approving, in words and a symbol.
-private struct WarningLine: View {
-	let text: String
-	let tone: Tone
-
-	init(_ text: String, tone: Tone = .warning) {
-		self.text = text
-		self.tone = tone
-	}
-
-	var body: some View {
-		HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
-			Image(systemName: tone == .danger ? "xmark.octagon.fill" : "exclamationmark.triangle")
-				.imageScale(.small)
-				.accessibilityHidden(true)
-			Text(text)
-				.fixedSize(horizontal: false, vertical: true)
-		}
-		.font(.text(.body))
-		.foregroundStyle(Color.tone(tone, .ink))
-		.accessibilityElement(children: .combine)
-	}
-}
-
 private struct UnresolvedPicker: View {
 	let model: ProposalsModel
 	let suggestion: Suggestion

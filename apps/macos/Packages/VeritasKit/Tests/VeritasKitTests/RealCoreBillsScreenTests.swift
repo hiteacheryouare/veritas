@@ -170,10 +170,7 @@ struct RealCoreBillsScreenTests {
 		)
 		#expect(await setup.perform(.createBill(billId: "storage-today", bill: due)), "\(String(describing: setup.alert))")
 		await setup.closeBudget()
-		try ActualDatabase.executeNative(
-			directory,
-			"CREATE TRIGGER no_posting BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'disk refused the write'); END"
-		)
+		try ActualDatabase.refuseWrites(to: "transactions", in: directory)
 
 		let workspace = untickingWorkspace(library, panels)
 		await workspace.reopen(document: document)
@@ -190,7 +187,7 @@ struct RealCoreBillsScreenTests {
 		#expect(workspace.alert == nil, "a failed run is a banner, not an alert: \(String(describing: workspace.alert))")
 		await workspace.closeBudget()
 
-		try ActualDatabase.executeNative(directory, "DROP TRIGGER no_posting")
+		try ActualDatabase.acceptWrites(to: "transactions", in: directory)
 		let ticking = WorkspaceModel(
 			library: library, format: MoneyFormat(),
 			maintenanceInterval: .milliseconds(20), checkingInterval: .milliseconds(20), panels: panels

@@ -2273,6 +2273,33 @@ struct DocumentConflictTests {
 		await model.closeBudget()
 	}
 
+	/// A card's form is a dialog over the page and no sheet of the window's.
+	@MainActor
+	@Test func aReloadHeldForADialogRunsOnceItCloses() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		model.isTakeoverShown = true
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		await model.refresh()
+		await model.reloadSettled()
+		#expect(model.session === session && model.overview?.reloadNeeded == true)
+
+		model.isTakeoverShown = false
+		for _ in 0..<3_000 where model.session === session || model.phase != .open { try await Task.sleep(for: .milliseconds(10)) }
+		await model.reloadSettled()
+		let reloaded = try #require(model.session)
+		#expect(reloaded !== session)
+		#expect(try await accounts(reloaded).contains("From the other Mac"))
+		await model.closeBudget()
+	}
+
 	@MainActor
 	@Test func aReloadHeldForASheetRunsOnceItClosesWithNothingTyped() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }

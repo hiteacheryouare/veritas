@@ -6,8 +6,7 @@ use veritas_domain::{AccountId, CardKind};
 use veritas_engine::Envelope;
 use veritas_session::transactions::Line;
 use veritas_session::wallet::{
-	LoadSource, WalletCommand, budget_moved, default_load_source, envelope_change_amount,
-	moved_with,
+	LoadSource, WalletCommand, budget_moved, default_load_source, envelope_change, moved_with,
 };
 use veritas_session::{categories, make_transfer};
 
@@ -189,9 +188,8 @@ fn an_envelope_deleted_with_its_history_moved_is_read_as_the_new_one() {
 	books.write(|data| categories::set_category_hidden(data, &cat("fun"), true));
 	assert!(books.available(MARCH, "fun") > 0 && books.balance("t") > 0);
 	let cells = books.data().budget_cells.clone();
-	let change =
-		envelope_change_amount(books.data(), &books.sheet(), &card("t"), Some(&cat("fun")));
-	assert_eq!(change.unwrap(), cents(0));
+	let change = envelope_change(books.data(), &books.sheet(), &card("t"), Some(&cat("fun")));
+	assert_eq!(change.unwrap(), None);
 	change_envelope(&mut books, "t", existing("fun"));
 	assert_eq!(books.data().budget_cells, cells);
 	assert_eq!(books.face("t").envelope, Some(cat("fun")));

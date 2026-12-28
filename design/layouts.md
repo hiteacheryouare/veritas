@@ -429,7 +429,7 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
 - Show Hidden Envelopes ⇧⌘H
 - Months ▸ Auto, 1 Month, 2 Months, 3 Months, 4 Months, 5 Months, 6 Months
 - ---
-- Sidebar ▸ one checkmarked item per section (Budget, Accounts, Bills, Automations, Goals, Reports, Forecast, Magic Money); ---; Reset Sidebar Order
+- Sidebar ▸ one checkmarked item per section (Budget, Wallet, Accounts, Bills, Automations, Goals, Reports, Forecast, Magic Money); ---; Reset Sidebar Order
 - ---
 - Show Sidebar ⌃⌘S, Enter Full Screen ⌃⌘F (system)
 
@@ -640,6 +640,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Your reports** (was Custom reports) | `lead`: the report's total | The 230 sidebar and 340 panel go. A report opens as a page like the standard ones; Edit… opens the card editor (§17). The list is a section under the dashboard |
 | **Accounts** | `even`: on budget, off budget, and net worth as ST-2 defines it | Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
 | **Register** | `lead`: the balance, with cleared and uncleared beside it | The balance graph sits in a card under the summary, date filter in that card's header. Search field and filter lead the table. Add Transaction is `primary` |
+| **Wallet** | `even`: only the figures with a card behind them | New (§22) |
 | **Payees** | None | The takeover keeps its size. `SearchField`, `GroupedRows` with name, count and ⋯. Merge and Delete act on a multi-selection in the footer |
 | **Rules** | None | Becomes Automations' second view (§13), and its sidebar row becomes Automations. Its rows already match |
 | **Tags** (Settings) | None | `SearchField` once there are more than 10. Rows keep their color well and count |
@@ -657,6 +658,7 @@ What the median person came for leads. What is one click away is the same click 
 | Accounts | Whether the balances are right | Three figures, balances by account | Cleared and uncleared, closed accounts, bank details | ⓘ on Off budget |
 | Register | What happened, and how to add one | Balance, then the table | Running balance, extra columns, import history in ⋯ | ⓘ on Cleared |
 | Bills | What is due and whether it's covered | Three figures, Needs you, Coming up | Paid, Paused and Ended lanes; how a bill repeats and posts in its editor | Explainer on what a bill does to the budget |
+| Wallet | What is left on this card | Up to three figures, then every card | Put-away cards; a card's number and PIN, behind a password | Explainer on gift cards; ⓘ on Budget follows purchases |
 | Automations | What will happen without me | Next scheduled transactions | Rule stages, extra conditions, Paused and Finished | Explainer on scheduled transactions, or on rules |
 | Goals | How close am I | Ring and figure per goal | Pace detail, archive | ⓘ on On track |
 | Dashboard | How this month is going | Where your money went, then net profit, debt, bills and goals | A card's report; every other report below | One Explainer about adding cards |
@@ -1290,3 +1292,228 @@ A 340 wide window, hugging its content, centered. Top to bottom, `space-3` apart
 - Clear space around it is at least the height of its capitals. It isn't a button.
 - VoiceOver: one image, "Lattice & Company".
 - Increase Contrast draws the ampersand at full strength. Nothing else changes.
+
+## 22. Wallet
+
+Every card a person carries, on one page: gift cards, credit cards, debit cards and transit cards. What a card counts as is Fred's (`docs/finance/wallet.md`, WAL, GC and TR). How a card looks is `components.md`, Card face. The art is `design/card-art.md`. `design/mockups/wallet.html` draws every view below. Words in brackets are placeholders for content-writer.
+
+A card isn't always an account, and the page doesn't make anyone learn that. Each kind behaves the way the plastic does.
+
+| Kind | What it is | Opening it shows |
+|---|---|---|
+| Gift | An account | Its own register |
+| Transit, tracked | An account | Its own register |
+| Transit, counted when loaded | A card with no account | Card details, a dialog |
+| Credit | A face on a credit card account | That account's register |
+| Debit | A face on a checking account | That account's register |
+
+### The page
+
+```
+│  Wallet                                                     [⋯] [ Add Card ]   │
+│                                                                                │
+│  ┌ even summary ────────────────────────────────────────────────────────────┐  │
+│  │ [Left on gift cards]     [On transit cards]      [Owed on credit cards]  │  │
+│  │ 150.25                   23.60                   696.53                  │  │
+│  └──────────────────────────────────────────────────────────────────────────┘  │
+│  💡 Explainer (newcomers)                                                      │
+│                                                                                │
+│  [Gift cards]                                                                  │
+│  ╭──────────╮ 16 ╭──────────╮ 16 ╭──────────╮                                  │
+│  ╰──────────╯    ╰──────────╯    ╰──────────╯                                  │
+│  [Credit cards] … [Debit cards] … [Transit cards] …                            │
+│                                                                                │
+│  ▸ [Used up]  2                                                                │
+```
+
+- **Sidebar:** a section of its own, right after Budget, symbol `wallet.bifold`. It joins View › Sidebar and Go like any section. For someone who has already set their order, it goes in after Budget and nothing else moves. Off for nobody: a budget without cards shows the empty page.
+- **Summary:** `even`, with only the figures that have a card behind them (WAL-2.2). One figure fills the card alone. No total of the three, no debit total. With none to show, there is no summary.
+- **Sections** in this order, each only when it has a card: gift, credit, debit, transit. Section title, then the grid. The page has no filter and no sort control: the kinds are the filter, and people order cards by hand.
+- **Used up** is a collapsed lane with a count, closed for everyone. Its cards are put-away gift and transit cards, latest first, at 35% saturation.
+- **The grid** is the app's card grid, 240 minimum and 16 apart.
+
+| Window | Content | Cards |
+|---|---|---|
+| 1440 | 1140 | 4 of 273 |
+| 1280 | 980 | 3 of 316 |
+| 1000 | 700 | 2 of 342 |
+| 927 | 626 | 2 of 305 |
+
+- **One card** keeps its cell's size at the leading edge. It isn't blown up or centered.
+- **Thirty cards** is the same page, scrolled. The section titles don't stick.
+- **Toolbar:** `primary` [Add Card]. ⋯ holds [Change Card Password…] once there is one, [Lock Card Details] while unlocked, and [Show Used Up].
+- **States:** loading shows each section's faces with empty strips. When figures can't load, the page is the standard error state. Read-only: everything that writes is disabled and Show and Copy still work.
+
+**Empty.** Three cards fanned out by hand, 232 wide and turned −13°, 0° and 13° (`tortoise`, `coffee` and `harbor`, art only), the middle one 24 higher, then a title, one line and [Add Card]. The fan is still. Three cards from the picker, so the first thing someone sees is what they can have. Someone with a credit card account never sees this page: that card is already here.
+
+### Working with a card
+
+- **Click or Return** opens it. **Right-click, ⋯ or ⌃Return** opens its menu. The two menus are the same.
+- **Drag** reorders within its kind. The grid makes room with `settle`. A card can't be dropped on another kind. ⌥⌘← and ⌥⌘→ move the focused card, and the menu has [Move Left] and [Move Right].
+- **Arrows** move the focus ring by position, across sections and into an open Used up lane. The whole grid is one Tab stop.
+- ⌘K finds every card by name and by its kind, and lists the card's main action under it, with the card's name at the end of the row. [Add Card] is there too.
+
+The menu, by kind. A line is a separator.
+
+| Gift | Transit, tracked | Transit, counted | Credit | Debit |
+|---|---|---|---|---|
+| [Record a Purchase…] | [Reload…] | [Reload…] | [Add Transaction…] | [Add Transaction…] |
+| [Add Money…] | [Record a Ride…] | | [Move Money…], filled in as a payment | [Move Money…] |
+| [Update Balance…] | [Update Balance…] | | | |
+| --- | --- | --- | --- | --- |
+| [Copy Number] | [Copy Number] | [Copy Number] | | |
+| [Copy PIN] | [Copy PIN] | [Copy PIN] | | |
+| --- | --- | --- | --- | --- |
+| [Change Design…] | same | same | same | same |
+| [Edit Card…] | same | same | same | same |
+| --- | --- | --- | --- | --- |
+| [Move Left], [Move Right] | same | same | same | same |
+| --- | --- | --- | --- | --- |
+| [Put Away…] | [Put Away…] | [Remove Card…] | [Remove Card…], for an extra card only | [Remove Card…] |
+
+- Copy items are left out when nothing is saved, not dimmed.
+- A credit card account always has one face (WAL-1.4), so its last one can't be removed. Closing the account takes it off the page.
+- Removing a face writes no money, so it has an undo toast and no confirm. A counted transit card with a saved number or PIN gets a danger `confirm`, because Undo brings that back only until the budget closes.
+- A gift card with no rows has [Delete Card…] in place of [Put Away…] (GC-7.6).
+- In Used up the menu is [Bring Back], Copy, [Edit Card…].
+
+### A card's register
+
+Gift cards and tracked transit cards. The header is one card surface in place of the register's `lead` summary and balance graph: a balance that only goes down to zero has nothing to say as a line.
+
+```
+│  Corner Coffee                       [⋯] [ Add Money… ] [ Record a Purchase… ] │
+│  ┌──────────────────────────────────────────────────────────────────────────┐  │
+│  │ ╭──── 256 ────╮  [Left on this card]          Number  ••••••••  Show Copy│  │ rows 32
+│  │ │             │  18.40              40 pt     PIN     ••••••••  Show Copy│  │
+│  │ │   the art   │  [Purchases take their        Expires           Aug 2028 │  │
+│  │ │             │   budget from Gift cards]                                │  │
+│  │ ╰─────────────╯                               ◀──────── 360 ───────────▶ │  │
+│  └──────────────────────────────────────────────────────────────────────────┘  │
+│  ┌──────────────────────────────────────────────────────────────────────────┐  │
+│  │ [ Search this card ]                                                     │  │
+│  │ Date     Payee                       Envelope          Amount    Balance │  │
+│  │ Dec 24   Corner Coffee               Dining Out         −6.10      18.40 │  │
+│  │          [6.10 moved from Gift cards to Dining Out]                      │  │ caption
+```
+
+- **When the header is under 960 wide** (900 with only Expires in the rows) the art is 200 and the rows go under the figure in the same column. At 927 × 560 the header is about 260 tall and three rows of the table show.
+- The art is a button: [Change Design…]. Pressing and holding it is the lamp, below. The envelope's name is an `accentLink` to it in the budget. The Number, PIN and Expires column is drawn only when there is something in it, and its first line shares a baseline with the figure's label. It is 360 wide, so a 19-digit number stays on one line, or 300 with only Expires in it. Show and Hide are as wide as each other, so Copy never moves under the pointer.
+- With no card envelope, or with [Budget follows purchases] off, the line under the figure says so and links to [Edit Card…].
+- **The caption under a row** says what the budget did (GC-2.2): from, to and how much, and when that is less than the row, that too. Nothing moved, no line. It is `text-secondary` and it isn't a control. A row and its budget move are one undo.
+- Cleared, uncleared and [Budget follows purchases] when it is on are in Details under the figure. Details starts open for someone experienced.
+- **The main action** is the toolbar's primary: gift, [Record a Purchase…], with [Add Money…] beside it. Tracked transit, [Reload…], with [Update Balance…] beside it. The rest is in ⋯, which has the card's menu plus the register's own items. Reconcile isn't there: Update Balance does its job (GC-4.6).
+- **Date about to pass:** a `.warning` notice under the toolbar, a gift card's with Fred's words (GC-8.2). It says nothing about the law.
+- **A put-away card** opens the same page with [Bring Back] as the primary and an `.info` notice saying when it was put away.
+
+**A credit or debit card's account** keeps its register as it is (§10), with its cards at the trailing end of the summary: `CardFace(.art)` at 112, name and last four under each in caption, 12 apart. One card with the account's own name leaves the name out, since the register is titled with it. The title keeps the account's tile (its letters or logo, the button that changes them): the card is one face on the account, an account can have several, and this one is already shown below. Two show, then a `ghost` [2 More] opens the Wallet. They stand to the right of cleared and uncleared, and when the window is small the figures stack to leave them that place. Only figures too long for that send them underneath. Clicking one opens its details.
+
+**Card details**, a `small` takeover, titled with the card's name: the whole face at 392 wide, then rows. A counted transit card has Number, PIN, its usual envelope and Expires, with [Edit Card…] and [Reload…] in the footer. A credit or debit card has last four, name on card, Expires and its account as an `accentLink`, with [Edit Card…] and [Done].
+
+### Adding a card
+
+A `medium` takeover, [Add a card]. A segmented control picks the kind and the form changes under it (`fast`). What was typed in a field both kinds have stays. It opens on Gift from the page, and on the section's kind when a section's empty space is right-clicked.
+
+Under the control: the card as it will look, 240 wide and live, with [Change Design…] and the design's name beside it. It starts with the first design in the kind's category that no other card uses, so a first card already looks chosen.
+
+| Gift | |
+|---|---|
+| Name | Required. The card shows an example name until there is one, and VoiceOver never reads that name as the card's. Eight digits in a row is refused, under the field (WAL-6.6) |
+| Balance | Required, 0 or more |
+| Where it came from | A pop-up: [Already had it] (the default), [Received as a gift], [From my employer], [A promotion], [Your own money], [A refund or store credit], [Rewards] (GC-3) |
+| … then | Gift, employer, promotion: the income envelope. Bought: [Paid from], [Fee] (optional, with its envelope) and [Budget from], the budget it moves (GC-2.4). Refund: the purchase's envelope. Rewards: the card envelope, changeable |
+| Set aside in | An envelope pop-up, [Gift cards] preselected, with None. What it does is behind the info button, and only None has a caption |
+| Number, PIN | Optional. Shown as typed, so a typo is seen. Hidden for good once saved |
+| Expires | Optional. Month and year, or a full date, picked a part at a time from pop-ups. Nothing is filled in, and a date with a part missing can't be saved |
+| More Options | [Budget follows purchases], on. What it does is behind the info button |
+
+| Credit, Debit | |
+|---|---|
+| Account | Credit: open credit card accounts, and any account that can be one. Debit: any account that can have one (WAL-1.3), an off-budget HSA included. An account that can't is listed too, disabled, with one line on why. The last item is [New Account…] |
+| Name | Starts as the account's |
+| Last four digits | Optional. Takes four digits and stops. A paste of more is refused with one line, and nothing of it is kept (WAL-6.1) |
+| Name on card, Expires | Optional |
+
+One line under Account says both cards will show the same figure, when the account already has one. There is no field for a full number, security code or PIN, and one caption says so.
+
+| Transit | |
+|---|---|
+| Count the money | Segmented: [When I load it] (the default), [As I ride]. In a group of its own above the rest, since it decides what they are. What the choice means is behind the info button (TR-1) |
+| Name | As above |
+| Usual envelope | [When I load it]: where reloads are filed |
+| Balance, Where it came from, Set aside in | [As I ride] only, as for a gift card. [Set aside in] starts on the rides' envelope |
+| Number, PIN, Expires | As for a gift card |
+
+- **Making an existing account a card** (WAL-5.3): an account's ⋯ and context menu have [Make It a Gift Card…] and [Make It a Transit Card…] when the account can be one. The same takeover opens without the balance rows.
+- **Edit Card…** is this takeover with the kind fixed. Number and PIN show dots, [Replace] and [Erase…]. Replace opens an empty field, and leaving it empty keeps the saved one: only Erase, which is confirmed, loses it. Both can be backed out of with [Keep Current]. Changing the envelope says how much budget moves with it before Save (GC-2.8). Switching how a transit card counts asks what the card says, or says what will be counted as spent (TR-3.5).
+- The body scrolls at the smallest window. The kind control and the card stay in the scroll: at 560 tall, pinning them would leave three rows.
+
+### Money dialogs
+
+The first four name the card in their first row and end in a sentence that says what will be written and what budget moves, in the core's figures. The money is one sentence and the budget is the next. It updates a quarter of a second after the typing stops, and an older answer never replaces a newer one. The old sentence stays for that moment so the dialog doesn't jump, with one exception: an amount that can't be read or is refused takes the sentence and the rest row with it. With no budget to move, it leaves that part out. When the save would be refused, the reason is there in its place before Save is pressed. When the save leaves To Budget below 0, a `warning.ink` line under it says what To Budget comes to (GC-2.2).
+
+- **[Record a Purchase…]**, `medium`. The transaction editor with the account fixed: payee, amount, envelope, date, notes. A ride is the same dialog, and starts in the card's envelope. **Bigger than the balance** (GC-4.5): when the card pays some of it, a row [Pay the other 5.60 with] appears with an account picker, starting on None. A line in `warning.ink` says how much it is short until an account is picked, and it stands alone when the card can't pay any. Saving writes two rows and one undo.
+- **[Add Money…]** and **[Reload…]** on a tracked card, `small`: amount, where it came from, its rows as above, date. Both start on the last account that put money on the card. Reload starts on [Your own money], and Add Money starts on no answer, because guessing between a gift and money of your own would change what counts as income.
+- **[Reload…]** on a counted card, `small`: amount, paid from, the usual envelope, date. The sentence says it counts as spent now.
+- **[Update Balance…]**, `small`: [Recorded] with the figure, read only, and [The card says] with the focus. It opens on what is recorded, selected, or on 0 when the card is short. The sentence says what will be recorded and in which envelope. With no card envelope, an envelope row appears and is required. No difference: the button is disabled and there is no sentence. When the card says more, a line and an [Add Money…] link say where a load goes (TR-3.3).
+- **[Put Away…]**, `confirm`, neutral. One line on what happens, then a switch, off: [Also erase the number and PIN]. No switch when nothing is saved. **When the balance isn't 0** the same confirm says what is left or how much it is short, and its primary is [Update Balance…], because spending, moving or writing it off has to come first (GC-7.2).
+
+### The card password
+
+One password for the whole budget. It locks numbers and PINs and nothing else, so nothing about money ever asks for it.
+
+| Dialog | When | What is in it |
+|---|---|---|
+| **Set**, `small` | Saving the first number or PIN in a budget. It replaces the card's dialog and Cancel goes back to it with everything still typed | What it locks. Password, and again. A `warning` line with `exclamationmark.triangle.fill`: forget it and the numbers are gone, and we can't get them back. [Set Password] |
+| **Enter**, `small` | Show, Copy, or saving another number while locked | One field. A wrong one keeps the dialog, selects the text and says so in `danger.ink` under the field. [Forgot the Password…] |
+| **Change**, `small` | The page's ⋯ | Current, new, again. One line: older backups keep the old password |
+| **Forgot**, `confirm`, danger | From Enter or Change | What is lost, with the number of cards. Balances and history stay. [Erase Numbers and PINs] in `danger.fill`. Then Set, when a number or PIN is waiting to be saved |
+
+- No strength meter. A new password needs at least 8 characters (WAL-6.5b), and that is the only rule. Passwords that don't match say so when the second field is left, not on every key.
+- The system's AutoFill can save and fill it. The fields are marked as a password.
+- While the key is worked out, the button shows its spinner and the fields are disabled. The dialog doesn't change size.
+
+### At zero
+
+When the person's own action brings a gift card to exactly 0 across all its rows and as of today:
+
+1. The lamp passes over the card. A soft band crosses the art from left to right in a second, and where it falls the card is in its other form: the lamp form in light mode, the day form in dark.
+2. A `.success` notice folds in at the top, above anything that scrolls: [This card is empty.] and [Put Away…]. On the Wallet page it names the card: [Corner Coffee is empty.]
+
+- It plays in the card's register, or on its face when the action came from the Wallet page, which scrolls to the card first. The dialog leaves before it starts. From anywhere else nothing plays, and the notice is there the next time either page opens.
+- Once per time it reaches zero. Never for an import, a sync, a bill Veritas posted, an undo or a delete, never when a card is opened already at 0, never for a transit card. No confetti, no figure, no sound.
+- The notice stays until × or Put Away, and comes back only if the card reaches zero again. Closing it leaves the card open at 0, which is fine.
+- **Putting it away** from the Wallet moves the face into Used up with `settle` as the count goes up. From its register, it goes back to the Wallet first. The undo toast is there for 6 seconds.
+- **Coming back:** a refund on a put-away card brings it back in the same step, and the toast or the import review says so (GC-7.5). It takes the place of the change's own toast. A change to an account that takes its credit or debit card out of the Wallet says that the same way, and Undo puts both back.
+- A picture someone added has no other form. It rises 2 pt and settles, and the notice comes as usual.
+
+### Holding the lamp
+
+Press and hold the art on a card's own page and you are holding the lamp over it. Ryan asked for it on 2026-12-26. It works on the register's header card and on the face in Card details, and nowhere else: on the Wallet page a press is a click or the start of a drag. The words are final and in `card-words.md`.
+
+- **With the pointer:** after 300 ms still down, a soft round pool of light opens under the pointer. Inside it the card is in its other form: the lamp form in light mode, the day form in dark. It follows the pointer while the button is down, stays inside the card, and closes on release. Its radius is 0.32 of the card's width. Moving during the 300 ms doesn't cancel it: the pool opens wherever the pointer is by then. In Card details the face has a strip, and the pool is cut off at its top edge: the strip never changes form.
+- **A click is still a click.** Released before 300 ms, it does what the art's button does ([Change Design…]). Once the lamp is on, letting go does nothing else. Moving out of the card keeps the pool at the nearest edge. Esc puts it out.
+- **With the keyboard:** the art takes focus as a button. Space held for 300 ms lights the whole card from its middle, since there is no pointer to follow. Letting go puts it out. A short Space or Return opens the picker.
+- **Without holding:** the card's ⋯ has Turn On the Lamp, which lights the whole card and becomes Turn Off the Lamp. It goes off when you leave the page or close the dialog, and when the design changes. While it is on, holding the art does nothing more. If the appearance switches while it is on, it stays on and shows the new appearance's other form. It is there for anyone who can't hold a key or a button, and it is the only place the page says there is a lamp.
+- **VoiceOver:** the art is a button labeled with the design's name, with Turn On the Lamp and Turn Off the Lamp as actions. Turning it on, here or from the ⋯, announces the design's sentence for the form it brings up: the night sentence in light mode, the day sentence in dark. Turning it off announces that it is off. A hold with the pointer or Space announces nothing.
+- **Reduce Motion:** no pool. The whole card cross-fades to its other form, and back on release (`motion.md`).
+- **Not saved, not counted.** It changes nothing about the card, plays no sound and adds no undo.
+- **A picture someone added** has no other form, so holding does nothing and the ⋯ has no lamp item.
+
+### The sidebar
+
+- Credit accounts stay in Credit, checking in Cash. One new group under Credit and above Investments holds open gift cards and tracked transit cards. No sidebar group shows a subtotal, and this one doesn't either. [Gift and transit cards]: it says exactly what is in it, and [Stored value] or [Prepaid] would need explaining. It shows once there is one.
+- Rows drag to reorder as accounts do. The order is the Wallet's, so the two agree. The context menu is the card's.
+- A credit account shows its card in the sidebar (`components.md`, Card in the sidebar).
+
+### Levels, words and access
+
+- **Newcomers** see one Explainer, on gift cards being money already set aside, and ⓘ on [Budget follows purchases] and [Count the money]. **Experienced** people get the same page with the register's Details open. Nothing else changes.
+- **VoiceOver:** the page is the summary's figures, then a group per kind with its count. The Used up lane says expanded or collapsed. Reaching zero announces the notice and nothing about the lamp. The art's lamp actions are in Holding the lamp.
+- **Increase Contrast:** face edges in `edge-control`, the strip's text unchanged (14.58:1 at worst). **Reduce Transparency:** nothing on this page is glass but the toolbar. **Reduce Motion:** `motion.md`.
+- **Dynamic colors:** nothing on a face uses the accent. Focus, the primary and links do, as everywhere.
+- **Menu bar:** Transactions gains [Add Card…], [Record a Purchase…], [Reload…] and [Update Balance…]. The last three work on the card that is open or picked in the Wallet, and read as that card's own menu does: a gift card has [Add Money…] and a transit card [Record a Ride…].
+
+### What was measured
+
+In the mockup, light and dark: 1440, 1280, 1000 and 927 × 560. Names of 60 characters and figures of 1,234,567.89 and −1,234,567.89 on a face. White and black pictures. The nine kinds of face state side by side. Not measured: the real app, a custom accent, VoiceOver, and how the 300 ms hold feels on a trackpad.

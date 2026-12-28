@@ -136,8 +136,7 @@ struct RealCoreReportCardTests {
 				await editor.refresh()
 				typed.append(editor.config)
 			}
-			let refusal = "BEFORE INSERT ON report_cards BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END"
-			try ActualDatabase.executeNative(budget.directory, "CREATE TRIGGER full_disk \(refusal)")
+			try ActualDatabase.refuseWrites(to: "report_cards", in: budget.directory)
 
 			#expect(await !editor.save())
 			#expect(workspace.alert != nil, "it says the save failed")
@@ -151,7 +150,7 @@ struct RealCoreReportCardTests {
 			await model.load()
 			#expect(model.sheet == sheet)
 
-			try ActualDatabase.executeNative(budget.directory, "DROP TRIGGER full_disk")
+			try ActualDatabase.acceptWrites(to: "report_cards", in: budget.directory)
 			#expect(await editor.save())
 			#expect(await model.add(adding.kind, config: adding.config))
 			await model.load()

@@ -81,14 +81,9 @@ struct TransactionSheet: View {
 						Button {
 							Task { await model.choose(payee) }
 						} label: {
-							HStack {
-								Text(payee.transferAccountId == nil ? payee.name : "Move money to or from \(payee.name)")
-								Spacer()
-								if payee.favorite { Image(systemName: "star.fill").foregroundStyle(.textTertiary).accessibilityLabel("Favorite") }
-							}
-							.padding(.horizontal, Spacing.s4)
-							.frame(height: 28)
-							.contentShape(.rect)
+							PayeeSuggestion(
+								name: payee.transferAccountId == nil ? payee.name : "Move money to or from \(payee.name)", balance: model.balance(of: payee), isFavorite: payee.favorite
+							)
 						}
 						.buttonStyle(.plain)
 						.accessibilityIdentifier("transaction.suggestion.\(payee.id)")

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::OpenFlags;
 use veritas_domain::CoreError;
 
 use crate::fsio::{
@@ -101,8 +101,8 @@ pub fn take_snapshot(
 	at: DateTime<Utc>,
 ) -> Result<Snapshot, CoreError> {
 	fs::create_dir_all(snapshots_dir).map_err(io_error("create", snapshots_dir))?;
-	let source =
-		Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(storage_error)?;
+	let source = veritas_store::open_database(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+		.map_err(storage_error)?;
 
 	// VACUUM INTO accepts an empty file, so reserving it first keeps two
 	// snapshots taken at once from writing into the same one.
@@ -235,7 +235,7 @@ pub fn restore_snapshot(
 }
 
 fn ensure_intact(snapshot: &Path) -> Result<(), CoreError> {
-	let connection = Connection::open_with_flags(snapshot, OpenFlags::SQLITE_OPEN_READ_ONLY)
+	let connection = veritas_store::open_database(snapshot, OpenFlags::SQLITE_OPEN_READ_ONLY)
 		.map_err(storage_error)?;
 	let verdict: String = connection
 		.query_row("PRAGMA quick_check", [], |row| row.get(0))
@@ -253,7 +253,8 @@ fn ensure_intact(snapshot: &Path) -> Result<(), CoreError> {
 /// Folds the WAL into the main file so swapping the file can't strand
 /// committed pages in a `-wal` that would then apply to the wrong database.
 fn checkpoint(db: &Path) -> Result<(), CoreError> {
-	let connection = Connection::open(db).map_err(storage_error)?;
+	let connection =
+		veritas_store::open_database(db, OpenFlags::default()).map_err(storage_error)?;
 	connection
 		.busy_timeout(Duration::from_secs(1))
 		.map_err(storage_error)?;

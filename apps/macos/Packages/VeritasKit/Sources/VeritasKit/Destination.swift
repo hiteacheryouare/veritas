@@ -4,6 +4,7 @@ import VeritasCore
 /// Every place the sidebar, the Go menu and the command palette can take you.
 public enum Screen: String, CaseIterable, Codable, Sendable {
 	case budget
+	case wallet
 	case accounts
 	case bills
 	case automations
@@ -20,11 +21,12 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	case tax
 	case settings
 
-	public static let sections: [Screen] = [.budget, .accounts, .bills, .automations, .goals, .reports, .forecast, .magicMoney]
+	public static let sections: [Screen] = [.budget, .wallet, .accounts, .bills, .automations, .goals, .reports, .forecast, .magicMoney]
 
 	public var title: String {
 		switch self {
 		case .budget: "Budget"
+		case .wallet: "Wallet"
 		case .accounts: "Accounts"
 		case .bills: "Bills"
 		case .automations: "Automations"
@@ -89,7 +91,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		if Screen.reports.siblings.contains(self) { defaults.set(rawValue, forKey: Self.lastReportsTabKey) }
 	}
 
-	/// ⌘1 to ⌘8.
+	/// ⌘1 to ⌘9.
 	public var shortcutNumber: Int? {
 		Screen.sections.firstIndex(of: self).map { $0 + 1 }
 	}

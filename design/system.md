@@ -190,7 +190,7 @@ Rules:
 
 `.veritasField()`: `surface-field`, `edge-control` hairline, `radius-field`, height = control size, 2 pt `accent.ring` outside on focus. Invalid: `danger.edge` border and a `danger.ink` caption under the field that says what to type. Amount fields are the same shape.
 
-Search is one component, `SearchField`: a magnifier, the text and a clear button in field chrome. Every place that filters a list uses it. A form row gives its picker a fixed width instead of its natural one, so a long name truncates and never clips (`components.md`, Form rows).
+Search is one component, `SearchField`: a magnifier, the text and a clear button in field chrome. Every place that filters a list uses it. A form row's picker is as wide as its value, up to the column, and truncates beyond it (`components.md`, Form rows).
 
 ### Page summary
 
@@ -205,6 +205,10 @@ Every page that has a figure to lead with starts with one `PageSummary`. It come
 `.cardSurface()`: `surface-grouped`, `radius-section`, `edge-grouped` hairline, `shadow-card`. Padding `space-4`. Cards never nest. A card holds one subject; a row of identical cards needs a reason beyond "it filled the space".
 
 A toned card (`.cardSurface(tone:)`) sits on its tone's `wash` with the tone's `edge` hairline in place of `surface-grouped` and `edge-grouped`, and is otherwise a card. It marks content that needs the reader now, and the tone says why. Three places use one: a missed bill's card on `danger` and one due today on `warning` (Ryan, 2026-12-24), a suggestion whose figures have changed since it was made on `warning`, and Tax's undecided items on `warning` (round 4). Everything else stays plain. The tone never stands alone: the card also carries the state's icon and word beside its amount, so the wash is never the only signal. A screen that wants a toned card anywhere else asks first (section 13).
+
+### Card faces
+
+A picture of a card in someone's wallet: art over a solid strip (`components.md`, Card face). It is the only place in the app where art sits beside an amount, and the strip is why that works: words and figures are always on a solid color with its own text colors, never on the art. Use it for a gift, credit, debit or transit card and nothing else. Don't use the art as a background, an empty state for another page or a header.
 
 ### Notices
 
@@ -285,7 +289,7 @@ System sidebar list. Row height system default; symbol in `text-secondary`, labe
 
 ### Toasts
 
-One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, closing an account or a goal or ending a bill (2026-12-21), or posting a bill, paycheck or scheduled transaction, marking one paid or received, or moving one with File As (2026-12-26), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. No other use.
+One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, closing an account or a goal or ending a bill (2026-12-21), or posting a bill, paycheck or scheduled transaction, marking one paid or received, or moving one with File As (2026-12-26), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. The one toast with no Undo says a card's number or PIN was copied, because copying shows nothing else (`components.md`, Private details). No other use.
 
 ## 6. Motion
 
@@ -406,6 +410,7 @@ Each plays once per event, never on reopening a screen that is already in that s
 | All assigned (To Budget reaches $0) | To Budget card | Card turns `info.fill` with a check and "All assigned"; about 70 pieces of paper fly up, flip and flutter down, and fade one by one |
 | Goal reached | Its goal card and the Goals page | The closing run: a bright point runs the ring's last stretch, the ring swells once, one ripple leaves it and the check draws itself. No confetti |
 | Debt paid off | Liability account reaching $0 | The register header shows "Paid off." with the burst; the account row in the sidebar gets a one-time check that fades after 3 s |
+| A gift card used up | The card's register, or its face in the Wallet | The lamp passes over the card once, showing its other form. Ryan asked for a small celebration here on 2026-12-26; the lamp is how we drew it. No confetti (`layouts.md` §22) |
 | A month fully covered | Budget, when the last overspent envelope is covered | Every drain bar that was red glows once (`BarSnap`, exists) |
 
 ### Seasonal layers
@@ -477,7 +482,7 @@ Never, unless this file is changed first:
 ## 13. Ask Ryan first
 
 Stop and ask before adding any of these:
-- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars. The round 4 brief approves this set, which Ryan asked for: `PageSummary`, `Details`, toned dialogs, the critical takeover, `IconTile` and its picker, the bill calendar, the card gallery and editor.
+- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars. The round 4 brief approves this set, which Ryan asked for: `PageSummary`, `Details`, toned dialogs, the critical takeover, `IconTile` and its picker, the bill calendar, the card gallery and editor. The Wallet adds the card face, its design picker and the password-locked rows, which Ryan asked for on 2026-12-26.
 - A new glass surface, a new tone, a new type size, a new dialog size, a new radius.
 - A new loop or ambient animation, a new celebration, a new seasonal layer.
 - A new setting or a changed default.

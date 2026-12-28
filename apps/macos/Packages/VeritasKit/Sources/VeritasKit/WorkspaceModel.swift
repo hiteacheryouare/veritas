@@ -135,6 +135,15 @@ public final class WorkspaceModel {
 	/// offer yet, so it shouldn't show the screen for having none.
 	public private(set) var hasRestored = false
 	public private(set) var overview: BudgetOverview?
+	/// A card the Wallet opens on, once.
+	public var pendingCardID: String?
+	/// The Wallet's cards, read with every change.
+	public let cards = CardShelf()
+	public let cardSecrets = CardSecrets()
+	/// What a step did to cards beyond what was asked of it.
+	public private(set) var cardNews: CardNews?
+	/// A card form asked for from outside the Wallet, once.
+	public var cardRequest: CardRequest?
 	public private(set) var readOnly: ReadOnlyKind? {
 		didSet {
 			guard (oldValue == nil) != (readOnly == nil), let bridge else { return }
@@ -329,7 +338,11 @@ public final class WorkspaceModel {
 	public private(set) var wrappedStoryYear: Int32?
 
 	/// A dialog is up in this window (the window's takeover center mirrors it here), so menu commands mustn't reach the page under it.
-	public var isTakeoverShown = false
+	public var isTakeoverShown = false {
+		didSet {
+			if oldValue, !isTakeoverShown, overview?.reloadNeeded == true { Task { await editingEnded() } }
+		}
+	}
 
 	/// A dialog, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
 	public var isPageCovered: Bool { isSettingsShown || isTakeoverShown || wrappedStoryYear != nil || isOnboardingActive }
@@ -449,6 +462,7 @@ public final class WorkspaceModel {
 		self.bridgeRoot = bridgeRoot
 		self.bridgeDefaults = bridgeDefaults
 		self.bridgeHelper = bridgeHelper
+		cardSecrets.attach(to: self)
 	}
 
 	public var canUndo: Bool {
@@ -469,7 +483,7 @@ public final class WorkspaceModel {
 	}
 
 	public var paletteIndex: PaletteIndex {
-		PaletteIndex(accounts: overview?.accounts ?? [], format: format)
+		PaletteIndex(accounts: overview?.accounts ?? [], cards: cards.cards, format: format, canEdit: readOnly == nil)
 	}
 
 	public var canToggleDense: Bool {
@@ -764,11 +778,11 @@ public final class WorkspaceModel {
 	}
 
 	/// A reload closes the budget, and with it whatever the person is typing
-	/// in a sheet or popover, so it waits for them to close.
+	/// in a dialog, sheet or popover, so it waits for them to close.
 	var holdsReload: Bool {
 		sheet != nil || withholding != nil || transactionImport != nil || csvImport != nil || csvMappings != nil
 			|| ynabImport != nil || ynabPairs != nil || upgrade != nil || reverting != nil || isPaletteShown
-			|| isPacketSheetOpen || isEditingElsewhere()
+			|| isPacketSheetOpen || isTakeoverShown || isEditingElsewhere()
 	}
 
 	/// A sheet or popover closed: a reload held for it runs now. An edit
@@ -1280,7 +1294,7 @@ public final class WorkspaceModel {
 		guard upgradeOfferPending, phase == .open, !isImportFollowUpPending else { return }
 		upgradeOfferPending = false
 		guard readOnly == nil else { return }
-		await change { try await $0.markMigrationOffered() }
+		await change(outsideUndo: true) { try await $0.markMigrationOffered() }
 		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
 
@@ -1692,16 +1706,19 @@ public final class WorkspaceModel {
 	}
 
 	/// A write that isn't a `Command`, such as a dashboard edit. Like
-	/// `perform`, it shows its own error and refreshes on success.
+	/// `perform`, it shows its own error and refreshes on success. One `outsideUndo` changes no
+	/// card, and the core still has what the last undoable change did to them.
 	@discardableResult
-	public func change<T: Sendable>(_ write: @Sendable (any BudgetSession) async throws -> T) async -> T? {
+	public func change<T: Sendable>(outsideUndo: Bool = false, _ write: @Sendable (any BudgetSession) async throws -> T) async -> T? {
 		guard let session else { return nil }
 		let before = commits.value
 		do {
 			let result = try await write(session)
 			showOwnCommit(since: before)
 			stepCount += 1
+			let effects = outsideUndo ? nil : await cardEffects(in: session)
 			await refresh()
+			noteCards(effects)
 			return result
 		} catch {
 			present(error, saved: savedNothing(since: before))
@@ -1719,7 +1736,9 @@ public final class WorkspaceModel {
 			let result = try await write(session)
 			showOwnCommit(since: before)
 			stepCount += 1
+			let effects = await cardEffects(in: session)
 			await refresh()
+			noteCards(effects)
 			return result
 		} catch {
 			if case .inline(let message) = ErrorPresentation(error) {
@@ -1765,7 +1784,7 @@ public final class WorkspaceModel {
 	/// Stamps the budget as one-scale, which hides the notice and the audit's
 	/// `oldScaleAmounts` finding, and reloads what shows them (CLS-12.20).
 	public func dismissOldScaleNotice() async {
-		guard await change({ try await $0.dismissOldScaleNotice() }) != nil else { return }
+		guard await change(outsideUndo: true, { try await $0.dismissOldScaleNotice() }) != nil else { return }
 		if case .budget(.some) = integrityReport {
 			integrityReport = .budget(findings: nil)
 			await refresh()
@@ -1817,16 +1836,32 @@ public final class WorkspaceModel {
 	func run(_ command: Command) async -> CommandResult {
 		guard let session else { return .noBudget }
 		let before = commits.value
+		let holding = CardShelf.mayUseUp(command) ? cards.holdingMoney : []
 		do {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
+			let effects = await cardEffects(in: session)
 			await refresh()
+			cards.noteUsedUp(from: holding)
+			noteCards(effects)
 			return .done
 		} catch {
 			return .failed(error, saved: savedNothing(since: before))
 		}
+	}
+
+	/// Read before anything else can change the budget. The names in the message need the refresh.
+	private func cardEffects(in session: any BudgetSession) async -> (step: Int, CardEffects)? {
+		let step = stepCount
+		return (try? await session.cardEffects()).map { (step, $0) }
+	}
+
+	/// A card that came back or left with a change to something else says so, on the change's own toast.
+	private func noteCards(_ effects: (step: Int, CardEffects)?) {
+		guard let (step, effects) = effects, step == stepCount, let message = cards.news(of: effects, accounts: overview?.accounts ?? []) else { return }
+		cardNews = CardNews(step: step, message: message)
 	}
 
 	private func askAboutValuesBelowZero(after command: Command) async {
@@ -1931,6 +1966,7 @@ public final class WorkspaceModel {
 		guard let session else { return false }
 		let document = overview?.document
 		let before = commits.value
+		let holding = CardShelf.mayUseUp(command) ? cards.holdingMoney : []
 		do {
 			#if DEBUG
 			if let failure = sampleWriteFailure {
@@ -1943,7 +1979,10 @@ public final class WorkspaceModel {
 			stepCount += 1
 			recorded(stepCount)
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
+			let effects = await cardEffects(in: session)
 			await refresh()
+			cards.noteUsedUp(from: holding)
+			noteCards(effects)
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
@@ -2080,12 +2119,15 @@ public final class WorkspaceModel {
 		let before = commits.value
 		do {
 			let result = try await write(session)
+			var effects: (step: Int, CardEffects)?
 			if wrote(result) {
 				showOwnCommit(since: before)
 				stepCount += 1
 				recorded(stepCount)
+				effects = await cardEffects(in: session)
 			}
 			await refresh()
+			noteCards(effects)
 			return result
 		} catch {
 			if case .inline(let message) = ErrorPresentation(error) {
@@ -2173,11 +2215,16 @@ public final class WorkspaceModel {
 		cardTitles = [:]
 		cardTitlesLoaded = false
 		identities = .empty
+		cards.clear()
+		cardSecrets.clear()
+		cardRequest = nil
+		cardNews = nil
 		tagDirectory = .empty
 		integrityReport = nil
 		sheet = nil
 		comparedScenarios = []
 		pendingBillID = nil
+		pendingEnvelopeID = nil
 		pendingNewBill = nil
 		destination = .start
 		backHistory = []
@@ -2257,6 +2304,13 @@ public final class WorkspaceModel {
 		await task.value
 	}
 
+	/// Reads the Wallet's cards again, as its page's Try Again does.
+	public func refreshCards() async {
+		guard let session else { return }
+		await cards.refresh(from: session)
+		await cardSecrets.refresh()
+	}
+
 	private func refreshOnce() async {
 		// The reload refreshes once it has the new session.
 		guard reloading == nil, let session else { return }
@@ -2269,6 +2323,9 @@ public final class WorkspaceModel {
 			}
 			guard self.session === session else { return }
 			await settle(session, at: overview.document)
+			guard self.session === session else { return }
+			await cards.refresh(from: session)
+			await cardSecrets.refresh()
 			guard self.session === session else { return }
 			apply(overview)
 			// Solved, so the next one is news even when it reads the same. Until it has been
@@ -2347,8 +2404,21 @@ public final class WorkspaceModel {
 
 	/// A bill another screen asked Bills or Automations to open, such as a bill's rule on the Rules page.
 	public var pendingBillID: String?
+	/// An envelope another page asked Budget to select, such as a gift card's.
+	public private(set) var pendingEnvelopeID: String?
 	/// ⌘K's New Bill, New Paycheck or New Scheduled Transaction, waiting for its page to open the editor.
 	public var pendingNewBill: BillFiling?
+
+	/// Opens Budget on one envelope, which Budget selects once it has loaded.
+	public func openEnvelope(_ id: String) {
+		go(to: .screen(.budget), arrival: .drill)
+		pendingEnvelopeID = id
+	}
+
+	func takePendingEnvelope() -> String? {
+		defer { if pendingEnvelopeID != nil { pendingEnvelopeID = nil } }
+		return pendingEnvelopeID
+	}
 
 	/// Opens a schedule on the page it's filed on (BL-7 rule 8).
 	public func openBill(_ id: String) async {
@@ -2439,6 +2509,7 @@ public final class WorkspaceModel {
 		isSettingsShown = false
 		pageBack = nil
 		pendingBillID = nil
+		pendingEnvelopeID = nil
 		pendingNewBill = nil
 		Signposts.pageBegan(destination)
 		if arrival == .drill {
@@ -2473,6 +2544,9 @@ public final class WorkspaceModel {
 		case .newBill: startNewBill(.bill)
 		case .newPaycheck: startNewBill(.paycheck)
 		case .newScheduledTransaction: startNewBill(.scheduled)
+		case .addCard:
+			go(to: .screen(.wallet))
+			if readOnly == nil { cardRequest = .add }
 		case .connectAIApp:
 			openMagicMoney(.connection)
 		case .copySnapshot:
@@ -2527,6 +2601,17 @@ public final class WorkspaceModel {
 		isReplyPastePending = true
 	}
 
+	/// Opens the card's account, or the Wallet with the card picked for one that has none.
+	public func openCard(_ id: String) {
+		guard let card = cards.card(id) else { return }
+		guard let account = card.account else {
+			pendingCardID = id
+			go(to: .screen(.wallet))
+			return
+		}
+		go(to: .account(id: account.id), arrival: .drill)
+	}
+
 	public func showSettings(target: String) {
 		settingsTarget = target
 		go(to: .screen(.settings))
@@ -2537,6 +2622,10 @@ public final class WorkspaceModel {
 		switch item.target {
 		case .go(.screen(let screen)): open(section: screen)
 		case .go(let destination): go(to: destination)
+		case .card(let id): openCard(id)
+		case .cardAction(let id, let action):
+			openCard(id)
+			cardRequest = .money(cardID: id, action)
 		case .perform(let command): perform(command)
 		}
 	}
@@ -2682,6 +2771,10 @@ public final class WorkspaceModel {
 			}
 			isSetupPending = localSettings.isSetupPending(for: kept)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
+			cards.clear()
+			cardSecrets.clear()
+			await cards.refresh(from: opened)
+			await cardSecrets.refresh()
 			await refreshTags(of: opened)
 			billReminder = nil
 			phase = .open
@@ -2798,7 +2891,8 @@ public final class WorkspaceModel {
 		if readOnly != overview.readOnly { readOnly = overview.readOnly }
 		follow(overview)
 		recents.renamed(overview.name, document: overview.document)
-		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {
+		// A put-away card isn't in the list, and its page stays open.
+		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }), cards.card(forAccount: id) == nil {
 			destination = .screen(.accounts)
 		}
 	}

@@ -406,6 +406,22 @@ fn a_file_that_isnt_a_complete_veritas_document_is_refused() {
 			"{name}"
 		);
 	}
+	for (name, sql) in [
+		(
+			"trigger.veritas",
+			"CREATE TRIGGER planted AFTER INSERT ON transactions BEGIN DELETE FROM accounts; END",
+		),
+		(
+			"view.veritas",
+			"CREATE VIEW planted AS SELECT * FROM transactions",
+		),
+	] {
+		assert_eq!(
+			refusal(&tamper(name, sql), &scratch),
+			Refusal::Altered,
+			"{name}"
+		);
+	}
 	let broken_row = tamper(
 		"bad-cell.veritas",
 		"PRAGMA ignore_check_constraints = ON; UPDATE accounts SET off_budget = 7",

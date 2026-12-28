@@ -78,9 +78,10 @@ private struct KindButton: View {
 	private var isProminent: Bool { kind == .primary || kind == .destructiveProminent }
 
 	var body: some View {
-		if rendersOffscreen, kind != .ghost, kind != .icon {
+		if rendersOffscreen, kind != .ghost, kind != .icon, !isProminent || isEnabled {
 			Button(configuration)
 				.buttonStyle(FlatStandIn(kind: kind))
+				.opacity(isEnabled ? 1 : 0.45)
 		} else if isProminent, !appearsActive || !isEnabled {
 			Button(configuration)
 				.buttonStyle(InactiveProminent(kind: kind))
@@ -137,6 +138,7 @@ private struct FlatStandIn: ButtonStyle {
 			.padding(.horizontal, Spacing.s3)
 			.frame(minHeight: Size.control)
 			.background(fill, in: .capsule)
+			.overlay { if kind == .secondary || kind == .destructive { Capsule().strokeBorder(Color.edgeControl) } }
 	}
 }
 

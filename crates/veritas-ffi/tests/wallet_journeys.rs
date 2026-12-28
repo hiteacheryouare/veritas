@@ -19,12 +19,13 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
 use veritas_ffi::{
-	BudgetPlace, CancelToken, CardDetailEdit, CardDetailField, CardDetailsError, CardEdit, CardFee,
-	CardKind, CardLoad, CardLoadSource, CardLook, CardPayee, CardPrint, CardPurchase, CardReload,
-	CardSetAside, Command, FfiError, GiftCardsEnvelope, Month, NewAccount, NewAccountKind,
-	NewBudgetOptions, NewCard, NumberFormat, NumberStyle, PaidAnotherWay, RegisterFilter,
-	RegisterRow, RegisterScope, RegisterSort, RegisterSortKey, RemovedFace, Session, WalletCard,
-	WalletCommand, WalletEnvelope, WalletPage, ai_snapshot_defaults,
+	BudgetPlace, CancelToken, CardDetailEdit, CardDetailField, CardDetailsError, CardEdit,
+	CardEffects, CardFee, CardKind, CardLoad, CardLoadSource, CardLook, CardPayee, CardPrint,
+	CardPurchase, CardReload, CardSetAside, Command, FfiError, GiftCardsEnvelope, Month,
+	NewAccount, NewAccountKind, NewBudgetOptions, NewCard, NumberFormat, NumberStyle,
+	PaidAnotherWay, RegisterFilter, RegisterRow, RegisterScope, RegisterSort, RegisterSortKey,
+	RemovedFace, Session, WalletCard, WalletCommand, WalletEnvelope, WalletPage,
+	ai_snapshot_defaults,
 };
 
 const NUMBER: &str = "6011734925580416";
@@ -116,13 +117,39 @@ impl Household {
 		}
 	}
 
+	/// Every command is previewed first, and the save has to do what the
+	/// preview said or refuse in the same words.
 	fn try_run(&self, command: WalletCommand) -> Result<(), FfiError> {
-		self.session
-			.perform(Command::Wallet {
-				command,
-				today: self.today.clone(),
-			})
-			.map(drop)
+		let preview = self
+			.session
+			.card_preview(command.clone(), self.today.clone());
+		let saved = self.session.perform(Command::Wallet {
+			command,
+			today: self.today.clone(),
+		});
+		match (&preview, &saved) {
+			(Ok(preview), Ok(_)) => {
+				let did = self.session.card_effects().unwrap();
+				let amounts = |effects: &CardEffects| {
+					effects
+						.set_asides
+						.iter()
+						.map(|effect| (effect.moved.month, effect.moved.amount, effect.asked))
+						.collect::<Vec<_>>()
+				};
+				assert_eq!(amounts(&preview.effects), amounts(&did));
+				assert_eq!(preview.effects.brought_back, did.brought_back);
+				assert_eq!(preview.effects.removed_faces, did.removed_faces);
+				let month = self
+					.session
+					.budget_month(preview.month, self.today.clone())
+					.unwrap();
+				assert_eq!(preview.to_budget, month.to_budget);
+			}
+			(Err(preview), Err(saved)) => assert_eq!(preview.to_string(), saved.to_string()),
+			_ => panic!("the preview said {preview:?} and the save {saved:?}"),
+		}
+		saved.map(drop)
 	}
 
 	fn run(&self, command: WalletCommand) {
@@ -482,7 +509,10 @@ fn a_card_bought_with_a_fee_takes_its_budget_from_the_place_picked() {
 			.unwrap()
 	};
 	let held = home.available(&home.gift_cards());
-	assert_eq!(to(Some(dining.clone())), held.min(3_150));
+	assert_eq!(
+		to(Some(dining.clone())),
+		Some(home.moved(Some(&home.gift_cards()), Some(&dining), held.min(3_150)))
+	);
 	home.run(WalletCommand::EditCard {
 		card_id: "g".to_owned(),
 		edit: CardEdit {
@@ -625,6 +655,15 @@ fn credit_and_debit_cards_are_ordered_restyled_and_removed() {
 	let printed = format!("{:?}", face("d", CardKind::Debit, &checking));
 	assert!(
 		!printed.contains("4821") && !printed.contains("Robin"),
+		"{printed}"
+	);
+	let pictured = CardLook {
+		picture: Some(vec![211, 212, 213]),
+		..look()
+	};
+	let printed = format!("{pictured:?}");
+	assert!(
+		printed.contains("has_picture: true") && !printed.contains("211"),
 		"{printed}"
 	);
 	home.run(face("one", CardKind::Debit, &checking));

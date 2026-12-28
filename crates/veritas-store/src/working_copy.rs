@@ -9,7 +9,7 @@ use veritas_domain::{
 use crate::document::{DocumentHeader, lineage_json, read_header};
 use crate::rows::{self, ScheduleDateWrite};
 use crate::schema::{self, LATEST_SCHEMA};
-use crate::{Access, new_id, now_ms, storage};
+use crate::{Access, new_id, now_ms, open_database, storage};
 
 pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -49,8 +49,7 @@ pub(crate) fn remove_database(path: &Path) {
 }
 
 fn writable(path: &Path, flags: OpenFlags) -> Result<Connection, CoreError> {
-	let conn = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)
-		.map_err(storage)?;
+	let conn = open_database(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(storage)?;
 	if conn.is_readonly("main").map_err(storage)? {
 		return Err(CoreError::Io(format!(
 			"{} can't be written; check its permissions",
@@ -140,7 +139,7 @@ impl WorkingCopy {
 	/// forward; one from a newer Veritas opens read-only and is never written.
 	pub fn open(path: &Path) -> Result<WorkingCopy, CoreError> {
 		let version = {
-			let peek = Connection::open_with_flags(
+			let peek = open_database(
 				path,
 				OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 			)
@@ -155,7 +154,7 @@ impl WorkingCopy {
 		};
 		let (conn, access) = match version {
 			Some(version) if version > LATEST_SCHEMA => {
-				let conn = Connection::open_with_flags(
+				let conn = open_database(
 					path,
 					OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 				)
@@ -180,7 +179,7 @@ impl WorkingCopy {
 	/// [`LATEST_SCHEMA`]: it is a working copy from an earlier Veritas. Reads
 	/// only.
 	pub fn needs_migration(path: &Path) -> Result<bool, CoreError> {
-		let peek = Connection::open_with_flags(
+		let peek = open_database(
 			path,
 			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 		)
@@ -208,7 +207,7 @@ impl WorkingCopy {
 	/// from an earlier Veritas can't be read without migrating, so it is
 	/// refused until it is opened for writing once.
 	pub fn open_read_only(path: &Path, reason: ReadOnlyReason) -> Result<WorkingCopy, CoreError> {
-		let conn = Connection::open_with_flags(
+		let conn = open_database(
 			path,
 			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 		)

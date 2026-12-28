@@ -249,7 +249,7 @@ private struct CardTile: View {
 	@ViewBuilder private var preview: some View {
 		switch model.previews[choice.id] {
 		case .drawn(let card):
-			CardFace(card: card.drawn(at: choice.kind.minimumSize), format: model.format, showsTitle: false)
+			DashboardCardFace(card: card.drawn(at: choice.kind.minimumSize), format: model.format, showsTitle: false)
 				.background(.surfaceGrouped)
 				.allowsHitTesting(false)
 				.motionTransition(.fade)

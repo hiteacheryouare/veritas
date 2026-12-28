@@ -43,6 +43,19 @@ fn base64(bytes: &[u8]) -> String {
 	text
 }
 
+#[test]
+fn a_look_never_prints_its_picture() {
+	let look = CardLook {
+		picture: Some(vec![211, 212, 213]),
+		..CardLook::default()
+	};
+	let printed = format!("{look:?}");
+	assert!(
+		printed.contains("has_picture: true") && !printed.contains("211"),
+		"{printed}"
+	);
+}
+
 /// Each way the pixels of `at` could be written: as they are, and as base64
 /// from any of its three starting places.
 fn traces(at: usize) -> Vec<Vec<u8>> {

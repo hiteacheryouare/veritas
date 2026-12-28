@@ -483,6 +483,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 				.foregroundStyle(.textPrimary)
 				.lineLimit(2)
 				.fixedSize(horizontal: false, vertical: true)
+				.padding(.vertical, Spacing.s2)
 				.accessibilityAddTraits(.isHeader)
 			Spacer(minLength: 0)
 			closeButton
@@ -637,10 +638,10 @@ public struct ConfirmOption {
 	let isOn: Binding<Bool>
 	/// What the message says the other way round. The card is sized for the
 	/// taller one, so flipping the switch never moves the buttons.
-	let otherMessage: String
+	let otherMessage: String?
 	let identifier: String
 
-	public init(_ title: String, isOn: Binding<Bool>, otherMessage: String, identifier: String) {
+	public init(_ title: String, isOn: Binding<Bool>, otherMessage: String? = nil, identifier: String) {
 		self.title = title
 		self.isOn = isOn
 		self.otherMessage = otherMessage
@@ -740,7 +741,7 @@ struct TakeoverConfirm<Actions: View>: View {
 
 	private func messageText(_ message: String) -> some View {
 		ZStack(alignment: .topLeading) {
-			if let option { Text(option.otherMessage).hidden() }
+			if let other = option?.otherMessage { Text(other).hidden() }
 			Text(message)
 		}
 		.font(.text(.body))

@@ -4,7 +4,7 @@ use veritas_domain::{CardKind, NewAccountKind, Row, RuleId, RuleStage, Transacti
 use veritas_engine::Envelope;
 use veritas_session::wallet::{
 	CardEdit, CardEnvelope, LoadSource, PaidAnotherWay, Printed, Purchase, WalletCommand,
-	envelope_change_amount,
+	envelope_change,
 };
 use veritas_session::{categories, transactions};
 
@@ -395,19 +395,88 @@ fn gc_x18_never_more_than_the_card_holds() {
 }
 
 /// A rule that files every row in Dining, as Actual stores it.
-fn dining_rule(books: &mut Books) {
+fn rule(books: &mut Books, id: &str, conditions: &str, actions: &str) {
 	books.write(|_| {
 		Ok(vec![Row::Rule(veritas_domain::Rule {
-			id: RuleId::new("to-dining"),
+			id: RuleId::new(id),
 			stage: RuleStage::Default,
 			conditions_op: veritas_domain::ConditionsOp::And,
-			conditions_json: r#"[{"op":"lt","field":"amount","value":0,"type":"number"}]"#
-				.to_owned(),
-			actions_json: r#"[{"op":"set","field":"category","value":"dining","type":"id"}]"#
-				.to_owned(),
+			conditions_json: conditions.to_owned(),
+			actions_json: actions.to_owned(),
 			tombstone: false,
 		})])
 	});
+}
+
+const SPENT: &str = r#"[{"op":"lt","field":"amount","value":0,"type":"number"}]"#;
+
+fn dining_rule(books: &mut Books) {
+	let to_dining = r#"[{"op":"set","field":"category","value":"dining","type":"id"}]"#;
+	rule(books, "to-dining", SPENT, to_dining);
+}
+
+#[test]
+fn a_preview_names_the_envelope_a_rule_picks() {
+	let mut books = household(TODAY);
+	books.gift("g", 5_000, "2027-03-01");
+	let written = |books: &mut Books, rest: Option<i64>| {
+		let command = WalletCommand::RecordPurchase {
+			card: card("g"),
+			purchase: Purchase {
+				category: None,
+				rest: rest.map(|amount| PaidAnotherWay {
+					id: txn("rest"),
+					account: books_chk(),
+					amount: cents(amount),
+				}),
+				..purchase("lunch", TODAY, 600, "dining")
+			},
+		};
+		let today = books.session.today();
+		let preview = books.session.card_preview(&command, today).unwrap();
+		preview
+			.written
+			.into_iter()
+			.map(|row| {
+				let account = row.account.to_string();
+				(account, row.amount.minor(), row.envelopes)
+			})
+			.collect::<Vec<_>>()
+	};
+	let g = books.acct("g").to_string();
+	let row = |account: &str, amount, envelopes: &[Option<&str>]| {
+		let envelopes: Vec<_> = envelopes.iter().map(|id| id.map(cat)).collect();
+		(account.to_owned(), amount, envelopes)
+	};
+	assert_eq!(written(&mut books, None), [row(&g, -600, &[None])]);
+	dining_rule(&mut books);
+	let dining = [Some("dining")];
+	assert_eq!(written(&mut books, None), [row(&g, -600, &dining)]);
+	assert_eq!(
+		written(&mut books, Some(200)),
+		[row(&g, -400, &dining), row(CHK, -200, &dining)]
+	);
+
+	let on_checking = r#"[{"op":"is","field":"account","value":"chk","type":"id"}]"#;
+	let to_fun = r#"[{"op":"set","field":"category","value":"fun","type":"id"}]"#;
+	rule(&mut books, "z-checking", on_checking, to_fun);
+	assert_eq!(
+		written(&mut books, Some(200)),
+		[row(&g, -400, &dining), row(CHK, -200, &[Some("fun")])],
+		"each payer runs the rules by itself"
+	);
+
+	let splits = r#"[
+		{"op":"set-split-amount","value":-250,"options":{"splitIndex":1,"method":"fixed-amount"}},
+		{"op":"set","field":"category","value":"groceries","type":"id","options":{"splitIndex":1}},
+		{"op":"set-split-amount","value":null,"options":{"splitIndex":2,"method":"remainder"}}
+	]"#;
+	rule(&mut books, "to-dining", SPENT, splits);
+	assert_eq!(
+		written(&mut books, None),
+		[row(&g, -600, &[Some("groceries"), None])],
+		"a split says where its lines go"
+	);
 }
 
 pub fn import(books: &mut Books, account: &str, rows: &[(&str, &str, &str)]) {
@@ -574,12 +643,22 @@ fn a_hidden_or_archived_envelope_gives_up_what_it_holds() {
 		books.gift("g", 3_000, "2027-03-01");
 		let to_budget = books.to_budget(MARCH);
 		put_out_of_sight(&mut books, hide);
-		let sheet = books.sheet();
-		let preview = |envelope: &str| {
-			envelope_change_amount(books.data(), &sheet, &card("g"), Some(&cat(envelope))).unwrap()
+		let preview = |books: &Books, envelope: &str| {
+			envelope_change(
+				books.data(),
+				&books.sheet(),
+				&card("g"),
+				Some(&cat(envelope)),
+			)
+			.unwrap()
+			.map(|moved| (moved.from, moved.to, moved.amount))
 		};
-		assert_eq!(preview(GIFT), cents(0), "left as it is, nothing moves");
-		assert_eq!(preview("fun"), cents(3_000));
+		let fun = Envelope::Category(cat("fun"));
+		assert_eq!(preview(&books, GIFT), None, "left as it is, nothing moves");
+		assert_eq!(
+			preview(&books, "fun"),
+			Some((Envelope::Category(cat(GIFT)), fun.clone(), cents(3_000)))
+		);
 		change_envelope(&mut books, "g", existing("fun"));
 		assert_eq!(books.available(MARCH, "fun"), 3_000);
 		assert_eq!(books.available(MARCH, GIFT), 0);
@@ -591,6 +670,10 @@ fn a_hidden_or_archived_envelope_gives_up_what_it_holds() {
 		books.budget(MARCH, GIFT, 0);
 		put_out_of_sight(&mut books, hide);
 		let to_budget = books.to_budget(MARCH);
+		assert_eq!(
+			preview(&books, "fun"),
+			Some((Envelope::ToBudget, fun, cents(3_000)))
+		);
 		change_envelope(&mut books, "g", existing("fun"));
 		assert_eq!(books.available(MARCH, "fun"), 3_000);
 		assert_eq!(books.to_budget(MARCH), to_budget - 3_000);
@@ -627,6 +710,50 @@ fn gc_x23_with_no_picker_to_budget_pays_and_may_go_below_zero() {
 	assert_eq!(books.available(MARCH, GIFT), 5_000);
 }
 
+/// GC-2.2: only a save that lowers To Budget is told about it, in the month it
+/// leaves lowest.
+#[test]
+fn a_preview_says_when_the_save_leaves_to_budget_below_zero() {
+	let mut books = household("2027-04-30");
+	books.stored(CardKind::Gift, "g", 0, "2027-03-01", GIFT);
+	books.budget(MARCH, "food", 14_000);
+	books.budget("2027-04", "food", 3_000);
+	assert_eq!(
+		(books.to_budget(MARCH), books.to_budget("2027-04")),
+		(6_000, 3_000)
+	);
+	let short = |books: &mut Books, amount, date: &str, source| {
+		let command = WalletCommand::AddMoney {
+			card: card("g"),
+			row: txn("load"),
+			load: books.load(amount, date, source),
+		};
+		let today = books.session.today();
+		books
+			.session
+			.card_preview(&command, today)
+			.unwrap()
+			.to_budget_short
+			.map(|short| (short.month, short.to_budget.minor()))
+	};
+	let mine = || bought(None, Some(Envelope::ToBudget));
+	assert_eq!(short(&mut books, 3_000, "2027-03-02", mine()), None);
+	let april = Some((ym("2027-04"), -1_000));
+	assert_eq!(short(&mut books, 4_000, "2027-03-02", mine()), april);
+	assert_eq!(short(&mut books, 4_000, "2027-04-02", mine()), april);
+
+	books.budget("2027-04", "food", 8_000);
+	assert_eq!(books.to_budget("2027-04"), -2_000);
+	assert_eq!(
+		short(&mut books, 4_000, "2027-04-02", income("presents")),
+		None
+	);
+	assert_eq!(
+		short(&mut books, 100, "2027-04-02", mine()),
+		Some((ym("2027-04"), -2_100))
+	);
+}
+
 #[test]
 fn gc_x24_a_gift_taken_back() {
 	let mut books = household(TODAY);
@@ -651,6 +778,105 @@ fn gc_x25_a_row_moved_to_another_card() {
 	assert_eq!(books.available(MARCH, "fun"), 1_000);
 	assert_eq!(books.budgeted(MARCH, "dining"), 4_000);
 	books.check_undo(&before);
+}
+
+#[test]
+fn gc_x46_a_purchase_moved_onto_a_card_with_an_envelope() {
+	for from in ["bare", CHK] {
+		let mut books = household(TODAY);
+		books.stored(CardKind::Gift, "bare", 5_000, "2027-03-01", "");
+		books.gift("g", 5_000, "2027-03-01");
+		books.budget(MARCH, "dining", 20_000);
+		books.enter(from, "meal", "2027-03-02", -2_000, Some("dining"));
+		assert_eq!(books.moved(), [""; 0]);
+		assert_eq!(books.recorded("meal"), None);
+
+		let (home, g) = (books.acct(from), books.acct("g"));
+		let left = |books: &Books| {
+			(
+				books.available(MARCH, GIFT),
+				books.budgeted(MARCH, "dining"),
+			)
+		};
+		for _ in 0..2 {
+			let before = books.data().clone();
+			books.edit("meal", |row| row.account = g.clone());
+			assert_eq!(books.moved(), ["gift-cards > dining 2000"], "from {from}");
+			assert_eq!(books.recorded("meal"), Some(-2_000));
+			assert_eq!(left(&books), (3_000, 22_000));
+			books.check_undo(&before);
+
+			let before = books.data().clone();
+			books.edit("meal", |row| row.account = home.clone());
+			assert_eq!(books.moved(), ["dining > gift-cards 2000"], "to {from}");
+			assert_eq!(books.recorded("meal"), None);
+			assert_eq!(left(&books), (5_000, 20_000));
+			books.check_undo(&before);
+		}
+
+		books.edit("meal", |row| {
+			row.account = g.clone();
+			row.category = None;
+			row.splits = vec![line(-1_200, Some("dining")), line(-800, Some("books"))];
+		});
+		assert_eq!(
+			books.moved(),
+			["gift-cards > dining 1200", "gift-cards > books 800"],
+			"split and moved in one edit"
+		);
+	}
+}
+
+fn card_side(books: &Books, id: &str) -> String {
+	let leg = books.data().transactions[&txn(id)].transfer.clone();
+	leg.unwrap().to_string()
+}
+
+#[test]
+fn gc_x47_a_load_moved_onto_a_card_with_an_envelope() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Gift, "bare", 0, "2027-03-01", "");
+	books.gift("g", 0, "2027-03-01");
+	books.move_money("load", CHK, "bare", "2027-03-02", 3_000);
+	assert_eq!(books.moved(), [""; 0]);
+	let side = card_side(&books, "load");
+	let (bare, g) = (books.acct("bare"), books.acct("g"));
+	let before = books.data().clone();
+	books.edit(&side, |row| row.account = g.clone());
+	assert_eq!(books.moved(), ["to-budget > gift-cards 3000"]);
+	assert_eq!(books.recorded(&side), Some(3_000));
+	books.check_undo(&before);
+	books.edit(&side, |row| row.account = bare.clone());
+	assert_eq!(books.moved(), ["gift-cards > to-budget 3000"]);
+	assert_eq!(books.recorded(&side), None);
+	assert_eq!(books.available(MARCH, GIFT), 0);
+}
+
+#[test]
+fn gc_x48_a_row_with_no_record_moved_within_one_envelope() {
+	let mut books = household(TODAY);
+	books.account("old", NewAccountKind::Cash);
+	books.move_money("load", CHK, "old", "2027-03-02", 3_000);
+	books.run(WalletCommand::AddCard(veritas_session::wallet::NewCard {
+		id: card("old-card"),
+		name: String::new(),
+		look: look(),
+		expiry: None,
+		body: veritas_session::wallet::NewCardBody::ExistingAccount {
+			kind: CardKind::Gift,
+			account: veritas_domain::AccountId::new("old"),
+			envelope: existing(GIFT),
+			follows_purchases: true,
+		},
+	}));
+	books.budget(MARCH, GIFT, 3_000);
+	books.gift("g", 0, "2027-03-01");
+	let (side, g) = (card_side(&books, "load"), books.acct("g"));
+	books.edit(&side, |row| row.account = g.clone());
+	assert_eq!(books.balance("g"), 3_000);
+	assert_eq!(books.moved(), [""; 0]);
+	assert_eq!(books.recorded(&side), None);
+	assert_eq!(books.available(MARCH, GIFT), 3_000);
 }
 
 #[test]

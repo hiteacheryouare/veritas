@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
-use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, Money};
+use veritas_domain::{AccountId, BudgetData, CardKind, CivilDate, CoreError, Money};
 use veritas_reports::{Classification, account_balances};
+
+use crate::wallet::ordered_cards;
 
 use veritas_domain::NumberFormat;
 
@@ -49,7 +51,7 @@ pub struct OverviewGroup {
 
 /// The accounts sidebar: every group in ST-9.2 order, including empty ones,
 /// with accounts in the budget's own order. Gift and transit cards have a group
-/// once there is one to list.
+/// once there is one to list, in the Wallet's order.
 pub fn account_groups(
 	data: &BudgetData,
 	classification: &Classification,
@@ -106,6 +108,19 @@ pub fn account_groups(
 			deleted: account.tombstone,
 			placed_by_balance: placed_by_balance && !on_card,
 		});
+	}
+	// The Wallet's order, so the two agree.
+	let cards: Vec<AccountId> = [CardKind::Gift, CardKind::Transit]
+		.into_iter()
+		.flat_map(|kind| ordered_cards(data, kind))
+		.filter_map(|card| card.account)
+		.collect();
+	for group in &mut groups {
+		if group.kind == AccountGroupKind::GiftAndTransit {
+			group
+				.accounts
+				.sort_by_key(|account| cards.iter().position(|card| *card == account.id));
+		}
 	}
 	groups.retain(|group| {
 		group.kind != AccountGroupKind::GiftAndTransit || !group.accounts.is_empty()

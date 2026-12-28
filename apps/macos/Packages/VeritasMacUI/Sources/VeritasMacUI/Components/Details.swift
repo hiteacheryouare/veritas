@@ -33,13 +33,19 @@ struct CollapsedLane<Content: View>: View {
 	let title: String
 	let count: Int
 	let identifier: String
+	/// For a page that opens the lane from somewhere else too.
+	var isShown: Binding<Bool>?
 	@ViewBuilder let content: Content
-	@State private var isExpanded = false
+	@State private var isOpen = false
+
+	private var isExpanded: Bool { isShown?.wrappedValue ?? isOpen }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Button {
-				Motion.perform(isExpanded ? .leave : .settle) { isExpanded.toggle() }
+				Motion.perform(isExpanded ? .leave : .settle) {
+					if let isShown { isShown.wrappedValue.toggle() } else { isOpen.toggle() }
+				}
 			} label: {
 				HStack(spacing: Spacing.s1) {
 					Image(systemName: "chevron.right")
