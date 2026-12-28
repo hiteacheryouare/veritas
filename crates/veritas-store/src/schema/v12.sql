@@ -14,7 +14,8 @@ CREATE TABLE bill_payments (
 	transaction_id TEXT NOT NULL PRIMARY KEY,
 	bill_id TEXT NOT NULL,
 	date INTEGER NOT NULL,
-	through INTEGER
+	through INTEGER,
+	undivided INTEGER NOT NULL DEFAULT 0 CHECK (undivided IN (0, 1))
 ) STRICT;
 
 -- The loan a part went to, for a payment that pays several (LN-16).

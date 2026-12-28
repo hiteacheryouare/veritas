@@ -95,6 +95,7 @@ pub fn plan_rows(
 				bill: posting.schedule.clone(),
 				date: posting.pays,
 				through: posting.through,
+				undivided: false,
 			}
 			.into(),
 		));

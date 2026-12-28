@@ -329,7 +329,8 @@ wire_struct!(BillPayment {
 	transaction,
 	bill,
 	date,
-	through
+	through,
+	undivided
 });
 
 impl Wire for BillOccurrence {

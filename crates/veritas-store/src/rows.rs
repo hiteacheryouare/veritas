@@ -2306,7 +2306,7 @@ fn read_bill_occurrences(
 pub(crate) const BILL_PAYMENTS: Table = Table {
 	name: "bill_payments",
 	key: &["transaction_id"],
-	columns: &["bill_id", "date", "through"],
+	columns: &["bill_id", "date", "through", "undivided"],
 };
 
 pub(crate) fn put_bill_payment(conn: &Connection, row: &BillPayment) -> Result<(), CoreError> {
@@ -2317,6 +2317,7 @@ pub(crate) fn put_bill_payment(conn: &Connection, row: &BillPayment) -> Result<(
 			row.bill.as_str(),
 			codec::date(row.date),
 			row.through.map(codec::date),
+			row.undivided,
 		],
 	)
 }
@@ -2333,6 +2334,7 @@ fn read_bill_payments(
 			through: col::<Option<i64>>(row, 3)?
 				.map(codec::date_of)
 				.transpose()?,
+			undivided: col(row, 4)?,
 		};
 		payments.insert(payment.transaction.clone(), payment);
 		Ok(())

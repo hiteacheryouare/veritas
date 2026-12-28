@@ -2061,3 +2061,105 @@ fn a_payments_lines_add_up_to_it() {
 		assert_eq!(book.send("home", &request).is_ok(), saves, "{principal}");
 	}
 }
+
+/// A whole transfer to the loan that the bill's own rule links.
+fn typed_to_home(book: &mut Book, date: &str) -> TransactionId {
+	let id = TransactionId::new("typed");
+	book.act(|data, _, clock| {
+		let draft = Draft {
+			id: Some(id.clone()),
+			account: AccountId::new("checking"),
+			date: day(date),
+			amount: cents(-204_000),
+			payee: Some(PayeeId::new("to-home")),
+			category: Some(CategoryId::new("principal")),
+			notes: None,
+			cleared: true,
+			splits: Vec::new(),
+		};
+		let rules = veritas_rules::RuleBook::new(data);
+		transactions::add(data, &draft, &rules, clock).map(|done| done.rows)
+	})
+	.unwrap();
+	id
+}
+
+/// January's row could be joined to either of two transactions in the loan's
+/// account, so it was counted for January and left whole.
+fn left_whole() -> (Book, TransactionId) {
+	let mut book = home();
+	book.today = day("2027-02-01");
+	from_the_lender(&mut book, &[("2027-01-01", 46_500), ("2027-01-03", 46_500)]);
+	let id = typed_to_home(&mut book, "2027-01-02");
+	assert!(book.lines(&id).is_empty());
+	assert_eq!(book.left("home", "2027-02-01"), 204_000, "it pays January");
+	(book, id)
+}
+
+#[test]
+fn a_row_that_could_be_two_payments_never_says_there_is_no_escrow() {
+	let (book, id) = left_whole();
+	assert!(book.data().bill_payments[&id].undivided);
+	let february = preview(&book, "home", 204_000, "2027-02-01");
+	assert_eq!(february[1], ("escrow".to_owned(), 45_000));
+	assert_ne!(february[0].1, 0);
+}
+
+#[test]
+fn a_row_left_whole_counts_once_its_parts_are_recorded() {
+	let (mut book, id) = left_whole();
+	let escrow = 50_000;
+	book.act(|data, _, clock| {
+		let line = |amount: i64, payee: &str, category: &str| Line {
+			id: None,
+			amount: cents(-amount),
+			payee: Some(PayeeId::new(payee)),
+			category: Some(CategoryId::new(category)),
+			notes: None,
+		};
+		let draft = Draft {
+			id: Some(id.clone()),
+			account: AccountId::new("checking"),
+			date: day("2027-01-02"),
+			amount: cents(-204_000),
+			payee: None,
+			category: None,
+			notes: None,
+			cleared: true,
+			splits: vec![
+				line(112_500, "payee", "interest"),
+				line(escrow, "payee", "escrow"),
+				line(41_500, "to-home", "principal"),
+			],
+		};
+		let rules = veritas_rules::RuleBook::new(data);
+		let mut rows = transactions::edit(data, &id, &draft, Some(&rules), clock)?;
+		let parts: Vec<Row> = rows
+			.iter()
+			.filter_map(|row| match row {
+				Row::Transaction(row) if matches!(row.split, SplitRole::Child { .. }) => Some(row),
+				_ => None,
+			})
+			.filter_map(|line| {
+				let part = match line.category.as_ref()?.as_str() {
+					"interest" => LoanPart::Interest,
+					"escrow" => LoanPart::Escrow,
+					_ => return None,
+				};
+				Some(Row::LoanPaymentPart(veritas_domain::LoanPaymentPart {
+					id: veritas_domain::LoanPaymentPartId::new(part.stored()),
+					payment: id.clone(),
+					line: line.id.clone(),
+					part,
+					loan: Some(AccountId::new("home")),
+					tombstone: false,
+				}))
+			})
+			.collect();
+		rows.extend(parts);
+		Ok(rows)
+	})
+	.unwrap();
+	let february = preview(&book, "home", 204_000, "2027-02-01");
+	assert_eq!(february[1], ("escrow".to_owned(), escrow));
+}

@@ -739,7 +739,7 @@ Veritas keeps what Actual can't express in its own tables in the same `db.sqlite
 | `veritas_statement_packet` | `(year, content)`: the pages, notes and order of a statement year's packet, as the app's own JSON. Actual ignores the table |
 | `veritas_pin` | `(pin, position)`: what's pinned to the sidebar, in order. Actual ignores the table |
 | `veritas_bill_occurrence` | `(schedule_id, date, amount, paid_from)`: one date of a bill or paycheck with figures of its own (docs/finance/loans.md LN-5): a part is paid and the rest is still due, or the person changed that date's amount. Signed as the bill's amount is. Actual reads neither table, so a part-paid date reads as paid there (XL17) and a changed date posts at the usual amount (XL18) |
-| `veritas_bill_payment` | `(transaction_id, schedule_id, date, through)`: which date a transaction pays first, and the last one when it paid several. The amount is always the transaction's own, so an edit in Actual needs no upkeep |
+| `veritas_bill_payment` | `(transaction_id, schedule_id, date, through, undivided)`: which date a transaction pays first, the last one when it paid several, and whether it pays a loan and was left whole though it may hold interest or escrow. The amount is always the transaction's own, so an edit in Actual needs no upkeep |
 | `veritas_migration_applied` | `(item_key, prior, applied_at)`: what one upgraded item's Revert restores, as JSON (MIG-7.1) |
 | `veritas_tax_tag` | which tags mean which tax bucket (TAX-1) |
 | `veritas_scenario`, `veritas_scenario_event` | forecast scenarios (R-FC-2) |

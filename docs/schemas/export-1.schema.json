@@ -2102,13 +2102,17 @@
                     "type": "null"
                   }
                 ]
+              },
+              "undivided": {
+                "type": "boolean"
               }
             },
             "required": [
               "transaction",
               "bill",
               "date",
-              "through"
+              "through",
+              "undivided"
             ],
             "additionalProperties": false
           }

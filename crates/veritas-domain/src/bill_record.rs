@@ -39,6 +39,9 @@ pub struct BillPayment {
 	/// The last date it paid when it was made, for one that paid several. A
 	/// corrected transaction date takes none of them back.
 	pub through: Option<CivilDate>,
+	/// It pays a loan and was left whole, though it may hold interest or escrow
+	/// (LN-5.10). It says nothing about what the next payment is made of.
+	pub undivided: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -319,6 +319,7 @@ fn add_goal_scenario_and_meta(
 		bill: ScheduleId::new("schedule-1"),
 		date: CivilDate::new(2027, 3, 1).unwrap(),
 		through: Some(CivilDate::new(2027, 3, 8).unwrap()),
+		undivided: true,
 	};
 	data.bill_payments.insert(part.transaction.clone(), part);
 	data.migration_applied.insert(

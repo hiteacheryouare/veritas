@@ -15,11 +15,11 @@ mod support;
 
 use book::{Book, about, bill, cents, day, exact, line, monthly};
 use veritas_domain::{
-	AccountId, AccountLabel, AccountMeta, CategoryId, PayeeId, Row, ScheduleId, SplitRole,
-	Transaction, TransactionId,
+	AccountId, AccountLabel, AccountMeta, CategoryId, LoanPart, PayeeId, Row, ScheduleId,
+	SplitRole, Transaction, TransactionId,
 };
 use veritas_rules::Rest::StillDue;
-use veritas_rules::{Bill, RuleBook};
+use veritas_rules::{Bill, PaidLine, PayRequest, RuleBook, Wait};
 use veritas_session::loans::{self, Parts, PaymentDraft};
 use veritas_session::transactions::{self, Draft};
 
@@ -408,4 +408,102 @@ fn a_loans_row_is_split_for_the_date_it_pays() {
 	book.undo();
 	assert_eq!(owed(&book), -30_000_000);
 	assert_eq!(book.left("bill", "2027-02-28"), 408_000);
+}
+
+/// A mortgage owing 18000000 with no rate, and the bill for 150000 that posts
+/// to it on its own, January and February waiting.
+fn mortgage_with_no_history() -> Book {
+	let mut book = Book::with("2027-02-03", |data| {
+		let meta = AccountMeta {
+			label: Some(AccountLabel::Mortgage.code().to_owned()),
+			..AccountMeta::default()
+		};
+		book::add_loan(data, "home", 18_000_000, meta);
+	});
+	let mortgage = Bill {
+		payee: Some(PayeeId::new("to-home")),
+		category: Some(CategoryId::new("principal")),
+		posts_transaction: true,
+		..bill(exact(-150_000), monthly("2027-01-01"))
+	};
+	book.add_since("2027-01-01", "home", &mortgage);
+	book
+}
+
+fn owed_on_home(book: &Book) -> i64 {
+	loans::balance_on(book.data(), &AccountId::new("home"), day("2027-12-31"))
+		.unwrap()
+		.minor()
+}
+
+/// What Mark Paid opens with: each part, its envelope and its amount.
+fn opening(book: &Book, date: &str) -> Vec<(Option<LoanPart>, Option<CategoryId>, i64)> {
+	let request = PayRequest {
+		occurrence: day(date),
+		showed: None,
+		amount: cents(-150_000),
+		date: day(date),
+		rest: StillDue,
+		lines: None,
+		sides: veritas_rules::Sides::new(),
+	};
+	let bill = ScheduleId::new("home");
+	veritas_session::bills::preview_pay(book.data(), &bill, &request, book.today)
+		.unwrap()
+		.lines
+		.into_iter()
+		.map(|line| (line.part, line.category, line.amount.minor().abs()))
+		.collect()
+}
+
+#[test]
+fn a_row_nobody_could_divide_never_says_what_a_payment_is_made_of() {
+	let mut book = mortgage_with_no_history();
+	assert_eq!(book.wait("home"), Some(Wait::FirstPayment));
+	let first = opening(&book, "2027-01-01");
+	typed(&mut book, ("2027-02-01", -150_000), "to-home");
+	let row = row_on(&book, "2027-02-01");
+	assert!(book.lines(&row).is_empty(), "it stays one transfer");
+	assert_eq!(book.left("home", "2027-02-28"), 150_000, "and pays January");
+	assert_eq!(owed_on_home(&book), -17_850_000);
+
+	assert_eq!(book.wait("home"), Some(Wait::FirstPayment));
+	assert_eq!(opening(&book, "2027-02-01"), first, "Mark Paid still asks");
+	book.run("2027-03-02");
+	assert_eq!(book.posted("home", "2027-02-01"), None);
+	assert_eq!(book.posted("home", "2027-03-01"), None);
+	assert_eq!(
+		owed_on_home(&book),
+		-17_850_000,
+		"nothing posts as all principal"
+	);
+	assert_eq!(book.left("home", "2027-03-31"), 300_000);
+}
+
+#[test]
+fn a_payment_somebody_marked_as_all_principal_still_says_so() {
+	let mut book = mortgage_with_no_history();
+	book.today = day("2027-01-01");
+	let line = PaidLine {
+		payee: Some(PayeeId::new("to-home")),
+		category: Some(CategoryId::new("principal")),
+		amount: cents(-150_000),
+		loan: Some(AccountId::new("home")),
+		part: None,
+		notes: None,
+	};
+	let request = PayRequest {
+		occurrence: day("2027-01-01"),
+		showed: None,
+		amount: cents(-150_000),
+		date: day("2027-01-01"),
+		rest: StillDue,
+		lines: Some(vec![line]),
+		sides: veritas_rules::Sides::new(),
+	};
+	book.send("home", &request).unwrap();
+	assert_eq!(book.wait("home"), None);
+	book.run("2027-02-01");
+	assert!(book.posted("home", "2027-02-01").is_some());
+	assert_eq!(owed_on_home(&book), -17_700_000);
 }

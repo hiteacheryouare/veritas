@@ -261,11 +261,13 @@ CREATE TABLE IF NOT EXISTS veritas_bill_occurrence (
 );
 
 -- LN-5: which date of which bill a transaction pays. The amount is the transaction's.
+-- undivided is 1 for a loan's payment left whole though it may hold interest or escrow.
 CREATE TABLE IF NOT EXISTS veritas_bill_payment (
 	transaction_id TEXT PRIMARY KEY,
 	schedule_id TEXT NOT NULL,
 	date INTEGER NOT NULL,
-	through INTEGER
+	through INTEGER,
+	undivided INTEGER NOT NULL DEFAULT 0
 );
 
 -- docs/finance/wallet.md WAL-5.1: the Wallet's cards. A card's number and PIN

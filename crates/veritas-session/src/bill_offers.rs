@@ -535,6 +535,7 @@ pub(crate) fn put_toward(
 			bill: toward.bill.clone(),
 			date: toward.date,
 			through: None,
+			undivided: false,
 		}
 		.into(),
 	));

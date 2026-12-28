@@ -1190,6 +1190,7 @@ const ACTUAL_TABLES: [(&str, Fill); 24] = [
 				bill: ScheduleId::new("rent"),
 				date: CivilDate::new(2027, 2, 1).unwrap(),
 				through: None,
+				undivided: false,
 			},
 		);
 	}),

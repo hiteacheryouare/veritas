@@ -112,6 +112,7 @@ fn count(
 	}
 	let mut rows = Vec::new();
 	let known = received.joins.asks.is_empty() && !received.split_unknown;
+	let mut undivided = !known || received.lines.iter().any(|line| line.part.is_some());
 	if known && divides(data, row, &group, &received.lines) {
 		let whole = Transaction {
 			split: SplitRole::None,
@@ -120,6 +121,7 @@ fn count(
 			schedule: received.keeps_id.then(|| bill.clone()),
 			..row.clone()
 		};
+		undivided = false;
 		rows = crate::bill_offers::divided(data, &whole, &received.lines, &received.joins)?;
 		let kept: BTreeSet<TransactionId> = rows
 			.iter()
@@ -145,6 +147,7 @@ fn count(
 			bill: bill.clone(),
 			date: counted.pays,
 			through: counted.through,
+			undivided,
 		}
 		.into(),
 	));

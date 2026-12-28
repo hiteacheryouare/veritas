@@ -282,6 +282,8 @@ struct Paid {
 	/// Which part each line is, or that it has only principal.
 	clear: bool,
 	split: bool,
+	/// Left whole though it may hold interest or escrow (LN-5.10).
+	undivided: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -518,7 +520,9 @@ impl LoanBook {
 			let bill = owner(budget, row).cloned();
 			let mut dates = Vec::new();
 			let mut settled = true;
+			let mut undivided = false;
 			if let Some(payment) = budget.bill_payments.get(id) {
+				undivided = payment.undivided && parts.is_empty();
 				let ledger = ledgers
 					.entry(&payment.bill)
 					.or_insert_with(|| Ledger::new(budget, linked, &payment.bill));
@@ -565,8 +569,9 @@ impl LoanBook {
 				escrow: of(Some(LoanPart::Escrow)),
 				principal,
 				total,
-				clear: !parts.is_empty() || !unnamed || has_lines,
+				clear: !undivided && (!parts.is_empty() || !unnamed || has_lines),
 				split: !parts.is_empty(),
+				undivided,
 			});
 		}
 		let [interest, escrow] = latest;
@@ -879,8 +884,9 @@ impl LoanBook {
 
 	/// LN-3's pattern: this bill's latest date paid in full, all its rows
 	/// together, or else the loan's latest payment. A row that paid several
-	/// dates is never one, nor is a whole transfer nobody checked, on a loan
-	/// where that leaves its interest or escrow unknown.
+	/// dates is never one, nor is a date with a row left undivided, nor a whole
+	/// transfer nobody checked, on a loan where that leaves its interest or
+	/// escrow unknown.
 	fn find_pattern(
 		&self,
 		bill: &ScheduleId,
@@ -934,7 +940,16 @@ impl LoanBook {
 		if !top {
 			return None;
 		}
-		let whole = |paid: &&Paid| paid.row.is_some() && paid.settled && paid.dates.len() < 2;
+		let left_whole = |paid: &Paid| {
+			self.payments.iter().any(|other| {
+				other.undivided
+					&& other.bill == paid.bill
+					&& other.dates.iter().any(|date| paid.dates.contains(date))
+			})
+		};
+		let whole = |paid: &&Paid| {
+			paid.row.is_some() && paid.settled && paid.dates.len() < 2 && !left_whole(paid)
+		};
 		let with = |any: &Paid| {
 			let rows: Vec<&Paid> =
 				self.payments
@@ -1600,6 +1615,7 @@ impl LoanBook {
 			total,
 			clear: true,
 			split: true,
+			undivided: false,
 		});
 	}
 }

@@ -307,6 +307,7 @@ Which date of which bill a transaction pays. How much it pays is the transaction
 | `bill_id` | TEXT | |
 | `date` | INTEGER | The date it pays first |
 | `through` | INTEGER, null | For a payment of several dates, the last one it paid when it was made |
+| `undivided` | INTEGER, 0 or 1 | 1 when it pays a loan and was left whole, though it may hold interest or escrow (docs/finance/loans.md LN-5.10) |
 
 ### `loan_payment_parts`
 

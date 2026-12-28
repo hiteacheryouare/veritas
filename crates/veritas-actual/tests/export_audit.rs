@@ -451,6 +451,7 @@ fn activity_rows(at: &Picks) -> Vec<Row> {
 				bill: at.schedule.id.clone(),
 				date: day(2027, 2, 1),
 				through: Some(day(2027, 3, 1)),
+				undivided: true,
 			}),
 		}),
 		Row::TaxTag(TaxTag {
