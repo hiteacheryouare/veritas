@@ -41,10 +41,6 @@ impl<'a> SavingsInterest<'a> {
 		else {
 			return Ok(None);
 		};
-		let a_year = match compounding {
-			SavingsCompounding::Daily => 365,
-			SavingsCompounding::WhenPaid => paid_every.a_year(),
-		};
 		Ok(Some(SavingsInterest {
 			posting: *posting,
 			category: category.as_ref(),
@@ -52,7 +48,7 @@ impl<'a> SavingsInterest<'a> {
 			compounding: *compounding,
 			day: settings.interest_day,
 			periods_from: settings.periods_from,
-			rates: RateHistory::of(budget, &settings.account, a_year)?,
+			rates: RateHistory::of(budget, &settings.account, compounding.a_year(*paid_every))?,
 			periods: budget.periods_of(&settings.account).cloned().collect(),
 			balances: balances(&rows)?,
 			rows,

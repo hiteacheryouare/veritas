@@ -127,6 +127,85 @@ fn a_months_growth_is_an_apy() {
 }
 
 #[test]
+fn using_what_was_found_starts_savings_or_replaces_its_rate() {
+	let found_at = |rate_e8: i64| FoundRate {
+		rate_e8,
+		basis: veritas_domain::RateBasis::Apy,
+		method: None,
+		high: false,
+	};
+	let nowhere = savings(|_| {});
+	let refused = interest::use_found(
+		nowhere.data(),
+		&id("savings"),
+		&found_at(4_400_000),
+		nowhere.today,
+	);
+	assert!(
+		matches!(refused, Err(CoreError::Invalid(_))),
+		"with no interest envelope the person picks one"
+	);
+	let mut book = savings(|data| {
+		let pay = data.categories.get_mut(&CategoryId::new("pay")).unwrap();
+		"Interest".clone_into(&mut pay.name);
+	});
+	start(&mut book, "savings", 1_000_000, "2027-01-10");
+	let use_it = |book: &mut Book, rate_e8: i64| {
+		let found = found_at(rate_e8);
+		book.act(|data, today, _| interest::use_found(data, &id("savings"), &found, today))
+			.unwrap();
+	};
+	book.today = day("2027-02-01");
+	use_it(&mut book, 4_400_000);
+	let settings = book.data().tracked_interest(&id("savings")).unwrap();
+	assert_eq!((settings.known_balance, settings.remind_on), (None, None));
+	assert!(finding_due(book.data(), day("2028-01-01")).is_empty());
+
+	book.today = day("2027-05-10");
+	use_it(&mut book, 4_100_000);
+	let on = |date: &str| {
+		let rate = book.data().rate_entry_on(&id("savings"), day(date));
+		rate.unwrap().rate_e8
+	};
+	assert_eq!((on("2027-05-09"), on("2027-05-10")), (4_400_000, 4_100_000));
+}
+
+/// Three months of interest in one line can't be told from three smaller ones.
+#[test]
+fn savings_paid_every_quarter_cant_be_worked_out() {
+	let mut book = savings(|_| {});
+	let settings = SavingsSettings {
+		active: true,
+		posting: Posting::Ask,
+		paid_every: PaidEvery::Quarter,
+		compounding: SavingsCompounding::Daily,
+		last_arrived: Some(day("2026-12-31")),
+		category: Some(CategoryId::new("pay")),
+		rate: Some((4_400_000, veritas_domain::RateBasis::Apy)),
+	};
+	assert!(interest::can_find_rate(
+		book.data(),
+		&id("savings"),
+		book.today
+	));
+	book.act(|data, today, _| interest::save_savings(data, &id("savings"), &settings, today))
+		.unwrap();
+	assert!(!interest::can_find_rate(
+		book.data(),
+		&id("savings"),
+		book.today
+	));
+	let refused = start_finding(
+		book.data(),
+		&id("savings"),
+		look(1_000_000, "2027-01-01"),
+		day("2027-02-01"),
+		book.today,
+	);
+	assert!(matches!(refused, Err(CoreError::Invalid(_))));
+}
+
+#[test]
 fn money_in_and_out_between_the_balances_is_not_interest() {
 	let mut book = savings(|data| {
 		put(data, "in", "savings", "2027-01-16", 500_000, "bonus");
@@ -308,13 +387,20 @@ fn the_rate_found_starts_the_loans_interest() {
 		}
 	);
 	pay(&mut book, "2027-02-10", 12_315);
-	book.act(|data, today, _| {
-		let mut details = loan_form(data, &id("car"), today)?.details;
-		details.rate_e8 = Some(7_250_000);
-		save_loan(data, &id("car"), &details, today).map(|change| change.rows)
-	})
-	.unwrap();
-	let settings = book.data().tracked_interest(&id("car")).unwrap();
-	assert_eq!(settings.accrue_from, day("2027-02-10"));
-	assert_eq!((settings.known_balance, settings.remind_on), (None, None));
+	let mut details = loan_form(book.data(), &id("car"), book.today)
+		.unwrap()
+		.details;
+	details.rate_e8 = Some(7_250_000);
+	let typed = save_loan(book.data(), &id("car"), &details, book.today).unwrap();
+	let found = rate(7_250_000, LoanMethod::Daily365);
+	let used = interest::use_found(book.data(), &id("car"), &found, book.today).unwrap();
+	for rows in [used, typed.rows] {
+		book.act(|_, _, _| Ok(rows.clone())).unwrap();
+		let settings = book.data().tracked_interest(&id("car")).unwrap();
+		assert_eq!(settings.accrue_from, day("2027-02-10"));
+		assert_eq!((settings.known_balance, settings.remind_on), (None, None));
+		let rate = book.data().rate_entry_on(&id("car"), book.today).unwrap();
+		assert_eq!(rate.rate_e8, 7_250_000);
+		book.bus.undo().unwrap();
+	}
 }

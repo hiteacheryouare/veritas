@@ -90,10 +90,10 @@ fn run(book: &mut Book, today: &str) -> usize {
 	book.today = day(today);
 	let daily = interest::daily(book.data(), book.today, 1.0).unwrap();
 	book.found(|_| daily.held.clone());
-	if daily.added > 0 {
+	if !daily.added.is_empty() {
 		book.act(|_, _, _| Ok(daily.booked.clone())).unwrap();
 	}
-	daily.added
+	daily.added.len()
 }
 
 fn added(book: &Book) -> Vec<(String, i64)> {
@@ -628,6 +628,78 @@ fn a_past_stretch_can_be_added_changed_and_deleted() {
 	assert_eq!(added(&book), []);
 	assert_eq!(owed(&book), 1_200_000);
 	assert!(set_span(&mut book, first, None).is_err());
+}
+
+/// Payments with no interest part leave the balance low once nothing adds
+/// interest for their days, so a shorter stretch names them.
+#[test]
+fn shortening_a_stretch_names_its_payments_without_interest() {
+	let mut book = owing("2027-06-10", AccountLabel::StudentLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.last_payment = Some(day("2026-12-31"));
+	});
+	let from = day("2027-01-01");
+	set_span(&mut book, None, Some(stretch("2027-01-01", None))).unwrap();
+	pay(&mut book, "2027-03-20", 5_000, 0);
+	pay(&mut book, "2027-05-20", 6_000, 0);
+	assert_eq!(run(&mut book, "2027-06-10"), 5);
+	let entry = stretch("2027-01-01", Some("2027-04-30"));
+	let change =
+		interest::set_span(book.data(), &loan(), Some(from), Some(entry), book.today).unwrap();
+	let named: Vec<_> = change
+		.removed
+		.payments
+		.iter()
+		.map(|paid| (paid.on, paid.amount.minor()))
+		.collect();
+	assert_eq!(named, [(day("2027-05-20"), 6_000)]);
+}
+
+/// Saving terms on a loan that keeps track of interest keeps its interest.
+#[test]
+fn loan_terms_saved_the_old_way_keep_the_interest() {
+	let mut book = owing("2027-06-10", AccountLabel::StudentLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.last_payment = Some(day("2027-05-31"));
+	});
+	let before = book.data().account_interest[&loan()].clone();
+	let terms = veritas_domain::LoanTerms {
+		rate_e8: Some(5_500_000),
+		payment: Some(cents(14_000)),
+		payment_day: Some(15),
+		lender: None,
+	};
+	book.act(|data, today, _| loans::set_loan_terms(data, &loan(), &terms, today))
+		.unwrap();
+	assert_eq!(rates(&book), [(None, 5_500_000)]);
+	let after = &book.data().account_interest[&loan()];
+	assert_eq!(
+		(after.active, after.accrue_from),
+		(true, before.accrue_from)
+	);
+	assert_eq!(
+		book.data().account_meta[&loan()].loan_payment,
+		Some(cents(14_000))
+	);
+}
+
+/// The next payment asks for what a short one leaves, so there is nothing to
+/// record by hand.
+#[test]
+fn a_payment_below_its_interest_only_suggests_an_adjustment_without_tracking() {
+	let refusal = |book: &Book| {
+		let draft = draft("2027-06-10", 5_000, 6_000);
+		let rules = RuleBook::new(book.data());
+		loans::record_payment(book.data(), &draft, &rules, book.today, 1.0)
+			.unwrap_err()
+			.to_string()
+	};
+	let mut book = owing("2027-06-10", AccountLabel::StudentLoan, 1_200_000);
+	assert!(refusal(&book).contains("adjustment"));
+	save(&mut book, |details| details.rate_e8 = Some(RATE));
+	assert!(!refusal(&book).contains("adjustment"));
 }
 
 /// INT-4.1a: a payment after the stretch that covers its days too.

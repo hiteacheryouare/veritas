@@ -120,6 +120,44 @@ pub fn confirm_rate(
 	Ok(confirmed(data, account, today).into_iter().collect())
 }
 
+/// An answer about a loan's rate on Update all values (INT-2.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RateAnswer {
+	Still,
+	/// From today.
+	New(i64),
+	NeverAsk,
+}
+
+pub fn answer_rate(
+	data: &BudgetData,
+	account: &AccountId,
+	answer: RateAnswer,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	let settings = settings_of(data, account)?;
+	match answer {
+		RateAnswer::Still => confirm_rate(data, account, today),
+		RateAnswer::New(rate_e8) => {
+			let now = data.rate_entry_on(account, today);
+			if now.is_some_and(|now| now.rate_e8 == rate_e8) {
+				return confirm_rate(data, account, today);
+			}
+			let entry = RateEntry {
+				from: Some(today),
+				rate_e8,
+				basis: RateBasis::Nominal,
+				waives_unpaid: now.is_some_and(|now| now.waives_unpaid),
+			};
+			set_rate(data, account, &entry, today)
+		}
+		RateAnswer::NeverAsk => Ok(vec![put_settings(AccountInterest {
+			rate_check_months: None,
+			..settings.clone()
+		})]),
+	}
+}
+
 /// Whether it is time to ask if a loan's rate is still right. A loan nobody
 /// has checked counts from the day its interest did.
 pub fn check_due(settings: &AccountInterest, today: CivilDate) -> bool {

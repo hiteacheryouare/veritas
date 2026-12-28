@@ -11,7 +11,10 @@ use veritas_rules::{LinkedRows, LoanFacts, can_be_interest};
 
 use super::loan::{check_loan, usual_method};
 use super::savings::{check_savings, interest_category};
-use super::{invalid, put_settings, words};
+use super::{
+	LoanDetails, RateEntry, SavingsSettings, invalid, loan_form, put_settings, save_loan,
+	save_savings, savings_form, set_rate, words,
+};
 
 /// How long we wait when we don't know when interest comes.
 const USUAL_WAIT: u64 = 30;
@@ -137,12 +140,30 @@ pub fn ask_on(
 	}
 }
 
+/// One quarterly payment would read as one month's (INT-8.1).
+fn paid_monthly(data: &BudgetData, account: &AccountId) -> bool {
+	data.account_interest
+		.get(account)
+		.is_none_or(|settings| match settings.kind {
+			InterestKind::Savings { paid_every, .. } => paid_every == PaidEvery::Month,
+			InterestKind::Loan { .. } => true,
+		})
+}
+
+/// Whether "Don't Know the Rate?" can help with an account.
+pub fn can_find_rate(data: &BudgetData, account: &AccountId, today: CivilDate) -> bool {
+	check(data, account, today).is_ok()
+}
+
 fn check(data: &BudgetData, account: &AccountId, today: CivilDate) -> Result<bool, CoreError> {
 	let loan = is_loan(data, account, today)?;
 	if loan {
 		check_loan(data, account)?;
 	} else {
 		check_savings(data, account, today)?;
+		if !paid_monthly(data, account) {
+			return Err(invalid(words::MONTHLY_ONLY));
+		}
 	}
 	Ok(loan)
 }
@@ -226,6 +247,12 @@ pub fn stop_finding(data: &BudgetData, account: &AccountId) -> Vec<Row> {
 	stopped.into_iter().collect()
 }
 
+/// The last balance given while a rate is being found, and when to ask next.
+pub(super) fn finding_of(settings: &AccountInterest) -> Option<(Look, CivilDate)> {
+	let (on, balance) = settings.known_balance?;
+	Some((Look { balance, on }, settings.remind_on?))
+}
+
 /// The open accounts whose next balance it is time to ask for, with the last
 /// one given.
 pub fn finding_due(data: &BudgetData, today: CivilDate) -> Vec<(AccountId, Look)> {
@@ -236,10 +263,7 @@ pub fn finding_due(data: &BudgetData, today: CivilDate) -> Vec<(AccountId, Look)
 			let account = data.accounts.get(&settings.account);
 			account.is_some_and(|account| !account.closed && !account.tombstone)
 		})
-		.filter_map(|settings| {
-			let (on, balance) = settings.known_balance?;
-			Some((settings.account.clone(), Look { balance, on }))
-		})
+		.filter_map(|settings| Some((settings.account.clone(), finding_of(settings)?.0)))
 		.collect()
 }
 
@@ -283,6 +307,55 @@ pub fn wait_for_next(
 		earlier_balance: Some((before.on, before.balance)),
 		..settings.clone()
 	})])
+}
+
+/// "Use {rate}%": the rate from now on, and interest turned on when it wasn't,
+/// with what its form starts with. The balances have done their work.
+pub fn use_found(
+	data: &BudgetData,
+	account: &AccountId,
+	found: &FoundRate,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	let loan = check(data, account, today)?;
+	let mut rows = if data.tracked_interest(account).is_some() && !loan {
+		let entry = RateEntry {
+			from: Some(today),
+			rate_e8: found.rate_e8,
+			basis: found.basis,
+			waives_unpaid: false,
+		};
+		set_rate(data, account, &entry, today)?
+	} else if loan {
+		let details = loan_form(data, account, today)?.details;
+		let details = LoanDetails {
+			rate_e8: Some(found.rate_e8),
+			method: found.method.unwrap_or(details.method),
+			..details
+		};
+		save_loan(data, account, &details, today)?.rows
+	} else {
+		let settings = SavingsSettings {
+			active: true,
+			last_arrived: None,
+			rate: Some((found.rate_e8, found.basis)),
+			..savings_form(data, account, today)?.settings
+		};
+		save_savings(data, account, &settings, today)?
+	};
+	let after = crate::writes::applied(data, &rows);
+	rows.extend(stop_finding(&after, account));
+	Ok(rows)
+}
+
+/// How a loan's interest builds, as it is kept or by what kind of loan it is.
+pub fn method_of(data: &BudgetData, account: &AccountId) -> LoanMethod {
+	data.tracked_interest(account)
+		.and_then(AccountInterest::loan_method)
+		.unwrap_or_else(|| {
+			let meta = data.account_meta.get(account).cloned().unwrap_or_default();
+			usual_method(&meta)
+		})
 }
 
 /// The rate that makes the two balances agree, or why there is none.
@@ -339,12 +412,7 @@ pub fn work_out(
 			None => Finding::OverAYear,
 		});
 	};
-	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
-	let usual = match data.tracked_interest(account) {
-		Some(settings) => settings.loan_method(),
-		None => None,
-	};
-	let usual = usual.unwrap_or_else(|| usual_method(&meta));
+	let usual = method_of(data, account);
 	let daily = match usual {
 		LoanMethod::Monthly => LoanMethod::Daily365,
 		daily => daily,

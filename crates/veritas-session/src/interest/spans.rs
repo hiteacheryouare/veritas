@@ -16,6 +16,28 @@ pub struct Removed {
 	pub dates: Vec<CivilDate>,
 	/// As a magnitude.
 	pub total: Money,
+	/// Payments in the days it stops covering that have no interest part, so
+	/// the balance reads low by what the lender charged. Oldest first.
+	pub payments: Vec<RemovedPayment>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RemovedPayment {
+	pub on: CivilDate,
+	pub amount: Money,
+}
+
+pub(super) fn without_interest(
+	facts: &LoanFacts,
+	uncovered: impl Fn(CivilDate) -> bool,
+) -> Vec<RemovedPayment> {
+	let mut found: Vec<RemovedPayment> = facts
+		.payments_without_interest()
+		.filter(|(on, _)| uncovered(*on))
+		.map(|(on, amount)| RemovedPayment { on, amount })
+		.collect();
+	found.sort_by_key(|paid| paid.on);
+	found
 }
 
 /// Days a loan's interest is added to its balance, as the person set them.
@@ -96,6 +118,12 @@ pub fn set_span(
 		change.removed = let_go(data, account, |period| {
 			old.covers(period.end) && !kept(period)
 		})?;
+		let facts = LoanFacts::new(&LinkedRows::new(data), account, today)?;
+		change.removed.payments = without_interest(&facts, |on| {
+			let still =
+				|new: SpanEntry| new.from <= on && new.until.is_none_or(|until| on <= until);
+			old.covers(on) && !new.is_some_and(still)
+		});
 		change.rows.extend(change.removed.rows.clone());
 		if new.is_none_or(|new| new.from != old.from) {
 			change.rows.push(remove_span(old));

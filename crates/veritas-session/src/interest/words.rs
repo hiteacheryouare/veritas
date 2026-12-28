@@ -39,6 +39,7 @@ pub const INTEREST_PAID_INSIDE: &str =
 pub const CHARGED_FROM_EARLY: &str = "Choose a date after the day we start adding interest.";
 pub const UNPAID_BELOW_ZERO: &str = "Unpaid interest can't be negative.";
 pub const NOT_FINDING: &str = "Enter the balance now first.";
+pub const MONTHLY_ONLY: &str = "We can only work out a rate for interest that arrives every month.";
 pub const LATER_BALANCE: &str = "Choose a date after the last balance.";
 pub const ASK_LATER: &str = "Choose a later date to be asked on.";
 pub const NOTHING_LOST: &str = "Net Profit already counts the interest added to your loans.";

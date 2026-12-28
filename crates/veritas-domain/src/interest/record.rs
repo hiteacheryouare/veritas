@@ -100,6 +100,16 @@ pub enum SavingsCompounding {
 	WhenPaid,
 }
 
+impl SavingsCompounding {
+	/// How often interest compounds in a year (INT-2.10).
+	pub fn a_year(self, paid_every: PaidEvery) -> u32 {
+		match self {
+			SavingsCompounding::Daily => 365,
+			SavingsCompounding::WhenPaid => paid_every.a_year(),
+		}
+	}
+}
+
 stored!(SavingsCompounding { Daily => "daily", WhenPaid => "when_paid" });
 
 /// Whether interest added to a loan is charged interest itself (INT-4.6).

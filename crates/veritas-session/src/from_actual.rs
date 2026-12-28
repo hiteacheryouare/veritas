@@ -100,12 +100,29 @@ pub fn apply_actual_edits(
 	Ok((rows, edits))
 }
 
-/// Interest deleted in Actual is a skipped period, so it isn't added again
-/// (docs/finance/interest.md INT-13).
+/// Interest deleted in Actual is a skipped period, so it isn't added again,
+/// and one changed there is the person's own figure (docs/finance/interest.md
+/// INT-13).
 fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
 	let deleted = data.interest_periods.values().filter(|period| {
 		period.status == PeriodStatus::Booked && data.interest_row(period).is_none()
 	});
+	// Ours is dated the period's last day until the bank's own line clears it.
+	let changed = data.interest_periods.values().filter(|period| {
+		data.interest_row(period).is_some_and(|row| {
+			let ours = period.computed == Some(row.amount) && row.date == period.end;
+			period.computed.is_some() && !row.cleared && !ours
+		})
+	});
+	rows.extend(changed.map(|period| {
+		Row::InterestPeriod(
+			InterestPeriod {
+				computed: None,
+				..period.clone()
+			}
+			.into(),
+		)
+	}));
 	rows.extend(deleted.map(|period| {
 		Row::InterestPeriod(
 			InterestPeriod {

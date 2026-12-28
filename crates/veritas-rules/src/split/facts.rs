@@ -120,6 +120,13 @@ impl LoanFacts {
 		})
 	}
 
+	/// The payments made with no interest part.
+	pub fn payments_without_interest(&self) -> impl Iterator<Item = (CivilDate, Money)> {
+		let paid = self.book.payments.iter();
+		paid.filter(|paid| paid.on <= self.today && paid.interest == Money::ZERO)
+			.map(|paid| (paid.on, paid.total))
+	}
+
 	/// What its register says happened after one day through another, by day.
 	pub fn moved(&self, after: CivilDate, through: CivilDate) -> BTreeMap<CivilDate, LoanDay> {
 		let mut days: BTreeMap<CivilDate, LoanDay> = BTreeMap::new();

@@ -8,7 +8,7 @@ use veritas_domain::{
 };
 use veritas_rules::{LinkedRows, LoanBill, LoanFacts};
 
-use super::spans::{Removed, let_go};
+use super::spans::{Removed, let_go, without_interest};
 use super::{invalid, put_rate, put_settings, put_span, remove_rate, remove_span, words};
 use crate::accounts::live_account;
 use crate::loans::checked_terms;
@@ -104,6 +104,26 @@ pub(super) fn usual_method(meta: &AccountMeta) -> LoanMethod {
 		Some(AccountLabel::Mortgage) => LoanMethod::Monthly,
 		Some(AccountLabel::StudentLoan) => LoanMethod::Daily36525,
 		_ => LoanMethod::Daily365,
+	}
+}
+
+pub(super) fn charged_on_added(
+	settings: Option<&AccountInterest>,
+	span: &InterestSpan,
+) -> ChargedOnAdded {
+	let as_added = settings.is_some_and(|settings| {
+		matches!(
+			settings.kind,
+			InterestKind::Loan {
+				added: AddedInterest::Capitalizing,
+				..
+			}
+		)
+	});
+	match span.capitalizes_on {
+		_ if as_added => ChargedOnAdded::AsAdded,
+		Some(date) => ChargedOnAdded::From(date),
+		None => ChargedOnAdded::NotYet,
 	}
 }
 
@@ -240,15 +260,6 @@ impl<'a> Current<'a> {
 				first_payment: None,
 			};
 		};
-		let capitalizing = self.settings.is_some_and(|settings| {
-			matches!(
-				settings.kind,
-				InterestKind::Loan {
-					added: AddedInterest::Capitalizing,
-					..
-				}
-			)
-		});
 		Paying::No {
 			since: span.from,
 			interest: if self.stopped().is_some() {
@@ -258,11 +269,7 @@ impl<'a> Current<'a> {
 			} else {
 				StillBuilding::Yes
 			},
-			added: match span.capitalizes_on {
-				_ if capitalizing => ChargedOnAdded::AsAdded,
-				Some(date) => ChargedOnAdded::From(date),
-				None => ChargedOnAdded::NotYet,
-			},
+			added: charged_on_added(self.settings, span),
 		}
 	}
 
@@ -405,6 +412,10 @@ fn payments_start(
 	change.removed = let_go(current.data, current.account, |period| {
 		span.covers(period.end) && (!ends || period.end > until)
 	})?;
+	// The first payment is all principal, since the added interest covers it.
+	change.removed.payments = without_interest(&current.facts, |on| {
+		span.covers(on) && on > first && (!ends || on > until)
+	});
 	change.rows.extend(change.removed.rows.clone());
 	if !ends {
 		change.rows.push(remove_span(span));
@@ -479,6 +490,8 @@ fn payments_stop(
 		change.removed = let_go(current.data, current.account, |period| {
 			old.covers(period.end) && period.start < from
 		})?;
+		change.removed.payments =
+			without_interest(&current.facts, |on| old.covers(on) && on < from);
 		change.rows.extend(change.removed.rows.clone());
 	}
 	change.rows.push(put_span(span));

@@ -64,6 +64,65 @@ pub fn interest_category(data: &BudgetData) -> Option<CategoryId> {
 		.map(|category| category.id.clone())
 }
 
+/// A savings account's settings as its form opens, or what one nobody set up
+/// starts with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavingsForm {
+	/// It has no rate: a tracked account's has its own place.
+	pub settings: SavingsSettings,
+	/// 1 to 31, and 31 is the last day of any month.
+	pub interest_day: u8,
+	pub rated: bool,
+}
+
+pub fn savings_form(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<SavingsForm, CoreError> {
+	let off_budget = live_account(data, account)?.off_budget;
+	let stored = data
+		.account_interest
+		.get(account)
+		.filter(|settings| !settings.is_loan());
+	let unset = super::finding::unset(data, account, false, today);
+	let settings = stored.unwrap_or(&unset);
+	let InterestKind::Savings {
+		posting,
+		paid_every,
+		compounding,
+		category,
+	} = &settings.kind
+	else {
+		return Err(invalid(words::NOT_SAVINGS));
+	};
+	let yesterday = veritas_domain::day_before(today)?;
+	let last_arrived = if settings.active {
+		let answered = data.periods_of(account).map(|period| period.end).max();
+		answered
+			.map_or_else(|| veritas_domain::day_before(settings.periods_from), Ok)?
+			.min(yesterday)
+	} else {
+		interest_day_until(yesterday, settings.interest_day)?
+	};
+	Ok(SavingsForm {
+		settings: SavingsSettings {
+			active: settings.active,
+			posting: *posting,
+			paid_every: *paid_every,
+			compounding: *compounding,
+			last_arrived: Some(last_arrived),
+			category: category
+				.clone()
+				.or_else(|| interest_category(data))
+				.filter(|_| !off_budget),
+			rate: None,
+		},
+		interest_day: settings.interest_day,
+		rated: data.rates_of(account).next().is_some(),
+	})
+}
+
 pub(super) fn check_savings(
 	data: &BudgetData,
 	account: &AccountId,
@@ -228,6 +287,21 @@ pub fn save_savings(
 		None => rows.extend(started(data, account, kind, wanted.last_arrived, today)?),
 	}
 	Ok(rows)
+}
+
+/// "Always Add It": the next ones are booked without asking.
+pub fn always_add(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	super::settings_of(data, account)?;
+	let settings = SavingsSettings {
+		posting: Posting::Auto,
+		last_arrived: None,
+		..savings_form(data, account, today)?.settings
+	};
+	save_savings(data, account, &settings, today)
 }
 
 /// Nothing before `accrue_from` is ever booked, so turning it on again leaves

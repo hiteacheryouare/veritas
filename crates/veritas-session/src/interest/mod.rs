@@ -8,6 +8,7 @@ mod followed;
 mod imports;
 mod loan;
 mod lost;
+mod page;
 mod rates;
 mod savings;
 mod spans;
@@ -25,8 +26,8 @@ pub use entries::{
 	Answered, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
 };
 pub use finding::{
-	Finding, FoundRate, Look, Reading, ask_on, finding_due, start_finding, stop_finding,
-	wait_for_next, work_out,
+	Finding, FoundRate, Look, Reading, ask_on, can_find_rate, finding_due, method_of,
+	start_finding, stop_finding, use_found, wait_for_next, work_out,
 };
 pub(crate) use followed::add_followed;
 pub(crate) use imports::{as_interest, link, match_interest};
@@ -35,11 +36,21 @@ pub use loan::{
 	loan_form, save_loan,
 };
 pub use lost::{count_lost_interest, lost_loan_interest};
-pub use rates::{RateEntry, check_due, confirm_rate, delete_rate, replace_rate, set_rate};
-pub use savings::{SavingsSettings, interest_category, save_savings};
+pub use page::{
+	AccountToday, AccountWaiting, HowClose, InterestHome, LoanToday, NotPaying, RateDays, SpanDays,
+	account_today, can_add, interest_home, overview, rate_days, span_days,
+};
+pub use rates::{
+	RateAnswer, RateEntry, answer_rate, check_due, confirm_rate, delete_rate, replace_rate,
+	set_rate,
+};
+pub use savings::{
+	SavingsForm, SavingsSettings, always_add, interest_category, save_savings, savings_form,
+};
 pub(crate) use savings::{booked_rows, moved_on_budget};
 pub use spans::{
-	Removed, SpanChange, SpanEntry, just_this_once, move_to_principal, set_span, still_paying,
+	Removed, RemovedPayment, SpanChange, SpanEntry, just_this_once, move_to_principal, set_span,
+	still_paying,
 };
 
 fn invalid(text: impl Into<String>) -> CoreError {

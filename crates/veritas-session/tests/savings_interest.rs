@@ -111,10 +111,10 @@ fn run(book: &mut Book, today: &str) -> usize {
 	book.today = day(today);
 	let daily = interest::daily(book.data(), book.today, 1.0).unwrap();
 	book.found(|_| daily.held.clone());
-	if daily.added > 0 {
+	if !daily.added.is_empty() {
 		book.act(|_, _, _| Ok(daily.booked.clone())).unwrap();
 	}
-	daily.added
+	daily.added.len()
 }
 
 fn interest_rows(book: &Book) -> Vec<(String, i64)> {

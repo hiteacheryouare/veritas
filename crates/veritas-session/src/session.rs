@@ -823,16 +823,20 @@ impl<B: Backend> Session<B> {
 
 	/// The daily interest run (INT-6.1), after the bills. Its periods are
 	/// written as waiting first, outside undo, so undoing what it added leaves
-	/// them waiting (INT-6.9). Gives how many it added, as one undo step.
-	pub fn run_interest(&mut self, today: CivilDate) -> Result<(ChangeSet, usize), CoreError> {
+	/// them waiting (INT-6.9). Gives the last day of each it added, all of them
+	/// one undo step.
+	pub fn run_interest(
+		&mut self,
+		today: CivilDate,
+	) -> Result<(ChangeSet, Vec<CivilDate>), CoreError> {
 		self.poll();
 		if self.read_only().is_some() {
-			return Ok((ChangeSet::default(), 0));
+			return Ok((ChangeSet::default(), Vec::new()));
 		}
 		let now_ms = self.now().timestamp_millis() as f64;
 		let run = crate::interest::daily(self.data()?, today, now_ms)?;
 		if run.held.is_empty() {
-			return Ok((ChangeSet::default(), 0));
+			return Ok((ChangeSet::default(), Vec::new()));
 		}
 		let held = run.held;
 		let mut changed = self.perform_as(
@@ -840,7 +844,7 @@ impl<B: Backend> Session<B> {
 			Undo::Outside,
 			Vec::new(),
 		)?;
-		if run.added > 0 {
+		if !run.added.is_empty() {
 			let added = self.perform(&PlannedRows {
 				name: UndoName::AddInterest,
 				rows: run.booked,

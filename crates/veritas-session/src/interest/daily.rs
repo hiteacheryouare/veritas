@@ -10,8 +10,8 @@ use super::put_period;
 pub struct Daily {
 	pub held: Vec<Row>,
 	pub booked: Vec<Row>,
-	/// How many periods it adds.
-	pub added: usize,
+	/// The last day of each period it adds.
+	pub added: Vec<CivilDate>,
 }
 
 /// Every period that ended and can be booked without asking: a loan's while
@@ -46,7 +46,7 @@ pub fn daily(data: &BudgetData, today: CivilDate, now_ms: f64) -> Result<Daily, 
 			if books {
 				let rows = booked(data, &entry, ours(&entry), now_ms)?;
 				push_once(&mut run.booked, rows, &mut payee_made);
-				run.added += 1;
+				run.added.push(entry.end);
 			}
 		}
 	}

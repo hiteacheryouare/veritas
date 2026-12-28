@@ -161,6 +161,19 @@ pub fn set_loan_terms(
 	}
 	let terms = checked_terms(terms)?;
 	let in_effect = data.rate_entry_on(account, today);
+	if data.tracked_interest(account).is_some() {
+		let details = crate::interest::loan_form(data, account, today)?.details;
+		let same = terms.rate_e8 == in_effect.map(|rate| rate.rate_e8);
+		let details = crate::interest::LoanDetails {
+			rate_e8: if same { details.rate_e8 } else { terms.rate_e8 },
+			payment: terms.payment,
+			payment_day: terms.payment_day,
+			lender: terms.lender,
+			..details
+		};
+		return crate::interest::save_loan(data, account, &details, today)
+			.map(|change| change.rows);
+	}
 	let from = in_effect.and_then(|rate| rate.from);
 	let mut rows = Vec::new();
 	if terms.rate_e8 != in_effect.map(|rate| rate.rate_e8) {
@@ -686,12 +699,18 @@ fn written(
 ) -> Result<(Vec<Row>, TransactionId), CoreError> {
 	let principal = draft.parts.principal()?;
 	if principal.is_negative() {
+		let short = currency_text(
+			shortfall_shown(principal.checked_neg()?, data)?,
+			&data.format,
+		);
+		// A tracked loan's next payment asks for what this one leaves.
+		let instead = if data.tracked_interest(&draft.loan).is_some() {
+			""
+		} else {
+			" Record unpaid interest as an adjustment on the loan instead."
+		};
 		return Err(CoreError::Invalid(format!(
-			"This payment is {} less than its interest, escrow and fees. Record unpaid interest as an adjustment on the loan instead.",
-			currency_text(
-				shortfall_shown(principal.checked_neg()?, data)?,
-				&data.format
-			)
+			"This payment is {short} less than its interest, escrow and fees.{instead}"
 		)));
 	}
 	if draft.parts.total == Money::ZERO {

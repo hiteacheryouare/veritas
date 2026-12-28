@@ -867,6 +867,25 @@ fn interest_goes_to_actual_and_comes_back() {
 	assert_eq!(interest::lost_loan_interest(&now).len(), 0);
 	let again = exported(&root, &mut back, "after-the-edit.zip");
 	assert_eq!(*imported(&root, &again, "last").data().unwrap(), now);
+
+	let moved = in_actual(
+		&root,
+		&zip,
+		json!([
+			{"op": "updateTransaction", "id": "added-9", "fields": {"date": "2026-10-02"}},
+		]),
+	)
+	.unwrap();
+	let back = imported(&root, &moved, "moved");
+	let now = back.data().unwrap();
+	assert_eq!(
+		now.transactions[&TransactionId::new("added-9")].date,
+		day(2026, 10, 2)
+	);
+	let period = &now.interest_periods[&(loan, day(2026, 9, 30))];
+	assert_eq!(period.status, PeriodStatus::Booked);
+	assert_eq!(period.computed, None, "a date the person chose is theirs");
+	assert_eq!(now.estimated_interest().len(), 1);
 }
 
 #[test]
