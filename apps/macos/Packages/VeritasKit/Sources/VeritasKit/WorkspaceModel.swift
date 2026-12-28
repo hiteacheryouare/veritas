@@ -2345,6 +2345,11 @@ public final class WorkspaceModel {
 			await cardSecrets.refresh()
 			guard self.session === session else { return }
 			apply(overview)
+			// What held the reload can close while the lines above wait, and it saw the overview before this one.
+			if overview.reloadNeeded, !holdsReload {
+				await Self.$insideRefresh.withValue(true) { await reloadChangedDocument() }
+				return
+			}
 			if let notice = overview.documentNotice { await session.noticeShown(notice) }
 			// Solved, so the next one is news even when it reads the same. Until it has been
 			// tried since opening, no problem says nothing.

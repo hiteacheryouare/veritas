@@ -502,7 +502,6 @@ public actor DocumentSaver {
 			return outcome
 		} catch {
 			if tries > 1, movedAway(from: url) || deletedDuringTheSwap(error, at: url) {
-				clearPending()
 				return await saveAlone(tries: tries - 1)
 			}
 			let name = DocumentNames.name(of: url)
@@ -564,11 +563,12 @@ public actor DocumentSaver {
 					}
 					return
 				}
-				guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), onDisk.generation == expected else {
-					// Moved or deleted while it was being read, it can look like a damaged file.
-					if !files.exists(url) { throw CocoaError.nothing(at: url) }
-					throw ChangedOnDisk()
-				}
+				let read = Result { try files.uncoordinatedHeader(at: writable) }
+				if case .success(.valid(let onDisk)) = read, onDisk.generation == expected { return }
+				// Moved or deleted while it was being read, it can look like a damaged file.
+				if !files.exists(url) { throw CocoaError.nothing(at: url) }
+				_ = try read.get()
+				throw ChangedOnDisk()
 			}
 		} catch where error is ChangedOnDisk || (expected != nil && (error as? CocoaError)?.code == .fileWriteFileExists) {
 			// A file that arrived after the check is refused by the move.

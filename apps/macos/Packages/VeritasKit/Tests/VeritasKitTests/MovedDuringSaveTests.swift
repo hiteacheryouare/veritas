@@ -461,6 +461,26 @@ struct MovedDuringSaveTests {
 		await session.close()
 	}
 
+	@Test func aFileDeletedBeforeTheSaveCanReadItIsWrittenAgain() async throws {
+		defer { cleanUp() }
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		files.checking = { [files, old] _ in
+			files.checking = nil
+			try FileManager.default.removeItem(at: old)
+			return nil
+		}
+
+		let outcome = try await save(session)
+		guard case .saved = outcome else {
+			Issue.record("the save lands: \(String(describing: outcome))")
+			return
+		}
+
+		#expect(try await accounts(in: old).contains("Rainy day"))
+		await session.close()
+	}
+
 	@Test func aSwapThatLandsButReportsAnErrorIsStillFollowed() async throws {
 		defer { cleanUp() }
 		let moved = elsewhere.appending(path: "Our money.veritas")
@@ -526,6 +546,29 @@ struct MovedDuringSaveTests {
 
 		#expect(try budgetFiles() == ["Our money.veritas"])
 		#expect(Set(try await accounts(in: moved)).isSuperset(of: ["Rainy day", "Holiday"]))
+		await session.close()
+	}
+
+	@Test func ourOwnSaveMovedAsItFailsToBeRecordedIsntCalledAConflict() async throws {
+		defer { cleanUp() }
+		let moved = elsewhere.appending(path: "Our money.veritas")
+		let (session, copy, saver) = try await saverOverABudget()
+		try await add("Rainy day", to: session)
+		copy.recording.set { [old] in
+			copy.recording.set(nil)
+			try FileManager.default.moveItem(at: old, to: moved)
+			throw DocumentError.io("not recorded")
+		}
+
+		let outcome = await saver.save()
+		guard case .saved = outcome else {
+			Issue.record("the save lands: \(outcome)")
+			return
+		}
+
+		#expect(await saver.notice == nil)
+		#expect(try budgetFiles() == ["Our money.veritas"])
+		#expect(try await accounts(in: moved).contains("Rainy day"))
 		await session.close()
 	}
 

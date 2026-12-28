@@ -2441,6 +2441,49 @@ struct DocumentConflictTests {
 		await model.closeBudget()
 	}
 
+	enum Holding: CaseIterable, Sendable {
+		case dialog, packetSheet
+	}
+
+	/// What held it closes after the refresh has looked for it, just before the window learns there's something to load.
+	@MainActor
+	@Test(arguments: Holding.allCases)
+	func aReloadHeldForSomethingThatClosesDuringTheRefreshStillRuns(holding: Holding) async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		let hold: @MainActor @Sendable (Bool) -> Void = { holds in
+			switch holding {
+			case .dialog: model.isTakeoverShown = holds
+			case .packetSheet: model.isPacketSheetOpen = holds
+			}
+		}
+		hold(true)
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		try #require(model.session === session && model.overview?.reloadNeeded == false)
+		withObservationTracking { _ = model.overview } onChange: {
+			MainActor.assumeIsolated {
+				hold(false)
+				if holding == .packetSheet { Task { await model.editingEnded() } }
+			}
+		}
+
+		await model.refresh()
+
+		#expect(!model.holdsReload)
+		await model.reloadSettled()
+		let reloaded = try #require(model.session)
+		#expect(reloaded !== session, "the other Mac's change shows without anything else happening")
+		#expect(try await accounts(reloaded).contains("From the other Mac"))
+		await model.closeBudget()
+	}
+
 	@MainActor
 	@Test func aReloadHeldForASheetRunsOnceItClosesWithNothingTyped() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
