@@ -39,6 +39,7 @@ pub fn interest_rows(
 		known_balance: Some((day(2, 1), cents(1_000_000))),
 		earlier_balance: Some((day(1, 1), cents(990_000))),
 		last_paid: None,
+		first_due: None,
 		left_unpaid: None,
 	};
 	let borrowed = AccountInterest {
@@ -57,6 +58,7 @@ pub fn interest_rows(
 		known_balance: None,
 		earlier_balance: None,
 		last_paid: Some(day(1, 1)),
+		first_due: Some(day(2, 1)),
 		left_unpaid: Some((day(4, 10), cents(1_250))),
 		..settings.clone()
 	};

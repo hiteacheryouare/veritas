@@ -222,12 +222,21 @@ pub(super) fn moved_start(
 	if old.is_some_and(|old| old.from == from) {
 		return Ok(None);
 	}
-	let starting = |accrue_from, last_paid| AccountInterest {
-		accrue_from,
-		periods_from: accrue_from,
-		last_paid,
-		unpaid_at_start: settings.unpaid_at_start.filter(|_| last_paid.is_none()),
-		..settings.clone()
+	let after_payment = |paid: Option<CivilDate>, to: CivilDate| {
+		let accrue_from = match paid {
+			Some(paid) if settings.loan_method() == Some(LoanMethod::Monthly) => {
+				facts.uncovered_from(paid, settings.interest_day)?
+			}
+			Some(paid) => paid,
+			None => to,
+		};
+		Ok(Some(AccountInterest {
+			accrue_from,
+			periods_from: accrue_from,
+			last_paid: paid,
+			first_due: None,
+			..settings.clone()
+		}))
 	};
 	let Some(last) = settings.last_paid else {
 		let to = if old.is_some_and(|old| old.from == start) {
@@ -237,26 +246,20 @@ pub(super) fn moved_start(
 		} else {
 			from.min(start)
 		};
-		return Ok((to != start).then(|| starting(to, None)));
+		if to == start {
+			return Ok(None);
+		}
+		let paid = facts.paid_by(day_before(to)?);
+		return after_payment(paid.filter(|paid| *paid >= start), to);
 	};
-	if from >= start || last < from {
+	// What the person said was unpaid then has every day before it.
+	if from >= start || last < from || settings.unpaid_at_start.is_some() {
 		return Ok(None);
 	}
 	if facts.paid_by(last) != Some(last) {
-		return Err(invalid(words::INTEREST_PAID_INSIDE));
+		return Err(invalid(words::LAST_PAYMENT_INSIDE));
 	}
-	let before = facts.paid_by(day_before(from)?);
-	let to = match before {
-		Some(paid) if settings.loan_method() == Some(LoanMethod::Monthly) => {
-			facts.uncovered_from(paid, settings.interest_day)?
-		}
-		Some(paid) => paid,
-		None => from,
-	};
-	Ok(Some(AccountInterest {
-		unpaid_at_start: None,
-		..starting(to, before)
-	}))
+	after_payment(facts.paid_by(day_before(from)?), from)
 }
 
 fn check_span(

@@ -2313,6 +2313,16 @@
                     "type": "null"
                   }
                 ]
+              },
+              "first_due_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -2332,7 +2342,8 @@
               "earlier_balance_on",
               "left_unpaid",
               "left_unpaid_on",
-              "last_paid_on"
+              "last_paid_on",
+              "first_due_on"
             ],
             "additionalProperties": false
           }

@@ -2374,6 +2374,7 @@ pub(crate) const ACCOUNT_INTEREST: Table = Table {
 		"left_unpaid",
 		"left_unpaid_on",
 		"last_paid_on",
+		"first_due_on",
 	],
 };
 
@@ -2416,6 +2417,7 @@ pub(crate) fn put_account_interest(
 			left,
 			left_on,
 			row.last_paid.map(codec::date),
+			row.first_due.map(codec::date),
 		],
 	)
 }
@@ -2460,6 +2462,7 @@ fn read_account_interest(
 			known_balance: balance(15)?,
 			earlier_balance: balance(17)?,
 			last_paid: day(21)?,
+			first_due: day(22)?,
 			left_unpaid: balance(19)?,
 		};
 		if let Some(problem) = settings.problem() {

@@ -739,6 +739,7 @@ fn settings(
 		known_balance: None,
 		earlier_balance: None,
 		last_paid: None,
+		first_due: None,
 		left_unpaid: None,
 	});
 	let mut after = AccountInterest {
@@ -754,6 +755,11 @@ fn settings(
 	if old.is_none() || new_dates(before, wanted) {
 		after.last_paid = paid_before(current, wanted)?;
 		after.accrue_from = starts(current, wanted, after.last_paid, day)?;
+		after.first_due = (after.last_paid.is_none()
+			&& wanted.method == LoanMethod::Monthly
+			&& matches!(wanted.paying, Paying::Yes { .. }))
+		.then(|| interest_day_from(after.accrue_from, day))
+		.transpose()?;
 		after.unpaid_at_start = unpaid;
 		after.left_unpaid = None;
 	} else {
@@ -787,11 +793,16 @@ fn first_due(settings: &AccountInterest) -> Result<CivilDate, CoreError> {
 }
 
 /// The last payment its interest is counted from. One inside a stretch it
-/// isn't being paid in covers no interest.
+/// isn't being paid in covers no interest, unless the person says what was
+/// unpaid then.
 fn paid_before(current: &Current, wanted: &LoanDetails) -> Result<Option<CivilDate>, CoreError> {
 	let paid = wanted.last_payment;
 	match wanted.paying {
-		Paying::No { since, .. } if paid >= Some(since) && paid == current.facts.last_paid() => {
+		Paying::No { since, .. }
+			if paid >= Some(since)
+				&& paid == current.facts.last_paid()
+				&& wanted.unpaid.is_none() =>
+		{
 			Ok(current.facts.paid_by(day_before(since)?))
 		}
 		_ => Ok(paid),
@@ -850,12 +861,21 @@ fn built_from(
 		};
 	}
 	let mut spans = current.data.spans_of(current.account);
-	let in_stretch = spans.any(|span| span.from == start)
-		|| matches!(wanted.paying, Paying::No { since, .. } if since == start);
-	match was.loan_method() {
-		_ if !monthly || in_stretch => Ok(start),
-		Some(LoanMethod::Monthly) => due_on(first_due(was)?, day),
+	let in_stretch = was.first_due.is_none()
+		&& (spans.any(|span| span.from == start)
+			|| matches!(wanted.paying, Paying::No { since, .. } if since == start));
+	let was_monthly = was.loan_method() == Some(LoanMethod::Monthly);
+	if in_stretch || !monthly && !was_monthly {
+		return Ok(start);
+	}
+	let lent = current.facts.opened().unwrap_or(start);
+	match was.first_due {
+		_ if !monthly => Ok(lent),
+		Some(due) => {
+			let month = CivilDate::new(due.year(), due.month(), 1)?;
+			due_on(interest_day_from(month, day)?, day)
+		}
 		// The day it was lent isn't due yet.
-		_ => day_after(interest_day_until(start, day)?),
+		None => day_after(interest_day_until(lent, day)?),
 	}
 }

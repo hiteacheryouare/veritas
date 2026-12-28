@@ -230,6 +230,8 @@ pub struct AccountInterest {
 	pub earlier_balance: Option<(CivilDate, Money)>,
 	/// The last payment before `accrue_from`. `None` for a loan never paid.
 	pub last_paid: Option<CivilDate>,
+	/// The first due date a monthly loan never paid was set up with.
+	pub first_due: Option<CivilDate>,
 	/// What the payments through a day left unpaid, by the person's count.
 	pub left_unpaid: Option<(CivilDate, Money)>,
 }

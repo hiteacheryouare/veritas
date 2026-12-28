@@ -96,6 +96,7 @@ fn lend(data: &mut BudgetData, loan: &str, owed: i64, method: LoanMethod, from: 
 			known_balance: None,
 			earlier_balance: None,
 			last_paid: None,
+			first_due: None,
 			left_unpaid: None,
 		},
 	);

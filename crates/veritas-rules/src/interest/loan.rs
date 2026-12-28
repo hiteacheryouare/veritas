@@ -343,6 +343,13 @@ impl LoanInterest {
 		closed: CivilDate,
 		left: Option<(CivilDate, Money)>,
 	) -> Result<Walk<'_>, CoreError> {
+		// It goes with the payment it was about.
+		let paid = |day: CivilDate| self.payments.iter().any(|paid| paid.on == day);
+		let (before, mut left) = match left.filter(|(day, _)| paid(*day)) {
+			Some((day, amount)) if day < self.accrue_from => (Some(amount), None),
+			left => (None, left),
+		};
+		let unpaid_at_start = before.unwrap_or(self.unpaid_at_start);
 		let capitalizes: BTreeSet<CivilDate> = self
 			.spans
 			.iter()
@@ -357,19 +364,18 @@ impl LoanInterest {
 				LoanMethod::Monthly => Covered::Months {
 					next: interest_day_from(self.accrue_from, self.day)?,
 					taken: Money::ZERO,
-					owing: self.unpaid_at_start,
+					owing: unpaid_at_start,
 					after: None,
 				},
 				LoanMethod::Daily365 | LoanMethod::Daily36525 => Covered::Days {
 					from: self.accrue_from,
-					carried: self.unpaid_at_start,
+					carried: unpaid_at_start,
 				},
 			},
 			paid: BTreeSet::new(),
 			tiles: Vec::new(),
 		};
 		let mut periods = self.periods_before(closed)?.into_iter().peekable();
-		let mut left = left.filter(|(day, _)| *day >= self.accrue_from);
 		for payment in self.payments_through(on) {
 			if let Some((day, amount)) = left.take_if(|(day, _)| *day < payment.on) {
 				while let Some(period) = periods.next_if(|(_, end, _)| *end <= day) {

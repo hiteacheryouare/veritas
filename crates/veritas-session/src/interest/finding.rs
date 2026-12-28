@@ -204,6 +204,7 @@ pub(super) fn unset(
 		known_balance: None,
 		earlier_balance: None,
 		last_paid: None,
+		first_due: None,
 		left_unpaid: None,
 	}
 }

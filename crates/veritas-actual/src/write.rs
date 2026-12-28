@@ -387,6 +387,7 @@ fn account_interest_columns(row: &AccountInterest) -> Columns {
 		("left_unpaid", money(left)),
 		("left_unpaid_on", date(left_on)),
 		("last_paid_on", date(row.last_paid)),
+		("first_due_on", date(row.first_due)),
 	]
 }
 
