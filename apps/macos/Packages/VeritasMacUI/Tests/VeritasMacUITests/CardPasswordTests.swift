@@ -44,7 +44,7 @@ struct CardPasswordTests {
 			#expect(await window.until { secrets.problem?.text == WalletFormWords.tooShort })
 			await window.settle(0.3)
 			try await window.type(Self.password)
-			#expect(try fields(in: window).first?.stringValue == Self.password, "the refused password was selected, so typing replaced it")
+			#expect(fields(in: window).first?.stringValue == Self.password, "the refused password was selected, so typing replaced it")
 			try await fill(window, Self.password, "paper lantern owl")
 			await window.press(.return)
 			#expect(secrets.dialog == .set && !secrets.isWorking, "two passwords that differ aren't tried")
@@ -198,20 +198,19 @@ struct CardPasswordTests {
 		#expect(pasteboard.string(forType: .string) == "a shopping list")
 	}
 
-	private func fields(in window: TakeoverWindow) throws -> [NSSecureTextField] {
-		func all(_ view: NSView) -> [NSSecureTextField] { (view as? NSSecureTextField).map { [$0] } ?? view.subviews.flatMap(all) }
-		let found = all(window.host).sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
-		try #require(!found.isEmpty)
-		return found
+	/// None until the password sheet is drawn, which comes after `secrets.dialog` says it's open.
+	private func fields(in window: TakeoverWindow) -> [NSSecureTextField] {
+		TakeoverWindow.views(in: window.host, of: NSSecureTextField.self).sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
 	}
 
 	private func fill(_ window: TakeoverWindow, _ texts: String...) async throws {
-		try #require(await window.until { (try? fields(in: window).count) == texts.count })
 		for (index, text) in texts.enumerated() {
-			let field = try fields(in: window)[index]
-			#expect(window.window.makeFirstResponder(field))
-			field.selectText(nil)
-			try await window.type(text)
+			try #require(await window.until { fields(in: window).count == texts.count })
+			let field = fields(in: window)[index]
+			try #require(await window.until { field.currentEditor() != nil || window.window.makeFirstResponder(field) && field.currentEditor() != nil })
+			let editor = try #require(field.currentEditor() as? NSTextView)
+			editor.insertText(text, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+			await window.settle()
 		}
 	}
 }
