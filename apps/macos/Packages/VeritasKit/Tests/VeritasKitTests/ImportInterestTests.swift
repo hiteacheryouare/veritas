@@ -39,6 +39,11 @@ struct ImportInterestTests {
 		#expect(!estimated.addsInterest && !estimated.adds(.asInterest), "it replaces a row rather than adding one")
 	}
 
+	@Test func oneLostRowIsSaidAsOne() {
+		#expect(InterestWords.lost(1) == "1 row looks like interest we added to a loan, but Net Profit isn't counting it.")
+		#expect(InterestWords.lost(4) == "4 rows look like interest we added to a loan, but Net Profit isn't counting them.")
+	}
+
 	@Test func theReviewSaysHowManyEstimatesItReplaces() {
 		#expect(ImportWords.summary(adding: 2, linking: 0, interest: 1) == "Adds 2 transactions and replaces 1 interest estimate with your bank's figure.")
 		#expect(ImportWords.summary(adding: 1, linking: 1, interest: 2) == "Adds 1 transaction, links 1 to a transaction you entered and replaces 2 interest estimates with your bank's figures.")

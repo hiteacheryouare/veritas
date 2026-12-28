@@ -157,6 +157,7 @@ struct InterestRatesSheet: View {
 	@Environment(\.dismissTakeover) private var dismiss
 
 	private var words: InterestWords { model.words }
+	private func current(of found: InterestRates) -> InterestRate? { found.rates.first { $0.from ?? "" <= WorkspaceModel.today() } }
 
 	var body: some View {
 		TakeoverDialog(InterestWords.ratesTitle) {
@@ -166,7 +167,7 @@ struct InterestRatesSheet: View {
 						GroupedRows {
 							Divided {
 								ForEach(found.rates, id: \.from) { rate in
-									row(rate, caption: rate.from == found.rates.first?.from ? found.lastChecked.map(words.lastChecked) : nil)
+									row(rate, caption: rate == current(of: found) ? found.lastChecked.map(words.lastChecked) : nil)
 								}
 							}
 						}

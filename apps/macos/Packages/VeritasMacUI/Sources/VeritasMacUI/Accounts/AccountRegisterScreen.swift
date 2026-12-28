@@ -39,7 +39,6 @@ struct AccountRegisterScreen: View {
 	@State private var deletingValue: (value: AssetValue, words: AssetValueDelete)?
 	@State private var interest: AccountInterestModel
 	@State private var interestSheet: InterestSheet?
-	@FocusState private var isTableFocused: Bool
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -219,7 +218,7 @@ struct AccountRegisterScreen: View {
 					showRates: { interestSheet = .rates(interest.rates(named: name ?? "")) }, addRate: openInterestSettings, moveOffBudget: moveOffBudget
 				)
 				if reconcile == nil {
-					AccountNeedsYou(model: interest, open: open) { isTableFocused = true }
+					AccountNeedsYou(model: interest, open: open) { workspace.focusRequest += 1 }
 				}
 				if values.status?.eligible == true {
 					ValueStrip(model: values) { isShowingValueHistory = true }
@@ -249,7 +248,6 @@ struct AccountRegisterScreen: View {
 					deleting = rows
 				}
 			}
-			.focused($isTableFocused)
 			.overlay {
 				if !register.hasLoaded {
 					ScreenState(kind: .loading)

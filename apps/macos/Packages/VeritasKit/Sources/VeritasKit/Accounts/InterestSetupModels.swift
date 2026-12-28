@@ -171,8 +171,9 @@ public final class LoanDetailsModel: Identifiable {
 
 	/// It wasn't being paid until now.
 	public var isStartingToPay: Bool { form != nil && isPaying && !openedPaying }
-	/// A monthly loan with no payment in its register.
-	public var isUnpaidYet: Bool { form?.details.firstDue != nil && lastPayment == nil && method == .monthly }
+	/// A monthly loan with no payment yet.
+	public var asksFirstDue: Bool { isPaying && form?.hasPayment == false && lastPayment == nil && method == .monthly }
+	public var firstDueShown: Date { firstDue ?? latest }
 	public var showsBill: Bool {
 		guard let bill = form?.bill else { return false }
 		return isPaying ? isStartingToPay && bill.isPaused : !bill.isPaused && openedPaying
@@ -255,14 +256,11 @@ public final class LoanDetailsModel: Identifiable {
 
 	/// The one line under the card.
 	public var note: String? {
-		if isStartingToPay {
-			let removes = preview?.removes.flatMap { removed in
-				[words.removes(removed, also: false), words.unsplit(removed)].compactMap(\.self).joined(separator: " ")
-			}
-			let lines = [preview?.addsThrough.map(words.addsThrough), removes?.isEmpty == false ? removes : nil].compactMap(\.self)
-			return lines.isEmpty ? nil : lines.joined(separator: " ")
-		}
-		return !isPaying && isBuilding ? InterestWords.addsEachMonth : nil
+		let removed = preview?.removes
+		let removes = [removed.flatMap { words.removes($0, also: false) }, removed.flatMap(words.unsplit)].compactMap(\.self)
+		var lines = isStartingToPay ? [preview?.addsThrough.map(words.addsThrough)].compactMap(\.self) + removes : removes
+		if !isPaying, isBuilding { lines.append(InterestWords.addsInterest(method, still: !removes.isEmpty)) }
+		return lines.isEmpty ? nil : lines.joined(separator: " ")
 	}
 
 	private func details(reporting: Bool) async -> LoanDetails? {
@@ -309,7 +307,7 @@ public final class LoanDetailsModel: Identifiable {
 		details.method = method
 		details.checkMonths = checkMonths
 		details.lastPayment = lastPayment.map { CivilDate.text($0) }
-		details.firstDue = isUnpaidYet ? firstDue.map { CivilDate.text($0) } : nil
+		details.firstDue = asksFirstDue ? CivilDate.text(firstDueShown) : nil
 		details.bill = showsBill && switchesBill ? (isPaying ? .resume : .pause) : .leave
 		return details
 	}
@@ -353,8 +351,8 @@ public final class FindRateModel: Identifiable {
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored private let reader: any AmountReader
-	/// The person typed the interest, so what the balances say no longer fills it in.
-	@ObservationIgnored private var ownInterest = false
+	/// What we last filled the interest in with.
+	@ObservationIgnored private var filledInterest = ""
 	@ObservationIgnored private var reads = 0
 
 	public init(workspace: WorkspaceModel, accountID: String, accountName: String, isLoan: Bool, balance now: Int64, finding: InterestFinding?, needsEnvelope: Bool = false, reader: any AmountReader = CoreAmountReader()) {
@@ -388,10 +386,8 @@ public final class FindRateModel: Identifiable {
 		}
 	}
 
-	public func typeInterest(_ text: String) {
-		ownInterest = !text.trimmingCharacters(in: .whitespaces).isEmpty
-		interest.type(text)
-	}
+	/// The person typed the interest, so what the balances say no longer fills it in.
+	private var ownInterest: Bool { !interest.text.trimmingCharacters(in: .whitespaces).isEmpty && interest.text != filledInterest }
 
 	/// Fills in what the register doesn't explain, as the balance is typed.
 	public func fillInterest() async {
@@ -403,7 +399,8 @@ public final class FindRateModel: Identifiable {
 		let id = accountID, today = WorkspaceModel.today()
 		let found = await workspace.attempt { try await $0.findInterestRate(id, reading: reading, today: today) }
 		guard mine == reads, !ownInterest, !Task.isCancelled, case .success(let answer)? = found else { return }
-		interest.type(answer.interest.map { reader.editText($0, style: workspace.numberStyle) } ?? "")
+		filledInterest = answer.interest.map { reader.editText($0, style: workspace.numberStyle) } ?? ""
+		interest.type(filledInterest)
 	}
 
 	public func start() async -> Bool {

@@ -31,6 +31,8 @@ struct NeedsRow<Actions: View>: View {
 	var spoken: String?
 	var problem: String?
 	var insets = true
+	/// The answers VoiceOver offers on the row itself.
+	var spokenActions: AnyView?
 	@ViewBuilder let actions: Actions
 
 	var body: some View {
@@ -58,6 +60,7 @@ struct NeedsRow<Actions: View>: View {
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel([spoken ?? [title, line].filter { !$0.isEmpty }.joined(separator: ", "), problem].compactMap(\.self).joined(separator: ", "))
 			.accessibilityIdentifier("\(identifier).facts")
+			.accessibilityActions { spokenActions }
 			HStack(spacing: Spacing.s1) { actions }
 				.buttonStyle(.ghost)
 				.controlSize(.small)
@@ -85,11 +88,14 @@ struct InterestEntryRow: View {
 	var earlier: InterestEntry?
 	let answers: InterestAnswers
 	var place = Place.page
-	/// The row's Add has the keys.
+	/// The row's Add is the entry's own ID, and its other buttons are named after it.
 	var focus: FocusState<String?>.Binding?
+	/// Its account already adds interest by itself.
+	var addsItself = false
 	/// The strip's Cancel stands in place of ⋯.
 	var cancel: (() -> Void)?
-	var answered: () -> Void = {}
+	/// Whether it was answered from the keyboard.
+	var answered: (Bool) -> Void = { _ in }
 	@State private var isEditing = false
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -107,7 +113,9 @@ struct InterestEntryRow: View {
 
 	private var line: String {
 		guard case .accounts(_, _, let count, _) = place else { return words.line(entry) }
-		return entry.candidate == nil ? InterestWords.first(entry, of: count) : words.title(entry)
+		if entry.candidate != nil { return "\(words.title(entry)) \(words.line(entry))" }
+		let first = InterestWords.first(entry, of: count)
+		return entry.reconciledPast == nil && entry.noRate == nil ? first : "\(first). \(words.line(entry))"
 	}
 
 	private var spoken: String {
@@ -118,7 +126,8 @@ struct InterestEntryRow: View {
 	var body: some View {
 		NeedsRow(
 			title: title, line: line, identifier: id, tile: tile, amount: answers.workspace.format.amount(entry.amount),
-			spoken: spoken, problem: isOldest && !isEditing ? answers.problems[entry.accountId] : nil, insets: cancel == nil
+			spoken: spoken, problem: isOldest && !isEditing ? answers.problems[entry.accountId] : nil, insets: cancel == nil,
+			spokenActions: isOldest && answers.canAnswer && entry.candidate == nil ? AnyView(spokenActions) : nil
 		) {
 			if isOldest {
 				Group {
@@ -134,14 +143,13 @@ struct InterestEntryRow: View {
 					.labelStyle(.iconOnly)
 			}
 		}
-		.accessibilityActions {
-			if isOldest, answers.canAnswer, entry.candidate == nil {
-				Button(InterestWords.add, action: add)
-				Button(InterestWords.skip, action: skip)
-				Button(InterestWords.edit) { isEditing = true }
-				if offersAlways { Button(InterestWords.alwaysAdd, action: always) }
-			}
-		}
+	}
+
+	@ViewBuilder private var spokenActions: some View {
+		Button(InterestWords.add, action: add)
+		Button(InterestWords.skip, action: skip)
+		Button(InterestWords.edit) { isEditing = true }
+		if offersAlways { Button(InterestWords.alwaysAdd, action: always) }
 	}
 
 	private var tile: AnyView? {
@@ -149,7 +157,7 @@ struct InterestEntryRow: View {
 	}
 
 	private var offersAlways: Bool {
-		guard isOldest, !entry.isLoan else { return false }
+		guard isOldest, !entry.isLoan, !addsItself else { return false }
 		switch place {
 		case .page, .accounts: return true
 		case .reconciling, .closing: return false
@@ -173,8 +181,10 @@ struct InterestEntryRow: View {
 
 	@ViewBuilder private var plain: some View {
 		Button(InterestWords.skip, action: skip)
+			.takesKeys(focus, as: "\(entry.id).skip")
 			.accessibilityIdentifier("\(id).skip")
 		Button(InterestWords.edit) { isEditing = true }
+			.takesKeys(focus, as: "\(entry.id).edit")
 			.accessibilityIdentifier("\(id).edit")
 			.veritasPopover(isPresented: $isEditing, arrowEdge: .bottom) {
 				InterestAmountPopover(entry: entry, answers: answers, close: { isEditing = false }, added: said)
@@ -185,12 +195,14 @@ struct InterestEntryRow: View {
 	@ViewBuilder private var candidate: some View {
 		addButton(words.noAdd(entry))
 		Button(InterestWords.thatsIt) { answer { await answers.confirm(entry) } }
+			.takesKeys(focus, as: "\(entry.id).confirm")
 			.accessibilityIdentifier("\(id).confirm")
 	}
 
-	@ViewBuilder private func addButton(_ title: String) -> some View {
-		let button = Button(title, action: add).accessibilityIdentifier("\(id).add")
-		if let focus { button.focused(focus, equals: entry.id) } else { button }
+	private func addButton(_ title: String) -> some View {
+		Button(title, action: add)
+			.takesKeys(focus, as: entry.id)
+			.accessibilityIdentifier("\(id).add")
 	}
 
 	private func add() {
@@ -208,13 +220,21 @@ struct InterestEntryRow: View {
 		toasts?.offerUndo(added, in: answers.workspace)
 		if isEditing {
 			isEditing = false
-			answered()
+			answered(true)
 		}
 	}
 
 	private func answer(_ run: @escaping () async -> Bool) {
 		guard answers.canAnswer, !NSEvent.isRepeatClick() else { return }
-		Task { if await run() { answered() } }
+		// The buttons dim while it is recorded, which takes the keys from them.
+		let hadKeys = focus?.wrappedValue != nil
+		Task { if await run() { answered(hadKeys) } }
+	}
+}
+
+extension View {
+	@ViewBuilder func takesKeys(_ focus: FocusState<String?>.Binding?, as value: String) -> some View {
+		if let focus { focused(focus, equals: value) } else { self }
 	}
 }
 

@@ -57,6 +57,21 @@ public final class AccountsModel {
 		loans = found
 	}
 
+	/// Open accounts with an interest rate that aren't loans, by ID.
+	public private(set) var savingsInterest: [String: SavingsInterest] = [:]
+
+	public func loadSavingsInterest() async {
+		let ids = open.map(\.id).filter { loans[$0] == nil }, today = WorkspaceModel.today()
+		let found = await workspace.attempt { session in
+			var found: [String: SavingsInterest] = [:]
+			for id in ids {
+				if let form = try await session.accountInterest(id, today: today).savings, form.hasRate { found[id] = form.interest }
+			}
+			return found
+		}
+		if case .success(let found)? = found { savingsInterest = found }
+	}
+
 	public var canSetLoanTerms: Bool { workspace.canPlanTransfers }
 
 	public func loanTermsEditor(_ terms: LoanTerms? = nil) -> LoanTermsModel {

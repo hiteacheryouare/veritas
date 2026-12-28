@@ -209,6 +209,8 @@ public final class WorkspaceModel {
 	public private(set) var pendingProposalChanges = 0
 	/// The interest that waits for an answer, and the rates to check. `nil` until it has been read.
 	public private(set) var interest: InterestOverview?
+	/// The last read of it failed, so there is no list rather than an old one.
+	public private(set) var interestFailed = false
 	/// Interest the daily run added by itself, for the toast that can take it back.
 	public private(set) var interestNews: InterestNews?
 	/// Rows that look like interest we added to a loan, which a file from Actual came back without (INT-13).
@@ -2211,6 +2213,7 @@ public final class WorkspaceModel {
 		bridge = nil
 		pendingProposalChanges = 0
 		interest = nil
+		interestFailed = false
 		interestNews = nil
 		lostLoanInterest = 0
 		maintenance?.cancel()
@@ -2330,6 +2333,21 @@ public final class WorkspaceModel {
 		await task.value
 	}
 
+	private func refreshInterest(from session: any BudgetSession) async {
+		do {
+			let waiting = try await session.interestOverview(today: Self.today())
+			guard self.session === session else { return }
+			if waiting != interest { interest = waiting }
+			if interestFailed { interestFailed = false }
+		} catch FfiError.Cancelled {
+			// Closing or reopening cut it short.
+		} catch {
+			guard self.session === session else { return }
+			interest = nil
+			interestFailed = true
+		}
+	}
+
 	/// Reads the Wallet's cards again, as its page's Try Again does.
 	public func refreshCards() async {
 		guard let session else { return }
@@ -2365,8 +2383,7 @@ public final class WorkspaceModel {
 			if hasMaintained, overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
 			if !overview.isChecking, overview.snapshotProblem == nil { dismissals.restore(NoticeDismissals.snapshots) }
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
-			let waiting = try? await session.interestOverview(today: Self.today())
-			if let waiting, waiting != interest { interest = waiting }
+			await refreshInterest(from: session)
 			let lost = (try? await session.lostLoanInterest()) ?? 0
 			if lost != lostLoanInterest { lostLoanInterest = lost }
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))

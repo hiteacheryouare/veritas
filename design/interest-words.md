@@ -145,8 +145,11 @@ Every field that takes a rate.
 | Rate reminder | Check the rate |
 | Its choices | Every month, Every 3 months, Every 6 months, Once a year, Never, it's fixed |
 | Under the card, starting to pay again | We'll add interest one last time, through {date}. |
-| Under the card, not paying and interest is charged | We'll add its interest to the balance on the last day of each month. |
-| Under the card, starting to pay removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
+| Under the card, not paying and interest is charged, interest builds every day | We'll add its interest to the balance on the last day of each month. |
+| The same, interest builds by the month | We'll add its interest to the balance each month. |
+| Under the card, starting to pay, or a later Not paying since, removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
+| After it, a later Not paying since while interest is still charged, interest builds every day | We'll still add this loan's interest to the balance on the last day of each month. |
+| The same, interest builds by the month | We'll still add this loan's interest to the balance each month. |
 | Disclosure | More Options |
 | More Options | Interest builds |
 | Its choices | Every day, By the month |
@@ -470,6 +473,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Actual export, loss line | Actual doesn't show rate history or interest settings and won't add interest, but they come back when you import the file here. |
 | Actual export, estimates in the file | {n} interest entries are estimates. Check them in Actual before syncing your bank. |
 | Import of an Actual file that lost its interest records | {n} rows look like interest we added to a loan, but Net Profit isn't counting them. |
+| The same, one row | 1 row looks like interest we added to a loan, but Net Profit isn't counting it. |
 | Its button | Count in Net Profit |
 
 ## States

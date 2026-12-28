@@ -34,6 +34,7 @@ struct ReconcileBar: View {
 		Group {
 			if let interest, let entry = interest.waiting.first {
 				InterestEntryRow(entry: entry, answers: interest.answers, place: .reconciling, cancel: done)
+					.id(entry.id)
 			} else {
 				statementBalance
 			}

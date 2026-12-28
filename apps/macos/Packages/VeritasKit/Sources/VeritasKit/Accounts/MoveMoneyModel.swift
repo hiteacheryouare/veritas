@@ -334,8 +334,9 @@ public final class MoveMoneyModel: Identifiable {
 			return false
 		}
 		problem = nil
+		let shown = countedTwice
 		await refreshPreview()
-		guard canSave, self.toID == toID else { return false }
+		guard canSave, self.toID == toID, countedTwice == nil || countedTwice == shown else { return false }
 		let fromID = fromID
 		let day = TransactionEditorModel.civilDate(date)
 		let text = notes.trimmingCharacters(in: .whitespaces)

@@ -54,7 +54,7 @@ struct AccountsScreen: View {
 				}
 			}
 		} sections: {
-			AccountsNeedsYou(answers: answers, accounts: model.open) { account in
+			AccountsNeedsYou(answers: answers, accounts: model.open, adding: Set(model.savingsInterest.filter { $0.value.posting == .addIt }.keys)) { account in
 				Task { interestSheet = await InterestSheet.findRate(for: account, in: workspace) }
 			}
 			section("On budget", model.onBudget)
@@ -139,6 +139,7 @@ struct AccountsScreen: View {
 		.task(id: workspace.changeCount) {
 			await model.load()
 			await valued.load(model.offBudget.map(\.id))
+			await model.loadSavingsInterest()
 		}
 		.containerIdentifier("screen.accounts")
 	}
@@ -256,7 +257,12 @@ struct AccountsScreen: View {
 				Task { await model.requestFlip(account.id) }
 			}
 			if model.loans[account.id] != nil {
-				Button("Loan Details…") { interestSheet = .loanDetails(LoanDetailsModel(workspace: workspace, accountID: account.id, accountName: account.name)) }
+				Button(InterestWords.loanDetailsMenu) { interestSheet = .loanDetails(LoanDetailsModel(workspace: workspace, accountID: account.id, accountName: account.name)) }
+			}
+			if model.savingsInterest[account.id] != nil {
+				Button(InterestWords.settings) {
+					Task { if let sheet = await InterestSheet.settings(for: account, in: workspace) { interestSheet = sheet } }
+				}
 			}
 			if valued.canUpdate(account.id) {
 				Button("Update Value…") {
@@ -589,7 +595,8 @@ private struct WaitingFirst: View {
 
 	var body: some View {
 		GroupedRows {
-			InterestEntryRow(entry: entry, answers: answers, place: .closing) { Task { await answered() } }
+			InterestEntryRow(entry: entry, answers: answers, place: .closing, answered: { _ in Task { await answered() } })
+				.id(entry.id)
 		}
 	}
 }
@@ -625,7 +632,7 @@ struct OffBudgetFlipSheet: View {
 						.accessibilityIdentifier("flip.problem")
 				}
 			}
-			.task { if confirm.interest != nil { envelopes = await model.envelopes(income: true) } }
+			.task(id: confirm.interest != nil) { if confirm.interest != nil { envelopes = await model.envelopes(income: true) } }
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)

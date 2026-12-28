@@ -180,7 +180,10 @@ struct RealCoreInterestTests {
 				#expect(await details.save(), "\(details.problem ?? "")")
 				let stopping = try await Self.loanDetails(workspace, .notPaying)
 				#expect(!stopping.isPaying && stopping.isBuilding)
-				#expect(stopping.note == InterestWords.addsEachMonth)
+				#expect(stopping.note == "We'll add its interest to the balance on the last day of each month.")
+				stopping.method = .monthly
+				#expect(stopping.note == "We'll add its interest to the balance each month.")
+				stopping.method = .daily
 				#expect(await stopping.save(), "\(stopping.problem ?? "")")
 				let page = await Self.page(workspace, Self.loan)
 				#expect(page.isLoan && page.loan?.notPaying != nil)
@@ -191,6 +194,12 @@ struct RealCoreInterestTests {
 				_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
 				let owed = try await Self.balance(workspace, Self.loan)
 				#expect(owed < before, "the debt grew by its interest")
+				let later = try await Self.loanDetails(workspace)
+				later.notPayingSince = try #require(CivilDate.date("2027-01-01"))
+				await later.refreshPreview()
+				let removed = try #require(later.preview?.removes, "a later start takes earlier interest back")
+				#expect(later.note?.hasPrefix(try #require(later.words.removes(removed, also: false))) == true)
+				#expect(later.note?.hasSuffix("We'll still add this loan's interest to the balance on the last day of each month.") == true, "\(later.note ?? "")")
 				let rates = InterestRatesModel(workspace: workspace, accountID: Self.loan, accountName: "Loan", isLoan: true, canForgive: true)
 				await rates.load()
 				let stretch = try #require(rates.rates?.stretches.first)
@@ -203,6 +212,30 @@ struct RealCoreInterestTests {
 				await rates.confirm(removal)
 				#expect(rates.rates?.stretches.isEmpty == true)
 				#expect(try await Self.balance(workspace, Self.loan) == before)
+			}
+		}
+	}
+
+	@Test func theFirstPaymentsDateIsTheOneShown() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			try await Self.on(Self.start) {
+				let accounts = AccountsModel(workspace: workspace)
+				await accounts.load()
+				try #require(await accounts.create(name: "House", kind: .loan, startingBalance: 20_000_000))
+				let house = try #require(accounts.list?.accounts.first { $0.name == "House" })
+				let details = LoanDetailsModel(workspace: workspace, accountID: house.id, accountName: house.name)
+				await details.load()
+				details.rateText = "6"
+				details.method = .daily
+				#expect(!details.asksFirstDue)
+				details.method = .monthly
+				#expect(details.asksFirstDue)
+				details.firstDue = CivilDate.date("2027-02-01")
+				#expect(await details.save(), "\(details.problem ?? "")")
+				let again = LoanDetailsModel(workspace: workspace, accountID: house.id, accountName: house.name)
+				await again.load()
+				#expect(again.asksFirstDue && CivilDate.text(again.firstDueShown) == "2027-02-01")
 			}
 		}
 	}
@@ -262,6 +295,13 @@ struct RealCoreInterestTests {
 				#expect(found.rateE8 > 0)
 				second.changeTheNumbers()
 				#expect(second.step == .second && second.found == nil)
+				let typed = CoreAmountReader().editText(opening / 400, style: workspace.numberStyle)
+				second.interest.type(typed)
+				await second.fillInterest()
+				#expect(second.interest.text == typed, "a figure the person typed stays")
+				await second.workOut()
+				let theirs = try #require(second.found, "\(second.step) \(second.problem ?? "")")
+				#expect(theirs.rateE8 < found.rateE8, "the rate comes from their figure")
 			}
 		}
 	}

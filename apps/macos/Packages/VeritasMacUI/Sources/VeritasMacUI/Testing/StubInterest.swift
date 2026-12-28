@@ -48,7 +48,7 @@ final class StubInterest: @unchecked Sendable {
 
 	func overview(owed: Int64) throws -> InterestOverview {
 		let scene = scene
-		guard scene != .failing else { return InterestOverview(accounts: [], waiting: 0, canAdd: InterestAdded(entries: 0, months: 0, month: nil)) }
+		if scene == .failing { throw FfiError.Invalid(message: "The rate history overlaps.") }
 		let savings = try account("savings", owed: 0, isLoan: false), loan = try account("carloan", owed: owed, isLoan: true)
 		let due = scene == .balanceDue ? savings.finding?.last : nil
 		let accounts = [

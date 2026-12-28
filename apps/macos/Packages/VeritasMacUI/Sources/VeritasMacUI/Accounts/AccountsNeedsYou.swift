@@ -7,9 +7,10 @@ import VeritasKit
 struct AccountsNeedsYou: View {
 	let answers: InterestAnswers
 	let accounts: [AccountDetail]
+	/// The accounts that add interest by themselves.
+	var adding: Set<String> = []
 	let findRate: (AccountDetail) -> Void
 	@FocusState private var focused: String?
-	@State private var movesFocus = false
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var workspace: WorkspaceModel { answers.workspace }
@@ -30,13 +31,22 @@ struct AccountsNeedsYou: View {
 
 	var body: some View {
 		let asking = asking
-		if !asking.isEmpty {
+		if workspace.interestFailed {
+			GroupedRows {
+				NeedsRow(title: LoadWords.partTitle, line: LoadWords.partMessage, identifier: "accounts.interest.failed") {
+					Button(LoadWords.tryAgain) { Task { await workspace.refresh() } }
+						.accessibilityIdentifier("accounts.interest.tryAgain")
+				}
+			}
+			.motionTransition(.reveal)
+		} else if !asking.isEmpty {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				SectionHeader(BillWords.needsYou) {
 					if let all = workspace.interest?.canAdd, all.entries > 1 {
 						Button(InterestWords.addAllInterest) { addAll(all) }
 							.buttonStyle(.ghost)
 							.controlSize(.small)
+							.focused($focused, equals: "all")
 							.disabled(!answers.canAnswer)
 							.accessibilityIdentifier("accounts.addAllInterest")
 					}
@@ -53,11 +63,6 @@ struct AccountsNeedsYou: View {
 			}
 			.motion(.settle, value: asking.map(\.id))
 			.motionTransition(.reveal)
-			.onChange(of: asking.compactMap { $0.waiting.waiting.first?.id }) { _, waiting in
-				guard movesFocus else { return }
-				movesFocus = false
-				focused = waiting.first
-			}
 			.containerIdentifier("accounts.needsYou")
 		}
 	}
@@ -67,11 +72,16 @@ struct AccountsNeedsYou: View {
 		if let entry = waiting.waiting.first {
 			InterestEntryRow(
 				entry: entry, answers: answers,
-				place: .accounts(tile: tile(account), name: account.name, count: waiting.waiting.count) { show(account) }, focus: $focused
-			) { movesFocus = focused != nil }
+				place: .accounts(tile: tile(account), name: account.name, count: waiting.waiting.count) { show(account) }, focus: $focused, addsItself: adding.contains(account.id),
+				answered: { hadKeys in
+					if hadKeys { moveOn(from: account.id) }
+				}
+			)
+			.id(entry.id)
 		} else if let question = waiting.question {
 			NeedsRow(title: account.name, line: words.question(question), identifier: "accounts.interest.\(account.id)", tile: tile(account)) {
 				Button(InterestWords.answer) { show(account) }
+					.focused($focused, equals: account.id)
 					.accessibilityIdentifier("accounts.interest.\(account.id).answer")
 			}
 		} else if let last = waiting.balanceDue {
@@ -79,6 +89,7 @@ struct AccountsNeedsYou: View {
 				title: account.name, line: "\(InterestWords.whatsTheBalance) \(words.was(last))", identifier: "accounts.interest.\(account.id)", tile: tile(account)
 			) {
 				Button(InterestWords.enterBalance) { findRate(account) }
+					.focused($focused, equals: account.id)
 					.disabled(!answers.canAnswer)
 					.accessibilityIdentifier("accounts.interest.\(account.id).enterBalance")
 			}
@@ -93,8 +104,20 @@ struct AccountsNeedsYou: View {
 
 	private func addAll(_ all: InterestAdded) {
 		guard !NSEvent.isRepeatClick() else { return }
+		let hadKeys = focused != nil
 		Task {
-			if let added = await answers.addAll(in: nil, count: all) { toasts?.offerUndo(added, in: workspace) }
+			guard let added = await answers.addAll(in: nil, count: all) else { return }
+			toasts?.offerUndo(added, in: workspace)
+			if hadKeys { moveOn(from: nil) }
 		}
+	}
+
+	/// The keys stay on the account while it has more to answer, then go to the one after it.
+	private func moveOn(from accountID: String?) {
+		let asking = asking
+		let place = accounts.firstIndex { $0.id == accountID } ?? 0
+		let after = Set(accounts[min(place, accounts.count)...].map(\.id))
+		let next = asking.first { after.contains($0.id) } ?? asking.last
+		focused = next.map { $0.waiting.waiting.first?.id ?? $0.id }
 	}
 }

@@ -22,6 +22,8 @@ public final class InterestAnswers {
 	public private(set) var problems: [String: String] = [:]
 
 	@ObservationIgnored public let workspace: WorkspaceModel
+	/// Reads the page again before another answer is taken, so none lands on the month after it.
+	@ObservationIgnored var reload: () async -> Void = {}
 
 	public init(workspace: WorkspaceModel) {
 		self.workspace = workspace
@@ -106,7 +108,9 @@ public final class InterestAnswers {
 		defer { isBusy = false }
 		let key = accountID ?? ""
 		problems[key] = nil
-		return await workspace.perform(.interest(command: command, today: WorkspaceModel.today()), recorded: recorded, inline: { problems[key] = $0 })
+		let done = await workspace.perform(.interest(command: command, today: WorkspaceModel.today()), recorded: recorded, inline: { problems[key] = $0 })
+		await reload()
+		return done
 	}
 }
 
@@ -129,6 +133,7 @@ public final class AccountInterestModel {
 		self.workspace = workspace
 		self.accountID = accountID
 		answers = InterestAnswers(workspace: workspace)
+		answers.reload = { [weak self] in await self?.load() }
 	}
 
 	public var words: InterestWords { answers.words }
@@ -181,6 +186,9 @@ public final class AccountInterestModel {
 		case .none, .budgetLoan: return false
 		}
 	}
+
+	/// Interest is added without asking.
+	public var addsItself: Bool { interest?.savings?.interest.posting == .addIt }
 
 	public var hasSavingsSettings: Bool {
 		guard let interest, case .savings = interest.home else { return false }

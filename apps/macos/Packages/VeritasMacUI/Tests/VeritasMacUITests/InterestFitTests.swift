@@ -18,7 +18,7 @@ struct InterestFitTests {
 		}
 	}
 
-	@Test(arguments: [StubInterest.Scene.waiting, .several, .mayBeThere, .balanceDue, .stillPaying, .payingAgain])
+	@Test(arguments: [StubInterest.Scene.waiting, .several, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain])
 	func accounts(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)

@@ -233,10 +233,10 @@ struct LoanDetailsSheet: View {
 		if model.form?.hasPayment == false, model.method == .monthly {
 			Divider()
 			LabeledRow(InterestWords.lastPayment) { lastPayment }
-			if model.lastPayment == nil {
+			if model.asksFirstDue {
 				Divider()
 				LabeledRow(InterestWords.firstDue) {
-					date(InterestWords.firstDue, Binding(get: { model.firstDue ?? model.latest }, set: { model.firstDue = $0 }), id: "loan.firstDue")
+					date(InterestWords.firstDue, Binding(get: { model.firstDueShown }, set: { model.firstDue = $0 }), id: "loan.firstDue")
 				}
 			}
 		}
@@ -619,13 +619,15 @@ private struct InterestSheets: ViewModifier {
 	}
 
 	private func find(_ accountID: String) {
-		open(accountID) { await InterestSheet.findRate(for: $0, in: workspace) }
+		open(accountID, from: sheet) { await InterestSheet.findRate(for: $0, in: workspace) }
 	}
 
-	private func open(_ accountID: String, _ make: @escaping (AccountDetail) async -> InterestSheet?) {
+	/// `from` is the dialog that asked. Nothing opens once that one is closed.
+	private func open(_ accountID: String, from asking: InterestSheet? = nil, _ make: @escaping (AccountDetail) async -> InterestSheet?) {
 		Task {
 			guard let list = await workspace.report({ try await $0.accounts() }), let account = list.accounts.first(where: { $0.id == accountID }) else { return }
-			if let next = await make(account) { sheet = next }
+			guard let next = await make(account), asking == nil || sheet != nil else { return }
+			sheet = next
 		}
 	}
 }

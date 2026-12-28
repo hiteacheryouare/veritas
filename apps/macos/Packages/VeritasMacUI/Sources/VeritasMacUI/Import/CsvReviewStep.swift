@@ -150,7 +150,7 @@ private struct ChoiceRow: View {
 				Text(model.format.currency(row.amount)).font(.figures(.body))
 			}
 			InterestChoiceRows(
-				row: row, title: summary, words: model.interestWords, waiting: nil, chosen: model.interestChoice(for: row),
+				row: row, title: summary, words: model.interestWords, waiting: model.waitingInterest(for: row), chosen: model.interestChoice(for: row),
 				choose: { model.choose($0, for: row) }, identifier: "csv.interest.\(row.index)"
 			)
 			if model.action(for: row) == .add {

@@ -484,6 +484,11 @@ public final class CsvImportModel: Identifiable {
 
 	public var interestWords: InterestWords { InterestWords(workspace) }
 
+	public func waitingInterest(for row: ImportPreviewRow) -> InterestEntry? {
+		guard case .bank(let accountID, _) = source else { return nil }
+		return workspace.waitingInterest(accountID, ending: row.interest?.end)
+	}
+
 	/// What "Is this the interest?" is set to. A possible match starts on nothing.
 	public func interestChoice(for row: ImportPreviewRow) -> ImportRowAction? {
 		row.interest?.asks == true ? picked[row.index] : action(for: row)

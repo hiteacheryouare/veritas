@@ -98,6 +98,46 @@ struct InterestKeysAndSpeechTests {
 		return button.value(forKey: "accessibilityFocused") as? Bool == true
 	}
 
+	@Test(.enabled(if: NSApplication.shared.isFullKeyboardAccessEnabled, "the Mac's keyboard navigation setting is off"))
+	func skippingByKeysAlsoMovesOn() async throws {
+		try await InterestScreens.on {
+			let model = await InterestScreens.page(try await InterestScreens.workspace(.several), "savings")
+			let window = TakeoverWindow { Needs(model: model) }
+			defer { window.close() }
+			_ = try await Press.enabled("interest.savings.2026-08-31.skip", in: window)
+			for _ in 0..<12 where !isFocused("interest.savings.2026-08-31.skip", in: window) {
+				window.window.selectNextKeyView(nil)
+				await window.settle(0.1)
+			}
+			await window.pressNow(.space)
+			#expect(await window.until { model.waiting.first?.end == "2026-09-30" })
+			#expect(await window.until(5) { isFocused("interest.savings.2026-09-30.add", in: window) })
+		}
+	}
+
+	@Test func theRowItselfOffersItsAnswersToVoiceOver() async throws {
+		try await InterestScreens.on {
+			let model = await InterestScreens.page(try await InterestScreens.workspace(.several), "savings")
+			let window = TakeoverWindow { Needs(model: model) }
+			defer { window.close() }
+			let facts = try await Press.find("interest.savings.2026-08-31.facts", in: window)
+			let actions = (facts.perform(NSSelectorFromString("accessibilityCustomActions"))?.takeUnretainedValue() as? [NSAccessibilityCustomAction] ?? []).map(\.name)
+			#expect(Set(actions).isSuperset(of: [InterestWords.add, InterestWords.skip, InterestWords.edit, InterestWords.alwaysAdd]), "\(actions)")
+		}
+	}
+
+	@Test func accountsNamesTheTransactionItAsksAbout() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.mayBeThere)
+			let accounts = AccountsModel(workspace: workspace)
+			await accounts.load()
+			let window = TakeoverWindow(size: CGSize(width: 1_000, height: 760)) { AccountsScreen(workspace: workspace, model: accounts) }
+			defer { window.close() }
+			let facts = try await spoken("interest.savings.2026-10-31.facts", in: window)
+			#expect(facts.contains("Harbor Credit Union, 31.10"), "\(facts)")
+		}
+	}
+
 	// MARK: Its own figure
 
 	private func amountPopover(_ workspace: WorkspaceModel, seen: Seen) async throws -> TakeoverWindow {
@@ -266,6 +306,20 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	@Test func accountsSaysSoWhenWhatWaitsCantBeRead() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.failing)
+			#expect(workspace.interestFailed && workspace.interest == nil)
+			let accounts = AccountsModel(workspace: workspace)
+			await accounts.load()
+			let window = TakeoverWindow(size: CGSize(width: 1_000, height: 760)) { AccountsScreen(workspace: workspace, model: accounts) }
+			defer { window.close() }
+			let facts = try await spoken("accounts.interest.failed.facts", in: window)
+			#expect(facts.hasPrefix(LoadWords.partTitle), "\(facts)")
+			_ = try await Press.enabled("accounts.interest.tryAgain", in: window)
+		}
+	}
+
 	@Test func theSidebarCountsWhatWaits() async throws {
 		try await InterestScreens.on {
 			for (scene, count) in [(.plain, 0), (.waiting, 1), (.several, 3), (.payingAgain, 0)] as [(StubInterest.Scene, UInt32)] {
@@ -288,21 +342,19 @@ struct InterestUndoToastTests {
 			let model = AccountInterestModel(workspace: workspace, accountID: savings)
 			await model.load()
 			let entry = try #require(model.waiting.first, "a month waits: \(String(describing: model.failure))")
-			let rows = model.waiting.count
+			let add = "interest.\(entry.id).add"
 			let toasts = ToastCenter.held()
-			let window = TakeoverWindow {
-				AccountNeedsYou(model: model, open: { _ in })
-					.environment(toasts)
-					.task(id: workspace.changeCount) { await model.load() }
+			let window = TakeoverWindow(size: CGSize(width: 1_000, height: 760)) {
+				AccountRegisterScreen(workspace: workspace, accountID: savings).environment(toasts)
 			}
 			defer { window.close() }
 
-			try await Press.press("interest.\(entry.id).add", in: window)
+			try await Press.press(add, in: window)
 
 			#expect(await window.until { toasts.current?.message == InterestWords.added(entry.end) }, "\(String(describing: toasts.current))")
-			#expect(await window.until { model.waiting.count == rows - 1 })
+			#expect(await window.until { Press.element(add, in: window.host) == nil }, "the page still asks")
 			await toasts.undoCurrent()
-			#expect(await window.until { model.waiting.first?.id == entry.id && model.waiting.count == rows }, "it waits again")
+			#expect(await window.until { Press.element(add, in: window.host) != nil }, "it waits again")
 		}
 	}
 

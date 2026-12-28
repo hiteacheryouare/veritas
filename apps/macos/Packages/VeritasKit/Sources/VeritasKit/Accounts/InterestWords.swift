@@ -242,7 +242,10 @@ public struct InterestWords: Equatable, Sendable {
 	public static let pauseBill = "Pause its bill"
 	public static let resumeBill = "Resume its bill"
 	public static let checkTheRate = "Check the rate"
-	public static let addsEachMonth = "We'll add its interest to the balance on the last day of each month."
+	/// `still` follows a sentence about the interest that goes.
+	public static func addsInterest(_ method: LoanInterestMethod, still: Bool) -> String {
+		"We'll \(still ? "still add this loan's" : "add its") interest to the balance \(method == .monthly ? "each month" : "on the last day of each month")."
+	}
 	public static let builds = "Interest builds"
 	public static let lastPayment = "Last payment"
 	public static let noneYet = "None yet"
@@ -253,7 +256,6 @@ public struct InterestWords: Equatable, Sendable {
 	public static let lender = "Lender"
 	public static let fromADate = "From a date"
 	public static let aDate = "A date"
-	public static let staysOffBudget = "This loan has interest we added to it, so it stays off budget."
 
 	public static func checks(_ months: UInt8?) -> String {
 		switch months {
@@ -419,7 +421,6 @@ public struct InterestWords: Equatable, Sendable {
 	// MARK: Paying a loan
 
 	public static let alreadyAdding = "We're already adding this loan's interest each month, so this would count it twice."
-	public static let comesFromPayments = "This loan's interest comes from its payments, so this would count it twice."
 	public func countedTwice(_ twice: LoanInterestTwice, of interest: Int64) -> String {
 		"We already added this loan's interest through \(day(twice.through)), so \(amount(twice.amount)) of this \(amount(interest)) would be counted twice."
 	}
@@ -504,7 +505,9 @@ public struct InterestWords: Equatable, Sendable {
 	public static let spokenEstimate = "estimate"
 	public static let countInNetProfit = "Count in Net Profit"
 	public static func lost(_ rows: UInt32) -> String {
-		"\(rows) rows look like interest we added to a loan, but Net Profit isn't counting them."
+		rows == 1
+			? "1 row looks like interest we added to a loan, but Net Profit isn't counting it."
+			: "\(rows) rows look like interest we added to a loan, but Net Profit isn't counting them."
 	}
 
 	// MARK: Tax

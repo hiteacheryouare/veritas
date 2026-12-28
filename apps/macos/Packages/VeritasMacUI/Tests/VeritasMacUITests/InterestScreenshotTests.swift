@@ -23,21 +23,21 @@ struct InterestScreenshotTests {
 			let register = RegisterModel(workspace: workspace, scope: .account(accountId: account))
 			await register.load()
 			for (size, suffix) in [(CGSize(width: 1_200, height: 760), ""), (CGSize(width: ClippedTextTests.pageWidth, height: WorkspaceWindow.minimumSize.height), "-smallest")] {
-				try render(AccountRegisterScreen(workspace: workspace, accountID: account, register: register), named: "account-\(scene.rawValue)\(suffix)", size: size, settle: 0.8)
+				try await render(AccountRegisterScreen(workspace: workspace, accountID: account, register: register), named: "account-\(scene.rawValue)\(suffix)", size: size, settle: 0.8)
 			}
 		}
 	}
 
-	@Test(arguments: [StubInterest.Scene.waiting, .several, .mayBeThere, .balanceDue, .stillPaying, .payingAgain])
+	@Test(arguments: [StubInterest.Scene.waiting, .several, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain])
 	func accounts(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
 			let model = AccountsModel(workspace: workspace)
 			await model.load()
 			for (size, suffix) in [(CGSize(width: 1_200, height: 760), ""), (CGSize(width: ClippedTextTests.pageWidth, height: WorkspaceWindow.minimumSize.height), "-smallest")] {
-				try render(AccountsScreen(workspace: workspace, model: model), named: "accounts-\(scene.rawValue)\(suffix)", size: size, settle: 0.8)
+				try await render(AccountsScreen(workspace: workspace, model: model), named: "accounts-\(scene.rawValue)\(suffix)", size: size, settle: 0.8)
 			}
-			try render(SidebarView(model: workspace), named: "sidebar-\(scene.rawValue)", size: CGSize(width: Size.sidebar, height: 760), settle: 0.6)
+			try await render(SidebarView(model: workspace), named: "sidebar-\(scene.rawValue)", size: CGSize(width: Size.sidebar, height: 760), settle: 0.6)
 		}
 	}
 
@@ -48,7 +48,7 @@ struct InterestScreenshotTests {
 			let interest = await InterestScreens.page(workspace, "savings")
 			for width in [1_028.0, 674] {
 				let bar = ReconcileBar(model: ReconcileModel(workspace: workspace, accountID: "savings"), format: MoneyFormat(), updateValue: nil, interest: interest) {}
-				try render(bar.frame(width: width), named: "reconcile-\(scene.rawValue)-\(Int(width))")
+				try await render(bar.frame(width: width), named: "reconcile-\(scene.rawValue)-\(Int(width))")
 			}
 		}
 	}
@@ -56,7 +56,7 @@ struct InterestScreenshotTests {
 	@Test func dialogsAndPopovers() async throws {
 		try await InterestScreens.on {
 			for dialog in try await InterestScreens.dialogs() {
-				try render(dialog.view.frame(width: dialog.width).fixedSize(horizontal: false, vertical: true), named: dialog.name, settle: 0.6)
+				try await render(dialog.view.frame(width: dialog.width).fixedSize(horizontal: false, vertical: true), named: dialog.name, settle: 0.6)
 			}
 		}
 	}
@@ -64,7 +64,7 @@ struct InterestScreenshotTests {
 	@Test func importing() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.waiting)
-			try render(try await InterestScreens.importChoices(workspace).padding(Spacing.s4).frame(width: 640), named: "import-choices")
+			try await render(InterestScreens.importChoices(workspace).padding(Spacing.s4).frame(width: 640), named: "import-choices")
 		}
 	}
 
@@ -74,23 +74,31 @@ struct InterestScreenshotTests {
 				let workspace = try await InterestScreens.workspace(scene)
 				let model = TaxSummaryModel(workspace: workspace, thisYear: 2026)
 				await model.load()
-				try render(TaxScreen(workspace: workspace, model: model), named: "tax-\(scene.rawValue)", size: CGSize(width: 900, height: 700))
+				try await render(TaxScreen(workspace: workspace, model: model), named: "tax-\(scene.rawValue)", size: CGSize(width: 900, height: 700))
 			}
 		}
 	}
 
-	private func render(_ view: some View, named name: String, size: CGSize? = nil, settle: TimeInterval = 0.4) throws {
+	/// It waits without holding the main thread, so what a page loads by itself is in the picture.
+	private func render(_ view: some View, named name: String, size: CGSize? = nil, settle: TimeInterval = 0.4) async throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
 			let host = NSHostingView(rootView: view.tint(Color.accentFill).background(.surfaceWindow))
 			host.frame.size = size ?? host.fittingSize
 			let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+			window.animationBehavior = .none
 			window.isReleasedWhenClosed = false
-			defer { window.close() }
+			window.alphaValue = 0
+			window.ignoresMouseEvents = true
 			window.appearance = NSAppearance(named: appearance)
 			window.contentView = host
-			host.layoutSubtreeIfNeeded()
-			RunLoop.main.run(until: .now.addingTimeInterval(settle))
+			window.orderFront(nil)
+			defer { window.close() }
+			let end = ContinuousClock.now + .milliseconds(Int(settle * 1_000))
+			while ContinuousClock.now < end {
+				try await Task.sleep(for: .milliseconds(20))
+				host.layoutSubtreeIfNeeded()
+			}
 			if size == nil { host.frame.size = host.fittingSize }
 			host.layoutSubtreeIfNeeded()
 			let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
