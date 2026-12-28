@@ -44,7 +44,7 @@ export const screenshots: Shot[] = [
   { name: "rule-apply", screen: "Rules, Apply to existing transactions", state: "Three Amazon transactions, two ticked, one reconciled row flagged, Apply to 2", appearances: ["light"] },
   { name: "dashboard", screen: "Reports, dashboard", state: "A full dashboard of cards: Net worth, Cash flow, Calendar, Age of money and others", appearances: ["light", "dark"] },
   { name: "net-profit", screen: "Reports, Net Profit", state: "June to November 2026, Income, Expenses, Net Profit, Debt paydown, Savings and Net cash flow", appearances: ["light", "dark"] },
-  { name: "sankey", screen: "Reports, Sankey", state: "Last full month, income on the left flowing to groups, envelopes, Debt paydown, Savings and Unallocated", appearances: ["light", "dark"] },
+  { name: "sankey", screen: "Reports, Money flow", state: "Last full month, income on the left flowing to groups, envelopes, Debt paydown, Savings and Unallocated", appearances: ["light", "dark"] },
   { name: "custom-report", screen: "Reports, Custom reports", state: "Spending by envelope, bar chart and table, Last 6 months", appearances: ["light", "dark"] },
   { name: "forecast", screen: "Forecast", state: "12-month horizon with its likely range, Compare at 12 months and the Goals ETAs", appearances: ["light", "dark"] },
   { name: "what-ifs", screen: "Forecast, comparing what-ifs", state: "Baseline plus Japan in March and Raise from February, Compare at 6 months", appearances: ["light"] },

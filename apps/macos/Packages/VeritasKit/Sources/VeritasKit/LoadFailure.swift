@@ -82,7 +82,7 @@ public enum LoadWords {
 		case .card: "We can't draw this card"
 		case .report: "We can't show this report"
 		case .netProfit: "We can't show net profit"
-		case .sankey: "We can't show where your money went"
+		case .sankey: "We can't show money flow"
 		case .statements: "We can't show this statement"
 		case .tax: "We can't show your tax summary"
 		case .forecast: "We can't show your forecast"

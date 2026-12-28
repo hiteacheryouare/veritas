@@ -8,7 +8,7 @@ Keyboard flows, the arithmetic field and motion.
 |---|---|
 | ⌘K | Command palette: "Go to account", "New bill", "Move money", any envelope, any screen |
 | ⌘N | Quick entry sheet, from anywhere. The Budget toolbar's Add transaction button does the same |
-| ⌘← / ⌘→ | Previous / next month on Budget, Net Profit, Sankey and the register's month filter |
+| ⌘← / ⌘→ | Previous / next month on Budget, Net profit, Money flow and the register's month filter |
 | ⌘1 … ⌘8 | The sidebar's sections, in the order the sidebar shows them |
 | ⌘F | Search the current list |
 | ⌘, | Settings popup |
@@ -16,10 +16,10 @@ Keyboard flows, the arithmetic field and motion.
 
 ## Steppers
 
-- Every pair of previous and next arrows has the current view between them: ‹ November 2026 ›. One component (`ArrowStepper` in VeritasDesign) draws them on Budget, Net Profit, Sankey, the standard reports, Statements, Tax and Wrapped.
+- Every pair of previous and next arrows has the current view between them: ‹ November 2026 ›. One component (`ArrowStepper` in VeritasDesign) draws them on Budget, Net profit, Money flow, the standard reports, Statements, Tax and Wrapped.
 - The middle is plain text. Where a control already lived there it stays in the middle: the period button on Statements (opens the period chooser) and the year menu on Tax.
 - Wrapped's arrows are the large size, centred under the spread, with the spread's title between them.
-- On Budget and Sankey the window title is the screen name, so the stepper alone names the month or period.
+- On Budget and Money flow the window title is the screen name, so the stepper alone names the month or period.
 - The label reserves the width of the longest text it can show, so the arrows stay put as it changes. Each arrow's help names its shortcut: "Previous Month (⌘←)", and "Previous spread (←)" on Wrapped.
 - Wrapped's spread leaves room for the stepper beneath it. Its narrow stacked layout keeps plain Previous and Next buttons.
 - ⌘← / ⌘→, the arrow ids and the disabled states are unchanged.

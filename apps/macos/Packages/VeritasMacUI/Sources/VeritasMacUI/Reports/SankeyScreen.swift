@@ -4,7 +4,7 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// Where the income went (R-REP-6, ST-8, design/mockups/sankey.html). Each
+/// Money flow (R-REP-6, ST-8, design/mockups/sankey.html). Each
 /// node opens its transactions; Shortfall explains itself instead.
 struct SankeyScreen: View {
 	@Bindable var workspace: WorkspaceModel

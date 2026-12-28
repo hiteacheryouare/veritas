@@ -637,7 +637,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Forecast** | `lead`: the forecast balance, with the range beside it | See §18 |
 | **What-ifs** | None | Full-width card grid like Goals, `space-4` gaps. New What-If is the toolbar's `primary`. A card holds name, one-line change summary, the difference as the core gives it, and Compare as a `ghost` toggle; ⋯ holds the rest |
 | **Net profit** | `lead`: net profit, with Income and Expenses beside it (RC-7.1) | Back and the month stepper lead the toolbar, the span menu and ⋯ trail; Pin moves into ⋯. Chart in a card, then the table as `GroupedRows`, `space-6` apart |
-| **Sankey** | `even`: Income, Expenses, Debt paydown and Savings | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
+| **Money flow** | `even`: Income, Expenses, Debt paydown and Savings | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
 | **Standard reports** | `lead` with up to two supporting figures | `Hero` goes. Notes on what a figure leaves out move into Details, with one line on the card when anything couldn't be counted |
 | **Your reports** (was Custom reports) | `lead`: the report's total | The 230 sidebar and 340 panel go. A report opens as a page like the standard ones; Edit… opens the card editor (§17). The list is a section under the dashboard |
 | **Accounts** | `even`: on budget, off budget, and net worth as ST-2 defines it | Needs you comes first while interest waits (§23). Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
@@ -648,7 +648,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Tags** (Settings) | None | `SearchField` once there are more than 10. Rows keep their color well and count |
 | **Connect** and **Suggestions** | None | Reading column (§4) |
 
-A drill-in page (Net Profit, Sankey, a standard report, one of your reports) shows Back and its own controls, and Reports' tabs give way to them. ⌘[ goes back to the scroll position it left.
+A drill-in page (Net profit, Money flow, a standard report, one of your reports) shows Back and its own controls, and Reports' tabs give way to them. ⌘[ goes back to the scroll position it left.
 
 ## 11. Information levels, page by page
 
@@ -669,7 +669,7 @@ What the median person came for leads. What is one click away is the same click 
 | Forecast | Will I run short | One figure and a range, then the chart | How it was worked out, accounts one by one | Explainer on the range |
 | What-ifs | What if I change this | One card per idea | The transactions behind a change | Explainer on nothing here changing the budget |
 | Net profit | Did more come in than went out | The figure, income and expenses, then months | Which envelopes made it up | ⓘ on Debt paydown |
-| Sankey | Where it went | The flow | Any band's transactions | Explainer on reading it left to right |
+| Money flow | Where it went | The flow | Any band's transactions | Explainer on reading it left to right |
 | Connect | Hook up my AI app | The switch, then the steps | Setup by hand, what it can see, a snapshot | Explainer on what an AI app is |
 | Suggestions | Is this a good change | The sentence, warnings, every before and after, the AI's reason | How it was checked and how it counts, in Details | ⓘ on the first reason, saying it's the AI's words |
 | Settings | One setting | Common groups first | More Options in a group | Nothing extra |
@@ -1066,7 +1066,7 @@ One sidebar section with four tabs in the toolbar's center: Dashboard | Statemen
 │  All reports                                                                           │
 │  ┌ grouped rows ─────────────────────────────────────────────────────────────┐         │
 │  │ 📈  Net worth        [one line: what question it answers]              ›  │ 48      │
-│  │ 🔀  Sankey           [one line]                                        ›  │         │
+│  │ 🔀  Money flow       [one line]                                        ›  │         │
 ```
 
 - The grid keeps its 12 columns, 100 pt rows, 12 gaps and drag to arrange. A card's drag handle and resize corner show on hover and in edit mode only.
