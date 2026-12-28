@@ -836,6 +836,36 @@ fn spending_card_matches_actual(file: &str) {
 	}
 }
 
+/// Veritas can't say whether JavaScript's regex matches an emoji. A row that
+/// moved nothing is in neither of Actual's queries, so it never has to.
+#[test]
+fn a_zero_row_the_condition_cant_read_leaves_the_spending_card_alone() {
+	let file = edited_fixture(
+		"all-features",
+		"UPDATE transactions SET amount = 0, notes = 'Free \u{1F381}' WHERE id = (
+			SELECT id FROM transactions WHERE date BETWEEN 20261001 AND 20261031
+			AND isParent = 0 AND isChild = 0 AND tombstone = 0 AND category IS NOT NULL ORDER BY id LIMIT 1
+		);",
+	);
+	let file = file.0.to_str().unwrap();
+	let budget = fixture(file);
+	assert!(
+		budget
+			.transactions
+			.values()
+			.any(|row| row.notes.as_deref() == Some("Free \u{1F381}"))
+	);
+	let value = json!({"mode": "single-month", "isLive": false, "compare": "2026-10", "compareTo": "2026-09",
+		"conditions": [{"field": "notes", "op": "matches", "value": "^(card|)", "type": "string"}]});
+	let ours = spending(&LiveRows::new(&budget), meta(&value).as_ref(), today()).unwrap();
+	assert!(ours.total_debts.minor() != 0);
+	let cases = vec![("zero-row".to_owned(), "spending-card", value)];
+	let Some(theirs) = theirs(file, &cases, "0") else {
+		return;
+	};
+	spending_matches(&ours, &theirs["zero-row"], "a zero row with an emoji");
+}
+
 #[test]
 fn d73_spending_card_reads_a_tracking_budget() {
 	let budget = tracking_fixture("all-features");
