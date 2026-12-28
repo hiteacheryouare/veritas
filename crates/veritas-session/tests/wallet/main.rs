@@ -15,6 +15,7 @@ mod details;
 mod edited_in_actual;
 mod figures;
 mod gift_examples;
+mod linking;
 mod pictures;
 mod refusals;
 mod rule;

@@ -195,6 +195,7 @@ pub fn read_as(data: &BudgetData) -> BudgetData {
 	data.loan_payment_parts.retain(|_, row| !row.tombstone);
 	data.accounts.retain(|_, row| !row.tombstone);
 	data.categories.retain(|_, row| !row.tombstone);
+	data.rules.retain(|_, row| !row.tombstone);
 	let categories = &data.categories;
 	data.category_mapping
 		.retain(|_, to| categories.contains_key(to));

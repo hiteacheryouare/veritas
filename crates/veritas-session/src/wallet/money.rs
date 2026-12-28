@@ -237,7 +237,13 @@ pub(crate) fn load_rows(
 	};
 	let with_payee = applied(data, &rows);
 	let book = RuleBook::new(&with_payee);
-	rows.extend(transactions::insert(&with_payee, &draft, Some(&book), now_ms)?.rows);
+	let planned = match load.source {
+		// A bill that reloads the card is linked by its rule, as when the
+		// transfer is typed (loans.md LN-5.10).
+		LoadSource::Bought { .. } => transactions::add(&with_payee, &draft, &book, now_ms)?,
+		_ => transactions::insert(&with_payee, &draft, Some(&book), now_ms)?,
+	};
+	rows.extend(planned.rows);
 	Ok(rows)
 }
 

@@ -10,10 +10,12 @@ use veritas_rules::{
 	Bill, BillAmount, BillDate, BillLine, Frequency, LinkedRows, PayRequest, Repeat, RepeatEnd,
 	Rest,
 };
-use veritas_session::wallet::{CardEnvelope, Load};
+use veritas_session::wallet::{
+	CardEnvelope, CardPayee, Load, LoadSource, PaidAnotherWay, Purchase, WalletCommand,
+};
 use veritas_session::{bills, categories, rules, transactions};
 
-use crate::books::{Books, CHK, GIFT, cat, cents, day, draft, household, txn};
+use crate::books::{Books, CHK, GIFT, card, cat, cents, day, draft, household, txn};
 use crate::gift_examples::{bank_file, dining_rule};
 use crate::rule::change_card;
 use veritas_providers::RowAction;
@@ -666,6 +668,141 @@ fn a_loan_row_its_rule_links_moves_each_lines_own_budget() {
 	assert_eq!(books.balance("g"), card);
 	assert_eq!(books.available(MARCH, GIFT), gift);
 	assert_eq!(budgeted(&books), was, "every envelope is as it was");
+}
+
+/// The Wallet's own dialog writes what typing the same row writes.
+#[test]
+fn a_loan_payment_recorded_as_a_purchase_is_divided_too() {
+	for paid_elsewhere in [None, Some(300)] {
+		let mut books = with_dates_waiting("bank-fees");
+		let mut typed = with_dates_waiting("bank-fees");
+		typed.save(whole_payment(&typed));
+		let before = books.data().clone();
+		let rest = paid_elsewhere.map(|amount| PaidAnotherWay {
+			id: txn("elsewhere"),
+			account: books.acct(CHK),
+			amount: cents(amount),
+		});
+		let purchase = Purchase {
+			id: txn("typed"),
+			amount: cents(1_000 + paid_elsewhere.unwrap_or(0)),
+			date: day("2027-03-15"),
+			payee: Some(CardPayee::Existing(books.to("loan"))),
+			category: Some(cat("taxes")),
+			notes: None,
+			rest,
+		};
+		books.run(WalletCommand::RecordPurchase {
+			card: card("g"),
+			purchase,
+		});
+		assert_eq!(lines_of(&books, "typed"), lines_of(&typed, "typed"));
+		assert_eq!(
+			lines_of(&books, "typed"),
+			[
+				line_of("bank-fees", -60, Some(-60)),
+				line_of("taxes", -940, Some(-940))
+			]
+		);
+		assert_eq!(books.next_due("loan"), typed.next_due("loan"));
+		assert_eq!(books.next_due("loan").unwrap().0, "2027-03-15");
+		assert_eq!(books.available(MARCH, GIFT), 3_000);
+		assert_eq!(books.balance("g"), 3_000);
+		let owed = typed.balance("loan") + paid_elsewhere.unwrap_or(0);
+		assert_eq!(books.balance("loan"), owed);
+		books.check_undo(&before);
+	}
+}
+
+#[test]
+fn money_added_to_a_card_pays_the_bill_that_reloads_it() {
+	for from in [CHK, "h"] {
+		let mut books = with_card(CardKind::Gift, GIFT);
+		books.gift("h", 5_000, "2027-03-01");
+		let account = books.acct(from);
+		let reload = Bill {
+			payee: Some(books.to("g")),
+			category: None,
+			..club(&account, 2_000, repeating("2027-03-10", Frequency::Monthly))
+		};
+		books.bill("reload", "2027-03-01", reload, &[]);
+		let source = LoadSource::Bought {
+			paid_from: account,
+			fee: None,
+			budget_from: None,
+		};
+		let load = books.load(2_000, "2027-03-10", source);
+		let before = books.data().clone();
+		books.run(WalletCommand::AddMoney {
+			card: card("g"),
+			row: txn("load"),
+			load,
+		});
+		assert_eq!(books.balance("g"), 7_000);
+		assert_eq!(
+			books.available(MARCH, GIFT),
+			books.balance("g") + books.balance("h")
+		);
+		assert_eq!(
+			books.next_due("reload").unwrap().0,
+			"2027-04-10",
+			"from {from}"
+		);
+		books.check_undo(&before);
+	}
+}
+
+/// GC-2.8 moves what is left on the card, and no record. A later change to the
+/// divided payment then nets into the card's envelope now (GC-2.6).
+#[test]
+fn a_divided_payment_changed_after_its_card_changed_envelopes() {
+	let mut books = with_dates_waiting("bank-fees");
+	books.save(whole_payment(&books));
+	let lines = lines_of(&books, "typed");
+	let before = books.data().clone();
+	change_card(&mut books, "g", "fun", true);
+	let held = |books: &Books| [GIFT, "fun"].map(|envelope| books.available(MARCH, envelope));
+	assert_eq!(held(&books), [0, 3_000]);
+	assert_eq!(lines_of(&books, "typed"), lines);
+	books.check_undo(&before);
+
+	let budgeted =
+		|books: &Books| ["taxes", "bank-fees"].map(|envelope| books.budgeted(MARCH, envelope));
+	let was = budgeted(&books);
+	let before = books.data().clone();
+	books.edit("typed", |row| {
+		row.amount = cents(-600);
+		for line in &mut row.splits {
+			if line.amount == cents(-940) {
+				line.amount = cents(-540);
+			}
+		}
+	});
+	assert_eq!(
+		lines_of(&books, "typed"),
+		[
+			line_of("bank-fees", -60, Some(-60)),
+			line_of("taxes", -540, Some(-540))
+		]
+	);
+	for line in transactions::children(books.data(), &txn("typed")) {
+		assert_eq!(books.data().card_moves[&line.id].envelope, cat(GIFT));
+	}
+	assert_eq!(budgeted(&books), [was[0] - 400, was[1]]);
+	assert_eq!(held(&books), [0, 3_400]);
+	assert_eq!(books.balance("g"), 3_400);
+	assert_eq!(
+		books.next_due("loan"),
+		Some(("2027-03-08".to_owned(), 400)),
+		"the date it paid waits for what it no longer covers"
+	);
+	books.check_undo(&before);
+
+	let before = books.data().clone();
+	books.delete("typed");
+	assert_eq!(budgeted(&books), [was[0] - 940, was[1] - 60]);
+	assert_eq!(held(&books), [0, 4_000]);
+	books.check_undo(&before);
 }
 
 #[test]
