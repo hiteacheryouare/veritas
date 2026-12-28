@@ -847,16 +847,8 @@ proptest! {
 				now.payment_day = details.payment_day;
 				now.method = details.method;
 			}).unwrap();
-			// A stretch that is gone can leave a loan never paid with a start
-			// no setup gives.
-			let as_set_up = match was.loan_method() {
-				Some(LoanMethod::Monthly) => was.last_paid.or(was.first_due).is_some(),
-				_ => was.last_paid.is_some() || was.accrue_from == day("2027-01-01"),
-			};
-			if as_set_up {
-				prop_assert_eq!(&book.data().account_interest[&id(loan)], &was);
-				prop_assert_eq!(interest_so_far(&book, loan), before);
-			}
+			prop_assert_eq!(interest_so_far(&book, loan), before);
+			prop_assert_eq!(&book.data().account_interest[&id(loan)], &was);
 		}
 	}
 
@@ -878,7 +870,9 @@ proptest! {
 		let settings = &book.data().account_interest[&id(loan)];
 		let compounds = book.data().spans_of(&id(loan)).any(|span| span.capitalizes_on.is_some());
 		// Only the last correction is kept.
-		prop_assume!(settings.active && !compounds && settings.left_unpaid.is_none());
+		let last = interest::loan_form(book.data(), &id(loan), book.today).unwrap().details.last_payment;
+		let replaces = settings.left_unpaid.is_none_or(|(day, _)| Some(day) == last);
+		prop_assume!(settings.active && !compounds && replaces);
 		start_over(&mut book, loan, |details| {
 			let unpaid = details.unpaid.unwrap_or(Money::ZERO);
 			details.unpaid = Some(cents(unpaid.minor() + more));

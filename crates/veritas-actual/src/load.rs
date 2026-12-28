@@ -900,7 +900,7 @@ fn load_veritas_tables(
 		)?;
 	}
 
-	let mut old_rates: Vec<(AccountId, i64)> = Vec::new();
+	let mut old_rates: Vec<(AccountId, Option<i64>)> = Vec::new();
 	if table_exists(conn, "veritas_account_meta")? {
 		let cadence = column_or_null(conn, "veritas_account_meta", "valuation_cadence")?;
 		each_row(
@@ -938,8 +938,9 @@ fn load_veritas_tables(
 						}
 					},
 				};
-				if let Some(bps) = integer(at(row, 2)?)?.filter(|bps| (0..=10_000).contains(bps)) {
-					old_rates.push((account.clone(), bps));
+				if let Some(bps) = integer(at(row, 2)?)? {
+					let known = Some(bps).filter(|bps| (0..=10_000).contains(bps));
+					old_rates.push((account.clone(), known));
 				}
 				data.account_meta.insert(account, meta);
 				Ok(())
@@ -952,7 +953,7 @@ fn load_veritas_tables(
 		if let Some(meta) = data.account_meta.get_mut(&account) {
 			meta.kind.get_or_insert(AccountKind::Liability);
 		}
-		if !has_rates {
+		if let Some(bps) = bps.filter(|_| !has_rates) {
 			let rate = AccountRate::first(account.clone(), bps * 10_000);
 			data.account_rates.insert((account, None), rate);
 		}

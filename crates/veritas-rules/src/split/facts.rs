@@ -143,13 +143,13 @@ impl LoanFacts {
 		days
 	}
 
-	/// Interest still unpaid when the last payment was made. `None` before the
-	/// first payment since its interest was first counted.
+	/// Interest still unpaid when the last payment was made. `None` when that is
+	/// the payment its interest starts from.
 	pub fn left_owing(&self) -> Result<Option<Money>, CoreError> {
 		let tracked = self.book.tracked.as_ref();
 		tracked
 			.zip(self.last_paid())
-			.filter(|(tracked, paid)| tracked.after_start(*paid))
+			.filter(|(tracked, paid)| Some(*paid) > tracked.last_paid)
 			.map(|(tracked, paid)| tracked.left_owing(paid))
 			.transpose()
 	}

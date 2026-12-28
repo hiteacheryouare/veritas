@@ -33,6 +33,7 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		added: AddedInterest::Simple,
 		day: due,
 		accrue_from: day(accrue_from),
+		last_paid: None,
 		unpaid_at_start: Money::ZERO,
 		left_unpaid: None,
 		rates: rates(&[(None, rate_e8)]),

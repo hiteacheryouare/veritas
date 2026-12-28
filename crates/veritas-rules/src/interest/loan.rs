@@ -47,6 +47,9 @@ pub(crate) struct LoanInterest {
 	/// The interest day, which for a monthly loan is its due day.
 	pub(crate) day: u8,
 	pub(crate) accrue_from: CivilDate,
+	/// The payment the start was worked out from.
+	pub(crate) last_paid: Option<CivilDate>,
+	/// What that payment left unpaid.
 	pub(crate) unpaid_at_start: Money,
 	/// What the payments through a day left unpaid, by the person's count.
 	pub(crate) left_unpaid: Option<(CivilDate, Money)>,
@@ -148,6 +151,7 @@ impl LoanInterest {
 			added,
 			day: settings.interest_day,
 			accrue_from: settings.accrue_from,
+			last_paid: settings.last_paid,
 			unpaid_at_start: settings.unpaid_at_start.unwrap_or(Money::ZERO),
 			left_unpaid: settings.left_unpaid,
 			rates: RateHistory::of(budget, loan, 12)?,
@@ -195,10 +199,30 @@ impl LoanInterest {
 
 	/// Whether a payment made that day comes after the one it starts from.
 	pub(crate) fn after_start(&self, on: CivilDate) -> bool {
-		match self.method {
+		let started = match self.method {
 			LoanMethod::Monthly => on >= self.accrue_from,
 			LoanMethod::Daily365 | LoanMethod::Daily36525 => on > self.accrue_from,
-		}
+		};
+		started && Some(on) > self.last_paid
+	}
+
+	/// What is unpaid when its interest starts, after the payments made since
+	/// the one it starts from.
+	fn owing_at_start(&self, left: Option<(CivilDate, Money)>) -> Money {
+		let mut between: Vec<&LoanPayment> = self
+			.payments
+			.iter()
+			.filter(|paid| Some(paid.on) > self.last_paid && !self.after_start(paid.on))
+			.collect();
+		between.sort_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)));
+		between.iter().fold(self.unpaid_at_start, |owing, paid| {
+			match left.filter(|(day, _)| *day == paid.on) {
+				Some((_, left)) => left,
+				None if self.span_on(paid.on).is_some() => owing,
+				None if paid.principal > Money::ZERO => Money::ZERO,
+				None => less(owing, paid.interest),
+			}
+		})
 	}
 
 	fn counts(&self, paid: &LoanPayment) -> bool {
@@ -345,11 +369,9 @@ impl LoanInterest {
 	) -> Result<Walk<'_>, CoreError> {
 		// It goes with the payment it was about.
 		let paid = |day: CivilDate| self.payments.iter().any(|paid| paid.on == day);
-		let (before, mut left) = match left.filter(|(day, _)| paid(*day)) {
-			Some((day, amount)) if day < self.accrue_from => (Some(amount), None),
-			left => (None, left),
-		};
-		let unpaid_at_start = before.unwrap_or(self.unpaid_at_start);
+		let left = left.filter(|(day, _)| paid(*day));
+		let unpaid_at_start = self.owing_at_start(left);
+		let mut left = left.filter(|(day, _)| self.after_start(*day));
 		let capitalizes: BTreeSet<CivilDate> = self
 			.spans
 			.iter()
