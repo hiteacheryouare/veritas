@@ -14,7 +14,7 @@ mod book;
 mod support;
 
 use book::{Book, about, bill, cents, day, exact, line, monthly, weekly};
-use veritas_domain::{CategoryId, Row, ScheduleId, Transaction, TransactionId};
+use veritas_domain::{AccountId, CategoryId, PayeeId, Row, ScheduleId, Transaction, TransactionId};
 use veritas_forecast::{Certainty, Forecaster};
 use veritas_providers::RowAction;
 use veritas_rules::Rest::{StillDue, ThatsAll};
@@ -1264,4 +1264,156 @@ fn a_late_payment_that_looks_like_the_next_ones_moves_the_bill_on() {
 		book.waiting("rent", "2027-02-01"),
 		dates(&[("2027-02-01", 150_000)])
 	);
+}
+
+/// A transfer to savings that posts itself, saved Dec 1. Savings then shuts
+/// and, on Dec 24, the bill moves to new savings.
+fn moved_off_shut_savings(date: BillDate, is_deleted: bool) -> (Book, Bill) {
+	let mut book = Book::with("2026-12-24", |data| {
+		let mut account = data.accounts[&AccountId::new("savings")].clone();
+		account.id = AccountId::new("new-savings");
+		let mut payee = data.payees[&PayeeId::new("to-savings")].clone();
+		payee.id = PayeeId::new("to-new-savings");
+		payee.transfer_account = Some(account.id.clone());
+		data.payee_mapping
+			.insert(payee.id.clone(), payee.id.clone());
+		data.payees.insert(payee.id.clone(), payee);
+		data.accounts.insert(account.id.clone(), account);
+	});
+	let moving = Bill {
+		payee: Some(PayeeId::new("to-savings")),
+		category: None,
+		posts_transaction: true,
+		..bill(exact(-30_000), date)
+	};
+	book.add_since("2026-10-01", "move", &moving);
+	book.found(|data| {
+		let mut savings = data.accounts[&AccountId::new("savings")].clone();
+		savings.closed = !is_deleted;
+		savings.tombstone = is_deleted;
+		vec![Row::Account(savings)]
+	});
+	let changed = Bill {
+		payee: Some(PayeeId::new("to-new-savings")),
+		..moving
+	};
+	(book, changed)
+}
+
+fn save_move(book: &mut Book, changed: &Bill) {
+	book.act(|data, today, _| {
+		veritas_session::bills::edit_bill(data, &ScheduleId::new("move"), changed, today)
+	})
+	.unwrap();
+}
+
+fn posts_itself(book: &Book) -> bool {
+	book.data().schedules[&ScheduleId::new("move")].posts_transaction
+}
+
+/// Each row in `account` as its date and amount.
+fn rows_in(book: &Book, account: &str) -> Vec<(String, i64)> {
+	let mut rows: Vec<_> = book
+		.data()
+		.transactions
+		.values()
+		.filter(|row| !row.tombstone && row.account.as_str() == account && !row.starting_balance)
+		.map(|row| (row.date.to_string(), row.amount.minor()))
+		.collect();
+	rows.sort();
+	rows
+}
+
+// BL-6 rule 11, "Fixing it".
+#[test]
+fn an_overdue_one_time_transfer_waits_once_its_shut_account_is_replaced() {
+	for is_deleted in [false, true] {
+		let once = BillDate::Once(day("2026-12-10"));
+		let (mut book, changed) = moved_off_shut_savings(once, is_deleted);
+		save_move(&mut book, &changed);
+		assert_eq!(book.next("move"), "2026-12-10");
+		assert!(!posts_itself(&book));
+		book.run("2026-12-24");
+		assert_eq!(rows_in(&book, "checking"), []);
+		assert_eq!(book.left("move", "2026-12-31"), 30_000);
+
+		book.undo();
+		assert!(posts_itself(&book), "one undo step");
+		save_move(&mut book, &changed);
+		book.pay("move", -30_000, "2026-12-24", ThatsAll);
+		assert_eq!(
+			rows_in(&book, "checking"),
+			dates(&[("2026-12-24", -30_000)])
+		);
+		assert_eq!(
+			rows_in(&book, "new-savings"),
+			dates(&[("2026-12-24", 30_000)])
+		);
+		assert_eq!(book.left("move", "2026-12-31"), 0);
+	}
+}
+
+#[test]
+fn turning_auto_post_back_on_later_posts_the_waiting_date() {
+	let once = BillDate::Once(day("2026-12-10"));
+	let (mut book, changed) = moved_off_shut_savings(once, false);
+	save_move(&mut book, &changed);
+	save_move(&mut book, &changed);
+	assert!(posts_itself(&book));
+	book.run("2026-12-24");
+	assert_eq!(
+		rows_in(&book, "checking"),
+		dates(&[("2026-12-10", -30_000)])
+	);
+}
+
+#[test]
+fn a_transfer_dated_today_still_posts_once_its_shut_account_is_replaced() {
+	let once = BillDate::Once(day("2026-12-24"));
+	let (mut book, changed) = moved_off_shut_savings(once, false);
+	save_move(&mut book, &changed);
+	assert!(posts_itself(&book));
+	book.run("2026-12-24");
+	assert_eq!(
+		rows_in(&book, "checking"),
+		dates(&[("2026-12-24", -30_000)])
+	);
+	assert_eq!(
+		rows_in(&book, "new-savings"),
+		dates(&[("2026-12-24", 30_000)])
+	);
+}
+
+#[test]
+fn a_repeat_goes_on_posting_from_its_next_date_once_its_shut_account_is_replaced() {
+	let (mut book, changed) = moved_off_shut_savings(monthly("2026-10-28"), false);
+	save_move(&mut book, &changed);
+	assert_eq!(book.next("move"), "2026-12-28");
+	assert!(posts_itself(&book));
+	book.run("2026-12-24");
+	assert_eq!(rows_in(&book, "checking"), []);
+	book.run("2026-12-28");
+	assert_eq!(
+		rows_in(&book, "checking"),
+		dates(&[("2026-12-28", -30_000)])
+	);
+}
+
+#[test]
+fn a_repeat_with_no_date_left_waits_once_its_shut_account_is_replaced() {
+	let BillDate::Repeat(repeat) = monthly("2026-10-10") else {
+		panic!("a repeat");
+	};
+	let ended = BillDate::Repeat(Repeat {
+		end: RepeatEnd::OnDate(day("2026-12-10")),
+		..repeat
+	});
+	let (mut book, changed) = moved_off_shut_savings(ended, false);
+	assert_eq!(book.left("move", "2026-12-31"), 90_000);
+	save_move(&mut book, &changed);
+	assert_eq!(book.next("move"), "2026-12-10");
+	assert!(!posts_itself(&book));
+	book.run("2026-12-24");
+	assert_eq!(rows_in(&book, "checking"), []);
+	assert_eq!(book.left("move", "2026-12-31"), 30_000);
 }

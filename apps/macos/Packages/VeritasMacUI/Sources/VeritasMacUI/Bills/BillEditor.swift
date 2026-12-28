@@ -67,6 +67,13 @@ struct BillEditor: View {
 				}
 				filing
 				who
+				if let bill = editing.id.flatMap(model.bill), let words = BillWords.replacesShutAccount(bill, with: editing.draft) {
+					Text(words)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("billEditor.replacesShutAccount")
+				}
 				loanCaption
 				money
 				if split.isSplit { splitLines }
