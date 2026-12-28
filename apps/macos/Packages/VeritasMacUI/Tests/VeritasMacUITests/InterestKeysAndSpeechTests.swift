@@ -152,19 +152,6 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
-	@Test func theRowsRateOpensWhereItIs() async throws {
-		try await InterestScreens.on {
-			let model = await InterestScreens.page(try await InterestScreens.workspace(.waiting), "savings")
-			let window = TakeoverWindow { Needs(model: model) }
-			defer { window.close() }
-			let facts = try await Press.find("interest.savings.2026-10-31.facts", in: window)
-			let actions = facts.perform(NSSelectorFromString("accessibilityCustomActions"))?.takeUnretainedValue() as? [NSAccessibilityCustomAction] ?? []
-			let change = try #require(actions.first { $0.name == InterestWords.changeRate })
-			_ = change.handler?() ?? change.target.map { ($0 as AnyObject).perform(change.selector, with: change) != nil }
-			#expect(await window.until { window.window.childWindows?.isEmpty == false }, "the rate's popover")
-		}
-	}
-
 	@Test func accountsNamesTheTransactionItAsksAbout() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.mayBeThere)

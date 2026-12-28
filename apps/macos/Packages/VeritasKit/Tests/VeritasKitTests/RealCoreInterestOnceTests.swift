@@ -56,7 +56,9 @@ struct RealCoreInterestOnceTests {
 				split.splits[0].amount.type("70.00")
 				await split.choose(.account(payeeID: payee.id), for: split.splits[0])
 				split.splits[1].amount.type("30.00")
+				let unnamed = split.draftKey
 				split.splits[1].notes = "Interest"
+				#expect(split.draftKey != unnamed, "the note is read as it's typed")
 				await split.refreshCounted()
 				#expect(split.countedElsewhere == .added)
 
@@ -100,7 +102,7 @@ struct RealCoreInterestOnceTests {
 		}
 	}
 
-	@Test func savingALoanSaysWhatItAddsUnlessTheBalanceHasIt() async throws {
+	@Test func savingALoanSaysWhatItAddsAndLessWhenTheBalanceHasSome() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
 			let boat = try await Interest.on("2026-06-15") {

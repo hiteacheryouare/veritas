@@ -634,7 +634,7 @@ struct OffBudgetFlipSheet: View {
 		TakeoverDialog(confirm.title) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if let waiting {
-					WaitingFirst(entry: waiting, answers: answers) { await model.refreshFlip() }
+					WaitingFirst(entry: waiting, answers: answers) {}
 				}
 				if let interest = confirm.interest { goesTo(interest) }
 				if let heading = confirm.effectsHeading {
@@ -646,6 +646,7 @@ struct OffBudgetFlipSheet: View {
 						.accessibilityIdentifier("flip.problem")
 				}
 			}
+			.task(id: waiting == nil) { if waiting == nil, confirm.effectsHeading == nil { await model.refreshFlip() } }
 			.task(id: confirm.interest != nil) { if confirm.interest != nil { envelopes = await model.envelopes(income: true) } }
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }

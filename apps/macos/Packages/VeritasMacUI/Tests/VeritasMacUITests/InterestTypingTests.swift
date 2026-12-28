@@ -71,6 +71,21 @@ struct InterestTypingTests {
 		}
 	}
 
+	@Test func theRowsRateOpensWhereItIs() async throws {
+		try await InterestScreens.on {
+			let model = await InterestScreens.page(try await InterestScreens.workspace(.waiting), "savings")
+			let window = TakeoverWindow { AccountNeedsYou(model: model, open: { _ in }).padding(Spacing.s5) }
+			defer { window.close() }
+			let facts = try await Press.find("interest.savings.2026-10-31.facts", in: window)
+			let actions = facts.perform(NSSelectorFromString("accessibilityCustomActions"))?.takeUnretainedValue() as? [NSAccessibilityCustomAction] ?? []
+			let change = try #require(actions.first { $0.name == InterestWords.changeRate })
+			_ = change.handler?() ?? change.target.map { ($0 as AnyObject).perform(change.selector, with: change) != nil }
+			#expect(await window.until {
+				(window.window.childWindows ?? []).contains { $0.contentView.flatMap { Press.element("rate.value", in: $0) } != nil }
+			}, "the rate's popover")
+		}
+	}
+
 	@Test func reconcilingAsksAboutInterestBeforeTheStatement() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.waiting)

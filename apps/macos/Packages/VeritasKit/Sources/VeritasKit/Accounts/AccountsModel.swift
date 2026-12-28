@@ -161,7 +161,9 @@ public final class AccountsModel {
 		let id = shown.accountID, today = WorkspaceModel.today()
 		let found = await workspace.attempt { try await $0.offBudgetFlipPreview(id, today: today) }
 		guard flipConfirm == shown else { return }
-		if case .failure(let error)? = found, case .inline(let message) = ErrorPresentation(error) { flipProblem = message }
+		if case .failure(let error)? = found {
+			if case .inline(let message) = ErrorPresentation(error) { flipProblem = message } else { workspace.present(error) }
+		}
 		guard case .success(let preview)? = found else { return }
 		flipProblem = nil
 		guard preview.toOffBudget == shown.toOffBudget else { return cancelFlip() }

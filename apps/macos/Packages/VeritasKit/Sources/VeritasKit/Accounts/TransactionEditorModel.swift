@@ -295,20 +295,19 @@ public final class TransactionEditorModel: Identifiable {
 	/// The view reads whether it counts interest twice whenever this changes.
 	public var draftKey: [AnyHashable] {
 		[
-			payeeID, payeeText, amount.text, isDeposit, categoryID, accountID, Self.civilDate(date), transferAsks,
-			splits.map { [$0.payeeID, $0.amount.text, $0.categoryID] as [AnyHashable] }
+			payeeID, payeeText, amount.text, isDeposit, categoryID, accountID, Self.civilDate(date), notes, transferAsks,
+			splits.map { [$0.payeeID, $0.amount.text, $0.categoryID, $0.notes] as [AnyHashable] }
 		]
 	}
 
 	public func refreshCounted() async {
-		guard let draft = await peekDraft() else {
-			countedElsewhere = nil
-			return
-		}
 		let key = draftKey, id = editing?.id
-		let found = await workspace.attempt { try await $0.interestCountedElsewhere(draft, editing: id) }
+		var counted: InterestCountedElsewhere?
+		if let draft = await peekDraft(), case .success(let found)? = await workspace.attempt({ try await $0.interestCountedElsewhere(draft, editing: id) }) {
+			counted = found
+		}
 		guard !Task.isCancelled, key == draftKey else { return }
-		countedElsewhere = if case .success(let counted)? = found { counted } else { nil }
+		countedElsewhere = counted
 	}
 
 	/// The row as it stands, or `nil` while an amount can't be read.
