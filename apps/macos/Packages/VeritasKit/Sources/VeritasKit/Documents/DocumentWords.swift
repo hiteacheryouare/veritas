@@ -198,7 +198,7 @@ public enum DocumentWords {
 	}
 
 	public static func writtenAgain(_ name: String, in folder: String) -> String {
-		"\(name).veritas was gone from \(folder) when we went to save it, so we saved it there again with every change you've made. If you moved it to another drive, that file doesn't have your latest changes."
+		"\(name).veritas was gone from \(folder) when we went to save, so we saved it there again with all your changes. If you moved it to another drive, the one you moved is out of date."
 	}
 
 	public static func conflictTitle(_ name: String) -> String {
