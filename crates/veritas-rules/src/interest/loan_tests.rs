@@ -189,6 +189,70 @@ fn rows(expected: &[(&str, i64)]) -> Vec<(String, i64)> {
 		.collect()
 }
 
+/// INT-4.2: a monthly payment pays the month before it, at that month's rate.
+#[test]
+fn a_new_rate_counts_from_the_month_after_it_changes() {
+	for from in ["2027-03-01", "2027-02-16", "2027-02-03"] {
+		let mut loan = mortgage();
+		loan.rates = rates(&[(None, 4_625_000), (Some(from), 5_625_000)]);
+		loan = loan.paid("2027-02-01", 115_625, 0);
+		assert_eq!(loan.prefill("2027-03-01"), 115_625, "{from}");
+		loan = loan.paid("2027-03-01", 115_625, 0);
+		assert_eq!(loan.prefill("2027-04-01"), 140_625, "{from}");
+	}
+	for from in ["2027-02-01", "2027-02-02"] {
+		let mut loan = mortgage();
+		loan.rates = rates(&[(None, 4_625_000), (Some(from), 5_625_000)]);
+		loan = loan.paid("2027-02-01", 115_625, 0);
+		assert_eq!(loan.prefill("2027-03-01"), 140_625, "{from}");
+	}
+}
+
+#[test]
+fn a_first_month_that_began_with_no_rate_takes_the_one_it_ends_with() {
+	let mut loan = mortgage();
+	loan.rates = rates(&[
+		(Some("2027-01-20"), 4_625_000),
+		(Some("2027-02-01"), 5_625_000),
+	]);
+	assert_eq!(loan.prefill("2027-02-01"), 140_625);
+	loan.rates = rates(&[(Some("2027-01-20"), 4_625_000)]);
+	assert_eq!(loan.prefill("2027-02-01"), 115_625);
+	loan.rates = rates(&[(Some("2027-02-10"), 4_625_000)]);
+	assert_eq!(loan.prefill("2027-02-01"), 0);
+}
+
+#[test]
+fn a_zero_rate_between_two_due_dates_changes_nothing() {
+	let zero = |from: &'static str, until: &'static str| {
+		let mut loan = mortgage();
+		loan.rates = rates(&[(None, 4_625_000), (Some(from), 0), (Some(until), 4_625_000)]);
+		loan.paid("2027-02-01", 115_625, 0)
+	};
+	let between = zero("2027-02-05", "2027-02-25");
+	assert_eq!(between.prefill("2027-03-01"), 115_625);
+	let mut over_one = zero("2027-02-20", "2027-03-10");
+	assert_eq!(over_one.prefill("2027-03-01"), 115_625);
+	over_one = over_one.paid("2027-03-01", 115_625, 0);
+	assert_eq!(over_one.prefill("2027-04-01"), 0);
+}
+
+#[test]
+fn interest_added_while_nobody_pays_changes_rate_a_month_later_too() {
+	let mut loan = mortgage();
+	loan.rates = rates(&[(None, 4_625_000), (Some("2027-02-16"), 5_625_000)]);
+	loan.spans = vec![span("2027-01-02", Some("2027-04-16"), None)];
+	assert_eq!(
+		loan.added("2027-05-01"),
+		rows(&[
+			("2027-02-01", 115_625),
+			("2027-03-01", 115_625),
+			("2027-04-01", 140_625),
+			("2027-04-16", 75_000),
+		])
+	);
+}
+
 #[test]
 fn a_regular_payment_carries_one_month_early_or_late() {
 	for on in ["2027-02-01", "2027-01-22", "2027-02-05"] {
@@ -520,7 +584,10 @@ fn a_promotion_and_an_interest_free_stretch_charge_nothing() {
 	assert_eq!(promotion.prefill("2027-06-01"), 0);
 	promotion = promotion.paid("2027-06-01", 0, 1);
 	promotion.rows.pop();
-	assert_eq!(promotion.prefill("2027-07-01"), 2_165);
+	assert_eq!(promotion.prefill("2027-07-01"), 0, "June had no interest");
+	promotion = promotion.paid("2027-07-01", 0, 1);
+	promotion.rows.pop();
+	assert_eq!(promotion.prefill("2027-08-01"), 2_165);
 
 	let mut deferred = student_loan();
 	deferred.rates = rates(&[

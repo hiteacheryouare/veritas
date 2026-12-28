@@ -24,12 +24,12 @@ use veritas_ffi::{
 	CategoryKind, Command, EntityKind, ImportInterestFigure, ImportRequest, ImportRowStatus,
 	InterestAnswer, InterestArrives, InterestBalance, InterestBasis, InterestCommand,
 	InterestCompounds, InterestCountedElsewhere, InterestHome, InterestPosting, InterestRateDraft,
-	InterestRateText, InterestReading, InterestToPrincipal, LoanBillSwitch, LoanChargedOnAdded,
-	LoanDetails, LoanInterestMethod, LoanPaying, LoanPaymentDraft, LoanQuestion, LoanRateAnswer,
-	LoanStretch, LoanStretchReason, Month, NewAccount, NewAccountKind, NumberStyle, RegisterFilter,
-	RegisterScope, RegisterSort, RegisterSortKey, SavingsInterest, Session, SplitLineDraft,
-	TransactionDraft, ai_snapshot_defaults, interest_rate_apy, interest_rate_text,
-	read_interest_rate,
+	InterestRateText, InterestReading, InterestRevision, InterestToPrincipal, LoanBillSwitch,
+	LoanChargedOnAdded, LoanDetails, LoanInterestMethod, LoanPaying, LoanPaymentDraft,
+	LoanQuestion, LoanRateAnswer, LoanStretch, LoanStretchReason, Month, NewAccount,
+	NewAccountKind, NumberStyle, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey,
+	SavingsInterest, Session, SplitLineDraft, TransactionDraft, ai_snapshot_defaults,
+	interest_rate_apy, interest_rate_text, read_interest_rate,
 };
 
 struct Unpark(Thread);
@@ -254,6 +254,63 @@ fn student_loan() -> Books {
 	});
 	assert_eq!(books.undo_name(), "Edit Loan Details");
 	books
+}
+
+/// INT-6.14: the core says which rows of a long list to leave out.
+#[test]
+fn a_long_list_comes_with_what_to_leave_out() {
+	let mut books = bank(InterestPosting::AskMe);
+	books.on("2027-05-01");
+	assert_eq!(books.shows().hidden, None);
+	books.on("2027-08-01");
+	books.tell(InterestCommand::SetRate {
+		account_id: books.account.clone(),
+		rate: InterestRateDraft {
+			from: Some("2027-06-10".to_owned()),
+			..apy(4_000_000)
+		},
+	});
+	let shows = books.shows();
+	let hidden = shows.hidden.unwrap();
+	assert_eq!(shows.waiting.len(), 7);
+	let rest = &shows.waiting[3..];
+	let ends: Vec<_> = rest.iter().map(|entry| entry.end.clone()).collect();
+	assert_eq!((hidden.count, &hidden.ends), (4, &ends));
+	let total: i64 = rest.iter().map(|entry| entry.amount).sum();
+	assert_eq!(hidden.total, total);
+	let rates: Vec<_> = hidden.rates.iter().map(|rate| rate.rate_e8).collect();
+	assert_eq!(rates, [4_400_000, 4_000_000]);
+	let overview = books
+		.session
+		.interest_overview(books.today.clone())
+		.unwrap();
+	assert_eq!(overview.accounts[0].hidden.as_ref().unwrap().ends, ends);
+	assert_eq!(overview.waiting, 7, "the sidebar counts them all");
+
+	let mut loan = student_loan();
+	for on in [
+		"2027-02-01",
+		"2027-03-01",
+		"2027-04-01",
+		"2027-05-01",
+		"2027-06-01",
+	] {
+		loan.on(on);
+	}
+	loan.tell(InterestCommand::SetRate {
+		account_id: loan.account.clone(),
+		rate: InterestRateDraft {
+			from: Some("2027-01-10".to_owned()),
+			basis: InterestBasis::InterestRate,
+			..apy(5_800_000)
+		},
+	});
+	let shows = loan.shows();
+	let rest = shows.hidden_revised.unwrap();
+	assert_eq!((shows.revised.len(), rest.count), (5, 2));
+	let sum = |of: fn(&InterestRevision) -> i64| shows.revised[3..].iter().map(of).sum::<i64>();
+	assert_eq!(rest.recorded, sum(|one| one.recorded));
+	assert_eq!(rest.now, sum(|one| one.now));
 }
 
 #[test]

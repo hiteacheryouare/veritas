@@ -18,8 +18,8 @@ mod support;
 
 use book::{Book, Lent, add_loan, bill, cents, day, exact, line, monthly, repeating};
 use veritas_domain::{
-	AccountId, AccountLabel, AccountMeta, CategoryId, LoanMethod, LoanPart, PayeeId, ScheduleId,
-	SplitRole, TransactionId,
+	AccountId, AccountLabel, AccountMeta, BillPaymentRow, CategoryId, LoanMethod, LoanPart,
+	PayeeId, Row, ScheduleId, SplitRole, TransactionId,
 };
 use veritas_rules::Rest::{self, StillDue, ThatsAll};
 use veritas_rules::{Bill, BillLine, Frequency, PaidLine, PayRequest, RuleBook, Sides, Wait};
@@ -524,6 +524,31 @@ fn a_raised_bill_keeps_what_its_last_payment_had() {
 		let row = book.posted("home", "2027-03-01").expect("it posts");
 		assert_eq!(lines_of(&book, &row)["interest"], 90_000, "{extra}");
 	}
+}
+
+/// A bank's row its bill's rule linked has no payment record.
+#[test]
+fn a_linked_row_with_no_record_is_judged_by_its_own_amount() {
+	let mut book = with_bill(
+		personal(None, FAR_FROM_PAID),
+		&paying(204_000, "2027-01-01"),
+	);
+	pay_parts(&mut book, "2027-01-01", [112_500, 0, 137_500]);
+	let january = book.posted("home", "2027-01-01").unwrap();
+	pay_parts(&mut book, "2027-02-01", [90_000, 0, 114_000]);
+	book.act(|_, _, _| {
+		let transaction = january.clone();
+		let gone = BillPaymentRow {
+			transaction,
+			value: None,
+		};
+		Ok(vec![Row::BillPayment(gone)])
+	})
+	.unwrap();
+	raise(&mut book, 210_000);
+	book.run("2027-03-01");
+	let row = book.posted("home", "2027-03-01").expect("it posts");
+	assert_eq!(lines_of(&book, &row)["interest"], 90_000);
 }
 
 /// January's whole amount is still the bill's, so February's says nothing new.

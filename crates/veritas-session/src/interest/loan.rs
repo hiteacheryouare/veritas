@@ -639,9 +639,18 @@ fn payments_start(
 		.data
 		.periods_of(current.account)
 		.any(|period| period.end == until);
-	let builds = current
-		.data
-		.rate_on(current.account, until)
+	let rated_on = if wanted.method == LoanMethod::Monthly {
+		let day = interest_day(current, wanted);
+		day_after(interest_day_until(
+			day_before(interest_day_from(until, day)?)?,
+			day,
+		)?)?
+	} else {
+		until
+	};
+	let rate = current.data.rate_on(current.account, rated_on);
+	let builds = rate
+		.or(current.data.rate_on(current.account, until))
 		.is_some_and(|rate| rate > 0);
 	let owed = Some(until) > included(current, wanted);
 	change.adds_through = (builds && owed && !recorded).then_some(until);

@@ -493,6 +493,155 @@ fn paying_again_starts_a_stopped_rate() {
 	assert_eq!(unpaid(&book), 3_128);
 }
 
+/// INT-6.6 on a loan nobody pays: each month offers its own new figure, oldest
+/// first, and the balance moves by what is used.
+#[test]
+fn a_rate_entered_late_is_offered_month_by_month() {
+	let late = |method| {
+		let mut book = owing("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.method = method;
+			details.payment_day = Some(1);
+			details.paying = not_since("2027-01-01");
+		});
+		for on in ["2027-02-01", "2027-03-01", "2027-04-01", "2027-05-01"] {
+			run(&mut book, on);
+		}
+		book.act(|data, today, _| {
+			let entry = RateEntry {
+				from: Some(day("2027-02-10")),
+				rate_e8: 5_800_000,
+				basis: RateBasis::Nominal,
+				waives_unpaid: false,
+			};
+			interest::set_rate(data, &loan(), &entry, today)
+		})
+		.unwrap();
+		book
+	};
+	let changed = |book: &Book| {
+		let linked = LinkedRows::new(book.data());
+		let interest = InterestBook::new(&linked, book.today).unwrap();
+		let changed = interest.revised(&loan()).unwrap().into_iter();
+		changed
+			.map(|one| {
+				let end = one.period.end.to_string();
+				(end, -one.recorded.minor(), -one.now.minor())
+			})
+			.collect::<Vec<_>>()
+	};
+	let answer = |book: &mut Book, uses: bool| {
+		let end = day(&changed(book)[0].0);
+		book.act(|data, today, _| {
+			if uses {
+				interest::use_new(data, &loan(), end, today)
+			} else {
+				interest::keep(data, &loan(), end, today)
+			}
+		})
+		.unwrap();
+	};
+	let one = |end: &str, recorded, now| (end.to_owned(), recorded, now);
+
+	let mut daily = late(LoanMethod::Daily365);
+	// February is 9 days at 6.8% and 19 at 5.8%.
+	let february = one("2027-02-28", 6_260, 5_635);
+	let march = one("2027-03-31", 6_930, 5_911);
+	let april = one("2027-04-30", 6_707, 5_721);
+	assert_eq!(changed(&daily), [february, march.clone(), april.clone()]);
+	assert_eq!(owed(&daily), 1_226_827);
+	answer(&mut daily, true);
+	assert_eq!(changed(&daily), [march, april.clone()]);
+	assert_eq!(owed(&daily), 1_226_202);
+	answer(&mut daily, false);
+	assert_eq!(changed(&daily), [april]);
+	assert_eq!(owed(&daily), 1_226_202, "March stays as recorded");
+	answer(&mut daily, true);
+	assert_eq!(changed(&daily), []);
+	assert_eq!(owed(&daily), 1_225_216);
+
+	let mut monthly = late(LoanMethod::Monthly);
+	assert_eq!(changed(&monthly), [one("2027-04-01", 6_800, 5_800)]);
+	answer(&mut monthly, true);
+	assert_eq!(changed(&monthly), []);
+	assert_eq!(owed(&monthly), 1_226_200);
+}
+
+/// INT-6.14: a monthly entry names the one rate its month used.
+#[test]
+fn a_waiting_month_names_the_rate_it_used() {
+	let named = |method| {
+		let mut book = owing("2027-01-02", AccountLabel::StudentLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.method = method;
+			details.payment_day = Some(1);
+			details.paying = not_since("2027-01-02");
+		});
+		book.act(|data, today, _| {
+			let entry = RateEntry {
+				from: Some(day("2027-02-10")),
+				rate_e8: 5_800_000,
+				basis: RateBasis::Nominal,
+				waives_unpaid: false,
+			};
+			interest::set_rate(data, &loan(), &entry, today)
+		})
+		.unwrap();
+		book.today = day("2027-05-02");
+		let linked = LinkedRows::new(book.data());
+		let interest = InterestBook::new(&linked, book.today).unwrap();
+		let entries = interest.entries(&loan()).unwrap().into_iter();
+		entries
+			.map(|entry| {
+				let rates = entry.rates.iter().map(|days| days.rate.rate_e8);
+				(entry.end.to_string(), rates.collect::<Vec<_>>())
+			})
+			.collect::<Vec<_>>()
+	};
+	let of = |end: &str, rates: &[i64]| (end.to_owned(), rates.to_vec());
+	assert_eq!(
+		named(LoanMethod::Monthly)[..3],
+		[
+			of("2027-02-01", &[RATE]),
+			of("2027-03-01", &[RATE]),
+			of("2027-04-01", &[5_800_000]),
+		]
+	);
+	assert_eq!(
+		named(LoanMethod::Daily365)[..3],
+		[
+			of("2027-01-31", &[RATE]),
+			of("2027-02-28", &[RATE, 5_800_000]),
+			of("2027-03-31", &[5_800_000]),
+		]
+	);
+}
+
+/// A monthly month has the rate of its first day, the day after a due date.
+#[test]
+fn a_monthly_loan_stops_and_starts_building_on_a_due_date() {
+	let mut book = owing("2027-02-10", AccountLabel::Mortgage, 30_000_000);
+	pay(&mut book, "2027-02-01", 115_625, 0);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.method = LoanMethod::Monthly;
+		details.payment_day = Some(1);
+	});
+	let since = form(&book).since;
+	assert_eq!(since, day("2027-02-02"));
+	save(&mut book, |details| {
+		details.paying = not_building("2027-02-02", None)
+	});
+	assert_eq!(run(&mut book, "2027-04-20"), 0);
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-06-01")
+	});
+	assert_eq!(run(&mut book, "2027-06-01"), 0);
+	assert_eq!(unpaid(&book), 115_179, "May");
+}
+
 #[test]
 fn a_changed_rate_corrects_the_one_in_effect() {
 	let mut book = owing("2027-01-10", AccountLabel::AutoLoan, 2_000_000);
