@@ -58,6 +58,7 @@ public final class TransactionEditorModel: Identifiable {
 	public private(set) var payees: [PayeeDetail] = []
 	public private(set) var envelopes: [EnvelopeGroup] = []
 	public private(set) var accounts: [AccountDetail] = []
+	private var repeatedTransfers = RepeatedTransfers()
 	public private(set) var problem: String?
 	/// Filled from the payee's last transaction.
 	public private(set) var remembered = false
@@ -111,7 +112,9 @@ public final class TransactionEditorModel: Identifiable {
 
 	public func load() async {
 		payees = await workspace.report { try await $0.payees() } ?? []
-		accounts = (await workspace.report { try await $0.accounts() })?.accounts.filter { !$0.closed || $0.id == editing?.accountId } ?? []
+		let all = (await workspace.report { try await $0.accounts() })?.accounts ?? []
+		repeatedTransfers = RepeatedTransfers(payees: payees, accounts: all, format: format)
+		accounts = all.filter { !$0.closed || $0.id == editing?.accountId }
 		if isNew, !accounts.contains(where: { $0.id == accountID }) {
 			accountID = accounts.first { !$0.offBudget }?.id ?? accounts.first?.id ?? accountID
 		}
@@ -130,6 +133,9 @@ public final class TransactionEditorModel: Identifiable {
 			.prefix(8)
 			.map { $0 }
 	}
+
+	/// The balance beside a transfer's name when another account has the same one.
+	public func balance(of payee: PayeeDetail) -> String? { repeatedTransfers.balance(of: payee) }
 
 	public func typePayee(_ text: String) {
 		payeeText = text

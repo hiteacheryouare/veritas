@@ -144,6 +144,7 @@
 	--shadow-window: 0 30px 80px rgba(20, 30, 50, 0.28), 0 4px 14px rgba(20, 30, 50, 0.14);
 	--shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(20, 22, 30, 0.07);
 	--shadow-card: 0 2px 6px rgba(0, 0, 0, 0.06);
+	--shadow-card-raised: 0 5px 12px rgba(0, 0, 0, 0.06);
 	--shadow-popover: 0 8px 24px rgba(20, 30, 50, 0.16), 0 0 0 1px rgba(20, 22, 30, 0.08);
 	--shadow-control: 0 1px 3px rgba(20, 22, 30, 0.06);
 }
@@ -293,6 +294,7 @@
 	--shadow-window: 0 30px 80px rgba(0, 0, 10, 0.55), 0 4px 14px rgba(0, 0, 10, 0.35);
 	--shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(240, 240, 250, 0.06);
 	--shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28);
+	--shadow-card-raised: 0 5px 12px rgba(0, 0, 0, 0.28);
 	--shadow-popover: 0 8px 24px rgba(0, 0, 10, 0.5), 0 0 0 1px rgba(240, 240, 250, 0.1);
 	--shadow-control: 0 1px 3px rgba(0, 0, 10, 0.3);
 }
@@ -362,6 +364,11 @@
 	--size-icon-tile-large: 40px;
 	--size-icon-tile: 24px;
 	--size-icon-tile-small: 20px;
+	--size-card-strip: 52px;
+	--size-card-mini: 22px;
+	--size-card-header: 256px;
+	--size-card-header-narrow: 200px;
+	--size-card-small: 112px;
 
 	--radius-window: 24px;
 	--radius-panel: 18px;

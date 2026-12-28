@@ -259,6 +259,36 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
+	/// Every card in the Wallet and what its figures are today (docs/finance/wallet.md, WAL-2).
+	func wallet(today: String) async throws -> WalletPage
+	/// A card's own picture, apart so the page never carries them.
+	func walletPicture(_ cardID: String) async throws -> Data?
+	/// Which cards have a number or PIN saved, and whether they can be read now.
+	func cardDetails() async throws -> CardDetails
+	func lockCards() async throws
+	/// One number or PIN. Keep it no longer than it is on screen.
+	func cardDetail(_ cardID: String, field: CardDetailField) async throws -> String
+	func setCardPassword(_ password: CardPassword) async throws -> Change
+	func unlockCards(_ password: CardPassword) async throws
+	func changeCardPassword(from old: CardPassword, to new: CardPassword) async throws -> Change
+	/// Every number and PIN, and the password with them. Undo can't bring them back.
+	func eraseCardDetails() async throws -> Change
+	/// A card's form with its number and PIN, as one undo step.
+	func perform(_ command: WalletCommand, number: CardDetailEdit, pin: CardDetailEdit, today: String) async throws -> Change
+	/// The envelopes and accounts the card forms can offer.
+	func cardChoices() async throws -> CardChoices
+	/// Where the budget for money put on a card would come from, or `nil` when the person has to say (GC-2.4).
+	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace?
+	/// The budget that would move with a card to another envelope, or `nil` when none would (GC-2.8).
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> CardSetAside?
+	/// What the last write did to cards beyond its own rows.
+	func cardEffects() async throws -> CardEffects
+	/// What a card command would write and move, refused as the save would be. Writes nothing.
+	func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview
+	/// How much of a purchase the card can't pay (GC-4.5).
+	func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64
+	/// The account that last put money on the card.
+	func cardLastPaidFrom(cardID: String) async throws -> String?
 	/// Every goal, closed ones included, in the core's order.
 	func goals(today: String) async throws -> GoalList
 	/// What closing a goal would move, this month and later (D66).
@@ -678,6 +708,34 @@ public extension BudgetSession {
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
 
 	func budgetAge(today: String) async throws -> UInt32? { nil }
+
+	/// Test sessions with no cards have an empty Wallet.
+	func wallet(today: String) async throws -> WalletPage {
+		WalletPage(leftOnGiftCards: nil, onTransitCards: nil, owedOnCreditCards: nil, cards: [])
+	}
+
+	func walletPicture(_ cardID: String) async throws -> Data? { nil }
+	func cardDetails() async throws -> CardDetails {
+		CardDetails(hasPassword: false, unlocked: false, locksAt: nil, saved: [])
+	}
+
+	func lockCards() async throws {}
+	func cardDetail(_ cardID: String, field: CardDetailField) async throws -> String { throw CardDetailsError.NothingSaved }
+	func setCardPassword(_ password: CardPassword) async throws -> Change { throw CardDetailsError.Unsupported }
+	func unlockCards(_ password: CardPassword) async throws { throw CardDetailsError.NoPassword }
+	func changeCardPassword(from old: CardPassword, to new: CardPassword) async throws -> Change { throw CardDetailsError.NoPassword }
+	func eraseCardDetails() async throws -> Change { throw CardDetailsError.NoPassword }
+	func perform(_ command: WalletCommand, number: CardDetailEdit, pin: CardDetailEdit, today: String) async throws -> Change { throw CardDetailsError.NoPassword }
+	func cardChoices() async throws -> CardChoices {
+		CardChoices(giftCards: .missing, envelopeIds: [], canBecomeCard: [], canHaveCredit: [], canHaveDebit: [])
+	}
+
+	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace? { nil }
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> CardSetAside? { nil }
+	func cardEffects() async throws -> CardEffects { CardEffects(setAsides: [], broughtBack: [], removedFaces: []) }
+	func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview { throw CancellationError() }
+	func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64 { 0 }
+	func cardLastPaidFrom(cardID: String) async throws -> String? { nil }
 
 	/// Test sessions with no bills have nothing to count.
 	func billsOverview(today: String) async throws -> BillsOverview {

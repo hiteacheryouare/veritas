@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use veritas_domain::{
-	CardField, CardKind, CategoryGroup, CategoryMeta, CategoryMetaRow, PinRow, Row,
+	CardField, CardKind, CategoryGroup, CategoryMeta, CategoryMetaRow, PinRow, ReadOnlyReason, Row,
 	StatementPacketRow,
 };
 use veritas_providers::{
@@ -194,6 +194,13 @@ impl Household {
 		sealed_in(&self.dir().join("db.sqlite"))
 	}
 
+	fn blob(&self, query: &str) -> String {
+		rusqlite::Connection::open(self.dir().join("db.sqlite"))
+			.unwrap()
+			.query_row(&format!("SELECT hex(({query}))"), [], |row| row.get(0))
+			.unwrap()
+	}
+
 	fn sql(&self, statement: &str) {
 		rusqlite::Connection::open(self.dir().join("db.sqlite"))
 			.unwrap()
@@ -302,6 +309,9 @@ fn the_time_they_lock_moves_with_each_use() {
 	assert_eq!(locks_in(&mut books), Some(300));
 	books.pass(100);
 	assert_eq!(locks_in(&mut books), Some(200), "looking isn't a use");
+	let edit = books.edit("g");
+	books.session.card_preview(&edit, day(TODAY)).unwrap();
+	assert_eq!(locks_in(&mut books), Some(200), "nor is a preview");
 	books.number("g").unwrap();
 	assert_eq!(locks_in(&mut books), Some(300));
 	books.pass(100);
@@ -792,18 +802,32 @@ fn a_new_password_that_fails_partway_leaves_the_old_one_working() {
 	books.gift("h", 100, "2027-03-02");
 	books.save("h", "1234", "5678");
 	let sealed = books.sealed();
-	for halfway in [
-		"UPDATE ON card_secrets WHEN new.card_id = 'h' AND new.field = 'pin'",
-		"INSERT ON card_secrets WHEN new.card_id = 'h' AND new.field = 'pin'",
-		"DELETE ON card_vault",
-		"INSERT ON card_vault",
+	let last = "card_id = 'h' AND field = 'pin'";
+	let hold = |table: &str, column: &str, row: &str| {
+		let now = books.blob(&format!("SELECT {column} FROM {table} WHERE {row}"));
+		(
+			format!(
+				"ALTER TABLE {table} ADD COLUMN full_disk INTEGER CHECK (NOT ({row}) OR {column} = x'{now}')"
+			),
+			format!("ALTER TABLE {table} DROP COLUMN full_disk"),
+		)
+	};
+	for (halfway, (breaks, mends)) in [
+		("the last number", hold("card_secrets", "ciphertext", last)),
+		(
+			"the old key going",
+			(
+				"CREATE TABLE full_disk (vault INTEGER REFERENCES card_vault (id)); INSERT INTO full_disk VALUES (1)"
+					.to_owned(),
+				"DROP TABLE full_disk".to_owned(),
+			),
+		),
+		("the new key", hold("card_vault", "wrapped_key", "id = 1")),
 	] {
-		books.sql(&format!(
-			"CREATE TRIGGER full_disk BEFORE {halfway} BEGIN SELECT RAISE(ABORT, 'disk full'); END"
-		));
+		books.sql(&breaks);
 		let changed = books.new_password(PASSWORD, NEXT).unwrap();
 		assert!(books.session.change_card_password(changed).is_err());
-		books.sql("DROP TRIGGER full_disk");
+		books.sql(&mends);
 		assert_eq!(books.sealed(), sealed, "{halfway}");
 		assert_eq!(books.number("h").unwrap(), "1234");
 		books.session.lock_cards();
@@ -1331,6 +1355,55 @@ fn an_erase_while_something_reads_is_cleared_out_of_the_log_afterwards() {
 		.filter(|(path, _)| !path.to_string_lossy().contains("snapshots"))
 		.collect();
 	assert_no_encrypted_text(&working, &sealed, "after the reader left");
+}
+
+/// A crash before the log could be emptied leaves the encrypted bytes in it.
+/// They go the next time the budget is refreshed, and never from one that is
+/// open read-only.
+#[test]
+fn encrypted_bytes_a_crash_left_in_the_log_go_after_the_next_open() {
+	let mut books = with_saved();
+	let sealed = books.sealed();
+	let reader = rusqlite::Connection::open(books.dir().join("db.sqlite")).unwrap();
+	reader
+		.execute_batch("BEGIN; SELECT count(*) FROM card_secrets;")
+		.unwrap();
+	books
+		.try_save("g", FieldEdit::Erase, FieldEdit::Erase)
+		.unwrap();
+	let working = |dir: &Path| -> Vec<_> {
+		files(dir)
+			.into_iter()
+			.filter(|(path, _)| !path.to_string_lossy().contains("snapshots"))
+			.collect()
+	};
+	let left_in = |dir: &Path| {
+		working(dir)
+			.iter()
+			.any(|(_, bytes)| sealed.iter().any(|(_, _, _, text)| holds(bytes, text)))
+	};
+	let crashed = books.root.path().join("crashed");
+	std::fs::create_dir(&crashed).unwrap();
+	for file in ["db.sqlite", "db.sqlite-wal", "metadata.json"] {
+		std::fs::copy(books.dir().join(file), crashed.join(file)).unwrap();
+	}
+	assert!(left_in(&crashed), "the log still has them");
+
+	let seconds = Arc::new(AtomicI64::new(0));
+	let looking = SessionOptions {
+		forced_read_only: Some(ReadOnlyReason::OpenOnAnotherMac),
+		..clocked(&seconds)
+	};
+	let mut session = NativeSession::open(&crashed, looking).unwrap();
+	session.wait_for_open_check();
+	session.poll();
+	drop(session);
+	assert!(left_in(&crashed), "opened read-only, nothing is written");
+
+	let mut session = NativeSession::open(&crashed, clocked(&seconds)).unwrap();
+	session.wait_for_open_check();
+	session.poll();
+	assert!(!left_in(&crashed));
 }
 
 /// An Actual file has nowhere to keep a number, so it refuses one.

@@ -168,6 +168,29 @@ fn sqlite(scratch: &Scratch, name: &str) -> rusqlite::Connection {
 	rusqlite::Connection::open(scratch.join(name).join("db.sqlite")).unwrap()
 }
 
+/// Refuses every value of `column` that isn't in the table yet, until
+/// [`disk_says_yes`].
+fn disk_says_no(scratch: &Scratch, name: &str, table: &str, column: &str) {
+	let conn = sqlite(scratch, name);
+	let stored: String = conn
+		.query_row(
+			&format!("SELECT group_concat(quote({column})) FROM {table}"),
+			[],
+			|row| row.get(0),
+		)
+		.unwrap();
+	conn.execute_batch(&format!(
+		"ALTER TABLE {table} ADD COLUMN cowboy_veto INTEGER CONSTRAINT \"the disk said no\" CHECK ({column} IN ({stored}))"
+	))
+	.unwrap();
+}
+
+fn disk_says_yes(scratch: &Scratch, name: &str, table: &str) {
+	sqlite(scratch, name)
+		.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN cowboy_veto"))
+		.unwrap();
+}
+
 fn monthly(start: &str, weekend: Option<BillWeekend>) -> BillDate {
 	repeat(
 		start,
@@ -1140,12 +1163,7 @@ fn a_failed_service_commit_or_bill_save_never_touches_last_schedule_run() {
 	session.close().unwrap();
 	assert_eq!(last_run(&scratch, "veritas"), None);
 
-	sqlite(&scratch, "veritas")
-		.execute_batch(
-			"CREATE TRIGGER cowboy_veto BEFORE INSERT ON transactions
-			 BEGIN SELECT RAISE(ABORT, 'the disk said no'); END;",
-		)
-		.unwrap();
+	disk_says_no(&scratch, "veritas", "transactions", "id");
 	let session = reopen(&scratch, "veritas");
 	see(&session, "2026-11-02");
 	let failed = session.maintain("2026-11-02".to_owned()).unwrap();
@@ -1173,9 +1191,7 @@ fn a_failed_service_commit_or_bill_save_never_touches_last_schedule_run() {
 		BillStatus::Due
 	);
 
-	sqlite(&scratch, "veritas")
-		.execute_batch("DROP TRIGGER cowboy_veto")
-		.unwrap();
+	disk_says_yes(&scratch, "veritas", "transactions");
 	session.maintain("2026-11-02".to_owned()).unwrap();
 	assert_eq!(session.state().unwrap().schedule_problem, None);
 	assert_eq!(last_run(&scratch, "veritas").as_deref(), Some("2026-11-02"));
@@ -1184,14 +1200,8 @@ fn a_failed_service_commit_or_bill_save_never_touches_last_schedule_run() {
 		BillStatus::Paid
 	);
 
-	sqlite(&scratch, "veritas")
-		.execute_batch(
-			"CREATE TRIGGER cowboy_veto_new BEFORE INSERT ON schedules
-			 BEGIN SELECT RAISE(ABORT, 'the disk said no'); END;
-			 CREATE TRIGGER cowboy_veto_edit BEFORE UPDATE ON rules
-			 BEGIN SELECT RAISE(ABORT, 'the disk said no'); END;",
-		)
-		.unwrap();
+	disk_says_no(&scratch, "veritas", "schedules", "id");
+	disk_says_no(&scratch, "veritas", "rules", "conditions");
 	let phone = bill(
 		"Phone",
 		CITY_POWER,

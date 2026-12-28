@@ -138,7 +138,7 @@ pub struct BillDraft {
 	/// keeps what is stored.
 	#[uniffi(default = None)]
 	pub icon: Option<BillIconPick>,
-	/// v84, LN-16. The bill's lines, exactly one of which takes the rest.
+	/// v86, LN-16. The bill's lines, exactly one of which takes the rest.
 	/// Empty makes it an ordinary bill again, `nil` keeps what is stored. A
 	/// saved bill's draft has them unless only Actual can edit them.
 	#[uniffi(default = None)]

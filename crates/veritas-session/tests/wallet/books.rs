@@ -1,21 +1,23 @@
 //! A made-up household on a real session, for docs/finance/wallet.md's
 //! examples. Every name and figure here is invented.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use chrono::{TimeZone, Utc};
 use veritas_domain::{
 	Account, AccountId, BudgetData, CardId, CardKind, Category, CategoryGroup, CategoryGroupId,
 	CategoryId, CategoryMapping, CivilDate, CoreError, Money, NewAccount, NewAccountKind,
-	NewBudget, NumberFormat, Payee, PayeeId, PayeeMapping, Row, Transaction, TransactionId,
-	YearMonth,
+	NewBudget, NumberFormat, Payee, PayeeId, PayeeMapping, Row, SplitRole, Transaction,
+	TransactionId, YearMonth,
 };
+use veritas_engine::Envelope;
 use veritas_reports::{Period, classify, net_profit, net_worth, owners_equity};
 use veritas_rules::RuleBook;
 use veritas_session::transactions::{self, Draft, Line};
 use veritas_session::wallet::{
-	CardEnvelope, CardLook, CardView, Load, LoadSource, NewCard, NewCardBody, WalletCommand,
-	WalletPage, wallet_page,
+	CardEffects, CardEnvelope, CardLook, CardView, Load, LoadSource, NewCard, NewCardBody,
+	WalletCommand, WalletPage, wallet_page,
 };
 use veritas_session::{Command, Session, SessionOptions};
 use veritas_store::WorkingCopy;
@@ -231,7 +233,7 @@ impl<B: veritas_session::Backend> BooksOn<B> {
 		&mut self,
 		plan: impl Fn(&BudgetData) -> Result<Vec<Row>, CoreError>,
 	) -> Result<(), CoreError> {
-		self.session.perform(&plan).map(|_| ())
+		self.preview_then_perform(&plan)
 	}
 
 	pub fn write(&mut self, plan: impl Fn(&BudgetData) -> Result<Vec<Row>, CoreError>) {
@@ -243,7 +245,127 @@ impl<B: veritas_session::Backend> BooksOn<B> {
 	}
 
 	pub fn try_run(&mut self, command: WalletCommand) -> Result<(), CoreError> {
-		self.session.perform(&command as &dyn Command).map(|_| ())
+		self.preview_then_perform(&command as &dyn Command)
+	}
+
+	/// Asks for the preview before every command any of these tests saves. It
+	/// has to say what the save then does, or refuse as it does, and leave
+	/// everything as it was.
+	fn preview_then_perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<(), CoreError> {
+		self.session.wait_for_open_check();
+		let before = self.data().clone();
+		let standing = |books: &Self| {
+			(
+				books.session.undo_name(),
+				books.session.can_undo(),
+				books.session.can_redo(),
+				books.session.snapshots().unwrap().len(),
+				books.session.card_effects().clone(),
+			)
+		};
+		let stood = standing(self);
+		let preview = self.session.card_preview(command, self.session.today());
+		assert!(*self.data() == before, "a preview writes nothing");
+		assert_eq!(standing(self), stood, "a preview leaves no trace");
+		// With no move only one month is asked about, so it can't be short above 0.
+		let can_be_short = preview.as_ref().is_ok_and(|preview| {
+			!preview.effects.set_asides.is_empty() || preview.to_budget < Money::ZERO
+		});
+		let sheet_before = can_be_short.then(|| self.sheet());
+		let saved = self.session.perform(command);
+		match (preview, &saved) {
+			(Ok(preview), Ok(_)) => {
+				// Rows and envelopes the command makes have new ids each time it's planned.
+				let named = |effects: &CardEffects| {
+					let mut effects = effects.clone();
+					for (index, moved) in effects.set_asides.iter_mut().enumerate() {
+						if !before.transactions.contains_key(&moved.transaction) {
+							moved.transaction = TransactionId::new(format!("made-{index}"));
+						}
+						for place in [&mut moved.from, &mut moved.to] {
+							if let Envelope::Category(id) = place
+								&& !before.categories.contains_key(id)
+							{
+								*id = cat("made");
+							}
+						}
+					}
+					effects
+				};
+				assert_eq!(named(&preview.effects), named(self.session.card_effects()));
+				let made = |id: &CategoryId| {
+					if before.categories.contains_key(id) {
+						id.clone()
+					} else {
+						cat("made")
+					}
+				};
+				let on = |account: &AccountId| {
+					let known = before.accounts.contains_key(account);
+					known.then(|| account.clone())
+				};
+				let mut said: Vec<_> = preview
+					.written
+					.iter()
+					.map(|row| {
+						let envelopes: BTreeSet<_> = row
+							.envelopes
+							.iter()
+							.map(|id| id.as_ref().map(made))
+							.collect();
+						(on(&row.account), row.amount, envelopes)
+					})
+					.collect();
+				let new: Vec<_> = self
+					.data()
+					.transactions
+					.values()
+					.filter(|row| !row.tombstone && !before.transactions.contains_key(&row.id))
+					.filter(|row| !self.data().value_updates.contains_key(&row.id))
+					.collect();
+				let mut saved: Vec<_> = new
+					.iter()
+					.filter(|row| !matches!(row.split, SplitRole::Child { .. }))
+					.map(|row| {
+						let envelopes: BTreeSet<_> = new
+							.iter()
+							.filter(|line| match &line.split {
+								SplitRole::Child { parent } => *parent == row.id,
+								SplitRole::Parent => false,
+								SplitRole::None => line.id == row.id,
+							})
+							.map(|line| line.category.as_ref().map(made))
+							.collect();
+						(on(&row.account), row.amount, envelopes)
+					})
+					.collect();
+				said.sort();
+				saved.sort();
+				assert_eq!(said, saved, "the rows a save adds");
+				let sheet = self.sheet();
+				let after = sheet.month(preview.month).unwrap().summary.to_budget;
+				assert_eq!(preview.to_budget, after, "To Budget in {}", preview.month);
+				let short = sheet_before.and_then(|before| {
+					let last = preview.month.max(self.session.today().year_month());
+					before
+						.months()
+						.iter()
+						.copied()
+						.filter(|month| (preview.month..=last).contains(month))
+						.filter_map(|month| {
+							let left = sheet.summary(month)?.to_budget;
+							let had = before.summary(month)?.to_budget;
+							(left < Money::ZERO && left < had).then_some((left, month))
+						})
+						.min()
+				});
+				let said = preview.to_budget_short;
+				assert_eq!(said.map(|short| (short.to_budget, short.month)), short);
+			}
+			(Err(preview), Err(saved)) => assert_eq!(preview.to_string(), saved.to_string()),
+			(preview, saved) => panic!("the preview said {preview:?} and the save {saved:?}"),
+		}
+		saved.map(|_| ())
 	}
 
 	/// An ordinary account with a known id.

@@ -22,7 +22,7 @@ use crate::budget::{civil_date, money};
 use crate::money::{LoanSide, LoanSideChoice, LoanSideQuestion, side_questions, sides};
 use crate::session::Session;
 
-/// v84, LN-5.1: what becomes of a date a payment leaves short.
+/// v86, LN-5.1: what becomes of a date a payment leaves short.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum BillRest {
 	StillDue,
@@ -48,7 +48,7 @@ impl From<BillRest> for Rest {
 	}
 }
 
-/// v84, D76. Which part of a loan's payment a line is.
+/// v86, D76. Which part of a loan's payment a line is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum LoanPaymentPart {
 	Interest,
@@ -56,7 +56,7 @@ pub enum LoanPaymentPart {
 	Fees,
 }
 
-/// v84, LN-3 and LN-16. Why a bill isn't posted until the person looks at it.
+/// v86, LN-3 and LN-16. Why a bill isn't posted until the person looks at it.
 /// None of these is an error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum BillWait {
@@ -89,7 +89,7 @@ impl From<Wait> for BillWait {
 	}
 }
 
-/// v84. One line of a payment, signed as the payment is.
+/// v86. One line of a payment, signed as the payment is.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BillPaymentLine {
 	pub amount: i64,
@@ -136,7 +136,7 @@ impl From<&BillPaymentLine> for PaidLine {
 	}
 }
 
-/// v84. What Mark Paid sends (R-BILL-3, LN-5.4).
+/// v86. What Mark Paid sends (R-BILL-3, LN-5.4).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BillPayment {
 	pub bill_id: String,
@@ -192,14 +192,14 @@ pub(crate) fn range(shown: BillFigure) -> AmountRange {
 	}
 }
 
-/// v84. One date a payment pays, with what it gets, a magnitude.
+/// v86. One date a payment pays, with what it gets, a magnitude.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BillPaidDate {
 	pub date: String,
 	pub amount: i64,
 }
 
-/// v84, DEBT-6 A.6. What `budgetPrincipal` would budget in one envelope.
+/// v86, DEBT-6 A.6. What `budgetPrincipal` would budget in one envelope.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PrincipalFunding {
 	pub category_id: String,
@@ -210,7 +210,7 @@ pub struct PrincipalFunding {
 	pub budgeted: i64,
 }
 
-/// v84. What Mark Paid would do. Writes nothing.
+/// v86. What Mark Paid would do. Writes nothing.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BillPaymentPreview {
 	/// Oldest first. More than one when the amount covers more.
@@ -231,7 +231,7 @@ pub struct BillPaymentPreview {
 	pub problem: Option<String>,
 }
 
-/// v84. A figure typed in one of a payment's fields, a magnitude.
+/// v86. A figure typed in one of a payment's fields, a magnitude.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum BillLineChange {
 	Line {
@@ -245,7 +245,7 @@ pub enum BillLineChange {
 	},
 }
 
-/// v84. The payment's lines after one figure was typed. A loan's principal
+/// v86. The payment's lines after one figure was typed. A loan's principal
 /// takes what its interest and escrow leave of its share, and `rest_line`
 /// takes what every line leaves of `total`, which is signed as the payment is.
 #[uniffi::export]
@@ -278,7 +278,7 @@ pub fn change_bill_line(
 	})
 }
 
-/// v84, LN-16. One line of a bill, as its editor saves it. `amount` is a
+/// v86, LN-16. One line of a bill, as its editor saves it. `amount` is a
 /// magnitude, and `nil` takes what the other lines leave: exactly one does.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BillLine {
@@ -311,7 +311,7 @@ impl From<&BillLine> for CoreBillLine {
 	}
 }
 
-/// v84, LN-2. A bill whose payee is a loan pays it.
+/// v86, LN-2. A bill whose payee is a loan pays it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BillLoan {
 	pub account_id: String,
@@ -320,7 +320,7 @@ pub struct BillLoan {
 	pub has_payments_outside: bool,
 }
 
-/// v84, LN-5.8. A bill's date a row in a file could pay. Nothing is paid
+/// v86, LN-5.8. A bill's date a row in a file could pay. Nothing is paid
 /// unless the choice has `toward`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ImportBillOffer {
@@ -336,7 +336,7 @@ pub struct ImportBillOffer {
 	pub asks: Vec<LoanSideQuestion>,
 }
 
-/// v84. The offer the person took.
+/// v86. The offer the person took.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TowardBill {
 	pub bill_id: String,
@@ -390,7 +390,7 @@ pub enum MoneyPurpose {
 	Other,
 }
 
-/// v84, LN-17 and CLS-4.1. One side of a move is outside the budget: what it
+/// v86, LN-17 and CLS-4.1. One side of a move is outside the budget: what it
 /// was for, or, when `incoming`, where the money is from.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TransferQuestion {
@@ -469,7 +469,7 @@ pub(crate) fn card_facts(
 
 #[uniffi::export]
 impl Session {
-	/// v84, LN-5.4. What Mark Paid would do with `payment` as it stands.
+	/// v86, LN-5.4. What Mark Paid would do with `payment` as it stands.
 	pub fn bill_payment_preview(
 		&self,
 		payment: BillPayment,
@@ -482,7 +482,7 @@ impl Session {
 		})
 	}
 
-	/// v84, LN-2. What choosing `payee_id` as a bill's payee means: the loan
+	/// v86, LN-2. What choosing `payee_id` as a bill's payee means: the loan
 	/// it is, or `nil`. `bill_id` is `nil` for a new bill.
 	pub fn bill_loan(
 		&self,
@@ -516,7 +516,7 @@ impl Session {
 		})
 	}
 
-	/// v84, LN-17. What to ask about a move between two accounts, or `nil`
+	/// v86, LN-17. What to ask about a move between two accounts, or `nil`
 	/// when both are on the same side of the budget. `category_id` is the
 	/// envelope the budget side has now, and `is_transfer` whether it was
 	/// already a transfer when it was given it.
@@ -544,7 +544,7 @@ impl Session {
 		})
 	}
 
-	/// v84, LN-17. What to ask before `Command::MakeTransfer` links these two
+	/// v86, LN-17. What to ask before `Command::MakeTransfer` links these two
 	/// rows. `nil` when there is nothing to ask.
 	pub fn linking_question(
 		&self,

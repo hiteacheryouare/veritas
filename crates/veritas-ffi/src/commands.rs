@@ -324,7 +324,7 @@ pub enum Command {
 	/// transfer, and no amount changes. Refused unless `canMakeTransfer`.
 	MakeTransfer {
 		transaction_ids: Vec<String>,
-		/// v84, LN-17. The envelope for money coming into the budget, from
+		/// v86, LN-17. The envelope for money coming into the budget, from
 		/// `linkingQuestion`, in the same undo step. `nil` takes what that
 		/// opens on.
 		envelope: Option<EnvelopeChange>,
@@ -513,7 +513,7 @@ pub enum Command {
 		bill_id: String,
 		bill: BillDraft,
 	},
-	/// v84, LN-2. `createBill` (`bill_id` `nil`) or `editBill` for a bill that
+	/// v86, LN-2. `createBill` (`bill_id` `nil`) or `editBill` for a bill that
 	/// pays a loan, with its principal's envelope made, given its kind or
 	/// shown again in the same undo step. `bill.category_id` is ignored.
 	SaveBillWithEnvelope {
@@ -553,19 +553,19 @@ pub enum Command {
 	/// R-BILL-3 Paid: posts the bill with this amount and date, through its
 	/// rules, and pays its unpaid dates by amount, oldest first (LN-5.4). A
 	/// rule Veritas can't run refuses it with `Invalid` and writes nothing
-	/// (D60). v84: `payment` replaces the fields.
+	/// (D60). v86: `payment` replaces the fields.
 	PayBill {
 		payment: crate::bill_tools::BillPayment,
 	},
-	/// Skips the next occurrence, or v84, LN-5.2, lets go of what is left of
-	/// one paid in part. A one-time bill has nothing to skip to. v84: nothing
+	/// Skips the next occurrence, or v86, LN-5.2, lets go of what is left of
+	/// one paid in part. A one-time bill has nothing to skip to. v86: nothing
 	/// is written, and the answer is `Invalid`, when `occurrence`
 	/// (`BillCard.date`) isn't what would be skipped any more.
 	SkipBill {
 		bill_id: String,
 		occurrence: Option<String>,
 	},
-	/// v84, LN-5.9: gives one date still to come its own amount, a magnitude.
+	/// v86, LN-5.9: gives one date still to come its own amount, a magnitude.
 	/// `nil` goes back to the bill's. `Invalid` once anything is paid on it.
 	SetBillDateAmount {
 		bill_id: String,
@@ -576,7 +576,7 @@ pub enum Command {
 	/// today". Posted before that date, the bill moves to the date after it,
 	/// or ends when none follows; otherwise the next date moves once the
 	/// daily service sees it paid. v78: `occurrence` is checked as
-	/// `PayBill`'s is, and a bill with no live account is refused. v84:
+	/// `PayBill`'s is, and a bill with no live account is refused. v86:
 	/// `showed` is too.
 	PostBillNow {
 		bill_id: String,
@@ -1546,8 +1546,8 @@ fn learn(
 		})
 		.map(|t| t.id.clone())
 		.collect();
-	let after = writes::applied(data, &rows);
-	rows.extend(transactions::learn_categories(&after, &saved, today)?);
+	let learned = transactions::learn_categories(data, &rows, &saved, today)?;
+	rows.extend(learned);
 	Ok(rows)
 }
 

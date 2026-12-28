@@ -4,6 +4,7 @@ extension Screen {
 	var symbol: String {
 		switch self {
 		case .budget: "envelope"
+		case .wallet: "wallet.bifold"
 		case .accounts: "building.columns"
 		case .bills: "calendar"
 		case .automations: "gearshape.arrow.triangle.2.circlepath"

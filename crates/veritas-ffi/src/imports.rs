@@ -104,7 +104,7 @@ pub struct ImportChoice {
 	/// Apply refuses the choice if the budget now matches a different row.
 	#[uniffi(default = None)]
 	pub existing: Option<String>,
-	/// v84, LN-5.8. For `Add`: the row's `billOffer`, taken.
+	/// v86, LN-5.8. For `Add`: the row's `billOffer`, taken.
 	#[uniffi(default = None)]
 	pub toward: Option<TowardBill>,
 }
@@ -178,7 +178,7 @@ pub struct ImportPreviewRow {
 	pub status: ImportRowStatus,
 	pub default_action: ImportRowAction,
 	pub allowed_actions: Vec<ImportRowAction>,
-	/// v84, LN-5.8. The bill's date this row could pay, if any.
+	/// v86, LN-5.8. The bill's date this row could pay, if any.
 	#[uniffi(default = None)]
 	pub bill_offer: Option<ImportBillOffer>,
 }

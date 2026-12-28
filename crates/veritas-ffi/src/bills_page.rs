@@ -67,7 +67,7 @@ pub struct ScheduledPaid {
 	pub count: u32,
 }
 
-/// v84, LN-5.6: a date some of whose money is in.
+/// v86, LN-5.6: a date some of whose money is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct BillPartPaid {
 	/// A magnitude.
@@ -97,7 +97,7 @@ pub struct BillCard {
 	pub amount: BillFigure,
 	/// The card's first date, `YYYY-MM-DD`: the oldest missed one, or the next.
 	pub date: String,
-	/// `missed`, `due` or `upcoming`. v84: a date paid in part is `due`
+	/// `missed`, `due` or `upcoming`. v86: a date paid in part is `due`
 	/// whenever it falls, and `missed` is a date nobody has touched (LN-5.6).
 	pub status: BillStatus,
 	/// Missed dates on the card, the oldest being `date`.
@@ -109,28 +109,28 @@ pub struct BillCard {
 	/// The bill posts itself: auto-post with a live, open account.
 	pub auto_post: bool,
 	/// What Mark Paid opens on, signed as a transaction: a range's rounded
-	/// middle. v84, LN-5.4: what is left of every missed and due date.
+	/// middle. v86, LN-5.4: what is left of every missed and due date.
 	pub posts_amount: Option<i64>,
-	/// Skip moves past the card's `date`. v84: or lets go of the rest of it.
+	/// Skip moves past the card's `date`. v86: or lets go of the rest of it.
 	pub can_skip: bool,
-	/// v84. What `date` alone still needs, to send back as `showed`. `nil`
+	/// v86. What `date` alone still needs, to send back as `showed`. `nil`
 	/// for a bill with no amount.
 	#[uniffi(default = None)]
 	pub date_left: Option<BillFigure>,
-	/// v84. Set when `date` is paid in part. It never posts on its own.
+	/// v86. Set when `date` is paid in part. It never posts on its own.
 	#[uniffi(default = None)]
 	pub part_paid: Option<BillPartPaid>,
-	/// v84, LN-5.9. The bill's usual amount, when `date` was given its own.
+	/// v86, LN-5.9. The bill's usual amount, when `date` was given its own.
 	#[uniffi(default = None)]
 	pub usual: Option<BillFigure>,
-	/// v84, LN-3. Why it waits for the person. `amount` is 0 for `paidOff`,
+	/// v86, LN-3. Why it waits for the person. `amount` is 0 for `paidOff`,
 	/// whose card is in `comingUp`, before the others.
 	#[uniffi(default = None)]
 	pub wait: Option<BillWait>,
-	/// v84. The day the last of its loans was paid off, for `paidOff`.
+	/// v86. The day the last of its loans was paid off, for `paidOff`.
 	#[uniffi(default = None)]
 	pub paid_off_on: Option<String>,
-	/// v84. Mark Paid shows lines: a bill with several, or one for a loan.
+	/// v86. Mark Paid shows lines: a bill with several, or one for a loan.
 	#[uniffi(default = false)]
 	pub divides: bool,
 }
@@ -155,7 +155,7 @@ pub struct PaidBillCard {
 	pub state: Option<BillState>,
 	/// The bill's next unpaid date, for an active bill.
 	pub next_date: Option<String>,
-	/// v84, LN-5.6. What is left of the date these payments paid in part.
+	/// v86, LN-5.6. What is left of the date these payments paid in part.
 	#[uniffi(default = None)]
 	pub still_due: Option<BillFigure>,
 }

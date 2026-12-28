@@ -60,7 +60,7 @@ pub(crate) fn card_row_edits(
 		.map(|row| Row::Transaction(row.clone()))
 		.collect();
 	let sheet = EnvelopeSheet::compute(&before, today)?;
-	let (_, effects) = card_effects(&before, &sheet, &rows, Origin::Schedule, today)?;
+	let (_, effects, _) = card_effects(&before, &sheet, &rows, Origin::Schedule, today)?;
 
 	let is_known = |step: &SetAside| {
 		entries

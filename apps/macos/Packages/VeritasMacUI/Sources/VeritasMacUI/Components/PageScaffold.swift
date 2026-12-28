@@ -6,6 +6,8 @@ import VeritasKit
 /// newcomers, then the sections.
 struct PageScaffold<Summary: View, Sections: View>: View {
 	var explainer: String?
+	/// A notice above the page has already left 8 of the 16.
+	var isUnderNotice = false
 	@ViewBuilder let summary: Summary
 	@ViewBuilder let sections: Sections
 	@Environment(\.experienceLevel) private var level
@@ -23,7 +25,7 @@ struct PageScaffold<Summary: View, Sections: View>: View {
 				}
 				sections
 			}
-			.padding(.top, Spacing.s4)
+			.padding(.top, isUnderNotice ? Spacing.s2 : Spacing.s4)
 			.padding(.horizontal, Spacing.s5)
 			.padding(.bottom, Spacing.s6)
 			.frame(maxWidth: .infinity, alignment: .leading)

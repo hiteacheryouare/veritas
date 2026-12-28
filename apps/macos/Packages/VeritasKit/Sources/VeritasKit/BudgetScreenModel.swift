@@ -359,6 +359,15 @@ public final class BudgetScreenModel {
 
 	/// A group whose New Envelope prompt Budget › Add Envelope… asked to open.
 	public var newEnvelopeRequest: String?
+	/// An envelope another page opened Budget on, for the page to scroll to.
+	public private(set) var revealedEnvelope: String?
+
+	private func revealPendingEnvelope() {
+		guard let id = workspace.takePendingEnvelope(), let group = group(of: id) else { return }
+		if isCollapsed(group.id) { workspace.setCollapsedGroups(workspace.collapsedGroups.subtracting([group.id])) }
+		selection = id
+		revealedEnvelope = id
+	}
 
 	public var canGoBack: Bool {
 		guard let first = sheets.first else { return false }
@@ -423,6 +432,7 @@ public final class BudgetScreenModel {
 		if let selection, !envelopeIDs.contains(selection) {
 			self.selection = nil
 		}
+		revealPendingEnvelope()
 		refreshEditing()
 	}
 

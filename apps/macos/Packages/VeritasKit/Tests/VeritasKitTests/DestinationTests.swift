@@ -27,8 +27,8 @@ struct DestinationTests {
 	}
 
 	@Test func commandDigitsFollowTheSidebarOrder() {
-		#expect(Screen.sections.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6, 7, 8])
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Automations", "Goals", "Reports", "Forecast", "Magic Money"])
+		#expect(Screen.sections.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6, 7, 8, 9])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Wallet", "Accounts", "Bills", "Automations", "Goals", "Reports", "Forecast", "Magic Money"])
 		#expect(Screen.settings.shortcutNumber == nil)
 		#expect(Screen.netProfit.shortcutNumber == nil)
 	}
@@ -36,9 +36,10 @@ struct DestinationTests {
 	@Test func commandDigitsFollowAReorderedSidebarAndSkipHiddenSections() {
 		let layout = SidebarLayout(order: [.goals, .budget, .accounts, .bills, .reports, .forecast], hidden: [.budget, .reports])
 		#expect(layout.shortcutNumber(of: .goals) == 1)
-		#expect(layout.shortcutNumber(of: .accounts) == 2)
-		#expect(layout.shortcutNumber(of: .bills) == 3)
-		#expect(layout.shortcutNumber(of: .forecast) == 4)
+		#expect(layout.shortcutNumber(of: .wallet) == 2)
+		#expect(layout.shortcutNumber(of: .accounts) == 3)
+		#expect(layout.shortcutNumber(of: .bills) == 4)
+		#expect(layout.shortcutNumber(of: .forecast) == 5)
 		#expect(layout.shortcutNumber(of: .budget) == nil)
 		#expect(layout.shortcutNumber(of: .reports) == nil)
 	}
@@ -93,7 +94,7 @@ struct DestinationTests {
 	}
 
 	@Test func theSidebarIsAShortFixedList() {
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Automations", "Goals", "Reports", "Forecast", "Magic Money"])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Wallet", "Accounts", "Bills", "Automations", "Goals", "Reports", "Forecast", "Magic Money"])
 		#expect(Screen.bills.siblings.isEmpty)
 		#expect(Screen.automations.siblings == [.automations, .rules])
 		#expect(Screen.rules.siblings == [.automations, .rules])

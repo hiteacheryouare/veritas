@@ -137,29 +137,32 @@ public extension SectionHeader where Accessory == EmptyView {
 /// The ring follows the field's own focus, so callers' `.focused` bindings work
 /// unchanged on the outside.
 public extension View {
-	func veritasField() -> some View {
-		FieldChrome { self.textFieldStyle(.plain) }
+	func veritasField(hasProblem: Bool = false) -> some View {
+		FieldChrome(hasProblem: hasProblem) { self.textFieldStyle(.plain) }
 	}
 }
 
 /// The chrome `veritasField()` draws, for any single-line input.
 public struct FieldChrome<Content: View>: View {
+	let hasProblem: Bool
 	let content: Content
 	@FocusState private var isFocused: Bool
 
-	public init(@ViewBuilder content: () -> Content) {
+	public init(hasProblem: Bool = false, @ViewBuilder content: () -> Content) {
+		self.hasProblem = hasProblem
 		self.content = content()
 	}
 
 	public var body: some View {
 		content
 			.focused($isFocused)
-			.modifier(FieldSurface(isFocused: isFocused))
+			.modifier(FieldSurface(isFocused: isFocused, hasProblem: hasProblem))
 	}
 }
 
 private struct FieldSurface: ViewModifier {
 	let isFocused: Bool
+	var hasProblem = false
 	@Environment(\.isEnabled) private var isEnabled
 	@Environment(\.controlSize) private var controlSize
 	@Environment(\.colorSchemeContrast) private var contrast
@@ -171,7 +174,7 @@ private struct FieldSurface: ViewModifier {
 			.padding(.horizontal, Spacing.s2)
 			.frame(minHeight: controlSize == .large ? Size.control : Size.controlSmall - 2)
 			.background(Color.surfaceField, in: shape)
-			.overlay { shape.strokeBorder(contrast == .increased ? Color.textTertiary : Color.edgeControl) }
+			.overlay { shape.strokeBorder(hasProblem ? Color.danger : contrast == .increased ? .textTertiary : .edgeControl, lineWidth: hasProblem ? 1.5 : 1) }
 			.overlay {
 				shape.inset(by: -2)
 					.strokeBorder(Color.focusRing, lineWidth: 2)
@@ -179,6 +182,20 @@ private struct FieldSurface: ViewModifier {
 			}
 			.opacity(isEnabled ? 1 : 0.55)
 			.motion(.fast, value: isFocused)
+	}
+}
+
+public extension EnvironmentValues {
+	/// The width a dialog's control column has (design/components.md, Form rows).
+	@Entry var formColumn: CGFloat = 300
+}
+
+private struct FormPicker: ViewModifier {
+	let limit: CGFloat?
+	@Environment(\.formColumn) private var column
+
+	func body(content: Content) -> some View {
+		HugLayout(limit: limit ?? column) { content.labelsHidden() }
 	}
 }
 
@@ -265,8 +282,8 @@ public struct SearchField: View {
 public extension View {
 	/// A menu picker, or a menu, in a form row: as wide as its choice, and a
 	/// long name shortens at the end instead of running off the card.
-	func formPicker(upTo limit: CGFloat = 300) -> some View {
-		HugLayout(limit: limit) { labelsHidden() }
+	func formPicker(upTo limit: CGFloat? = nil) -> some View {
+		modifier(FormPicker(limit: limit))
 	}
 
 	/// Segmented pickers: the system control, tinted with the accent and sized

@@ -121,7 +121,7 @@ pub struct BalanceAfter {
 pub struct TransferPreview {
 	pub from: BalanceAfter,
 	pub to: BalanceAfter,
-	/// v84, LN-17: what to ask, in place of `purpose`.
+	/// v86, LN-17: what to ask, in place of `purpose`.
 	pub question: Option<TransferQuestion>,
 	/// From the budget into a loan (ST-9.1): offer the payment wizard.
 	pub to_loan: bool,
@@ -186,10 +186,10 @@ pub struct LoanPaymentPreview {
 	pub principal_funding: i64,
 	/// v12. `principal_funding` before the clamp to To Budget. When `principal_funding` is smaller, show "Funded {funded} of
 	/// {asked}" (DEBT-6 A.6).
-	/// v84: what a gift or transit card's envelope already gives the principal
+	/// v86: what a gift or transit card's envelope already gives the principal
 	/// is taken off both.
 	pub principal_funding_asked: i64,
-	/// v84. More than one of the loan's own transactions could be this
+	/// v86. More than one of the loan's own transactions could be this
 	/// payment, whether or not the draft says which.
 	pub asks: Option<LoanSideQuestion>,
 }
@@ -232,12 +232,12 @@ pub struct LoanPaymentDraft {
 	pub cleared: bool,
 	#[uniffi(default = false)]
 	pub fund_principal: bool,
-	/// v84. The answer when `LoanPaymentPreview.asks` has a question.
+	/// v86. The answer when `LoanPaymentPreview.asks` has a question.
 	#[uniffi(default = [])]
 	pub sides: Vec<LoanSide>,
 }
 
-/// v84. More than one transaction already in a loan's account could be a
+/// v86. More than one transaction already in a loan's account could be a
 /// payment's other side. Ask which, and send the answer in `sides`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LoanSideQuestion {
@@ -256,7 +256,7 @@ pub struct LoanSideChoice {
 	pub amount: i64,
 }
 
-/// v84. Which transaction in a loan's account a payment is. `nil` means none
+/// v86. Which transaction in a loan's account a payment is. `nil` means none
 /// of them, so the payment adds one.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LoanSide {
@@ -573,7 +573,7 @@ impl Session {
 		})
 	}
 
-	/// v9. The wizard's live arithmetic (DEBT-2, DEBT-4). v84: takes the
+	/// v9. The wizard's live arithmetic (DEBT-2, DEBT-4). v86: takes the
 	/// draft, which may still miss an envelope (an empty id).
 	pub fn loan_payment_preview(
 		&self,

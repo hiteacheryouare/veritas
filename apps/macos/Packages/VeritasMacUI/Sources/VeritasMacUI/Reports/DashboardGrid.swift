@@ -154,7 +154,7 @@ private struct WidgetCard: View {
 	}
 
 	var body: some View {
-		CardFace(card: face, format: model.format, desk: model.isEditing ? nil : desk, openReport: opens ? { actions.open(card) } : nil) { tools }
+		DashboardCardFace(card: face, format: model.format, desk: model.isEditing ? nil : desk, openReport: opens ? { actions.open(card) } : nil) { tools }
 			.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
 			.overlay {
 				RoundedRectangle(cornerRadius: Radius.section)

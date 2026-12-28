@@ -8,6 +8,7 @@ struct VeritasCommands: Commands {
 	@FocusedValue(\.budgetMenu) private var budgetMenu
 	@FocusedValue(\.goalActions) private var goalActions
 	@FocusedValue(\.registerActions) private var registerActions
+	@FocusedValue(\.cardMoney) private var cardMoney
 	@FocusedValue(\.tour) private var tour
 	@Environment(\.openWindow) private var openWindow
 	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var sidebarOrder = ""
@@ -284,6 +285,13 @@ struct VeritasCommands: Commands {
 				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
 			Button(Self.markAsMoveMoney) { registerActions?.makeTransfer?() }
 				.disabled(registerActions?.makeTransfer == nil || pageCovered)
+			Divider()
+			Button(WalletWords.addCardMenu) { model?.perform(.addCard) }
+				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
+			ForEach([CardMoneyModel.Action.spend, .load, .updateBalance], id: \.self) { action in
+				Button(action.menuTitle(for: cardMoney?.kind)) { cardMoney?.open(action) }
+					.disabled(cardMoney?.available.contains(action) != true || pageCovered)
+			}
 			Divider()
 			Button(Self.bankFileShort) { model?.isTransactionFilePickerShown = true }
 				.disabled(model?.importTargetAccount == nil || pageCovered)

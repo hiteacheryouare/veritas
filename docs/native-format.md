@@ -25,7 +25,7 @@ sqlite3 'file:Household.veritas?mode=ro&immutable=1'
 | `version` | INTEGER, key | A migration the file has, from 1 |
 | `applied_at` | INTEGER | Unix milliseconds |
 
-Migrations are forward-only and compiled into Veritas. Opening an older document for editing first takes a snapshot of it (reason `version_change`), then migrates it. Opening one read-only migrates only the private working copy it is loaded into, takes no snapshot, and writes nothing to the document. A working copy from an earlier Veritas is refused read-only until it has been opened for editing once. A document whose highest version is newer than the running Veritas knows opens read-only, and is never written.
+Migrations are forward-only and compiled into Veritas. Opening an older document for editing first takes a snapshot of it (reason `version_change`), then migrates it. Opening one read-only migrates only the private working copy it is loaded into, takes no snapshot, and writes nothing to the document. A working copy from an earlier Veritas is refused read-only until it has been opened for editing once. A document whose highest version is newer than the running Veritas knows opens read-only, and is never written. A document that has SQLite triggers or views is refused, because Veritas writes neither, and every connection has triggers switched off.
 
 | Version | What it does |
 |---|---|

@@ -97,15 +97,8 @@ public final class IconPickerModel {
 	@discardableResult
 	public func takeImage(from providers: [NSItemProvider]) -> Task<Void, Never> {
 		read {
-			for provider in providers {
-				if let file = await Self.data(.fileURL, of: provider).flatMap({ URL(dataRepresentation: $0, relativeTo: nil) }), file.isFileURL {
-					return try await Self.shrunk { try IdentityImage.png(fileAt: file) }
-				}
-				if let picture = await Self.data(.image, of: provider) {
-					return try await Self.shrunk { try IdentityImage.png(from: picture) }
-				}
-			}
-			throw NoPicture()
+			let picture = try await PickedPicture.contents(of: providers)
+			return try await Self.shrunk { try IdentityImage.png(from: picture) }
 		}
 	}
 
@@ -117,15 +110,6 @@ public final class IconPickerModel {
 	@discardableResult
 	public func takeImage(_ data: Data) -> Task<Void, Never> {
 		read { try await Self.shrunk { try IdentityImage.png(from: data) } }
-	}
-
-	struct NoPicture: Error {}
-
-	private static func data(_ type: UTType, of provider: NSItemProvider) async -> Data? {
-		guard provider.hasItemConformingToTypeIdentifier(type.identifier) else { return nil }
-		return await withCheckedContinuation { answer in
-			_ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in answer.resume(returning: data) }
-		}
 	}
 
 	private static func shrunk(_ picture: @escaping @Sendable () throws -> Data) async throws -> Data {
@@ -145,16 +129,40 @@ public final class IconPickerModel {
 			reading = nil
 			switch result {
 			case .success(let png): choose(.image(png))
-			case .failure(is NoPicture): problem = IconWords.noPicture
 			case .failure(let error): problem = IconWords.problem(error)
 			}
 		}
 	}
 }
 
+/// What was dropped or pasted. A picture from a browser carries its address too, so only the picture's own data counts.
+public enum PickedPicture {
+	struct Missing: Error {}
+
+	@MainActor
+	public static func contents(of providers: [NSItemProvider]) async throws -> Data {
+		for provider in providers {
+			if let file = await data(.fileURL, of: provider).flatMap({ URL(dataRepresentation: $0, relativeTo: nil) }), file.isFileURL {
+				return try await Task.detached(priority: .userInitiated) { try IdentityImage.contents(of: file) }.value
+			}
+			if let picture = await data(.image, of: provider) { return picture }
+		}
+		throw Missing()
+	}
+
+	@MainActor
+	private static func data(_ type: UTType, of provider: NSItemProvider) async -> Data? {
+		guard provider.hasItemConformingToTypeIdentifier(type.identifier) else { return nil }
+		return await withCheckedContinuation { answer in
+			_ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in answer.resume(returning: data) }
+		}
+	}
+}
+
 public enum IconWords {
 	static func problem(_ error: any Error) -> String {
-		switch error as? IdentityImage.Failure {
+		if error is PickedPicture.Missing { return noPicture }
+		return switch error as? IdentityImage.Failure {
 		case .fileTooLarge: "That file is over 20 MB. Choose a smaller one."
 		case .dimensionsTooLarge: "That image is over 20,000 pixels on a side or 64 million pixels in all. Choose a smaller one."
 		case .cannotShrink: "We couldn't shrink that image enough to use it. Choose a smaller one."

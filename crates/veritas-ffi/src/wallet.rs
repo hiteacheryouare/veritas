@@ -17,6 +17,7 @@ use veritas_session::{
 use crate::blocking::{CancelToken, run};
 use crate::budget::{civil_date, envelope, money};
 use crate::closing::{BudgetPlace, budget_place};
+use crate::commands::Command;
 use crate::records::Change;
 use crate::session::{Core, Session};
 use crate::{FfiError, Month};
@@ -194,12 +195,22 @@ fn card(card: core::CardView) -> WalletCard {
 }
 
 /// How a card looks. A picture replaces the design. The core cleans it and
-/// keeps only the image.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+/// keeps only the image. `Debug` never prints its bytes.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CardLook {
 	pub design: String,
 	pub colorway: u32,
 	pub picture: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for CardLook {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("CardLook")
+			.field("design", &self.design)
+			.field("colorway", &self.colorway)
+			.field("has_picture", &self.picture.is_some())
+			.finish()
+	}
 }
 
 /// Where a gift or transit card's budget waits (GC-2.1).
@@ -757,6 +768,37 @@ pub struct CardEffect {
 	pub asked: i64,
 }
 
+/// What a command would do to cards if it were saved now.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CardPreview {
+	pub effects: CardEffects,
+	/// Every new row as the rules leave it, a split's lines in their parent.
+	pub written: Vec<WrittenRow>,
+	/// The month the budget would move in, or this month when none would.
+	pub month: Month,
+	/// To Budget in `month` after the save.
+	pub to_budget: i64,
+	/// Set when the save lowers To Budget and leaves it below 0 (GC-2.2).
+	pub to_budget_short: Option<ToBudgetShort>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WrittenRow {
+	pub transaction_id: String,
+	pub account_id: String,
+	pub amount: i64,
+	/// Each envelope it lands in, once, with `nil` for a part that has none.
+	pub category_ids: Vec<Option<String>>,
+}
+
+/// The month from the move's through this one that the save leaves lowest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ToBudgetShort {
+	pub month: Month,
+	/// Below 0.
+	pub to_budget: i64,
+}
+
 fn effects(effects: &core::CardEffects) -> CardEffects {
 	CardEffects {
 		set_asides: effects
@@ -1107,23 +1149,60 @@ impl Session {
 		})
 	}
 
-	/// v81. The budget that would move with the card to another envelope, or to
-	/// To Budget for `nil` (GC-2.8).
+	/// v85. The budget that would move with the card to another envelope, or to
+	/// To Budget for `nil` (GC-2.8). `None` when nothing would.
 	pub fn card_envelope_change(
 		&self,
 		card_id: String,
 		envelope_id: Option<String>,
 		today: String,
-	) -> Result<i64, FfiError> {
+	) -> Result<Option<CardSetAside>, FfiError> {
 		self.core.call(|session| {
 			session.with_sheet(civil_date(&today)?, |data, sheet| {
-				core::envelope_change_amount(
+				core::envelope_change(
 					data,
 					sheet,
 					&card_of(&card_id),
 					category_of(&envelope_id).as_ref(),
 				)
-				.map(Money::minor)
+				.map(|moved| moved.map(set_aside))
+			})
+		})
+	}
+
+	/// v85. What `command` would do to cards and to To Budget, planned by the
+	/// same code as the save and refused as the save would be. Writes nothing
+	/// and leaves the card lock's five minutes alone.
+	pub fn card_preview(
+		&self,
+		command: WalletCommand,
+		today: String,
+	) -> Result<CardPreview, FfiError> {
+		self.core.call(|session| {
+			let day = civil_date(&today)?;
+			let preview = session.card_preview(&Command::Wallet { command, today }, day)?;
+			Ok(CardPreview {
+				effects: effects(&preview.effects),
+				written: preview
+					.written
+					.iter()
+					.map(|row| WrittenRow {
+						transaction_id: row.transaction.to_string(),
+						account_id: row.account.to_string(),
+						amount: row.amount.minor(),
+						category_ids: row
+							.envelopes
+							.iter()
+							.map(|envelope| envelope.as_ref().map(ToString::to_string))
+							.collect(),
+					})
+					.collect(),
+				month: preview.month.into(),
+				to_budget: preview.to_budget.minor(),
+				to_budget_short: preview.to_budget_short.map(|short| ToBudgetShort {
+					month: short.month.into(),
+					to_budget: short.to_budget.minor(),
+				}),
 			})
 		})
 	}

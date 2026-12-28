@@ -18,7 +18,7 @@ use crate::session::Session;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, uniffi::Enum)]
 pub enum CalendarState {
 	Missed,
-	/// Due today, or v84: paid in part, whatever its date.
+	/// Due today, or v86: paid in part, whatever its date.
 	Due,
 	Upcoming,
 	/// On the day the money left, never the day it was due (rule 3).
@@ -49,7 +49,7 @@ pub struct CalendarEntry {
 	pub entered_ahead: bool,
 	/// The schedule was deleted and only its payment is left.
 	pub deleted: bool,
-	/// v84. Set when the date is paid in part, and `amount` is what is left.
+	/// v86. Set when the date is paid in part, and `amount` is what is left.
 	#[uniffi(default = None)]
 	pub part_paid: Option<BillPartPaid>,
 }

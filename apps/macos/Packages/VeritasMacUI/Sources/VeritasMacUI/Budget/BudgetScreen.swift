@@ -51,6 +51,14 @@ struct BudgetScreen: View {
 				proxy.scrollTo(BudgetScroll.rows, anchor: .top)
 				Task { proxy.scrollTo(group, anchor: .center) }
 			}
+			.onChange(of: screen.revealedEnvelope) { _, envelope in
+				guard let envelope, let group = screen.group(of: envelope) else { return }
+				proxy.scrollTo(BudgetScroll.rows, anchor: .top)
+				Task {
+					proxy.scrollTo(group.id, anchor: .top)
+					Task { proxy.scrollTo(envelope, anchor: .center) }
+				}
+			}
 		}
 		.scrollEdgeEffectStyle(.hard, for: .top)
 		// The count is read from the width the window gives, which the months can't widen, or a page wider than its pane loops.

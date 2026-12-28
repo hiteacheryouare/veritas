@@ -13,6 +13,7 @@ struct AccountsScreen: View {
 	@State private var renaming: AccountDetail?
 	@State private var noting: AccountDetail?
 	@State private var closing: AccountDetail?
+	@State private var makingCard: CardFormModel?
 	@State private var choosingPicture: AccountDetail?
 	@State private var loanTerms: (account: AccountDetail, model: LoanTermsModel)?
 	@State private var typing: AccountTypeModel?
@@ -105,6 +106,9 @@ struct AccountsScreen: View {
 		.takeover(isPresented: $isManagingPayees, size: .large) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
 		.takeover(item: $closing, size: .small) { account in
 			CloseAccountSheet(model: model, account: account, workspace: workspace)
+		}
+		.takeover(item: $makingCard, size: .medium) { form in
+			CardFormSheet(model: form) { id in renaming = model.account(id) }
 		}
 		.takeover(item: $valueEditor, size: .medium) { UpdateValueSheet(model: $0, delete: nil) }
 		.takeover(item: $updatingAll, size: .medium) { UpdateAllValuesSheet(model: $0) }
@@ -229,6 +233,10 @@ struct AccountsScreen: View {
 		.disabled(model.isReadOnly)
 	}
 
+	private func cardForm(_ account: AccountDetail, _ kind: CardKind) -> CardFormModel {
+		CardFormModel(workspace: workspace, purpose: .makeCard(accountID: account.id, name: account.name), kind: kind) { CardCatalog.suggestion(from: $0.designs, besides: $1).id }
+	}
+
 	@ViewBuilder private func editingMenu(_ account: AccountDetail) -> some View {
 		Button("Rename…") { renaming = account }
 		Button("Change Picture…") { choosingPicture = account }
@@ -249,6 +257,10 @@ struct AccountsScreen: View {
 				Button("Update Value…") {
 					valueEditor = AssetValueEditorModel(workspace: workspace, accountID: account.id, accountName: account.name, editing: nil, today: WorkspaceModel.today())
 				}
+			}
+			if model.canBecomeCard.contains(account.id) {
+				Button(WalletFormWords.makeGiftCard) { makingCard = cardForm(account, .gift) }
+				Button(WalletFormWords.makeTransitCard) { makingCard = cardForm(account, .transit) }
 			}
 			Button("Close Account…") { closing = account }
 		} else {

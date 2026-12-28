@@ -50,6 +50,10 @@ public enum ErrorPresentation: Hashable, Sendable {
 			}
 			return
 		}
+		if let error = error as? CardDetailsError {
+			if case .Budget(let inner) = error { self.init(inner, during: operation, saved: saved) } else { self = error.words.map { .inline($0) } ?? .refresh }
+			return
+		}
 		guard let error = error as? FfiError else {
 			self = .alert(Self.bug(details: String(describing: error), saved: saved))
 			return
