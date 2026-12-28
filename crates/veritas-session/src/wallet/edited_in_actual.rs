@@ -149,11 +149,14 @@ impl<'a> File<'a> {
 		if filed && spent {
 			return line(None);
 		}
+		if between_cards && self.shared_until_a_card_changed(record) {
+			return None;
+		}
 		let leg = self
 			.leg(row)
 			.or_else(|| self.deleted_sides.get(&row.id).copied());
 		match leg {
-			None if between_cards => None,
+			None if between_cards || self.may_be_linked_again(record, row) => None,
 			None => line(None),
 			// The transfer could be Actual's doing, and the record a refund's
 			// or a gift's.
@@ -162,6 +165,38 @@ impl<'a> File<'a> {
 			}
 			leg => line(leg),
 		}
+	}
+
+	/// The record of a transfer within one envelope is 0, and the share that
+	/// follows a card to another envelope is the row's amount, which Actual may
+	/// have changed.
+	fn shared_until_a_card_changed(&self, record: &CardMove) -> bool {
+		let envelope = live(self.data, &record.envelope);
+		let other = record.other.as_ref().and_then(|id| live(self.data, id));
+		let has_changed = |account: &AccountId| {
+			self.data.stored_value_card(account).is_some_and(|card| {
+				card.envelope.as_ref().and_then(|id| live(self.data, id)) != envelope
+			})
+		};
+		envelope == other
+			&& [Some(&record.account), record.other_account.as_ref()]
+				.into_iter()
+				.flatten()
+				.any(has_changed)
+	}
+
+	/// Deleting a load on its card keeps the split line that paid for it and
+	/// clears both links, and that line may have been made a load again.
+	fn may_be_linked_again(&self, record: &CardMove, row: &Transaction) -> bool {
+		let loaded = record.amount.checked_add(record.owed).ok();
+		self.data.transactions.values().any(|new| {
+			(new.amount == row.amount || Some(new.amount) == loaded)
+				&& self.is_on_card(new)
+				&& !self.data.card_moves.contains_key(&new.id)
+				&& self
+					.leg(new)
+					.is_some_and(|leg| matches!(leg.split, SplitRole::Child { .. }))
+		})
 	}
 }
 
@@ -344,6 +379,14 @@ impl Line<'_> {
 		} else {
 			row.amount
 		};
+		let was_turned_round = record.other_account.is_some()
+			&& ((record.amount < Money::ZERO && amount > Money::ZERO)
+				|| (record.amount > Money::ZERO && amount <= Money::ZERO));
+		let amount = if was_turned_round {
+			record.amount
+		} else {
+			amount
+		};
 		vec![
 			Transaction {
 				account: record.account.clone(),
@@ -384,6 +427,10 @@ fn accounts_for(data: &BudgetData, record: &CardMove, line: &Transaction) -> boo
 		.and_then(|amount| amount.checked_add(record.owed));
 	let other = record.other.as_ref().and_then(|id| live(data, id));
 	let filed = line.category.as_ref().and_then(|id| live(data, id));
+	let is_in_its_own = other.is_some() && other == live(data, &record.envelope);
+	if is_in_its_own && record.amount == Money::ZERO && line.transfer.is_none() {
+		return line.account == record.account && other == filed;
+	}
 	line.account == record.account
 		&& moved.ok() == line.amount.checked_abs().ok()
 		&& (other.is_none() || line.transfer.is_some() || other == filed)

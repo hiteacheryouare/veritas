@@ -450,6 +450,10 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 		heldWrite?.resume()
 		heldWrite = nil
 	}
+	@Guarded var conflict: DocumentConflict?
+	/// The step Undo takes back, and what taking it back does.
+	@Guarded var undoName: String?
+	@Guarded var undoing: (@Sendable (SwitchingSession) throws -> Void)?
 	@Guarded var commands: [Command] = []
 	@Guarded private(set) var sessions: [SwitchingSession] = []
 	@Guarded var trashFails = false
@@ -531,7 +535,7 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	func overview() async throws -> BudgetOverview {
 		let reloadNeeded = library?.changedElsewhere == true
 		if reloadNeeded { library?.changedElsewhere = false }
-		return BudgetOverview(name: name, document: directory, readOnly: readOnly, reloadNeeded: reloadNeeded, canUndo: canStep, canRedo: canStep, accountGroups: [])
+		return BudgetOverview(name: name, document: directory, readOnly: readOnly, conflict: library?.conflict, reloadNeeded: reloadNeeded, canUndo: canStep, canRedo: canStep, undoName: library?.undoName, accountGroups: [])
 	}
 
 	weak var library: SwitchingLibrary?
@@ -562,6 +566,11 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 
 	func undo() async throws {}
 	func redo() async throws {}
+	func undoStep() async throws -> String? {
+		let name = library?.undoName
+		try library?.undoing?(self)
+		return name
+	}
 	func maintain() async throws { await library?.maintaining() }
 	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws { self.changed = changed }

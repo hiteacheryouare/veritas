@@ -42,19 +42,20 @@ public final class ImportTransactionsModel: Identifiable {
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let file: Data
 	@ObservationIgnored private let accountID: String
-	@ObservationIgnored private let today: String
+	@ObservationIgnored private let readToday: () -> String
 
-	public init(workspace: WorkspaceModel, file: Data, fileName: String, accountID: String, accountName: String, today: String = WorkspaceModel.today()) {
+	public init(workspace: WorkspaceModel, file: Data, fileName: String, accountID: String, accountName: String, today: @autoclosure @escaping () -> String = WorkspaceModel.today()) {
 		self.workspace = workspace
 		self.file = file
 		self.fileName = fileName
 		self.accountID = accountID
 		self.accountName = accountName
-		self.today = today
+		readToday = today
 	}
 
 	public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 	public var format: MoneyFormat { workspace.format }
+	private var today: String { readToday() }
 
 	private var request: ImportRequest {
 		ImportRequest(file: file, fileName: fileName, accountId: accountID, statement: statement, dateOrder: dateOrder, today: today)

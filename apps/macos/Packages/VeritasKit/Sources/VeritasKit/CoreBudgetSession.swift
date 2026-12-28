@@ -17,6 +17,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	/// What Actual changed, read as the import finished: a budget that opens
 	/// read-only is opened again before anyone can ask.
 	let importedEdits = Locked<[ActualEdit]>([])
+	private let stoppedAsItClosed = Locked(false)
 	/// Refuses commands once the window starts closing.
 	let gate = CommandGate()
 	/// Tests only: runs as the window closes, once the core let its lock go.
@@ -409,6 +410,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	/// No command runs once closing starts, so the binding is final before
 	/// the core lets the writer lock go: only the lock holder writes it.
+	var closedInConflict: Bool { stoppedAsItClosed.value }
+
 	func close() async {
 		await gate.close()
 		let link = link.value
@@ -417,6 +420,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			await link.autosave.flush()
 			let unsaved = await link.autosave.closeOut()
 			await link.saver.markClosed(cleanly: !unsaved)
+			stoppedAsItClosed.set(await link.saver.isStopped)
 			// Before the core lets the lock go: a read-only window's backup
 			// is written by this saver only while this window holds the lock.
 			if let open = workingCopy.value { open.store.leaveWriter(id: open.id, link.saver) }

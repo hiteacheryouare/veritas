@@ -167,6 +167,8 @@ public final class WorkspaceModel {
 	@ObservationIgnored var lastRead = PacketsAndPins()
 	/// The same through a rename, a move or a reload, and new for every other budget opened.
 	@ObservationIgnored private(set) var openBudget = UUID()
+	/// The session on its way out. Closing the window and then quitting asks twice, and both wait for it.
+	@ObservationIgnored private var closingSession: (session: any BudgetSession, closed: Task<Void, Never>)?
 	/// Dashboard card titles, kept from the dashboard's last load so the sidebar
 	/// never computes every widget just to name a pinned card.
 	var cardTitles: [String: String] = [:]
@@ -395,7 +397,7 @@ public final class WorkspaceModel {
 	/// and how many of those `changeCount` already shows. A command this
 	/// window runs is counted before it returns, so its announcement, which
 	/// arrives later, bumps nothing more.
-	@ObservationIgnored private let commits = Locked(0)
+	@ObservationIgnored let commits = Locked(0)
 	@ObservationIgnored private var shownCommits = 0
 	@ObservationIgnored private var refreshing: Task<Void, Never>?
 	@ObservationIgnored private var refreshesAgain = false
@@ -664,6 +666,7 @@ public final class WorkspaceModel {
 			// The library closed this session already. What this Mac kept went into the version that's set aside.
 			self.session = nil
 			keepMovedOnThisMac()
+			movedFromThisMac = nil
 			await open(during: .open) { resolution.session }
 		} else {
 			await refresh()
@@ -2034,18 +2037,34 @@ public final class WorkspaceModel {
 	}
 
 	public func undo() async {
-		guard let session, canUndo, !isOnboardingActive else { return }
+		guard canUndo else { return }
+		await takeStep(again: { await $0.undo() }) { try await $0.undoStep(of: $1) }
+	}
+
+	/// Closing the budget waits for a step on its way, as it does for a packet being saved.
+	private func takeStep(
+		again: @escaping @MainActor (WorkspaceModel) async -> Void,
+		_ step: @escaping @MainActor (WorkspaceModel, any BudgetSession) async throws -> Void
+	) async {
+		guard let session, !isOnboardingActive else { return }
 		let document = overview?.document
-		let before = commits.value
-		do {
-			followMove(undid: try await session.undoStep())
-			showOwnCommit(since: before)
-			stepCount += 1
-			invalidateCardTitles()
-			await refresh()
-		} catch {
-			present(error, saved: savedNothing(since: before), retry: ifStillOpen(session, at: document) { [weak self] in await self?.undo() })
-		}
+		let done = Locked(false)
+		await afterKeptWrites { model in
+			guard model.session === session else { return }
+			let before = model.commits.value
+			do {
+				try await step(model, session)
+				model.showOwnCommit(since: before)
+				model.stepCount += 1
+				model.invalidateCardTitles()
+				done.set(true)
+			} catch {
+				model.present(error, saved: model.savedNothing(since: before), retry: model.ifStillOpen(session, at: document) { [weak model] in
+					if let model { await again(model) }
+				})
+			}
+		}.value
+		if done.value { await refresh() }
 	}
 
 	/// A write whose refusal the caller shows itself, as `perform(_:inline:)` does.
@@ -2079,18 +2098,8 @@ public final class WorkspaceModel {
 	}
 
 	public func redo() async {
-		guard let session, canRedo, !isOnboardingActive else { return }
-		let document = overview?.document
-		let before = commits.value
-		do {
-			followMove(redid: try await session.redoStep())
-			showOwnCommit(since: before)
-			stepCount += 1
-			invalidateCardTitles()
-			await refresh()
-		} catch {
-			present(error, saved: savedNothing(since: before), retry: ifStillOpen(session, at: document) { [weak self] in await self?.redo() })
-		}
+		guard canRedo else { return }
+		await takeStep(again: { await $0.redo() }) { try await $0.redoStep(of: $1) }
 	}
 
 	/// The window closed. Its sheets' models hold this model, so they go
@@ -2137,10 +2146,19 @@ public final class WorkspaceModel {
 		upgradeOfferPending = false
 		actualEdits = []
 		heldYnabPairs = nil
-		let closing = session
-		session = nil
-		await closing?.close()
-		if !Self.isReloadingFromElsewhere { leaveBudget() }
+		if let session {
+			closingSession = (session, Task { await session.close() })
+			self.session = nil
+		}
+		let closing = closingSession
+		await closing?.closed.value
+		if closingSession?.session === closing?.session { closingSession = nil }
+		if !Self.isReloadingFromElsewhere {
+			leaveBudget(closing?.session)
+		} else if closing?.session.closedInConflict != true {
+			// Nothing was unsaved, so the version from elsewhere already had the move.
+			movedFromThisMac = nil
+		}
 		overview = nil
 		settingsDocument = nil
 		readOnly = nil
@@ -2170,7 +2188,9 @@ public final class WorkspaceModel {
 
 	/// The session has closed for good, so nothing more can be written to its budget.
 	/// Keeping a conflict's other version opens the same budget again, under whatever sheet is open.
-	private func leaveBudget(for next: URL? = nil) {
+	private func leaveBudget(_ closed: (any BudgetSession)?, for next: URL? = nil) {
+		// The conflict is asked about again next time, and the other version may be the one kept.
+		if conflict != nil || closed?.closedInConflict == true { keepMovedOnThisMac() }
 		keepUnwrittenOnThisMac(for: settingsDocument)
 		movedFromThisMac = nil
 		lastShown = [:]
@@ -2200,7 +2220,7 @@ public final class WorkspaceModel {
 
 	/// `false` when a write that failed changed nothing. The core announces every commit before
 	/// it answers, even when it hits a bug, so with one announced we can't be sure.
-	private func savedNothing(since before: Int) -> Bool? {
+	func savedNothing(since before: Int) -> Bool? {
 		commits.value == before ? false : nil
 	}
 
@@ -2633,11 +2653,12 @@ public final class WorkspaceModel {
 			}
 			// A reload runs inside a write's own refresh, so it can't wait for that write.
 			if !Self.isReloadingFromElsewhere { await finishKeptWrites() }
-			if let closing = session, closing !== opened {
+			let closing = session
+			if let closing, closing !== opened {
 				session = nil
 				await closing.close()
 			}
-			if !Self.isReloadingFromElsewhere { leaveBudget(for: overview.document) }
+			if !Self.isReloadingFromElsewhere { leaveBudget(closing, for: overview.document) }
 			lastSavedVisit = nil
 			bridge?.stop()
 			session = opened

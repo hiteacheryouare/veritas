@@ -103,6 +103,17 @@ struct ImportTransactionsModelTests {
 		return (model, session, workspace)
 	}
 
+	@Test func aSheetLeftOpenPastMidnightReadsTheNewDay() async {
+		let session = ImportFakeSession(preview: preview([row(0, .new)]))
+		let workspace = WorkspaceModel(library: ImportFakeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let model = AppClock.$override.withValue(AppClock(day: "2027-03-10")) {
+			ImportTransactionsModel(workspace: workspace, file: Data("file".utf8), fileName: "january.ofx", accountID: "checking", accountName: "Checking")
+		}
+		await AppClock.$override.withValue(AppClock(day: "2027-03-11")) { await model.load() }
+		#expect(session.requests.map(\.today) == ["2027-03-11"])
+	}
+
 	@Test func newRowsAreAddedAndEverythingElseWaitsForAChoice() async {
 		let (model, _, _) = await model(preview([
 			row(0, .new), row(1, .new),

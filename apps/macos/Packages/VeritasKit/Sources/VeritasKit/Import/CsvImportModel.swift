@@ -87,7 +87,7 @@ public final class CsvImportModel: Identifiable {
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let file: Data
-	@ObservationIgnored private let today: String
+	@ObservationIgnored private let readToday: () -> String
 	@ObservationIgnored private var batch = ""
 	/// The import was written to the budget, even if the pairs step was left open.
 	public private(set) var wroteImport = false
@@ -95,18 +95,19 @@ public final class CsvImportModel: Identifiable {
 	@ObservationIgnored private var generation = 0
 	@ObservationIgnored private let debounce: Duration
 
-	public init(workspace: WorkspaceModel, file: Data, fileName: String, source: Source, today: String = WorkspaceModel.today(), debounce: Duration = .milliseconds(200)) {
+	public init(workspace: WorkspaceModel, file: Data, fileName: String, source: Source, today: @autoclosure @escaping () -> String = WorkspaceModel.today(), debounce: Duration = .milliseconds(200)) {
 		self.workspace = workspace
 		self.debounce = debounce
 		self.file = file
 		self.fileName = fileName
 		self.source = source
-		self.today = today
+		readToday = today
 		mappingName = CsvWords.defaultMappingName(fileName: fileName, source: source)
 	}
 
 	public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 	public var format: MoneyFormat { workspace.format }
+	private var today: String { readToday() }
 
 	public var targetAccountName: String? {
 		if case .bank(_, let name) = source { name } else { nil }

@@ -163,6 +163,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// Takes the file out of the Trash, back to where it was, and saves it there.
 	func putBackDocument() async throws
 
+	/// The last save, as the budget closed, may have been the one that found another version of the file.
+	var closedInConflict: Bool { get }
+
 	func overview() async throws -> BudgetOverview
 	func undo() async throws
 	func redo() async throws
@@ -649,6 +652,8 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	var closedInConflict: Bool { false }
+
 	func undoStep() async throws -> String? {
 		try await undo()
 		return nil

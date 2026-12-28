@@ -44,6 +44,22 @@ pub fn set_pins(data: &BudgetData, pins: &[String]) -> Vec<Row> {
 		.collect()
 }
 
+pub(crate) fn rows(data: &BudgetData) -> Vec<Row> {
+	let packets = data.statement_packets.iter().map(|(year, content)| {
+		Row::StatementPacket(StatementPacketRow {
+			year: *year,
+			content: Some(content.clone()),
+		})
+	});
+	let pins = data.pins.iter().map(|(pin, position)| {
+		Row::Pin(PinRow {
+			pin: pin.clone(),
+			position: Some(*position),
+		})
+	});
+	packets.chain(pins).collect()
+}
+
 pub fn pins(data: &BudgetData) -> Vec<String> {
 	let mut pins: Vec<(&String, &i64)> = data.pins.iter().collect();
 	pins.sort_by_key(|(_, position)| **position);
