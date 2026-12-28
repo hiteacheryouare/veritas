@@ -1564,7 +1564,7 @@ fn flow_figures(session: &Session) -> FlowFigures {
 	}
 }
 
-/// VT-10, VAL-5.1 and VAL-14: every flow figure, Income vs expense,
+/// VT-10, VAL-5.1 and VAL-14: every flow figure, Income and expenses,
 /// Wrapped's Total in and Total out and the tax summary
 /// are the same with and without the valuations, while the equity statement
 /// moves by exactly the derived rows.

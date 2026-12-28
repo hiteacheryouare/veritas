@@ -104,7 +104,7 @@ private struct ForecastSummary: View {
 					id: "forecast.hero", label: ForecastWords.netWorth(in: point.month), value: .figure(model.format.currency(point.netWorth)),
 					color: point.netWorth < 0 ? .moneyOverspent : .textPrimary
 				),
-				supporting: words.band(point).map { [SummaryFigure(id: "forecast.band", label: ForecastWords.likelyRange, value: .figure($0, lines: words.bandLines(point)))] } ?? [],
+				supporting: words.band(point).map { [SummaryFigure(id: "forecast.band", label: ForecastWords.rangeLabel(model.forecast?.bandMethod ?? .residuals), value: .figure($0, lines: words.bandLines(point)))] } ?? [],
 				context: context?.text, warns: context?.warns ?? false
 			)) {
 				Details(.forecast, identifier: "forecast.method") {

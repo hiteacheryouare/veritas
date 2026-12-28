@@ -210,7 +210,7 @@ The label reads "8 in 10 one month ahead, from N past months". The detail view s
 
 ### FC-4.3 Fallback and no-history
 
-- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Based on N months of history, not a statistical range". The lowest and highest are of the baselined net flow, and the range matches them only one month ahead. With one month of history `lo` and `hi` are both 0, so the band has no width: open question, whether to show no band until there are two months.
+- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Based on N months of history, not a statistical range". The range is called "Rough range" on the page and in the chart's legend, and "Likely range" is kept for one measured from residuals (FC-4). The lowest and highest are of the baselined net flow, and the range matches them only one month ahead. With one month of history `lo` and `hi` are both 0, so the band has no width: open question, whether to show no band until there are two months.
 - No complete month of history: no band, "No history yet". A projection with no band is shown only with that sentence.
 
 ### FC-4 Worked example

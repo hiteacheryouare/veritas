@@ -76,7 +76,7 @@ struct NetWorthForecastChart: View {
 			if !band.isEmpty {
 				HStack(spacing: Spacing.s2) {
 					RoundedRectangle(cornerRadius: Radius.bar).fill(Color.chartBand).frame(width: 22, height: 12)
-					Text(ForecastWords.likelyRange)
+					Text(ForecastWords.rangeLabel(forecast.bandMethod))
 				}
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)

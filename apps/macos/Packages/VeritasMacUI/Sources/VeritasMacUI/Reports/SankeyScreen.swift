@@ -181,7 +181,7 @@ struct SankeyCanvas: View {
 			}
 		}
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("Where the income went")
+		.accessibilityLabel("Where the money that came in ended up")
 		.accessibilityIdentifier("sankey.canvas")
 	}
 

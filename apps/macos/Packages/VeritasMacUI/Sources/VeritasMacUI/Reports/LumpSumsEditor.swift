@@ -35,7 +35,7 @@ struct LumpSumsEditor: View {
 		}
 		.buttonStyle(.secondary)
 		.accessibilityIdentifier("widgetConfig.lumpSums.add")
-		Text("Each one is taken at the age you set, on top of that year's spending, and if the pots can't fund it, the plan fails. The amount is what you receive after tax, in today's money, and neither a withdrawal rule nor the minimum spending changes it.")
+		Text("Each one is taken at the age you set, on top of that year's spending, and the plan fails if the pots can't fund it. Amounts are in today's money, and neither a withdrawal rule nor the minimum spending floor changes them.")
 			.font(.text(.caption))
 			.foregroundStyle(.textSecondary)
 			.fixedSize(horizontal: false, vertical: true)
@@ -103,8 +103,8 @@ private struct LumpSumRows: View {
 					PercentField(title: "Tax", value: $lumpSum.taxRate, limit: settings.maxTaxRate)
 				}
 				ConfigDivider()
-				LabeledRow("Adjust by inflation") {
-					Toggle("Adjust by inflation", isOn: $lumpSum.adjustsWithInflation)
+				LabeledRow("Adjust for inflation") {
+					Toggle("Adjust for inflation", isOn: $lumpSum.adjustsWithInflation)
 						.labelsHidden()
 				}
 			}

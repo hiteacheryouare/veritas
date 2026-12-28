@@ -41,7 +41,7 @@ public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
 		case .netProfit: "Net profit"
 		case .debtPaydown: "Debt paydown"
 		case .bills: "Bills this month"
-		case .goals: "Goals progress"
+		case .goals: "Goal progress"
 		case .netWorth: "Net worth"
 		case .cashFlow: "Cash flow"
 		case .spending: "Monthly spending"
@@ -89,7 +89,7 @@ public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
 		switch self {
 		case .netWorth: [("trend", "Trend"), ("stacked", "By account")]
 		case .spending: [("single-month", "Compare two months"), ("average", "Against the average"), ("budget", "Against the budget")]
-		case .sankey: [("spent", "Categorized"), ("budgeted", "Budgeted")]
+		case .sankey: [("spent", "Transactions"), ("budgeted", "Budgeted")]
 		default: []
 		}
 	}

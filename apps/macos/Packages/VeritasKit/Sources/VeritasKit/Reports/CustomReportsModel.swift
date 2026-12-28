@@ -48,6 +48,11 @@ public enum ReportDateRanges {
 		"This week", "Last week", "This month", "Last month", "Last 3 months", "Last 6 months",
 		"Last 12 months", "Year to date", "Last year", "Prior year to date", "All time"
 	]
+
+	/// The names are Actual's stored keys, so a different title is for the screen only.
+	public static func title(_ name: String) -> String {
+		name == "Prior year to date" ? "Last year to date" : name
+	}
 }
 
 public extension ReportGrouping {

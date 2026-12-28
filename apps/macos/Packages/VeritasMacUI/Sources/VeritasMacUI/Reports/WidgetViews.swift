@@ -518,7 +518,7 @@ private struct ForecastLineSummary: View {
 							HStack(spacing: Spacing.s1) {
 								figure(line.lowest)
 								if let lowest = line.lowest {
-									Text("(\(lowest.date))").foregroundStyle(.textSecondary)
+									Text("(\(CardWords.shortDay(lowest.date)))").foregroundStyle(.textSecondary)
 								}
 							}
 						}

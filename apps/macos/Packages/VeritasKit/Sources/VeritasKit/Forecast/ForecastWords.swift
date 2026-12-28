@@ -119,10 +119,11 @@ public struct ForecastWords: Sendable {
 		case .range: "The line is where your net worth heads if your income, bills and spending carry on as they have. There aren't enough past months to check it against yet, so the shaded band starts from how far your lowest and highest months sat from your median month, and widens further out. It's a rough guide, not a statistical range."
 		}
 	}
-	public static let likelyRange = "Likely range"
+	/// FC-4.3: only a range measured from past misses is a likely one.
+	public static func rangeLabel(_ method: ForecastBandMethod) -> String { method == .residuals ? "Likely range" : "Rough range" }
 	public static let noHistory = "No history yet"
 	public static let noHistoryMessage = "The forecast starts once you have one full month of transactions."
-	public static let addWhatIf = "Add a What-If"
+	public static let addWhatIf = "New What-If"
 	public static let whatIfsExplainer = "A what-if tries out one change, like a raise or a big purchase, against your forecast without touching your budget."
 	public static let compare = "Compare"
 	public static let stopComparing = "Stop Comparing"
@@ -183,7 +184,7 @@ public struct ForecastWords: Sendable {
 		case .noHistory: []
 		}
 		let covers: [String] = band == .noHistory ? [] : [
-			"Only your envelopes' typical months feed the range. Bills, income bills included, count at their expected amounts, and so do About and Between amounts.",
+			"Only your envelopes' typical months feed the range. Bills and paychecks count at their expected amounts, and so do About and Between amounts.",
 			"Yearly costs like gifts or insurance can land outside it unless a yearly bill already covers them."
 		]
 		let nonCash = valuedAccounts ? [] : ["Revaluations, adjustments and starting balances count as zero."]
