@@ -485,10 +485,12 @@ fn paying_again_starts_a_stopped_rate() {
 		change.adds_through, None,
 		"nothing built, so nothing is added"
 	);
-	assert_eq!(rates(&book)[2], (Some("2027-04-01".to_owned()), RATE));
-	assert_eq!(form(&book).details.rate_e8, Some(0), "until April 1");
+	assert_eq!(rates(&book)[2], (Some("2027-04-15".to_owned()), RATE));
+	assert_eq!(form(&book).details.rate_e8, Some(0), "until April 15");
 	assert_eq!(plan(&book, |_| {}).unwrap(), LoanChange::default());
 	assert_eq!(run(&mut book, "2027-04-15"), 0);
+	assert_eq!(unpaid(&book), 0);
+	assert_eq!(run(&mut book, "2027-04-29"), 0);
 	// 14 days on 1200000.
 	assert_eq!(unpaid(&book), 3_128);
 }
@@ -737,6 +739,85 @@ fn paying_again_the_month_a_rate_stopped_brings_it_back() {
 	});
 	assert_eq!(run(&mut book, "2027-05-01"), 0);
 	assert!(unpaid(&book) > 115_000, "April");
+}
+
+/// INT-4.10: no day before the first payment builds, whenever it is entered.
+#[test]
+fn a_stopped_daily_loan_builds_from_its_first_payment() {
+	// 43 days on 1200000 with the day before the stop, or 14.
+	for (paid, since, first, built) in [
+		(Some("2027-01-31"), "2027-02-01", "2027-02-20", 9_607),
+		(Some("2027-02-03"), "2027-02-04", "2027-02-20", 9_607),
+		(None, "2027-01-10", "2027-03-20", 3_128),
+	] {
+		for said in ["2027-02-10", first, "2027-03-25"] {
+			let mut book = owing(since, AccountLabel::StudentLoan, 1_200_000);
+			if let Some(paid) = paid {
+				pay(&mut book, paid, 1_000, 1_000);
+			}
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.paying = not_building(since, None);
+			});
+			run(&mut book, said);
+			save(&mut book, |details| details.paying = paying_from(first));
+			let start = (Some(first.to_owned()), RATE);
+			assert_eq!(rates(&book).last(), Some(&start), "{since} {said}");
+			book.today = book.today.max(day(first));
+			run(&mut book, "2027-04-03");
+			let total = owed(&book) - 1_200_000 + unpaid(&book);
+			// The day before the stop is rounded apart when a row adds it.
+			assert!(
+				(built - 1..=built).contains(&total),
+				"{since} {said} {total}"
+			);
+		}
+	}
+}
+
+/// INT-4.10: a rate that goes to 0 later in a stretch leaves the months it was
+/// building, whatever day the stretch began.
+#[test]
+fn a_stretch_that_was_building_keeps_its_first_month() {
+	for (paid, since, month) in [
+		("2027-02-01", "2027-02-02", -115_179),
+		("2027-02-03", "2027-02-04", -115_625),
+	] {
+		for zero in ["2027-02-20", "2027-03-01"] {
+			let mut book = stops_building(paid, since);
+			save(&mut book, |details| details.paying = not_since(since));
+			book.act(|data, today, _| {
+				let entry = RateEntry {
+					from: Some(day(zero)),
+					rate_e8: 0,
+					basis: RateBasis::Nominal,
+					waives_unpaid: false,
+				};
+				interest::set_rate(data, &loan(), &entry, today)
+			})
+			.unwrap();
+			run(&mut book, "2027-04-20");
+			assert_eq!(
+				added(&book),
+				rows(&[("2027-03-01", month)]),
+				"{paid} {zero}"
+			);
+		}
+	}
+}
+
+/// INT-4.1a: a first payment with a month's interest due in it is named.
+#[test]
+fn a_first_payment_recorded_whole_is_named_when_a_month_is_due() {
+	for (first, named) in [("2027-06-01", true), ("2027-06-05", false)] {
+		let mut book = stops_building("2027-02-03", "2027-02-04");
+		run(&mut book, "2027-06-10");
+		whole(&mut book, first);
+		let planned = plan(&book, |details| details.paying = paying_from(first)).unwrap();
+		let payments = planned.removed.payments.iter();
+		let days: Vec<_> = payments.map(|paid| paid.on).collect();
+		assert_eq!(days == [day(first)], named, "{days:?}");
+	}
 }
 
 /// INT-4.10: a stop on a due date is after the month that date ends.

@@ -467,12 +467,15 @@ fn saved(
 		}
 		change.rows.push(put_settings(settings));
 	}
-	// The first payment after a stretch is all principal, since the added
-	// interest covers it.
+	// The first payment after a stretch that ran up to it is all principal,
+	// since the added interest covers it.
 	let first = match (wanted.paying, current.open) {
-		(Paying::Yes { first_payment }, Some(open)) if first_payment > Some(open.from) => {
-			first_payment
-		}
+		(
+			Paying::Yes {
+				first_payment: Some(first),
+			},
+			Some(_),
+		) if inside(&spans, day_before(first)?) => Some(first),
 		_ => None,
 	};
 	change.removed.payments = without_interest(
@@ -624,8 +627,10 @@ fn payments_start(
 	}
 	let ends = until >= span.from;
 	let next = day_after(until)?;
-	let stopped_later = current.stopped().is_some_and(|rate| rate.from > Some(next));
-	let restart = if stopped_later { first } else { next };
+	let restart = match current.stopped() {
+		Some(rate) if !monthly || rate.from > Some(next) => first,
+		_ => next,
+	};
 	change.removed = let_go(current.data, current.account, |period| {
 		span.covers(period.end) && (!ends || period.end > until)
 	})?;

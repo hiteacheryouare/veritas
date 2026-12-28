@@ -1028,8 +1028,13 @@ proptest! {
 		let was = book.data().account_interest[&name].clone();
 		let before = interest_so_far(&book, LOANS[loan]);
 		let first = book.data().spans_of(&name).map(|span| span.from).min();
+		// A figure the person typed goes back to ours when its row is taken.
+		let typed = book.data().periods_of(&name).any(|period| {
+			let row = book.data().interest_row(period);
+			row.is_some_and(|row| period.computed != Some(row.amount))
+		});
 		// The start of one set up as not being paid goes with its first stretch.
-		if was.last_paid.is_some() || was.first_due.is_none() && first.is_some() {
+		if typed || was.last_paid.is_some() || was.first_due.is_none() && first.is_some() {
 			return Ok(());
 		}
 		let on = |back: i64| days_after(book.today, -back);
@@ -1165,7 +1170,8 @@ proptest! {
 		// A stretch over before the last payment moves no start when it's added
 		// to a balance that includes it, and can't be told from one that ended
 		// with that payment.
-		let last = later.data().account_interest[&id("added")].last_paid;
+		let paid = |book: &Book| book.data().account_interest[&id("added")].last_paid;
+		let last = paid(&first).max(paid(&later));
 		let over = |until: Option<CivilDate>| until.is_some() && until < last;
 		let over = later.data().spans_of(&id("added")).any(|span| over(span.until));
 		if over || details(&mut later, "added", answer).is_err() {

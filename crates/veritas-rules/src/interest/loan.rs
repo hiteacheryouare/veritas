@@ -127,7 +127,10 @@ pub fn month_rated_on<'a>(
 ) -> Result<CivilDate, CoreError> {
 	let first = day_after(interest_day_until(day_before(due)?, interest_day)?)?;
 	let stops = |span: &InterestSpan| {
-		span.reason == SpanReason::NotPaying && first < span.from && span.from < due
+		span.reason == SpanReason::NotPaying
+			&& first < span.from
+			&& span.from < due
+			&& rate_on(span.from) == Some(0)
 	};
 	let stopped = rate_on(due) == Some(0) && spans.into_iter().any(stops);
 	Ok(if stopped || rate_on(first).is_none() {
