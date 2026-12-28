@@ -483,7 +483,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		}
 	}
 
-	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> Int64 {
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> CardSetAside? {
 		let session = session
 		return try await gated { try session.cardEnvelopeChange(cardId: cardID, envelopeId: envelopeID, today: today) }
 	}

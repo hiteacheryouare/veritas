@@ -12,8 +12,7 @@ mod words;
 
 pub use cards::{
 	CardEdit, CardEnvelope, CardLook, GiftCardsEnvelope, NewCard, NewCardBody, Printed,
-	RemovedFace, can_have_face, can_hold_value, envelope_change_amount, gift_cards_envelope,
-	is_pickable,
+	RemovedFace, can_have_face, can_hold_value, envelope_change, gift_cards_envelope, is_pickable,
 };
 pub(crate) use cards::{bring_back, card_name as check_name, put_away, without_faces};
 pub use command::WalletCommand;

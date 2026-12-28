@@ -313,15 +313,6 @@ public enum WalletFormWords {
 	/// On the Wallet's page, where there are other cards.
 	public static func usedAll(_ card: String) -> String { "\(card) is empty." }
 
-	// MARK: A card that left the Wallet
-
-	public static func leftWallet(_ card: String, account: String, kind: CardKind) -> String {
-		"\(card) left the Wallet, since \(account) can't have a \(WalletWords.kind(kind)) now"
-	}
-	public static func leftWallet(count: Int, account: String) -> String {
-		"\(count) cards left the Wallet, since \(account) can't have them now"
-	}
-
 	// MARK: Card details
 
 	public static let done = "Done"

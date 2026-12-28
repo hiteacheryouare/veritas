@@ -1149,23 +1149,23 @@ impl Session {
 		})
 	}
 
-	/// v81. The budget that would move with the card to another envelope, or to
-	/// To Budget for `nil` (GC-2.8).
+	/// v85. The budget that would move with the card to another envelope, or to
+	/// To Budget for `nil` (GC-2.8). `None` when nothing would.
 	pub fn card_envelope_change(
 		&self,
 		card_id: String,
 		envelope_id: Option<String>,
 		today: String,
-	) -> Result<i64, FfiError> {
+	) -> Result<Option<CardSetAside>, FfiError> {
 		self.core.call(|session| {
 			session.with_sheet(civil_date(&today)?, |data, sheet| {
-				core::envelope_change_amount(
+				core::envelope_change(
 					data,
 					sheet,
 					&card_of(&card_id),
 					category_of(&envelope_id).as_ref(),
 				)
-				.map(Money::minor)
+				.map(|moved| moved.map(set_aside))
 			})
 		})
 	}

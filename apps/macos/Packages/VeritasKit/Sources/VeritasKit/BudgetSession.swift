@@ -279,8 +279,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func cardChoices() async throws -> CardChoices
 	/// Where the budget for money put on a card would come from, or `nil` when the person has to say (GC-2.4).
 	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace?
-	/// The budget that would move with a card to another envelope (GC-2.8).
-	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> Int64
+	/// The budget that would move with a card to another envelope, or `nil` when none would (GC-2.8).
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> CardSetAside?
 	/// What the last write did to cards beyond its own rows.
 	func cardEffects() async throws -> CardEffects
 	/// What a card command would write and move, refused as the save would be. Writes nothing.
@@ -723,7 +723,7 @@ public extension BudgetSession {
 	}
 
 	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace? { nil }
-	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> Int64 { 0 }
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> CardSetAside? { nil }
 	func cardEffects() async throws -> CardEffects { CardEffects(setAsides: [], broughtBack: [], removedFaces: []) }
 	func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview { throw CancellationError() }
 	func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64 { 0 }

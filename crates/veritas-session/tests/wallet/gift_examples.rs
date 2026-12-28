@@ -4,7 +4,7 @@ use veritas_domain::{CardKind, NewAccountKind, Row, RuleId, RuleStage, Transacti
 use veritas_engine::Envelope;
 use veritas_session::wallet::{
 	CardEdit, CardEnvelope, LoadSource, PaidAnotherWay, Printed, Purchase, WalletCommand,
-	envelope_change_amount,
+	envelope_change,
 };
 use veritas_session::{categories, transactions};
 
@@ -643,12 +643,22 @@ fn a_hidden_or_archived_envelope_gives_up_what_it_holds() {
 		books.gift("g", 3_000, "2027-03-01");
 		let to_budget = books.to_budget(MARCH);
 		put_out_of_sight(&mut books, hide);
-		let sheet = books.sheet();
-		let preview = |envelope: &str| {
-			envelope_change_amount(books.data(), &sheet, &card("g"), Some(&cat(envelope))).unwrap()
+		let preview = |books: &Books, envelope: &str| {
+			envelope_change(
+				books.data(),
+				&books.sheet(),
+				&card("g"),
+				Some(&cat(envelope)),
+			)
+			.unwrap()
+			.map(|moved| (moved.from, moved.to, moved.amount))
 		};
-		assert_eq!(preview(GIFT), cents(0), "left as it is, nothing moves");
-		assert_eq!(preview("fun"), cents(3_000));
+		let fun = Envelope::Category(cat("fun"));
+		assert_eq!(preview(&books, GIFT), None, "left as it is, nothing moves");
+		assert_eq!(
+			preview(&books, "fun"),
+			Some((Envelope::Category(cat(GIFT)), fun.clone(), cents(3_000)))
+		);
 		change_envelope(&mut books, "g", existing("fun"));
 		assert_eq!(books.available(MARCH, "fun"), 3_000);
 		assert_eq!(books.available(MARCH, GIFT), 0);
@@ -660,6 +670,10 @@ fn a_hidden_or_archived_envelope_gives_up_what_it_holds() {
 		books.budget(MARCH, GIFT, 0);
 		put_out_of_sight(&mut books, hide);
 		let to_budget = books.to_budget(MARCH);
+		assert_eq!(
+			preview(&books, "fun"),
+			Some((Envelope::ToBudget, fun, cents(3_000)))
+		);
 		change_envelope(&mut books, "g", existing("fun"));
 		assert_eq!(books.available(MARCH, "fun"), 3_000);
 		assert_eq!(books.to_budget(MARCH), to_budget - 3_000);

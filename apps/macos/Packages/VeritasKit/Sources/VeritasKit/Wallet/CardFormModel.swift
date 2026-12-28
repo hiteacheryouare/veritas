@@ -139,6 +139,14 @@ public final class CardFormModel: Identifiable {
 	/// What the card says when it starts keeping a balance, or what's left when it stops.
 	public private(set) var switchAmount: Int64 = 0
 	private var typedBalance: Int64 = 0
+	/// Which amount the core refused, as it was typed. The note goes once that changes.
+	private struct RefusedAmount {
+		let isFee: Bool
+		let balance, fee: String
+	}
+	private var refusedAmount: RefusedAmount?
+	/// The core hasn't said what the chosen envelope moves.
+	private var isEnvelopeUnread = false
 	/// The card a new credit account came with, which this one becomes (WAL-1.4).
 	private var cardOfNewAccount: WalletCard?
 	public private(set) var problem: String?
@@ -285,7 +293,7 @@ public final class CardFormModel: Identifiable {
 	/// The card's envelope when it isn't one to pick any more, so the form still says which it is.
 	public var hiddenEnvelope: (id: String, name: String)? {
 		guard isLoaded, let id = card?.envelopeId, !envelopes.contains(where: { $0.envelopes.contains { $0.id == id } }) else { return nil }
-		return (id, hiddenEnvelopeName ?? WalletWords.goneEnvelope)
+		return (id, envelopeName(id))
 	}
 
 	/// What the card's own envelope is called, for a choice that means the same one.
@@ -316,7 +324,7 @@ public final class CardFormModel: Identifiable {
 
 	public func envelopeName(_ id: String?) -> String {
 		guard let id else { return SplitWords.toBudget }
-		return (envelopes + incomeEnvelopes).lazy.flatMap(\.envelopes).first { $0.id == id }?.name ?? WalletWords.goneEnvelope
+		return envelopeNames[id] ?? WalletWords.goneEnvelope
 	}
 
 	public var canSave: Bool {
@@ -325,7 +333,21 @@ public final class CardFormModel: Identifiable {
 		if !isSwitching, expires.isHalfChosen(expiryKind) { return false }
 		if isFace, accountID == nil { return false }
 		if isSwitching { return switchEnvelopeID != nil || switchAmount == 0 }
-		return !isNew || !holdsMoney || source.isAnswered(asksBudget: asksBudgetSource)
+		return !isNew || !holdsMoney || source.isAnswered(asksBudget: asksBudgetSource && typedBalance > 0)
+	}
+
+	/// Why it can't be saved, when that isn't said under an amount.
+	public var generalProblem: String? { refusedAmount == nil ? problem : nil }
+	public var balanceRefusal: String? { refusal(ofFee: false) }
+	public var feeRefusal: String? { refusal(ofFee: true) }
+
+	private func refusal(ofFee isFee: Bool) -> String? {
+		guard let refusedAmount, refusedAmount.isFee == isFee, refusedAmount.balance == balance.text, refusedAmount.fee == source.fee.text else { return nil }
+		return problem
+	}
+
+	private func noteRefusal(ofFee isFee: Bool) {
+		refusedAmount = RefusedAmount(isFee: isFee, balance: balance.text, fee: source.fee.text)
 	}
 
 	// MARK: Changing it
@@ -335,7 +357,10 @@ public final class CardFormModel: Identifiable {
 		guard isNew, kind != self.kind else { return }
 		if name == suggestedName { name = "" }
 		suggestedName = nil
+		let wasFace = isFace
 		self.kind = kind
+		// Exports leave out a gift or transit card's picture and keep a credit or debit card's, so one picked for either isn't used for the other.
+		if isFace != wasFace, look.picture != nil { pickedLook = false }
 		accountID = nil
 		cardOfNewAccount = nil
 		knownAccountIDs = nil
@@ -446,13 +471,14 @@ public final class CardFormModel: Identifiable {
 	private func show(_ budget: BudgetMonth) {
 		let pickable = Set(pickableEnvelopes)
 		envelopes = budget.groups.compactMap { $0.keeping { pickable.contains($0.id) } }
-		hiddenEnvelopeName = budget.groups.lazy.flatMap(\.envelopes).first { $0.id == self.card?.envelopeId }?.name
+		envelopeNames = Dictionary(budget.groups.flatMap(\.envelopes).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 		incomeEnvelopes = budget.groups.filter(\.isIncome)
 		if source.kind?.isIncome == true { suggestIncome() }
 	}
 
 	@ObservationIgnored private var pickableEnvelopes: [String] = []
-	private var hiddenEnvelopeName: String?
+	/// Every envelope's name, hidden ones included.
+	private var envelopeNames: [String: String] = [:]
 
 	private func show(_ choices: CardChoices, _ list: AccountList, _ refusals: [String: String]) {
 		giftCards = choices.giftCards
@@ -522,14 +548,21 @@ public final class CardFormModel: Identifiable {
 	private func refreshEnvelopeChange(of card: WalletCard, to envelopeID: String?, today: String) async {
 		// A Gift cards envelope that would be made can't be asked about yet.
 		guard envelopeID != card.envelopeId, envelopeID != nil || envelope == WalletEnvelope.none else {
-			envelopeChange = nil
+			(envelopeChange, isEnvelopeUnread) = (nil, false)
 			return
 		}
 		let key = budgetKey
+		isEnvelopeUnread = true
 		let moved = await workspace.report { try await $0.cardEnvelopeChange(cardID: card.id, envelopeID: envelopeID, today: today) }
-		guard key == budgetKey, let moved else { return }
-		let from = envelopeName(card.envelopeId)
-		envelopeChange = moved == 0 ? nil : WalletFormWords.envelopeMoves(format.amount(moved), from: from, to: envelopeName(envelopeID))
+		guard key == budgetKey else { return }
+		guard let moved else {
+			envelopeChange = nil
+			return
+		}
+		isEnvelopeUnread = false
+		envelopeChange = moved.map {
+			WalletFormWords.envelopeMoves(format.amount($0.amount), from: envelopeName($0.from.categoryId), to: envelopeName($0.to.categoryId))
+		}
 	}
 
 	// MARK: Saving
@@ -539,9 +572,15 @@ public final class CardFormModel: Identifiable {
 		guard canSave, !isSaved else { return nil }
 		isSaving = true
 		defer { isSaving = false }
-		problem = nil
+		(problem, refusedAmount) = (nil, nil)
+		if isEnvelopeUnread, !isSwitching {
+			await refreshBudget()
+			// A sentence that wasn't there when they pressed Save is for them to read first.
+			guard !isEnvelopeUnread, envelopeChange == nil else { return nil }
+		}
 		guard let command = await command() else { return nil }
 		isSaved = await write(command)
+		if problem == WalletFormWords.amountNeeded, case .addCard(_, _, _, .storedValue(_, _, let load?, _, _)) = command { noteRefusal(ofFee: load.hasRefusedFee) }
 		return isSaved ? name.trimmingCharacters(in: .whitespaces) : nil
 	}
 
@@ -628,6 +667,16 @@ public final class CardFormModel: Identifiable {
 			return nil
 		}
 		var load: CardLoad?
+		if source.kind == .bought {
+			guard amount > 0 else {
+				problem = WalletFormWords.amountNeeded
+				noteRefusal(ofFee: false)
+				return nil
+			}
+			// Save can be pressed before the core has said where the budget comes from.
+			if asksBudgetSource, source.budget == nil { await refreshBudget() }
+			guard source.isAnswered(asksBudget: asksBudgetSource) else { return nil }
+		}
 		if amount != 0 {
 			guard let answer = await source.answer(.saved) else {
 				problem = source.fee.problem

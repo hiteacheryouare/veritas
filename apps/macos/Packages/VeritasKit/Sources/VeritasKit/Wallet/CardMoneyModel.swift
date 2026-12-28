@@ -176,12 +176,11 @@ public final class CardMoneyModel: Identifiable {
 	public var refusal: String? { problem ?? sentence?.refusal }
 	public var amountRefusal: String? { refusal == WalletFormWords.amountNeeded && !refusesFee ? refusal : nil }
 	public var feeRefusal: String? { refusal == WalletFormWords.amountNeeded && refusesFee ? refusal : nil }
-	/// The core says the same thing of an amount and of a fee.
 	private var refusesFee = false
 
 	private static func hasRefusedFee(_ command: WalletCommand) -> Bool {
-		guard case .addMoney(_, _, let load) = command, case .bought(_, let fee?, _) = load.source else { return false }
-		return load.amount > 0 && fee.amount <= 0
+		guard case .addMoney(_, _, let load) = command else { return false }
+		return load.hasRefusedFee
 	}
 
 	/// Asks the core once the typing stops. A newer question always wins, however late the older answer is.

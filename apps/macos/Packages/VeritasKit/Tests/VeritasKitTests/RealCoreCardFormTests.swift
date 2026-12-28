@@ -284,6 +284,134 @@ struct RealCoreCardFormTests {
 		}
 	}
 
+	/// GC-2.8: a hidden envelope gives up what it holds, and with nothing in it the budget comes from To Budget.
+	@Test(arguments: [true, false])
+	func aHiddenEnvelopeIsNamedOnlyWhenTheBudgetComesFromIt(holdsMoney: Bool) async throws {
+		try await with { budget in
+			let gift = try await addGift("Corner Coffee", "24.50", to: budget)
+			let old = try #require(gift.envelopeId)
+			if !holdsMoney { try #require(await budget.workspace.perform(.setBudget(month: AllFeatures.november, categoryId: old, amount: 0))) }
+			try #require(await budget.workspace.perform(.setCategoryHidden(categoryId: old, hidden: true)))
+			#expect(try await available(old, in: budget) == (holdsMoney ? 2_450 : 0))
+
+			let form = await form(budget, .edit(try card("Corner Coffee", in: budget)))
+			#expect(form.hiddenEnvelope?.name == "Gift cards" && form.cardEnvelopeName == "Gift cards")
+			form.envelope = .existing(categoryId: AllFeatures.diningOut)
+			await form.refreshBudget()
+			#expect(form.envelopeChange == WalletFormWords.envelopeMoves("24.50", from: holdsMoney ? "Gift cards" : "To Budget", to: "Dining Out"))
+
+			let (dining, unbudgeted) = (try await available(AllFeatures.diningOut, in: budget), try await toBudget(budget))
+			try #require(await form.save() != nil, "\(form.problem ?? "")")
+			#expect(try await available(AllFeatures.diningOut, in: budget) == dining + 2_450)
+			#expect(try await available(old, in: budget) == 0)
+			#expect(try await toBudget(budget) == unbudgeted - (holdsMoney ? 0 : 2_450))
+		}
+	}
+
+	/// What another envelope moves is read before it's saved, so a read that failed is tried again first.
+	@Test func anEnvelopeWhoseMoveCouldNotBeReadIsNotSavedUnread() async throws {
+		try await with { budget in
+			let gift = try await addGift("Corner Coffee", "24.50", to: budget)
+			let form = await form(budget, .edit(gift))
+			form.envelope = .existing(categoryId: AllFeatures.diningOut)
+			await form.refreshBudget()
+			#expect(form.envelopeChange != nil)
+			await budget.workspace.undo()
+			form.envelope = .existing(categoryId: AllFeatures.groceries)
+			await form.refreshBudget()
+			#expect(form.envelopeChange == nil, "the card is gone, so the core can't say")
+			budget.workspace.alert = nil
+			await budget.workspace.redo()
+
+			#expect(await form.save() == nil)
+			let old = try #require(gift.envelopeId)
+			#expect(try card("Corner Coffee", in: budget).envelopeId == old)
+			#expect(form.envelopeChange == WalletFormWords.envelopeMoves("24.50", from: form.envelopeName(old), to: form.envelopeName(AllFeatures.groceries)))
+			#expect(await form.save() != nil)
+			#expect(try card("Corner Coffee", in: budget).envelopeId == AllFeatures.groceries)
+		}
+	}
+
+	@Test func aSwitchSavesAfterAnotherEnvelopeCouldNotBeRead() async throws {
+		try await with { budget in
+			let add = await form(budget, kind: .transit)
+			add.name = "Metro Card"
+			add.count(.asYouRide)
+			add.balance.type("12.75")
+			add.envelope = .existing(categoryId: AllFeatures.diningOut)
+			try #require(await add.save() != nil, "\(add.problem ?? "")")
+			let form = await form(budget, .edit(try card("Metro Card", in: budget)))
+			await budget.workspace.undo()
+			form.envelope = .existing(categoryId: AllFeatures.groceries)
+			await form.refreshBudget()
+			budget.workspace.alert = nil
+			await budget.workspace.redo()
+			form.count(.whenLoaded)
+			#expect(await form.save() != nil, "\(form.problem ?? "")")
+			let counted = try card("Metro Card", in: budget)
+			#expect(counted.account == nil)
+		}
+	}
+
+	@Test func anAmountTheCoreRefusesIsSaidUnderItself() async throws {
+		try await with { budget in
+			let form = await form(budget)
+			form.name = "Corner Coffee"
+			form.source.kind = .bought
+			form.source.paidFromID = AllFeatures.checking
+			await form.refreshBudget()
+			#expect(form.asksBudgetSource && form.canSave)
+			#expect(await form.save() == nil)
+			#expect(form.balanceRefusal == WalletFormWords.amountNeeded && form.feeRefusal == nil && form.generalProblem == nil)
+
+			form.balance.type("25")
+			#expect(form.balanceRefusal == nil, "typing again takes the note away")
+			form.source.fee.type("-4")
+			form.source.feeEnvelopeID = AllFeatures.diningOut
+			#expect(await form.save() == nil)
+			#expect(form.feeRefusal == WalletFormWords.amountNeeded && form.balanceRefusal == nil && form.generalProblem == nil)
+
+			form.source.fee.type("4")
+			#expect(form.feeRefusal == nil)
+			#expect(await form.save() == "Corner Coffee", "\(form.problem ?? "")")
+			let added = try card("Corner Coffee", in: budget)
+			#expect(added.account?.balance == 2_500)
+		}
+	}
+
+	@Test func aSwitchNamesTheCardsHiddenEnvelope() async throws {
+		try await with { budget in
+			let add = await form(budget, kind: .transit)
+			add.name = "Metro Card"
+			add.envelope = .existing(categoryId: AllFeatures.diningOut)
+			try #require(await add.save() != nil, "\(add.problem ?? "")")
+			try #require(await budget.workspace.perform(.setCategoryHidden(categoryId: AllFeatures.diningOut, hidden: true)))
+			let form = await form(budget, .edit(try card("Metro Card", in: budget)))
+			form.count(.asYouRide)
+			form.balance.type("12.75")
+			await form.refreshBudget()
+			#expect(form.switchSummary == WalletFormWords.switchToRidingSummary("12.75", envelope: "Dining Out"))
+		}
+	}
+
+	/// Exports leave out a gift or transit card's picture and keep a credit or debit card's.
+	@Test(arguments: [(CardKind.gift, CardKind.credit), (.transit, .debit), (.debit, .gift), (.credit, .transit)])
+	func aPictureStaysWithTheKindItWasPickedFor(from: CardKind, to: CardKind) async throws {
+		try await with { budget in
+			let form = await form(budget, kind: from)
+			let picture = try jpeg()
+			form.pick(CardLook(design: "harbor", colorway: 1, picture: picture))
+			let alike: CardKind = switch from { case .gift: .transit; case .transit: .gift; case .credit: .debit; case .debit: .credit }
+			form.choose(alike)
+			#expect(form.look.picture == picture)
+			form.choose(to)
+			#expect(form.look == CardLook(design: "\(to)-a", colorway: 0, picture: nil))
+			form.pick(CardLook(design: "harbor", colorway: 1, picture: nil))
+			form.choose(from)
+			#expect(form.look == CardLook(design: "harbor", colorway: 1, picture: nil), "a design is for any kind")
+		}
+	}
+
 	@Test func changingOnlyTheDesignKeepsEverythingElse() async throws {
 		try await with { budget in
 			let gift = try await addGift("Corner Coffee", "24.50", to: budget)

@@ -51,7 +51,7 @@ All figures come from the core, as of today, from the same balances the sidebar 
 |---|---|---|---|
 | Gift | Its account's balance | What is left. Below 0: how much it is short | A percentage, meter or "of" amount |
 | Transit, tracked | Its account's balance | What is left, with the date of the card's latest row | A percentage or meter |
-| Transit, counted when loaded | **None**, not 0 | "Counted when loaded" | Any balance |
+| Transit, counted when loaded | **None**, not 0 | "Counted as spent when loaded" | Any balance |
 | Credit | Its account's balance | Below 0: owed, as a positive amount. Above 0: credit. 0: nothing owed | Limit, available credit, statement balance, due date |
 | Debit | Its account's balance, signed as the sidebar shows it | The account's name | A balance of its own |
 

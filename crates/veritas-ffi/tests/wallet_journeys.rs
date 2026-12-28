@@ -509,7 +509,10 @@ fn a_card_bought_with_a_fee_takes_its_budget_from_the_place_picked() {
 			.unwrap()
 	};
 	let held = home.available(&home.gift_cards());
-	assert_eq!(to(Some(dining.clone())), held.min(3_150));
+	assert_eq!(
+		to(Some(dining.clone())),
+		Some(home.moved(Some(&home.gift_cards()), Some(&dining), held.min(3_150)))
+	);
 	home.run(WalletCommand::EditCard {
 		card_id: "g".to_owned(),
 		edit: CardEdit {

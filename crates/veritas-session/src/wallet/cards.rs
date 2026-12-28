@@ -13,6 +13,7 @@ use veritas_engine::{BudgetEditor, Envelope, EnvelopeSheet};
 
 use super::faces;
 use super::money::{self, Load};
+use super::page::BudgetMoved;
 use super::set_asides::{is_usable, live, usable_envelope};
 use super::words;
 use crate::accounts::{self, live_account};
@@ -540,14 +541,14 @@ pub(crate) fn stop_tracking(
 }
 
 /// GC-2.8: what `card` holds that its old envelope, or To Budget, can give.
-pub fn envelope_change_amount(
+/// `None` when nothing would move.
+pub fn envelope_change(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
 	id: &CardId,
 	envelope: Option<&CategoryId>,
-) -> Result<Money, CoreError> {
-	let card = find(data, id)?;
-	Ok(envelope_move(data, sheet, &card, envelope)?.map_or(Money::ZERO, |(_, _, amount)| amount))
+) -> Result<Option<BudgetMoved>, CoreError> {
+	envelope_move(data, sheet, &find(data, id)?, envelope)
 }
 
 /// Whether this is the card's own envelope, by the id it was saved with or the
@@ -563,7 +564,7 @@ fn envelope_move(
 	sheet: &EnvelopeSheet,
 	card: &Card,
 	envelope: Option<&CategoryId>,
-) -> Result<Option<(Envelope, Envelope, Money)>, CoreError> {
+) -> Result<Option<BudgetMoved>, CoreError> {
 	let Some(account) = card
 		.account
 		.as_ref()
@@ -602,7 +603,12 @@ fn envelope_move(
 		.min(accounts::balances(data, account)?.total)
 		.min(held)
 		.max(Money::ZERO);
-	Ok((amount != Money::ZERO).then_some((from, to, amount)))
+	Ok((amount != Money::ZERO).then_some(BudgetMoved {
+		month,
+		from,
+		to,
+		amount,
+	}))
 }
 
 fn move_with_envelope(
@@ -611,10 +617,15 @@ fn move_with_envelope(
 	card: &Card,
 	envelope: Option<&CategoryId>,
 ) -> Result<Vec<Row>, CoreError> {
-	let Some((from, to, amount)) = envelope_move(data, sheet, card, envelope)? else {
+	let Some(BudgetMoved {
+		month,
+		from,
+		to,
+		amount,
+	}) = envelope_move(data, sheet, card, envelope)?
+	else {
 		return Ok(Vec::new());
 	};
-	let month = sheet.today().year_month();
 	let editor = BudgetEditor::new(data, sheet);
 	let writes = match (&from, &to) {
 		(Envelope::Category(from), to) => editor.move_budget(month, amount, from, to)?,

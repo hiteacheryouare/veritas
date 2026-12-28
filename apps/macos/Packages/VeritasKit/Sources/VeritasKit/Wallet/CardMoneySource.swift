@@ -93,6 +93,14 @@ public final class CardMoneySource {
 	}
 }
 
+extension CardLoad {
+	/// The core says the same thing of an amount and of a fee.
+	var hasRefusedFee: Bool {
+		guard case .bought(_, let fee?, _) = source else { return false }
+		return amount > 0 && fee.amount <= 0
+	}
+}
+
 /// Whether an amount is read as it's typed, or to be saved, which marks one that can't be read.
 enum AmountReading {
 	case typed, saved

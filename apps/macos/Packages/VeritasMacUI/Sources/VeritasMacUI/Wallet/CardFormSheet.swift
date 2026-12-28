@@ -13,6 +13,8 @@ struct CardFormSheet: View {
 	@State private var isAddingAccount = false
 	@State private var showsMore: Bool
 	@State private var erasing: CardDetailField?
+	/// What the field shows. The model refuses digits, and a field keeps what was typed until its own text changes.
+	@State private var lastFour: String
 	@FocusState private var isNameFocused: Bool
 	@FocusState private var focusedDetail: CardDetailField?
 	@Environment(\.dismissTakeover) private var dismiss
@@ -29,6 +31,7 @@ struct CardFormSheet: View {
 	init(model: CardFormModel, showsMore: Bool = false, renameAccount: ((String) -> Void)? = nil) {
 		_showsMore = State(initialValue: showsMore)
 		_model = State(initialValue: model)
+		_lastFour = State(initialValue: model.lastFour)
 		_accounts = State(initialValue: AccountsModel(workspace: model.workspace))
 		self.renameAccount = renameAccount
 	}
@@ -104,7 +107,7 @@ struct CardFormSheet: View {
 				more
 			}
 			if let failure = model.failure { ProblemNote(text: failure.message) }
-			if let problem = model.problem, model.balance.problem == nil, model.source.fee.problem == nil {
+			if let problem = model.generalProblem, model.balance.problem == nil, model.source.fee.problem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardForm.problem")
 				if model.offersRename, let renameAccount, case .makeCard(let id, _) = model.purpose {
@@ -164,11 +167,11 @@ struct CardFormSheet: View {
 			if !model.isMakingCard { nameRow }
 			if model.isNew, model.holdsMoney {
 				Divider()
-				AmountRow(WalletFormWords.balance, field: model.balance, identifier: "cardForm.balance")
+				AmountRow(WalletFormWords.balance, field: model.balance, refusal: model.balanceRefusal, identifier: "cardForm.balance")
 				Divider()
 				CardSourceRows(
 					source: model.source, kinds: CardMoneySource.Kind.allCases, envelopes: model.envelopes, incomeEnvelopes: model.incomeEnvelopes,
-					accounts: model.payingAccounts, asksBudget: model.asksBudgetSource, cardEnvelope: model.cardEnvelopeName, identifier: "cardForm", suggestIncome: model.suggestIncome
+					accounts: model.payingAccounts, asksBudget: model.asksBudgetSource, cardEnvelope: model.cardEnvelopeName, feeRefusal: model.feeRefusal, identifier: "cardForm", suggestIncome: model.suggestIncome
 				)
 			}
 			if !model.isMakingCard { Divider() }
@@ -334,7 +337,12 @@ struct CardFormSheet: View {
 			Divider()
 			VStack(alignment: .leading, spacing: 0) {
 				LabeledRow(WalletFormWords.lastFourDigits) {
-					field(WalletFormWords.lastFourDigits, prompt: WalletFormWords.optional, text: Binding(get: { model.lastFour }, set: { model.typeLastFour($0) }))
+					field(WalletFormWords.lastFourDigits, prompt: WalletFormWords.optional, text: $lastFour)
+						.onChange(of: lastFour) { _, typed in
+							guard typed != model.lastFour else { return }
+							model.typeLastFour(typed)
+							lastFour = model.lastFour
+						}
 						.monospacedDigit()
 						.accessibilityIdentifier("cardForm.lastFour")
 				}
