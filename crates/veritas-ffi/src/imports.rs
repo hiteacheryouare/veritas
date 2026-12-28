@@ -13,7 +13,7 @@ use veritas_providers::{
 	ImportOptions, InterestFigure, JsonExport, OfxExport, OpenDecision, PlanFigure, ProviderId,
 	ReviewRow, RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
 };
-use veritas_rules::{AccountProblem, LinkedRows};
+use veritas_rules::{AccountProblem, Entry, InterestBook, LinkedRows};
 use veritas_session::bill_offers::{self, BillOffer};
 use veritas_session::import::{self, Choice, Preview, Source, TransactionImport};
 use veritas_session::valuations::StatementReview;
@@ -545,9 +545,26 @@ pub struct ExportedFile {
 }
 
 /// Files the budget's schedules, for the lines about what's left out.
+/// Every interest entry that waits for the person. Nothing is read for a
+/// budget that tracks no interest.
+pub(crate) fn waiting_interest(
+	data: &BudgetData,
+	today: CivilDate,
+) -> Result<Vec<Entry>, CoreError> {
+	if !data
+		.account_interest
+		.values()
+		.any(|settings| settings.active)
+	{
+		return Ok(Vec::new());
+	}
+	InterestBook::new(&LinkedRows::new(data), today)?.all_waiting()
+}
+
 pub(crate) fn options_on(data: &BudgetData, today: CivilDate) -> Result<ExportOptions, CoreError> {
 	Ok(ExportOptions {
 		filings: veritas_session::filing::filings_in_use(data, today)?,
+		waiting_interest: waiting_interest(data, today)?.len(),
 		..ExportOptions::default()
 	})
 }

@@ -3,7 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use veritas_domain::{Account, AccountId, BudgetData, CivilDate, CoreError, Money, SplitRole};
+use veritas_domain::{
+	Account, AccountId, BudgetData, CivilDate, CoreError, Money, SplitRole, TransactionId,
+};
 
 use crate::ExportScope;
 use crate::plan::{Loss, LossKind, plural};
@@ -96,6 +98,8 @@ pub(crate) struct ExportRow {
 	/// Empty when the row has no payee.
 	pub payee: String,
 	pub notes: String,
+	/// It is a period's interest (INT-13).
+	pub interest: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -181,6 +185,12 @@ pub(crate) fn collect(data: &BudgetData, scope: &ExportScope) -> Result<Collecte
 	let in_range = |date: CivilDate| {
 		scope.from.is_none_or(|from| date >= from) && scope.to.is_none_or(|to| date <= to)
 	};
+	let interest: BTreeSet<&TransactionId> = data
+		.interest_periods
+		.values()
+		.filter_map(|period| data.interest_row(period))
+		.map(|row| &row.id)
+		.collect();
 	let mut counts = RowCounts::default();
 	let mut out = Vec::new();
 	let mut by_account: BTreeMap<&AccountId, Vec<&veritas_domain::Transaction>> = BTreeMap::new();
@@ -252,6 +262,7 @@ pub(crate) fn collect(data: &BudgetData, scope: &ExportScope) -> Result<Collecte
 				amount: row.amount,
 				payee: payee_text,
 				notes,
+				interest: interest.contains(&row.id),
 			});
 		}
 		let collected = AccountRows {

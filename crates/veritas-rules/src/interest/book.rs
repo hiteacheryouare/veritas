@@ -319,6 +319,15 @@ impl<'a> InterestBook<'a> {
 			.collect())
 	}
 
+	/// [`InterestBook::waiting`] in every account.
+	pub fn all_waiting(&self) -> Result<Vec<Entry>, CoreError> {
+		let mut found = Vec::new();
+		for account in self.accounts() {
+			found.extend(self.waiting(account)?);
+		}
+		Ok(found)
+	}
+
 	/// The due periods the daily run looks at, oldest first, up to the first
 	/// that has to wait. `false` beside one says it can't be booked without
 	/// asking.

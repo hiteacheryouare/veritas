@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 use veritas_actual::ExportMarks;
 use veritas_domain::{
 	BudgetData, CategoryKind, CategoryMeta, CategoryMetaRow, CivilDate, CoreError, Filing, Goal,
-	GoalNote, GoalStatus, Money, Row, ScheduleId, ScheduleMeta, ScheduleMetaRow, TaxTag, goal_note,
+	GoalNote, GoalStatus, InterestPeriod, Money, PeriodStatus, Row, ScheduleId, ScheduleMeta,
+	ScheduleMetaRow, TaxTag, goal_note,
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_engine::goals as engine;
@@ -95,7 +96,27 @@ pub fn apply_actual_edits(
 	archived(data, &mut rows, &mut edits);
 	bills(data, marks, today, &mut rows, &mut edits)?;
 	tags(data, marks, &mut rows, &mut edits);
+	interest(data, &mut rows);
 	Ok((rows, edits))
+}
+
+/// Interest deleted in Actual is a skipped period, so it isn't added again
+/// (docs/finance/interest.md INT-13).
+fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
+	let deleted = data.interest_periods.values().filter(|period| {
+		period.status == PeriodStatus::Booked && data.interest_row(period).is_none()
+	});
+	rows.extend(deleted.map(|period| {
+		Row::InterestPeriod(
+			InterestPeriod {
+				status: PeriodStatus::Rejected,
+				transaction: None,
+				computed: None,
+				..period.clone()
+			}
+			.into(),
+		)
+	}));
 }
 
 fn goals(

@@ -438,7 +438,7 @@ fn activity_rows(at: &Picks) -> Vec<Row> {
 			line: at.transactions[2].clone(),
 			part: LoanPart::Escrow,
 			loan: Some(veritas_domain::AccountId::new("part-loan")),
-			computed: None,
+			computed: Some(Money::from_minor(12_315)),
 			tombstone: true,
 		}),
 		Row::BillOccurrence(BillOccurrenceRow {

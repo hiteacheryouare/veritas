@@ -149,7 +149,12 @@ fn check(data: &BudgetData, account: &AccountId, today: CivilDate) -> Result<boo
 
 /// Settings for an account nobody turned interest on for, so there is a place
 /// to keep the balances.
-fn unset(data: &BudgetData, account: &AccountId, loan: bool, today: CivilDate) -> AccountInterest {
+pub(super) fn unset(
+	data: &BudgetData,
+	account: &AccountId,
+	loan: bool,
+	today: CivilDate,
+) -> AccountInterest {
 	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
 	AccountInterest {
 		account: account.clone(),

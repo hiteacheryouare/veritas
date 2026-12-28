@@ -163,6 +163,7 @@ fn statement(
 		));
 		for row in &account.rows {
 			let kind = match row.amount.minor() {
+				_ if row.interest => "INT",
 				..0 => "DEBIT",
 				0 => "OTHER",
 				_ => "CREDIT",

@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params};
 use veritas_domain::{
-	AccountId, BudgetData, CoreError, GoalId, GoalNote, ImportSource, Money, ScheduleId, TagId,
-	TransactionId, goal_note, note_template_names, stored_template_names,
+	AccountId, BudgetData, CoreError, GoalId, GoalNote, ImportSource, LOAN_INTEREST_NOTE, Money,
+	ScheduleId, TagId, TransactionId, goal_note, note_template_names, stored_template_names,
 };
 
 use crate::connection::storage;
@@ -224,6 +224,74 @@ impl ExportMarks {
 	}
 }
 
+/// The note an export gives the interest we added to a loan, so the row is
+/// still known if the file loses its record (INT-13).
+fn marked(note: Option<&str>) -> String {
+	match note {
+		None => LOAN_INTEREST_NOTE.to_owned(),
+		Some(note) => format!("{note} {LOAN_INTEREST_NOTE}"),
+	}
+}
+
+/// `None` when the note has no mark.
+fn unmarked(note: Option<&str>) -> Option<Option<String>> {
+	let before = note?.strip_suffix(LOAN_INTEREST_NOTE)?;
+	if before.is_empty() {
+		return Some(None);
+	}
+	Some(Some(before.strip_suffix(' ')?.to_owned()))
+}
+
+fn loan_interest_rows(data: &BudgetData) -> Vec<TransactionId> {
+	data.interest_periods
+		.values()
+		.filter(|period| {
+			data.account_interest
+				.get(&period.account)
+				.is_some_and(|settings| settings.is_loan())
+		})
+		.filter_map(|period| data.interest_row(period))
+		.map(|row| row.id.clone())
+		.collect()
+}
+
+fn write_interest_notes(conn: &Connection, budget: &BudgetData) -> Result<(), CoreError> {
+	for id in loan_interest_rows(budget) {
+		let note = budget.transactions[&id].notes.as_deref();
+		conn.execute(
+			"UPDATE transactions SET notes = ?2 WHERE id = ?1",
+			[id.as_str(), &marked(note)],
+		)
+		.map_err(storage)?;
+	}
+	Ok(())
+}
+
+fn remove_interest_notes(conn: &Connection) -> Result<(), CoreError> {
+	for table in ["veritas_interest_period", "veritas_account_interest"] {
+		if !table_exists(conn, table)? {
+			return Ok(());
+		}
+	}
+	let notes = pairs(
+		conn,
+		"SELECT t.id, t.notes FROM transactions t
+		 JOIN veritas_interest_period p ON p.transaction_id = t.id
+		 JOIN veritas_account_interest a ON a.account_id = p.account_id
+		 WHERE a.loan_method IS NOT NULL AND typeof(t.notes) = 'text'",
+	)?;
+	for (id, note) in notes {
+		if let Some(note) = unmarked(Some(&note)) {
+			conn.execute(
+				"UPDATE transactions SET notes = ?2 WHERE id = ?1",
+				params![id, note],
+			)
+			.map_err(storage)?;
+		}
+	}
+	Ok(())
+}
+
 fn pairs(conn: &Connection, sql: &str) -> Result<Vec<(String, String)>, CoreError> {
 	conn.prepare(sql)
 		.and_then(|mut statement| {
@@ -264,6 +332,13 @@ pub(crate) fn remove_additions(
 			schedule.name = None;
 		}
 	}
+	for id in loan_interest_rows(data) {
+		if let Some(row) = data.transactions.get_mut(&id)
+			&& let Some(note) = unmarked(row.notes.as_deref())
+		{
+			row.notes = note;
+		}
+	}
 	Ok(())
 }
 
@@ -294,6 +369,7 @@ pub(crate) fn remove_additions_from_file(conn: &mut Connection) -> Result<(), Co
 		)
 		.map_err(storage)?;
 	}
+	remove_interest_notes(&tx)?;
 	tx.commit().map_err(storage)
 }
 
@@ -355,6 +431,7 @@ pub(crate) fn write(
 	write_schedule_names(&tx, budget, additions)?;
 	write_bank_ids(&tx, budget)?;
 	write_loan_rates(&tx, additions)?;
+	write_interest_notes(&tx, budget)?;
 	let has_preferences = table_exists(&tx, "preferences")?;
 	for (id, value) in [
 		("dateFormat", &additions.date_format),
@@ -535,6 +612,27 @@ mod tests {
 			"tent, stove\nbook the site"
 		);
 		assert_eq!(without_line(&format!("{line}\nstove"), line), "stove");
+	}
+
+	#[test]
+	fn an_interest_mark_comes_off_the_note_it_was_put_on() {
+		for note in [
+			None,
+			Some(""),
+			Some("June"),
+			Some("June "),
+			Some(LOAN_INTEREST_NOTE),
+		] {
+			let text = marked(note);
+			assert_eq!(
+				unmarked(Some(&text)),
+				Some(note.map(str::to_owned)),
+				"{note:?}"
+			);
+		}
+		assert_eq!(unmarked(None), None);
+		assert_eq!(unmarked(Some("June")), None);
+		assert_eq!(unmarked(Some("NotVeritas loan interest")), None);
 	}
 
 	#[test]

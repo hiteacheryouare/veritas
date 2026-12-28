@@ -7,6 +7,7 @@ mod finding;
 mod followed;
 mod imports;
 mod loan;
+mod lost;
 mod rates;
 mod savings;
 mod spans;
@@ -33,6 +34,7 @@ pub use loan::{
 	BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
 	loan_form, save_loan,
 };
+pub use lost::{count_lost_interest, lost_loan_interest};
 pub use rates::{RateEntry, check_due, confirm_rate, delete_rate, replace_rate, set_rate};
 pub use savings::{SavingsSettings, interest_category, save_savings};
 pub(crate) use savings::{booked_rows, moved_on_budget};

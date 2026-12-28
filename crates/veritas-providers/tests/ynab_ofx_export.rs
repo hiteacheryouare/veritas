@@ -9,14 +9,15 @@ use std::io::Read;
 use std::time::{Duration, Instant};
 
 use veritas_domain::{
-	Account, AccountId, AccountMeta, BudgetData, BudgetType, Category, CategoryGroup,
-	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CivilDate, CoreError, Money, Payee,
-	PayeeId, SplitRole, Transaction, TransactionId, TransactionMeta, VALUE_UPDATE_NOTE,
-	ValuationId, YearMonth, sha256_hex,
+	Account, AccountId, AccountMeta, AccountRate, BudgetData, BudgetType, Category, CategoryGroup,
+	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CivilDate, CoreError, InterestPeriod,
+	Money, Payee, PayeeId, PeriodStatus, SplitRole, Transaction, TransactionId, TransactionMeta,
+	VALUE_UPDATE_NOTE, ValuationId, YearMonth, sha256_hex,
 };
 use veritas_providers::{
-	ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions, ImportProvider,
-	LossKind, OfxExport, OfxImport, PlanContent, PlanFigure, UtcInstant, YnabCsvExport,
+	CsvExport, ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions,
+	ImportProvider, LossKind, OfxExport, OfxImport, PlanContent, PlanFigure, UtcInstant,
+	YnabCsvExport,
 };
 
 /// 2026-02-01 12:00:00 UTC.
@@ -1769,4 +1770,55 @@ fn a_fitid_of_exactly_255_characters_is_kept_and_256_is_hashed_counting_characte
 		.map(|r| r.external_id.clone().unwrap())
 		.collect();
 	assert_eq!(ids, [kept, format!("V{}", sha256_hex(hashed.as_bytes()))]);
+}
+
+/// INT-13, XL14 and XL15.
+#[test]
+fn interest_is_marked_in_ofx_and_its_settings_are_named_as_left_out() {
+	let mut data = example();
+	let plain = ofx(&data, &only(&["chk"]));
+	assert!(
+		!plain
+			.losses
+			.iter()
+			.any(|loss| loss.message.contains("nterest"))
+	);
+	add(&mut data, row("earned", "chk", day(1, 31), 402));
+	let account = AccountId::new("chk");
+	let period = InterestPeriod {
+		account: account.clone(),
+		start: day(1, 1),
+		end: day(1, 31),
+		status: PeriodStatus::Booked,
+		transaction: Some(TransactionId::new("earned")),
+		computed: None,
+	};
+	data.interest_periods
+		.insert((period.account.clone(), period.end), period);
+	let rate = AccountRate::first(account, 4_400_000);
+	data.account_rates.insert(rate.key(), rate);
+	let options = ExportOptions {
+		waiting_interest: 2,
+		..ExportOptions::default()
+	};
+	let scope = only(&["chk"]);
+	let file = ofx_provider().export(&data, &scope, &options).unwrap();
+	let words = String::from_utf8(file.bytes.clone()).unwrap();
+	assert_eq!(words.matches("<TRNTYPE>INT</TRNTYPE>").count(), 1);
+	assert!(words.contains(
+		"<TRNTYPE>INT</TRNTYPE><DTPOSTED>20260131120000[0:GMT]</DTPOSTED><TRNAMT>4.02</TRNAMT>"
+	));
+	let csv = CsvExport.export(&data, &scope, &options).unwrap();
+	let ynab = YnabCsvExport::default()
+		.export(&data, &scope, &options)
+		.unwrap();
+	for file in [file, csv, ynab] {
+		let said = |text: &str| file.losses.iter().any(|loss| loss.message == text);
+		assert!(said(
+			"Interest rates and settings aren't in this file, but the interest already recorded is."
+		));
+		assert!(said(
+			"2 interest entries are waiting and aren't in this file."
+		));
+	}
 }

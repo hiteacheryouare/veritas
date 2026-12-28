@@ -12,7 +12,7 @@ use veritas_domain::{
 use veritas_reports::{
 	self as reports, CategoryLabels, Classification, Decision, NodeKind, Period,
 };
-use veritas_rules::{InterestBook, LinkedRows, behind_on_payments};
+use veritas_rules::behind_on_payments;
 use veritas_session::Backend;
 use veritas_session::register::{self, Filter, Scope};
 
@@ -1025,20 +1025,8 @@ fn waiting_interest(
 	year: i32,
 	today: CivilDate,
 ) -> Result<Vec<WaitingInterest>, CoreError> {
-	if !budget
-		.account_interest
-		.values()
-		.any(|settings| settings.active)
-	{
-		return Ok(Vec::new());
-	}
-	let linked = LinkedRows::new(budget);
-	let book = InterestBook::new(&linked, today)?;
-	let mut found = Vec::new();
-	for account in book.accounts() {
-		let waiting = book.waiting(account)?;
-		found.extend(waiting.into_iter().filter(|entry| entry.end.year() == year));
-	}
+	let mut found = crate::imports::waiting_interest(budget, today)?;
+	found.retain(|entry| entry.end.year() == year);
 	found.sort_by(|a, b| a.end.cmp(&b.end).then_with(|| a.account.cmp(&b.account)));
 	Ok(found
 		.into_iter()

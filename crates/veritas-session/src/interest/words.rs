@@ -39,6 +39,7 @@ pub const UNPAID_BELOW_ZERO: &str = "Unpaid interest can't be negative.";
 pub const NOT_FINDING: &str = "Enter the balance now first.";
 pub const LATER_BALANCE: &str = "Choose a date after the last balance.";
 pub const ASK_LATER: &str = "Choose a later date to be asked on.";
+pub const NOTHING_LOST: &str = "Net Profit already counts the interest added to your loans.";
 pub const NO_PRINCIPAL: &str =
 	"This payment has no principal to move the interest to, so edit it instead.";
 
