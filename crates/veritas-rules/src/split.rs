@@ -20,6 +20,7 @@ use crate::bill::read_bill;
 use crate::bills_page::{live, on_budget, owner};
 use crate::condition::DateValue;
 use crate::interest::{BillDate, LoanInterest, LoanPayment, LoanRow, NoPrefill};
+use crate::is_adjustment;
 use crate::ledger::{Ledger, Terms, due_dates, usual_terms};
 use crate::lines::{BillLine, Division, bill_lines};
 use crate::linked::LinkedRows;
@@ -496,7 +497,8 @@ impl LoanBook {
 				date: row.date,
 				amount: row.amount,
 				added: own.is_some(),
-				paid: row.amount > Money::ZERO && (row.transfer.is_some() || unjoined),
+				paid: row.amount > Money::ZERO
+					&& (row.transfer.is_some() || unjoined && !is_adjustment(budget, row)),
 			};
 			if unjoined {
 				self.unjoined.insert(row.id.clone(), entry.clone());

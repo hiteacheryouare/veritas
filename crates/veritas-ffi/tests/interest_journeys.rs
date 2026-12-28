@@ -476,6 +476,63 @@ fn a_loan_nobody_pays_grows_and_stops_when_it_is_paid_again() {
 	assert_eq!(books.on("2027-06-10"), None);
 }
 
+/// INT-4.1g: what saving would add is said first, and none of it is added
+/// when the balance has it.
+#[test]
+fn a_balance_that_includes_its_interest_gets_none_added() {
+	let mut books = Books::with(NewAccountKind::Loan, 1_200_000);
+	let opened = books.today.clone();
+	let form = books
+		.session
+		.loan_details(books.account.clone(), opened.clone())
+		.unwrap();
+	assert!(!form.details.balance_includes_interest);
+	let unpaid = |includes: bool| LoanDetails {
+		rate_e8: Some(6_800_000),
+		paying: LoanPaying::No {
+			since: "2026-10-01".to_owned(),
+			is_building: true,
+			starts_again: None,
+			charged_on_added: LoanChargedOnAdded::NotYet,
+		},
+		balance_includes_interest: includes,
+		..form.details.clone()
+	};
+	let adds = |details: LoanDetails| {
+		let preview =
+			books
+				.session
+				.loan_details_preview(books.account.clone(), details, opened.clone());
+		preview.unwrap().adds
+	};
+	let lacks = adds(unpaid(false)).unwrap();
+	assert_eq!(
+		(lacks.first.as_str(), lacks.last.as_str()),
+		("2026-10-31", "2026-11-30")
+	);
+	assert_eq!(adds(unpaid(true)), None);
+	assert_eq!(books.balance(), -1_200_000, "a preview writes nothing");
+
+	let save = |books: &Books, includes: bool| {
+		books.tell(InterestCommand::SaveLoanDetails {
+			account_id: books.account.clone(),
+			details: unpaid(includes),
+		});
+	};
+	save(&books, true);
+	assert_eq!(books.on(&opened), None);
+	assert_eq!(books.balance(), -1_200_000);
+	let form = books
+		.session
+		.loan_details(books.account.clone(), opened.clone())
+		.unwrap();
+	assert!(form.details.balance_includes_interest);
+
+	save(&books, false);
+	assert_eq!(books.on(&opened).unwrap().entries, 2);
+	assert_eq!(books.balance(), -1_200_000 - lacks.total);
+}
+
 /// INT-4.1a: a payment after a stretch with interest the stretch already added
 /// says how much, and that part can go to principal in the same step.
 #[test]

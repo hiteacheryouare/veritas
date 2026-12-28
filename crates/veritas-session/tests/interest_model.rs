@@ -251,6 +251,7 @@ enum Step {
 	Method(usize, bool),
 	LastPayment(usize, i64),
 	Unpaid(usize, i64),
+	Includes(usize, bool),
 	Split(usize),
 	MoveRow(usize),
 	Clear(usize),
@@ -296,6 +297,7 @@ fn steps() -> impl Strategy<Value = Step> {
 		1 => (owed.clone(), any::<bool>()).prop_map(|(loan, monthly)| Step::Method(loan, monthly)),
 		1 => (owed.clone(), 0..40i64).prop_map(|(loan, back)| Step::LastPayment(loan, back)),
 		1 => (owed.clone(), 0..9_000i64).prop_map(|(loan, amount)| Step::Unpaid(loan, amount)),
+		2 => (owed.clone(), any::<bool>()).prop_map(|(loan, has)| Step::Includes(loan, has)),
 		1 => nth.clone().prop_map(Step::Split),
 		1 => nth.clone().prop_map(Step::MoveRow),
 		1 => nth.clone().prop_map(Step::Clear),
@@ -359,11 +361,30 @@ fn details(
 	loan: &str,
 	change: impl Fn(&mut interest::LoanDetails),
 ) -> Result<(), CoreError> {
-	book.act(|data, today, _| {
+	let wanted = |data: &BudgetData, today| {
 		let mut details = interest::loan_form(data, &id(loan), today)?.details;
 		change(&mut details);
-		interest::save_loan(data, &id(loan), &details, today).map(|change| change.rows)
-	})
+		interest::save_loan(data, &id(loan), &details, today)
+	};
+	let planned = wanted(book.data(), book.today)?;
+	let said = interest::adds_after(book.data(), &id(loan), &planned, book.today)?;
+	book.act(|_, _, _| Ok(planned.rows.clone()))?;
+	let daily = interest::daily(book.data(), book.today, 1.0)?;
+	let written: Vec<_> = daily
+		.booked
+		.iter()
+		.filter_map(|row| match row {
+			Row::Transaction(row) if row.account == id(loan) => Some((row.date, row.amount)),
+			_ => None,
+		})
+		.collect();
+	let total: i64 = written.iter().map(|(_, amount)| -amount.minor()).sum();
+	let ends = |adds: interest::Adds| (adds.first, adds.last, adds.total.minor());
+	let first = written.iter().map(|(on, _)| *on).min();
+	let last = written.iter().map(|(on, _)| *on).max();
+	let written = first.zip(last).map(|(first, last)| (first, last, total));
+	assert_eq!(said.map(ends), written, "{loan}: what we said it adds");
+	Ok(())
 }
 
 /// Changes how a loan's interest builds. What waited still waits, unless its
@@ -381,7 +402,9 @@ fn start_over(
 	let before = entries(book);
 	details(book, loan, change)?;
 	let after = entries(book);
-	let from = book.data().account_interest[&id(loan)].accrue_from;
+	let from = book.data().account_interest[&id(loan)]
+		.counts_from()
+		.unwrap();
 	let open = |state| matches!(state, TileState::Due | TileState::Held);
 	for was in before.iter().filter(|was| open(was.state)) {
 		let now = after.iter().find(|now| now.end == was.end);
@@ -502,6 +525,9 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 		})?,
 		Step::Unpaid(loan, amount) => start_over(book, LOANS[loan], |details| {
 			details.unpaid = Some(cents(amount));
+		})?,
+		Step::Includes(loan, has) => details(book, LOANS[loan], |details| {
+			details.balance_includes = has;
 		})?,
 		Step::Split(nth) => {
 			if let Some(row) = pick(&interest_rows(book.data()), nth) {
@@ -744,7 +770,7 @@ fn assert_no_day_is_counted_twice(book: &Book) {
 		let recorded: Vec<_> = data.periods_of(&account).collect();
 		for period in &recorded {
 			let kept = entries.iter().find(|entry| entry.end == period.end);
-			let owed = period.end >= data.account_interest[&account].accrue_from
+			let owed = period.end >= data.account_interest[&account].counts_from().unwrap()
 				&& (SAVINGS.contains(&name)
 					|| data.spans_of(&account).any(|span| span.covers(period.end)));
 			let left_behind = period.status == PeriodStatus::Held && period.computed.is_none();
@@ -916,7 +942,11 @@ proptest! {
 		// Only the last correction is kept.
 		let last = interest::loan_form(book.data(), &id(loan), book.today).unwrap().details.last_payment;
 		let replaces = settings.left_unpaid.is_none_or(|(day, _)| Some(day) == last);
-		prop_assume!(settings.active && !compounds && replaces);
+		// A balance that includes it has nothing else unpaid from then.
+		let included = settings.included_through.is_some() && settings.included_through >= last;
+		if !settings.active || compounds || !replaces || included {
+			return Ok(());
+		}
 		start_over(&mut book, loan, |details| {
 			let unpaid = details.unpaid.unwrap_or(Money::ZERO);
 			details.unpaid = Some(cents(unpaid.minor() + more));

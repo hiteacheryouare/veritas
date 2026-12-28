@@ -750,7 +750,8 @@ fn read_interest(
 			"SELECT account_id, active, posting, interest_day, paid_every, compounding, loan_method, category_id, \
 			 accrue_from, periods_from, unpaid_at_start, unpaid_asked_on, rate_check_months, rate_confirmed_on, \
 			 remind_on, known_balance, known_balance_on, earlier_balance, earlier_balance_on, \
-			 left_unpaid, left_unpaid_on, last_paid_on, first_due_on \
+			 left_unpaid, left_unpaid_on, last_paid_on, first_due_on, \
+			 interest_included_through \
 			 FROM veritas_account_interest",
 			skipped,
 			|row| {
@@ -785,6 +786,7 @@ fn read_interest(
 					earlier_balance: balance(17)?,
 					last_paid: date(at(row, 21)?)?,
 					first_due: date(at(row, 22)?)?,
+					included_through: date(at(row, 23)?)?,
 					left_unpaid: balance(19)?,
 				};
 				if let Some(problem) = settings.problem() {

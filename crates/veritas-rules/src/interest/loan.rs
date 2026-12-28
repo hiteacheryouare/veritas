@@ -47,6 +47,8 @@ pub(crate) struct LoanInterest {
 	/// The interest day, which for a monthly loan is its due day.
 	pub(crate) day: u8,
 	pub(crate) accrue_from: CivilDate,
+	/// The last day whose interest the balance it was added with has.
+	pub(crate) included: Option<CivilDate>,
 	/// The payment the start was worked out from.
 	pub(crate) last_paid: Option<CivilDate>,
 	/// The first due date of a loan never paid, or the day it was lent. `None`
@@ -161,7 +163,8 @@ impl LoanInterest {
 			method,
 			added,
 			day: settings.interest_day,
-			accrue_from: settings.accrue_from,
+			accrue_from: settings.counts_from()?,
+			included: settings.included_through,
 			last_paid: settings.last_paid,
 			first_due: settings.first_due,
 			unpaid_at_start: settings.unpaid_at_start.unwrap_or(Money::ZERO),
@@ -222,7 +225,7 @@ impl LoanInterest {
 	/// unpaid. A start they gave has every payment before it in that.
 	pub(crate) fn comes_off(&self, on: CivilDate) -> bool {
 		let worked_out = self.last_paid.or(self.first_due).is_some();
-		Some(on) > self.last_paid && (worked_out || self.after_start(on))
+		Some(on) > self.last_paid.max(self.included) && (worked_out || self.after_start(on))
 	}
 
 	/// What is unpaid when its interest starts, after the payments made since
@@ -234,7 +237,12 @@ impl LoanInterest {
 			.filter(|paid| self.comes_off(paid.on) && !self.after_start(paid.on))
 			.collect();
 		between.sort_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)));
-		between.iter().fold(self.unpaid_at_start, |owing, paid| {
+		let start = if self.included.is_some() && self.included >= self.last_paid {
+			Money::ZERO
+		} else {
+			self.unpaid_at_start
+		};
+		between.iter().fold(start, |owing, paid| {
 			match left.filter(|(day, _)| *day == paid.on) {
 				Some((_, left)) => left,
 				None if self.span_on(paid.on).is_some() => owing,
@@ -435,6 +443,7 @@ impl LoanInterest {
 			paid: BTreeSet::new(),
 			tiles: Vec::new(),
 		};
+		walk.leave_out_included()?;
 		let mut periods = self.periods_before(closed)?.into_iter().peekable();
 		for payment in self.payments_through(on) {
 			if let Some((day, amount)) = left.take_if(|(day, _)| *day < payment.on) {
@@ -576,6 +585,29 @@ impl<'a> Walk<'a> {
 				Ok(months.iter().fold(owing, |all, (_, left)| more(all, *left)))
 			}
 		}
+	}
+
+	/// The days of a monthly loan's first month that the balance it was added
+	/// with already has, as if a row had added them.
+	fn leave_out_included(&mut self) -> Result<(), CoreError> {
+		let Covered::Months { next, owing, .. } = self.covered else {
+			return Ok(());
+		};
+		let before = self.due_before(next)?;
+		let Some(through) = self
+			.loan
+			.included
+			.filter(|day| *day > before && *day < next)
+		else {
+			return Ok(());
+		};
+		self.covered = Covered::Months {
+			next,
+			taken: self.share(self.month(&self.balances, next)?, next, through)?,
+			owing,
+			after: Some(day_after(through)?),
+		};
+		Ok(())
 	}
 
 	/// What a payment with no interest part takes as covered though it was due.

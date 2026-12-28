@@ -380,9 +380,10 @@ pub(super) fn moved_start(
 		.iter()
 		.map(|span| span.from)
 		.find(|from| before.iter().all(|span| span.from != *from));
-	// What the person said was unpaid then has every day before it.
-	let earlier =
-		new.filter(|from| *from < start && *from <= last && settings.unpaid_at_start.is_none());
+	// What the person said was unpaid then has every day before it, and so
+	// does a balance that includes it.
+	let in_a_figure = settings.unpaid_at_start.is_some() || settings.included_through >= Some(last);
+	let earlier = new.filter(|from| *from < start && *from <= last && !in_a_figure);
 	if let Some(from) = earlier {
 		if facts.paid_by(last) != Some(last) {
 			return Err(invalid(words::LAST_PAYMENT_INSIDE));

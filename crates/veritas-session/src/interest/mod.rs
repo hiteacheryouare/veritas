@@ -33,8 +33,8 @@ pub(crate) use followed::add_followed;
 pub(crate) use imports::{as_interest, link, match_interest};
 pub(crate) use loan::change_loan;
 pub use loan::{
-	BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
-	loan_form, save_loan,
+	Adds, BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
+	adds_after, loan_form, save_loan,
 };
 pub use lost::{count_lost_interest, lost_loan_interest};
 pub use page::{
@@ -121,7 +121,7 @@ fn stranded(data: &BudgetData, account: &AccountId) -> Vec<Row> {
 	let settings = data.account_interest.get(account);
 	let owed = |end: CivilDate| {
 		settings.is_some_and(|settings| {
-			end >= settings.accrue_from
+			settings.counts_from().is_ok_and(|from| end >= from)
 				&& (!settings.is_loan() || data.spans_of(account).any(|span| span.covers(end)))
 		})
 	};

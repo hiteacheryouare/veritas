@@ -24,6 +24,7 @@ use veritas_session::interest::{
 	SpanEntry, StillBuilding,
 };
 use veritas_session::loans::{self, Parts, PaymentDraft};
+use veritas_session::payees;
 
 const RATE: i64 = 6_800_000;
 
@@ -1482,6 +1483,220 @@ fn months_before_a_loan_was_added_are_charged_on_what_it_owes() {
 	}
 }
 
+fn added_on(today: &str, label: AccountLabel, owed: i64) -> Book {
+	Book::with(today, |data| {
+		let meta = AccountMeta {
+			label: Some(label.code().to_owned()),
+			..AccountMeta::default()
+		};
+		add_loan(data, "debt", owed, Lent::from(meta));
+		for row in data.transactions.values_mut() {
+			if row.account == loan() {
+				row.date = day(today);
+			}
+		}
+	})
+}
+
+/// What we say saving adds is what the rest of the day then adds.
+fn save_and_run(book: &mut Book, change: impl Fn(&mut LoanDetails)) -> Option<(String, i64)> {
+	let planned = plan(book, &change).unwrap();
+	let said = interest::adds_after(book.data(), &loan(), &planned, book.today).unwrap();
+	let days =
+		|book: &Book| -> std::collections::BTreeMap<_, _> { added(book).into_iter().collect() };
+	save(book, change);
+	let before = days(book);
+	let today = book.today.to_string();
+	run(book, &today);
+	let mut new = days(book);
+	new.retain(|date, _| !before.contains_key(date));
+	let written = new.first_key_value().map(|(first, _)| {
+		let last = new.last_key_value().unwrap().0;
+		(day(first), day(last), -new.values().sum::<i64>())
+	});
+	assert_eq!(
+		said.map(|adds| (adds.first, adds.last, adds.total.minor())),
+		written
+	);
+	said.map(|adds| {
+		(
+			format!("{} to {}", adds.first, adds.last),
+			adds.total.minor(),
+		)
+	})
+}
+
+fn expenses(book: &Book) -> i64 {
+	let data = book.data();
+	let dates = veritas_reports::Period::new(day("2026-01-01"), book.today).unwrap();
+	let rows = veritas_reports::classify(data);
+	let income = veritas_reports::income_statement(data, &rows, dates).unwrap();
+	income.total_expenses.total.minor()
+}
+
+/// 85 days unpaid on the day it was added. The person says whether the
+/// balance they typed has that interest already.
+#[test]
+fn a_loan_added_after_months_unpaid_adds_what_its_balance_lacks() {
+	let unpaid_since_november = |includes: bool| {
+		move |details: &mut LoanDetails| {
+			details.rate_e8 = Some(RATE);
+			details.paying = not_since("2026-11-01");
+			details.balance_includes = includes;
+		}
+	};
+	let fresh = || added_on("2027-01-25", AccountLabel::AutoLoan, 1_200_000);
+
+	let mut lacks = fresh();
+	assert!(!form(&lacks).details.balance_includes);
+	let adds = save_and_run(&mut lacks, unpaid_since_november(false));
+	assert_eq!(adds, Some(("2026-11-30 to 2026-12-31".to_owned(), 13_637)));
+	assert_eq!((owed(&lacks), expenses(&lacks)), (1_213_637, 13_637));
+
+	let mut has = fresh();
+	assert_eq!(save_and_run(&mut has, unpaid_since_november(true)), None);
+	assert_eq!((added(&has), waiting(&has)), (vec![], vec![]));
+	assert_eq!((owed(&has), expenses(&has)), (1_200_000, 0));
+	assert_eq!(
+		(unpaid(&has), form(&has).details.balance_includes),
+		(0, true)
+	);
+	run(&mut has, "2027-03-01");
+	// January 26 to 31 on 1200000, then February's 28 days on it.
+	assert_eq!(
+		added(&has),
+		rows(&[("2027-01-31", -1_341), ("2027-02-28", -6_260)])
+	);
+
+	save(&mut has, |details| {
+		details.rate_e8 = Some(RATE);
+		details.payment = Some(cents(20_000));
+	});
+	assert!(form(&has).details.balance_includes);
+	assert_eq!(added(&has).len(), 2);
+}
+
+/// The answer can be changed later, and undone.
+#[test]
+fn what_a_balance_includes_can_be_changed() {
+	let mut book = added_on("2027-01-25", AccountLabel::AutoLoan, 1_200_000);
+	save_and_run(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+	});
+	run(&mut book, "2027-03-01");
+	let lacks = added(&book);
+	assert_eq!(lacks.len(), 4);
+
+	let change = plan(&book, |details| details.balance_includes = true).unwrap();
+	let dates = change.removed.dates.iter().map(ToString::to_string);
+	let dates: Vec<_> = dates.collect();
+	assert_eq!(dates, ["2026-11-30", "2026-12-31", "2027-01-31"]);
+	assert_eq!(change.removed.total.minor(), 13_637 + 6_930);
+	let added_again = save_and_run(&mut book, |details| details.balance_includes = true);
+	assert_eq!(
+		added_again,
+		Some(("2027-01-31 to 2027-01-31".to_owned(), 1_341))
+	);
+	assert_eq!(added(&book)[0], ("2027-01-31".to_owned(), -1_341));
+	assert!(form(&book).details.balance_includes);
+	let settings = &book.data().account_interest[&loan()];
+	assert_eq!(settings.included_through, Some(day("2027-01-25")));
+
+	save_and_run(&mut book, |details| details.balance_includes = false);
+	assert_eq!(added(&book), lacks);
+	book.undo();
+	book.undo();
+	assert_eq!(added(&book)[0], ("2027-01-31".to_owned(), -1_341));
+	book.undo();
+	book.undo();
+	assert_eq!(added(&book), lacks);
+}
+
+/// A row the lender's statement has already matched stays.
+#[test]
+fn a_cleared_row_keeps_what_a_balance_includes() {
+	let mut book = added_on("2027-01-25", AccountLabel::AutoLoan, 1_200_000);
+	save_and_run(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+	});
+	let matched = book.data().transactions.values();
+	let matched = matched.filter(|row| row.account == loan() && !row.starting_balance);
+	let rows: Vec<_> = matched
+		.map(|row| {
+			Row::Transaction(veritas_domain::Transaction {
+				cleared: true,
+				reconciled: true,
+				..row.clone()
+			})
+		})
+		.collect();
+	book.found(|_| rows.clone());
+	let refused = plan(&book, |details| details.balance_includes = true);
+	assert!(matches!(refused, Err(CoreError::Invalid(_))));
+}
+
+/// A monthly figure is shared out by days when the balance has part of it.
+#[test]
+fn a_monthly_loans_balance_can_have_part_of_a_month() {
+	let mut book = added_on("2027-01-20", AccountLabel::Mortgage, 30_000_000);
+	let adds = save_and_run(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.payment_day = Some(1);
+		details.paying = not_since("2026-11-02");
+		details.balance_includes = true;
+	});
+	assert_eq!(adds, None);
+	run(&mut book, "2027-03-02");
+	// What is left of 115625 after 20 of January's 31 days, then a whole month.
+	assert_eq!(
+		added(&book),
+		rows(&[("2027-02-01", -41_028), ("2027-03-01", -115_625)])
+	);
+}
+
+/// The same answer on a loan in payments leaves nothing unpaid that day.
+#[test]
+fn a_loan_in_payments_can_start_with_its_interest_included() {
+	let due = |includes: bool| {
+		let mut book = added_on("2027-01-25", AccountLabel::AutoLoan, 1_200_000);
+		save_and_run(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.last_payment = Some(day("2027-01-05"));
+			details.balance_includes = includes;
+		});
+		book.today = day("2027-02-05");
+		preview(&book, "2027-02-05", 45_000, 0)
+			.interest
+			.unwrap()
+			.minor()
+	};
+	// 31 days from January 5, or 10 from January 26.
+	assert_eq!((due(false), due(true)), (6_930, 2_236));
+}
+
+/// A balance brought into line the day a loan was added is what it stood at
+/// all along. It isn't a payment.
+#[test]
+fn an_adjustment_the_day_a_loan_was_added_joins_its_balance() {
+	let mut book = added_on("2027-01-25", AccountLabel::AutoLoan, 1_200_000);
+	book.act(|data, today, clock| {
+		let (statement, rules) = (cents(-1_190_000), RuleBook::new(data));
+		let planned = payees::reconcile_adjustment(data, &loan(), statement, &rules, today, clock)?;
+		Ok(planned.rows)
+	})
+	.unwrap();
+	save_and_run(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+	});
+	assert_eq!(
+		added(&book),
+		rows(&[("2026-11-30", -6_651), ("2026-12-31", -6_873)])
+	);
+}
+
 /// A payment on the day a loan was added covers what was added before it, and
 /// leaves the months before it alone.
 #[test]
@@ -1682,6 +1897,29 @@ fn only_payments_that_carry_interest_are_named() {
 	})
 	.unwrap();
 	assert_eq!(named(&book, "2027-02-05"), rows(&[("2027-03-01", 204_000)]));
+}
+
+/// With no stretch left, nothing covers the first payment either.
+#[test]
+fn a_first_payment_the_day_a_stretch_began_is_named() {
+	let mut book = owing("2027-02-10", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.last_payment = Some(day("2026-12-31"));
+	});
+	save(&mut book, |details| {
+		details.paying = not_since("2027-01-20")
+	});
+	pay(&mut book, "2027-01-20", 45_000, 0);
+	let named = |first: &str| -> Vec<_> {
+		let change = plan(&book, |details| details.paying = paying_from(first)).unwrap();
+		let payments = change.removed.payments.iter();
+		payments
+			.map(|paid| (paid.on, paid.amount.minor()))
+			.collect()
+	};
+	assert_eq!(named("2027-01-20"), [(day("2027-01-20"), 45_000)]);
+	assert_eq!(named("2027-01-21"), []);
 }
 
 /// Saving terms on a loan that keeps track of interest keeps its interest.
