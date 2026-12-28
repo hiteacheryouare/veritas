@@ -993,6 +993,7 @@ impl veritas_session::Command for Command {
 				| Command::SetGoalIcon { .. }
 				| Command::CreateAccount { .. }
 				| Command::CloseAccount { .. }
+				| Command::SetAccountOffBudget { .. }
 				| Command::AddTransaction { .. }
 				| Command::EditTransaction { .. }
 				| Command::SaveTransactionWithEnvelope { .. }
@@ -1260,6 +1261,20 @@ impl veritas_session::Command for Command {
 				now_ms(),
 			)
 			.map(|(rows, _)| rows),
+			Command::SetAccountOffBudget {
+				account_id,
+				off_budget,
+				interest_category_id,
+			} => accounts::set_off_budget(
+				data,
+				&AccountId::new(account_id.as_str()),
+				*off_budget,
+				interest_category_id
+					.as_deref()
+					.map(CategoryId::new)
+					.as_ref(),
+				sheet.today(),
+			),
 			Command::CloseAccount {
 				account_id,
 				transfer_to_account_id,
@@ -1760,19 +1775,6 @@ impl Command {
 				data,
 				&CategoryId::new(category_id.as_str()),
 				&pick.into(),
-			),
-			Command::SetAccountOffBudget {
-				account_id,
-				off_budget,
-				interest_category_id,
-			} => accounts::set_off_budget(
-				data,
-				&AccountId::new(account_id.as_str()),
-				*off_budget,
-				interest_category_id
-					.as_deref()
-					.map(CategoryId::new)
-					.as_ref(),
 			),
 			Command::SetAccountGroup {
 				account_id,

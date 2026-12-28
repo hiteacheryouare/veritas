@@ -602,11 +602,15 @@ fn what_is_not_a_change_to_a_row_never_runs_the_rule() {
 		),
 		(
 			"off budget",
-			Box::new(|data| accounts::set_off_budget(data, &AccountId::new(CHK), true, None)),
+			Box::new(|data| {
+				accounts::set_off_budget(data, &AccountId::new(CHK), true, None, day(TODAY))
+			}),
 		),
 		(
 			"on budget",
-			Box::new(|data| accounts::set_off_budget(data, &AccountId::new(CHK), false, None)),
+			Box::new(|data| {
+				accounts::set_off_budget(data, &AccountId::new(CHK), false, None, day(TODAY))
+			}),
 		),
 		(
 			"payee",

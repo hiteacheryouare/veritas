@@ -83,7 +83,7 @@ impl LoanFacts {
 	}
 
 	/// The oldest payment recorded as one transfer since interest was last
-	/// paid, with the interest that was due in it (INT-4.1d).
+	/// paid that had interest due in it, with that interest (INT-4.1d).
 	pub fn whole_payment(&self) -> Result<Option<WholePayment>, CoreError> {
 		let Some(tracked) = &self.book.tracked else {
 			return Ok(None);
@@ -94,35 +94,33 @@ impl LoanFacts {
 			.filter(|paid| paid.interest > Money::ZERO)
 			.map(|paid| paid.on)
 			.max();
-		let whole = self.book.payments.iter().zip(payments).find(|(paid, _)| {
+		let whole = self.book.payments.iter().zip(payments).filter(|(paid, _)| {
 			paid.whole && paid.on <= self.today && last.is_none_or(|last| paid.on > last)
 		});
-		let Some((transaction, on)) =
-			whole.and_then(|(paid, _)| Some((paid.row.clone()?, paid.on)))
-		else {
-			return Ok(None);
-		};
-		let before = LoanInterest {
-			payments: payments
-				.iter()
-				.filter(|paid| paid.row.as_ref() != Some(&transaction))
-				.cloned()
-				.collect(),
-			..tracked.clone()
-		};
-		let paid = payments
-			.iter()
-			.find(|paid| paid.row.as_ref() == Some(&transaction));
-		let due = paid.map(|paid| before.due_with(paid)).transpose()?;
-		Ok(match (paid, due) {
-			(Some(paid), Some(Ok(due))) if due > Money::ZERO => Some(WholePayment {
-				transaction,
-				on,
-				amount: paid.total,
-				interest: due.min(paid.total),
-			}),
-			_ => None,
-		})
+		for (known, paid) in whole {
+			let Some(transaction) = known.row.clone() else {
+				continue;
+			};
+			let before = LoanInterest {
+				payments: payments
+					.iter()
+					.filter(|other| other.row.as_ref() != Some(&transaction))
+					.cloned()
+					.collect(),
+				..tracked.clone()
+			};
+			if let Ok(due) = before.due_with(paid)?
+				&& due > Money::ZERO
+			{
+				return Ok(Some(WholePayment {
+					transaction,
+					on: paid.on,
+					amount: paid.total,
+					interest: due.min(paid.total),
+				}));
+			}
+		}
+		Ok(None)
 	}
 
 	/// The payments on the days asked about that have no interest part though

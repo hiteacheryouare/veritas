@@ -2,6 +2,7 @@
 //! or a loan, and what happens to each period's interest.
 
 mod daily;
+mod elsewhere;
 mod entries;
 mod finding;
 mod followed;
@@ -22,6 +23,8 @@ use veritas_domain::{
 use veritas_rules::{InterestBook, LinkedRows};
 
 pub use daily::{Daily, daily};
+pub use elsewhere::{CountedElsewhere, counted_elsewhere};
+pub(crate) use entries::refuse_waiting;
 pub use entries::{
 	Answered, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
 };

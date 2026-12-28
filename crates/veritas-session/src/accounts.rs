@@ -228,6 +228,7 @@ pub fn set_off_budget(
 	id: &AccountId,
 	off_budget: bool,
 	interest_category: Option<&CategoryId>,
+	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
 	crate::wallet::refuse_card(data, id, crate::wallet::STAYS_ON_BUDGET)?;
@@ -235,6 +236,9 @@ pub fn set_off_budget(
 		return Err(CoreError::Invalid(
 			crate::valuations::KEEP_OFF_BUDGET.to_owned(),
 		));
+	}
+	if account.off_budget != off_budget {
+		crate::interest::refuse_waiting(data, id, today)?;
 	}
 	let mut rows = vec![Row::Account(Account {
 		off_budget,
@@ -425,6 +429,7 @@ pub fn close_account(
 		rows.extend(crate::wallet::without_faces(data, id));
 		return Ok(rows);
 	}
+	crate::interest::refuse_waiting(data, id, today)?;
 	if crate::valuations::needs_closing_value(data, id)? {
 		return Err(CoreError::Invalid(
 			crate::valuations::CLOSING_VALUE.to_owned(),

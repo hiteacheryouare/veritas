@@ -241,7 +241,7 @@ fn the_preview_agrees_with_classifying_after_the_write() {
 	let flip = preview(&data, "chk");
 	let flipped = applied(
 		&data,
-		&set_off_budget(&data, &AccountId::new("chk"), true, None).unwrap(),
+		&set_off_budget(&data, &AccountId::new("chk"), true, None, date(TODAY)).unwrap(),
 	);
 
 	let before = classify(&data);
@@ -262,7 +262,7 @@ fn moving_it_back_on_budget_reads_as_the_same_rows_the_other_way() {
 	let data = world();
 	let flipped = applied(
 		&data,
-		&set_off_budget(&data, &AccountId::new("chk"), true, None).unwrap(),
+		&set_off_budget(&data, &AccountId::new("chk"), true, None, date(TODAY)).unwrap(),
 	);
 	let back = preview(&flipped, "chk");
 

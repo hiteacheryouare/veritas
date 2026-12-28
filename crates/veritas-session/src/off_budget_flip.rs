@@ -128,7 +128,7 @@ pub fn off_budget_flip_preview(
 	});
 	let after_data = applied(
 		data,
-		&set_off_budget(data, account, to_off_budget, counted.as_ref())?,
+		&set_off_budget(data, account, to_off_budget, counted.as_ref(), today)?,
 	);
 	let after = classify(&after_data);
 

@@ -18,13 +18,16 @@ use veritas_domain::{
 	AccountId, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate, CoreError, LoanMethod,
 	PayeeId, PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, TransactionId,
 };
-use veritas_rules::{Bill, InterestBook, LinkedRows, LoanQuestion, RuleBook, Sides};
+use veritas_rules::{
+	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, RuleBook, Sides, WholePayment,
+};
 use veritas_session::interest::{
 	self, BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, RateEntry,
 	SpanEntry, StillBuilding,
 };
 use veritas_session::loans::{self, Parts, PaymentDraft};
 use veritas_session::payees;
+use veritas_session::transactions::{self, Draft};
 
 const RATE: i64 = 6_800_000;
 
@@ -1613,6 +1616,218 @@ fn what_a_balance_includes_can_be_changed() {
 	assert_eq!(added(&book), lacks);
 }
 
+fn includes(details: &mut LoanDetails) {
+	details.balance_includes = true;
+}
+
+fn lacks(details: &mut LoanDetails) {
+	details.balance_includes = false;
+}
+
+fn clear_all(book: &mut Book) {
+	let on_loan = book.data().transactions.values();
+	let cleared: Vec<_> = on_loan
+		.filter(|row| row.account == loan() && !row.starting_balance)
+		.map(|row| {
+			Row::Transaction(veritas_domain::Transaction {
+				cleared: true,
+				reconciled: true,
+				..row.clone()
+			})
+		})
+		.collect();
+	book.found(|_| cleared.clone());
+}
+
+/// A stretch that starts later has what built up before it in its first row.
+#[test]
+fn a_later_stretchs_first_row_follows_what_a_balance_includes() {
+	let mut book = added_on("2027-01-25", AccountLabel::AutoLoan, 1_200_000);
+	save_and_run(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.last_payment = Some(day("2026-12-05"));
+	});
+	book.today = day("2027-03-01");
+	set_span(&mut book, None, Some(stretch("2027-02-10", None))).unwrap();
+	run(&mut book, "2027-03-01");
+	// 86 days from December 5, or 34 from January 26.
+	let (since_paid, since_added) = (
+		rows(&[("2027-02-28", -19_226)]),
+		rows(&[("2027-02-28", -7_601)]),
+	);
+	assert_eq!(added(&book), since_paid);
+	save_and_run(&mut book, includes);
+	assert_eq!(added(&book), since_added);
+	save_and_run(&mut book, lacks);
+	assert_eq!(added(&book), since_paid);
+	clear_all(&mut book);
+	assert!(matches!(plan(&book, includes), Err(CoreError::Invalid(_))));
+}
+
+/// The rest of a month a balance had part of comes back with the whole month.
+#[test]
+fn a_deleted_part_month_comes_back_with_its_month() {
+	let mut book = added_on("2027-01-25", AccountLabel::AutoLoan, 1_200_000);
+	save_and_run(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+		details.balance_includes = true;
+	});
+	run(&mut book, "2027-02-01");
+	assert_eq!(added(&book), rows(&[("2027-01-31", -1_341)]));
+	let row = book.data().interest_periods[&(loan(), day("2027-01-31"))].clone();
+	let row = book.data().interest_row(&row).unwrap().id.clone();
+	book.act(|data, _, _| transactions::delete(data, &row))
+		.unwrap();
+	save_and_run(&mut book, lacks);
+	let months = [
+		("2026-11-30", -6_707),
+		("2026-12-31", -6_930),
+		("2027-01-31", -6_930),
+	];
+	assert_eq!(added(&book), rows(&months));
+}
+
+/// A month that starts after what a balance includes is no part of it.
+#[test]
+fn a_month_after_what_a_balance_includes_stays() {
+	let mut book = added_on("2027-01-31", AccountLabel::AutoLoan, 1_200_000);
+	save_and_run(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+	});
+	run(&mut book, "2027-03-01");
+	clear_february(&mut book);
+	let change = plan(&book, includes).unwrap();
+	let dates = change.removed.dates.iter().map(ToString::to_string);
+	let dates: Vec<_> = dates.collect();
+	assert_eq!(dates, ["2026-11-30", "2026-12-31", "2027-01-31"]);
+	save_and_run(&mut book, includes);
+	assert_eq!(added(&book).len(), 1);
+	save_and_run(&mut book, lacks);
+	assert_eq!(added(&book).len(), 4);
+}
+
+fn clear_february(book: &mut Book) {
+	let february = book.data().transactions.values();
+	let february = february.filter(|row| row.date == day("2027-02-28"));
+	let rows: Vec<_> = february
+		.map(|row| {
+			Row::Transaction(veritas_domain::Transaction {
+				cleared: true,
+				..row.clone()
+			})
+		})
+		.collect();
+	assert_eq!(rows.len(), 1);
+	book.found(|_| rows.clone());
+}
+
+/// Months from before a last payment the person typed can't be worked out
+/// again, so what was added for them stays.
+#[test]
+fn months_before_a_later_start_stay_added() {
+	let mut book = added_on("2027-01-25", AccountLabel::AutoLoan, 1_200_000);
+	save_and_run(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+	});
+	run(&mut book, "2027-02-20");
+	let months = added(&book);
+	assert_eq!(months.len(), 3);
+	set_span(
+		&mut book,
+		Some("2026-11-01"),
+		Some(stretch("2026-11-01", Some("2027-02-09"))),
+	)
+	.unwrap();
+	save_and_run(&mut book, |details| {
+		details.last_payment = Some(day("2027-02-10"));
+	});
+	assert_eq!(added(&book), months);
+	save_and_run(&mut book, includes);
+	// January's has days after the balance was typed.
+	assert_eq!(added(&book), months[2..]);
+	save_and_run(&mut book, lacks);
+	assert_eq!(added(&book), months[2..]);
+}
+
+/// A payment inside a stretch, with the balance's interest in it, moves no
+/// start until the balance lacks it.
+#[test]
+fn a_start_inside_a_stretch_follows_what_a_balance_includes() {
+	let fresh = |balance_includes: bool| {
+		let mut book = added_on("2027-01-05", AccountLabel::AutoLoan, 1_200_000);
+		pay(&mut book, "2027-01-10", 20_000, 0);
+		book.today = day("2027-02-01");
+		save_and_run(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.last_payment = Some(day("2027-01-10"));
+			details.balance_includes = balance_includes;
+		});
+		book
+	};
+	let mut first = fresh(false);
+	set_span(&mut first, None, Some(stretch("2027-01-01", None))).unwrap();
+	run(&mut first, "2027-02-01");
+
+	let mut later = fresh(true);
+	set_span(&mut later, None, Some(stretch("2027-01-01", None))).unwrap();
+	run(&mut later, "2027-02-01");
+	save_and_run(&mut later, lacks);
+	assert_eq!(starts(&later), starts(&first));
+	assert_eq!(added(&later), added(&first));
+
+	let mut at_once = fresh(false);
+	let both = |details: &mut LoanDetails| {
+		details.paying = not_since("2027-01-01");
+		details.balance_includes = true;
+	};
+	save_and_run(&mut at_once, both);
+	let mut one_by_one = fresh(false);
+	save_and_run(&mut one_by_one, includes);
+	save_and_run(&mut one_by_one, |details| {
+		details.paying = not_since("2027-01-01");
+	});
+	assert_eq!(starts(&at_once), starts(&one_by_one));
+	assert_eq!(added(&at_once), added(&one_by_one));
+}
+
+/// Paying again promises a last row only when there are days left for it.
+#[test]
+fn paying_again_adds_nothing_a_balance_already_has() {
+	let through = |balance_includes: bool| {
+		let mut book = added_on("2027-01-25", AccountLabel::AutoLoan, 1_200_000);
+		save_and_run(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.paying = not_since("2026-11-01");
+			details.balance_includes = balance_includes;
+		});
+		let change = plan(&book, |details| {
+			details.paying = paying_from("2027-01-20");
+		});
+		change.unwrap().adds_through
+	};
+	assert_eq!(through(false), Some(day("2027-01-19")));
+	assert_eq!(through(true), None);
+}
+
+/// A whole transfer with nothing due on it hides no later one.
+#[test]
+fn a_whole_transfer_with_nothing_due_is_passed_over() {
+	let mut book = added_on("2027-01-05", AccountLabel::AutoLoan, 1_200_000);
+	save_and_run(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.last_payment = Some(day("2027-01-05"));
+		details.balance_includes = true;
+	});
+	whole(&mut book, "2027-01-05");
+	whole(&mut book, "2027-02-05");
+	book.today = day("2027-02-06");
+	let later = offered(&book).map(|found| found.on);
+	assert_eq!(later, Some(day("2027-02-05")));
+}
+
 /// A row the lender's statement has already matched stays.
 #[test]
 fn a_cleared_row_keeps_what_a_balance_includes() {
@@ -1654,6 +1869,30 @@ fn a_monthly_loans_balance_can_have_part_of_a_month() {
 		added(&book),
 		rows(&[("2027-02-01", -41_028), ("2027-03-01", -115_625)])
 	);
+}
+
+/// Two rows for parts of one month leave the rest of it due.
+#[test]
+fn two_parts_of_a_month_come_to_the_month() {
+	for (includes, january) in [(false, 4_168), (true, 1_536)] {
+		let mut book = added_on("2027-01-12", AccountLabel::Mortgage, 1_200_000);
+		save_and_run(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.balance_includes = includes;
+		});
+		book.today = day("2027-03-05");
+		for part in ["2027-01-19", "2027-02-07"] {
+			set_span(&mut book, None, Some(stretch(part, Some(part)))).unwrap();
+			run(&mut book, "2027-03-05");
+		}
+		// January's 6800 for 19 of its 31 days, less the 12 it had when it was
+		// added, then the other 12 and 6 of February's 28.
+		assert_eq!(
+			added(&book),
+			rows(&[("2027-01-19", -january), ("2027-02-07", -4_332)])
+		);
+	}
 }
 
 /// The same answer on a loan in payments leaves nothing unpaid that day.
@@ -2109,6 +2348,30 @@ fn interest_already_added_is_never_charged_again() {
 	assert!(computed(&book).contains(&None), "the person's own figure");
 }
 
+fn whole(book: &mut Book, date: &str) {
+	let wanted = Draft {
+		id: None,
+		account: AccountId::new("checking"),
+		date: day(date),
+		amount: cents(-45_000),
+		payee: Some(PayeeId::new("to-debt")),
+		category: Some(CategoryId::new("principal")),
+		notes: None,
+		cleared: false,
+		splits: Vec::new(),
+	};
+	book.act(|data, _, clock| {
+		transactions::insert(data, &wanted, None, clock).map(|planned| planned.rows)
+	})
+	.unwrap();
+}
+
+fn offered(book: &Book) -> Option<WholePayment> {
+	let linked = LinkedRows::new(book.data());
+	let facts = LoanFacts::new(&linked, &loan(), book.today).unwrap();
+	facts.whole_payment().unwrap()
+}
+
 /// INT-4.1d.
 #[test]
 fn a_whole_transfer_can_be_split_later() {
@@ -2117,32 +2380,9 @@ fn a_whole_transfer_can_be_split_later() {
 		details.rate_e8 = Some(7_250_000);
 		details.last_payment = Some(day("2027-01-10"));
 	});
-	let whole = |book: &mut Book, date: &str| {
-		let wanted = veritas_session::transactions::Draft {
-			id: None,
-			account: AccountId::new("checking"),
-			date: day(date),
-			amount: cents(-45_000),
-			payee: Some(PayeeId::new("to-debt")),
-			category: Some(CategoryId::new("principal")),
-			notes: None,
-			cleared: false,
-			splits: Vec::new(),
-		};
-		book.act(|data, _, clock| {
-			veritas_session::transactions::insert(data, &wanted, None, clock)
-				.map(|planned| planned.rows)
-		})
-		.unwrap();
-	};
 	whole(&mut book, "2027-02-10");
 	whole(&mut book, "2027-03-10");
 	book.today = day("2027-03-10");
-	let offered = |book: &Book| {
-		let linked = LinkedRows::new(book.data());
-		let facts = veritas_rules::LoanFacts::new(&linked, &loan(), book.today).unwrap();
-		facts.whole_payment().unwrap()
-	};
 	let first = offered(&book).unwrap();
 	assert_eq!((first.on, first.amount), (day("2027-02-10"), cents(45_000)));
 	assert_eq!(first.interest, cents(12_315));

@@ -2,15 +2,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, AccountInterest, AccountKind, AccountLabel, AccountMeta, AccountMetaRow,
-	AccountRate, AddedInterest, BudgetData, CivilDate, CoreError, InterestKind, InterestSpan,
-	LoanMethod, LoanTerms, Money, PeriodStatus, RateBasis, Row, SpanReason, day_after, day_before,
-	interest_day_from, interest_day_until,
+	AccountRate, AddedInterest, BudgetData, CivilDate, CoreError, InterestKind, InterestPeriod,
+	InterestSpan, LoanMethod, LoanTerms, Money, PeriodStatus, RateBasis, Row, SpanReason,
+	day_after, day_before, interest_day_from, interest_day_until,
 };
-use veritas_rules::{InterestBook, LinkedRows, LoanBill, LoanFacts};
+use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts};
 
 use super::spans::{
 	Removed, first_due_after, from_first_due, inside, let_go, moved_start, never_paid_start,
-	spans_after, start_after, took_before, without_interest,
+	spans_after, start_after, start_inside, took_before, without_interest,
 };
 use super::{
 	invalid, put_period, put_rate, put_settings, put_span, remove_rate, remove_span, stranded,
@@ -440,7 +440,18 @@ fn saved(
 	change.rows.extend(rate_rows(current, &rates));
 	let spans = spans_after(current.data, current.account, &change.rows);
 	let moved = match current.settings {
-		Some(settings) => moved_start(current.data, settings, &current.facts, &spans)?,
+		Some(settings) => {
+			let with = AccountInterest {
+				included_through: included(current, wanted),
+				..settings.clone()
+			};
+			match moved_start(current.data, &with, &current.facts, &spans)? {
+				None if settings.included_through > with.included_through => {
+					start_inside(&with, &current.facts, &spans)?
+				}
+				moved => moved,
+			}
+		}
 		None => None,
 	};
 	if let Some(settings) = settings(current, before, wanted, &rates, moved, &spans)? {
@@ -474,8 +485,20 @@ fn saved(
 	Ok(change)
 }
 
-/// Takes out interest added for days the balance now has, or for the rest of
-/// the period it had part of.
+/// The last day whose interest the balance it was added with has.
+fn included(current: &Current, wanted: &LoanDetails) -> Option<CivilDate> {
+	let known = current
+		.settings
+		.and_then(|settings| settings.included_through);
+	let added_on = current.facts.opened().unwrap_or(current.today);
+	wanted.balance_includes.then(|| known.unwrap_or(added_on))
+}
+
+/// Takes out the interest whose days change with what the balance includes
+/// (INT-4.1g): what was added for those days, the rest of a month it has part
+/// of, and a later stretch's first row when that holds some of them. Rows from
+/// before a start the person gave can't be worked out again, so one that isn't
+/// wholly in the balance stays.
 fn included_changed(
 	current: &Current,
 	after: &AccountInterest,
@@ -484,9 +507,11 @@ fn included_changed(
 	let Some(old) = current.settings else {
 		return Ok(Removed::default());
 	};
-	if old.included_through == after.included_through {
+	let (was, is) = (old.included_through, after.included_through);
+	let Some(through) = was.max(is).filter(|_| was != is) else {
 		return Ok(Removed::default());
-	}
+	};
+	let (data, account) = (current.data, current.account);
 	let gone: BTreeSet<CivilDate> = changes
 		.iter()
 		.filter_map(|row| match row {
@@ -494,13 +519,52 @@ fn included_changed(
 			_ => None,
 		})
 		.collect();
-	let days = old.included_through.max(after.included_through);
-	let through = days.map(day_after).transpose()?;
-	let_go(current.data, current.account, |period| {
-		period.status != PeriodStatus::Rejected
-			&& Some(period.start) <= through
+	let whole = interest_day_until(through, after.interest_day)? == through;
+	let next = day_after(through)?;
+	let part = |period: &InterestPeriod| {
+		let covering = data.spans_of(account).find(|span| span.covers(period.end));
+		!whole && period.start == next && covering.is_some_and(|span| span.from < next)
+	};
+	let settled = |period: &InterestPeriod| period.end < after.accrue_from;
+	let takes = |period: &InterestPeriod| {
+		let rejected = period.status == PeriodStatus::Rejected;
+		match is {
+			Some(_) if rejected => false,
+			Some(_) if settled(period) => period.end <= through,
+			Some(_) => period.start <= through,
+			None => !settled(period) && (part(period) || !rejected && period.start <= through),
+		}
+	};
+	let mut ends: BTreeSet<CivilDate> = data
+		.periods_of(account)
+		.filter(|period| !gone.contains(&period.end) && takes(period))
+		.map(|period| period.end)
+		.collect();
+	let entries = |rows: &[Row]| {
+		let data = crate::writes::applied(data, rows);
+		let linked = LinkedRows::new(&data);
+		InterestBook::new(&linked, current.today)?.entries(account)
+	};
+	let mut rows = changes.to_vec();
+	rows.extend(let_go(data, account, |period| ends.contains(&period.end))?.rows);
+	rows.push(put_settings(after.clone()));
+	let (before, now) = (entries(changes)?, entries(&rows)?);
+	let first = data.periods_of(account).find(|period| {
+		period.start > through
+			&& period.status != PeriodStatus::Rejected
+			&& !ends.contains(&period.end)
 			&& !gone.contains(&period.end)
-	})
+	});
+	let first = first.filter(|first| {
+		let came_to = |entries: &[Entry]| {
+			let found = entries.iter().find(|entry| entry.end == first.end);
+			found.map(|entry| entry.amount)
+		};
+		let between = |entry: &Entry| entry.end >= through && entry.end < first.start;
+		!now.iter().any(between) && came_to(&before) != came_to(&now)
+	});
+	ends.extend(first.map(|period| period.end));
+	let_go(data, account, |period| ends.contains(&period.end))
 }
 
 fn new_dates(before: &LoanDetails, wanted: &LoanDetails) -> bool {
@@ -579,7 +643,8 @@ fn payments_start(
 		.data
 		.rate_on(current.account, until)
 		.is_some_and(|rate| rate > 0);
-	change.adds_through = (builds && !recorded).then_some(until);
+	let owed = Some(until) > included(current, wanted);
+	change.adds_through = (builds && owed && !recorded).then_some(until);
 	Ok(Some(day_after(until)?))
 }
 
@@ -865,11 +930,7 @@ fn settings(
 		}
 	}
 	after.periods_from = after.accrue_from;
-	let included = old.and_then(|settings| settings.included_through);
-	let added_on = current.facts.opened().unwrap_or(current.today);
-	after.included_through = wanted
-		.balance_includes
-		.then(|| included.unwrap_or(added_on));
+	after.included_through = included(current, wanted);
 	if after.included_through.is_some() && after.included_through >= after.last_paid {
 		after.unpaid_at_start = None;
 	}

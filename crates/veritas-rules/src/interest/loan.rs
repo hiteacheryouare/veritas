@@ -778,7 +778,7 @@ impl<'a> Walk<'a> {
 				if end > self.due_before(due)? && self.loan.part_ends_on(end) {
 					let share = self.share(self.month(balances, due)?, due, end)?;
 					interest = more(interest, less(share, taken));
-					taken = more(taken, share);
+					taken = taken.max(share);
 					after = Some(day_after(end)?);
 				}
 				Ok((

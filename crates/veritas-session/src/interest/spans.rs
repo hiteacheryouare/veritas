@@ -388,17 +388,55 @@ pub(super) fn moved_start(
 		if facts.paid_by(last) != Some(last) {
 			return Err(invalid(words::LAST_PAYMENT_INSIDE));
 		}
-		let paid = facts.paid_by(day_before(from)?);
-		let start = match paid {
-			Some(paid) => start_after(facts, paid, builds, spans)?,
-			None => from,
-		};
+		let (start, paid) = start_before(facts, from, builds, spans)?;
 		return Ok(starts(start, paid));
 	}
 	if inside(&before, last) == inside(spans, last) {
 		return Ok(None);
 	}
 	Ok(starts(start_after(facts, last, builds, spans)?, Some(last)))
+}
+
+/// Where interest starts when the payment it was counted from is in a stretch
+/// from `from`: after the payment before that, or with the stretch.
+fn start_before(
+	facts: &LoanFacts,
+	from: CivilDate,
+	builds: (LoanMethod, u8),
+	spans: &[InterestSpan],
+) -> Result<(CivilDate, Option<CivilDate>), CoreError> {
+	let paid = facts.paid_by(day_before(from)?);
+	let start = match paid {
+		Some(paid) => start_after(facts, paid, builds, spans)?,
+		None => from,
+	};
+	Ok((start, paid))
+}
+
+/// The settings once a balance no longer includes the interest of a stretch
+/// that has the last payment in it, which kept that stretch from moving the
+/// start.
+pub(super) fn start_inside(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	spans: &[InterestSpan],
+) -> Result<Option<AccountInterest>, CoreError> {
+	let (Some(method), Some(last)) = (settings.loan_method(), settings.last_paid) else {
+		return Ok(None);
+	};
+	let span = spans.iter().find(|span| span.covers(last));
+	let known = facts.paid_by(last) == Some(last) && settings.unpaid_at_start.is_none();
+	let Some(span) = span.filter(|span| known && span.from < settings.accrue_from) else {
+		return Ok(None);
+	};
+	let builds = (method, settings.interest_day);
+	let (accrue_from, last_paid) = start_before(facts, span.from, builds, spans)?;
+	Ok(Some(AccountInterest {
+		accrue_from,
+		periods_from: accrue_from,
+		last_paid,
+		..settings.clone()
+	}))
 }
 
 fn check_span(

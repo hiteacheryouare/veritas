@@ -10,6 +10,7 @@ use veritas_rules::Entry;
 use veritas_session::UndoName;
 use veritas_session::interest as core;
 
+use crate::accounts::TransactionDraft;
 use crate::budget::{civil_date, money};
 use crate::commands::now_ms;
 use crate::records::NumberStyle;
@@ -658,10 +659,30 @@ pub struct AccountInterestWaiting {
 pub struct InterestOverview {
 	/// Only accounts with something to answer or a rate to check.
 	pub accounts: Vec<AccountInterestWaiting>,
-	/// Every waiting entry, for the sidebar.
+	/// Everything that needs an answer, for the sidebar: waiting entries,
+	/// loan questions and balances that are due. A rate to check isn't in it.
 	pub waiting: u32,
 	/// What Add All Interest would add.
 	pub can_add: InterestAdded,
+}
+
+/// How interest being typed is counted already (INT-4.1b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum InterestCountedElsewhere {
+	/// An interest transaction in the account of a loan that's being paid. Its
+	/// interest comes from its payments.
+	InPayments,
+	/// An interest part on a payment while we add the loan's interest.
+	Added,
+}
+
+impl From<core::CountedElsewhere> for InterestCountedElsewhere {
+	fn from(found: core::CountedElsewhere) -> Self {
+		match found {
+			core::CountedElsewhere::InPayments => Self::InPayments,
+			core::CountedElsewhere::Added => Self::Added,
+		}
+	}
 }
 
 fn overview(data: &BudgetData, today: CivilDate) -> Result<InterestOverview, CoreError> {
@@ -669,7 +690,9 @@ fn overview(data: &BudgetData, today: CivilDate) -> Result<InterestOverview, Cor
 	let mut can_add = Vec::new();
 	let mut accounts = Vec::new();
 	for row in core::overview(data, today)? {
-		waiting += row.waiting.len();
+		waiting += row.waiting.len()
+			+ usize::from(row.question.is_some())
+			+ usize::from(row.finding.is_some());
 		let adds = row.waiting.iter().take(core::can_add(&row.waiting));
 		can_add.extend(adds.map(|entry| entry.end));
 		accounts.push(AccountInterestWaiting {
@@ -1503,6 +1526,24 @@ impl Session {
 	pub fn interest_overview(&self, today: String) -> Result<InterestOverview, FfiError> {
 		self.core
 			.call(|session| overview(session.data()?, civil_date(&today)?))
+	}
+
+	/// v87, INT-4.1b. Whether saving this transaction would count a loan's
+	/// interest a second time, and how it is counted already. It blocks
+	/// nothing. `editing_id` is the transaction the draft replaces.
+	pub fn interest_counted_elsewhere(
+		&self,
+		draft: TransactionDraft,
+		editing_id: Option<String>,
+	) -> Result<Option<InterestCountedElsewhere>, FfiError> {
+		self.core.call(|session| {
+			let data = session.data()?;
+			let (payees, draft) = crate::accounts::draft(data, &draft)?;
+			let with = veritas_session::writes::applied(data, &payees);
+			let editing = editing_id.as_deref().map(TransactionId::new);
+			let found = core::counted_elsewhere(&with, &draft, editing.as_ref());
+			Ok(found.map(Into::into))
+		})
 	}
 
 	/// v87. All Rates, with a loan's stretches.

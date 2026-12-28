@@ -642,7 +642,7 @@ fn savings_moves_on_budget_with_its_interest_as_income() {
 	assert_eq!(effect(FlipReport::Income), december);
 
 	let wages = CategoryId::new("pay");
-	book.act(|data, _, _| set_off_budget(data, &id("hys"), false, Some(&wages)))
+	book.act(|data, today, _| set_off_budget(data, &id("hys"), false, Some(&wages), today))
 		.unwrap();
 	let rows = classify(book.data());
 	let filed = rows.rows().iter().filter(|row| {
@@ -663,7 +663,7 @@ fn savings_moves_on_budget_with_its_interest_as_income() {
 fn a_loan_with_added_interest_stays_off_budget() {
 	let mut book = january();
 	let move_on = |book: &mut Book, account: &str| {
-		book.act(|data, _, _| set_off_budget(data, &id(account), false, None))
+		book.act(|data, today, _| set_off_budget(data, &id(account), false, None, today))
 	};
 	let refused = move_on(&mut book, "student").unwrap_err();
 	assert!(refused.to_string().contains("stays off budget"));
