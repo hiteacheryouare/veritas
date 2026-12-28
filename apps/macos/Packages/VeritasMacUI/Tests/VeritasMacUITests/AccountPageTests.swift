@@ -18,16 +18,16 @@ struct AccountPageTests {
 			.max { $0.frame.width < $1.frame.width }
 	}
 
-	private func withPage(_ scene: StubInterest.Scene, _ body: (TakeoverWindow) async throws -> Void) async throws {
+	private func withPage(_ scene: StubInterest.Scene, size: CGSize = InterestScreens.smallest, _ body: (TakeoverWindow, WorkspaceModel) async throws -> Void) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
-			let window = TakeoverWindow(size: InterestScreens.smallest) {
+			let window = TakeoverWindow(size: size) {
 				AccountRegisterScreen(workspace: workspace, accountID: InterestScreens.account(scene))
 			}
 			defer { window.close() }
 			_ = try await Press.find("interest.needsYou", in: window)
 			await window.settle(0.5)
-			try await body(window)
+			try await body(window, workspace)
 		}
 	}
 
@@ -48,7 +48,7 @@ struct AccountPageTests {
 
 	@Test(arguments: [(StubInterest.Scene.several, "2026-08-31"), (.many, "2026-05-31")])
 	func theOldestMonthShowsWhole(scene: StubInterest.Scene, end: String) async throws {
-		try await withPage(scene) { window in
+		try await withPage(scene) { window, _ in
 			try await expectTitleAndTable(in: window, "\(scene)")
 			let shown = onScreen(try #require(Self.middle(of: window.host)))
 			for part in ["facts", "add", "skip"] {
@@ -59,13 +59,14 @@ struct AccountPageTests {
 	}
 
 	@Test func showThemLeavesTheTitleAndTheTable() async throws {
-		try await withPage(.many) { window in
+		try await withPage(.many) { window, _ in
 			try await Press.press("interest.hidden.show", in: window)
 			#expect(await window.until { Press.element("interest.hidden", in: window.host) == nil })
 			await window.settle(0.6)
 			try await expectTitleAndTable(in: window, "after Show Them")
 			let middle = try #require(Self.middle(of: window.host))
 			#expect((middle.documentView?.frame.height ?? 0) > middle.contentView.bounds.height + 1, "what waits scrolls")
+			#expect(onScreen(middle).maxX <= onScreen(window.host).maxX + 0.5, "its scroll bar is on the page")
 		}
 	}
 
@@ -73,13 +74,40 @@ struct AccountPageTests {
 	func openDetailsLeaveTheTitleAndTheTable(scene: StubInterest.Scene) async throws {
 		DetailsKind.forgetChoices()
 		defer { DetailsKind.forgetChoices() }
-		try await withPage(scene) { window in
+		try await withPage(scene) { window, _ in
 			@MainActor func isOpen() -> Bool { Press.element("register.details", in: window.host).map { Press.spoken(in: $0).contains("Expanded") } ?? false }
 			_ = try await Press.find("register.details", in: window)
 			if !isOpen() { try await Press.press("register.details", in: window) }
 			#expect(await window.until { isOpen() }, "Details open")
 			await window.settle(0.6)
 			try await expectTitleAndTable(in: window, "with Details open")
+		}
+	}
+
+	/// Rows scrolled away aren't drawn over the title or the filters, and take no clicks there.
+	@Test func rowsScrolledAwayTakeNoClicks() async throws {
+		try await withPage(.many, size: CGSize(width: 674, height: 362)) { window, workspace in
+			let add = try await window.middle(of: "interest.savings.2026-05-31.add"), steps = workspace.stepCount
+			let middle = try #require(Self.middle(of: window.host))
+			let shown = middle.convert(middle.bounds, to: window.host), away = (middle.documentView?.frame.height ?? 0) - middle.contentView.bounds.height
+			try #require(add.y > shown.maxY && add.y - away < shown.minY && add.y - away > 0, "Add is at \(add.y), under \(shown), and \(away) up is over the title")
+
+			window.click(add)
+			await window.settle(0.5)
+			#expect(workspace.stepCount == steps, "Add below what shows")
+
+			middle.contentView.scroll(to: CGPoint(x: 0, y: away))
+			middle.reflectScrolledClipView(middle.contentView)
+			await window.settle(0.3)
+			window.click(CGPoint(x: add.x, y: add.y - away))
+			await window.settle(0.5)
+			#expect(workspace.stepCount == steps, "Add over the title")
+
+			middle.contentView.scroll(to: CGPoint(x: 0, y: add.y - shown.midY))
+			middle.reflectScrolledClipView(middle.contentView)
+			await window.settle(0.3)
+			window.click(CGPoint(x: add.x, y: shown.midY))
+			#expect(await window.until { workspace.stepCount == steps + 1 }, "Add where it shows takes the click")
 		}
 	}
 
@@ -152,7 +180,7 @@ struct AccountPageTests {
 		}
 	}
 
-	@Test(arguments: [(456.0, 40, 116.0), (748, 40, 164), (456, 2, 268)])
+	@Test(arguments: [(456.0, 40, 120.0), (748, 40, 164), (456, 2, 268)])
 	func theTableGivesWayOnlyToItsLeast(height: Double, rows: Int, table: Double) async throws {
 		let state = Tall()
 		let window = TakeoverWindow(size: CGSize(width: 674, height: height)) { TallPage(state: state, rows: rows) }

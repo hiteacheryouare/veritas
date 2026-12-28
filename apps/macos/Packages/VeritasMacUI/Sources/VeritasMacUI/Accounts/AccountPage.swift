@@ -41,11 +41,13 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 						.padding(.vertical, Spacing.s1)
 						// A scroll bar that takes room stands in the margin, so nothing over the table moves or wraps when it comes.
 						.frame(width: width)
-						.frame(maxWidth: .infinity, alignment: .leading)
+						.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 				}
 				.scrollPosition($position)
 				.scrollBounceBehavior(.basedOnSize)
-				.scrollClipDisabled(!edges.scrolls)
+				// Shadows fade out past an edge with nothing beyond it. Scrolled away, rows must not reach the title's clicks.
+				.scrollClipDisabled(!edges.hasMoreAbove)
+				.clipShape(Reaching(above: edges.hasMoreAbove ? 0 : Spacing.s5, below: edges.hasMoreBelow ? 0 : Spacing.s5))
 				.scrollIndicatorsFlash(onAppear: true)
 				.scrollIndicatorsFlash(trigger: edges.height)
 				.onScrollGeometryChange(for: Edges.self) { scroll in
@@ -94,9 +96,19 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 	}
 }
 
+/// Its own rectangle and some room over and under it.
+private struct Reaching: Shape {
+	let above: CGFloat
+	let below: CGFloat
+
+	func path(in rect: CGRect) -> Path {
+		Path(CGRect(x: rect.minX, y: rect.minY - above, width: rect.width, height: rect.height + above + below))
+	}
+}
+
 /// Its title, what scrolls, its filters, then the table.
 private struct AccountPageLayout: Layout {
-	private static func leastTable(in page: CGFloat) -> CGFloat { page < 600 ? 116 : 164 }
+	private static func leastTable(in page: CGFloat) -> CGFloat { page < 600 ? 120 : 164 }
 
 	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
 		let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0

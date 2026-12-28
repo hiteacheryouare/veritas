@@ -28,6 +28,18 @@ struct InterestScreenshotTests {
 		}
 	}
 
+	/// As it opens for someone experienced.
+	@Test(arguments: [StubInterest.Scene.waiting, .many])
+	func openDetails(scene: StubInterest.Scene) async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(scene)
+			for (size, suffix) in Self.pages {
+				let page = AccountRegisterScreen(workspace: workspace, accountID: "savings").environment(\.experienceLevel, .experienced)
+				try await render(page, named: "account-\(scene.rawValue)-details\(suffix)", size: size, settle: 0.8)
+			}
+		}
+	}
+
 	/// Every month, after Show Them, from the top and at the end of what scrolls.
 	@Test func everyMonthShown() async throws {
 		try await InterestScreens.on {
