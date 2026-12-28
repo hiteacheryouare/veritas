@@ -36,6 +36,13 @@ struct AccountScreenshotTests {
 		try render(AccountRegisterScreen(workspace: workspace, accountID: "checking", register: register), named: "register-filtered", size: CGSize(width: 1200, height: 520), settle: 0.8)
 	}
 
+	@Test func loanRegister() async throws {
+		let workspace = await workspace()
+		let register = RegisterModel(workspace: workspace, scope: .account(accountId: "carloan"))
+		await register.load()
+		try render(AccountRegisterScreen(workspace: workspace, accountID: "carloan", register: register), named: "register-loan", size: CGSize(width: 1200, height: 760), settle: 0.8)
+	}
+
 	@Test func quickEntry() async throws {
 		let workspace = await workspace()
 		let editor = TransactionEditorModel(workspace: workspace, accountID: "checking")
