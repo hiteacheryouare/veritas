@@ -10,6 +10,7 @@ struct NamePrompt: View {
 	let commit: (String) async -> Bool
 	let close: () -> Void
 	@State private var name: String
+	@State private var isSaving = false
 
 	init(title: String, action: String, name: String = "", close: @escaping () -> Void, commit: @escaping (String) async -> Bool) {
 		self.title = title
@@ -46,9 +47,10 @@ struct NamePrompt: View {
 
 	private func save() {
 		let trimmed = name.trimmingCharacters(in: .whitespaces)
-		guard !trimmed.isEmpty else { return }
+		guard !trimmed.isEmpty, !isSaving else { return }
+		isSaving = true
 		Task {
-			if await commit(trimmed) { close() }
+			if await commit(trimmed) { close() } else { isSaving = false }
 		}
 	}
 }
@@ -64,6 +66,7 @@ struct DeleteMovingHistorySheet: View {
 	@State private var destination: String?
 	@State private var destinationBucket: (id: String, bucket: String?)?
 	@State private var understood = false
+	@State private var closedWarning: String?
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -84,8 +87,8 @@ struct DeleteMovingHistorySheet: View {
 					.accessibilityIdentifier("deleteMoving.destination")
 				}
 			}
-			if let warning = taxWarning {
-				Notice(.warning, warning)
+			if let warning = taxWarning, warning != closedWarning {
+				Notice(.warning, warning) { closedWarning = warning }
 					.accessibilityIdentifier("deleteMoving.taxWarning")
 			}
 			Toggle("Delete \(envelope.name) for good", isOn: $understood)

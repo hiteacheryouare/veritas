@@ -99,6 +99,7 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join(name)),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -108,7 +109,12 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 
 fn reopen(scratch: &Scratch, name: &str) -> Arc<Session> {
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(text(&scratch.join(name)), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			text(&scratch.join(name)),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	pin_today(&session);
 	session
@@ -121,7 +127,12 @@ fn pin_today(session: &Session) {
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(text(zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn perform(session: &Session, command: Command) -> Change {
@@ -2127,6 +2138,7 @@ fn a_new_accounts_starting_balance_takes_the_shells_local_date() {
 	let session = block_on(Session::import_actual_zip(
 		text(&small_zip()),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2203,6 +2215,8 @@ fn a_reopened_budget_dates_a_new_account_by_the_local_date_its_first_call_carrie
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
 			},
 		},
 	);
@@ -2259,6 +2273,7 @@ fn dashboards_and_custom_reports_pin_the_shells_local_date_too() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2303,7 +2318,7 @@ fn dashboards_and_custom_reports_pin_the_shells_local_date_too() {
 	] {
 		match pin {
 			"dashboards" => {
-				block_on(session.dashboards(local.to_owned(), CancelToken::new())).unwrap();
+				block_on(session.dashboards(local.to_owned(), 1, CancelToken::new())).unwrap();
 			}
 			"customReport" => {
 				block_on(session.custom_report(
@@ -2329,9 +2344,8 @@ fn dashboards_and_custom_reports_pin_the_shells_local_date_too() {
 
 #[test]
 fn insights_calls_pin_the_shells_local_date_too() {
-	// v16: wrapped, scenarios, forecast, budgetSuggestions and the commands
-	// that carry `today` (applySuggestions, addScenarioEvent,
-	// editScenarioEvent) set the session's local date. An account created
+	// v16: wrapped, scenarios, forecast and the commands that carry `today`
+	// (addScenarioEvent, editScenarioEvent) set the session's local date. An account created
 	// right after each is dated that day.
 	let scratch = Scratch::new("local-today-insights");
 	let zip =
@@ -2339,6 +2353,7 @@ fn insights_calls_pin_the_shells_local_date_too() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2379,8 +2394,6 @@ fn insights_calls_pin_the_shells_local_date_too() {
 		("wrapped", "2027-06-01"),
 		("scenarios", "2027-06-08"),
 		("forecast", "2027-06-15"),
-		("budgetSuggestions", "2027-06-22"),
-		("applySuggestions", "2027-07-06"),
 		("addScenarioEvent", "2027-07-13"),
 	] {
 		match pin {
@@ -2393,17 +2406,6 @@ fn insights_calls_pin_the_shells_local_date_too() {
 			"forecast" => {
 				block_on(session.forecast(local.to_owned(), Vec::new(), CancelToken::new()))
 					.unwrap();
-			}
-			"budgetSuggestions" => {
-				block_on(session.budget_suggestions(local.to_owned(), CancelToken::new())).unwrap();
-			}
-			"applySuggestions" => {
-				perform(
-					&session,
-					Command::ApplySuggestions {
-						today: local.to_owned(),
-					},
-				);
 			}
 			_ => {
 				perform(

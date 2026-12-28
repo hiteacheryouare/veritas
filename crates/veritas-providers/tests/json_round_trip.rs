@@ -20,6 +20,7 @@ fn export(data: &BudgetData, origin: Option<&[u8]>) -> Vec<u8> {
 			&ExportOptions {
 				include_actual_origin: true,
 				actual_origin: origin.map(<[u8]>::to_vec),
+				..ExportOptions::default()
 			},
 		)
 		.unwrap()
@@ -103,6 +104,38 @@ fn all_features_round_trips_with_veritas_only_rows_added() {
 	assert_round_trips(&with_veritas_rows(load_fixture("all-features")));
 }
 
+#[test]
+fn a_file_from_before_suggestions_were_exported_still_reads() {
+	let data = load_fixture("small");
+	let mut value: serde_json::Value = serde_json::from_slice(&export(&data, None)).unwrap();
+	for list in ["ai_proposals", "ai_decisions"] {
+		assert!(
+			value["budget"]
+				.as_object_mut()
+				.unwrap()
+				.remove(list)
+				.is_some()
+		);
+	}
+	let (back, _) = import(&serde_json::to_vec(&value).unwrap()).unwrap();
+	assert!(back == data);
+}
+
+/// Only while Veritas has no way to open one.
+#[test]
+fn every_export_says_veritas_cannot_open_it_again() {
+	for data in [
+		load_fixture("small"),
+		BudgetData::empty(veritas_domain::BudgetType::Envelope),
+	] {
+		let exported = JsonExport
+			.export(&data, &ExportScope::default(), &ExportOptions::default())
+			.unwrap();
+		let kinds: Vec<LossKind> = exported.losses.iter().map(|loss| loss.kind).collect();
+		assert_eq!(kinds, [LossKind::CannotComeBack]);
+	}
+}
+
 /// The export with one more `settings` row, as an older or newer Veritas wrote it.
 fn with_setting_row(data: &BudgetData, key: &str) -> Vec<u8> {
 	fn push(value: &mut serde_json::Value, row: &serde_json::Value) -> bool {
@@ -167,6 +200,7 @@ fn the_actual_origin_comes_back_byte_for_byte_or_not_at_all() {
 			&ExportOptions {
 				include_actual_origin: false,
 				actual_origin: Some(origin),
+				..ExportOptions::default()
 			},
 		)
 		.unwrap();

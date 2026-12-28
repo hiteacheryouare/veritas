@@ -1,0 +1,113 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// Calls that fail after the window has moved on, or while it's busy with a conflict.
+@MainActor
+struct LateFailureTests {
+	private let session = LateSession()
+	private let workspace: WorkspaceModel
+
+	init() async {
+		workspace = WorkspaceModel(library: LateLibrary(session: session), format: MoneyFormat(), maintenanceInterval: .milliseconds(5), checkingInterval: .milliseconds(5))
+		await workspace.openDocument(session.file)
+	}
+
+	@Test(arguments: ["actual", "csv"])
+	func anExportThatFailsBecauseItsBudgetClosedSaysNothing(kind: String) async throws {
+		try #require(workspace.phase == .open)
+		let export = Task {
+			if kind == "csv" { _ = await workspace.prepareCsvExport() } else { _ = await workspace.prepareActualExport() }
+		}
+		await eventually { session.export.isWaiting }
+		await workspace.closeBudget()
+		session.export.release()
+		await export.value
+		#expect(workspace.alert == nil, "\(String(describing: workspace.alert))")
+	}
+
+	@Test func aCheckThatFailsDuringAConflictIsMadeAgainAfterIt() async throws {
+		try #require(workspace.phase == .open && workspace.conflict != nil)
+		let keeping = Task { await workspace.keep(.thisMac) }
+		await eventually { session.resolution.isWaiting }
+		session.failsMaintain = true
+		await eventually { session.maintainFailures > 0 }
+		session.failsMaintain = false
+		session.conflict = nil
+		session.resolution.release()
+		await keeping.value
+
+		let checked = session.maintained
+		await eventually { session.maintained > checked + 1 }
+		#expect(session.maintained > checked + 1, "maintenance goes on for the rest of the session")
+		#expect(workspace.alert == nil)
+		await workspace.closeBudget()
+	}
+}
+
+private final class Pause: Sendable {
+	private let waiting = Locked<CheckedContinuation<Void, Never>?>(nil)
+	var isWaiting: Bool { waiting.value != nil }
+	func wait() async { await withCheckedContinuation { waiting.set($0) } }
+	func release() {
+		let held = waiting.value
+		waiting.set(nil)
+		held?.resume()
+	}
+}
+
+private final class LateSession: BudgetSession, @unchecked Sendable {
+	let canExport = true
+	let file = URL(filePath: "/tmp/Household.veritas")
+	let export = Pause()
+	let resolution = Pause()
+	@Guarded var failsMaintain = false
+	@Guarded var maintained = 0
+	@Guarded var maintainFailures = 0
+	@Guarded var conflict: DocumentConflict? = {
+		let version = ConflictVersion(side: .thisMac, device: "Test Mac", fileName: nil, savedAt: nil, transactions: 1)
+		return DocumentConflict(name: "Household", thisMac: version, other: version, folder: URL(filePath: "/tmp"), setAsideName: "Household 2", watchesFolder: true)
+	}()
+
+	func overview() async throws -> BudgetOverview {
+		BudgetOverview(name: "Household", document: file, readOnly: nil, conflict: conflict, accountGroups: [])
+	}
+	func undo() async throws {}
+	func redo() async throws {}
+	func maintain() async throws {
+		if failsMaintain {
+			maintainFailures += 1
+			throw FfiError.Storage(message: "database is locked")
+		}
+		maintained += 1
+	}
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
+	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+	func close() async {}
+	func perform(_ command: Command) async throws {}
+
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
+		await export.wait()
+		throw FfiError.Invalid(message: "This budget is closed.")
+	}
+
+	func exportCsv(today: String) async throws -> ExportedFile {
+		await export.wait()
+		throw FfiError.Invalid(message: "This budget is closed.")
+	}
+}
+
+private struct LateLibrary: BudgetLibrary {
+	let session: LateSession
+	func newBudgetDirectory() -> URL { session.file }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
+	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
+	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
+	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
+		await self.session.resolution.wait()
+		return ConflictResolution(session: session)
+	}
+}

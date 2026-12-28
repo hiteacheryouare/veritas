@@ -2,19 +2,23 @@
 //! imported into a native working copy, a native budget exported to an
 //! Actual zip by replay with a self-check, and a new budget made natively.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
+use rusqlite::Connection;
 use veritas_domain::{
-	BudgetData, Change, CivilDate, CoreError, Delta, EntityRef, NewBudget, NextDateReset,
+	BudgetData, CardMove, Change, CivilDate, CoreError, Delta, EntityRef, NewBudget, NextDateReset,
 };
 use veritas_store::{Access, DateWriteKind, OriginFile, ScheduleDateWrite, WorkingCopy, new_id};
 
 use crate::archive::BudgetArchive;
 use crate::canonical::json;
+use crate::carry::{self, ActualAdditions, ExportMarks};
+use crate::connection::storage;
 use crate::export::{export_metadata, partial_path, write_zip};
 use crate::manifest::Manifest;
 use crate::scratch::ScratchDir;
-use crate::{AuditReport, LoadReport, Loaded};
+use crate::{AuditReport, LoadReport, Loaded, Store};
 
 fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
 	CoreError::Io(format!("{}: {error}", path.display()))
@@ -29,6 +33,12 @@ pub struct ImportedDocument {
 	/// Rows the Actual reader couldn't represent. They stay in the origin,
 	/// untouched, so an export writes them back.
 	pub report: LoadReport,
+	/// What the export recorded, to tell an edit made in Actual (EXP-6). The
+	/// data here is as it was before any rule for those edits.
+	pub marks: ExportMarks,
+	/// The set-asides whose card row was deleted, split or moved off its card
+	/// in Actual (EXP-6.4).
+	pub dropped_set_asides: Vec<CardMove>,
 }
 
 pub enum DocumentImport {
@@ -79,12 +89,17 @@ pub fn import_actual_zip_as_document(
 		Access::ReadOnly(reason) => return Err(CoreError::ReadOnly(reason)),
 	}
 	let mut loaded = crate::load(&conn)?;
+	let marks = ExportMarks::read(&conn)?;
+	carry::remove_additions(&conn, &marks, &mut loaded.data)?;
+	carry::add_bank_ids(&conn, &mut loaded.data)?;
 	drop(conn);
 	crate::valuations::recognize_valuations(
 		&mut loaded.data,
 		loaded.report.valuation_table,
 		today,
 	)?;
+	let dropped_set_asides = crate::cards::drop_orphaned_set_asides(&mut loaded.data);
+	crate::cards::clear_put_away_on_open(&mut loaded.data);
 	let audit = crate::audit(&loaded);
 	let db = std::fs::read(&db_path).map_err(|error| io_error(&db_path, &error))?;
 	let copy = WorkingCopy::create(
@@ -97,6 +112,8 @@ pub fn import_actual_zip_as_document(
 		data: loaded.data,
 		audit,
 		report: loaded.report,
+		marks,
+		dropped_set_asides,
 	})))
 }
 
@@ -192,7 +209,12 @@ fn describe(entity: &EntityRef) -> String {
 		EntityRef::AccountIdentity(id) => format!("the icon of account {id}"),
 		EntityRef::CategoryEmoji(id) => format!("the emoji of category {id}"),
 		EntityRef::ImportSource(id) => format!("the import source of transaction {id}"),
+		EntityRef::ReportCard(id) => format!("report card {id}"),
+		EntityRef::StatementPacket(year) => format!("the statement packet for {year}"),
+		EntityRef::Pin(pin) => format!("the pin {pin}"),
 		EntityRef::AssetValuation(id) => format!("asset value {id}"),
+		EntityRef::Card(id) => format!("card {id}"),
+		EntityRef::CardMove(id) => format!("the card set-aside of transaction {id}"),
 		EntityRef::AiProposal(id) => format!("AI proposal {id}"),
 		EntityRef::AiDecision(key) => {
 			format!(
@@ -230,6 +252,29 @@ pub fn export_document_to_actual_zip(
 	working_copy: &WorkingCopy,
 	to: &Path,
 ) -> Result<DocumentExport, CoreError> {
+	export_document_to_actual_zip_with(working_copy, to, &ActualAdditions::default())
+}
+
+/// The notes an export adds no `Veritas:` line to, because the person edited
+/// or deleted the one an earlier export wrote (EXA-11).
+pub fn declined_note_lines(working_copy: &WorkingCopy) -> Result<BTreeSet<String>, CoreError> {
+	let Some(db) = working_copy.origin(OriginFile::Db)? else {
+		return Ok(BTreeSet::new());
+	};
+	let scratch = ScratchDir::new("origin")?;
+	let path = scratch.path().join("origin.sqlite");
+	std::fs::write(&path, db).map_err(|error| io_error(&path, &error))?;
+	carry::declined_notes(&crate::open_read_only(&path)?)
+}
+
+/// [`export_document_to_actual_zip`] with what a person can read in Actual
+/// added to the produced file only. The self-check takes the additions back
+/// out, as an import would, before it compares.
+pub fn export_document_to_actual_zip_with(
+	working_copy: &WorkingCopy,
+	to: &Path,
+	additions: &ActualAdditions,
+) -> Result<DocumentExport, CoreError> {
 	let budget = veritas_domain::materialize(working_copy.load()?)?;
 	let log = date_log(&budget, &working_copy.schedule_date_writes()?);
 	let origin_db = working_copy.origin(OriginFile::Db)?;
@@ -243,6 +288,13 @@ pub fn export_document_to_actual_zip(
 	std::fs::write(&replayed, origin_db).map_err(|error| io_error(&replayed, &error))?;
 	let metadata_path = scratch.path().join("metadata.json");
 	std::fs::write(&metadata_path, &metadata).map_err(|error| io_error(&metadata_path, &error))?;
+	if let Some(name) = &additions.budget_name {
+		crate::set_budget_name(&metadata_path, name)?;
+	}
+	let mut origin = Connection::open(&replayed).map_err(storage)?;
+	let declined = carry::declined_notes(&origin)?;
+	carry::remove_additions_from_file(&mut origin)?;
+	drop(origin);
 	match crate::replay::replay_onto(&replayed, &budget, &log) {
 		Err(CoreError::Invalid(reason)) if reason.starts_with(crate::replay::UNWRITABLE) => {
 			return Ok(DocumentExport::Mismatch {
@@ -251,6 +303,9 @@ pub fn export_document_to_actual_zip(
 		}
 		replayed => replayed?,
 	}
+	let mut store = Store::open(&replayed, Access::ReadWrite)?;
+	carry::write(store.connection(), &budget, additions, &declined)?;
+	drop(store);
 
 	let conn = crate::open_read_only(&replayed)?;
 	let problems = crate::integrity_check(&conn)?;
@@ -259,7 +314,8 @@ pub fn export_document_to_actual_zip(
 			problems,
 		)));
 	}
-	let read_back: Loaded = crate::load(&conn)?;
+	let mut read_back: Loaded = crate::load(&conn)?;
+	carry::remove_additions(&conn, &ExportMarks::read(&conn)?, &mut read_back.data)?;
 	drop(conn);
 	let mut expected = budget;
 	expected.value_updates.clear();

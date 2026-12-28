@@ -158,7 +158,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			let bonus = try await createBill(bills, "Bonus pay", payee: payee, start: Self.day(today, plus: 1), isIncome: true)
 			let early = try XCTUnwrap(bills.card(paidEarly.id), "the early bill has a card before it's paid")
 			let paid = await bills.pay(early, magnitude: 1_000, date: today)
-			XCTAssertTrue(paid, "\(String(describing: bills.actionProblem?.message))")
+			XCTAssertTrue(paid, "\(bills.problem(for: paidEarly.id) ?? "")")
 
 			let document = try XCTUnwrap(budget.workspace.overview?.document)
 			await budget.workspace.closeBudget()
@@ -286,6 +286,8 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			let page = try XCTUnwrap(read)
 			let lastYear = try XCTUnwrap(page.rows.first { $0.date.hasPrefix("2025-") })
 			let thisYear = try XCTUnwrap(page.rows.first { $0.date.hasPrefix("2026-") })
+			XCTAssertEqual(ReportCardWords.dates("2026-12-01", "2026-12-10", today: "2027-01-10"), "01/12/2026 to 10/12/2026")
+			XCTAssertEqual(ReportCardWords.dates("2026-12-01", "2026-12-10", today: "2026-12-26"), "01/12 to 10/12")
 			XCTAssertEqual(lastYear.shortDate(thisYear: 2026), Self.dayMonthYear(lastYear.date, withYear: true))
 			XCTAssertEqual(thisYear.shortDate(thisYear: 2026), Self.dayMonthYear(thisYear.date, withYear: false))
 			XCTAssertEqual(BillWords.day("2026-11-20", today: "2026-11-16"), "20/11")
@@ -311,9 +313,10 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 		XCTAssertEqual(ReportPeriod.interval("2026-06-03"), "03/06")
 		XCTAssertEqual(ReportPeriod.interval("2026-06"), "Jun", "a month has no day to order")
 		XCTAssertEqual(ReportPeriod.intervals(["2025-06-03", "2026-06-03"]), ["03/06/2025", "03/06/2026"], "a repeated day names its year")
-		XCTAssertEqual(CardWords.axisDay("2026-11-30"), "30/11")
-		XCTAssertEqual(CardWords.agePeriod("2026-11-01", granularity: .monthly), "Nov")
-		XCTAssertEqual(CardWords.agePeriod("2026-11-09", granularity: .weekly), "09/11")
+		XCTAssertEqual(ReportPeriod.intervals(["2026-11-30"]), ["30/11"])
+		XCTAssertEqual(CardWords.agePeriods(["2026-11-01"], granularity: .monthly), ["Nov"])
+		XCTAssertEqual(CardWords.agePeriods(["2025-12-01", "2026-01-01"], granularity: .monthly), ["Dec 2025", "Jan 2026"], "a range across a year names both")
+		XCTAssertEqual(CardWords.agePeriods(["2026-11-09"], granularity: .weekly), ["09/11"])
 		XCTAssertEqual(CardWords.day("2026-11-30"), "30/11/2026")
 		XCTAssertEqual(StatementsModel.date("2026-11-30", style: .wide), "30/11/2026")
 		let pharmacy = TaxDetailRow(
@@ -394,7 +397,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 	private func createBill(
 		_ model: BillsModel, _ name: String, payee: String, start: String, isIncome: Bool = false
 	) async throws -> BillSummary {
-		model.startNew(isIncome: isIncome)
+		await model.startNew(isIncome ? .paycheck : .bill)
 		model.editing?.draft.name = name
 		model.editing?.draft.payeeId = payee
 		model.editing?.draft.accountId = F.checking

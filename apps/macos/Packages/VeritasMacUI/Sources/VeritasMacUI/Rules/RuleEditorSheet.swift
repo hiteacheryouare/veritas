@@ -81,7 +81,7 @@ struct RuleEditorSheet: View {
 			Button {
 				change { $0.addCondition() }
 			} label: {
-				Label("Condition", systemImage: "plus")
+				Label("Add Condition", systemImage: "plus")
 			}
 			.buttonStyle(.accentLink)
 			.accessibilityIdentifier("ruleEditor.addCondition")
@@ -107,7 +107,7 @@ struct RuleEditorSheet: View {
 				Button {
 					change { $0.addAction(line: 0, today: today) }
 				} label: {
-					Label("Action", systemImage: "plus")
+					Label("Add Action", systemImage: "plus")
 				}
 				.accessibilityIdentifier("ruleEditor.addAction")
 			}
@@ -125,7 +125,7 @@ struct RuleEditorSheet: View {
 		GroupedRows {
 			LabeledRow("Stage") {
 				HStack(spacing: Spacing.s2) {
-					WhatsThis("Stage", "Rules run in three stages: every Before rule first, then Default, then After.")
+					WhatsThis("Stage", RuleWords.stagesExplained)
 					Picker("Stage", selection: draft(\.stage)) {
 						ForEach(RulesScreen.stages, id: \.self) { stage in
 							Text(RuleWords.stage(stage)).tag(stage)
@@ -193,7 +193,7 @@ struct RuleEditorSheet: View {
 			Button {
 				change { $0.addAction(line: line, today: today) }
 			} label: {
-				Label("Action", systemImage: "plus")
+				Label("Add Action", systemImage: "plus")
 			}
 			.buttonStyle(.accentLink)
 			.accessibilityIdentifier("ruleEditor.split.\(line).addAction")
@@ -428,7 +428,7 @@ private struct IdPicker: View {
 
 	var body: some View {
 		Picker(RuleWords.field(field ?? .payee), selection: $selection) {
-			Text("Choose…").tag(String?.none)
+			Text(RuleWords.empty(field ?? .payee)).tag(String?.none)
 			Divider()
 			switch field {
 			case .account:
@@ -447,8 +447,7 @@ private struct IdPicker: View {
 				ForEach(names.payees, id: \.id) { Text(names.payeeLabel($0)).tag(String?.some($0.id)) }
 			}
 		}
-		.labelsHidden()
-		.frame(maxWidth: 240, alignment: .leading)
+		.formPicker(upTo: 240)
 	}
 }
 

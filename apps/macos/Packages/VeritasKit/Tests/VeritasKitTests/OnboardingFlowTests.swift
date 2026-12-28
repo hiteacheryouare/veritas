@@ -1,11 +1,12 @@
 import Foundation
 import Testing
 import VeritasCore
-import VeritasKit
+@testable import VeritasKit
 
 @MainActor
 struct OnboardingFlowTests {
 	let library = OnboardingLibrary()
+	let folder = TestFolder("onboarding")
 	let settings = InMemoryBudgetSettings()
 	let defaults: UserDefaults
 	let suite = "veritas-onboarding-tests-\(UUID().uuidString)"
@@ -14,11 +15,11 @@ struct OnboardingFlowTests {
 	init() {
 		defaults = UserDefaults(suiteName: suite)!
 		try? settings.rememberBackupFolder(URL(filePath: "/backups"))
-		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults))
+		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults), panels: folder.panels)
 	}
 
 	private func startFlow(offersBankFile: Bool = false) async throws -> OnboardingFlow {
-		let workspace = offersBankFile ? WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true) : workspace
+		let workspace = offersBankFile ? WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true, panels: folder.panels) : workspace
 		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		await flow.loadCurrencies()
@@ -84,7 +85,7 @@ struct OnboardingFlowTests {
 	}
 
 	@Test func newBudgetSkipsAheadWhenTheAppAlsoOffersABankFile() async throws {
-		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true)
+		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true, panels: folder.panels)
 		bank.startNewBudget()
 		let flow = try #require(bank.onboarding)
 		#expect(flow.step == .experience)
@@ -133,24 +134,30 @@ struct OnboardingFlowTests {
 	@Test func importingFromActualSkipsTheLessonAndSetup() async throws {
 		let flow = try await startFlow()
 		flow.choose(source: .actual)
-		#expect(flow.path == [.hello, .source, .importFile, .ready])
+		#expect(flow.path == [.hello, .source, .importFile, .experience, .ready])
+		workspace.rememberExperience(.some)
+		#expect(flow.path.contains(.experience), "answered in another window, the step this one may be on stays")
+		flow.close()
+		let next = try await startFlow()
+		next.choose(source: .actual)
+		#expect(next.path == [.hello, .source, .importFile, .ready], "answered once on this Mac is enough for an import")
 	}
 
 	@Test func importingFromYnabFollowsTheSamePathAsActual() async throws {
 		let flow = try await startFlow()
 		flow.choose(source: .ynab)
-		#expect(flow.path == [.hello, .source, .importFile, .ready])
+		#expect(flow.path == [.hello, .source, .importFile, .experience, .ready])
 		#expect(!flow.path.contains(.basics), "the YNAB sheet's first step asks for the currency and number format")
 	}
 
 	@Test func theBankFileTileAndStepAppearOnlyWhenTheAppCanImportOne() async throws {
 		let plain = try await startFlow()
-		#expect(plain.sources == [.actual, .ynab, .fresh])
+		#expect(plain.sources == [.fresh, .actual, .ynab, .appCsv, .veritas])
 		plain.choose(source: .bankFile)
 		#expect(plain.path.contains(.bankFile), "the step is in the path once chosen, but no tile offers it")
 
 		let capable = try await startFlow(offersBankFile: true)
-		#expect(capable.sources == [.actual, .ynab, .bankFile, .fresh])
+		#expect(capable.sources == [.fresh, .actual, .ynab, .bankFile, .appCsv, .veritas])
 		capable.choose(source: .bankFile)
 		#expect(capable.path.suffix(2) == [.bankFile, .assign])
 	}
@@ -283,7 +290,7 @@ struct OnboardingFlowTests {
 			#expect(payday.start == "2026-12-26")
 			#expect(payday.shown == "2026-12-25")
 			let line = OnboardingWords.Income.payday(payday, cadence: flow.cadence)
-			#expect(line == "December 26 is a Saturday, so the bill is due the Friday before, December 25. The bill is first due Friday, December 25, then every week on the Friday before.")
+			#expect(line == "December 26 is a Saturday, so the paycheck is expected the Friday before, December 25. Your next paycheck is expected Friday, December 25, then every week on the Friday before.")
 			await walk(flow, to: .envelopes)
 			#expect(library.session.commands.contains(.createPaycheckBill(amount: 60_000, cadence: .weekly, accountId: "checking", nextPayday: "2026-12-26")))
 		}
@@ -332,7 +339,7 @@ struct OnboardingFlowTests {
 			flow.picksNextPayday = true
 			flow.nextPayday = try #require(CivilDate.date("2027-01-05"))
 			let payday = try #require(flow.payday)
-			#expect(OnboardingWords.Income.payday(payday, cadence: .twiceMonthly) == "The bill is first due Tuesday, January 5, then on the 5th and the 20th of each month.")
+			#expect(OnboardingWords.Income.payday(payday, cadence: .twiceMonthly) == "Your next paycheck is expected Tuesday, January 5, then on the 5th and the 20th of each month.")
 			flow.cadence = .varies
 			#expect(flow.payday == nil)
 			#expect(flow.paydayProblem == nil)
@@ -352,15 +359,15 @@ struct OnboardingFlowTests {
 			#expect(monthly.start == "2026-12-30")
 			#expect(monthly.first == "2026-12-31")
 			#expect(monthly.days == [-1])
-			#expect(OnboardingWords.Income.payday(monthly, cadence: .monthly) == "\(lastDay) The bill is first due Thursday, December 31, then on the last day of each month.")
+			#expect(OnboardingWords.Income.payday(monthly, cadence: .monthly) == "\(lastDay) Your next paycheck is expected Thursday, December 31, then on the last day of each month.")
 
 			flow.cadence = .twiceMonthly
 			let twice = try #require(flow.payday)
-			#expect(OnboardingWords.Income.payday(twice, cadence: .twiceMonthly) == "\(lastDay) The bill is first due Thursday, December 31, then on the 15th and the last day of each month.")
+			#expect(OnboardingWords.Income.payday(twice, cadence: .twiceMonthly) == "\(lastDay) Your next paycheck is expected Thursday, December 31, then on the 15th and the last day of each month.")
 
 			flow.nextPayday = try #require(CivilDate.date("2026-12-29"))
 			let twentyNinth = try #require(flow.payday)
-			#expect(OnboardingWords.Income.payday(twentyNinth, cadence: .twiceMonthly) == "Not every month has a 29th, so we use the last day of each month, which is sometimes the 30th or 31st. The bill is first due Thursday, December 31, then on the 14th and the last day of each month.")
+			#expect(OnboardingWords.Income.payday(twentyNinth, cadence: .twiceMonthly) == "Not every month has a 29th, so we use the last day of each month, which is sometimes the 30th or 31st. Your next paycheck is expected Thursday, December 31, then on the 14th and the last day of each month.")
 		}
 		try await AppClock.$override.withValue(AppClock(day: "2027-01-21")) {
 			let flow = try await startFlow()
@@ -369,7 +376,7 @@ struct OnboardingFlowTests {
 			flow.picksNextPayday = true
 			flow.nextPayday = try #require(CivilDate.date("2027-01-30"))
 			let weekend = try #require(flow.payday)
-			#expect(OnboardingWords.Income.payday(weekend, cadence: .monthly) == "\(lastDay) January 31 is a Sunday, so the bill is due the Friday before, January 29. The bill is first due Friday, January 29, then on the last day of each month, or the Friday before when that is a weekend.")
+			#expect(OnboardingWords.Income.payday(weekend, cadence: .monthly) == "\(lastDay) January 31 is a Sunday, so the paycheck is expected the Friday before, January 29. Your next paycheck is expected Friday, January 29, then on the last day of each month, or the Friday before when that is a weekend.")
 		}
 	}
 
@@ -501,6 +508,8 @@ struct OnboardingFlowTests {
 		#expect(found.bills == 0)
 		#expect(flow.canContinue)
 		await flow.advance()
+		#expect(flow.step == .experience)
+		await flow.advance()
 		#expect(flow.step == .ready)
 		#expect(flow.readyLine?.contains("left to assign") == true)
 		await flow.advance()
@@ -563,6 +572,8 @@ struct OnboardingFlowTests {
 		#expect(flow.hasBudget)
 		#expect(flow.found?.accounts == 2)
 		#expect(flow.canContinue)
+		await flow.advance()
+		#expect(flow.step == .experience)
 		await flow.advance()
 		#expect(flow.step == .ready)
 		await flow.advance()
@@ -649,8 +660,10 @@ struct OnboardingFlowTests {
 	@Test func theLessonReplayTouchesNoBudget() async throws {
 		workspace.replayLesson()
 		let lesson = try #require(workspace.lessonReplay)
-		for envelope in lesson.envelopes { lesson.place(into: envelope.id) }
+		await lesson.begin()
+		await lesson.pick(.untilPayday)
 		workspace.endLessonReplay()
+		await lesson.close()
 		#expect(workspace.lessonReplay == nil)
 		#expect(workspace.phase == .empty)
 		#expect(library.created.isEmpty)
@@ -752,6 +765,20 @@ struct OnboardingFlowTests {
 		#expect(workspace.overview?.name == "Real", "the budget that was open comes back")
 	}
 
+	@Test func anImportThatCantBeTrashedIsStillReportedOnceTheEarlierBudgetIsBack() async throws {
+		_ = await openBudget(named: "Real")
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
+		library.session = OnboardingSession(name: "Real")
+		library.trashError = .Storage(message: "the Trash is full")
+		await flow.discardImport()
+		#expect(workspace.overview?.name == "Real")
+		#expect(workspace.alert != nil, "the unwanted budget is still on the disk, so the person hears about it")
+	}
+
 	@Test func closingOnAnImportThatWasReadKeepsItWithoutASetupBanner() async throws {
 		let flow = try await startFlow()
 		flow.choose(source: .actual)
@@ -804,7 +831,7 @@ struct OnboardingFlowTests {
 	// MARK: Bank file
 
 	private func startBankFlow() async throws -> (WorkspaceModel, OnboardingFlow) {
-		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true)
+		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true, panels: folder.panels)
 		bank.startNewBudgetAtHello()
 		let flow = try #require(bank.onboarding)
 		await flow.loadCurrencies()

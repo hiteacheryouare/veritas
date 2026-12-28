@@ -12,7 +12,7 @@ import VeritasKit
 /// another Mac's lease on it, and `-VeritasStubFolderGrant YES` asks about
 /// watching its folder (`-VeritasStubWrongFolder YES` picks another folder
 /// first). `-VeritasStubOtherMacSaves YES` lets the test save the budget
-/// from another Mac (`StubOtherMac`). The stub keeps
+/// from another Mac (`StubOtherMac`). `StubTroubles` has the failures. The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
 /// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
@@ -45,7 +45,8 @@ struct StubLaunch {
 			hasConflict: defaults.bool(forKey: "VeritasStubConflict"),
 			leasedBy: defaults.string(forKey: "VeritasStubLease"),
 			folders: defaults.bool(forKey: "VeritasStubFolderGrant") ? StubFolders() : nil,
-			otherMac: defaults.bool(forKey: "VeritasStubOtherMacSaves") ? StubOtherMac() : nil
+			otherMac: defaults.bool(forKey: "VeritasStubOtherMacSaves") ? StubOtherMac() : nil,
+			troubles: StubTroubles(defaults: defaults)
 		)
 	}
 
@@ -101,15 +102,16 @@ struct StubLibrary: BudgetLibrary {
 	var leasedBy: String?
 	var folders: StubFolders?
 	var otherMac: StubOtherMac?
+	var troubles = StubTroubles()
 
 	static let leaseSince = Date().addingTimeInterval(-3_600)
 	let storage = StubStorage()
 
 	func storedBudgets() async -> [StoredBudget] { storage.budgets }
 
-	func removeFromThisMac(id: String) async throws { storage.remove(id) }
+	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws { storage.remove(id) }
 
-	func trashBudget(document: URL) async throws {}
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws { settings.forget(document) }
 
 	func open(document: URL) async throws -> any BudgetSession {
 		if let leasedBy { throw DocumentError.leasedElsewhere(device: leasedBy, since: Self.leaseSince) }
@@ -126,6 +128,7 @@ struct StubLibrary: BudgetLibrary {
 
 	private func session() -> StubSession {
 		let session = StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
+		session.troubles = troubles
 		if hasConflict { session.raiseConflict() }
 		if let otherMac {
 			session.otherMac = otherMac
@@ -152,6 +155,10 @@ struct StubLibrary: BudgetLibrary {
 		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
 		if stub.readOnly != nil { throw DocumentError.refused(DocumentWords.renameReadOnly) }
 		return stub.rename(to: DocumentNames.renameTarget(name))
+	}
+
+	func saveElsewhere(_ session: any BudgetSession, at document: URL) async throws {
+		(session as? StubSession)?.troubles.solve()
 	}
 
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
@@ -257,17 +264,22 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		/// The rules and tax setup from the other side of the step.
 		let rules: [RuleSentence]
 		let tax: StubTaxSetup.State
+		let packetsAndPins: PacketsAndPins
 	}
 	private var conflict: DocumentConflict?
 	/// Which version the conflict sheet kept, so UI tests can read it back.
 	private(set) var kept: ConflictSide?
 	var otherMac: StubOtherMac?
 	private var hasOtherMacsSave = false
+	var troubles = StubTroubles()
 	private let budget = StubBudget()
 	private let reports = StubReports()
 	private let accountStore = StubAccounts()
 	private lazy var valueStore = StubValuations { [accountStore] id in accountStore.accounts.first { $0.id == id }?.name }
-	private lazy var dashboardStore = StubDashboards(reports: reports)
+	private lazy var dashboardStore = StubDashboards(reports: reports, own: StubOwnCards(
+		kind: { [accountStore] in accountStore.storedKind(of: $0) }, bills: { [billStore] in billStore.overview() },
+		automations: { [billStore] in billStore.automations() }, goals: { [budget] in budget.goals }
+	))
 	private let billStore = StubBills()
 	private let ruleStore = StubRules()
 	private let forecastStore = StubForecast()
@@ -276,6 +288,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let csvStore = StubCsv()
 	private let proposalStore = StubProposals()
 	private let taxSetupStore = StubTaxSetup()
+	private var arranged = PacketsAndPins()
 
 	init(readOnly: ReadOnlyKind?, hasFindings: Bool = false, backupFails: Bool = false, hidesDecimals: Bool = false) {
 		self.readOnly = readOnly
@@ -363,22 +376,24 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			let currency = chosen ?? Self.dollar
 			let format = Self.shownFormat(chosen: chosen, choices: choices, hidingDecimals: hidesDecimals)
 			return BudgetOverview(
-				name: shownName, document: document, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
+				name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
 				currencyCode: currency.code.isEmpty ? nil : currency.code,
-				numberStyle: format.style
+				numberStyle: format.style, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
 			)
 		}
 		return BudgetOverview(
-			name: shownName, document: document, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
+			name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
-			currencyCode: Self.dollar.code
+			currencyCode: Self.dollar.code, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
 		)
 	}
+
+	func putBackDocument() async throws { troubles.solve() }
 
 	/// The preferences Actual's Settings, Currency writes for a currency.
 	static func numberFormat(of currency: Currency) -> NumberFormat {
@@ -403,17 +418,39 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	private func stepAsNow(named name: String) -> Step {
-		Step(name: name, rules: ruleStore.rules(), tax: taxSetupStore.state)
+		Step(name: name, rules: ruleStore.rules(), tax: taxSetupStore.state, packetsAndPins: lock.withLock { arranged })
 	}
 
 	private func restore(_ step: Step) {
 		ruleStore.restore(step.rules)
 		taxSetupStore.state = step.tax
+		lock.withLock { arranged = step.packetsAndPins }
 	}
 
 	func maintain() async throws {}
 
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func packetsAndPins() async throws -> PacketsAndPins { lock.withLock { arranged } }
+
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
+
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
+		let rest = [
+			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
+			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
+			"We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.",
+			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
+		]
+		return ActualExportReview(
+			withNoteLines: [
+				"Actual won't show goal icons, colors and history, which tags count toward a tax bucket, loan payment parts like interest and escrow, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+				"We add a line starting with \"Veritas:\" to the notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket, and loans, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note.",
+			] + rest,
+			withoutNoteLines: [
+				"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			] + rest,
+			hasNoteLines: true
+		)
+	}
 
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
 		request.accountId == "brokerage" ? StubImports.statement : StubImports.preview
@@ -432,8 +469,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		ExportedFile(fileName: "veritas-export.json", bytes: Data("{}".utf8), losses: [])
 	}
 
-	func exportCsv() async throws -> ExportedFile {
-		ExportedFile(fileName: "veritas-csv.zip", bytes: Data(), losses: [])
+	func exportCsv(today: String) async throws -> ExportedFile {
+		ExportedFile(
+			fileName: "veritas-csv.zip",
+			bytes: Data(),
+			losses: ["A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."]
+		)
 	}
 
 	func exportYnabCsv(today: String) async throws -> ExportedFile {
@@ -502,11 +543,13 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
-		budget.month(month)
+		try troubles.read("budget")
+		return budget.month(month)
 	}
 
 	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth] {
-		budget.months(from: first, count: count)
+		try troubles.read("budgetMonths")
+		return budget.months(from: first, count: count)
 	}
 
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
@@ -518,11 +561,20 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func goals(today: String) async throws -> GoalList {
-		GoalList(goals: budget.goals, oldScaleNotice: nil)
+		try troubles.read("goals")
+		return GoalList(goals: budget.goals, oldScaleNotice: nil)
 	}
 
-	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
-		budget.closePreview(goalID, releaseTo: releaseTo)
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
+		try budget.closePreview(categoryID, rows: rows, moveLaterTo: moveLaterTo)
+	}
+
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
+		CoverPreview(split: try budget.splitPreview(categoryID, month: month, rows: rows), laterShortfall: nil)
+	}
+
+	func archivedBalances(today: String) async throws -> [ArchivedBalance] {
+		budget.archivedBalances
 	}
 
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {
@@ -615,13 +667,18 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval {
 		let answer = try proposalStore.approve(proposalId: proposalId, changeId: changeId, applyAnyway: applyAnyway)
-		if case .applied = answer { recordStep("Approve Change") }
+		if case .applied = answer { recordStep("Approve Suggestion") }
 		return answer
 	}
 
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		proposalStore.decide(proposalId: proposalId, changeId: changeId, .rejected)
-		recordStep("Dismiss Change")
+		recordStep("Dismiss Suggestion")
+	}
+
+	func rejectWaitingChanges(proposalId: String) async throws {
+		proposalStore.dismissWaiting(in: proposalId)
+		recordStep("Dismiss Suggestions")
 	}
 
 	func removeProposal(id: String) async throws {
@@ -667,7 +724,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		let transferPayees = accountStore.payeeList().filter { $0.transferAccountId != nil }.map(\.id)
 		let name = try undoName(command: command, transferPayeeIds: transferPayees)
 		lock.withLock {
-			undoSteps.append(Step(name: name, rules: before.rules, tax: before.tax))
+			undoSteps.append(Step(name: name, rules: before.rules, tax: before.tax, packetsAndPins: before.packetsAndPins))
 			redoSteps.removeAll()
 		}
 	}
@@ -681,6 +738,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			return
 		}
 		switch command {
+		case .setPins(let pins):
+			lock.withLock { arranged.pins = pins.compactMap(Pin.init(rawValue:)) }
+		case .setStatementPacket(let year, let content, _):
+			let row = content.map { StatementPacketText(year: year, content: $0) }
+			lock.withLock { arranged.packets[Int(year)] = PacketsAndPins(packets: row.map { [$0] } ?? [], pins: []).packets[Int(year)] }
 		case .importTransactions(let request, _, _, _, let value?):
 			_ = try valueStore.perform(.setAssetValue(accountId: request.accountId, date: value.date, value: value.value, note: nil, today: request.today))
 		case .importTransactions, .importCsv, .makeTransfers: break
@@ -702,12 +764,6 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		case .setHideFraction(let hidden): lock.withLock { formatChoices.hideDecimals = hidden }
 		case .setSymbolPosition(let symbolFirst): lock.withLock { formatChoices.symbolFirst = symbolFirst }
 		case .setSymbolSpace(let space): lock.withLock { formatChoices.symbolSpace = space }
-		case .applySuggestions(let today):
-			let suggestions = forecastStore.suggestions(today: today)
-			for item in suggestions.items {
-				guard let amount = item.amount else { continue }
-				try budget.perform(.setBudget(month: suggestions.month, categoryId: item.categoryId, amount: amount))
-			}
 		case .addTransaction(let draft) where !draft.splits.isEmpty:
 			_ = try accountStore.perform(command)
 			if let id = draft.id { budget.book(id, lines: draft.splits.map { ($0.categoryId, $0.amount) }) }
@@ -717,6 +773,13 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			var filed = draft
 			filed.categoryId = try await envelopeID(envelope)
 			try await apply(transactionID.map { .editTransaction(transactionId: $0, transaction: filed) } ?? .addTransaction(transaction: filed))
+		case .fileTransaction(let id, let envelope):
+			let row = try accountStore.registerRow(id)
+			let filed = TransactionDraft(
+				id: nil, accountId: row.accountId, date: row.date, amount: row.amount, payeeId: row.payeeId, payeeName: nil,
+				categoryId: try await envelopeID(envelope), notes: row.notes, cleared: row.cleared, splits: []
+			)
+			try await apply(.editTransaction(transactionId: id, transaction: filed))
 		default:
 			if try !accountStore.perform(command) { try budget.perform(command, kinds: accountStore.kind(of:)) }
 		}
@@ -725,6 +788,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	/// The stub has no hidden or archived envelope of any kind, so a revive is refused as the core would refuse it.
 	private func envelopeID(_ change: EnvelopeChange) async throws -> String {
 		switch change {
+		case .existing(let categoryID):
+			return categoryID
 		case .setKind(let categoryID, let kind):
 			try await setCategoryKind(categoryID, kind: kind)
 			return categoryID
@@ -735,9 +800,14 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		}
 	}
 
-	func accounts() async throws -> AccountList { accountStore.list() }
+	func accounts() async throws -> AccountList {
+		try troubles.read("accounts")
+		return accountStore.list()
+	}
+	func accountTotals(today: String) async throws -> AccountTotals { accountStore.totals(today: today) }
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage {
-		accountStore.register(scope, filter: filter, sort: sort, offset: offset, limit: limit)
+		try troubles.read("register")
+		return accountStore.register(scope, filter: filter, sort: sort, offset: offset, limit: limit)
 	}
 	/// A row the Accounts stub doesn't hold may be one of the Rules stub's preview rows; any other id is NotFound.
 	func registerRow(_ id: String) async throws -> RegisterRow {
@@ -749,6 +819,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
 		guard case .account(let accountID) = scope else { return accountStore.registerBalanceHistory(scope, from: from, to: to) }
 		return accountStore.balanceHistory(accountID, from: from, to: to)
+	}
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? {
+		accountStore.registerFirstDate(scope, today: today)
 	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { accountStore.canMakeTransfer(ids) }
 	/// The Accounts stub's payees, then the Bills stub's own; one they share, such as `to-carloan`, is listed once.
@@ -825,34 +898,6 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport { reports.netProfit(first: first, last: last) }
-	func budgetHabits(today: String) async throws -> BudgetHabits {
-		BudgetHabits(months: [], outcome: .noHistory)
-	}
-
-	func adviceFigures(today: String) async throws -> AdviceFigures {
-		AdviceFigures(room: BudgetRoom(months: [], outcome: .noHistory), habits: BudgetHabits(months: [], outcome: .noHistory))
-	}
-
-	/// The stub has no core to read the question with, so every question passes.
-	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
-
-	/// The core's own router, given the stub's names.
-	func assistantRoute(question: String, today: String) async throws -> AssistantRoute {
-		let sheet = budget.month(Month(date: today) ?? Month(year: 2026, month: 11))
-		let envelopes = sheet.groups.flatMap { [$0.name] + $0.envelopes.map(\.name) }
-		let payees = try await payees().filter { $0.transferAccountId == nil }.map(\.name)
-		let names = AssistantRouteNames(envelopes: envelopes, accounts: accountStore.list().accounts.map(\.name), payees: payees)
-		return try assistantRouteFor(question: question, today: today, names: names)
-	}
-
-	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
-		CategoryBreakdown(expenseTotal: 0, shown: [], everythingElse: nil, uncategorized: nil)
-	}
-
-	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod {
-		guard let start = Month(date: first), let end = Month(date: last) else { throw FfiError.Invalid(message: "Can't read \(first) to \(last).") }
-		return NetProfitPeriod(column: reports.netProfit(first: start, last: end).total, incomeGroups: [], expenseGroups: [], debtPaydownGroups: [], savingsGroups: [])
-	}
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth] { reports.netWorth(first: first, last: last) }
 	func cashFlow(first: Month, last: Month) async throws -> [CashFlowColumn] { reports.cashFlow(first: first, last: last) }
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn { reports.cashFlowStatement(first: first, last: last) }
@@ -861,7 +906,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func customReports() async throws -> [CustomReportItem] { reports.customReports() }
 	func customReport(_ id: String, today: String) async throws -> CustomReportView { try reports.customReport(id) }
 	func previewCustomReport(_ settings: CustomReportSettings, today: String) async throws -> CustomReportView { StubReports.view(settings) }
-	func dashboards(today: String) async throws -> [DashboardPage] { [] }
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage] { [] }
 	let canEditDashboards = true
 	func dashboardSheets(today: String) async throws -> [DashboardSheet] { dashboardStore.all() }
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String {
@@ -876,6 +921,19 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try writable()
 		try dashboardStore.configure(id, config)
 	}
+	func widgetPreview(_ id: String?, kind: WidgetKind, config: WidgetConfig?, today: String) async throws -> DashboardCard {
+		dashboardStore.preview(id, kind, config)
+	}
+	func duplicateWidget(_ id: String) async throws -> String {
+		try writable()
+		return try dashboardStore.duplicate(id)
+	}
+	func moveWidget(_ id: String, toPage page: String) async throws {
+		try writable()
+		try dashboardStore.move(id, toPage: page)
+	}
+	func cardDates(_ period: CardPeriod, today: String) async throws -> CardDates { dashboardStore.own.dates(period) }
+	func envelopeSorting(_ categoryID: String) async throws -> EnvelopeSorting { dashboardStore.own.sorting(categoryID) }
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
 		try StubDashboards.run(widgetID, percentile: percentile)
 	}
@@ -916,7 +974,14 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func bill(_ id: String, today: String) async throws -> BillDetail { try billStore.detail(id) }
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { billStore.upcoming(days: days) }
 	func billsOverview(today: String) async throws -> BillsOverview { billStore.overview() }
-	func rules() async throws -> [RuleSentence] { ruleStore.rules() }
+	func automationsOverview(today: String) async throws -> AutomationsOverview { billStore.automations() }
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { billStore.calendar(month) }
+	func billPictures() async throws -> [BillPicture] { billStore.billPictures() }
+	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices { billStore.filingChoices(bill) }
+	func rules() async throws -> [RuleSentence] {
+		try troubles.read("rules")
+		return ruleStore.rules()
+	}
 	func rulePreview(_ source: RuleSource) async throws -> [RuleMatch] { try ruleStore.preview(source) }
 	func statementEntity() async throws -> StatementEntity { StatementEntity(name: shownName, customName: nil) }
 	func incomeStatement(first: String, last: String) async throws -> IncomeStatement { try StubStatements.incomeStatement(first: first, last: last) }
@@ -927,7 +992,6 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func taxSummary(year: Int32) async throws -> TaxSummary { try StubTax.summary(year: year) }
 	func taxSetup() async throws -> TaxSetup { taxSetupStore.setup() }
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast { try forecastStore.forecast(today: today, scenarioIDs: scenarioIDs) }
-	func budgetSuggestions(today: String) async throws -> SuggestionList { forecastStore.suggestions(today: today) }
 	func scenarios(today: String) async throws -> [ScenarioSummary] { forecastStore.scenarios(today: today) }
 	func createScenario(named name: String, firstEvent: ScenarioChange?, today: String) async throws -> String {
 		try writable()

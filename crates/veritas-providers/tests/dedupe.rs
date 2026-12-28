@@ -184,6 +184,43 @@ fn ids_are_scoped_to_the_provider_and_the_account_imp_6_1() {
 	);
 }
 
+/// Bank ids Actual has for rows no Veritas import brought in.
+#[test]
+fn a_bank_id_from_actual_counts_once_and_only_for_its_kind_of_file_imp_6_9() {
+	let file = || {
+		vec![
+			row(Some("F1"), 5, -4250, "Cafe"),
+			row(Some("F2"), 6, -4250, "Cafe"),
+		]
+	};
+	let with_id = |id: &str| {
+		let mut data = budget();
+		let typed = entered("t1", 5, -4250);
+		data.transactions.insert(typed.id.clone(), typed);
+		source(&mut data, "t1", ImportSource::ACTUAL, Some(id), None);
+		data
+	};
+	assert_eq!(
+		statuses(&run(&with_id("F1"), ProviderId::OFX, file())),
+		vec![
+			RowStatus::Duplicate(DuplicateKind::ExternalId),
+			RowStatus::New
+		]
+	);
+	for (data, provider) in [
+		(with_id("S-9"), ProviderId::OFX),
+		(with_id("F1"), ProviderId::QIF),
+	] {
+		let statuses = statuses(&run(&data, provider, file()));
+		let matches = statuses
+			.iter()
+			.filter(|status| matches!(status, RowStatus::Matched { .. }))
+			.count();
+		assert_eq!(matches, 1, "{statuses:?}");
+		assert!(statuses.contains(&RowStatus::New), "{statuses:?}");
+	}
+}
+
 #[test]
 fn identical_repeats_in_a_file_are_one_row_and_a_shared_id_keeps_both_imp_6_2() {
 	let data = budget();

@@ -17,55 +17,20 @@ struct WorkspaceToolbar: ToolbarContent {
 			}
 			ToolbarSpacer(.fixed, placement: .primaryAction)
 		}
-		if case .screen(let screen) = model.destination, !screen.siblings.isEmpty {
+		if case .screen(let screen) = model.destination, !screen.siblings.isEmpty, model.pageBack == nil {
 			ToolbarItem(placement: .principal) {
 				SiblingSwitcher(model: model, current: screen)
 			}
-		}
-		if model.destination == .screen(.magicMoney) {
-			ToolbarItem(placement: .principal) {
-				MagicMoneyTabs(model: model)
-			}
+			.visibilityPriority(.high)
 		}
 		ToolbarItem(placement: .primaryAction) {
 			GoToAnythingButton { model.isPaletteShown = true }
 		}
 		ToolbarSpacer(.fixed, placement: .primaryAction)
-		ToolbarItem(placement: .primaryAction) {
-			Toggle(isOn: $model.isAssistantShown) {
-				Label(MagicMoneyWords.askMenu, systemImage: MagicMoneyWords.symbol)
-					.labelStyle(WaitingCountLabelStyle(count: model.pendingProposalChanges))
-			}
-			.toggleStyle(.button).veritasToggle()
-			.disabled(!model.offersAssistantPanel)
-			.help(MagicMoneyWords.askHelp)
-			.accessibilityLabel(MagicMoneyWords.askMenu)
-			.accessibilityValue(model.pendingProposalChanges > 0 ? MagicMoneyWords.toReview(model.pendingProposalChanges) : "")
-			.accessibilityIdentifier("toolbar.assistant")
-		}
-		.visibilityPriority(.high)
-		// The wand is the whole budget's, so a page's own actions never share its glass.
-		ToolbarSpacer(.fixed, placement: .primaryAction)
 	}
 }
 
-/// The wand, and beside it how many suggestions wait, when any do.
-private struct WaitingCountLabelStyle: LabelStyle {
-	let count: Int
-
-	func makeBody(configuration: Configuration) -> some View {
-		HStack(spacing: Spacing.s1) {
-			configuration.icon
-			if count > 0 {
-				Text(count, format: .number)
-					.font(.figures(.body))
-					.monospacedDigit()
-			}
-		}
-	}
-}
-
-/// Moves between pages the sidebar lists under one item: Bills and Rules, Forecast and What-ifs.
+/// Moves between pages the sidebar lists under one item: Scheduled and Rules, Forecast and What-ifs, Reports' four tabs.
 struct SiblingSwitcher: View {
 	let model: WorkspaceModel
 	let current: Screen
@@ -75,7 +40,7 @@ struct SiblingSwitcher: View {
 			get: { current },
 			set: { model.go(to: .screen($0)) }
 		)
-		ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.title) })
+		ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.siblingTitle) })
 			.accessibilityIdentifier("toolbar.pages")
 	}
 }

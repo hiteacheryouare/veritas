@@ -61,10 +61,9 @@ struct GoalsScreen: View {
 			.padding(Spacing.s5)
 			.frame(maxWidth: .infinity, alignment: .leading)
 		}
+		.loads(!goals.hasLoaded, failure: goals.failure, in: workspace) { await goals.load() }
 		.overlay {
-			if !goals.hasLoaded {
-				ScreenState(kind: .loading)
-			} else if goals.open.isEmpty, goals.archive.isEmpty {
+			if goals.hasLoaded, goals.failure == nil, goals.open.isEmpty, goals.archive.isEmpty {
 				EmptyState(titles: DelightWords.Empty.goalsTitles, symbol: "target", message: DelightWords.Empty.goalsMessage) {
 					Button("New Goal") { isCreating = true }
 						.buttonStyle(.primary)
@@ -107,7 +106,7 @@ struct GoalsScreen: View {
 			.visibilityPriority(.high)
 		}
 		.takeover(isPresented: $isCreating, size: .medium) { NewGoalSheet(goals: goals) }
-		.takeover(item: $closing, size: .medium) { goal in CloseGoalSheet(goals: goals, goal: goal) }
+		.takeover(item: $closing, size: .medium) { goal in BudgetSplit(goals.closer(for: goal)) }
 		.takeover(item: $retargeting, size: .small) { goal in RetargetGoalSheet(goals: goals, goal: goal) }
 		.takeover(item: $choosingIcon, size: .small) { goal in GoalIconSheet(goals: goals, goal: goal) }
 		.takeover(item: Binding(get: { envelopeEditor?.model }, set: { if $0 == nil { envelopeEditor = nil } }), size: .small) { model in
@@ -120,7 +119,7 @@ struct GoalsScreen: View {
 				if goals.open.contains(where: { $0.id == id }) || goals.archive.contains(where: { $0.id == id }) { goals.selection = id }
 			}
 		}
-		// Reached from another screen with ⌘4, the sidebar still holds the
+		// Reached from another screen with ⌘5, the sidebar still holds the
 		// keys; defaultFocus only applies when the window first opens.
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
 		.containerIdentifier("screen.goals")

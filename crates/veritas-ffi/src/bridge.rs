@@ -169,7 +169,15 @@ pub struct BridgeAccessEntry {
 /// Released when dropped.
 #[derive(uniffi::Object)]
 pub struct BridgePresence {
-	_file: File,
+	file: File,
+}
+
+/// Closing the file isn't enough: a child process being started holds a copy
+/// of it until it execs, and the lock would last as long.
+impl Drop for BridgePresence {
+	fn drop(&mut self) {
+		let _ = self.file.unlock();
+	}
 }
 
 /// v62. Takes the presence lock in `folder` (the budget's bridge folder),
@@ -186,7 +194,7 @@ pub fn hold_bridge_presence(folder: String) -> Result<Arc<BridgePresence>, FfiEr
 			}
 			std::fs::TryLockError::Error(error) => io(error),
 		})?;
-		Ok(Arc::new(BridgePresence { _file: file }))
+		Ok(Arc::new(BridgePresence { file }))
 	})
 }
 

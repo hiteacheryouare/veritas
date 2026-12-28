@@ -20,33 +20,28 @@ struct NetProfitScreen: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s4) {
-				if let report = model.report {
-					HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-						ReportAmount(amount: report.total.netProfit.total, tone: report.total.netProfit.total < 0 ? .overspent : .neutral, format: model.format, weight: .bold, size: .display)
-							.accessibilityIdentifier("netProfit.hero")
-						Text(model.period.title)
-							.font(.text(.heading, weight: .semibold))
-							.foregroundStyle(.textSecondary)
-					}
-					NetProfitChart(model: model)
-						.padding(Spacing.s4)
-						.cardSurface()
-					NetProfitTable(model: model) { cell in
-						drilldown = DrilldownModel(workspace: workspace, title: cell.title, drill: cell.drill)
-					}
-				} else {
-					ScreenState(kind: .loading).frame(minHeight: 200)
+		PageScaffold {
+			if let report = model.report {
+				PageSummary(Screen.netProfit.title, .lead(
+					figure(.netProfit, report.total.netProfit, isLoss: report.total.netProfit.total < 0),
+					supporting: [
+						figure(.income, ReportLine(total: report.total.income.total, count: report.total.income.count)),
+						figure(.expenses, ReportLine(total: report.total.expenses.total, count: report.total.expenses.count))
+					],
+					context: model.period.title
+				))
+			}
+		} sections: {
+			if model.report != nil {
+				NetProfitChart(model: model)
+					.padding(Spacing.s4)
+					.cardSurface()
+				NetProfitTable(model: model) { cell in
+					drilldown = DrilldownModel(workspace: workspace, title: cell.title, drill: cell.drill)
 				}
 			}
-			.motion(.fast, value: model.report == nil)
-			.padding(.top, Spacing.s2)
-			.padding(.horizontal, Spacing.s5)
-			.padding(.bottom, Spacing.s6)
-			.frame(maxWidth: .infinity, alignment: .leading)
 		}
-		.background(.surfaceWindow)
+		.loads(model.report == nil, failure: model.failure, in: workspace) { await model.load() }
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
@@ -78,12 +73,26 @@ struct NetProfitScreen: View {
 					}
 				}
 			}
-			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .netProfit) }
+			ToolbarItem(placement: .primaryAction) {
+				MoreMenu(identifier: "report.more") { PinMenuButton(model: workspace, pin: .report(.netProfit)) }
+			}
 		}
 		.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
 		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("screen.netProfit")
+	}
+
+	private func figure(_ line: NetProfitLine, _ value: ReportLine, isLoss: Bool = false) -> SummaryFigure {
+		let title = ReportWords.line(line)
+		return SummaryFigure(
+			id: line == .netProfit ? "netProfit.hero" : "netProfit.\(line)", label: title, value: .figure(model.format.amount(value.total)),
+			color: isLoss ? .moneyOverspent : .textPrimary,
+			action: value.count == 0 ? nil : {
+				guard let report = model.report else { return }
+				drilldown = DrilldownModel(workspace: workspace, title: "\(title), \(model.period.title)", drill: .netProfit(first: report.total.first, last: report.total.last, line: line, category: nil))
+			}
+		)
 	}
 }
 
@@ -95,7 +104,7 @@ struct SpanPicker<Span: Hashable>: View {
 	let id: String
 	var label = "Range"
 	/// A report's toolbar shows the range as a menu, so the report's own
-	/// actions still fit at 1280 points wide next to the sidebar and Ask.
+	/// actions still fit at 1280 points wide next to the sidebar.
 	var showsAllChoices = false
 	let choose: (Span) -> Void
 

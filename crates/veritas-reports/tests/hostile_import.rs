@@ -23,7 +23,7 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use veritas_actual::Access;
 use veritas_actual::{ImportOutcome, import_actual_zip, open_budget};
-use veritas_domain::{BudgetData, CivilDate, CoreError, PayeeId, ScheduleId};
+use veritas_domain::{BudgetData, CivilDate, CoreError, LiveRows, PayeeId, ScheduleId};
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::{
 	CustomReport, WidgetType, account_balances, age_of_money, balance_forecast_card,
@@ -31,7 +31,8 @@ use veritas_reports::{
 	formula_card, monte_carlo_card, net_worth_card, parse_meta, sankey_card, spending, summary,
 };
 use veritas_rules::{
-	BudgetPayees, RuleBook, RuleTransaction, advance_schedules, bill_dates, bill_status, read_bill,
+	BudgetPayees, LinkedRows, RuleBook, RuleTransaction, advance_schedules, bill_dates,
+	bill_status, read_bill,
 };
 
 fn today() -> NaiveDate {
@@ -568,10 +569,11 @@ fn use_budget(data: &BudgetData) {
 	let _ = advance_schedules(&book, data, &mut payees, civil);
 	let year_on = CivilDate::from(today.checked_add_days(chrono::Days::new(366)).unwrap());
 	let ids: Vec<ScheduleId> = data.schedules.keys().cloned().collect();
+	let linked = LinkedRows::new(data);
 	for id in &ids {
 		let schedule = &data.schedules[id];
 		let _ = read_bill(schedule, data.rules.get(&schedule.rule), data);
-		let _ = bill_status(data, id, 7, civil);
+		let _ = bill_status(data, &linked, id, 7, civil);
 		let _ = bill_dates(data, id, civil, year_on);
 	}
 
@@ -585,12 +587,16 @@ fn use_budget(data: &BudgetData) {
 			continue;
 		};
 		let _ = match (kind, sheet.as_ref()) {
-			(WidgetType::NetWorth, _) => net_worth_card(data, meta, today, 1).map(drop),
-			(WidgetType::CashFlow, _) => cash_flow_card(data, meta, today).map(drop),
-			(WidgetType::Spending, _) => spending(data, meta, today).map(drop),
+			(WidgetType::NetWorth, _) => {
+				net_worth_card(&LiveRows::new(data), meta, today, 1).map(drop)
+			}
+			(WidgetType::CashFlow, _) => {
+				cash_flow_card(&LiveRows::new(data), meta, today).map(drop)
+			}
+			(WidgetType::Spending, _) => spending(&LiveRows::new(data), meta, today).map(drop),
 			(WidgetType::Crossover, _) => crossover(data, meta, today).map(drop),
-			(WidgetType::Summary, _) => summary(data, meta, today).map(drop),
-			(WidgetType::Calendar, _) => calendar(data, meta, today, 1).map(drop),
+			(WidgetType::Summary, _) => summary(&LiveRows::new(data), meta, today).map(drop),
+			(WidgetType::Calendar, _) => calendar(&LiveRows::new(data), meta, today, 1).map(drop),
 			(WidgetType::AgeOfMoney, _) => age_of_money(data, meta, today).map(drop),
 			(WidgetType::MonteCarlo, _) => monte_carlo_card(data, meta).map(drop),
 			(WidgetType::BudgetAnalysis, Ok(sheet)) => {
@@ -787,7 +793,7 @@ fn the_calendar_card_refuses_a_day_spent_at_the_smallest_storable_amount() {
 	// panicked; a release build wrapped and showed a negative expense).
 	let book = spent_the_minimum();
 	let result = within("calendar, one expense at i64::MIN", move || {
-		calendar(&book.budget, None, today(), 0).map(drop)
+		calendar(&LiveRows::new(&book.budget), None, today(), 0).map(drop)
 	});
 	assert!(
 		matches!(

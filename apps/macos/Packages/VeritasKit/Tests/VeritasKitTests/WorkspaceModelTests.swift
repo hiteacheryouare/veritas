@@ -78,7 +78,8 @@ struct WorkspaceModelTests {
 	}
 
 	@Test func theYnabNoticeClosesTheCsvSheetAndOpensTheYnabPicker() async throws {
-		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat())
+		let folder = TestFolder("window")
+		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat(), panels: folder.panels)
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Register.csv")
 		let sheet = try #require(model.csvImport)
@@ -215,7 +216,8 @@ struct WorkspaceModelTests {
 
 	@Test func aChangeNoticeThatLandsWhileTheBudgetClosesRaisesNoAlert() async {
 		let library = FakeLibrary()
-		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		let folder = TestFolder("window")
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: folder.panels)
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		library.session.whileClosing = {
 			library.session.overviewErrors = [.Io(message: "this budget is closed")]
@@ -283,7 +285,8 @@ struct WorkspaceModelTests {
 
 	@Test func aChangeFromTheCoreRefreshesTheWindow() async throws {
 		let library = FakeLibrary()
-		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		let folder = TestFolder("window")
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: folder.panels)
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		library.session.readOnly = .openElsewhere
 		let changed = try #require(library.session.changed)
@@ -470,7 +473,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		firstHeld = nil
 	}
 
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] {
 		exports += 1
 		if let exportError { throw exportError }
 		return []
@@ -485,7 +488,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		return exportedFile
 	}
 
-	func exportCsv() async throws -> ExportedFile {
+	func exportCsv(today: String) async throws -> ExportedFile {
 		preparedExports.append("csv")
 		if let exportError { throw exportError }
 		return exportedFile

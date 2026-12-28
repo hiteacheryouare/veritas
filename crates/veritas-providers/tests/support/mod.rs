@@ -9,6 +9,10 @@ use veritas_domain::{
 	MigrationApplied, Money, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId,
 	ScheduleId, ScheduleMeta, TransactionMeta, WidgetId, WidgetOverride, YearMonth,
 };
+use veritas_domain::{
+	AiProposal, AiProposalDecision, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource,
+};
+use veritas_domain::{DashboardPageId, ReportCard, ReportCardId, ReportCardKind};
 use veritas_providers::{
 	ImportError, ImportInput, ImportOptions, ImportPlan, ImportProvider, OfxImport, PlanContent,
 	QifImport, StagedTransactions,
@@ -95,6 +99,7 @@ pub fn with_veritas_rows(mut data: BudgetData) -> BudgetData {
 		},
 	);
 	add_goal_scenario_and_meta(&mut data, &account, &category, &transaction);
+	add_suggestion(&mut data);
 	data.import_sources.insert(
 		transaction,
 		ImportSource {
@@ -106,6 +111,30 @@ pub fn with_veritas_rows(mut data: BudgetData) -> BudgetData {
 		},
 	);
 	data
+}
+
+fn add_suggestion(data: &mut BudgetData) {
+	let id = ProposalId::new("proposal-1");
+	data.ai_proposals.insert(
+		id.clone(),
+		AiProposal {
+			id: id.clone(),
+			source: ProposalSource::Bridge,
+			received_at: 1_794_225_600_002,
+			text: r#"{"changes":[{"id":"c1"}]}"#.to_owned(),
+		},
+	);
+	let key = ProposalChangeKey {
+		proposal: id,
+		change: "c1".to_owned(),
+	};
+	data.ai_decisions.insert(
+		key.clone(),
+		AiProposalDecision {
+			key,
+			decision: ProposalDecision::Rejected,
+		},
+	);
 }
 
 fn add_goal_scenario_and_meta(
@@ -245,6 +274,8 @@ fn add_goal_scenario_and_meta(
 			paused: true,
 			display_name: Some("Rent".to_owned()),
 			icon: Some("house".to_owned()),
+			image: Some(vec![0x89, 0x50, 0]),
+			filed_as: Some(veritas_domain::Filing::Scheduled),
 		},
 	);
 	data.widget_overrides.insert(
@@ -254,6 +285,24 @@ fn add_goal_scenario_and_meta(
 			native_type: "net-worth".to_owned(),
 			native_meta: "{\"months\":12}".to_owned(),
 			fingerprint: "abc123".to_owned(),
+		},
+	);
+	data.statement_packets
+		.insert(2027, r#"{"pages":[]}"#.to_owned());
+	data.pins.insert("report:netProfit".to_owned(), 0);
+	data.report_cards.insert(
+		ReportCardId::new("card-1"),
+		ReportCard {
+			id: ReportCardId::new("card-1"),
+			page: DashboardPageId::new("page-1"),
+			kind: ReportCardKind::NetProfit,
+			x: 4,
+			y: -7,
+			width: 4,
+			height: 4,
+			name: Some("Left over".to_owned()),
+			period: Some("last-months:6".to_owned()),
+			tombstone: false,
 		},
 	);
 	data.migration_applied.insert(

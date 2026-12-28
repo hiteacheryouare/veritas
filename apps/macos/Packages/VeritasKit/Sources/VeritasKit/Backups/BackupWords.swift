@@ -5,9 +5,11 @@ public enum BackupWords {
 	public static let folderUnavailable = "The backup folder isn't available. Connect its drive, or choose another folder."
 	public static let defaultFolderName = "Veritas Backups"
 	public static let showSettings = "Show Settings"
+	/// EXA-13: said once, where backups are set up, because a backup runs without asking.
+	public static let contents = "Each backup includes any suggestions from your AI app, pictures you uploaded, saved CSV mappings, statement packets and the cards in your Wallet, but not the settings kept on this Mac. Gift and transit card numbers, PINs and pictures go only into the .veritas copy, and the numbers and PINs are encrypted there."
 
 	public static func lastBackupFailed(_ problem: String) -> String {
-		"We couldn't back up this budget. \(problem)"
+		"We couldn't back up this budget. \(ErrorPresentation.sentence(problem))"
 	}
 
 	public enum Storage {

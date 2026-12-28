@@ -73,6 +73,13 @@ final class StubProposals: @unchecked Sendable {
 		}
 	}
 
+	func dismissWaiting(in proposalId: String) {
+		lock.withLock {
+			guard let index = entries.firstIndex(where: { $0.summary.id == proposalId }) else { return }
+			entries[index].states = entries[index].states.mapValues { $0 == .pending ? .rejected : $0 }
+		}
+	}
+
 	func remove(_ id: String) {
 		lock.withLock { entries.removeAll { $0.summary.id == id } }
 	}
@@ -92,23 +99,27 @@ final class StubProposals: @unchecked Sendable {
 		return ProposalCard(
 			changeId: changeId,
 			op: first ? "budget.set" : "budget.move",
-			reason: first ? "Groceries ran over in each of the last three months." : "Dining out was under budget in the last three months.",
+			summary: first
+				? "Raise the November budget for Groceries from $400.00 to $500.00."
+				: "Move $50.00 from Dining Out to To Budget in the November budget.",
+			reason: first ? "You've spent more on groceries than you set aside in each of the last three months, so a bigger budget should fit better." : "You've had money left for dining out three months in a row, and this frees up $50.00 for something else.",
 			month: Self.month,
 			state: entry.states[changeId] ?? .pending,
 			status: .ready,
 			figures: [
-				ProposalFigure(subject: subject, label: "Budgeted", before: .amount(amount: first ? 40_000 : 30_000), after: .amount(amount: first ? 50_000 : 25_000)),
-				ProposalFigure(subject: subject, label: "Available", before: .amount(amount: first ? 8_138 : 8_525), after: .amount(amount: first ? 18_138 : 3_525))
+				ProposalFigure(subject: subject, label: "Budgeted", before: .amount(amount: first ? 40_000 : 30_000), after: .amount(amount: first ? 50_000 : 25_000), afterTone: nil),
+				ProposalFigure(subject: subject, label: "Available", before: .amount(amount: first ? 8_138 : 8_525), after: .amount(amount: first ? 18_138 : 3_525), afterTone: .available)
 			],
-			toBudget: [ProposalToBudget(month: Self.month, before: 120_000, after: first ? 110_000 : 125_000)],
-			notes: ["We couldn't check whether these amounts changed since the AI looked."],
+			toBudget: [ProposalToBudget(month: Self.month, before: 120_000, after: first ? 110_000 : 125_000, afterTone: .income)],
+			notes: ["The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since."],
 			warnings: [],
-			stale: first && entry.isStale ? ["Groceries was budgeted $400.00 when the AI read this budget. It is $450.00 now."] : [],
+			stale: first && entry.isStale ? ["What's budgeted for Groceries was $350.00 when the AI app looked, and it's $400.00 now."] : [],
 			large: [],
 			approvable: true,
 			rule: nil,
 			ruleMatches: nil,
 			transaction: nil,
+			countedBefore: nil,
 			fingerprint: "\(changeId)-\(entry.isStale)"
 		)
 	}

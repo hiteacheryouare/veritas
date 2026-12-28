@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Money, PayeeId, TransactionKind, YearMonth,
+	AccountId, BudgetData, CivilDate, CoreError, Filing, Money, PayeeId, TransactionKind, YearMonth,
 };
 use veritas_reports::{AdjustmentSource, Classification, ClassifiedRow, Leg};
 use veritas_session::account_type::{AccountType, effective_label, label_title};
@@ -16,7 +16,7 @@ use super::value::{
 	NetProfitMonth, Redaction, Row, Snapshot, Totals, Transactions,
 };
 use crate::Month;
-use crate::bills::{BillAmountKind, BillStatus, summary as bill_summary, upcoming};
+use crate::bills::{BillAmountKind, BillStatus, upcoming};
 use crate::budget::budget_month;
 use crate::goals::{GoalPace, GoalState, goal_list};
 use crate::money::CategoryKind;
@@ -251,6 +251,7 @@ fn account_figures(
 				deleted: line.deleted,
 				value_updated_on: veritas_reports::value_updated_on(data, &id, today)
 					.map(|date| date.to_string()),
+				card_kind: data.stored_value_card(&id).map(|card| card.kind.stored()),
 			});
 		}
 	}
@@ -478,7 +479,9 @@ fn bill_figures(
 			let id = veritas_domain::ScheduleId::new(occurrence.bill_id.as_str());
 			payees.insert(
 				occurrence.bill_id.clone(),
-				bill_summary(data, &id, today)?.payee_id,
+				veritas_rules::schedule_parts(data, &id)
+					.and_then(|(payee, ..)| payee)
+					.map(|payee| payee.to_string()),
 			);
 		}
 		let payee_id = payees.get(&occurrence.bill_id).cloned().flatten();
@@ -511,6 +514,7 @@ fn bill_figures(
 			} else {
 				"out"
 			},
+			filed_as: Filing::from(occurrence.filing).stored(),
 			account_id: occurrence.account_id,
 			account: occurrence
 				.account_name

@@ -79,6 +79,46 @@ struct RealCoreExportTests {
 		}
 	}
 
+	@Test func anActualExportSaysWhatStaysOnThisMacOnlyWhilePacketsAreStillKeptHere() async throws {
+		try await RealBudget.with { budget in
+			let model = budget.workspace
+			let before = try #require(await model.prepareActualExport())
+			model.localSettings.setStatementPacket(.standard(), for: try budget.document, year: 2026)
+			let after = try #require(await model.prepareActualExport())
+			#expect(after.review.withNoteLines.count == before.review.withNoteLines.count + 1 && after.review.withNoteLines.starts(with: before.review.withNoteLines))
+			#expect(after.review.withNoteLines.last?.contains("this Mac") == true)
+
+			await model.movePacketsAndPinsIntoFile()
+			let moved = try #require(await model.prepareActualExport()).review.withNoteLines
+			#expect(!moved.contains { $0.contains("this Mac") })
+			#expect(moved.contains { $0.contains("your statement packets") }, "\(moved)")
+			#expect(model.alert == nil)
+		}
+	}
+
+	@Test func aPlainActualBudgetGoesStraightToTheSavePanel() async throws {
+		try await RealBudget.with("small") { budget in
+			let export = try #require(await budget.workspace.prepareActualExport())
+			#expect(ExportReview(export, name: "Export.zip") == nil, "\(export.review)")
+		}
+	}
+
+	@Test func aReviewOfOneBudgetNeverExportsTheOneOpenedSince() async throws {
+		try await RealBudget.with { budget in
+			let model = budget.workspace
+			let reviewed = try #require(await model.prepareActualExport())
+			model.exportReview = ExportReview(reviewed, name: "Household.zip")
+			await model.createBudget(Self.usd)
+			#expect(model.exportReview == nil && model.alert == nil, "\(String(describing: model.alert)) \(String(describing: model.exportReview?.lines))")
+
+			let destination = URL.temporaryDirectory.appending(path: "veritas-export-\(UUID().uuidString).zip")
+			defer { try? FileManager.default.removeItem(at: destination) }
+			await model.exportActualZip(to: destination, from: reviewed.session)
+			#expect(!FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)))
+			#expect(model.alert != nil, "it says so instead of doing nothing")
+		}
+	}
+
 	@Test func aPreparedFileIsWrittenWhereTheUserChoseAndAFailureIsShown() async throws {
 		try await RealBudget.with { budget in
 			let file = try #require(await budget.workspace.prepareYnabExport())

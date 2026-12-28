@@ -12,23 +12,21 @@ import VeritasKit
 struct MonthStepperAccessibilityTests {
 	@Test(arguments: [(927.0, 1), (1700.0, 4)])
 	func eachArrowIsLabelledForItsOwnDirection(width: Double, months: Int) async throws {
-		let probe = try await InspectorProbe(width: width)
+		let probe = try await WorkspaceProbe(width: width)
 		defer { probe.close() }
 		let reader = ToolbarAccessibility(window: probe.window)
 		defer { reader.close() }
-		_ = try await probe.settle()
+		try await probe.settle()
+		await reader.arrowsAppear()
 		#expect(probe.workspace.fittingMonthCount == months)
 		expectArrows(reader.labels(), "\(months) months")
 		expectHelp(reader.helps(), "\(months) months")
 
 		reader.press("budget.previousMonth")
-		_ = try await probe.settle()
+		try await probe.settle()
+		await reader.arrowsAppear()
 		expectArrows(reader.labels(), "\(months) months, a month back")
 		expectHelp(reader.helps(), "\(months) months, a month back")
-
-		probe.workspace.isAssistantShown = true
-		_ = try await probe.settle()
-		expectArrows(reader.labels(), "\(months) months with Ask open")
 	}
 
 	/// Today comes and goes with the range; while it shows, it says where it goes.
@@ -64,6 +62,16 @@ final class ToolbarAccessibility {
 
 	func close() {
 		Self.setEnhancedInterface(false)
+	}
+
+	/// A busy CI runner once found none of these nodes after the window held still. This gives up
+	/// after a while, so a toolbar without them still fails what reads it next.
+	func arrowsAppear() async {
+		guard let host = window.contentView else { return }
+		_ = await EffectLog.until(host) {
+			let found = labels()
+			return found["budget.previousMonth"] != nil && found["budget.nextMonth"] != nil
+		}
 	}
 
 	/// Every `budget.*` control in the toolbar but Add Transaction and Move Budget, by identifier.

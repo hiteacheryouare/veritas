@@ -111,6 +111,7 @@ fn import(zip: &Path, into: &Path) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		text(zip),
 		text(into),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()
@@ -118,12 +119,22 @@ fn import(zip: &Path, into: &Path) -> Arc<Session> {
 
 fn open(dir: &Path) -> Arc<Session> {
 	children::while_no_child_starts(|| {
-		block_on(Session::open(text(dir), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			text(dir),
+			"2026-11-18".to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	})
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(text(zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn perform(session: &Session, command: Command) -> Change {
@@ -140,7 +151,7 @@ fn created(change: &Change, kind: EntityKind) -> String {
 }
 
 fn dashboards(session: &Session, today: &str) -> Vec<DashboardPage> {
-	block_on(session.dashboards(today.to_owned(), CancelToken::new())).unwrap()
+	block_on(session.dashboards(today.to_owned(), 1, CancelToken::new())).unwrap()
 }
 
 fn widget<'a>(pages: &'a [DashboardPage], id: &str) -> &'a DashboardWidget {
@@ -169,6 +180,8 @@ fn blank() -> WidgetConfig {
 		forecast_account_names: Vec::new(),
 		forecast_max_lines: 4,
 		monte_carlo: None,
+		period: None,
+		spending: None,
 	}
 }
 
@@ -681,7 +694,7 @@ fn every_native_card_matches_actuals_card_code_in_a_zero_place_currency_comparin
 	let session = import(&actual_made, &scratch.join("veritas"));
 	assert_eq!(
 		session
-			.overview()
+			.overview("2026-11-18".to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()
@@ -924,7 +937,7 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 	let session = import(&actual_made, &scratch.join("veritas"));
 	assert_eq!(
 		session
-			.overview()
+			.overview("2026-11-18".to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()
@@ -1041,6 +1054,7 @@ fn every_new_card_matches_actual_on_a_brand_new_empty_budget_comparing(cards: Ca
 			hsa: false,
 			accounts: Vec::new(),
 		},
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1464,6 +1478,8 @@ fn every_dashboard_edit_is_one_undo_step_and_survives_redo_and_a_reopen() {
 			forecast_account_names: Vec::new(),
 			forecast_max_lines: 4,
 			monte_carlo: None,
+			period: None,
+			spending: None,
 			..blank()
 		},
 	});
@@ -2264,6 +2280,16 @@ fn adding_and_moving_a_widget_clamp_its_frame_the_same_way() {
 			),
 			EntityKind::Widget,
 		);
+		let lands_on_the_grid = |id: &str| {
+			let pages = dashboards(&session, "2026-11-13");
+			let card = widget(&pages, id);
+			assert_eq!(
+				(card.x, card.y, card.width, card.height),
+				expected,
+				"{x}, {y}, {width}x{height}"
+			);
+		};
+		lands_on_the_grid(&added);
 		perform(
 			&session,
 			Command::PlaceWidget {
@@ -2274,15 +2300,7 @@ fn adding_and_moving_a_widget_clamp_its_frame_the_same_way() {
 				height,
 			},
 		);
-		let pages = dashboards(&session, "2026-11-13");
-		for id in [&added, &moved] {
-			let card = widget(&pages, id);
-			assert_eq!(
-				(card.x, card.y, card.width, card.height),
-				expected,
-				"{x}, {y}, {width}x{height}"
-			);
-		}
+		lands_on_the_grid(&moved);
 	}
 }
 

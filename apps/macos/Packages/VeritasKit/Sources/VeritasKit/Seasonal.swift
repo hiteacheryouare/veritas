@@ -229,7 +229,7 @@ public enum Celebrations {
 	public static func mayReachGoal(after command: Command) -> Bool {
 		switch command {
 		case .setBudget, .moveBudget, .coverOverspending, .assignToUnderfunded, .fundGoalsMonthly,
-			.addTransaction, .editTransaction, .saveTransactionWithEnvelope, .duplicateTransaction, .makeTransfer, .payBill, .postBillNow, .recordLoanPayment:
+			.addTransaction, .editTransaction, .saveTransactionWithEnvelope, .fileTransaction, .duplicateTransaction, .makeTransfer, .payBill, .postBillNow, .recordLoanPayment:
 			true
 		default:
 			false

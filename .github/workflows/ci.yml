@@ -58,6 +58,23 @@ jobs:
           VERITAS_REQUIRE_ORACLE: 1
         run: cargo test --workspace --no-fail-fast
 
+  # A budget's card numbers have to open on every system, so the encryption is
+  # built and tested away from macOS. Not a required check.
+  vault-linux:
+    name: vault on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test -p veritas-vault
+
   # PLAN §10: every core-measurable R-PERF budget on perf-100k, in a release
   # build. `cargo xtask perf` reads criterion's median of each bench and fails
   # when one is over its budget (docs/acceptance.md, Performance).
@@ -162,15 +179,11 @@ jobs:
       - name: Generate the Swift bindings
         run: cargo xtask bindings
 
-      # The AI plug-in first: VeritasKit's tests load the dylib it builds.
-      - name: AI plug-in tests
-        working-directory: apps/macos/Packages/VeritasAI
-        run: |
-          swift build --product VeritasAIPlugin
-          swift test
-
+      # Uncapped, every test starts at once and starves the main actor past the time limits.
       - name: Swift tests
         working-directory: apps/macos/Packages/VeritasKit
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 6
         run: swift test
 
   # The app needs the macOS 27 SDK, which only GitHub's xcode-27 preview image has.
@@ -179,7 +192,7 @@ jobs:
   app:
     name: app
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
 
@@ -199,15 +212,11 @@ jobs:
       - name: Generate the Swift bindings
         run: cargo xtask bindings
 
-      # The AI plug-in first: VeritasKit's tests load the dylib it builds.
-      - name: AI plug-in tests
-        working-directory: apps/macos/Packages/VeritasAI
-        run: |
-          swift build --product VeritasAIPlugin
-          swift test
-
+      # Uncapped, every test starts at once and starves the main actor past the time limits.
       - name: Swift tests
         working-directory: apps/macos/Packages/VeritasKit
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 6
         run: swift test
 
       # The screen package's tests, including the check that every bundled bank logo and icon draws.
@@ -216,11 +225,13 @@ jobs:
       # their timeouts, so four run at once and the checkbox sweep runs on its own after them.
       # Arrow keys sent to the segment keyboard window leave a ViewBridge reply that can crash
       # whichever window test runs next, so those run in their own process too.
+      # SwiftUI has one text editor for the whole process, so any window that opens on a text field
+      # takes it from the Settings search field. That test runs in its own process as well.
       - name: Mac UI package tests
         working-directory: apps/macos/Packages/VeritasMacUI
         env:
           SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 4
-        run: swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)' --skip 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill' --skip 'ToolbarSegmentKeyboardTests'
+        run: swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)' --skip 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill' --skip 'ToolbarSegmentKeyboardTests' --skip 'SettingsSearchFocusTests'
 
       - name: Toolbar segment keyboard
         if: ${{ !cancelled() }}
@@ -229,6 +240,14 @@ jobs:
           set -o pipefail
           swift test --skip-build --filter 'ToolbarSegmentKeyboardTests' 2>&1 | tee "$RUNNER_TEMP/keyboard.log"
           grep -Eq 'Test whileAnotherControlHasFocusTheArrowsLeaveTheChoiceAlone\(\) started' "$RUNNER_TEMP/keyboard.log"
+
+      - name: Settings search focus
+        if: ${{ !cancelled() }}
+        working-directory: apps/macos/Packages/VeritasMacUI
+        run: |
+          set -o pipefail
+          swift test --skip-build --filter 'SettingsSearchFocusTests' 2>&1 | tee "$RUNNER_TEMP/focus.log"
+          grep -Eq 'Test pickingAGroupLeavesTheSearchFieldAlone\(\) started' "$RUNNER_TEMP/focus.log"
 
       # Runs even when the step before failed, and fails if the filter finds no test to run.
       - name: Checkbox accent sweep
@@ -248,19 +267,17 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo xtask app-release
 
-      # §10 D5: with AI off nothing AI-related loads, so only the plug-in links FoundationModels.
-      # Every file in the bundle outside PlugIns is checked; otool skips files that aren't Mach-O.
-      - name: Only the AI plug-in links FoundationModels
+      # §10 D5: Veritas ships no AI code. otool skips files that aren't Mach-O.
+      - name: Nothing links FoundationModels
         run: |
           app=target/xcode/Build/Products/Debug/Veritas.app
-          linked=$(find "$app/Contents" -path "$app/Contents/PlugIns" -prune -o -type f -print0 \
+          linked=$(find "$app/Contents" -type f -print0 \
             | xargs -0 -n1 sh -c 'otool -L "$0" 2>/dev/null | grep -q FoundationModels.framework && echo "$0"; true')
           if [ -n "$linked" ]; then
             echo "These link FoundationModels:"
             echo "$linked"
             exit 1
           fi
-          otool -L "$app/Contents/PlugIns/VeritasAI.bundle/Contents/MacOS/VeritasAI" | grep -q FoundationModels.framework
 
       # Without UI automation the runner relaunches the app for each test and no test can pass. Uncapped,
       # the step took 35 minutes and once ran the job past its timeout, so it stops at 10.

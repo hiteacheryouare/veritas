@@ -42,6 +42,11 @@ pub fn applied_items(data: &veritas_domain::BudgetData) -> Vec<AppliedItem> {
 		.collect()
 }
 
+/// Whether Revert is offered for anything.
+pub fn can_revert(data: &veritas_domain::BudgetData) -> bool {
+	applied_items(data).iter().any(|item| !item.closed)
+}
+
 /// MIG-5.6's reversed CLS-3.3 confirm, shown before a (c) Revert writes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KindRevert {
@@ -125,7 +130,8 @@ pub fn revert(
 						schedule,
 						meta: veritas_domain::ScheduleMeta {
 							display_name: text("display_name"),
-							icon: text("icon"),
+							// An uploaded picture came after the upgrade, and an icon would hide it.
+							icon: text("icon").filter(|_| current.image.is_none()),
 							..current
 						},
 					}),

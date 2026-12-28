@@ -26,12 +26,12 @@ struct DashboardOnRealBudgetTests {
 		try await withBudget(inserting: sql) { workspace in
 			let model = DashboardModel(workspace: workspace)
 			await model.load()
-			#expect(Set(model.sheet?.cards.map(\.id) ?? []) == ["pct-inf", "pct-nan"], "the two cards are alone on their page")
+			#expect(Set(model.sheet?.cards.filter { $0.kind?.isOwn != true }.map(\.id) ?? []) == ["pct-inf", "pct-nan"], "the two cards are alone on their page")
 			for id in ["pct-inf", "pct-nan"] {
 				let card = try #require(model.sheet?.cards.first { $0.id == id })
 				#expect(card.summaryFigure == .undefined, "\(id): the core's non-finite result arrives as an undefined figure")
 			}
-			let texts = try DrawnText.texts(in: Self.grid(model), size: CGSize(width: 900, height: 360))
+			let texts = try DrawnText.texts(in: Self.grid(model, in: workspace), size: CGSize(width: 1200, height: 1100))
 			#expect(texts.contains("Share of nothing") && texts.contains("Nothing of nothing"), "both cards are drawn: \(texts)")
 			let figure = texts.filter { $0.contains("%") || $0.contains("∞") || $0.contains("NaN") }
 			#expect(figure.isEmpty, "\(figure)")
@@ -46,7 +46,7 @@ struct DashboardOnRealBudgetTests {
 			await model.startNew()
 			#expect(model.preview != nil, "\(model.previewProblem ?? "")")
 			let shown = try #require(model.shown, "the editor shows the preview, not \"Couldn't preview\"")
-			let texts = try DrawnText.texts(in: CustomReportDetail(view: shown, format: model.format), size: CGSize(width: 900, height: 600))
+			let texts = try DrawnText.texts(in: CustomReportCard(view: shown, format: model.format), size: CGSize(width: 900, height: 600))
 			#expect(!texts.contains { $0.contains("couldn't preview") }, "\(texts)")
 		}
 	}
@@ -62,8 +62,8 @@ struct DashboardOnRealBudgetTests {
 		try await withBudget(inserting: sql) { workspace in
 			let model = DashboardModel(workspace: workspace)
 			await model.load()
-			#expect(Set(model.sheet?.cards.map(\.id) ?? []) == ["fc", "fx", "mc"])
-			let texts = try DrawnText.texts(in: Self.grid(model), size: CGSize(width: 1100, height: 760))
+			#expect(Set(model.sheet?.cards.filter { $0.kind?.isOwn != true }.map(\.id) ?? []) == ["fc", "fx", "mc"])
+			let texts = try DrawnText.texts(in: Self.grid(model, in: workspace), size: CGSize(width: 1200, height: 1500))
 			let all = texts.joined(separator: " | ")
 			#expect(all.contains("Balance with bills"), "\(all)")
 			#expect(all.contains("Formula error: DIV_BY_ZERO"), "\(all)")
@@ -74,9 +74,9 @@ struct DashboardOnRealBudgetTests {
 	}
 
 	/// The page's cards as the dashboard lays them out, without the screen's scroll view, which renders only in a window.
-	private static func grid(_ model: DashboardModel) throws -> some View {
+	private static func grid(_ model: DashboardModel, in workspace: WorkspaceModel) throws -> some View {
 		let sheet = try #require(model.sheet)
-		return DashboardGrid(sheet: sheet, model: model, open: { _ in }, configure: { _ in }, remove: { _ in }).background(.white)
+		return DashboardGrid(sheet: sheet, model: model, desk: CardDesk(workspace: workspace), actions: CardActions(open: { _ in }, edit: { _ in }, remove: { _ in })).background(.white)
 	}
 
 	/// Opens all-features with `sql` applied to its file first.

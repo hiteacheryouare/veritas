@@ -6,8 +6,8 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// Wide reports scroll inside their own area: they never push the report
-/// editor off screen or force the window wider than the detail column.
+/// Wide reports scroll inside their own area: they never push the editor's
+/// fields out of its dialog or force the window wider than the detail column.
 @MainActor
 struct ReportLayoutTests {
 	/// The detail column in the smallest window beside the default sidebar.
@@ -40,29 +40,41 @@ struct ReportLayoutTests {
 	@Test func aThirteenMonthReportKeepsItsEditorInsideTheWindow() async throws {
 		let workspace = await workspace()
 		let model = try await editingThirteenMonths(workspace)
+		let (host, window) = Self.host(ReportEditor(model: model), size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight)) { Self.editor(in: $0) != nil }
+		defer { window.close() }
+		let editor = try #require(Self.editor(in: host))
+		let frame = host.convert(editor.bounds, from: editor)
+		#expect(host.bounds.insetBy(dx: -0.5, dy: -0.5).contains(frame), "the controls at \(frame)")
+		let name = try #require(Self.views(in: editor).first { ($0 as? NSTextField)?.isEditable == true })
+		#expect(host.bounds.contains(host.convert(name.bounds, from: name)), "the Name field is on screen")
+		for scroll in Self.views(in: host).compactMap({ $0 as? NSScrollView }) {
+			let frame = host.convert(scroll.bounds, from: scroll)
+			#expect(frame.maxX <= host.bounds.maxX + 0.5, "a scroll view at \(frame)")
+		}
+	}
+
+	@Test func aThirteenMonthReportScrollsInsideItsCard() async throws {
+		let workspace = await workspace()
+		let editing = try await editingThirteenMonths(workspace)
+		#expect(await editing.save())
 		for width in [Self.narrowest, Self.fullScreen] {
-			let (host, window) = Self.host(CustomReportsScreen(workspace: workspace, model: model), size: CGSize(width: width, height: 900)) { Self.editor(in: $0) != nil && Self.scrollsSideways(in: $0) }
+			let (host, window) = Self.host(CustomReportPane(model: editing) { _ in }, size: CGSize(width: width, height: 900)) { Self.scrollsSideways(in: $0) }
 			defer { window.close() }
-			let editor = try #require(Self.editor(in: host), "width \(width)")
-			let editorFrame = host.convert(editor.bounds, from: editor)
-			#expect(editorFrame.maxX <= host.bounds.maxX + 0.5, "width \(width): the editor at \(editorFrame)")
-			#expect(editorFrame.width >= 339, "width \(width): the editor keeps its width, \(editorFrame.width)")
-			let name = try #require(Self.views(in: editor).first { ($0 as? NSTextField)?.isEditable == true })
-			#expect(host.bounds.contains(host.convert(name.bounds, from: name)), "width \(width): the Name field is on screen")
+			#expect(Self.scrollsSideways(in: host), "width \(width): the 13 months scroll inside the table's card")
 			for scroll in Self.views(in: host).compactMap({ $0 as? NSScrollView }) {
 				let frame = host.convert(scroll.bounds, from: scroll)
 				#expect(frame.maxX <= host.bounds.maxX + 0.5, "width \(width): a scroll view at \(frame)")
 			}
-			#expect(Self.scrollsSideways(in: host), "width \(width): the 13 months scroll inside the table's card")
 		}
-		Self.expectFits(CustomReportsScreen(workspace: workspace, model: model), "editing 13 months")
+		Self.expectFits(CustomReportPane(model: editing) { _ in }, "13 months")
 	}
 
-	@Test func screenshotsOfAWideReportWhileEditing() async throws {
+	@Test func screenshotsOfAWideReport() async throws {
 		let workspace = await workspace()
 		let model = try await editingThirteenMonths(workspace)
+		#expect(await model.save())
 		for (width, name) in [(Self.narrowest, "narrow"), (Self.fullScreen, "full")] {
-			let (host, window) = Self.host(CustomReportsScreen(workspace: workspace, model: model), size: CGSize(width: width, height: 900)) { Self.editor(in: $0) != nil && Self.scrollsSideways(in: $0) }
+			let (host, window) = Self.host(CustomReportPane(model: model) { _ in }, size: CGSize(width: width, height: 900)) { Self.scrollsSideways(in: $0) }
 			defer { window.close() }
 			try Self.capture(host, named: "custom-report-13-months-\(name)")
 			let table = try #require(Self.views(in: host).compactMap { $0 as? NSScrollView }.first { ($0.documentView?.frame.width ?? 0) > $0.contentView.bounds.width + 1 })
@@ -99,16 +111,6 @@ struct ReportLayoutTests {
 		try png.write(to: ReportScreenshotTests.output.appending(path: "\(name)-light.png"))
 	}
 
-	@Test func aDashboardCardsReportKeepsItsEditorInsideTheWindow() async throws {
-		let workspace = await workspace()
-		let model = try await editingThirteenMonths(workspace)
-		let (host, window) = Self.host(CustomReportPane(model: model) { _ in }, size: CGSize(width: Self.narrowest, height: 900)) { Self.editor(in: $0) != nil }
-		defer { window.close() }
-		let editor = try #require(Self.editor(in: host))
-		let frame = host.convert(editor.bounds, from: editor)
-		#expect(frame.maxX <= host.bounds.maxX + 0.5, "the editor at \(frame)")
-	}
-
 	@Test func everyReportScreenFitsTheNarrowestDetailColumn() async throws {
 		let workspace = await workspace()
 		for kind in StandardReport.allCases {
@@ -116,12 +118,12 @@ struct ReportLayoutTests {
 			await model.load()
 			await model.show(.standard(kind))
 			await model.standard.choose(.year)
-			Self.expectFits(CustomReportsScreen(workspace: workspace, model: model), "\(kind)")
+			Self.expectFits(CustomReportPane(model: model) { _ in }, "\(kind)")
 		}
 		let custom = CustomReportsModel(workspace: workspace, thisMonth: Self.november)
 		await custom.load()
 		await custom.show(.custom(id: "spending"))
-		Self.expectFits(CustomReportsScreen(workspace: workspace, model: custom), "custom report")
+		Self.expectFits(CustomReportPane(model: custom) { _ in }, "custom report")
 
 		let netProfit = NetProfitModel(workspace: workspace, thisMonth: Self.november)
 		await netProfit.choose(.year)
@@ -140,7 +142,7 @@ struct ReportLayoutTests {
 		await dashboard.load()
 		Self.expectFits(DashboardScreen(workspace: workspace, model: dashboard), "dashboard")
 		for card in dashboard.sheet?.cards ?? [] {
-			Self.expectFits(CardDetail(card: card, workspace: workspace, model: dashboard, configure: { _ in }, close: {}), "card \(card.id)")
+			Self.expectFits(CardDetail(card: card, workspace: workspace, model: dashboard, desk: CardDesk(workspace: workspace), edit: { _ in }, close: {}), "card \(card.id)")
 		}
 	}
 

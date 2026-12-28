@@ -1311,6 +1311,7 @@ fn a_bill_revert_brings_back_the_replaced_name_and_icon() {
 			paused: false,
 			display_name: None,
 			icon: Some("💵".to_owned()),
+			..Default::default()
 		},
 	);
 	let all = budget.suggestions(TODAY);
@@ -1339,6 +1340,36 @@ fn a_bill_revert_brings_back_the_replaced_name_and_icon() {
 			.icon
 			.as_deref(),
 		Some("💵")
+	);
+}
+
+#[test]
+fn a_bill_revert_keeps_a_picture_uploaded_since() {
+	let mut budget = bill_budget();
+	let pay = ScheduleId::new("pay");
+	schedule(&mut budget, "pay", Some("Paycheck"), "work", 310_000, None);
+	budget.data.schedule_meta.insert(
+		pay.clone(),
+		veritas_domain::ScheduleMeta {
+			icon: Some("💵".to_owned()),
+			..Default::default()
+		},
+	);
+	let rows = budget.apply(TODAY, &tick(&["bill:pay"])).unwrap();
+	budget.commit(&rows);
+	let meta = budget.data.schedule_meta.get_mut(&pay).unwrap();
+	(meta.icon, meta.image) = (None, Some(vec![1, 2, 3]));
+
+	let RevertPlan::Rows { rows, .. } = budget.revert(TODAY, "bill:pay", None, false) else {
+		panic!("a bill reverts in one step")
+	};
+	budget.commit(&rows);
+
+	let meta = &budget.data.schedule_meta[&pay];
+	assert_eq!(meta.image, Some(vec![1, 2, 3]));
+	assert_eq!(
+		meta.icon, None,
+		"an icon would show in place of the picture"
 	);
 }
 
@@ -1568,11 +1599,14 @@ fn mig_3_3_a_deleted_account_with_live_rows_counts_in_the_comparison() {
 fn mig_4_7_a_closed_goal_is_not_reverted_and_shows_as_closed() {
 	let mut budget = goal_budget();
 	budget.note("vacation", "#goal 1000");
+	assert!(!can_revert(&budget.data));
 	let rows = budget.apply(TODAY, &tick(&["goal:vacation"])).unwrap();
 	budget.commit(&rows);
+	assert!(can_revert(&budget.data));
 	for goal in budget.data.goals.values_mut() {
 		goal.status = veritas_domain::GoalStatus::Closed;
 	}
+	assert!(!can_revert(&budget.data));
 	assert!(budget.try_revert(TODAY, "goal:vacation").is_err());
 	let items = applied_items(&budget.data);
 	assert!(

@@ -28,6 +28,7 @@ use veritas_domain::{
 	ProposalDecision, ProposalId, ProposalSource, ReadOnlyReason, Row, ScheduleMeta,
 	ScheduleMetaRow, Tag, TagId, YearMonth,
 };
+use veritas_session::packets::{pins, set_pins, set_statement_packet};
 use veritas_session::{
 	DB_FILE, SNAPSHOTS_DIR, Session, SessionOptions, SnapshotReason, list_snapshots,
 };
@@ -165,6 +166,7 @@ fn household(data: &BudgetData) -> Vec<Row> {
 				paused: true,
 				display_name: Some("Rent (Maple St)".to_owned()),
 				icon: Some("🏠".to_owned()),
+				..ScheduleMeta::default()
 			},
 		}));
 	}
@@ -255,7 +257,14 @@ fn rewind(db: &Path, version: i64) {
 		"PRAGMA wal_checkpoint(TRUNCATE);
 		BEGIN;
 		{inbox}
+		DROP TABLE card_vault;
+		DROP TABLE card_secrets;
+		DROP TABLE card_moves;
+		DROP TABLE cards;
 		DROP TABLE asset_valuations;
+		DROP TABLE report_cards; DROP TABLE statement_packets; DROP TABLE budget_pins;
+		ALTER TABLE bills DROP COLUMN image;
+		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
 		CREATE TABLE tags_v1 (
 			id TEXT NOT NULL PRIMARY KEY,
@@ -330,7 +339,7 @@ fn digest(path: &Path) -> Vec<u8> {
 }
 
 #[test]
-fn a_version_1_household_moves_to_version_7_with_nothing_lost() {
+fn a_version_1_household_moves_to_the_latest_version_with_nothing_lost() {
 	let root = TempDir::new("migrate-household");
 	let dir = root.path().join("budget");
 	let before = version_1_household(&dir);
@@ -341,7 +350,7 @@ fn a_version_1_household_moves_to_version_7_with_nothing_lost() {
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
 	assert_eq!(session.read_only(), None);
-	assert_eq!(schema_version(&db), 7);
+	assert_eq!(schema_version(&db), 11);
 	let after = session.data().unwrap().clone();
 	assert_eq!(after.goals, before.goals, "goals");
 	assert_eq!(after.tags, before.tags, "tags, deleted ones included");
@@ -407,7 +416,7 @@ fn a_version_2_budget_keeps_its_inbox_through_the_phase_c_migrations() {
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
 	assert_eq!(session.read_only(), None);
-	assert_eq!(schema_version(&db), 7);
+	assert_eq!(schema_version(&db), 11);
 	let after = session.data().unwrap().clone();
 	assert_eq!(after.ai_proposals.len(), 1);
 	assert_eq!(
@@ -428,6 +437,56 @@ fn a_version_2_budget_keeps_its_inbox_through_the_phase_c_migrations() {
 		schema_version(&taken[0].path),
 		2,
 		"the snapshot is the schema 2 file"
+	);
+}
+
+#[test]
+fn a_snapshot_from_before_packets_and_pins_leaves_the_budgets_own() {
+	let root = TempDir::new("restore-packets");
+	let dir = root.path().join("budget");
+	older_household(&dir, 2);
+	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	let id = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
+	let older = id(&version_changes(&dir)[0].path);
+	let write = |session: &mut NativeSession, text: &str, pins: &[&str]| {
+		let pins: Vec<String> = pins.iter().map(|pin| (*pin).to_owned()).collect();
+		session
+			.perform(&|data: &BudgetData| {
+				let mut rows = set_statement_packet(data, 2031, Some(text));
+				rows.extend(set_pins(data, &pins));
+				Ok(rows)
+			})
+			.unwrap();
+	};
+	let kept = |session: &NativeSession| {
+		let data = session.data().unwrap();
+		(data.statement_packets.clone(), pins(data))
+	};
+	write(&mut session, "First words", &["goal:g", "report:netProfit"]);
+	let first = kept(&session);
+
+	let goals = session.data().unwrap().goals.clone();
+	session.restore(&older).unwrap();
+	assert_eq!(kept(&session), first);
+	assert_eq!(session.data().unwrap().goals, goals);
+	assert!(!session.can_undo());
+	session.reload().unwrap();
+	assert_eq!(kept(&session), first, "on disk too");
+
+	write(&mut session, "Later words", &["goal:h"]);
+	let newer = session
+		.snapshots()
+		.unwrap()
+		.into_iter()
+		.find(|snapshot| snapshot.reason == SnapshotReason::Restore)
+		.unwrap();
+	assert!(WorkingCopy::holds_packets_and_pins(&newer.path).unwrap());
+	session.restore(&id(&newer.path)).unwrap();
+	assert_eq!(
+		kept(&session),
+		first,
+		"a snapshot that holds them brings back its own"
 	);
 }
 
@@ -453,7 +512,7 @@ fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 			.collect()
 	};
 	let first = migrations();
-	assert_eq!(first, [1, 2, 3, 4, 5, 6, 7]);
+	assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
@@ -478,7 +537,7 @@ fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 		})
 		.unwrap();
 	session.restore(&name).unwrap();
-	assert_eq!(schema_version(&db), 7);
+	assert_eq!(schema_version(&db), 11);
 	assert!(
 		session.data().unwrap() == &before,
 		"the restored budget is the one before the move"
@@ -642,11 +701,11 @@ fn kill_and_check(
 			(1, 0),
 			"{label}: a schema 1 file is all schema 1"
 		),
-		7 => {
+		11 => {
 			assert_eq!(
 				(tables("account_meta"), tables("asset_valuations")),
 				(0, 1),
-				"{label}: a schema 7 file is all schema 7"
+				"{label}: a schema 11 file is all schema 11"
 			);
 			assert_eq!(
 				version_changes(dir).len(),
@@ -672,7 +731,7 @@ fn kill_and_check(
 		session.data().unwrap() == before,
 		"{label}: the budget reopens as it was"
 	);
-	assert_eq!(schema_version(&db), 7);
+	assert_eq!(schema_version(&db), 11);
 	drop(session);
 	std::fs::remove_dir_all(dir).unwrap();
 	(version, took)

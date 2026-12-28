@@ -30,6 +30,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	@Guarded private(set) var commands: [Command] = []
 	/// MIG-1.1: whether the core would say the upgrade offer is due.
 	@Guarded var offerDue = false
+	@Guarded var actualEdits: [ActualEdit] = []
 	@Guarded var ynabPairs: [CsvTransferPair] = []
 	/// Holds the workspace after the budget is open and before whoever asked for it has taken it.
 	@Guarded var maintainGate: ImportGate?
@@ -148,7 +149,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 			await gate.wait()
 		}
 	}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 }
@@ -161,12 +162,19 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	/// What the core says about a budget the YNAB import just made.
 	@Guarded var ynabOfferDue = false
 	@Guarded var ynabPairs: [CsvTransferPair] = []
+	/// What Actual changed in the next file imported, and whether the core offers the upgrade for it.
+	@Guarded var importedEdits: [ActualEdit] = []
+	@Guarded var importedOfferDue = false
 	@Guarded private(set) var trashed: [URL] = []
+	@Guarded var trashError: FfiError?
 	@Guarded var session = OnboardingSession()
 	@Guarded var stored: [StoredBudget] = []
 	@Guarded var removalError: FfiError?
 	@Guarded private(set) var removed: [String] = []
 	@Guarded var importError: FfiError?
+	/// Fails the import once `importGate` opens.
+	@Guarded var importErrorAfterGate: FfiError?
+	@Guarded var openError: FfiError?
 	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
 	@Guarded var importGate: ImportGate?
 	/// Handed to the next budget this library opens, so a test can act while it is open but not yet taken.
@@ -178,7 +186,10 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)
 	}
 
-	func open(document: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession {
+		if let openError { throw openError }
+		return session
+	}
 
 	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		if let importError { throw importError }
@@ -186,8 +197,11 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 			importGate = nil
 			await gate.wait()
 		}
+		if let importErrorAfterGate { throw importErrorAfterGate }
 		imported.append(zip)
 		session = OnboardingSession(name: "Imported")
+		session.actualEdits = importedEdits
+		session.offerDue = importedOfferDue
 		session.maintainGate = openedGate
 		openedGate = nil
 		return session
@@ -219,14 +233,16 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func storedBudgets() async -> [StoredBudget] { stored }
 
-	func removeFromThisMac(id: String) async throws {
+	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws {
 		if let removalError { throw removalError }
 		removed.append(id)
 		stored.removeAll { $0.id == id }
 	}
 
-	func trashBudget(document: URL) async throws {
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
+		if let trashError { throw trashError }
 		trashed.append(document)
+		settings.forget(document)
 	}
 }
 

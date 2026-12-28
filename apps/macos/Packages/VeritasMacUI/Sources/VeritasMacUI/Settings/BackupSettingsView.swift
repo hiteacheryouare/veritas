@@ -23,6 +23,11 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 				}
 			}
 			.settingsTarget("backups.now")
+			Text(BackupWords.contents)
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityIdentifier("settings.backupContents")
 			budgetsOnThisMac
 				.padding(.top, Spacing.s4)
 			SectionTitle("Snapshots")

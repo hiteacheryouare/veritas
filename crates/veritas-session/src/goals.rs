@@ -3,14 +3,16 @@
 //! the rows each goal command writes.
 
 use veritas_domain::{
-	BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, Goal, GoalId, GoalStatus, Money,
-	Row, YearMonth, is_goal_icon,
+	BudgetData, Category, CategoryGroupId, CategoryId, CivilDate, CoreError, Goal, GoalId,
+	GoalStatus, Money, Row, YearMonth, is_goal_icon,
 };
 use veritas_engine::goals::{self as engine, Suggestion};
-use veritas_engine::{BudgetEditor, BudgetWrites, Envelope, EnvelopeSheet};
+use veritas_engine::split::{self, SplitRow};
+use veritas_engine::{BudgetEditor, Envelope, EnvelopeSheet};
 use veritas_reports::Classification;
 
 use crate::categories;
+use crate::closing::{extend, later_budget, later_writes};
 use crate::writes::{applied, rows};
 
 pub const GOALS_GROUP: &str = "Goals";
@@ -68,18 +70,6 @@ pub struct GoalView {
 	pub new_activity: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ClosePreview {
-	/// What the close moves out of the goal this month; negative when the goal
-	/// is overspent and the destination covers it (DEBT-8.3).
-	pub leftover: Money,
-	/// Budget already in later months, which "Also move those" moves too.
-	pub later_budget: Vec<(YearMonth, Money)>,
-	/// The destination's available this month after the release, or To
-	/// Budget's. Negative is the "will be $X over" warning (GOAL-3, GOAL-8).
-	pub destination_after: Money,
-}
-
 /// Every goal whose category still exists, in budget order.
 pub fn goals(
 	data: &BudgetData,
@@ -87,14 +77,23 @@ pub fn goals(
 	classification: &Classification,
 ) -> Result<Vec<GoalView>, CoreError> {
 	let month = sheet.today().year_month();
+	let live: Vec<(&Goal, &Category)> = data
+		.goals
+		.values()
+		.filter_map(|goal| {
+			let category = data.categories.get(&goal.category)?;
+			(!category.tombstone).then_some((goal, category))
+		})
+		.collect();
+	let spending = veritas_forecast::spending_to_date(
+		classification,
+		live.iter().map(|(goal, _)| &goal.category),
+		sheet.today(),
+	)?;
 	let mut views = Vec::new();
-	for goal in data.goals.values() {
-		let Some(category) = data.categories.get(&goal.category).filter(|c| !c.tombstone) else {
-			continue;
-		};
+	for (goal, category) in live {
 		let available = available(sheet, &goal.category, month);
-		let spent =
-			veritas_forecast::spending_to_date(classification, &goal.category, sheet.today())?;
+		let spent = spending.get(&goal.category).copied().unwrap_or(Money::ZERO);
 		let state = match goal.status {
 			GoalStatus::Active => GoalState::Active,
 			GoalStatus::Reached if available < goal.target => GoalState::ReachedSpent,
@@ -173,31 +172,6 @@ fn pace(
 	})
 }
 
-pub fn close_preview(
-	data: &BudgetData,
-	sheet: &EnvelopeSheet,
-	id: &GoalId,
-	release_to: &Envelope,
-) -> Result<ClosePreview, CoreError> {
-	let goal = open_goal(data, id)?;
-	let month = sheet.today().year_month();
-	let leftover = available(sheet, &goal.category, month);
-	let before = match release_to {
-		Envelope::Category(destination) => {
-			live_category(data, destination)?;
-			available(sheet, destination, month)
-		}
-		Envelope::ToBudget => sheet
-			.summary(month)
-			.map_or(Money::ZERO, |summary| summary.to_budget),
-	};
-	Ok(ClosePreview {
-		leftover,
-		later_budget: later_budget(data, sheet, &goal.category, month),
-		destination_after: before.checked_add(leftover)?,
-	})
-}
-
 /// A goal starts as a new envelope at the top of the Goals group, which is
 /// created if the budget has none (DEBT-8 Definitions).
 pub struct NewGoal<'a> {
@@ -256,34 +230,27 @@ pub fn create_goal(
 	Ok((planned, id))
 }
 
-/// DEBT-8.3: releases this month's leftover to `release_to`, closes and hides
-/// the goal. With `also_move_later`, budget in later months moves to the same
-/// place (D66, GOAL-10).
+/// DEBT-8.3: shares out this month's leftover as TB-13 does, then closes and
+/// hides the goal. `later_place` takes the budget in later months (GOAL-10).
 pub fn close_goal(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
 	id: &GoalId,
-	release_to: &Envelope,
-	also_move_later: bool,
+	seen: Money,
+	split: &[SplitRow],
+	later_place: Option<&Envelope>,
 ) -> Result<Vec<Row>, CoreError> {
 	let goal = open_goal(data, id)?;
-	if let Envelope::Category(destination) = release_to {
-		live_category(data, destination)?;
-	}
+	split::check_shareable(data, &goal.category)?;
 	let month = sheet.today().year_month();
-	let editor = editor(data, sheet);
-	let closing = engine::close(&editor, sheet, goal, month, release_to)?;
+	split::check_seen(seen, available(sheet, &goal.category, month))?;
+	let closing = engine::close(&BudgetEditor::new(data, sheet), sheet, goal, month, split)?;
 	let mut writes = closing.writes;
-	if also_move_later {
-		// One move per later month, each with its movement note (GOAL-7,
-		// GOAL-10). A negative amount moves the other way.
-		for (later, amount) in later_budget(data, sheet, &goal.category, month) {
-			extend(
-				&mut writes,
-				editor.move_budget(later, amount, &goal.category, release_to)?,
-			);
-		}
-	}
+	let later = later_budget(data, sheet, &goal.category, month);
+	extend(
+		&mut writes,
+		later_writes(data, sheet, &goal.category, &later, later_place)?,
+	);
 	let mut planned = rows(data, &writes);
 	planned.push(Row::Goal(closing.goal));
 	planned.extend(categories::set_category_hidden(data, &closing.hide, true)?);
@@ -447,26 +414,6 @@ fn open_goal<'a>(data: &'a BudgetData, id: &GoalId) -> Result<&'a Goal, CoreErro
 	Ok(goal)
 }
 
-fn live_category(data: &BudgetData, id: &CategoryId) -> Result<(), CoreError> {
-	match data.categories.get(id) {
-		Some(category) if !category.tombstone => Ok(()),
-		_ => Err(CoreError::NotFound {
-			entity: "category",
-			id: id.to_string(),
-		}),
-	}
-}
-
-fn editor<'a>(data: &'a BudgetData, sheet: &'a EnvelopeSheet) -> BudgetEditor<'a> {
-	BudgetEditor::new(data, sheet)
-}
-
-fn extend(writes: &mut BudgetWrites, more: BudgetWrites) {
-	writes.cells.extend(more.cells);
-	writes.holds.extend(more.holds);
-	writes.notes.extend(more.notes);
-}
-
 fn available(sheet: &EnvelopeSheet, category: &CategoryId, month: YearMonth) -> Money {
 	sheet
 		.category(month, category)
@@ -484,24 +431,6 @@ fn progress_percent(state: GoalState, available: Money, target: Money) -> u8 {
 		return 0;
 	}
 	u8::try_from((available * 100 / target).min(99)).unwrap_or(99)
-}
-
-/// Non-zero budget amounts in the months after `after` that the sheet covers.
-fn later_budget(
-	data: &BudgetData,
-	sheet: &EnvelopeSheet,
-	category: &CategoryId,
-	after: YearMonth,
-) -> Vec<(YearMonth, Money)> {
-	sheet
-		.months()
-		.iter()
-		.filter(|month| **month > after)
-		.filter_map(|month| {
-			let amount = data.budget_cells.get(&(*month, category.clone()))?.budgeted;
-			(amount != Money::ZERO).then_some((*month, amount))
-		})
-		.collect()
 }
 
 /// GOAL-6 (D72). The close left the envelope at zero, so (A) a balance in

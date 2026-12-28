@@ -111,9 +111,7 @@ struct AccountIdentitySheet: View {
 
 	private var logos: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			TextField("Search banks", text: $model.query)
-				.veritasField()
-				.accessibilityIdentifier("identity.logo.search")
+			SearchField("Search banks", text: $model.query, identifier: "identity.logo.search")
 			ScrollView {
 				if model.logos.isEmpty {
 					Text("No bank matches \u{201C}\(model.query)\u{201D}.")

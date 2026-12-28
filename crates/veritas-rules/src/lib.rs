@@ -9,6 +9,7 @@ mod existing;
 mod js;
 mod jsontext;
 mod jsregex;
+mod linked;
 mod posting;
 mod recur;
 mod rule;
@@ -25,8 +26,9 @@ pub use bill::{
 	scheduled_amount,
 };
 pub use bills_page::{
-	AmountRange, Direction, MonthPayment, amount_range, auto_posting, direction, month_payments,
-	unpaid_dates,
+	AccountProblem, AmountRange, Direction, MonthPayment, Route, account_problem, amount_range,
+	auto_posting, direction, has_linked, last_linked, month_payments, only_received,
+	other_account_problem, paused_dates, posted_only_by_actual, schedule_route, unpaid_dates,
 };
 pub use choices::{Choices, ConditionChoice, ValueKind, choices, condition_value};
 pub use condition::{
@@ -35,10 +37,11 @@ pub use condition::{
 };
 pub use existing::{RuleActions, matching};
 pub use jsregex::{JsPattern, Unreadable};
+pub use linked::LinkedRows;
 pub use posting::{
 	LeftBill, LeftBy, NextDateWrite, Posting, SchedulePlan, ScheduleWrite, advance_schedules,
 	bill_dates, bill_status, can_skip, complete, counts_as_paid, has_run_out, is_one_time,
-	last_paid, pay, paying_now_ends, post_now, post_today_pays, restart, schedule_parts, skip,
+	last_paid, pay, post_now, restart, schedule_parts, skip,
 };
 pub use recur::{Frequency, RecurError, Recurrence, WeekendSolveMode};
 pub use rule::{Item, ParsedRule, RuleSupport};

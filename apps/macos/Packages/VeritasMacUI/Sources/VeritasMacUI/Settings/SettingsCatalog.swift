@@ -9,7 +9,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 	case nudges
 	case backups
 	case importExport
-	case assistant
+	case magicMoney
 
 	var id: String { rawValue }
 
@@ -22,7 +22,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "party.popper"
 		case .backups: "externaldrive"
 		case .importExport: "arrow.left.arrow.right"
-		case .assistant: MagicMoneyWords.symbol
+		case .magicMoney: MagicMoneyWords.symbol
 		}
 	}
 
@@ -35,13 +35,8 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "Celebrations & nudges"
 		case .backups: "Backups"
 		case .importExport: "Import & export"
-		case .assistant: MagicMoneyWords.title
+		case .magicMoney: MagicMoneyWords.title
 		}
-	}
-
-	/// On a Mac with no assistant of its own, the assistant group is only about other AI apps.
-	func summary(hasAssistant: Bool) -> String {
-		self == .assistant && !hasAssistant ? "Let other AI apps on this Mac read this budget." : summary
 	}
 
 	var summary: String {
@@ -53,7 +48,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule, snapshots, and the budgets this Mac keeps a copy of."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
-		case .assistant: "Let Mo Nee answer questions about your budget, and let AI apps on this Mac read it."
+		case .magicMoney: "Whether AI apps on this Mac can read this budget."
 		}
 	}
 }
@@ -106,7 +101,11 @@ enum SettingsCatalog {
 		SettingsEntry(group: .importExport, title: "Export as JSON", keywords: "save data developer machine readable", target: "importExport.exportJson"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
 		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
-		SettingsEntry(group: .appearance, title: AppIconWords.title, keywords: "dock icon logo coin penny copper nickel dime quarter half golden dollar pixel ledger night deposit receipt envelope", target: "appearance.appIcon"),
+		SettingsEntry(group: .appearance, title: AppIconWords.title, keywords: "dock icon logo", target: "appearance.appIcon"),
+		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.veritas), keywords: "app dock icon logo standard default match accent", target: AppIconCategory.veritas.settingsTarget),
+		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.pictures), keywords: "app dock icon pixel ledger night deposit receipt envelope", target: AppIconCategory.pictures.settingsTarget),
+		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.coins), keywords: "app dock icon coin penny copper nickel dime quarter half golden dollar", target: AppIconCategory.coins.settingsTarget),
+		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.bankNotes), keywords: "app dock icon bank note banknote bill cash money uv dollar euro pound sterling yen rupee franc swiss australian us kingfisher bird river ship wave swan wattle dandelion torch quill eagle blossom fort arch", target: AppIconCategory.bankNotes.settingsTarget),
 		SettingsEntry(group: .appearance, title: SeasonalWords.masterTitle, keywords: "seasonal holiday snow cap december christmas winter new year fireworks thanksgiving autumn fall leaves halloween pumpkin birthday anniversary decoration", target: "appearance.seasonal"),
 		SettingsEntry(group: .appearance, title: SeasonalWords.pretendTitle, keywords: "advanced pretend date day seasonal preview test december halloween thanksgiving new year birthday", target: "appearance.pretend"),
 		SettingsEntry(group: .sidebar, title: "Sidebar sections", keywords: "hide show order reorder move rearrange navigation", target: "sidebar.sections"),
@@ -128,12 +127,11 @@ enum SettingsCatalog {
 		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party celebration", target: "budget.celebrate"),
 		SettingsEntry(group: .nudges, title: Celebrations.monthCoveredTitle, keywords: "glow drain bar overspent covered month celebration animation", target: "nudges.monthCovered"),
 		SettingsEntry(group: .nudges, title: Celebrations.goalReachedTitle, keywords: "goal reached target ring check burst confetti celebration animation", target: "nudges.goalReached"),
-		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills due soon upcoming notification banner reminder nudge", target: "nudges.bills"),
+		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills payments scheduled transactions due soon upcoming missed notification banner reminder nudge", target: "nudges.bills"),
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
 		SettingsEntry(group: .nudges, title: "Reset All Hints", keywords: "tour coach marks tips first time show again onboarding", target: "nudges.hints"),
-		SettingsEntry(group: .assistant, title: "Let Mo Nee answer questions about your budget", keywords: "mo nee magic money assistant chat ai llm model on off enable", target: "assistant.toggle"),
-		SettingsEntry(group: .assistant, title: "Let AI apps on this Mac read this budget", keywords: "magic money other ai apps claude chatgpt mcp share access connect read", target: "assistant.bridge")
+		SettingsEntry(group: .magicMoney, title: MagicMoneyWords.accessToggle, keywords: "magic money ai assistant apps claude chatgpt mcp share access connect read", target: "magicMoney.access")
 	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }
 
 	/// Every word of the query has to start a word in an entry's title, keywords or group.

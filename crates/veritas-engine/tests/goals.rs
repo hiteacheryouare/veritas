@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use veritas_domain::{CoreError, Goal, GoalId, GoalStatus, Money};
 use veritas_engine::goals::{self, Suggestion};
-use veritas_engine::{BudgetEditor, Envelope};
+use veritas_engine::{BudgetEditor, Envelope, SplitRow};
 
 const M: &str = "2026-11";
 
@@ -165,10 +165,20 @@ fn a_second_reach_keeps_the_first_reached_month() {
 	);
 }
 
+fn one_row(place: Envelope, leftover: Money) -> Vec<SplitRow> {
+	let amount = cents(leftover.minor().abs());
+	if amount == Money::ZERO {
+		return Vec::new();
+	}
+	vec![SplitRow { place, amount }]
+}
+
 fn close(budget: &mut Budget, goal: &Goal, release_to: Envelope) -> goals::GoalClosing {
 	let sheet = budget.sheet(TODAY);
 	let editor = BudgetEditor::new(&budget.0, &sheet);
-	let closing = goals::close(&editor, &sheet, goal, ym(M), &release_to).unwrap();
+	let leftover = sheet.category(ym(M), &goal.category).unwrap().balance;
+	let rows = one_row(release_to, leftover);
+	let closing = goals::close(&editor, &sheet, goal, ym(M), &rows).unwrap();
 	closing.writes.apply_to(&mut budget.0);
 	closing
 }
@@ -286,9 +296,9 @@ fn closing_twice_or_into_the_goal_itself_is_refused() {
 	let editor = BudgetEditor::new(&budget.0, &sheet);
 	let mut closed = goal(1, None);
 	closed.status = GoalStatus::Closed;
-	let into_itself = Envelope::Category(cat("laptop"));
+	let into_itself = one_row(Envelope::Category(cat("laptop")), cents(1));
 	assert!(matches!(
-		goals::close(&editor, &sheet, &closed, ym(M), &Envelope::ToBudget),
+		goals::close(&editor, &sheet, &closed, ym(M), &[]),
 		Err(CoreError::Invalid(_))
 	));
 	assert!(matches!(

@@ -406,6 +406,7 @@ fn open_in_veritas(zip: &Path, scratch: &Path, today: &str) -> Checked<(Arc<Sess
 	let session = block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join("session")),
+		today.to_owned(),
 		CancelToken::new(),
 	))
 	.map_err(|_| Stopped(CHECK))?;
@@ -413,8 +414,12 @@ fn open_in_veritas(zip: &Path, scratch: &Path, today: &str) -> Checked<(Arc<Sess
 		.budget_month(month(today)?, today.to_owned())
 		.map_err(|_| Stopped(CHECK))?;
 	let exported = scratch.join("session.zip");
-	block_on(session.export_actual_zip(text(&exported), CancelToken::new()))
-		.map_err(|_| Stopped(CHECK))?;
+	block_on(session.export_actual_zip(
+		text(&exported),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.map_err(|_| Stopped(CHECK))?;
 	Ok((session, exported))
 }
 
@@ -555,7 +560,7 @@ fn widgets(
 ) -> Checked<bool> {
 	const CHECK: &str = "widgets";
 	let today = &oracle.today;
-	let pages = block_on(session.dashboards(today.clone(), CancelToken::new()))
+	let pages = block_on(session.dashboards(today.clone(), 1, CancelToken::new()))
 		.map_err(|_| Stopped(CHECK))?;
 	let metas: std::collections::BTreeMap<String, Value> = dump["tables"]["dashboard"]["rows"]
 		.as_array()

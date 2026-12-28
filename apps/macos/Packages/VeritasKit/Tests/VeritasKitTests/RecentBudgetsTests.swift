@@ -19,6 +19,13 @@ struct RecentBudgetsTests {
 		#expect(recents.entries.first?.place == "budgets", "the folder the file is in")
 	}
 
+	@Test func aMovedBudgetThatFellOffTheListIsStillHeld() {
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		recents.hold(Self.document("a"))
+		recents.moved(from: Self.document("a"), to: Self.document("b"), name: "Household")
+		#expect(recents.isHeld(Self.document("b")) && !recents.isHeld(Self.document("a")))
+	}
+
 	@Test func itKeepsTheTenMostRecent() {
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
 		for index in 1...12 {
@@ -305,11 +312,11 @@ struct RecentBudgetsTests {
 		let model = WorkspaceModel(library: SwitchingLibrary(), localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
 		model.askToDelete(name: "a", document: Self.document("a"))
 		await model.confirmDeletion(model.pendingDeletion!)
-		#expect(settings.statementPacket(for: Self.document("a"), year: 2025) == nil)
-		#expect(settings.statementPacket(for: Self.document("a"), year: 2026) == nil)
+		#expect(settings.statementPackets(for: Self.document("a"))[2025] == nil)
+		#expect(settings.statementPackets(for: Self.document("a"))[2026] == nil)
 		#expect(settings.collapsedGroups(for: Self.document("a")).isEmpty)
 		#expect(settings.pins(for: Self.document("a")).isEmpty)
-		#expect(settings.statementPacket(for: Self.document("b"), year: 2026) == packet)
+		#expect(settings.statementPackets(for: Self.document("b"))[2026] == packet)
 		#expect(settings.collapsedGroups(for: Self.document("b")) == ["housing"])
 		#expect(settings.pins(for: Self.document("b")).count == 1)
 	}
@@ -406,12 +413,55 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var trashed: [URL] = []
 	@Guarded var opensReadOnly: ReadOnlyKind?
 	@Guarded var opensWithUndo = false
+	/// What each budget's file holds, by name.
+	@Guarded var kept: [String: PacketsAndPins] = [:]
+	@Guarded var refusesPacketsAndPins = false
+	/// The open session says once that its file changed elsewhere.
+	@Guarded var changedElsewhere = false
+	/// Holds the next maintenance until `releaseMaintain`: the end of an open, with the window already usable.
+	@Guarded var holdsMaintain = false
+	@Guarded private(set) var isHoldingMaintain = false
+	@Guarded private var heldMaintain: CheckedContinuation<Void, Never>?
+
+	func maintaining() async {
+		guard holdsMaintain else { return }
+		holdsMaintain = false
+		await withCheckedContinuation { heldMaintain = $0; isHoldingMaintain = true }
+	}
+
+	func releaseMaintain() {
+		heldMaintain?.resume()
+		heldMaintain = nil
+	}
+
+	/// Holds the next write until `releaseWrite`, as a slow disk would.
+	@Guarded var holdsWrite = false
+	@Guarded private(set) var isHoldingWrite = false
+	@Guarded private var heldWrite: CheckedContinuation<Void, Never>?
+
+	func writing() async {
+		guard holdsWrite else { return await Task.yield() }
+		holdsWrite = false
+		await withCheckedContinuation { heldWrite = $0; isHoldingWrite = true }
+	}
+
+	func releaseWrite() {
+		isHoldingWrite = false
+		heldWrite?.resume()
+		heldWrite = nil
+	}
+	@Guarded var conflict: DocumentConflict?
+	/// The step Undo takes back, and what taking it back does.
+	@Guarded var undoName: String?
+	@Guarded var undoing: (@Sendable (SwitchingSession) throws -> Void)?
+	@Guarded var commands: [Command] = []
 	@Guarded private(set) var sessions: [SwitchingSession] = []
 	@Guarded var trashFails = false
 
-	func trashBudget(document: URL) async throws {
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
 		if trashFails { throw FfiError.Io(message: "Can't move it to the Trash.") }
 		trashed.append(document)
+		settings.forget(document)
 	}
 
 	@Guarded var missing: Set<URL> = []
@@ -452,6 +502,7 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 		let name = DocumentNames.name(of: document)
 		log.append("open \(name)")
 		let session = SwitchingSession(name: name, directory: document, readOnly: opensReadOnly, canStep: opensWithUndo) { [weak self] in await self?.closed(name) }
+		session.library = self
 		sessions.append(session)
 		return session
 	}
@@ -464,8 +515,9 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 
 final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	let name: String
-	let directory: URL
+	@Guarded var directory: URL
 	let closed: () async -> Void
+	@Guarded private var isClosed = false
 	let canExport = true
 
 	let readOnly: ReadOnlyKind?
@@ -481,15 +533,51 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: name, document: directory, readOnly: readOnly, canUndo: canStep, canRedo: canStep, accountGroups: [])
+		let reloadNeeded = library?.changedElsewhere == true
+		if reloadNeeded { library?.changedElsewhere = false }
+		return BudgetOverview(name: name, document: directory, readOnly: readOnly, conflict: library?.conflict, reloadNeeded: reloadNeeded, canUndo: canStep, canRedo: canStep, undoName: library?.undoName, accountGroups: [])
+	}
+
+	weak var library: SwitchingLibrary?
+
+	func packetsAndPins() async throws -> PacketsAndPins { library?.kept[name] ?? PacketsAndPins() }
+
+	func perform(_ command: Command) async throws {
+		guard let library else { return }
+		await library.writing()
+		if isClosed { throw FfiError.Io(message: "The budget is closed.") }
+		if library.refusesPacketsAndPins { throw FfiError.Storage(message: "The disk is full.") }
+		library.commands.append(command)
+		var kept = library.kept[name] ?? PacketsAndPins()
+		switch command {
+		case .setPins(let pins):
+			let read = PacketsAndPins(packets: [], pins: pins)
+			(kept.pins, kept.otherPins) = (read.pins, read.otherPins)
+		case .setStatementPacket(let year, let content, _):
+			kept.packets[Int(year)] = content.flatMap(StatementPacket.init(text:))
+		case .moveIntoFile(let packets, let pins):
+			let moved = PacketsAndPins(packets: packets, pins: pins)
+			kept.packets.merge(moved.packets) { $1 }
+			kept.pins = moved.pins
+		default: break
+		}
+		library.kept[name] = kept
 	}
 
 	func undo() async throws {}
 	func redo() async throws {}
-	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func undoStep() async throws -> String? {
+		let name = library?.undoName
+		try library?.undoing?(self)
+		return name
+	}
+	func maintain() async throws { await library?.maintaining() }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws { self.changed = changed }
-	func close() async { await closed() }
+	func close() async {
+		isClosed = true
+		await closed()
+	}
 
 	/// A change made outside this window, as another process's write would announce.
 	func announceChange() { changed?() }

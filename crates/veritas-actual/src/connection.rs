@@ -46,7 +46,7 @@ impl Store {
 	pub fn open(db_path: &Path, access: Access) -> Result<Store, CoreError> {
 		let conn = match access {
 			Access::ReadWrite => {
-				let conn = Connection::open_with_flags(
+				let conn = veritas_store::open_database(
 					db_path,
 					OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 				)
@@ -130,6 +130,10 @@ impl Store {
 		audit_connection(&self.conn)
 	}
 
+	pub(crate) fn connection(&mut self) -> &mut Connection {
+		&mut self.conn
+	}
+
 	pub fn migration_ids(&self) -> Result<Vec<i64>, CoreError> {
 		migration_ids(&self.conn)
 	}
@@ -161,13 +165,33 @@ impl Store {
 /// inspecting an import before Veritas adopts it. If a writer died mid-change,
 /// reads fail until [`recover_after_crash`] replays what it left.
 pub fn open_read_only(db_path: &Path) -> Result<Connection, CoreError> {
-	let conn = Connection::open_with_flags(
+	let conn = veritas_store::open_database(
 		db_path,
 		OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)
 	.map_err(storage)?;
 	conn.busy_timeout(BUSY_TIMEOUT).map_err(storage)?;
 	Ok(conn)
+}
+
+/// WAL-6.3a: a picture of a gift or transit card can show its number.
+/// `secure_delete` keeps its bytes from staying in the file's free pages.
+fn leave_out_pictures(copy: &Connection) -> Result<(), CoreError> {
+	let has_cards: bool = copy
+		.query_row(
+			"SELECT EXISTS (SELECT 1 FROM pragma_table_info('veritas_card') WHERE name = 'picture')",
+			[],
+			|row| row.get(0),
+		)
+		.map_err(storage)?;
+	if has_cards {
+		copy.execute_batch(
+			"PRAGMA secure_delete = ON;
+			UPDATE veritas_card SET picture = NULL WHERE kind NOT IN ('credit', 'debit') AND picture IS NOT NULL;",
+		)
+		.map_err(storage)?;
+	}
+	Ok(())
 }
 
 /// Writes a standalone copy of the budget at `db` for an Actual export, the
@@ -190,7 +214,7 @@ pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), 
 				.map_err(storage)?;
 		}
 	}
-	let copy = Connection::open_with_flags(
+	let copy = veritas_store::open_database(
 		to,
 		OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)
@@ -208,6 +232,7 @@ pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), 
 				.map_err(storage)?;
 		}
 	}
+	leave_out_pictures(&copy)?;
 	let mode: String = copy
 		.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))
 		.map_err(storage)?;
@@ -225,7 +250,7 @@ pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), 
 /// and every row stay as they were. Call it only while holding the budget's
 /// writer lock, so no live writer's work is mistaken for a dead one's.
 pub fn recover_after_crash(db_path: &Path) -> Result<(), CoreError> {
-	let conn = Connection::open_with_flags(
+	let conn = veritas_store::open_database(
 		db_path,
 		OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)

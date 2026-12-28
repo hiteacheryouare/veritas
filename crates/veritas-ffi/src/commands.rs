@@ -1,13 +1,12 @@
-use veritas_domain::{
-	Account, AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, GoalId,
-	Note, Row,
-};
 use veritas_domain::{AccountGroupId, PayeeId, ScheduleId, TransactionId};
+use veritas_domain::{
+	AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, GoalId, Note, Row,
+};
 use veritas_domain::{ScenarioEventId, ScenarioId};
 use veritas_rules::RuleBook;
 use veritas_session::{
-	SnapshotReason, accounts, bills, categories, forecast, goals, identity, payees, scenarios,
-	transactions, writes,
+	SnapshotReason, accounts, bills, categories, goals, identity, payees, scenarios, transactions,
+	writes,
 };
 
 use crate::forecast::{ScenarioChange, core_change};
@@ -18,11 +17,13 @@ use crate::records::{NewAccount, NumberStyle};
 
 use veritas_engine::EnvelopeSheet;
 
-use crate::Month;
-use crate::budget::{civil_date, edit, envelope, money};
+use crate::budget::{civil_date, edit, envelope, money, year_month};
+use crate::closing::{self, BudgetPlace, SplitRow};
 use crate::custom_reports::{self, CustomReportSettings};
 use crate::dashboards::{self, WidgetConfig};
 use crate::rules::{self, RuleDraft, RuleSource};
+use crate::wallet::WalletCommand;
+use crate::{Month, StatementPacketText};
 use veritas_reports as reports;
 
 /// A user action. Each one is a single transaction and a single undo step.
@@ -54,6 +55,13 @@ pub enum Command {
 		category_id: String,
 		from_category_id: Option<String>,
 		amount: Option<i64>,
+	},
+	/// Moves each row's budget into an envelope overspent in `month`, which
+	/// ends at zero (TB-14). The rows must add up to the shortfall.
+	CoverFromSeveral {
+		month: Month,
+		category_id: String,
+		rows: Vec<SplitRow>,
 	},
 	/// Holds part of To Budget for next month, clamped as Actual clamps it.
 	HoldForNextMonth {
@@ -127,6 +135,17 @@ pub enum Command {
 	ArchiveCategory {
 		category_id: String,
 	},
+	/// Shares out this month's available among `rows`, or covers a shortfall
+	/// from them, then archives the envelope (TB-13). The rows must add up to
+	/// it, and are empty at zero. `balance` is the available they were chosen
+	/// for; one that has moved since is `Invalid`. `move_later_to` takes the
+	/// budget in later months, which stays when it is `None`.
+	CloseEnvelope {
+		category_id: String,
+		balance: i64,
+		rows: Vec<SplitRow>,
+		move_later_to: Option<BudgetPlace>,
+	},
 	/// Deletes a category with no history (`Session.categoryHistory` is empty).
 	/// One with history answers `Invalid`.
 	DeleteCategory {
@@ -166,13 +185,13 @@ pub enum Command {
 		icon: Option<String>,
 		color: Option<String>,
 	},
-	/// Releases this month's leftover to `release_to_category_id`, or To
-	/// Budget when `None`, then closes and hides the goal. `also_move_later`
-	/// moves budget in later months to the same place (DEBT-8.3, GOAL-10).
+	/// `CloseEnvelope` for a goal's envelope, which also closes the goal
+	/// (DEBT-8.3, GOAL-10).
 	CloseGoal {
 		goal_id: String,
-		release_to_category_id: Option<String>,
-		also_move_later: bool,
+		balance: i64,
+		rows: Vec<SplitRow>,
+		move_later_to: Option<BudgetPlace>,
 	},
 	/// Shown again, and `reached` if the envelope holds the target this
 	/// month, else `active`. `reachedMonth` is kept (DEBT-8.2).
@@ -342,6 +361,14 @@ pub enum Command {
 		transaction_id: Option<String>,
 		transaction: crate::accounts::TransactionDraft,
 	},
+	/// v80, RC-4.2: the payment gets the envelope and nothing else changes: its
+	/// other side, the other account and the rules stay as they are. One undo
+	/// step with whatever `envelope` does first. `Invalid` for a split, an
+	/// off-budget row and a transfer between two budget accounts.
+	FileTransaction {
+		transaction_id: String,
+		envelope: EnvelopeChange,
+	},
 	/// v12. CLS-4.1: shows the hidden or archived category of `kind` that
 	/// `kindTarget` offered and the user confirmed, clearing its archive
 	/// date and showing its group too if hidden. `Invalid` while a visible
@@ -455,7 +482,9 @@ pub enum Command {
 		settings: CustomReportSettings,
 	},
 	/// Moves or resizes a dashboard widget, clamped to Actual's 12-column
-	/// grid and the type's minimum size. Nothing else about it changes.
+	/// grid and the type's minimum size. Nothing else about it changes. Since
+	/// v80 a `y` below zero puts an Actual card above Veritas's own, which
+	/// moves the rest of the page down.
 	PlaceWidget {
 		widget_id: String,
 		x: i64,
@@ -479,6 +508,19 @@ pub enum Command {
 		bill_id: String,
 		bill: BillDraft,
 	},
+	/// v78, BL-7 rules 4 and 5: files a schedule as a bill, a paycheck or a
+	/// scheduled transaction. Only Veritas's own row changes, and no figure
+	/// does. Refused with `Invalid` when its direction doesn't allow it.
+	FileBill {
+		bill_id: String,
+		filing: crate::bills::BillFiling,
+	},
+	/// v78: a schedule's symbol, emoji or uploaded picture, kept only in
+	/// Veritas. An ended one can change too.
+	SetBillIcon {
+		bill_id: String,
+		pick: crate::bills::BillIconPick,
+	},
 	/// Pause and End are both Actual's Complete; only the label differs.
 	PauseBill {
 		bill_id: String,
@@ -486,16 +528,25 @@ pub enum Command {
 	EndBill {
 		bill_id: String,
 	},
+	/// v78: Actual's Delete, the schedule and its rule. Transactions it
+	/// already added stay, and Paid still counts them (BL-7 rule 16).
+	DeleteBill {
+		bill_id: String,
+	},
 	/// Actual's Restart: the next date is reset from today.
 	ResumeBill {
 		bill_id: String,
 	},
 	/// R-BILL-3 Paid: posts the bill with this amount and date, through its
-	/// rules. A date before the window Actual counts as paying the next
-	/// occurrence also moves the bill on. A rule Veritas can't run refuses it
-	/// with `Invalid` and writes nothing (D60).
+	/// rules. A date before the window Actual counts as paying the occurrence
+	/// also moves the bill on. A rule Veritas can't run refuses it with
+	/// `Invalid` and writes nothing (D60). v78, BL-6 rule 10: `occurrence` is
+	/// the unpaid date the person was looking at (`BillCard.date`). When it is
+	/// no longer the bill's first unpaid date, nothing is written and the
+	/// answer is `Invalid`.
 	PayBill {
 		bill_id: String,
+		occurrence: String,
 		amount: i64,
 		date: String,
 	},
@@ -503,12 +554,14 @@ pub enum Command {
 	SkipBill {
 		bill_id: String,
 	},
-	/// Actual's "Post transaction", dated the next date, or "Post transaction
-	/// today". Posted before the next date, the bill moves to the date after
-	/// it, or ends when none follows; otherwise the next date moves once the
-	/// daily service sees it paid.
+	/// Actual's "Post transaction", dated `occurrence`, or "Post transaction
+	/// today". Posted before that date, the bill moves to the date after it,
+	/// or ends when none follows; otherwise the next date moves once the
+	/// daily service sees it paid. v78: `occurrence` is checked as
+	/// `PayBill`'s is, and a bill with no live account is refused.
 	PostBillNow {
 		bill_id: String,
+		occurrence: String,
 		dated_today: bool,
 	},
 	/// A rule from the sentence editor, stored as Actual's API stores it
@@ -534,7 +587,8 @@ pub enum Command {
 		transaction_ids: Vec<String>,
 	},
 	/// A new widget of Actual's `kind` on a dashboard, framed like
-	/// `PlaceWidget`. Its id comes back in the `Change`.
+	/// `PlaceWidget`. Its id comes back in the `Change`: a `widget`, or since
+	/// v80 a `reportCard` for one of Veritas's own kinds.
 	AddWidget {
 		page_id: String,
 		kind: String,
@@ -546,6 +600,16 @@ pub enum Command {
 	},
 	RemoveWidget {
 		widget_id: String,
+	},
+	/// v80. A second card with the same settings, under everything on its
+	/// page. Its id comes back in the `Change`.
+	DuplicateWidget {
+		widget_id: String,
+	},
+	/// v80. Puts the card under everything on another page.
+	MoveWidgetToPage {
+		widget_id: String,
+		page_id: String,
 	},
 	/// Writes only the settings that changed; keys Veritas doesn't show keep
 	/// their stored text.
@@ -576,12 +640,39 @@ pub enum Command {
 	CreateCustomReport {
 		settings: CustomReportSettings,
 	},
+	/// v81. Anything a person does in the Wallet. `today` is the local date.
+	/// `Session.performWithDetails` is for a form that also has a number or a
+	/// PIN, which are never part of a command.
+	Wallet {
+		command: WalletCommand,
+		today: String,
+	},
 	/// v16. The name on every statement's header and on the tax summary
 	/// (ST-3): trimmed, one line, at most 100 characters. Blank clears it, so
 	/// the budget's name shows again. A `veritas_meta` row; the `setting`
 	/// entity.
 	SetEntityName {
 		name: String,
+	},
+	/// v83. The statement packet of a statement year, as the app's own JSON,
+	/// which the core never reads. No `content` removes it. With
+	/// `is_continuing`, a save that follows another of the same packet joins
+	/// its undo step, so one visit to the sheet undoes as one. The
+	/// `statementPacket` entity.
+	SetStatementPacket {
+		year: i32,
+		content: Option<String>,
+		is_continuing: bool,
+	},
+	/// v83. Everything pinned to the sidebar, in order. The `pin` entity.
+	SetPins {
+		pins: Vec<String>,
+	},
+	/// v83. Packets and pins an earlier Veritas kept on this Mac, as one undo
+	/// step. `pins` is every pin the budget should have afterwards.
+	MoveIntoFile {
+		packets: Vec<StatementPacketText>,
+		pins: Vec<String>,
 	},
 	/// v53. The budget's currency, `code` as `currencies()` lists it, set the
 	/// way Actual's Settings > Currency sets it: `defaultCurrencyCode`, and
@@ -719,11 +810,6 @@ pub enum Command {
 		scenario_id: String,
 		event_id: String,
 	},
-	/// R-FC-3: sets next month's budget to every amount
-	/// `Session.budgetSuggestions(today:)` suggests. One undo step; "keeping" lines write nothing.
-	ApplySuggestions {
-		today: String,
-	},
 	/// v45. Writes the rows of a bank file that `Session.importPreview`
 	/// showed, as the user chose them: `choices` names a row by its index,
 	/// and a row without a choice takes the preview's default. The file is
@@ -776,14 +862,17 @@ impl veritas_session::Command for Command {
 		match self {
 			Command::MergePayees { .. }
 			| Command::DeleteCategoryMovingHistory { .. }
-			| Command::ApplySuggestions { .. }
 			| Command::FinishReconcile { .. }
 			| Command::DeleteDashboard { .. } => Some(SnapshotReason::BulkEdit),
 			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
 				Some(SnapshotReason::Import)
 			}
-			Command::CloseGoal {
-				also_move_later: true,
+			Command::CloseEnvelope {
+				move_later_to: Some(_),
+				..
+			}
+			| Command::CloseGoal {
+				move_later_to: Some(_),
 				..
 			} => Some(SnapshotReason::BulkEdit),
 			Command::SetCleared {
@@ -800,6 +889,9 @@ impl veritas_session::Command for Command {
 	}
 
 	fn undo_name(&self, data: &BudgetData) -> Option<veritas_session::UndoName> {
+		if let Command::Wallet { command, .. } = self {
+			return command.core().ok()?.undo_name(data);
+		}
 		if let Command::SetAssetValue { account_id, .. }
 		| Command::SetStatementValue { account_id, .. } = self
 			&& data
@@ -809,6 +901,15 @@ impl veritas_session::Command for Command {
 				.is_none()
 		{
 			return Some(veritas_session::UndoName::SetAccountType);
+		}
+		if let Command::SetPins { pins } = self {
+			return Some(veritas_session::packets::pins_undo_name(data, pins));
+		}
+		if let Command::PayBill { bill_id, .. } = self
+			&& veritas_rules::schedule_route(data, &ScheduleId::new(bill_id.as_str()))
+				.is_some_and(|route| route.receives())
+		{
+			return Some(veritas_session::UndoName::MarkReceived);
 		}
 		Some(self.undo_kind(|payee_id| {
 			data.payees
@@ -823,6 +924,7 @@ impl veritas_session::Command for Command {
 			Command::SetBudget { .. }
 				| Command::MoveBudget { .. }
 				| Command::CoverOverspending { .. }
+				| Command::CoverFromSeveral { .. }
 				| Command::HoldForNextMonth { .. }
 				| Command::ResetHold { .. }
 				| Command::AssignToUnderfunded { .. }
@@ -830,6 +932,7 @@ impl veritas_session::Command for Command {
 				| Command::AssignWithholding { .. }
 				| Command::SetCarryover { .. }
 				| Command::ArchiveCategory { .. }
+				| Command::CloseEnvelope { .. }
 				| Command::DeleteCategoryMovingHistory { .. }
 				| Command::CreateGoal { .. }
 				| Command::CloseGoal { .. }
@@ -842,17 +945,36 @@ impl veritas_session::Command for Command {
 				| Command::AddTransaction { .. }
 				| Command::EditTransaction { .. }
 				| Command::SaveTransactionWithEnvelope { .. }
+				| Command::FileTransaction { .. }
 				| Command::AddReconcileAdjustment { .. }
 				| Command::CreateBill { .. }
 				| Command::CreatePaycheckBill { .. }
 				| Command::EditBill { .. }
+				| Command::FileBill { .. }
 				| Command::ResumeBill { .. }
 				| Command::PayBill { .. }
 				| Command::PostBillNow { .. }
-				| Command::ApplySuggestions { .. }
 				| Command::SaveCustomReport { .. }
 				| Command::CreateCustomReport { .. }
+				| Command::Wallet { .. }
 		)
+	}
+
+	fn continues_last_step(&self) -> bool {
+		matches!(
+			self,
+			Command::SetStatementPacket {
+				is_continuing: true,
+				..
+			}
+		)
+	}
+
+	fn load_source(&self) -> Option<veritas_engine::Envelope> {
+		match self {
+			Command::Wallet { command, .. } => command.core().ok()?.load_source(),
+			_ => None,
+		}
 	}
 
 	fn clears_schedule_run(&self, data: &BudgetData, today: CivilDate) -> bool {
@@ -864,18 +986,38 @@ impl veritas_session::Command for Command {
 		};
 		match self {
 			Command::CreateBill { bill, .. } | Command::EditBill { bill, .. } => bill.auto_post,
-			Command::PauseBill { bill_id } | Command::EndBill { bill_id } => ending(bill_id),
+			Command::PauseBill { bill_id }
+			| Command::EndBill { bill_id }
+			| Command::DeleteBill { bill_id } => ending(bill_id),
 			Command::ResumeBill { bill_id } => {
 				bills::clears_schedule_run(data, &ScheduleId::new(bill_id.as_str()))
 			}
-			Command::PostBillNow { bill_id, .. } | Command::PayBill { bill_id, .. } => {
-				ending(bill_id)
-					&& veritas_rules::paying_now_ends(
+			Command::PostBillNow {
+				bill_id,
+				occurrence,
+				dated_today,
+			} => civil_date(occurrence).is_ok_and(|occurrence| {
+				let id = ScheduleId::new(bill_id.as_str());
+				bills::post_clears_schedule_run(data, &id, occurrence, *dated_today, today)
+			}),
+			Command::PayBill {
+				bill_id,
+				occurrence,
+				amount,
+				date,
+			} => civil_date(occurrence)
+				.and_then(|occurrence| Ok((occurrence, civil_date(date)?)))
+				.is_ok_and(|(occurrence, date)| {
+					let id = ScheduleId::new(bill_id.as_str());
+					bills::pay_clears_schedule_run(
 						data,
-						&ScheduleId::new(bill_id.as_str()),
+						&id,
+						occurrence,
+						money(*amount),
+						date,
 						today,
 					)
-			}
+				}),
 			_ => false,
 		}
 	}
@@ -886,6 +1028,7 @@ impl veritas_session::Command for Command {
 		sheet: &EnvelopeSheet,
 	) -> Result<Vec<Row>, CoreError> {
 		match self {
+			Command::Wallet { command, .. } => command.core()?.plan_with_sheet(data, sheet),
 			Command::SetBudget {
 				month,
 				category_id,
@@ -934,6 +1077,17 @@ impl veritas_session::Command for Command {
 					amount.map(money),
 				)
 			}),
+			Command::CoverFromSeveral {
+				month,
+				category_id,
+				rows,
+			} => veritas_session::closing::cover_from_several(
+				data,
+				sheet,
+				&live_category(data, category_id)?,
+				year_month(*month)?,
+				&closing::rows(rows),
+			),
 			Command::HoldForNextMonth { month, amount } => {
 				edit(data, sheet, *month, |editor, month| {
 					editor
@@ -965,6 +1119,19 @@ impl veritas_session::Command for Command {
 			} => edit(data, sheet, *month, |editor, month| {
 				editor.set_carryover(month, &live_category(data, category_id)?, *carryover)
 			}),
+			Command::CloseEnvelope {
+				category_id,
+				balance,
+				rows,
+				move_later_to,
+			} => veritas_session::closing::close_envelope(
+				data,
+				sheet,
+				&live_category(data, category_id)?,
+				money(*balance),
+				&closing::rows(rows),
+				move_later_to.as_ref().map(closing::place).as_ref(),
+			),
 			Command::ArchiveCategory { category_id } => categories::archive_category(
 				data,
 				&CategoryId::new(category_id.as_str()),
@@ -999,14 +1166,16 @@ impl veritas_session::Command for Command {
 			.map(|(rows, _)| rows),
 			Command::CloseGoal {
 				goal_id,
-				release_to_category_id,
-				also_move_later,
+				balance,
+				rows,
+				move_later_to,
 			} => goals::close_goal(
 				data,
 				sheet,
 				&GoalId::new(goal_id.as_str()),
-				&envelope(release_to_category_id),
-				*also_move_later,
+				money(*balance),
+				&closing::rows(rows),
+				move_later_to.as_ref().map(closing::place).as_ref(),
 			),
 			Command::ReopenGoal { goal_id } => {
 				goals::reopen_goal(data, sheet, &GoalId::new(goal_id.as_str()))
@@ -1101,6 +1270,19 @@ impl veritas_session::Command for Command {
 				rows.extend(save.plan_with_sheet(&with_envelope, sheet)?);
 				Ok(rows)
 			}
+			Command::FileTransaction {
+				transaction_id,
+				envelope,
+			} => {
+				let (mut rows, category) = envelope_rows(data, envelope)?;
+				let with_envelope = writes::applied(data, &rows);
+				rows.extend(transactions::file(
+					&with_envelope,
+					&TransactionId::new(transaction_id.as_str()),
+					&category,
+				)?);
+				Ok(rows)
+			}
 			Command::AddReconcileAdjustment {
 				account_id,
 				statement_balance,
@@ -1122,7 +1304,7 @@ impl veritas_session::Command for Command {
 				);
 				let rows =
 					bills::create_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
-				crate::bills::with_extras(data, &id, rows, bill)
+				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
 			}
 			Command::CreatePaycheckBill {
 				amount,
@@ -1155,18 +1337,26 @@ impl veritas_session::Command for Command {
 			Command::EditBill { bill_id, bill } => {
 				let id = ScheduleId::new(bill_id.as_str());
 				let rows = bills::edit_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
-				crate::bills::with_extras(data, &id, rows, bill)
+				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
 			}
+			Command::FileBill { bill_id, filing } => veritas_session::filing::file_schedule(
+				data,
+				&ScheduleId::new(bill_id.as_str()),
+				(*filing).into(),
+				sheet.today(),
+			),
 			Command::ResumeBill { bill_id } => {
 				bills::resume_bill(data, &ScheduleId::new(bill_id.as_str()), sheet.today())
 			}
 			Command::PayBill {
 				bill_id,
+				occurrence,
 				amount,
 				date,
 			} => bills::pay_bill(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
+				civil_date(occurrence)?,
 				money(*amount),
 				civil_date(date)?,
 				sheet.today(),
@@ -1174,17 +1364,16 @@ impl veritas_session::Command for Command {
 			),
 			Command::PostBillNow {
 				bill_id,
+				occurrence,
 				dated_today,
 			} => bills::post_bill_now(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
+				civil_date(occurrence)?,
 				*dated_today,
 				sheet.today(),
 				now_ms(),
 			),
-			Command::ApplySuggestions { today } => {
-				forecast::apply_suggestions(data, sheet, civil_date(today)?)
-			}
 			// The report editor holds a static range to today (reportRanges.ts
 			// `boundedRange`), the session's date as the sheet carries it.
 			Command::SaveCustomReport { settings } => {
@@ -1215,6 +1404,8 @@ pub(crate) fn now_ms() -> f64 {
 /// transaction in it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum EnvelopeChange {
+	/// v80. No change: the category as it is.
+	Existing { category_id: String },
 	/// `setCategoryKind`'s change on an existing category.
 	SetKind {
 		category_id: String,
@@ -1238,6 +1429,9 @@ fn envelope_rows(
 	envelope: &EnvelopeChange,
 ) -> Result<(Vec<Row>, CategoryId), CoreError> {
 	match envelope {
+		EnvelopeChange::Existing { category_id } => {
+			Ok((Vec::new(), CategoryId::new(category_id.as_str())))
+		}
 		EnvelopeChange::SetKind { category_id, kind } => {
 			let id = CategoryId::new(category_id.as_str());
 			Ok((
@@ -1278,8 +1472,8 @@ fn learn(
 		})
 		.map(|t| t.id.clone())
 		.collect();
-	let after = writes::applied(data, &rows);
-	rows.extend(transactions::learn_categories(&after, &saved, today)?);
+	let learned = transactions::learn_categories(data, &rows, &saved, today)?;
+	rows.extend(learned);
 	Ok(rows)
 }
 
@@ -1308,7 +1502,7 @@ impl Command {
 			}
 			| Command::AddScenarioEvent { today, .. }
 			| Command::EditScenarioEvent { today, .. }
-			| Command::ApplySuggestions { today } => Some(today),
+			| Command::Wallet { today, .. } => Some(today),
 			Command::ImportTransactions { request, .. } => Some(&request.today),
 			Command::ImportCsv { request, .. } => Some(&request.today),
 			_ => None,
@@ -1353,7 +1547,9 @@ impl Command {
 				veritas_session::Command::plan(&import, data)
 			}
 			Command::MakeTransfers { pairs } => crate::csv_imports::make_transfers(data, pairs),
-			Command::RenameAccount { account_id, name } => rename_account(data, account_id, name),
+			Command::RenameAccount { account_id, name } => {
+				accounts::rename_account(data, &AccountId::new(account_id.as_str()), name)
+			}
 			Command::SetCategoryNote { category_id, text } => {
 				let id = live_category(data, category_id)?;
 				let text = text.trim();
@@ -1633,11 +1829,19 @@ impl Command {
 				width,
 				height,
 			} => dashboards::place_widget(data, widget_id, (*x, *y, *width, *height)),
+			Command::SetBillIcon { bill_id, pick } => veritas_session::filing::set_bill_icon(
+				data,
+				&ScheduleId::new(bill_id.as_str()),
+				&pick.into(),
+			),
 			Command::PauseBill { bill_id } => {
 				bills::end_bill(data, &ScheduleId::new(bill_id.as_str()), true)
 			}
 			Command::EndBill { bill_id } => {
 				bills::end_bill(data, &ScheduleId::new(bill_id.as_str()), false)
+			}
+			Command::DeleteBill { bill_id } => {
+				bills::delete_bill(data, &ScheduleId::new(bill_id.as_str()))
 			}
 			Command::SkipBill { bill_id } => {
 				bills::skip_bill(data, &ScheduleId::new(bill_id.as_str()))
@@ -1658,7 +1862,11 @@ impl Command {
 				height,
 				config,
 			} => dashboards::add_widget(data, page_id, kind, (*x, *y, *width, *height), config),
-			Command::RemoveWidget { widget_id } => reports::remove_widget(data, widget_id),
+			Command::RemoveWidget { widget_id } => dashboards::remove_widget(data, widget_id),
+			Command::DuplicateWidget { widget_id } => dashboards::duplicate_widget(data, widget_id),
+			Command::MoveWidgetToPage { widget_id, page_id } => {
+				reports::move_card_to_page(data, widget_id, page_id)
+			}
 			Command::SetWidgetConfig { widget_id, config } => {
 				dashboards::set_widget_config(data, widget_id, config)
 			}
@@ -1735,6 +1943,21 @@ impl Command {
 			Command::SetEntityName { name } => {
 				veritas_session::settings::set_entity_name(data, name)
 			}
+			Command::SetStatementPacket { year, content, .. } => Ok(
+				veritas_session::packets::set_statement_packet(data, *year, content.as_deref()),
+			),
+			Command::SetPins { pins } => Ok(veritas_session::packets::set_pins(data, pins)),
+			Command::MoveIntoFile { packets, pins } => Ok(packets
+				.iter()
+				.flat_map(|packet| {
+					veritas_session::packets::set_statement_packet(
+						data,
+						packet.year,
+						Some(&packet.content),
+					)
+				})
+				.chain(veritas_session::packets::set_pins(data, pins))
+				.collect()),
 			Command::SetCurrency { code } => veritas_session::settings::set_currency(data, code),
 			Command::SetNumberFormat { style } => veritas_session::settings::set_number_format(
 				data,
@@ -1789,7 +2012,7 @@ impl Command {
 	}
 }
 
-fn live_category(data: &BudgetData, id: &str) -> Result<CategoryId, CoreError> {
+pub(crate) fn live_category(data: &BudgetData, id: &str) -> Result<CategoryId, CoreError> {
 	let id = CategoryId::new(id);
 	match data.categories.get(&id) {
 		Some(category) if !category.tombstone => Ok(id),
@@ -1798,42 +2021,6 @@ fn live_category(data: &BudgetData, id: &str) -> Result<CategoryId, CoreError> {
 			id: id.to_string(),
 		}),
 	}
-}
-
-/// Mirrors Actual's `validateAccountName`: trimmed, not blank, and not the
-/// name of another open account. Only `accounts.name` changes; transfer
-/// payees take their name from the account
-/// (desktop-client/src/components/util/accountValidation.ts:4-22,
-/// docs/actual-format.md, account rename).
-fn rename_account(data: &BudgetData, account_id: &str, name: &str) -> Result<Vec<Row>, CoreError> {
-	let id = AccountId::new(account_id);
-	let account = data
-		.accounts
-		.get(&id)
-		.filter(|account| !account.tombstone)
-		.ok_or_else(|| CoreError::NotFound {
-			entity: "account",
-			id: account_id.to_owned(),
-		})?;
-	let name = name.trim();
-	if name.is_empty() {
-		return Err(CoreError::Invalid(
-			"Enter a name for the account.".to_owned(),
-		));
-	}
-	let taken = data
-		.accounts
-		.values()
-		.any(|other| !other.tombstone && other.id != id && other.name == name);
-	if taken {
-		return Err(CoreError::Invalid(
-			"Another account already has that name. Choose a different one.".to_owned(),
-		));
-	}
-	Ok(vec![Row::Account(Account {
-		name: name.to_owned(),
-		..account.clone()
-	})])
 }
 
 /// The sheet's date when a command runs outside a session, as tests do: the

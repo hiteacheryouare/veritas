@@ -182,13 +182,29 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `size-dialog-confirm` / `-small` / `-medium` / `-large` | 400 / 440 / 560 / 800 wide; large is 540 tall |
 | `size-palette` | 640, the command palette |
 | `size-popover` | 320, the widest a popover gets |
-| `size-inspector` | 340, Ask beside a page |
-| `size-conversation` | 680, the Ask and Connect column |
+| `size-conversation` | 680, the reading column: Magic Money |
+| `size-pinned-header` | 32, the budget's column header, at rest and stuck |
+| `size-calendar-row` | 104 minimum, a week in the bill calendar |
+| `size-icon-tile-large` / `size-icon-tile` / `size-icon-tile-small` | 40 / 24 / 20, `IconTile` |
 | `size-onboarding-pane` | 520, onboarding's question pane |
 | `size-budget-envelope-column` / `size-budget-month-column` | 220 / 252 minimum, multi-month budget: four-digit figures on their 30/30/40 shares with two `space-4` gaps |
 | `size-sidebar` | 252 |
 | `size-bar` | 6 |
 | `size-ring` / `size-ring-large` | 52 / 96 |
+
+Round 4 needs these. None is in `tokens.css` yet, because `TokenParityTests` fails on a token Swift doesn't have. The builder who first needs one adds it to `tokens.css` and Swift in the same commit, then moves its row up.
+
+| Token | Value | For |
+|---|---|---|
+| `size-search` / `size-search-min` | 260 / 220 | `SearchField` |
+| `size-form-label` / `size-form-control` | 144 / 320 | `LabeledRow` in a medium dialog |
+| `size-form-label-small` / `size-form-control-small` | 104 / 240 | `LabeledRow` in a small dialog |
+| `size-gallery-tile` | 242 | Add Card gallery |
+| `size-card-editor-controls` | 344 | Card editor's leading pane |
+| `size-card-strip` | 52 | The strip on a card face |
+| `size-card-mini` | 22 × 14, corner 2 | A card in the sidebar |
+| `size-card-header` / `size-card-header-narrow` / `size-card-small` | 256 / 200 / 112 | The art in a card's register, the same under 900 of content, and in a bank account's register |
+
 
 ## Radii
 
@@ -201,6 +217,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `radius-control` | 8, custom controls and glass groups |
 | `radius-field` | 6, fields and row icon buttons |
 | `radius-bar` | 3, drain bars and tracks |
+| Card face | Width × 0.0371, the corner of a real card. Drawn by `CardFace` and used nowhere else |
 
 Glass buttons keep the system's border shape. Nested shapes are concentric: inner radius = outer radius minus the padding between them.
 
@@ -219,7 +236,7 @@ Glass buttons keep the system's border shape. Nested shapes are concentric: inne
 | `duration-overlay` | 300 ms | 150 ms fade | A takeover dialog's backdrop darkening and blurring and its card arriving, eased with `easing-overlay` |
 | `duration-instant` | 90 ms | 0 | Hover, press, focus |
 | `duration-fast` | 150 ms | 0 | Selection, drain bars, a figure cross-fading after a commit, spinners |
-| `duration-sheet` | 220 ms | 150 ms fade | Banners and bars arriving, question bubbles, the empty state's words and buttons |
+| `duration-sheet` | 220 ms | 150 ms fade | Banners and bars arriving, question bubbles, the first screen's words and tiles |
 | `duration-page` | 200 ms | 150 ms fade | A page arriving, after `delay-page` |
 | `duration-page-exit` | 100 ms | 90 ms | A page leaving |
 | `delay-page` | 60 ms | 0 | The arriving page waits for the old one to mostly fade |

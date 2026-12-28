@@ -5,19 +5,19 @@ import VeritasKit
 
 /// The launch logo over the whole window (design/motion.md, launch). It plays
 /// its clock, holds while the budget is still opening, then shrinks onto the
-/// lockup the window shows next: the empty state's, or the sidebar's as the
-/// open budget fades in around it. A click or key press skips it.
+/// lockup the window shows next, turning to the accent as it goes: the first
+/// screen's, or the sidebar's as the open budget fades in around it. A click or key press skips it.
 struct LaunchSplashView: View {
 	/// The lockup the logo lands on, in global coordinates.
 	enum Landing: Equatable {
-		/// On the empty state's brand surface; the gradient fades into it.
-		case emptyState(CGRect)
-		/// In the sidebar, in the accent color, as the budget fades in.
+		/// At the top of the first screen's question, or of onboarding's hello.
+		case firstScreen(CGRect)
+		/// In the sidebar, as the budget fades in.
 		case sidebar(CGRect)
 
 		var frame: CGRect {
 			switch self {
-			case .emptyState(let frame), .sidebar(let frame): frame
+			case .firstScreen(let frame), .sidebar(let frame): frame
 			}
 		}
 	}
@@ -87,20 +87,22 @@ struct LaunchSplashView: View {
 		}
 	}
 
-	/// The window's content has only just been built, so the logo waits at least
-	/// a frame for it to reach the screen before moving. The sidebar may not have
-	/// reported where its lockup is yet, so it waits a few frames more for that
-	/// rather than aim at nothing. The splash goes only once the spring has
-	/// settled on the landing, so the still lockup takes over without a jump.
+	/// The window's content has only just been built, and building it holds up
+	/// the main thread, so the logo stays still until the lockup it lands on has
+	/// stopped moving and frames arrive on time again. The splash goes only once
+	/// the spring has settled on the landing, so the still lockup takes over
+	/// without a jump.
 	private func handOff() {
 		Task { @MainActor in
-			var frames = 0
+			var calm = HandoffCalm()
 			repeat {
+				let slept = ContinuousClock.now
 				try? await Task.sleep(for: .milliseconds(17))
-				frames += 1
-			} while measuredLanding == nil && frames < 7 && splash.stage == .handingOff
+				calm.frame(took: ContinuousClock.now - slept, landing: measuredLanding)
+			} while !calm.isReady && splash.stage == .handingOff
 			guard splash.stage == .handingOff else { return }
 			target = measuredLanding
+			splash.handoffStarted(toward: measuredLanding?.frame)
 			Motion.perform(.morph, completionCriteria: .removed) {
 				handoff = 1
 			} completion: {
@@ -194,7 +196,7 @@ struct LaunchSplashView: View {
 	static func pose(handoff: Double, style: LaunchSplash.Style, capHeight: CGFloat, frame: CGRect, landing: Landing?) -> Pose {
 		let moves = style != .fade
 		let lands = moves && landing != nil
-		let recolors = if case .sidebar = landing, moves { handoff } else { 0.0 }
+		let recolors = lands ? handoff : 0
 		let scale = moves ? 1 + (endScale(capHeight: capHeight, target: landing?.frame) - 1) * handoff : 1
 		let swapsCoin = lands && landsBelowFullCoin(landingCapHeight(landing?.frame))
 		let smallCoin = swapsCoin ? smallCoinShare(coinDiameter: VeritasLockup.height(capHeight: capHeight) * scale) : 0
@@ -228,23 +230,22 @@ private struct SplashFrame: View, Animatable {
 
 	var body: some View {
 		let pose = LaunchSplashView.pose(handoff: handoff, style: style, capHeight: capHeight, frame: frame, landing: landing)
-		let toSidebar = if case .sidebar = landing, style != .fade { true } else { false }
+		let lands = landing != nil && style != .fade
 		let landingCap = LaunchSplashView.landingCapHeight(landing?.frame)
 		ZStack {
-			LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom)
-				.environment(\.colorScheme, .dark)
+			LaunchBackdrop()
 				.opacity(pose.backdrop)
 			ZStack {
 				lockup
 					.foregroundStyle(.textOnBrand)
 					.opacity(pose.white)
-				if toSidebar {
+				if lands {
 					lockup
 						.foregroundStyle(Color.accent)
 						.opacity(pose.accent)
 						.transition(.identity)
 				}
-				if toSidebar, LaunchSplashView.landsBelowFullCoin(landingCap), let landingCap {
+				if lands, LaunchSplashView.landsBelowFullCoin(landingCap), let landingCap {
 					// The lockup at the landing's own size draws the small coin; scaled back up it
 					// matches the big one, and takes over before the full coin falls under 33 px.
 					VeritasLockup(capHeight: landingCap)
@@ -268,6 +269,42 @@ private struct SplashFrame: View, Animatable {
 		case .appear: LaunchLockup(style: .appear, progress: progress, capHeight: capHeight)
 		case .fade: VeritasLockup(capHeight: capHeight).opacity(progress)
 		}
+	}
+}
+
+/// Tells when the logo can start its move.
+struct HandoffCalm {
+	/// Frames in a row that came on time with the landing in one place.
+	private var calm = 0
+	private var frames = 0
+	private var landing: LaunchSplashView.Landing?
+
+	static let lateFrame = Duration.milliseconds(50)
+	static let settledFrames = 3
+	/// How long a calm window gets to say where its lockup is. A collapsed sidebar never does.
+	static let unmeasuredFrames = 12
+	static let limit = 60
+
+	mutating func frame(took duration: Duration, landing measured: LaunchSplashView.Landing?) {
+		frames += 1
+		calm = duration < Self.lateFrame && measured == landing ? calm + 1 : 0
+		landing = measured
+	}
+
+	var isReady: Bool {
+		frames >= Self.limit || calm >= (landing == nil ? Self.unmeasuredFrames : Self.settledFrames)
+	}
+}
+
+/// The launch logo's ground: the person's accent, falling to half its lightness.
+/// The light fill in both appearances, so the default is the brand's own primary.
+struct LaunchBackdrop: View {
+	var body: some View {
+		LinearGradient(
+			colors: [.accentFill, .accentFill.mix(with: .black, by: 0.5, in: .device)],
+			startPoint: .top, endPoint: .bottom
+		)
+		.environment(\.colorScheme, .light)
 	}
 }
 

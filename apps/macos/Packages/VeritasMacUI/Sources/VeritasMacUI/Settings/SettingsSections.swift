@@ -336,7 +336,7 @@ struct NudgesSettingsView: View {
 						Toggle("Bill reminders", isOn: $remindsAboutBills)
 							.toggleStyle(.switch).veritasToggle()
 							.labelsHidden()
-							.help("When a budget opens, a banner lists the bills due soon.")
+							.help("When a budget opens, a banner names the bills and other payments due soon, and any that were missed.")
 							.accessibilityIdentifier("settings.billReminders")
 					}
 				}
@@ -351,6 +351,7 @@ struct NudgesSettingsView: View {
 						.labelsHidden()
 						.fixedSize()
 						.accessibilityIdentifier("settings.experience")
+						.onChange(of: experience) { DetailsKind.forgetChoices() }
 					}
 					.settingsTarget("nudges.experience")
 				}
@@ -424,7 +425,7 @@ struct ImportExportSettingsView: View {
 				SectionHeader("Export", subtitle: "A copy of this budget in another format.")
 				GroupedRows {
 					row("Actual", detail: "A .zip that Actual's Import can open.", action: "Export…", id: "settings.export.actual", target: "importExport.exportActual", enabled: model.canExport) {
-						Task { await ExportPanel.run(for: model) }
+						Task { await ExportPanel.saveActual(for: model) }
 					}
 					Divider().padding(.leading, Spacing.s4)
 					row("YNAB CSV", detail: "Plan and register files in YNAB's layout.", action: "Export…", id: "settings.export.ynab", target: "importExport.exportYnab", enabled: model.phase == .open) {

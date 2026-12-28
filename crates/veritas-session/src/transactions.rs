@@ -577,6 +577,42 @@ pub(crate) fn sync_transfer(
 	Ok(rows)
 }
 
+/// Gives a payment an envelope and changes nothing else (RC-4.2): no transfer
+/// hook touches the other account, and no rule is learned from it. A transfer
+/// between two budget accounts is refused, since no envelope explains one.
+pub fn file(
+	data: &BudgetData,
+	id: &TransactionId,
+	category: &CategoryId,
+) -> Result<Vec<Row>, CoreError> {
+	let row = top_level(data, id)?;
+	if row.split == SplitRole::Parent {
+		return Err(CoreError::Invalid(
+			"Choose the envelope for each line of a split instead.".to_owned(),
+		));
+	}
+	let to_budget_account = row
+		.payee
+		.as_ref()
+		.map(|payee| data.resolve_payee(payee).unwrap_or(payee))
+		.and_then(|payee| data.payees.get(payee)?.transfer_account.as_ref())
+		.and_then(|account| data.accounts.get(account))
+		.is_some_and(|account| !account.off_budget);
+	if to_budget_account || off_budget(data, &row.account) {
+		return Err(CoreError::Invalid("This payment can't go under an envelope, because it either moves money between two budget accounts or comes from an account outside the budget.".to_owned()));
+	}
+	if data.categories.get(category).is_none_or(|c| c.tombstone) {
+		return Err(CoreError::NotFound {
+			entity: "category",
+			id: category.to_string(),
+		});
+	}
+	Ok(vec![Row::Transaction(Transaction {
+		category: Some(category.clone()),
+		..row.clone()
+	})])
+}
+
 /// R-XFER-3 when the other side is a split line: the parent and the other
 /// lines take the new date too, and so does the far side of any other line
 /// that is a transfer, so neither the split nor its pairs straddle two dates.
@@ -944,11 +980,22 @@ pub(crate) fn register_order(a: &Transaction, b: &Transaction) -> std::cmp::Orde
 /// `updateCategoryRules` (transaction-rules.ts:952-1047), for the rows just
 /// saved: a payee whose 5 latest rows include one of them, and agree on a
 /// category at least 3 times, gets a rule that sets it.
+///
+/// `rows` are what the command writes, before they are in `data`.
 pub fn learn_categories(
 	data: &BudgetData,
+	rows: &[Row],
 	saved: &[TransactionId],
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
+	let teaches = |row: &Row| {
+		matches!(row, Row::Transaction(row)
+			if saved.contains(&row.id) && row.payee.is_some() && row.category.is_some())
+	};
+	if !rows.iter().any(teaches) {
+		return Ok(Vec::new());
+	}
+	let data = &with_payees_history(data, rows, saved);
 	let saved_rows: Vec<&Transaction> = saved
 		.iter()
 		.filter_map(|id| data.transactions.get(id))
@@ -1079,6 +1126,48 @@ fn serialized(item: &Value, value: Value) -> Value {
 		out["options"] = options.clone();
 	}
 	out
+}
+
+/// What `learn_categories` reads of `data` with `rows` applied: the only
+/// transactions are those of the saved rows' payees, so the rest of a large
+/// budget isn't cloned (R-PERF-2).
+fn with_payees_history(data: &BudgetData, rows: &[Row], saved: &[TransactionId]) -> BudgetData {
+	let mut after = BudgetData {
+		accounts: data.accounts.clone(),
+		categories: data.categories.clone(),
+		category_mapping: data.category_mapping.clone(),
+		payees: data.payees.clone(),
+		payee_mapping: data.payee_mapping.clone(),
+		rules: data.rules.clone(),
+		..BudgetData::empty(data.budget_type)
+	};
+	crate::writes::apply(&mut after, rows);
+	let resolved = |after: &BudgetData, row: &Transaction| {
+		let payee = row.payee.as_ref()?;
+		Some(after.resolve_payee(payee).unwrap_or(payee).clone())
+	};
+	let payees: BTreeSet<PayeeId> = saved
+		.iter()
+		.filter_map(|id| resolved(&after, after.transactions.get(id)?))
+		.collect();
+	let history: Vec<&Transaction> = data
+		.transactions
+		.values()
+		.filter(|row| resolved(&after, row).is_some_and(|payee| payees.contains(&payee)))
+		.collect();
+	for row in history {
+		let parent = match &row.split {
+			SplitRole::Child { parent } => data.transactions.get(parent),
+			_ => None,
+		};
+		for row in parent.into_iter().chain([row]) {
+			after
+				.transactions
+				.entry(row.id.clone())
+				.or_insert_with(|| row.clone());
+		}
+	}
+	after
 }
 
 /// Updates every `payee is <payee> → set category` rule, or adds one unless

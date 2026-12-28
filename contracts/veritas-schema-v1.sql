@@ -50,7 +50,13 @@ CREATE TABLE IF NOT EXISTS veritas_goal (
 	-- docs/finance/debt.md GOAL-6 (D72): what the last dismiss of "new activity" saw.
 	activity_seen_through TEXT,
 	activity_seen_total INTEGER,
-	close_month_dismissed_available INTEGER
+	close_month_dismissed_available INTEGER,
+	-- docs/finance/import-export.md EXP-6: the category's own hidden flag, how many
+	-- #goal lines its note had (2 is two or more) and the amount on a single readable
+	-- one, as this file was exported.
+	exported_hidden INTEGER,
+	goal_line_count INTEGER,
+	goal_line_cents INTEGER
 );
 
 -- docs/finance/classification.md CLS-5: reconciliation adjustments Veritas made.
@@ -74,11 +80,18 @@ CREATE TABLE IF NOT EXISTS veritas_loan_payment_part (
 
 -- R-BILL-3: Pause and End are both Actual's Complete (completed = 1). paused only
 -- picks the label the bill screen shows for a completed bill; it never changes what posts.
+-- exported_name is the name the export gave a schedule that had none in Actual.
+-- image is a PNG of at most 128 by 128 pixels. filed_as is where the person filed the
+-- schedule: bill, paycheck or scheduled (docs/finance/bills.md BL-7). NULL, or a word a
+-- reader doesn't know, is the default filing.
 CREATE TABLE IF NOT EXISTS veritas_schedule_meta (
 	schedule_id TEXT PRIMARY KEY,
 	paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
 	display_name TEXT,
-	icon TEXT
+	icon TEXT,
+	image BLOB,
+	filed_as TEXT,
+	exported_name TEXT
 );
 
 -- R-ACC: what an account shows beside its name. A row holds an emoji, a bundled
@@ -108,6 +121,35 @@ CREATE TABLE IF NOT EXISTS veritas_widget_override (
 	created_at TEXT
 );
 
+-- docs/finance/report-cards.md: Veritas's own dashboard cards, which Actual's
+-- dashboard table never holds. The first dashboard has all five until a row
+-- here moves, changes or removes one. Settings only, never a figure.
+CREATE TABLE IF NOT EXISTS veritas_report_card (
+	id TEXT PRIMARY KEY,
+	page_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	x INTEGER NOT NULL,
+	y INTEGER NOT NULL,
+	width INTEGER NOT NULL,
+	height INTEGER NOT NULL,
+	name TEXT,
+	period TEXT,
+	removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1))
+);
+
+-- The pages, notes and order of each statement year's packet, as the app's own
+-- JSON. Nothing in it is a figure.
+CREATE TABLE IF NOT EXISTS veritas_statement_packet (
+	year INTEGER PRIMARY KEY,
+	content TEXT NOT NULL
+);
+
+-- What is pinned to the sidebar: report:<report>, account:<id> or goal:<id>.
+CREATE TABLE IF NOT EXISTS veritas_pin (
+	pin TEXT PRIMARY KEY,
+	position INTEGER NOT NULL
+);
+
 -- MIG-7.1: what each upgraded item's Revert restores.
 CREATE TABLE IF NOT EXISTS veritas_migration_applied (
 	item_key TEXT PRIMARY KEY,
@@ -115,10 +157,13 @@ CREATE TABLE IF NOT EXISTS veritas_migration_applied (
 	applied_at TEXT
 );
 
--- docs/finance/tax-buckets.md TAX-1: which Actual tags mean which bucket.
+-- docs/finance/tax-buckets.md TAX-1: which Actual tags mean which bucket. tag_id is
+-- the live tag's id as this file was exported, so a tag renamed in Actual keeps its
+-- bucket (EXP-6.3).
 CREATE TABLE IF NOT EXISTS veritas_tax_tag (
 	tag TEXT PRIMARY KEY,
-	bucket TEXT NOT NULL CHECK (bucket IN ('w2_income', 'interest_income', 'business_income', 'business_expense', 'charitable', 'medical', 'education', 'hsa', 'retirement_contribution', 'taxes_withheld', 'none'))
+	bucket TEXT NOT NULL CHECK (bucket IN ('w2_income', 'interest_income', 'business_income', 'business_expense', 'charitable', 'medical', 'education', 'hsa', 'retirement_contribution', 'taxes_withheld', 'none')),
+	tag_id TEXT
 );
 
 -- R-FC-2. Scenarios only ever write these two tables.
@@ -192,4 +237,47 @@ CREATE TABLE IF NOT EXISTS veritas_ai_proposal_decision (
 	change_id TEXT NOT NULL,
 	decision TEXT NOT NULL,
 	PRIMARY KEY (proposal_id, change_id)
+);
+
+-- docs/export-audit.md 4.3: the one line an export adds to a note, exactly as
+-- written, and what the note was before it: missing, null or text. declined is a
+-- note whose line was edited or deleted in Actual, which no export writes again.
+CREATE TABLE IF NOT EXISTS veritas_export_note (
+	note_id TEXT PRIMARY KEY,
+	line TEXT,
+	before TEXT CHECK (before IN ('missing', 'null', 'text')),
+	declined INTEGER NOT NULL DEFAULT 0 CHECK (declined IN (0, 1))
+);
+
+-- docs/finance/wallet.md WAL-5.1: the Wallet's cards. A card's number and PIN
+-- are never here, not even encrypted (WAL-6.3).
+CREATE TABLE IF NOT EXISTS veritas_card (
+	id TEXT PRIMARY KEY,
+	kind TEXT NOT NULL CHECK (kind IN ('gift', 'transit', 'credit', 'debit')),
+	account_id TEXT CHECK (account_id IS NOT NULL OR kind = 'transit'),
+	name TEXT,
+	design TEXT NOT NULL,
+	colorway INTEGER NOT NULL DEFAULT 0 CHECK (colorway >= 0),
+	picture BLOB,
+	expiry TEXT,
+	sort_order REAL NOT NULL DEFAULT 0,
+	category_id TEXT,
+	follows_purchases INTEGER NOT NULL DEFAULT 1 CHECK (follows_purchases IN (0, 1)),
+	last_four TEXT CHECK (last_four IS NULL OR (kind IN ('credit', 'debit') AND last_four GLOB '[0-9][0-9][0-9][0-9]')),
+	name_on_card TEXT CHECK (name_on_card IS NULL OR kind IN ('credit', 'debit')),
+	put_away_on INTEGER
+);
+
+-- GC-2.6: the budget that moved with one card row, 0 included, so an edit can
+-- take back exactly that. A NULL other_category_id is To Budget. owed is the
+-- part of money arriving that only brought the card back up to 0.
+CREATE TABLE IF NOT EXISTS veritas_card_move (
+	transaction_id TEXT PRIMARY KEY,
+	account_id TEXT NOT NULL,
+	other_account_id TEXT,
+	category_id TEXT NOT NULL,
+	other_category_id TEXT,
+	month TEXT NOT NULL,
+	amount INTEGER NOT NULL,
+	owed INTEGER NOT NULL DEFAULT 0
 );

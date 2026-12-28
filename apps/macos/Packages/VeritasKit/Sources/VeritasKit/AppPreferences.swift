@@ -7,7 +7,7 @@ public enum AppPreferences {
 	nonisolated(unsafe) public static var store: UserDefaults = defaultStore()
 
 	/// The key prefixes these preferences use, so a test launch can seed them from its arguments.
-	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", "seasonal.", "celebrate.", ExperienceLevel.storageKey]
+	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", "seasonal.", "celebrate.", "details.", "reports.", ExperienceLevel.storageKey]
 
 	private static func defaultStore() -> UserDefaults {
 		#if DEBUG
@@ -81,6 +81,9 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 	/// The small ⓘ buttons that open an explanation.
 	public var showsWhatsThis: Bool { self != .experienced }
 
+	/// Whether a Details starts open, before someone opens or closes one of its kind.
+	public var opensDetails: Bool { self == .experienced }
+
 	public init(_ answer: OnboardingFlow.Experience) {
 		switch answer {
 		case .new: self = .new
@@ -94,7 +97,35 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 	}
 }
 
-/// The sidebar's six sections: their order, the ones hidden, and the screen a
+/// What a Details hides. Opening or closing one is remembered for its kind, across every page.
+public enum DetailsKind: String, CaseIterable, Sendable {
+	case suggestion
+	case clearing
+	case forecast
+	case statement
+	case card
+
+	public var storageKey: String { "details.\(rawValue)" }
+
+	/// Choosing another experience level puts every Details back to how that level starts.
+	public static func forgetChoices(in defaults: UserDefaults = AppPreferences.store) {
+		for kind in allCases { defaults.removeObject(forKey: kind.storageKey) }
+	}
+}
+
+public extension DetailsKind {
+	/// For a list of cards, where each one opens on its own and only the ones
+	/// still to come follow the last choice.
+	func startsOpen(at level: ExperienceLevel, in defaults: UserDefaults = AppPreferences.store) -> Bool {
+		defaults.object(forKey: storageKey) as? Bool ?? level.opensDetails
+	}
+
+	func remember(isOpen: Bool, in defaults: UserDefaults = AppPreferences.store) {
+		defaults.set(isOpen, forKey: storageKey)
+	}
+}
+
+/// The sidebar's sections: their order, the ones hidden, and the screen a
 /// budget opens on. Hidden sections stay in the Go menu and Go to Anything.
 public struct SidebarLayout: Equatable, Sendable {
 	public static let orderKey = "sidebar.order"
@@ -115,7 +146,7 @@ public struct SidebarLayout: Equatable, Sendable {
 		self.startScreen = Screen.sections.contains(startScreen) ? startScreen : .budget
 	}
 
-	/// Reads the stored text. Unknown names drop out and missing sections come back at the end.
+	/// Reads the stored text. Unknown names drop out. A missing Wallet comes back after Budget, and any other missing section at the end.
 	public init(order: String, hidden: String, startScreen: String) {
 		self.init(
 			order: order.split(separator: ",").compactMap { Screen(rawValue: String($0)) },
@@ -154,7 +185,7 @@ public struct SidebarLayout: Equatable, Sendable {
 		visible.contains(startScreen) ? startScreen : (visible.first ?? .budget)
 	}
 
-	/// ⌘1 to ⌘7 follow the sidebar's order; a hidden section has no shortcut.
+	/// ⌘1 to ⌘9 follow the sidebar's order; a hidden section has no shortcut.
 	public func shortcutNumber(of screen: Screen) -> Int? {
 		visible.firstIndex(of: screen).map { $0 + 1 }
 	}
@@ -218,6 +249,7 @@ public struct SidebarLayout: Equatable, Sendable {
 		for screen in order where Screen.sections.contains(screen) && !seen.contains(screen) {
 			seen.append(screen)
 		}
+		if let budget = seen.firstIndex(of: .budget), !seen.contains(.wallet) { seen.insert(.wallet, at: budget + 1) }
 		return seen + Screen.sections.filter { !seen.contains($0) }
 	}
 }
@@ -357,6 +389,21 @@ public enum DatePreferences {
 		return (1...12).contains(month) ? month : 1
 	}
 
+	/// The date formats Actual has (`dc/components/settings/Format.tsx:21-28`).
+	private static let actualFormats = ["MM/dd/yyyy", "dd/MM/yyyy", "yyyy-MM-dd", "MM.dd.yyyy", "dd.MM.yyyy", "dd-MM-yyyy"]
+
+	/// The closest format Actual has, or `nil` when it has none like it.
+	public static func actualFormat(_ format: Format, locale: Locale = .current) -> String? {
+		switch format {
+		case .monthDayYear: return "MM/dd/yyyy"
+		case .dayMonthYear: return "dd/MM/yyyy"
+		case .yearMonthDay: return "yyyy-MM-dd"
+		case .system:
+			let local = DateFormatter.dateFormat(fromTemplate: "yyyyMMdd", options: 0, locale: locale) ?? ""
+			return actualFormats.first { $0 == local }
+		}
+	}
+
 	/// The calendar every week-shaped view lays out with.
 	public static func calendar(_ base: Calendar = .current) -> Calendar {
 		var calendar = base
@@ -398,6 +445,16 @@ public enum DatePreferences {
 		return start > 1 && parts[1] >= start ? parts[0] + 1 : parts[0]
 	}
 
+	/// The latest fiscal year that's over in `month`, by the year it ends in.
+	public static func lastFullYear(in month: Month, startMonth: Int = fiscalYearStart) -> Int32 {
+		fiscalYear(containing: month, startMonth: startMonth).last.year - 1
+	}
+
+	/// "2026" on a calendar year, "FY 2026" on a fiscal year, named for the year it ends in.
+	public static func yearName(_ year: Int32, startMonth: Int = fiscalYearStart) -> String {
+		startMonth == 1 ? "\(year)" : "FY \(year)"
+	}
+
 	public static func monthName(_ month: Int) -> String {
 		let names = Calendar(identifier: .gregorian).standaloneMonthSymbols
 		return names.indices.contains(month - 1) ? names[month - 1] : ""
@@ -422,5 +479,13 @@ public enum NudgePreferences {
 	public static func billReminderDays(defaults: UserDefaults = AppPreferences.store) -> Int {
 		let days = defaults.integer(forKey: billReminderDaysKey)
 		return billReminderDayChoices.contains(days) ? days : 3
+	}
+}
+
+public extension ActualExportOptions {
+	/// How this app writes dates, for a budget Actual has no date settings for.
+	static func following(_ format: DatePreferences.Format, _ weekStart: DatePreferences.WeekStart, addingNotes: Bool) -> Self {
+		// Actual counts days from 0 for Sunday, and `Calendar` from 1.
+		ActualExportOptions(noteLines: addingNotes, dateFormat: DatePreferences.actualFormat(format), firstDayOfWeek: String(weekStart.firstWeekday() - 1))
 	}
 }

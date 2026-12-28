@@ -212,6 +212,7 @@ fn account(w: &Writer, account: &Account, totals: &Totals) -> Result<Value, Core
 	map.insert("closed".to_owned(), json!(account.closed));
 	map.insert("deleted".to_owned(), json!(account.deleted));
 	put(&mut map, "valueUpdatedOn", account.value_updated_on.clone());
+	put(&mut map, "cardKind", account.card_kind);
 	Ok(Value::Object(map))
 }
 
@@ -333,6 +334,7 @@ fn bill(w: &Writer, bill: &Bill) -> Value {
 	}
 	put(&mut map, "amountKind", bill.amount_kind);
 	map.insert("direction".to_owned(), json!(bill.direction));
+	map.insert("filedAs".to_owned(), json!(bill.filed_as));
 	put(&mut map, "account", named(&bill.account_id, &bill.account));
 	map.insert("autoPost".to_owned(), json!(bill.auto_post));
 	put(

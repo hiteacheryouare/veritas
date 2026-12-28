@@ -1,6 +1,7 @@
 use veritas_session::UndoName;
 
 use crate::accounts::TransactionDraft;
+use crate::bills::BillFiling;
 use crate::{Command, FfiError, guard};
 
 /// v28. What the Edit menu calls `command`'s undo step, "Set Budget" for
@@ -27,7 +28,9 @@ impl Command {
 		match self {
 			Command::SetBudget { .. } => UndoName::SetBudget,
 			Command::MoveBudget { .. } => UndoName::MoveBudget,
-			Command::CoverOverspending { .. } => UndoName::CoverOverspending,
+			Command::CoverOverspending { .. } | Command::CoverFromSeveral { .. } => {
+				UndoName::CoverOverspending
+			}
 			Command::HoldForNextMonth { .. } => UndoName::HoldForNextMonth,
 			Command::ResetHold { .. } => UndoName::ResetHold,
 			Command::AssignToUnderfunded { .. } => UndoName::AssignToUnderfunded,
@@ -37,7 +40,6 @@ impl Command {
 			Command::SetCategoryNote { .. }
 			| Command::SetCategoryGroupNote { .. }
 			| Command::SetAccountNote { .. } => UndoName::EditNote,
-			Command::ApplySuggestions { .. } => UndoName::ApplySuggestions,
 			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
 				UndoName::ImportTransactions
 			}
@@ -51,6 +53,7 @@ impl Command {
 			Command::SetCategoryHidden { hidden: false, .. }
 			| Command::ReviveKindCategory { .. } => UndoName::ShowEnvelope,
 			Command::ArchiveCategory { .. } => UndoName::ArchiveEnvelope,
+			Command::CloseEnvelope { .. } => UndoName::CloseEnvelope,
 			Command::DeleteCategory { .. } => UndoName::DeleteEnvelope,
 			Command::DeleteCategoryMovingHistory { .. } => UndoName::DeleteAndMoveHistory,
 			Command::SetCategoryKind { .. } => UndoName::ChangeKind,
@@ -114,6 +117,7 @@ impl Command {
 				transaction_id: Some(_),
 				..
 			} => UndoName::EditTransaction,
+			Command::FileTransaction { .. } => UndoName::EditTransaction,
 			Command::DeleteTransaction { .. } => UndoName::DeleteTransaction,
 			Command::DeleteTransactions { .. } => UndoName::DeleteTransactions,
 			Command::DuplicateTransaction { .. } => UndoName::DuplicateTransaction,
@@ -134,10 +138,22 @@ impl Command {
 			Command::SetPayeeLearnCategories { learn: true, .. } => UndoName::LearnEnvelope,
 			Command::SetPayeeLearnCategories { learn: false, .. } => UndoName::StopLearningEnvelope,
 
-			Command::CreateBill { .. } | Command::CreatePaycheckBill { .. } => UndoName::AddBill,
+			Command::CreateBill { bill, .. } => match bill.filed_as {
+				Some(BillFiling::Scheduled) => UndoName::AddScheduledTransaction,
+				Some(BillFiling::Paycheck) => UndoName::AddPaycheck,
+				Some(BillFiling::Bill) | None => UndoName::AddBill,
+			},
+			Command::CreatePaycheckBill { .. } => UndoName::AddPaycheck,
+			Command::FileBill { filing, .. } => match filing {
+				BillFiling::Bill => UndoName::FileAsBill,
+				BillFiling::Paycheck => UndoName::FileAsPaycheck,
+				BillFiling::Scheduled => UndoName::FileAsScheduledTransaction,
+			},
+			Command::SetBillIcon { .. } => UndoName::ChangeIcon,
 			Command::EditBill { .. } => UndoName::EditBill,
 			Command::PauseBill { .. } => UndoName::PauseBill,
 			Command::EndBill { .. } => UndoName::EndBill,
+			Command::DeleteBill { .. } => UndoName::DeleteBill,
 			Command::ResumeBill { .. } => UndoName::ResumeBill,
 			Command::PayBill { .. } => UndoName::MarkPaid,
 			Command::SkipBill { .. } => UndoName::SkipBill,
@@ -150,8 +166,8 @@ impl Command {
 
 			Command::CreateCustomReport { .. } => UndoName::CreateReport,
 			Command::SaveCustomReport { .. } => UndoName::SaveReport,
-			Command::AddWidget { .. } => UndoName::AddWidget,
-			Command::PlaceWidget { .. } => UndoName::MoveWidget,
+			Command::AddWidget { .. } | Command::DuplicateWidget { .. } => UndoName::AddWidget,
+			Command::PlaceWidget { .. } | Command::MoveWidgetToPage { .. } => UndoName::MoveWidget,
 			Command::RemoveWidget { .. } => UndoName::RemoveWidget,
 			Command::SetWidgetConfig { .. } => UndoName::ConfigureWidget,
 			Command::CreateDashboard { .. } => UndoName::CreateDashboard,
@@ -160,6 +176,15 @@ impl Command {
 			Command::DeleteDashboard { .. } => UndoName::DeleteDashboard,
 
 			Command::SetEntityName { .. } => UndoName::ChangeStatementName,
+			Command::SetStatementPacket { .. } => UndoName::EditStatementPacket,
+			Command::SetPins { .. } => UndoName::PinToSidebar,
+			Command::MoveIntoFile { packets, pins } => {
+				match (packets.is_empty(), pins.is_empty()) {
+					(false, true) => UndoName::MovePackets,
+					(true, _) => UndoName::MovePins,
+					(false, false) => UndoName::MovePacketsAndPins,
+				}
+			}
 			Command::SetCurrency { .. } => UndoName::ChangeCurrency,
 			Command::SetNumberFormat { .. } => UndoName::ChangeNumberFormat,
 			Command::SetHideFraction { .. } => UndoName::ChangeDecimalPlaces,
@@ -175,6 +200,8 @@ impl Command {
 			Command::SetTagHidden { hidden: false, .. } => UndoName::ShowTag,
 			Command::DeleteTag { .. } => UndoName::DeleteTag,
 
+			Command::Wallet { command, .. } => command.usual_name(),
+
 			Command::CreateScenario { .. } => UndoName::AddWhatIf,
 			Command::RenameScenario { .. } => UndoName::RenameWhatIf,
 			Command::DeleteScenario { .. } => UndoName::DeleteWhatIf,
@@ -189,7 +216,7 @@ impl Command {
 mod tests {
 	use super::undo_name;
 	use crate::test_support::imported;
-	use crate::{Command, SessionState, TransactionDraft};
+	use crate::{Command, SessionState, TransactionDraft, WalletCommand};
 
 	fn names(state: &SessionState) -> (Option<&str>, Option<&str>) {
 		(state.undo_name.as_deref(), state.redo_name.as_deref())
@@ -247,6 +274,23 @@ mod tests {
 		assert_eq!(
 			names(&core.state().unwrap()),
 			(Some("Rename Account"), Some("Edit Note"))
+		);
+	}
+
+	#[test]
+	fn a_wallet_command_is_named_before_it_runs() {
+		let name = |command| {
+			let today = "2027-03-31".to_owned();
+			undo_name(Command::Wallet { command, today }, Vec::new()).unwrap()
+		};
+		let card_id = || "g".to_owned();
+		assert_eq!(
+			name(WalletCommand::PutAway { card_id: card_id() }),
+			"Put Away Card"
+		);
+		assert_eq!(
+			name(WalletCommand::RemoveCard { card_id: card_id() }),
+			"Remove Card"
 		);
 	}
 
@@ -463,6 +507,23 @@ mod tests {
 					amount: None,
 				},
 				"Cover Overspending",
+			),
+			(
+				Command::CoverFromSeveral {
+					month,
+					category_id: "c".to_owned(),
+					rows: Vec::new(),
+				},
+				"Cover Overspending",
+			),
+			(
+				Command::CloseEnvelope {
+					category_id: "c".to_owned(),
+					balance: 0,
+					rows: Vec::new(),
+					move_later_to: None,
+				},
+				"Close Envelope",
 			),
 			(
 				Command::HoldForNextMonth {

@@ -482,11 +482,36 @@ struct RealCoreBudgetJourneyTests {
 			let again = try await Session.importActualZip(
 				zip: zip.path(percentEncoded: false),
 				intoDirectory: budget.budgets.appending(path: "reimported").path(percentEncoded: false),
+				today: WorkspaceModel.today(),
 				cancel: CancelToken()
 			)
 			defer { try? again.close() }
 			for month in shown {
 				#expect(try again.budgetMonth(month: month.month, today: WorkspaceModel.today()) == month)
+			}
+		}
+	}
+
+	@Test func aBudgetLeftOpenPastMidnightWritesTheNewDay() async throws {
+		try await RealBudget.with { budget in
+			let account = try #require(budget.workspace.overview?.accounts.first)
+			let session = try #require(budget.workspace.session)
+			func rows() async throws -> [String: String] {
+				let page = try await session.register(
+					.account(accountId: account.id),
+					filter: RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false),
+					sort: RegisterSort(key: .date, ascending: false), offset: 0, limit: 100_000
+				)
+				return Dictionary(uniqueKeysWithValues: page.rows.map { ($0.id, $0.date) })
+			}
+			func dateOfAdjustment(to balance: Int64) async throws -> [String] {
+				let before = try await rows()
+				#expect(await budget.workspace.perform(.addReconcileAdjustment(accountId: account.id, statementBalance: balance)))
+				return try await rows().filter { before[$0.key] == nil }.map(\.value)
+			}
+			for (day, balance) in [("2026-12-31", Int64(1_234_501)), ("2027-01-01", 1_234_502)] {
+				let dates = try await AppClock.$override.withValue(AppClock(day: day)) { try await dateOfAdjustment(to: balance) }
+				#expect(dates == [day], "nothing reads the budget in between")
 			}
 		}
 	}

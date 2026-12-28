@@ -28,7 +28,9 @@ pub use convert::{
 };
 pub use fingerprint::fingerprint;
 pub use goal::has_actual_goal;
-pub use revert::{AppliedItem, KindRevert, RevertPlan, applied_items, kind_revert, revert};
+pub use revert::{
+	AppliedItem, KindRevert, RevertPlan, applied_items, can_revert, kind_revert, revert,
+};
 
 /// Everything detection reads, as of the shell's local `today`.
 pub struct Inputs<'a> {
@@ -36,7 +38,7 @@ pub struct Inputs<'a> {
 	pub sheet: &'a EnvelopeSheet,
 	pub classification: &'a Classification,
 	pub today: CivilDate,
-	/// AI-3.6's name key, which MIG-4.1, MIG-4.2 S3 and MIG-6.2 compare by.
+	/// CLS-13.1's name key, which MIG-4.1, MIG-4.2 S3 and MIG-6.2 compare by.
 	pub name_key: &'a dyn Fn(&str) -> String,
 }
 

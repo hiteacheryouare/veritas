@@ -1,26 +1,24 @@
 import XCTest
 
-/// Launch, the empty state, import, then the sidebar and every global shortcut.
+/// Launch, the first screen, import, then the sidebar and every global shortcut.
 final class ShellJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
 	}
 
 	@MainActor
-	func testFirstLaunchShowsTheEmptyStateWithImportFromActual() {
+	func testFirstLaunchShowsTheFirstScreenWithImportFromActual() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.buttons["importFromActual"].isEnabled)
 		XCTAssertFalse(app.sidebar("budget").exists)
-		attachScreenshot(of: app, named: "empty-state")
+		attachScreenshot(of: app, named: "first-screen")
 	}
 
 	@MainActor
 	func testImportThenNavigateWithTheSidebarAndShortcuts() {
 		let app = XCUIApplication.veritas(stub: "empty")
-		let importButton = app.buttons["importFromActual"]
-		XCTAssertTrue(importButton.waitForExistence(timeout: 10))
-		importButton.click()
+		app.startBudget(from: "importFromActual")
 
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.sidebar("account.checking").exists)
@@ -32,7 +30,7 @@ final class ShellJourneyTests: XCTestCase {
 		XCTAssertTrue(registerOpens("Checking", in: app))
 		app.sidebar("reports").click()
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
-		app.reportTile("netProfit").click()
+		app.reportRow("netProfit").click()
 		XCTAssertTrue(app.screen("netProfit").waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "net-profit")
 		app.sidebar("settings").click()
@@ -40,8 +38,8 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 
-		// Reports opens the dashboard, and ⌘6 opens Forecast.
-		let digits = ["1": "budget", "2": "accounts", "3": "bills", "4": "goals", "5": "dashboard", "6": "forecast"]
+		// Reports opens the dashboard, and ⌘7 opens Forecast.
+		let digits = ["1": "budget", "2": "accounts", "3": "bills", "4": "automations", "5": "goals", "6": "dashboard", "7": "forecast"]
 		for (digit, screen) in digits.sorted(by: { $0.key < $1.key }) {
 			app.typeKey(digit, modifierFlags: .command)
 			XCTAssertTrue(app.screen(screen).waitForExistence(timeout: 5), "⌘\(digit) → \(screen)")

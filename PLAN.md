@@ -43,7 +43,7 @@ The run is **done** when Phase 3's shadow run passes and Ryan has been asked for
 - tax buckets (R-REP-8)
 - debt and loan modeling (R-DEBT-*, R-XFER-4)
 - goal release semantics (R-GOAL-4)
-- forecast and suggestion methodology (R-FC-*)
+- forecast methodology (R-FC-*)
 - Wrapped metric definitions
 
 **Fred's specs** are written in Phase 0 (P0.8) and land in `docs/finance/`: `classification.md`, `statements.md`, `tax-buckets.md`, `debt.md`, `forecasting.md` and `starter-categories.md`. Every implementation in those areas cites the spec section it implements.
@@ -64,7 +64,7 @@ Veritas is a native, fast and boringly reliable personal finance app. It does en
   4. Recurring bills are a simple list, not a rules engine you have to outsmart.
   5. It feels like a native Mac app: instant, keyboard-friendly, visual. It doesn't feel like editing a spreadsheet.
 - It keeps what makes Actual good, including the small things like typing `+12.50` after a budget amount to add to it.
-- It adds a Sankey diagram, 3/6/10-month forecasts with what-if scenarios, next-month budget suggestions, a year-end "Wrapped", US tax summary exports, and tongue-in-cheek corporate financial statements for your household.
+- It adds a Sankey diagram, 3/6/10-month forecasts with what-if scenarios, a year-end "Wrapped", US tax summary exports, and tongue-in-cheek corporate financial statements for your household.
 - Ryan's entire financial life depends on this app, so it must never lose or corrupt data.
 
 Personal daily driver first. Open source later. Platforms: **macOS → iOS → Windows**.
@@ -112,11 +112,13 @@ Ryan opens Veritas on his Mac. The window is open and interactive before he can 
   - A Sankey diagram shows income flowing into category groups, categories, savings, debt paydown and unallocated money.
 - **Forecast.** A forecast chart shows net worth and account balances 3, 6, 10 and 12 months out, with a confidence band.
   - He adds a what-if ("+$300/mo rent from June", "$2,000 vacation in August") and compares it with the baseline. Scenarios never change real data.
-  - Next month's suggested budget explains itself: "Groceries $430, 6-month median".
   - In December, **Wrapped** plays a card story of his year.
   - **Statements** produces a Balance Sheet, Income Statement, Statement of Owner's Equity and Cash Flow statement for "Ryan Holdings, LLC (Unaudited. Obviously.)" as a PDF.
   - **Tax summary** exports the year's tax-tagged categories as PDF and CSV for TurboTax or an accountant.
-- **Optional on-device AI.** Off by default. When enabled, he can ask "how much did I spend on takeout this summer vs last?" and Wrapped gets narrated. Nothing leaves the Mac.
+- **Magic Money.** Off by default. Ryan connects an AI app he already uses, after Veritas tells him what it can read, and asks it "where did last month's grocery money go?"
+  - Every change the AI app suggests waits as its own card in Suggestions. Nothing in the budget changes until he approves it.
+  - For an AI chat that can't connect, he copies a snapshot of the budget into it and pastes the reply back.
+  - Veritas has no AI of its own and stays offline. What the AI app reads may go to the company that runs it.
 - **Backups.** Without thinking about it, Ryan gets rolling local snapshots, plus an automatic Actual-format `.zip` written to his OneDrive folder on a schedule. That replaces his manual backup ritual. **Export to Actual** is one menu item.
 
 ---
@@ -148,7 +150,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-BUD-2 | Tracking-budget ("reflect") files are preserved losslessly. In v1 they open read-only with a notice. Ryan uses envelope budgeting. | P0 |
 | R-BUD-3 | **Every amount field** accepts arithmetic with Actual's semantics (`+ - * / ^ ( )`, separators, currency symbols; see Appendix A). Editing a field shows the current value as text, so appending `+12.34` adds to it. | P0 |
 | R-BUD-4 | Move money between envelopes, and "cover overspending" from a chosen envelope. | P0 |
-| R-BUD-5 | Category and group create, rename, reorder and hide. **Deleting a category that has history is replaced by Archive**, which hides it. A real delete with re-filing is available only behind an explicit, scary confirmation. | P0 |
+| R-BUD-5 | Category and group create, rename, reorder and hide. **Deleting a category that has history is replaced by Archive**, which hides it. A real delete with re-filing is available only behind an explicit, scary confirmation. Archiving an envelope that isn't at zero closes it first, sharing out or covering its balance (TB-13). | P0 |
 | R-BUD-6 | Category notes preserved and editable. Actual's budget templates and automations are preserved untouched. Veritas doesn't execute them in v1. | P0 |
 | R-BUD-7 | Dense, Actual-like table mode toggle. | P1 |
 
@@ -219,7 +221,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-FC-4 | Goal ETA from the current contribution pace. | P0 |
 | R-WRAP-1 | Wrapped for any completed year, kept in an archive under Reports, and for the current year to date in December only: total in and out, top categories and payees, biggest month, no-spend streaks, goals completed, net-worth change, and fun comparisons. A full-screen story, one moment per screen. | P0 |
 | R-WRAP-2 | Share cards as images and a portrait PDF, one moment per page, with a redaction mode that shows percentages instead of amounts. Cards start with amounts and names hidden. | P0 |
-| R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device unless you export it or connect an AI app (D87). Superseded by D93: the on-device assistant is removed, and AI means connecting an app. | P0 |
+| R-AI-1 | Optional and **off by default**. There is no assistant in the app (D93). A person can connect an AI app that runs on their Mac, or copy a snapshot into an AI chat (D87), and we ask before access turns on. What it suggests waits in Magic Money until the person approves or dismisses it: an AI app never changes the budget. The app is fully functional without it, and Veritas itself sends nothing over the network. | P0 |
 
 ## 4.8 Reliability (R-REL)
 
@@ -291,6 +293,12 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
 | **Automation** | A rule, or a transaction scheduled for later | "bill", unless the person filed it as one |
 | **Archive** | Hide without touching history | "delete" for categories with history |
 | **Debt paydown** | Principal portion of a debt payment | "spending" |
+| **Wallet** | The page for every card you carry | |
+| **Card** | Something in your wallet. It is an account, or a face on one | |
+| **Gift card** | A card with its own balance that you spend down | |
+| **Transit card** | A card you reload and spend with one provider | |
+| **Put away** | Close a used-up card. Its history stays and it can come back | "delete" |
+| **Set aside** | Budget kept for what is on a card. Not a transaction | "transfer" |
 
 ---
 
@@ -311,9 +319,10 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
    veritas-engine     envelope budget math, arithmetic evaluator, goals, move budget
    veritas-rules      rules engine, schedule recurrence, bill posting
    veritas-reports    classification, Net Profit, Sankey, custom reports, statements, tax
-   veritas-forecast   projections, scenarios, suggestions, Wrapped aggregates
+   veritas-forecast   projections, scenarios, Wrapped aggregates
    veritas-actual     Actual-schema adapter + veritas_* extension tables + invariant audit + zip import/export, migration manifest, canonical dump
    veritas-store      storage-neutral pieces (Access, new_id); the native store from D85 Phase B
+   veritas-vault      encryption for gift and transit card numbers and PINs (D94)
    veritas-domain     Money(i64 minor units), CivilDate, typed ids, kinds, errors
  ─────────────────────────────────────────────────────────────────────────────
  SQLite (bundled via rusqlite: same SQLite version on every platform)
@@ -408,7 +417,6 @@ Fixtures:
   - **AppKit `NSTableView`** (wrapped) for the register and the dense budget view, where SwiftUI `List` can't hit R-PERF-3.
   - Swift Charts for standard charts. A custom `Canvas` for the Sankey and the statement layouts.
   - `ImageRenderer`/PDFKit for PDF and image export.
-  - Foundation Models framework for R-AI.
   - Minimum **macOS 27** (Ryan wants the bleeding edge). Build with the matching Xcode; feel free to use any macOS 27-only SwiftUI/AppKit API.
 - **Project structure for fleet-friendliness.** All Swift code lives in **local Swift packages**: `VeritasKit` (shared with iOS) and `VeritasMacUI`. The checked-in `.xcodeproj` is a thin app shell that almost never changes. That means parallel agents don't collide in `project.pbxproj`, and no extra project-generator tools are needed.
 - **Windows (Phase 5):** WinUI 3 + C# on .NET with self-contained deployment, so there's no runtime install for the user. Bindings via UniFFI's C# generator (**VERIFY** maturity at that time; fallback `csbindgen`). C# is generally discouraged in Ryan's stack, but it is the native Windows UI path. The core stays Rust, so C# is UI-only.
@@ -443,7 +451,7 @@ veritas/
   rust-toolchain.toml
   Cargo.toml                     workspace
   crates/
-    veritas-domain/  veritas-store/  veritas-actual/  veritas-engine/
+    veritas-domain/  veritas-store/  veritas-vault/  veritas-actual/  veritas-engine/
     veritas-rules/   veritas-reports/  veritas-forecast/  veritas-session/  veritas-ffi/
   xtask/
   contracts/
@@ -577,9 +585,8 @@ Each workstream runs on its own branch (`ws/<id>`), in its own git worktree, and
   1. Baselines (median, seasonality ≥13 months).
   2. Projection with confidence band.
   3. Scenario overlay model.
-  4. Next-month suggestions with reasons.
-  5. Goal ETA.
-  6. Wrapped aggregates.
+  4. Goal ETA.
+  5. Wrapped aggregates.
 - **Done when:** a backtest on synthetic history reports error metrics in `docs/forecast-eval.md`, and scenarios provably never write non-`veritas_scenario*` tables (test).
 
 ### WS-DESIGN: design language & mockups
@@ -798,7 +805,7 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4, and re-pinned to v26.1
 | `rmcp` | MCP protocol in the `veritas-mcp` helper binary only, stdio features only (approved 2026-12-05, D87) | Official MCP Rust SDK |
 | `proptest`, `insta`, `criterion`, `cargo-fuzz` (dev only) | Differential/property tests, snapshots, benchmarks, fuzzing | Mature |
 | `@actual-app/api` (dev only, pinned, `tools/actual-oracle`) | Test oracle | Actual project |
-| Apple frameworks: SwiftUI, AppKit, Swift Charts, PDFKit, Foundation Models | UI, charts, PDF, on-device AI | System, no install |
+| Apple frameworks: SwiftUI, AppKit, Swift Charts, PDFKit | UI, charts, PDF | System, no install |
 | `astro`, `sass` (dev only, pinned, `apps/docs`) | The website, a static Astro site styled with SCSS (approved 2026-11-30) | Astro core team; Sass team |
 | Hanken Grotesk (font file, `apps/docs`) | The website's typeface, self-hosted (approved 2026-11-30) | SIL Open Font License |
 | `@astrojs/check` 0.9.12 (dev only, pinned, `apps/docs`, website only) | Type-checks the website with `astro check` in CI (approved 2026-12-05) | Astro core team; MIT |

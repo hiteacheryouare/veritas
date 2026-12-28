@@ -12,6 +12,8 @@
 
 #[path = "support/children.rs"]
 mod children;
+#[path = "support/closing.rs"]
+mod closing;
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -23,10 +25,11 @@ use std::thread::Thread;
 
 use serde_json::{Value, json};
 use veritas_ffi::{
-	BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, BillState,
-	BillStatus, BillWeekend, CancelToken, Change, Command, EntityKind, FfiError, RuleAccess,
-	RuleAction, RuleActionOp, RuleCondition, RuleConditionOp, RuleConditionsOp, RuleDraft,
-	RuleField, RuleSource, RuleStage, RuleValue, Session, TransactionDraft,
+	BillAccountProblem, BillAmount, BillDate, BillDraft, BillFiling, BillFrequency, BillIconPick,
+	BillRepeat, BillRepeatEnd, BillState, BillStatus, BillWeekend, CancelToken, Change, Command,
+	EntityKind, FfiError, RuleAccess, RuleAction, RuleActionOp, RuleCondition, RuleConditionOp,
+	RuleConditionsOp, RuleDraft, RuleField, RuleSource, RuleStage, RuleValue, Session,
+	TransactionDraft,
 };
 
 const CHECKING: &str = "79664b3b-072e-442d-9082-0c1e02c242c0";
@@ -99,6 +102,7 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join(name)),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()
@@ -106,12 +110,22 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 
 fn reopen(scratch: &Scratch, name: &str) -> Arc<Session> {
 	children::while_no_child_starts(|| {
-		block_on(Session::open(text(&scratch.join(name)), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			text(&scratch.join(name)),
+			"2026-11-18".to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	})
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(text(zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 /// The day the shell last read the budget as of, which commands plan against.
@@ -122,6 +136,17 @@ fn see(session: &Session, day: &str) {
 
 fn perform(session: &Session, command: Command) -> Change {
 	session.perform(command).unwrap()
+}
+
+/// The date the bill's card shows, which a post has to name (BL-6 rule 10).
+fn waiting(session: &Session, id: &str, today: &str) -> String {
+	session
+		.upcoming(400, today.to_owned())
+		.unwrap()
+		.into_iter()
+		.find(|row| row.bill_id == id)
+		.unwrap()
+		.date
 }
 
 fn created(change: &Change, kind: EntityKind) -> String {
@@ -141,6 +166,29 @@ fn last_run(scratch: &Scratch, name: &str) -> Option<String> {
 
 fn sqlite(scratch: &Scratch, name: &str) -> rusqlite::Connection {
 	rusqlite::Connection::open(scratch.join(name).join("db.sqlite")).unwrap()
+}
+
+/// Refuses every value of `column` that isn't in the table yet, until
+/// [`disk_says_yes`].
+fn disk_says_no(scratch: &Scratch, name: &str, table: &str, column: &str) {
+	let conn = sqlite(scratch, name);
+	let stored: String = conn
+		.query_row(
+			&format!("SELECT group_concat(quote({column})) FROM {table}"),
+			[],
+			|row| row.get(0),
+		)
+		.unwrap();
+	conn.execute_batch(&format!(
+		"ALTER TABLE {table} ADD COLUMN cowboy_veto INTEGER CONSTRAINT \"the disk said no\" CHECK ({column} IN ({stored}))"
+	))
+	.unwrap();
+}
+
+fn disk_says_yes(scratch: &Scratch, name: &str, table: &str) {
+	sqlite(scratch, name)
+		.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN cowboy_veto"))
+		.unwrap();
 }
 
 fn monthly(start: &str, weekend: Option<BillWeekend>) -> BillDate {
@@ -189,6 +237,8 @@ fn bill(
 		category_id: category.map(str::to_owned),
 		auto_post,
 		extras: None,
+		filed_as: None,
+		icon: None,
 	}
 }
 
@@ -631,6 +681,7 @@ fn paid_with_an_edited_amount_and_date_writes_what_actual_writes_when_you_post_a
 		&session,
 		Command::PayBill {
 			bill_id: "power".to_owned(),
+			occurrence: waiting(&session, "power", day),
 			amount: -8_342,
 			date: day.to_owned(),
 		},
@@ -712,6 +763,7 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 		&session,
 		Command::PayBill {
 			bill_id: "paycheck".to_owned(),
+			occurrence: waiting(&session, "paycheck", "2026-11-05"),
 			amount: 251_250,
 			date: "2026-11-05".to_owned(),
 		},
@@ -724,8 +776,8 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 	);
 	session.undo().unwrap();
 	let before = session.state().unwrap();
-	assert_eq!(before.undo_name.as_deref(), Some("Mark Paid"));
-	assert_eq!(before.redo_name.as_deref(), Some("Pause Bill"));
+	assert_eq!(before.undo_name.as_deref(), Some("Mark Received"));
+	assert_eq!(before.redo_name.as_deref(), Some("Pause"));
 	assert!(before.can_redo);
 
 	let posted = session.maintain("2026-11-05".to_owned()).unwrap();
@@ -740,7 +792,7 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 
 	session.redo().unwrap();
 	let redone = session.state().unwrap();
-	assert_eq!(redone.undo_name.as_deref(), Some("Pause Bill"));
+	assert_eq!(redone.undo_name.as_deref(), Some("Pause"));
 	assert_eq!(redone.redo_name, None);
 }
 
@@ -762,6 +814,7 @@ fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 		&session,
 		Command::PayBill {
 			bill_id: "rent".to_owned(),
+			occurrence: waiting(&session, "rent", "2026-11-02"),
 			amount: -151_000,
 			date: "2026-11-02".to_owned(),
 		},
@@ -781,6 +834,7 @@ fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 		&session,
 		Command::PayBill {
 			bill_id: "paycheck".to_owned(),
+			occurrence: waiting(&session, "paycheck", "2026-11-05"),
 			amount: 251_250,
 			date: "2026-11-05".to_owned(),
 		},
@@ -797,6 +851,7 @@ fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 		&session,
 		Command::PayBill {
 			bill_id: "rent".to_owned(),
+			occurrence: waiting(&session, "rent", "2026-11-21"),
 			amount: -150_000,
 			date: "2026-11-21".to_owned(),
 		},
@@ -1071,12 +1126,7 @@ fn a_failed_service_commit_or_bill_save_never_touches_last_schedule_run() {
 	session.close().unwrap();
 	assert_eq!(last_run(&scratch, "veritas"), None);
 
-	sqlite(&scratch, "veritas")
-		.execute_batch(
-			"CREATE TRIGGER cowboy_veto BEFORE INSERT ON transactions
-			 BEGIN SELECT RAISE(ABORT, 'the disk said no'); END;",
-		)
-		.unwrap();
+	disk_says_no(&scratch, "veritas", "transactions", "id");
 	let session = reopen(&scratch, "veritas");
 	see(&session, "2026-11-02");
 	let failed = session.maintain("2026-11-02".to_owned()).unwrap();
@@ -1104,9 +1154,7 @@ fn a_failed_service_commit_or_bill_save_never_touches_last_schedule_run() {
 		BillStatus::Due
 	);
 
-	sqlite(&scratch, "veritas")
-		.execute_batch("DROP TRIGGER cowboy_veto")
-		.unwrap();
+	disk_says_yes(&scratch, "veritas", "transactions");
 	session.maintain("2026-11-02".to_owned()).unwrap();
 	assert_eq!(session.state().unwrap().schedule_problem, None);
 	assert_eq!(last_run(&scratch, "veritas").as_deref(), Some("2026-11-02"));
@@ -1115,14 +1163,8 @@ fn a_failed_service_commit_or_bill_save_never_touches_last_schedule_run() {
 		BillStatus::Paid
 	);
 
-	sqlite(&scratch, "veritas")
-		.execute_batch(
-			"CREATE TRIGGER cowboy_veto_new BEFORE INSERT ON schedules
-			 BEGIN SELECT RAISE(ABORT, 'the disk said no'); END;
-			 CREATE TRIGGER cowboy_veto_edit BEFORE UPDATE ON rules
-			 BEGIN SELECT RAISE(ABORT, 'the disk said no'); END;",
-		)
-		.unwrap();
+	disk_says_no(&scratch, "veritas", "schedules", "id");
+	disk_says_no(&scratch, "veritas", "rules", "conditions");
 	let phone = bill(
 		"Phone",
 		CITY_POWER,
@@ -1965,6 +2007,169 @@ fn newest_snapshot(session: &Session, kind: veritas_ffi::SnapshotKind) -> String
 		.id
 }
 
+fn account_named(session: &Session, name: &str) -> String {
+	let list = session.accounts().unwrap();
+	list.accounts
+		.into_iter()
+		.find(|account| account.name == name)
+		.unwrap()
+		.id
+}
+
+/// Every row of the budget, without what each import stamps on its own copy.
+fn contents(scratch: &Scratch, name: &str) -> Vec<String> {
+	let db = sqlite(scratch, name);
+	let tables: Vec<String> = db
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('document', 'schema_migrations') ORDER BY name")
+		.unwrap()
+		.query_map([], |row| row.get(0))
+		.unwrap()
+		.collect::<Result<_, _>>()
+		.unwrap();
+	let mut found = Vec::new();
+	for table in tables {
+		let mut every = db.prepare(&format!("SELECT * FROM \"{table}\"")).unwrap();
+		let width = every.column_count();
+		let mut rows = every.query([]).unwrap();
+		while let Some(row) = rows.next().unwrap() {
+			let cells: Vec<rusqlite::types::Value> =
+				(0..width).map(|at| row.get(at).unwrap()).collect();
+			found.push(format!("{table} {cells:?}"));
+		}
+	}
+	found
+}
+
+/// What another app would open from an export taken now.
+fn exported(scratch: &Scratch, session: &Session, name: &str) -> Vec<String> {
+	let zip = scratch.join(&format!("{name}.zip"));
+	export(session, &zip);
+	import(scratch, &zip, name).close().unwrap();
+	contents(scratch, name)
+}
+
+#[test]
+fn the_daily_run_leaves_a_transfer_alone_while_its_other_account_is_closed() {
+	let scratch = Scratch::new("closed-other-side");
+	let session = import(&scratch, &household_base(&scratch), "veritas");
+	see(&session, "2026-11-10");
+	session.maintain("2026-11-10".to_owned()).unwrap();
+	let savings = account_named(&session, "Savings");
+	assert_eq!(
+		bill_on(&session, "savings", "2026-11-10").account_problem,
+		None
+	);
+	perform(
+		&session,
+		Command::CloseAccount {
+			account_id: savings.clone(),
+			transfer_to_account_id: Some(CHECKING.to_owned()),
+			category_id: None,
+		},
+	);
+	// The run on the 21st also posts the paycheck, so what the transfer's skips
+	// leave behind is read over the two days after it.
+	see(&session, "2026-11-21");
+	session.maintain("2026-11-21".to_owned()).unwrap();
+	assert!(posts_of(&session, "savings").is_empty());
+	let waiting = exported(&scratch, &session, "waiting");
+	for day in ["2026-11-22", "2026-11-23"] {
+		see(&session, day);
+		session.maintain(day.to_owned()).unwrap();
+		assert_eq!(
+			last_run(&scratch, "veritas").as_deref(),
+			Some(day),
+			"the day counts as run"
+		);
+	}
+	let skipped = exported(&scratch, &session, "skipped");
+	let changed: Vec<_> = (skipped.iter().filter(|row| !waiting.contains(row)))
+		.chain(waiting.iter().filter(|row| !skipped.contains(row)))
+		.collect();
+	assert!(changed.is_empty(), "{changed:#?}");
+
+	let stopped = bill_on(&session, "savings", "2026-11-23");
+	assert_eq!(stopped.next_date.as_deref(), Some("2026-11-20"));
+	assert_eq!(
+		stopped.account_problem,
+		Some(BillAccountProblem::OtherClosed)
+	);
+	let refused = session
+		.perform(Command::PayBill {
+			bill_id: "savings".to_owned(),
+			occurrence: "2026-11-20".to_owned(),
+			amount: -20_000,
+			date: "2026-11-23".to_owned(),
+		})
+		.unwrap_err();
+	assert!(
+		refused
+			.to_string()
+			.contains(&stopped.account_refusal.unwrap())
+	);
+
+	perform(
+		&session,
+		Command::ReopenAccount {
+			account_id: savings,
+		},
+	);
+	see(&session, "2026-12-21");
+	session.maintain("2026-12-21".to_owned()).unwrap();
+	assert_eq!(
+		posts_of(&session, "savings"),
+		[
+			("2026-11-20".to_owned(), -20_000),
+			("2026-11-20".to_owned(), 20_000),
+			("2026-12-20".to_owned(), -20_000),
+			("2026-12-20".to_owned(), 20_000)
+		],
+		"opened again, every missed date is posted"
+	);
+	session.close().unwrap();
+}
+
+#[test]
+fn choosing_another_account_for_a_stopped_transfer_never_posts_the_dates_it_missed() {
+	let scratch = Scratch::new("replaced-other-side");
+	let session = import(&scratch, &household_base(&scratch), "veritas");
+	see(&session, "2026-11-10");
+	let savings = account_named(&session, "Savings");
+	let elsewhere = || {
+		let mut draft = bill_on(&session, "savings", "2026-12-21").draft.unwrap();
+		draft.payee_id = Some(LANDLORD.to_owned());
+		Command::EditBill {
+			bill_id: "savings".to_owned(),
+			bill: draft,
+		}
+	};
+	see(&session, "2026-12-21");
+	perform(&session, elsewhere());
+	let next = || bill_on(&session, "savings", "2026-12-21").next_date;
+	assert_eq!(
+		next().as_deref(),
+		Some("2026-11-20"),
+		"as Actual, while it's open"
+	);
+	session.undo().unwrap();
+
+	perform(
+		&session,
+		Command::CloseAccount {
+			account_id: savings,
+			transfer_to_account_id: Some(CHECKING.to_owned()),
+			category_id: None,
+		},
+	);
+	session.maintain("2026-12-21".to_owned()).unwrap();
+	assert_eq!(next().as_deref(), Some("2026-11-20"));
+	perform(&session, elsewhere());
+	assert_eq!(next().as_deref(), Some("2027-01-20"));
+	session.maintain("2026-12-21".to_owned()).unwrap();
+	assert!(posts_of(&session, "savings").is_empty());
+	session.close().unwrap();
+}
+
 #[test]
 fn restoring_a_snapshot_lets_the_service_run_again_without_posting_anything_twice() {
 	// R-BILL-2, R-REL-3: a restore clears lastScheduleRun, as Actual's
@@ -2072,11 +2277,7 @@ fn a_tracking_budget_opened_read_only_shows_its_goals_and_bills_and_stays_as_it_
 	);
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: goal.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		},
+		closing::close_goal(&session, "2026-11-02", &goal, None, false),
 	);
 	household_bills(&session);
 	perform(
@@ -2389,6 +2590,7 @@ fn a_bills_last_payment_is_the_newest_transaction_actual_links_to_it() {
 		&session,
 		Command::PayBill {
 			bill_id: "power".to_owned(),
+			occurrence: waiting(&session, "power", "2026-12-01"),
 			amount: -8_350,
 			date: "2026-11-13".to_owned(),
 		},
@@ -2674,28 +2876,6 @@ fn upcoming_bills_carry_their_amount_kind_account_and_category() {
 	assert_eq!(kinds("power").0, Some(veritas_ffi::BillAmountKind::About));
 	assert_eq!(kinds("water").0, Some(veritas_ffi::BillAmountKind::Between));
 	assert_eq!(kinds("savings").1, None, "a bill without a category");
-	// v30 paidTodayCounts: Post today pays a bill's next occurrence, and
-	// only that one, whenever the bill has an account (Actual 26.12 moves a
-	// bill posted early past its date).
-	let mut seen = std::collections::BTreeSet::new();
-	for row in &upcoming {
-		let first = seen.insert(row.bill_id.clone());
-		assert_eq!(
-			row.paid_today_counts,
-			first && row.account_id.is_some(),
-			"{} on {}",
-			row.bill_id,
-			row.date
-		);
-	}
-	let near = session.upcoming(30, "2026-11-16".to_owned()).unwrap();
-	let water_rows: Vec<_> = near.iter().filter(|row| row.bill_id == "water").collect();
-	assert_eq!(
-		(water_rows[0].date.as_str(), water_rows[0].paid_today_counts),
-		("2026-11-18", true),
-		"two days out, Post today pays the next occurrence"
-	);
-	assert!(water_rows[1..].iter().all(|row| !row.paid_today_counts));
 	let ours = scratch.join("ours.zip");
 	export(&session, &ours);
 	let Some(oracle) = oracle() else { return };
@@ -3539,14 +3719,12 @@ fn a_range_bill_takes_its_smaller_amount_first_and_reads_actuals_either_way() {
 }
 
 #[test]
-fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
-	// v30 paidTodayCounts against Actual's own verdict. Two confirm-first
-	// bills, one due in 2 days and one in 5. "Post today" on each, then the
-	// schedule service once both dates have passed. Since 26.12 a post before
-	// the next date pays that occurrence, so both move on, which is what the
-	// tray's flag must have said beforehand (v15 asked first on the bill 5
-	// days out). Veritas and Actual must agree on both.
-	let scratch = Scratch::new("paid-today-counts");
+fn post_today_moves_an_early_bill_on_as_actual_does() {
+	// Two bills, one due in 2 days and one in 5. "Post today" on each, then
+	// the schedule service once both dates have passed. Since 26.12 a post
+	// before the next date pays that occurrence, so both move on, in Veritas
+	// and in Actual.
+	let scratch = Scratch::new("post-today-early");
 	let setup = import(&scratch, &small_zip(), "setup");
 	see(&setup, "2026-11-16");
 	for (id, start) in [("near", "2026-11-18"), ("far", "2026-11-21")] {
@@ -3563,15 +3741,6 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 			),
 		);
 	}
-	let tray = setup.upcoming(7, "2026-11-16".to_owned()).unwrap();
-	let flag = |id: &str| {
-		tray.iter()
-			.find(|row| row.bill_id == id)
-			.unwrap()
-			.paid_today_counts
-	};
-	assert!(flag("near"), "2 days out: Post today pays the occurrence");
-	assert!(flag("far"), "5 days out too, since Actual 26.12");
 	let base = scratch.join("base.zip");
 	export(&setup, &base);
 	setup.close().unwrap();
@@ -3583,6 +3752,7 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 			&session,
 			Command::PostBillNow {
 				bill_id: id.to_owned(),
+				occurrence: waiting(&session, id, "2026-11-16"),
 				dated_today: true,
 			},
 		);
@@ -3603,7 +3773,7 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 			("near".to_owned(), Some("2026-12-18".to_owned())),
 			("far".to_owned(), Some("2026-12-21".to_owned())),
 		],
-		"Post today moved on each bill the flag said it would pay"
+		"Post today paid each and moved it on"
 	);
 	session.close().unwrap();
 
@@ -3773,6 +3943,7 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 		&session,
 		Command::PostBillNow {
 			bill_id: "water".to_owned(),
+			occurrence: waiting(&session, "water", "2026-11-05"),
 			dated_today: false,
 		},
 	);
@@ -3784,6 +3955,7 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 		&session,
 		Command::PostBillNow {
 			bill_id: "permit".to_owned(),
+			occurrence: waiting(&session, "permit", "2026-11-05"),
 			dated_today: true,
 		},
 	);
@@ -3798,6 +3970,7 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 		&session,
 		Command::PayBill {
 			bill_id: "water".to_owned(),
+			occurrence: waiting(&session, "water", "2026-11-05"),
 			amount: -4_150,
 			date: "2026-12-19".to_owned(),
 		},
@@ -7315,4 +7488,426 @@ fn a_repeating_bill_veritas_saves_never_falls_due_before_1995() {
 		}
 	}
 	assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// Actual's own tables in an export, row by row.
+fn actual_rows(zip: &Path, scratch: &Scratch, name: &str) -> Vec<String> {
+	drop(import(scratch, zip, name));
+	let conn = sqlite(scratch, name);
+	["schedules", "rules", "transactions", "payees", "notes"]
+		.iter()
+		.flat_map(|table| {
+			let mut statement = conn
+				.prepare(&format!("SELECT * FROM {table} ORDER BY 1"))
+				.unwrap();
+			let width = statement.column_count();
+			statement
+				.query_map([], |row| {
+					Ok((0..width)
+						.map(|index| format!("{:?}", row.get_ref(index).unwrap()))
+						.collect::<Vec<_>>()
+						.join("|"))
+				})
+				.unwrap()
+				.map(|row| format!("{table}: {}", row.unwrap()))
+				.collect::<Vec<_>>()
+		})
+		.collect()
+}
+
+fn picture() -> Vec<u8> {
+	let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+	png.extend_from_slice(b"IHDR");
+	png.extend_from_slice(&128u32.to_be_bytes());
+	png.extend_from_slice(&128u32.to_be_bytes());
+	png.extend_from_slice(&[8, 6, 0, 0, 0]);
+	png
+}
+
+/// BL-7 rules 5 and 7, and a bill's picture: one undo step each, nothing of
+/// Actual's touched, and all of it back after an Actual export and import.
+#[test]
+fn filing_and_icons_survive_an_actual_export_and_import_bl_7() {
+	const TODAY: &str = "2026-11-03";
+	let scratch = Scratch::new("filing");
+	let session = import(&scratch, &small_zip(), "budget");
+	see(&session, TODAY);
+	let once = |name: &str, amount: i64, filed_as, icon| BillDraft {
+		filed_as,
+		icon,
+		..bill(
+			name,
+			CITY_POWER,
+			BillAmount::Exact { amount },
+			BillDate::Once {
+				date: "2026-11-20".to_owned(),
+			},
+			Some(UTILITIES),
+			false,
+		)
+	};
+	create(&session, "plain", once("New tires", -48_000, None, None));
+	create(
+		&session,
+		"chosen",
+		once(
+			"Dentist",
+			-20_000,
+			Some(BillFiling::Bill),
+			Some(BillIconPick::Image { png: picture() }),
+		),
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Add Bill")
+	);
+	session.undo().unwrap();
+	assert!(
+		session
+			.bills(TODAY.to_owned())
+			.unwrap()
+			.iter()
+			.all(|bill| bill.id != "chosen"),
+		"the bill, its filing and its picture are one step"
+	);
+	session.redo().unwrap();
+	create(
+		&session,
+		"wage",
+		BillDraft {
+			filed_as: Some(BillFiling::Paycheck),
+			..bill(
+				"Wages",
+				ACME,
+				BillAmount::Exact { amount: 240_000 },
+				monthly("2026-11-13", None),
+				Some(INCOME),
+				false,
+			)
+		},
+	);
+
+	let before = scratch.join("before.zip");
+	export(&session, &before);
+	let left = session
+		.bills_overview(TODAY.to_owned())
+		.unwrap()
+		.left_to_pay;
+
+	perform(
+		&session,
+		Command::FileBill {
+			bill_id: "plain".to_owned(),
+			filing: BillFiling::Bill,
+		},
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("File as Bill")
+	);
+	perform(
+		&session,
+		Command::FileBill {
+			bill_id: "wage".to_owned(),
+			filing: BillFiling::Scheduled,
+		},
+	);
+	perform(
+		&session,
+		Command::SetBillIcon {
+			bill_id: "plain".to_owned(),
+			pick: BillIconPick::Icon {
+				icon: "🛞".to_owned(),
+			},
+		},
+	);
+	let refused = session.perform(Command::FileBill {
+		bill_id: "plain".to_owned(),
+		filing: BillFiling::Paycheck,
+	});
+	assert!(
+		matches!(refused, Err(FfiError::Invalid { .. })),
+		"{refused:?}"
+	);
+
+	let after = scratch.join("after.zip");
+	export(&session, &after);
+	assert_eq!(
+		actual_rows(&before, &scratch, "rows-before"),
+		actual_rows(&after, &scratch, "rows-after"),
+		"filing and icons never touch Actual's rows"
+	);
+
+	let back = import(&scratch, &after, "back");
+	see(&back, TODAY);
+	for session in [&session, &back] {
+		let overview = session.bills_overview(TODAY.to_owned()).unwrap();
+		assert_eq!(overview.left_to_pay, left);
+		let bills = session.bills(TODAY.to_owned()).unwrap();
+		let find = |id: &str| bills.iter().find(|bill| bill.id == id).unwrap();
+		assert_eq!(
+			(find("plain").filing, find("plain").icon.as_deref()),
+			(BillFiling::Bill, Some("🛞"))
+		);
+		assert_eq!(find("chosen").filing, BillFiling::Bill);
+		assert_eq!(find("wage").filing, BillFiling::Scheduled);
+		let pictures = session.bill_pictures().unwrap();
+		assert_eq!(pictures.len(), 1);
+		assert_eq!(
+			(pictures[0].bill_id.as_str(), &pictures[0].png),
+			("chosen", &picture())
+		);
+	}
+
+	let turned = back
+		.bill_filing_choices(once("Dentist", 20_000, None, None), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(
+		turned.allowed,
+		[BillFiling::Paycheck, BillFiling::Scheduled]
+	);
+	assert_eq!(turned.default_filing, BillFiling::Scheduled);
+}
+
+/// Actual's Delete takes the schedule and its rule. What it paid stays and
+/// still counts (BL-7 rule 16), and one undo brings the bill back.
+#[test]
+fn deleting_a_bill_keeps_its_payments_bl_7_16() {
+	const TODAY: &str = "2026-11-03";
+	let scratch = Scratch::new("delete-bill");
+	let session = import(&scratch, &small_zip(), "budget");
+	see(&session, TODAY);
+	create(
+		&session,
+		"tires",
+		bill(
+			"New tires",
+			CITY_POWER,
+			BillAmount::Exact { amount: -48_000 },
+			monthly("2026-11-02", None),
+			Some(UTILITIES),
+			false,
+		),
+	);
+	perform(
+		&session,
+		Command::PayBill {
+			bill_id: "tires".to_owned(),
+			occurrence: waiting(&session, "tires", TODAY),
+			amount: -48_000,
+			date: TODAY.to_owned(),
+		},
+	);
+	let look = || {
+		let overview = session.bills_overview(TODAY.to_owned()).unwrap();
+		let listed = session
+			.bills(TODAY.to_owned())
+			.unwrap()
+			.iter()
+			.any(|bill| bill.id == "tires");
+		(listed, session.rules().unwrap().len(), overview.paid)
+	};
+	let (listed, rules, paid) = look();
+	assert!(listed && paid >= 48_000);
+
+	perform(
+		&session,
+		Command::DeleteBill {
+			bill_id: "tires".to_owned(),
+		},
+	);
+	assert_eq!(look(), (false, rules - 1, paid));
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Delete")
+	);
+	let again = session.perform(Command::DeleteBill {
+		bill_id: "tires".to_owned(),
+	});
+	assert!(matches!(again, Err(FfiError::NotFound { .. })), "{again:?}");
+
+	session.undo().unwrap();
+	assert_eq!(look(), (true, rules, paid));
+}
+
+// BL-6 rule 10: a double click sends one request twice. The second finds its
+// date no longer waiting and writes to neither account of a move.
+#[test]
+fn a_post_asked_for_twice_is_written_once() {
+	const TODAY: &str = "2026-11-06";
+	let scratch = Scratch::new("post-twice");
+	let base = household_base(&scratch);
+	let session = import(&scratch, &base, "budget");
+	see(&session, TODAY);
+	let posted = |id: &str| {
+		let paid = session.bills_overview(TODAY.to_owned()).unwrap();
+		let accounts = session.accounts().unwrap().accounts;
+		let balances: Vec<_> = accounts.iter().map(|account| account.total).collect();
+		(balances, paid.paid, bill_on(&session, id, TODAY).next_date)
+	};
+	for (id, today) in [("savings", TODAY), ("power", TODAY)] {
+		let before = posted(id);
+		let request = Command::PostBillNow {
+			bill_id: id.to_owned(),
+			occurrence: waiting(&session, id, today),
+			dated_today: true,
+		};
+		perform(&session, request.clone());
+		let once = posted(id);
+		assert_ne!(once, before);
+		let again = session.perform(request);
+		assert!(matches!(again, Err(FfiError::Invalid { .. })), "{again:?}");
+		assert_eq!(posted(id), once, "{id}: nothing more moved");
+	}
+
+	let request = Command::PayBill {
+		bill_id: "paycheck".to_owned(),
+		occurrence: waiting(&session, "paycheck", TODAY),
+		amount: 250_000,
+		date: TODAY.to_owned(),
+	};
+	perform(&session, request.clone());
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Mark Received")
+	);
+	let once = posted("paycheck");
+	assert!(session.perform(request).is_err());
+	assert_eq!(posted("paycheck"), once);
+}
+
+/// BL-6 rule 11 (Ryan, 2026-12-26): nothing a person posts goes into a closed
+/// account, and everything else about its bills still works.
+#[test]
+fn a_bill_on_a_closed_account_is_refused_whole_and_can_still_be_managed() {
+	const TODAY: &str = "2026-11-13";
+	let scratch = Scratch::new("closed-account");
+	let base = household_base(&scratch);
+	let session = import(&scratch, &base, "budget");
+	see(&session, TODAY);
+	let named = |name: &str| {
+		let accounts = session.accounts().unwrap().accounts;
+		accounts.into_iter().find(|a| a.name == name).unwrap().id
+	};
+	let savings = named("Savings");
+	let state = || {
+		let accounts = session.accounts().unwrap().accounts;
+		let totals: Vec<_> = accounts.iter().map(|account| account.total).collect();
+		(
+			totals,
+			session.bills(TODAY.to_owned()).unwrap(),
+			session.bills_overview(TODAY.to_owned()).unwrap(),
+			session.state().unwrap().undo_name,
+		)
+	};
+	let asks = |id: &str| {
+		let occurrence = waiting(&session, id, TODAY);
+		let post = |dated_today| Command::PostBillNow {
+			bill_id: id.to_owned(),
+			occurrence: occurrence.clone(),
+			dated_today,
+		};
+		[
+			post(true),
+			post(false),
+			Command::PayBill {
+				bill_id: id.to_owned(),
+				occurrence: occurrence.clone(),
+				amount: -7_300,
+				date: TODAY.to_owned(),
+			},
+		]
+	};
+	let refused = |id: &str, says: &str| {
+		let before = state();
+		for ask in asks(id) {
+			let answer = session.perform(ask);
+			assert!(
+				matches!(&answer, Err(FfiError::Invalid { message }) if message.contains(says)),
+				"{id}: {answer:?}"
+			);
+		}
+		assert_eq!(state(), before, "{id}: nothing written, no undo step");
+	};
+	let close = |account: &str, into: &str| {
+		perform(
+			&session,
+			Command::CloseAccount {
+				account_id: account.to_owned(),
+				transfer_to_account_id: Some(into.to_owned()),
+				category_id: None,
+			},
+		);
+	};
+
+	// The other side of the transfer.
+	close(&savings, CHECKING);
+	refused("savings", "to or from a closed account");
+	session.undo().unwrap();
+
+	// The bill's own.
+	close(CHECKING, &savings);
+	refused("power", "Its account is closed");
+
+	let next = |id: &str| bill_on(&session, id, TODAY).next_date;
+	let before = next("power");
+	perform(
+		&session,
+		Command::SkipBill {
+			bill_id: "power".to_owned(),
+		},
+	);
+	assert_ne!(next("power"), before);
+	session.undo().unwrap();
+	assert_eq!(next("power"), before);
+
+	for filing in [BillFiling::Scheduled, BillFiling::Bill] {
+		perform(
+			&session,
+			Command::FileBill {
+				bill_id: "power".to_owned(),
+				filing,
+			},
+		);
+		assert_eq!(bill_on(&session, "power", TODAY).filing, filing);
+	}
+	for stop in [
+		Command::PauseBill {
+			bill_id: "power".to_owned(),
+		},
+		Command::EndBill {
+			bill_id: "power".to_owned(),
+		},
+	] {
+		perform(&session, stop);
+		perform(
+			&session,
+			Command::ResumeBill {
+				bill_id: "power".to_owned(),
+			},
+		);
+		assert_eq!(
+			bill_on(&session, "power", TODAY).state,
+			veritas_ffi::BillState::Active
+		);
+	}
+
+	// Choosing an open account is one way out the message gives.
+	let mut draft = bill_on(&session, "power", TODAY).draft.unwrap();
+	draft.account_id = Some(savings);
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id: "power".to_owned(),
+			bill: draft,
+		},
+	);
+	let [post_today, ..] = asks("power");
+	perform(&session, post_today);
+	assert_eq!(
+		bill_on(&session, "power", TODAY).last_paid_date.as_deref(),
+		Some(TODAY)
+	);
+	session.undo().unwrap();
+	assert_eq!(bill_on(&session, "power", TODAY).last_paid_date, None);
 }

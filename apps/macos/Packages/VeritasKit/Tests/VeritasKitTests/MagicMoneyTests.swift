@@ -15,81 +15,43 @@ struct MagicMoneyTests {
 	@Test func magicMoneyIsASidebarSectionWithItsOwnShortcut() {
 		#expect(Screen.sections.last == .magicMoney)
 		#expect(Screen.magicMoney.title == "Magic Money")
-		#expect(SidebarLayout().shortcutNumber(of: .magicMoney) == 7)
+		#expect(SidebarLayout().shortcutNumber(of: .magicMoney) == 9)
 		#expect(Destination(rawValue: "proposals") == nil, "Proposals is Magic Money now")
 	}
 
 	@Test func anOrderSavedBeforeMagicMoneyExistedGetsItAtTheEnd() {
 		let layout = SidebarLayout(order: "goals,budget,accounts,bills,reports,forecast", hidden: "", startScreen: "")
-		#expect(layout.order == [.goals, .budget, .accounts, .bills, .reports, .forecast, .magicMoney])
-	}
-
-	@Test func moNeeBesideThePageIsNeverOfferedOverTheAskPage() async {
-		let workspace = await workspace()
-		workspace.go(to: .screen(.budget))
-		workspace.perform(.askMoNee)
-		#expect(workspace.isAssistantShown, "asked for on another page, it opens")
-		workspace.openMagicMoney(.ask)
-		#expect(!workspace.isAssistantShown, "arriving on the Ask page closes it")
-		#expect(!workspace.offersAssistantPanel)
-		workspace.perform(.askMoNee)
-		workspace.isAssistantShown.toggle()
-		#expect(!workspace.isAssistantShown, "the toggle, ⇧⌘A and ⌘K can't open it there")
-		workspace.magicMoneyTab = .connect
-		#expect(workspace.offersAssistantPanel)
-		#expect(!workspace.isAssistantShown, "and it stays closed until asked")
-		workspace.isAssistantShown = true
-		workspace.magicMoneyTab = .ask
-		#expect(!workspace.isAssistantShown, "switching to Ask in the toolbar closes it too")
-		workspace.go(to: .screen(.goals))
-		#expect(!workspace.isAssistantShown, "leaving Ask doesn't open it on its own")
-	}
-
-	@Test func thePanelsSplitViewClosesMoNeeAndNeverOpensIt() async {
-		let workspace = await workspace()
-		workspace.go(to: .screen(.budget))
-		workspace.inspectorShown = true
-		#expect(!workspace.isAssistantShown, "a reveal while it's closed is refused")
-		workspace.isAssistantShown = true
-		workspace.inspectorShown = true
-		#expect(workspace.isAssistantShown, "an echo of open, as when Ask is widened, leaves it open")
-		workspace.inspectorShown = false
-		#expect(!workspace.isAssistantShown, "the split view can close it")
+		#expect(layout.order == [.goals, .budget, .wallet, .accounts, .bills, .reports, .forecast, .automations, .magicMoney])
 	}
 
 	@Test func eachPaletteCommandOpensThePartItNames() async {
 		let workspace = await workspace()
 		workspace.perform(.connectAIApp)
 		#expect(workspace.destination == .screen(.magicMoney))
-		#expect(workspace.magicMoneyTab == .connect)
+		#expect(workspace.magicMoneyPart == .connection)
 
 		workspace.perform(.reviewSuggestions)
-		#expect(workspace.magicMoneyTab == .suggestions)
+		#expect(workspace.magicMoneyPart == .suggestions)
 
 		workspace.go(to: .screen(.budget))
 		workspace.perform(.copySnapshot)
 		#expect(workspace.destination == .screen(.magicMoney))
-		#expect(workspace.magicMoneyTab == .connect)
-
-		workspace.go(to: .screen(.budget))
-		workspace.perform(.askMoNee)
-		#expect(workspace.isAssistantShown, "Ask opens beside the page")
-		#expect(workspace.destination == .screen(.budget))
+		#expect(workspace.magicMoneyPart == .snapshot)
 	}
 
 	@Test func pastingAnAIReplyOpensSuggestionsAndLeavesItTheClipboardToRead() async {
 		let workspace = await workspace()
 		workspace.perform(.pasteAIReply)
 		#expect(workspace.destination == .screen(.magicMoney))
-		#expect(workspace.magicMoneyTab == .suggestions)
+		#expect(workspace.magicMoneyPart == .suggestions)
 		#expect(workspace.isReplyPastePending)
 	}
 
 	@Test func aiSettingsOpenSettingsOnTheirRow() async {
 		let workspace = await workspace()
-		workspace.showSettings(target: "assistant.toggle")
+		workspace.showSettings(target: "magicMoney.access")
 		#expect(workspace.isSettingsShown)
-		#expect(workspace.settingsTarget == "assistant.toggle")
+		#expect(workspace.settingsTarget == "magicMoney.access")
 	}
 
 	@Test func newBillFromThePaletteOpensTheBillEditorOnBills() async {
@@ -97,16 +59,16 @@ struct MagicMoneyTests {
 		#expect(PaletteCommand.newBill.sheet == nil, "no placeholder sheet")
 		workspace.perform(.newBill)
 		#expect(workspace.destination == .screen(.bills))
-		#expect(workspace.pendingNewBill)
+		#expect(workspace.pendingNewBill == .bill)
 
 		let bills = BillsModel(workspace: workspace)
-		bills.startNewIfAsked()
+		await bills.startNewIfAsked()
 		#expect(bills.editing != nil)
 		#expect(bills.editing?.id == nil, "a new bill, not an existing one")
-		#expect(!workspace.pendingNewBill)
+		#expect(workspace.pendingNewBill == nil)
 
 		bills.editing = nil
-		bills.startNewIfAsked()
+		await bills.startNewIfAsked()
 		#expect(bills.editing == nil, "it opens once per ask")
 	}
 
@@ -114,7 +76,6 @@ struct MagicMoneyTests {
 		#expect(MagicMoneyWords.reviewMenu(0) == "Review Suggestions")
 		#expect(MagicMoneyWords.reviewMenu(1) == "Review 1 Suggestion")
 		#expect(MagicMoneyWords.reviewMenu(3) == "Review 3 Suggestions")
-		#expect(MagicMoneyWords.toReview(1) == "1 suggestion to review")
 	}
 }
 
@@ -123,21 +84,21 @@ struct SidebarArrangeTests {
 	@Test func aDroppedSectionLandsBeforeTheRowItWasDroppedOn() {
 		var layout = SidebarLayout()
 		layout.place(.magicMoney, before: .accounts)
-		#expect(layout.order == [.budget, .magicMoney, .accounts, .bills, .goals, .reports, .forecast])
+		#expect(layout.order == [.budget, .wallet, .magicMoney, .accounts, .bills, .automations, .goals, .reports, .forecast])
 		layout.place(.budget, before: nil)
 		#expect(layout.order.last == .budget, "dropped past the last row, it goes last")
 		layout.place(.bills, before: .bills)
-		#expect(layout.order == [.magicMoney, .accounts, .bills, .goals, .reports, .forecast, .budget], "dropped on itself, nothing moves")
+		#expect(layout.order == [.wallet, .magicMoney, .accounts, .bills, .automations, .goals, .reports, .forecast, .budget], "dropped on itself, nothing moves")
 	}
 
 	@Test func moveUpAndDownStepOverHiddenSections() {
-		var layout = SidebarLayout(hidden: [.bills])
-		#expect(layout.visible == [.budget, .accounts, .goals, .reports, .forecast, .magicMoney])
+		var layout = SidebarLayout(hidden: [.bills, .automations])
+		#expect(layout.visible == [.budget, .wallet, .accounts, .goals, .reports, .forecast, .magicMoney])
 		layout.moveVisible(.goals, by: -1)
-		#expect(layout.visible == [.budget, .goals, .accounts, .reports, .forecast, .magicMoney])
+		#expect(layout.visible == [.budget, .wallet, .goals, .accounts, .reports, .forecast, .magicMoney])
 		layout.moveVisible(.budget, by: 1)
-		#expect(layout.visible == [.goals, .budget, .accounts, .reports, .forecast, .magicMoney])
-		#expect(!layout.canMoveVisible(.goals, by: -1))
+		#expect(layout.visible == [.wallet, .budget, .goals, .accounts, .reports, .forecast, .magicMoney])
+		#expect(!layout.canMoveVisible(.wallet, by: -1))
 		#expect(!layout.canMoveVisible(.magicMoney, by: 1))
 		#expect(!layout.canMoveVisible(.bills, by: 1), "a hidden section has no row to move")
 	}

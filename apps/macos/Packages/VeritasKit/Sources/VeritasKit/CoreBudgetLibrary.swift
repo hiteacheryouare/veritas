@@ -134,7 +134,11 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		if mode != .anyway, let lease = blockingLease(at: url, budgetID: header.budgetId) {
 			throw DocumentError.leasedElsewhere(device: lease.device, since: lease.since)
 		}
-		let plan = DocumentOpening.plan(for: url, header: header, bindings: workingCopies.all(), resolve: whereIs)
+		let bindings = workingCopies.all()
+		if mode != .asCopy, let owner = bindings.first(where: { $0.budgetID == header.budgetId && $0.lastGeneration == header.generation && lostItsName($0, to: url) }) {
+			return try await resume(try rebound(owner, to: url), at: url, landed: nil)
+		}
+		let plan = DocumentOpening.plan(for: url, header: header, bindings: bindings, resolve: whereIs)
 		switch plan {
 		case .resume(let binding):
 			return try await resume(binding, at: url, landed: nil)
@@ -143,7 +147,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		case .conflict(let binding):
 			return try await resume(binding, at: url, landed: nil, conflict: true)
 		case .reload(let replaced):
-			let (session, binding) = try await load(copy, from: url, header: header)
+			let (session, binding) = try await load(copy, from: url, header: header, settings: replaced.settingsURL)
 			moveSnapshots(from: replaced, to: binding)
 			workingCopies.remove(id: replaced.id)
 			return session
@@ -151,7 +155,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			if mode != .asCopy, header.generation == original.lastGeneration, let bound = movedOnWithout(original) {
 				return try await resume(original, at: bound, landed: nil, conflict: true)
 			}
-			guard mode == .asCopy else { throw DocumentError.copyOf(name: original.name) }
+			guard mode == .asCopy else { throw DocumentError.copyOf(name: original.name, settings: original.settingsURL) }
 			let (session, binding) = try await load(copy, from: url, header: header, asNewBudget: true)
 			do {
 				try await firstSave(session)
@@ -183,7 +187,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// before the writer lock.
 	private func resume(_ binding: DocumentBinding, at url: URL, landed: DocumentHeader?, conflict: Bool = false) async throws -> CoreBudgetSession {
 		let path = workingCopies.folder(for: binding.id).path(percentEncoded: false)
-		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, cancel: $0) }, workingCopy: (workingCopies, binding.id))
+		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, today: WorkspaceModel.today(), cancel: $0) }, workingCopy: (workingCopies, binding.id))
 		var binding = binding
 		var landed = landed
 		do {
@@ -225,10 +229,31 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// the two are in conflict (D85 section 6, family 6).
 	private func movedOnWithout(_ binding: DocumentBinding) -> URL? {
 		let bound = whereIs(binding)
-		guard let last = binding.lastGeneration, case .valid(let onDisk)? = try? files.readHeader(at: bound),
+		guard let last = binding.lastGeneration, let onDisk = Self.header(at: bound, files: files),
 			onDisk.generation != binding.pendingGeneration, !onDisk.lineage.contains(last)
 		else { return nil }
 		return bound
+	}
+
+	/// Another budget's file is where this one's was, as when two budgets
+	/// swap names in Finder, so the file at `url` that carries its last save is it.
+	private func lostItsName(_ binding: DocumentBinding, to url: URL) -> Bool {
+		let bound = whereIs(binding)
+		guard !DocumentOpening.sameFile(bound, url), let there = Self.header(at: bound, files: files) else { return false }
+		return there.budgetId != binding.budgetID
+	}
+
+	private func rebound(_ binding: DocumentBinding, to url: URL) throws -> DocumentBinding {
+		let bookmark = try bookmark(for: url)
+		return try workingCopies.exclusively(id: binding.id) {
+			var stored = workingCopies.binding(id: binding.id) ?? binding
+			stored.bookmark = bookmark
+			stored.moved(to: url)
+			// What had changed under the old name was the other budget's file.
+			if stored.stopped == .changedOnDisk { stored.stopped = nil }
+			try workingCopies.save(stored)
+			return stored
+		}
 	}
 
 	/// Where a binding's file is: where its bookmark points, or where it was
@@ -240,11 +265,15 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// Loads the file into a new working copy of its own. `asNewBudget`: a
 	/// copy that becomes a separate budget gets its id before the folder
 	/// watch starts, or the scan would take the original for its conflict.
+	/// `settings` is where the budget's settings are on this Mac. A budget new
+	/// to it starts where its settings wait when it was here before, so it never
+	/// passes for the owner of what another budget left under its path.
 	private func load(
 		_ copy: URL,
 		from url: URL,
 		header: DocumentHeader,
-		asNewBudget: Bool = false
+		asNewBudget: Bool = false,
+		settings: URL? = nil
 	) async throws -> (session: CoreBudgetSession, binding: DocumentBinding) {
 		let name = DocumentNames.name(of: url)
 		let bookmark = try bookmark(for: url)
@@ -269,7 +298,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			workingCopies.remove(id: id)
 			throw error
 		}
-		let binding = DocumentBinding(
+		var binding = DocumentBinding(
 			id: id,
 			budgetID: budgetID,
 			bookmark: bookmark,
@@ -278,6 +307,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			lineage: header.lineage,
 			closedCleanly: true
 		)
+		binding.settingsFollowed(to: settings ?? workingCopies.settingsAfterRemoval(of: budgetID))
 		do {
 			try workingCopies.save(binding)
 			_ = try await bind(session, to: binding, at: url)
@@ -340,6 +370,71 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		}
 	}
 
+	/// Budgets whose files moved since a window last had them open. One that's
+	/// open is left to its own window, which follows its file as it goes.
+	public func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async {
+		let workingCopies = workingCopies
+		let files = files
+		await Blocking.run {
+			// A file a sync service evicted waits for its own window: reading it here would hold up this one.
+			let found = workingCopies.all().compactMap { binding -> (id: String, move: BudgetMove)? in
+				guard let now = try? files.resolve(binding.bookmark).url else { return nil }
+				let move = BudgetMove(from: binding.settingsURL, to: now)
+				guard move.changesPath, !files.isInTrash(now), Self.isDownloaded(now, files: files), Self.header(at: now, files: files)?.budgetId == binding.budgetID else { return nil }
+				return (binding.id, move)
+			}
+			guard !found.isEmpty else { return }
+			Self.following.withLock {
+				let bindings = workingCopies.all()
+				let moved = found.filter { id, move in
+					bindings.contains { $0.id == id && $0.settingsURL == move.from } && !workingCopies.isOpen(id: id)
+				}
+				guard !moved.isEmpty else { return }
+				workingCopies.moveSettings(moved.map { ($0.id, $0.move.to) }, among: bindings, move)
+			}
+		}
+	}
+
+	public func settleSettings(of session: any BudgetSession, at document: URL, from last: URL?, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async -> URL {
+		guard let id = (session as? CoreBudgetSession)?.workingCopyID else { return document }
+		let window = ObjectIdentifier(session)
+		let workingCopies = workingCopies
+		let files = files
+		return await Blocking.run {
+			guard let known = workingCopies.binding(id: id), BudgetMove(from: known.settingsURL, to: document).changesPath else { return document }
+			let there = Self.header(at: document, files: files)
+			let exists = files.exists(document)
+			return Self.following.withLock {
+				let bindings = workingCopies.all()
+				guard let binding = bindings.first(where: { $0.id == id }) else { return document }
+				guard BudgetMove(from: binding.settingsURL, to: document).changesPath else { return document }
+				let isWanted = bindings.contains { $0.id != id && RecentBudgets.key($0.settingsURL) == RecentBudgets.key(document) }
+				let isOurs = there.map { $0.budgetId == binding.budgetID } ?? (exists && !isWanted)
+				guard isOurs, !files.isInTrash(document),
+					workingCopies.moveSettings([(id, document)], among: bindings, by: window, move)
+				else { return binding.settingsURL }
+				return document
+			}
+		}
+	}
+
+	private static let following = NSLock()
+
+	private static func isDownloaded(_ url: URL, files: any DocumentFiles) -> Bool {
+		let accessing = files.startAccessing(url)
+		defer { if accessing { files.stopAccessing(url) } }
+		return files.isDownloaded(url)
+	}
+
+	/// A bookmark goes by path first, so it finds whichever budget has the
+	/// name now: only the header says whose file it is.
+	private static func header(at url: URL, files: any DocumentFiles) -> DocumentHeader? {
+		let accessing = files.startAccessing(url)
+		defer { if accessing { files.stopAccessing(url) } }
+		guard case .valid(let header)? = try? files.readHeader(at: url) else { return nil }
+		return header
+	}
+
 	/// Snapshots belong to the budget on this Mac, not to one working copy of it.
 	private func moveSnapshots(from old: DocumentBinding, to new: DocumentBinding) {
 		let manager = FileManager.default
@@ -354,9 +449,14 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 
 	public func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		let zipPath = zip.path(percentEncoded: false)
-		return try await makeNew(at: document) { folder in
-			try await Core.cancellable { try await Session.importActualZip(zip: zipPath, intoDirectory: folder, cancel: $0) }
+		var edits: [ActualEdit] = []
+		let session = try await makeNew(at: document) { folder in
+			let imported = try await Core.cancellable { try await Session.importActualZip(zip: zipPath, intoDirectory: folder, today: WorkspaceModel.today(), cancel: $0) }
+			edits = try await Core.run { try imported.actualEdits() }
+			return imported
 		}
+		session.importedEdits.set(edits)
+		return session
 	}
 
 	public func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
@@ -368,7 +468,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		)
 		let name = DocumentNames.name(of: document)
 		return try await makeNew(at: document) { folder in
-			try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, cancel: $0) }
+			try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, today: WorkspaceModel.today(), cancel: $0) }
 		}
 	}
 
@@ -402,7 +502,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		}
 		do {
 			let header = try await session.documentHeader()
-			let binding = DocumentBinding(id: id, budgetID: header.budgetId, bookmark: Data(), documentPath: document.path(percentEncoded: false))
+			var binding = DocumentBinding(id: id, budgetID: header.budgetId, bookmark: Data(), documentPath: document.path(percentEncoded: false))
+			binding.settingsFollowed(to: folder)
 			try workingCopies.save(binding)
 			try await bind(session, to: binding, at: document)
 			try await firstSave(session)
@@ -459,11 +560,13 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	}
 
 	/// The file goes to the Trash, where it can be put back; only then are
-	/// this Mac's working copy of it, its lock and its snapshots removed.
-	/// A file that can't be found, as on a drive that isn't connected, keeps
-	/// everything.
-	public func trashBudget(document: URL) async throws {
-		let bound = workingCopies.all().filter { DocumentOpening.sameFile(whereIs($0), document) }
+	/// this Mac's settings for it, its working copy, its lock and its snapshots
+	/// removed. A file that can't be found, as on a drive that isn't connected,
+	/// keeps everything.
+	public func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
+		let bindings = workingCopies.all()
+		let budgetID = Self.header(at: document, files: files)?.budgetId
+		let bound = bindings.filter { DocumentOpening.sameFile(whereIs($0), document) && (budgetID == nil || budgetID == $0.budgetID) }
 		let held = bound.compactMap { try? files.resolve($0.bookmark).url }.filter { files.startAccessing($0) }
 		defer { held.forEach(files.stopAccessing) }
 		guard files.exists(document) else {
@@ -474,8 +577,14 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch {
 			throw DocumentError.io("Can't move \(document.lastPathComponent) to the Trash. \(error.localizedDescription)")
 		}
-		for binding in bound {
-			workingCopies.remove(id: binding.id)
+		Self.following.withLock {
+			let ids = Set(bound.map(\.id))
+			let current = workingCopies.all()
+			let going = current.filter { ids.contains($0.id) }.map(\.settingsURL) + [document]
+			let staying = Set(current.filter { !ids.contains($0.id) }.map { RecentBudgets.key($0.settingsURL) })
+			// Before the delete, so a crash in the middle of it leaves nothing for the next budget at this path.
+			going.filter { !staying.contains(RecentBudgets.key($0)) }.forEach(settings.forget)
+			ids.forEach(workingCopies.remove)
 		}
 	}
 
@@ -506,7 +615,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// Deletes the working copy, binding, lock and snapshots, and nothing
 	/// else: the `.veritas` file is where it was, and the old container
 	/// budgets folder is never looked at.
-	public func removeFromThisMac(id: String) async throws {
+	public func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws {
 		guard !id.contains("/"), let binding = workingCopies.binding(id: id) else { return }
 		guard !workingCopies.isOpen(id: id) else {
 			throw DocumentError.io(DocumentWords.stillOpen)
@@ -515,7 +624,28 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		if binding.hasUnsavedWork, exists {
 			throw DocumentError.io(DocumentWords.unsavedWork(DocumentNames.name(of: url)))
 		}
-		workingCopies.remove(id: id)
+		let mayComeBack = (exists && !files.isInTrash(url)) || RecentBudgets.location(url) == .unmounted
+		try Self.following.withLock {
+			guard !workingCopies.isOpen(id: id) else { throw DocumentError.io(DocumentWords.stillOpen) }
+			let bindings = workingCopies.all()
+			let kept = (bindings.first { $0.id == id } ?? binding).settingsURL
+			guard !bindings.contains(where: { $0.id != id && RecentBudgets.key($0.settingsURL) == RecentBudgets.key(kept) }) else {
+				workingCopies.remove(id: id)
+				return
+			}
+			guard mayComeBack else {
+				settings.forget(kept)
+				workingCopies.remove(id: id)
+				return
+			}
+			// Before the delete, so a crash in the middle of it leaves nothing at the file's path.
+			let waiting = workingCopies.settingsAfterRemoval(of: binding.budgetID)
+			workingCopies.moveSettings([(id, waiting)], among: bindings, settings.moved)
+			workingCopies.remove(id: id)
+			if let left = workingCopies.binding(id: id), RecentBudgets.key(left.settingsURL) != RecentBudgets.key(waiting) {
+				settings.moved([BudgetMove(from: waiting, to: left.settingsURL)])
+			}
+		}
 	}
 
 	/// Where the binding's file is, and whether it's there. The bookmark's
@@ -688,11 +818,17 @@ extension CoreBudgetLibrary {
 			seen = nil
 		}
 		await link.saver.move(to: url, seen: seen) { Self.isVersion($0, of: binding) }
-		await link.autosave.carryUnsaved()
+		await link.autosave.carryUnsaved(uncounted: false)
 		let outcome = await link.autosave.saveNow()
-		if case .failed = outcome { await link.saver.stayPut() }
+		if case .saved = outcome {} else { await link.saver.stayPut() }
 		await core.refreshDocumentState()
-		if case .failed(let problem) = outcome { throw DocumentError.io(problem) }
+		switch outcome {
+		case .saved: break
+		case .failed(let problem): throw DocumentError.io(problem)
+		case .stopped(.inTrash): throw DocumentError.io(DocumentWords.saveAsInTrash)
+		// Two versions of the budget: the window asks which to keep.
+		case .stopped: return
+		}
 		core.documentURL.set(url)
 		// The lease and the watch follow the file to its new folder.
 		await link.watch.stop()
@@ -773,7 +909,7 @@ extension CoreBudgetLibrary {
 		guard case .valid(let header) = try files.uncoordinatedHeader(at: copy) else {
 			throw DocumentError.refused(DocumentWords.refused(DocumentNames.name(of: kept), reason: "it can't be read"))
 		}
-		let (session, binding) = try await load(copy, from: kept, header: header)
+		let (session, binding) = try await load(copy, from: kept, header: header, settings: (workingCopies.binding(id: old.id) ?? old).settingsURL)
 		moveSnapshots(from: old, to: binding)
 		workingCopies.remove(id: old.id)
 		return session
@@ -851,11 +987,16 @@ enum Core {
 		}
 	}
 
-	/// Everything the core throws is an `FfiError`. A cancelled Swift task becomes `Cancelled`.
+	/// The core throws an `FfiError`, or a `CardDetailsError` for what only the
+	/// card password can go wrong with. A cancelled Swift task becomes `Cancelled`.
 	static func call<T>(_ call: () async throws -> T) async throws -> T {
 		do {
 			return try await call()
 		} catch let error as FfiError {
+			throw error
+		} catch let CardDetailsError.Budget(error) {
+			throw error
+		} catch let error as CardDetailsError {
 			throw error
 		} catch is CancellationError {
 			throw FfiError.Cancelled

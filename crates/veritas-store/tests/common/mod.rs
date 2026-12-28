@@ -317,6 +317,8 @@ pub fn every_map() -> BudgetData {
 			paused: true,
 			display_name: Some("Rent".to_owned()),
 			icon: Some("house.fill".to_owned()),
+			image: Some(vec![0x89, 0x50, 0]),
+			filed_as: Some(veritas_domain::Filing::Scheduled),
 		},
 	);
 	data.goals.insert(
@@ -491,6 +493,24 @@ pub fn every_map() -> BudgetData {
 			fingerprint: "abc".to_owned(),
 		},
 	);
+	data.statement_packets
+		.insert(2027, r#"{"pages":[]}"#.to_owned());
+	data.pins.insert("goal:goal-1".to_owned(), 2);
+	data.report_cards.insert(
+		ReportCardId::new("card-1"),
+		ReportCard {
+			id: ReportCardId::new("card-1"),
+			page: DashboardPageId::new("page-1"),
+			kind: ReportCardKind::NetProfit,
+			x: 4,
+			y: -7,
+			width: 4,
+			height: 4,
+			name: Some("Left over".to_owned()),
+			period: Some("last-months:6".to_owned()),
+			tombstone: false,
+		},
+	);
 	data.migration_applied.insert(
 		"goal:cat-1".to_owned(),
 		MigrationApplied {
@@ -517,6 +537,7 @@ pub fn every_map() -> BudgetData {
 	);
 	data.category_emoji
 		.insert(category.clone(), CategoryEmoji { emoji: None });
+	let card_account = account.clone();
 	data.import_sources.insert(
 		TransactionId::new("tx-parent"),
 		ImportSource {
@@ -527,6 +548,54 @@ pub fn every_map() -> BudgetData {
 			batch: "batch-1".to_owned(),
 		},
 	);
+	for card in [
+		Card {
+			id: CardId::new("card-gift"),
+			kind: CardKind::Gift,
+			account: Some(card_account.clone()),
+			name: None,
+			design: "ripple".to_owned(),
+			colorway: 2,
+			picture: Some(CARD_PICTURE.to_vec()),
+			expiry: CardExpiry::from_stored("2029-06"),
+			sort_order: 1.5,
+			envelope: Some(category.clone()),
+			follows_purchases: false,
+			last_four: None,
+			name_on_card: None,
+			put_away_on: Some(date(2027, 4, 2)),
+		},
+		Card {
+			id: CardId::new("card-credit"),
+			kind: CardKind::Credit,
+			account: Some(card_account.clone()),
+			name: Some("Travel card".to_owned()),
+			design: "rosette".to_owned(),
+			colorway: 0,
+			picture: None,
+			expiry: CardExpiry::from_stored("2029-06-14"),
+			sort_order: 2.0,
+			envelope: None,
+			follows_purchases: true,
+			last_four: Some("0042".to_owned()),
+			name_on_card: Some("ROWAN PIKE".to_owned()),
+			put_away_on: None,
+		},
+	] {
+		data.cards.insert(card.id.clone(), card);
+	}
+	let set_aside = CardMove {
+		transaction: TransactionId::new("tx-parent"),
+		account: card_account,
+		other_account: Some(AccountId::new("another-card")),
+		envelope: category.clone(),
+		other: None,
+		month: month(2027, 3),
+		amount: money(-4000),
+		owed: money(250),
+	};
+	data.card_moves
+		.insert(set_aside.transaction.clone(), set_aside);
 	let proposal = AiProposal {
 		id: ProposalId::new("proposal-1"),
 		source: ProposalSource::File,
@@ -547,6 +616,12 @@ pub fn every_map() -> BudgetData {
 	data.ai_proposals.insert(proposal.id.clone(), proposal);
 	data
 }
+
+/// The smallest JPEG [`clean_card_picture`] passes unchanged: 2 by 1 pixels.
+pub const CARD_PICTURE: &[u8] = &[
+	0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 2, 1, 1, 0x11, 0, 0xFF, 0xDA, 0, 8, 1, 1, 0, 0,
+	0x3F, 0, 0x55, 0xFF, 0xD9,
+];
 
 pub const ORIGIN_DB: &[u8] = b"pretend this is an Actual db.sqlite";
 pub const ORIGIN_METADATA: &[u8] = br#"{"id":"My-Budget-abc","budgetName":"My Budget"}"#;

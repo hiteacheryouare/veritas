@@ -18,36 +18,44 @@ struct RulesScreen: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s6) {
-				if !model.rules.isEmpty {
-					Explainer("A rule fills in an envelope, payee or note on each transaction that matches it as it comes in.")
+		PageScaffold(explainer: model.rules.isEmpty ? nil : "A rule fills in an envelope, payee or note on each transaction that matches it as it comes in.") {
+		} sections: {
+			if model.isSearchable {
+				SearchField(RuleWords.search, text: $model.query, identifier: "rules.search")
+					.frame(maxWidth: 320)
+			}
+			let shown = model.shown
+			if shown.isEmpty, !model.rules.isEmpty {
+				EmptyState(RuleWords.noMatch(model.query), symbol: "magnifyingglass") {
+					Button("Clear Search") { model.query = "" }.buttonStyle(.secondary)
 				}
-				ForEach(Self.stages, id: \.self) { stage in
-					let rules = model.rules.filter { $0.stage == stage }
-					if !rules.isEmpty {
-						VStack(alignment: .leading, spacing: Spacing.s2) {
+				.accessibilityIdentifier("rules.noMatch")
+			}
+			let first = Self.stages.first { stage in shown.contains { $0.stage == stage } }
+			ForEach(Self.stages, id: \.self) { stage in
+				let rules = shown.filter { $0.stage == stage }
+				if !rules.isEmpty {
+					VStack(alignment: .leading, spacing: Spacing.s2) {
+						HStack(spacing: Spacing.s1) {
 							SectionTitle(RuleWords.stage(stage))
-							GroupedRows {
-								ForEach(rules, id: \.id) { rule in
-									RuleRow(model: model, workspace: workspace, rule: rule)
-									if rule.id != rules.last?.id {
-										Divider().padding(.leading, Spacing.s4)
-									}
+							if stage == first { WhatsThis(RuleWords.stages, RuleWords.stagesExplained) }
+						}
+						GroupedRows {
+							ForEach(rules, id: \.id) { rule in
+								RuleRow(model: model, workspace: workspace, rule: rule)
+								if rule.id != rules.last?.id {
+									Divider().padding(.leading, Spacing.s4)
 								}
 							}
 						}
-						.containerIdentifier("rules.stage.\(RuleWords.stage(stage).lowercased())")
 					}
+					.containerIdentifier("rules.stage.\(RuleWords.stage(stage).lowercased())")
 				}
 			}
-			.padding(Spacing.s5)
-			.frame(maxWidth: .infinity, alignment: .leading)
 		}
+		.loads(!model.hasLoaded, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
-			if !model.hasLoaded {
-				ScreenState(kind: .loading)
-			} else if model.rules.isEmpty {
+			if model.hasLoaded, model.failure == nil, model.rules.isEmpty {
 				EmptyState(titles: DelightWords.Empty.rulesTitles, symbol: Screen.rules.symbol, message: DelightWords.Empty.rulesMessage) {
 					Button("New Rule") { model.startNew() }
 						.buttonStyle(.primary)
@@ -98,6 +106,11 @@ private struct RuleRow: View {
 		return nil
 	}
 
+	private var filing: BillFiling? {
+		if case .bill(let scheduleId) = rule.access { return model.filings[scheduleId] }
+		return nil
+	}
+
 	/// Names the rule by its first condition, so each row's menu reads differently to VoiceOver.
 	private var menuLabel: String {
 		guard let first = rule.conditions.first else { return "Rule actions" }
@@ -106,7 +119,7 @@ private struct RuleRow: View {
 
 	var body: some View {
 		HStack(alignment: .top, spacing: Spacing.s4) {
-			RuleSentenceText(rule: rule, names: model.names, format: model.format, schedule: schedule)
+			RuleSentenceText(rule: rule, names: model.names, format: model.format, schedule: schedule, filing: filing)
 				.frame(maxWidth: .infinity, alignment: .leading)
 			VStack(alignment: .trailing, spacing: Spacing.s1) {
 				trailing
@@ -147,7 +160,7 @@ private struct RuleRow: View {
 				editableMenu
 			}
 		case .bill(let scheduleId):
-			Button("Open Bill") { model.openBill(scheduleId) }
+			Button(BillWords.open(model.filings[scheduleId] ?? .bill)) { Task { await model.openBill(scheduleId) } }
 				.buttonStyle(.accentLink)
 				.accessibilityIdentifier("rule.\(rule.id).openBill")
 		case .editInActual(let reasons):
@@ -183,7 +196,7 @@ private struct RuleRow: View {
 	private func open() {
 		switch rule.access {
 		case .editable: if !model.isReadOnly { model.edit(rule) }
-		case .bill(let scheduleId): model.openBill(scheduleId)
+		case .bill(let scheduleId): Task { await model.openBill(scheduleId) }
 		case .editInActual: showsReasons = true
 		}
 	}
@@ -196,14 +209,15 @@ struct RuleSentenceText: View {
 	let names: BudgetNames
 	let format: MoneyFormat
 	var schedule: BillDate?
+	var filing: BillFiling?
 
 	var body: some View {
+		let sentence = RuleWords.sentence(rule, names: names, format: format, schedule: schedule, filing: filing)
 		VStack(alignment: .leading, spacing: Spacing.s0) {
-			ForEach(Array(rule.conditions.enumerated()), id: \.offset) { index, condition in
-				Text("\(lead(index)) \(RuleWords.condition(condition, names: names, format: format, schedule: schedule))")
-					.foregroundStyle(.textPrimary)
+			ForEach(Array(sentence.conditions.enumerated()), id: \.offset) { _, line in
+				Text(line).foregroundStyle(.textPrimary)
 			}
-			ForEach(Array(actionLines.enumerated()), id: \.offset) { _, line in
+			ForEach(Array(sentence.actions.enumerated()), id: \.offset) { _, line in
 				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 					Text("→").foregroundStyle(.textTertiary).accessibilityHidden(true)
 					Text(line)
@@ -214,22 +228,5 @@ struct RuleSentenceText: View {
 		}
 		.font(.text(.body))
 		.textSelection(.enabled)
-	}
-
-	private func lead(_ index: Int) -> String {
-		if index == 0 { return "When" }
-		return rule.conditionsOp == .or ? "or" : "and"
-	}
-
-	private var actionLines: [String] {
-		let words = { (action: RuleAction) in RuleWords.action(action, names: names, format: format) }
-		let plain = rule.actions.filter { $0.splitIndex == 0 }.map(words)
-		let lines = Array(Set(rule.actions.map(\.splitIndex).filter { $0 > 0 })).sorted()
-		let splits = lines.map { line in
-			let parts = rule.actions.filter { $0.splitIndex == line }
-			let ordered = parts.filter { $0.op == .setSplitAmount } + parts.filter { $0.op != .setSplitAmount }
-			return "split \(line): " + ordered.map(words).joined(separator: ", ")
-		}
-		return plain + splits
 	}
 }

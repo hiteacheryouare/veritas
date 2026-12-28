@@ -11,6 +11,7 @@ use veritas_domain::{BudgetCell, BudgetData, CategoryId, CivilDate, CoreError, M
 use crate::amount_field::{amount_text, js_round};
 use crate::arithmetic::NumberFormat;
 use crate::envelope::{EnvelopeSheet, counted_category, safe};
+use crate::split::SplitRow;
 
 /// One `zero_budgets` row, written column by column like Actual's upserts:
 /// `None` leaves a column as it is (or at its default on a new row).
@@ -372,8 +373,7 @@ impl<'a> BudgetEditor<'a> {
 	}
 
 	/// Veritas only: puts `amount` from To Budget into an envelope without
-	/// Actual's clamp, with the movement note Actual's moves write. Closing an
-	/// overspent goal against To Budget uses it (DEBT-8.3).
+	/// Actual's clamp, with the movement note Actual's moves write.
 	pub fn fund_from_to_budget(
 		&self,
 		month: YearMonth,
@@ -418,6 +418,80 @@ impl<'a> BudgetEditor<'a> {
 		writes
 			.notes
 			.push(self.movement_note(month, amount, &from, Destination::from(to))?);
+		Ok(writes)
+	}
+
+	/// Several `budget/transfer-category` moves out of `from` in one month, each
+	/// with its movement note (TB-13.2). Each place appears once.
+	pub(crate) fn share_out(
+		&self,
+		month: YearMonth,
+		from: &CategoryId,
+		rows: &[SplitRow],
+	) -> Result<BudgetWrites, CoreError> {
+		self.split(
+			month,
+			from,
+			rows,
+			|row| neg(row.amount.minor()),
+			|row| {
+				self.movement_line(
+					row.amount.minor(),
+					&Envelope::Category(from.clone()),
+					&Destination::from(&row.place),
+				)
+			},
+		)
+	}
+
+	/// The same moves into `to`, unclamped, so it ends at 0 (TB-13.3).
+	pub(crate) fn gather_in(
+		&self,
+		month: YearMonth,
+		to: &CategoryId,
+		rows: &[SplitRow],
+	) -> Result<BudgetWrites, CoreError> {
+		self.split(
+			month,
+			to,
+			rows,
+			|row| Ok(row.amount.minor()),
+			|row| {
+				self.movement_line(
+					row.amount.minor(),
+					&row.place,
+					&Destination::Category(to.clone()),
+				)
+			},
+		)
+	}
+
+	/// `change` is what each row does to `category`; its place gets the opposite.
+	fn split(
+		&self,
+		month: YearMonth,
+		category: &CategoryId,
+		rows: &[SplitRow],
+		change: impl Fn(&SplitRow) -> Result<i64, CoreError>,
+		line: impl Fn(&SplitRow) -> Result<String, CoreError>,
+	) -> Result<BudgetWrites, CoreError> {
+		let mut writes = BudgetWrites::default();
+		if rows.is_empty() {
+			return Ok(writes);
+		}
+		let id = month_note_id(month);
+		let mut note = self.budget.notes.get(&id).cloned().flatten();
+		let mut budgeted = self.budgeted(month, category);
+		for row in rows {
+			let change = change(row)?;
+			budgeted = add(budgeted, change)?;
+			if let Envelope::Category(place) = &row.place {
+				writes.amount(month, place, sub(self.budgeted(month, place), change)?)?;
+			}
+			note = Some(append_line(note.as_deref(), &line(row)?));
+		}
+		writes.amount(month, category, budgeted)?;
+		writes.notes.extend(note.map(|note| (id, note)));
 		Ok(writes)
 	}
 

@@ -305,6 +305,34 @@ struct ComponentEnforcementTests {
 		#expect(Self.confirmsWithSeveralPrimaries(in: "takeoverConfirm(\"A?\", isPresented: $x) {\n\tConfirmButton(\"A\") {}\n\tConfirmButton(\"B\") {}\n}") == [1], "ConfirmButtons count as primaries too")
 	}
 
+	/// Each `takeoverConfirm(item:)` whose actions ignore the item they are given. The
+	/// confirm clears the item as it closes, so an action that reads it back finds nothing.
+	static func confirmsIgnoringTheirItem(in source: String) -> [Int] {
+		confirmActions(in: source).compactMap { line, actions in
+			actions.contains(/^\{\s*_\s+in\b/) ? line : nil
+		}
+	}
+
+	@Test func everyConfirmActsOnTheItemItIsGiven() throws {
+		let found = try Self.confirmScan(Self.confirmsIgnoringTheirItem)
+		#expect(found.isEmpty, "name the item in the actions closure and act on it: \(found.joined(separator: ", "))")
+	}
+
+	@Test func theScanCatchesAConfirmThatIgnoresItsItem() {
+		func confirm(_ item: String) -> String {
+			"""
+			content.takeoverConfirm(
+				item: $x,
+				title: { _ in "Delete?" }
+			) { \(item) in
+				ConfirmButton("Delete", role: .destructive) { Task { await model.delete() } }
+			}
+			"""
+		}
+		#expect(Self.confirmsIgnoringTheirItem(in: confirm("_")) == [1])
+		#expect(Self.confirmsIgnoringTheirItem(in: confirm("item")).isEmpty)
+	}
+
 	@Test func everyConfirmHasOnePrimary() throws {
 		let found = try Self.confirmScan(Self.confirmsWithSeveralPrimaries)
 		#expect(found.isEmpty, "mark the actions that aren't the confirm's point .confirmSecondary(): \(found.joined(separator: ", "))")

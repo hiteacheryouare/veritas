@@ -10,6 +10,8 @@ public enum TakeoverSize: Sendable {
 	case medium
 	/// 800 × 540: two-pane tools. Shrinks with the window.
 	case large
+	/// The whole window, for a problem that needs an answer before anything else (`CriticalTakeover`).
+	case window
 
 	public var width: CGFloat {
 		switch self {
@@ -17,6 +19,7 @@ public enum TakeoverSize: Sendable {
 		case .small: Size.dialogSmall
 		case .medium: Size.dialogMedium
 		case .large: Size.dialogLarge
+		case .window: Size.dialogMedium
 		}
 	}
 }
@@ -215,12 +218,13 @@ public extension View {
 		message: @escaping (Item) -> String? = { _ in nil },
 		cancelTitle: String? = "Cancel",
 		cancelTakesReturn: Bool = false,
+		option: @escaping (Item) -> ConfirmOption? = { _ in nil },
 		@ViewBuilder actions: @escaping (Item) -> Actions
 	) -> some View {
 		let isPresented = Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
 		return modifier(TakeoverPresentation(isPresented: isPresented, size: .confirm, onDismiss: nil, snapshot: { item.wrappedValue }) { captured in
 			let value = item.wrappedValue ?? captured
-			TakeoverConfirm(title: title(value), message: message(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: nil) { actions(value) }
+			TakeoverConfirm(title: title(value), message: message(value), option: option(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: nil) { actions(value) }
 		})
 	}
 }
@@ -342,6 +346,22 @@ private struct TakeoverLayer: View {
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	var body: some View {
+		if entry.size == .window {
+			entry.content()
+				.veritasRootTint()
+				.environment(\.self, environment)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.background { Color.surfaceWindow.ignoresSafeArea() }
+				.focusSection()
+				.accessibilityAddTraits(.isModal)
+				.accessibilityElement(children: .contain)
+				.motionTransition(.scrim)
+		} else {
+			overScrim
+		}
+	}
+
+	private var overScrim: some View {
 		ZStack {
 			Rectangle()
 				.fill(reduceTransparency ? Color.surfaceScrimOpaque : Color.surfaceScrim)
@@ -407,8 +427,10 @@ struct RaisedEdge: View {
 /// A titled dialog: a 56 pt title row with ×, a body padded `space-5` that
 /// scrolls when it is taller than the window allows, and a 64 pt footer with the
 /// buttons trailing. Esc and × close it; Return is whichever footer button takes `.defaultAction`.
+/// With a `tone` the title sits on the tone's band with its symbol, and can take two lines.
 public struct TakeoverDialog<Content: View, Footer: View>: View {
 	let title: String
+	let tone: TakeoverTone?
 	let scrolls: Bool
 	let onClose: (() -> Void)?
 	let content: Content
@@ -416,8 +438,11 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.takeoverMaxHeight) private var maxHeight
 	@Environment(\.rendersOffscreen) private var rendersOffscreen
+	@Environment(\.colorSchemeContrast) private var contrast
+	@State private var bandHeight: CGFloat = 0
 	@State private var bodyHeight: CGFloat?
 	@State private var isOverflowing = false
+	@State private var titleRowHeight = Self.titleHeight
 	@State private var closeID = UUID()
 
 	static var titleHeight: CGFloat { 56 }
@@ -425,8 +450,9 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 
 	/// `scrolls: false` for a body that scrolls on its own (a list or a table) or lays out two panes.
 	/// `onClose` runs instead of a plain close when × or Esc is used, for a dialog whose Cancel does more.
-	public init(_ title: String, scrolls: Bool = true, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+	public init(_ title: String, tone: TakeoverTone? = nil, scrolls: Bool = true, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
 		self.title = title
+		self.tone = tone
 		self.scrolls = scrolls
 		self.onClose = onClose
 		self.content = content()
@@ -435,7 +461,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 
 	public var body: some View {
 		VStack(spacing: 0) {
-			titleRow
+			if let tone { band(tone) } else { titleRow }
 			if scrolls && !rendersOffscreen {
 				scrollingBody
 			} else {
@@ -455,28 +481,63 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 			Text(title)
 				.font(.text(.title, weight: .semibold))
 				.foregroundStyle(.textPrimary)
-				.lineLimit(1)
+				.lineLimit(2)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(.vertical, Spacing.s2)
 				.accessibilityAddTraits(.isHeader)
 			Spacer(minLength: 0)
-			Button {
-				if let onClose { onClose() } else { dismiss() }
-			} label: {
-				Image(systemName: "xmark")
-					.imageScale(.medium)
-			}
-			.buttonStyle(.icon)
-			.keyboardShortcut(.cancelAction)
-			.help("Close (Esc)")
-			.accessibilityLabel("Close")
-			.accessibilityIdentifier("takeover.close")
+			closeButton
 		}
 		.padding(.leading, Spacing.s5)
 		.padding(.trailing, Spacing.s4)
-		.frame(height: Self.titleHeight)
+		.padding(.vertical, Spacing.s2)
+		.frame(minHeight: Self.titleHeight)
+		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleRowHeight = $0 }
+	}
+
+	private func band(_ tone: TakeoverTone) -> some View {
+		HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
+			Image(systemName: tone.symbol)
+				.font(.text(.title, weight: .medium))
+				.foregroundStyle(Color.tone(tone.tone, contrast == .increased ? .inkStrong : .ink))
+				.accessibilityHidden(true)
+			Text(title)
+				.font(.text(.title, weight: .semibold))
+				.foregroundStyle(.textPrimary)
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityLabel("\(tone.spoken): \(title)")
+				.accessibilityAddTraits(.isHeader)
+			Spacer(minLength: 0)
+			closeButton
+		}
+		.padding(.leading, Spacing.s5)
+		.padding(.trailing, Spacing.s4)
+		.padding(.vertical, Spacing.s4)
+		.background(Color.tone(tone.tone, .wash))
+		.overlay(alignment: .bottom) {
+			Rectangle()
+				.fill(Color.tone(tone.tone, .edge))
+				.frame(height: 1)
+		}
+		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bandHeight = $0 }
+	}
+
+	private var closeButton: some View {
+		Button {
+			if let onClose { onClose() } else { dismiss() }
+		} label: {
+			Image(systemName: "xmark")
+				.imageScale(.medium)
+		}
+		.buttonStyle(.icon)
+		.keyboardShortcut(.cancelAction)
+		.help("Close (Esc)")
+		.accessibilityLabel("Close")
+		.accessibilityIdentifier("takeover.close")
 	}
 
 	private var scrollingBody: some View {
-		let chrome = Self.titleHeight + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
+		let chrome = (tone == nil ? titleRowHeight : bandHeight) + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
 		let available: CGFloat? = maxHeight.isFinite ? max(maxHeight - chrome, 0) : nil
 		return ScrollView {
 			content
@@ -517,17 +578,99 @@ public extension TakeoverDialog where Footer == EmptyView {
 	}
 }
 
+/// The tones a dialog can take (design/components.md, Tone): what it asks can
+/// have a consequence, or something went wrong.
+public enum TakeoverTone: Sendable {
+	case warning
+	case danger
+
+	var tone: Tone {
+		switch self {
+		case .warning: .warning
+		case .danger: .danger
+		}
+	}
+
+	var symbol: String {
+		switch self {
+		case .warning: "exclamationmark.triangle.fill"
+		case .danger: "xmark.octagon.fill"
+		}
+	}
+
+	var spoken: String {
+		switch self {
+		case .warning: "Warning"
+		case .danger: "Error"
+		}
+	}
+}
+
+/// A consequence to weigh on its own in a toned dialog. Three at most.
+public struct TakeoverFact: View {
+	let text: String
+	let symbol: String
+
+	public init(_ text: String, symbol: String) {
+		self.text = text
+		self.symbol = symbol
+	}
+
+	public var body: some View {
+		HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
+			Image(systemName: symbol)
+				.font(.text(.heading))
+				.foregroundStyle(.textSecondary)
+				.frame(width: Size.symbol)
+				.accessibilityHidden(true)
+			Text(text)
+				.font(.text(.body))
+				.foregroundStyle(.textPrimary)
+				.fixedSize(horizontal: false, vertical: true)
+		}
+		.accessibilityElement(children: .combine)
+	}
+}
+
+/// The one switch a confirm can have, above its buttons, for a choice the message is about.
+public struct ConfirmOption {
+	let title: String
+	let isOn: Binding<Bool>
+	/// What the message says the other way round. The card is sized for the
+	/// taller one, so flipping the switch never moves the buttons.
+	let otherMessage: String?
+	let identifier: String
+
+	public init(_ title: String, isOn: Binding<Bool>, otherMessage: String? = nil, identifier: String) {
+		self.title = title
+		self.isOn = isOn
+		self.otherMessage = otherMessage
+		self.identifier = identifier
+	}
+}
+
 /// The confirm variant: no title row and no ×. The title asks the question,
 /// one sentence says what happens, then Cancel and the confirming buttons.
 struct TakeoverConfirm<Actions: View>: View {
 	let title: String
 	let message: String?
+	var option: ConfirmOption?
 	let cancelTitle: String?
 	let cancelTakesReturn: Bool
 	let onCancel: (() -> Void)?
 	@ViewBuilder let actions: () -> Actions
 	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(\.takeoverMaxHeight) private var maxHeight
 	@State private var closeID = UUID()
+	@State private var titleHeight: CGFloat = 0
+	@State private var messageHeight: CGFloat = 0
+	@State private var actionsHeight: CGFloat = 0
+	@State private var optionHeight: CGFloat = 0
+
+	private var messageRoom: CGFloat {
+		let optionRoom = option == nil ? 0 : optionHeight + Spacing.s3
+		return max(maxHeight - titleHeight - actionsHeight - optionRoom - 2 * Spacing.s3 - 2 * Spacing.s5, 0)
+	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -536,11 +679,30 @@ struct TakeoverConfirm<Actions: View>: View {
 				.foregroundStyle(.textPrimary)
 				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityAddTraits(.isHeader)
+				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
 			if let message {
-				Text(message)
+				if messageHeight > messageRoom {
+					ScrollView { messageText(message).padding(.trailing, Spacing.s5) }
+						.scrollIndicatorsFlash(onAppear: true)
+						.frame(height: messageRoom)
+						.padding(.trailing, -Spacing.s5)
+						.overlay(alignment: .bottom) {
+							Rectangle().fill(Color.separator).frame(height: 1)
+						}
+				} else {
+					messageText(message)
+				}
+			}
+			if let option {
+				Toggle(option.title, isOn: option.isOn)
+					.toggleStyle(.switch)
+					.veritasToggle()
 					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
-					.fixedSize(horizontal: false, vertical: true)
+					.foregroundStyle(.textPrimary)
+					.frame(maxWidth: .infinity, alignment: .leading)
+					.padding(.top, Spacing.s3)
+					.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { optionHeight = $0 }
+					.accessibilityIdentifier(option.identifier)
 			}
 			HStack(spacing: Spacing.s3) {
 				Spacer(minLength: 0)
@@ -560,6 +722,7 @@ struct TakeoverConfirm<Actions: View>: View {
 			}
 			.controlSize(.large)
 			.padding(.top, Spacing.s3)
+			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { actionsHeight = $0 }
 		}
 		.padding(Spacing.s5)
 		.frame(maxWidth: .infinity, alignment: .leading)
@@ -574,6 +737,18 @@ struct TakeoverConfirm<Actions: View>: View {
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("takeover.confirm")
 		.takeoverCloseAction(onCancel == nil ? nil : TakeoverCloseAction(id: closeID) { cancel() })
+	}
+
+	private func messageText(_ message: String) -> some View {
+		ZStack(alignment: .topLeading) {
+			if let other = option?.otherMessage { Text(other).hidden() }
+			Text(message)
+		}
+		.font(.text(.body))
+		.foregroundStyle(.textSecondary)
+		.fixedSize(horizontal: false, vertical: true)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messageHeight = $0 }
 	}
 
 	@ViewBuilder private func cancelButton(_ title: String) -> some View {

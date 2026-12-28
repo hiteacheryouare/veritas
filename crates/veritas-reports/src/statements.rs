@@ -371,6 +371,13 @@ pub struct CashFlow {
 }
 
 impl CashFlow {
+	/// ST-6.1: whether the balance changed by more or less than `net_cash_flow`.
+	pub fn moved_otherwise(&self) -> bool {
+		self.opening
+			.checked_add(self.net_cash_flow.total)
+			.map_or(true, |reached| reached != self.closing)
+	}
+
 	pub fn unexplained(&self) -> Result<Money, CoreError> {
 		let explained = self
 			.change_from_operations

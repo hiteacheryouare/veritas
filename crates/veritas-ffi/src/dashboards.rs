@@ -2,23 +2,27 @@
 //! and the edits Actual's dashboard handlers make, written in its format.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use chrono::NaiveDate;
 use veritas_domain::{
-	BudgetData, CivilDate, CoreError, CustomReportId, DashboardPageId, Money, Row, WidgetId,
-	YearMonth,
+	BudgetData, CivilDate, CoreError, CustomReportId, DashboardPageId, LiveRows, Money, ReportCard,
+	ReportCardId, Row, Widget, WidgetId, YearMonth,
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::{
 	self as reports, CustomReport, Json, WidgetContent, WidgetSettings, WidgetType,
 };
-use veritas_session::migration;
+use veritas_session::{ClassificationWhenAsked, migration};
 
 use crate::blocking::{CancelToken as CancelHandle, run};
-use crate::budget::civil_date;
+use crate::budget::{civil_date, year_month};
 use crate::custom_reports::{CustomReportView, FIRST_DAY_OF_WEEK, view};
+use crate::own_cards::{
+	self, BillsMonthCard, CardPeriod, DebtPaydownCard, GoalsProgressCard, MoneyWentCard,
+	NetProfitCard, OwnCard, OwnCardInputs,
+};
 use crate::rules::{RuleCondition, filter_conditions, stored_filters};
 use crate::session::Session;
 use crate::{FfiError, Month};
@@ -82,6 +86,55 @@ pub struct WidgetConfig {
 	/// Carlo card whose settings can't be read here.
 	#[uniffi(default = None)]
 	pub monte_carlo: Option<MonteCarloSettings>,
+	/// v80: the dates one of Veritas's own cards covers. `nil` for Actual's
+	/// cards and for the two that are about now.
+	#[uniffi(default = None)]
+	pub period: Option<CardPeriod>,
+	/// v80: the spending card's months; `nil` for other cards.
+	#[uniffi(default = None)]
+	pub spending: Option<SpendingSettings>,
+}
+
+/// The months the spending card compares. `live` follows the current month,
+/// and the average and budget modes then ignore `compare` and `compareTo`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SpendingSettings {
+	pub live: bool,
+	/// `nil` when the card doesn't store it; its view has the months drawn.
+	pub compare: Option<Month>,
+	pub compare_to: Option<Month>,
+	/// The months the average covers, ending the month before `compare`.
+	pub average: SpendingAverage,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SpendingAverage {
+	/// 3, 6 or 12.
+	LastMonths {
+		count: u32,
+	},
+	YearToDate,
+	AllTime,
+}
+
+/// What a card's filters can narrow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CardFilters {
+	None,
+	/// Only conditions on envelopes and their groups.
+	Envelopes,
+	Any,
+}
+
+/// The settings an Actual card's figures answer to, so the editor offers no
+/// control that does nothing.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WidgetControls {
+	pub range: bool,
+	pub filters: CardFilters,
+	/// The `meta` keys this card has and reads that Veritas doesn't edit, by
+	/// Actual's names; `plan` is a Monte Carlo card's plan.
+	pub kept: Vec<String>,
 }
 
 /// One withdrawal taken at one age on top of that year's spending
@@ -626,6 +679,24 @@ pub struct MonteCarloCardPoint {
 /// values, rounded only for display.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum WidgetView {
+	/// v80: Veritas's own cards, whose kinds are `veritas/money-went`,
+	/// `veritas/net-profit`, `veritas/debt-paydown`, `veritas/bills` and
+	/// `veritas/goals`.
+	MoneyWent {
+		card: MoneyWentCard,
+	},
+	NetProfit {
+		card: NetProfitCard,
+	},
+	DebtPaydown {
+		card: DebtPaydownCard,
+	},
+	BillsMonth {
+		card: BillsMonthCard,
+	},
+	GoalsProgress {
+		card: GoalsProgressCard,
+	},
 	/// `change` is the headline: the last period's balance less the first's.
 	/// `accounts` are the ids with a balance in some period, in Actual's
 	/// order; `series` are the same accounts in the stacked mode's order,
@@ -758,6 +829,10 @@ pub enum WidgetView {
 		last_known_monthly_income: f64,
 		last_known_monthly_expenses: f64,
 		historical_return: Option<f64>,
+		/// The card's own rates, as fractions a year. With no return of its own
+		/// the projection grows at `historical_return`.
+		withdrawal_rate: f64,
+		estimated_return: Option<f64>,
 		years_to_retire: Option<f64>,
 		target_monthly_income: Option<f64>,
 		target_nest_egg: Option<f64>,
@@ -779,9 +854,11 @@ pub enum WidgetView {
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct DashboardWidget {
 	pub id: String,
-	/// Actual's widget type, such as `net-worth-card`.
+	/// Actual's widget type, such as `net-worth-card`, or one of Veritas's
+	/// own, such as `veritas/net-profit`.
 	pub kind: String,
-	/// On Actual's 12-column grid.
+	/// On Actual's 12-column grid. One of Veritas's own cards can sit above
+	/// Actual's first row, where `y` is below zero.
 	pub x: i64,
 	pub y: i64,
 	pub width: i64,
@@ -798,6 +875,9 @@ pub struct DashboardWidget {
 	/// (MIG-3.6).
 	#[uniffi(default = None)]
 	pub notice: Option<String>,
+	/// v80: `nil` for Veritas's own cards and for a type Veritas doesn't know.
+	#[uniffi(default = None)]
+	pub controls: Option<WidgetControls>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -862,6 +942,25 @@ fn config(budget: &BudgetData, settings: WidgetSettings) -> WidgetConfig {
 		report_id: settings.report_id,
 		show_balance: settings.show_balance,
 		monte_carlo: settings.monte_carlo.map(monte_carlo_settings),
+		period: None,
+		spending: settings.spending.map(|dates| {
+			let month = |text: Option<String>| {
+				text.and_then(|text| YearMonth::parse(&text).ok())
+					.map(Month::from)
+			};
+			SpendingSettings {
+				live: dates.live,
+				compare: month(dates.compare),
+				compare_to: month(dates.compare_to),
+				average: match dates.average {
+					reports::AverageWindow::LastMonths(count) => {
+						SpendingAverage::LastMonths { count }
+					}
+					reports::AverageWindow::YearToDate => SpendingAverage::YearToDate,
+					reports::AverageWindow::AllTime => SpendingAverage::AllTime,
+				},
+			}
+		}),
 	}
 }
 
@@ -926,7 +1025,65 @@ fn settings(
 			}
 			saved
 		}),
+		spending: match &config.spending {
+			None => stored.spending.clone(),
+			Some(dates) => Some(spending_dates(dates, stored.spending.as_ref())?),
+		},
 	})
+}
+
+/// A month the card stores that isn't a month is kept until another is picked.
+fn spending_dates(
+	dates: &SpendingSettings,
+	stored: Option<&reports::SpendingDates>,
+) -> Result<reports::SpendingDates, CoreError> {
+	let month = |chosen: Option<Month>, stored: Option<&String>| match chosen {
+		Some(month) => year_month(month).map(|month| Some(month.to_string())),
+		None => Ok(stored
+			.filter(|text| YearMonth::parse(text).is_err())
+			.cloned()),
+	};
+	Ok(reports::SpendingDates {
+		live: dates.live,
+		compare: month(
+			dates.compare,
+			stored.and_then(|stored| stored.compare.as_ref()),
+		)?,
+		compare_to: month(
+			dates.compare_to,
+			stored.and_then(|stored| stored.compare_to.as_ref()),
+		)?,
+		average: match dates.average {
+			SpendingAverage::LastMonths { count } => reports::AverageWindow::LastMonths(count),
+			SpendingAverage::YearToDate => reports::AverageWindow::YearToDate,
+			SpendingAverage::AllTime => reports::AverageWindow::AllTime,
+		},
+	})
+}
+
+fn controls(
+	budget: &BudgetData,
+	kind: Option<WidgetType>,
+	meta: Option<&Json>,
+) -> Option<WidgetControls> {
+	let controls = reports::widget_controls(budget, kind?, meta);
+	Some(WidgetControls {
+		range: controls.range,
+		filters: match controls.filters {
+			reports::FilterScope::None => CardFilters::None,
+			reports::FilterScope::Envelopes => CardFilters::Envelopes,
+			reports::FilterScope::Any => CardFilters::Any,
+		},
+		kept: controls.kept.into_iter().map(str::to_owned).collect(),
+	})
+}
+
+fn own_config(budget: &BudgetData, card: &ReportCard) -> WidgetConfig {
+	WidgetConfig {
+		name: card.name.clone(),
+		period: own_cards::period_of(card).map(Into::into),
+		..config(budget, WidgetSettings::default())
+	}
 }
 
 fn day(date: NaiveDate) -> String {
@@ -948,11 +1105,21 @@ fn count(value: usize) -> u32 {
 struct Inputs<'a> {
 	budget: &'a BudgetData,
 	sheet: Option<&'a EnvelopeSheet>,
+	/// Only when the page has one of Veritas's own cards.
+	classification: Option<&'a ClassificationWhenAsked<'a>>,
 	today: CivilDate,
+	/// The month a fiscal year starts in, 1 to 12.
+	year_start: u32,
 	cancel: Option<&'a veritas_session::CancelToken>,
+	/// Read by the first card that needs it, for all of them.
+	live: OnceLock<LiveRows<'a>>,
 }
 
-impl Inputs<'_> {
+impl<'a> Inputs<'a> {
+	fn live(&self) -> &LiveRows<'a> {
+		self.live.get_or_init(|| LiveRows::new(self.budget))
+	}
+
 	fn cancelled(&self) -> bool {
 		self.cancel
 			.is_some_and(veritas_session::CancelToken::is_cancelled)
@@ -961,6 +1128,27 @@ impl Inputs<'_> {
 	fn sheet(&self, card: &str) -> Result<&EnvelopeSheet, CoreError> {
 		self.sheet
 			.ok_or_else(|| CoreError::Internal(format!("the {card} card needs the envelope sheet")))
+	}
+
+	fn own_card(&self, card: &ReportCard) -> Result<WidgetView, CoreError> {
+		let classification = self.classification.ok_or_else(|| {
+			CoreError::Internal("a card of ours needs the classification".to_owned())
+		})?;
+		let inputs = OwnCardInputs {
+			budget: self.budget,
+			sheet: self.sheet(card.kind.stored())?,
+			classification: classification.get(),
+			live: self.live(),
+			today: self.today,
+			year_start: self.year_start,
+		};
+		Ok(match own_cards::own_card(&inputs, card)? {
+			OwnCard::MoneyWent(card) => WidgetView::MoneyWent { card },
+			OwnCard::NetProfit(card) => WidgetView::NetProfit { card },
+			OwnCard::DebtPaydown(card) => WidgetView::DebtPaydown { card },
+			OwnCard::Bills(card) => WidgetView::BillsMonth { card },
+			OwnCard::Goals(card) => WidgetView::GoalsProgress { card },
+		})
 	}
 }
 
@@ -1274,13 +1462,15 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 	let today = inputs.today.naive();
 	Ok(match kind {
 		WidgetType::NetWorth => net_worth_view(reports::net_worth_card(
-			budget,
+			inputs.live(),
 			meta,
 			today,
 			FIRST_DAY_OF_WEEK,
 		)?),
-		WidgetType::CashFlow => cash_flow_view(reports::cash_flow_card(budget, meta, today)?)?,
-		WidgetType::Spending => spending_view(reports::spending(budget, meta, today)?),
+		WidgetType::CashFlow => {
+			cash_flow_view(reports::cash_flow_card(inputs.live(), meta, today)?)?
+		}
+		WidgetType::Spending => spending_view(reports::spending(inputs.live(), meta, today)?),
 		WidgetType::Sankey => sankey_or_problem(reports::sankey_card(
 			budget,
 			inputs.sheet("Sankey")?,
@@ -1302,7 +1492,7 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 		)?),
 		WidgetType::MonteCarlo => monte_carlo_view(reports::monte_carlo_card(budget, meta)?),
 		WidgetType::Summary => {
-			let data = reports::summary(budget, meta, today)?;
+			let data = reports::summary(inputs.live(), meta, today)?;
 			WidgetView::Summary {
 				start: day(data.start),
 				end: day(data.end),
@@ -1312,7 +1502,7 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 			}
 		}
 		WidgetType::Calendar => WidgetView::Calendar {
-			months: reports::calendar(budget, meta, today, FIRST_DAY_OF_WEEK)?
+			months: reports::calendar(inputs.live(), meta, today, FIRST_DAY_OF_WEEK)?
 				.into_iter()
 				.map(|month| CalendarCardMonth {
 					start: day(month.start),
@@ -1407,6 +1597,8 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 				last_known_monthly_income: data.last_known_monthly_income,
 				last_known_monthly_expenses: data.last_known_monthly_expenses,
 				historical_return: data.historical_return,
+				withdrawal_rate: data.withdrawal_rate,
+				estimated_return: data.estimated_return,
 				years_to_retire: data.years_to_retire,
 				target_monthly_income: data.target_monthly_income,
 				target_nest_egg: data.target_nest_egg,
@@ -1468,6 +1660,7 @@ fn widget_view(
 	Ok(match &widget.content {
 		WidgetContent::Placeholder { kind } if !known => WidgetView::Unknown { kind: kind.clone() },
 		WidgetContent::Placeholder { .. } => WidgetView::MissingReport,
+		WidgetContent::OwnCard(card) => inputs.own_card(card)?,
 		WidgetContent::Markdown { content, align } => WidgetView::Markdown {
 			text: content.clone(),
 			align: align.clone(),
@@ -1483,7 +1676,8 @@ fn widget_view(
 }
 
 /// Roughly how long a card takes on a large budget, so the slow ones start
-/// first and the page ends with the quick ones.
+/// first and the page ends with the quick ones. Our own come last: they wait
+/// for the classification, and Actual's cards don't read it.
 fn cost(widget: &reports::DashboardWidget) -> u8 {
 	match &widget.content {
 		WidgetContent::Card { kind, .. } => match kind {
@@ -1497,8 +1691,8 @@ fn cost(widget: &reports::DashboardWidget) -> u8 {
 }
 
 /// Every widget's view, in order. Cards read the budget only, so they run
-/// on all cores: on perf-100k the page is several times faster than one
-/// card after another (R-PERF-4).
+/// on all cores, beside the classification our own cards need: on perf-100k
+/// the page is several times faster than one card after another (R-PERF-4).
 fn widget_views(
 	inputs: &Inputs,
 	widgets: &[(&reports::DashboardWidget, bool)],
@@ -1520,7 +1714,15 @@ fn widget_views(
 	let mut order: Vec<usize> = (0..widgets.len()).collect();
 	order.sort_by_key(|&index| std::cmp::Reverse(cost(widgets[index].0)));
 	let next = AtomicUsize::new(0);
+	let classification = inputs.classification.filter(|_| {
+		widgets
+			.iter()
+			.any(|(widget, _)| matches!(widget.content, WidgetContent::OwnCard(_)))
+	});
 	let mut done: Vec<(usize, Result<WidgetView, CoreError>)> = std::thread::scope(|scope| {
+		if let Some(classification) = classification {
+			scope.spawn(|| classification.get());
+		}
 		let workers: Vec<_> = (0..threads)
 			.map(|_| {
 				scope.spawn(|| {
@@ -1555,16 +1757,176 @@ fn widget_views(
 fn session_dashboards<B: veritas_session::Backend>(
 	session: &mut veritas_session::Session<B>,
 	today: CivilDate,
+	year_start: u32,
 	cancel: Option<&veritas_session::CancelToken>,
 ) -> Result<Vec<DashboardPage>, CoreError> {
+	if !reports::own_cards(session.data()?).is_empty() {
+		return session.with_sheet_and_classification_when_asked(
+			today,
+			|budget, sheet, classification| {
+				dashboards(&Inputs {
+					budget,
+					sheet: Some(sheet),
+					classification: Some(classification),
+					today,
+					year_start,
+					cancel,
+					live: OnceLock::new(),
+				})
+			},
+		);
+	}
 	let sheet = needs_sheet(session.data()?);
 	session.with_sheet_if(today, sheet, |budget, sheet| {
 		dashboards(&Inputs {
 			budget,
 			sheet,
+			classification: None,
 			today,
+			year_start,
 			cancel,
+			live: OnceLock::new(),
 		})
+	})
+}
+
+/// One card as `config` would leave it, without saving anything. It starts
+/// from the stored card, so settings Veritas doesn't show still count.
+fn preview(
+	inputs: &Inputs,
+	widget_id: Option<&str>,
+	kind: &str,
+	config: Option<&WidgetConfig>,
+) -> Result<DashboardWidget, CoreError> {
+	let budget = inputs.budget;
+	let id = widget_id.unwrap_or("preview");
+	if let Some(own) = reports::parse_own_card_type(kind) {
+		let (width, height) = reports::own_card_minimum_size(own);
+		let card = widget_id
+			.and_then(|id| reports::live_own_card(budget, id))
+			.unwrap_or_else(|| ReportCard {
+				id: ReportCardId::new(id),
+				page: DashboardPageId::new(""),
+				kind: own,
+				x: 0,
+				y: 0,
+				width,
+				height,
+				name: None,
+				period: None,
+				tombstone: false,
+			});
+		let card = match config {
+			Some(config) => {
+				reports::own_card_with(&card, config.name.as_deref(), own_period(config)?)
+			}
+			None => card,
+		};
+		let widget = reports::DashboardWidget {
+			id: WidgetId::new(id),
+			x: card.x,
+			y: card.y,
+			width: card.width,
+			height: card.height,
+			content: WidgetContent::OwnCard(card.clone()),
+		};
+		let view = problem(widget_view(inputs, &widget, true))?;
+		return Ok(own_widget(budget, &widget, &card, view));
+	}
+	let known = WidgetType::parse(kind);
+	let (width, height) = known.map_or((1, 1), WidgetType::minimum_size);
+	let stored = match widget_id {
+		Some(id) => reports::live_widget(budget, id)?.clone(),
+		None => Widget {
+			id: WidgetId::new(id),
+			kind: Some(kind.to_owned()),
+			x: Some(0),
+			y: Some(0),
+			width: Some(width),
+			height: Some(height),
+			meta: (known == Some(WidgetType::Markdown)).then(reports::default_markdown_meta),
+			page: None,
+			tombstone: false,
+		},
+	};
+	let meta = match config {
+		None => None,
+		Some(config) => {
+			let before = reports::parse_meta(stored.meta.as_deref())?;
+			let before = reports::read_settings(known, before.as_ref());
+			reports::write_settings(
+				known,
+				stored.meta.as_deref(),
+				&settings(budget, config, &before)?,
+			)?
+		}
+	};
+	let widget = Widget {
+		meta: meta.or(stored.meta.clone()),
+		..stored
+	};
+	let drawn = reports::dashboard_widget(&widget)?.ok_or_else(|| CoreError::NotFound {
+		entity: "widget",
+		id: id.to_owned(),
+	})?;
+	let view = problem(widget_view(inputs, &drawn, known.is_some()))?;
+	actual_widget(
+		budget,
+		&drawn,
+		kind.to_owned(),
+		widget.meta.as_deref(),
+		view,
+	)
+}
+
+fn own_widget(
+	budget: &BudgetData,
+	widget: &reports::DashboardWidget,
+	card: &ReportCard,
+	view: WidgetView,
+) -> DashboardWidget {
+	let (min_width, min_height) = reports::own_card_minimum_size(card.kind);
+	DashboardWidget {
+		id: widget.id.to_string(),
+		kind: reports::own_card_type(card.kind),
+		x: widget.x,
+		y: widget.y,
+		width: widget.width,
+		height: widget.height,
+		min_width,
+		min_height,
+		config: own_config(budget, card),
+		view,
+		upgraded: false,
+		notice: None,
+		controls: None,
+	}
+}
+
+fn actual_widget(
+	budget: &BudgetData,
+	widget: &reports::DashboardWidget,
+	kind: String,
+	meta: Option<&str>,
+	view: WidgetView,
+) -> Result<DashboardWidget, CoreError> {
+	let known = WidgetType::parse(&kind);
+	let (min_width, min_height) = known.map_or((1, 1), WidgetType::minimum_size);
+	let meta = reports::parse_meta(meta)?;
+	Ok(DashboardWidget {
+		id: widget.id.to_string(),
+		kind,
+		x: widget.x,
+		y: widget.y,
+		width: widget.width,
+		height: widget.height,
+		min_width,
+		min_height,
+		config: config(budget, reports::read_settings(known, meta.as_ref())),
+		view,
+		upgraded: false,
+		notice: None,
+		controls: controls(budget, known, meta.as_ref()),
 	})
 }
 
@@ -1629,32 +1991,25 @@ fn dashboards(inputs: &Inputs) -> Result<Vec<DashboardPage>, CoreError> {
 	for page in &pages {
 		let mut widgets = Vec::new();
 		for widget in &page.widgets {
-			let (kind, known) = kinds.next().unwrap_or_default();
+			let (kind, _) = kinds.next().unwrap_or_default();
 			let view = views
 				.next()
 				.ok_or_else(|| CoreError::Internal("a widget's view went missing".to_owned()))?;
-			let (min_width, min_height) = known.map_or((1, 1), WidgetType::minimum_size);
+			if let WidgetContent::OwnCard(card) = &widget.content {
+				widgets.push(own_widget(budget, widget, card, view));
+				continue;
+			}
 			let stored = budget.widgets.get(&widget.id);
 			let native = upgraded
 				.get(&widget.id)
 				.and_then(|(_, meta)| meta.as_deref());
-			let meta =
-				reports::parse_meta(native.or(stored.and_then(|stored| stored.meta.as_deref())))?;
+			let meta = native.or(stored.and_then(|stored| stored.meta.as_deref()));
 			widgets.push(DashboardWidget {
-				id: widget.id.to_string(),
-				kind,
-				x: widget.x,
-				y: widget.y,
-				width: widget.width,
-				height: widget.height,
-				min_width,
-				min_height,
-				config: config(budget, reports::read_settings(known, meta.as_ref())),
-				view,
 				upgraded: upgraded.contains_key(&widget.id),
 				notice: stale
 					.contains(&widget.id)
 					.then(|| migration::STALE_OVERRIDE.to_owned()),
+				..actual_widget(budget, widget, kind, meta, view)?
 			});
 		}
 		shown.push(DashboardPage {
@@ -1683,15 +2038,25 @@ pub(crate) fn add_widget(
 	frame: (i64, i64, i64, i64),
 	config: &WidgetConfig,
 ) -> Result<Vec<Row>, CoreError> {
-	let row = reports::add_widget(
+	if let Some(own) = reports::parse_own_card_type(kind) {
+		return Ok(vec![reports::add_own_card(
+			budget,
+			ReportCardId::new(veritas_actual::new_id()),
+			page_id,
+			own,
+			frame,
+			config.name.as_deref(),
+			own_period(config)?,
+		)?]);
+	}
+	Ok(vec![reports::add_widget(
 		budget,
 		WidgetId::new(veritas_actual::new_id()),
 		page_id,
 		kind,
 		frame,
 		&settings(budget, config, &WidgetSettings::default())?,
-	)?;
-	Ok(vec![row])
+	)?])
 }
 
 pub(crate) fn set_widget_config(
@@ -1699,6 +2064,13 @@ pub(crate) fn set_widget_config(
 	widget_id: &str,
 	config: &WidgetConfig,
 ) -> Result<Vec<Row>, CoreError> {
+	if let Some(card) = reports::live_own_card(budget, widget_id) {
+		return Ok(reports::set_own_card(
+			&card,
+			config.name.as_deref(),
+			own_period(config)?,
+		));
+	}
 	let stored = stored_widget_settings(budget, widget_id)?;
 	reports::set_widget_settings(budget, widget_id, &settings(budget, config, &stored)?)
 }
@@ -1708,10 +2080,38 @@ pub(crate) fn place_widget(
 	widget_id: &str,
 	(x, y, width, height): (i64, i64, i64, i64),
 ) -> Result<Vec<Row>, CoreError> {
+	if let Some(card) = reports::live_own_card(budget, widget_id) {
+		return reports::place_own_card(card, (x, y, width, height));
+	}
 	let widget = reports::live_widget(budget, widget_id)?;
-	Ok(vec![Row::Widget(reports::place_widget(
+	let mut rows = if y < 0 {
+		let page = reports::page_of_card(budget, widget_id)?;
+		reports::make_room_above(budget, &page, Some(widget_id), y, height)?
+	} else {
+		Vec::new()
+	};
+	rows.push(Row::Widget(reports::place_widget(
 		widget, x, y, width, height,
-	)?)])
+	)?));
+	Ok(rows)
+}
+
+pub(crate) fn remove_widget(budget: &BudgetData, widget_id: &str) -> Result<Vec<Row>, CoreError> {
+	match reports::live_own_card(budget, widget_id) {
+		Some(card) => Ok(reports::remove_own_card(card)),
+		None => reports::remove_widget(budget, widget_id),
+	}
+}
+
+pub(crate) fn duplicate_widget(
+	budget: &BudgetData,
+	widget_id: &str,
+) -> Result<Vec<Row>, CoreError> {
+	reports::duplicate_card(budget, widget_id, &veritas_actual::new_id())
+}
+
+fn own_period(config: &WidgetConfig) -> Result<Option<reports::CardPeriod>, CoreError> {
+	config.period.map(TryInto::try_into).transpose()
 }
 
 pub(crate) fn create_dashboard(budget: &BudgetData, name: &str) -> Result<Vec<Row>, CoreError> {
@@ -1725,10 +2125,12 @@ pub(crate) fn create_dashboard(budget: &BudgetData, name: &str) -> Result<Vec<Ro
 #[uniffi::export]
 impl Session {
 	/// Every dashboard page with each widget's settings and numbers as of
-	/// `today`.
+	/// `today`. `fiscal_year_start` is the month, 1 to 12, Settings has a
+	/// fiscal year start in (ST-13), for Veritas's own cards.
 	pub async fn dashboards(
 		&self,
 		today: String,
+		fiscal_year_start: u32,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Vec<DashboardPage>, FfiError> {
 		let core = self.core.clone();
@@ -1739,7 +2141,47 @@ impl Session {
 			let today = civil_date(&today)?;
 			core.call(|session| {
 				session.set_today(today);
-				session_dashboards(session, today, Some(cancel))
+				session_dashboards(session, today, fiscal_year_start, Some(cancel))
+			})
+		})
+		.await
+	}
+
+	/// v80: a card with `config`'s settings, drawn from this budget and not
+	/// saved. With `widget_id` it starts from that card, and without one from
+	/// `kind`'s defaults, which is what a `nil` config draws.
+	pub async fn widget_preview(
+		&self,
+		widget_id: Option<String>,
+		kind: String,
+		config: Option<WidgetConfig>,
+		today: String,
+		fiscal_year_start: u32,
+		cancel: Arc<CancelHandle>,
+	) -> Result<DashboardWidget, FfiError> {
+		let core = self.core.clone();
+		run(&cancel, move |cancel| {
+			if cancel.is_cancelled() {
+				return Err(FfiError::Cancelled);
+			}
+			let today = civil_date(&today)?;
+			core.call(|session| {
+				session.set_today(today);
+				session.with_sheet_and_classification_when_asked(
+					today,
+					|budget, sheet, classification| {
+						let inputs = Inputs {
+							budget,
+							sheet: Some(sheet),
+							classification: Some(classification),
+							today,
+							year_start: fiscal_year_start,
+							cancel: Some(cancel),
+							live: OnceLock::new(),
+						};
+						preview(&inputs, widget_id.as_deref(), &kind, config.as_ref())
+					},
+				)
 			})
 		})
 		.await
@@ -1765,7 +2207,7 @@ mod tests {
 	}
 
 	fn pages(core: &Core<crate::session::NativeStore>) -> Vec<DashboardPage> {
-		core.call(|session| session_dashboards(session, today(), None))
+		core.call(|session| session_dashboards(session, today(), 1, None))
 			.unwrap()
 	}
 
@@ -1804,6 +2246,8 @@ mod tests {
 			forecast_account_names: Vec::new(),
 			forecast_max_lines: 4,
 			monte_carlo: None,
+			period: None,
+			spending: None,
 		}
 	}
 
@@ -2233,8 +2677,11 @@ mod tests {
 		let inputs = Inputs {
 			budget: &budget,
 			sheet: None,
+			classification: None,
 			today: today(),
+			year_start: 1,
 			cancel: None,
+			live: OnceLock::new(),
 		};
 		let mut views = Vec::new();
 		for page in reports::dashboards(&budget).unwrap() {
@@ -2278,8 +2725,11 @@ mod tests {
 				dashboards(&Inputs {
 					budget,
 					sheet,
+					classification: None,
 					today: today(),
+					year_start: 1,
 					cancel: Some(&token),
+					live: OnceLock::new(),
 				})
 			})
 		});
@@ -2599,5 +3049,359 @@ mod tests {
 		assert!(data(&core).widgets[&WidgetId::new(NET_WORTH_CARD)].tombstone);
 		core.undo().unwrap();
 		assert!(!data(&core).widgets[&WidgetId::new(NET_WORTH_CARD)].tombstone);
+	}
+
+	const OWN: [(&str, &str); 5] = [
+		("veritas-money-went", "veritas/money-went"),
+		("veritas-net-profit", "veritas/net-profit"),
+		("veritas-debt-paydown", "veritas/debt-paydown"),
+		("veritas-bills", "veritas/bills"),
+		("veritas-goals", "veritas/goals"),
+	];
+
+	fn own_ids(page: &DashboardPage) -> Vec<&str> {
+		page.widgets
+			.iter()
+			.filter(|widget| widget.kind.starts_with("veritas/"))
+			.map(|widget| widget.id.as_str())
+			.collect()
+	}
+
+	fn previewed(
+		core: &Core<crate::session::NativeStore>,
+		id: Option<&str>,
+		kind: &str,
+		config: Option<&WidgetConfig>,
+	) -> Result<DashboardWidget, FfiError> {
+		core.call(|session| {
+			session.with_sheet_and_classification_when_asked(
+				today(),
+				|budget, sheet, classification| {
+					let inputs = Inputs {
+						budget,
+						sheet: Some(sheet),
+						classification: Some(classification),
+						today: today(),
+						year_start: 1,
+						cancel: None,
+						live: OnceLock::new(),
+					};
+					preview(&inputs, id, kind, config)
+				},
+			)
+		})
+	}
+
+	#[test]
+	fn an_imported_dashboard_leads_with_our_five_cards_and_keeps_its_own() {
+		let (_scratch, core) = imported("all-features");
+		let pages = pages(&core);
+		let leading: Vec<(&str, &str)> = pages[0].widgets[..5]
+			.iter()
+			.map(|widget| (widget.id.as_str(), widget.kind.as_str()))
+			.collect();
+		assert_eq!(leading, OWN);
+		assert!(pages[0].widgets[5..].iter().all(|widget| widget.y >= 0));
+		assert!(own_ids(&pages[1]).is_empty());
+		assert!(data(&core).report_cards.is_empty(), "nothing is stored yet");
+		for widget in &pages[0].widgets[..5] {
+			assert!(
+				!matches!(widget.view, WidgetView::Problem { .. }),
+				"{widget:?}"
+			);
+		}
+	}
+
+	#[test]
+	fn a_removed_card_stays_removed_after_reopening_and_undo_brings_it_back() {
+		let (scratch, core) = imported("all-features");
+		core.perform(Command::RemoveWidget {
+			widget_id: "veritas-bills".to_owned(),
+		})
+		.unwrap();
+		let core = reopened(core, &scratch);
+		assert!(!own_ids(&pages(&core)[0]).contains(&"veritas-bills"));
+		core.perform(Command::RemoveWidget {
+			widget_id: "veritas-goals".to_owned(),
+		})
+		.unwrap();
+		core.undo().unwrap();
+		assert!(own_ids(&pages(&core)[0]).contains(&"veritas-goals"));
+		assert_eq!(data(&core).report_cards.len(), 1);
+	}
+
+	#[test]
+	fn a_cards_name_and_period_are_kept_and_change_its_dates() {
+		let (scratch, core) = imported("all-features");
+		core.perform(Command::SetWidgetConfig {
+			widget_id: "veritas-net-profit".to_owned(),
+			config: WidgetConfig {
+				name: Some("  Ours  ".to_owned()),
+				period: Some(CardPeriod::LastMonths { count: 3 }),
+				..blank()
+			},
+		})
+		.unwrap();
+		let core = reopened(core, &scratch);
+		let pages = pages(&core);
+		let card = widget(&pages, "veritas-net-profit");
+		assert_eq!(card.config.name.as_deref(), Some("Ours"));
+		assert_eq!(
+			card.config.period,
+			Some(CardPeriod::LastMonths { count: 3 })
+		);
+		let WidgetView::NetProfit { card } = &card.view else {
+			panic!("{card:?}")
+		};
+		assert_eq!(
+			(card.dates.first.as_str(), card.dates.last.as_str()),
+			("2026-08-01", "2026-10-31")
+		);
+	}
+
+	#[test]
+	fn a_count_of_months_no_card_can_cover_is_refused_and_not_stored() {
+		let (_scratch, core) = imported("all-features");
+		let set = |count| {
+			core.perform(Command::SetWidgetConfig {
+				widget_id: "veritas-net-profit".to_owned(),
+				config: WidgetConfig {
+					period: Some(CardPeriod::LastMonths { count }),
+					..blank()
+				},
+			})
+		};
+		let before = data(&core).report_cards;
+		for count in [0, reports::MOST_LAST_MONTHS + 1, u32::MAX] {
+			assert!(
+				matches!(set(count), Err(FfiError::Invalid { .. })),
+				"{count}"
+			);
+		}
+		assert_eq!(data(&core).report_cards, before);
+		for count in [1, reports::MOST_LAST_MONTHS] {
+			set(count).unwrap();
+			assert_eq!(
+				widget(&pages(&core), "veritas-net-profit").config.period,
+				Some(CardPeriod::LastMonths { count })
+			);
+		}
+	}
+
+	#[test]
+	fn our_kinds_never_reach_actuals_dashboard() {
+		let (_scratch, core) = imported("all-features");
+		let page = pages(&core)[0].id.clone();
+		let widgets = data(&core).widgets;
+		let change = core
+			.perform(Command::AddWidget {
+				page_id: page,
+				kind: "veritas/debt-paydown".to_owned(),
+				x: 0,
+				y: 40,
+				width: 1,
+				height: 1,
+				config: blank(),
+			})
+			.unwrap();
+		let id = created(&change, crate::EntityKind::ReportCard);
+		let added = widget(&pages(&core), &id).clone();
+		assert_eq!((added.width, added.height), (3, 3), "its smallest size");
+		assert_eq!(data(&core).widgets, widgets);
+	}
+
+	#[test]
+	fn a_copy_keeps_the_settings_veritas_doesnt_show() {
+		let (_scratch, core) = imported("all-features");
+		let before = data(&core).widgets[&WidgetId::new(NET_WORTH_CARD)].clone();
+		let change = core
+			.perform(Command::DuplicateWidget {
+				widget_id: NET_WORTH_CARD.to_owned(),
+			})
+			.unwrap();
+		let id = created(&change, crate::EntityKind::Widget);
+		let copy = data(&core).widgets[&WidgetId::new(id.as_str())].clone();
+		assert_eq!((&copy.meta, &copy.kind), (&before.meta, &before.kind));
+		let pages = pages(&core);
+		let lowest = pages[0].widgets.last().unwrap();
+		assert_eq!(lowest.id, id, "it goes under everything else");
+	}
+
+	#[test]
+	fn a_card_moves_to_another_page_and_goes_with_it() {
+		let (_scratch, core) = imported("all-features");
+		let second = pages(&core)[1].id.clone();
+		core.perform(Command::MoveWidgetToPage {
+			widget_id: "veritas-goals".to_owned(),
+			page_id: second.clone(),
+		})
+		.unwrap();
+		assert_eq!(own_ids(&pages(&core)[1]), ["veritas-goals"]);
+		core.perform(Command::DeleteDashboard { page_id: second })
+			.unwrap();
+		assert!(!own_ids(&pages(&core)[0]).contains(&"veritas-goals"));
+	}
+
+	#[test]
+	fn our_cards_stay_on_their_page_when_another_comes_first() {
+		let (_scratch, core) = imported("all-features");
+		let before = pages(&core);
+		let (first, second) = (before[0].id.clone(), before[1].id.clone());
+		core.perform(Command::MoveDashboard {
+			page_id: second,
+			before_page_id: Some(first.clone()),
+		})
+		.unwrap();
+		let moved = pages(&core);
+		assert!(own_ids(&moved[0]).is_empty());
+		assert_eq!(own_ids(&moved[1]).len(), 5);
+		core.undo().unwrap();
+		assert!(data(&core).report_cards.is_empty());
+
+		core.perform(Command::DeleteDashboard { page_id: first })
+			.unwrap();
+		let left = pages(&core);
+		assert!(own_ids(&left[0]).is_empty(), "they went with their page");
+	}
+
+	#[test]
+	fn an_actual_card_can_go_above_ours_and_actual_still_reads_its_grid() {
+		let (_scratch, core) = imported("all-features");
+		let order = |pages: &[DashboardPage]| -> Vec<String> {
+			pages[0]
+				.widgets
+				.iter()
+				.filter(|widget| widget.id != NET_WORTH_CARD)
+				.map(|widget| widget.id.clone())
+				.collect()
+		};
+		let before = order(&pages(&core));
+		core.perform(Command::PlaceWidget {
+			widget_id: NET_WORTH_CARD.to_owned(),
+			x: 0,
+			y: -9,
+			width: 6,
+			height: 2,
+		})
+		.unwrap();
+		let after = pages(&core);
+		assert_eq!(after[0].widgets[0].id, NET_WORTH_CARD);
+		assert_eq!(order(&after), before);
+		assert!(
+			data(&core)
+				.widgets
+				.values()
+				.filter(|widget| !widget.tombstone)
+				.all(|widget| widget.y.unwrap_or_default() >= 0)
+		);
+		core.undo().unwrap();
+		assert!(
+			data(&core).report_cards.is_empty(),
+			"one step undoes it all"
+		);
+	}
+
+	#[test]
+	fn a_preview_draws_unsaved_settings_and_saves_nothing() {
+		let (_scratch, core) = imported("all-features");
+		let before = (data(&core).widgets, data(&core).report_cards);
+		let stored = widget(&pages(&core), NET_WORTH_CARD).clone();
+		let config = WidgetConfig {
+			name: Some("Another name".to_owned()),
+			..stored.config.clone()
+		};
+		let drawn = previewed(&core, Some(NET_WORTH_CARD), &stored.kind, Some(&config)).unwrap();
+		assert_eq!(drawn.config.name.as_deref(), Some("Another name"));
+		assert_eq!(drawn.view, stored.view);
+		for (_, kind) in OWN {
+			let drawn = previewed(&core, None, kind, None).unwrap();
+			assert!(!matches!(drawn.view, WidgetView::Problem { .. }));
+		}
+		for kind in [
+			"net-worth-card",
+			"cash-flow-card",
+			"spending-card",
+			"summary-card",
+			"calendar-card",
+			"sankey-card",
+			"balance-forecast-card",
+			"age-of-money-card",
+			"monte-carlo-card",
+			"markdown-card",
+			"formula-card",
+			"crossover-card",
+			"budget-analysis-card",
+		] {
+			let drawn = previewed(&core, None, kind, None).unwrap();
+			assert!(
+				!matches!(
+					drawn.view,
+					WidgetView::Problem { .. } | WidgetView::Unknown { .. }
+				),
+				"{kind}: {:?}",
+				drawn.view
+			);
+		}
+		assert_eq!((data(&core).widgets, data(&core).report_cards), before);
+	}
+
+	#[test]
+	fn the_spending_cards_months_are_saved_as_actual_saves_them() {
+		let (_scratch, core) = imported("all-features");
+		let page = pages(&core)[0].id.clone();
+		let config = WidgetConfig {
+			mode: Some("average".to_owned()),
+			spending: Some(SpendingSettings {
+				live: false,
+				compare: Some(Month {
+					year: 2026,
+					month: 9,
+				}),
+				compare_to: Some(Month {
+					year: 2026,
+					month: 8,
+				}),
+				average: SpendingAverage::LastMonths { count: 6 },
+			}),
+			..blank()
+		};
+		let change = core
+			.perform(Command::AddWidget {
+				page_id: page,
+				kind: "spending-card".to_owned(),
+				x: 0,
+				y: 40,
+				width: 4,
+				height: 3,
+				config: config.clone(),
+			})
+			.unwrap();
+		let id = created(&change, crate::EntityKind::Widget);
+		assert_eq!(
+			data(&core).widgets[&WidgetId::new(id.as_str())]
+				.meta
+				.as_deref(),
+			Some(
+				r#"{"mode":"average","isLive":false,"compare":"2026-09","compareTo":"2026-08","averageRange":{"mode":"last-n-months","months":6}}"#
+			)
+		);
+		let card = widget(&pages(&core), &id).clone();
+		assert_eq!(card.config.spending, config.spending);
+		let controls = card.controls.unwrap();
+		assert!(!controls.range, "a range does nothing to this card");
+		assert_eq!(controls.filters, CardFilters::Any);
+		let WidgetView::Spending {
+			compare,
+			average_first,
+			average_last,
+			..
+		} = card.view
+		else {
+			panic!("{:?}", card.view)
+		};
+		let month = |year, month| Month { year, month };
+		assert_eq!(compare, month(2026, 9));
+		assert_eq!(average_first, Some(month(2026, 3)));
+		assert_eq!(average_last, Some(month(2026, 8)));
 	}
 }

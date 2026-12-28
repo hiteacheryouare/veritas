@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -6,8 +7,8 @@ use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
-	BudgetData, BudgetType, CivilDate, CoreError, NewBudget, ReadOnlyReason, Row, Setting,
-	SettingKey, Store,
+	BudgetData, BudgetType, CardField, CardId, CardVault, Change, CivilDate, CoreError, EntityRef,
+	Money, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey, Store,
 };
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
@@ -23,11 +24,13 @@ use crate::bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
 };
 use crate::cancel::CancelToken;
-use crate::classification::ClassificationCache;
+use crate::classification::{ClassificationCache, ClassificationWhenAsked};
+use crate::from_actual::{ActualEdit, FromActual};
 use crate::fsio::{
 	io_error, reserve_partial, sweep_stale_folders, sweep_stale_partials, sync_dir, sync_folder,
 };
 use crate::lock::{Access, WriterLock, acquire};
+use crate::native::ActualExportChoices;
 use crate::overview::{Overview, account_groups};
 use crate::retention::RetentionPolicy;
 use crate::sheet::SheetCache;
@@ -36,6 +39,7 @@ use crate::snapshot::{
 	take_snapshot,
 };
 use crate::undo_name::UndoName;
+use crate::wallet::{self, CardEffects, CardPreview, CardRowEdit, OpenKey, Origin, ToBudgetShort};
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -59,6 +63,12 @@ pub trait Backend: Store + Sized {
 	fn needs_migration(_db: &Path) -> Result<bool, CoreError> {
 		Ok(false)
 	}
+
+	/// Whether the budget at `db` is from a Veritas that kept statement
+	/// packets and pins in it.
+	fn holds_packets_and_pins(_db: &Path) -> Result<bool, CoreError> {
+		Ok(true)
+	}
 	/// What `PRAGMA quick_check` reports, fast enough to run while opening.
 	/// Empty means the file looks sound.
 	fn quick_problems(&self) -> Result<Vec<String>, CoreError>;
@@ -79,7 +89,17 @@ pub trait Backend: Store + Sized {
 		snapshot: Option<&Path>,
 		metadata: &Path,
 		to: &Path,
+		choices: &ActualExportChoices,
 	) -> Result<ExportOutcome, CoreError>;
+	/// The Actual file the budget came from, as a zip, for a JSON export.
+	fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
+		Ok(None)
+	}
+	/// The notes whose `Veritas:` line the person edited or deleted in Actual,
+	/// so an export leaves them alone.
+	fn declined_note_lines(&self) -> Result<BTreeSet<String>, CoreError> {
+		Ok(BTreeSet::new())
+	}
 	/// Builds a complete new budget (db.sqlite and metadata.json) in `dir`,
 	/// which exists and is empty. The session builds in a hidden folder and
 	/// renames it into place, so this needn't be atomic itself.
@@ -87,7 +107,8 @@ pub trait Backend: Store + Sized {
 	/// Builds a budget from an Actual export in `dir`, which doesn't exist
 	/// yet, the same way. The zip is only read. A copy SQLite finds damaged
 	/// is `AuditFailed`.
-	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate) -> Result<(), CoreError>;
+	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate)
+	-> Result<FromActual, CoreError>;
 	/// Replays what a killed writer left in the journal, without switching the
 	/// file's journal mode. Only called while holding the writer lock.
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError>;
@@ -110,6 +131,40 @@ pub trait Backend: Store + Sized {
 	) -> Result<Option<DocumentHeader>, CoreError> {
 		Ok(None)
 	}
+	/// The password and encrypted numbers of the cards (WAL-5.1a), which only
+	/// a Veritas document holds.
+	fn card_vault(&self) -> Result<Option<CardVault>, CoreError> {
+		Ok(None)
+	}
+	fn card_secret(
+		&self,
+		_card: &CardId,
+		_field: CardField,
+	) -> Result<Option<SealedField>, CoreError> {
+		Ok(None)
+	}
+	fn saved_card_fields(&self) -> Result<BTreeSet<(CardId, CardField)>, CoreError> {
+		Ok(BTreeSet::new())
+	}
+	/// Refuses when the budget holds anything but `expected`.
+	fn replace_card_vault(
+		&mut self,
+		_expected: Option<&CardVault>,
+		_new: &CardVault,
+		_resealed: &[SecretChange],
+	) -> Result<(), CoreError> {
+		Err(CoreError::Internal(
+			"this budget file keeps no card numbers".to_owned(),
+		))
+	}
+	fn erase_card_vault(&mut self) -> Result<(), CoreError> {
+		Ok(())
+	}
+	/// `false` when erased bytes are still in the write-ahead log because
+	/// something was reading.
+	fn empty_log(&self) -> Result<bool, CoreError> {
+		Ok(true)
+	}
 }
 
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
@@ -118,6 +173,9 @@ pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 pub struct SessionOptions {
 	pub retention: RetentionPolicy,
 	pub clock: Clock,
+	/// The person's own date. `None` is the clock's UTC date, which is already
+	/// tomorrow on an American evening.
+	pub today: Option<CivilDate>,
 	/// A reason the person chose to open the budget read-only. The session
 	/// takes no writer lock, takes no snapshot and refuses every write with
 	/// this reason, unless the file has a stronger one of its own.
@@ -133,9 +191,17 @@ impl Default for SessionOptions {
 		SessionOptions {
 			retention: RetentionPolicy::default(),
 			clock: Arc::new(|| DateTime::<Utc>::from(SystemTime::now())),
+			today: None,
 			forced_read_only: None,
 			before_lock_retry: None,
 		}
+	}
+}
+
+impl SessionOptions {
+	fn today(&self) -> CivilDate {
+		self.today
+			.unwrap_or_else(|| CivilDate::from((self.clock)().date_naive()))
 	}
 }
 
@@ -171,6 +237,14 @@ pub struct Session<B: Backend> {
 	/// The local date the shell last read the budget as of. It decides the
 	/// months the envelope sheet covers.
 	today: CivilDate,
+	from_actual: FromActual,
+	card_effects: CardEffects,
+	pub(crate) card_key: Option<OpenKey>,
+	/// How often the numbers have been locked, for a password check that was
+	/// running at the time.
+	pub(crate) card_locks: u64,
+	/// Erased card details may still be in the write-ahead log.
+	log_holds_erased: bool,
 }
 
 impl<B: Backend> Session<B> {
@@ -208,7 +282,8 @@ impl<B: Backend> Session<B> {
 			&options.clock,
 		)
 		.map_err(|(error, _)| error)?;
-		let today = CivilDate::from((options.clock)().date_naive());
+		let today = options.today();
+		let log_holds_erased = bus.read_only().is_none();
 		Ok(Session {
 			dir: dir.to_path_buf(),
 			db,
@@ -231,6 +306,12 @@ impl<B: Backend> Session<B> {
 			register: None,
 			classification: ClassificationCache::default(),
 			today,
+			from_actual: FromActual::default(),
+			card_effects: CardEffects::default(),
+			card_key: None,
+			card_locks: 0,
+			// A crash can have left erased details in the log.
+			log_holds_erased,
 		})
 	}
 
@@ -286,7 +367,7 @@ impl<B: Backend> Session<B> {
 			account.opening_balance()?;
 			account.loan = crate::accounts::loan_terms_for(account)?;
 		}
-		let today = CivilDate::from((options.clock)().date_naive());
+		let today = options.today();
 		build_aside(budget_dir, "creating", cancel, |inner| {
 			std::fs::create_dir(inner).map_err(io_error("create", inner))?;
 			B::create(inner, &trimmed, today)
@@ -312,11 +393,14 @@ impl<B: Backend> Session<B> {
 		options: SessionOptions,
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
-		let today = CivilDate::from((options.clock)().date_naive());
+		let today = options.today();
+		let mut from_actual = FromActual::default();
 		build_aside(budget_dir, "importing", cancel, |inner| {
-			B::import_actual_zip(zip, inner, today)
+			from_actual = B::import_actual_zip(zip, inner, today)?;
+			Ok(())
 		})?;
 		let mut session = Session::open_unchecked(budget_dir, options)?;
+		session.from_actual = from_actual;
 		// R-REL-3: the budget as it arrived from Actual, before any edit. The
 		// open check starts after it, so the open snapshot is always newer and
 		// retention never counts it as replaced by this one.
@@ -338,6 +422,25 @@ impl<B: Backend> Session<B> {
 		Ok(session)
 	}
 
+	/// What Actual changed in the file this session imported (EXP-6). Empty
+	/// for a budget that was only opened.
+	pub fn actual_edits(&self) -> &[ActualEdit] {
+		&self.from_actual.edits
+	}
+
+	/// The budget to move by hand for card rows deleted, split or moved in the
+	/// file this session imported. One line each in the summary (EXP-6.4).
+	pub fn card_rows_edited_in_actual(&self) -> &[CardRowEdit] {
+		&self.from_actual.card_rows
+	}
+
+	pub fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
+		self.bus()?.store().actual_origin()
+	}
+
+	pub fn declined_note_lines(&self) -> Result<BTreeSet<String>, CoreError> {
+		self.bus()?.store().declined_note_lines()
+	}
 	pub fn dir(&self) -> &Path {
 		&self.dir
 	}
@@ -454,7 +557,10 @@ impl<B: Backend> Session<B> {
 	/// Picks up the background open check if it has finished. Returns what
 	/// subscribers were told when it turned the budget read-only.
 	pub fn poll(&mut self) -> Option<ChangeSet> {
-		self.settle_open_check(false)
+		self.lock_cards_if_idle();
+		let changed = self.settle_open_check(false);
+		self.scrub();
+		changed
 	}
 
 	/// Waits for the background open check, for callers that need its verdict.
@@ -463,13 +569,14 @@ impl<B: Backend> Session<B> {
 	}
 
 	pub fn perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<ChangeSet, CoreError> {
-		self.perform_as(command, Undo::Step(None))
+		self.perform_as(command, Undo::Step(None), Vec::new())
 	}
 
-	fn perform_as<C: Command + ?Sized>(
+	pub(crate) fn perform_as<C: Command + ?Sized>(
 		&mut self,
 		command: &C,
 		undo: Undo,
+		mut secrets: Vec<SecretChange>,
 	) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		// A read-only budget refuses before planning, so the banner's reason
@@ -480,26 +587,31 @@ impl<B: Backend> Session<B> {
 		}
 		let clears_schedule_run = command.clears_schedule_run(self.data()?, self.today);
 		let undo = match undo {
-			Undo::Step(_) => Undo::Step(command.undo_name(self.data()?)),
 			Undo::Outside => Undo::Outside,
+			_ => match command.undo_name(self.data()?) {
+				Some(name) if command.continues_last_step() => Undo::Continue(name),
+				name => Undo::Step(name),
+			},
 		};
-		let rows = if command.reads_sheet() {
-			let today = self.today;
-			let State::Open(bus) = &self.state else {
-				return Err(closed());
-			};
-			let sheet = self.sheet.get(bus.data(), today)?;
-			command.plan_with_sheet(bus.data(), sheet)?
-		} else {
-			command.plan(self.data()?)?
+		let by_person = undo != Undo::Outside;
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
 		};
+		let Planned {
+			rows,
+			effects: card_effects,
+			..
+		} = planned(command, bus.data(), &mut self.sheet, self.today, by_person)?;
+		self.card_effects = CardEffects::default();
+		self.erase_with_their_cards(&rows, &mut secrets)?;
+		let erases = secrets.iter().any(|change| change.before.is_some());
 		let today = self.today;
 		let State::Open(bus) = &mut self.state else {
 			return Err(closed());
 		};
 		let sheet = &mut self.sheet;
 		let mut refreshed = false;
-		let performed = bus.perform_rows_then(undo, rows, |data, changed| {
+		let performed = bus.perform_with_secrets(undo, rows, secrets, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
 				return Ok(Vec::new());
 			}
@@ -516,6 +628,11 @@ impl<B: Backend> Session<B> {
 				return Err(error);
 			}
 		};
+		self.card_effects = card_effects;
+		if erases {
+			self.log_holds_erased = true;
+			self.scrub();
+		}
 		self.dirty |= !changed.is_empty();
 		if !changed.is_empty() {
 			self.register = None;
@@ -529,6 +646,138 @@ impl<B: Backend> Session<B> {
 			self.after_change(&changed);
 		}
 		Ok(changed)
+	}
+
+	/// WAL-6.2: a card that goes takes its number and PIN with it.
+	fn erase_with_their_cards(
+		&self,
+		rows: &[Row],
+		secrets: &mut Vec<SecretChange>,
+	) -> Result<(), CoreError> {
+		let gone = rows.iter().filter_map(|row| match row {
+			Row::Card(row) if row.value.is_none() => Some(&row.id),
+			_ => None,
+		});
+		for card in gone {
+			for field in CardField::ALL {
+				if secrets
+					.iter()
+					.any(|change| change.card == *card && change.field == field)
+				{
+					continue;
+				}
+				let before = self.backend()?.card_secret(card, field)?;
+				if before.is_some() {
+					secrets.push(SecretChange {
+						card: card.clone(),
+						field,
+						before,
+						after: None,
+					});
+				}
+			}
+		}
+		Ok(())
+	}
+
+	/// Clears erased details out of the write-ahead log. When something is
+	/// reading it, `poll` tries again. The erase itself has committed, so a
+	/// failure here is no reason to report it as failed.
+	pub(crate) fn scrub(&mut self) {
+		if self.log_holds_erased
+			&& self
+				.backend()
+				.is_ok_and(|store| store.empty_log().unwrap_or(false))
+		{
+			self.log_holds_erased = false;
+		}
+	}
+
+	fn scrub_after(&mut self, changed: &ChangeSet) {
+		if changed
+			.entities
+			.iter()
+			.any(|entity| matches!(entity, EntityRef::Card(_)))
+		{
+			self.log_holds_erased = true;
+			self.scrub();
+		}
+	}
+
+	pub(crate) fn erased_card_vault(&mut self) {
+		self.log_holds_erased = true;
+		self.scrub();
+	}
+
+	/// What the last command did to cards beyond its own rows, for the line
+	/// that says what moved (docs/finance/wallet.md GC-2.2, GC-7.5).
+	pub fn card_effects(&self) -> &CardEffects {
+		&self.card_effects
+	}
+
+	/// What `command` would do to cards and to To Budget, planned as `perform`
+	/// plans it and refused as it would refuse. Nothing is written, and the
+	/// numbers' lock is left as it is.
+	pub fn card_preview<C: Command + ?Sized>(
+		&mut self,
+		command: &C,
+		today: CivilDate,
+	) -> Result<CardPreview, CoreError> {
+		self.today = today;
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
+		};
+		bus.ensure_writable()?;
+		let data = bus.data();
+		let Planned {
+			rows,
+			effects,
+			worked_on,
+		} = planned(command, data, &mut self.sheet, today, true)?;
+		let mut after = worked_on.unwrap_or_else(|| data.clone());
+		crate::writes::apply(&mut after, &rows);
+		let written = wallet::written_rows(data, &after, &rows);
+		let changed = ChangeSet {
+			entities: rows
+				.into_iter()
+				.map(|row| Change::put(data, row).entity())
+				.collect(),
+			everything: false,
+		};
+		let mut sheet = self.sheet.clone();
+		sheet.refresh(&after, &changed);
+		let (before, after) = (self.sheet.get(data, today)?, sheet.get(&after, today)?);
+		let to_budget = |sheet: &EnvelopeSheet, month| {
+			sheet
+				.summary(month)
+				.map_or(Money::ZERO, |summary| summary.to_budget)
+		};
+		let this_month = today.year_month();
+		let month = effects
+			.set_asides
+			.first()
+			.map_or(this_month, |moved| moved.month);
+		let mut to_budget_short = None;
+		let mut next = month;
+		while next <= month.max(this_month) {
+			let left = to_budget(after, next);
+			let lowest =
+				to_budget_short.map_or(Money::ZERO, |short: ToBudgetShort| short.to_budget);
+			if left < lowest && left < to_budget(before, next) {
+				to_budget_short = Some(ToBudgetShort {
+					month: next,
+					to_budget: left,
+				});
+			}
+			next = next.offset(1)?;
+		}
+		Ok(CardPreview {
+			to_budget: to_budget(after, month),
+			effects,
+			written,
+			month,
+			to_budget_short,
+		})
 	}
 
 	/// Actual's daily schedule service (`schedules/app.ts:858-881`): once a
@@ -558,7 +807,11 @@ impl<B: Backend> Session<B> {
 		let now_ms = self.now().timestamp_millis() as f64;
 		let planned = crate::bills::advance(self.data()?, today, now_ms)?;
 		let rows = planned.rows;
-		let changed = self.perform_as(&move |_: &BudgetData| Ok(rows.clone()), Undo::Outside)?;
+		let changed = self.perform_as(
+			&move |_: &BudgetData| Ok(rows.clone()),
+			Undo::Outside,
+			Vec::new(),
+		)?;
 		if let Some(crate::bills::ScheduleRun::Done(day)) = planned.schedule_run {
 			self.write_schedule_run(Some(day));
 		}
@@ -634,6 +887,7 @@ impl<B: Backend> Session<B> {
 	pub fn undo(&mut self) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		let changed = self.bus_mut()?.undo()?;
+		self.scrub_after(&changed);
 		self.after_change(&changed);
 		Ok(changed)
 	}
@@ -641,6 +895,7 @@ impl<B: Backend> Session<B> {
 	pub fn redo(&mut self) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		let changed = self.bus_mut()?.redo()?;
+		self.scrub_after(&changed);
 		self.after_change(&changed);
 		Ok(changed)
 	}
@@ -700,15 +955,11 @@ impl<B: Backend> Session<B> {
 			return Err(closed());
 		};
 		let data = bus.data();
-		let sheet = self.sheet.get(data, today)?;
 		let classification = self.classification.get(data);
-		let before = read(data, sheet, classification)?;
-		let planned = if command.reads_sheet() {
-			command.plan_with_sheet(data, sheet)
-		} else {
-			command.plan(data)
-		};
-		let after = planned.and_then(|rows| {
+		let before = read(data, self.sheet.get(data, today)?, classification)?;
+		let planned = planned(command, data, &mut self.sheet, today, true);
+		let sheet = self.sheet.get(data, today)?;
+		let after = planned.and_then(|Planned { rows, .. }| {
 			let copy = crate::writes::applied(data, &rows);
 			let range = sheet
 				.range()
@@ -748,6 +999,23 @@ impl<B: Backend> Session<B> {
 		let data = bus.data();
 		let sheet = self.sheet.get(data, today)?;
 		read(data, sheet, self.classification.get(data))
+	}
+
+	/// `with_sheet_and_classification` for a page whose other parts can go
+	/// ahead while the classification is worked out.
+	pub fn with_sheet_and_classification_when_asked<T>(
+		&mut self,
+		today: CivilDate,
+		read: impl FnOnce(&BudgetData, &EnvelopeSheet, &ClassificationWhenAsked) -> Result<T, CoreError>,
+	) -> Result<T, CoreError> {
+		self.today = today;
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
+		};
+		let data = bus.data();
+		let sheet = self.sheet.get(data, today)?;
+		self.classification
+			.lend(data, |classification| read(data, sheet, classification))
 	}
 
 	/// The budget, plus the envelope sheet as of `today` only when `sheet`
@@ -815,7 +1083,14 @@ impl<B: Backend> Session<B> {
 		if self.read_only().is_some() || !self.dirty || !due {
 			return Ok(None);
 		}
-		self.snapshot(SnapshotReason::Hourly).map(Some)
+		match self.snapshot(SnapshotReason::Hourly) {
+			Ok(snapshot) => Ok(Some(snapshot)),
+			// R-REL-4: a safety failure alerts and never blocks, so the day's bills still post.
+			Err(problem) => {
+				self.snapshot_failed(SnapshotReason::Hourly, problem);
+				Ok(None)
+			}
+		}
 	}
 
 	/// Snapshots the budget as it is now, then prunes old snapshots.
@@ -837,7 +1112,7 @@ impl<B: Backend> Session<B> {
 	/// The shell's first screen: the budget's name and its accounts in the
 	/// sidebar groups (docs/finance/statements.md ST-9), balances as of today.
 	pub fn overview(&mut self) -> Result<Overview, CoreError> {
-		let today = CivilDate::from(self.now().date_naive());
+		let today = self.today;
 		let budget_name = self.budget_name()?;
 		self.with_classification(|data, classification| {
 			Ok(Overview {
@@ -858,7 +1133,7 @@ impl<B: Backend> Session<B> {
 	/// invariant audit runs before anything is published: SQLite damage
 	/// refuses the export, and other findings come back with it.
 	pub fn export_actual_zip(&mut self, to: &Path) -> Result<AuditReport, CoreError> {
-		self.export_actual_zip_until(to, &CancelToken::default())
+		self.export_actual_zip_until(to, &ActualExportChoices::default(), &CancelToken::default())
 	}
 
 	/// `export_actual_zip`, written beside `to` and renamed over it only if
@@ -866,6 +1141,7 @@ impl<B: Backend> Session<B> {
 	pub fn export_actual_zip_until(
 		&mut self,
 		to: &Path,
+		choices: &ActualExportChoices,
 		cancel: &CancelToken,
 	) -> Result<AuditReport, CoreError> {
 		self.poll();
@@ -888,7 +1164,7 @@ impl<B: Backend> Session<B> {
 			.bus()
 			.and_then(|bus| {
 				bus.store()
-					.export_actual_zip(snapshot.as_deref(), &metadata, &aside)
+					.export_actual_zip(snapshot.as_deref(), &metadata, &aside, choices)
 			})
 			.and_then(|outcome| match outcome {
 				ExportOutcome::Exported(report) => Ok(report),
@@ -1051,12 +1327,18 @@ impl<B: Backend> Session<B> {
 	/// `lastScheduleRun` is cleared too: a snapshot holds only the database,
 	/// while Actual's backup brings back metadata.json with it, so restoring
 	/// to before today's run makes Actual's service run again on load
-	/// (`backups.ts` `loadBackup`).
+	/// (`backups.ts` `loadBackup`). A snapshot from before budgets held
+	/// statement packets and pins says nothing about them, so they stay.
 	pub fn restore(&mut self, snapshot_id: &str) -> Result<ChangeSet, CoreError> {
 		self.ensure_writer()?;
 		let snapshot = self.find_snapshot(snapshot_id)?;
 		self.settle_open_check(true);
 		let document = self.bus()?.store().document_header()?;
+		let packets_and_pins = if B::holds_packets_and_pins(&snapshot.path)? {
+			Vec::new()
+		} else {
+			crate::packets::rows(self.data()?)
+		};
 		let listeners = self.close_bus();
 		let restored = match &self.lock {
 			Some(lock) => restore_snapshot(
@@ -1074,6 +1356,8 @@ impl<B: Backend> Session<B> {
 		if let Some(document) = document {
 			self.bus_mut()?.store_mut().keep_document_row(&document)?;
 		}
+		self.bus_mut()?
+			.perform_rows_outside_undo(packets_and_pins)?;
 		self.write_schedule_run(None);
 		if safety.is_some() {
 			self.last_snapshot = Some(self.now());
@@ -1134,7 +1418,7 @@ impl<B: Backend> Session<B> {
 		}
 	}
 
-	fn bus_mut(&mut self) -> Result<&mut CommandBus<B>, CoreError> {
+	pub(crate) fn bus_mut(&mut self) -> Result<&mut CommandBus<B>, CoreError> {
 		match &mut self.state {
 			State::Open(bus) => Ok(bus),
 			State::Closed(_) => Err(closed()),
@@ -1142,6 +1426,7 @@ impl<B: Backend> Session<B> {
 	}
 
 	fn close_bus(&mut self) -> Listeners {
+		self.lock_cards();
 		match std::mem::replace(&mut self.state, State::Closed(Listeners::default())) {
 			State::Open(bus) => (*bus).into_listeners(),
 			State::Closed(listeners) => listeners,
@@ -1169,6 +1454,13 @@ impl<B: Backend> Session<B> {
 				Err(error)
 			}
 		}
+	}
+
+	/// For a write that is no row a view can name. The shell saves the
+	/// document when it hears of one.
+	pub(crate) fn announce_write(&mut self) -> ChangeSet {
+		self.dirty = true;
+		self.announce_reload()
 	}
 
 	fn announce_reload(&self) -> ChangeSet {
@@ -1229,7 +1521,7 @@ impl<B: Backend> Session<B> {
 			})
 	}
 
-	fn now(&self) -> DateTime<Utc> {
+	pub(crate) fn now(&self) -> DateTime<Utc> {
 		(self.options.clock)()
 	}
 }
@@ -1259,12 +1551,51 @@ impl<B: Backend> Drop for Session<B> {
 	}
 }
 
+struct Planned {
+	rows: Vec<Row>,
+	effects: CardEffects,
+	/// The copy of the budget the cards' part was worked out on, when there is
+	/// one. It is `rows` applied once they are put on it again.
+	worked_on: Option<BudgetData>,
+}
+
+/// The rows a command writes with what they do to cards added, for a save and
+/// for anything that says beforehand what one would do.
+fn planned<C: Command + ?Sized>(
+	command: &C,
+	data: &BudgetData,
+	sheets: &mut SheetCache,
+	today: CivilDate,
+	by_person: bool,
+) -> Result<Planned, CoreError> {
+	let mut rows = if command.reads_sheet() {
+		command.plan_with_sheet(data, sheets.get(data, today)?)?
+	} else {
+		command.plan(data)?
+	};
+	let source = command.load_source();
+	let origin = if by_person {
+		Origin::Person {
+			source: source.as_ref(),
+		}
+	} else {
+		Origin::Schedule
+	};
+	let (effects, worked_on) =
+		wallet::add_card_effects(data, || sheets.get(data, today), &mut rows, origin, today)?;
+	Ok(Planned {
+		rows,
+		effects,
+		worked_on,
+	})
+}
+
 fn closed() -> CoreError {
 	CoreError::Storage("the budget couldn't be reopened. Close it and open it again".to_owned())
 }
 
-/// A writer that just closed can hold the lock for a moment longer, for
-/// example while a child process it spawned shares its open files.
+/// A writer that crashed can hold the lock for a moment longer, while a child
+/// process it spawned shares its open files. One that closes unlocks first.
 fn acquire_with_retry(
 	dir: &Path,
 	before_retry: Option<&(dyn Fn() + Send + Sync)>,

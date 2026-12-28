@@ -251,7 +251,7 @@ struct BudgetScreenTests {
 	}
 
 	static func reminderRow(_ name: String, _ date: String, _ status: BillStatus, isIncome: Bool = false) -> UpcomingBill {
-		UpcomingBill(billId: name, name: name, payeeName: nil, accountId: nil, date: date, scheduledAmount: -1_000, isIncome: isIncome, flow: isIncome ? .in : .out, autoPost: false, status: status, paidTodayCounts: true)
+		UpcomingBill(billId: name, name: name, payeeName: nil, accountId: nil, date: date, scheduledAmount: -1_000, isIncome: isIncome, flow: isIncome ? .in : .out, filing: isIncome ? .paycheck : .bill, autoPost: false, status: status)
 	}
 
 	@Test func theReminderCountsDistinctUnpaidBillsNotOccurrences() {
@@ -270,7 +270,7 @@ struct BudgetScreenTests {
 		#expect(BillWords.reminder(rows, today: today, days: 7) == "Rent was due \(day("2026-11-14")), and 2 other bills are due by \(day("2026-11-22")).")
 		#expect(BillWords.reminder(Array(rows.prefix(3)), today: today, days: 3) == "Rent was due \(day("2026-11-14")), and 1 other bill is due by \(day("2026-11-18")).")
 		#expect(BillWords.reminder([rows[2], rows[3]], today: today, days: 3) == nil, "only paid and income rows: no banner")
-		let unnamed = UpcomingBill(billId: "x", name: nil, payeeName: "Comcast", accountId: nil, date: "2026-11-16", scheduledAmount: -1_000, isIncome: false, flow: .out, autoPost: false, status: .upcoming, paidTodayCounts: true)
+		let unnamed = UpcomingBill(billId: "x", name: nil, payeeName: "Comcast", accountId: nil, date: "2026-11-16", scheduledAmount: -1_000, isIncome: false, flow: .out, filing: .bill, autoPost: false, status: .upcoming)
 		#expect(BillWords.reminder([unnamed], today: today, days: 3) == "Comcast is due \(day("2026-11-16")).")
 	}
 
@@ -381,8 +381,10 @@ struct BudgetScreenTests {
 		#expect(goals.archive.map(\.id) == ["vet"])
 		#expect(!(await goals.retarget(goals.archive[0], target: 1, date: nil)), "a closed goal is reopened first")
 		#expect(!session.goals[1].canRetarget, "a spent goal is reopened or closed, not re-targeted")
-		#expect(await goals.close(goals.open[1], releaseTo: "groceries", alsoMoveLater: false))
-		#expect(session.commands == [.closeGoal(goalId: "tires", releaseToCategoryId: "groceries", alsoMoveLater: false)])
+		let closer = goals.closer(for: goals.open[1])
+		await closer.open()
+		#expect(await closer.save(), "nothing is left in it, so it closes with no rows")
+		#expect(session.commands == [.closeGoal(goalId: "tires", balance: 0, rows: [], moveLaterTo: nil)])
 	}
 
 	@Test func anOvertakenGoalsLoadNeverShowsTheEmptyState() async {
@@ -693,7 +695,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws { undos += 1 }
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 

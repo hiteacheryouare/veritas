@@ -1,6 +1,6 @@
 # The Veritas native format
 
-A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 7: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v7.sql` bring it up to date.
+A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 10: `crates/veritas-store/src/schema/v1.sql` creates a file and the later `v*.sql` files bring it up to date.
 
 Open it without changing it:
 
@@ -25,7 +25,7 @@ sqlite3 'file:Household.veritas?mode=ro&immutable=1'
 | `version` | INTEGER, key | A migration the file has, from 1 |
 | `applied_at` | INTEGER | Unix milliseconds |
 
-Migrations are forward-only and compiled into Veritas. Opening an older document for editing first takes a snapshot of it (reason `version_change`), then migrates it. Opening one read-only migrates only the private working copy it is loaded into, takes no snapshot, and writes nothing to the document. A working copy from an earlier Veritas is refused read-only until it has been opened for editing once. A document whose highest version is newer than the running Veritas knows opens read-only, and is never written.
+Migrations are forward-only and compiled into Veritas. Opening an older document for editing first takes a snapshot of it (reason `version_change`), then migrates it. Opening one read-only migrates only the private working copy it is loaded into, takes no snapshot, and writes nothing to the document. A working copy from an earlier Veritas is refused read-only until it has been opened for editing once. A document whose highest version is newer than the running Veritas knows opens read-only, and is never written. A document that has SQLite triggers or views is refused, because Veritas writes neither, and every connection has triggers switched off.
 
 | Version | What it does |
 |---|---|
@@ -36,6 +36,10 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 5 | No two tags share a name, as in Actual |
 | 6 | Renames `schedule_meta` to `bills` |
 | 7 | Adds `asset_valuations` |
+| 8 | Adds `image` and `filed_as` to `bills` (D93) |
+| 9 | Adds `report_cards` (D93) |
+| 10 | Adds the Wallet: `cards`, `card_moves`, `card_secrets` and `card_vault` (D94) |
+| 11 | Adds `statement_packets` and `budget_pins`, which each Mac used to keep for itself |
 
 ## The document record
 
@@ -172,7 +176,7 @@ Where each schedule condition sits in its rule. `schedule_id` (TEXT, key), and t
 
 ### `bills`
 
-How Veritas labels a bill. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon`.
+What Veritas alone knows about a schedule. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon` (an SF Symbol name or one emoji), `image` (BLOB: a PNG of at most 128 by 128 pixels and 128 KB, shown when there is no `icon`), `filed_as` (`bill`, `paycheck` or `scheduled`; NULL is the default filing, docs/finance/bills.md BL-7).
 
 ### `tags`
 
@@ -214,6 +218,68 @@ The values a person states for an asset (D88, `docs/finance/valuations.md`). The
 | `previous_value` | INTEGER | The value before that import |
 | `release` | INTEGER | How many times its exported row id was released (VAL-11.5) |
 | `created_at` | INTEGER | Unix milliseconds; the exported row's sort order |
+
+### `cards`
+
+One row per card in the Wallet (docs/finance/wallet.md WAL-5.1). A row whose account is off budget, deleted or missing is kept and not applied.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | |
+| `kind` | TEXT | `gift`, `transit`, `credit` or `debit` |
+| `account_id` | TEXT | NULL only for a transit card counted when it's loaded |
+| `name` | TEXT | Credit, debit and counted transit cards. A gift or tracked transit card goes by its account's name |
+| `design` | TEXT | A design's id. One this version doesn't know is kept and drawn as `rosette` |
+| `colorway` | INTEGER | The colorway's place in the design's list, from 0 |
+| `picture` | BLOB | A JPEG that replaces the design, with its metadata taken out. A gift or transit card's is never exported (WAL-6.3a) |
+| `expiry` | TEXT | `YYYY-MM` or `YYYY-MM-DD`, as printed on the card |
+| `sort_order` | REAL | |
+| `category_id` | TEXT | The card envelope, or a counted card's usual envelope |
+| `follows_purchases` | INTEGER | Whether budget follows a purchase (GC-2.1) |
+| `last_four` | TEXT | Credit and debit only: exactly four digits |
+| `name_on_card` | TEXT | Credit and debit only |
+| `put_away_on` | INTEGER | The day it was put away here |
+
+### `card_moves`
+
+The budget that moved with one card row, 0 included, so an edit can take back exactly that (GC-2.6).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `transaction_id` | TEXT, key | |
+| `account_id` | TEXT | The card account the row is on |
+| `other_account_id` | TEXT | The other card's account, for a transfer between two cards |
+| `category_id` | TEXT | The card envelope used |
+| `other_category_id` | TEXT | The other side, or NULL for To Budget |
+| `month` | INTEGER | |
+| `amount` | INTEGER | Into the card envelope when above 0, out of it when below |
+| `owed` | INTEGER | The part of money arriving that only brought the card back up to 0, so it was never set aside (GC-2.4) |
+
+### `card_secrets`
+
+A gift or transit card's number and PIN, encrypted. This table and `card_vault` exist only in this file. No export, snapshot of the budget for an AI app, report or log is built from them.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `card_id` | TEXT, key | |
+| `field` | TEXT, key | `number` or `pin` |
+| `nonce` | BLOB | 24 bytes, new for every write |
+| `ciphertext` | BLOB | XChaCha20-Poly1305 under the data key. The text is padded, so its length isn't shown. It opens only as this field of this card |
+
+### `card_vault`
+
+At most one row: how to check the budget's card password. The password itself is stored nowhere, and forgetting it loses the numbers and PINs and nothing else.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | INTEGER, key | Always 1 |
+| `version` | INTEGER | 1 |
+| `salt` | BLOB | 16 random bytes |
+| `memory_kib` | INTEGER | argon2id's memory |
+| `passes` | INTEGER | argon2id's passes |
+| `lanes` | INTEGER | argon2id's lanes |
+| `nonce` | BLOB | 24 bytes |
+| `wrapped_key` | BLOB | The random data key, encrypted with the key argon2id makes from the password. A changed password comes with a new data key |
 
 ### `transaction_meta`
 
@@ -290,6 +356,34 @@ What-if scenarios. `scenarios`: `id` (TEXT, key), `name`, `sort_order` (REAL), `
 ### `widget_overrides`
 
 `widget_id` (TEXT, key), `native_type`, `native_meta`, `fingerprint`.
+
+### `statement_packets`
+
+| Column | Type | What it holds |
+|---|---|---|
+| `year` | INTEGER, key | The statement year |
+| `content` | TEXT | The packet's pages, notes and order, as the app's own JSON. The core never reads it |
+
+### `budget_pins`
+
+| Column | Type | What it holds |
+|---|---|---|
+| `pin` | TEXT, key | `report:<report>`, `account:<id>` or `goal:<id>`. It stays when the thing it points at is deleted, in case that comes back |
+| `position` | INTEGER | Its place in the sidebar's list, from 0 |
+
+### `report_cards`
+
+Veritas's own dashboard cards (docs/finance/report-cards.md). The first dashboard has all five until a row here moves, changes or removes one, so most budgets hold few rows or none. Actual's `dashboard` rows are in `widgets` and never hold one of these.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | `veritas-<kind>` for the five every budget has, a UUID for one the person added |
+| `page_id` | TEXT | The dashboard page it is on |
+| `kind` | TEXT | `money-went`, `net-profit`, `debt-paydown`, `bills` or `goals` |
+| `x`, `y`, `width`, `height` | INTEGER | Its place on the 12-column grid it shares with `widgets`. `y` is below zero for a card above Actual's first row |
+| `name` | TEXT | The person's name for it, or NULL |
+| `period` | TEXT | `this-month`, `month:YYYY-MM`, `last-months:N`, `this-year` or `year:YYYY`. NULL is `this-month` |
+| `removed` | INTEGER | 1 for a card the person removed |
 
 ### `migration_applied`
 

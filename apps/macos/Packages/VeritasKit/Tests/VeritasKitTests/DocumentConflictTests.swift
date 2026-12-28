@@ -425,9 +425,9 @@ struct DocumentConflictTests {
 
 		let restored = document("Household (restored)")
 		try FileManager.default.copyItem(at: backupCopy(on: "2026-12-14"), to: restored)
-		await #expect(throws: DocumentError.copyOf(name: "Household")) {
+		await #expect {
 			_ = try await library.open(document: restored)
-		}
+		} throws: { $0.isCopy(of: "Household") }
 		let copy = try await library.openCopy(document: restored)
 		let inTheBackup = try await accounts(copy)
 		#expect(inTheBackup.contains("Typed during the conflict") && !inTheBackup.contains("After the choice"))
@@ -643,7 +643,7 @@ struct DocumentConflictTests {
 		}
 		await session.close()
 
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		await storage.load()
 		let stored = try #require(storage.budgets.first)
 		#expect(stored.hasUnsavedWork && stored.fileExists && !stored.isOpen)
@@ -1202,7 +1202,8 @@ struct DocumentConflictTests {
 					.filter { $0.range(of: #"stopped\s*=\s*nil"#, options: .regularExpression) != nil }
 					.map { "\(file.lastPathComponent): \($0.trimmingCharacters(in: .whitespaces))" }
 			}
-		#expect(clearing == ["DocumentSaver.swift: lifted.stopped = nil"])
+		// Rebinding finds the file that carries the working copy's own last save, after another budget's took its name.
+		#expect(Set(clearing) == ["DocumentSaver.swift: lifted.stopped = nil", "CoreBudgetLibrary.swift: if stored.stopped == .changedOnDisk { stored.stopped = nil }"])
 	}
 
 	// MARK: #227's follow-ups
@@ -1977,6 +1978,92 @@ struct DocumentConflictTests {
 		#expect(kept.contains("Holiday") && !kept.contains("From the other Mac"), "this Mac's version, saved where it always was")
 	}
 
+	@MainActor
+	@Test(arguments: [ConflictSide.other, .thisMac])
+	func keepingEitherVersionKeepsThisMacsSettings(side: ConflictSide) async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let original = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: original)).close()
+		let settings = InMemoryBudgetSettings()
+		let model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(original)
+		let packet = StatementPacket(pages: [PacketPage(content: .custom(title: "Plan", text: "Paint the fence"))])
+		settings.mark("g", for: try #require(model.overview?.document))
+		settings.setStatementPacket(packet, for: try #require(model.overview?.document), year: 2031)
+		await model.closeBudget()
+		let copy = try await otherMacsCopy(of: original, named: "Household 2")
+
+		await model.openDocument(copy)
+		try #require(model.conflict != nil)
+		#expect(model.pins == [.goal(id: "g")], "shown while the person chooses")
+		await model.keep(side)
+
+		#expect(model.alert == nil && model.conflict == nil, "\(String(describing: model.alert))")
+		let kept = try #require(model.overview?.document)
+		#expect(settings.mark(for: kept) == "g" && model.pins == [.goal(id: "g")], "kept at \(kept.lastPathComponent)")
+		#expect(model.statementPacket(year: 2031)?.pages.map(\.content) == packet.pages.map(\.content))
+		#expect(settings.pins(for: kept).isEmpty && settings.statementPackets(for: kept).isEmpty, "moved into the version that was kept")
+		#expect(try await accounts(try #require(model.session)).contains("From the other Mac") == (side == .other))
+		await model.closeBudget()
+	}
+
+	/// They went into this Mac's version as it opened, and that's the one set aside.
+	@MainActor
+	@Test(arguments: ["", "quit during it", "found by the closing save", "found by the closing save, closed twice"]) func keepingTheOtherVersionStillMovesInWhatThisMacKept(conflict: String) async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let theirs = try await otherMacsSave(from: try Data(contentsOf: file))
+		let settings = InMemoryBudgetSettings()
+		settings.setPins([.goal(id: "g"), .goal(id: "off")], for: file)
+		var packet = StatementPacket.standard()
+		packet.setNote("Old words", for: .balanceSheet)
+		settings.setStatementPacket(packet, for: file, year: 2031)
+		var model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		#expect(settings.pins(for: file).isEmpty && model.pins.count == 2)
+		model.togglePin(.goal(id: "off"))
+		let sheet = StatementPacketModel(workspace: model, year: 2031, first: "2031-01-01", last: "2031-12-31", periodTitle: "2031")
+		sheet.packet.setNote("New words", for: .balanceSheet)
+		await sheet.finish()
+		try theirs.write(to: file)
+		let foundAsItCloses = conflict.hasPrefix("found")
+		if foundAsItCloses {
+			sheet.packet.setNote("Last words", for: .cashFlow)
+			await sheet.finish()
+			try #require(model.conflict == nil)
+		} else {
+			_ = await saved(try #require(model.session))
+			await model.refresh()
+			try #require(model.conflict != nil)
+		}
+
+		if !conflict.isEmpty {
+			for words in ["Newer words", "New words"] {
+				let window = Task { [model] in if conflict.hasSuffix("twice") { await model.closeWindow() } }
+				await Task.yield()
+				await model.closeBudget()
+				await window.value
+				model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+				await model.openDocument(file)
+				try #require(model.conflict != nil)
+				let sheet = StatementPacketModel(workspace: model, year: 2031, first: "2031-01-01", last: "2031-12-31", periodTitle: "2031")
+				sheet.packet.setNote(words, for: .balanceSheet)
+				await sheet.finish()
+				#expect(model.statementPacket(year: 2031)?.note(.balanceSheet) == words && model.pins == [.goal(id: "g")])
+			}
+		}
+
+		await model.keep(.other)
+		#expect(model.alert == nil && model.pins == [.goal(id: "g")])
+		let session = try #require(model.session)
+		#expect(try await accounts(session).contains("From the other Mac"))
+		let kept = try await session.packetsAndPins()
+		#expect(kept.pins == [.goal(id: "g")] && kept.packets[2031]?.note(.balanceSheet) == "New words")
+		#expect(kept.packets[2031]?.note(.cashFlow) == (foundAsItCloses ? "Last words" : ""))
+		await model.closeBudget()
+	}
+
 	@Test func whenTheBudgetsOwnFileIsDeletedDuringAConflictKeepingThisMacsLosesNothing() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
@@ -2015,8 +2102,10 @@ struct DocumentConflictTests {
 		await mine.close()
 		try theirs.write(to: file)
 		let panels = ScratchPanels(folder: documents)
-		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
+		let settings = InMemoryBudgetSettings()
+		let model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: panels)
 		await model.openDocument(file)
+		settings.mark("g", for: try #require(model.overview?.document))
 		#expect(model.conflict != nil)
 		try FileManager.default.removeItem(at: trip)
 
@@ -2038,6 +2127,7 @@ struct DocumentConflictTests {
 		#expect(model.overview?.documentNotice == nil)
 		#expect(model.folderWatchState == .declined, "the menu item reads the folder the budget is in now")
 		#expect(model.alert == nil)
+		#expect(settings.mark(for: try #require(model.overview?.document)) == "g" && model.pins == [.goal(id: "g")], "it's the same budget, so its settings go with it")
 		try await add("Holiday", to: try #require(model.session))
 		await model.closeBudget()
 		#expect(bindings.allSatisfy { $0.closedCleanly })
@@ -2180,6 +2270,33 @@ struct DocumentConflictTests {
 		#expect(model.session === session, "no second reload over this Mac's version")
 		let names = try await accounts(session)
 		#expect(names.contains("Typed in the sheet") && !names.contains("From the other Mac"))
+		await model.closeBudget()
+	}
+
+	/// A card's form is a dialog over the page and no sheet of the window's.
+	@MainActor
+	@Test func aReloadHeldForADialogRunsOnceItCloses() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		model.isTakeoverShown = true
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		await model.refresh()
+		await model.reloadSettled()
+		#expect(model.session === session && model.overview?.reloadNeeded == true)
+
+		model.isTakeoverShown = false
+		for _ in 0..<3_000 where model.session === session || model.phase != .open { try await Task.sleep(for: .milliseconds(10)) }
+		await model.reloadSettled()
+		let reloaded = try #require(model.session)
+		#expect(reloaded !== session)
+		#expect(try await accounts(reloaded).contains("From the other Mac"))
 		await model.closeBudget()
 	}
 
@@ -2509,7 +2626,7 @@ struct DocumentConflictTests {
 			try listsBytes.write(to: groceries)
 		}
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Groceries.veritas changed while we were saving, so we didn't save over it. Choose Save As again.")
+		#expect(model.alert?.message == "Groceries.veritas changed while we were saving, so we didn't save over it. Save it again, or choose another name.")
 		#expect(try Data(contentsOf: groceries) == listsBytes)
 		#expect(model.overview?.documentNotice == .missing(name: "Household"))
 		model.alert = nil
@@ -2776,9 +2893,10 @@ final class ManualLeaseClock: @unchecked Sendable {
 /// The other Mac saves again and again while this window refreshes from
 /// every direction, so reloads run inside refreshes and the reopen calls
 /// refresh() from inside one. A refresh that waited on itself hung here.
+/// That wait never ends, so the limit only has to be longer than a crowded Mac needs.
 extension DocumentConflictTests {
 	@MainActor
-	@Test(.serialized, .timeLimit(.minutes(2)), arguments: 1...8)
+	@Test(.serialized, .timeLimit(.minutes(10)), arguments: 1...8)
 	func aReloadStormShowsEveryOtherMacSaveAndNeverHangs(seed: UInt64) async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()

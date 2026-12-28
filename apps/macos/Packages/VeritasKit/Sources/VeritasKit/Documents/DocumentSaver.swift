@@ -21,6 +21,8 @@ public enum DocumentNotice: Hashable, Sendable {
 	case renamed(old: String, new: String, service: String)
 	/// The file and its folder are gone: the person chooses where it goes.
 	case missing(name: String)
+	/// The Trash was emptied with the file in it.
+	case deleted(name: String)
 
 	public var message: String {
 		switch self {
@@ -31,15 +33,36 @@ public enum DocumentNotice: Hashable, Sendable {
 		case .saveFailed(let name, let problem): DocumentWords.saveFailed(name, problem: problem)
 		case .renamed(let old, let new, let service): DocumentWords.renamed(old, to: new, by: service)
 		case .missing(let name): DocumentWords.missingWhileOpen(name)
+		case .deleted(let name): DocumentWords.deletedWhileOpen(name)
 		}
+	}
+
+	/// The person's work may be lost if they carry on, so the window asks before anything else.
+	public var needsAnswer: Bool {
+		if case .renamed = self { false } else { true }
 	}
 
 	/// Saving is over for this window: nothing is written to the file again.
 	public var stopsSaving: Bool {
 		switch self {
-		case .saveFailed, .renamed, .missing: false
+		case .saveFailed, .renamed, .missing, .deleted: false
 		default: true
 		}
+	}
+}
+
+/// Where the budget's file stands, for a problem that needs an answer.
+public struct SaveState: Hashable, Sendable {
+	public let lastSaved: Date?
+	/// How many changes the file lacks, `nil` when that isn't known.
+	public let unsavedChanges: Int?
+	/// The file is in the Trash and this Mac knows where it was.
+	public let canPutBack: Bool
+
+	public init(lastSaved: Date?, unsavedChanges: Int?, canPutBack: Bool = false) {
+		self.lastSaved = lastSaved
+		self.unsavedChanges = unsavedChanges
+		self.canPutBack = canPutBack
 	}
 }
 
@@ -82,6 +105,11 @@ public actor DocumentSaver {
 	/// any, and which files it must never replace.
 	private var movedOver: (seen: String?, refuses: @Sendable (DocumentHeader) -> Bool)?
 	private var problemBeforeMove: DocumentNotice?
+	/// Where the file was before it went to the Trash.
+	private var trashedFrom: URL?
+	public var canPutBack: Bool {
+		if case .inTrash = problem { trashedFrom != nil } else { false }
+	}
 	/// The actor is reentrant: without this, a save asked for while another
 	/// waits on the core would write from the same generation and take the
 	/// first one's swap for a change from elsewhere.
@@ -130,11 +158,14 @@ public actor DocumentSaver {
 		if moved, renamedFrom == nil {
 			renamedFrom = binding.documentURL
 		}
+		if moved, files.isInTrash(resolved.url), !files.isInTrash(binding.documentURL) {
+			trashedFrom = binding.documentURL
+		}
 		if resolved.isStale || moved {
 			if let fresh = try? files.bookmark(for: resolved.url) {
 				binding.bookmark = fresh
 			}
-			binding.documentPath = resolved.url.path(percentEncoded: false)
+			binding.moved(to: resolved.url)
 			try? persist()
 		}
 		hold(resolved.url)
@@ -206,7 +237,11 @@ public actor DocumentSaver {
 	/// Callers hold `store.exclusively(id:)`.
 	private func save(_ binding: DocumentBinding) throws {
 		var binding = binding
-		adoptStoredBackups(into: &binding)
+		if let stored = store.binding(id: binding.id) {
+			adoptStoredBackups(stored.backups, into: &binding)
+			// Only the library moves settings, and it writes that to the disk.
+			binding.settingsFollowed(to: stored.settingsURL)
+		}
 		try store.save(binding)
 		self.binding = binding
 		storedBackups = Set((binding.backups ?? []).map(\.key))
@@ -216,8 +251,8 @@ public actor DocumentSaver {
 	/// binding without going through this saver, so what it added is kept and
 	/// what it forgot stays forgotten. A mark this saver forgot is on disk
 	/// until the save that follows, and isn't taken back.
-	private func adoptStoredBackups(into binding: inout DocumentBinding) {
-		guard let stored = store.binding(id: binding.id)?.backups else { return }
+	private func adoptStoredBackups(_ stored: [BackupMark]?, into binding: inout DocumentBinding) {
+		guard let stored else { return }
 		let storedKeys = Set(stored.map(\.key))
 		let known = Set((binding.backups ?? []).map(\.key))
 		let added = stored.filter { !storedBackups.contains($0.key) && !known.contains($0.key) }
@@ -253,7 +288,7 @@ public actor DocumentSaver {
 		try? persist()
 	}
 
-	/// The person kept this Mac's version: the one place a stop is lifted
+	/// The person kept this Mac's version, so the stop is lifted
 	/// (D85 section 4, Ryan 2026-12-14). `other` is the version set aside,
 	/// `nil` when it was gone. When it was the bookmarked file itself, the
 	/// next save replaces exactly that and stops again if it changed since.
@@ -272,8 +307,13 @@ public actor DocumentSaver {
 
 	/// The file and its folder are gone, and the person chose `url` in a
 	/// save panel: the next save writes there, over anything there, as the
-	/// panel asked.
-	public func move(to url: URL, seen: String? = nil, refusing refuses: @escaping @Sendable (DocumentHeader) -> Bool = { _ in false }) {
+	/// panel asked. A save already under way finishes first, or it would
+	/// land at the old place and take the choice with it.
+	public func move(to url: URL, seen: String? = nil, refusing refuses: @escaping @Sendable (DocumentHeader) -> Bool = { _ in false }) async {
+		while let running = latest {
+			_ = await running.value
+			if latest == running { break }
+		}
 		movedTo = url
 		movedOver = (seen, refuses)
 		problemBeforeMove = problem
@@ -281,11 +321,31 @@ public actor DocumentSaver {
 	}
 
 	/// A Save As that didn't land leaves the budget where it was, with the
-	/// notice it had.
+	/// notice it had, or the stop found meanwhile.
 	public func stayPut() {
 		movedTo = nil
 		movedOver = nil
-		problem = problemBeforeMove
+		problem = binding.stopped.map { Self.notice(for: $0, name: binding.name) } ?? problemBeforeMove
+	}
+
+	/// Takes the file out of the Trash, back to where it was. The next save writes to it there.
+	public func putBack() async throws {
+		let here = locate()
+		if files.isInTrash(here), !files.exists(here) { problem = .deleted(name: DocumentNames.name(of: here)) }
+		guard files.isInTrash(here), let home = trashedFrom, !files.exists(home) else {
+			throw DocumentError.io(DocumentWords.notPutBack(DocumentNames.name(of: trashedFrom ?? here)))
+		}
+		do {
+			try files.move(here, to: home)
+		} catch {
+			throw DocumentError.io(DocumentWords.notPutBack(DocumentNames.name(of: home)))
+		}
+		point(at: home)
+		trashedFrom = nil
+		renamedFrom = nil
+		problem = nil
+		nameUnwritten = (try? await copy.renamed(to: binding.name)) == nil
+		onRename?()
 	}
 
 	public func whenRenamed(_ action: @escaping @Sendable () -> Void) {
@@ -359,7 +419,7 @@ public actor DocumentSaver {
 	}
 
 	private func point(at url: URL) {
-		binding.documentPath = url.path(percentEncoded: false)
+		binding.moved(to: url)
 		if let fresh = try? files.bookmark(for: url) { binding.bookmark = fresh }
 		try? persist()
 		hold(url)
@@ -375,11 +435,18 @@ public actor DocumentSaver {
 	private func saveAlone() async -> SaveOutcome {
 		adoptStoredStop()
 		if let stop = binding.stopped { return stopped(by: stop) }
+		// Looked at again below: the person may have taken it out of the Trash.
+		if case .inTrash = problem { problem = nil }
 		if let notice, notice.stopsSaving { return .stopped(notice) }
 		let url = locate()
 		await settleRename()
 		if files.isInTrash(url) {
-			let stop = DocumentNotice.inTrash(name: DocumentNames.name(of: url))
+			let name = DocumentNames.name(of: url)
+			guard movedTo != nil || files.exists(url) else {
+				problem = .deleted(name: name)
+				return .failed(DocumentWords.deletedWhileOpen(name))
+			}
+			let stop = DocumentNotice.inTrash(name: name)
 			problem = stop
 			return .stopped(stop)
 		}
@@ -499,7 +566,7 @@ public actor DocumentSaver {
 		if let fresh = try? files.bookmark(for: url) {
 			binding.bookmark = fresh
 		}
-		binding.documentPath = url.path(percentEncoded: false)
+		binding.moved(to: url)
 		movedTo = nil
 		movedOver = nil
 		try persist()
@@ -537,7 +604,12 @@ public actor DocumentSaver {
 
 	static func problem(_ error: any Error) -> String {
 		if let error = error as? DocumentError { return error.message }
-		if let error = error as? FfiError { return ErrorPresentation.coreMessage(error) }
+		if let error = error as? FfiError {
+			return switch error {
+			case .Storage, .Io, .Internal: DocumentWords.notWritten
+			default: ErrorPresentation.coreMessage(error)
+			}
+		}
 		return (error as NSError).localizedDescription
 	}
 }

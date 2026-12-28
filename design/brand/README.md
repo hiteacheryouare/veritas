@@ -12,6 +12,12 @@ Ryan's brand: the colors in `brand/colors.txt`, the logo he made in Canva (`bran
 - **Horizontal lockup.** The coin is 1.08× the cap height, centred on the capitals, with a gap of 0.2× the cap height. Round forms look smaller than flat ones, and the V's slant opens the gap at mid-height, so both are tighter than in the PNG.
 - **Stacked lockup.** The coin is 2× the cap height, centred over the wordmark, 0.42× the cap height above it.
 
+## Lattice & Company
+
+- **Horizontal.** The rosette, then the full name on one line. Use it everywhere it fits. The words are spaced as on Ryan's own one-line PNG, which isn't in this repo, and the rosette is 2.3× the cap height with a gap of 1× before the name, as ArenaSwap's footer sets them. It is centred on the capitals.
+- **Stacked.** The rosette, then the name on two lines. Only for a space under about 190 px wide, where the horizontal one's thin strokes start to break up.
+- Both are one color, near black on light and near white on dark, with a lighter ampersand. Keep clear space of the cap height on every side, and never set the name in a font.
+
 ## Colors
 
 | Name | Hex | Use |
@@ -64,7 +70,9 @@ In the app, the logo takes `color-accent`: primary in light mode and #98ACFF in 
 | `app-icon/png/appearance-*.png` | The icon in each appearance |
 | `app-icon/variants/*.icon` | The App icon setting's fun icons and coins, one Icon Composer bundle each, with their dark forms as `image-name-specializations`. The Match accent bundles are generated into a temporary folder: they are Standard's recipe with a preset's colors |
 | `app-icon/variants-preview.png` | Every App icon variant, light and dark, at 1024, 32 and 16 px, and the Pixel directions |
-| `lattice/lattice-rosette-{black,white}.svg` | Lattice & Company's rosette, Ryan's own mark, for the About window's byline. VeritasDesign draws it as `LatticeRosette` from the same geometry, in a token |
+| `lattice/lattice-and-company-horizontal-{black,white}.svg` | Lattice & Company's logo with the name on one line, Ryan's own mark, for the About window and the website: black for light surfaces, white for dark. `trace-wordmark.swift --lattice` traces the lettering from `brand/latticeco-black.png` and draws the rosette from its geometry. VeritasDesign draws the same outlines as `LatticeLockup` |
+| `lattice/lattice-and-company-stacked-{black,white}.svg` | The same logo with the name on two lines, for tight spaces. `LatticeStackedLockup` in VeritasDesign |
+| `lattice/lattice-rosette-{black,white}.svg` | The rosette alone |
 | `source/wordmark-traced.svg` | The trace, in units where the cap height is 700 and the baseline is 0 |
 | `preview.png`, `trace-comparison.png` | Proof sheets |
 
@@ -76,6 +84,7 @@ From the repository root, with nothing to install:
 swift tools/brand/trace-wordmark.swift    # brand/Veritas.png → source/wordmark-traced.svg
 swift tools/brand/build-brand.swift       # everything else, plus the app's AppIcon.icon and BrandArtwork.swift
 swift tools/brand/build-brand.swift icons # only the App icon variants: their bundles, VeritasMacUI's AppIcons renders and AppIconArtwork.swift
+swift tools/brand/trace-wordmark.swift --lattice # brand/latticeco-black.png → lattice/lattice-and-company-*.svg and LatticeArtwork.swift
 python3 tools/brand/palette.py            # prints the text-safe shades for design/tokens.css
 ```
 

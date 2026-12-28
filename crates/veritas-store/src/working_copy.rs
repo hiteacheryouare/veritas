@@ -2,14 +2,16 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
-use veritas_domain::{BudgetData, Change, CoreError, ReadOnlyReason, StoreTransaction};
+use veritas_domain::{
+	BudgetData, Change, CoreError, ReadOnlyReason, SecretChange, StoreTransaction,
+};
 
 use crate::document::{DocumentHeader, lineage_json, read_header};
 use crate::rows::{self, ScheduleDateWrite};
 use crate::schema::{self, LATEST_SCHEMA};
-use crate::{Access, new_id, now_ms, storage};
+use crate::{Access, new_id, now_ms, open_database, storage};
 
-const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// One of the files of the Actual zip a budget was imported from, kept in the
 /// `origin` table (D85 section 3). A budget made in Veritas has only its
@@ -47,8 +49,7 @@ pub(crate) fn remove_database(path: &Path) {
 }
 
 fn writable(path: &Path, flags: OpenFlags) -> Result<Connection, CoreError> {
-	let conn = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)
-		.map_err(storage)?;
+	let conn = open_database(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(storage)?;
 	if conn.is_readonly("main").map_err(storage)? {
 		return Err(CoreError::Io(format!(
 			"{} can't be written; check its permissions",
@@ -68,8 +69,11 @@ fn writable(path: &Path, flags: OpenFlags) -> Result<Connection, CoreError> {
 			"SQLite kept journal mode {mode} instead of WAL"
 		)));
 	}
-	conn.execute_batch("PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")
-		.map_err(storage)?;
+	// An erased card number is overwritten in the file (WAL-6.2).
+	conn.execute_batch(
+		"PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;",
+	)
+	.map_err(storage)?;
 	Ok(conn)
 }
 
@@ -135,7 +139,7 @@ impl WorkingCopy {
 	/// forward; one from a newer Veritas opens read-only and is never written.
 	pub fn open(path: &Path) -> Result<WorkingCopy, CoreError> {
 		let version = {
-			let peek = Connection::open_with_flags(
+			let peek = open_database(
 				path,
 				OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 			)
@@ -150,7 +154,7 @@ impl WorkingCopy {
 		};
 		let (conn, access) = match version {
 			Some(version) if version > LATEST_SCHEMA => {
-				let conn = Connection::open_with_flags(
+				let conn = open_database(
 					path,
 					OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 				)
@@ -175,7 +179,7 @@ impl WorkingCopy {
 	/// [`LATEST_SCHEMA`]: it is a working copy from an earlier Veritas. Reads
 	/// only.
 	pub fn needs_migration(path: &Path) -> Result<bool, CoreError> {
-		let peek = Connection::open_with_flags(
+		let peek = open_database(
 			path,
 			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 		)
@@ -183,7 +187,18 @@ impl WorkingCopy {
 		if schema::application_id(&peek)? != schema::APPLICATION_ID {
 			return Ok(false);
 		}
-		Ok(schema::version(&peek)?.is_some_and(|version| version < LATEST_SCHEMA))
+		schema::is_behind(&peek)
+	}
+
+	/// Whether the copy at `path` has the tables for statement packets and
+	/// pins, which schema 11 added. Reads only.
+	pub fn holds_packets_and_pins(path: &Path) -> Result<bool, CoreError> {
+		let peek = Connection::open_with_flags(
+			path,
+			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+		)
+		.map_err(storage)?;
+		Ok(schema::version(&peek)?.is_some_and(|version| version >= 11))
 	}
 
 	/// Opens a working copy without writing anything to it, not even the
@@ -192,7 +207,7 @@ impl WorkingCopy {
 	/// from an earlier Veritas can't be read without migrating, so it is
 	/// refused until it is opened for writing once.
 	pub fn open_read_only(path: &Path, reason: ReadOnlyReason) -> Result<WorkingCopy, CoreError> {
-		let conn = Connection::open_with_flags(
+		let conn = open_database(
 			path,
 			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 		)
@@ -206,7 +221,7 @@ impl WorkingCopy {
 		}
 		let reason = match schema::version(&conn)? {
 			Some(version) if version > LATEST_SCHEMA => ReadOnlyReason::NewerVeritasSchema,
-			Some(version) if version < LATEST_SCHEMA => {
+			Some(_) if schema::is_behind(&conn)? => {
 				return Err(CoreError::Storage(format!(
 					"{} was made by an earlier Veritas. Open it for editing once to bring it up to date",
 					path.display()
@@ -248,7 +263,11 @@ impl WorkingCopy {
 		&self.conn
 	}
 
-	fn ensure_writable(&self) -> Result<(), CoreError> {
+	pub(crate) fn connection_mut(&mut self) -> &mut Connection {
+		&mut self.conn
+	}
+
+	pub(crate) fn ensure_writable(&self) -> Result<(), CoreError> {
 		match self.access {
 			Access::ReadWrite => Ok(()),
 			Access::ReadOnly(reason) => Err(CoreError::ReadOnly(reason)),
@@ -393,6 +412,10 @@ impl StoreTransaction for NativeTransaction<'_> {
 		crate::apply::apply(&self.tx, change)
 	}
 
+	fn apply_secret(&mut self, change: &SecretChange) -> Result<(), CoreError> {
+		crate::secrets::apply(&self.tx, change)
+	}
+
 	fn commit(self) -> Result<(), CoreError> {
 		self.tx.commit().map_err(storage)
 	}
@@ -428,6 +451,7 @@ mod tests {
 		assert_eq!(pragma(copy, "fullfsync"), "1");
 		assert_eq!(pragma(copy, "checkpoint_fullfsync"), "1");
 		assert_eq!(pragma(copy, "foreign_keys"), "1");
+		assert_eq!(pragma(copy, "secure_delete"), "1");
 	}
 
 	/// R-REL-1's power-loss half: a commit only counts once it is on the

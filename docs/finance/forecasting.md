@@ -1,8 +1,8 @@
-# Forecasting, suggestions, goal ETA and Wrapped (R-FC-1..4, R-WRAP-1/2)
+# Forecasting, goal ETA and Wrapped (R-FC-1, R-FC-2, R-FC-4, R-WRAP-1/2)
 
 Status: draft for Gate 0. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n) and debt.md (DEBT-n). Amounts are integer cents. No floating point anywhere: every division below names its rounding rule.
 
-Forecasts are estimates. Every screen that shows one must show the method name, its inputs and the range (FC-4). What-if scenarios (R-FC-2) overlay the baseline in memory and never write to real tables.
+Forecasts are estimates. Every screen that shows one of the forecasts defined in this file must show the method name, its inputs and the range (FC-4). Actual's balance forecast card, "Balance with bills", and its report page are not one of them (ST-10.10): they are Actual's arithmetic over entered and scheduled transactions, so they show Actual's lines with no range, and no method name or error metric is made up for them. In exchange they never call themselves a forecast, an expectation or what the person will have, and they say what they count and that the real balance will differ (ST-10.12). What-if scenarios (R-FC-2) overlay the baseline in memory and never write to real tables.
 
 ## FC-0 Constants and rounding
 
@@ -46,7 +46,7 @@ Applies to each non-hidden `expense`-kind category (a spending baseline) and eac
 
 **Level.** `L = median` of the window values. Odd count: the middle value. Even count: `round_half_away((a + b) / 2)` of the two middle values (for a non-negative sum this is the same as `round_half_up`). `L` may be negative.
 
-**Zero history.** No rows ever: baseline 0, label "No history yet". No suggestion is made (FC-5).
+**Zero history.** No rows ever: baseline 0, label "No history yet".
 
 **Seasonality (turns on at `SEASON_MIN` = 13 complete months of history for the category):**
 
@@ -56,7 +56,7 @@ Applies to each non-hidden `expense`-kind category (a spending baseline) and eac
 4. Clamp `index` to `[INDEX_MIN, INDEX_MAX]`. The 12 indices need not sum to exactly 120000 because of rounding. That is expected.
 5. Forecast for target month `t` of calendar month `m`: de-seasonalize each window value, `a(k) = round_half_away(x(k) * 10000 / index(month of k))` (`x(k)` may be negative), take the median `L'` of the `a(k)`, and forecast `round_half_away(L' * index(m) / 10000)`. Without a seasonal index, forecast = `L`.
 
-**Forecast used downstream.** The FC-1 forecast can be negative (a category whose typical month is a net refund). Every use of it after this section, meaning the projection (FC-3), the band's backtest residuals (FC-4.2), suggestions (FC-5) and scenario percent changes, uses `forecast+ = max(0, forecast)`. `L`, its label and the window values keep their sign. The projection never books a refund stream the history only suggests.
+**Forecast used downstream.** The FC-1 forecast can be negative (a category whose typical month is a net refund). Every use of it after this section, meaning the projection (FC-3), the band's backtest residuals (FC-4.2) and scenario percent changes, uses `forecast+ = max(0, forecast)`. `L`, its label and the window values keep their sign. The projection never books a refund stream the history only suggests.
 
 **Current month remainder.** For the current partial month the baseline forecast still to come is `max(0, forecast+ - month_to_date x)`.
 
@@ -120,7 +120,7 @@ Applies to each non-hidden `expense`-kind category (a spending baseline) and eac
 
 ## FC-3 Projection (R-FC-1)
 
-**Asset purchases.** A transfer from an on-budget account into an off-budget asset with an expense category (CLS-4 row 8), and its reversal (row 9), is not spending: money still owned as an asset has not left net worth (ST-4 E2). These rows are excluded from every baseline series (FC-1), so the projection, the band's residuals and the suggestions never forecast them, and buying an asset does not lower projected net worth. Because the baseline cannot predict when such a purchase will happen, the projection shows "N asset purchase(s) excluded: ${total}" ("1 asset purchase", "2 asset purchases") for the baseline window (`WINDOW` complete months), where `N` is the count of excluded rows, `total` is the net of their amounts rounded half up to whole dollars, and the note is omitted when `N` is 0. Cash will really fall on the day of a purchase. A planned purchase belongs in a what-if as a one-time transfer, not in the baseline.
+**Asset purchases.** A transfer from an on-budget account into an off-budget asset with an expense category (CLS-4 row 8), and its reversal (row 9), is not spending: money still owned as an asset has not left net worth (ST-4 E2). These rows are excluded from every baseline series (FC-1), so the projection and the band's residuals never forecast them, and buying an asset does not lower projected net worth. Because the baseline cannot predict when such a purchase will happen, the projection shows "N asset purchase(s) excluded: ${total}" ("1 asset purchase", "2 asset purchases") for the baseline window (`WINDOW` complete months), where `N` is the count of excluded rows, `total` is the net of their amounts rounded half up to whole dollars, and the note is omitted when `N` is 0. Cash will really fall on the day of a purchase. A planned purchase belongs in a what-if as a one-time transfer, not in the baseline.
 
 **Horizon.** 3, 6, 10 and 12 months mean the end of the 3rd, 6th, 10th and 12th complete month after the current month, plus the remainder of the current month.
 
@@ -132,13 +132,13 @@ Applies to each non-hidden `expense`-kind category (a spending baseline) and eac
 
 **Spending that is not baselined.** Uncategorized spending (CLS-4 row 15) and spending in hidden or archived categories get no baseline, so the projection leaves them out and net worth reads higher than the history suggests. The screen says so with a line: "Not forecast: ${median} a month in uncategorized or hidden spending", where `median` is the median over the baseline window of that spending's monthly total, rounded half up to whole dollars, and the line is omitted when it is 0. The amount is never added to the projection until the product question of forecasting it as one series is decided.
 
-**Per-account balances.** Each flow moves the account it posts to. A baseline category posts to the account where the category had the largest sum of `|amount|` over its window (ties: lower account sort order). Known flows post to the schedule's account. Income schedules post to their account. Off-budget account balances change only by explicit flows (transfers, loan principal) and what-ifs.
+**Per-account balances.** Each flow moves the account it posts to. A baseline category posts to the account where the category had the largest sum of `|amount|` over its window (ties: lower account sort order). Known flows post to the schedule's account. Income schedules post to their account. Off-budget account balances change only by explicit flows (transfers, loan principal) and what-ifs. Gift and transit card accounts are the exception (wallet.md WAL-7): a baseline never posts to one, and income rows on one are left out of income baselines. When a baseline's category has rows only on gift and transit card accounts, it posts to the open, on-budget account that is not a card with the largest sum of `|amount|` over all spending-baseline rows in the window (ties: lower account sort order), or, with no such rows, the first such account in sort order. It is left unposted only when there is none.
 
 **Scenario overlay (R-FC-2).** Scenario rows are added on top: one-time events (date, amount), recurring changes (start, optional end, amount, cadence: every N months or every N weeks, anchored on the start date, the same recurrence as bills so that a biweekly paycheck gives 26 or 27 occurrences in a calendar year (27 when anchored on Jan 1) and never the 24 of a monthly cadence), percent changes to a category's baseline, income changes and goal contributions. A scenario is a pure function of read data and never writes to `transactions` or any other table except `veritas_scenario*`.
 
 - **Percent change.** A delta on the category's `forecast+` (FC-1) for each month it is active: `delta = round_half_away(forecast+ * pct_bp / 10000)`, `pct_bp` in basis points, and the scenario forecast is `max(0, forecast+ + delta)`. Several active changes on one category add their deltas. Each delta is computed from the same unadjusted `forecast+`, so they do not compound. In the current month the remainder rule applies afterwards: `max(0, scenario forecast - month_to_date x)`.
 - **Income change.** An amount added each active month, or `round_half_away(expected_income * pct_bp / 10000)`, where `expected_income` is that month's known income plus income baselines (`forecast+`) for the one category named, or for all income when none is named. For the current month it is the expected income still to come.
-- **Goal contribution.** A budget move, not a transaction. It changes a goal's ETA (FC-6) and nothing else: no balance, no net worth, no band, no suggestion. It is not part of the projection's rows.
+- **Goal contribution.** A budget move, not a transaction. It changes a goal's ETA (FC-6) and nothing else: no balance, no net worth, no band. It is not part of the projection's rows.
 - **Band.** The band offsets (FC-4.2) come from the baselines' history and are the same with or without a scenario. The scenario only moves the net worth they are added to.
 
 ### FC-3 Worked example (single account, not total net worth)
@@ -187,11 +187,13 @@ The band covers the category baselines only, for now: `F_t` = baselined income m
 4. Net worth band at horizon `h` is `[NW_h + lo_h, NW_h + hi_h]`.
 5. **Every projected month.** The same formula is applied at every integer `h` from 1 to 12, so the chart can draw a band at each complete projected month; the horizons 3, 6, 10 and 12 are the `h` = 3, 6, 10 and 12 values of this series, not a separate calculation. Nothing is interpolated. The remainder of the current month (the first projected point) has no band, because `h` counts complete months after the current one (FC-3, Horizon); a zero-width band there would claim a certainty the baselines do not have. The fallback band (FC-4.3, `n < BAND_MIN_RESIDUALS`) is drawn at every `h` from 1 to 12 with the same scale too, using its own one-month `lo` and `hi` as `P10` and `P90`. "No history yet" (FC-4.3, no band) suppresses the band at every `h`. A what-if's months use the same offsets (FC-3, Band).
 
-The label reads "80% band from N past months". The detail view states the method, N, that errors are assumed to partly repeat (growth 3/4, not independent), that annual lumps such as gifts or insurance can fall outside the range (a yearly bill makes them known), and that the range covers category baselines only (FC-4.1).
+The label reads "8 in 10 one month ahead, from N past months". The detail view states the method, N, that errors are assumed to partly repeat (growth 3/4, not independent), that annual lumps such as gifts or insurance can fall outside the range (a yearly bill makes them known), and that the range covers category baselines only (FC-4.1).
+
+**What copy may claim.** The percentiles are taken from one-month-ahead misses in the baselined flow (FC-4.1), so "8 in 10 past forecasts" is true only of that: one month ahead, of the envelopes' typical months, not of net worth and not of bills. Bands for later months are those offsets widened by step 3 and are never checked against the user's own history (FC-0.1 item 3 measured 40% to 86% coverage). No sentence, label included, may say or imply that 80%, or 8 in 10, holds beyond one month.
 
 ### FC-4.3 Fallback and no-history
 
-- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Based on N months of history, not a statistical range".
+- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Based on N months of history, not a statistical range". The lowest and highest are of the baselined net flow, and the range matches them only one month ahead. With one month of history `lo` and `hi` are both 0, so the band has no width: open question, whether to show no band until there are two months.
 - No complete month of history: no band, "No history yet". A projection with no band is shown only with that sentence.
 
 ### FC-4 Worked example
@@ -215,55 +217,29 @@ Same residuals as above: `P10` = -8000, `P90` = +4000. NW projection at each hor
 | BM-3 Fallback at h = 2 | Only 3 monthly `F` values {-1000, 0, 2000} (offsets -1000 and +2000), `NW_2` = 1000000 | `lo` = -1000 * 16817 / 10000 = -1681.7, gives **-1682**. `hi` = 2000 * 16817 / 10000 = 3363.4, gives **3363**. Band **[998318, 1003363]**, labeled "Based on 3 months of history, not a statistical range" |
 | BM-4 No history | No complete month of history | No band at any `h` from 1 to 12. The projection shows only "No history yet" |
 
-## FC-5 Next-month suggestions and reasons (R-FC-3)
+## FC-5 Next-month suggestions: retired (D93, 2026-12-26)
 
-For each non-hidden, non-archived `expense` category (income, hidden and archived categories are skipped):
+The forecast no longer suggests budget amounts and no longer writes any. R-FC-3 is withdrawn.
 
-`suggestion = round_half_up(max(0, bills + baseline) / 100) * 100`
+**Why.** An envelope budget is made from money that has arrived. FC-5 set next month's cells from money that was only expected, replaced what the person had set there, and never read To Budget. A month could be left overbudgeted with one click.
 
-`bills` = minus the sum of the signed amounts of the category's bill occurrences in the month (Rent -165000 gives 165000). `baseline` is `forecast+` (FC-1) for the category, a non-negative spending magnitude. Clamp to 0 first, then round.
+### Rules
 
-Rounding: to the nearest whole dollar, half up, because budgeting is done in whole dollars. Goal suggestions (DEBT-8.1) are the exception and stay in cents. The `debt_principal` envelope's suggestion is the loan's pre-fill principal (DEBT-3), rounded the same way. Applying suggestions is one undoable command that sets next month's budget amount for each category.
+- **FC-5.1 What is gone.** The per-envelope suggestion, its reason lines, the "keeping" lines, the "Suggestions exceed expected income" notice, the apply command and its undo step, and the examples SG-1 to SG-9. No replacement applies them one at a time or caps them at To Budget.
+- **FC-5.2 The forecast writes nothing to the budget.** No control on the Forecast page or in a what-if sets, moves or proposes a budgeted amount, for any month. A what-if's goal contribution stays hypothetical (FC-3).
+- **FC-5.3 What stays, because the projection uses it.** The baselines with their medians and seasonal index (FC-1), `forecast+`, bills and income as known flows (FC-2), loan splits (FC-2, DEBT-3), the band (FC-4) and the backtest (FC-7). None of their numbers change.
+- **FC-5.4 What stays, because goals use it.** DEBT-8.1's monthly amount for a goal, the pace and the five pace states of FC-6 ("Budget {needed} a month"). They say what a target the person set would take. They are read from the budget and the target, never from expected income.
+- **FC-5.5 What stays on the Budget page.** Assign to Underfunded (TB-3), Fund Goals for This Month (TB-4) and Assign withholding (TB-12). They spend only what is in To Budget and stop at 0 (TB-2.2). They are the way to fill envelopes quickly.
+- **FC-5.6 The forecast may describe the past.** It may list an envelope's baseline as an input, such as a 6-month median of 43000, because every projection shows its inputs. It is worded as what usually happens. It is never worded as what to budget, and has no button beside it.
+- **FC-5.7 Budgets already filled.** Amounts that FC-5 applied before this change are ordinary budget amounts. Nothing marks them and nothing removes them.
 
-Goal categories use the goal suggestion in DEBT-8.1 instead of a baseline. `debt_principal` categories use the line above instead of a baseline.
+### Tests
 
-Each suggestion carries exactly one reason line, built from these templates (dollar amounts are the rounded values):
-
-| Case | Reason |
+| Case | Expected |
 |---|---|
-| Baseline only | `{Category} ${amount}, {n}-month median` |
-| Seasonal | `{Category} ${amount}, {n}-month median, adjusted {+/-pct}% for {Month}` (`pct = round_half_away((index - 10000) / 100)`) |
-| Bills only | `{Category} ${amount}, scheduled: {bill names}` |
-| Bills plus baseline | `{Category} ${amount}: ${bills} scheduled + ${rest} {n}-month median`. Also used when the baseline is seasonal, with no "adjusted" clause: the bills part has no season. `bills` is the month's bills rounded half up to whole dollars, and `rest = amount - bills`, floored at 0, so the two parts always add up to the suggestion even though each would round on its own |
-| Goal | `{Goal} ${amount}: ${remaining} left over {months} months`, with both amounts in dollars and cents because goal suggestions stay in cents (DEBT-8.1) |
-| Goal, no target date | No suggestion. `{Goal}: no target date, keeping ${current budgeted}` |
-| Goal, reached | No suggestion. `{Goal}: reached, keeping ${current budgeted}` (D66, GOAL-10). The same goal gets a suggestion again after a re-target, which returns it to `active` (DEBT-8.2) |
-| Debt principal | `{Category} ${amount}, principal of the last loan payment`. `amount` is that principal rounded half up to whole dollars |
-| No history, no bill | No suggestion. `{Category}: no history yet, keeping ${current budgeted}` |
-
-In every "keeping" line (no target date, reached, and no history and no bill), `{current budgeted}` is the category's budgeted amount for the suggested month, that is the month after the current month that the suggestions are for, never the current month's. All of them read the same month, so they cannot drift apart. It is shown in whole major units rounded half up (CLS-12.4), in every currency. It is a label only. The budget cell keeps its exact cents and nothing is written.
-
-Notices (never silently scale the numbers): if the sum of suggestions exceeds the forecast income for the month, show "Suggestions exceed expected income by ${amount}". Suggestions never include transfers.
-
-- **Expected income** for the month is the month's known income flows plus the income baselines (`forecast+`).
-- **The comparison is in exact cents**: the sum of the suggested amounts (whole dollars, except goal suggestions in cents) minus expected income. The notice appears when the difference is above 0.
-- **The amount shown is in whole dollars**, `round_half_up(difference / 100)`, but never less than $1, so the notice never reads "$0".
-
-Examples: F-1 gives `Groceries $430, 6-month median`. A median of 42950 gives 430 (42950 / 100 = 429.5 rounds up). A category with Rent -165000 scheduled and no other rows gives `Rent $1650, scheduled: Rent`. Electric with `isapprox` median of last 6 payments 9050 gives `Electric $91, scheduled: Electric` (9050 / 100 = 90.5, rounds up).
-
-### FC-5 Worked examples
-
-| Case | Inputs | Expected |
-|---|---|---|
-| SG-1 Bills plus baseline add up | Electric bill 5049, baseline forecast 2040 | 5049 + 2040 = 7089, rounds to 7100, so `amount` $71. `bills` 5049 rounds to 5000 ($50), `rest` = 7100 - 5000 = 2100. `Electric $71: $50 scheduled + $21 6-month median`. Rounding the baseline alone would give $20 and the parts would add to $70 |
-| SG-2 Seasonal plus bills | Electric bill 5070, seasonal baseline forecast 2040 for the month, index 12619 | 7110 rounds to 7100, `bills` 5100 ($51), `rest` 2000. `Electric $71: $51 scheduled + $20 6-month median`. No "adjusted" clause |
-| SG-3 Goal with no target date | Goal "New laptop", target 150000, no target date, February budgeted 10000 | No suggestion. `New laptop: no target date, keeping $100` |
-| SG-4 Debt principal | Last loan payment's principal 32050 (CHK to the loan, `debt_principal` category), loan still owes more | 32050 / 100 = 320.5 rounds up, so 32100. `Loan principal $321, principal of the last loan payment` |
-| SG-5 Notice, exact cents | Suggestions sum 208000, expected income 200000 | Difference 8000, notice `Suggestions exceed expected income by $80` |
-| SG-6 Notice under a dollar | A goal suggestion of 21429 plus whole-dollar suggestions of 100000 sum to 121429, expected income 121400 | Difference 29 is above 0, so the notice appears. 29 / 100 rounds to 0, floored to **$1**: `Suggestions exceed expected income by $1`. Equal sums give no notice |
-| SG-7 Negative forecast | A category with FC-1 forecast -3000 and no bills | `forecast+` 0, `max(0, 0)` = 0, rounds to 0, `Fun $0, 6-month median` |
-| SG-8 Active goal with spending, yen (D83) | Yen budget. Goal "New laptop", target 15000000 (¥150,000), target date 2027-06-15, current month 2027-01, nothing carried in. A ¥500 purchase in the goal's category is stored as -50000, so carry (`available - budgeted(M)`) is -50000 | DEBT-8.1 as in any currency: `remaining = max(0, 15000000 - (-50000))` = 15050000, months left 6, `monthly = ceil(15050000 / 6)` = **2508334** (15050000 / 6 = 2508333.33). Reason: `New laptop ¥25,083: ¥150,500 left over 6 months`, both shown with fractions hidden. In a USD budget the same goal with a $5.00 purchase (-500 cents) gives target 150000, remaining 150500, `ceil(150500 / 6)` = 25084 and `New laptop $250.84: $1,505.00 left over 6 months`. D77's "spending recorded" line no longer exists |
-| SG-9 Active goal, no target date, with spending, yen (D83) | Yen budget. Goal "New laptop", target 15000000, no target date, status `active`. The suggested month has 1000000 budgeted (¥10,000). A ¥500 purchase is stored as -50000 | `New laptop: no target date, keeping ¥10,000`, the same as SG-3 in a USD budget. The purchase changes nothing |
+| Expected income 400000 next month, To Budget 0 | The projection includes the 400000. January's budgeted cells and To Budget are byte for byte the same before and after opening the Forecast page and any what-if |
+| Groceries median 43000 (F-1) | The projection is unchanged from before this ruling |
+| A goal with target 150000, nothing carried, 6 months left | The Goals page still says 25000 a month (G-1) |
 
 ## FC-6 Goal ETA (R-FC-4)
 

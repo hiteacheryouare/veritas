@@ -19,7 +19,7 @@ final class IdentityFakeSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 	func perform(_ command: Command) async throws {
@@ -41,7 +41,7 @@ private final class IdentityFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
 
-private func png(width: Int, height: Int) throws -> Data {
+func png(width: Int, height: Int) throws -> Data {
 	let context = try #require(CGContext(
 		data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
 		space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue

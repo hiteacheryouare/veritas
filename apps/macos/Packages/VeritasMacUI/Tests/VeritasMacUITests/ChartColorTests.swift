@@ -22,6 +22,15 @@ struct ChartColorTests {
 		#expect(BalanceGraph.aboveArea().token == .moneyAvailableFill)
 	}
 
+	/// ST-9.8's graph can start years ago, so "Mar 4" alone would read as this year.
+	@MainActor @Test func theBalanceGraphNamesTheYearsWhenItsEndsAreInDifferentOnes() {
+		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
+		#expect(BalanceGraph.ends(from: "2021-03-04", to: "2026-12-26") == ("Mar 4, 2021", "Dec 26, 2026"))
+		#expect(BalanceGraph.ends(from: "2026-03-04", to: "2026-12-26") == ("Mar 4", "Dec 26"))
+		let history = BalanceHistory(points: [BalancePoint(date: "2021-03-04", balance: 100_000), BalancePoint(date: "2026-12-26", balance: 75_000)], change: -0.25)
+		#expect(BalanceGraph.spokenRange(history, format: format) == "Balance from Mar 4, 2021, \(format.amount(100_000)), to Dec 26, 2026, \(format.amount(75_000)), -25.0%")
+	}
+
 	@Test func theBalanceGraphSpeaksEachDayWithItsBalance() {
 		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
 		let spoken = BalanceGraph.spoken(BalancePoint(date: "2026-11-05", balance: 123_456), format: format)

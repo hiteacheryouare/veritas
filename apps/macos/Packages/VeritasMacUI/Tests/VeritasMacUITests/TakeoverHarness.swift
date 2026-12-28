@@ -60,12 +60,14 @@ final class TakeoverWindow {
 	}
 
 	enum Key {
-		case escape, `return`
+		case escape, `return`, space, down
 
 		var characters: String {
 			switch self {
 			case .escape: "\u{1b}"
 			case .return: "\r"
+			case .space: " "
+			case .down: "\u{F701}"
 			}
 		}
 
@@ -73,8 +75,32 @@ final class TakeoverWindow {
 			switch self {
 			case .escape: 53
 			case .return: 36
+			case .space: 49
+			case .down: 125
 			}
 		}
+	}
+
+	/// Clicks at a point measured from the window's top left. `count` is 2 for a double-click's second click.
+	/// The app only sets `NSApp.currentEvent` for events from its own queue, so this sets it as the queue would.
+	func click(_ point: CGPoint, count: Int = 1) {
+		defer { NSApp.setValue(nil, forKey: "currentEvent") }
+		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+			let event = NSEvent.mouseEvent(
+				with: type, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+				timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+				context: nil, eventNumber: 0, clickCount: count, pressure: 1
+			)!
+			NSApp.setValue(event, forKey: "currentEvent")
+			window.sendEvent(event)
+		}
+	}
+
+	/// The middle of an element, from the window's top left.
+	func middle(of identifier: String) async throws -> CGPoint {
+		let element = try #require(try await ConfirmButtonPressTests.find(identifier, in: self) as? any NSAccessibilityElementProtocol)
+		let frame = window.convertFromScreen(element.accessibilityFrame())
+		return CGPoint(x: frame.midX, y: host.bounds.height - frame.midY)
 	}
 
 	/// Presses a key as NSApplication would: as a key equivalent, then to the first responder.

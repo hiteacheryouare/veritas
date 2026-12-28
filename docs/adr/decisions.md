@@ -469,7 +469,7 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 
 - **Decision (Ryan, 2026-12-25):**
   - Mo Nee and the Apple Foundation Models plug-in are removed. Magic Money is Connect plus Suggestions, and turning on the AI connection asks for consent first.
-  - Suggestion cards lead with one sentence the core writes. Everything else opens under Details, which starts open for experienced people.
+  - Suggestion cards lead with one sentence the core writes, with the before and after figures and the AI's reason below it. Refusals, stale figures and warnings also stay visible. Everything else opens under Details, which starts open for experienced people.
   - Actual schedules split into bills, paychecks and scheduled transactions. Bills and Paychecks share the Bills page. Scheduled transactions and rules share a new Automations page. A person can re-file any of them.
   - Reports, Statements, Tax and Wrapped are tabs at the top of the Reports page.
   - Veritas's own report cards come first, and imported Actual cards keep working. One editor with a live preview covers both.
@@ -477,6 +477,21 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - The website sells the app and financial empowerment, never the zero-sum method, and never names a competitor.
   - Opus 5.5 writes all user-facing copy.
 - **Supersedes:** the on-device assistant parts of D87, D11, R-AI-1, R-FC-3, and R-BILL-5's "income can be a bill".
+
+### D94. How does the Wallet work?
+
+- **Decision (Ryan, 2026-12-26):** docs/finance/wallet.md is the spec.
+  - The Wallet is its own page. Accounts stay in their groups, gift and transit cards get one new sidebar group, and used-up cards leave the sidebar. It ships in the grievance round 4 release.
+  - Credit and debit cards store only the last four digits, the expiry date and the name on the card.
+  - A gift or transit card's number and PIN are encrypted in the budget file under one password per budget. A forgotten password can't be recovered. Balances and history never need it, and neither ever goes into an export.
+  - A picture on a gift or transit card stays out of every export and the AI snapshot, because it can show the number. It stays in the budget file, its backups and its snapshots. A credit or debit card's picture is exported.
+  - The card password needs at least 8 characters, checked when it is set or changed and never when unlocking.
+  - New crates approved: argon2, chacha20poly1305 and zeroize.
+  - Budget follows a card purchase, with a line saying what moved and one undo. A card can use another envelope or turn it off. A shared "Gift cards" envelope is preselected.
+  - Transit counts when loaded by default. Foreign-currency cards are recorded in the budget's currency.
+  - When an account changes so that a credit or debit card can't be on it, the account wins and the card is removed in the same undo step (WAL-1.3b).
+  - A gift card at zero is offered to be put away. Its number and PIN are kept, with an unticked choice to erase them.
+  - Nothing stored may depend on macOS, because Windows, web and mobile versions are planned.
 
 ## Process
 

@@ -102,6 +102,7 @@ struct MonthFigures: Layout {
 /// This month's name is in the accent.
 struct MonthsHeader: View {
 	let screen: BudgetScreenModel
+	let scroll: BudgetScroll
 	let moveToCategory: () -> Void
 	@Environment(\.showsSpentColumn) private var showsSpent
 
@@ -116,8 +117,8 @@ struct MonthsHeader: View {
 			}
 		}
 		.frame(height: MonthsLayout.header)
-		.background(.surfaceWindow)
-		.overlay(alignment: .bottom) { Divider() }
+		.stuckHeader(scroll.isStuck)
+		.reportsFrame("budget.columns")
 	}
 }
 
@@ -154,7 +155,6 @@ struct MonthHead: View {
 				Text("Available")
 			}
 			.font(.text(.caption))
-			.foregroundStyle(.textTertiary)
 			.lineLimit(1)
 			.accessibilityHidden(true)
 		}
@@ -193,7 +193,7 @@ struct MonthHead: View {
 		}
 		.modifier(FocusedTourAnchor(isFocused: isFocused))
 		.accessibilityLabel("\(name), \(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget))")
-		.accessibilityHint("Shows ways to assign it")
+		.accessibilityHint("Shows what you can do with it")
 		.accessibilityIdentifier("budget.month.\(sheet.month.firstDay.prefix(7)).toBudget")
 	}
 }

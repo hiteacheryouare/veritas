@@ -304,6 +304,16 @@ impl BillDate {
 }
 
 impl BillAmount {
+	/// `getScheduledAmount`: the amount, or the rounded middle of a range.
+	pub fn posted(self) -> Money {
+		match self {
+			BillAmount::Exact(amount) | BillAmount::About(amount) => amount,
+			BillAmount::Between(low, high) => Money::from_minor(js::math_round(
+				(low.minor() as f64 + high.minor() as f64) / 2.0,
+			) as i64),
+		}
+	}
+
 	fn op(self) -> &'static str {
 		match self {
 			BillAmount::Exact(_) => "is",

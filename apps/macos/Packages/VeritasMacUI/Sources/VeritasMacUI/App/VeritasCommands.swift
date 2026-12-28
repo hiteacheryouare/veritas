@@ -8,6 +8,7 @@ struct VeritasCommands: Commands {
 	@FocusedValue(\.budgetMenu) private var budgetMenu
 	@FocusedValue(\.goalActions) private var goalActions
 	@FocusedValue(\.registerActions) private var registerActions
+	@FocusedValue(\.cardMoney) private var cardMoney
 	@FocusedValue(\.tour) private var tour
 	@Environment(\.openWindow) private var openWindow
 	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var sidebarOrder = ""
@@ -85,7 +86,7 @@ struct VeritasCommands: Commands {
 			Menu("Export") {
 				Button("To Actual…") {
 					guard let model else { return }
-					Task { await ExportPanel.run(for: model) }
+					Task { await ExportPanel.saveActual(for: model) }
 				}
 				.disabled(!isOpen || model?.canExport != true || pageCovered)
 				Divider()
@@ -196,7 +197,7 @@ struct VeritasCommands: Commands {
 		}
 		CommandMenu("Go") {
 			ForEach(sidebarLayout.order, id: \.self) { screen in
-				Button(screen.title) { model?.go(to: .screen(screen)) }
+				Button(screen.title) { model?.open(section: screen) }
 					.keyboardShortcut(sidebarLayout.shortcutNumber(of: screen).map { KeyboardShortcut(KeyEquivalent(Character(String($0)))) })
 					.disabled(!isOpen || pageCovered)
 			}
@@ -228,10 +229,23 @@ struct VeritasCommands: Commands {
 				Task { tour.replay(await model.tourBudget()) }
 			}
 			.disabled(!isOpen || tour == nil || storyOpen || isOnboarding || model?.isTakeoverShown == true)
+			Button("Assign This Month's Money…") { Task { await model?.startFinishingSetup() } }
+				.disabled(!isOpen || pageCovered || model?.readOnly != nil)
 			if let article = LearnArticle.zeroSumBudgeting {
 				Link(LearnArticle.linkTitle, destination: article)
 			}
 		}
+		#if DEBUG
+		CommandMenu("Debug") {
+			Button(ErrorSample.pages.title) { model?.show(.pages) }
+			Menu("Show a File Problem") {
+				ForEach(ErrorSample.troubles, id: \.self) { sample in Button(sample.title) { model?.show(sample) } }
+			}
+			Menu("Show an Alert") {
+				ForEach(ErrorSample.alerts, id: \.self) { sample in Button(sample.title) { model?.show(sample) } }
+			}
+		}
+		#endif
 		CommandMenu("Budget") {
 			Button("Move Budget…") { budgetMenu?.moveBudget?() }
 				.disabled(budgetMenu?.moveBudget == nil || pageCovered)
@@ -239,6 +253,8 @@ struct VeritasCommands: Commands {
 				.disabled(budgetMenu?.addEnvelope == nil || pageCovered)
 			Button("Add Group…") { budgetMenu?.addGroup?() }
 				.disabled(budgetMenu?.addGroup == nil || pageCovered)
+			Button(SplitWords.closeEnvelopeItem) { budgetMenu?.closeEnvelope?() }
+				.disabled(budgetMenu?.closeEnvelope == nil || pageCovered)
 			Divider()
 			Menu("Goal") {
 				Button("Close Goal…") { goalActions?.close?() }
@@ -270,16 +286,20 @@ struct VeritasCommands: Commands {
 			Button(Self.markAsMoveMoney) { registerActions?.makeTransfer?() }
 				.disabled(registerActions?.makeTransfer == nil || pageCovered)
 			Divider()
+			Button(WalletWords.addCardMenu) { model?.perform(.addCard) }
+				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
+			ForEach([CardMoneyModel.Action.spend, .load, .updateBalance], id: \.self) { action in
+				Button(action.menuTitle(for: cardMoney?.kind)) { cardMoney?.open(action) }
+					.disabled(cardMoney?.available.contains(action) != true || pageCovered)
+			}
+			Divider()
 			Button(Self.bankFileShort) { model?.isTransactionFilePickerShown = true }
 				.disabled(model?.importTargetAccount == nil || pageCovered)
 		}
 		CommandMenu(MagicMoneyWords.title) {
-			Button(MagicMoneyWords.askMenu) { model?.isAssistantShown.toggle() }
-				.keyboardShortcut("a", modifiers: [.command, .shift])
-				.disabled(!isOpen || pageCovered || model?.offersAssistantPanel == false)
-			Button(MagicMoneyWords.connectMenu) { model?.openMagicMoney(.connect) }
+			Button(MagicMoneyWords.connectMenu) { model?.openMagicMoney(.connection) }
 				.disabled(!isOpen || pageCovered)
-			Button(MagicMoneyWords.copySnapshotMenu) { model?.openMagicMoney(.connect) }
+			Button(MagicMoneyWords.copySnapshotMenu) { model?.openMagicMoney(.snapshot) }
 				.disabled(!isOpen || pageCovered)
 			Button(MagicMoneyWords.pasteReplyMenu) { model?.pasteAIReply() }
 				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
@@ -287,7 +307,7 @@ struct VeritasCommands: Commands {
 			Button(MagicMoneyWords.reviewMenu(model?.pendingProposalChanges ?? 0)) { model?.openMagicMoney(.suggestions) }
 				.disabled(!isOpen || pageCovered)
 			Divider()
-			Button(MagicMoneyWords.settingsMenu) { model?.showSettings(target: "assistant.toggle") }
+			Button(MagicMoneyWords.settingsMenu) { model?.showSettings(target: "magicMoney.access") }
 				.disabled(!isOpen || isOnboarding || model?.isTakeoverShown == true)
 		}
 	}

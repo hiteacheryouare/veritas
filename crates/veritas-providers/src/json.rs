@@ -14,7 +14,11 @@ use veritas_domain::{
 	Scenario, ScenarioChange, ScenarioEvent, Schedule, ScheduleJsonPaths, ScheduleMeta, SettingKey,
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride,
 };
-use veritas_domain::{AssetValuation, FormatPrefs, Money, ValuationCadence, ValuationSource};
+use veritas_domain::{
+	AiProposal, AiProposalDecision, AssetValuation, Card, CardExpiry, CardKind, CardMove, Filing,
+	FormatPrefs, Money, ProposalChangeKey, ProposalDecision, ProposalSource, ReportCard,
+	ReportCardKind, ValuationCadence, ValuationSource,
+};
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
 use crate::text::{MAX_EXPORT_BYTES, decode_up_to};
@@ -220,6 +224,103 @@ wire_struct!(AssetValuation {
 	release,
 	created_at
 });
+wire_enum!(CardKind {
+	CardKind::Gift => "gift",
+	CardKind::Transit => "transit",
+	CardKind::Credit => "credit",
+	CardKind::Debit => "debit",
+});
+
+impl Wire for CardExpiry {
+	fn put(&self) -> Put {
+		Ok(Value::String(self.stored()))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		CardExpiry::from_stored(text(value, path)?)
+			.ok_or_else(|| bad(path, "a date written YYYY-MM or YYYY-MM-DD"))
+	}
+}
+
+impl Wire for Card {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("id", self.id.put()?),
+			("kind", self.kind.put()?),
+			("account", self.account.put()?),
+			("name", self.name.put()?),
+			("design", self.design.put()?),
+			("colorway", self.colorway.put()?),
+			(
+				"picture",
+				self.shareable_picture().cloned().map(Bytes).put()?,
+			),
+			("expiry", self.expiry.put()?),
+			("sort_order", self.sort_order.put()?),
+			("envelope", self.envelope.put()?),
+			("follows_purchases", self.follows_purchases.put()?),
+			("last_four", self.last_four.put()?),
+			("name_on_card", self.name_on_card.put()?),
+			("put_away_on", self.put_away_on.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(
+			o,
+			&[
+				"id",
+				"kind",
+				"account",
+				"name",
+				"design",
+				"colorway",
+				"picture",
+				"expiry",
+				"sort_order",
+				"envelope",
+				"follows_purchases",
+				"last_four",
+				"name_on_card",
+				"put_away_on",
+			],
+			path,
+		)?;
+		let picture: Option<Bytes> = field(o, "picture", path)?;
+		let card = Card {
+			id: field(o, "id", path)?,
+			kind: field(o, "kind", path)?,
+			account: field(o, "account", path)?,
+			name: field(o, "name", path)?,
+			design: field(o, "design", path)?,
+			colorway: field(o, "colorway", path)?,
+			picture: picture.map(|bytes| bytes.0),
+			expiry: field(o, "expiry", path)?,
+			sort_order: field(o, "sort_order", path)?,
+			envelope: field(o, "envelope", path)?,
+			follows_purchases: field(o, "follows_purchases", path)?,
+			last_four: field(o, "last_four", path)?,
+			name_on_card: field(o, "name_on_card", path)?,
+			put_away_on: field(o, "put_away_on", path)?,
+		};
+		match card.problem() {
+			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
+			None => Ok(card),
+		}
+	}
+}
+
+wire_struct!(CardMove {
+	transaction,
+	account,
+	other_account,
+	envelope,
+	other,
+	month,
+	amount,
+	owed
+});
 wire_struct!(TransactionMeta {
 	adjustment,
 	needs_actual
@@ -237,11 +338,40 @@ wire_struct!(ScheduleJsonPaths {
 	amount,
 	date
 });
-wire_struct!(ScheduleMeta {
-	paused,
-	display_name,
-	icon
+wire_enum!(Filing {
+	Filing::Bill => "bill",
+	Filing::Paycheck => "paycheck",
+	Filing::Scheduled => "scheduled",
 });
+
+impl Wire for ScheduleMeta {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("paused", self.paused.put()?),
+			("display_name", self.display_name.put()?),
+			("icon", self.icon.put()?),
+			("image", self.image.clone().map(Bytes).put()?),
+			("filed_as", self.filed_as.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(
+			o,
+			&["paused", "display_name", "icon", "image", "filed_as"],
+			path,
+		)?;
+		let image: Option<Bytes> = field(o, "image", path)?;
+		Ok(ScheduleMeta {
+			paused: field(o, "paused", path)?,
+			display_name: field(o, "display_name", path)?,
+			icon: field(o, "icon", path)?,
+			image: image.map(|bytes| bytes.0),
+			filed_as: field(o, "filed_as", path)?,
+		})
+	}
+}
 const FORMAT_KEYS: [&str; 5] = [
 	"number_format",
 	"hide_fraction",
@@ -346,6 +476,42 @@ wire_struct!(Scenario {
 	events
 });
 wire_struct!(ScenarioEvent { id, change });
+wire_enum!(ProposalSource {
+	ProposalSource::Paste => "paste",
+	ProposalSource::File => "file",
+	ProposalSource::Bridge => "bridge",
+});
+wire_struct!(AiProposal {
+	id,
+	source,
+	received_at,
+	text
+});
+wire_enum!(ProposalDecision {
+	ProposalDecision::Approved => "approved",
+	ProposalDecision::Rejected => "rejected",
+});
+wire_struct!(ProposalChangeKey { proposal, change });
+wire_struct!(AiProposalDecision { key, decision });
+wire_enum!(ReportCardKind {
+	ReportCardKind::MoneyWent => "money-went",
+	ReportCardKind::NetProfit => "net-profit",
+	ReportCardKind::DebtPaydown => "debt-paydown",
+	ReportCardKind::Bills => "bills",
+	ReportCardKind::Goals => "goals",
+});
+wire_struct!(ReportCard {
+	id,
+	page,
+	kind,
+	x,
+	y,
+	width,
+	height,
+	name,
+	period,
+	tombstone
+});
 wire_struct!(WidgetOverride {
 	widget,
 	native_type,
@@ -739,10 +905,15 @@ fn budget_put(data: &BudgetData) -> Put {
 		category_emoji,
 		import_sources,
 		asset_valuations,
+		report_cards,
+		statement_packets,
+		pins,
 		value_updates,
-		// The inbox is the person's working queue, not budget data: export-1 leaves it out.
-		ai_proposals: _,
-		ai_decisions: _,
+		ai_proposals,
+		ai_decisions,
+		// A card's number and PIN are in no `BudgetData`, so they can't be here (WAL-6.3).
+		cards,
+		card_moves,
 	} = data;
 	let mut out = Map::new();
 	let mut add = |key: &str, value: Value| {
@@ -813,6 +984,16 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("category_emoji", keyed_put(category_emoji, "category")?);
 	add("import_sources", keyed_put(import_sources, "transaction")?);
 	add("asset_valuations", values_put(asset_valuations.values())?);
+	add("report_cards", values_put(report_cards.values())?);
+	add(
+		"statement_packets",
+		pairs_put(statement_packets, "year", "content")?,
+	);
+	add("pins", pairs_put(pins, "pin", "position")?);
+	add("ai_proposals", values_put(ai_proposals.values())?);
+	add("ai_decisions", values_put(ai_decisions.values())?);
+	add("cards", values_put(cards.values())?);
+	add("card_moves", values_put(card_moves.values())?);
 	Ok(Value::Object(out))
 }
 
@@ -854,6 +1035,13 @@ const BUDGET_KEYS: &[&str] = &[
 	"category_emoji",
 	"import_sources",
 	"asset_valuations",
+	"report_cards",
+	"statement_packets",
+	"pins",
+	"ai_proposals",
+	"ai_decisions",
+	"cards",
+	"card_moves",
 ];
 
 fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
@@ -996,9 +1184,43 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			)?,
 			None => BTreeMap::new(),
 		},
+		report_cards: match o.get("report_cards") {
+			Some(rows) => values_get(rows, |r: &ReportCard| r.id.clone(), &here("report_cards"))?,
+			None => BTreeMap::new(),
+		},
+		statement_packets: match o.get("statement_packets") {
+			Some(rows) => pairs_get(rows, "year", "content", &here("statement_packets"))?,
+			None => BTreeMap::new(),
+		},
+		pins: match o.get("pins") {
+			Some(rows) => pairs_get(rows, "pin", "position", &here("pins"))?,
+			None => BTreeMap::new(),
+		},
+		cards: match o.get("cards") {
+			Some(rows) => values_get(rows, |r: &Card| r.id.clone(), &here("cards"))?,
+			None => BTreeMap::new(),
+		},
+		card_moves: match o.get("card_moves") {
+			Some(rows) => values_get(
+				rows,
+				|r: &CardMove| r.transaction.clone(),
+				&here("card_moves"),
+			)?,
+			None => BTreeMap::new(),
+		},
 		value_updates: BTreeMap::new(),
-		ai_proposals: BTreeMap::new(),
-		ai_decisions: BTreeMap::new(),
+		ai_proposals: match o.get("ai_proposals") {
+			Some(rows) => values_get(rows, |r: &AiProposal| r.id.clone(), &here("ai_proposals"))?,
+			None => BTreeMap::new(),
+		},
+		ai_decisions: match o.get("ai_decisions") {
+			Some(rows) => values_get(
+				rows,
+				|r: &AiProposalDecision| r.key.clone(),
+				&here("ai_decisions"),
+			)?,
+			None => BTreeMap::new(),
+		},
 	})
 }
 
@@ -1035,14 +1257,23 @@ impl ExportProvider for JsonExport {
 		]);
 		let bytes = serde_json::to_vec_pretty(&document)
 			.map_err(|error| CoreError::Internal(format!("JSON export failed: {error}")))?;
-		let mut losses = Vec::new();
-		if origin.is_none() {
+		let mut losses = vec![Loss::new(
+			LossKind::CannotComeBack,
+			1,
+			"Veritas can't open this file, so for a copy you can bring back into Veritas, use Export to Actual.",
+		)];
+		if origin.is_none() && options.actual_origin.is_some() {
 			losses.push(Loss::new(
 				LossKind::ActualOnlyData,
 				1,
 				"Columns and tables only Actual uses (bank-sync fields, sync history, unknown widget and rule types, templates) aren't in this file.",
 			));
 		}
+		losses.extend(crate::contents::json_review(
+			data,
+			options.can_revert,
+			origin.is_some(),
+		));
 		Ok(ExportArtifact {
 			file_name: "veritas-export.json".to_owned(),
 			media_type: "application/json",

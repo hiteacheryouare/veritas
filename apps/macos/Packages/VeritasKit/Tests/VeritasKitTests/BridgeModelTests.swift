@@ -17,7 +17,7 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 
@@ -41,7 +41,8 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 @Suite(.timeLimit(.minutes(5)))
 struct BridgeModelTests {
 	let session = BridgeFakeSession()
-	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
+	let scratch = TestFolder("bridge")
+	var root: URL { scratch.url.appending(path: "bridge", directoryHint: .isDirectory) }
 	let defaults = UserDefaults(suiteName: "veritas-bridge-tests-\(UUID().uuidString)")!
 
 	func model(_ session: (any BudgetSession)? = nil, root: URL? = nil, isWritable: @escaping @MainActor () -> Bool = { true }) -> BridgeModel {
@@ -344,6 +345,25 @@ struct BridgeModelTests {
 		#expect(!model.canTurnOn)
 		#expect(!model.isOn)
 		#expect(model.unavailableReason != nil)
+	}
+
+	@Test func aReadOnlyBudgetSaysWhyBeforeAnyoneIsAskedAndCanStillBeTurnedOff() async {
+		var writable = false
+		let model = model(isWritable: { writable })
+		await model.start()
+		#expect(!model.canTurnOn)
+		#expect(model.unavailableReason == BridgeModel.readOnlyProblem)
+
+		writable = true
+		#expect(model.canTurnOn)
+		#expect(model.unavailableReason == nil)
+		await model.turnOn()
+		#expect(model.isOn)
+
+		writable = false
+		#expect(model.unavailableReason == nil, "access that is on says what is wrong in its own problem line")
+		await model.turnOff()
+		#expect(!model.isOn)
 	}
 
 	@Test func aFailedWriteIsOneQuietLine() async {

@@ -284,10 +284,10 @@ struct CoreBudgetLibraryTests {
 		let copy = document("Household copy")
 		try FileManager.default.copyItem(at: original, to: copy)
 
-		await #expect(throws: DocumentError.copyOf(name: "Household")) {
+		await #expect {
 			_ = try await library.open(document: copy)
-		}
-		#expect(DocumentError.copyOf(name: "Household").message == "This is a copy of Household, so it opens as a separate budget.")
+		} throws: { $0.isCopy(of: "Household") }
+		#expect(DocumentError.copyOf(name: "Household", settings: original).message == "This is a copy of Household, so it opens as a separate budget.")
 		let separate = try await library.openCopy(document: copy)
 		await separate.close()
 		let copied = try header(of: copy)
@@ -394,6 +394,24 @@ struct CoreBudgetLibraryTests {
 		#expect(library.workingCopies.all().isEmpty)
 	}
 
+	@Test func deletingForgetsTheSettingsWhileTheWorkingCopyIsStillThere() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles(trash: scratch.appending(path: "Trash", directoryHint: .isDirectory))
+		let library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac", clock: clock.save)
+		let settings = InMemoryBudgetSettings()
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		settings.setPins([.goal(id: "g")], for: file)
+		settings.setBackupSchedule(.weekly, for: file)
+		let left = Leftovers()
+		settings.onForget = { _ in left.workingCopies.append(library.workingCopies.all().count) }
+
+		try await library.trashBudget(document: file, settings: settings)
+		#expect(Set(left.workingCopies) == [1], "a crash here leaves no settings for the next Household")
+		#expect(library.workingCopies.all().isEmpty)
+		#expect(settings.pins(for: file).isEmpty && settings.backupSchedule(for: file) == .daily)
+	}
+
 	@Test func aFileInTheTrashIsntOpenedOrSavedTo() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
@@ -411,6 +429,60 @@ struct CoreBudgetLibraryTests {
 		}
 	}
 
+	@Test func aFileThrownAwayGoesBackWhereItWasAndCatchesUp() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let trash = scratch.appending(path: ".Trash", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+		let session = try #require(try await library.createBudget(Self.household, saveAs: file) as? CoreBudgetSession)
+		try FileManager.default.moveItem(at: file, to: trash.appending(path: "Household.veritas"))
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		_ = try await session.createAccount(NewAccount(name: "Travel fund", kind: .checking, startingBalance: 0), loan: nil)
+		#expect(await session.saveDocument() == .stopped(.inTrash(name: "Household")))
+		let stopped = try await session.overview()
+		#expect(stopped.saveState?.canPutBack == true)
+		#expect(stopped.saveState?.unsavedChanges == 2)
+
+		try await session.putBackDocument()
+		#expect(try await session.overview().documentNotice == nil)
+		await session.close()
+		let reopened = try await library.open(document: file)
+		#expect(Set(try await reopened.overview().accounts.map(\.name)).isSuperset(of: ["Rainy day", "Travel fund"]))
+		await reopened.close()
+	}
+
+	/// The window clears by itself once saving works, and says so until it's read.
+	@Test @MainActor func aSaveThatFailsFillsTheWindowUntilItWorksAgain() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac", clock: clock.save)
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		#expect(model.trouble == nil)
+
+		files.beforeSwap = { throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError) }
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		await session.retrySave()
+		await model.refresh()
+		let trouble = try #require(model.trouble)
+		#expect(trouble.state?.unsavedChanges == 1)
+		#expect(trouble.triedAt == nil)
+
+		await model.retrySave()
+		#expect(model.trouble?.triedAt != nil, "it says when it last tried")
+		#expect(model.trouble?.isCleared == false)
+
+		files.beforeSwap = nil
+		await model.retrySave(quietly: true)
+		#expect(model.trouble?.isCleared == true, "it worked by itself, so the window says so")
+		model.troubleSeen()
+		#expect(model.trouble == nil)
+		await model.closeBudget()
+	}
+
 	@Test func aFileStillDownloadingSaysSo() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
@@ -418,7 +490,7 @@ struct CoreBudgetLibraryTests {
 		let files = FaultyFiles()
 		files.downloading = true
 		let downloading = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, clock: clock.save)
-		await #expect(throws: DocumentError.refused("Household hasn't finished downloading.")) {
+		await #expect(throws: DocumentError.refused("Household hasn't finished downloading. Open it again once it has.")) {
 			_ = try await downloading.open(document: file)
 		}
 		await #expect {
@@ -554,9 +626,9 @@ struct CoreBudgetLibraryTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Small")
 		let zip = smallZip.path(percentEncoded: false)
-		await #expect(throws: DocumentError.refused("We can't save Small because the imported budget failed its integrity check.")) {
+		await #expect(throws: DocumentError.refused("We didn't save Small because the file you're importing is damaged. Export it again from the app it came from, then import the new file.")) {
 			_ = try await library.makeNew(at: file) { folder in
-				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, cancel: CancelToken())
+				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, today: "2026-11-18", cancel: CancelToken())
 				try imported.close()
 				try ActualDatabase.executeNative(URL(filePath: folder, directoryHint: .isDirectory), """
 					UPDATE accounts SET last_reconciled = NULL;
@@ -564,7 +636,7 @@ struct CoreBudgetLibraryTests {
 					UPDATE sqlite_schema SET sql = replace(sql, 'last_reconciled TEXT', 'last_reconciled TEXT NOT NULL') WHERE name = 'accounts';
 					PRAGMA writable_schema = OFF;
 					""")
-				return try await Session.open(directory: folder, cancel: CancelToken())
+				return try await Session.open(directory: folder, today: "2026-11-18", cancel: CancelToken())
 			}
 		}
 		#expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
@@ -665,7 +737,7 @@ struct CoreBudgetLibraryTests {
 		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac", clock: clock.save)
 		await (try await library.createBudget(Self.household, saveAs: file)).close()
 		try FileManager.default.removeItem(at: file)
-		await #expect(throws: DocumentError.io("Household.veritas can't be found, so it wasn't moved to the Trash.")) {
+		await #expect(throws: DocumentError.io("We can't find Household.veritas, so we didn't move it to the Trash. If it's on a drive that isn't connected, connect it and try again.")) {
 			try await library.trashBudget(document: file)
 		}
 		#expect(library.workingCopies.all().count == 1)
@@ -867,6 +939,10 @@ final class ManualSaveClock: Sendable {
 	}
 }
 
+private final class Leftovers: @unchecked Sendable {
+	@Guarded var workingCopies: [Int] = []
+}
+
 @MainActor
 private final class Cancelling: DocumentPanels {
 	func saveLocation(suggesting fileName: String) async -> URL? { nil }
@@ -877,6 +953,17 @@ private final class Cancelling: DocumentPanels {
 }
 
 /// The system's files, with faults on cue around the swap.
+extension CoreBudgetLibrary {
+	/// For tests about the working copy and not this Mac's settings for it.
+	func removeFromThisMac(id: String) async throws {
+		try await removeFromThisMac(id: id, settings: InMemoryBudgetSettings())
+	}
+
+	func trashBudget(document: URL) async throws {
+		try await trashBudget(document: document, settings: InMemoryBudgetSettings())
+	}
+}
+
 final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	private let system = SystemDocumentFiles()
 	private let lock = NSLock()
@@ -951,7 +1038,15 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	func startAccessing(_ url: URL) -> Bool { system.startAccessing(url) }
 	func stopAccessing(_ url: URL) { system.stopAccessing(url) }
 	func exists(_ url: URL) -> Bool { system.exists(url) }
-	func isInTrash(_ url: URL) -> Bool { inTrash || system.isInTrash(url) }
+	private var _beforeTrashCheck: (() -> Void)?
+	var beforeTrashCheck: (() -> Void)? {
+		get { lock.withLock { _beforeTrashCheck } }
+		set { lock.withLock { _beforeTrashCheck = newValue } }
+	}
+	func isInTrash(_ url: URL) -> Bool {
+		beforeTrashCheck?()
+		return inTrash || system.isInTrash(url)
+	}
 	func requestDownload(_ url: URL) -> Bool { downloading }
 	/// Bytes to hand an open instead of the file's: the file as it was a moment ago.
 	var servedCopy: Data? {
@@ -1057,6 +1152,7 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	var resolvedCloudVersions: Int { lock.withLock { _resolvedCloudVersions } }
 
 	func documents(in folder: URL) -> [URL] { system.documents(in: folder) }
+	func isDownloaded(_ url: URL) -> Bool { !downloading && system.isDownloaded(url) }
 	func isUbiquitous(_ url: URL) -> Bool { !cloudVersions.isEmpty || system.isUbiquitous(url) }
 	func unresolvedConflictVersions(of url: URL) -> [URL] { cloudVersions }
 	func markConflictVersionResolved(_ version: URL, of url: URL) {

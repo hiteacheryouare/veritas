@@ -155,14 +155,16 @@ private struct PaletteRow: View {
 	private var symbol: String? {
 		switch item.target {
 		case .go(.screen(let screen)): screen.symbol
+		case .go(.account) where item.isCard: Screen.wallet.symbol
 		case .go(.account), .go(.combined): Screen.accounts.symbol
+		case .card, .cardAction, .perform(.addCard): Screen.wallet.symbol
 		case .go(.goal): Screen.goals.symbol
 		case .go(.report): Screen.reports.symbol
 		case .perform(.addTransaction): "plus"
 		case .perform(.moveMoney): "arrow.left.arrow.right"
-		case .perform(.newBill): "calendar.badge.plus"
+		case .perform(.newBill), .perform(.newPaycheck): "calendar.badge.plus"
+		case .perform(.newScheduledTransaction): Screen.automations.symbol
 		case .perform(.manageTags): "tag"
-		case .perform(.askMoNee): "text.bubble"
 		case .perform(.connectAIApp): "app.connected.to.app.below.fill"
 		case .perform(.copySnapshot): "doc.on.doc"
 		case .perform(.pasteAIReply): "doc.on.clipboard"

@@ -1,11 +1,14 @@
 import Foundation
+import VeritasCore
 
 public enum PaletteCommand: String, CaseIterable, Sendable {
 	case addTransaction
 	case moveMoney
+	case addCard
 	case newBill
+	case newPaycheck
+	case newScheduledTransaction
 	case manageTags
-	case askMoNee
 	case connectAIApp
 	case copySnapshot
 	case pasteAIReply
@@ -27,9 +30,11 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		switch self {
 		case .addTransaction: "Add Transaction"
 		case .moveMoney: "Move Money"
+		case .addCard: WalletWords.addCard
 		case .newBill: "New Bill"
+		case .newPaycheck: "New Paycheck"
+		case .newScheduledTransaction: "New Scheduled Transaction"
 		case .manageTags: "Manage Tags"
-		case .askMoNee: "Ask Mo Nee"
 		case .connectAIApp: "Connect an AI App"
 		case .copySnapshot: "Copy a Snapshot for an AI App"
 		case .pasteAIReply: "Paste an AI Reply"
@@ -54,6 +59,9 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 	public var keywords: [String] {
 		switch self {
 		case .moveMoney: ["Transfer"]
+		case .addCard: [CardKind.gift, .transit, .credit, .debit].map(WalletWords.kind)
+		case .newPaycheck: ["New Income"]
+		case .newScheduledTransaction: ["Schedule a Payment", "One-Time Payment"]
 		case .connectAIApp: ["MCP"]
 		case .copySnapshot: ["Copy snapshot for AI", "Share with an AI", "Export for AI"]
 		case .pasteAIReply: ["Paste a reply"]
@@ -86,6 +94,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 public struct PaletteItem: Hashable, Identifiable, Sendable {
 	public enum Target: Hashable, Sendable {
 		case go(Destination)
+		case card(id: String)
+		case cardAction(id: String, CardMoneyModel.Action)
 		case perform(PaletteCommand)
 	}
 
@@ -93,6 +103,10 @@ public struct PaletteItem: Hashable, Identifiable, Sendable {
 	public let detail: String?
 	public let target: Target
 	public var keywords: [String] = []
+	/// An account that's a gift or transit card, which has the Wallet's symbol.
+	public var isCard = false
+	/// The title it's listed under, which finds it as well as its own.
+	var under: String?
 
 	public var id: Target { target }
 }
@@ -101,7 +115,7 @@ public struct PaletteItem: Hashable, Identifiable, Sendable {
 public struct PaletteIndex: Sendable {
 	public let items: [PaletteItem]
 
-	public init(accounts: [SidebarAccount], format: MoneyFormat) {
+	public init(accounts: [SidebarAccount], cards: [WalletCard] = [], format: MoneyFormat, canEdit: Bool = true) {
 		let commands = PaletteCommand.allCases.map {
 			PaletteItem(title: $0.title, detail: $0 == .addTransaction ? "⌘N" : nil, target: .perform($0), keywords: $0.keywords)
 		}
@@ -113,10 +127,28 @@ public struct PaletteIndex: Sendable {
 		let registers = CombinedRegister.allCases.map {
 			PaletteItem(title: $0.title, detail: nil, target: .go(.combined($0)))
 		}
-		let accountItems = accounts.map {
-			PaletteItem(title: $0.name, detail: format.amount($0.balance), target: .go(.account(id: $0.id)))
+		let named = Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+		// A card that goes by its account's name is found on the account's own item.
+		let (own, shared) = cards.reduce(into: (own: [WalletCard](), shared: [WalletCard]())) { split, card in
+			if let account = card.account, named[account.id] == card.name { split.shared.append(card) } else { split.own.append(card) }
 		}
-		items = everyday + screens + registers + accountItems + budgetFile
+		func withAction(_ item: PaletteItem, _ card: WalletCard?) -> [PaletteItem] {
+			guard canEdit, let card, let action = card.mainAction else { return [item] }
+			let title = action.menuTitle(for: card.kind).replacing("…", with: "")
+			return [item, PaletteItem(title: title, detail: card.name, target: .cardAction(id: card.id, action), keywords: item.keywords, under: item.title)]
+		}
+		let accountItems = accounts.flatMap { account in
+			let faces = shared.filter { $0.account?.id == account.id }
+			return withAction(PaletteItem(
+				title: account.name, detail: format.amount(account.balance), target: .go(.account(id: account.id)),
+				keywords: faces.map { WalletWords.kind($0.kind) },
+				isCard: cards.contains { $0.account?.id == account.id && ($0.kind == .gift || $0.kind == .transit) }
+			), faces.first)
+		}
+		let cardItems = own.flatMap {
+			withAction(PaletteItem(title: $0.name, detail: WalletWords.kindTitle($0.kind), target: .card(id: $0.id), keywords: [WalletWords.kind($0.kind)]), $0)
+		}
+		items = everyday + screens + registers + accountItems + cardItems + budgetFile
 	}
 
 	/// Title prefix first, then the start of any word, then anywhere in the title,
@@ -132,12 +164,16 @@ public struct PaletteIndex: Sendable {
 	}
 
 	private static func rank(of needle: String, in item: PaletteItem) -> Int? {
-		let haystack = fold(item.title)
+		[item.title, item.under].compactMap(\.self).compactMap { rank(of: needle, titled: $0, keywords: item.keywords) }.min()
+	}
+
+	private static func rank(of needle: String, titled title: String, keywords: [String]) -> Int? {
+		let haystack = fold(title)
 		if haystack.hasPrefix(needle) { return 0 }
 		if words(haystack).contains(where: { $0.hasPrefix(needle) }) { return 1 }
 		if haystack.contains(needle) { return 2 }
 		if everyWordStartsAWord(of: needle, in: haystack) { return 3 }
-		if item.keywords.contains(where: { everyWordStartsAWord(of: needle, in: fold($0)) }) { return 4 }
+		if keywords.contains(where: { everyWordStartsAWord(of: needle, in: fold($0)) }) { return 4 }
 		return nil
 	}
 

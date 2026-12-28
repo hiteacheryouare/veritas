@@ -7,11 +7,12 @@ import VeritasKit
 @MainActor
 struct OnboardingBackupStepTests {
 	let library = OnboardingLibrary()
+	let folder = TestFolder("onboarding")
 	let settings = InMemoryBudgetSettings()
 	let defaults = UserDefaults(suiteName: "veritas-onboarding-backups-\(UUID().uuidString)")!
 
 	private func flow(settings: InMemoryBudgetSettings? = nil) async throws -> OnboardingFlow {
-		let workspace = WorkspaceModel(library: library, localSettings: settings ?? self.settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults))
+		let workspace = WorkspaceModel(library: library, localSettings: settings ?? self.settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults), panels: folder.panels)
 		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		await flow.loadCurrencies()
@@ -30,7 +31,7 @@ struct OnboardingBackupStepTests {
 		let fresh = try await flow()
 		#expect(fresh.path == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes, .backups, .assign])
 		fresh.choose(source: .actual)
-		#expect(fresh.path == [.hello, .source, .importFile, .backups, .ready])
+		#expect(fresh.path == [.hello, .source, .importFile, .experience, .backups, .ready])
 	}
 
 	@Test func theStepIsLeftOutWhenTheMacAlreadyHasAFolder() async throws {

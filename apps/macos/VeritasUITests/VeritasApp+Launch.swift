@@ -52,6 +52,16 @@ extension XCUIApplication {
 		return choice
 	}
 
+	/// Picks how to start on the first screen, then continues.
+	func startBudget(from tile: String, file: StaticString = #filePath, line: UInt = #line) {
+		let choice = buttons[tile]
+		XCTAssertTrue(choice.waitForExistence(timeout: 10), tile, file: file, line: line)
+		choice.click()
+		let next = buttons["importFrom.continue"]
+		XCTAssertTrue(next.waitForEnabled(), "Continue goes on with \(tile)", file: file, line: line)
+		next.click()
+	}
+
 	/// Walks New Budget's conversation, which opens on the experience question,
 	/// with the quickest answers, to the Budget screen.
 	/// `account` renames the first account row; the rest of the answers are the defaults.
@@ -119,14 +129,22 @@ extension XCUIApplication {
 		return words.isEmpty ? element.title : words.joined(separator: " ")
 	}
 
-	/// A tile under Reports' cards. The tiles are a lazy grid below the fold,
-	/// so a tile is built, and found, only once the page scrolls to it.
-	func reportTile(_ report: String) -> XCUIElement {
-		buttons["reportTile.\(report)"].reveal(in: screen("dashboard"))
+	/// A row under Reports' cards: `netProfit`, `standard:cashFlow`, or `custom:` and the report's id.
+	func reportRow(_ report: String) -> XCUIElement {
+		buttons["reportRow.\(report)"].reveal(in: screen("dashboard"))
+	}
+
+	/// One of the items in a report row's ⋯ menu.
+	func chooseFromReportRow(_ report: String, _ item: String) {
+		reportRow(report)
+		menuButtons["reportRow.\(report).more"].click()
+		let choice = menuItems[item]
+		XCTAssertTrue(choice.waitForExistence(timeout: 5), item)
+		choice.click()
 	}
 
 	/// The toolbar's segments between pages that share one sidebar item:
-	/// Bills and Rules, Forecast and What-ifs.
+	/// Bills and Rules, Forecast and What-ifs, and Reports' tabs.
 	func switchPage(to title: String) {
 		let switcher = descendants(matching: .any)["toolbar.pages"]
 		XCTAssertTrue(switcher.waitForExistence(timeout: 5), "the page switcher")

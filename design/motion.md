@@ -37,7 +37,6 @@ Also found:
 - New budget setup switches steps with a plain `switch`, and the sheet's height jumps between steps.
 - Notice banners, the read-only banner and the reconcile bar insert at full height and push the page down in one frame.
 - The tour's coach mark shows unanchored after 600 ms if its target is late, then jumps without animation when the target appears, because the placement change isn't keyed to `tour.current`.
-- A new question in the Mo Nee panel pops in. (The streamed answer correctly grows without animation.)
 - `ScreenState`'s delayed spinner flips opacity from 0 to 1 with no fade.
 
 ## Feel
@@ -65,7 +64,7 @@ Values for option B. All live in `VeritasDesign/Motion.swift` and mirror `design
 | `overlay` | 300 ms | 300 ms | A takeover dialog's backdrop darkening and blurring and its card arriving. With Reduce Motion a 150 ms fade |
 | `instant` | 90 ms | 90 ms | Hover tint, press, focus ring |
 | `fast` | 150 ms | 90 ms | Selection, drain bar, value cross-fade, spinner fade (unchanged) |
-| `sheet` | 220 ms | 150 ms | Banners and bars arriving, Mo Nee bubbles, the empty state's words and buttons, coach mark fade (unchanged). A sheet's steps use `fast` in and `leave` out, not `sheet` |
+| `sheet` | 220 ms | 150 ms | Banners and bars arriving, the first screen's words and tiles, coach mark fade (unchanged). A sheet's steps use `fast` in and `leave` out, not `sheet` |
 | `page` | 200 ms, starting 60 ms in | 100 ms | Screen to screen (see Navigation) |
 | `story` | 480 ms | 480 ms | Wrapped spread turn |
 | `stage` | 700 ms cap | none | Wrapped first-view entrance, total budget for all its parts |
@@ -101,7 +100,7 @@ The first press of a command animates. A repeat that arrives within 150 ms of th
 
 The transition depends on how the user got there, not on the destination. `WorkspaceModel.go(to:arrival:)` takes an arrival, `.peer` (the default) or `.drill`, so the page container can pick.
 
-### Peer screens (sidebar, ⌘1 to ⌘6, ⌘K)
+### Peer screens (sidebar, ⌘1 to ⌘8, ⌘K)
 
 | | **A. Ready-gated fade-through (chosen)** | B. Ready-gated instant swap | C. Directional slide |
 |---|---|---|---|
@@ -154,6 +153,15 @@ A Budgeted amount takes the field surface and an edge while the pointer is over 
 
 Goal reached, the closing run over `duration-goal-reached` (`GoalClosingRun`): a bright point with a fading tail runs the ring from where it was to the top in 0.32 s (ease-out), the ring swells by 3 pt (scaled to the ring) and back over 0.3 s, one ripple in the tone's ink spreads 16 pt and fades over 0.65 s, and the check draws itself as one stroke over 0.3 s. Everything happens on the ring; there is no confetti. Paid off: the burst from the register header and a check beside the sidebar row that fades out after 3 s over `sheet`. Each plays once per event, never when a screen opens already in that state. Reduce Motion: no pieces, no run; the ring is closed and the check and words simply appear.
 
+### Wallet
+
+- **Opening a card with its own register** is the card morph (`morph`): the art travels from the grid to the header and the strip fades out over the first half as the header's figure fades in. From the sidebar or ⌘K there is no card to start from, so it is the short push. A credit or debit card opens an account's page, which has no large card to land on, so it is always the short push.
+- **Hover** rises 2 pt with `settle`; pressing returns it with `press`. The ⋯ fades in over `instant`. Moving along a row of cards never queues: each one starts from where it is.
+- **Reorder, Put Away and Bring Back** move faces with `settle`. A card on its way to a closed Used up lane shrinks to nothing at the lane's title.
+- **Changing a design** cross-fades the preview over `fast`, art and strip together. The strip's words don't move.
+- **Reaching zero, the lamp:** the card's other form is drawn over it behind a mask, a soft band about a quarter of the card wide, leaning 10°, that crosses from left to right once over `duration-goal-reached` with an ease in and out. Both pictures come from the cache before it starts, and if the other form isn't ready within 500 ms the pass is skipped and the notice comes on its own. It crosses the art and not the strip. It is gone when the second is up. The notice folds in as the band leaves the card.
+- **Holding the lamp:** the same two pictures and a round soft mask, 0.32 of the card's width in radius with the last third of that fading out. It opens from nothing over `settle` once the press has lasted 300 ms, follows the pointer with no lag, and closes over `fast` on release. From Space or the menu it opens from the card's middle until it covers the card, over `sheet`. The other form is asked for the moment the press starts, so it is there by 300 ms; if it isn't, the pool opens when it is. Nothing pulses or drifts while it is held. These two masks are the only soft edges in the Wallet's motion.
+
 ### Seasonal layers
 
 The layers in `system.md` §9 are the only ambient motion in the app.
@@ -173,18 +181,6 @@ Popovers are AppKit's, and Veritas doesn't animate them. Inside a takeover dialo
 - Step changes (new budget setup, import) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The card's height is never animated: a taller step takes its height at once, and a shorter one takes it once, when the old step has finished fading out (`leave`), so Continue never slides under a quick second click.
 - A dialog that loads (Drilldown, Budget check) opens at its final minimum size with the spinner centered inside, so its height never jumps.
 
-### Inspector (Mo Nee)
-
-The inspector column's slide is the system's, and so is the sidebar's. When Veritas hides the sidebar to make room for Ask, or brings it back, the change goes through `Motion.performInAppKit(.settle)`. AppKit needs that change animated, or it makes room for the sidebar by widening the window, so with Reduce Motion it runs in no time rather than without animation.
-
-Inside the inspector:
-
-- A new question bubble enters from below: fade and 8 pt rise over `sheet`.
-- An example question tapped from the empty state morphs into the question bubble (`settle`). This is the one matched-geometry moment in the panel.
-- The streamed answer grows in place with no animation, and scrolling follows without animation, as it does now.
-- The typing dots loop (see Loops).
-- The question field takes focus after the inspector finishes opening, not during.
-
 ### Notices and bars
 
 Notices, the find bar and the reconcile bar fold in, adapted from ArenaSwap's notice reveal. Height grows with `settle` while the content stays hidden; the content fades in over the second half. Leaving reverses it with `exit`, content first.
@@ -193,16 +189,16 @@ Notices, the find bar and the reconcile bar fold in, adapted from ArenaSwap's no
 
 Only the logo shows while a launch reopens the last budget, then it hands off to the window.
 
-- **Every window:** a window that opens later, from File › New Window, gets the logo too, and shows nothing at all until the reopen has been tried, so the empty state never flashes before the last budget has loaded.
-- **Every launch:** the horizontal lockup, about 70% of the window's width on the brand gradient, fades up as it grows its last 4% over `launch`, then holds.
+- **Every window:** a window that opens later, from File › New Window, gets the logo too, and shows nothing at all until the reopen has been tried, so the first screen never flashes before the last budget has loaded.
+- **Every launch:** the horizontal lockup, about 70% of the window's width on the person's accent, fades up as it grows its last 4% over `launch`, then holds. The background runs from the accent's `fill`, a custom color included, down to the same color at half its lightness, with the lockup in its `on-fill`. For Amethyst that is the brand gradient. The accent is read before the first frame, so the color never changes on screen.
 - **The first launch on a Mac:** the same lockup draws on over `launchDrawOn`. The outer ring and inner ring draw as strokes, the $ draws its outline and then fills, and the wordmark wipes in letter by letter from the V, under one edge that sweeps across the letters on the eased curve, so the wipe never speeds up again at a letter. The letters are the traced wordmark's own outlines, never set in a font. A flag in UserDefaults records that it has played.
-- **Handoff:** it waits for both the animation and the reopen, so the empty state never flashes while a budget opens; if the open takes longer, the logo holds still. Then the logo shrinks and moves onto the lockup the window shows next, with `morph`, landing on its measured frame:
+- **Handoff:** it waits for both the animation and the reopen, so the first screen never flashes while a budget opens; if the open takes longer, the logo holds still. Then the logo shrinks and moves onto the lockup the window shows next, with `morph`, landing on its measured frame:
   - When a budget opens, it lands on the sidebar's lockup above the budget's name, turning from white to the accent as the budget fades in around it.
-  - With no budget to open, it lands on the empty state's lockup on the same gradient, then the words and buttons rise in with `sheet`.
+  - With no budget to open, it lands on the first screen's lockup at the top of the left pane (`layouts.md` §19), turning from white to the accent as the gradient fades to the window behind it, the same way it does into a sidebar. The question, tiles and preview then fade in with `sheet`.
   - The full coin is never drawn under 33 px. Over the last stretch of the move the sidebar lockup's own art (small coin) cross-fades in, finishing as the full coin reaches 33 px, so the landing and the still lockup match.
   - The logo is released when the budget's phase leaves working, not when maintenance or a due backup finishes. The skip listener only takes clicks and keys in the splash's own window and is removed when the splash ends.
   - With nothing measured to land on, such as a collapsed sidebar, it grows slightly and fades.
-  - The open budget's window is built only once the clock has run, while the logo holds still, so building it never costs the clock frames. The move starts a frame later, once the window has drawn, and the logo goes only once the spring has settled on its landing.
+  - The open budget's window is built only once the clock has run, while the logo holds still, so building it never costs the clock frames. The logo is one view for the whole launch, whatever the window shows under it. The move starts once the lockup it lands on has stopped moving and frames come on time again, about a second at most, and the logo goes only once the spring has settled on its landing.
 - **Skip:** any click or key press goes straight to the window, with no handoff. Command-key shortcuts still reach the app. If the budget is still opening, the logo holds until it has.
 - The two clocks run at an even pace and each part eases on its own stretch (`LaunchClock`), like Wrapped's staged entrance. They are the only `.linear` curves.
 - UI tests skip it unless they pass `-VeritasLaunchSplash YES`, which gives the draw-on, or every launch's logo with `-VeritasLaunchSeen YES` as well.
@@ -236,15 +232,42 @@ In the multi-month budget, ⌘← and ⌘→ shift the whole range by one month.
 
 Ryan chose A, but the nudge can't be built: the month title is the window's `navigationTitle`, which AppKit draws, so SwiftUI can't move it. What ships is B. On a budget with more than 20 envelopes, only To Budget cross-fades and the rows' figures change at once, by the 20-row rule in Performance. The cross-fade is applied to the figures only, not to the whole stack, which removes the competing animations of choppy spot 4.
 
+### The budget's stuck header
+
+Quick on purpose: it answers a scroll. The hairline and label color change over `fast`. The Envelope label fades out over `instant` as the To Budget figure drops in 4 pt with `press`. Leaving, the figure fades over `leave` and the label is back at once. The bar's height never changes, nothing tracks the scroll position, and a reversal retargets the running spring. Reduce Motion: at once.
+
+### The bill calendar
+
+A month change cross-fades the whole grid in place over `fast`, as one change and not forty-two, so the 20-row rule doesn't apply. Days never slide. Selecting a day moves the ring at once and cross-fades the cards under it over `fast`. Marking a bill paid fades its glyph in over `fast`. Reduce Motion: at once.
+
+### Details and collapsed lanes
+
+Open with `settle`, content fading in over the second half; close with `exit`, content first. The control that was clicked stays where it is on screen. More than 20 rows open at once. Reduce Motion: at once.
+
+### Suggestions
+
+An approved or dismissed card folds away with `exit` and the ones below move up with `settle`. Focus lands on the next card before the fold starts. A card that turns stale while on screen changes to its toned form over `fast`. Reduce Motion: at once.
+
+### The critical takeover
+
+Cross-fades over the window with `overlay`, with no rise and no blur. It covers an open dialog too. Reduce Motion: the same over `fast`.
+
+### Gallery and editor previews
+
+A preview holds its size and fades in over `fast` when its figures arrive. In the editor the old preview stays until the new one is ready, then cross-fades over `fast`. Lines and bars never draw themselves on. Reduce Motion: at once.
+
+### The lesson
+
+A choice plays its consequence within `story`: changed rows take `accent.soft` over `fast`, their figures cross-fade and bars ease with them, then To Budget cross-fades. Picking another choice puts the start back and plays the new one, without waiting for the first to end. Reduce Motion: the end state at once.
+
 ## Continuity moments worth having
 
 Ranked by how much orientation they buy. Each uses `matchedGeometryEffect` inside one screen's own container. The page container itself never morphs.
 
 1. **Dashboard card into its detail page**, and back into its slot. The biggest win: today it's a hard cut and the grid forgets where you were.
-2. **Goal card into the goal's detail**, if goal detail becomes a page. (Close Goal stays a sheet.)
+2. **Goal card into the goal's detail**, if goal detail becomes a page. (Closing a goal stays a takeover, `layouts.md` §14.)
 3. **Coach mark and ring between anchors** on the same screen.
-4. **Mo Nee example question into the question bubble.**
-5. **Wrapped contents line into its spread's headline** (see `wrapped-editorial.md`). Optional.
+4. **Wrapped contents line into its spread's headline** (see `wrapped-editorial.md`). Optional.
 
 Things that should not morph: takeover dialogs (they arrive from the scrim, not from a control), register rows (`NSTableView`), Sankey nodes and links (a flow that morphs looks like money moving between categories), and anything in the budget grid.
 
@@ -296,7 +319,7 @@ The register (`NSTableView`) is separate. A single row the user adds or deletes 
 - An amount field's text while typing, and its expression preview.
 - The figures in a row being edited, until Return or Tab commits.
 - The register: scrolling, paging in, sorting, filtering, searching.
-- Anything during live resize: the window, the sidebar divider, the inspector divider.
+- Anything during live resize: the window, the sidebar divider.
 - The balance graph's hover readout and crosshair. They track the pointer one to one.
 - A dragged card while the pointer is down.
 - Charts on first appearance outside Wrapped. A chart that draws itself in on every visit gets old by the third visit.
@@ -307,7 +330,6 @@ The register (`NSTableView`) is separate. A single row the user adds or deletes 
 
 | Loop | Where | Reduce Motion |
 |---|---|---|
-| Typing dots | Ask, while an answer is coming | Held still |
 | Loading line | Under a spinner after `delay-loading-line` | The line swaps at once instead of cross-fading |
 | Snow, leaves | Sidebar header, Wrapped (seasonal) | None; a still layer |
 
@@ -335,15 +357,12 @@ Per item, under B:
 | Sheet step change | Cross-fade in place, height not animated | Swaps at once, height changes in one frame |
 | Banner and bar fold | Height and staged fade | Fade over `fast`, height changes in one frame |
 | Coach mark between anchors | `settle` move | Fade out, fade in at the new anchor |
-| Mo Nee question bubble | Fade and 8 pt rise | Fade over `fast` |
-| Typing dots | Pulse | Held still (as now) |
 | Launch logo | Draw-on or fade-up, then a `morph` handoff | The still lockup fades in over `fast` and fades out over `fast`, with no move or scale |
 | Month change | Figures cross-fade | Instant |
 | Value change on commit | Cross-fade `fast` | Instant |
 | Drain bar | Width over `fast` | Instant |
 | List insert, delete | Height and fade | Fade over `fast`, height in one frame |
 | Reorder, drop, collapse | `settle` | Instant |
-| Sidebar hidden or shown for Ask | `settle`, through `Motion.performInAppKit` | Instant, as a zero-length animation, never none |
 | Dashboard drag release | `settle` into slot | Instant |
 | Spinner appear | `fast` fade after 250 ms | Instant after 250 ms |
 | Content after loading | `fast` fade | Instant |
@@ -353,6 +372,9 @@ Per item, under B:
 | Takeover dialog | Scrim, blur and 8 pt rise over `overlay` | 150 ms fade, no rise |
 | Notice | Fold with `settle` | Fade over `fast`, height in one frame |
 | Celebration burst | `duration-confetti` | Nothing drawn |
+| Card hover | Rises 2 pt, shadow deepens | Shadow only, at once |
+| The lamp over a used-up card | One pass over `duration-goal-reached` | Nothing drawn; the notice fades in |
+| Holding the lamp | A pool of light that follows the pointer | The whole card cross-fades over `fast`, and back on release |
 | Seasonal layers | Snow, leaves, fireworks | Still layer or nothing |
 | Sidebar drag reorder | `settle` | Instant |
 
@@ -402,7 +424,6 @@ Screens never write a duration, a curve or a spring. They name a preset.
 | `.motion(_:value:)` | Animates changes to `value` with a named motion, honoring Reduce Motion |
 | `.motionTransition(_:)` | Inserts and removes the view with a `MotionTransition`. The transition carries its own animation, so no container animation is needed |
 | `Motion.perform(_:_:)` | Replaces `withAnimation`, takes a named motion |
-| `Motion.performInAppKit(_:_:)` | `perform` for a change AppKit animates itself, such as the split view's sidebar showing or hiding. Where `perform` would change it at once, this runs a zero-length animation, because AppKit makes room for a sidebar that shows without animation by widening the window |
 | `.valueChange(_:)` | A money figure's cross-fade. Never a digit roll |
 | `.shown(_:)` | Fades only the view's opacity, so nothing else changing alongside it animates |
 | `.holdsHeight(whileChanging:)` | Holds a sheet's height at the outgoing step's while the step fades out (`leave`), then drops it in one jump. A taller step is not held, and Reduce Motion skips the hold |
@@ -413,10 +434,10 @@ Screens never write a duration, a curve or a spring. They name a preset.
 
 ### Checks
 
-- **No hand-rolled timing.** A test in `VeritasDesignTests` scans `VeritasMacUI/Sources`, `VeritasKit` and the app target, and fails on `withAnimation`, `withTransaction`, `Transaction(animation:)`, a transaction's `.animation` set by hand, the `.animation(` modifier, phase and keyframe animators, Core Animation, `.spring(`, `.timingCurve(`, the ease curves, a linear animation, a system spring, `NSAnimationContext`, `.animator()`, `.transition(` (use `.motionTransition`) or a digit roll outside `VeritasDesign`. Only a `TimelineView`'s schedule argument, such as `.animation` in `TypingDots`, is exempt: it sets a redraw rate, not a timing, and the rest of the line is still scanned. The test fails if a source folder doesn't resolve or holds no Swift files. `TypingDots` is the one allowed loop and has its own Reduce Motion test.
+- **No hand-rolled timing.** A test in `VeritasDesignTests` scans `VeritasMacUI/Sources`, `VeritasKit` and the app target, and fails on `withAnimation`, `withTransaction`, `Transaction(animation:)`, a transaction's `.animation` set by hand, the `.animation(` modifier, phase and keyframe animators, Core Animation, `.spring(`, `.timingCurve(`, the ease curves, a linear animation, a system spring, `NSAnimationContext`, `.animator()`, `.transition(` (use `.motionTransition`) or a digit roll outside `VeritasDesign`. Only a `TimelineView`'s schedule argument is exempt: it sets a redraw rate, not a timing, and the rest of the line is still scanned. The test fails if a source folder doesn't resolve or holds no Swift files.
 - **Parity.** `TokenParityTests` checks every duration, curve and spring against `tokens.css`, as it does for `duration-fast` and `duration-sheet` today.
 - **Reduce Motion.** For every preset, the reduced form has no offset, scale or spring, and no duration above `fast`.
-- **Loops.** A test lists every looping view (`TypingDots`, the loading line, the seasonal layers) and proves each holds still under Reduce Motion and pauses when its window is inactive, the way ArenaSwap's Cypress test does.
+- **Loops.** A test lists every looping view (the loading line, the seasonal layers) and proves each holds still under Reduce Motion and pauses when its window is inactive, the way ArenaSwap's Cypress test does.
 - **Debug time scale.** In debug builds, a launch argument `-MotionTimeScale 5` slows every motion five times, so timings can be judged by eye. macOS has no system-wide slow-animation switch like the iOS Simulator's.
 
 ### Docs that mirror this one

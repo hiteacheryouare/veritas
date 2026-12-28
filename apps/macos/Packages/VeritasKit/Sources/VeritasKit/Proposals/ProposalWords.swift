@@ -6,19 +6,7 @@ public enum ProposalWords {
 		switch source {
 		case .paste: "Pasted"
 		case .file: "From a file"
-		case .otherApp: "From another AI app"
-		}
-	}
-
-	public static func op(_ op: String) -> String {
-		switch op {
-		case "budget.set": "Set budget"
-		case "budget.move": "Move budget"
-		case "goal.create": "Create goal"
-		case "goal.update": "Update goal"
-		case "transaction.categorize": "Change envelope"
-		case "rule.create": "Create rule"
-		default: op
+		case .otherApp: "From your AI app"
 		}
 	}
 
@@ -26,14 +14,17 @@ public enum ProposalWords {
 	public static func approved(_ op: String) -> String {
 		switch op {
 		case "budget.set": "Changed the budgeted amount"
-		case "budget.move": "Moved budget between envelopes"
-		case "goal.create": "Created the goal"
-		case "goal.update": "Updated the goal"
+		case "budget.move": "Moved budget"
+		case "goal.create": "Added the goal"
+		case "goal.update": "Changed the goal"
 		case "transaction.categorize": "Changed the envelope"
-		case "rule.create": "Created the rule"
-		default: "Approved the change"
+		case "rule.create": "Added the rule"
+		default: "Approved the suggestion"
 		}
 	}
+
+	public static let dismissed = "Dismissed the suggestion"
+	public static func dismissedAll(_ count: Int) -> String { "Dismissed \(count) suggestions" }
 
 	public static func state(_ state: ProposalChangeState) -> String? {
 		switch state {
@@ -41,10 +32,6 @@ public enum ProposalWords {
 		case .approved: "Approved"
 		case .rejected: "Dismissed"
 		}
-	}
-
-	public static func pending(_ count: UInt32) -> String {
-		count == 0 ? "All decided" : "\(count) waiting"
 	}
 
 	public static func month(_ month: Month) -> String {
@@ -58,6 +45,13 @@ public enum ProposalWords {
 		case .text(let text): text
 		}
 	}
+
+	/// Several items share the name; the picker under this settles which.
+	public static func asked(_ name: String) -> String {
+		"The AI app asked for \u{201C}\(name)\u{201D}, and this budget has more than one."
+	}
+
+	public static func choose(_ kind: ProposalRefKind) -> String { "Choose \(article(noun(kind)))" }
 
 	public static func noMatch(kind: ProposalRefKind, asked: String) -> String {
 		"We couldn't find \(article(noun(kind))) named \u{201C}\(asked)\u{201D}."
@@ -78,7 +72,7 @@ public enum ProposalWords {
 	}
 
 	public static func closest(_ names: [String]) -> String {
-		"Closest matches: " + names.joined(separator: ", ")
+		names.count == 1 ? "The closest name is \(names[0])." : "The closest names are \(names.formatted(.list(type: .and)))."
 	}
 
 	public static func received(_ summary: ProposalSummary) -> String? {

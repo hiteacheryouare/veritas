@@ -55,8 +55,8 @@ struct CardWordsTests {
 			content: .monteCarlo(successPercent: 85, startAge: 45, endAge: 90, simulations: 5_000, chart: [])
 		)
 		let caption = CardWords.caption(card) ?? ""
-		#expect(caption.hasPrefix("This is a projection, not a promise. It runs 5,000 simulated lifetimes"))
-		#expect(caption.hasSuffix("the money lasts to age 90. A simulation from the plan you set, not from your recorded transactions."))
+		#expect(caption.hasPrefix("The success rate is the share of 5,000 simulated lifetimes"))
+		#expect(caption.hasSuffix("the money lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise."))
 		#expect(card.title == "Monte Carlo analysis")
 	}
 
@@ -72,10 +72,10 @@ struct CardWordsTests {
 			id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config,
 			content: .monteCarlo(successPercent: 85, startAge: 60, endAge: 90, simulations: 5_000, chart: [])
 		)
-		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. A simulation from the plan you set, not from your recorded transactions. One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first.") == true)
+		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise.") == true)
 		config.monteCarlo?.lumpSums = []
 		let none = DashboardCard(id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config, content: card.content)
-		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. A simulation from the plan you set, not from your recorded transactions.") == true)
+		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise.") == true)
 	}
 
 	@Test func oneOffWithdrawalsAreNamedAndWarnedAboutAsActualsEditorDoes() {
@@ -106,11 +106,11 @@ struct CardWordsTests {
 	}
 
 	@Test func balanceForecastFootersFollowActualsWordsAndST1010() {
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 3, filtered: false) == "3 bill dates included")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 1, filtered: false) == "1 bill date included")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 2, filtered: true) == "2 bill dates included (filtered running total)")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: false) == "No bills due in this range")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: true) == "Filtered running total only, with no bills due in this range")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 3, filtered: false) == "3 scheduled dates included")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 1, filtered: false) == "1 scheduled date included")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 2, filtered: true) == "2 scheduled dates included (filtered running total)")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: false) == "Nothing scheduled in this range")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: true) == "Filtered running total only, with nothing scheduled in this range")
 		#expect(CardWords.forecastFooter(source: .trackingBudget, scheduled: 4, filtered: false) == "Budgeted income and expenses included")
 		#expect(CardWords.endingBalance == "Ending balance" && CardWords.lowestBalance == "Lowest balance")
 	}
@@ -139,14 +139,14 @@ struct CardWordsTests {
 	}
 
 	@Test func contributorWordsFollowActuals() {
-		#expect(CardWords.scheduleName("") == "Unnamed bill")
+		#expect(CardWords.scheduleName("") == "Unnamed")
 		#expect(CardWords.scheduleName("Rent") == "Rent")
-		#expect(CardWords.otherSchedules(1) == "1 other bill")
-		#expect(CardWords.otherSchedules(3) == "3 other bills")
-		#expect(CardWords.internalTransfers(1) == "1 internal transfer occurrence has no net effect.")
-		#expect(CardWords.internalTransfers(2) == "2 internal transfer occurrences have no net effect.")
-		#expect(CardWords.contributorsHeading == "What drives this forecast?")
-		#expect(CardWords.contributorsNote == "Upcoming bills follow this report's range and filters, and selecting one opens it. Bill dates already recorded are left out of bill changes, and transfers between included accounts cancel out.")
+		#expect(CardWords.otherSchedules(1) == "1 other")
+		#expect(CardWords.otherSchedules(3) == "3 others")
+		#expect(CardWords.internalTransfers(1) == "1 transfer date between the included accounts cancels out.")
+		#expect(CardWords.internalTransfers(2) == "2 transfer dates between the included accounts cancel out.")
+		#expect(CardWords.contributorsHeading == "What makes up this balance?")
+		#expect(CardWords.contributorsNote == "Bills, paychecks and scheduled transactions follow this report's range and filters, and clicking one opens it. A date that's already been entered counts once, under entered transactions, and transfers between the included accounts cancel out.")
 	}
 
 	@Test func theLineEditorWordsAreActuals() {
@@ -184,12 +184,68 @@ struct CardWordsTests {
 		#expect(CardWords.spending(filtered: true) == "Selected rows")
 	}
 
+	@Test func twoMonthsInDifferentYearsBothSayTheirYear() {
+		let format = MoneyFormat(currencySymbol: "")
+		let january = Month(year: 2027, month: 1), december = Month(year: 2026, month: 12), lastDecember = Month(year: 2025, month: 12)
+		for (compare, compareTo) in [(january, december), (december, lastDecember)] {
+			let lines = CardWords.spendingLines(mode: .singleMonth, compare: compare, compareTo: compareTo, today: "2027-01-10")
+			#expect(lines.month == ReportPeriod.monthYear(compare) && lines.comparison == ReportPeriod.monthYear(compareTo))
+			let words = CardWords.comparison(-8_400, mode: .singleMonth, compare: compare, compareTo: compareTo, averageFirst: nil, averageLast: nil, format: format, today: "2027-01-10")
+			#expect(words == "84.00 less than \(ReportPeriod.monthYear(compareTo))")
+		}
+		let november = Month(year: 2026, month: 11)
+		#expect(CardWords.spendingLines(mode: .singleMonth, compare: december, compareTo: november, today: "2026-12-26") == ("December", "November"))
+		#expect(CardWords.spendingLines(mode: .singleMonth, compare: december, compareTo: november, today: "2027-01-10") == ("December 2026", "November 2026"), "both in a year that's over")
+		#expect(CardWords.spendingLines(mode: .budget, compare: december, compareTo: november, today: "2027-01-10").month == "December 2026")
+	}
+
+	@Test func anAverageLineSaysHowManyMonthsItAverages() {
+		let december = Month(year: 2026, month: 12)
+		func line(from first: Month?, to last: Month?) -> String {
+			CardWords.spendingLines(mode: .average, compare: december, compareTo: december, averageFirst: first, averageLast: last, today: "2026-12-26").comparison
+		}
+		#expect(line(from: Month(year: 2026, month: 9), to: Month(year: 2026, month: 11)) == "3-month average")
+		#expect(line(from: Month(year: 2025, month: 11), to: Month(year: 2026, month: 1)) == "3-month average")
+		#expect(line(from: Month(year: 2026, month: 11), to: Month(year: 2026, month: 11)) == "1-month average")
+		#expect(line(from: nil, to: nil) == "Average")
+	}
+
+	@Test func whatLoansOweIsComparedWithTheDayBeforeTheCardStarts() {
+		let format = MoneyFormat(currencySymbol: "")
+		func words(_ change: Int64, _ first: String) -> String { ReportCardWords.owedChange(change, before: first, format: format, today: "2026-12-26") }
+		#expect(words(0, "2026-11-01") == "No change since \(ReportCardWords.dates("2026-10-31", "2026-10-31", today: "2026-12-26"))")
+		#expect(words(12_300, "2026-11-01").hasPrefix("+123.00 since "))
+		#expect(words(12_300, "2026-01-01").contains("2025"), "the day before is last year's")
+		#expect(!words(12_300, "2026-11-01").contains("2026"))
+	}
+
+	@Test func aNetWorthCardSaysTodayOnlyWhenItReachesToday() {
+		func caption(_ interval: NetWorthCardInterval, through end: String) -> String? {
+			CardWords.caption(DashboardCard(
+				id: "w", kind: .netWorth, rawKind: "net-worth-card", x: 0, y: 0, width: 4, height: 2, config: .empty,
+				content: .netWorth(range: WidgetRange(start: "2025-01", end: end, mode: "static"), interval: interval, points: [], netWorth: 0, change: 0, lowest: nil, highest: nil, hasNegative: false, accounts: [], series: [])
+			))
+		}
+		for interval in [NetWorthCardInterval.daily, .weekly] {
+			#expect(caption(interval, through: "2025-06")?.hasSuffix("as of the end of June 2025.") == true)
+			#expect(caption(interval, through: "2099-01")?.hasSuffix("as of today.") == true)
+		}
+		#expect(caption(.monthly, through: "2025-06")?.hasSuffix("as of the end of June 2025.") == true)
+	}
+
+	@Test func datesInAnotherYearSayTheYear() {
+		let january = "2027-01-10"
+		#expect(ReportCardWords.dates("2026-12-01", "2026-12-10", today: january).contains("2026"))
+		#expect(ReportCardWords.dates("2026-12-10", "2026-12-10", today: january).contains("2026"))
+		#expect(!ReportCardWords.dates("2027-01-01", "2027-01-10", today: january).contains("2027"))
+	}
+
 	@Test func theSpendingComparisonSaysMoreLessOrSame() {
 		// Fred on M8 (ST-10.10): a size, more or less, and what it is compared with.
 		let format = MoneyFormat(currencySymbol: "")
 		let october = Month(year: 2026, month: 10)
 		func line(_ difference: Int64, _ mode: SpendingCardMode) -> String {
-			CardWords.comparison(difference, mode: mode, compareTo: october, averageFirst: Month(year: 2026, month: 8), averageLast: october, format: format)
+			CardWords.comparison(difference, mode: mode, compare: Month(year: 2026, month: 11), compareTo: october, averageFirst: Month(year: 2026, month: 8), averageLast: october, format: format, today: "2026-11-18")
 		}
 		#expect(line(150_000 - 438_784, .singleMonth) == "2,887.84 less than October")
 		#expect(line(12_500, .singleMonth) == "125.00 more than October")

@@ -58,20 +58,6 @@ struct TokenBehaviorTests {
 		}
 	}
 
-	/// A change AppKit animates still reaches it animated with Reduce Motion on,
-	/// in no time where the motion would happen at once.
-	@Test func aChangeAppKitAnimatesIsAlwaysAnimated() {
-		for motion in Motion.all {
-			#expect(Motion.appKitAnimation(motion, reduceMotion: false) == motion.animation(reduceMotion: false), "\(motion.name)")
-			let reduced = Motion.appKitAnimation(motion, reduceMotion: true)
-			if motion.reduced == nil {
-				#expect(reduced == .linear(duration: 0), "\(motion.name) happens in no time")
-			} else {
-				#expect(reduced == motion.animation(reduceMotion: true), "\(motion.name) keeps its fade")
-			}
-		}
-	}
-
 	@Test func reduceMotionDropsEveryOffsetAndKeepsAFade() {
 		for transition in MotionTransition.all {
 			let reduced = transition.resolved(reduceMotion: true)

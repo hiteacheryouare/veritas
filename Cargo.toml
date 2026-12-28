@@ -2,6 +2,7 @@
 members = [
 	"crates/veritas-domain",
 	"crates/veritas-store",
+	"crates/veritas-vault",
 	"crates/veritas-actual",
 	"crates/veritas-providers",
 	"crates/veritas-engine",
@@ -27,6 +28,11 @@ publish = false
 # Dependency versions live here so every crate agrees, which UniFFI requires
 # between veritas-ffi and the bindings generator. Only Appendix B entries.
 [workspace.dependencies]
+# D94: Ryan approved argon2, chacha20poly1305 and zeroize for a gift or transit
+# card's number and PIN.
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "getrandom", "zeroize"] }
+zeroize = { version = "1.9.1", default-features = false, features = ["alloc"] }
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 # D86: Ryan approved it for bank and app CSV import and export.
@@ -59,3 +65,10 @@ unreachable = "deny"
 strip = "symbols"
 lto = "thin"
 codegen-units = 1
+
+# Unoptimized, one password check takes many seconds and every vault test waits.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

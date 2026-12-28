@@ -128,4 +128,4 @@ Nothing. Reasons: hiding would make a day-one user think a category is missing, 
 
 1. The new-budget setup offers to create off-budget 401(k) and HSA accounts for the ones the user checks (D56).
 2. No Emergency Fund category; the set ships as proposed (D54). A user can add one as a `savings` category.
-3. Withholding categories are normal envelopes. Suggestions (R-FC-3) propose the usual withholding, and Veritas never budgets them on its own (D57).
+3. Withholding categories are normal envelopes. Assign withholding (to-budget.md TB-12) offers to budget them when a gross paycheck is added, and Veritas never budgets them on its own (D57). The forecast suggestions that also proposed it are retired (D93, forecasting.md FC-5).

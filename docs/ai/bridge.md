@@ -47,4 +47,4 @@ The old group folder is not migrated. Pre-alpha: people turn the bridge on again
 
 The build phase signs the helper with its own entitlements, the hardened runtime and the identifier `app.veritas.Veritas.mcp`, before Xcode signs the app. Its sandbox container is therefore `~/Library/Containers/app.veritas.Veritas.mcp`, separate from the app's. It has no `inherit` entitlement: an AI app, not Veritas, starts it. Xcode's script sandbox is off for the app target only, because `codesign` writes a temporary file beside the binary it signs.
 
-The app has `com.apple.security.cs.disable-library-validation`. The hardened runtime's library validation loads only code signed with the app's own Team ID, and an ad-hoc build has none, so without it `PlugIns/VeritasAI.bundle` fails to load ("mapping process and mapped file (non-platform) have different Team IDs") and Apple Intelligence reads as unavailable. The entitlements test checks that an ad-hoc, hardened app target keeps it.
+The app loads no code but its own and the system's, so it keeps library validation on.

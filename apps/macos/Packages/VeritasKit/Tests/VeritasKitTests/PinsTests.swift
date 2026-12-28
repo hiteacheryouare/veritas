@@ -17,6 +17,8 @@ struct PinsTests {
 		let pins: [Pin] = [.report(.netProfit), .report(.standard(.netWorth)), .report(.custom(id: "r")), .report(.card(id: "w")), .account(id: "a"), .goal(id: "g")]
 		let decoded = try JSONDecoder().decode([Pin].self, from: JSONEncoder().encode(pins))
 		#expect(decoded == pins)
+		#expect(pins.map(\.rawValue).map(Pin.init(rawValue:)) == pins)
+		#expect(Pin(rawValue: "goal:") == nil && Pin(rawValue: "report:nothing") == nil && Pin(rawValue: "envelope:e") == nil)
 	}
 
 	@Test func aNewPinGoesLastAndTogglingAgainUnpinsIt() async {
@@ -67,6 +69,7 @@ struct PinsTests {
 		model.togglePin(.goal(id: "x"))
 		await model.reopen(document: a)
 		#expect(model.pins == [.report(.sankey)], "the first budget's pins are its own")
+		_ = await model.keptWrite?.value
 		let later = WorkspaceModel(library: library, localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
 		await later.reopen(document: b)
 		#expect(later.pins == [.goal(id: "x")])
@@ -79,7 +82,7 @@ struct PinsTests {
 		model.togglePin(.account(id: "missing"))
 		model.togglePin(.report(.standard(.cashFlow)))
 		let items = await model.pinnedItems()
-		#expect(items.map(\.title) == ["Net Profit", "Cash flow"])
+		#expect(items.map(\.title) == ["Net profit", "Cash flow"])
 	}
 
 	private static func sheet(_ cards: [(String, String)]) -> DashboardSheet {
@@ -141,6 +144,7 @@ struct PinsTests {
 		let model = WorkspaceModel(library: SwitchingLibrary(), localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
 		await model.reopen(document: a)
 		model.togglePin(.report(.sankey))
+		settings.setPins([.goal(id: "g")], for: a)
 		model.askToDelete(name: "a", document: a)
 		await model.confirmDeletion(model.pendingDeletion!)
 		#expect(settings.pins(for: a).isEmpty)

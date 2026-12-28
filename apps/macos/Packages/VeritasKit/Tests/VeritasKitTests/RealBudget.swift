@@ -85,7 +85,7 @@ final class RealBudget {
 	/// What a second window would read from disk right now: a fresh, read-only
 	/// session on the same folder, with none of the open session's caches.
 	func fromDisk<T>(_ read: (Session) throws -> T) async throws -> T {
-		let session = try await Session.open(directory: try directory.path(percentEncoded: false), cancel: CancelToken())
+		let session = try await Session.open(directory: try directory.path(percentEncoded: false), today: "2026-11-18", cancel: CancelToken())
 		defer { try? session.close() }
 		#expect(try session.state().readOnly == .openElsewhere)
 		return try read(session)
@@ -226,6 +226,19 @@ enum ActualDatabase {
 		try execute(workingCopy.appending(path: "db.sqlite"), sql)
 	}
 
+	/// The working copy refuses every row `table` doesn't hold already, until `acceptWrites`. Triggers
+	/// never run in the core, so this is a check on a column of its own.
+	static func refuseWrites(to table: String, in workingCopy: URL) throws {
+		let file = workingCopy.appending(path: "db.sqlite")
+		let row = try rows(file, "SELECT name FROM pragma_table_info('\(table)')").map { "quote(\"\($0[0])\")" }.joined(separator: " || '|' || ")
+		let held = try rows(file, "SELECT quote(\(row)) FROM \"\(table)\"").map { $0[0] }.joined(separator: ", ")
+		try execute(file, "ALTER TABLE \"\(table)\" ADD COLUMN full_disk INTEGER CONSTRAINT \"disk I/O error\" CHECK (\(row) IN (\(held)))")
+	}
+
+	static func acceptWrites(to table: String, in workingCopy: URL) throws {
+		try executeNative(workingCopy, "ALTER TABLE \"\(table)\" DROP COLUMN full_disk")
+	}
+
 	struct DatabaseError: Error {
 		let message: String
 	}
@@ -256,5 +269,11 @@ enum AllFeatures {
 extension BudgetMonth {
 	func row(_ id: String) throws -> EnvelopeRow {
 		try #require(groups.lazy.flatMap(\.envelopes).first { $0.id == id }, "envelope \(id) in \(month)")
+	}
+}
+
+extension BudgetSession {
+	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {
+		try await exportActualZip(to: destination, options: ActualExportOptions(noteLines: true))
 	}
 }

@@ -127,6 +127,7 @@ fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> 
 		cells.extend([
 			bill.amount_kind.unwrap_or_default().to_owned(),
 			bill.direction.to_owned(),
+			bill.filed_as.to_owned(),
 			if bill.auto_post { "yes" } else { "no" }.to_owned(),
 			counterpart(&bill.transfers_to),
 			bill.transfers_to
@@ -140,11 +141,18 @@ fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> 
 }
 
 fn bill_headers(shown: Shown) -> Vec<&'static str> {
-	let mut headers = vec!["Date", "Missed", "Bill", "Payee", "Account"];
+	let mut headers = vec!["Date", "Missed", "Name", "Payee", "Account"];
 	if !shown.percent() {
 		headers.push("Amount");
 	}
-	headers.extend(["Amount kind", "Direction", "Auto-post", "Pays into", "Type"]);
+	headers.extend([
+		"Amount kind",
+		"Direction",
+		"Filed as",
+		"Auto-post",
+		"Pays into",
+		"Type",
+	]);
 	headers
 }
 
@@ -181,6 +189,10 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		.accounts
 		.iter()
 		.any(|account| account.value_updated_on.is_some());
+	let cards = snapshot
+		.accounts
+		.iter()
+		.any(|account| account.card_kind.is_some());
 	let mut accounts = Vec::new();
 	for account in &snapshot.accounts {
 		let base = if account.balance.is_negative() {
@@ -204,10 +216,19 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 				.into_iter()
 				.for_each(|cells| cells.push(optional(&account.value_updated_on)));
 		}
+		if cards {
+			accounts
+				.last_mut()
+				.into_iter()
+				.for_each(|cells| cells.push(account.card_kind.unwrap_or_default().to_owned()));
+		}
 	}
 	let mut headers = vec!["Account", "Id", "Type", "Label", "Balance"];
 	if dated {
 		headers.push("Value updated");
+	}
+	if cards {
+		headers.push("Card kind");
 	}
 	table(&mut out, &headers, accounts);
 	if !percent {
@@ -385,13 +406,16 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		}),
 	);
 
-	let _ = writeln!(out, "## Missed (dated before today, not paid)\n");
+	let _ = writeln!(out, "## Missed (dated before today, nothing recorded)\n");
 	table(
 		&mut out,
 		&bill_headers(shown),
 		bill_rows(&snapshot.missed_bills, shown),
 	);
-	let _ = writeln!(out, "## Bills, next 60 days\n");
+	let _ = writeln!(
+		out,
+		"## Bills, paychecks and scheduled transactions, next 60 days\n"
+	);
 	table(
 		&mut out,
 		&bill_headers(shown),

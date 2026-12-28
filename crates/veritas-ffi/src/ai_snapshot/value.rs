@@ -66,6 +66,8 @@ pub(super) struct Account {
 	pub deleted: bool,
 	/// SNAP-1.3: the VAL-5.3 date, as `YYYY-MM-DD`.
 	pub value_updated_on: Option<String>,
+	/// `gift` or `transit` (WAL-7).
+	pub card_kind: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,6 +149,8 @@ pub(super) struct Bill {
 	pub amount: Option<Money>,
 	pub amount_kind: Option<&'static str>,
 	pub direction: &'static str,
+	/// BL-7: `bill`, `paycheck` or `scheduled`.
+	pub filed_as: &'static str,
 	pub account_id: Option<String>,
 	pub account: Option<String>,
 	pub auto_post: bool,

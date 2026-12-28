@@ -56,7 +56,7 @@ public enum ReportWords {
 		switch line {
 		case .income: "Income"
 		case .expenses: "Expenses"
-		case .netProfit: "Net Profit"
+		case .netProfit: "Net profit"
 		case .debtPaydown: "Debt paydown"
 		case .savings: "Savings"
 		case .netCashFlow: "Net cash flow"

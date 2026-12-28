@@ -18,7 +18,7 @@ struct WrappedScreen: View {
 	var body: some View {
 		Group {
 			if !archive.isLoaded {
-				ScreenState(kind: .loading)
+				Color.clear
 			} else if archive.years.isEmpty {
 				EmptyState(titles: DelightWords.Empty.wrappedArchiveTitles, symbol: "sparkles", message: DelightWords.Empty.wrappedArchiveMessage)
 					.containerIdentifier("wrapped.empty")
@@ -47,7 +47,9 @@ struct WrappedScreen: View {
 				}
 			}
 		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.background(.surfaceWindow)
+		.loads(!archive.isLoaded, failure: archive.failure, in: workspace) { await archive.load() }
 		.navigationTitle("Wrapped")
 		.task(id: workspace.changeCount) { await archive.load() }
 		.takeover(item: $pdfYear, size: .small) { pdf in

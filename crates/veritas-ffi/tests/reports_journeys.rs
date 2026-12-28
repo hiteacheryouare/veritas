@@ -23,10 +23,11 @@ use std::thread::Thread;
 
 use veritas_domain::{BudgetData, CivilDate, ReadOnlyReason, YearMonth};
 use veritas_ffi::{
-	BalanceSheet, CancelToken, CashFlowColumn, Command, DashboardPage, DrillCategory, Month,
-	NetProfitColumn, NetProfitLine, NetProfitReport, NetWorthMonth, NewAccount, NewAccountKind,
-	OwnersEquity, ReportDrill, ReportTransaction, SankeyNodeKey, SankeyNodeKind, SankeyReport,
-	Session, TaxSummary, TransactionDraft,
+	AccountTotals, BalanceSheet, CancelToken, CashFlowColumn, Command, DashboardPage,
+	DrillCategory, Month, NetProfitColumn, NetProfitLine, NetProfitReport, NetWorthMonth,
+	NewAccount, NewAccountKind, OwnersEquity, RegisterFilter, RegisterScope, ReportDrill,
+	ReportTransaction, SankeyNodeKey, SankeyNodeKind, SankeyReport, Session, TaxSummary,
+	TransactionDraft,
 };
 use veritas_reports::{NodeKind, Period};
 
@@ -112,6 +113,7 @@ fn import(scratch: &Scratch, name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture(name),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -121,7 +123,12 @@ fn import(scratch: &Scratch, name: &str) -> Arc<Session> {
 
 fn open(scratch: &Scratch) -> Arc<Session> {
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	pin_today(&session);
 	session
@@ -150,8 +157,11 @@ struct Screens {
 	expenses: Vec<ReportTransaction>,
 }
 
+/// The dashboards come first, so they are what brings the classification up to
+/// date after each commit. The other reports then read what they left.
 fn screens(session: &Session) -> Screens {
 	let token = CancelToken::new;
+	let dashboards = block_on(session.dashboards(TODAY.to_owned(), 1, token())).unwrap();
 	let (first, last) = (PERIOD.0.to_owned(), PERIOD.1.to_owned());
 	Screens {
 		net_profit: block_on(session.net_profit(FIRST, LAST, token())).unwrap(),
@@ -162,7 +172,7 @@ fn screens(session: &Session) -> Screens {
 		owners_equity: block_on(session.owners_equity(first.clone(), last.clone(), token()))
 			.unwrap(),
 		tax: block_on(session.tax_summary(2026, token())).unwrap(),
-		dashboards: block_on(session.dashboards(TODAY.to_owned(), token())).unwrap(),
+		dashboards,
 		expenses: block_on(session.report_transactions(
 			ReportDrill::NetProfit {
 				first,
@@ -400,6 +410,69 @@ fn every_report_is_fresh_after_each_kind_of_commit_undo_redo_restore_and_reopen(
 	session.close().unwrap();
 	let reopened = open(&scratch);
 	assert_eq!(screens(&reopened), added, "after a reopen");
+}
+
+#[test]
+fn account_totals_match_the_registers_and_the_balance_sheet() {
+	let scratch = Scratch::new("account-totals");
+	let session = import(&scratch, "all-features");
+	let totals = || block_on(session.account_totals(TODAY.to_owned(), CancelToken::new())).unwrap();
+	let register = |scope| {
+		session
+			.register_totals(scope, RegisterFilter::default())
+			.unwrap()
+			.balance
+	};
+	let sheet = || block_on(session.balance_sheet(TODAY.to_owned(), CancelToken::new())).unwrap();
+	let start = totals();
+	assert_eq!(start.on_budget, register(RegisterScope::OnBudget));
+	assert_eq!(start.off_budget, register(RegisterScope::OffBudget));
+	assert_eq!(start.net_worth, sheet().net_worth);
+	let explained = |totals: AccountTotals| {
+		let open = totals.on_budget + totals.off_budget;
+		match totals.gap {
+			None => assert_eq!(totals.net_worth, open),
+			Some(gap) => {
+				assert_ne!(totals.net_worth, open);
+				assert_eq!(
+					totals.net_worth,
+					open + gap.closed + gap.deleted - gap.later
+				);
+			}
+		}
+	};
+	explained(start);
+
+	perform(
+		&session,
+		Command::AddTransaction {
+			transaction: entry("later", CHECKING, "2026-12-20", -7_100),
+		},
+	);
+	let later = totals();
+	assert_eq!(
+		later.on_budget,
+		start.on_budget - 7_100,
+		"listed rows count whatever their date"
+	);
+	assert_eq!(
+		later.net_worth, start.net_worth,
+		"a later day isn't in net worth yet"
+	);
+	explained(later);
+
+	perform(
+		&session,
+		Command::CloseAccount {
+			account_id: WALLET.to_owned(),
+			transfer_to_account_id: Some(CHECKING.to_owned()),
+			category_id: None,
+		},
+	);
+	let closed = totals();
+	assert_eq!(closed.on_budget, later.on_budget);
+	assert_eq!(closed.net_worth, sheet().net_worth);
+	explained(closed);
 }
 
 #[test]
@@ -873,7 +946,7 @@ fn table(dump: &serde_json::Value, name: &str) -> Vec<serde_json::Map<String, se
 }
 
 fn frame(session: &Session, id: &str) -> (i64, i64, i64, i64) {
-	let pages = block_on(session.dashboards(TODAY.to_owned(), CancelToken::new())).unwrap();
+	let pages = block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new())).unwrap();
 	let widget = pages
 		.iter()
 		.flat_map(|p| &p.widgets)
@@ -883,7 +956,7 @@ fn frame(session: &Session, id: &str) -> (i64, i64, i64, i64) {
 }
 
 fn widget_name(session: &Session, id: &str) -> Option<String> {
-	block_on(session.dashboards(TODAY.to_owned(), CancelToken::new()))
+	block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new()))
 		.unwrap()
 		.into_iter()
 		.flat_map(|p| p.widgets)
@@ -981,7 +1054,12 @@ fn a_saved_report_and_a_moved_widget_survive_undo_reopen_and_actual() {
 	assert_eq!(view(&session), saved, "after a reopen");
 	assert_eq!(frame(&session, NET_WORTH_CARD), (9, 14, 3, 3));
 	let zip = scratch.0.join("saved.zip").display().to_string();
-	block_on(session.export_actual_zip(zip.clone(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.clone(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -1105,7 +1183,12 @@ fn names_that_differ_only_by_case_both_save_and_a_widget_dragged_off_the_grid_la
 	assert_eq!(frame(&session, NET_WORTH_CARD), (0, 3, 12, 2));
 
 	let zip = scratch.0.join("edges.zip").display().to_string();
-	block_on(session.export_actual_zip(zip.clone(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.clone(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};

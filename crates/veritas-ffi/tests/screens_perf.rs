@@ -25,7 +25,9 @@ use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use veritas_ffi::{
-	CancelToken, Month, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session,
+	CancelToken, CardKind, CardLoad, CardLoadSource, CardLook, CardPurchase, Command, Month,
+	NewCard, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session, WalletCommand,
+	WalletEnvelope,
 };
 
 struct Unpark(Thread);
@@ -64,6 +66,9 @@ const THIS_MONTH: Month = Month {
 };
 const OPEN: Duration = Duration::from_millis(400);
 const SCREEN: Duration = Duration::from_millis(50);
+/// Asked for while someone fills in a form, a quarter of a second after they
+/// stop typing.
+const PREVIEW: Duration = Duration::from_millis(100);
 /// The register's page size (`RegisterModel.pageSize`).
 const PAGE: u64 = 250;
 
@@ -143,6 +148,51 @@ fn register(session: &Session, scope: RegisterScope) {
 	}
 }
 
+fn new_gift_card(envelope: &str) -> Command {
+	Command::Wallet {
+		command: WalletCommand::AddCard {
+			card_id: "gift".to_owned(),
+			look: CardLook {
+				design: "plain".to_owned(),
+				colorway: 0,
+				picture: None,
+			},
+			expiry: None,
+			card: NewCard::StoredValue {
+				kind: CardKind::Gift,
+				name: "Lantern Books".to_owned(),
+				load: Some(CardLoad {
+					amount: 5_000,
+					date: TODAY.to_owned(),
+					source: CardLoadSource::AlreadyHad,
+					payee: None,
+					notes: None,
+				}),
+				envelope: WalletEnvelope::Existing {
+					category_id: envelope.to_owned(),
+				},
+				follows_purchases: true,
+			},
+		},
+		today: TODAY.to_owned(),
+	}
+}
+
+fn purchase(envelope: &str, amount: i64) -> WalletCommand {
+	WalletCommand::RecordPurchase {
+		card_id: "gift".to_owned(),
+		purchase: CardPurchase {
+			id: "purchase".to_owned(),
+			amount,
+			date: TODAY.to_owned(),
+			payee: None,
+			category_id: Some(envelope.to_owned()),
+			notes: None,
+			rest: None,
+		},
+	}
+}
+
 #[test]
 #[cfg_attr(
 	debug_assertions,
@@ -160,6 +210,7 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	let imported = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		budget.clone(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -185,8 +236,13 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	let runs: Vec<Duration> = (0..7)
 		.map(|_| {
 			let started = Instant::now();
-			let session = block_on(Session::open(budget.clone(), CancelToken::new())).unwrap();
-			session.overview().unwrap();
+			let session = block_on(Session::open(
+				budget.clone(),
+				TODAY.to_owned(),
+				CancelToken::new(),
+			))
+			.unwrap();
+			session.overview(TODAY.to_owned()).unwrap();
 			budget_screen(&session);
 			let took = started.elapsed();
 			wait_for_open_check(&session);
@@ -197,7 +253,12 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	let open = runs.into_iter().min().unwrap();
 	check("open until the Budget screen reads", open, OPEN);
 
-	let session = block_on(Session::open(budget.clone(), CancelToken::new())).unwrap();
+	let session = block_on(Session::open(
+		budget.clone(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	wait_for_open_check(&session);
 	session.maintain(TODAY.to_owned()).unwrap();
 	let accounts = session.accounts().unwrap().accounts;
@@ -284,6 +345,30 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 			session.goals(TODAY.to_owned()).unwrap();
 		}),
 		SCREEN,
+	);
+	let envelopes: Vec<String> = session
+		.budget_month(THIS_MONTH, TODAY.to_owned())
+		.unwrap()
+		.groups
+		.into_iter()
+		.filter(|group| !group.is_income)
+		.flat_map(|group| group.envelopes)
+		.filter(|envelope| !envelope.hidden)
+		.map(|envelope| envelope.id)
+		.collect();
+	session.perform(new_gift_card(&envelopes[0])).unwrap();
+	// Each asks about a different amount, as someone typing does.
+	let mut amount = 1_000;
+	check(
+		"what a purchase on a gift card would move (41.5 ms on 2026-12-27)",
+		best(|| {
+			amount += 1;
+			let preview = session
+				.card_preview(purchase(&envelopes[1], amount), TODAY.to_owned())
+				.unwrap();
+			assert_eq!(preview.effects.set_asides[0].moved.amount, amount);
+		}),
+		PREVIEW,
 	);
 	session.close().unwrap();
 	assert!(over.is_empty(), "over budget: {over:?}");

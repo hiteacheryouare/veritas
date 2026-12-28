@@ -46,6 +46,10 @@ public final class MoveMoneyModel: Identifiable {
 	/// The interest the last preview read. A 0 interest writes no interest line, so it needs no category.
 	public private(set) var previewedInterest: Int64 = 0
 	public private(set) var problem: String?
+	@ObservationIgnored private var isSaving = false
+	@ObservationIgnored private var isSaved = false
+	/// One id for however many times it's saved, so the core refuses to write the move twice.
+	@ObservationIgnored private let newID = UUID().uuidString.lowercased()
 
 	@ObservationIgnored let workspace: WorkspaceModel
 	/// The `#tag` list under the notes field.
@@ -79,6 +83,14 @@ public final class MoveMoneyModel: Identifiable {
 		purpose = TransferPurposeModel(workspace: workspace, categoryID: editing?.categoryId)
 		amountTouched = editing != nil
 		leg = outflow ? editing : nil
+	}
+
+	/// A payment on a credit card, from the sidebar's first account that holds money and isn't a gift or transit card.
+	public convenience init(workspace: WorkspaceModel, paying cardAccountID: String, reader: any AmountReader = CoreAmountReader()) {
+		let held = workspace.overview?.accountGroups.filter { !$0.isLiability }.flatMap(\.accounts) ?? []
+		let paying = held.first { !$0.isInactive && workspace.cards.card(forAccount: $0.id) == nil }
+		self.init(workspace: workspace, fromID: paying?.id ?? cardAccountID, reader: reader)
+		toID = cardAccountID
 	}
 
 	public var isNew: Bool { editing == nil }
@@ -184,6 +196,14 @@ public final class MoveMoneyModel: Identifiable {
 
 	@discardableResult
 	public func save() async -> Bool {
+		guard !isSaving, !isSaved else { return false }
+		isSaving = true
+		isSaved = await write()
+		isSaving = false
+		return isSaved
+	}
+
+	private func write() async -> Bool {
 		guard let toID, canSave else { return false }
 		guard let moved = await amount.commit() else {
 			problem = amount.problem
@@ -218,7 +238,7 @@ public final class MoveMoneyModel: Identifiable {
 			// v12 (#72) makes it optional.
 			let interestCategory = interestCategoryID ?? ""
 			let payment = LoanPaymentDraft(
-				id: UUID().uuidString.lowercased(), fromAccountId: fromID, loanAccountId: toID, date: day, total: moved,
+				id: newID, fromAccountId: fromID, loanAccountId: toID, date: day, total: moved,
 				interest: parts[0], escrow: parts[1], fees: parts[2], principalCategoryId: principalCategory, interestCategoryId: interestCategory,
 				escrowCategoryId: escrowCategoryID, feesCategoryId: feesCategoryID, notes: note, cleared: false
 			)
@@ -237,7 +257,7 @@ public final class MoveMoneyModel: Identifiable {
 		}
 		let rowID = (leg ?? editing)?.id
 		let draft = TransactionDraft(
-			id: rowID == nil ? UUID().uuidString.lowercased() : nil,
+			id: rowID == nil ? newID : nil,
 			accountId: account, date: day, amount: ownSide ? moved : -moved, payeeId: payee.id, payeeName: nil,
 			categoryId: nil, notes: note, cleared: (leg ?? editing)?.cleared ?? false, splits: []
 		)

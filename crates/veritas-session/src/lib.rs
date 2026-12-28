@@ -11,8 +11,11 @@ mod bus;
 mod cancel;
 pub mod categories;
 mod classification;
+pub mod closing;
 pub mod csv_import;
+pub mod filing;
 pub mod forecast;
+mod from_actual;
 mod fsio;
 pub mod goals;
 pub mod identity;
@@ -25,6 +28,7 @@ pub mod migration;
 pub mod native;
 pub mod off_budget_flip;
 mod overview;
+pub mod packets;
 pub mod paycheck_bill;
 pub mod payees;
 pub mod register;
@@ -43,6 +47,7 @@ pub mod transactions;
 pub mod transfers;
 mod undo_name;
 pub mod valuations;
+pub mod wallet;
 pub mod writes;
 pub mod ynab_import;
 
@@ -57,7 +62,10 @@ pub use bus::{
 	Undo, VALUE_UPDATE_IS_DERIVED, derived_value_update,
 };
 pub use cancel::CancelToken;
+pub use classification::ClassificationWhenAsked;
+pub use from_actual::{ActualEdit, FromActual};
 pub use lock::{Access, LOCK_FILE, WriterLock, acquire};
+pub use native::ActualExportChoices;
 pub use overview::{AccountGroupKind, Overview, OverviewAccount, OverviewGroup, account_groups};
 pub use retention::{RetentionPolicy, expired};
 pub use session::{Backend, Clock, DB_FILE, METADATA_FILE, Session, SessionOptions};

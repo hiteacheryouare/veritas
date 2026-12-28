@@ -8,11 +8,11 @@ import VeritasKit
 private func meta(
 	name: String? = nil, timeFrame: WidgetTimeFrame? = nil, conditions: [RuleCondition] = [], mode: String? = nil,
 	summary: SummaryKind? = nil, content: String? = nil, textAlign: String? = nil, formula: String? = nil, reportId: String? = nil,
-	monteCarlo: MonteCarloSettings? = nil
+	monteCarlo: MonteCarloSettings? = nil, spending: SpendingSettings? = nil
 ) -> WidgetConfig {
 	WidgetConfig(
 		name: name, timeFrame: timeFrame, conditions: conditions, conditionsOr: false, mode: mode, summary: summary?.rawValue,
-		content: content, textAlign: textAlign, formula: formula, reportId: reportId, monteCarlo: monteCarlo
+		content: content, textAlign: textAlign, formula: formula, reportId: reportId, monteCarlo: monteCarlo, spending: spending
 	)
 }
 
@@ -169,21 +169,28 @@ final class StubDashboards: @unchecked Sendable {
 
 	private let lock = NSLock()
 	private let reports: StubReports
+	let own: StubOwnCards
 	private var sheets: [DashboardSheet] = []
 	private var next = 0
 
-	init(reports: StubReports) {
+	init(reports: StubReports, own: StubOwnCards) {
 		self.reports = reports
+		self.own = own
 		let ytd = WidgetTimeFrame(mode: .yearToDate, start: Month(year: 2026, month: 1), end: Self.november)
 		let year = WidgetTimeFrame(mode: .slidingWindow, start: Month(year: 2025, month: 12), end: Self.november)
 		let six = WidgetTimeFrame(mode: .slidingWindow, start: Month(year: 2026, month: 6), end: Self.november)
 		let main: [(String, WidgetKind, (Int64, Int64, Int64, Int64), WidgetConfig)] = [
+			("veritas-money-went", .moneyWent, (0, -5, 4, 3), .empty),
+			("veritas-net-profit", .netProfit, (4, -5, 4, 3), .empty),
+			("veritas-debt-paydown", .debtPaydown, (8, -5, 4, 3), .empty),
+			("veritas-bills", .bills, (0, -2, 6, 2), .empty),
+			("veritas-goals", .goals, (6, -2, 6, 2), .empty),
 			("salary", .summary, (0, 0, 4, 2), meta(name: "Salary YTD", timeFrame: ytd, conditions: [RuleCondition(field: .category, op: .is, value: .id(id: "paycheck"))], summary: .sum)),
 			("burn", .summary, (4, 0, 4, 2), meta(name: "Average month", timeFrame: year, summary: .avgPerMonth)),
 			("rate", .formula, (8, 0, 4, 2), meta(name: "Savings rate", formula: "=1-(SPENT/INCOME)")),
 			("worth", .netWorth, (0, 2, 6, 3), meta(name: "Net worth", timeFrame: six, mode: "trend")),
 			("flow", .cashFlow, (6, 2, 3, 3), meta(name: "Cash flow, this month")),
-			("spending", .spending, (9, 2, 3, 3), meta(mode: "single-month")),
+			("spending", .spending, (9, 2, 3, 3), meta(mode: "single-month", spending: Self.defaultSpending)),
 			("calendar", .calendar, (0, 5, 4, 4), meta(name: "Calendar")),
 			("age", .ageOfMoney, (4, 5, 4, 2), meta(name: "Age of money", timeFrame: six)),
 			("analysis", .budgetAnalysis, (8, 5, 4, 2), meta(name: "Budget analysis", timeFrame: six)),
@@ -209,19 +216,84 @@ final class StubDashboards: @unchecked Sendable {
 		]
 	}
 
+	static let defaultSpending = SpendingSettings(live: true, compare: nil, compareTo: nil, average: .lastMonths(count: 3))
+
+	/// Veritas's own cards are read again each time, so a fix shows on all of them.
 	func all() -> [DashboardSheet] {
-		lock.withLock { sheets }
+		lock.withLock { sheets }.map { sheet in
+			var sheet = sheet
+			for index in sheet.cards.indices {
+				if let kind = sheet.cards[index].kind, let view = own.view(kind, sheet.cards[index].config) { sheet.cards[index].content = view }
+			}
+			return sheet
+		}
+	}
+
+	func preview(_ id: String?, _ kind: WidgetKind, _ config: WidgetConfig?) -> DashboardCard {
+		let start = switch kind {
+		case .spending: meta(mode: "single-month", spending: Self.defaultSpending)
+		case .monteCarlo: meta(monteCarlo: retirementPlan)
+		case .sankey: meta(mode: "spent")
+		case .netWorth: meta(mode: "trend")
+		case .summary: meta(summary: .sum)
+		default: WidgetConfig.empty
+		}
+		return card(id: id ?? "preview", kind: kind, frame: (0, 0, 4, 3), config: config ?? start)
+	}
+
+	func duplicate(_ id: String) throws -> String {
+		try lock.withLock {
+			for page in sheets.indices {
+				guard let card = sheets[page].cards.first(where: { $0.id == id }), let kind = card.kind else { continue }
+				next += 1
+				let copy = "added-\(next)"
+				sheets[page].cards.append(self.card(id: copy, kind: kind, frame: (card.x, card.y + card.height, card.width, card.height), config: card.config))
+				return copy
+			}
+			throw FfiError.NotFound(entity: "widget", id: id)
+		}
+	}
+
+	func move(_ id: String, toPage page: String) throws {
+		try lock.withLock {
+			guard let from = sheets.firstIndex(where: { $0.cards.contains { $0.id == id } }) else { throw FfiError.NotFound(entity: "widget", id: id) }
+			guard let to = sheets.firstIndex(where: { $0.id == page }) else { throw FfiError.NotFound(entity: "dashboard", id: page) }
+			guard from != to, let index = sheets[from].cards.firstIndex(where: { $0.id == id }) else { return }
+			var card = sheets[from].cards.remove(at: index)
+			(card.x, card.y) = (0, max(sheets[to].cards.map { $0.y + $0.height }.max() ?? 0, 0))
+			sheets[to].cards.append(card)
+		}
 	}
 
 	func card(id: String, kind: WidgetKind, frame: (Int64, Int64, Int64, Int64), config: WidgetConfig) -> DashboardCard {
 		DashboardCard(
 			id: id, kind: kind, rawKind: kind.rawValue, x: frame.0, y: frame.1, width: frame.2, height: frame.3,
-			config: config, content: content(kind, config)
+			config: config, content: content(kind, config), controls: Self.controls(kind, config)
 		)
 	}
 
+	/// The core's table (veritas-reports widget_meta.rs `widget_controls`).
+	static func controls(_ kind: WidgetKind, _ config: WidgetConfig) -> WidgetControls? {
+		guard !kind.isOwn else { return nil }
+		let range = switch kind {
+		case .spending, .customReport, .markdown, .formula, .monteCarlo: false
+		default: true
+		}
+		let filters: CardFilters = switch kind {
+		case .crossover, .customReport, .markdown, .formula, .monteCarlo: .none
+		case .budgetAnalysis: .envelopes
+		default: .any
+		}
+		let kept = switch kind {
+		case .crossover: ["safeWithdrawalRate", "estimatedReturn"]
+		case .monteCarlo: ["plan"]
+		default: [String]()
+		}
+		return WidgetControls(range: range, filters: filters, kept: kept)
+	}
+
 	func range(_ kind: WidgetKind, _ config: WidgetConfig) -> ReportPeriod? {
-		guard kind.hasTimeFrame, ![.crossover, .balanceForecast, .monteCarlo].contains(kind) else { return nil }
+		guard Self.controls(kind, config)?.range == true || kind == .spending, ![.crossover, .balanceForecast].contains(kind) else { return nil }
 		let november = Self.november
 		guard let frame = config.timeFrame else {
 			return kind == .cashFlow || kind == .calendar || kind == .spending
@@ -252,7 +324,9 @@ final class StubDashboards: @unchecked Sendable {
 	func content(_ kind: WidgetKind, _ config: WidgetConfig) -> WidgetView {
 		let november = Self.november
 		let months = ReportPeriod(first: november.adding(months: -5), last: november).months
+		if let view = own.view(kind, config) { return view }
 		switch kind {
+		case .moneyWent, .netProfit, .debtPaydown, .bills, .goals: return .missingReport
 		case .netWorth:
 			let worth = reports.netWorth(first: months[0].adding(months: -1), last: november)
 			let points = worth.indices.map { index in
@@ -337,7 +411,7 @@ final class StubDashboards: @unchecked Sendable {
 			}
 			return .crossover(
 				start: november, end: span[span.count - 1], points: points, crossover: span.last.map { $0.adding(months: 2) },
-				lastKnownBalance: 0, lastKnownMonthlyIncome: 0, lastKnownMonthlyExpenses: 0, historicalReturn: nil, yearsToRetire: 3.2,
+				lastKnownBalance: 0, lastKnownMonthlyIncome: 0, lastKnownMonthlyExpenses: 0, historicalReturn: nil, withdrawalRate: 0.04, estimatedReturn: 0.05, yearsToRetire: 3.2,
 				targetMonthlyIncome: nil, targetNestEgg: nil
 			)
 		case .budgetAnalysis:

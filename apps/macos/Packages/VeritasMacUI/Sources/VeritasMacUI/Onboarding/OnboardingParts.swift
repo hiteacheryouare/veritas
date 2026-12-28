@@ -42,17 +42,21 @@ struct SaysLine: View {
 struct AnswerTile: View {
 	let title: String
 	let line: String?
+	let symbol: String?
 	let isSelected: Bool
 	let identifier: String
 	var isCompact = false
+	var height = OnboardingLayout.tileHeight
 	let action: () -> Void
 
-	init(_ title: String, line: String? = nil, isSelected: Bool, identifier: String, isCompact: Bool = false, action: @escaping () -> Void) {
+	init(_ title: String, line: String? = nil, symbol: String? = nil, isSelected: Bool, identifier: String, isCompact: Bool = false, height: CGFloat = OnboardingLayout.tileHeight, action: @escaping () -> Void) {
 		self.title = title
 		self.line = line
+		self.symbol = symbol
 		self.isSelected = isSelected
 		self.identifier = identifier
 		self.isCompact = isCompact
+		self.height = height
 		self.action = action
 	}
 
@@ -63,9 +67,17 @@ struct AnswerTile: View {
 		Button(action: action) {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				Text(title)
-					.font(.text(isCompact ? .body : .heading, weight: isCompact ? .medium : .semibold))
 					.foregroundStyle(.textPrimary)
 					.lineLimit(2)
+					.padding(.leading, symbol == nil ? 0 : Spacing.s5 + Spacing.s2)
+					.overlay(alignment: .leadingFirstTextBaseline) {
+						if let symbol {
+							Image(systemName: symbol)
+								.foregroundStyle(isSelected ? Color.accent : Color.textSecondary)
+								.accessibilityHidden(true)
+						}
+					}
+				.font(.text(isCompact ? .body : .heading, weight: isCompact ? .medium : .semibold))
 				if let line {
 					Text(line)
 						.font(.text(.body))
@@ -73,9 +85,9 @@ struct AnswerTile: View {
 						.lineLimit(2)
 				}
 			}
-			.frame(maxWidth: .infinity, minHeight: isCompact ? Size.controlLarge : OnboardingLayout.tileHeight, alignment: isCompact ? .leading : .topLeading)
 			.padding(.horizontal, isCompact ? Spacing.s3 : Spacing.s4)
 			.padding(.vertical, isCompact ? Spacing.s1 : Spacing.s3)
+			.frame(maxWidth: .infinity, minHeight: isCompact ? Size.controlLarge : height, alignment: isCompact || height < OnboardingLayout.tileHeight ? .leading : .topLeading)
 			.background(isSelected ? Color.accentSoft : isHovering ? Color.surfaceHover : Color.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
 			.overlay {
 				RoundedRectangle(cornerRadius: Radius.section)
@@ -98,7 +110,11 @@ enum OnboardingLayout {
 	static let twoPaneMinimum: CGFloat = 1100
 	/// The question column when it's alone.
 	static let narrowColumn: CGFloat = 560
+	/// The window at or near its shortest.
+	static let shortPane: CGFloat = 640
 	static let tileHeight: CGFloat = 88
+	/// A choice in the lesson, across the whole column.
+	static let choiceHeight: CGFloat = 56
 }
 
 /// Choice tiles: two columns, `space-3` apart.
@@ -117,33 +133,44 @@ extension EnvironmentValues {
 /// One step's question pane: the content scrolls, and the footer with Back
 /// and the step's own buttons stays pinned to the bottom, so Continue never
 /// leaves the window however short it is.
-struct StepScroll<Content: View, Actions: View>: View {
+struct StepScroll<Content: View, Accessory: View, Actions: View>: View {
 	@ViewBuilder let content: Content
+	/// Stays above the footer when the content scrolls.
+	@ViewBuilder let accessory: Accessory
 	@ViewBuilder let actions: Actions
+	@Environment(\.isShortPane) private var isShort
 	@State private var isUnderFooter = false
 
 	var body: some View {
 		VStack(spacing: 0) {
 			GeometryReader { pane in
-				ScrollView {
-					VStack(alignment: .leading, spacing: Spacing.s6) {
-						content
+				ScrollViewReader { scroll in
+					ScrollView {
+						VStack(alignment: .leading, spacing: Spacing.s6) {
+							content
+						}
+						.frame(width: max(0, pane.size.width - 2 * Spacing.s7), alignment: .leading)
+						.padding(.leading, Spacing.s7)
+						.padding(.top, isShort ? Spacing.s4 : Spacing.s6)
+						.padding(.bottom, Spacing.s5)
+						.frame(maxWidth: .infinity, alignment: .leading)
 					}
-					.frame(width: max(0, pane.size.width - 2 * Spacing.s7), alignment: .leading)
-					.padding(.leading, Spacing.s7)
-					.padding(.top, Spacing.s6)
-					.padding(.bottom, Spacing.s5)
-					.frame(maxWidth: .infinity, alignment: .leading)
-				}
-				.scrollBounceBehavior(.basedOnSize)
-				.onScrollGeometryChange(for: Bool.self) { geometry in
-					geometry.contentSize.height > geometry.containerSize.height + 1
-						&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
-				} action: { _, under in
-					isUnderFooter = under
+					.environment(\.stepReveal) { id in Motion.perform(.fast) { scroll.scrollTo(id) } }
+					.scrollBounceBehavior(.basedOnSize)
+					.onScrollGeometryChange(for: Bool.self) { geometry in
+						geometry.contentSize.height > geometry.containerSize.height + 1
+							&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
+					} action: { _, under in
+						isUnderFooter = under
+					}
 				}
 			}
-			StepFooter { actions }
+			VStack(alignment: .leading, spacing: 0) {
+				accessory
+					.padding(.horizontal, Spacing.s7)
+					.padding(.top, Spacing.s3)
+				StepFooter { actions }
+			}
 				.overlay(alignment: .top) {
 					Rectangle()
 						.fill(Color.separator)
@@ -153,6 +180,12 @@ struct StepScroll<Content: View, Actions: View>: View {
 						.accessibilityHidden(true)
 				}
 		}
+	}
+}
+
+extension StepScroll where Accessory == EmptyView {
+	init(@ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions) {
+		self.init(content: content, accessory: { EmptyView() }, actions: actions)
 	}
 }
 
@@ -171,9 +204,10 @@ struct StepHeading: View {
 	}
 }
 
-private struct StepFooter<Actions: View>: View {
+struct StepFooter<Actions: View>: View {
 	@ViewBuilder let actions: Actions
 	@Environment(\.onboardingBack) private var back
+	@Environment(\.isShortPane) private var isShort
 
 	var body: some View {
 		HStack(spacing: Spacing.s3) {
@@ -187,12 +221,12 @@ private struct StepFooter<Actions: View>: View {
 					.accessibilityHidden(!back.isEnabled)
 					.accessibilityIdentifier("onboarding.back")
 			}
-			Spacer(minLength: Spacing.s3)
+			Spacer(minLength: 0)
 			actions
 		}
 		.padding(.horizontal, Spacing.s7)
 		.padding(.top, Spacing.s3)
-		.padding(.bottom, Spacing.s7)
+		.padding(.bottom, isShort ? Spacing.s5 : Spacing.s7)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("onboarding.actions")
 	}
@@ -200,11 +234,11 @@ private struct StepFooter<Actions: View>: View {
 
 extension View {
 	/// The step's primary button: Continue, or what it is called there.
-	func primaryAction() -> some View {
+	func primaryAction(takesReturn: Bool = true) -> some View {
 		self
 			.buttonStyle(.primary)
 			.controlSize(.extraLarge)
-			.keyboardShortcut(.defaultAction)
+			.keyboardShortcut(takesReturn ? .defaultAction : nil)
 	}
 
 	/// Every other button in a step's footer.

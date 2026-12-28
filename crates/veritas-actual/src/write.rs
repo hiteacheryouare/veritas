@@ -12,7 +12,10 @@ use veritas_domain::{
 	ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag,
 	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
-use veritas_domain::{AssetValuation, FormatPrefs, SettingKey, ValuationCadence, ValuationId};
+use veritas_domain::{
+	AssetValuation, Card, CardExpiry, CardId, CardMove, Filing, FormatPrefs, ReportCard,
+	ReportCardId, SettingKey, ValuationCadence, ValuationId,
+};
 
 use crate::connection::storage;
 use crate::load::{BUDGET_CELL_PICK, NEXT_DATE_PICK};
@@ -274,6 +277,54 @@ fn asset_valuation_columns(row: &AssetValuation) -> Columns {
 	]
 }
 
+fn card_columns(card: &Card) -> Columns {
+	vec![
+		("kind", owned(card.kind.stored())),
+		(
+			"account_id",
+			text(card.account.as_ref().map(AccountId::as_str)),
+		),
+		("name", opt_text(card.name.as_deref())),
+		("design", owned(&card.design)),
+		("colorway", Value::Integer(i64::from(card.colorway))),
+		(
+			"picture",
+			card.picture.clone().map_or(Value::Null, Value::Blob),
+		),
+		(
+			"expiry",
+			text(card.expiry.map(CardExpiry::stored).as_deref()),
+		),
+		("sort_order", Value::Real(card.sort_order)),
+		(
+			"category_id",
+			text(card.envelope.as_ref().map(CategoryId::as_str)),
+		),
+		("follows_purchases", flag(card.follows_purchases)),
+		("last_four", text(card.last_four.as_deref())),
+		("name_on_card", opt_text(card.name_on_card.as_deref())),
+		("put_away_on", date(card.put_away_on)),
+	]
+}
+
+fn card_move_columns(row: &CardMove) -> Columns {
+	vec![
+		("account_id", owned(row.account.as_str())),
+		(
+			"other_account_id",
+			text(row.other_account.as_ref().map(AccountId::as_str)),
+		),
+		("category_id", owned(row.envelope.as_str())),
+		(
+			"other_category_id",
+			text(row.other.as_ref().map(CategoryId::as_str)),
+		),
+		("month", owned(&row.month.to_string())),
+		("amount", Value::Integer(row.amount.minor())),
+		("owed", Value::Integer(row.owed.minor())),
+	]
+}
+
 fn transaction_meta_columns(row: &TransactionMeta) -> Columns {
 	vec![
 		("adjustment", flag(row.adjustment)),
@@ -325,6 +376,8 @@ fn schedule_meta_columns(row: &ScheduleMeta) -> Columns {
 		("paused", flag(row.paused)),
 		("display_name", opt_text(row.display_name.as_deref())),
 		("icon", opt_text(row.icon.as_deref())),
+		("image", row.image.clone().map_or(Value::Null, Value::Blob)),
+		("filed_as", opt_text(row.filed_as.map(Filing::stored))),
 	]
 }
 
@@ -337,6 +390,20 @@ fn widget_override_columns(row: &WidgetOverride) -> Columns {
 		("native_type", owned(&row.native_type)),
 		("native_meta", owned(&row.native_meta)),
 		("fingerprint", owned(&row.fingerprint)),
+	]
+}
+
+fn report_card_columns(row: &ReportCard) -> Columns {
+	vec![
+		("page_id", owned(row.page.as_str())),
+		("kind", owned(row.kind.stored())),
+		("x", Value::Integer(row.x)),
+		("y", Value::Integer(row.y)),
+		("width", Value::Integer(row.width)),
+		("height", Value::Integer(row.height)),
+		("name", opt_text(row.name.as_deref())),
+		("period", opt_text(row.period.as_deref())),
+		("removed", Value::Integer(i64::from(row.tombstone))),
 	]
 }
 
@@ -1331,6 +1398,38 @@ impl<'conn> Writer<'conn> {
 		)
 	}
 
+	pub fn put_card(
+		&mut self,
+		id: &CardId,
+		before: Option<&Card>,
+		after: Option<&Card>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_card",
+			"id",
+			id.as_str(),
+			before,
+			after,
+			card_columns,
+		)
+	}
+
+	pub fn put_card_move(
+		&mut self,
+		transaction: &TransactionId,
+		before: Option<&CardMove>,
+		after: Option<&CardMove>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_card_move",
+			"transaction_id",
+			transaction.as_str(),
+			before,
+			after,
+			card_move_columns,
+		)
+	}
+
 	pub fn put_transaction_meta(
 		&mut self,
 		transaction: &TransactionId,
@@ -1541,6 +1640,49 @@ impl<'conn> Writer<'conn> {
 			after,
 			widget_override_columns,
 		)
+	}
+
+	pub fn put_report_card(
+		&mut self,
+		id: &ReportCardId,
+		before: Option<&ReportCard>,
+		after: Option<&ReportCard>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_report_card",
+			"id",
+			id.as_str(),
+			before,
+			after,
+			report_card_columns,
+		)
+	}
+
+	pub fn put_statement_packet(
+		&mut self,
+		year: i32,
+		before: Option<&String>,
+		after: Option<&String>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_statement_packet",
+			"year",
+			&year.to_string(),
+			before,
+			after,
+			|content| vec![("content", owned(content))],
+		)
+	}
+
+	pub fn put_pin(
+		&mut self,
+		pin: &str,
+		before: Option<&i64>,
+		after: Option<&i64>,
+	) -> Result<(), CoreError> {
+		self.put_veritas("veritas_pin", "pin", pin, before, after, |position| {
+			vec![("position", Value::Integer(*position))]
+		})
 	}
 
 	/// MIG-7.1. `applied_at` is written once, when the row is made.

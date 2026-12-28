@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 
 use crate::{
 	AccountGroupId, AccountId, AccountIdentity, AccountKind, AiProposal, AiProposalDecision,
-	BudgetType, CategoryEmoji, CategoryGroupId, CategoryId, CategoryKind, CivilDate,
-	CustomReportId, DashboardPageId, GoalId, GoalStatus, ImportSource, LoanPaymentPartId, Money,
-	PayeeId, ProposalChangeKey, ProposalId, RuleId, Scenario, ScenarioId, ScheduleId, TagId,
-	TransactionId, ValuationId, WidgetId, YearMonth,
+	BudgetType, Card, CardId, CardMove, CategoryEmoji, CategoryGroupId, CategoryId, CategoryKind,
+	CivilDate, CustomReportId, DashboardPageId, GoalId, GoalStatus, ImportSource,
+	LoanPaymentPartId, Money, PayeeId, ProposalChangeKey, ProposalId, ReportCardId, RuleId,
+	Scenario, ScenarioId, ScheduleId, TagId, TransactionId, ValuationId, WidgetId, YearMonth,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -246,6 +246,47 @@ pub struct ScheduleMeta {
 	pub display_name: Option<String>,
 	/// MIG-6.3: an SF Symbol name or one emoji, Veritas only.
 	pub icon: Option<String>,
+	/// A PNG no larger than 128 by 128. Shown only when there is no `icon`.
+	pub image: Option<Vec<u8>>,
+	/// BL-7 rule 5: where the person filed it. `None` is the default filing.
+	pub filed_as: Option<Filing>,
+}
+
+/// BL-7: where a schedule is listed and what it is called. It never changes
+/// a figure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Filing {
+	Bill,
+	Paycheck,
+	Scheduled,
+}
+
+impl Filing {
+	pub const ALL: [Filing; 3] = [Filing::Bill, Filing::Paycheck, Filing::Scheduled];
+
+	pub fn stored(self) -> &'static str {
+		match self {
+			Filing::Bill => "bill",
+			Filing::Paycheck => "paycheck",
+			Filing::Scheduled => "scheduled",
+		}
+	}
+
+	/// `None` for a word another version may have written, so the default applies.
+	pub fn from_stored(text: &str) -> Option<Self> {
+		Filing::ALL
+			.into_iter()
+			.find(|filing| filing.stored() == text)
+	}
+}
+
+impl ScheduleMeta {
+	/// What the schedule shows: its symbol or emoji, else its picture.
+	pub fn shown_image(&self) -> Option<&[u8]> {
+		self.image
+			.as_deref()
+			.filter(|bytes| self.icon.is_none() && crate::check_identity_image(bytes).is_ok())
+	}
 }
 
 /// `veritas_widget_override` (MIG-3.4): in Veritas, an Actual dashboard
@@ -498,10 +539,20 @@ pub struct BudgetData {
 	pub ai_decisions: BTreeMap<ProposalChangeKey, AiProposalDecision>,
 	/// D88: the values stated for assets (docs/finance/valuations.md).
 	pub asset_valuations: BTreeMap<ValuationId, crate::AssetValuation>,
+	/// D93: Veritas's own dashboard cards, once someone has changed them.
+	pub report_cards: BTreeMap<ReportCardId, crate::ReportCard>,
+	/// The statement packet of each statement year, as the app's own JSON.
+	pub statement_packets: BTreeMap<i32, String>,
+	/// What is pinned to the sidebar, with its place in the order.
+	pub pins: BTreeMap<String, i64>,
 	/// The rows of `transactions` derived from valuations (VAL-3), by the
 	/// valuation each comes from. Empty in the native store's form, which
 	/// holds no derived row; filled once they are materialized.
 	pub value_updates: BTreeMap<TransactionId, ValuationId>,
+	/// `veritas_card` (docs/finance/wallet.md WAL-5.1).
+	pub cards: BTreeMap<CardId, Card>,
+	/// `veritas_card_move`: the budget that moved with each card row (GC-2.6).
+	pub card_moves: BTreeMap<TransactionId, CardMove>,
 }
 
 impl BudgetData {
@@ -546,7 +597,12 @@ impl BudgetData {
 			ai_proposals: BTreeMap::new(),
 			ai_decisions: BTreeMap::new(),
 			asset_valuations: BTreeMap::new(),
+			report_cards: BTreeMap::new(),
+			statement_packets: BTreeMap::new(),
+			pins: BTreeMap::new(),
 			value_updates: BTreeMap::new(),
+			cards: BTreeMap::new(),
+			card_moves: BTreeMap::new(),
 		}
 	}
 

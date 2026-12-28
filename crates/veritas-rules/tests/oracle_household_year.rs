@@ -17,10 +17,10 @@ use common::{apply_only, budget_from_dump, dump, oracle_dir, repo_root, scratch_
 use serde_json::{Value, json};
 use veritas_domain::{AccountId, BudgetData, CivilDate, Money, PayeeId, ScheduleId};
 use veritas_rules::{
-	Bill, BillAmount, BillDate, BudgetPayees, Frequency, NextDateWrite, Repeat, RepeatEnd,
-	RepeatPattern, RuleBook, RuleTransaction, SchedulePlan, ScheduleWrite, WeekendMove,
+	Bill, BillAmount, BillDate, BudgetPayees, Frequency, LinkedRows, NextDateWrite, Repeat,
+	RepeatEnd, RepeatPattern, RuleBook, RuleTransaction, SchedulePlan, ScheduleWrite, WeekendMove,
 	advance_schedules, bill_from_schedule, complete, counterpart, counts_as_paid, pay, post_now,
-	restart, skip,
+	restart, skip, unpaid_dates,
 };
 
 const CREATED: &str = "2025-12-28";
@@ -614,6 +614,11 @@ impl Lockstep {
 	}
 }
 
+/// The date the bill's card shows, which a post has to name (BL-6 rule 10).
+fn waiting(budget: &BudgetData, id: &ScheduleId, today: &str) -> CivilDate {
+	unpaid_dates(budget, &LinkedRows::new(budget), id, day(today), day(today)).unwrap()[0]
+}
+
 fn bill_view(budget: &BudgetData, n: usize) -> (Bill, String) {
 	let id = schedule(n);
 	let schedule = &budget.schedules[&id];
@@ -745,7 +750,7 @@ fn a_year_of_household_bills_matches_actual_step_by_step() {
 				let (_, stored_payee) = bill_view(&budget, n);
 				let mapped = budget.payee_mapping.get(&PayeeId::new(&stored_payee)).map_or(stored_payee.clone(), |p| p.to_string());
 				let id = schedule(n);
-				let plan = pay(&book, &budget, &mut payees, &id, Money::from_minor(amount), day(paid_on), day(today)).unwrap();
+				let plan = pay(&book, &budget, &mut payees, &id, waiting(&budget, &id, today), Money::from_minor(amount), day(paid_on), day(today)).unwrap();
 				let payment = payment_op(n, lockstep.step, &mapped, amount, paid_on);
 				let next = budget.schedules[&id].next_date.unwrap();
 				let veritas = counts_as_paid(&budget, &id, day(paid_on)).unwrap();
@@ -758,11 +763,11 @@ fn a_year_of_household_bills_matches_actual_step_by_step() {
 				(plan, ops)
 			}
 			PostNow(n) => (
-				post_now(&book, &budget, &mut payees, &schedule(n), false, day(today)).unwrap(),
+				post_now(&book, &budget, &mut payees, &schedule(n), waiting(&budget, &schedule(n), today), false, day(today)).unwrap(),
 				vec![json!({"op": "postSchedule", "id": schedule(n).as_str()}).to_string()],
 			),
 			PostToday(n) => (
-				post_now(&book, &budget, &mut payees, &schedule(n), true, day(today)).unwrap(),
+				post_now(&book, &budget, &mut payees, &schedule(n), waiting(&budget, &schedule(n), today), true, day(today)).unwrap(),
 				vec![json!({"op": "postSchedule", "id": schedule(n).as_str(), "today": true}).to_string()],
 			),
 			Skip(n) => (

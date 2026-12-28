@@ -35,7 +35,6 @@ undo_names! {
 	AssignWithholding => "Assign Withholding",
 	RollOverOverspending => "Roll Over Overspending",
 	EditNote => "Edit Note",
-	ApplySuggestions => "Apply Suggestions",
 
 	AddEnvelope => "Add Envelope",
 	RenameEnvelope => "Rename Envelope",
@@ -43,6 +42,7 @@ undo_names! {
 	HideEnvelope => "Hide Envelope",
 	ShowEnvelope => "Show Envelope",
 	ArchiveEnvelope => "Archive Envelope",
+	CloseEnvelope => "Close Envelope",
 	DeleteEnvelope => "Delete Envelope",
 	DeleteAndMoveHistory => "Delete and Move History",
 	ChangeKind => "Change Kind",
@@ -88,6 +88,21 @@ undo_names! {
 	MakeTransfer => "Make Transfer",
 	MakeTransfers => "Make Transfers",
 
+	AddCard => "Add Card",
+	EditCard => "Edit Card",
+	ChangeCardDesign => "Change Card Design",
+	MoveCard => "Move Card",
+	AddMoney => "Add Money",
+	RecordPurchase => "Record Purchase",
+	RecordRide => "Record Ride",
+	ReloadCard => "Reload Card",
+	UpdateBalance => "Update Balance",
+	PutAwayCard => "Put Away Card",
+	BringBackCard => "Bring Back Card",
+	RemoveCard => "Remove Card",
+	DeleteCard => "Delete Card",
+	ChangeCardCounting => "Change How a Card Counts",
+
 	AddTransaction => "Add Transaction",
 	EditTransaction => "Edit Transaction",
 	DeleteTransaction => "Delete Transaction",
@@ -107,13 +122,20 @@ undo_names! {
 	StopLearningEnvelope => "Stop Learning Envelope",
 
 	AddBill => "Add Bill",
-	EditBill => "Edit Bill",
-	PauseBill => "Pause Bill",
-	EndBill => "End Bill",
-	ResumeBill => "Resume Bill",
+	AddPaycheck => "Add Paycheck",
+	AddScheduledTransaction => "Add Scheduled Transaction",
+	FileAsBill => "File as Bill",
+	FileAsPaycheck => "File as Paycheck",
+	FileAsScheduledTransaction => "File as Scheduled Transaction",
+	EditBill => "Edit",
+	PauseBill => "Pause",
+	EndBill => "End",
+	DeleteBill => "Delete",
+	ResumeBill => "Resume",
 	MarkPaid => "Mark Paid",
-	SkipBill => "Skip Bill",
-	PostBill => "Post Bill",
+	MarkReceived => "Mark Received",
+	SkipBill => "Skip Once",
+	PostBill => "Post Transaction",
 
 	AddRule => "Add Rule",
 	EditRule => "Edit Rule",
@@ -130,6 +152,14 @@ undo_names! {
 	RenameDashboard => "Rename Dashboard",
 	MoveDashboard => "Move Dashboard",
 	DeleteDashboard => "Delete Dashboard",
+
+	PinToSidebar => "Pin to Sidebar",
+	Unpin => "Unpin",
+	MovePin => "Move Pin",
+	EditStatementPacket => "Edit Statement Packet",
+	MovePacketsAndPins => "Move Statement Packets and Pins into the File",
+	MovePackets => "Move Statement Packets into the File",
+	MovePins => "Move Pins into the File",
 
 	ChangeStatementName => "Change Statement Name",
 	ChangeCurrency => "Change Currency",
@@ -155,8 +185,9 @@ undo_names! {
 	RemoveEvent => "Remove Event",
 
 	ImportProposal => "Add Suggestion",
-	ApproveChange => "Approve Change",
-	RejectChange => "Dismiss Change",
+	ApproveChange => "Approve Suggestion",
+	RejectChange => "Dismiss Suggestion",
+	RejectChanges => "Dismiss Suggestions",
 	RemoveProposal => "Remove Suggestion",
 
 	UpgradeToVeritasFeatures => "Upgrade to Veritas Features",
@@ -169,7 +200,7 @@ mod tests {
 
 	use super::UndoName;
 
-	const LOWERCASE_WORDS: &[&str] = &["and", "for", "from", "into", "to"];
+	const LOWERCASE_WORDS: &[&str] = &["a", "and", "as", "for", "from", "into", "the", "to"];
 
 	#[test]
 	fn every_title_is_unique() {
@@ -208,6 +239,7 @@ mod tests {
 			"Approve",
 			"Archive",
 			"Assign",
+			"Bring",
 			"Change",
 			"Close",
 			"Configure",
@@ -219,6 +251,7 @@ mod tests {
 			"Edit",
 			"End",
 			"Favorite",
+			"File",
 			"Finish",
 			"Fund",
 			"Hide",
@@ -230,8 +263,11 @@ mod tests {
 			"Merge",
 			"Move",
 			"Pause",
+			"Pin",
 			"Post",
+			"Put",
 			"Record",
+			"Reload",
 			"Remove",
 			"Rename",
 			"Reopen",
@@ -247,6 +283,7 @@ mod tests {
 			"Turn",
 			"Unfavorite",
 			"Unlock",
+			"Unpin",
 			"Update",
 			"Upgrade",
 		];

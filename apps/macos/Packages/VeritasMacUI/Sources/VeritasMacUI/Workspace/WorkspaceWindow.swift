@@ -12,7 +12,7 @@ struct WorkspaceWindow: View {
 
 	@State private var model = WorkspaceModel(
 		library: LaunchEnvironment.library(),
-		localSettings: LaunchEnvironment.localSettings(),
+		localSettings: LaunchEnvironment.localSettings,
 		recents: LaunchEnvironment.recentBudgets,
 		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport,
 		hints: LaunchEnvironment.hints,
@@ -25,8 +25,8 @@ struct WorkspaceWindow: View {
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@State private var takeovers = TakeoverCenter()
 	@State private var toasts = ToastCenter()
-	@State private var splash = LaunchEnvironment.launchSplash()
-	@State private var emptyLockup: CGRect?
+	@State private var splash: LaunchSplash?
+	@State private var firstScreenLockup: CGRect?
 	@State private var sidebarLockup: CGRect?
 	@SceneStorage("destination") private var storedDestination = Destination.start
 	@SceneStorage("budgetDocument") private var storedBudgetDocument = ""
@@ -41,6 +41,14 @@ struct WorkspaceWindow: View {
 		return { tag, color in Task { await model.setTagColor(tag, color) } }
 	}
 
+	init() {
+		self.init(splash: LaunchEnvironment.launchSplash())
+	}
+
+	init(splash: LaunchSplash?) {
+		_splash = State(initialValue: splash)
+	}
+
 	/// Set outside every sheet and popover the window presents, so they get it too.
 	var body: some View {
 		TakeoverHost(center: takeovers) {
@@ -49,6 +57,7 @@ struct WorkspaceWindow: View {
 		.onChange(of: takeovers.isActive, initial: true) { _, active in
 			model.isTakeoverShown = active
 		}
+		.keepsNoWindowPicture()
 		.environment(toasts)
 		.environment(\.experienceLevel, experience)
 		.veritasRootTint()
@@ -59,13 +68,14 @@ struct WorkspaceWindow: View {
 
 	@ViewBuilder private var window: some View {
 		@Bindable var model = model
-		Group {
+		// A modifier on an if/else belongs to each branch, so an overlay here would start over when the budget replaces the blank window.
+		ZStack {
 			if let flow = model.onboarding {
 				OnboardingView(
 					flow: flow,
 					chooseZip: chooseActualZip,
 					isCovered: splash?.isShown == true,
-					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
+					lockupMoved: { if splash?.isShown == true { firstScreenLockup = $0 } }
 				)
 			} else if let lesson = model.lessonReplay {
 				LessonReplayView(lesson: lesson, close: model.endLessonReplay)
@@ -76,21 +86,19 @@ struct WorkspaceWindow: View {
 			} else if model.phase == .open || !model.hasRestored {
 				Color.clear
 			} else {
-				EmptyStateView(
-					isWorking: model.phase == .working,
-					sources: BudgetSource.allCases.filter { $0 != .bankFile || model.offersBankFileImport },
-					choose: start,
+				FirstScreenView(
+					model: model,
+					start: start,
 					isCovered: splash?.isShown == true,
-					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
+					lockupMoved: { if splash?.isShown == true { firstScreenLockup = $0 } }
 				)
 			}
-		}
-		.overlay {
 			if let splash, splash.isShown {
 				LaunchSplashView(splash: splash, landing: landing)
+					.transition(.identity)
 			}
 		}
-		.workspaceMinimumSize()
+		.frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
 		.background(.surfaceWindow)
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
@@ -117,9 +125,11 @@ struct WorkspaceWindow: View {
 		.fileImporter(isPresented: Binding(
 			get: { model.isAppCsvPickerShown && LaunchEnvironment.appCsvWithoutPanel == nil },
 			set: { model.isAppCsvPickerShown = $0 }
-		), allowedContentTypes: Self.csvFileTypes) { result in
-			guard case .success(let file) = result else { return }
+		), allowedContentTypes: Self.csvFileTypes, allowsMultipleSelection: false) { result in
+			guard case .success(let files) = result, let file = files.first else { return model.appCsvPickerCancelled() }
 			readAppCsv(file)
+		} onCancellation: {
+			model.appCsvPickerCancelled()
 		}
 		.fileDialogMessage("Choose a CSV from Mint, Monarch, Copilot or any app that exports one.")
 		.onChange(of: model.isAppCsvPickerShown) { _, shown in
@@ -163,6 +173,9 @@ struct WorkspaceWindow: View {
 		}
 		.takeover(item: $model.ynabPairs, size: .large) { ynabPairs in
 			YnabPairsSheet(model: ynabPairs)
+		}
+		.takeover(isPresented: Binding(get: { !model.actualEdits.isEmpty && model.onboarding == nil }, set: { if !$0 { model.dismissActualEdits() } }), size: .medium) {
+			ActualEditsSheet(lines: ActualEditWords.lines(model.actualEdits, format: model.format))
 		}
 		.takeover(item: $model.csvMappings, size: .medium) { csvMappings in
 			CsvMappingsSheet(model: csvMappings)
@@ -208,7 +221,7 @@ struct WorkspaceWindow: View {
 			storedBudgetDocument = document?.path(percentEncoded: false) ?? ""
 			if document == nil {
 				tour.stop()
-			} else if model.onboarding == nil, !model.isYnabFollowUpPending {
+			} else if model.onboarding == nil, !model.isImportFollowUpPending {
 				Task { tour.offer(await model.tourBudget()) }
 			}
 		}
@@ -222,8 +235,8 @@ struct WorkspaceWindow: View {
 			guard pending else { return }
 			offerTourThenUpgrade()
 		}
-		// After a YNAB import, both wait for the transfer pairs sheet to close.
-		.onChange(of: model.isYnabFollowUpPending) { _, pending in
+		// Both wait for what an import has to show first: the transfer pairs, or what changed in Actual.
+		.onChange(of: model.isImportFollowUpPending) { _, pending in
 			guard !pending else { return }
 			offerTourThenUpgrade()
 		}
@@ -238,8 +251,9 @@ struct WorkspaceWindow: View {
 			OpenWorkspaces.shared.add(model)
 			model.go(to: storedDestination)
 			let document = LaunchEnvironment.budgetToOpenOnLaunch ?? launchDocument ?? restoredBudgetDocument
+			let isOpenedFromFinder = document != nil && document == launchDocument
 			launchDocument = nil
-			if await !model.restore(document: document), document != nil {
+			if await !model.restore(document: document, asking: isOpenedFromFinder), document != nil {
 				storedBudgetDocument = ""
 			}
 			if let opened = launchDocument {
@@ -285,21 +299,19 @@ struct WorkspaceWindow: View {
 	}
 
 	private var landing: LaunchSplashView.Landing? {
-		model.phase == .open ? sidebarLockup.map { .sidebar($0) } : emptyLockup.map { .emptyState($0) }
+		model.phase == .open && model.onboarding == nil ? sidebarLockup.map { .sidebar($0) } : firstScreenLockup.map { .firstScreen($0) }
 	}
 
 	private var restoredBudgetDocument: URL? {
 		storedBudgetDocument.isEmpty ? nil : URL(filePath: storedBudgetDocument)
 	}
 
-	private func start(_ source: BudgetSource) {
-		switch source {
-		case .fresh: model.startNewBudget(from: .fresh)
-		case .actual: chooseActualZip()
-		case .ynab: model.isYnabPickerShown = true
-		case .bankFile: model.startNewBudget(from: .bankFile)
-		case .appCsv: model.isAppCsvPickerShown = true
-		case .veritas: model.showOpenPicker()
+	private func start(_ source: OnboardingFlow.Source) {
+		if source == .actual, let zip = LaunchEnvironment.importWithoutPanel {
+			model.chosenSource = source
+			Task { await importActualZip(zip) }
+		} else {
+			model.start(from: source)
 		}
 	}
 
@@ -332,7 +344,7 @@ struct WorkspaceWindow: View {
 	}
 
 	private func offerTourThenUpgrade() {
-		guard model.phase == .open, model.onboarding == nil, !model.isYnabFollowUpPending else { return }
+		guard model.phase == .open, model.onboarding == nil, !model.isImportFollowUpPending else { return }
 		Task {
 			tour.offer(await model.tourBudget())
 			if tour.current == nil {
@@ -347,6 +359,7 @@ struct WorkspaceWindow: View {
 		do {
 			model.reviewAppCsv(try Data(contentsOf: file), named: file.lastPathComponent)
 		} catch {
+			model.appCsvPickerCancelled()
 			model.alert = ErrorAlert(title: "Can't read \(file.lastPathComponent)", message: "Check that you can open the file, then try again.")
 		}
 	}

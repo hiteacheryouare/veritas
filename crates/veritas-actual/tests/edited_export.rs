@@ -15,8 +15,8 @@ use veritas_actual::{Access, Check, Store};
 use veritas_actual::{ExportOutcome, canonical_dump_to_vec, export_actual_zip, import_actual_zip};
 use veritas_domain::{
 	AccountId, AccountKind, AccountMeta, BudgetCell, BudgetData, CategoryId, CategoryKind,
-	CategoryMeta, CivilDate, Goal, GoalId, GoalStatus, Money, PayeeId, SettingKey, SplitRole,
-	Transaction, TransactionId, TransactionMeta, YearMonth,
+	CategoryMeta, CivilDate, Goal, GoalId, GoalStatus, Money, PayeeId, ReportCard, ReportCardId,
+	ReportCardKind, SettingKey, SplitRole, Transaction, TransactionId, TransactionMeta, YearMonth,
 };
 
 struct Picks {
@@ -201,6 +201,25 @@ fn edit_in_veritas(store: &mut Store, data: &BudgetData, picks: &Picks) {
 			}),
 		)
 		.unwrap();
+	let card = ReportCard {
+		id: ReportCardId::new("veritas-card"),
+		page: data
+			.dashboard_pages
+			.values()
+			.find(|page| !page.tombstone)
+			.unwrap()
+			.id
+			.clone(),
+		kind: ReportCardKind::DebtPaydown,
+		x: 4,
+		y: -3,
+		width: 5,
+		height: 3,
+		name: Some("What we owe".to_owned()),
+		period: Some("last-months:6".to_owned()),
+		tombstone: false,
+	};
+	writer.put_report_card(&card.id, None, Some(&card)).unwrap();
 	writer
 		.put_setting(SettingKey::CsvMappings, None, Some(CSV_MAPPINGS))
 		.unwrap();
@@ -389,13 +408,16 @@ fn veritas_rows_survive_actuals_reexport_of_an_edited_budget_r_io_6() {
 	let after_dump = canonical_dump_to_vec(&reexported).unwrap();
 	let before = table_sections(&before_dump, "veritas_");
 	let after = table_sections(&after_dump, "veritas_");
-	assert_eq!(before.len(), 18, "{before:#?}");
+	assert_eq!(before.len(), 24, "{before:#?}");
 	for needle in [
 		"veritas-goal",
 		"\"hsa\"",
 		"veritas-groceries",
 		"\"asset\"",
 		"import.csv.mappings",
+		"veritas-card",
+		"What we owe",
+		"last-months:6",
 	] {
 		assert!(
 			before.iter().any(|section| section.contains(needle)),

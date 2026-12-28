@@ -76,7 +76,7 @@ struct NetWorthForecastChart: View {
 			if !band.isEmpty {
 				HStack(spacing: Spacing.s2) {
 					RoundedRectangle(cornerRadius: Radius.bar).fill(Color.chartBand).frame(width: 22, height: 12)
-					Text("Likely range")
+					Text(ForecastWords.likelyRange)
 				}
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
@@ -124,7 +124,7 @@ struct NetWorthForecastChart: View {
 			}
 			.chartXAxis {
 				AxisMarks(values: .stride(by: .month, count: history.isEmpty ? 2 : 3)) { mark in
-					AxisValueLabel(format: .dateTime.month(.abbreviated))
+					AxisValueLabel(format: .dateTime.month(.abbreviated).year())
 						.foregroundStyle(Color.textSecondary)
 				}
 			}

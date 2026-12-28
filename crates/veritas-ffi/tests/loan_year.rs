@@ -11,6 +11,8 @@
 
 #[path = "support/children.rs"]
 mod children;
+#[path = "support/closing.rs"]
+mod closing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -89,6 +91,7 @@ fn import(scratch: &Scratch, fixture_name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(&fixture(fixture_name)),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -607,7 +610,12 @@ fn a_year_of_mortgage_payments_with_escrow_a_fee_edits_deletes_and_a_payoff_read
 	);
 
 	let zip = scratch.join("year.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -1205,7 +1213,12 @@ fn a_hidden_debt_or_savings_group_does_not_stop_cls_4_1_creating_the_category() 
 	);
 
 	let zip = scratch.join("hidden.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -1609,6 +1622,7 @@ fn the_wizard_funds_the_principal_exactly_in_every_currency_and_actual_agrees() 
 				hsa: false,
 				accounts: Vec::new(),
 			},
+			TODAY.to_owned(),
 			CancelToken::new(),
 		))
 		.unwrap();
@@ -1685,7 +1699,12 @@ fn the_wizard_funds_the_principal_exactly_in_every_currency_and_actual_agrees() 
 		session.redo().unwrap();
 
 		let zip = scratch.join("funded.zip");
-		block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+		block_on(session.export_actual_zip(
+			text(&zip),
+			veritas_ffi::ActualExportOptions::default(),
+			CancelToken::new(),
+		))
+		.unwrap();
 		let Some(oracle) = oracle() else {
 			continue;
 		};
@@ -1971,6 +1990,7 @@ fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_a
 				hsa: false,
 				accounts: Vec::new(),
 			},
+			TODAY.to_owned(),
 			CancelToken::new(),
 		))
 		.unwrap();
@@ -2280,6 +2300,7 @@ fn fresh_budget(
 			hsa: false,
 			accounts: Vec::new(),
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2553,7 +2574,12 @@ fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs
 	assert_eq!(budgeted(december), expected_total, "December untouched");
 
 	let zip = scratch.join("funded.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -2642,7 +2668,12 @@ fn a_budget_move_writes_the_same_movement_note_as_actuals() {
 		gift.category_id = Some(gifts.clone());
 		perform(&session, Command::AddTransaction { transaction: gift });
 		let base = scratch.join("base.zip");
-		block_on(session.export_actual_zip(text(&base), CancelToken::new())).unwrap();
+		block_on(session.export_actual_zip(
+			text(&base),
+			veritas_ffi::ActualExportOptions::default(),
+			CancelToken::new(),
+		))
+		.unwrap();
 		perform(
 			&session,
 			Command::MoveBudget {
@@ -2662,7 +2693,12 @@ fn a_budget_move_writes_the_same_movement_note_as_actuals() {
 			},
 		);
 		let ours = scratch.join("veritas.zip");
-		block_on(session.export_actual_zip(text(&ours), CancelToken::new())).unwrap();
+		block_on(session.export_actual_zip(
+			text(&ours),
+			veritas_ffi::ActualExportOptions::default(),
+			CancelToken::new(),
+		))
+		.unwrap();
 		let Some(oracle) = oracle() else {
 			return;
 		};
@@ -2713,7 +2749,7 @@ fn every_new_budget_carries_hide_fraction_as_actuals_currency_picker_leaves_it()
 		let label = format!("hide-{}-{hide}", currency.unwrap_or("none"));
 		let (scratch, session) = fresh_budget(&label, currency, NumberStyle::CommaDot, hide);
 		let shown = session
-			.overview()
+			.overview(TODAY.to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()
@@ -2724,7 +2760,12 @@ fn every_new_budget_carries_hide_fraction_as_actuals_currency_picker_leaves_it()
 			"{label}: overview"
 		);
 		let zip = scratch.join("new.zip");
-		block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+		block_on(session.export_actual_zip(
+			text(&zip),
+			veritas_ffi::ActualExportOptions::default(),
+			CancelToken::new(),
+		))
+		.unwrap();
 		let Some(oracle) = oracle() else {
 			continue;
 		};
@@ -2789,11 +2830,7 @@ fn a_closed_goals_new_activity_follows_what_actuals_envelope_counts() {
 	let category = summary("2026-11-20").category_id;
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: goal.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		},
+		closing::close_goal(&session, "2026-12-20", &goal, None, false),
 	);
 	assert!(!summary("2026-12-20").new_activity, "freshly closed");
 
@@ -2813,7 +2850,12 @@ fn a_closed_goals_new_activity_follows_what_actuals_envelope_counts() {
 		"the on-budget side of the move is new activity"
 	);
 	let zip = scratch.join("goal.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -2872,7 +2914,12 @@ fn a_revived_principal_category_and_its_group_read_as_shown_in_actual_and_one_un
 	assert!(category.archived && category.group_is_hidden);
 	let hidden_in_actual = |label: &str| -> (i64, i64) {
 		let zip = scratch.join(&format!("{label}.zip"));
-		block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+		block_on(session.export_actual_zip(
+			text(&zip),
+			veritas_ffi::ActualExportOptions::default(),
+			CancelToken::new(),
+		))
+		.unwrap();
 		let actual = actual_reads(&oracle().unwrap(), &zip);
 		(
 			by_id(&actual, "categories")[&old]["hidden"]

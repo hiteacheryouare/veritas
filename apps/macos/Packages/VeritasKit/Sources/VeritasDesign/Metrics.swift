@@ -32,7 +32,6 @@ public enum Size {
 	public static let dialogLargeHeight: CGFloat = 540
 	public static let palette: CGFloat = 640
 	public static let popover: CGFloat = 320
-	public static let inspector: CGFloat = 340
 	public static let conversation: CGFloat = 680
 	public static let onboardingPane: CGFloat = 520
 	/// The multi-month budget's pinned envelope column, and the narrowest a month column gets.
@@ -42,6 +41,21 @@ public enum Size {
 	public static let budgetMonthRow: CGFloat = 32
 	public static let budgetMonthHeader: CGFloat = 64
 	public static let budgetMonthBar: CGFloat = 3
+	/// The one-month budget's column header, at rest and stuck under the toolbar.
+	public static let pinnedHeader: CGFloat = 32
+	/// A week in the bill calendar, at least this tall.
+	public static let calendarRow: CGFloat = 104
+	public static let iconTileLarge: CGFloat = 40
+	public static let iconTile: CGFloat = 24
+	public static let iconTileSmall: CGFloat = 20
+	/// The strip along the bottom of a wallet card, at every card width.
+	public static let cardStrip: CGFloat = 52
+	/// A card in the sidebar. Its height follows from a real card's shape.
+	public static let cardMini: CGFloat = 22
+	/// The art in a card's register, the same in a narrow window, and in a bank account's register.
+	public static let cardHeader: CGFloat = 256
+	public static let cardHeaderNarrow: CGFloat = 200
+	public static let cardSmall: CGFloat = 112
 }
 
 /// How far the page behind an overlay blurs.

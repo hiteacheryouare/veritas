@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use veritas_domain::{AccountId, BudgetData, CivilDate, SplitRole, TransactionId};
+use veritas_domain::{AccountId, BudgetData, CivilDate, ImportSource, SplitRole, TransactionId};
 
 use crate::plan::{CorrectionAction, plural};
 use crate::{
@@ -151,9 +151,10 @@ pub fn review(ctx: &ReviewContext<'_>, plan: &StagedTransactions, account: usize
 		.values()
 		.filter(|s| &s.account == target)
 	{
-		if source.provider == ctx.provider.as_str()
-			&& let Some(id) = &source.external_id
-		{
+		// Actual keeps the FITID of an OFX file as its own bank id.
+		let is_same_bank_file = source.provider == ctx.provider.as_str()
+			|| (source.provider == ImportSource::ACTUAL && ctx.provider == ProviderId::OFX);
+		if is_same_bank_file && let Some(id) = &source.external_id {
 			seen_ids.insert(id);
 		}
 		if let Some(fingerprint) = &source.fingerprint {
@@ -260,7 +261,15 @@ pub fn review(ctx: &ReviewContext<'_>, plan: &StagedTransactions, account: usize
 		statuses.push((index, print, decided));
 	}
 
-	assign_matches(data, target, &rows, &mut statuses);
+	let already_here: HashSet<&str> = statuses
+		.iter()
+		.zip(&rows)
+		.filter(|((.., status), _)| {
+			*status == Some(RowStatus::Duplicate(DuplicateKind::ExternalId))
+		})
+		.filter_map(|(_, (_, row))| row.external_id.as_deref())
+		.collect();
+	assign_matches(data, target, &rows, &already_here, &mut statuses);
 
 	let out: Vec<ReviewRow> = statuses
 		.into_iter()
@@ -357,11 +366,14 @@ struct Window {
 /// amount within the window, paired one to one, nearest date first. Pairs are
 /// taken in order of distance, then file order, then same payee, then id, which
 /// is done by day and not by listing every pair, so a file of identical rows
-/// against many identical typed rows stays linear.
+/// against many identical typed rows stays linear. A row that came from Actual
+/// is a candidate until its bank id has accounted for a row of this file, so
+/// the next purchase of the same amount isn't offered against it (IMP-6.9).
 fn assign_matches(
 	data: &BudgetData,
 	target: &AccountId,
 	rows: &[(usize, &StagedTransaction)],
+	already_here: &HashSet<&str>,
 	statuses: &mut [(usize, String, Option<RowStatus>)],
 ) {
 	let mut typed: Vec<(i64, CivilDate, TransactionId, String)> = Vec::new();
@@ -375,8 +387,13 @@ fn assign_matches(
 			|| matches!(row.split, SplitRole::Child { .. })
 			|| row.starting_balance
 			|| adjustment
-			|| data.import_sources.contains_key(&row.id)
-			|| data.value_updates.contains_key(&row.id)
+			|| data.import_sources.get(&row.id).is_some_and(|source| {
+				source.provider != ImportSource::ACTUAL
+					|| source
+						.external_id
+						.as_deref()
+						.is_some_and(|id| already_here.contains(id))
+			}) || data.value_updates.contains_key(&row.id)
 		{
 			continue;
 		}

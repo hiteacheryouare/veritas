@@ -97,9 +97,9 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 	disambiguate(inputs, &mut candidates);
 	let mut out = Vec::new();
 	for candidate in candidates {
-		let icon = candidate
-			.icon
-			.filter(|icon| candidate.meta.icon.as_deref() != Some(*icon));
+		let icon = candidate.icon.filter(|icon| {
+			candidate.meta.image.is_none() && candidate.meta.icon.as_deref() != Some(*icon)
+		});
 		if candidate.proposed_name.is_none() && icon.is_none() {
 			continue;
 		}
@@ -142,7 +142,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 		suggestion.proposed.display_name = candidate.proposed_name.clone();
 		suggestion.proposed.icon = icon.map(str::to_owned);
 		suggestion.confirm_lines.push(
-			"The name and icon show only in Veritas. Actual never sees them, and its bill is left exactly as it is."
+			"The icon shows only in Veritas. The name shows here too, and an Actual export gives it to the bill when the bill has no name there and the name isn't already in use."
 				.to_owned(),
 		);
 		out.push(suggestion);
@@ -150,7 +150,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 	Ok(out)
 }
 
-/// MIG-6.2: when two or more bills would show one name (by AI-3.6's key),
+/// MIG-6.2: when two or more bills would show one name (by CLS-13.1's key),
 /// each proposed name gets its category, `<name> (<category>)`, or, when
 /// the category is shared or missing, a number, `<name> <n>`, by ascending
 /// schedule id.
