@@ -1,16 +1,25 @@
 ---
 import { withBase } from "../lib/url.ts";
+import latticeBlack from "../../../../design/brand/lattice/lattice-and-company-horizontal-black.svg?url";
+import latticeWhite from "../../../../design/brand/lattice/lattice-and-company-horizontal-white.svg?url";
+import Plate from "../components/home/art/Plate.astro";
 import Page from "../layouts/Page.astro";
 
 const repo = "https://github.com/hiteacheryouare/veritas";
 ---
 
 <Page title="About | Veritas" description="Why we make Veritas, a Mac app that keeps one household's books, and what we hold it to." current="about">
-  <div class="page-grid">
+  <div class="about">
     <header class="article-head">
       <h1>About Veritas</h1>
       <p class="dek">Veritas is a Mac app that keeps one household's books. It's a Lattice & Company project, made by Ryan Mullin.</p>
+      <picture class="maker">
+        <source media="(prefers-color-scheme: dark)" srcset={latticeWhite} />
+        <img src={latticeBlack} alt="Lattice & Company" width="232" height="34" />
+      </picture>
     </header>
+
+    <Plate class="art" />
 
     <div class="prose">
       <p>We make Veritas for a household that wants to decide what its money is for and then watch that happen. You split each paycheck across your envelopes, you see a bill coming before it's due, you watch a goal fill up, and at the end of the year you can read back where it all went.</p>
@@ -28,5 +37,45 @@ const repo = "https://github.com/hiteacheryouare/veritas";
 </Page>
 
 <style>
-  .page-grid { max-width: 46rem; }
+  .about {
+    --plate-sheet: #eeedf8;
+    --plate-field: #e1def4;
+    --plate-line: var(--indigo);
+    --plate-coin-plate: var(--mint);
+    --plate-coin: var(--indigo);
+
+    display: grid;
+    grid-template-columns: minmax(0, 46rem) minmax(0, 1fr);
+    grid-template-areas: "head art" "prose art";
+    column-gap: clamp(3rem, 7vw, 6rem);
+    align-items: start;
+  }
+
+  .article-head { grid-area: head; }
+  .prose { grid-area: prose; }
+
+  .maker { display: block; margin-top: 1.75rem; line-height: 0; }
+  .maker img { width: 232px; max-width: 100%; height: auto; }
+
+  .about :global(.art) {
+    grid-area: art;
+    position: sticky;
+    top: 6rem;
+    max-width: 22rem;
+    justify-self: end;
+    margin-top: 0.5rem;
+  }
+
+  @media screen and (prefers-color-scheme: dark) {
+    .about {
+      --plate-sheet: #1a1928;
+      --plate-field: #242238;
+      --plate-line: #a9b6ff;
+    }
+  }
+
+  @media (max-width: 960px) {
+    .about { grid-template-columns: minmax(0, 46rem); grid-template-areas: "head" "prose"; }
+    .about :global(.art) { display: none; }
+  }
 </style>
