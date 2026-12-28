@@ -7,13 +7,15 @@ import VeritasKit
 struct RateField: View {
 	let title: String
 	@Binding var text: String
+	/// For a field whose row doesn't name it.
+	var prompt = ""
 	var unit = "%"
 	let identifier: String
 	@FocusState.Binding var isFocused: Bool
 
 	var body: some View {
 		HStack(spacing: Spacing.s1) {
-			TextField(title, text: $text)
+			TextField(title, text: $text, prompt: Text(prompt))
 				.labelsHidden()
 				.multilineTextAlignment(.trailing)
 				.font(.figures(.body))
@@ -23,6 +25,7 @@ struct RateField: View {
 				.accessibilityIdentifier(identifier)
 			Text(unit)
 				.foregroundStyle(.textSecondary)
+				.fixedSize()
 				.accessibilityHidden(true)
 		}
 	}

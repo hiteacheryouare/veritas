@@ -41,6 +41,7 @@ public final class MoveMoneyModel: Identifiable {
 	public private(set) var envelopes: [EnvelopeGroup] = []
 	public private(set) var preview: TransferPreview?
 	/// False until an amount is typed: the preview then only says what kind of move it is.
+	/// False for a saved move too, which the balances already count.
 	public private(set) var showsAfter = false
 	public private(set) var loan: LoanPaymentPreview?
 	/// The interest the last preview read. A 0 interest writes no interest line, so it needs no category.
@@ -246,7 +247,7 @@ public final class MoveMoneyModel: Identifiable {
 		}
 		guard !isOvertaken() else { return }
 		preview = isRead ? shown : nil
-		showsAfter = moved > 0
+		showsAfter = isNew && moved > 0
 		if isRead, let opening {
 			if let category { purpose.open(on: category) }
 			if isNew || isMoved || category != nil { purpose.ask(opening) } else { purpose.askUnanswered(opening) }

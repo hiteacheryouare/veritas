@@ -355,7 +355,7 @@ private struct RateCheckRow: View {
 						.toggleStyle(.checkbox).veritasToggle()
 						.accessibilityIdentifier("updateValues.still.\(row.id)")
 				}
-				RateField(title: InterestWords.newRate, text: $row.text, identifier: "updateValues.rate.\(row.id)", isFocused: $isFocused)
+				RateField(title: InterestWords.newRate, text: $row.text, prompt: InterestWords.newRate, identifier: "updateValues.rate.\(row.id)", isFocused: $isFocused)
 					.foregroundStyle(row.isSame ? Color.textTertiary : Color.textPrimary)
 			}
 			.disabled(row.stopsAsking)
