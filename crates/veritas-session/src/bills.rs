@@ -256,8 +256,9 @@ pub fn create_bill(
 /// four schedule conditions and the plain amount and category actions
 /// change, and the next date resets only when the date or account did (D65),
 /// or when a transfer's closed or deleted other account did (BL-6 rule 11), so
-/// the dates the daily run skipped aren't posted. A reset that lands on a past
-/// date nobody paid turns auto-post off, so that date waits.
+/// the dates the daily run skipped aren't posted. When either shut account is
+/// replaced and the reset lands on a past date nobody paid, auto-post turns
+/// off, so that date waits.
 pub fn edit_bill(
 	data: &BudgetData,
 	id: &ScheduleId,
@@ -278,10 +279,16 @@ pub fn edit_bill(
 	check(data, bill, today)?;
 	let name = schedule_name(bill.name.as_deref(), Some(id), data)?;
 	let mut edited = bill.edit_rule(rule, today)?;
-	let old_payee = veritas_rules::schedule_parts(data, id).and_then(|(payee, ..)| payee);
-	let replaces_shut = old_payee != bill.payee
+	let (old_payee, old_account, _) = veritas_rules::schedule_parts(data, id).unwrap_or_default();
+	let replaces_other = old_payee != bill.payee
 		&& veritas_rules::other_account_problem(old_payee.as_ref(), data).is_some();
-	if edited.reset_next_date.is_none() && replaces_shut {
+	let replaces_own = old_account != bill.account
+		&& old_account.is_some_and(|old| {
+			let old = data.accounts.get(&old);
+			old.is_none_or(|old| old.closed || old.tombstone)
+		});
+	let replaces_shut = replaces_other || replaces_own;
+	if edited.reset_next_date.is_none() && replaces_other {
 		edited.reset_next_date = Some(bill.next_date(today)?);
 	}
 	let mut rows = vec![Row::Rule(Rule {

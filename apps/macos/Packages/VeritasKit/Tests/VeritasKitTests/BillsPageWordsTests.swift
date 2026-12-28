@@ -139,8 +139,12 @@ struct BillsPageWordsTests {
 			#expect(notice(monthly, problem, draft(monthly, account: "savings")) == nil, "the shut account is still there")
 			#expect(notice(monthly, problem, status: .upcoming, draft(monthly, payee: "new")) == nil, "no date has passed")
 		}
-		#expect(notice(monthly, .closed, draft(monthly, account: "savings")) != nil)
-		#expect(notice(once, .closed, draft(once, account: "savings")) == nil, "it still posts by itself")
+		for problem in [BillAccountProblem.closed, .deleted] {
+			#expect(notice(once, problem, draft(once, account: "savings"))?.contains("until you use Mark Paid") == true)
+			#expect(notice(once, problem, flow: .in, draft(once, account: "savings"))?.contains("until you use Mark Received") == true)
+			#expect(notice(monthly, problem, draft(monthly, account: "savings"))?.contains("come off Left to pay") == true)
+			#expect(notice(once, problem, draft(once, payee: "new")) == nil, "the shut account is still there")
+		}
 		#expect(notice(monthly, nil, draft(monthly, payee: "new")) == nil)
 	}
 

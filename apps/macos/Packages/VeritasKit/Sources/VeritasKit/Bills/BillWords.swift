@@ -34,7 +34,7 @@ public enum BillWords {
 		case .otherClosed, .otherDeleted:
 			guard draft.payeeId != saved.payeeId else { return nil }
 		case .closed, .deleted:
-			guard repeats, draft.accountId != saved.accountId else { return nil }
+			guard draft.accountId != saved.accountId else { return nil }
 		case .notChosen, nil:
 			return nil
 		}

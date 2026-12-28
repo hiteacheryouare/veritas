@@ -1374,6 +1374,71 @@ fn an_overdue_one_time_transfer_waits_once_its_shut_account_is_replaced() {
 	}
 }
 
+/// A bill or a paycheck that posts itself from checking, which then shuts.
+/// Saving it on savings stands for the edit on Dec 24.
+fn moved_off_shut_checking(amount: i64, date: BillDate, is_deleted: bool) -> (Book, Bill) {
+	let mut book = Book::new("2026-12-24");
+	let own = Bill {
+		posts_transaction: true,
+		..bill(exact(amount), date)
+	};
+	book.add_since("2026-10-01", "move", &own);
+	book.found(|data| {
+		let mut checking = data.accounts[&AccountId::new("checking")].clone();
+		checking.closed = !is_deleted;
+		checking.tombstone = is_deleted;
+		vec![Row::Account(checking)]
+	});
+	let changed = Bill {
+		account: Some(AccountId::new("savings")),
+		..own
+	};
+	(book, changed)
+}
+
+#[test]
+fn an_overdue_one_time_bill_waits_once_its_own_shut_account_is_replaced() {
+	for (amount, is_deleted) in [(-30_000, false), (-30_000, true), (30_000, false)] {
+		let once = BillDate::Once(day("2026-12-10"));
+		let (mut book, changed) = moved_off_shut_checking(amount, once, is_deleted);
+		save_move(&mut book, &changed);
+		assert_eq!(book.next("move"), "2026-12-10");
+		assert!(!posts_itself(&book));
+		book.run("2026-12-24");
+		assert_eq!(rows_in(&book, "savings"), []);
+		assert_eq!(
+			book.waiting("move", "2026-12-31"),
+			dates(&[("2026-12-10", 30_000)])
+		);
+
+		book.undo();
+		assert!(posts_itself(&book), "one undo step");
+		save_move(&mut book, &changed);
+		book.pay("move", amount, "2026-12-24", ThatsAll);
+		let once_only = dates(&[("2026-12-24", amount)]);
+		assert_eq!(rows_in(&book, "savings"), once_only);
+		book.run("2026-12-24");
+		assert_eq!(rows_in(&book, "savings"), once_only, "Mark Paid posts once");
+		assert_eq!(rows_in(&book, "checking"), []);
+		assert_eq!(book.waiting("move", "2026-12-31"), []);
+	}
+}
+
+#[test]
+fn a_bill_moved_between_open_accounts_still_posts_its_past_date() {
+	let once = BillDate::Once(day("2026-12-10"));
+	let (mut book, changed) = moved_off_shut_checking(-30_000, once, false);
+	book.found(|data| {
+		let mut checking = data.accounts[&AccountId::new("checking")].clone();
+		checking.closed = false;
+		vec![Row::Account(checking)]
+	});
+	save_move(&mut book, &changed);
+	assert!(posts_itself(&book));
+	book.run("2026-12-24");
+	assert_eq!(rows_in(&book, "savings"), dates(&[("2026-12-10", -30_000)]));
+}
+
 #[test]
 fn turning_auto_post_back_on_later_posts_the_waiting_date() {
 	let once = BillDate::Once(day("2026-12-10"));
