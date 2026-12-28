@@ -73,6 +73,16 @@ pub enum SplitRole {
 	Child { parent: TransactionId },
 }
 
+impl Transaction {
+	/// The transaction it is a line of, or itself.
+	pub fn whole(&self) -> &TransactionId {
+		match &self.split {
+			SplitRole::Child { parent } => parent,
+			SplitRole::None | SplitRole::Parent => &self.id,
+		}
+	}
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Transaction {
 	pub id: TransactionId,

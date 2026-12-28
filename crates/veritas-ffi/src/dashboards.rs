@@ -2984,6 +2984,68 @@ mod tests {
 		);
 	}
 
+	/// INT-14.21: Actual's cards read an interest row as any other row.
+	#[test]
+	fn interest_records_change_none_of_actuals_cards() {
+		use veritas_domain::{Row, SpanReason};
+		use veritas_session::interest::{self, SpanEntry};
+
+		let (_scratch, core) = imported("all-features");
+		let today = CivilDate::new(2026, 12, 1).unwrap();
+		let shown_on = CivilDate::new(2026, 11, 30).unwrap();
+		let budget = data(&core);
+		let mut accounts = budget.accounts.values();
+		let loan = accounts.find(|row| row.name == "Car Loan").unwrap();
+		let loan = loan.id.clone();
+		let act = |rows: &dyn Fn(&BudgetData) -> Result<Vec<Row>, CoreError>| {
+			core.call(|session| session.perform(&rows)).unwrap();
+		};
+		act(&|data| {
+			let mut details = interest::loan_form(data, &loan, today)?.details;
+			details.rate_e8 = Some(6_250_000);
+			interest::save_loan(data, &loan, &details, today).map(|change| change.rows)
+		});
+		let start = data(&core).account_interest[&loan].accrue_from;
+		let stretch = SpanEntry {
+			from: start,
+			until: None,
+			capitalizes_on: None,
+			reason: SpanReason::NotPaying,
+		};
+		act(&|data| {
+			interest::set_span(data, &loan, None, Some(stretch), today).map(|change| change.rows)
+		});
+		act(&|data| Ok(interest::daily(data, today, 1.0)?.booked));
+		assert!(!data(&core).interest_periods.is_empty());
+		let shown = |ours: bool| -> Vec<String> {
+			let pages = core.call(|session| session_dashboards(session, shown_on, 1, None));
+			let pages = pages.unwrap();
+			let widgets = pages.iter().flat_map(|page| &page.widgets);
+			widgets
+				.filter(|widget| widget.kind.starts_with("veritas/") == ours)
+				.map(|widget| format!("{:?}", widget.view))
+				.collect()
+		};
+		let (actuals, ours) = (shown(false), shown(true));
+		act(&|data| {
+			let periods = data.interest_periods.values();
+			let periods = periods.map(|period| {
+				Row::InterestPeriod(veritas_domain::InterestPeriodRow {
+					account: period.account.clone(),
+					end: period.end,
+					value: None,
+				})
+			});
+			let settings = Row::AccountInterest(veritas_domain::AccountInterestRow {
+				account: loan.clone(),
+				value: None,
+			});
+			Ok(periods.chain([settings]).collect())
+		});
+		assert_eq!(shown(false), actuals);
+		assert_ne!(shown(true), ours, "ours count it as interest");
+	}
+
 	#[test]
 	fn dashboards_are_created_renamed_and_deleted_with_their_widgets() {
 		let (scratch, core) = imported("all-features");

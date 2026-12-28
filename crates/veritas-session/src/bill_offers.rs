@@ -194,7 +194,7 @@ pub(crate) fn with_file_rows(
 /// row that matches one already entered isn't new money, and one the bill's own
 /// rule links and pays whole needs no offer.
 pub(crate) fn offers(
-	data: &BudgetData,
+	linked_rows: &LinkedRows,
 	staged: &StagedTransactions,
 	review: &Review,
 	account: &AccountId,
@@ -229,8 +229,8 @@ pub(crate) fn offers(
 			.checked_add_days(Days::new(366))
 			.map_or(today, CivilDate::from),
 	);
-	let linked_rows = LinkedRows::new(data);
-	let waiting = waiting(data, &linked_rows, account, through, today)?;
+	let data = linked_rows.budget();
+	let waiting = waiting(data, linked_rows, account, through, today)?;
 	if waiting.is_empty() {
 		return Ok(Vec::new());
 	}
@@ -286,7 +286,7 @@ pub(crate) fn offers(
 			(!named(due), taken && amount == due.left, due.due.date)
 		});
 		for due in could {
-			let Some(received) = fillable(data, &linked_rows, due, row.amount, row.date, today)?
+			let Some(received) = fillable(data, linked_rows, due, row.amount, row.date, today)?
 			else {
 				continue;
 			};

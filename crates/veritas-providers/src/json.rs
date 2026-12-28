@@ -1194,16 +1194,15 @@ fn without_old_rates(account_meta: &Value, path: &str) -> Get<(Value, Vec<(Accou
 		let Some(bps) = Option::<i64>::get(&rate, &format!("{here}.loan_rate_bps"))? else {
 			continue;
 		};
-		if !(0..=10_000).contains(&bps) {
-			return Err(bad(&format!("{here}.loan_rate_bps"), "0 to 10000"));
-		}
 		if o.get("kind").is_none_or(Value::is_null) {
 			o.insert(
 				"kind".to_owned(),
 				AccountKind::Liability.put().unwrap_or_default(),
 			);
 		}
-		rates.push((field(o, "account", &here)?, bps));
+		if (0..=10_000).contains(&bps) {
+			rates.push((field(o, "account", &here)?, bps));
+		}
 	}
 	Ok((account_meta, rates))
 }

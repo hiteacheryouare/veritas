@@ -223,6 +223,12 @@ enum Step {
 	Whole(usize, i64),
 	Stretch(usize, i64, Option<i64>, bool),
 	DropStretch(usize, usize),
+	MoveStretch(usize, usize, i64, Option<i64>),
+	PaymentDay(u8),
+	Method(usize, bool),
+	Split(usize),
+	MoveRow(usize),
+	Clear(usize),
 	PayingAgain(usize, i64),
 	NotPaying(usize, i64),
 	JustOnce(usize),
@@ -258,6 +264,13 @@ fn steps() -> impl Strategy<Value = Step> {
 		2 => (one.clone(), back.clone(), proptest::option::of(0..90i64), any::<bool>())
 			.prop_map(|(loan, back, length, whole)| Step::Stretch(loan, back, length, whole)),
 		1 => (one.clone(), nth.clone()).prop_map(|(loan, nth)| Step::DropStretch(loan, nth)),
+		2 => (one.clone(), nth.clone(), back.clone(), proptest::option::of(0..90i64))
+			.prop_map(|(loan, nth, back, length)| Step::MoveStretch(loan, nth, back, length)),
+		1 => (1..32u8).prop_map(Step::PaymentDay),
+		1 => (one.clone(), any::<bool>()).prop_map(|(loan, monthly)| Step::Method(loan, monthly)),
+		1 => nth.clone().prop_map(Step::Split),
+		1 => nth.clone().prop_map(Step::MoveRow),
+		1 => nth.clone().prop_map(Step::Clear),
 		2 => (one.clone(), 0..40i64).prop_map(|(loan, back)| Step::PayingAgain(loan, back)),
 		2 => (one.clone(), 0..40i64).prop_map(|(loan, back)| Step::NotPaying(loan, back)),
 		1 => one.clone().prop_map(Step::JustOnce),
@@ -325,6 +338,33 @@ fn details(
 	})
 }
 
+/// Changes how a loan's interest builds. What waited still waits, and at the
+/// same figure when nothing after the new start counts its days.
+fn start_over(
+	book: &mut Book,
+	loan: &str,
+	change: impl Fn(&mut interest::LoanDetails),
+) -> Result<(), CoreError> {
+	let entries = |book: &Book| {
+		let linked = LinkedRows::new(book.data());
+		let interest = InterestBook::new(&linked, book.today).unwrap();
+		interest.entries(&id(loan)).unwrap()
+	};
+	let before = entries(book);
+	details(book, loan, change)?;
+	let after = entries(book);
+	let from = book.data().account_interest[&id(loan)].accrue_from;
+	let open = |state| matches!(state, TileState::Due | TileState::Held);
+	for was in before.iter().filter(|was| open(was.state)) {
+		if was.end < from && was.amount != Money::ZERO {
+			let now = after.iter().find(|now| now.end == was.end);
+			let now = now.map(|now| (now.start, now.amount, open(now.state)));
+			assert_eq!(now, Some((was.start, was.amount, true)), "{loan}: {was:?}");
+		}
+	}
+	Ok(())
+}
+
 fn import(book: &mut Book, account: &str, amount: i64) -> Result<(), CoreError> {
 	let on = interest_day_until(book.today, 31)?;
 	let posted = on.to_string().replace('-', "");
@@ -389,6 +429,70 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 				book.act(|data, today, _| {
 					interest::set_span(data, &loan, Some(from), None, today)
 						.map(|change| change.rows)
+				})?;
+			}
+		}
+		Step::MoveStretch(loan, nth, back, length) => {
+			let loan = id(LOANS[loan]);
+			let spans: Vec<_> = book.data().spans_of(&loan).cloned().collect();
+			if let Some(old) = pick(&spans, nth) {
+				let from = days_after(today, -back);
+				let entry = SpanEntry {
+					from,
+					until: length.map(|days| days_after(from, days)),
+					capitalizes_on: None,
+					reason: old.reason,
+				};
+				book.act(|data, today, _| {
+					interest::set_span(data, &loan, Some(old.from), Some(entry), today)
+						.map(|change| change.rows)
+				})?;
+			}
+		}
+		Step::PaymentDay(day) => {
+			start_over(book, "home", |details| details.payment_day = Some(day))?;
+		}
+		Step::Method(loan, monthly) => start_over(book, LOANS[loan], |details| {
+			details.method = if monthly {
+				LoanMethod::Monthly
+			} else {
+				LoanMethod::Daily365
+			};
+		})?,
+		Step::Split(nth) => {
+			if let Some(row) = pick(&interest_rows(book.data()), nth) {
+				let amount = book.data().transactions[&row].amount.minor();
+				book.act(|data, _, clock| {
+					let mut draft = transactions::draft_of(data, &row)?;
+					let category = draft.category.clone();
+					let line = |amount| transactions::Line {
+						id: None,
+						amount: cents(amount),
+						payee: None,
+						category: category.clone(),
+						notes: None,
+					};
+					draft.splits = vec![line(amount / 2), line(amount - amount / 2)];
+					transactions::edit(data, &row, &draft, None, clock)
+				})?;
+			}
+		}
+		Step::MoveRow(nth) => {
+			if let Some(row) = pick(&interest_rows(book.data()), nth) {
+				book.act(|data, _, clock| {
+					let mut draft = transactions::draft_of(data, &row)?;
+					draft.account = id("checking");
+					transactions::edit(data, &row, &draft, None, clock)
+				})?;
+			}
+		}
+		Step::Clear(nth) => {
+			if let Some(row) = pick(&interest_rows(book.data()), nth) {
+				book.act(|data, _, _| {
+					Ok(vec![Row::Transaction(Transaction {
+						cleared: true,
+						..data.transactions[&row].clone()
+					})])
 				})?;
 			}
 		}
@@ -596,12 +700,11 @@ fn assert_no_day_is_counted_twice(book: &Book) {
 		let recorded: Vec<_> = data.periods_of(&account).collect();
 		for period in &recorded {
 			let kept = entries.iter().find(|entry| entry.end == period.end);
-			let owed = if SAVINGS.contains(&name) {
-				period.end >= data.account_interest[&account].accrue_from
-			} else {
-				data.spans_of(&account).any(|span| span.covers(period.end))
-			};
-			let stranded = period.status == PeriodStatus::Held && !owed;
+			let owed = period.end >= data.account_interest[&account].accrue_from
+				&& (SAVINGS.contains(&name)
+					|| data.spans_of(&account).any(|span| span.covers(period.end)));
+			let left_behind = period.status == PeriodStatus::Held && period.computed.is_none();
+			let stranded = left_behind && !owed;
 			let kept = kept.is_some() || stranded || period.end >= book.today;
 			assert!(kept, "{name}: {period:?} is no longer listed");
 			let row = data.interest_row(period);
@@ -663,6 +766,88 @@ proptest! {
 			assert_no_day_is_counted_twice(&book);
 			assert_statements_tie(&book);
 		}
+	}
+
+	/// The two daily years are 0.07% apart, so changing one for the other
+	/// leaves about as much on the loan and unpaid.
+	#[test]
+	fn a_new_daily_year_loses_no_interest(steps in proptest::collection::vec(steps(), 1..25)) {
+		let mut book = household();
+		for step in &steps {
+			if !matches!(step, Step::Method(..)) {
+				let _ = take(&mut book, step);
+			}
+		}
+		let owing = |book: &Book| {
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let entries = interest.entries(&id("car")).unwrap();
+			let open = entries.iter().filter(|entry| matches!(entry.state, TileState::Due | TileState::Held));
+			let waiting: i64 = open.map(|entry| -entry.amount.minor()).sum();
+			waiting + interest.unpaid(&id("car"), book.today).unwrap().unwrap().interest.minor()
+		};
+		let before = owing(&book);
+		start_over(&mut book, "car", |details| details.method = LoanMethod::Daily36525).unwrap();
+		let after = owing(&book);
+		prop_assert!((before - after).abs() <= 5 + before.abs() / 1000, "{before} became {after}");
+	}
+
+	/// Moving a stretch adds what setting it there first would have.
+	#[test]
+	fn a_moved_stretch_comes_to_what_one_set_there_first_would(
+		loan in 0..2usize,
+		days in 1..200i64,
+		(first, then) in (0..200i64, 0..200i64),
+		lengths in proptest::option::of((0..150i64, 0..150i64)),
+		from_details: bool,
+	) {
+		let name = LOANS[loan];
+		let from = |back: i64| days_after(day("2027-01-02"), days - back % (days + 1));
+		let entry = |from: CivilDate, length: Option<i64>| SpanEntry {
+			from,
+			until: length.map(|days| days_after(from, days)),
+			capitalizes_on: None,
+			reason: SpanReason::NotPaying,
+		};
+		let set = |book: &mut Book, old: Option<CivilDate>, new: SpanEntry| {
+			if from_details && new.until.is_none() {
+				return details(book, name, |details| {
+					details.paying = Paying::No {
+						since: new.from,
+						interest: interest::StillBuilding::Yes,
+						added: interest::ChargedOnAdded::NotYet,
+					};
+				});
+			}
+			book.act(|data, today, _| {
+				interest::set_span(data, &id(name), old, Some(new), today).map(|change| change.rows)
+			})
+		};
+		let added = |book: &Book| -> Vec<(CivilDate, i64)> {
+			let account = id(name);
+			let periods = book.data().periods_of(&account);
+			periods
+				.filter_map(|period| book.data().interest_row(period))
+				.map(|row| (row.date, row.amount.minor()))
+				.collect()
+		};
+		let sum = |rows: &[(CivilDate, i64)]| rows.iter().map(|(_, amount)| amount).sum::<i64>();
+		let (one, two) = (lengths.map(|of| of.0), lengths.map(|of| of.1));
+		let mut moved = household();
+		wait(&mut moved, days + 1);
+		set(&mut moved, None, entry(from(first), one)).unwrap();
+		wait(&mut moved, 0);
+		set(&mut moved, Some(from(first)), entry(from(then), two)).unwrap();
+		wait(&mut moved, 0);
+		wait(&mut moved, 200);
+		let mut fresh = household();
+		wait(&mut fresh, days + 1);
+		set(&mut fresh, None, entry(from(then), two)).unwrap();
+		wait(&mut fresh, 0);
+		wait(&mut fresh, 200);
+		let (moved, fresh) = (added(&moved), added(&fresh));
+		let off = (sum(&moved) - sum(&fresh)).abs();
+		prop_assert!(off <= moved.len() as i64, "{moved:?} against {fresh:?}");
 	}
 
 	/// The days are added up one by one here, so nothing is shared with how

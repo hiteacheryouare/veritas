@@ -608,8 +608,9 @@ pub fn prepare(
 	} else {
 		&work
 	};
+	let linked = LinkedRows::new(known);
 	for (target, review) in &reviewed {
-		offers.extend(bill_offers::offers(known, staged, review, target, today)?);
+		offers.extend(bill_offers::offers(&linked, staged, review, target, today)?);
 	}
 	Ok(Prepared {
 		value,

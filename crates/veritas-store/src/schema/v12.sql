@@ -89,7 +89,7 @@ INSERT INTO account_rates (account_id, effective_from, rate_e8, basis)
 	WHERE rate_bps BETWEEN 0 AND 10000;
 
 UPDATE account_treatment SET kind = 'liability'
-	WHERE kind IS NULL AND account_id IN (SELECT account_id FROM account_rates);
+	WHERE kind IS NULL AND account_id IN (SELECT account_id FROM loan_terms WHERE rate_bps IS NOT NULL);
 
 CREATE TABLE loan_terms_12 (
 	account_id TEXT NOT NULL PRIMARY KEY,

@@ -1,11 +1,16 @@
+use std::collections::BTreeSet;
+
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, InterestPeriod, InterestSpan, LoanPart, Money,
-	PeriodStatus, Row, SpanReason, Transaction, TransactionId,
+	AccountId, AccountInterest, BudgetData, CivilDate, CoreError, InterestPeriod, InterestSpan,
+	LoanMethod, LoanPart, Money, PeriodStatus, Row, SpanReason, Transaction, TransactionId,
+	day_before, interest_day_until,
 };
 use veritas_rules::{InterestBook, LinkedRows, LoanFacts, Overlap};
 
 use super::loan::check_loan;
-use super::{invalid, put_span, remove_period, remove_span, settings_of, stranded, words};
+use super::{
+	invalid, put_settings, put_span, remove_period, remove_span, settings_of, stranded, words,
+};
 use crate::transactions::children;
 
 /// Interest rows a change takes out of a loan.
@@ -76,10 +81,15 @@ pub(super) fn let_go(
 		if row.cleared || row.reconciled {
 			return Err(invalid(words::cleared(row.date)));
 		}
-		removed.rows.push(Row::Transaction(Transaction {
-			tombstone: true,
-			..row.clone()
-		}));
+		let lines = children(data, &row.id);
+		removed
+			.rows
+			.extend(std::iter::once(row).chain(lines).map(|row| {
+				Row::Transaction(Transaction {
+					tombstone: true,
+					..row.clone()
+				})
+			}));
 		removed.dates.push(row.date);
 		removed.total = removed.total.checked_add(row.amount.checked_abs()?)?;
 	}
@@ -96,7 +106,8 @@ pub fn set_span(
 	today: CivilDate,
 ) -> Result<SpanChange, CoreError> {
 	check_loan(data, account)?;
-	settings_of(data, account)?;
+	let settings = settings_of(data, account)?;
+	let facts = LoanFacts::new(&LinkedRows::new(data), account, today)?;
 	let old = old
 		.map(|from| {
 			data.interest_spans
@@ -105,46 +116,57 @@ pub fn set_span(
 		})
 		.transpose()?;
 	let mut change = SpanChange::default();
-	if let Some(new) = new {
-		check_span(data, account, old, &new, today)?;
-	}
-	if let Some(old) = old {
-		let kept = |period: &InterestPeriod| {
-			new.is_some_and(|new| {
-				(new.from <= old.from || period.start >= new.from)
-					&& new.until.is_none_or(|until| period.end <= until)
-			})
-		};
-		change.removed = let_go(data, account, |period| {
-			old.covers(period.end) && !kept(period)
-		})?;
-		let facts = LoanFacts::new(&LinkedRows::new(data), account, today)?;
-		change.removed.payments = without_interest(&facts, |on| {
-			let still =
-				|new: SpanEntry| new.from <= on && new.until.is_none_or(|until| on <= until);
-			old.covers(on) && !new.is_some_and(still)
-		});
-		change.rows.extend(change.removed.rows.clone());
-		if new.is_none_or(|new| new.from != old.from) {
-			change.rows.push(remove_span(old));
-		}
-	}
-	let Some(new) = new else {
-		return Ok(change);
-	};
-	let span = InterestSpan {
+	let span = new.map(|new| InterestSpan {
 		account: account.clone(),
 		from: new.from,
 		until: new.until,
 		capitalizes_on: new.capitalizes_on,
 		reason: new.reason,
 		asked_paying: old.is_some_and(|old| old.from == new.from && old.asked_paying),
+	});
+	if let Some(span) = &span {
+		check_span(data, &facts, old, span, today)?;
+	}
+	let took = span
+		.as_ref()
+		.map(|span| took_before(data, &facts, old, span))
+		.unwrap_or_default();
+	let kept = |period: &InterestPeriod| {
+		new.is_some_and(|new| {
+			old.is_some_and(|old| new.from <= old.from || period.start >= new.from)
+				&& new.until.is_none_or(|until| period.end <= until)
+		})
 	};
+	change.removed = let_go(data, account, |period| {
+		took.contains(&period.end) || old.is_some_and(|old| old.covers(period.end)) && !kept(period)
+	})?;
+	if let Some(old) = old {
+		change.removed.payments = without_interest(&facts, |on| {
+			let still =
+				|new: SpanEntry| new.from <= on && new.until.is_none_or(|until| on <= until);
+			old.covers(on) && !new.is_some_and(still)
+		});
+		if new.is_none_or(|new| new.from != old.from) {
+			change.rows.push(remove_span(old));
+		}
+	}
+	change.rows.extend(change.removed.rows.clone());
+	let Some(span) = span else {
+		return Ok(change);
+	};
+	let until = span.until;
 	if old != Some(&span) {
+		if let Some(start) = moved_start(settings, &facts, old, span.from)? {
+			change.rows.push(put_settings(AccountInterest {
+				accrue_from: start,
+				periods_from: start,
+				..settings.clone()
+			}));
+		}
 		change.rows.extend(stranded(data, account));
 		change.rows.push(put_span(span));
 	}
-	if let Some(until) = new.until {
+	if let Some(until) = until {
 		let after = crate::writes::applied(data, &change.rows);
 		let linked = LinkedRows::new(&after);
 		change.overlap = InterestBook::new(&linked, today)?.overlap(account, until)?;
@@ -152,11 +174,80 @@ pub fn set_span(
 	Ok(change)
 }
 
+/// The first row of a stretch holds what was unpaid when it began. These are
+/// the last days of the periods whose rows change with that: the stretch's
+/// first when its start moves, and the next stretch's first when the days
+/// before it are added and no payment came between. A later start leaves a row
+/// that isn't our estimate anymore as it is.
+pub(super) fn took_before(
+	data: &BudgetData,
+	facts: &LoanFacts,
+	old: Option<&InterestSpan>,
+	new: &InterestSpan,
+) -> BTreeSet<CivilDate> {
+	let recorded = || {
+		data.periods_of(&new.account)
+			.filter(|period| period.status != PeriodStatus::Rejected)
+	};
+	let ours = |period: &InterestPeriod| {
+		data.interest_row(period)
+			.is_none_or(|row| !row.cleared && period.computed == Some(row.amount))
+	};
+	let first = old.filter(|old| new.from != old.from).and_then(|old| {
+		let earlier = new.from < old.from;
+		recorded()
+			.find(|period| old.covers(period.end) && (earlier || period.start >= new.from))
+			.filter(|period| earlier || ours(period))
+	});
+	let longer =
+		|until: &CivilDate| old.is_none_or(|old| old.until.is_some_and(|before| before < *until));
+	let next = new.until.filter(longer).and_then(|until| {
+		let next = recorded().find(|period| period.start > until)?;
+		let before = day_before(next.start).ok()?;
+		let paid = facts.paid_by(before).is_some_and(|paid| paid > until);
+		(!paid).then_some(next)
+	});
+	first
+		.into_iter()
+		.chain(next)
+		.map(|period| period.end)
+		.collect()
+}
+
+/// The day a loan's interest counts from once a stretch starts on `from`, when
+/// it moves. Without a payment before it, that is the stretch's own first day.
+pub(super) fn moved_start(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	old: Option<&InterestSpan>,
+	from: CivilDate,
+) -> Result<Option<CivilDate>, CoreError> {
+	let start = settings.accrue_from;
+	let paid = facts.paid_by(start);
+	let opened_later = facts.opened().is_some_and(|opened| start <= opened);
+	// A monthly loan that was paid starts the day after a due date.
+	let before = day_before(start)?;
+	let paid_monthly = settings.loan_method() == Some(LoanMethod::Monthly)
+		&& (opened_later || interest_day_until(before, settings.interest_day)? == before);
+	let of_stretch = old.is_some_and(|old| old.from == start) && !paid_monthly;
+	if paid.is_none() && of_stretch {
+		return Ok((from != start).then_some(from));
+	}
+	if from >= start {
+		return Ok(None);
+	}
+	match paid {
+		Some(paid) if paid >= from => Err(invalid(words::INTEREST_PAID_INSIDE)),
+		Some(_) => Ok(None),
+		None => Ok((!opened_later).then_some(from)),
+	}
+}
+
 fn check_span(
 	data: &BudgetData,
-	account: &AccountId,
+	facts: &LoanFacts,
 	old: Option<&InterestSpan>,
-	new: &SpanEntry,
+	new: &InterestSpan,
 	today: CivilDate,
 ) -> Result<(), CoreError> {
 	if new.from > today {
@@ -173,12 +264,11 @@ fn check_span(
 			&& span.until.is_none_or(|until| new.from <= until)
 	};
 	if data
-		.spans_of(account)
+		.spans_of(&new.account)
 		.any(|span| Some(span) != old && overlaps(span))
 	{
 		return Err(invalid(words::STRETCH_OVERLAPS));
 	}
-	let facts = LoanFacts::new(&LinkedRows::new(data), account, today)?;
 	if facts.interest_paid_in(new.from, new.until).is_some() {
 		return Err(invalid(words::INTEREST_PAID_INSIDE));
 	}

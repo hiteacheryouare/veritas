@@ -671,7 +671,7 @@ impl<'a> Candidate<'a> {
 	) -> Option<Self> {
 		let on_budget = lookups.on_budget(&transaction.account)?;
 		let interest = (!on_budget)
-			.then(|| lookups.interest.get(&transaction.id).copied())
+			.then(|| lookups.interest.get(transaction.whole()).copied())
 			.flatten();
 		let category = transaction
 			.category

@@ -147,7 +147,8 @@ public final class NetProfitModel {
 			let value = Self.value(line, in: column)
 			return cell(line, category: nil, amount: value.total, count: value.count, column: column, title: ReportWords.line(line))
 		}
-		let canExpand = Self.section(line, in: report?.total).map { !$0.categories.isEmpty } ?? false
+		let hasEnvelopes = Self.section(line, in: report?.total).map { !$0.categories.isEmpty } ?? false
+		let canExpand = hasEnvelopes || (line == .expenses && hasAddedInterest)
 		return NetProfitRow(id: "\(line)", title: ReportWords.line(line), line: line, style: style, canExpand: canExpand, cells: cells)
 	}
 

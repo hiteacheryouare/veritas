@@ -231,6 +231,22 @@ impl LoanInterest {
 		self.walk(today)?.unpaid(today)
 	}
 
+	/// What the payments through `paid`, the day of the last one, left owing.
+	pub(crate) fn left_owing(&self, paid: CivilDate) -> Result<Money, CoreError> {
+		let walk = self.walk(paid)?;
+		match walk.covered {
+			Covered::Days { from, carried } => {
+				Ok(more(carried, walk.built(&walk.balances, from, paid)?))
+			}
+			Covered::Months {
+				next, taken, owing, ..
+			} => {
+				let months = walk.months(&walk.balances, next, taken, paid)?;
+				Ok(months.iter().fold(owing, |all, (_, left)| more(all, *left)))
+			}
+		}
+	}
+
 	/// The periods of every span that ended before `today`, oldest first. Later
 	/// ones are worked out as if the earlier were added.
 	pub(crate) fn tiles(&self, today: CivilDate) -> Result<Vec<Tile>, CoreError> {
@@ -279,9 +295,9 @@ impl LoanInterest {
 	/// The span periods that ended before `before`, whatever became of them.
 	fn periods_before(&self, before: CivilDate) -> Result<Vec<Stretch>, CoreError> {
 		let outside = |period: &&InterestPeriod| {
-			period.status != PeriodStatus::Held
+			(period.status != PeriodStatus::Held || period.computed.is_some())
 				&& period.end < before
-				&& self.span_on(period.end).is_none()
+				&& (self.span_on(period.end).is_none() || period.end < self.accrue_from)
 		};
 		let mut found: Vec<Stretch> = self
 			.periods
@@ -591,7 +607,7 @@ impl<'a> Walk<'a> {
 					due = self.due_after(*last)?;
 					taken = Money::ZERO;
 				}
-				if end > self.due_before(due)? && self.loan.span_ends_on(end) {
+				if end > self.due_before(due)? && self.loan.part_ends_on(end) {
 					let share = self.share(self.month(balances, due)?, due, end)?;
 					interest = more(interest, less(share, taken));
 					taken = more(taken, share);
@@ -611,9 +627,18 @@ impl<'a> Walk<'a> {
 	}
 
 	fn add(&mut self, (start, end, state): Stretch) -> Result<(), CoreError> {
-		let own = self.loan.periods.iter().find(|period| period.end == end);
-		let own: Option<&TransactionId> = own.and_then(|period| period.transaction.as_ref());
+		let record = self.loan.periods.iter().find(|period| period.end == end);
+		let own: Option<&TransactionId> = record.and_then(|period| period.transaction.as_ref());
 		let (interest, covered) = match own {
+			// Counted before the loan's settings started over.
+			_ if end < self.loan.accrue_from => {
+				let rows = self.loan.rows.iter();
+				let rows = rows.filter(|row| own.is_some() && row.id.as_ref() == own);
+				let waiting = record.filter(|_| state.open());
+				let waiting = waiting.and_then(|period| period.computed);
+				let figures = rows.map(|row| row.amount).chain(waiting);
+				(Money::checked_sum(figures)?.checked_neg()?, self.covered)
+			}
 			Some(own) if self.loan.added == AddedInterest::Capitalizing => {
 				let others = self.rows.iter().filter(|row| row.id.as_ref() != Some(own));
 				let without = Balances::new(others, self.loan.added, &self.capitalizes)?;
@@ -670,9 +695,11 @@ impl<'a> Walk<'a> {
 }
 
 impl LoanInterest {
-	/// Whether days of the month after `end` are left to its due date.
-	fn span_ends_on(&self, end: CivilDate) -> bool {
+	/// Whether days of the month after `end` are left to its due date: a span
+	/// ends there, or did when the row was added.
+	fn part_ends_on(&self, end: CivilDate) -> bool {
 		self.span_on(end).is_none_or(|span| span.until == Some(end))
+			|| self.periods.iter().any(|period| period.end == end)
 	}
 }
 

@@ -264,6 +264,31 @@ fn a_reconciled_figure_is_only_linked() {
 }
 
 #[test]
+fn a_split_figure_is_only_linked() {
+	let mut book = bank(Posting::Auto);
+	let row = booked(&book);
+	book.act(|data, _, clock| {
+		let mut draft = transactions::draft_of(data, &row)?;
+		draft.splits = [3_000, 664]
+			.map(|amount| transactions::Line {
+				id: None,
+				amount: cents(amount),
+				payee: None,
+				category: Some(CategoryId::new("pay")),
+				notes: None,
+			})
+			.to_vec();
+		transactions::edit(data, &row, &draft, None, clock)
+	})
+	.unwrap();
+	let file = file(&[("INT", "2027-02-01", "36.71", "FIRST BANK")]);
+	assert!(bring(&mut book, SAVINGS, &file, &[(0, RowAction::AsInterest)]).is_err());
+	bring(&mut book, SAVINGS, &file, &[]).unwrap();
+	let kept = &book.data().transactions[&row];
+	assert_eq!((kept.amount, kept.date), (cents(3_664), day("2027-01-31")));
+}
+
+#[test]
 fn a_month_still_waiting_skipped_or_not_over_takes_the_banks_row() {
 	let line = file(&[("INT", "2027-01-31", "36.71", "FIRST BANK")]);
 	let mut book = bank(Posting::Ask);

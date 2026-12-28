@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Money, ScheduleId, TransactionId, day_after,
-	interest_day_from, interest_day_until,
+	AccountId, BudgetData, CivilDate, CoreError, InterestPeriod, Money, PeriodStatus, ScheduleId,
+	TransactionId, day_after, interest_day_from, interest_day_until,
 };
 
 use super::{LoanBook, facts, first_after, month_end, more, paying_lines, pays_out, times_a_year};
@@ -141,6 +141,43 @@ impl LoanFacts {
 		}
 		days.retain(|on, _| *on > after && *on <= through);
 		days
+	}
+
+	/// Interest still unpaid when the last payment was made. `None` before the
+	/// first payment since its interest was first counted.
+	pub fn left_owing(&self) -> Result<Option<Money>, CoreError> {
+		let tracked = self.book.tracked.as_ref();
+		tracked
+			.zip(self.last_paid())
+			.filter(|(tracked, paid)| *paid > tracked.accrue_from)
+			.map(|(tracked, paid)| tracked.left_owing(paid))
+			.transpose()
+	}
+
+	/// Added interest nobody answered yet that ended before a day, with the
+	/// figure each came to.
+	pub fn waiting_before(
+		&self,
+		before: CivilDate,
+		loan: &AccountId,
+	) -> Result<Vec<InterestPeriod>, CoreError> {
+		let Some(tracked) = &self.book.tracked else {
+			return Ok(Vec::new());
+		};
+		let tiles = tracked.tiles(before.min(self.today))?.into_iter();
+		tiles
+			.filter(|tile| tile.state.open() && tile.interest != Money::ZERO)
+			.map(|tile| {
+				Ok(InterestPeriod {
+					account: loan.clone(),
+					start: tile.start,
+					end: tile.end,
+					status: PeriodStatus::Held,
+					transaction: None,
+					computed: Some(tile.interest.checked_neg()?),
+				})
+			})
+			.collect()
 	}
 
 	/// The last payment made on or before a day.

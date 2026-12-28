@@ -12,8 +12,8 @@ use veritas_rules::{LinkedRows, LoanFacts, can_be_interest};
 use super::loan::{check_loan, usual_method};
 use super::savings::{check_savings, interest_category};
 use super::{
-	LoanDetails, RateEntry, SavingsSettings, invalid, loan_form, put_settings, save_loan,
-	save_savings, savings_form, set_rate, words,
+	RateEntry, SavingsSettings, change_loan, invalid, put_settings, save_savings, savings_form,
+	set_rate, words,
 };
 
 /// How long we wait when we don't know when interest comes.
@@ -327,13 +327,11 @@ pub fn use_found(
 		};
 		set_rate(data, account, &entry, today)?
 	} else if loan {
-		let details = loan_form(data, account, today)?.details;
-		let details = LoanDetails {
-			rate_e8: Some(found.rate_e8),
-			method: found.method.unwrap_or(details.method),
-			..details
-		};
-		save_loan(data, account, &details, today)?.rows
+		change_loan(data, account, today, |details| {
+			details.rate_e8 = Some(found.rate_e8);
+			details.method = found.method.unwrap_or(details.method);
+		})?
+		.rows
 	} else {
 		let settings = SavingsSettings {
 			active: true,

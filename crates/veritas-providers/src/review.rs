@@ -73,7 +73,7 @@ pub enum InterestFigure {
 		row: TransactionId,
 		same: bool,
 	},
-	/// Reconciled, so its amount stays.
+	/// Reconciled or split, so its amount stays.
 	Locked(TransactionId),
 	/// A bank's row has it already, or one in this file does, and this is one more.
 	Banks(Option<TransactionId>),

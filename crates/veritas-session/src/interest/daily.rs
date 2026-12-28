@@ -44,7 +44,10 @@ pub fn daily(data: &BudgetData, today: CivilDate, now_ms: f64) -> Result<Daily, 
 				computed: None,
 			}));
 			if books {
-				let rows = booked(data, &entry, ours(&entry), now_ms)?;
+				// With no income envelope left to file it in, it waits.
+				let Ok(rows) = booked(data, &entry, ours(&entry), now_ms) else {
+					break;
+				};
 				push_once(&mut run.booked, rows, &mut payee_made);
 				run.added.push(entry.end);
 			}

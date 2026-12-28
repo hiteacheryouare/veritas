@@ -490,9 +490,9 @@ impl LoanBook {
 				continue;
 			}
 			let unjoined = unjoined(budget, row);
-			let added = added.contains(&row.id);
+			let added = added.contains(row.whole());
 			let entry = LoanRow {
-				id: (unjoined || added).then(|| row.id.clone()),
+				id: (unjoined || added).then(|| row.whole().clone()),
 				date: row.date,
 				amount: row.amount,
 				added,

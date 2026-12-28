@@ -162,32 +162,38 @@ pub fn set_loan_terms(
 	let terms = checked_terms(terms)?;
 	let in_effect = data.rate_entry_on(account, today);
 	if data.tracked_interest(account).is_some() {
-		let details = crate::interest::loan_form(data, account, today)?.details;
-		let same = terms.rate_e8 == in_effect.map(|rate| rate.rate_e8);
-		let details = crate::interest::LoanDetails {
-			rate_e8: if same { details.rate_e8 } else { terms.rate_e8 },
-			payment: terms.payment,
-			payment_day: terms.payment_day,
-			lender: terms.lender,
-			..details
-		};
-		return crate::interest::save_loan(data, account, &details, today)
-			.map(|change| change.rows);
+		let change = crate::interest::change_loan(data, account, today, |details| {
+			if terms.rate_e8 != in_effect.map(|rate| rate.rate_e8) {
+				details.rate_e8 = terms.rate_e8;
+			}
+			details.payment = terms.payment;
+			details.payment_day = terms.payment_day;
+			details.lender = terms.lender;
+		});
+		return change.map(|change| change.rows);
 	}
 	let from = in_effect.and_then(|rate| rate.from);
-	let mut rows = Vec::new();
-	if terms.rate_e8 != in_effect.map(|rate| rate.rate_e8) {
-		rows.push(Row::AccountRate(AccountRateRow {
+	let put = |from, value| {
+		Row::AccountRate(AccountRateRow {
 			account: account.clone(),
 			from,
-			value: terms.rate_e8.map(|rate_e8| AccountRate {
+			value,
+		})
+	};
+	let mut rows = Vec::new();
+	match terms.rate_e8 {
+		None => rows.extend(data.rates_of(account).map(|rate| put(rate.from, None))),
+		Some(rate_e8) if in_effect.map(|rate| rate.rate_e8) != Some(rate_e8) => {
+			let rate = AccountRate {
 				account: account.clone(),
 				from,
 				rate_e8,
 				basis: RateBasis::Nominal,
 				waives_unpaid: in_effect.is_some_and(|rate| rate.waives_unpaid),
-			}),
-		}));
+			};
+			rows.push(put(from, Some(rate)));
+		}
+		Some(_) => {}
 	}
 	rows.push(Row::AccountMeta(AccountMetaRow {
 		account: account.clone(),
@@ -288,13 +294,13 @@ pub struct InterestDue {
 }
 
 fn prefill(
-	data: &BudgetData,
+	linked: &LinkedRows,
 	loan: &AccountId,
 	on: CivilDate,
 	edits: Option<&TransactionId>,
 	today: CivilDate,
 ) -> Result<Option<Prefill>, CoreError> {
-	if data.tracked_interest(loan).is_none() {
+	if linked.budget().tracked_interest(loan).is_none() {
 		return Ok(None);
 	}
 	let payment = PrefillFor {
@@ -303,7 +309,7 @@ fn prefill(
 		bill: None,
 		edits,
 	};
-	Prefill::new(&LinkedRows::new(data), payment, today)
+	Prefill::new(linked, payment, today)
 }
 
 impl Parts {
@@ -322,7 +328,13 @@ fn interest_due(
 	draft: &PaymentDraft,
 	today: CivilDate,
 ) -> Result<Option<InterestDue>, CoreError> {
-	let found = prefill(data, &draft.loan, draft.date, replaces(data, draft), today)?;
+	let found = prefill(
+		&LinkedRows::new(data),
+		&draft.loan,
+		draft.date,
+		replaces(data, draft),
+		today,
+	)?;
 	let room = draft.parts.room()?;
 	Ok(found.map(|found| InterestDue {
 		interest: found.interest(room),
@@ -468,6 +480,15 @@ pub fn payment_defaults(
 	loan: &AccountId,
 	today: CivilDate,
 ) -> Result<PaymentDefaults, CoreError> {
+	defaults_with(data, &LinkedRows::new(data), loan, today)
+}
+
+pub(crate) fn defaults_with(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	loan: &AccountId,
+	today: CivilDate,
+) -> Result<PaymentDefaults, CoreError> {
 	loan_account(data, loan, today)?;
 	let owed = outstanding(data, loan, today)?;
 	let usual = data.account_meta.get(loan).and_then(|m| m.loan_payment);
@@ -531,7 +552,7 @@ pub fn payment_defaults(
 		}
 		None => from_terms,
 	};
-	if let Some(due) = prefill(data, loan, today, None, today)? {
+	if let Some(due) = prefill(linked, loan, today, None, today)? {
 		let escrow = defaults.escrow.unwrap_or(Money::ZERO);
 		let room = defaults.total.map(|total| total.checked_sub(escrow));
 		defaults.interest = due.interest(room.transpose()?.unwrap_or(Money::ZERO));

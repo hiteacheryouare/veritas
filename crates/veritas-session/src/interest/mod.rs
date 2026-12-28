@@ -31,6 +31,7 @@ pub use finding::{
 };
 pub(crate) use followed::add_followed;
 pub(crate) use imports::{as_interest, link, match_interest};
+pub(crate) use loan::change_loan;
 pub use loan::{
 	BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
 	loan_form, save_loan,
@@ -113,21 +114,21 @@ fn without_held(data: &BudgetData, account: &AccountId) -> Vec<Row> {
 		.collect()
 }
 
-/// Records of days a loan's stretches no longer cover, or from before savings
-/// interest starts, which undoing the change leaves behind. The next change
-/// starts without them, so its days don't wait.
+/// Records with no figure from before an account's interest starts, or of days
+/// a loan's stretches no longer cover, which undoing a change leaves behind.
+/// The next change starts without them, so its days don't wait.
 fn stranded(data: &BudgetData, account: &AccountId) -> Vec<Row> {
-	let savings_from = data
-		.account_interest
-		.get(account)
-		.filter(|settings| !settings.is_loan())
-		.map(|settings| settings.accrue_from);
-	let owed = |end: CivilDate| match savings_from {
-		Some(from) => end >= from,
-		None => data.spans_of(account).any(|span| span.covers(end)),
+	let settings = data.account_interest.get(account);
+	let owed = |end: CivilDate| {
+		settings.is_some_and(|settings| {
+			end >= settings.accrue_from
+				&& (!settings.is_loan() || data.spans_of(account).any(|span| span.covers(end)))
+		})
 	};
 	data.periods_of(account)
-		.filter(|period| period.status == PeriodStatus::Held && !owed(period.end))
+		.filter(|period| {
+			period.status == PeriodStatus::Held && period.computed.is_none() && !owed(period.end)
+		})
 		.map(remove_period)
 		.collect()
 }
@@ -151,8 +152,9 @@ fn hold_waiting(
 ) -> Result<Vec<InterestPeriod>, CoreError> {
 	let linked = LinkedRows::new(data);
 	let book = InterestBook::new(&linked, today)?;
-	let waiting = book.waiting(account)?.into_iter();
-	Ok(waiting
+	let open = book.entries(account)?.into_iter();
+	Ok(open
+		.filter(|entry| entry.state.open())
 		.map(|entry| InterestPeriod {
 			account: entry.account,
 			start: entry.start,

@@ -99,7 +99,7 @@ impl<'a> SavingsInterest<'a> {
 			Some((_, last, _)) => day_after(*last)?.max(self.periods_from),
 			None => self.periods_from,
 		};
-		if start > end || self.periods.iter().any(|period| period.end == end) {
+		if start > end || self.periods.iter().any(|period| period.end >= end) {
 			return Ok(None);
 		}
 		stretches.push((start, end, super::TileState::Due));
@@ -145,17 +145,20 @@ impl<'a> SavingsInterest<'a> {
 			.periods
 			.iter()
 			.find(|period| period.end == end)
-			.and_then(|period| period.transaction.as_ref())
-			.and_then(|id| self.rows.iter().find(|row| row.id == *id));
+			.and_then(|period| period.transaction.as_ref());
+		let own: Vec<_> = self
+			.rows
+			.iter()
+			.filter(|row| Some(row.whole()) == own)
+			.map(|row| (row.date, row.amount.minor()))
+			.collect();
 		let mut built = Built::ZERO;
 		let mut day = start;
 		while day <= end {
-			let own = own
-				.filter(|row| row.date <= day)
-				.map_or(0, |row| row.amount.minor());
-			let base = self
-				.balance(day)
-				.checked_sub(own)
+			let own = own.iter().filter(|(date, _)| *date <= day);
+			let base = own
+				.map(|(_, amount)| *amount)
+				.try_fold(self.balance(day), i64::checked_sub)
 				.and_then(|base| base.checked_add(accepted))
 				.ok_or(CoreError::Overflow)?;
 			if let Some(rate) = self.rates.on(day)

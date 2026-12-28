@@ -186,7 +186,7 @@ pub enum ImportInterestFigure {
 	Estimate,
 	/// You typed it or kept it.
 	Own,
-	/// Reconciled, so it can only be linked.
+	/// Reconciled or split, so it can only be linked.
 	Locked,
 	/// A bank's row has it already. This one is added beside it.
 	Banks,
@@ -544,7 +544,6 @@ pub struct ExportedFile {
 	pub losses: Vec<String>,
 }
 
-/// Files the budget's schedules, for the lines about what's left out.
 /// Every interest entry that waits for the person. Nothing is read for a
 /// budget that tracks no interest.
 pub(crate) fn waiting_interest(
@@ -561,6 +560,7 @@ pub(crate) fn waiting_interest(
 	InterestBook::new(&LinkedRows::new(data), today)?.all_waiting()
 }
 
+/// Files the budget's schedules, for the lines about what's left out.
 pub(crate) fn options_on(data: &BudgetData, today: CivilDate) -> Result<ExportOptions, CoreError> {
 	Ok(ExportOptions {
 		filings: veritas_session::filing::filings_in_use(data, today)?,

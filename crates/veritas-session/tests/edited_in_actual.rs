@@ -882,10 +882,34 @@ fn interest_goes_to_actual_and_comes_back() {
 		now.transactions[&TransactionId::new("added-9")].date,
 		day(2026, 10, 2)
 	);
-	let period = &now.interest_periods[&(loan, day(2026, 9, 30))];
+	let september = (loan.clone(), day(2026, 9, 30));
+	let period = &now.interest_periods[&september];
 	assert_eq!(period.status, PeriodStatus::Booked);
 	assert_eq!(period.computed, None, "a date the person chose is theirs");
 	assert_eq!(now.estimated_interest().len(), 1);
+
+	let other = before
+		.accounts
+		.values()
+		.find(|row| row.id != loan && row.off_budget && !row.closed && !row.tombstone)
+		.unwrap();
+	let elsewhere = in_actual(
+		&root,
+		&zip,
+		json!([
+			{"op": "updateTransaction", "id": "added-9", "fields": {"account": other.id.as_str()}},
+		]),
+	)
+	.unwrap();
+	let back = imported(&root, &elsewhere, "elsewhere");
+	let now = back.data().unwrap();
+	assert_eq!(
+		now.transactions[&TransactionId::new("added-9")].account,
+		other.id
+	);
+	let period = &now.interest_periods[&september];
+	assert_eq!(period.status, PeriodStatus::Rejected);
+	assert_eq!(counted(now), -17_025);
 }
 
 #[test]

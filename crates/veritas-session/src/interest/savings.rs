@@ -1,14 +1,13 @@
 use chrono::{Datelike, Weekday};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountKind, BudgetData, CategoryId, CategoryKind, CivilDate,
-	CoreError, InterestKind, PaidEvery, Posting, RateBasis, Row, SavingsCompounding, Transaction,
-	day_after, interest_day_until,
+	CoreError, InterestKind, PaidEvery, PeriodStatus, Posting, RateBasis, Row, SavingsCompounding,
+	Transaction, day_after, interest_day_until,
 };
 
-use super::rates::pinned;
+use super::rates::{pinned, put_new};
 use super::{
-	RateEntry, hold_waiting, invalid, off, put_period, put_settings, set_rate, stranded,
-	without_held, words,
+	RateEntry, hold_waiting, invalid, off, put_period, put_settings, stranded, without_held, words,
 };
 use crate::accounts::live_account;
 
@@ -97,15 +96,7 @@ pub fn savings_form(
 	else {
 		return Err(invalid(words::NOT_SAVINGS));
 	};
-	let yesterday = veritas_domain::day_before(today)?;
-	let last_arrived = if settings.active {
-		let answered = data.periods_of(account).map(|period| period.end).max();
-		answered
-			.map_or_else(|| veritas_domain::day_before(settings.periods_from), Ok)?
-			.min(yesterday)
-	} else {
-		interest_day_until(yesterday, settings.interest_day)?
-	};
+	let last_arrived = last_arrived(data, settings, today)?;
 	Ok(SavingsForm {
 		settings: SavingsSettings {
 			active: settings.active,
@@ -113,15 +104,35 @@ pub fn savings_form(
 			paid_every: *paid_every,
 			compounding: *compounding,
 			last_arrived: Some(last_arrived),
-			category: category
-				.clone()
-				.or_else(|| interest_category(data))
-				.filter(|_| !off_budget),
+			category: filed(data, category.as_ref()).filter(|_| !off_budget),
 			rate: None,
 		},
 		interest_day: settings.interest_day,
 		rated: data.rates_of(account).next().is_some(),
 	})
+}
+
+/// The end of the latest period that was added or skipped.
+fn last_answered(data: &BudgetData, account: &AccountId) -> Option<CivilDate> {
+	data.periods_of(account)
+		.filter(|period| period.status != PeriodStatus::Held)
+		.map(|period| period.end)
+		.max()
+}
+
+/// The date the form opens with.
+fn last_arrived(
+	data: &BudgetData,
+	settings: &AccountInterest,
+	today: CivilDate,
+) -> Result<CivilDate, CoreError> {
+	let yesterday = veritas_domain::day_before(today)?;
+	if !settings.active {
+		return interest_day_until(yesterday, settings.interest_day);
+	}
+	let answered = last_answered(data, &settings.account);
+	let last = answered.map_or_else(|| veritas_domain::day_before(settings.periods_from), Ok)?;
+	Ok(last.min(yesterday))
 }
 
 pub(super) fn check_savings(
@@ -175,6 +186,15 @@ fn filed_in(data: &BudgetData, chosen: Option<&CategoryId>) -> Result<CategoryId
 				&& data.category_kind(id) == CategoryKind::Income
 		})
 		.ok_or_else(|| invalid(words::INCOME_ENVELOPE))
+}
+
+/// Where an account's interest goes on budget. Its own envelope may have been
+/// deleted since it was chosen.
+pub(super) fn filed(data: &BudgetData, chosen: Option<&CategoryId>) -> Option<CategoryId> {
+	let chosen = chosen.and_then(|id| data.resolve_category(id));
+	filed_in(data, chosen)
+		.ok()
+		.or_else(|| interest_category(data))
 }
 
 /// The rows that hold an account's interest.
@@ -271,7 +291,7 @@ pub fn save_savings(
 			basis,
 			waives_unpaid: false,
 		};
-		rows.extend(set_rate(data, account, &entry, today)?);
+		rows.extend(put_new(data, account, &entry, today)?);
 	} else if data.rates_of(account).next().is_none() {
 		return Err(invalid(words::RATE_FIRST));
 	}
@@ -367,10 +387,11 @@ fn changed(
 		kind,
 		..settings.clone()
 	};
-	let mut rows = stranded(data, account);
-	let answered = data.periods_of(account).count() > rows.len();
-	let last_arrived = last_arrived
-		.filter(|date| day_after(*date).is_ok_and(|from| from != settings.periods_from));
+	let answered = last_answered(data, account).is_some();
+	let shown = self::last_arrived(data, settings, today)?;
+	let last_arrived = last_arrived.filter(|date| {
+		*date != shown && day_after(*date).is_ok_and(|from| from != settings.periods_from)
+	});
 	if let Some(date) = last_arrived {
 		after.interest_day = interest_day(date)?;
 		if !answered {
@@ -380,7 +401,12 @@ fn changed(
 	}
 	let restarted = !answered && last_arrived.is_some();
 	let retiled = !restarted && (last_arrived.is_some() || paid_every != every);
-	if retiled || (asked == Posting::Ask && posting == Posting::Auto) {
+	let mut rows = if restarted {
+		without_held(data, account)
+	} else {
+		stranded(data, account)
+	};
+	if retiled || (!restarted && asked == Posting::Ask && posting == Posting::Auto) {
 		let held = hold_waiting(data, account, today)?;
 		if retiled {
 			let last = held

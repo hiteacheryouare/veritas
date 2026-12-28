@@ -370,7 +370,10 @@ fn a_row_that_looks_like_the_interest_is_asked_about() {
 		let added = run(&mut book, "2027-02-03");
 		(book, added)
 	};
-	let asks: [(&str, Changed); 4] = [
+	let asks: [(&str, Changed); 5] = [
+		("the first day of its window", |row| {
+			row.date = day("2027-01-28")
+		}),
 		("a close amount", |_| {}),
 		("its category", |row| {
 			row.amount = cents(9_000);
@@ -389,7 +392,8 @@ fn a_row_that_looks_like_the_interest_is_asked_about() {
 		assert_eq!(added, 0, "{name}");
 		assert!(entries(&book)[0].maybe.is_some(), "{name}");
 	}
-	let books: [(&str, Changed); 6] = [
+	let books: [(&str, Changed); 7] = [
+		("too long before", |row| row.date = day("2027-01-27")),
 		("an amount that is far off", |row| row.amount = cents(9_000)),
 		("money out", |row| row.amount = cents(-3_664)),
 		("a transfer", |row| {
@@ -427,17 +431,11 @@ fn a_changed_interest_day_leaves_what_waits_and_undoes_in_one_step() {
 		..settings(Posting::Ask)
 	};
 	save(&mut book, &moved).unwrap();
-	let days = |book: &Book| -> Vec<(String, String)> {
-		entries(book)
-			.iter()
-			.map(|entry| (entry.start.to_string(), entry.end.to_string()))
-			.collect()
-	};
 	book.today = day("2027-03-16");
-	let spans = [("2027-01-01", "2027-01-15"), ("2027-01-16", "2027-02-15")];
-	assert_ne!(
-		days(&book)[0],
-		(spans[0].0.to_owned(), spans[0].1.to_owned())
+	assert_eq!(
+		days(&book),
+		[("2027-01-16", "2027-02-15"), ("2027-02-16", "2027-03-15")]
+			.map(|(start, end)| (start.to_owned(), end.to_owned()))
 	);
 	book.undo();
 	assert_eq!(book.data().account_interest, before);
@@ -452,6 +450,226 @@ fn a_changed_interest_day_leaves_what_waits_and_undoes_in_one_step() {
 		[("2027-02-01", "2027-02-15"), ("2027-02-16", "2027-03-15")]
 			.map(|(start, end)| (start.to_owned(), end.to_owned()))
 	);
+}
+
+fn days(book: &Book) -> Vec<(String, String)> {
+	entries(book)
+		.iter()
+		.map(|entry| (entry.start.to_string(), entry.end.to_string()))
+		.collect()
+}
+
+/// INT-5.7, once January was added.
+#[test]
+fn a_new_interest_day_leaves_a_waiting_month_as_it_is() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-03-10");
+	add(&mut book, "2027-01-31").unwrap();
+	let moved = SavingsSettings {
+		last_arrived: Some(day("2027-02-15")),
+		rate: None,
+		..settings(Posting::Ask)
+	};
+	save(&mut book, &moved).unwrap();
+	assert_eq!(waiting(&book), [("2027-02-28".to_owned(), 3_321)]);
+	book.today = day("2027-03-16");
+	assert_eq!(waiting(&book)[1].0, "2027-03-15");
+	assert_eq!(
+		days(&book)[1..],
+		[("2027-02-01", "2027-02-28"), ("2027-03-01", "2027-03-15")]
+			.map(|(start, end)| (start.to_owned(), end.to_owned()))
+	);
+}
+
+#[test]
+fn an_earlier_start_counts_while_a_month_only_waits() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-02-10");
+	save(&mut book, &settings(Posting::Auto)).unwrap();
+	assert_eq!(waiting(&book).len(), 1);
+	let earlier = SavingsSettings {
+		last_arrived: Some(day("2026-11-10")),
+		rate: None,
+		..settings(Posting::Auto)
+	};
+	save(&mut book, &earlier).unwrap();
+	assert_eq!(days(&book)[0].0, "2026-11-11");
+	assert_eq!(run(&mut book, "2027-02-10"), 2);
+}
+
+#[test]
+fn a_new_start_and_adding_by_itself_in_one_step_leave_nothing_waiting() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-02-10");
+	let later = SavingsSettings {
+		last_arrived: Some(day("2027-01-15")),
+		rate: None,
+		..settings(Posting::Auto)
+	};
+	save(&mut book, &later).unwrap();
+	assert_eq!(run(&mut book, "2027-02-16"), 1);
+	assert_eq!(
+		days(&book),
+		[("2027-01-16".to_owned(), "2027-02-15".to_owned())]
+	);
+}
+
+#[test]
+fn a_form_saved_as_it_opened_changes_nothing() {
+	let mut book = bank(Posting::Ask);
+	let on_the_28th = SavingsSettings {
+		last_arrived: Some(day("2026-12-28")),
+		..settings(Posting::Ask)
+	};
+	save(&mut book, &on_the_28th).unwrap();
+	book.today = day("2027-04-10");
+	add(&mut book, "2027-01-28").unwrap();
+	add(&mut book, "2027-02-28").unwrap();
+	let before = book.data().clone();
+	let form = interest::savings_form(book.data(), &savings(), book.today).unwrap();
+	assert_eq!(form.settings.last_arrived, Some(day("2027-02-28")));
+	save(&mut book, &form.settings).unwrap();
+	assert_eq!(*book.data(), before);
+}
+
+fn edit(book: &mut Book, row: &TransactionId, change: impl Fn(&mut transactions::Draft)) {
+	book.act(|data, _, clock| {
+		let mut draft = transactions::draft_of(data, row)?;
+		change(&mut draft);
+		transactions::edit(data, row, &draft, None, clock)
+	})
+	.unwrap();
+}
+
+fn split_in_two(draft: &mut transactions::Draft) {
+	draft.splits = [3_000, 664]
+		.map(|amount| transactions::Line {
+			id: None,
+			amount: cents(amount),
+			payee: None,
+			category: Some(CategoryId::new("pay")),
+			notes: None,
+		})
+		.to_vec();
+}
+
+/// A month that came to nothing can still earn once a deposit is backdated.
+#[test]
+fn a_new_interest_day_keeps_a_month_that_came_to_nothing() {
+	let mut book = Book::with("2027-01-01", |data| {
+		put(data, row("start", "savings", "2027-02-01", 1_000_000));
+	});
+	save(&mut book, &settings(Posting::Ask)).unwrap();
+	book.today = day("2027-03-10");
+	add(&mut book, "2027-02-28").unwrap();
+	let moved = SavingsSettings {
+		last_arrived: Some(day("2027-03-05")),
+		rate: None,
+		..settings(Posting::Ask)
+	};
+	save(&mut book, &moved).unwrap();
+	assert_eq!(waiting(&book)[0].0, "2027-03-05");
+	book.found(|_| {
+		vec![Row::Transaction(row(
+			"late",
+			"savings",
+			"2027-01-10",
+			500_000,
+		))]
+	});
+	assert_eq!(waiting(&book)[0].0, "2027-01-31");
+}
+
+/// The bank can pay a month before it ends (INT-7.5).
+#[test]
+fn closing_never_counts_a_month_the_bank_already_paid() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-01-30");
+	book.act(|_, _, _| {
+		let paid = row("paid", "savings", "2027-01-29", 3_600);
+		let period = veritas_domain::InterestPeriod {
+			account: savings(),
+			start: day("2027-01-01"),
+			end: day("2027-01-31"),
+			status: PeriodStatus::Booked,
+			transaction: Some(paid.id.clone()),
+			computed: None,
+		};
+		Ok(vec![
+			Row::Transaction(paid),
+			Row::InterestPeriod(period.into()),
+		])
+	})
+	.unwrap();
+	let last = interest::final_interest(book.data(), &savings(), cents(3_600), book.today, 1.0);
+	assert!(last.is_err());
+}
+
+#[test]
+fn a_split_row_is_the_persons_own() {
+	let mut book = bank(Posting::Auto);
+	run(&mut book, "2027-02-01");
+	let row = january(&book);
+	edit(&mut book, &row, split_in_two);
+	assert_eq!(estimates(&book), 0);
+	set_rate(&mut book, "2027-01-16", 4_000_000);
+	assert_eq!(revised(&book), []);
+	assert_eq!(waiting(&book), []);
+}
+
+#[test]
+fn a_row_moved_to_another_account_is_skipped() {
+	let mut book = bank(Posting::Auto);
+	run(&mut book, "2027-02-01");
+	let row = january(&book);
+	let record = (savings(), day("2027-01-31"));
+	let to = AccountId::new("checking");
+	edit(&mut book, &row, |draft| draft.account = to.clone());
+	let period = &book.data().interest_periods[&record];
+	assert_eq!(period.status, PeriodStatus::Rejected);
+	assert_eq!(waiting(&book), []);
+	assert_eq!(run(&mut book, "2027-02-02"), 0);
+}
+
+#[test]
+fn interest_is_never_filed_in_a_deleted_envelope() {
+	let mut book = bank(Posting::Auto);
+	book.act(|data, _, _| {
+		let mut other = data.categories[&CategoryId::new("pay")].clone();
+		other.id = CategoryId::new("other");
+		other.name = "Interest".to_owned();
+		let mapping = veritas_domain::CategoryMapping {
+			from: other.id.clone(),
+			to: other.id.clone(),
+		};
+		let mut gone = data.categories[&CategoryId::new("pay")].clone();
+		gone.tombstone = true;
+		Ok(vec![
+			Row::Category(other),
+			Row::CategoryMapping(mapping),
+			Row::Category(gone),
+		])
+	})
+	.unwrap();
+	assert_eq!(run(&mut book, "2027-02-01"), 1);
+	let filed = &book.data().transactions[&january(&book)].category;
+	assert_eq!(*filed, Some(CategoryId::new("other")));
+
+	book.act(|data, _, _| {
+		let gone = data.categories.values().filter(|of| of.is_income).cloned();
+		Ok(gone
+			.map(|of| {
+				Row::Category(veritas_domain::Category {
+					tombstone: true,
+					..of
+				})
+			})
+			.collect())
+	})
+	.unwrap();
+	assert_eq!(run(&mut book, "2027-03-01"), 0);
+	assert_eq!(waiting(&book).len(), 1, "it waits for an envelope");
+	assert!(add(&mut book, "2027-02-28").is_err());
 }
 
 /// The daily run's records outlive the undo of an earlier start (INT-6.9).

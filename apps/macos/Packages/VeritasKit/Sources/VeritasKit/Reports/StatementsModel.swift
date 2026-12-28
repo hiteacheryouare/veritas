@@ -459,7 +459,7 @@ public final class StatementsModel {
 			("reconciliationAdjustments", "Reconciliation adjustments", equity.reconciliationAdjustments),
 			("revaluations", "Changes in asset value", equity.revaluations),
 			("offBudgetInterest", "Interest earned off budget", equity.offBudgetInterest),
-			("loanEntries", "Entries in loan accounts", equity.loanEntries),
+			("loanEntries", "Other changes in loan balances", equity.loanEntries),
 			("unpairedTransfers", "Transfers that don't pair up", equity.unpairedTransfers),
 			("inTransit", "Transfers in transit", equity.inTransit)
 		]

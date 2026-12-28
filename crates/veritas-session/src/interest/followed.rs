@@ -7,9 +7,10 @@ use veritas_domain::{
 use super::put_period;
 
 /// Adds to a command's `rows` what an edit to an interest row means for its
-/// period: a changed amount or date is the person's own figure (INT-3.6), and
-/// a deleted row is a skipped period (INT-6.9). A command that writes the
-/// period itself has said what it means.
+/// period: a row split or with a changed amount or date is the person's own
+/// figure (INT-3.6), and one deleted or moved to another account is a skipped
+/// period (INT-6.9). A command that writes the period itself has said what it
+/// means.
 pub(crate) fn add_followed(data: &BudgetData, rows: &mut Vec<Row>) {
 	if data.interest_periods.is_empty() {
 		return;
@@ -37,14 +38,15 @@ pub(crate) fn add_followed(data: &BudgetData, rows: &mut Vec<Row>) {
 		else {
 			continue;
 		};
-		if after.tombstone && !before.tombstone {
+		if (after.tombstone && !before.tombstone) || after.account != before.account {
 			added.push(put_period(InterestPeriod {
 				status: PeriodStatus::Rejected,
 				transaction: None,
 				computed: None,
 				..(*period).clone()
 			}));
-		} else if (after.amount, after.date) != (before.amount, before.date)
+		} else if (after.amount, after.date, &after.split)
+			!= (before.amount, before.date, &before.split)
 			&& period.computed.is_some()
 		{
 			added.push(put_period(InterestPeriod {

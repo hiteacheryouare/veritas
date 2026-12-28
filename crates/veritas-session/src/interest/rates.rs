@@ -1,7 +1,7 @@
 use chrono::Months;
 use veritas_domain::{
 	AccountId, AccountInterest, AccountMetaRow, AccountRate, BudgetData, CivilDate, CoreError,
-	LoanMethod, MAX_RATE_E8, RateBasis, Row,
+	LoanMethod, MAX_RATE_E8, RateBasis, Row, SpanReason,
 };
 
 use super::{invalid, off, put_rate, put_settings, remove_rate, settings_of, words};
@@ -51,13 +51,53 @@ pub fn set_rate(
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	crate::accounts::live_account(data, account)?;
+	let tracks = data.account_interest.contains_key(account);
+	if !tracks && !data.has_loan_details(account) {
+		let balance = crate::loans::balance_on(data, account, today)?;
+		if !crate::overview::placement(data, account, balance).0 {
+			return Err(invalid(words::NOT_TRACKED));
+		}
+	}
+	put_new(data, account, entry, today)
+}
+
+/// [`set_rate`], for a command that turns interest on with it.
+pub(super) fn put_new(
+	data: &BudgetData,
+	account: &AccountId,
+	entry: &RateEntry,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
 	let rate = checked(data, account, entry)?;
 	if data.account_rates.get(&rate.key()) == Some(&rate) {
 		return Ok(Vec::new());
 	}
-	let mut rows = vec![put_rate(rate)];
-	rows.extend(confirmed(data, account, today));
-	Ok(rows)
+	let settings = data.account_interest.get(account);
+	let settings = settings.filter(|settings| settings.is_loan());
+	let after = settings.map(|settings| AccountInterest {
+		rate_confirmed_on: Some(today),
+		rate_check_months: match settings.rate_check_months {
+			None | Some(12) if stops(data, &rate) => Some(6),
+			months => months,
+		},
+		..settings.clone()
+	});
+	let changed = after.filter(|after| Some(after) != settings);
+	Ok(std::iter::once(put_rate(rate))
+		.chain(changed.map(put_settings))
+		.collect())
+}
+
+/// Whether nobody is paying the loan and this 0% has no end, so its interest
+/// could start again unnoticed (INT-4.10).
+fn stops(data: &BudgetData, rate: &AccountRate) -> bool {
+	let unpaid = data
+		.spans_of(&rate.account)
+		.any(|span| span.reason == SpanReason::NotPaying && span.until.is_none());
+	let ends = data
+		.rates_of(&rate.account)
+		.any(|other| other.from > rate.from && other.rate_e8 > 0);
+	rate.rate_e8 == 0 && unpaid && !ends
 }
 
 /// Edit Rate: the entry from `from` becomes `entry`, on another day or not.

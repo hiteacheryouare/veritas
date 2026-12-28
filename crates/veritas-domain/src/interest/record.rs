@@ -407,14 +407,14 @@ impl BudgetData {
 			.map(|(_, period)| period)
 	}
 
-	/// The row that booked a period, while it is live.
+	/// The row that booked a period, while it is live and in the account.
 	pub fn interest_row(&self, period: &InterestPeriod) -> Option<&Transaction> {
 		if period.status != PeriodStatus::Booked {
 			return None;
 		}
 		self.transactions
 			.get(period.transaction.as_ref()?)
-			.filter(|row| !row.tombstone)
+			.filter(|row| !row.tombstone && row.account == period.account)
 	}
 
 	/// The period a row booked.

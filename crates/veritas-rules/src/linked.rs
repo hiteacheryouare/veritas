@@ -81,7 +81,7 @@ impl<'a> LinkedRows<'a> {
 		std::ptr::eq(self.budget, budget)
 	}
 
-	pub(crate) fn budget(&self) -> &'a BudgetData {
+	pub fn budget(&self) -> &'a BudgetData {
 		self.budget
 	}
 

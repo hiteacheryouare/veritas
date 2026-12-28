@@ -28,7 +28,7 @@ use veritas_reports::{
 };
 use veritas_rules::{InterestBook, LinkedRows, RuleBook, Sides, behind_on_payments};
 use veritas_session::accounts::{self, set_off_budget};
-use veritas_session::interest::{self, SavingsSettings};
+use veritas_session::interest::{self, RateEntry, SavingsSettings};
 use veritas_session::loans::{self, Parts, PaymentDraft};
 use veritas_session::off_budget_flip::{FlipReport, off_budget_flip_preview};
 use veritas_session::transactions;
@@ -351,6 +351,46 @@ fn a_waiting_entry_is_in_no_figure_until_it_is_added() {
 		[-547_133, 403_321, 78_369, 324_952, 1_660, 2_096_985]
 	);
 	assert_eq!(balance(&book, "savings", on), 1_006_985);
+}
+
+/// INT-14.9.
+#[test]
+fn a_rate_entered_later_leaves_every_past_figure_alone() {
+	let mut book = february();
+	let past = ["2026-12-31", "2027-01-10", "2027-01-31", "2027-02-10"];
+	let read = |book: &Book| {
+		let rows = classify(book.data());
+		let months = [JANUARY, FEBRUARY].map(|dates| {
+			(
+				figures(book, dates),
+				net_profit(book.data(), &rows, month(dates.0, dates.1)).unwrap(),
+			)
+		});
+		(past.map(|on| balances(book, on)), months)
+	};
+	let before = read(&book);
+	for account in ["savings", "hys", "student", "car"] {
+		let savings = matches!(account, "savings" | "hys");
+		let rate = RateEntry {
+			from: Some(day("2027-01-05")),
+			rate_e8: 2_000_000,
+			basis: if savings {
+				RateBasis::Apy
+			} else {
+				RateBasis::Nominal
+			},
+			waives_unpaid: false,
+		};
+		book.act(|data, today, _| interest::set_rate(data, &id(account), &rate, today))
+			.unwrap();
+	}
+	assert_eq!(read(&book), before, "added");
+	book.act(|data, _, _| interest::delete_rate(data, &id("car"), Some(day("2027-01-05"))))
+		.unwrap();
+	assert_eq!(read(&book), before, "deleted");
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	assert!(!interest.revised(&id("savings")).unwrap().is_empty());
 }
 
 #[test]

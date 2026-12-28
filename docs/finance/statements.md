@@ -106,7 +106,7 @@ If the identity does not close, a row is misclassified or a row lacks a pair. Th
 |---|---|
 | "Changes in asset value" | source `offbudget_revaluation`, in accounts that are not loans |
 | E5i "Interest earned off budget" | source `offbudget_interest` |
-| Entries in loan accounts (loans.md LN-13.1) | source `offbudget_revaluation` in a loan account: forgiveness, a settlement, a servicer's credit |
+| Other changes in loan balances (loans.md LN-13.1) | source `offbudget_revaluation` in a loan account: forgiveness, a settlement, a servicer's credit |
 
 Interest added to a loan is not here. It is an expense, so it is inside E1. Example: interest.md INT-10.6, January: opening -1200000, E1 324423, E5i 1832, closing **-873745**.
 

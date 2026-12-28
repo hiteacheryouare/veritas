@@ -481,7 +481,7 @@ impl<'a> InterestBook<'a> {
 		self.rows
 			.get(account)?
 			.iter()
-			.filter(|row| !held.contains(&row.id) && can_be_interest(budget, row))
+			.filter(|row| !held.contains(row.whole()) && can_be_interest(budget, row))
 			.filter_map(|row| {
 				let payee = row.payee.as_ref();
 				let name = payee.and_then(|payee| {

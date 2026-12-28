@@ -214,13 +214,13 @@ pub fn preview(
 		staged,
 		statement,
 	);
+	let linked = LinkedRows::new(data);
 	if data.tracked_interest(account).is_some() {
-		let linked = LinkedRows::new(data);
 		let book = InterestBook::new(&linked, today)?;
 		interest::match_interest(&book, account, staged, &mut reviewed, today, |_| None)?;
 	}
 	let value = staged_review(data, staged, statement, account, today)?;
-	let offers = bill_offers::offers(data, staged, &reviewed, account, today)?;
+	let offers = bill_offers::offers(&linked, staged, &reviewed, account, today)?;
 	Ok(Preview {
 		review: reviewed,
 		statement,

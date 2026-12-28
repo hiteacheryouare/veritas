@@ -54,7 +54,7 @@ fn keep_first_rates(conn: &Connection) -> Result<(), CoreError> {
 				AND loan_rate_bps BETWEEN 0 AND 10000
 				AND account_id NOT IN (SELECT account_id FROM veritas_account_rate);
 		UPDATE veritas_account_meta SET kind = 'liability'
-			WHERE kind IS NULL AND loan_rate_bps BETWEEN 0 AND 10000;
+			WHERE kind IS NULL AND loan_rate_bps IS NOT NULL;
 		UPDATE veritas_account_meta SET loan_rate_bps = NULL WHERE loan_rate_bps IS NOT NULL;",
 	)
 	.map_err(storage)

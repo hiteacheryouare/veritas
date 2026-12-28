@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, ImportSource, InterestPeriod, Money,
-	PeriodStatus, Row, Transaction, day_after,
+	PeriodStatus, Row, SplitRole, Transaction, day_after,
 };
 use veritas_providers::{
 	InterestFigure, InterestRow, Review, RowStatus, StagedTransaction, StagedTransactions,
@@ -44,7 +44,7 @@ fn figure(data: &BudgetData, period: Option<&InterestPeriod>, bank: Money) -> In
 	let source = data.import_sources.get(&id);
 	if source.is_some_and(|source| source.provider != ImportSource::ACTUAL) {
 		InterestFigure::Banks(Some(id))
-	} else if row.reconciled {
+	} else if row.reconciled || row.split == SplitRole::Parent {
 		InterestFigure::Locked(id)
 	} else if !row.cleared && period.computed == Some(row.amount) {
 		InterestFigure::Estimate(id)
@@ -249,7 +249,8 @@ pub(crate) fn as_interest(
 ) -> Result<(), CoreError> {
 	if let Some(existing) = found.now.row() {
 		let row = work.transactions.get(existing);
-		let row = row.filter(|row| !row.tombstone && !row.reconciled);
+		let row =
+			row.filter(|row| !row.tombstone && !row.reconciled && row.split != SplitRole::Parent);
 		let row = row.ok_or_else(|| CoreError::Invalid(CHANGED.to_owned()))?;
 		let taken = Row::Transaction(Transaction {
 			amount: staged.amount,

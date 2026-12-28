@@ -1,9 +1,10 @@
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, InterestPeriod, Money, PeriodStatus, Row,
-	SplitRole, Transaction, TransactionId, interest_day_from, interest_day_until,
+	AccountId, BudgetData, CivilDate, CoreError, InterestKind, InterestPeriod, Money, PeriodStatus,
+	Row, SplitRole, Transaction, TransactionId, interest_day_from, interest_day_until,
 };
 use veritas_rules::{Entry, InterestBook, LinkedRows, TileState, can_be_interest, in_window};
 
+use super::savings::filed;
 use super::{invalid, put_period, remove_period, settings_of, words};
 use crate::accounts::live_account;
 use crate::transactions::{payee_named, storable};
@@ -51,10 +52,10 @@ pub(super) fn booked(
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, &entry.account)?;
-	let category = settings_of(data, &entry.account)?;
-	let category = match &category.kind {
-		veritas_domain::InterestKind::Savings { category, .. } if !account.off_budget => {
-			category.clone()
+	let category = match &settings_of(data, &entry.account)?.kind {
+		InterestKind::Savings { category, .. } if !account.off_budget => {
+			let filed = filed(data, category.as_ref());
+			Some(filed.ok_or_else(|| invalid(words::INCOME_ENVELOPE))?)
 		}
 		_ => None,
 	};
@@ -252,8 +253,8 @@ pub(crate) fn held_by(
 		.account_interest
 		.get(account)
 		.and_then(|settings| match &settings.kind {
-			veritas_domain::InterestKind::Savings { category, .. } => category.clone(),
-			veritas_domain::InterestKind::Loan { .. } => None,
+			InterestKind::Savings { category, .. } => filed(data, category.as_ref()),
+			InterestKind::Loan { .. } => None,
 		})
 		.filter(|_| !crate::transactions::off_budget(data, account));
 	let mut rows = vec![put_period(InterestPeriod {
