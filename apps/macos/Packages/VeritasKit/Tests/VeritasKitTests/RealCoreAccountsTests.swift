@@ -337,7 +337,7 @@ struct RealCoreAccountsTests {
 			#expect(await editor.save(to: Self.carLoan))
 			let stored = try #require(await workspace.report { try await $0.loanTerms(Self.carLoan) })
 			let terms = try #require(stored)
-			#expect(terms.rateBps == 650 && terms.paymentDay == 5 && terms.lender == "Auto Lender")
+			#expect(terms.rateE8 == 6_500_000 && terms.paymentDay == 5 && terms.lender == "Auto Lender")
 
 			let debt = try #require(await workspace.report { try await $0.kindCategoryPlan(.debtPrincipal) })
 			_ = debt

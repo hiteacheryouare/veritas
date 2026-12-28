@@ -119,8 +119,8 @@ struct StubOwnCards {
 		let owed = StubReports.owed(shown[shown.count - 1])
 		return DebtPaydownCard(
 			dates: dates, change: change(now.debt, then.debt, dates), paydown: now.debt,
-			accounts: [CardLoan(accountId: "carloan", name: "Car loan", deleted: false, paid: now.debt, samePayment: nil, chargedInAccount: false)], accountsShown: 1, rest: nil,
-			owed: owed, owedChange: owed - StubReports.owed(shown[0].adding(months: -1)), onBudgetLoans: [],
+			accounts: [CardLoan(accountId: "carloan", name: "Car loan", deleted: false, paid: now.debt, samePayment: nil, chargedInAccount: false, addedInterest: CardFigure(amount: 0, count: 0))], accountsShown: 1, rest: nil,
+			owed: owed, owedChange: owed - StubReports.owed(shown[0].adding(months: -1)), addedInterest: CardFigure(amount: 0, count: 0), unpaidInterest: nil, onBudgetLoans: [],
 			uncounted: envelopes(now.unsorted).map { CardUncounted(accountId: "carloan", accountName: "Car loan", accountDeleted: false, envelope: $0) }, misfiled: [], empty: false
 		)
 	}

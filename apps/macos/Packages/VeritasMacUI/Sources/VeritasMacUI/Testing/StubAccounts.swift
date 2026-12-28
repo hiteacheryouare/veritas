@@ -55,7 +55,7 @@ final class StubAccounts: @unchecked Sendable {
 		"principal": "Car loan payment", "interest": "Loan interest", "savingsfund": "Savings", "investing": "Investments"
 	]
 	private var kinds: [String: CategoryKind] = ["principal": .debtPrincipal, "savingsfund": .savings, "investing": .savings, "paycheck": .income]
-	var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
+	var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateE8: 9_800_000, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
 	private var created: [String: String] = [:]
 	var pinnedLabels: [String: String] = [:]
 
@@ -361,7 +361,7 @@ final class StubAccounts: @unchecked Sendable {
 				let id = "acct-\(accounts.count)"
 				let offBudget = new.kind.group == .investments || new.kind.group == .loans
 				accounts.append(Self.account(id, new.name, offBudget: offBudget))
-				if new.kind.isLoan { loans[id] = new.loan ?? LoanTerms(rateBps: nil, payment: nil, paymentDay: nil, lender: nil) }
+				if new.kind.isLoan { loans[id] = new.loan ?? LoanTerms(rateE8: nil, payment: nil, paymentDay: nil, lender: nil) }
 				payees["to-\(id)"] = PayeeDetail(id: "to-\(id)", name: new.name, transferAccountId: id, favorite: false, learnCategories: false, transactions: 0)
 				if new.startingBalance != 0 {
 					let owed = new.kind.isOwed
@@ -378,7 +378,7 @@ final class StubAccounts: @unchecked Sendable {
 				let moving = accounts.remove(at: index)
 				let at = before.flatMap { b in accounts.firstIndex { $0.id == b } } ?? accounts.count
 				accounts.insert(moving, at: at)
-			case .setAccountOffBudget(let id, let offBudget):
+			case .setAccountOffBudget(let id, let offBudget, _):
 				if let index = accounts.firstIndex(where: { $0.id == id }) { accounts[index].offBudget = offBudget }
 			case .setAccountType(let id, let label):
 				pinnedLabels[id] = label
@@ -389,7 +389,7 @@ final class StubAccounts: @unchecked Sendable {
 			case .setAccountNote(let id, let text):
 				let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 				notes[id] = trimmed.isEmpty ? nil : trimmed
-			case .closeAccount(let id, let transferTo, let category):
+			case .closeAccount(let id, let transferTo, let category, _):
 				guard let index = accounts.firstIndex(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "account", id: id) }
 				let balance = txns.filter { $0.account == id }.reduce(0) { $0 + $1.amount }
 				if balance != 0 {
@@ -620,7 +620,7 @@ final class StubAccounts: @unchecked Sendable {
 			return OffBudgetFlipPreview(
 				accountId: id, accountName: account.name, toOffBudget: toOff, needsConfirm: rows > 0 || !filed.isEmpty,
 				rowsChanged: UInt32(rows), changes: changes, envelopeEntries: UInt32(filed.count),
-				envelopeAmount: filed.reduce(0) { $0 + abs($1.amount) },
+				envelopeAmount: filed.reduce(0) { $0 + abs($1.amount) }, interest: nil,
 				month: Month(year: Int32(parts.year ?? 0), month: UInt32(parts.month ?? 1)), effects: effects
 			)
 		}
@@ -677,10 +677,10 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock {
 			let outstanding = max(0, -(accounts.first { $0.id == loan }?.total ?? 0))
 			let principal = total - interest - escrow - fees
-			let rate = loans[loan]?.rateBps
-			let estimate = rate.map { (outstanding * $0 + 60_000) / 120_000 }
+			let rate = loans[loan]?.rateE8
+			let estimate = rate.map { (outstanding * ($0 / 10_000) + 60_000) / 120_000 }
 			let problem: LoanPaymentProblem? = principal < 0 ? .paymentTooSmall(shortBy: -principal) : principal > outstanding ? .paysOff(credit: principal - outstanding) : nil
-			return LoanPaymentPreview(principal: principal, outstanding: outstanding, estimate: estimate, rateBps: rate, problem: problem, principalFunding: 0, principalFundingAsked: 0, asks: nil)
+			return LoanPaymentPreview(principal: principal, outstanding: outstanding, estimate: estimate, due: nil, rateE8: rate, problem: problem, principalFunding: 0, principalFundingAsked: 0, asks: nil)
 		}
 	}
 

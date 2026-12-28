@@ -260,7 +260,7 @@ struct RealCoreBillToolsTests {
 		try await RealBudget.with { budget in
 			let model = await bills(budget)
 			let session = try #require(budget.workspace.session)
-			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateBps: 1_200, payment: 30_000, paymentDay: nil, lender: nil))
+			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateE8: 12_000_000, payment: 30_000, paymentDay: nil, lender: nil))
 			await model.load()
 			let payee = try #require(model.names.payees.first { $0.transferAccountId == loan })
 			await model.startNew(.bill)
@@ -299,7 +299,7 @@ struct RealCoreBillToolsTests {
 		try await RealBudget.with { budget in
 			let model = await bills(budget)
 			let session = try #require(budget.workspace.session)
-			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateBps: 1_200, payment: 30_000, paymentDay: nil, lender: nil))
+			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateE8: 12_000_000, payment: 30_000, paymentDay: nil, lender: nil))
 			await model.load()
 			let payee = try #require(model.names.payees.first { $0.transferAccountId == loan })
 			let boat = try await loanBill(model, budget, "Boat", payee: payee.id)
@@ -321,7 +321,7 @@ struct RealCoreBillToolsTests {
 		try await RealBudget.with { budget in
 			let model = await bills(budget)
 			let session = try #require(budget.workspace.session)
-			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateBps: 1_200, payment: 30_000, paymentDay: nil, lender: nil))
+			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateE8: 12_000_000, payment: 30_000, paymentDay: nil, lender: nil))
 			for id in ["lender-a", "lender-b"] {
 				let draft = TransactionDraft(id: id, accountId: loan, date: model.today, amount: 26_000, payeeId: nil, payeeName: "Payment received", categoryId: nil, notes: nil, cleared: false, splits: [])
 				#expect(await budget.workspace.perform(.addTransaction(transaction: draft)))
@@ -356,7 +356,7 @@ struct RealCoreBillToolsTests {
 		try await RealBudget.with { budget in
 			let model = await bills(budget)
 			let session = try #require(budget.workspace.session)
-			let loan = try await session.createAccount(NewAccount(name: "Cabin mortgage", kind: .mortgage, startingBalance: 500_000), loan: LoanTerms(rateBps: 600, payment: 30_000, paymentDay: nil, lender: nil))
+			let loan = try await session.createAccount(NewAccount(name: "Cabin mortgage", kind: .mortgage, startingBalance: 500_000), loan: LoanTerms(rateE8: 6_000_000, payment: 30_000, paymentDay: nil, lender: nil))
 			await model.load()
 			let payee = try #require(model.names.payees.first { $0.transferAccountId == loan })
 			let mortgage = try await loanBill(model, budget, "Mortgage", payee: payee.id)

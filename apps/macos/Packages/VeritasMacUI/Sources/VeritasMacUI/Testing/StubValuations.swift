@@ -86,7 +86,7 @@ final class StubValuations: @unchecked Sendable {
 			lock.withLock { values.removeAll { $0.id == id } }
 		case .setAssetValueCadence(let account, let cadence):
 			lock.withLock { cadences[account] = cadence }
-		case .updateAssetValues(let entries, let today):
+		case .updateAssetValues(let entries, let today, _):
 			for entry in entries {
 				try set(entry.accountId, date: today, value: entry.value, note: nil, today: today)
 			}

@@ -104,6 +104,7 @@ public final class MoveMoneyModel: Identifiable {
 
 	public var isNew: Bool { editing == nil }
 	public var format: MoneyFormat { workspace.format }
+	public var numberStyle: NumberStyle { workspace.numberStyle }
 	public var canPlan: Bool { workspace.canPlanTransfers }
 	public var previewKey: PreviewKey {
 		PreviewKey(from: fromID, to: toID, amount: amount.text, interest: interest.text, escrow: escrow.text, fees: fees.text, date: date)

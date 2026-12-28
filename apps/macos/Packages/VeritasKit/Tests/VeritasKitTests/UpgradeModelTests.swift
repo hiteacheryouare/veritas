@@ -327,6 +327,30 @@ struct UpgradeModelTests {
 		#expect(workspace.reverting == nil)
 	}
 
+	@Test func aSlowRevertClosesOnlyTheEditorItCameFrom() async throws {
+		let session = UpgradeSession()
+		session.upgraded = ["bill:netflix"]
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let bills = BillsModel(workspace: workspace)
+		let bill = { (id: String) in
+			let draft = BillDraft(name: nil, payeeId: nil, accountId: nil, amount: .exact(amount: 1_599), date: .once(date: "2027-02-01"), categoryId: nil, autoPost: false)
+			return BillSummary(
+				id: id, name: id, payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil,
+				scheduledAmount: -1_599, isIncome: false, flow: .out, autoPost: false, nextDate: "2027-02-01", state: .active, status: .upcoming, isEnded: false,
+				draft: draft, customRule: false, filing: .bill, allowedFilings: [.bill, .scheduled]
+			)
+		}
+		await bills.edit(bill("netflix"))
+		await bills.revertUpgrade(try #require(bills.editing))
+		#expect(session.reverts == ["bill:netflix"] && bills.editing == nil)
+
+		await bills.edit(bill("netflix"))
+		session.whileReverting = { await bills.edit(bill("gym")) }
+		await bills.revertUpgrade(try #require(bills.editing))
+		#expect(session.reverts.count == 2 && bills.editing?.id == "gym")
+	}
+
 	@Test func confirmShowsFiguresForTheChosenKindAndClosedGoalsOfferNoRevert() async {
 		let (model, session) = await openUpgrade()
 		model.toggle(model.visible.first { $0.key == "kind:carloan" }!)
@@ -404,6 +428,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var goalsGroupHidden = false
 	@Guarded var applied: [MigrationSelection] = []
 	@Guarded var reverts: [String] = []
+	@Guarded var whileReverting: (@MainActor @Sendable () async -> Void)?
 	@Guarded var upgraded: [String] = []
 	@Guarded var closedGoals: Set<String> = []
 	@Guarded var previews: [MigrationSelection] = []
@@ -501,6 +526,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 			return .confirmKind(change: MigrationKindChange(rows: 3, transfers: 3, amount: 115_650, purchases: 0, kind: .debtPrincipal), effects: [], replaces: nil)
 		}
 		reverts.append(key)
+		await whileReverting?()
 		return .reverted(change: Change(entities: [], everything: false), notes: [])
 	}
 

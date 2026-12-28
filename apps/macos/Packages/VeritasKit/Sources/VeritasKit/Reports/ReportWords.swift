@@ -6,6 +6,8 @@ public enum ReportWords {
 	public static let unreviewedNote = "These rows have no envelope, so they're left out of Net cash flow. A positive amount is money that left, and a negative one is money that came in."
 	public static let unallocatedCaption = "Income not yet spent, saved or paid toward debt"
 	public static let unallocatedAction = "Show income and outflow totals"
+	public static let addedInterest = "Interest added to loans"
+	public static let addBackInterest = "Add back interest added to loans"
 	public static let shortfallCaption = "Money drawn from earlier balances"
 
 	/// "Old Gym (hidden, archived)", "(deleted) Old Gym", "Uncategorized".
@@ -26,10 +28,12 @@ public enum ReportWords {
 			node.key.id == nil ? EnvelopeWords.uncategorized : category(node.name, labels: node.labels)
 		case .refundsAndWithdrawals: "Refunds and withdrawals"
 		case .unreviewedTransfersIn: "Unreviewed transfers in"
+		case .addedToLoans: "Added to loans (no cash)"
 		case .shortfall: "Shortfall"
 		case .income: "Income"
 		case .savings: "Savings"
 		case .debtPaydown: "Debt paydown"
+		case .interestAdded: addedInterest
 		case .incomeReversals: "Income reversals"
 		case .unreviewedTransfers: "Unreviewed transfers"
 		case .unallocated: "Unallocated"
@@ -56,6 +60,7 @@ public enum ReportWords {
 		switch line {
 		case .income: "Income"
 		case .expenses: "Expenses"
+		case .addedInterest: addBackInterest
 		case .netProfit: "Net profit"
 		case .debtPaydown: "Debt paydown"
 		case .savings: "Savings"

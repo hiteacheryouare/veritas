@@ -224,8 +224,11 @@ public final class BillsModel {
 		workspace.isUpgraded("bill:\(billID)")
 	}
 
-	public func revertUpgrade(_ billID: String) async {
-		await workspace.revertUpgrade("bill:\(billID)")
+	/// Reverts the bill and closes its editor. Another one opened meanwhile stays open.
+	public func revertUpgrade(_ editing: BillEditing) async {
+		guard let id = editing.id else { return }
+		await workspace.revertUpgrade("bill:\(id)")
+		if self.editing?.opening == editing.opening { self.editing = nil }
 	}
 
 	/// Bill amounts are transaction amounts: cents, read as the register reads them.

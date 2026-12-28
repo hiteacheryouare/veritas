@@ -62,7 +62,8 @@ private func row(_ index: UInt32, _ status: ImportRowStatus, allowed: [ImportRow
 	let fallback: [ImportRowAction] = switch status {
 	case .new: [.skip, .add]
 	case .matched: [.skip, .add, .attach]
-	case .heldBack: [.skip, .add]
+	case .heldBack, .interestInPayments: [.skip, .add]
+	case .interest: [.skip, .add, .asInterest]
 	case .duplicate, .notApplied: [.skip]
 	}
 	return ImportPreviewRow(

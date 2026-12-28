@@ -373,7 +373,7 @@ public final class StatementsModel {
 				let name = section.groupName ?? ungrouped
 				lines.append(StatementLine(id: "\(id).group.\(group)", title: name, style: .group))
 				for account in section.accounts {
-					lines.append(StatementLine(id: "account.\(account.accountId)", title: accountTitle(account), amount: account.amount, style: .line, caption: account.updatedCaption))
+					lines.append(StatementLine(id: "account.\(account.accountId)", title: accountTitle(account), amount: account.amount, style: .line, caption: account.updatedCaption ?? account.unpaidInterestCaption))
 				}
 				if section.accounts.count > 1 {
 					lines.append(StatementLine(id: "\(id).subtotal.\(group)", title: "Total \(lowercasedFirstWord(name))", amount: section.total, style: .subtotal))
@@ -403,7 +403,7 @@ public final class StatementsModel {
 	/// ST-3's income statement: revenue and expenses by category group then
 	/// category, as the core groups them, and Net income, which is Net Profit (ST-1).
 	nonisolated static func lines(_ statement: IncomeStatement) -> [StatementLine] {
-		func section(_ id: String, _ title: String, _ groups: [StatementGroup], total: ReportLine, totalTitle: String) -> [StatementLine] {
+		func section(_ id: String, _ title: String, _ groups: [StatementGroup], ungrouped: [StatementLine] = [], total: ReportLine, totalTitle: String) -> [StatementLine] {
 			var lines = [StatementLine(id: id, title: title, style: .section)]
 			for group in groups {
 				if let name = group.groupName {
@@ -418,11 +418,14 @@ public final class StatementsModel {
 					))
 				}
 			}
+			lines += ungrouped
 			lines.append(StatementLine(id: "\(id).total", title: totalTitle, amount: total.total, style: .total))
 			return lines
 		}
+		let added = statement.addedInterest.total
+		let addedInterest = added == 0 ? [] : [StatementLine(id: "expenses.addedInterest", title: ReportWords.addedInterest, amount: added, style: .line)]
 		return section("revenue", "Revenue", statement.revenue, total: statement.totalRevenue, totalTitle: "Total revenue")
-			+ section("expenses", "Expenses", statement.expenses, total: statement.totalExpenses, totalTitle: "Total expenses")
+			+ section("expenses", "Expenses", statement.expenses, ungrouped: addedInterest, total: statement.totalExpenses, totalTitle: "Total expenses")
 			+ [StatementLine(id: "netIncome", title: "Net income", amount: statement.netIncome.total, style: .grand)]
 	}
 
@@ -442,18 +445,21 @@ public final class StatementsModel {
 	private nonisolated static let equityLines: [String: EquityLine] = [
 		"netIncome": .netIncome, "capitalizedTransfers": .capitalizedTransfers, "startingBalances": .startingBalances,
 		"reconciliationAdjustments": .reconciliationAdjustments, "revaluations": .revaluations,
+		"offBudgetInterest": .offBudgetInterest, "loanEntries": .loanEntries,
 		"unpairedTransfers": .unpairedTransfers, "inTransit": .inTransit
 	]
 
-	/// ST-4: opening equity, the seven reconciling lines and closing equity.
+	/// ST-4: opening equity, the nine reconciling lines and closing equity.
 	/// Net income and the capitalized transfers line always show; the other
-	/// five only when they aren't zero. Closing equity is the core's, so when
+	/// seven only when they aren't zero. Closing equity is the core's, so when
 	/// `unexplained` isn't zero the column doesn't add up and the notice says so.
 	nonisolated static func lines(_ equity: OwnersEquity) -> [StatementLine] {
 		let optional: [(String, String, ReportLine)] = [
 			("startingBalances", "Starting balances", equity.startingBalances),
 			("reconciliationAdjustments", "Reconciliation adjustments", equity.reconciliationAdjustments),
 			("revaluations", "Changes in asset value", equity.revaluations),
+			("offBudgetInterest", "Interest earned off budget", equity.offBudgetInterest),
+			("loanEntries", "Entries in loan accounts", equity.loanEntries),
 			("unpairedTransfers", "Transfers that don't pair up", equity.unpairedTransfers),
 			("inTransit", "Transfers in transit", equity.inTransit)
 		]
@@ -475,7 +481,12 @@ public final class StatementsModel {
 			StatementLine(id: "opening.section", title: "Opening", style: .section),
 			StatementLine(id: "opening", title: "Budget accounts balance", amount: flow.opening, style: .line),
 			StatementLine(id: "operating", title: "Operating", style: .section),
-			StatementLine(id: "netProfit", title: "Net Profit", amount: flow.netProfit.total, style: .line),
+			StatementLine(id: "netProfit", title: "Net Profit", amount: flow.netProfit.total, style: .line)
+		]
+		if flow.addedInterest.total != 0 {
+			lines.append(StatementLine(id: "addedInterest", title: ReportWords.addBackInterest, amount: flow.addedInterest.total, style: .line))
+		}
+		lines += [
 			StatementLine(id: "financing", title: "Financing", style: .section),
 			StatementLine(id: "debtPaydown", title: "Debt paydown", amount: flow.debtPaydown.total, style: .line),
 			StatementLine(id: "saving", title: "Saving and investing", style: .section),

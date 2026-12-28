@@ -190,6 +190,7 @@ public final class StandardReportModel {
 		return [
 			row("opening", "Budget accounts balance") { $0.opening },
 			row("netProfit", "Net profit") { $0.netProfit.total },
+			optional(row("addedInterest", ReportWords.addBackInterest) { $0.addedInterest.total }),
 			row("debtPaydown", "Debt paydown") { $0.debtPaydown.total },
 			row("savings", "Savings contributions") { $0.savings.total },
 			row("netCashFlow", "Net cash flow", isTotal: true) { $0.netCashFlow.total },
@@ -213,8 +214,11 @@ public final class StandardReportModel {
 	/// Expenses.
 	public var spending: [SpendingLine] {
 		guard let total = netProfit?.total else { return [] }
-		return total.expenses.categories
-			.sorted { $0.total > $1.total }
+		let added = SpendingLine(
+			id: "addedInterest", title: ReportWords.addedInterest, amount: total.addedInterest.total, count: total.addedInterest.count,
+			drill: .netProfit(first: total.first, last: total.last, line: .addedInterest, category: nil)
+		)
+		let envelopes = total.expenses.categories
 			.map { category in
 				SpendingLine(
 					id: category.categoryId ?? "-",
@@ -225,6 +229,7 @@ public final class StandardReportModel {
 						category: category.categoryId.map { .category(id: $0) } ?? .uncategorized)
 				)
 			}
+		return (added.amount == 0 ? envelopes : envelopes + [added]).sorted { $0.amount > $1.amount }
 	}
 
 	public var spendingTotal: Int64 { netProfit?.total.expenses.total ?? 0 }

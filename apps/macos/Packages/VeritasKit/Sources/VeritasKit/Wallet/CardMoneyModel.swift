@@ -307,9 +307,16 @@ public final class CardMoneyModel: Identifiable {
 			}
 			let from = accountName(row.accountId)
 			let onCard = row.movedTo.first { $0.accountId == card.account?.id }?.amount
-			guard let onCard, row.movedTo.count == 1, -row.filedAmount == fee?.amount ?? 0 else {
-				// A rule can also send part of it to a third account, and then only the row itself is named.
-				guard row.movedTo.count == (onCard == nil ? 0 : 1) else { return WalletFormWords.purchaseSummary([.init(amount(row), on: from, in: envelopes(row))], moved: moved, month: month) }
+			let others = row.movedTo.filter { $0.accountId != card.account?.id }
+			guard others.isEmpty else {
+				return WalletFormWords.sharedLoadSummary(
+					amount(row), from: from, card: card.name, onCard: onCard.map(format.amount),
+					others: others.map { (format.amount($0.amount), accountName($0.accountId)) },
+					rest: row.filedCategoryIds.isEmpty ? nil : format.amount(-row.filedAmount),
+					envelopes: row.filedCategoryIds.map { $0.map(envelopeName) }, moved: moved, month: month
+				)
+			}
+			guard let onCard, -row.filedAmount == fee?.amount ?? 0 else {
 				return WalletFormWords.partlyBoughtSummary(
 					amount(row), from: from, card: card.name, onCard: onCard.map(format.amount), rest: format.amount(-row.filedAmount),
 					envelopes: row.filedCategoryIds.map { $0.map(envelopeName) }, moved: moved, month: month
