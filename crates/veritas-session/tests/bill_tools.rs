@@ -1228,6 +1228,27 @@ fn money_coming_back_never_pays_a_bill() {
 }
 
 #[test]
+fn every_catch_up_after_a_part_lowers_what_is_left_by_all_of_it() {
+	for (part, second_left, third_left) in [
+		(90_000, 210_000, 60_000),
+		(149_999, 150_001, 1),
+		(1, 299_999, 149_999),
+	] {
+		let mut book = rent();
+		book.pay("rent", -part, "2027-01-01", StillDue);
+		book.today = day("2027-03-05");
+		book.pay("rent", -150_000, "2027-03-05", StillDue);
+		assert_eq!(book.left("rent", "2027-03-05"), second_left, "{part}");
+		book.pay("rent", -150_000, "2027-03-05", StillDue);
+		assert_eq!(
+			book.waiting("rent", "2027-03-05"),
+			dates(&[("2027-03-01", third_left)]),
+			"{part}"
+		);
+	}
+}
+
+#[test]
 fn a_part_is_counted_before_a_catch_up_whatever_their_ids() {
 	let mut book = rent();
 	let part = book.pay("rent", -30_000, "2027-01-01", StillDue);

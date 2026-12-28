@@ -219,9 +219,10 @@ fn mark_paid(book: &mut Book, rng: &mut Rng, id: &str, usual: i64) -> Did {
 		return Did::Refused;
 	};
 	let left = first.left.unwrap().high.minor();
-	let amount = match rng.below(5) {
+	let amount = match rng.below(6) {
 		0 | 1 => left,
 		2 => left * 2,
+		3 => usual.abs(),
 		_ => rng.share(left),
 	};
 	let rest = if rng.below(4) == 0 {
@@ -238,21 +239,36 @@ fn mark_paid(book: &mut Book, rng: &mut Rng, id: &str, usual: i64) -> Did {
 		lines: None,
 		sides: veritas_rules::Sides::new(),
 	};
-	let request = match bills::preview_pay(
+	let preview = bills::preview_pay(
 		book.data(),
 		&veritas_rules::LinkedRows::new(book.data()),
 		&ScheduleId::new(id),
 		&request,
 		book.today,
-	) {
+	);
+	let promised = preview.as_ref().ok().map(|preview| preview.payment.clone());
+	let request = match preview {
 		Ok(preview) if preview.lines.iter().any(|line| line.category.is_none()) => PayRequest {
 			lines: Some(filled(&preview.lines)),
 			..request
 		},
 		_ => request,
 	};
+	let mut expected = dates(book, id).waiting;
 	match book.send(id, &request) {
 		Ok(_) => {
+			let promised = promised.expect("paid what the preview refused");
+			for (date, share) in &promised.dates {
+				let left = expected.remove(date).unwrap() - share.minor().abs();
+				if left > 0 && rest == StillDue {
+					expected.insert(*date, left);
+				}
+			}
+			assert_eq!(
+				dates(book, id).waiting,
+				expected,
+				"{id}: {request:?} promised {promised:?}"
+			);
 			assert!(
 				matches!(book.send(id, &request), Err(CoreError::Invalid(_))),
 				"{id}: the same press paid twice: {request:?}"
@@ -499,6 +515,25 @@ fn no_date_is_paid_twice_or_lost_and_undo_puts_everything_back() {
 		paid > 250 && deleted > 150 && let_go > 100,
 		"{paid} {deleted} {let_go}"
 	);
+}
+
+/// `mark_paid` checks every date against what the preview promised.
+#[test]
+fn catching_up_in_random_parts_lowers_each_date_by_what_it_was_promised() {
+	let mut caught_up = 0;
+	for seed in 0..150 {
+		let mut rng = Rng(seed);
+		let mut book = household();
+		book.today = later(book.today, 60);
+		for (id, usual) in BILLS {
+			for _ in 0..6 {
+				let did = mark_paid(&mut book, &mut rng, id, usual);
+				caught_up += usize::from(did == Did::Paid);
+				check_money(&book);
+			}
+		}
+	}
+	assert!(caught_up > 1_500, "{caught_up}");
 }
 
 type Question<'a> = &'a dyn Fn(&LinkedRows) -> String;

@@ -20,7 +20,7 @@ use crate::bills_page::{
 };
 use crate::condition::{DateValue, Op, parse_date_value};
 use crate::ledger::{
-	DueDate, Ledger, Paying, Payment, Reach, Rest, Terms, due_dates, payment, usual_most,
+	DueDate, Ledger, Paying, Payment, Reach, Rest, Takes, Terms, due_dates, payment, usual_most,
 	usual_terms,
 };
 use crate::lines::{BillLine, bill_lines};
@@ -1236,6 +1236,7 @@ pub fn post_now(
 		&ledger,
 		&dates,
 		usual_terms(budget, id),
+		&Takes::new(),
 		Paying {
 			own: occurrence,
 			amount,
@@ -1692,7 +1693,13 @@ fn received(
 	let facts = schedule_facts(budget, id)?;
 	let ledger = Ledger::new(budget, linked, id);
 	let usual = usual_terms(budget, id);
-	let toward = |rest: Rest| payment(&ledger, others, usual, Paying { rest, ..paying });
+	let payable: Vec<DueDate> = others
+		.iter()
+		.copied()
+		.filter(|due| paying.reach != Reach::Due || due.date <= date)
+		.collect();
+	let takes = takes(budget, linked, &ledger, id, &payable, (date, today))?;
+	let toward = |rest: Rest| payment(&ledger, others, usual, &takes, Paying { rest, ..paying });
 	let mut paid = toward(rest);
 	let mut lines = Vec::new();
 	let (mut split_unknown, mut clears) = (false, false);
@@ -1846,7 +1853,9 @@ fn paid(
 	};
 	let made = planner.payees.made();
 	let usual = usual_terms(budget, id);
-	let mut payment = request.payment(&ledger, &dates, usual, request.rest);
+	let due = due_by(&dates, request.date);
+	let takes = takes(budget, linked, &ledger, id, &due, (request.date, today))?;
+	let mut payment = request.payment(&ledger, &dates, usual, &takes, request.rest);
 	let ask = Ask::Typed {
 		amount: request.amount,
 		shares: &payment.dates,
@@ -1861,7 +1870,7 @@ fn paid(
 	if payment.short.is_some() && planner.plan.posts.last().is_some_and(|post| post.clears) {
 		payment = Payment {
 			short: None,
-			..request.payment(&ledger, &dates, usual, Rest::ThatsAll)
+			..request.payment(&ledger, &dates, usual, &takes, Rest::ThatsAll)
 		};
 	}
 	planner.settle(
@@ -1933,6 +1942,7 @@ impl PayRequest {
 		ledger: &Ledger,
 		dates: &[DueDate],
 		usual: Option<Terms>,
+		takes: &Takes,
 		rest: Rest,
 	) -> Payment {
 		let paying = Paying {
@@ -1942,7 +1952,7 @@ impl PayRequest {
 			rest,
 			reach: Reach::Due,
 		};
-		payment(ledger, dates, usual, paying)
+		payment(ledger, dates, usual, takes, paying)
 	}
 }
 
@@ -1978,6 +1988,79 @@ pub fn pay_preview(
 	})
 }
 
+/// The dates a payment made on `date` may pay: the first waiting, and the
+/// others due by then (LN-5.4).
+fn due_by(dates: &[DueDate], date: CivilDate) -> Vec<DueDate> {
+	dates
+		.iter()
+		.enumerate()
+		.filter(|(at, due)| *at == 0 || due.date <= date)
+		.map(|(_, due)| *due)
+		.collect()
+}
+
+/// What each date still needs, by the bill's amount.
+fn needs(ledger: &Ledger, usual: Option<Terms>, dates: &[DueDate]) -> Vec<(CivilDate, Money)> {
+	dates
+		.iter()
+		.filter_map(|due| {
+			let terms = ledger.own_terms(due.date).or(usual)?;
+			Some((due.date, terms.left_after(due.paid)))
+		})
+		.collect()
+}
+
+/// What each of `needs` comes to, less when a loan the bill pays owes less.
+fn comes_to(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	ledger: &Ledger,
+	id: &ScheduleId,
+	needs: &[(CivilDate, Money)],
+	(on, today): (CivilDate, CivilDate),
+) -> Result<Vec<Money>, CoreError> {
+	let divided = match crate::split::paying_lines(budget, linked, id, today)? {
+		Some(lines) => Loans::new(budget, linked, today).divide(&Toward {
+			id,
+			ledger,
+			lines: &lines,
+			usual: usual_terms(budget, id),
+			shares: needs,
+			on,
+			typed: false,
+			out: crate::split::pays_out(budget, id),
+			sides: Some(&Sides::new()),
+		})?,
+		None => None,
+	};
+	Ok(match divided {
+		Some(divided) => divided.on_dates,
+		None => needs.iter().map(|(_, need)| *need).collect(),
+	})
+}
+
+/// What each date takes when paying them all clears the loans for less than
+/// the bill. Empty otherwise.
+fn takes(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	ledger: &Ledger,
+	id: &ScheduleId,
+	dates: &[DueDate],
+	on: (CivilDate, CivilDate),
+) -> Result<Takes, CoreError> {
+	if dates.len() < 2 {
+		return Ok(Takes::new());
+	}
+	let needs = needs(ledger, usual_terms(budget, id), dates);
+	let comes_to = comes_to(budget, linked, ledger, id, &needs, on)?;
+	let less = needs.iter().zip(comes_to);
+	Ok(less
+		.filter(|((_, need), own)| own < need)
+		.map(|((date, _), own)| (*date, own))
+		.collect())
+}
+
 /// The amount Mark Paid opens on, as a magnitude: what is left of every date
 /// due by `date`, or less when a loan the bill pays owes less (LN-5.4, DEBT-3).
 pub fn opening_amount(
@@ -1989,35 +2072,16 @@ pub fn opening_amount(
 ) -> Result<Money, CoreError> {
 	schedule_facts(budget, id)?;
 	let ledger = Ledger::new(budget, linked, id);
-	let usual = usual_terms(budget, id);
-	let shares: Vec<(CivilDate, Money)> = waiting(budget, linked, id, date, today)?
-		.iter()
-		.enumerate()
-		.filter(|(at, due)| *at == 0 || due.date <= date)
-		.filter_map(|(_, due)| {
-			let terms = ledger.own_terms(due.date).or(usual)?;
-			Some((due.date, terms.left_after(due.paid)))
-		})
-		.collect();
-	let total = Money::checked_sum(shares.iter().map(|(_, share)| *share))?;
-	let Some(lines) = crate::split::paying_lines(budget, linked, id, today)? else {
-		return Ok(total);
-	};
-	let divided = Loans::new(budget, linked, today).divide(&Toward {
+	let due = due_by(&waiting(budget, linked, id, date, today)?, date);
+	let needs = needs(&ledger, usual_terms(budget, id), &due);
+	Money::checked_sum(comes_to(
+		budget,
+		linked,
+		&ledger,
 		id,
-		ledger: &ledger,
-		lines: &lines,
-		usual,
-		shares: &shares,
-		on: date,
-		typed: false,
-		out: crate::split::pays_out(budget, id),
-		sides: Some(&Sides::new()),
-	})?;
-	match divided {
-		Some(divided) => Money::checked_sum(divided.lines.iter().map(|line| line.amount)),
-		None => Ok(total),
-	}
+		&needs,
+		(date, today),
+	)?)
 }
 
 /// Why the bill's first waiting date isn't posted on its own (LN-3, LN-16).
