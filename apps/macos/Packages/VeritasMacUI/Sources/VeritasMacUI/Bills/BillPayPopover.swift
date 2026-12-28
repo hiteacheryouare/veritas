@@ -186,7 +186,7 @@ struct BillAmountPopover: View {
 		.containerIdentifier("popover.billAmount")
 	}
 
-	private func close() { model.amending = nil }
+	private func close() { model.amendingEnded(amending) }
 
 	private func save() {
 		guard !isSaving, !NSEvent.isRepeatClick() else { return }

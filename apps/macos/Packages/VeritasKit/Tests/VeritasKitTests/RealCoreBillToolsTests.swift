@@ -127,6 +127,13 @@ struct RealCoreBillToolsTests {
 			#expect(card.postsAmount == -8_250)
 			#expect(BillWords.note(card, today: model.today, format: model.format)?.hasPrefix("Usually") == true)
 			#expect(model.bill(gas.id)?.scheduledAmount == -7_000, "the bill keeps its own")
+
+			func amending(_ date: String) -> BillsModel.Amending { .init(source: "card", billId: gas.id, name: "Cabin gas", date: date, amount: 8_250) }
+			model.amending = amending("2099-02-01")
+			model.amendingEnded(amending("2099-01-01"))
+			#expect(model.amending == amending("2099-02-01"), "an earlier one that ends late leaves this one open")
+			model.amendingEnded(amending("2099-02-01"))
+			#expect(model.amending == nil)
 		}
 	}
 

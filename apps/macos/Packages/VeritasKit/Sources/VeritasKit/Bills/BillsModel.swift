@@ -226,15 +226,17 @@ public final class BillsModel {
 		await workspace.revertUpgrade("bill:\(billID)")
 	}
 
-	public init(workspace: WorkspaceModel, page: BillsPage = .bills) {
+	/// Bill amounts are transaction amounts: cents, read as the register reads them.
+	@ObservationIgnored public let reader: any AmountReader
+
+	public init(workspace: WorkspaceModel, page: BillsPage = .bills, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
 		self.page = page
+		self.reader = reader
 	}
 
 	public var format: MoneyFormat { workspace.format }
 	public var isReadOnly: Bool { workspace.readOnly != nil }
-	/// Bill amounts are transaction amounts: cents, read as the register reads them.
-	public var reader: any AmountReader { CoreAmountReader() }
 	public var numberStyle: NumberStyle { workspace.numberStyle }
 	public var today: String { WorkspaceModel.today() }
 
@@ -464,6 +466,11 @@ public final class BillsModel {
 	/// A File As the core refused, for a paid card: its bill's other card says the rest.
 	public func filingProblem(for billId: String) -> String? {
 		problems[billId].flatMap { $0.isFiling ? $0.message : nil }
+	}
+
+	/// A save that ends late leaves another date's popover open.
+	public func amendingEnded(_ done: Amending) {
+		if amending == done { amending = nil }
 	}
 
 	public func forgetProblem(for billId: String) {
