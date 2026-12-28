@@ -184,7 +184,7 @@ public enum OnboardingWords {
 		public static let account = "Add it to"
 		public static let choose = "Choose a File…"
 		public static let chooseAnother = "Choose a Different File"
-		public static let csvElsewhere = "Setup takes OFX, QFX and QIF files. Once you're set up, you can bring in a CSV from File › Import › Bank File (OFX, QFX, QIF)… while its account is open."
+		public static let csvElsewhere = "Setup takes OFX, QFX and QIF files. Once you're set up, you can bring in a CSV from File › Import › Bank File (OFX, QFX, QIF, CSV)… while its account is open."
 
 		public static func added(_ count: Int, into account: String) -> String {
 			count == 1 ? "Added 1 transaction to \(account)." : "Added \(count) transactions to \(account)."

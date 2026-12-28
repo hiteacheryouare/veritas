@@ -111,7 +111,7 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 	func testFindFocusesTheRegisterSearchAndIsOffWhereThereIsNothingToSearch() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		XCTAssertFalse(menuItem(app, "Edit", "Find").isEnabled, "the Budget screen has no list to search")
+		XCTAssertFalse(menuItem(app, "Edit", "Find…").isEnabled, "the Budget screen has no list to search")
 		app.typeKey(.escape, modifierFlags: [])
 
 		app.sidebar("account.checking").click()

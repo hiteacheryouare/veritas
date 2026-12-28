@@ -152,7 +152,7 @@ struct VeritasCommands: Commands {
 		}
 		CommandGroup(after: .pasteboard) {
 			Divider()
-			Button("Find") { model?.isFindShown = true }
+			Button("Find…") { model?.isFindShown = true }
 				.keyboardShortcut("f")
 				.disabled(!isOpen || pageCovered || model?.offersFind != true)
 		}
@@ -313,7 +313,7 @@ struct VeritasCommands: Commands {
 	}
 
 	static let importMenu = "Import"
-	static let bankFile = "Bank File (OFX, QFX, QIF)…"
+	static let bankFile = "Bank File (OFX, QFX, QIF, CSV)…"
 	private static let bankFileShort = "Import Bank File…"
 	static let markAsMoveMoney = "Mark as Move Money"
 

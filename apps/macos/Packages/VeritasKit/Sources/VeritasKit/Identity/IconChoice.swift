@@ -176,7 +176,7 @@ public enum IconWords {
 	public static let search = "Search symbols"
 	public static func noMatch(_ query: String) -> String { "No symbol matches \u{201C}\(query)\u{201D}." }
 	public static let recent = "Recently used"
-	public static let noPicture = "There's no picture in that, and we don't download from web addresses. Save the image to your Mac first, then choose or drop the file."
+	public static let noPicture = "There's no picture in what you dropped or pasted. If it came from a web page, save the image to your Mac first, then choose or drop the file."
 	public static let dropHere = "Drop an image here, or paste one"
 	public static let chooseImage = "Choose Image\u{2026}"
 	public static let change = "Change Icon\u{2026}"
