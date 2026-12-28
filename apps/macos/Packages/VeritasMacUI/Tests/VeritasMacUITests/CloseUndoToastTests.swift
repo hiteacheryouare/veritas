@@ -178,6 +178,7 @@ struct CloseUndoToastTests {
 			let window = TakeoverWindow { Color.clear.modifier(PayingFollowsCards(paying: Binding(get: { paying.card }, set: { paying.card = $0 }), model: bills)) }
 			defer { window.close() }
 			try #require(await window.until { window.center.isActive })
+			_ = try await ConfirmButtonPressTests.enabled("bill.\(first.billId).pay.confirm", in: window)
 			await window.settle(0.5)
 
 			reader.holdNext()

@@ -57,10 +57,27 @@ struct ConfirmButtonPressTests {
 	/// Presses the element as VoiceOver does. SwiftUI builds its accessibility
 	/// nodes only for an assistive app, which announces itself with this attribute.
 	static func press(_ identifier: String, times: Int = 1, in window: TakeoverWindow) async throws {
-		let button = try await find(identifier, in: window)
+		let button = try await enabled(identifier, in: window)
 		let press = NSSelectorFromString("accessibilityPerformPress")
 		try #require(button.responds(to: press))
 		for _ in 0..<times { _ = button.perform(press) }
+	}
+
+	/// The element once it takes a press. A dialog can show its button well before it has what it needs to enable it.
+	static func enabled(_ identifier: String, in window: TakeoverWindow) async throws -> NSObject {
+		var button = try await find(identifier, in: window)
+		_ = await window.until {
+			button = element(identifier, in: window.host) ?? button
+			return isEnabled(button)
+		}
+		return button
+	}
+
+	private static func isEnabled(_ element: NSObject) -> Bool {
+		let selector = NSSelectorFromString("isAccessibilityEnabled")
+		guard element.responds(to: selector) else { return true }
+		typealias Getter = @convention(c) (NSObject, Selector) -> Bool
+		return unsafeBitCast(element.method(for: selector), to: Getter.self)(element, selector)
 	}
 
 	static func find(_ identifier: String, in window: TakeoverWindow) async throws -> NSObject {
