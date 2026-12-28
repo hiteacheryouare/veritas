@@ -106,7 +106,7 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey("d", modifierFlags: [.command, .shift])
 		XCTAssertNotEqual(denseValue(in: app), before, "the shortcut flips the toggle the More menu shows")
 
-		app.typeKey("3", modifierFlags: .command)
+		app.typeKey("4", modifierFlags: .command)
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		XCTAssertFalse(more.exists)
 	}

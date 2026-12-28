@@ -71,6 +71,21 @@ struct WalletScreenshotTests {
 		}
 	}
 
+	@Test func theUsedUpNoticeTakesAClick() async throws {
+		try await withBudget { workspace in
+			let coffee = try await addGiftCard("Corner Coffee", design: "dining", holding: 2_450, in: workspace)
+			workspace.go(to: .screen(.wallet))
+			let window = TakeoverWindow(size: CGSize(width: 1280, height: 800)) { WorkspaceView(model: workspace, tour: GuidedTour(defaults: InMemoryDefaults())) }
+			defer { window.close() }
+			_ = try await ConfirmButtonPressTests.find("wallet.card.\(coffee)", in: window)
+			try await buy(2_450, on: coffee, daysAgo: 0, in: workspace)
+			_ = try await ConfirmButtonPressTests.find("wallet.usedUp.putAway", in: window)
+			await window.settle(1)
+			window.click(try await window.middle(of: "wallet.usedUp.putAway"))
+			_ = try await ConfirmButtonPressTests.find("card.putAway.confirm", in: window)
+		}
+	}
+
 	@Test func longNamesAndLargeFigures() async throws {
 		try await withBudget { workspace in
 			let first = try await addGiftCard(Self.long, design: "aurora", holding: 123_456_789, expiry: Self.month(1), in: workspace)

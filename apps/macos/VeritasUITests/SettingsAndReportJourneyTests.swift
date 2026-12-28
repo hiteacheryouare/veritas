@@ -53,7 +53,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 		XCTAssertTrue(banner.waitForExistence(timeout: 5), "the popup hides the page from accessibility, so the banner shows once it closes")
 		attachScreenshot(of: app, named: "backup-failed")
-		app.typeKey("3", modifierFlags: .command)
+		app.sidebar("bills").click()
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		XCTAssertTrue(banner.exists)
 		banner.buttons["Show Settings"].click()
@@ -293,8 +293,8 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	@MainActor
 	func testThePageBehindThePopupDoesNotTakeInput() {
 		let app = openSettings()
-		app.typeKey("3", modifierFlags: .command)
-		XCTAssertFalse(app.screen("bills").waitForExistence(timeout: 1), "⌘3 does nothing behind the popup")
+		app.typeKey("4", modifierFlags: .command)
+		XCTAssertFalse(app.screen("bills").waitForExistence(timeout: 1), "⌘4 does nothing behind the popup")
 		XCTAssertTrue(app.screen("settings").exists)
 		app.typeKey("n", modifierFlags: .command)
 		XCTAssertFalse(app.descendants(matching: .any)["sheet.transaction"].waitForExistence(timeout: 1), "⌘N opens nothing behind it")

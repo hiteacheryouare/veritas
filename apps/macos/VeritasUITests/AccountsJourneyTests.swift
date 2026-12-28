@@ -380,7 +380,7 @@ final class AccountsJourneyTests: XCTestCase {
 	private func openAccounts() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.typeKey("2", modifierFlags: .command)
+		app.sidebar("accounts").click()
 		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5))
 		return app
 	}

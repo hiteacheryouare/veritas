@@ -66,7 +66,7 @@ final class ValuationJourneyTests: XCTestCase {
 	func testUpdateAllValuesSavesTheTypedRows() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.typeKey("2", modifierFlags: .command)
+		app.sidebar("accounts").click()
 		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5))
 		let button = app.buttons["accounts.updateAllValues"]
 		XCTAssertTrue(button.waitForExistence(timeout: 5), "VAL-12.4: offered while an account is overdue")
