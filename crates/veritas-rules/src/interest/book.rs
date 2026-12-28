@@ -11,7 +11,7 @@ use super::{
 };
 use crate::bills_page::live;
 use crate::linked::LinkedRows;
-use crate::split::{loan_interest, transfer_to};
+use crate::split::{less, loan_interest, transfer_to};
 
 /// Every open account whose interest is tracked, read once for a page or a
 /// command. It borrows the budget, so the budget can't change while one is in
@@ -94,6 +94,8 @@ pub struct Overlap {
 	pub interest: Money,
 	/// What built since the balance stopped taking it.
 	pub built: Money,
+	/// The rest of its interest, which the balance already took.
+	pub counted_twice: Money,
 }
 
 /// The day the account was last reconciled.
@@ -219,6 +221,7 @@ impl<'a> InterestBook<'a> {
 			date: paid.on,
 			interest: paid.interest,
 			built,
+			counted_twice: less(paid.interest, built),
 		}))
 	}
 

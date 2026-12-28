@@ -1649,7 +1649,8 @@ fn a_later_payment_that_took_the_stretchs_interest_is_named() {
 		(overlap.interest, overlap.built),
 		(cents(19_000), cents(3_128))
 	);
-	let extra = overlap.interest.checked_sub(overlap.built).unwrap();
+	let extra = overlap.counted_twice;
+	assert_eq!(extra, cents(19_000 - 3_128));
 	let payment: TransactionId = overlap.payment.unwrap();
 	book.act(|data, _, _| {
 		let mut rows = change.rows.clone();

@@ -128,6 +128,8 @@ Each loan books interest in **exactly one** of two places at any date. This is w
 
 `base` for a day is the balance owed at the end of that day, less added interest that has not been capitalized (INT-4.6), floored at 0. Escrow and fees are never in it.
 
+**Days before the loan's first row** stand at what it owed on the first day it owed anything, plus the interest added by then. So a loan added today that hasn't been paid for months is charged on today's balance all along. Interest we add never counts as the loan's first row.
+
 | Method | Interest |
 |---|---|
 | `monthly` (most mortgages) | Each payment carries `round_half_up(base x rate_e8 / 1200000000)` (DEBT-4 with the finer rate) |
@@ -146,7 +148,6 @@ A payment covers interest first, then escrow, fees and principal (DEBT-2.1a), so
 **`monthly`.** Each due date (the interest day) after `accrue_from` carries one **month** of interest. Nothing is stored for a month. What is covered is worked out by reading the loan's payments, added rows and their records in date order, so an edit, a delete or a backdated entry needs no upkeep.
 
 - **Start.** Covered through the due date before `accrue_from`, with `unpaid_at_start` owing.
-- **Days before the loan's first row** stand at what it owed on the first day it owed anything, plus the interest added by then. So a loan added today that hasn't been paid for months is charged on today's balance all along. Interest we add never counts as the loan's first row.
 - **Figure.** `round_half_up(base x rate_e8 / 1200000000)`, with the base at the end of the previous due date (for the first, of the due date `accrue_from` follows) and the rate in effect on the due date.
 - **Which months a payment looks at.** A payment with no bill takes every uncovered due date up to its date. If there is none and nothing is owing, it takes the next one when that is 15 days away or less.
 - **A payment of bill dates** (loans.md LN-5): **each date takes the month it would have taken on its own**, oldest date first. A date takes every uncovered due date up to itself. If there is none, and this is the first payment of that date, it looks one ahead, to the next due date when that falls **before the bill comes round again** (no later date: when 15 days away or less). The payment also takes every uncovered due date up to its own date. So two dates paid together take what two payments would.

@@ -20,13 +20,14 @@ use std::thread::Thread;
 
 use serde_json::{Value, json};
 use veritas_ffi::{
-	AccountInterest, AccountRateAnswer, AiSnapshotAmounts, AiSnapshotOptions, CancelToken, Command,
-	EntityKind, InterestAnswer, InterestArrives, InterestBalance, InterestBasis, InterestCommand,
-	InterestCompounds, InterestHome, InterestPosting, InterestRateDraft, InterestRateText,
-	InterestReading, LoanBillSwitch, LoanChargedOnAdded, LoanDetails, LoanInterestMethod,
-	LoanPaying, LoanQuestion, LoanRateAnswer, NewAccount, NewAccountKind, NumberStyle,
-	SavingsInterest, Session, TransactionDraft, ai_snapshot_defaults, interest_rate_apy,
-	interest_rate_text, read_interest_rate,
+	AccountInterest, AccountRateAnswer, AiSnapshotAmounts, AiSnapshotOptions, CancelToken,
+	CategoryKind, Command, EntityKind, InterestAnswer, InterestArrives, InterestBalance,
+	InterestBasis, InterestCommand, InterestCompounds, InterestHome, InterestPosting,
+	InterestRateDraft, InterestRateText, InterestReading, InterestToPrincipal, LoanBillSwitch,
+	LoanChargedOnAdded, LoanDetails, LoanInterestMethod, LoanPaying, LoanPaymentDraft,
+	LoanQuestion, LoanRateAnswer, LoanStretch, LoanStretchReason, Month, NewAccount,
+	NewAccountKind, NumberStyle, SavingsInterest, Session, TransactionDraft, ai_snapshot_defaults,
+	interest_rate_apy, interest_rate_text, read_interest_rate,
 };
 
 struct Unpark(Thread);
@@ -473,6 +474,98 @@ fn a_loan_nobody_pays_grows_and_stops_when_it_is_paid_again() {
 	assert_eq!(books.on("2027-05-10").unwrap().entries, 2);
 	assert!(books.shows().loan.unwrap().not_paying.is_none());
 	assert_eq!(books.on("2027-06-10"), None);
+}
+
+/// INT-4.1a: a payment after a stretch with interest the stretch already added
+/// says how much, and that part can go to principal in the same step.
+#[test]
+fn interest_paid_for_a_stretchs_days_goes_to_principal() {
+	let mut books = student_loan();
+	books.on("2027-03-15");
+	let checking = books.new_account("Payments", NewAccountKind::Checking, 100_000);
+	let envelope = |command: Command| {
+		let made = books.session.perform(command).unwrap().entities;
+		let mut made = made.into_iter();
+		let made = made.find(|entity| entity.kind == EntityKind::Category);
+		made.unwrap().id.unwrap()
+	};
+	let month = books.session.budget_month(
+		Month {
+			year: 2027,
+			month: 3,
+		},
+		books.today.clone(),
+	);
+	let mut groups = month.unwrap().groups.into_iter();
+	let interest = envelope(Command::CreateCategory {
+		group_id: groups.find(|group| !group.is_income).unwrap().id,
+		name: "Loan Interest".to_owned(),
+	});
+	let principal = envelope(Command::CreateKindCategory {
+		kind: CategoryKind::DebtPrincipal,
+		name: "Loan Principal".to_owned(),
+		unhide_group: false,
+	});
+	let stretch = |until: &str| LoanStretch {
+		from: "2027-01-01".to_owned(),
+		until: Some(until.to_owned()),
+		charged_from: None,
+		reason: LoanStretchReason::NotPaying,
+		added: 0,
+	};
+	let set = |until: &str, to_principal: Option<InterestToPrincipal>| {
+		books.tell(InterestCommand::SetStretch {
+			account_id: books.account.clone(),
+			old: Some("2027-01-01".to_owned()),
+			stretch: Some(stretch(until)),
+			to_principal,
+		});
+	};
+	set("2027-01-31", None);
+	books
+		.session
+		.perform(Command::RecordLoanPayment {
+			payment: LoanPaymentDraft {
+				id: None,
+				from_account_id: checking,
+				loan_account_id: books.account.clone(),
+				date: "2027-03-10".to_owned(),
+				total: 20_000,
+				interest: 9_000,
+				escrow: 0,
+				fees: 0,
+				principal_category_id: principal,
+				interest_category_id: Some(interest),
+				escrow_category_id: None,
+				fees_category_id: None,
+				notes: None,
+				cleared: false,
+				fund_principal: false,
+				sides: Vec::new(),
+			},
+		})
+		.unwrap();
+	let overlap = || {
+		let preview = books.session.loan_stretch_preview(
+			books.account.clone(),
+			Some("2027-01-01".to_owned()),
+			Some(stretch("2027-02-28")),
+			books.today.clone(),
+		);
+		preview.unwrap().overlap
+	};
+	let twice = overlap().unwrap();
+	// 9 days on 1200000 at 6.8%, over 365.25.
+	assert_eq!((twice.interest, twice.built), (9_000, 2_011));
+	assert_eq!(twice.counted_twice, 6_989);
+	set(
+		"2027-02-28",
+		Some(InterestToPrincipal {
+			transaction_id: twice.transaction_id.unwrap(),
+			amount: twice.counted_twice,
+		}),
+	);
+	assert_eq!(overlap(), None);
 }
 
 #[test]
