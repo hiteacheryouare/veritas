@@ -270,6 +270,11 @@ struct BillEditor: View {
 		)
 	}
 
+	/// The payee is another of your accounts, so having no envelope isn't something to fix.
+	private var movesMoney: Bool {
+		model.names.payees.first { $0.id == editing.draft.payeeId }?.transferAccountId != nil
+	}
+
 	// MARK: Who
 
 	private var who: some View {
@@ -313,7 +318,7 @@ struct BillEditor: View {
 				divider
 				LabeledRow("Envelope") {
 					Picker("Envelope", selection: envelope) {
-						Text("None").tag(EnvelopeChoice.envelope(nil))
+						Text(movesMoney ? "None" : EnvelopeWords.uncategorized).tag(EnvelopeChoice.envelope(nil))
 						ForEach(model.names.categoryGroups, id: \.id) { group in
 							Section(group.name) {
 								ForEach(group.envelopes, id: \.id) { envelope in

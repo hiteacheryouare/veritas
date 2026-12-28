@@ -158,11 +158,11 @@ struct BillAndRuleWordsTests {
 			(.matches, .notes, "matches", "rule.ts:100"),
 			(.oneOf, .payee, "one of", "rule.ts:82"), (.notOneOf, .payee, "not one of", "rule.ts:84"),
 			(.hasTags, .notes, "has all tags", "rule.ts:96"), (.hasAnyTag, .notes, "has any tag", "rule.ts:98"),
-			(.isApprox, .amount, "is approx", "rule.ts:90"), (.isBetween, .amount, "is between", "rule.ts:92"),
-			(.gt, .amount, "is greater than", "rule.ts:107"), (.gte, .amount, "is greater than or equals", "rule.ts:112"),
-			(.lt, .amount, "is less than", "rule.ts:117"), (.lte, .amount, "is less than or equals", "rule.ts:122"),
-			(.gt, .date, "is after", "rule.ts:105"), (.gte, .date, "is after or equals", "rule.ts:110"),
-			(.lt, .date, "is before", "rule.ts:115"), (.lte, .date, "is before or equals", "rule.ts:120"),
+			(.isApprox, .amount, "is about", "rule.ts:90"), (.isBetween, .amount, "is between", "rule.ts:92"),
+			(.gt, .amount, "is greater than", "rule.ts:107"), (.gte, .amount, "is at least", "rule.ts:112"),
+			(.lt, .amount, "is less than", "rule.ts:117"), (.lte, .amount, "is at most", "rule.ts:122"),
+			(.gt, .date, "is after", "rule.ts:105"), (.gte, .date, "is on or after", "rule.ts:110"),
+			(.lt, .date, "is before", "rule.ts:115"), (.lte, .date, "is on or before", "rule.ts:120"),
 			(.onBudget, .account, "is on budget", "rule.ts:142"), (.offBudget, .account, "is off budget", "rule.ts:144")
 		]
 		for (op, field, words, source) in actual {

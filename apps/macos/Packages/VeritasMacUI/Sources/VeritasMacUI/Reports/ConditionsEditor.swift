@@ -33,7 +33,7 @@ struct ConditionsEditor: View {
 				HStack(alignment: .bottom, spacing: Spacing.s2) {
 					// The value gets its own line: beside two pickers it had no room in the 340pt report editor.
 					VStack(alignment: .leading, spacing: Spacing.s1) {
-						// Actual's longest operator names ("is greater than or equals") don't fit beside the field in the editor's pane.
+						// The longest operator names ("does not contain") don't fit beside the field in the editor's pane.
 						fieldPicker(index, condition)
 						opPicker(index, condition)
 						FilterValueEditor(
