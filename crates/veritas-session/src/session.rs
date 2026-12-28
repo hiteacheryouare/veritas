@@ -1321,9 +1321,10 @@ impl<B: Backend> Session<B> {
 	/// `lastScheduleRun` is cleared too: a snapshot holds only the database,
 	/// while Actual's backup brings back metadata.json with it, so restoring
 	/// to before today's run makes Actual's service run again on load
-	/// (`backups.ts` `loadBackup`). Statement packets stay when the snapshot
-	/// has none, and pins likewise: each Mac once kept these outside the
-	/// budget, and the snapshot from just before it moved them in lacks them.
+	/// (`backups.ts` `loadBackup`). Statement packets stay only when the
+	/// snapshot has none at all, and pins likewise, as in the snapshot from
+	/// just before the first Mac moved its own into the budget. Otherwise the
+	/// snapshot's win, and later ones are only in the snapshot taken first.
 	pub fn restore(&mut self, snapshot_id: &str) -> Result<ChangeSet, CoreError> {
 		self.ensure_writer()?;
 		let snapshot = self.find_snapshot(snapshot_id)?;
