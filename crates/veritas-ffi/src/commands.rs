@@ -1241,6 +1241,18 @@ impl veritas_session::Command for Command {
 				money(*target),
 				date(target_date)?,
 			),
+			Command::CreateAccount {
+				account: account @ NewAccount {
+					savings_rate: Some(rate),
+					..
+				},
+			} => accounts::create_with_rate(
+				data,
+				&veritas_domain::NewAccount::from(account),
+				&rate.core()?,
+				sheet.today(),
+				now_ms(),
+			),
 			Command::CreateAccount { account } => accounts::create_account(
 				data,
 				&veritas_domain::NewAccount::from(account),

@@ -366,6 +366,9 @@ pub struct NewAccount {
 	/// v9. A loan's or a mortgage's terms, saved with it (R-DEBT-1).
 	#[uniffi(default = None)]
 	pub loan: Option<crate::money::LoanTerms>,
+	/// v87. Turns interest on with the account, for one that earns it.
+	#[uniffi(default = None)]
+	pub savings_rate: Option<crate::InterestRateDraft>,
 }
 
 /// What setup offers. The core decides each one's budget flag and side

@@ -154,7 +154,7 @@ pub struct InterestRateDraft {
 }
 
 impl InterestRateDraft {
-	fn core(&self) -> Result<core::RateEntry, CoreError> {
+	pub(crate) fn core(&self) -> Result<core::RateEntry, CoreError> {
 		Ok(core::RateEntry {
 			from: date(self.from.as_deref())?,
 			rate_e8: self.rate_e8,

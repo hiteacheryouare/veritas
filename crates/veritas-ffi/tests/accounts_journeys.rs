@@ -162,6 +162,7 @@ fn new_account(
 				kind,
 				starting_balance,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -1342,6 +1343,7 @@ fn undo_walks_a_session_of_account_work_back_step_by_step_and_redo_replays_it() 
 			kind,
 			starting_balance,
 			loan: None,
+			savings_rate: None,
 		},
 	};
 	step(create("Joint checking", Checking, 120_000));

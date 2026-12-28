@@ -7,7 +7,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, ImportSource, MATCH_WINDOW_DAYS, SplitRole, TransactionId,
+	AccountId, BudgetData, CivilDate, ImportSource, MATCH_WINDOW_DAYS, Money, SplitRole,
+	TransactionId,
 };
 
 use crate::plan::{CorrectionAction, plural};
@@ -59,6 +60,8 @@ pub struct InterestRow {
 	pub start: CivilDate,
 	pub end: CivilDate,
 	pub now: InterestFigure,
+	/// What we work out for the period, signed as its row would be.
+	pub ours: Money,
 	/// Only the amounts are close, so the person has to say.
 	pub asks: bool,
 }

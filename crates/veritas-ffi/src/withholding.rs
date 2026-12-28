@@ -219,6 +219,7 @@ mod tests {
 					kind: NewAccountKind::Checking,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				}],
 			};
 			let format = NumberFormat {

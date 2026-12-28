@@ -47,6 +47,7 @@ pub use rates::{
 };
 pub use savings::{
 	SavingsForm, SavingsSettings, always_add, interest_category, save_savings, savings_form,
+	start_savings,
 };
 pub(crate) use savings::{booked_rows, moved_on_budget};
 pub use spans::{

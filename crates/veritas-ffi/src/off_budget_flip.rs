@@ -87,7 +87,8 @@ pub struct OffBudgetFlipEffect {
 	pub after: i64,
 }
 
-/// v87. The interest rows that become income, `amount` in all.
+/// v87. The interest rows that become income, `amount` in all. Both are 0
+/// when interest is on and there is none yet.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct OffBudgetFlipInterest {
 	pub rows: u32,
@@ -102,8 +103,8 @@ pub struct OffBudgetFlipPreview {
 	pub account_name: String,
 	/// Where the account goes: `true` is "Move Off Budget".
 	pub to_off_budget: bool,
-	/// False when no row changes and no categorized entry is affected: the
-	/// flip is written without a confirm.
+	/// False when no row changes, no categorized entry is affected and nobody
+	/// has to choose where interest goes: the flip is written without a confirm.
 	pub needs_confirm: bool,
 	/// Rows whose kind, leg or flags change, both legs of a pair.
 	pub rows_changed: u32,
@@ -113,7 +114,8 @@ pub struct OffBudgetFlipPreview {
 	/// without signs.
 	pub envelope_entries: u32,
 	pub envelope_amount: i64,
-	/// v87, INT-6.12: set when savings with recorded interest moves on budget.
+	/// v87, INT-6.12: set when savings with its interest on, or with some
+	/// recorded, moves on budget.
 	pub interest: Option<OffBudgetFlipInterest>,
 	/// The latest complete month, the one `effects` is for.
 	pub month: Month,

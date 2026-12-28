@@ -119,6 +119,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind, starting: i6
 				kind,
 				starting_balance: starting,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -692,6 +693,7 @@ fn new_loan(session: &Session, name: &str, owed: i64, loan: veritas_ffi::LoanTer
 				kind: NewAccountKind::Loan,
 				starting_balance: owed,
 				loan: Some(loan),
+				savings_rate: None,
 			},
 		},
 	);
@@ -779,6 +781,7 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 			kind: NewAccountKind::Checking,
 			starting_balance: 0,
 			loan: Some(terms(Some(9_800_000), None, None, None)),
+			savings_rate: None,
 		},
 	})));
 }

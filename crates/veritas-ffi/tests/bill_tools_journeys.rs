@@ -102,6 +102,7 @@ impl Book {
 				kind,
 				starting_balance,
 				loan: None,
+				savings_rate: None,
 			},
 		});
 		created(&change, EntityKind::Account)

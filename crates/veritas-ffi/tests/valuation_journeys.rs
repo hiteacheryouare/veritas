@@ -96,6 +96,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind) -> String {
 				kind,
 				starting_balance: 0,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);

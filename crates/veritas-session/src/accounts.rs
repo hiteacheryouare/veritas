@@ -119,6 +119,20 @@ pub fn create_account(
 	Ok((rows, id))
 }
 
+/// [`create_account`] for one whose interest is on from the start.
+pub fn create_with_rate(
+	data: &BudgetData,
+	new: &NewAccount,
+	rate: &crate::interest::RateEntry,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Vec<Row>, CoreError> {
+	let (mut rows, id) = create_account(data, new, today, now_ms)?;
+	let added = crate::writes::applied(data, &rows);
+	rows.extend(crate::interest::start_savings(&added, &id, rate, today)?);
+	Ok(rows)
+}
+
 /// A new account's loan terms, checked. Only a loan kind, which lands in
 /// the sidebar's Loans group, takes them (R-DEBT-1).
 pub fn loan_terms_for(new: &NewAccount) -> Result<Option<veritas_domain::LoanTerms>, CoreError> {

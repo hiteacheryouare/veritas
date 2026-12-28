@@ -188,6 +188,7 @@ pub(crate) fn match_interest<'a>(
 			start: entry.start,
 			end: entry.end,
 			now: found.now,
+			ours: entry.amount,
 			asks: !found.sure,
 		});
 	}
@@ -202,6 +203,7 @@ pub(crate) fn match_interest<'a>(
 				start: entry.start,
 				end: entry.end,
 				now: InterestFigure::Banks(row),
+				ours: entry.amount,
 				asks: false,
 			});
 		}

@@ -136,6 +136,7 @@ fn account(
 					kind,
 					starting_balance: starting,
 					loan,
+					savings_rate: None,
 				},
 			},
 		),

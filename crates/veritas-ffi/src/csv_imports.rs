@@ -572,6 +572,7 @@ fn core_kind(kind: NewAccountKind) -> veritas_domain::NewAccountKind {
 		kind,
 		starting_balance: 0,
 		loan: None,
+		savings_rate: None,
 	})
 	.kind
 }

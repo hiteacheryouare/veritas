@@ -21,13 +21,14 @@ use std::thread::Thread;
 use serde_json::{Value, json};
 use veritas_ffi::{
 	AccountInterest, AccountRateAnswer, AiSnapshotAmounts, AiSnapshotOptions, CancelToken,
-	CategoryKind, Command, EntityKind, InterestAnswer, InterestArrives, InterestBalance,
-	InterestBasis, InterestCommand, InterestCompounds, InterestHome, InterestPosting,
-	InterestRateDraft, InterestRateText, InterestReading, InterestToPrincipal, LoanBillSwitch,
-	LoanChargedOnAdded, LoanDetails, LoanInterestMethod, LoanPaying, LoanPaymentDraft,
-	LoanQuestion, LoanRateAnswer, LoanStretch, LoanStretchReason, Month, NewAccount,
-	NewAccountKind, NumberStyle, SavingsInterest, Session, TransactionDraft, ai_snapshot_defaults,
-	interest_rate_apy, interest_rate_text, read_interest_rate,
+	CategoryKind, Command, EntityKind, ImportInterestFigure, ImportRequest, ImportRowStatus,
+	InterestAnswer, InterestArrives, InterestBalance, InterestBasis, InterestCommand,
+	InterestCompounds, InterestHome, InterestPosting, InterestRateDraft, InterestRateText,
+	InterestReading, InterestToPrincipal, LoanBillSwitch, LoanChargedOnAdded, LoanDetails,
+	LoanInterestMethod, LoanPaying, LoanPaymentDraft, LoanQuestion, LoanRateAnswer, LoanStretch,
+	LoanStretchReason, Month, NewAccount, NewAccountKind, NumberStyle, RegisterFilter,
+	RegisterScope, RegisterSort, RegisterSortKey, SavingsInterest, Session, TransactionDraft,
+	ai_snapshot_defaults, interest_rate_apy, interest_rate_text, read_interest_rate,
 };
 
 struct Unpark(Thread);
@@ -105,6 +106,7 @@ impl Books {
 					kind,
 					starting_balance: balance,
 					loan: None,
+					savings_rate: None,
 				},
 			})
 			.unwrap();
@@ -531,6 +533,154 @@ fn a_balance_that_includes_its_interest_gets_none_added() {
 	save(&books, false);
 	assert_eq!(books.on(&opened).unwrap().entries, 2);
 	assert_eq!(books.balance(), -1_200_000 - lacks.total);
+}
+
+/// A row says it is an estimate until the bank confirms it.
+#[test]
+fn interest_we_added_reads_as_an_estimate_until_it_is_cleared() {
+	let mut books = student_loan();
+	books.on("2027-02-01");
+	let added = |books: &Books| {
+		let scope = RegisterScope::Account {
+			account_id: books.account.clone(),
+		};
+		let sort = RegisterSort {
+			key: RegisterSortKey::Date,
+			ascending: false,
+		};
+		let filter = RegisterFilter::default();
+		let page = books.session.register(scope, filter, sort, 0, 10).unwrap();
+		let rows = page
+			.rows
+			.into_iter()
+			.map(|row| (row.id, row.is_unconfirmed_estimate));
+		rows.collect::<Vec<_>>()
+	};
+	let rows = added(&books);
+	let estimates: Vec<bool> = rows.iter().map(|(_, estimate)| *estimate).collect();
+	assert_eq!(
+		estimates,
+		[true, false],
+		"the interest, and the balance it was added with"
+	);
+	books
+		.session
+		.perform(Command::SetCleared {
+			transaction_ids: vec![rows[0].0.clone()],
+			cleared: true,
+		})
+		.unwrap();
+	assert!(!added(&books)[0].1);
+}
+
+/// INT-6.12: with nothing recorded yet, the interest still needs somewhere to go.
+#[test]
+fn moving_savings_on_budget_asks_where_its_interest_goes() {
+	let books = bank(InterestPosting::AskMe);
+	let preview = || {
+		books
+			.session
+			.off_budget_flip_preview(books.account.clone(), books.today.clone())
+			.unwrap()
+	};
+	let flip = preview();
+	let interest = flip.interest.unwrap();
+	assert_eq!((interest.rows, interest.amount), (0, 0));
+	assert_eq!(interest.category_id, None);
+	assert!(flip.needs_confirm);
+	let move_on = |category: Option<String>| {
+		books.session.perform(Command::SetAccountOffBudget {
+			account_id: books.account.clone(),
+			off_budget: false,
+			interest_category_id: category,
+		})
+	};
+	assert!(move_on(None).is_err());
+	move_on(Some(income(&books))).unwrap();
+	assert!(books.shows().is_on);
+}
+
+fn income(books: &Books) -> String {
+	let january = Month {
+		year: 2027,
+		month: 1,
+	};
+	let month = books.session.budget_month(january, books.today.clone());
+	let groups = month.unwrap().groups.into_iter();
+	let mut incomes = groups.filter(|group| group.is_income);
+	incomes.next().unwrap().envelopes[0].id.clone()
+}
+
+/// One step adds the account and turns its interest on, and one undoes both.
+#[test]
+fn a_savings_account_can_be_added_with_its_rate() {
+	let mut books = Books::with(NewAccountKind::Checking, 0);
+	let add = |kind: NewAccountKind| {
+		books.session.perform(Command::CreateAccount {
+			account: NewAccount {
+				name: "Nest egg".to_owned(),
+				kind,
+				starting_balance: 1_000_000,
+				loan: None,
+				savings_rate: Some(apy(4_400_000)),
+			},
+		})
+	};
+	books.session.set_today(books.today.clone()).unwrap();
+	assert!(add(NewAccountKind::CreditCard).is_err());
+	let count = books.session.accounts().unwrap().accounts.len();
+	let change = add(NewAccountKind::Savings).unwrap();
+	let made = change
+		.entities
+		.iter()
+		.find(|entity| entity.kind == EntityKind::Account);
+	books.account = made.unwrap().id.clone().unwrap();
+	let shows = books.shows();
+	assert!(shows.is_on);
+	assert_eq!(shows.rate.unwrap().rate_e8, 4_400_000);
+	assert_eq!(books.on("2027-02-01"), None, "it asks first");
+	let ends: Vec<_> = books
+		.shows()
+		.waiting
+		.into_iter()
+		.map(|entry| entry.end)
+		.collect();
+	assert_eq!(ends, ["2026-12-31", "2027-01-31"]);
+	books.session.undo().unwrap();
+	assert_eq!(books.session.accounts().unwrap().accounts.len(), count);
+}
+
+/// The bank's line for a month nobody added yet comes with our figure for it.
+#[test]
+fn an_imported_interest_line_shows_what_we_work_out() {
+	let mut books = bank(InterestPosting::AskMe);
+	books.on("2027-02-03");
+	let line =
+		"<STMTTRN><TRNTYPE>INT<DTPOSTED>20270131<TRNAMT>36.71<FITID>1<NAME>INTEREST PAID</STMTTRN>";
+	let file = format!(
+		"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\nENCODING:USASCII\nCHARSET:1252\nCOMPRESSION:NONE\nOLDFILEUID:NONE\nNEWFILEUID:NONE\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>1<ACCTID>2<ACCTTYPE>SAVINGS</BANKACCTFROM><BANKTRANLIST>\n{line}\n</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n"
+	);
+	let found = |books: &Books| {
+		let request = ImportRequest {
+			file: file.clone().into_bytes(),
+			file_name: "bank.ofx".to_owned(),
+			account_id: books.account.clone(),
+			statement: 0,
+			date_order: None,
+			today: books.today.clone(),
+		};
+		let preview = block_on(books.session.import_preview(request, CancelToken::new())).unwrap();
+		match preview.rows[0].status.clone() {
+			ImportRowStatus::Interest { interest } => (interest.figure, interest.estimate),
+			other => panic!("{other:?}"),
+		}
+	};
+	assert_eq!(found(&books), (ImportInterestFigure::Missing, Some(3_664)));
+	books.tell(InterestCommand::Add {
+		account_id: books.account.clone(),
+		end: "2027-01-31".to_owned(),
+	});
+	assert_eq!(found(&books), (ImportInterestFigure::Estimate, None));
 }
 
 /// INT-4.1a: a payment after a stretch with interest the stretch already added

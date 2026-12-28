@@ -266,6 +266,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind, owed_or_star
 				kind,
 				starting_balance: owed_or_start,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 		EntityKind::Account,
