@@ -17,6 +17,15 @@ final class OpenWorkspaces {
 		models.contains { $0.model?.asksBeforeQuitting == true }
 	}
 
+	/// The Trash may have been emptied since a window last looked, which leaves its budget deleted.
+	func lookInTrash(limit: Duration = .seconds(15)) async {
+		let trashed = models.compactMap(\.model).filter(\.wasInTrash)
+		guard !trashed.isEmpty else { return }
+		await Self.within(limit) {
+			for model in trashed { await model.retrySave(quietly: true) }
+		}
+	}
+
 	/// Asks in the window of each deleted budget. `false` as soon as one stays open.
 	func agreeToQuit() async -> Bool {
 		for open in models {
@@ -35,10 +44,16 @@ final class OpenWorkspaces {
 	/// file provider that never answers can't keep Veritas from quitting.
 	func closeAll(limit: Duration = .seconds(15)) async {
 		let open = models.compactMap(\.model)
+		await Self.within(limit) {
+			for model in open { await model.closeBudget() }
+		}
+	}
+
+	private static func within(_ limit: Duration, _ work: @escaping @MainActor () async -> Void) async {
 		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
 			let finished = FirstFinish(continuation)
 			Task { @MainActor in
-				for model in open { await model.closeBudget() }
+				await work()
 				finished.resume()
 			}
 			Task { @MainActor in
@@ -85,18 +100,32 @@ public final class VeritasAppDelegate: NSObject, NSApplicationDelegate {
 	/// A quit that has to ask first is called off and starts again on a yes, since
 	/// a window takes no ordinary clicks while macOS waits for the answer to one.
 	public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-		if !agreedToQuit, OpenWorkspaces.shared.asksBeforeQuitting {
-			Task { @MainActor in
-				guard await OpenWorkspaces.shared.agreeToQuit() else { return }
-				agreedToQuit = true
-				sender.terminate(nil)
-			}
+		let open = OpenWorkspaces.shared
+		if !agreedToQuit, open.asksBeforeQuitting {
+			askThenQuit(sender)
 			return .terminateCancel
 		}
 		Task { @MainActor in
-			await OpenWorkspaces.shared.closeAll()
+			if !agreedToQuit {
+				await open.lookInTrash()
+				if open.asksBeforeQuitting {
+					sender.reply(toApplicationShouldTerminate: false)
+					return askThenQuit(sender)
+				}
+			}
+			await open.closeAll()
 			sender.reply(toApplicationShouldTerminate: true)
 		}
 		return .terminateLater
+	}
+
+	@MainActor private func askThenQuit(_ sender: NSApplication) {
+		Task { @MainActor in
+			await OpenWorkspaces.shared.lookInTrash()
+			guard await OpenWorkspaces.shared.agreeToQuit() else { return }
+			agreedToQuit = true
+			// Called from here, `terminate` would wait for an answer with this task holding the main queue, and never get it.
+			sender.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+		}
 	}
 }
