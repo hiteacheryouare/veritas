@@ -9,6 +9,8 @@ struct SummaryFigure: Identifiable {
 		case figure(String, qualifier: String? = nil, lines: [String] = [])
 		/// Why there is no figure, in the core's words.
 		case none(String)
+		/// What to do to get a figure. It runs `action`.
+		case link(String)
 	}
 
 	let id: String
@@ -20,6 +22,8 @@ struct SummaryFigure: Identifiable {
 	var spoken: String?
 	var help: (term: String, text: String)?
 	var action: (() -> Void)?
+	/// Opens under the figure that `action` belongs to.
+	var popover: (isPresented: Binding<Bool>, content: () -> AnyView)?
 	/// A second caption line that opens the page it's about.
 	var noteLink: (text: String, open: () -> Void)?
 }
@@ -171,7 +175,21 @@ private struct SummaryFigureView: View {
 						.padding(.vertical, -Spacing.s1)
 				}
 			}
-			if let action = figure.action {
+			if case .link(let title) = figure.value, let action = figure.action {
+				Button(title, action: action)
+					.buttonStyle(.accentLink)
+					.font(.text(.body, weight: .medium))
+					.fixedSize()
+					.accessibilityLabel("\(figure.label), \(title)")
+					.accessibilityIdentifier(figure.id)
+					.modifier(FigurePopover(popover: figure.popover))
+				if let note = figure.note {
+					Text(note)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+				}
+			} else if let action = figure.action {
 				Button(action: action) { value }
 					.buttonStyle(.plain)
 					.background {
@@ -182,6 +200,7 @@ private struct SummaryFigureView: View {
 					.onHover { isHovering = $0 }
 					.motion(.instant, value: isHovering)
 					.onKeyPress(.return) { action(); return .handled }
+					.modifier(FigurePopover(popover: figure.popover))
 			} else {
 				value
 			}
@@ -216,7 +235,7 @@ private struct SummaryFigureView: View {
 					}
 				}
 				.rowFigureChange(text)
-			case .none(let reason):
+			case .none(let reason), .link(let reason):
 				Text(reason)
 					.font(.text(.heading, weight: .semibold))
 					.fixedSize(horizontal: false, vertical: true)
@@ -252,9 +271,21 @@ private struct SummaryFigureView: View {
 		let value = switch figure.value {
 		case .loading: ""
 		case .figure(let text, let qualifier, _): figure.spoken ?? [qualifier, text].compactMap(\.self).joined(separator: " ")
-		case .none(let reason): reason
+		case .none(let reason), .link(let reason): reason
 		}
 		return [value, figure.note].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+	}
+}
+
+private struct FigurePopover: ViewModifier {
+	let popover: (isPresented: Binding<Bool>, content: () -> AnyView)?
+
+	func body(content: Content) -> some View {
+		if let popover {
+			content.veritasPopover(isPresented: popover.isPresented, arrowEdge: .bottom) { popover.content() }
+		} else {
+			content
+		}
 	}
 }
 

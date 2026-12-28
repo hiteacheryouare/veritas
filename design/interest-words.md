@@ -396,6 +396,8 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Closing, row | {Month}'s interest |
 | Closing, row line | {rate}% APY, {start} to {end} |
 | Closing, field | Final interest from the bank |
+| Closing, with that field filled in | Before it closes, its balance of {balance} and the final interest from your bank move to the account you choose. |
+| The same, with a balance of 0 | Before it closes, the final interest from your bank moves to the account you choose. |
 | Moving savings on budget, label | Interest goes to |
 | Its caption | Its {n} interest entries, {amount} in all, become income in the months they arrived. |
 | Its caption, one entry | Its interest entry, {amount}, becomes income in the month it arrived. |
@@ -407,6 +409,11 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Group | Is this the interest? |
 | Choices | Use {bank's amount}, Keep {our amount}, Add both |
 | Choices, when they entered the figure | Keep {their amount}, Use {bank's amount} |
+| A possible match for a month that's still waiting, caption | {Month}'s interest, about {amount}, is waiting. |
+| Its choices | Add as {month}'s interest, Add as new |
+| Another line for a month the bank already sent, caption | {Month} already has interest from your bank. |
+| Summary, taking the bank's figure, one | replaces 1 interest estimate with your bank's figure |
+| Summary, taking the bank's figure, several | replaces {n} interest estimates with your bank's figures |
 | A loan that's being paid, under its interest line | This loan's interest comes from its payments. |
 | A row equal to what's left on a bill's date, choice | Mark {name} paid for {date}, or Mark {name} received for {date} |
 | A smaller row with the bill's payee and account, choice | Put toward {name} for {date} |
@@ -442,7 +449,9 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 |---|---|
 | Interest income, while some is estimated | Includes {amount} of estimated interest. Your bank's year-end statement has the exact figure. |
 | Under the table, while interest waits | {Month}'s interest on {account} is waiting, so it isn't counted yet. |
-| Its link | Show It |
+| The same, several on one account | {n} interest entries on {account} are waiting, so they aren't counted yet. |
+| The same, several accounts | {n} interest entries across {count} accounts are waiting, so they aren't counted yet. |
+| Its link, one or several | Show It, Show Them |
 | Details | Interest in accounts off budget, not counted above |
 | Details, a year with a payment that covered added interest | Interest you paid on loans |
 | Its value | Use your lender's year-end statement |

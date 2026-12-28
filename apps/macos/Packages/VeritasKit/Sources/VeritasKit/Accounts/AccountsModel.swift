@@ -16,6 +16,11 @@ public final class AccountsModel {
 	/// The confirm ST-11.6 asks for before an account changes side. Nothing is
 	/// written until `confirmFlip()`.
 	public private(set) var flipConfirm: OffBudgetFlipConfirm?
+	/// Where savings' interest goes once the account is on budget (INT-6.12).
+	public var flipCategoryID: String?
+	/// Why the core wouldn't move it. The confirm stays up.
+	public private(set) var flipProblem: String?
+	@ObservationIgnored private var isFlipping = false
 
 	/// Why the figures on this page couldn't be read, until a read works.
 	public private(set) var failure: LoadFailure?
@@ -116,12 +121,30 @@ public final class AccountsModel {
 	/// only when nothing would change.
 	public func requestFlip(_ id: String) async {
 		guard let preview = await flipPreview(id) else { return }
-		if preview.needsConfirm {
+		if preview.needsConfirm || waitingInterest(id) != nil {
+			flipCategoryID = preview.interest?.categoryId
+			flipProblem = nil
 			flipConfirm = OffBudgetFlipConfirm(preview, format: format)
 		} else {
-			await setOffBudget(id, preview.toOffBudget)
+			await run(.setAccountOffBudget(accountId: id, offBudget: preview.toOffBudget))
 		}
 	}
+
+	/// The oldest interest an account waits on, which is answered before the account closes or moves.
+	public func waitingInterest(_ id: String) -> InterestEntry? {
+		workspace.interest?.accounts.first { $0.accountId == id }?.waiting.first
+	}
+
+	/// The confirm again, once an answer about interest has changed what the move does.
+	public func refreshFlip() async {
+		guard let shown = flipConfirm, let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }
+		guard preview.toOffBudget == shown.toOffBudget else { return cancelFlip() }
+		if flipCategoryID == nil { flipCategoryID = preview.interest?.categoryId }
+		flipConfirm = OffBudgetFlipConfirm(preview, format: format)
+	}
+
+	/// Interest that becomes income needs an envelope to go to.
+	public var flipNeedsEnvelope: Bool { flipConfirm?.interest != nil && flipCategoryID == nil }
 
 	/// Writes what the sheet showed, if the core still says the same. Undo can
 	/// run while the sheet is open, so the preview is asked again. A changed
@@ -129,7 +152,9 @@ public final class AccountsModel {
 	/// already had is dropped. The sheet is checked again after the wait, so a
 	/// second Confirm or a Cancel during it is not overridden.
 	public func confirmFlip() async {
-		guard let shown = flipConfirm else { return }
+		guard let shown = flipConfirm, !isFlipping, !flipNeedsEnvelope else { return }
+		isFlipping = true
+		defer { isFlipping = false }
 		guard let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }
 		guard preview.toOffBudget == shown.toOffBudget else {
 			flipConfirm = nil
@@ -142,8 +167,11 @@ public final class AccountsModel {
 				return
 			}
 		}
-		flipConfirm = nil
-		await setOffBudget(shown.accountID, shown.toOffBudget)
+		flipProblem = nil
+		let command = Command.setAccountOffBudget(accountId: shown.accountID, offBudget: shown.toOffBudget, interestCategoryId: preview.interest == nil ? nil : flipCategoryID)
+		guard await workspace.perform(command, inline: { flipProblem = $0 }) else { return }
+		if flipConfirm?.accountID == shown.accountID { flipConfirm = nil }
+		await load()
 	}
 
 	private func flipPreview(_ id: String) async -> OffBudgetFlipPreview? {
@@ -153,10 +181,6 @@ public final class AccountsModel {
 
 	public func cancelFlip() {
 		flipConfirm = nil
-	}
-
-	private func setOffBudget(_ id: String, _ offBudget: Bool) async {
-		await run(.setAccountOffBudget(accountId: id, offBudget: offBudget))
 	}
 
 	@discardableResult
@@ -171,8 +195,12 @@ public final class AccountsModel {
 	/// Actual's close (docs/actual-format.md): a balance moves to `transferTo`,
 	/// categorized only when the money leaves the budget.
 	@discardableResult
-	public func close(_ id: String, transferTo: String?, category: String?) async -> Bool {
-		await run(.closeAccount(accountId: id, transferToAccountId: transferTo, categoryId: category))
+	public func close(_ id: String, transferTo: String?, category: String?, finalInterest: Int64? = nil, inline: ((String) -> Void)? = nil) async -> Bool {
+		let command = Command.closeAccount(accountId: id, transferToAccountId: transferTo, categoryId: category, finalInterest: finalInterest)
+		guard let inline else { return await run(command) }
+		let done = await workspace.perform(command, inline: inline)
+		if done { await load() }
+		return done
 	}
 
 	/// VAL-2.6: a valued account with a balance closes on a stated value,
@@ -184,10 +212,10 @@ public final class AccountsModel {
 		return done
 	}
 
-	/// This month's spending envelopes, for a close that takes money off budget.
-	public func envelopes() async -> [EnvelopeGroup] {
+	/// This month's spending envelopes, for a close that takes money off budget, or its income envelopes.
+	public func envelopes(income: Bool = false) async -> [EnvelopeGroup] {
 		let month = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)
-		return await workspace.budgetMonth(month)?.groups.filter { !$0.isIncome && !$0.hidden } ?? []
+		return await workspace.budgetMonth(month)?.groups.filter { $0.isIncome == income && !$0.hidden } ?? []
 	}
 
 	public func reopen(_ id: String) async {

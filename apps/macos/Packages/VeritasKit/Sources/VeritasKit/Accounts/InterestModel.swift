@@ -76,6 +76,11 @@ public final class InterestAnswers {
 		await answer(.justThisOnce(accountId: accountID), about: accountID)
 	}
 
+	/// A row the person typed, filed as the account's interest.
+	public func mark(_ transactionID: String) async {
+		await workspace.perform(.interest(command: .mark(transactionId: transactionID), today: WorkspaceModel.today()))
+	}
+
 	@discardableResult
 	public func stillPaying(_ accountID: String) async -> Bool {
 		await answer(.stillPaying(accountId: accountID), about: accountID)
@@ -412,4 +417,9 @@ public final class InterestRatesModel: Identifiable {
 		if done { await load() }
 		return done
 	}
+}
+
+extension AccountInterestWaiting {
+	/// A rate to check is asked for under Update values, not here.
+	public var needsAnswer: Bool { !waiting.isEmpty || question != nil || balanceDue != nil }
 }

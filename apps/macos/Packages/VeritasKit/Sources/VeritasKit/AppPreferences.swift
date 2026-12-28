@@ -109,6 +109,7 @@ public enum DetailsKind: String, CaseIterable, Sendable {
 	case statement
 	case card
 	case account
+	case tax
 
 	public var storageKey: String { "details.\(rawValue)" }
 

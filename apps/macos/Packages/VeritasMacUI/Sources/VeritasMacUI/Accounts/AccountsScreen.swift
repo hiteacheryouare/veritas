@@ -15,7 +15,8 @@ struct AccountsScreen: View {
 	@State private var closing: AccountDetail?
 	@State private var makingCard: CardFormModel?
 	@State private var choosingPicture: AccountDetail?
-	@State private var loanTerms: (account: AccountDetail, model: LoanTermsModel)?
+	@State private var interestSheet: InterestSheet?
+	@State private var answers: InterestAnswers
 	@State private var typing: AccountTypeModel?
 	@State private var valued: ValuedAccountsModel
 	@State private var valueEditor: AssetValueEditorModel?
@@ -25,6 +26,12 @@ struct AccountsScreen: View {
 		self.workspace = workspace
 		_model = State(initialValue: model ?? AccountsModel(workspace: workspace))
 		_valued = State(initialValue: ValuedAccountsModel(workspace: workspace))
+		_answers = State(initialValue: InterestAnswers(workspace: workspace))
+	}
+
+	/// The value's or the rate's reminder. An account never has both.
+	private func badge(_ account: AccountDetail) -> String? {
+		valued.badge(account.id) ?? workspace.interest?.accounts.first { $0.accountId == account.id }?.rateCheck.flatMap(answers.words.rateCheck)
 	}
 
 	var body: some View {
@@ -47,6 +54,9 @@ struct AccountsScreen: View {
 				}
 			}
 		} sections: {
+			AccountsNeedsYou(answers: answers, accounts: model.open) { account in
+				Task { interestSheet = await InterestSheet.findRate(for: account, in: workspace) }
+			}
 			section("On budget", model.onBudget)
 			section("Off budget", model.offBudget)
 			if !model.closed.isEmpty {
@@ -69,7 +79,7 @@ struct AccountsScreen: View {
 		}
 		.toolbar {
 			ToolbarItemGroup(placement: .primaryAction) {
-				if !valued.overdue.isEmpty, !model.isReadOnly {
+				if !valued.overdue.isEmpty || !workspace.ratesToCheck.isEmpty, !model.isReadOnly {
 					Button {
 						updatingAll = UpdateAllValuesModel(workspace: workspace)
 					} label: {
@@ -117,12 +127,7 @@ struct AccountsScreen: View {
 		.takeover(item: $choosingPicture, size: .medium) { account in
 			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: account.id), name: account.name)
 		}
-		.takeover(item: Binding(get: { loanTerms?.model }, set: { if $0 == nil { loanTerms = nil } }), size: .small) { terms in
-			LoanTermsSheet(name: loanTerms?.account.name ?? "", terms: terms) {
-				guard let id = loanTerms?.account.id else { return false }
-				return await terms.save(to: id)
-			}
-		}
+		.interestSheets($interestSheet, in: workspace)
 		.veritasPopover(item: $renaming) { account in
 			NamePrompt(title: "Rename account", action: "Rename", name: account.name, close: { renaming = nil }) { name in
 				await model.rename(account.id, to: name)
@@ -158,7 +163,7 @@ struct AccountsScreen: View {
 				HStack(spacing: 0) {
 					AccountRow(
 						account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
-						badge: valued.badge(account.id),
+						badge: badge(account),
 						editNote: { if !model.isReadOnly { noting = account } }
 					) {
 						workspace.go(to: .account(id: account.id), arrival: .drill)
@@ -250,8 +255,8 @@ struct AccountsScreen: View {
 			Button(account.offBudget ? "Move On Budget" : "Move Off Budget") {
 				Task { await model.requestFlip(account.id) }
 			}
-			if let terms = model.loans[account.id] {
-				Button("Loan Details…") { loanTerms = (account, model.loanTermsEditor(terms)) }
+			if model.loans[account.id] != nil {
+				Button("Loan Details…") { interestSheet = .loanDetails(LoanDetailsModel(workspace: workspace, accountID: account.id, accountName: account.name)) }
 			}
 			if valued.canUpdate(account.id) {
 				Button("Update Value…") {
@@ -420,7 +425,7 @@ struct NewAccountSheet: View {
 /// transfer, with an envelope when it leaves the budget.
 struct CloseAccountSheet: View {
 	let model: AccountsModel
-	let account: AccountDetail
+	private let opened: AccountDetail
 	@State private var values: AssetValuesModel
 	@State private var destination: String?
 	@State private var closingDate = CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now
@@ -429,6 +434,13 @@ struct CloseAccountSheet: View {
 
 	/// VAL-2.6: a valued account with a balance closes on a stated value instead of a transfer.
 	private var needsValue: Bool { values.hasValues && account.total != 0 }
+	private var account: AccountDetail { model.account(opened.id) ?? opened }
+	private var waiting: InterestEntry? { model.waitingInterest(opened.id) }
+	/// A final figure makes a balance to move even when there was none.
+	private var movesBalance: Bool { account.total != 0 || hasFinalInterest }
+	private var hasFinalInterest: Bool { !finalInterest.text.trimmingCharacters(in: .whitespaces).isEmpty }
+	@State private var interest: AccountInterestModel
+	@State private var finalInterest: AmountFieldModel
 	@State private var category: String?
 	@State private var envelopes: [EnvelopeGroup] = []
 	@Environment(\.dismissTakeover) private var dismiss
@@ -437,7 +449,11 @@ struct CloseAccountSheet: View {
 
 	init(model: AccountsModel, account: AccountDetail, workspace: WorkspaceModel, destination: String? = nil) {
 		self.model = model
-		self.account = account
+		opened = account
+		_interest = State(initialValue: AccountInterestModel(workspace: workspace, accountID: account.id))
+		let blank = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: CoreAmountReader())
+		blank.type("")
+		_finalInterest = State(initialValue: blank)
 		_destination = State(initialValue: destination)
 		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: account.id))
 	}
@@ -461,25 +477,48 @@ struct CloseAccountSheet: View {
 							return
 						}
 						if await model.closeValued(account.id, date: CivilDate.text(closingDate), value: value, inline: { problem = $0 }) { closed() }
-					} else if await model.close(account.id, transferTo: destination, category: category) {
-						closed()
+					} else {
+						var last: Int64?
+						if hasFinalInterest {
+							guard let typed = await finalInterest.commit() else {
+								problem = finalInterest.problem
+								return
+							}
+							last = typed
+						}
+						if await model.close(account.id, transferTo: destination, category: category, finalInterest: last, inline: { problem = $0 }) { closed() }
 					}
 				}
 			}
 			.buttonStyle(.destructive)
 			.keyboardShortcut(.defaultAction)
-			.disabled(!needsValue && account.total != 0 && destination == nil)
+			.disabled(waiting != nil || !needsValue && movesBalance && destination == nil)
 			.accessibilityIdentifier("closeAccount.close")
 		}
 		.task {
 			await values.load()
+			await interest.load()
 			envelopes = await model.envelopes()
 		}
-		.tracksUnsavedEdits([destination, category, closingDate, closingValue.text])
+		.tracksUnsavedEdits([destination, category, closingDate, closingValue.text, finalInterest.text])
 		.containerIdentifier("sheet.closeAccount")
 	}
 
 	private var content: some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			if let waiting {
+				WaitingFirst(entry: waiting, answers: interest.answers) {
+					await model.load()
+					await interest.load()
+				}
+			}
+			questions
+				.disabled(waiting != nil)
+				.foregroundStyle(waiting == nil ? Color.textPrimary : Color.textTertiary)
+		}
+	}
+
+	private var questions: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			if needsValue {
 				Text("Enter what it was worth on the closing date, or 0 if it's gone.")
@@ -497,26 +536,60 @@ struct CloseAccountSheet: View {
 							.accessibilityIdentifier("closeAccount.value")
 					}
 				}
-				if let problem {
-					ProblemNote(text: problem)
-						.accessibilityIdentifier("closeAccount.problem")
-				}
-			} else if account.total != 0 {
-				Text("Before it closes, its balance of \(model.format.currency(account.total)) moves to the account you choose.")
-				Picker("Move it to", selection: $destination) {
-					Text("Choose an account").tag(String?.none)
-					ForEach(model.open.filter { $0.id != account.id }) { other in
-						AccountMenuLabel(name: other.name, shown: identities.shown(forAccount: other.id, name: other.name), account: other.id).tag(String?.some(other.id))
+			} else {
+				if interest.interest?.savings != nil, interest.interest?.isOn == true {
+					GroupedRows {
+						LabeledRow(InterestWords.finalInterest) {
+							AmountTextField(field: finalInterest, takesFocus: false) { _ in }
+								.frame(width: 140)
+								.accessibilityIdentifier("closeAccount.finalInterest")
+						}
 					}
 				}
-				.formPicker(upTo: 360)
-				.accessibilityIdentifier("closeAccount.destination")
-				if model.closingNeedsCategory(account.id, into: destination) {
-					LabeledRow("Envelope") {
-						EnvelopeMenu(groups: envelopes, selection: $category)
-					}
-				}
+				if movesBalance { destinationRows }
 			}
+			if let problem {
+				ProblemNote(text: problem)
+					.accessibilityIdentifier("closeAccount.problem")
+			}
+		}
+	}
+
+	private var movesLine: String {
+		let balance = model.format.currency(account.total)
+		if account.total == 0 { return InterestWords.closingOnlyInterest }
+		return hasFinalInterest ? InterestWords.closing(balance) : "Before it closes, its balance of \(balance) moves to the account you choose."
+	}
+
+	@ViewBuilder private var destinationRows: some View {
+		Text(movesLine)
+			.fixedSize(horizontal: false, vertical: true)
+			.accessibilityIdentifier("closeAccount.moves")
+		Picker("Move it to", selection: $destination) {
+			Text("Choose an account").tag(String?.none)
+			ForEach(model.open.filter { $0.id != account.id }) { other in
+				AccountMenuLabel(name: other.name, shown: identities.shown(forAccount: other.id, name: other.name), account: other.id).tag(String?.some(other.id))
+			}
+		}
+		.formPicker(upTo: 360)
+		.accessibilityIdentifier("closeAccount.destination")
+		if model.closingNeedsCategory(account.id, into: destination) {
+			LabeledRow("Envelope") {
+				EnvelopeMenu(groups: envelopes, selection: $category)
+			}
+		}
+	}
+}
+
+/// Interest that waits, at the top of a dialog that can't go on until it's answered.
+private struct WaitingFirst: View {
+	let entry: InterestEntry
+	let answers: InterestAnswers
+	let answered: () async -> Void
+
+	var body: some View {
+		GroupedRows {
+			InterestEntryRow(entry: entry, answers: answers, place: .closing) { Task { await answered() } }
 		}
 	}
 }
@@ -526,21 +599,33 @@ struct CloseAccountSheet: View {
 struct OffBudgetFlipSheet: View {
 	let model: AccountsModel
 	let confirm: OffBudgetFlipConfirm
+	@State private var answers: InterestAnswers
+	@State private var envelopes: [EnvelopeGroup] = []
 	@Environment(\.dismissTakeover) private var dismiss
+
+	init(model: AccountsModel, confirm: OffBudgetFlipConfirm) {
+		self.model = model
+		self.confirm = confirm
+		_answers = State(initialValue: InterestAnswers(workspace: model.workspace))
+	}
+
+	private var waiting: InterestEntry? { model.waitingInterest(confirm.accountID) }
 
 	var body: some View {
 		TakeoverDialog(confirm.title) {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				if let summary = confirm.summary {
-					Text(summary).accessibilityIdentifier("flip.summary")
-					ForEach(confirm.changes, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				if let waiting {
+					WaitingFirst(entry: waiting, answers: answers) { await model.refreshFlip() }
 				}
-				if let envelope = confirm.envelopeLine {
-					Text(envelope).accessibilityIdentifier("flip.envelope")
+				if let interest = confirm.interest { goesTo(interest) }
+				effects
+					.foregroundStyle(waiting == nil ? Color.textPrimary : Color.textTertiary)
+				if let problem = model.flipProblem {
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("flip.problem")
 				}
-				Text(confirm.effectsHeading).accessibilityIdentifier("flip.effects")
-				ForEach(confirm.effects, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
 			}
+			.task { if confirm.interest != nil { envelopes = await model.envelopes(income: true) } }
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
@@ -550,9 +635,43 @@ struct OffBudgetFlipSheet: View {
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
+			.disabled(waiting != nil || model.flipNeedsEnvelope)
 			.accessibilityIdentifier("flip.confirm")
 		}
 		.containerIdentifier("sheet.offBudgetFlip")
+	}
+
+	private func goesTo(_ interest: OffBudgetFlipInterest) -> some View {
+		@Bindable var model = model
+		return VStack(alignment: .leading, spacing: Spacing.s2) {
+			GroupedRows {
+				LabeledRow(InterestWords.interestGoesTo) {
+					EnvelopeMenu(groups: envelopes, selection: $model.flipCategoryID, limit: 200, none: EnvelopeWords.choose)
+						.accessibilityIdentifier("flip.interestGoesTo")
+				}
+			}
+			Text(answers.words.becomeIncome(entries: interest.rows, amount: interest.amount))
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(.horizontal, Spacing.s4)
+				.accessibilityIdentifier("flip.interest")
+		}
+		.disabled(waiting != nil)
+	}
+
+	private var effects: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			if let summary = confirm.summary {
+				Text(summary).accessibilityIdentifier("flip.summary")
+				ForEach(confirm.changes, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
+			}
+			if let envelope = confirm.envelopeLine {
+				Text(envelope).accessibilityIdentifier("flip.envelope")
+			}
+			Text(confirm.effectsHeading).accessibilityIdentifier("flip.effects")
+			ForEach(confirm.effects, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
+		}
 	}
 }
 

@@ -12,6 +12,8 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 	public let summary: String?
 	public let changes: [String]
 	public let envelopeLine: String?
+	/// Savings' interest entries, which become income going on budget (INT-6.12).
+	public let interest: OffBudgetFlipInterest?
 	public let effectsHeading: String
 	public let effects: [String]
 	public let action: String
@@ -26,6 +28,7 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 		summary = preview.rowsChanged == 0 ? nil : OffBudgetFlipWords.summary(preview.rowsChanged)
 		changes = preview.changes.map { OffBudgetFlipWords.change($0, format: format) }
 		envelopeLine = OffBudgetFlipWords.envelope(preview, format: format)
+		interest = preview.interest
 		let month = ReportPeriod.monthYear(preview.month)
 		effectsHeading = "Net Profit screen, \(month):"
 		let moved = preview.effects.filter { $0.before != $0.after }

@@ -211,6 +211,8 @@ public final class WorkspaceModel {
 	public private(set) var interest: InterestOverview?
 	/// Interest the daily run added by itself, for the toast that can take it back.
 	public private(set) var interestNews: InterestNews?
+	/// Rows that look like interest we added to a loan, which a file from Actual came back without (INT-13).
+	public private(set) var lostLoanInterest: UInt32 = 0
 	/// The part of Magic Money a menu or ⌘K asked for, until its page scrolls there.
 	public var magicMoneyPart: MagicMoneyPart?
 	/// A menu or ⌘K asked Suggestions to read the clipboard, and it hasn't yet.
@@ -2210,6 +2212,7 @@ public final class WorkspaceModel {
 		pendingProposalChanges = 0
 		interest = nil
 		interestNews = nil
+		lostLoanInterest = 0
 		maintenance?.cancel()
 		maintenance = nil
 		upgradeOfferPending = false
@@ -2364,6 +2367,8 @@ public final class WorkspaceModel {
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			let waiting = try? await session.interestOverview(today: Self.today())
 			if let waiting, waiting != interest { interest = waiting }
+			let lost = (try? await session.lostLoanInterest()) ?? 0
+			if lost != lostLoanInterest { lostLoanInterest = lost }
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
 			let shown = try await Self.identities(of: session)

@@ -265,4 +265,74 @@ struct RealCoreInterestTests {
 			}
 		}
 	}
+
+	/// The fixture's car loan, 6.5%, being paid.
+	private static func trackLoan(_ workspace: WorkspaceModel) async throws {
+		let details = try await loanDetails(workspace)
+		details.rateText = "6.5"
+		try #require(await details.save(), "\(details.problem ?? "")")
+	}
+
+	private static func payment(_ workspace: WorkspaceModel, amount: String, on day: String) async throws -> MoveMoneyModel {
+		let pay = MoveMoneyModel(workspace: workspace, fromID: AllFeatures.checking)
+		await pay.load()
+		pay.toID = loan
+		pay.date = try #require(CivilDate.date(day))
+		pay.typeAmount(amount)
+		await pay.refreshPreview()
+		return pay
+	}
+
+	@Test func aPaymentFillsInTheInterestUntilThePersonTypesTheirOwn() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			try await Self.on(Self.start) {
+				try await Self.trackLoan(workspace)
+				let pay = try await Self.payment(workspace, amount: "450.00", on: "2026-12-10")
+				let due = try #require(pay.loan?.due?.interest)
+				#expect(pay.interestIsEstimate && pay.previewedInterest == due)
+				#expect(pay.loan?.principal == 45_000 - due)
+				pay.date = try #require(CivilDate.date("2026-12-24"))
+				await pay.refreshPreview()
+				let later = try #require(pay.loan?.due?.interest)
+				#expect(later > due && pay.previewedInterest == later, "our figure follows the date")
+				pay.interest.type("50.00")
+				await pay.refreshPreview()
+				#expect(!pay.interestIsEstimate && pay.previewedInterest == 5_000)
+				pay.date = try #require(CivilDate.date("2026-12-10"))
+				await pay.refreshPreview()
+				#expect(pay.interest.text == "50.00", "a typed figure stays")
+			}
+		}
+	}
+
+	@Test func aPaymentKeptWholeCanBeSplitWhereItIs() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			try await Self.on(Self.start) { try await Self.trackLoan(workspace) }
+			try await Self.on("2026-12-20") {
+				let payees = try #require(await workspace.report { try await $0.payees() })
+				let payee = try #require(payees.first { $0.transferAccountId == Self.loan })
+				let whole = TransactionDraft(id: nil, accountId: AllFeatures.checking, date: "2026-12-18", amount: -45_000, payeeId: payee.id, payeeName: nil, categoryId: nil, notes: nil, cleared: false, splits: [])
+				#expect(await workspace.perform(.addTransaction(transaction: whole)))
+				let page = await Self.page(workspace, Self.loan)
+				let found = try #require(page.loan?.wholePayment, "a whole payment is pointed out")
+				#expect(found.amount == 45_000 && found.interest > 0 && page.needsAnswer)
+				let owed = try #require(page.loan?.owed)
+				let id = found.transactionId
+				let row = try #require(await workspace.report { try await $0.registerRow(id) })
+				let split = MoveMoneyModel(workspace: workspace, fromID: Self.loan, editing: row, splitting: found)
+				await split.load()
+				await split.refreshPreview()
+				#expect(split.dividesPayment && split.fromID == AllFeatures.checking && split.toID == Self.loan)
+				#expect(split.previewedInterest == found.interest && split.interestIsEstimate)
+				split.principalCategoryID = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+				split.interestCategoryID = RealCoreAccountsTests.carLoanInterest
+				#expect(await split.save(), "\(split.problem ?? "") \(String(describing: workspace.alert))")
+				await page.load()
+				#expect(page.loan?.wholePayment == nil)
+				#expect(page.loan?.owed == owed + found.interest, "the interest is owed again")
+			}
+		}
+	}
 }

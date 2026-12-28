@@ -481,6 +481,10 @@ public struct InterestWords: Equatable, Sendable {
 	}
 
 	public static let finalInterest = "Final interest from the bank"
+	public static func closing(_ balance: String) -> String {
+		"Before it closes, its balance of \(balance) and the final interest from your bank move to the account you choose."
+	}
+	public static let closingOnlyInterest = "Before it closes, the final interest from your bank moves to the account you choose."
 	public static let interestGoesTo = "Interest goes to"
 	public func becomeIncome(entries: UInt32, amount: Int64) -> String {
 		entries == 1
@@ -492,6 +496,9 @@ public struct InterestWords: Equatable, Sendable {
 
 	public static let isThisTheInterest = "Is this the interest?"
 	public static let addBoth = "Add both"
+	public func isWaiting(_ entry: InterestEntry) -> String { "\(Self.interest(entry.end)), about \(amount(entry.amount)), is waiting." }
+	public static func addAs(_ end: String) -> String { "Add as \(interest(end))" }
+	public static func alreadyFromBank(_ end: String) -> String { "\(month(end)) already has interest from your bank." }
 	public static let inPayments = "This loan's interest comes from its payments."
 	public static let estimate = "Estimate"
 	public static let spokenEstimate = "estimate"
@@ -510,7 +517,16 @@ public struct InterestWords: Equatable, Sendable {
 		"\(interest(end)) on \(account) is waiting, so it isn't counted yet."
 	}
 
+	public static func waitingInTax(_ count: Int, account: String) -> String {
+		"\(count) interest entries on \(account) are waiting, so they aren't counted yet."
+	}
+
+	public static func waitingInTax(_ count: Int, accounts: Int) -> String {
+		"\(count) interest entries across \(accounts) accounts are waiting, so they aren't counted yet."
+	}
+
 	public static let showIt = "Show It"
+	public static let showThem = "Show Them"
 	public static let offBudgetInterest = "Interest in accounts off budget, not counted above"
 	public static let paidOnLoans = "Interest you paid on loans"
 	public static let lendersStatement = "Use your lender's year-end statement"
