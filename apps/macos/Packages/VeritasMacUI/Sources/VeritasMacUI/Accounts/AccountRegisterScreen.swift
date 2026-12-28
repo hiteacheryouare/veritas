@@ -745,7 +745,8 @@ struct BalanceGraph: View {
 		guard let fraction = history.change else { return nil }
 		guard isLoan else { return ShownChange(figure: change(fraction)) }
 		guard let first = history.points.first, let last = history.points.last, first.balance < 0, last.balance <= 0 else { return nil }
-		let figure = size(fraction)
+		// Rounding never says a debt is paid off while some of it is still owed.
+		let figure = size(last.balance < 0 ? min(fraction, 0.999) : fraction)
 		guard figure != size(0) else { return ShownChange(figure: figure) }
 		return ShownChange(figure: figure, direction: fraction > 0 ? "less owed" : "more owed")
 	}
