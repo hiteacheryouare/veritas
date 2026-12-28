@@ -178,12 +178,27 @@ struct BillsPageWordsTests {
 
 	@Test func aCardPaidInPartSaysHowMuchAndSkipLetsTheRestGo() {
 		var part = card(date: "2026-12-30")
-		#expect(BillWords.note(part, format: format) == nil)
+		#expect(BillWords.note(part, today: today, format: format) == nil)
 		#expect(BillWords.skip(part) == "Skip Once")
 		part.partPaid = BillPartPaid(paid: 90_000, amount: BillFigure(low: 150_000, high: 150_000, about: false, noAmountCount: 0))
-		#expect(BillWords.note(part, format: format) == "\(format.amount(90_000)) of \(format.amount(150_000)) paid")
+		#expect(BillWords.note(part, today: today, format: format) == "\(format.amount(90_000)) of \(format.amount(150_000)) paid")
 		#expect(BillWords.skip(part) == "Skip the Rest")
 		#expect(BillWords.cardWord(part) == "still due")
+	}
+
+	@Test func aCardWithMoreThanOneDateSaysWhichOneIsPaidInPart() {
+		let first = "2026-12-03"
+		let paid = "Paid \(format.amount(90_000)) toward \(BillWords.day(first, today: today))"
+		let whole = "\(format.amount(90_000)) of \(format.amount(150_000)) paid"
+		let cards = [
+			(card(date: first, status: .missed, missed: 2), paid), (card(date: first, status: .missed, missed: 1, dueToday: true), paid),
+			(card(date: first, status: .due, missed: 1, later: ["2026-12-31"]), paid), (card(date: first, status: .due, missed: 1), whole), (card(date: today, status: .due, dueToday: true), whole),
+			(card(date: first, status: .missed, missed: 2, flow: .in), "Received \(format.amount(90_000)) toward \(BillWords.day(first, today: today))")
+		]
+		for (var card, words) in cards {
+			card.partPaid = BillPartPaid(paid: 90_000, amount: BillFigure(low: 150_000, high: 150_000, about: false, noAmountCount: 0))
+			#expect(BillWords.note(card, today: today, format: format) == words)
+		}
 	}
 
 	@Test func aPrincipalToBudgetCouldNotCoverSaysWhatItGot() {

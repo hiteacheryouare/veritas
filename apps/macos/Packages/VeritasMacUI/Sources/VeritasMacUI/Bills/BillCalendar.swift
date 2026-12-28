@@ -446,6 +446,7 @@ struct CalendarEntryCard: View {
 				Text(detail)
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
 			}
 			if let problem = entry.isDone || entry.state == .paused ? model.problem(for: entry.billId) : model.cardProblem(for: entry.billId), paying?.billId != entry.billId {
 				ProblemNote(text: problem)

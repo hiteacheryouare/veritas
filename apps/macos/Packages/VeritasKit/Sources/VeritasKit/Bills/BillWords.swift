@@ -329,8 +329,13 @@ public enum BillWords {
 	}
 
 	/// What a card says under its dates: how much is paid, the usual amount, or what it was last paid with.
-	public static func note(_ card: BillCard, format: MoneyFormat) -> String? {
-		if let part = card.partPaid { return partPaid(part, isIncome: card.receives, format: format) }
+	/// A payment goes to the oldest date first, so a card with more than one names it.
+	public static func note(_ card: BillCard, today: String, format: MoneyFormat) -> String? {
+		if let part = card.partPaid {
+			let holdsMore = !card.laterDates.isEmpty || card.missedCount + (card.dueToday ? 1 : 0) > 1
+			guard holdsMore else { return partPaid(part, isIncome: card.receives, format: format) }
+			return "\(card.receives ? "Received" : "Paid") \(format.amount(part.paid)) toward \(day(card.date, today: today))"
+		}
 		if case .amount(let last)? = card.wait { return "Last paid \(format.amount(last))" }
 		return card.usual.map { "Usually \(spoken($0, format: format))" }
 	}
@@ -633,7 +638,7 @@ public enum BillWords {
 	public static func automationLine(_ card: BillCard, route: String?, repeats: String?, today: String, format: MoneyFormat) -> String {
 		let when = cardDate(card, today: today)
 		let repeats = repeats.map { "\($0.prefix(1).lowercased())\($0.dropFirst())" }
-		return [route, card.missedCount > 0 ? when : [when, repeats].compactMap(\.self).joined(separator: ", "), note(card, format: format), card.inLeftToPay ? "counts in Left to pay" : nil]
+		return [route, card.missedCount > 0 ? when : [when, repeats].compactMap(\.self).joined(separator: ", "), note(card, today: today, format: format), card.inLeftToPay ? "counts in Left to pay" : nil]
 			.compactMap(\.self).joined(separator: " · ")
 	}
 

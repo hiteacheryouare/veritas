@@ -63,6 +63,32 @@ struct RealCoreBillToolsTests {
 		}
 	}
 
+	/// The money goes to the oldest date, and a card with more than one says so.
+	@Test func aPartPaymentIsNamedByItsDateOnlyBesideOthers() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let card = try #require(model.cards.first { $0.missedCount > 1 && $0.flow == .out && !$0.divides && abs($0.postsAmount ?? 0) > 200 })
+			#expect(await model.pay(card, magnitude: 100, date: model.today, rest: .stillDue))
+			let part = try #require(model.card(card.billId))
+			#expect(part.date == card.date && part.missedCount == card.missedCount)
+			#expect(BillWords.note(part, today: model.today, format: model.format) == "Paid 1.00 toward \(BillWords.day(card.date, today: model.today))")
+
+			let name = "Cabin school"
+			#expect(await budget.workspace.perform(.createBill(billId: nil, bill: BillDraft(
+				name: name, payeeId: try #require(model.names.payees.first { $0.transferAccountId == nil }).id, accountId: F.checking, amount: .between(low: -120_000, high: -150_000),
+				date: .once(date: model.today), categoryId: nil, autoPost: false, filedAs: .bill
+			))))
+			await model.load()
+			let school = try #require(model.cards.first { $0.name == name })
+			let pay = await paying(school, model)
+			pay.amount.type("1,000.00")
+			pay.rest = .stillDue
+			#expect(await pay.save(), "\(model.problem(for: school.billId) ?? "")")
+			let paid = try #require(model.card(school.billId))
+			#expect(BillWords.note(paid, today: model.today, format: model.format) == "1,000.00 of about 1,350.00 paid", "a range counts at its middle once some of it is paid (LN-5.1)")
+		}
+	}
+
 	@Test func thatsAllClosesAShortDateAndSkipLetsARestGo() async throws {
 		try await RealBudget.with { budget in
 			let model = await bills(budget)
@@ -99,7 +125,7 @@ struct RealCoreBillToolsTests {
 			#expect(await model.setAmount(8_250, of: gas.id, on: model.today), "\(model.problem(for: gas.id) ?? "")")
 			let card = try #require(model.card(gas.id))
 			#expect(card.postsAmount == -8_250)
-			#expect(BillWords.note(card, format: model.format)?.hasPrefix("Usually") == true)
+			#expect(BillWords.note(card, today: model.today, format: model.format)?.hasPrefix("Usually") == true)
 			#expect(model.bill(gas.id)?.scheduledAmount == -7_000, "the bill keeps its own")
 		}
 	}

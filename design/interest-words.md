@@ -226,7 +226,9 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Card word, a date paid in part | still due |
 | Card word, a paycheck received in part | still coming |
 | Card caption, a date paid in part | {paid} of {amount} paid |
+| The same, on a card with more than one unpaid date | Paid {paid} toward {date} |
 | Card caption, a paycheck received in part | {received} of {amount} received, or {received} of about {amount} received |
+| The same, on a card with more than one expected date | Received {received} toward {date} |
 | Paid card foot, a date paid in part | {amount} still due |
 | Paid card foot, a paycheck received in part | {amount} still coming |
 | Card caption, a date with its own amount | Usually {amount} |

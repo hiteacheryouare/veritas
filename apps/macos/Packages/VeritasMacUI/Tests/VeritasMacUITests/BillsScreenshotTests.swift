@@ -274,16 +274,33 @@ struct BillsScreenshotTests {
 			name: water, payeeId: try #require(model.names.payees.first { $0.transferAccountId == nil }).id, accountId: TakeoverJourneyTests.checking, amount: .exact(amount: -8_450),
 			date: .repeat(repeat: BillRepeat(start: model.today, interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never)), categoryId: nil, autoPost: false
 		))))
+		let tuition = "Tuition \(ClippedTextTests.typed)"
+		#expect(await workspace.perform(.createBill(billId: nil, bill: BillDraft(
+			name: tuition, payeeId: try #require(model.names.payees.first { $0.transferAccountId == nil }).id, accountId: TakeoverJourneyTests.checking, amount: .between(low: -120_000, high: -150_000),
+			date: .once(date: model.today), categoryId: nil, autoPost: false, filedAs: .bill
+		))))
 		await model.load()
 		let due = try #require(model.cards.first { $0.name == water })
-		for card in [missed, due] {
+		let between = try #require(model.cards.first { $0.name == tuition })
+		for (card, amount) in [(missed, "1.00"), (due, "1.00"), (between, "1,000.00")] {
 			let pay = BillPayModel(card: card, model: model)
-			pay.amount.type("1.00")
+			pay.amount.type(amount)
 			pay.rest = BillRest.stillDue
 			#expect(await pay.save(), "\(model.problem(for: card.billId) ?? "")")
-			#expect(model.card(card.billId)?.partPaid?.paid == 100)
+			#expect(model.card(card.billId)?.partPaid != nil)
 		}
 		#expect(BillWords.cardWord(try #require(model.card(due.billId))) == "still due")
+		var cards = try [missed, due, between].map { try #require(model.card($0.billId)) }
+		var widest = cards[2]
+		widest.partPaid = BillPartPaid(paid: 100_000, amount: BillFigure(low: 120_000, high: 150_000, about: false, noAmountCount: 0))
+		#expect(BillWords.note(widest, today: model.today, format: model.format) == "1,000.00 of 1,200.00 to 1,500.00 paid")
+		cards.append(widest)
+		var problems: [String] = []
+		for (index, card) in cards.enumerated() {
+			let view = BillCardView(card: card, model: model, showsDetails: true, isSelected: false, paying: .constant(nil))
+			problems += try await ClippedTextTests.problems("Card \(index)", view, width: BillsScreen.cardWidth, height: BillCardView.minHeight)
+		}
+		#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
 		try render(BillsScreen(workspace: workspace, model: model), named: "bills-part-paid-long-names", size: Self.narrowest)
 	}
 

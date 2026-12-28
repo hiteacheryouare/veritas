@@ -334,19 +334,13 @@ struct BillCardView: View {
 				.font(.figures(.body))
 				.foregroundStyle(.textSecondary)
 			if let later = BillWords.laterDates(card, today: model.today) {
-				Text(later)
-					.font(.text(.caption))
-					.foregroundStyle(.textSecondary)
+				caption(later)
 			}
-			if let note = BillWords.note(card, format: model.format) {
-				Text(note)
-					.font(.text(.caption))
-					.foregroundStyle(.textSecondary)
+			if let note = BillWords.note(card, today: model.today, format: model.format) {
+				caption(note)
 			}
 			if card.flow == .move {
-				Text(BillWords.notInLeftToPay)
-					.font(.text(.caption))
-					.foregroundStyle(.textSecondary)
+				caption(BillWords.notInLeftToPay)
 			}
 			if showsDetails, let bill {
 				BillDetailsLine(bill: bill, model: model)
@@ -376,6 +370,13 @@ struct BillCardView: View {
 	}
 
 	static let minHeight: CGFloat = 156
+
+	private func caption(_ text: String) -> some View {
+		Text(text)
+			.font(.text(.caption))
+			.foregroundStyle(.textSecondary)
+			.fixedSize(horizontal: false, vertical: true)
+	}
 
 	@ViewBuilder private var foot: some View {
 		HStack(spacing: Spacing.s2) {
@@ -413,7 +414,7 @@ struct BillCardView: View {
 	private var accessibilityText: String {
 		let money = BillWords.cardSpoken(card.amount, state: BillWords.cardWord(card), format: model.format)
 		let postsItself = card.postsItself ? BillWords.addsItself : nil
-		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), BillWords.note(card, format: model.format), card.flow == .move ? BillWords.notInLeftToPay : nil, postsItself]
+		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), BillWords.note(card, today: model.today, format: model.format), card.flow == .move ? BillWords.notInLeftToPay : nil, postsItself]
 			.compactMap(\.self).joined(separator: ", ")
 	}
 }
