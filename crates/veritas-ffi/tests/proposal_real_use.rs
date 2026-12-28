@@ -945,7 +945,7 @@ fn hand_written_files_in_the_inbox_land_in_refused_and_never_show_as_proposals()
 		std::fs::read_to_string(refused.join("newer.json.reason"))
 			.unwrap()
 			.trim(),
-		"This suggestion was made for a newer Veritas."
+		"These suggestions were written for a newer version of Veritas. Give the AI app the text from Copy Instructions, and ask it again."
 	);
 }
 

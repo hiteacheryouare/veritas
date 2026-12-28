@@ -282,7 +282,7 @@ fn a_proposal_for_another_budget_or_not_a_proposal_is_refused_with_a_reason() {
 				.import_proposal(newer, ProposalSource::Paste)
 				.unwrap_err()
 		),
-		"This suggestion was made for a newer Veritas."
+		"These suggestions were written for a newer version of Veritas. Give the AI app the text from Copy Instructions, and ask it again."
 	);
 	assert!(
 		session

@@ -136,9 +136,9 @@ enum AIAppAccessLog {
 		case "net_profit": "Read Net Profit"
 		case "transactions": "Read transactions"
 		case "snapshot": "Read the snapshot"
-		case "proposal_format", "proposal_prompt": "Read how to send Suggestions"
-		case "propose": "Sent Suggestions"
-		case "proposal_status": "Checked on Suggestions"
+		case "proposal_format", "proposal_prompt": "Read how to send suggestions"
+		case "propose": "Sent suggestions"
+		case "proposal_status": "Checked on suggestions"
 		default: tool
 		}
 	}

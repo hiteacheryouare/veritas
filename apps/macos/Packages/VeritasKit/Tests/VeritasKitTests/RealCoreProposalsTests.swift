@@ -176,7 +176,7 @@ struct RealCoreProposalsTests {
 		try await RealBudget.with { budget in
 			let (model, _) = model(budget)
 			await model.paste()
-			#expect(model.problem == "The clipboard has no text.")
+			#expect(model.problem == "There's no text on the clipboard. Copy the AI app's whole reply, then paste it here.")
 		}
 	}
 
@@ -192,7 +192,7 @@ struct RealCoreProposalsTests {
 			#expect(ProposalWords.source(.file) == "From a file")
 
 			await model.importFile(budget.budgets.appending(path: "missing.json"))
-			#expect(model.problem == "We couldn't read missing.json as text.")
+			#expect(model.problem == "We couldn't read missing.json as text. Save the reply as a plain text file, and open that instead.")
 		}
 	}
 
