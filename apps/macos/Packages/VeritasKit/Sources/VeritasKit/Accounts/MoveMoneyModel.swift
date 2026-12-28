@@ -64,6 +64,8 @@ public final class MoveMoneyModel: Identifiable {
 	@ObservationIgnored private var arriving: RegisterRow?
 	/// The other side of the transfer being edited couldn't be read, so there's no telling it from one that has a single side.
 	private var isMissingSide = false
+	/// The accounts of the transfer being edited, as recorded.
+	@ObservationIgnored private let recorded: (from: String, to: String?)
 	private var hasLoaded = false
 	public var loanSides = LoanSideAnswers()
 
@@ -74,12 +76,12 @@ public final class MoveMoneyModel: Identifiable {
 		self.editing = editing
 		let outflow = (editing?.amount ?? -1) < 0
 		if let editing, let other = editing.transferAccountId {
-			self.fromID = outflow ? editing.accountId : other
-			toID = outflow ? other : editing.accountId
+			recorded = outflow ? (editing.accountId, other) : (other, editing.accountId)
 		} else {
-			self.fromID = fromID
-			toID = nil
+			recorded = (fromID, nil)
 		}
+		self.fromID = recorded.from
+		toID = recorded.to
 		amount = AmountFieldModel(amount: abs(editing?.amount ?? 0), style: workspace.numberStyle, reader: reader)
 		interest = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
 		escrow = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
@@ -103,6 +105,18 @@ public final class MoveMoneyModel: Identifiable {
 	/// A new loan payment is divided instead. One already recorded is a single transfer, filed like any other.
 	public var asksPurpose: Bool { preview?.question != nil && !(isLoanPayment && isNew) }
 
+	/// A recorded move with no envelope keeps none until the person answers, or changes where the money went.
+	private var keepsNoEnvelope: Bool {
+		!isNew && !isMoved && purpose.answer == nil && preview?.question.map { savedEnvelope($0) == nil } == true
+	}
+
+	private var isMoved: Bool { fromID != recorded.from || toID != recorded.to }
+
+	/// What the budget's side is filed under.
+	private func savedEnvelope(_ question: TransferQuestion) -> String? {
+		(question.incoming ? arriving : leg)?.categoryId
+	}
+
 	public func envelopeName(_ id: String) -> String? {
 		envelopes.lazy.flatMap(\.envelopes).first { $0.id == id }?.name
 	}
@@ -115,7 +129,7 @@ public final class MoveMoneyModel: Identifiable {
 		guard let toID, toID != fromID, workspace.readOnly == nil, !isMissingSide else { return false }
 		// The core says whether this move asks anything, so there's no saving until it has.
 		if canPlan, !isPreviewed { return false }
-		if asksPurpose, !purpose.isAnswered { return false }
+		if asksPurpose, !purpose.isAnswered, !keepsNoEnvelope { return false }
 		if isLoanPayment, isNew {
 			guard let loan, defaultsFor == toID else { return false }
 			if case .paymentTooSmall? = loan.problem { return false }
@@ -134,7 +148,6 @@ public final class MoveMoneyModel: Identifiable {
 		envelopes = await workspace.budgetMonth(month)?.groups.filter { !$0.hidden } ?? []
 		if let editing, editing.amount > 0, let counterpart = editing.counterpartId {
 			leg = await otherSide(counterpart)
-			if let category = leg?.categoryId { purpose.restore(category) }
 		}
 		if let editing, editing.amount < 0, let counterpart = editing.counterpartId {
 			arriving = await otherSide(counterpart)
@@ -191,9 +204,8 @@ public final class MoveMoneyModel: Identifiable {
 		let shown = await workspace.report { try await $0.transferPreview(from: fromID, to: toID, amount: max(moved, 1)) }
 		var opening = shown?.question
 		var isRead = shown != nil
-		if editing != nil, let shown, let question = shown.question {
-			// A saved transfer opens on the envelope it has.
-			let category = (question.incoming ? arriving : leg)?.categoryId
+		let category = shown?.question.flatMap(savedEnvelope)
+		if !isNew, isMoved || category != nil, let question = shown?.question {
 			let asked = await workspace.report { try await $0.transferQuestion(from: fromID, to: toID, categoryID: category, isTransfer: true) }
 			isRead = asked != nil
 			opening = (asked ?? nil) ?? question
@@ -201,7 +213,10 @@ public final class MoveMoneyModel: Identifiable {
 		guard !isOvertaken() else { return }
 		preview = isRead ? shown : nil
 		showsAfter = moved > 0
-		if isRead, let opening { purpose.ask(opening) }
+		if isRead, let opening {
+			if let category { purpose.open(on: category) }
+			if isNew || isMoved || category != nil { purpose.ask(opening) } else { purpose.askUnanswered(opening) }
+		}
 		guard isLoanPayment else {
 			loan = nil
 			return
@@ -315,7 +330,7 @@ public final class MoveMoneyModel: Identifiable {
 			accountId: account, date: day, amount: ownSide ? moved : -moved, payeeId: payee.id, payeeName: nil,
 			categoryId: nil, notes: note, cleared: (row ?? editing)?.cleared ?? false, splits: []
 		)
-		let command: Command = if asksPurpose, ownSide == purpose.incoming {
+		let command: Command = if asksPurpose, !keepsNoEnvelope, ownSide == purpose.incoming {
 			purpose.command(saving: draft, editing: rowID)
 		} else if let rowID {
 			.editTransaction(transactionId: rowID, transaction: draft)

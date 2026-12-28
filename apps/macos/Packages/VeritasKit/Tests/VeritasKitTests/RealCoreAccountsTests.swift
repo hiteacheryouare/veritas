@@ -402,12 +402,100 @@ struct RealCoreAccountsTests {
 			await edit.load()
 			await edit.refreshPreview()
 			#expect(edit.isLoanPayment && edit.asksPurpose, "the sheet shows the envelope it's in")
-			#expect(edit.purpose.categoryID == envelope ?? principal)
+			#expect(edit.purpose.categoryID == envelope && (edit.purpose.answer == nil) == (envelope == nil), "it opens on what it has, and suggests nothing for one with none")
 			edit.notes = "Paid at the branch"
 			#expect(await edit.save())
 			let saved = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == "whole-payment" })
 			#expect(saved.notes == "Paid at the branch" && saved.amount == -31_111)
-			#expect(saved.categoryId == envelope ?? principal, "one with no envelope takes the only one for loans, as a new move would")
+			#expect(saved.categoryId == envelope, "a note never files it")
+		}
+	}
+
+	/// A move across the budget's edge with no envelope, and its other side.
+	private static func recordUnfiled(_ workspace: WorkspaceModel, with outside: String, amount: Int64) async throws -> (budget: RegisterRow, outside: RegisterRow) {
+		let payee = try #require(await workspace.report { try await $0.payees() }?.first { $0.transferAccountId == outside })
+		#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
+			id: "unfiled", accountId: checking, date: WorkspaceModel.today(), amount: amount, payeeId: payee.id, payeeName: nil,
+			categoryId: nil, notes: nil, cleared: false, splits: []
+		))))
+		let row = try #require(try await allRows(workspace, .account(accountId: checking)).first { $0.id == "unfiled" })
+		#expect(row.categoryId == nil)
+		return (row, try #require(try await allRows(workspace, .account(accountId: outside)).first { $0.id == row.counterpartId }))
+	}
+
+	/// However many envelopes could take it, changing the note, the date or the amount files nothing.
+	@Test(arguments: [(true, -31_111), (true, 31_111), (false, -31_111), (false, 31_111)] as [(Bool, Int64)], [true, false])
+	func aMoveWithNoEnvelopeKeepsNoneUntilTheyAnswer(_ move: (isLoan: Bool, amount: Int64), fromOutside: Bool) async throws {
+		let outside = move.isLoan ? Self.carLoan : Self.brokerage
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let sides = try await Self.recordUnfiled(workspace, with: outside, amount: move.amount)
+			let month = try #require(Month(date: WorkspaceModel.today()))
+			let budgeted = try #require(await workspace.budgetMonth(month)).budgeted
+			let session = try #require(workspace.session)
+			let made = [(AllFeatures.household, AllFeatures.gifts), (AllFeatures.groceries, AllFeatures.vacation)]
+			for envelopes in 0 ... made.count {
+				if envelopes > 0 {
+					try await session.setCategoryKind(made[envelopes - 1].0, kind: .debtPrincipal)
+					try await session.setCategoryKind(made[envelopes - 1].1, kind: .savings)
+				}
+				let editing = try #require(await workspace.report { try await $0.registerRow(fromOutside ? sides.outside.id : sides.budget.id) })
+				let edit = MoveMoneyModel(workspace: workspace, fromID: fromOutside ? outside : Self.checking, editing: editing)
+				await edit.load()
+				#expect(edit.asksPurpose && edit.purpose.answer == nil && edit.purpose.categoryID == nil, "the question is open")
+				#expect(edit.canSave, "\(envelopes) more envelopes of each kind")
+				edit.notes = "Note \(envelopes)"
+				let day = try #require(Calendar.current.date(byAdding: .day, value: -1, to: edit.date))
+				edit.date = day
+				edit.typeAmount("\(312 + envelopes)")
+				await edit.refreshPreview()
+				#expect(await edit.save())
+				let saved = try #require(await workspace.report { try await $0.registerRow(sides.budget.id) })
+				#expect(saved.categoryId == nil && saved.notes == "Note \(envelopes)" && abs(saved.amount) == Int64(31_200 + envelopes * 100))
+				#expect(saved.counterpartId == sides.outside.id && saved.date == TransactionEditorModel.civilDate(day))
+			}
+			#expect(try #require(await workspace.budgetMonth(month)).budgeted == budgeted)
+
+			let edit = MoveMoneyModel(workspace: workspace, fromID: Self.checking, editing: sides.budget)
+			await edit.load()
+			edit.purpose.answer = .debt
+			#expect(!edit.canSave, "once answered, it needs one of the two envelopes")
+			let chosen = try #require(edit.purpose.choices.first).id
+			await edit.purpose.choose(chosen)
+			#expect(await edit.save())
+			#expect(await workspace.report { try await $0.registerRow(sides.budget.id) }?.categoryId == chosen)
+		}
+	}
+
+	@Test func aMoveWithNoEnvelopeIsAskedAboutWhenItGoesSomewhereElse() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let principal = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			let sides = try await Self.recordUnfiled(workspace, with: Self.brokerage, amount: -31_111)
+			let edit = MoveMoneyModel(workspace: workspace, fromID: Self.checking, editing: sides.budget)
+			await edit.load()
+			edit.toID = Self.carLoan
+			#expect(!edit.canSave)
+			await edit.refreshPreview()
+			#expect(edit.purpose.answer == .debt && edit.purpose.categoryID == principal, "a loan suggests its envelope, as a new move does")
+
+			edit.toID = Self.brokerage
+			await edit.refreshPreview()
+			#expect(edit.purpose.answer == nil && edit.canSave, "back where it was, it's left alone again")
+
+			edit.toID = Self.carLoan
+			await edit.refreshPreview()
+			#expect(await edit.save())
+			let saved = try #require(await workspace.report { try await $0.registerRow(sides.budget.id) })
+			#expect(saved.categoryId == principal && saved.transferAccountId == Self.carLoan)
+		}
+		try await RealBudget.with { budget in
+			let sides = try await Self.recordUnfiled(budget.workspace, with: Self.carLoan, amount: -31_111)
+			let edit = MoveMoneyModel(workspace: budget.workspace, fromID: Self.checking, editing: sides.budget)
+			await edit.load()
+			edit.toID = Self.brokerage
+			await edit.refreshPreview()
+			#expect(edit.asksPurpose && edit.purpose.answer == nil && !edit.canSave, "somewhere new needs an answer")
 		}
 	}
 

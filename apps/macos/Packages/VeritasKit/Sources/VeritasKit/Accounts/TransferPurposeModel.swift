@@ -103,6 +103,20 @@ public final class TransferPurposeModel {
 		select(categoryID)
 	}
 
+	/// A recorded transfer's own envelope, which stands until the person changes it.
+	func open(on categoryID: String) {
+		guard answer == nil else { return }
+		answer = Self.answer(for: categoryID, debt: debt, savings: savings)
+		select(categoryID)
+	}
+
+	/// Asks and suggests nothing, taking back what `ask` had filled in.
+	func askUnanswered(_ question: TransferQuestion) {
+		if answer != nil, answer == preselected { answer = nil }
+		preselected = nil
+		self.question = question
+	}
+
 	/// The money comes into the budget.
 	public var incoming: Bool { question?.incoming == true }
 
