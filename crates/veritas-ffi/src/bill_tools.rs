@@ -224,7 +224,8 @@ pub struct BillPaymentPreview {
 	/// The line that takes what the others leave, by its place in `lines`.
 	pub rest_line: Option<u32>,
 	pub funding: Vec<PrincipalFunding>,
-	/// One for each loan with more than one transaction this could be.
+	/// One for each loan with more than one transaction this could be,
+	/// answered or not.
 	pub asks: Vec<LoanSideQuestion>,
 	/// Why it can't be saved with these lines yet.
 	pub problem: Option<String>,
@@ -602,7 +603,9 @@ pub(crate) fn preview(
 				budgeted: funding.budgeted.minor(),
 			})
 			.collect(),
-		asks: side_questions(data, &found.asks, |id| crate::money::entered_side(data, id)),
+		asks: side_questions(data, &[found.asks, found.answered].concat(), |id| {
+			crate::money::entered_side(data, id)
+		}),
 		problem: match veritas_session::loans::check_lines(data, request.amount, &found.lines) {
 			Err(CoreError::Invalid(problem)) => Some(problem),
 			Err(error) => return Err(error),

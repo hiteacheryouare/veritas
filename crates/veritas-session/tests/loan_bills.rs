@@ -1865,7 +1865,11 @@ fn two_rows_that_could_be_the_payment_are_asked_about() {
 
 	let second = asked.asks[0].rows[1].clone();
 	request.sides = answer(Some(&second));
-	assert_eq!(shown(&book, &request).asks, []);
+	let answered = shown(&book, &request);
+	assert_eq!(
+		(answered.asks, answered.answered),
+		(vec![], asked.asks.clone())
+	);
 	book.send("home", &request).unwrap();
 	assert!(book.row(&second).transfer.is_some());
 	assert_eq!(owed(&book, "home"), OWED - 2 * 46_500);

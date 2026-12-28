@@ -1111,7 +1111,8 @@ impl<B: veritas_session::Backend> Core<B> {
 				&mapping,
 				&options_of(&request.today, request.tag_excluded)?,
 			)?;
-			csv_core::transfer_pairs(data, &request.batch, &csv_core::marked_rows(&analysis))
+			let marked = csv_core::marked_rows(&analysis);
+			csv_core::transfer_pairs(data, &request.batch, &marked, session.today())?
 				.into_iter()
 				.map(|pair| {
 					let first = pair_row(data, &pair.first)?;

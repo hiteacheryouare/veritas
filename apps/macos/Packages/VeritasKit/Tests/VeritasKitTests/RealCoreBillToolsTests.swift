@@ -219,6 +219,42 @@ struct RealCoreBillToolsTests {
 		}
 	}
 
+	/// Which of the lender's transactions it is stays answered while the date changes, and can still be changed (LN-5.8).
+	@Test func markPaidKeepsTheTransactionItWasSaidToBe() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let session = try #require(budget.workspace.session)
+			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateBps: 1_200, payment: 30_000, paymentDay: nil, lender: nil))
+			for id in ["lender-a", "lender-b"] {
+				let draft = TransactionDraft(id: id, accountId: loan, date: model.today, amount: 26_000, payeeId: nil, payeeName: "Payment received", categoryId: nil, notes: nil, cleared: false, splits: [])
+				#expect(await budget.workspace.perform(.addTransaction(transaction: draft)))
+			}
+			await model.load()
+			let payee = try #require(model.names.payees.first { $0.transferAccountId == loan })
+			let boat = try await loanBill(model, budget, "Boat", payee: payee.id)
+			let pay = await paying(try #require(model.card(boat.id)), model)
+			let interest = try #require(pay.lines.first)
+			interest.field?.type("40")
+			pay.choose(envelope: F.household, for: interest)
+			await pay.refresh()
+			let question = try #require(pay.preview?.asks.first)
+			#expect(Set(question.choices.map(\.id)) == ["lender-a", "lender-b"] && !pay.canSave)
+
+			pay.sides[question] = .existing("lender-b")
+			await pay.refresh()
+			#expect(pay.canSave && pay.preview?.asks == [question], "the answer can still be changed")
+			pay.date = try #require(Calendar.current.date(byAdding: .day, value: -1, to: pay.date))
+			await pay.refresh()
+			#expect(pay.canSave && pay.preview?.asks.count == 1)
+			#expect(await pay.save(), "\(pay.linesProblem ?? model.problem(for: boat.id) ?? "")")
+
+			let rows = try await RealCoreAccountsTests.allRows(budget.workspace, .account(accountId: loan))
+			#expect(rows.first { $0.id == "lender-b" }?.transferAccountId == F.checking)
+			#expect(rows.first { $0.id == "lender-a" }?.transferAccountId == nil)
+			#expect(rows.filter { $0.amount == 26_000 }.count == 2, "it joins one, and adds none")
+		}
+	}
+
 	@Test func aMortgagesFirstPaymentWaitsForTheEscrowOnTheStatement() async throws {
 		try await RealBudget.with { budget in
 			let model = await bills(budget)

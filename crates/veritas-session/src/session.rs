@@ -613,6 +613,7 @@ impl<B: Backend> Session<B> {
 			return Err(closed());
 		};
 		let (sheet, today) = (&mut self.sheet, self.today);
+		crate::bills::add_followed(bus.data(), &mut rows, Some(today))?;
 		let card_effects = wallet::add_card_effects(
 			bus.data(),
 			move || sheet.get(bus.data(), today),
@@ -921,11 +922,9 @@ impl<B: Backend> Session<B> {
 			let origin = Origin::Person {
 				source: source.as_ref(),
 			};
+			crate::bills::add_followed(data, &mut rows, Some(today))?;
 			wallet::add_card_effects(data, || Ok(sheet), &mut rows, origin, today)?;
-			let mut copy = crate::writes::applied(data, &rows);
-			let watched = crate::bills::watch(data, &rows);
-			let followed = crate::bills::followed(&copy, &watched, Some(today))?;
-			crate::import::apply_rows(&mut copy, &followed);
+			let copy = crate::writes::applied(data, &rows);
 			let range = sheet
 				.range()
 				.union(veritas_engine::BudgetRange::of(&copy, today)?);

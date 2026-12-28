@@ -29,6 +29,8 @@ pub struct OtherSide {
 pub struct Joins {
 	pub rows: BTreeMap<AccountId, TransactionId>,
 	pub asks: Vec<OtherSide>,
+	/// The ones the person already answered, so an answer can be changed.
+	pub answered: Vec<OtherSide>,
 }
 
 impl Joins {
@@ -55,9 +57,23 @@ impl Joins {
 		mut fits: Vec<TransactionId>,
 		answer: Option<&Option<TransactionId>>,
 	) -> Option<TransactionId> {
+		let question = |rows: &[TransactionId]| OtherSide {
+			loan: loan.clone(),
+			rows: rows.to_vec(),
+		};
 		let known = match answer {
-			Some(None) => return None,
-			Some(Some(id)) if fits.contains(id) => Some(id.clone()),
+			Some(None) => {
+				if !fits.is_empty() {
+					self.answered.push(question(&fits));
+				}
+				return None;
+			}
+			Some(Some(id)) if fits.contains(id) => {
+				if fits.len() > 1 {
+					self.answered.push(question(&fits));
+				}
+				Some(id.clone())
+			}
 			_ if fits.len() == 1 => fits.pop(),
 			_ => None,
 		};
@@ -67,10 +83,7 @@ impl Joins {
 		}
 		let first = fits.first().cloned();
 		if first.is_some() {
-			self.asks.push(OtherSide {
-				loan: loan.clone(),
-				rows: fits,
-			});
+			self.asks.push(question(&fits));
 		}
 		first
 	}

@@ -672,7 +672,10 @@ impl<B: Backend> Session<B> {
 /// each other's only partner within the match window, by structure only (YNAB-7.4).
 /// Rows that came from a bank file (they have an import source) are never offered, so a
 /// later OFX or CSV import's "Payment: Thank you" is not mistaken for a leg.
-pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair> {
+pub fn transfer_pairs(
+	data: &BudgetData,
+	today: CivilDate,
+) -> Result<Vec<crate::csv_import::TransferPair>, CoreError> {
 	let rows: Vec<&Transaction> = data
 		.transactions
 		.values()
@@ -690,5 +693,5 @@ pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair>
 					.is_some_and(analyze::has_marker)
 		})
 		.collect();
-	crate::csv_import::pairs_among(data, &rows, &|_| true)
+	crate::csv_import::pairs_among(data, &rows, &|_| true, today)
 }

@@ -202,12 +202,25 @@ pub fn transfer_question(
 	filed: Option<Filed<'_>>,
 	today: CivilDate,
 ) -> Result<Option<TransferQuestion>, CoreError> {
+	question_among(data, &LinkedRows::new(data), from, to, filed, today)
+}
+
+/// `transfer_question` for asking about many moves, which reads the budget's
+/// rows once for all of them.
+pub(crate) fn question_among(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	from: &AccountId,
+	to: &AccountId,
+	filed: Option<Filed<'_>>,
+	today: CivilDate,
+) -> Result<Option<TransferQuestion>, CoreError> {
 	let incoming = live_account(data, from)?.off_budget;
 	if incoming == live_account(data, to)?.off_budget {
 		return Ok(None);
 	}
 	let outside = if incoming { from } else { to };
-	let loan = is_loan(data, &LinkedRows::new(data), outside, today)?;
+	let loan = is_loan(data, linked, outside, today)?;
 	let sold = incoming && !loan && is_house_or_vehicle(data, outside);
 	let filed = filed.and_then(|filed| {
 		let category = data.resolve_category(filed.category)?;

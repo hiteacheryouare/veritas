@@ -240,6 +240,8 @@ pub struct PaymentPreview {
 	pub principal_funding_asked: Money,
 	/// More than one of the loan's own transactions could be this payment.
 	pub asks: Option<OtherSide>,
+	/// The same, when the draft already says which.
+	pub answered: Option<OtherSide>,
 }
 
 fn loan_account(data: &BudgetData, loan: &AccountId, date: CivilDate) -> Result<(), CoreError> {
@@ -261,9 +263,9 @@ pub fn payment_preview(
 	let (loan, date) = (&draft.loan, draft.date);
 	loan_account(data, loan, date)?;
 	let principal = draft.parts.principal()?;
-	let asks = other_sides(data, draft)?;
+	let sides = other_sides(data, draft)?;
 	let tracks_cards = data.cards.values().any(|card| !card.kind.is_face());
-	let given = if tracks_cards && asks.is_none() {
+	let given = if tracks_cards && sides.asks.is_empty() {
 		written(data, draft, &RuleBook::new(data), 0.0)
 			.and_then(|(rows, id)| card_gives(data, &rows, &id, today))
 			.unwrap_or(Money::ZERO)
@@ -295,7 +297,8 @@ pub fn payment_preview(
 		problem,
 		principal_funding: principal_funding(data, date, asked)?,
 		principal_funding_asked: asked,
-		asks,
+		asks: sides.asks.into_iter().next(),
+		answered: sides.answered.into_iter().next(),
 	})
 }
 
@@ -496,20 +499,18 @@ fn principal_envelope(data: &BudgetData, payment: &TransactionId) -> Option<Cate
 		.and_then(|category| data.resolve_category(category).cloned())
 }
 
-/// The loan's own transactions a new payment could be the other side of, when
-/// there is more than one and the draft doesn't say which.
-fn other_sides(data: &BudgetData, draft: &PaymentDraft) -> Result<Option<OtherSide>, CoreError> {
+/// The loan's own transactions a new payment could be the other side of.
+fn other_sides(data: &BudgetData, draft: &PaymentDraft) -> Result<Joins, CoreError> {
 	if replaces(data, draft).is_some() {
-		return Ok(None);
+		return Ok(Joins::default());
 	}
-	let joins = veritas_rules::join_loan(
+	Ok(veritas_rules::join_loan(
 		data,
 		&draft.loan,
 		draft.date,
 		draft.parts.principal()?,
 		&draft.sides,
-	);
-	Ok(joins.asks.into_iter().next())
+	))
 }
 
 /// The payment the draft replaces.

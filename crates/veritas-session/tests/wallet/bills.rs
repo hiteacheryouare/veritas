@@ -13,7 +13,7 @@ use veritas_rules::{
 use veritas_session::wallet::{CardEnvelope, Load};
 use veritas_session::{bills, transactions};
 
-use crate::books::{Books, CHK, GIFT, cat, cents, day, household};
+use crate::books::{Books, CHK, GIFT, cat, cents, day, draft, household, txn};
 use crate::gift_examples::{bank_file, dining_rule};
 use veritas_providers::RowAction;
 use veritas_session::bill_offers::TowardBill;
@@ -385,6 +385,107 @@ fn a_loan_payment_from_a_card_never_budgets_its_principal_twice() {
 		assert_eq!(books.to_budget(MARCH), to_budget - funded);
 		books.check_undo(&before);
 	}
+}
+
+/// The budget cells, the set-asides and how each row reads, without the ids a
+/// new row is given each time it's planned.
+fn what_a_person_sees(
+	data: &veritas_domain::BudgetData,
+	classification: &veritas_reports::Classification,
+) -> [Vec<String>; 3] {
+	let cells = data.budget_cells.values().map(|cell| format!("{cell:?}"));
+	let moves = data
+		.card_moves
+		.values()
+		.map(|record| format!("{:?} {:?}", record.other, record.amount));
+	let rows = classification
+		.rows()
+		.iter()
+		.map(|row| format!("{} {:?} {:?}", row.date, row.kind(), row.amount));
+	let mut seen = [cells.collect(), moves.collect(), rows.collect::<Vec<_>>()];
+	seen.iter_mut().for_each(|part| part.sort());
+	seen
+}
+
+/// LN-5.10 divides the row after it's typed, and GC-2 runs on what that leaves.
+#[test]
+fn a_loan_row_its_rule_links_moves_each_lines_own_budget() {
+	let mut books = with_card(CardKind::Gift, GIFT);
+	with_loan(&mut books);
+	let account = books.acct("g");
+	let bill = Bill {
+		payee: Some(books.to("loan")),
+		category: Some(cat("taxes")),
+		..club(&account, 1_000, repeating("2027-03-01", Frequency::Weekly))
+	};
+	books.bill("loan", "2027-03-01", bill, &[]);
+	let mut request = books.request("loan", 1_000, "2027-03-01", ThatsAll);
+	let id = ScheduleId::new("loan");
+	let mut lines = bills::preview_pay(books.data(), &id, &request, day(TODAY))
+		.unwrap()
+		.lines;
+	for line in lines.iter_mut().filter(|line| line.part.is_some()) {
+		line.category = Some(cat("bank-fees"));
+	}
+	request.lines = Some(lines);
+	books.write(move |data| bills::pay_bill(data, &id, &request, false, day(TODAY), 1_000.0));
+
+	let before = books.data().clone();
+	let (card, gift) = (books.balance("g"), books.available(MARCH, GIFT));
+	let budgeted = |books: &Books| {
+		[GIFT, "taxes", "bank-fees"].map(|envelope| books.budgeted(MARCH, envelope))
+	};
+	let was = budgeted(&books);
+	let mut typed = draft(&account, "2027-03-15", -1_000, Some("taxes"));
+	typed.id = Some(txn("typed"));
+	typed.payee = Some(books.to("loan"));
+	let entry = move |data: &veritas_domain::BudgetData| {
+		let book = veritas_rules::RuleBook::new(data);
+		Ok(transactions::add(data, &typed, &book, 2_000.0)?.rows)
+	};
+	let (_, previewed) = books
+		.session
+		.on_a_copy(&entry, day(TODAY), |data, _, classification| {
+			Ok(what_a_person_sees(data, classification))
+		})
+		.unwrap();
+	books.write(entry);
+	let saved = books
+		.session
+		.with_classification(|data, classification| Ok(what_a_person_sees(data, classification)))
+		.unwrap();
+	assert_eq!(previewed.unwrap(), saved, "the preview is what gets saved");
+
+	let paid = transactions::children(books.data(), &txn("typed"));
+	let parts: Vec<(&str, i64)> = paid
+		.iter()
+		.map(|line| {
+			(
+				line.category.as_ref().unwrap().as_str(),
+				-line.amount.minor(),
+			)
+		})
+		.collect();
+	let [("bank-fees", interest), ("taxes", principal)] = parts[..] else {
+		panic!("divided: {parts:?}");
+	};
+	assert!(interest > 0 && principal > 0 && interest + principal == 1_000);
+	assert!(
+		books.recorded_once(&txn("typed")),
+		"one record for each line"
+	);
+	assert_eq!(
+		budgeted(&books),
+		[was[0] - 1_000, was[1] + principal, was[2] + interest]
+	);
+	assert_eq!(books.balance("g"), card - 1_000);
+	assert_eq!(books.available(MARCH, GIFT), gift - 1_000);
+	books.check_undo(&before);
+
+	books.delete("typed");
+	assert_eq!(books.balance("g"), card);
+	assert_eq!(books.available(MARCH, GIFT), gift);
+	assert_eq!(budgeted(&books), was, "every envelope is as it was");
 }
 
 #[test]

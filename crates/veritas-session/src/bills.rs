@@ -600,6 +600,8 @@ pub struct PayBillPreview {
 	/// The loans with more than one transaction this could be. Mark Paid needs
 	/// an answer for each in `PayRequest::sides`.
 	pub asks: Vec<OtherSide>,
+	/// The ones the request already answers.
+	pub answered: Vec<OtherSide>,
 }
 
 pub fn preview_pay(
@@ -625,6 +627,7 @@ pub fn preview_pay(
 		funding: crate::loans::fund_lines(data, request.date, &preview.lines, &set_aside)?.0,
 		lines: preview.lines,
 		asks: preview.asks,
+		answered: preview.answered,
 	})
 }
 
@@ -715,7 +718,7 @@ struct Watched {
 /// What a command may change on the bills its rows pay, or whose dates it
 /// edits.
 #[derive(Default)]
-pub(crate) struct Watch {
+struct Watch {
 	dates: Vec<Watched>,
 	/// Each bill, with its edited payments.
 	bills: BTreeMap<ScheduleId, BTreeSet<TransactionId>>,
@@ -725,7 +728,7 @@ pub(crate) struct Watch {
 
 /// The bills to look at again once `rows` are in. Deleting an account or a
 /// bill changes nothing about them.
-pub(crate) fn watch(data: &BudgetData, rows: &[Row]) -> Watch {
+fn watch(data: &BudgetData, rows: &[Row]) -> Watch {
 	let mut watch = Watch {
 		gained: crate::linked_rows::gained(data, rows),
 		..Watch::default()
@@ -784,10 +787,28 @@ pub(crate) fn watch(data: &BudgetData, rows: &[Row]) -> Watch {
 	watch
 }
 
-/// The rows that keep the watched bills right: a record for each date taken
-/// from paid in full to below it, or whose last payment went, what keeps
-/// Actual from posting a paid date again, and what each newly linked row pays.
-pub(crate) fn followed(
+/// Adds to a command's `rows` what keeps its bills right: a record for each
+/// date taken from paid in full to below it, or whose last payment went, what
+/// keeps Actual from posting a paid date again, and what each newly linked row
+/// pays. A linked loan payment is split here, so what reads a command's rows
+/// as they end up comes after this (GC-2.5).
+pub(crate) fn add_followed(
+	data: &BudgetData,
+	rows: &mut Vec<Row>,
+	today: Option<CivilDate>,
+) -> Result<(), CoreError> {
+	let watched = watch(data, rows);
+	if !watched.bills.is_empty() || !watched.gained.is_empty() {
+		rows.extend(followed(
+			&crate::writes::applied(data, rows),
+			&watched,
+			today,
+		)?);
+	}
+	Ok(())
+}
+
+fn followed(
 	data: &BudgetData,
 	watch: &Watch,
 	today: Option<CivilDate>,

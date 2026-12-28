@@ -179,7 +179,7 @@ public final class BillPayModel {
 	private func payment(lines: [BillPaymentLine]?) -> BillPayment {
 		BillPayment(
 			billId: card.billId, occurrence: card.date, showed: card.dateLeft, amount: total, date: CivilDate.text(date),
-			rest: rest, lines: lines, sides: sides.sides(for: preview?.asks ?? []), budgetPrincipal: budgetsPrincipal
+			rest: rest, lines: lines, sides: sides.all, budgetPrincipal: budgetsPrincipal
 		)
 	}
 

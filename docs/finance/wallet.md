@@ -178,6 +178,7 @@ Money on one store's card can't pay the rent. Left in To Budget, it could be ass
   - **An opening balance paired as a transfer** is a transfer, not income (CLS-4 row 2).
   - **`B`** is the sum of the card's other live rows, of any date, leaving out this command's rows not yet run. **Available** is read with this row and the ones already run in the books, and the budget cells as they left them, so one command gives what its rows would give entered one at a time.
 - **GC-2.5** The rule runs wherever Veritas first gives a card row an envelope: entry, quick entry, categorize, a rule (as the row arrives or applied to existing rows), import commit, bill posting, an approved suggestion. It lives in one place in the core.
+  - **It runs last, on the rows as the command leaves them.** When a command splits a row after it is written, as a bill's rule link does for a loan (loans.md LN-5.10), the card sees the split lines and never the whole row: each line has its own envelope and its own record (GC-2.6), lines run in order (GC-2.4), and deleting the payment takes each back. Every preview runs on the same rows as the save (GC-X46).
   - A batch is applied one row at a time in date order (ties: file order, or the order the rows were entered), each row seeing what the earlier ones left.
   - A row with no envelope moves nothing until it gets one. An import matched to a row already entered moves nothing again, unless it changes the amount or date (an edit, GC-2.6).
   - **First** means the row is on a card and filed, or a transfer, and was not before. A new row, and a row moved onto a card from an ordinary account (envelope already set or not), are first. A transfer or starting balance already on a card is already placed.
@@ -400,6 +401,7 @@ Expected at March 31:
 | GC-X43 Income split into a refund and income | Card -200, income 1000 (`owed` 200, moved 800) becomes a refund of 150 in Dining and 850 income | Refund `owed` 150, moves 0. Income `owed` 50, moves 800 |
 | GC-X44 Opening balance made a transfer | A opens with 5000 in Gift cards. B holds 8000 and has no envelope. A's opening row becomes a transfer from B | A 5000, B 3000. Gift cards 5000, not 10000. Deleting the transfer: Gift cards 0 |
 | GC-X45 The same, in one envelope | A opens with 5000 and B with 8000, both in Gift cards. B buys 5000 in Dining. Make transfer pairs that row with A's opening row | A 5000, B 3000. Gift cards 8000, not 13000. Dining is unchanged, because its row and the budget that followed it both leave |
+| GC-X46 A loan payment split after it is written | Card J 10000, Gift cards 10000. Two dates of a loan bill waiting. A typed 4000 from J, filed in Loan principal, is linked by the bill's rule and split into 2949 interest and 1051 principal | J 6000, Gift cards 6000. Two set-asides, 2949 to Loan interest and 1051 to Loan principal, each on its own line, none on the parent. The preview shows the same two. Deleting the payment: J 10000, Gift cards 10000, both loan envelopes as before |
 
 ### Transit, April 2027
 

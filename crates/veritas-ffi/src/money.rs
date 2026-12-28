@@ -189,7 +189,8 @@ pub struct LoanPaymentPreview {
 	/// v84: what a gift or transit card's envelope already gives the principal
 	/// is taken off both.
 	pub principal_funding_asked: i64,
-	/// v84.
+	/// v84. More than one of the loan's own transactions could be this
+	/// payment, whether or not the draft says which.
 	pub asks: Option<LoanSideQuestion>,
 }
 
@@ -581,7 +582,8 @@ impl Session {
 		self.core.call(|session| {
 			let data = session.data()?;
 			let preview = loans::payment_preview(data, &core_draft(&payment)?, session.today())?;
-			let asks = side_questions(data, preview.asks.as_slice(), |id| entered_side(data, id));
+			let asked = preview.asks.or(preview.answered);
+			let asks = side_questions(data, asked.as_slice(), |id| entered_side(data, id));
 			Ok(LoanPaymentPreview {
 				principal: preview.principal.minor(),
 				outstanding: preview.outstanding.minor(),

@@ -1948,6 +1948,8 @@ pub struct PayPreview {
 	pub lines: Vec<PaidLine>,
 	/// The loans with more than one transaction this could be.
 	pub asks: Vec<OtherSide>,
+	/// The ones the request already answers.
+	pub answered: Vec<OtherSide>,
 }
 
 pub fn pay_preview(
@@ -1965,6 +1967,7 @@ pub fn pay_preview(
 		payment,
 		lines,
 		asks: joins.asks,
+		answered: joins.answered,
 	})
 }
 

@@ -17,7 +17,7 @@ use veritas_providers::{
 	DuplicateKind, ImportPlan, Loss, LossKind, PlanContent, ProviderId, Review, ReviewContext,
 	ReviewRow, RowAction, RowStatus, StagedTransactions, normalize_payee, review,
 };
-use veritas_rules::RuleBook;
+use veritas_rules::{LinkedRows, RuleBook};
 
 use crate::bill_offers::{self, BillOffer};
 use crate::bus::Command;
@@ -1238,37 +1238,62 @@ fn out_first<'a>(a: &'a Transaction, b: &'a Transaction) -> (&'a Transaction, &'
 	if a.amount.minor() < 0 { (a, b) } else { (b, a) }
 }
 
-/// What linking will change about categories, and nothing it will not (CSV-10.4).
-fn link_message(data: &BudgetData, first: &Transaction, second: &Transaction) -> Option<String> {
+/// What linking will change about envelopes, and nothing it will not (CSV-10.4).
+fn link_message(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	first: &Transaction,
+	second: &Transaction,
+	today: CivilDate,
+) -> Result<Option<String>, CoreError> {
 	let account_of = |row: &Transaction| data.accounts.get(&row.account);
 	let off = |row: &Transaction| account_of(row).is_some_and(|account| account.off_budget);
 	let name_of = |row: &Transaction| {
 		account_of(row).map_or("on-budget account", |account| account.name.as_str())
 	};
-	match (off(first), off(second)) {
+	Ok(match (off(first), off(second)) {
 		(true, true) => None,
 		(false, false) => match (first.category.is_some(), second.category.is_some()) {
-			(true, true) => Some("Linking clears the category on both rows.".to_owned()),
+			(true, true) => Some("Linking clears the envelope on both rows.".to_owned()),
 			(true, false) => Some(format!(
-				"Linking clears the category on the {} row.",
+				"Linking clears the envelope on the {} row.",
 				name_of(first)
 			)),
 			(false, true) => Some(format!(
-				"Linking clears the category on the {} row.",
+				"Linking clears the envelope on the {} row.",
 				name_of(second)
 			)),
 			(false, false) => None,
 		},
 		(first_off, _) => {
 			let on_budget = if first_off { second } else { first };
-			on_budget.category.is_some().then(|| {
-				format!(
-					"Linking keeps the category on the {} row.",
-					name_of(on_budget)
-				)
-			})
+			let account = name_of(on_budget);
+			let filed = on_budget
+				.category
+				.as_ref()
+				.and_then(|id| data.resolve_category(id));
+			let filed_after =
+				crate::make_transfer::question_about(data, linked, first, second, today)?
+					.map_or_else(|| filed.cloned(), |question| question.category);
+			let envelope = |id: &CategoryId| data.categories.get(id).map(|found| &found.name);
+			match (
+				filed.and_then(envelope),
+				filed_after.as_ref().and_then(envelope),
+			) {
+				(None, None) => None,
+				(Some(_), Some(_)) if filed == filed_after.as_ref() => {
+					Some(format!("Linking keeps the envelope on the {account} row."))
+				}
+				(Some(old), Some(new)) => Some(format!(
+					"Linking moves the {account} row out of {old} and into {new}."
+				)),
+				(Some(old), None) => Some(format!(
+					"Linking moves the {account} row out of {old} and leaves it Uncategorized."
+				)),
+				(None, Some(new)) => Some(format!("Linking puts the {account} row in {new}.")),
+			}
 		}
-	}
+	})
 }
 
 /// Rows of this import that are each other's only partner, by structure and
@@ -1278,7 +1303,8 @@ pub fn transfer_pairs(
 	data: &BudgetData,
 	batch: &str,
 	marked: &BTreeSet<MarkKey>,
-) -> Vec<TransferPair> {
+	today: CivilDate,
+) -> Result<Vec<TransferPair>, CoreError> {
 	let rows = batch_rows(data, batch);
 	let is_marked = |row: &Transaction| {
 		let payee = row
@@ -1288,7 +1314,7 @@ pub fn transfer_pairs(
 			.map_or("", |payee| payee.name.as_str());
 		marked.contains(&(row.date, row.amount.minor(), normalize_payee(payee)))
 	};
-	pairs_among(data, &rows, &is_marked)
+	pairs_among(data, &rows, &is_marked, today)
 }
 
 /// `transfer_pairs` over any set of rows, with `is_marked` saying which rows carry a transfer marker.
@@ -1296,7 +1322,8 @@ pub(crate) fn pairs_among(
 	data: &BudgetData,
 	rows: &[&Transaction],
 	is_marked: &dyn Fn(&Transaction) -> bool,
-) -> Vec<TransferPair> {
+	today: CivilDate,
+) -> Result<Vec<TransferPair>, CoreError> {
 	let partner = lone_partners(rows);
 	let mut found: Vec<(&Transaction, &Transaction)> = Vec::new();
 	for (at, other) in partner.iter().enumerate() {
@@ -1316,13 +1343,16 @@ pub(crate) fn pairs_among(
 		};
 		key(a).cmp(&key(b))
 	});
+	let linked = LinkedRows::new(data);
 	found
 		.into_iter()
-		.map(|(first, second)| TransferPair {
-			first: first.id.clone(),
-			second: second.id.clone(),
-			marked: is_marked(first) && is_marked(second),
-			message: link_message(data, first, second),
+		.map(|(first, second)| {
+			Ok(TransferPair {
+				first: first.id.clone(),
+				second: second.id.clone(),
+				marked: is_marked(first) && is_marked(second),
+				message: link_message(data, &linked, first, second, today)?,
+			})
 		})
 		.collect()
 }

@@ -23,12 +23,14 @@ use veritas_providers::csv_import::{
 use veritas_providers::{DecimalMark, RowAction};
 use veritas_reports::{Period, classify, net_profit};
 use veritas_session::csv_import::{
-	AccountChoice, CategoryChoice, CsvImport, GroupChoice, Prepared, Spec, Summary, delete_mapping,
-	discard_unreadable_mappings, marked_rows, prepare, readable_saved_mappings, save_mapping,
-	saved_mappings, saved_mappings_unreadable, summary, transfer_pairs,
+	AccountChoice, CategoryChoice, CsvImport, GroupChoice, MarkKey, Prepared, Spec, Summary,
+	TransferPair, delete_mapping, discard_unreadable_mappings, marked_rows, prepare,
+	readable_saved_mappings, save_mapping, saved_mappings, saved_mappings_unreadable, summary,
+	transfer_pairs,
 };
 use veritas_session::import::{Choice, Source, TransactionImport};
-use veritas_session::make_transfer::make_transfers;
+use veritas_session::kinds::set_kind;
+use veritas_session::make_transfer::{make_transfer, make_transfers};
 use veritas_session::{PlannedRows, Session, SessionOptions, UndoName};
 
 type Live = Session<Store>;
@@ -321,6 +323,10 @@ fn income_total(data: &BudgetData, month: &str) -> i64 {
 	.income
 	.total
 	.minor()
+}
+
+fn pairs_of(data: &BudgetData, batch: &str, marked: &BTreeSet<MarkKey>) -> Vec<TransferPair> {
+	transfer_pairs(data, batch, marked, today()).unwrap()
 }
 
 const FILE_A: &str = "Date,Payee,Amount\n2026-01-30,Coffee Co,-4.50\n2026-01-31,COFFEE CO,-4.50\n2026-01-31,Market,-12.00\n";
@@ -1412,7 +1418,7 @@ fn csv_9_7_the_ynab_transfers_come_in_unlinked_and_the_pair_step_offers_them() {
 			)
 		})
 		.unwrap();
-	let pairs = transfer_pairs(world.data(), "ynab", &marked_rows(&analysis));
+	let pairs = pairs_of(world.data(), "ynab", &marked_rows(&analysis));
 	assert_eq!(pairs.len(), 1, "CSV-10.2: by structure, once");
 	assert!(
 		pairs[0].marked,
@@ -1462,7 +1468,7 @@ fn csv_e11_a_card_payment_across_a_month_end_is_offered_as_a_pair_and_linking_ze
 		marked_rows(&analysis)
 	};
 	assert_eq!(marked.len(), 2);
-	let pairs = transfer_pairs(world.data(), "copilot", &marked);
+	let pairs = pairs_of(world.data(), "copilot", &marked);
 	assert_eq!(pairs.len(), 1);
 	assert!(pairs[0].marked);
 	assert_eq!(pairs[0].message, None, "neither row has a category");
@@ -1493,7 +1499,7 @@ fn csv_e11_a_card_payment_across_a_month_end_is_offered_as_a_pair_and_linking_ze
 	assert_eq!(month_totals(world.data(), "2026-10"), (0, 0));
 	assert_eq!(month_totals(world.data(), "2026-11").0, 3_000);
 	assert!(
-		transfer_pairs(world.data(), "copilot", &marked).is_empty(),
+		pairs_of(world.data(), "copilot", &marked).is_empty(),
 		"a linked pair is no longer offered"
 	);
 }
@@ -1544,7 +1550,7 @@ fn csv_10_pairs_are_by_structure_only_and_a_row_with_two_partners_is_in_none() {
 	]);
 	let spec = two_account_spec(&world, "CHK", "SAV");
 	world.import(&file, &spec, "pairs").unwrap();
-	let pairs = transfer_pairs(world.data(), "pairs", &BTreeSet::new());
+	let pairs = pairs_of(world.data(), "pairs", &BTreeSet::new());
 	assert_eq!(
 		pairs.len(),
 		1,
@@ -1556,7 +1562,7 @@ fn csv_10_pairs_are_by_structure_only_and_a_row_with_two_partners_is_in_none() {
 		.map(|id| world.data().transactions[id].amount.minor().abs())
 		.collect();
 	assert_eq!(amounts, BTreeSet::from([10_000]));
-	assert!(transfer_pairs(world.data(), "another batch", &BTreeSet::new()).is_empty());
+	assert!(pairs_of(world.data(), "another batch", &BTreeSet::new()).is_empty());
 }
 
 #[test]
@@ -1581,7 +1587,7 @@ fn csv_10_pairs_the_file_marked_come_first_and_the_marker_never_makes_a_pair() {
 	]
 	.into_iter()
 	.collect();
-	let pairs = transfer_pairs(world.data(), "pairs", &marked);
+	let pairs = pairs_of(world.data(), "pairs", &marked);
 	assert_eq!(pairs.len(), 2, "a marked row with no partner is not a pair");
 	let first = world.data().transactions[&pairs[0].first]
 		.amount
@@ -1608,7 +1614,7 @@ fn csv_10_linking_all_ticked_pairs_is_one_undo_step_or_nothing() {
 	]);
 	let spec = two_account_spec(&world, "CHK", "SAV");
 	world.import(&file, &spec, "pairs").unwrap();
-	let pairs = transfer_pairs(world.data(), "pairs", &BTreeSet::new());
+	let pairs = pairs_of(world.data(), "pairs", &BTreeSet::new());
 	assert_eq!(pairs.len(), 2);
 	let ids: Vec<[TransactionId; 2]> = pairs
 		.iter()
@@ -1651,7 +1657,7 @@ fn an_on_budget_and_an_off_budget_pair_says_which_row_keeps_its_category() {
 	]);
 	let spec = two_account_spec(&world, "CHK", "Brokerage");
 	world.import(&file, &spec, "mixed").unwrap();
-	let pairs = transfer_pairs(world.data(), "mixed", &BTreeSet::new());
+	let pairs = pairs_of(world.data(), "mixed", &BTreeSet::new());
 	assert_eq!(pairs[0].message, None, "CHK has no category to keep");
 }
 
@@ -2035,7 +2041,7 @@ fn pair_message(
 	let (file, mut spec) = categorized_two_accounts(&world, &rows);
 	spec.categories = vec![("Dining".to_owned(), CategoryChoice::Existing(dining))];
 	world.import(&file, &spec, "pair").unwrap();
-	let pairs = transfer_pairs(world.data(), "pair", &BTreeSet::new());
+	let pairs = pairs_of(world.data(), "pair", &BTreeSet::new());
 	assert_eq!(pairs.len(), 1);
 	pairs[0].message.clone()
 }
@@ -2049,11 +2055,11 @@ fn the_link_message_says_only_what_the_click_changes() {
 	let on_on = [("CHK", Checking), ("CHK2", Checking)];
 	assert_eq!(
 		pair_message(&on_on, [out("CHK"), into("CHK2", "Dining")]).as_deref(),
-		Some("Linking clears the category on both rows.")
+		Some("Linking clears the envelope on both rows.")
 	);
 	assert_eq!(
 		pair_message(&on_on, [out("CHK"), into("CHK2", "")]).as_deref(),
-		Some("Linking clears the category on the CHK row.")
+		Some("Linking clears the envelope on the CHK row.")
 	);
 	assert_eq!(
 		pair_message(
@@ -2064,7 +2070,7 @@ fn the_link_message_says_only_what_the_click_changes() {
 			]
 		)
 		.as_deref(),
-		Some("Linking clears the category on the CHK2 row.")
+		Some("Linking clears the envelope on the CHK2 row.")
 	);
 	assert_eq!(
 		pair_message(
@@ -2077,7 +2083,7 @@ fn the_link_message_says_only_what_the_click_changes() {
 	let mixed = [("CHK", Checking), ("Brokerage", Investment)];
 	assert_eq!(
 		pair_message(&mixed, [out("CHK"), into("Brokerage", "Dining")]).as_deref(),
-		Some("Linking keeps the category on the CHK row.")
+		Some("Linking keeps the envelope on the CHK row.")
 	);
 	assert_eq!(
 		pair_message(
@@ -2095,6 +2101,122 @@ fn the_link_message_says_only_what_the_click_changes() {
 		pair_message(&off_off, [out("Brokerage"), into("Pension", "Dining")]),
 		None
 	);
+}
+
+/// The message for a deposit into CHK, after checking it against the envelope
+/// the link then leaves the row in (LN-17).
+fn deposit_message(
+	from: NewAccountKind,
+	filed: Option<&str>,
+	kinds: &[(&str, CategoryKind)],
+) -> Option<String> {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking), ("Other Side", from)]);
+	let group = world.group("Pairs");
+	for name in ["Dining", "Payoff", "Payoff Two", "Rainy Day"] {
+		world.category(&group, name);
+	}
+	let income = world
+		.data()
+		.category_groups
+		.values()
+		.find(|group| group.is_income && !group.tombstone)
+		.unwrap()
+		.id
+		.clone();
+	world.category(&income, "Payday");
+	let seeded: Vec<CategoryId> = world
+		.data()
+		.categories
+		.values()
+		.filter(|category| {
+			let kind = world.data().category_kind(&category.id);
+			matches!(kind, CategoryKind::DebtPrincipal | CategoryKind::Savings)
+		})
+		.map(|category| category.id.clone())
+		.collect();
+	for id in seeded {
+		let rows = set_kind(world.data(), &id, CategoryKind::Expense).unwrap();
+		world.write(rows);
+	}
+	for (name, kind) in kinds {
+		let rows = set_kind(world.data(), &world.named_category(name), *kind).unwrap();
+		world.write(rows);
+	}
+	let (file, mut spec) = categorized_two_accounts(
+		&world,
+		&[
+			("2026-10-31", "Out", "-300.00", "", "Other Side"),
+			(
+				"2026-11-02",
+				"In",
+				"300.00",
+				filed.unwrap_or_default(),
+				"CHK",
+			),
+		],
+	);
+	spec.categories = filed
+		.map(|name| {
+			let choice = CategoryChoice::Existing(world.named_category(name));
+			(name.to_owned(), choice)
+		})
+		.into_iter()
+		.collect();
+	world.import(&file, &spec, "pair").unwrap();
+	let pairs = pairs_of(world.data(), "pair", &BTreeSet::new());
+	let [pair] = &pairs[..] else {
+		panic!("one pair: {pairs:?}");
+	};
+	let message = pair.message.clone();
+
+	let ids = [pair.first.clone(), pair.second.clone()];
+	let rows = make_transfer(world.data(), &ids, None, today()).unwrap();
+	world.write(rows);
+	let after = world.data().transactions[&pair.second]
+		.category
+		.as_ref()
+		.map(|id| world.data().categories[id].name.clone());
+	let promised = match (filed, &after) {
+		(None, None) => None,
+		(Some(old), Some(new)) if old == new => {
+			Some("Linking keeps the envelope on the CHK row.".to_owned())
+		}
+		(Some(old), Some(new)) => Some(format!(
+			"Linking moves the CHK row out of {old} and into {new}."
+		)),
+		(Some(old), None) => Some(format!(
+			"Linking moves the CHK row out of {old} and leaves it Uncategorized."
+		)),
+		(None, Some(new)) => Some(format!("Linking puts the CHK row in {new}.")),
+	};
+	assert_eq!(message, promised, "what linking then does");
+	message
+}
+
+#[test]
+fn the_link_message_says_where_money_coming_into_the_budget_goes() {
+	use CategoryKind::{DebtPrincipal, Savings};
+	use NewAccountKind::{Investment, PersonalLoan, Property};
+	let one = [("Payoff", DebtPrincipal), ("Rainy Day", Savings)];
+	let two = [("Payoff", DebtPrincipal), ("Payoff Two", DebtPrincipal)];
+	let says = |from, filed, kinds: &[_]| deposit_message(from, filed, kinds).unwrap_or_default();
+
+	let to_debt = "Linking moves the CHK row out of Payday and into Payoff.";
+	let to_savings = "Linking moves the CHK row out of Payday and into Rainy Day.";
+	let to_none = "Linking moves the CHK row out of Payday and leaves it Uncategorized.";
+	let keeps = "Linking keeps the envelope on the CHK row.";
+	assert_eq!(says(PersonalLoan, Some("Payday"), &one), to_debt);
+	assert_eq!(says(PersonalLoan, Some("Payday"), &two), to_none);
+	assert_eq!(says(Property, Some("Payday"), &one), to_savings);
+	assert_eq!(says(Property, Some("Payday"), &two), to_none);
+	assert_eq!(says(PersonalLoan, Some("Dining"), &one), keeps);
+	assert_eq!(says(Investment, Some("Payday"), &one), keeps);
+	assert_eq!(
+		says(PersonalLoan, None, &one),
+		"Linking puts the CHK row in Payoff."
+	);
+	assert_eq!(says(PersonalLoan, None, &two), "");
+	assert_eq!(says(Investment, None, &one), "");
 }
 
 #[test]
@@ -2116,7 +2238,7 @@ fn a_pair_lists_the_row_that_left_first_whichever_id_sorts_first() {
 		};
 		let spec = two_account_spec(&world, "CHK", "SAV");
 		world.import(&file, &spec, "direction").unwrap();
-		let pairs = transfer_pairs(world.data(), "direction", &BTreeSet::new());
+		let pairs = pairs_of(world.data(), "direction", &BTreeSet::new());
 		assert_eq!(pairs.len(), 1);
 		let amount = |id: &TransactionId| world.data().transactions[id].amount.minor();
 		assert_eq!(
@@ -2134,7 +2256,7 @@ fn a_pair_lists_the_row_that_left_first_whichever_id_sorts_first() {
 }
 
 fn link_all(world: &mut World, batch: &str) {
-	let pairs = transfer_pairs(world.data(), batch, &BTreeSet::new());
+	let pairs = pairs_of(world.data(), batch, &BTreeSet::new());
 	let ids: Vec<[TransactionId; 2]> = pairs
 		.iter()
 		.map(|pair| [pair.first.clone(), pair.second.clone()])

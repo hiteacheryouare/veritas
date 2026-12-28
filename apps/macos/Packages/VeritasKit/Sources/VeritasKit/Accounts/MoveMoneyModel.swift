@@ -142,6 +142,7 @@ public final class MoveMoneyModel: Identifiable {
 		if canPlan { await purpose.load(envelopes: envelopes) }
 		hasLoaded = true
 		await startFromLoan()
+		if !isNew { await refreshPreview() }
 	}
 
 	/// One that's gone leaves a transfer with a single side. One that couldn't be read says nothing.
@@ -174,6 +175,8 @@ public final class MoveMoneyModel: Identifiable {
 	/// The core's figures for what's typed. The view calls this whenever `previewKey` changes.
 	/// A read a later one has overtaken changes nothing, and one that failed leaves no answer behind.
 	public func refreshPreview() async {
+		// What a saved transfer opens on comes from its other side, which `load()` reads and then asks about.
+		guard isNew || hasLoaded else { return }
 		guard canPlan, let toID, toID != fromID else {
 			preview = nil
 			loan = nil
@@ -227,7 +230,7 @@ public final class MoveMoneyModel: Identifiable {
 			id: newID, fromAccountId: from, loanAccountId: loanID, date: TransactionEditorModel.civilDate(date), total: total,
 			interest: interest, escrow: escrow, fees: fees, principalCategoryId: principalCategoryID ?? "", interestCategoryId: interestCategoryID ?? "",
 			escrowCategoryId: escrowCategoryID, feesCategoryId: feesCategoryID, notes: notes, cleared: false,
-			sides: loanSides.sides(for: loan?.asks.map { [$0] } ?? [])
+			sides: loanSides.all
 		)
 	}
 

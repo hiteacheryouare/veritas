@@ -26,6 +26,17 @@ public struct LoanSideAnswers: Hashable, Sendable {
 		questions.allSatisfy { self[$0] != nil }
 	}
 
+	/// Every answer given so far. The core uses an answer only while it still fits, so none is left out
+	/// because the last read, already answered, asked nothing.
+	public var all: [LoanSide] {
+		picks.sorted { $0.key < $1.key }.map { loan, pick in
+			switch pick {
+			case .existing(let id): LoanSide(loanAccountId: loan, transactionId: id)
+			case .addNew: LoanSide(loanAccountId: loan, transactionId: nil)
+			}
+		}
+	}
+
 	public func sides(for questions: [LoanSideQuestion]) -> [LoanSide] {
 		questions.compactMap { question in
 			switch self[question] {

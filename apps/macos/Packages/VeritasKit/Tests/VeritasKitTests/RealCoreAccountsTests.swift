@@ -411,6 +411,70 @@ struct RealCoreAccountsTests {
 		}
 	}
 
+	/// The sheet loads and asks at the same time, and the envelope is on the budget's side whichever register it opened from.
+	@Test(arguments: [true, false]) func editingBorrowedMoneyOpensOnItsEnvelope(_ fromTheLoan: Bool) async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			_ = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			let payee = try #require(await workspace.report { try await $0.payees() }?.first { $0.transferAccountId == Self.carLoan })
+			#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
+				id: "borrowed", accountId: Self.checking, date: WorkspaceModel.today(), amount: 52_345, payeeId: payee.id, payeeName: nil,
+				categoryId: AllFeatures.household, notes: nil, cleared: false, splits: []
+			))))
+			let deposit = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == "borrowed" })
+			let lent = try #require(try await Self.allRows(workspace, .account(accountId: Self.carLoan)).first { $0.id == deposit.counterpartId })
+
+			let edit = MoveMoneyModel(workspace: workspace, fromID: fromTheLoan ? Self.carLoan : Self.checking, editing: fromTheLoan ? lent : deposit)
+			await edit.refreshPreview()
+			#expect(edit.preview == nil && edit.purpose.question == nil && !edit.canSave, "nothing is asked until the other side is here")
+			async let loading: Void = edit.load()
+			async let asking: Void = edit.refreshPreview()
+			_ = await (loading, asking)
+			#expect(edit.asksPurpose && edit.purpose.answer == .other)
+			#expect(edit.purpose.categoryID == AllFeatures.household, "it opens on the envelope it has")
+			#expect(edit.canSave)
+			edit.notes = "Lender's check"
+			#expect(await edit.save())
+			let saved = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == "borrowed" })
+			#expect(saved.notes == "Lender's check" && saved.amount == 52_345 && saved.categoryId == AllFeatures.household)
+			#expect(saved.counterpartId == lent.id)
+		}
+	}
+
+	/// The core knows the answer once it's given, and saving still sends it (LN-5.8).
+	@Test func aLoanPaymentKeepsTheTransactionItWasSaidToBe() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let principal = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			for id in ["lender-a", "lender-b"] {
+				#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
+					id: id, accountId: Self.carLoan, date: WorkspaceModel.today(), amount: 31_750, payeeId: nil, payeeName: "Payment received",
+					categoryId: nil, notes: nil, cleared: false, splits: []
+				))))
+			}
+			let move = MoveMoneyModel(workspace: workspace, fromID: Self.carLoan)
+			await move.load()
+			move.typeAmount("380")
+			move.interest.type("62.50")
+			move.principalCategoryID = principal
+			move.interestCategoryID = Self.carLoanInterest
+			await move.refreshPreview()
+			let question = try #require(move.loan?.asks)
+			#expect(Set(question.choices.map(\.id)) == ["lender-a", "lender-b"] && !move.canSave)
+			move.loanSides[question] = .existing("lender-b")
+			await move.refreshPreview()
+			await move.refreshPreview()
+			let again = try #require(move.loan?.asks, "the answer can still be changed")
+			#expect(move.loanSides[again] == .existing("lender-b") && move.canSave)
+			#expect(await move.save(), "the first press saves it")
+
+			let rows = try await Self.allRows(workspace, .account(accountId: Self.carLoan))
+			#expect(rows.first { $0.id == "lender-b" }?.transferAccountId == Self.checking)
+			#expect(rows.first { $0.id == "lender-a" }?.transferAccountId == nil)
+			#expect(rows.filter { $0.amount == 31_750 }.count == 2, "it joins one, and adds none")
+		}
+	}
+
 	@Test func aLoanPaymentLeavesThePrincipalEnvelopesBudgetAlone() async throws {
 		// DEBT-6 A.6: funding the principal waits for the core's
 		// LoanPaymentDraft.fundPrincipal (#72), so the sheet doesn't offer it

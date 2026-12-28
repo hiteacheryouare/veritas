@@ -342,14 +342,17 @@ impl<S: Store> CommandBus<S> {
 	pub fn perform_rows_then(
 		&mut self,
 		undo: Undo,
-		rows: Vec<Row>,
+		mut rows: Vec<Row>,
 		follow: impl FnOnce(&BudgetData, &ChangeSet) -> Result<Vec<Row>, CoreError>,
 	) -> Result<ChangeSet, CoreError> {
+		self.ensure_writable()?;
+		crate::bills::add_followed(&self.data, &mut rows, self.today)?;
 		self.perform_with_secrets(undo, rows, Vec::new(), follow)
 	}
 
-	/// `perform_rows_then`, with a card's encrypted number and PIN written in
-	/// the same transaction and undo step.
+	/// `perform_rows_then` for rows that already hold what follows for their
+	/// bills, with a card's encrypted number and PIN written in the same
+	/// transaction and undo step.
 	pub(crate) fn perform_with_secrets(
 		&mut self,
 		undo: Undo,
@@ -366,15 +369,13 @@ impl<S: Store> CommandBus<S> {
 				veritas_rules::actual_loads(rule)?;
 			}
 		}
-		let (watched, today) = (crate::bills::watch(&self.data, &rows), self.today);
 		let commit = transact_then(
 			&mut self.data,
 			&mut self.store,
 			rows.into_iter().map(Intent::Put),
 			&secrets,
 			|data, changes| {
-				let mut follow_rows = crate::bills::followed(data, &watched, today)?;
-				follow_rows.extend(follow(data, &ChangeSet::of(changes))?);
+				let follow_rows = follow(data, &ChangeSet::of(changes))?;
 				Ok(follow_rows.into_iter().map(Intent::Put).collect())
 			},
 		)?;

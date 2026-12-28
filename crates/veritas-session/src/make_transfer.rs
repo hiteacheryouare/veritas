@@ -8,10 +8,11 @@ use veritas_domain::{
 	BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, Money, Row, SplitRole, Transaction,
 	TransactionId,
 };
+use veritas_rules::LinkedRows;
 
 use crate::categories::live_category;
 use crate::transactions::{alive, transfer_payee};
-use crate::transfers::{BORROWED, Filed, TransferQuestion, transfer_question};
+use crate::transfers::{BORROWED, Filed, TransferQuestion, question_among};
 
 fn invalid(text: &str) -> CoreError {
 	CoreError::Invalid(text.to_owned())
@@ -104,6 +105,17 @@ pub fn linking_question(
 	today: CivilDate,
 ) -> Result<Option<TransferQuestion>, CoreError> {
 	let (first, second) = valid(data, ids)?;
+	question_about(data, &LinkedRows::new(data), first, second, today)
+}
+
+/// `linking_question` for two rows that can be linked.
+pub(crate) fn question_about(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	first: &Transaction,
+	second: &Transaction,
+	today: CivilDate,
+) -> Result<Option<TransferQuestion>, CoreError> {
 	let (inside, outside) = if off_budget(data, first) {
 		(second, first)
 	} else {
@@ -116,7 +128,14 @@ pub fn linking_question(
 		category,
 		answered: false,
 	});
-	transfer_question(data, &outside.account, &inside.account, filed, today)
+	question_among(
+		data,
+		linked,
+		&outside.account,
+		&inside.account,
+		filed,
+		today,
+	)
 }
 
 /// Links the two rows. Between two on-budget accounts or two off-budget ones
