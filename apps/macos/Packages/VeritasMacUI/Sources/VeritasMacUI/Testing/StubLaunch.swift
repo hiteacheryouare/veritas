@@ -815,7 +815,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try troubles.read("accounts")
 		return accountStore.list()
 	}
-	var lastLoanPayment: String? { accountStore.txns.last { $0.account == "carloan" }?.id }
+	var lastLoanPayment: String? { accountStore.txns.filter { $0.account == "carloan" }.max { $0.date < $1.date }?.id }
 	private func owed(_ id: String) -> Int64 { max(0, -(accountStore.accounts.first { $0.id == id }?.total ?? 0)) }
 	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest {
 		try interestStore.account(accountID, owed: owed(accountID), isLoan: accountStore.isLoan(accountID))

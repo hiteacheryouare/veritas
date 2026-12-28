@@ -17,6 +17,7 @@ struct AccountNeedsYou: View {
 	/// Nothing is left to answer, so the keys go on to the table.
 	var finished: () -> Void = {}
 	@FocusState private var focused: String?
+	@State private var answersWidth: CGFloat = 0
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var words: InterestWords { model.words }
@@ -26,7 +27,7 @@ struct AccountNeedsYou: View {
 	var body: some View {
 		if model.hasFailed {
 			GroupedRows {
-				NeedsRow(title: InterestWords.failed(model.failure), line: "", identifier: "interest.failed") {
+				NeedsRow(title: InterestWords.failed(model.failure), line: "", identifier: "interest.failed", tile: .failed) {
 					Button(InterestWords.tryAgain) { Task { await model.load() } }
 						.accessibilityIdentifier("interest.tryAgain")
 				}
@@ -57,7 +58,7 @@ struct AccountNeedsYou: View {
 
 	@ViewBuilder private func rows(_ interest: AccountInterest) -> some View {
 		ForEach(interest.waiting) { entry in
-			InterestEntryRow(entry: entry, earlier: earlier(than: entry, in: interest), answers: answers, focus: $focused, addsItself: model.addsItself, answered: { hadKeys in
+			InterestEntryRow(entry: entry, earlier: earlier(than: entry, in: interest), answers: answers, focus: $focused, addsItself: model.addsItself, answersWidth: $answersWidth, answered: { hadKeys in
 				if hadKeys { moveOn() }
 			})
 		}
@@ -119,7 +120,7 @@ struct AccountNeedsYou: View {
 	}
 
 	private func wholePayment(_ whole: LoanWholePayment) -> some View {
-		NeedsRow(title: words.title(whole), line: words.line(whole), identifier: "interest.whole", problem: interestProblem) {
+		NeedsRow(title: words.title(whole), line: words.line(whole), identifier: "interest.whole", problem: interestProblem, endsInMenu: true) {
 			Button(InterestWords.splitPaymentMenu) { open(.split(whole)) }
 				.focused($focused, equals: "whole")
 				.disabled(!answers.canAnswer)

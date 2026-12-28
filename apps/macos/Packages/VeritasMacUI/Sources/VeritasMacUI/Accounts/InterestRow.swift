@@ -14,7 +14,7 @@ struct EstimateFigure: View {
 				.font(.text(.body))
 				.foregroundStyle(.textSecondary)
 			Text(text)
-				.font(.figures(.body, weight: .semibold))
+				.font(.figures(.heading, weight: .semibold))
 				.foregroundStyle(contrast == .increased ? Color.textPrimary : Color.textSecondary)
 		}
 		.fixedSize()
@@ -31,6 +31,11 @@ struct NeedsRow<Actions: View>: View {
 	var spoken: String?
 	var problem: String?
 	var insets = true
+	/// ⋯ has its own margin. A text button's label ends at the card's margin only when its padding runs past it.
+	var endsInMenu = false
+	/// The room its answers take, for the rows under it that have none.
+	var answersWidth: Binding<CGFloat>?
+	var hasAnswers = true
 	/// The answers VoiceOver offers on the row itself.
 	var spokenActions: AnyView?
 	@ViewBuilder let actions: Actions
@@ -66,11 +71,22 @@ struct NeedsRow<Actions: View>: View {
 				.controlSize(.small)
 				.fixedSize()
 				.reportsFrame("\(identifier).actions")
+				.onGeometryChange(for: CGFloat.self, of: \.size.width) { if hasAnswers { answersWidth?.wrappedValue = $0 } }
+				.frame(minWidth: hasAnswers ? nil : answersWidth?.wrappedValue)
+				.padding(.trailing, endsInMenu ? 0 : -Spacing.s2)
 		}
 		.padding(.horizontal, insets ? Spacing.s4 : 0)
 		.padding(.vertical, Spacing.s2)
 		.frame(minHeight: Size.row)
+		.fixedSize(horizontal: false, vertical: true)
 		.containerIdentifier(identifier)
+	}
+}
+
+extension AnyView {
+	/// A failed read's symbol, as LoadFailureView's card has it.
+	static var failed: AnyView {
+		AnyView(Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.tone(.danger, .ink)))
 	}
 }
 
@@ -92,6 +108,8 @@ struct InterestEntryRow: View {
 	var focus: FocusState<String?>.Binding?
 	/// Its account already adds interest by itself.
 	var addsItself = false
+	/// Shared by an account's rows, so their amounts line up.
+	var answersWidth: Binding<CGFloat>?
 	/// The strip's Cancel stands in place of ⋯.
 	var cancel: (() -> Void)?
 	/// Whether it was answered from the keyboard.
@@ -127,6 +145,7 @@ struct InterestEntryRow: View {
 		NeedsRow(
 			title: title, line: line, identifier: id, tile: tile, amount: answers.workspace.format.amount(entry.amount),
 			spoken: spoken, problem: isOldest && !isEditing ? answers.problems[entry.accountId] : nil, insets: cancel == nil,
+			endsInMenu: cancel == nil && endsInMenu, answersWidth: answersWidth, hasAnswers: isOldest,
 			spokenActions: isOldest && answers.canAnswer && entry.candidate == nil ? AnyView(spokenActions) : nil
 		) {
 			if isOldest {
@@ -156,17 +175,22 @@ struct InterestEntryRow: View {
 		if case .accounts(let tile, _, _, _) = place { tile } else { nil }
 	}
 
-	private var offersAlways: Bool {
-		guard isOldest, !entry.isLoan, !addsItself else { return false }
+	private var offersAlways: Bool { isOldest && couldAlways }
+
+	private var couldAlways: Bool {
+		guard !entry.isLoan, !addsItself else { return false }
 		switch place {
 		case .page, .accounts: return true
 		case .reconciling, .closing: return false
 		}
 	}
 
-	private var hasMenu: Bool {
+	private var hasMenu: Bool { isOldest && endsInMenu }
+
+	/// The rows under the oldest end where it does.
+	private var endsInMenu: Bool {
 		if case .accounts = place { return true }
-		return offersAlways
+		return couldAlways
 	}
 
 	@ViewBuilder private var menu: some View {

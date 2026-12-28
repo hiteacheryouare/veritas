@@ -13,6 +13,10 @@ enum InterestScreens {
 	/// The page the smallest window leaves, and one between it and the default.
 	static let widths = [ClippedTextTests.pageWidth, 1_000 - Size.sidebar - 1]
 
+	/// The pages those windows leave under a 52 pt toolbar. A page has to work in this height, so nothing here lets it grow.
+	static let smallest = CGSize(width: ClippedTextTests.pageWidth, height: WorkspaceWindow.minimumSize.height - 52)
+	static let usual = CGSize(width: 1_280 - Size.sidebar - 1, height: 800 - 52)
+
 	static func on<T>(_ body: () async throws -> T) async rethrows -> T {
 		try await AppClock.$override.withValue(AppClock(day: day), operation: body)
 	}
@@ -92,6 +96,11 @@ enum InterestScreens {
 		let model = UpdateAllValuesModel(workspace: workspace)
 		await model.load()
 		return model
+	}
+
+	/// The dialogs alone, at the size each opens in.
+	static func takeovers() async throws -> [(name: String, size: TakeoverSize, view: AnyView)] {
+		try await dialogs().filter { !$0.name.contains("popover") }.map { ($0.name, $0.width == TakeoverSize.small.width ? .small : .medium, $0.view) }
 	}
 
 	/// Every dialog and popover about interest, at the width it opens at.

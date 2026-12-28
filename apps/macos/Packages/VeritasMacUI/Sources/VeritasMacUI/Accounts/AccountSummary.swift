@@ -116,7 +116,7 @@ struct AccountSummary: View {
 			return figure
 		}
 		if let finding = found.finding {
-			return SummaryFigure(id: id, label: label, value: .link(InterestWords.findItNow), note: words.askAgain(on: finding.askOn), action: { open(.findRate) })
+			return SummaryFigure(id: id, label: label, value: .link(InterestWords.findItNow), note: finding.isDue ? nil : words.askAgain(on: finding.askOn), action: { open(.findRate) })
 		}
 		if found.home == .budgetLoan, !interest.isReadOnly {
 			return SummaryFigure(id: id, label: label, value: .link(InterestWords.moveOffBudget), action: moveOffBudget)

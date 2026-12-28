@@ -46,6 +46,7 @@ struct SavingsInterestSheet: View {
 					MoreOptions(identifier: "savings.more", isExpanded: $showsMore) { assumed }
 				}
 				.disabled(!model.isOn)
+				.foregroundStyle(model.isOn ? Color.textPrimary : Color.textTertiary)
 				if let problem = model.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("savings.problem")

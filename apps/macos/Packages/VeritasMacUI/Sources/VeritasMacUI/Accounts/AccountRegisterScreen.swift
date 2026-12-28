@@ -21,6 +21,7 @@ struct AccountRegisterScreen: View {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	let accountID: String
 	@State private var room = RegisterRoom.full
+	@State private var needsYouHeight: CGFloat = 0
 	@State private var register: RegisterModel
 	@State private var accounts: AccountsModel
 	@State private var editing: TransactionEditorModel?
@@ -40,14 +41,19 @@ struct AccountRegisterScreen: View {
 	@State private var interest: AccountInterestModel
 	@State private var interestSheet: InterestSheet?
 
-	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
+	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil, reconcile: ReconcileModel? = nil) {
 		self.workspace = workspace
 		self.accountID = accountID
 		_register = State(initialValue: register ?? RegisterModel(workspace: workspace, scope: .account(accountId: accountID)))
 		_accounts = State(initialValue: accounts ?? AccountsModel(workspace: workspace))
+		_reconcile = State(initialValue: reconcile)
 		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: accountID))
 		_wallet = State(initialValue: WalletModel(workspace: workspace))
 		_interest = State(initialValue: AccountInterestModel(workspace: workspace, accountID: accountID))
+	}
+
+	private var needsYouRoom: CGFloat {
+		reconcile == nil && (interest.hasFailed || interest.needsAnswer) ? needsYouHeight + Spacing.s3 : 0
 	}
 
 	private func open(_ destination: InterestDestination) {
@@ -219,6 +225,7 @@ struct AccountRegisterScreen: View {
 				)
 				if reconcile == nil {
 					AccountNeedsYou(model: interest, open: open) { workspace.focusRequest += 1 }
+						.onGeometryChange(for: CGFloat.self, of: \.size.height) { needsYouHeight = $0 }
 				}
 				if values.status?.eligible == true {
 					ValueStrip(model: values) { isShowingValueHistory = true }
@@ -265,7 +272,7 @@ struct AccountRegisterScreen: View {
 				}
 			}
 		}
-		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height) } action: { room = $0 }
+		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height - needsYouRoom) } action: { room = $0 }
 		.loads(false, failure: register.failure ?? accounts.failure, in: workspace) {
 			await accounts.load()
 			await register.load()

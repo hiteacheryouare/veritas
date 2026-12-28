@@ -657,6 +657,7 @@ struct OffBudgetFlipSheet: View {
 						.accessibilityIdentifier("flip.interestGoesTo")
 				}
 			}
+			.foregroundStyle(waiting == nil ? Color.textPrimary : Color.textTertiary)
 			Text(answers.words.becomeIncome(entries: interest.rows, amount: interest.amount))
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)

@@ -33,7 +33,7 @@ struct AccountsNeedsYou: View {
 		let asking = asking
 		if workspace.interestFailed {
 			GroupedRows {
-				NeedsRow(title: LoadWords.partTitle, line: LoadWords.partMessage, identifier: "accounts.interest.failed") {
+				NeedsRow(title: LoadWords.partTitle, line: LoadWords.partMessage, identifier: "accounts.interest.failed", tile: .failed) {
 					Button(LoadWords.tryAgain) { Task { await workspace.refresh() } }
 						.accessibilityIdentifier("accounts.interest.tryAgain")
 				}
@@ -51,6 +51,7 @@ struct AccountsNeedsYou: View {
 							.accessibilityIdentifier("accounts.addAllInterest")
 					}
 				}
+				.padding(.leading, Spacing.s1)
 				GroupedRows {
 					Divided {
 						ForEach(asking) { row($0) }

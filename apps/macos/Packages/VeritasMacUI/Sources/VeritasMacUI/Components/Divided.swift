@@ -8,7 +8,7 @@ struct Divided<Content: View>: View {
 	var body: some View {
 		Group(subviews: content) { rows in
 			ForEach(rows) { row in
-				if row.id != rows.first?.id { Divider().overlay(Color.separator).padding(.leading, Spacing.s4) }
+				if row.id != rows.first?.id { Divider().padding(.leading, Spacing.s4) }
 				row
 			}
 		}

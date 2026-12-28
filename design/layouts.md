@@ -369,7 +369,7 @@ Same header as a single account's register: balance summary, then the balance gr
 
 - The line is the sum of the included accounts' end-of-day balances, split at zero with the account page's colors (green above; below zero red for on budget, neutral ink for off budget, which mixes liabilities in).
 - The balance is a `lead` summary and the graph a card under it, `space-4` apart. The date menu, search field and filters are one row over the table. Chosen filters stand beside the search field, or on a second row with the count when they don't fit there, so neither the prompt nor a tag is cut.
-- The graph gives way so the rows don't: a page 720 or taller draws it 120 high, 600 to 719 draws it 72, and under 600 the card goes. The menu and the figures stay at every height.
+- The graph gives way so the rows don't: a page 720 or taller draws it 120 high, 600 to 719 draws it 72, and under 600 the card goes. What Needs you takes (§23) comes off the page first. The menu and the figures stay at every height.
 - With All dates chosen the list shows everything. The graph runs from the first row dated today or earlier to today, and prints those dates, with their years when the two differ (ST-9.8). Later rows count only in the header's balance. When the first row is dated today, or every row is later, there is no graph card.
 - Space for the header is reserved on the first frame, so the table never jumps.
 
@@ -1632,7 +1632,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **What Edit… takes:** any date from the first day the interest covers through today, and an amount above 0. At 0, Add is dimmed and the caption says to skip it instead.
 - **Several months:** oldest first. Only the oldest has Skip, Edit… and Add; the others show their amounts, and take their turn as each is answered, so none can be passed over by accident. Their amounts change if an earlier one is skipped. "Add All 3" is `ghost` in the section header.
 - **On Accounts,** Needs you is the first section, one row per account with its tile, for that account's oldest month: "November's interest, the first of 3". "Add All Interest" is in the header, and never answers a question that isn't an amount.
-- **Sidebar:** Accounts carries a count of everything waiting, in the `.badge` style Suggestions uses. Interest day raises no notice.
+- **Sidebar:** Accounts carries a count of the waiting interest entries (INT-6.13), in the `.badge` style Suggestions uses. Interest day raises no notice.
 - **After adding:** the row leaves, the balance cross-fades, and the toast says "Added January's interest" with Undo. Skipping shows none; ⌘Z undoes it.
 - **Automatic:** no row. The interest is in the register with "Estimate" in Notes. Turned on while months wait, those keep their rows until they're answered. The toast still says what was added, with Undo (INT-6.9). Catching up on several months is one toast, "Added interest for 3 months", and one Undo.
 - **Already reconciled past that date:** the row waits even on an automatic account or a loan, and its line says the balance may already include this interest (INT-6.5).

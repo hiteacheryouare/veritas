@@ -72,7 +72,7 @@ struct PageSummary<Details: View>: View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			ViewThatFits(in: .horizontal) {
 				HStack(alignment: .top, spacing: Spacing.s5) {
-					HStack(alignment: .lastTextBaseline, spacing: Spacing.s5) {
+					HStack(alignment: .summaryFigure, spacing: Spacing.s5) {
 						SummaryFigureView(figure: figure, size: .display)
 						Spacer(minLength: 0)
 						ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
@@ -157,6 +157,15 @@ extension PageSummary where Details == EmptyView {
 	}
 }
 
+private extension VerticalAlignment {
+	enum SummaryFigureLine: AlignmentID {
+		static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.firstTextBaseline] }
+	}
+
+	/// The figure's own baseline, whatever stands under it.
+	static let summaryFigure = VerticalAlignment(SummaryFigureLine.self)
+}
+
 private struct SummaryFigureView: View {
 	let figure: SummaryFigure
 	let size: TextSize
@@ -176,13 +185,20 @@ private struct SummaryFigureView: View {
 				}
 			}
 			if case .link(let title) = figure.value, let action = figure.action {
-				Button(title, action: action)
-					.buttonStyle(.accentLink)
-					.font(.text(.body, weight: .medium))
-					.fixedSize()
-					.accessibilityLabel("\(figure.label), \(title)")
-					.accessibilityIdentifier(figure.id)
-					.modifier(FigurePopover(popover: figure.popover))
+				HStack(alignment: .firstTextBaseline, spacing: 0) {
+					Text(" ")
+						.font(.figures(size, weight: .semibold))
+						.frame(width: 0)
+						.accessibilityHidden(true)
+					Button(title, action: action)
+						.buttonStyle(.accentLink)
+						.font(.text(.body, weight: .medium))
+						.fixedSize()
+						.accessibilityLabel("\(figure.label), \(title)")
+						.accessibilityIdentifier(figure.id)
+						.modifier(FigurePopover(popover: figure.popover))
+				}
+				.alignmentGuide(.summaryFigure) { $0[.firstTextBaseline] }
 				if let note = figure.note {
 					Text(note)
 						.font(.text(.caption))
@@ -220,26 +236,29 @@ private struct SummaryFigureView: View {
 
 	private var value: some View {
 		VStack(alignment: .leading, spacing: Spacing.s0) {
-			switch figure.value {
-			case .loading:
-				Text(" ").font(.figures(size, weight: .semibold))
-			case .figure(let text, let qualifier, let lines):
-				ViewThatFits(in: .horizontal) {
-					drawn(text, qualifier)
-					if !lines.isEmpty {
-						VStack(alignment: .leading, spacing: 0) {
-							ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-								drawn(line, index == 0 ? qualifier : nil)
+			Group {
+				switch figure.value {
+				case .loading:
+					Text(" ").font(.figures(size, weight: .semibold))
+				case .figure(let text, let qualifier, let lines):
+					ViewThatFits(in: .horizontal) {
+						drawn(text, qualifier)
+						if !lines.isEmpty {
+							VStack(alignment: .leading, spacing: 0) {
+								ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+									drawn(line, index == 0 ? qualifier : nil)
+								}
 							}
 						}
 					}
+					.rowFigureChange(text)
+				case .none(let reason), .link(let reason):
+					Text(reason)
+						.font(.text(.heading, weight: .semibold))
+						.fixedSize(horizontal: false, vertical: true)
 				}
-				.rowFigureChange(text)
-			case .none(let reason), .link(let reason):
-				Text(reason)
-					.font(.text(.heading, weight: .semibold))
-					.fixedSize(horizontal: false, vertical: true)
 			}
+			.alignmentGuide(.summaryFigure) { $0[.firstTextBaseline] }
 			if let note = figure.note {
 				Text(note)
 					.font(.text(.caption))

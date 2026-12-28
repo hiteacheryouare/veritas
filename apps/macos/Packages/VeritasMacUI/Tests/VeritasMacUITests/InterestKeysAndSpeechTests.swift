@@ -278,6 +278,23 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	/// Every interest dialog keeps its title and buttons in the smallest window.
+	@Test func aDialogStaysInTheSmallestWindow() async throws {
+		typealias Real = TakeoverRealFitTests
+		try await InterestScreens.on {
+			let size = WorkspaceWindow.minimumSize
+			for dialog in try await InterestScreens.takeovers() {
+				let frame = Real.Frame()
+				let window = TakeoverWindow(size: size) { Real.Presented(frame: frame, size: dialog.size) { dialog.view } }
+				defer { window.close() }
+				#expect(await window.until(10) { frame.rect.height > 0 })
+				await window.settle(0.3)
+				let misfit = Real.misfit(dialog.name, frame, dialog.size, in: size)
+				#expect(misfit == nil, "\(misfit ?? "")")
+			}
+		}
+	}
+
 	// MARK: The page and the sidebar
 
 	@Test func aLoansPageReadsWhatIsOwed() async throws {

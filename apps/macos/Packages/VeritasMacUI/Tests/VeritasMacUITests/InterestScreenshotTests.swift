@@ -15,6 +15,8 @@ struct InterestScreenshotTests {
 		.appending(path: "../../../../../../target/screenshots/interest")
 		.standardizedFileURL
 
+	private static let pages = [(InterestScreens.usual, ""), (InterestScreens.smallest, "-smallest")]
+
 	@Test(arguments: StubInterest.Scene.allCases)
 	func anAccountsPage(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
@@ -22,7 +24,7 @@ struct InterestScreenshotTests {
 			let account = InterestScreens.account(scene)
 			let register = RegisterModel(workspace: workspace, scope: .account(accountId: account))
 			await register.load()
-			for (size, suffix) in [(CGSize(width: 1_200, height: 760), ""), (CGSize(width: ClippedTextTests.pageWidth, height: WorkspaceWindow.minimumSize.height), "-smallest")] {
+			for (size, suffix) in Self.pages {
 				try await render(AccountRegisterScreen(workspace: workspace, accountID: account, register: register), named: "account-\(scene.rawValue)\(suffix)", size: size, settle: 0.8)
 			}
 		}
@@ -34,7 +36,7 @@ struct InterestScreenshotTests {
 			let workspace = try await InterestScreens.workspace(scene)
 			let model = AccountsModel(workspace: workspace)
 			await model.load()
-			for (size, suffix) in [(CGSize(width: 1_200, height: 760), ""), (CGSize(width: ClippedTextTests.pageWidth, height: WorkspaceWindow.minimumSize.height), "-smallest")] {
+			for (size, suffix) in Self.pages {
 				try await render(AccountsScreen(workspace: workspace, model: model), named: "accounts-\(scene.rawValue)\(suffix)", size: size, settle: 0.8)
 			}
 			try await render(SidebarView(model: workspace), named: "sidebar-\(scene.rawValue)", size: CGSize(width: Size.sidebar, height: 760), settle: 0.6)
@@ -50,6 +52,8 @@ struct InterestScreenshotTests {
 				let bar = ReconcileBar(model: ReconcileModel(workspace: workspace, accountID: "savings"), format: MoneyFormat(), updateValue: nil, interest: interest) {}
 				try await render(bar.frame(width: width), named: "reconcile-\(scene.rawValue)-\(Int(width))")
 			}
+			let page = AccountRegisterScreen(workspace: workspace, accountID: "savings", reconcile: ReconcileModel(workspace: workspace, accountID: "savings"))
+			try await render(page, named: "reconcile-\(scene.rawValue)-page-smallest", size: InterestScreens.smallest, settle: 0.8)
 		}
 	}
 
@@ -57,6 +61,16 @@ struct InterestScreenshotTests {
 		try await InterestScreens.on {
 			for dialog in try await InterestScreens.dialogs() {
 				try await render(dialog.view.frame(width: dialog.width).fixedSize(horizontal: false, vertical: true), named: dialog.name, settle: 0.6)
+			}
+		}
+	}
+
+	/// Each dialog as the smallest window shows it, where the tall ones scroll.
+	@Test func dialogsInTheSmallestWindow() async throws {
+		try await InterestScreens.on {
+			for dialog in try await InterestScreens.takeovers() {
+				let shown = TakeoverHost(center: TakeoverCenter()) { PresentedOnce(size: dialog.size) { dialog.view } }
+				try await render(shown, named: "\(dialog.name)-smallest", size: WorkspaceWindow.minimumSize, settle: 0.8)
 			}
 		}
 	}
@@ -84,6 +98,7 @@ struct InterestScreenshotTests {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
 			let host = NSHostingView(rootView: view.tint(Color.accentFill).background(.surfaceWindow))
+			if size != nil { host.sizingOptions = [] }
 			host.frame.size = size ?? host.fittingSize
 			let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
 			window.animationBehavior = .none
