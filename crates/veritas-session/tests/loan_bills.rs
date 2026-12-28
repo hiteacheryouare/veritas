@@ -590,6 +590,40 @@ fn the_forecast_and_the_register_split_every_payment_the_same_way() {
 	assert_eq!(posted(&book), expected);
 }
 
+// forecasting.md FC-2, "Bill payments entered ahead".
+#[test]
+fn a_payment_entered_ahead_is_forecast_once_with_its_months_interest() {
+	let mut book = Book::with("2026-12-31", |data| {
+		add_loan(data, "home", OWED + 46_500, mortgage(Some(450)));
+	});
+	record(&mut book, "2026-12-01", 204_000, 112_500, 45_000);
+	let BillDate::Repeat(weekly) = book::weekly("2027-01-01") else {
+		panic!("a repeat");
+	};
+	let biweekly = Repeat {
+		interval: 2,
+		..weekly
+	};
+	let to_pay = Bill {
+		date: BillDate::Repeat(biweekly),
+		posts_transaction: false,
+		..to_home(204_000, "2027-01-01")
+	};
+	book.add("home", &to_pay);
+	let january = |book: &Book| {
+		let mut totals = std::collections::BTreeMap::new();
+		for (_, category, amount) in forecast(book, "2027-01-31") {
+			*totals.entry(category).or_insert(0) += amount;
+		}
+		totals
+	};
+	let expected = january(&book);
+	assert_eq!(expected["interest"], 112_500);
+	assert_eq!(expected.values().sum::<i64>(), 3 * 204_000);
+	book.pay("home", -204_000, "2027-01-02", ThatsAll);
+	assert_eq!(january(&book), expected);
+}
+
 #[test]
 fn the_forecast_ends_with_the_loan() {
 	let mut book = Book::with("2026-12-02", |data| {

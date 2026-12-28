@@ -21,6 +21,7 @@ use veritas_domain::{
 	AccountId, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate, CoreError, LiveRows,
 	LoanPart, Money, PayeeId, ScheduleId, SplitRole, TransactionId,
 };
+use veritas_forecast::{Forecaster, Unforecast};
 use veritas_providers::RowAction;
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{Bill, Ledger, LinkedRows, PaidLine, PayRequest, RuleBook};
@@ -459,6 +460,37 @@ fn check_dates(id: &str, did: Did, before: &Dates, after: &Dates, today: CivilDa
 	}
 }
 
+/// forecasting.md FC-2: the forecast's dates are the Bills page's.
+fn check_forecast(book: &Book) {
+	let through = later(book.today, 40);
+	let forecast = Forecaster::new(book.data())
+		.unwrap()
+		.scheduled_flows(book.today, through)
+		.unwrap();
+	let mut agreed = 0;
+	for (id, _) in BILLS {
+		let is_listed = |left: &Unforecast| left.schedule == Some(ScheduleId::new(id));
+		if forecast.unforecast.iter().any(is_listed) {
+			continue;
+		}
+		agreed += 1;
+		let expected: BTreeSet<CivilDate> = book
+			.due(id, &through.to_string())
+			.iter()
+			.map(|due| due.date)
+			.filter(|date| *date <= through)
+			.collect();
+		let found: BTreeSet<CivilDate> = forecast
+			.flows
+			.iter()
+			.filter(|flow| flow.schedule == Some(ScheduleId::new(id)))
+			.map(|flow| flow.date)
+			.collect();
+		assert_eq!(found, expected, "{id} on {}", book.today);
+	}
+	assert!(agreed >= 4, "only a loan's first payment can't be forecast");
+}
+
 fn waiting(dates: &Dates) -> BTreeSet<CivilDate> {
 	dates.waiting.keys().copied().collect()
 }
@@ -492,6 +524,7 @@ fn no_date_is_paid_twice_or_lost_and_undo_puts_everything_back() {
 				continue;
 			}
 			check_money(&book);
+			check_forecast(&book);
 			let after = everything(&book);
 			for (id, _) in BILLS {
 				check_dates(id, did, &before[id], &after[id], book.today);

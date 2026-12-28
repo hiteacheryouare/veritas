@@ -161,16 +161,16 @@ impl LoanPayment {
 	/// The same flows plus the dates where the payment doesn't cover interest
 	/// and escrow, which the screen warns about (FC-2, DEBT-2.2).
 	pub fn split(&self, dates: &[CivilDate]) -> Result<LoanSplit, CoreError> {
-		self.split_from(dates, None)
+		self.split_from(dates, &[])
 	}
 
-	/// `split` when part of the first month is already paid: FC-2 starts
-	/// that month from today's balance plus the principal already paid, and
-	/// books only the month's interest not yet booked.
+	/// `split` when some months are already part paid: FC-2 starts each from
+	/// what was owed before its own payments, and books only the month's
+	/// interest not yet booked.
 	pub fn split_from(
 		&self,
 		dates: &[CivilDate],
-		so_far: Option<MonthSoFar>,
+		so_far: &[MonthSoFar],
 	) -> Result<LoanSplit, CoreError> {
 		let dues: Vec<_> = dates.iter().map(|date| (*date, self.payment)).collect();
 		self.split_dues(&dues, so_far)
@@ -180,7 +180,7 @@ impl LoanPayment {
 	pub fn split_dues(
 		&self,
 		dates: &[(CivilDate, Money)],
-		so_far: Option<MonthSoFar>,
+		so_far: &[MonthSoFar],
 	) -> Result<LoanSplit, CoreError> {
 		let escrow = self.escrow.minor();
 		if escrow < 0 || dates.iter().any(|(_, payment)| payment.is_negative()) {
@@ -189,6 +189,15 @@ impl LoanPayment {
 				self.name
 			)));
 		}
+		let entered_ahead = |months: std::ops::Range<Option<YearMonth>>| {
+			Money::checked_sum(
+				so_far
+					.iter()
+					.filter(|paid| paid.is_ahead && months.contains(&Some(paid.month)))
+					.map(|paid| paid.principal),
+			)
+		};
+		let mut counted = None;
 		let mut outstanding = self.outstanding.minor().max(0);
 		let mut flows = Vec::new();
 		let mut shortfalls = Vec::new();
@@ -198,6 +207,9 @@ impl LoanPayment {
 				break;
 			}
 			let month = first.0.year_month();
+			let ahead = entered_ahead(counted..Some(month))?;
+			outstanding = outstanding.saturating_sub(ahead.minor()).max(0);
+			counted = Some(month);
 			let count = dates[start..]
 				.iter()
 				.take_while(|(date, _)| date.year_month() == month)
@@ -263,21 +275,19 @@ impl LoanPayment {
 		outstanding: i64,
 		month: YearMonth,
 		count: usize,
-		so_far: Option<MonthSoFar>,
+		so_far: &[MonthSoFar],
 	) -> Result<Vec<i64>, CoreError> {
 		let Some(rate) = self.rate_bps else {
 			return Ok(vec![self.last_interest.minor().max(0); count]);
 		};
-		let this_month = so_far.filter(|so_far| so_far.month == month);
-		let start = match this_month {
-			Some(so_far) => outstanding
-				.checked_add(so_far.principal.minor())
-				.ok_or(CoreError::Overflow)?,
-			None => outstanding,
-		};
+		let this_month = || so_far.iter().filter(|paid| paid.month == month);
+		let already_taken = this_month().filter(|paid| !paid.is_ahead);
+		let start = outstanding
+			.checked_add(Money::checked_sum(already_taken.map(|paid| paid.principal))?.minor())
+			.ok_or(CoreError::Overflow)?;
 		let total = i64::try_from(round_half_up(i128::from(start) * i128::from(rate), 120_000))
 			.map_err(|_| CoreError::Overflow)?;
-		let booked = this_month.map_or(0, |so_far| so_far.interest.minor());
+		let booked = Money::checked_sum(this_month().map(|paid| paid.interest))?.minor();
 		let total = total.checked_sub(booked).ok_or(CoreError::Overflow)?.max(0);
 		let n = i64::try_from(count)
 			.map_err(|_| CoreError::Overflow)?
@@ -287,10 +297,12 @@ impl LoanPayment {
 	}
 }
 
-/// What a loan has already been paid in the month a split starts in.
+/// What a loan's own rows already pay in one month.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MonthSoFar {
 	pub month: YearMonth,
 	pub interest: Money,
 	pub principal: Money,
+	/// Dated after today, so today's balance still owes this principal.
+	pub is_ahead: bool,
 }

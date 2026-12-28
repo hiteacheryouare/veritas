@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, TransactionId,
-	TransactionKind, YearMonth,
+	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, ScheduleId,
+	TransactionId, TransactionKind, YearMonth,
 };
 use veritas_reports::{Classification, ClassifiedRow, Decision, Period, account_balances};
 use veritas_rules::owner;
@@ -259,13 +259,12 @@ pub(crate) fn asset_purchase(row: &ClassifiedRow) -> bool {
 /// A row linked to a bill or recorded as paying one. A split child counts
 /// when its parent is linked, since Actual links the parent.
 pub(crate) fn bill_linked(budget: &BudgetData, row: &ClassifiedRow) -> bool {
-	let linked = |id: &TransactionId| {
-		budget
-			.transactions
-			.get(id)
-			.is_some_and(|transaction| owner(budget, transaction).is_some())
-	};
-	linked(&row.id) || row.parent.as_ref().is_some_and(linked)
+	bill_of(budget, row).is_some()
+}
+
+pub(crate) fn bill_of<'a>(budget: &'a BudgetData, row: &ClassifiedRow) -> Option<&'a ScheduleId> {
+	let bill = |id: &TransactionId| owner(budget, budget.transactions.get(id)?);
+	bill(&row.id).or_else(|| bill(row.parent.as_ref()?))
 }
 
 /// ST-2's balance of every account at the end of `on`, from veritas-reports.

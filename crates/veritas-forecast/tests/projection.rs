@@ -1480,9 +1480,10 @@ fn fc_2_the_current_month_books_only_the_interest_still_to_come() {
 		month: ym("2027-02"),
 		interest: cents(75000),
 		principal: cents(10000),
+		is_ahead: false,
 	};
 	let flows = loan
-		.split_from(&[date("2027-02-15")], Some(so_far))
+		.split_from(&[date("2027-02-15")], &[so_far])
 		.unwrap()
 		.flows;
 	assert_eq!(
