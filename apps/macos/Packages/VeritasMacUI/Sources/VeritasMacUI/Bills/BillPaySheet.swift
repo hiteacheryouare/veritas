@@ -12,7 +12,11 @@ struct BillPaySheet: View {
 	@Environment(\.dismissTakeover) private var dismiss
 
 	init(card: BillCard, model: BillsModel) {
-		_pay = State(initialValue: BillPayModel(card: card, model: model))
+		self.init(pay: BillPayModel(card: card, model: model), model: model)
+	}
+
+	init(pay: BillPayModel, model: BillsModel) {
+		_pay = State(initialValue: pay)
 		self.model = model
 	}
 
@@ -49,7 +53,7 @@ struct BillPaySheet: View {
 			Button(BillWords.markPaid(isIncome: card.receives), action: markPaid)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
-				.disabled(!pay.canSave || isPaying)
+				.disabled(!(pay.canSave || pay.isRefused) || isPaying)
 				.accessibilityIdentifier("\(id).confirm")
 		}
 		.task(id: pay.key) { await pay.refresh() }

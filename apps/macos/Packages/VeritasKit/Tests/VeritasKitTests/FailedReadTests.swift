@@ -234,6 +234,9 @@ struct FailedReadTests {
 		await bills.load()
 		let pay = BillPayModel(card: billCard(), model: bills)
 		session.faults["billPayment"] = fault
+		await pay.refresh()
+		#expect(!pay.canSave)
+		if case .Cancelled = fault {} else { #expect(pay.isRefused, "Mark Paid stays on, since pressing it says why") }
 		#expect(await !pay.save())
 		#expect(session.commands.isEmpty)
 		if case .Invalid(let message) = fault { #expect(bills.problem(for: "rent") == message) }
@@ -241,5 +244,6 @@ struct FailedReadTests {
 		session.faults = [:]
 		#expect(await pay.save())
 		#expect(session.commands.count == 1)
+		#expect(!pay.isRefused)
 	}
 }

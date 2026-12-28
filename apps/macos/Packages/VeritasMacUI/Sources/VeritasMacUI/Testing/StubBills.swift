@@ -98,22 +98,14 @@ final class StubBills: @unchecked Sendable {
 
 	func detail(_ id: String) throws -> BillDetail {
 		guard let bill = bills().first(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "schedule", id: id) }
-		return BillDetail(bill: bill, nextDates: Self.nextDates(bill), paidTodayCounts: true)
+		return BillDetail(bill: bill, nextDates: try Self.nextDates(bill), paidTodayCounts: true)
 	}
 
-	/// The next five dates of a stub bill, stepped from its next one (stub data only).
-	private static func nextDates(_ bill: BillSummary) -> [String] {
-		guard bill.state == .active, let next = bill.nextDate, let first = CivilDate.date(next) else { return [] }
-		guard case .repeat(let rule) = bill.draft?.date else { return [next] }
-		let unit: Calendar.Component = switch rule.frequency {
-		case .daily: .day
-		case .weekly: .weekOfYear
-		case .monthly: .month
-		case .yearly: .year
-		}
-		return (0 ..< 5).compactMap { step in
-			Calendar.current.date(byAdding: unit, value: step * Int(rule.interval), to: first).map { CivilDate.text($0) }
-		}
+	/// The core's own next five dates, from today or from the next one still to pay.
+	private static func nextDates(_ bill: BillSummary) throws -> [String] {
+		guard bill.state == .active, let next = bill.nextDate else { return [] }
+		guard let draft = bill.draft else { return [next] }
+		return try previewBillDates(bill: draft, today: max(next, today), count: 5)
 	}
 
 	func upcoming(days: UInt32) -> [UpcomingBill] {

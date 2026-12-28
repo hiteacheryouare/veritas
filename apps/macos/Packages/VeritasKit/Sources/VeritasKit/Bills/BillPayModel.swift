@@ -54,7 +54,7 @@ public final class BillPayModel {
 	private var shares: [String: AmountFieldModel] = [:]
 	private var total: Int64 = 0
 	/// Why the core wouldn't say what this pays, such as a date that has moved on.
-	@ObservationIgnored private var refusal: (any Error)?
+	private var refusal: (any Error)?
 	@ObservationIgnored private let model: BillsModel
 
 	public init(card: BillCard, model: BillsModel) {
@@ -113,6 +113,9 @@ public final class BillPayModel {
 		guard isCurrent, let preview, preview.problem == nil, sides.answers(preview.asks) else { return false }
 		return !lines.contains { $0.value.amount != 0 && $0.value.amount.signum() != total.signum() && isRest($0) }
 	}
+
+	/// The core refused what's typed. Saving it says why.
+	public var isRefused: Bool { refusal != nil }
 
 	/// Why the lines can't be saved, once the person has changed one.
 	public var linesProblem: String? { hasOwnLines ? preview?.problem : nil }

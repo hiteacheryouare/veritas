@@ -2772,6 +2772,22 @@ fn the_next_dates_preview_matches_actuals_schedule_editor() {
 				BillRepeatEnd::Never,
 			),
 		),
+		draft(
+			"The 3rd and last day, 24 times",
+			with_patterns(
+				repeat(
+					"2026-01-03",
+					1,
+					BillFrequency::Monthly,
+					None,
+					BillRepeatEnd::AfterOccurrences { count: 24 },
+				),
+				vec![
+					veritas_ffi::BillRepeatPattern::Day { day: 3 },
+					veritas_ffi::BillRepeatPattern::Day { day: -1 },
+				],
+			),
+		),
 	];
 	let count = 4;
 	let ours: Vec<Vec<String>> = repeats
@@ -2794,6 +2810,11 @@ fn the_next_dates_preview_matches_actuals_schedule_editor() {
 		ours[2],
 		["2026-11-20", "2026-12-04"],
 		"the third is the last"
+	);
+	assert_eq!(
+		ours[5],
+		["2026-11-30", "2026-12-03", "2026-12-31"],
+		"two dates a month, and 31 December is the 24th"
 	);
 	let once = |date: &str| {
 		veritas_ffi::preview_bill_dates(
