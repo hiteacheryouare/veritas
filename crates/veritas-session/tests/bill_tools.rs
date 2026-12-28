@@ -1396,6 +1396,29 @@ fn moved_off_shut_checking(amount: i64, date: BillDate, is_deleted: bool) -> (Bo
 	(book, changed)
 }
 
+/// What the forecast holds as due now, and savings today and at the month's end.
+fn due_now(book: &Book) -> (Vec<(String, i64)>, i64, i64) {
+	let forecaster = Forecaster::new(book.data()).unwrap();
+	let through = Forecaster::horizon_end(book.today).unwrap();
+	let known = forecaster
+		.scheduled_flows(book.today, through)
+		.unwrap()
+		.flows;
+	let projection = forecaster.project(book.today, &known, None).unwrap();
+	let savings = |held: &std::collections::BTreeMap<AccountId, veritas_domain::Money>| {
+		held.get(&AccountId::new("savings"))
+			.map_or(0, |held| held.minor())
+	};
+	let overdue = projection.overdue.iter();
+	(
+		overdue
+			.map(|flow| (flow.date.to_string(), flow.amount.minor()))
+			.collect(),
+		savings(&projection.balances_today),
+		savings(&projection.months[0].balances),
+	)
+}
+
 #[test]
 fn an_overdue_one_time_bill_waits_once_its_own_shut_account_is_replaced() {
 	for (amount, is_deleted) in [(-30_000, false), (-30_000, true), (30_000, false)] {
@@ -1410,6 +1433,8 @@ fn an_overdue_one_time_bill_waits_once_its_own_shut_account_is_replaced() {
 			book.waiting("move", "2026-12-31"),
 			dates(&[("2026-12-10", 30_000)])
 		);
+		let waiting = dates(&[("2026-12-10", amount)]);
+		assert_eq!(due_now(&book), (waiting, 0, amount), "forecast as due now");
 
 		book.undo();
 		assert!(posts_itself(&book), "one undo step");
@@ -1417,6 +1442,7 @@ fn an_overdue_one_time_bill_waits_once_its_own_shut_account_is_replaced() {
 		book.pay("move", amount, "2026-12-24", ThatsAll);
 		let once_only = dates(&[("2026-12-24", amount)]);
 		assert_eq!(rows_in(&book, "savings"), once_only);
+		assert_eq!(due_now(&book), (vec![], amount, amount), "counted once");
 		book.run("2026-12-24");
 		assert_eq!(rows_in(&book, "savings"), once_only, "Mark Paid posts once");
 		assert_eq!(rows_in(&book, "checking"), []);
