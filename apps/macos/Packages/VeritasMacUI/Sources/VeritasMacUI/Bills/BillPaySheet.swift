@@ -148,6 +148,8 @@ struct BillPaySheet: View {
 
 	private static let envelopeWidth: CGFloat = 176
 	private static let amountWidth: CGFloat = 120
+	/// Ends a figure that isn't typed where an amount field's digits end.
+	static let figureInset: CGFloat = 6
 
 	private var statementLine: Int? { pay.lines.first { $0.value.part == .escrow }?.id }
 
@@ -183,7 +185,7 @@ struct BillPaySheet: View {
 			if let word { quiet(word) }
 			Text(amount.map { model.format.amount(card.receives ? $0 : -$0) } ?? "")
 				.font(.figures(.body, weight: .semibold))
-				.padding(.trailing, Spacing.s2)
+				.padding(.trailing, Self.figureInset)
 				.frame(width: Self.amountWidth, alignment: .trailing)
 		}
 		.accessibilityElement(children: .combine)

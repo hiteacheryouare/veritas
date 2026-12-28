@@ -234,19 +234,56 @@ struct BillsScreenshotTests {
 		split.draft.lines = [
 			BillLine(amount: nil, payeeId: nil, categoryId: long[0].id, notes: nil), BillLine(amount: 120_000, payeeId: loan.id, categoryId: long[1].id, notes: nil)
 		]
+		var frames: [String: CGRect] = [:]
 		let words = try await draw(named: "editor-split-long-names", size: CGSize(width: TakeoverSize.medium.width, height: 1_000), says: [BillWords.theRest, "1,800.00", long[0].name, loan.name, long[1].name]) {
-			(BillEditor(model: model, editing: split), { true })
+			(BillEditor(model: model, editing: split).environment(\.frameReported) { frames[$0] = $1 }, { true })
 		}
+		let (account, envelope) = (try #require(frames["billEditor.line.account"]), try #require(frames["billEditor.line.envelope"]))
+		#expect(abs(account.maxX - envelope.maxX) < 0.5, "the envelope's pop-up ends where the account's does")
 		#expect(words.contains(BillWords.addSplitLine))
 	}
 
+	/// A long envelope beside its notes, and an account outside the budget with its envelope and notes below.
+	@Test func aSplitTransactionWithLongNames() async throws {
+		try await ClippedTextTests.withLongNames { workspace in
+			let model = TransactionEditorModel(workspace: workspace, accountID: TakeoverJourneyTests.checking)
+			await model.load()
+			model.typeAmount("300.00")
+			model.addSplitLine()
+			let long = model.envelopes.filter { !$0.isIncome }.flatMap(\.envelopes).filter { !$0.hidden && $0.name.contains(ClippedTextTests.typed) }
+			try #require(long.count > 1 && model.splits.count == 2)
+			let outside = try #require(model.lineAccounts.first { model.isOutsideBudget($0.id) })
+			await model.choose(.envelope(long[0].id), for: model.splits[0])
+			await model.choose(.account(payeeID: outside.id), for: model.splits[1])
+			model.splits[1].categoryID = long[1].id
+			for (line, amount) in zip(model.splits, ["180.00", "120.00"]) { line.amount.type(amount) }
+			model.splits[1].notes = "Extra this month"
+			var frames: [String: CGRect] = [:]
+			try await draw(named: "transaction-split-long-names", size: CGSize(width: TakeoverSize.medium.width, height: 720), says: [long[0].name, outside.name, long[1].name]) {
+				(TransactionSheet(model: model).environment(\.frameReported) { frames[$0] = $1 }, { true })
+			}
+			let envelope = try #require(frames["transaction.line.target"])
+			#expect(envelope.width > 179, "the notes leave a long envelope name \(envelope.width) pt")
+		}
+	}
+
 	private func drawLongPartPaid(in workspace: WorkspaceModel, model: BillsModel) async throws {
-		let card = try #require(model.cards.first { $0.flow == .out && !$0.divides && abs($0.postsAmount ?? 0) > 200 && $0.name?.contains(ClippedTextTests.typed) == true }, "a bill with a long name")
-		let pay = BillPayModel(card: card, model: model)
-		pay.amount.type("1.00")
-		pay.rest = BillRest.stillDue
-		#expect(await pay.save(), "\(model.problem(for: card.billId) ?? "")")
-		#expect(model.card(card.billId)?.partPaid?.paid == 100)
+		let missed = try #require(model.cards.first { $0.flow == .out && !$0.divides && abs($0.postsAmount ?? 0) > 200 && $0.name?.contains(ClippedTextTests.typed) == true }, "a bill with a long name")
+		let water = "Water and sewer \(ClippedTextTests.typed)"
+		#expect(await workspace.perform(.createBill(billId: nil, bill: BillDraft(
+			name: water, payeeId: try #require(model.names.payees.first { $0.transferAccountId == nil }).id, accountId: TakeoverJourneyTests.checking, amount: .exact(amount: -8_450),
+			date: .repeat(repeat: BillRepeat(start: model.today, interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never)), categoryId: nil, autoPost: false
+		))))
+		await model.load()
+		let due = try #require(model.cards.first { $0.name == water })
+		for card in [missed, due] {
+			let pay = BillPayModel(card: card, model: model)
+			pay.amount.type("1.00")
+			pay.rest = BillRest.stillDue
+			#expect(await pay.save(), "\(model.problem(for: card.billId) ?? "")")
+			#expect(model.card(card.billId)?.partPaid?.paid == 100)
+		}
+		#expect(BillWords.cardWord(try #require(model.card(due.billId))) == "still due")
 		try render(BillsScreen(workspace: workspace, model: model), named: "bills-part-paid-long-names", size: Self.narrowest)
 	}
 

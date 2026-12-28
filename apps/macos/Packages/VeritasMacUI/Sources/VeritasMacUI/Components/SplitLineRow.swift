@@ -21,7 +21,7 @@ struct SplitLineRow<Amount: View, Notes: View>: View {
 	@ViewBuilder let amount: Amount
 	@ViewBuilder let notes: Notes
 
-	private static var menuWidth: CGFloat { 268 }
+	private static var menuWidth: CGFloat { 248 }
 
 	private var hasNotes: Bool { Notes.self != EmptyView.self }
 
@@ -37,6 +37,7 @@ struct SplitLineRow<Amount: View, Notes: View>: View {
 			if asksEnvelope {
 				EnvelopeMenu(groups: groups, selection: $envelope, limit: Self.menuWidth, none: EnvelopeWords.choose)
 					.accessibilityIdentifier("\(identifier).envelope")
+					.reportsFrame("\(identifier).envelope")
 				if hasNotes { notes }
 			}
 		}
@@ -71,6 +72,8 @@ struct SplitLineRow<Amount: View, Notes: View>: View {
 		}
 		.formPicker(upTo: width)
 		.accessibilityIdentifier("\(identifier).target")
+		.reportsFrame("\(identifier).\(asksEnvelope ? "account" : "target")")
+		.layoutPriority(1)
 	}
 
 	private func label(_ account: PayeeDetail) -> String {

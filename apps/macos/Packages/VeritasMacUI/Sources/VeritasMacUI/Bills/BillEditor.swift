@@ -353,7 +353,7 @@ struct BillEditor: View {
 	}
 
 	@ViewBuilder private var loanCaption: some View {
-		if loanNote != nil || paysLoan {
+		if loanNote != nil || (paysLoan && (principal.reclassifies ?? 0) > 0) {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				if let loanNote {
 					Text(loanNote)
@@ -409,7 +409,7 @@ struct BillEditor: View {
 					Text(BillWords.theRest).foregroundStyle(.textSecondary)
 					if !rest.isEmpty { Text(rest).font(.figures(.body)) }
 				}
-				.padding(.trailing, Spacing.s2)
+				.padding(.trailing, BillPaySheet.figureInset)
 				.frame(width: Self.splitAmountWidth, alignment: .trailing)
 			} else {
 				amountField(line.field, identifier: "billEditor.line.amount", width: Self.splitAmountWidth)

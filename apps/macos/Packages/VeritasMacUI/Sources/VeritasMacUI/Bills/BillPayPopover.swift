@@ -232,8 +232,8 @@ struct PayingFollowsCards: ViewModifier {
 			.onChange(of: model.cards.map(\.billId)) { _, cards in
 				if let paying, !cards.contains(paying.billId) { self.paying = nil }
 			}
-			.takeover(isPresented: Binding(get: { pay != nil && paying?.divides == true }, set: { if !$0 { paying = nil } }), size: .medium) {
-				if let pay { BillPaySheet(pay: pay, model: model) }
+			.takeover(item: Binding(get: { paying?.divides == true && paying?.billId == pay?.card.billId ? pay : nil }, set: { if $0 == nil { paying = nil } }), size: .medium) {
+				BillPaySheet(pay: $0, model: model)
 			}
 	}
 }

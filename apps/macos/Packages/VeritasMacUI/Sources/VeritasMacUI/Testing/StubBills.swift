@@ -171,16 +171,16 @@ final class StubBills: @unchecked Sendable {
 		let isDivided = bill.id == Self.divided
 		let interest = max(payment.amount, -Self.interest)
 		let ours = isDivided ? [
-			BillPaymentLine(amount: payment.amount - interest, payeeId: "to-carloan", categoryId: "principal", notes: nil, loanAccountId: "carloan", part: nil),
-			BillPaymentLine(amount: interest, payeeId: "to-carloan", categoryId: "interest", notes: nil, loanAccountId: "carloan", part: .interest)
+			BillPaymentLine(amount: interest, payeeId: "to-carloan", categoryId: "interest", notes: nil, loanAccountId: "carloan", part: .interest),
+			BillPaymentLine(amount: payment.amount - interest, payeeId: "to-carloan", categoryId: "principal", notes: nil, loanAccountId: "carloan", part: nil)
 		] : []
 		let lines = payment.lines ?? ours
-		let principal = isDivided ? lines.first : nil
-		let funding = principal.flatMap { line in
+		let principal = lines.firstIndex { $0.loanAccountId != nil && $0.part == nil }
+		let funding = principal.map { lines[$0] }.flatMap { line in
 			line.categoryId.map { PrincipalFunding(categoryId: $0, categoryName: StubAccounts.categories[$0] ?? $0, asked: max(0, -line.amount), budgeted: max(0, -line.amount)) }
 		}
 		return BillPaymentPreview(
-			pays: [BillPaidDate(date: payment.occurrence, amount: abs(payment.amount))], short: short > 0 ? short : nil, lines: lines, restLine: isDivided ? 0 : nil,
+			pays: [BillPaidDate(date: payment.occurrence, amount: abs(payment.amount))], short: short > 0 ? short : nil, lines: lines, restLine: principal.map(UInt32.init),
 			funding: [funding].compactMap(\.self), asks: [], problem: nil
 		)
 	}

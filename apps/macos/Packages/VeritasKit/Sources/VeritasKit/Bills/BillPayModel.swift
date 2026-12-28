@@ -6,7 +6,7 @@ import VeritasCore
 /// how it divides, all as the core works it out (docs/finance/loans.md LN-5.4, LN-16).
 @MainActor
 @Observable
-public final class BillPayModel {
+public final class BillPayModel: Identifiable {
 	/// One of the payment's lines. The one that takes the rest and a loan's principal are never typed.
 	@MainActor
 	@Observable
