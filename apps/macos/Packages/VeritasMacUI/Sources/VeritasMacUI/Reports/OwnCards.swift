@@ -97,11 +97,11 @@ struct OwnCardBody: View {
 					HStack(alignment: .top, spacing: Spacing.s4) {
 						paydownLead(card).fixedSize(horizontal: true, vertical: false)
 						Spacer(minLength: 0)
-						CardSecondary(label: ReportCardWords.owed, value: format.amount(card.owed), note: owedNote(card))
+						CardSecondary(label: ReportCardWords.owed, value: format.amount(card.owed), notes: owedNotes(card))
 					}
 					VStack(alignment: .leading, spacing: Spacing.s2) {
 						paydownLead(card)
-						CardSecondary(label: ReportCardWords.owed, value: format.amount(card.owed), note: owedNote(card))
+						CardSecondary(label: ReportCardWords.owed, value: format.amount(card.owed), notes: owedNotes(card))
 					}
 				}
 				if density.showsChart {
@@ -128,12 +128,16 @@ struct OwnCardBody: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			CardLead(amount: card.paydown.amount, spokenLabel: ReportCardWords.debtPaydown, size: leadSize, format: format, action: desk?.opening(ReportCardWords.debtPaydown, card.paydown.count, card.drill(.debtPaydown)))
 			CardDatesLine(dates: card.dates, change: card.change, format: format, compared: desk?.opening(ReportCardWords.debtPaydown, card.change, .debtPaydown))
+			if let added = ReportCardWords.addedInterest(card.addedInterest.amount, format: format) {
+				Text(added)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.accessibilityIdentifier("ownCard.addedInterest")
+			}
 		}
 	}
 
-	private func owedNote(_ card: DebtPaydownCard) -> String? {
-		card.owedChange.map { ReportCardWords.owedChange($0, before: card.dates.first, format: format) }
-	}
+	private func owedNotes(_ card: DebtPaydownCard) -> [String] { ReportCardWords.owedNotes(card, format: format) }
 
 	// MARK: Bills this month
 
@@ -349,13 +353,13 @@ struct ChangeLine: View {
 struct CardSecondary: View {
 	let label: String
 	let value: String
-	var note: String?
+	var notes: [String] = []
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s0) {
 			Text(label).font(.text(.caption)).foregroundStyle(.textSecondary)
 			Text(value).font(.figures(.body, weight: .semibold))
-			if let note {
+			ForEach(notes, id: \.self) { note in
 				Text(note).font(.figures(.caption, weight: .regular)).foregroundStyle(.textSecondary)
 			}
 		}
@@ -532,8 +536,8 @@ struct LoanRow: View {
 				FigureRow(title: ReportCardWords.account(loan.name, deleted: loan.deleted), amount: loan.paid.amount, format: format, action: desk?.opening(loan.name, loan.paid.count, drill))
 					.accessibilityIdentifier("ownCard.loan.\(loan.accountId)")
 			}
-			if let interest = loan.samePayment {
-				Text(ReportCardWords.spentWith(interest.amount, format: format))
+			ForEach([loan.samePayment.map { ReportCardWords.spentWith($0.amount, format: format) }, ReportCardWords.addedInterest(loan.addedInterest.amount, format: format)].compactMap(\.self), id: \.self) { line in
+				Text(line)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 					.padding(.leading, Size.symbol + Spacing.s2)

@@ -16,7 +16,7 @@ struct ImportTransactionsSheet: View {
 				Text(ImportWords.intoAccount(file: model.fileName, account: model.accountName))
 					.foregroundStyle(.textSecondary)
 				if model.preview != nil {
-					Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount))
+					Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, interest: model.interestCount, matchedLeftOut: model.matchedLeftOutCount))
 						.fixedSize(horizontal: false, vertical: true)
 						.accessibilityIdentifier("import.summary")
 				}
@@ -130,6 +130,7 @@ private struct GroupView: View {
 
 	private var title: String {
 		switch group.kind {
+		case .interest: InterestWords.isThisTheInterest
 		case .new: "New"
 		case .matched: "These look like transactions you entered"
 		case .heldBack: "Not selected"
@@ -159,14 +160,14 @@ private struct RowView: View {
 	let row: ImportPreviewRow
 
 	private var isMatch: Bool {
-		if case .matched = row.status { true } else { false }
+		if case .matched = row.status { true } else { row.asksAboutInterest }
 	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
 				if !isMatch {
-					Toggle(isOn: Binding(get: { model.action(for: row) == .add }, set: { _ in model.toggle(row) })) {
+					Toggle(isOn: Binding(get: { model.isIncluded(row) }, set: { _ in model.toggle(row) })) {
 						Text(summary)
 					}
 					.toggleStyle(.checkbox).veritasToggle()
@@ -179,6 +180,10 @@ private struct RowView: View {
 				Text(row.date).foregroundStyle(.textSecondary).fixedSize().accessibilityHidden(true)
 				Text(model.format.currency(row.amount)).font(.figures(.body)).fixedSize().accessibilityHidden(true)
 			}
+			InterestChoiceRows(
+				row: row, title: summary, words: model.interestWords, waiting: model.waitingInterest(for: row), chosen: model.interestChoice(for: row),
+				choose: { model.choose($0, for: row) }, identifier: "import.interest.\(row.index)"
+			)
 			if model.action(for: row) == .add {
 				BillOfferRows(row: row, answers: $model.bills, format: model.format)
 			}

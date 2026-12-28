@@ -474,8 +474,19 @@ public final class CsvImportModel: Identifiable {
 
 	public func choose(_ action: ImportRowAction, for row: ImportPreviewRow) {
 		guard row.allowedActions.contains(action) else { return }
-		if action == row.defaultAction { picked[row.index] = nil } else { picked[row.index] = action }
+		if action == row.defaultAction, row.interest?.asks != true { picked[row.index] = nil } else { picked[row.index] = action }
 		changed()
+	}
+
+	public func isIncluded(_ row: ImportPreviewRow) -> Bool { action(for: row) == row.including }
+
+	public func include(_ row: ImportPreviewRow, _ included: Bool) { choose(included ? row.including : .skip, for: row) }
+
+	public var interestWords: InterestWords { InterestWords(workspace) }
+
+	/// What "Is this the interest?" is set to. A possible match starts on nothing.
+	public func interestChoice(for row: ImportPreviewRow) -> ImportRowAction? {
+		row.interest?.asks == true ? picked[row.index] : action(for: row)
 	}
 
 	public func answer(_ bills: ImportBillAnswers) {
@@ -500,6 +511,7 @@ public final class CsvImportModel: Identifiable {
 	public var canApply: Bool {
 		guard step == .review, preview != nil, !isApplying, !isStale, workspace.readOnly == nil else { return false }
 		guard needsChoice.allSatisfy({ action(for: $0.row) != .add || bills.isReady($0.row) }) else { return false }
+		if needsChoice.contains(where: { $0.row.interest?.asks == true && picked[$0.row.index] == nil }) { return false }
 		if alreadyImportedLine != nil { return false }
 		return added + linked > 0 || value != nil
 	}

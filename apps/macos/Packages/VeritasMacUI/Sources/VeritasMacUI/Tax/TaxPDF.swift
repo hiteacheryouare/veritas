@@ -103,6 +103,7 @@ enum TaxPDF {
 			blocks.append(summaryHeader())
 			blocks += document.buckets.map(summaryRow)
 		}
+		blocks += document.notes.map { paragraph($0, color: secondary) }
 		if !document.conflicts.isEmpty {
 			blocks.append(section(TaxDocument.conflictsTitle))
 			blocks.append(paragraph(TaxDocument.conflictsNote, color: secondary, keepsWithNext: true))

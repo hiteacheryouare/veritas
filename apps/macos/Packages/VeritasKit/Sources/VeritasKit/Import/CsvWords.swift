@@ -58,6 +58,7 @@ public enum CsvWords {
 	public static let reviewHeading = "Review"
 	public static let needsChoiceHeading = "These look like transactions you entered"
 	public static let payingBillsHeading = "These look like bills and paychecks you were expecting"
+	public static let interestHeading = "New"
 	public static let heldBackHeading = "Not selected"
 	public static let remember = "Remember this mapping"
 	public static let saveAsNew = "Save as new"

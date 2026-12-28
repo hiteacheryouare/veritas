@@ -1,0 +1,56 @@
+import SwiftUI
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+
+/// "Is this the interest?" under a bank's line, or what we already know about it.
+struct InterestChoiceRows: View {
+	let row: ImportPreviewRow
+	let title: String
+	let words: InterestWords
+	/// The month's own interest, while it waits.
+	let waiting: InterestEntry?
+	let chosen: ImportRowAction?
+	let choose: (ImportRowAction) -> Void
+	let identifier: String
+
+	private var caption: String? {
+		if row.status == .interestInPayments { return InterestWords.inPayments }
+		guard let interest = row.interest else { return nil }
+		switch interest.figure {
+		case .missing: return waiting.map(words.isWaiting) ?? InterestWords.interest(interest.end)
+		case .banks: return InterestWords.alreadyFromBank(interest.end)
+		case .estimate, .own, .locked: return row.asksAboutInterest ? InterestWords.interest(interest.end) : nil
+		}
+	}
+
+	var body: some View {
+		if caption != nil || row.asksAboutInterest {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				if let caption {
+					Text(caption)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+				}
+				if row.asksAboutInterest {
+					Picker("\(InterestWords.isThisTheInterest) \(title)", selection: Binding(get: { chosen }, set: { if let action = $0 { choose(action) } })) {
+						ForEach(row.interestChoices, id: \.self) { Text(label($0)).tag(ImportRowAction?.some($0)) }
+					}
+					.segmentedChoice()
+					.accessibilityIdentifier(identifier)
+				}
+			}
+		}
+	}
+
+	private func label(_ action: ImportRowAction) -> String {
+		guard let interest = row.interest else { return "" }
+		switch action {
+		case .asInterest: return interest.figure == .missing ? InterestWords.addAs(interest.end) : words.use(row.amount)
+		case .attach: return words.keep(interest.existing?.amount ?? row.amount)
+		case .add: return interest.figure == .missing ? ImportWords.addAsNew : InterestWords.addBoth
+		case .skip: return ImportWords.leaveOut
+		}
+	}
+}

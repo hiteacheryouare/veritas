@@ -9,11 +9,12 @@ import VeritasCore
 @Observable
 public final class ImportTransactionsModel: Identifiable {
 	public struct Group: Identifiable, Equatable {
-		public enum Kind: Equatable { case new, matched, heldBack }
+		public enum Kind: Equatable { case interest, new, matched, heldBack }
 		public let kind: Kind
 		public let rows: [ImportPreviewRow]
 		public var id: String {
 			switch kind {
+			case .interest: "interest"
 			case .new: "new"
 			case .matched: "matched"
 			case .heldBack: "heldBack"
@@ -113,24 +114,41 @@ public final class ImportTransactionsModel: Identifiable {
 
 	public func choose(_ action: ImportRowAction, for row: ImportPreviewRow) {
 		guard row.allowedActions.contains(action) else { return }
-		if action == row.defaultAction {
+		if action == row.defaultAction, row.interest?.asks != true {
 			picked[row.index] = nil
 		} else {
 			picked[row.index] = action
 		}
 	}
 
+	public func isIncluded(_ row: ImportPreviewRow) -> Bool { action(for: row) == row.including }
+
 	public func toggle(_ row: ImportPreviewRow) {
-		choose(action(for: row) == .add ? .skip : .add, for: row)
+		choose(isIncluded(row) ? .skip : row.including, for: row)
+	}
+
+	public var interestWords: InterestWords { InterestWords(workspace) }
+
+	public func waitingInterest(for row: ImportPreviewRow) -> InterestEntry? { workspace.waitingInterest(accountID, ending: row.interest?.end) }
+
+	/// What "Is this the interest?" is set to. A possible match starts on nothing.
+	public func interestChoice(for row: ImportPreviewRow) -> ImportRowAction? {
+		row.interest?.asks == true ? picked[row.index] : action(for: row)
 	}
 
 	public var groups: [Group] {
 		guard let preview else { return [] }
 		func rows(_ keep: (ImportRowStatus) -> Bool) -> [ImportPreviewRow] { preview.rows.filter { keep($0.status) } }
-		let new = rows { if case .new = $0 { true } else { false } }
+		let interest = preview.rows.filter(\.asksAboutInterest)
+		let new = preview.rows.filter { row in if case .new = row.status { true } else { row.addsInterest } }
 		let matched = rows { if case .matched = $0 { true } else { false } }
-		let held = rows { if case .heldBack = $0 { true } else { false } }
-		return [Group(kind: .new, rows: new), Group(kind: .matched, rows: matched), Group(kind: .heldBack, rows: held)]
+		let held = rows { status in
+			switch status {
+			case .heldBack, .interestInPayments: true
+			default: false
+			}
+		}
+		return [Group(kind: .interest, rows: interest), Group(kind: .new, rows: new), Group(kind: .matched, rows: matched), Group(kind: .heldBack, rows: held)]
 			.filter { !$0.rows.isEmpty }
 	}
 
@@ -145,8 +163,11 @@ public final class ImportTransactionsModel: Identifiable {
 		return line
 	}
 
-	public var addCount: Int { preview?.rows.filter { action(for: $0) == .add }.count ?? 0 }
+	public var addCount: Int { preview?.rows.filter { $0.adds(action(for: $0)) }.count ?? 0 }
 	public var linkCount: Int { preview?.rows.filter { action(for: $0) == .attach }.count ?? 0 }
+	/// Bank lines that take over the interest we worked out.
+	public var interestCount: Int { preview?.rows.filter { action(for: $0) == .asInterest && !$0.adds(.asInterest) }.count ?? 0 }
+	private var writes: Int { addCount + linkCount + interestCount }
 
 	/// A file in another currency than the budget waits for the user's yes.
 	public var needsCurrencyConfirmation: Bool { preview?.currencyMismatch != nil }
@@ -156,7 +177,8 @@ public final class ImportTransactionsModel: Identifiable {
 		if needsCurrencyConfirmation && !confirmedCurrency { return false }
 		if alreadyImportedLine != nil { return false }
 		if let rows = preview?.rows, rows.contains(where: { action(for: $0) == .add && !bills.isReady($0) }) { return false }
-		return addCount + linkCount > 0 || value != nil
+		if let rows = preview?.rows, rows.contains(where: { $0.interest?.asks == true && picked[$0.index] == nil }) { return false }
+		return writes > 0 || value != nil
 	}
 
 	/// Matched rows that stay out of the books, so a false match is never hidden.
@@ -185,13 +207,13 @@ public final class ImportTransactionsModel: Identifiable {
 			problem = message
 			return false
 		}
-		guard stated != nil || addCount + linkCount > 0 else {
+		guard stated != nil || writes > 0 else {
 			problem = "Enter the account's value, or choose rows to import."
 			return false
 		}
 		let command = Command.importTransactions(request: request, choices: choices, markCleared: markCleared, confirmCurrency: confirmedCurrency, value: stated)
 		let applied = await workspace.performImport(command, inline: { problem = $0 })
-		if applied { appliedCount = addCount + linkCount }
+		if applied { appliedCount = writes }
 		return applied
 	}
 }
