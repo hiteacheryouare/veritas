@@ -18,12 +18,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use book::{Book, add_loan, bill, cents, exact, line, monthly, weekly};
 use veritas_domain::{
-	AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate, CoreError, LoanPart, Money,
-	PayeeId, ScheduleId, SplitRole, TransactionId,
+	AccountId, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate, CoreError, LiveRows,
+	LoanPart, Money, PayeeId, ScheduleId, SplitRole, TransactionId,
 };
 use veritas_providers::RowAction;
 use veritas_rules::Rest::{StillDue, ThatsAll};
-use veritas_rules::{Bill, Ledger, LinkedRows, PaidLine, PayRequest};
+use veritas_rules::{Bill, Ledger, LinkedRows, PaidLine, PayRequest, RuleBook};
 use veritas_session::bill_offers::TowardBill;
 use veritas_session::import::Choice;
 use veritas_session::{bills, transactions};
@@ -238,8 +238,13 @@ fn mark_paid(book: &mut Book, rng: &mut Rng, id: &str, usual: i64) -> Did {
 		lines: None,
 		sides: veritas_rules::Sides::new(),
 	};
-	let request = match bills::preview_pay(book.data(), &ScheduleId::new(id), &request, book.today)
-	{
+	let request = match bills::preview_pay(
+		book.data(),
+		&veritas_rules::LinkedRows::new(book.data()),
+		&ScheduleId::new(id),
+		&request,
+		book.today,
+	) {
 		Ok(preview) if preview.lines.iter().any(|line| line.category.is_none()) => PayRequest {
 			lines: Some(filled(&preview.lines)),
 			..request
@@ -494,6 +499,97 @@ fn no_date_is_paid_twice_or_lost_and_undo_puts_everything_back() {
 		paid > 250 && deleted > 150 && let_go > 100,
 		"{paid} {deleted} {let_go}"
 	);
+}
+
+type Question<'a> = &'a dyn Fn(&LinkedRows) -> String;
+
+/// Everything a page or a command asks about a bill. `ask` picks the rows each
+/// question reads.
+fn answers(
+	data: &BudgetData,
+	id: &str,
+	today: CivilDate,
+	ask: impl Fn(Question) -> String,
+) -> Vec<String> {
+	let id = &ScheduleId::new(id);
+	let book = RuleBook::new(data);
+	let next = data.schedules[id].next_date.unwrap_or(today);
+	let request = PayRequest::in_full(next, cents(-10_000), today);
+	let questions: [Question; 10] = [
+		&|rows| {
+			format!(
+				"{:?}",
+				veritas_rules::due_dates(data, rows, id, later(today, 40), today)
+			)
+		},
+		&|rows| {
+			format!(
+				"{:?}",
+				veritas_rules::waits_for(&book, data, rows, id, today)
+			)
+		},
+		&|rows| {
+			format!(
+				"{:?}",
+				veritas_rules::opening_amount(data, rows, id, next, today)
+			)
+		},
+		&|rows| format!("{:?}", veritas_rules::last_paid(data, rows, id)),
+		&|rows| format!("{:?}", veritas_rules::bill_status(data, rows, id, 7, today)),
+		&|rows| format!("{:?}", veritas_rules::paying_lines(data, rows, id, today)),
+		&|rows| format!("{:?}", veritas_rules::skip(data, rows, id)),
+		&|rows| format!("{:?}", veritas_rules::restart(data, rows, id, today)),
+		&|rows| {
+			format!(
+				"{:?}",
+				veritas_session::filing::filing(data, rows, id, today)
+			)
+		},
+		&|rows| format!("{:?}", bills::preview_pay(data, rows, id, &request, today)),
+	];
+	questions.map(ask).to_vec()
+}
+
+#[test]
+fn rows_read_once_answer_like_rows_read_again_for_every_question() {
+	let (mut skips, mut none_to_skip) = (0, 0);
+	for seed in 0..12 {
+		let mut rng = Rng(seed * 15_485_863 + 452);
+		let mut book = household();
+		for _ in 0..25 {
+			step(&mut book, &mut rng);
+			let (data, today) = (book.data(), book.today);
+			let live = LiveRows::new(data);
+			let (once, among) = (LinkedRows::new(data), LinkedRows::among(&live));
+			for (id, _) in BILLS {
+				let again = answers(data, id, today, |question| question(&LinkedRows::new(data)));
+				for shared in [&once, &among] {
+					assert_eq!(
+						answers(data, id, today, |question| question(shared)),
+						again,
+						"seed {seed}: {id}"
+					);
+				}
+				let id = ScheduleId::new(id);
+				let moves = !veritas_rules::skip(data, &once, &id)
+					.unwrap()
+					.writes
+					.is_empty();
+				let can = veritas_rules::can_skip(data, &id).unwrap();
+				assert_eq!(can, moves && !data.schedules[&id].completed);
+				*(if can { &mut skips } else { &mut none_to_skip }) += 1;
+			}
+			for account in ["checking", "home"].map(AccountId::new) {
+				for date in [earlier(today, 20), today] {
+					let scanned = veritas_session::loans::balance_on(data, &account, date).unwrap();
+					for shared in [&once, &among] {
+						assert_eq!(shared.balance_on(&account, date).unwrap(), scanned);
+					}
+				}
+			}
+		}
+	}
+	assert!(skips > 1_000, "{skips} {none_to_skip}");
 }
 
 #[test]

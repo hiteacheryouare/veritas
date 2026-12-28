@@ -448,12 +448,18 @@ fn opening(book: &Book, date: &str) -> Vec<(Option<LoanPart>, Option<CategoryId>
 		sides: veritas_rules::Sides::new(),
 	};
 	let bill = ScheduleId::new("home");
-	veritas_session::bills::preview_pay(book.data(), &bill, &request, book.today)
-		.unwrap()
-		.lines
-		.into_iter()
-		.map(|line| (line.part, line.category, line.amount.minor().abs()))
-		.collect()
+	veritas_session::bills::preview_pay(
+		book.data(),
+		&veritas_rules::LinkedRows::new(book.data()),
+		&bill,
+		&request,
+		book.today,
+	)
+	.unwrap()
+	.lines
+	.into_iter()
+	.map(|line| (line.part, line.category, line.amount.minor().abs()))
+	.collect()
 }
 
 #[test]

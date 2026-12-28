@@ -734,8 +734,14 @@ fn the_principals_envelope_is_funded_only_when_asked() {
 		lines: None,
 		sides: veritas_rules::Sides::new(),
 	};
-	let preview =
-		veritas_session::bills::preview_pay(book.data(), &id, &request, book.today).unwrap();
+	let preview = veritas_session::bills::preview_pay(
+		book.data(),
+		&veritas_rules::LinkedRows::new(book.data()),
+		&id,
+		&request,
+		book.today,
+	)
+	.unwrap();
 	assert_eq!(preview.lines.len(), 3);
 	assert_eq!(preview.funding.len(), 1);
 	assert_eq!(preview.funding[0].asked, cents(46_500));
@@ -852,8 +858,14 @@ fn budgeting_the_principal_takes_what_to_budget_has_and_says_how_much() {
 			lines: None,
 			sides: veritas_rules::Sides::new(),
 		};
-		let preview =
-			veritas_session::bills::preview_pay(book.data(), &id, &request, book.today).unwrap();
+		let preview = veritas_session::bills::preview_pay(
+			book.data(),
+			&veritas_rules::LinkedRows::new(book.data()),
+			&id,
+			&request,
+			book.today,
+		)
+		.unwrap();
 		assert_eq!(
 			(preview.funding[0].asked, preview.funding[0].budgeted),
 			(cents(46_500), cents(budgeted)),
@@ -936,15 +948,21 @@ fn preview(book: &Book, id: &str, amount: i64, date: &str) -> Vec<(String, i64)>
 		sides: veritas_rules::Sides::new(),
 	};
 	let id = ScheduleId::new(id);
-	veritas_session::bills::preview_pay(book.data(), &id, &request, book.today)
-		.unwrap()
-		.lines
-		.iter()
-		.map(|line| {
-			let part = line.part.map_or("principal", |part| part.stored());
-			(part.to_owned(), line.amount.minor().abs())
-		})
-		.collect()
+	veritas_session::bills::preview_pay(
+		book.data(),
+		&veritas_rules::LinkedRows::new(book.data()),
+		&id,
+		&request,
+		book.today,
+	)
+	.unwrap()
+	.lines
+	.iter()
+	.map(|line| {
+		let part = line.part.map_or("principal", |part| part.stored());
+		(part.to_owned(), line.amount.minor().abs())
+	})
+	.collect()
 }
 
 #[test]
@@ -1849,7 +1867,14 @@ fn two_rows_that_could_be_the_payment_are_asked_about() {
 	};
 	let id = ScheduleId::new("home");
 	let shown = |book: &Book, request: &PayRequest| {
-		veritas_session::bills::preview_pay(book.data(), &id, request, book.today).unwrap()
+		veritas_session::bills::preview_pay(
+			book.data(),
+			&veritas_rules::LinkedRows::new(book.data()),
+			&id,
+			request,
+			book.today,
+		)
+		.unwrap()
 	};
 	let asked = shown(&book, &request);
 	assert_eq!(asked.asks.len(), 1);
@@ -2024,8 +2049,14 @@ fn two_principal_envelopes_share_what_is_left_to_budget() {
 		],
 	);
 	let id = ScheduleId::new("home");
-	let preview =
-		veritas_session::bills::preview_pay(book.data(), &id, &request, book.today).unwrap();
+	let preview = veritas_session::bills::preview_pay(
+		book.data(),
+		&veritas_rules::LinkedRows::new(book.data()),
+		&id,
+		&request,
+		book.today,
+	)
+	.unwrap();
 	let given: Vec<_> = preview
 		.funding
 		.iter()

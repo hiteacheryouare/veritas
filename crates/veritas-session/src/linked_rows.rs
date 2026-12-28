@@ -7,12 +7,20 @@ use veritas_domain::{
 	BillPayment, BudgetData, CivilDate, CoreError, Row, ScheduleId, SplitRole, Transaction,
 	TransactionId,
 };
-use veritas_rules::{Counted, PaidLine, RuleBook};
+use veritas_rules::{Counted, LinkedRows, PaidLine, RuleBook};
 
 use crate::import::apply_rows;
 
-/// The rows of `rows` that take a bill's schedule id they didn't have.
+/// The rows of `rows` that take a bill's schedule id they didn't have, except
+/// the ones `rows` also records as paying one.
 pub(crate) fn gained(data: &BudgetData, rows: &[Row]) -> BTreeSet<TransactionId> {
+	let recorded: BTreeSet<&TransactionId> = rows
+		.iter()
+		.filter_map(|row| match row {
+			Row::BillPayment(row) if row.value.is_some() => Some(&row.transaction),
+			_ => None,
+		})
+		.collect();
 	rows.iter()
 		.filter_map(|row| match row {
 			Row::Transaction(row) => Some(row),
@@ -23,6 +31,7 @@ pub(crate) fn gained(data: &BudgetData, rows: &[Row]) -> BTreeSet<TransactionId>
 			row.schedule.is_some()
 				&& !matches!(row.split, SplitRole::Child { .. })
 				&& before.is_none_or(|before| before.schedule != row.schedule)
+				&& !recorded.contains(&row.id)
 		})
 		.map(|row| row.id.clone())
 		.collect()
@@ -55,7 +64,9 @@ pub(crate) fn counted(
 	let mut written = Vec::new();
 	for ((row, bill), group) in rows.into_iter().zip(groups) {
 		let today = today.unwrap_or(row.date);
-		let counted = veritas_rules::count_linked(&work, bill, row.amount, row.date, today)?;
+		let linked = LinkedRows::new(&work);
+		let counted =
+			veritas_rules::count_linked(&work, &linked, bill, row.amount, row.date, today)?;
 		let rows = match counted {
 			Some(counted) => count(&work, bill, row, group, counted)?,
 			None => {

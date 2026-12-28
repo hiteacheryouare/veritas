@@ -77,6 +77,21 @@ impl From<BillPayment> for BillPaymentRow {
 }
 
 impl BudgetData {
+	/// Adds the live rows that are recorded as paying a bill but don't carry a
+	/// schedule's id to the live rows that do, keeping id order.
+	pub fn add_recorded<'a>(&'a self, linked: &mut Vec<&'a Transaction>) {
+		let carrying = linked.len();
+		linked.extend(
+			self.bill_payments
+				.keys()
+				.filter_map(|id| self.transactions.get(id))
+				.filter(|row| !row.tombstone && row.schedule.is_none()),
+		);
+		if linked.len() > carrying {
+			linked.sort_by(|a, b| a.id.cmp(&b.id));
+		}
+	}
+
 	/// The transaction a payment record names, while it is live.
 	pub fn paying_row(&self, payment: &BillPayment) -> Option<&Transaction> {
 		let row = self.transactions.get(&payment.transaction)?;

@@ -17,9 +17,9 @@ use common::{
 use serde_json::{Value, json};
 use veritas_domain::{AccountId, CivilDate, Money, PayeeId, ScheduleId};
 use veritas_rules::{
-	Bill, BillAmount, BillDate, BudgetPayees, Frequency, NextDateWrite, Op, PostRequest, Repeat,
-	RepeatEnd, RepeatPattern, RuleBook, ScheduleWrite, WeekendMove, advance_schedules,
-	bill_from_schedule, next_date_from, parse_date_value, post_now,
+	Bill, BillAmount, BillDate, BudgetPayees, Frequency, LinkedRows, NextDateWrite, Op,
+	PostRequest, Repeat, RepeatEnd, RepeatPattern, RuleBook, ScheduleWrite, WeekendMove,
+	advance_schedules, bill_from_schedule, next_date_from, parse_date_value, post_now,
 };
 
 fn day(text: &str) -> CivilDate {
@@ -332,7 +332,13 @@ fn the_schedule_service_matches_the_oracle() {
 	let budget = budget_from_dump(&before);
 	let book = RuleBook::new(&budget);
 	let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-	let plan = advance_schedules(&book, &budget, &mut payees, day(today));
+	let plan = advance_schedules(
+		&book,
+		&budget,
+		&LinkedRows::new(&budget),
+		&mut payees,
+		day(today),
+	);
 	assert!(
 		plan.left.is_empty(),
 		"every rule in this budget runs in Veritas: {:?}",
@@ -539,6 +545,7 @@ fn posting_a_bill_whose_account_was_deleted_does_nothing_in_either_app() {
 	let refused = post_now(
 		&book,
 		&budget,
+		&LinkedRows::new(&budget),
 		&mut payees,
 		&id,
 		&PostRequest {

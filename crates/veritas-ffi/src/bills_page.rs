@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
-use veritas_domain::{BudgetData, CategoryId, CivilDate, CoreError, Filing, Money, ScheduleId};
+use veritas_domain::{
+	BudgetData, CategoryId, CivilDate, CoreError, Filing, LiveRows, Money, ScheduleId,
+};
 use veritas_rules::{AmountRange, Direction, DueDate, LinkedRows, RuleBook};
 use veritas_session::filing::filing;
 
@@ -386,14 +388,14 @@ pub(crate) struct Pages {
 }
 
 pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverview, CoreError> {
-	Ok(pages(data, &LinkedRows::new(data), today)?.bills)
+	Ok(pages(data, &LinkedRows::among(&LiveRows::new(data)), today)?.bills)
 }
 
 pub(crate) fn automations(
 	data: &BudgetData,
 	today: CivilDate,
 ) -> Result<AutomationsOverview, CoreError> {
-	Ok(pages(data, &LinkedRows::new(data), today)?.automations)
+	Ok(pages(data, &LinkedRows::among(&LiveRows::new(data)), today)?.automations)
 }
 
 pub(crate) fn pages(

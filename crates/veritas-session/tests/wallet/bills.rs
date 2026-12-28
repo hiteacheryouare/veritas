@@ -358,7 +358,14 @@ fn a_loan_payment_from_a_card_never_budgets_its_principal_twice() {
 		books.bill("loan", "2027-03-01", bill, &[]);
 		let mut request = books.request("loan", 2_000, "2027-03-10", ThatsAll);
 		let preview = |books: &Books, request: &PayRequest| {
-			bills::preview_pay(books.data(), &ScheduleId::new("loan"), request, day(TODAY)).unwrap()
+			bills::preview_pay(
+				books.data(),
+				&veritas_rules::LinkedRows::new(books.data()),
+				&ScheduleId::new("loan"),
+				request,
+				day(TODAY),
+			)
+			.unwrap()
 		};
 		let mut lines = preview(&books, &request).lines;
 		assert_eq!(lines.len(), 2, "interest and principal");
@@ -434,9 +441,15 @@ fn with_dates_waiting(interest: &str) -> Books {
 	books.bill("loan", "2027-03-01", bill, &[]);
 	let mut request = books.request("loan", 1_000, "2027-03-01", ThatsAll);
 	let id = ScheduleId::new("loan");
-	let mut lines = bills::preview_pay(books.data(), &id, &request, day(TODAY))
-		.unwrap()
-		.lines;
+	let mut lines = bills::preview_pay(
+		books.data(),
+		&veritas_rules::LinkedRows::new(books.data()),
+		&id,
+		&request,
+		day(TODAY),
+	)
+	.unwrap()
+	.lines;
 	for line in lines.iter_mut().filter(|line| line.part.is_some()) {
 		line.category = Some(cat(interest));
 	}
@@ -981,9 +994,15 @@ fn gc_x49_a_loan_payment_split_after_it_is_written() {
 	books.bill("loan", "2027-01-01", bill, &[]);
 	let mut request = books.request("loan", 4_000, "2027-01-10", ThatsAll);
 	let id = ScheduleId::new("loan");
-	let mut lines = bills::preview_pay(books.data(), &id, &request, day(TODAY))
-		.unwrap()
-		.lines;
+	let mut lines = bills::preview_pay(
+		books.data(),
+		&veritas_rules::LinkedRows::new(books.data()),
+		&id,
+		&request,
+		day(TODAY),
+	)
+	.unwrap()
+	.lines;
 	for line in lines.iter_mut().filter(|line| line.part.is_some()) {
 		line.category = Some(cat("bank-fees"));
 	}
@@ -1140,15 +1159,28 @@ fn what_a_card_gives_an_ordinary_line_is_not_taken_off_the_principal() {
 	);
 	let id = ScheduleId::new("loan");
 	let mut request = books.request("loan", 2_000, "2027-03-10", ThatsAll);
-	let preview = bills::preview_pay(books.data(), &id, &request, day(TODAY)).unwrap();
+	let preview = bills::preview_pay(
+		books.data(),
+		&veritas_rules::LinkedRows::new(books.data()),
+		&id,
+		&request,
+		day(TODAY),
+	)
+	.unwrap();
 	let mut lines = preview.lines;
 	for line in lines.iter_mut().filter(|line| line.part.is_some()) {
 		line.category = Some(CategoryId::new("bank-fees"));
 	}
 	request.lines = Some(lines);
-	let offer = &bills::preview_pay(books.data(), &id, &request, day(TODAY))
-		.unwrap()
-		.funding[0];
+	let offer = &bills::preview_pay(
+		books.data(),
+		&veritas_rules::LinkedRows::new(books.data()),
+		&id,
+		&request,
+		day(TODAY),
+	)
+	.unwrap()
+	.funding[0];
 	assert_eq!((offer.asked, offer.budgeted), (cents(1_000), cents(1_000)));
 	let before = books.data().clone();
 	books.write(move |data| bills::pay_bill(data, &id, &request, true, day(TODAY), 1_000.0));
@@ -1191,8 +1223,14 @@ fn principal_filed_in_the_cards_own_envelope_is_budgeted_only_past_what_it_holds
 			let id = ScheduleId::new("loan");
 			let mut request = books.request("loan", 2_000, "2027-03-10", ThatsAll);
 			let preview = |books: &Books, request: &PayRequest| {
-				bills::preview_pay(books.data(), &ScheduleId::new("loan"), request, day(TODAY))
-					.unwrap()
+				bills::preview_pay(
+					books.data(),
+					&veritas_rules::LinkedRows::new(books.data()),
+					&ScheduleId::new("loan"),
+					request,
+					day(TODAY),
+				)
+				.unwrap()
 			};
 			let mut lines = preview(&books, &request).lines;
 			for line in &mut lines {
@@ -1243,7 +1281,14 @@ fn an_envelope_overspent_later_gives_the_principal_nothing() {
 	books.bill("loan", "2027-02-01", bill, &[]);
 	let request = books.request("loan", 2_000, "2027-02-10", ThatsAll);
 	let id = ScheduleId::new("loan");
-	let preview = bills::preview_pay(books.data(), &id, &request, day(TODAY)).unwrap();
+	let preview = bills::preview_pay(
+		books.data(),
+		&veritas_rules::LinkedRows::new(books.data()),
+		&id,
+		&request,
+		day(TODAY),
+	)
+	.unwrap();
 	let principal = preview.lines.iter().find(|line| line.part.is_none());
 	let asked: Vec<Money> = preview.funding.iter().map(|offer| offer.asked).collect();
 	assert_eq!(asked, [principal.unwrap().amount.checked_neg().unwrap()]);

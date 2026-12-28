@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 
 use chrono::{Days, Weekday};
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Filing, Money, PayeeId, ScheduleId,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Filing, LiveRows, Money, PayeeId,
+	ScheduleId,
 };
 use veritas_rules::{
 	AmountKind, Bill, BillAmount as CoreAmount, BillDate as CoreDate, Frequency, LinkedRows,
@@ -885,7 +886,12 @@ fn sorted(mut bills: Vec<BillSummary>) -> Vec<BillSummary> {
 }
 
 pub(crate) fn bills(data: &BudgetData, today: CivilDate) -> Result<Vec<BillSummary>, CoreError> {
-	bills_except(data, &LinkedRows::new(data), &BTreeSet::new(), today)
+	bills_except(
+		data,
+		&LinkedRows::among(&LiveRows::new(data)),
+		&BTreeSet::new(),
+		today,
+	)
 }
 
 pub(crate) fn bills_except(

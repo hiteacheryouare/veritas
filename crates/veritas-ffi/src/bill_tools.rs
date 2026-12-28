@@ -569,13 +569,20 @@ pub(crate) fn preview(
 ) -> Result<BillPaymentPreview, CoreError> {
 	let id = payment.id();
 	let request = payment.request()?;
-	let found = bills::preview_pay(data, &id, &request, today)?;
+	let linked = LinkedRows::new(data);
+	let found = bills::preview_pay(data, &linked, &id, &request, today)?;
 	let typed: Option<Vec<PaidLine>> = payment
 		.lines
 		.as_ref()
 		.filter(|lines| !lines.is_empty())
 		.map(|lines| lines.iter().map(PaidLine::from).collect());
-	let shown = payment_lines::shown(data, &id, typed.as_ref().unwrap_or(&found.lines), today)?;
+	let shown = payment_lines::shown(
+		data,
+		&linked,
+		&id,
+		typed.as_ref().unwrap_or(&found.lines),
+		today,
+	)?;
 	let name = |category: &CategoryId| {
 		let found = data.categories.get(category);
 		found.map(|found| found.name.clone()).unwrap_or_default()

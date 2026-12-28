@@ -793,15 +793,15 @@ impl Planner<'_, '_> {
 pub fn advance_schedules(
 	book: &RuleBook,
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	payees: &mut dyn PayeeDirectory,
 	today: CivilDate,
 ) -> SchedulePlan {
-	let linked = LinkedRows::new(budget);
 	let mut planner = Planner {
 		book,
 		budget,
 		payees,
-		loans: Loans::new(budget, &linked, today),
+		loans: Loans::new(budget, linked, today),
 		plan: SchedulePlan::default(),
 		by: LeftBy::Service,
 	};
@@ -822,7 +822,7 @@ pub fn advance_schedules(
 		{
 			continue;
 		}
-		let ledger = Ledger::new(budget, &linked, &schedule.id);
+		let ledger = Ledger::new(budget, linked, &schedule.id);
 		if planner.posts_to_loan(&facts, &ledger, today) {
 			to_loans.push((facts, ledger));
 		} else {
@@ -861,25 +861,29 @@ fn schedule_facts<'a>(budget: &'a BudgetData, id: &ScheduleId) -> Result<Facts<'
 	})
 }
 
+/// The date a skip moves the bill to.
+fn date_after_next(facts: &Facts) -> Option<CivilDate> {
+	let next = facts.schedule.next_date?;
+	let moved = next_date_after(facts.date.as_ref()?, next).ok().flatten()?;
+	(moved != next).then_some(moved)
+}
+
 /// Skip one occurrence: `setNextDate({advance: true})`. A one-time bill has
 /// nothing after it, so nothing changes, as in Actual. The amount the skipped
 /// date had of its own goes with it.
-pub fn skip(budget: &BudgetData, id: &ScheduleId) -> Result<SchedulePlan, CoreError> {
+pub fn skip(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+) -> Result<SchedulePlan, CoreError> {
 	let facts = schedule_facts(budget, id)?;
 	let mut plan = SchedulePlan::default();
-	let moved = facts
-		.date
-		.as_ref()
-		.zip(facts.schedule.next_date)
-		.and_then(|(date, next)| next_date_after(date, next).ok().flatten())
-		.filter(|moved| Some(*moved) != facts.schedule.next_date);
-	if let Some(moved) = moved {
+	if let Some(moved) = date_after_next(&facts) {
 		plan.writes.push(ScheduleWrite::NextDate {
 			schedule: id.clone(),
 			write: NextDateWrite::Local(moved),
 		});
-		let linked = LinkedRows::new(budget);
-		let ledger = Ledger::new(budget, &linked, id);
+		let ledger = Ledger::new(budget, linked, id);
 		let unpaid = |date: &CivilDate| {
 			ledger.own_terms(*date).is_some() && ledger.paid(*date) == Money::ZERO
 		};
@@ -923,15 +927,15 @@ fn is_rest(ledger: &Ledger, schedule: &Schedule, date: CivilDate) -> bool {
 /// LN-5.2: nothing more is due on `date`. The bill's next date stays.
 pub fn let_rest_go(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	date: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
 	schedule_facts(budget, id)?;
-	let linked = LinkedRows::new(budget);
-	if first_rest(budget, &linked, id) != Some(date) {
+	if first_rest(budget, linked, id) != Some(date) {
 		return Err(no_longer_waiting());
 	}
-	let paid = Ledger::new(budget, &linked, id).paid(date);
+	let paid = Ledger::new(budget, linked, id).paid(date);
 	let value = budget
 		.bill_occurrences
 		.get(&(id.clone(), date))
@@ -958,12 +962,12 @@ pub fn let_rest_go(
 /// was ever paid toward.
 fn forgotten(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	from: CivilDate,
 	to: CivilDate,
 ) -> Vec<BillOccurrenceRow> {
-	let linked = LinkedRows::new(budget);
-	Ledger::new(budget, &linked, id)
+	Ledger::new(budget, linked, id)
 		.untouched()
 		.filter(|date| (from..=to).contains(date))
 		.map(|date| BillOccurrenceRow {
@@ -1021,15 +1025,15 @@ fn own_amount(
 /// gives it its sign. `None` goes back to the bill's amount.
 pub fn set_date_amount(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	date: CivilDate,
 	amount: Option<Money>,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
 	schedule_facts(budget, id)?;
-	let linked = LinkedRows::new(budget);
-	let ledger = Ledger::new(budget, &linked, id);
-	let waiting = due_dates(budget, &linked, id, date, today)?
+	let ledger = Ledger::new(budget, linked, id);
+	let waiting = due_dates(budget, linked, id, date, today)?
 		.iter()
 		.any(|due| due.date == date);
 	if !waiting || ledger.touched(date) {
@@ -1069,7 +1073,7 @@ pub fn set_date_amount(
 /// next date, or the last occurrence of one that ends.
 pub fn can_skip(budget: &BudgetData, id: &ScheduleId) -> Result<bool, CoreError> {
 	let facts = schedule_facts(budget, id)?;
-	Ok(!facts.schedule.completed && !skip(budget, id)?.writes.is_empty())
+	Ok(!facts.schedule.completed && date_after_next(&facts).is_some())
 }
 
 /// The date and amount of the most recent live transaction linked to the
@@ -1121,6 +1125,7 @@ pub fn complete(budget: &BudgetData, id: &ScheduleId) -> Result<SchedulePlan, Co
 /// Resume an ended bill: `completed: false` and a reset next date from today.
 pub fn restart(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
@@ -1137,7 +1142,7 @@ pub fn restart(
 			write: NextDateWrite::Reset(next),
 		});
 		if let Some((from, to)) = facts.schedule.next_date.zip(next.naive().pred_opt()) {
-			occurrences = forgotten(budget, id, from, to.into());
+			occurrences = forgotten(budget, linked, id, from, to.into());
 		}
 	}
 	if facts.schedule.posts_transaction {
@@ -1192,6 +1197,7 @@ fn refuse<T>(problem: AccountProblem) -> Result<T, CoreError> {
 pub fn post_now(
 	book: &RuleBook,
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	payees: &mut dyn PayeeDirectory,
 	id: &ScheduleId,
 	request: &PostRequest,
@@ -1199,21 +1205,20 @@ pub fn post_now(
 ) -> Result<SchedulePlan, CoreError> {
 	let facts = schedule_facts(budget, id)?;
 	let occurrence = request.occurrence;
-	let linked = LinkedRows::new(budget);
-	let ledger = Ledger::new(budget, &linked, id);
+	let ledger = Ledger::new(budget, linked, id);
 	let date = if request.dated_today {
 		today
 	} else {
 		occurrence
 	};
-	let dates = waiting(budget, &linked, id, date, today)?;
+	let dates = waiting(budget, linked, id, date, today)?;
 	still_waiting(&dates, occurrence, request.showed)?;
 	own_account_problem(&facts, budget).map_or(Ok(()), refuse)?;
 	let mut planner = Planner {
 		book,
 		budget,
 		payees,
-		loans: Loans::new(budget, &linked, today),
+		loans: Loans::new(budget, linked, today),
 		plan: SchedulePlan::default(),
 		by: LeftBy::PostNow,
 	};
@@ -1570,13 +1575,13 @@ pub struct Receipt<'a> {
 /// budget mustn't count the row yet.
 pub fn put_toward(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	occurrence: CivilDate,
 	receipt: Receipt,
 	today: CivilDate,
 ) -> Result<Received, CoreError> {
-	let linked = LinkedRows::new(budget);
-	let dates = waiting(budget, &linked, id, receipt.date.max(occurrence), today)?;
+	let dates = waiting(budget, linked, id, receipt.date.max(occurrence), today)?;
 	let paying = Paying {
 		own: occurrence,
 		amount: receipt.amount,
@@ -1586,7 +1591,7 @@ pub fn put_toward(
 	};
 	received(
 		budget,
-		&linked,
+		linked,
 		id,
 		&dates,
 		&[],
@@ -1612,6 +1617,7 @@ pub struct Counted {
 /// can't pay the oldest of them. The budget mustn't hold the row.
 pub fn count_linked(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	amount: Money,
 	date: CivilDate,
@@ -1628,8 +1634,7 @@ pub fn count_linked(
 	if usual_terms(budget, id).is_none() {
 		return Ok(None);
 	}
-	let linked = LinkedRows::new(budget);
-	let dates = waiting(budget, &linked, id, date, today)?;
+	let dates = waiting(budget, linked, id, date, today)?;
 	let started = |by: CivilDate| {
 		let facts = &facts;
 		move |due: &&DueDate| facts.covers(by, due.date)
@@ -1656,7 +1661,7 @@ pub fn count_linked(
 		},
 	};
 	let sides = Sides::new();
-	let counted = received(budget, &linked, id, &dates, &payable, paying, &sides, today);
+	let counted = received(budget, linked, id, &dates, &payable, paying, &sides, today);
 	Ok(Some(counted.map(|(received, through)| Counted {
 		pays: oldest.date,
 		through,
@@ -1795,12 +1800,13 @@ fn after(facts: &Facts, occurrence: CivilDate) -> After {
 pub fn pay(
 	book: &RuleBook,
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	payees: &mut dyn PayeeDirectory,
 	id: &ScheduleId,
 	request: &PayRequest,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
-	let (plan, _) = paid(book, budget, payees, id, request, today)?;
+	let (plan, _) = paid(book, budget, linked, payees, id, request, today)?;
 	for post in &plan.posts {
 		post.joins.check(budget)?;
 	}
@@ -1810,6 +1816,7 @@ pub fn pay(
 fn paid(
 	book: &RuleBook,
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	payees: &mut dyn PayeeDirectory,
 	id: &ScheduleId,
 	request: &PayRequest,
@@ -1821,16 +1828,15 @@ fn paid(
 	if typed == 0 || (goes != 0 && typed != goes) {
 		return Err(CoreError::Invalid("Enter an amount above 0.".into()));
 	}
-	let linked = LinkedRows::new(budget);
-	let ledger = Ledger::new(budget, &linked, id);
-	let dates = waiting(budget, &linked, id, request.date, today)?;
+	let ledger = Ledger::new(budget, linked, id);
+	let dates = waiting(budget, linked, id, request.date, today)?;
 	still_waiting(&dates, request.occurrence, request.showed)?;
 	own_account_problem(&facts, budget).map_or(Ok(()), refuse)?;
 	let mut planner = Planner {
 		book,
 		budget,
 		payees,
-		loans: Loans::new(budget, &linked, today),
+		loans: Loans::new(budget, linked, today),
 		plan: SchedulePlan::default(),
 		by: if service_posts(facts.schedule, today) {
 			LeftBy::PaidWhileDue
@@ -1955,12 +1961,13 @@ pub struct PayPreview {
 pub fn pay_preview(
 	book: &RuleBook,
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	payees: &mut dyn PayeeDirectory,
 	id: &ScheduleId,
 	request: &PayRequest,
 	today: CivilDate,
 ) -> Result<PayPreview, CoreError> {
-	let (plan, payment) = paid(book, budget, payees, id, request, today)?;
+	let (plan, payment) = paid(book, budget, linked, payees, id, request, today)?;
 	let post = plan.posts.into_iter().next_back();
 	let (lines, joins) = post.map_or_else(Default::default, |post| (post.lines, post.joins));
 	Ok(PayPreview {
@@ -2238,6 +2245,7 @@ mod tests {
 		pay(
 			&book,
 			budget,
+			&LinkedRows::new(budget),
 			&mut payees,
 			&ScheduleId::new("rent"),
 			&PayRequest::in_full(waiting(budget, today), Money::from_minor(amount), day(date)),
@@ -2343,7 +2351,13 @@ mod tests {
 		let budget = budget_with(&bill(monthly(), true), "2026-08-15");
 		let book = RuleBook::new(&budget);
 		let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-		let plan = advance_schedules(&book, &budget, &mut payees, day("2026-10-15"));
+		let plan = advance_schedules(
+			&book,
+			&budget,
+			&LinkedRows::new(&budget),
+			&mut payees,
+			day("2026-10-15"),
+		);
 		let dates: Vec<String> = plan
 			.posts
 			.iter()
@@ -2385,7 +2399,13 @@ mod tests {
 		);
 		let book = RuleBook::new(&paid_budget);
 		let mut payees = BudgetPayees::new(&paid_budget, || PayeeId::new("made"));
-		let plan = advance_schedules(&book, &paid_budget, &mut payees, day("2026-10-20"));
+		let plan = advance_schedules(
+			&book,
+			&paid_budget,
+			&LinkedRows::new(&paid_budget),
+			&mut payees,
+			day("2026-10-20"),
+		);
 		assert!(plan.posts.is_empty());
 		assert_eq!(
 			plan.writes,
@@ -2439,7 +2459,13 @@ mod tests {
 		);
 		let book = RuleBook::new(&budget);
 		let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-		let plan = advance_schedules(&book, &budget, &mut payees, day("2026-10-15"));
+		let plan = advance_schedules(
+			&book,
+			&budget,
+			&LinkedRows::new(&budget),
+			&mut payees,
+			day("2026-10-15"),
+		);
 		assert!(plan.posts.is_empty());
 		assert!(plan.writes.is_empty());
 		assert!(
@@ -2494,7 +2520,13 @@ mod tests {
 		);
 		let book = RuleBook::new(&budget);
 		let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-		let plan = advance_schedules(&book, &budget, &mut payees, day("2026-10-15"));
+		let plan = advance_schedules(
+			&book,
+			&budget,
+			&LinkedRows::new(&budget),
+			&mut payees,
+			day("2026-10-15"),
+		);
 		assert!(plan.posts.is_empty());
 		assert!(plan.writes.is_empty(), "no lastScheduleRun either");
 		assert_eq!(plan.left.len(), 1);
@@ -2518,6 +2550,7 @@ mod tests {
 		let paid = pay(
 			&book,
 			&budget,
+			&LinkedRows::new(&budget),
 			&mut payees,
 			&id,
 			&PayRequest::in_full(
@@ -2537,6 +2570,7 @@ mod tests {
 		let posted = post_now(
 			&book,
 			&budget,
+			&LinkedRows::new(&budget),
 			&mut payees,
 			&id,
 			&PostRequest {
@@ -2571,6 +2605,7 @@ mod tests {
 			pay(
 				&book,
 				&budget,
+				&LinkedRows::new(&budget),
 				&mut payees,
 				&id,
 				&PayRequest::in_full(
@@ -2602,9 +2637,15 @@ mod tests {
 			rule.conditions_json = rule.conditions_json.replace("-150000", amount);
 			let book = RuleBook::new(&budget);
 			let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-			let mut left = advance_schedules(&book, &budget, &mut payees, day("2026-10-15"))
-				.left
-				.remove(0);
+			let mut left = advance_schedules(
+				&book,
+				&budget,
+				&LinkedRows::new(&budget),
+				&mut payees,
+				day("2026-10-15"),
+			)
+			.left
+			.remove(0);
 			for by in [
 				LeftBy::Service,
 				LeftBy::Paid,
@@ -2629,7 +2670,13 @@ mod tests {
 		rule.conditions_json = rule.conditions_json.replace("-150000", "\"lots\"");
 		let book = RuleBook::new(&budget);
 		let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-		let plan = advance_schedules(&book, &budget, &mut payees, day("2026-10-15"));
+		let plan = advance_schedules(
+			&book,
+			&budget,
+			&LinkedRows::new(&budget),
+			&mut payees,
+			day("2026-10-15"),
+		);
 		assert_eq!(
 			plan.left[0].reasons[&RuleId::new("rule")],
 			"a bill amount Veritas can't read"
@@ -2643,7 +2690,13 @@ mod tests {
 		rule.conditions_json = rule.conditions_json.replace("-150000", "-1500.5");
 		let book = RuleBook::new(&budget);
 		let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-		let plan = advance_schedules(&book, &budget, &mut payees, day("2026-10-15"));
+		let plan = advance_schedules(
+			&book,
+			&budget,
+			&LinkedRows::new(&budget),
+			&mut payees,
+			day("2026-10-15"),
+		);
 		assert!(plan.posts.is_empty());
 		assert_eq!(
 			plan.left[0].reasons[&RuleId::new("rule")],
@@ -2664,7 +2717,7 @@ mod tests {
 			]
 		);
 		assert_eq!(
-			restart(&budget, &id, day("2026-12-16"))
+			restart(&budget, &LinkedRows::new(&budget), &id, day("2026-12-16"))
 				.unwrap()
 				.writes
 				.last(),
@@ -2678,6 +2731,7 @@ mod tests {
 		post_now(
 			&book,
 			budget,
+			&LinkedRows::new(budget),
 			&mut payees,
 			&ScheduleId::new("rent"),
 			&PostRequest {
@@ -2771,6 +2825,7 @@ mod tests {
 		post_now(
 			&RuleBook::new(budget),
 			budget,
+			&LinkedRows::new(budget),
 			&mut payees,
 			&ScheduleId::new("rent"),
 			&PostRequest {
@@ -2847,6 +2902,7 @@ mod tests {
 			pay(
 				&RuleBook::new(budget),
 				budget,
+				&LinkedRows::new(budget),
 				&mut payees,
 				&id,
 				&PayRequest::in_full(
@@ -2888,10 +2944,15 @@ mod tests {
 					day("2026-12-15"),
 					"still to pay"
 				);
-				assert!(!skip(&budget, &id).unwrap().writes.is_empty());
+				assert!(
+					!skip(&budget, &LinkedRows::new(&budget), &id)
+						.unwrap()
+						.writes
+						.is_empty()
+				);
 				assert!(!complete(&budget, &id).unwrap().writes.is_empty());
 				assert!(
-					!restart(&budget, &id, day("2026-12-16"))
+					!restart(&budget, &LinkedRows::new(&budget), &id, day("2026-12-16"))
 						.unwrap()
 						.writes
 						.is_empty()
@@ -2983,7 +3044,13 @@ mod tests {
 
 	fn daily_run(budget: &BudgetData, today: &str) -> SchedulePlan {
 		let mut payees = BudgetPayees::new(budget, || PayeeId::new("made"));
-		let plan = advance_schedules(&RuleBook::new(budget), budget, &mut payees, day(today));
+		let plan = advance_schedules(
+			&RuleBook::new(budget),
+			budget,
+			&LinkedRows::new(budget),
+			&mut payees,
+			day(today),
+		);
 		assert!(payees.created.is_empty());
 		plan
 	}
@@ -3158,6 +3225,7 @@ mod tests {
 			let paid = pay(
 				&RuleBook::new(&budget),
 				&budget,
+				&LinkedRows::new(&budget),
 				&mut payees,
 				&ScheduleId::new("rent"),
 				&PayRequest::in_full(
@@ -3304,6 +3372,7 @@ mod tests {
 			pay(
 				&RuleBook::new(budget),
 				budget,
+				&LinkedRows::new(budget),
 				&mut payees,
 				&ScheduleId::new("rent"),
 				&PayRequest::in_full(
@@ -3332,6 +3401,7 @@ mod tests {
 			let refused = pay(
 				&book,
 				&budget,
+				&LinkedRows::new(&budget),
 				&mut payees,
 				&ScheduleId::new("rent"),
 				&PayRequest::in_full(
@@ -3400,7 +3470,13 @@ mod tests {
 		let service = |budget: &BudgetData, today: &str| {
 			let book = RuleBook::new(budget);
 			let mut payees = BudgetPayees::new(budget, || PayeeId::new("made"));
-			advance_schedules(&book, budget, &mut payees, day(today))
+			advance_schedules(
+				&book,
+				budget,
+				&LinkedRows::new(budget),
+				&mut payees,
+				day(today),
+			)
 		};
 
 		let mut recurring = bill(monthly(), true);
@@ -3484,7 +3560,9 @@ mod tests {
 		let budget = budget_with(&bill(monthly(), false), "2026-12-15");
 		let id = ScheduleId::new("rent");
 		assert_eq!(
-			skip(&budget, &id).unwrap().writes,
+			skip(&budget, &LinkedRows::new(&budget), &id)
+				.unwrap()
+				.writes,
 			[ScheduleWrite::NextDate {
 				schedule: id.clone(),
 				write: NextDateWrite::Local(day("2027-01-15"))
@@ -3496,6 +3574,10 @@ mod tests {
 					&bill(BillDate::Once(day("2026-12-15")), false),
 					"2026-12-15"
 				),
+				&LinkedRows::new(&budget_with(
+					&bill(BillDate::Once(day("2026-12-15")), false),
+					"2026-12-15"
+				)),
 				&id
 			)
 			.unwrap()
@@ -3507,7 +3589,9 @@ mod tests {
 			[ScheduleWrite::Complete(id.clone())]
 		);
 		assert_eq!(
-			restart(&budget, &id, day("2027-03-02")).unwrap().writes,
+			restart(&budget, &LinkedRows::new(&budget), &id, day("2027-03-02"))
+				.unwrap()
+				.writes,
 			[
 				ScheduleWrite::Restart(id.clone()),
 				ScheduleWrite::NextDate {
@@ -3519,7 +3603,7 @@ mod tests {
 		assert!(counts_as_paid(&budget, &id, day("2026-12-13")).unwrap());
 		assert!(!counts_as_paid(&budget, &id, day("2026-12-12")).unwrap());
 		assert!(matches!(
-			skip(&budget, &ScheduleId::new("nope")),
+			skip(&budget, &LinkedRows::new(&budget), &ScheduleId::new("nope")),
 			Err(CoreError::NotFound { .. })
 		));
 	}
