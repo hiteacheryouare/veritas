@@ -682,7 +682,7 @@ public final class WorkspaceModel {
 		if resolution.session !== session {
 			// The library closed this session already. What this Mac kept went into the version that's set aside.
 			self.session = nil
-			keepMovedOnThisMac()
+			if keepMovedOnThisMac(), let settingsDocument { localSettings.setMovedIntoFile(nil, for: settingsDocument) }
 			movedFromThisMac = nil
 			await open(during: .open) { resolution.session }
 		} else {

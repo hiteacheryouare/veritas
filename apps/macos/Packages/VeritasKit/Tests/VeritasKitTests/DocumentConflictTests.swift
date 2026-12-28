@@ -2157,7 +2157,8 @@ struct DocumentConflictTests {
 
 	/// The other Mac had the move, so what its version lacks was deleted there.
 	@MainActor
-	@Test(arguments: [false, true]) func whatTheOtherMacDeletedAfterTheMoveStaysDeletedWhenItsVersionIsKept(closedFirst: Bool) async throws {
+	@Test(arguments: ["while it's open", "while it's closed", "found by the closing save"])
+	func whatTheOtherMacDeletedAfterTheMoveStaysDeletedWhenItsVersionIsKept(replaced: String) async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
 		let thirdMac = Self.mac("Third Mac", in: scratch, files: otherFiles, watching: otherWatching, clock: clock, leaseClock: leaseClock)
@@ -2174,9 +2175,14 @@ struct DocumentConflictTests {
 		await other.close()
 		try await add("From this Mac", to: try #require(model.session))
 		_ = await saved(try #require(model.session))
-		if closedFirst { await model.closeBudget() }
+		if replaced == "while it's closed" { await model.closeBudget() }
 		try Data(contentsOf: elsewhere).write(to: file)
-		if closedFirst {
+		if replaced == "found by the closing save" {
+			try await add("Just before closing", to: try #require(model.session))
+			try #require(model.conflict == nil)
+			await model.closeBudget()
+		}
+		if model.session == nil {
 			model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
 			await model.openDocument(file)
 		} else {

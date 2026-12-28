@@ -407,7 +407,7 @@ extension WorkspaceModel {
 					return
 				}
 			} else {
-				localSettings.noteMoved(here, after: [], for: settingsDocument)
+				localSettings.noteMoved(here, after: await savesOfEarlierMove(in: session), for: settingsDocument)
 			}
 			localSettings.forget(here, for: settingsDocument)
 			await readPacketsAndPinsAgain()
@@ -427,8 +427,14 @@ extension WorkspaceModel {
 		var kept = inFile
 		kept.add(here)
 		guard kept == inFile else { return }
-		localSettings.noteMoved(here, after: [], for: settingsDocument)
+		localSettings.noteMoved(here, after: await savesOfEarlierMove(in: session), for: settingsDocument)
 		localSettings.forget(here, for: settingsDocument)
+	}
+
+	/// The saves on record when they moved, or for a move nobody recorded, the latest: it has them by now.
+	private func savesOfEarlierMove(in session: any BudgetSession) async -> Set<String> {
+		let recorded = settingsDocument.flatMap(localSettings.movedIntoFile)?.generations ?? []
+		return recorded.isEmpty ? await session.savedGenerations() : recorded
 	}
 
 	/// Undoing the move takes them out of the budget, so this Mac keeps them again before they go.
@@ -458,10 +464,11 @@ extension WorkspaceModel {
 
 	/// The version they moved into is being set aside. They go on as they are now, without what was taken out since,
 	/// unless the other version had them too: what it lacks was deleted there.
-	func keepMovedOnThisMac() {
-		guard let settingsDocument, let moved = localSettings.movedIntoFile(for: settingsDocument), conflict?.otherHasSaves(after: moved.generations) != true else { return }
-		localSettings.setMovedIntoFile(nil, for: settingsDocument)
+	@discardableResult
+	func keepMovedOnThisMac() -> Bool {
+		guard let settingsDocument, let moved = localSettings.movedIntoFile(for: settingsDocument), conflict?.otherHasSaves(after: moved.generations) != true else { return false }
 		localSettings.keep(PacketsAndPins(packets: packets.filter { moved.years.contains($0.key) }, pins: pins.filter(moved.pins.contains)), for: settingsDocument)
+		return true
 	}
 
 	/// Redoing the move is the move, so this Mac forgets them once the budget has them.
