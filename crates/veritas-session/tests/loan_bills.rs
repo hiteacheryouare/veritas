@@ -2291,3 +2291,56 @@ fn a_date_a_catch_up_reached_is_never_the_pattern() {
 		assert_eq!(march[1], ("escrow".to_owned(), 45_000), "{part}");
 	}
 }
+
+/// A mortgage with `left` still owed and January and February both missed.
+fn nearly_paid_off(left: i64) -> Book {
+	let mut book = Book::with("2026-12-02", |data| {
+		add_loan(data, "home", left + 20_000, mortgage(Some(450)));
+	});
+	record(&mut book, "2026-12-01", 204_000, 139_000, 45_000);
+	book.add("home", &to_home(204_000, "2027-01-01"));
+	book.today = day("2027-02-01");
+	book
+}
+
+#[test]
+fn paying_what_is_asked_on_two_missed_dates_clears_the_loan_exactly() {
+	for (left, asked, interest) in [
+		(40_000, 130_300, 300),
+		(100_000, 190_750, 750),
+		(300_000, 392_250, 2_250),
+	] {
+		let mut book = nearly_paid_off(left);
+		assert_eq!(book.opening("home", "2027-02-01"), asked, "{left}");
+		let row = book.pay("home", -asked, "2027-02-01", StillDue);
+		assert_eq!(book.lines(&row), split(interest, 90_000, left), "{left}");
+		assert_eq!(owed(&book, "home"), 0, "{left}");
+		assert_eq!(book.left("home", "2027-02-28"), 0, "{left}");
+		book.undo();
+		assert_eq!(owed(&book, "home"), left);
+		assert_eq!(book.opening("home", "2027-02-01"), asked, "{left}");
+	}
+}
+
+#[test]
+fn a_loan_cleared_in_two_pieces_is_never_overpaid() {
+	for left in [1, 40_000, 100_000, 158_000, 300_000] {
+		let asked = nearly_paid_off(left).opening("home", "2027-02-01");
+		for tenth in 1..10 {
+			let mut book = nearly_paid_off(left);
+			let first = book.pay("home", -asked * tenth / 10, "2027-02-01", StillDue);
+			assert!(owed(&book, "home") >= 0, "{left} {tenth}");
+			let rest = book.opening("home", "2027-02-01");
+			let mut rows = vec![first];
+			if owed(&book, "home") > 0 {
+				rows.push(book.pay("home", -rest, "2027-02-01", StillDue));
+			}
+			assert_eq!(owed(&book, "home"), 0, "{left} {tenth}");
+			assert_eq!(book.left("home", "2027-02-28"), 0, "{left} {tenth}");
+			if rows.len() == 2 {
+				let paid = totals(&book, &rows);
+				assert_eq!(paid.last().unwrap().1, left, "{left} {tenth}: {paid:?}");
+			}
+		}
+	}
+}
