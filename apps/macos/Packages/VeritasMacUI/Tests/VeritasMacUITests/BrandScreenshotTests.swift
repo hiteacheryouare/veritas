@@ -8,6 +8,7 @@ import VeritasKit
 
 /// The places the logo appears, light and dark, into target/screenshots/brand.
 @MainActor
+@Suite(.processGlobals)
 struct BrandScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

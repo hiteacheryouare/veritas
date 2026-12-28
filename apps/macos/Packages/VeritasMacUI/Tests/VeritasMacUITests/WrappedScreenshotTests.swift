@@ -12,6 +12,7 @@ import VeritasKit
 /// archive page, and the portrait PDF. The redacted PDF is read back as text
 /// and checked for money amounts.
 @MainActor
+@Suite(.processGlobals)
 struct WrappedScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

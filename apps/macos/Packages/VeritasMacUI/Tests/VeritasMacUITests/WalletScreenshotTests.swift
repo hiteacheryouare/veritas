@@ -10,7 +10,7 @@ import VeritasTestSupport
 /// The Wallet and a card's own page in the whole window, light and dark, at the smallest window and
 /// a large one, into target/screenshots/wallet. Every card is invented.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct WalletScreenshotTests {
 	private static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
