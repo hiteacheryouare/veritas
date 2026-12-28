@@ -196,7 +196,8 @@ fn outcome(row: &ClassifiedRow) -> FlipOutcome {
 	}
 	match row.decision {
 		Decision::Income | Decision::CapitalizedIncome => FlipOutcome::Income,
-		Decision::Expense
+		Decision::AddedInterest
+		| Decision::Expense
 		| Decision::CapitalizedExpense
 		| Decision::MisfiledTransferCategory
 		| Decision::Uncategorized => FlipOutcome::Expenses,
@@ -206,7 +207,9 @@ fn outcome(row: &ClassifiedRow) -> FlipOutcome {
 		Decision::OffBudgetTransfer | Decision::UncategorizedTransfer => {
 			FlipOutcome::OffBudgetTransfers
 		}
-		Decision::Reconciliation | Decision::OffBudgetRevaluation => FlipOutcome::Adjustments,
+		Decision::Reconciliation | Decision::OffBudgetInterest | Decision::OffBudgetRevaluation => {
+			FlipOutcome::Adjustments
+		}
 		Decision::StartingBalance => FlipOutcome::StartingBalances,
 	}
 }

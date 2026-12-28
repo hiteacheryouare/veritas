@@ -553,7 +553,10 @@ impl<'a> Forecaster<'a> {
 					.is_some_and(|id| spending.contains(id));
 				let spending = row.kind() == TransactionKind::Expense
 					&& !asset_purchase(row)
-					&& row.decision != Decision::MisfiledTransferCategory;
+					&& !matches!(
+						row.decision,
+						Decision::MisfiledTransferCategory | Decision::AddedInterest
+					);
 				if row.is_primary() && spending && !covered && !self.bill_rows.has(row) {
 					total = total
 						.checked_sub(row.amount.minor())

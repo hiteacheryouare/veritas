@@ -447,7 +447,7 @@ fn a_loans_bill_asks_for_its_first_payment_and_leaves_once_it_is_paid_off() {
 	assert_eq!(
 		(
 			first.bill_id.as_str(),
-			first.wait,
+			first.wait.clone(),
 			first.paid_off_on.as_deref(),
 			first.amount
 		),

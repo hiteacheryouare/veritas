@@ -13,7 +13,10 @@ mod savings;
 mod savings_tests;
 
 pub(crate) use balance::{Balances, LoanRow};
-pub use book::{Entry, InterestBook, LoanQuestion, Overlap, RateStretch, Revised, can_be_interest};
+pub use book::{
+	Entry, InterestBook, LoanQuestion, Overlap, RateStretch, Revised, behind_on_payments,
+	can_be_interest, paid_added_interest,
+};
 pub use likeness::{Likeness, Line, in_window, is_adjustment};
 pub(crate) use loan::{BillDate, LoanInterest, LoanPayment};
 pub use loan::{NoPrefill, Unpaid};

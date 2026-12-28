@@ -151,7 +151,9 @@ impl Forecaster<'_> {
 					TransactionKind::Income | TransactionKind::Expense
 				) && !matches!(
 				row.decision,
-				Decision::CapitalizedExpense | Decision::CapitalizedIncome
+				Decision::CapitalizedExpense
+					| Decision::CapitalizedIncome
+					| Decision::AddedInterest
 			);
 			if counted {
 				total = add(total, row.amount.minor())?;

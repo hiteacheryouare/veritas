@@ -5,7 +5,7 @@ use veritas_domain::{
 	SplitRole, TransactionId, TransactionKind, YearMonth,
 };
 use veritas_reports::{
-	CategoryLabels, Classification, ClassifiedRow, Leg, Period, net_profit, net_worth,
+	CategoryLabels, Classification, ClassifiedRow, Decision, Leg, Period, net_profit, net_worth,
 };
 use veritas_rules::LinkedRows;
 
@@ -554,6 +554,9 @@ pub fn wrapped(
 		*month = month
 			.checked_sub(row.amount.minor())
 			.ok_or(CoreError::Overflow)?;
+		if row.decision == Decision::AddedInterest {
+			continue;
+		}
 		let Some(payee) = payee_of(budget, row).filter(|payee| {
 			budget
 				.payees
@@ -813,6 +816,7 @@ fn no_spend(
 		.filter(|row| {
 			row.is_primary()
 				&& row.kind() == TransactionKind::Expense
+				&& row.decision != Decision::AddedInterest
 				&& row.amount.is_negative()
 				&& !bill_rows.has(row)
 				&& !row

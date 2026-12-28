@@ -475,11 +475,7 @@ pub fn eligible(
 	Ok(match meta.and_then(|meta| meta.kind) {
 		Some(AccountKind::Asset) => true,
 		Some(AccountKind::Liability) => false,
-		None => {
-			let loan =
-				meta.is_some_and(|meta| meta.loan_payment.is_some() || meta.lender.is_some());
-			!loan && !balance_on(data, account, today)?.is_negative()
-		}
+		None => !data.has_loan_details(account) && !balance_on(data, account, today)?.is_negative(),
 	})
 }
 

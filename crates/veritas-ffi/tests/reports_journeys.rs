@@ -623,6 +623,8 @@ fn node_key(kind: &NodeKind) -> SankeyNodeKey {
 		NodeKind::IncomeCategory(id) => key(SankeyNodeKind::IncomeCategory, Some(id.to_string())),
 		NodeKind::RefundsAndWithdrawals => key(SankeyNodeKind::RefundsAndWithdrawals, None),
 		NodeKind::UnreviewedTransfersIn => key(SankeyNodeKind::UnreviewedTransfersIn, None),
+		NodeKind::AddedToLoans => key(SankeyNodeKind::AddedToLoans, None),
+		NodeKind::InterestAdded => key(SankeyNodeKind::InterestAdded, None),
 		NodeKind::Shortfall => key(SankeyNodeKind::Shortfall, None),
 		NodeKind::Income => key(SankeyNodeKind::Income, None),
 		NodeKind::CategoryGroup(id) => key(
@@ -773,6 +775,8 @@ fn reports_through_the_ffi_match_veritas_reports_on_a_fresh_load_and_drill_to_th
 			line(&ffi.starting_balances),
 			line(&ffi.reconciliation_adjustments),
 			line(&ffi.revaluations),
+			line(&ffi.off_budget_interest),
+			line(&ffi.loan_entries),
 			line(&ffi.unpaired_transfers),
 			line(&ffi.in_transit),
 		],

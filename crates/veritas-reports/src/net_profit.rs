@@ -38,7 +38,8 @@ pub struct CategoryLine {
 	pub rows: Vec<TransactionId>,
 }
 
-/// One Net Profit line with its per-category breakdown, which sums to `total`.
+/// One Net Profit line with its per-category breakdown, which sums to `total`
+/// (for expenses, with [`NetProfit::added_interest`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Section {
 	pub total: Money,
@@ -99,7 +100,11 @@ pub fn group_lines(budget: &BudgetData, section: &Section) -> Result<Vec<GroupLi
 pub struct NetProfit {
 	pub period: Period,
 	pub income: Section,
+	/// Its categories and `added_interest` sum to its total.
 	pub expenses: Section,
+	/// Interest added to loans: in `expenses`, with no envelope and no cash
+	/// (INT-10.3).
+	pub added_interest: Line,
 	pub net_profit: Line,
 	pub debt_paydown: Section,
 	pub savings: Section,
@@ -115,6 +120,7 @@ pub fn net_profit(
 ) -> Result<NetProfit, CoreError> {
 	let mut income = Accumulator::default();
 	let mut expenses = Accumulator::default();
+	let mut added_interest = Line::default();
 	let mut debt_paydown = Accumulator::default();
 	let mut savings = Accumulator::default();
 	let mut unreviewed = Accumulator::default();
@@ -134,7 +140,12 @@ pub fn net_profit(
 			| TransactionKind::StartingBalance
 			| TransactionKind::Adjustment => None,
 		};
-		if let Some(section) = section {
+		if row.decision == Decision::AddedInterest {
+			expenses.add_outside_envelopes(row)?;
+			added_interest.total = added_interest.total.checked_sub(row.amount)?;
+			added_interest.rows.push(row.id.clone());
+			net_profit_rows.push(row.id.clone());
+		} else if let Some(section) = section {
 			section.add(row)?;
 			if matches!(
 				row.kind(),
@@ -154,6 +165,7 @@ pub fn net_profit(
 	let savings = savings.outflow(budget)?;
 	let net_profit = income.total.checked_sub(expenses.total)?;
 	let net_cash_flow = net_profit
+		.checked_add(added_interest.total)?
 		.checked_sub(debt_paydown.total)?
 		.checked_sub(savings.total)?;
 	let unreviewed = unreviewed.outflow(budget)?;
@@ -162,6 +174,7 @@ pub fn net_profit(
 		period,
 		income,
 		expenses,
+		added_interest,
 		net_profit: Line {
 			total: net_profit,
 			rows: net_profit_rows,
@@ -195,9 +208,14 @@ struct Accumulator {
 }
 
 impl Accumulator {
-	fn add(&mut self, row: &ClassifiedRow) -> Result<(), CoreError> {
+	fn add_outside_envelopes(&mut self, row: &ClassifiedRow) -> Result<(), CoreError> {
 		self.sum = self.sum.checked_add(row.amount)?;
 		self.rows.push(row.id.clone());
+		Ok(())
+	}
+
+	fn add(&mut self, row: &ClassifiedRow) -> Result<(), CoreError> {
+		self.add_outside_envelopes(row)?;
 		let (sum, rows) = self.categories.entry(row.category.clone()).or_default();
 		*sum = sum.checked_add(row.amount)?;
 		rows.push(row.id.clone());

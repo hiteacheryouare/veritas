@@ -4,7 +4,7 @@ use chrono::Days;
 use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, Filing, Money, PayeeId, TransactionKind, YearMonth,
 };
-use veritas_reports::{AdjustmentSource, Classification, ClassifiedRow, Leg};
+use veritas_reports::{AdjustmentSource, Classification, ClassifiedRow, Decision, Leg};
 use veritas_session::account_type::{AccountType, effective_label, label_title};
 use veritas_session::register::{self, Filter, Scope, Sort};
 use veritas_session::{Backend, Session as CoreSession};
@@ -219,7 +219,7 @@ fn account_figures(
 	today: CivilDate,
 	left_out: &LeftOut,
 ) -> Result<AccountFigures, CoreError> {
-	let sheet = balance_sheet(data, classification, today)?;
+	let sheet = balance_sheet(data, classification, today, today)?;
 	let mut accounts = Vec::new();
 	let mut types = BTreeMap::new();
 	for (sections, liability) in [(&sheet.assets, false), (&sheet.liabilities, true)] {
@@ -589,6 +589,7 @@ fn classed(row: Option<&ClassifiedRow>) -> Classed {
 		("misfiled", row.flags.misfiled),
 		("kind_conflict", row.flags.kind_conflict),
 		("unpaired", row.flags.unpaired),
+		("no_cash", row.decision == Decision::AddedInterest),
 	];
 	Classed {
 		kind: Some(kind_text(row.kind())),
@@ -602,6 +603,7 @@ fn classed(row: Option<&ClassifiedRow>) -> Classed {
 			.collect(),
 		adjustment: row.adjustment_source().map(|source| match source {
 			AdjustmentSource::Reconciliation => "reconciliation",
+			AdjustmentSource::OffBudgetInterest => "offbudget_interest",
 			AdjustmentSource::OffBudgetRevaluation => "offbudget_revaluation",
 		}),
 	}

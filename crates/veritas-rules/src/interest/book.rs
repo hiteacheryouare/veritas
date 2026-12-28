@@ -2,13 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	Account, AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, InterestPeriod,
-	Money, PayeeId, Posting, RateHistory, SpanReason, Transaction, TransactionId, day_before,
-	days_between,
+	Money, PayeeId, Posting, RateHistory, SpanReason, SplitRole, Transaction, TransactionId,
+	day_before, days_between,
 };
 
 use super::{
 	Line, LoanInterest, LoanPayment, SavingsInterest, Tile, TileState, Unpaid, is_adjustment,
 };
+use crate::bills_page::live;
 use crate::linked::LinkedRows;
 use crate::split::{loan_interest, transfer_to};
 
@@ -81,6 +82,8 @@ pub enum LoanQuestion {
 
 /// How long a loan goes without a payment before we ask.
 const QUIET_DAYS: i64 = 90;
+/// How long before its principal alone would mislead (INT-10.2).
+const BEHIND_DAYS: i64 = 45;
 
 /// A payment whose interest is partly for days the balance already took
 /// (INT-4.1a).
@@ -184,12 +187,7 @@ impl<'a> InterestBook<'a> {
 				amount: paid.total,
 			}));
 		}
-		let last_paid = loan
-			.payments
-			.iter()
-			.map(|paid| paid.on)
-			.filter(|on| *on <= today)
-			.max();
+		let last_paid = loan.last_paid(today);
 		let last = last_paid.map_or(loan.accrue_from, |on| on.max(loan.accrue_from));
 		let asked = self
 			.budget
@@ -228,6 +226,25 @@ impl<'a> InterestBook<'a> {
 	/// `on` (INT-4.3).
 	pub fn unpaid(&self, loan: &AccountId, on: CivilDate) -> Result<Option<Unpaid>, CoreError> {
 		self.loans.get(loan).map(|loan| loan.unpaid(on)).transpose()
+	}
+
+	/// The loans whose principal alone would mislead on `on`, with about how
+	/// much interest is unpaid (INT-10.2). A day after today has today's.
+	pub fn behind(&self, on: CivilDate) -> Result<BTreeMap<AccountId, Money>, CoreError> {
+		let on = on.min(self.today);
+		let mut found = BTreeMap::new();
+		for (&account, loan) in &self.loans {
+			if on < loan.accrue_from || loan.span_on(on).is_some() {
+				continue;
+			}
+			let unpaid = loan.unpaid(on)?;
+			let since = loan.last_paid(on).unwrap_or(loan.accrue_from);
+			let behind = unpaid.months >= 2 || days_between(since, on) > BEHIND_DAYS;
+			if behind && unpaid.interest > Money::ZERO {
+				found.insert(account.clone(), unpaid.interest);
+			}
+		}
+		Ok(found)
 	}
 
 	/// Interest added to a loan that nothing has covered yet (INT-4.1e).
@@ -461,6 +478,67 @@ impl<'a> InterestBook<'a> {
 			.min()
 			.map(|(.., id)| id.clone())
 	}
+}
+
+/// [`InterestBook::behind`] for a page with no index of its own. It builds one
+/// only when a loan's interest is tracked.
+pub fn behind_on_payments(
+	budget: &BudgetData,
+	on: CivilDate,
+	today: CivilDate,
+) -> Result<BTreeMap<AccountId, Money>, CoreError> {
+	let tracks_a_loan = budget
+		.account_interest
+		.values()
+		.any(|settings| settings.active && settings.is_loan());
+	if !tracks_a_loan {
+		return Ok(BTreeMap::new());
+	}
+	InterestBook::new(&LinkedRows::new(budget), today)?.behind(on)
+}
+
+/// Whether a payment from `from` through `until` paid down interest that had
+/// been added to its loan's balance (INT-10.7).
+pub fn paid_added_interest(budget: &BudgetData, from: CivilDate, until: CivilDate) -> bool {
+	let is_loan = |account: &AccountId| {
+		let settings = budget.account_interest.get(account);
+		settings.is_some_and(|settings| settings.is_loan())
+	};
+	let added: BTreeSet<&TransactionId> = budget
+		.interest_periods
+		.values()
+		.filter(|period| is_loan(&period.account))
+		.filter_map(|period| Some(&budget.interest_row(period)?.id))
+		.collect();
+	let loans: BTreeSet<&AccountId> = added
+		.iter()
+		.filter_map(|id| Some(&budget.transactions.get(*id)?.account))
+		.collect();
+	if loans.is_empty() {
+		return false;
+	}
+	let mut rows: Vec<&Transaction> = budget
+		.transactions
+		.values()
+		.filter(|row| row.date <= until && loans.contains(&row.account))
+		.filter(|row| live(budget, row) && !matches!(row.split, SplitRole::Parent))
+		.collect();
+	rows.sort_by_key(|row| (row.date, !added.contains(&row.id)));
+	let mut uncovered: BTreeMap<&AccountId, i64> = BTreeMap::new();
+	for row in rows {
+		let left = uncovered.entry(&row.account).or_default();
+		let amount = row.amount.minor();
+		if added.contains(&row.id) {
+			*left = left.saturating_sub(amount);
+		} else if amount > 0 {
+			let payment = transfer_to(budget, row.payee.as_ref()).is_some();
+			if payment && *left > 0 && row.date >= from {
+				return true;
+			}
+			*left = left.saturating_sub(amount).max(0);
+		}
+	}
+	false
 }
 
 /// Not a transfer, a starting balance, a reconcile's adjustment or a value

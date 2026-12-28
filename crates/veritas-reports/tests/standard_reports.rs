@@ -675,6 +675,8 @@ fn assert_sankey_conserves_money(
 			| NodeKind::Category(_)
 			| NodeKind::Savings
 			| NodeKind::DebtPaydown
+			| NodeKind::AddedToLoans
+			| NodeKind::InterestAdded
 			| NodeKind::IncomeReversals
 			| NodeKind::UnreviewedTransfers => -node.value.minor(),
 			NodeKind::Income => node.value.minor() - value(NodeKind::Shortfall),

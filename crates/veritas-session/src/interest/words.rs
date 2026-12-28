@@ -1,6 +1,7 @@
 //! What a refused interest command tells the person.
 
-use veritas_domain::CivilDate;
+use veritas_domain::{CivilDate, FormatPrefs, Money};
+use veritas_engine::currency_text;
 
 pub const NOT_TRACKED: &str = "Turn on interest for this account first.";
 pub const NOT_WAITING: &str = "That interest isn't waiting anymore.";
@@ -35,6 +36,14 @@ pub const CHARGED_FROM_EARLY: &str = "Choose a date after the day we start addin
 pub const UNPAID_BELOW_ZERO: &str = "Unpaid interest can't be negative.";
 pub const NO_PRINCIPAL: &str =
 	"This payment has no principal to move the interest to, so edit it instead.";
+
+/// Under a loan behind on payments, on the balance sheet (INT-10.2).
+pub fn unpaid_caption(amount: Money, prefs: &FormatPrefs) -> String {
+	format!(
+		"Plus about {} of unpaid interest",
+		currency_text(amount, prefs)
+	)
+}
 
 pub fn cleared(date: CivilDate) -> String {
 	format!(

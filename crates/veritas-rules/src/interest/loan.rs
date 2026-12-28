@@ -168,6 +168,12 @@ impl LoanInterest {
 			.is_some_and(|span| span.reason == SpanReason::NotPaying)
 	}
 
+	/// The day of the last payment through `on`.
+	pub(crate) fn last_paid(&self, on: CivilDate) -> Option<CivilDate> {
+		let paid = self.payments.iter().map(|paid| paid.on);
+		paid.filter(|paid| *paid <= on).max()
+	}
+
 	pub(crate) fn span_on(&self, date: CivilDate) -> Option<&InterestSpan> {
 		self.spans.iter().find(|span| span.covers(date))
 	}

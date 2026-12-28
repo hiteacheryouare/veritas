@@ -1,7 +1,7 @@
 //! The figures on Veritas's own report cards (docs/finance/report-cards.md).
 //! Every one comes from the classification, and none decides how a row counts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, GoalStatus, Money,
@@ -43,6 +43,8 @@ pub struct UncountedPayment {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MoneyWent {
 	pub net_profit: NetProfit,
+	/// Expenses less interest added to loans, which no cash paid (INT-10.8).
+	pub spent: Line,
 	/// Largest first (RC-2.5).
 	pub spending: Vec<CategoryLine>,
 	pub debt_by_account: Vec<AccountLine>,
@@ -69,6 +71,9 @@ pub struct DebtPaydown {
 	pub owed: Money,
 	/// What was owed the day before, `None` when nothing was a loan then.
 	pub owed_before: Option<Money>,
+	/// Interest added to loans in the period (INT-10.8). It is beside the
+	/// paydown and never part of it.
+	pub added_interest: Line,
 	pub has_loans: bool,
 	pub on_budget_loans: Vec<AccountLine>,
 	pub uncounted: Vec<UncountedPayment>,
@@ -83,12 +88,15 @@ pub struct LoanLine {
 	pub same_payment: Option<Line>,
 	/// RC-6.6: interest entered in the loan's own account in the period.
 	pub charged_in_account: bool,
+	pub added_interest: Line,
 }
 
 /// One of a card's own lines, for its transactions (RC-1.6).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CardLine {
 	Total,
+	/// Expenses less interest added to loans.
+	Spending,
 	UnreviewedOut,
 	UnreviewedIn,
 	/// `None` is every unsorted envelope.
@@ -99,6 +107,8 @@ pub enum CardLine {
 	/// Every account after the ones the card lists.
 	DebtToOthers,
 	SamePayment(AccountId),
+	/// `None` is every loan.
+	AddedInterest(Option<AccountId>),
 	Uncounted {
 		account: AccountId,
 		category: Option<CategoryId>,
@@ -193,13 +203,6 @@ fn envelope_line(budget: &BudgetData, category: Option<CategoryId>, line: Line) 
 	}
 }
 
-fn has_loan_fields(budget: &BudgetData, account: &AccountId) -> bool {
-	budget
-		.account_meta
-		.get(account)
-		.is_some_and(|meta| meta.loan_payment.is_some() || meta.lender.is_some())
-}
-
 /// The receiving side of every pair between two budget accounts.
 fn budget_moves(
 	classification: &Classification,
@@ -219,7 +222,7 @@ fn on_budget_loans(
 	period: Period,
 ) -> Result<Vec<AccountLine>, CoreError> {
 	by_account(
-		budget_moves(classification, period).filter(|row| has_loan_fields(budget, &row.account)),
+		budget_moves(classification, period).filter(|row| budget.has_loan_details(&row.account)),
 		|row| Some(row.account.clone()),
 		into,
 	)
@@ -318,10 +321,28 @@ pub fn money_went(
 		total: section.total,
 		rows: section.rows.clone(),
 	};
+	let added = net_profit
+		.added_interest
+		.rows
+		.iter()
+		.collect::<BTreeSet<_>>();
+	let spent = Line {
+		total: net_profit
+			.expenses
+			.total
+			.checked_sub(net_profit.added_interest.total)?,
+		rows: net_profit
+			.expenses
+			.rows
+			.iter()
+			.filter(|id| !added.contains(id))
+			.cloned()
+			.collect(),
+	};
 	let total = in_order(
 		classification,
 		joined([
-			&part(&net_profit.expenses),
+			&spent,
 			&part(&net_profit.debt_paydown),
 			&part(&net_profit.savings),
 			&unreviewed_out,
@@ -329,6 +350,7 @@ pub fn money_went(
 	);
 	let (unsorted, unsorted_out) = unsorted_line(budget, classification, period)?;
 	Ok(MoneyWent {
+		spent,
 		spending: sorted_categories(&net_profit.expenses),
 		debt_by_account: debt_by_account(classification, period)?,
 		savings: sorted_categories(&net_profit.savings),
@@ -551,6 +573,16 @@ fn same_payment(
 		.collect()
 }
 
+fn added_interest(
+	classification: &Classification,
+	period: Period,
+	loan: Option<&AccountId>,
+) -> Result<Line, CoreError> {
+	out(classification.within(period).iter().filter(|row| {
+		row.decision == Decision::AddedInterest && loan.is_none_or(|loan| &row.account == loan)
+	}))
+}
+
 pub fn debt_paydown(
 	budget: &BudgetData,
 	classification: &Classification,
@@ -572,17 +604,20 @@ pub fn debt_paydown(
 		.transpose()?;
 	let accounts = by_account
 		.into_iter()
-		.map(|line| LoanLine {
-			same_payment: same_payment.remove(&line.account),
-			charged_in_account: classification.within(period).iter().any(|row| {
-				row.account == line.account
-					&& row.decision == Decision::OffBudgetRevaluation
-					&& row.amount.is_negative()
-			}),
-			account: line.account,
-			paid: line.line,
+		.map(|line| {
+			Ok(LoanLine {
+				added_interest: added_interest(classification, period, Some(&line.account))?,
+				same_payment: same_payment.remove(&line.account),
+				charged_in_account: classification.within(period).iter().any(|row| {
+					row.account == line.account
+						&& row.decision == Decision::OffBudgetRevaluation
+						&& row.amount.is_negative()
+				}),
+				account: line.account,
+				paid: line.line,
+			})
 		})
-		.collect();
+		.collect::<Result<Vec<_>, CoreError>>()?;
 	let balances = OffBudgetBalances::new(budget, classification);
 	let owed = balances.owed_on(period.last())?;
 	Ok(DebtPaydown {
@@ -591,6 +626,7 @@ pub fn debt_paydown(
 		rest,
 		owed: owed.unwrap_or(Money::ZERO),
 		owed_before: balances.owed_on(day_before)?,
+		added_interest: added_interest(classification, period, None)?,
 		has_loans: owed.is_some()
 			|| budget
 				.accounts
@@ -671,6 +707,7 @@ pub fn card_rows(
 	};
 	Ok(match line {
 		CardLine::Total => money_went(budget, classification, period)?.total.rows,
+		CardLine::Spending => money_went(budget, classification, period)?.spent.rows,
 		CardLine::UnreviewedOut => {
 			money_went(budget, classification, period)?
 				.unreviewed_out
@@ -702,6 +739,9 @@ pub fn card_rows(
 			.remove(account)
 			.map(|line| line.rows)
 			.unwrap_or_default(),
+		CardLine::AddedInterest(loan) => {
+			added_interest(classification, period, loan.as_ref())?.rows
+		}
 		CardLine::Uncounted { account, category } => {
 			let balances = OffBudgetBalances::new(budget, classification);
 			uncounted(budget, classification, &balances, period)?
