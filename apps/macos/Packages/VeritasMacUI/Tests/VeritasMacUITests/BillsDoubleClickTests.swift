@@ -196,7 +196,7 @@ struct BillsDoubleClickTests {
 			_ = try await ConfirmButtonPressTests.find("\(pay).problem", in: window)
 			#expect(await window.until { model.card(opened.billId)?.date != opened.date })
 			window.click(try await window.middle(of: "\(pay).confirm"))
-			await window.press(.return)
+			await window.pressNow(.return)
 			await window.settle(1)
 
 			#expect(workspace.stepCount == steps)
@@ -238,7 +238,7 @@ struct BillsDoubleClickTests {
 
 			window.click(point, count: 1)
 			window.click(point, count: 2)
-			await window.press(.return)
+			await window.pressNow(.return)
 
 			#expect(await window.until { toasts.current != nil })
 			#expect(toasts.current?.message == "Marked Amber lamp paid")
@@ -268,7 +268,7 @@ struct BillsDoubleClickTests {
 
 			window.click(point, count: 1)
 			window.click(point, count: 2)
-			await window.press(.return)
+			await window.pressNow(.return)
 
 			#expect(await window.until { !window.center.isActive }, "the editor closes and stays closed")
 			await window.settle(1)

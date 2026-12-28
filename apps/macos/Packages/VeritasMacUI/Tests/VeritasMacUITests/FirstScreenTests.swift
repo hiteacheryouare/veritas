@@ -92,7 +92,7 @@ struct FirstScreenTests {
 		await window.press(.space)
 		#expect(await window.until { lesson.choice == options[1] })
 		await window.press(.down)
-		await window.press(.return)
+		await window.pressNow(.return)
 		#expect(await window.until { lesson.choice == options[2] }, "Return picks the tile it points at and not Next")
 		#expect(lesson.isFirstStep)
 		await window.settle(0.3)

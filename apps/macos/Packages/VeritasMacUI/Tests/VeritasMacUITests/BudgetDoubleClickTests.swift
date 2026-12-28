@@ -39,7 +39,7 @@ struct BudgetDoubleClickTests {
 
 		window.click(point, count: 1)
 		window.click(point, count: 2)
-		await window.press(.return)
+		await window.pressNow(.return)
 	}
 
 	@Test func doubleClickingMoveBudgetMovesItOnce() async throws {

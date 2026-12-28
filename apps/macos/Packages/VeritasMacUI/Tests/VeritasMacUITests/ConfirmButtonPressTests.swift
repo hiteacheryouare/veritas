@@ -68,7 +68,7 @@ struct ConfirmButtonPressTests {
 		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
 		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
 		var found: NSObject?
-		_ = await window.until(10) {
+		_ = await window.until {
 			_ = window.window.accessibilityHitTest(window.window.convertPoint(toScreen: CGPoint(x: window.host.bounds.midX, y: window.host.bounds.midY)))
 			found = element(identifier, in: window.host)
 			return found != nil

@@ -98,7 +98,7 @@ enum ToolbarProbe {
 			await reader.arrowsAppear()
 			reader.press("budget.previousMonth")
 			try await settle()
-			try #require(reader.labels()["budget.today"] != nil, "Today shows a month back: \(reader.labels())")
+			try #require(await reader.until { reader.labels()["budget.today"] != nil }, "Today shows a month back: \(reader.labels())")
 		}
 		let widths = toolbar.items.map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
 		try #require(window.frame.width == width, "the window is \(window.frame.width) wide, its content needs \(window.contentView?.fittingSize.width ?? 0), its toolbar items \(widths)")
