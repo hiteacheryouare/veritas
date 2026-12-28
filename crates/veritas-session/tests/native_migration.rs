@@ -497,9 +497,8 @@ fn a_snapshot_from_just_before_packets_or_pins_moved_in_leaves_them() {
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
 	let id = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
-	let before = |session: &mut NativeSession| {
-		id(&session.snapshot(SnapshotReason::Import).unwrap().path)
-	};
+	let before =
+		|session: &mut NativeSession| id(&session.snapshot(SnapshotReason::Import).unwrap().path);
 	let nothing = before(&mut session);
 	session
 		.perform(&|data: &BudgetData| Ok(set_pins(data, &["goal:g".to_owned()])))
