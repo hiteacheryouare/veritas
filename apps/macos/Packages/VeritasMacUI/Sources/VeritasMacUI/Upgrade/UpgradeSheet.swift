@@ -102,7 +102,9 @@ struct UpgradeSheet: View {
 
 	private var overview: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			if model.suggestions == nil {
+			if let failure = model.failure {
+				LoadFailureView(failure: failure, place: .card, identifier: "upgrade.failure") { await model.load() }
+			} else if model.suggestions == nil {
 				ScreenState(kind: .loading)
 			} else if model.hasNothing {
 				Text(UpgradeModel.nothingToUpgrade)

@@ -32,6 +32,7 @@ public final class UpgradeModel: Identifiable {
 
 	public var step: Step
 	public private(set) var suggestions: [MigrationSuggestion]?
+	public private(set) var failure: LoadFailure?
 	public private(set) var applied: [AppliedMigration] = []
 	/// MIG-11.1: every open account with its detected and chosen type.
 	public private(set) var accountRows: [MigrationAccount] = []
@@ -108,7 +109,13 @@ public final class UpgradeModel: Identifiable {
 	public func load() async {
 		let today = today
 		let pending = pending
-		guard let found = await workspace.report({ try await $0.migrationSuggestions(today: today, accountTypes: pending) }) else { return }
+		let found: [MigrationSuggestion]
+		switch await workspace.attempt({ try await $0.migrationSuggestions(today: today, accountTypes: pending) }) {
+		case .success(let suggestions): found = suggestions
+		case .failure(let error): return failure = LoadFailure(error, loading: .options, after: failure)
+		case nil: return
+		}
+		failure = nil
 		accountRows = await workspace.report { try await $0.migrationAccounts(today: today, pending: pending) } ?? []
 		applied = await workspace.report { try await $0.appliedMigrations() } ?? []
 		let first = suggestions == nil
