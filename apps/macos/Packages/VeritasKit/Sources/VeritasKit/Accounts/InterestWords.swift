@@ -87,6 +87,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let findItNow = "Find It Now…"
 	public static let isOff = "Interest is off"
 	public static let balanceOwed = "Balance owed"
+	public static let overpaid = "Overpaid"
 	public static let includingInterest = "Including interest"
 	public static let moveOffBudget = "Move Off Budget"
 	public static let settings = "Interest Settings…"
@@ -192,14 +193,13 @@ public struct InterestWords: Equatable, Sendable {
 	public func unsplit(_ removed: InterestRemoved) -> String? {
 		switch removed.payments.count {
 		case 0: nil
-		case 1: "The payment on \(day(removed.payments[0].date)) isn't split, so after this the balance will be too low by the interest in it."
-		default: "The payments on \(list(removed.payments.map(\.date))) aren't split, so after this the balance will be too low by the interest in them."
+		case 1: "The payment on \(day(removed.payments[0].date)) has no interest recorded, so after this the balance will be too low by the interest in it."
+		default: "The payments on \(list(removed.payments.map(\.date))) have no interest recorded, so after this the balance will be too low by the interest in them."
 		}
 	}
 
-	/// The rest of the sentence names the amount counted twice, which the core doesn't give yet.
 	public func overlaps(_ overlap: LoanStretchOverlap) -> String {
-		"The payment on \(day(overlap.date)) has \(amount(overlap.interest)) of interest, but only \(amount(overlap.built)) built up after this stretch."
+		"The payment on \(day(overlap.date)) has \(amount(overlap.interest)) of interest, but only \(amount(overlap.built)) built up after this stretch, so \(amount(overlap.countedTwice)) of it would be counted twice."
 	}
 
 	public static func problem(_ text: InterestRateText) -> String? {
@@ -251,7 +251,8 @@ public struct InterestWords: Equatable, Sendable {
 	public static let paymentDay = "Payment day"
 	public static let notPayingSince = "Not paying since"
 	public static let lender = "Lender"
-	public static let fromADate = "From a date…"
+	public static let fromADate = "From a date"
+	public static let aDate = "A date"
 	public static let staysOffBudget = "This loan has interest we added to it, so it stays off budget."
 
 	public static func checks(_ months: UInt8?) -> String {
@@ -369,6 +370,23 @@ public struct InterestWords: Equatable, Sendable {
 	public static let splitPayment = "Split Payment"
 	public static let graphTitle = "Balance owed over time"
 
+	/// A loan's balance on one day, which Actual keeps below zero while it is owed (ST-9.10).
+	public static func owed(_ balance: Int64, format: MoneyFormat) -> String {
+		"\(format.amount(abs(balance))) \(balance > 0 ? "overpaid" : "owed")"
+	}
+
+	public static func spokenOwed(
+		from first: (date: String, balance: Int64), to last: (date: String, balance: Int64), change: String?, format: MoneyFormat
+	) -> String {
+		let start = format.amount(abs(first.balance)), end = format.amount(abs(last.balance))
+		switch (first.balance > 0, last.balance > 0) {
+		case (false, false): return ["Balance owed from \(first.date), \(start), to \(last.date), \(end)", change].compactMap(\.self).joined(separator: ", ")
+		case (false, true): return "Balance owed from \(first.date), \(start), to \(last.date), overpaid by \(end)"
+		case (true, false): return "Balance owed from \(first.date), overpaid by \(start), to \(last.date), \(end)"
+		case (true, true): return "Overpaid from \(first.date), \(start), to \(last.date), \(end)"
+		}
+	}
+
 	public static func title(_ question: LoanQuestion) -> String {
 		switch question {
 		case .stillPaying: "Are you still paying this loan?"
@@ -384,8 +402,17 @@ public struct InterestWords: Equatable, Sendable {
 		}
 	}
 
-	public func title(_ whole: LoanWholePayment) -> String { "Part of the payment on \(day(whole.date)) was interest" }
-	public func line(_ whole: LoanWholePayment) -> String { "All \(amount(whole.amount)) came off the balance, so it's \(amount(whole.interest)) too low." }
+	public func title(_ whole: LoanWholePayment) -> String {
+		whole.interest == whole.amount
+			? "The payment on \(day(whole.date)) looks like all interest"
+			: "Part of the payment on \(day(whole.date)) was interest"
+	}
+
+	public func line(_ whole: LoanWholePayment) -> String {
+		whole.interest == whole.amount
+			? "All \(amount(whole.amount)) came off the balance, but none of it should have, since it all looks to have been interest."
+			: "All \(amount(whole.amount)) came off the balance, though about \(amount(whole.interest)) of it was interest and shouldn't have."
+	}
 	public func addFrom(_ whole: LoanWholePayment) -> String { "Add Interest to the Balance from \(day(whole.date))" }
 	public func splitTitle(_ date: String) -> String { "Split the payment on \(day(date))" }
 

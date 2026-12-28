@@ -44,6 +44,12 @@ public final class SavingsInterestModel: Identifiable {
 		openedLastArrived = last
 	}
 
+	/// A rate found from two balances, still to be saved.
+	public func fill(_ rate: FoundInterestRate) {
+		rateText = interestRateText(rateE8: rate.rateE8, style: workspace.numberStyle)
+		basis = rate.basis
+	}
+
 	public var words: InterestWords { InterestWords(workspace) }
 	public var latest: Date { CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now }
 
@@ -157,6 +163,12 @@ public final class LoanDetailsModel: Identifiable {
 
 	public var words: InterestWords { InterestWords(workspace) }
 	public var latest: Date { CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now }
+	/// The loan's own way of counting, and by the month. A student loan's year is its own.
+	public var methods: [LoanInterestMethod] { [form?.details.method == .monthly ? .daily : form?.details.method ?? .daily, .monthly] }
+	public var nextMonth: Date {
+		(Month(date: WorkspaceModel.today())?.adding(months: 1).firstDay).flatMap { CivilDate.date($0) } ?? latest
+	}
+
 	/// It wasn't being paid until now.
 	public var isStartingToPay: Bool { form != nil && isPaying && !openedPaying }
 	/// A monthly loan with no payment in its register.
@@ -337,7 +349,7 @@ public final class FindRateModel: Identifiable {
 	public private(set) var problem: String?
 	public private(set) var isWorking = false
 	/// The savings sheet has to choose an envelope before a rate can be used.
-	public private(set) var needsEnvelope = false
+	public let needsEnvelope: Bool
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored private let reader: any AmountReader
@@ -345,11 +357,12 @@ public final class FindRateModel: Identifiable {
 	@ObservationIgnored private var ownInterest = false
 	@ObservationIgnored private var reads = 0
 
-	public init(workspace: WorkspaceModel, accountID: String, accountName: String, isLoan: Bool, balance now: Int64, finding: InterestFinding?, reader: any AmountReader = CoreAmountReader()) {
+	public init(workspace: WorkspaceModel, accountID: String, accountName: String, isLoan: Bool, balance now: Int64, finding: InterestFinding?, needsEnvelope: Bool = false, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
 		self.accountID = accountID
 		self.accountName = accountName
 		self.isLoan = isLoan
+		self.needsEnvelope = needsEnvelope
 		self.reader = reader
 		before = finding?.last
 		step = finding == nil ? .first : .second

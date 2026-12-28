@@ -41,7 +41,8 @@ public final class InterestAnswers {
 
 	/// Every account's, or one's.
 	public func addAll(in accountID: String?, count: InterestAdded) async -> Added? {
-		await adding(.addAll(accountId: accountID), to: accountID, saying: InterestWords.added(count))
+		guard count.entries > 0 else { return nil }
+		return await adding(.addAll(accountId: accountID), to: accountID, saying: InterestWords.added(count))
 	}
 
 	@discardableResult
@@ -113,6 +114,8 @@ public final class AccountInterestModel {
 	/// Why it couldn't be worked out. The balance and the table still show.
 	public private(set) var failure: String?
 	public private(set) var hasFailed = false
+	/// Only a loan whose interest builds every day can have some of it forgiven (INT-4.11).
+	public private(set) var canForgive = false
 	public let answers: InterestAnswers
 
 	@ObservationIgnored public let workspace: WorkspaceModel
@@ -132,6 +135,9 @@ public final class AccountInterestModel {
 		case .success(let found)?:
 			interest = found
 			(hasFailed, failure) = (false, nil)
+			if found.loan != nil, let details = await workspace.report({ try await $0.loanDetails(id, today: today) }) {
+				canForgive = details.details.method != .monthly
+			}
 		case .failure(let error)?:
 			interest = nil
 			hasFailed = true
@@ -144,8 +150,13 @@ public final class AccountInterestModel {
 	public var loan: LoanInterest? { interest?.loan }
 	public var isLoan: Bool { loan != nil }
 	public var waiting: [InterestEntry] { interest?.waiting ?? [] }
-	/// The oldest one that is only an amount, for "Add All 3".
-	public var canAddAll: UInt32? { interest.flatMap { $0.canAdd > 1 ? $0.canAdd : nil } }
+	/// "Add All 3" and what its toast says, once there is more than one to add.
+	public var canAddAll: InterestAdded? {
+		guard let interest, interest.canAdd > 1 else { return nil }
+		let ends = interest.waiting.prefix(Int(interest.canAdd)).map(\.end)
+		let months = Set(ends.map { $0.prefix(7) }).count
+		return InterestAdded(entries: interest.canAdd, months: UInt32(months), month: months == 1 ? ends.first : nil)
+	}
 
 	/// A savings account or loan without a rate offers one where the figure would be (§23, No rate).
 	public var offersRateInPlace: Bool {
@@ -179,6 +190,16 @@ public final class AccountInterestModel {
 	}
 
 	/// One line about a loan nobody is paying.
+	public var editsRate: Bool { interest?.rate != nil && !isReadOnly }
+
+	public func rateEditor() -> RateEditorModel {
+		RateEditorModel(workspace: workspace, accountID: accountID, current: interest?.rate, isLoan: isLoan, canForgive: canForgive)
+	}
+
+	public func rates(named name: String) -> InterestRatesModel {
+		InterestRatesModel(workspace: workspace, accountID: accountID, accountName: name, isLoan: isLoan, canForgive: canForgive)
+	}
+
 	public var context: String? {
 		guard let interest, interest.loan?.notPaying != nil else { return nil }
 		return isGrowing ? InterestWords.addingInterest : InterestWords.notPayingNow
@@ -259,6 +280,8 @@ public final class InterestRatesModel: Identifiable {
 		public var until: Date
 		public var isStillGoing: Bool
 		public fileprivate(set) var problem: String?
+		/// A later payment's interest covers some of its days, so saving asks what to do with it.
+		public fileprivate(set) var overlap: LoanStretchOverlap?
 
 		init(_ stretch: LoanStretch) {
 			self.stretch = stretch
@@ -268,6 +291,12 @@ public final class InterestRatesModel: Identifiable {
 		}
 
 		public nonisolated var id: String { stretch.from }
+
+		/// Other dates ask again.
+		public func datesChanged() {
+			overlap = nil
+			problem = nil
+		}
 
 		var changed: LoanStretch {
 			var new = stretch
@@ -281,6 +310,7 @@ public final class InterestRatesModel: Identifiable {
 	public struct Removal: Identifiable, Equatable {
 		public let old: String
 		public let stretch: LoanStretch?
+		let toPrincipal: InterestToPrincipal?
 		public let title: String
 		public let message: String
 		public var id: String { old }
@@ -326,7 +356,17 @@ public final class InterestRatesModel: Identifiable {
 
 	/// Saves at once, or asks first when it takes interest out. `false` keeps the editor open.
 	public func save(_ editor: StretchEditor) async -> Bool {
-		await change(editor.stretch, to: editor.changed) { editor.problem = $0 }
+		editor.problem = nil
+		return await change(editor.stretch, to: editor.changed, overlaps: { editor.overlap = $0 }) { editor.problem = $0 }
+	}
+
+	/// Answers the overlap: the payment's interest stays as it is, or only what built up counts.
+	public func save(_ editor: StretchEditor, usingBuilt: Bool) async -> Bool {
+		editor.problem = nil
+		let moved = editor.overlap.flatMap { overlap in
+			overlap.transactionId.map { InterestToPrincipal(transactionId: $0, amount: overlap.countedTwice) }
+		}
+		return await change(editor.stretch, to: editor.changed, toPrincipal: usingBuilt ? moved : nil) { editor.problem = $0 }
 	}
 
 	public func delete(_ stretch: LoanStretch) async {
@@ -334,22 +374,25 @@ public final class InterestRatesModel: Identifiable {
 		_ = await change(stretch, to: nil) { problem = $0 }
 	}
 
-	private func change(_ old: LoanStretch, to new: LoanStretch?, refused: (String) -> Void) async -> Bool {
+	private func change(
+		_ old: LoanStretch, to new: LoanStretch?, toPrincipal: InterestToPrincipal? = nil,
+		overlaps: ((LoanStretchOverlap) -> Void)? = nil, refused: (String) -> Void
+	) async -> Bool {
 		let id = accountID, today = WorkspaceModel.today()
 		switch await workspace.attempt({ try await $0.loanStretchPreview(id, old: old.from, stretch: new, today: today) }) {
 		case .success(let preview)?:
-			if let overlap = preview.overlap {
-				refused(words.overlaps(overlap))
+			if let overlap = preview.overlap, let overlaps {
+				overlaps(overlap)
 				return false
 			}
 			let removes = preview.removes.flatMap { removed in
 				[words.removes(removed, also: true), words.unsplit(removed)].compactMap(\.self).joined(separator: " ")
 			}
 			if let removes, !removes.isEmpty {
-				removal = Removal(old: old.from, stretch: new, title: InterestWords.changeStretchTitle(deletes: new == nil), message: removes)
+				removal = Removal(old: old.from, stretch: new, toPrincipal: toPrincipal, title: InterestWords.changeStretchTitle(deletes: new == nil), message: removes)
 				return true
 			}
-			return await workspace.perform(.interest(command: .setStretch(accountId: id, old: old.from, stretch: new, toPrincipal: nil), today: today), inline: refused)
+			return await workspace.perform(.interest(command: .setStretch(accountId: id, old: old.from, stretch: new, toPrincipal: toPrincipal), today: today), inline: refused)
 		case .failure(let error)?:
 			if case .inline(let message) = ErrorPresentation(error) { refused(message) } else { workspace.present(error) }
 			return false
@@ -359,7 +402,7 @@ public final class InterestRatesModel: Identifiable {
 	}
 
 	public func confirm(_ removal: Removal) async {
-		await perform(.setStretch(accountId: accountID, old: removal.old, stretch: removal.stretch, toPrincipal: nil))
+		await perform(.setStretch(accountId: accountID, old: removal.old, stretch: removal.stretch, toPrincipal: removal.toPrincipal))
 	}
 
 	@discardableResult

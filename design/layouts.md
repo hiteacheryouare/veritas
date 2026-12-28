@@ -355,7 +355,7 @@ Same header as a single account's register: balance summary, then the balance gr
 
 **The balance graph is a smooth line,** here and in a single account's register, in place of `.stepEnd`. Each day's value is the balance at the end of it. The line stays flat while the balance holds and eases into a change over 1/30 of the shown range, or one day if that is longer, ending on the day of the change (VAL-6.1). A slope only one day wide would still look like a step over a year. It is drawn with `.interpolationMethod(.monotone)`, the curve Actual uses (`BalanceHistoryGraph.tsx:280`), so it never rises above or falls below the two balances it joins and can't invent a peak or a dip below zero. Area, line and the muted stretch all use it. The hover readout snaps to a day and gives that day's balance. Forecast keeps its own rule (§18).
 
-**A loan's graph falls as its debt is paid** (ST-9.10). Its register draws more owed higher, in neutral ink, and anything overpaid below zero in green. The figures around it keep their sign. The change reads as a size over "less owed since" or "more owed since" the first date. Cards and combined registers are drawn the usual way up.
+**A loan's graph falls as its debt is paid** (ST-9.10). Its register draws more owed higher, in neutral ink, and anything overpaid below zero in green. On a loan's page the lead and the graph's readouts say what is owed, and an overpaid figure says it is overpaid (ST-9.10). The sidebar, the register's rows and the Details figures keep their sign. The change reads as a size over "less owed since" or "more owed since" the first date. Cards and combined registers are drawn the usual way up.
 
 ```
 │  On budget                                      [ Last 12 months ▾ ]         │
@@ -1596,9 +1596,9 @@ Interest has no page. It lives on the accounts that have it, in five places a pe
   balance graph, filters, table: as today, but a loan's graph (below)
 ```
 
-- **A loan's graph plots what's owed,** so it falls as the debt falls and agrees with the percentage beside it. Today it plots the signed balance and rises. The hover, the audio graph and the spoken range say "owed" too. The register's own amounts keep their signs.
+- **A loan's graph plots what's owed,** so it falls as the debt falls and agrees with the percentage beside it. Today it plots the signed balance and rises. The hover, the audio graph and the spoken range say "owed" too. A day that is overpaid says so and is never read as a negative amount owed. The register's own amounts keep their signs.
 - **Savings:** Interest rate is the third supporting figure. While the table is filtered, "Filtered balance" takes its place, because `lead` holds three.
-- **Loans:** the lead is "Balance owed", positive. "Including interest" and "Interest rate" are beside it. Cleared and Uncleared move to Details.
+- **Loans:** the lead is "Balance owed", positive, as of today. "Including interest" and "Interest rate" are beside it. Cleared and Uncleared move to Details and keep their sign. An overpaid loan's lead says it is overpaid, with the amount, and has no "Including interest".
 - **Change it in one step.** Clicking the rate opens a `veritasPopover`, 320 wide, with the rate selected. Type, Return, done: it applies from today. From is the only other field. "All Rates…" is `ghost` in the footer. A loan's popover adds that it wants the interest rate and not the APR. On a loan whose interest builds every day it also has More Options, with one checkbox: "Interest a payment doesn't cover is forgiven" (INT-4.11). It belongs to the rate because it starts and ends on a date, as a rate does.
 - **All rates:** a medium takeover, newest first, each row the dates it covers and the rate. A future rate sits on top. ⋯ has Edit Rate… and Delete Rate…. "Add a Rate…" leads the footer. A loan's sheet has a second section listing each stretch when it wasn't being paid, with the interest added in it. Shortening or deleting one names the rows it removes before it does.
 - **Details** holds what someone checks once: when interest arrives, whether we ask, and how close the last estimate came to the bank's figure.
