@@ -207,6 +207,7 @@ impl Command {
 			Command::DeleteTag { .. } => UndoName::DeleteTag,
 
 			Command::Wallet { command, .. } => command.usual_name(),
+			Command::Interest { command, .. } => command.usual_name(),
 
 			Command::CreateScenario { .. } => UndoName::AddWhatIf,
 			Command::RenameScenario { .. } => UndoName::RenameWhatIf,

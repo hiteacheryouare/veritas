@@ -718,7 +718,7 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 	assert_eq!(
 		session.loan_terms(loan.clone()).unwrap(),
 		Some(terms(
-			Some(980),
+			Some(9_800_000),
 			Some(40_000),
 			Some(15),
 			Some("Credit union")

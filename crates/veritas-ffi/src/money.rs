@@ -175,8 +175,11 @@ pub struct LoanPaymentPreview {
 	pub principal: i64,
 	/// Owed the day before the payment (DEBT-1).
 	pub outstanding: i64,
-	/// "About $X of this is probably interest" (DEBT-4), when the rate is set.
+	/// "About $X of this is probably interest" (DEBT-4), when the rate is set
+	/// and `due` is `nil`.
 	pub estimate: Option<i64>,
+	/// v87.
+	pub due: Option<LoanPaymentDue>,
 	pub rate_e8: Option<i64>,
 	pub problem: Option<LoanPaymentProblem>,
 	/// v12. What `fundPrincipal` would budget for this principal in the
@@ -192,6 +195,49 @@ pub struct LoanPaymentPreview {
 	/// v86. More than one of the loan's own transactions could be this
 	/// payment, whether or not the draft says which.
 	pub asks: Option<LoanSideQuestion>,
+}
+
+/// v87. What a loan whose interest is kept track of should have in this
+/// payment.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LoanPaymentDue {
+	/// Fill the interest field with it, with "about" before it. `nil` leaves
+	/// it blank.
+	pub interest: Option<i64>,
+	pub blank: Option<LoanInterestBlank>,
+	/// The draft's interest was already counted when it was added.
+	pub counted_twice: Option<LoanInterestTwice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum LoanInterestBlank {
+	/// Its interest is added to its balance, so this would count it twice.
+	Added,
+	/// A payment on `date` already has interest, which may be for these days.
+	LaterPayment { date: String },
+}
+
+/// `amount` of the payment's interest was already added, through `through`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LoanInterestTwice {
+	pub amount: i64,
+	pub through: String,
+}
+
+fn payment_due(due: loans::InterestDue) -> LoanPaymentDue {
+	LoanPaymentDue {
+		interest: due.interest.map(Money::minor),
+		blank: due.why_blank.map(|why| match why {
+			veritas_rules::NoPrefill::Added => LoanInterestBlank::Added,
+			veritas_rules::NoPrefill::LaterPayment(date) => LoanInterestBlank::LaterPayment {
+				date: date.to_string(),
+			},
+		}),
+		counted_twice: due.counted_twice.map(|twice| LoanInterestTwice {
+			amount: twice.amount.minor(),
+			through: twice.through.to_string(),
+		}),
+	}
 }
 
 /// DEBT-3's pre-fill. Every field may be empty; fees are never pre-filled.
@@ -589,6 +635,7 @@ impl Session {
 				principal: preview.principal.minor(),
 				outstanding: preview.outstanding.minor(),
 				estimate: preview.estimate.map(Money::minor),
+				due: preview.due.map(payment_due),
 				rate_e8: preview.rate_e8,
 				principal_funding: preview.principal_funding.minor(),
 				principal_funding_asked: preview.principal_funding_asked.minor(),

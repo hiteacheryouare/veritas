@@ -534,6 +534,7 @@ fn an_overdue_value_is_badged_and_updated_from_one_sheet_vt14_vt30() {
 				account_id: brokerage.clone(),
 				value: 1_010_000,
 			}],
+			rates: Vec::new(),
 			today: TODAY.to_owned(),
 		},
 	);

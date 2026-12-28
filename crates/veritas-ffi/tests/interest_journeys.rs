@@ -1,0 +1,747 @@
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+//! docs/finance/interest.md through the exported API, the way Swift drives
+//! it: setup, the daily run, answering, undo, a loan nobody pays, a rate
+//! nobody knows, Update all values, and what an outside AI is given. Every
+//! figure is the spec's.
+
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
+use std::thread::Thread;
+
+use serde_json::{Value, json};
+use veritas_ffi::{
+	AccountInterest, AccountRateAnswer, AiSnapshotAmounts, AiSnapshotOptions, CancelToken, Command,
+	EntityKind, InterestAnswer, InterestArrives, InterestBalance, InterestBasis, InterestCommand,
+	InterestCompounds, InterestHome, InterestPosting, InterestRateDraft, InterestRateText,
+	InterestReading, LoanBillSwitch, LoanChargedOnAdded, LoanDetails, LoanInterestMethod,
+	LoanPaying, LoanQuestion, LoanRateAnswer, NewAccount, NewAccountKind, NumberStyle,
+	SavingsInterest, Session, TransactionDraft, ai_snapshot_defaults, interest_rate_apy,
+	interest_rate_text, read_interest_rate,
+};
+
+struct Unpark(Thread);
+
+impl Wake for Unpark {
+	fn wake(self: Arc<Self>) {
+		self.0.unpark();
+	}
+}
+
+fn block_on<F: Future>(future: F) -> F::Output {
+	let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+	let mut context = Context::from_waker(&waker);
+	let mut future = pin!(future);
+	loop {
+		if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+			return output;
+		}
+		std::thread::park();
+	}
+}
+
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+	fn drop(&mut self) {
+		let _ = std::fs::remove_dir_all(&self.0);
+	}
+}
+
+/// A budget with one more account, opened on December 31, 2026.
+struct Books {
+	session: Arc<Session>,
+	account: String,
+	today: String,
+	_scratch: Scratch,
+}
+
+impl Books {
+	fn with(kind: NewAccountKind, balance: i64) -> Books {
+		static NEXT: AtomicUsize = AtomicUsize::new(0);
+		let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+			"ffi-interest-{}-{}",
+			std::process::id(),
+			NEXT.fetch_add(1, Ordering::Relaxed)
+		));
+		let _ = std::fs::remove_dir_all(&path);
+		std::fs::create_dir_all(&path).unwrap();
+		let zip = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/small.zip");
+		let today = "2026-12-31".to_owned();
+		let session = block_on(Session::import_actual_zip(
+			zip.display().to_string(),
+			path.join("budget").display().to_string(),
+			today.clone(),
+			CancelToken::new(),
+		))
+		.unwrap();
+		let mut books = Books {
+			session,
+			account: String::new(),
+			today,
+			_scratch: Scratch(path),
+		};
+		books.account = books.new_account("Rainy day", kind, balance);
+		books
+	}
+
+	fn new_account(&self, name: &str, kind: NewAccountKind, balance: i64) -> String {
+		self.session.set_today(self.today.clone()).unwrap();
+		let change = self
+			.session
+			.perform(Command::CreateAccount {
+				account: NewAccount {
+					name: name.to_owned(),
+					kind,
+					starting_balance: balance,
+					loan: None,
+				},
+			})
+			.unwrap();
+		let account = change
+			.entities
+			.into_iter()
+			.find(|entity| entity.kind == EntityKind::Account);
+		account.and_then(|entity| entity.id).unwrap()
+	}
+
+	/// Opens it on a later day. Gives what the daily run added.
+	fn on(&mut self, today: &str) -> Option<veritas_ffi::InterestAdded> {
+		self.today = today.to_owned();
+		self.session
+			.maintain(today.to_owned())
+			.unwrap()
+			.interest_added
+	}
+
+	fn tell(&self, command: InterestCommand) {
+		self.try_tell(command).unwrap();
+	}
+
+	fn try_tell(&self, command: InterestCommand) -> Result<(), String> {
+		self.session
+			.perform(Command::Interest {
+				command,
+				today: self.today.clone(),
+			})
+			.map(|_| ())
+			.map_err(|error| error.to_string())
+	}
+
+	fn shows(&self) -> AccountInterest {
+		self.session
+			.account_interest(self.account.clone(), self.today.clone())
+			.unwrap()
+	}
+
+	fn balance(&self) -> i64 {
+		self.session
+			.accounts()
+			.unwrap()
+			.accounts
+			.into_iter()
+			.find(|account| account.id == self.account)
+			.unwrap()
+			.total
+	}
+
+	fn undo_name(&self) -> String {
+		self.session.state().unwrap().undo_name.unwrap()
+	}
+
+	fn deposit(&self, account: &str, date: &str, amount: i64) {
+		self.session
+			.perform(Command::AddTransaction {
+				transaction: TransactionDraft {
+					id: None,
+					account_id: account.to_owned(),
+					date: date.to_owned(),
+					amount,
+					payee_id: None,
+					payee_name: Some("Somebody".to_owned()),
+					category_id: None,
+					notes: None,
+					cleared: false,
+					splits: Vec::new(),
+				},
+			})
+			.unwrap();
+	}
+
+	fn snapshot(&self, amounts: AiSnapshotAmounts) -> (Value, String) {
+		let options = AiSnapshotOptions {
+			amounts,
+			transaction_months: Some(3),
+			..ai_snapshot_defaults()
+		};
+		let as_of = format!("{}T14:02:11Z", self.today);
+		let export = self
+			.session
+			.ai_snapshot(options, self.today.clone(), as_of)
+			.unwrap();
+		(serde_json::from_str(&export.json).unwrap(), export.markdown)
+	}
+}
+
+fn apy(rate_e8: i64) -> InterestRateDraft {
+	InterestRateDraft {
+		from: None,
+		rate_e8,
+		basis: InterestBasis::Apy,
+		forgives_unpaid: false,
+	}
+}
+
+fn savings(posting: InterestPosting) -> SavingsInterest {
+	SavingsInterest {
+		is_on: true,
+		posting,
+		arrives: InterestArrives::EveryMonth,
+		compounds: InterestCompounds::EveryDay,
+		last_arrived: Some("2026-12-31".to_owned()),
+		category_id: None,
+		rate: Some(apy(4_400_000)),
+	}
+}
+
+/// 1000000 off budget at 4.40% APY from January 1.
+fn bank(posting: InterestPosting) -> Books {
+	let books = Books::with(NewAccountKind::Investment, 1_000_000);
+	assert_eq!(books.shows().home, InterestHome::Savings { usual: false });
+	books.tell(InterestCommand::SaveSavings {
+		account_id: books.account.clone(),
+		interest: savings(posting),
+	});
+	assert_eq!(books.undo_name(), "Turn On Interest");
+	books
+}
+
+/// 1200000 owed at 6.80%, not being paid from January 1 (INT-4.6).
+fn student_loan() -> Books {
+	let mut books = Books::with(NewAccountKind::Loan, 1_200_000);
+	books.on("2027-01-01");
+	let form = books
+		.session
+		.loan_details(books.account.clone(), books.today.clone())
+		.unwrap();
+	assert!(!form.is_on && !form.has_payment && form.bill.is_none());
+	books.tell(InterestCommand::SaveLoanDetails {
+		account_id: books.account.clone(),
+		details: LoanDetails {
+			rate_e8: Some(6_800_000),
+			method: LoanInterestMethod::DailyOverAYearOf36525,
+			paying: LoanPaying::No {
+				since: "2027-01-01".to_owned(),
+				is_building: true,
+				starts_again: None,
+				charged_on_added: LoanChargedOnAdded::NotYet,
+			},
+			..form.details
+		},
+	});
+	assert_eq!(books.undo_name(), "Edit Loan Details");
+	books
+}
+
+#[test]
+fn a_month_waits_and_is_added_and_undone() {
+	let mut books = bank(InterestPosting::AskMe);
+	assert_eq!(books.on("2027-03-01"), None, "it asks");
+
+	let shows = books.shows();
+	assert!(shows.is_on && shows.loan.is_none());
+	assert_eq!(shows.rate.as_ref().unwrap().rate_e8, 4_400_000);
+	let waiting: Vec<_> = shows
+		.waiting
+		.iter()
+		.map(|entry| (entry.start.as_str(), entry.end.as_str(), entry.amount))
+		.collect();
+	assert_eq!(
+		waiting,
+		[
+			("2027-01-01", "2027-01-31", 3_664),
+			("2027-02-01", "2027-02-28", 3_321),
+		]
+	);
+	assert_eq!(shows.waiting[0].rates.len(), 1);
+	assert_eq!(shows.can_add, 2);
+	let overview = books
+		.session
+		.interest_overview(books.today.clone())
+		.unwrap();
+	assert_eq!((overview.waiting, overview.can_add.months), (2, 2));
+	assert_eq!(overview.can_add.month, None);
+
+	let (account_id, end) = (books.account.clone(), "2027-02-28".to_owned());
+	assert!(
+		books
+			.try_tell(InterestCommand::Add {
+				account_id: account_id.clone(),
+				end,
+			})
+			.is_err(),
+		"the oldest first"
+	);
+	books.tell(InterestCommand::Add {
+		account_id: account_id.clone(),
+		end: "2027-01-31".to_owned(),
+	});
+	assert_eq!(books.balance(), 1_003_664);
+	assert_eq!(books.undo_name(), "Add Interest");
+	books.tell(InterestCommand::AddOwn {
+		account_id: account_id.clone(),
+		end: "2027-02-28".to_owned(),
+		date: "2027-03-01".to_owned(),
+		amount: 3_330,
+	});
+	assert_eq!(books.balance(), 1_006_994);
+	assert!(books.shows().waiting.is_empty());
+
+	books.session.undo().unwrap();
+	books.session.undo().unwrap();
+	assert_eq!(books.balance(), 1_000_000);
+	assert_eq!(books.shows().waiting.len(), 2);
+	books.tell(InterestCommand::AddAll { account_id: None });
+	assert_eq!(books.balance(), 1_006_985);
+	books.session.undo().unwrap();
+	books.tell(InterestCommand::Skip {
+		account_id,
+		end: "2027-01-31".to_owned(),
+	});
+	assert_eq!(books.undo_name(), "Skip Interest");
+	let left = books.shows().waiting;
+	assert_eq!(left.len(), 1);
+	assert_eq!(left[0].end, "2027-02-28");
+}
+
+#[test]
+fn interest_added_without_asking_says_how_much_was_added() {
+	let mut books = bank(InterestPosting::AddIt);
+	let added = books.on("2027-02-01").unwrap();
+	assert_eq!((added.entries, added.months), (1, 1));
+	assert_eq!(added.month.as_deref(), Some("2027-01-31"));
+	assert_eq!(books.on("2027-02-01"), None, "once");
+	let added = books.on("2027-04-02").unwrap();
+	assert_eq!((added.entries, added.months, added.month), (2, 2, None));
+
+	books.session.undo().unwrap();
+	assert_eq!(books.shows().waiting.len(), 2, "undone, they wait");
+	assert_eq!(books.on("2027-04-03"), None);
+
+	books.tell(InterestCommand::AddAll {
+		account_id: Some(books.account.clone()),
+	});
+	books.tell(InterestCommand::SaveSavings {
+		account_id: books.account.clone(),
+		interest: SavingsInterest {
+			is_on: false,
+			rate: None,
+			..savings(InterestPosting::AddIt)
+		},
+	});
+	assert_eq!(books.undo_name(), "Turn Off Interest");
+	let off = books.shows();
+	assert!(!off.is_on && off.rate.is_some(), "Interest is off");
+}
+
+#[test]
+fn always_add_leaves_what_waits_and_adds_the_rest() {
+	let mut books = bank(InterestPosting::AskMe);
+	books.on("2027-02-01");
+	books.tell(InterestCommand::AlwaysAdd {
+		account_id: books.account.clone(),
+	});
+	let shows = books.shows();
+	assert_eq!(shows.waiting.len(), 1);
+	let form = shows.savings.unwrap();
+	assert_eq!(form.interest.posting, InterestPosting::AddIt);
+	assert_eq!((form.interest_day, form.has_rate), (31, true));
+	books.tell(InterestCommand::AddAll { account_id: None });
+	assert_eq!(books.on("2027-03-01").unwrap().entries, 1);
+	assert_eq!(books.balance(), 1_006_985);
+}
+
+#[test]
+fn a_later_rate_offers_to_change_what_was_added() {
+	let mut books = bank(InterestPosting::AddIt);
+	books.on("2027-02-01");
+	books.tell(InterestCommand::SetRate {
+		account_id: books.account.clone(),
+		rate: InterestRateDraft {
+			from: Some("2027-01-16".to_owned()),
+			..apy(4_000_000)
+		},
+	});
+	let revised = books.shows().revised;
+	assert_eq!(revised.len(), 1);
+	assert_eq!((revised[0].recorded, revised[0].now), (3_664, 3_495));
+	books.tell(InterestCommand::UseNew {
+		account_id: books.account.clone(),
+		end: revised[0].end.clone(),
+	});
+	assert_eq!(books.balance(), 1_003_495);
+	assert_eq!(books.undo_name(), "Update Interest");
+
+	let rates = books.session.interest_rates(books.account.clone()).unwrap();
+	let days: Vec<_> = rates
+		.rates
+		.iter()
+		.map(|rate| (rate.from.as_deref(), rate.until.as_deref(), rate.rate_e8))
+		.collect();
+	assert_eq!(
+		days,
+		[
+			(Some("2027-01-16"), None, 4_000_000),
+			(None, Some("2027-01-15"), 4_400_000),
+		]
+	);
+	assert!(!rates.deleting_turns_off);
+	books.tell(InterestCommand::DeleteRate {
+		account_id: books.account.clone(),
+		from: Some("2027-01-16".to_owned()),
+	});
+	let rates = books.session.interest_rates(books.account.clone()).unwrap();
+	assert!(rates.deleting_turns_off);
+}
+
+#[test]
+fn a_loan_nobody_pays_grows_and_stops_when_it_is_paid_again() {
+	let mut books = student_loan();
+	assert_eq!(books.balance(), -1_200_000);
+	assert_eq!(books.on("2027-02-01").unwrap().entries, 1);
+	assert_eq!(books.balance(), -1_206_926);
+	assert_eq!(books.on("2027-03-15").unwrap().entries, 1);
+	assert_eq!(books.balance(), -1_213_181);
+	let loan = books.shows().loan.unwrap();
+	assert_eq!(loan.owed, 1_213_181);
+	assert_eq!(loan.with_interest, Some(1_216_309));
+	assert_eq!(loan.not_paying.unwrap().added, 13_181);
+
+	let rates = books.session.interest_rates(books.account.clone()).unwrap();
+	assert_eq!(rates.stretches.len(), 1);
+	assert_eq!(rates.stretches[0].added, 13_181);
+	let gone = books
+		.session
+		.loan_stretch_preview(
+			books.account.clone(),
+			Some("2027-01-01".to_owned()),
+			None,
+			books.today.clone(),
+		)
+		.unwrap()
+		.removes
+		.unwrap();
+	assert_eq!(gone.dates, ["2027-01-31", "2027-02-28"]);
+	assert_eq!(gone.amount, 13_181);
+
+	let form = books
+		.session
+		.loan_details(books.account.clone(), books.today.clone())
+		.unwrap();
+	let paying = |first: &str| LoanDetails {
+		paying: LoanPaying::Yes {
+			first_payment: Some(first.to_owned()),
+		},
+		bill: LoanBillSwitch::Leave,
+		..form.details.clone()
+	};
+	let preview = |first: &str| {
+		books
+			.session
+			.loan_details_preview(books.account.clone(), paying(first), books.today.clone())
+			.unwrap()
+	};
+	let later = preview("2027-05-10");
+	assert_eq!(later.adds_through.as_deref(), Some("2027-04-30"));
+	assert_eq!(later.removes, None);
+	let earlier = preview("2027-02-20").removes.unwrap();
+	assert_eq!(earlier.dates, ["2027-02-28"]);
+	assert_eq!(books.balance(), -1_213_181, "a preview writes nothing");
+	books.tell(InterestCommand::SaveLoanDetails {
+		account_id: books.account.clone(),
+		details: paying("2027-05-10"),
+	});
+	assert_eq!(books.on("2027-05-10").unwrap().entries, 2);
+	assert!(books.shows().loan.unwrap().not_paying.is_none());
+	assert_eq!(books.on("2027-06-10"), None);
+}
+
+#[test]
+fn a_quiet_loan_is_asked_about_and_its_rate_is_checked() {
+	let mut books = Books::with(NewAccountKind::Loan, 2_000_000);
+	let form = books
+		.session
+		.loan_details(books.account.clone(), books.today.clone())
+		.unwrap();
+	books.tell(InterestCommand::SaveLoanDetails {
+		account_id: books.account.clone(),
+		details: LoanDetails {
+			rate_e8: Some(7_250_000),
+			check_months: Some(3),
+			..form.details
+		},
+	});
+	books.on("2027-03-30");
+	assert_eq!(books.shows().loan.unwrap().question, None);
+	books.on("2027-03-31");
+	let overview = books
+		.session
+		.interest_overview(books.today.clone())
+		.unwrap();
+	assert_eq!(overview.waiting, 0);
+	let row = &overview.accounts[0];
+	assert_eq!(
+		row.question,
+		Some(LoanQuestion::StillPaying { last_paid: None })
+	);
+	assert_eq!(row.rate_check.as_ref().unwrap().rate_e8, Some(7_250_000));
+
+	books.tell(InterestCommand::StillPaying {
+		account_id: books.account.clone(),
+	});
+	let answer = |answer| {
+		books
+			.session
+			.perform(Command::UpdateAssetValues {
+				values: Vec::new(),
+				today: books.today.clone(),
+				rates: vec![AccountRateAnswer {
+					account_id: books.account.clone(),
+					answer,
+				}],
+			})
+			.unwrap();
+		assert_eq!(books.undo_name(), "Check Rates");
+	};
+	answer(LoanRateAnswer::Still);
+	let quiet = books
+		.session
+		.interest_overview(books.today.clone())
+		.unwrap();
+	assert!(quiet.accounts.is_empty(), "{quiet:?}");
+	answer(LoanRateAnswer::New { rate_e8: 6_990_000 });
+	assert_eq!(books.shows().rate.unwrap().rate_e8, 6_990_000);
+	answer(LoanRateAnswer::NeverAsk);
+	books.on("2028-03-31");
+	let later = books
+		.session
+		.interest_overview(books.today.clone())
+		.unwrap();
+	assert!(
+		later.accounts.iter().all(|row| row.rate_check.is_none()),
+		"{later:?}"
+	);
+}
+
+#[test]
+fn a_rate_nobody_knows_is_found_from_two_balances() {
+	let mut books = Books::with(NewAccountKind::Investment, 1_000_000);
+	assert!(
+		books
+			.session
+			.can_find_interest_rate(books.account.clone(), books.today.clone())
+			.unwrap()
+	);
+	let ask_on = books
+		.session
+		.interest_ask_date(
+			books.account.clone(),
+			books.today.clone(),
+			books.today.clone(),
+		)
+		.unwrap();
+	books.tell(InterestCommand::StartFinding {
+		account_id: books.account.clone(),
+		balance: InterestBalance {
+			balance: 1_000_000,
+			on: "2026-12-31".to_owned(),
+		},
+		ask_on: ask_on.clone(),
+	});
+	let finding = books.shows().finding.unwrap();
+	assert_eq!((finding.ask_on, finding.is_due), (ask_on, false));
+
+	books.on("2027-02-01");
+	let overview = books
+		.session
+		.interest_overview(books.today.clone())
+		.unwrap();
+	let due = overview.accounts[0].balance_due.as_ref().unwrap();
+	assert_eq!(due.balance, 1_000_000);
+	let found = books
+		.session
+		.find_interest_rate(
+			books.account.clone(),
+			InterestReading {
+				balance: InterestBalance {
+					balance: 1_003_664,
+					on: "2027-02-01".to_owned(),
+				},
+				interest: None,
+			},
+			books.today.clone(),
+		)
+		.unwrap();
+	let InterestAnswer::Rate { interest, rate } = found else {
+		panic!("{found:?}");
+	};
+	assert_eq!(
+		(interest, rate.rate_e8, rate.is_high),
+		(3_664, 4_400_000, false)
+	);
+	assert!(books.shows().rate.is_none(), "nothing is saved yet");
+	books.tell(InterestCommand::UseFoundRate {
+		account_id: books.account.clone(),
+		rate,
+	});
+	assert_eq!(books.undo_name(), "Turn On Interest");
+	let shows = books.shows();
+	assert!(shows.is_on && shows.finding.is_none());
+	assert_eq!(shows.rate.unwrap().basis, InterestBasis::Apy);
+}
+
+#[test]
+fn rates_are_read_and_written_as_the_budget_writes_numbers() {
+	let read = |text: &str| read_interest_rate(text.to_owned());
+	assert_eq!(
+		read("4.625%"),
+		InterestRateText::Rate { rate_e8: 4_625_000 }
+	);
+	assert_eq!(read("4,4"), InterestRateText::Rate { rate_e8: 4_400_000 });
+	assert_eq!(read("101"), InterestRateText::OutOfRange);
+	assert_eq!(read("4.123456"), InterestRateText::TooManyDecimals);
+	assert_eq!(read("about 4"), InterestRateText::NotANumber);
+	assert_eq!(interest_rate_text(4_400_000, NumberStyle::CommaDot), "4.40");
+	assert_eq!(
+		interest_rate_text(4_625_000, NumberStyle::DotComma),
+		"4,625"
+	);
+	let monthly = InterestArrives::EveryMonth;
+	let of = |rate, compounds| interest_rate_apy(rate, compounds, monthly).unwrap();
+	assert_eq!(of(4_306_203, InterestCompounds::EveryDay), 4_400_000);
+	assert_eq!(of(4_313_684, InterestCompounds::WhenPaid), 4_400_000);
+}
+
+fn listed<'a>(snapshot: &'a Value, id: &str) -> &'a Value {
+	let accounts = snapshot["accounts"].as_array().unwrap();
+	accounts.iter().find(|account| account["id"] == id).unwrap()
+}
+
+fn says(snapshot: &Value, start: &str) -> bool {
+	let lines = snapshot["conventions"].as_array().unwrap();
+	lines
+		.iter()
+		.any(|line| line.as_str().unwrap().starts_with(start))
+}
+
+const RATE_LINE: &str = "An account with interest shows its rate";
+const ESTIMATE_LINE: &str = "A row or line with estimate true";
+
+/// docs/finance/snapshot.md SNAP-1.3's example, a savings account's half.
+#[test]
+fn an_ai_reads_savings_interest_as_an_estimate_beside_the_balance() {
+	let mut books = bank(InterestPosting::AskMe);
+	books.on("2027-02-01");
+	books.tell(InterestCommand::AddAll { account_id: None });
+	books.on("2027-03-15");
+	let (exact, markdown) = books.snapshot(AiSnapshotAmounts::Exact);
+	let account = listed(&exact, &books.account);
+	assert_eq!(account["balance"], "10036.64");
+	assert_eq!(
+		account["interest"],
+		json!({
+			"basis": "apy",
+			"estimatedOn": "2027-03-15",
+			"posting": "ask",
+			"rate": "4.40",
+			"waitingEstimates": [{ "amountEstimate": "33.21", "date": "2027-02-28" }],
+		})
+	);
+	assert!(says(&exact, RATE_LINE) && says(&exact, ESTIMATE_LINE));
+	let rows = exact["transactions"]["rows"].as_array().unwrap();
+	let estimates: Vec<_> = rows
+		.iter()
+		.filter(|row| row.get("estimate").is_some())
+		.collect();
+	assert_eq!(estimates.len(), 1);
+	assert_eq!(estimates[0]["estimate"], true);
+	assert_eq!(estimates[0]["adjustment"], "offbudget_interest");
+	assert!(markdown.contains("### Interest\n"));
+	assert!(markdown.contains("33.21") && markdown.contains("estimate"));
+
+	let (rounded, _) = books.snapshot(AiSnapshotAmounts::RoundTo10);
+	let interest = &listed(&rounded, &books.account)["interest"];
+	assert_eq!(interest["waitingEstimates"][0]["amountEstimate"], "30");
+	assert_eq!(interest["rate"], "4.40");
+	let (percent, markdown) = books.snapshot(AiSnapshotAmounts::Percent);
+	let interest = &listed(&percent, &books.account)["interest"];
+	assert_eq!(
+		interest["waitingEstimates"],
+		json!([{ "date": "2027-02-28" }])
+	);
+	assert!(!markdown.contains("33.21"));
+}
+
+/// The student loan's half, with N-5's sum in the months it was added.
+#[test]
+fn an_ai_reads_interest_added_to_a_loan_as_an_expense_with_no_cash() {
+	let mut books = student_loan();
+	books.on("2027-03-15");
+	let (exact, markdown) = books.snapshot(AiSnapshotAmounts::Exact);
+	let account = listed(&exact, &books.account);
+	assert_eq!(account["balance"], "-12131.81");
+	assert_eq!(
+		account["interest"],
+		json!({
+			"basis": "apr",
+			"estimatedOn": "2027-03-15",
+			"paying": false,
+			"rate": "6.80",
+			"unpaidEstimate": "31.28",
+		})
+	);
+	let months = exact["netProfit"].as_array().unwrap();
+	let of = |month: &str| months.iter().find(|row| row["month"] == month).unwrap();
+	assert_eq!(of("2027-01")["interestAdded"], "69.26");
+	assert_eq!(of("2027-01")["expenses"], "69.26");
+	assert_eq!(of("2027-01")["netCashFlow"], "0.00");
+	assert!(of("2027-03").get("interestAdded").is_none());
+	assert!(markdown.contains("Interest added to loans (in Expenses, no money moved)"));
+	let rows = exact["transactions"]["rows"].as_array().unwrap();
+	let added = rows.iter().find(|row| row["date"] == "2027-01-31").unwrap();
+	assert_eq!(added["kind"], "expense");
+	assert_eq!(added["flags"], json!(["no_cash"]));
+
+	let (percent, _) = books.snapshot(AiSnapshotAmounts::Percent);
+	let interest = &listed(&percent, &books.account)["interest"];
+	assert!(interest.get("unpaidEstimate").is_none());
+	assert_eq!(interest["rate"], "6.80");
+}
+
+#[test]
+fn a_budget_that_tracks_no_interest_says_nothing_about_it() {
+	let books = Books::with(NewAccountKind::Investment, 1_000_000);
+	books.deposit(&books.account, "2026-12-31", 5_000);
+	let (exact, markdown) = books.snapshot(AiSnapshotAmounts::Exact);
+	assert!(!says(&exact, RATE_LINE) && !says(&exact, ESTIMATE_LINE));
+	for word in ["\"interest\"", "estimate", "interestAdded"] {
+		assert!(!exact["accounts"].to_string().contains(word), "{word}");
+		assert!(!exact["netProfit"].to_string().contains(word), "{word}");
+	}
+	assert!(!markdown.contains("### Interest"));
+	let overview = books
+		.session
+		.interest_overview(books.today.clone())
+		.unwrap();
+	assert!(overview.accounts.is_empty());
+	assert_eq!(books.session.lost_loan_interest().unwrap(), 0);
+}

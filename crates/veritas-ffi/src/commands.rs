@@ -22,6 +22,7 @@ use crate::budget::{civil_date, edit, envelope, money, year_month};
 use crate::closing::{self, BudgetPlace, SplitRow};
 use crate::custom_reports::{self, CustomReportSettings};
 use crate::dashboards::{self, WidgetConfig};
+use crate::interest::InterestCommand;
 use crate::rules::{self, RuleDraft, RuleSource};
 use crate::wallet::WalletCommand;
 use crate::{Month, StatementPacketText};
@@ -442,10 +443,13 @@ pub enum Command {
 		cadence: crate::valuations::ValueCadence,
 	},
 	/// v63, VAL-12.4: one value today per account, as one undo step. Leave
-	/// skipped and blank rows out.
+	/// skipped and blank rows out. v87: `rates` holds the answers about loan
+	/// rates, in the same step.
 	UpdateAssetValues {
 		values: Vec<crate::valuations::AccountValue>,
 		today: String,
+		#[uniffi(default = [])]
+		rates: Vec<crate::interest::AccountRateAnswer>,
 	},
 	/// v63, VAL-2.6: the closing value, then the close, as one undo step.
 	/// `closeAccount` refuses a valued account whose balance isn't 0 with
@@ -673,6 +677,11 @@ pub enum Command {
 	/// PIN, which are never part of a command.
 	Wallet {
 		command: WalletCommand,
+		today: String,
+	},
+	/// v87. Anything a person does about interest. `today` is the local date.
+	Interest {
+		command: InterestCommand,
 		today: String,
 	},
 	/// v16. The name on every statement's header and on the tax summary
@@ -919,6 +928,15 @@ impl veritas_session::Command for Command {
 	fn undo_name(&self, data: &BudgetData) -> Option<veritas_session::UndoName> {
 		if let Command::Wallet { command, .. } = self {
 			return command.core().ok()?.undo_name(data);
+		}
+		if let Command::Interest { command, .. } = self {
+			return Some(command.undo_name(data));
+		}
+		if let Command::UpdateAssetValues { values, rates, .. } = self
+			&& values.is_empty()
+			&& !rates.is_empty()
+		{
+			return Some(veritas_session::UndoName::CheckRates);
 		}
 		if let Command::SetAssetValue { account_id, .. }
 		| Command::SetStatementValue { account_id, .. } = self
@@ -1614,6 +1632,7 @@ impl Command {
 			}
 			| Command::AddScenarioEvent { today, .. }
 			| Command::EditScenarioEvent { today, .. }
+			| Command::Interest { today, .. }
 			| Command::Wallet { today, .. } => Some(today),
 			Command::ImportTransactions { request, .. } => Some(&request.today),
 			Command::ImportCsv { request, .. } => Some(&request.today),
@@ -1884,9 +1903,17 @@ impl Command {
 				&AccountId::new(account_id.as_str()),
 				(*cadence).into(),
 			),
-			Command::UpdateAssetValues { values, today } => {
-				crate::valuations::update_all(data, values, today, now_ms() as i64)
+			Command::UpdateAssetValues {
+				values,
+				today,
+				rates,
+			} => {
+				let mut rows = crate::valuations::update_all(data, values, today, now_ms() as i64)?;
+				let today = crate::budget::civil_date(today)?;
+				rows.extend(crate::interest::answer_rates(data, rates, today)?);
+				Ok(rows)
 			}
+			Command::Interest { command, today } => command.plan(data, today),
 			Command::CloseValuedAccount {
 				account_id,
 				date,

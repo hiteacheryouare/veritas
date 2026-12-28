@@ -773,6 +773,7 @@ fn every_valuation_command_undoes_and_redoes_exactly() {
 						value: 30_600_000,
 					},
 				],
+				rates: Vec::new(),
 				today: TODAY.to_owned(),
 			},
 		),

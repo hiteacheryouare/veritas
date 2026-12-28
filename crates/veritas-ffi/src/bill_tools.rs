@@ -106,6 +106,10 @@ pub struct BillPaymentLine {
 	/// The loan it pays, and `part`, which is `nil` for the principal.
 	pub loan_account_id: Option<String>,
 	pub part: Option<LoanPaymentPart>,
+	/// v87. It is the interest we worked out, so "about" goes before it. A
+	/// line `changeBillLine` changed is the person's own.
+	#[uniffi(default = false)]
+	pub is_estimate: bool,
 }
 
 impl From<&PaidLine> for BillPaymentLine {
@@ -121,6 +125,7 @@ impl From<&PaidLine> for BillPaymentLine {
 				LoanPart::Escrow => LoanPaymentPart::Escrow,
 				LoanPart::Fees => LoanPaymentPart::Fees,
 			}),
+			is_estimate: line.estimate,
 		}
 	}
 }
@@ -138,7 +143,7 @@ impl From<&BillPaymentLine> for PaidLine {
 				LoanPaymentPart::Escrow => LoanPart::Escrow,
 				LoanPaymentPart::Fees => LoanPart::Fees,
 			}),
-			estimate: false,
+			estimate: line.is_estimate,
 		}
 	}
 }
