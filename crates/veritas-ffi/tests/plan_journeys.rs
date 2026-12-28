@@ -816,7 +816,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 		Command::CreateAccount {
 			account: NewAccount {
 				loan: Some(veritas_ffi::LoanTerms {
-					rate_bps: Some(650),
+					rate_e8: Some(6_500_000),
 					payment: Some(40_000),
 					payment_day: Some(5),
 					lender: Some("Credit union".to_owned()),

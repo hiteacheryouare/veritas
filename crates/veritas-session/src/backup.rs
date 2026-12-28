@@ -6,7 +6,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use veritas_actual::DocumentExport;
-use veritas_domain::{CoreError, ReadOnlyReason};
+use veritas_domain::{CivilDate, CoreError, ReadOnlyReason};
 use veritas_store::WorkingCopy;
 
 use crate::fsio::{io_error, is_stale, reserve_partial, sweep_stale_partials, sync_dir};
@@ -938,12 +938,13 @@ impl BackupResult {
 	}
 }
 
-fn actual_zip(copy: &Path, name: &str, to: &Path) -> Result<(), CoreError> {
+fn actual_zip(copy: &Path, name: &str, day: NaiveDate, to: &Path) -> Result<(), CoreError> {
 	let working_copy = WorkingCopy::open_read_only(copy, ReadOnlyReason::OpenElsewhere)?;
 	let additions = crate::native::additions(
 		&working_copy.load()?,
 		&ActualExportChoices::default(),
 		Some(name.to_owned()),
+		CivilDate::from(day),
 	);
 	match veritas_actual::export_document_to_actual_zip_with(&working_copy, to, &additions)? {
 		DocumentExport::Exported(_) => Ok(()),
@@ -1015,7 +1016,7 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 
 	let actual_name = backup_file_name(&plan.name, plan.day, BackupKind::Actual);
 	match write_into(&folder, &actual_name, sure, |partial| {
-		actual_zip(&plan.copy, &plan.name, partial)
+		actual_zip(&plan.copy, &plan.name, plan.day, partial)
 	}) {
 		Ok(path) => {
 			result.actual = Some(path);

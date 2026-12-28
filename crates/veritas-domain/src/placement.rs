@@ -38,9 +38,7 @@ pub fn placement(data: &BudgetData, id: &AccountId, balance: Money) -> Placement
 		}
 		None => {}
 	}
-	let has_loan = meta.is_some_and(|meta| {
-		meta.loan_rate_bps.is_some() || meta.loan_payment.is_some() || meta.lender.is_some()
-	});
+	let has_loan = meta.is_some_and(|meta| meta.loan_payment.is_some() || meta.lender.is_some());
 	if has_loan {
 		Placement {
 			liability: true,

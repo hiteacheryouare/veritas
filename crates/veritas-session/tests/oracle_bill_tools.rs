@@ -80,7 +80,7 @@ impl Household {
 		};
 		home.checking = home.account("Everyday", NewAccountKind::Checking, 1_000_000, None);
 		let terms = LoanTerms {
-			rate_bps: Some(450),
+			rate_e8: Some(4_500_000),
 			payment: None,
 			payment_day: None,
 			lender: None,

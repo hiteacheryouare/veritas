@@ -1799,7 +1799,7 @@ impl Command {
 				)
 			}
 			Command::SetLoanTerms { account_id, terms } => {
-				crate::money::set_loan_terms(data, account_id, terms)
+				crate::money::set_loan_terms(data, account_id, terms, today(data))
 			}
 			Command::SetAssetValue {
 				account_id,

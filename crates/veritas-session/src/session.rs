@@ -90,6 +90,7 @@ pub trait Backend: Store + Sized {
 		metadata: &Path,
 		to: &Path,
 		choices: &ActualExportChoices,
+		today: CivilDate,
 	) -> Result<ExportOutcome, CoreError>;
 	/// The Actual file the budget came from, as a zip, for a JSON export.
 	fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
@@ -1146,6 +1147,7 @@ impl<B: Backend> Session<B> {
 		cancel: &CancelToken,
 	) -> Result<AuditReport, CoreError> {
 		self.poll();
+		let today = self.today();
 		let snapshot = if self.ensure_writer().is_ok() {
 			Some(self.snapshot(SnapshotReason::Export)?.path)
 		} else {
@@ -1164,8 +1166,13 @@ impl<B: Backend> Session<B> {
 		let exported = self
 			.bus()
 			.and_then(|bus| {
-				bus.store()
-					.export_actual_zip(snapshot.as_deref(), &metadata, &aside, choices)
+				bus.store().export_actual_zip(
+					snapshot.as_deref(),
+					&metadata,
+					&aside,
+					choices,
+					today,
+				)
 			})
 			.and_then(|outcome| match outcome {
 				ExportOutcome::Exported(report) => Ok(report),

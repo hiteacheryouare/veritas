@@ -637,7 +637,7 @@ impl<B: veritas_session::Backend> Core<B> {
 		self.call(|session| {
 			let data = session.data()?;
 			let outside = outside_the_budget(data, has_statement_pages, session.today());
-			let mut note_lines = veritas_providers::note_lines(data);
+			let mut note_lines = veritas_providers::note_lines(data, session.today());
 			if !note_lines.is_empty() {
 				let declined = session.declined_note_lines()?;
 				note_lines.retain(|note, _| !declined.contains(note));

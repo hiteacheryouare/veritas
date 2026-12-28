@@ -137,6 +137,7 @@ impl Backend for ReadPath {
 		metadata: &Path,
 		to: &Path,
 		choices: &veritas_session::ActualExportChoices,
+		today: veritas_domain::CivilDate,
 	) -> Result<veritas_actual::ExportOutcome, CoreError> {
 		<veritas_actual::Store as Backend>::export_actual_zip(
 			&self.store,
@@ -144,6 +145,7 @@ impl Backend for ReadPath {
 			metadata,
 			to,
 			choices,
+			today,
 		)
 	}
 

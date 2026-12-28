@@ -161,7 +161,6 @@ fn edit_in_veritas(store: &mut Store, data: &BudgetData, picks: &Picks) {
 			data.account_meta.get(&picks.from),
 			Some(&AccountMeta {
 				kind: Some(AccountKind::Asset),
-				loan_rate_bps: None,
 				loan_payment: None,
 				loan_payment_day: None,
 				lender: None,

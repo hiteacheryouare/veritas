@@ -127,12 +127,12 @@ pub struct TransferPreview {
 	pub to_loan: bool,
 }
 
-/// A loan's terms (R-DEBT-1). `rateBps` is the annual rate in basis points
-/// (980 is 9.80%), `payment` cents, `paymentDay` 1 to 31, `lender` the
+/// A loan's terms (R-DEBT-1). `rateE8` is today's yearly rate times
+/// 100,000,000 (v87; 9800000 is 9.80%), `payment` cents, `paymentDay` 1 to 31, `lender` the
 /// lender payee's name.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LoanTerms {
-	pub rate_bps: Option<i64>,
+	pub rate_e8: Option<i64>,
 	pub payment: Option<i64>,
 	pub payment_day: Option<u8>,
 	pub lender: Option<String>,
@@ -141,7 +141,7 @@ pub struct LoanTerms {
 impl From<&LoanTerms> for veritas_domain::LoanTerms {
 	fn from(terms: &LoanTerms) -> Self {
 		veritas_domain::LoanTerms {
-			rate_bps: terms.rate_bps,
+			rate_e8: terms.rate_e8,
 			payment: terms.payment.map(Money::from_minor),
 			payment_day: terms.payment_day,
 			lender: terms.lender.clone(),
@@ -152,7 +152,7 @@ impl From<&LoanTerms> for veritas_domain::LoanTerms {
 impl From<veritas_domain::LoanTerms> for LoanTerms {
 	fn from(terms: veritas_domain::LoanTerms) -> Self {
 		LoanTerms {
-			rate_bps: terms.rate_bps,
+			rate_e8: terms.rate_e8,
 			payment: terms.payment.map(Money::minor),
 			payment_day: terms.payment_day,
 			lender: terms.lender,
@@ -177,7 +177,7 @@ pub struct LoanPaymentPreview {
 	pub outstanding: i64,
 	/// "About $X of this is probably interest" (DEBT-4), when the rate is set.
 	pub estimate: Option<i64>,
-	pub rate_bps: Option<i64>,
+	pub rate_e8: Option<i64>,
 	pub problem: Option<LoanPaymentProblem>,
 	/// v12. What `fundPrincipal` would budget for this principal in the
 	/// payment's month: the principal exactly (CLS-12.18 rule 5), clamped to
@@ -414,8 +414,9 @@ pub(crate) fn set_loan_terms(
 	data: &BudgetData,
 	account_id: &str,
 	terms: &LoanTerms,
+	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	loans::set_loan_terms(data, &AccountId::new(account_id), &terms.into())
+	loans::set_loan_terms(data, &AccountId::new(account_id), &terms.into(), today)
 }
 
 pub(crate) fn record_loan_payment(
@@ -588,7 +589,7 @@ impl Session {
 				principal: preview.principal.minor(),
 				outstanding: preview.outstanding.minor(),
 				estimate: preview.estimate.map(Money::minor),
-				rate_bps: preview.rate_bps,
+				rate_e8: preview.rate_e8,
 				principal_funding: preview.principal_funding.minor(),
 				principal_funding_asked: preview.principal_funding_asked.minor(),
 				asks: asks.into_iter().next(),

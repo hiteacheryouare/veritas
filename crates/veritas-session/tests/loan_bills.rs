@@ -13,29 +13,32 @@
 mod book;
 mod support;
 
-use book::{Book, add_loan, bill, cents, day, exact, line, monthly};
+use book::{Book, Lent, add_loan, bill, cents, day, exact, line, monthly};
 use veritas_domain::{
-	AccountId, AccountKind, AccountLabel, AccountMeta, BudgetData, CategoryId, LoanPart, PayeeId,
-	Row, ScheduleId, SplitRole, Transaction, TransactionId,
+	AccountId, AccountKind, AccountLabel, AccountMeta, BudgetData, CategoryId, LoanPart, Money,
+	PayeeId, Row, ScheduleId, SplitRole, Transaction, TransactionId,
 };
 use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{
-	Bill, BillDate, BillLine, Frequency, PaidLine, PayRequest, Repeat, RepeatEnd, Wait,
-	WeekendMove, month_interest,
+	Bill, BillDate, BillLine, Frequency, PaidLine, PayRequest, Repeat, RepeatEnd, Wait, WeekendMove,
 };
 use veritas_session::loans::{self, Parts, PaymentDraft};
 use veritas_session::transactions::{self, Draft, Line};
 
 const OWED: i64 = 30_000_000;
 
-fn mortgage(rate: Option<i64>) -> AccountMeta {
-	AccountMeta {
-		loan_rate_bps: rate,
+fn month_interest(owed: Money, rate_e8: i64) -> Money {
+	veritas_domain::month_interest(owed, rate_e8).unwrap()
+}
+
+fn mortgage(rate_bps: Option<i64>) -> Lent {
+	let meta = AccountMeta {
 		label: Some(AccountLabel::Mortgage.code().to_owned()),
 		lender: Some("First Lender".to_owned()),
 		..AccountMeta::default()
-	}
+	};
+	Lent { meta, rate_bps }
 }
 
 fn to_home(amount: i64, start: &str) -> Bill {
@@ -279,7 +282,7 @@ fn only_the_bill_paying_the_most_takes_interest() {
 fn two_equal_bills_on_one_loan_share_the_months_interest() {
 	let mut book = Book::with("2026-12-02", |data| {
 		let mut meta = mortgage(Some(450));
-		meta.label = Some(AccountLabel::PersonalLoan.code().to_owned());
+		meta.meta.label = Some(AccountLabel::PersonalLoan.code().to_owned());
 		add_loan(data, "home", OWED + 1, meta);
 	});
 	record(&mut book, "2026-12-01", 100_001, 100_000, 0);
@@ -877,12 +880,12 @@ fn budgeting_the_principal_takes_what_to_budget_has_and_says_how_much() {
 	}
 }
 
-fn borrowed(label: AccountLabel, rate: Option<i64>) -> AccountMeta {
-	AccountMeta {
-		loan_rate_bps: rate,
+fn borrowed(label: AccountLabel, rate_bps: Option<i64>) -> Lent {
+	let meta = AccountMeta {
 		label: Some(label.code().to_owned()),
 		..AccountMeta::default()
-	}
+	};
+	Lent { meta, rate_bps }
 }
 
 /// A row and its loan leg, linked to the bill the way Actual posts one.
@@ -1022,7 +1025,7 @@ fn an_asset_or_a_credit_card_is_paid_with_one_transfer_and_never_waits() {
 	for meta in [
 		borrowed(AccountLabel::House, None),
 		borrowed(AccountLabel::CreditCard, None),
-		pinned,
+		pinned.into(),
 	] {
 		let mut book = Book::with("2026-12-02", |data| {
 			add_loan(data, "car", 300_000, meta.clone());
@@ -1032,7 +1035,7 @@ fn an_asset_or_a_credit_card_is_paid_with_one_transfer_and_never_waits() {
 		book.run("2027-02-01");
 		for date in ["2027-01-01", "2027-02-01"] {
 			let row = book.posted("car", date).expect("it posts");
-			assert!(book.lines(&row).is_empty(), "{meta:?}");
+			assert!(book.lines(&row).is_empty(), "{:?}", meta.meta);
 			assert_eq!(book.row(&row).amount, cents(-20_000));
 		}
 		assert_eq!(owed(&book, "car"), 260_000);
@@ -2156,6 +2159,7 @@ fn a_row_left_whole_counts_once_its_parts_are_recorded() {
 					line: line.id.clone(),
 					part,
 					loan: Some(AccountId::new("home")),
+					computed: None,
 					tombstone: false,
 				}))
 			})

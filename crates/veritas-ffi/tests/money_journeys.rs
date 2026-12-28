@@ -676,7 +676,7 @@ fn terms(
 	lender: Option<&str>,
 ) -> veritas_ffi::LoanTerms {
 	veritas_ffi::LoanTerms {
-		rate_bps: rate,
+		rate_e8: rate,
 		payment,
 		payment_day: day,
 		lender: lender.map(str::to_owned),
@@ -708,7 +708,12 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 		&session,
 		"Car loan",
 		980_000,
-		terms(Some(980), Some(40_000), Some(15), Some(" Credit union ")),
+		terms(
+			Some(9_800_000),
+			Some(40_000),
+			Some(15),
+			Some(" Credit union "),
+		),
 	);
 	assert_eq!(
 		session.loan_terms(loan.clone()).unwrap(),
@@ -739,12 +744,12 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 		&session,
 		Command::SetLoanTerms {
 			account_id: loan.clone(),
-			terms: terms(Some(925), None, Some(1), Some("Credit union")),
+			terms: terms(Some(9_250_000), None, Some(1), Some("Credit union")),
 		},
 	);
 	assert_eq!(
 		session.loan_terms(loan.clone()).unwrap(),
-		Some(terms(Some(925), None, Some(1), Some("Credit union"))),
+		Some(terms(Some(9_250_000), None, Some(1), Some("Credit union"))),
 		"a nil field clears it"
 	);
 	session.undo().unwrap();
@@ -755,7 +760,7 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 
 	assert!(refused(session.perform(Command::SetLoanTerms {
 		account_id: checking.clone(),
-		terms: terms(Some(980), None, None, None),
+		terms: terms(Some(9_800_000), None, None, None),
 	})));
 	for bad in [
 		terms(Some(-1), None, None, None),
@@ -773,7 +778,7 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 			name: "Not a loan".to_owned(),
 			kind: NewAccountKind::Checking,
 			starting_balance: 0,
-			loan: Some(terms(Some(980), None, None, None)),
+			loan: Some(terms(Some(9_800_000), None, None, None)),
 		},
 	})));
 }
@@ -802,7 +807,7 @@ fn loan_setup(label: &str, owed: i64) -> LoanSetup {
 		&session,
 		"Car loan",
 		owed,
-		terms(Some(980), Some(40_000), Some(3), Some("Credit union")),
+		terms(Some(9_800_000), Some(40_000), Some(3), Some("Credit union")),
 	);
 	let principal = created(
 		&perform(
@@ -877,10 +882,10 @@ fn the_wizard_previews_the_split_and_refuses_a_payment_below_its_interest() {
 			l1.principal,
 			l1.outstanding,
 			l1.estimate,
-			l1.rate_bps,
+			l1.rate_e8,
 			l1.problem
 		),
-		(32_000, 980_000, Some(8_003), Some(980), None)
+		(32_000, 980_000, Some(8_003), Some(9_800_000), None)
 	);
 	assert_eq!(
 		preview("2026-11-20", 5_000, 8_000).problem,

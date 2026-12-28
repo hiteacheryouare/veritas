@@ -577,11 +577,7 @@ impl Forecaster<'_> {
 		payment: Money,
 		today: CivilDate,
 	) -> Result<Result<Inferred, String>, CoreError> {
-		let rate = self
-			.budget
-			.account_meta
-			.get(loan)
-			.and_then(|meta| meta.loan_rate_bps);
+		let rate = self.budget.rate_on(loan, today);
 		let Some(last) = self.classification.rows().iter().rev().find(|row| {
 			row.date <= today
 				&& row.is_primary()
@@ -633,8 +629,10 @@ impl Forecaster<'_> {
 					.get(loan)
 					.copied()
 					.unwrap_or(0);
-				let estimate =
-					round_half_up(i128::from(owed_then).abs() * i128::from(rate), 120_000);
+				let estimate = round_half_up(
+					i128::from(owed_then).abs() * i128::from(rate),
+					1_200_000_000,
+				);
 				let distance =
 					|row: &&ClassifiedRow| (i128::from(row.amount.minor()).abs() - estimate).abs();
 				parts
@@ -699,7 +697,7 @@ impl Forecaster<'_> {
 				loan: loan.clone(),
 				name,
 				payment,
-				rate_bps: rate,
+				rate_e8: rate,
 				last_interest: magnitude(interest)?,
 				escrow: magnitude(escrow)?,
 				outstanding: Money::from_minor(owed).checked_neg()?,
@@ -771,7 +769,7 @@ impl Forecaster<'_> {
 				loan: loan.clone(),
 				name,
 				payment,
-				rate_bps: rate,
+				rate_e8: rate,
 				last_interest: magnitude(interest)?,
 				escrow: magnitude(escrow)?,
 				outstanding: Money::from_minor(owed).checked_neg()?,

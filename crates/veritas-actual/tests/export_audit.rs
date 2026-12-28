@@ -15,8 +15,13 @@ use veritas_actual::{
 	ActualAdditions, DocumentExport, DocumentImport, ImportedDocument,
 	export_document_to_actual_zip_with, import_actual_zip_as_document, plan_new_account,
 };
+use veritas_domain::AccountRate;
 use veritas_domain::*;
 use veritas_store::WorkingCopy;
+
+#[path = "../../veritas-domain/tests/support/interest_rows.rs"]
+mod interest_rows;
+use interest_rows::interest_rows;
 
 const AUDIT: &str = "docs/export-audit.md";
 const CONTRACT: &str = "contracts/veritas-schema-v1.sql";
@@ -233,6 +238,7 @@ fn exported(copy: &WorkingCopy, data: &BudgetData, to: &Path) {
 	let additions = ActualAdditions {
 		note_lines: [(note, "Veritas: savings".to_owned())].into(),
 		schedule_names: [(unnamed.unwrap().id.clone(), "Rent".to_owned())].into(),
+		loan_rates_bps: [(data.account_meta.keys().next().unwrap().clone(), 455)].into(),
 		..Default::default()
 	};
 	match export_document_to_actual_zip_with(copy, to, &additions).unwrap() {
@@ -361,11 +367,11 @@ fn budget_rows(at: &Picks) -> Vec<Row> {
 				emoji: Some("🥕".to_owned()),
 			}),
 		}),
+		Row::AccountRate(AccountRate::first(first.clone(), 4_550_000).into()),
 		Row::AccountMeta(AccountMetaRow {
 			account: first.clone(),
 			meta: AccountMeta {
 				kind: Some(AccountKind::Liability),
-				loan_rate_bps: Some(455),
 				loan_payment: Some(Money::from_minor(123_400)),
 				loan_payment_day: Some(17),
 				lender: Some("Example Lending".to_owned()),
@@ -432,6 +438,7 @@ fn activity_rows(at: &Picks) -> Vec<Row> {
 			line: at.transactions[2].clone(),
 			part: LoanPart::Escrow,
 			loan: Some(veritas_domain::AccountId::new("part-loan")),
+			computed: None,
 			tombstone: true,
 		}),
 		Row::BillOccurrence(BillOccurrenceRow {
@@ -764,6 +771,12 @@ fn everything(scratch: &Scratch) -> (WorkingCopy, BudgetData) {
 		activity_rows(&at),
 		planning_rows(&at),
 		inbox_and_setting_rows(),
+		interest_rows(
+			&at.accounts[1],
+			&at.accounts[0],
+			&at.categories[0],
+			&at.transactions[0],
+		),
 	] {
 		commit(&mut copy, &mut data, rows);
 	}
@@ -826,6 +839,10 @@ fn assert_same_veritas_rows(before: &BudgetData, after: &BudgetData) {
 		loan_payment_parts,
 		bill_occurrences,
 		bill_payments,
+		account_interest,
+		account_rates,
+		interest_spans,
+		interest_periods,
 		tax_tags,
 		settings,
 		schedule_meta,

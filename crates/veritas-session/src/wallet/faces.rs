@@ -12,9 +12,9 @@ use crate::accounts::balances;
 pub(super) const BETWEEN: f64 = 16384.0;
 
 pub(crate) fn has_loan_details(data: &BudgetData, account: &AccountId) -> bool {
-	data.account_meta.get(account).is_some_and(|meta| {
-		meta.loan_rate_bps.is_some() || meta.loan_payment.is_some() || meta.lender.is_some()
-	})
+	data.account_meta
+		.get(account)
+		.is_some_and(|meta| meta.loan_payment.is_some() || meta.lender.is_some())
 }
 
 /// WAL-1.4 and ST-11.10.5.

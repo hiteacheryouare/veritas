@@ -217,7 +217,6 @@ pub struct CategoryMeta {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct AccountMeta {
 	pub kind: Option<AccountKind>,
-	pub loan_rate_bps: Option<i64>,
 	pub loan_payment: Option<Money>,
 	pub loan_payment_day: Option<u8>,
 	pub lender: Option<String>,
@@ -357,6 +356,9 @@ pub struct LoanPaymentPart {
 	/// The loan this part belongs to. `None` on a part recorded before one
 	/// payment could pay several.
 	pub loan: Option<AccountId>,
+	/// The interest figure we pre-filled, when it was saved unchanged
+	/// (INT-3.3). `None` once the figure is the person's own.
+	pub computed: Option<Money>,
 	pub tombstone: bool,
 }
 
@@ -552,6 +554,14 @@ pub struct BudgetData {
 	pub bill_occurrences: BTreeMap<(ScheduleId, CivilDate), crate::BillOccurrence>,
 	/// The date each payment of a bill pays (LN-5).
 	pub bill_payments: BTreeMap<TransactionId, crate::BillPayment>,
+	/// How each tracked account's interest is worked out (INT-11).
+	pub account_interest: BTreeMap<AccountId, crate::AccountInterest>,
+	/// Each account's rates, by the day they start. `None` is the beginning.
+	pub account_rates: BTreeMap<(AccountId, Option<CivilDate>), crate::AccountRate>,
+	/// The days a loan's interest is added to its balance (INT-4.1a).
+	pub interest_spans: BTreeMap<(AccountId, CivilDate), crate::InterestSpan>,
+	/// What became of each period's interest, by its last day (INT-6.3).
+	pub interest_periods: BTreeMap<(AccountId, CivilDate), crate::InterestPeriod>,
 	/// The rows of `transactions` derived from valuations (VAL-3), by the
 	/// valuation each comes from. Empty in the native store's form, which
 	/// holds no derived row; filled once they are materialized.
@@ -609,6 +619,10 @@ impl BudgetData {
 			pins: BTreeMap::new(),
 			bill_occurrences: BTreeMap::new(),
 			bill_payments: BTreeMap::new(),
+			account_interest: BTreeMap::new(),
+			account_rates: BTreeMap::new(),
+			interest_spans: BTreeMap::new(),
+			interest_periods: BTreeMap::new(),
 			value_updates: BTreeMap::new(),
 			cards: BTreeMap::new(),
 			card_moves: BTreeMap::new(),

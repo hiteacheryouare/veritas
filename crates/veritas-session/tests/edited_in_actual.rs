@@ -16,6 +16,7 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 use support::TempDir;
+use veritas_domain::AccountRate;
 use veritas_domain::*;
 use veritas_session::{ActualEdit, ActualExportChoices, CancelToken, Session, SessionOptions};
 use veritas_store::WorkingCopy;
@@ -208,11 +209,11 @@ fn set_up(session: &mut NativeSession) {
 					..NO_META
 				},
 			),
+			Row::AccountRate(AccountRate::first(loan.clone(), 6_250_000).into()),
 			Row::AccountMeta(AccountMetaRow {
 				account: loan,
 				meta: AccountMeta {
 					kind: Some(AccountKind::Liability),
-					loan_rate_bps: Some(625),
 					loan_payment: Some(Money::from_minor(41_000)),
 					loan_payment_day: Some(5),
 					lender: Some("Harbor Bank".to_owned()),

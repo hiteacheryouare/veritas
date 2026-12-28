@@ -135,7 +135,8 @@ pub struct LoanPayment {
 	pub name: String,
 	/// The whole payment, a positive magnitude.
 	pub payment: Money,
-	pub rate_bps: Option<i64>,
+	/// The yearly rate times 100,000,000.
+	pub rate_e8: Option<i64>,
 	/// The last payment's interest, used when there's no rate.
 	pub last_interest: Money,
 	/// The last payment's escrow (DEBT-3), repeated every payment.
@@ -149,7 +150,7 @@ pub struct LoanPayment {
 
 impl LoanPayment {
 	/// FC-2's split of each payment, in DEBT-2.1a's order: the payment covers interest
-	/// (`round_half_up(outstanding * rate_bps / 120000)`), then escrow, then
+	/// (`round_half_up(outstanding x rate_e8 / 1200000000)`), then escrow, then
 	/// principal, which is capped at what is still owed so the last payment is
 	/// smaller. A shortfall never capitalizes (DEBT-2.2, DEBT-2.6): interest
 	/// and escrow are booked up to what the payment covers, and the loan
@@ -265,7 +266,7 @@ impl LoanPayment {
 		count: usize,
 		so_far: Option<MonthSoFar>,
 	) -> Result<Vec<i64>, CoreError> {
-		let Some(rate) = self.rate_bps else {
+		let Some(rate) = self.rate_e8 else {
 			return Ok(vec![self.last_interest.minor().max(0); count]);
 		};
 		let this_month = so_far.filter(|so_far| so_far.month == month);
@@ -275,8 +276,11 @@ impl LoanPayment {
 				.ok_or(CoreError::Overflow)?,
 			None => outstanding,
 		};
-		let total = i64::try_from(round_half_up(i128::from(start) * i128::from(rate), 120_000))
-			.map_err(|_| CoreError::Overflow)?;
+		let total = i64::try_from(round_half_up(
+			i128::from(start) * i128::from(rate),
+			1_200_000_000,
+		))
+		.map_err(|_| CoreError::Overflow)?;
 		let booked = this_month.map_or(0, |so_far| so_far.interest.minor());
 		let total = total.checked_sub(booked).ok_or(CoreError::Overflow)?.max(0);
 		let n = i64::try_from(count)

@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 use support::TempDir;
+use veritas_domain::AccountRate;
 use veritas_domain::{
 	AccountId, AccountKind, AccountMeta, AccountMetaRow, AiDecisionRow, AiProposal, AiProposalRow,
 	BudgetData, CategoryId, CivilDate, Goal, GoalId, GoalStatus, Money, ProposalChangeKey,
@@ -130,11 +131,11 @@ fn household(data: &BudgetData) -> Vec<Row> {
 			hidden: false,
 			tombstone: true,
 		}),
+		Row::AccountRate(AccountRate::first(accounts[0].clone(), 6_490_000).into()),
 		Row::AccountMeta(AccountMetaRow {
 			account: accounts[0].clone(),
 			meta: AccountMeta {
 				kind: Some(AccountKind::Liability),
-				loan_rate_bps: Some(649),
 				loan_payment: Some(Money::from_minor(41_200)),
 				loan_payment_day: Some(12),
 				lender: Some("Lakeshore Credit Union".to_owned()),

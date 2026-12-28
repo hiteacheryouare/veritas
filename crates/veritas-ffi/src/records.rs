@@ -130,7 +130,11 @@ impl From<&CoreEntity> for EntityRef {
 			month: None,
 		};
 		match entity {
-			CoreEntity::Account(id) => row(EntityKind::Account, id),
+			CoreEntity::Account(id)
+			| CoreEntity::AccountInterest(id)
+			| CoreEntity::AccountRate(id, _)
+			| CoreEntity::InterestSpan(id, _)
+			| CoreEntity::InterestPeriod(id, _) => row(EntityKind::Account, id),
 			CoreEntity::AccountGroup(id) => row(EntityKind::AccountGroup, id),
 			CoreEntity::CategoryGroup(id) => row(EntityKind::CategoryGroup, id),
 			CoreEntity::Category(id) => row(EntityKind::Category, id),

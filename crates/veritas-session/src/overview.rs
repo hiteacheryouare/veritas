@@ -154,7 +154,7 @@ mod tests {
 		off_budget: bool,
 		kind: Option<AccountKind>,
 		balance: i64,
-		loan_rate_bps: Option<i64>,
+		loan_payment: Option<i64>,
 		lender: bool,
 		closed: bool,
 	}
@@ -184,7 +184,7 @@ mod tests {
 				id.clone(),
 				AccountMeta {
 					kind: case.kind,
-					loan_rate_bps: case.loan_rate_bps,
+					loan_payment: case.loan_payment.map(Money::from_minor),
 					lender: case.lender.then(|| "Lender".to_owned()),
 					..AccountMeta::default()
 				},
@@ -224,7 +224,7 @@ mod tests {
 			off_budget,
 			kind,
 			balance,
-			loan_rate_bps: None,
+			loan_payment: None,
 			lender: false,
 			closed: false,
 		}
@@ -246,7 +246,7 @@ mod tests {
 				..case("G-7", true, Some(Liability), -25_000_000)
 			},
 			Case {
-				loan_rate_bps: Some(600),
+				loan_payment: Some(41_000),
 				..case("G-8", false, None, 0)
 			},
 			Case {

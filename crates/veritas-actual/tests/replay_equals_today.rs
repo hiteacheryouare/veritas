@@ -16,6 +16,7 @@ use veritas_actual::{
 	Access, ExportOutcome, Store, canonical_dump_to_vec, export_actual_zip, import_actual_zip,
 	load, open_read_only,
 };
+use veritas_domain::AccountRate;
 use veritas_domain::{
 	AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountIdentityRow, AccountKind,
 	AccountMeta, AccountMetaRow, BudgetCell, BudgetData, BudgetType, Cadence, Category,
@@ -811,13 +812,15 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 
 	let meta = AccountMeta {
 		kind: Some(AccountKind::Liability),
-		loan_rate_bps: Some(450),
 		loan_payment: Some(Money::from_minor(120_000)),
 		loan_payment_day: Some(5),
 		lender: Some("Bank".to_owned()),
 		label: Some("mortgage".to_owned()),
 		..Default::default()
 	};
+	editor.put(Row::AccountRate(
+		AccountRate::first(at.a.clone(), 4_500_000).into(),
+	));
 	editor.put(Row::AccountMeta(AccountMetaRow {
 		account: at.a.clone(),
 		meta: meta.clone(),
@@ -853,6 +856,7 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 		line: TransactionId::new(id("kid-1")),
 		part: LoanPart::Interest,
 		loan: Some(veritas_domain::AccountId::new("part-loan")),
+		computed: None,
 		tombstone: false,
 	};
 	editor.put(Row::LoanPaymentPart(part.clone()));

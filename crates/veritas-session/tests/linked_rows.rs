@@ -13,7 +13,7 @@
 mod book;
 mod support;
 
-use book::{Book, about, bill, cents, day, exact, line, monthly};
+use book::{Book, Lent, about, bill, cents, day, exact, line, monthly};
 use veritas_domain::{
 	AccountId, AccountLabel, AccountMeta, CategoryId, LoanPart, PayeeId, Row, ScheduleId,
 	SplitRole, Transaction, TransactionId,
@@ -343,11 +343,13 @@ fn a_bill_with_lines_keeps_the_ones_its_rule_wrote() {
 #[test]
 fn a_loans_row_is_split_for_the_date_it_pays() {
 	let mut book = Book::with("2026-12-02", |data| {
-		let meta = AccountMeta {
-			loan_rate_bps: Some(450),
-			label: Some(AccountLabel::Mortgage.code().to_owned()),
-			lender: Some("First Lender".to_owned()),
-			..AccountMeta::default()
+		let meta = Lent {
+			rate_bps: Some(450),
+			meta: AccountMeta {
+				label: Some(AccountLabel::Mortgage.code().to_owned()),
+				lender: Some("First Lender".to_owned()),
+				..AccountMeta::default()
+			},
 		};
 		book::add_loan(data, "home", 30_046_500, meta);
 	});

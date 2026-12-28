@@ -16,6 +16,10 @@ use veritas_domain::{
 	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 use veritas_domain::{
+	AccountInterest, AccountRate, InterestColumns, InterestPeriod, InterestSpan, MAX_RATE_E8,
+	PeriodStatus, RateBasis, SpanReason,
+};
+use veritas_domain::{
 	AssetValuation, BillOccurrence, BillPayment, ValuationCadence, ValuationId, ValuationSource,
 };
 use veritas_domain::{Card, CardExpiry, CardId, CardKind, CardMove, clean_card_picture};
@@ -734,6 +738,137 @@ fn category_kind(text: &str) -> Cell<CategoryKind> {
 	}
 }
 
+fn read_interest(
+	conn: &Connection,
+	data: &mut BudgetData,
+	skipped: &mut Vec<SkippedRow>,
+) -> Result<(), CoreError> {
+	if table_exists(conn, "veritas_account_interest")? {
+		each_row(
+			conn,
+			"veritas_account_interest",
+			"SELECT account_id, active, posting, interest_day, paid_every, compounding, loan_method, category_id, \
+			 accrue_from, periods_from, unpaid_at_start, unpaid_asked_on, rate_check_months, rate_confirmed_on, \
+			 remind_on, known_balance, known_balance_on, earlier_balance, earlier_balance_on \
+			 FROM veritas_account_interest",
+			skipped,
+			|row| {
+				let small = |column| -> Cell<Option<u8>> {
+					integer(at(row, column)?)?
+						.map(|n| u8::try_from(n).map_err(|_| "a small number is out of range"))
+						.transpose()
+				};
+				let balance = |column| -> Cell<Option<(CivilDate, Money)>> {
+					Ok(date(at(row, column + 1)?)?.zip(money(at(row, column)?)?))
+				};
+				let settings = AccountInterest {
+					account: AccountId::new(id(row, 0)?),
+					active: flag(at(row, 1)?),
+					kind: InterestColumns {
+						posting: &id(row, 2)?,
+						paid_every: &id(row, 4)?,
+						compounding: &id(row, 5)?,
+						loan_method: text(at(row, 6)?)?.as_deref(),
+						category: text(at(row, 7)?)?.as_deref(),
+					}
+					.kind()?,
+					interest_day: small(3)?.ok_or("an interest day is missing")?,
+					accrue_from: date(at(row, 8)?)?.ok_or("a date is missing")?,
+					periods_from: date(at(row, 9)?)?.ok_or("a date is missing")?,
+					unpaid_at_start: money(at(row, 10)?)?,
+					unpaid_asked_on: date(at(row, 11)?)?,
+					rate_check_months: small(12)?,
+					rate_confirmed_on: date(at(row, 13)?)?,
+					remind_on: date(at(row, 14)?)?,
+					known_balance: balance(15)?,
+					earlier_balance: balance(17)?,
+				};
+				if let Some(problem) = settings.problem() {
+					return Err(problem);
+				}
+				data.account_interest
+					.insert(settings.account.clone(), settings);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_account_rate")? {
+		each_row(
+			conn,
+			"veritas_account_rate",
+			"SELECT account_id, effective_from, rate_e8, basis, waives_unpaid FROM veritas_account_rate",
+			skipped,
+			|row| {
+				let from = integer(at(row, 1)?)?.ok_or("a date is missing")?;
+				let rate = AccountRate {
+					account: AccountId::new(id(row, 0)?),
+					from: (from != 0).then(|| date_from_int(from)).transpose()?,
+					rate_e8: integer(at(row, 2)?)?
+						.filter(|rate| (0..=MAX_RATE_E8).contains(rate))
+						.ok_or("a rate isn't 0 to 100%")?,
+					basis: RateBasis::from_stored(&id(row, 3)?).ok_or("unknown rate basis")?,
+					waives_unpaid: flag(at(row, 4)?),
+				};
+				data.account_rates
+					.insert((rate.account.clone(), rate.from), rate);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_interest_span")? {
+		each_row(
+			conn,
+			"veritas_interest_span",
+			"SELECT account_id, starts, until, capitalizes_on, reason, asked_paying FROM veritas_interest_span",
+			skipped,
+			|row| {
+				let span = InterestSpan {
+					account: AccountId::new(id(row, 0)?),
+					from: date(at(row, 1)?)?.ok_or("a date is missing")?,
+					until: date(at(row, 2)?)?,
+					capitalizes_on: date(at(row, 3)?)?,
+					reason: SpanReason::from_stored(&id(row, 4)?).ok_or("unknown reason")?,
+					asked_paying: flag(at(row, 5)?),
+				};
+				if let Some(problem) = span.problem() {
+					return Err(problem);
+				}
+				data.interest_spans
+					.insert((span.account.clone(), span.from), span);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_interest_period")? {
+		each_row(
+			conn,
+			"veritas_interest_period",
+			"SELECT account_id, period_end, period_start, status, transaction_id, computed FROM veritas_interest_period",
+			skipped,
+			|row| {
+				let period = InterestPeriod {
+					account: AccountId::new(id(row, 0)?),
+					end: date(at(row, 1)?)?.ok_or("a date is missing")?,
+					start: date(at(row, 2)?)?.ok_or("a date is missing")?,
+					status: PeriodStatus::from_stored(&id(row, 3)?).ok_or("unknown status")?,
+					transaction: text(at(row, 4)?)?.map(TransactionId::new),
+					computed: money(at(row, 5)?)?,
+				};
+				if let Some(problem) = period.problem() {
+					return Err(problem);
+				}
+				data.interest_periods
+					.insert((period.account.clone(), period.end), period);
+				Ok(())
+			},
+		)?;
+	}
+	Ok(())
+}
+
 /// Returns whether the file has `veritas_asset_valuation`.
 fn load_veritas_tables(
 	conn: &Connection,
@@ -761,6 +896,7 @@ fn load_veritas_tables(
 		)?;
 	}
 
+	let mut old_rates: Vec<(AccountId, i64)> = Vec::new();
 	if table_exists(conn, "veritas_account_meta")? {
 		let cadence = column_or_null(conn, "veritas_account_meta", "valuation_cadence")?;
 		each_row(
@@ -780,7 +916,6 @@ fn load_veritas_tables(
 						Some("liability") => Some(AccountKind::Liability),
 						Some(_) => return Err("unknown account kind"),
 					},
-					loan_rate_bps: integer(at(row, 2)?)?,
 					loan_payment: money(at(row, 3)?)?,
 					loan_payment_day: integer(at(row, 4)?)?
 						.map(|day| {
@@ -799,10 +934,24 @@ fn load_veritas_tables(
 						}
 					},
 				};
+				if let Some(bps) = integer(at(row, 2)?)?.filter(|bps| (0..=10_000).contains(bps)) {
+					old_rates.push((account.clone(), bps));
+				}
 				data.account_meta.insert(account, meta);
 				Ok(())
 			},
 		)?;
+	}
+	read_interest(conn, data, skipped)?;
+	for (account, bps) in old_rates {
+		let has_rates = data.rates_of(&account).next().is_some();
+		if let Some(meta) = data.account_meta.get_mut(&account) {
+			meta.kind.get_or_insert(AccountKind::Liability);
+		}
+		if !has_rates {
+			let rate = AccountRate::first(account.clone(), bps * 10_000);
+			data.account_rates.insert((account, None), rate);
+		}
 	}
 
 	let valuation_table = table_exists(conn, "veritas_asset_valuation")?;
@@ -1044,8 +1193,9 @@ fn load_veritas_tables(
 			conn,
 			"veritas_loan_payment_part",
 			&format!(
-				"SELECT id, payment, line, part, tombstone, {} FROM veritas_loan_payment_part",
-				column_or_null(conn, "veritas_loan_payment_part", "loan_id")?
+				"SELECT id, payment, line, part, tombstone, {}, {} FROM veritas_loan_payment_part",
+				column_or_null(conn, "veritas_loan_payment_part", "loan_id")?,
+				column_or_null(conn, "veritas_loan_payment_part", "computed")?
 			),
 			skipped,
 			|row| {
@@ -1059,6 +1209,7 @@ fn load_veritas_tables(
 					line: TransactionId::new(id(row, 2)?),
 					part,
 					loan: text(at(row, 5)?)?.map(AccountId::new),
+					computed: money(at(row, 6)?)?,
 					tombstone: flag(at(row, 4)?),
 				};
 				data.loan_payment_parts.insert(part.id.clone(), part);

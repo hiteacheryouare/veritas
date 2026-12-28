@@ -57,9 +57,10 @@ fn a_gift_card_account_stays_what_it_is() {
 			data,
 			account,
 			&LoanTerms {
-				rate_bps: Some(500),
+				rate_e8: Some(5_000_000),
 				..LoanTerms::default()
 			},
+			day("2027-03-01"),
 		)
 	});
 	refused_rows(&mut books, "a value", |data, account| {

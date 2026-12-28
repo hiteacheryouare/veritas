@@ -3,8 +3,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use veritas_domain::AccountRate;
 use veritas_domain::*;
 use veritas_store::{OriginFile, WorkingCopy};
+
+#[path = "../../../veritas-domain/tests/support/interest_rows.rs"]
+mod interest_rows;
+use interest_rows::interest_rows;
 
 pub struct Scratch(pub PathBuf);
 
@@ -268,11 +273,12 @@ pub fn every_map() -> BudgetData {
 			archived_on: None,
 		},
 	);
+	let rate = AccountRate::first(account.clone(), 6_750_000);
+	data.account_rates.insert(rate.key(), rate);
 	data.account_meta.insert(
 		account.clone(),
 		AccountMeta {
 			kind: Some(AccountKind::Liability),
-			loan_rate_bps: Some(675),
 			loan_payment: Some(money(150_000)),
 			loan_payment_day: Some(255),
 			lender: Some("Bank".to_owned()),
@@ -295,6 +301,7 @@ pub fn every_map() -> BudgetData {
 			line: TransactionId::new("tx-child"),
 			part: LoanPart::Escrow,
 			loan: Some(veritas_domain::AccountId::new("part-loan")),
+			computed: None,
 			tombstone: true,
 		},
 	);
@@ -528,6 +535,15 @@ pub fn every_map() -> BudgetData {
 		undivided: true,
 	};
 	data.bill_payments.insert(part.transaction.clone(), part);
+	let savings = AccountId::new("acct-rates");
+	for row in interest_rows(
+		&savings,
+		&account,
+		&category,
+		&TransactionId::new("tx-parent"),
+	) {
+		Change::put(&data, row).apply(&mut data);
+	}
 	data.migration_applied.insert(
 		"goal:cat-1".to_owned(),
 		MigrationApplied {

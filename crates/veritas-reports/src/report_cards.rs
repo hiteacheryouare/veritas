@@ -194,9 +194,10 @@ fn envelope_line(budget: &BudgetData, category: Option<CategoryId>, line: Line) 
 }
 
 fn has_loan_fields(budget: &BudgetData, account: &AccountId) -> bool {
-	budget.account_meta.get(account).is_some_and(|meta| {
-		meta.loan_rate_bps.is_some() || meta.loan_payment.is_some() || meta.lender.is_some()
-	})
+	budget
+		.account_meta
+		.get(account)
+		.is_some_and(|meta| meta.loan_payment.is_some() || meta.lender.is_some())
 }
 
 /// The receiving side of every pair between two budget accounts.

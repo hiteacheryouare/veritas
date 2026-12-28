@@ -265,7 +265,7 @@ impl Household {
 			Command::SetLoanTerms {
 				account_id: credit_line.clone(),
 				terms: LoanTerms {
-					rate_bps: Some(1_150),
+					rate_e8: Some(11_500_000),
 					payment: None,
 					payment_day: None,
 					lender: None,

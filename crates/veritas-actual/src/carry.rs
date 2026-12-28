@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params};
 use veritas_domain::{
-	BudgetData, CoreError, GoalId, GoalNote, ImportSource, Money, ScheduleId, TagId, TransactionId,
-	goal_note, note_template_names, stored_template_names,
+	AccountId, BudgetData, CoreError, GoalId, GoalNote, ImportSource, Money, ScheduleId, TagId,
+	TransactionId, goal_note, note_template_names, stored_template_names,
 };
 
 use crate::connection::storage;
@@ -25,6 +25,8 @@ pub struct ActualAdditions {
 	/// Actual's `dateFormat` and `firstDayOfWeekIdx`.
 	pub date_format: Option<String>,
 	pub first_day_of_week: Option<String>,
+	/// Each loan's rate today in basis points, only for reading (INT-13).
+	pub loan_rates_bps: BTreeMap<AccountId, i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -352,6 +354,7 @@ pub(crate) fn write(
 	write_tag_ids(&tx, budget)?;
 	write_schedule_names(&tx, budget, additions)?;
 	write_bank_ids(&tx, budget)?;
+	write_loan_rates(&tx, additions)?;
 	let has_preferences = table_exists(&tx, "preferences")?;
 	for (id, value) in [
 		("dateFormat", &additions.date_format),
@@ -479,6 +482,17 @@ fn write_schedule_names(
 		conn.execute(
 			"UPDATE veritas_schedule_meta SET exported_name = ?2 WHERE schedule_id = ?1",
 			[id.as_str(), name],
+		)
+		.map_err(storage)?;
+	}
+	Ok(())
+}
+
+fn write_loan_rates(conn: &Connection, additions: &ActualAdditions) -> Result<(), CoreError> {
+	for (account, bps) in &additions.loan_rates_bps {
+		conn.execute(
+			"UPDATE veritas_account_meta SET loan_rate_bps = ?2 WHERE account_id = ?1",
+			params![account.as_str(), bps],
 		)
 		.map_err(storage)?;
 	}

@@ -8,7 +8,7 @@ use chrono::NaiveDate;
 use veritas_domain::{
 	AccountId, AccountKind, AccountLabel, BudgetData, CategoryId, CategoryKind, CivilDate,
 	CoreError, LoanPart, LoanPaymentPart, Money, PayeeId, Schedule, ScheduleId, SplitRole,
-	Transaction, TransactionId, YearMonth, placement,
+	Transaction, TransactionId, YearMonth, month_interest, placement,
 };
 
 use crate::action::RuleTransaction;
@@ -22,12 +22,9 @@ use crate::posting::{facts, is_one_time, schedule_parts};
 use crate::schedule::{before_weekend_move, next_date_after};
 use crate::sides::{Joins, Sides, nearness, principal_line, unjoined};
 
-/// `round_half_up(base x rate_e8 / 1200000000)` (interest.md INT-4.2), as
-/// magnitudes. `rate_e8` is the yearly rate times 100,000,000.
-pub fn month_interest(owed: Money, rate_e8: i64) -> Money {
-	let product = i128::from(owed.minor().max(0)) * i128::from(rate_e8.max(0));
-	let rounded = (product + 600_000_000) / 1_200_000_000;
-	Money::from_minor(i64::try_from(rounded).unwrap_or(i64::MAX))
+/// No balance at a rate up to 100% is too large to hold.
+fn one_month(base: Money, rate_e8: i64) -> Money {
+	month_interest(base, rate_e8).unwrap_or(Money::from_minor(i64::MAX))
 }
 
 pub(crate) fn less(a: Money, b: Money) -> Money {
@@ -392,11 +389,7 @@ impl LoanBook {
 	) -> Result<LoanBook, CoreError> {
 		let mut book = LoanBook {
 			loan: loan.clone(),
-			rate_e8: budget
-				.account_meta
-				.get(loan)
-				.and_then(|meta| meta.loan_rate_bps)
-				.map(|rate| rate.saturating_mul(10_000)),
+			rate_e8: budget.rate_on(loan, today),
 			mortgage: takes_escrow(budget, loan),
 			takes_nothing: budget
 				.accounts
@@ -759,7 +752,7 @@ impl LoanBook {
 				paid.dates.iter().any(|date| of(date) == month)
 			})
 			.map(|paid| paid.principal);
-		month_interest(more(self.owed(cutoff), sum(early)), rate_e8)
+		one_month(more(self.owed(cutoff), sum(early)), rate_e8)
 	}
 
 	/// A payment's interest or escrow, counted for its dates oldest first.

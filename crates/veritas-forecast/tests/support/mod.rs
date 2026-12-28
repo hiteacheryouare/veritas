@@ -1,6 +1,7 @@
 // Test helpers outside #[test] fns, so clippy.toml's test allowances miss them.
 #![allow(dead_code, clippy::unwrap_used, clippy::panic)]
 
+use veritas_domain::AccountRate;
 use veritas_domain::{
 	Account, AccountId, BudgetCell, BudgetData, BudgetType, Category, CategoryGroup,
 	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CivilDate, Goal, GoalId, GoalStatus,
@@ -42,6 +43,12 @@ impl Book {
 		let mut budget = BudgetData::empty(BudgetType::Envelope);
 		budget.format.currency_code = Some("USD".to_owned());
 		Book { budget, next: 0 }
+	}
+
+	/// The account's one rate, in basis points.
+	pub fn set_rate(&mut self, account: &str, bps: i64) {
+		let rate = AccountRate::first(AccountId::new(account), bps * 10_000);
+		self.budget.account_rates.insert(rate.key(), rate);
 	}
 
 	/// The usual household: checking, a card, off-budget savings and a loan,

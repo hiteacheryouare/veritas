@@ -6,9 +6,10 @@ use std::collections::BTreeMap;
 
 use chrono::Days;
 use veritas_domain::{
-	AccountId, AccountKind, AccountMeta, AccountMetaRow, BudgetData, CategoryId, CategoryKind,
-	CivilDate, CoreError, LoanPart, LoanPaymentPart, LoanPaymentPartId, LoanTerms, Money, Row,
-	ScheduleId, SplitRole, Transaction, TransactionId,
+	AccountId, AccountKind, AccountMeta, AccountMetaRow, AccountRate, AccountRateRow, BudgetData,
+	CategoryId, CategoryKind, CivilDate, CoreError, LoanPart, LoanPaymentPart, LoanPaymentPartId,
+	LoanTerms, MAX_RATE_E8, Money, RateBasis, Row, ScheduleId, SplitRole, Transaction,
+	TransactionId, month_interest,
 };
 use veritas_engine::{BudgetEditor, EnvelopeSheet, currency_text};
 use veritas_rules::{Joins, OtherSide, PaidLine, RuleBook, Sides};
@@ -21,9 +22,12 @@ use crate::transactions::{
 
 /// Terms as stored: amounts storable, the day 1 to 31, a blank lender none.
 pub fn checked_terms(terms: &LoanTerms) -> Result<LoanTerms, CoreError> {
-	if terms.rate_bps.is_some_and(|rate| rate < 0) {
+	if terms
+		.rate_e8
+		.is_some_and(|rate| !(0..=MAX_RATE_E8).contains(&rate))
+	{
 		return Err(CoreError::Invalid(
-			"The interest rate can't be negative.".to_owned(),
+			"The interest rate is a percentage from 0 to 100.".to_owned(),
 		));
 	}
 	if let Some(payment) = terms.payment {
@@ -128,19 +132,21 @@ pub fn loan_terms(
 	}
 	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
 	Ok(Some(LoanTerms {
-		rate_bps: meta.loan_rate_bps,
+		rate_e8: data.rate_on(account, today),
 		payment: meta.loan_payment,
 		payment_day: meta.loan_payment_day,
 		lender: meta.lender,
 	}))
 }
 
-/// Replaces the loan's terms; a `None` field clears it. The account's kind
-/// is kept. An on-budget account, or one pinned as an asset, takes no terms.
+/// Replaces the loan's terms; a `None` field clears it. A changed rate
+/// corrects the one in effect today. An on-budget account, or one pinned as an
+/// asset, takes no terms.
 pub fn set_loan_terms(
 	data: &BudgetData,
 	account: &AccountId,
 	terms: &LoanTerms,
+	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	let found = live_account(data, account)?;
 	crate::wallet::refuse_card(data, account, crate::wallet::NO_LOAN_DETAILS)?;
@@ -151,18 +157,34 @@ pub fn set_loan_terms(
 		));
 	}
 	let terms = checked_terms(terms)?;
-	Ok(vec![Row::AccountMeta(AccountMetaRow {
+	let in_effect = data.rate_entry_on(account, today);
+	let from = in_effect.and_then(|rate| rate.from);
+	let mut rows = Vec::new();
+	if terms.rate_e8 != in_effect.map(|rate| rate.rate_e8) {
+		rows.push(Row::AccountRate(AccountRateRow {
+			account: account.clone(),
+			from,
+			value: terms.rate_e8.map(|rate_e8| AccountRate {
+				account: account.clone(),
+				from,
+				rate_e8,
+				basis: RateBasis::Nominal,
+				waives_unpaid: in_effect.is_some_and(|rate| rate.waives_unpaid),
+			}),
+		}));
+	}
+	rows.push(Row::AccountMeta(AccountMetaRow {
 		account: account.clone(),
 		meta: AccountMeta {
-			kind: meta.kind,
-			loan_rate_bps: terms.rate_bps,
+			kind: meta.kind.or(terms.rate_e8.map(|_| AccountKind::Liability)),
 			loan_payment: terms.payment,
 			loan_payment_day: terms.payment_day,
 			lender: terms.lender,
 			label: meta.label.clone(),
 			..Default::default()
 		},
-	})])
+	}));
+	Ok(rows)
 }
 
 fn day_before(date: CivilDate) -> Result<CivilDate, CoreError> {
@@ -181,15 +203,6 @@ pub fn outstanding(
 ) -> Result<Money, CoreError> {
 	let owed = balance_on(data, loan, day_before(date)?)?.checked_neg()?;
 	Ok(owed.max(Money::ZERO))
-}
-
-/// DEBT-4: `round_half_up(outstanding * rate_bps / 120000)`, a hint only.
-pub fn interest_estimate(outstanding: Money, rate_bps: i64) -> Result<Money, CoreError> {
-	let product = i128::from(outstanding.minor()) * i128::from(rate_bps);
-	let rounded = (product + 60_000).div_euclid(120_000);
-	i64::try_from(rounded)
-		.map(Money::from_minor)
-		.map_err(|_| CoreError::Overflow)
 }
 
 /// One payment's parts as typed (DEBT-2): all at least 0.
@@ -232,7 +245,7 @@ pub struct PaymentPreview {
 	pub outstanding: Money,
 	/// DEBT-4's hint, when the rate is set.
 	pub estimate: Option<Money>,
-	pub rate_bps: Option<i64>,
+	pub rate_e8: Option<i64>,
 	pub problem: Option<PaymentProblem>,
 	/// What `fund_principal` would budget for this principal (A.6).
 	pub principal_funding: Money,
@@ -274,9 +287,9 @@ pub fn payment_preview(
 	};
 	let asked = principal_funding_asked(principal.checked_sub(given)?);
 	let outstanding = outstanding(data, loan, date)?;
-	let rate_bps = data.account_meta.get(loan).and_then(|m| m.loan_rate_bps);
-	let estimate = rate_bps
-		.map(|rate| interest_estimate(outstanding, rate))
+	let rate_e8 = data.rate_on(loan, date);
+	let estimate = rate_e8
+		.map(|rate| month_interest(outstanding, rate))
 		.transpose()?;
 	let problem = if principal.is_negative() {
 		Some(PaymentProblem::PaymentTooSmall {
@@ -293,7 +306,7 @@ pub fn payment_preview(
 		principal,
 		outstanding,
 		estimate,
-		rate_bps,
+		rate_e8,
 		problem,
 		principal_funding: principal_funding(data, date, asked)?,
 		principal_funding_asked: asked,
@@ -772,6 +785,7 @@ fn part_rows(
 			line: line.id.clone(),
 			part: *part,
 			loan: Some(loan.clone()),
+			computed: None,
 			tombstone: false,
 		})
 	}));
@@ -828,6 +842,7 @@ pub(crate) fn posted_parts(posted: &Planned, lines: &[PaidLine]) -> Vec<Row> {
 				line: id.clone(),
 				part,
 				loan: Some(loan.clone()),
+				computed: None,
 				tombstone: false,
 			}))
 		})
@@ -1034,7 +1049,8 @@ mod tests {
 	/// DEBT-5 L-2 and L-3: the estimate rounds half up and is exact when it can be.
 	#[test]
 	fn the_interest_hint_rounds_half_up() {
-		let estimate = |owed, rate| interest_estimate(Money::from_minor(owed), rate).unwrap();
+		let estimate =
+			|owed, rate: i64| month_interest(Money::from_minor(owed), rate * 10_000).unwrap();
 		assert_eq!(estimate(980_000, 980), Money::from_minor(8_003));
 		assert_eq!(estimate(948_000, 980), Money::from_minor(7_742));
 		assert_eq!(estimate(60_000, 1), Money::from_minor(1), "0.5 rounds up");
