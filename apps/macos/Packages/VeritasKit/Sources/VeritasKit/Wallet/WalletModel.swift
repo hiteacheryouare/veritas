@@ -26,7 +26,7 @@ public final class WalletModel {
 	/// The card the arrow keys and the Card menu act on.
 	public var selection: String?
 	public var showsUsedUp = false
-	/// Put Away's checkbox, which starts off each time it's asked (GC-7.3).
+	/// Put Away's switch, which starts off each time it's asked (GC-7.3).
 	public var erasesDetails = false
 
 	@ObservationIgnored public let workspace: WorkspaceModel
@@ -190,7 +190,7 @@ public final class WalletModel {
 		return .holdsMoney(balance > 0 ? WalletFormWords.putAwayLeft(card.name, amount: amount) : WalletFormWords.putAwayShort(card.name, amount: amount))
 	}
 
-	/// What the checkbox would erase, or `nil` when nothing is saved.
+	/// What the switch would erase, or `nil` when nothing is saved.
 	public func erasedWhenPutAway(_ card: WalletCard) -> String? {
 		let secrets = workspace.cardSecrets
 		let (number, pin) = (secrets.has(.number, on: card.id), secrets.has(.pin, on: card.id))

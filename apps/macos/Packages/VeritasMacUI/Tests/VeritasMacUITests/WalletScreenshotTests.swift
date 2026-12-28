@@ -226,11 +226,9 @@ struct WalletScreenshotTests {
 			try draw(TakeoverConfirm(title: WalletWords.putAwayTitle("Corner Coffee", deletes: false), message: left, cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil) {
 				ConfirmButton(WalletWords.updateBalance)
 			}, width: Size.dialogConfirm, named: "put-away-holds-money")
-			let wallet = WalletModel(workspace: workspace)
-			let choice = AnyView(EraseDetailsChoice(title: WalletFormWords.alsoErase(number: true, pin: true), wallet: wallet))
+			let erase = ConfirmOption(WalletFormWords.alsoErase(number: true, pin: true), isOn: .constant(false), identifier: "card.putAway.erase")
 			try draw(TakeoverConfirm(
-				title: WalletWords.putAwayTitle("Corner Coffee", deletes: false), message: WalletWords.putAwayMessage(deletes: false), cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil,
-				choice: choice
+				title: WalletWords.putAwayTitle("Corner Coffee", deletes: false), message: WalletWords.putAwayMessage(deletes: false), option: erase, cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil
 			) {
 				ConfirmButton(WalletWords.putAwayConfirm)
 			}, width: Size.dialogConfirm, named: "put-away-erase")
@@ -374,6 +372,7 @@ struct WalletScreenshotTests {
 			try draw(CardPasswordSheet(secrets: secrets, dialog: .set), named: "password-set")
 			await secrets.set("short")
 			try draw(CardPasswordSheet(secrets: secrets, dialog: .set, new: "short", again: "short"), named: "password-set-too-short")
+			secrets.isRetyping(current: false)
 			try draw(CardPasswordSheet(secrets: secrets, dialog: .set, new: Self.password, again: "paper lantern owl", mismatch: WalletFormWords.noMatch), named: "password-set-no-match")
 			await secrets.set(Self.password)
 			_ = try #require(await saving.value, "\(adding.problem ?? "")")

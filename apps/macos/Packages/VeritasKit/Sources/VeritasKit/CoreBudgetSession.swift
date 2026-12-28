@@ -14,6 +14,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	/// The working copy this session has open, so a read-only window counts
 	/// as open too and can record its backups in the binding.
 	private let workingCopy = Locked<(store: BindingStore, id: String)?>(nil)
+	/// What Actual changed, read as the import finished: a budget that opens
+	/// read-only is opened again before anyone can ask.
+	let importedEdits = Locked<[ActualEdit]>([])
+	private let stoppedAsItClosed = Locked(false)
 	/// Refuses commands once the window starts closing.
 	let gate = CommandGate()
 	/// Tests only: runs as the window closes, once the core let its lock go.
@@ -208,7 +212,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func overview() async throws -> BudgetOverview {
 		let session = session
-		let (state, overview, currencies) = try await gated { (try session.state(), try session.overview(), try VeritasCore.currencies()) }
+		let (state, overview, currencies) = try await gated { (try session.state(), try session.overview(today: WorkspaceModel.today()), try VeritasCore.currencies()) }
 		let currency = overview.numberFormat?.currency.flatMap { code in currencies.first { $0.code == code } }
 		await refreshDocumentState()
 		let link = link.value
@@ -321,17 +325,21 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func exportOfx(now: Int64) async throws -> ExportedFile {
 		let session = session
-		return try await gatedCancellable(waitsOnClose: true) { try await session.exportOfx(now: now, cancel: $0) }
+		let today = WorkspaceModel.today(Date(timeIntervalSince1970: TimeInterval(now)))
+		return try await gatedCancellable(waitsOnClose: true) { try await session.exportOfx(now: now, today: today, cancel: $0) }
 	}
 
-	func undo() async throws {
+	func undo() async throws { _ = try await undoStep() }
+	func redo() async throws { _ = try await redoStep() }
+
+	func undoStep() async throws -> String? {
 		let session = session
-		_ = try await gated { try session.undo() }
+		return try await gated { try session.undo().name }
 	}
 
-	func redo() async throws {
+	func redoStep() async throws -> String? {
 		let session = session
-		_ = try await gated { try session.redo() }
+		return try await gated { try session.redo().name }
 	}
 
 	func maintain() async throws {
@@ -340,14 +348,21 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try await gated { try session.maintain(today: today) }
 	}
 
-	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
+	var actualEdits: [ActualEdit] { importedEdits.value }
+
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
 		let session = session
 		return try await gated { try session.actualExportReview(hasStatementPages: hasStatementPages) }
 	}
 
+	func packetsAndPins() async throws -> PacketsAndPins {
+		let session = session
+		return try await gated { PacketsAndPins(packets: try session.statementPackets(), pins: try session.pins()) }
+	}
+
 	/// In the sandbox the core writes only in the app's own folders (contract v2), so
 	/// the zip is made in the temporary directory, then moved onto the file the user chose.
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] {
 		await link.value?.autosave.flush()
 		let files = FileManager.default
 		let staging = files.temporaryDirectory.appending(path: "export-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -359,7 +374,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			throw FfiError.Io(message: "Can't prepare the export in \(staging.path(percentEncoded: false)). Check the disk has space.")
 		}
 		let session = session
-		let findings = try await gatedCancellable(waitsOnClose: true) { try await session.exportActualZip(to: staged.path(percentEncoded: false), cancel: $0) }
+		let findings = try await gatedCancellable(waitsOnClose: true) { try await session.exportActualZip(to: staged.path(percentEncoded: false), options: options, cancel: $0) }
 		do {
 			try Self.place(staged, at: destination)
 		} catch {
@@ -395,6 +410,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	/// No command runs once closing starts, so the binding is final before
 	/// the core lets the writer lock go: only the lock holder writes it.
+	var closedInConflict: Bool { stoppedAsItClosed.value }
+
 	func close() async {
 		await gate.close()
 		let link = link.value
@@ -403,6 +420,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			await link.autosave.flush()
 			let unsaved = await link.autosave.closeOut()
 			await link.saver.markClosed(cleanly: !unsaved)
+			stoppedAsItClosed.set(await link.saver.isStopped)
 			// Before the core lets the lock go: a read-only window's backup
 			// is written by this saver only while this window holds the lock.
 			if let open = workingCopy.value { open.store.leaveWriter(id: open.id, link.saver) }
@@ -510,7 +528,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	private func gated<T: Sendable>(_ call: @escaping @Sendable () throws -> T) async throws -> T {
 		try gate.enter()
 		defer { gate.leave() }
-		return try await Core.run(call)
+		let (session, today) = (session, WorkspaceModel.today())
+		return try await Core.run {
+			try session.setToday(today: today)
+			return try call()
+		}
 	}
 
 	/// Long reads that closing the window cancels rather than waits for.

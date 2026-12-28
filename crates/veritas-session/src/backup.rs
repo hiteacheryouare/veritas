@@ -10,6 +10,7 @@ use veritas_domain::{CoreError, ReadOnlyReason};
 use veritas_store::WorkingCopy;
 
 use crate::fsio::{io_error, is_stale, reserve_partial, sweep_stale_partials, sync_dir};
+use crate::native::ActualExportChoices;
 use crate::retention::{Tier, newest_of_each_period};
 
 /// Which backups a budget's folder keeps (D85 decisions, 2026-12-14): the
@@ -937,9 +938,14 @@ impl BackupResult {
 	}
 }
 
-fn actual_zip(copy: &Path, to: &Path) -> Result<(), CoreError> {
+fn actual_zip(copy: &Path, name: &str, to: &Path) -> Result<(), CoreError> {
 	let working_copy = WorkingCopy::open_read_only(copy, ReadOnlyReason::OpenElsewhere)?;
-	match veritas_actual::export_document_to_actual_zip(&working_copy, to)? {
+	let additions = crate::native::additions(
+		&working_copy.load()?,
+		&ActualExportChoices::default(),
+		Some(name.to_owned()),
+	);
+	match veritas_actual::export_document_to_actual_zip_with(&working_copy, to, &additions)? {
 		DocumentExport::Exported(_) => Ok(()),
 		DocumentExport::Refused(report) => Err(CoreError::AuditFailed {
 			violations: report.violations.len(),
@@ -1009,7 +1015,7 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 
 	let actual_name = backup_file_name(&plan.name, plan.day, BackupKind::Actual);
 	match write_into(&folder, &actual_name, sure, |partial| {
-		actual_zip(&plan.copy, partial)
+		actual_zip(&plan.copy, &plan.name, partial)
 	}) {
 		Ok(path) => {
 			result.actual = Some(path);

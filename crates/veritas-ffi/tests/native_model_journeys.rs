@@ -149,6 +149,7 @@ fn import(zip: &Path, into: &Path) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		text(zip),
 		text(into),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()
@@ -479,7 +480,12 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 	);
 
 	let first = scratch.join("first.zip");
-	let findings = block_on(session.export_actual_zip(text(&first), CancelToken::new())).unwrap();
+	let findings = block_on(session.export_actual_zip(
+		text(&first),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	assert!(findings.is_empty(), "{findings:?}");
 	session.close().unwrap();
 
@@ -493,7 +499,12 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 	);
 
 	let again = scratch.join("again.zip");
-	block_on(back.export_actual_zip(text(&again), CancelToken::new())).unwrap();
+	block_on(back.export_actual_zip(
+		text(&again),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	back.close().unwrap();
 	same_dump(
 		&veritas_actual::canonical_dump_to_vec(&again).unwrap(),
@@ -541,7 +552,7 @@ fn rewind_to_version(document: &Path, version: i64) {
 		DROP TABLE card_moves;
 		DROP TABLE cards;
 		DROP TABLE asset_valuations;
-		DROP TABLE report_cards;
+		DROP TABLE report_cards; DROP TABLE statement_packets; DROP TABLE budget_pins;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
@@ -670,8 +681,8 @@ fn loading_an_older_document_moves_it_forward_with_its_goals_tags_and_loans() {
 	save(&session, &document);
 	assert_eq!(
 		schema_version(&document),
-		10,
-		"the next save writes schema 10"
+		11,
+		"the next save writes schema 11"
 	);
 	session.close().unwrap();
 }
@@ -811,7 +822,7 @@ fn values_saved_in_a_document_load_on_another_mac_with_the_same_balances() {
 	let document = scratch.join("Household.veritas");
 	save(&session, &document);
 	session.close().unwrap();
-	assert_eq!(schema_version(&document), 10);
+	assert_eq!(schema_version(&document), 11);
 
 	let other = block_on(Session::load_document(
 		text(&document),

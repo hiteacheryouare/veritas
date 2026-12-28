@@ -172,6 +172,10 @@ public final class CardMoneyModel: Identifiable {
 		if amount.isUntouched, memory.amount < 0 { amount.type(reader.editText(-memory.amount, style: workspace.numberStyle)) }
 	}
 
+	/// Why it can't be saved. `amountRefusal` when that's the amount, which says so under its own field.
+	public var refusal: String? { problem ?? sentence?.refusal }
+	public var amountRefusal: String? { refusal == WalletFormWords.amountNeeded ? refusal : nil }
+
 	/// Asks the core once the typing stops. A newer question always wins, however late the older answer is.
 	public func refreshPreview() async {
 		guard isLoaded, !isSaving, !isSaved else { return }

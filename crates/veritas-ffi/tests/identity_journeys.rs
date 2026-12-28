@@ -88,6 +88,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture,
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -98,7 +99,12 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 	session.close().unwrap();
 	children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	})
 }
 
@@ -138,7 +144,7 @@ fn pick(account: &str, pick: AccountIdentityPick) -> Command {
 
 fn account_name(session: &Session, account: &str) -> String {
 	session
-		.overview()
+		.overview(TODAY.to_owned())
 		.unwrap()
 		.groups
 		.iter()

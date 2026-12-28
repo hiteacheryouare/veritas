@@ -241,7 +241,7 @@ Anatomy: title row 56 tall (`text-title` semibold, × on the trailing edge; a lo
 
 Behavior: Esc and × close (and a click on the scrim, except while a form has unsaved edits). Return triggers the primary. The page behind is disabled and hidden from VoiceOver; focus goes to the first field, or the primary when there is none, and returns to the page on close. Opening a dialog from a dialog replaces it, except a confirm, which stacks over its dialog with a second scrim and no second blur.
 
-Confirm variant: 400 wide, no × (Cancel does that), title states the action as a question ("Delete "Groceries 2025"?"), one sentence of consequence, then Cancel and the confirming button. An irreversible destructive confirm uses `destructiveProminent` and makes Cancel the Return button.
+Confirm variant: 400 wide, no × (Cancel does that), title states the action as a question ("Delete "Groceries 2025"?"), one sentence of consequence, then Cancel and the confirming button. It may have one switch above the buttons, when the choice changes what the message says. The card holds the height of the taller message. An irreversible destructive confirm uses `destructiveProminent` and makes Cancel the Return button.
 
 **Tone.** A dialog can carry one of four tones when its meaning is more than a question: info, success, warning, danger. The tone colors a header band and its symbol, and nothing else on the card. Most dialogs have none: a tone on every dialog would mean nothing.
 

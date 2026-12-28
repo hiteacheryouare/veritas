@@ -204,6 +204,11 @@ public final class CardSecrets {
 		CardPassword(typed: password).text == CardPassword(typed: again).text ? nil : WalletFormWords.noMatch
 	}
 
+	/// What was wrong with a password goes as soon as that one is typed again. Damage stays, with the button that erases it.
+	public func isRetyping(current: Bool) {
+		if let problem, !problem.offersErase, dialog == .enter || problem.isAboutCurrent == current { self.problem = nil }
+	}
+
 	public func set(_ password: String) async {
 		await work { _ = try await $0.setCardPassword(CardPassword(typed: password)) }
 	}

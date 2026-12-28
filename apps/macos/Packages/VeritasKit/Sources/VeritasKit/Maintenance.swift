@@ -66,8 +66,8 @@ public struct BudgetMove: Hashable, Sendable {
 /// What the Mac keeps rather than the budget file. The backup folder
 /// chosen in onboarding is the default for every budget, and a budget can
 /// have its own; each budget also has its own schedule. Each budget gets a
-/// subfolder in whichever folder is used. The rest is per budget too: which
-/// groups are folded, the pins.
+/// subfolder in whichever folder is used. The rest is per budget too, such as
+/// which groups are folded.
 public protocol LocalBudgetSettings: Sendable {
 	/// The Mac's default backup folder: resolves the saved (security-scoped,
 	/// app-scope) bookmark and starts its sandbox access, or `nil`.
@@ -86,15 +86,16 @@ public protocol LocalBudgetSettings: Sendable {
 	/// opens; `nil` until the person changes it, and the core's default applies.
 	func snapshotRetention(for budget: URL) -> Retention?
 	func setSnapshotRetention(_ retention: Retention, for budget: URL)
-	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
-	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
+	/// The statement packets an earlier Veritas kept here, by statement year,
+	/// until the budget is opened and they move into it.
+	func statementPackets(for budget: URL) -> [Int: StatementPacket]
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)
 	func hasStatementPackets(for budget: URL) -> Bool
 	/// The category groups folded shut on the Budget screen. Actual keeps this
 	/// per device too (`budget.collapsed`), never in the budget file.
 	func collapsedGroups(for budget: URL) -> Set<String>
 	func setCollapsedGroups(_ groups: Set<String>, for budget: URL)
-	/// The sidebar's pinned reports, accounts and goals, in order.
+	/// The sidebar's pins, kept here the same way until they move.
 	func pins(for budget: URL) -> [Pin]
 	func setPins(_ pins: [Pin], for budget: URL)
 	/// The column widths a person dragged in a register, by `RegisterScope.settingsKey`.

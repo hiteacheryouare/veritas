@@ -239,6 +239,8 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var pending: Set<String> = []
 	private var columnWidths: [String: [String: RegisterColumnWidths]] = [:]
 	private var dismissed: [String: [String: String]] = [:]
+	/// Lets a test look at what's still there when a budget is forgotten.
+	var onForget: (@Sendable (URL) -> Void)?
 
 	public init() {}
 
@@ -324,8 +326,8 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock { retentions[key(budget)] = retention }
 	}
 
-	public func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
-		lock.withLock { packets[key(budget)]?[year] }
+	public func statementPackets(for budget: URL) -> [Int: StatementPacket] {
+		lock.withLock { packets[key(budget)] ?? [:] }
 	}
 
 	public func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {
@@ -363,6 +365,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	}
 
 	public func forget(_ budget: URL) {
+		onForget?(budget)
 		lock.withLock {
 			collapsed[key(budget)] = nil
 			pinned[key(budget)] = nil

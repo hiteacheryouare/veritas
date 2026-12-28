@@ -196,7 +196,8 @@ pub fn tag_text(typed: &str) -> Result<String, CoreError> {
 	Ok(tag.to_owned())
 }
 
-/// Maps a tag to a bucket or to exclude, or unmaps it with `None`.
+/// Maps a tag to a bucket or to exclude, or unmaps it with `None`. A mapped tag
+/// gets a row in Actual's list if it has none, so its bucket follows a rename there (EXP-6.3).
 pub fn set_tax_tag(
 	data: &BudgetData,
 	typed: &str,
@@ -210,12 +211,41 @@ pub fn set_tax_tag(
 	if data.tax_tags.get(&tag) == bucket.as_ref() {
 		return Ok(Vec::new());
 	}
-	Ok(vec![Row::TaxTag(TaxTag { tag, bucket })])
+	let listed = bucket
+		.as_ref()
+		.and_then(|_| crate::tags::missing_tag(data, &tag));
+	Ok(listed
+		.into_iter()
+		.chain([Row::TaxTag(TaxTag { tag, bucket })])
+		.collect())
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn a_mapped_tag_is_in_actuals_list_so_a_rename_there_can_be_followed() {
+		let mut data = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		let rows = set_tax_tag(&data, "#med", Some(TagMeaning::Exclude)).unwrap();
+		let [Row::Tag(tag), Row::TaxTag(_)] = rows.as_slice() else {
+			panic!("{rows:?}");
+		};
+		assert_eq!((tag.name.as_str(), tag.tombstone), ("med", false));
+		data.tags.insert(tag.id.clone(), tag.clone());
+		assert_eq!(
+			set_tax_tag(&data, "#med", Some(TagMeaning::Exclude))
+				.unwrap()
+				.len(),
+			1
+		);
+
+		let id = tag.id.clone();
+		data.tags.get_mut(&id).unwrap().tombstone = true;
+		let rows = set_tax_tag(&data, "#med", Some(TagMeaning::Exclude)).unwrap();
+		assert!(matches!(&rows[0], Row::Tag(tag) if tag.id == id && !tag.tombstone));
+		assert_eq!(set_tax_tag(&data, "#other", None).unwrap(), []);
+	}
 
 	#[test]
 	fn tag_text_follows_actuals_grammar() {

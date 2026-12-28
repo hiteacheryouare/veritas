@@ -171,6 +171,7 @@ fn master(label: &str) -> Master {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1410,7 +1411,7 @@ fn equity(session: &Session, first: &str, last: &str) -> veritas_ffi::OwnersEqui
 
 fn sidebar_group(session: &Session, account: &str) -> Option<(veritas_ffi::AccountGroup, bool)> {
 	session
-		.overview()
+		.overview(TODAY.to_owned())
 		.unwrap()
 		.groups
 		.into_iter()
@@ -1480,6 +1481,7 @@ fn import_small(scratch: &Scratch) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()

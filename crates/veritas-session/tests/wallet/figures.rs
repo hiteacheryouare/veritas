@@ -529,3 +529,32 @@ fn the_sidebar_lists_gift_and_transit_cards_in_one_group() {
 	let none = household(TODAY).session.overview().unwrap().groups;
 	assert!(none.iter().all(|group| group.kind != GiftAndTransit));
 }
+
+/// The clock is in UTC, where an American evening is already tomorrow.
+#[test]
+fn a_card_on_new_years_eve_in_america_uses_the_persons_date_until_midnight() {
+	let mut books = household("2027-01-01");
+	let (eve, new_year) = (day("2026-12-31"), day("2027-01-01"));
+	books.session.set_today(eve);
+	books.gift("a", 5_000, "2026-12-30");
+	books.says("a", "eve", 4_000);
+	assert_eq!(books.row("eve").date, eve);
+	assert_eq!(
+		books.data().card_moves[&txn("eve")].month,
+		ym("2026-12"),
+		"the envelope moves in the old year"
+	);
+	assert_eq!(books.balance("a"), 4_000);
+	books.says("a", "empty", 0);
+	books.put_away("a");
+	assert_eq!(books.data().cards[&card("a")].put_away_on, Some(eve));
+
+	books.session.set_today(new_year);
+	books.gift("b", 5_000, "2026-12-30");
+	books.says("b", "new-year", 4_000);
+	assert_eq!(books.row("new-year").date, new_year);
+	assert_eq!(
+		books.data().card_moves[&txn("new-year")].month,
+		ym("2027-01")
+	);
+}

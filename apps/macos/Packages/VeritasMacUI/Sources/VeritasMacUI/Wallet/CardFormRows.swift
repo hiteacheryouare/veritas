@@ -9,23 +9,26 @@ struct AmountRow: View {
 	let title: String
 	let field: AmountFieldModel
 	let takesFocus: Bool
+	/// Why the core won't take an amount the field can read.
+	let refusal: String?
 	let identifier: String
 
-	init(_ title: String, field: AmountFieldModel, takesFocus: Bool = false, identifier: String) {
+	init(_ title: String, field: AmountFieldModel, takesFocus: Bool = false, refusal: String? = nil, identifier: String) {
 		self.title = title
 		self.field = field
 		self.takesFocus = takesFocus
+		self.refusal = refusal
 		self.identifier = identifier
 	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			LabeledRow(title) {
-				AmountTextField(field: field, takesFocus: takesFocus) { _ in }
+				AmountTextField(field: field, takesFocus: takesFocus, hasProblem: refusal != nil) { _ in }
 					.frame(width: Self.width)
 					.accessibilityIdentifier(identifier)
 			}
-			if let problem = field.problem {
+			if let problem = field.problem ?? refusal {
 				ProblemNote(text: problem)
 					.padding(.horizontal, Spacing.s4)
 					.padding(.bottom, Spacing.s2)

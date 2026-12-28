@@ -125,7 +125,7 @@ struct RealCoreDocumentTests {
 		let landed = try header(of: file)
 		let stranded = try #require(bindings.first)
 		try #require(stranded.pendingGeneration == landed.generation)
-		let workingCopy = try await Session.open(directory: library.workingCopies.folder(for: stranded.id).path(percentEncoded: false), cancel: CancelToken())
+		let workingCopy = try await Session.open(directory: library.workingCopies.folder(for: stranded.id).path(percentEncoded: false), today: "2026-11-18", cancel: CancelToken())
 		try workingCopy.recordSaved(header: landed)
 		try workingCopy.close()
 

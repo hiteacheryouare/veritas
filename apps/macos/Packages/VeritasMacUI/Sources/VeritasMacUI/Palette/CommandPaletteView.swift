@@ -155,6 +155,7 @@ private struct PaletteRow: View {
 	private var symbol: String? {
 		switch item.target {
 		case .go(.screen(let screen)): screen.symbol
+		case .go(.account) where item.isCard: Screen.wallet.symbol
 		case .go(.account), .go(.combined): Screen.accounts.symbol
 		case .card, .cardAction, .perform(.addCard): Screen.wallet.symbol
 		case .go(.goal): Screen.goals.symbol

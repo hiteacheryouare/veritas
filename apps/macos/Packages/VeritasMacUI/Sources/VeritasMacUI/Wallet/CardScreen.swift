@@ -228,7 +228,7 @@ extension View {
 			message: { card in
 				if case .holdsMoney(let why) = wallet.puttingAway(card) { why } else { WalletWords.putAwayMessage(deletes: card.isDeletedWhenPutAway) }
 			},
-			choice: { card in wallet.erasedWhenPutAway(card).map { AnyView(EraseDetailsChoice(title: $0, wallet: wallet)) } }
+			option: { card in wallet.erasedWhenPutAway(card).map { ConfirmOption($0, isOn: Binding { wallet.erasesDetails } set: { wallet.erasesDetails = $0 }, identifier: "card.putAway.erase") } }
 		) { card in
 			let isReady = wallet.puttingAway(card) == .ready
 			ConfirmButton(!isReady ? WalletWords.updateBalance : card.isDeletedWhenPutAway ? WalletWords.delete : WalletWords.putAwayConfirm) {
@@ -251,18 +251,6 @@ extension View {
 			ConfirmButton(WalletWords.removeConfirm, role: .destructive) { confirm(card) }
 				.accessibilityIdentifier("card.remove.confirm")
 		}
-	}
-}
-
-/// Put Away's one choice, which starts off (GC-7.3).
-struct EraseDetailsChoice: View {
-	let title: String
-	@Bindable var wallet: WalletModel
-
-	var body: some View {
-		Toggle(title, isOn: $wallet.erasesDetails)
-			.toggleStyle(.checkbox).veritasToggle()
-			.accessibilityIdentifier("card.putAway.erase")
 	}
 }
 

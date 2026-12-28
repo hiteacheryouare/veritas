@@ -103,6 +103,8 @@ public struct PaletteItem: Hashable, Identifiable, Sendable {
 	public let detail: String?
 	public let target: Target
 	public var keywords: [String] = []
+	/// An account that's a gift or transit card, which has the Wallet's symbol.
+	public var isCard = false
 	/// The title it's listed under, which finds it as well as its own.
 	var under: String?
 
@@ -139,7 +141,8 @@ public struct PaletteIndex: Sendable {
 			let faces = shared.filter { $0.account?.id == account.id }
 			return withAction(PaletteItem(
 				title: account.name, detail: format.amount(account.balance), target: .go(.account(id: account.id)),
-				keywords: faces.map { WalletWords.kind($0.kind) }
+				keywords: faces.map { WalletWords.kind($0.kind) },
+				isCard: cards.contains { $0.account?.id == account.id && ($0.kind == .gift || $0.kind == .transit) }
 			), faces.first)
 		}
 		let cardItems = own.flatMap {

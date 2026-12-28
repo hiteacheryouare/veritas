@@ -340,7 +340,7 @@ pub(crate) fn add_card_effects<'a>(
 }
 
 /// The rows a command's card lines add to `rows`, and what they did.
-fn card_effects(
+pub(super) fn card_effects(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
 	rows: &[Row],

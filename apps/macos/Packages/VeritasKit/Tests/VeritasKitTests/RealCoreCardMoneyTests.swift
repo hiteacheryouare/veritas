@@ -386,7 +386,7 @@ struct RealCoreCardMoneyTests {
 			#expect(model.amount.problem != nil)
 			model.amount.type("-4")
 			await model.refreshPreview()
-			#expect(model.sentence?.refusal == WalletFormWords.amountNeeded)
+			#expect(model.sentence?.refusal == WalletFormWords.amountNeeded && model.amountRefusal != nil, "it's said under the amount")
 		}
 	}
 
@@ -524,7 +524,7 @@ struct CardMoneyPreviewTests {
 		func undo() async throws {}
 		func redo() async throws {}
 		func maintain() async throws {}
-		func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+		func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 		func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 		func close() async {}
 		func perform(_ command: Command) async throws { saved.append(command) }

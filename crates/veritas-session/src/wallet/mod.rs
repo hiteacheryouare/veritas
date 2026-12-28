@@ -3,6 +3,7 @@
 mod cards;
 mod command;
 mod details;
+mod edited_in_actual;
 mod faces;
 mod money;
 mod page;
@@ -21,6 +22,8 @@ pub use details::{
 	CardDetailsError, CardDetailsState, ChangedPassword, CheckedPassword, DetailEdits, FieldEdit,
 	LOCKS_AFTER, NewCardPassword, PasswordCheck, SHORTEST_PASSWORD, new_card_password,
 };
+pub(crate) use edited_in_actual::card_row_edits;
+pub use edited_in_actual::{CardRowChange, CardRowEdit};
 pub(crate) use faces::ordered as ordered_cards;
 pub use money::{
 	CardPayee, CountedReload, Load, LoadSource, PaidAnotherWay, Purchase, balance_difference,

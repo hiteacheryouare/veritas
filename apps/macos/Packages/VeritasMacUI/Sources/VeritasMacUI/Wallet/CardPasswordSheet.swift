@@ -57,7 +57,11 @@ struct CardPasswordSheet: View {
 		.onChange(of: focus) { left, _ in
 			if left == .again, !again.isEmpty { mismatch = CardSecrets.mismatch(new, again) }
 		}
-		.onChange(of: [new, again]) { mismatch = nil }
+		.onChange(of: [new, again]) {
+			mismatch = nil
+			secrets.isRetyping(current: false)
+		}
+		.onChange(of: current) { secrets.isRetyping(current: true) }
 		.takeoverConfirm(WalletFormWords.forgotTitle(secrets.cardCount), isPresented: $isForgetting, message: WalletFormWords.forgotMessage, cancelTakesReturn: true) {
 			ConfirmButton(WalletFormWords.forgotButton, role: .destructive) { Task { await secrets.eraseAll() } }
 				.accessibilityIdentifier("cardPassword.erase")
@@ -110,7 +114,7 @@ struct CardPasswordSheet: View {
 					.labelsHidden()
 					.textContentType(field == .current ? .password : .newPassword)
 					.focused($focus, equals: field)
-					.veritasField()
+					.veritasField(hasProblem: problem != nil)
 					.frame(width: Self.fieldWidth)
 					.disabled(secrets.isWorking)
 					.accessibilityIdentifier("cardPassword.\(field)")

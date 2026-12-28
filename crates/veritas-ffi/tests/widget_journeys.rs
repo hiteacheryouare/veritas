@@ -111,6 +111,7 @@ fn import(zip: &Path, into: &Path) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		text(zip),
 		text(into),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()
@@ -118,12 +119,22 @@ fn import(zip: &Path, into: &Path) -> Arc<Session> {
 
 fn open(dir: &Path) -> Arc<Session> {
 	children::while_no_child_starts(|| {
-		block_on(Session::open(text(dir), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			text(dir),
+			"2026-11-18".to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	})
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(text(zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn perform(session: &Session, command: Command) -> Change {
@@ -683,7 +694,7 @@ fn every_native_card_matches_actuals_card_code_in_a_zero_place_currency_comparin
 	let session = import(&actual_made, &scratch.join("veritas"));
 	assert_eq!(
 		session
-			.overview()
+			.overview("2026-11-18".to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()
@@ -926,7 +937,7 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 	let session = import(&actual_made, &scratch.join("veritas"));
 	assert_eq!(
 		session
-			.overview()
+			.overview("2026-11-18".to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()
@@ -1043,6 +1054,7 @@ fn every_new_card_matches_actual_on_a_brand_new_empty_budget_comparing(cards: Ca
 			hsa: false,
 			accounts: Vec::new(),
 		},
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

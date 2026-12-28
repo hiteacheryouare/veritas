@@ -210,6 +210,7 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	let imported = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		budget.clone(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -235,8 +236,13 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	let runs: Vec<Duration> = (0..7)
 		.map(|_| {
 			let started = Instant::now();
-			let session = block_on(Session::open(budget.clone(), CancelToken::new())).unwrap();
-			session.overview().unwrap();
+			let session = block_on(Session::open(
+				budget.clone(),
+				TODAY.to_owned(),
+				CancelToken::new(),
+			))
+			.unwrap();
+			session.overview(TODAY.to_owned()).unwrap();
 			budget_screen(&session);
 			let took = started.elapsed();
 			wait_for_open_check(&session);
@@ -247,7 +253,12 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	let open = runs.into_iter().min().unwrap();
 	check("open until the Budget screen reads", open, OPEN);
 
-	let session = block_on(Session::open(budget.clone(), CancelToken::new())).unwrap();
+	let session = block_on(Session::open(
+		budget.clone(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	wait_for_open_check(&session);
 	session.maintain(TODAY.to_owned()).unwrap();
 	let accounts = session.accounts().unwrap().accounts;

@@ -260,6 +260,7 @@ struct RealCoreWalletTests {
 			let index = PaletteIndex(accounts: budget.workspace.overview?.accounts ?? [], cards: budget.workspace.cards.cards, format: MoneyFormat())
 			let account = try #require(budget.workspace.cards.card(id)?.account?.id)
 			#expect(index.results(for: "corner").map(\.target) == [.go(.account(id: account)), .cardAction(id: id, .spend)], "a card named as its account is listed once, with what it does most under it")
+			#expect(index.results(for: "corner").first?.isCard == true && index.items.filter(\.isCard).count == 1)
 			#expect(index.results(for: "record a").map(\.detail) == ["Corner Coffee"])
 			let readOnly = PaletteIndex(accounts: budget.workspace.overview?.accounts ?? [], cards: budget.workspace.cards.cards, format: MoneyFormat(), canEdit: false)
 			#expect(readOnly.results(for: "corner").map(\.target) == [.go(.account(id: account))])

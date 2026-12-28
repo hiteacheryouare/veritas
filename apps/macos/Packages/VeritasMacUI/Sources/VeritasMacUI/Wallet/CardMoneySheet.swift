@@ -95,7 +95,7 @@ struct CardMoneySheet: View {
 			}
 		}
 		Divider()
-		AmountRow(WalletFormWords.amount, field: model.amount, identifier: "cardMoney.amount")
+		AmountRow(WalletFormWords.amount, field: model.amount, refusal: model.amountRefusal, identifier: "cardMoney.amount")
 		if let short = model.shortText {
 			WarningLine(short)
 				.frame(maxWidth: .infinity, alignment: .leading)
@@ -125,7 +125,7 @@ struct CardMoneySheet: View {
 	}
 
 	@ViewBuilder private var loading: some View {
-		AmountRow(WalletFormWords.amount, field: model.amount, takesFocus: true, identifier: "cardMoney.amount")
+		AmountRow(WalletFormWords.amount, field: model.amount, takesFocus: true, refusal: model.amountRefusal, identifier: "cardMoney.amount")
 		Divider()
 		if model.isCounted {
 			PayingAccountRow(accounts: model.payingAccounts, selection: Bindable(model.source).paidFromID, identifier: "cardMoney.paidFrom")
@@ -149,7 +149,7 @@ struct CardMoneySheet: View {
 				.accessibilityIdentifier("cardMoney.balance")
 		}
 		Divider()
-		AmountRow(WalletFormWords.cardSays, field: model.amount, takesFocus: true, identifier: "cardMoney.amount")
+		AmountRow(WalletFormWords.cardSays, field: model.amount, takesFocus: true, refusal: model.amountRefusal, identifier: "cardMoney.amount")
 		if model.asksEnvelope {
 			Divider()
 			envelope
@@ -172,8 +172,8 @@ struct CardMoneySheet: View {
 	// MARK: What saving does
 
 	@ViewBuilder private var summary: some View {
-		if let problem = model.problem ?? model.sentence?.refusal {
-			if model.amount.problem == nil, model.source.fee.problem == nil {
+		if let problem = model.refusal {
+			if model.amountRefusal == nil, model.amount.problem == nil, model.source.fee.problem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardMoney.problem")
 			}

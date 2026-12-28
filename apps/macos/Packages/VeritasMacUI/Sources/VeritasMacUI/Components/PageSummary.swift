@@ -75,6 +75,18 @@ struct PageSummary<Details: View>: View {
 					}
 					trailing
 				}
+				if let trailing {
+					HStack(alignment: .top, spacing: Spacing.s5) {
+						VStack(alignment: .leading, spacing: Spacing.s3) {
+							SummaryFigureView(figure: figure, size: .display)
+							HStack(alignment: .top, spacing: Spacing.s5) {
+								ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+							}
+						}
+						Spacer(minLength: 0)
+						trailing
+					}
+				}
 				VStack(alignment: .leading, spacing: Spacing.s3) {
 					SummaryFigureView(figure: figure, size: .display)
 					HStack(alignment: .top, spacing: Spacing.s5) {

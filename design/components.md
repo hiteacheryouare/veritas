@@ -44,7 +44,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - `.veritasField()` on a `TextField`: `surface-field`, a hairline `edge-control`, `radius-field`, height = the control size, and a 2 pt `accent.ring` ring outside while focused. The ring follows the field's own focus, so a caller's `.focused` binding keeps working (`ComponentBehaviorTests`).
 - `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. A screen that moves focus to it passes `isFocused:`, never `.focused`, so the text, the ring and the screen share one focus state. ⌘K's field is the one exception, because it sits on glass.
 - `.formPicker()` on a menu `Picker` in a form row: as wide as its choice up to 300, and a longer name shortens at the end. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
-- Invalid: the edge becomes `danger.edge` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
+- Invalid (`.veritasField(hasProblem:)`): the edge becomes 1.5 pt `danger.ink` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
 - Amount fields keep `AmountTextField`, which draws the same ring and the same invalid state.
 
 ### Search field
@@ -238,7 +238,7 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 - Stacking: a dialog opened from a dialog replaces it. A confirm stacks over its dialog with a second scrim, no second blur.
 - A loading dialog opens at its final minimum size with `ScreenState` centered, so its height never jumps.
 
-Confirm: no title row and no ×. Title as a question in `text-title` semibold, one sentence of consequence in `text-secondary`, then Cancel and the confirming button, padding `space-5`. A message taller than the space left, such as a long export review, scrolls over a hairline and the buttons stay put. Irreversible: `.destructiveProminent` confirm, Cancel takes Return. Undoable: the confirm takes Return.
+Confirm: no title row and no ×. Title as a question in `text-title` semibold, one sentence of consequence in `text-secondary`, then Cancel and the confirming button, padding `space-5`. A message taller than the space left, such as a long export review, scrolls over a hairline and the buttons stay put. A confirm may have one switch, for a choice that goes with the question (`ConfirmOption`). It sits above the buttons and stays put with them. When it changes what the message says, the card is sized for the taller of the two messages, so flipping it never moves the buttons. Irreversible: `.destructiveProminent` confirm, Cancel takes Return. Undoable: the confirm takes Return.
 
 ### Tone
 

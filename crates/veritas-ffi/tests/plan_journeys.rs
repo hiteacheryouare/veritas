@@ -137,9 +137,8 @@ fn account(name: &str, kind: NewAccountKind, starting_balance: i64) -> NewAccoun
 	}
 }
 
-/// A budget made in the app. Its starting balances are dated by the core's
-/// own clock, so the journey's "today" is that date: whatever day the test
-/// runs on, every entry lands on or before it.
+/// A budget made in the app, and the date of its starting balances, which is
+/// the journey's "today".
 fn create(scratch: &Scratch, accounts: Vec<NewAccount>) -> (Arc<Session>, String) {
 	let session = block_on(Session::create_budget(
 		"Household".to_owned(),
@@ -150,6 +149,7 @@ fn create(scratch: &Scratch, accounts: Vec<NewAccount>) -> (Arc<Session>, String
 			hsa: false,
 			accounts,
 		},
+		"2026-11-13".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -293,7 +293,12 @@ fn every_row(session: &Session) -> Vec<RegisterRow> {
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(zip.display().to_string(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.display().to_string(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn oracle() -> Option<PathBuf> {
@@ -769,6 +774,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("all-features"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1040,6 +1046,7 @@ fn a_newer_veritas_file_opened_through_the_api_refuses_every_edit_and_is_never_w
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1052,7 +1059,12 @@ fn a_newer_veritas_file_opened_through_the_api_refuses_every_edit_and_is_never_w
 	let before = std::fs::read(&db).unwrap();
 
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	assert_eq!(
 		session.state().unwrap().read_only,
@@ -1202,7 +1214,12 @@ fn a_backup_is_a_file_actual_opens_and_a_removed_folder_never_blocks_editing() {
 	assert_eq!(spent(&session), -8_123);
 	session.close().unwrap();
 	let reopened = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			"2026-11-13".to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	reopened
 		.budget_month(month(today), today.to_owned())
@@ -1231,6 +1248,7 @@ fn import_all_features(scratch: &Scratch, today: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture("all-features"),
 		scratch.budget(),
+		today.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

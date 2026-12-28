@@ -1537,6 +1537,7 @@ mod tests {
 					hsa: false,
 					accounts: Vec::new(),
 				},
+				TODAY,
 				&veritas_session::CancelToken::default(),
 			)
 			.unwrap();
@@ -1678,6 +1679,7 @@ mod tests {
 				hsa: false,
 				accounts: Vec::new(),
 			},
+			TODAY,
 			&token(),
 		)
 		.unwrap();

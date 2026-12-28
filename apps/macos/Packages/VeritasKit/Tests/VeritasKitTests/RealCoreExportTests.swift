@@ -79,14 +79,19 @@ struct RealCoreExportTests {
 		}
 	}
 
-	@Test func anActualExportSaysWhatStaysOnThisMacOnlyWhenThereAreStatementPages() async throws {
+	@Test func anActualExportSaysWhatStaysOnThisMacOnlyWhilePacketsAreStillKeptHere() async throws {
 		try await RealBudget.with { budget in
 			let model = budget.workspace
 			let before = try #require(await model.prepareActualExport())
-			model.saveStatementPacket(StatementPacket.standard(), year: 2026)
+			model.localSettings.setStatementPacket(.standard(), for: try budget.document, year: 2026)
 			let after = try #require(await model.prepareActualExport())
-			#expect(after.lines.count == before.lines.count + 1 && after.lines.starts(with: before.lines))
-			#expect(after.lines.last?.contains("this Mac") == true)
+			#expect(after.review.withNoteLines.count == before.review.withNoteLines.count + 1 && after.review.withNoteLines.starts(with: before.review.withNoteLines))
+			#expect(after.review.withNoteLines.last?.contains("this Mac") == true)
+
+			await model.movePacketsAndPinsIntoFile()
+			let moved = try #require(await model.prepareActualExport()).review.withNoteLines
+			#expect(!moved.contains { $0.contains("this Mac") })
+			#expect(moved.contains { $0.contains("your statement packets") }, "\(moved)")
 			#expect(model.alert == nil)
 		}
 	}
@@ -94,7 +99,7 @@ struct RealCoreExportTests {
 	@Test func aPlainActualBudgetGoesStraightToTheSavePanel() async throws {
 		try await RealBudget.with("small") { budget in
 			let export = try #require(await budget.workspace.prepareActualExport())
-			#expect(ExportReview(export, name: "Export.zip") == nil, "\(export.lines)")
+			#expect(ExportReview(export, name: "Export.zip") == nil, "\(export.review)")
 		}
 	}
 
