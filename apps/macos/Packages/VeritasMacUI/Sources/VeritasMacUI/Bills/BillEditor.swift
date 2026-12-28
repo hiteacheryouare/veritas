@@ -491,7 +491,7 @@ struct BillEditor: View {
 			}
 			if editing.draft.autoPost, let estimate = BillWords.estimate(amountKind) {
 				divider
-				WarningNote(text: estimate)
+				WarningLine(estimate)
 					.padding(.horizontal, Spacing.s4)
 					.frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
 					.accessibilityIdentifier("billEditor.estimate")

@@ -272,7 +272,7 @@ struct TransferPurposeSection: View {
 				PurposeReclassifies(purpose: purpose)
 			}
 			if let warning = purpose.leavesWarning {
-				WarningNote(text: warning)
+				WarningLine(warning)
 					.accessibilityIdentifier("purpose.leaves")
 			}
 		}
