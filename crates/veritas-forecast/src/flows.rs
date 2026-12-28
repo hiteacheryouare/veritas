@@ -153,7 +153,8 @@ impl LoanPayment {
 	/// principal, which is capped at what is still owed so the last payment is
 	/// smaller. A shortfall never capitalizes (DEBT-2.2, DEBT-2.6): interest
 	/// and escrow are booked up to what the payment covers, and the loan
-	/// balance moves only by principal.
+	/// balance moves only by principal. A month whose principal was all entered
+	/// ahead still books the interest it owes, and nothing else.
 	pub fn flows(&self, dates: &[CivilDate]) -> Result<Vec<KnownFlow>, CoreError> {
 		Ok(self.split(dates)?.flows)
 	}
@@ -217,9 +218,14 @@ impl LoanPayment {
 			counted = Some(month.offset(1)?);
 			let this_month = entered_ahead(Some(month)..counted)?;
 			outstanding = outstanding.saturating_sub(this_month.minor()).max(0);
+			let is_paid_off_ahead = outstanding == 0;
+			if is_paid_off_ahead && self.rate_bps.is_none() {
+				break;
+			}
+			let escrow = if is_paid_off_ahead { 0 } else { escrow };
 			for ((date, payment), interest) in dates[start..start + count].iter().zip(shares) {
 				let payment = payment.minor();
-				if outstanding == 0 {
+				if outstanding == 0 && !is_paid_off_ahead {
 					break;
 				}
 				let owed = interest.checked_add(escrow).ok_or(CoreError::Overflow)?;

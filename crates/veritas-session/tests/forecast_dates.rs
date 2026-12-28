@@ -18,7 +18,7 @@ use veritas_domain::{
 	AccountId, AccountLabel, AccountMeta, CategoryId, Money, PayeeId, Row, ScheduleId, SplitRole,
 	Transaction, TransactionId,
 };
-use veritas_forecast::{Forecaster, KnownFlow};
+use veritas_forecast::{Forecaster, KnownFlow, Projection};
 use veritas_rules::Rest::ThatsAll;
 use veritas_rules::{Bill, BillDate};
 
@@ -91,15 +91,19 @@ fn dates(waiting: &[(&str, i64)]) -> Vec<(String, i64)> {
 		.collect()
 }
 
-/// `(checking, savings, net worth)` at the end of each of the next months.
-fn month_ends(book: &Book, count: usize) -> Vec<(i64, i64, i64)> {
+fn projection(book: &Book) -> Projection {
 	let forecaster = Forecaster::new(book.data()).unwrap();
 	let through = Forecaster::horizon_end(book.today).unwrap();
 	let known = forecaster
 		.scheduled_flows(book.today, through)
 		.unwrap()
 		.flows;
-	let projection = forecaster.project(book.today, &known, None).unwrap();
+	forecaster.project(book.today, &known, None).unwrap()
+}
+
+/// `(checking, savings, net worth)` at the end of each of the next months.
+fn month_ends(book: &Book, count: usize) -> Vec<(i64, i64, i64)> {
+	let projection = projection(book);
 	let held = |balances: &std::collections::BTreeMap<AccountId, Money>, id: &str| {
 		balances
 			.get(&AccountId::new(id))
@@ -257,6 +261,39 @@ fn a_transfer_whose_other_side_is_already_in_only_moves_the_side_to_come() {
 		vec![Row::Transaction(arrived)]
 	});
 	assert_eq!(month_ends(&book, 2)[1], (470_000, 30_000, 500_000));
+}
+
+// FC-2 "Double counting": one-time income is tested the way a one-time bill is.
+#[test]
+fn one_time_money_beside_the_same_money_typed_by_hand_may_be_counted_twice() {
+	for (sign, category) in [(1, "pay"), (-1, "bills")] {
+		let warned = |amount: i64| {
+			let mut book = Book::new("2026-12-28");
+			opening(&mut book, 5_000_000);
+			for month in 1..=12 {
+				let on = format!("2026-{month:02}-05");
+				link(&mut book, "typed", "checking", sign * 200_000, &on);
+				book.found(|data| {
+					let mut row =
+						data.transactions[&TransactionId::new(format!("typed-{on}"))].clone();
+					row.schedule = None;
+					vec![Row::Transaction(row)]
+				});
+			}
+			book.add(
+				"once",
+				&bill(exact(sign * amount), BillDate::Once(day("2026-12-30"))),
+			);
+			projection(&book).possible_double_counts
+		};
+		assert_eq!(warned(200_000), [CategoryId::new(category)]);
+		assert_eq!(
+			warned(400_000),
+			[CategoryId::new(category)],
+			"half is enough"
+		);
+		assert_eq!(warned(400_001), []);
+	}
 }
 
 // FC-1: only an active, repeating paycheck stands in for its category's baseline.

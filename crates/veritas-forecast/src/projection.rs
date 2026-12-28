@@ -614,16 +614,17 @@ fn money_map(balances: &BTreeMap<AccountId, i64>) -> BTreeMap<AccountId, Money> 
 		.collect()
 }
 
-/// FC-2: a spending baseline at least half a bill in the same category, or
-/// an income baseline at least half an income flow that feeds no category.
+/// FC-2: a baseline at least half a known flow of its own category, or an
+/// income baseline at least half an income flow that feeds no category.
 fn double_counts(
 	forecaster: &Forecaster,
 	baselines: &[Baseline],
 	known: &[KnownFlow],
 ) -> Vec<CategoryId> {
-	let unfed: Vec<&KnownFlow> = known
+	let income: Vec<(&KnownFlow, Option<CategoryId>)> = known
 		.iter()
-		.filter(|flow| flow.kind == FlowKind::Income && forecaster.feeding_category(flow).is_none())
+		.filter(|flow| flow.kind == FlowKind::Income)
+		.map(|flow| (flow, forecaster.feeding_category(flow)))
 		.collect();
 	baselines
 		.iter()
@@ -638,7 +639,9 @@ fn double_counts(
 						&& flow.category.as_ref() == Some(&baseline.category)
 						&& half(flow)
 				}),
-				Side::Income => unfed.iter().any(|flow| half(flow)),
+				Side::Income => income.iter().any(|(flow, feeds)| {
+					feeds.as_ref().is_none_or(|fed| *fed == baseline.category) && half(flow)
+				}),
 			}
 		})
 		.map(|baseline| baseline.category.clone())

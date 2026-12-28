@@ -1522,6 +1522,44 @@ fn fc_2_principal_entered_ahead_comes_off_the_same_months_last_payment() {
 	assert_eq!(amounts(&[]), [-188, -50_000]);
 	assert_eq!(amounts(&[paid("2027-01", 188, 30_000)]), [-20_000]);
 	assert!(amounts(&[paid("2027-01", 188, 50_000)]).is_empty());
+	assert_eq!(
+		amounts(&[paid("2027-01", 0, 50_000)]),
+		[-188],
+		"its interest is still owed"
+	);
+}
+
+#[test]
+fn fc_2_a_loan_paid_off_ahead_owes_only_that_months_interest() {
+	let loan = LoanPayment {
+		payment: cents(30_000),
+		escrow: cents(2_500),
+		outstanding: cents(50_000),
+		..mortgage(50_000, Some(450), 200, 30_000)
+	};
+	let paid_off = [veritas_forecast::MonthSoFar {
+		month: ym("2027-01"),
+		interest: cents(0),
+		principal: cents(50_000),
+		is_ahead: true,
+	}];
+	let dates = [date("2027-01-10"), date("2027-01-24"), date("2027-02-10")];
+	let split = loan.split_from(&dates, &paid_off).unwrap();
+	let amounts: Vec<i64> = split.flows.iter().map(|flow| flow.amount.minor()).collect();
+	assert_eq!(amounts, [-94, -94], "no principal and no escrow");
+	assert!(split.shortfalls.is_empty());
+
+	let no_rate = LoanPayment {
+		rate_bps: None,
+		..loan
+	};
+	assert!(
+		no_rate
+			.split_from(&dates, &paid_off)
+			.unwrap()
+			.flows
+			.is_empty()
+	);
 }
 
 proptest::proptest! {
