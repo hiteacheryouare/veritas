@@ -73,7 +73,7 @@ struct ConfirmButtonPressTests {
 		return button
 	}
 
-	private static func isEnabled(_ element: NSObject) -> Bool {
+	static func isEnabled(_ element: NSObject) -> Bool {
 		let selector = NSSelectorFromString("isAccessibilityEnabled")
 		guard element.responds(to: selector) else { return true }
 		typealias Getter = @convention(c) (NSObject, Selector) -> Bool

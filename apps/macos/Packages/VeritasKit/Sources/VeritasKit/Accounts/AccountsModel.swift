@@ -152,7 +152,7 @@ public final class AccountsModel {
 	/// already had is dropped. The sheet is checked again after the wait, so a
 	/// second Confirm or a Cancel during it is not overridden.
 	public func confirmFlip() async {
-		guard let shown = flipConfirm, !isFlipping, !flipNeedsEnvelope else { return }
+		guard let shown = flipConfirm, !isFlipping, !flipNeedsEnvelope, waitingInterest(shown.accountID) == nil else { return }
 		isFlipping = true
 		defer { isFlipping = false }
 		guard let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }
@@ -196,6 +196,7 @@ public final class AccountsModel {
 	/// categorized only when the money leaves the budget.
 	@discardableResult
 	public func close(_ id: String, transferTo: String?, category: String?, finalInterest: Int64? = nil, inline: ((String) -> Void)? = nil) async -> Bool {
+		guard waitingInterest(id) == nil else { return false }
 		let command = Command.closeAccount(accountId: id, transferToAccountId: transferTo, categoryId: category, finalInterest: finalInterest)
 		guard let inline else { return await run(command) }
 		let done = await workspace.perform(command, inline: inline)

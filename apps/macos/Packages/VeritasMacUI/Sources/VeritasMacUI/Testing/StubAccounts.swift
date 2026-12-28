@@ -41,7 +41,7 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 	private var payees: [String: PayeeDetail] = [:]
-	private var txns: [Txn] = []
+	private(set) var txns: [Txn] = []
 	private var notes: [String: String] = ["checking": "Joint with Sam. Statement closes on the 9th."]
 	private var tagState: [(name: String, color: String?, hidden: Bool, count: UInt64)] = [
 		("medical", "#0F8A9A", false, 14), ("gift", "#5A6614", false, 11), ("reimbursable", "#5D6B82", false, 9),

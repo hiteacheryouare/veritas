@@ -194,7 +194,6 @@ public final class AccountInterestModel {
 			|| interest.loan?.question != nil || interest.loan?.wholePayment != nil
 	}
 
-	/// One line about a loan nobody is paying.
 	public var editsRate: Bool { interest?.rate != nil && !isReadOnly }
 
 	public func rateEditor() -> RateEditorModel {
@@ -205,6 +204,7 @@ public final class AccountInterestModel {
 		InterestRatesModel(workspace: workspace, accountID: accountID, accountName: name, isLoan: isLoan, canForgive: canForgive)
 	}
 
+	/// One line about a loan nobody is paying.
 	public var context: String? {
 		guard let interest, interest.loan?.notPaying != nil else { return nil }
 		return isGrowing ? InterestWords.addingInterest : InterestWords.notPayingNow
