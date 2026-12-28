@@ -1,0 +1,713 @@
+use std::collections::BTreeMap;
+
+use veritas_domain::{
+	AccountId, AccountInterest, AccountKind, AccountLabel, AccountMeta, AccountMetaRow,
+	AccountRate, AddedInterest, BudgetData, CivilDate, CoreError, InterestKind, InterestSpan,
+	LoanMethod, LoanTerms, Money, RateBasis, Row, SpanReason, day_after, day_before,
+	interest_day_from, interest_day_until,
+};
+use veritas_rules::{LinkedRows, LoanBill, LoanFacts};
+
+use super::spans::{Removed, let_go};
+use super::{invalid, put_rate, put_settings, put_span, remove_rate, remove_span, words};
+use crate::accounts::live_account;
+use crate::loans::checked_terms;
+
+/// Everything Loan details asks, as it is now or as the person left it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoanDetails {
+	/// The rate the loan has whenever its interest is building.
+	pub rate_e8: Option<i64>,
+	pub paying: Paying,
+	pub payment: Option<Money>,
+	pub payment_day: Option<u8>,
+	pub lender: Option<String>,
+	pub method: LoanMethod,
+	pub check_months: Option<u8>,
+	pub last_payment: Option<CivilDate>,
+	/// When a monthly loan nothing was paid to yet has its first payment due.
+	pub first_due: Option<CivilDate>,
+	/// Interest unpaid when the last payment was made.
+	pub unpaid: Option<Money>,
+	pub bill: BillSwitch,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Paying {
+	/// `first_payment` is needed when it wasn't being paid until now.
+	Yes { first_payment: Option<CivilDate> },
+	No {
+		since: CivilDate,
+		interest: StillBuilding,
+		added: ChargedOnAdded,
+	},
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StillBuilding {
+	Yes,
+	No { again: Option<CivilDate> },
+}
+
+/// When interest we add is charged interest itself (INT-4.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChargedOnAdded {
+	NotYet,
+	From(CivilDate),
+	AsAdded,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BillSwitch {
+	#[default]
+	Leave,
+	Pause,
+	Resume,
+}
+
+/// The form as it opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoanForm {
+	pub details: LoanDetails,
+	/// Its interest is being kept track of.
+	pub tracked: bool,
+	/// `last_payment` is a payment in its register.
+	pub paid_in_register: bool,
+	pub bill: Option<LoanBill>,
+	/// What Not right now starts with.
+	pub since: CivilDate,
+}
+
+/// What saving the form writes and what it does to interest already added.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LoanChange {
+	pub rows: Vec<Row>,
+	/// The last day interest is added through, when payments start again.
+	pub adds_through: Option<CivilDate>,
+	pub removed: Removed,
+}
+
+struct Current<'a> {
+	data: &'a BudgetData,
+	account: &'a AccountId,
+	meta: AccountMeta,
+	settings: Option<&'a AccountInterest>,
+	/// The stretch it isn't being paid in now.
+	open: Option<&'a InterestSpan>,
+	facts: LoanFacts,
+	today: CivilDate,
+}
+
+/// ST-11.10's label says how a loan's interest builds unless the person did.
+fn usual_method(meta: &AccountMeta) -> LoanMethod {
+	match meta.label.as_deref().and_then(AccountLabel::from_code) {
+		Some(AccountLabel::Mortgage) => LoanMethod::Monthly,
+		Some(AccountLabel::StudentLoan) => LoanMethod::Daily36525,
+		_ => LoanMethod::Daily365,
+	}
+}
+
+pub(super) fn check_loan(data: &BudgetData, account: &AccountId) -> Result<AccountMeta, CoreError> {
+	let found = live_account(data, account)?;
+	crate::wallet::refuse_card(data, account, crate::wallet::NO_LOAN_DETAILS)?;
+	if found.closed {
+		return Err(invalid(words::CLOSED));
+	}
+	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
+	if !found.off_budget {
+		return Err(invalid(words::BUDGET_LOAN));
+	}
+	if meta.kind == Some(AccountKind::Asset) {
+		return Err(invalid(words::NOT_LOAN));
+	}
+	if crate::valuations::has_valuations(data, account) {
+		return Err(invalid(words::VALUED));
+	}
+	Ok(meta)
+}
+
+impl<'a> Current<'a> {
+	fn new(
+		data: &'a BudgetData,
+		account: &'a AccountId,
+		today: CivilDate,
+	) -> Result<Self, CoreError> {
+		let meta = check_loan(data, account)?;
+		Ok(Current {
+			data,
+			account,
+			meta,
+			settings: data
+				.tracked_interest(account)
+				.filter(|settings| settings.is_loan()),
+			open: data
+				.spans_of(account)
+				.find(|span| span.reason == SpanReason::NotPaying && span.until.is_none()),
+			facts: LoanFacts::new(&LinkedRows::new(data), account, today)?,
+			today,
+		})
+	}
+
+	fn rates(&self) -> impl Iterator<Item = &'a AccountRate> {
+		self.data.rates_of(self.account)
+	}
+
+	/// The 0% rate that says its interest isn't building (INT-4.10).
+	fn stopped(&self) -> Option<&'a AccountRate> {
+		self.open?;
+		self.data
+			.rate_entry_on(self.account, self.today)
+			.filter(|rate| rate.rate_e8 == 0)
+	}
+
+	/// The rate that starts its interest again.
+	fn restarts(&self) -> Option<&'a AccountRate> {
+		let stopped = self.stopped()?;
+		self.rates()
+			.find(|rate| rate.from > stopped.from && rate.rate_e8 > 0)
+	}
+
+	/// The last rate above 0% before a day.
+	fn rate_before(&self, day: Option<CivilDate>) -> Option<&'a AccountRate> {
+		self.rates()
+			.filter(|rate| rate.from < day && rate.rate_e8 > 0)
+			.last()
+	}
+
+	fn rate(&self) -> Option<i64> {
+		let rate = match self.stopped() {
+			Some(stopped) => self
+				.restarts()
+				.or_else(|| self.rate_before(stopped.from))
+				.or(Some(stopped)),
+			None => self
+				.data
+				.rate_entry_on(self.account, self.today)
+				.or_else(|| self.rates().next()),
+		};
+		rate.map(|rate| rate.rate_e8)
+	}
+
+	fn method(&self) -> LoanMethod {
+		self.settings
+			.and_then(AccountInterest::loan_method)
+			.unwrap_or_else(|| usual_method(&self.meta))
+	}
+
+	/// The last payment, and a first due date when there is none.
+	fn last_payment(&self) -> Result<(Option<CivilDate>, Option<CivilDate>), CoreError> {
+		if let Some(paid) = self.facts.last_paid() {
+			return Ok((Some(paid), None));
+		}
+		let Some(settings) = self.settings else {
+			let day = self.meta.loan_payment_day.unwrap_or(1);
+			let due = interest_day_from(day_after(self.today)?, day)?;
+			let monthly = self.method() == LoanMethod::Monthly;
+			return Ok((None, monthly.then_some(due)));
+		};
+		let opened = self.facts.opened().unwrap_or(self.today);
+		if self.method() != LoanMethod::Monthly {
+			let from = settings.accrue_from;
+			return Ok(((from < opened).then_some(from), None));
+		}
+		let covered = day_before(settings.accrue_from)?;
+		if covered < opened {
+			return Ok((Some(covered), None));
+		}
+		let due = interest_day_from(settings.accrue_from, settings.interest_day)?;
+		Ok((None, Some(due)))
+	}
+
+	fn unpaid(&self) -> Option<Money> {
+		let settings = self.settings?;
+		let paid = self
+			.facts
+			.last_paid()
+			.is_some_and(|paid| paid > settings.accrue_from);
+		settings.unpaid_at_start.filter(|_| !paid)
+	}
+
+	fn since(&self) -> Result<CivilDate, CoreError> {
+		Ok(match self.facts.last_paid() {
+			Some(paid) => day_after(paid)?.min(self.today),
+			None => self.today,
+		})
+	}
+
+	fn paying(&self) -> Paying {
+		let Some(span) = self.open else {
+			return Paying::Yes {
+				first_payment: None,
+			};
+		};
+		let capitalizing = self.settings.is_some_and(|settings| {
+			matches!(
+				settings.kind,
+				InterestKind::Loan {
+					added: AddedInterest::Capitalizing,
+					..
+				}
+			)
+		});
+		Paying::No {
+			since: span.from,
+			interest: if self.stopped().is_some() {
+				StillBuilding::No {
+					again: self.restarts().and_then(|rate| rate.from),
+				}
+			} else {
+				StillBuilding::Yes
+			},
+			added: match span.capitalizes_on {
+				_ if capitalizing => ChargedOnAdded::AsAdded,
+				Some(date) => ChargedOnAdded::From(date),
+				None => ChargedOnAdded::NotYet,
+			},
+		}
+	}
+
+	fn details(&self) -> Result<LoanDetails, CoreError> {
+		let (last_payment, first_due) = self.last_payment()?;
+		Ok(LoanDetails {
+			rate_e8: self.rate(),
+			paying: self.paying(),
+			payment: self.meta.loan_payment,
+			payment_day: self.meta.loan_payment_day,
+			lender: self.meta.lender.clone(),
+			method: self.method(),
+			check_months: self
+				.settings
+				.map_or(Some(12), |settings| settings.rate_check_months),
+			last_payment,
+			first_due,
+			unpaid: self.unpaid(),
+			bill: BillSwitch::Leave,
+		})
+	}
+}
+
+/// The loan's details as they are, with what a loan nobody set up starts with.
+pub fn loan_form(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<LoanForm, CoreError> {
+	let current = Current::new(data, account, today)?;
+	Ok(LoanForm {
+		details: current.details()?,
+		tracked: current.settings.is_some(),
+		paid_in_register: current.facts.last_paid().is_some(),
+		since: current.since()?,
+		bill: current.facts.bill,
+	})
+}
+
+/// What saving the form would do. The command writes `rows`.
+pub fn save_loan(
+	data: &BudgetData,
+	account: &AccountId,
+	wanted: &LoanDetails,
+	today: CivilDate,
+) -> Result<LoanChange, CoreError> {
+	let current = Current::new(data, account, today)?;
+	let before = current.details()?;
+	let terms = checked_terms(&LoanTerms {
+		rate_e8: wanted.rate_e8,
+		payment: wanted.payment,
+		payment_day: wanted.payment_day,
+		lender: wanted.lender.clone(),
+	})?;
+	let mut change = LoanChange {
+		rows: bill_rows(&current, wanted.bill)?,
+		..LoanChange::default()
+	};
+	let meta = AccountMeta {
+		kind: current
+			.meta
+			.kind
+			.or(terms.rate_e8.map(|_| AccountKind::Liability)),
+		loan_payment: terms.payment,
+		loan_payment_day: terms.payment_day,
+		lender: terms.lender,
+		..current.meta.clone()
+	};
+	if meta != current.meta {
+		change.rows.push(Row::AccountMeta(AccountMetaRow {
+			account: account.clone(),
+			meta,
+		}));
+	}
+	let Some(rate_e8) = terms.rate_e8 else {
+		let rated = current.rates().next().is_some();
+		if rated || wanted.paying != before.paying {
+			return Err(invalid(words::RATE_FIRST));
+		}
+		return Ok(change);
+	};
+	let asked = |date: Option<CivilDate>| date.is_some_and(|date| date > today);
+	if asked(wanted.last_payment) {
+		return Err(invalid(words::DATE_AHEAD));
+	}
+	let restart = match wanted.paying {
+		Paying::Yes { first_payment } => {
+			payments_start(&current, wanted, first_payment, &mut change)?
+		}
+		Paying::No {
+			since,
+			interest: _,
+			added,
+		} => {
+			payments_stop(&current, since, added, &mut change)?;
+			None
+		}
+	};
+	let rates = rates(&current, wanted, rate_e8, restart);
+	change.rows.extend(rate_rows(&current, &rates));
+	change
+		.rows
+		.extend(settings(&current, &before, wanted, &rates)?);
+	Ok(change)
+}
+
+fn bill_rows(current: &Current, switch: BillSwitch) -> Result<Vec<Row>, CoreError> {
+	let bill = current.facts.bill.as_ref();
+	match (switch, bill) {
+		(BillSwitch::Pause, Some(bill)) if !bill.paused => {
+			crate::bills::end_bill(current.data, &bill.id, true)
+		}
+		(BillSwitch::Resume, Some(bill)) if bill.paused => {
+			crate::bills::resume_bill(current.data, &bill.id, current.today)
+		}
+		_ => Ok(Vec::new()),
+	}
+}
+
+/// Ends the stretch it wasn't paid in (INT-4.1f). Returns the first day
+/// interest builds toward payments again.
+fn payments_start(
+	current: &Current,
+	wanted: &LoanDetails,
+	first_payment: Option<CivilDate>,
+	change: &mut LoanChange,
+) -> Result<Option<CivilDate>, CoreError> {
+	let Some(span) = current.open else {
+		return Ok(None);
+	};
+	let first = first_payment.ok_or_else(|| invalid(words::FIRST_PAYMENT))?;
+	if first < span.from {
+		return Err(invalid(words::FIRST_PAYMENT_EARLY));
+	}
+	let mut until = day_before(first)?;
+	if first > current.today {
+		until = interest_day_until(until, interest_day(current, wanted))?;
+	}
+	let ends = until >= span.from;
+	change.removed = let_go(current.data, current.account, |period| {
+		span.covers(period.end) && (!ends || period.end > until)
+	})?;
+	change.rows.extend(change.removed.rows.clone());
+	if !ends {
+		change.rows.push(remove_span(span));
+		return Ok(Some(span.from));
+	}
+	change.rows.push(put_span(InterestSpan {
+		until: Some(until),
+		asked_paying: true,
+		..span.clone()
+	}));
+	let recorded = current
+		.data
+		.periods_of(current.account)
+		.any(|period| period.end == until);
+	let builds = current
+		.data
+		.rate_on(current.account, until)
+		.is_some_and(|rate| rate > 0);
+	change.adds_through = (builds && !recorded).then_some(until);
+	Ok(Some(day_after(until)?))
+}
+
+/// Starts a stretch it isn't paid in, or changes the one it is in.
+fn payments_stop(
+	current: &Current,
+	since: CivilDate,
+	added: ChargedOnAdded,
+	change: &mut LoanChange,
+) -> Result<(), CoreError> {
+	if since > current.today {
+		return Err(invalid(words::DATE_AHEAD));
+	}
+	// A stretch that ended the day before goes on, so it stays one.
+	let goes_on = |span: &&InterestSpan| {
+		let next = span.until.and_then(|until| day_after(until).ok());
+		span.reason == SpanReason::NotPaying
+			&& span.from <= since
+			&& next.is_some_and(|next| since <= next)
+	};
+	let spans = || current.data.spans_of(current.account);
+	let old = current.open.or_else(|| spans().find(goes_on));
+	let from = match old {
+		Some(span) if span.until.is_some() => span.from,
+		_ => since,
+	};
+	if spans().any(|span| Some(span) != old && span.until.is_none_or(|until| until >= from)) {
+		return Err(invalid(words::STRETCH_OVERLAPS));
+	}
+	if current.facts.interest_paid_in(from, None).is_some() {
+		return Err(invalid(words::INTEREST_PAID_INSIDE));
+	}
+	let capitalizes_on = match added {
+		ChargedOnAdded::From(date) if date <= from => {
+			return Err(invalid(words::CHARGED_FROM_EARLY));
+		}
+		ChargedOnAdded::From(date) => Some(date),
+		ChargedOnAdded::NotYet | ChargedOnAdded::AsAdded => None,
+	};
+	let span = InterestSpan {
+		account: current.account.clone(),
+		from,
+		until: None,
+		capitalizes_on,
+		reason: SpanReason::NotPaying,
+		asked_paying: old.is_some_and(|span| span.from == from && span.asked_paying),
+	};
+	if old == Some(&span) {
+		return Ok(());
+	}
+	if let Some(old) = old.filter(|old| old.from != from) {
+		change.rows.push(remove_span(old));
+		change.removed = let_go(current.data, current.account, |period| {
+			old.covers(period.end) && period.start < from
+		})?;
+		change.rows.extend(change.removed.rows.clone());
+	}
+	change.rows.push(put_span(span));
+	Ok(())
+}
+
+/// The day of the month its interest is added on and, for a monthly loan, due.
+fn interest_day(current: &Current, wanted: &LoanDetails) -> u8 {
+	if wanted.method != LoanMethod::Monthly {
+		return 31;
+	}
+	let day_of = |date: Option<CivilDate>| date.and_then(|date| u8::try_from(date.day()).ok());
+	let stored = current
+		.settings
+		.filter(|settings| settings.loan_method() == Some(LoanMethod::Monthly))
+		.map(|settings| settings.interest_day);
+	wanted
+		.payment_day
+		.or(stored)
+		.or_else(|| day_of(wanted.first_due))
+		.or_else(|| day_of(wanted.last_payment))
+		.unwrap_or(1)
+}
+
+type Rates = BTreeMap<Option<CivilDate>, AccountRate>;
+
+/// The rate history with the form's answer in it. A changed rate corrects the
+/// one in effect, and "not building" is a rate of 0% from the day payments
+/// stopped (INT-4.10).
+fn rates(
+	current: &Current,
+	wanted: &LoanDetails,
+	rate_e8: i64,
+	restart: Option<CivilDate>,
+) -> Rates {
+	let mut rates: Rates = current
+		.rates()
+		.map(|rate| (rate.from, rate.clone()))
+		.collect();
+	let put = |rates: &mut Rates, from: Option<CivilDate>, rate_e8: i64| {
+		let waives = rates
+			.range(..=from)
+			.next_back()
+			.is_some_and(|(_, rate)| rate.waives_unpaid);
+		rates.insert(
+			from,
+			AccountRate {
+				account: current.account.clone(),
+				from,
+				rate_e8,
+				basis: RateBasis::Nominal,
+				waives_unpaid: waives && wanted.method != LoanMethod::Monthly,
+			},
+		);
+	};
+	let stopped = current.stopped();
+	if let Paying::No {
+		since,
+		interest: StillBuilding::No { again },
+		..
+	} = wanted.paying
+	{
+		if let Some(stopped) = stopped.filter(|rate| rate.from.is_some()) {
+			rates.remove(&stopped.from);
+		}
+		rates.retain(|from, _| {
+			*from < Some(since) || again.is_some_and(|again| *from >= Some(again))
+		});
+		let before = rates
+			.range(..Some(since))
+			.rfind(|(_, rate)| rate.rate_e8 > 0)
+			.map(|(from, _)| *from);
+		match again {
+			Some(again) => put(&mut rates, Some(again), rate_e8),
+			None if before.is_some() && current.rate() != Some(rate_e8) => {
+				put(&mut rates, before.flatten(), rate_e8);
+			}
+			None => {}
+		}
+		if before.is_none() {
+			put(&mut rates, None, rate_e8);
+		}
+		put(&mut rates, Some(since), 0);
+		return rates;
+	}
+	if let Some(stopped) = stopped {
+		match restart {
+			Some(restart) => {
+				if current.restarts().is_none() && rate_e8 > 0 {
+					put(&mut rates, Some(restart), rate_e8);
+				}
+			}
+			None => {
+				rates.remove(&stopped.from);
+				if rates.range(..=Some(current.today)).next().is_none() {
+					put(&mut rates, None, rate_e8);
+				}
+			}
+		}
+	}
+	let in_effect = rates
+		.range(..=Some(current.today))
+		.next_back()
+		.or_else(|| rates.iter().next())
+		.map(|(from, rate)| (*from, rate.rate_e8));
+	match in_effect {
+		None => put(&mut rates, None, rate_e8),
+		Some((_, now)) if now == rate_e8 || restart.is_some() && stopped.is_some() => {}
+		Some((from, _)) => put(&mut rates, from, rate_e8),
+	}
+	rates
+}
+
+fn rate_rows(current: &Current, after: &Rates) -> Vec<Row> {
+	let gone = current
+		.rates()
+		.filter(|rate| !after.contains_key(&rate.from))
+		.map(remove_rate);
+	let changed = after
+		.values()
+		.filter(|rate| current.data.account_rates.get(&rate.key()) != Some(rate))
+		.cloned()
+		.map(put_rate);
+	gone.chain(changed).collect()
+}
+
+fn settings(
+	current: &Current,
+	before: &LoanDetails,
+	wanted: &LoanDetails,
+	rates: &Rates,
+) -> Result<Option<Row>, CoreError> {
+	if wanted.unpaid.is_some_and(Money::is_negative) {
+		return Err(invalid(words::UNPAID_BELOW_ZERO));
+	}
+	let day = interest_day(current, wanted);
+	let old = current.settings;
+	let stopped = matches!(
+		wanted.paying,
+		Paying::No {
+			interest: StillBuilding::No { again: None },
+			..
+		}
+	);
+	let check_months = match wanted.check_months {
+		None | Some(12) if stopped => Some(6),
+		months => months,
+	};
+	let added = match wanted.paying {
+		Paying::No {
+			added: ChargedOnAdded::AsAdded,
+			..
+		} => AddedInterest::Capitalizing,
+		Paying::No { .. } => AddedInterest::Simple,
+		Paying::Yes { .. } => match old.map(|settings| &settings.kind) {
+			Some(InterestKind::Loan { added, .. }) => *added,
+			_ => AddedInterest::Simple,
+		},
+	};
+	let starts_over = old.is_none_or(|settings| {
+		settings.loan_method() != Some(wanted.method) || settings.interest_day != day
+	}) || wanted.last_payment != before.last_payment
+		|| wanted.first_due != before.first_due
+		|| wanted.unpaid != before.unpaid;
+	let rates_changed = old.is_none() || {
+		let known: Vec<_> = current.rates().collect();
+		!known.into_iter().eq(rates.values())
+	};
+	let base = old.cloned().unwrap_or(AccountInterest {
+		account: current.account.clone(),
+		active: true,
+		kind: InterestKind::Loan {
+			method: wanted.method,
+			added,
+		},
+		interest_day: day,
+		accrue_from: current.today,
+		periods_from: current.today,
+		unpaid_at_start: None,
+		unpaid_asked_on: None,
+		rate_check_months: None,
+		rate_confirmed_on: None,
+		remind_on: None,
+		known_balance: None,
+		earlier_balance: None,
+	});
+	let mut after = AccountInterest {
+		kind: InterestKind::Loan {
+			method: wanted.method,
+			added,
+		},
+		interest_day: day,
+		rate_check_months: check_months,
+		..base
+	};
+	if starts_over {
+		after.accrue_from = starts(current, wanted, day)?;
+		after.periods_from = after.accrue_from;
+		after.unpaid_at_start = wanted.unpaid.filter(|unpaid| *unpaid != Money::ZERO);
+	}
+	if rates_changed {
+		after.rate_confirmed_on = Some(current.today);
+	}
+	if matches!(wanted.paying, Paying::No { .. }) && current.open.is_none() {
+		after.unpaid_asked_on = Some(current.today);
+	}
+	Ok((old != Some(&after)).then(|| put_settings(after)))
+}
+
+/// INT-11.1: the first day whose interest no payment has covered.
+fn starts(current: &Current, wanted: &LoanDetails, day: u8) -> Result<CivilDate, CoreError> {
+	let monthly = wanted.method == LoanMethod::Monthly;
+	if let Some(paid) = wanted.last_payment {
+		return if monthly {
+			current.facts.uncovered_from(paid, day)
+		} else {
+			Ok(paid)
+		};
+	}
+	if let Paying::No { since, .. } = wanted.paying {
+		return Ok(since);
+	}
+	let due = match (wanted.first_due, current.settings) {
+		(Some(due), _) if monthly => due,
+		(_, Some(settings)) if monthly => {
+			return current.facts.uncovered_from(settings.accrue_from, day);
+		}
+		_ if monthly => interest_day_from(day_after(current.today)?, day)?,
+		_ => return Ok(current.facts.opened().unwrap_or(current.today)),
+	};
+	day_after(interest_day_until(day_before(due)?, day)?)
+}

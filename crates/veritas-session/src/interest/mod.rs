@@ -4,8 +4,10 @@
 mod daily;
 mod entries;
 mod followed;
+mod loan;
 mod rates;
 mod savings;
+mod spans;
 pub mod words;
 
 use veritas_domain::{
@@ -20,8 +22,15 @@ pub use entries::{
 	Answered, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
 };
 pub(crate) use followed::add_followed;
+pub use loan::{
+	BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
+	loan_form, save_loan,
+};
 pub use rates::{RateEntry, check_due, confirm_rate, delete_rate, replace_rate, set_rate};
 pub use savings::{SavingsSettings, interest_category, save_savings};
+pub use spans::{
+	Removed, SpanChange, SpanEntry, just_this_once, move_to_principal, set_span, still_paying,
+};
 
 fn invalid(text: impl Into<String>) -> CoreError {
 	CoreError::Invalid(text.into())
@@ -55,9 +64,16 @@ fn remove_period(period: &InterestPeriod) -> Row {
 	})
 }
 
-#[expect(dead_code, reason = "loans use it next")]
 fn put_span(span: InterestSpan) -> Row {
 	Row::InterestSpan(InterestSpanRow::from(span))
+}
+
+fn remove_span(span: &InterestSpan) -> Row {
+	Row::InterestSpan(InterestSpanRow {
+		account: span.account.clone(),
+		from: span.from,
+		value: None,
+	})
 }
 
 fn settings_of<'a>(

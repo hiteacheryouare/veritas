@@ -45,8 +45,8 @@ pub use condition::{
 pub use existing::{RuleActions, matching};
 pub use in_actual::{InActual, read_differently};
 pub use interest::{
-	Entry, InterestBook, Likeness, Line, RateStretch, Revised, Tile, TileState, Unpaid,
-	can_be_interest, in_window, is_adjustment,
+	Entry, InterestBook, Likeness, Line, LoanQuestion, Overlap, RateStretch, Revised, Tile,
+	TileState, Unpaid, can_be_interest, in_window, is_adjustment,
 };
 pub use jsregex::{JsPattern, Unreadable};
 pub use ledger::{
@@ -75,8 +75,8 @@ pub use sentence::{
 };
 pub use sides::{Joins, OtherSide, Sides, join_loan};
 pub use split::{
-	Coming, ComingPayments, ComingSplit, PaidLine, Wait, is_loan, paying_lines, splits_payments,
-	takes_escrow,
+	Coming, ComingPayments, ComingSplit, LoanBill, LoanFacts, PaidLine, Wait, is_loan,
+	paying_lines, splits_payments, takes_escrow,
 };
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,

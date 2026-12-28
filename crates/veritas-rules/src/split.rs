@@ -2,6 +2,8 @@
 //! bill's lines, and for each one that pays a loan its interest, escrow and
 //! principal. Posting, Mark Paid and the forecast all divide money here.
 
+mod facts;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
@@ -23,6 +25,8 @@ use crate::linked::LinkedRows;
 use crate::posting::{facts, is_one_time, schedule_parts};
 use crate::schedule::{before_weekend_move, next_date_after};
 use crate::sides::{Joins, Sides, nearness, principal_line, unjoined};
+
+pub use facts::{LoanBill, LoanFacts};
 
 /// No balance at a rate up to 100% is too large to hold.
 fn one_month(base: Money, rate_e8: i64) -> Money {
@@ -649,7 +653,12 @@ impl LoanBook {
 			on: paid.on,
 			order: paid.order,
 			bill: paid.bill.clone(),
-			dates: self.bill_dates(paid.bill.as_ref(), &paid.dates)?,
+			row: paid.row.clone(),
+			total: paid.total,
+			dates: match &self.tracked {
+				Some(tracked) => self.bill_dates(paid.bill.as_ref(), &paid.dates, tracked.day)?,
+				None => Vec::new(),
+			},
 			interest: paid.interest,
 			principal: paid.principal,
 		})
@@ -661,10 +670,8 @@ impl LoanBook {
 		&self,
 		bill: Option<&ScheduleId>,
 		dates: &[CivilDate],
+		due_day: u8,
 	) -> Result<Vec<BillDate>, CoreError> {
-		let Some(tracked) = &self.tracked else {
-			return Ok(Vec::new());
-		};
 		let mut found = Vec::new();
 		for date in dates {
 			let Some((bill, every)) = bill.and_then(|bill| self.every.get_key_value(bill)) else {
@@ -672,7 +679,7 @@ impl LoanBook {
 				continue;
 			};
 			let date = before_weekend_move(every, *date);
-			found.push(if !self.looks_ahead(bill, date, tracked.day)? {
+			found.push(if !self.looks_ahead(bill, date, due_day)? {
 				BillDate { date, ahead: None }
 			} else {
 				match first_after(every, date) {
@@ -1623,7 +1630,9 @@ impl<'a, 'r> Loans<'a, 'r> {
 					on: toward.on,
 					order: f64::INFINITY,
 					bill: Some(toward.id.clone()),
-					dates: book.bill_dates(Some(toward.id), &dates)?,
+					dates: book.bill_dates(Some(toward.id), &dates, tracked.day)?,
+					row: None,
+					total: Money::ZERO,
 					interest: Money::ZERO,
 					principal: Money::ZERO,
 				})?;

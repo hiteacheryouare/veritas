@@ -1,5 +1,7 @@
 //! What a refused interest command tells the person.
 
+use veritas_domain::CivilDate;
+
 pub const NOT_TRACKED: &str = "Turn on interest for this account first.";
 pub const NOT_WAITING: &str = "That interest isn't waiting anymore.";
 pub const OLDEST_FIRST: &str = "Answer the oldest month first.";
@@ -22,5 +24,24 @@ pub const RATE_FIRST: &str = "Enter a rate first.";
 pub const NO_SUCH_RATE: &str = "That rate no longer exists.";
 pub const INCOME_ENVELOPE: &str = "Choose an income envelope for the interest.";
 pub const DATE_AHEAD: &str = "Choose a date that isn't in the future.";
+pub const FIRST_PAYMENT: &str = "Enter the date of the first payment.";
+pub const FIRST_PAYMENT_EARLY: &str = "Choose a first payment after the day you stopped paying.";
+pub const STRETCH_OVERLAPS: &str = "These days overlap another time this loan wasn't being paid.";
+pub const STRETCH_BACKWARD: &str = "Choose an end date after the start date.";
+pub const NO_SUCH_STRETCH: &str = "That time without payments no longer exists.";
+pub const INTEREST_PAID_INSIDE: &str =
+	"A payment in these days already has interest, so choose a later date.";
+pub const CHARGED_FROM_EARLY: &str = "Choose a date after the day we start adding interest.";
+pub const UNPAID_BELOW_ZERO: &str = "Unpaid interest can't be negative.";
+pub const NO_PRINCIPAL: &str =
+	"This payment has no principal to move the interest to, so edit it instead.";
+
+pub fn cleared(date: CivilDate) -> String {
+	format!(
+		"The interest added on {} is cleared, so this stretch can't leave it out.",
+		crate::valuations::date_text(date)
+	)
+}
+
 /// The name of the payee on every row we add.
 pub const PAYEE: &str = "Interest";

@@ -1,6 +1,6 @@
 use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, InterestPeriod, Money, PeriodStatus, Row,
-	SplitRole, Transaction, TransactionId, YearMonth, interest_day_from, interest_day_until,
+	SplitRole, Transaction, TransactionId, interest_day_from, interest_day_until,
 };
 use veritas_rules::{Entry, InterestBook, LinkedRows, TileState, can_be_interest, in_window};
 
@@ -420,9 +420,4 @@ pub fn final_interest(
 		computed: None,
 	};
 	booked(data, &entry, booking, now_ms)
-}
-
-/// The month a period is named for: the one it ends in.
-pub fn month_of(end: CivilDate) -> YearMonth {
-	end.year_month()
 }

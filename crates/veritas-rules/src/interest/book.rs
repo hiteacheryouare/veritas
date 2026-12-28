@@ -2,10 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	Account, AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, InterestPeriod,
-	Money, PayeeId, Posting, RateHistory, Transaction, TransactionId, day_before,
+	Money, PayeeId, Posting, RateHistory, SpanReason, Transaction, TransactionId, day_before,
+	days_between,
 };
 
-use super::{Line, LoanInterest, SavingsInterest, Tile, TileState, Unpaid, is_adjustment};
+use super::{
+	Line, LoanInterest, LoanPayment, SavingsInterest, Tile, TileState, Unpaid, is_adjustment,
+};
 use crate::linked::LinkedRows;
 use crate::split::{loan_interest, transfer_to};
 
@@ -61,6 +64,33 @@ pub struct Revised {
 	pub period: InterestPeriod,
 	pub recorded: Money,
 	pub now: Money,
+}
+
+/// What we ask about a loan, once each (INT-4.1c, INT-4.1f).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoanQuestion {
+	/// No payment for 90 days. `None` when it never had one.
+	StillPaying { last_paid: Option<CivilDate> },
+	/// A payment came while it isn't being paid.
+	PayingAgain {
+		payment: Option<TransactionId>,
+		date: CivilDate,
+		amount: Money,
+	},
+}
+
+/// How long a loan goes without a payment before we ask.
+const QUIET_DAYS: i64 = 90;
+
+/// A payment whose interest is partly for days the balance already took
+/// (INT-4.1a).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Overlap {
+	pub payment: Option<TransactionId>,
+	pub date: CivilDate,
+	pub interest: Money,
+	/// What built since the balance stopped taking it.
+	pub built: Money,
 }
 
 /// The day the account was last reconciled.
@@ -127,8 +157,71 @@ impl<'a> InterestBook<'a> {
 		savings.or_else(|| self.loans.get(account).map(|loan| &loan.rates))
 	}
 
-	pub(crate) fn loan(&self, account: &AccountId) -> Option<&LoanInterest> {
-		self.loans.get(account)
+	/// What to ask about a loan now. `coming` says a bill that pays it has a
+	/// date after today.
+	pub fn question(
+		&self,
+		account: &AccountId,
+		coming: bool,
+	) -> Result<Option<LoanQuestion>, CoreError> {
+		let Some(loan) = self.loans.get(account) else {
+			return Ok(None);
+		};
+		let today = self.today;
+		if let Some(span) = loan.span_on(today) {
+			let asks = span.reason == SpanReason::NotPaying && !span.asked_paying;
+			let inside = |paid: &&LoanPayment| {
+				asks && paid.on <= today && span.covers(paid.on) && paid.principal > Money::ZERO
+			};
+			let first = loan
+				.payments
+				.iter()
+				.filter(inside)
+				.min_by_key(|paid| paid.on);
+			return Ok(first.map(|paid| LoanQuestion::PayingAgain {
+				payment: paid.row.clone(),
+				date: paid.on,
+				amount: paid.total,
+			}));
+		}
+		let last_paid = loan
+			.payments
+			.iter()
+			.map(|paid| paid.on)
+			.filter(|on| *on <= today)
+			.max();
+		let last = last_paid.map_or(loan.accrue_from, |on| on.max(loan.accrue_from));
+		let asked = self
+			.budget
+			.account_interest
+			.get(account)
+			.and_then(|settings| settings.unpaid_asked_on)
+			.is_some_and(|asked| asked >= last);
+		if coming
+			|| asked || days_between(last, today) < QUIET_DAYS
+			|| loan.rates.on(today).unwrap_or(0) == 0
+			|| loan.owed(today)? == Money::ZERO
+		{
+			return Ok(None);
+		}
+		Ok(Some(LoanQuestion::StillPaying { last_paid }))
+	}
+
+	/// The payment that already has interest for the days before `until`.
+	pub fn overlap(
+		&self,
+		account: &AccountId,
+		until: CivilDate,
+	) -> Result<Option<Overlap>, CoreError> {
+		let Some(loan) = self.loans.get(account) else {
+			return Ok(None);
+		};
+		Ok(loan.overlapping(until)?.map(|(paid, built)| Overlap {
+			payment: paid.row.clone(),
+			date: paid.on,
+			interest: paid.interest,
+			built,
+		}))
 	}
 
 	/// What a loan's payments haven't covered, at the end of the day before

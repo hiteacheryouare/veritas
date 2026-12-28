@@ -26,6 +26,7 @@ pub(crate) struct BillDate {
 /// One payment to the loan, as magnitudes.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LoanPayment {
+	pub(crate) row: Option<TransactionId>,
 	pub(crate) on: CivilDate,
 	/// Its place among the day's rows.
 	pub(crate) order: f64,
@@ -34,6 +35,8 @@ pub(crate) struct LoanPayment {
 	pub(crate) dates: Vec<BillDate>,
 	pub(crate) interest: Money,
 	pub(crate) principal: Money,
+	/// Escrow and fees too.
+	pub(crate) total: Money,
 }
 
 /// A tracked loan's settings and everything its interest is read from.
@@ -165,7 +168,7 @@ impl LoanInterest {
 			.is_some_and(|span| span.reason == SpanReason::NotPaying)
 	}
 
-	fn span_on(&self, date: CivilDate) -> Option<&InterestSpan> {
+	pub(crate) fn span_on(&self, date: CivilDate) -> Option<&InterestSpan> {
 		self.spans.iter().find(|span| span.covers(date))
 	}
 
@@ -226,6 +229,40 @@ impl LoanInterest {
 	/// ones are worked out as if the earlier were added.
 	pub(crate) fn tiles(&self, today: CivilDate) -> Result<Vec<Tile>, CoreError> {
 		Ok(self.walk(today)?.tiles)
+	}
+
+	pub(crate) fn owed(&self, on: CivilDate) -> Result<Money, CoreError> {
+		let balances = Balances::new(self.rows.iter(), self.added, &BTreeSet::new())?;
+		Ok(balances.owed(on))
+	}
+
+	/// The first payment after a span that has more interest than built since
+	/// it ended, with what did (INT-4.1a). A monthly loan's rows take only what
+	/// no payment covered.
+	pub(crate) fn overlapping(
+		&self,
+		until: CivilDate,
+	) -> Result<Option<(&LoanPayment, Money)>, CoreError> {
+		if self.method == LoanMethod::Monthly {
+			return Ok(None);
+		}
+		let after = |paid: &&LoanPayment| paid.on > until && paid.interest > Money::ZERO;
+		let paid = self.payments.iter().filter(after);
+		let Some(paid) = paid.min_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)))
+		else {
+			return Ok(None);
+		};
+		let before = LoanInterest {
+			payments: self
+				.payments
+				.iter()
+				.filter(|other| (other.on, other.order) < (paid.on, paid.order))
+				.cloned()
+				.collect(),
+			..self.clone()
+		};
+		let built = before.walk(paid.on)?.due(paid)?;
+		Ok((paid.interest > built).then_some((paid, built)))
 	}
 
 	/// Added interest nothing has covered yet (INT-4.1e).

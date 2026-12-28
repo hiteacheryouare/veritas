@@ -79,12 +79,14 @@ fn span(from: &str, until: Option<&str>, capitalizes_on: Option<&str>) -> Intere
 
 fn payment(on: &str, interest: i64, principal: i64) -> LoanPayment {
 	LoanPayment {
+		row: None,
 		on: day(on),
 		order: 0.0,
 		bill: None,
 		dates: Vec::new(),
 		interest: cents(interest),
 		principal: cents(principal),
+		total: cents(interest + principal),
 	}
 }
 
