@@ -790,7 +790,7 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 	assert_eq!(
 		value.moved_line.as_deref(),
 		Some(
-			"The statement shows 150.00 moved in or out, and this account has 50.00 recorded for those dates."
+			"Money in minus money out is 150.00 on the statement, and 50.00 for the transfers already recorded in this account on those dates."
 		)
 	);
 
@@ -1971,7 +1971,7 @@ fn a_statement_below_zero_imports_its_legs_without_a_value_vt38() {
 	assert_eq!(
 		value.moved_line.as_deref(),
 		Some(
-			"The statement shows 500.00 moved in or out, and this account has 0.00 recorded for those dates."
+			"Money in minus money out is 500.00 on the statement, and 0.00 for the transfers already recorded in this account on those dates."
 		)
 	);
 	assert!(

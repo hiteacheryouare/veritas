@@ -87,7 +87,7 @@ private func preview(
 private func stated(date: String? = "2027-03-31", value: Int64? = 1_100_000, unchanged: Bool = false, belowZeroLine: String? = nil) -> ImportStatementValue {
 	ImportStatementValue(
 		date: date, value: value, replacesLine: nil, unchanged: unchanged,
-		movedLine: "The statement shows 150.00 moved in or out, and this account has 50.00 recorded for those dates.", summedRows: nil, belowZeroLine: belowZeroLine
+		movedLine: "Money in minus money out is 150.00 on the statement, and 50.00 for the transfers already recorded in this account on those dates.", summedRows: nil, belowZeroLine: belowZeroLine
 	)
 }
 
@@ -238,7 +238,7 @@ struct ImportTransactionsModelTests {
 		let (model, session, _) = await model(preview([row(0, .new)], value: stated()))
 		let field = try #require(model.value)
 		#expect(field.label == "Value on Mar 31, 2027")
-		#expect(field.movedLine == "The statement shows 150.00 moved in or out, and this account has 50.00 recorded for those dates.")
+		#expect(field.movedLine == "Money in minus money out is 150.00 on the statement, and 50.00 for the transfers already recorded in this account on those dates.")
 		field.amount.type("12000")
 		#expect(await model.apply())
 		guard case .importTransactions(_, _, _, _, let value) = try #require(session.commands.first) else {

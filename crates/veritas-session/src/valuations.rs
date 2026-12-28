@@ -248,7 +248,7 @@ pub struct StatementReview {
 	pub replaces_line: Option<String>,
 	/// The account already has this value from a statement on that date.
 	pub unchanged: bool,
-	/// VAL-10.5's "The statement shows {amount} moved in or out, and this account has {amount} recorded for those dates."
+	/// VAL-10.5's "Money in minus money out is {amount} on the statement, and {amount} for the transfers already recorded in this account on those dates."
 	pub moved_line: Option<String>,
 	/// CSV-4.12: how many position values were summed.
 	pub summed_rows: Option<usize>,
@@ -337,7 +337,7 @@ fn moved_line(
 		return Ok(None);
 	}
 	Ok(Some(format!(
-		"The statement shows {} moved in or out, and this account has {} recorded for those dates.",
+		"Money in minus money out is {} on the statement, and {} for the transfers already recorded in this account on those dates.",
 		money_text(data, in_file.minor()),
 		money_text(data, recorded.minor())
 	)))
