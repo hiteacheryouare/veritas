@@ -6,6 +6,10 @@ public enum DocumentWords {
 		"This is a copy of \(name), so it opens as a separate budget."
 	}
 
+	public static func earlierFilePrompt(_ name: String, folder: String) -> String {
+		"This is a copy of \(name) without the latest changes, so it opens as a separate budget. The up-to-date file is in \(folder)."
+	}
+
 	public static let copyAccept = "Open as a Separate Budget"
 
 	public static func changedOnDisk(_ name: String) -> String {
@@ -191,6 +195,10 @@ public enum DocumentWords {
 
 	public static func renamed(_ old: String, to new: String, by service: String) -> String {
 		"\(old) was renamed to \(new) by \(service), probably because of a conflict."
+	}
+
+	public static func writtenAgain(_ name: String, in folder: String) -> String {
+		"\(name).veritas was gone from \(folder) when we went to save, so we saved it there again with all your changes. If you moved it to another drive, the one you moved is out of date."
 	}
 
 	public static func conflictTitle(_ name: String) -> String {

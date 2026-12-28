@@ -87,7 +87,7 @@ enum StubYnab {
 		let placed = accounts.enumerated().compactMap { index, name in kinds[name].map { ($0.group, SidebarAccount(id: "ynab-\(index)", name: name, balance: 0)) } }
 		return VeritasCore.AccountGroup.allCases.compactMap { group in
 			let members = placed.filter { $0.0 == group }.map(\.1)
-			return members.isEmpty ? nil : SidebarGroup(name: group.title, accounts: members, isLiability: group == .credit || group == .loans)
+			return members.isEmpty ? nil : SidebarGroup(name: group.title, accounts: members, isLiability: group == .credit || group == .loans, isLoans: group == .loans)
 		}
 	}
 }

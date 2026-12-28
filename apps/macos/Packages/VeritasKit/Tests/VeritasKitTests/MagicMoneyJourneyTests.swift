@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// Suggestions arriving the two ways a person gets them, an AI app's MCP
@@ -12,7 +13,7 @@ struct MagicMoneyJourneyTests {
 	typealias F = AllFeatures
 
 	let scratch = URL.temporaryDirectory.appending(path: "veritas-magic-journey-\(UUID().uuidString)", directoryHint: .isDirectory)
-	let suite = "veritas-magic-journey-\(UUID().uuidString)"
+	let suite = TestDefaults.suite("veritas-magic-journey")
 
 	private func withWindow(_ body: (WorkspaceModel, URL) async throws -> Void) async throws {
 		let defaults = try #require(UserDefaults(suiteName: suite))

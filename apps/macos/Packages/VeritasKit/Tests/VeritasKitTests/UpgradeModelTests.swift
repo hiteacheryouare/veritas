@@ -85,6 +85,23 @@ struct UpgradeModelTests {
 		#expect(model.pending.isEmpty)
 	}
 
+	/// The rows on screen are from before the change, so Confirm would leave it off its list.
+	@Test func aTypeChangeThatCantBeReadBackIsntAppliedUntilItCanBeListed() async throws {
+		let session = UpgradeSession()
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let model = UpgradeModel(workspace: workspace, offering: false)
+		await model.load()
+		workspace.sampleReadFailure = .Storage(message: "disk")
+		await model.choose(UpgradeSession.offBudgetChoices[1], for: try #require(model.accountRows.first))
+		#expect(model.failure != nil && workspace.alert == nil)
+		#expect(model.accountChangeLines.isEmpty && !model.canApply)
+		workspace.sampleReadFailure = nil
+		await model.load()
+		#expect(model.failure == nil && model.canApply)
+		#expect(model.accountChangeLines.count == 1)
+	}
+
 	@Test func choosingTheLabelAlreadyShownWritesNothingAndAnotherPinsTheSide() async throws {
 		let session = UpgradeSession()
 		session.storedLabel = "mortgage"

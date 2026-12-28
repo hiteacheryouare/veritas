@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// Every way into Veritas asks once whether envelopes are new, and an import never waits for the answer.
@@ -8,7 +9,7 @@ import VeritasCore
 struct ExperienceQuestionTests {
 	let library = OnboardingLibrary()
 	let folder = TestFolder("onboarding")
-	let defaults = UserDefaults(suiteName: "veritas-experience-\(UUID().uuidString)")!
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-experience"))!
 	let hints: FirstTimeHints
 	let workspace: WorkspaceModel
 
@@ -132,7 +133,7 @@ struct ExperienceQuestionTests {
 		let other = URL(filePath: "/tmp/budgets/Other.veritas")
 		for isAnswered in [true, false] {
 
-			let fresh = UserDefaults(suiteName: "veritas-experience-\(UUID().uuidString)")!
+			let fresh = UserDefaults(suiteName: TestDefaults.suite("veritas-experience"))!
 			let hints = FirstTimeHints(defaults: fresh, preferences: fresh)
 			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: hints, panels: folder.panels)
 			await workspace.importActualZip(zip)

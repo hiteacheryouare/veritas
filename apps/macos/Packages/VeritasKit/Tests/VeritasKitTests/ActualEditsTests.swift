@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// docs/finance/import-export.md EXP-6: the summary after importing a file that was edited in Actual.
@@ -8,7 +9,7 @@ import VeritasCore
 struct ActualEditsTests {
 	private let library = OnboardingLibrary()
 	private let folder = TestFolder("edits")
-	private let defaults = UserDefaults(suiteName: "veritas-actual-edits-\(UUID().uuidString)")!
+	private let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-actual-edits"))!
 	private let zip = URL(filePath: "/tmp/household.zip")
 
 	private func makeWorkspace(asksExperience: Bool = false) -> WorkspaceModel {

@@ -19,6 +19,9 @@ public enum DocumentNotice: Hashable, Sendable {
 	case inTrash(name: String)
 	case saveFailed(name: String, problem: String)
 	case renamed(old: String, new: String, service: String)
+	/// The file was gone, deleted or moved to another drive, so it was written again in `folder`.
+	/// `generation` is the lost file's, so a second time is news even when it reads the same.
+	case writtenAgain(name: String, folder: String, generation: String)
 	/// The file and its folder are gone: the person chooses where it goes.
 	case missing(name: String)
 	/// The Trash was emptied with the file in it.
@@ -32,6 +35,7 @@ public enum DocumentNotice: Hashable, Sendable {
 		case .inTrash(let name): DocumentWords.inTrash(name)
 		case .saveFailed(let name, let problem): DocumentWords.saveFailed(name, problem: problem)
 		case .renamed(let old, let new, let service): DocumentWords.renamed(old, to: new, by: service)
+		case .writtenAgain(let name, let folder, _): DocumentWords.writtenAgain(name, in: folder)
 		case .missing(let name): DocumentWords.missingWhileOpen(name)
 		case .deleted(let name): DocumentWords.deletedWhileOpen(name)
 		}
@@ -39,13 +43,16 @@ public enum DocumentNotice: Hashable, Sendable {
 
 	/// The person's work may be lost if they carry on, so the window asks before anything else.
 	public var needsAnswer: Bool {
-		if case .renamed = self { false } else { true }
+		switch self {
+		case .renamed, .writtenAgain: false
+		default: true
+		}
 	}
 
 	/// Saving is over for this window: nothing is written to the file again.
 	public var stopsSaving: Bool {
 		switch self {
-		case .saveFailed, .renamed, .missing, .deleted: false
+		case .saveFailed, .renamed, .writtenAgain, .missing, .deleted: false
 		default: true
 		}
 	}
@@ -83,13 +90,17 @@ public actor DocumentSaver {
 	private var problem: DocumentNotice?
 	/// A rename by a sync service, said until the window closes.
 	private var renamedNotice: DocumentNotice?
+	/// Said until the window closes, and at the next open when nothing has said it yet.
+	private var writtenAgainNotice: DocumentNotice?
+	/// The person kept this Mac's version of a file that was gone, so writing it again is their answer.
+	private var agreedToWriteAgain = false
 	/// Where the file was before a sync service's rename `settleRename` hasn't handled yet.
 	private var renamedFrom: URL?
 	/// The core couldn't take the file's new name yet: each settle tries again.
 	private var nameUnwritten = false
 	/// Runs once a rename is settled, so the folder is looked at again.
 	private var onRename: (@Sendable () -> Void)?
-	public var notice: DocumentNotice? { problem ?? renamedNotice }
+	public var notice: DocumentNotice? { problem ?? writtenAgainNotice ?? renamedNotice }
 	private let store: BindingStore
 	private let files: any DocumentFiles
 	private let copy: any DocumentWorkingCopy
@@ -135,6 +146,20 @@ public actor DocumentSaver {
 		self.retryDelay = retryDelay
 		storedBackups = Set((binding.backups ?? []).map(\.key))
 		problem = binding.stopped.map { Self.notice(for: $0, name: binding.name) }
+		writtenAgainNotice = Self.untold(in: binding)
+	}
+
+	private static func untold(in binding: DocumentBinding) -> DocumentNotice? {
+		guard let lost = binding.writtenAgain, !lost.told else { return nil }
+		let folder = binding.documentURL.deletingLastPathComponent().path(percentEncoded: false)
+		return .writtenAgain(name: binding.name, folder: FileManager.default.displayName(atPath: folder), generation: lost.generation)
+	}
+
+	/// The window shows the notice, so the next open doesn't repeat it.
+	public func shown(_ notice: DocumentNotice) {
+		guard !closed, case .writtenAgain(_, _, let generation) = notice, binding.writtenAgain == .init(generation: generation) else { return }
+		binding.writtenAgain?.told = true
+		try? persist()
 	}
 
 	public var documentURL: URL { binding.documentURL }
@@ -293,7 +318,8 @@ public actor DocumentSaver {
 	/// `nil` when it was gone. When it was the bookmarked file itself, the
 	/// next save replaces exactly that and stops again if it changed since.
 	public func keepThisMacsVersion(settingAside other: DocumentHeader?, fromTheFile: Bool) throws {
-		guard binding.stopped != nil else { return }
+		guard let stop = binding.stopped else { return }
+		let answersForTheFile = stop == .changedOnDisk && other == nil && !files.exists(binding.documentURL)
 		var lifted = binding
 		lifted.stopped = nil
 		if let other {
@@ -303,6 +329,7 @@ public actor DocumentSaver {
 		// Not persist(): it would adopt the stored stop back.
 		try store.exclusively(id: lifted.id) { try save(lifted) }
 		problem = nil
+		agreedToWriteAgain = answersForTheFile
 	}
 
 	/// The file and its folder are gone, and the person chose `url` in a
@@ -427,12 +454,30 @@ public actor DocumentSaver {
 
 	public func save() async -> SaveOutcome {
 		let previous = latest
-		let next = Task { _ = await previous?.value; return await saveAlone() }
+		let next = Task {
+			_ = await previous?.value
+			defer { agreedToWriteAgain = false }
+			return await saveAlone()
+		}
 		latest = next
 		return await next.value
 	}
 
-	private func saveAlone() async -> SaveOutcome {
+	/// The file was moved while a save was on its way to it. The folder watch
+	/// may have followed it first, and it may be gone from there too. Nothing
+	/// at `url` and nowhere else to look is a file deleted outright.
+	private func movedAway(from url: URL) -> Bool {
+		guard movedTo == nil, !files.exists(url) else { return false }
+		let known = [binding.documentURL, try? files.resolve(binding.bookmark).url].compactMap { $0 }
+		return known.contains { $0.standardizedFileURL.path(percentEncoded: false) != url.standardizedFileURL.path(percentEncoded: false) }
+	}
+
+	/// Deleted between the save's check and its swap: the next try writes it again where it was.
+	private func deletedDuringTheSwap(_ error: any Error, at url: URL) -> Bool {
+		movedTo == nil && (error as? CocoaError)?.code == .fileNoSuchFile && !files.exists(url) && files.exists(url.deletingLastPathComponent())
+	}
+
+	private func saveAlone(tries: Int = 5) async -> SaveOutcome {
 		adoptStoredStop()
 		if let stop = binding.stopped { return stopped(by: stop) }
 		// Looked at again below: the person may have taken it out of the Trash.
@@ -456,6 +501,9 @@ public actor DocumentSaver {
 			if case .saved = outcome, binding.stopped == nil { problem = nil }
 			return outcome
 		} catch {
+			if tries > 1, movedAway(from: url) || deletedDuringTheSwap(error, at: url) {
+				return await saveAlone(tries: tries - 1)
+			}
 			let name = DocumentNames.name(of: url)
 			if !files.exists(url) {
 				self.problem = .missing(name: name)
@@ -491,11 +539,14 @@ public actor DocumentSaver {
 			return stopped(by: stop)
 		}
 		let expected = movedTo == nil ? binding.lastGeneration : nil
+		let lost = agreedToWriteAgain ? nil : expected.map { DocumentBinding.WrittenAgain(generation: $0) }
+		let lostBefore = binding.writtenAgain
 		let over = movedTo == nil ? nil : movedOver
 		let name = binding.name
 		var rewrote = false
+		let bookmark: Data?
 		do {
-			try files.replace(url, with: temp) { writable, exists in
+			bookmark = try files.replace(url, with: temp) { writable, exists in
 				if let over {
 					try Self.check(writable, exists: exists, against: over, files: files, file: url.lastPathComponent, name: name)
 					return
@@ -503,15 +554,25 @@ public actor DocumentSaver {
 				guard let expected else { return }
 				// A file deleted outright is written again where it was.
 				guard exists else {
+					if movedAway(from: url) { throw CocoaError.nothing(at: url) }
 					rewrote = true
+					// On the disk before the file is, so a crash in between can't leave it unsaid.
+					if let lost {
+						binding.writtenAgain = lost
+						try persist()
+					}
 					return
 				}
-				guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), onDisk.generation == expected else {
-					throw ChangedOnDisk()
-				}
+				let read = Result { try files.uncoordinatedHeader(at: writable) }
+				if case .success(.valid(let onDisk)) = read, onDisk.generation == expected { return }
+				// Moved or deleted while it was being read, it can look like a damaged file.
+				if !files.exists(url) { throw CocoaError.nothing(at: url) }
+				_ = try read.get()
+				throw ChangedOnDisk()
 			}
 		} catch where error is ChangedOnDisk || (expected != nil && (error as? CocoaError)?.code == .fileWriteFileExists) {
 			// A file that arrived after the check is refused by the move.
+			if rewrote { binding.writtenAgain = lostBefore }
 			binding.pendingGeneration = nil
 			binding.stopped = .changedOnDisk
 			try? persist()
@@ -523,13 +584,19 @@ public actor DocumentSaver {
 			if case .valid(let onDisk)? = try? files.readHeader(at: url), onDisk.generation == header.generation {
 				return try await landed(header, at: url)
 			}
+			if rewrote { binding.writtenAgain = lostBefore }
 			binding.pendingGeneration = nil
 			try? persist()
 			guard retrying else { throw error }
 			try? await Task.sleep(for: retryDelay)
 			return try await attempt(at: url, retrying: false)
+		} catch where rewrote {
+			if case .valid(let onDisk)? = try? files.readHeader(at: url), onDisk.generation == header.generation { throw error }
+			binding.writtenAgain = lostBefore
+			try? persist()
+			throw error
 		}
-		let outcome = try await landed(header, at: url)
+		let outcome = try await landed(header, at: url, bookmark: bookmark)
 		return rewrote ? replacedSinceRewrite(header, at: url) ?? outcome : outcome
 	}
 
@@ -560,13 +627,25 @@ public actor DocumentSaver {
 		return .stopped(Self.notice(for: .changedOnDisk, name: DocumentNames.name(of: url)))
 	}
 
-	private func landed(_ header: DocumentHeader, at url: URL) async throws -> SaveOutcome {
+	private func landed(_ header: DocumentHeader, at url: URL, bookmark: Data? = nil) async throws -> SaveOutcome {
+		let fresh = bookmark ?? (try? files.bookmark(for: url))
+		func follow() {
+			if let fresh { binding.bookmark = fresh }
+			binding.moved(to: url)
+		}
+		// The old bookmark went with the file this one replaced, so the new one
+		// is kept even if the core can't record the save. A Save As waits: until
+		// it's recorded, `stayPut` can still go back.
+		if movedTo == nil { follow() }
 		try await copy.recordSaved(header)
 		settle(header)
-		if let fresh = try? files.bookmark(for: url) {
-			binding.bookmark = fresh
+		if movedTo != nil {
+			follow()
+			// The person has just said where the file goes.
+			binding.writtenAgain?.told = true
+			writtenAgainNotice = nil
 		}
-		binding.moved(to: url)
+		writtenAgainNotice = Self.untold(in: binding) ?? writtenAgainNotice
 		movedTo = nil
 		movedOver = nil
 		try persist()

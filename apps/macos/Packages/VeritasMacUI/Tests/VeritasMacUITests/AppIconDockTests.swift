@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// What the Dock is handed for what a person stored in Settings: the icon they
@@ -15,7 +16,7 @@ struct AppIconDockTests {
 	private static let paleYellow = RGBA(0xfff3a0)
 
 	private static func dock(_ settings: [String: Any]) throws -> (AppIconDock, UserDefaults) {
-		let defaults = try #require(UserDefaults(suiteName: "app-icon-dock-\(UUID())"))
+		let defaults = try #require(UserDefaults(suiteName: TestDefaults.suite("app-icon-dock")))
 		defaults.set(true, forKey: SeasonalLayer.snow.storageKey)
 		for (key, value) in settings { defaults.set(value, forKey: key) }
 		let dock = AppIconDock()

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import Testing
+import VeritasTestSupport
 @testable import VeritasDesign
 
 /// The whole-palette contrast matrix (design/system.md §7) for every accent a
@@ -130,7 +131,7 @@ struct AccentChoiceTests {
 	}
 
 	@Test func theChoiceIsKeptAsAnAppPreference() throws {
-		let name = "veritas-accent-test-\(UUID().uuidString)"
+		let name = TestDefaults.suite("veritas-accent-test")
 		let suite = try #require(UserDefaults(suiteName: name))
 		defer { suite.removePersistentDomain(forName: name) }
 		let selection = AccentSelection(defaults: suite)
@@ -149,7 +150,7 @@ struct AccentChoiceTests {
 	}
 
 	@Test func aPreviewRecolorsWithoutChangingTheChoice() throws {
-		let name = "veritas-accent-preview-\(UUID().uuidString)"
+		let name = TestDefaults.suite("veritas-accent-preview")
 		let suite = try #require(UserDefaults(suiteName: name))
 		defer { suite.removePersistentDomain(forName: name) }
 		let selection = AccentSelection(defaults: suite)
@@ -162,7 +163,7 @@ struct AccentChoiceTests {
 	}
 
 	@Test func aViewReadingThePaletteIsToldWhenTheChoiceChanges() throws {
-		let name = "veritas-accent-observe-test-\(UUID().uuidString)"
+		let name = TestDefaults.suite("veritas-accent-observe-test")
 		let suite = try #require(UserDefaults(suiteName: name))
 		defer { suite.removePersistentDomain(forName: name) }
 		let selection = AccentSelection(defaults: suite)

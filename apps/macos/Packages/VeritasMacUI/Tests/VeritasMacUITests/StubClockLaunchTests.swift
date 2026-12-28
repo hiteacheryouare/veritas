@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 @Suite(.processGlobals)
@@ -11,7 +12,7 @@ struct StubClockLaunchTests {
 	}
 
 	private func launch(stub: String?, arguments: [String], pin: (String) -> Void = { _ in }) -> StubLaunch? {
-		let name = "veritas-stub-launch-test-\(UUID().uuidString)"
+		let name = TestDefaults.suite("veritas-stub-launch-test")
 		let defaults = UserDefaults(suiteName: name)!
 		defer { defaults.removePersistentDomain(forName: name) }
 		if let stub { defaults.set(stub, forKey: "VeritasStub") }

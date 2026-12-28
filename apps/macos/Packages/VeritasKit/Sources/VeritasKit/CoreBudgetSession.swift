@@ -120,12 +120,14 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let here = await link.saver.locate()
 		let name = DocumentNames.name(of: here)
 		let other: ConflictVersion
+		var otherGenerations: [String] = []
 		let reader = ConflictReader(files: link.folders.files)
 		if let source = await conflictSource(of: link), let read = await Blocking.run({ reader.read(source) }) {
 			other = ConflictVersion(
 				side: .other, device: read.header.savedBy ?? "Another Mac", fileName: source.url.lastPathComponent,
 				savedAt: CoreTime.date(read.header.savedAt), transactions: read.transactions
 			)
+			otherGenerations = read.header.lineage
 		} else {
 			let copy = await link.saver.binding.stopped?.copyPath.map { URL(filePath: $0).lastPathComponent }
 			other = ConflictVersion(side: .other, device: "Another Mac", fileName: copy ?? here.lastPathComponent, savedAt: nil, transactions: nil)
@@ -139,7 +141,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return DocumentConflict(
 			name: name, thisMac: thisMac, other: other, folder: folder,
 			setAsideName: link.folders.setAsideName(for: name, in: folder),
-			watchesFolder: link.folders.grantedFolder(here) != nil
+			watchesFolder: link.folders.grantedFolder(here) != nil,
+			generations: await link.saver.binding.lineage, otherGenerations: otherGenerations
 		)
 	}
 
@@ -203,6 +206,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await retrySave()
 	}
 
+	func noticeShown(_ notice: DocumentNotice) async {
+		await link.value?.saver.shown(notice)
+	}
+
 	func retrySave() async {
 		_ = await link.value?.autosave.saveNow()
 		await refreshDocumentState()
@@ -247,7 +254,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			accountGroups: overview.groups.filter { !$0.accounts.isEmpty }.map { group in
 				SidebarGroup(name: group.group.title, accounts: group.accounts.map { account in
 					SidebarAccount(id: account.id, name: account.name, balance: account.balance, isInactive: account.closed || account.deleted)
-				}, isLiability: group.group == .credit || group.group == .loans)
+				}, isLiability: group.group == .credit || group.group == .loans, isLoans: group.group == .loans)
 			},
 			format: overview.numberFormat.map { MoneyFormat($0, currency: currency) },
 			currencyCode: currency.flatMap { $0.code.isEmpty ? nil : $0.code },
@@ -408,10 +415,15 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try await gated { try session.subscribe(listener: listener) }
 	}
 
-	/// No command runs once closing starts, so the binding is final before
-	/// the core lets the writer lock go: only the lock holder writes it.
 	var closedInConflict: Bool { stoppedAsItClosed.value }
 
+	func savedGenerations() async -> Set<String> {
+		guard let binding = await link.value?.saver.binding else { return [] }
+		return Set([binding.pendingGeneration, binding.lastGeneration].compactMap(\.self))
+	}
+
+	/// No command runs once closing starts, so the binding is final before
+	/// the core lets the writer lock go: only the lock holder writes it.
 	func close() async {
 		await gate.close()
 		let link = link.value

@@ -1,5 +1,6 @@
 import Foundation
 import VeritasCore
+import VeritasTestSupport
 import XCTest
 @testable import VeritasKit
 
@@ -297,7 +298,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 	}
 
 	func testTheDateFormatWritesReportAxesStatementsAndPdfsItsWay() throws {
-		let suite = "preferences-dates-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("preferences-dates")
 		let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
 		let saved = AppPreferences.store
 		AppPreferences.store = defaults
@@ -361,7 +362,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 	/// `values`, runs `body`, then closes the budget and puts the store back.
 	@MainActor
 	private func withPreferences(_ values: [String: Any], _ body: (OpenBudget) async throws -> Void) async throws {
-		let suite = "preferences-across-launches-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("preferences-across-launches")
 		let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
 		for (key, value) in values { defaults.set(value, forKey: key) }
 		let saved = AppPreferences.store

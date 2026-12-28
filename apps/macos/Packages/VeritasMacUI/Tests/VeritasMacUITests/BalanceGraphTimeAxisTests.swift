@@ -81,8 +81,33 @@ struct BalanceGraphTimeAxisTests {
 		#expect(abs(twentySecond - expected(600)) < 6, "Dec 22 shows 600.00 after the payment: line at \(twentySecond), 600.00 is at \(expected(600))")
 	}
 
-	private static func draw(_ history: BalanceHistory, width: CGFloat, height: CGFloat) throws -> NSBitmapImageRep {
-		let host = NSHostingView(rootView: BalanceGraph(history: history, format: MoneyFormat())
+	/// ST-9.10: paying a loan down draws a falling line. The same balances on any other account rise.
+	@Test func aLoansLineFallsAsItsDebtIsPaid() throws {
+		let history = BalanceHistory(points: [
+			BalancePoint(date: "2026-12-01", balance: -100_000),
+			BalancePoint(date: "2026-12-15", balance: -60_000),
+			BalancePoint(date: "2026-12-31", balance: -60_000)
+		], change: 0.4)
+		let plot = try #require(BalanceGraph.Plot(history, reversed: true))
+		#expect(plot.days.map(\.y) == [1000, 600, 600])
+		#expect(plot.days.map(\.point.balance) == [-100_000, -60_000, -60_000], "what hover reads keeps its sign")
+
+		let (width, height): (CGFloat, CGFloat) = (760, 120)
+		/// The strongest ink in the column is the line; the area under or over it is faint.
+		func line(onDay day: Double, isLoan: Bool) throws -> Int {
+			let bitmap = try Self.draw(history, width: width, height: height, isLiability: true, isLoan: isLoan)
+			let x = Int((width - 140) * CGFloat((day - 1) / 30) * CGFloat(bitmap.pixelsWide) / width)
+			let shades = (0..<bitmap.pixelsHigh).map { bitmap.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB)?.greenComponent ?? 1 }
+			return try #require(shades.indices.min { shades[$0] < shades[$1] })
+		}
+		let (early, late) = (try line(onDay: 8, isLoan: true), try line(onDay: 22, isLoan: true))
+		#expect(early < late, "the line is \(early) px down before the payment and \(late) after it")
+		let (cardEarly, cardLate) = (try line(onDay: 8, isLoan: false), try line(onDay: 22, isLoan: false))
+		#expect(cardEarly > cardLate, "a card's still rises toward zero")
+	}
+
+	private static func draw(_ history: BalanceHistory, width: CGFloat, height: CGFloat, isLiability: Bool = false, isLoan: Bool = false) throws -> NSBitmapImageRep {
+		let host = NSHostingView(rootView: BalanceGraph(history: history, format: MoneyFormat(), isLiability: isLiability, isLoan: isLoan)
 			.frame(width: width, height: height)
 			.background(Color.white))
 		host.frame.size = CGSize(width: width, height: height)

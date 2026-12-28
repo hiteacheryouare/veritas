@@ -302,7 +302,6 @@ struct TakeoverJourneyTests {
 			let goal = try #require(goals.goals.first { $0.name == "Bike" && $0.state != .closed })
 			let first = TakeoverWindow { PresentedOnce(size: .medium) { BudgetSplit(goals.closer(for: goal)) } }
 			try #require(await first.until { first.center.isActive })
-			await first.settle(0.5)
 			await first.press(.escape)
 			#expect(await first.until { !first.center.isActive })
 			first.close()
@@ -313,7 +312,6 @@ struct TakeoverJourneyTests {
 			let second = TakeoverWindow { PresentedOnce(size: .medium) { BudgetSplit(closer) } }
 			defer { second.close() }
 			try #require(await second.until { second.center.isActive && closer.canSave }, "Close Goal is ready")
-			await second.settle(0.8)
 			await second.press(.return)
 			#expect(await second.until { !second.center.isActive }, "Return closes the goal and the dialog")
 			await goals.load()

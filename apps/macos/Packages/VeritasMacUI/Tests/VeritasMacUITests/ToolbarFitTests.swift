@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// A page's toolbar fits a 1280 by 800 window with the sidebar
@@ -64,7 +65,7 @@ enum ToolbarProbe {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		workspace.go(to: destination)
-		let suite = "veritas-toolbar-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-toolbar-fit")
 		let defaults = UserDefaults(suiteName: suite)!
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 800), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -97,7 +98,7 @@ enum ToolbarProbe {
 			await reader.arrowsAppear()
 			reader.press("budget.previousMonth")
 			try await settle()
-			try #require(reader.labels()["budget.today"] != nil, "Today shows a month back: \(reader.labels())")
+			try #require(await reader.until { reader.labels()["budget.today"] != nil }, "Today shows a month back: \(reader.labels())")
 		}
 		let widths = toolbar.items.map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
 		try #require(window.frame.width == width, "the window is \(window.frame.width) wide, its content needs \(window.contentView?.fittingSize.width ?? 0), its toolbar items \(widths)")

@@ -239,6 +239,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var pending: Set<String> = []
 	private var columnWidths: [String: [String: RegisterColumnWidths]] = [:]
 	private var dismissed: [String: [String: String]] = [:]
+	private var movedIn: [String: MovedIntoFile] = [:]
 	/// Lets a test look at what's still there when a budget is forgotten.
 	var onForget: (@Sendable (URL) -> Void)?
 
@@ -260,6 +261,14 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 
 	public func setDismissedNotices(_ notices: [String: String], for budget: URL) {
 		lock.withLock { dismissed[key(budget)] = notices.isEmpty ? nil : notices }
+	}
+
+	public func movedIntoFile(for budget: URL) -> MovedIntoFile? {
+		lock.withLock { movedIn[key(budget)] }
+	}
+
+	public func setMovedIntoFile(_ moved: MovedIntoFile?, for budget: URL) {
+		lock.withLock { movedIn[key(budget)] = moved?.isEmpty == true ? nil : moved }
 	}
 
 	public func isSetupPending(for budget: URL) -> Bool {
@@ -341,7 +350,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	public func moved(_ moves: [BudgetMove]) {
 		lock.withLock {
 			let filled = Set(ownFolders.keys).union(schedules.keys).union(retentions.keys).union(packets.keys)
-				.union(collapsed.keys).union(pinned.keys).union(columnWidths.keys).union(pending).union(dismissed.keys)
+				.union(collapsed.keys).union(pinned.keys).union(columnWidths.keys).union(pending).union(dismissed.keys).union(movedIn.keys)
 			let names = moves.filter(\.changesPath).map { (key($0.from), key($0.to)) }.filter { filled.contains($0.0) }
 			ownFolders = ownFolders.rekeyed(names)
 			schedules = schedules.rekeyed(names)
@@ -351,6 +360,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 			pinned = pinned.rekeyed(names)
 			columnWidths = columnWidths.rekeyed(names)
 			dismissed = dismissed.rekeyed(names)
+			movedIn = movedIn.rekeyed(names)
 			pending = Set(Dictionary(uniqueKeysWithValues: pending.map { ($0, true) }).rekeyed(names).keys)
 		}
 	}
@@ -376,6 +386,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 			retentions[key(budget)] = nil
 			packets[key(budget)] = nil
 			dismissed[key(budget)] = nil
+			movedIn[key(budget)] = nil
 		}
 	}
 

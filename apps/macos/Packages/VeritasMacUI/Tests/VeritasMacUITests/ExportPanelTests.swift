@@ -83,8 +83,12 @@ struct ExportPanelTests {
 
 		window.click(try await window.middle(of: "exportReview.addsNotes"))
 		#expect(await window.until(10) { first.notes?.addsNotes == false }, "the switch is on screen and takes a click")
-		await window.settle(0.3)
-		let shown = ConfirmButtonPressTests.spoken(in: try await ConfirmButtonPressTests.find("takeover.confirm", in: window))
+		let confirm = try await ConfirmButtonPressTests.find("takeover.confirm", in: window)
+		var shown: [String] = []
+		_ = await window.until {
+			shown = ConfirmButtonPressTests.spoken(in: confirm)
+			return shown.contains("Actual won't show goal targets.") && !shown.contains("We add a line.")
+		}
 		#expect(shown.contains("Actual won't show goal targets."), "\(shown)")
 		#expect(!shown.contains("We add a line."), "\(shown)")
 
