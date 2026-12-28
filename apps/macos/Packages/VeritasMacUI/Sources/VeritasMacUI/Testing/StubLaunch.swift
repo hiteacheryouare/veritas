@@ -824,6 +824,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func interestRates(_ accountID: String) async throws -> InterestRates { interestStore.rates(isLoan: accountStore.isLoan(accountID)) }
 	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { interestStore.loanDetails() }
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { interestStore.preview(of: details) }
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { interestStore.countedElsewhere(draft) }
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { true }
 	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { "2026-12-01" }
 	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer { interestStore.answer(reading) }

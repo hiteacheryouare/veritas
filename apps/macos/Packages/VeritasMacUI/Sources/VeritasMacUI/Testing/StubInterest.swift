@@ -8,7 +8,7 @@ final class StubInterest: @unchecked Sendable {
 	enum Scene: String, CaseIterable, Sendable {
 		/// Savings without a rate, and a loan that is being paid.
 		case plain
-		case waiting, several, mayBeThere, reconciledPast, changed, off, zero, finding, balanceDue, failing
+		case waiting, twoRates, several, mayBeThere, reconciledPast, changed, off, zero, finding, balanceDue, failing
 		case notPaying, notCharged, stillPaying, payingAgain, whole, overpaid
 	}
 
@@ -88,6 +88,11 @@ final class StubInterest: @unchecked Sendable {
 		)
 	}
 
+	/// Interest typed into the loan that is being paid.
+	func countedElsewhere(_ draft: TransactionDraft) -> InterestCountedElsewhere? {
+		draft.accountId == "carloan" && draft.payeeName?.localizedCaseInsensitiveContains("interest") == true ? .inPayments : nil
+	}
+
 	func preview(of details: LoanDetails) -> LoanDetailsPreview {
 		if case .no(_, true, _, _) = details.paying, scene == .plain, !details.balanceIncludesInterest {
 			return LoanDetailsPreview(addsThrough: nil, adds: LoanInterestToAdd(first: "2026-08-31", last: "2026-10-31", total: 9_840), removes: nil)
@@ -123,6 +128,13 @@ final class StubInterest: @unchecked Sendable {
 		case .waiting, .mayBeThere, .reconciledPast: Self.months.suffix(1).map(Self.entry)
 		case .several: Self.months.map(Self.entry)
 		default: []
+		}
+		if scene == .twoRates {
+			entries = Self.months.suffix(1).map(Self.entry)
+			entries[0].rates = [
+				InterestRateDays(rateE8: 4_400_000, basis: .apy, start: "2026-10-01", end: "2026-10-14"),
+				InterestRateDays(rateE8: 4_150_000, basis: .apy, start: "2026-10-15", end: "2026-10-31")
+			]
 		}
 		if scene == .mayBeThere { entries[0].candidate = InterestCandidate(transactionId: "savings-deposit", payee: "Harbor Credit Union", amount: 3_110, date: "2026-11-01") }
 		if scene == .reconciledPast { entries[0].reconciledPast = "2026-11-04" }
