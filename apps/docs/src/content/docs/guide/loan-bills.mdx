@@ -1,0 +1,102 @@
+---
+title: Bills that pay a loan
+description: Pay a mortgage, car loan or student loan as a bill, so each payment is split into principal, interest and escrow and lowers what you owe.
+section: guide
+group: plan
+order: 2
+updated: 2026-12-28
+faq:
+  - q: Why didn't my mortgage bill post on its own?
+    a: A loan bill waits for you whenever posting would mean guessing at the split, such as its first payment, or a payment that isn't what you paid last time on a loan with escrow. Its card shows Mark Paid… where Auto-posts would be, and the sheet asks for the figures from your statement.
+  - q: Why did my loan's balance go down twice for one payment?
+    a: The lender's file brought in the principal, and the payment you recorded didn't join it, usually because the two principal figures differ by a few cents. Delete the lender's row, or the next time, change interest or escrow in Mark Paid… until Principal matches the lender's figure.
+  - q: Can one bill pay two loans?
+    a: Yes. Give the bill a split line for each loan, and Mark Paid… shows a section for each one with its share at the top, split into interest and principal on its own.
+  - q: What happens to payments I made before the bill pointed at the loan?
+    a: They stay as they were. A payment to the lender's name with an ordinary envelope stays spending and never lowered the loan's balance, and the editor tells you when the bill has some.
+related:
+  - guide/bills
+  - guide/loans-and-assets
+  - guide/move-money
+  - guide/import-bank-file
+  - guide/reports
+---
+
+The mortgage, the car payment, the student loan: each comes due on the same day every month, so it belongs on the Bills page with everything else. A loan payment isn't one thing, though. Part of it is interest, which is what the loan costs you, and a mortgage usually carries escrow for property tax and insurance as well. Only the rest, the principal, lowers what you owe. A bill that pays a loan records each payment in those parts, so your reports show what the loan cost and your loan's balance comes down by the right amount.
+
+This article assumes you already have the loan as an account, off budget. [Loans and assets](../loans-and-assets/) covers setting one up, and [Bills and paychecks](../bills/) covers bills in general.
+
+## Point the bill at the loan
+
+What makes a bill pay a loan is its payee. In the bill editor, open **Payee** and choose the loan account, which is listed with an arrow, as in "→ To Car loan". Set **Account** to the account the money leaves, usually checking. The **Envelope** row then becomes **Principal**, the envelope for the part that pays down what you owe, and it has to be a debt paydown envelope:
+
+- With one debt paydown envelope in your budget, such as Loan Principal, Principal shows it and there's nothing to choose.
+- With several, pick the one for this loan.
+- With none, pick one of your other envelopes, and a line under it says how many earlier transactions in that envelope will count as debt paydown from now on. **New envelope** makes one instead, named Loan Principal unless you change it. If you have a hidden or archived one, it's offered first, so you don't end up with two.
+
+If the bill already has payments that went to the lender's name with an ordinary envelope, the editor says "Earlier payments stay as spending, so they don't lower Car loan's balance." Pointing the bill at the loan changes only what it records from now on. Pointing a loan bill back at a lender's name says the same thing the other way round, before you save.
+
+## What a payment records
+
+From then on, every payment the bill records is split. Interest and escrow count as expenses, in their own envelopes, and principal counts as **Debt paydown**, its own line in your reports rather than spending, and lowers the loan's balance. In your checking register the payment is one split transaction: a line for the move to the loan, and a line each for interest and escrow.
+
+That's true however the payment gets recorded: Mark Paid…, the bill posting on its own, or a row in a bank file you put toward the bill when you [import it](../import-bank-file/#rows-that-could-pay-a-bill). If you pay more than the bill, the extra goes to principal, after the interest and escrow, and the next date is still due in full.
+
+A plain transfer to the loan that you type or import yourself is different. It stays whole, and all of it counts as principal, unless it links to the bill while two or more of the bill's dates are waiting and an earlier payment shows how the split goes. If a payment went in whole by mistake, delete it. If the bill's card then shows that date waiting again, use Mark Paid…, and if the card has already moved on to the next date, record the payment with [Move money](../move-money/#pay-a-loan) instead, dated the day you paid, because Mark Paid… would pay the next date.
+
+## Mark a loan bill paid
+
+**Mark Paid…** on a loan bill opens a sheet rather than a popover. At the top are **Paid on** and **Amount**, as on any bill, and under them **How much is principal, and how much is interest?**, with a line for **Interest**, a line for **Escrow** on a mortgage, and a line for **Principal**, each with its envelope beside it.
+
+<Screenshot name="bill-loan-pay" alt="The Mark Paid sheet for a mortgage, with Paid on and Amount at the top, then How much is principal, and how much is interest? with Interest marked about, Escrow, and Principal worked out from the rest, each beside its envelope, and an unticked Budget checkbox for Loan Principal under them." />
+
+Interest opens with "about" in front of it, and the figure on your lender's statement is the one to type over it. Escrow starts at what you paid toward it the last time you paid this bill in full. The interest and escrow envelopes are the ones your last payment to this loan used. Principal is whatever the payment has left after interest and escrow, so when you change either one to match your statement, Principal follows and the lines still add up to Amount.
+
+Under the lines, a checkbox such as **Budget 353.83 in Loan Principal** budgets the principal from To Budget as the payment is recorded. It starts unticked, so an envelope you already budget each month isn't funded twice. If To Budget has less than that, the toast after you save says how much it could budget, as in "Marked Car loan paid and budgeted 100.00 of 353.83, all To Budget had".
+
+You can pay part of a loan bill the same way as any other, with Still due or That's all for the rest, as [Pay part of a bill](../bills/#pay-part-of-a-bill) describes. A part goes to interest first, then escrow, then principal, so two parts that add up to the bill divide the same way one payment would.
+
+## When a loan bill waits for you
+
+A loan bill doesn't post on its own when Veritas would have to guess at the split. Instead its card shows Mark Paid… where Auto-posts would be, and on its date it moves to Needs you like a Confirm first bill. That happens when:
+
+- **It's the first payment**, and no earlier payment to the loan shows how much goes to interest and escrow, or which envelopes they take. On a mortgage, the Escrow line can start empty, with "Enter what your statement shows, or 0 if there isn't any." under it.
+- **The amount isn't what you paid last time, on a loan with escrow.** A new amount usually means the escrow changed. The card says what you last paid, such as "Last paid 2,040.00", and the Escrow line shows last time's figure for you to check against your statement.
+- **Principal's envelope isn't a debt paydown envelope.** Edit the bill and choose one under Principal.
+- **More than one transaction in the loan account could be this payment**, as [the next section](#if-you-also-import-the-lenders-file) explains.
+
+Once a payment shows how the split goes, the dates after it post on their own again, as long as the amount stays the same.
+
+### A home loan with escrow
+
+When your servicer sends a new escrow figure, after the yearly escrow review, change the bill's amount to the new payment. The next date waits for you, and when you press Mark Paid…, type the new escrow from the servicer's letter. Every date after that posts with it.
+
+Escrow is counted on any loan account you've set up as a mortgage, and on a loan that came from Actual Budget without a loan kind, since Veritas can't rule escrow out there. A student, auto, personal or other loan never has an Escrow line.
+
+## When the loan is paid off
+
+When every loan a bill pays owes nothing, its card reads 0.00 "owed", with the day it was paid off, as in "Paid off Dec 3", and an **End Bill** button where Mark Paid… would be. It posts nothing more. A last payment smaller than the bill still pays its date in full when it clears what you owe.
+
+## One bill for several loans
+
+Some servicers take one payment for two or more loans, which is common with student loans. Give the bill an ordinary payee, such as the servicer's name, then choose **Split…** in the **Envelope** pop-up and give each loan a line, choosing the loan account under Accounts in the line's pop-up. An envelope pop-up appears under each one for its principal, which opens on your debt paydown envelope when you have just one.
+
+Mark Paid… then shows a section for each loan, named for it, with **Its share** at the top and its own interest and principal lines under it. The loan on the line that takes the rest gets any extra, so give that line to the loan you'd most like to pay down.
+
+The same works for a loan and something else in one payment, such as a mortgage with homeowners' association dues on top. Use **Make This the Rest** on the mortgage's line, so anything you pay over the bill goes to principal rather than to more dues. A payment short of the bill fills the lines in the order they're listed.
+
+## If you also import the lender's file
+
+Some lenders let you download a file for the loan account too, and it may bring in the principal of a payment you've already recorded. When Veritas records a payment to the loan, from Mark Paid…, a bank row put toward the bill, the bill posting on its own, or Move money, it joins a transaction that's already in the loan account instead of adding a second one. That transaction has to be money into the loan, dated within 4 days of the payment, exactly the principal, and not yet a transfer, a split, filed under an envelope or linked to a bill.
+
+If two or more could be it, Mark Paid… asks **Which transaction in Car loan is this payment?** and lists each one by payee, date and amount, with **None of these, add a new one** at the end. A bill that would post on its own waits for you to answer.
+
+The catch is the exact figure. If the lender's principal is even a cent different from the one Veritas records, the two aren't joined, and the loan is paid down twice. In Mark Paid…, adjust interest or escrow until Principal matches the lender's figure, or delete the lender's row afterward.
+
+## In Actual Budget
+
+A loan bill is an ordinary Actual schedule whose payee is the loan, and the payments Veritas records are ordinary split transactions, so Actual shows them as they are. When Actual posts the bill itself, though, it writes one whole transfer with no interest or escrow taken out, so all of it comes off the loan's balance. The [export](../export/#bills-in-an-actual-export) says so before you save.
+
+<Tip>
+Paying extra toward principal, paying ahead and paying a loan off all work with the tools on this page and in Move money, and [Pay extra on a loan, pay ahead or pay it off](../pay-a-loan-early/) walks through each one.
+</Tip>
