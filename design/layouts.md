@@ -828,10 +828,10 @@ Rules: `docs/finance/loans.md` LN-5. Mockup: `design/mockups/interest.html`, vie
 
 Rules: LN-16. A plain bill's editor, card and Mark Paid don't change.
 
-- **"Split…" is the last item in the Envelope pop-up,** under a divider. Choosing it takes the Envelope row away and puts a Split section under the amount's card, with two lines: the envelope it had, and an empty one. "Add Split Line" leads the footer, where the transaction sheet has it.
+- **"Split…" is the last item in the Envelope pop-up,** under a divider. Choosing it takes the Envelope row away and puts a Split section under the amount's card, with two lines: the envelope it had, and an empty one. "+ Add Split Line" (`ghost`, small) ends the section's header, right above the lines it adds to, like "+ Add a Day" further down.
 - Each line is a `SplitLineRow` (`components.md`). One line is always the rest. Removing lines until one is left brings the Envelope row back.
 - **The list** shows the total, as for any bill. How it splits is in the editor and in Mark Paid.
-- **Mark Paid… opens a medium takeover** on a divided bill, because it holds more than three fields: Paid on and Amount, the choice about the rest when short, then the lines, filled in for the amount typed. Typing an amount moves the lines with it. Mark Paid is dimmed until they add up.
+- **Mark Paid… opens a medium takeover** on a divided bill, because it holds more than three fields: Paid on and Amount, the choice about the rest when short, then the lines, filled in for the amount typed. It opens once its lines are known, so it never grows as they arrive. Typing an amount moves the lines with it. Mark Paid is dimmed until they add up.
 
 ### A bill that pays a loan
 

@@ -21,17 +21,19 @@ struct BillOfferRows: View {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
 						if let short = offer.short {
 							let title = BillWords.theOther(format.amount(short))
-							Text(title)
-							BillRestPicker(rest: Binding(get: { answers.rest(row) }, set: { answers.setRest($0, for: row) }), isIncome: isIncome, title: title, identifier: "import.bill.\(row.index).rest")
+							HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
+								Text(title)
+								BillRestPicker(rest: Binding(get: { answers.rest(row) }, set: { answers.setRest($0, for: row) }), isIncome: isIncome, title: title, identifier: "import.bill.\(row.index).rest")
+							}
 						}
 						ForEach(offer.asks, id: \.loanAccountId) { question in
 							LoanSidePicker(question: question, answers: $answers[sides: row], format: format)
 						}
 					}
-					.padding(.leading, Spacing.s6)
+					.padding(.leading, Spacing.s5)
 				}
 			}
-			.padding(.leading, Spacing.s6)
+			.padding(.leading, Spacing.s5)
 			.motion(.settle, value: answers.takes(row))
 		}
 	}

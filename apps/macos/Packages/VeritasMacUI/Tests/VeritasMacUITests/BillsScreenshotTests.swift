@@ -213,7 +213,37 @@ struct BillsScreenshotTests {
 			await model.edit(bill)
 			let editing = try #require(model.editing)
 			try render(BillEditor(model: model, editing: editing), named: "editor-long-names", size: CGSize(width: TakeoverSize.medium.width, height: 900))
+			try await drawLongSplit(editing, in: model)
+			try await drawLongPartPaid(in: workspace, model: model)
 		}
+	}
+
+	/// A long envelope that takes the rest, and a loan with an envelope of its own.
+	private func drawLongSplit(_ editing: BillEditing, in model: BillsModel) async throws {
+		let long = model.names.categoryGroups.filter { !$0.hidden && !$0.isIncome }.flatMap(\.envelopes).filter { !$0.hidden && $0.name.contains(ClippedTextTests.typed) }
+		try #require(long.count > 1)
+		let loan = try #require(SplitTarget.accounts(payees: model.names.payees, accounts: model.names.accounts, besides: editing.draft.accountId).first { payee in
+			model.names.accounts.contains { $0.id == payee.transferAccountId && $0.offBudget && $0.total < 0 }
+		}, "a loan to pay")
+		var split = editing
+		split.draft.amount = .exact(amount: -300_000)
+		split.draft.lines = [
+			BillLine(amount: nil, payeeId: nil, categoryId: long[0].id, notes: nil), BillLine(amount: 120_000, payeeId: loan.id, categoryId: long[1].id, notes: nil)
+		]
+		let words = try await draw(named: "editor-split-long-names", size: CGSize(width: TakeoverSize.medium.width, height: 1_000), says: [BillWords.theRest, "1,800.00", long[0].name, loan.name, long[1].name]) {
+			(BillEditor(model: model, editing: split), { true })
+		}
+		#expect(words.contains(BillWords.addSplitLine))
+	}
+
+	private func drawLongPartPaid(in workspace: WorkspaceModel, model: BillsModel) async throws {
+		let card = try #require(model.cards.first { $0.flow == .out && !$0.divides && abs($0.postsAmount ?? 0) > 200 && $0.name?.contains(ClippedTextTests.typed) == true }, "a bill with a long name")
+		let pay = BillPayModel(card: card, model: model)
+		pay.amount.type("1.00")
+		pay.rest = BillRest.stillDue
+		#expect(await pay.save(), "\(model.problem(for: card.billId) ?? "")")
+		#expect(model.card(card.billId)?.partPaid?.paid == 100)
+		try render(BillsScreen(workspace: workspace, model: model), named: "bills-part-paid-long-names", size: Self.narrowest)
 	}
 
 	@Test func monthlyEditor() async throws {

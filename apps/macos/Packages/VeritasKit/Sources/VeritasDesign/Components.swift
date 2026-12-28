@@ -270,11 +270,13 @@ public extension View {
 	}
 
 	/// Segmented pickers: the system control, tinted with the accent and sized
-	/// to its content, so every segmented choice in the app reads the same.
-	func segmentedChoice() -> some View {
+	/// to its content, so every segmented choice in the app reads the same. `fills` takes the
+	/// width it's given, in equal segments.
+	func segmentedChoice(fills: Bool = false) -> some View {
 		pickerStyle(.segmented)
 			.labelsHidden()
-			.fixedSize()
+			.buttonSizing(fills ? .flexible : .automatic)
+			.fixedSize(horizontal: !fills, vertical: true)
 			.tint(Color.accentFill)
 	}
 }

@@ -6,7 +6,7 @@ import VeritasKit
 /// Mark Paid…'s popover: the date, opened on today, and the amount, opened on what the card
 /// shows. An amount that falls short asks about the rest. Return marks it paid and Esc closes it.
 struct BillPayPopover: View {
-	static let width: CGFloat = 300
+	static let width = Size.popover
 	static let labelWidth: CGFloat = 80
 
 	@State private var pay: BillPayModel
@@ -72,7 +72,7 @@ struct BillPayPopover: View {
 				if let short = pay.preview?.short {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
 						Text(BillWords.theOther(model.format.amount(short)))
-						BillRestPicker(rest: $pay.rest, isIncome: card.receives, title: BillWords.theOther(model.format.amount(short)), identifier: "\(id).rest")
+						BillRestPicker(rest: $pay.rest, isIncome: card.receives, title: BillWords.theOther(model.format.amount(short)), identifier: "\(id).rest", fills: true)
 					}
 				}
 			}
@@ -98,7 +98,7 @@ struct BillPayPopover: View {
 		.motion(.settle, value: pay.preview?.short == nil)
 		.padding(Spacing.s4)
 		.frame(width: Self.width)
-		.task(id: pay.key) { await pay.refresh() }
+		.task(id: pay.key) { await pay.follow() }
 		.onDisappear { model.payingEnded(card) }
 		.containerIdentifier("popover.billPay")
 	}
@@ -118,12 +118,13 @@ struct BillRestPicker: View {
 	let isIncome: Bool
 	let title: String
 	let identifier: String
+	var fills = false
 
 	var body: some View {
 		Picker(title, selection: $rest) {
 			ForEach([BillRest.stillDue, .thatsAll], id: \.self) { Text(BillWords.rest($0, isIncome: isIncome)).tag($0) }
 		}
-		.segmentedChoice()
+		.segmentedChoice(fills: fills)
 		.accessibilityIdentifier(identifier)
 	}
 }
@@ -209,19 +210,30 @@ extension View {
 	}
 }
 
-/// Mark Paid for a bill that divides its money, which needs more than a popover holds, and
-/// closing either one when its card goes, so the keys that wait for it work again.
+/// Mark Paid for a bill that divides its money, which needs more than a popover holds and opens
+/// once its lines are known, so it never grows as they arrive. It also closes either one when
+/// its card goes, so the keys that wait for it work again.
 struct PayingFollowsCards: ViewModifier {
 	@Binding var paying: BillCard?
 	let model: BillsModel
+	@State private var pay: BillPayModel?
 
 	func body(content: Content) -> some View {
 		content
+			.task(id: paying) {
+				guard let paying, paying.divides else {
+					pay = nil
+					return
+				}
+				let opening = BillPayModel(card: paying, model: model)
+				await opening.refresh()
+				if !Task.isCancelled { pay = opening }
+			}
 			.onChange(of: model.cards.map(\.billId)) { _, cards in
 				if let paying, !cards.contains(paying.billId) { self.paying = nil }
 			}
-			.takeover(isPresented: Binding(get: { paying?.divides == true }, set: { if !$0 { paying = nil } }), size: .medium) {
-				if let paying { BillPaySheet(card: paying, model: model) }
+			.takeover(isPresented: Binding(get: { pay != nil && paying?.divides == true }, set: { if !$0 { paying = nil } }), size: .medium) {
+				if let pay { BillPaySheet(pay: pay, model: model) }
 			}
 	}
 }

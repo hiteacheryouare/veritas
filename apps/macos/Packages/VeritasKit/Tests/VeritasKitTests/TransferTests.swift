@@ -133,7 +133,9 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 			draft: nil, customRule: false, filing: .bill, allowedFilings: [.bill, .scheduled]
 		)]
 	}
+	@Guarded var billPreviews = 0
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview {
+		billPreviews += 1
 		try read("billPayment")
 		return BillPaymentPreview(pays: [BillPaidDate(date: "2026-12-24", amount: payment.amount)], short: nil, lines: [], restLine: nil, funding: [], asks: [], problem: nil)
 	}

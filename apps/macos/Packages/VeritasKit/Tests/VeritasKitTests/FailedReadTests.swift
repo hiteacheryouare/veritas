@@ -229,6 +229,28 @@ struct FailedReadTests {
 		#expect(loans.isRead(nil))
 	}
 
+	@Test func markPaidAsksAgainOnlyWhenSomethingChangedOrTheReadFailed() async {
+		let bills = BillsModel(workspace: await workspace())
+		await bills.load()
+		let pay = BillPayModel(card: billCard(), model: bills)
+		session.faults["billPayment"] = .Storage(message: "disk I/O error")
+		await pay.follow()
+		#expect(session.billPreviews == 1 && !pay.canSave)
+
+		session.faults = [:]
+		await pay.follow()
+		#expect(session.billPreviews == 2 && pay.canSave)
+		await pay.follow()
+		#expect(session.billPreviews == 2 && pay.canSave, "the sheet opens on what was already read")
+
+		pay.amount.type("60.00")
+		await pay.follow()
+		#expect(session.billPreviews == 3 && pay.preview?.pays.first?.amount == -6_000)
+		pay.date = pay.date.addingTimeInterval(86_400)
+		await pay.follow()
+		#expect(session.billPreviews == 4)
+	}
+
 	@Test(arguments: faults + [.Invalid(message: "That date has moved on.")]) func markPaidWritesNothingWithoutAPreview(_ fault: FfiError) async {
 		let bills = BillsModel(workspace: await workspace())
 		await bills.load()

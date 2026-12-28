@@ -35,7 +35,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 ## Toggles and segmented controls
 
 - `.veritasToggle()` on a `Toggle` with `.switch` or `.checkbox` sets `.tint(accent.fill)` so the white knob or check sits on the fill. Without it the toggle would read the root tint, which is ink.
-- `.segmentedChoice()` on a `Picker`: the system segmented control, two to five short options, labels hidden, sized to its content, the selected segment on `accent.fill`. More than five options, or long names: a menu button.
+- `.segmentedChoice()` on a `Picker`: the system segmented control, two to five short options, labels hidden, sized to its content (or, with `fills: true`, to the width it's given), the selected segment on `accent.fill`. More than five options, or long names: a menu button.
 - `ToolbarSegments` for a segmented choice in the toolbar (List | Calendar, Scheduled | Rules, Dashboard | Statements | Tax | Wrapped). The system draws a toolbar's selected segment in neutral glass whatever its tint, so this one draws its own: the selected segment a capsule on `accent.fill` with an `accent.on-fill` label, the others `text-primary`, on the toolbar item's glass. Each segment is its own button to VoiceOver and UI tests, marked selected when it is, so its frame is the drawn segment's. One keyboard stop; the arrow keys move the selection.
 - `.toggleStyle(.button)` in a toolbar (Done) takes `.tint(accent.fill)` too.
 
@@ -162,7 +162,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 
 Mark Paid…, Mark Received… and the interest row's Edit…. A `veritasPopover`, `size-popover` wide, anchored to the button: the date, then the amount, focused and selected. Return confirms.
 
-- **The third field** is a full-width `.segmentedChoice()` under the amount, labeled with what's left over. It exists only while the amount is short of a bill's or paycheck's date, and opens with `settle`. Interest never shows it.
+- **The third field** is a full-width `.segmentedChoice(fills: true)` under the amount, labeled with what's left over. It exists only while the amount is short of a bill's or paycheck's date, and opens with `settle`. Interest never shows it.
 - One caption at most, under the amount.
 - A divided bill, by lines or by a loan, uses the medium takeover instead (`layouts.md` §13), since it has more than three fields.
 - It opens below its button (`arrowEdge: .bottom`), and the system moves it when there isn't room. The mockup flips it above to stay inside its window, which a real popover doesn't have to.
@@ -173,11 +173,12 @@ One line of a split, in the transaction sheet and the bill editor.
 
 ```
 │ [ Phone                        ⌃ ]              [    60.00 ]  ⋯ │
-│ [ → Grad loan  ⌃ ] [ Loan principal ⌃ ]  the rest     300.00  ⋯ │
+│ [ → Grad loan                  ⌃ ]           the rest 300.00  ⋯ │
+│ [ Loan principal               ⌃ ]                              │
 ```
 
-- The first pop-up lists envelopes, then accounts. Choosing an account outside the budget adds the envelope pop-up beside it, and the two share the width.
-- The amount column is 156 wide. "the rest" and its figure take the field's place on the one line that is the remainder, with the digits lined up with the fields above.
+- The first pop-up lists envelopes, then accounts. Choosing an account outside the budget adds the envelope pop-up on a second line of the same row, `space-2` below and just as wide, so neither name is cut short. Notes go under both.
+- The amount column is 156 wide. "the rest" and its figure take the field's place on the one line that is the remainder, side by side against the trailing edge, with the digits lined up with the fields. With no figure yet, "the rest" stands alone there.
 - ⋯ has Make This the Rest and Remove Line. In the transaction sheet it has only Remove Line, because those amounts are all known.
 - An amount is in the parent's direction. A typed minus reverses the line.
 - VoiceOver: one group, "Grad loan, Loan principal, the rest, 300 dollars", with the ⋯ items as actions.

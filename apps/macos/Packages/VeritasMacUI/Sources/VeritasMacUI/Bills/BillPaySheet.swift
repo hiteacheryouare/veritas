@@ -11,10 +11,6 @@ struct BillPaySheet: View {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(\.dismissTakeover) private var dismiss
 
-	init(card: BillCard, model: BillsModel) {
-		self.init(pay: BillPayModel(card: card, model: model), model: model)
-	}
-
 	init(pay: BillPayModel, model: BillsModel) {
 		_pay = State(initialValue: pay)
 		self.model = model
@@ -56,7 +52,7 @@ struct BillPaySheet: View {
 				.disabled(!(pay.canSave || pay.isRefused) || isPaying)
 				.accessibilityIdentifier("\(id).confirm")
 		}
-		.task(id: pay.key) { await pay.refresh() }
+		.task(id: pay.key) { await pay.follow() }
 		.tracksUnsavedEdits([pay.date, pay.amount.text, pay.hasOwnLines, pay.budgetsPrincipal])
 		.onDisappear { model.payingEnded(card) }
 		.containerIdentifier("sheet.billPay")
@@ -97,12 +93,14 @@ struct BillPaySheet: View {
 			GroupedRows {
 				if section.loanAccountID != nil, pay.showsShares {
 					LabeledRow(BillWords.itsShare) {
-						if let share = section.share {
-							amount(share, id: "\(id).share.\(section.id)")
-						} else {
-							figure(section.total, before: section.takesRest ? BillWords.theRest : nil)
+						HStack(spacing: Spacing.s3) {
+							if let share = section.share {
+								amount(share, id: "\(id).share.\(section.id)")
+							} else {
+								figure(section.total, before: section.takesRest ? BillWords.theRest : nil)
+							}
+							Color.clear.frame(width: Self.envelopeWidth, height: 0)
 						}
-						Color.clear.frame(width: Self.envelopeWidth, height: 0)
 					}
 					divider
 				}
@@ -138,7 +136,7 @@ struct BillPaySheet: View {
 			}
 			if section.loanAccountID != nil {
 				EnvelopeMenu(groups: envelopes, selection: Binding(get: { line.value.categoryId }, set: { pay.choose(envelope: $0, for: line) }), limit: Self.envelopeWidth, none: EnvelopeWords.choose)
-					.frame(width: Self.envelopeWidth, alignment: .leading)
+					.frame(width: Self.envelopeWidth, alignment: .trailing)
 					.accessibilityIdentifier("\(id).envelope.\(line.id)")
 			}
 		}
@@ -149,6 +147,7 @@ struct BillPaySheet: View {
 	}
 
 	private static let envelopeWidth: CGFloat = 176
+	private static let amountWidth: CGFloat = 120
 
 	private var statementLine: Int? { pay.lines.first { $0.value.part == .escrow }?.id }
 
@@ -175,7 +174,7 @@ struct BillPaySheet: View {
 		AmountTextField(field: field, takesFocus: focus) { exit in
 			if exit == .cancel { dismiss() }
 		}
-		.frame(width: 120)
+		.frame(width: Self.amountWidth)
 		.accessibilityIdentifier(id)
 	}
 
@@ -184,7 +183,8 @@ struct BillPaySheet: View {
 			if let word { quiet(word) }
 			Text(amount.map { model.format.amount(card.receives ? $0 : -$0) } ?? "")
 				.font(.figures(.body, weight: .semibold))
-				.frame(minWidth: 120, alignment: .trailing)
+				.padding(.trailing, Spacing.s2)
+				.frame(width: Self.amountWidth, alignment: .trailing)
 		}
 		.accessibilityElement(children: .combine)
 	}

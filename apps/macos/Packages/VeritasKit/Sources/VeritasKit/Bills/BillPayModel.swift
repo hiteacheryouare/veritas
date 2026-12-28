@@ -53,6 +53,8 @@ public final class BillPayModel {
 	public private(set) var hasOwnLines = false
 	private var shares: [String: AmountFieldModel] = [:]
 	private var total: Int64 = 0
+	/// What `preview` answers, with the lines it filled in.
+	@ObservationIgnored private var answered: [AnyHashable]?
 	/// Why the core wouldn't say what this pays, such as a date that has moved on.
 	private var refusal: (any Error)?
 	@ObservationIgnored private let model: BillsModel
@@ -125,10 +127,17 @@ public final class BillPayModel {
 		hasOwnLines = true
 	}
 
+	/// Asks again when anything differs from what the figures on screen already answer.
+	public func follow() async {
+		guard !isCurrent || answered != key else { return }
+		await refresh()
+	}
+
 	/// Reads what's typed and asks the core what it would do. A read a later one has overtaken changes nothing.
 	public func refresh() async {
 		isCurrent = false
 		refusal = nil
+		let asking = key
 		guard let typed = await amount.peek(), !Task.isCancelled else { return }
 		let signed = model.signed(abs(typed), for: card)
 		if hasOwnLines, signed != total, !(await rebalance(to: signed)) { return }
@@ -142,7 +151,9 @@ public final class BillPayModel {
 		if case .failure(let error)? = answer { refusal = error }
 		guard case .success(let shown)? = answer else { return }
 		preview = shown
+		let isUnchanged = key == asking
 		if !hasOwnLines { adopt(shown) }
+		answered = isUnchanged ? key : nil
 		isCurrent = !lines.contains { $0.field?.text.trimmingCharacters(in: .whitespaces).isEmpty == true }
 	}
 

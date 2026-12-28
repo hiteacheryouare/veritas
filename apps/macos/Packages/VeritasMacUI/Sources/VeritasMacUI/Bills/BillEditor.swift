@@ -101,13 +101,7 @@ struct BillEditor: View {
 				.help("Puts back the name and icon it had before the upgrade.")
 				.accessibilityIdentifier("billEditor.revertUpgrade")
 			}
-			if split.isSplit {
-				Button(BillWords.addSplitLine) { split.add() }
-					.buttonStyle(.secondary)
-					.disabled(model.isReadOnly)
-					.accessibilityIdentifier("billEditor.addLine")
-			}
-			if split.isSplit || editing.id.map(model.hasUpgrade) == true { Spacer() }
+			if editing.id.map(model.hasUpgrade) == true { Spacer() }
 			Button("Cancel", role: .cancel) { model.cancelEditing() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("billEditor.cancel")
@@ -379,12 +373,16 @@ struct BillEditor: View {
 
 	private var splitLines: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			Text(BillWords.split)
-				.font(.text(.heading, weight: .semibold))
-				.accessibilityAddTraits(.isHeader)
+			SectionHeader(BillWords.split) {
+				Button { split.add() } label: { Label(BillWords.addSplitLine, systemImage: "plus") }
+					.buttonStyle(.ghost)
+					.controlSize(.small)
+					.disabled(model.isReadOnly)
+					.accessibilityIdentifier("billEditor.addLine")
+			}
 			GroupedRows {
 				ForEach(split.lines) { line in
-					if line.id != split.lines.first?.id { Divider() }
+					if line.id != split.lines.first?.id { divider }
 					splitLine(line)
 				}
 			}
@@ -407,13 +405,12 @@ struct BillEditor: View {
 			Motion.perform(.settle) { remove(line) }
 		} amount: {
 			if isRest {
-				HStack(spacing: Spacing.s2) {
+				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 					Text(BillWords.theRest).foregroundStyle(.textSecondary)
-					Spacer(minLength: 0)
-					Text(rest).font(.figures(.body))
+					if !rest.isEmpty { Text(rest).font(.figures(.body)) }
 				}
 				.padding(.trailing, Spacing.s2)
-				.frame(width: Self.splitAmountWidth)
+				.frame(width: Self.splitAmountWidth, alignment: .trailing)
 			} else {
 				amountField(line.field, identifier: "billEditor.line.amount", width: Self.splitAmountWidth)
 			}

@@ -6,7 +6,7 @@ import VeritasKit
 /// One line of a split, in the transaction sheet and the bill editor (design/components.md).
 struct SplitLineRow<Amount: View, Notes: View>: View {
 	@Binding var target: SplitTarget
-	/// The envelope beside an account outside the budget.
+	/// The envelope under an account outside the budget.
 	@Binding var envelope: String?
 	let groups: [EnvelopeGroup]
 	let accounts: [PayeeDetail]
@@ -28,21 +28,17 @@ struct SplitLineRow<Amount: View, Notes: View>: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(spacing: Spacing.s3) {
-				if asksEnvelope {
-					HStack(spacing: Spacing.s2) {
-						destination(width: (Self.menuWidth - Spacing.s2) / 2)
-						EnvelopeMenu(groups: groups, selection: $envelope, limit: (Self.menuWidth - Spacing.s2) / 2, none: EnvelopeWords.choose)
-							.accessibilityIdentifier("\(identifier).envelope")
-					}
-				} else {
-					destination(width: hasNotes ? 180 : Self.menuWidth)
-					notes
-				}
+				destination(width: hasNotes && !asksEnvelope ? 180 : Self.menuWidth)
+				if !asksEnvelope { notes }
 				Spacer(minLength: 0)
 				amount
 				MoreMenu("More for \(name)", identifier: "\(identifier).more") { actions }
 			}
-			if asksEnvelope, hasNotes { notes }
+			if asksEnvelope {
+				EnvelopeMenu(groups: groups, selection: $envelope, limit: Self.menuWidth, none: EnvelopeWords.choose)
+					.accessibilityIdentifier("\(identifier).envelope")
+				if hasNotes { notes }
+			}
 		}
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s4)
