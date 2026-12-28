@@ -180,6 +180,7 @@ For every bill and paycheck. **Mark Paid and Mark Received pay by amount** (LN-5
   - **Never counted:** rows already linked before this rule, rows linked in Actual and imported with the budget, and opening or restoring a budget. They clear what they cleared. A row the person accepts an offer for (LN-5.8) is counted by that answer instead.
   - **What to expect.** A missed date nobody recorded now stays until it is paid or skipped, and the next payment counts toward it first.
   - **Known limit:** rows imported in separate files out of date order can count for less. A row dated before the window of the oldest date still waiting pays nothing.
+  - **Known limit:** Add Money pays the bill that reloads a card (wallet.md GC-3.5) unless there is a fee. With a fee it writes a split (GC-3.2), which the bill's rule doesn't match, so the bill stays due, as it does after a typed split.
 
   Rent exact 150000 due on the 1st, set to be entered by hand, January to March missed, today Mar 5, horizon Mar 31. Each row is dated as shown and linked by the bill.
 

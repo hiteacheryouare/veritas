@@ -3,7 +3,8 @@
 
 use veritas_domain::{
 	AccountId, AccountMeta, AccountMetaRow, Card, CardKind, CategoryId, CategoryKind, CategoryMeta,
-	CategoryMetaRow, Money, NewAccountKind, Row, ScheduleId, TransactionId,
+	CategoryMetaRow, Money, NewAccountKind, Payee, PayeeId, PayeeMapping, Row, ScheduleId,
+	TransactionId,
 };
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{
@@ -11,12 +12,13 @@ use veritas_rules::{
 	Rest,
 };
 use veritas_session::wallet::{
-	CardEnvelope, CardPayee, Load, LoadSource, PaidAnotherWay, Purchase, WalletCommand,
+	CardEnvelope, CardPayee, CountedReload, Load, LoadSource, NewCard, NewCardBody, PaidAnotherWay,
+	Purchase, WalletCommand,
 };
 use veritas_session::{bills, categories, rules, transactions};
 
-use crate::books::{Books, CHK, GIFT, card, cat, cents, day, draft, household, txn};
-use crate::gift_examples::{bank_file, dining_rule};
+use crate::books::{Books, CHK, GIFT, card, cat, cents, day, draft, household, look, txn};
+use crate::gift_examples::{bank_file, dining_rule, rule};
 use crate::rule::change_card;
 use veritas_providers::RowAction;
 use veritas_session::bill_offers::TowardBill;
@@ -309,8 +311,12 @@ fn part_of_a_reload_bill_loads_the_card_by_that_part() {
 
 /// A loan owing 100,000 whose payments split: 300 interest, the rest principal.
 fn with_loan(books: &mut Books) {
+	with_loan_owing(books, 100_000, 360);
+}
+
+fn with_loan_owing(books: &mut Books, owed: i64, rate_bps: u32) {
 	books.account("loan", NewAccountKind::Loan);
-	books.enter("loan", "owed", "2027-02-01", -100_000, None);
+	books.enter("loan", "owed", "2027-01-01", -owed, None);
 	books.write(|data| {
 		let loan = AccountId::new("loan");
 		let principal = CategoryMeta {
@@ -323,7 +329,7 @@ fn with_loan(books: &mut Books) {
 				account: loan.clone(),
 				meta: AccountMeta {
 					label: Some("personal_loan".to_owned()),
-					loan_rate_bps: Some(360),
+					loan_rate_bps: Some(rate_bps.into()),
 					..data.account_meta.get(&loan).cloned().unwrap_or_default()
 				},
 			}),
@@ -714,30 +720,47 @@ fn a_loan_payment_recorded_as_a_purchase_is_divided_too() {
 	}
 }
 
+fn reload_bill(books: &mut Books, from: &AccountId) {
+	let reload = Bill {
+		payee: Some(books.to("g")),
+		category: None,
+		..club(from, 2_000, repeating("2027-03-10", Frequency::Monthly))
+	};
+	books.bill("reload", "2027-03-01", reload, &[]);
+}
+
+fn bought(from: &AccountId, fee: Option<i64>) -> LoadSource {
+	LoadSource::Bought {
+		paid_from: from.clone(),
+		fee: fee.map(|fee| (cents(fee), cat("bank-fees"))),
+		budget_from: None,
+	}
+}
+
+fn add_money(books: &Books, source: LoadSource) -> WalletCommand {
+	WalletCommand::AddMoney {
+		card: card("g"),
+		row: txn("load"),
+		load: books.load(2_000, "2027-03-10", source),
+	}
+}
+
+/// With a fee the row is a split, which the bill's rule doesn't match, typed
+/// or not.
 #[test]
 fn money_added_to_a_card_pays_the_bill_that_reloads_it() {
-	for from in [CHK, "h"] {
+	for (from, fee, next) in [
+		(CHK, None, "2027-04-10"),
+		("h", None, "2027-04-10"),
+		(CHK, Some(150), "2027-03-10"),
+	] {
 		let mut books = with_card(CardKind::Gift, GIFT);
 		books.gift("h", 5_000, "2027-03-01");
 		let account = books.acct(from);
-		let reload = Bill {
-			payee: Some(books.to("g")),
-			category: None,
-			..club(&account, 2_000, repeating("2027-03-10", Frequency::Monthly))
-		};
-		books.bill("reload", "2027-03-01", reload, &[]);
-		let source = LoadSource::Bought {
-			paid_from: account,
-			fee: None,
-			budget_from: None,
-		};
-		let load = books.load(2_000, "2027-03-10", source);
+		reload_bill(&mut books, &account);
 		let before = books.data().clone();
-		books.run(WalletCommand::AddMoney {
-			card: card("g"),
-			row: txn("load"),
-			load,
-		});
+		let command = add_money(&books, bought(&account, fee));
+		books.run(command);
 		assert_eq!(books.balance("g"), 7_000);
 		assert_eq!(
 			books.available(MARCH, GIFT),
@@ -745,11 +768,258 @@ fn money_added_to_a_card_pays_the_bill_that_reloads_it() {
 		);
 		assert_eq!(
 			books.next_due("reload").unwrap().0,
-			"2027-04-10",
-			"from {from}"
+			next,
+			"from {from}, fee {fee:?}"
 		);
 		books.check_undo(&before);
 	}
+}
+
+#[test]
+fn income_added_to_a_card_pays_the_paycheck_it_matches() {
+	let mut books = with_card(CardKind::Gift, GIFT);
+	let paycheck = Bill {
+		category: Some(cat("pay")),
+		..club(
+			&books.acct("g"),
+			-2_000,
+			repeating("2027-03-10", Frequency::Monthly),
+		)
+	};
+	books.bill("paycheck", "2027-03-01", paycheck, &[]);
+	assert_eq!(books.next_due("paycheck").unwrap().0, "2027-03-10");
+	let before = books.data().clone();
+	let source = LoadSource::Income {
+		category: cat("presents"),
+	};
+	let command = add_money(&books, source);
+	books.run(command);
+	assert_eq!(books.next_due("paycheck").unwrap().0, "2027-04-10");
+	assert_eq!(books.row("load").category, Some(cat("presents")));
+	assert_eq!(books.balance("g"), 7_000);
+	assert_eq!(books.available(MARCH, GIFT), 7_000);
+	books.check_undo(&before);
+}
+
+/// A rule that deletes what it matches would leave nothing to save.
+#[test]
+fn a_row_a_rule_would_delete_is_refused_and_nothing_is_written() {
+	let mut books = with_card(CardKind::Gift, GIFT);
+	books.run(WalletCommand::AddCard(NewCard {
+		id: card("ferry"),
+		name: "Ferry".to_owned(),
+		look: look(),
+		expiry: None,
+		body: NewCardBody::Counted {
+			envelope: CardEnvelope::Existing(cat("transit")),
+		},
+	}));
+	rule(
+		&mut books,
+		"deletes",
+		r#"[{"op":"is","field":"cleared","value":false,"type":"boolean"}]"#,
+		r#"[{"op":"delete-transaction","field":null,"value":null}]"#,
+	);
+	let chk = books.acct(CHK);
+	let income = LoadSource::Income {
+		category: cat("presents"),
+	};
+	let commands = [
+		add_money(&books, bought(&chk, None)),
+		add_money(&books, bought(&chk, Some(150))),
+		add_money(&books, income),
+		WalletCommand::RecordPurchase {
+			card: card("g"),
+			purchase: Purchase {
+				id: txn("lunch"),
+				amount: cents(600),
+				date: day("2027-03-10"),
+				payee: None,
+				category: Some(cat("dining")),
+				notes: None,
+				rest: None,
+			},
+		},
+		WalletCommand::Reload {
+			card: card("ferry"),
+			reload: CountedReload {
+				id: txn("reload"),
+				amount: cents(600),
+				date: day("2027-03-10"),
+				paid_from: chk.clone(),
+				category: None,
+				payee: None,
+				notes: None,
+			},
+		},
+		WalletCommand::AddCard(NewCard {
+			id: card("new"),
+			name: "New".to_owned(),
+			look: look(),
+			expiry: None,
+			body: NewCardBody::StoredValue {
+				kind: CardKind::Gift,
+				load: Some(books.load(2_000, "2027-03-10", bought(&chk, None))),
+				envelope: CardEnvelope::Existing(cat(GIFT)),
+				follows_purchases: true,
+			},
+		}),
+	];
+	let before = books.data().clone();
+	for command in commands {
+		let refused = books.try_run(command.clone()).unwrap_err().to_string();
+		assert!(refused.contains("rules deletes"), "{command:?}: {refused}");
+		assert!(*books.data() == before, "{command:?}");
+	}
+	let kept = LoadSource::Rewards { category: None };
+	let command = add_money(&books, kept);
+	books.run(command);
+	assert_eq!(books.balance("g"), 7_000, "a source that runs no rules");
+}
+
+/// The preview tells what reaches the card from what is filed elsewhere.
+#[test]
+fn a_preview_says_which_part_of_a_load_a_rule_keeps_off_the_card() {
+	let mut books = with_card(CardKind::Gift, GIFT);
+	let chk = books.acct(CHK);
+	books.write(|_| {
+		let id = PayeeId::new("shop");
+		Ok(vec![
+			Row::Payee(Payee {
+				id: id.clone(),
+				name: "Shop".to_owned(),
+				transfer_account: None,
+				favorite: false,
+				learn_categories: true,
+				tombstone: false,
+			}),
+			Row::PayeeMapping(PayeeMapping {
+				from: id.clone(),
+				to: id,
+			}),
+		])
+	});
+	let lines = |second: &str| {
+		format!(
+			r#"[
+				{{"op":"set-split-amount","value":-500,"options":{{"splitIndex":1,"method":"fixed-amount"}}}},
+				{{"op":"set","field":"payee","value":"shop","type":"id","options":{{"splitIndex":1}}}},
+				{{"op":"set","field":"category","value":"dining","type":"id","options":{{"splitIndex":1}}}},
+				{{"op":"set-split-amount","value":null,"options":{{"splitIndex":2,"method":"remainder"}}}},
+				{{"op":"set","field":"payee","value":"{second}","type":"id","options":{{"splitIndex":2}}}}
+			]"#
+		)
+	};
+	let to_g = books.to("g").to_string();
+	let on_checking = r#"[{"op":"is","field":"account","value":"chk","type":"id"}]"#;
+	let written = |books: &mut Books| {
+		let command = add_money(books, bought(&chk, None));
+		let today = books.session.today();
+		let preview = books.session.card_preview(&command, today).unwrap();
+		let mut rows: Vec<_> = preview
+			.written
+			.into_iter()
+			.map(|row| {
+				let filed: Vec<String> = row
+					.filed
+					.iter()
+					.map(|id| id.as_ref().map_or("none".to_owned(), ToString::to_string))
+					.collect();
+				let moved: Vec<String> = row
+					.moved_to
+					.iter()
+					.map(|(account, amount)| {
+						let account = if *account == chk { CHK } else { "g" };
+						format!("{} to {account}", amount.minor())
+					})
+					.collect();
+				let filed = format!("{} in [{}]", row.filed_amount.minor(), filed.join(", "));
+				(row.amount.minor(), format!("{filed}, {}", moved.join(", ")))
+			})
+			.collect();
+		rows.sort();
+		rows
+	};
+	let row = |amount: i64, filed: &str| (amount, filed.to_owned());
+	assert_eq!(
+		written(&mut books),
+		[
+			row(-2_000, "0 in [], 2000 to g"),
+			row(2_000, "0 in [], -2000 to chk")
+		]
+	);
+	rule(&mut books, "splits", on_checking, &lines(&to_g));
+	assert_eq!(
+		written(&mut books),
+		[
+			row(-2_000, "-500 in [dining], 1500 to g"),
+			row(1_500, "0 in [], -1500 to chk")
+		]
+	);
+	rule(&mut books, "splits", on_checking, &lines("shop"));
+	assert_eq!(
+		written(&mut books),
+		[row(-2_000, "-2000 in [dining, none], ")]
+	);
+}
+
+/// GC-X49, with the loan's figures that give its interest.
+#[test]
+fn gc_x49_a_loan_payment_split_after_it_is_written() {
+	let mut books = household(TODAY);
+	books.gift("j", 14_000, "2027-01-02");
+	with_loan_owing(&mut books, 590_846, 600);
+	let bill = Bill {
+		payee: Some(books.to("loan")),
+		category: Some(cat("taxes")),
+		..club(
+			&books.acct("j"),
+			4_000,
+			repeating("2027-01-10", Frequency::Monthly),
+		)
+	};
+	books.bill("loan", "2027-01-01", bill, &[]);
+	let mut request = books.request("loan", 4_000, "2027-01-10", ThatsAll);
+	let id = ScheduleId::new("loan");
+	let mut lines = bills::preview_pay(books.data(), &id, &request, day(TODAY))
+		.unwrap()
+		.lines;
+	for line in lines.iter_mut().filter(|line| line.part.is_some()) {
+		line.category = Some(cat("bank-fees"));
+	}
+	request.lines = Some(lines);
+	books.write(move |data| bills::pay_bill(data, &id, &request, false, day(TODAY), 1_000.0));
+	assert_eq!(books.balance("loan"), -589_800);
+	assert_eq!(
+		(books.balance("j"), books.available("2027-02", GIFT)),
+		(10_000, 10_000)
+	);
+	assert_eq!(books.next_due("loan").unwrap().0, "2027-02-10");
+
+	let was = [GIFT, "taxes", "bank-fees"].map(|id| books.available("2027-02", id));
+	let before = books.data().clone();
+	let mut typed = draft(&books.acct("j"), "2027-02-10", -4_000, Some("taxes"));
+	typed.id = Some(txn("typed"));
+	typed.payee = Some(books.to("loan"));
+	books.save(typed);
+	assert_eq!(
+		lines_of(&books, "typed"),
+		[
+			line_of("bank-fees", -2_949, Some(-2_949)),
+			line_of("taxes", -1_051, Some(-1_051))
+		]
+	);
+	assert_eq!(books.recorded("typed"), None);
+	assert_eq!(
+		(books.balance("j"), books.available("2027-02", GIFT)),
+		(6_000, 6_000)
+	);
+	assert_eq!(books.next_due("loan").unwrap().0, "2027-03-10");
+	books.check_undo(&before);
+	books.delete("typed");
+	let envelopes = [GIFT, "taxes", "bank-fees"];
+	assert_eq!(envelopes.map(|id| books.available("2027-02", id)), was);
+	assert_eq!(books.balance("j"), 10_000);
 }
 
 /// GC-2.8 moves what is left on the card, and no record. A later change to the

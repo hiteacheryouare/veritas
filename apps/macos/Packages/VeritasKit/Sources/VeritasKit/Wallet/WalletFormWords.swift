@@ -275,6 +275,13 @@ public enum WalletFormWords {
 	public static func boughtSummary(_ amount: String, from account: String, card: String, fee: (amount: String, envelope: String)?, moved: [Move], month: String?) -> String {
 		saving(["moves \(amount) from \(account) to \(card)", fee.map { "records the \($0.amount) fee in \($0.envelope)" }], moved, month: month)
 	}
+	/// A rule split the payment, so `onCard` of it reaches the card, or none does.
+	public static func partlyBoughtSummary(
+		_ amount: String, from account: String, card: String, onCard: String?, rest: String, envelopes: [String?], moved: [Move], month: String?
+	) -> String {
+		guard let onCard else { return saving(["records \(amount) from \(account) \(filed(envelopes)), and none of it goes on \(card)"], moved, month: month) }
+		return saving(["moves \(amount) from \(account), puts \(onCard) of it on \(card) and records the other \(rest) \(filed(envelopes))"], moved, month: month)
+	}
 	public static func toBudgetBelowZero(_ amount: String, month: String?) -> String {
 		guard let month else { return "That leaves To Budget at \(amount)." }
 		return "That leaves To Budget at \(amount) in \(month)."

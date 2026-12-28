@@ -737,7 +737,7 @@ impl<B: Backend> Session<B> {
 		} = planned(command, data, &mut self.sheet, today, true)?;
 		let mut after = worked_on.unwrap_or_else(|| data.clone());
 		crate::writes::apply(&mut after, &rows);
-		let written = wallet::written_rows(data, &after, &rows);
+		let written = wallet::written_rows(data, &after, &rows)?;
 		let changed = ChangeSet {
 			entities: rows
 				.into_iter()

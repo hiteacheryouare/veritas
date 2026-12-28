@@ -91,6 +91,12 @@ pub struct WrittenRow {
 	/// The envelopes it lands in, each once, with `None` for a part that has
 	/// none. A split has one or more, any other row exactly one.
 	pub envelopes: Vec<Option<CategoryId>>,
+	/// The same without the parts that move to another account and have no envelope.
+	pub filed: Vec<Option<CategoryId>>,
+	/// What those envelopes take, with the row's sign.
+	pub filed_amount: Money,
+	/// What the other parts put on each account, below 0 when it comes from there.
+	pub moved_to: Vec<(AccountId, Money)>,
 }
 
 /// The new rows among `rows`, read from `after`, which has them applied.
@@ -98,7 +104,7 @@ pub(crate) fn written_rows(
 	before: &BudgetData,
 	after: &BudgetData,
 	rows: &[Row],
-) -> Vec<WrittenRow> {
+) -> Result<Vec<WrittenRow>, CoreError> {
 	let new: BTreeSet<&TransactionId> = rows
 		.iter()
 		.filter_map(|row| match row {
@@ -121,18 +127,36 @@ pub(crate) fn written_rows(
 				)
 				.collect();
 			lines.sort_by(|a, b| b.sort_order.total_cmp(&a.sort_order));
-			let mut envelopes = Vec::new();
+			let (mut envelopes, mut filed) = (Vec::new(), Vec::new());
+			let mut filed_amount = Money::ZERO;
+			let mut moved_to = BTreeMap::new();
 			for line in if lines.is_empty() { vec![row] } else { lines } {
 				if !envelopes.contains(&line.category) {
 					envelopes.push(line.category.clone());
 				}
+				let other = line
+					.transfer
+					.as_ref()
+					.and_then(|id| after.transactions.get(id));
+				if let (Some(other), None) = (other, &line.category) {
+					let sum = moved_to.entry(other.account.clone()).or_insert(Money::ZERO);
+					*sum = sum.checked_sub(line.amount)?;
+					continue;
+				}
+				filed_amount = filed_amount.checked_add(line.amount)?;
+				if !filed.contains(&line.category) {
+					filed.push(line.category.clone());
+				}
 			}
-			WrittenRow {
+			Ok(WrittenRow {
 				transaction: row.id.clone(),
 				account: row.account.clone(),
 				amount: row.amount,
 				envelopes,
-			}
+				filed,
+				filed_amount,
+				moved_to: moved_to.into_iter().collect(),
+			})
 		})
 		.collect()
 }

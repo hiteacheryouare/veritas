@@ -733,9 +733,8 @@ struct BillEditor: View {
 			if paysLoan { saving.draft.categoryId = principal.categoryID }
 			saving.draft.amount = BillAmount(kind: amountKind, low: lowAmount, high: highAmount)
 			if let choices = await model.filingChoices(for: saving) { saving.filingChoices = choices }
-			model.editing = saving
 			let before = saving.id.flatMap(model.bill)
-			if await model.save(principal: paysLoan ? principal : nil), let before, before.filing.page != saving.filing.page {
+			if await model.save(saving, principal: paysLoan ? principal : nil), let before, before.filing.page != saving.filing.page {
 				toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), in: model.workspace)
 			}
 		}

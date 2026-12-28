@@ -5,6 +5,8 @@ import VeritasCore
 /// A bill open in the editor. Amounts are kept as magnitudes while editing;
 /// `isIncome` gives them their sign when saved (R-BILL-5).
 public struct BillEditing: Hashable, Sendable {
+	/// Tells this editor from the next one, also when both are new or for the same bill.
+	let opening = UUID()
 	/// Nil for a new bill.
 	public let id: String?
 	public var draft: BillDraft
@@ -402,10 +404,13 @@ public final class BillsModel {
 		editing = nil
 	}
 
+	/// Saves `edited`, or the open editor's bill. Another editor opened meanwhile stays open.
 	/// `principal` is the answer in Principal, for a bill that pays a loan.
 	@discardableResult
-	public func save(principal: TransferPurposeModel? = nil) async -> Bool {
-		guard let editing else { return false }
+	public func save(_ edited: BillEditing? = nil, principal: TransferPurposeModel? = nil) async -> Bool {
+		guard let editing = edited ?? editing else { return false }
+		let isOpen = { self.editing?.opening == editing.opening }
+		if isOpen() { self.editing = editing }
 		let command: Command = if let envelope = principal?.envelopeChange {
 			.saveBillWithEnvelope(envelope: envelope, billId: editing.id, bill: editing.signedDraft)
 		} else if let id = editing.id {
@@ -413,10 +418,10 @@ public final class BillsModel {
 		} else {
 			.createBill(billId: nil, bill: editing.signedDraft)
 		}
-		self.editing?.problem = nil
-		let saved = await workspace.perform(command) { self.editing?.problem = $0 }
+		if isOpen() { self.editing?.problem = nil }
+		let saved = await workspace.perform(command) { if isOpen() { self.editing?.problem = $0 } }
 		if saved {
-			self.editing = nil
+			if isOpen() { self.editing = nil }
 			await load()
 		}
 		return saved

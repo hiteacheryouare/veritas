@@ -39,6 +39,48 @@ struct RealCoreBillToolsTests {
 		return pay
 	}
 
+	/// Cancel while one bill saves, then open another. The first save, or its refusal, leaves the second editor alone.
+	@Test(arguments: [true, false]) func aSaveThatEndsLateLeavesTheNextEditorOpen(_ isSaved: Bool) async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let (cabin, boat) = (try await bill(model, "Cabin", 150_000), try await bill(model, "Boat", 20_000))
+			await model.edit(boat)
+			var next = try #require(model.editing)
+			next.draft.name = "Boat slip"
+			await model.edit(cabin)
+			model.editing?.draft.amount = .exact(amount: 160_000)
+			if !isSaved { model.editing?.draft.accountId = "gone" }
+			let saving = Task { await model.save() }
+			await Task.yield()
+			model.cancelEditing()
+			#expect(model.bill(cabin.id)?.scheduledAmount == -150_000, "the first is still saving")
+			model.editing = next
+			#expect(await saving.value == isSaved)
+			#expect(model.editing?.id == boat.id && model.editing?.draft.name == "Boat slip" && model.editing?.problem == nil)
+			#expect(model.bill(cabin.id)?.scheduledAmount == (isSaved ? -160_000 : -150_000))
+			try #require(await model.save())
+			#expect(model.editing == nil && model.bill(boat.id)?.name == "Boat slip")
+		}
+	}
+
+	/// The editor hands over what it holds, so a save pressed before Cancel doesn't open it again.
+	@Test func savingAnEditorThatHasClosedDoesntOpenItAgain() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let cabin = try await bill(model, "Cabin", 150_000)
+			await model.edit(cabin)
+			var held = try #require(model.editing)
+			held.draft.accountId = "gone"
+			model.cancelEditing()
+			#expect(await !model.save(held))
+			#expect(model.editing == nil)
+			held.draft.accountId = F.checking
+			held.draft.amount = .exact(amount: 160_000)
+			#expect(await model.save(held))
+			#expect(model.editing == nil && model.bill(cabin.id)?.scheduledAmount == -160_000)
+		}
+	}
+
 	@Test func aShortPaymentLeavesTheRestDueAndTheNextOneOpensOnIt() async throws {
 		try await RealBudget.with { budget in
 			let model = await bills(budget)

@@ -395,7 +395,7 @@ fn gc_x18_never_more_than_the_card_holds() {
 }
 
 /// A rule that files every row in Dining, as Actual stores it.
-fn rule(books: &mut Books, id: &str, conditions: &str, actions: &str) {
+pub fn rule(books: &mut Books, id: &str, conditions: &str, actions: &str) {
 	books.write(|_| {
 		Ok(vec![Row::Rule(veritas_domain::Rule {
 			id: RuleId::new(id),

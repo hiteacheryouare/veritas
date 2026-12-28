@@ -238,13 +238,26 @@ pub(crate) fn load_rows(
 	let with_payee = applied(data, &rows);
 	let book = RuleBook::new(&with_payee);
 	let planned = match load.source {
-		// A bill that reloads the card is linked by its rule, as when the
-		// transfer is typed (loans.md LN-5.10).
-		LoadSource::Bought { .. } => transactions::add(&with_payee, &draft, &book, now_ms)?,
+		// The bill or paycheck it matches is linked by its rule, as when the
+		// row is typed (loans.md LN-5.10).
+		LoadSource::Bought { .. } | LoadSource::Income { .. } => {
+			transactions::add(&with_payee, &draft, &book, now_ms)?
+		}
 		_ => transactions::insert(&with_payee, &draft, Some(&book), now_ms)?,
 	};
 	rows.extend(planned.rows);
+	check_kept(&rows)?;
 	Ok(rows)
+}
+
+/// A rule can delete what it matches, and then nothing would be written.
+fn check_kept(rows: &[Row]) -> Result<(), CoreError> {
+	let kept = |row: &Row| matches!(row, Row::Transaction(row) if !row.tombstone);
+	if rows.iter().any(kept) {
+		Ok(())
+	} else {
+		Err(invalid(words::RULE_DELETES_IT))
+	}
 }
 
 /// The place a load from the person's own money is budgeted, when it can be
@@ -351,6 +364,7 @@ pub(crate) fn purchase(
 		}
 		rows.extend(planned.rows);
 	}
+	check_kept(&rows)?;
 	let learned = transactions::learn_categories(data, &rows, &saved, today)?;
 	rows.extend(learned);
 	Ok(rows)
@@ -460,6 +474,7 @@ pub(crate) fn counted_reload(
 	};
 	let planned = transactions::add(&with_payee, &draft, &RuleBook::new(&with_payee), now_ms)?;
 	rows.extend(planned.rows);
+	check_kept(&rows)?;
 	let learned = transactions::learn_categories(data, &rows, &[planned.id], today)?;
 	rows.extend(learned);
 	Ok(rows)
