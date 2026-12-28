@@ -383,9 +383,9 @@ impl Forecaster<'_> {
 		let mut coming = ComingPayments::new(self.budget, linked, today, through);
 		for flow in &result.flows {
 			let Some(bill) = &flow.schedule else { continue };
-			coming.moved(bill, &flow.account, flow.date, flow.amount);
+			coming.moved(bill, &flow.account, flow.date, flow.amount)?;
 			if let FlowKind::Transfer { counterpart } = &flow.kind {
-				coming.moved(bill, counterpart, flow.date, flow.amount.checked_neg()?);
+				coming.moved(bill, counterpart, flow.date, flow.amount.checked_neg()?)?;
 			}
 		}
 		let mut dues = Vec::new();

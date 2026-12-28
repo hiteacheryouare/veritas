@@ -1300,7 +1300,8 @@ impl Planner<'_, '_> {
 			let row = &post.transaction;
 			let moves = crate::split::moves(self.budget, row, &post.lines);
 			self.loans
-				.posted(&post.schedule, &dates, row.date, &post.lines, moves);
+				.posted(&post.schedule, &dates, row.date, &post.lines, moves)
+				.map_err(Stop::Failed)?;
 		}
 		planned
 	}

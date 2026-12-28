@@ -74,6 +74,9 @@ pub enum BillWait {
 	Amount { last: i64 },
 	/// More than one transaction in the loan's account could be this payment.
 	OtherSide,
+	/// v87. A payment on `date` already has interest, which may be for the
+	/// same days.
+	LaterPayment { date: String },
 }
 
 impl From<Wait> for BillWait {
@@ -85,6 +88,9 @@ impl From<Wait> for BillWait {
 			Wait::Envelope => BillWait::Envelope,
 			Wait::Amount { last, .. } => BillWait::Amount { last: last.minor() },
 			Wait::OtherSide => BillWait::OtherSide,
+			Wait::LaterPayment(date) => BillWait::LaterPayment {
+				date: date.to_string(),
+			},
 		}
 	}
 }

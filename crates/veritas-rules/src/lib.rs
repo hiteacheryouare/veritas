@@ -7,6 +7,7 @@ mod choices;
 mod condition;
 mod existing;
 mod in_actual;
+mod interest;
 mod js;
 mod jsontext;
 mod jsregex;
