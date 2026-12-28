@@ -11,9 +11,9 @@ Definitions are CLS-6. Restated as the Net Profit report layout. The line names 
 | Income | `income_total` |
 | Expenses | `expense_total` (interest, fees and escrow are included) |
 | **Net Profit** | `income_total - expense_total` |
-| Debt paydown (principal) | `debt_paydown` |
+| Debt paydown | `debt_paydown` |
 | Savings | `savings_total` |
-| **Net cash flow** | `net_profit - debt_paydown - savings_total` |
+| **Net cash flow** | `net_profit + noncash_interest - debt_paydown - savings_total` (CLS-6) |
 | Unreviewed transfers (only shown when non-zero, shown below Net cash flow, never inside it) | `unreviewed_total` (CLS-6), positive = money out |
 
 Rules:
@@ -23,6 +23,7 @@ Rules:
 - **ST-1.3** Hidden and archived categories are included and labeled (R-REP-3).
 - **ST-1.4** "Net cash flow" is the net change of the on-budget accounts from operations: see ST-6 for the proof that it equals the change in on-budget balances.
 - **ST-1.5** Net cash flow has one definition everywhere (CLS-6). `unreviewed_total` is shown directly under it. ST-6 subtracts it in a separately named subtotal.
+- **ST-1.7 Interest added to a loan** (CLS-4 row 11a) is in Expenses and Net Profit although no money moved. Inside Expenses it is its own line, "Interest added to loans", with no envelope. Neither this screen nor any statement carries a footnote or asterisk about interest, neither for estimates nor for interest earned off budget (interest.md INT-10.9). A booked estimate counts like any row. Waiting interest and unpaid interest are in no figure.
 - **ST-1.6** Every number drills down to its rows, listing primary legs only, sorted by date then id.
 
 ## ST-2 Net worth
@@ -56,13 +57,15 @@ Checks that must hold on every fixture and in every test (each one failing is a 
 3. Equity statement closing equity = balance sheet net worth at the period end (ST-4).
 4. Cash flow statement closing balance = sum of on-budget balances at the period end (ST-6).
 
+**One fact under a loan (interest.md INT-10.2).** A balance sheet carries, under a loan whose principal alone would mislead on date D, about how much interest is unpaid on D: a tracked loan with no payment for more than 45 days, or a `monthly` one with two or more months unpaid, and not inside a span. The core writes the line. It is in no total, and it prints in the PDF.
+
 ### ST-3.1 Statement packet
 
 A PDF can carry the user's own pages between the cover and the back page: a preface, notes under each statement, custom Markdown pages and charts from the dashboard or the Sankey report. The layout and text are kept on the Mac per budget and statement year, never in the budget file. Notes are the user's own words and carry no figures from the core. They are keyed by the statement year (ST-3.2): every export in the same statement year prints the same notes, so a January to March export and a January to December export share them, and a single balance sheet keys by the statement year of its as-of date.
 
 - The footnote is on the back page only, once, word for word, whether or not the packet holds statements. A chart-only packet still ends on it, because its numbers are derived from the user's records.
 - The footnote's wording covers the statements. Prefaces, notes, custom pages and charts are the user's own and it does not vouch for them.
-- A balance sheet's per-account "Updated {date}" caption (valuations.md VAL-5.3) prints, because it is part of the account's line. The Net worth footnote of VAL-5.7 is screen-only and never prints, so a PDF gains no core-written note beyond the back-page footnote and the statements' own notices (ST-4, ST-10.1).
+- A balance sheet's per-account "Updated {date}" caption (valuations.md VAL-5.3) prints, because it is part of the account's line. The Net worth footnote of VAL-5.7 is screen-only and never prints, so a PDF gains no core-written note beyond the back-page footnote, the statements' own notices (ST-4, ST-10.1) and the loan's unpaid interest (ST-3).
 - The heading above a statement's notes is "Notes", and nothing longer: no "Notes to the financial statements", no "disclosures". Notes follow the statement's last line and its ST-4 notice, before the back page.
 - Chart pages carry the chart's own title and period. Amounts keep ST-10.4's true minus sign, never parentheses, which belong to the four statements.
 - A packet with no statement has the cover title "Financial statements" with the entity name, no period and no asterisk.
@@ -87,7 +90,7 @@ Every reconciling line is defined here. There are no others, and there is never 
 | E2 | Capitalized transfers | minus the sum of `amount` for rows of kind `expense` or `income` that are on<->off transfers (CLS-4 rows 8 and 9) | Money left the budget as an "expense" but is still owned as an off-budget asset. Net worth did not fall, so equity adds it back. A row with amount -50000 adds +50000 |
 | E3 | Starting balances | sum of `amount` for kind `starting_balance` (all accounts) | New accounts bring opening wealth |
 | E4 | Reconciliation adjustments | sum of `amount` for kind `adjustment`, source `reconciliation` | Unexplained cash difference found at reconcile |
-| E5 | Changes in asset value | sum of `amount` for kind `adjustment`, source `offbudget_revaluation`, including derived valuation rows (valuations.md VAL-3, VAL-4) | Asset value changes (house, brokerage). Non-cash |
+| E5 | Changes in asset value, interest earned off budget, entries in loan accounts | sum of `amount` for kind `adjustment`, source `offbudget_revaluation` or `offbudget_interest`, including derived valuation rows (valuations.md VAL-3, VAL-4). Shown as up to three lines, below | Non-cash changes and interest that stays outside the budget |
 | E6 | Unpaired transfer legs | sum of `amount` of rows flagged `unpaired` whose kind is `internal_transfer`, `debt_principal` or `savings_contribution` (all accounts, both rows of a one-way link) | One side of a transfer is missing, the link is not reciprocal, or the two amounts do not net to zero (edge case 4), so net worth moved with no matching partner. Zero on a clean file. A flagged problem, not a plug |
 | E7 | Transfers in transit | sum of `amount` of rows that belong to a paired transfer, dated inside the period, whose partner is dated outside the period (all accounts) | Actual does not sync transfer dates. A pair split across two periods moves net worth in the period of each leg. Zero over any range that contains both legs, and always zero when Veritas wrote both legs on the same date |
 
@@ -97,7 +100,17 @@ Why it closes: classify every row's effect on net worth (the sum of balances). A
 
 If the identity does not close, a row is misclassified or a row lacks a pair. The audit (R-REL-2) reports it. Veritas never adds a balancing line.
 
-Presentation: E5 is labeled "Changes in asset value" (valuations.md VAL-5.4). E2 is labeled "Off-budget assets acquired (expensed above)". E1 and E2 always show. Lines E3 to E7 are hidden when zero.
+**E5's three lines** (interest.md INT-10.5) always sum to E5, and each is hidden when zero.
+
+| Line | Rows |
+|---|---|
+| "Changes in asset value" | source `offbudget_revaluation`, in accounts that are not loans |
+| E5i "Interest earned off budget" | source `offbudget_interest` |
+| Entries in loan accounts (loans.md LN-13.1) | source `offbudget_revaluation` in a loan account: forgiveness, a settlement, a servicer's credit |
+
+Interest added to a loan is not here. It is an expense, so it is inside E1. Example: interest.md INT-10.6, January: opening -1200000, E1 324423, E5i 1832, closing **-873745**.
+
+Presentation: E5's first line is labeled "Changes in asset value" (valuations.md VAL-5.4). E2 is labeled "Off-budget assets acquired (expensed above)". E1 and E2 always show. Lines E3 to E7 are hidden when zero.
 
 **When the identity does not close.** If closing equity differs from opening equity plus E1 to E7 (`unexplained`, closing minus that sum, is not zero), the statement still shows the true closing equity, which is net worth (ST-3 check 3), and no line is added to the column. Below the statement, outside the column and in the problem tone (the tone ST-10.4 calls overspent, for this notice and nothing else on a statement), a notice reads "The lines above are {amount} short of closing equity." when `unexplained` is positive and "...over closing equity." when it is negative, with the amount's magnitude in the budget's currency format (CLS-12.3), followed by "Check the audit." The words may instead name the menu item Budget > Check Budget for Problems, but must not promise that it finds the cause: `unexplained` means a row was counted wrong, and the file audit (`veritas-actual/src/audit.rs`) does not recompute this identity. When the budget's number format hides fractions, or the currency has 0 places, the amount rounds **up** to the next whole major unit, never to nearest, as DEBT-2.2's shortfall does, so a gap shorter than one unit never reads as zero. Example, yen, made-up amounts: `unexplained` 49 (¥0.49) reads "The lines above are ¥1 short of closing equity.", not "¥0". The rounding is for display only. The notice is part of an exported PDF, in the same place. It is never given a line name, never called an adjustment and never hidden. Example, in cents: opening 100000, E1 5000 and closing 106000 give `unexplained` 1000, so the notice reads "The lines above are $10.00 short of closing equity." This is the rule above made visible: the statement reports the gap and never fills it.
 
@@ -141,9 +154,10 @@ February (chained): opening equity 1118300. E1 = 297500 (T11, T12). E2 to E5 = 0
 |---|---|---|
 | Opening | Budget accounts balance | sum of on-budget balances on the day before the period |
 | Operating | Net Profit | `net_profit` |
+| Operating | Interest added to loans, added back | `noncash_interest` (CLS-6), shown only when not zero |
 | Financing | Debt paydown | minus `debt_paydown` |
 | Saving and investing | Savings contributions | minus `savings_total` |
-| | **Net cash flow** | operating + financing + saving. Same as CLS-6 |
+| | **Net cash flow** | operating (both lines) + financing + saving. Same as CLS-6 |
 | Review | Unreviewed transfers | minus `unreviewed_total` (negative when money left the budget) |
 | | **Change in budget cash from operations** | net cash flow + unreviewed line |
 | Other | Transfers in transit between budget accounts | sum of `amount` of on-budget rows of a paired on<->on transfer, dated inside the period, whose partner is dated outside the period |
@@ -160,6 +174,8 @@ Why it closes: on-budget rows are exactly the primary legs (the mirror leg of an
 January example: opening on-budget balance = CHK 200000 + VISA 0 = 200000. Net Profit 234500. Debt paydown -32000. Savings -20000. Net cash flow **182500**, review 0, change in budget cash 182500. Starting balances on on-budget accounts 0. Reconciliation adjustments -1200 (T10). Closing = 200000 + 182500 - 1200 = 381300 = CHK 388800 + VISA -7500. Starting balance T7 and revaluation T9 are off-budget, so they are not in this statement.
 
 February example: opening 381300, net cash flow 297500, review 0, closing 678800 + 0 = 678800 (CHK 678800, VISA 0). The Visa payment does not appear anywhere: it is an on<->on pair.
+
+Added interest example (interest.md INT-10.6, January): opening 1500000, Net Profit 324423, interest added to loans 6926, debt paydown -32685, closing **1798664** = CHK 795000 + SAV 1003664. Interest earned off budget has no line here. Interest earned on budget is cash and is inside Net Profit.
 
 ## ST-7 Statement edge cases (tests)
 
@@ -191,10 +207,12 @@ February example: opening 381300, net cash flow 297500, review 0, closing 678800
 | Sources | "Refunds and withdrawals" (only if non-zero) | sum of the magnitudes of negative-net expense, savings and debt-principal categories (ST-8 rule 3) |
 | Sources | "Unreviewed transfers in" (only if non-zero) | `-unreviewed_total` if `unreviewed_total` is negative (net money into the budget) |
 | Sources | "Shortfall" (only if non-zero) | `max(0, total outflows - all other sources)` |
+| Sources | Added to loans, no cash (only if above zero) | `noncash_interest` |
 | Middle | "Income" | sum of all source nodes |
 | Outflows | One node per category group, children per category | net `expense` of positive-net categories |
 | Outflows | "Savings" | `savings_total` if positive |
 | Outflows | "Debt paydown" | `debt_paydown` if positive |
+| Outflows | Interest added to loans (only if above zero) | `noncash_interest`, so it cancels the source of the same size. These rows are in no category node |
 | Outflows | "Income reversals" (only if non-zero) | sum of the magnitudes of negative-net income categories (rule 3) |
 | Outflows | "Unreviewed transfers" (only if non-zero) | `unreviewed_total` if positive |
 | Outflows | "Unallocated" | the remainder, see below |
@@ -214,7 +232,7 @@ Flows are integer cents. Zero-value nodes and flows are omitted.
 
 ### Invariant (tests must assert all three)
 
-1. Sum of income-category source flows minus the "Income reversals" node = `income_total` for the range, exactly. With no reversals, the income-category sources sum to `income_total`.
+1. Sum of income-category source flows (the added-to-loans source is not one) minus the "Income reversals" node = `income_total` for the range, exactly. With no reversals, the income-category sources sum to `income_total`.
 2. The Income (middle) node equals the sum of all source nodes, and the sum of all outflow nodes equals the Income node.
 3. If "Shortfall" is 0, Unallocated = `net_cash_flow - unreviewed_total`. With no unreviewed transfers that is `net_cash_flow`. If "Shortfall" is greater than 0, Unallocated = 0 and Shortfall = `unreviewed_total - net_cash_flow`.
 
@@ -230,6 +248,7 @@ Flows are integer cents. Zero-value nodes and flows are omitted.
 | X-8 Income reversal | Paycheck +100000, income category "Interest" net -500 | `income_total` 99500. Sources: Paycheck 100000. Outflows: Income reversals 500, Unallocated 99500. Invariant 1: 100000 - 500 = 99500 |
 | X-9 Unreviewed inflow | Income 100000, Groceries 20000, uncategorized transfer BRK -> CHK +10000 | `unreviewed_total` -10000. Sources: Paycheck 100000, Unreviewed transfers in 10000. Income node 110000. Outflows: Groceries 20000, Unallocated 90000 = 80000 + 10000 |
 | X-10 Paycheck with splits | CLS-10 example C-16 | Sources: Paycheck 400000. Outflows: Taxes and deductions 115600 (by category group), Savings 50000, Unallocated 234400 = `net_cash_flow` |
+| X-12 Added loan interest | interest.md INT-10.6 January: income 403664, groceries 60000, interest paid 12315, interest added 6926, debt paydown 32685 | Sources: income 403664, added to loans 6926. Income node **410590**. Outflows: groceries 60000, interest paid 12315, interest added 6926, debt paydown 32685, Unallocated 298664 = `net_cash_flow` |
 | X-6 Empty range | No income, no spending | No nodes, no flows, no error |
 | X-11 Value updates | valuations.md VAL-15 Master. January: contribution of 20000 to BRK, BRK valued +30000. February: withdrawal of 40000, BRK valued -10000 | January: Sources Shortfall 20000, Income node 20000, Outflows Savings 20000, Unallocated 0 (invariant 3: 0 - (-20000) = 20000). February: Sources Refunds and withdrawals 40000, Income node 40000, Unallocated 40000 = `net_cash_flow`. The 30000 and -10000 appear nowhere |
 | X-7 Split row | Split parent -10000 with children Groceries -7000, Dining -3000 | Groceries 7000, Dining 3000 |
@@ -242,7 +261,7 @@ The sidebar's Cash, Credit, Investments & Other assets and Loans are Veritas's p
 
 - **ST-9.1 Liability for placement.** In order, first match wins:
   1. `veritas_account_meta.kind = Liability`: liability. `kind = Asset`: asset. An explicit kind is never overridden.
-  2. Kind unset and any of `loan_rate_bps`, `loan_payment`, `lender` is set: liability.
+  2. Kind unset and the account has loan details: liability. Loan details are a `loan_payment`, a `lender`, interest settings for a loan (interest.md INT-11), or a rate with no interest settings at all (one that came in with a file's loan details, INT-2.3). A savings account's rate is not one.
   3. Kind unset and the balance as of today is below zero: liability.
   4. Otherwise: asset.
 
@@ -265,7 +284,8 @@ Examples (made-up):
 | G-5 Overdrawn, pinned | on-budget, kind Asset, -1500 | Cash |
 | G-6 Brokerage | off-budget, kind unset, +900000 | Investments & Other assets |
 | G-7 Mortgage | off-budget, kind Liability, -25000000, lender set | Loans |
-| G-8 Car loan, on-budget | on-budget, kind unset, loan_rate_bps 600, +0 | Credit (loan fields) |
+| G-8 Car loan, on-budget | on-budget, kind unset, a 6% rate from a file's loan details and no interest settings, +0 | Credit (loan fields) |
+| G-11 Savings with a rate | off-budget, kind unset, savings interest settings and a 4.40% rate, +0 | Investments & Other assets (a savings rate is no loan detail) |
 | G-9 Closed card | closed, kind Liability, 0 | Credit, flagged closed |
 | G-10 Zero-balance new account | on-budget, kind unset, 0, no loan fields | Cash |
 
@@ -277,7 +297,7 @@ Examples (made-up):
 Approved by Ryan on 2026-11-13. Where a mockup and this file differ on wording, the mockup wins on copy and this file wins on numbers. Amounts follow CLS-12: every currency has one scale, so a stored integer is divided by 100 and shown at the currency's places, rounded at display only. A 0-place budget's report screens stay off until the oracle reproduces CLS-12.21 (CLS-12.22).
 
 - **ST-10.1 Line names, by screen.** ST-10.1 supersedes the wording of ST-1's table, including "Expenses (interest, fees, escrow included)" and "Savings contributions". Each screen has its own names:
-  - **Net Profit screen (ST-1):** Income, Expenses, Net Profit, Debt paydown, Savings, Net cash flow, then Unreviewed transfers (ST-10.2). No note on any line except Unreviewed transfers. The line for `savings_total` is "Savings" here.
+  - **Net Profit screen (ST-1):** Income, Expenses, Net Profit, Debt paydown, Savings, Net cash flow, then Unreviewed transfers (ST-10.2). No note on any line except Unreviewed transfers, and none about interest. The label is "Debt paydown" with no "(principal)", because a payment recorded as one transfer can hold interest (interest.md INT-4.7). The line for `savings_total` is "Savings" here.
   - **Cash flow statement (ST-6, ST-10.7):** its own lines. The `savings_total` line there stays "Savings contributions", and is negative, shown in parentheses as every negative on a statement is (ST-3).
   - **Net worth (ST-10.6), Sankey (ST-10.5), Spending by envelope and Income vs expense (ST-10.8):** the names in those items.
 - **ST-10.2 Unreviewed transfers.** A row below Net cash flow, shown only if any column is non-zero, and then in every column with `0.00` where a column is zero. It shows `unreviewed_total` (CLS-6) with a true minus sign when negative, in a neutral tone: positive means money left the budget, negative means money came in. Its note reads "These rows have no envelope. Positive means money left and negative means money came in. They aren't in Net cash flow." Example (X-9): Income 100000, Groceries 20000 and an uncategorized transfer from a brokerage into checking of +10000 give `unreviewed_total` -10000, which the row shows as `-100.00` in a 2-place budget, with the note above. The note says "no envelope" and not "Uncategorized" because these are transfers, not spending; "Uncategorized" is the label for spending rows with no envelope (Ryan, 2026-12-21).
@@ -291,7 +311,7 @@ Approved by Ryan on 2026-11-13. Where a mockup and this file differ on wording, 
 - **ST-10.5 Sankey labels.** Nodes are named exactly: Refunds and withdrawals; Unreviewed transfers in; Shortfall; Income; Savings; Debt paydown; Income reversals; Unreviewed transfers; Unallocated. A category group or category with no id reads "Uncategorized". Unallocated has the caption "Income not yet spent, saved or paid toward debt" and a button "Show income and outflow totals" (ST-8 rule 6). Shortfall has no button: its popover reads "Money drawn from earlier balances" and shows the amount.
 - **ST-10.6 Net worth.** The lines are Assets, Liabilities and Net worth. Liabilities is shown as a positive number (ST-2: assets minus liabilities is net worth). When a valued account is past its update date, a footnote under today's figures reads "{n} asset values are past their update date." (valuations.md VAL-5.7). It is screen only (ST-3.1) and never prints.
 - **ST-10.7 Cash flow, compact layout.** These lines always show, in this order: Budget accounts balance (opening), Net Profit, Debt paydown, Savings contributions, Net cash flow, Budget accounts balance (closing). On the statement the Opening and Closing section headings (ST-6) stand in for the "(opening)" and "(closing)" suffixes, so both lines read "Budget accounts balance". These lines show only when non-zero in the range: Unreviewed transfers, Transfers in transit between budget accounts, Starting balances in budget accounts, Reconciliation adjustments in budget accounts. "Change in budget cash from operations" shows only when Unreviewed transfers shows. Signs are ST-6's: debt paydown and savings are negative, shown in parentheses on the statement (ST-3). The closing line still equals opening plus change in budget cash from operations plus the other lines, to the cent, whichever lines are hidden, because a hidden line is zero.
-- **ST-10.8 Spending by envelope and Income vs expense.** Spending by envelope keeps negative categories in a neutral tone, sorts largest first, and its Total equals `expense_total`. Income vs expense shows Income, Expenses and Net Profit for each month.
+- **ST-10.8 Spending by envelope and Income vs expense.** Spending by envelope keeps negative categories in a neutral tone, sorts largest first, and its Total equals `expense_total`. When interest was added to loans it has one more line, "Interest added to loans (no envelope)", so the parts still sum to `expense_total` (INT-10.6 January: 60000 + 12315 + 6926 = 79241). Income vs expense shows Income, Expenses and Net Profit for each month.
 - **ST-10.9 Drilldown link.** "Show N transactions", or "Show 1 transaction" for one, with thousands separators for N from 1,000 up. Nothing is shown for 0.
 - **ST-10.10 Cards that use raw cash movement (D73).** These dashboard cards (Calendar, Age of money, Crossover, Cash flow, Spending, Net worth, Sankey, Balance forecast, Formula and Monte Carlo) must match Actual's own numbers, in every currency, with no exception (D83 retired D74's rescaling: Actual 26.12 stores every currency at 2 decimals, so its cards already read true amounts). Where Actual 26.12 changed a card's numbers, PAR-1 to PAR-12 in `parity-26-12.md` say how, and they win over any older sentence here. Actual computes them from raw money movement, from every non-income category, from filtered rows, from entered and scheduled transactions, from a user's own formula, or from a simulation, not from the classification (CLS-4, CLS-6). The words Income, Expenses, Spending and Net Profit are reserved for numbers from the classification. A card that uses raw movement never uses them to name its own number or to describe what the number is, so it makes no claim the numbers do not support. A popover may name one of them only to say the card's number is not that figure ("Not Net Profit's Expenses"). The exceptions are the title of the Spending card, which keeps Actual's words, "Monthly spending" (see Titles below), and the plan words of the Monte Carlo card, its report page and its settings (see the Monte Carlo card below). Each card carries one short caption, shown in its info popover only and never under the title. ST-10.12 says which facts it must carry, and it wins over any longer popover text quoted in this item (D93, 2026-12-26).
   - **Titles.** A dashboard card keeps Actual's own words as its title, set in Veritas's sentence case (Architect ruling, 2026-11-16), unless this item renames it. So Actual's "Net Worth", "Cash Flow", "Age of Money", "Monte Carlo Analysis", "Crossover Point" and "Monthly Spending" read "Net worth", "Cash flow", "Age of money", "Monte Carlo analysis", "Crossover point" and "Monthly spending". Quotes of Actual's own strings below, such as "Sankey" and "Balance Forecast", are what Actual shows, and are not Veritas's titles. A title the user has set on the card is always kept (every card reads `meta?.name || <default title>`). The renames are:
@@ -395,7 +415,7 @@ Builds on ST-9 and CLS-4. Amounts are integer cents, examples are made up. The w
   - **Where Debt paydown comes from.** Only from a primary on-to-off transfer whose category kind is `debt_principal` (CLS-4 row 6). The account's type never produces it, and the sentences above say so.
 - **ST-11.4 Choosing a type.** The control is the label list of ST-11.10, grouped under the type titles. It offers only the labels whose type is on the account's own budget side: for an on-budget account the labels of Cash and Credit (5 labels), for an off-budget one the labels of Investment or other asset and Loan (10 labels). The four types are no longer chosen on their own: choosing a label chooses its type. An account with valuations is offered only the five labels of Investment or other asset, and choosing a Loan label for it is refused (valuations.md VAL-2.8). Choosing one writes one `veritas_account_meta` upsert: `kind = asset` for a Cash or Investment or other asset label, `kind = liability` for a Credit or Loan label, and `label` = the label's code (ST-11.10.4). The loan fields stay as they are. Nothing else is written, no Actual table, no category kind. It takes effect at once and is one undo step, "Set account type". Any choice pins the side (ST-9.1 rule 1), including the label already shown: an overdrawn checking account shown as Credit by rule 3 is pinned as a liability by choosing Credit card and as an asset by choosing Checking or Cash. An account pinned as an asset keeps its loan fields and stops being offered Loan details (`set_loan_terms` already refuses it).
 - **ST-11.5 The budget flag is a separate control.** "Move Off Budget" and "Move On Budget" write `accounts.offbudget` and nothing else (Actual has no UI path for it and no cascade, actual-format.md section 4.2). Choosing a type never writes it. "Move On Budget" on an account with valuations is refused before anything else (valuations.md VAL-2.3). A type on the other budget side is therefore not offered, and an on-budget account with loan details shows the line "Payments into it are moving money, not Debt paydown. Move it off budget to count them as Debt paydown." (ST-11.7).
-- **ST-11.6 The flip confirms first.** Flipping the flag applies to all of history (CLS-1), so nothing is written until the user confirms. An account with valuations never reaches the confirm for Move On Budget: VAL-2.3 refuses it first. The confirm is built by running `classify` with the flag flipped, as CLS-3.3's kind change does, and reads "{n} rows will change how they are counted:" followed by one line per change, each counting primary legs: "{a} moves between accounts ({amount}) become Unreviewed transfers", "{b} entries ({amount}) become adjustments", and so on, using the report names of ST-10.1. A second line states the budget effect: "{k} entries with an envelope ({amount}) in {account} stop counting in their envelopes" (or "start counting"), because the envelope sheet sums on-budget rows only (classification.md CLS-9, actual-format.md section 5) and Actual does nothing when the flag flips. A third block, headed "Net Profit screen, {Month Year}:", gives the effect on the latest complete month. When `n` is 0 and no entry with an envelope is affected, the flip is written without a confirm. It is one undo step.
+- **ST-11.6 The flip confirms first.** Flipping the flag applies to all of history (CLS-1), so nothing is written until the user confirms. An account with valuations never reaches the confirm for Move On Budget: VAL-2.3 refuses it first. The confirm is built by running `classify` with the flag flipped, as CLS-3.3's kind change does, and reads "{n} rows will change how they are counted:" followed by one line per change, each counting primary legs: "{a} moves between accounts ({amount}) become Unreviewed transfers", "{b} entries ({amount}) become adjustments", and so on, using the report names of ST-10.1. A second line states the budget effect: "{k} entries with an envelope ({amount}) in {account} stop counting in their envelopes" (or "start counting"), because the envelope sheet sums on-budget rows only (classification.md CLS-9, actual-format.md section 5) and Actual does nothing when the flag flips. A third block, headed "Net Profit screen, {Month Year}:", gives the effect on the latest complete month. When `n` is 0 and no entry with an envelope is affected, the flip is written without a confirm. It is one undo step. **Savings interest moving on budget (interest.md INT-6.12):** the person picks an income envelope first. The preview puts it on the account's past interest rows before it classifies them, and counts those rows among the ones that change and the entries that start counting. Example: 12 rows totalling 43200, 3664 of them in the latest complete month, preview as Income 3664 for that month, never Expenses -3664. A loan with added interest cannot move on budget.
   - **ST-11.6.1 Counts and amounts.** `n` counts every row whose decision, leg or flags change, both legs of a pair. The decision is the row of CLS-4's table that decided the row, which is finer than its kind: an uncategorized on-budget transfer that is a starting-balance or reconciliation leg keeps its kind (`internal_transfer`) and its flags when its partner's account goes off budget, and still changes decision, so it is counted. `k` counts every live row of the account that has a category and is not a split parent, over all of history, income categories and categorized starting balances included, whether or not its classification changes. Every {amount} in the change lines and the envelope line is the sum of the absolute values of the rows' amounts, a pair counted once by its primary leg, so opposite moves never net to nothing. The before and after figures in the third block are CLS-6 signed figures.
   - **ST-11.6.2 The change lines.** One line per (sort, outcome), primary legs only. The sort is "moves between accounts" for a transfer row and "entries" otherwise. Lines are ordered by outcome in the order listed here, then transfers before entries. The outcomes, plural then singular: Income; Expenses; Debt paydown; Savings; Unreviewed transfers; "transfers between budget accounts" / "a transfer between budget accounts"; "transfers outside the budget" / "a transfer outside the budget"; "adjustments" / "an adjustment"; "starting balances" / "a starting balance". Singular forms: "1 row will change how it is counted:", "1 move between accounts ({amount}) becomes ...", "1 entry ({amount}) becomes ...", "1 entry with an envelope ({amount}) in {account} stops counting in its envelope" (or "starts"). Plural: "{k} entries with an envelope ({amount}) in {account} stop counting in their envelopes" (or "start"). Every changed primary leg gets a line. The rows counted only in `n` are the second leg of each pair: the leg that is no longer primary, or the one with the higher id when both are primary. A test pins that these are the only rows without a line.
   - **ST-11.6.3 The third block.** The latest complete month is the month before today's month (the shell passes today's local date). The block lists Income, Expenses, Net Profit, Debt paydown, Savings, Net cash flow and Unreviewed transfers, in that order, as "{name}: {before} -> {after}" (an arrow in the shell), and only those whose before and after differ. When none differs it reads "No figure on the Net Profit screen for {Month Year} changes." It is always shown when the confirm is.
@@ -458,7 +478,7 @@ Builds on ST-9 and CLS-4. Amounts are integer cents, examples are made up. The w
 
 | Case | Setup | Expected |
 |---|---|---|
-| A-1 Deferred loan | Off-budget account, `loan_rate_bps` 500, kind unset, balance 0 | Type Loan, reason "It has loan details.", listed under Loans with 0. Placed by the loan fields, not the balance |
+| A-1 Deferred loan | Off-budget account, a 5% rate from a file's loan details and no interest settings (INT-2.3), kind unset, balance 0 | Type Loan, reason "It has loan details.", listed under Loans with 0. Placed by the loan fields, not the balance |
 | A-2 Overpaid loan | Same account, balance +5000 | Still Loan (rule 2). The balance sheet lists it under Assets that day (ST-2, sign) and net worth includes +5000 either way |
 | A-3 Balance only | Off-budget account, no loan fields, kind unset, balance -400000 | Type Loan, reason "Its balance is below zero." Once paid to 0 and with no pin it is Investment or other asset. Choosing Loan writes `kind = liability` and it stays Loan at 0 and at +5000 |
 | A-4 A type changes no number | October: Income 310000, Expenses 81450, Debt paydown 38550, from MIG-8 example 10 after its conversion. Change "Car Loan" from Loan to Investment or other asset | The sidebar group changes. Net Profit 228550, Debt paydown 38550, Savings 0, Net cash flow 190000 and net worth are identical to the cent, because the three transfers are row 6 by their category's kind |

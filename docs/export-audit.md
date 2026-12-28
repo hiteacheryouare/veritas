@@ -289,6 +289,8 @@ Three more are about bills (`docs/finance/loans.md` LN-6), counted by `read_diff
 - **XL17**, when a date is still owed a rest: "When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left. If another app rebuilds the file, importing it here keeps the payments and next dates but loses what's left, so that date reads as finished in Veritas too."
 - **XL18**, when a date to come has an amount of its own that isn't the bill's: "For a coming date you gave its own amount, Actual shows and posts the usual amount instead."
 
+For interest (interest.md INT-13), CSV, OFX and YNAB say XL14 and XL15 (ynab-import-export.md). The Actual export says how many recorded entries are still estimates, to check before a bank sync.
+
 What Veritas keeps about all three comes back when the file is imported. A payment Actual posted as one transfer stays one, and the person can split it.
 
 **In the file, and worth knowing before you share it** (`GoesAlong`):

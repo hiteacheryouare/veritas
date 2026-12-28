@@ -9,7 +9,7 @@ Envelope budget math (To Budget, carryover, overspending, hold) is Actual's and 
 | Term | Meaning |
 |---|---|
 | Loan account | An off-budget account that is a liability. Its balance is negative (-980000 means $9,800.00 owed). `veritas_account_meta.kind = liability`. |
-| Loan metadata (R-DEBT-1, all optional) | `rate_bps` (annual rate in basis points, integer, 980 = 9.80%), `payment_cents`, `payment_day` (1-31), `lender` (payee). |
+| Loan metadata (R-DEBT-1, all optional) | The rate, kept as a history of `rate_e8` entries (interest.md INT-2, which replaces the single `rate_bps`), `payment_cents`, `payment_day` (1-31), `lender` (payee). |
 | Outstanding principal | `-balance` of the loan account as of the day before the payment date, counting every live row, in cents, never below 0 (a positive, overpaid balance gives 0). Another payment on the same date is not counted. When editing a payment, its own counterpart is dated that day, so it is excluded. The default is computed for the payment date shown, so for a new payment it is the day before today until the user changes the date. |
 | Loan payment | One payment from an on-budget account to the lender, made of parts: principal, interest, escrow, fees. |
 | Payment total | Money that left the paying account. Equals the sum of the parts. |
@@ -26,14 +26,16 @@ Envelope budget math (To Budget, carryover, overspending, hold) is Actual's and 
 Rules:
 
 - **DEBT-2.1** Principal, interest, escrow and fees are integers >= 0. The sum must equal the payment total exactly. The wizard computes principal as the remainder, so a leftover cent can never go missing: `principal = total - interest - escrow - fees`.
-- **DEBT-2.1a** When a payment total is allocated to parts, as in a forecast (forecasting.md FC-2), it covers interest first, then escrow, then fees, then principal. Principal is what is left, floored at 0.
-- **DEBT-2.2** Principal must not be negative. If a payment is smaller than its interest, escrow and fees together, the wizard blocks and says so, naming the shortfall in the budget's currency format (CLS-12.3). Example, in cents: total 5000, interest 3000, escrow 4000 and no fees leave 5000 - 7000 = -2000 for principal, so the wizard says "This payment is $20.00 less than its interest, escrow and fees." When the budget's number format hides fractions (`hideFraction`, as in every new 0-place budget, CLS-12.3), the shortfall is rounded **up** to the next whole major unit, never to nearest, so the message never understates what is missing. The rounding is for display only, and the block still tests the exact integers. Example, in cents: total 5000, interest 3000, escrow 4001 and no fees leave a shortfall of 2001, shown as "$20.01" with fractions and as "$21" with fractions hidden. A shortfall of exactly 2000 shows "$20.00" with fractions and "$20" with fractions hidden. A shortfall of 1 shows "$1", not "$0", so a blocked payment never says it is short by nothing. Unpaid interest added to the loan balance is recorded by the user as an `adjustment` on the loan account (a non-cash change), never as a negative principal.
+- **DEBT-2.1a** When a payment total is allocated to parts, as in a forecast (forecasting.md FC-2), it covers interest first, then escrow, then fees, then principal. Principal is what is left, floored at 0. For a loan whose interest is kept track of, interest includes what earlier payments left unpaid (carried, interest.md INT-4.2), and interest already added to the balance is not suggested again (INT-4.1e).
+- **DEBT-2.2** Principal must not be negative. If a payment is smaller than its interest, escrow and fees together, the wizard blocks and says so, naming the shortfall in the budget's currency format (CLS-12.3). Example, in cents: total 5000, interest 3000, escrow 4000 and no fees leave 5000 - 7000 = -2000 for principal, so the wizard says "This payment is $20.00 less than its interest, escrow and fees." When the budget's number format hides fractions (`hideFraction`, as in every new 0-place budget, CLS-12.3), the shortfall is rounded **up** to the next whole major unit, never to nearest, so the message never understates what is missing. The rounding is for display only, and the block still tests the exact integers. Example, in cents: total 5000, interest 3000, escrow 4001 and no fees leave a shortfall of 2001, shown as "$20.01" with fractions and as "$21" with fractions hidden. A shortfall of exactly 2000 shows "$20.00" with fractions and "$20" with fractions hidden. A shortfall of 1 shows "$1", not "$0", so a blocked payment never says it is short by nothing. Unpaid interest added to the loan balance is recorded by the user as an `adjustment` on the loan account (a non-cash change), never as a negative principal. For a loan whose interest is kept track of the person records no adjustment: what a payment leaves unpaid is carried to the next one (INT-4.2), and interest that is added to the balance is added by Veritas (INT-4.1a). Adding an adjustment as well would count it twice.
 - **DEBT-2.3** Principal larger than outstanding principal is a warning, not an error (a refund or escrow credit can explain it). The loan balance would turn positive and the account is listed as an asset that day by ST-2 (the side follows the sign of the balance, whatever the metadata says). The wizard shows "This pays off the loan and leaves a credit of $X".
 - **DEBT-2.4** Net Profit sees interest, escrow and fees as expenses and principal as Debt paydown (ST-1). Escrow is its own category and never lands in principal or interest.
 - **DEBT-2.5** Escrow is booked as an expense when paid to the servicer (simple, matches how a household budgets). It is not modeled as an off-budget escrow asset in v1. Resolved by Ryan at Gate 0 (FIN-3 in classification.md CLS-11). The alternative is an off-budget escrow asset account.
-- **DEBT-2.6** Interest is booked when paid. Interest accrued but unpaid is not recorded. The loan balance the user sees moves only by principal, so it can differ from the lender's statement by accrued interest. This is a stated simplification of D7.
+- **DEBT-2.6** Interest is booked when paid. Interest accrued but unpaid is not recorded. The loan balance the user sees moves only by principal, so it can differ from the lender's statement by accrued interest. This is a stated simplification of D7. For a loan whose interest is kept track of, unpaid interest is also estimated beside the balance ("owed today", INT-4.3) and can be added to it (INT-4.1a).
 
 ## DEBT-3 Pre-fill from the last payment (R-DEBT-2)
+
+For a loan whose interest is kept track of, interest is pre-filled by interest.md INT-4.2 and principal is the rest. The order below then supplies only the total, escrow and categories.
 
 Order of sources for the wizard's defaults:
 
@@ -56,7 +58,7 @@ The date defaults to today. The category fields default to the categories used b
 
 ## DEBT-4 Interest estimate (a hint, never a default)
 
-When `rate_bps` is set the wizard shows "About $X of this is probably interest". It is never written without the user accepting it.
+This applies to a loan whose interest is **not** kept track of (a tracked one is pre-filled, interest.md INT-4.2). When `rate_bps` is set the wizard shows "About $X of this is probably interest". It is never written without the user accepting it.
 
 `estimate = round_half_up(outstanding_principal * rate_bps / 120000)`
 
