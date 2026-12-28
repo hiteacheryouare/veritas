@@ -667,6 +667,7 @@ public final class WorkspaceModel {
 			self.session = nil
 			keepMovedOnThisMac()
 			movedFromThisMac = nil
+			if let settingsDocument { localSettings.setMovedIntoFile(nil, for: settingsDocument) }
 			await open(during: .open) { resolution.session }
 		} else {
 			await refresh()
@@ -2153,12 +2154,8 @@ public final class WorkspaceModel {
 		let closing = closingSession
 		await closing?.closed.value
 		if closingSession?.session === closing?.session { closingSession = nil }
-		if !Self.isReloadingFromElsewhere {
-			leaveBudget(closing?.session)
-		} else if closing?.session.closedInConflict != true {
-			// Nothing was unsaved, so the version from elsewhere already had the move.
-			movedFromThisMac = nil
-		}
+		if !Self.isReloadingFromElsewhere { leaveBudget(closing?.session) }
+		movedFromThisMac = nil
 		overview = nil
 		settingsDocument = nil
 		readOnly = nil

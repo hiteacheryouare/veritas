@@ -165,6 +165,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 
 	/// The last save, as the budget closed, may have been the one that found another version of the file.
 	var closedInConflict: Bool { get }
+	/// The save its file is at, or is about to be at.
+	func savedGeneration() async -> String?
 
 	func overview() async throws -> BudgetOverview
 	func undo() async throws
@@ -645,6 +647,7 @@ public extension BudgetLibrary {
 
 public extension BudgetSession {
 	var closedInConflict: Bool { false }
+	func savedGeneration() async -> String? { nil }
 
 	func undoStep() async throws -> String? {
 		try await undo()

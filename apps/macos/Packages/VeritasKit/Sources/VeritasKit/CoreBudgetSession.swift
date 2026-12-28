@@ -120,12 +120,14 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let here = await link.saver.locate()
 		let name = DocumentNames.name(of: here)
 		let other: ConflictVersion
+		var otherGenerations: [String] = []
 		let reader = ConflictReader(files: link.folders.files)
 		if let source = await conflictSource(of: link), let read = await Blocking.run({ reader.read(source) }) {
 			other = ConflictVersion(
 				side: .other, device: read.header.savedBy ?? "Another Mac", fileName: source.url.lastPathComponent,
 				savedAt: CoreTime.date(read.header.savedAt), transactions: read.transactions
 			)
+			otherGenerations = read.header.lineage
 		} else {
 			let copy = await link.saver.binding.stopped?.copyPath.map { URL(filePath: $0).lastPathComponent }
 			other = ConflictVersion(side: .other, device: "Another Mac", fileName: copy ?? here.lastPathComponent, savedAt: nil, transactions: nil)
@@ -139,7 +141,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return DocumentConflict(
 			name: name, thisMac: thisMac, other: other, folder: folder,
 			setAsideName: link.folders.setAsideName(for: name, in: folder),
-			watchesFolder: link.folders.grantedFolder(here) != nil
+			watchesFolder: link.folders.grantedFolder(here) != nil,
+			generations: await link.saver.binding.lineage, otherGenerations: otherGenerations
 		)
 	}
 
@@ -408,10 +411,15 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try await gated { try session.subscribe(listener: listener) }
 	}
 
-	/// No command runs once closing starts, so the binding is final before
-	/// the core lets the writer lock go: only the lock holder writes it.
 	var closedInConflict: Bool { stoppedAsItClosed.value }
 
+	func savedGeneration() async -> String? {
+		guard let binding = await link.value?.saver.binding else { return nil }
+		return binding.pendingGeneration ?? binding.lastGeneration
+	}
+
+	/// No command runs once closing starts, so the binding is final before
+	/// the core lets the writer lock go: only the lock holder writes it.
 	func close() async {
 		await gate.close()
 		let link = link.value

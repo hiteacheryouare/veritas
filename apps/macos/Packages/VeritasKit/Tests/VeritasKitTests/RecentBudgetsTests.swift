@@ -540,6 +540,8 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 
 	weak var library: SwitchingLibrary?
 
+	func savedGeneration() async -> String? { "1" }
+
 	func packetsAndPins() async throws -> PacketsAndPins { library?.kept[name] ?? PacketsAndPins() }
 
 	func perform(_ command: Command) async throws {

@@ -18,9 +18,12 @@ struct BookmarkedBudgetSettingsTests {
 			settings.setCollapsedGroups(["housing"], for: budget)
 			settings.setPins([.goal(id: "g")], for: budget)
 			settings.setStatementPacket(packet, for: budget, year: 2026)
+			settings.setMovedIntoFile(MovedIntoFile(years: [2025], pins: [.goal(id: "g")], generation: "1"), for: budget)
 		}
 
 		settings.forget(gone)
+		#expect(settings.movedIntoFile(for: gone) == nil)
+		#expect(settings.movedIntoFile(for: kept) == MovedIntoFile(years: [2025], pins: [.goal(id: "g")], generation: "1"))
 
 		#expect(settings.collapsedGroups(for: gone).isEmpty)
 		#expect(settings.pins(for: gone).isEmpty)
