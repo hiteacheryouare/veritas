@@ -44,22 +44,19 @@ struct InterestScreenshotTests {
 	@Test func everyMonthShown() async throws {
 		try await InterestScreens.on {
 			for (size, suffix) in Self.pages {
-				for (appearance, shade) in Self.appearances {
-					let workspace = try await InterestScreens.workspace(.many)
-					let window = TakeoverWindow(size: size) {
-						AccountRegisterScreen(workspace: workspace, accountID: "savings").tint(Color.accentFill).background(.surfaceWindow)
-					}
-					defer { window.close() }
-					window.window.appearance = NSAppearance(named: appearance)
-					try await ConfirmButtonPressTests.press("interest.hidden.show", in: window)
-					window.window.makeFirstResponder(nil)
-					#expect(await window.until { ConfirmButtonPressTests.element("interest.hidden", in: window.host) == nil })
-					try write(try await settled(window.host), named: "account-many-shown\(suffix)-\(shade)")
-					let scroll = try #require(AccountPageTests.middle(of: window.host))
-					scroll.contentView.scroll(to: CGPoint(x: 0, y: (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height))
-					scroll.reflectScrolledClipView(scroll.contentView)
-					try write(try await settled(window.host), named: "account-many-shown-end\(suffix)-\(shade)")
+				let workspace = try await InterestScreens.workspace(.many)
+				let window = TakeoverWindow(size: size) {
+					AccountRegisterScreen(workspace: workspace, accountID: "savings").tint(Color.accentFill).background(.surfaceWindow)
 				}
+				defer { window.close() }
+				try await ConfirmButtonPressTests.press("interest.hidden.show", in: window)
+				window.window.makeFirstResponder(nil)
+				#expect(await window.until { ConfirmButtonPressTests.element("interest.hidden", in: window.host) == nil })
+				try await draw(window.host, named: "account-many-shown\(suffix)")
+				let scroll = try #require(AccountPageTests.middle(of: window.host))
+				scroll.contentView.scroll(to: CGPoint(x: 0, y: (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height))
+				scroll.reflectScrolledClipView(scroll.contentView)
+				try await draw(window.host, named: "account-many-shown-end\(suffix)")
 			}
 		}
 	}
@@ -153,29 +150,39 @@ struct InterestScreenshotTests {
 	/// It waits without holding the main thread, so what a page loads by itself is in the picture.
 	/// The first layout is this test's own, so those loads start with its day.
 	private func render(_ view: some View, named name: String, size: CGSize? = nil, settle: TimeInterval = 0.4) async throws {
-		for (appearance, suffix) in Self.appearances {
-			let host = NSHostingView(rootView: view.tint(Color.accentFill).background(.surfaceWindow))
-			if size != nil { host.sizingOptions = [] }
-			host.frame.size = size ?? host.fittingSize
-			let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-			window.animationBehavior = .none
-			window.isReleasedWhenClosed = false
-			window.alphaValue = 0
-			window.ignoresMouseEvents = true
-			window.appearance = NSAppearance(named: appearance)
-			window.contentView = host
+		let host = NSHostingView(rootView: view.tint(Color.accentFill).background(.surfaceWindow))
+		if size != nil { host.sizingOptions = [] }
+		host.frame.size = size ?? host.fittingSize
+		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+		window.animationBehavior = .none
+		window.isReleasedWhenClosed = false
+		window.alphaValue = 0
+		window.ignoresMouseEvents = true
+		window.appearance = NSAppearance(named: .aqua)
+		window.contentView = host
+		host.layoutSubtreeIfNeeded()
+		window.orderFront(nil)
+		// A window that opens on a text field puts the keys in it. The app's is already up.
+		window.makeFirstResponder(nil)
+		defer { window.close() }
+		let end = ContinuousClock.now + .milliseconds(Int(settle * 1_000))
+		while ContinuousClock.now < end {
+			try await Task.sleep(for: .milliseconds(20))
 			host.layoutSubtreeIfNeeded()
-			window.orderFront(nil)
-			// A window that opens on a text field puts the keys in it. The app's is already up.
-			window.makeFirstResponder(nil)
-			defer { window.close() }
-			let end = ContinuousClock.now + .milliseconds(Int(settle * 1_000))
-			while ContinuousClock.now < end {
-				try await Task.sleep(for: .milliseconds(20))
-				host.layoutSubtreeIfNeeded()
-			}
-			if size == nil { host.frame.size = host.fittingSize }
-			try write(try await settled(host), named: "\(name)-\(suffix)")
 		}
+		if size == nil { host.frame.size = host.fittingSize }
+		try await draw(host, named: name)
+	}
+
+	/// The same window, light and then dark.
+	private func draw(_ host: NSView, named name: String) async throws {
+		var drawn: [Data?] = []
+		for (appearance, suffix) in Self.appearances {
+			host.window?.appearance = NSAppearance(named: appearance)
+			let picture = try await settled(host)
+			drawn.append(picture.tiffRepresentation)
+			try write(picture, named: "\(name)-\(suffix)")
+		}
+		#expect(drawn.first != drawn.last, "\(name) is drawn in the dark too")
 	}
 }
