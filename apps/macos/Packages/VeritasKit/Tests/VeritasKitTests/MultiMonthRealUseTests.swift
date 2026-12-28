@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// The multi-month Budget screen used the way a person uses it, on the real
@@ -293,7 +294,7 @@ struct MultiMonthRealUseTests {
 	}
 
 	@Test func theChosenCountIsReadBackTheWayLaunchArgumentsAndRelaunchesWriteIt() async throws {
-		let suite = "veritas-cowboy-month-count-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-cowboy-month-count")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		for (stored, read) in [("4", 4 as Int?), ("0", nil), ("6", 6), ("7", 1), ("-1", 1), ("three", 1)] {

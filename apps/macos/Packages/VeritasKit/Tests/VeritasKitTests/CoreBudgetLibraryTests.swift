@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// Runs the real core against fixtures/synthetic/small.zip, saving each
@@ -66,7 +67,7 @@ struct CoreBudgetLibraryTests {
 	@MainActor
 	@Test func anImportedBudgetIsThereTheNextTimeTheAppOpens() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
-		let suite = "veritas-relaunch-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-relaunch-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.removePersistentDomain(forName: suite)
@@ -92,7 +93,7 @@ struct CoreBudgetLibraryTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		await (try await library.createBudget(Self.household, saveAs: file)).close()
-		let suite = "veritas-open-other-tests"
+		let suite = TestDefaults.suite("veritas-open-other-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.removePersistentDomain(forName: suite)
@@ -198,6 +199,10 @@ struct CoreBudgetLibraryTests {
 		#expect(groups["Credit"] == ["Visa"])
 		#expect(groups["Loans"] == ["Car loan"])
 		#expect(groups["Investments & other assets"]?.count == 1, "the 401(k)")
+		let loan = try #require(overview.accounts.first { $0.name == "Car loan" })
+		let card = try #require(overview.accounts.first { $0.name == "Visa" })
+		#expect(overview.isLoan(loan.id) && !overview.isLoan(card.id) && !overview.isLoan("gone"), "ST-9.10: only a loan's graph is turned over")
+		#expect(overview.accountGroups.filter(\.isLoans).map(\.name) == ["Loans"])
 		// ST-9.1: the core places Credit and Loans as liabilities; the balance graph reads this.
 		let liability = Dictionary(uniqueKeysWithValues: overview.accountGroups.map { ($0.name, $0.isLiability) })
 		#expect(liability["Loans"] == true, "a loan is a liability")
@@ -965,9 +970,11 @@ extension CoreBudgetLibrary {
 }
 
 final class FaultyFiles: DocumentFiles, @unchecked Sendable {
-	private let system = SystemDocumentFiles()
+	private let system: SystemDocumentFiles
+	private let landing: Locked<(@Sendable () throws -> Void)?>
 	private let lock = NSLock()
 	private let trashFolder: URL?
+	private var _checking: ((URL) throws -> DocumentCheck?)?
 	private var _beforeSwap: (() throws -> Void)?
 	private var _afterSwap: (() throws -> Void)?
 	private var _afterCheck: (() throws -> Void)?
@@ -982,6 +989,23 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 
 	init(trash: URL? = nil) {
 		trashFolder = trash
+		let landing = Locked<(@Sendable () throws -> Void)?>(nil)
+		self.landing = landing
+		system = SystemDocumentFiles { original, temp in
+			_ = try FileManager.default.replaceItemAt(original, withItemAt: temp)
+			try landing.value?()
+		}
+	}
+
+	/// Runs as the swap lands, before the system says how it went.
+	var asItLands: (@Sendable () throws -> Void)? {
+		get { landing.value }
+		set { landing.set(newValue) }
+	}
+	/// Runs as the save checks the file it's about to replace, and may answer for it.
+	var checking: ((URL) throws -> DocumentCheck?)? {
+		get { lock.withLock { _checking } }
+		set { lock.withLock { _checking = newValue } }
 	}
 
 	var beforeSwap: (() throws -> Void)? {
@@ -1105,7 +1129,9 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		beforeWrite?()
 		return try system.replacementDirectory(for: url)
 	}
-	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck { try system.uncoordinatedHeader(at: url) }
+	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck {
+		try checking?(url) ?? system.uncoordinatedHeader(at: url)
+	}
 	func remove(_ url: URL) { system.remove(url) }
 	private var _beforeMove: ((URL, URL) -> Void)?
 	/// Runs before each move, with where the file is and where it's going.
@@ -1118,15 +1144,16 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		try system.move(url, to: destination)
 	}
 
-	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws {
+	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws -> Data? {
 		try fault(beforeSwap)
 		let afterCheck = afterCheck
-		try system.replace(url, with: temp) { writable, exists in
+		let bookmark = try system.replace(url, with: temp) { writable, exists in
 			try check(writable, exists)
 			try afterCheck?()
 		}
 		lock.withLock { _swaps += 1 }
 		try fault(afterSwap)
+		return bookmark
 	}
 
 	func trash(_ url: URL, check: (URL) throws -> Void) throws {

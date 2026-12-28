@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 
 /// docs/finance/migration.md MIG-1.1 and ynab-import-export.md YNAB-6.6: a YNAB import makes the
 /// "Set goals now" offer due, and it waits for the transfer pairs sheet so two sheets never show at once.
@@ -13,7 +14,7 @@ struct YnabOfferTests {
 	let defaults: UserDefaults
 
 	init() {
-		defaults = UserDefaults(suiteName: "veritas-ynab-offer-\(UUID().uuidString)")!
+		defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-ynab-offer"))!
 		defaults.set(ExperienceLevel.some.rawValue, forKey: ExperienceLevel.storageKey)
 		let settings = InMemoryBudgetSettings()
 		try? settings.rememberBackupFolder(URL(filePath: "/backups"))

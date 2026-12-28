@@ -4,6 +4,7 @@ import Testing
 import VeritasCore
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// A balance in the sidebar is never cut short or clipped, and the name keeps
@@ -83,7 +84,7 @@ struct SidebarBalanceFitTests {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let accounts = (workspace.overview?.accountGroups ?? []).flatMap(\.accounts)
-		let suite = "veritas-sidebar-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-sidebar-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let frames = Frames()

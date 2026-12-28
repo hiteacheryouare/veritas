@@ -25,6 +25,12 @@ struct PopoverSurfaceTests {
 		(String(describing: type(of: view)).hasPrefix("PopoverHostingView") ? [view] : []) + view.subviews.flatMap(hostingViews)
 	}
 
+	/// Long because a busy Mac can keep a popover waiting; it returns as soon as the condition holds.
+	private func wait(until condition: () -> Bool) async throws {
+		let end = ContinuousClock.now + .seconds(60)
+		while !condition(), ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(50)) }
+	}
+
 	private func offscreenWindow(_ appearance: NSAppearance.Name) -> NSWindow {
 		let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
 		window.appearance = NSAppearance(named: appearance)
@@ -55,9 +61,9 @@ struct PopoverSurfaceTests {
 		window.orderFront(nil)
 		defer { window.close() }
 		var content: NSView?
-		for _ in 0..<40 where content == nil {
-			try await Task.sleep(for: .milliseconds(50))
+		try await wait {
 			content = NSApp.windows.lazy.filter { $0 !== window && $0.isVisible && $0.parent === window }.compactMap { $0.contentView?.superview }.flatMap(hostingViews).first
+			return content != nil
 		}
 		let popover = try #require(content, "the popover opened")
 		let corner = try #require(try bitmap(popover).colorAt(x: 4, y: 4))
@@ -98,9 +104,8 @@ struct PopoverSurfaceTests {
 		popover.show(relativeTo: NSRect(x: 100, y: 80, width: 100, height: 40), of: anchor, preferredEdge: .minY)
 		defer { popover.close() }
 		let content = try #require(popover.contentViewController?.view)
-		for _ in 0..<40 where content.window?.isVisible != true {
-			try await Task.sleep(for: .milliseconds(50))
-		}
+		try await wait { content.window?.isVisible == true }
+		try #require(content.window?.isVisible == true, "the popover opened")
 		content.layoutSubtreeIfNeeded()
 		#expect(popover.hasFullSizeContent)
 		let line = NSHostingView(rootView: Text(note).fixedSize()).fittingSize.width

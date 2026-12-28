@@ -59,6 +59,24 @@ struct LoadFailureTests {
 		#expect(model.alert != nil, "the page that failed doesn't speak for the next one")
 	}
 
+	@Test func theUpgradeAndTheFirstAssignmentSayWhyTheyCantLoadAndTryAgain() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let upgrade = UpgradeModel(workspace: workspace, offering: false), assign = AssignModel(workspace: workspace)
+			workspace.sampleReadFailure = .Storage(message: "disk")
+			await upgrade.load()
+			await assign.load()
+			#expect(upgrade.failure != nil && upgrade.suggestions == nil)
+			#expect(assign.failure != nil && assign.sheet == nil && assign.rows.isEmpty)
+			#expect(workspace.alert == nil, "said once, where it happened")
+			workspace.sampleReadFailure = nil
+			await upgrade.load()
+			await assign.load()
+			#expect(upgrade.failure == nil && upgrade.suggestions != nil)
+			#expect(assign.failure == nil && assign.sheet != nil && !assign.rows.isEmpty)
+		}
+	}
+
 	@Test func aDialogThatCantReadTheEnvelopesKeepsTryAgainAndCantClose() async {
 		let session = AccountsFakeSession()
 		session.monthFailure = storage

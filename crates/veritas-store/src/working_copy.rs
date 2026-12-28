@@ -190,17 +190,6 @@ impl WorkingCopy {
 		schema::is_behind(&peek)
 	}
 
-	/// Whether the copy at `path` has the tables for statement packets and
-	/// pins, which schema 11 added. Reads only.
-	pub fn holds_packets_and_pins(path: &Path) -> Result<bool, CoreError> {
-		let peek = Connection::open_with_flags(
-			path,
-			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-		)
-		.map_err(storage)?;
-		Ok(schema::version(&peek)?.is_some_and(|version| version >= 11))
-	}
-
 	/// Opens a working copy without writing anything to it, not even the
 	/// journal mode or a migration. A copy from a newer Veritas reports
 	/// `NewerVeritasSchema`; any other is `reason`, the caller's own. A copy

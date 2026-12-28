@@ -95,6 +95,23 @@ struct NoticeJourneyTests {
 		}
 	}
 
+	@Test func aFileWrittenAgainASecondTimeSaysSoAfterTheFirstNoticeWasClosed() async throws {
+		try await opened { workspace, _ in
+			let file = try #require(workspace.overview?.document)
+			for (time, amount) in [("first", 12_300), ("second", 4_500)] as [(String, Int64)] {
+				try FileManager.default.removeItem(at: file)
+				#expect(await workspace.perform(.setBudget(month: Month(year: 2026, month: 11), categoryId: TakeoverJourneyTests.groceries, amount: amount)))
+				await workspace.session?.retrySave()
+				await workspace.refresh()
+				let shown = try #require(notice("documentBanner", in: workspace), "the \(time) time")
+				#expect(shown.kind == .info)
+				shown.dismiss()
+				await workspace.refresh()
+				#expect(notice("documentBanner", in: workspace) == nil, "closed, it stays closed")
+			}
+		}
+	}
+
 	/// Every folder a backup writes into, so none is left it could use.
 	private func locked(_ backups: URL, _ change: (URL) -> Void) throws {
 		let inside = FileManager.default.enumerator(at: backups, includingPropertiesForKeys: [.isDirectoryKey])?.compactMap { $0 as? URL } ?? []

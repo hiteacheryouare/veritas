@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
@@ -43,7 +44,7 @@ struct BridgeModelTests {
 	let session = BridgeFakeSession()
 	let scratch = TestFolder("bridge")
 	var root: URL { scratch.url.appending(path: "bridge", directoryHint: .isDirectory) }
-	let defaults = UserDefaults(suiteName: "veritas-bridge-tests-\(UUID().uuidString)")!
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-tests"))!
 
 	func model(_ session: (any BudgetSession)? = nil, root: URL? = nil, isWritable: @escaping @MainActor () -> Bool = { true }) -> BridgeModel {
 		BridgeModel(session: session ?? self.session, root: root ?? self.root, defaults: defaults, debounce: .milliseconds(60), inboxPoll: .milliseconds(40), isWritable: isWritable)
@@ -384,7 +385,7 @@ struct RealCoreBridgeTests {
 	@Test func anAiAppsProposalComesInThroughTheInboxAndTurningOffRemovesTheFolder() async throws {
 		try await RealBudget.with { budget in
 			let root = budget.budgets.appending(path: "bridge", directoryHint: .isDirectory)
-			let defaults = UserDefaults(suiteName: "veritas-bridge-real-\(UUID().uuidString)")!
+			let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-real"))!
 			let session = try #require(budget.workspace.session)
 			let model = BridgeModel(session: session, root: root, defaults: defaults, debounce: .milliseconds(60), inboxPoll: .milliseconds(40))
 			await model.start()
@@ -409,7 +410,7 @@ struct RealCoreBridgeTests {
 @MainActor
 struct BridgeInASecondWindowTests {
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-second-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
-	let defaults = UserDefaults(suiteName: "veritas-bridge-second-\(UUID().uuidString)")!
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-second"))!
 
 	@Test func aWindowOpenedReadOnlyDoesNotRunTheBridge() async throws {
 		defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }

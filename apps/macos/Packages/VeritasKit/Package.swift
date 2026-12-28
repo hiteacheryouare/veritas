@@ -9,15 +9,17 @@ let package = Package(
 	products: [
 		.library(name: "VeritasCore", targets: ["VeritasCore"]),
 		.library(name: "VeritasKit", targets: ["VeritasKit"]),
-		.library(name: "VeritasDesign", targets: ["VeritasDesign"])
+		.library(name: "VeritasDesign", targets: ["VeritasDesign"]),
+		.library(name: "VeritasTestSupport", targets: ["VeritasTestSupport"])
 	],
 	targets: [
 		.binaryTarget(name: "VeritasCoreFFI", path: "VeritasCoreFFI.xcframework"),
 		.target(name: "VeritasCore", dependencies: ["VeritasCoreFFI"]),
 		.target(name: "VeritasKit", dependencies: ["VeritasCore"]),
 		.target(name: "VeritasDesign"),
+		.target(name: "VeritasTestSupport", path: "Tests/VeritasTestSupport"),
 		.testTarget(name: "VeritasCoreTests", dependencies: ["VeritasCore"]),
-		.testTarget(name: "VeritasKitTests", dependencies: ["VeritasKit", "VeritasCore"]),
-		.testTarget(name: "VeritasDesignTests", dependencies: ["VeritasDesign"])
+		.testTarget(name: "VeritasKitTests", dependencies: ["VeritasKit", "VeritasCore", "VeritasTestSupport"]),
+		.testTarget(name: "VeritasDesignTests", dependencies: ["VeritasDesign", "VeritasTestSupport"])
 	]
 )

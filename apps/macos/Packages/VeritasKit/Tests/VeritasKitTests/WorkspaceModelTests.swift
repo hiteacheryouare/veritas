@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 
 @MainActor
 struct WorkspaceModelTests {
@@ -358,7 +359,7 @@ struct WorkspaceModelTests {
 @MainActor
 struct LaunchSplashOpenTests {
 	@Test func slowMaintenanceAfterTheOpenDoesNotHoldTheLogo() async throws {
-		let suite = "veritas-launch-open-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-launch-open-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let library = FakeLibrary()
@@ -381,7 +382,7 @@ struct LaunchSplashOpenTests {
 	}
 
 	@Test func theLogoStaysWhileTheBudgetIsStillOpening() throws {
-		let suite = "veritas-launch-open-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-launch-open-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let splash = LaunchSplash(defaults: defaults, reduceMotion: false)

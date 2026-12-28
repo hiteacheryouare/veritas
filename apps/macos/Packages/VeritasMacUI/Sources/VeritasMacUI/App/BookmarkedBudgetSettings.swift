@@ -21,11 +21,12 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private static let collapsedKey = "collapsedBudgetGroups"
 	private static let pinsKey = "sidebarPins"
 	private static let dismissedKey = "dismissedNotices"
+	private static let movedIntoFileKey = "movedIntoBudgetFile"
 	private static let setupPendingKey = "setupPendingBudgets"
 	private static let moveUnderWayKey = "budgetSettingsMoveUnderWay"
 	/// Every dictionary keyed by a budget's path. Statement packets are keyed
 	/// by path and year, and pending setups are a list, so those two are handled apart.
-	private static let keyedByBudget = [collapsedKey, pinsKey, columnWidthsKey, ownFoldersKey, schedulesKey, retentionsKey, dismissedKey]
+	private static let keyedByBudget = [collapsedKey, pinsKey, columnWidthsKey, ownFoldersKey, schedulesKey, retentionsKey, dismissedKey, movedIntoFileKey]
 	private static let defaultSlot = ""
 	private static let retryAfter: TimeInterval = 30
 
@@ -263,6 +264,19 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 			var all = defaults.dictionary(forKey: Self.dismissedKey) as? [String: [String: String]] ?? [:]
 			all[key(budget)] = notices.isEmpty ? nil : notices
 			defaults.set(all, forKey: Self.dismissedKey)
+		}
+	}
+
+	func movedIntoFile(for budget: URL) -> MovedIntoFile? {
+		let stored = (defaults.dictionary(forKey: Self.movedIntoFileKey) as? [String: Data])?[key(budget)]
+		return stored.flatMap { try? JSONDecoder().decode(MovedIntoFile.self, from: $0) }
+	}
+
+	func setMovedIntoFile(_ moved: MovedIntoFile?, for budget: URL) {
+		lock.withLock {
+			var all = defaults.dictionary(forKey: Self.movedIntoFileKey) as? [String: Data] ?? [:]
+			all[key(budget)] = moved.flatMap { $0.isEmpty ? nil : try? JSONEncoder().encode($0) }
+			defaults.set(all, forKey: Self.movedIntoFileKey)
 		}
 	}
 

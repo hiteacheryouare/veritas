@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// R-BUD-1, R-BUD-3, R-BUD-4 on the window side: what the Budget screen asks
@@ -236,7 +237,7 @@ struct BudgetScreenTests {
 	}
 
 	@Test func aBudgetOpensWithTheBillsDueSoonUnlessRemindersAreOff() async throws {
-		let suite = "BudgetScreenTests.billReminders"
+		let suite = TestDefaults.suite("BudgetScreenTests.billReminders")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defaults.removePersistentDomain(forName: suite)
 		defer { defaults.removePersistentDomain(forName: suite) }
