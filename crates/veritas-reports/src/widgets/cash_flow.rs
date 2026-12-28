@@ -5,7 +5,7 @@
 use chrono::{Datelike, Months, NaiveDate};
 use veritas_domain::{Account, CoreError, LiveRow, LiveRows, Money};
 
-use super::{TimeRange, calculate_time_range, meta_filter, passing_between};
+use super::{TimeRange, calculate_time_range, meta_filter};
 use crate::json::Json;
 use crate::report_query::parse_date;
 
@@ -68,12 +68,18 @@ pub fn cash_flow_card(
 	let start = first_day(&range.start).ok_or_else(invalid)?;
 	let end = last_day(&range.end).ok_or_else(invalid)?.min(today);
 	let filter = meta_filter(meta)?;
+	let budget = rows.budget();
 	let mut income = Money::ZERO;
 	let mut expense = Money::ZERO;
 	if start <= end {
-		for row in passing_between(rows, &filter, start, end) {
-			let row = row?;
-			if !counted(rows, row) {
+		// Actual asks only for amounts above and below zero, so its conditions never
+		// read a zero row (`cash-flow-spreadsheet.tsx:58-61`).
+		for row in rows.rows() {
+			if !(start..=end).contains(&row.date)
+				|| row.amount == Money::ZERO
+				|| !filter.matches(budget, row.transaction)?
+				|| !counted(rows, row)
+			{
 				continue;
 			}
 			if row.amount > Money::ZERO {

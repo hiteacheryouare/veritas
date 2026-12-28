@@ -113,6 +113,34 @@ fn the_cash_flow_card_counts_a_transfer_with_a_deleted_account_as_actual_does() 
 }
 
 #[test]
+fn a_zero_row_the_condition_cant_read_leaves_the_cash_flow_card_alone() {
+	let file = edited_fixture(
+		"all-features",
+		"UPDATE transactions SET amount = 0, notes = 'Free \u{1F381}' WHERE id = (
+			SELECT id FROM transactions WHERE date BETWEEN 20261001 AND 20261031
+			AND isParent = 0 AND isChild = 0 AND tombstone = 0 AND category IS NOT NULL ORDER BY id LIMIT 1
+		);",
+	);
+	let file = file.0.to_str().unwrap();
+	let budget = fixture(file);
+	let value = json!({"timeFrame": {"start": "2026-10", "end": "2026-10", "mode": "static"},
+		"conditions": [{"field": "notes", "op": "matches", "value": "^(card|)", "type": "string"}]});
+	let ours = cash_flow_card(&LiveRows::new(&budget), meta(&value).as_ref(), today()).unwrap();
+	assert!(ours.expense.minor() != 0);
+	let Some(theirs) = theirs(
+		file,
+		&[("zero-row".to_owned(), "cash-flow-card", value)],
+		"0",
+	) else {
+		return;
+	};
+	assert_eq!(
+		json!([ours.income.minor(), ours.expense.minor()]),
+		json!([theirs["zero-row"]["income"], theirs["zero-row"]["expense"]])
+	);
+}
+
+#[test]
 fn d73_summary_card_matches_actual() {
 	summary_card_matches_actual("all-features");
 }
