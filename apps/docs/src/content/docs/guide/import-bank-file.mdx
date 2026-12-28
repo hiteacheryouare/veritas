@@ -4,7 +4,7 @@ description: Add transactions from an OFX, QFX, QIF or CSV file your bank gives 
 section: guide
 group: data
 order: 4
-updated: 2026-12-20
+updated: 2026-12-28
 faq:
   - q: Can Veritas download transactions from my bank?
     a: No. Veritas never connects to a bank. Download a file from your bank's website, usually under statements or activity, and import it here.
@@ -16,9 +16,10 @@ faq:
     a: Yes. Edit › Undo takes back the whole import in one step.
 related:
   - guide/transactions
-  - guide/rules
+  - guide/automations
   - guide/reconcile
   - guide/import-from-actual
+  - guide/wallet
 ---
 
 Typing every transaction by hand works, but most banks will give you a file of your recent activity, and importing it is faster and catches the purchases you forgot. A bank file adds transactions to one account in a budget you already have. Veritas shows you every row before anything is written, sorts out the ones you've already typed, and adds nothing until you press Import.
@@ -33,7 +34,7 @@ The command is turned off when no account is on screen, when the account is clos
 
 These files have a fixed layout, so Veritas reads them straight away. Amounts keep the sign your bank wrote. If the file holds statements for more than one account, you pick one. If its currency isn't the budget's, you confirm that amounts come in as written, since Veritas never converts. A QIF date like 03/04 could be March 4 or 3 April, so the sheet asks which order the file uses.
 
-Rows arrive with no envelope and uncleared, and your [rules](../rules/) run on them as they do on a transaction you type, so a rule can fill in the payee and envelope. Turn on **Mark imported transactions cleared** at the bottom of the sheet if your bank's file only has posted transactions. Pending items and the bank's own categories aren't imported.
+Rows arrive with no envelope and uncleared, and your [rules](../automations/#rules) run on them as they do on a transaction you type, so a rule can fill in the payee and envelope. Turn on **Mark imported transactions cleared** at the bottom of the sheet if your bank's file only has posted transactions. Pending items and the bank's own categories aren't imported.
 
 <Screenshot name="import-bank-file" alt="The Import transactions sheet for january.qif into Checking, with two new rows ticked, Fernwood Market linked to the transaction you entered, the opening balance not selected, and Import 2 Transactions." />
 
@@ -64,6 +65,10 @@ When you finish, **Remember this mapping** is on, with a name taken from the fil
 **File › Import › CSV from Another App…** takes an export from Mint, Monarch or Copilot, or any CSV with a column for the account. When the headers match one of those apps, the column step fills itself in. Copilot writes spending as positive, so its layout turns on Reverse the signs for you.
 
 A file with several accounts adds a step where you match each one to an account in your budget or create a new one. Afterwards, Veritas offers to link likely transfers between them, with nothing ticked until you choose.
+
+## Into a gift or transit card
+
+A gift card, or a transit card that keeps a balance, is an account too, so if the card's issuer gives you a file, open the card from the Wallet and import it the same way. Rows that get an envelope, from a rule or from the CSV's category step, move budget the same way they would if you'd recorded them on the card yourself. The [Wallet article](../wallet/) explains how that works.
 
 <Tip>
 A transfer in a bank file comes in as an ordinary transaction in one account. Until you join it to the matching row in the other account with Transactions › **Mark as Move Money**, it counts on its own, so a transfer out of checking looks like spending. Import both accounts' files, then pair the two sides in a combined register.

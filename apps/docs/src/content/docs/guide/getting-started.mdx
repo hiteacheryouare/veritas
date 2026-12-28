@@ -4,14 +4,14 @@ description: What happens the first time you open Veritas, every step of setup i
 section: guide
 group: start
 order: 1
-updated: 2026-12-26
+updated: 2026-12-28
 faq:
   - q: Can I go back and change an answer during setup?
     a: Until Veritas creates the budget file, Back takes you to any earlier step. Once you press Continue on the accounts step the budget exists, so the steps before it are locked and you change those things on the Budget and Accounts screens instead.
   - q: What if I close the window halfway through?
     a: If Veritas hadn't made the budget yet, nothing is kept. If it had, the budget opens as it is and the Budget screen offers to finish placing your money in envelopes.
   - q: Do I need to enter my paycheck?
-    a: No. The take-home pay field can stay empty. If you fill it in, we add a bill called Paycheck to Bills, and it adds nothing to To Budget until you mark it received.
+    a: No. The take-home pay field can stay empty. If you fill it in, we add a paycheck called Paycheck to Bills, and it adds nothing to To Budget until you mark it received.
   - q: Where is my budget saved?
     a: In the file you name when setup asks where to save it, which starts in your Documents folder. It ends in .veritas, and you can move or back it up like any other document.
 related:
@@ -23,8 +23,6 @@ related:
 ---
 
 The first time you open Veritas, it skips the empty window and goes straight into a short setup that fills the whole window. Questions sit on the left, and on the right a preview of your budget fills in as you answer. Setup asks how you want to start, builds a budget from your answers, and finishes with you placing this month's money into envelopes. You can leave at any point.
-
-This article follows that setup one screen at a time, so you know what each question is for before you answer it.
 
 ## Before you start
 
@@ -61,7 +59,7 @@ The [Actual](../import-from-actual/) and [YNAB](../import-from-ynab/) articles e
 
 On the longer path, Veritas next asks whether you've budgeted with envelopes before. If you're bringing in a budget you already have, it asks this too, but only the first time on each Mac. There are three answers: **Yes, it's familiar**, **A little**, or **No, it's new**.
 
-Your answer sets how much help the app shows from then on. On the longer path it also decides whether you see the lesson next, which anyone who says it's familiar skips. An import has no lesson. If it's new to you, screens carry short explanations under their main parts plus "What's this?" buttons. A little experience gets just the "What's this?" buttons next to terms you might not know. Experienced gets a clean screen, though tooltips still explain each control. You can change this later in Settings, under Celebrations & nudges.
+Your answer sets how much help the app shows from then on. On the longer path it also decides whether you see the lesson next, which anyone who says it's familiar skips. An import has no lesson. If it's new to you, screens carry short explanations under their main parts plus "What's this?" buttons. A little experience gets just the "What's this?" buttons next to terms you might not know. Experienced gets no extra help on screen, just the tooltip on each control. **Explanations and hints**, in Settings under Celebrations & nudges, changes the level whenever you like.
 
 ## The lesson: one month, six decisions
 
@@ -92,34 +90,34 @@ The currency defaults to the one your Mac uses. Picking a currency also picks th
 
 Next comes **Your paycheck**, which asks how much lands in your account from a typical paycheck: the deposit your bank shows, after taxes and other deductions, not your gross pay. Then pick how often it arrives: **Weekly**, **Every two weeks**, **Twice a month**, **Monthly** or **It varies**.
 
-If you fill it in, we add a bill called **Paycheck** to Bills, expected at about that amount and paid into the first checking account you keep on the accounts step, in your Wages envelope. Without a checking account, no bill is made. The bill adds nothing to To Budget on its own. When the paycheck arrives, press **Mark Received…** on its card in Bills and then **Mark Received**. The popover opens with the amount you typed, so change it to what the bank actually shows, and the deposit lands in your account and in To Budget. The preview on the right shows it as expected, separate from To Budget.
+If you fill it in, we add a paycheck called **Paycheck** to Bills, expected at about that amount and paid into the first checking account you keep on the accounts step, in your Wages envelope. Without a checking account, no paycheck is added. It adds nothing to To Budget on its own. When the paycheck arrives, press **Mark Received…** on its card in Bills and then **Mark Received**. The popover opens with the amount you typed, so change it to what the bank actually shows, and the deposit lands in your account and in To Budget. The preview on the right shows it as expected, separate from To Budget.
 
 With **It varies**, there's no date to expect it on, so we leave it out of Bills, and the forecast learns your income from the deposits you record instead.
 
-It takes one amount above zero and accepts arithmetic, so if two jobs pay into the same account you can type `1450 + 380`. If your pay moves around, type a typical figure and change the bill's amount to a range in Bills later.
+It takes one amount above zero and accepts arithmetic, so if two jobs pay into the same account you can type `1450 + 380`. If your pay moves around, type a typical figure and change the paycheck's amount to a range in Bills later.
 
 ### When's the next payday?
 
-Unless your pay varies, a second, optional question asks for the next payday, the day the money reaches your account. Turn on **Pick the date** to choose it, and Veritas reads back when the bill is first due and how it repeats, such as "The bill is first due Friday, January 15, then every two weeks."
+Unless your pay varies, a second, optional question asks for the next payday, the day the money reaches your account. Turn on **Pick the date** to choose it, and Veritas reads back when the paycheck is first expected and how it repeats, such as "Your next paycheck is expected Friday, January 15, then every two weeks."
 
 A few things to know about the date:
 
-- Pay that falls on a weekend is due the Friday before, and the read-back says when that happens.
-- Twice a month, the bill uses your day and a second one about half a month away, such as the 5th and the 20th, and the read-back names both. Picking the 15th or the last day gives the 15th and the last day. A 14th can't be paired, so the screen asks for another date.
+- Pay that falls on a weekend is expected the Friday before, and the read-back says when that happens.
+- Twice a month, the paycheck uses your day and a second one about half a month away, such as the 5th and the 20th, and the read-back names both. Picking the 15th or the last day gives the 15th and the last day. A 14th can't be paired, so the screen asks for another date.
 - A 29th or 30th becomes the last day of each month, because not every month has one.
 - The date has to be today or later and within the next pay period, and a weekend date whose Friday before has already passed is refused too. If it isn't allowed, the screen says what to pick instead.
 
-If you leave the date off, we pick a first date for the bill: a week out for weekly pay, two weeks out for every two weeks, the 15th and the last day of the month for twice a month, and the last day of the month for monthly pay. You can change it in Bills.
+If you leave the date off, we pick a first date for the paycheck. Weekly pay starts a week out and pay every two weeks starts two weeks out, moved to the Monday when that lands on a weekend. Twice a month uses the 15th and the last day of the month, and monthly pay uses the last day. You can change any of it in Bills.
 
-<Screenshot name="onboarding-paycheck" alt="The Your paycheck step with 2400.50 twice a month, Pick the date on and set to December 22, and the read-back: the bill is first due Tuesday, December 22, then on the 7th and the 22nd of each month. The preview shows Paycheck, about $2,400.50 twice a month, as expected." />
+<Screenshot name="onboarding-paycheck" alt="The Your paycheck step with 2400.50 twice a month, Pick the date on and set to December 22, and the read-back: your next paycheck is expected Tuesday, December 22, then on the 7th and the 22nd of each month. The preview shows Paycheck, about $2,400.50 twice a month, as expected." />
 
 ## Does part of your paycheck go into a 401(k) or an HSA?
 
-If money goes from your paycheck into **A 401(k)** or **An HSA**, a health savings account, click the matching answer. Veritas then creates an off-budget account for each one you tick, so those contributions have somewhere to go and count as saving rather than spending. If neither applies, leave both unpicked and press **Continue**.
+If money goes from your paycheck into **A 401(k)** or **An HSA**, a health savings account, click the matching answer. Veritas then creates an off-budget account for each one you tick, so what goes in counts as savings rather than spending. If neither applies, leave both unpicked and press **Continue**.
 
 ## Your accounts
 
-Veritas starts you with four rows: Checking and Savings ticked, and Credit card and Cash unticked. Tick the ones you have, rename them to match your bank ("Chase Checking", "Joint Savings"), and type today's balance into each. For a credit card or loan, type what you owe in the Amount owed field. **Add Another Account** gives you a new row, where you choose its kind from the list:
+Veritas starts you with four rows: Checking and Savings ticked, and Credit card and Cash unticked. Tick the ones you have, rename them to match what your bank calls them ("Joint Checking", "Rainy Day Savings"), and type today's balance into each. For a credit card or loan, type what you owe in the Amount owed field. **Add Another Account** gives you a new row, where you choose its kind from the list:
 
 - **Cash** and **Credit:** Checking, Savings, Cash, Credit card and Line of credit. These are on budget, which means the money in them is money you budget with.
 - **Investments & other assets:** Brokerage, Retirement, House, Vehicle and Other asset.
@@ -129,7 +127,7 @@ Investment, asset and loan accounts are off budget. Veritas tracks their balance
 
 <Screenshot name="onboarding-accounts" alt="The accounts step with Checking at 3,200.00 and Savings at 1,500.00 ticked, Credit card and Cash unticked, and Add Another Account below. The preview lists both accounts under Cash." />
 
-When you press **Continue** here, Veritas asks where to save the budget file. If you answered the paycheck question, this is also when the Paycheck bill is made. The save panel starts in your Documents folder with the budget's name filled in. Once you save, the budget exists, and the steps before this one can't be walked back through.
+When you press **Continue** here, Veritas asks where to save the budget file. If you answered the paycheck question, this is also when the paycheck is added to Bills. The save panel starts in your Documents folder with the budget's name filled in. Once you save, the budget exists, and the steps before this one can't be walked back through.
 
 ### Adding a loan
 
@@ -137,7 +135,7 @@ If you add a loan account, Veritas also picks the Loan Principal and Interest an
 
 ## Your envelopes
 
-Every new budget comes with a starter set of 35 envelopes in nine groups: Housing, Utilities, Food, Transportation, Health, Personal and Family, Paycheck Deductions, Savings and Debt, and Income. This screen shows the spending ones with fourteen already picked: Rent, Electricity and Gas, Water and Trash, Internet and Phone, Groceries, Dining Out, Fuel and Transit, Health Insurance, Car Insurance, Medical, Entertainment, Gifts, Miscellaneous and Savings.
+Every new budget comes with a starter set of 35 envelopes in nine groups: Housing, Utilities, Food, Transportation, Health, Personal and Family, Paycheck Deductions, Savings and Debt, and Income. This screen shows every group except Income and Paycheck Deductions, with fourteen envelopes already picked: Rent, Electricity and Gas, Water and Trash, Internet and Phone, Groceries, Dining Out, Fuel and Transit, Health Insurance, Car Insurance, Medical, Entertainment, Gifts, Miscellaneous and Savings.
 
 Click any envelope to add it or take it away. The ones you leave unpicked are hidden, not deleted, so you can bring any of them back later from the Budget screen. To add one of your own, type its name in **Envelope name** and press **Add Envelope**. It lands in the Personal and Family group, next to Miscellaneous, and starts picked.
 
@@ -163,7 +161,7 @@ The last screen is the lesson's first payday again, with your own money. To Budg
 
 **Put the Rest in Savings** moves whatever is left into your first savings envelope. The button names Miscellaneous instead if you have no savings envelope. If you overshoot, To Budget turns negative and Veritas asks you to lower an envelope until it's back to zero.
 
-Your paycheck bill isn't part of this. To Budget here is only the money already in your accounts, and a paycheck joins it when it arrives and you mark the bill received. Income you add later lands in To Budget, and you place it the same way.
+Your paycheck isn't part of this. To Budget here is only the money already in your accounts, and a paycheck joins it when it arrives and you mark it received. Income you add later lands in To Budget, and you place it the same way.
 
 When To Budget reads zero, press **Open Your Budget**. If you'd rather do this on the real Budget screen, choose **Assign It Later**. The budget opens anyway, with the notice "This month's money isn't assigned yet." and an **Assign It** button to pick up where you left off. If you close that notice, it's gone for good, and Help › **Assign This Month's Money…** opens the same step whenever you want it.
 
@@ -175,7 +173,7 @@ When To Budget reads zero, press **Open Your Budget**. If you'd rather do this o
 
 ## The tour
 
-When the budget opens for the first time, a three-step tour points at the parts of the Budget screen people ask about most: To Budget, the month switcher, and Move budget. **Next** walks through it, and **Skip** ends it. Help › Show the Tour Again brings it back.
+When the budget opens for the first time, a three-step tour points at the parts of the Budget screen people ask about most: To Budget, the month switcher, and Move budget. **Next** walks through it and **Done** closes the last step, while **Skip** ends it early. Help › Show the Tour Again, or Show Tour in Settings › Celebrations & nudges, brings it back.
 
 ## Starting another budget later
 

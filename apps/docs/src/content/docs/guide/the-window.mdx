@@ -1,17 +1,17 @@
 ---
 title: Find your way around the window
-description: The sidebar and how to rearrange it, the budget menu, pinned items, the toolbar and the keys that move you between screens.
+description: The sidebar and how to rearrange it, the budget switcher, pinned items, the toolbar, the menus and the keys that move you between screens.
 section: guide
 group: start
 order: 2
-updated: 2026-12-26
+updated: 2026-12-28
 faq:
   - q: Can I have two budgets open at once?
-    a: Yes. File › New Window (Option-Command-N) opens a second window, and each window can show a different budget. One budget can't be edited in two windows at the same time.
+    a: Yes. File › New Window (⌥⌘N) opens a second window, and each window can show a different budget. One budget can't be edited in two windows at the same time.
   - q: I hid a section from the sidebar. How do I get to it?
-    a: Hidden sections stay in the Go menu and in Go to Anything (Command-K), so they're one search away. Settings › Sidebar shows them again.
+    a: Hidden sections stay in the Go menu and in Go to Anything (⌘K), so they're one search away. Settings › Sidebar shows them again.
   - q: Why can't I edit anything?
-    a: The budget opened read-only. A banner at the top of the window says why, for example that the file came from a newer version of Actual or that it's open on another Mac. The troubleshooting article lists each reason and what to do.
+    a: The budget opened read-only. A banner at the top of the window says why, for example that the file came from a newer version of Actual or that it's open in another window. The troubleshooting article lists each reason and what to do.
 related:
   - guide/keyboard-shortcuts
   - guide/budget-a-month
@@ -21,23 +21,25 @@ related:
 
 Veritas is one window with a sidebar on the left and whatever you picked in it on the right. Everything you do happens in that window: the screens, the cards that open over it to add a bill or move money, and the reports. Once you know what lives in the sidebar, you can reach any part of the app in a click or two, or without touching the mouse at all.
 
-<Screenshot name="window" wide alt="The Veritas window with the sidebar listing Budget, Accounts with its account groups and balances, Bills, Goals, Reports, Forecast and Magic Money, Checking pinned below them, and the Budget screen on the right." />
+<Screenshot name="window" wide alt="The Veritas window with the sidebar listing Budget, Wallet, Accounts with its account groups and balances, Bills, Automations, Goals, Reports, Forecast and Magic Money, Checking pinned below them, and the Budget screen on the right." />
 
 ## The sidebar
 
-The sidebar lists seven sections, in this order unless you change it:
+The sidebar lists nine sections, in this order unless you change it:
 
 - **Budget**, this month's envelopes and To Budget.
-- **Accounts**, followed by three combined registers (All accounts, On budget and Off budget) and then every open account, grouped under Cash, Credit, Investments & other assets, and Loans, each with its current balance.
-- **Bills**, the payments and paychecks you expect. Rules live here too, on a second page.
-- **Goals**, your savings goals as cards, plus the archive of goals you've closed.
-- **Reports**, the dashboard of cards, with Net Profit, the Sankey, Statements, Tax, Wrapped and custom reports one click away.
-- **Forecast**, your net worth projected up to a year ahead. What-ifs live here too, on a second page.
-- **Magic Money**, where Mo Nee answers questions and AI apps connect. A number beside it counts the suggestions waiting for you. See [Magic Money](../magic-money/).
+- **Wallet**, every card you carry: gift cards, transit cards and the cards on your bank accounts.
+- **Accounts**, followed by three combined registers (All accounts, On budget and Off budget) and then every open account with its current balance, grouped under Cash, Credit, Gift & transit cards, Investments & other assets, and Loans.
+- **Bills**, the bills and paychecks you expect, as a list or on a calendar.
+- **Automations**, the transactions you've scheduled for later. Rules live here too, on a second page.
+- **Goals**, your goals as cards, plus the archive of goals you've closed.
+- **Reports**, the dashboard, with Statements, Tax and Wrapped beside it and every other report one click away.
+- **Forecast**, where your net worth is heading. What-ifs live here too, on a second page.
+- **Magic Money**, where you connect an AI app and decide on the Suggestions it sends back. A number beside it counts the Suggestions waiting for you. See [Magic Money](../magic-money/).
 
-The sections answer to <kbd>⌘1</kbd> through <kbd>⌘7</kbd>, in the order they appear in the sidebar. If you hide or move one, the numbers follow, so <kbd>⌘1</kbd> always means whatever is at the top. Settings sits at the bottom of the sidebar.
+The sections answer to <kbd>⌘</kbd><kbd>1</kbd> through <kbd>⌘</kbd><kbd>9</kbd>, in the order the sidebar shows them, so with the order above <kbd>⌘</kbd><kbd>1</kbd> is Budget, <kbd>⌘</kbd><kbd>4</kbd> is Bills and <kbd>⌘</kbd><kbd>9</kbd> is Magic Money. If you hide or move a section, the numbers follow, and a hidden section has no number until you show it again. Settings sits at the bottom of the sidebar, and <kbd>⌘</kbd><kbd>,</kbd> opens it from anywhere.
 
-Right-click an account in the sidebar to change its type or pin it. Drag an open account up or down to reorder it within its group, such as Cash or Loans. A drop in another group leaves it where it was. The Accounts screen shows the same order.
+Right-click an account in the sidebar to change its type with **Account Type…** or to pin it. An account that has a card in the Wallet shows the card's own menu instead, the same one you'd get on the Wallet. Drag an open account up or down to reorder it within its group, such as Cash or Loans. A drop in another group leaves it where it was, and the Accounts screen shows the same order.
 
 ## Rearrange the sidebar
 
@@ -48,69 +50,91 @@ Put the sections you use most at the top. There are four ways to move one, and t
 - Choose View › Sidebar › **Move Section Up** (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>↑</kbd>) or **Move Section Down** (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>↓</kbd>). These move the section you're in.
 - Open Settings › **Sidebar** and use the arrows beside each section.
 
-To hide a section you never use, right-click it and choose **Hide from Sidebar**, untick it in View › Sidebar, or untick it in Settings › Sidebar. A hidden section still works from the Go menu and from Go to Anything. The sidebar always keeps at least one section.
+To hide a section you never use, right-click it and choose **Hide from Sidebar**, untick it in View › Sidebar, or untick it in Settings › Sidebar. Hiding Accounts hides its registers and account rows with it. A hidden section still works from the Go menu and from Go to Anything, and the sidebar always keeps at least one section.
 
 View › Sidebar › **Reset Sidebar Order** puts the sections back in their original order. The order and what's hidden belong to this Mac, so every budget you open on it uses the same sidebar.
 
-Settings › Sidebar also has **Start on**, the screen new windows and newly opened budgets start on. It's Budget unless you change it.
+Settings › Sidebar also has **Start on**, the screen new windows and newly opened budgets start on. It's Budget unless you change it, and if you hide the section it names, windows start on the first section the sidebar shows.
 
-<Screenshot name="sidebar-settings" alt="Settings open on Sidebar, with the seven sections each ticked and with up and down arrows, and Start on set to Budget." />
+<Screenshot name="sidebar-settings" alt="Settings open on Sidebar, with the nine sections each ticked and with up and down arrows, and Start on set to Budget." />
 
 ## The budget switcher
 
-The budget's name at the top of the sidebar is the budget switcher. Clicking it opens a menu for everything about budgets as files: Rename…, Open… for a `.veritas` file, New Budget…, an Import submenu with From Actual…, From YNAB…, Bank File… and CSV from Another App…, and Delete Budget. The same commands are in the File menu, under File › Import and File › Export, along with Open Recent, Rename Budget…, Show Budget in Finder and Close Budget.
+The budget's name at the top of the sidebar is the budget switcher. Clicking it opens a menu for everything about budgets as files. Your recent budgets come first, so switching to another one takes a click. Below them are **Rename…**, **Open…** for a `.veritas` file, **New Budget…**, an **Import** submenu with From Actual…, From YNAB…, Bank File… and CSV from Another App…, and a **Delete Budget** submenu.
 
-Each budget is its own file ending in `.veritas`. Opening a different one replaces what's in the window, and File › Open Recent remembers the last few.
+Each budget is its own file ending in `.veritas`. Opening a different one replaces what's in the window, and File › Open Recent remembers the last few. The File menu has the rest of what you can do with the file:
+
+- **New Budget…** (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd>), **New Window** (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>N</kbd>), **Open Budget…** (<kbd>⌘</kbd><kbd>O</kbd>) and **Open Recent**.
+- **Import**, with From Actual…, From YNAB…, Bank File (OFX, QFX, QIF)…, CSV from Another App… and Saved CSV Mappings….
+- **Export**, with To Actual…, JSON…, CSV…, YNAB CSV… and OFX….
+- **Watch Folder for Copies…**, for a budget you keep in a folder you share between Macs.
+- **Back Up Now** and **Restore from Snapshot…**.
+- **Rename Budget…**, **Show Budget in Finder**, **Close Budget** and **Delete Budget**.
 
 ## Pinned items
 
 Anything you check often can be pinned to the sidebar, where it appears under a Pinned heading below the sections. You can pin:
 
-- an account, by right-clicking it in the sidebar and choosing Pin to Sidebar;
-- a report or a dashboard card, from the pin button when it's open full size, or by right-clicking the card on the dashboard;
-- a goal, from its card on the Goals screen.
+- an account, by right-clicking it in the sidebar and choosing **Pin to Sidebar**;
+- a report or a dashboard card, from the pin button when it's open full size, or by right-clicking the card on the dashboard, and Net profit and the Sankey the same way;
+- a goal, by right-clicking its card on the Goals screen.
 
-The Pinned heading only appears once something is pinned. Drag pinned items to reorder them, or right-click one to unpin it or move it up and down the list.
+The Pinned heading only appears once something is pinned. Drag pinned items to reorder them, or right-click one to **Unpin** it or move it up and down the list.
 
 ## Pages inside a section
 
-Three sections hold more than one screen. When you're in Bills, a switcher in the toolbar flips between Bills and Rules. In Forecast, the same switcher flips between Forecast and What-ifs. Reports works a little differently: the dashboard is the section's home, and Net Profit, the Sankey, Statements, Tax, Wrapped and the other reports open from tiles on it, each with a way back. Magic Money's switcher moves between Ask, Connect and Suggestions.
+Three sections hold more than one page, and when you're in one of them, a switcher in the middle of the toolbar moves between its pages:
+
+- **Automations** switches between **Scheduled** and **Rules**.
+- **Forecast** switches between **Forecast** and **What-ifs**.
+- **Reports** switches between **Dashboard**, **Statements**, **Tax** and **Wrapped**. Opening Reports takes you back to whichever of these you used last. Net profit, the Sankey and a card opened full size open from the dashboard, each with a way back.
+
+Bills has a **List** and **Calendar** switch in its toolbar too, but both show the same bills, laid out two ways. Magic Money is one page from top to bottom.
 
 ## The toolbar
 
-The toolbar changes with the screen, but a few things are always in the same place. Every toolbar has a Go to Anything button and a Magic Money button, which opens Mo Nee beside the screen you're on, and each screen's main actions sit beside them.
+The toolbar changes with the screen. Every toolbar has a Go to Anything button, and each screen's main actions sit beside it.
 
-On the Budget screen, the month and its arrows are on the left, with a Today link that appears when you're looking at another month. On the right are **Add Transaction**, **Move Budget**, and a More menu with two view options:
+On the Budget screen, the month and its arrows are on the left, with a **Today** button that appears when you're looking at another month. On the right are **Add Transaction**, **Move Budget**, and a More menu with two view options:
 
 - **Dense Rows** squeezes the envelope list into a tighter, Actual-style table. View › Dense Rows, or <kbd>⇧</kbd><kbd>⌘</kbd><kbd>D</kbd>, does the same.
 - **Show Hidden Envelopes** brings back envelopes you've hidden, so you can edit or unhide them. View › Show Hidden Envelopes, or <kbd>⇧</kbd><kbd>⌘</kbd><kbd>H</kbd>, does the same.
 
 If the window is too narrow for everything, the extra items move into a » menu at the end of the toolbar.
 
-## The Budget menu
+## The menus
 
-The **Budget** menu in the menu bar holds what you do to the budget itself. With the Budget screen open, it has:
+Besides File, Edit, View, Go and Help, Veritas has three menus of its own. Items that don't apply to the screen you're on are dimmed.
+
+The **Budget** menu holds what you do to the budget itself:
 
 - **Move Budget…**, the same as the toolbar button.
 - **Add Envelope…**, which adds an envelope to the group of the one you've selected. With nothing selected, it asks for the name and the group, starting at the first spending group.
 - **Add Group…**, which asks for the group's name.
+- **Close Envelope…**, for the envelope you've selected.
+- The **Goal** submenu, for the goal you're looking at: Close Goal…, Change Target…, Change Icon… and Reopen Goal.
 - **Collapse All Groups** and **Expand All Groups**.
+- **Check Budget for Problems…** and **Upgrade to Veritas Features…**.
 
-On any screen it also has the **Goal** submenu, for the goal you're looking at, **Check Budget for Problems…** and **Upgrade to Veritas Features…**. Items that don't apply to the screen you're on are dimmed.
+The **Transactions** menu has **Add Transaction…** (<kbd>⌘</kbd><kbd>N</kbd>), **Move Money…**, **Mark as Move Money** for the transaction you've selected in a register, **Add Card…**, and **Import Bank File…** for the account you have open. With a card open or selected, it also has that card's actions, such as Record a Purchase…, Add Money… or Reload…, and Update Balance….
+
+The **Magic Money** menu has **Connect an AI App**, **Copy a Snapshot for an AI App…**, **Paste an AI Reply**, **Review Suggestions**, which counts the ones waiting, and **Magic Money Settings…**.
+
+The **Go** menu lists every section, hidden ones included, with its <kbd>⌘</kbd> number, then Back and Forward, Previous Month and Next Month, and **Go to Anything…**. The **Help** menu has **Replay the Budgeting Lesson**, **Show the Tour Again**, **Assign This Month's Money…** and **Read About Zero‑Sum Budgeting**, which opens the article on this site in your browser.
 
 ## Getting anywhere with the keyboard
 
-<kbd>⌘K</kbd> opens Go to Anything, a search box that knows every screen, every account and the app's actions, like Add Transaction, Move Money, New Bill, Manage Tags, Ask Mo Nee and the imports. Type a few letters and press <kbd>Return</kbd>. Matches that start with what you typed come first, then matches at the start of any word, then matches anywhere in the name, so "che" finds Checking and "sav" finds both Savings and Joint Savings, but "chk" finds nothing because the letters have to appear together.
+<kbd>⌘</kbd><kbd>K</kbd> opens Go to Anything, a search box that knows every screen, every account, every card in your Wallet and the app's actions, like Add Transaction, Move Money, New Bill, New Paycheck, Manage Tags, Connect an AI App and the imports. Type a few letters and press <kbd>Return</kbd>. Matches that start with what you typed come first, then matches at the start of any word, then matches anywhere in the name, so "che" finds Checking and "sav" finds both Savings and Joint Savings. Typing the start of each word works too, so "mo mo" finds Move Money. The letters have to appear together inside a word, so "chk" finds nothing.
 
-Accounts show their balance beside their name in the results, which makes <kbd>⌘K</kbd> a quick way to check a balance without leaving the screen you're on.
+Accounts show their balance beside their name in the results, which makes <kbd>⌘</kbd><kbd>K</kbd> a quick way to check a balance without leaving the screen you're on.
 
 A few other keys work everywhere:
 
-- <kbd>⌘N</kbd> opens Add Transaction from any screen.
-- <kbd>⌘←</kbd> and <kbd>⌘→</kbd> step the budget back and forward a month, the same as Go › Previous Month and Next Month. Inside a text field they move the cursor instead, as they do in any Mac app.
-- <kbd>⌘[</kbd> and <kbd>⌘]</kbd> go back and forward through the pages you've visited, the same as Go › Back and Forward.
-- <kbd>⌘,</kbd> opens Settings.
-- <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> undo and redo.
+- <kbd>⌘</kbd><kbd>N</kbd> opens Add Transaction from any screen.
+- <kbd>⌘</kbd><kbd>←</kbd> and <kbd>⌘</kbd><kbd>→</kbd> step the budget back and forward a month, the same as Go › Previous Month and Next Month. Inside a text field they move the cursor instead, as they do in any Mac app.
+- <kbd>⌘</kbd><kbd>[</kbd> and <kbd>⌘</kbd><kbd>]</kbd> go back and forward through the pages you've visited, the same as Go › Back and Forward.
+- <kbd>⌘</kbd><kbd>,</kbd> opens Settings.
+- <kbd>⌘</kbd><kbd>Z</kbd> and <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> undo and redo.
 
 The [keyboard shortcuts](../keyboard-shortcuts/) article lists every one.
 
@@ -122,9 +146,9 @@ Back steps back inside a page first, so with a Reports card opened full size, Ba
 
 ## Undo names what it will undo
 
-Every change you make is one step you can undo, and the Edit menu names it: Undo Move Budget, Undo Import from YNAB, Undo Add Transaction. There's no limit on how far back you can go while the budget is open. While you're typing in a field, <kbd>⌘Z</kbd> undoes your typing first, like any text field.
+Every change you make is one step you can undo, and the Edit menu names it: Undo Move Budget, Undo Import from YNAB, Undo Add Transaction. There's no limit on how far back you can go while the budget is open. While you're typing in a field, <kbd>⌘</kbd><kbd>Z</kbd> undoes your typing first, like any text field.
 
-A few changes also show a toast at the bottom of the window that says what happened and has an **Undo** button, such as after deleting transactions or an envelope, archiving an envelope, approving a suggestion, closing an account ("Closed Visa"), ending a bill ("Ended Rent") or closing a goal ("Closed New Laptop"). The toast stays for six seconds, longer while the pointer is over it, and <kbd>⌘Z</kbd> does the same while it shows. Once you make another change, its Undo button no longer applies, and Edit › Undo takes back the newest change first.
+Some changes also show a toast at the bottom of the window that says what happened and has an **Undo** button: deleting transactions, archiving or deleting an envelope, closing an envelope, an account or a goal, ending a bill, putting away a card, and approving or dismissing a suggestion. Closing a goal called New Laptop, for example, shows "Closed New Laptop". The toast stays for six seconds, longer while the pointer is over it. Once you make another change, its Undo button no longer applies, and Edit › Undo takes back the newest change first.
 
 ## Sheets and confirmations
 
@@ -132,12 +156,12 @@ When something needs your attention, such as adding a bill, moving money, Settin
 
 ## Banners
 
-A banner across the top of the window tells you about something that affects the whole budget: backups being off until you choose a folder, a bill that's due, a budget that opened read-only, or a budget file that changed on disk. Each banner says what happened and, where there's something to do, has a button for it.
+A banner across the top of the window tells you about something that affects the whole budget: backups being off until you choose a folder, bills that are due soon or were missed, a budget that opened read-only, or a budget file that changed on disk. Each banner says what happened and, where there's something to do, has a button for it.
 
 ## More than one window
 
-File › New Window (<kbd>⌥⌘N</kbd>) opens another window. Each window keeps its own place, so you can keep a register open in one while you budget in the other. One budget can only be edited in one window at a time, so if you open the same budget twice, the second window opens it read-only. A window can't be made smaller than 927 by 560 points, which leaves room for the sidebar and one month of the Budget screen.
+File › New Window (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>N</kbd>) opens another window. Each window keeps its own place, so you can keep a register open in one while you budget in the other. One budget can only be edited in one window at a time, so if you open the same budget twice, the second window opens it read-only. A window can't be made smaller than 927 by 560 points, which leaves room for the sidebar and one month of the Budget screen.
 
 ## Help when you want it
 
-Depending on how you answered "Have you budgeted with envelopes before?" during setup or your first import, screens show short explanations under their main parts, small ⓘ buttons next to terms you might not know, or neither. Every control still has a tooltip if you rest the pointer on it. Settings › Celebrations & nudges changes the level whenever you like, and the Help menu has Replay the Budgeting Lesson, Show the Tour Again and Assign This Month's Money….
+Depending on how you answered "Have you budgeted with envelopes before?" during setup or your first import, screens show short explanations under their main parts, small ⓘ buttons next to terms you might not know, or neither. Every control still has a tooltip if you rest the pointer on it. Settings › Celebrations & nudges › **Explanations and hints** changes the level whenever you like.

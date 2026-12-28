@@ -1,16 +1,16 @@
 ---
 title: Move money between accounts
-description: Record transfers between your own accounts, pay a credit card, split a loan payment into principal and interest, and say what money leaving the budget is for.
+description: Move money between your own accounts, pay a credit card, split a loan payment into principal and interest, and say what money leaving the budget is for.
 section: guide
 group: accounts
 order: 3
-updated: 2026-12-20
+updated: 2026-12-28
 faq:
   - q: Does paying my credit card count as spending?
     a: No. With the card on budget, the spending happened when you swiped, and it came out of an envelope then. The payment only moves money from checking to the card.
-  - q: Why does Veritas ask what a transfer is for?
+  - q: Why does Veritas ask what a move is for?
     a: When money leaves your budget for an off-budget account, like a loan or a brokerage account, your envelopes need to know which one paid for it. The answer files the payment under an envelope, so it counts in your budget and in your reports.
-  - q: Can I change the date of a transfer?
+  - q: Can I change the date of a move?
     a: Yes. Edit either side and both change together, including the date.
 related:
   - guide/accounts
@@ -19,7 +19,7 @@ related:
   - guide/transactions
 ---
 
-You paid the credit card, moved 400 into savings, or made the monthly car payment. None of those is spending in the usual sense. The money is still yours, just in a different account. Veritas records each of them as one transfer with two sides, and calls it **Move money**.
+You paid the credit card, moved money into savings, or made the monthly car payment. None of those is spending in the usual sense. The money is still yours, just in a different account. Veritas records each of them as one transfer with two sides, and calls it **Move money**.
 
 Move money is different from [Move budget](../move-budget/), which shifts budget between envelopes and never touches an account.
 
@@ -32,9 +32,9 @@ There are four ways in:
 - In any register, press the More button in the toolbar and choose **Move Money**.
 - In the Add transaction sheet, pick another account as the payee. It's listed as "Move money to or from Savings".
 
-The sheet has **From** and **To** at the top, each with the account's balance **Now** and **After** the move, so you can see the result before you save. Under them are **Amount** and **Date**, and More options holds a notes field.
+The sheet has **From** and **To** at the top, each with the account's balance **Now** and **After** the move, so you can see the result before you save. Closed accounts aren't listed. Under them are **Amount** and **Date**, and More Options holds **Notes**, where `#tags` work too.
 
-Press **Move Money** and the transfer shows in both registers, as "→ To Savings" in the account the money left and "← From Checking" in the one it reached.
+Press **Move Money** and the move shows in both registers, as "→ To Savings" in the account the money left and "← From Checking" in the one it reached.
 
 <Screenshot name="move-money" alt="The Move money sheet moving 200.00 from Checking to Savings, with each account's balance now and after." />
 
@@ -48,13 +48,15 @@ A credit card payment works this way when the card is on budget. Each purchase c
 
 When money moves from an on-budget account to an off-budget one, it leaves your budget, and an envelope has to account for it. Veritas asks **What is this money for?** with three answers:
 
-- **Loan or debt payment** files it under your Loan Principal envelope. Veritas picks this for you when the account you're paying is a loan.
+- **Loan or debt payment** files it under your Loan Principal envelope. When the account you're paying is a loan, the sheet asks about principal and interest instead, as [Pay a loan](#pay-a-loan) describes.
 - **Saving or investing** files it under your Savings envelope, for a deposit into a brokerage or retirement account.
 - **Something else** lets you choose any envelope.
 
 If you don't have a Loan Principal or Savings envelope yet, Veritas offers to make one, and if you have a hidden or archived one it offers to bring that back instead of making a second.
 
-Money moving the other way, from an off-budget account into a budget account, arrives in To Budget like a paycheck does.
+Money moving the other way, from an off-budget account into a budget account, isn't asked about and comes in without an envelope. Until you give it an envelope, it doesn't reach To Budget, and [Reports](../reports/) list it under Unreviewed transfers. To budget it, file the transaction in an income envelope. Reports then count it as income.
+
+Whether money leaving through an envelope counts as debt paydown, savings or spending is set on the envelope, so it's worth keeping each kind of payment in an envelope of its own. The Debt paydown card on the Reports dashboard points out a payment to a loan that isn't counted as debt paydown, with **Fix…** beside it.
 
 ## Pay a loan
 
@@ -71,9 +73,9 @@ In the register, a loan payment is a split in checking: one line is the transfer
 <Screenshot name="loan-payment" alt="The Move money sheet paying 412.00 to a car loan, with 80.20 of interest typed, 331.80 of principal worked out, and the loan's balance after the payment." />
 
 <Tip>
-On the Net Profit screen, interest, escrow and fees count as expenses, and principal counts as Debt paydown, which is its own line rather than spending. That only works when the loan account is off budget. A loan you've kept on budget is treated like a credit card, so payments to it are moves between budget accounts and don't show as Debt paydown.
+On the Net profit screen, interest, escrow and fees count as expenses, and principal counts as Debt paydown, which is its own line rather than spending. That only works when the loan account is off budget. A loan you've kept on budget is treated like a credit card, so payments to it are moves between budget accounts and don't show as Debt paydown.
 </Tip>
 
-## Edit or delete a transfer
+## Edit or delete a move
 
-Open either side of a transfer from its register to change it. The amount, accounts and date stay in step on both sides. Delete either side and both go.
+Open either side of a move from its register to change it. The amount, accounts and date stay in step on both sides. Delete either side and both go.

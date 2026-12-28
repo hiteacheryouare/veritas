@@ -4,7 +4,7 @@ description: Export your budget from Actual Budget, bring the .zip into Veritas,
 section: guide
 group: data
 order: 1
-updated: 2026-12-26
+updated: 2026-12-28
 faq:
   - q: Does Veritas connect to my Actual server?
     a: No. Veritas never connects to anything. You export a .zip from Actual and import the file, so the budget moves on your Mac only.
@@ -19,6 +19,7 @@ related:
   - guide/getting-started
   - guide/export
   - guide/troubleshooting
+  - guide/wallet
 ---
 
 If you budget in Actual Budget today, you don't have to start over. Veritas reads Actual's own file format, so your accounts, envelopes, transactions, budget amounts, bills, rules and dashboards come across as they are, and every number matches what Actual showed you.
@@ -49,7 +50,7 @@ The first time you bring a budget in on a Mac, Veritas also asks whether you've 
 
 ## What comes across
 
-Everything Actual stores comes into Veritas: accounts, open and closed; envelopes and groups, including hidden ones; every transaction, with splits, transfers, notes, cleared and reconciled state; budget amounts for every month; schedules, which Veritas calls bills; rules; payees; tags; and dashboards and custom reports.
+Everything Actual stores comes into Veritas: accounts, open and closed; envelopes and groups, including hidden ones; every transaction, with splits, transfers, notes, cleared and reconciled state; budget amounts for every month; schedules, which Veritas files as bills, paychecks or scheduled transactions; rules; payees; tags; and dashboards and custom reports.
 
 The budget math is Actual's, so To Budget, each envelope's Available and every carryover match what Actual showed on the day you exported.
 
@@ -59,6 +60,7 @@ A few things work differently once they're in Veritas:
 - **Tracking budgets.** Veritas edits envelope budgets only. A tracking budget opens so you can read it, but not change it.
 - **Goal templates.** Actual's `#template` and `#goal` lines stay in the notes. Veritas doesn't apply templates itself, but it reads a target from them when it offers to turn an envelope into a goal.
 - **Rules that use templates or formulas** are kept and marked "Only Actual runs this rule". Actual still runs them if you go back.
+- **Gift and transit cards.** Actual has no cards, so a gift card you tracked there comes in as an ordinary account. To move it into your Wallet, right-click it on the Accounts screen and choose **Make It a Gift Card…** or **Make It a Transit Card…**. A budget that went from Veritas to Actual and back keeps its cards. Gift and transit card numbers, PINs and pictures never go into an export, so add back any you'd saved.
 
 ## The upgrade offer
 

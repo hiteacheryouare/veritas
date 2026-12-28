@@ -4,12 +4,12 @@ description: Save your budget for Actual Budget, a spreadsheet, YNAB or another 
 section: guide
 group: data
 order: 5
-updated: 2026-12-27
+updated: 2026-12-28
 faq:
   - q: Which export keeps everything?
-    a: Export to Actual. It has everything in the budget, in Actual's format with Veritas's own details inside it, and both Actual and Veritas can import it. Only the settings kept on this Mac, like the backup folder, stay behind.
+    a: Export to Actual. It has everything in the budget, in Actual's format with Veritas's own details inside it, and both Actual and Veritas can import it. Only gift and transit card numbers, PINs and pictures, and the settings kept on this Mac, like the backup folder, stay behind.
   - q: Does exporting change my budget?
-    a: No. Every export reads the budget and writes a new file. Veritas takes a snapshot first, but the budget itself is untouched.
+    a: No. Every export reads the budget and writes a new file, and the budget stays as it was.
   - q: Can Veritas read a JSON or CSV export back in?
     a: Not as a whole budget. For moving a budget, use Export to Actual and import that. A CSV of transactions can be imported into an account with Transactions › Import Bank File….
 related:
@@ -17,9 +17,10 @@ related:
   - guide/import-from-ynab
   - guide/statements-and-tax
   - guide/backups
+  - guide/wallet
 ---
 
-Your budget belongs to you, and so does the data in it. Veritas can write the whole budget out in five formats: one to move it to Actual Budget, and four for spreadsheets, scripts and other apps. Every export covers the whole budget and none of them changes it.
+Veritas can write the whole budget out in five formats: one to move it to Actual Budget, and four for spreadsheets, scripts and other apps. Every export covers the whole budget and none of them changes it.
 
 All five are under **File › Export** in the menu bar: **To Actual…**, **JSON…**, **CSV…**, **YNAB CSV…** and **OFX…**. Settings › **Import & export** has the same five, each with an **Export…** button.
 
@@ -27,20 +28,22 @@ All five are under **File › Export** in the menu bar: **To Actual…**, **JSON
 
 A .zip in Actual's own export format, and the one to choose for moving a budget. Actual imports it as a working budget, and Veritas can import it too. Veritas's own details, like goal dates and account types, travel inside it where Actual ignores them, and they come back when you import the file into Veritas. A bill, paycheck or scheduled transaction that has no name in Actual gets the name you gave it in Veritas, and a name Actual already has is never replaced. The [working alongside Actual article](../working-with-actual/) explains the round trip.
 
-Some of those details are worth seeing in Actual too, so the export adds one line, starting with "Veritas:", to the end of the note on savings and debt paydown envelopes, envelopes in a tax bucket, loans, and open goals whose target or date Actual wouldn't otherwise show. A goal's note might end "Veritas: goal of 5000.00 by June 2028", an envelope's "Veritas: savings; tax bucket HSA contributions", and a loan's "Veritas: loan, rate 6.25%, lender Harbor Bank, payment 410.00, payment day 5". The line goes only into the exported copy. Whenever some note would get one, the box before you save has **Add notes for Actual**, switched on, so you can leave the lines out of that export. When the file comes back to Veritas untouched, we take the lines out again. If you change or delete one in Actual, it's yours from then on: we keep what you wrote and never add a line to that note again.
+Some of those details are worth seeing in Actual too, so the export adds one line, starting with "Veritas:", to the end of the note on savings and debt paydown envelopes, envelopes in a tax bucket, loans, and open goals whose target or date Actual wouldn't otherwise show. A goal's line gives its target and date, an envelope's says it's for savings or debt paydown and names its tax bucket, and a loan's gives the rate, lender, payment and payment day you entered. The line goes only into the exported copy. Whenever some note would get one, the box before you save has **Add notes for Actual**, switched on, so you can leave the lines out of that export. When the file comes back to Veritas untouched, we take the lines out again. If you change or delete one in Actual, it's yours from then on: we keep what you wrote and never add a line to that note again.
 
-Because the file holds the whole budget, it carries a few things you might not think about before you hand it to someone: the full text of suggestions from your AI app, pictures you uploaded for your accounts and bills, your statement packets, your saved CSV mappings, and the earlier versions that Revert Upgrade can put back. If your copy of Actual syncs to a server, importing the file into Actual uploads all of that with the rest of the budget.
+Because the file holds the whole budget, it carries a few things you might not think about before you hand it to someone: the full text of suggestions from your AI app, pictures you uploaded for your accounts, bills and credit and debit cards, your statement packets, the last four digits and names on your cards, your saved CSV mappings, and the earlier versions that Revert Upgrade can put back. If your copy of Actual syncs to a server, importing the file into Actual uploads all of that with the rest of the budget.
+
+What it never carries are the numbers and PINs on your gift and transit cards, or the pictures on those cards, not even encrypted. Every other part of your Wallet is in the file and comes back when you import it into Veritas, so after that you only add back the numbers, PINs and pictures you'd saved on them.
 
 ## Export as JSON
 
-One file with everything Veritas stores about the budget, including suggestions from your AI app and, for a budget that came from Actual, a copy of the original Actual file. Amounts are written as text with two decimals, such as `"-12.34"`, in every currency. It's meant for scripts and for keeping a readable copy. Veritas can't open it, so use Export to Actual for a copy you can bring back.
+One file with everything Veritas stores about the budget, including suggestions from your AI app, your cards and what's set aside for them, and, for a budget that came from Actual, a copy of the original Actual file. Like the Actual export, it leaves out gift and transit card numbers, PINs and pictures. Amounts are written as text rather than JSON numbers, with exactly two decimals in every currency, so a script reads back the same amount Veritas stored. It's meant for scripts and for keeping a readable copy. Veritas can't open it, so use Export to Actual for a copy you can bring back.
 
 ## Export as CSV
 
 A .zip of four CSV files for a spreadsheet, plus a README that defines every column:
 
 - `transactions.csv`, every transaction, including those in hidden envelopes and closed accounts. Amounts have two decimals and the account's own sign: negative leaves the account, positive enters it.
-- `accounts.csv` and `categories.csv`, your accounts and envelopes.
+- `accounts.csv` and `categories.csv`, your accounts and envelopes. A gift card, or a transit card that keeps a balance, is a row in `accounts.csv` like any other account, and its purchases are in `transactions.csv`.
 - `budget.csv`, the amount budgeted to each envelope in each month, with the envelope's name and its id, so two envelopes that share a name stay apart.
 
 A transfer is two rows, one in each account. A split is its parent row, marked `is_split_parent`, with the total, plus one row per line with `parent_id` set to the parent's id. When you add up amounts, use the parent rows or the lines, not both.
@@ -59,20 +62,32 @@ YNAB's file import reads one account at a time, and only the date, payee, memo a
 
 OFX 2.2, one file for each account, for apps that read bank files. A budget with one account gives a single `.ofx` file named for the account, and one with more gives a .zip of them.
 
-OFX needs a currency, so a budget without one can't be exported this way. Veritas says "Choose the budget's currency before exporting to OFX." and writes nothing. It never assumes a currency.
+OFX needs a currency, so a budget without one can't be exported this way. Veritas says "Choose the budget's currency in Settings before exporting to OFX." and writes nothing. It never assumes a currency.
+
+## Gift and transit cards in an export
+
+A gift card, or a transit card that keeps a balance, is an on-budget account in your books, so every format has its balance and its transactions. What differs is whether the file knows it's a card.
+
+- **Actual and JSON** keep the whole card: its kind, design, envelope, expiry date and the money set aside for it. In Actual it's an ordinary on-budget account, a put-away card is a closed account, and money set aside for it shows as budget moved between envelopes. When you import the Actual file back into Veritas, it's a card again, with its built-in design in place of any picture you'd added.
+- **CSV** has the card's account in `accounts.csv`, its transactions in `transactions.csv`, and what was set aside in the budget amounts of `budget.csv`, but nothing that says the account was a card.
+- **YNAB CSV and OFX** give the card's account its own file or statement like any other account. Neither carries budget amounts, so what was set aside for the card is left behind.
+
+A transit card that counts when loaded has no account, so only Actual and JSON exports know it exists. Its reloads are ordinary spending in every format.
+
+No export ever has a gift or transit card's number, PIN or picture, encrypted or not. The [Wallet article](../wallet/) explains where they're kept instead.
 
 ## What each export leaves out
 
 Every export tells you before you save. When there's something to know about the file, a box titled **Before you save** and the file's name, such as "Before you save Household.zip", says it, one paragraph to a point, and you choose **Save…** or **Cancel**. A paragraph names something only when your budget has it, so you won't read about rules in a budget that has none. When there's nothing to say, the save panel opens straight away.
 
-- **Actual** has everything stored in the budget, so its box covers other things, each only when it applies. First, what's in the file that Actual won't show, like what-ifs, Veritas's own report cards, statement packets and what you chose under File As, all of which come back when you import the file into Veritas. Next, which notes get a "Veritas:" line, with **Add notes for Actual** to leave those lines out. If you have savings or debt paydown envelopes, it says that Actual counts money you move off budget through them as spending, and if you've paused a bill, that Actual shows it as completed. If a transfer that posts by itself has a closed or deleted account on its other side, it says that Actual will still add it, on its date or as soon as Actual opens the file if that date has passed. It also counts any bills that stay unnamed in Actual because their name is already in use there. Last, what anyone you give the file to also gets, like suggestions from your AI app, pictures you uploaded and statement packets, with a count where there is one.
-- **JSON** leaves nothing out, and its box says only that Veritas can't open the file.
-- **CSV** leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, and suggestions from your AI app. It also leaves out the details around your envelopes and accounts: which envelopes roll over overspending or are for savings or debt paydown, money held for next month, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. The box ends by pointing you to an Actual export, which has all of them.
+- **Actual** has everything stored in the budget apart from a few card details, so its box covers other things, each only when it applies. First, what's in the file that Actual won't show, like what-ifs, Veritas's own report cards, statement packets, what you chose under File As and the cards in your Wallet, all of which come back when you import the file into Veritas. If you have gift or transit cards, the next paragraph says their numbers, PINs and pictures aren't in the file, so you add back any you'd saved after you import it into Veritas. Then come the notes that get a "Veritas:" line, with **Add notes for Actual** to leave those lines out, and a count of any bills, paychecks or scheduled transactions Actual will show without a name because the name is already in use there. If you have savings or debt paydown envelopes, it says that Actual counts money you move off budget through them as spending, and if you've paused a bill, that Actual shows it as completed. If a transfer that posts by itself has a closed or deleted account on its other side, it says that Actual will still add it, on its date or as soon as Actual opens the file if that date has passed. Last, what anyone you give the file to also gets, like suggestions from your AI app, pictures you uploaded, statement packets and the last four digits and names on your cards, with a count where there is one.
+- **JSON** starts with "Veritas can't open this file, so for a copy you can bring back into Veritas, use Export to Actual." If you have gift or transit cards, it says their numbers, PINs and pictures aren't in the file, not even encrypted. Then it lists what anyone you give the file to also gets, the same list as the Actual box, plus the copy of the original Actual file when the budget came from one.
+- **CSV** leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, suggestions from your AI app, and cards in your Wallet. It also leaves out the details around your envelopes and accounts: which envelopes roll over overspending or are for savings or debt paydown, money held for next month, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. The box ends by pointing you to an Actual export, which has all of them, though it leaves out gift and transit card numbers, PINs and pictures too.
 - **YNAB** can't take envelopes on transactions, splits, budget amounts, flags or cleared state, because only the date, payee, memo and amount go into the account files. It then names the same things a CSV leaves out, apart from overspending that rolls over and money held for next month, which are part of the budget amounts it already can't carry.
 - **OFX** can't take envelopes, splits, budget amounts, cleared and reconciled state, or transfer links, and names the same things YNAB does.
 
 YNAB and OFX also count the rows they had to change. A split becomes one row with its total. A transfer becomes an ordinary row with the other account as the payee, so the link between its two sides is lost, and in YNAB that can look like spending or income that never happened. Opening balance, reconciliation and value update rows become ordinary rows, and names too long for OFX are shortened.
 
 <Tip>
-For your own records, Export to Actual is the best long-term copy: it holds everything in the budget, it's an open format, and two different apps can read it. Your automatic backups are already in that format, so you may not need to export by hand at all.
+For your own records, Export to Actual is the best long-term copy: it holds everything in the budget apart from gift and transit card numbers, PINs and pictures, it's an open format, and two different apps can read it. Your automatic backups are already in that format, so you may not need to export by hand at all.
 </Tip>

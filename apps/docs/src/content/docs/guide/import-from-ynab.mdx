@@ -4,7 +4,7 @@ description: Export your plan from YNAB, bring it into Veritas as a new budget, 
 section: guide
 group: data
 order: 3
-updated: 2026-12-26
+updated: 2026-12-28
 faq:
   - q: Does Veritas connect to my YNAB account?
     a: No. You download an export from YNAB and import the files. Veritas never signs in to YNAB or anything else.
@@ -41,13 +41,13 @@ The import sheet walks through four steps, and Back and Continue move between th
 
 **What kind of account is each one?** YNAB's file doesn't say whether an account is checking, a card or a loan, so you choose. Veritas suggests a type where it can tell, with a line under the account saying why, and **Accept Suggested** takes all of its suggestions at once. An account you make off budget can't keep categories on its rows, so each line says how many rows would lose theirs.
 
-**Categories.** Two things to decide here. YNAB's card payment categories start with **Leave out** ticked, because in Veritas a card purchase comes out of its own envelope and the payment is a transfer between accounts. Categories with no assigned money and no transactions are listed with a **Hide** box, and none is ticked for you. If the files don't make it clear where your income goes, the sheet asks **Which YNAB category holds your income?**
+**Categories.** YNAB's card payment categories start with **Leave out** ticked, because in Veritas a card purchase comes out of its own envelope and paying the card moves money between accounts. Categories with no assigned money and no transactions are listed with a **Hide** box, and none is ticked for you. If the files don't make it clear where your income goes, the sheet asks **Which YNAB category holds your income?**
 
 **Review.** The counts of what will be made, what the import leaves out, any names that clash, and any month where Veritas's Available differs from YNAB's. Veritas works out Available by its own rules, which are Actual Budget's, so a small difference can appear in a month where YNAB handled overspending another way.
 
 Press **Create Budget**, and the new budget opens. The first time you bring a budget in on a Mac, Veritas also asks whether you've budgeted with envelopes before, to set how much it explains on screen.
 
-<Screenshot name="import-ynab" alt="The YNAB import sheet on What kind of account is each one?, with Checking set to Checking and VISA set to Credit card, the type Accept Suggested chose for it." />
+<Screenshot name="import-ynab" alt="The YNAB import sheet on What kind of account is each one?, with Checking set to Checking and a credit card account set to Credit card, the type Accept Suggested chose for it." />
 
 ## Income and opening balances
 
@@ -65,6 +65,7 @@ When both sides of a transfer are in the files, on the same date with opposite a
 - **Splits.** Each part comes in as its own transaction.
 - **Closed accounts.** The files don't say which accounts were closed, so every account starts open. Close the old ones from the Accounts screen.
 - **Hidden categories.** Every category is visible unless you ticked Hide.
+- **Gift cards.** A gift card you tracked in YNAB comes in as an ordinary account. To keep it in your Wallet, right-click it on the Accounts screen and choose **Make It a Gift Card…**, which works for an on-budget account holding zero or more.
 
 ## The upgrade offer
 
