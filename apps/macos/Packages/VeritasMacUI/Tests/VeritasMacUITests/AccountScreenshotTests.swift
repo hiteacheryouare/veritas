@@ -38,9 +38,21 @@ struct AccountScreenshotTests {
 
 	@Test func loanRegister() async throws {
 		let workspace = await workspace()
-		let register = RegisterModel(workspace: workspace, scope: .account(accountId: "carloan"))
-		await register.load()
-		try render(AccountRegisterScreen(workspace: workspace, accountID: "carloan", register: register), named: "register-loan", size: CGSize(width: 1200, height: 760), settle: 0.8)
+		func picture(_ name: String, says direction: String) async throws {
+			let register = RegisterModel(workspace: workspace, scope: .account(accountId: "carloan"))
+			await register.load()
+			let history = try #require(register.history)
+			#expect(BalanceGraph.shownChange(history, isLoan: true)?.direction == direction)
+			try render(AccountRegisterScreen(workspace: workspace, accountID: "carloan", register: register), named: name, size: CGSize(width: 1200, height: 760), settle: 0.8)
+		}
+		try await picture("register-loan-paid-down", says: "less owed")
+
+		let borrowed = TransactionDraft(
+			id: "borrowed-more", accountId: "carloan", date: "2025-06-20", amount: -2_100_000, payeeId: nil, payeeName: nil,
+			categoryId: nil, notes: "Borrowed more", cleared: true, splits: []
+		)
+		try #require(await workspace.perform(.addTransaction(transaction: borrowed)))
+		try await picture("register-loan-owing-more", says: "more owed")
 	}
 
 	@Test func quickEntry() async throws {
