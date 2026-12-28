@@ -22,7 +22,7 @@ struct GoalWords {
 				note = "On track for \(GoalWords.etaName(eta, from: thisMonth))"
 				detail = suggestion
 			case .behind(let needed):
-				note = "Behind, needs \(format.currency(needed)) a month"
+				note = "Not on track, needs \(format.currency(needed)) a month"
 				detail = nil
 			case .noHistory(let needed):
 				note = "Budget \(format.currency(needed)) a month"
