@@ -142,6 +142,7 @@ Every field that takes a rate.
 | Not paying, a loan with a bill, switch | Pause its bill |
 | Paying again, a loan whose bill is paused, switch | Resume its bill |
 | Under either switch | {amount} on the {day} |
+| Switch, always there, off to start | Balance includes unpaid interest |
 | Rate reminder | Check the rate |
 | Its choices | Every month, Every 3 months, Every 6 months, Once a year, Never, it's fixed |
 | Under the card, starting to pay again | We'll add interest one last time, through {date}. |
@@ -150,6 +151,8 @@ Every field that takes a rate.
 | Under the card, starting to pay, or a later Not paying since, removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
 | After it, a later Not paying since while interest is still charged, interest builds every day | We'll still add this loan's interest to the balance on the last day of each month. |
 | The same, interest builds by the month | We'll still add this loan's interest to the balance each month. |
+| Under the card, what saving adds, one entry, after any removal and before the sentence about each month; nothing when it adds none | Saving adds an interest entry of {amount} on {date}. |
+| The same, several entries | Saving adds interest entries from {first} to {last}, {amount} in all. |
 | Disclosure | More Options |
 | More Options | Interest builds |
 | Its choices | Every day, By the month |
@@ -179,6 +182,7 @@ Every field that takes a rate.
 | Row ⋯ menu | Always Add It |
 | Row ⋯ menu, on Accounts | Always Add It, Show Account |
 | Several months, section header | Add All {n} |
+| More than 4 months, `ghost` under the third row, {n} the months not shown (2 or more) | Show {n} More Months |
 | Part of a period, title | {Month}'s interest, from {date} |
 | Part of a period, line | There's no rate for {start} to {end}. |
 | Reconciled past the date, line | You've reconciled past {date}, so this may already be in your balance. |
@@ -413,6 +417,8 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Choices | Use {bank's amount}, Keep {our amount}, Add both |
 | Choices, when they entered the figure | Keep {their amount}, Use {bank's amount} |
 | A possible match for a month that's still waiting, caption | {Month}'s interest, about {amount}, is waiting. |
+| Its choices | Add as {month}'s interest, Add as new |
+| A possible match for a month with no entry and none waiting, caption | {Month}'s interest comes to about {amount}. |
 | Its choices | Add as {month}'s interest, Add as new |
 | Another line for a month the bank already sent, caption | {Month} already has interest from your bank. |
 | Summary, taking the bank's figure, one | replaces 1 interest estimate with your bank's figure |
