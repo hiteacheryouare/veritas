@@ -300,12 +300,23 @@ public final class CardMoneyModel: Identifiable {
 			return WalletFormWords.purchaseSummary(
 				rows.map { WalletFormWords.Paid(amount($0), on: isPlain ? nil : accountName($0.accountId), in: envelopes($0)) }, moved: moved, month: month
 			)
-		case .addMoney(_, _, let load):
-			guard case .bought(let account, let fee, _) = load.source else {
-				return WalletFormWords.loadSummary(format.amount(load.amount), card: card.name, moved: moved, month: month)
+		case .addMoney(_, let id, let load):
+			guard let row = written(id) else { return nil }
+			guard case .bought(_, let fee, _) = load.source else {
+				return WalletFormWords.loadSummary(amount(row), card: card.name, moved: moved, month: month)
+			}
+			let from = accountName(row.accountId)
+			let onCard = row.movedTo.first { $0.accountId == card.account?.id }?.amount
+			guard let onCard, row.movedTo.count == 1, -row.filedAmount == fee?.amount ?? 0 else {
+				// A rule can also send part of it to a third account, and then only the row itself is named.
+				guard row.movedTo.count == (onCard == nil ? 0 : 1) else { return WalletFormWords.purchaseSummary([.init(amount(row), on: from, in: envelopes(row))], moved: moved, month: month) }
+				return WalletFormWords.partlyBoughtSummary(
+					amount(row), from: from, card: card.name, onCard: onCard.map(format.amount), rest: format.amount(-row.filedAmount),
+					envelopes: row.filedCategoryIds.map { $0.map(envelopeName) }, moved: moved, month: month
+				)
 			}
 			return WalletFormWords.boughtSummary(
-				format.amount(load.amount), from: accountName(account), card: card.name,
+				format.amount(onCard), from: from, card: card.name,
 				fee: fee.map { (format.amount($0.amount), envelopeName($0.categoryId)) }, moved: moved, month: month
 			)
 		case .reload(_, let reload):

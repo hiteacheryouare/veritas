@@ -4,14 +4,13 @@
 //! existing" with its preview (`rule-apply-actions`, transaction-rules.ts:755-834).
 
 use veritas_domain::{
-	BudgetData, CoreError, PayeeId, PayeeMapping, Row, Rule, RuleId, SplitRole, Transaction,
-	TransactionId,
+	BudgetData, CoreError, PayeeId, Row, Rule, RuleId, SplitRole, Transaction, TransactionId,
 };
 use veritas_rules::{
 	BudgetPayees, Draft, RuleActions, RuleBook, RuleTransaction, Value, matching, written,
 };
 
-use crate::transactions::{alive, new_payee, sync_transfer};
+use crate::transactions::{alive, sync_transfer};
 use crate::writes::applied;
 
 /// A saved rule, or the editor's unsaved draft.
@@ -219,13 +218,7 @@ fn apply_rule(
 		updated.extend(children);
 	}
 	let mut rows = Vec::new();
-	for (id, name) in &payees.created {
-		rows.push(Row::Payee(new_payee(id, name)));
-		rows.push(Row::PayeeMapping(PayeeMapping {
-			from: id.clone(),
-			to: id.clone(),
-		}));
-	}
+	rows.extend(crate::transactions::made_payees(&payees));
 	rows.extend(updated.iter().cloned().map(Row::Transaction));
 	let mut state = applied(data, &rows);
 	let book = RuleBook::new(&state);

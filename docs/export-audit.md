@@ -197,6 +197,8 @@ How to read it. **In Actual**: can someone see it there? **Direct**: does it sur
 | What, and where | Actual's place | Export today | In Actual | Direct | After an edit | YNAB | OFX | CSV | Change |
 |---|---|---|---|---|---|---|---|---|---|
 | Schedule, amount, repeat, next date, auto-post | `schedules`, its rule, `schedules_next_date`, `schedules_json_paths` | `va/write.rs:854`, `:939`, `:967` | Yes | Yes | Yes | No | No | No | Name bills in the YNAB and OFX lists |
+| A bill's lines, each to an envelope or an account | The rule's split actions | The bill's rule | Yes | Yes | Yes | No | No | No | None |
+| One date paid in part or with its own amount: `bill_occurrences`, `bill_payments` | None. The payment is an ordinary row | `veritas_bill_occurrence`, `veritas_bill_payment` | A part-paid date as paid, and the usual amount for a changed one | Yes | Yes | No | No | No | The list says both (XL17, XL18) |
 | Rules | `rules` | `va/write.rs:838` | Yes | Yes | Yes | No | No | No | Same |
 | Display name: `bills.display_name` | `schedules.name`, when empty | `veritas_schedule_meta` only (`va/write.rs:1015`) | **"None"** | Yes* | Yes | No | No | No | **Fill the empty name.** Section 7.3. Ryan decides |
 | Icon, picture | None | Same table | No | Yes* | Yes | No | No | No | List only, saying pictures are in the file |
@@ -280,6 +282,14 @@ That one is for a transfer BL-6 rule 11 skips. It has a form for each account al
 > Actual shows {n} of your bills, paychecks and scheduled transactions without a name, because another one there already has that name or a budget template uses it.
 
 That's for a name an export can't fill in (7.3).
+
+Three more are about bills (`docs/finance/loans.md` LN-6), counted by `read_differently` in `veritas-rules`:
+
+- **XL16**, when a live bill pays a loan: "When Actual posts a bill that pays a loan, it doesn't split out interest or escrow, so they come off the loan's balance too."
+- **XL17**, when a date is still owed a rest: "When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left. If another app rebuilds the file, importing it here keeps the payments and next dates but loses what's left, so that date reads as finished in Veritas too."
+- **XL18**, when a date to come has an amount of its own that isn't the bill's: "For a coming date you gave its own amount, Actual shows and posts the usual amount instead."
+
+What Veritas keeps about all three comes back when the file is imported. A payment Actual posted as one transfer stays one, and the person can split it.
 
 **In the file, and worth knowing before you share it** (`GoesAlong`):
 
@@ -504,6 +514,9 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_ai_proposal`: `id`, `source`, `received_at`, `text` → comes back. Not shown in Actual. List says suggestions are in the file
 - `veritas_ai_proposal_decision`: `proposal_id`, `change_id`, `decision` → comes back. Not shown in Actual. Same line
 - `veritas_asset_valuation`: `id`, `account_id`, `date`, `value`, `source`, `note`, `needs_review`, `previous_value`, `release`, `exported_id`, `created_at` → comes back. Actual shows the row it makes (VAL-11)
+- `veritas_bill_occurrence`: `schedule_id`, `date` → key
+- `veritas_bill_occurrence`: `amount`, `paid_from` → comes back. Actual uses the bill's usual amount and counts a date paid in part as paid. List says so (XL17, XL18)
+- `veritas_bill_payment`: `transaction_id`, `schedule_id`, `date`, `through`, `undivided` → comes back. Actual shows the row, and links it by its own `schedule`. No line needed
 - `veritas_card`: `id` → key
 - `veritas_card`: `kind`, `account_id`, `name`, `design`, `colorway`, `expiry`, `sort_order`, `category_id`, `follows_purchases` → comes back. Not shown in Actual. List only
 - `veritas_card`: `put_away_on` → comes back. Actual shows the account as closed, when the card has one. List only
@@ -527,7 +540,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_goal`: `created_at` → set at export. Nothing reads it
 - `veritas_import_source`: `external_id` → comes back. Also goes to `transactions.financial_id` when empty (7.2)
 - `veritas_import_source`: `transaction_id`, `provider`, `account_id`, `fingerprint`, `batch_id` → comes back. Not shown in Actual. No line needed
-- `veritas_loan_payment_part`: `id`, `payment`, `line`, `part`, `tombstone` → comes back. Actual shows the split. List only
+- `veritas_loan_payment_part`: `id`, `payment`, `line`, `part`, `loan_id`, `tombstone` → comes back. Actual shows the split. List only
 - `veritas_meta`: `key`, `value` → comes back. `schema_version` is bookkeeping. Keys are in 12.3
 - `veritas_migration_applied`: `applied_at` → set at export. Nothing reads it
 - `veritas_migration_applied`: `item_key`, `prior` → comes back. Not shown in Actual. List says earlier versions are in the file
@@ -563,6 +576,8 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `ai_proposal_decisions`: `proposal_id`, `change_id`, `decision` → `veritas_ai_proposal_decision`
 - `ai_proposals`: `id`, `source`, `received_at`, `text` → `veritas_ai_proposal`
 - `asset_valuations`: `id`, `account_id`, `date`, `value`, `source`, `note`, `needs_review`, `previous_value`, `release`, `created_at` → `veritas_asset_valuation`
+- `bill_occurrences`: `bill_id`, `date`, `amount`, `paid_from` → `veritas_bill_occurrence`
+- `bill_payments`: `transaction_id`, `bill_id`, `date`, `through`, `undivided` → `veritas_bill_payment`
 - `bills`: `schedule_id`, `paused`, `display_name`, `icon` → `veritas_schedule_meta`
 - `bills`: `image`, `filed_as` → `veritas_schedule_meta`
 - `budget`: `id`, `budget_type`, `number_format`, `hide_fraction`, `hide_fraction_pref`, `currency_code`, `symbol_position`, `symbol_space` → Actual's `preferences`
@@ -585,7 +600,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `budget_pins`: `pin`, `position` → `veritas_pin`
 - `holds`: `month`, `amount` → Actual's `zero_budget_months`
 - `import_sources`: `transaction_id`, `provider`, `account_id`, `external_id`, `fingerprint`, `batch_id` → `veritas_import_source`
-- `loan_payment_parts`: `id`, `payment_id`, `line_id`, `part`, `tombstone` → `veritas_loan_payment_part`
+- `loan_payment_parts`: `id`, `payment_id`, `line_id`, `part`, `tombstone`, `loan_id` → `veritas_loan_payment_part`
 - `loan_terms`: `account_id`, `rate_bps`, `payment`, `payment_day`, `lender` → `veritas_account_meta`
 - `migration_applied`: `item_key`, `prior` → `veritas_migration_applied`
 - `notes`: `id`, `note` → Actual's `notes`

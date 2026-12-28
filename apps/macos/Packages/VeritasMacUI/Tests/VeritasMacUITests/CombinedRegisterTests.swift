@@ -157,7 +157,14 @@ struct CombinedRegisterTests {
 			await register.load()
 			register.selection = [out, received]
 			await register.refreshMakeTransfer()
-			#expect(await register.makeTransfer(), "\(from) to \(into)")
+			let isDone = await register.makeTransfer()
+			#expect(isDone == (register.linking == nil), "\(from) to \(into)")
+			if let linking = register.linking {
+				await linking.load()
+				linking.purpose.answer = .other
+				await linking.purpose.choose("groceries")
+				#expect(await linking.save(), "\(String(describing: linking.problem))")
+			}
 			await register.load()
 			let rows = Dictionary(uniqueKeysWithValues: register.loadedRows.map { ($0.id, $0) })
 			#expect(rows[out]?.categoryId == expected[0], "\(from) to \(into): the withdrawal's category")

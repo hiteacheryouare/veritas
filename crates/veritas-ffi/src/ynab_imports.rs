@@ -669,7 +669,7 @@ impl<B: veritas_session::Backend> Core<B> {
 	pub(crate) fn ynab_transfer_pairs(&self) -> Result<Vec<CsvTransferPair>, FfiError> {
 		self.call(|session| {
 			let data = session.data()?;
-			core::transfer_pairs(data)
+			core::transfer_pairs(data, session.today())?
 				.into_iter()
 				.map(|pair| {
 					let amount = data

@@ -183,6 +183,7 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 					extras: None,
 					filed_as: None,
 					icon: None,
+					lines: None,
 				},
 			})
 			.unwrap();
@@ -214,10 +215,17 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 			.unwrap();
 		session
 			.perform(Command::PayBill {
-				bill_id,
-				occurrence,
-				amount,
-				date: day(0, 8),
+				payment: veritas_ffi::BillPayment {
+					bill_id,
+					occurrence,
+					amount,
+					date: day(0, 8),
+					showed: None,
+					rest: veritas_ffi::BillRest::ThatsAll,
+					lines: None,
+					sides: Vec::new(),
+					budget_principal: false,
+				},
 			})
 			.unwrap();
 	}

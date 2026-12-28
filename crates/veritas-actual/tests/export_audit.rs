@@ -431,7 +431,28 @@ fn activity_rows(at: &Picks) -> Vec<Row> {
 			payment: at.transactions[1].clone(),
 			line: at.transactions[2].clone(),
 			part: LoanPart::Escrow,
+			loan: Some(veritas_domain::AccountId::new("part-loan")),
 			tombstone: true,
+		}),
+		Row::BillOccurrence(BillOccurrenceRow {
+			bill: at.schedule.id.clone(),
+			date: day(2027, 2, 1),
+			value: Some(BillOccurrence {
+				bill: at.schedule.id.clone(),
+				date: day(2027, 2, 1),
+				amount: Money::from_minor(-90_000),
+				paid_from: Money::from_minor(-83_250),
+			}),
+		}),
+		Row::BillPayment(BillPaymentRow {
+			transaction: at.transactions[4].clone(),
+			value: Some(BillPayment {
+				transaction: at.transactions[4].clone(),
+				bill: at.schedule.id.clone(),
+				date: day(2027, 2, 1),
+				through: Some(day(2027, 3, 1)),
+				undivided: true,
+			}),
 		}),
 		Row::TaxTag(TaxTag {
 			tag: "audit-tag".to_owned(),
@@ -803,6 +824,8 @@ fn assert_same_veritas_rows(before: &BudgetData, after: &BudgetData) {
 		account_meta,
 		transaction_meta,
 		loan_payment_parts,
+		bill_occurrences,
+		bill_payments,
 		tax_tags,
 		settings,
 		schedule_meta,

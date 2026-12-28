@@ -71,6 +71,11 @@ public final class TakeoverCenter {
 		if let action = closeActions[entry.id] { action() } else { entry.close() }
 	}
 
+	/// A dialog that finishes work after it was closed has nothing left to close, and what's showing by then is another's.
+	func dismiss(_ id: UUID) {
+		entries.first { $0.id == id }?.close()
+	}
+
 	func setCloseAction(_ action: TakeoverCloseAction?, for id: UUID) {
 		closeActions[id] = action?.run
 	}
@@ -380,9 +385,9 @@ private struct TakeoverLayer: View {
 	/// and toggle style inside that copy, so a dialog has them whoever presented it.
 	private var environment: EnvironmentValues {
 		var values = entry.environment
-		let close = entry.close
+		let (center, id) = (center, entry.id)
 		values.colorScheme = colorScheme
-		values.dismissTakeover = TakeoverDismissAction { close() }
+		values.dismissTakeover = TakeoverDismissAction { center.dismiss(id) }
 		values.isEnabled = isTop
 		values.takeoverMaxHeight = height ?? maxHeight
 		return values

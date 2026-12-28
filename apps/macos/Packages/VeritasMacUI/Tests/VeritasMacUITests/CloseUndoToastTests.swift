@@ -151,6 +151,88 @@ struct CloseUndoToastTests {
 		}
 	}
 
+	/// Cancel while the first bill saves, then open a second: the first one's save goes through and the second stays open.
+	@Test func aSaveThatEndsLateLeavesTheNextBillsDialogOpen() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let reader = HeldReader()
+			let bills = BillsModel(workspace: workspace, reader: reader)
+			await bills.load()
+			let payee = try #require(bills.names.payees.first { $0.transferAccountId == nil }).id
+			let envelopes = bills.names.categoryGroups.filter { !$0.hidden && !$0.isIncome }.flatMap(\.envelopes).filter { !$0.hidden }.map(\.id)
+			try #require(envelopes.count > 1)
+			var cards: [BillCard] = []
+			for name in ["Amber share", "Birch share"] {
+				await bills.startNew(.bill)
+				bills.editing?.draft.name = name
+				bills.editing?.draft.payeeId = payee
+				bills.editing?.draft.accountId = J.checking
+				bills.editing?.draft.amount = .exact(amount: 20_000)
+				bills.editing?.draft.lines = [
+					BillLine(amount: nil, payeeId: nil, categoryId: envelopes[0], notes: nil), BillLine(amount: 8_000, payeeId: nil, categoryId: envelopes[1], notes: nil)
+				]
+				try #require(await bills.save(), "\(bills.editing?.problem ?? "")")
+				cards.append(try #require(bills.cards.first { $0.name == name && $0.divides }))
+			}
+			let (first, second) = (cards[0], cards[1])
+			let paying = PayingBox(first)
+			let window = TakeoverWindow { Color.clear.modifier(PayingFollowsCards(paying: Binding(get: { paying.card }, set: { paying.card = $0 }), model: bills)) }
+			defer { window.close() }
+			try #require(await window.until { window.center.isActive })
+			_ = try await ConfirmButtonPressTests.enabled("bill.\(first.billId).pay.confirm", in: window)
+			await window.settle(0.5)
+
+			reader.holdNext()
+			try await ConfirmButtonPressTests.press("bill.\(first.billId).pay.confirm", in: window)
+			try #require(await window.until { reader.isHolding }, "the first bill is saving")
+			try await ConfirmButtonPressTests.press("bill.\(first.billId).pay.cancel", in: window)
+			try #require(await window.until { !window.center.isActive })
+			paying.card = second
+			try #require(await window.until { window.center.isActive })
+			_ = try await ConfirmButtonPressTests.find("bill.\(second.billId).pay.confirm", in: window)
+			let open = window.center.entries.map(\.id)
+
+			reader.release()
+			#expect(await window.until { bills.card(first.billId)?.date != first.date }, "the first one is still paid")
+			await window.settle(0.5)
+			#expect(paying.card == second)
+			#expect(window.center.entries.map(\.id) == open, "the same dialog, with what was typed in it")
+			try await ConfirmButtonPressTests.press("bill.\(second.billId).pay.cancel", in: window)
+			#expect(await window.until { paying.card == nil && !window.center.isActive }, "and its own Cancel closes it")
+		}
+	}
+
+	/// The core's own reading of amounts, with one held until it's let go.
+	private final class HeldReader: AmountReader, @unchecked Sendable {
+		private let core = CoreAmountReader()
+		private let lock = NSLock()
+		private var holdsNext = false
+		private var held: CheckedContinuation<Void, Never>?
+
+		var isHolding: Bool { lock.withLock { held != nil } }
+
+		func holdNext() { lock.withLock { holdsNext = true } }
+
+		func release() {
+			let waiting = lock.withLock {
+				defer { held = nil }
+				return held
+			}
+			waiting?.resume()
+		}
+
+		func editText(_ amount: Int64, style: NumberStyle) -> String { core.editText(amount, style: style) }
+		func fieldText(original: String, typed: String) -> String { core.fieldText(original: original, typed: typed) }
+
+		func evaluate(_ text: String, style: NumberStyle) async throws -> Int64 {
+			let holds = lock.withLock {
+				defer { holdsNext = false }
+				return holdsNext
+			}
+			if holds { await withCheckedContinuation { waiting in lock.withLock { held = waiting } } }
+			return try await core.evaluate(text, style: style)
+		}
+	}
+
 	@MainActor @Observable
 	final class PayingBox {
 		var card: BillCard?

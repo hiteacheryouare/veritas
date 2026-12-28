@@ -9,6 +9,9 @@ final class StubBills: @unchecked Sendable {
 	private var all: [BillSummary]
 	private var created = 0
 	private var pictures: [String: Data] = [:]
+	/// Magnitudes paid toward each bill's next date, and the next date's own amount.
+	private var paidToward: [String: Int64] = [:]
+	private var ownAmounts: [String: Int64] = [:]
 
 	static let payees = [
 		PayeeDetail(id: "landlord", name: "Landlord", transferAccountId: nil, favorite: true, learnCategories: true, transactions: 11),
@@ -95,22 +98,14 @@ final class StubBills: @unchecked Sendable {
 
 	func detail(_ id: String) throws -> BillDetail {
 		guard let bill = bills().first(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "schedule", id: id) }
-		return BillDetail(bill: bill, nextDates: Self.nextDates(bill), paidTodayCounts: true)
+		return BillDetail(bill: bill, nextDates: try Self.nextDates(bill), paidTodayCounts: true)
 	}
 
-	/// The next five dates of a stub bill, stepped from its next one (stub data only).
-	private static func nextDates(_ bill: BillSummary) -> [String] {
-		guard bill.state == .active, let next = bill.nextDate, let first = CivilDate.date(next) else { return [] }
-		guard case .repeat(let rule) = bill.draft?.date else { return [next] }
-		let unit: Calendar.Component = switch rule.frequency {
-		case .daily: .day
-		case .weekly: .weekOfYear
-		case .monthly: .month
-		case .yearly: .year
-		}
-		return (0 ..< 5).compactMap { step in
-			Calendar.current.date(byAdding: unit, value: step * Int(rule.interval), to: first).map { CivilDate.text($0) }
-		}
+	/// The core's own next five dates, from today or from the next one still to pay.
+	private static func nextDates(_ bill: BillSummary) throws -> [String] {
+		guard bill.state == .active, let next = bill.nextDate else { return [] }
+		guard let draft = bill.draft else { return [next] }
+		return try previewBillDates(bill: draft, today: max(next, today), count: 5)
 	}
 
 	func upcoming(days: UInt32) -> [UpcomingBill] {
@@ -140,17 +135,59 @@ final class StubBills: @unchecked Sendable {
 		for bill in bills() where bill.state == .active && !bill.isEnded {
 			guard let next = bill.nextDate else { continue }
 			let status: BillStatus = next < Self.today ? .missed : next == Self.today ? .due : .upcoming
+			let left = lock.withLock { left(on: bill) }
 			let card = BillCard(
 				billId: bill.id, name: bill.name, payeeName: bill.payeeName, icon: bill.icon, accountName: bill.accountName, categoryName: nil,
 				flow: bill.flow, filing: bill.filing, allowedFilings: bill.allowedFilings, inLeftToPay: bill.flow == .out && next <= Self.through,
-				amount: Self.figure(bill.draft?.amount ?? .exact(amount: bill.scheduledAmount ?? 0)), date: next, status: status,
+				amount: left.figure, date: next, status: status,
 				missedCount: status == .missed ? 1 : 0, dueToday: status == .due,
-				laterDates: [], autoPost: bill.autoPost, postsAmount: bill.scheduledAmount, canSkip: bill.draft != nil
+				laterDates: [], autoPost: bill.autoPost, postsAmount: left.posts, canSkip: bill.draft != nil,
+				dateLeft: left.figure, partPaid: left.partPaid, usual: left.usual, divides: bill.id == Self.divided
 			)
 			if status == .upcoming { coming.append(card) } else { needs.append(card) }
 		}
 		let order: (BillCard, BillCard) -> Bool = { ($0.date, $0.billId) < ($1.date, $1.billId) }
 		return (needs.sorted(by: order), coming.sorted(by: order))
+	}
+
+	/// The car loan's payment goes to principal and interest.
+	private static let divided = "car"
+	private static let interest: Int64 = 8_020
+
+	/// Called with the lock held.
+	private func left(on bill: BillSummary) -> (figure: BillFigure, posts: Int64?, partPaid: BillPartPaid?, usual: BillFigure?) {
+		let usual = Self.figure(bill.draft?.amount ?? .exact(amount: bill.scheduledAmount ?? 0))
+		let paid = paidToward[bill.id] ?? 0
+		guard paid > 0 || ownAmounts[bill.id] != nil else { return (usual, bill.scheduledAmount, nil, nil) }
+		let whole = ownAmounts[bill.id].map { BillFigure(low: $0, high: $0, about: false, noAmountCount: 0) } ?? usual
+		let rest = BillFigure(low: max(0, whole.low - paid), high: max(0, whole.high - paid), about: whole.about, noAmountCount: 0)
+		return (rest, (bill.scheduledAmount ?? 0) < 0 ? -rest.high : rest.high, paid > 0 ? BillPartPaid(paid: paid, amount: whole) : nil, ownAmounts[bill.id] == nil ? nil : usual)
+	}
+
+	/// LN-5.4 with invented figures: one date, and the car loan's interest.
+	func paymentPreview(_ payment: BillPayment) throws -> BillPaymentPreview {
+		guard let bill = bills().first(where: { $0.id == payment.billId }) else { throw FfiError.NotFound(entity: "schedule", id: payment.billId) }
+		let short = lock.withLock { left(on: bill) }.figure.low - abs(payment.amount)
+		let isDivided = bill.id == Self.divided
+		let interest = max(payment.amount, -Self.interest)
+		let ours = isDivided ? [
+			BillPaymentLine(amount: interest, payeeId: "to-carloan", categoryId: "interest", notes: nil, loanAccountId: "carloan", part: .interest),
+			BillPaymentLine(amount: payment.amount - interest, payeeId: "to-carloan", categoryId: "principal", notes: nil, loanAccountId: "carloan", part: nil)
+		] : []
+		let lines = payment.lines ?? ours
+		let principal = lines.firstIndex { $0.loanAccountId != nil && $0.part == nil }
+		let funding = principal.map { lines[$0] }.flatMap { line in
+			line.categoryId.map { PrincipalFunding(categoryId: $0, categoryName: StubAccounts.categories[$0] ?? $0, asked: max(0, -line.amount), budgeted: max(0, -line.amount)) }
+		}
+		return BillPaymentPreview(
+			pays: [BillPaidDate(date: payment.occurrence, amount: abs(payment.amount))], short: short > 0 ? short : nil, lines: lines, restLine: principal.map(UInt32.init),
+			funding: [funding].compactMap(\.self), asks: [], problem: nil
+		)
+	}
+
+	func loan(payeeID: String) -> BillLoan? {
+		guard payeeID == "to-carloan" else { return nil }
+		return BillLoan(accountId: "carloan", name: Self.accountName("carloan") ?? "", hasPaymentsOutside: false)
 	}
 
 	func overview() -> BillsOverview {
@@ -282,16 +319,30 @@ final class StubBills: @unchecked Sendable {
 		case .pauseBill(let id): try update(id) { $0.state = .paused; $0.isEnded = false; $0.nextDate = nil }
 		case .endBill(let id): try update(id) { $0.state = .ended; $0.isEnded = true; $0.nextDate = nil }
 		case .resumeBill(let id): try update(id) { $0.state = .active; $0.isEnded = false; $0.nextDate = "2026-12-15"; $0.status = .scheduled }
-		case .payBill(let id, _, let amount, let date):
-			lock.withLock { recordPaid(id, amount: amount, date: date) }
-			try update(id) { $0.nextDate = "2026-12-15"; $0.status = .paid }
-		case .postBillNow(let id, _, _):
+		case .payBill(let payment):
+			let short = try paymentPreview(payment).short
+			lock.withLock { recordPaid(payment.billId, amount: payment.amount, date: payment.date) }
+			if short != nil, payment.rest == .stillDue {
+				lock.withLock { paidToward[payment.billId, default: 0] += abs(payment.amount) }
+			} else {
+				try moveOn(payment.billId, status: .paid)
+			}
+		case .postBillNow(let id, _, _, _):
 			lock.withLock { recordPaid(id, amount: nil, date: Self.today) }
-			try update(id) { $0.nextDate = "2026-12-15"; $0.status = .paid }
-		case .skipBill(let id): try update(id) { $0.nextDate = "2026-12-15"; $0.status = .scheduled }
+			try moveOn(id, status: .paid)
+		case .skipBill(let id, _): try moveOn(id, status: .scheduled)
+		case .setBillDateAmount(let id, _, let amount): lock.withLock { ownAmounts[id] = amount }
 		default: return false
 		}
 		return true
+	}
+
+	private func moveOn(_ id: String, status: BillStatus) throws {
+		lock.withLock {
+			paidToward[id] = nil
+			ownAmounts[id] = nil
+		}
+		try update(id) { $0.nextDate = "2026-12-15"; $0.status = status }
 	}
 
 	private func pick(_ id: String, _ pick: BillIconPick) throws {

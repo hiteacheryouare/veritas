@@ -248,6 +248,10 @@ Open with `settle`, content fading in over the second half; close with `exit`, c
 
 An approved or dismissed card folds away with `exit` and the ones below move up with `settle`. Focus lands on the next card before the fold starts. A card that turns stale while on screen changes to its toned form over `fast`. Reduce Motion: at once.
 
+### Interest
+
+An added or skipped row fades and folds with `exit`, the rows below move up with `settle`, and the balance and sidebar figure cross-fade over `fast`. The next month gains its buttons over `fast` once it is on top. Add All folds every row together, not in turn. Edit… opens as any popover does. When the bank's figure replaces ours, the row's amount and Notes cross-fade in place. In the reconcile strip the next question, then the statement balance, cross-fades in at the same height. A worked-out rate fades in over `fast`; it never counts up. Reduce Motion: rows fade over `fast` and close in one frame, and the rest is at once.
+
 ### The critical takeover
 
 Cross-fades over the window with `overlay`, with no rise and no blur. It covers an open dialog too. Reduce Motion: the same over `fast`.
@@ -371,6 +375,7 @@ Per item, under B:
 | Wrapped first-view entrance | Staged, up to `stage` | None; the moment appears complete |
 | Takeover dialog | Scrim, blur and 8 pt rise over `overlay` | 150 ms fade, no rise |
 | Notice | Fold with `settle` | Fade over `fast`, height in one frame |
+| Interest row answered | Fold with `exit`, rows move up with `settle` | Fade over `fast`, height in one frame |
 | Celebration burst | `duration-confetti` | Nothing drawn |
 | Card hover | Rises 2 pt, shadow deepens | Shadow only, at once |
 | The lamp over a used-up card | One pass over `duration-goal-reached` | Nothing drawn; the notice fades in |

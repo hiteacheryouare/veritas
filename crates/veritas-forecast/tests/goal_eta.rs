@@ -8,6 +8,7 @@ use support::*;
 use veritas_domain::{GoalId, Scenario, ScenarioChange};
 use veritas_engine::EnvelopeSheet;
 use veritas_forecast::{Certainty, EtaStatus, Reach, ScheduleAmount, goal_eta, goal_etas};
+use veritas_rules::{Ledger, LinkedRows};
 
 #[test]
 fn fc_2_an_approximate_bill_uses_the_median_of_its_payments() {
@@ -24,7 +25,15 @@ fn fc_2_an_approximate_bill_uses_the_median_of_its_payments() {
 			.bill("Electric");
 	}
 	let (amount, certainty) = ScheduleAmount::IsApprox(cents(-8500))
-		.per_occurrence(&book.budget, &veritas_domain::ScheduleId::new("Electric"))
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(
+				&book.budget,
+				&LinkedRows::new(&book.budget),
+				&veritas_domain::ScheduleId::new("Electric"),
+			),
+			&veritas_domain::ScheduleId::new("Electric"),
+		)
 		.unwrap();
 	assert_eq!((amount, certainty), (cents(-9050), Certainty::Estimate));
 }

@@ -5099,6 +5099,7 @@ pub(crate) mod tests {
 				extras: None,
 				filed_as: None,
 				icon: None,
+				lines: None,
 			}
 		}
 
@@ -5246,6 +5247,7 @@ pub(crate) mod tests {
 				},
 				Command::SkipBill {
 					bill_id: "bill-1".to_owned(),
+					occurrence: None,
 				},
 			] {
 				core.perform(command).unwrap();
@@ -5556,6 +5558,7 @@ pub(crate) mod tests {
 					bill_id: "bill-1".to_owned(),
 					occurrence,
 					dated_today,
+					showed: None,
 				})
 				.unwrap();
 			}
@@ -5672,14 +5675,22 @@ pub(crate) mod tests {
 			assert!(matches!(
 				core.perform(Command::SkipBill {
 					bill_id: "pay".to_owned(),
+					occurrence: None
 				}),
 				Err(FfiError::Invalid { .. })
 			));
 			core.perform(Command::PayBill {
-				bill_id: "pay".to_owned(),
-				occurrence: "2026-11-30".to_owned(),
-				amount: 251_000,
-				date: "2026-11-29".to_owned(),
+				payment: crate::BillPayment {
+					bill_id: "pay".to_owned(),
+					occurrence: "2026-11-30".to_owned(),
+					amount: 251_000,
+					date: "2026-11-29".to_owned(),
+					showed: None,
+					rest: crate::BillRest::ThatsAll,
+					lines: None,
+					sides: Vec::new(),
+					budget_principal: false,
+				},
 			})
 			.unwrap();
 			let paid = data(&core);

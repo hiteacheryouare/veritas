@@ -5,6 +5,8 @@ import VeritasCore
 /// A bill open in the editor. Amounts are kept as magnitudes while editing;
 /// `isIncome` gives them their sign when saved (R-BILL-5).
 public struct BillEditing: Hashable, Sendable {
+	/// Tells this editor from the next one, also when both are new or for the same bill.
+	let opening = UUID()
 	/// Nil for a new bill.
 	public let id: String?
 	public var draft: BillDraft
@@ -205,6 +207,8 @@ public final class BillsModel {
 	/// The bill whose icon picker is open, and the one Delete… asks about.
 	public var pickingIcon: String?
 	public var deleting: Doomed?
+	/// The one date whose amount is being changed (LN-5.9).
+	public var amending: Amending?
 	private var problems: [String: (message: String, isFiling: Bool)] = [:]
 	/// The date each bill was last marked paid for here.
 	@ObservationIgnored private var paidDates: [String: String] = [:]
@@ -224,15 +228,17 @@ public final class BillsModel {
 		await workspace.revertUpgrade("bill:\(billID)")
 	}
 
-	public init(workspace: WorkspaceModel, page: BillsPage = .bills) {
+	/// Bill amounts are transaction amounts: cents, read as the register reads them.
+	@ObservationIgnored public let reader: any AmountReader
+
+	public init(workspace: WorkspaceModel, page: BillsPage = .bills, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
 		self.page = page
+		self.reader = reader
 	}
 
 	public var format: MoneyFormat { workspace.format }
 	public var isReadOnly: Bool { workspace.readOnly != nil }
-	/// Bill amounts are transaction amounts: cents, read as the register reads them.
-	public var reader: any AmountReader { CoreAmountReader() }
 	public var numberStyle: NumberStyle { workspace.numberStyle }
 	public var today: String { WorkspaceModel.today() }
 
@@ -272,6 +278,23 @@ public final class BillsModel {
 			if let bill = bill(pending) { await edit(bill) }
 		}
 		await startNewIfAsked()
+	}
+
+	/// One date's amount, changed from the ⋯ of the card or row `source` names.
+	public struct Amending: Equatable, Sendable {
+		public let source: String
+		public let billId: String
+		public let name: String
+		public let date: String
+		public let amount: Int64
+
+		public init(source: String, billId: String, name: String, date: String, amount: Int64) {
+			self.source = source
+			self.billId = billId
+			self.name = name
+			self.date = date
+			self.amount = amount
+		}
 	}
 
 	/// What Delete… asks about, as it was when it was asked.
@@ -381,18 +404,24 @@ public final class BillsModel {
 		editing = nil
 	}
 
+	/// Saves `edited`, or the open editor's bill. Another editor opened meanwhile stays open.
+	/// `principal` is the answer in Principal, for a bill that pays a loan.
 	@discardableResult
-	public func save() async -> Bool {
-		guard let editing else { return false }
-		let command: Command = if let id = editing.id {
+	public func save(_ edited: BillEditing? = nil, principal: TransferPurposeModel? = nil) async -> Bool {
+		guard let editing = edited ?? editing else { return false }
+		let isOpen = { self.editing?.opening == editing.opening }
+		if isOpen() { self.editing = editing }
+		let command: Command = if let envelope = principal?.envelopeChange {
+			.saveBillWithEnvelope(envelope: envelope, billId: editing.id, bill: editing.signedDraft)
+		} else if let id = editing.id {
 			.editBill(billId: id, bill: editing.signedDraft)
 		} else {
 			.createBill(billId: nil, bill: editing.signedDraft)
 		}
-		self.editing?.problem = nil
-		let saved = await workspace.perform(command) { self.editing?.problem = $0 }
+		if isOpen() { self.editing?.problem = nil }
+		let saved = await workspace.perform(command) { if isOpen() { self.editing?.problem = $0 } }
 		if saved {
-			self.editing = nil
+			if isOpen() { self.editing = nil }
 			await load()
 		}
 		return saved
@@ -410,15 +439,25 @@ public final class BillsModel {
 		flow == .in || (flow == .move && receives(amount))
 	}
 
-	/// Mark Paid, with the amount and date typed. `magnitude` takes the
-	/// bill's sign. A refusal lands in `problem(for:)`.
+	/// An amount in the bill's direction.
+	func signed(_ magnitude: Int64, for card: BillCard) -> Int64 {
+		card.postsAmount.map { $0 > 0 } ?? (card.flow == .in) ? magnitude : -magnitude
+	}
+
+	/// Mark Paid. A refusal lands in `problem(for:)`.
 	@discardableResult
-	public func pay(_ card: BillCard, magnitude: Int64, date: String, saved: @escaping SavedStep = { _ in }) async -> Bool {
-		let positive = card.postsAmount.map { $0 > 0 } ?? (card.flow == .in)
-		return await act(card.billId, .payBill(billId: card.billId, occurrence: card.date, amount: positive ? magnitude : -magnitude, date: date)) { [weak self] step in
+	func pay(_ payment: BillPayment, for card: BillCard, saved: @escaping SavedStep = { _ in }) async -> Bool {
+		await act(card.billId, .payBill(payment: payment)) { [weak self] step in
 			self?.paidDates[card.billId] = card.date
 			saved(step)
 		}
+	}
+
+	/// An action refused before anything was written. The page can be behind, as in `act`.
+	func refuse(_ billId: String, _ error: any Error) async {
+		problems = [:]
+		workspace.show(error, saved: false) { problems[billId] = ($0, false) }
+		await load()
 	}
 
 	/// The core's message for this bill's last refused action.
@@ -434,6 +473,11 @@ public final class BillsModel {
 		problems[billId].flatMap { $0.isFiling ? $0.message : nil }
 	}
 
+	/// A save that ends late leaves another date's popover open.
+	public func amendingEnded(_ done: Amending) {
+		if amending == done { amending = nil }
+	}
+
 	public func forgetProblem(for billId: String) {
 		problems[billId] = nil
 	}
@@ -446,12 +490,18 @@ public final class BillsModel {
 		}
 	}
 
+	/// Skips the card's date, or lets the rest of it go when it's paid in part (LN-5.2).
 	@discardableResult
-	public func skip(_ billId: String) async -> Bool { await act(billId, .skipBill(billId: billId)) }
+	public func skip(_ card: BillCard) async -> Bool { await act(card.billId, .skipBill(billId: card.billId, occurrence: card.date)) }
+	/// One coming date's own amount, a magnitude (LN-5.9).
+	@discardableResult
+	public func setAmount(_ amount: Int64, of billId: String, on date: String) async -> Bool {
+		await act(billId, .setBillDateAmount(billId: billId, date: date, amount: amount))
+	}
 	/// Adds the transaction for the card's date, dated that day or today.
 	@discardableResult
 	public func post(_ card: BillCard, datedToday: Bool, saved: @escaping SavedStep = { _ in }) async -> Bool {
-		await act(card.billId, .postBillNow(billId: card.billId, occurrence: card.date, datedToday: datedToday), saved: saved)
+		await act(card.billId, .postBillNow(billId: card.billId, occurrence: card.date, showed: card.dateLeft, datedToday: datedToday), saved: saved)
 	}
 	@discardableResult
 	public func pause(_ billId: String) async -> Bool { await act(billId, .pauseBill(billId: billId)) }

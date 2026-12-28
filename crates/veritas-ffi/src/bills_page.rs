@@ -4,11 +4,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
-use veritas_domain::{BudgetData, CategoryId, CivilDate, CoreError, Filing, Money, ScheduleId};
-use veritas_rules::{AmountRange, Direction, LinkedRows};
+use veritas_domain::{
+	BudgetData, CategoryId, CivilDate, CoreError, Filing, LiveRows, Money, ScheduleId,
+};
+use veritas_rules::{AmountRange, Direction, DueDate, LinkedRows, RuleBook};
 use veritas_session::filing::filing;
 
 use crate::FfiError;
+use crate::bill_tools::{BillWait, card_facts};
 use crate::bills::{BillFiling, BillState, BillStatus, BillSummary, schedule_payee_name, summary};
 use crate::budget::civil_date;
 use crate::session::Session;
@@ -66,6 +69,15 @@ pub struct ScheduledPaid {
 	pub count: u32,
 }
 
+/// v86, LN-5.6: a date some of whose money is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct BillPartPaid {
+	/// A magnitude.
+	pub paid: i64,
+	/// The date's whole amount.
+	pub amount: BillFigure,
+}
+
 /// One active bill's card in Needs you or Coming up (BL-6 rule 7).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BillCard {
@@ -87,7 +99,8 @@ pub struct BillCard {
 	pub amount: BillFigure,
 	/// The card's first date, `YYYY-MM-DD`: the oldest missed one, or the next.
 	pub date: String,
-	/// `missed`, `due` or `upcoming`, for `date`.
+	/// `missed`, `due` or `upcoming`. v86: a date paid in part is `due`
+	/// whenever it falls, and `missed` is a date nobody has touched (LN-5.6).
 	pub status: BillStatus,
 	/// Missed dates on the card, the oldest being `date`.
 	pub missed_count: u32,
@@ -97,10 +110,31 @@ pub struct BillCard {
 	pub later_dates: Vec<String>,
 	/// The bill posts itself: auto-post with a live, open account.
 	pub auto_post: bool,
-	/// What Mark Paid opens on, signed as a transaction: a range's rounded middle.
+	/// What Mark Paid opens on, signed as a transaction: a range's rounded
+	/// middle. v86, LN-5.4: what is left of every missed and due date.
 	pub posts_amount: Option<i64>,
-	/// Skip moves past the card's `date`.
+	/// Skip moves past the card's `date`. v86: or lets go of the rest of it.
 	pub can_skip: bool,
+	/// v86. What `date` alone still needs, to send back as `showed`. `nil`
+	/// for a bill with no amount.
+	#[uniffi(default = None)]
+	pub date_left: Option<BillFigure>,
+	/// v86. Set when `date` is paid in part. It never posts on its own.
+	#[uniffi(default = None)]
+	pub part_paid: Option<BillPartPaid>,
+	/// v86, LN-5.9. The bill's usual amount, when `date` was given its own.
+	#[uniffi(default = None)]
+	pub usual: Option<BillFigure>,
+	/// v86, LN-3. Why it waits for the person. `amount` is 0 for `paidOff`,
+	/// whose card is in `comingUp`, before the others.
+	#[uniffi(default = None)]
+	pub wait: Option<BillWait>,
+	/// v86. The day the last of its loans was paid off, for `paidOff`.
+	#[uniffi(default = None)]
+	pub paid_off_on: Option<String>,
+	/// v86. Mark Paid shows lines: a bill with several, or one for a loan.
+	#[uniffi(default = false)]
+	pub divides: bool,
 }
 
 /// One bill's payments, or money received, dated in the month (BL-6 rule 6).
@@ -123,6 +157,9 @@ pub struct PaidBillCard {
 	pub state: Option<BillState>,
 	/// The bill's next unpaid date, for an active bill.
 	pub next_date: Option<String>,
+	/// v86, LN-5.6. What is left of the date these payments paid in part.
+	#[uniffi(default = None)]
+	pub still_due: Option<BillFigure>,
 }
 
 /// The Bills page as of `today` (BL-6). The figures count every schedule.
@@ -215,12 +252,54 @@ impl Sum {
 	}
 }
 
-/// What one of the bill's dates comes to (BL-6 rule 5).
-pub(crate) fn one_occurrence(data: &BudgetData, bill: &str) -> Result<BillFigure, CoreError> {
-	let id = ScheduleId::new(bill);
-	let mut one = Sum::default();
-	one.add(&id, veritas_rules::amount_range(data, &id))?;
-	one.figure()
+fn exact(amount: Money, about: bool) -> BillFigure {
+	BillFigure {
+		low: amount.minor(),
+		high: amount.minor(),
+		about,
+		..BillFigure::default()
+	}
+}
+
+fn exactly(amount: Money) -> AmountRange {
+	AmountRange {
+		low: amount,
+		high: amount,
+		about: false,
+	}
+}
+
+fn of_range(range: AmountRange) -> BillFigure {
+	BillFigure {
+		low: range.low.minor(),
+		high: range.high.minor(),
+		about: range.about,
+		..BillFigure::default()
+	}
+}
+
+pub(crate) fn part_paid(due: &DueDate) -> bool {
+	due.paid > Money::ZERO
+}
+
+pub(crate) fn paid_in_part(due: &DueDate) -> Option<BillPartPaid> {
+	part_paid(due).then(|| BillPartPaid {
+		paid: due.paid.minor(),
+		amount: exact(
+			due.own.unwrap_or_default(),
+			due.left.is_some_and(|left| left.about),
+		),
+	})
+}
+
+/// What posting this date would write, signed as the bill's amount is.
+pub(crate) fn posts_amount(due: &DueDate, scheduled: Option<i64>) -> Option<i64> {
+	let scheduled = scheduled?;
+	Some(match (due.own, due.left) {
+		(Some(_), Some(left)) if scheduled < 0 => -left.low.minor(),
+		(Some(_), Some(left)) => left.low.minor(),
+		_ => scheduled,
+	})
 }
 
 /// The later of month end and today + 7 (BL-6 rule 1).
@@ -309,14 +388,14 @@ pub(crate) struct Pages {
 }
 
 pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverview, CoreError> {
-	Ok(pages(data, &LinkedRows::new(data), today)?.bills)
+	Ok(pages(data, &LinkedRows::among(&LiveRows::new(data)), today)?.bills)
 }
 
 pub(crate) fn automations(
 	data: &BudgetData,
 	today: CivilDate,
 ) -> Result<AutomationsOverview, CoreError> {
-	Ok(pages(data, &LinkedRows::new(data), today)?.automations)
+	Ok(pages(data, &LinkedRows::among(&LiveRows::new(data)), today)?.automations)
 }
 
 pub(crate) fn pages(
@@ -335,22 +414,26 @@ pub(crate) fn pages(
 	let mut coming_up = Vec::new();
 	let mut listed = BTreeSet::new();
 	let mut next_unpaid = BTreeMap::new();
+	let mut rests = BTreeMap::new();
+	let book = RuleBook::new(data);
 	for schedule in data
 		.schedules
 		.values()
-		.filter(|s| !s.tombstone && !s.completed)
+		.filter(|schedule| !schedule.tombstone)
 	{
 		let id = &schedule.id;
-		let dates = veritas_rules::unpaid_dates(data, linked, id, through, today)?;
+		let dates = veritas_rules::due_dates(data, linked, id, through, today)?;
 		let Some(&first) = dates.first() else {
 			continue;
 		};
-		next_unpaid.insert(id.clone(), first);
+		next_unpaid.insert(id.clone(), first.date);
 		let bill = summary(data, linked, id, today)?;
 		let scheduled = bill.filing == BillFiling::Scheduled;
 		let direction = veritas_rules::direction(data, id);
-		let range = veritas_rules::amount_range(data, id);
-		for &date in dates.iter().filter(|date| **date <= through) {
+		for &DueDate {
+			date, left: range, ..
+		} in dates.iter().filter(|due| due.date <= through)
+		{
 			match direction {
 				Direction::Out => {
 					left.add(id, range)?;
@@ -371,16 +454,36 @@ pub(crate) fn pages(
 			}
 		}
 		listed.insert(id.clone());
-		let needs = dates.iter().filter(|date| **date <= today).count();
-		let mut amount = Sum::default();
-		for _ in 0..needs.max(1) {
-			amount.add(id, range)?;
+		if part_paid(&first)
+			&& let Some(left) = first.left
+		{
+			rests.insert(id.clone(), of_range(left));
 		}
+		let facts = card_facts(data, &book, linked, id, today)?;
+		let paid_off = facts.wait == Some(BillWait::PaidOff);
+		let needs = dates
+			.iter()
+			.take_while(|due| due.date <= today || part_paid(due))
+			.count();
+		let mut amount = Sum::default();
+		if paid_off {
+			amount.add(id, Some(exactly(Money::ZERO)))?;
+		} else {
+			for due in dates.iter().take(needs.max(1)) {
+				amount.add(id, due.left)?;
+			}
+		}
+		let missed = dates.iter().filter(|due| due.date < today).count();
+		let usual = veritas_rules::amount_range(data, id);
+		let own = first
+			.own
+			.filter(|own| !part_paid(&first) && usual != Some(exactly(*own)));
+		let posts = first.left.and(posts_amount(&first, bill.scheduled_amount));
 		let later = dates
 			.iter()
 			.skip(needs.max(1))
-			.filter(|date| **date <= through)
-			.map(ToString::to_string)
+			.filter(|due| due.date <= through)
+			.map(|due| due.date.to_string())
 			.collect();
 		let card = BillCard {
 			bill_id: bill.id.clone(),
@@ -397,26 +500,47 @@ pub(crate) fn pages(
 			flow: direction.into(),
 			filing: bill.filing,
 			allowed_filings: bill.allowed_filings.clone(),
-			in_left_to_pay: direction == Direction::Out && first <= through,
+			in_left_to_pay: direction == Direction::Out && first.date <= through,
 			amount: amount.figure()?,
-			date: first.to_string(),
-			status: status_of(first, today),
-			missed_count: u32::try_from(dates.iter().filter(|date| **date < today).count())
-				.map_err(|_| CoreError::Overflow)?,
-			due_today: dates.contains(&today),
+			date: first.date.to_string(),
+			status: if dates.iter().any(|due| due.date < today && !part_paid(due)) {
+				BillStatus::Missed
+			} else if needs > 0 {
+				BillStatus::Due
+			} else {
+				status_of(first.date, today)
+			},
+			missed_count: u32::try_from(missed).map_err(|_| CoreError::Overflow)?,
+			due_today: dates.iter().any(|due| due.date == today),
 			later_dates: later,
 			auto_post: veritas_rules::auto_posting(data, id),
-			posts_amount: range.and(bill.scheduled_amount),
-			can_skip: bill.can_skip && Some(first) == schedule.next_date,
+			posts_amount: match posts {
+				Some(posts) if needs > 1 || facts.divides => {
+					let opens = veritas_rules::opening_amount(data, linked, id, today, today)?;
+					Some(opens.minor() * posts.signum())
+				}
+				posts => posts,
+			},
+			can_skip: bill.can_skip && Some(first.date) == schedule.next_date
+				|| veritas_rules::first_rest(data, linked, id) == Some(first.date),
+			date_left: first.left.map(of_range),
+			part_paid: paid_in_part(&first),
+			usual: own.and(usual).map(of_range),
+			wait: facts.wait,
+			paid_off_on: facts.paid_off.map(|date| date.to_string()),
+			divides: facts.divides,
 		};
-		if needs > 0 {
+		if needs > 0 && !paid_off {
 			needs_you.push(card);
 		} else {
 			coming_up.push(card);
 		}
 	}
 	needs_you.sort_by(card_order);
-	coming_up.sort_by(card_order);
+	coming_up.sort_by(|a, b| {
+		let owes = |card: &BillCard| card.wait != Some(BillWait::PaidOff);
+		owes(a).cmp(&owes(b)).then_with(|| card_order(a, b))
+	});
 
 	let mut paid = Money::from_minor(0);
 	let mut paid_scheduled = (Money::from_minor(0), 0u32);
@@ -476,6 +600,7 @@ pub(crate) fn pages(
 			last_date: last.to_string(),
 			state: state_of(data, &id),
 			next_date: next_unpaid.get(&id).map(ToString::to_string),
+			still_due: rests.get(&id).copied(),
 		});
 	}
 	paid_cards.sort_by(|a, b| {
@@ -1778,5 +1903,89 @@ pub(crate) mod tests {
 		);
 		assert_eq!(tray[0].scheduled_amount, Some(-5000));
 		assert_eq!(tray[0].flow, BillFlow::Out);
+	}
+
+	// docs/finance/loans.md LN-5.6: every figure takes what is left of the date.
+	#[test]
+	fn a_date_paid_in_part_shows_what_is_left_everywhere() {
+		use veritas_rules::{PayRequest, Rest};
+		use veritas_session::{bills, writes::applied};
+
+		let today = day("2026-12-24");
+		let mut book = Book::new();
+		let rent = book.bill(
+			"rent",
+			"checking",
+			Some("landlord"),
+			exact(-150_000),
+			monthly("2026-12-01"),
+			"2026-12-01",
+			false,
+			Some("rent"),
+		);
+		let pay = |data: &BudgetData, amount: i64, on: &str| {
+			let linked = LinkedRows::new(data);
+			let first = veritas_rules::due_dates(data, &linked, &rent, today, today).unwrap()[0];
+			let request = PayRequest {
+				occurrence: first.date,
+				showed: first.left,
+				amount: Money::from_minor(-amount),
+				date: day(on),
+				rest: Rest::StillDue,
+				lines: None,
+				sides: veritas_rules::Sides::new(),
+			};
+			let rows = bills::pay_bill(data, &rent, &request, false, today, 1.0).unwrap();
+			applied(data, &rows)
+		};
+		let part = pay(&book.data, 90_000, "2026-12-01");
+		let pages_of = |data: &BudgetData| pages(data, &LinkedRows::new(data), today).unwrap();
+
+		let bills = pages_of(&part).bills;
+		assert_eq!(bills.left_to_pay, one(60_000));
+		assert_eq!(bills.paid, 90_000);
+		let card = &bills.needs_you[0];
+		assert_eq!(
+			(card.date.as_str(), card.amount),
+			("2026-12-01", one(60_000))
+		);
+		assert_eq!((card.missed_count, card.posts_amount), (1, Some(-60_000)));
+		assert!(card.can_skip);
+		assert_eq!(bills.coming_up.len(), 0, "one card for the bill");
+
+		let month = crate::bills_calendar::calendar(&part, today.year_month(), today).unwrap();
+		let first = month
+			.days
+			.iter()
+			.find(|day| day.date == "2026-12-01")
+			.unwrap();
+		assert_eq!(first.to_pay, one(60_000));
+		let tray = crate::bills::upcoming(&part, 14, today).unwrap();
+		let shown: Vec<_> = tray
+			.iter()
+			.map(|item| (item.date.as_str(), item.status, item.scheduled_amount))
+			.collect();
+		assert_eq!(
+			shown,
+			[
+				("2026-12-01", BillStatus::Missed, Some(-60_000)),
+				("2027-01-01", BillStatus::Upcoming, Some(-150_000)),
+			]
+		);
+
+		let changed = bills::set_date_amount(
+			&part,
+			&rent,
+			day("2027-01-01"),
+			Some(Money::from_minor(120_000)),
+			today,
+		)
+		.unwrap();
+		let tray = crate::bills::upcoming(&applied(&part, &changed), 14, today).unwrap();
+		assert_eq!(tray[1].scheduled_amount, Some(-120_000));
+
+		let paid = pages_of(&pay(&part, 60_000, "2026-12-20")).bills;
+		assert_eq!((paid.left_to_pay, paid.paid), (one(0), 150_000));
+		assert_eq!(paid.needs_you.len(), 0);
 	}
 }

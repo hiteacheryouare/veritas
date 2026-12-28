@@ -268,7 +268,7 @@ fn an_actual_export_says_which_transfers_only_actual_will_post() {
 		},
 	);
 	let posts_to = |book: &Book| {
-		let outside = crate::imports::outside_the_budget(&book.data, false);
+		let outside = crate::imports::outside_the_budget(&book.data, false, day(TODAY));
 		(
 			outside.actual_posts_to_closed,
 			outside.actual_posts_to_deleted,

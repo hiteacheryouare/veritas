@@ -745,6 +745,7 @@ fn a_hostile_mapping_or_choice_is_refused_before_anything_is_written() {
 		row: 9_999,
 		action: ImportRowAction::Add,
 		existing: None,
+		toward: None,
 	}];
 	assert_typed(
 		"a choice for a row that isn't there",

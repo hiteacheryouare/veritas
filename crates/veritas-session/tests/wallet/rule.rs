@@ -84,7 +84,9 @@ fn every_way_of_linking_a_transfer_loads_the_card_once() {
 	let mut books = with_card();
 	books.enter(CHK, "out", "2027-03-02", -700, Some("fun"));
 	books.enter("g", "in", "2027-03-02", 700, None);
-	books.write(|data| make_transfer::make_transfer(data, &[txn("out"), txn("in")]));
+	books.write(|data| {
+		make_transfer::make_transfer(data, &[txn("out"), txn("in")], None, day(TODAY))
+	});
 	assert_eq!(books.moved(), ["to-budget > gift-cards 700"]);
 	assert_eq!(books.recorded("in"), Some(700));
 	assert_eq!(books.recorded("out"), None);
@@ -956,7 +958,9 @@ fn act(
 			books.write(got);
 			history.push(books.data().clone());
 			books
-				.try_write(|data| make_transfer::make_transfer(data, &[txn(&from), txn(&to)]))
+				.try_write(|data| {
+					make_transfer::make_transfer(data, &[txn(&from), txn(&to)], None, day(TODAY))
+				})
 				.unwrap();
 			true
 		}
@@ -1027,7 +1031,12 @@ fn act(
 			history.push(books.data().clone());
 			books
 				.try_write(|data| {
-					make_transfer::make_transfer(data, &[txn(&id), opened.id.clone()])
+					make_transfer::make_transfer(
+						data,
+						&[txn(&id), opened.id.clone()],
+						None,
+						day(TODAY),
+					)
 				})
 				.unwrap();
 			true

@@ -3,13 +3,14 @@ use std::fmt::Debug;
 
 use crate::{
 	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiDecisionRow,
-	AiProposalDecision, AiProposalRow, BudgetCell, BudgetData, CardId, CardMoveRow, CardRow,
-	Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CivilDate,
-	CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId,
-	ImportSourceRow, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId,
-	ProposalChangeKey, ProposalId, ReportCardId, Rule, RuleId, Scenario, ScenarioId, Schedule,
-	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, Tag, TagId, Transaction,
-	TransactionId, TransactionMeta, ValuationId, Widget, WidgetId, WidgetOverride, YearMonth,
+	AiProposalDecision, AiProposalRow, BillOccurrenceRow, BillPaymentRow, BudgetCell, BudgetData,
+	CardId, CardMoveRow, CardRow, Category, CategoryEmoji, CategoryGroup, CategoryGroupId,
+	CategoryId, CategoryMeta, CivilDate, CustomReportId, CustomReportRow, DashboardPage,
+	DashboardPageId, FormatPrefs, Goal, GoalId, ImportSourceRow, LoanPaymentPart,
+	LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey, ProposalId,
+	ReportCardId, Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
+	ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, ValuationId,
+	Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.
@@ -53,6 +54,8 @@ pub enum EntityRef {
 	ReportCard(ReportCardId),
 	StatementPacket(i32),
 	Pin(String),
+	BillOccurrence(ScheduleId, CivilDate),
+	BillPayment(TransactionId),
 	Card(CardId),
 	/// The set-aside of one card row (GC-2.6).
 	CardMove(TransactionId),
@@ -409,6 +412,8 @@ rows!(
 	ReportCard(ReportCardRow),
 	StatementPacket(StatementPacketRow),
 	Pin(PinRow),
+	BillOccurrence(BillOccurrenceRow),
+	BillPayment(BillPaymentRow),
 	Card(CardRow),
 	CardMove(CardMoveRow),
 );
@@ -1178,6 +1183,69 @@ impl Record for PinRow {
 
 	fn entity(key: &String) -> EntityRef {
 		EntityRef::Pin(key.clone())
+	}
+}
+
+impl Record for BillOccurrenceRow {
+	type Key = (ScheduleId, CivilDate);
+
+	fn key(&self) -> (ScheduleId, CivilDate) {
+		(self.bill.clone(), self.date)
+	}
+
+	fn read(data: &BudgetData, key: &(ScheduleId, CivilDate)) -> Option<Self> {
+		Some(BillOccurrenceRow {
+			bill: key.0.clone(),
+			date: key.1,
+			value: data.bill_occurrences.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &(ScheduleId, CivilDate), value: Option<Self>) {
+		put(
+			&mut data.bill_occurrences,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &(ScheduleId, CivilDate)) -> EntityRef {
+		EntityRef::BillOccurrence(key.0.clone(), key.1)
+	}
+}
+
+impl Record for BillPaymentRow {
+	type Key = TransactionId;
+
+	fn key(&self) -> TransactionId {
+		self.transaction.clone()
+	}
+
+	fn read(data: &BudgetData, key: &TransactionId) -> Option<Self> {
+		Some(BillPaymentRow {
+			transaction: key.clone(),
+			value: data.bill_payments.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &TransactionId, value: Option<Self>) {
+		put(
+			&mut data.bill_payments,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &TransactionId) -> EntityRef {
+		EntityRef::BillPayment(key.clone())
 	}
 }
 

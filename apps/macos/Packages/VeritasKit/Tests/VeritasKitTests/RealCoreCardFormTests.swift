@@ -113,6 +113,23 @@ struct RealCoreCardFormTests {
 		}
 	}
 
+	@Test func aBoughtCardARuleWouldLeaveEmptyIsntAdded() async throws {
+		try await with { budget in
+			let onChecking = RuleCondition(field: .account, op: .is, value: .id(id: AllFeatures.checking))
+			let deletes = RuleAction(op: .deleteTransaction, field: nil, value: .nothing, splitIndex: 0)
+			try #require(await budget.workspace.perform(.createRule(draft: RuleDraft(stage: .post, conditionsOp: .and, conditions: [onChecking], actions: [deletes]))))
+			let form = await form(budget)
+			form.name = "Harbor Market"
+			form.balance.type("50")
+			form.source.kind = .bought
+			form.source.paidFromID = AllFeatures.checking
+			form.source.chosenBudget = BudgetPlace(categoryId: AllFeatures.groceries)
+			#expect(await form.save() == nil)
+			#expect(form.problem?.contains("rules deletes") == true, "\(form.problem ?? "")")
+			#expect(budget.workspace.cards.cards.allSatisfy { $0.name != "Harbor Market" })
+		}
+	}
+
 	/// WAL-1.4: an account nobody has called a credit card is still offered.
 	@Test func aCreditAccountWithNoLabelCanBePicked() async throws {
 		try await with { budget in

@@ -3,6 +3,7 @@
 mod account_label;
 mod bank_logo_data;
 mod bank_logos;
+mod bill_record;
 mod card;
 mod card_picture;
 mod card_secret;
@@ -18,10 +19,12 @@ mod ids;
 mod import_source;
 mod kinds;
 mod live_rows;
+mod matching;
 mod model;
 mod money;
 mod name_key;
 mod new_budget;
+mod placement;
 mod proposal;
 mod report_card;
 mod scenario;
@@ -34,6 +37,7 @@ mod valuation;
 
 pub use account_label::AccountLabel;
 pub use bank_logos::{BankLogo, BankLogoKind, bank_logo, bank_logos, search_bank_logos};
+pub use bill_record::{BillOccurrence, BillOccurrenceRow, BillPayment, BillPaymentRow};
 pub use card::{
 	Card, CardExpiry, CardKind, CardMove, CardMoveRow, CardRow, DEFAULT_CARD_DESIGN, is_last_four,
 	looks_like_a_card_number,
@@ -68,10 +72,12 @@ pub use ids::*;
 pub use import_source::{ImportSource, ImportSourceRow};
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};
 pub use live_rows::{LiveRow, LiveRows};
+pub use matching::MATCH_WINDOW_DAYS;
 pub use model::*;
 pub use money::Money;
 pub use name_key::{NAME_ARTICLES, fold_name, name_key, name_words};
 pub use new_budget::{LoanTerms, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle};
+pub use placement::{Placement, PlacementRule, placement};
 pub use proposal::{
 	AiDecisionRow, AiProposal, AiProposalDecision, AiProposalRow, ProposalChangeKey,
 	ProposalDecision, ProposalSource,

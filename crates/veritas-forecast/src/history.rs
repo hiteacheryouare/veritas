@@ -5,6 +5,7 @@ use veritas_domain::{
 	TransactionKind, YearMonth,
 };
 use veritas_reports::{Classification, ClassifiedRow, Decision, Period, account_balances};
+use veritas_rules::owner;
 
 /// Whether a baseline forecasts money spent or money earned. Both are
 /// positive magnitudes: a spending baseline of 43000 is $430 out.
@@ -255,14 +256,14 @@ pub(crate) fn asset_purchase(row: &ClassifiedRow) -> bool {
 	)
 }
 
-/// A row posted from a bill (`transactions.schedule`). A split child counts
+/// A row linked to a bill or recorded as paying one. A split child counts
 /// when its parent is linked, since Actual links the parent.
 pub(crate) fn bill_linked(budget: &BudgetData, row: &ClassifiedRow) -> bool {
 	let linked = |id: &TransactionId| {
 		budget
 			.transactions
 			.get(id)
-			.is_some_and(|transaction| transaction.schedule.is_some())
+			.is_some_and(|transaction| owner(budget, transaction).is_some())
 	};
 	linked(&row.id) || row.parent.as_ref().is_some_and(linked)
 }

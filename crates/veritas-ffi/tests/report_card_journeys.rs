@@ -950,6 +950,7 @@ fn the_dashboard_read_first_after_any_edit_undo_or_redo_shows_what_a_fresh_load_
 							bill_id: next.bill_id,
 							occurrence: next.date,
 							dated_today: random.below(2) == 0,
+							showed: None,
 						},
 					);
 				}
@@ -1183,6 +1184,7 @@ fn bill(session: &Session, id: &str, account: &str, amount: i64, date: BillDate)
 				extras: None,
 				filed_as: None,
 				icon: None,
+				lines: None,
 			},
 		},
 	);
@@ -1312,14 +1314,15 @@ fn the_bills_card_counts_missed_and_scheduled_items_and_leaves_paused_ones_out()
 				bill_id: bill.to_owned(),
 				occurrence: occurrence.to_owned(),
 				dated_today: true,
+				showed: None,
 			},
 		);
 	};
 	pay("cleaner", "2026-10-26");
 	let after = bills_card(&session);
 	assert_eq!(after.paid, paid + 2_500);
-	assert_eq!(after.missed_count, 0, "one payment today clears them");
-	assert_eq!(next(&after), Some(("cleaner", "2026-11-16", 2_500)));
+	assert_eq!(after.missed_count, 2, "a payment pays the date it covers");
+	assert_eq!(next(&after), Some(("cleaner", "2026-11-02", 2_500)));
 	session.undo().unwrap();
 	assert_eq!(bills_card(&session), card, "undoing the payment");
 

@@ -604,6 +604,7 @@ impl<B: Backend> Session<B> {
 			return Err(closed());
 		};
 		let sheet = &mut self.sheet;
+		bus.set_today(today);
 		let mut refreshed = false;
 		let performed = bus.perform_with_secrets(undo, rows, secrets, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
@@ -730,7 +731,7 @@ impl<B: Backend> Session<B> {
 		} = planned(command, data, &mut self.sheet, today, true)?;
 		let mut after = worked_on.unwrap_or_else(|| data.clone());
 		crate::writes::apply(&mut after, &rows);
-		let written = wallet::written_rows(data, &after, &rows);
+		let written = wallet::written_rows(data, &after, &rows)?;
 		let changed = ChangeSet {
 			entities: rows
 				.into_iter()
@@ -1578,6 +1579,7 @@ fn planned<C: Command + ?Sized>(
 	} else {
 		Origin::Schedule
 	};
+	crate::bills::add_followed(data, &mut rows, Some(today))?;
 	let (effects, worked_on) =
 		wallet::add_card_effects(data, || sheets.get(data, today), &mut rows, origin, today)?;
 	Ok(Planned {

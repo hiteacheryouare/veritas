@@ -1,0 +1,261 @@
+import Foundation
+import Observation
+import VeritasCore
+
+/// Mark Paid, in its popover or its takeover: what an amount pays, what it leaves short and
+/// how it divides, all as the core works it out (docs/finance/loans.md LN-5.4, LN-16).
+@MainActor
+@Observable
+public final class BillPayModel: Identifiable {
+	/// One of the payment's lines. The one that takes the rest and a loan's principal are never typed.
+	@MainActor
+	@Observable
+	public final class Line: Identifiable {
+		public nonisolated let id: Int
+		public fileprivate(set) var value: BillPaymentLine
+		public let field: AmountFieldModel?
+		/// The core's figure, which the person hasn't touched.
+		public fileprivate(set) var isOurs = true
+
+		fileprivate init(id: Int, value: BillPaymentLine, field: AmountFieldModel?) {
+			self.id = id
+			self.value = value
+			self.field = field
+		}
+
+		public var isPrincipal: Bool { value.loanAccountId != nil && value.part == nil }
+	}
+
+	/// What goes to one loan, or the bill's other lines together.
+	@MainActor
+	public struct Section: Identifiable {
+		public let loanAccountID: String?
+		public let lines: [Line]
+		/// The loan's whole share, when it's typed.
+		public let share: AmountFieldModel?
+		public let takesRest: Bool
+		public nonisolated var id: String { loanAccountID ?? "" }
+		public var total: Int64 { lines.reduce(0) { $0 + $1.value.amount } }
+	}
+
+	/// As it was when Mark Paid opened: a payment pays that date and no other (docs/finance/bills.md BL-6 rule 10).
+	public let card: BillCard
+	public let amount: AmountFieldModel
+	public var date: Date
+	public var rest: BillRest
+	public var budgetsPrincipal = false
+	public var sides = LoanSideAnswers()
+	public private(set) var preview: BillPaymentPreview?
+	public private(set) var lines: [Line] = []
+	/// Every figure on screen has been read, so what's shown is what would be saved.
+	public private(set) var isCurrent = false
+	/// The person changed a line, so the lines are theirs and only the rest moves with the amount.
+	public private(set) var hasOwnLines = false
+	private var shares: [String: AmountFieldModel] = [:]
+	private var total: Int64 = 0
+	/// What `preview` answers, with the lines it filled in.
+	@ObservationIgnored private var answered: [AnyHashable]?
+	/// Why the core wouldn't say what this pays, such as a date that has moved on.
+	private var refusal: (any Error)?
+	@ObservationIgnored private let model: BillsModel
+
+	public init(card: BillCard, model: BillsModel) {
+		self.card = card
+		self.model = model
+		amount = AmountFieldModel(amount: abs(card.postsAmount ?? 0), style: model.numberStyle, reader: model.reader)
+		date = CivilDate.date(model.today) ?? AppClock.shared.now
+		rest = card.receives ? .thatsAll : .stillDue
+	}
+
+	public var format: MoneyFormat { model.format }
+	public var names: BudgetNames { model.names }
+
+	/// The view reads the payment again whenever this changes.
+	public var key: [AnyHashable] {
+		[amount.text, date, rest, sides, lines.map(\.value.categoryId), lines.map { $0.field?.text }, shares.mapValues(\.text)]
+	}
+
+	public var sections: [Section] {
+		var order: [String?] = []
+		for line in lines where !order.contains(line.value.loanAccountId) { order.append(line.value.loanAccountId) }
+		return order.map { loan in
+			let own = lines.filter { $0.value.loanAccountId == loan }
+			let takesRest = preview?.restLine.map { rest in own.contains { $0.id == Int(rest) } } ?? false
+			return Section(loanAccountID: loan, lines: own, share: loan.flatMap { shares[$0] }, takesRest: takesRest)
+		}
+	}
+
+	/// A loan's group names it and shows its share when the payment goes anywhere else too.
+	public var showsShares: Bool { sections.count > 1 }
+
+	public func isRest(_ line: Line) -> Bool { preview?.restLine == UInt32(line.id) }
+
+	/// Interest we worked out, unless it's all of the payment.
+	public func isEstimate(_ line: Line) -> Bool {
+		line.value.part == .interest && line.isOurs && line.value.amount != 0 && line.value.amount != total
+	}
+
+	/// No earlier payment says what this loan's escrow is, so the person has to (LN-3).
+	public func needsStatement(_ line: Line) -> Bool {
+		line.value.part == .escrow && line.value.categoryId == nil && line.value.amount == 0
+	}
+
+	/// The figures under a line are still waiting on one the person has to give.
+	public func isWaiting(_ section: Section) -> Bool {
+		section.lines.contains { $0.field?.text.trimmingCharacters(in: .whitespaces).isEmpty == true }
+	}
+
+	/// The dates it pays, when it isn't plainly the one date the card shows.
+	public var namedDates: [String] {
+		guard let preview, preview.pays.count > 1 || card.missedCount + (card.dueToday ? 1 : 0) > 1 else { return [] }
+		return preview.pays.map(\.date)
+	}
+
+	public var canSave: Bool {
+		guard isCurrent, let preview, preview.problem == nil, sides.answers(preview.asks) else { return false }
+		return !lines.contains { $0.value.amount != 0 && $0.value.amount.signum() != total.signum() && isRest($0) }
+	}
+
+	/// The core refused what's typed. Saving it says why.
+	public var isRefused: Bool { refusal != nil }
+
+	/// Why the lines can't be saved, once the person has changed one.
+	public var linesProblem: String? { hasOwnLines ? preview?.problem : nil }
+
+	public func choose(envelope: String?, for line: Line) {
+		line.value.categoryId = envelope
+		hasOwnLines = true
+	}
+
+	/// Asks again when anything differs from what the figures on screen already answer.
+	public func follow() async {
+		guard !isCurrent || answered != key else { return }
+		await refresh()
+	}
+
+	/// Reads what's typed and asks the core what it would do. A read a later one has overtaken changes nothing.
+	public func refresh() async {
+		isCurrent = false
+		refusal = nil
+		let asking = key
+		guard let typed = await amount.peek(), !Task.isCancelled else { return }
+		let signed = model.signed(abs(typed), for: card)
+		if hasOwnLines, signed != total, !(await rebalance(to: signed)) { return }
+		total = signed
+		guard await readLines(), !Task.isCancelled else { return }
+		let asked = payment(lines: hasOwnLines ? lines.map(\.value) : nil)
+		let today = model.today
+		// A refusal here is an amount still being typed. Saving it says why.
+		let answer = await model.workspace.attempt { try await $0.billPaymentPreview(asked, today: today) }
+		guard !Task.isCancelled else { return }
+		if case .failure(let error)? = answer { refusal = error }
+		guard case .success(let shown)? = answer else { return }
+		preview = shown
+		let isUnchanged = key == asking
+		if !hasOwnLines { adopt(shown) }
+		answered = isUnchanged ? key : nil
+		isCurrent = !lines.contains { $0.field?.text.trimmingCharacters(in: .whitespaces).isEmpty == true }
+	}
+
+	/// Pays what's on screen, once the core has said what that does. A refusal lands in the bill's problem.
+	public func save(saved: @escaping BillsModel.SavedStep = { _ in }) async -> Bool {
+		guard let typed = await amount.commit() else { return false }
+		await refresh()
+		if let refusal {
+			await model.refuse(card.billId, refusal)
+			return false
+		}
+		// The popover has nowhere to show why it can't be saved, so the core says it.
+		guard canSave || (!card.divides && isCurrent) else { return false }
+		total = model.signed(abs(typed), for: card)
+		return await model.pay(payment(lines: lines.isEmpty ? nil : lines.map(\.value)), for: card, saved: saved)
+	}
+
+	/// What the principal got in its envelopes, when the person asked for that and To Budget had less (DEBT-6 A.6).
+	public var fundingShort: [PrincipalFunding] {
+		budgetsPrincipal ? preview?.funding.filter { $0.budgeted < $0.asked } ?? [] : []
+	}
+
+	private func payment(lines: [BillPaymentLine]?) -> BillPayment {
+		BillPayment(
+			billId: card.billId, occurrence: card.date, showed: card.dateLeft, amount: total, date: CivilDate.text(date),
+			rest: rest, lines: lines, sides: sides.all, budgetPrincipal: budgetsPrincipal
+		)
+	}
+
+	private func adopt(_ shown: BillPaymentPreview) {
+		let isSame = lines.count == shown.lines.count && zip(lines, shown.lines).allSatisfy { $0.value.loanAccountId == $1.loanAccountId && $0.value.part == $1.part }
+		if isSame {
+			take(shown.lines)
+			return
+		}
+		lines = shown.lines.enumerated().map { index, value in
+			let isTyped = shown.restLine != UInt32(index) && !(value.loanAccountId != nil && value.part == nil)
+			let line = Line(id: index, value: value, field: isTyped ? field(value.amount) : nil)
+			if needsStatement(line) { line.field?.type("") }
+			return line
+		}
+		shares = [:]
+		for section in sections where showsShares && !section.takesRest {
+			if let loan = section.loanAccountID { shares[loan] = field(section.total) }
+		}
+	}
+
+	private func field(_ amount: Int64) -> AmountFieldModel {
+		AmountFieldModel(amount: abs(amount), style: model.numberStyle, reader: model.reader)
+	}
+
+	/// New figures into the lines and their fields. One being typed already reads as its figure, so it isn't touched.
+	private func take(_ values: [BillPaymentLine], typing: AmountFieldModel? = nil) {
+		for (line, value) in zip(lines, values) {
+			let changed = line.value.amount != value.amount
+			line.value = value
+			if changed, let field = line.field, field !== typing { field.type(text(value.amount)) }
+		}
+		for section in sections {
+			guard let share = section.share, share !== typing else { continue }
+			if share.text != text(section.total) { share.type(text(section.total)) }
+		}
+	}
+
+	private func text(_ amount: Int64) -> String {
+		model.reader.editText(magnitude(amount), style: model.numberStyle)
+	}
+
+	/// A figure in the payment's direction, so one that goes against it has a minus.
+	private func magnitude(_ amount: Int64) -> Int64 { total < 0 ? -amount : amount }
+
+	private func rebalance(to total: Int64) async -> Bool {
+		guard let first = lines.first else { return true }
+		let kept = BillLineChange.line(at: UInt32(first.id), amount: magnitude(first.value.amount))
+		self.total = total
+		return await change(kept, typing: nil)
+	}
+
+	/// Puts each typed figure in, one at a time, so the core moves the others.
+	private func readLines() async -> Bool {
+		for line in lines {
+			guard let field = line.field, !field.text.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+			guard let typed = await field.peek(), !Task.isCancelled else { return false }
+			guard typed != magnitude(line.value.amount) else { continue }
+			line.isOurs = false
+			guard await change(.line(at: UInt32(line.id), amount: typed), typing: field) else { return false }
+		}
+		for section in sections {
+			guard let loan = section.loanAccountID, let field = section.share else { continue }
+			guard let typed = await field.peek(), !Task.isCancelled else { return false }
+			guard typed != magnitude(section.total) else { continue }
+			guard await change(.share(loanAccountId: loan, amount: typed), typing: field) else { return false }
+		}
+		return true
+	}
+
+	private func change(_ change: BillLineChange, typing: AmountFieldModel?) async -> Bool {
+		let values = lines.map(\.value)
+		let (rest, total) = (preview?.restLine, total)
+		guard let moved = try? await Core.run({ try changeBillLine(lines: values, restLine: rest, total: total, change: change) }), !Task.isCancelled else { return false }
+		hasOwnLines = true
+		take(moved, typing: typing)
+		return true
+	}
+}

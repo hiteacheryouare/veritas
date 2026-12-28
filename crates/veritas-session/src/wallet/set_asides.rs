@@ -16,7 +16,7 @@ use veritas_domain::{
 use veritas_engine::{BudgetEditor, BudgetRange, Envelope, EnvelopeSheet, SheetChange};
 
 use super::cards::{RemovedFace, faces_left_behind};
-use crate::transactions::alive;
+use crate::transactions::{alive, transfer_account};
 
 /// Who a command's rows come from. Only something a person does brings a
 /// put-away card back (GC-7.5).
@@ -91,6 +91,12 @@ pub struct WrittenRow {
 	/// The envelopes it lands in, each once, with `None` for a part that has
 	/// none. A split has one or more, any other row exactly one.
 	pub envelopes: Vec<Option<CategoryId>>,
+	/// The same without the parts that move to another account and have no envelope.
+	pub filed: Vec<Option<CategoryId>>,
+	/// What those envelopes take, with the row's sign.
+	pub filed_amount: Money,
+	/// What the other parts put on each account, below 0 when it comes from there.
+	pub moved_to: Vec<(AccountId, Money)>,
 }
 
 /// The new rows among `rows`, read from `after`, which has them applied.
@@ -98,7 +104,7 @@ pub(crate) fn written_rows(
 	before: &BudgetData,
 	after: &BudgetData,
 	rows: &[Row],
-) -> Vec<WrittenRow> {
+) -> Result<Vec<WrittenRow>, CoreError> {
 	let new: BTreeSet<&TransactionId> = rows
 		.iter()
 		.filter_map(|row| match row {
@@ -121,18 +127,36 @@ pub(crate) fn written_rows(
 				)
 				.collect();
 			lines.sort_by(|a, b| b.sort_order.total_cmp(&a.sort_order));
-			let mut envelopes = Vec::new();
+			let (mut envelopes, mut filed) = (Vec::new(), Vec::new());
+			let mut filed_amount = Money::ZERO;
+			let mut moved_to = BTreeMap::new();
 			for line in if lines.is_empty() { vec![row] } else { lines } {
 				if !envelopes.contains(&line.category) {
 					envelopes.push(line.category.clone());
 				}
+				let other = line
+					.transfer
+					.as_ref()
+					.and_then(|id| after.transactions.get(id));
+				if let (Some(other), None) = (other, &line.category) {
+					let sum = moved_to.entry(other.account.clone()).or_insert(Money::ZERO);
+					*sum = sum.checked_sub(line.amount)?;
+					continue;
+				}
+				filed_amount = filed_amount.checked_add(line.amount)?;
+				if !filed.contains(&line.category) {
+					filed.push(line.category.clone());
+				}
 			}
-			WrittenRow {
+			Ok(WrittenRow {
 				transaction: row.id.clone(),
 				account: row.account.clone(),
 				amount: row.amount,
 				envelopes,
-			}
+				filed,
+				filed_amount,
+				moved_to: moved_to.into_iter().collect(),
+			})
 		})
 		.collect()
 }
@@ -339,6 +363,46 @@ pub(crate) fn add_card_effects<'a>(
 	Ok((effects, work))
 }
 
+/// What the card envelopes would give each envelope for the loan principal in
+/// `rows`, or already hold for it when it is filed in the card's own (LN-3).
+pub(crate) fn given_to_principal(
+	data: &BudgetData,
+	rows: &[Row],
+	today: CivilDate,
+) -> Result<BTreeMap<CategoryId, Money>, CoreError> {
+	let mut given = BTreeMap::new();
+	if !concerns_cards(data, rows) {
+		return Ok(given);
+	}
+	let sheet = EnvelopeSheet::compute(data, today)?;
+	let mut rule = Rule::new(data, &sheet, rows, Origin::Person { source: None }, today)?;
+	rule.set_asides()?;
+	let linked = veritas_rules::LinkedRows::new(data);
+	let to_loan: BTreeSet<&TransactionId> = rows
+		.iter()
+		.filter_map(|row| match row {
+			Row::Transaction(row) => {
+				let to = transfer_account(data, row.payee.as_ref())?;
+				veritas_rules::is_loan(data, &linked, &to, today)
+					.map(|is_loan| is_loan.then_some(&row.id))
+					.transpose()
+			}
+			_ => None,
+		})
+		.collect::<Result<_, _>>()?;
+	let moved = rule.steps.into_iter().filter_map(|step| match step.to {
+		Envelope::Category(to) => Some((step.transaction, to, step.amount)),
+		Envelope::ToBudget => None,
+	});
+	for (row, to, amount) in moved.chain(rule.paid_from_own) {
+		if to_loan.contains(&row) {
+			let sum = given.entry(to).or_insert(Money::ZERO);
+			*sum = sum.checked_add(amount)?;
+		}
+	}
+	Ok(given)
+}
+
 /// The rows a command's card lines add to `rows`, and what they did.
 pub(super) fn card_effects(
 	data: &BudgetData,
@@ -417,6 +481,9 @@ struct Rule<'a> {
 	/// The arrivals taken back, by their row.
 	arrivals: BTreeMap<TransactionId, Arrival>,
 	steps: Vec<SetAside>,
+	/// How much of each line filed in its card's own envelope the card and the
+	/// envelope both had.
+	paid_from_own: Vec<(TransactionId, CategoryId, Money)>,
 }
 
 impl<'a> Rule<'a> {
@@ -483,6 +550,7 @@ impl<'a> Rule<'a> {
 			split_before,
 			arrivals: BTreeMap::new(),
 			steps: Vec::new(),
+			paid_from_own: Vec::new(),
 		})
 	}
 
@@ -760,6 +828,7 @@ impl<'a> Rule<'a> {
 			.cmp(&b.line.date)
 			.then_with(|| match (a_entered, b_entered) {
 				(None, None) => a_top.total_cmp(&b_top),
+				(Some(a), Some(b)) => a_top.total_cmp(&b_top).then(a.cmp(&b)),
 				(a, b) => a.cmp(&b),
 			})
 			.then_with(|| (b.line.amount > Money::ZERO).cmp(&(a.line.amount > Money::ZERO)))
@@ -885,6 +954,12 @@ impl<'a> Rule<'a> {
 		};
 		let own = Envelope::Category(envelope.clone());
 		let loads = line.amount > Money::ZERO;
+		if !loads && matches!(&line.role, Role::Filed(category) if *category == envelope) {
+			let held = self.held_without(&run.id, &envelope, month)?;
+			let paid = asked.min(held).min(balances.on(&line.account));
+			let paid = (run.id.clone(), envelope.clone(), paid.max(Money::ZERO));
+			self.paid_from_own.push(paid);
+		}
 		if line.role.follows() && !side.follows {
 			return Ok(None);
 		}
@@ -1254,6 +1329,24 @@ impl<'a> Rule<'a> {
 	/// GC-2.4's `A`: the least the envelope holds from `month` to now.
 	fn available(&self, envelope: &CategoryId, month: YearMonth) -> Result<Money, CoreError> {
 		Ok(lowest(&self.sheet, envelope, month, self.today)?.max(Money::ZERO))
+	}
+
+	/// The least the envelope held from `month` to now before the row `id`.
+	fn held_without(
+		&mut self,
+		id: &TransactionId,
+		envelope: &CategoryId,
+		month: YearMonth,
+	) -> Result<Money, CoreError> {
+		let mut file = |category: Option<CategoryId>| {
+			let row = self.work.transactions.get_mut(id);
+			let was = row.and_then(|row| std::mem::replace(&mut row.category, category));
+			self.reread(vec![id.clone()])?;
+			Ok::<_, CoreError>((was, lowest(&self.sheet, envelope, month, self.today)?))
+		};
+		let (category, held) = file(None)?;
+		file(category)?;
+		Ok(held)
 	}
 
 	/// Moves budget in the working copy, and in the sheet the next line reads.

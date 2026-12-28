@@ -581,7 +581,9 @@ fn pair_view(dump: &Value, source_account: &str, notes: &str) -> (String, Value,
 #[test]
 fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 	// §4.2's category rules, edge case 5's ground: on→off keeps the typed
-	// category, off→off and off→on rows never hold one. Both sides start
+	// category and off→off rows never hold one. An envelope chosen for off→on
+	// goes on the budget's row here (LN-17), where Actual's user sets it by
+	// hand. Both sides start
 	// from the same export, add the same three transfers, then edit them.
 	// A fourth runs off→on, the user categorizes its on-budget side, then
 	// moves the side typed in onto the budget: on→on clears both categories.
@@ -676,6 +678,12 @@ fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 	actual_apply(&oracle, &base, Value::Array(adds), &added, 1);
 	let after_add = actual_reads(&oracle, &added);
 	let (moving, _, _) = pair_view(&after_add, &brokerage, "pair 3");
+	let (borrowed, _, dropped) = pair_view(&after_add, &loan, "pair 2");
+	assert_eq!(
+		dropped["category"],
+		Value::Null,
+		"Actual drops the envelope"
+	);
 	let edits: Vec<Value> = pairs
 		.iter()
 		.enumerate()
@@ -685,6 +693,8 @@ fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 				"fields": {"amount": -12_001 - n as i64, "notes": format!("pair {n} edited")}})
 		})
 		.chain([
+			json!({"op": "updateTransaction", "id": {"transferOf": borrowed},
+				"fields": {"category": groceries}}),
 			json!({"op": "updateTransaction", "id": {"transferOf": moving},
 				"fields": {"category": groceries}}),
 			json!({"op": "updateTransaction", "id": moving,
@@ -2217,6 +2227,7 @@ fn a_reopened_budget_dates_a_new_account_by_the_local_date_its_first_call_carrie
 				extras: None,
 				filed_as: None,
 				icon: None,
+				lines: None,
 			},
 		},
 	);
@@ -2519,6 +2530,7 @@ fn the_combined_registers_list_and_total_every_matching_account_and_link_a_trans
 		&session,
 		Command::MakeTransfer {
 			transaction_ids: pair.clone(),
+			envelope: None,
 		},
 	);
 	let linked = register(&session, RegisterScope::All);
@@ -2541,6 +2553,7 @@ fn deleting_a_transfer_s_two_legs_and_another_row_is_one_undo_step() {
 		&session,
 		Command::MakeTransfer {
 			transaction_ids: vec!["leg-out".to_owned(), "leg-in".to_owned()],
+			envelope: None,
 		},
 	);
 	let ids = |session: &Session| {

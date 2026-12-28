@@ -27,9 +27,10 @@ pub struct LiveRows<'a> {
 	budget: &'a BudgetData,
 	accounts: Vec<&'a Account>,
 	rows: Vec<LiveRow<'a>>,
-	/// The rows linked to a schedule, deleted ones left out and split parents
-	/// kept.
+	/// The rows linked to a schedule or recorded as paying one, deleted ones
+	/// left out and split parents kept.
 	linked: Vec<&'a Transaction>,
+	split_lines: Vec<&'a Transaction>,
 	bounds: Option<(NaiveDate, NaiveDate)>,
 }
 
@@ -72,17 +73,18 @@ impl<'a> LiveRows<'a> {
 				});
 			}
 		}
-		let gone: Vec<usize> = children
-			.into_iter()
-			.filter(|(_, parent)| {
-				parents
-					.get(parent)
-					.copied()
-					.or_else(|| budget.transactions.get(parent))
-					.is_none_or(|parent| parent.tombstone)
-			})
-			.map(|(position, _)| position)
-			.collect();
+		budget.add_recorded(&mut linked);
+		let mut gone = Vec::new();
+		let mut split_lines = Vec::new();
+		for (position, parent) in children {
+			let found = parents.get(parent).copied();
+			let found = found.or_else(|| budget.transactions.get(parent));
+			if found.is_none_or(|parent| parent.tombstone) {
+				gone.push(position);
+			} else {
+				split_lines.push(rows[position].transaction);
+			}
+		}
 		if !gone.is_empty() {
 			let mut position = 0;
 			rows.retain(|_| {
@@ -95,6 +97,7 @@ impl<'a> LiveRows<'a> {
 			accounts,
 			rows,
 			linked,
+			split_lines,
 			bounds: bounds.or(any.then_some((NaiveDate::MAX, NaiveDate::MIN))),
 		}
 	}
@@ -118,6 +121,11 @@ impl<'a> LiveRows<'a> {
 
 	pub fn linked(&self) -> &[&'a Transaction] {
 		&self.linked
+	}
+
+	/// The lines of live splits, in id order.
+	pub fn split_lines(&self) -> &[&'a Transaction] {
+		&self.split_lines
 	}
 
 	/// Actual's `get-earliest-transaction` and `get-latest-transaction`: the
@@ -252,6 +260,12 @@ mod tests {
 		);
 		let linked: Vec<_> = rows.linked().iter().map(|row| row.id.as_str()).collect();
 		assert_eq!(linked, ["a", "split"]);
+		let lines: Vec<_> = rows
+			.split_lines()
+			.iter()
+			.map(|row| row.id.as_str())
+			.collect();
+		assert_eq!(lines, ["b-child", "f-child"]);
 		let accounts: Vec<_> = rows
 			.rows()
 			.iter()

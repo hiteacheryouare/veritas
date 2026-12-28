@@ -651,6 +651,7 @@ fn mapped_last_payment(
 				payment: veritas_domain::TransactionId::new("dec"),
 				line: line.id.clone(),
 				part: (*part)?,
+				loan: None,
 				tombstone: false,
 			})
 		})

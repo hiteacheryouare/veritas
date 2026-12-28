@@ -354,6 +354,9 @@ pub struct LoanPaymentPart {
 	pub payment: TransactionId,
 	pub line: TransactionId,
 	pub part: LoanPart,
+	/// The loan this part belongs to. `None` on a part recorded before one
+	/// payment could pay several.
+	pub loan: Option<AccountId>,
 	pub tombstone: bool,
 }
 
@@ -545,6 +548,10 @@ pub struct BudgetData {
 	pub statement_packets: BTreeMap<i32, String>,
 	/// What is pinned to the sidebar, with its place in the order.
 	pub pins: BTreeMap<String, i64>,
+	/// The dates of bills with figures of their own (LN-5).
+	pub bill_occurrences: BTreeMap<(ScheduleId, CivilDate), crate::BillOccurrence>,
+	/// The date each payment of a bill pays (LN-5).
+	pub bill_payments: BTreeMap<TransactionId, crate::BillPayment>,
 	/// The rows of `transactions` derived from valuations (VAL-3), by the
 	/// valuation each comes from. Empty in the native store's form, which
 	/// holds no derived row; filled once they are materialized.
@@ -600,6 +607,8 @@ impl BudgetData {
 			report_cards: BTreeMap::new(),
 			statement_packets: BTreeMap::new(),
 			pins: BTreeMap::new(),
+			bill_occurrences: BTreeMap::new(),
+			bill_payments: BTreeMap::new(),
 			value_updates: BTreeMap::new(),
 			cards: BTreeMap::new(),
 			card_moves: BTreeMap::new(),
@@ -639,6 +648,39 @@ impl BudgetData {
 	/// category mapping). The first row for a part wins. DEBT-3's pre-fill
 	/// and FC-2's forecast both read parts only through this.
 	pub fn loan_payment_parts_of(&self, payment: &TransactionId) -> Vec<(LoanPart, &Transaction)> {
+		self.parts_where(payment, |_| true)
+	}
+
+	/// The parts of a payment that belong to one loan.
+	pub fn loan_payment_parts_for(
+		&self,
+		payment: &TransactionId,
+		loan: &AccountId,
+	) -> Vec<(LoanPart, &Transaction)> {
+		self.parts_where(payment, |part| {
+			part.loan.as_ref().is_none_or(|of| of == loan)
+		})
+	}
+
+	/// The line a part names, when the part still counts (D76).
+	pub fn loan_part_line(&self, part: &LoanPaymentPart) -> Option<&Transaction> {
+		let line = self.transactions.get(&part.line)?;
+		let child = matches!(&line.split, SplitRole::Child { parent } if *parent == part.payment);
+		let expense = line
+			.category
+			.as_ref()
+			.and_then(|category| self.resolve_category(category))
+			.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
+			.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense);
+		(!part.tombstone && !line.tombstone && child && line.transfer.is_none() && expense)
+			.then_some(line)
+	}
+
+	fn parts_where(
+		&self,
+		payment: &TransactionId,
+		wanted: impl Fn(&LoanPaymentPart) -> bool,
+	) -> Vec<(LoanPart, &Transaction)> {
 		if self
 			.transactions
 			.get(payment)
@@ -646,26 +688,15 @@ impl BudgetData {
 		{
 			return Vec::new();
 		}
-		let expense = |line: &Transaction| {
-			line.category
-				.as_ref()
-				.and_then(|category| self.resolve_category(category))
-				.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
-				.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense)
-		};
 		let mut found: Vec<(LoanPart, &Transaction)> = Vec::new();
 		for row in self
 			.loan_payment_parts
 			.values()
-			.filter(|row| !row.tombstone && &row.payment == payment)
+			.filter(|row| &row.payment == payment && wanted(row))
 		{
-			let Some(line) = self.transactions.get(&row.line) else {
+			let Some(line) = self.loan_part_line(row) else {
 				continue;
 			};
-			let child = matches!(&line.split, SplitRole::Child { parent } if parent == payment);
-			if line.tombstone || !child || line.transfer.is_some() || !expense(line) {
-				continue;
-			}
 			if found.iter().any(|(part, _)| *part == row.part) {
 				continue;
 			}

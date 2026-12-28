@@ -47,7 +47,7 @@ fn opening(books: &Books, id: &str) -> String {
 }
 
 fn pair(books: &mut Books, a: &str, b: &str) {
-	books.write(|data| make_transfer::make_transfer(data, &[txn(a), txn(b)]));
+	books.write(|data| make_transfer::make_transfer(data, &[txn(a), txn(b)], None, day(TODAY)));
 }
 
 /// 2000 put on a transit card, 1500 of it from a gift card.

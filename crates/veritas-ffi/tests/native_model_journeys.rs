@@ -412,6 +412,7 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 					extras: None,
 					filed_as: None,
 					icon: None,
+					lines: None,
 				},
 			},
 		),
@@ -553,6 +554,8 @@ fn rewind_to_version(document: &Path, version: i64) {
 		DROP TABLE cards;
 		DROP TABLE asset_valuations;
 		DROP TABLE report_cards; DROP TABLE statement_packets; DROP TABLE budget_pins;
+		DROP TABLE bill_occurrences; DROP TABLE bill_payments;
+		ALTER TABLE loan_payment_parts DROP COLUMN loan_id;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
@@ -681,8 +684,8 @@ fn loading_an_older_document_moves_it_forward_with_its_goals_tags_and_loans() {
 	save(&session, &document);
 	assert_eq!(
 		schema_version(&document),
-		11,
-		"the next save writes schema 11"
+		12,
+		"the next save writes schema 12"
 	);
 	session.close().unwrap();
 }
@@ -822,7 +825,7 @@ fn values_saved_in_a_document_load_on_another_mac_with_the_same_balances() {
 	let document = scratch.join("Household.veritas");
 	save(&session, &document);
 	session.close().unwrap();
-	assert_eq!(schema_version(&document), 11);
+	assert_eq!(schema_version(&document), 12);
 
 	let other = block_on(Session::load_document(
 		text(&document),

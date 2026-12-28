@@ -801,6 +801,7 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 					row: row.index,
 					action: veritas_ffi::ImportRowAction::Attach,
 					existing: Some(existing.transaction_id.clone()),
+					toward: None,
 				})
 			}
 			_ => None,
@@ -1287,6 +1288,7 @@ fn a_duplicate_that_leaves_a_value_below_zero_asks_and_a_loan_payment_never_can(
 				notes: None,
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		},
 	);

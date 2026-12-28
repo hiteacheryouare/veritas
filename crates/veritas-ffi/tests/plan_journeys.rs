@@ -853,6 +853,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 				notes: None,
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		})
 		.unwrap()
@@ -893,6 +894,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 				extras: None,
 				filed_as: None,
 				icon: None,
+				lines: None,
 			},
 		},
 	);

@@ -6,19 +6,14 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use veritas_domain::{AccountId, BudgetData, CivilDate, ImportSource, SplitRole, TransactionId};
+use veritas_domain::{
+	AccountId, BudgetData, CivilDate, ImportSource, MATCH_WINDOW_DAYS, SplitRole, TransactionId,
+};
 
 use crate::plan::{CorrectionAction, plural};
 use crate::{
 	LedgerBalance, Loss, LossKind, ProviderId, StagedAccount, StagedTransaction, StagedTransactions,
 };
-
-/// How far apart, in days, a typed row and a file row may be and still match.
-const MATCH_WINDOW_DAYS: i64 = 4;
-
-pub fn match_window_days() -> i64 {
-	MATCH_WINDOW_DAYS
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DuplicateKind {

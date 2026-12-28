@@ -640,8 +640,8 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Sankey** | `even`: Income, Expenses, Debt paydown and Savings | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
 | **Standard reports** | `lead` with up to two supporting figures | `Hero` goes. Notes on what a figure leaves out move into Details, with one line on the card when anything couldn't be counted |
 | **Your reports** (was Custom reports) | `lead`: the report's total | The 230 sidebar and 340 panel go. A report opens as a page like the standard ones; Edit… opens the card editor (§17). The list is a section under the dashboard |
-| **Accounts** | `even`: on budget, off budget, and net worth as ST-2 defines it | Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
-| **Register** | `lead`: the balance, with cleared and uncleared beside it | The balance graph sits in a card under the summary, date filter in that card's header. Search field and filter lead the table. Add Transaction is `primary` |
+| **Accounts** | `even`: on budget, off budget, and net worth as ST-2 defines it | Needs you comes first while interest waits (§23). Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
+| **Register** | `lead`: the balance, with cleared, uncleared and the interest rate beside it. A loan leads with what's owed (§23) | The balance graph sits in a card under the summary, date filter in that card's header. Search field and filter lead the table. Add Transaction is `primary` |
 | **Wallet** | `even`: only the figures with a card behind them | New (§22) |
 | **Payees** | None | The takeover keeps its size. `SearchField`, `GroupedRows` with name, count and ⋯. Merge and Delete act on a multi-selection in the footer |
 | **Rules** | None | Becomes Automations' second view (§13), and its sidebar row becomes Automations. Its rows already match |
@@ -657,8 +657,8 @@ What the median person came for leads. What is one click away is the same click 
 | Page | The median person wants | Leads | One click away | A newcomer also sees |
 |---|---|---|---|---|
 | Budget | What is left, and where | To Budget, then each envelope's available | Notes, automations and history in the envelope's popover; the split bar's figures on hover | Explainer on giving every dollar a job; ⓘ on To Budget and Available |
-| Accounts | Whether the balances are right | Three figures, balances by account | Cleared and uncleared, closed accounts, bank details | ⓘ on Off budget |
-| Register | What happened, and how to add one | Balance, then the table | Running balance, extra columns, import history in ⋯ | ⓘ on Cleared |
+| Accounts | Whether the balances are right | Three figures, Needs you, balances by account | Cleared and uncleared, closed accounts, bank details | ⓘ on Off budget |
+| Register | What happened, and how to add one | Balance, waiting interest, then the table | Running balance, extra columns, import history in ⋯; every rate, one click from the rate | ⓘ on Cleared |
 | Bills | What is due and whether it's covered | Three figures, Needs you, Coming up | Paid, Paused and Ended lanes; how a bill repeats and posts in its editor | Explainer on what a bill does to the budget |
 | Wallet | What is left on this card | Up to three figures, then every card | Put-away cards; a card's number and PIN, behind a password | Explainer on gift cards; ⓘ on Budget follows purchases |
 | Automations | What will happen without me | Next scheduled transactions | Rule stages, extra conditions, Paused and Finished | Explainer on scheduled transactions, or on rules |
@@ -792,7 +792,7 @@ Two sidebar sections, side by side. Money someone expects lives on Bills. Things
 
 - Today's cards, lanes and summary stay. Three things change: the icon is an `IconTile`, Paychecks get their own lane, and finished business becomes collapsed lanes.
 - **The summary says how much of each figure is scheduled** (BL-7 rule 10). The figures follow the cash, so they count scheduled transactions whose cards are on Automations. Under a figure, in the `note` slot, one line gives that part and its count, only when the count isn't zero. It is an `accentLink` to Automations. Left to pay's note also says how many of those are missed (rule 13). Without it the cards here wouldn't add up to the figures above them.
-- **Needs you** holds missed and due-today bills, and a paycheck that didn't arrive. A missed paycheck uses the same `danger` card with its own words; it is left out of the summary's sums (BL-6), and its card is notice enough.
+- **Needs you** holds missed, due-today and part-paid bills, and a paycheck that didn't arrive. A missed paycheck uses the same `danger` card with its own words; it is left out of the summary's sums (BL-6), and its card is notice enough.
 - **Paychecks** shows once there is one. Until then the front doors are the editor's Type row, the page's ⋯ and the empty page's second button.
 - A paycheck card is a bill card. Its figure is `text-primary`, not green: it hasn't come yet. Once received, its card joins the paid lane with "Received", and isn't in the Paid figure. The lane's title follows what it holds (BL-6 rule 7): paid, paid and received, or received only. The figure above it is always Paid in {month}. The Paychecks lane's own Ended row holds paychecks that ran out, and one-time ones that arrived.
 - **Posting** (BL-6 rule 10). Post Today asks nothing first, here, on the calendar and on Automations. Post for {date} is in a card's ⋯ whenever the card's date isn't today, before or after it. Post Today, Post for {date} and Mark Paid each show the undo toast.
@@ -803,6 +803,50 @@ Two sidebar sections, side by side. Money someone expects lives on Bills. Things
 - Empty page: an `EmptyState` with New Bill and New Paycheck.
 - List's segments and the calendar share one selection and one scroll position per view.
 - Keyboard: arrows move between cards, Return opens the card, P marks it paid with the amount field open. VoiceOver reads a card as "Rent, 1,450 dollars, due January 1, in 6 days".
+
+### Paying part of a bill, and one odd amount
+
+Rules: `docs/finance/loans.md` LN-5. Mockup: `design/mockups/interest.html`, views from `bills` on. Every word is in `interest-words.md`.
+
+```
+┌─────────────────────────────────┐      ┌─────────────────────────┐
+│ Mark Rent paid                  │      │ ┌──┐ Rent            ⋯  │  warning card
+│ Paid on   [ Feb 1, 2027      ▾ ]│      │ └──┘                    │
+│ Amount    [            900.00 ] │      │ ◷ 600.00 still due      │
+│ The other 600.00                │      │ Feb 1                   │
+│ [ Still due |    That's all   ] │      │ 900.00 of 1,500.00 paid │
+│              [Cancel][Mark Paid]│      │ Mark Paid…              │
+└─────────────────────────────────┘      └─────────────────────────┘
+```
+
+- **The choice appears only when the amount is short** by LN-5.1's test, under the amount, with the gap's size in its label. At the full amount or more, the popover is the two fields it has always been. Money out starts on Still due, money in on That's all.
+- The amount opens on the figure the card shows. When that covers more than one date, one caption names them. It replaces the line saying that one payment clears every missed date, which stops being true (LN-5.4).
+- **A part-paid date** is one card in Needs you: what remains at 20, "still due" or "still coming", its date, and how much of the whole is paid in `caption`. It is a `warning` card even after its date, because the person chose to leave it open. A date nobody has touched stays `danger`. The sums still count it as missed (LN-5.6).
+- **The part already paid** is its own card in the paid lane, with what's still due as its foot.
+- **⋯ on a part-paid date:** Skip Once reads "Skip the Rest". Post Today and Post for {date} are hidden, since it never posts on its own.
+- **⋯ on a coming date** gains "Change Amount for Feb 20…", under Skip Once. A one-field popover, anchored to the ⋯ and titled with the bill and the date, takes the new amount. The card then shows the new figure with the usual one in `caption`.
+- **Calendar:** one row or tile, on its due date, with the due-today glyph. The day's section shows the card, and To pay and Paid each take their part. The amount of a date can be changed from here too.
+- Paychecks do all of this with Mark Received.
+
+### A bill with several lines
+
+Rules: LN-16. A plain bill's editor, card and Mark Paid don't change.
+
+- **"Split…" is the last item in the Envelope pop-up,** under a divider. Choosing it takes the Envelope row away and puts a Split section under the amount's card, with two lines: the envelope it had, and an empty one. "+ Add Split Line" (`ghost`, small) ends the section's header, right above the lines it adds to, like "+ Add a Day" further down.
+- Each line is a `SplitLineRow` (`components.md`). One line is always the rest. Removing lines until one is left brings the Envelope row back.
+- **The list** shows the total, as for any bill. How it splits is in the editor and in Mark Paid.
+- **Mark Paid… opens a medium takeover** on a divided bill, because it holds more than three fields: Paid on and Amount, the choice about the rest when short, then the lines, filled in for the amount typed. It opens once its lines are known, so it never grows as they arrive. Typing an amount moves the lines with it. Mark Paid is dimmed until they add up.
+
+### A bill that pays a loan
+
+Rules: LN-2, LN-3 and LN-16. The payee is the link, so there is no switch and no new row until a loan is chosen.
+
+- **In the editor,** choosing a loan account as Payee turns Envelope into Principal, the only envelope the bill stores. That answers the one-time question where it comes up. In Mark Paid…, the interest and escrow lines each have their own envelope pop-up, filled in from the last payment. When the bill already has a payment that wasn't a transfer into that loan, a caption under the card says earlier payments stay as spending. Changing Payee from the loan to anything else puts a caption there before Save, saying later payments will be spending and won't lower the loan's balance.
+- **Mark Paid…** is the takeover above, with Move money's "How much is principal, and how much is interest?" as its lines: Interest, with "about" while it is our figure, Escrow, and Principal, which is the remainder and never typed. A bill for two loans repeats the group under each loan's name, with that loan's share first.
+- **A bill that waits.** A few times a year a bill that posts itself waits instead: on its first payment through the loan, or when the amount it would post isn't what it was last paid with (LN-3). Nothing has gone wrong, so it is the ordinary `warning` due-today card with Mark Paid…, not a `danger` card and not a `ProblemNote`. When the amounts differ, its caption gives what it was last paid, which with the figure above it is the whole story. A first payment has no caption, because Mark Paid… asks for what's missing. Before the date, Mark Paid… stands where the card would say Auto-posts, with the same caption.
+- **In its Mark Paid…,** Escrow has the focus and last time's figure, and its caption gives what was paid last time. A first payment has no figure to offer: Escrow is empty, the caption says where to find it and to enter 0 when there isn't any, and Mark Paid is dimmed until it's filled.
+- **Paying ahead** is Mark Paid… and then Skip Once. There is no control for it.
+- **A paid-off loan's bill** posts nothing more, so its card moves to the front of Coming up with nothing owed, the day it was paid off, and "End Bill" (`ghost`) where Mark Paid… was. It never blocks anything.
 
 ### The month calendar
 
@@ -845,7 +889,7 @@ Grid:
 | State | Glyph | Tile and name |
 |---|---|---|
 | Upcoming | None | `text-primary` |
-| Due today | `exclamationmark.circle.fill`, `warning.ink` | `text-primary`, semibold |
+| Due today, or part paid | `exclamationmark.circle.fill`, `warning.ink` | `text-primary`, semibold |
 | Missed | `xmark.circle.fill`, `danger.ink` | `text-primary`, semibold |
 | Paid | `checkmark.circle.fill`, `success.ink` | `text-secondary` |
 | Received | `arrow.down.circle.fill`, `info.ink` | `text-secondary` |
@@ -886,7 +930,7 @@ Grid:
 
 - **Scheduled** and **Rules** sit where Bills has List and Calendar, so the switch in that spot always changes the view. The primary follows the view: one makes a scheduled transaction, the other a rule.
 - Rows rather than cards: a scheduled transaction needs no attention once made, and a dozen should be scannable. Tile 24, name and amount on the first line, where it goes and when on the second in `text-secondary`. Row height 56, `GroupedRows`.
-- **Needs you** holds missed and due ones (BL-7 rule 13), and any that failed to post, with the reason in `danger.ink` under the name.
+- **Needs you** holds missed and due ones (BL-7 rule 13), and any that failed to post, with the reason in `danger.ink` under the name. When its amount is About or Between, Mark Paid… sits before Post Today, since the real figure may differ (as Edit… does for interest, §23). Bills' cards already lead with it.
 - **Paused** and **Finished** are collapsed lanes with counts. Paused ones count in no figure. A finished row says how it ended, in rule 15's terms: posted with its date and amount, ended with its last payment, or ended and never posted. It can still be re-filed.
 - When a row counts in Left to pay on Bills, its second line says so, so the two pages explain each other.
 - ⋯ on a row: Edit…, Mark Paid…, Skip Once, Post for its date (when that isn't today), Post Today, Pause, End, Change Icon…, File As, Delete….
@@ -1519,3 +1563,166 @@ Press and hold the art on a card's own page and you are holding the lamp over it
 ### What was measured
 
 In the mockup, light and dark: 1440, 1280, 1000 and 927 × 560. Names of 60 characters and figures of 1,234,567.89 and −1,234,567.89 on a face. White and black pictures. The nine kinds of face state side by side. Not measured: the real app, a custom accent, VoiceOver, and how the 300 ms hold feels on a trackpad.
+
+## 23. Interest
+
+Mockup: `design/mockups/interest.html`. What everything means is `docs/finance/interest.md`; this section is how it looks. Every word is in `design/interest-words.md`, which wins wherever this section quotes one. It also has the bill screens in §13 and §24.
+
+Interest has no page. It lives on the accounts that have it, in five places a person already goes: the account, Accounts, the reconcile bar, import review and Statements. An account without a rate looks as it does today, apart from one link on savings accounts and loans.
+
+### One look for estimates
+
+| | Recorded | Estimated |
+|---|---|---|
+| A figure | `text-primary` | "about" before it, figure in `text-secondary` |
+| Said with | Nothing | "about" alone on screen. VoiceOver adds "estimate" |
+
+- **An amount in the books is never drawn as an estimate,** even when the bank hasn't confirmed it, because the balance includes it. The register says so in its Notes column: "Estimate", in the column's own ink, until the row clears. The cleared circle is empty beside it. No tag, no tint. It reads `RegisterRow.isUnconfirmedEstimate`, which the core already has for bills and nothing draws yet, so bills with an About amount gain the same word.
+- An estimate is never larger than the recorded figure next to it, and is never the lead.
+
+### The rate on an account
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│ Balance                        Cleared      Uncleared    Interest rate   │
+│ $10,000.00                     10,000.00    0.00         4.40% APY       │ the rate is a figure button
+│ ▸ Details                                                                │
+└──────────────────────────────────────────────────────────────────────────┘
+  Needs you                                                                    only when something waits
+┌──────────────────────────────────────────────────────────────────────────┐
+│ January's interest                     about 36.64  Skip  Edit…  Add  ⋯  │
+│ 4.40% APY, Jan 1 to 31                                                   │
+└──────────────────────────────────────────────────────────────────────────┘
+  balance graph, filters, table: as today, but a loan's graph (below)
+```
+
+- **A loan's graph plots what's owed,** so it falls as the debt falls and agrees with the percentage beside it. Today it plots the signed balance and rises. The hover, the audio graph and the spoken range say "owed" too. The register's own amounts keep their signs.
+- **Savings:** Interest rate is the third supporting figure. While the table is filtered, "Filtered balance" takes its place, because `lead` holds three.
+- **Loans:** the lead is "Balance owed", positive. "Including interest" and "Interest rate" are beside it. Cleared and Uncleared move to Details.
+- **Change it in one step.** Clicking the rate opens a `veritasPopover`, 320 wide, with the rate selected. Type, Return, done: it applies from today. From is the only other field. "All Rates…" is `ghost` in the footer. A loan's popover adds that it wants the interest rate and not the APR. On a loan whose interest builds every day it also has More Options, with one checkbox: "Interest a payment doesn't cover is forgiven" (INT-4.11). It belongs to the rate because it starts and ends on a date, as a rate does.
+- **All rates:** a medium takeover, newest first, each row the dates it covers and the rate. A future rate sits on top. ⋯ has Edit Rate… and Delete Rate…. "Add a Rate…" leads the footer. A loan's sheet has a second section listing each stretch when it wasn't being paid, with the interest added in it. Shortening or deleting one names the rows it removes before it does.
+- **Details** holds what someone checks once: when interest arrives, whether we ask, and how close the last estimate came to the bank's figure.
+- **No rate:** the figure's place holds "Add a Rate…" as an accent link, on savings accounts and loans only. Any other account that can have interest gets it from ⋯. A valued account and a credit card don't list it. An on-budget loan offers Move Off Budget first.
+
+### Setting it up
+
+One small takeover each. The face asks only what a person knows without a statement in hand, and More Options holds what we assumed.
+
+| | On the face | In More Options | Assumed |
+|---|---|---|---|
+| **Savings** | Rate, with a unit pop-up (APY, Interest rate). On interest day: Ask me, Add it | Interest arrives (every month, every 3 months). Last arrived on. Goes to (on-budget only) | The last day of every month, each day's balance, and which month is first |
+| **Loan** | Interest rate. Paying it now? If yes, Payment. If not, Is interest still building? Check the rate | Interest builds (every day, by the month). Last payment, from the register when it has one. Unpaid interest so far, Payment day, Lender. When not paying: Not paying since, Interest on added interest (not yet, from a date, as it's added) | How interest builds, from the kind of loan: by the month for a mortgage, every day for the rest |
+
+- **Compounding is asked only when the unit is Interest rate.** The row opens under Rate, every day by default, and the caption shows the APY it makes. With APY there is no question.
+- **"Last arrived on" answers two questions:** the day interest arrives, and where we start. A month's last day means the last day of every month.
+- **A loan has one dialog.** This is today's Loan details with more in it, not a second sheet. New Account shows the same rate row for savings accounts and loans, and it can stay empty.
+- **"Is interest still building?"** is the whole question about a loan that charges nothing for now, so nobody needs to know the word "subsidized". Its caption counts accrued or unpaid interest on a statement as yes, so a paused loan that is still building interest isn't answered No. No is a 0% rate from the day payments stopped, kept in the loan's rates like any other. It is wording over the rate history, not a new setting.
+- **"Interest starts again"** follows No: a date, or "Not sure yet", which it starts on. A date puts the typed rate back from that day. Not sure yet sets Check the rate to every 6 months, unless it's already more often, so a 0% stretch isn't forgotten (INT-4.10).
+- **"Pause its bill"** is a switch, on, under Not right now, with the bill's amount and day in its caption. Choosing Yes later shows "Resume its bill" the same way. Neither shows for a loan without a bill.
+- **A new monthly loan** with no payment in its register shows "Last payment: None yet" and, under it, "First payment due". Once a payment is there the row is gone.
+- **"Check the rate"** is one pop-up: every month, 3 months, 6 months, once a year, or "Never, it's fixed".
+- Opened again, the savings sheet has "Keep track of interest" as a switch at the top and no rate field: the rate has its popover. Off dims the rest. The page then says "Interest is off" under the rate.
+
+### Interest day
+
+- **The row** is the same everywhere: what it is, a line with the rate and the days, the amount, Skip, Edit…, Add, ⋯ (Always Add It, Show Account). All three are `ghost`, as in Bills' Needs you. There is no `primary`.
+- **Edit… is for someone who knows the real figure** (Ryan, 2026-12-27). It opens Bills' Mark Paid popover (`BillPayPopover`, 320 wide here), anchored to the button: the date it was received, the amount with ours selected, Cancel and Add. Return adds it. The row stays as it is underneath, so nothing moves.
+- **The amount isn't a button.** Clicking it did the same thing with nothing to show for it, so Edit… is the one way.
+- **A figure they enter is theirs.** It has no "about", and the register never says "Estimate" beside it, even when it equals ours. It stays uncleared until the account is reconciled or the bank's line arrives. Changing an added row's amount or date in the register does the same (INT-3.6).
+- **What Edit… takes:** any date from the first day the interest covers through today, and an amount above 0. At 0, Add is dimmed and the caption says to skip it instead.
+- **Several months:** oldest first. Only the oldest has Skip, Edit… and Add; the others show their amounts, and take their turn as each is answered, so none can be passed over by accident. Their amounts change if an earlier one is skipped. "Add All 3" is `ghost` in the section header.
+- **On Accounts,** Needs you is the first section, one row per account with its tile, for that account's oldest month: "November's interest, the first of 3". "Add All Interest" is in the header, and never answers a question that isn't an amount.
+- **Sidebar:** Accounts carries a count of everything waiting, in the `.badge` style Suggestions uses. Interest day raises no notice.
+- **After adding:** the row leaves, the balance cross-fades, and the toast says "Added January's interest" with Undo. Skipping shows none; ⌘Z undoes it.
+- **Automatic:** no row. The interest is in the register with "Estimate" in Notes. Turned on while months wait, those keep their rows until they're answered. The toast still says what was added, with Undo (INT-6.9). Catching up on several months is one toast, "Added interest for 3 months", and one Undo.
+- **Already reconciled past that date:** the row waits even on an automatic account or a loan, and its line says the balance may already include this interest (INT-6.5).
+- **It may already be there:** when a row in the register looks like this interest, the row asks "Is this January's interest?" and names it, with "No, Add 36.64" and "Yes, That's It". Neither is the default.
+- **Something changed later:** "January's interest now comes to 34.95", with Keep and Use naming both figures.
+- **A row typed by hand** in a savings account has "Mark as Interest" in its context menu.
+- **No rate for some of the days:** the title says where it starts and the line says why.
+
+**When the bank's line arrives,** import review leads with "Is this the interest?": the bank's line and a segmented choice that names both figures, Use 36.71, Keep 36.64 and Add both. A sure match starts on the bank's figure. When the figure in the register is one they entered, the choices are Keep 36.64, chosen to start with, and Use 36.71 (INT-7.4). A possible match starts on nothing, and Import stays off until one is chosen. Afterwards the row holds the bank's amount and date, cleared, and "Estimate" is gone.
+
+**Reconciling:** while interest waits, the strip asks about it before it shows the statement balance: the same row, with Cancel in place of ⋯. Oldest first, one at a time, then the strip becomes today's. Needs you hides while the strip is asking.
+
+**Closing, or moving on or off budget:** the row is at the top of the dialog and the rest is dimmed until it's answered. Closing then offers the bank's final interest as a field. A savings account moving on budget picks where its interest goes, and the caption under that choice gives how many past interest entries go there with it and their total, because they become income in their own months and raise To Budget. A loan with added interest can't move, and the dialog says why.
+
+### A loan's page
+
+- **Being paid:** "Balance owed" at 40, and "Including interest" at 20 with "about" and in `text-secondary`. Size, ink and "about" each keep the two apart, so no one depends on color.
+- **Not being paid, and growing:** one context line says we add its interest each month, with "Change…". We add it without asking (Ryan, 2026-12-27): marking the loan is the yes. Details has the interest added so far and when it starts being charged interest itself.
+- **Not being paid, and not growing,** as with some student loans: "Including interest" goes, the rate reads "0%", with the rate it goes back to under it when that has a date, and the context line says the loan isn't being paid, with the same "Change…".
+- **"Change…" always opens Loan details,** where all of this is set. Choosing Yes for "Paying it now?" opens a First payment row, and the sentence says when we'll add interest for the last time: the interest day before a payment still to come, or the day before one already made (INT-4.1f). If that removes interest we already added, the sheet lists it above the footer. There is no second sheet for starting again.
+- **90 days without a payment:** one row in Needs you, asked once for each gap: "Are you still paying this loan?" with "Yes, Still Paying" and "Not Right Now…", which opens Loan details with that already chosen, so the person is asked whether interest is still building.
+- **A payment on a loan marked as not being paid:** one row, asked once: "Are you paying this loan again?", with "Just This Once" and "Yes…", which opens Loan details with Yes chosen and the payment's date filled in. Just This Once changes nothing and isn't followed by the question again. Cancel in the sheet leaves the row there. On Accounts both questions are one row with "Answer…", which opens the loan. Neither blocks anything.
+- **A payment** fills in the interest, with "about" before the field while it holds our figure. Typing removes "about".
+- **The first payments after a deferment,** typed as a statement shows them: a warning line under the card says how much would be counted twice. The footer changes to Cancel, "Keep 200.00" and "Use 32.33", with the last as `primary`. The confirm is the footer, so no dialog opens over a dialog.
+
+### When the rate isn't known
+
+"Don't Know the Rate?" under the rate field opens it. On a loan, its first line says the statement usually prints the rate.
+
+1. Balance, the date, and when to ask again. The button names the day: "Ask Again on Feb 1". The page then says "We'll ask again on Feb 1".
+2. On the day, a Needs you row asks for the balance. The sheet holds the new balance, its date, and the interest, filled in with what the transactions don't explain. It can be typed over.
+3. The answer at 40, and nothing else. Nothing is saved until "Use 4.40%".
+
+- **A loan can fit two rates.** Both show as radio rows with when each is right, the kind of loan's own method first. "Wait for the Next One" asks again after the next statement.
+- **Unusually high:** the rate still shows, with a warning line, and Change the Numbers is `primary`.
+- **No sense:** no rate and no way to accept one. The title says so, and the card lays out the balances with what's missing, so the person can find it.
+
+### Update all values
+
+Two titled sections, each only when it has something: what things are worth, then "Loan rates". A rate row is the name, when it was last checked, a "Still 7.25%" checkbox, a field for a new rate and ⋯ with "Don't Ask Again". Typing clears the checkbox and ticking dims the field. A row left alone saves nothing and stays due. The Accounts row wears the same caption values do: "Rate last checked Dec 12, 2025".
+
+### Statements and reports
+
+Interest added to a loan is inside Net Profit (Ryan, 2026-12-27; INT-17).
+
+- **One caption, on a loan whose principal alone would mislead** (INT-10.2: no payment for more than 45 days, or two months unpaid on a monthly loan): "Plus about 82.06 of unpaid interest" on the balance sheet, its PDF and the Debt paydown card. Nothing else about interest is captioned or footnoted: not estimates, which the register tags, and not waiting interest. The statement's own asterisk note stays.
+- **Never in a column.** Waiting and unpaid interest are in no column and no total.
+
+| Page | What shows |
+|---|---|
+| Balance sheet | The unpaid-interest caption on a loan behind on payments |
+| Income statement | An expense line, "Interest added to loans" |
+| Owner's equity | "Interest earned off budget" |
+| Cash flow | "Add back interest added to loans", under Net Profit |
+| Net profit | The add-back above Debt paydown |
+| Sankey | "Added to loans (no cash)" as a source, and an equal expense, so the two sides still match |
+| Tax | Caption on the Interest income bucket while some of it is estimated. One line under the table while something waits, with "Show It". Off-budget interest in Details, and the lender's statement for loan interest in a year with a payment that covered added interest |
+| Debt paydown card | Interest added in these dates beside Debt paydown, and the unpaid-interest caption under Owed on loans when a loan is behind |
+
+The PDF is the same paper, so it carries the same caption. Details don't print: what they hold becomes the tax summary's foot note.
+
+### States
+
+| State | What shows |
+|---|---|
+| No rate | "Add a Rate…" in the figure's place |
+| Finding the rate | "Find It Now…" and when we'll ask |
+| Couldn't work it out | A failed row where Needs you would be: what happened, and Try Again. The balance and the table still show |
+| Off | The rate, and "Interest is off" |
+| Closed | The last rate, not a button, with the date it closed. No Needs you |
+| 0% | "0%", and no row on interest day. On a loan, the context line says it isn't being paid |
+| Import, or Magic Money, is saving | Skip, Edit… and Add wait, as every write does |
+
+### Keyboard, VoiceOver, narrow windows, motion
+
+- **Keyboard:** Tab reaches the rate, then each row's Skip, Edit…, Add and ⋯. After a row leaves, focus moves to the next row's Add, or to the table when none is left.
+- **VoiceOver order** on an account: name, Balance, the other figures, the context line, Details, Needs you, the graph, filters, the table. The rate is a button: "Interest rate, 4.40 percent APY". A row is one group, "January's interest, about 36.64, 4.40 percent APY, January 1 to 31", with Add, Skip, Edit and Always Add It as actions. A later month adds "after November's". An estimate always speaks "about" or "estimate"; ink is never the only sign. On a loan, "Balance owed" is read first, and "Including interest, about 19,759.12, estimate" second.
+- **Announced once:** "Added January's interest, balance 10,036.64".
+- **At 927 wide** the row keeps one line. A caption wraps before a button moves. Long figures use the summary's first fallback, all of them under the lead in one row.
+- **Increase Contrast:** estimates take `text-primary`. "About" and the captions still tell them apart.
+- **Motion:** `motion.md`, Interest.
+
+## 24. Money coming into the budget
+
+Rules: `docs/finance/loans.md` LN-17. Mockup views `moveback` to `markmove`. Every word is in `interest-words.md`.
+
+Money leaving the budget already asks what it was for (`TransferPurposeSection`). The same section now asks where the money is from when it comes in, in the same place, with the same three radio rows and the same Envelope row under them. It shows only when one side is outside the budget.
+
+- **Preselected:** savings from a House or Car account, a loan or debt from a loan.
+- **From a loan, income envelopes aren't listed.** The caption saying why is under Envelope only when the person picks Something else, the one answer that would send them looking.
+- **Transaction sheet:** the section sits under the card, as it does for money out. An existing transfer opens with its answer, and it can be changed.
+- **On a split line** the line's envelope pop-up is the answer, preselected the same way. A line takes a typed minus when it goes against the rest, as closing costs do on a sale.
+- **Mark as Move Money** joins two rows that are already there. When money comes in, a small takeover shows both accounts and the amount and asks the same question. When the deposit was filed as income, a warning line says which envelope it leaves. When nothing needs asking, it still happens at once.

@@ -3,7 +3,8 @@ use veritas_domain::{
 	AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, GoalId, Note, Row,
 };
 use veritas_domain::{ScenarioEventId, ScenarioId};
-use veritas_rules::RuleBook;
+use veritas_rules::{PostRequest, RuleBook};
+use veritas_session::make_transfer::make_transfer;
 use veritas_session::{
 	SnapshotReason, accounts, bills, categories, goals, identity, payees, scenarios, transactions,
 	writes,
@@ -323,6 +324,10 @@ pub enum Command {
 	/// transfer, and no amount changes. Refused unless `canMakeTransfer`.
 	MakeTransfer {
 		transaction_ids: Vec<String>,
+		/// v86, LN-17. The envelope for money coming into the budget, from
+		/// `linkingQuestion`, in the same undo step. `nil` takes what that
+		/// opens on.
+		envelope: Option<EnvelopeChange>,
 	},
 	/// Unlocks a reconciled row, leaving it cleared.
 	UnlockReconciled {
@@ -508,6 +513,14 @@ pub enum Command {
 		bill_id: String,
 		bill: BillDraft,
 	},
+	/// v86, LN-2. `createBill` (`bill_id` `nil`) or `editBill` for a bill that
+	/// pays a loan, with its principal's envelope made, given its kind or
+	/// shown again in the same undo step. `bill.category_id` is ignored.
+	SaveBillWithEnvelope {
+		envelope: EnvelopeChange,
+		bill_id: Option<String>,
+		bill: BillDraft,
+	},
 	/// v78, BL-7 rules 4 and 5: files a schedule as a bill, a paycheck or a
 	/// scheduled transaction. Only Veritas's own row changes, and no figure
 	/// does. Refused with `Invalid` when its direction doesn't allow it.
@@ -538,30 +551,37 @@ pub enum Command {
 		bill_id: String,
 	},
 	/// R-BILL-3 Paid: posts the bill with this amount and date, through its
-	/// rules. A date before the window Actual counts as paying the occurrence
-	/// also moves the bill on. A rule Veritas can't run refuses it with
-	/// `Invalid` and writes nothing (D60). v78, BL-6 rule 10: `occurrence` is
-	/// the unpaid date the person was looking at (`BillCard.date`). When it is
-	/// no longer the bill's first unpaid date, nothing is written and the
-	/// answer is `Invalid`.
+	/// rules, and pays its unpaid dates by amount, oldest first (LN-5.4). A
+	/// rule Veritas can't run refuses it with `Invalid` and writes nothing
+	/// (D60). v86: `payment` replaces the fields.
 	PayBill {
-		bill_id: String,
-		occurrence: String,
-		amount: i64,
-		date: String,
+		payment: crate::bill_tools::BillPayment,
 	},
-	/// Skips the next occurrence. A one-time bill has nothing to skip to.
+	/// Skips the next occurrence, or v86, LN-5.2, lets go of what is left of
+	/// one paid in part. A one-time bill has nothing to skip to. v86: nothing
+	/// is written, and the answer is `Invalid`, when `occurrence`
+	/// (`BillCard.date`) isn't what would be skipped any more.
 	SkipBill {
 		bill_id: String,
+		occurrence: Option<String>,
+	},
+	/// v86, LN-5.9: gives one date still to come its own amount, a magnitude.
+	/// `nil` goes back to the bill's. `Invalid` once anything is paid on it.
+	SetBillDateAmount {
+		bill_id: String,
+		date: String,
+		amount: Option<i64>,
 	},
 	/// Actual's "Post transaction", dated `occurrence`, or "Post transaction
 	/// today". Posted before that date, the bill moves to the date after it,
 	/// or ends when none follows; otherwise the next date moves once the
 	/// daily service sees it paid. v78: `occurrence` is checked as
-	/// `PayBill`'s is, and a bill with no live account is refused.
+	/// `PayBill`'s is, and a bill with no live account is refused. v86:
+	/// `showed` is too.
 	PostBillNow {
 		bill_id: String,
 		occurrence: String,
+		showed: Option<crate::BillFigure>,
 		dated_today: bool,
 	},
 	/// A rule from the sentence editor, stored as Actual's API stores it
@@ -905,11 +925,16 @@ impl veritas_session::Command for Command {
 		if let Command::SetPins { pins } = self {
 			return Some(veritas_session::packets::pins_undo_name(data, pins));
 		}
-		if let Command::PayBill { bill_id, .. } = self
-			&& veritas_rules::schedule_route(data, &ScheduleId::new(bill_id.as_str()))
+		if let Command::PayBill { payment } = self
+			&& veritas_rules::schedule_route(data, &payment.id())
 				.is_some_and(|route| route.receives())
 		{
 			return Some(veritas_session::UndoName::MarkReceived);
+		}
+		if let Command::SkipBill { bill_id, .. } = self
+			&& bills::skips_the_rest(data, &ScheduleId::new(bill_id.as_str()))
+		{
+			return Some(veritas_session::UndoName::SkipTheRest);
 		}
 		Some(self.undo_kind(|payee_id| {
 			data.payees
@@ -950,12 +975,17 @@ impl veritas_session::Command for Command {
 				| Command::CreateBill { .. }
 				| Command::CreatePaycheckBill { .. }
 				| Command::EditBill { .. }
+				| Command::SaveBillWithEnvelope { .. }
 				| Command::FileBill { .. }
 				| Command::ResumeBill { .. }
 				| Command::PayBill { .. }
 				| Command::PostBillNow { .. }
+				| Command::SetBillDateAmount { .. }
+				| Command::RecordLoanPayment { .. }
 				| Command::SaveCustomReport { .. }
 				| Command::CreateCustomReport { .. }
+				| Command::MakeTransfer { .. }
+				| Command::MakeTransfers { .. }
 				| Command::Wallet { .. }
 		)
 	}
@@ -985,7 +1015,9 @@ impl veritas_session::Command for Command {
 				&& bills::clears_schedule_run(data, &ScheduleId::new(id))
 		};
 		match self {
-			Command::CreateBill { bill, .. } | Command::EditBill { bill, .. } => bill.auto_post,
+			Command::CreateBill { bill, .. }
+			| Command::EditBill { bill, .. }
+			| Command::SaveBillWithEnvelope { bill, .. } => bill.auto_post,
 			Command::PauseBill { bill_id }
 			| Command::EndBill { bill_id }
 			| Command::DeleteBill { bill_id } => ending(bill_id),
@@ -995,29 +1027,15 @@ impl veritas_session::Command for Command {
 			Command::PostBillNow {
 				bill_id,
 				occurrence,
+				showed,
 				dated_today,
-			} => civil_date(occurrence).is_ok_and(|occurrence| {
+			} => post_request(occurrence, *showed, *dated_today).is_ok_and(|request| {
 				let id = ScheduleId::new(bill_id.as_str());
-				bills::post_clears_schedule_run(data, &id, occurrence, *dated_today, today)
+				bills::post_clears_schedule_run(data, &id, &request, today)
 			}),
-			Command::PayBill {
-				bill_id,
-				occurrence,
-				amount,
-				date,
-			} => civil_date(occurrence)
-				.and_then(|occurrence| Ok((occurrence, civil_date(date)?)))
-				.is_ok_and(|(occurrence, date)| {
-					let id = ScheduleId::new(bill_id.as_str());
-					bills::pay_clears_schedule_run(
-						data,
-						&id,
-						occurrence,
-						money(*amount),
-						date,
-						today,
-					)
-				}),
+			Command::PayBill { payment } => payment.request().is_ok_and(|request| {
+				bills::pay_clears_schedule_run(data, &payment.id(), &request, today)
+			}),
 			_ => false,
 		}
 	}
@@ -1339,6 +1357,30 @@ impl veritas_session::Command for Command {
 				let rows = bills::edit_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
 				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
 			}
+			Command::SaveBillWithEnvelope {
+				envelope,
+				bill_id,
+				bill,
+			} => {
+				let (mut rows, category) = envelope_rows(data, envelope)?;
+				let with_envelope = writes::applied(data, &rows);
+				let bill = BillDraft {
+					category_id: Some(category.to_string()),
+					..bill.clone()
+				};
+				let save = match bill_id {
+					Some(id) => Command::EditBill {
+						bill_id: id.clone(),
+						bill,
+					},
+					None => Command::CreateBill {
+						bill_id: None,
+						bill,
+					},
+				};
+				rows.extend(save.plan_with_sheet(&with_envelope, sheet)?);
+				Ok(rows)
+			}
 			Command::FileBill { bill_id, filing } => veritas_session::filing::file_schedule(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
@@ -1348,31 +1390,36 @@ impl veritas_session::Command for Command {
 			Command::ResumeBill { bill_id } => {
 				bills::resume_bill(data, &ScheduleId::new(bill_id.as_str()), sheet.today())
 			}
-			Command::PayBill {
-				bill_id,
-				occurrence,
-				amount,
-				date,
-			} => bills::pay_bill(
+			Command::PayBill { payment } => bills::pay_bill(
 				data,
-				&ScheduleId::new(bill_id.as_str()),
-				civil_date(occurrence)?,
-				money(*amount),
-				civil_date(date)?,
+				&payment.id(),
+				&payment.request()?,
+				payment.budget_principal,
 				sheet.today(),
 				now_ms(),
 			),
 			Command::PostBillNow {
 				bill_id,
 				occurrence,
+				showed,
 				dated_today,
 			} => bills::post_bill_now(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
-				civil_date(occurrence)?,
-				*dated_today,
+				&post_request(occurrence, *showed, *dated_today)?,
 				sheet.today(),
 				now_ms(),
+			),
+			Command::SetBillDateAmount {
+				bill_id,
+				date,
+				amount,
+			} => bills::set_date_amount(
+				data,
+				&ScheduleId::new(bill_id.as_str()),
+				civil_date(date)?,
+				amount.map(money),
+				sheet.today(),
 			),
 			// The report editor holds a static range to today (reportRanges.ts
 			// `boundedRange`), the session's date as the sheet carries it.
@@ -1386,6 +1433,33 @@ impl veritas_session::Command for Command {
 					settings,
 					sheet.today(),
 				)?])
+			}
+			Command::MakeTransfer {
+				transaction_ids,
+				envelope,
+			} => {
+				let ids: Vec<TransactionId> = transaction_ids
+					.iter()
+					.map(|id| TransactionId::new(id.as_str()))
+					.collect();
+				let Some(envelope) = envelope else {
+					return make_transfer(data, &ids, None, sheet.today());
+				};
+				let (mut rows, category) = envelope_rows(data, envelope)?;
+				let with_envelope = writes::applied(data, &rows);
+				rows.extend(make_transfer(
+					&with_envelope,
+					&ids,
+					Some(&category),
+					sheet.today(),
+				)?);
+				Ok(rows)
+			}
+			Command::RecordLoanPayment { payment } => {
+				crate::money::record_loan_payment(data, payment, sheet.today(), now_ms())
+			}
+			Command::MakeTransfers { pairs } => {
+				crate::csv_imports::make_transfers(data, pairs, sheet.today())
 			}
 			_ => self.plan_plain(data),
 		}
@@ -1477,6 +1551,18 @@ fn learn(
 	Ok(rows)
 }
 
+fn post_request(
+	occurrence: &str,
+	showed: Option<crate::BillFigure>,
+	dated_today: bool,
+) -> Result<PostRequest, CoreError> {
+	Ok(PostRequest {
+		occurrence: civil_date(occurrence)?,
+		showed: showed.map(crate::bill_tools::range),
+		dated_today,
+	})
+}
+
 fn date(text: &Option<String>) -> Result<Option<CivilDate>, CoreError> {
 	text.as_deref().map(civil_date).transpose()
 }
@@ -1546,7 +1632,6 @@ impl Command {
 				)?;
 				veritas_session::Command::plan(&import, data)
 			}
-			Command::MakeTransfers { pairs } => crate::csv_imports::make_transfers(data, pairs),
 			Command::RenameAccount { account_id, name } => {
 				accounts::rename_account(data, &AccountId::new(account_id.as_str()), name)
 			}
@@ -1780,16 +1865,6 @@ impl Command {
 				today,
 				now_ms() as i64,
 			),
-			Command::RecordLoanPayment { payment } => {
-				crate::money::record_loan_payment(data, payment, now_ms())
-			}
-			Command::MakeTransfer { transaction_ids } => {
-				let ids: Vec<TransactionId> = transaction_ids
-					.iter()
-					.map(|id| TransactionId::new(id.as_str()))
-					.collect();
-				veritas_session::make_transfer::make_transfer(data, &ids)
-			}
 			Command::UnlockReconciled { transaction_id } => {
 				transactions::unreconcile(data, &TransactionId::new(transaction_id.as_str()))
 			}
@@ -1843,9 +1918,10 @@ impl Command {
 			Command::DeleteBill { bill_id } => {
 				bills::delete_bill(data, &ScheduleId::new(bill_id.as_str()))
 			}
-			Command::SkipBill { bill_id } => {
-				bills::skip_bill(data, &ScheduleId::new(bill_id.as_str()))
-			}
+			Command::SkipBill {
+				bill_id,
+				occurrence,
+			} => bills::skip_bill(data, &ScheduleId::new(bill_id.as_str()), date(occurrence)?),
 			Command::CreateRule { draft } => rules::create(data, draft),
 			Command::EditRule { rule_id, draft } => rules::edit(data, rule_id, draft),
 			Command::DeleteRule { rule_id } => rules::delete(data, rule_id),

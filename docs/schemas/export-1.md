@@ -51,6 +51,7 @@ Each is a list of rows under `budget`. A deleted row keeps `tombstone: true` so 
 | `category_mapping`, `payee_mapping` | `{ "from", "to" }` pairs left by merges. |
 | `rules`, `schedules`, `schedule_json_paths`, `schedule_meta` | Rules, schedules and what Veritas adds to them: a name, an icon or image (base64 PNG), and where the person filed it. |
 | `tags` | Tags. |
+| `bill_occurrences`, `bill_payments` | The dates of bills with an amount of their own, and which date each payment pays. Amounts are signed as the bill's is. Both are optional on import, where a missing list is none. |
 | `category_meta`, `account_meta`, `transaction_meta`, `loan_payment_parts`, `category_templates` | Veritas's own classification of rows Actual already has. |
 | `format` | Number format preferences. An object, not a list. `hide_fraction` is the text of the `hideFraction` preference row, or `null` when there is no row, so a stored `"false"` stays a row. The fraction is hidden only for `"true"`. |
 | `goals`, `scenarios`, `custom_reports`, `dashboard_pages`, `widgets`, `widget_overrides`, `report_cards`, `migration_applied` | Goals, forecast scenarios, reports and dashboards. `report_cards` holds Veritas's own cards once someone moves, changes or removes one; a file without the list has none. |

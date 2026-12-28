@@ -653,7 +653,18 @@ pub struct OutsideTheBudget {
 	pub actual_posts_to_closed: bool,
 	/// The same with a deleted account.
 	pub actual_posts_to_deleted: bool,
+	/// XL16: bills that pay a loan, which Actual posts as one transfer.
+	pub loan_bills: usize,
+	/// XL17: dates still owed a rest, which Actual reads as paid.
+	pub part_paid_dates: usize,
+	/// XL18: dates to come with an amount of their own.
+	pub own_amount_dates: usize,
 }
+
+const LOAN_BILLS: &str = "When Actual posts a bill that pays a loan, it doesn't split out interest or escrow, so they come off the loan's balance too.";
+const PART_PAID: &str = "When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left. If another app rebuilds the file, importing it here keeps the payments and next dates but loses what's left, so that date reads as finished in Veritas too.";
+const OWN_AMOUNTS: &str =
+	"For a coming date you gave its own amount, Actual shows and posts the usual amount instead.";
 
 /// The `Veritas:` lines an export will write, by note id. Empty when the
 /// person turned them off.
@@ -769,6 +780,15 @@ pub fn actual_export_review(
 	};
 	if let Some(words) = by_actual {
 		lines.push(Loss::new(LossKind::ReadsDifferentlyInActual, 1, words));
+	}
+	for (count, words) in [
+		(outside.loan_bills, LOAN_BILLS),
+		(outside.part_paid_dates, PART_PAID),
+		(outside.own_amount_dates, OWN_AMOUNTS),
+	] {
+		if count > 0 {
+			lines.push(Loss::new(LossKind::ReadsDifferentlyInActual, count, words));
+		}
 	}
 	if !shared.is_empty() {
 		lines.push(Loss::new(

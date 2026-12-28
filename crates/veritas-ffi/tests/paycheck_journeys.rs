@@ -440,13 +440,25 @@ fn bl5_to_budget_moves_only_when_the_paycheck_is_marked_paid() {
 			"no future month counts a paycheck that hasn't come"
 		);
 	}
+	assert_eq!(
+		to_budget(&session, today),
+		STARTING_BALANCE,
+		"back on today"
+	);
 
 	session
 		.perform(Command::PayBill {
-			bill_id: bill.id.clone(),
-			occurrence: bill.next_date.clone().unwrap(),
-			amount: bill.scheduled_amount.unwrap(),
-			date: text(today),
+			payment: veritas_ffi::BillPayment {
+				bill_id: bill.id.clone(),
+				occurrence: bill.next_date.clone().unwrap(),
+				amount: bill.scheduled_amount.unwrap(),
+				date: text(today),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		})
 		.unwrap();
 	assert_eq!(to_budget(&session, today), STARTING_BALANCE + 60_050);

@@ -395,7 +395,7 @@ fn gc_x18_never_more_than_the_card_holds() {
 }
 
 /// A rule that files every row in Dining, as Actual stores it.
-fn rule(books: &mut Books, id: &str, conditions: &str, actions: &str) {
+pub fn rule(books: &mut Books, id: &str, conditions: &str, actions: &str) {
 	books.write(|_| {
 		Ok(vec![Row::Rule(veritas_domain::Rule {
 			id: RuleId::new(id),
@@ -410,7 +410,7 @@ fn rule(books: &mut Books, id: &str, conditions: &str, actions: &str) {
 
 const SPENT: &str = r#"[{"op":"lt","field":"amount","value":0,"type":"number"}]"#;
 
-fn dining_rule(books: &mut Books) {
+pub fn dining_rule(books: &mut Books) {
 	let to_dining = r#"[{"op":"set","field":"category","value":"dining","type":"id"}]"#;
 	rule(books, "to-dining", SPENT, to_dining);
 }
@@ -479,7 +479,11 @@ fn a_preview_names_the_envelope_a_rule_picks() {
 	);
 }
 
-pub fn import(books: &mut Books, account: &str, rows: &[(&str, &str, &str)]) {
+pub fn bank_file(
+	books: &Books,
+	account: &str,
+	rows: &[(&str, &str, &str)],
+) -> veritas_session::import::TransactionImport {
 	let body: String = rows
 		.iter()
 		.map(|(id, posted, amount)| {
@@ -491,7 +495,7 @@ pub fn import(books: &mut Books, account: &str, rows: &[(&str, &str, &str)]) {
 	let file = format!(
 		"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>1<ACCTID>2<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST>{body}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>"
 	);
-	let import = veritas_session::import::TransactionImport {
+	veritas_session::import::TransactionImport {
 		bytes: file.into_bytes(),
 		file_name: "card.ofx".to_owned(),
 		account: books.acct(account),
@@ -504,7 +508,11 @@ pub fn import(books: &mut Books, account: &str, rows: &[(&str, &str, &str)]) {
 		now_ms: 1_000.0,
 		batch: "batch".to_owned(),
 		value: None,
-	};
+	}
+}
+
+pub fn import(books: &mut Books, account: &str, rows: &[(&str, &str, &str)]) {
+	let import = bank_file(books, account, rows);
 	books.session.perform(&import).unwrap();
 }
 

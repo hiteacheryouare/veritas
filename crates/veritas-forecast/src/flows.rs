@@ -2,6 +2,7 @@ use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, ScheduleId, SplitRole,
 	YearMonth,
 };
+use veritas_rules::Ledger;
 
 use crate::math::{median, round_half_up, to_money};
 
@@ -62,10 +63,12 @@ pub enum ScheduleAmount {
 
 impl ScheduleAmount {
 	/// FC-2's amount per occurrence. `isapprox` uses the median of the last
-	/// up to `WINDOW` transactions linked to the schedule, else the stated amount.
+	/// up to `WINDOW` dates paid, or rows linked without a payment record,
+	/// else the stated amount.
 	pub fn per_occurrence(
 		self,
 		budget: &BudgetData,
+		ledger: &Ledger,
 		schedule: &ScheduleId,
 	) -> Result<(Money, Certainty), CoreError> {
 		match self {
@@ -84,9 +87,16 @@ impl ScheduleAmount {
 					.filter(|row| {
 						!row.tombstone
 							&& row.schedule.as_ref() == Some(schedule)
+							&& !budget.bill_payments.contains_key(&row.id)
 							&& !matches!(row.split, SplitRole::Child { .. })
 					})
-					.map(|row| (row.date, row.id.clone(), row.amount.minor()))
+					.map(|row| (row.date, &row.id, row.amount.minor()))
+					.chain(
+						ledger
+							.date_totals()
+							.into_iter()
+							.map(|(row, total)| (row.date, &row.id, total.minor())),
+					)
 					.collect();
 				linked.sort();
 				let recent: Vec<i64> = linked
@@ -162,9 +172,18 @@ impl LoanPayment {
 		dates: &[CivilDate],
 		so_far: Option<MonthSoFar>,
 	) -> Result<LoanSplit, CoreError> {
-		let payment = self.payment.minor();
+		let dues: Vec<_> = dates.iter().map(|date| (*date, self.payment)).collect();
+		self.split_dues(&dues, so_far)
+	}
+
+	/// [`Self::split_from`] where each date pays its own amount.
+	pub fn split_dues(
+		&self,
+		dates: &[(CivilDate, Money)],
+		so_far: Option<MonthSoFar>,
+	) -> Result<LoanSplit, CoreError> {
 		let escrow = self.escrow.minor();
-		if payment < 0 || escrow < 0 {
+		if escrow < 0 || dates.iter().any(|(_, payment)| payment.is_negative()) {
 			return Err(CoreError::Invalid(format!(
 				"{}: a loan payment and its escrow can't be negative",
 				self.name
@@ -178,13 +197,14 @@ impl LoanPayment {
 			if outstanding == 0 {
 				break;
 			}
-			let month = first.year_month();
+			let month = first.0.year_month();
 			let count = dates[start..]
 				.iter()
-				.take_while(|date| date.year_month() == month)
+				.take_while(|(date, _)| date.year_month() == month)
 				.count();
 			let shares = self.month_interest(outstanding, month, count, so_far)?;
-			for (date, interest) in dates[start..start + count].iter().zip(shares) {
+			for ((date, payment), interest) in dates[start..start + count].iter().zip(shares) {
+				let payment = payment.minor();
 				if outstanding == 0 {
 					break;
 				}

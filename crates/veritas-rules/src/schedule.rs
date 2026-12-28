@@ -96,6 +96,33 @@ pub fn next_date_after(
 	Ok(None)
 }
 
+/// The day one of the schedule's dates falls on before it moves off the
+/// weekend.
+pub(crate) fn before_weekend_move(date: &DateValue, day: CivilDate) -> CivilDate {
+	let DateValue::Recur(recurrence) = date else {
+		return day;
+	};
+	let shown = day.naive();
+	let moved_from: [Option<NaiveDate>; 2] = match recurrence.weekend_solve_mode {
+		WeekendSolveMode::After if shown.weekday() == Weekday::Mon => {
+			[1, 2].map(|days| shown.checked_sub_days(Days::new(days)))
+		}
+		WeekendSolveMode::Before if shown.weekday() == Weekday::Fri => {
+			[1, 2].map(|days| shown.checked_add_days(Days::new(days)))
+		}
+		_ => return day,
+	};
+	let falls = |day: NaiveDate| recurrence.first_on_or_after(day).ok().flatten() == Some(day);
+	if !recurrence.skip_weekend || falls(shown) {
+		return day;
+	}
+	moved_from
+		.into_iter()
+		.flatten()
+		.find(|day| falls(*day))
+		.map_or(day, CivilDate::from)
+}
+
 /// `getNextDateFrom` (`server/schedules/app.ts:216-224`), what Actual stores
 /// as `next_date` when a schedule is created or reset: the next date from
 /// today, unless an earlier occurrence was moved after the weekend onto today

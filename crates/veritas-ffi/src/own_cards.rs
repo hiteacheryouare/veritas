@@ -569,6 +569,7 @@ pub(crate) fn bills(live: &LiveRows, today: CivilDate) -> Result<BillsMonthCard,
 			.chain(&automations.needs_you)
 			.chain(&automations.coming_up)
 			.filter(|card| card.flow == crate::BillFlow::Out)
+			.filter(|card| card.wait != Some(crate::BillWait::PaidOff))
 	};
 	let missed_count = outgoing()
 		.map(|card| card.missed_count)
@@ -576,13 +577,13 @@ pub(crate) fn bills(live: &LiveRows, today: CivilDate) -> Result<BillsMonthCard,
 		.ok_or(CoreError::Overflow)?;
 	let next = outgoing()
 		.min_by(|a, b| a.date.cmp(&b.date))
-		.map(|card| {
-			Ok::<_, CoreError>(BillCard {
-				amount: crate::bills_page::one_occurrence(budget, &card.bill_id)?,
-				..card.clone()
-			})
-		})
-		.transpose()?;
+		.map(|card| BillCard {
+			amount: card.date_left.unwrap_or(crate::BillFigure {
+				no_amount_count: 1,
+				..crate::BillFigure::default()
+			}),
+			..card.clone()
+		});
 	let mut undated = page.undated.iter().chain(&automations.undated);
 	Ok(BillsMonthCard {
 		empty: next.is_none()

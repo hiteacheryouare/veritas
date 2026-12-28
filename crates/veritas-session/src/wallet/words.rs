@@ -7,6 +7,7 @@ pub const BALANCE_UPDATED: &str = "Card balance updated";
 pub(crate) const NO_CARD: &str = "That card is no longer in the Wallet.";
 pub(crate) const ALREADY_SAVED: &str = "This card is already in the Wallet.";
 pub(crate) const ALREADY_RECORDED: &str = "This was already recorded.";
+pub(crate) const RULE_DELETES_IT: &str = "One of your rules deletes every transaction it matches, and it matches this one, so there's nothing to save. Change what that rule matches on the Rules page, or remove its delete transaction action.";
 pub(crate) const NAME_NEEDED: &str = "Enter a name for the card.";
 pub(crate) const NAME_HAS_NUMBER: &str =
 	"Take the digits out of the name, since 8 or more in a row could be a card number.";

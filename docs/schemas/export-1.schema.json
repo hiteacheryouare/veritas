@@ -824,6 +824,16 @@
                   "fees"
                 ]
               },
+              "loan": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "tombstone": {
                 "type": "boolean"
               }
@@ -2038,6 +2048,71 @@
               "previous_value",
               "release",
               "created_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "bill_occurrences": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "bill": {
+                "$ref": "#/$defs/id"
+              },
+              "date": {
+                "$ref": "#/$defs/date"
+              },
+              "amount": {
+                "$ref": "#/$defs/money"
+              },
+              "paid_from": {
+                "$ref": "#/$defs/money"
+              }
+            },
+            "required": [
+              "bill",
+              "date",
+              "amount",
+              "paid_from"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "bill_payments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "transaction": {
+                "$ref": "#/$defs/id"
+              },
+              "bill": {
+                "$ref": "#/$defs/id"
+              },
+              "date": {
+                "$ref": "#/$defs/date"
+              },
+              "through": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "undivided": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "transaction",
+              "bill",
+              "date",
+              "through",
+              "undivided"
             ],
             "additionalProperties": false
           }

@@ -400,7 +400,9 @@ fn two_recorded_rows_linked_as_one_transfer_move_their_budget_once() {
 			}
 			let moved_by_hand = books.budgeted(APRIL, GIFT) - 600;
 			let transit = books.budgeted(APRIL, "transit");
-			books.write(|data| make_transfer::make_transfer(data, &[txn(out), txn(back)]));
+			books.write(|data| {
+				make_transfer::make_transfer(data, &[txn(out), txn(back)], None, day(TODAY))
+			});
 			assert_eq!(books.budgeted(APRIL, "dining"), 0);
 			assert_eq!(books.to_budget(APRIL), to_budget);
 			let pair: Vec<_> = [out, back].map(|id| books.recorded(id)).to_vec();

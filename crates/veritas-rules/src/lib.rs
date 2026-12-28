@@ -6,9 +6,12 @@ mod bills_page;
 mod choices;
 mod condition;
 mod existing;
+mod in_actual;
 mod js;
 mod jsontext;
 mod jsregex;
+mod ledger;
+mod lines;
 mod linked;
 mod posting;
 mod recur;
@@ -16,6 +19,8 @@ mod rule;
 mod run;
 mod schedule;
 mod sentence;
+mod sides;
+mod split;
 mod trigger;
 
 pub use action::{Action, RuleTransaction, SetField, SplitLine, SplitMethod};
@@ -28,7 +33,8 @@ pub use bill::{
 pub use bills_page::{
 	AccountProblem, AmountRange, Direction, MonthPayment, Route, account_problem, amount_range,
 	auto_posting, direction, has_linked, last_linked, month_payments, only_received,
-	other_account_problem, paused_dates, posted_only_by_actual, schedule_route, unpaid_dates,
+	other_account_problem, owner, paused_dates, posted_only_by_actual, schedule_route,
+	unpaid_dates,
 };
 pub use choices::{Choices, ConditionChoice, ValueKind, choices, condition_value};
 pub use condition::{
@@ -36,12 +42,19 @@ pub use condition::{
 	Op, parse_date_value,
 };
 pub use existing::{RuleActions, matching};
+pub use in_actual::{InActual, read_differently};
 pub use jsregex::{JsPattern, Unreadable};
+pub use ledger::{
+	DueDate, Ledger, Payment, Rest, Share, Terms, due_dates, reopened, stale_amounts, usual_terms,
+};
+pub use lines::{BillLine, LinesProblem, bill_lines, line_actions, lines_problem, rule_lines};
 pub use linked::LinkedRows;
 pub use posting::{
-	LeftBill, LeftBy, NextDateWrite, Posting, SchedulePlan, ScheduleWrite, advance_schedules,
-	bill_dates, bill_status, can_skip, complete, counts_as_paid, has_run_out, is_one_time,
-	last_paid, pay, post_now, restart, schedule_parts, skip,
+	Counted, LeftBill, LeftBy, NextDateWrite, PayPreview, PayRequest, PostRequest, Posting,
+	Realigned, Receipt, Received, SchedulePlan, ScheduleWrite, advance_schedules, bill_dates,
+	bill_status, can_skip, complete, count_linked, counts_as_paid, first_rest, has_run_out,
+	is_one_time, last_paid, let_rest_go, opening_amount, pay, pay_preview, post_now, put_toward,
+	realign, restart, schedule_parts, set_date_amount, skip, waits_for,
 };
 pub use recur::{Frequency, RecurError, Recurrence, WeekendSolveMode};
 pub use rule::{Item, ParsedRule, RuleSupport};
@@ -54,6 +67,11 @@ pub use sentence::{
 	Access, ActionOp, BillExtras, CANT_EDIT, Draft, NEVER_LINKS, Sentence, SentenceAction,
 	SentenceCondition, Value, actual_loads, bill_extras, filter_condition, never_links, sentence,
 	sentences, stored_value, with_bill_extras, written,
+};
+pub use sides::{Joins, OtherSide, Sides, join_loan};
+pub use split::{
+	Coming, ComingPayments, ComingSplit, PaidLine, Wait, is_loan, month_interest, paying_lines,
+	splits_payments, takes_escrow,
 };
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,

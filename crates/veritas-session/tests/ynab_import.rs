@@ -1493,7 +1493,7 @@ fn legs_one_day_apart_are_offered_as_transfers_after_the_import() {
 	])];
 	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
 	world.import(&files, &spec).unwrap();
-	let pairs = veritas_session::ynab_import::transfer_pairs(world.data());
+	let pairs = veritas_session::ynab_import::transfer_pairs(world.data(), today()).unwrap();
 	assert_eq!(pairs.len(), 1);
 	let chk = world.rows("CHK");
 	let out = chk
@@ -1513,7 +1513,12 @@ fn rows_that_came_from_a_bank_file_are_never_offered_as_transfer_legs() {
 	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
 	world.import(&files, &spec).unwrap();
 	let mut data = world.data().clone();
-	assert_eq!(veritas_session::ynab_import::transfer_pairs(&data).len(), 1);
+	assert_eq!(
+		veritas_session::ynab_import::transfer_pairs(&data, today())
+			.unwrap()
+			.len(),
+		1
+	);
 	let leg = world.rows("CHK")[0].id.clone();
 	data.import_sources.insert(
 		leg,
@@ -1525,7 +1530,11 @@ fn rows_that_came_from_a_bank_file_are_never_offered_as_transfer_legs() {
 			batch: "b1".to_owned(),
 		},
 	);
-	assert!(veritas_session::ynab_import::transfer_pairs(&data).is_empty());
+	assert!(
+		veritas_session::ynab_import::transfer_pairs(&data, today())
+			.unwrap()
+			.is_empty()
+	);
 }
 
 #[test]

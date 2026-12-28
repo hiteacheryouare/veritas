@@ -135,6 +135,7 @@ undo_names! {
 	MarkPaid => "Mark Paid",
 	MarkReceived => "Mark Received",
 	SkipBill => "Skip Once",
+	SkipTheRest => "Skip the Rest",
 	PostBill => "Post Transaction",
 
 	AddRule => "Add Rule",

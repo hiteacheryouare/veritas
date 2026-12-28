@@ -31,6 +31,7 @@ public final class ImportTransactionsModel: Identifiable {
 	public private(set) var appliedCount: Int?
 	/// What the user picked per row index. A row not here takes its default.
 	public private(set) var picked: [UInt32: ImportRowAction] = [:]
+	public var bills = ImportBillAnswers()
 	public var markCleared = true
 	public var confirmedCurrency = false
 	public private(set) var statement: UInt32 = 0
@@ -41,6 +42,7 @@ public final class ImportTransactionsModel: Identifiable {
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let file: Data
 	@ObservationIgnored private let accountID: String
+	@ObservationIgnored private var reads = 0
 	@ObservationIgnored private let readToday: () -> String
 
 	public init(workspace: WorkspaceModel, file: Data, fileName: String, accountID: String, accountName: String, today: @autoclosure @escaping () -> String = WorkspaceModel.today()) {
@@ -60,18 +62,29 @@ public final class ImportTransactionsModel: Identifiable {
 		ImportRequest(file: file, fileName: fileName, accountId: accountID, statement: statement, dateOrder: dateOrder, today: today)
 	}
 
+	/// A read a later one has overtaken changes nothing.
 	public func load() async {
+		reads += 1
+		let mine = reads
 		isLoading = true
 		problem = nil
-		defer { isLoading = false }
+		defer { if mine == reads { isLoading = false } }
 		let request = request
 		do {
-			guard let shown = try await workspace.quietly({ try await $0.importPreview(request) }) else { return }
+			let answer = try await workspace.quietly { try await $0.importPreview(request) }
+			guard mine == reads else { return }
+			guard let shown = answer else {
+				preview = nil
+				value = nil
+				return
+			}
 			preview = shown
 			picked = [:]
+			bills = ImportBillAnswers()
 			value = shown.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today) }
 			if dateOrder == nil { dateOrder = shown.dateOrderAssumed }
 		} catch {
+			guard mine == reads else { return }
 			preview = nil
 			value = nil
 			if case .inline(let message) = ErrorPresentation(error) {
@@ -139,9 +152,10 @@ public final class ImportTransactionsModel: Identifiable {
 	public var needsCurrencyConfirmation: Bool { preview?.currencyMismatch != nil }
 
 	public var canApply: Bool {
-		guard preview != nil, !isApplying, workspace.readOnly == nil else { return false }
+		guard preview != nil, !isLoading, !isApplying, workspace.readOnly == nil else { return false }
 		if needsCurrencyConfirmation && !confirmedCurrency { return false }
 		if alreadyImportedLine != nil { return false }
+		if let rows = preview?.rows, rows.contains(where: { action(for: $0) == .add && !bills.isReady($0) }) { return false }
 		return addCount + linkCount > 0 || value != nil
 	}
 
@@ -153,13 +167,7 @@ public final class ImportTransactionsModel: Identifiable {
 	}
 
 	public var choices: [ImportChoice] {
-		guard let preview else { return [] }
-		return picked.keys.sorted().compactMap { index -> ImportChoice? in
-			guard let action = picked[index], let row = preview.rows.first(where: { $0.index == index }) else { return nil }
-			var existing: String?
-			if action == .attach, case .matched(let entered, _) = row.status { existing = entered.transactionId }
-			return ImportChoice(row: index, action: action, existing: existing)
-		}
+		bills.choices(preview?.rows ?? [], picked: picked).sorted { $0.row < $1.row }
 	}
 
 	/// True when the import was written and the sheet can close.
@@ -168,6 +176,7 @@ public final class ImportTransactionsModel: Identifiable {
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }
+		let (request, choices) = (request, choices)
 		var stated: ImportValue?
 		switch await value?.outcome() ?? .none {
 		case .none: break

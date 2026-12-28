@@ -47,7 +47,10 @@ pub(crate) fn shove<'a, K: PartialEq>(
 	(updates, order)
 }
 
-fn live_category<'a>(data: &'a BudgetData, id: &CategoryId) -> Result<&'a Category, CoreError> {
+pub(crate) fn live_category<'a>(
+	data: &'a BudgetData,
+	id: &CategoryId,
+) -> Result<&'a Category, CoreError> {
 	data.categories
 		.get(id)
 		.filter(|category| !category.tombstone)

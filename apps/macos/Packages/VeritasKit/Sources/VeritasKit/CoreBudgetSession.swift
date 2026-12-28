@@ -864,11 +864,29 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.loanPaymentDefaults(loanAccountId: loanAccountID, today: today) }
 	}
 
-	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview {
+	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
 		let session = session
-		return try await gated {
-			try session.loanPaymentPreview(loanAccountId: loanAccountID, date: date, total: total, interest: interest, escrow: escrow, fees: fees)
-		}
+		return try await gated { try session.loanPaymentPreview(payment: payment) }
+	}
+
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion? {
+		let session = session
+		return try await gated { try session.transferQuestion(fromAccountId: from, toAccountId: to, categoryId: categoryID, isTransfer: isTransfer) }
+	}
+
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? {
+		let session = session
+		return try await gated { try session.linkingQuestion(transactionIds: transactionIDs) }
+	}
+
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview {
+		let session = session
+		return try await gated { try session.billPaymentPreview(payment: payment, today: today) }
+	}
+
+	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? {
+		let session = session
+		return try await gated { try session.billLoan(billId: billID, payeeId: payeeID, today: today) }
 	}
 
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
