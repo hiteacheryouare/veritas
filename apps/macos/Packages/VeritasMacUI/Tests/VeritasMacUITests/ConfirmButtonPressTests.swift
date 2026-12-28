@@ -43,6 +43,21 @@ struct ConfirmButtonPressTests {
 		return nil
 	}
 
+	/// An element of a popover open over `window`. Its nodes too are only built for an assistive app.
+	static func inPopover(_ identifier: String, of window: TakeoverWindow) -> NSObject? {
+		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
+		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
+		return popovers(of: window).lazy.compactMap { popover in
+			_ = popover.accessibilityHitTest(CGPoint(x: popover.frame.midX, y: popover.frame.midY))
+			return popover.contentView.flatMap { element(identifier, in: $0) }
+		}.first
+	}
+
+	static func popovers(of window: TakeoverWindow) -> [NSWindow] {
+		NSApp.windows.filter { $0.isVisible && $0.parent === window.window }
+	}
+
 	/// Every value and label VoiceOver would read under `root`.
 	static func spoken(in root: Any) -> [String] {
 		let own = ["accessibilityValue", "accessibilityLabel"].compactMap { name -> String? in
