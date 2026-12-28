@@ -1111,7 +1111,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 		linked: &'a LinkedRows<'r>,
 		today: CivilDate,
 	) -> Self {
-		debug_assert!(linked.are_of(budget), "an index of another budget");
+		assert!(linked.are_of(budget), "an index of another budget");
 		Loans {
 			budget,
 			linked,
