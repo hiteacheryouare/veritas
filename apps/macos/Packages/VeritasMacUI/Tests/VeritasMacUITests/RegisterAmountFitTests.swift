@@ -73,7 +73,7 @@ struct RegisterAmountFitTests {
 
 	/// The smallest window with its sidebar open, where a register has the least room.
 	@Test(arguments: registers) func everyHeadingShowsInFullInTheSmallestWindowWithoutScrollingSideways(destination: Destination) async throws {
-		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-amount-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = await workspace(at: destination, pageOnly: true, width: WorkspaceWindow.minimumSize.width - Size.sidebar - 1, defaults: defaults)
