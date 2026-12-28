@@ -100,7 +100,8 @@ public final class MoveMoneyModel: Identifiable {
 	}
 
 	public var isLoanPayment: Bool { preview?.toLoan == true }
-	public var asksPurpose: Bool { preview?.question != nil && !isLoanPayment }
+	/// A new loan payment is divided instead. One already recorded is a single transfer, filed like any other.
+	public var asksPurpose: Bool { preview?.question != nil && !(isLoanPayment && isNew) }
 
 	public func envelopeName(_ id: String) -> String? {
 		envelopes.lazy.flatMap(\.envelopes).first { $0.id == id }?.name
@@ -187,7 +188,7 @@ public final class MoveMoneyModel: Identifiable {
 		let shown = await workspace.report { try await $0.transferPreview(from: fromID, to: toID, amount: max(moved, 1)) }
 		var opening = shown?.question
 		var isRead = shown != nil
-		if editing != nil, let shown, !shown.toLoan, let question = shown.question {
+		if editing != nil, let shown, let question = shown.question {
 			// A saved transfer opens on the envelope it has.
 			let category = (question.incoming ? arriving : leg)?.categoryId
 			let asked = await workspace.report { try await $0.transferQuestion(from: fromID, to: toID, categoryID: category, isTransfer: true) }

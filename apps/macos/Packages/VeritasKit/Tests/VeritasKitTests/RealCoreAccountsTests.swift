@@ -383,6 +383,34 @@ struct RealCoreAccountsTests {
 		}
 	}
 
+	/// A payment to a loan that isn't divided is one transfer, and editing it from either side keeps its envelope.
+	@Test(arguments: ["principal", AllFeatures.household, nil] as [String?], [true, false]) func editingATransferToALoanKeepsItsEnvelope(_ filed: String?, fromTheLoan: Bool) async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let principal = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			let envelope = filed == "principal" ? principal : filed
+			let payee = try #require(await workspace.report { try await $0.payees() }?.first { $0.transferAccountId == Self.carLoan })
+			#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
+				id: "whole-payment", accountId: Self.checking, date: WorkspaceModel.today(), amount: -31_111, payeeId: payee.id, payeeName: nil,
+				categoryId: envelope, notes: nil, cleared: false, splits: []
+			))))
+			let paid = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == "whole-payment" })
+			#expect(paid.categoryId == envelope)
+			let landed = try #require(try await Self.allRows(workspace, .account(accountId: Self.carLoan)).first { $0.id == paid.counterpartId })
+
+			let edit = MoveMoneyModel(workspace: workspace, fromID: fromTheLoan ? Self.carLoan : Self.checking, editing: fromTheLoan ? landed : paid)
+			await edit.load()
+			await edit.refreshPreview()
+			#expect(edit.isLoanPayment && edit.asksPurpose, "the sheet shows the envelope it's in")
+			#expect(edit.purpose.categoryID == envelope ?? principal)
+			edit.notes = "Paid at the branch"
+			#expect(await edit.save())
+			let saved = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == "whole-payment" })
+			#expect(saved.notes == "Paid at the branch" && saved.amount == -31_111)
+			#expect(saved.categoryId == envelope ?? principal, "one with no envelope takes the only one for loans, as a new move would")
+		}
+	}
+
 	@Test func aLoanPaymentLeavesThePrincipalEnvelopesBudgetAlone() async throws {
 		// DEBT-6 A.6: funding the principal waits for the core's
 		// LoanPaymentDraft.fundPrincipal (#72), so the sheet doesn't offer it
