@@ -53,7 +53,9 @@ final class ShellJourneyTests: XCTestCase {
 		app.screen("budget").click()
 
 		let field = app.openPalette()
-		app.typeText("sank\r")
+		app.typeText("sank")
+		attachScreenshot(of: app, named: "palette-over-to-budget")
+		app.typeText("\r")
 		XCTAssertTrue(app.screen("sankey").waitForExistence(timeout: 5))
 		XCTAssertTrue(field.waitForDisappearance())
 

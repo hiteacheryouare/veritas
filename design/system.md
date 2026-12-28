@@ -14,7 +14,7 @@ If a screen needs something this file does not describe, stop and ask (see "Ask 
 
 ## 1. Principles
 
-1. **Glass floats, content is solid.** Liquid Glass belongs to the layer that floats over content: toolbar, sidebar, floating controls, the command palette. Anything people read or edit sits on a solid surface. Money is never on glass.
+1. **Glass floats, content is solid.** Liquid Glass belongs to the layer that floats over content: toolbar, sidebar, floating controls, the command palette's shell. Anything people read or edit sits on a solid surface. Money is never on glass.
 2. **Roles, never hexes.** A view names a role (`danger.ink`, `surface.raised`). A hex in a view is a bug.
 3. **Fill and ink are different colors.** A brand color is exact when it fills a shape. When it draws text, a symbol or a ring, it uses its ink, which is measured to 4.5:1 on every surface. Anything drawn as ink uses the ink token. No exceptions, including the app tint.
 4. **One recipe per tone.** Accent, info, success, warning, danger and neutral each fill the same nine slots. A new tone costs nine values, never a new pattern.
@@ -85,7 +85,7 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 |---|---|---|
 | 0 | `surface-window` | Page background |
 | 1 | `surface-grouped` | Cards, grouped rows, the budget table |
-| 2 | `surface-raised` | Dialogs, popovers, the command palette's list, the undo toast |
+| 2 | `surface-raised` | Dialogs, popovers, the command palette's field and list, the undo toast |
 | 2 | `surface-field` | Text and amount fields |
 | Floating | Liquid Glass (system) | Toolbar, sidebar, floating controls, palette shell |
 | Over everything | `surface-scrim` + `blur-scrim` | Behind a takeover dialog |
@@ -98,7 +98,7 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 | Sidebar | System, automatic (`NavigationSplitView`, `.listStyle(.sidebar)`) | Never paint a background behind it |
 | Buttons | `.buttonStyle(.glass)`, `.buttonStyle(.glassProminent)` | See Buttons. Not inside repeated rows |
 | Floating control groups | `GlassEffectContainer(spacing: Spacing.s2)` around controls with `.glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.control))` | Wrapped's top bar, the onboarding preview's controls |
-| Command palette shell | `.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))` | Its result list is solid `surface-raised` inside |
+| Command palette shell | `.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))` | Its field and result list are solid `surface-raised` inside |
 | Media behind chrome | `.backgroundExtensionEffect()` | Onboarding preview art and Wrapped's surface extend under the sidebar and toolbar |
 | Scroll edges | `.scrollEdgeEffectStyle(.soft, for: .top)`; `.hard` under pinned column heads | Multi-month budget uses `.hard` |
 
@@ -265,7 +265,7 @@ System `NSPopover` via `.veritasPopover` (or `NSPopover.raised` from AppKit), wh
 
 ### Command palette
 
-⌘K. A glass shell 640 wide, `radius-dialog`, top edge at 20% of the window height. No scrim, no blur: it is navigation, it floats. Results list on `surface-raised` inside the shell.
+⌘K. A glass shell 640 wide, `radius-dialog`, top edge at 20% of the window height. No scrim, no blur: it is navigation, it floats. The field and the results sit on `surface-raised` inside the shell, so nothing behind it tints what you type.
 
 ### Empty states
 
