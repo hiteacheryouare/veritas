@@ -852,6 +852,50 @@ proptest! {
 		}
 	}
 
+	/// A stretch added by mistake and deleted leaves a loan never paid as it was.
+	#[test]
+	fn a_mistaken_stretch_leaves_nothing(
+		steps in proptest::collection::vec(steps(), 1..25),
+		loan in 2..4usize,
+		(back, then) in (0..120i64, 0..120i64),
+		length in proptest::option::of(0..60i64),
+		moved: bool,
+	) {
+		let mut book = household();
+		for step in &steps {
+			let _ = take(&mut book, step);
+		}
+		let name = id(LOANS[loan]);
+		let was = book.data().account_interest[&name].clone();
+		let before = interest_so_far(&book, LOANS[loan]);
+		let first = book.data().spans_of(&name).map(|span| span.from).min();
+		// The start of one set up as not being paid goes with its first stretch.
+		if was.last_paid.is_some() || was.first_due.is_none() && first.is_some() {
+			return Ok(());
+		}
+		let on = |back: i64| days_after(book.today, -back);
+		let entry = |from: CivilDate| SpanEntry {
+			from,
+			until: length.map(|days| days_after(from, days)),
+			capitalizes_on: None,
+			reason: SpanReason::NotPaying,
+		};
+		let (from, to) = (on(back), on(then));
+		let set = |book: &mut Book, old, new| book.act(|data, today, _| {
+			interest::set_span(data, &name, old, new, today).map(|change| change.rows)
+		});
+		if set(&mut book, None, Some(entry(from))).is_err() {
+			return Ok(());
+		}
+		let at = if moved && set(&mut book, Some(from), Some(entry(to))).is_ok() { to } else { from };
+		set(&mut book, Some(at), None).unwrap();
+		let now = &book.data().account_interest[&name];
+		prop_assert_eq!(now, &was);
+		// A row taken and added again can round the other way.
+		let after = interest_so_far(&book, LOANS[loan]);
+		prop_assert!((after - before).abs() <= 1, "{before} became {after}");
+	}
+
 	/// What the person says the last payment left unpaid is all that moves.
 	#[test]
 	fn correcting_what_is_unpaid_moves_nothing_else(

@@ -153,27 +153,16 @@ pub fn set_span(
 	change.rows.extend(change.removed.rows.clone());
 	let Some(span) = span else {
 		let spans = spans_after(data, account, &change.rows);
-		let moved = match old {
-			Some(old) => without_stretch(settings, &facts, old, &spans)?,
-			None => None,
-		};
-		let moved = match moved {
-			None => covers_since(data, settings, &facts, &spans)?,
-			moved => moved,
-		};
+		let moved = moved_start(data, settings, &facts, &spans)?;
 		change.rows.extend(moved.map(put_settings));
 		return Ok(change);
 	};
 	let until = span.until;
 	if old != Some(&span) {
-		let from = span.from;
 		change.rows.extend(stranded(data, account));
 		change.rows.push(put_span(span));
 		let spans = spans_after(data, account, &change.rows);
-		let moved = match moved_start(data, settings, &facts, old, from)? {
-			None => covers_since(data, settings, &facts, &spans)?,
-			moved => moved,
-		};
+		let moved = moved_start(data, settings, &facts, &spans)?;
 		change.rows.extend(moved.map(put_settings));
 	}
 	if let Some(until) = until {
@@ -224,65 +213,6 @@ pub(super) fn took_before(
 		.collect()
 }
 
-/// The first day whose interest isn't covered after a payment. One made while
-/// the loan isn't being paid covers no month that isn't due yet.
-pub(super) fn start_after(
-	facts: &LoanFacts,
-	paid: CivilDate,
-	method: LoanMethod,
-	day: u8,
-	in_stretch: bool,
-) -> Result<CivilDate, CoreError> {
-	match method {
-		LoanMethod::Daily365 | LoanMethod::Daily36525 => Ok(paid),
-		LoanMethod::Monthly if in_stretch => day_after(interest_day_until(paid, day)?),
-		LoanMethod::Monthly => facts.uncovered_from(paid, day),
-	}
-}
-
-/// Where a loan never paid starts, and the first due date that gives a monthly
-/// one. The day it was lent isn't due yet.
-pub(super) fn from_lent(
-	lent: CivilDate,
-	method: LoanMethod,
-	day: u8,
-) -> Result<(CivilDate, Option<CivilDate>), CoreError> {
-	if method != LoanMethod::Monthly {
-		return Ok((lent, None));
-	}
-	let start = day_after(interest_day_until(lent, day)?)?;
-	Ok((start, Some(interest_day_from(start, day)?)))
-}
-
-/// The settings once the stretch a loan never paid started with is gone, when
-/// it began before the loan did.
-fn without_stretch(
-	settings: &AccountInterest,
-	facts: &LoanFacts,
-	old: &InterestSpan,
-	spans: &[InterestSpan],
-) -> Result<Option<AccountInterest>, CoreError> {
-	let started = settings.last_paid.or(settings.first_due).is_none();
-	let (Some(lent), Some(method)) = (facts.opened(), settings.loan_method()) else {
-		return Ok(None);
-	};
-	let (start, first_due) = from_lent(lent, method, settings.interest_day)?;
-	if !started || old.from != settings.accrue_from || old.from >= start {
-		return Ok(None);
-	}
-	let next = spans.iter().map(|span| span.from).min();
-	let (accrue_from, first_due) = match next.filter(|next| *next < start) {
-		Some(next) => (next, None),
-		None => (start, first_due),
-	};
-	Ok(Some(AccountInterest {
-		accrue_from,
-		periods_from: accrue_from,
-		first_due,
-		..settings.clone()
-	}))
-}
-
 /// A loan's stretches once these changes are made.
 pub(super) fn spans_after(
 	data: &BudgetData,
@@ -308,87 +238,132 @@ pub(super) fn inside(spans: &[InterestSpan], on: CivilDate) -> bool {
 	spans.iter().any(|span| span.covers(on))
 }
 
-/// The settings once these are its stretches, when the last payment is now
-/// inside one or no longer is.
-pub(super) fn covers_since(
-	data: &BudgetData,
-	settings: &AccountInterest,
-	facts: &LoanFacts,
-	spans: &[InterestSpan],
-) -> Result<Option<AccountInterest>, CoreError> {
-	let (Some(paid), Some(method)) = (settings.last_paid, settings.loan_method()) else {
-		return Ok(None);
-	};
-	let in_stretch = inside(spans, paid);
-	if data
-		.spans_of(&settings.account)
-		.any(|span| span.covers(paid))
-		== in_stretch
-	{
-		return Ok(None);
-	}
-	let accrue_from = start_after(facts, paid, method, settings.interest_day, in_stretch)?;
-	Ok(Some(AccountInterest {
-		accrue_from,
-		periods_from: accrue_from,
-		..settings.clone()
-	}))
+/// The first day of the month that ends on the due date nearest before `due`
+/// or on it.
+fn due_on(due: CivilDate, day: u8) -> Result<CivilDate, CoreError> {
+	day_after(interest_day_until(day_before(due)?, day)?)
 }
 
-/// The settings once a stretch starts on `from`, when that moves the day the
+/// Where a loan never paid starts from the day it was lent, which isn't due
+/// yet.
+fn from_lent(lent: CivilDate, method: LoanMethod, day: u8) -> Result<CivilDate, CoreError> {
+	match method {
+		LoanMethod::Monthly => day_after(interest_day_until(lent, day)?),
+		LoanMethod::Daily365 | LoanMethod::Daily36525 => Ok(lent),
+	}
+}
+
+/// Where a loan never paid starts by its first due date, in the same calendar
+/// month whatever its payment day is now. A date it was lent on or before then
+/// isn't due.
+pub(super) fn from_first_due(
+	due: CivilDate,
+	lent: CivilDate,
+	method: LoanMethod,
+	day: u8,
+) -> Result<CivilDate, CoreError> {
+	let now = interest_day_from(CivilDate::new(due.year(), due.month(), 1)?, day)?;
+	if method != LoanMethod::Monthly || due == lent || due > lent && now <= lent {
+		return from_lent(lent, method, day);
+	}
+	due_on(now, day)
+}
+
+/// The first day whose interest isn't covered on a loan never paid. One set up
+/// as not being paid has no start but its first stretch's, unless payments
+/// since the last one cover the days before it.
+pub(super) fn never_paid_start(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	(method, day): (LoanMethod, u8),
+	spans: &[InterestSpan],
+) -> Result<CivilDate, CoreError> {
+	let start = settings.accrue_from;
+	let lent = facts.opened().unwrap_or(start);
+	let first = spans.iter().map(|span| span.from).min();
+	if let Some(due) = settings.first_due {
+		let own = from_first_due(due, lent, method, day)?;
+		return Ok(first.map_or(own, |first| first.min(own)));
+	}
+	match first {
+		Some(first) if facts.paid_by(day_before(first)?) >= Some(start) => Ok(start),
+		Some(first) => Ok(first),
+		// What the person said was unpaid has every day before it.
+		None if settings.unpaid_at_start.is_some() => Ok(start),
+		None => from_lent(lent, method, day),
+	}
+}
+
+/// The first day whose interest isn't covered after a payment. One made while
+/// the loan isn't being paid covers no month that isn't due yet.
+pub(super) fn start_after(
+	facts: &LoanFacts,
+	paid: CivilDate,
+	(method, day): (LoanMethod, u8),
+	spans: &[InterestSpan],
+) -> Result<CivilDate, CoreError> {
+	match method {
+		LoanMethod::Daily365 | LoanMethod::Daily36525 => Ok(paid),
+		LoanMethod::Monthly if inside(spans, paid) => day_after(interest_day_until(paid, day)?),
+		LoanMethod::Monthly => facts.uncovered_from(paid, day),
+	}
+}
+
+/// The settings once these are its stretches, when that moves the day the
 /// loan's interest counts from (INT-4.1a).
 pub(super) fn moved_start(
 	data: &BudgetData,
 	settings: &AccountInterest,
 	facts: &LoanFacts,
-	old: Option<&InterestSpan>,
-	from: CivilDate,
+	spans: &[InterestSpan],
 ) -> Result<Option<AccountInterest>, CoreError> {
-	let start = settings.accrue_from;
-	if old.is_some_and(|old| old.from == from) {
+	let Some(method) = settings.loan_method() else {
 		return Ok(None);
-	}
-	let others = || {
-		let spans = data.spans_of(&settings.account);
-		spans.filter(|span| Some(*span) != old)
 	};
+	let builds = (method, settings.interest_day);
+	let start = settings.accrue_from;
+	let before: Vec<InterestSpan> = data.spans_of(&settings.account).cloned().collect();
 	let starts = |accrue_from: CivilDate, last_paid: Option<CivilDate>| {
-		Ok(Some(AccountInterest {
+		let moved = AccountInterest {
 			accrue_from,
 			periods_from: accrue_from,
 			last_paid,
-			first_due: None,
 			..settings.clone()
-		}))
+		};
+		Some(moved).filter(|moved| moved != settings)
 	};
 	let Some(last) = settings.last_paid else {
-		let began = settings.first_due.is_none() && old.is_some_and(|old| old.from == start);
-		let to = if began {
-			others().map(|span| span.from).fold(from, CivilDate::min)
-		} else {
-			from.min(start)
-		};
-		// Payments since then cover the days before it, or what they came to.
-		let paid = facts.paid_by(day_before(to)?);
-		if to == start || paid >= Some(start) {
+		let first = |spans: &[InterestSpan]| spans.iter().map(|span| span.from).min();
+		if first(&before) == first(spans) {
 			return Ok(None);
 		}
-		return starts(to, None);
+		return Ok(starts(
+			never_paid_start(settings, facts, builds, spans)?,
+			None,
+		));
 	};
+	let new = spans
+		.iter()
+		.map(|span| span.from)
+		.find(|from| before.iter().all(|span| span.from != *from));
 	// What the person said was unpaid then has every day before it.
-	if from >= start || last < from || settings.unpaid_at_start.is_some() {
+	let earlier =
+		new.filter(|from| *from < start && *from <= last && settings.unpaid_at_start.is_none());
+	if let Some(from) = earlier {
+		if facts.paid_by(last) != Some(last) {
+			return Err(invalid(words::LAST_PAYMENT_INSIDE));
+		}
+		let paid = facts.paid_by(day_before(from)?);
+		let start = match paid {
+			Some(paid) => start_after(facts, paid, builds, spans)?,
+			None => from,
+		};
+		return Ok(starts(start, paid));
+	}
+	if inside(&before, last) == inside(spans, last) {
 		return Ok(None);
 	}
-	if facts.paid_by(last) != Some(last) {
-		return Err(invalid(words::LAST_PAYMENT_INSIDE));
-	}
-	let Some(paid) = facts.paid_by(day_before(from)?) else {
-		return starts(from, None);
-	};
-	let method = settings.loan_method().unwrap_or(LoanMethod::Daily365);
-	let in_stretch = others().any(|span| span.covers(paid));
-	let start = start_after(facts, paid, method, settings.interest_day, in_stretch)?;
-	starts(start, Some(paid))
+	Ok(starts(start_after(facts, last, builds, spans)?, Some(last)))
 }
 
 fn check_span(
