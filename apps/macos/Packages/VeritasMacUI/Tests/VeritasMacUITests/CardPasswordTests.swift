@@ -152,18 +152,25 @@ struct CardPasswordTests {
 			let window = TakeoverWindow { PresentedOnce(size: .medium) { CardFormSheet(model: form) } }
 			defer { window.close() }
 			try #require(await window.until { window.center.isActive })
-			await window.settle(0.5)
-			try await window.focusField("4417")
-			let editor = try #require(window.window.firstResponder as? NSTextView)
+			try await window.waitForTextFocus()
+			let field = try #require(TakeoverWindow.textField(in: window.host) { $0.stringValue == "4417" })
+			let shown = { field.currentEditor()?.string ?? field.stringValue }
+			let type = { (text: String, replacesAll: Bool) in
+				try #require(await window.until { field.currentEditor() != nil || window.window.makeFirstResponder(field) && field.currentEditor() != nil })
+				let editor = try #require(field.currentEditor() as? NSTextView)
+				let end = NSRange(location: (editor.string as NSString).length, length: 0)
+				editor.insertText(text, replacementRange: replacesAll ? NSRange(location: 0, length: end.location) : end)
+			}
 
-			editor.selectAll(nil)
-			try await window.type(Self.number)
-			#expect(await window.until { editor.string == "4417" }, "the field shows \(editor.string.count) characters")
-			#expect(form.lastFour == "4417" && form.refusedPaste)
+			try await type(Self.number, true)
+			#expect(await window.until { form.refusedPaste && shown() == "4417" }, "the field shows \(shown().count) characters")
+			#expect(form.lastFour == "4417")
 
-			editor.selectAll(nil)
-			for digit in "00778" { try await window.type(String(digit)) }
-			#expect(await window.until { editor.string == "0077" })
+			try await type("0077", true)
+			#expect(await window.until { form.lastFour == "0077" && !form.refusedPaste })
+			try await type("8", false)
+			await window.settle()
+			#expect(await window.until { shown() == "0077" }, "the field shows \(shown())")
 			#expect(form.lastFour == "0077" && !form.refusedPaste)
 		}
 	}
