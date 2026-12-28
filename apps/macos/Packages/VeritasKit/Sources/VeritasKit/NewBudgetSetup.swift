@@ -143,7 +143,7 @@ public final class NewBudgetSetup: Identifiable {
 		switch ErrorPresentation(error, during: .creating) {
 		case .inline(let message): message
 		case .alert(let alert): [alert.title + ".", alert.message].compactMap(\.self).joined(separator: " ")
-		default: "We hit a bug."
+		default: "We couldn't read this balance. Try again, or leave it blank to start at 0."
 		}
 	}
 }

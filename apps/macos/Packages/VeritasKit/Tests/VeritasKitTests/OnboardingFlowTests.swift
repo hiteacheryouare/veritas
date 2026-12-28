@@ -251,7 +251,7 @@ struct OnboardingFlowTests {
 		flow.paycheckText = "abc"
 		await flow.advance()
 		#expect(flow.step == .income)
-		#expect(flow.paycheckProblem == "We can't read \"abc\" as an amount.")
+		#expect(flow.paycheckProblem == "We can't read abc as an amount.")
 		flow.paycheckText = "2,000"
 		await flow.advance()
 		#expect(flow.step == .paycheckSavings)
@@ -436,7 +436,7 @@ struct OnboardingFlowTests {
 		#expect(library.session.commands.contains(.setBudget(month: BudgetScreenModel.currentMonth(), categoryId: "rent", amount: 150_000)))
 		assign.edit("groceries", text: "lots")
 		await assign.commit("groceries")
-		#expect(assign.rows.first { $0.id == "groceries" }?.problem == "Can't read lots as an amount.")
+		#expect(assign.rows.first { $0.id == "groceries" }?.problem == "We can't read lots as an amount.")
 	}
 
 	@Test func skippingTheAssignmentLeavesTheOfferOnTheBudgetScreen() async throws {

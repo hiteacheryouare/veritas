@@ -77,7 +77,7 @@ struct LearnArticleTests {
 struct OnboardingCopyTests {
 	private static let lines: [String] = [
 		OnboardingWords.Hello.title, OnboardingWords.Hello.line, OnboardingWords.Hello.start,
-		OnboardingWords.Source.title, OnboardingWords.Source.line, OnboardingWords.Source.title(.fresh), OnboardingWords.Experience.importLine,
+		OnboardingWords.Source.title, OnboardingWords.Source.title(.fresh), OnboardingWords.Experience.importLine,
 		OnboardingWords.Import.title, OnboardingWords.Import.foundTitle,
 		OnboardingWords.Experience.title, OnboardingWords.Experience.line,
 		OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.Income.line,

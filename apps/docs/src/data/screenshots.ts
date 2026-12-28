@@ -22,7 +22,7 @@ export const screenshots: Shot[] = [
   { name: "window", screen: "Main window", state: "Budget screen for December 2026 in Our Budget, the sidebar showing every section with Forecast after Reports, the accounts with balances, and Checking pinned", appearances: ["light", "dark"] },
   { name: "budget", screen: "Budget", state: "Mid-month, Everyday group first, one envelope overspent (Dining out) and one low, two goal cards beside To Budget", appearances: ["light", "dark"] },
   { name: "budget-months", screen: "Budget, several months", state: "3 Months on the synthetic sample budget: September, October (this month, focused) and November, Spent column on", appearances: ["light", "dark"] },
-  { name: "budget-editing", screen: "Budget, editing an amount", state: "Groceries Budgeted field holding 400+52, preview Return sets 452.00 beside it", appearances: ["light"] },
+  { name: "budget-editing", screen: "Budget, editing an amount", state: "Groceries Budgeted field holding 400+52, preview Comes to 452.00 beside it", appearances: ["light"] },
   { name: "to-budget-popover", screen: "Budget, To Budget popover", state: "Popover under the To Budget card: Assign to Underfunded with 1 envelope, $34.75, Fund Goals for This Month dimmed, Hold for Next Month, Move to an Envelope", appearances: ["light"] },
   { name: "move-budget", screen: "Budget, Move budget sheet", state: "From Groceries to To Budget, 93.38", appearances: ["light"] },
   { name: "cover-overspending", screen: "Budget, Cover popover", state: "Under Dining out's −34.75: Cover 34.75 overspent, To Budget chosen, Cover", appearances: ["light"] },
