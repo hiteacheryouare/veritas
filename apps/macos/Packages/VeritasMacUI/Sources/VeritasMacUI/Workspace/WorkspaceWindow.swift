@@ -26,6 +26,7 @@ struct WorkspaceWindow: View {
 	@State private var takeovers = TakeoverCenter()
 	@State private var toasts = ToastCenter()
 	@State private var splash: LaunchSplash?
+	@State private var ownWindow = WindowBox()
 	@State private var firstScreenLockup: CGRect?
 	@State private var sidebarLockup: CGRect?
 	@SceneStorage("destination") private var storedDestination = Destination.start
@@ -245,9 +246,10 @@ struct WorkspaceWindow: View {
 			}
 		}
 		.reloadsWaitForEditors(model)
+		.background(WindowReader(window: ownWindow))
 		.task {
 			Signposts.firstFrame()
-			OpenWorkspaces.shared.add(model)
+			OpenWorkspaces.shared.add(model, in: ownWindow)
 			model.go(to: storedDestination)
 			let document = LaunchEnvironment.budgetToOpenOnLaunch ?? launchDocument ?? restoredBudgetDocument
 			let isOpenedFromFinder = document != nil && document == launchDocument

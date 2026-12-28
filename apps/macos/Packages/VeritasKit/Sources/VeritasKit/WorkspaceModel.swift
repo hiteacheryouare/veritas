@@ -602,6 +602,21 @@ public final class WorkspaceModel {
 		replaceAnswer.resume(returning: agreed)
 	}
 
+	/// Quitting closes this budget for good when its file is deleted, or was in the Trash when the window last looked.
+	public var asksBeforeQuitting: Bool {
+		guard phase == .open, let trouble, !trouble.isCleared else { return false }
+		return switch trouble.notice {
+		case .deleted, .inTrash: true
+		default: false
+		}
+	}
+
+	/// The answer is for this quit alone: another window may still keep Veritas open.
+	public func agreesToQuit() async -> Bool {
+		defer { agreedToReplace = false }
+		return await mayReplaceBudget()
+	}
+
 	/// The person agreed: the copy opens as a separate budget with an id of its own.
 	public func openAsCopy(_ copy: PendingCopy) async {
 		pendingCopy = nil
