@@ -20,19 +20,25 @@ struct MovedDuringSaveTests {
 	let elsewhere: URL
 	let files = FaultyFiles()
 	let library: CoreBudgetLibrary
+	/// No timed save happens beside the ones these tests ask for.
+	let clock = ManualSaveClock()
 	let old: URL
 	let defaults: UserDefaults
 	let suite = "veritas-moved-tests-\(UUID().uuidString)"
 
 	init() throws {
 		defaults = try #require(UserDefaults(suiteName: suite))
-		scratch = URL.temporaryDirectory.appending(path: "veritas-moved-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let made = URL.temporaryDirectory.appending(path: "veritas-moved-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
+		let real = try #require(realpath(made.path(percentEncoded: false), nil))
+		defer { free(real) }
+		scratch = URL(filePath: String(cString: real), directoryHint: .isDirectory)
 		documents = scratch.appending(path: "Documents", directoryHint: .isDirectory)
 		elsewhere = scratch.appending(path: "Elsewhere", directoryHint: .isDirectory)
 		for folder in [documents, elsewhere] {
 			try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		}
-		library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac")
+		library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac", clock: clock.save)
 		old = documents.appending(path: "Household.veritas")
 	}
 
@@ -179,16 +185,20 @@ struct MovedDuringSaveTests {
 		#expect(library.workingCopies.all().map(\.closedCleanly) == [false], "this Mac still has the edit")
 	}
 
-	@Test(arguments: [Moment.asTheSaveStarts, .beforeTheSwap])
+	@Test(arguments: [Moment.asTheSaveStarts, .beforeTheSwap, .afterTheCheck])
 	func aFileDeletedOutrightIsWrittenAgain(moment: Moment) async throws {
 		defer { cleanUp() }
 		let session = try await library.createBudget(Self.household, saveAs: old)
 		try await add("Rainy day", to: session)
 		onceDuringTheSave(moment) { [old] in try FileManager.default.removeItem(at: old) }
 
-		await session.close()
+		guard case .saved = try await save(session) else {
+			Issue.record("the save it was deleted under lands")
+			return
+		}
 
 		#expect(try await accounts(in: old).contains("Rainy day"))
+		await session.close()
 	}
 
 	@Test(arguments: [Moment.asTheSaveStarts, .beforeTheSwap, .afterTheCheck])
@@ -212,4 +222,166 @@ struct MovedDuringSaveTests {
 		#expect(try Data(contentsOf: moved) == ours)
 		await session.close()
 	}
+
+	@Test func aFileMovedWhileTheSaveReadsItIsFollowedAndNotCalledAConflict() async throws {
+		defer { cleanUp() }
+		let moved = elsewhere.appending(path: "Our money.veritas")
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		files.checking = { [files, old] _ in
+			files.checking = nil
+			try FileManager.default.moveItem(at: old, to: moved)
+			return .refused(reason: "it's damaged", mayBeDownloading: false)
+		}
+
+		await session.close()
+
+		#expect(try budgetFiles() == ["Our money.veritas"])
+		#expect(try await accounts(in: moved).contains("Rainy day"))
+	}
+
+	@Test func aSwapThatLandsButReportsAnErrorIsStillFollowed() async throws {
+		defer { cleanUp() }
+		let moved = elsewhere.appending(path: "Our money.veritas")
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		files.asItLands = { throw CocoaError(.fileWriteNoPermission) }
+		onceDuringTheSave(.afterTheSwap) { [old] in try FileManager.default.moveItem(at: old, to: moved) }
+		files.beforeHeader = { [files, old] _ in
+			files.beforeHeader = nil
+			try? FileManager.default.moveItem(at: old, to: moved)
+		}
+		guard case .saved = try await save(session) else {
+			Issue.record("the save landed")
+			return
+		}
+		files.asItLands = nil
+		files.beforeHeader = nil
+		try await add("Holiday", to: session)
+
+		await session.close()
+
+		#expect(try budgetFiles() == ["Our money.veritas"])
+		#expect(Set(try await accounts(in: moved)).isSuperset(of: ["Rainy day", "Holiday"]))
+	}
+
+	@Test func aFileIsFollowedAfterASaveThatWasCutShort() async throws {
+		defer { cleanUp() }
+		let moved = elsewhere.appending(path: "Our money.veritas")
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(.afterTheSwap) { throw DocumentError.io("cut short") }
+		guard case .failed = try await save(session) else {
+			Issue.record("the save was cut short")
+			return
+		}
+		try await add("Holiday", to: session)
+		onceDuringTheSave(.beforeTheSwap) { [old] in try FileManager.default.moveItem(at: old, to: moved) }
+
+		await session.close()
+
+		#expect(try budgetFiles() == ["Our money.veritas"])
+		#expect(Set(try await accounts(in: moved)).isSuperset(of: ["Rainy day", "Holiday"]))
+	}
+
+	@Test func aSaveTheCoreCouldntRecordIsStillFollowed() async throws {
+		defer { cleanUp() }
+		let moved = elsewhere.appending(path: "Our money.veritas")
+		let (session, copy, saver) = try await saverOverABudget()
+		try await add("Rainy day", to: session)
+		copy.recording.set { throw DocumentError.io("not recorded") }
+		guard case .failed = await saver.save() else {
+			Issue.record("the save couldn't be recorded")
+			return
+		}
+		copy.recording.set(nil)
+		try FileManager.default.moveItem(at: old, to: moved)
+		try await add("Holiday", to: session)
+
+		guard case .saved = await saver.save() else {
+			Issue.record("the next save lands")
+			return
+		}
+
+		#expect(try budgetFiles() == ["Our money.veritas"])
+		#expect(Set(try await accounts(in: moved)).isSuperset(of: ["Rainy day", "Holiday"]))
+		await session.close()
+	}
+
+	@Test func aFileTheWatchFollowedToTheTrashAndWasDeletedThereIsntBroughtBack() async throws {
+		defer { cleanUp() }
+		let trash = scratch.appending(path: ".Trash", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+		let trashed = trash.appending(path: "Household.veritas")
+		let (session, copy, saver) = try await saverOverABudget()
+		try await add("Rainy day", to: session)
+		copy.writing.set { [old] in
+			copy.writing.set(nil)
+			try FileManager.default.moveItem(at: old, to: trashed)
+			_ = await saver.locate()
+			try FileManager.default.removeItem(at: trashed)
+		}
+
+		guard case .failed = await saver.save() else {
+			Issue.record("there is no file to save to")
+			return
+		}
+
+		#expect(await saver.notice == .deleted(name: "Household"))
+		#expect(try budgetFiles().isEmpty)
+		await session.close()
+	}
+
+	@Test func aFileTheWatchFollowedAndWasDeletedThereIsWrittenAgainThere() async throws {
+		defer { cleanUp() }
+		let moved = elsewhere.appending(path: "Our money.veritas")
+		let (session, copy, saver) = try await saverOverABudget()
+		try await add("Rainy day", to: session)
+		copy.writing.set { [old] in
+			copy.writing.set(nil)
+			try FileManager.default.moveItem(at: old, to: moved)
+			_ = await saver.locate()
+			try FileManager.default.removeItem(at: moved)
+		}
+
+		guard case .saved = await saver.save() else {
+			Issue.record("the save lands")
+			return
+		}
+
+		#expect(try budgetFiles() == ["Our money.veritas"])
+		#expect(try await accounts(in: moved).contains("Rainy day"))
+		await session.close()
+	}
+
+	/// A saver of the test's own over an open budget, so the test can act while the core works.
+	private func saverOverABudget() async throws -> (any BudgetSession, CuedCopy, DocumentSaver) {
+		let session = try #require(try await library.createBudget(Self.household, saveAs: old) as? CoreBudgetSession)
+		let binding = try #require(await session.document?.saver.binding)
+		let bindings = scratch.appending(path: "Bindings", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: bindings.appending(path: binding.id), withIntermediateDirectories: true)
+		let copy = CuedCopy(session)
+		return (session, copy, DocumentSaver(binding: binding, store: BindingStore(root: bindings), files: files, copy: copy))
+	}
+}
+
+/// The core's working copy, with the test's own work done as it writes or records a save.
+private final class CuedCopy: DocumentWorkingCopy, Sendable {
+	private let core: CoreBudgetSession
+	let writing = Locked<(@Sendable () async throws -> Void)?>(nil)
+	let recording = Locked<(@Sendable () throws -> Void)?>(nil)
+
+	init(_ core: CoreBudgetSession) { self.core = core }
+
+	func writeDocument(to url: URL, device: String) async throws -> DocumentHeader {
+		try await writing.value?()
+		return try await core.writeDocument(to: url, device: device)
+	}
+
+	func recordSaved(_ header: DocumentHeader) async throws {
+		try recording.value?()
+		try await core.recordSaved(header)
+	}
+
+	func renamed(to name: String) async throws { try await core.renamed(to: name) }
 }

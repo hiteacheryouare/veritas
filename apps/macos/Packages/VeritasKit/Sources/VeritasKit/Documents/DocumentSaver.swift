@@ -432,15 +432,21 @@ public actor DocumentSaver {
 		return await next.value
 	}
 
-	/// The file was moved while a save was on its way to it, so the save
-	/// starts again from where the file is now. Nothing at `url` and a
-	/// bookmark that leads nowhere is a file deleted outright.
+	/// The file was moved while a save was on its way to it. The folder watch
+	/// may have followed it first, and it may be gone from there too. Nothing
+	/// at `url` and nowhere else to look is a file deleted outright.
 	private func movedAway(from url: URL) -> Bool {
-		guard movedTo == nil, !files.exists(url), let now = try? files.resolve(binding.bookmark).url else { return false }
-		return now.standardizedFileURL.path(percentEncoded: false) != url.standardizedFileURL.path(percentEncoded: false)
+		guard movedTo == nil, !files.exists(url) else { return false }
+		let known = [binding.documentURL, try? files.resolve(binding.bookmark).url].compactMap { $0 }
+		return known.contains { $0.standardizedFileURL.path(percentEncoded: false) != url.standardizedFileURL.path(percentEncoded: false) }
 	}
 
-	private func saveAlone(followingMoves moves: Int = 5) async -> SaveOutcome {
+	/// Deleted between the save's check and its swap: the next try writes it again where it was.
+	private func deletedDuringTheSwap(_ error: any Error, at url: URL) -> Bool {
+		movedTo == nil && (error as? CocoaError)?.code == .fileNoSuchFile && !files.exists(url) && files.exists(url.deletingLastPathComponent())
+	}
+
+	private func saveAlone(tries: Int = 5) async -> SaveOutcome {
 		adoptStoredStop()
 		if let stop = binding.stopped { return stopped(by: stop) }
 		// Looked at again below: the person may have taken it out of the Trash.
@@ -464,9 +470,9 @@ public actor DocumentSaver {
 			if case .saved = outcome, binding.stopped == nil { problem = nil }
 			return outcome
 		} catch {
-			if moves > 0, movedAway(from: url) {
+			if tries > 1, movedAway(from: url) || deletedDuringTheSwap(error, at: url) {
 				clearPending()
-				return await saveAlone(followingMoves: moves - 1)
+				return await saveAlone(tries: tries - 1)
 			}
 			let name = DocumentNames.name(of: url)
 			if !files.exists(url) {
@@ -521,6 +527,8 @@ public actor DocumentSaver {
 					return
 				}
 				guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), onDisk.generation == expected else {
+					// Moved while it was being read, it can look like a damaged file.
+					if movedAway(from: url) { throw CocoaError.nothing(at: url) }
 					throw ChangedOnDisk()
 				}
 			}
@@ -575,12 +583,18 @@ public actor DocumentSaver {
 	}
 
 	private func landed(_ header: DocumentHeader, at url: URL, bookmark: Data? = nil) async throws -> SaveOutcome {
+		let fresh = bookmark ?? (try? files.bookmark(for: url))
+		func follow() {
+			if let fresh { binding.bookmark = fresh }
+			binding.moved(to: url)
+		}
+		// The old bookmark went with the file this one replaced, so the new one
+		// is kept even if the core can't record the save. A Save As waits: until
+		// it's recorded, `stayPut` can still go back.
+		if movedTo == nil { follow() }
 		try await copy.recordSaved(header)
 		settle(header)
-		if let fresh = bookmark ?? (try? files.bookmark(for: url)) {
-			binding.bookmark = fresh
-		}
-		binding.moved(to: url)
+		if movedTo != nil { follow() }
 		movedTo = nil
 		movedOver = nil
 		try persist()

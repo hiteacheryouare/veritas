@@ -75,7 +75,17 @@ public protocol DocumentFiles: Sendable {
 /// NSFileCoordinator, FileManager and security-scoped bookmarks, as the
 /// storage spike proved them (tools/storage-spike, D85 section 4).
 public struct SystemDocumentFiles: DocumentFiles {
-	public init() {}
+	private let swap: @Sendable (_ original: URL, _ temp: URL) throws -> Void
+
+	public init() {
+		self.init { original, temp in
+			_ = try FileManager.default.replaceItemAt(original, withItemAt: temp, backupItemName: nil, options: [])
+		}
+	}
+
+	init(swap: @escaping @Sendable (_ original: URL, _ temp: URL) throws -> Void) {
+		self.swap = swap
+	}
 
 	public func resolve(_ bookmark: Data) throws -> ResolvedBookmark {
 		var stale = false
@@ -170,13 +180,19 @@ public struct SystemDocumentFiles: DocumentFiles {
 			do {
 				let exists = FileManager.default.fileExists(atPath: writable.path(percentEncoded: false))
 				let original = FileIdentity(writable)
+				let new = FileIdentity(temp)
 				try check(writable, exists)
 				if exists {
 					// With the original gone, replaceItemAt writes the old path again and reports success.
 					let now = FileIdentity(writable)
 					guard now != nil else { throw CocoaError.nothing(at: url) }
 					guard now == original else { throw CocoaError.another(at: url) }
-					_ = try FileManager.default.replaceItemAt(writable, withItemAt: temp, backupItemName: nil, options: [])
+					do {
+						try swap(writable, temp)
+					} catch {
+						// Apple's DTS: a sporadic 513 from cleanup after the swap already landed.
+						guard new != nil, FileIdentity(writable) == new else { throw error }
+					}
 				} else {
 					try FileManager.default.moveItem(at: temp, to: writable)
 				}

@@ -969,9 +969,11 @@ extension CoreBudgetLibrary {
 }
 
 final class FaultyFiles: DocumentFiles, @unchecked Sendable {
-	private let system = SystemDocumentFiles()
+	private let system: SystemDocumentFiles
+	private let landing: Locked<(@Sendable () throws -> Void)?>
 	private let lock = NSLock()
 	private let trashFolder: URL?
+	private var _checking: ((URL) throws -> DocumentCheck?)?
 	private var _beforeSwap: (() throws -> Void)?
 	private var _afterSwap: (() throws -> Void)?
 	private var _afterCheck: (() throws -> Void)?
@@ -986,6 +988,23 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 
 	init(trash: URL? = nil) {
 		trashFolder = trash
+		let landing = Locked<(@Sendable () throws -> Void)?>(nil)
+		self.landing = landing
+		system = SystemDocumentFiles { original, temp in
+			_ = try FileManager.default.replaceItemAt(original, withItemAt: temp)
+			try landing.value?()
+		}
+	}
+
+	/// Runs as the swap lands, before the system says how it went.
+	var asItLands: (@Sendable () throws -> Void)? {
+		get { landing.value }
+		set { landing.set(newValue) }
+	}
+	/// Runs as the save checks the file it's about to replace, and may answer for it.
+	var checking: ((URL) throws -> DocumentCheck?)? {
+		get { lock.withLock { _checking } }
+		set { lock.withLock { _checking = newValue } }
 	}
 
 	var beforeSwap: (() throws -> Void)? {
@@ -1109,7 +1128,9 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		beforeWrite?()
 		return try system.replacementDirectory(for: url)
 	}
-	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck { try system.uncoordinatedHeader(at: url) }
+	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck {
+		try checking?(url) ?? system.uncoordinatedHeader(at: url)
+	}
 	func remove(_ url: URL) { system.remove(url) }
 	private var _beforeMove: ((URL, URL) -> Void)?
 	/// Runs before each move, with where the file is and where it's going.
