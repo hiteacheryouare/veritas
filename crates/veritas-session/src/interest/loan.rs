@@ -901,6 +901,7 @@ fn settings(
 		last_paid: None,
 		first_due: None,
 		included_through: None,
+		set_up_paid: None,
 		left_unpaid: None,
 	});
 	let mut after = AccountInterest {
@@ -915,6 +916,8 @@ fn settings(
 	let unpaid = wanted.unpaid.filter(|unpaid| *unpaid != Money::ZERO);
 	if old.is_none() || new_dates(before, wanted) {
 		after.last_paid = paid_before(current, wanted)?;
+		let moved = after.last_paid != wanted.last_payment && !wanted.balance_includes;
+		after.set_up_paid = wanted.last_payment.filter(|_| moved);
 		after.accrue_from = starts(current, wanted, after.last_paid, day, spans)?;
 		after.first_due = match (after.last_paid, wanted.paying) {
 			(None, Paying::Yes { .. }) => Some(own_first_due(current, wanted, day)?),

@@ -1015,7 +1015,7 @@ proptest! {
 	#[test]
 	fn a_mistaken_stretch_leaves_nothing(
 		steps in proptest::collection::vec(steps(), 1..25),
-		loan in 2..4usize,
+		loan in 0..4usize,
 		(back, then) in (0..120i64, 0..120i64),
 		length in proptest::option::of(0..60i64),
 		moved: bool,
@@ -1034,7 +1034,8 @@ proptest! {
 			row.is_some_and(|row| period.computed != Some(row.amount))
 		});
 		// The start of one set up as not being paid goes with its first stretch.
-		if typed || was.last_paid.is_some() || was.first_due.is_none() && first.is_some() {
+		let never_paid = was.last_paid.or(was.set_up_paid).is_none();
+		if typed || never_paid && was.first_due.is_none() && first.is_some() {
 			return Ok(());
 		}
 		let on = |back: i64| days_after(book.today, -back);

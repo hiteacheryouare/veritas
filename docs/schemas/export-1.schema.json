@@ -2333,6 +2333,16 @@
                     "type": "null"
                   }
                 ]
+              },
+              "set_up_paid_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -2354,7 +2364,8 @@
               "left_unpaid_on",
               "last_paid_on",
               "first_due_on",
-              "interest_included_through"
+              "interest_included_through",
+              "set_up_paid_on"
             ],
             "additionalProperties": false
           }

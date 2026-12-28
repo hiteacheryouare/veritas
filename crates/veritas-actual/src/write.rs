@@ -389,6 +389,7 @@ fn account_interest_columns(row: &AccountInterest) -> Columns {
 		("last_paid_on", date(row.last_paid)),
 		("first_due_on", date(row.first_due)),
 		("interest_included_through", date(row.included_through)),
+		("set_up_paid_on", date(row.set_up_paid)),
 	]
 }
 
