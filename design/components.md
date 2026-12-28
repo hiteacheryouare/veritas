@@ -257,7 +257,7 @@ A `medium` takeover, titled for the thing it belongs to.
 
 - `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` under the toolbar, padding 12 by 8, min height 36.
 - Symbol in the tone's `ink`, message in `text-primary` body, at most two lines; one `small` `.secondary` action; a `small` `.icon` × on every notice. `dismiss` is a required argument, so a notice that can't be dismissed doesn't compile. `NoticeDismissals` keeps what was hidden, by notice id and message (`layouts.md` §9).
-- `NoticeStack` shows at most two, ordered danger, warning, action, info, success.
+- `NoticeStack` shows at most two, ordered danger, warning, action, info, success. The window's notices and its page's share that count: `sharesNotices(_:)` puts the window's above the page and tells each stack about the other.
 - Folds in with `settle`, content fading in over the second half; folds out with `exit`. Announced once to VoiceOver.
 - Increase Contrast: `edge` border in `ink`, symbol in `ink-strong`.
 - Mode bars (reconcile, find) are not notices. They keep a full-width strip on `accent.soft` with a hairline under it.
