@@ -556,7 +556,8 @@ fn a_loan_label_and_a_negative_first_value_are_refused_and_write_nothing() {
 		};
 		if label.ends_with("loan") || label == "mortgage" {
 			assert_eq!(
-				message, "This account has a value history, so it can't be a loan until you delete its values.",
+				message,
+				"This account has a value history, so it can't be a loan until you delete its values.",
 				"{label}"
 			);
 		}

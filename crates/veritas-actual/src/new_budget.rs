@@ -2,15 +2,13 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::Store;
-use veritas_domain::{Change, CivilDate, CoreError, NewBudget, Row, StoreTransaction};
+use veritas_domain::{
+	Change, CivilDate, CoreError, NewBudget, Row, StoreTransaction, budget_file_error,
+};
 use veritas_store::Access;
 
 use crate::canonical::json::{self, Str, Value};
 use crate::import::ImportedBudget;
-
-fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
-	CoreError::Io(format!("{}: {error}", path.display()))
-}
 
 fn now_ms() -> f64 {
 	SystemTime::now()
@@ -43,9 +41,12 @@ pub fn create_budget(
 	today: CivilDate,
 ) -> Result<ImportedBudget, CoreError> {
 	if budget.name.trim().is_empty() {
-		return Err(CoreError::Invalid("A budget needs a name.".to_owned()));
+		return Err(CoreError::Invalid(
+			"Enter a name for the budget.".to_owned(),
+		));
 	}
-	let mut entries = std::fs::read_dir(dir).map_err(|error| io_error(dir, &error))?;
+	let mut entries =
+		std::fs::read_dir(dir).map_err(|error| budget_file_error("create", &error))?;
 	if entries.next().is_some() {
 		return Err(CoreError::Io(format!("{} isn't empty", dir.display())));
 	}
@@ -70,10 +71,11 @@ fn build(
 	today: CivilDate,
 ) -> Result<crate::AuditReport, CoreError> {
 	let db_path: PathBuf = dir.join("db.sqlite");
-	std::fs::write(&db_path, crate::TEMPLATE_DB).map_err(|error| io_error(&db_path, &error))?;
+	std::fs::write(&db_path, crate::TEMPLATE_DB)
+		.map_err(|error| budget_file_error("create", &error))?;
 	let metadata_path = dir.join("metadata.json");
 	std::fs::write(&metadata_path, metadata(id, &budget.name)?)
-		.map_err(|error| io_error(&metadata_path, &error))?;
+		.map_err(|error| budget_file_error("create", &error))?;
 
 	let mut store = Store::open(&db_path, Access::ReadWrite)?;
 	store.adopt()?;

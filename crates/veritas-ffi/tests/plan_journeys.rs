@@ -1191,7 +1191,12 @@ fn a_backup_is_a_file_actual_opens_and_a_removed_folder_never_blocks_editing() {
 		failed.file.is_none() && failed.document.is_none(),
 		"{failed:?}"
 	);
-	assert!(failed.problem.unwrap().contains("isn't available"));
+	assert!(
+		failed
+			.problem
+			.unwrap()
+			.contains("we can't find the backup folder")
+	);
 	add(
 		&session,
 		draft(

@@ -123,7 +123,7 @@ public final class NewBudgetSetup: Identifiable {
 			guard draft.isOn, !draft.isBlank else { continue }
 			let name = draft.name.trimmingCharacters(in: .whitespaces)
 			guard !name.isEmpty else {
-				accounts[index].problem = "Name this account."
+				accounts[index].problem = "Enter a name for the account."
 				allGood = false
 				continue
 			}

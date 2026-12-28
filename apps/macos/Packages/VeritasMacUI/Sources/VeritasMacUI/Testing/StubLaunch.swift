@@ -802,7 +802,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		case .createKind(let kind, let name, let unhideGroup):
 			return try await createKindCategory(kind: kind, name: name, unhideGroup: unhideGroup)
 		case .revive:
-			throw FfiError.Invalid(message: "That category isn't a hidden or archived one of this kind. Pick another.")
+			throw FfiError.Invalid(message: "That envelope isn't a hidden or archived one of this kind, so pick another.")
 		}
 	}
 

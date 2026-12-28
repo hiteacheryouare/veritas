@@ -666,7 +666,7 @@ public extension BudgetLibrary {
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
 	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
-		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
+		throw FfiError.Io(message: "We couldn't move \(document.lastPathComponent) to the Trash, so it's still in its folder. Drag it to the Trash in Finder instead.")
 	}
 
 	func openCopy(document: URL) async throws -> any BudgetSession {

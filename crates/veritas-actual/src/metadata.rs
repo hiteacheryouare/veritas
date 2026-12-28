@@ -6,28 +6,24 @@
 use std::io::Write;
 use std::path::Path;
 
-use veritas_domain::{CivilDate, CoreError};
+use veritas_domain::{CivilDate, CoreError, file_error};
 
 use crate::canonical::json::{self, Str, Value};
 
 const LAST_SCHEDULE_RUN: &str = "lastScheduleRun";
 const BUDGET_NAME: &str = "budgetName";
 
-fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
-	CoreError::Io(format!("{}: {error}", path.display()))
-}
-
 fn read(path: &Path) -> Result<Vec<(Str, Value)>, CoreError> {
-	let bytes = std::fs::read(path).map_err(|error| io_error(path, &error))?;
+	let bytes = std::fs::read(path).map_err(|error| file_error("read", path, &error))?;
 	if bytes.len() as u64 > crate::archive::MAX_METADATA_SIZE {
 		return Err(CoreError::Invalid(
-			"the budget's metadata.json is larger than 1 MB".to_owned(),
+			"This budget's Actual settings are damaged, so we can't export it to Actual. Budget › Check Budget for Problems… may find the cause.".to_owned(),
 		));
 	}
 	match json::parse(&String::from_utf8_lossy(&bytes)) {
 		Ok(Value::Object(entries)) => Ok(entries),
 		_ => Err(CoreError::NotAnActualBudget(
-			"its metadata.json isn't a JSON object".to_owned(),
+			"the budget inside this zip is damaged. Export it from Actual again".to_owned(),
 		)),
 	}
 }
@@ -75,8 +71,10 @@ fn set_text(path: &Path, name: &str, text: Option<&str>) -> Result<(), CoreError
 	let partial = crate::export::partial_path(path)?;
 	let written = std::fs::File::create_new(&partial)
 		.and_then(|mut file| file.write_all(&out).and_then(|()| file.sync_all()))
-		.map_err(|error| io_error(&partial, &error))
-		.and_then(|()| std::fs::rename(&partial, path).map_err(|error| io_error(path, &error)));
+		.map_err(|error| file_error("save", &partial, &error))
+		.and_then(|()| {
+			std::fs::rename(&partial, path).map_err(|error| file_error("save", path, &error))
+		});
 	if written.is_err() {
 		let _ = std::fs::remove_file(&partial);
 	}

@@ -64,7 +64,17 @@ public enum DocumentWords {
 		"We couldn't save \(name). \(problem)"
 	}
 
-	static let notWritten = "We couldn't write to the file. Check that the disk has space, then try again."
+	public static func cannotRead(_ file: String) -> String { "We couldn't read \(file)" }
+	public static let cannotReadAdvice = "Check that it opens in Finder and has finished downloading, then choose it again."
+	static let copyNotMade = "We couldn't set up this budget on this Mac. If the drive is full, free up some space and try again."
+	static let copyNotUpdated = "We couldn't update the copy of this budget we keep on this Mac. If the drive is full, free up some space and try again."
+	static let copyNotReady = "We couldn't get this budget ready to open. If your Mac's drive is full, free up some space and open it again."
+
+	static func exportNotSaved(_ name: String) -> String {
+		"We couldn't save \(name) in that folder, and any file already there with that name hasn't changed. Export again to a folder you can save in."
+	}
+
+	static let notWritten = "We couldn't write to the file. If its drive is full, free up some space and click Try Again."
 
 	/// The full-window takeover for a problem that can lose work (design/layouts.md §12).
 	public enum Trouble {
@@ -158,13 +168,13 @@ public enum DocumentWords {
 		"Another budget's file replaced \(name).veritas, so we didn't save over it."
 	}
 
-	public static let backupWhileOpenElsewhere = "Another Mac has this budget open. Back it up from that Mac."
+	public static let backupWhileOpenElsewhere = "This budget is open on another Mac, so back it up from there."
 
 	public static func unsavedWork(_ name: String) -> String {
 		"Open the budget before you remove it, because this Mac's copy has changes that aren't in \(name).veritas yet."
 	}
 
-	public static let refusedTitle = "Can't open this budget"
+	public static let refusedTitle = "We can't open this budget"
 
 	public static let folderQuestion = "Let Veritas watch this folder for copies made on your other Macs?"
 	public static let folderAllow = "Allow"
@@ -173,7 +183,7 @@ public enum DocumentWords {
 
 	public static let renameMenu = "Rename…"
 	public static let renameBudgetMenu = "Rename Budget…"
-	public static let renameNameMissing = "Give the budget a name."
+	public static let renameNameMissing = "Enter a name for the budget."
 	public static let renameSlash = "A budget name can't contain a slash or a colon."
 	public static let renamePeriod = "A budget name can't start with a period."
 	public static let renameReadOnly = "This budget is read-only in this window, so it can't be renamed."
@@ -186,7 +196,7 @@ public enum DocumentWords {
 		"We couldn't rename \(name), so its file keeps the old name."
 	}
 
-	public static let renameUnfinishedTitle = "Couldn't finish renaming the budget"
+	public static let renameUnfinishedTitle = "We couldn't finish renaming the budget"
 
 	public static func renameFileOnly(_ name: String) -> String {
 		"The file is now named \(name), but the budget inside it still has its old name. We'll try again the next time we save."

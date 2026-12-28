@@ -37,7 +37,7 @@ public final class LoanTermsModel: Identifiable {
 		if !rate.isEmpty {
 			let style = workspace.numberStyle
 			guard let bps = try? await workspace.quietly({ try await $0.evaluateRate(rate, style: style) }) else {
-				problem = "Can't read \(rate) as a rate."
+				problem = "We can't read \(rate) as a rate. Enter a percent, such as 6.25."
 				return nil
 			}
 			terms.rateBps = bps

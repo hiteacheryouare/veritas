@@ -58,7 +58,7 @@ pub fn kind_target(data: &BudgetData, kind: CategoryKind) -> Result<KindTarget, 
 fn refuse_if_visible(data: &BudgetData, kind: CategoryKind) -> Result<(), CoreError> {
 	if category_kinds::has_visible(data, kind)? {
 		return Err(CoreError::Invalid(
-			"You already have a category for this. Pick it instead.".to_owned(),
+			"You already have an envelope for this, so pick that one.".to_owned(),
 		));
 	}
 	Ok(())
@@ -85,7 +85,8 @@ pub fn revive_kind_category(
 	.find(|candidate| &candidate.category == category)
 	.ok_or_else(|| {
 		CoreError::Invalid(
-			"That category isn't a hidden or archived one of this kind. Pick another.".to_owned(),
+			"That envelope isn't a hidden or archived one of this kind, so pick another."
+				.to_owned(),
 		)
 	})?;
 	let mut rows = categories::set_category_hidden(data, category, false)?;
@@ -135,7 +136,7 @@ fn home_group(data: &BudgetData, kind: CategoryKind) -> Result<Home<'_>, CoreErr
 	match (usable, matches.first()) {
 		(Some(group), _) => Ok(Home::Existing(group)),
 		(None, Some(income)) => Err(CoreError::Invalid(format!(
-			"\"{}\" is an income group, so it can't hold this category. Rename that group or pick another category.",
+			"\"{}\" is an income group, so it can't hold this envelope. Rename that group, or pick another envelope.",
 			income.name
 		))),
 		(None, None) => Ok(Home::New),

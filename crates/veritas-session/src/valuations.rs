@@ -16,15 +16,15 @@ use crate::accounts::live_account;
 use crate::csv_import::money_text;
 use crate::writes::applied;
 
-pub const BUDGET_ACCOUNT: &str =
-	"A budget account's balance comes from its transactions, so use Reconcile to match a statement.";
+pub const BUDGET_ACCOUNT: &str = "A budget account's balance comes from its transactions, so use Reconcile to match a statement.";
 pub const FUTURE_DATE: &str = "A value can't be dated in the future.";
 pub const BELOW_ZERO: &str = "A value can't be below 0.";
 pub const SET_TYPE_FIRST: &str = "Set the account type first.";
 pub const CLOSED_ACCOUNT: &str = "This account is closed.";
 pub const KEEP_OFF_BUDGET: &str =
 	"This account has a value history, so it can't move on budget until you delete its values.";
-pub const NO_LOAN_LABEL: &str = "This account has a value history, so it can't be a loan until you delete its values.";
+pub const NO_LOAN_LABEL: &str =
+	"This account has a value history, so it can't be a loan until you delete its values.";
 pub const CLOSING_VALUE: &str = "Enter what it was worth on the closing date, or 0 if it's gone.";
 pub const NOT_FOUND: &str = "That value no longer exists.";
 /// VAL-3.9 and VAL-5.4: how a derived row reads wherever it is listed.

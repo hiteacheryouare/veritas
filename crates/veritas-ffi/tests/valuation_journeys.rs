@@ -789,7 +789,9 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 	assert_eq!(preview.already_imported, None);
 	assert_eq!(
 		value.moved_line.as_deref(),
-		Some("The statement shows 150.00 moved in or out, and this account has 50.00 recorded for those dates.")
+		Some(
+			"The statement shows 150.00 moved in or out, and this account has 50.00 recorded for those dates."
+		)
 	);
 
 	let link = preview
@@ -1968,7 +1970,9 @@ fn a_statement_below_zero_imports_its_legs_without_a_value_vt38() {
 	assert_eq!((value.replaces_line, value.unchanged), (None, false));
 	assert_eq!(
 		value.moved_line.as_deref(),
-		Some("The statement shows 500.00 moved in or out, and this account has 0.00 recorded for those dates.")
+		Some(
+			"The statement shows 500.00 moved in or out, and this account has 0.00 recorded for those dates."
+		)
 	);
 	assert!(
 		preview

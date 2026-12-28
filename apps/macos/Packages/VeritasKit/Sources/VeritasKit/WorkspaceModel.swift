@@ -1200,7 +1200,7 @@ public final class WorkspaceModel {
 			do {
 				files.append(YnabFile(name: url.lastPathComponent, bytes: try Data(contentsOf: url)))
 			} catch {
-				alert = ErrorAlert(title: "Can't read \(url.lastPathComponent)", message: "Check that you can open the file, then try again.")
+				alert = ErrorAlert(title: DocumentWords.cannotRead(url.lastPathComponent), message: DocumentWords.cannotReadAdvice)
 				return nil
 			}
 		}
@@ -1297,7 +1297,7 @@ public final class WorkspaceModel {
 			return true
 		} catch {
 			present(
-				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check that you can save files in that folder."),
+				FfiError.Io(message: DocumentWords.exportNotSaved(destination.lastPathComponent)),
 				during: .export
 			)
 			return false
@@ -1909,7 +1909,7 @@ public final class WorkspaceModel {
 		}
 	}
 
-	static let valueCheckFailed = "Couldn't check the account's value"
+	static let valueCheckFailed = "We couldn't check the account's value"
 
 	/// An import from a review sheet. VAL-8.4's prompts are worked out from the
 	/// import before it is written and shown once it is. The check plans the

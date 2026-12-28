@@ -33,7 +33,9 @@ fn pair<'a>(
 	ids: &[TransactionId],
 ) -> Result<(&'a Transaction, &'a Transaction), CoreError> {
 	let [first, second] = ids else {
-		return Err(invalid("Select one transaction in each account, then choose Mark as Move Money."));
+		return Err(invalid(
+			"Select one transaction in each account, then choose Mark as Move Money.",
+		));
 	};
 	if first == second {
 		return Err(invalid("Select two different transactions."));
@@ -49,7 +51,9 @@ fn refusal(from: &Transaction, to: &Transaction) -> Option<&'static str> {
 	if from.transfer.is_some() || to.transfer.is_some() {
 		Some("One of these already moves money between accounts.")
 	} else if from.account == to.account {
-		Some("Both of these are in the same account. Moving money takes one transaction from each of two accounts.")
+		Some(
+			"Both of these are in the same account. Moving money takes one transaction from each of two accounts.",
+		)
 	} else if from.amount.checked_add(to.amount).ok() != Some(Money::ZERO) {
 		Some("The two amounts need to match, one going out and one coming in.")
 	} else if from.split == SplitRole::Parent || to.split == SplitRole::Parent {
@@ -76,8 +80,9 @@ fn linked(
 	other: &Transaction,
 	category: Option<CategoryId>,
 ) -> Result<Row, CoreError> {
-	let payee = transfer_payee(data, &other.account)
-		.ok_or_else(|| invalid("We couldn't link these, so nothing was saved. Reopen the budget and try again."))?;
+	let payee = transfer_payee(data, &other.account).ok_or_else(|| {
+		invalid("We couldn't link these, so nothing was saved. Reopen the budget and try again.")
+	})?;
 	Ok(Row::Transaction(Transaction {
 		payee: Some(payee),
 		transfer: Some(other.id.clone()),

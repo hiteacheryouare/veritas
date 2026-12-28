@@ -269,7 +269,7 @@ public final class UpdateAllValuesModel: Identifiable {
 		var values: [AccountValue] = []
 		for row in rows where !row.skipped && !row.isBlank {
 			guard let value = await row.field.commit() else {
-				problem = "\(row.status.accountName): \(row.field.problem ?? "Can't read the amount.")"
+				problem = "\(row.status.accountName): \(row.field.problem ?? "We can't read this value. Enter it again.")"
 				return false
 			}
 			values.append(AccountValue(accountId: row.status.accountId, value: value))

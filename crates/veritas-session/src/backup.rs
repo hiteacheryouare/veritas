@@ -6,11 +6,11 @@ use std::sync::Arc;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use veritas_actual::DocumentExport;
-use veritas_domain::{CoreError, ReadOnlyReason};
+use veritas_domain::{CoreError, ReadOnlyReason, shown_name};
 use veritas_store::WorkingCopy;
 
 use crate::fsio::{io_error, is_stale, reserve_partial, sweep_stale_partials, sync_dir};
-use crate::native::ActualExportChoices;
+use crate::native::{ActualExportChoices, EXPORT_MISMATCH};
 use crate::retention::{Tier, newest_of_each_period};
 
 /// Which backups a budget's folder keeps (D85 decisions, 2026-12-14): the
@@ -149,17 +149,30 @@ pub fn prune_backups(folder: &Path, name: &str, kinds: &[BackupKind]) -> Vec<Str
 	removed
 }
 
+/// The volume a path under `/Volumes` is on, by the name Finder shows.
+fn drive(path: &Path) -> Option<String> {
+	let volume = path.strip_prefix("/Volumes").ok()?.components().next()?;
+	Some(volume.as_os_str().to_string_lossy().into_owned())
+}
+
 fn check_folder(folder: &Path) -> Result<(), CoreError> {
 	match fs::metadata(folder) {
 		Ok(metadata) if metadata.is_dir() => Ok(()),
 		Ok(_) => Err(CoreError::Io(format!(
-			"the backup location {} isn't a folder. Choose a folder for backups",
-			folder.display()
+			"{} isn't a folder, so choose another one for backups",
+			shown_name(folder)
 		))),
-		Err(error) if error.kind() == ErrorKind::NotFound => Err(CoreError::Io(format!(
-			"the backup folder {} isn't available. Check that it's connected, or choose another folder",
-			folder.display()
-		))),
+		Err(error) if error.kind() == ErrorKind::NotFound => {
+			let name = shown_name(folder);
+			Err(CoreError::Io(match drive(folder) {
+				Some(drive) => format!(
+					"the backup folder, {name} on {drive}, isn't available. Connect its drive, or choose another folder"
+				),
+				None => format!(
+					"we can't find the backup folder, {name}. Choose where it is now, or choose another folder"
+				),
+			}))
+		}
 		Err(error) => Err(io_error("open the backup folder", folder)(error)),
 	}
 }
@@ -178,10 +191,10 @@ fn check_file_name(file_name: &str) -> Result<(), CoreError> {
 /// failure leaves nothing behind and is reported, so editing can carry on.
 pub fn write_backup(folder: &Path, file_name: &str, bytes: &[u8]) -> Result<PathBuf, CoreError> {
 	write_backup_with(folder, file_name, |partial| {
-		let mut file = File::create(partial).map_err(io_error("write", partial))?;
+		let mut file = File::create(partial).map_err(io_error("save", partial))?;
 		file.write_all(bytes)
 			.and_then(|()| file.sync_all())
-			.map_err(io_error("write", partial))
+			.map_err(io_error("save", partial))
 	})
 }
 
@@ -214,7 +227,7 @@ fn write_into(
 		.and_then(|()| {
 			File::open(&partial)
 				.and_then(|file| file.sync_all())
-				.map_err(io_error("flush", &partial))
+				.map_err(io_error("save", &partial))
 		})
 		.and_then(|()| {
 			fs::rename(&partial, &target).map_err(io_error("save the backup as", &target))
@@ -265,7 +278,7 @@ impl Marker {
 				file.write_all(self.text().as_bytes())
 					.and_then(|()| file.sync_all())
 			})
-			.map_err(io_error("write", &marker))
+			.map_err(io_error("save files in", folder))
 	}
 
 	fn replace(&self, folder: &Path) -> Result<(), CoreError> {
@@ -274,7 +287,7 @@ impl Marker {
 		drop(file);
 		let written = fs::write(&partial, self.text())
 			.and_then(|()| fs::rename(&partial, &marker))
-			.map_err(io_error("write", &marker));
+			.map_err(io_error("save files in", folder));
 		if written.is_err() {
 			let _ = fs::remove_file(&partial);
 		}
@@ -713,13 +726,15 @@ fn new_budget_folder(root: &Path, name: &str, budget_id: &str) -> Result<PathBuf
 				return Ok(folder);
 			}
 			Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-			Err(error) => return Err(io_error("create", &folder)(error)),
+			Err(error) => return Err(io_error("create the backup folder", &folder)(error)),
 		}
 	}
-	Err(io_error("create", &root.join(name))(std::io::Error::new(
-		ErrorKind::AlreadyExists,
-		"every folder name is taken",
-	)))
+	Err(io_error("create the backup folder", &root.join(name))(
+		std::io::Error::new(
+			ErrorKind::AlreadyExists,
+			format!("every name up to {name} 999 is already taken"),
+		),
+	))
 }
 
 /// The budget was renamed: its folder takes the new name (or the next free
@@ -913,12 +928,6 @@ pub struct BackupResult {
 
 impl BackupResult {
 	pub fn failed(at: DateTime<Utc>, problem: &CoreError) -> Self {
-		let problem = match problem {
-			CoreError::Storage(message) | CoreError::Io(message) | CoreError::Internal(message) => {
-				message.clone()
-			}
-			other => other.to_string(),
-		};
 		BackupResult {
 			at,
 			actual: None,
@@ -928,7 +937,7 @@ impl BackupResult {
 			renamed_from: None,
 			folder: None,
 			record: None,
-			problem: Some(problem),
+			problem: Some(problem.plain()),
 			note: None,
 		}
 	}
@@ -950,9 +959,7 @@ fn actual_zip(copy: &Path, name: &str, to: &Path) -> Result<(), CoreError> {
 		DocumentExport::Refused(report) => Err(CoreError::AuditFailed {
 			violations: report.violations.len(),
 		}),
-		DocumentExport::Mismatch { entity } => Err(CoreError::Invalid(format!(
-			"The export read back differently from the budget at {entity}, so nothing was written."
-		))),
+		DocumentExport::Mismatch { .. } => Err(CoreError::Invalid(EXPORT_MISMATCH.to_owned())),
 	}
 }
 
@@ -1010,7 +1017,7 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 			result.document_generation = Some(plan.generation.clone());
 			written.push(BackupKind::Document);
 		}
-		Err(error) => result.problem = Some(error.to_string()),
+		Err(error) => result.problem = Some(error.plain()),
 	}
 
 	let actual_name = backup_file_name(&plan.name, plan.day, BackupKind::Actual);
@@ -1022,7 +1029,7 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 			written.push(BackupKind::Actual);
 		}
 		Err(error) => {
-			result.problem.get_or_insert_with(|| error.to_string());
+			result.problem.get_or_insert_with(|| error.plain());
 		}
 	}
 
@@ -1736,10 +1743,23 @@ mod tests {
 		);
 		let gone = budget_folder(&home, "Cabin", "bbbbbbbb-2222", &volume(), true).unwrap_err();
 		assert!(
-			gone.to_string().contains("isn't available"),
+			gone.to_string().contains("we can't find the backup folder"),
 			"the old path is gone, so the shell has to follow its bookmark: {gone}"
 		);
 		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_missing_backup_folder_names_its_drive_only_when_it_has_one() {
+		let said = |path: &str| check_folder(Path::new(path)).unwrap_err().plain();
+		assert_eq!(
+			said("/Volumes/No Such Drive/Household Backups"),
+			"the backup folder, Household Backups on No Such Drive, isn't available. Connect its drive, or choose another folder"
+		);
+		assert_eq!(
+			said("/no-such-folder/Household Backups"),
+			"we can't find the backup folder, Household Backups. Choose where it is now, or choose another folder"
+		);
 	}
 
 	#[test]

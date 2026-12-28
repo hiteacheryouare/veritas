@@ -10,6 +10,6 @@ struct SnapshotWordsTests {
 	}
 
 	@Test func anOpenOrHourlyFailureIsTheLastSnapshot() {
-		#expect(SnapshotWords.banner(problem: "The disk is full.", fromImport: false) == "We couldn't take a snapshot of this budget. Check that this Mac has free space, and we'll try again after your next change.")
+		#expect(SnapshotWords.banner(problem: "The disk is full.", fromImport: false) == "We couldn't take a snapshot of this budget, and we'll try again after your next change. If this Mac's drive is full, free up some space.")
 	}
 }

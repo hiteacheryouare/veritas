@@ -515,7 +515,7 @@ impl<'a> Forecaster<'a> {
 	) -> Result<Comparison, CoreError> {
 		if scenarios.len() > MAX_COMPARED {
 			return Err(CoreError::Invalid(format!(
-				"compare up to {MAX_COMPARED} scenarios at a time"
+				"Compare up to {MAX_COMPARED} what-ifs at a time."
 			)));
 		}
 		Ok(Comparison {

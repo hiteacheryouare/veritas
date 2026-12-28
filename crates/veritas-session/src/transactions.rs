@@ -436,9 +436,9 @@ fn write_new(
 	let Transfers { transaction, legs } = transfers(added, data);
 	let id = match id {
 		Some(id) if data.transactions.contains_key(&id) => {
-			return Err(CoreError::Invalid(format!(
-				"A transaction with id {id} already exists."
-			)));
+			return Err(CoreError::Invalid(
+				"That transaction is already in this budget.".to_owned(),
+			));
 		}
 		Some(id) => id,
 		None => new_transaction_id(),

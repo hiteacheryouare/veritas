@@ -666,7 +666,11 @@ fn rates_read_as_basis_points() {
 		0
 	);
 	assert!(evaluate_rate("-1".to_owned(), NumberStyle::CommaDot).is_err());
-	assert!(evaluate_rate("lots".to_owned(), NumberStyle::CommaDot).is_err());
+	let unread = evaluate_rate("lots".to_owned(), NumberStyle::CommaDot).unwrap_err();
+	assert_eq!(
+		unread.to_string(),
+		"That isn't a rate. Enter a percent, such as 6.25."
+	);
 }
 
 fn terms(

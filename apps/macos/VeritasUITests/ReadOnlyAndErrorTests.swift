@@ -60,7 +60,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 	func testAStorageFailureOffersToTryAgain() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasStubImportError", "storage"])
 		app.startBudget(from: "importFromActual")
-		XCTAssertTrue(app.staticTexts["Couldn't import that budget"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["We couldn't import that budget"].waitForExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["Try Again"].exists)
 	}
 
@@ -68,7 +68,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 	func testABugOffersToCopyItsDetails() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasStubImportError", "internal"])
 		app.startBudget(from: "importFromActual")
-		XCTAssertTrue(app.staticTexts["We hit a bug"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["We ran into a bug"].waitForExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["Copy Details"].exists)
 	}
 }

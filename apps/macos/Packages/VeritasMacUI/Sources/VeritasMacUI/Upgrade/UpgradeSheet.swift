@@ -259,7 +259,7 @@ struct UpgradeSheet: View {
 		switch conversion {
 		case .report: "Net worth card"
 		case .goal: "Goal"
-		case .kind: "Debt or savings envelope"
+		case .kind: "Debt paydown or savings envelope"
 		case .bill: "Bill name"
 		}
 	}

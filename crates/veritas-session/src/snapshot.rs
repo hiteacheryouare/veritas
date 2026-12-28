@@ -8,7 +8,7 @@ use rusqlite::OpenFlags;
 use veritas_domain::CoreError;
 
 use crate::fsio::{
-	io_error, reserve_partial, storage_error, sweep_stale_partials, sync_dir, sync_file, utf8,
+	budget_error, reserve_partial, storage_error, sweep_stale_partials, sync_dir, utf8,
 };
 use crate::lock::WriterLock;
 use crate::retention::{RetentionPolicy, expired};
@@ -100,7 +100,7 @@ pub fn take_snapshot(
 	reason: SnapshotReason,
 	at: DateTime<Utc>,
 ) -> Result<Snapshot, CoreError> {
-	fs::create_dir_all(snapshots_dir).map_err(io_error("create", snapshots_dir))?;
+	fs::create_dir_all(snapshots_dir).map_err(budget_error("take a snapshot of"))?;
 	let source = veritas_store::open_database(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
 		.map_err(storage_error)?;
 
@@ -112,7 +112,11 @@ pub fn take_snapshot(
 		.execute("VACUUM INTO ?1", [utf8(&partial)?])
 		.map_err(storage_error)
 		.and_then(|_| source.close().map_err(|(_, error)| storage_error(error)))
-		.and_then(|()| sync_file(&partial))
+		.and_then(|()| {
+			fs::File::open(&partial)
+				.and_then(|file| file.sync_all())
+				.map_err(budget_error("take a snapshot of"))
+		})
 		.and_then(|()| publish(&partial, snapshots_dir, reason, at));
 	let _ = fs::remove_file(&partial);
 	let snapshot = written?;
@@ -143,7 +147,7 @@ fn publish(
 			Err(error) if error.kind() == ErrorKind::AlreadyExists => {
 				taken_at += TimeDelta::milliseconds(1);
 			}
-			Err(error) => return Err(io_error("save", &path)(error)),
+			Err(error) => return Err(budget_error("take a snapshot of")(error)),
 		}
 	}
 }
@@ -154,11 +158,11 @@ pub fn list_snapshots(snapshots_dir: &Path) -> Result<Vec<Snapshot>, CoreError> 
 	let entries = match fs::read_dir(snapshots_dir) {
 		Ok(entries) => entries,
 		Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-		Err(error) => return Err(io_error("read", snapshots_dir)(error)),
+		Err(error) => return Err(budget_error("read the snapshots of")(error)),
 	};
 	let mut snapshots = Vec::new();
 	for entry in entries {
-		let entry = entry.map_err(io_error("read", snapshots_dir))?;
+		let entry = entry.map_err(budget_error("read the snapshots of"))?;
 		if let Some(snapshot) = Snapshot::parse(entry.path()) {
 			snapshots.push(snapshot);
 		}
@@ -177,7 +181,7 @@ pub fn prune_snapshots(
 ) -> Result<Vec<Snapshot>, CoreError> {
 	let gone = expired(&list_snapshots(snapshots_dir)?, policy, now);
 	for snapshot in &gone {
-		remove_if_present(&snapshot.path)?;
+		remove_if_present(&snapshot.path, "delete an old snapshot of")?;
 	}
 	sweep_stale_partials(snapshots_dir, None);
 	Ok(gone)
@@ -219,10 +223,10 @@ pub fn restore_snapshot(
 	let copied = fs::File::open(snapshot)
 		.and_then(|mut source| std::io::copy(&mut source, &mut file))
 		.and_then(|_| file.sync_all())
-		.map_err(io_error("copy", snapshot))
-		.and_then(|()| remove_if_present(&sidecar(db, "-wal")))
-		.and_then(|()| remove_if_present(&sidecar(db, "-shm")))
-		.and_then(|()| fs::rename(&staged, db).map_err(io_error("replace", db)));
+		.map_err(budget_error("restore"))
+		.and_then(|()| remove_if_present(&sidecar(db, "-wal"), "restore"))
+		.and_then(|()| remove_if_present(&sidecar(db, "-shm"), "restore"))
+		.and_then(|()| fs::rename(&staged, db).map_err(budget_error("restore")));
 	drop(file);
 	if let Err(error) = copied {
 		let _ = fs::remove_file(&staged);
@@ -277,9 +281,9 @@ fn sidecar(db: &Path, suffix: &str) -> PathBuf {
 	PathBuf::from(name)
 }
 
-fn remove_if_present(path: &Path) -> Result<(), CoreError> {
+fn remove_if_present(path: &Path, action: &str) -> Result<(), CoreError> {
 	match fs::remove_file(path) {
-		Err(error) if error.kind() != ErrorKind::NotFound => Err(io_error("delete", path)(error)),
+		Err(error) if error.kind() != ErrorKind::NotFound => Err(budget_error(action)(error)),
 		_ => Ok(()),
 	}
 }

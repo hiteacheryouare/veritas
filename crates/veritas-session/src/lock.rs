@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use veritas_domain::{CoreError, ReadOnlyReason};
 
-use crate::fsio::io_error;
+use crate::fsio::budget_error;
 
 pub const LOCK_FILE: &str = "veritas.lock";
 
@@ -33,7 +33,7 @@ impl WriterLock {
 	/// Fails unless `file` lives in the directory this lock is for.
 	pub(crate) fn covers(&self, file: &Path) -> Result<(), CoreError> {
 		let parent = file.parent().unwrap_or(Path::new("."));
-		let parent = parent.canonicalize().map_err(io_error("open", parent))?;
+		let parent = parent.canonicalize().map_err(budget_error("open"))?;
 		if parent == self.dir {
 			Ok(())
 		} else {
@@ -64,9 +64,7 @@ impl Access {
 /// Takes the single-writer lock on a budget directory, or reports that
 /// another window or process already has it.
 pub fn acquire(budget_dir: &Path) -> Result<Access, CoreError> {
-	let dir = budget_dir
-		.canonicalize()
-		.map_err(io_error("open", budget_dir))?;
+	let dir = budget_dir.canonicalize().map_err(budget_error("open"))?;
 	let path = dir.join(LOCK_FILE);
 	let file = OpenOptions::new()
 		.read(true)
@@ -74,7 +72,7 @@ pub fn acquire(budget_dir: &Path) -> Result<Access, CoreError> {
 		.create(true)
 		.truncate(false)
 		.open(&path)
-		.map_err(io_error("open", &path))?;
+		.map_err(budget_error("open"))?;
 	match file.try_lock() {
 		Ok(()) => {
 			// The lock file's modified time is when a writer last opened the
@@ -83,6 +81,6 @@ pub fn acquire(budget_dir: &Path) -> Result<Access, CoreError> {
 			Ok(Access::Writer(WriterLock { file, dir }))
 		}
 		Err(TryLockError::WouldBlock) => Ok(Access::ReadOnly(ReadOnlyReason::OpenElsewhere)),
-		Err(TryLockError::Error(error)) => Err(io_error("lock", &path)(error)),
+		Err(TryLockError::Error(error)) => Err(budget_error("open")(error)),
 	}
 }

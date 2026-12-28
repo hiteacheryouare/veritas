@@ -363,7 +363,12 @@ fn a_missing_backup_folder_is_reported_and_nothing_is_created() {
 	let plan = session.start_backup(day("2026-12-14"), "Test Mac").unwrap();
 	let result = run_backup(plan);
 
-	assert!(result.problem.unwrap().contains("isn't available"));
+	assert!(
+		result
+			.problem
+			.unwrap()
+			.contains("we can't find the backup folder")
+	);
 	assert_eq!(result.document, None);
 	assert_eq!(result.actual, None);
 	assert!(!gone.exists());

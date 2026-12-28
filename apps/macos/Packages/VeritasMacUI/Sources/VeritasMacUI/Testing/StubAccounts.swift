@@ -629,7 +629,7 @@ final class StubAccounts: @unchecked Sendable {
 	func setKind(_ category: String, _ kind: CategoryKind) throws {
 		try lock.withLock {
 			if kinds[category] == .income, kind != .income {
-				throw FfiError.Invalid(message: "This is an income category in Actual, so it stays income. Pick an expense category instead.")
+				throw FfiError.Invalid(message: "This is an income envelope, so it stays income. Pick a spending envelope instead.")
 			}
 			kinds[category] = kind
 		}

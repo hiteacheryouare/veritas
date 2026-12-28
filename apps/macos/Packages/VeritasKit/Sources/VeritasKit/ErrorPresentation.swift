@@ -122,26 +122,26 @@ public enum ErrorPresentation: Hashable, Sendable {
 	private static func storage(during operation: Operation) -> ErrorAlert {
 		switch operation {
 		case .change:
-			ErrorAlert(title: "Couldn't save that change", offersRetry: true)
+			ErrorAlert(title: "We couldn't save that change", offersRetry: true)
 		case .read:
 			ErrorAlert(title: LoadWords.partTitle, message: LoadWords.partMessage, offersRetry: true)
 		case .open:
-			ErrorAlert(title: "Couldn't open this budget", offersRetry: true)
+			ErrorAlert(title: "We couldn't open this budget", offersRetry: true)
 		case .creating:
-			ErrorAlert(title: "Couldn't create the budget", offersRetry: true)
+			ErrorAlert(title: "We couldn't create the budget", offersRetry: true)
 		case .importing:
-			ErrorAlert(title: "Couldn't import that budget", offersRetry: true)
+			ErrorAlert(title: "We couldn't import that budget", offersRetry: true)
 		case .export:
-			ErrorAlert(title: "Couldn't export this budget", offersRetry: true)
+			ErrorAlert(title: "We couldn't export this budget", offersRetry: true)
 		}
 	}
 
 	private static func bug(details: String, saved: Bool?) -> ErrorAlert {
-		let message = switch saved {
-		case true?: "It happened while we were reading figures, so every change you made before it is in the budget. Copy the details to include them in a bug report."
-		case false?: "The change you just made wasn't saved, and nothing else changed. Copy the details to include them in a bug report."
-		case nil: "Copy the details to include them in a bug report."
+		let (title, message) = switch saved {
+		case true?: ("We couldn't show these figures", "A bug stopped us while we were reading them. Every change you made before it is saved.")
+		case false?: ("We couldn't make that change", "A bug stopped it before it was saved, so nothing in the budget changed.")
+		case nil: ("We ran into a bug", "We can't tell whether your last change was saved, so check it before you carry on.")
 		}
-		return ErrorAlert(title: "We hit a bug", message: message, details: details)
+		return ErrorAlert(title: title, message: "\(message) Copy the details to include them in a bug report.", details: details)
 	}
 }

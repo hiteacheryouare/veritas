@@ -601,7 +601,7 @@ pub enum AuditCheck {
 	ValueNeedsReview,
 	/// v63, VAL-11.6: a value on an account that can't be valued.
 	ValuationNotApplied,
-	/// v63, VAL-11.3: "Set the account type first."
+	/// v63, VAL-11.3: "Value on an account with no type."
 	ValuationNeedsAccountType,
 	/// v63, VAL-11.9: a value recovered from its row.
 	ValueUpdateRecovered,

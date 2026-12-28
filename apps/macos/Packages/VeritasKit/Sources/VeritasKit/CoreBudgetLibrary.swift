@@ -67,7 +67,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		do {
 			try grants.grant(document.deletingLastPathComponent(), bookmark: try files.bookmark(for: folder))
 		} catch {
-			throw DocumentError.io("Veritas can't keep track of \(folder.lastPathComponent). \(error.localizedDescription)")
+			throw DocumentError.io("We couldn't keep access to \(folder.lastPathComponent). \(error.localizedDescription) Choose it again to try once more.")
 		}
 	}
 
@@ -95,7 +95,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch let error as DocumentError {
 			throw error
 		} catch {
-			throw DocumentError.io("Couldn't rename \(DocumentNames.name(of: here)). \(DocumentSaver.problem(error))")
+			throw DocumentError.io("\(DocumentWords.renameNotWritten(DocumentNames.name(of: here))) If its drive is full, free up some space and try again.")
 		}
 	}
 
@@ -119,7 +119,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		do {
 			try files.copyForReading(url, to: copy)
 		} catch {
-			throw downloading ? DocumentError.refused(DocumentWords.notDownloaded(name)) : DocumentError.io("Can't read \(url.lastPathComponent). \(error.localizedDescription)")
+			throw downloading ? DocumentError.refused(DocumentWords.notDownloaded(name)) : DocumentError.io("We couldn't read \(url.lastPathComponent). \(error.localizedDescription)")
 		}
 		let header: DocumentHeader
 		switch try files.uncoordinatedHeader(at: copy) {
@@ -389,7 +389,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		do {
 			return try files.bookmark(for: url)
 		} catch {
-			throw DocumentError.io("Veritas can't keep track of \(url.lastPathComponent). \(error.localizedDescription)")
+			throw DocumentError.io("We couldn't keep access to \(url.lastPathComponent). \(error.localizedDescription) Choose it again to try once more.")
 		}
 	}
 
@@ -552,7 +552,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch {
 			await session.close()
 			workingCopies.remove(id: id)
-			throw DocumentError.io("Veritas couldn't save \(DocumentNames.name(of: document)). \(DocumentSaver.problem(error))")
+			throw DocumentError.io(DocumentWords.saveFailed(DocumentNames.name(of: document), problem: DocumentSaver.problem(error)))
 		}
 		await session.close()
 		workingCopies.remove(id: id)
@@ -598,7 +598,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		do {
 			try files.trash(document)
 		} catch {
-			throw DocumentError.io("Can't move \(document.lastPathComponent) to the Trash. \(error.localizedDescription)")
+			throw DocumentError.io("We couldn't move \(document.lastPathComponent) to the Trash. \(error.localizedDescription)")
 		}
 		Self.following.withLock {
 			let ids = Set(bound.map(\.id))
@@ -961,7 +961,7 @@ private struct Staging {
 		do {
 			try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
 		} catch {
-			throw DocumentError.io("Can't prepare \(url.path(percentEncoded: false)). Check the disk has space.")
+			throw DocumentError.io(DocumentWords.copyNotReady)
 		}
 	}
 

@@ -362,7 +362,7 @@ struct WorkspaceWindow: View {
 			model.reviewAppCsv(try Data(contentsOf: file), named: file.lastPathComponent)
 		} catch {
 			model.appCsvPickerCancelled()
-			model.alert = ErrorAlert(title: "Can't read \(file.lastPathComponent)", message: "Check that you can open the file, then try again.")
+			model.alert = ErrorAlert(title: DocumentWords.cannotRead(file.lastPathComponent), message: DocumentWords.cannotReadAdvice)
 		}
 	}
 
@@ -372,7 +372,7 @@ struct WorkspaceWindow: View {
 		do {
 			model.reviewTransactionFile(try Data(contentsOf: file), named: file.lastPathComponent)
 		} catch {
-			model.alert = ErrorAlert(title: "Can't read \(file.lastPathComponent)", message: "Check that you can open the file, then try again.")
+			model.alert = ErrorAlert(title: DocumentWords.cannotRead(file.lastPathComponent), message: DocumentWords.cannotReadAdvice)
 		}
 	}
 
