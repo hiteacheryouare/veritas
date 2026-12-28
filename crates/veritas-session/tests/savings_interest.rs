@@ -452,6 +452,27 @@ fn a_changed_interest_day_leaves_what_waits_and_undoes_in_one_step() {
 	);
 }
 
+/// The daily run's records outlive the undo of an earlier start (INT-6.9).
+#[test]
+fn an_earlier_start_undone_and_set_again_never_waits() {
+	let mut book = bank(Posting::Auto);
+	let earlier = SavingsSettings {
+		last_arrived: Some(day("2026-11-10")),
+		..settings(Posting::Auto)
+	};
+	save(&mut book, &earlier).unwrap();
+	assert_eq!(run(&mut book, "2027-01-05"), 1);
+	let booked = interest_rows(&book);
+	assert_eq!(booked[0].0, "2026-12-10");
+	book.undo();
+	assert_eq!(waiting(&book).len(), 1, "only the interest is undone");
+	book.undo();
+	assert_eq!(waiting(&book), [], "nothing before January 1 is owed");
+	save(&mut book, &earlier).unwrap();
+	assert_eq!(run(&mut book, "2027-01-05"), 1);
+	assert_eq!(interest_rows(&book), booked);
+}
+
 #[test]
 fn off_keeps_every_row_and_on_again_leaves_the_gap() {
 	let mut book = bank(Posting::Auto);
@@ -559,6 +580,37 @@ fn a_row_typed_by_hand_can_be_marked() {
 	assert!(mark(&mut book, "odd").is_err());
 	let old = &book.data().interest_periods[&(savings(), day("2026-11-30"))];
 	assert_eq!(old.start, day("2026-11-01"));
+}
+
+/// INT-5.7: a record from before tracking began never moves its start back.
+#[test]
+fn a_new_frequency_offers_nothing_from_before_tracking() {
+	let mut book = bank(Posting::Ask);
+	book.act(|_, _, _| {
+		let old = row("old", "savings", "2026-11-30", 900);
+		Ok(vec![Row::Transaction(old)])
+	})
+	.unwrap();
+	book.act(|data, today, _| interest::mark(data, &TransactionId::new("old"), today))
+		.unwrap();
+	let quarterly = SavingsSettings {
+		last_arrived: None,
+		paid_every: PaidEvery::Quarter,
+		..settings(Posting::Ask)
+	};
+	save(&mut book, &quarterly).unwrap();
+	book.today = day("2027-04-01");
+	let days: Vec<_> = entries(&book)
+		.iter()
+		.map(|entry| (entry.start, entry.end))
+		.collect();
+	assert_eq!(
+		days,
+		[
+			(day("2026-11-01"), day("2026-11-30")),
+			(day("2027-01-01"), day("2027-03-31")),
+		]
+	);
 }
 
 #[test]

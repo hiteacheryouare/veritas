@@ -30,7 +30,7 @@ pub fn checked_terms(terms: &LoanTerms) -> Result<LoanTerms, CoreError> {
 		.is_some_and(|rate| !(0..=MAX_RATE_E8).contains(&rate))
 	{
 		return Err(CoreError::Invalid(
-			"The interest rate is a percentage from 0 to 100.".to_owned(),
+			"Enter a rate from 0% to 100%.".to_owned(),
 		));
 	}
 	if let Some(payment) = terms.payment {
@@ -705,7 +705,7 @@ fn written(
 		);
 		// A tracked loan's next payment asks for what this one leaves.
 		let instead = if data.tracked_interest(&draft.loan).is_some() {
-			""
+			" Lower the interest to fit, and the rest carries over to the next payment."
 		} else {
 			" Record unpaid interest as an adjustment on the loan instead."
 		};

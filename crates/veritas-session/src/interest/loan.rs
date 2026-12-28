@@ -9,7 +9,7 @@ use veritas_domain::{
 use veritas_rules::{LinkedRows, LoanBill, LoanFacts};
 
 use super::spans::{Removed, let_go, without_interest};
-use super::{invalid, put_rate, put_settings, put_span, remove_rate, remove_span, words};
+use super::{invalid, put_rate, put_settings, put_span, remove_rate, remove_span, stranded, words};
 use crate::accounts::live_account;
 use crate::loans::checked_terms;
 
@@ -494,6 +494,7 @@ fn payments_stop(
 			without_interest(&current.facts, |on| old.covers(on) && on < from);
 		change.rows.extend(change.removed.rows.clone());
 	}
+	change.rows.extend(stranded(current.data, current.account));
 	change.rows.push(put_span(span));
 	Ok(())
 }

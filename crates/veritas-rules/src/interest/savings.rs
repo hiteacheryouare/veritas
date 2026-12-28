@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use veritas_domain::{
 	AccountInterest, BudgetData, Built, CategoryId, CivilDate, CoreError, DaysInYear, InterestKind,
-	InterestPeriod, Money, PaidEvery, Posting, RateHistory, SavingsCompounding, Transaction,
-	day_after, interest_day_from,
+	InterestPeriod, Money, PaidEvery, PeriodStatus, Posting, RateHistory, SavingsCompounding,
+	Transaction, day_after, interest_day_from,
 };
 
 use super::periods::{Stretch, Tile, tile};
@@ -49,7 +49,13 @@ impl<'a> SavingsInterest<'a> {
 			day: settings.interest_day,
 			periods_from: settings.periods_from,
 			rates: RateHistory::of(budget, &settings.account, compounding.a_year(*paid_every))?,
-			periods: budget.periods_of(&settings.account).cloned().collect(),
+			periods: budget
+				.periods_of(&settings.account)
+				.filter(|period| {
+					period.status != PeriodStatus::Held || period.end >= settings.accrue_from
+				})
+				.cloned()
+				.collect(),
 			balances: balances(&rows)?,
 			rows,
 		}))

@@ -113,6 +113,25 @@ fn without_held(data: &BudgetData, account: &AccountId) -> Vec<Row> {
 		.collect()
 }
 
+/// Records of days a loan's stretches no longer cover, or from before savings
+/// interest starts, which undoing the change leaves behind. The next change
+/// starts without them, so its days don't wait.
+fn stranded(data: &BudgetData, account: &AccountId) -> Vec<Row> {
+	let savings_from = data
+		.account_interest
+		.get(account)
+		.filter(|settings| !settings.is_loan())
+		.map(|settings| settings.accrue_from);
+	let owed = |end: CivilDate| match savings_from {
+		Some(from) => end >= from,
+		None => data.spans_of(account).any(|span| span.covers(end)),
+	};
+	data.periods_of(account)
+		.filter(|period| period.status == PeriodStatus::Held && !owed(period.end))
+		.map(remove_period)
+		.collect()
+}
+
 /// Turns interest off. Rates, settings and every booked row stay (INT-6.10).
 fn off(data: &BudgetData, settings: &AccountInterest) -> Vec<Row> {
 	let mut rows = vec![put_settings(AccountInterest {

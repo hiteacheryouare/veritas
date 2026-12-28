@@ -257,7 +257,7 @@ impl Wait {
 				"More than one transaction in the loan's account could be this payment, so use Mark Paid to choose which one it is."
 			}
 			Self::LaterPayment(_) => {
-				"A later payment already has interest, so use Mark Paid to fill in the interest on this one."
+				"A later payment on this loan already has interest that may cover the same days, so use Mark Paid to fill in the interest on this one."
 			}
 		}
 	}

@@ -7,7 +7,8 @@ use veritas_domain::{
 
 use super::rates::pinned;
 use super::{
-	RateEntry, hold_waiting, invalid, off, put_period, put_settings, set_rate, without_held, words,
+	RateEntry, hold_waiting, invalid, off, put_period, put_settings, set_rate, stranded,
+	without_held, words,
 };
 use crate::accounts::live_account;
 
@@ -365,7 +366,8 @@ fn changed(
 		kind,
 		..settings.clone()
 	};
-	let answered = data.periods_of(account).next().is_some();
+	let mut rows = stranded(data, account);
+	let answered = data.periods_of(account).count() > rows.len();
 	let last_arrived = last_arrived
 		.filter(|date| day_after(*date).is_ok_and(|from| from != settings.periods_from));
 	if let Some(date) = last_arrived {
@@ -375,8 +377,8 @@ fn changed(
 			after.periods_from = after.accrue_from;
 		}
 	}
-	let retiled = answered && last_arrived.is_some() || paid_every != every;
-	let mut rows = Vec::new();
+	let restarted = !answered && last_arrived.is_some();
+	let retiled = !restarted && (last_arrived.is_some() || paid_every != every);
 	if retiled || (asked == Posting::Ask && posting == Posting::Auto) {
 		let held = hold_waiting(data, account, today)?;
 		if retiled {
@@ -386,7 +388,7 @@ fn changed(
 				.map(|period| period.end)
 				.max();
 			if let Some(last) = last {
-				after.periods_from = day_after(last)?;
+				after.periods_from = day_after(last)?.max(settings.periods_from);
 			}
 		}
 		rows.extend(held.into_iter().map(put_period));

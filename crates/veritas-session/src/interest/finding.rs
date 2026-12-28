@@ -284,7 +284,7 @@ fn known<'a>(
 		return Err(invalid(words::LATER_BALANCE));
 	}
 	if reading.interest.is_some_and(Money::is_negative) {
-		return Err(invalid(words::NOT_ABOVE_ZERO));
+		return Err(invalid(words::PAID_BELOW_ZERO));
 	}
 	Ok((settings, Look { balance, on }))
 }

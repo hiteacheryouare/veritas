@@ -630,6 +630,33 @@ fn a_past_stretch_can_be_added_changed_and_deleted() {
 	assert!(set_span(&mut book, first, None).is_err());
 }
 
+/// Undoing added interest leaves it waiting, but not for a stretch that is
+/// undone with it and set again later.
+#[test]
+fn a_stretch_undone_and_set_again_never_waits() {
+	for from_details in [true, false] {
+		let mut book = owing("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.last_payment = Some(day("2026-12-31"));
+		});
+		let set = |book: &mut Book| {
+			if from_details {
+				save(book, |details| details.paying = not_since("2027-01-01"));
+			} else {
+				set_span(book, None, Some(stretch("2027-01-01", None))).unwrap();
+			}
+		};
+		set(&mut book);
+		assert_eq!(run(&mut book, "2027-04-01"), 3);
+		book.undo();
+		assert_eq!(run(&mut book, "2027-04-01"), 0, "undone interest waits");
+		book.undo();
+		set(&mut book);
+		assert_eq!(run(&mut book, "2027-04-01"), 3);
+	}
+}
+
 /// Payments with no interest part leave the balance low once nothing adds
 /// interest for their days, so a shorter stretch names them.
 #[test]

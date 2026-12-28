@@ -5,7 +5,7 @@ use veritas_domain::{
 use veritas_rules::{InterestBook, LinkedRows, LoanFacts, Overlap};
 
 use super::loan::check_loan;
-use super::{invalid, put_span, remove_period, remove_span, settings_of, words};
+use super::{invalid, put_span, remove_period, remove_span, settings_of, stranded, words};
 use crate::transactions::children;
 
 /// Interest rows a change takes out of a loan.
@@ -141,6 +141,7 @@ pub fn set_span(
 		asked_paying: old.is_some_and(|old| old.from == new.from && old.asked_paying),
 	};
 	if old != Some(&span) {
+		change.rows.extend(stranded(data, account));
 		change.rows.push(put_span(span));
 	}
 	if let Some(until) = new.until {
