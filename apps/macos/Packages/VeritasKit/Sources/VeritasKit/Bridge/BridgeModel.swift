@@ -279,6 +279,11 @@ public final class BridgeModel {
 			await becameReadOnly()
 			return
 		}
+		// One pass at a time: turning read-only waits for the one in flight and knows of no other.
+		if let inFlightIngest {
+			_ = await inFlightIngest.result
+			return
+		}
 		guard isActive, let inbox, let refused, hasWaitingFiles(in: inbox) else { return }
 		let ingest = Task { [session] in
 			try await session.ingestBridgeInbox(inbox: inbox, refused: refused)

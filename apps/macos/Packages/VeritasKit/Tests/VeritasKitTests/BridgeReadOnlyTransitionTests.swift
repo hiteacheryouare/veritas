@@ -20,6 +20,7 @@ final class CoreLikeHeldSession: BudgetSession, @unchecked Sendable {
 	@Guarded var writing = false
 	@Guarded var written = 0
 	@Guarded var ingesting = false
+	@Guarded var ingestsOverlapped = false
 	@Guarded var ingested = 0
 	@Guarded var ingestFailure: (any Error)?
 
@@ -45,6 +46,7 @@ final class CoreLikeHeldSession: BudgetSession, @unchecked Sendable {
 
 	func ingestBridgeInbox(inbox: URL, refused: URL) async throws -> BridgeIngest {
 		if let ingestFailure { throw ingestFailure }
+		if ingesting { ingestsOverlapped = true }
 		ingesting = true
 		defer { ingesting = false }
 		await ingestGate.pass()
@@ -136,6 +138,33 @@ struct BridgeReadOnlyTransitionTests {
 		#expect(session.ingested == 1, "the ingest in flight finished")
 		#expect(presenceIsFree(folder))
 		#expect(!model.isEngaged)
+	}
+
+	@Test func aSecondInboxPassWaitsForTheOneInFlight() async throws {
+		var writable = true
+		let model = model(isWritable: { writable })
+		defer { model.stop(); cleanUp() }
+		await model.start()
+		await model.turnOn()
+		let folder = try #require(model.folder)
+		try Data("{}".utf8).write(to: folder.appending(path: "inbox/one.json"))
+
+		session.holdIngest = true
+		let first = Task { await model.takeInInbox() }
+		await settle { session.ingesting }
+		try #require(session.ingesting)
+		let second = Task { await model.takeInInbox() }
+		try? await Task.sleep(for: .milliseconds(50))
+		writable = false
+		let stopping = Task { await model.becameReadOnly() }
+		try? await Task.sleep(for: .milliseconds(50))
+		session.holdIngest = false
+		await stopping.value
+		await first.value
+		await second.value
+
+		#expect(!session.ingestsOverlapped && session.ingested == 1)
+		#expect(presenceIsFree(folder) && !model.isEngaged)
 	}
 
 	@Test func writableAgainBeforeTheWriteInFlightEndsRestartsSharing() async throws {

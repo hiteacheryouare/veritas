@@ -69,6 +69,7 @@ struct BridgeFlipStormTests {
 		window.flip(to: finalWritable)
 		log.append("final:\(finalWritable ? "W" : "RO")")
 		let trace = log.joined(separator: " ")
+		defer { #expect(!session.ingestsOverlapped, "seed \(seed): two inbox passes at once: \(trace)") }
 
 		if finalWritable {
 			await eventually { model.isEngaged && model.problem == nil && exists(folder.appending(path: "ai-view.sqlite")) }
