@@ -134,7 +134,7 @@ struct CardMoneySheet: View {
 		} else {
 			CardSourceRows(
 				source: model.source, kinds: CardMoneySource.Kind.forAnExistingCard, envelopes: model.envelopes, incomeEnvelopes: model.incomeEnvelopes,
-				accounts: model.payingAccounts, asksBudget: model.asksBudgetSource, cardEnvelope: model.cardEnvelopeName, identifier: "cardMoney", suggestIncome: model.suggestIncome
+				accounts: model.payingAccounts, asksBudget: model.asksBudgetSource, cardEnvelope: model.cardEnvelopeName, feeRefusal: model.feeRefusal, identifier: "cardMoney", suggestIncome: model.suggestIncome
 			)
 		}
 		Divider()
@@ -173,7 +173,7 @@ struct CardMoneySheet: View {
 
 	@ViewBuilder private var summary: some View {
 		if let problem = model.refusal {
-			if model.amountRefusal == nil, model.amount.problem == nil, model.source.fee.problem == nil {
+			if model.amountRefusal == nil, model.feeRefusal == nil, model.amount.problem == nil, model.source.fee.problem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardMoney.problem")
 			}

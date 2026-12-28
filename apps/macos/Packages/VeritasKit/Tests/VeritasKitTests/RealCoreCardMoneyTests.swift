@@ -377,7 +377,8 @@ struct RealCoreCardMoneyTests {
 
 	@Test func savingWithNoAmountSaysOneIsNeeded() async throws {
 		try await with { budget in
-			let model = await dialog(.spend, try await gift(500, in: budget), in: budget)
+			let card = try await gift(500, in: budget)
+			let model = await dialog(.spend, card, in: budget)
 			let steps = steps(budget)
 			#expect(await !model.save())
 			#expect(model.problem == WalletFormWords.amountNeeded && self.steps(budget) == steps)
@@ -387,6 +388,18 @@ struct RealCoreCardMoneyTests {
 			model.amount.type("-4")
 			await model.refreshPreview()
 			#expect(model.sentence?.refusal == WalletFormWords.amountNeeded && model.amountRefusal != nil, "it's said under the amount")
+
+			let load = await dialog(.load, card, in: budget)
+			load.amount.type("25")
+			load.source.kind = .bought
+			load.source.paidFromID = AllFeatures.checking
+			load.source.fee.type("-4")
+			load.source.feeEnvelopeID = AllFeatures.diningOut
+			load.source.chosenBudget = BudgetPlace(categoryId: nil)
+			await load.refreshPreview()
+			#expect(load.feeRefusal == WalletFormWords.amountNeeded && load.amountRefusal == nil, "a refused fee isn't blamed on the amount")
+			#expect(await !load.save())
+			#expect(load.feeRefusal != nil && load.amountRefusal == nil)
 		}
 	}
 

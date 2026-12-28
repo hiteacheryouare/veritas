@@ -99,6 +99,7 @@ struct CardSourceRows: View {
 	let accounts: [AccountDetail]
 	let asksBudget: Bool
 	let cardEnvelope: String
+	var feeRefusal: String?
 	let identifier: String
 	let suggestIncome: () -> Void
 
@@ -133,7 +134,7 @@ struct CardSourceRows: View {
 			Divider()
 			PayingAccountRow(accounts: accounts, selection: $source.paidFromID, identifier: "\(identifier).paidFrom")
 			Divider()
-			AmountRow(WalletFormWords.fee, field: source.fee, identifier: "\(identifier).fee")
+			AmountRow(WalletFormWords.fee, field: source.fee, refusal: feeRefusal, identifier: "\(identifier).fee")
 			if source.hasFee {
 				Divider()
 				EnvelopeRowPicker(WalletFormWords.feeEnvelope, groups: envelopes, selection: $source.feeEnvelopeID, identifier: "\(identifier).feeEnvelope")

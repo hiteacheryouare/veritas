@@ -174,7 +174,15 @@ public final class CardMoneyModel: Identifiable {
 
 	/// Why it can't be saved. `amountRefusal` when that's the amount, which says so under its own field.
 	public var refusal: String? { problem ?? sentence?.refusal }
-	public var amountRefusal: String? { refusal == WalletFormWords.amountNeeded ? refusal : nil }
+	public var amountRefusal: String? { refusal == WalletFormWords.amountNeeded && !refusesFee ? refusal : nil }
+	public var feeRefusal: String? { refusal == WalletFormWords.amountNeeded && refusesFee ? refusal : nil }
+	/// The core says the same thing of an amount and of a fee.
+	private var refusesFee = false
+
+	private static func hasRefusedFee(_ command: WalletCommand) -> Bool {
+		guard case .addMoney(_, _, let load) = command, case .bought(_, let fee?, _) = load.source else { return false }
+		return load.amount > 0 && fee.amount <= 0
+	}
 
 	/// Asks the core once the typing stops. A newer question always wins, however late the older answer is.
 	public func refreshPreview() async {
@@ -220,6 +228,7 @@ public final class CardMoneyModel: Identifiable {
 		switch planned {
 		case .success(let preview): answer(CardSentence(text: text(for: command, preview), warning: warning(preview)), for: key)
 		case .failure(let error):
+			refusesFee = Self.hasRefusedFee(command)
 			if case .inline(let message) = ErrorPresentation(error) { answer(CardSentence(refusal: message), for: key) } else { answer(nil, for: key) }
 		case nil: return
 		}
@@ -339,9 +348,11 @@ public final class CardMoneyModel: Identifiable {
 			return false
 		}
 		guard let command = asked else {
+			refusesFee = false
 			problem = amount.problem ?? source.fee.problem ?? (action == .updateBalance ? nil : WalletFormWords.amountNeeded)
 			return false
 		}
+		refusesFee = Self.hasRefusedFee(command)
 		isSaved = await workspace.perform(.wallet(command: command, today: WorkspaceModel.today()), inline: { problem = $0 })
 		return isSaved
 	}
