@@ -179,10 +179,13 @@ Every field that takes a rate.
 | Row line, a rate change inside the period | {rate}% APY to {date}, then {rate}% APY |
 | Row amount | about {amount} |
 | Row buttons | Skip, Edit…, Add |
-| Row ⋯ menu | Always Add It |
-| Row ⋯ menu, on Accounts | Always Add It, Show Account |
+| Row ⋯ menu | Always Add It, Change Rate… |
+| Row ⋯ menu, on Accounts | Always Add It, Change Rate…, Show Account |
 | Several months, section header | Add All {n} |
-| More than 4 months, `ghost` under the third row, {n} the months not shown (2 or more) | Show {n} More Months |
+| More than 4 months, the row for the months not shown, title | {n} more months of interest, or 1 more month of interest |
+| Its amount, in the row's figure column, their total | about {amount} |
+| Its line, only when a rate among them isn't on a row shown; {rate} is 4.40% APY, or 7.25% on a loan | At {rate}, or At {rate} and {rate}, or for three or more, At rates between {lowest} and {highest} |
+| Its button | Show Them, or Show It |
 | Part of a period, title | {Month}'s interest, from {date} |
 | Part of a period, line | There's no rate for {start} to {end}. |
 | Reconciled past the date, line | You've reconciled past {date}, so this may already be in your balance. |
@@ -191,6 +194,9 @@ Every field that takes a rate.
 | Its buttons | No, Add {amount}, Yes, That's It |
 | A booked figure that would now be different, title | {Month}'s interest now comes to {amount} |
 | Its buttons | Keep {amount}, Use {amount} |
+| Many of those, the row for the ones not shown, title | {n} more months of interest now come to different amounts, or 1 more month of interest now comes to a different amount |
+| Its line, when the core gives how much they change by in all; nothing when that is 0 | About {amount} more in all, or About {amount} less in all |
+| Its button | Show Them, or Show It |
 | Context menu on a typed row in a savings account | Mark as Interest |
 
 ## Editing a figure
@@ -497,7 +503,12 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | The rate button | Interest rate, {rate} percent APY |
 | A waiting row | {Month}'s interest, about {amount}, {rate} percent APY, {start} to {end} |
 | A later waiting month, added | after {month}'s |
-| A waiting row's actions | Add, Skip, Edit, Always Add It |
+| A waiting row's actions | Add, Skip, Edit, Always Add It, Change Rate |
+| The row for waiting months not shown | {n} more months of interest, about {amount}, or 1 more month of interest, about {amount} |
+| The same, when its line shows rates, added | at {rate} percent APY, or at {rate} percent APY and {rate} percent APY, or at rates between {lowest} percent APY and {highest} percent APY; a loan's say percent alone |
+| Its button | Show Them, or Show It, as on screen |
+| The row for changed months not shown | {n} more months of interest now come to different amounts, or 1 more month of interest now comes to a different amount |
+| The same, with its line, added | about {amount} more in all, or about {amount} less in all |
 | Loan lead | Balance owed, {amount} |
 | Overpaid loan lead | Overpaid, {amount} |
 | Loan second figure | Including interest, about {amount}, estimate |

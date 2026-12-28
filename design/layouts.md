@@ -1615,17 +1615,20 @@ One small takeover each. The face asks only what a person knows without a statem
 
 - **Compounding is asked only when the unit is Interest rate.** The row opens under Rate, every day by default, and the caption shows the APY it makes. With APY there is no question.
 - **"Last arrived on" answers two questions:** the day interest arrives, and where we start. A month's last day means the last day of every month.
-- **A loan has one dialog.** This is today's Loan details with more in it, not a second sheet. New Account shows the same rate row for savings accounts and loans, and it can stay empty.
+- **A loan has one dialog.** This is today's Loan details with more in it, not a second sheet. New Account shows the same rate row for savings accounts and loans, and it can stay empty. A savings account that starts with a rate asks before it adds anything.
 - **"Is interest still building?"** is the whole question about a loan that charges nothing for now, so nobody needs to know the word "subsidized". Its caption counts accrued or unpaid interest on a statement as yes, so a paused loan that is still building interest isn't answered No. No is a 0% rate from the day payments stopped, kept in the loan's rates like any other. It is wording over the rate history, not a new setting.
 - **"Interest starts again"** follows No: a date, or "Not sure yet", which it starts on. A date puts the typed rate back from that day. Not sure yet sets Check the rate to every 6 months, unless it's already more often, so a 0% stretch isn't forgotten (INT-4.10).
 - **"Pause its bill"** is a switch, on, under Not right now, with the bill's amount and day in its caption. Choosing Yes later shows "Resume its bill" the same way. Neither shows for a loan without a bill.
 - **A new monthly loan** with no payment in its register shows "Last payment: None yet" and, under it, "First payment due". Once a payment is there the row is gone.
+- **Loan details asks for the rate once.** With a rate set there is no rate field, as on the savings sheet: the rate has its popover, which asks from when. The field comes back when the answer stops interest or starts it again, because that sets a rate too.
+- **"Balance includes unpaid interest"** is a switch on the face of Loan details, off to start and always there (INT-4.1g). What saving would add is said under the card, as one entry or as the first and last with their total, and it goes when the switch is on. On a loan with no payment yet, the switch also takes "Unpaid interest so far" away, since that is already in the balance.
 - **"Check the rate"** is one pop-up: every month, 3 months, 6 months, once a year, or "Never, it's fixed".
 - Opened again, the savings sheet has "Keep track of interest" as a switch at the top and no rate field: the rate has its popover. Off dims the rest. The page then says "Interest is off" under the rate.
 
 ### Interest day
 
-- **The row** is the same everywhere: what it is, a line with the rate and the days, the amount, Skip, Edit…, Add, ⋯ (Always Add It, Show Account). All three are `ghost`, as in Bills' Needs you. There is no `primary`.
+- **The row** is the same everywhere: what it is, a line with the rate and the days, the amount, Skip, Edit…, Add, ⋯ (Always Add It, Change Rate…, Show Account). All three are `ghost`, as in Bills' Needs you. There is no `primary`.
+- **Change Rate…** opens the rate's own popover from the row, because the row is where someone sees that a rate is out of date. A row that spans a change names both rates: "4.40% APY to Jan 14, then 4.15% APY". Add All gives no warning, since every row already names its rate.
 - **Edit… is for someone who knows the real figure** (Ryan, 2026-12-27). It opens Bills' Mark Paid popover (`BillPayPopover`, 320 wide here), anchored to the button: the date it was received, the amount with ours selected, Cancel and Add. Return adds it. The row stays as it is underneath, so nothing moves.
 - **The amount isn't a button.** Clicking it did the same thing with nothing to show for it, so Edit… is the one way.
 - **A figure they enter is theirs.** It has no "about", and the register never says "Estimate" beside it, even when it equals ours. It stays uncleared until the account is reconciled or the bank's line arrives. Changing an added row's amount or date in the register does the same (INT-3.6).
@@ -1645,7 +1648,7 @@ One small takeover each. The face asks only what a person knows without a statem
 
 **Reconciling:** while interest waits, the strip asks about it before it shows the statement balance: the same row, with Cancel in place of ⋯. Oldest first, one at a time, then the strip becomes today's. Needs you hides while the strip is asking.
 
-**Closing, or moving on or off budget:** the row is at the top of the dialog and the rest is dimmed until it's answered. Closing then offers the bank's final interest as a field. A savings account moving on budget picks where its interest goes, and the caption under that choice gives how many past interest entries go there with it and their total, because they become income in their own months and raise To Budget. A loan with added interest can't move, and the dialog says why.
+**Closing, or moving on or off budget:** the row is at the top of the dialog. Closing dims the rest until it's answered. Moving shows nothing else until then, because what the move changes isn't known before the answer. Closing then offers the bank's final interest as a field. A savings account moving on budget picks where its interest goes, and the caption under that choice gives how many past interest entries go there with it and their total, because they become income in their own months and raise To Budget. A loan with added interest can't move, and the dialog says why.
 
 ### A loan's page
 
@@ -1656,6 +1659,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **90 days without a payment:** one row in Needs you, asked once for each gap: "Are you still paying this loan?" with "Yes, Still Paying" and "Not Right Now…", which opens Loan details with that already chosen, so the person is asked whether interest is still building.
 - **A payment on a loan marked as not being paid:** one row, asked once: "Are you paying this loan again?", with "Just This Once" and "Yes…", which opens Loan details with Yes chosen and the payment's date filled in. Just This Once changes nothing and isn't followed by the question again. Cancel in the sheet leaves the row there. On Accounts both questions are one row with "Answer…", which opens the loan. Neither blocks anything.
 - **A payment** fills in the interest, with "about" before the field while it holds our figure. Typing removes "about".
+- **Counted another way:** an interest amount on a payment while we add the loan's interest, or an interest row typed into a loan that is being paid, gets a warning line under the card (INT-4.1b). It still saves.
 - **The first payments after a deferment,** typed as a statement shows them: a warning line under the card says how much would be counted twice. The footer changes to Cancel, "Keep 200.00" and "Use 32.33", with the last as `primary`. The confirm is the footer, so no dialog opens over a dialog.
 
 ### When the rate isn't known
@@ -1709,7 +1713,7 @@ The PDF is the same paper, so it carries the same caption. Details don't print: 
 ### Keyboard, VoiceOver, narrow windows, motion
 
 - **Keyboard:** Tab reaches the rate, then each row's Skip, Edit…, Add and ⋯. After a row leaves, focus moves to the next row's Add, or to the table when none is left.
-- **VoiceOver order** on an account: name, Balance, the other figures, the context line, Details, Needs you, the graph, filters, the table. The rate is a button: "Interest rate, 4.40 percent APY". A row is one group, "January's interest, about 36.64, 4.40 percent APY, January 1 to 31", with Add, Skip, Edit and Always Add It as actions. A later month adds "after November's". An estimate always speaks "about" or "estimate"; ink is never the only sign. On a loan, "Balance owed" is read first, and "Including interest, about 19,759.12, estimate" second.
+- **VoiceOver order** on an account: name, Balance, the other figures, the context line, Details, Needs you, the graph, filters, the table. The rate is a button: "Interest rate, 4.40 percent APY". A row is one group, "January's interest, about 36.64, 4.40 percent APY, January 1 to 31", with Add, Skip, Edit, Always Add It and Change Rate as actions. A later month adds "after November's". An estimate always speaks "about" or "estimate"; ink is never the only sign. On a loan, "Balance owed" is read first, and "Including interest, about 19,759.12, estimate" second.
 - **Announced once:** "Added January's interest, balance 10,036.64".
 - **At 927 wide** the row keeps one line. A caption wraps before a button moves. Long figures use the summary's first fallback, all of them under the lead in one row.
 - **Increase Contrast:** estimates take `text-primary`. "About" and the captions still tell them apart.
