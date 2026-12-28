@@ -203,6 +203,8 @@ pub(super) fn unset(
 		remind_on: None,
 		known_balance: None,
 		earlier_balance: None,
+		last_paid: None,
+		left_unpaid: None,
 	}
 }
 

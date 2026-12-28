@@ -360,6 +360,7 @@ fn account_interest_columns(row: &AccountInterest) -> Columns {
 	let kind = InterestColumns::of(&row.kind);
 	let (known, known_on) = row.known_balance.map(|(on, amount)| (amount, on)).unzip();
 	let (earlier, earlier_on) = row.earlier_balance.map(|(on, amount)| (amount, on)).unzip();
+	let (left, left_on) = row.left_unpaid.map(|(on, amount)| (amount, on)).unzip();
 	vec![
 		("active", flag(row.active)),
 		("posting", owned(kind.posting)),
@@ -383,6 +384,9 @@ fn account_interest_columns(row: &AccountInterest) -> Columns {
 		("known_balance_on", date(known_on)),
 		("earlier_balance", money(earlier)),
 		("earlier_balance_on", date(earlier_on)),
+		("left_unpaid", money(left)),
+		("left_unpaid_on", date(left_on)),
+		("last_paid_on", date(row.last_paid)),
 	]
 }
 

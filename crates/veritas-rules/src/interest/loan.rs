@@ -48,6 +48,8 @@ pub(crate) struct LoanInterest {
 	pub(crate) day: u8,
 	pub(crate) accrue_from: CivilDate,
 	pub(crate) unpaid_at_start: Money,
+	/// What the payments through a day left unpaid, by the person's count.
+	pub(crate) left_unpaid: Option<(CivilDate, Money)>,
 	pub(crate) rates: RateHistory,
 	/// Oldest first.
 	pub(crate) spans: Vec<InterestSpan>,
@@ -147,6 +149,7 @@ impl LoanInterest {
 			day: settings.interest_day,
 			accrue_from: settings.accrue_from,
 			unpaid_at_start: settings.unpaid_at_start.unwrap_or(Money::ZERO),
+			left_unpaid: settings.left_unpaid,
 			rates: RateHistory::of(budget, loan, 12)?,
 			spans: budget.spans_of(loan).cloned().collect(),
 			periods: budget.periods_of(loan).cloned().collect(),
@@ -190,16 +193,22 @@ impl LoanInterest {
 		found
 	}
 
+	/// Whether a payment made that day comes after the one it starts from.
+	pub(crate) fn after_start(&self, on: CivilDate) -> bool {
+		match self.method {
+			LoanMethod::Monthly => on >= self.accrue_from,
+			LoanMethod::Daily365 | LoanMethod::Daily36525 => on > self.accrue_from,
+		}
+	}
+
 	fn counts(&self, paid: &LoanPayment) -> bool {
 		let started = match self.method {
 			LoanMethod::Monthly => {
-				paid.on >= self.accrue_from
-					&& (paid.dates.is_empty()
-						|| paid.dates.iter().any(|of| of.date >= self.accrue_from))
+				paid.dates.is_empty() || paid.dates.iter().any(|of| of.date >= self.accrue_from)
 			}
-			LoanMethod::Daily365 | LoanMethod::Daily36525 => paid.on > self.accrue_from,
+			LoanMethod::Daily365 | LoanMethod::Daily36525 => true,
 		};
-		started && self.span_on(paid.on).is_none()
+		started && self.after_start(paid.on) && self.span_on(paid.on).is_none()
 	}
 
 	/// The interest a payment is due to carry after the ones already made, or
@@ -228,12 +237,13 @@ impl LoanInterest {
 
 	/// What no payment has covered at the end of the day before `today`.
 	pub(crate) fn unpaid(&self, today: CivilDate) -> Result<Unpaid, CoreError> {
-		self.walk(today)?.unpaid(today)
+		self.walk_through(today, today)?.unpaid(today)
 	}
 
-	/// What the payments through `paid`, the day of the last one, left owing.
+	/// What the payments through `paid`, the day of the last one, left owing. A
+	/// row added that day covers it.
 	pub(crate) fn left_owing(&self, paid: CivilDate) -> Result<Money, CoreError> {
-		let walk = self.walk(paid)?;
+		let walk = self.walk_through(paid, day_after(paid)?)?;
 		match walk.covered {
 			Covered::Days { from, carried } => {
 				Ok(more(carried, walk.built(&walk.balances, from, paid)?))
@@ -316,8 +326,23 @@ impl LoanInterest {
 	}
 
 	/// Every period that ended before `on` and every payment through it, in the
-	/// order they happened.
+	/// order they happened, with nothing the person said about `on` itself.
 	fn walk(&self, on: CivilDate) -> Result<Walk<'_>, CoreError> {
+		self.steps(on, on, self.left_unpaid.filter(|(day, _)| *day < on))
+	}
+
+	/// The same with what they said about `on`, and the periods that ended
+	/// before `closed`.
+	fn walk_through(&self, on: CivilDate, closed: CivilDate) -> Result<Walk<'_>, CoreError> {
+		self.steps(on, closed, self.left_unpaid.filter(|(day, _)| *day <= on))
+	}
+
+	fn steps(
+		&self,
+		on: CivilDate,
+		closed: CivilDate,
+		left: Option<(CivilDate, Money)>,
+	) -> Result<Walk<'_>, CoreError> {
 		let capitalizes: BTreeSet<CivilDate> = self
 			.spans
 			.iter()
@@ -343,12 +368,25 @@ impl LoanInterest {
 			paid: BTreeSet::new(),
 			tiles: Vec::new(),
 		};
-		let mut periods = self.periods_before(on)?.into_iter().peekable();
+		let mut periods = self.periods_before(closed)?.into_iter().peekable();
+		let mut left = left.filter(|(day, _)| *day >= self.accrue_from);
 		for payment in self.payments_through(on) {
+			if let Some((day, amount)) = left.take_if(|(day, _)| *day < payment.on) {
+				while let Some(period) = periods.next_if(|(_, end, _)| *end <= day) {
+					walk.add(period)?;
+				}
+				walk.leave(day, amount)?;
+			}
 			while let Some(period) = periods.next_if(|(_, end, _)| *end < payment.on) {
 				walk.add(period)?;
 			}
 			walk.pay(payment)?;
+		}
+		if let Some((day, amount)) = left {
+			while let Some(period) = periods.next_if(|(_, end, _)| *end <= day) {
+				walk.add(period)?;
+			}
+			walk.leave(day, amount)?;
 		}
 		for period in periods {
 			walk.add(period)?;
@@ -472,6 +510,31 @@ impl<'a> Walk<'a> {
 				Ok(months.iter().fold(owing, |all, (_, left)| more(all, *left)))
 			}
 		}
+	}
+
+	/// Leaves `amount` unpaid at the end of a day, whatever was worked out.
+	fn leave(&mut self, day: CivilDate, amount: Money) -> Result<(), CoreError> {
+		self.covered = match self.covered {
+			Covered::Days { from, .. } => Covered::Days {
+				from: from.max(day),
+				carried: amount,
+			},
+			Covered::Months {
+				next, taken, after, ..
+			} if next > day => Covered::Months {
+				next,
+				taken,
+				owing: amount,
+				after,
+			},
+			Covered::Months { .. } => Covered::Months {
+				next: interest_day_from(day_after(day)?, self.loan.day)?,
+				taken: Money::ZERO,
+				owing: amount,
+				after: None,
+			},
+		};
+		Ok(())
 	}
 
 	fn pay(&mut self, payment: &'a LoanPayment) -> Result<(), CoreError> {

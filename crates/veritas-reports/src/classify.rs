@@ -671,8 +671,9 @@ impl<'a> Candidate<'a> {
 	) -> Option<Self> {
 		let on_budget = lookups.on_budget(&transaction.account)?;
 		let interest = (!on_budget)
-			.then(|| lookups.interest.get(transaction.whole()).copied())
-			.flatten();
+			.then(|| transaction.ids().find_map(|id| lookups.interest.get(id)))
+			.flatten()
+			.copied();
 		let category = transaction
 			.category
 			.as_ref()

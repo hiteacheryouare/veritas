@@ -149,7 +149,7 @@ impl LoanFacts {
 		let tracked = self.book.tracked.as_ref();
 		tracked
 			.zip(self.last_paid())
-			.filter(|(tracked, paid)| *paid > tracked.accrue_from)
+			.filter(|(tracked, paid)| tracked.after_start(*paid))
 			.map(|(tracked, paid)| tracked.left_owing(paid))
 			.transpose()
 	}

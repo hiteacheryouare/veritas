@@ -228,6 +228,10 @@ pub struct AccountInterest {
 	pub remind_on: Option<CivilDate>,
 	pub known_balance: Option<(CivilDate, Money)>,
 	pub earlier_balance: Option<(CivilDate, Money)>,
+	/// The last payment before `accrue_from`. `None` for a loan never paid.
+	pub last_paid: Option<CivilDate>,
+	/// What the payments through a day left unpaid, by the person's count.
+	pub left_unpaid: Option<(CivilDate, Money)>,
 }
 
 impl AccountInterest {
@@ -239,9 +243,10 @@ impl AccountInterest {
 			.is_some_and(|months| ![1, 3, 6, 12].contains(&months))
 		{
 			Some("how often its rate is checked isn't 1, 3, 6 or 12 months")
-		} else if self
-			.unpaid_at_start
-			.is_some_and(|unpaid| unpaid.is_negative())
+		} else if [self.unpaid_at_start, self.left_unpaid.map(|(_, left)| left)]
+			.into_iter()
+			.flatten()
+			.any(Money::is_negative)
 		{
 			Some("its unpaid interest is below 0")
 		} else {

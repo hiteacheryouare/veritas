@@ -407,6 +407,8 @@ fn loan(spans: &[(&str, Option<&str>)]) -> Book {
 				remind_on: None,
 				known_balance: None,
 				earlier_balance: None,
+				last_paid: None,
+				left_unpaid: None,
 			},
 		);
 		for (from, until) in spans {

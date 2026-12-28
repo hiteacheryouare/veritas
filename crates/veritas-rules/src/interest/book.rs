@@ -481,7 +481,7 @@ impl<'a> InterestBook<'a> {
 		self.rows
 			.get(account)?
 			.iter()
-			.filter(|row| !held.contains(row.whole()) && can_be_interest(budget, row))
+			.filter(|row| !row.ids().any(|id| held.contains(id)) && can_be_interest(budget, row))
 			.filter_map(|row| {
 				let payee = row.payee.as_ref();
 				let name = payee.and_then(|payee| {
@@ -548,12 +548,13 @@ pub fn paid_added_interest(budget: &BudgetData, from: CivilDate, until: CivilDat
 		.filter(|row| row.date <= until && loans.contains(&row.account))
 		.filter(|row| live(budget, row) && !matches!(row.split, SplitRole::Parent))
 		.collect();
-	rows.sort_by_key(|row| (row.date, !added.contains(&row.id)));
+	let is_added = |row: &Transaction| row.ids().any(|id| added.contains(id));
+	rows.sort_by_key(|row| (row.date, !is_added(row)));
 	let mut uncovered: BTreeMap<&AccountId, i64> = BTreeMap::new();
 	for row in rows {
 		let left = uncovered.entry(&row.account).or_default();
 		let amount = row.amount.minor();
-		if added.contains(&row.id) {
+		if is_added(row) {
 			*left = left.saturating_sub(amount);
 		} else if amount > 0 {
 			let payment = transfer_to(budget, row.payee.as_ref()).is_some();

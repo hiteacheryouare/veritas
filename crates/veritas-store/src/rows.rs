@@ -2371,6 +2371,9 @@ pub(crate) const ACCOUNT_INTEREST: Table = Table {
 		"known_balance_on",
 		"earlier_balance",
 		"earlier_balance_on",
+		"left_unpaid",
+		"left_unpaid_on",
+		"last_paid_on",
 	],
 };
 
@@ -2387,6 +2390,7 @@ pub(crate) fn put_account_interest(
 	let kind = InterestColumns::of(&row.kind);
 	let (known, known_on) = split_balance(row.known_balance);
 	let (earlier, earlier_on) = split_balance(row.earlier_balance);
+	let (left, left_on) = split_balance(row.left_unpaid);
 	ACCOUNT_INTEREST.upsert(
 		conn,
 		params![
@@ -2409,6 +2413,9 @@ pub(crate) fn put_account_interest(
 			known_on,
 			earlier,
 			earlier_on,
+			left,
+			left_on,
+			row.last_paid.map(codec::date),
 		],
 	)
 }
@@ -2452,6 +2459,8 @@ fn read_account_interest(
 			remind_on: day(14)?,
 			known_balance: balance(15)?,
 			earlier_balance: balance(17)?,
+			last_paid: day(21)?,
+			left_unpaid: balance(19)?,
 		};
 		if let Some(problem) = settings.problem() {
 			return Err(problem.to_owned());

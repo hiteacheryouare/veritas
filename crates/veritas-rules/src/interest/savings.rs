@@ -149,7 +149,7 @@ impl<'a> SavingsInterest<'a> {
 		let own: Vec<_> = self
 			.rows
 			.iter()
-			.filter(|row| Some(row.whole()) == own)
+			.filter(|row| row.ids().any(|id| Some(id) == own))
 			.map(|row| (row.date, row.amount.minor()))
 			.collect();
 		let mut built = Built::ZERO;

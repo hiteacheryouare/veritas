@@ -58,14 +58,16 @@ pub fn set_rate(
 			return Err(invalid(words::NOT_TRACKED));
 		}
 	}
-	put_new(data, account, entry, today)
+	put_new(data, account, entry, None, today)
 }
 
-/// [`set_rate`], for a command that turns interest on with it.
+/// [`set_rate`], for a command that turns interest on with it. `gone` is an
+/// entry it takes the place of.
 pub(super) fn put_new(
 	data: &BudgetData,
 	account: &AccountId,
 	entry: &RateEntry,
+	gone: Option<&AccountRate>,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	let rate = checked(data, account, entry)?;
@@ -77,7 +79,7 @@ pub(super) fn put_new(
 	let after = settings.map(|settings| AccountInterest {
 		rate_confirmed_on: Some(today),
 		rate_check_months: match settings.rate_check_months {
-			None | Some(12) if stops(data, &rate) => Some(6),
+			None | Some(12) if stops(data, &rate, gone) => Some(6),
 			months => months,
 		},
 		..settings.clone()
@@ -90,13 +92,13 @@ pub(super) fn put_new(
 
 /// Whether nobody is paying the loan and this 0% has no end, so its interest
 /// could start again unnoticed (INT-4.10).
-fn stops(data: &BudgetData, rate: &AccountRate) -> bool {
+fn stops(data: &BudgetData, rate: &AccountRate, gone: Option<&AccountRate>) -> bool {
 	let unpaid = data
 		.spans_of(&rate.account)
 		.any(|span| span.reason == SpanReason::NotPaying && span.until.is_none());
 	let ends = data
 		.rates_of(&rate.account)
-		.any(|other| other.from > rate.from && other.rate_e8 > 0);
+		.any(|other| Some(other) != gone && other.from > rate.from && other.rate_e8 > 0);
 	rate.rate_e8 == 0 && unpaid && !ends
 }
 
@@ -112,11 +114,10 @@ pub fn replace_rate(
 		.account_rates
 		.get(&(account.clone(), from))
 		.ok_or_else(|| invalid(words::NO_SUCH_RATE))?;
-	let mut rows = Vec::new();
-	if entry.from != from {
-		rows.push(remove_rate(old));
-	}
-	rows.extend(set_rate(data, account, entry, today)?);
+	crate::accounts::live_account(data, account)?;
+	let gone = (entry.from != from).then_some(old);
+	let mut rows: Vec<Row> = gone.map(remove_rate).into_iter().collect();
+	rows.extend(put_new(data, account, entry, gone, today)?);
 	Ok(rows)
 }
 

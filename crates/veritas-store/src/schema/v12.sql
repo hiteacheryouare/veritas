@@ -46,9 +46,13 @@ CREATE TABLE account_interest (
 	known_balance_on INTEGER,
 	earlier_balance INTEGER,
 	earlier_balance_on INTEGER,
+	left_unpaid INTEGER CHECK (left_unpaid >= 0),
+	left_unpaid_on INTEGER,
+	last_paid_on INTEGER,
 	CHECK ((loan_method IS NULL) = (compounding IN ('daily', 'when_paid'))),
 	CHECK ((known_balance IS NULL) = (known_balance_on IS NULL)),
-	CHECK ((earlier_balance IS NULL) = (earlier_balance_on IS NULL))
+	CHECK ((earlier_balance IS NULL) = (earlier_balance_on IS NULL)),
+	CHECK ((left_unpaid IS NULL) = (left_unpaid_on IS NULL))
 ) STRICT;
 
 -- rate_e8 is the yearly rate times 100,000,000. effective_from 0 is from the

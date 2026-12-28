@@ -19,7 +19,7 @@ use book::{Book, add_loan, cents, day};
 use veritas_domain::{
 	Account, AccountId, AccountInterest, AccountLabel, AccountMeta, AccountRate, AddedInterest,
 	BudgetData, CategoryId, CategoryMeta, InterestKind, InterestSpan, LoanMethod, Money, PaidEvery,
-	Posting, RateBasis, SavingsCompounding, SpanReason, SplitRole, Transaction, TransactionId,
+	Posting, RateBasis, Row, SavingsCompounding, SpanReason, SplitRole, Transaction, TransactionId,
 };
 use veritas_forecast::wrapped;
 use veritas_reports::{
@@ -95,6 +95,8 @@ fn lend(data: &mut BudgetData, loan: &str, owed: i64, method: LoanMethod, from: 
 			remind_on: None,
 			known_balance: None,
 			earlier_balance: None,
+			last_paid: None,
+			left_unpaid: None,
 		},
 	);
 }
@@ -417,6 +419,76 @@ fn a_payment_that_covers_added_interest_counts_it_once() {
 	assert_eq!(report.debt_paydown.total, cents(32_685 + 32_886 + 16_872));
 	assert!(!tax_summary(data, &rows, 2026).unwrap().paid_added_interest);
 	assert!(tax_summary(data, &rows, 2027).unwrap().paid_added_interest);
+}
+
+/// The person can point at one line of a deposit, or split a row we added.
+#[test]
+fn interest_in_a_split_is_still_interest() {
+	let earned = |book: &Book| {
+		let rows = classify(book.data());
+		let earned = rows.rows().iter();
+		earned
+			.filter(|row| row.account == id("hys") && row.decision == Decision::OffBudgetInterest)
+			.map(|row| row.amount.minor())
+			.sum::<i64>()
+	};
+	let mut book = household();
+	book.today = day("2027-02-10");
+	let before = earned(&book);
+	book.found(|_| {
+		let mut whole = row("deposit", "hys", "2027-01-31", 53_664, None);
+		whole.starting_balance = false;
+		whole.split = SplitRole::Parent;
+		let line = |name: &str, amount| Transaction {
+			split: SplitRole::Child {
+				parent: whole.id.clone(),
+			},
+			..Transaction {
+				id: TransactionId::new(name),
+				amount: cents(amount),
+				..whole.clone()
+			}
+		};
+		let lines = [line("moved", 50_000), line("interest", 3_664)];
+		std::iter::once(whole.clone())
+			.chain(lines)
+			.map(Row::Transaction)
+			.collect()
+	});
+	let line = TransactionId::new("interest");
+	book.act(|data, today, _| interest::confirm(data, &id("hys"), day("2027-01-31"), &line, today))
+		.unwrap();
+	assert_eq!(earned(&book) - before, 3_664);
+
+	let mut book = february();
+	let added = |book: &Book| {
+		let data = book.data();
+		let period = data.periods_of(&id("student")).next().unwrap();
+		data.interest_row(period).unwrap().id.clone()
+	};
+	let january = added(&book);
+	book.act(|data, _, clock| {
+		let mut draft = transactions::draft_of(data, &january)?;
+		let half = draft.amount.minor() / 2;
+		draft.splits = [half, draft.amount.minor() - half]
+			.map(|amount| transactions::Line {
+				id: None,
+				amount: cents(amount),
+				payee: None,
+				category: None,
+				notes: None,
+			})
+			.to_vec();
+		transactions::edit(data, &january, &draft, None, clock)
+	})
+	.unwrap();
+	book.today = day("2027-03-15");
+	pay(&mut book, "student", "2027-03-15", 20_000, 3_128);
+	let rows = classify(book.data());
+	let summary = tax_summary(book.data(), &rows, 2027).unwrap();
+	assert!(summary.paid_added_interest);
+	let report = net_profit(book.data(), &rows, month("2027-01-01", "2027-03-31")).unwrap();
+	assert_eq!(report.added_interest.total, cents(13_181));
 }
 
 #[test]

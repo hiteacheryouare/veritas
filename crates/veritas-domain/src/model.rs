@@ -74,12 +74,13 @@ pub enum SplitRole {
 }
 
 impl Transaction {
-	/// The transaction it is a line of, or itself.
-	pub fn whole(&self) -> &TransactionId {
-		match &self.split {
-			SplitRole::Child { parent } => parent,
-			SplitRole::None | SplitRole::Parent => &self.id,
-		}
+	/// Its own id, then that of the transaction it is a line of.
+	pub fn ids(&self) -> impl Iterator<Item = &TransactionId> {
+		let parent = match &self.split {
+			SplitRole::Child { parent } => Some(parent),
+			SplitRole::None | SplitRole::Parent => None,
+		};
+		std::iter::once(&self.id).chain(parent)
 	}
 }
 

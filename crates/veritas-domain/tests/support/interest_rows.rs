@@ -38,6 +38,8 @@ pub fn interest_rows(
 		remind_on: Some(day(3, 1)),
 		known_balance: Some((day(2, 1), cents(1_000_000))),
 		earlier_balance: Some((day(1, 1), cents(990_000))),
+		last_paid: None,
+		left_unpaid: None,
 	};
 	let borrowed = AccountInterest {
 		account: loan.clone(),
@@ -54,6 +56,8 @@ pub fn interest_rows(
 		remind_on: None,
 		known_balance: None,
 		earlier_balance: None,
+		last_paid: Some(day(1, 1)),
+		left_unpaid: Some((day(4, 10), cents(1_250))),
 		..settings.clone()
 	};
 	let rates = [

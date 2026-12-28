@@ -2283,6 +2283,36 @@
                     "type": "null"
                   }
                 ]
+              },
+              "left_unpaid": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "left_unpaid_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_paid_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -2299,7 +2329,10 @@
               "known_balance",
               "known_balance_on",
               "earlier_balance",
-              "earlier_balance_on"
+              "earlier_balance_on",
+              "left_unpaid",
+              "left_unpaid_on",
+              "last_paid_on"
             ],
             "additionalProperties": false
           }

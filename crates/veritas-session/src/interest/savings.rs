@@ -291,7 +291,7 @@ pub fn save_savings(
 			basis,
 			waives_unpaid: false,
 		};
-		rows.extend(put_new(data, account, &entry, today)?);
+		rows.extend(put_new(data, account, &entry, None, today)?);
 	} else if data.rates_of(account).next().is_none() {
 		return Err(invalid(words::RATE_FIRST));
 	}
@@ -362,6 +362,8 @@ fn started(
 		remind_on: None,
 		known_balance: None,
 		earlier_balance: None,
+		last_paid: None,
+		left_unpaid: None,
 	}));
 	Ok(rows)
 }
