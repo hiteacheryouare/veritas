@@ -406,7 +406,7 @@ struct TransferTests {
 		#expect(existing.lender == "Lakeshore Credit Union")
 		existing.rateText = "abc"
 		#expect(await existing.save(to: "carloan") == false)
-		#expect(existing.problem == "Can't read abc as a rate.")
+		#expect(existing.problem == "Enter the rate as a number.")
 		#expect(workspaceAlert(of: accounts) == nil, "the rate's problem shows once, beside the field")
 	}
 

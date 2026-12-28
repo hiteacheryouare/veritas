@@ -387,6 +387,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.loanStretchPreview(accountId: accountID, old: old, stretch: stretch, today: today) }
 	}
 
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? {
+		let session = session
+		return try await gated { try session.interestCountedElsewhere(draft: draft, editingId: id) }
+	}
+
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool {
 		let session = session
 		return try await gated { try session.canFindInterestRate(accountId: accountID, today: today) }

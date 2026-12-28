@@ -86,9 +86,7 @@ struct RealCoreInterestTests {
 				await page.load()
 				#expect(!page.needsAnswer)
 				let rows = try await RealCoreAccountsTests.allRows(workspace, .account(accountId: savings))
-				withKnownIssue("the core marks only scheduled rows as estimates") {
-					#expect(rows.first { $0.amount == entry.amount }?.isUnconfirmedEstimate == true)
-				}
+				#expect(rows.first { $0.amount == entry.amount }?.isUnconfirmedEstimate == true)
 				await workspace.undo()
 				await page.load()
 				#expect(page.waiting == [entry], "one Undo brings the row back")

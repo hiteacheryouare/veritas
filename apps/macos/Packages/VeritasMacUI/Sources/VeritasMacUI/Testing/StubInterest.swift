@@ -89,8 +89,11 @@ final class StubInterest: @unchecked Sendable {
 	}
 
 	func preview(of details: LoanDetails) -> LoanDetailsPreview {
-		guard case .yes(let first?) = details.paying else { return LoanDetailsPreview(addsThrough: nil, removes: nil) }
-		return LoanDetailsPreview(addsThrough: first, removes: InterestRemoved(dates: ["2026-10-31"], amount: 5_020, payments: []))
+		if case .no(_, true, _, _) = details.paying, scene == .plain, !details.balanceIncludesInterest {
+			return LoanDetailsPreview(addsThrough: nil, adds: LoanInterestToAdd(first: "2026-08-31", last: "2026-10-31", total: 9_840), removes: nil)
+		}
+		guard case .yes(let first?) = details.paying else { return LoanDetailsPreview(addsThrough: nil, adds: nil, removes: nil) }
+		return LoanDetailsPreview(addsThrough: first, adds: nil, removes: InterestRemoved(dates: ["2026-10-31"], amount: 5_020, payments: []))
 	}
 
 	/// What a second balance says, for Find the rate.

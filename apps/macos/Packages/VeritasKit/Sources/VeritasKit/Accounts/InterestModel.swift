@@ -95,6 +95,13 @@ public final class InterestAnswers {
 		return await answer(.setStretch(accountId: accountID, old: nil, stretch: stretch, toPrincipal: nil), about: accountID)
 	}
 
+	/// Today's rate, to change from a row that waits on it.
+	public func rateEditor(for accountID: String) async -> RateEditorModel? {
+		let page = AccountInterestModel(workspace: workspace, accountID: accountID)
+		await page.load()
+		return page.editsRate ? page.rateEditor() : nil
+	}
+
 	private func adding(_ command: InterestCommand, to accountID: String?, saying message: String) async -> Added? {
 		var step: Int?
 		guard await answer(command, about: accountID, recorded: { step = $0 }), let step else { return nil }

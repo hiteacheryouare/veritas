@@ -6,21 +6,13 @@ import VeritasKit
 struct LoanTermsRows: View {
 	@Bindable var terms: LoanTermsModel
 	@State private var showsMore = false
+	@FocusState private var isRateFocused: Bool
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			GroupedRows {
-				LabeledRow("Interest rate") {
-					HStack(spacing: Spacing.s1) {
-						TextField("Rate", text: $terms.rateText)
-							.labelsHidden()
-							.multilineTextAlignment(.trailing)
-							.textFieldStyle(.plain)
-							.font(.figures(.body))
-							.frame(width: 80)
-							.accessibilityIdentifier("loan.rate")
-						Text("%").foregroundStyle(.textSecondary)
-					}
+				CaptionedRow(InterestWords.interestRate, caption: InterestWords.notTheApr) {
+					RateField(title: InterestWords.interestRate, text: $terms.rateText, identifier: "loan.rate", isFocused: $isRateFocused)
 				}
 				Divider()
 				LabeledRow("Payment") {

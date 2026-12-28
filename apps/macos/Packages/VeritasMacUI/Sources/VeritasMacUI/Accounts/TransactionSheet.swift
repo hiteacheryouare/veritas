@@ -52,6 +52,7 @@ struct TransactionSheet: View {
 			if model.isLocked { showsMore = true }
 		}
 		.task(id: model.transferKey) { await model.refreshTransfer() }
+		.task(id: model.draftKey) { await model.refreshCounted() }
 		.tracksUnsavedEdits([
 			model.payeeText, model.amount.text, model.isDeposit, model.categoryID, model.date, model.notes, model.cleared,
 			model.splits.map { [$0.amount.text, $0.target, $0.categoryID, $0.notes] as [AnyHashable] },
@@ -156,6 +157,10 @@ struct TransactionSheet: View {
 			}
 			if model.transferAsks && model.choseTransfer {
 				TransferPurposeSection(purpose: model.transferPurpose)
+			}
+			if let counted = model.countedElsewhere {
+				WarningLine(InterestWords.counted(counted))
+					.accessibilityIdentifier("transaction.countedElsewhere")
 			}
 			if let problem = model.problem, model.amount.problem == nil {
 				ProblemNote(text: problem)

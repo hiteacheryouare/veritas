@@ -88,8 +88,8 @@ public final class AccountsModel {
 	}
 
 	@discardableResult
-	public func create(name: String, kind: NewAccountKind, startingBalance: Int64, loan: LoanTerms? = nil) async -> Bool {
-		let account = NewAccount(name: name, kind: kind, startingBalance: startingBalance)
+	public func create(name: String, kind: NewAccountKind, startingBalance: Int64, loan: LoanTerms? = nil, savingsRate: InterestRateDraft? = nil) async -> Bool {
+		let account = NewAccount(name: name, kind: kind, startingBalance: startingBalance, savingsRate: savingsRate)
 		guard let loan else { return await run(.createAccount(account: account)) }
 		return await workspace.change { try await $0.createAccount(account, loan: loan) } != nil
 	}
@@ -135,8 +135,13 @@ public final class AccountsModel {
 	/// reclassifies all of history, so it asks first, and is written at once
 	/// only when nothing would change.
 	public func requestFlip(_ id: String) async {
+		if waitingInterest(id) != nil, let account = account(id) {
+			(flipCategoryID, flipProblem) = (nil, nil)
+			flipConfirm = OffBudgetFlipConfirm(waitingOn: account)
+			return
+		}
 		guard let preview = await flipPreview(id) else { return }
-		if preview.needsConfirm || waitingInterest(id) != nil {
+		if preview.needsConfirm {
 			flipCategoryID = preview.interest?.categoryId
 			flipProblem = nil
 			flipConfirm = OffBudgetFlipConfirm(preview, format: format)
@@ -152,7 +157,13 @@ public final class AccountsModel {
 
 	/// The confirm again, once an answer about interest has changed what the move does.
 	public func refreshFlip() async {
-		guard let shown = flipConfirm, let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }
+		guard let shown = flipConfirm, waitingInterest(shown.accountID) == nil else { return }
+		let id = shown.accountID, today = WorkspaceModel.today()
+		let found = await workspace.attempt { try await $0.offBudgetFlipPreview(id, today: today) }
+		guard flipConfirm == shown else { return }
+		if case .failure(let error)? = found, case .inline(let message) = ErrorPresentation(error) { flipProblem = message }
+		guard case .success(let preview)? = found else { return }
+		flipProblem = nil
 		guard preview.toOffBudget == shown.toOffBudget else { return cancelFlip() }
 		if flipCategoryID == nil { flipCategoryID = preview.interest?.categoryId }
 		flipConfirm = OffBudgetFlipConfirm(preview, format: format)
@@ -160,6 +171,8 @@ public final class AccountsModel {
 
 	/// Interest that becomes income needs an envelope to go to.
 	public var flipNeedsEnvelope: Bool { flipConfirm?.interest != nil && flipCategoryID == nil }
+	/// Whether the confirm says what the move does, which it can't while interest waits.
+	public var canFlip: Bool { flipConfirm.map { $0.effectsHeading != nil && waitingInterest($0.accountID) == nil } == true && !flipNeedsEnvelope }
 
 	/// Writes what the sheet showed, if the core still says the same. Undo can
 	/// run while the sheet is open, so the preview is asked again. A changed
@@ -167,7 +180,7 @@ public final class AccountsModel {
 	/// already had is dropped. The sheet is checked again after the wait, so a
 	/// second Confirm or a Cancel during it is not overridden.
 	public func confirmFlip() async {
-		guard let shown = flipConfirm, !isFlipping, !flipNeedsEnvelope, waitingInterest(shown.accountID) == nil else { return }
+		guard let shown = flipConfirm, !isFlipping, canFlip else { return }
 		isFlipping = true
 		defer { isFlipping = false }
 		guard let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }

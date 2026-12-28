@@ -245,6 +245,10 @@ private struct LoanSplit: View {
 			if let question = model.loan?.asks {
 				LoanSidePicker(question: question, answers: $model.loanSides, format: model.format)
 			}
+			if model.countsAddedInterest {
+				WarningLine(InterestWords.alreadyAdding)
+					.accessibilityIdentifier("moveMoney.alreadyAdding")
+			}
 			if let twice = model.countedTwice {
 				WarningLine(model.words.countedTwice(twice, of: model.previewedInterest))
 					.accessibilityIdentifier("moveMoney.countedTwice")

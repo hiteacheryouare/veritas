@@ -62,16 +62,16 @@ enum InterestScreens {
 
 	static let importRows: [(name: String, row: ImportPreviewRow, waits: Bool)] = {
 		let entered = ImportExistingRow(transactionId: "ours", date: "2026-10-31", amount: 3_123, payee: nil, notes: nil, reconciled: false)
-		func row(_ figure: ImportInterestFigure, existing: ImportExistingRow?, asks: Bool, _ actions: [ImportRowAction]) -> ImportPreviewRow {
+		func row(_ figure: ImportInterestFigure, existing: ImportExistingRow?, asks: Bool, estimate: Int64? = nil, _ actions: [ImportRowAction]) -> ImportPreviewRow {
 			ImportPreviewRow(
 				index: 0, date: "2026-10-31", amount: 3_110, payee: "Interest payment", notes: nil, splitLines: 0,
-				status: .interest(interest: ImportInterest(start: "2026-10-01", end: "2026-10-31", figure: figure, existing: existing, asks: asks)),
+				status: .interest(interest: ImportInterest(start: "2026-10-01", end: "2026-10-31", figure: figure, estimate: estimate, existing: existing, asks: asks)),
 				defaultAction: actions[0], allowedActions: actions
 			)
 		}
 		return [
 			("waiting", row(.missing, existing: nil, asks: true, [.asInterest, .add, .skip]), true),
-			("missing", row(.missing, existing: nil, asks: true, [.asInterest, .add, .skip]), false),
+			("missing", row(.missing, existing: nil, asks: true, estimate: 3_123, [.asInterest, .add, .skip]), false),
 			("estimate", row(.estimate, existing: entered, asks: true, [.asInterest, .attach, .add, .skip]), false),
 			("own", row(.own, existing: entered, asks: true, [.attach, .asInterest, .add, .skip]), false),
 			("locked", row(.locked, existing: entered, asks: true, [.attach, .add, .skip]), false),

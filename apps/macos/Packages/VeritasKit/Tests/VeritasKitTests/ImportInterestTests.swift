@@ -11,7 +11,7 @@ struct ImportInterestTests {
 		let entered = existing.map { ImportExistingRow(transactionId: "ours", date: "2026-10-31", amount: $0, payee: nil, notes: nil, reconciled: false) }
 		return ImportPreviewRow(
 			index: 0, date: "2026-10-31", amount: amount, payee: "Interest payment", notes: nil, splitLines: 0,
-			status: .interest(interest: ImportInterest(start: "2026-10-01", end: "2026-10-31", figure: figure, existing: entered, asks: asks)),
+			status: .interest(interest: ImportInterest(start: "2026-10-01", end: "2026-10-31", figure: figure, estimate: nil, existing: entered, asks: asks)),
 			defaultAction: .skip, allowedActions: allowed
 		)
 	}

@@ -273,6 +273,12 @@ public struct InterestWords: Equatable, Sendable {
 		return "\(self.amount(abs(amount))) on the \(BillWords.ordinal(day))"
 	}
 
+	public static let includesUnpaid = "Balance includes unpaid interest"
+	public func savingAdds(_ adds: LoanInterestToAdd) -> String {
+		adds.first == adds.last
+			? "Saving adds an interest entry of \(amount(adds.total)) on \(day(adds.last))."
+			: "Saving adds interest entries from \(day(adds.first)) to \(day(adds.last)), \(amount(adds.total)) in all."
+	}
 	public func addsThrough(_ date: String) -> String { "We'll add interest one last time, through \(day(date))." }
 
 	// MARK: Interest day
@@ -281,6 +287,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let edit = "Edit…"
 	public static let add = "Add"
 	public static let alwaysAdd = "Always Add It"
+	public static let changeRate = "Change Rate…"
 	public static let showAccount = "Show Account"
 	public static let thatsIt = "Yes, That's It"
 	public static let markAsInterest = "Mark as Interest"
@@ -421,6 +428,8 @@ public struct InterestWords: Equatable, Sendable {
 	// MARK: Paying a loan
 
 	public static let alreadyAdding = "We're already adding this loan's interest each month, so this would count it twice."
+	public static let comesFromPayments = "This loan's interest comes from its payments, so this would count it twice."
+	public static func counted(_ elsewhere: InterestCountedElsewhere) -> String { elsewhere == .added ? alreadyAdding : comesFromPayments }
 	public func countedTwice(_ twice: LoanInterestTwice, of interest: Int64) -> String {
 		"We already added this loan's interest through \(day(twice.through)), so \(amount(twice.amount)) of this \(amount(interest)) would be counted twice."
 	}
@@ -498,6 +507,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let isThisTheInterest = "Is this the interest?"
 	public static let addBoth = "Add both"
 	public func isWaiting(_ entry: InterestEntry) -> String { "\(Self.interest(entry.end)), about \(amount(entry.amount)), is waiting." }
+	public func comesTo(_ end: String, about amount: Int64) -> String { "\(Self.interest(end)) comes to about \(self.amount(amount))." }
 	public static func addAs(_ end: String) -> String { "Add as \(interest(end))" }
 	public static func alreadyFromBank(_ end: String) -> String { "\(month(end)) already has interest from your bank." }
 	public static let inPayments = "This loan's interest comes from its payments."

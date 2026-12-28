@@ -115,6 +115,7 @@ struct InterestEntryRow: View {
 	/// Whether it was answered from the keyboard.
 	var answered: (Bool) -> Void = { _ in }
 	@State private var isEditing = false
+	@State private var rate: RateEditorModel?
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var words: InterestWords { answers.words }
@@ -146,7 +147,7 @@ struct InterestEntryRow: View {
 			title: title, line: line, identifier: id, tile: tile, amount: answers.workspace.format.amount(entry.amount),
 			spoken: spoken, problem: isOldest && !isEditing ? answers.problems[entry.accountId] : nil, insets: cancel == nil,
 			endsInMenu: cancel == nil && endsInMenu, answersWidth: answersWidth, hasAnswers: isOldest,
-			spokenActions: isOldest && answers.canAnswer && entry.candidate == nil ? AnyView(spokenActions) : nil
+			spokenActions: isOldest && answers.canAnswer ? AnyView(spokenActions) : nil
 		) {
 			if isOldest {
 				Group {
@@ -160,15 +161,19 @@ struct InterestEntryRow: View {
 			} else if hasMenu {
 				MoreMenu("More for \(words.title(entry))", identifier: "\(id).more") { menu }
 					.labelStyle(.iconOnly)
+					.veritasPopover(item: $rate, arrowEdge: .bottom) { RatePopover(model: $0) { rate = nil } }
 			}
 		}
 	}
 
 	@ViewBuilder private var spokenActions: some View {
-		Button(InterestWords.add, action: add)
-		Button(InterestWords.skip, action: skip)
-		Button(InterestWords.edit) { isEditing = true }
+		if entry.candidate == nil {
+			Button(InterestWords.add, action: add)
+			Button(InterestWords.skip, action: skip)
+			Button(InterestWords.edit) { isEditing = true }
+		}
 		if offersAlways { Button(InterestWords.alwaysAdd, action: always) }
+		if hasMenu, namesRate { Button(InterestWords.changeRate, action: changeRate) }
 	}
 
 	private var tile: AnyView? {
@@ -177,11 +182,13 @@ struct InterestEntryRow: View {
 
 	private var offersAlways: Bool { isOldest && couldAlways }
 
-	private var couldAlways: Bool {
-		guard !entry.isLoan, !addsItself else { return false }
+	private var couldAlways: Bool { !entry.isLoan && !addsItself && isOnAPage }
+	private var namesRate: Bool { !entry.rates.isEmpty }
+
+	private var isOnAPage: Bool {
 		switch place {
-		case .page, .accounts: return true
-		case .reconciling, .closing: return false
+		case .page, .accounts: true
+		case .reconciling, .closing: false
 		}
 	}
 
@@ -190,12 +197,16 @@ struct InterestEntryRow: View {
 	/// The rows under the oldest end where it does.
 	private var endsInMenu: Bool {
 		if case .accounts = place { return true }
-		return couldAlways
+		return isOnAPage && (couldAlways || namesRate)
 	}
 
 	@ViewBuilder private var menu: some View {
 		if offersAlways {
 			Button(InterestWords.alwaysAdd, action: always)
+				.disabled(!answers.canAnswer)
+		}
+		if namesRate {
+			Button(InterestWords.changeRate, action: changeRate)
 				.disabled(!answers.canAnswer)
 		}
 		if case .accounts(_, _, _, let show) = place {
@@ -238,6 +249,7 @@ struct InterestEntryRow: View {
 	}
 
 	private func skip() { answer { await answers.skip(entry) } }
+	private func changeRate() { Task { rate = await answers.rateEditor(for: entry.accountId) } }
 	private func always() { answer { await answers.alwaysAdd(entry.accountId) } }
 
 	private func said(_ added: InterestAnswers.Added) {

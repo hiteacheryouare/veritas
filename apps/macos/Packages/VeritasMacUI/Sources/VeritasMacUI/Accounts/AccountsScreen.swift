@@ -358,7 +358,9 @@ struct NewAccountSheet: View {
 	@State private var kind: NewAccountKind
 	@State private var balance = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
 	@State private var loan: LoanTermsModel?
+	@State private var savings: NewSavingsRateModel
 	@FocusState private var isNameFocused: Bool
+	@FocusState private var isRateFocused: Bool
 
 	private var isLoan: Bool { model.canSetLoanTerms && kind.isLoan }
 	@Environment(\.dismissTakeover) private var dismiss
@@ -366,6 +368,7 @@ struct NewAccountSheet: View {
 	init(model: AccountsModel, kind: NewAccountKind = .checking) {
 		self.model = model
 		_kind = State(initialValue: kind)
+		_savings = State(initialValue: NewSavingsRateModel(workspace: model.workspace))
 	}
 
 	var body: some View {
@@ -397,8 +400,12 @@ struct NewAccountSheet: View {
 				if isLoan, let loan {
 					LoanTermsRows(terms: loan)
 				}
-				if let problem = loan?.problem, isLoan {
+				if kind == .savings {
+					GroupedRows { SavingsRateRow(rateText: $savings.rateText, basis: $savings.basis, caption: savings.apyCaption, isFocused: $isRateFocused) }
+				}
+				if let problem = isLoan ? loan?.problem : kind == .savings ? savings.problem : nil {
 					ProblemNote(text: problem)
+						.accessibilityIdentifier("newAccount.problem")
 				}
 			}
 		} footer: {
@@ -412,7 +419,12 @@ struct NewAccountSheet: View {
 						guard let typed = await loan.terms() else { return }
 						terms = typed
 					}
-					if await model.create(name: name.trimmingCharacters(in: .whitespaces), kind: kind, startingBalance: amount, loan: terms) { dismiss() }
+					var rate: InterestRateDraft?
+					if kind == .savings, !savings.isEmpty {
+						guard let typed = savings.draft() else { return }
+						rate = typed
+					}
+					if await model.create(name: name.trimmingCharacters(in: .whitespaces), kind: kind, startingBalance: amount, loan: terms, savingsRate: rate) { dismiss() }
 				}
 			}
 			.buttonStyle(.primary)
@@ -422,7 +434,7 @@ struct NewAccountSheet: View {
 		}
 		.task { loan = model.loanTermsEditor() }
 		.focusOnAppear($isNameFocused)
-		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender])
+		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender, savings.rateText, savings.basis])
 		.containerIdentifier("sheet.newAccount")
 	}
 }
@@ -625,8 +637,10 @@ struct OffBudgetFlipSheet: View {
 					WaitingFirst(entry: waiting, answers: answers) { await model.refreshFlip() }
 				}
 				if let interest = confirm.interest { goesTo(interest) }
-				effects
-					.foregroundStyle(waiting == nil ? Color.textPrimary : Color.textTertiary)
+				if let heading = confirm.effectsHeading {
+					effects(heading)
+						.foregroundStyle(waiting == nil ? Color.textPrimary : Color.textTertiary)
+				}
 				if let problem = model.flipProblem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("flip.problem")
@@ -642,7 +656,7 @@ struct OffBudgetFlipSheet: View {
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(waiting != nil || model.flipNeedsEnvelope)
+			.disabled(!model.canFlip)
 			.accessibilityIdentifier("flip.confirm")
 		}
 		.containerIdentifier("sheet.offBudgetFlip")
@@ -668,7 +682,7 @@ struct OffBudgetFlipSheet: View {
 		.disabled(waiting != nil)
 	}
 
-	private var effects: some View {
+	private func effects(_ heading: String) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			if let summary = confirm.summary {
 				Text(summary).accessibilityIdentifier("flip.summary")
@@ -677,7 +691,7 @@ struct OffBudgetFlipSheet: View {
 			if let envelope = confirm.envelopeLine {
 				Text(envelope).accessibilityIdentifier("flip.envelope")
 			}
-			Text(confirm.effectsHeading).accessibilityIdentifier("flip.effects")
+			Text(heading).accessibilityIdentifier("flip.effects")
 			ForEach(confirm.effects, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
 		}
 	}

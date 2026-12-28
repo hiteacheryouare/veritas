@@ -95,6 +95,38 @@ public final class SavingsInterestModel: Identifiable {
 	}
 }
 
+/// The rate a new savings account can start with. It can stay empty.
+@MainActor
+@Observable
+public final class NewSavingsRateModel {
+	public var rateText = ""
+	public var basis = InterestBasis.apy
+	public private(set) var problem: String?
+
+	@ObservationIgnored private let workspace: WorkspaceModel
+
+	public init(workspace: WorkspaceModel) {
+		self.workspace = workspace
+	}
+
+	public var isEmpty: Bool { rateText.trimmingCharacters(in: .whitespaces).isEmpty }
+
+	/// The APY a typed interest rate makes on what the core assumes of a new account.
+	public var apyCaption: String? {
+		guard basis == .interestRate, case .rate(let rateE8) = readInterestRate(text: rateText),
+			let apy = try? interestRateApy(rateE8: rateE8, compounds: .everyDay, arrives: .everyMonth) else { return nil }
+		return InterestWords(workspace).aboutApy(apy)
+	}
+
+	/// The typed rate, or `nil` with `problem` set when it can't be read.
+	public func draft() -> InterestRateDraft? {
+		let read = readInterestRate(text: rateText)
+		problem = InterestWords.problem(read)
+		guard case .rate(let rateE8) = read else { return nil }
+		return InterestRateDraft(from: nil, rateE8: rateE8, basis: basis)
+	}
+}
+
 /// Loan details: its rate, whether it's being paid, and what we assumed about its interest.
 @MainActor
 @Observable
@@ -126,6 +158,8 @@ public final class LoanDetailsModel: Identifiable {
 		didSet { if startsAgain == nil, oldValue != nil { stopsBuilding() } }
 	}
 	public var switchesBill = true
+	/// The balance it was added with has its unpaid interest in it (INT-4.1g).
+	public var includesInterest = false
 	public var checkMonths: UInt8?
 	public var method = LoanInterestMethod.daily
 	public var lastPayment: Date?
@@ -144,6 +178,7 @@ public final class LoanDetailsModel: Identifiable {
 	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored private let opening: Opening
 	@ObservationIgnored private var openedPaying = true
+	@ObservationIgnored private var openedBuilding = true
 	@ObservationIgnored private var reads = 0
 
 	public init(workspace: WorkspaceModel, accountID: String, accountName: String, opening: Opening = .asIs, reader: any AmountReader = CoreAmountReader()) {
@@ -174,6 +209,13 @@ public final class LoanDetailsModel: Identifiable {
 	/// A monthly loan with no payment yet.
 	public var asksFirstDue: Bool { isPaying && form?.hasPayment == false && lastPayment == nil && method == .monthly }
 	public var firstDueShown: Date { firstDue ?? latest }
+	/// A rate it has is changed on the page, which asks from when. Here it's only the first one, or the one a 0% stretch leaves or goes back to.
+	public var showsRate: Bool {
+		guard let form else { return false }
+		return form.details.rateE8 == nil || !openedBuilding || !(isPaying || isBuilding)
+	}
+	/// What's unpaid is already in the balance, so there's none to say.
+	public var asksUnpaid: Bool { !includesInterest || form?.hasPayment == true }
 	public var showsBill: Bool {
 		guard let bill = form?.bill else { return false }
 		return isPaying ? isStartingToPay && bill.isPaused : !bill.isPaused && openedPaying
@@ -199,9 +241,10 @@ public final class LoanDetailsModel: Identifiable {
 		checkMonths = details.checkMonths
 		lastPayment = details.lastPayment.flatMap { CivilDate.date($0) }
 		firstDue = details.firstDue.flatMap { CivilDate.date($0) }
+		includesInterest = details.balanceIncludesInterest
 		notPayingSince = CivilDate.date(found.since) ?? notPayingSince
 		if case .no(let since, let building, let again, let charged) = details.paying {
-			openedPaying = false
+			(openedPaying, openedBuilding) = (false, building)
 			isPaying = false
 			isBuilding = building
 			startsAgain = again.flatMap { CivilDate.date($0) }
@@ -236,7 +279,7 @@ public final class LoanDetailsModel: Identifiable {
 	/// The view reads what saving would do whenever this changes.
 	public var key: [AnyHashable] {
 		[
-			form == nil, rateText, isPaying, firstPayment, payment.text, isBuilding, startsAgain, checkMonths, method, lastPayment, firstDue,
+			form == nil, rateText, isPaying, firstPayment, payment.text, isBuilding, startsAgain, includesInterest, checkMonths, method, lastPayment, firstDue,
 			unpaid.text, paymentDay, notPayingSince, charging, chargedFrom
 		]
 	}
@@ -258,7 +301,8 @@ public final class LoanDetailsModel: Identifiable {
 	public var note: String? {
 		let removed = preview?.removes
 		let removes = [removed.flatMap { words.removes($0, also: false) }, removed.flatMap(words.unsplit)].compactMap(\.self)
-		var lines = isStartingToPay ? [preview?.addsThrough.map(words.addsThrough)].compactMap(\.self) + removes : removes
+		let through = isStartingToPay ? preview?.addsThrough.flatMap { $0 == preview?.adds?.last ? nil : words.addsThrough($0) } : nil
+		var lines = [through].compactMap(\.self) + removes + [preview?.adds.map(words.savingAdds)].compactMap(\.self)
 		if !isPaying, isBuilding { lines.append(InterestWords.addsInterest(method, still: !removes.isEmpty)) }
 		return lines.isEmpty ? nil : lines.joined(separator: " ")
 	}
@@ -267,7 +311,9 @@ public final class LoanDetailsModel: Identifiable {
 		guard let form else { return nil }
 		var details = form.details
 		let typed = rateText.trimmingCharacters(in: .whitespaces)
-		if typed.isEmpty {
+		if !showsRate {
+			details.rateE8 = form.details.rateE8
+		} else if typed.isEmpty {
 			details.rateE8 = nil
 		} else {
 			let read = readInterestRate(text: typed)
@@ -278,7 +324,7 @@ public final class LoanDetailsModel: Identifiable {
 			details.rateE8 = rateE8
 		}
 		for (field, path) in [(payment, \LoanDetails.payment), (unpaid, \LoanDetails.unpaid)] {
-			if field.text.trimmingCharacters(in: .whitespaces).isEmpty {
+			if field.text.trimmingCharacters(in: .whitespaces).isEmpty || (path == \LoanDetails.unpaid && !asksUnpaid) {
 				details[keyPath: path] = nil
 				continue
 			}
@@ -301,6 +347,7 @@ public final class LoanDetailsModel: Identifiable {
 				startsAgain: isBuilding ? nil : startsAgain.map { CivilDate.text($0) }, chargedOnAdded: charged
 			)
 		}
+		details.balanceIncludesInterest = includesInterest
 		details.paymentDay = paymentDay
 		let name = lender.trimmingCharacters(in: .whitespaces)
 		details.lender = name.isEmpty ? nil : name

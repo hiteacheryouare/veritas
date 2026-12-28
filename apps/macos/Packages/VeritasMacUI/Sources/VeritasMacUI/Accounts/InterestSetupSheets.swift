@@ -16,6 +16,27 @@ private struct UnknownRateLink: View {
 	}
 }
 
+/// A savings account's rate and which kind it is, on its own sheet and in New Account.
+struct SavingsRateRow: View {
+	@Binding var rateText: String
+	@Binding var basis: InterestBasis
+	let caption: String?
+	@FocusState.Binding var isFocused: Bool
+
+	var body: some View {
+		CaptionedRow(InterestWords.rate, caption: caption) {
+			HStack(spacing: Spacing.s2) {
+				RateField(title: InterestWords.rate, text: $rateText, identifier: "savings.rate", isFocused: $isFocused)
+				Picker(InterestWords.interestRate, selection: $basis) {
+					ForEach([InterestBasis.apy, .interestRate], id: \.self) { Text(InterestWords.basis($0)).tag($0) }
+				}
+				.formPicker()
+				.accessibilityIdentifier("savings.basis")
+			}
+		}
+	}
+}
+
 /// Interest on a savings account (design/layouts.md §23): the rate and what we do on interest
 /// day, with what we assumed under More Options.
 struct SavingsInterestSheet: View {
@@ -74,16 +95,7 @@ struct SavingsInterestSheet: View {
 	private var face: some View {
 		GroupedRows {
 			if !model.hasRate {
-				CaptionedRow(InterestWords.rate, caption: model.apyCaption) {
-					HStack(spacing: Spacing.s2) {
-						RateField(title: InterestWords.rate, text: $model.rateText, identifier: "savings.rate", isFocused: $isRateFocused)
-						Picker(InterestWords.interestRate, selection: $model.basis) {
-							ForEach([InterestBasis.apy, .interestRate], id: \.self) { Text(InterestWords.basis($0)).tag($0) }
-						}
-						.formPicker()
-						.accessibilityIdentifier("savings.basis")
-					}
-				}
+				SavingsRateRow(rateText: $model.rateText, basis: $model.basis, caption: model.apyCaption, isFocused: $isRateFocused)
 				Divider()
 				if model.basis == .interestRate {
 					LabeledRow(InterestWords.compounds) {
@@ -150,7 +162,7 @@ struct LoanDetailsSheet: View {
 				if model.form != nil {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
 						face
-						if model.canFindRate, model.rateText.isEmpty { UnknownRateLink(action: findRate) }
+						if model.canFindRate, model.showsRate, model.rateText.isEmpty { UnknownRateLink(action: findRate) }
 					}
 					MoreOptions(identifier: "loan.more", isExpanded: $showsMore) { assumed }
 					if let note = model.note {
@@ -166,7 +178,7 @@ struct LoanDetailsSheet: View {
 						.accessibilityIdentifier("loan.problem")
 				}
 			}
-			.motion(.settle, value: [model.isPaying, model.isBuilding])
+			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest])
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
@@ -183,7 +195,7 @@ struct LoanDetailsSheet: View {
 		.task(id: model.key) { await model.refreshPreview() }
 		.focusOnAppear($isRateFocused)
 		.tracksUnsavedEdits(model.form == nil ? [] : [
-			model.rateText, model.isPaying, model.firstPayment, model.payment.text, model.isBuilding, model.startsAgain, model.switchesBill, model.checkMonths,
+			model.rateText, model.isPaying, model.firstPayment, model.payment.text, model.isBuilding, model.startsAgain, model.switchesBill, model.includesInterest, model.checkMonths,
 			model.method, model.lastPayment, model.firstDue, model.unpaid.text, model.paymentDay, model.lender, model.notPayingSince, model.charging, model.chargedFrom
 		])
 		.containerIdentifier("sheet.loanDetails")
@@ -191,10 +203,12 @@ struct LoanDetailsSheet: View {
 
 	private var face: some View {
 		GroupedRows {
-			CaptionedRow(InterestWords.interestRate, caption: InterestWords.notTheApr) {
-				RateField(title: InterestWords.interestRate, text: $model.rateText, identifier: "loan.rate", isFocused: $isRateFocused)
+			if model.showsRate {
+				CaptionedRow(InterestWords.interestRate, caption: InterestWords.notTheApr) {
+					RateField(title: InterestWords.interestRate, text: $model.rateText, identifier: "loan.rate", isFocused: $isRateFocused)
+				}
+				Divider()
 			}
-			Divider()
 			LabeledRow(InterestWords.payingNow) {
 				Picker(InterestWords.payingNow, selection: $model.isPaying) {
 					Text(InterestWords.yes).tag(true)
@@ -212,6 +226,13 @@ struct LoanDetailsSheet: View {
 						.labelsHidden()
 						.accessibilityIdentifier("loan.bill")
 				}
+			}
+			Divider()
+			LabeledRow(InterestWords.includesUnpaid) {
+				Toggle(InterestWords.includesUnpaid, isOn: $model.includesInterest)
+					.toggleStyle(.switch).veritasToggle()
+					.labelsHidden()
+					.accessibilityIdentifier("loan.includesInterest")
 			}
 			Divider()
 			LabeledRow(InterestWords.checkTheRate) {
@@ -275,8 +296,10 @@ struct LoanDetailsSheet: View {
 					Divider()
 					LabeledRow(InterestWords.lastPayment) { lastPayment }
 				}
-				Divider()
-				LabeledRow(InterestWords.unpaidSoFar) { amount(model.unpaid, id: "loan.unpaid") }
+				if model.asksUnpaid {
+					Divider()
+					LabeledRow(InterestWords.unpaidSoFar) { amount(model.unpaid, id: "loan.unpaid") }
+				}
 			} else {
 				Divider()
 				LabeledRow(InterestWords.notPayingSince) { date(InterestWords.notPayingSince, $model.notPayingSince, latest: model.latest, id: "loan.since") }

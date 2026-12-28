@@ -200,6 +200,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// What saving Loan details would add and remove. Writes nothing.
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview
 	func loanStretchPreview(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchPreview
+	/// Whether saving the draft would count a loan's interest a second time (INT-4.1b). Writes nothing.
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere?
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool
 	/// The day to ask for the next balance.
 	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String
@@ -735,6 +737,7 @@ public extension BudgetSession {
 	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { throw FfiError.Cancelled }
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { throw FfiError.Cancelled }
 	func loanStretchPreview(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchPreview { throw FfiError.Cancelled }
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { nil }
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { false }
 	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { throw FfiError.Cancelled }
 	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer { throw FfiError.Cancelled }

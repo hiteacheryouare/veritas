@@ -14,17 +14,27 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 	public let envelopeLine: String?
 	/// Savings' interest entries, which become income going on budget (INT-6.12).
 	public let interest: OffBudgetFlipInterest?
-	public let effectsHeading: String
+	/// Absent until interest that waits is answered, since the core says nothing before then.
+	public let effectsHeading: String?
 	public let effects: [String]
 	public let action: String
 
 	public var id: String { accountID }
 
+	/// The move while interest waits on the account.
+	public init(waitingOn account: AccountDetail) {
+		accountID = account.id
+		toOffBudget = !account.offBudget
+		title = OffBudgetFlipWords.title(account.name, toOffBudget: toOffBudget)
+		action = OffBudgetFlipWords.action(toOffBudget: toOffBudget)
+		(summary, changes, envelopeLine, interest, effectsHeading, effects) = (nil, [], nil, nil, nil, [])
+	}
+
 	public init(_ preview: OffBudgetFlipPreview, format: MoneyFormat) {
 		accountID = preview.accountId
 		toOffBudget = preview.toOffBudget
-		title = "Move \(preview.accountName) \(preview.toOffBudget ? "off" : "on") budget?"
-		action = preview.toOffBudget ? "Move Off Budget" : "Move On Budget"
+		title = OffBudgetFlipWords.title(preview.accountName, toOffBudget: preview.toOffBudget)
+		action = OffBudgetFlipWords.action(toOffBudget: preview.toOffBudget)
 		summary = preview.rowsChanged == 0 ? nil : OffBudgetFlipWords.summary(preview.rowsChanged)
 		changes = preview.changes.map { OffBudgetFlipWords.change($0, format: format) }
 		envelopeLine = OffBudgetFlipWords.envelope(preview, format: format)
@@ -39,6 +49,9 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 }
 
 public enum OffBudgetFlipWords {
+	static func title(_ account: String, toOffBudget: Bool) -> String { "Move \(account) \(toOffBudget ? "off" : "on") budget?" }
+	static func action(toOffBudget: Bool) -> String { toOffBudget ? "Move Off Budget" : "Move On Budget" }
+
 	public static func summary(_ rows: UInt32) -> String {
 		rows == 1 ? "1 row will change how it is counted:" : "\(rows) rows will change how they are counted:"
 	}

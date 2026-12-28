@@ -30,8 +30,9 @@ public final class LoanTermsModel: Identifiable {
 		var terms = LoanTerms(rateE8: nil, payment: nil, paymentDay: nil, lender: nil)
 		let rate = rateText.trimmingCharacters(in: .whitespaces)
 		if !rate.isEmpty {
-			guard case .rate(let rateE8) = readInterestRate(text: rate) else {
-				problem = "Can't read \(rate) as a rate."
+			let read = readInterestRate(text: rate)
+			guard case .rate(let rateE8) = read else {
+				problem = InterestWords.problem(read)
 				return nil
 			}
 			terms.rateE8 = rateE8
