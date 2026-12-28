@@ -237,6 +237,21 @@ fn a_zero_rate_between_two_due_dates_changes_nothing() {
 	assert_eq!(over_one.prefill("2027-04-01"), 0);
 }
 
+/// INT-4.3: what is owed grows toward the figure its month comes to.
+#[test]
+fn what_is_unpaid_builds_at_the_rate_its_month_is_charged() {
+	let changes = |to: i64, from: i64| {
+		let mut loan = mortgage();
+		loan.rates = rates(&[(None, from), (Some("2027-02-16"), to)]);
+		let paid = if from == 0 { 0 } else { 115_625 };
+		let loan = loan.paid("2027-02-01", paid, 100);
+		let unpaid = |on: &str| loan.unpaid(day(on)).unwrap().interest.minor();
+		["2027-02-15", "2027-02-28", "2027-03-01", "2027-03-31"].map(unpaid)
+	};
+	assert_eq!(changes(4_625_000, 0), [0, 0, 0, 114_041]);
+	assert_eq!(changes(0, 4_625_000), [53_219, 102_637, 115_625, 115_625]);
+}
+
 #[test]
 fn interest_added_while_nobody_pays_changes_rate_a_month_later_too() {
 	let mut loan = mortgage();

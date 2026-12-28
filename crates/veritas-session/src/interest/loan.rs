@@ -6,7 +6,7 @@ use veritas_domain::{
 	InterestSpan, LoanMethod, LoanTerms, Money, PeriodStatus, RateBasis, Row, SpanReason,
 	day_after, day_before, interest_day_from, interest_day_until,
 };
-use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts};
+use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
 use super::spans::{
 	Removed, first_due_after, from_first_due, inside, let_go, moved_start, never_paid_start,
@@ -617,18 +617,22 @@ fn payments_start(
 	if first < span.from {
 		return Err(invalid(words::FIRST_PAYMENT_EARLY));
 	}
+	let monthly = wanted.method == LoanMethod::Monthly;
 	let mut until = day_before(first)?;
-	if first > current.today {
+	if first > current.today || monthly && current.stopped().is_some() {
 		until = interest_day_until(until, interest_day(current, wanted))?;
 	}
 	let ends = until >= span.from;
+	let next = day_after(until)?;
+	let stopped_later = current.stopped().is_some_and(|rate| rate.from > Some(next));
+	let restart = if stopped_later { first } else { next };
 	change.removed = let_go(current.data, current.account, |period| {
 		span.covers(period.end) && (!ends || period.end > until)
 	})?;
 	change.rows.extend(change.removed.rows.clone());
 	if !ends {
 		change.rows.push(remove_span(span));
-		return Ok(Some(span.from));
+		return Ok(Some(restart));
 	}
 	change.rows.push(put_span(InterestSpan {
 		until: Some(until),
@@ -639,22 +643,18 @@ fn payments_start(
 		.data
 		.periods_of(current.account)
 		.any(|period| period.end == until);
-	let rated_on = if wanted.method == LoanMethod::Monthly {
+	let rate_on = |day| current.data.rate_on(current.account, day);
+	let rated_on = if monthly {
 		let day = interest_day(current, wanted);
-		day_after(interest_day_until(
-			day_before(interest_day_from(until, day)?)?,
-			day,
-		)?)?
+		let spans = current.data.spans_of(current.account);
+		month_rated_on(interest_day_from(until, day)?, day, rate_on, spans)?
 	} else {
 		until
 	};
-	let rate = current.data.rate_on(current.account, rated_on);
-	let builds = rate
-		.or(current.data.rate_on(current.account, until))
-		.is_some_and(|rate| rate > 0);
+	let builds = rate_on(rated_on).is_some_and(|rate| rate > 0);
 	let owed = Some(until) > included(current, wanted);
 	change.adds_through = (builds && owed && !recorded).then_some(until);
-	Ok(Some(day_after(until)?))
+	Ok(Some(restart))
 }
 
 /// Starts a stretch it isn't paid in, or changes the one it is in.

@@ -642,6 +642,136 @@ fn a_monthly_loan_stops_and_starts_building_on_a_due_date() {
 	assert_eq!(unpaid(&book), 115_179, "May");
 }
 
+fn stops_building(paid: &str, since: &str) -> Book {
+	let mut book = owing("2027-02-10", AccountLabel::Mortgage, 30_000_000);
+	pay(&mut book, paid, 115_625, 0);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.method = LoanMethod::Monthly;
+		details.payment_day = Some(1);
+	});
+	assert_eq!(form(&book).since, day(since));
+	save(&mut book, |details| {
+		details.paying = not_building(since, None)
+	});
+	book
+}
+
+/// INT-4.10: the day the last payment happened to be made never leaves a month
+/// charged, and the day someone says payments started never leaves one free.
+#[test]
+fn a_monthly_loan_that_isnt_building_adds_no_month() {
+	for (paid, since) in [
+		("2027-01-28", "2027-01-29"),
+		("2027-02-01", "2027-02-02"),
+		("2027-02-03", "2027-02-04"),
+		("2027-02-05", "2027-02-06"),
+	] {
+		for said in ["2027-05-20", "2027-06-05", "2027-06-20"] {
+			let mut book = stops_building(paid, since);
+			assert_eq!(rates(&book)[1], (Some(since.to_owned()), 0));
+			for today in ["2027-03-01", "2027-03-02", "2027-05-20", said] {
+				assert_eq!(run(&mut book, today), 0, "{paid} {today}");
+				assert_eq!(unpaid(&book), 0, "{paid} {today}");
+			}
+			let change = save(&mut book, |details| {
+				details.paying = paying_from("2027-06-05")
+			});
+			assert_eq!(change.adds_through, None, "{paid} {said}");
+			assert_eq!(rates(&book)[2], (Some("2027-06-02".to_owned()), 4_625_000));
+			assert_eq!(run(&mut book, "2027-07-01"), 0, "{paid} {said}");
+			assert_eq!(unpaid(&book), 115_179, "{paid} {said}");
+		}
+	}
+}
+
+#[test]
+fn a_month_that_stops_and_starts_building_is_charged() {
+	let mut book = stops_building("2027-02-03", "2027-02-04");
+	book.today = day("2027-02-25");
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-02-20")
+	});
+	let stop = (Some("2027-02-04".to_owned()), 0);
+	let start = (Some("2027-02-20".to_owned()), 4_625_000);
+	assert_eq!(rates(&book)[1..], [stop, start]);
+	assert!(book.data().interest_spans.is_empty());
+	assert_eq!(run(&mut book, "2027-03-01"), 0);
+	assert_eq!(unpaid(&book), 115_625);
+
+	let mut book = stops_building("2027-02-01", "2027-02-02");
+	book.today = day("2027-02-25");
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-02-20")
+	});
+	assert_eq!(run(&mut book, "2027-03-01"), 0);
+	assert_eq!(unpaid(&book), 115_179, "from the month's first day");
+
+	let mut book = stops_building("2027-02-03", "2027-02-04");
+	let paused = not_building("2027-02-04", Some("2027-02-20"));
+	save(&mut book, |details| details.paying = paused);
+	assert_eq!(form(&book).details.paying, paused);
+	assert_eq!(run(&mut book, "2027-03-02"), 1);
+	assert_eq!(added(&book), rows(&[("2027-03-01", -115_625)]));
+}
+
+#[test]
+fn paying_again_the_month_a_rate_stopped_brings_it_back() {
+	let mut book = stops_building("2027-02-01", "2027-02-02");
+	save(&mut book, |details| {
+		details.paying = not_since("2027-02-02")
+	});
+	assert_eq!(run(&mut book, "2027-04-20"), 2);
+	book.act(|data, today, _| {
+		let entry = RateEntry {
+			from: Some(day("2027-04-10")),
+			rate_e8: 0,
+			basis: RateBasis::Nominal,
+			waives_unpaid: false,
+		};
+		interest::set_rate(data, &loan(), &entry, today)
+	})
+	.unwrap();
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-04-20");
+	});
+	assert_eq!(run(&mut book, "2027-05-01"), 0);
+	assert!(unpaid(&book) > 115_000, "April");
+}
+
+/// INT-4.10: a stop on a due date is after the month that date ends.
+#[test]
+fn a_monthly_loan_that_stops_on_a_due_date_keeps_the_month_before() {
+	let mut book = stops_building("2027-02-01", "2027-02-02");
+	save(&mut book, |details| {
+		details.paying = not_since("2027-02-02")
+	});
+	book.today = day("2027-03-01");
+	save(&mut book, |details| {
+		details.paying = not_building("2027-03-01", None);
+	});
+	assert_eq!(run(&mut book, "2027-04-20"), 1);
+	assert_eq!(added(&book), rows(&[("2027-03-01", -115_179)]));
+}
+
+/// INT-4.10: a first payment on a due date carries the month before it.
+#[test]
+fn a_first_payment_on_a_due_date_carries_its_month() {
+	for said in ["2027-05-20", "2027-06-01", "2027-06-10"] {
+		let mut book = stops_building("2027-02-03", "2027-02-04");
+		run(&mut book, said);
+		save(&mut book, |details| {
+			details.paying = paying_from("2027-06-01")
+		});
+		assert_eq!(rates(&book)[2], (Some("2027-05-02".to_owned()), 4_625_000));
+		assert_eq!(
+			preview(&book, "2027-06-01", 204_000, 0).interest,
+			Some(cents(115_179)),
+			"{said}"
+		);
+	}
+}
+
 #[test]
 fn a_changed_rate_corrects_the_one_in_effect() {
 	let mut book = owing("2027-01-10", AccountLabel::AutoLoan, 2_000_000);

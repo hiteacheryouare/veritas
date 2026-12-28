@@ -47,7 +47,7 @@ pub use in_actual::{InActual, read_differently};
 pub use interest::{
 	Entry, InterestBook, Likeness, Line, LoanQuestion, NoPrefill, Overlap, RateStretch, Revised,
 	Tile, TileState, Unpaid, behind_on_payments, can_be_interest, in_window, is_adjustment,
-	paid_added_interest,
+	month_rated_on, paid_added_interest,
 };
 pub use jsregex::{JsPattern, Unreadable};
 pub use ledger::{

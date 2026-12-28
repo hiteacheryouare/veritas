@@ -3,11 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use veritas_domain::{
 	Account, AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, InterestPeriod,
 	LoanMethod, Money, PayeeId, Posting, SpanReason, SplitRole, Transaction, TransactionId,
-	day_after, day_before, days_between, interest_day_from, interest_day_until,
+	day_after, day_before, days_between, interest_day_from,
 };
 
 use super::{
 	Line, LoanInterest, LoanPayment, SavingsInterest, Tile, TileState, Unpaid, is_adjustment,
+	month_rated_on,
 };
 use crate::bills_page::live;
 use crate::linked::LinkedRows;
@@ -448,8 +449,9 @@ impl<'a> InterestBook<'a> {
 		while day <= end {
 			let (rate, until) = if let Some(loan) = monthly {
 				let due = interest_day_from(day, loan.day)?;
-				let before = interest_day_until(day_before(due)?, loan.day)?;
-				(rate_on(day_after(before)?).or(rate_on(due)), due)
+				let rate_e8 = |day| self.budget.rate_on(account, day);
+				let on = month_rated_on(due, loan.day, rate_e8, &loan.spans)?;
+				(rate_on(on), due)
 			} else {
 				let next = changes.iter().find(|from| **from > day);
 				let until = next.map_or(Ok(end), |next| day_before(*next))?;
