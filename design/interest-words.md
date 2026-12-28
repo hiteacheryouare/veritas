@@ -18,6 +18,7 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Loan, rate at 0% with a dated rate to come, under it | {rate}% from {date} |
 | Loan being paid, rate | {rate}% |
 | ⋯ menu on a savings account or loan without a rate | Add a Rate… |
+| ⋯ menu on a savings account with a rate, on its page and on Accounts | Interest Settings… |
 | Loan on budget, in place of Add a Rate | Move Off Budget |
 
 ## Details
@@ -50,6 +51,16 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Footer link | All Rates… |
 | Buttons | Cancel, Save |
 
+## Rate fields
+
+Every field that takes a rate.
+
+| Where | Words |
+|---|---|
+| Not a number | Enter the rate as a number. |
+| Below 0 or above 100 | Enter a rate from 0% to 100%. |
+| More than 5 decimal places | Round the rate to 5 decimal places. |
+
 ## All rates
 
 | Where | Words |
@@ -66,11 +77,22 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | A stretch that ended | {start} to {end} |
 | Caption on a stretch still going | Interest added so far |
 | Caption on a stretch that ended | Interest added |
+| Caption on a stretch of payments kept whole, still going | Payments kept whole, interest added so far |
+| Caption on a stretch of payments kept whole, ended | Payments kept whole, interest added |
+| Stretch row ⋯ menu | Edit Stretch…, Delete Stretch… |
+| Editing a stretch, popover title | Not being paid, or Payments kept whole |
+| Its labels | From, To |
+| To, its choices | Still going, or a date |
+| Its buttons | Cancel, Save |
+| Saving a past stretch when a later payment's interest covers some of its days, warning | The payment on {date} has {interest} of interest, but only {built} built up after this stretch, so {overlap} of it would be counted twice. |
+| Its buttons | Cancel, Keep {interest}, Use {built} |
 | Deleting the only rate, title | Delete the last rate? |
 | Its body | This turns off interest for {account}. |
 | Its button | Delete Rate |
 | Shortening or deleting a stretch, title | Change this stretch?, or Delete this stretch? |
 | Its body | This also removes the interest we added on {dates}, {amount} in all. |
+| Its body, when payments in those days aren't split, added sentence | The payments on {dates} aren't split, so after this the balance will be too low by the interest in them. |
+| The same, one payment | The payment on {date} isn't split, so after this the balance will be too low by the interest in it. |
 | Its button | Remove Interest |
 | Refused because a row is cleared | The interest added on {date} is cleared, so this stretch can't leave it out. |
 
@@ -187,6 +209,7 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Savings row line, one month | {Month}'s interest |
 | Savings row line, several | {Month}'s interest, the first of {n} |
 | Loan row, no payment for 90 days | Last paid on {date}. Are you still paying it? |
+| Loan row, the same with no payment ever | No payments recorded yet. Are you still paying it? |
 | Loan row, a payment while marked not paying | Paid {amount} on {date}. Are you paying it again? |
 | Loan row button | Answer… |
 | A loan whose rate is due for a check, beside its name | Rate last checked {date} |
@@ -200,10 +223,18 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Link after either | Change… |
 | No payment for 90 days, title | Are you still paying this loan? |
 | Its line | Last paid on {date} |
+| Its line, no payment ever | No payments recorded yet |
 | Its buttons | Yes, Still Paying, Not Right Now… |
 | A payment while marked not paying, title | Are you paying this loan again? |
 | Its line | Paid {amount} on {date} |
 | Its buttons | Just This Once, Yes… |
+| A payment recorded as one transfer, title | Part of the payment on {date} was interest |
+| Its line | All {amount} came off the balance, so it's {interest} too low. |
+| Its button | Split Payment… |
+| Its ⋯ menu | Add Interest to the Balance from {date} |
+| Its sheet, title | Split the payment on {date} |
+| Its sheet, buttons | Cancel, Split Payment |
+| Graph card title | Balance owed over time |
 
 ## Paying a loan
 
@@ -212,6 +243,7 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Section | How much is principal, and how much is interest? |
 | Lines | Interest, Principal |
 | Before a pre-filled interest figure | about |
+| Under Interest, left blank because a later payment has interest | The payment on {date} may already include this interest. |
 | Interest already added, warning | We already added this loan's interest through {date}, so {amount} of this {amount} would be counted twice. |
 | Its buttons | Cancel, Keep {amount}, Use {amount} |
 | An interest part on a payment while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
@@ -336,11 +368,14 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 
 | Where | Words |
 |---|---|
+| First section, when Loan rates is also there | Today's values |
 | Section | Loan rates |
 | Row caption | Last checked {date} |
 | Checkbox | Still {rate}% |
 | Field placeholder | New rate |
 | Row ⋯ menu | Don't Ask Again |
+| Row caption after Don't Ask Again, before Save | We won't ask again |
+| Its ⋯ menu | Keep Asking |
 
 ## Reconciling, closing and moving on budget
 
@@ -437,6 +472,8 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | A waiting row's actions | Add, Skip, Edit, Always Add It |
 | Loan lead | Balance owed, {amount} |
 | Loan second figure | Including interest, about {amount}, estimate |
+| A loan's graph | Balance owed from {date}, {amount}, to {date}, {amount}, {change} |
+| A loan's audio graph, axis | Balance owed |
 | A register row tagged Estimate | estimate |
 | Accounts row with a due rate check | Rate last checked {date} |
 | A card paid in part | {name}, {amount} still due, {date}, {paid} of {amount} paid |
