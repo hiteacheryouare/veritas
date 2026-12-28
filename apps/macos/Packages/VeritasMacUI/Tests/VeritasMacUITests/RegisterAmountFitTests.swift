@@ -154,14 +154,15 @@ struct RegisterAmountFitTests {
 
 	/// A very wide drag widens the table past its clip view, which fits the columns
 	/// again while the divider is still held. The drag still lands, held to the room
-	/// that keeps every figure whole.
+	/// that keeps every figure whole. The text columns still split the room in proportion,
+	/// so only a drag far past the window takes the others all the way to their minimums.
 	@Test func aPayeeDragWiderThanTheWindowStopsWhereTheFiguresStillFit() async throws {
 		let (window, table) = try await register(.onBudget)
 		defer { window.close() }
 		let payee = try column(.payee, of: table)
 		let start = payee.width
 		let before = table.columnDragBegan()
-		payee.width += 2000
+		payee.width += 20_000
 		table.fitColumns()
 		window.layoutIfNeeded()
 		table.columnDragEnded(changedFrom: before)
