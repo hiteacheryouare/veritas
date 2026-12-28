@@ -205,9 +205,25 @@ enum CardDetailsLock {
 	static let screenLocked = Notification.Name("com.apple.screenIsLocked")
 	static let workspace = [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification]
 
-	@MainActor static let leaving = leaving(workspace: NSWorkspace.shared.notificationCenter, system: DistributedNotificationCenter.default())
+	@MainActor private static let screen = SystemNotice(screenLocked)
+	@MainActor static let leaving = leaving(workspace: NSWorkspace.shared.notificationCenter, screenLocks: screen.arrivals.eraseToAnyPublisher())
 
-	static func leaving(workspace center: NotificationCenter, system: NotificationCenter) -> AnyPublisher<Notification, Never> {
-		Publishers.MergeMany(workspace.map { center.publisher(for: $0) } + [system.publisher(for: screenLocked)]).eraseToAnyPublisher()
+	static func leaving(workspace center: NotificationCenter, screenLocks: AnyPublisher<Notification, Never>) -> AnyPublisher<Notification, Never> {
+		Publishers.MergeMany(workspace.map { center.publisher(for: $0).eraseToAnyPublisher() } + [screenLocks]).eraseToAnyPublisher()
 	}
+}
+
+/// A notification from another process, delivered even while the app is in the background, when macOS would otherwise hold it.
+@MainActor
+final class SystemNotice: NSObject {
+	let arrivals = PassthroughSubject<Notification, Never>()
+
+	init(_ name: Notification.Name) {
+		super.init()
+		DistributedNotificationCenter.default().addObserver(self, selector: #selector(arrived), name: name, object: nil, suspensionBehavior: .deliverImmediately)
+	}
+
+	isolated deinit { DistributedNotificationCenter.default().removeObserver(self) }
+
+	@objc private func arrived(_ notification: Notification) { arrivals.send(notification) }
 }

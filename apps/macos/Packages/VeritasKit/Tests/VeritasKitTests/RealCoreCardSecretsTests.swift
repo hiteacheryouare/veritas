@@ -247,3 +247,99 @@ struct RealCoreCardSecretsTests {
 		#expect(CardSecrets.spelled("4417") == "4 4 1 7")
 	}
 }
+
+/// The five minutes ending over a core that can't say so.
+@MainActor
+struct CardSecretsTimerTests {
+	enum Trouble: CaseIterable { case failing, busy }
+
+	private final class Session: BudgetSession, @unchecked Sendable {
+		let canExport = false
+		let trouble: Trouble
+		/// Reads of the lock that answer before the trouble starts.
+		@Guarded var answers = Int.max
+		@Guarded var isAsked = false
+		@Guarded var held: CheckedContinuation<Void, Never>?
+		init(_ trouble: Trouble) { self.trouble = trouble }
+
+		func cardDetails() async throws -> CardDetails {
+			if answers == 0 {
+				if trouble == .failing {
+					isAsked = true
+					throw FfiError.Io(message: "The disk is full.")
+				}
+				await withCheckedContinuation {
+					held = $0
+					isAsked = true
+				}
+			}
+			let isLast = answers == 1
+			answers = max(answers - 1, 0)
+			let locksAt = Date.now.timeIntervalSince1970 + (isLast ? 0 : 300)
+			return CardDetails(hasPassword: true, unlocked: true, locksAt: Int64(locksAt * 1_000), saved: [SavedCardDetail(cardId: "card", field: .number)])
+		}
+		@Guarded var holdsNumber = false
+		func cardDetail(_ cardID: String, field: CardDetailField) async throws -> String {
+			if holdsNumber { await withCheckedContinuation { held = $0 } }
+			return "6006000011112222"
+		}
+		func overview() async throws -> BudgetOverview {
+			BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		}
+		func undo() async throws {}
+		func redo() async throws {}
+		func maintain() async throws {}
+		func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
+		func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+		func close() async {}
+		func perform(_ command: Command) async throws {}
+	}
+
+	private struct Library: BudgetLibrary {
+		let session: Session
+		func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
+		func open(document: URL) async throws -> any BudgetSession { session }
+		func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+		func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
+		func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
+		func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
+	}
+
+	private func secrets(_ session: Session) async -> (WorkspaceModel, CardSecrets) {
+		let workspace = WorkspaceModel(library: Library(session: session), format: MoneyFormat())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		return (workspace, workspace.cardSecrets)
+	}
+
+	/// The core still says they're open, as it does when the lock hasn't reached it.
+	@Test func aNumberReadAcrossALockStaysHidden() async throws {
+		let session = Session(.busy)
+		let (workspace, secrets) = await secrets(session)
+		session.holdsNumber = true
+		let showing = Task { await secrets.show(.number, on: "card") }
+		let copying = { await secrets.read(.number, on: "card") }
+		for _ in 0..<1_000 where session.held == nil { try await Task.sleep(for: .milliseconds(10)) }
+		let held = try #require(session.held)
+		await secrets.lock()
+		held.resume()
+		await showing.value
+		#expect(secrets.shown(.number, on: "card") == nil)
+		session.holdsNumber = false
+		#expect(await copying() != nil && workspace.session != nil, "one asked for after that is read")
+	}
+
+	@Test(arguments: Trouble.allCases)
+	func digitsGoWhenTheTimeIsUpEvenIfTheCoreCannotAnswer(_ trouble: Trouble) async throws {
+		let session = Session(trouble)
+		let (workspace, secrets) = await secrets(session)
+		defer { withExtendedLifetime(workspace) {} }
+		await secrets.show(.number, on: "card")
+		try #require(secrets.shown(.number, on: "card") != nil)
+
+		session.answers = 1
+		await secrets.refresh()
+		for _ in 0..<1_000 where !session.isAsked { try await Task.sleep(for: .milliseconds(10)) }
+		#expect(session.isAsked && secrets.shown(.number, on: "card") == nil && !secrets.isUnlocked)
+		if trouble == .busy { try #require(session.held).resume() }
+	}
+}

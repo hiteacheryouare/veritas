@@ -104,8 +104,9 @@ struct CardPasswordTests {
 			form.name = "Corner Coffee"
 			form.number.text = Self.number
 			let (session, system) = (NotificationCenter(), NotificationCenter())
+			let screenLocks = system.publisher(for: CardDetailsLock.screenLocked).eraseToAnyPublisher()
 			let window = TakeoverWindow {
-				Color.clear.asksForCardPassword(secrets, leaving: CardDetailsLock.leaving(workspace: session, system: system))
+				Color.clear.asksForCardPassword(secrets, leaving: CardDetailsLock.leaving(workspace: session, screenLocks: screenLocks))
 			}
 			defer { window.close() }
 			let saving = Task { await form.save() }
@@ -123,6 +124,47 @@ struct CardPasswordTests {
 			#expect(await window.until(10) { !secrets.isUnlocked && secrets.shown(.number, on: card.id) == nil })
 			await #expect(throws: CardDetailsError.Locked) { try await workspace.session?.cardDetail(card.id, field: .number) }
 			#expect(try !DrawnText.texts(in: row, size: size).joined().contains("6006"), "only dots are left")
+		}
+	}
+
+	/// AppKit suspends these for an app in the background, which is where Veritas is when someone locks the Mac.
+	@Test func aSystemNoticeArrivesInTheBackground() async throws {
+		let center = DistributedNotificationCenter.default()
+		let was = center.suspended
+		defer { center.suspended = was }
+		let name = Notification.Name("veritas.test.\(UUID().uuidString)")
+		let notice = SystemNotice(name)
+		var arrived = 0
+		let listening = notice.arrivals.sink { _ in arrived += 1 }
+		defer { listening.cancel() }
+		center.suspended = true
+		center.postNotificationName(name, object: nil, userInfo: nil, deliverImmediately: false)
+		for _ in 0..<1_000 where arrived == 0 { try await Task.sleep(for: .milliseconds(10)) }
+		#expect(arrived == 1)
+	}
+
+	/// WAL-6.1: what's refused doesn't stay in the field either.
+	@Test func theLastFourFieldShowsOnlyWhatWasKept() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let form = CardFormModel(workspace: workspace, purpose: .add, kind: .credit) { _, _ in "coffee" }
+			await form.load()
+			form.typeLastFour("4417")
+			let window = TakeoverWindow { PresentedOnce(size: .medium) { CardFormSheet(model: form) } }
+			defer { window.close() }
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.5)
+			try await window.focusField("4417")
+			let editor = try #require(window.window.firstResponder as? NSTextView)
+
+			editor.selectAll(nil)
+			try await window.type(Self.number)
+			#expect(await window.until { editor.string == "4417" }, "the field shows \(editor.string.count) characters")
+			#expect(form.lastFour == "4417" && form.refusedPaste)
+
+			editor.selectAll(nil)
+			for digit in "00778" { try await window.type(String(digit)) }
+			#expect(await window.until { editor.string == "0077" })
+			#expect(form.lastFour == "0077" && !form.refusedPaste)
 		}
 	}
 

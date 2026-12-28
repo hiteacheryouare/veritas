@@ -64,6 +64,8 @@ public final class CardSecrets {
 	@ObservationIgnored private var isSaving = false
 	@ObservationIgnored private var lockTimer: Task<Void, Never>?
 	@ObservationIgnored private var generation = 0
+	/// How often everything was hidden, so a read begun before that shows nothing after it.
+	@ObservationIgnored private var locks = 0
 
 	init() {}
 
@@ -107,9 +109,18 @@ public final class CardSecrets {
 		lockTimer = Task { [weak self] in
 			let wait = Double(locksAt) / 1_000 - Date.now.timeIntervalSince1970
 			try? await Task.sleep(for: .seconds(max(wait, 0) + 0.05))
-			guard !Task.isCancelled else { return }
-			await self?.refresh()
+			guard !Task.isCancelled, let self else { return }
+			hideAll()
+			await refresh()
 		}
+	}
+
+	/// First, so nothing is on screen however long the core takes or if it can't answer.
+	private func hideAll() {
+		generation += 1
+		locks += 1
+		shown = [:]
+		isUnlocked = false
 	}
 
 	func clear() {
@@ -138,10 +149,11 @@ public final class CardSecrets {
 	public func read(_ field: CardDetailField, on cardID: String) async -> String? {
 		let key = Key(cardID: cardID, field: field)
 		while await unlock(toSave: false), let session {
+			let locks = locks
 			do {
 				let text = try await session.cardDetail(cardID, field: field)
 				await refresh()
-				return isUnlocked ? text : nil
+				return isUnlocked && locks == self.locks ? text : nil
 			} catch CardDetailsError.Locked {
 				continue
 			} catch CardDetailsError.Damaged {
@@ -156,10 +168,8 @@ public final class CardSecrets {
 		return nil
 	}
 
-	/// Hides everything first, so nothing is on screen however long the core takes.
 	public func lock() async {
-		shown = [:]
-		isUnlocked = false
+		hideAll()
 		try? await session?.lockCards()
 		await refresh()
 	}
