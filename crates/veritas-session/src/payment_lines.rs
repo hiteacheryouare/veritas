@@ -42,6 +42,7 @@ fn empty(own: &BillLine) -> PaidLine {
 		notes: own.notes.clone(),
 		loan: None,
 		part: None,
+		estimate: false,
 	}
 }
 
@@ -155,6 +156,7 @@ pub fn with_change(
 	};
 	let mut give = |at: Option<usize>, more: Money| -> Result<(), CoreError> {
 		if let Some(line) = at.and_then(|at| lines.get_mut(at)) {
+			line.estimate &= more == Money::ZERO;
 			line.amount = line.amount.checked_add(more)?;
 		}
 		Ok(())

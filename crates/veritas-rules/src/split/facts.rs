@@ -1,10 +1,10 @@
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Money, ScheduleId, day_after, interest_day_from,
-	interest_day_until,
+	AccountId, BudgetData, CivilDate, CoreError, Money, ScheduleId, TransactionId, day_after,
+	interest_day_from, interest_day_until,
 };
 
 use super::{LoanBook, facts, first_after, month_end, paying_lines, pays_out, times_a_year};
-use crate::interest::BillDate;
+use crate::interest::{BillDate, LoanInterest};
 use crate::lines::BillLine;
 use crate::linked::LinkedRows;
 use crate::posting::is_one_time;
@@ -25,6 +25,15 @@ pub struct LoanFacts {
 pub struct LoanBill {
 	pub id: ScheduleId,
 	pub paused: bool,
+}
+
+/// A payment that took more off the balance than it should have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WholePayment {
+	pub transaction: TransactionId,
+	pub on: CivilDate,
+	pub amount: Money,
+	pub interest: Money,
 }
 
 impl LoanFacts {
@@ -54,6 +63,49 @@ impl LoanFacts {
 
 	pub fn owed(&self) -> Money {
 		self.book.owed(self.today)
+	}
+
+	/// The oldest payment recorded as one transfer since interest was last
+	/// paid, with the interest that was due in it (INT-4.1d).
+	pub fn whole_payment(&self) -> Result<Option<WholePayment>, CoreError> {
+		let Some(tracked) = &self.book.tracked else {
+			return Ok(None);
+		};
+		let payments = &tracked.payments;
+		let last = payments
+			.iter()
+			.filter(|paid| paid.interest > Money::ZERO)
+			.map(|paid| paid.on)
+			.max();
+		let whole = self.book.payments.iter().zip(payments).find(|(paid, _)| {
+			paid.whole && paid.on <= self.today && last.is_none_or(|last| paid.on > last)
+		});
+		let Some((transaction, on)) =
+			whole.and_then(|(paid, _)| Some((paid.row.clone()?, paid.on)))
+		else {
+			return Ok(None);
+		};
+		let before = LoanInterest {
+			payments: payments
+				.iter()
+				.filter(|paid| paid.row.as_ref() != Some(&transaction))
+				.cloned()
+				.collect(),
+			..tracked.clone()
+		};
+		let paid = payments
+			.iter()
+			.find(|paid| paid.row.as_ref() == Some(&transaction));
+		let due = paid.map(|paid| before.due_with(paid)).transpose()?;
+		Ok(match (paid, due) {
+			(Some(paid), Some(Ok(due))) if due > Money::ZERO => Some(WholePayment {
+				transaction,
+				on,
+				amount: paid.total,
+				interest: due.min(paid.total),
+			}),
+			_ => None,
+		})
 	}
 
 	/// The first payment with an interest part from `from` through `until`.

@@ -700,3 +700,129 @@ fn whole_transfers_can_have_their_interest_added() {
 	let period = &book.data().interest_periods[&(loan(), day("2027-02-10"))];
 	assert_eq!(period.status, PeriodStatus::Booked);
 }
+
+fn preview(book: &Book, date: &str, total: i64, interest: i64) -> loans::InterestDue {
+	let draft = draft(date, total, interest);
+	let preview = loans::payment_preview(book.data(), &draft, book.today).unwrap();
+	assert_eq!(preview.estimate, None, "one figure for interest, not two");
+	preview.due.unwrap()
+}
+
+fn computed(book: &Book) -> Vec<Option<i64>> {
+	let parts = book.data().loan_payment_parts.values();
+	parts
+		.filter(|part| !part.tombstone)
+		.map(|part| part.computed.map(veritas_domain::Money::minor))
+		.collect()
+}
+
+/// INT-4.1e and INT-14.17.
+#[test]
+fn interest_already_added_is_never_charged_again() {
+	let mut book = owing("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2027-01-01");
+	});
+	run(&mut book, "2027-03-01");
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-03-01")
+	});
+	book.today = day("2027-03-15");
+	assert_eq!(
+		preview(&book, "2027-03-15", 10_000, 0).interest,
+		Some(cents(3_128))
+	);
+	let twice = preview(&book, "2027-03-15", 10_000, 10_000);
+	let twice = twice.counted_twice.unwrap();
+	assert_eq!(
+		(twice.amount, twice.through),
+		(cents(6_872), day("2027-02-28"))
+	);
+	assert_eq!(
+		preview(&book, "2027-03-15", 10_000, 3_128).counted_twice,
+		None
+	);
+	let most = preview(&book, "2027-03-15", 50_000, 40_000);
+	assert_eq!(
+		most.counted_twice.unwrap().amount,
+		cents(13_181),
+		"all that was added"
+	);
+	let inside = preview(&book, "2027-02-15", 10_000, 0);
+	assert_eq!(inside.interest, None);
+	assert_eq!(inside.why_blank, Some(veritas_rules::NoPrefill::Added));
+
+	pay(&mut book, "2027-03-15", 10_000, 3_128);
+	assert_eq!(computed(&book), [Some(3_128)], "saved as we filled it in");
+	assert_eq!(owed(&book), 1_213_181 - 6_872);
+	book.today = day("2027-03-29");
+	assert_eq!(
+		preview(&book, "2027-03-29", 10_000, 0).interest,
+		Some(cents(3_128))
+	);
+	let defaults = loans::payment_defaults(book.data(), &loan(), book.today).unwrap();
+	assert_eq!(defaults.interest, Some(cents(3_128)));
+	let early = preview(&book, "2027-03-10", 10_000, 0);
+	let later = veritas_rules::NoPrefill::LaterPayment(day("2027-03-15"));
+	assert_eq!(early.why_blank, Some(later));
+	pay(&mut book, "2027-03-29", 10_000, 3_000);
+	assert!(computed(&book).contains(&None), "the person's own figure");
+}
+
+/// INT-4.1d.
+#[test]
+fn a_whole_transfer_can_be_split_later() {
+	let mut book = owing("2027-02-10", AccountLabel::AutoLoan, 2_000_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(7_250_000);
+		details.last_payment = Some(day("2027-01-10"));
+	});
+	let whole = |book: &mut Book, date: &str| {
+		let wanted = veritas_session::transactions::Draft {
+			id: None,
+			account: AccountId::new("checking"),
+			date: day(date),
+			amount: cents(-45_000),
+			payee: Some(PayeeId::new("to-debt")),
+			category: Some(CategoryId::new("principal")),
+			notes: None,
+			cleared: false,
+			splits: Vec::new(),
+		};
+		book.act(|data, _, clock| {
+			veritas_session::transactions::insert(data, &wanted, None, clock)
+				.map(|planned| planned.rows)
+		})
+		.unwrap();
+	};
+	whole(&mut book, "2027-02-10");
+	whole(&mut book, "2027-03-10");
+	book.today = day("2027-03-10");
+	let offered = |book: &Book| {
+		let linked = LinkedRows::new(book.data());
+		let facts = veritas_rules::LoanFacts::new(&linked, &loan(), book.today).unwrap();
+		facts.whole_payment().unwrap()
+	};
+	let first = offered(&book).unwrap();
+	assert_eq!((first.on, first.amount), (day("2027-02-10"), cents(45_000)));
+	assert_eq!(first.interest, cents(12_315));
+	let split = PaymentDraft {
+		id: Some(first.transaction.clone()),
+		..draft("2027-02-10", 45_000, 12_315)
+	};
+	let due = loans::payment_preview(book.data(), &split, book.today).unwrap();
+	assert_eq!(due.due.unwrap().interest, Some(cents(12_315)));
+	book.act(|data, today, clock| {
+		let rules = RuleBook::new(data);
+		loans::record_payment(data, &split, &rules, today, clock).map(|(rows, _)| rows)
+	})
+	.unwrap();
+	assert_eq!(owed(&book), 2_000_000 - 32_685 - 45_000);
+	assert_eq!(computed(&book), [Some(12_315)]);
+	let second = offered(&book).unwrap();
+	assert_eq!(
+		(second.on, second.interest),
+		(day("2027-03-10"), cents(10_942))
+	);
+}

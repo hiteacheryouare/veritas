@@ -3,6 +3,7 @@
 //! principal. Posting, Mark Paid and the forecast all divide money here.
 
 mod facts;
+mod prefill;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,7 +27,8 @@ use crate::posting::{facts, is_one_time, schedule_parts};
 use crate::schedule::{before_weekend_move, next_date_after};
 use crate::sides::{Joins, Sides, nearness, principal_line, unjoined};
 
-pub use facts::{LoanBill, LoanFacts};
+pub use facts::{LoanBill, LoanFacts, WholePayment};
+pub use prefill::{CountedTwice, Prefill, PrefillFor};
 
 /// No balance at a rate up to 100% is too large to hold.
 fn one_month(base: Money, rate_e8: i64) -> Money {
@@ -209,6 +211,8 @@ pub struct PaidLine {
 	pub loan: Option<AccountId>,
 	/// Which part of that loan's payment it is. `None` is the principal.
 	pub part: Option<LoanPart>,
+	/// It is the interest we worked out, as we worked it out (INT-3.3).
+	pub estimate: bool,
 }
 
 /// Why a bill isn't posted until the person looks at it (LN-3, LN-16).
@@ -287,6 +291,8 @@ struct Paid {
 	split: bool,
 	/// Left whole though it may hold interest or escrow (LN-5.10).
 	undivided: bool,
+	/// One transfer, and nobody has said it is all principal.
+	whole: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -357,6 +363,8 @@ pub(crate) struct LoanBook {
 	/// Those of `rows` a payment could be the other side of.
 	unjoined: BTreeMap<TransactionId, LoanRow>,
 	payments: Vec<Paid>,
+	/// The one left out because it is being edited.
+	edited: Option<Paid>,
 	bills: Vec<PayingBill>,
 	interest_category: Option<CategoryId>,
 	escrow_category: Option<CategoryId>,
@@ -406,6 +414,7 @@ impl LoanBook {
 			rows: Vec::new(),
 			unjoined: BTreeMap::new(),
 			payments: Vec::new(),
+			edited: None,
 			bills: Vec::new(),
 			interest_category: None,
 			escrow_category: None,
@@ -477,6 +486,7 @@ impl LoanBook {
 				_ => &other.id,
 			});
 			if payment.is_some() && payment == without {
+				paying.extend(payment);
 				continue;
 			}
 			let unjoined = unjoined(budget, row);
@@ -492,9 +502,6 @@ impl LoanBook {
 			}
 			self.rows.push(entry);
 			paying.extend(payment.filter(|_| row.amount > Money::ZERO));
-		}
-		if let Some(without) = without {
-			paying.remove(without);
 		}
 		let mut ledgers: BTreeMap<&ScheduleId, Ledger> = BTreeMap::new();
 		let mut latest: [Option<(CivilDate, f64, CategoryId)>; 2] = [None, None];
@@ -577,7 +584,7 @@ impl LoanBook {
 					}
 				}
 			}
-			self.payments.push(Paid {
+			let paid = Paid {
 				row: Some(id.clone()),
 				on: row.date,
 				order: row.sort_order,
@@ -591,7 +598,15 @@ impl LoanBook {
 				clear: !undivided && (!parts.is_empty() || !unnamed || has_lines),
 				split: !parts.is_empty(),
 				undivided,
-			});
+				whole: row.split == SplitRole::None
+					&& parts.is_empty()
+					&& (undivided || !budget.bill_payments.contains_key(id)),
+			};
+			if Some(id) == without {
+				self.edited = Some(paid);
+			} else {
+				self.payments.push(paid);
+			}
 		}
 		let [interest, escrow] = latest;
 		self.interest_category = interest.map(|(.., category)| category);
@@ -1586,6 +1601,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 		let mut tops: BTreeMap<AccountId, bool> = BTreeMap::new();
 		let mut most: BTreeMap<AccountId, Money> = BTreeMap::new();
 		let mut resting = BTreeSet::new();
+		let mut estimated = BTreeSet::new();
 		for loan in loans.iter().flatten() {
 			if self.book(loan, latest)?.not_paying(toward.on) {
 				resting.insert(loan.clone());
@@ -1637,7 +1653,10 @@ impl<'a, 'r> Loans<'a, 'r> {
 					principal: Money::ZERO,
 				})?;
 				match due {
-					Ok(due) => all.interest = due,
+					Ok(due) => {
+						all.interest = due;
+						estimated.insert(loan.clone());
+					}
 					Err(NoPrefill::Added) => {}
 					Err(NoPrefill::LaterPayment(later)) => {
 						wait = wait.or(Some(Wait::LaterPayment(later)));
@@ -1729,6 +1748,13 @@ impl<'a, 'r> Loans<'a, 'r> {
 		if lines.is_empty() {
 			wait = Some(Wait::PaidOff);
 		}
+		for line in &mut lines {
+			line.estimate = line.part == Some(LoanPart::Interest)
+				&& line
+					.loan
+					.as_ref()
+					.is_some_and(|loan| estimated.contains(loan));
+		}
 		let uncovered = charges
 			.into_iter()
 			.map(|(loan, left)| (loan, more(left.interest, left.escrow)))
@@ -1813,6 +1839,7 @@ impl LoanBook {
 			clear: true,
 			split: true,
 			undivided: false,
+			whole: false,
 		})
 	}
 }
@@ -2006,6 +2033,7 @@ fn push(
 		notes: line.notes.clone(),
 		loan: loan.cloned(),
 		part,
+		estimate: false,
 	});
 }
 

@@ -58,7 +58,7 @@ pub enum LoanPaymentPart {
 
 /// v86, LN-3 and LN-16. Why a bill isn't posted until the person looks at it.
 /// None of these is an error.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum BillWait {
 	/// Every loan it pays owes nothing. The bill can end.
 	PaidOff,
@@ -138,6 +138,7 @@ impl From<&BillPaymentLine> for PaidLine {
 				LoanPaymentPart::Escrow => LoanPart::Escrow,
 				LoanPaymentPart::Fees => LoanPart::Fees,
 			}),
+			estimate: false,
 		}
 	}
 }

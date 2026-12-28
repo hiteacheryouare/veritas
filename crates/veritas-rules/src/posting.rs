@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::Days;
 
 use veritas_domain::{
-	Account, AccountId, BillOccurrence, BillOccurrenceRow, BudgetData, CivilDate, CoreError, Money,
-	PayeeId, RuleId, Schedule, ScheduleId, Transaction, TransactionId,
+	Account, AccountId, BillOccurrence, BillOccurrenceRow, BudgetData, CivilDate, CoreError,
+	LoanPart, Money, PayeeId, RuleId, Schedule, ScheduleId, Transaction, TransactionId,
 };
 
 use crate::action::{RuleTransaction, SplitLine};
@@ -489,7 +489,8 @@ impl Planner<'_, '_> {
 			let joins = self.loans.joins(&toward, given).map_err(Stop::Failed)?;
 			let clears = self.loans.clears(&toward, given).map_err(Stop::Failed)?;
 			self.put_lines(row, given);
-			return Ok((given.to_vec(), clears, joins));
+			let given = self.estimated(&toward, given).map_err(Stop::Failed)?;
+			return Ok((given, clears, joins));
 		}
 		let divided = self.loans.divide(&toward).map_err(Stop::Failed)?;
 		let Some(Divided {
@@ -517,6 +518,37 @@ impl Planner<'_, '_> {
 		}
 		self.put_lines(row, &lines);
 		Ok((lines, clears, joins))
+	}
+
+	/// The lines the person left, each tracked loan's interest marked when it
+	/// is still what we would have filled in.
+	fn estimated(
+		&mut self,
+		toward: &Toward,
+		given: &[PaidLine],
+	) -> Result<Vec<PaidLine>, CoreError> {
+		let mut given = given.to_vec();
+		let tracked = |line: &&mut PaidLine| {
+			let loan = line.loan.as_ref();
+			line.part == Some(LoanPart::Interest)
+				&& loan.is_some_and(|loan| self.budget.tracked_interest(loan).is_some())
+		};
+		let mut interest: Vec<&mut PaidLine> = given.iter_mut().filter(tracked).collect();
+		if interest.is_empty() {
+			return Ok(given);
+		}
+		let ours = self
+			.loans
+			.divide(toward)?
+			.map_or_else(Vec::new, |ours| ours.lines);
+		for line in &mut interest {
+			line.estimate = ours.iter().any(|own| {
+				own.estimate
+					&& own.loan == line.loan
+					&& own.amount.minor() == line.amount.minor().saturating_abs()
+			});
+		}
+		Ok(given)
 	}
 
 	/// The lines a row's money is divided over: the bill's own, with whatever

@@ -336,6 +336,7 @@ fn a_new_monthly_amount_waits_and_says_both_figures() {
 		notes: None,
 		loan: Some(AccountId::new("home")),
 		part,
+		estimate: false,
 	});
 	let paid = book
 		.send(
@@ -763,6 +764,7 @@ fn part(envelope: &str, amount: i64, part: Option<LoanPart>) -> PaidLine {
 		notes: None,
 		loan: Some(AccountId::new("home")),
 		part,
+		estimate: false,
 	}
 }
 

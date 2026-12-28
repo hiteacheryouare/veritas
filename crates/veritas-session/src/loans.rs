@@ -12,7 +12,10 @@ use veritas_domain::{
 	TransactionId, month_interest,
 };
 use veritas_engine::{BudgetEditor, EnvelopeSheet, currency_text};
-use veritas_rules::{Joins, OtherSide, PaidLine, RuleBook, Sides};
+use veritas_rules::{
+	CountedTwice, Joins, LinkedRows, NoPrefill, OtherSide, PaidLine, Prefill, PrefillFor, RuleBook,
+	Sides,
+};
 
 use crate::accounts::live_account;
 use crate::transactions::{
@@ -243,8 +246,11 @@ pub enum PaymentProblem {
 pub struct PaymentPreview {
 	pub principal: Money,
 	pub outstanding: Money,
-	/// DEBT-4's hint, when the rate is set.
+	/// DEBT-4's hint, when the rate is set and its interest isn't being kept
+	/// track of.
 	pub estimate: Option<Money>,
+	/// What a tracked loan's interest is due to be (INT-4.2).
+	pub due: Option<InterestDue>,
 	pub rate_e8: Option<i64>,
 	pub problem: Option<PaymentProblem>,
 	/// What `fund_principal` would budget for this principal (A.6).
@@ -255,6 +261,61 @@ pub struct PaymentPreview {
 	pub asks: Option<OtherSide>,
 	/// The same, when the draft already says which.
 	pub answered: Option<OtherSide>,
+}
+
+/// The interest a payment to a tracked loan starts with, and what is wrong
+/// with the figure typed over it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InterestDue {
+	/// `None` leaves it blank.
+	pub interest: Option<Money>,
+	pub why_blank: Option<NoPrefill>,
+	/// Interest typed that was already counted when it was added (INT-4.1e).
+	pub counted_twice: Option<CountedTwice>,
+}
+
+fn prefill(
+	data: &BudgetData,
+	loan: &AccountId,
+	on: CivilDate,
+	edits: Option<&TransactionId>,
+	today: CivilDate,
+) -> Result<Option<Prefill>, CoreError> {
+	if data.tracked_interest(loan).is_none() {
+		return Ok(None);
+	}
+	let payment = PrefillFor {
+		loan,
+		on,
+		bill: None,
+		edits,
+	};
+	Prefill::new(&LinkedRows::new(data), payment, today)
+}
+
+impl Parts {
+	/// What escrow and fees leave for interest.
+	fn room(&self) -> Result<Money, CoreError> {
+		let left = self
+			.total
+			.checked_sub(self.escrow)?
+			.checked_sub(self.fees)?;
+		Ok(left.max(Money::ZERO))
+	}
+}
+
+fn interest_due(
+	data: &BudgetData,
+	draft: &PaymentDraft,
+	today: CivilDate,
+) -> Result<Option<InterestDue>, CoreError> {
+	let found = prefill(data, &draft.loan, draft.date, replaces(data, draft), today)?;
+	let room = draft.parts.room()?;
+	Ok(found.map(|found| InterestDue {
+		interest: found.interest(room),
+		why_blank: found.due.err(),
+		counted_twice: found.counted_twice(draft.parts.interest),
+	}))
 }
 
 fn loan_account(data: &BudgetData, loan: &AccountId, date: CivilDate) -> Result<(), CoreError> {
@@ -279,7 +340,7 @@ pub fn payment_preview(
 	let sides = other_sides(data, draft)?;
 	let tracks_cards = data.cards.values().any(|card| !card.kind.is_face());
 	let given = if tracks_cards && sides.asks.is_empty() {
-		written(data, draft, &RuleBook::new(data), 0.0)
+		written(data, draft, &RuleBook::new(data), today, 0.0)
 			.and_then(|(rows, id)| card_gives(data, &rows, &id, today))
 			.unwrap_or(Money::ZERO)
 	} else {
@@ -288,7 +349,9 @@ pub fn payment_preview(
 	let asked = principal_funding_asked(principal.checked_sub(given)?);
 	let outstanding = outstanding(data, loan, date)?;
 	let rate_e8 = data.rate_on(loan, date);
+	let due = interest_due(data, draft, today)?;
 	let estimate = rate_e8
+		.filter(|_| due.is_none())
 		.map(|rate| month_interest(outstanding, rate))
 		.transpose()?;
 	let problem = if principal.is_negative() {
@@ -306,6 +369,7 @@ pub fn payment_preview(
 		principal,
 		outstanding,
 		estimate,
+		due,
 		rate_e8,
 		problem,
 		principal_funding: principal_funding(data, date, asked)?,
@@ -454,6 +518,11 @@ pub fn payment_defaults(
 		}
 		None => from_terms,
 	};
+	if let Some(due) = prefill(data, loan, today, None, today)? {
+		let escrow = defaults.escrow.unwrap_or(Money::ZERO);
+		let room = defaults.total.map(|total| total.checked_sub(escrow));
+		defaults.interest = due.interest(room.transpose()?.unwrap_or(Money::ZERO));
+	}
 	if let Some(total) = defaults.total {
 		let principal = total
 			.checked_sub(defaults.interest.unwrap_or(Money::ZERO))?
@@ -526,12 +595,17 @@ fn other_sides(data: &BudgetData, draft: &PaymentDraft) -> Result<Joins, CoreErr
 	))
 }
 
-/// The payment the draft replaces.
+/// The payment the draft replaces, split already or one whole transfer.
 fn replaces<'a>(data: &BudgetData, draft: &'a PaymentDraft) -> Option<&'a TransactionId> {
+	let into_loan = |row: &Transaction| {
+		row.split == SplitRole::None
+			&& transactions::transfer_account(data, row.payee.as_ref()).as_ref()
+				== Some(&draft.loan)
+	};
 	draft.id.as_ref().filter(|id| {
-		data.transactions
-			.get(*id)
-			.is_some_and(|row| alive(data, row) && row.split == SplitRole::Parent)
+		data.transactions.get(*id).is_some_and(|row| {
+			alive(data, row) && (row.split == SplitRole::Parent || into_loan(row))
+		})
 	})
 }
 
@@ -593,7 +667,7 @@ pub fn record_payment(
 			"Budget the principal when you record a payment, not when you edit one. Move the budget by hand instead.".to_owned(),
 		));
 	}
-	let (mut rows, id) = written(data, draft, book, now_ms)?;
+	let (mut rows, id) = written(data, draft, book, today, now_ms)?;
 	if draft.fund_principal {
 		let given = card_gives(data, &rows, &id, today)?;
 		let principal = draft.parts.principal()?.checked_sub(given)?;
@@ -607,6 +681,7 @@ fn written(
 	data: &BudgetData,
 	draft: &PaymentDraft,
 	book: &RuleBook,
+	today: CivilDate,
 	now_ms: f64,
 ) -> Result<(Vec<Row>, TransactionId), CoreError> {
 	let principal = draft.parts.principal()?;
@@ -742,7 +817,15 @@ fn written(
 		}
 	};
 	let with_lines = crate::writes::applied(data, &rows);
-	rows.extend(part_rows(&with_lines, &id, &draft.loan, &written_parts)?);
+	let estimate = interest_due(data, draft, today)?.and_then(|due| due.interest);
+	let estimate = estimate.filter(|interest| *interest == draft.parts.interest);
+	rows.extend(part_rows(
+		&with_lines,
+		&id,
+		&draft.loan,
+		&written_parts,
+		estimate,
+	)?);
 	Ok((rows, id))
 }
 
@@ -755,6 +838,7 @@ fn part_rows(
 	payment: &TransactionId,
 	loan: &AccountId,
 	parts: &[LoanPart],
+	interest: Option<Money>,
 ) -> Result<Vec<Row>, CoreError> {
 	let mut rows: Vec<Row> = data
 		.loan_payment_parts
@@ -785,7 +869,7 @@ fn part_rows(
 			line: line.id.clone(),
 			part: *part,
 			loan: Some(loan.clone()),
-			computed: None,
+			computed: interest.filter(|_| *part == LoanPart::Interest),
 			tombstone: false,
 		})
 	}));
@@ -842,7 +926,10 @@ pub(crate) fn posted_parts(posted: &Planned, lines: &[PaidLine]) -> Vec<Row> {
 				line: id.clone(),
 				part,
 				loan: Some(loan.clone()),
-				computed: None,
+				computed: line
+					.estimate
+					.then(|| line.amount.checked_abs().ok())
+					.flatten(),
 				tombstone: false,
 			}))
 		})

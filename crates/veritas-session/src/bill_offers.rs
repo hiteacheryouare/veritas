@@ -368,6 +368,7 @@ fn whole_transfer(data: &BudgetData, bill: &ScheduleId, amount: Money) -> Option
 		notes: None,
 		loan: None,
 		part: None,
+		estimate: false,
 	})
 }
 

@@ -439,6 +439,7 @@ fn ln_6_actual_never_pays_again_for_a_date_veritas_paid() {
 		notes: None,
 		loan: Some(home.mortgage.clone()),
 		part,
+		estimate: false,
 	};
 	let split = vec![
 		part(84_000, "principal", None),

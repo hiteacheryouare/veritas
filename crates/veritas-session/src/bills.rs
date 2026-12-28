@@ -6,14 +6,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	BillPayment, BudgetData, CategoryId, CivilDate, ConditionsOp, CoreError, Money, NextDateReset,
-	Payee, PayeeId, PayeeMapping, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId,
-	ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Transaction, TransactionId,
+	AccountId, BillPayment, BudgetData, CategoryId, CivilDate, ConditionsOp, CoreError, LoanPart,
+	Money, NextDateReset, Payee, PayeeId, PayeeMapping, Row, Rule, RuleId, RuleStage, Schedule,
+	ScheduleId, ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Transaction, TransactionId,
 };
 use veritas_rules::{
-	Bill, BillLine, BudgetPayees, Ledger, LinesProblem, LinkedRows, NextDateWrite, OtherSide,
-	PaidLine, PayRequest, PostRequest, RuleBook, SchedulePlan, ScheduleWrite, bill_from_schedule,
-	schedule_name,
+	Bill, BillLine, BudgetPayees, CountedTwice, Ledger, LinesProblem, LinkedRows, NextDateWrite,
+	OtherSide, PaidLine, PayRequest, PostRequest, Prefill, PrefillFor, RuleBook, SchedulePlan,
+	ScheduleWrite, bill_from_schedule, schedule_name,
 };
 
 /// What `metadata.json`'s `lastScheduleRun` should become once a write commits.
@@ -616,6 +616,8 @@ pub struct PayBillPreview {
 	pub asks: Vec<OtherSide>,
 	/// The ones the request already answers.
 	pub answered: Vec<OtherSide>,
+	/// Interest typed for a loan that was already counted when it was added.
+	pub counted_twice: Vec<(AccountId, CountedTwice)>,
 }
 
 pub fn preview_pay(
@@ -639,12 +641,49 @@ pub fn preview_pay(
 			BTreeMap::new()
 		};
 	Ok(PayBillPreview {
+		counted_twice: counted_twice(data, linked, id, request, &preview, today)?,
 		payment: preview.payment,
 		funding: crate::loans::fund_lines(data, request.date, &preview.lines, &set_aside)?.0,
 		lines: preview.lines,
 		asks: preview.asks,
 		answered: preview.answered,
 	})
+}
+
+fn counted_twice(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	request: &PayRequest,
+	preview: &veritas_rules::PayPreview,
+	today: CivilDate,
+) -> Result<Vec<(AccountId, CountedTwice)>, CoreError> {
+	let dates: Vec<CivilDate> = preview
+		.payment
+		.dates
+		.iter()
+		.map(|(date, _)| *date)
+		.collect();
+	let mut found = Vec::new();
+	for line in &preview.lines {
+		let typed = line.part == Some(LoanPart::Interest) && !line.estimate;
+		let Some(loan) = line.loan.as_ref().filter(|_| typed) else {
+			continue;
+		};
+		if data.tracked_interest(loan).is_none() {
+			continue;
+		}
+		let payment = PrefillFor {
+			loan,
+			on: request.date,
+			bill: Some((id, &dates)),
+			edits: None,
+		};
+		let ours = Prefill::new(linked, payment, today)?;
+		let twice = ours.and_then(|ours| ours.counted_twice(line.amount.checked_abs().ok()?));
+		found.extend(twice.map(|twice| (loan.clone(), twice)));
+	}
+	Ok(found)
 }
 
 /// Whether `pay_bill` ends an auto-post bill, so the service may run again today.

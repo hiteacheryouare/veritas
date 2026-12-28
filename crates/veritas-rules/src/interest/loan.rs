@@ -59,7 +59,7 @@ pub(crate) struct LoanInterest {
 
 /// Why nothing is pre-filled for a payment (INT-4.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NoPrefill {
+pub enum NoPrefill {
 	/// Its interest is added to the balance.
 	Added,
 	/// A later payment already has interest, which may be for these days.

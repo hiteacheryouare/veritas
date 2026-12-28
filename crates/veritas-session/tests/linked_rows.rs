@@ -499,6 +499,7 @@ fn a_payment_somebody_marked_as_all_principal_still_says_so() {
 		loan: Some(AccountId::new("home")),
 		part: None,
 		notes: None,
+		estimate: false,
 	};
 	let request = PayRequest {
 		occurrence: day("2027-01-01"),
