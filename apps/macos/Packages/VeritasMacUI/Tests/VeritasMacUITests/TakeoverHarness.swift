@@ -61,7 +61,7 @@ final class TakeoverWindow {
 	}
 
 	enum Key {
-		case escape, `return`, space, down
+		case escape, `return`, space, down, pageDown, home, end
 
 		var characters: String {
 			switch self {
@@ -69,6 +69,9 @@ final class TakeoverWindow {
 			case .return: "\r"
 			case .space: " "
 			case .down: "\u{F701}"
+			case .pageDown: "\u{F72D}"
+			case .home: "\u{F729}"
+			case .end: "\u{F72B}"
 			}
 		}
 
@@ -78,6 +81,9 @@ final class TakeoverWindow {
 			case .return: 36
 			case .space: 49
 			case .down: 125
+			case .pageDown: 121
+			case .home: 115
+			case .end: 119
 			}
 		}
 	}
@@ -116,7 +122,7 @@ final class TakeoverWindow {
 			} else {
 				await pressNow(key)
 			}
-		case .space, .down: await pressNow(key)
+		case .space, .down, .pageDown, .home, .end: await pressNow(key)
 		}
 	}
 

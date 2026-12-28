@@ -11,6 +11,9 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 	@State private var position = ScrollPosition()
 	@State private var edges = Edges()
 	@State private var reach = Reach()
+	@State private var width: CGFloat?
+	@State private var tabs = 0
+	@State private var repeats = RapidRepeat()
 
 	private struct Edges: Equatable {
 		var scrolls = false
@@ -24,6 +27,8 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 		var top: CGFloat = 0
 		var shown: CGFloat = 0
 		var content: CGFloat = 0
+		/// Where the last key was taking it, so quick keys each count in full.
+		var target: CGFloat = 0
 	}
 
 	var body: some View {
@@ -34,6 +39,9 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 					over
 						.padding(.horizontal, Spacing.s5)
 						.padding(.vertical, Spacing.s1)
+						// A scroll bar that takes room stands in the margin, so nothing over the table moves or wraps when it comes.
+						.frame(width: width)
+						.frame(maxWidth: .infinity, alignment: .leading)
 				}
 				.scrollPosition($position)
 				.scrollBounceBehavior(.basedOnSize)
@@ -50,14 +58,20 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 				.onScrollGeometryChange(for: [CGFloat].self) { [$0.visibleRect.minY, $0.visibleRect.height, $0.contentSize.height] } action: { _, now in
 					(reach.top, reach.shown, reach.content) = (now[0], now[1], now[2])
 				}
+				.environment(\.pageTabs, tabs)
 				.environment(\.pageReveal) { id in Motion.perform(.fast) { scroller.scrollTo(id) } }
 			}
 			.overlay(alignment: .top) { if edges.hasMoreAbove { edge } }
 			.overlay(alignment: .bottom) { if edges.hasMoreBelow { edge } }
-			.onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .home, .end], action: scroll)
+			.onKeyPress(keys: [.pageUp, .pageDown, .home, .end], action: scroll)
+			.onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { _ in
+				tabs += 1
+				return .ignored
+			}
 			filters
 			table
 		}
+		.onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
 	}
 
 	private var edge: some View {
@@ -67,15 +81,15 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 	private func scroll(_ press: KeyPress) -> KeyPress.Result {
 		guard edges.scrolls, press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]) else { return .ignored }
 		let end = max(0, reach.content - reach.shown), screen = max(Size.row, reach.shown - Size.row)
+		let isRapid = repeats.isRapid(), top = isRapid ? reach.target : reach.top
 		let next = switch press.key {
-		case .upArrow: reach.top - Size.row
-		case .downArrow: reach.top + Size.row
-		case .pageUp: reach.top - screen
-		case .pageDown: reach.top + screen
+		case .pageUp: top - screen
+		case .pageDown: top + screen
 		case .home: 0.0
 		default: end
 		}
-		Motion.perform(.fast) { position.scrollTo(y: min(max(0, next), end)) }
+		reach.target = min(max(0, next), end)
+		if isRapid { position.scrollTo(y: reach.target) } else { Motion.perform(.fast) { position.scrollTo(y: reach.target) } }
 		return .handled
 	}
 }
@@ -110,6 +124,8 @@ private struct AccountPageLayout: Layout {
 
 extension EnvironmentValues {
 	@Entry var pageReveal: @MainActor (AnyHashable) -> Void = { _ in }
+	/// Counts Tab, which can move the keys inside a row that was scrolled away.
+	@Entry var pageTabs = 0
 }
 
 extension View {
@@ -121,11 +137,13 @@ private struct RevealsWhenFocused: ViewModifier {
 	let id: String
 	@FocusState private var hasKeys: Bool
 	@Environment(\.pageReveal) private var reveal
+	@Environment(\.pageTabs) private var tabs
 
 	func body(content: Content) -> some View {
 		content
 			.focused($hasKeys)
 			.id(id)
 			.onChange(of: hasKeys) { if hasKeys { reveal(id) } }
+			.onChange(of: tabs) { Task { if hasKeys { reveal(id) } } }
 	}
 }

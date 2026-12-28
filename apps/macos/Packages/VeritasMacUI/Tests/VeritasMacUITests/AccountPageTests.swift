@@ -69,9 +69,15 @@ struct AccountPageTests {
 		}
 	}
 
-	@Test func openDetailsLeaveTheTitleAndTheTable() async throws {
-		try await withPage(.waiting) { window in
-			try await Press.press("register.details", in: window)
+	@Test(arguments: [StubInterest.Scene.waiting, .stillPaying])
+	func openDetailsLeaveTheTitleAndTheTable(scene: StubInterest.Scene) async throws {
+		DetailsKind.forgetChoices()
+		defer { DetailsKind.forgetChoices() }
+		try await withPage(scene) { window in
+			@MainActor func isOpen() -> Bool { Press.element("register.details", in: window.host).map { Press.spoken(in: $0).contains("expanded") } ?? false }
+			_ = try await Press.find("register.details", in: window)
+			if !isOpen() { try await Press.press("register.details", in: window) }
+			#expect(await window.until { isOpen() }, "Details open")
 			await window.settle(0.6)
 			try await expectTitleAndTable(in: window, "with Details open")
 		}
@@ -115,7 +121,7 @@ struct AccountPageTests {
 		let state = Tall()
 		let window = TakeoverWindow(size: CGSize(width: 674, height: height)) { TallPage(state: state, rows: rows) }
 		defer { window.close() }
-		#expect(await window.until(10) { abs(state.table - table) < 0.5 }, "the table is \(state.table) tall")
+		#expect(await window.until { abs(state.table - table) < 0.5 }, "the table is \(state.table) tall")
 	}
 
 	@Test func theKeysBringTheirRowIntoViewAndScroll() async throws {
@@ -125,16 +131,24 @@ struct AccountPageTests {
 		let middle = try #require(Self.middle(of: window.host))
 		state.focus = 0
 		await window.settle(0.3)
-		let start = middle.contentView.bounds.minY
+		let screen = middle.contentView.bounds.height - Size.row, end = 808 - middle.contentView.bounds.height
 		await window.pressNow(.down)
-		#expect(await window.until(5) { middle.contentView.bounds.minY >= start + 39 }, "↓ scrolls by a row, to \(middle.contentView.bounds.minY)")
+		#expect(middle.contentView.bounds.minY < 5, "↓ is the control's own")
+		await window.pressNow(.pageDown)
+		#expect(await window.until { abs(middle.contentView.bounds.minY - screen) < 5 }, "Page Down scrolls to \(middle.contentView.bounds.minY)")
+		await window.pressNow(.end)
+		#expect(await window.until { abs(middle.contentView.bounds.minY - end) < 1 }, "End scrolls to \(middle.contentView.bounds.minY)")
+		await window.pressNow(.home)
+		#expect(await window.until { middle.contentView.bounds.minY < 1 }, "Home scrolls to \(middle.contentView.bounds.minY)")
 
 		state.focus = 15
-		#expect(await window.until(5) {
+		#expect(await window.until {
 			let shown = middle.contentView.bounds
 			return shown.minY <= 604 && shown.maxY >= 644
 		}, "row 15 is in \(middle.contentView.bounds)")
 		state.focus = 1
-		#expect(await window.until(5) { middle.contentView.bounds.minY <= 44 }, "row 1 is in \(middle.contentView.bounds)")
+		#expect(await window.until { middle.contentView.bounds.minY <= 44 }, "row 1 is in \(middle.contentView.bounds)")
+		await window.pressNow(.home)
+		#expect(await window.until { middle.contentView.bounds.minY < 1 }, "Home works again after a row was brought into view")
 	}
 }

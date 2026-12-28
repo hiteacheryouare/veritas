@@ -80,8 +80,8 @@ struct InterestTypingTests {
 			let actions = facts.perform(NSSelectorFromString("accessibilityCustomActions"))?.takeUnretainedValue() as? [NSAccessibilityCustomAction] ?? []
 			let change = try #require(actions.first { $0.name == InterestWords.changeRate })
 			_ = change.handler?() ?? change.target.map { ($0 as AnyObject).perform(change.selector, with: change) != nil }
-			try #require(await window.until(10) { !Press.popovers(of: window).isEmpty }, "the action opens a popover")
-			#expect(await window.until(10) { Press.inPopover("rate.value", of: window) != nil }, "the popover is the rate's")
+			try #require(await window.until { !Press.popovers(of: window).isEmpty }, "the action opens a popover")
+			#expect(await window.until { Press.inPopover("rate.value", of: window) != nil }, "the popover is the rate's")
 		}
 	}
 
