@@ -338,7 +338,11 @@ public final class WorkspaceModel {
 	public private(set) var wrappedStoryYear: Int32?
 
 	/// A dialog is up in this window (the window's takeover center mirrors it here), so menu commands mustn't reach the page under it.
-	public var isTakeoverShown = false
+	public var isTakeoverShown = false {
+		didSet {
+			if oldValue, !isTakeoverShown, overview?.reloadNeeded == true { Task { await editingEnded() } }
+		}
+	}
 
 	/// A dialog, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
 	public var isPageCovered: Bool { isSettingsShown || isTakeoverShown || wrappedStoryYear != nil || isOnboardingActive }
@@ -774,11 +778,11 @@ public final class WorkspaceModel {
 	}
 
 	/// A reload closes the budget, and with it whatever the person is typing
-	/// in a sheet or popover, so it waits for them to close.
+	/// in a dialog, sheet or popover, so it waits for them to close.
 	var holdsReload: Bool {
 		sheet != nil || withholding != nil || transactionImport != nil || csvImport != nil || csvMappings != nil
 			|| ynabImport != nil || ynabPairs != nil || upgrade != nil || reverting != nil || isPaletteShown
-			|| isPacketSheetOpen || isEditingElsewhere()
+			|| isPacketSheetOpen || isTakeoverShown || isEditingElsewhere()
 	}
 
 	/// A sheet or popover closed: a reload held for it runs now. An edit
