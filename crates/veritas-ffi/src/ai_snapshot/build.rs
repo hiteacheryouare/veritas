@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Filing, Money, PayeeId, TransactionKind, YearMonth,
+	AccountId, BudgetData, CivilDate, CoreError, Filing, InterestKind, Money, PayeeId, Posting,
+	RateBasis, TransactionId, TransactionKind, YearMonth, rate_text,
 };
 use veritas_reports::{AdjustmentSource, Classification, ClassifiedRow, Decision, Leg};
+use veritas_rules::{InterestBook, LinkedRows};
 use veritas_session::account_type::{AccountType, effective_label, label_title};
 use veritas_session::register::{self, Filter, Scope, Sort};
 use veritas_session::{Backend, Session as CoreSession};
@@ -12,8 +14,8 @@ use veritas_session::{Backend, Session as CoreSession};
 use super::AiSnapshotOptions;
 use super::text::{NAME_CHARS, NOTE_CHARS, PAYEE_CHARS, clean};
 use super::value::{
-	Account, Bill, BudgetMonth, Counterpart, Envelope, EnvelopeGroup, Figures, Goal, Line,
-	NetProfitMonth, Redaction, Row, Snapshot, Totals, Transactions,
+	Account, Bill, BudgetMonth, Counterpart, Envelope, EnvelopeGroup, Figures, Goal, Interest,
+	Line, NetProfitMonth, Redaction, Row, Snapshot, Totals, Transactions,
 };
 use crate::Month;
 use crate::bills::{BillAmountKind, BillStatus, upcoming};
@@ -207,6 +209,48 @@ pub(super) fn build<B: Backend>(
 	})
 }
 
+fn interest(
+	book: &InterestBook,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<Option<Interest>, CoreError> {
+	let data = book.budget();
+	let Some(settings) = data
+		.tracked_interest(account)
+		.filter(|_| book.tracks(account))
+	else {
+		return Ok(None);
+	};
+	let posting = match &settings.kind {
+		InterestKind::Savings { posting, .. } => Some(match posting {
+			Posting::Ask => "ask",
+			Posting::Auto => "auto",
+		}),
+		InterestKind::Loan { .. } => None,
+	};
+	Ok(Some(Interest {
+		rate: data.rate_entry_on(account, today).map(|entry| {
+			let basis = match entry.basis {
+				RateBasis::Nominal => "apr",
+				RateBasis::Apy => "apy",
+			};
+			(rate_text(entry.rate_e8, '.'), basis)
+		}),
+		posting,
+		paying: settings.is_loan().then(|| !book.adds_on(account, today)),
+		estimated_on: today.to_string(),
+		unpaid: book
+			.unpaid(account, today)?
+			.map(|unpaid| unpaid.interest)
+			.filter(|interest| *interest > Money::ZERO),
+		waiting: book
+			.waiting(account)?
+			.into_iter()
+			.map(|entry| (entry.end.to_string(), entry.amount))
+			.collect(),
+	}))
+}
+
 type AccountFigures = (Vec<Account>, Totals, BTreeMap<String, &'static str>);
 
 /// SNAP-1: balances come from the balance sheet as of `today`. The sheet
@@ -220,6 +264,8 @@ fn account_figures(
 	left_out: &LeftOut,
 ) -> Result<AccountFigures, CoreError> {
 	let sheet = balance_sheet(data, classification, today, today)?;
+	let linked = LinkedRows::new(data);
+	let book = InterestBook::new(&linked, today)?;
 	let mut accounts = Vec::new();
 	let mut types = BTreeMap::new();
 	for (sections, liability) in [(&sheet.assets, false), (&sheet.liabilities, true)] {
@@ -252,6 +298,7 @@ fn account_figures(
 				value_updated_on: veritas_reports::value_updated_on(data, &id, today)
 					.map(|date| date.to_string()),
 				card_kind: data.stored_value_card(&id).map(|card| card.kind.stored()),
+				interest: interest(&book, &id, today)?,
 			});
 		}
 	}
@@ -548,6 +595,7 @@ fn net_profit_figures(
 		partial: month == current,
 		income: minor(column.income.total),
 		expenses: minor(column.expenses.total),
+		interest_added: minor(column.added_interest.total),
 		net_profit: minor(column.net_profit.total),
 		debt_paydown: minor(column.debt_paydown.total),
 		savings: minor(column.savings.total),
@@ -648,9 +696,10 @@ fn transactions<B: Backend>(
 	let (rows, effective_from, partial_day) =
 		cut_to_whole_days(page.rows, cap, first, |row| row.date)?;
 	let listed = session.with_classification(|data, classification| {
+		let estimates = data.estimated_interest();
 		Ok(rows
 			.iter()
-			.map(|row| list_row(data, classification, row, types, left_out))
+			.map(|row| list_row(data, classification, row, types, left_out, &estimates))
 			.collect::<Vec<_>>())
 	})?;
 	Ok(Transactions {
@@ -703,6 +752,7 @@ fn list_row(
 	row: &register::RegisterRow,
 	types: &BTreeMap<String, &'static str>,
 	left_out: &LeftOut,
+	estimates: &BTreeSet<&TransactionId>,
 ) -> Row {
 	let split = !row.lines.is_empty();
 	let own = if split {
@@ -773,10 +823,12 @@ fn list_row(
 						.as_deref()
 						.and_then(|text| some(clean(text, NOTE_CHARS))),
 					transfer_to,
+					estimate: estimates.contains(&line.id),
 				}
 			})
 			.collect(),
 		value_update,
+		estimate: estimates.contains(&row.id),
 	}
 }
 

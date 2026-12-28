@@ -1380,7 +1380,7 @@ fn an_archived_category_and_a_closed_goals_category_carry_their_flags() {
 }
 
 /// Every key that holds an amount in an exact snapshot (docs/schemas/snapshot-1.md).
-const AMOUNT_KEYS: [&str; 23] = [
+const AMOUNT_KEYS: [&str; 26] = [
 	"balance",
 	"assets",
 	"liabilities",
@@ -1399,6 +1399,9 @@ const AMOUNT_KEYS: [&str; 23] = [
 	"amount",
 	"income",
 	"expenses",
+	"interestAdded",
+	"unpaidEstimate",
+	"amountEstimate",
 	"netProfit",
 	"debtPaydown",
 	"savings",

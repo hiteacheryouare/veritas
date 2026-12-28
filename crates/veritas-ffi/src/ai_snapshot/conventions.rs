@@ -20,15 +20,15 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-4",
-		"Net worth can change without Net Profit changing: asset value updates, starting balances and reconciliation adjustments are not in Net Profit.",
+		"Net worth can change without Net Profit changing: asset value updates, interest earned outside the budget, starting balances and reconciliation adjustments are not in Net Profit.",
 	),
 	(
 		"C-5",
-		"Net Profit is Income minus Expenses. Expenses include interest, fees and escrow, and refunds reduce them. Debt paydown (loan principal) and Savings are not Expenses and are not spending.",
+		"Net Profit is Income minus Expenses. Expenses include interest, fees and escrow, and refunds reduce them. Interest added to a loan is in Expenses although no money moved. Debt paydown (loan principal) and Savings are not Expenses and are not spending.",
 	),
 	(
 		"C-6",
-		"Net cash flow is Net Profit minus Debt paydown minus Savings.",
+		"Net cash flow is Net Profit, plus interest added to loans, minus Debt paydown, minus Savings.",
 	),
 	(
 		"C-7",
@@ -52,7 +52,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-12",
-		"The flags needs_review, misfiled, kind_conflict and unpaired mark rows that may be wrong. The kind already says how the row is counted.",
+		"The flags needs_review, misfiled, kind_conflict and unpaired mark rows that may be wrong. The flag no_cash marks interest added to a loan and is not a problem. The kind already says how the row is counted.",
 	),
 	(
 		"C-13",
@@ -114,6 +114,8 @@ pub(super) const ROUNDING: &str = "Amounts are rounded to the nearest {step} {co
 pub(super) const LEFT_OUT_LIST: &str = "The user left out the transaction list. No transactions are listed, and that does not mean there were none.";
 pub(super) const VALUE_UPDATED: &str = "An account with a value-updated date has a balance equal to the value the user last stated on that date plus the entries since. It is not a live figure.";
 pub(super) const VALUE_UPDATE_ROWS: &str = "A row with valueUpdate true is worked out from a value the user stated for an asset account: its change in value, or its starting balance when it is the first value. No cash moved. It cannot be edited or categorized. The user changes the account's value instead.";
+pub(super) const INTEREST: &str = "An account with interest shows its rate in percent a year, where apr means the plain interest rate without fees. Balances do not include unpaid or waiting interest estimates. unpaidEstimate is money owed, shown as a positive number.";
+pub(super) const ESTIMATE_ROWS: &str = "A row or line with estimate true holds our own estimate of interest and is already counted. The figure from the bank or lender may differ.";
 const PAYEES: &str = "Payee names are replaced by Payee 1, Payee 2 and so on. The same payee has the same number throughout this document.";
 const NOTES: &str = "Notes and memos are left out.";
 const DELETED: &str =
@@ -162,6 +164,23 @@ fn lists_value_updates(snapshot: &Snapshot) -> bool {
 		.transactions
 		.as_ref()
 		.is_some_and(|list| list.rows.iter().any(|row| row.value_update))
+}
+
+/// X-16's condition: a listed account carries `interest`.
+fn lists_interest(snapshot: &Snapshot) -> bool {
+	snapshot
+		.accounts
+		.iter()
+		.any(|account| account.interest.is_some())
+}
+
+/// X-17's condition: a listed row or line carries `estimate`.
+fn lists_estimates(snapshot: &Snapshot) -> bool {
+	snapshot.transactions.as_ref().is_some_and(|list| {
+		list.rows
+			.iter()
+			.any(|row| row.estimate || row.lines.iter().any(|line| line.estimate))
+	})
 }
 
 pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
@@ -226,6 +245,12 @@ pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
 	}
 	if lists_value_updates(snapshot) {
 		lines.push(VALUE_UPDATE_ROWS.to_owned());
+	}
+	if lists_interest(snapshot) {
+		lines.push(INTEREST.to_owned());
+	}
+	if lists_estimates(snapshot) {
+		lines.push(ESTIMATE_ROWS.to_owned());
 	}
 	if let Some(notice) = &snapshot.old_scale_notice {
 		lines.push(notice.clone());
@@ -314,5 +339,7 @@ pub(crate) fn bridge_notices(snapshot: &Snapshot) -> serde_json::Value {
 		"leftOutList": snapshot.transactions.is_none().then_some(LEFT_OUT_LIST),
 		"valueUpdated": lists_value_dates(snapshot).then_some(VALUE_UPDATED),
 		"valueUpdates": lists_value_updates(snapshot).then_some(VALUE_UPDATE_ROWS),
+		"interest": lists_interest(snapshot).then_some(INTEREST),
+		"estimates": lists_estimates(snapshot).then_some(ESTIMATE_ROWS),
 	})
 }

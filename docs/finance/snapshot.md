@@ -60,7 +60,7 @@ Status: decided. Ryan answered every question in SNAP-9 on 2026-12-06. Revised 2
 
     | Key | Holds |
     |---|---|
-    | `rate` | The rate in effect on `asOfDate`, percent a year as text (`"4.4"`, `"6.8"`). Absent when none is in effect |
+    | `rate` | The rate in effect on `asOfDate`, percent a year as text (`"4.40"`, `"6.80"`). Absent when none is in effect |
     | `basis` | `apr`, the plain interest rate, or `apy`. Absent with `rate`. A loan is always `apr`, which here never includes fees (INT-2.10) |
     | `posting` | `ask` or `auto`. Savings only |
     | `paying` | Loan only. `false` while its interest is being added to it |
@@ -69,7 +69,7 @@ Status: decided. Ryan answered every question in SNAP-9 on 2026-12-06. Revised 2
     | `waitingEstimates` | A list of `{date, amountEstimate}`, one for each waiting entry, oldest first, signed as its row would be: positive for savings, negative for a loan. Omitted when empty |
 
     Percentages only drops `unpaidEstimate` and every `amountEstimate`, keeping the dates, `rate` and `basis`. Rounding rounds both amounts (SNAP-7.2). A rate is never rounded. A left-out account has none of it (SNAP-0.8.1).
-    Example (interest.md INT-10.6, `asOfDate` 2027-03-15): a savings account has `balance` `"10036.64"` and `interest` `{basis "apy", estimatedOn "2027-03-15", posting "ask", rate "4.4", waitingEstimates [{date "2027-02-28", amountEstimate "33.21"}]}`. A student loan not being paid has `balance` `"-12131.81"` and `{basis "apr", estimatedOn "2027-03-15", paying false, rate "6.8", unpaidEstimate "31.28"}`. Rounded to 10, the two estimates read `"30"` and the rates are unchanged.
+    Example (interest.md INT-10.6, `asOfDate` 2027-03-15): a savings account has `balance` `"10036.64"` and `interest` `{basis "apy", estimatedOn "2027-03-15", posting "ask", rate "4.40", waitingEstimates [{date "2027-02-28", amountEstimate "33.21"}]}`. A student loan not being paid has `balance` `"-12131.81"` and `{basis "apr", estimatedOn "2027-03-15", paying false, rate "6.80", unpaidEstimate "31.28"}`. Rounded to 10, the two estimates read `"30"` and the rates are unchanged.
   - **`valueUpdatedOn`** is the date of the account's latest valuation on or before `asOfDate` (the date VAL-5.3 prints as "Updated {date}"), and is absent for an account with no valuation on or before `asOfDate` (SNAP-0.6: never `null` and never a made-up date). It comes from the same function as VAL-5.3, not a second one. It is a date, so it is never rounded (SNAP-7.4) and is shown in every redaction mode, including percentages only, where `balance` becomes `balanceShare` and `valueUpdatedOn` stays. A valuation whose change is 0 (VAL-3.7) counts: the date is the valuation's, not that of a derived row. An opening valuation counts too (VAL-4.2). An account whose valuations were all deleted has none, and its opening value is an ordinary starting balance (VAL-3.4).
   - **What it tells the reader.** When `valueUpdatedOn` is present, `balance` is the last stated value plus the entries since, not a live figure, and conventions line X-14 says so in one line. Without that line a stated value reads as a current one.
   - **Left out.** A left-out account's line is removed whole, `valueUpdatedOn` with it (SNAP-0.8.1).
