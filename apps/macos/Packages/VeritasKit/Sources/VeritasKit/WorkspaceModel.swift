@@ -203,6 +203,10 @@ public final class WorkspaceModel {
 	public let recents: RecentBudgets
 	/// Suggested changes still waiting for a decision, for Magic Money's count.
 	public private(set) var pendingProposalChanges = 0
+	/// The interest that waits for an answer, and the rates to check. `nil` until it has been read.
+	public private(set) var interest: InterestOverview?
+	/// Interest the daily run added by itself, for the toast that can take it back.
+	public private(set) var interestNews: InterestNews?
 	/// The part of Magic Money a menu or ⌘K asked for, until its page scrolls there.
 	public var magicMoneyPart: MagicMoneyPart?
 	/// A menu or ⌘K asked Suggestions to read the clipboard, and it hasn't yet.
@@ -2183,6 +2187,8 @@ public final class WorkspaceModel {
 		bridge?.stop()
 		bridge = nil
 		pendingProposalChanges = 0
+		interest = nil
+		interestNews = nil
 		maintenance?.cancel()
 		maintenance = nil
 		upgradeOfferPending = false
@@ -2333,6 +2339,8 @@ public final class WorkspaceModel {
 			if hasMaintained, overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
 			if !overview.isChecking, overview.snapshotProblem == nil { dismissals.restore(NoticeDismissals.snapshots) }
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
+			let waiting = try? await session.interestOverview(today: Self.today())
+			if let waiting, waiting != interest { interest = waiting }
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
 			let shown = try await Self.identities(of: session)
@@ -2795,7 +2803,7 @@ public final class WorkspaceModel {
 			if !Self.isReloadingFromElsewhere { await movePacketsAndPinsIntoFile() }
 			hasMaintained = false
 			do {
-				try await opened.maintain()
+				noteInterest(try await opened.maintainAddingInterest())
 				hasMaintained = true
 			} catch {
 				present(error)
@@ -2865,8 +2873,9 @@ public final class WorkspaceModel {
 					try? await Task.sleep(for: interval)
 					guard !Task.isCancelled, let self, self.session === session else { return }
 					do {
-						try await session.maintain()
+						let added = try await session.maintainAddingInterest()
 						guard !Task.isCancelled, self.session === session else { return }
+						self.noteInterest(added)
 						await self.refresh()
 					} catch {
 						// Closing, reopening or resolving a conflict can cut a call short, and that isn't worth an alert.
@@ -2875,6 +2884,12 @@ public final class WorkspaceModel {
 				}
 			}
 		}
+	}
+
+	private func noteInterest(_ added: InterestAdded?) {
+		guard let added, added.entries > 0 else { return }
+		stepCount += 1
+		interestNews = InterestNews(step: stepCount, added: added)
 	}
 
 	private func refreshTags(of session: any BudgetSession) async {
