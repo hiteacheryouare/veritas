@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, TransactionId,
-	TransactionKind, YearMonth,
+	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, IdMap, ScheduleId,
+	TransactionId, TransactionKind, YearMonth,
 };
 use veritas_reports::{Classification, ClassifiedRow, Decision, Period, account_balances};
-use veritas_rules::owner;
+use veritas_rules::LinkedRows;
 
 /// Whether a baseline forecasts money spent or money earned. Both are
 /// positive magnitudes: a spending baseline of 43000 is $430 out.
@@ -107,7 +107,11 @@ pub(crate) struct History {
 }
 
 impl History {
-	pub fn new(budget: &BudgetData, classification: &Classification) -> Result<History, CoreError> {
+	pub fn new(
+		budget: &BudgetData,
+		classification: &Classification,
+		bill_rows: &BillRows,
+	) -> Result<History, CoreError> {
 		let mut series: BTreeMap<CategoryId, Series> = budget
 			.categories
 			.keys()
@@ -158,7 +162,7 @@ impl History {
 				continue;
 			}
 			entry.first = Some(entry.first.map_or(row.date, |first| first.min(row.date)));
-			if bill_linked(budget, row) {
+			if bill_rows.has(row) {
 				continue;
 			}
 			let day = entry.days.entry(row.date).or_default();
@@ -256,16 +260,23 @@ pub(crate) fn asset_purchase(row: &ClassifiedRow) -> bool {
 	)
 }
 
-/// A row linked to a bill or recorded as paying one. A split child counts
+/// The bill each row is linked to or recorded as paying. A split child counts
 /// when its parent is linked, since Actual links the parent.
-pub(crate) fn bill_linked(budget: &BudgetData, row: &ClassifiedRow) -> bool {
-	let linked = |id: &TransactionId| {
-		budget
-			.transactions
-			.get(id)
-			.is_some_and(|transaction| owner(budget, transaction).is_some())
-	};
-	linked(&row.id) || row.parent.as_ref().is_some_and(linked)
+pub(crate) struct BillRows<'a>(IdMap<&'a TransactionId, &'a ScheduleId>);
+
+impl<'a> BillRows<'a> {
+	pub fn new(linked: &LinkedRows<'a>) -> Self {
+		BillRows(linked.owners().collect())
+	}
+
+	pub fn bill(&self, row: &ClassifiedRow) -> Option<&'a ScheduleId> {
+		let of = |id: &TransactionId| self.0.get(id).copied();
+		of(&row.id).or_else(|| of(row.parent.as_ref()?))
+	}
+
+	pub fn has(&self, row: &ClassifiedRow) -> bool {
+		self.bill(row).is_some()
+	}
 }
 
 /// ST-2's balance of every account at the end of `on`, from veritas-reports.

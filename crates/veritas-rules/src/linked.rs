@@ -135,6 +135,13 @@ impl<'a> LinkedRows<'a> {
 		Money::checked_sum(rows.filter(|row| row.date <= date).map(|row| row.amount))
 	}
 
+	/// Each linked row with the bill it belongs to.
+	pub fn owners(&self) -> impl Iterator<Item = (&'a TransactionId, &'a ScheduleId)> {
+		self.by_schedule
+			.iter()
+			.flat_map(|(bill, rows)| rows.iter().map(|row| (&row.id, *bill)))
+	}
+
 	pub(crate) fn all(&self) -> &[&'a Transaction] {
 		&self.rows
 	}

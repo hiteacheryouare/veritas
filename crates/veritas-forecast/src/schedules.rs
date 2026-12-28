@@ -231,13 +231,13 @@ impl Forecaster<'_> {
 			interest_assumed_zero: Vec::new(),
 			loans: Vec::new(),
 		};
-		let linked = LinkedRows::new(self.budget);
+		let linked = &self.linked;
 		let mut in_lines = Vec::new();
 		for schedule in self.budget.schedules.values() {
 			if schedule.tombstone {
 				continue;
 			}
-			let ledger = Ledger::new(self.budget, &linked, &schedule.id);
+			let ledger = Ledger::new(self.budget, linked, &schedule.id);
 			let rests = ledger.rests(schedule.next_date);
 			if schedule.completed && rests.is_empty() {
 				continue;
@@ -248,7 +248,7 @@ impl Forecaster<'_> {
 				rests,
 				today,
 				through,
-				&linked,
+				linked,
 				&mut in_lines,
 				&mut result,
 			)? {
@@ -261,7 +261,7 @@ impl Forecaster<'_> {
 		}
 		self.line_flows(
 			in_lines,
-			&linked,
+			linked,
 			today,
 			through,
 			&mut scheduled_loans,

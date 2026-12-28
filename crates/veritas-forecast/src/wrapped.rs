@@ -7,8 +7,9 @@ use veritas_domain::{
 use veritas_reports::{
 	CategoryLabels, Classification, ClassifiedRow, Leg, Period, net_profit, net_worth,
 };
+use veritas_rules::LinkedRows;
 
-use crate::history::bill_linked;
+use crate::history::BillRows;
 use crate::math::{median, round_half_away, to_money};
 
 const TOP: usize = 5;
@@ -805,6 +806,7 @@ fn no_spend(
 		return Ok(empty);
 	};
 	let loans = loan_payment_parents(budget, classification);
+	let bill_rows = BillRows::new(&LinkedRows::new(budget));
 	let spent: BTreeSet<CivilDate> = classification
 		.within(evaluated)
 		.iter()
@@ -812,7 +814,7 @@ fn no_spend(
 			row.is_primary()
 				&& row.kind() == TransactionKind::Expense
 				&& row.amount.is_negative()
-				&& !bill_linked(budget, row)
+				&& !bill_rows.has(row)
 				&& !row
 					.parent
 					.as_ref()

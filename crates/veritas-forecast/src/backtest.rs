@@ -3,7 +3,7 @@ use veritas_reports::{Decision, Period};
 
 use crate::band::{MIN_MONTHS_BEFORE, actual_flow, band, baselines_at, first_month, forecast_flow};
 use crate::baseline::months_between;
-use crate::history::{Series, bill_linked};
+use crate::history::Series;
 use crate::math::{round_half_away, round_half_up};
 use crate::projection::Forecaster;
 
@@ -155,7 +155,7 @@ impl Forecaster<'_> {
 			);
 			if counted {
 				total = add(total, row.amount.minor())?;
-				if bill_linked(self.budget, row) {
+				if self.bill_rows.has(row) {
 					bills = add(bills, row.amount.minor())?;
 				}
 			}

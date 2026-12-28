@@ -8,12 +8,12 @@ use veritas_engine::currency_text_at;
 use veritas_reports::{
 	Classification, Decision, NetWorthPoint, Period, classify, net_worth, net_worth_by_month,
 };
-use veritas_rules::owner;
+use veritas_rules::LinkedRows;
 
 use crate::band::{Band, band};
 use crate::baseline::{Baseline, SEASON_MIN, WINDOW, complete_months};
 use crate::flows::{FlowKind, KnownFlow};
-use crate::history::{History, Series, Side, asset_purchase, balances, bill_linked};
+use crate::history::{BillRows, History, Series, Side, asset_purchase, balances};
 use crate::math::{median, round_half_away, to_money};
 use crate::scenario::{MAX_COMPARED, Overlay, in_the_past, validate};
 
@@ -114,19 +114,15 @@ fn whole_text(amount: Money, prefs: &FormatPrefs) -> String {
 /// Each schedule's most common category over the classified rows it posted
 /// (a split child counts through its linked parent), ties to the lower id.
 fn schedule_categories(
-	budget: &BudgetData,
 	classification: &Classification,
+	bill_rows: &BillRows,
 ) -> BTreeMap<ScheduleId, CategoryId> {
 	let mut counts: BTreeMap<(&ScheduleId, &CategoryId), usize> = BTreeMap::new();
 	for row in classification.rows() {
 		let Some(category) = row.category.as_ref().filter(|_| row.is_primary()) else {
 			continue;
 		};
-		let schedule = [Some(&row.id), row.parent.as_ref()]
-			.into_iter()
-			.flatten()
-			.find_map(|id| owner(budget, budget.transactions.get(id)?));
-		if let Some(schedule) = schedule {
+		if let Some(schedule) = bill_rows.bill(row) {
 			*counts.entry((schedule, category)).or_default() += 1;
 		}
 	}
@@ -204,6 +200,8 @@ impl Comparison {
 /// nothing it computes can change real data.
 pub struct Forecaster<'a> {
 	pub(crate) budget: &'a BudgetData,
+	pub(crate) linked: LinkedRows<'a>,
+	pub(crate) bill_rows: BillRows<'a>,
 	pub(crate) classification: Classification,
 	pub(crate) history: History,
 	pub(crate) season_min: i32,
@@ -214,10 +212,14 @@ pub struct Forecaster<'a> {
 impl<'a> Forecaster<'a> {
 	pub fn new(budget: &'a BudgetData) -> Result<Forecaster<'a>, CoreError> {
 		let classification = classify(budget);
-		let history = History::new(budget, &classification)?;
-		let schedule_categories = schedule_categories(budget, &classification);
+		let linked = LinkedRows::new(budget);
+		let bill_rows = BillRows::new(&linked);
+		let history = History::new(budget, &classification, &bill_rows)?;
+		let schedule_categories = schedule_categories(&classification, &bill_rows);
 		Ok(Forecaster {
 			budget,
+			linked,
+			bill_rows,
 			classification,
 			history,
 			season_min: SEASON_MIN,
@@ -552,7 +554,7 @@ impl<'a> Forecaster<'a> {
 				let spending = row.kind() == TransactionKind::Expense
 					&& !asset_purchase(row)
 					&& row.decision != Decision::MisfiledTransferCategory;
-				if row.is_primary() && spending && !covered && !bill_linked(self.budget, row) {
+				if row.is_primary() && spending && !covered && !self.bill_rows.has(row) {
 					total = total
 						.checked_sub(row.amount.minor())
 						.ok_or(CoreError::Overflow)?;
@@ -575,7 +577,7 @@ impl<'a> Forecaster<'a> {
 			.classification
 			.within(period)
 			.iter()
-			.filter(|row| row.is_primary() && asset_purchase(row) && !bill_linked(self.budget, row))
+			.filter(|row| row.is_primary() && asset_purchase(row) && !self.bill_rows.has(row))
 			.collect();
 		let total = Money::checked_sum(rows.iter().map(|row| row.amount))?.checked_neg()?;
 		Ok((rows.len(), total))
