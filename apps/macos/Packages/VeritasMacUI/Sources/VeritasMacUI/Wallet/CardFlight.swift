@@ -34,8 +34,6 @@ final class CardFlight {
 	}
 
 	nonisolated static let space = "cardFlight"
-	/// How long it waits for the other page to say where the card goes.
-	static let patience = 0.3
 
 	private(set) var card: Card?
 	private(set) var isGoingBack = false
@@ -49,10 +47,16 @@ final class CardFlight {
 	@ObservationIgnored private var slots: [String: CGRect] = [:]
 	@ObservationIgnored private var page: Page?
 	@ObservationIgnored private var tookOff: Date?
+	private let reducesMotion: @MainActor () -> Bool
+	private let patience: Double
 	private let animate: @MainActor (_ change: () -> Void, _ landed: @escaping () -> Void) -> Void
 
-	init(animate: @escaping @MainActor (_ change: () -> Void, _ landed: @escaping () -> Void) -> Void = { Motion.perform(.morph, $0, completion: $1) }) {
-		self.animate = animate
+	/// `patience` is how long it waits for the other page to say where the card goes.
+	init(
+		reducesMotion: @escaping @MainActor () -> Bool = { Motion.systemReducesMotion }, patience: Double = 0.3,
+		animate: @escaping @MainActor (_ change: () -> Void, _ landed: @escaping () -> Void) -> Void = { Motion.perform(.morph, reduceMotion: false, $0, completion: $1) }
+	) {
+		(self.reducesMotion, self.patience, self.animate) = (reducesMotion, patience, animate)
 	}
 
 	/// Neither page draws the card while it's between them.
@@ -121,14 +125,14 @@ final class CardFlight {
 	}
 
 	private func begin(_ card: Card, from frame: CGRect, isGoingBack: Bool) {
-		guard !Motion.systemReducesMotion else { return }
+		guard !reducesMotion() else { return }
 		generation += 1
 		let generation = generation
 		self.card = card
 		self.isGoingBack = isGoingBack
 		(from, to, progress, isDrawn, hasGoal, tookOff) = (frame, frame, 0, false, false, nil)
 		Task {
-			try? await Task.sleep(for: .seconds(Self.patience * Motion.timeScale))
+			try? await Task.sleep(for: .seconds(patience * Motion.timeScale))
 			if generation == self.generation, tookOff == nil { end() }
 		}
 	}
@@ -157,7 +161,7 @@ final class CardFlight {
 		animate({ progress = 1 }, landed)
 		// SwiftUI doesn't promise to say an animation finished, and until the card lands neither page draws it.
 		Task {
-			try? await Task.sleep(for: .seconds((Motion.morph.duration + Self.patience) * Motion.timeScale))
+			try? await Task.sleep(for: .seconds((Motion.morph.duration + patience) * Motion.timeScale))
 			landed()
 		}
 	}

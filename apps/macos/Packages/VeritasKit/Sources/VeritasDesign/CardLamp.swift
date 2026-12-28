@@ -37,7 +37,11 @@ public final class CardLamp {
 	@ObservationIgnored private var holding: Task<Void, Never>?
 	@ObservationIgnored private var keys: Any?
 
-	public init() {}
+	private let reducesMotion: @MainActor () -> Bool
+
+	public init(reducesMotion: @escaping @MainActor () -> Bool = { Motion.systemReducesMotion }) {
+		self.reducesMotion = reducesMotion
+	}
 
 	// MARK: Holding it
 
@@ -132,7 +136,7 @@ public final class CardLamp {
 		defer { isPassing = false }
 		// The dialog that used the card up leaves first.
 		await wait(Motion.Duration.overlay)
-		guard !Motion.systemReducesMotion else { return }
+		guard !reducesMotion() else { return }
 		guard let form else {
 			isRaised = true
 			await wait(Motion.settle.duration)
@@ -165,7 +169,8 @@ public final class CardLamp {
 
 	/// With Reduce Motion the whole card fades, so both ways take the one motion that has a fade.
 	private func move(_ motion: Motion, _ change: () -> Void, completion: @escaping () -> Void = {}) {
-		Motion.perform(Motion.systemReducesMotion ? .sheet : motion, change, completion: completion)
+		let reduces = reducesMotion()
+		Motion.perform(reduces ? .sheet : motion, reduceMotion: reduces, change, completion: completion)
 	}
 
 	private static func inside(_ point: UnitPoint) -> UnitPoint {

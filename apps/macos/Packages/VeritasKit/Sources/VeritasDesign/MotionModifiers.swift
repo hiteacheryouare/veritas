@@ -152,10 +152,11 @@ public extension Motion {
 	@MainActor static func perform<Result>(
 		_ motion: Motion,
 		completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
+		reduceMotion: Bool = systemReducesMotion,
 		_ body: () throws -> Result,
 		completion: @escaping () -> Void
 	) rethrows -> Result {
-		try withAnimation(motion.animation(reduceMotion: systemReducesMotion), completionCriteria: completionCriteria, body, completion: completion)
+		try withAnimation(motion.animation(reduceMotion: reduceMotion), completionCriteria: completionCriteria, body, completion: completion)
 	}
 }
 

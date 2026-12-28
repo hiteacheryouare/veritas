@@ -14,7 +14,6 @@ struct CardFlightTests {
 	private static let diningOut = "fffcd498-80e7-4984-b378-87cee6b5625c"
 
 	private func with(_ body: (WorkspaceModel, WalletCard, String) async throws -> Void) async throws {
-		try #require(!Motion.systemReducesMotion, "nothing flies with Reduce Motion on")
 		let scratch = URL.temporaryDirectory.appending(path: "veritas-card-flight-\(UUID().uuidString)", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
 		defer { try? FileManager.default.removeItem(at: scratch) }
@@ -44,8 +43,11 @@ struct CardFlightTests {
 		try await run(.recordPurchase(cardId: "coffee", purchase: purchase), in: workspace)
 	}
 
+	/// Moving whatever the Mac is set to, since CI's has Reduce Motion on.
+	private func moving(patience: Double = 0.3) -> CardFlight { CardFlight(reducesMotion: { false }, patience: patience) }
+
 	private func opened(_ card: WalletCard, in workspace: WorkspaceModel) -> CardFlight {
-		let flight = CardFlight()
+		let flight = moving()
 		flight.slot("coffee", at: Self.slot)
 		flight.open(CardFlight.Card(card, in: workspace))
 		return flight
@@ -77,7 +79,7 @@ struct CardFlightTests {
 
 	@Test func theWalletCanBeThereBeforeTheCardLeaves() async throws {
 		try await with { workspace, card, account in
-			let flight = CardFlight()
+			let flight = moving()
 			_ = flight.left(for: .account(id: account), arrival: .drill, in: workspace)
 			flight.header("coffee", account: account, at: Self.header)
 			flight.slot("coffee", at: Self.slot)
@@ -90,7 +92,7 @@ struct CardFlightTests {
 		try await with { workspace, card, account in
 			try await buy(1_840, in: workspace)
 			try await run(.putAway(cardId: "coffee"), in: workspace)
-			let flight = CardFlight()
+			let flight = moving()
 			flight.header("coffee", account: account, at: Self.header)
 			#expect(flight.left(for: .screen(.wallet), arrival: .back, in: workspace) == nil && flight.card == nil)
 			let put = try #require(workspace.cards.card("coffee"))
@@ -118,7 +120,7 @@ struct CardFlightTests {
 	/// Neither page draws a card while it's away, so it can't wait on an animation that never says it finished.
 	@Test func aCardIsPutDownWhenNothingSaysItLanded() async throws {
 		try await with { workspace, card, account in
-			let flight = CardFlight(animate: { change, _ in change() })
+			let flight = CardFlight(reducesMotion: { false }, animate: { change, _ in change() })
 			flight.slot("coffee", at: Self.slot)
 			flight.open(CardFlight.Card(card, in: workspace))
 			flight.header("coffee", account: account, at: Self.header)
@@ -128,9 +130,21 @@ struct CardFlightTests {
 		}
 	}
 
+	@Test func nothingFliesWithReduceMotion() async throws {
+		try await with { workspace, card, account in
+			let flight = CardFlight(reducesMotion: { true })
+			flight.slot("coffee", at: Self.slot)
+			flight.open(CardFlight.Card(card, in: workspace))
+			#expect(flight.card == nil && !flight.isAway("coffee"))
+			flight.header("coffee", account: account, at: Self.header)
+			_ = flight.left(for: .screen(.wallet), arrival: .back, in: workspace)
+			#expect(flight.card == nil && !flight.isAway("coffee"), "nor on the way back")
+		}
+	}
+
 	@Test func aCardThatWasNeverInTheGridDoesNotFly() async throws {
 		try await with { workspace, card, account in
-			let flight = CardFlight()
+			let flight = moving()
 			flight.open(CardFlight.Card(card, in: workspace))
 			#expect(flight.card == nil && !flight.holdsStill(to: .account(id: account), arrival: .drill))
 		}
@@ -140,7 +154,8 @@ struct CardFlightTests {
 	@Test func itLandsWhereEachPageDrawsTheCard() async throws {
 		try await with { workspace, card, account in
 			workspace.go(to: .screen(.wallet))
-			let flight = CardFlight()
+			// The pages can take longer than a card waits when other suites have the Mac busy.
+			let flight = moving(patience: 3)
 			let view = WorkspaceView(model: workspace, tour: GuidedTour(defaults: InMemoryDefaults()), cardFlight: flight)
 			let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1_200, height: 800), styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
 			window.animationBehavior = .none

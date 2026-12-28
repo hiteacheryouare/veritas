@@ -6,8 +6,9 @@ import Testing
 /// The lamp over a card (design/layouts.md §22, Holding the lamp and At zero).
 @MainActor
 struct CardLampTests {
-	private func lamp(hasOtherForm: Bool = true) -> CardLamp {
-		let lamp = CardLamp()
+	/// Moving whatever the Mac is set to, since CI's has Reduce Motion on.
+	private func lamp(hasOtherForm: Bool = true, reducesMotion: Bool = false) -> CardLamp {
+		let lamp = CardLamp(reducesMotion: { reducesMotion })
 		if hasOtherForm { lamp.form = CardArtCache.Key(design: "coffee", colorway: 0, isDark: true, width: 64, scale: 1) }
 		return lamp
 	}
@@ -56,9 +57,16 @@ struct CardLampTests {
 		try await until { !lamp.isDrawn }
 	}
 
+	/// A pass is skipped when its picture takes too long, which the first one can on a busy Mac.
+	private func lampWithItsPicture(reducesMotion: Bool = false) async throws -> CardLamp {
+		let lamp = lamp(reducesMotion: reducesMotion)
+		let form = try #require(lamp.form)
+		try #require(await CardArtCache.shared.picture(form) != nil)
+		return lamp
+	}
+
 	@Test func aClickDoesNotCutAPassShort() async throws {
-		guard !Motion.systemReducesMotion else { return }
-		let lamp = lamp()
+		let lamp = try await lampWithItsPicture()
 		let pass = Task { await lamp.pass() }
 		try await until { lamp.passStart != nil }
 		lamp.press(at: .center)
@@ -98,9 +106,23 @@ struct CardLampTests {
 		#expect(lamp.radius == 0 && lamp.release(), "so a long press is a click too")
 	}
 
+	@Test func nothingPassesOrRisesWithReduceMotion() async throws {
+		for lamp in [try await lampWithItsPicture(reducesMotion: true), lamp(hasOtherForm: false, reducesMotion: true)] {
+			var isOver = false
+			let pass = Task {
+				await lamp.pass()
+				isOver = true
+			}
+			while !isOver {
+				#expect(lamp.passStart == nil && !lamp.isRaised && !lamp.isDrawn)
+				try await Task.sleep(for: .milliseconds(10))
+			}
+			await pass.value
+		}
+	}
+
 	@Test func itPassesOnceAndThenItsGone() async throws {
-		guard !Motion.systemReducesMotion else { return }
-		let lamp = lamp()
+		let lamp = try await lampWithItsPicture()
 		let pass = Task { await lamp.pass() }
 		try await until { lamp.passStart != nil }
 		#expect(lamp.isPassing && lamp.isDrawn)
@@ -111,7 +133,6 @@ struct CardLampTests {
 	}
 
 	@Test func aPictureRisesInstead() async throws {
-		guard !Motion.systemReducesMotion else { return }
 		let lamp = lamp(hasOtherForm: false)
 		let pass = Task { await lamp.pass() }
 		try await until { lamp.isRaised }
