@@ -14,12 +14,16 @@ struct UpgradeSheet: View {
 
 	var body: some View {
 		TakeoverDialog("Upgrade to Veritas features") {
-			switch model.step {
-			case .offer: offer
-			case .overview: overview
-			case .accounts: accounts
-			case .review: review
-			case .confirm: confirm
+			if let failure = model.failure, model.step != .offer {
+				LoadFailureView(failure: failure, place: .card, identifier: "upgrade.failure") { await model.load() }
+			} else {
+				switch model.step {
+				case .offer: offer
+				case .overview: overview
+				case .accounts: accounts
+				case .review: review
+				case .confirm: confirm
+				}
 			}
 		} footer: {
 			footer
@@ -56,6 +60,7 @@ struct UpgradeSheet: View {
 				Button("Continue") { model.step = model.hasAccountsStep ? .accounts : .review }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
+					.disabled(model.failure != nil)
 					.accessibilityIdentifier("upgrade.review")
 			}
 		case .accounts:
@@ -64,7 +69,7 @@ struct UpgradeSheet: View {
 			Button("Continue") { continueFromAccounts() }
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
-				.disabled(model.counts.isEmpty && model.pendingLabels.isEmpty)
+				.disabled(model.failure != nil || (model.counts.isEmpty && model.pendingLabels.isEmpty))
 				.accessibilityIdentifier("upgrade.accountsContinue")
 		case .review:
 			Button("Back") { model.step = model.hasAccountsStep ? .accounts : .overview }
@@ -72,7 +77,7 @@ struct UpgradeSheet: View {
 			Button("Continue") { Task { await model.continueToConfirm() } }
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
-				.disabled(model.ticked.isEmpty && model.pendingLabels.isEmpty)
+				.disabled(model.failure != nil || (model.ticked.isEmpty && model.pendingLabels.isEmpty))
 				.accessibilityIdentifier("upgrade.continue")
 		case .confirm:
 			Button("Back") { model.step = model.counts.isEmpty ? .accounts : .review }
@@ -102,9 +107,7 @@ struct UpgradeSheet: View {
 
 	private var overview: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			if let failure = model.failure {
-				LoadFailureView(failure: failure, place: .card, identifier: "upgrade.failure") { await model.load() }
-			} else if model.suggestions == nil {
+			if model.suggestions == nil {
 				ScreenState(kind: .loading)
 			} else if model.hasNothing {
 				Text(UpgradeModel.nothingToUpgrade)

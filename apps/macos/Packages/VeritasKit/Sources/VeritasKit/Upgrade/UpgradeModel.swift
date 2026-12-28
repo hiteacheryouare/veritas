@@ -109,15 +109,20 @@ public final class UpgradeModel: Identifiable {
 	public func load() async {
 		let today = today
 		let pending = pending
+		let read = await workspace.attempt { session in
+			(
+				try await session.migrationSuggestions(today: today, accountTypes: pending),
+				try await session.migrationAccounts(today: today, pending: pending),
+				try await session.appliedMigrations()
+			)
+		}
 		let found: [MigrationSuggestion]
-		switch await workspace.attempt({ try await $0.migrationSuggestions(today: today, accountTypes: pending) }) {
-		case .success(let suggestions): found = suggestions
+		switch read {
+		case .success(let options): (found, accountRows, applied) = options
 		case .failure(let error): return failure = LoadFailure(error, loading: .options, after: failure)
 		case nil: return
 		}
 		failure = nil
-		accountRows = await workspace.report { try await $0.migrationAccounts(today: today, pending: pending) } ?? []
-		applied = await workspace.report { try await $0.appliedMigrations() } ?? []
 		let first = suggestions == nil
 		suggestions = found
 		for suggestion in found where suggestion.conversion == .goal && targets[suggestion.key] == nil {
@@ -202,7 +207,7 @@ public final class UpgradeModel: Identifiable {
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 
 	public var canApply: Bool {
-		!isReadOnly && (!ticked.isEmpty || !pendingLabels.isEmpty) && !isApplying && (!needsGoalsGroupConsent || consentShowGoalsGroup)
+		!isReadOnly && failure == nil && (!ticked.isEmpty || !pendingLabels.isEmpty) && !isApplying && (!needsGoalsGroupConsent || consentShowGoalsGroup)
 	}
 
 	/// "Don't suggest again", or with "Show dismissed", bringing it back.
