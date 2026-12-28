@@ -77,6 +77,11 @@ impl LoanFacts {
 		self.book.owed(self.today)
 	}
 
+	/// Its balance today when that is above 0.
+	pub fn overpaid(&self) -> Option<Money> {
+		Some(self.book.overpaid(self.today)).filter(|over| *over > Money::ZERO)
+	}
+
 	/// The oldest payment recorded as one transfer since interest was last
 	/// paid, with the interest that was due in it (INT-4.1d).
 	pub fn whole_payment(&self) -> Result<Option<WholePayment>, CoreError> {
@@ -120,11 +125,17 @@ impl LoanFacts {
 		})
 	}
 
-	/// The payments made with no interest part.
-	pub fn payments_without_interest(&self) -> impl Iterator<Item = (CivilDate, Money)> {
-		let paid = self.book.payments.iter();
-		paid.filter(|paid| paid.on <= self.today && paid.interest == Money::ZERO)
-			.map(|paid| (paid.on, paid.total))
+	/// The payments on the days asked about that have no interest part though
+	/// some was due.
+	pub fn missing_interest(
+		&self,
+		asked: impl Fn(CivilDate) -> bool,
+	) -> Result<Vec<(CivilDate, Money)>, CoreError> {
+		let Some(tracked) = &self.book.tracked else {
+			return Ok(Vec::new());
+		};
+		let found = tracked.missing_interest(self.today, asked)?.into_iter();
+		Ok(found.map(|paid| (paid.on, paid.total)).collect())
 	}
 
 	/// What its register says happened after one day through another, by day.

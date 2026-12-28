@@ -21,8 +21,9 @@ pub struct Removed {
 	pub dates: Vec<CivilDate>,
 	/// As a magnitude.
 	pub total: Money,
-	/// Payments in the days it stops covering that have no interest part, so
-	/// the balance reads low by what the lender charged. Oldest first.
+	/// Payments in the days it stops covering that have no interest part though
+	/// some was due, so the balance reads low by what the lender charged. Oldest
+	/// first.
 	pub payments: Vec<RemovedPayment>,
 }
 
@@ -32,17 +33,30 @@ pub struct RemovedPayment {
 	pub amount: Money,
 }
 
+/// The payments interest is due on once these changes are made, in days no
+/// stretch covers anymore.
 pub(super) fn without_interest(
-	facts: &LoanFacts,
-	uncovered: impl Fn(CivilDate) -> bool,
-) -> Vec<RemovedPayment> {
-	let mut found: Vec<RemovedPayment> = facts
-		.payments_without_interest()
-		.filter(|(on, _)| uncovered(*on))
+	data: &BudgetData,
+	account: &AccountId,
+	changes: &[Row],
+	today: CivilDate,
+	asked: impl Fn(CivilDate) -> bool,
+) -> Result<Vec<RemovedPayment>, CoreError> {
+	let before: Vec<InterestSpan> = data.spans_of(account).cloned().collect();
+	let after = spans_after(data, account, changes);
+	if before == after {
+		return Ok(Vec::new());
+	}
+	let changed = crate::writes::applied(data, changes);
+	let facts = LoanFacts::new(&LinkedRows::new(&changed), account, today)?;
+	let found =
+		facts.missing_interest(|on| asked(on) && inside(&before, on) && !inside(&after, on))?;
+	let mut found: Vec<RemovedPayment> = found
+		.into_iter()
 		.map(|(on, amount)| RemovedPayment { on, amount })
 		.collect();
 	found.sort_by_key(|paid| paid.on);
-	found
+	Ok(found)
 }
 
 /// Days a loan's interest is added to its balance, as the person set them.
@@ -140,21 +154,15 @@ pub fn set_span(
 	change.removed = let_go(data, account, |period| {
 		took.contains(&period.end) || old.is_some_and(|old| old.covers(period.end)) && !kept(period)
 	})?;
-	if let Some(old) = old {
-		change.removed.payments = without_interest(&facts, |on| {
-			let still =
-				|new: SpanEntry| new.from <= on && new.until.is_none_or(|until| on <= until);
-			old.covers(on) && !new.is_some_and(still)
-		});
-		if new.is_none_or(|new| new.from != old.from) {
-			change.rows.push(remove_span(old));
-		}
+	if let Some(old) = old.filter(|old| new.is_none_or(|new| new.from != old.from)) {
+		change.rows.push(remove_span(old));
 	}
 	change.rows.extend(change.removed.rows.clone());
 	let Some(span) = span else {
 		let spans = spans_after(data, account, &change.rows);
 		let moved = moved_start(data, settings, &facts, &spans)?;
 		change.rows.extend(moved.map(put_settings));
+		change.removed.payments = without_interest(data, account, &change.rows, today, |_| true)?;
 		return Ok(change);
 	};
 	let until = span.until;
@@ -165,6 +173,7 @@ pub fn set_span(
 		let moved = moved_start(data, settings, &facts, &spans)?;
 		change.rows.extend(moved.map(put_settings));
 	}
+	change.removed.payments = without_interest(data, account, &change.rows, today, |_| true)?;
 	if let Some(until) = until {
 		let after = crate::writes::applied(data, &change.rows);
 		let linked = LinkedRows::new(&after);
@@ -254,8 +263,8 @@ fn from_lent(lent: CivilDate, method: LoanMethod, day: u8) -> Result<CivilDate, 
 }
 
 /// Where a loan never paid starts by its first due date, in the same calendar
-/// month whatever its payment day is now. A date it was lent on or before then
-/// isn't due.
+/// month whatever its payment day is now. A new day that puts it on the day it
+/// was lent or earlier isn't due.
 pub(super) fn from_first_due(
 	due: CivilDate,
 	lent: CivilDate,
@@ -263,10 +272,35 @@ pub(super) fn from_first_due(
 	day: u8,
 ) -> Result<CivilDate, CoreError> {
 	let now = interest_day_from(CivilDate::new(due.year(), due.month(), 1)?, day)?;
-	if method != LoanMethod::Monthly || due == lent || due > lent && now <= lent {
+	if method != LoanMethod::Monthly || due > lent && now <= lent {
 		return from_lent(lent, method, day);
 	}
 	due_on(now, day)
+}
+
+/// The first due date kept when the way a loan never paid builds changes. A
+/// daily one keeps the day it was lent when it had no other.
+pub(super) fn first_due_after(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	(method, day): (LoanMethod, u8),
+) -> Result<Option<CivilDate>, CoreError> {
+	let lent = facts.opened();
+	let (Some(due), Some(lent)) = (settings.first_due, lent) else {
+		return Ok(settings.first_due);
+	};
+	let monthly = LoanMethod::Monthly;
+	let first = |day: u8| interest_day_from(from_lent(lent, monthly, day)?, day);
+	let was_monthly = settings.loan_method() == Some(monthly);
+	Ok(Some(match method {
+		LoanMethod::Monthly if !was_monthly && due == lent => first(day)?,
+		LoanMethod::Daily365 | LoanMethod::Daily36525
+			if was_monthly && due == first(settings.interest_day)? =>
+		{
+			lent
+		}
+		_ => due,
+	}))
 }
 
 /// The first day whose interest isn't covered on a loan never paid. One set up

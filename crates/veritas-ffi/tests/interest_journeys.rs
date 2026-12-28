@@ -568,6 +568,24 @@ fn interest_paid_for_a_stretchs_days_goes_to_principal() {
 	assert_eq!(overlap(), None);
 }
 
+/// ST-9.10: a loan paid past zero says by how much, as of today.
+#[test]
+fn an_overpaid_loan_says_by_how_much() {
+	let mut books = Books::with(NewAccountKind::Loan, 100_000);
+	books.on("2027-03-15");
+	let figures = |books: &Books| {
+		let loan = books.shows().loan.unwrap();
+		(loan.owed, loan.overpaid, loan.with_interest)
+	};
+	assert_eq!(figures(&books), (100_000, None, None));
+	books.deposit(&books.account, "2027-03-16", 105_000);
+	assert_eq!(figures(&books), (100_000, None, None), "it is tomorrow's");
+	books.on("2027-03-16");
+	assert_eq!(figures(&books), (0, Some(5_000), None));
+	books.deposit(&books.account, "2027-03-16", -5_000);
+	assert_eq!(figures(&books), (0, None, None));
+}
+
 #[test]
 fn a_quiet_loan_is_asked_about_and_its_rate_is_checked() {
 	let mut books = Books::with(NewAccountKind::Loan, 2_000_000);

@@ -555,7 +555,7 @@ docs/finance/interest.md has the rules, and design/interest-words.md the words. 
 
 | Call | Notes |
 |---|---|
-| `accountInterest(accountId:today:) throws -> AccountInterest` | `{ home, isOn, rate?, nextRate?, finding?, waiting, canAdd, revised, comparison?, savings?, loan? }`. `home` is `none`, `savings(usual:)`, `loan` or `budgetLoan`. `waiting` is oldest first, and only the first can be answered. |
+| `accountInterest(accountId:today:) throws -> AccountInterest` | `{ home, isOn, rate?, nextRate?, finding?, waiting, canAdd, revised, comparison?, savings?, loan? }`. `home` is `none`, `savings(usual:)`, `loan` or `budgetLoan`. `waiting` is oldest first, and only the first can be answered. `loan` is `LoanInterest { owed, overpaid?, withInterest?, notPaying?, question?, wholePayment? }`: `overpaid` is today's balance when it is above 0, and then `owed` is 0 and `withInterest` is `nil`. Rows dated after today are in neither. |
 | `interestOverview(today:) throws -> InterestOverview` | `{ accounts, waiting, canAdd }`, with only the accounts that have something to answer or a rate to check. `waiting` is the sidebar's count. |
 | `interestRates(accountId:) throws -> InterestRates` | All Rates, newest first, with a loan's stretches. |
 | `loanDetails(accountId:today:) throws -> LoanDetailsForm` | `Invalid` on anything but an open loan off budget. |

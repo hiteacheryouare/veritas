@@ -129,6 +129,14 @@ fn ahead_of(on: CivilDate) -> CivilDate {
 	plus_days(on, LOOKS_AHEAD + 1)
 }
 
+impl LoanPayment {
+	/// The last day whose due dates it covers when it has no interest part.
+	fn settles_to(&self) -> CivilDate {
+		let dates = self.dates.iter().map(|of| of.date);
+		dates.fold(self.on, CivilDate::max)
+	}
+}
+
 impl BillDate {
 	/// A date the bill has none after.
 	pub(crate) fn last(date: CivilDate) -> BillDate {
@@ -303,6 +311,34 @@ impl LoanInterest {
 		Ok(balances.owed(on))
 	}
 
+	fn before(&self, paid: &LoanPayment) -> LoanInterest {
+		let earlier = |other: &&LoanPayment| (other.on, other.order) < (paid.on, paid.order);
+		LoanInterest {
+			payments: self.payments.iter().filter(earlier).cloned().collect(),
+			..self.clone()
+		}
+	}
+
+	/// The payments through `today` with no interest part that passed over some
+	/// that was due.
+	pub(crate) fn missing_interest(
+		&self,
+		today: CivilDate,
+		asked: impl Fn(CivilDate) -> bool,
+	) -> Result<Vec<&LoanPayment>, CoreError> {
+		let mut found = Vec::new();
+		for paid in &self.payments {
+			let whole = paid.interest == Money::ZERO && paid.principal > Money::ZERO;
+			if whole && paid.on <= today && asked(paid.on) && self.counts(paid) {
+				let before = self.before(paid);
+				if before.walk(paid.on)?.passed_over(paid)? > Money::ZERO {
+					found.push(paid);
+				}
+			}
+		}
+		Ok(found)
+	}
+
 	/// The first payment after a span that has more interest than built since
 	/// it ended, with what did (INT-4.1a). A monthly loan's rows take only what
 	/// no payment covered.
@@ -319,16 +355,7 @@ impl LoanInterest {
 		else {
 			return Ok(None);
 		};
-		let before = LoanInterest {
-			payments: self
-				.payments
-				.iter()
-				.filter(|other| (other.on, other.order) < (paid.on, paid.order))
-				.cloned()
-				.collect(),
-			..self.clone()
-		};
-		let built = before.walk(paid.on)?.due(paid)?;
+		let built = self.before(paid).walk(paid.on)?.due(paid)?;
 		Ok((paid.interest > built).then_some((paid, built)))
 	}
 
@@ -551,6 +578,18 @@ impl<'a> Walk<'a> {
 		}
 	}
 
+	/// What a payment with no interest part takes as covered though it was due.
+	fn passed_over(&self, payment: &LoanPayment) -> Result<Money, CoreError> {
+		let Covered::Months {
+			next, taken, owing, ..
+		} = self.covered
+		else {
+			return self.due(payment);
+		};
+		let months = self.months(&self.balances, next, taken, payment.settles_to())?;
+		Ok(months.iter().fold(owing, |all, (_, left)| more(all, *left)))
+	}
+
 	/// Leaves `amount` unpaid at the end of a day, whatever was worked out.
 	fn leave(&mut self, day: CivilDate, amount: Money) -> Result<(), CoreError> {
 		self.covered = match self.covered {
@@ -616,12 +655,7 @@ impl<'a> Walk<'a> {
 		let mut covered = next;
 		let mut left = interest;
 		if interest <= Money::ZERO {
-			let last = payment
-				.dates
-				.iter()
-				.map(|of| of.date)
-				.fold(payment.on, CivilDate::max);
-			while covered <= last {
+			while covered <= payment.settles_to() {
 				covered = self.due_after(covered)?;
 			}
 		} else if principal > Money::ZERO {
@@ -755,6 +789,7 @@ impl<'a> Walk<'a> {
 				date: end,
 				amount: interest.checked_neg()?,
 				added: true,
+				paid: false,
 			});
 			self.balances = Balances::new(self.rows.iter(), self.loan.added, &self.capitalizes)?;
 		}

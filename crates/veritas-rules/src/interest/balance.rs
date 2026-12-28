@@ -10,6 +10,8 @@ pub(crate) struct LoanRow {
 	pub(crate) amount: Money,
 	/// Interest added to the balance.
 	pub(crate) added: bool,
+	/// The loan's side of a payment.
+	pub(crate) paid: bool,
 }
 
 /// What a loan stands at from one day until the next entry.
@@ -52,7 +54,8 @@ pub(crate) fn first_owed<'a>(rows: impl Iterator<Item = &'a LoanRow>) -> Option<
 }
 
 impl Balances {
-	/// What it owed on the first day in its register it owed before then too.
+	/// What it owed on the first day in its register, before that day's
+	/// payments, it owed before then too.
 	pub(crate) fn new<'a>(
 		rows: impl Iterator<Item = &'a LoanRow> + Clone,
 		added: AddedInterest,
@@ -66,7 +69,7 @@ impl Balances {
 		let earliest = rows.clone().map(|row| row.date).min();
 		let earliest = earliest.map(|first| day_before(first).unwrap_or(first));
 		for row in rows {
-			let from_the_start = !row.added && Some(row.date) <= opened;
+			let from_the_start = !row.added && !row.paid && Some(row.date) <= opened;
 			let date = earliest.filter(|_| from_the_start).unwrap_or(row.date);
 			let (interest, charged, lowered) = entries.entry(date).or_default();
 			let size = row.amount.checked_neg()?.minor();
