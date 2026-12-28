@@ -387,8 +387,8 @@ impl LoanBook {
 		budget: &BudgetData,
 		linked: &LinkedRows,
 		loan: &AccountId,
-		today: CivilDate,
-		through: CivilDate,
+		(today, through): (CivilDate, CivilDate),
+		without: Option<&TransactionId>,
 	) -> Result<LoanBook, CoreError> {
 		let mut book = LoanBook {
 			loan: loan.clone(),
@@ -410,7 +410,7 @@ impl LoanBook {
 			opened: None,
 			today,
 		};
-		book.read_payments(budget, linked)?;
+		book.read_payments(budget, linked, without)?;
 		book.opened = book.first_owed();
 		book.read_bills(budget, linked, through)?;
 		let paid = book.payments.iter().filter_map(|paid| paid.bill.clone());
@@ -437,7 +437,12 @@ impl LoanBook {
 		Ok(book)
 	}
 
-	fn read_payments(&mut self, budget: &BudgetData, linked: &LinkedRows) -> Result<(), CoreError> {
+	fn read_payments(
+		&mut self,
+		budget: &BudgetData,
+		linked: &LinkedRows,
+		without: Option<&TransactionId>,
+	) -> Result<(), CoreError> {
 		let mut parts: BTreeMap<&TransactionId, Vec<&LoanPaymentPart>> = BTreeMap::new();
 		for part in budget.loan_payment_parts.values() {
 			if !part.tombstone {
@@ -459,6 +464,17 @@ impl LoanBook {
 			.map(LoanInterest::booked)
 			.unwrap_or_default();
 		for row in linked.off_budget_rows(&self.loan) {
+			let other = row
+				.transfer
+				.as_ref()
+				.and_then(|id| budget.transactions.get(id));
+			let payment = other.map(|other| match &other.split {
+				SplitRole::Child { parent } => parent,
+				_ => &other.id,
+			});
+			if payment.is_some() && payment == without {
+				continue;
+			}
 			let unjoined = unjoined(budget, row);
 			let added = added.contains(&row.id);
 			let entry = LoanRow {
@@ -471,18 +487,10 @@ impl LoanBook {
 				self.unjoined.insert(row.id.clone(), entry.clone());
 			}
 			self.rows.push(entry);
-			let Some(other) = row
-				.transfer
-				.as_ref()
-				.and_then(|id| budget.transactions.get(id))
-				.filter(|_| row.amount > Money::ZERO)
-			else {
-				continue;
-			};
-			match &other.split {
-				SplitRole::Child { parent } => paying.insert(parent),
-				_ => paying.insert(&other.id),
-			};
+			paying.extend(payment.filter(|_| row.amount > Money::ZERO));
+		}
+		if let Some(without) = without {
+			paying.remove(without);
 		}
 		let mut ledgers: BTreeMap<&ScheduleId, Ledger> = BTreeMap::new();
 		let mut latest: [Option<(CivilDate, f64, CategoryId)>; 2] = [None, None];
@@ -1272,7 +1280,13 @@ impl<'a, 'r> Loans<'a, 'r> {
 			self.books.clear();
 		}
 		if !self.books.contains_key(loan) {
-			let mut book = LoanBook::new(self.budget, self.linked, loan, self.today, self.through)?;
+			let mut book = LoanBook::new(
+				self.budget,
+				self.linked,
+				loan,
+				(self.today, self.through),
+				None,
+			)?;
 			for post in &self.posted {
 				book.count(post)?;
 				post.joined.iter().for_each(|row| book.hide(row));
@@ -1792,6 +1806,18 @@ impl LoanBook {
 			undivided: false,
 		})
 	}
+}
+
+/// A tracked loan with its rows and payments, leaving out the payment
+/// `without` when it is being edited.
+pub(crate) fn loan_interest(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	loan: &AccountId,
+	today: CivilDate,
+	without: Option<&TransactionId>,
+) -> Result<Option<LoanInterest>, CoreError> {
+	LoanBook::new(budget, linked, loan, (today, month_end(today)), without).map(|book| book.tracked)
 }
 
 fn of_post(date: CivilDate, amount: Money) -> LoanRow {

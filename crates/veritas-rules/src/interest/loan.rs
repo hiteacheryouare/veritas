@@ -7,6 +7,7 @@ use veritas_domain::{
 	interest_day_until, month_interest,
 };
 
+use super::periods::{Stretch, Tile, tile};
 use super::{Balances, LoanRow};
 use crate::split::{less, more};
 
@@ -60,26 +61,6 @@ pub(crate) enum NoPrefill {
 	Added,
 	/// A later payment already has interest, which may be for these days.
 	LaterPayment(CivilDate),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TileState {
-	/// Ended, and nothing recorded what became of it.
-	Due,
-	/// Waits for the person (INT-6.5).
-	Held,
-	Booked,
-	Rejected,
-}
-
-/// A stretch of days inside a span whose interest is one row.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Tile {
-	pub start: CivilDate,
-	pub end: CivilDate,
-	/// What it comes to now, as a magnitude.
-	pub interest: Money,
-	pub state: TileState,
 }
 
 /// Interest no payment has covered and no row has added (INT-4.3).
@@ -253,44 +234,23 @@ impl LoanInterest {
 	}
 
 	/// The span periods that ended before `before`, whatever became of them.
-	fn periods_before(
-		&self,
-		before: CivilDate,
-	) -> Result<Vec<(CivilDate, CivilDate, TileState)>, CoreError> {
-		let mut found = Vec::new();
-		let closed = |period: &&InterestPeriod| period.status != PeriodStatus::Held;
-		let inside = |date: CivilDate| self.span_on(date).is_some();
-		for period in self.periods.iter().filter(closed) {
-			if !inside(period.end) && period.end < before {
-				found.push((period.start, period.end, state_of(period.status)));
-			}
-		}
+	fn periods_before(&self, before: CivilDate) -> Result<Vec<Stretch>, CoreError> {
+		let outside = |period: &&InterestPeriod| {
+			period.status != PeriodStatus::Held
+				&& period.end < before
+				&& self.span_on(period.end).is_none()
+		};
+		let mut found: Vec<Stretch> = self
+			.periods
+			.iter()
+			.filter(outside)
+			.map(|period| (period.start, period.end, period.status.into()))
+			.collect();
 		for span in &self.spans {
-			let mut start = span.from.max(self.accrue_from);
-			while start < before && span.until.is_none_or(|until| start <= until) {
-				let stored = self
-					.periods
-					.iter()
-					.find(|period| period.end >= start && span.covers(period.end));
-				let mut end = interest_day_from(start, self.day)?;
-				let mut state = TileState::Due;
-				if let Some(until) = span.until {
-					end = end.min(until);
-				}
-				if let Some(period) = stored {
-					if period.start <= start || period.end <= end {
-						end = period.end;
-						state = state_of(period.status);
-					} else if period.start <= end {
-						end = day_before(period.start)?;
-					}
-				}
-				if end >= before {
-					break;
-				}
-				found.push((start, end, state));
-				start = day_after(end)?;
-			}
+			let days = (span.from.max(self.accrue_from), span.until);
+			found.extend(tile(&self.periods, days, before, |start| {
+				interest_day_from(start, self.day)
+			})?);
 		}
 		found.sort_by_key(|(_, end, _)| *end);
 		Ok(found)
@@ -335,14 +295,6 @@ impl LoanInterest {
 			walk.add(period)?;
 		}
 		Ok(walk)
-	}
-}
-
-fn state_of(status: PeriodStatus) -> TileState {
-	match status {
-		PeriodStatus::Booked => TileState::Booked,
-		PeriodStatus::Rejected => TileState::Rejected,
-		PeriodStatus::Held => TileState::Held,
 	}
 }
 
@@ -615,10 +567,7 @@ impl<'a> Walk<'a> {
 		}
 	}
 
-	fn add(
-		&mut self,
-		(start, end, state): (CivilDate, CivilDate, TileState),
-	) -> Result<(), CoreError> {
+	fn add(&mut self, (start, end, state): Stretch) -> Result<(), CoreError> {
 		let own = self.loan.periods.iter().find(|period| period.end == end);
 		let own: Option<&TransactionId> = own.and_then(|period| period.transaction.as_ref());
 		let (interest, covered) = match own {
@@ -630,7 +579,7 @@ impl<'a> Walk<'a> {
 			_ => self.period(&self.balances, end)?,
 		};
 		self.covered = covered;
-		if matches!(state, TileState::Due | TileState::Held) && interest > Money::ZERO {
+		if state.open() && interest > Money::ZERO {
 			self.rows.push(LoanRow {
 				id: None,
 				date: end,

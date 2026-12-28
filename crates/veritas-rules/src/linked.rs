@@ -1,6 +1,6 @@
 //! The rows linked to a schedule, read once for every bill on a page.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use veritas_domain::{
@@ -79,6 +79,31 @@ impl<'a> LinkedRows<'a> {
 	/// Whether these are the rows of `budget` itself, not of a copy of it.
 	pub(crate) fn are_of(&self, budget: &BudgetData) -> bool {
 		std::ptr::eq(self.budget, budget)
+	}
+
+	pub(crate) fn budget(&self) -> &'a BudgetData {
+		self.budget
+	}
+
+	/// The live rows of some accounts in id order, split parents left out.
+	pub(crate) fn rows_of(
+		&self,
+		accounts: &BTreeSet<&'a AccountId>,
+	) -> BTreeMap<&'a AccountId, Vec<&'a Transaction>> {
+		let live = self.live();
+		let wanted: Vec<Option<&AccountId>> = live
+			.accounts()
+			.iter()
+			.map(|account| accounts.get(&account.id).copied())
+			.collect();
+		let mut found: BTreeMap<_, Vec<_>> = BTreeMap::new();
+		for row in live.rows() {
+			let account = row.account.and_then(|at| *wanted.get(at as usize)?);
+			if let Some(account) = account {
+				found.entry(account).or_default().push(row.transaction);
+			}
+		}
+		found
 	}
 
 	fn live(&self) -> &LiveRows<'a> {

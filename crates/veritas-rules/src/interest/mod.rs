@@ -2,10 +2,20 @@
 //! worked out from its rows, rates and settings each time.
 
 mod balance;
+mod book;
+mod likeness;
 mod loan;
 #[cfg(test)]
 mod loan_tests;
+mod periods;
+mod savings;
+#[cfg(test)]
+mod savings_tests;
 
 pub(crate) use balance::{Balances, LoanRow};
+pub use book::{Entry, InterestBook, RateStretch, Revised};
+pub use likeness::{Likeness, Line, in_window, is_adjustment};
+pub use loan::Unpaid;
 pub(crate) use loan::{BillDate, LoanInterest, LoanPayment, NoPrefill};
-pub use loan::{Tile, TileState, Unpaid};
+pub use periods::{Tile, TileState};
+pub(crate) use savings::SavingsInterest;
