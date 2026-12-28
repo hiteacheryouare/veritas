@@ -197,6 +197,11 @@ public struct InterestWords: Equatable, Sendable {
 		}
 	}
 
+	/// The rest of the sentence names the amount counted twice, which the core doesn't give yet.
+	public func overlaps(_ overlap: LoanStretchOverlap) -> String {
+		"The payment on \(day(overlap.date)) has \(amount(overlap.interest)) of interest, but only \(amount(overlap.built)) built up after this stretch."
+	}
+
 	public static func problem(_ text: InterestRateText) -> String? {
 		switch text {
 		case .rate: nil

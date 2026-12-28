@@ -1700,7 +1700,7 @@ The PDF is the same paper, so it carries the same caption. Details don't print: 
 | Finding the rate | "Find It Now…" and when we'll ask |
 | Couldn't work it out | A failed row where Needs you would be: what happened, and Try Again. The balance and the table still show |
 | Off | The rate, and "Interest is off" |
-| Closed | The last rate, not a button, with the date it closed. No Needs you |
+| Closed | The last rate, not a button. No Needs you |
 | 0% | "0%", and no row on interest day. On a loan, the context line says it isn't being paid |
 | Import, or Magic Money, is saving | Skip, Edit… and Add wait, as every write does |
 

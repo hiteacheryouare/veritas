@@ -1,0 +1,482 @@
+import Foundation
+import Observation
+import VeritasCore
+
+/// "Interest on {account}": turning interest on for a savings account, and changing it later.
+@MainActor
+@Observable
+public final class SavingsInterestModel: Identifiable {
+	public let id = UUID()
+	public let accountID: String
+	public let accountName: String
+	/// Opened again it has the switch, and its rate has a place of its own.
+	public let hasRate: Bool
+	public let isOnBudget: Bool
+	public var isOn: Bool
+	public var rateText = ""
+	public var basis = InterestBasis.apy
+	public var compounds: InterestCompounds
+	public var posting: InterestPosting
+	public var arrives: InterestArrives
+	public var lastArrived: Date
+	public var categoryID: String?
+	public private(set) var envelopes: [EnvelopeGroup] = []
+	public private(set) var problem: String?
+	public private(set) var isSaving = false
+	public private(set) var canFindRate = false
+
+	@ObservationIgnored public let workspace: WorkspaceModel
+	@ObservationIgnored private let openedLastArrived: Date
+
+	public init(workspace: WorkspaceModel, accountID: String, accountName: String, form: SavingsInterestForm, isOnBudget: Bool) {
+		self.workspace = workspace
+		self.accountID = accountID
+		self.accountName = accountName
+		self.isOnBudget = isOnBudget
+		hasRate = form.hasRate
+		isOn = form.hasRate ? form.interest.isOn : true
+		compounds = form.interest.compounds
+		posting = form.interest.posting
+		arrives = form.interest.arrives
+		categoryID = form.interest.categoryId
+		let last = form.interest.lastArrived.flatMap { CivilDate.date($0) } ?? AppClock.shared.now
+		lastArrived = last
+		openedLastArrived = last
+	}
+
+	public var words: InterestWords { InterestWords(workspace) }
+	public var latest: Date { CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now }
+
+	public func load() async {
+		let id = accountID, today = WorkspaceModel.today()
+		if isOnBudget {
+			let month = Month(date: today) ?? Month(year: 2026, month: 1)
+			envelopes = await workspace.budgetMonth(month)?.groups.filter { $0.isIncome && !$0.hidden } ?? []
+		}
+		if !hasRate { canFindRate = await workspace.report { try await $0.canFindInterestRate(id, today: today) } ?? false }
+	}
+
+	/// The APY a typed interest rate makes.
+	public var apyCaption: String? {
+		guard basis == .interestRate, case .rate(let rateE8) = readInterestRate(text: rateText),
+			let apy = try? interestRateApy(rateE8: rateE8, compounds: compounds, arrives: arrives) else { return nil }
+		return words.aboutApy(apy)
+	}
+
+	/// On budget, interest needs an income envelope to go to.
+	public var needsEnvelope: Bool { isOn && isOnBudget && categoryID == nil }
+
+	public func save() async -> Bool {
+		guard !isSaving, !needsEnvelope else { return false }
+		var rate: InterestRateDraft?
+		if !hasRate {
+			let read = readInterestRate(text: rateText)
+			guard case .rate(let rateE8) = read else {
+				problem = InterestWords.problem(read)
+				return false
+			}
+			rate = InterestRateDraft(from: nil, rateE8: rateE8, basis: basis)
+		}
+		problem = nil
+		isSaving = true
+		defer { isSaving = false }
+		let interest = SavingsInterest(
+			isOn: isOn, posting: posting, arrives: arrives, compounds: compounds,
+			lastArrived: lastArrived == openedLastArrived && hasRate ? nil : CivilDate.text(lastArrived),
+			categoryId: isOnBudget ? categoryID : nil, rate: rate
+		)
+		return await workspace.perform(.interest(command: .saveSavings(accountId: accountID, interest: interest), today: WorkspaceModel.today()), inline: { problem = $0 })
+	}
+}
+
+/// Loan details: its rate, whether it's being paid, and what we assumed about its interest.
+@MainActor
+@Observable
+public final class LoanDetailsModel: Identifiable {
+	/// Why the sheet opened, which chooses what it opens on.
+	public enum Opening: Equatable, Sendable {
+		case asIs
+		case notPaying
+		case payingAgain(date: String)
+	}
+
+	public enum Charging: Hashable, CaseIterable, Sendable { case notYet, from, asAdded }
+
+	public let id = UUID()
+	public let accountID: String
+	public let accountName: String
+	public private(set) var form: LoanDetailsForm?
+	public var rateText = ""
+	public var isPaying = true {
+		didSet { if isPaying != oldValue { paymentsChanged() } }
+	}
+	public var firstPayment: Date
+	public let payment: AmountFieldModel
+	public var isBuilding = true {
+		didSet { if !isBuilding, oldValue { stopsBuilding() } }
+	}
+	/// `nil` is "Not sure yet".
+	public var startsAgain: Date? {
+		didSet { if startsAgain == nil, oldValue != nil { stopsBuilding() } }
+	}
+	public var switchesBill = true
+	public var checkMonths: UInt8?
+	public var method = LoanInterestMethod.daily
+	public var lastPayment: Date?
+	public var firstDue: Date?
+	public let unpaid: AmountFieldModel
+	public var paymentDay: UInt8?
+	public var lender = ""
+	public var notPayingSince: Date
+	public var charging = Charging.notYet
+	public var chargedFrom: Date
+	public private(set) var preview: LoanDetailsPreview?
+	public private(set) var problem: String?
+	public private(set) var isSaving = false
+	public private(set) var canFindRate = false
+
+	@ObservationIgnored public let workspace: WorkspaceModel
+	@ObservationIgnored private let opening: Opening
+	@ObservationIgnored private var openedPaying = true
+	@ObservationIgnored private var reads = 0
+
+	public init(workspace: WorkspaceModel, accountID: String, accountName: String, opening: Opening = .asIs, reader: any AmountReader = CoreAmountReader()) {
+		self.workspace = workspace
+		self.accountID = accountID
+		self.accountName = accountName
+		self.opening = opening
+		let now = CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now
+		(firstPayment, notPayingSince, chargedFrom) = (now, now, now)
+		payment = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
+		payment.type("")
+		unpaid = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
+		self.reader = reader
+	}
+
+	@ObservationIgnored private let reader: any AmountReader
+
+	public var words: InterestWords { InterestWords(workspace) }
+	public var latest: Date { CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now }
+	/// It wasn't being paid until now.
+	public var isStartingToPay: Bool { form != nil && isPaying && !openedPaying }
+	/// A monthly loan with no payment in its register.
+	public var isUnpaidYet: Bool { form?.details.firstDue != nil && lastPayment == nil && method == .monthly }
+	public var showsBill: Bool {
+		guard let bill = form?.bill else { return false }
+		return isPaying ? isStartingToPay && bill.isPaused : !bill.isPaused && openedPaying
+	}
+
+	public func load() async {
+		guard form == nil else { return }
+		let id = accountID, today = WorkspaceModel.today()
+		guard let found = await workspace.report({ try await $0.loanDetails(id, today: today) }) else { return }
+		open(found)
+		canFindRate = await workspace.report { try await $0.canFindInterestRate(id, today: today) } ?? false
+		await refreshPreview()
+	}
+
+	private func open(_ found: LoanDetailsForm) {
+		let details = found.details, style = workspace.numberStyle
+		rateText = details.rateE8.map { interestRateText(rateE8: $0, style: style) } ?? ""
+		if let amount = details.payment { payment.type(reader.editText(amount, style: style)) }
+		if let amount = details.unpaid { unpaid.type(reader.editText(amount, style: style)) }
+		paymentDay = details.paymentDay
+		lender = details.lender ?? ""
+		method = details.method
+		checkMonths = details.checkMonths
+		lastPayment = details.lastPayment.flatMap { CivilDate.date($0) }
+		firstDue = details.firstDue.flatMap { CivilDate.date($0) }
+		notPayingSince = CivilDate.date(found.since) ?? notPayingSince
+		if case .no(let since, let building, let again, let charged) = details.paying {
+			openedPaying = false
+			isPaying = false
+			isBuilding = building
+			startsAgain = again.flatMap { CivilDate.date($0) }
+			notPayingSince = CivilDate.date(since) ?? notPayingSince
+			switch charged {
+			case .notYet: charging = .notYet
+			case .asAdded: charging = .asAdded
+			case .from(let date):
+				charging = .from
+				chargedFrom = CivilDate.date(date) ?? chargedFrom
+			}
+			checkMonths = details.checkMonths
+		}
+		form = found
+		switch opening {
+		case .asIs: break
+		case .notPaying: isPaying = false
+		case .payingAgain(let date):
+			firstPayment = CivilDate.date(date) ?? firstPayment
+			isPaying = true
+		}
+	}
+
+	private func paymentsChanged() { switchesBill = true }
+
+	/// A 0% stretch with no end in sight is checked at least twice a year (INT-4.10).
+	private func stopsBuilding() {
+		guard form != nil, startsAgain == nil else { return }
+		if checkMonths.map({ $0 > 6 }) ?? true { checkMonths = 6 }
+	}
+
+	/// The view reads what saving would do whenever this changes.
+	public var key: [AnyHashable] {
+		[
+			form == nil, rateText, isPaying, firstPayment, payment.text, isBuilding, startsAgain, checkMonths, method, lastPayment, firstDue,
+			unpaid.text, paymentDay, notPayingSince, charging, chargedFrom
+		]
+	}
+
+	public func refreshPreview() async {
+		reads += 1
+		let mine = reads
+		guard let details = await details(reporting: false) else {
+			preview = nil
+			return
+		}
+		let id = accountID, today = WorkspaceModel.today()
+		let found = await workspace.attempt { try await $0.loanDetailsPreview(id, details: details, today: today) }
+		guard mine == reads, !Task.isCancelled else { return }
+		preview = if case .success(let shown)? = found { shown } else { nil }
+	}
+
+	/// The one line under the card.
+	public var note: String? {
+		if isStartingToPay {
+			let removes = preview?.removes.flatMap { removed in
+				[words.removes(removed, also: false), words.unsplit(removed)].compactMap(\.self).joined(separator: " ")
+			}
+			let lines = [preview?.addsThrough.map(words.addsThrough), removes?.isEmpty == false ? removes : nil].compactMap(\.self)
+			return lines.isEmpty ? nil : lines.joined(separator: " ")
+		}
+		return !isPaying && isBuilding ? InterestWords.addsEachMonth : nil
+	}
+
+	private func details(reporting: Bool) async -> LoanDetails? {
+		guard let form else { return nil }
+		var details = form.details
+		let typed = rateText.trimmingCharacters(in: .whitespaces)
+		if typed.isEmpty {
+			details.rateE8 = nil
+		} else {
+			let read = readInterestRate(text: typed)
+			guard case .rate(let rateE8) = read else {
+				if reporting { problem = InterestWords.problem(read) }
+				return nil
+			}
+			details.rateE8 = rateE8
+		}
+		for (field, path) in [(payment, \LoanDetails.payment), (unpaid, \LoanDetails.unpaid)] {
+			if field.text.trimmingCharacters(in: .whitespaces).isEmpty {
+				details[keyPath: path] = nil
+				continue
+			}
+			guard let amount = reporting ? await field.commit() : await field.peek() else {
+				if reporting { problem = field.problem }
+				return nil
+			}
+			details[keyPath: path] = path == \LoanDetails.unpaid && amount == 0 && form.details.unpaid == nil ? nil : amount
+		}
+		if isPaying {
+			details.paying = .yes(firstPayment: isStartingToPay ? CivilDate.text(firstPayment) : nil)
+		} else {
+			let charged: LoanChargedOnAdded = switch charging {
+			case .notYet: .notYet
+			case .asAdded: .asAdded
+			case .from: .from(date: CivilDate.text(chargedFrom))
+			}
+			details.paying = .no(
+				since: CivilDate.text(notPayingSince), isBuilding: isBuilding,
+				startsAgain: isBuilding ? nil : startsAgain.map { CivilDate.text($0) }, chargedOnAdded: charged
+			)
+		}
+		details.paymentDay = paymentDay
+		let name = lender.trimmingCharacters(in: .whitespaces)
+		details.lender = name.isEmpty ? nil : name
+		details.method = method
+		details.checkMonths = checkMonths
+		details.lastPayment = lastPayment.map { CivilDate.text($0) }
+		details.firstDue = isUnpaidYet ? firstDue.map { CivilDate.text($0) } : nil
+		details.bill = showsBill && switchesBill ? (isPaying ? .resume : .pause) : .leave
+		return details
+	}
+
+	public func save() async -> Bool {
+		guard !isSaving else { return false }
+		isSaving = true
+		defer { isSaving = false }
+		problem = nil
+		guard let details = await details(reporting: true) else { return false }
+		return await workspace.perform(.interest(command: .saveLoanDetails(accountId: accountID, details: details), today: WorkspaceModel.today()), inline: { problem = $0 })
+	}
+}
+
+/// "Find the rate": a balance now, another later, and the rate that fits both (INT-8).
+@MainActor
+@Observable
+public final class FindRateModel: Identifiable {
+	public enum Step: Equatable, Sendable {
+		case first
+		case second
+		case answer(InterestAnswer)
+	}
+
+	public let id = UUID()
+	public let accountID: String
+	public let accountName: String
+	public let isLoan: Bool
+	public let before: InterestBalance?
+	public private(set) var step: Step
+	public let balance: AmountFieldModel
+	public var on: Date
+	public var askOn: Date
+	public let interest: AmountFieldModel
+	/// Which of a loan's two rates is chosen.
+	public var picksSecond = false
+	public private(set) var problem: String?
+	public private(set) var isWorking = false
+	/// The savings sheet has to choose an envelope before a rate can be used.
+	public private(set) var needsEnvelope = false
+
+	@ObservationIgnored public let workspace: WorkspaceModel
+	@ObservationIgnored private let reader: any AmountReader
+	/// The person typed the interest, so what the balances say no longer fills it in.
+	@ObservationIgnored private var ownInterest = false
+	@ObservationIgnored private var reads = 0
+
+	public init(workspace: WorkspaceModel, accountID: String, accountName: String, isLoan: Bool, balance now: Int64, finding: InterestFinding?, reader: any AmountReader = CoreAmountReader()) {
+		self.workspace = workspace
+		self.accountID = accountID
+		self.accountName = accountName
+		self.isLoan = isLoan
+		self.reader = reader
+		before = finding?.last
+		step = finding == nil ? .first : .second
+		balance = AmountFieldModel(amount: now, style: workspace.numberStyle, reader: reader)
+		if finding != nil { balance.type("") }
+		interest = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
+		interest.type("")
+		let today = CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now
+		on = today
+		askOn = today
+	}
+
+	public var words: InterestWords { InterestWords(workspace) }
+	public var latest: Date { CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now }
+	public var earliest: Date? { before.flatMap { CivilDate.date($0.on) }.flatMap { Calendar.current.civil.date(byAdding: .day, value: 1, to: $0) } }
+	public var firstAsk: Date { Calendar.current.civil.date(byAdding: .day, value: 1, to: latest) ?? latest }
+
+	/// The day to ask again follows the balance's own date until it is changed.
+	public func loadAskDate() async {
+		let id = accountID, from = CivilDate.text(on), today = WorkspaceModel.today()
+		if let date = await workspace.report({ try await $0.interestAskDate(id, from: from, today: today) }) {
+			askOn = max(CivilDate.date(date) ?? askOn, firstAsk)
+		}
+	}
+
+	public func typeInterest(_ text: String) {
+		ownInterest = !text.trimmingCharacters(in: .whitespaces).isEmpty
+		interest.type(text)
+	}
+
+	/// Fills in what the register doesn't explain, as the balance is typed.
+	public func fillInterest() async {
+		guard step == .second, !ownInterest else { return }
+		reads += 1
+		let mine = reads
+		guard let now = await balance.peek(), now != 0 || !balance.text.isEmpty else { return }
+		let reading = InterestReading(balance: InterestBalance(balance: now, on: CivilDate.text(on)), interest: nil)
+		let id = accountID, today = WorkspaceModel.today()
+		let found = await workspace.attempt { try await $0.findInterestRate(id, reading: reading, today: today) }
+		guard mine == reads, !ownInterest, !Task.isCancelled, case .success(let answer)? = found else { return }
+		interest.type(answer.interest.map { reader.editText($0, style: workspace.numberStyle) } ?? "")
+	}
+
+	public func start() async -> Bool {
+		guard let amount = await balance.commit() else {
+			problem = balance.problem
+			return false
+		}
+		let first = InterestBalance(balance: amount, on: CivilDate.text(on))
+		return await perform(.startFinding(accountId: accountID, balance: first, askOn: CivilDate.text(askOn)))
+	}
+
+	private func reading() async -> InterestReading? {
+		guard let amount = await balance.commit() else {
+			problem = balance.problem
+			return nil
+		}
+		var paid: Int64?
+		if ownInterest {
+			guard let typed = await interest.commit() else {
+				problem = interest.problem
+				return nil
+			}
+			paid = typed
+		}
+		return InterestReading(balance: InterestBalance(balance: amount, on: CivilDate.text(on)), interest: paid)
+	}
+
+	public func workOut() async {
+		guard !isWorking, let reading = await reading() else { return }
+		isWorking = true
+		defer { isWorking = false }
+		problem = nil
+		let id = accountID, today = WorkspaceModel.today()
+		switch await workspace.attempt({ try await $0.findInterestRate(id, reading: reading, today: today) }) {
+		case .success(let answer)?:
+			picksSecond = false
+			step = .answer(answer)
+		case .failure(let error)?:
+			if case .inline(let message) = ErrorPresentation(error) { problem = message } else { workspace.present(error) }
+		case nil:
+			break
+		}
+	}
+
+	public func changeTheNumbers() {
+		problem = nil
+		step = .second
+	}
+
+	/// The rate "Use {rate}%" would use.
+	public var found: FoundInterestRate? {
+		guard case .answer(let answer) = step else { return nil }
+		return switch answer {
+		case .rate(_, let rate), .newer(_, let rate): rate
+		case .either(_, let first, let second): picksSecond ? second : first
+		case .lessThanRecorded, .noInterest, .notYet, .overAHundred: nil
+		}
+	}
+
+	public func use() async -> Bool {
+		guard let found else { return false }
+		return await perform(.useFoundRate(accountId: accountID, rate: found))
+	}
+
+	public func waitForNext() async -> Bool {
+		guard let reading = await reading() else { return false }
+		let id = accountID, today = WorkspaceModel.today()
+		guard let ask = await workspace.report({ try await $0.interestAskDate(id, from: reading.balance.on, today: today) }) else { return false }
+		return await perform(.waitForNext(accountId: id, reading: reading, askOn: max(ask, CivilDate.text(firstAsk))))
+	}
+
+	private func perform(_ command: InterestCommand) async -> Bool {
+		guard !isWorking else { return false }
+		isWorking = true
+		defer { isWorking = false }
+		problem = nil
+		return await workspace.perform(.interest(command: command, today: WorkspaceModel.today()), inline: { problem = $0 })
+	}
+}
+
+public extension InterestAnswer {
+	/// What the interest field shows.
+	var interest: Int64? {
+		switch self {
+		case .rate(let interest, _), .either(let interest, _, _), .newer(let interest, _): interest
+		case .lessThanRecorded, .noInterest, .notYet, .overAHundred: nil
+		}
+	}
+}
