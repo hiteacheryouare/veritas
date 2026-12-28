@@ -96,6 +96,8 @@ public final class VeritasAppDelegate: NSObject, NSApplicationDelegate {
 	}
 
 	private var agreedToQuit = false
+	/// Tests stand in for this, since the real one ends their process.
+	var terminate: @MainActor (NSApplication) -> Void = { $0.terminate(nil) }
 
 	/// A quit that has to ask first is called off and starts again on a yes, since
 	/// a window takes no ordinary clicks while macOS waits for the answer to one.
@@ -130,9 +132,9 @@ public final class VeritasAppDelegate: NSObject, NSApplicationDelegate {
 	}
 
 	/// The yes is for this quit only, so one that doesn't go through asks again next time.
-	@objc private func quitAsAgreed(_ sender: NSApplication) {
+	@MainActor @objc private func quitAsAgreed(_ sender: NSApplication) {
 		agreedToQuit = true
 		defer { agreedToQuit = false }
-		sender.terminate(nil)
+		terminate(sender)
 	}
 }
