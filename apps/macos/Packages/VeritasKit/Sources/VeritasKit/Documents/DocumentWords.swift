@@ -68,6 +68,8 @@ public enum DocumentWords {
 
 	/// The full-window takeover for a problem that can lose work (design/layouts.md §12).
 	public enum Trouble {
+		public static let budgetFile = "Budget file"
+
 		public static func title(_ notice: DocumentNotice) -> String {
 			switch notice {
 			case .inTrash(let name): "\(name) is in the Trash"

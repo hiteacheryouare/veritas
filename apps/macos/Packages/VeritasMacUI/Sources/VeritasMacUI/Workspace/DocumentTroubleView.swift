@@ -30,6 +30,21 @@ struct DocumentTroubleView: View {
 			} else {
 				ways
 			}
+		} details: {
+			if !trouble.isCleared, let file = model.overview?.document {
+				Details(.document, identifier: "trouble.details") {
+					VStack(alignment: .leading, spacing: Spacing.s0) {
+						Text(Words.budgetFile)
+							.font(.text(.caption))
+							.foregroundStyle(.textSecondary)
+						Text(file.path(percentEncoded: false))
+							.textSelection(.enabled)
+							.fixedSize(horizontal: false, vertical: true)
+					}
+					.accessibilityElement(children: .combine)
+					.frame(maxWidth: .infinity, alignment: .leading)
+				}
+			}
 		}
 		.takeoverConfirm(Words.closeTitle(trouble.notice), isPresented: $isClosing, message: Words.closeMessage(trouble.notice), cancelTakesReturn: true) {
 			ConfirmButton(Words.close) { Task { await model.closeBudget() } }
