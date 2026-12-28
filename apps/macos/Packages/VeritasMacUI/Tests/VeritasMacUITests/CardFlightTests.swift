@@ -115,6 +115,19 @@ struct CardFlightTests {
 		}
 	}
 
+	/// Neither page draws a card while it's away, so it can't wait on an animation that never says it finished.
+	@Test func aCardIsPutDownWhenNothingSaysItLanded() async throws {
+		try await with { workspace, card, account in
+			let flight = CardFlight(animate: { change, _ in change() })
+			flight.slot("coffee", at: Self.slot)
+			flight.open(CardFlight.Card(card, in: workspace))
+			flight.header("coffee", account: account, at: Self.header)
+			flight.drawn(flight.generation)
+			#expect(flight.isAway("coffee") && flight.progress == 1)
+			try await until { flight.card == nil }
+		}
+	}
+
 	@Test func aCardThatWasNeverInTheGridDoesNotFly() async throws {
 		try await with { workspace, card, account in
 			let flight = CardFlight()

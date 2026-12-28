@@ -49,6 +49,11 @@ final class CardFlight {
 	@ObservationIgnored private var slots: [String: CGRect] = [:]
 	@ObservationIgnored private var page: Page?
 	@ObservationIgnored private var tookOff: Date?
+	private let animate: @MainActor (_ change: () -> Void, _ landed: @escaping () -> Void) -> Void
+
+	init(animate: @escaping @MainActor (_ change: () -> Void, _ landed: @escaping () -> Void) -> Void = { Motion.perform(.morph, $0, completion: $1) }) {
+		self.animate = animate
+	}
 
 	/// Neither page draws the card while it's between them.
 	func isAway(_ id: String) -> Bool { card?.id == id }
@@ -146,8 +151,14 @@ final class CardFlight {
 		guard isDrawn, hasGoal, tookOff == nil else { return }
 		tookOff = .now
 		let generation = generation
-		Motion.perform(.morph) { progress = 1 } completion: { [weak self] in
+		let landed = { [weak self] in
 			if generation == self?.generation { self?.end() }
+		}
+		animate({ progress = 1 }, landed)
+		// SwiftUI doesn't promise to say an animation finished, and until the card lands neither page draws it.
+		Task {
+			try? await Task.sleep(for: .seconds((Motion.morph.duration + Self.patience) * Motion.timeScale))
+			landed()
 		}
 	}
 
