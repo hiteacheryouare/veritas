@@ -85,28 +85,29 @@ struct AccountPageTests {
 	}
 
 	/// Rows scrolled away aren't drawn over the title or the filters, and take no clicks there.
-	@Test func rowsScrolledAwayTakeNoClicks() async throws {
+	@Test(.timeLimit(.minutes(1)))
+	func rowsScrolledAwayTakeNoClicks() async throws {
 		try await withPage(.many, size: CGSize(width: 674, height: 362)) { window, workspace in
 			let add = try await window.middle(of: "interest.savings.2026-05-31.add"), steps = workspace.stepCount
 			let middle = try #require(Self.middle(of: window.host))
 			let shown = middle.convert(middle.bounds, to: window.host), away = (middle.documentView?.frame.height ?? 0) - middle.contentView.bounds.height
 			try #require(add.y > shown.maxY && add.y - away < shown.minY && add.y - away > 0, "Add is at \(add.y), under \(shown), and \(away) up is over the title")
 
-			window.click(add)
+			window.clickTracked(add)
 			await window.settle(0.5)
 			#expect(workspace.stepCount == steps, "Add below what shows")
 
 			middle.contentView.scroll(to: CGPoint(x: 0, y: away))
 			middle.reflectScrolledClipView(middle.contentView)
 			await window.settle(0.3)
-			window.click(CGPoint(x: add.x, y: add.y - away))
+			window.clickTracked(CGPoint(x: add.x, y: add.y - away))
 			await window.settle(0.5)
 			#expect(workspace.stepCount == steps, "Add over the title")
 
 			middle.contentView.scroll(to: CGPoint(x: 0, y: add.y - shown.midY))
 			middle.reflectScrolledClipView(middle.contentView)
 			await window.settle(0.3)
-			window.click(CGPoint(x: add.x, y: shown.midY))
+			window.clickTracked(CGPoint(x: add.x, y: shown.midY))
 			#expect(await window.until { workspace.stepCount == steps + 1 }, "Add where it shows takes the click")
 		}
 	}
