@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// The budget's file is moved in Finder while a save is on its way to it.
@@ -24,7 +25,7 @@ struct MovedDuringSaveTests {
 	let clock = ManualSaveClock()
 	let old: URL
 	let defaults: UserDefaults
-	let suite = "veritas-moved-tests-\(UUID().uuidString)"
+	let suite = TestDefaults.suite("veritas-moved-tests")
 
 	init() throws {
 		defaults = try #require(UserDefaults(suiteName: suite))

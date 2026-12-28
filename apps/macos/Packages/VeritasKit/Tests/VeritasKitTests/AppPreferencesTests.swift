@@ -1,13 +1,14 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 @MainActor
 @Suite(.serialized)
 struct AppPreferencesTests {
 	private func freshDefaults() -> UserDefaults {
-		let name = "app-preferences-tests-\(UUID().uuidString)"
+		let name = TestDefaults.suite("app-preferences-tests")
 		let defaults = UserDefaults(suiteName: name)!
 		defaults.removePersistentDomain(forName: name)
 		return defaults

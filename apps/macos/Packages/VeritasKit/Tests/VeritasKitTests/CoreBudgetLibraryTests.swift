@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// Runs the real core against fixtures/synthetic/small.zip, saving each
@@ -66,7 +67,7 @@ struct CoreBudgetLibraryTests {
 	@MainActor
 	@Test func anImportedBudgetIsThereTheNextTimeTheAppOpens() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
-		let suite = "veritas-relaunch-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-relaunch-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.removePersistentDomain(forName: suite)
@@ -92,7 +93,7 @@ struct CoreBudgetLibraryTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		await (try await library.createBudget(Self.household, saveAs: file)).close()
-		let suite = "veritas-open-other-tests"
+		let suite = TestDefaults.suite("veritas-open-other-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.removePersistentDomain(forName: suite)

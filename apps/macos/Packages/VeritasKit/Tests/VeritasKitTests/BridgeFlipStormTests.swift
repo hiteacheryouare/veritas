@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// A window flipping between writable and read-only at random while writes and
@@ -10,7 +11,7 @@ import VeritasCore
 @Suite(.timeLimit(.minutes(3)))
 struct BridgeFlipStormTests {
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-storm-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
-	let suite = "veritas-bridge-storm-\(UUID().uuidString)"
+	let suite = TestDefaults.suite("veritas-bridge-storm")
 
 	func presenceIsFree(_ folder: URL) -> Bool {
 		(try? holdBridgePresence(folder: folder.path(percentEncoded: false))) != nil

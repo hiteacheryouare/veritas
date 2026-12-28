@@ -4,6 +4,7 @@ import Testing
 import VeritasCore
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// A register at 1280 with the sidebar open shows every amount in full, on the
@@ -26,7 +27,7 @@ struct RegisterAmountFitTests {
 
 	@Test(arguments: registers, Sidebar.allCases)
 	func everyAmountShowsInFullAt1280(destination: Destination, sidebar: Sidebar) async throws {
-		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-amount-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let besideWidth = Size.sidebar + 1
@@ -53,7 +54,7 @@ struct RegisterAmountFitTests {
 	}
 
 	@Test func aPageOpenedWithTheRoomAResizeLeftLaysOutAsTheResizedOne() async throws {
-		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-amount-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let destination = Destination.account(id: "checking")
@@ -213,7 +214,7 @@ struct RegisterAmountFitTests {
 	}
 
 	@Test func widthsSurviveARelaunch() async throws {
-		let suite = "veritas-register-widths-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-widths")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let (window, table) = try await register(.all, settings: BookmarkedBudgetSettings(defaults: defaults))

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 @MainActor
@@ -74,7 +75,7 @@ struct RecentBudgetsTests {
 	}
 
 	@Test func theListIsAnAppPreferenceThatOutlivesTheWindow() throws {
-		let suite = "veritas-recent-budgets-tests"
+		let suite = TestDefaults.suite("veritas-recent-budgets-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.removePersistentDomain(forName: suite)

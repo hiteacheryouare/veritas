@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// Like HeldWriteSession, but a held write or ingest runs on through a cancel,
@@ -62,7 +63,7 @@ final class CoreLikeHeldSession: BudgetSession, @unchecked Sendable {
 struct BridgeReadOnlyTransitionTests {
 	let session = CoreLikeHeldSession()
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-ro-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
-	let defaults = UserDefaults(suiteName: "veritas-bridge-ro-\(UUID().uuidString)")!
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-ro"))!
 
 	func model(isWritable: @escaping @MainActor () -> Bool) -> BridgeModel {
 		BridgeModel(session: session, root: root, defaults: defaults, debounce: .milliseconds(20), inboxPoll: .seconds(60), isWritable: isWritable)

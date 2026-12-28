@@ -3,6 +3,7 @@ import PDFKit
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The statement packet (ST-3.1) exported from fixtures/synthetic/all-features
@@ -164,7 +165,7 @@ struct StatementPacketOnRealBudgetTests {
 	}
 
 	@Test func notesAreKeptPerYearInTheBudgetAndNotOnThisMac() async throws {
-		let suite = "veritas-packet-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-packet")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let marker = "packet-note-\(UUID().uuidString)"
