@@ -1,0 +1,674 @@
+//! docs/finance/loans.md LN-3 and LN-5.4: paying several of a loan's dates
+//! together comes to what paying them one at a time would, and never to more
+//! than the loan is owed.
+
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+use std::collections::BTreeMap;
+
+#[path = "support/book.rs"]
+#[allow(dead_code, reason = "each test file uses its own part of the harness")]
+mod book;
+mod support;
+
+use book::{Book, Lent, add_loan, bill, cents, day, exact, line, monthly, repeating};
+use veritas_domain::{
+	AccountId, AccountLabel, AccountMeta, CategoryId, LoanMethod, LoanPart, PayeeId, ScheduleId,
+	SplitRole, TransactionId,
+};
+use veritas_rules::Rest::{self, StillDue, ThatsAll};
+use veritas_rules::{Bill, BillLine, Frequency, PaidLine, PayRequest, RuleBook, Sides, Wait};
+use veritas_session::interest;
+use veritas_session::loans::{self, Parts, PaymentDraft};
+
+const FAR_FROM_PAID: i64 = 30_000_000;
+
+fn loan(label: AccountLabel, rate_bps: Option<i64>) -> Lent {
+	let meta = AccountMeta {
+		label: Some(label.code().to_owned()),
+		..AccountMeta::default()
+	};
+	Lent { meta, rate_bps }
+}
+
+fn record(book: &mut Book, loan: &str, date: &str, [interest, escrow, principal]: [i64; 3]) {
+	let draft = PaymentDraft {
+		id: None,
+		from: AccountId::new("checking"),
+		loan: AccountId::new(loan),
+		date: day(date),
+		parts: Parts {
+			total: cents(interest + escrow + principal),
+			interest: cents(interest),
+			escrow: cents(escrow),
+			fees: cents(0),
+		},
+		principal_category: CategoryId::new("principal"),
+		interest_category: Some(CategoryId::new("interest")),
+		escrow_category: Some(CategoryId::new("escrow")),
+		fees_category: None,
+		notes: None,
+		cleared: true,
+		fund_principal: false,
+		sides: Sides::new(),
+	};
+	book.act(|data, _, clock| {
+		let book = RuleBook::new(data);
+		loans::record_payment(data, &draft, &book, day("2027-12-31"), clock).map(|(rows, _)| rows)
+	})
+	.unwrap();
+}
+
+/// Loans with one recorded payment each, and what each owes after it.
+fn owing(loans: &[(&str, Lent, i64, [i64; 3])]) -> Book {
+	let mut book = Book::with("2026-12-02", |data| {
+		for (id, meta, left, [.., principal]) in loans {
+			add_loan(data, id, left + principal, meta.clone());
+		}
+	});
+	for (id, _, _, parts) in loans {
+		record(&mut book, id, "2026-12-01", *parts);
+	}
+	book
+}
+
+fn mortgage(left: i64) -> Book {
+	let meta = loan(AccountLabel::Mortgage, Some(450));
+	owing(&[("home", meta, left, [112_500, 45_000, 46_500])])
+}
+
+fn personal(rate: Option<i64>, left: i64) -> Book {
+	let meta = loan(AccountLabel::PersonalLoan, rate);
+	owing(&[("home", meta, left, [112_500, 0, 46_500])])
+}
+
+fn to(loan: &str, amount: Option<i64>) -> BillLine {
+	BillLine {
+		amount: amount.map(cents),
+		payee: Some(PayeeId::new(format!("to-{loan}"))),
+		category: Some(CategoryId::new("principal")),
+		..BillLine::default()
+	}
+}
+
+fn paying(amount: i64, start: &str) -> Bill {
+	Bill {
+		payee: Some(PayeeId::new("to-home")),
+		category: Some(CategoryId::new("principal")),
+		posts_transaction: true,
+		..bill(exact(-amount), monthly(start))
+	}
+}
+
+fn every_two_weeks(amount: i64) -> Bill {
+	let mut date = repeating("2027-01-01", Frequency::Weekly);
+	if let veritas_rules::BillDate::Repeat(repeat) = &mut date {
+		repeat.interval = 2;
+	}
+	Bill {
+		date,
+		..paying(amount, "2027-01-01")
+	}
+}
+
+fn with_lines(mut book: Book, amount: i64, lines: &[BillLine]) -> Book {
+	let of = Bill {
+		payee: Some(PayeeId::new("payee")),
+		category: None,
+		..paying(amount, "2027-01-01")
+	};
+	book.add_lines("home", &of, lines);
+	book
+}
+
+fn with_bill(mut book: Book, of: &Bill) -> Book {
+	book.add("home", of);
+	book
+}
+
+/// Every way a bill's date can be divided, by name. Each takes what its first
+/// loan owes, and what the second does when there is one.
+type Shape = (&'static str, fn(i64, i64) -> Book);
+
+const SHAPES: [Shape; 12] = [
+	("a mortgage", |left, _| {
+		with_bill(mortgage(left), &paying(204_000, "2027-01-01"))
+	}),
+	("a mortgage paid before it's due", |left, _| {
+		with_bill(mortgage(left), &paying(204_000, "2026-12-25"))
+	}),
+	("every two weeks", |left, _| {
+		with_bill(personal(Some(450), left), &every_two_weeks(102_000))
+	}),
+	("every two weeks with escrow", |left, _| {
+		with_bill(mortgage(left), &every_two_weeks(170_000))
+	}),
+	("two bills in a month", |left, _| {
+		let mut book = with_bill(personal(Some(450), left), &paying(100_000, "2027-01-05"));
+		let mut second = paying(100_000, "2027-01-20");
+		second.name = Some("Second".to_owned());
+		book.add("second", &second);
+		book
+	}),
+	("dues before the loan", |left, _| {
+		let lines = [line(Some(50_000), "dues"), to("home", None)];
+		with_lines(mortgage(left), 254_000, &lines)
+	}),
+	("dues after the loan", |left, _| {
+		let lines = [to("home", Some(204_000)), line(None, "dues")];
+		with_lines(mortgage(left), 254_000, &lines)
+	}),
+	("dues and a first date with its own amount", |left, _| {
+		let lines = [line(Some(50_000), "dues"), to("home", None)];
+		let mut book = with_lines(mortgage(left), 254_000, &lines);
+		book.today = day("2027-01-01");
+		book.give("home", "2027-01-01", Some(180_000)).unwrap();
+		book
+	}),
+	("two loans", |left, car| {
+		two_loans(left, car, &[to("car", Some(60_000)), to("home", None)])
+	}),
+	("two loans, the rest listed first", |left, car| {
+		two_loans(left, car, &[to("home", None), to("car", Some(60_000))])
+	}),
+	("no rate", |left, _| {
+		with_bill(personal(None, left), &paying(204_000, "2027-01-01"))
+	}),
+	("a first date with its own amount", |left, _| {
+		let mut book = with_bill(mortgage(left), &paying(204_000, "2027-01-01"));
+		book.today = day("2027-01-01");
+		book.give("home", "2027-01-01", Some(130_000)).unwrap();
+		book
+	}),
+];
+
+fn two_loans(home: i64, car: i64, lines: &[BillLine]) -> Book {
+	let meta = |rate| loan(AccountLabel::PersonalLoan, Some(rate));
+	let book = owing(&[
+		("home", meta(450), home, [112_500, 0, 46_500]),
+		("car", meta(600), car, [25_000, 0, 35_000]),
+	]);
+	with_lines(book, 254_000, lines)
+}
+
+/// How each loan's interest is worked out, by name.
+type Method = (&'static str, Option<LoanMethod>);
+
+const METHODS: [Method; 3] = [
+	("from its rate", None),
+	("tracked by the month", Some(LoanMethod::Monthly)),
+	("tracked by the day", Some(LoanMethod::Daily365)),
+];
+
+/// Keeps track of the interest on each of its loans, due on the 1st.
+fn tracked(book: Book, method: Option<LoanMethod>) -> Book {
+	match method {
+		Some(method) => tracked_from(book, method, 1, 0),
+		None => book,
+	}
+}
+
+fn tracked_from(mut book: Book, method: LoanMethod, due_day: u8, unpaid: i64) -> Book {
+	let loans = book.data().accounts.keys().cloned();
+	let loans: Vec<_> = loans
+		.filter(|id| ["home", "car"].contains(&id.as_str()))
+		.collect();
+	for loan in loans {
+		book.act(|data, today, _| {
+			let mut details = interest::loan_form(data, &loan, today)?.details;
+			details.rate_e8 = details.rate_e8.or(Some(4_500_000));
+			details.method = method;
+			details.payment_day = Some(due_day);
+			details.unpaid = Some(cents(unpaid));
+			details.last_payment = Some(day("2026-12-01"));
+			interest::save_loan(data, &loan, &details, today).map(|change| change.rows)
+		})
+		.unwrap();
+	}
+	book
+}
+
+fn every_kind() -> impl Iterator<Item = (String, impl Fn(i64, i64) -> Book)> {
+	METHODS.into_iter().flat_map(|(how, method)| {
+		SHAPES.into_iter().map(move |(name, shape)| {
+			let of = move |home, car| tracked(shape(home, car), method);
+			(format!("{name}, {how}"), of)
+		})
+	})
+}
+
+struct Random(u64);
+
+impl Random {
+	fn below(&mut self, limit: i64) -> i64 {
+		self.0 = self
+			.0
+			.wrapping_mul(6_364_136_223_846_793_005)
+			.wrapping_add(1_442_695_040_888_963_407);
+		i64::try_from(self.0 >> 33).unwrap() % limit
+	}
+}
+
+fn owed(book: &Book, loan: &str) -> i64 {
+	-loans::balance_on(book.data(), &AccountId::new(loan), day("2099-01-01"))
+		.unwrap()
+		.minor()
+}
+
+/// What went to each envelope and each loan.
+fn paid_to(book: &Book) -> BTreeMap<String, i64> {
+	let mut all = BTreeMap::new();
+	for row in book.data().transactions.values() {
+		if row.tombstone || row.split == SplitRole::Parent {
+			continue;
+		}
+		let (name, amount) = match (&row.category, row.account.as_str()) {
+			(Some(envelope), "checking") => (envelope.to_string(), -row.amount.minor()),
+			(_, account) => (format!("in {account}"), row.amount.minor()),
+		};
+		*all.entry(name).or_default() += amount;
+	}
+	all
+}
+
+fn pay_apart(book: &mut Book, id: &str, amount: i64, today: &str, rest: Rest) -> usize {
+	let mut left = amount;
+	let mut rows = 0;
+	for (_, due) in book.waiting(id, today) {
+		let part = left.min(due);
+		if part > 0 {
+			book.pay(id, -part, today, rest);
+			rows += 1;
+		}
+		left -= part;
+	}
+	rows
+}
+
+#[test]
+fn paying_together_comes_to_the_same_as_paying_apart() {
+	for (name, shape) in every_kind() {
+		assert!(assert_same_either_way(&name, 25, shape) > 10, "{name}");
+	}
+}
+
+/// The bill's day, the loan's own due day, and what was already owed.
+#[test]
+fn a_tracked_loan_paid_together_comes_to_the_same_on_any_day() {
+	for bill_day in [1, 5, 15, 25] {
+		for due_day in [1, 10, 31] {
+			for (unpaid, first) in [(0, None), (20_000, None), (0, Some(130_000))] {
+				let name = format!("the {bill_day}, due the {due_day}, {unpaid} {first:?}");
+				let several = assert_same_either_way(&name, 12, |left, _| {
+					let start = format!("2027-01-{bill_day:02}");
+					let mut book = with_bill(mortgage(left), &paying(204_000, &start));
+					book.today = day("2027-01-01");
+					if first.is_some() {
+						book.give("home", &start, first).unwrap();
+					}
+					tracked_from(book, LoanMethod::Monthly, due_day, unpaid)
+				});
+				assert!(several > 0, "{name}");
+			}
+		}
+	}
+}
+
+fn assert_same_either_way(name: &str, seeds: u64, shape: impl Fn(i64, i64) -> Book) -> usize {
+	let mut together_paid_several = 0;
+	for seed in 0..seeds {
+		let mut random = Random(seed * 7_919 + 3);
+		let mut together = shape(FAR_FROM_PAID, 5_000_000);
+		let mut apart = shape(FAR_FROM_PAID, 5_000_000);
+		let mut today = day("2027-01-21");
+		for _ in 0..6 {
+			let bills = if name.starts_with("two bills in a month") {
+				2
+			} else {
+				1
+			};
+			let id = ["home", "second"][usize::try_from(random.below(bills)).unwrap()];
+			if random.below(2) == 0 {
+				let days = u64::try_from(5 + random.below(30)).unwrap();
+				today = (today.naive() + chrono::Days::new(days)).into();
+			}
+			(together.today, apart.today) = (today, today);
+			let on = today.to_string();
+			let due: i64 = together.waiting(id, &on).iter().map(|(_, left)| left).sum();
+			if due == 0 {
+				continue;
+			}
+			let amount = match random.below(2) {
+				0 => due,
+				_ => 1 + random.below(due),
+			};
+			let rest = [StillDue, StillDue, ThatsAll][usize::try_from(random.below(3)).unwrap()];
+			together.pay(id, -amount, &on, rest);
+			let rows = pay_apart(&mut apart, id, amount, &on, rest);
+			together_paid_several += usize::from(rows > 1);
+			assert_eq!(
+				paid_to(&together),
+				paid_to(&apart),
+				"{name}, seed {seed}: {amount} on {on}"
+			);
+		}
+	}
+	together_paid_several
+}
+
+#[test]
+fn catching_up_never_overpays_a_loan() {
+	for (name, shape) in every_kind() {
+		for seed in 0..40 {
+			let mut random = Random(seed * 104_729 + 11);
+			let home = 20_000 + random.below(500_000);
+			let car = 25_000 + random.below(150_000);
+			let mut book = shape(home, car);
+			let today = ["2027-02-10", "2027-03-05"][usize::try_from(random.below(2)).unwrap()];
+			book.today = day(today);
+			let pieces = 1 + random.below(3);
+			for piece in 1..=pieces {
+				let asked = book.opening("home", today);
+				if asked == 0 {
+					break;
+				}
+				let amount = if piece == pieces {
+					asked
+				} else {
+					1 + random.below(asked)
+				};
+				book.pay("home", -amount, today, StillDue);
+				for loan in ["home", "car"] {
+					let known = book.data().accounts.contains_key(&AccountId::new(loan));
+					assert!(
+						!known || owed(&book, loan) >= 0,
+						"{name}, seed {seed}: {loan} is overpaid by {amount} of {asked}"
+					);
+				}
+			}
+			let waiting = book.waiting("home", today);
+			let still_due = waiting.iter().any(|(date, _)| date.as_str() <= today);
+			assert!(
+				!still_due || owed(&book, "home") == 0,
+				"{name}, seed {seed}: {waiting:?}"
+			);
+		}
+	}
+}
+
+/// INT-4.2: a payment covers every month due by its own day first, so money
+/// for January also covers February's interest once that is due.
+#[test]
+fn a_tracked_loan_paid_in_pieces_covers_both_months() {
+	let book = with_bill(mortgage(30_000_000), &paying(204_000, "2027-01-01"));
+	let mut book = tracked(book, Some(LoanMethod::Monthly));
+	let mut paid = Vec::new();
+	for (on, amount) in [
+		("2027-01-01", 30_000),
+		("2027-02-01", 204_000),
+		("2027-02-01", 174_000),
+		("2027-03-01", 204_000),
+	] {
+		book.today = day(on);
+		let row = book.pay("home", -amount, on, StillDue);
+		let lines = lines_of(&book, &row);
+		paid.push(["interest", "escrow", "principal"].map(|of| lines.get(of).map_or(0, |of| *of)));
+	}
+	assert_eq!(
+		paid,
+		[
+			[30_000, 0, 0],
+			[159_000, 45_000, 0],
+			[36_000, 45_000, 93_000],
+			[112_151, 45_000, 46_849]
+		]
+	);
+}
+
+/// A date paid at an amount of its own says little about the next one.
+#[test]
+fn a_short_dates_escrow_isnt_the_next_dates() {
+	for (how, method) in METHODS {
+		let short = || {
+			let mut book = with_bill(mortgage(FAR_FROM_PAID), &paying(204_000, "2027-01-01"));
+			book.today = day("2027-01-01");
+			book.give("home", "2027-01-01", Some(130_000)).unwrap();
+			tracked(book, method)
+		};
+		let mut apart = short();
+		apart.pay("home", -130_000, "2027-01-01", StillDue);
+		apart.today = day("2027-02-01");
+		let row = apart.pay("home", -204_000, "2027-02-01", StillDue);
+		assert_eq!(lines_of(&apart, &row)["escrow"], 45_000, "{how}");
+	}
+}
+
+/// Mark Paid on the first waiting date, with each part typed in.
+fn pay_parts(book: &mut Book, on: &str, [interest, escrow, principal]: [i64; 3]) {
+	book.today = day(on);
+	let first = book.due("home", on)[0];
+	let parts = [
+		("interest", interest, Some(LoanPart::Interest)),
+		("escrow", escrow, Some(LoanPart::Escrow)),
+		("principal", principal, None),
+	];
+	let lines = parts.into_iter().filter(|(_, amount, _)| *amount > 0);
+	let lines = lines.map(|(category, amount, part)| PaidLine {
+		amount: cents(-amount),
+		payee: part.is_none().then(|| PayeeId::new("to-home")),
+		category: Some(CategoryId::new(category)),
+		notes: None,
+		loan: Some(AccountId::new("home")),
+		part,
+		estimate: false,
+	});
+	let request = PayRequest {
+		occurrence: first.date,
+		showed: first.left,
+		amount: cents(-(interest + escrow + principal)),
+		date: day(on),
+		rest: StillDue,
+		lines: Some(lines.collect()),
+		sides: Sides::new(),
+	};
+	book.send("home", &request).unwrap();
+}
+
+/// The bill's amount changes after January is paid.
+fn raise(book: &mut Book, to: i64) {
+	let id = ScheduleId::new("home");
+	book.act(|data, today, _| {
+		veritas_session::bills::edit_bill(data, &id, &paying(to, "2027-01-01"), today)
+	})
+	.unwrap();
+}
+
+#[test]
+fn a_raised_bill_keeps_what_its_last_payment_had() {
+	for (how, method) in METHODS {
+		let meta = loan(AccountLabel::Mortgage, Some(450));
+		let old = owing(&[("home", meta, FAR_FROM_PAID, [112_500, 41_000, 46_500])]);
+		let mut book = tracked(with_bill(old, &paying(204_000, "2027-01-01")), method);
+		pay_parts(&mut book, "2027-01-01", [112_500, 45_000, 46_500]);
+		raise(&mut book, 209_000);
+		book.run("2027-02-01");
+		assert_eq!(
+			book.wait("home"),
+			Some(Wait::Amount {
+				last: cents(204_000),
+				now: cents(209_000)
+			}),
+			"{how}"
+		);
+		let row = book.pay("home", -209_000, "2027-02-01", StillDue);
+		assert_eq!(lines_of(&book, &row)["escrow"], 45_000, "{how}");
+	}
+	for extra in [false, true] {
+		let mut book = with_bill(
+			personal(None, FAR_FROM_PAID),
+			&paying(204_000, "2027-01-01"),
+		);
+		if extra {
+			pay_parts(&mut book, "2027-01-01", [112_500, 0, 137_500]);
+		} else {
+			book.run("2027-01-01");
+		}
+		pay_parts(&mut book, "2027-02-01", [90_000, 0, 114_000]);
+		raise(&mut book, 210_000);
+		book.run("2027-03-01");
+		let row = book.posted("home", "2027-03-01").expect("it posts");
+		assert_eq!(lines_of(&book, &row)["interest"], 90_000, "{extra}");
+	}
+}
+
+/// January's whole amount is still the bill's, so February's says nothing new.
+#[test]
+fn a_date_closed_short_after_reaching_principal_leaves_the_bill_posting() {
+	let mut book = with_bill(mortgage(FAR_FROM_PAID), &paying(204_000, "2027-01-01"));
+	book.run("2027-01-01");
+	book.today = day("2027-02-01");
+	book.pay("home", -180_000, "2027-02-01", ThatsAll);
+	book.run("2027-03-01");
+	let row = book.posted("home", "2027-03-01").expect("it posts");
+	assert_eq!(lines_of(&book, &row)["escrow"], 45_000);
+}
+
+/// A catch-up closed short: its last date had no escrow.
+#[test]
+fn a_catch_up_closed_short_leaves_the_later_months_right() {
+	let book = with_bill(mortgage(FAR_FROM_PAID), &paying(204_000, "2027-01-05"));
+	let mut book = tracked(book, Some(LoanMethod::Monthly));
+	book.today = day("2027-02-10");
+	book.pay("home", -224_000, "2027-02-10", ThatsAll);
+	for on in ["2027-03-05", "2027-04-05"] {
+		book.today = day(on);
+		let row = book.pay("home", -204_000, on, StillDue);
+		assert_eq!(
+			lines_of(&book, &row),
+			of(&[("interest", 159_000), ("escrow", 45_000)]),
+			"{on}"
+		);
+	}
+}
+
+/// A mortgage whose earlier payment had no escrow, and January's 204000.
+fn no_escrow_yet(method: Option<LoanMethod>, bill: i64) -> Book {
+	let meta = loan(AccountLabel::Mortgage, Some(450));
+	let book = owing(&[("home", meta, FAR_FROM_PAID, [112_500, 0, 0])]);
+	tracked(with_bill(book, &paying(bill, "2027-01-01")), method)
+}
+
+#[test]
+fn nothing_posts_on_its_own_from_a_payment_that_may_be_missing_escrow() {
+	for (how, method) in METHODS {
+		let mut book = no_escrow_yet(method, 204_000);
+		book.today = day("2027-01-01");
+		book.give("home", "2027-01-01", Some(100_000)).unwrap();
+		book.pay("home", -100_000, "2027-01-01", StillDue);
+		book.run("2027-02-01");
+		assert_eq!(book.posted("home", "2027-02-01"), None, "{how}");
+		assert_eq!(book.wait("home"), Some(Wait::FirstPayment), "{how}");
+	}
+	let mut book = no_escrow_yet(Some(LoanMethod::Monthly), 204_000);
+	pay_parts(&mut book, "2027-01-20", [193_807, 10_193, 0]);
+	book.run("2027-02-01");
+	assert_eq!(book.posted("home", "2027-02-01"), None);
+	assert_eq!(book.wait("home"), Some(Wait::FirstPayment));
+}
+
+#[test]
+fn a_mortgage_that_pays_only_interest_posts_on_its_own() {
+	for (how, method) in METHODS {
+		let mut book = no_escrow_yet(method, 112_500);
+		book.today = day("2027-01-01");
+		book.pay("home", -112_500, "2027-01-01", StillDue);
+		book.run("2027-02-01");
+		assert!(book.posted("home", "2027-02-01").is_some(), "{how}");
+	}
+}
+
+fn lines_of(book: &Book, row: &TransactionId) -> BTreeMap<String, i64> {
+	let mut all = BTreeMap::new();
+	for (name, amount) in book.lines(row) {
+		*all.entry(name).or_default() += amount;
+	}
+	all
+}
+
+fn of(lines: &[(&str, i64)]) -> BTreeMap<String, i64> {
+	lines
+		.iter()
+		.map(|(name, amount)| ((*name).to_owned(), *amount))
+		.collect()
+}
+
+#[test]
+fn two_dates_with_dues_clear_the_loan_whichever_line_comes_first() {
+	let dues_first = [line(Some(30_000), "dues"), to("home", None)];
+	let loan_first = [to("home", None), line(Some(30_000), "dues")];
+	for lines in [dues_first, loan_first] {
+		let mut book = with_lines(mortgage(40_000), 234_000, &lines);
+		book.today = day("2027-02-01");
+		assert_eq!(book.opening("home", "2027-02-01"), 190_300);
+		let row = book.pay("home", -190_300, "2027-02-01", StillDue);
+		assert_eq!(
+			lines_of(&book, &row),
+			of(&[
+				("interest", 300),
+				("escrow", 90_000),
+				("principal", 40_000),
+				("dues", 60_000)
+			])
+		);
+		assert_eq!(owed(&book, "home"), 0);
+		assert_eq!(book.left("home", "2027-02-28"), 0);
+	}
+}
+
+#[test]
+fn a_loan_that_runs_out_beside_another_still_gets_both_months_interest() {
+	let home_first = [to("home", Some(100_000)), to("car", None)];
+	let car_first = [to("car", None), to("home", Some(100_000))];
+	for lines in [home_first, car_first] {
+		let meta = || loan(AccountLabel::PersonalLoan, Some(600));
+		let book = owing(&[
+			("home", meta(), 40_000, [200, 0, 40_000]),
+			("car", meta(), 990_100, [5_000, 0, 40_000]),
+		]);
+		let mut book = with_lines(book, 204_000, &lines);
+		book.today = day("2027-02-01");
+		assert_eq!(book.opening("home", "2027-02-01"), 408_000);
+		let row = book.pay("home", -408_000, "2027-02-01", StillDue);
+		assert_eq!(
+			lines_of(&book, &row),
+			of(&[("interest", 400 + 9_902), ("principal", 40_000 + 357_698)])
+		);
+		assert_eq!(owed(&book, "home"), 0);
+		assert_eq!(owed(&book, "car"), 990_100 - 357_698);
+	}
+}
+
+#[test]
+fn a_two_week_bill_caught_up_across_months_pays_each_month_once() {
+	let mut book = with_bill(
+		personal(Some(450), FAR_FROM_PAID),
+		&every_two_weeks(102_000),
+	);
+	let mut interest = Vec::new();
+	for (on, dates) in [
+		("2027-01-01", 1),
+		("2027-01-15", 1),
+		("2027-02-12", 2),
+		("2027-02-26", 1),
+	] {
+		book.today = day(on);
+		let row = book.pay("home", -102_000 * dates, on, StillDue);
+		interest.push(lines_of(&book, &row)["interest"]);
+	}
+	assert_eq!(interest, [37_500, 37_500, 93_508, 56_008]);
+}

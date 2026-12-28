@@ -98,6 +98,7 @@ fn budget(scratch: &Scratch, accounts: &[(&str, NewAccountKind)]) -> Arc<Session
 					kind: *kind,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				})
 				.collect(),
 		},

@@ -50,7 +50,7 @@ fn with_gift() -> Books {
 fn a_gift_card_account_stays_what_it_is() {
 	let mut books = with_gift();
 	refused_rows(&mut books, "off budget", |data, account| {
-		accounts::set_off_budget(data, account, true, None)
+		accounts::set_off_budget(data, account, true, None, day(TODAY))
 	});
 	refused_rows(&mut books, "loan details", |data, account| {
 		veritas_session::loans::set_loan_terms(

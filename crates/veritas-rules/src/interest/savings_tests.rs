@@ -70,6 +70,7 @@ impl Bank {
 				earlier_balance: None,
 				last_paid: None,
 				first_due: None,
+				included_through: None,
 				left_unpaid: None,
 			},
 			rows: Vec::new(),

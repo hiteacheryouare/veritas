@@ -734,6 +734,7 @@ fn with_loan_interest(session: &mut NativeSession) -> AccountId {
 				earlier_balance: None,
 				last_paid: None,
 				first_due: None,
+				included_through: None,
 				left_unpaid: None,
 			}
 			.into(),

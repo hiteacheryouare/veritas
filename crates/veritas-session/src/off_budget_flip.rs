@@ -77,7 +77,8 @@ pub struct OffBudgetFlip {
 	/// envelopes when it goes off budget, and start when it comes on.
 	pub envelope_entries: u32,
 	pub envelope_amount: Money,
-	/// Savings moving on budget with interest already recorded (INT-6.12).
+	/// Savings moving on budget with its interest on, or with some already
+	/// recorded (INT-6.12).
 	pub interest: Option<FlipInterest>,
 	/// The latest complete month, the one the effects are for.
 	pub month: YearMonth,
@@ -96,7 +97,11 @@ pub struct FlipInterest {
 
 impl OffBudgetFlip {
 	pub fn needs_confirm(&self) -> bool {
-		self.rows_changed > 0 || self.envelope_entries > 0
+		let chooses = self
+			.interest
+			.as_ref()
+			.is_some_and(|interest| interest.category.is_none());
+		self.rows_changed > 0 || self.envelope_entries > 0 || chooses
 	}
 }
 
@@ -123,7 +128,7 @@ pub fn off_budget_flip_preview(
 	});
 	let after_data = applied(
 		data,
-		&set_off_budget(data, account, to_off_budget, counted.as_ref())?,
+		&set_off_budget(data, account, to_off_budget, counted.as_ref(), today)?,
 	);
 	let after = classify(&after_data);
 
@@ -211,7 +216,10 @@ fn flip_interest(
 	category: Option<CategoryId>,
 ) -> Result<Option<FlipInterest>, CoreError> {
 	let rows: Vec<_> = crate::interest::booked_rows(data, account).collect();
-	if rows.is_empty() {
+	let on = data
+		.tracked_interest(account)
+		.is_some_and(|settings| !settings.is_loan());
+	if rows.is_empty() && !on {
 		return Ok(None);
 	}
 	Ok(Some(FlipInterest {

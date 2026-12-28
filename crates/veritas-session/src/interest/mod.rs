@@ -2,6 +2,7 @@
 //! or a loan, and what happens to each period's interest.
 
 mod daily;
+mod elsewhere;
 mod entries;
 mod finding;
 mod followed;
@@ -22,6 +23,8 @@ use veritas_domain::{
 use veritas_rules::{InterestBook, LinkedRows};
 
 pub use daily::{Daily, daily};
+pub use elsewhere::{CountedElsewhere, counted_elsewhere};
+pub(crate) use entries::refuse_waiting;
 pub use entries::{
 	Answered, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
 };
@@ -33,8 +36,8 @@ pub(crate) use followed::add_followed;
 pub(crate) use imports::{as_interest, link, match_interest};
 pub(crate) use loan::change_loan;
 pub use loan::{
-	BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
-	loan_form, save_loan,
+	Adds, BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
+	adds_after, loan_form, save_loan,
 };
 pub use lost::{count_lost_interest, lost_loan_interest};
 pub use page::{
@@ -47,6 +50,7 @@ pub use rates::{
 };
 pub use savings::{
 	SavingsForm, SavingsSettings, always_add, interest_category, save_savings, savings_form,
+	start_savings,
 };
 pub(crate) use savings::{booked_rows, moved_on_budget};
 pub use spans::{
@@ -121,7 +125,7 @@ fn stranded(data: &BudgetData, account: &AccountId) -> Vec<Row> {
 	let settings = data.account_interest.get(account);
 	let owed = |end: CivilDate| {
 		settings.is_some_and(|settings| {
-			end >= settings.accrue_from
+			settings.counts_from().is_ok_and(|from| end >= from)
 				&& (!settings.is_loan() || data.spans_of(account).any(|span| span.covers(end)))
 		})
 	};

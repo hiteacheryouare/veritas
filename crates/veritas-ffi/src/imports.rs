@@ -172,6 +172,8 @@ pub struct ImportInterest {
 	pub start: String,
 	pub end: String,
 	pub figure: ImportInterestFigure,
+	/// Our figure for the period when it is `Missing`, signed as a row's is.
+	pub estimate: Option<i64>,
 	/// The row that has it now.
 	pub existing: Option<ImportExistingRow>,
 	/// Only the amounts are close. The import is refused until there is a
@@ -404,6 +406,7 @@ fn status_of(data: &BudgetData, status: &RowStatus) -> Option<ImportRowStatus> {
 					InterestFigure::Locked(_) => ImportInterestFigure::Locked,
 					InterestFigure::Banks(_) => ImportInterestFigure::Banks,
 				},
+				estimate: (row.now == InterestFigure::Missing).then(|| row.ours.minor()),
 				existing: row.now.row().and_then(|id| existing_row(data, id)),
 				asks: row.asks,
 			},
@@ -1330,6 +1333,7 @@ mod tests {
 				kind: NewAccountKind::Checking,
 				starting_balance: 250_000,
 				loan: None,
+				savings_rate: None,
 			}],
 		};
 		let format = NumberFormat {
@@ -1382,6 +1386,7 @@ mod tests {
 				kind: NewAccountKind::Checking,
 				starting_balance: 250_000,
 				loan: None,
+				savings_rate: None,
 			}],
 		};
 		let format = NumberFormat {

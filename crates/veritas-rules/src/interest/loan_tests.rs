@@ -35,6 +35,7 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		accrue_from: day(accrue_from),
 		last_paid: None,
 		first_due: None,
+		included: None,
 		unpaid_at_start: Money::ZERO,
 		left_unpaid: None,
 		rates: rates(&[(None, rate_e8)]),
@@ -88,6 +89,7 @@ fn payment(on: &str, interest: i64, principal: i64) -> LoanPayment {
 		order: 0.0,
 		bill: None,
 		dates: Vec::new(),
+		on_each: Vec::new(),
 		interest: cents(interest),
 		principal: cents(principal),
 		total: cents(interest + principal),
@@ -318,6 +320,33 @@ fn a_bill_dated_before_the_due_day_pays_the_month_after_it() {
 		let next = format!("2027-02-{:02}", bill_day.min(28));
 		let due = early.prefill_of(&dated(&text, &[(&text, Some(&next))], 0, 0));
 		assert_eq!(due, 115_625, "a bill on day {bill_day}");
+	}
+}
+
+/// A row that pays one date and starts a later one leaves the same due as a
+/// row for each.
+#[test]
+fn part_of_a_date_ahead_counts_when_paid_with_the_one_before() {
+	let march = ("2027-02-01", Some("2027-03-01"));
+	let april = ("2027-03-01", Some("2027-04-01"));
+	let of = |dates: &[(&str, Option<&str>)], each: &[i64], [interest, principal]: [i64; 2]| {
+		let on_each: Vec<Money> = each.iter().copied().map(cents).collect();
+		LoanPayment {
+			total: Money::checked_sum(on_each.iter().copied()).unwrap(),
+			on_each,
+			..dated("2027-02-01", dates, interest, principal)
+		}
+	};
+	let mut together = mortgage();
+	together.take(of(&[march, april], &[204_000, 30_000], [145_625, 43_375]));
+	let mut apart = mortgage();
+	apart.take(of(&[march], &[204_000], [115_625, 43_375]));
+	apart.take(of(&[april], &[30_000], [30_000, 0]));
+	let rest = dated("2027-03-01", &[april], 0, 0);
+	let april_in_all =
+		veritas_domain::month_interest(cents(30_000_000 - 43_375), 4_625_000).unwrap();
+	for loan in [&together, &apart] {
+		assert_eq!(loan.prefill_of(&rest), april_in_all.minor() - 30_000);
 	}
 }
 

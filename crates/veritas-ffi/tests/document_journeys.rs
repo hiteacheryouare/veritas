@@ -85,6 +85,7 @@ fn add_account(session: &Session, name: &str) {
 				kind: NewAccountKind::Checking,
 				starting_balance: 12_500,
 				loan: None,
+				savings_rate: None,
 			},
 		})
 		.unwrap();
@@ -275,6 +276,7 @@ fn a_version_looked_at_while_open_on_another_mac_cannot_be_changed() {
 			kind: NewAccountKind::Checking,
 			starting_balance: 0,
 			loan: None,
+			savings_rate: None,
 		},
 	});
 	assert!(matches!(

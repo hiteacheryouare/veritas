@@ -1,4 +1,7 @@
-use crate::{AccountId, BudgetData, CategoryId, CivilDate, Money, Transaction, TransactionId};
+use super::day_after;
+use crate::{
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, Transaction, TransactionId,
+};
 
 macro_rules! stored {
 	($ty:ident { $($variant:ident => $text:literal),* $(,)? }) => {
@@ -233,6 +236,8 @@ pub struct AccountInterest {
 	/// The first due date a loan never paid was set up with, or the day it was
 	/// lent. `None` when it was set up as not being paid.
 	pub first_due: Option<CivilDate>,
+	/// The balance the loan was added with has its interest through this day.
+	pub included_through: Option<CivilDate>,
 	/// What the payments through a day left unpaid, by the person's count.
 	pub left_unpaid: Option<(CivilDate, Money)>,
 }
@@ -255,6 +260,12 @@ impl AccountInterest {
 		} else {
 			None
 		}
+	}
+
+	/// The first day whose interest isn't in the balance or covered.
+	pub fn counts_from(&self) -> Result<CivilDate, CoreError> {
+		let after = self.included_through.map(day_after).transpose()?;
+		Ok(after.map_or(self.accrue_from, |after| after.max(self.accrue_from)))
 	}
 
 	pub fn is_loan(&self) -> bool {

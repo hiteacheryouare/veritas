@@ -127,6 +127,14 @@ impl<B: Backend> Core<B> {
 		cancel: &CancelToken,
 	) -> Result<Self, FfiError> {
 		let session_options = options_on(today)?;
+		if options
+			.accounts
+			.iter()
+			.any(|new| new.savings_rate.is_some())
+		{
+			let only = "only createAccount takes a savings rate";
+			return Err(CoreError::Internal(only.to_owned()).into());
+		}
 		let budget = NewBudget {
 			name: name.to_owned(),
 			format: format.into(),
@@ -1560,6 +1568,7 @@ pub(crate) mod tests {
 			kind,
 			starting_balance,
 			loan: None,
+			savings_rate: None,
 		};
 		let options = NewBudgetOptions {
 			retirement_401k: true,
@@ -1652,6 +1661,7 @@ pub(crate) mod tests {
 					kind: crate::NewAccountKind::Checking,
 					starting_balance: 100_000,
 					loan: None,
+					savings_rate: None,
 				}],
 				retirement_401k: false,
 				hsa: false,
@@ -1744,6 +1754,7 @@ pub(crate) mod tests {
 				kind: NewAccountKind::Checking,
 				starting_balance: 120_000,
 				loan: None,
+				savings_rate: None,
 			}],
 		};
 		let create = |into: &str, cancel: &CancelToken| {
@@ -3886,6 +3897,7 @@ pub(crate) mod tests {
 					kind,
 					starting_balance,
 					loan: None,
+					savings_rate: None,
 				},
 			})
 			.unwrap();
@@ -3966,6 +3978,7 @@ pub(crate) mod tests {
 					kind: Checking,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				},
 			}),
 			Err(FfiError::Invalid { .. })

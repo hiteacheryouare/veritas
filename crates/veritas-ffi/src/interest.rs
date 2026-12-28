@@ -10,6 +10,7 @@ use veritas_rules::Entry;
 use veritas_session::UndoName;
 use veritas_session::interest as core;
 
+use crate::accounts::TransactionDraft;
 use crate::budget::{civil_date, money};
 use crate::commands::now_ms;
 use crate::records::NumberStyle;
@@ -154,7 +155,7 @@ pub struct InterestRateDraft {
 }
 
 impl InterestRateDraft {
-	fn core(&self) -> Result<core::RateEntry, CoreError> {
+	pub(crate) fn core(&self) -> Result<core::RateEntry, CoreError> {
 		Ok(core::RateEntry {
 			from: date(self.from.as_deref())?,
 			rate_e8: self.rate_e8,
@@ -664,6 +665,25 @@ pub struct InterestOverview {
 	pub can_add: InterestAdded,
 }
 
+/// How interest being typed is counted already (INT-4.1b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum InterestCountedElsewhere {
+	/// An interest transaction in the account of a loan that's being paid. Its
+	/// interest comes from its payments.
+	InPayments,
+	/// An interest part on a payment while we add the loan's interest.
+	Added,
+}
+
+impl From<core::CountedElsewhere> for InterestCountedElsewhere {
+	fn from(found: core::CountedElsewhere) -> Self {
+		match found {
+			core::CountedElsewhere::InPayments => Self::InPayments,
+			core::CountedElsewhere::Added => Self::Added,
+		}
+	}
+}
+
 fn overview(data: &BudgetData, today: CivilDate) -> Result<InterestOverview, CoreError> {
 	let mut waiting = 0;
 	let mut can_add = Vec::new();
@@ -730,6 +750,10 @@ pub struct LoanDetails {
 	pub first_due: Option<String>,
 	/// Unpaid interest so far.
 	pub unpaid: Option<i64>,
+	/// The balance the loan was added with already has its unpaid interest, so
+	/// none is added for that day or before it.
+	#[uniffi(default = false)]
+	pub balance_includes_interest: bool,
 	pub bill: LoanBillSwitch,
 }
 
@@ -766,6 +790,7 @@ impl From<core::LoanDetails> for LoanDetails {
 			last_payment: day(details.last_payment),
 			first_due: day(details.first_due),
 			unpaid: details.unpaid.map(Money::minor),
+			balance_includes_interest: details.balance_includes,
 			bill: LoanBillSwitch::Leave,
 		}
 	}
@@ -804,6 +829,7 @@ impl LoanDetails {
 			last_payment: date(self.last_payment.as_deref())?,
 			first_due: date(self.first_due.as_deref())?,
 			unpaid: self.unpaid.map(money),
+			balance_includes: self.balance_includes_interest,
 			bill: match self.bill {
 				LoanBillSwitch::Leave => core::BillSwitch::Leave,
 				LoanBillSwitch::Pause => core::BillSwitch::Pause,
@@ -888,11 +914,22 @@ fn removed(removed: core::Removed) -> Option<InterestRemoved> {
 	})
 }
 
+/// Interest saving Loan details would add to the balance.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LoanInterestToAdd {
+	/// The dates of the first entry and the last.
+	pub first: String,
+	pub last: String,
+	pub total: i64,
+}
+
 /// What saving Loan details would do besides saving them.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LoanDetailsPreview {
 	/// We'll add interest one last time, through this day.
 	pub adds_through: Option<String>,
+	/// The interest added right after saving. `nil` when there is none.
+	pub adds: Option<LoanInterestToAdd>,
 	pub removes: Option<InterestRemoved>,
 }
 
@@ -1488,6 +1525,24 @@ impl Session {
 			.call(|session| overview(session.data()?, civil_date(&today)?))
 	}
 
+	/// v87, INT-4.1b. Whether saving this transaction would count a loan's
+	/// interest a second time, and how it is counted already. It blocks
+	/// nothing. `editing_id` is the transaction the draft replaces.
+	pub fn interest_counted_elsewhere(
+		&self,
+		draft: TransactionDraft,
+		editing_id: Option<String>,
+	) -> Result<Option<InterestCountedElsewhere>, FfiError> {
+		self.core.call(|session| {
+			let data = session.data()?;
+			let (payees, draft) = crate::accounts::draft(data, &draft)?;
+			let with = veritas_session::writes::applied(data, &payees);
+			let editing = editing_id.as_deref().map(TransactionId::new);
+			let found = core::counted_elsewhere(&with, &draft, editing.as_ref())?;
+			Ok(found.map(Into::into))
+		})
+	}
+
 	/// v87. All Rates, with a loan's stretches.
 	pub fn interest_rates(&self, account_id: String) -> Result<InterestRates, FfiError> {
 		self.core
@@ -1516,13 +1571,16 @@ impl Session {
 		today: String,
 	) -> Result<LoanDetailsPreview, FfiError> {
 		self.core.call(|session| {
-			let change = core::save_loan(
-				session.data()?,
-				&account_of(&account_id),
-				&details.core()?,
-				civil_date(&today)?,
-			)?;
+			let (data, account) = (session.data()?, account_of(&account_id));
+			let today = civil_date(&today)?;
+			let change = core::save_loan(data, &account, &details.core()?, today)?;
+			let adds = core::adds_after(data, &account, &change, today)?;
 			Ok(LoanDetailsPreview {
+				adds: adds.map(|adds| LoanInterestToAdd {
+					first: adds.first.to_string(),
+					last: adds.last.to_string(),
+					total: adds.total.minor(),
+				}),
 				adds_through: day(change.adds_through),
 				removes: removed(change.removed),
 			})

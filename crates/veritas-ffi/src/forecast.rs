@@ -1549,6 +1549,7 @@ mod tests {
 						kind: crate::NewAccountKind::Checking,
 						starting_balance: 10_000_000,
 						loan: None,
+						savings_rate: None,
 					},
 				})
 				.unwrap()
@@ -1691,6 +1692,7 @@ mod tests {
 					kind: crate::NewAccountKind::Checking,
 					starting_balance: 10_000_000,
 					loan: None,
+					savings_rate: None,
 				},
 			})
 			.unwrap()

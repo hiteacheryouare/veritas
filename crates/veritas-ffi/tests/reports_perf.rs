@@ -136,6 +136,7 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 					kind: NewAccountKind::Loan,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				},
 			})
 			.unwrap();

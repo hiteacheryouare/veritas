@@ -311,6 +311,22 @@ pub fn save_savings(
 	Ok(rows)
 }
 
+/// Turns interest on for an account being added, from the 1st of this month.
+/// With no income envelope to file it in, what comes waits until one is chosen.
+pub fn start_savings(
+	data: &BudgetData,
+	account: &AccountId,
+	rate: &RateEntry,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	check_savings(data, account, today)?;
+	let mut rows = put_new(data, account, rate, None, today)?;
+	rows.extend(pinned(data, account, AccountKind::Asset));
+	let kind = super::finding::unset(data, account, false, today).kind;
+	rows.extend(started(data, account, kind, None, today)?);
+	Ok(rows)
+}
+
 /// "Always Add It": the next ones are booked without asking.
 pub fn always_add(
 	data: &BudgetData,
@@ -364,6 +380,7 @@ fn started(
 		earlier_balance: None,
 		last_paid: None,
 		first_due: None,
+		included_through: None,
 		left_unpaid: None,
 	}));
 	Ok(rows)

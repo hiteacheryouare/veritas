@@ -50,6 +50,7 @@ CREATE TABLE account_interest (
 	left_unpaid_on INTEGER,
 	last_paid_on INTEGER,
 	first_due_on INTEGER,
+	interest_included_through INTEGER,
 	CHECK ((loan_method IS NULL) = (compounding IN ('daily', 'when_paid'))),
 	CHECK ((known_balance IS NULL) = (known_balance_on IS NULL)),
 	CHECK ((earlier_balance IS NULL) = (earlier_balance_on IS NULL)),

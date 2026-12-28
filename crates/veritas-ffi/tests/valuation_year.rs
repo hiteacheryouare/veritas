@@ -102,6 +102,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind, opening: i64
 				kind,
 				starting_balance: opening,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);

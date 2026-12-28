@@ -390,6 +390,25 @@ pub fn use_new(
 	Ok(vec![row, record])
 }
 
+/// An account closes or moves on or off budget only once every waiting entry
+/// is answered (INT-6.7).
+pub(crate) fn refuse_waiting(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<(), CoreError> {
+	if data.tracked_interest(account).is_none() {
+		return Ok(());
+	}
+	let linked = LinkedRows::new(data);
+	let waiting = InterestBook::new(&linked, today)?.waiting(account)?;
+	if waiting.is_empty() {
+		Ok(())
+	} else {
+		Err(invalid(words::OLDEST_FIRST))
+	}
+}
+
 /// The bank's last interest when an account closes, with a record for the
 /// part of the period it covers (INT-6.7).
 pub fn final_interest(
@@ -403,11 +422,9 @@ pub fn final_interest(
 	if amount <= Money::ZERO {
 		return Err(invalid(words::NOT_ABOVE_ZERO));
 	}
+	refuse_waiting(data, account, today)?;
 	let linked = LinkedRows::new(data);
 	let book = InterestBook::new(&linked, today)?;
-	if !book.waiting(account)?.is_empty() {
-		return Err(invalid(words::OLDEST_FIRST));
-	}
 	let entry = book
 		.closing(account, today)?
 		.ok_or_else(|| invalid(words::NOT_WAITING))?;

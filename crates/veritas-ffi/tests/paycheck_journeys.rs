@@ -105,6 +105,7 @@ fn new_budget(scratch: &Scratch) -> (Arc<Session>, String) {
 				kind: veritas_ffi::NewAccountKind::Checking,
 				starting_balance: STARTING_BALANCE,
 				loan: None,
+				savings_rate: None,
 			}],
 		},
 		"2026-11-18".to_owned(),

@@ -61,6 +61,7 @@ impl Prefill {
 			order: f64::INFINITY,
 			bill: bill.cloned(),
 			dates: book.bill_dates(bill, dates, tracked.day)?,
+			on_each: Vec::new(),
 			interest: Money::ZERO,
 			principal: Money::ZERO,
 			total: Money::ZERO,

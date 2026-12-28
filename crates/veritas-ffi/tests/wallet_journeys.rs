@@ -83,6 +83,7 @@ impl Household {
 			kind,
 			starting_balance,
 			loan: None,
+			savings_rate: None,
 		};
 		let today: String = rusqlite::Connection::open_in_memory()
 			.unwrap()

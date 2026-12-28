@@ -336,6 +336,7 @@ fn every_report_is_fresh_after_each_kind_of_commit_undo_redo_restore_and_reopen(
 					kind: NewAccountKind::Savings,
 					starting_balance: 310_000,
 					loan: None,
+					savings_rate: None,
 				},
 			},
 			true,

@@ -859,6 +859,7 @@ fn percentages_only_with_valued_accounts_leak_no_amount_anywhere() {
 					kind,
 					starting_balance: start,
 					loan: None,
+					savings_rate: None,
 				},
 			},
 			veritas_ffi::EntityKind::Account,

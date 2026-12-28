@@ -119,6 +119,20 @@ pub fn create_account(
 	Ok((rows, id))
 }
 
+/// [`create_account`] for one whose interest is on from the start.
+pub fn create_with_rate(
+	data: &BudgetData,
+	new: &NewAccount,
+	rate: &crate::interest::RateEntry,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Vec<Row>, CoreError> {
+	let (mut rows, id) = create_account(data, new, today, now_ms)?;
+	let added = crate::writes::applied(data, &rows);
+	rows.extend(crate::interest::start_savings(&added, &id, rate, today)?);
+	Ok(rows)
+}
+
 /// A new account's loan terms, checked. Only a loan kind, which lands in
 /// the sidebar's Loans group, takes them (R-DEBT-1).
 pub fn loan_terms_for(new: &NewAccount) -> Result<Option<veritas_domain::LoanTerms>, CoreError> {
@@ -214,6 +228,7 @@ pub fn set_off_budget(
 	id: &AccountId,
 	off_budget: bool,
 	interest_category: Option<&CategoryId>,
+	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
 	crate::wallet::refuse_card(data, id, crate::wallet::STAYS_ON_BUDGET)?;
@@ -221,6 +236,9 @@ pub fn set_off_budget(
 		return Err(CoreError::Invalid(
 			crate::valuations::KEEP_OFF_BUDGET.to_owned(),
 		));
+	}
+	if account.off_budget != off_budget {
+		crate::interest::refuse_waiting(data, id, today)?;
 	}
 	let mut rows = vec![Row::Account(Account {
 		off_budget,
@@ -411,6 +429,7 @@ pub fn close_account(
 		rows.extend(crate::wallet::without_faces(data, id));
 		return Ok(rows);
 	}
+	crate::interest::refuse_waiting(data, id, today)?;
 	if crate::valuations::needs_closing_value(data, id)? {
 		return Err(CoreError::Invalid(
 			crate::valuations::CLOSING_VALUE.to_owned(),
