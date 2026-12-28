@@ -11,10 +11,11 @@ use veritas_rules::{
 	Rest,
 };
 use veritas_session::wallet::{CardEnvelope, Load};
-use veritas_session::{bills, transactions};
+use veritas_session::{bills, categories, rules, transactions};
 
 use crate::books::{Books, CHK, GIFT, cat, cents, day, draft, household, txn};
 use crate::gift_examples::{bank_file, dining_rule};
+use crate::rule::change_card;
 use veritas_providers::RowAction;
 use veritas_session::bill_offers::TowardBill;
 use veritas_session::import::Choice;
@@ -407,16 +408,20 @@ fn what_a_person_sees(
 	seen
 }
 
-/// LN-5.10 divides the row after it's typed, and GC-2 runs on what that leaves.
-#[test]
-fn a_loan_row_its_rule_links_moves_each_lines_own_budget() {
+/// A weekly 1,000 to the loan from the card, with its first date paid as 60 of
+/// interest, filed in `interest`, and 940 of principal, and the rest waiting.
+/// The card and its envelope are then at 4,000.
+fn with_dates_waiting(interest: &str) -> Books {
 	let mut books = with_card(CardKind::Gift, GIFT);
 	with_loan(&mut books);
-	let account = books.acct("g");
 	let bill = Bill {
 		payee: Some(books.to("loan")),
 		category: Some(cat("taxes")),
-		..club(&account, 1_000, repeating("2027-03-01", Frequency::Weekly))
+		..club(
+			&books.acct("g"),
+			1_000,
+			repeating("2027-03-01", Frequency::Weekly),
+		)
 	};
 	books.bill("loan", "2027-03-01", bill, &[]);
 	let mut request = books.request("loan", 1_000, "2027-03-01", ThatsAll);
@@ -425,20 +430,195 @@ fn a_loan_row_its_rule_links_moves_each_lines_own_budget() {
 		.unwrap()
 		.lines;
 	for line in lines.iter_mut().filter(|line| line.part.is_some()) {
-		line.category = Some(cat("bank-fees"));
+		line.category = Some(cat(interest));
 	}
 	request.lines = Some(lines);
 	books.write(move |data| bills::pay_bill(data, &id, &request, false, day(TODAY), 1_000.0));
+	assert_eq!(
+		(books.balance("g"), books.available(MARCH, GIFT)),
+		(4_000, 4_000)
+	);
+	books
+}
 
+/// A payment typed as one transfer to the loan, which the bill's rule links.
+fn whole_payment(books: &Books) -> transactions::Draft {
+	let mut typed = draft(&books.acct("g"), "2027-03-15", -1_000, Some("taxes"));
+	typed.id = Some(txn("typed"));
+	typed.payee = Some(books.to("loan"));
+	typed
+}
+
+/// Each line of a payment from the top, with what its record says it moved.
+fn lines_of(books: &Books, id: &str) -> Vec<(String, i64, Option<i64>)> {
+	transactions::children(books.data(), &txn(id))
+		.iter()
+		.map(|line| {
+			let category = line.category.as_ref().unwrap().to_string();
+			(
+				category,
+				line.amount.minor(),
+				books.recorded(line.id.as_str()),
+			)
+		})
+		.collect()
+}
+
+fn line_of(category: &str, amount: i64, recorded: Option<i64>) -> (String, i64, Option<i64>) {
+	(category.to_owned(), amount, recorded)
+}
+
+/// GC-2.4: in line order, the lower of the line, what the envelope can still
+/// give and what's on the card. Deleting gives back what was recorded.
+#[test]
+fn a_linked_loan_payments_lines_take_only_what_the_card_can_give() {
+	for (interest, card_is_low) in [
+		("bank-fees", true),
+		("bank-fees", false),
+		(GIFT, true),
+		(GIFT, false),
+	] {
+		for (left, first, second) in [(500, 60, 440), (40, 40, 0), (0, 0, 0)] {
+			let mut books = with_dates_waiting(interest);
+			if card_is_low {
+				books.enter("g", "unfiled", "2027-03-02", left - 4_000, None);
+			} else {
+				books.move_budget(MARCH, 4_000 - left, GIFT, "groceries");
+			}
+			let cells = books.data().budget_cells.clone();
+			books.save(whole_payment(&books));
+			let own = interest == GIFT;
+			assert_eq!(
+				lines_of(&books, "typed"),
+				[
+					line_of(interest, -60, Some(if own { 0 } else { -first })),
+					line_of("taxes", -940, Some(-second)),
+				],
+				"{interest}, {left} left"
+			);
+			books.delete("typed");
+			for (key, cell) in &cells {
+				let now = books.data().budget_cells[key].budgeted;
+				assert_eq!(now, cell.budgeted, "{key:?}: {interest}, {left} left");
+			}
+		}
+	}
+}
+
+/// GC-2.3, GC-2.6: nothing moves, and nothing says it did.
+#[test]
+fn a_linked_loan_payment_leaves_no_record_when_the_card_doesnt_move_budget() {
+	for hides in [false, true] {
+		let mut books = with_dates_waiting("bank-fees");
+		if hides {
+			books.write(|data| categories::set_category_hidden(data, &cat(GIFT), true));
+		} else {
+			change_card(&mut books, "g", GIFT, false);
+		}
+		let cells = books.data().budget_cells.clone();
+		books.save(whole_payment(&books));
+		assert_eq!(
+			lines_of(&books, "typed"),
+			[
+				line_of("bank-fees", -60, None),
+				line_of("taxes", -940, None)
+			]
+		);
+		assert_eq!(books.moved(), [""; 0]);
+		assert_eq!(books.data().budget_cells, cells);
+	}
+}
+
+/// GC-2.6: linking a row already on the card splits it. Its lines run on the
+/// envelope it recorded, and one that never moved budget still moves none.
+#[test]
+fn a_card_row_linked_later_is_divided_as_a_split() {
+	for recorded in [true, false] {
+		let mut books = with_dates_waiting("bank-fees");
+		if !recorded {
+			change_card(&mut books, "g", GIFT, false);
+		}
+		books.enter("g", "typed", "2027-03-15", -1_000, Some("taxes"));
+		let to_loan = books.to("loan");
+		books.edit("typed", |row| row.payee = Some(to_loan.clone()));
+		assert_eq!(books.row("typed").schedule, None);
+		assert_eq!(books.recorded("typed"), recorded.then_some(-1_000));
+		change_card(&mut books, "g", "fun", true);
+		let was = ["fun", GIFT, "taxes", "bank-fees"].map(|id| (id, books.budgeted(MARCH, id)));
+		let before = books.data().clone();
+		books.write(|data| {
+			let rule = &data.schedules[&ScheduleId::new("loan")].rule;
+			rules::apply(data, rules::Source::Saved(rule), &[txn("typed")], 3_000.0)
+		});
+		let record = |amount: i64| recorded.then_some(amount);
+		assert_eq!(
+			lines_of(&books, "typed"),
+			[
+				line_of("bank-fees", -60, record(-60)),
+				line_of("taxes", -940, record(-940))
+			]
+		);
+		let moves = |id: &str| match id {
+			"bank-fees" if recorded => 60,
+			"taxes" if recorded => -60,
+			_ => 0,
+		};
+		for (id, budgeted) in was {
+			assert_eq!(books.budgeted(MARCH, id), budgeted + moves(id), "{id}");
+		}
+		for record in books.data().card_moves.values() {
+			assert_eq!(record.envelope, cat(GIFT));
+		}
+		books.check_undo(&before);
+	}
+}
+
+/// What To Budget added is an ordinary move: deleting leaves it, Undo doesn't.
+#[test]
+fn deleting_a_loan_payment_gives_back_what_was_recorded() {
+	let mut books = with_dates_waiting("bank-fees");
+	books.move_budget(MARCH, 3_500, GIFT, "groceries");
+	let before = books.data().clone();
+	let (gift, taxes, fees, to_budget) = (
+		books.budgeted(MARCH, GIFT),
+		books.budgeted(MARCH, "taxes"),
+		books.budgeted(MARCH, "bank-fees"),
+		books.to_budget(MARCH),
+	);
+	let paid = books.pay("loan", 1_000, "2027-03-15", ThatsAll, true);
+	assert_eq!(
+		lines_of(&books, paid.as_str()),
+		[
+			line_of("bank-fees", -60, Some(-60)),
+			line_of("taxes", -940, Some(-440))
+		]
+	);
+	assert_eq!(books.budgeted(MARCH, "taxes"), taxes + 940);
+	assert_eq!(books.to_budget(MARCH), to_budget - 500);
+
+	books.delete(paid.as_str());
+	assert_eq!(books.budgeted(MARCH, GIFT), gift);
+	assert_eq!(books.budgeted(MARCH, "bank-fees"), fees);
+	assert_eq!(books.budgeted(MARCH, "taxes"), taxes + 500);
+	assert_eq!(books.to_budget(MARCH), to_budget - 500);
+
+	books.session.undo().unwrap();
+	books.session.undo().unwrap();
+	assert_eq!(books.data().budget_cells, before.budget_cells);
+	assert_eq!(books.to_budget(MARCH), to_budget);
+}
+
+/// LN-5.10 divides the row after it's typed, and GC-2 runs on what that leaves.
+#[test]
+fn a_loan_row_its_rule_links_moves_each_lines_own_budget() {
+	let mut books = with_dates_waiting("bank-fees");
 	let before = books.data().clone();
 	let (card, gift) = (books.balance("g"), books.available(MARCH, GIFT));
 	let budgeted = |books: &Books| {
 		[GIFT, "taxes", "bank-fees"].map(|envelope| books.budgeted(MARCH, envelope))
 	};
 	let was = budgeted(&books);
-	let mut typed = draft(&account, "2027-03-15", -1_000, Some("taxes"));
-	typed.id = Some(txn("typed"));
-	typed.payee = Some(books.to("loan"));
+	let typed = whole_payment(&books);
 	let entry = move |data: &veritas_domain::BudgetData| {
 		let book = veritas_rules::RuleBook::new(data);
 		Ok(transactions::add(data, &typed, &book, 2_000.0)?.rows)
