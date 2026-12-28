@@ -224,6 +224,69 @@ struct MovedDuringSaveTests {
 		await session.close()
 	}
 
+	/// Another drive is a copy and a delete, so the bookmark leads nowhere, as for a file that was deleted.
+	@Test(arguments: [Moment.asTheSaveStarts, .beforeTheSwap, .afterTheCheck], Save.allCases)
+	func aFileMovedToAnotherDriveKeepsTheEditWhereItWasAndSaysSo(moment: Moment, when: Save) async throws {
+		defer { cleanUp() }
+		let otherDrive = elsewhere.appending(path: "Household.veritas")
+		await (try await library.createBudget(Self.household, saveAs: old)).close()
+		let model = await openWindow(on: old)
+		let session = try #require(model.session)
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(moment) { [old] in
+			try FileManager.default.copyItem(at: old, to: otherDrive)
+			try FileManager.default.removeItem(at: old)
+		}
+		let notice = DocumentNotice.writtenAgain(name: "Household", folder: "Documents")
+
+		if when == .whileOpen {
+			guard case .saved = try await save(session) else {
+				Issue.record("the save lands")
+				return
+			}
+			await model.refresh()
+			#expect(model.overview?.documentNotice == notice, "said in the window it happened in")
+			#expect(model.trouble == nil, "and nothing to answer")
+		}
+		await model.closeBudget()
+		#expect(try await accounts(in: old).contains("Rainy day"))
+		#expect(try await !accounts(in: otherDrive).contains("Rainy day"))
+
+		let next = await openWindow(on: old)
+		#expect(next.overview?.documentNotice == (when == .onClose ? notice : nil), "said once, at the next open if the budget was closing")
+		await next.closeBudget()
+		let later = await openWindow(on: old)
+		#expect(later.phase == .open && later.overview?.documentNotice == nil)
+		await later.closeBudget()
+
+		let moved = await openWindow(on: otherDrive)
+		#expect(moved.phase == .empty)
+		#expect(moved.pendingCopy?.message == DocumentWords.earlierFilePrompt("Household", folder: "Documents"), "it says where the latest changes are")
+	}
+
+	@Test func anOrdinaryCopyIsStillJustACopy() async throws {
+		defer { cleanUp() }
+		let copy = elsewhere.appending(path: "Household copy.veritas")
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try FileManager.default.copyItem(at: old, to: copy)
+		try await add("Rainy day", to: session)
+		await session.close()
+
+		let model = await openWindow(on: copy)
+		#expect(model.pendingCopy?.message == DocumentWords.copyPrompt("Household"))
+	}
+
+	@Test func aFileThatIsFollowedSaysNothing() async throws {
+		defer { cleanUp() }
+		let moved = elsewhere.appending(path: "Our money.veritas")
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(.beforeTheSwap) { [old] in try FileManager.default.moveItem(at: old, to: moved) }
+		_ = try await save(session)
+		#expect(try await session.overview().documentNotice == nil)
+		await session.close()
+	}
+
 	@Test func aFileMovedWhileTheSaveReadsItIsFollowedAndNotCalledAConflict() async throws {
 		defer { cleanUp() }
 		let moved = elsewhere.appending(path: "Our money.veritas")

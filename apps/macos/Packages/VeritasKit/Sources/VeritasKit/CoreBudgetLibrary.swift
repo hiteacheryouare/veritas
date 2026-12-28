@@ -155,7 +155,14 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			if mode != .asCopy, header.generation == original.lastGeneration, let bound = movedOnWithout(original) {
 				return try await resume(original, at: bound, landed: nil, conflict: true)
 			}
-			guard mode == .asCopy else { throw DocumentError.copyOf(name: original.name, settings: original.settingsURL) }
+			guard mode == .asCopy else {
+				if original.writtenAgain?.generation == header.generation,
+					let kept = Self.header(at: whereIs(original), files: files), kept.budgetId == header.budgetId, kept.generation != header.generation, kept.lineage.contains(header.generation) {
+					let folder = whereIs(original).deletingLastPathComponent().path(percentEncoded: false)
+					throw DocumentError.earlierFileOf(name: original.name, folder: FileManager.default.displayName(atPath: folder), settings: original.settingsURL)
+				}
+				throw DocumentError.copyOf(name: original.name, settings: original.settingsURL)
+			}
 			let (session, binding) = try await load(copy, from: url, header: header, asNewBudget: true)
 			do {
 				try await firstSave(session)

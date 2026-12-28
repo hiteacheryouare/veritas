@@ -57,6 +57,16 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	public var backups: [BackupMark]?
 	/// When this Mac last saved the file, for Settings › Backups › Budgets on this Mac.
 	public var lastSavedAt: Date?
+	public var writtenAgain: WrittenAgain?
+
+	/// The file was gone and its bookmark led nowhere, so a save wrote it
+	/// again where it was. It may have been moved to another drive.
+	public struct WrittenAgain: Codable, Hashable, Sendable {
+		/// The save the file that went still holds, wherever it is.
+		public let generation: String
+		/// A window has said so.
+		public var told = false
+	}
 
 	public init(
 		id: String,
@@ -403,6 +413,9 @@ public enum DocumentError: Error, Equatable, Sendable {
 	/// already has. Opening it again with `asCopy` makes it a separate budget.
 	/// `settings` is where the original's settings on this Mac are kept.
 	case copyOf(name: String, settings: URL)
+	/// The same, for the file that was gone when a save wrote it again in
+	/// `folder`: it lacks what was saved since.
+	case earlierFileOf(name: String, folder: String, settings: URL)
 	/// Another Mac's lease says it has the file open. Opening again with
 	/// `.readOnly` or `.anyway` goes ahead.
 	case leasedElsewhere(device: String, since: Date)
@@ -418,6 +431,7 @@ public enum DocumentError: Error, Equatable, Sendable {
 		switch self {
 		case .io(let message), .refused(let message): message
 		case .copyOf(let name, _): DocumentWords.copyPrompt(name)
+		case .earlierFileOf(let name, let folder, _): DocumentWords.earlierFilePrompt(name, folder: folder)
 		case .leasedElsewhere(let device, let since): DocumentWords.leasePrompt(device: device, since: since)
 		case .folderMismatch(let name): DocumentWords.folderMismatch(name)
 		case .folderNeeded(let name): DocumentWords.renameFolderMessage(name)

@@ -45,7 +45,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 			switch error {
 			case .refused(let message): self = .alert(ErrorAlert(title: DocumentWords.refusedTitle, message: message))
 			case .io(let message): self = .alert(ErrorAlert(title: "There's a problem with a file or folder", message: message))
-			case .copyOf, .leasedElsewhere, .folderMismatch, .folderNeeded: self = .alert(ErrorAlert(title: error.message))
+			case .copyOf, .earlierFileOf, .leasedElsewhere, .folderMismatch, .folderNeeded: self = .alert(ErrorAlert(title: error.message))
 			case .renamedFileOnly: self = .alert(ErrorAlert(title: DocumentWords.renameUnfinishedTitle, message: error.message))
 			}
 			return

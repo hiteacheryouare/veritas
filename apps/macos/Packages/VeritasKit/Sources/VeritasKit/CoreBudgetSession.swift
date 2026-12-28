@@ -234,11 +234,13 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		if let link, link.notice.value?.needsAnswer == true {
 			saveState = SaveState(lastSaved: await link.saver.binding.lastSavedAt, unsavedChanges: await link.autosave.unsavedChanges, canPutBack: await link.saver.canPutBack)
 		}
+		let notice = link?.notice.value
+		await link?.saver.told(notice)
 		return BudgetOverview(
 			name: await link?.saver.unwrittenName ?? overview.budgetName,
 			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
-			documentNotice: link?.notice.value,
+			documentNotice: notice,
 			saveState: saveState,
 			conflict: link?.conflict.value,
 			reloadNeeded: reloadNeeded,

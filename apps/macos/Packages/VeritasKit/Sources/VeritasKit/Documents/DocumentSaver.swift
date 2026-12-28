@@ -19,6 +19,8 @@ public enum DocumentNotice: Hashable, Sendable {
 	case inTrash(name: String)
 	case saveFailed(name: String, problem: String)
 	case renamed(old: String, new: String, service: String)
+	/// The file was gone, deleted or moved to another drive, so it was written again in `folder`.
+	case writtenAgain(name: String, folder: String)
 	/// The file and its folder are gone: the person chooses where it goes.
 	case missing(name: String)
 	/// The Trash was emptied with the file in it.
@@ -32,6 +34,7 @@ public enum DocumentNotice: Hashable, Sendable {
 		case .inTrash(let name): DocumentWords.inTrash(name)
 		case .saveFailed(let name, let problem): DocumentWords.saveFailed(name, problem: problem)
 		case .renamed(let old, let new, let service): DocumentWords.renamed(old, to: new, by: service)
+		case .writtenAgain(let name, let folder): DocumentWords.writtenAgain(name, in: folder)
 		case .missing(let name): DocumentWords.missingWhileOpen(name)
 		case .deleted(let name): DocumentWords.deletedWhileOpen(name)
 		}
@@ -39,13 +42,16 @@ public enum DocumentNotice: Hashable, Sendable {
 
 	/// The person's work may be lost if they carry on, so the window asks before anything else.
 	public var needsAnswer: Bool {
-		if case .renamed = self { false } else { true }
+		switch self {
+		case .renamed, .writtenAgain: false
+		default: true
+		}
 	}
 
 	/// Saving is over for this window: nothing is written to the file again.
 	public var stopsSaving: Bool {
 		switch self {
-		case .saveFailed, .renamed, .missing, .deleted: false
+		case .saveFailed, .renamed, .writtenAgain, .missing, .deleted: false
 		default: true
 		}
 	}
@@ -83,13 +89,17 @@ public actor DocumentSaver {
 	private var problem: DocumentNotice?
 	/// A rename by a sync service, said until the window closes.
 	private var renamedNotice: DocumentNotice?
+	/// Said until the window closes, and at the next open when nothing has said it yet.
+	private var writtenAgainNotice: DocumentNotice?
+	/// The person kept this Mac's version of a file that was gone, so writing it again is their answer.
+	private var agreedToWriteAgain = false
 	/// Where the file was before a sync service's rename `settleRename` hasn't handled yet.
 	private var renamedFrom: URL?
 	/// The core couldn't take the file's new name yet: each settle tries again.
 	private var nameUnwritten = false
 	/// Runs once a rename is settled, so the folder is looked at again.
 	private var onRename: (@Sendable () -> Void)?
-	public var notice: DocumentNotice? { problem ?? renamedNotice }
+	public var notice: DocumentNotice? { problem ?? writtenAgainNotice ?? renamedNotice }
 	private let store: BindingStore
 	private let files: any DocumentFiles
 	private let copy: any DocumentWorkingCopy
@@ -135,6 +145,19 @@ public actor DocumentSaver {
 		self.retryDelay = retryDelay
 		storedBackups = Set((binding.backups ?? []).map(\.key))
 		problem = binding.stopped.map { Self.notice(for: $0, name: binding.name) }
+		if binding.writtenAgain?.told == false { writtenAgainNotice = Self.writtenAgain(at: binding.documentURL) }
+	}
+
+	private static func writtenAgain(at url: URL) -> DocumentNotice {
+		let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+		return .writtenAgain(name: DocumentNames.name(of: url), folder: FileManager.default.displayName(atPath: folder))
+	}
+
+	/// The window has the notice to show, so the next open doesn't repeat it.
+	public func told(_ notice: DocumentNotice?) {
+		guard case .writtenAgain? = notice, binding.writtenAgain?.told == false else { return }
+		binding.writtenAgain?.told = true
+		try? persist()
 	}
 
 	public var documentURL: URL { binding.documentURL }
@@ -303,6 +326,7 @@ public actor DocumentSaver {
 		// Not persist(): it would adopt the stored stop back.
 		try store.exclusively(id: lifted.id) { try save(lifted) }
 		problem = nil
+		agreedToWriteAgain = true
 	}
 
 	/// The file and its folder are gone, and the person chose `url` in a
@@ -509,6 +533,7 @@ public actor DocumentSaver {
 			return stopped(by: stop)
 		}
 		let expected = movedTo == nil ? binding.lastGeneration : nil
+		let agreed = agreedToWriteAgain
 		let over = movedTo == nil ? nil : movedOver
 		let name = binding.name
 		var rewrote = false
@@ -551,6 +576,11 @@ public actor DocumentSaver {
 			try? await Task.sleep(for: retryDelay)
 			return try await attempt(at: url, retrying: false)
 		}
+		if rewrote, !agreed, let expected {
+			binding.writtenAgain = .init(generation: expected)
+			writtenAgainNotice = Self.writtenAgain(at: url)
+		}
+		agreedToWriteAgain = false
 		let outcome = try await landed(header, at: url, bookmark: bookmark)
 		return rewrote ? replacedSinceRewrite(header, at: url) ?? outcome : outcome
 	}

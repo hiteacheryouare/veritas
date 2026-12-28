@@ -21,9 +21,13 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 	public let original: String
 	/// Where the original's settings on this Mac are kept.
 	public let settings: URL
+	/// The folder with the up-to-date file, when this one was gone as a save went to write it.
+	public var upToDateFolder: String?
 
 	public var id: URL { document }
-	public var message: String { DocumentWords.copyPrompt(original) }
+	public var message: String {
+		upToDateFolder.map { DocumentWords.earlierFilePrompt(original, folder: $0) } ?? DocumentWords.copyPrompt(original)
+	}
 }
 
 /// The open budget, ready to be exported to Actual.
@@ -2732,6 +2736,10 @@ public final class WorkspaceModel {
 			phase = previousPhase == .open ? .open : .empty
 			if let document, case DocumentError.copyOf(let name, let settings) = error {
 				pendingCopy = PendingCopy(document: document, original: name, settings: settings)
+				return false
+			}
+			if let document, case DocumentError.earlierFileOf(let name, let folder, let settings) = error {
+				pendingCopy = PendingCopy(document: document, original: name, settings: settings, upToDateFolder: folder)
 				return false
 			}
 			if let document, case DocumentError.leasedElsewhere(let device, let since) = error {
