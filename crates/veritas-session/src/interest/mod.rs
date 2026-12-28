@@ -28,6 +28,7 @@ pub use loan::{
 };
 pub use rates::{RateEntry, check_due, confirm_rate, delete_rate, replace_rate, set_rate};
 pub use savings::{SavingsSettings, interest_category, save_savings};
+pub(crate) use savings::{booked_rows, moved_on_budget};
 pub use spans::{
 	Removed, SpanChange, SpanEntry, just_this_once, move_to_principal, set_span, still_paying,
 };

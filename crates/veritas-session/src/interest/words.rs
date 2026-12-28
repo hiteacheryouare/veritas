@@ -18,6 +18,7 @@ pub const BUDGET_LOAN: &str = "Move this loan off budget first.";
 pub const VALUED: &str =
 	"This account takes its balance from its value, so it can't earn interest.";
 pub const CARD: &str = "Cards don't keep track of interest.";
+pub const ADDED_STAYS_OFF: &str = "This loan has interest we added to it, so it stays off budget.";
 pub const NOT_SAVINGS: &str = "This account is a loan, so set its interest in Loan details.";
 pub const NOT_LOAN: &str = "This account isn't a loan.";
 pub const RATE_RANGE: &str = "The interest rate is a percentage from 0 to 100.";

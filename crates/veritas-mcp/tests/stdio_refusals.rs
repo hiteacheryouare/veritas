@@ -582,6 +582,7 @@ fn an_account_moved_off_budget_after_the_card_opened_is_refused_at_approve() {
 		.perform(veritas_ffi::Command::SetAccountOffBudget {
 			account_id: checking.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		})
 		.unwrap();
 	let before = format!("{:?}", budget.session.register_row(row_id.clone()).unwrap());

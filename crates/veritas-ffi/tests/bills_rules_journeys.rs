@@ -2102,6 +2102,7 @@ fn the_daily_run_leaves_a_transfer_alone_while_its_other_account_is_closed() {
 			account_id: savings.clone(),
 			transfer_to_account_id: Some(CHECKING.to_owned()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	// The run on the 21st also posts the paycheck, so what the transfer's skips
@@ -2203,6 +2204,7 @@ fn choosing_another_account_for_a_stopped_transfer_never_posts_the_dates_it_miss
 			account_id: savings,
 			transfer_to_account_id: Some(CHECKING.to_owned()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	session.maintain("2026-12-21".to_owned()).unwrap();
@@ -7942,6 +7944,7 @@ fn a_bill_on_a_closed_account_is_refused_whole_and_can_still_be_managed() {
 				account_id: account.to_owned(),
 				transfer_to_account_id: Some(into.to_owned()),
 				category_id: None,
+				final_interest: None,
 			},
 		);
 	};

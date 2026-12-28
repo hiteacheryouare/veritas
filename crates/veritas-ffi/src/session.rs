@@ -4008,6 +4008,7 @@ pub(crate) mod tests {
 				account_id: card.clone(),
 				transfer_to_account_id: None,
 				category_id: None,
+				final_interest: None,
 			}),
 			Err(FfiError::Invalid { .. })
 		));
@@ -4015,6 +4016,7 @@ pub(crate) mod tests {
 			account_id: card.clone(),
 			transfer_to_account_id: Some(checking.clone()),
 			category_id: None,
+			final_interest: None,
 		})
 		.unwrap();
 		let closed = account_of(&core, &card);
@@ -4053,6 +4055,7 @@ pub(crate) mod tests {
 			account_id: empty.clone(),
 			transfer_to_account_id: None,
 			category_id: None,
+			final_interest: None,
 		})
 		.unwrap();
 		assert!(
@@ -4665,6 +4668,7 @@ pub(crate) mod tests {
 			account_id: card.clone(),
 			transfer_to_account_id: Some(checking.clone()),
 			category_id: None,
+			final_interest: None,
 		})
 		.unwrap();
 		core.perform(Command::AddReconcileAdjustment {

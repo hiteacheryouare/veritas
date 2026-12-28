@@ -381,6 +381,7 @@ fn a_valued_account_keeps_off_budget_and_an_asset_label_vt26_vt36() {
 			Command::SetAccountOffBudget {
 				account_id: brokerage.clone(),
 				off_budget: false,
+				interest_category_id: None,
 			}
 		),
 		"This account has a value history. Remove it first or keep the account off budget."
@@ -423,6 +424,7 @@ fn closing_a_valued_account_asks_for_its_value_vt33() {
 				account_id: brokerage.clone(),
 				transfer_to_account_id: None,
 				category_id: None,
+				final_interest: None,
 			}
 		),
 		"Enter its value on the closing date (0 if gone)."
@@ -1213,6 +1215,7 @@ fn kind_unset(session: &Session, index: usize) -> String {
 		Command::SetAccountOffBudget {
 			account_id: account.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	account

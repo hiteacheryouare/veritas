@@ -87,6 +87,15 @@ pub struct OffBudgetFlipEffect {
 	pub after: i64,
 }
 
+/// v87. The interest rows that become income, `amount` in all.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OffBudgetFlipInterest {
+	pub rows: u32,
+	pub amount: i64,
+	/// The income envelope to offer first, `nil` when the person has to choose.
+	pub category_id: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct OffBudgetFlipPreview {
 	pub account_id: String,
@@ -104,6 +113,8 @@ pub struct OffBudgetFlipPreview {
 	/// without signs.
 	pub envelope_entries: u32,
 	pub envelope_amount: i64,
+	/// v87, INT-6.12: set when savings with recorded interest moves on budget.
+	pub interest: Option<OffBudgetFlipInterest>,
 	/// The latest complete month, the one `effects` is for.
 	pub month: Month,
 	pub effects: Vec<OffBudgetFlipEffect>,
@@ -133,6 +144,11 @@ impl From<OffBudgetFlip> for OffBudgetFlipPreview {
 				.collect(),
 			envelope_entries: flip.envelope_entries,
 			envelope_amount: minor(flip.envelope_amount),
+			interest: flip.interest.map(|interest| OffBudgetFlipInterest {
+				rows: interest.rows,
+				amount: minor(interest.amount),
+				category_id: interest.category.map(|id| id.to_string()),
+			}),
 			month: flip.month.into(),
 			effects: flip
 				.effects
@@ -167,6 +183,7 @@ impl Session {
 						classification,
 						&AccountId::new(account_id.as_str()),
 						today,
+						None,
 					)
 				})
 				.map(Into::into)

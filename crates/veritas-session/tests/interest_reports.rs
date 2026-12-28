@@ -26,9 +26,11 @@ use veritas_reports::{
 	Bucket, Decision, NodeKind, Period, balance_sheet, cash_flow, classify, debt_paydown,
 	income_statement, money_went, net_profit, owners_equity, sankey, tax_summary,
 };
-use veritas_rules::{RuleBook, Sides, behind_on_payments};
+use veritas_rules::{InterestBook, LinkedRows, RuleBook, Sides, behind_on_payments};
+use veritas_session::accounts::{self, set_off_budget};
 use veritas_session::interest::{self, SavingsSettings};
 use veritas_session::loans::{self, Parts, PaymentDraft};
+use veritas_session::off_budget_flip::{FlipReport, off_budget_flip_preview};
 use veritas_session::transactions;
 
 fn id(text: &str) -> AccountId {
@@ -501,4 +503,96 @@ fn wrapped_counts_added_interest_and_never_calls_it_a_day_of_spending() {
 		.sum();
 	assert_eq!(named, 72_315);
 	assert!(year.top_payees.is_empty());
+}
+
+#[test]
+fn savings_moves_on_budget_with_its_interest_as_income() {
+	let mut book = household();
+	run(&mut book, "2028-01-01");
+	let data = book.data();
+	let flip =
+		off_budget_flip_preview(data, &classify(data), &id("hys"), book.today, None).unwrap();
+	let interest = flip.interest.clone().unwrap();
+	assert_eq!(interest.rows, 12);
+	assert_eq!(interest.category, Some(CategoryId::new("earned")));
+	assert_eq!(flip.envelope_entries, 12);
+	assert_eq!(flip.envelope_amount, interest.amount);
+	let effect = |report: FlipReport| {
+		let found = flip.effects.iter().find(|effect| effect.report == report);
+		let found = found.unwrap();
+		found.after.minor() - found.before.minor()
+	};
+	assert_eq!(effect(FlipReport::Expenses), 0);
+	let december = data.interest_periods[&(id("hys"), day("2027-12-31"))].clone();
+	let december = data.interest_row(&december).unwrap().amount.minor();
+	assert_eq!(effect(FlipReport::Income), december);
+
+	let wages = CategoryId::new("pay");
+	book.act(|data, _, _| set_off_budget(data, &id("hys"), false, Some(&wages)))
+		.unwrap();
+	let rows = classify(book.data());
+	let filed = rows.rows().iter().filter(|row| {
+		row.account == id("hys")
+			&& row.decision == Decision::Income
+			&& row.category.as_ref() == Some(&wages)
+	});
+	assert_eq!(filed.count(), 12);
+	book.undo();
+	assert!(book.data().accounts[&id("hys")].off_budget);
+	assert_eq!(
+		balance(&book, "hys", "2027-12-31"),
+		500_000 + interest.amount.minor()
+	);
+}
+
+#[test]
+fn a_loan_with_added_interest_stays_off_budget() {
+	let mut book = january();
+	let move_on = |book: &mut Book, account: &str| {
+		book.act(|data, _, _| set_off_budget(data, &id(account), false, None))
+	};
+	let refused = move_on(&mut book, "student").unwrap_err();
+	assert!(refused.to_string().contains("stays off budget"));
+	move_on(&mut book, "car").unwrap();
+	assert!(!book.data().account_interest[&id("car")].active);
+}
+
+#[test]
+fn closing_adds_the_banks_last_interest_before_the_balance_moves() {
+	let mut book = household();
+	run(&mut book, "2027-02-10");
+	let close = |book: &mut Book, interest: i64| {
+		book.act(|data, today, clock| {
+			accounts::close_with_interest(
+				data,
+				&id("savings"),
+				cents(interest),
+				Some(&id("checking")),
+				None,
+				today,
+				clock,
+			)
+		})
+	};
+	assert!(close(&mut book, 1_100).is_err(), "January is waiting");
+	confirm(&mut book, "2027-01-31");
+	close(&mut book, 1_100).unwrap();
+	assert_eq!(balance(&book, "savings", "2027-02-10"), 0);
+	let last = &book.data().interest_periods[&(id("savings"), day("2027-02-10"))];
+	assert_eq!(last.start, day("2027-02-01"));
+	assert_eq!(book.data().interest_row(last).unwrap().amount, cents(1_100));
+	assert_eq!(
+		tax_summary(book.data(), &classify(book.data()), 2027)
+			.unwrap()
+			.bucket(Bucket::InterestIncome)
+			.unwrap()
+			.total,
+		cents(4_764)
+	);
+	book.act(|data, _, _| accounts::reopen_account(data, &id("savings")))
+		.unwrap();
+	book.today = day("2027-04-01");
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	assert_eq!(interest.waiting(&id("savings")).unwrap(), []);
 }

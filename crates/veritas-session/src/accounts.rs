@@ -213,6 +213,7 @@ pub fn set_off_budget(
 	data: &BudgetData,
 	id: &AccountId,
 	off_budget: bool,
+	interest_category: Option<&CategoryId>,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
 	crate::wallet::refuse_card(data, id, crate::wallet::STAYS_ON_BUDGET)?;
@@ -221,10 +222,18 @@ pub fn set_off_budget(
 			crate::valuations::KEEP_OFF_BUDGET.to_owned(),
 		));
 	}
-	Ok(vec![Row::Account(Account {
+	let mut rows = vec![Row::Account(Account {
 		off_budget,
 		..account.clone()
-	})])
+	})];
+	if account.off_budget && !off_budget {
+		rows.extend(crate::interest::moved_on_budget(
+			data,
+			id,
+			interest_category,
+		)?);
+	}
+	Ok(rows)
 }
 
 pub fn set_account_group(
@@ -445,6 +454,30 @@ pub fn close_account(
 	};
 	let added = transactions::insert(&with_closed, &draft, None, now_ms)?;
 	rows.extend(added.rows);
+	Ok(rows)
+}
+
+/// [`close_account`] after the bank's last interest arrived (INT-6.7). The
+/// balance that moves has it.
+pub fn close_with_interest(
+	data: &BudgetData,
+	id: &AccountId,
+	interest: Money,
+	transfer_to: Option<&AccountId>,
+	category: Option<&CategoryId>,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Vec<Row>, CoreError> {
+	let mut rows = crate::interest::final_interest(data, id, interest, today, now_ms)?;
+	let earned = crate::writes::applied(data, &rows);
+	rows.extend(close_account(
+		&earned,
+		id,
+		transfer_to,
+		category,
+		today,
+		now_ms,
+	)?);
 	Ok(rows)
 }
 

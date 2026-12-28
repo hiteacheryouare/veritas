@@ -1722,6 +1722,7 @@ fn sc14_goals_and_accounts_that_share_a_name_are_told_apart() {
 		account_id: old.clone(),
 		transfer_to_account_id: Some(fixture.checking.clone()),
 		category_id: None,
+		final_interest: None,
 	});
 	let rule = |id: &str| {
 		let id = fixture.import(json!([{

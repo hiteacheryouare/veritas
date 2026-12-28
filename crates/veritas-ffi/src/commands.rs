@@ -246,6 +246,10 @@ pub enum Command {
 	SetAccountOffBudget {
 		account_id: String,
 		off_budget: bool,
+		/// v87, INT-6.12: where savings' interest goes when the account moves
+		/// on budget. `nil` is `OffBudgetFlipPreview.interest`'s own choice.
+		#[uniffi(default = None)]
+		interest_category_id: Option<String>,
 	},
 	SetAccountGroup {
 		account_id: String,
@@ -279,6 +283,10 @@ pub enum Command {
 		account_id: String,
 		transfer_to_account_id: Option<String>,
 		category_id: Option<String>,
+		/// v87, INT-6.7: the bank's last interest, added before the balance
+		/// moves. Refused while an earlier month's interest is waiting.
+		#[uniffi(default = None)]
+		final_interest: Option<i64>,
 	},
 	ReopenAccount {
 		account_id: String,
@@ -1226,6 +1234,24 @@ impl veritas_session::Command for Command {
 				account_id,
 				transfer_to_account_id,
 				category_id,
+				final_interest: Some(interest),
+			} => accounts::close_with_interest(
+				data,
+				&AccountId::new(account_id.as_str()),
+				veritas_domain::Money::from_minor(*interest),
+				transfer_to_account_id
+					.as_deref()
+					.map(AccountId::new)
+					.as_ref(),
+				category_id.as_deref().map(CategoryId::new).as_ref(),
+				sheet.today(),
+				now_ms(),
+			),
+			Command::CloseAccount {
+				account_id,
+				transfer_to_account_id,
+				category_id,
+				final_interest: None,
 			} => accounts::close_account(
 				data,
 				&AccountId::new(account_id.as_str()),
@@ -1707,7 +1733,16 @@ impl Command {
 			Command::SetAccountOffBudget {
 				account_id,
 				off_budget,
-			} => accounts::set_off_budget(data, &AccountId::new(account_id.as_str()), *off_budget),
+				interest_category_id,
+			} => accounts::set_off_budget(
+				data,
+				&AccountId::new(account_id.as_str()),
+				*off_budget,
+				interest_category_id
+					.as_deref()
+					.map(CategoryId::new)
+					.as_ref(),
+			),
 			Command::SetAccountGroup {
 				account_id,
 				group_id,

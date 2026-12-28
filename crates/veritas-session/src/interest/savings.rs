@@ -1,8 +1,8 @@
 use chrono::{Datelike, Weekday};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountKind, BudgetData, CategoryId, CategoryKind, CivilDate,
-	CoreError, InterestKind, PaidEvery, Posting, RateBasis, Row, SavingsCompounding, day_after,
-	interest_day_until,
+	CoreError, InterestKind, PaidEvery, Posting, RateBasis, Row, SavingsCompounding, Transaction,
+	day_after, interest_day_until,
 };
 
 use super::rates::pinned;
@@ -102,6 +102,10 @@ fn category(
 	if live_account(data, account)?.off_budget {
 		return Ok(None);
 	}
+	filed_in(data, chosen).map(Some)
+}
+
+fn filed_in(data: &BudgetData, chosen: Option<&CategoryId>) -> Result<CategoryId, CoreError> {
 	chosen
 		.cloned()
 		.or_else(|| interest_category(data))
@@ -110,8 +114,66 @@ fn category(
 			category.is_some_and(|category| !category.tombstone)
 				&& data.category_kind(id) == CategoryKind::Income
 		})
-		.map(Some)
 		.ok_or_else(|| invalid(words::INCOME_ENVELOPE))
+}
+
+/// The rows that hold an account's interest.
+pub(crate) fn booked_rows<'a>(
+	data: &'a BudgetData,
+	account: &AccountId,
+) -> impl Iterator<Item = &'a Transaction> {
+	data.periods_of(account)
+		.filter_map(|period| data.interest_row(period))
+}
+
+/// What moving an account on budget does to its interest (INT-6.12): every
+/// row savings earned is filed as income, and a loan's stops being tracked.
+pub(crate) fn moved_on_budget(
+	data: &BudgetData,
+	account: &AccountId,
+	chosen: Option<&CategoryId>,
+) -> Result<Vec<Row>, CoreError> {
+	let Some(settings) = data.account_interest.get(account) else {
+		return Ok(Vec::new());
+	};
+	let mut booked = booked_rows(data, account).peekable();
+	let InterestKind::Savings {
+		posting,
+		paid_every,
+		compounding,
+		..
+	} = settings.kind
+	else {
+		if booked.peek().is_some() {
+			return Err(invalid(words::ADDED_STAYS_OFF));
+		}
+		return Ok(settings
+			.active
+			.then(|| off(data, settings))
+			.unwrap_or_default());
+	};
+	if !settings.active && booked.peek().is_none() {
+		return Ok(Vec::new());
+	}
+	let category = filed_in(data, chosen)?;
+	let mut rows: Vec<Row> = booked
+		.map(|row| {
+			Row::Transaction(Transaction {
+				category: Some(category.clone()),
+				..row.clone()
+			})
+		})
+		.collect();
+	rows.push(put_settings(AccountInterest {
+		kind: InterestKind::Savings {
+			posting,
+			paid_every,
+			compounding,
+			category: Some(category),
+		},
+		..settings.clone()
+	}));
+	Ok(rows)
 }
 
 /// Turns interest on for a savings account, changes how it works, or turns it
