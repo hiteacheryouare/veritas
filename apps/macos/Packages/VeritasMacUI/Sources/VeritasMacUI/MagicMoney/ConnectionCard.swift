@@ -133,7 +133,7 @@ enum AIAppAccessLog {
 		case "accounts": "Read accounts"
 		case "goals": "Read goals"
 		case "bills": "Read bills, paychecks and scheduled transactions"
-		case "net_profit": "Read Net Profit"
+		case "net_profit": "Read Net profit"
 		case "transactions": "Read transactions"
 		case "snapshot": "Read the snapshot"
 		case "proposal_format", "proposal_prompt": "Read how to send suggestions"

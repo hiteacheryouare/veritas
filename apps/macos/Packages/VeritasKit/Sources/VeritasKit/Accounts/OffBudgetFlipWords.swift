@@ -27,10 +27,10 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 		changes = preview.changes.map { OffBudgetFlipWords.change($0, format: format) }
 		envelopeLine = OffBudgetFlipWords.envelope(preview, format: format)
 		let month = ReportPeriod.monthYear(preview.month)
-		effectsHeading = "Net Profit screen, \(month):"
+		effectsHeading = "Net profit screen, \(month):"
 		let moved = preview.effects.filter { $0.before != $0.after }
 		effects = moved.isEmpty
-			? ["No figure on the Net Profit screen for \(month) changes."]
+			? ["No figure on the Net profit screen for \(month) changes."]
 			: moved.map { "\(OffBudgetFlipWords.name($0.report)): \(format.amount($0.before)) → \(format.amount($0.after))" }
 	}
 }
@@ -61,7 +61,7 @@ public enum OffBudgetFlipWords {
 		switch report {
 		case .income: "Income"
 		case .expenses: "Expenses"
-		case .netProfit: "Net Profit"
+		case .netProfit: "Net profit"
 		case .debtPaydown: "Debt paydown"
 		case .savings: "Savings"
 		case .netCashFlow: "Net cash flow"

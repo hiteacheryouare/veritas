@@ -512,7 +512,7 @@ struct OffBudgetFlipTests {
 			"1 entry (90.00) becomes an adjustment"
 		])
 		#expect(confirm.envelopeLine == "1 entry with an envelope (90.00) in SL stops counting in its envelope")
-		#expect(confirm.effectsHeading == "Net Profit screen, October 2026:")
+		#expect(confirm.effectsHeading == "Net profit screen, October 2026:")
 		#expect(confirm.effects == ["Unreviewed transfers: 0.00 → 385.50"], "only the figures that move")
 	}
 
@@ -537,7 +537,7 @@ struct OffBudgetFlipTests {
 		#expect(off.changes == ["2 moves between accounts (800.00) become transfers outside the budget", "3 entries (1,240.00) become adjustments"])
 		#expect(off.envelopeLine == "4 entries with an envelope (1,740.00) in Checking stop counting in their envelopes")
 		#expect(off.effects == [
-			"Income: 1,000.00 → 0.00", "Expenses: 200.00 → 0.00", "Net Profit: 800.00 → 0.00", "Savings: 500.00 → 0.00",
+			"Income: 1,000.00 → 0.00", "Expenses: 200.00 → 0.00", "Net profit: 800.00 → 0.00", "Savings: 500.00 → 0.00",
 			"Net cash flow: 300.00 → 0.00", "Unreviewed transfers: 300.00 → 0.00"
 		])
 		let back = preview(
@@ -558,7 +558,7 @@ struct OffBudgetFlipTests {
 		let alone = preview(rows: 0, changes: [], entries: 1, amount: 123_400, toOff: true, effects: [(.expenses, 0, 0), (.netProfit, 0, 0)])
 		#expect(alone.summary == nil)
 		#expect(alone.envelopeLine == "1 entry with an envelope (1,234.00) in Checking stops counting in its envelope")
-		#expect(alone.effects == ["No figure on the Net Profit screen for October 2026 changes."])
+		#expect(alone.effects == ["No figure on the Net profit screen for October 2026 changes."])
 		let single = preview(
 			rows: 1, changes: [OffBudgetFlipChange(transfer: false, outcome: .adjustments, rows: 1, amount: 1_234)],
 			entries: 1, amount: 1_234, toOff: true, effects: [(.expenses, 1_234, 0), (.netProfit, -1_234, 0), (.netCashFlow, -1_234, 0)]
@@ -566,7 +566,7 @@ struct OffBudgetFlipTests {
 		#expect(single.summary == "1 entry will count differently:")
 		#expect(single.changes == ["1 entry (12.34) becomes an adjustment"])
 		#expect(single.envelopeLine == "1 entry with an envelope (12.34) in Checking stops counting in its envelope")
-		#expect(single.effects == ["Expenses: 12.34 → 0.00", "Net Profit: −12.34 → 0.00", "Net cash flow: −12.34 → 0.00"])
+		#expect(single.effects == ["Expenses: 12.34 → 0.00", "Net profit: −12.34 → 0.00", "Net cash flow: −12.34 → 0.00"])
 	}
 
 	@Test func comingBackOnBudgetSaysStartCountingAndNamesTheOtherAction() throws {
@@ -581,6 +581,6 @@ struct OffBudgetFlipTests {
 	@Test func whenNoFigureMovesTheMonthIsSaidSo() {
 		var preview = AccountsFakeSession.flipPreview()
 		preview.effects = [OffBudgetFlipEffect(report: .expenses, before: 5, after: 5)]
-		#expect(OffBudgetFlipConfirm(preview, format: MoneyFormat()).effects == ["No figure on the Net Profit screen for October 2026 changes."])
+		#expect(OffBudgetFlipConfirm(preview, format: MoneyFormat()).effects == ["No figure on the Net profit screen for October 2026 changes."])
 	}
 }

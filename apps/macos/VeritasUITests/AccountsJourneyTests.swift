@@ -304,7 +304,7 @@ final class AccountsJourneyTests: XCTestCase {
 		}
 		XCTAssertTrue(shows("entries will count differently:"))
 		XCTAssertTrue(shows("become Unreviewed transfers"))
-		XCTAssertTrue(shows("Net Profit screen, "))
+		XCTAssertTrue(shows("Net profit screen, "))
 		attachScreenshot(of: app, named: "off-budget-flip-confirm")
 		XCTAssertEqual(sheet.buttons["flip.confirm"].label, "Move Off Budget")
 		sheet.buttons["flip.cancel"].click()
