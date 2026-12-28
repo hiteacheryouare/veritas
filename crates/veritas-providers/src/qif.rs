@@ -494,6 +494,7 @@ fn resolve(scanned: Scanned, options: &ImportOptions) -> Result<ImportPlan, Impo
 			split_mismatch,
 			type_mismatch: false,
 			other_type: false,
+			interest: false,
 			extra_fields: false,
 			original_currency: false,
 			correction: None,

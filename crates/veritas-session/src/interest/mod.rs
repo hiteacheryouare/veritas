@@ -4,6 +4,7 @@
 mod daily;
 mod entries;
 mod followed;
+mod imports;
 mod loan;
 mod rates;
 mod savings;
@@ -22,6 +23,7 @@ pub use entries::{
 	Answered, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
 };
 pub(crate) use followed::add_followed;
+pub(crate) use imports::{as_interest, link, match_interest};
 pub use loan::{
 	BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
 	loan_form, save_loan,

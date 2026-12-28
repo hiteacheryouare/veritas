@@ -204,7 +204,11 @@ pub(crate) fn offers(
 		.rows
 		.iter()
 		.filter(|row| {
-			row.status.allows(RowAction::Add) && !matches!(row.status, RowStatus::Matched { .. })
+			row.status.allows(RowAction::Add)
+				&& !matches!(
+					row.status,
+					RowStatus::Matched { .. } | RowStatus::Interest(_)
+				)
 		})
 		.filter_map(|row| Some((row.index, staged.transactions.get(row.index)?)))
 		.filter(|(_, row)| row.splits.is_empty() && row.amount != Money::ZERO)

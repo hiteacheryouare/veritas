@@ -44,8 +44,8 @@ pub use plan::{
 };
 pub use qif::QifImport;
 pub use review::{
-	CurrencyMismatch, DuplicateKind, HoldReason, Review, ReviewContext, ReviewRow, RowAction,
-	RowStatus, fingerprint, normalize_payee, review,
+	CurrencyMismatch, DuplicateKind, HoldReason, InterestFigure, InterestRow, Review,
+	ReviewContext, ReviewRow, RowAction, RowStatus, fingerprint, normalize_payee, review,
 };
 pub use text::{
 	Decoded, Encoding, MAX_EXPORT_BYTES, MAX_INPUT_BYTES, decode, decode_csv, decode_up_to,

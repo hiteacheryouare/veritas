@@ -47,6 +47,48 @@ pub enum RowStatus {
 	HeldBack(HoldReason),
 	/// A correction record, which never edits an existing row (IMP-7.1).
 	CorrectionNotApplied,
+	/// The interest of a period Veritas works out (docs/finance/interest.md INT-7).
+	Interest(InterestRow),
+	/// Interest on a loan that takes it from its payments (INT-7.7).
+	InterestInPayments,
+}
+
+/// The period a file row is the interest of, and what it has now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InterestRow {
+	pub start: CivilDate,
+	pub end: CivilDate,
+	pub now: InterestFigure,
+	/// Only the amounts are close, so the person has to say.
+	pub asks: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InterestFigure {
+	/// No row has it yet.
+	Missing,
+	Estimate(TransactionId),
+	/// The person typed or kept it. `same` when it equals the bank's.
+	Own {
+		row: TransactionId,
+		same: bool,
+	},
+	/// Reconciled, so its amount stays.
+	Locked(TransactionId),
+	/// A bank's row has it already, or one in this file does, and this is one more.
+	Banks(Option<TransactionId>),
+}
+
+impl InterestFigure {
+	pub fn row(&self) -> Option<&TransactionId> {
+		match self {
+			InterestFigure::Missing => None,
+			InterestFigure::Estimate(row)
+			| InterestFigure::Own { row, .. }
+			| InterestFigure::Locked(row) => Some(row),
+			InterestFigure::Banks(row) => row.as_ref(),
+		}
+	}
 }
 
 /// What happens to a file row when the plan is applied.
@@ -57,25 +99,59 @@ pub enum RowAction {
 	/// Link the file row to the matching entered row and change nothing else
 	/// about it (IMP-6.5).
 	Attach,
+	/// The row is the period's interest, at the bank's amount and date.
+	AsInterest,
 }
 
 impl RowStatus {
 	pub fn default_action(&self) -> RowAction {
 		match self {
 			RowStatus::New => RowAction::Add,
+			RowStatus::Interest(row) if !row.asks => match row.now {
+				InterestFigure::Missing | InterestFigure::Estimate(_) => RowAction::AsInterest,
+				InterestFigure::Own { .. } | InterestFigure::Locked(_) => RowAction::Attach,
+				InterestFigure::Banks(_) => RowAction::Add,
+			},
 			_ => RowAction::Skip,
 		}
 	}
 
+	/// Whether the person has to choose before the import runs (INT-7.2).
+	pub fn asks(&self) -> bool {
+		matches!(self, RowStatus::Interest(row) if row.asks)
+	}
+
+	/// Whether the action makes a new row.
+	pub fn adds(&self, action: RowAction) -> bool {
+		let missing = |row: &InterestRow| row.now == InterestFigure::Missing;
+		action == RowAction::Add
+			|| (action == RowAction::AsInterest
+				&& matches!(self, RowStatus::Interest(row) if missing(row)))
+	}
+
 	pub fn allows(&self, action: RowAction) -> bool {
+		if let RowStatus::Interest(row) = self {
+			return match action {
+				RowAction::Skip | RowAction::Add => true,
+				RowAction::Attach => {
+					!matches!(row.now, InterestFigure::Missing | InterestFigure::Banks(_))
+				}
+				RowAction::AsInterest => !matches!(
+					row.now,
+					InterestFigure::Locked(_) | InterestFigure::Banks(_)
+				),
+			};
+		}
 		matches!(
 			(self, action),
 			(_, RowAction::Skip)
-				| (RowStatus::New | RowStatus::HeldBack(_), RowAction::Add)
 				| (
-					RowStatus::Matched { .. },
-					RowAction::Add | RowAction::Attach
-				)
+					RowStatus::New | RowStatus::HeldBack(_) | RowStatus::InterestInPayments,
+					RowAction::Add
+				) | (
+				RowStatus::Matched { .. },
+				RowAction::Add | RowAction::Attach
+			)
 		)
 	}
 }

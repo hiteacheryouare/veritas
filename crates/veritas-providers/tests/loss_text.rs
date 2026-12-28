@@ -35,6 +35,7 @@ fn row(n: u32, change: impl Fn(&mut StagedTransaction)) -> StagedTransaction {
 		split_mismatch: false,
 		type_mismatch: false,
 		other_type: false,
+		interest: false,
 		extra_fields: false,
 		original_currency: false,
 		correction: None,

@@ -11,6 +11,7 @@ pub const DATE_OUTSIDE: &str =
 	"Choose a date from the first day this interest covers through today.";
 pub const NO_CHANGE: &str = "That interest hasn't changed.";
 pub const NOT_INTEREST: &str = "That transaction can't be this account's interest.";
+pub const ANSWER_FIRST: &str = "Choose whether each of these rows is the interest first.";
 pub const NOT_IN_STRETCH: &str =
 	"This loan's interest comes from its payments, so this would count it twice.";
 pub const CLOSED: &str = "This account is closed.";

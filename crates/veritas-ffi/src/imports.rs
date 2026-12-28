@@ -10,8 +10,8 @@ use veritas_domain::{
 use veritas_engine::EnvelopeSheet;
 use veritas_providers::{
 	CsvExport, DateOrder, DuplicateKind, ExportOptions, ExportProvider, ExportScope, HoldReason,
-	ImportOptions, JsonExport, OfxExport, OpenDecision, PlanFigure, ProviderId, ReviewRow,
-	RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
+	ImportOptions, InterestFigure, JsonExport, OfxExport, OpenDecision, PlanFigure, ProviderId,
+	ReviewRow, RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
 };
 use veritas_rules::{AccountProblem, LinkedRows};
 use veritas_session::bill_offers::{self, BillOffer};
@@ -33,6 +33,8 @@ pub enum ImportRowAction {
 	/// Link the file's row to the matching row you entered, and change
 	/// nothing else about it except filling what it left empty.
 	Attach,
+	/// v87. The row is the period's interest, at the bank's amount and date.
+	AsInterest,
 }
 
 impl From<ImportRowAction> for RowAction {
@@ -41,6 +43,7 @@ impl From<ImportRowAction> for RowAction {
 			ImportRowAction::Skip => RowAction::Skip,
 			ImportRowAction::Add => RowAction::Add,
 			ImportRowAction::Attach => RowAction::Attach,
+			ImportRowAction::AsInterest => RowAction::AsInterest,
 		}
 	}
 }
@@ -51,6 +54,7 @@ impl From<RowAction> for ImportRowAction {
 			RowAction::Skip => ImportRowAction::Skip,
 			RowAction::Add => ImportRowAction::Add,
 			RowAction::Attach => ImportRowAction::Attach,
+			RowAction::AsInterest => ImportRowAction::AsInterest,
 		}
 	}
 }
@@ -153,6 +157,39 @@ pub enum ImportRowStatus {
 	},
 	/// A correction record. It never edits a row you already have.
 	NotApplied,
+	/// v87, INT-7. The interest of a period Veritas works out.
+	Interest {
+		interest: ImportInterest,
+	},
+	/// v87, INT-7.7. This loan's interest comes from its payments.
+	InterestInPayments,
+}
+
+/// v87. The period a file row is the interest of.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportInterest {
+	/// `YYYY-MM-DD`.
+	pub start: String,
+	pub end: String,
+	pub figure: ImportInterestFigure,
+	/// The row that has it now.
+	pub existing: Option<ImportExistingRow>,
+	/// Only the amounts are close. The import is refused until there is a
+	/// choice for the row.
+	pub asks: bool,
+}
+
+/// v87. What the period has before the import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ImportInterestFigure {
+	Missing,
+	Estimate,
+	/// You typed it or kept it.
+	Own,
+	/// Reconciled, so it can only be linked.
+	Locked,
+	/// A bank's row has it already. This one is added beside it.
+	Banks,
 }
 
 /// The row you entered that a file row looks like.
@@ -355,8 +392,31 @@ fn status_of(data: &BudgetData, status: &RowStatus) -> Option<ImportRowStatus> {
 			},
 		},
 		RowStatus::CorrectionNotApplied => ImportRowStatus::NotApplied,
+		RowStatus::InterestInPayments => ImportRowStatus::InterestInPayments,
+		RowStatus::Interest(row) => ImportRowStatus::Interest {
+			interest: ImportInterest {
+				start: row.start.to_string(),
+				end: row.end.to_string(),
+				figure: match row.now {
+					InterestFigure::Missing => ImportInterestFigure::Missing,
+					InterestFigure::Estimate(_) => ImportInterestFigure::Estimate,
+					InterestFigure::Own { .. } => ImportInterestFigure::Own,
+					InterestFigure::Locked(_) => ImportInterestFigure::Locked,
+					InterestFigure::Banks(_) => ImportInterestFigure::Banks,
+				},
+				existing: row.now.row().and_then(|id| existing_row(data, id)),
+				asks: row.asks,
+			},
+		},
 	})
 }
+
+const ACTIONS: [RowAction; 4] = [
+	RowAction::Skip,
+	RowAction::Add,
+	RowAction::Attach,
+	RowAction::AsInterest,
+];
 
 pub(crate) fn preview_row(
 	data: &BudgetData,
@@ -387,7 +447,7 @@ pub(crate) fn preview_row(
 		.iter()
 		.find(|offer| offer.row == reviewed.index)
 		.map(|offer| import_offer(data, offer, in_file));
-	let allowed_actions = [RowAction::Skip, RowAction::Add, RowAction::Attach]
+	let allowed_actions = ACTIONS
 		.into_iter()
 		.filter(|action| reviewed.status.allows(*action))
 		.map(ImportRowAction::from)

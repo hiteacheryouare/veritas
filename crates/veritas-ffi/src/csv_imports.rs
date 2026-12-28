@@ -807,7 +807,10 @@ fn preview_of(
 		for row in &reviewed.rows {
 			if !matches!(
 				row.status,
-				RowStatus::Matched { .. } | RowStatus::HeldBack(_)
+				RowStatus::Matched { .. }
+					| RowStatus::HeldBack(_)
+					| RowStatus::Interest(_)
+					| RowStatus::InterestInPayments
 			) && prepared.offers.iter().all(|offer| offer.row != row.index)
 			{
 				continue;

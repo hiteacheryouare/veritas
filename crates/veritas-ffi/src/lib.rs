@@ -142,9 +142,9 @@ pub use identity::{
 };
 pub use imports::{
 	ExportedFile, ImportChoice, ImportCurrencyMismatch, ImportDateOrder, ImportDuplicateKind,
-	ImportExistingRow, ImportHoldReason, ImportLedgerBalance, ImportPreview, ImportPreviewRow,
-	ImportRequest, ImportRowAction, ImportRowStatus, ImportStatement, ImportStatementValue,
-	ImportValue,
+	ImportExistingRow, ImportHoldReason, ImportInterest, ImportInterestFigure, ImportLedgerBalance,
+	ImportPreview, ImportPreviewRow, ImportRequest, ImportRowAction, ImportRowStatus,
+	ImportStatement, ImportStatementValue, ImportValue,
 };
 pub use migration::{
 	AppliedMigration, EnvelopeOffer, GoalOffer, GoalOfferSource, GoalRequest, MigrationConfidence,

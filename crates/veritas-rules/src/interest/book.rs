@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use veritas_domain::{
 	Account, AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, InterestPeriod,
 	Money, PayeeId, Posting, RateHistory, SpanReason, SplitRole, Transaction, TransactionId,
-	day_before, days_between,
+	day_after, day_before, days_between,
 };
 
 use super::{
@@ -275,6 +275,22 @@ impl<'a> InterestBook<'a> {
 			.into_iter()
 			.map(|tile| self.entry(account, tile))
 			.collect()
+	}
+
+	/// Every period that ends by `through`, which may be after today.
+	pub fn entries_through(
+		&self,
+		account: &AccountId,
+		through: CivilDate,
+	) -> Result<Vec<Entry>, CoreError> {
+		self.entries_as_of(account, day_after(through)?)
+	}
+
+	/// Whether the loan's interest is added to its balance on that day.
+	pub fn adds_on(&self, loan: &AccountId, on: CivilDate) -> bool {
+		self.loans
+			.get(loan)
+			.is_some_and(|loan| loan.span_on(on).is_some())
 	}
 
 	/// The part of a savings period under way when an account closes on
