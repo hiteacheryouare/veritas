@@ -48,7 +48,7 @@ public struct InterestWords: Equatable, Sendable {
 
 	public func full(_ date: String) -> String { DatePreferences.text(civil: date) }
 
-	/// "Jan 1 to 31", or "Dec 16 to Jan 15".
+	/// "Jan 1 to 31", which never breaks across lines, or "Dec 16 to Jan 15".
 	public func days(_ start: String, _ end: String, withYear: Bool = false) -> String {
 		func text(_ date: String, _ year: Bool) -> String { DatePreferences.text(civil: date, withYear: year) }
 		if withYear {
@@ -59,7 +59,7 @@ public struct InterestWords: Equatable, Sendable {
 		let opening = text(start, false)
 		let first = Int(start.suffix(2)).map { "\($0)" } ?? ""
 		let isShort = DatePreferences.format == .system && start.prefix(7) == end.prefix(7) && opening.hasSuffix(" \(first)")
-		return "\(opening) to \(isShort ? number : text(end, false))"
+		return isShort ? "\(opening) to \(number)".replacing(" ", with: "\u{a0}") : "\(opening) to \(text(end, false))"
 	}
 
 	/// "January 1 to 31", for VoiceOver.
