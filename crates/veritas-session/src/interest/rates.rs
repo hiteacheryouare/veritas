@@ -1,0 +1,155 @@
+use chrono::Months;
+use veritas_domain::{
+	AccountId, AccountInterest, AccountMetaRow, AccountRate, BudgetData, CivilDate, CoreError,
+	LoanMethod, MAX_RATE_E8, RateBasis, Row,
+};
+
+use super::{invalid, off, put_rate, put_settings, remove_rate, settings_of, words};
+
+/// One rate as the person typed it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RateEntry {
+	/// `None` is from the beginning.
+	pub from: Option<CivilDate>,
+	pub rate_e8: i64,
+	pub basis: RateBasis,
+	/// Interest a payment doesn't cover is forgiven (INT-4.11).
+	pub waives_unpaid: bool,
+}
+
+fn checked(
+	data: &BudgetData,
+	account: &AccountId,
+	entry: &RateEntry,
+) -> Result<AccountRate, CoreError> {
+	if !(0..=MAX_RATE_E8).contains(&entry.rate_e8) {
+		return Err(invalid(words::RATE_RANGE));
+	}
+	let settings = data.account_interest.get(account);
+	let loan = settings.is_some_and(AccountInterest::is_loan);
+	let daily = settings
+		.and_then(AccountInterest::loan_method)
+		.is_some_and(|method| method != LoanMethod::Monthly);
+	Ok(AccountRate {
+		account: account.clone(),
+		from: entry.from,
+		rate_e8: entry.rate_e8,
+		basis: if loan {
+			RateBasis::Nominal
+		} else {
+			entry.basis
+		},
+		waives_unpaid: entry.waives_unpaid && daily,
+	})
+}
+
+/// A rate from a day on. One already on that day is replaced (INT-2.5).
+pub fn set_rate(
+	data: &BudgetData,
+	account: &AccountId,
+	entry: &RateEntry,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	crate::accounts::live_account(data, account)?;
+	let rate = checked(data, account, entry)?;
+	if data.account_rates.get(&rate.key()) == Some(&rate) {
+		return Ok(Vec::new());
+	}
+	let mut rows = vec![put_rate(rate)];
+	rows.extend(confirmed(data, account, today));
+	Ok(rows)
+}
+
+/// Edit Rate: the entry from `from` becomes `entry`, on another day or not.
+pub fn replace_rate(
+	data: &BudgetData,
+	account: &AccountId,
+	from: Option<CivilDate>,
+	entry: &RateEntry,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	let old = data
+		.account_rates
+		.get(&(account.clone(), from))
+		.ok_or_else(|| invalid(words::NO_SUCH_RATE))?;
+	let mut rows = Vec::new();
+	if entry.from != from {
+		rows.push(remove_rate(old));
+	}
+	rows.extend(set_rate(data, account, entry, today)?);
+	Ok(rows)
+}
+
+/// The rate before it covers its days. Without the only one, interest turns
+/// off (INT-2.7).
+pub fn delete_rate(
+	data: &BudgetData,
+	account: &AccountId,
+	from: Option<CivilDate>,
+) -> Result<Vec<Row>, CoreError> {
+	let rate = data
+		.account_rates
+		.get(&(account.clone(), from))
+		.ok_or_else(|| invalid(words::NO_SUCH_RATE))?;
+	let mut rows = vec![remove_rate(rate)];
+	if data.rates_of(account).count() == 1
+		&& let Some(settings) = data.tracked_interest(account)
+	{
+		rows.extend(off(data, settings));
+	}
+	Ok(rows)
+}
+
+fn confirmed(data: &BudgetData, account: &AccountId, today: CivilDate) -> Option<Row> {
+	let settings = data.account_interest.get(account)?;
+	(settings.is_loan() && settings.rate_confirmed_on != Some(today)).then(|| {
+		put_settings(AccountInterest {
+			rate_confirmed_on: Some(today),
+			..settings.clone()
+		})
+	})
+}
+
+/// "Still 7.25%" (INT-2.9).
+pub fn confirm_rate(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	settings_of(data, account)?;
+	Ok(confirmed(data, account, today).into_iter().collect())
+}
+
+/// Whether it is time to ask if a loan's rate is still right. A loan nobody
+/// has checked counts from the day its interest did.
+pub fn check_due(settings: &AccountInterest, today: CivilDate) -> bool {
+	let last = settings.rate_confirmed_on.unwrap_or(settings.accrue_from);
+	settings.rate_check_months.is_some_and(|months| {
+		last.naive()
+			.checked_add_months(Months::new(u32::from(months)))
+			.is_some_and(|due| due <= today.naive())
+	})
+}
+
+/// Pins what the account is, so its balance can't turn it into something else
+/// (INT-1).
+pub(super) fn pinned(
+	data: &BudgetData,
+	account: &AccountId,
+	kind: veritas_domain::AccountKind,
+) -> Option<Row> {
+	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
+	let off_budget = data
+		.accounts
+		.get(account)
+		.is_some_and(|account| account.off_budget);
+	(off_budget && meta.kind.is_none()).then(|| {
+		Row::AccountMeta(AccountMetaRow {
+			account: account.clone(),
+			meta: veritas_domain::AccountMeta {
+				kind: Some(kind),
+				..meta
+			},
+		})
+	})
+}

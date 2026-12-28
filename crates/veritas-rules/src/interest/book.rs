@@ -40,6 +40,13 @@ pub struct Entry {
 	pub reconciled: Option<CivilDate>,
 }
 
+impl Entry {
+	/// Whether it asks something other than how much it is.
+	pub fn asks(&self) -> bool {
+		self.maybe.is_some() || self.reconciled.is_some()
+	}
+}
+
 /// A rate as the person typed it, for some days of a period.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RateStretch {
@@ -205,7 +212,7 @@ impl<'a> InterestBook<'a> {
 			if entry.state == TileState::Held {
 				break;
 			}
-			let books = entry.maybe.is_none() && entry.reconciled.is_none();
+			let books = !entry.asks();
 			found.push((entry, books));
 			if !books {
 				break;
@@ -365,7 +372,7 @@ impl<'a> InterestBook<'a> {
 
 /// Not a transfer, a starting balance, a reconcile's adjustment or a value
 /// update (INT-6.8).
-pub(crate) fn can_be_interest(budget: &BudgetData, row: &Transaction) -> bool {
+pub fn can_be_interest(budget: &BudgetData, row: &Transaction) -> bool {
 	row.transfer.is_none()
 		&& transfer_to(budget, row.payee.as_ref()).is_none()
 		&& !row.starting_balance

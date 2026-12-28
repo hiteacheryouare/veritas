@@ -1,0 +1,254 @@
+use chrono::{Datelike, Weekday};
+use veritas_domain::{
+	AccountId, AccountInterest, AccountKind, BudgetData, CategoryId, CategoryKind, CivilDate,
+	CoreError, InterestKind, PaidEvery, Posting, RateBasis, Row, SavingsCompounding, day_after,
+	interest_day_until,
+};
+
+use super::rates::pinned;
+use super::{
+	RateEntry, hold_waiting, invalid, off, put_period, put_settings, set_rate, without_held, words,
+};
+use crate::accounts::live_account;
+
+/// What the person chooses for a savings account's interest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavingsSettings {
+	pub active: bool,
+	pub posting: Posting,
+	pub paid_every: PaidEvery,
+	pub compounding: SavingsCompounding,
+	/// `None` leaves the day alone, or starts with the last day of the month
+	/// and this month.
+	pub last_arrived: Option<CivilDate>,
+	/// Where it is filed on budget. `None` is [`interest_category`].
+	pub category: Option<CategoryId>,
+	/// The first rate, or one that replaces it.
+	pub rate: Option<(i64, RateBasis)>,
+}
+
+/// INT-11.1: a month's last day or last weekday means the last day of every
+/// month.
+fn interest_day(last_arrived: CivilDate) -> Result<u8, CoreError> {
+	let next_weekday = {
+		let mut next = day_after(last_arrived)?;
+		while matches!(next.naive().weekday(), Weekday::Sat | Weekday::Sun) {
+			next = day_after(next)?;
+		}
+		next
+	};
+	if next_weekday.year_month() != last_arrived.year_month() {
+		return Ok(31);
+	}
+	Ok(u8::try_from(last_arrived.day()).unwrap_or(31))
+}
+
+/// INT-3.2: the income envelope named for interest, or filed as it for tax.
+pub fn interest_category(data: &BudgetData) -> Option<CategoryId> {
+	let income = || {
+		data.categories.values().filter(|category| {
+			!category.tombstone
+				&& !category.hidden
+				&& data.category_kind(&category.id) == CategoryKind::Income
+		})
+	};
+	let taxed = |id: &CategoryId| {
+		data.category_meta
+			.get(id)
+			.and_then(|meta| meta.tax_bucket.as_deref())
+			== Some("interest_income")
+	};
+	income()
+		.find(|category| taxed(&category.id))
+		.or_else(|| income().find(|category| category.name.trim().eq_ignore_ascii_case("interest")))
+		.map(|category| category.id.clone())
+}
+
+fn check_account(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<(), CoreError> {
+	let found = live_account(data, account)?;
+	crate::wallet::refuse_card(data, account, words::CARD)?;
+	if found.closed {
+		return Err(invalid(words::CLOSED));
+	}
+	if crate::valuations::has_valuations(data, account) {
+		return Err(invalid(words::VALUED));
+	}
+	let balance = crate::loans::balance_on(data, account, today)?;
+	let label = data
+		.account_meta
+		.get(account)
+		.and_then(|meta| meta.label.as_deref())
+		.and_then(veritas_domain::AccountLabel::from_code);
+	if label == Some(veritas_domain::AccountLabel::CreditCard) {
+		return Err(invalid(words::CARD));
+	}
+	let owed = label.is_some_and(|label| label.kind() == AccountKind::Liability)
+		|| (found.off_budget && crate::overview::placement(data, account, balance).0);
+	if owed {
+		return Err(invalid(words::NOT_SAVINGS));
+	}
+	Ok(())
+}
+
+fn category(
+	data: &BudgetData,
+	account: &AccountId,
+	chosen: Option<&CategoryId>,
+) -> Result<Option<CategoryId>, CoreError> {
+	if live_account(data, account)?.off_budget {
+		return Ok(None);
+	}
+	chosen
+		.cloned()
+		.or_else(|| interest_category(data))
+		.filter(|id| {
+			let category = data.categories.get(id);
+			category.is_some_and(|category| !category.tombstone)
+				&& data.category_kind(id) == CategoryKind::Income
+		})
+		.map(Some)
+		.ok_or_else(|| invalid(words::INCOME_ENVELOPE))
+}
+
+/// Turns interest on for a savings account, changes how it works, or turns it
+/// off.
+pub fn save_savings(
+	data: &BudgetData,
+	account: &AccountId,
+	wanted: &SavingsSettings,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	let current = data.account_interest.get(account);
+	if !wanted.active {
+		return Ok(current
+			.filter(|settings| settings.active)
+			.map(|settings| off(data, settings))
+			.unwrap_or_default());
+	}
+	check_account(data, account, today)?;
+	if wanted.last_arrived.is_some_and(|date| date > today) {
+		return Err(invalid(words::DATE_AHEAD));
+	}
+	let kind = InterestKind::Savings {
+		posting: wanted.posting,
+		paid_every: wanted.paid_every,
+		compounding: wanted.compounding,
+		category: category(data, account, wanted.category.as_ref())?,
+	};
+	let mut rows = Vec::new();
+	if let Some((rate_e8, basis)) = wanted.rate {
+		let from = data.rates_of(account).next().and_then(|rate| rate.from);
+		let entry = RateEntry {
+			from,
+			rate_e8,
+			basis,
+			waives_unpaid: false,
+		};
+		rows.extend(set_rate(data, account, &entry, today)?);
+	} else if data.rates_of(account).next().is_none() {
+		return Err(invalid(words::RATE_FIRST));
+	}
+	rows.extend(pinned(data, account, AccountKind::Asset));
+	match current.filter(|settings| settings.active && !settings.is_loan()) {
+		Some(settings) => rows.extend(changed(data, settings, kind, wanted.last_arrived, today)?),
+		None => rows.extend(started(data, account, kind, wanted.last_arrived, today)?),
+	}
+	Ok(rows)
+}
+
+/// Nothing before `accrue_from` is ever booked, so turning it on again leaves
+/// the gap alone (INT-6.10).
+fn started(
+	data: &BudgetData,
+	account: &AccountId,
+	kind: InterestKind,
+	last_arrived: Option<CivilDate>,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	let (interest_day, from) = match last_arrived {
+		Some(date) => (interest_day(date)?, day_after(date)?),
+		None => {
+			let day = data
+				.account_interest
+				.get(account)
+				.filter(|settings| !settings.is_loan())
+				.map_or(31, |settings| settings.interest_day);
+			let before = veritas_domain::day_before(today)?;
+			(day, day_after(interest_day_until(before, day)?)?)
+		}
+	};
+	let mut rows: Vec<Row> = without_held(data, account);
+	rows.push(put_settings(AccountInterest {
+		account: account.clone(),
+		active: true,
+		kind,
+		interest_day,
+		accrue_from: from,
+		periods_from: from,
+		unpaid_at_start: None,
+		unpaid_asked_on: None,
+		rate_check_months: None,
+		rate_confirmed_on: None,
+		remind_on: None,
+		known_balance: None,
+		earlier_balance: None,
+	}));
+	Ok(rows)
+}
+
+fn changed(
+	data: &BudgetData,
+	settings: &AccountInterest,
+	kind: InterestKind,
+	last_arrived: Option<CivilDate>,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	let account = &settings.account;
+	let parts = |kind: &InterestKind| match kind {
+		InterestKind::Savings {
+			posting,
+			paid_every,
+			..
+		} => (*posting, *paid_every),
+		InterestKind::Loan { .. } => (Posting::Auto, PaidEvery::Month),
+	};
+	let ((asked, every), (posting, paid_every)) = (parts(&settings.kind), parts(&kind));
+	let mut after = AccountInterest {
+		kind,
+		..settings.clone()
+	};
+	let answered = data.periods_of(account).next().is_some();
+	let last_arrived = last_arrived
+		.filter(|date| day_after(*date).is_ok_and(|from| from != settings.periods_from));
+	if let Some(date) = last_arrived {
+		after.interest_day = interest_day(date)?;
+		if !answered {
+			after.accrue_from = day_after(date)?;
+			after.periods_from = after.accrue_from;
+		}
+	}
+	let retiled = answered && last_arrived.is_some() || paid_every != every;
+	let mut rows = Vec::new();
+	if retiled || (asked == Posting::Ask && posting == Posting::Auto) {
+		let held = hold_waiting(data, account, today)?;
+		if retiled {
+			let last = held
+				.iter()
+				.chain(data.periods_of(account))
+				.map(|period| period.end)
+				.max();
+			if let Some(last) = last {
+				after.periods_from = day_after(last)?;
+			}
+		}
+		rows.extend(held.into_iter().map(put_period));
+	}
+	if after != *settings {
+		rows.push(put_settings(after));
+	}
+	Ok(rows)
+}

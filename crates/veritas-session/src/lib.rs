@@ -21,6 +21,7 @@ mod fsio;
 pub mod goals;
 pub mod identity;
 pub mod import;
+pub mod interest;
 pub mod kinds;
 mod linked_rows;
 pub mod loans;

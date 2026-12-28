@@ -1,0 +1,109 @@
+//! docs/finance/interest.md: rates, turning interest on for a savings account
+//! or a loan, and what happens to each period's interest.
+
+mod daily;
+mod entries;
+mod followed;
+mod rates;
+mod savings;
+pub mod words;
+
+use veritas_domain::{
+	AccountId, AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, BudgetData,
+	CivilDate, CoreError, InterestPeriod, InterestPeriodRow, InterestSpan, InterestSpanRow,
+	PeriodStatus, Row,
+};
+use veritas_rules::{InterestBook, LinkedRows};
+
+pub use daily::{Daily, daily};
+pub use entries::{
+	Answered, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
+};
+pub(crate) use followed::add_followed;
+pub use rates::{RateEntry, check_due, confirm_rate, delete_rate, replace_rate, set_rate};
+pub use savings::{SavingsSettings, interest_category, save_savings};
+
+fn invalid(text: impl Into<String>) -> CoreError {
+	CoreError::Invalid(text.into())
+}
+
+fn put_settings(settings: AccountInterest) -> Row {
+	Row::AccountInterest(AccountInterestRow::from(settings))
+}
+
+fn put_rate(rate: AccountRate) -> Row {
+	Row::AccountRate(AccountRateRow::from(rate))
+}
+
+fn remove_rate(rate: &AccountRate) -> Row {
+	Row::AccountRate(AccountRateRow {
+		account: rate.account.clone(),
+		from: rate.from,
+		value: None,
+	})
+}
+
+fn put_period(period: InterestPeriod) -> Row {
+	Row::InterestPeriod(InterestPeriodRow::from(period))
+}
+
+fn remove_period(period: &InterestPeriod) -> Row {
+	Row::InterestPeriod(InterestPeriodRow {
+		account: period.account.clone(),
+		end: period.end,
+		value: None,
+	})
+}
+
+#[expect(dead_code, reason = "loans use it next")]
+fn put_span(span: InterestSpan) -> Row {
+	Row::InterestSpan(InterestSpanRow::from(span))
+}
+
+fn settings_of<'a>(
+	data: &'a BudgetData,
+	account: &AccountId,
+) -> Result<&'a AccountInterest, CoreError> {
+	data.tracked_interest(account)
+		.ok_or_else(|| invalid(words::NOT_TRACKED))
+}
+
+/// The records of periods still waiting, which end with the tracking.
+fn without_held(data: &BudgetData, account: &AccountId) -> Vec<Row> {
+	data.periods_of(account)
+		.filter(|period| period.status == PeriodStatus::Held)
+		.map(remove_period)
+		.collect()
+}
+
+/// Turns interest off. Rates, settings and every booked row stay (INT-6.10).
+fn off(data: &BudgetData, settings: &AccountInterest) -> Vec<Row> {
+	let mut rows = vec![put_settings(AccountInterest {
+		active: false,
+		..settings.clone()
+	})];
+	rows.extend(without_held(data, &settings.account));
+	rows
+}
+
+/// A record for each period that ended and nobody answered, so a change of
+/// settings leaves its days as they are (INT-5.7, INT-6.4).
+fn hold_waiting(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<Vec<InterestPeriod>, CoreError> {
+	let linked = LinkedRows::new(data);
+	let book = InterestBook::new(&linked, today)?;
+	let waiting = book.waiting(account)?.into_iter();
+	Ok(waiting
+		.map(|entry| InterestPeriod {
+			account: entry.account,
+			start: entry.start,
+			end: entry.end,
+			status: PeriodStatus::Held,
+			transaction: None,
+			computed: None,
+		})
+		.collect())
+}

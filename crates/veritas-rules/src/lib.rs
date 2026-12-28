@@ -44,6 +44,10 @@ pub use condition::{
 };
 pub use existing::{RuleActions, matching};
 pub use in_actual::{InActual, read_differently};
+pub use interest::{
+	Entry, InterestBook, Likeness, Line, RateStretch, Revised, Tile, TileState, Unpaid,
+	can_be_interest, in_window, is_adjustment,
+};
 pub use jsregex::{JsPattern, Unreadable};
 pub use ledger::{
 	DueDate, Ledger, Payment, Rest, Share, Terms, due_dates, reopened, stale_amounts, usual_terms,

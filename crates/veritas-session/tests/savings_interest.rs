@@ -1,0 +1,577 @@
+//! docs/finance/interest.md INT-3, INT-5 and INT-6: a savings account's
+//! interest from its setup to the row in the register.
+
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+#[path = "support/book.rs"]
+#[allow(dead_code, reason = "each test file uses its own part of the harness")]
+mod book;
+mod support;
+
+use book::{Book, cents, day};
+use veritas_domain::{
+	Account, AccountId, BudgetData, CategoryId, CoreError, InterestKind, Money, PaidEvery,
+	PeriodStatus, Posting, RateBasis, Row, SavingsCompounding, SplitRole, Transaction,
+	TransactionId,
+};
+use veritas_rules::{Entry, InterestBook, LinkedRows, TileState};
+use veritas_session::interest::{self, RateEntry, SavingsSettings};
+use veritas_session::transactions;
+
+fn savings() -> AccountId {
+	AccountId::new("savings")
+}
+
+fn row(id: &str, account: &str, date: &str, amount: i64) -> Transaction {
+	Transaction {
+		id: TransactionId::new(id),
+		account: AccountId::new(account),
+		date: day(date),
+		amount: cents(amount),
+		payee: None,
+		category: None,
+		notes: None,
+		cleared: true,
+		reconciled: false,
+		split: SplitRole::None,
+		transfer: None,
+		schedule: None,
+		starting_balance: false,
+		sort_order: 0.0,
+		imported_payee: None,
+		tombstone: false,
+		split_error: None,
+	}
+}
+
+fn put(data: &mut BudgetData, row: Transaction) {
+	data.transactions.insert(row.id.clone(), row);
+}
+
+fn settings(posting: Posting) -> SavingsSettings {
+	SavingsSettings {
+		active: true,
+		posting,
+		paid_every: PaidEvery::Month,
+		compounding: SavingsCompounding::Daily,
+		last_arrived: Some(day("2026-12-31")),
+		category: Some(CategoryId::new("pay")),
+		rate: Some((4_400_000, RateBasis::Apy)),
+	}
+}
+
+/// 1000000 in a savings account at 4.40% APY, tracked from January 1.
+fn bank(posting: Posting) -> Book {
+	let mut book = Book::with("2027-01-01", |data| {
+		put(data, row("start", "savings", "2026-01-01", 1_000_000));
+	});
+	save(&mut book, &settings(posting)).unwrap();
+	book
+}
+
+fn save(book: &mut Book, settings: &SavingsSettings) -> Result<(), CoreError> {
+	book.act(|data, today, _| interest::save_savings(data, &savings(), settings, today))
+}
+
+fn entries(book: &Book) -> Vec<Entry> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	interest.entries(&savings()).unwrap()
+}
+
+fn waiting(book: &Book) -> Vec<(String, i64)> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let waiting = interest.waiting(&savings()).unwrap();
+	waiting
+		.iter()
+		.map(|entry| (entry.end.to_string(), entry.amount.minor()))
+		.collect()
+}
+
+fn add(book: &mut Book, end: &str) -> Result<(), CoreError> {
+	book.act(|data, today, clock| {
+		interest::add(data, &savings(), day(end), today, clock).map(|answer| answer.rows)
+	})
+}
+
+fn skip(book: &mut Book, end: &str) {
+	book.act(|data, today, _| interest::skip(data, &savings(), day(end), today))
+		.unwrap();
+}
+
+/// The daily run, as the session writes it.
+fn run(book: &mut Book, today: &str) -> usize {
+	book.today = day(today);
+	let daily = interest::daily(book.data(), book.today, 1.0).unwrap();
+	book.found(|_| daily.held.clone());
+	if daily.added > 0 {
+		book.act(|_, _, _| Ok(daily.booked.clone())).unwrap();
+	}
+	daily.added
+}
+
+fn interest_rows(book: &Book) -> Vec<(String, i64)> {
+	let mut rows: Vec<_> = book
+		.data()
+		.interest_periods
+		.values()
+		.filter_map(|period| book.data().interest_row(period))
+		.map(|row| (row.date.to_string(), row.amount.minor()))
+		.collect();
+	rows.sort();
+	rows
+}
+
+fn estimates(book: &Book) -> usize {
+	book.data().estimated_interest().len()
+}
+
+fn set_rate(book: &mut Book, from: &str, rate_e8: i64) {
+	let entry = RateEntry {
+		from: Some(day(from)),
+		rate_e8,
+		basis: RateBasis::Apy,
+		waives_unpaid: false,
+	};
+	book.act(|data, today, _| interest::set_rate(data, &savings(), &entry, today))
+		.unwrap();
+}
+
+fn january(book: &Book) -> TransactionId {
+	let period = &book.data().interest_periods[&(savings(), day("2027-01-31"))];
+	period.transaction.clone().unwrap()
+}
+
+#[test]
+fn a_month_waits_until_it_is_answered() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-01-31");
+	assert_eq!(waiting(&book), []);
+	book.today = day("2027-02-01");
+	assert_eq!(waiting(&book), [("2027-01-31".to_owned(), 3_664)]);
+	assert_eq!(run(&mut book, "2027-02-01"), 0, "it asks");
+	add(&mut book, "2027-01-31").unwrap();
+	assert_eq!(waiting(&book), []);
+	let row = book.row(&january(&book));
+	assert_eq!((row.amount, row.date), (cents(3_664), day("2027-01-31")));
+	assert_eq!(row.category, Some(CategoryId::new("pay")));
+	assert!(!row.cleared);
+	assert_eq!(estimates(&book), 1);
+	book.today = day("2027-03-01");
+	assert_eq!(waiting(&book), [("2027-02-28".to_owned(), 3_321)]);
+	book.undo();
+	assert_eq!(
+		waiting(&book).len(),
+		2,
+		"the row and its record go together"
+	);
+}
+
+#[test]
+fn a_skipped_month_never_comes_back() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-03-01");
+	assert!(add(&mut book, "2027-02-28").is_err(), "the oldest is first");
+	skip(&mut book, "2027-01-31");
+	assert_eq!(waiting(&book), [("2027-02-28".to_owned(), 3_309)]);
+}
+
+#[test]
+fn twelve_months_at_once_are_one_step() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2028-01-01");
+	let expected = waiting(&book);
+	assert_eq!(expected.len(), 12);
+	book.act(|data, today, clock| {
+		let all = interest::add_all(data, None, today, clock)?;
+		assert_eq!(all.added, 12);
+		Ok(all.rows)
+	})
+	.unwrap();
+	assert_eq!(interest_rows(&book), expected);
+	let payees = book.data().payees.values();
+	assert_eq!(payees.filter(|payee| payee.name == "Interest").count(), 1);
+	book.undo();
+	assert_eq!(waiting(&book), expected);
+
+	let mut automatic = bank(Posting::Auto);
+	assert_eq!(run(&mut automatic, "2028-01-01"), 12);
+	assert_eq!(interest_rows(&automatic), expected);
+	assert_eq!(run(&mut automatic, "2028-01-01"), 0, "run twice");
+	automatic.undo();
+	assert_eq!(waiting(&automatic), expected);
+	assert_eq!(run(&mut automatic, "2028-01-01"), 0, "undone, so it waits");
+}
+
+/// INT-14.18.
+#[test]
+fn a_month_waiting_when_it_turns_automatic_holds_the_later_ones() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-02-01");
+	save(&mut book, &settings(Posting::Auto)).unwrap();
+	assert_eq!(run(&mut book, "2027-03-01"), 0);
+	assert_eq!(waiting(&book).len(), 2);
+	add(&mut book, "2027-01-31").unwrap();
+	assert_eq!(run(&mut book, "2027-03-01"), 1);
+	assert_eq!(
+		interest_rows(&book),
+		[
+			("2027-01-31".to_owned(), 3_664),
+			("2027-02-28".to_owned(), 3_321)
+		]
+	);
+}
+
+#[test]
+fn a_month_that_comes_to_nothing_is_noticed_after_a_later_deposit() {
+	let mut book = bank(Posting::Auto);
+	let start = TransactionId::new("start");
+	book.set_amount(&start, 0);
+	assert_eq!(run(&mut book, "2027-02-01"), 0);
+	assert!(book.data().interest_periods.is_empty());
+	book.set_amount(&start, 1_000_000);
+	assert_eq!(run(&mut book, "2027-02-02"), 1);
+}
+
+/// INT-3.6 and INT-14.22a.
+#[test]
+fn a_figure_the_person_enters_is_theirs() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-02-02");
+	let own = |book: &mut Book, date: &str, amount: i64| {
+		book.act(|data, today, clock| {
+			let end = day("2027-01-31");
+			let amount = Money::from_minor(amount);
+			interest::add_own(data, &savings(), end, day(date), amount, today, clock)
+				.map(|answer| answer.rows)
+		})
+	};
+	assert!(own(&mut book, "2027-02-01", 0).is_err());
+	assert!(own(&mut book, "2026-12-31", 3_671).is_err());
+	assert!(own(&mut book, "2027-02-03", 3_671).is_err());
+	own(&mut book, "2027-02-01", 3_671).unwrap();
+	assert_eq!(estimates(&book), 0);
+	book.today = day("2027-03-01");
+	assert_eq!(waiting(&book), [("2027-02-28".to_owned(), 3_321)]);
+	set_rate(&mut book, "2027-01-16", 4_000_000);
+	assert_eq!(revised(&book), []);
+}
+
+fn revised(book: &Book) -> Vec<(i64, i64)> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let revised = interest.revised(&savings()).unwrap().into_iter();
+	revised
+		.map(|one| (one.recorded.minor(), one.now.minor()))
+		.collect()
+}
+
+#[test]
+fn an_edited_row_loses_its_tag_and_a_deleted_one_is_skipped() {
+	let mut book = bank(Posting::Auto);
+	run(&mut book, "2027-02-01");
+	let id = january(&book);
+	book.set_amount(&id, 3_671);
+	assert_eq!(estimates(&book), 0);
+	book.set_amount(&id, 3_664);
+	assert_eq!(
+		estimates(&book),
+		0,
+		"changing it back doesn't bring it back"
+	);
+	book.undo();
+	book.undo();
+	assert_eq!(estimates(&book), 1, "undo does");
+
+	book.act(|data, _, clock| {
+		let mut draft = transactions::draft_of(data, &id)?;
+		draft.date = day("2027-02-01");
+		transactions::edit(data, &id, &draft, None, clock)
+	})
+	.unwrap();
+	assert_eq!(estimates(&book), 0);
+	assert_eq!(january(&book), id, "a moved row is still January's");
+
+	book.delete(&id);
+	let period = &book.data().interest_periods[&(savings(), day("2027-01-31"))];
+	assert_eq!(period.status, PeriodStatus::Rejected);
+	assert_eq!(run(&mut book, "2027-02-02"), 0);
+	book.undo();
+	assert_eq!(january(&book), id);
+}
+
+/// INT-6.6.
+#[test]
+fn a_later_change_offers_what_the_month_comes_to_now() {
+	let mut book = bank(Posting::Auto);
+	run(&mut book, "2027-02-01");
+	assert_eq!(revised(&book), []);
+	set_rate(&mut book, "2027-01-16", 4_000_000);
+	assert_eq!(revised(&book), [(3_664, 3_495)]);
+	let end = day("2027-01-31");
+	book.act(|data, today, _| interest::use_new(data, &savings(), end, today))
+		.unwrap();
+	assert_eq!(interest_rows(&book), [("2027-01-31".to_owned(), 3_495)]);
+	assert_eq!(estimates(&book), 1);
+	book.undo();
+	book.act(|data, today, _| interest::keep(data, &savings(), end, today))
+		.unwrap();
+	assert_eq!(estimates(&book), 0);
+	book.act(|_, _, _| {
+		Ok(vec![Row::Transaction(row(
+			"late",
+			"savings",
+			"2027-01-10",
+			90_000,
+		))])
+	})
+	.unwrap();
+	assert_eq!(revised(&book), [], "a kept figure asks nothing");
+}
+
+/// INT-6.5.
+#[test]
+fn a_month_the_account_was_reconciled_past_asks() {
+	let mut book = bank(Posting::Auto);
+	let at = 1_801_785_600_000_i64;
+	book.found(|data| {
+		vec![Row::Account(Account {
+			last_reconciled: Some(at.to_string()),
+			..data.accounts[&savings()].clone()
+		})]
+	});
+	assert_eq!(run(&mut book, "2027-02-06"), 0);
+	let first = entries(&book).remove(0);
+	assert_eq!(first.state, TileState::Held);
+	assert_eq!(first.reconciled, Some(day("2027-02-05")));
+	let all = interest::add_all(book.data(), None, book.today, 1.0).unwrap();
+	assert_eq!(all.added, 0, "Add All never answers it");
+	add(&mut book, "2027-01-31").unwrap();
+	assert_eq!(waiting(&book), []);
+}
+
+/// INT-6.8 and INT-14.19.
+#[test]
+fn a_row_that_looks_like_the_interest_is_asked_about() {
+	let found = |changed: fn(&mut Transaction)| {
+		let mut book = bank(Posting::Auto);
+		let mut like = row("like", "savings", "2027-02-02", 3_600);
+		changed(&mut like);
+		book.found(|_| vec![Row::Transaction(like.clone())]);
+		let added = run(&mut book, "2027-02-03");
+		(book, added)
+	};
+	let asks: [(&str, fn(&mut Transaction)); 4] = [
+		("a close amount", |_| {}),
+		("its category", |row| {
+			row.amount = cents(9_000);
+			row.category = Some(CategoryId::new("pay"));
+		}),
+		("its words", |row| {
+			row.amount = cents(9_000);
+			row.imported_payee = Some("INTEREST PAID".to_owned());
+		}),
+		("the last day of its window", |row| {
+			row.date = day("2027-02-07");
+		}),
+	];
+	for (name, changed) in asks {
+		let (book, added) = found(changed);
+		assert_eq!(added, 0, "{name}");
+		assert!(entries(&book)[0].maybe.is_some(), "{name}");
+	}
+	let books: [(&str, fn(&mut Transaction)); 6] = [
+		("an amount that is far off", |row| row.amount = cents(9_000)),
+		("money out", |row| row.amount = cents(-3_664)),
+		("a transfer", |row| {
+			row.payee = Some(veritas_domain::PayeeId::new("to-checking"));
+		}),
+		("a starting balance", |row| row.starting_balance = true),
+		("a reconcile's adjustment", |row| {
+			row.notes = Some("Reconciliation balance adjustment".to_owned());
+		}),
+		("too long after", |row| row.date = day("2027-02-08")),
+	];
+	for (name, changed) in books {
+		let (_, added) = found(changed);
+		assert_eq!(added, 1, "{name}");
+	}
+
+	let (mut book, _) = found(|_| {});
+	let like = TransactionId::new("like");
+	book.act(|data, today, _| interest::confirm(data, &savings(), day("2027-01-31"), &like, today))
+		.unwrap();
+	assert_eq!(january(&book), like);
+	assert_eq!(book.row(&like).category, Some(CategoryId::new("pay")));
+	assert_eq!(estimates(&book), 0);
+}
+
+/// INT-5.7: a January still waiting keeps its days.
+#[test]
+fn a_changed_interest_day_leaves_what_waits_and_undoes_in_one_step() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-02-10");
+	let before = book.data().account_interest.clone();
+	let moved = SavingsSettings {
+		last_arrived: Some(day("2027-01-15")),
+		rate: None,
+		..settings(Posting::Ask)
+	};
+	save(&mut book, &moved).unwrap();
+	let days = |book: &Book| -> Vec<(String, String)> {
+		entries(book)
+			.iter()
+			.map(|entry| (entry.start.to_string(), entry.end.to_string()))
+			.collect()
+	};
+	book.today = day("2027-03-16");
+	let spans = [("2027-01-01", "2027-01-15"), ("2027-01-16", "2027-02-15")];
+	assert_ne!(
+		days(&book)[0],
+		(spans[0].0.to_owned(), spans[0].1.to_owned())
+	);
+	book.undo();
+	assert_eq!(book.data().account_interest, before);
+
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-02-10");
+	skip(&mut book, "2027-01-31");
+	save(&mut book, &moved).unwrap();
+	book.today = day("2027-03-16");
+	assert_eq!(
+		days(&book)[1..],
+		[("2027-02-01", "2027-02-15"), ("2027-02-16", "2027-03-15")]
+			.map(|(start, end)| (start.to_owned(), end.to_owned()))
+	);
+}
+
+#[test]
+fn off_keeps_every_row_and_on_again_leaves_the_gap() {
+	let mut book = bank(Posting::Auto);
+	run(&mut book, "2027-02-01");
+	let off = SavingsSettings {
+		active: false,
+		..settings(Posting::Auto)
+	};
+	save(&mut book, &off).unwrap();
+	assert_eq!(run(&mut book, "2027-05-01"), 0);
+	assert_eq!(interest_rows(&book).len(), 1);
+	book.today = day("2027-05-10");
+	let again = SavingsSettings {
+		last_arrived: None,
+		rate: None,
+		..settings(Posting::Auto)
+	};
+	save(&mut book, &again).unwrap();
+	assert_eq!(run(&mut book, "2027-06-01"), 1);
+	assert_eq!(interest_rows(&book).last().unwrap().0, "2027-05-31");
+}
+
+#[test]
+fn the_only_rate_deleted_turns_it_off() {
+	let mut book = bank(Posting::Ask);
+	set_rate(&mut book, "2027-02-01", 5_000_000);
+	let delete = |book: &mut Book, from| {
+		book.act(move |data, _, _| interest::delete_rate(data, &savings(), from))
+			.unwrap();
+	};
+	delete(&mut book, None);
+	assert!(book.data().tracked_interest(&savings()).is_some());
+	delete(&mut book, Some(day("2027-02-01")));
+	assert!(book.data().tracked_interest(&savings()).is_none());
+	assert_eq!(book.data().account_rates.len(), 0);
+	book.undo();
+	assert!(book.data().tracked_interest(&savings()).is_some());
+}
+
+#[test]
+fn what_setup_works_out_from_the_day_interest_last_arrived() {
+	for (arrived, today, interest_day, from) in [
+		(Some("2027-01-15"), "2027-02-10", 15, "2027-01-16"),
+		(Some("2027-01-31"), "2027-02-10", 31, "2027-02-01"),
+		(Some("2027-01-29"), "2027-02-10", 31, "2027-01-30"),
+		(Some("2027-02-28"), "2027-03-10", 31, "2027-03-01"),
+		(None, "2027-02-10", 31, "2027-02-01"),
+		(None, "2027-02-01", 31, "2027-02-01"),
+	] {
+		let mut book = Book::with(today, |data| {
+			put(data, row("start", "savings", "2026-01-01", 1_000_000));
+		});
+		let wanted = SavingsSettings {
+			last_arrived: arrived.map(day),
+			..settings(Posting::Ask)
+		};
+		save(&mut book, &wanted).unwrap();
+		let found = &book.data().account_interest[&savings()];
+		assert_eq!(found.interest_day, interest_day, "{arrived:?}");
+		assert_eq!(found.accrue_from, day(from), "{arrived:?}");
+	}
+}
+
+#[test]
+fn setup_refuses_what_cant_earn_interest() {
+	let mut book = bank(Posting::Ask);
+	let mut spending = settings(Posting::Ask);
+	spending.category = Some(CategoryId::new("bills"));
+	assert!(save(&mut book, &spending).is_err());
+	let loan = AccountId::new("loan");
+	book.found(|_| vec![Row::Transaction(row("lent", "loan", "2026-01-01", -500))]);
+	let refused = book
+		.act(|data, today, _| interest::save_savings(data, &loan, &settings(Posting::Ask), today));
+	assert!(refused.is_err());
+	let ahead = SavingsSettings {
+		last_arrived: Some(day("2027-01-02")),
+		..settings(Posting::Ask)
+	};
+	assert!(save(&mut book, &ahead).is_err());
+	assert!(matches!(
+		book.data().account_interest[&savings()].kind,
+		InterestKind::Savings { .. }
+	));
+}
+
+#[test]
+fn a_row_typed_by_hand_can_be_marked() {
+	let mut book = bank(Posting::Ask);
+	book.found(|_| {
+		vec![
+			Row::Transaction(row("old", "savings", "2026-11-30", 3_500)),
+			Row::Transaction(row("january", "savings", "2027-02-01", 3_671)),
+			Row::Transaction(row("odd", "savings", "2027-02-15", 3_671)),
+		]
+	});
+	book.today = day("2027-02-20");
+	let mark = |book: &mut Book, id: &str| {
+		let id = TransactionId::new(id);
+		book.act(|data, today, _| interest::mark(data, &id, today))
+	};
+	mark(&mut book, "old").unwrap();
+	mark(&mut book, "january").unwrap();
+	assert_eq!(waiting(&book), []);
+	assert!(mark(&mut book, "january").is_err(), "it already is");
+	assert!(mark(&mut book, "odd").is_err());
+	let old = &book.data().interest_periods[&(savings(), day("2026-11-30"))];
+	assert_eq!(old.start, day("2026-11-01"));
+}
+
+#[test]
+fn the_banks_last_interest_has_a_record_too() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-02-10");
+	let last = |book: &mut Book| {
+		book.act(|data, today, clock| {
+			interest::final_interest(data, &savings(), cents(1_200), today, clock)
+		})
+	};
+	assert!(last(&mut book).is_err(), "January is answered first");
+	add(&mut book, "2027-01-31").unwrap();
+	last(&mut book).unwrap();
+	let end = &book.data().interest_periods[&(savings(), day("2027-02-10"))];
+	assert_eq!(end.start, day("2027-02-01"));
+}

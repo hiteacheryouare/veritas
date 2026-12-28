@@ -21,7 +21,8 @@ use crate::backup::{
 	Volumes, clean_name,
 };
 use crate::bus::{
-	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
+	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,
+	Undo,
 };
 use crate::cancel::CancelToken;
 use crate::classification::{ClassificationCache, ClassificationWhenAsked};
@@ -820,6 +821,35 @@ impl<B: Backend> Session<B> {
 		Ok(changed)
 	}
 
+	/// The daily interest run (INT-6.1), after the bills. Its periods are
+	/// written as waiting first, outside undo, so undoing what it added leaves
+	/// them waiting (INT-6.9). Gives how many it added, as one undo step.
+	pub fn run_interest(&mut self, today: CivilDate) -> Result<(ChangeSet, usize), CoreError> {
+		self.poll();
+		if self.read_only().is_some() {
+			return Ok((ChangeSet::default(), 0));
+		}
+		let now_ms = self.now().timestamp_millis() as f64;
+		let run = crate::interest::daily(self.data()?, today, now_ms)?;
+		if run.held.is_empty() {
+			return Ok((ChangeSet::default(), 0));
+		}
+		let held = run.held;
+		let mut changed = self.perform_as(
+			&move |_: &BudgetData| Ok(held.clone()),
+			Undo::Outside,
+			Vec::new(),
+		)?;
+		if run.added > 0 {
+			let added = self.perform(&PlannedRows {
+				name: UndoName::AddInterest,
+				rows: run.booked,
+			})?;
+			changed.entities.extend(added.entities);
+		}
+		Ok((changed, run.added))
+	}
+
 	/// Best effort: the commit already stands, and a missed write only means
 	/// a service run that finds nothing new to post (`app.ts:318-333`).
 	fn write_schedule_run(&self, day: Option<CivilDate>) {
@@ -1590,6 +1620,7 @@ fn planned<C: Command + ?Sized>(
 		Origin::Schedule
 	};
 	crate::bills::add_followed(data, &mut rows, Some(today))?;
+	crate::interest::add_followed(data, &mut rows);
 	let (effects, worked_on) =
 		wallet::add_card_effects(data, || sheets.get(data, today), &mut rows, origin, today)?;
 	Ok(Planned {
