@@ -171,6 +171,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func startWatchingFolder() async
 	/// Saves the file again after a save that failed.
 	func retrySave() async
+	/// The window has `notice` on screen.
+	func noticeShown(_ notice: DocumentNotice) async
 	/// Takes the file out of the Trash, back to where it was, and saves it there.
 	func putBackDocument() async throws
 
@@ -679,6 +681,7 @@ public extension BudgetSession {
 	func packetsAndPins() async throws -> PacketsAndPins { PacketsAndPins() }
 
 	func retrySave() async {}
+	func noticeShown(_ notice: DocumentNotice) async {}
 	func putBackDocument() async throws {}
 
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}

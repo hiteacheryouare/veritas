@@ -115,9 +115,10 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// The file name without `.veritas`, which is the budget's name.
 	public var name: String { DocumentNames.name(of: documentURL) }
 
-	/// Whether the file whose lineage this is has carried `generation`.
+	/// Whether the file whose lineage this is has carried `generation`. A lineage only reaches so far back,
+	/// so the file that was gone is remembered by itself.
 	public func hasSeen(_ generation: String) -> Bool {
-		lineage.contains(generation) || backups?.contains { $0.generation == generation } == true
+		lineage.contains(generation) || writtenAgain?.generation == generation || backups?.contains { $0.generation == generation } == true
 	}
 
 	public func wasSetAside(_ generation: String) -> Bool {

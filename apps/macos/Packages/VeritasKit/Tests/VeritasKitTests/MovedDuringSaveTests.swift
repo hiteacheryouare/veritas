@@ -237,7 +237,7 @@ struct MovedDuringSaveTests {
 			try FileManager.default.copyItem(at: old, to: otherDrive)
 			try FileManager.default.removeItem(at: old)
 		}
-		let notice = DocumentNotice.writtenAgain(name: "Household", folder: "Documents")
+		let notice = DocumentNotice.writtenAgain(name: "Household", folder: "Documents", generation: try generation(of: old))
 
 		if when == .whileOpen {
 			guard case .saved = try await save(session) else {
@@ -262,6 +262,144 @@ struct MovedDuringSaveTests {
 		let moved = await openWindow(on: otherDrive)
 		#expect(moved.phase == .empty)
 		#expect(moved.pendingCopy?.message == DocumentWords.earlierFilePrompt("Household", folder: "Documents"), "it says where the latest changes are")
+	}
+
+	@Test func anotherMacsSaveBeforeTheNextOpenDoesntHideIt() async throws {
+		defer { cleanUp() }
+		let otherDrive = elsewhere.appending(path: "Household.veritas")
+		let lost = try await closeAsTheFileGoes(to: otherDrive)
+		let elsewhereOnTheNetwork = scratch.appending(path: "Household.veritas")
+		try FileManager.default.moveItem(at: old, to: elsewhereOnTheNetwork)
+		let otherMac = CoreBudgetLibrary(workingCopies: scratch.appending(path: "OtherMac", directoryHint: .isDirectory), device: "Another Mac", clock: clock.save)
+		let theirs = try await otherMac.open(document: elsewhereOnTheNetwork)
+		try await add("From the other Mac", to: theirs)
+		await theirs.close()
+		try FileManager.default.moveItem(at: elsewhereOnTheNetwork, to: old)
+
+		let model = await openWindow(on: old)
+		#expect(model.overview?.documentNotice == .writtenAgain(name: "Household", folder: "Documents", generation: lost))
+		await model.closeBudget()
+		let moved = await openWindow(on: otherDrive)
+		#expect(moved.pendingCopy?.message == DocumentWords.earlierFilePrompt("Household", folder: "Documents"))
+	}
+
+	@Test func aSecondTimeIsNewsAgain() async throws {
+		defer { cleanUp() }
+		await (try await library.createBudget(Self.household, saveAs: old)).close()
+		let model = await openWindow(on: old)
+		let session = try #require(model.session)
+		var said: [DocumentNotice] = []
+		for name in ["Rainy day", "Holiday"] {
+			try await add(name, to: session)
+			try FileManager.default.removeItem(at: old)
+			_ = try await save(session)
+			await model.refresh()
+			said.append(try #require(model.overview?.documentNotice))
+		}
+		#expect(said[0] != said[1] && said[0].message == said[1].message)
+		await model.closeBudget()
+	}
+
+	@Test func theLostFileIsKnownHoweverManySavesCameAfterIt() async throws {
+		defer { cleanUp() }
+		let otherDrive = elsewhere.appending(path: "Household.veritas")
+		_ = try await closeAsTheFileGoes(to: otherDrive)
+		let session = try await library.open(document: old)
+		for count in 1...65 {
+			try await add("Account \(count)", to: session)
+			guard case .saved = try await save(session) else {
+				Issue.record("save \(count) lands")
+				return
+			}
+		}
+		await session.close()
+
+		let moved = await openWindow(on: otherDrive)
+		#expect(moved.pendingCopy?.message == DocumentWords.earlierFilePrompt("Household", folder: "Documents"))
+		#expect(library.workingCopies.all().allSatisfy { $0.stopped == nil }, "and it isn't a conflict")
+	}
+
+	@Test func keepingThisMacsOverAnotherCopyStillSaysTheFileWasGone() async throws {
+		defer { cleanUp() }
+		let session = try #require(try await library.createBudget(Self.household, saveAs: old) as? CoreBudgetSession)
+		let lost = try generation(of: old)
+		let saver = try #require(session.document?.saver)
+		await saver.keep(.diverged(copy: elsewhere.appending(path: "Household 2.veritas").path(percentEncoded: false)))
+		try FileManager.default.removeItem(at: old)
+
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+
+		#expect(await saver.notice == .writtenAgain(name: "Household", folder: "Documents", generation: lost))
+		await session.close()
+	}
+
+	@Test func onlyAWindowThatShowsItCountsAsTold() async throws {
+		defer { cleanUp() }
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		try FileManager.default.removeItem(at: old)
+		_ = try await save(session)
+		#expect(try await session.overview().documentNotice != nil)
+		await session.close()
+
+		let next = await openWindow(on: old)
+		#expect(next.overview?.documentNotice != nil)
+		await next.closeBudget()
+	}
+
+	@Test func aCrashRightAfterTheFileIsWrittenStillLeavesItToSay() async throws {
+		defer { cleanUp() }
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		let lost = try generation(of: old)
+		try await add("Rainy day", to: session)
+		try FileManager.default.removeItem(at: old)
+		onceDuringTheSave(.afterTheSwap) { throw DocumentError.io("cut short") }
+		_ = try await save(session)
+		#expect(library.workingCopies.all().map(\.writtenAgain) == [.init(generation: lost)], "on the disk before the core records the save")
+		await session.close()
+	}
+
+	@Test func aFileThatCouldntBeWrittenAgainIsntSaidToBe() async throws {
+		defer { cleanUp() }
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		try FileManager.default.removeItem(at: old)
+		onceDuringTheSave(.afterTheCheck) { throw CocoaError(.fileWriteOutOfSpace) }
+		_ = try await save(session)
+		#expect(library.workingCopies.all().map(\.writtenAgain) == [nil])
+		await session.close()
+	}
+
+	@Test func savingItSomewhereElseEndsTheNotice() async throws {
+		defer { cleanUp() }
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		try FileManager.default.removeItem(at: old)
+		_ = try await save(session)
+		#expect(try await session.overview().documentNotice != nil)
+
+		try await library.saveElsewhere(session, at: elsewhere.appending(path: "Household, kept.veritas"))
+
+		#expect(try await session.overview().documentNotice == nil)
+		await session.close()
+	}
+
+	/// The file goes to another drive during the save the closing budget makes. Its last generation there.
+	private func closeAsTheFileGoes(to otherDrive: URL) async throws -> String {
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		let lost = try generation(of: old)
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(.beforeTheSwap) { [old] in
+			try FileManager.default.copyItem(at: old, to: otherDrive)
+			try FileManager.default.removeItem(at: old)
+		}
+		await session.close()
+		return lost
+	}
+
+	private func generation(of file: URL) throws -> String {
+		guard case .valid(let header) = try readDocumentHeader(path: file.path(percentEncoded: false)) else { throw DocumentError.io("not a budget") }
+		return header.generation
 	}
 
 	@Test func anOrdinaryCopyIsStillJustACopy() async throws {

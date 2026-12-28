@@ -206,6 +206,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await retrySave()
 	}
 
+	func noticeShown(_ notice: DocumentNotice) async {
+		await link.value?.saver.shown(notice)
+	}
+
 	func retrySave() async {
 		_ = await link.value?.autosave.saveNow()
 		await refreshDocumentState()
@@ -234,13 +238,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		if let link, link.notice.value?.needsAnswer == true {
 			saveState = SaveState(lastSaved: await link.saver.binding.lastSavedAt, unsavedChanges: await link.autosave.unsavedChanges, canPutBack: await link.saver.canPutBack)
 		}
-		let notice = link?.notice.value
-		await link?.saver.told(notice)
 		return BudgetOverview(
 			name: await link?.saver.unwrittenName ?? overview.budgetName,
 			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
-			documentNotice: notice,
+			documentNotice: link?.notice.value,
 			saveState: saveState,
 			conflict: link?.conflict.value,
 			reloadNeeded: reloadNeeded,

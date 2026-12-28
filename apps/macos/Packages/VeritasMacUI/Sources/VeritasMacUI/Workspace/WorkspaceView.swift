@@ -164,7 +164,9 @@ struct WorkspaceView: View {
 			add(Self.readOnlyNotice, .warning, notice.message, action: action, lasts: .thisOpening)
 		}
 		if let notice = model.overview?.documentNotice, !notice.needsAnswer {
-			add("documentBanner", .info, notice.message, action: nil, lasts: .thisOpening)
+			var happened = ""
+			if case .writtenAgain(_, _, let generation) = notice { happened = generation }
+			add("documentBanner", .info, notice.message, happened: happened, action: nil, lasts: .thisOpening)
 		}
 		let showSettings = Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.backupNoticeTarget) }
 		if let backup = model.settings?.backup {

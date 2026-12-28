@@ -147,7 +147,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		case .conflict(let binding):
 			return try await resume(binding, at: url, landed: nil, conflict: true)
 		case .reload(let replaced):
-			let (session, binding) = try await load(copy, from: url, header: header, settings: replaced.settingsURL)
+			let (session, binding) = try await load(copy, from: url, header: header, settings: replaced.settingsURL, writtenAgain: replaced.writtenAgain)
 			moveSnapshots(from: replaced, to: binding)
 			workingCopies.remove(id: replaced.id)
 			return session
@@ -157,7 +157,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			}
 			guard mode == .asCopy else {
 				if original.writtenAgain?.generation == header.generation,
-					let kept = Self.header(at: whereIs(original), files: files), kept.budgetId == header.budgetId, kept.generation != header.generation, kept.lineage.contains(header.generation) {
+					let kept = Self.header(at: whereIs(original), files: files), kept.budgetId == header.budgetId, let last = original.lastGeneration, kept.generation == last || kept.lineage.contains(last) {
 					let folder = whereIs(original).deletingLastPathComponent().path(percentEncoded: false)
 					throw DocumentError.earlierFileOf(name: original.name, folder: FileManager.default.displayName(atPath: folder), settings: original.settingsURL)
 				}
@@ -280,7 +280,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		from url: URL,
 		header: DocumentHeader,
 		asNewBudget: Bool = false,
-		settings: URL? = nil
+		settings: URL? = nil,
+		writtenAgain: DocumentBinding.WrittenAgain? = nil
 	) async throws -> (session: CoreBudgetSession, binding: DocumentBinding) {
 		let name = DocumentNames.name(of: url)
 		let bookmark = try bookmark(for: url)
@@ -314,6 +315,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			lineage: header.lineage,
 			closedCleanly: true
 		)
+		binding.writtenAgain = writtenAgain
 		binding.settingsFollowed(to: settings ?? workingCopies.settingsAfterRemoval(of: budgetID))
 		do {
 			try workingCopies.save(binding)
@@ -916,7 +918,10 @@ extension CoreBudgetLibrary {
 		guard case .valid(let header) = try files.uncoordinatedHeader(at: copy) else {
 			throw DocumentError.refused(DocumentWords.refused(DocumentNames.name(of: kept), reason: "it can't be read"))
 		}
-		let (session, binding) = try await load(copy, from: kept, header: header, settings: (workingCopies.binding(id: old.id) ?? old).settingsURL)
+		let stored = workingCopies.binding(id: old.id) ?? old
+		// The person kept the other version, so a notice about this Mac's changes is out of date.
+		let lost = stored.writtenAgain.map { DocumentBinding.WrittenAgain(generation: $0.generation, told: true) }
+		let (session, binding) = try await load(copy, from: kept, header: header, settings: stored.settingsURL, writtenAgain: lost)
 		moveSnapshots(from: old, to: binding)
 		workingCopies.remove(id: old.id)
 		return session

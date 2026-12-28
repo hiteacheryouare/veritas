@@ -714,7 +714,7 @@ public final class WorkspaceModel {
 			present(error)
 		}
 		await refresh()
-		if let overview, overview.documentNotice == nil {
+		if let overview, overview.documentNotice?.needsAnswer != true {
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
 		}
@@ -2288,6 +2288,7 @@ public final class WorkspaceModel {
 			await settle(session, at: overview.document)
 			guard self.session === session else { return }
 			apply(overview)
+			if let notice = overview.documentNotice { await session.noticeShown(notice) }
 			// Solved, so the next one is news even when it reads the same. Until it has been
 			// tried since opening, no problem says nothing.
 			if hasMaintained, overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
@@ -2702,6 +2703,7 @@ public final class WorkspaceModel {
 			await refreshTags(of: opened)
 			billReminder = nil
 			phase = .open
+			if let notice = overview.documentNotice { await opened.noticeShown(notice) }
 			chosenSource = nil
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
