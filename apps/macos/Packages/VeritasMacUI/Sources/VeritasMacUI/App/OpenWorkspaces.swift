@@ -101,12 +101,13 @@ public final class VeritasAppDelegate: NSObject, NSApplicationDelegate {
 	/// a window takes no ordinary clicks while macOS waits for the answer to one.
 	public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
 		let open = OpenWorkspaces.shared
-		if !agreedToQuit, open.asksBeforeQuitting {
+		let agreed = agreedToQuit
+		if !agreed, open.asksBeforeQuitting {
 			askThenQuit(sender)
 			return .terminateCancel
 		}
 		Task { @MainActor in
-			if !agreedToQuit {
+			if !agreed {
 				await open.lookInTrash()
 				if open.asksBeforeQuitting {
 					sender.reply(toApplicationShouldTerminate: false)
@@ -123,9 +124,15 @@ public final class VeritasAppDelegate: NSObject, NSApplicationDelegate {
 		Task { @MainActor in
 			await OpenWorkspaces.shared.lookInTrash()
 			guard await OpenWorkspaces.shared.agreeToQuit() else { return }
-			agreedToQuit = true
 			// Called from here, `terminate` would wait for an answer with this task holding the main queue, and never get it.
-			sender.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+			perform(#selector(quitAsAgreed), with: sender, afterDelay: 0)
 		}
+	}
+
+	/// The yes is for this quit only, so one that doesn't go through asks again next time.
+	@objc private func quitAsAgreed(_ sender: NSApplication) {
+		agreedToQuit = true
+		defer { agreedToQuit = false }
+		sender.terminate(nil)
 	}
 }
