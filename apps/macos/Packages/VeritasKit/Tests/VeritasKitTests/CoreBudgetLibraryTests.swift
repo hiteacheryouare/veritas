@@ -1122,15 +1122,16 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		try system.move(url, to: destination)
 	}
 
-	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws {
+	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws -> Data? {
 		try fault(beforeSwap)
 		let afterCheck = afterCheck
-		try system.replace(url, with: temp) { writable, exists in
+		let bookmark = try system.replace(url, with: temp) { writable, exists in
 			try check(writable, exists)
 			try afterCheck?()
 		}
 		lock.withLock { _swaps += 1 }
 		try fault(afterSwap)
+		return bookmark
 	}
 
 	func trash(_ url: URL, check: (URL) throws -> Void) throws {

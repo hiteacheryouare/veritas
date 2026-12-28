@@ -432,7 +432,15 @@ public actor DocumentSaver {
 		return await next.value
 	}
 
-	private func saveAlone() async -> SaveOutcome {
+	/// The file was moved while a save was on its way to it, so the save
+	/// starts again from where the file is now. Nothing at `url` and a
+	/// bookmark that leads nowhere is a file deleted outright.
+	private func movedAway(from url: URL) -> Bool {
+		guard movedTo == nil, !files.exists(url), let now = try? files.resolve(binding.bookmark).url else { return false }
+		return now.standardizedFileURL.path(percentEncoded: false) != url.standardizedFileURL.path(percentEncoded: false)
+	}
+
+	private func saveAlone(followingMoves moves: Int = 5) async -> SaveOutcome {
 		adoptStoredStop()
 		if let stop = binding.stopped { return stopped(by: stop) }
 		// Looked at again below: the person may have taken it out of the Trash.
@@ -456,6 +464,10 @@ public actor DocumentSaver {
 			if case .saved = outcome, binding.stopped == nil { problem = nil }
 			return outcome
 		} catch {
+			if moves > 0, movedAway(from: url) {
+				clearPending()
+				return await saveAlone(followingMoves: moves - 1)
+			}
 			let name = DocumentNames.name(of: url)
 			if !files.exists(url) {
 				self.problem = .missing(name: name)
@@ -494,8 +506,9 @@ public actor DocumentSaver {
 		let over = movedTo == nil ? nil : movedOver
 		let name = binding.name
 		var rewrote = false
+		let bookmark: Data?
 		do {
-			try files.replace(url, with: temp) { writable, exists in
+			bookmark = try files.replace(url, with: temp) { writable, exists in
 				if let over {
 					try Self.check(writable, exists: exists, against: over, files: files, file: url.lastPathComponent, name: name)
 					return
@@ -503,6 +516,7 @@ public actor DocumentSaver {
 				guard let expected else { return }
 				// A file deleted outright is written again where it was.
 				guard exists else {
+					if movedAway(from: url) { throw CocoaError.nothing(at: url) }
 					rewrote = true
 					return
 				}
@@ -529,7 +543,7 @@ public actor DocumentSaver {
 			try? await Task.sleep(for: retryDelay)
 			return try await attempt(at: url, retrying: false)
 		}
-		let outcome = try await landed(header, at: url)
+		let outcome = try await landed(header, at: url, bookmark: bookmark)
 		return rewrote ? replacedSinceRewrite(header, at: url) ?? outcome : outcome
 	}
 
@@ -560,10 +574,10 @@ public actor DocumentSaver {
 		return .stopped(Self.notice(for: .changedOnDisk, name: DocumentNames.name(of: url)))
 	}
 
-	private func landed(_ header: DocumentHeader, at url: URL) async throws -> SaveOutcome {
+	private func landed(_ header: DocumentHeader, at url: URL, bookmark: Data? = nil) async throws -> SaveOutcome {
 		try await copy.recordSaved(header)
 		settle(header)
-		if let fresh = try? files.bookmark(for: url) {
+		if let fresh = bookmark ?? (try? files.bookmark(for: url)) {
 			binding.bookmark = fresh
 		}
 		binding.moved(to: url)

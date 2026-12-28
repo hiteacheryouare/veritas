@@ -1,0 +1,215 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// The budget's file is moved in Finder while a save is on its way to it.
+/// Each move lands at a set point inside the save, never after a wait.
+@MainActor
+struct MovedDuringSaveTests {
+	enum Moment: String, CaseIterable, Sendable {
+		case asTheSaveStarts, beforeTheSwap, afterTheCheck, afterTheSwap
+	}
+
+	enum Save: String, CaseIterable, Sendable {
+		case whileOpen, onClose
+	}
+
+	let scratch: URL
+	let documents: URL
+	let elsewhere: URL
+	let files = FaultyFiles()
+	let library: CoreBudgetLibrary
+	let old: URL
+	let defaults: UserDefaults
+	let suite = "veritas-moved-tests-\(UUID().uuidString)"
+
+	init() throws {
+		defaults = try #require(UserDefaults(suiteName: suite))
+		scratch = URL.temporaryDirectory.appending(path: "veritas-moved-\(UUID().uuidString)", directoryHint: .isDirectory)
+		documents = scratch.appending(path: "Documents", directoryHint: .isDirectory)
+		elsewhere = scratch.appending(path: "Elsewhere", directoryHint: .isDirectory)
+		for folder in [documents, elsewhere] {
+			try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		}
+		library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac")
+		old = documents.appending(path: "Household.veritas")
+	}
+
+	private func cleanUp() {
+		defaults.removePersistentDomain(forName: suite)
+		try? FileManager.default.removeItem(at: scratch)
+	}
+
+	private static let household = NewBudget(
+		name: "Household", currencyCode: "USD", numberStyle: .commaDot,
+		accounts: [StartingAccount(name: "Checking", type: .checking, balance: 1_000)],
+		hasRetirementPlan: false, hasHealthSavingsAccount: false
+	)
+
+	private func openWindow(on file: URL) async -> WorkspaceModel {
+		let model = WorkspaceModel(
+			library: library, localSettings: InMemoryBudgetSettings(), recents: RecentBudgets(defaults: defaults),
+			format: MoneyFormat(), panels: ScratchPanels(folder: documents), bridgeRoot: nil
+		)
+		await model.openDocument(file)
+		return model
+	}
+
+	private func add(_ name: String, to session: any BudgetSession) async throws {
+		_ = try await session.createAccount(NewAccount(name: name, kind: .checking, startingBalance: 0), loan: nil)
+	}
+
+	private func save(_ session: any BudgetSession) async throws -> SaveOutcome? {
+		try await #require(session as? CoreBudgetSession).saveDocument()
+	}
+
+	private func onceDuringTheSave(_ moment: Moment, _ action: @escaping @Sendable () throws -> Void) {
+		let done = Locked(false)
+		let once: @Sendable () throws -> Void = {
+			var isFirst = false
+			done.update { ran in
+				isFirst = !ran
+				ran = true
+			}
+			if isFirst { try action() }
+		}
+		switch moment {
+		case .asTheSaveStarts: files.beforeWrite = { try? once() }
+		case .beforeTheSwap: files.beforeSwap = once
+		case .afterTheCheck: files.afterCheck = once
+		case .afterTheSwap: files.afterSwap = once
+		}
+	}
+
+	private func budgetFiles() throws -> [String] {
+		try [documents, elsewhere].flatMap { try FileManager.default.contentsOfDirectory(atPath: $0.path(percentEncoded: false)) }
+			.filter { $0.hasSuffix(".veritas") }
+	}
+
+	/// What the file itself holds, read as another Mac would.
+	private func accounts(in file: URL) async throws -> [String] {
+		let copy = scratch.appending(path: "\(UUID().uuidString).veritas")
+		try FileManager.default.copyItem(at: file, to: copy)
+		let reader = CoreBudgetLibrary(workingCopies: scratch.appending(path: UUID().uuidString, directoryHint: .isDirectory), device: "Another Mac")
+		let session = try await reader.open(document: copy, mode: .readOnly)
+		let names = try await session.accounts().accounts.map(\.name)
+		await session.close()
+		return names
+	}
+
+	@Test(arguments: Moment.allCases, Save.allCases)
+	func theSaveFollowsTheFile(moment: Moment, when: Save) async throws {
+		defer { cleanUp() }
+		let moved = elsewhere.appending(path: "Our money.veritas")
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(moment) { [old] in try FileManager.default.moveItem(at: old, to: moved) }
+
+		if when == .whileOpen {
+			guard case .saved = try await save(session) else {
+				Issue.record("the save didn't land")
+				return
+			}
+			#expect(try budgetFiles() == ["Our money.veritas"])
+			#expect(try await accounts(in: moved).contains("Rainy day"))
+			try await add("Holiday", to: session)
+		}
+		await session.close()
+
+		#expect(try budgetFiles() == ["Our money.veritas"], "one file, where the person put it")
+		let kept = try await accounts(in: moved)
+		#expect(kept.contains("Rainy day") && kept.contains("Holiday") == (when == .whileOpen))
+
+		let again = await openWindow(on: moved)
+		#expect(again.phase == .open)
+		#expect(again.pendingCopy == nil && again.conflict == nil && again.alert == nil)
+		try await add("Garden", to: #require(again.session))
+		await again.closeBudget()
+		#expect(try budgetFiles() == ["Our money.veritas"])
+		#expect(try await accounts(in: moved).contains("Garden"))
+	}
+
+	@Test func theSaveFollowsAFileWhoseFolderWasRenamed() async throws {
+		defer { cleanUp() }
+		let folder = documents.appending(path: "Money", directoryHint: .isDirectory)
+		let renamed = documents.appending(path: "Household money", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		let session = try await library.createBudget(Self.household, saveAs: folder.appending(path: "Household.veritas"))
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(.beforeTheSwap) { try FileManager.default.moveItem(at: folder, to: renamed) }
+
+		await session.close()
+
+		#expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+		#expect(try await accounts(in: renamed.appending(path: "Household.veritas")).contains("Rainy day"))
+	}
+
+	@Test func aFileMovedTwiceDuringOneSaveIsStillFollowed() async throws {
+		defer { cleanUp() }
+		let first = elsewhere.appending(path: "First.veritas")
+		let second = elsewhere.appending(path: "Second.veritas")
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(.beforeTheSwap) { [old] in try FileManager.default.moveItem(at: old, to: first) }
+		onceDuringTheSave(.afterTheCheck) { try FileManager.default.moveItem(at: first, to: second) }
+
+		await session.close()
+
+		#expect(try budgetFiles() == ["Second.veritas"])
+		#expect(try await accounts(in: second).contains("Rainy day"))
+	}
+
+	@Test(arguments: [Moment.asTheSaveStarts, .beforeTheSwap, .afterTheCheck])
+	func aFileMovedToTheTrashIsntBroughtBack(moment: Moment) async throws {
+		defer { cleanUp() }
+		let trash = scratch.appending(path: ".Trash", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+		let trashed = trash.appending(path: "Household.veritas")
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		let bytes = try Data(contentsOf: old)
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(moment) { [old] in try FileManager.default.moveItem(at: old, to: trashed) }
+
+		#expect(try await save(session) == .stopped(.inTrash(name: "Household")))
+
+		#expect(try budgetFiles().isEmpty)
+		#expect(try Data(contentsOf: trashed) == bytes)
+		await session.close()
+		#expect(library.workingCopies.all().map(\.closedCleanly) == [false], "this Mac still has the edit")
+	}
+
+	@Test(arguments: [Moment.asTheSaveStarts, .beforeTheSwap])
+	func aFileDeletedOutrightIsWrittenAgain(moment: Moment) async throws {
+		defer { cleanUp() }
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(moment) { [old] in try FileManager.default.removeItem(at: old) }
+
+		await session.close()
+
+		#expect(try await accounts(in: old).contains("Rainy day"))
+	}
+
+	@Test(arguments: [Moment.asTheSaveStarts, .beforeTheSwap, .afterTheCheck])
+	func aFileThatTookItsPlaceIsNeverReplacedOrRemoved(moment: Moment) async throws {
+		defer { cleanUp() }
+		let moved = elsewhere.appending(path: "Our money.veritas")
+		let other = scratch.appending(path: "Cabin.veritas")
+		await (try await library.createBudget(Self.household, saveAs: other)).close()
+		let theirs = try Data(contentsOf: other)
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		let ours = try Data(contentsOf: old)
+		try await add("Rainy day", to: session)
+		onceDuringTheSave(moment) { [old] in
+			try FileManager.default.moveItem(at: old, to: moved)
+			try theirs.write(to: old)
+		}
+
+		#expect(try await save(session) == .stopped(.changedOnDisk(name: "Household")))
+
+		#expect(try Data(contentsOf: old) == theirs)
+		#expect(try Data(contentsOf: moved) == ours)
+		await session.close()
+	}
+}
