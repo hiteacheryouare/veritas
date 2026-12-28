@@ -207,14 +207,16 @@ impl LoanPayment {
 				break;
 			}
 			let month = first.0.year_month();
-			let ahead = entered_ahead(counted..Some(month))?;
-			outstanding = outstanding.saturating_sub(ahead.minor()).max(0);
-			counted = Some(month);
+			let before = entered_ahead(counted..Some(month))?;
+			outstanding = outstanding.saturating_sub(before.minor()).max(0);
 			let count = dates[start..]
 				.iter()
 				.take_while(|(date, _)| date.year_month() == month)
 				.count();
 			let shares = self.month_interest(outstanding, month, count, so_far)?;
+			counted = Some(month.offset(1)?);
+			let this_month = entered_ahead(Some(month)..counted)?;
+			outstanding = outstanding.saturating_sub(this_month.minor()).max(0);
 			for ((date, payment), interest) in dates[start..start + count].iter().zip(shares) {
 				let payment = payment.minor();
 				if outstanding == 0 {

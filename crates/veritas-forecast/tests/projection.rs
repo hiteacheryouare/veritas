@@ -1493,6 +1493,37 @@ fn fc_2_the_current_month_books_only_the_interest_still_to_come() {
 	);
 }
 
+#[test]
+fn fc_2_principal_entered_ahead_comes_off_the_same_months_last_payment() {
+	let loan = LoanPayment {
+		loan: acct("Car"),
+		name: "Car loan".to_owned(),
+		from: acct("Checking"),
+		payment: cents(204_000),
+		escrow: cents(0),
+		outstanding: cents(50_000),
+		rate_bps: Some(450),
+		last_interest: cents(0),
+		interest_category: Some(cat("Interest")),
+		escrow_category: None,
+		principal_category: Some(cat("Loan principal")),
+	};
+	let paid = |on: &str, interest: i64, principal: i64| veritas_forecast::MonthSoFar {
+		month: ym(on),
+		interest: cents(interest),
+		principal: cents(principal),
+		is_ahead: true,
+	};
+	let amounts = |so_far: &[veritas_forecast::MonthSoFar]| -> Vec<i64> {
+		let dates = [date("2027-01-16"), date("2027-02-16")];
+		let flows = loan.split_from(&dates, so_far).unwrap().flows;
+		flows.iter().map(|flow| flow.amount.minor()).collect()
+	};
+	assert_eq!(amounts(&[]), [-188, -50_000]);
+	assert_eq!(amounts(&[paid("2027-01", 188, 30_000)]), [-20_000]);
+	assert!(amounts(&[paid("2027-01", 188, 50_000)]).is_empty());
+}
+
 proptest::proptest! {
 	#![proptest_config(proptest::prelude::ProptestConfig::with_cases(512))]
 

@@ -250,12 +250,12 @@ impl<'a> Forecaster<'a> {
 		})
 	}
 
-	/// The series that get a baseline: income categories fed by an income
-	/// schedule are known flows instead (FC-1, FC-2).
+	/// The series that get a baseline: income categories fed by an active,
+	/// repeating income schedule are known flows instead (FC-1, FC-2).
 	pub(crate) fn baselined_series(&self, known: &[KnownFlow]) -> Vec<&Series> {
 		let scheduled_income: BTreeSet<CategoryId> = known
 			.iter()
-			.filter(|flow| flow.kind == FlowKind::Income)
+			.filter(|flow| flow.kind == FlowKind::Income && self.is_regular(flow))
 			.filter_map(|flow| self.feeding_category(flow))
 			.collect();
 		self.history
@@ -265,6 +265,17 @@ impl<'a> Forecaster<'a> {
 				series.side == Side::Spending || !scheduled_income.contains(&series.category)
 			})
 			.collect()
+	}
+
+	fn is_regular(&self, flow: &KnownFlow) -> bool {
+		flow.schedule
+			.as_ref()
+			.and_then(|id| self.budget.schedules.get(id))
+			.is_none_or(|schedule| {
+				!schedule.completed
+					&& !schedule.tombstone
+					&& veritas_rules::is_one_time(self.budget, &schedule.id) != Some(true)
+			})
 	}
 
 	pub fn baselines(

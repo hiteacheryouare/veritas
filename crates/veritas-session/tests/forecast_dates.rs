@@ -258,3 +258,36 @@ fn a_transfer_whose_other_side_is_already_in_only_moves_the_side_to_come() {
 	});
 	assert_eq!(month_ends(&book, 2)[1], (470_000, 30_000, 500_000));
 }
+
+// FC-1: only an active, repeating paycheck stands in for its category's baseline.
+#[test]
+fn one_time_income_adds_to_the_income_typed_by_hand() {
+	let mut book = Book::new("2026-12-28");
+	opening(&mut book, 500_000);
+	for month in 1..=12 {
+		let on = format!("2026-{month:02}-05");
+		link(&mut book, "side", "checking", 200_000, &on);
+		book.found(|data| {
+			let mut row = data.transactions[&TransactionId::new(format!("side-{on}"))].clone();
+			row.schedule = None;
+			vec![Row::Transaction(row)]
+		});
+	}
+	let before = month_ends(&book, 12);
+	assert_eq!(before[12 - 1].0 - before[0].0, 11 * 200_000);
+
+	let gift = bill(exact(80_000), BillDate::Once(day("2026-12-30")));
+	book.add("gift", &gift);
+	let with_gift: Vec<i64> = before.iter().map(|month| month.0 + 80_000).collect();
+	let checking =
+		|book: &Book| -> Vec<i64> { month_ends(book, 12).iter().map(|month| month.0).collect() };
+	assert_eq!(checking(&book), with_gift, "still to come");
+	link(&mut book, "gift", "checking", 80_000, "2026-12-30");
+	assert_eq!(checking(&book), with_gift, "entered ahead");
+	book.found(|data| {
+		let mut done = data.schedules[&ScheduleId::new("gift")].clone();
+		done.completed = true;
+		vec![Row::Schedule(done)]
+	});
+	assert_eq!(checking(&book), with_gift, "completed");
+}
