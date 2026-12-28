@@ -266,6 +266,102 @@ fn a_figure_the_person_enters_is_theirs() {
 	assert_eq!(revised(&book), []);
 }
 
+type Hidden = Option<(Vec<String>, i64, Vec<i64>)>;
+
+/// INT-6.14: what a shortened list leaves out, its total and its rates.
+fn hidden(book: &Book) -> Hidden {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let waiting = interest.waiting(&savings()).unwrap();
+	interest::hidden_entries(&waiting).unwrap().map(|rest| {
+		(
+			rest.ends.iter().map(ToString::to_string).collect(),
+			rest.total.minor(),
+			rest.rates.iter().map(|(rate, _)| *rate).collect(),
+		)
+	})
+}
+
+#[test]
+fn a_long_list_leaves_out_all_but_the_first_months_and_those_that_ask() {
+	let ends = |from: usize| {
+		let all = ["2027-04-30", "2027-05-31", "2027-06-30", "2027-07-31"];
+		all[from..]
+			.iter()
+			.map(ToString::to_string)
+			.collect::<Vec<_>>()
+	};
+	let total = |book: &Book, from: usize| {
+		let waiting = waiting(book);
+		waiting[from..]
+			.iter()
+			.map(|(_, amount)| amount)
+			.sum::<i64>()
+	};
+	let mut book = bank(Posting::Ask);
+	run(&mut book, "2027-05-01");
+	assert_eq!(waiting(&book).len(), 4);
+	assert_eq!(hidden(&book), None, "four fit");
+	run(&mut book, "2027-08-01");
+	assert_eq!(hidden(&book), Some((ends(0), total(&book, 3), vec![])));
+
+	set_rate(&mut book, "2027-02-10", 4_000_000);
+	assert_eq!(
+		hidden(&book),
+		Some((ends(0), total(&book, 3), vec![])),
+		"February names it already"
+	);
+	set_rate(&mut book, "2027-06-10", 3_000_000);
+	assert_eq!(
+		hidden(&book),
+		Some((ends(0), total(&book, 3), vec![4_000_000, 3_000_000]))
+	);
+
+	let mut reconciled = book.data().accounts[&savings()].clone();
+	let on = chrono::NaiveDate::from_ymd_opt(2027, 5, 3).unwrap();
+	let at = on
+		.and_hms_opt(12, 0, 0)
+		.unwrap()
+		.and_utc()
+		.timestamp_millis();
+	reconciled.last_reconciled = Some(at.to_string());
+	book.act(|_, _, _| Ok(vec![Row::Account(reconciled.clone())]))
+		.unwrap();
+	assert_eq!(hidden(&book).unwrap().0, ends(1), "April asks");
+
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let mut entries = interest.waiting(&savings()).unwrap();
+	entries[5].unrated = Some((day("2027-06-01"), day("2027-06-09")));
+	let rest = interest::hidden_entries(&entries).unwrap().unwrap();
+	assert_eq!(rest.ends, [day("2027-05-31"), day("2027-07-31")]);
+}
+
+#[test]
+fn a_long_list_of_changed_months_is_shortened_too() {
+	let mut book = bank(Posting::Auto);
+	for on in [
+		"2027-02-01",
+		"2027-03-01",
+		"2027-04-01",
+		"2027-05-01",
+		"2027-06-01",
+	] {
+		run(&mut book, on);
+	}
+	set_rate(&mut book, "2027-01-16", 4_000_000);
+	let changed = revised(&book);
+	assert_eq!(changed.len(), 5);
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let all = interest.revised(&savings()).unwrap();
+	let rest = interest::hidden_revisions(&all).unwrap().unwrap();
+	assert_eq!(rest.ends, [day("2027-04-30"), day("2027-05-31")]);
+	assert_eq!(rest.recorded.minor(), changed[3].0 + changed[4].0);
+	assert_eq!(rest.now.minor(), changed[3].1 + changed[4].1);
+	assert_eq!(interest::hidden_revisions(&all[..4]).unwrap(), None);
+}
+
 fn revised(book: &Book) -> Vec<(i64, i64)> {
 	let linked = LinkedRows::new(book.data());
 	let interest = InterestBook::new(&linked, book.today).unwrap();

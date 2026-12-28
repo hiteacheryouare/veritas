@@ -499,10 +499,12 @@ impl<'a> Walk<'a> {
 		built.cents()
 	}
 
-	/// The interest of the month that ends on a due date.
+	/// The interest of the month that ends on a due date, at the rate it began
+	/// with.
 	fn month(&self, balances: &Balances, due: CivilDate) -> Result<Money, CoreError> {
 		let before = self.due_before(due)?;
-		let rate = self.loan.rates.on(due).unwrap_or(0);
+		let began = self.loan.rates.on(day_after(before)?);
+		let rate = began.or(self.loan.rates.on(due)).unwrap_or(0);
 		month_interest(balances.base(before), rate)
 	}
 

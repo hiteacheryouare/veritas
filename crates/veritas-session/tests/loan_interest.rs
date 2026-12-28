@@ -575,7 +575,19 @@ fn the_forecast_and_the_register_split_every_payment_the_same_way() {
 	two.add("extra", &to("home", 20_000, monthly("2027-01-20")));
 	let mut daily = car();
 	daily.add("car", &to("car", 45_000, monthly("2027-02-10")));
+	let changing = |from: &str| {
+		let mut book = home(|data| {
+			let mut rate = AccountRate::first(AccountId::new("home"), 5_625_000);
+			rate.from = Some(day(from));
+			data.account_rates.insert(rate.key(), rate);
+		});
+		book.add("home", &to("home", 204_000, monthly("2027-01-01")));
+		book.add("extra", &to("home", 20_000, monthly("2027-01-20")));
+		book
+	};
 	let books = [
+		changing("2027-03-01"),
+		changing("2027-02-16"),
 		home_due(204_000, monthly("2026-12-25")),
 		home_due(204_000, every_two_weeks("2027-01-15")),
 		two,

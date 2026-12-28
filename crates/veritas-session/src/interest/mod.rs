@@ -12,6 +12,7 @@ mod lost;
 mod page;
 mod rates;
 mod savings;
+mod short_list;
 mod spans;
 pub mod words;
 
@@ -53,6 +54,7 @@ pub use savings::{
 	start_savings,
 };
 pub(crate) use savings::{booked_rows, moved_on_budget};
+pub use short_list::{HiddenEntries, HiddenRevisions, hidden_entries, hidden_revisions};
 pub use spans::{
 	Removed, RemovedPayment, SpanChange, SpanEntry, just_this_once, move_to_principal, set_span,
 	still_paying,

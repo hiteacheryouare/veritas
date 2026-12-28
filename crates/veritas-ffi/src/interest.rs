@@ -257,6 +257,52 @@ fn entries(data: &BudgetData, waiting: Vec<Entry>) -> Result<Vec<InterestEntry>,
 	waiting.into_iter().map(|one| entry(data, one)).collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InterestRateUsed {
+	pub rate_e8: i64,
+	pub basis: InterestBasis,
+}
+
+/// The waiting entries a shortened list leaves out (INT-6.14).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InterestHidden {
+	/// The `end` of each, oldest first.
+	pub ends: Vec<String>,
+	pub count: u32,
+	/// About how much they come to together.
+	pub total: i64,
+	/// Every rate they used, oldest first, when the entries shown don't name
+	/// them all. Empty otherwise.
+	pub rates: Vec<InterestRateUsed>,
+}
+
+/// The changed estimates a shortened list leaves out.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InterestHiddenRevisions {
+	/// The `end` of each, oldest first.
+	pub ends: Vec<String>,
+	pub count: u32,
+	/// What was recorded for them together, and what they come to now.
+	pub recorded: i64,
+	pub now: i64,
+}
+
+fn hidden(waiting: &[Entry]) -> Result<Option<InterestHidden>, CoreError> {
+	let Some(rest) = core::hidden_entries(waiting)? else {
+		return Ok(None);
+	};
+	let rates = rest.rates.iter().map(|(rate_e8, basis)| InterestRateUsed {
+		rate_e8: *rate_e8,
+		basis: (*basis).into(),
+	});
+	Ok(Some(InterestHidden {
+		count: count(rest.ends.len()),
+		ends: rest.ends.iter().map(ToString::to_string).collect(),
+		total: magnitude(rest.total)?,
+		rates: rates.collect(),
+	}))
+}
+
 /// A recorded estimate that a later change made different.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct InterestRevision {
@@ -478,6 +524,12 @@ pub struct AccountInterest {
 	/// How many of `waiting` Add All adds.
 	pub can_add: u32,
 	pub revised: Vec<InterestRevision>,
+	/// What to leave out of `waiting` until the person asks for all of it.
+	#[uniffi(default = None)]
+	pub hidden: Option<InterestHidden>,
+	/// The same for `revised`.
+	#[uniffi(default = None)]
+	pub hidden_revised: Option<InterestHiddenRevisions>,
 	pub comparison: Option<InterestComparison>,
 	/// `nil` on a loan.
 	pub savings: Option<SavingsInterestForm>,
@@ -505,6 +557,17 @@ fn account_interest(
 			is_due: ask_on <= today,
 		}),
 		can_add: count(core::can_add(&now.waiting)),
+		hidden: hidden(&now.waiting)?,
+		hidden_revised: core::hidden_revisions(&now.revised)?
+			.map(|rest| {
+				Ok::<_, CoreError>(InterestHiddenRevisions {
+					count: count(rest.ends.len()),
+					ends: rest.ends.iter().map(ToString::to_string).collect(),
+					recorded: magnitude(rest.recorded)?,
+					now: magnitude(rest.now)?,
+				})
+			})
+			.transpose()?,
 		waiting: entries(data, now.waiting)?,
 		revised: now
 			.revised
@@ -646,6 +709,9 @@ pub struct AccountInterestWaiting {
 	pub account_id: String,
 	/// Oldest first.
 	pub waiting: Vec<InterestEntry>,
+	/// What to leave out of `waiting` until the person asks for all of it.
+	#[uniffi(default = None)]
+	pub hidden: Option<InterestHidden>,
 	pub question: Option<LoanQuestion>,
 	/// The last balance given, once it is time to ask for the next.
 	pub balance_due: Option<InterestBalance>,
@@ -698,6 +764,7 @@ fn overview(data: &BudgetData, today: CivilDate) -> Result<InterestOverview, Cor
 				rate_e8: data.rate_on(&row.account, today),
 			}),
 			account_id: row.account.to_string(),
+			hidden: hidden(&row.waiting)?,
 			waiting: entries(data, row.waiting)?,
 			question: row.question.map(loan_question),
 			balance_due: row.finding.map(Into::into),

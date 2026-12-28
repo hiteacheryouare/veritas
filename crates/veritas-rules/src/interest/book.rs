@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	Account, AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, InterestPeriod,
-	Money, PayeeId, Posting, RateHistory, SpanReason, SplitRole, Transaction, TransactionId,
-	day_after, day_before, days_between,
+	LoanMethod, Money, PayeeId, Posting, SpanReason, SplitRole, Transaction, TransactionId,
+	day_after, day_before, days_between, interest_day_from, interest_day_until,
 };
 
 use super::{
@@ -58,6 +58,9 @@ pub struct RateStretch {
 	pub start: CivilDate,
 	pub end: CivilDate,
 }
+
+/// A rate and the first and last day it was used for.
+type Rated<'a> = (Option<&'a AccountRate>, CivilDate, CivilDate);
 
 /// A booked estimate that would come to something else now (INT-6.6).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,11 +158,6 @@ impl<'a> InterestBook<'a> {
 
 	pub fn tracks(&self, account: &AccountId) -> bool {
 		self.savings.contains_key(account) || self.loans.contains_key(account)
-	}
-
-	fn rates(&self, account: &AccountId) -> Option<&RateHistory> {
-		let savings = self.savings.get(account).map(|savings| &savings.rates);
-		savings.or_else(|| self.loans.get(account).map(|loan| &loan.rates))
 	}
 
 	/// What to ask about a loan now. `coming` says a bill that pays it has a
@@ -400,6 +398,7 @@ impl<'a> InterestBook<'a> {
 			.open()
 			.then(|| self.like(account, tile.end, amount))
 			.flatten();
+		let used = self.rates_used(account, tile.start, tile.end)?;
 		Ok(Entry {
 			account: account.clone(),
 			loan,
@@ -407,53 +406,61 @@ impl<'a> InterestBook<'a> {
 			end: tile.end,
 			amount,
 			state: tile.state,
-			rates: self.stretches(account, tile.start, tile.end)?,
-			unrated: self.unrated(account, tile.start, tile.end)?,
+			rates: used
+				.iter()
+				.filter_map(|(rate, start, end)| {
+					Some(RateStretch {
+						rate: (*rate)?.clone(),
+						start: *start,
+						end: *end,
+					})
+				})
+				.collect(),
+			unrated: used
+				.first()
+				.filter(|(rate, ..)| rate.is_none())
+				.map(|(_, start, end)| (*start, *end)),
 			maybe,
 			reconciled: last_reconciled.filter(|on| *on >= tile.end),
 		})
 	}
 
-	fn unrated(
+	/// The rate each of an entry's days used, as they were entered. A monthly
+	/// loan's month has the one it began with (INT-4.2).
+	fn rates_used(
 		&self,
 		account: &AccountId,
 		start: CivilDate,
 		end: CivilDate,
-	) -> Result<Option<(CivilDate, CivilDate)>, CoreError> {
-		let Some(rates) = self
-			.rates(account)
-			.filter(|rates| rates.on(start).is_none())
-		else {
-			return Ok(None);
-		};
-		let until = match rates.next_change(start) {
-			Some(first) => end.min(day_before(first)?),
-			None => end,
-		};
-		Ok(Some((start, until)))
-	}
-
-	fn stretches(
-		&self,
-		account: &AccountId,
-		start: CivilDate,
-		end: CivilDate,
-	) -> Result<Vec<RateStretch>, CoreError> {
-		let rates: Vec<&AccountRate> = self.budget.rates_of(account).collect();
-		let mut found = Vec::new();
-		for (at, rate) in rates.iter().enumerate() {
-			let from = rate.from.map_or(start, |from| from.max(start));
-			let until = match rates.get(at + 1).and_then(|next| next.from) {
-				Some(next) => day_before(next)?.min(end),
-				None => end,
+	) -> Result<Vec<Rated<'a>>, CoreError> {
+		let monthly = self
+			.loans
+			.get(account)
+			.filter(|loan| loan.method == LoanMethod::Monthly);
+		let changes: Vec<CivilDate> = self
+			.budget
+			.rates_of(account)
+			.filter_map(|rate| rate.from)
+			.collect();
+		let rate_on = |day| self.budget.rate_entry_on(account, day);
+		let mut found: Vec<Rated> = Vec::new();
+		let mut day = start;
+		while day <= end {
+			let (rate, until) = if let Some(loan) = monthly {
+				let due = interest_day_from(day, loan.day)?;
+				let before = interest_day_until(day_before(due)?, loan.day)?;
+				(rate_on(day_after(before)?).or(rate_on(due)), due)
+			} else {
+				let next = changes.iter().find(|from| **from > day);
+				let until = next.map_or(Ok(end), |next| day_before(*next))?;
+				(rate_on(day), until)
 			};
-			if from <= until {
-				found.push(RateStretch {
-					rate: (*rate).clone(),
-					start: from,
-					end: until,
-				});
+			let until = until.min(end);
+			match found.last_mut() {
+				Some((known, _, last)) if *known == rate => *last = until,
+				_ => found.push((rate, day, until)),
 			}
+			day = day_after(until)?;
 		}
 		Ok(found)
 	}

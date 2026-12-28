@@ -47,6 +47,7 @@ Not tracked in this version: credit cards, valued accounts, tiered rates, minimu
 - **INT-2.7 Deleting.** The entry before it now covers those days. Deleting the only entry turns tracking off, after a confirm.
 - **INT-2.8 0%.** A valid rate. It accrues nothing and creates no zero-amount transaction.
 - **INT-2.9 Checking a loan's rate.** A loan may ask every 1, 3, 6 or 12 months, or never (the default for a new loan is 12). The question is whether the stored rate is still right. Yes stores `rate_confirmed_on` and writes no rate. No opens a new entry. The reminder changes no number. It belongs on the existing "Update all values" sheet (VAL-12.4) as its own section. That sheet has no Skip: a row left blank saves nothing and stays due. Changing a savings rate is one field and Return, effective today unless the person picks another date.
+- **INT-2.11 Changing a loan's rate.** Once a loan has a rate, a new one is entered where the rate is shown, with the day it starts, and not in Loan details. Loan details asks for a rate only when the loan has none, or for the rate at which interest stops or starts again. A past rate is corrected with Edit Rate in All Rates.
 
 ### INT-2.10 APY, APR and the interest rate
 
@@ -154,7 +155,7 @@ A payment covers interest first, then escrow, fees and principal (DEBT-2.1a), so
 **`monthly`.** Each due date (the interest day) after `accrue_from` carries one **month** of interest. Nothing is stored for a month. What is covered is worked out by reading the loan's payments, added rows and their records in date order, so an edit, a delete or a backdated entry needs no upkeep.
 
 - **Start.** Covered through the due date before `accrue_from`, with `unpaid_at_start` owing.
-- **Figure.** `round_half_up(base x rate_e8 / 1200000000)`, with the base at the end of the previous due date (for the first, of the due date `accrue_from` follows) and the rate in effect on the due date.
+- **Figure.** `round_half_up(base x rate_e8 / 1200000000)`. The base is read on the previous due date (for the first, the due date `accrue_from` follows) and the rate on the day after it, the first day of the month the payment is for, because a monthly payment pays the month before it ([HUD ML 89-24](https://www.hud.gov/sites/documents/89-24ml.txt)). With no rate on that day, the one on the due date. A rate that changes later in that month counts from the next one. On 30000000 at 4.625%, changing to 5.625% from Mar 1, the Mar 1 payment is **115625** and the Apr 1 payment, on the same balance, **140625**. Daily loans count each day at its own rate.
 - **Which months a payment looks at.** A payment with no bill takes every uncovered due date up to its date. If there is none and nothing is owing, it takes the next one when that is 15 days away or less.
 - **A payment of bill dates** (loans.md LN-5): **each date takes the month it would have taken on its own**, oldest date first. A date takes every uncovered due date up to itself. If there is none, and this is the first payment of that date, it looks one ahead, to the next due date when that falls **before the bill comes round again** (no later date: when 15 days away or less). The payment also takes every uncovered due date up to its own date. So two dates paid together take what two payments would.
   - The row's money is divided among its dates (loans.md LN-3), and each date's money is split after the ones before it are counted. Money that finishes its date keeps back the escrow still due on that date, interest due takes what it can of the rest, and what is left is principal. Money that leaves its date short pays interest due first, then escrow. Money for an old date covers every month due by the row's own date before any principal, so it can pay a later date's interest. At 4500000 on 30000000, with 45000 escrow and 204000 due on the 1st: 30000 for January on Jan 1, then 204000 on Feb 1 (174000 finishes January, 30000 starts February), then 174000 give interest **30000**, **159000**, **36000**, escrow **0**, **45000**, **45000**, principal **0**, **0**, **93000**, and March is **112151**.
@@ -259,7 +260,7 @@ The auto loan of INT-4.5 on the balance, interest day the 10th: the transfer of 
 
 ### INT-4.8 A promotion at 0%
 
-Owed 200000, `monthly`, rate 0 from the start, 12.99% (12990000) from 2027-07-01. June: no interest. July's payment: 200000 x 12990000 / 1200000000 = **2165**.
+Owed 200000, `monthly`, due on the 1st, rate 0 from the start, 12.99% (12990000) from 2027-07-01. The July 1 payment is for June: no interest. The August 1 payment is for July: 200000 x 12990000 / 1200000000 = **2165**.
 
 ### INT-4.9 Deferred interest is not 0%
 
@@ -337,6 +338,7 @@ The one mark an estimate carries is the "estimate" tag (INT-3.3). No line explai
 - **INT-6.11 One or the other.** A tracked account takes no value updates, and an account with valuations cannot be tracked (VAL).
 - **INT-6.12 Moving on or off budget.** Savings moving on budget: the person picks the income category first, and it is set on every interest row in the same undo step. They are asked even when no interest has been added yet, unless an income envelope is already named for it, because the next interest needs one. Without it those rows would read as negative spending (CLS-4 row 15). The ST-11.6 preview applies that category to the past interest rows **before** it classifies, and counts them among the rows that change and the entries that start counting. Example: 12 rows totalling 43200, 3664 of it in the latest full month, preview as Income 3664 for that month, never Expenses -3664. A loan with booked added interest cannot move on budget, where a loan is not handled: The person must learn that added interest keeps it off budget.
 - **INT-6.13 The sidebar.** The Accounts row counts the interest entries waiting for an answer, savings periods and held loan rows alike, one for each period; a loan question or a balance that is due is listed under Needs you but is not counted. It is a count and no money. Zero shows nothing.
+- **INT-6.14 Rates and waiting months.** Each waiting entry names every rate its days used. Where the waiting entries are shortened, none that asks a question or has no rate is left out. What stands for the others gives how many there are, their total, and their rates when any differs from those shown. The core supplies the total.
 
 ## INT-7 When the bank's own interest line arrives
 
@@ -594,7 +596,7 @@ Every change, including confirm, reject, keep, rate edits and a change of intere
 
 ## INT-12 Forecast, goals and the AI snapshot
 
-- **Forecast, loans.** FC-2 uses the rate in effect on each payment's date, including future entries. A tracked `monthly` loan uses `rate_e8 / 1200000000`. A tracked daily loan uses the days since the previous payment, so the forecast and the payment flow agree. A loan on the balance projects payments as all principal and also projects its added interest as a non-cash expense that raises the debt, Without that, a deferred loan would look free. This is an exception to FC-3's "no non-cash changes".
+- **Forecast, loans.** FC-2 uses the rate the payment flow would (INT-4.2), including future entries. A tracked `monthly` loan uses `rate_e8 / 1200000000`. A tracked daily loan uses the days since the previous payment, so the forecast and the payment flow agree. A loan on the balance projects payments as all principal and also projects its added interest as a non-cash expense that raises the debt, Without that, a deferred loan would look free. This is an exception to FC-3's "no non-cash changes".
 - **Forecast, savings.** No separate projection of interest. Past interest on budget is already in the FC-1 income baseline, and adding ours would count it twice. Off-budget interest is not projected.
 - **Goal ETAs.** Unchanged. Interest arrives in To Budget, not in a goal's envelope.
 - **AI snapshot.** A tracked account carries its current rate and basis, its home or posting mode, and, under separate names that say estimate, unpaid interest and waiting entries with the date worked out. Balances exclude them. Booked rows still tagged carry `estimate: true`. The conventions block states that balances don't include estimated interest. Left-out accounts drop all of it (SNAP-0.8). With "percentages only", the estimate amounts are omitted.
