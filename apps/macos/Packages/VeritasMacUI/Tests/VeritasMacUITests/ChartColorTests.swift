@@ -37,7 +37,7 @@ struct ChartColorTests {
 	}
 
 	/// ST-9.10's worked examples.
-	@Test(arguments: [
+	@MainActor @Test(arguments: [
 		(-3_000_000, -2_500_000, "16.7%", "less owed"),
 		(-2_500_000, -3_000_000, "20.0%", "more owed"),
 		(-3_000_000, 0, "100.0%", "less owed"),
