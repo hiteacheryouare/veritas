@@ -20,6 +20,7 @@ public final class AssignModel {
 
 	public private(set) var month: Month
 	public private(set) var sheet: BudgetMonth?
+	public private(set) var failure: LoadFailure?
 	public private(set) var rows: [Row] = []
 	/// Counts up each time the core reports To Budget reaching $0 here, for the confetti to key on.
 	public private(set) var completions = 0
@@ -40,7 +41,14 @@ public final class AssignModel {
 	public var isOver: Bool { toBudget < 0 }
 
 	public func load() async {
-		guard let sheet = await workspace.budgetMonth(month) else { return }
+		let (month, today) = (month, WorkspaceModel.today())
+		let sheet: BudgetMonth
+		switch await workspace.attempt({ try await $0.budgetMonth(month, today: today) }) {
+		case .success(let read): sheet = read
+		case .failure(let error): return failure = LoadFailure(error, loading: .budget, after: failure)
+		case nil: return
+		}
+		failure = nil
 		let wasAssigned = isAllAssigned
 		self.sheet = sheet
 		let reader = workspace.budgetAmountReader

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// A session whose read-model write and ingest can be held mid-flight. Both
@@ -51,7 +52,7 @@ final class HeldWriteSession: BudgetSession, @unchecked Sendable {
 @Suite(.timeLimit(.minutes(5)))
 struct BridgeTurnOffRaceTests {
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-race-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
-	let defaults = UserDefaults(suiteName: "veritas-bridge-race-\(UUID().uuidString)")!
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-race"))!
 
 	func settle(_ condition: @MainActor () -> Bool) async {
 		for _ in 0..<400 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
@@ -122,7 +123,7 @@ struct BridgeTurnOffRealCoreTests {
 		try await RealBudget.with { budget in
 			let session = try #require(try await budget.workspace.quietly { $0 })
 			let root = budget.budgets.appending(path: "bridge", directoryHint: .isDirectory)
-			let defaults = UserDefaults(suiteName: "veritas-bridge-real-race-\(UUID().uuidString)")!
+			let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-real-race"))!
 			for round in 0..<8 {
 				let model = BridgeModel(session: session, root: root, defaults: defaults, debounce: .zero, inboxPoll: .seconds(60))
 				await model.start()

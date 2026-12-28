@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 @MainActor
@@ -9,7 +10,7 @@ struct OnboardingFlowTests {
 	let folder = TestFolder("onboarding")
 	let settings = InMemoryBudgetSettings()
 	let defaults: UserDefaults
-	let suite = "veritas-onboarding-tests-\(UUID().uuidString)"
+	let suite = TestDefaults.suite("veritas-onboarding-tests")
 	let workspace: WorkspaceModel
 
 	init() {

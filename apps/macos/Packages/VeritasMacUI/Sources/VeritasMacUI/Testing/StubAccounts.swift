@@ -171,7 +171,7 @@ final class StubAccounts: @unchecked Sendable {
 				SidebarGroup(name: "Cash", accounts: open.filter { ["checking", "savings"].contains($0.id) || (!$0.offBudget && !["visa", "checking", "savings"].contains($0.id)) }.map(item)),
 				SidebarGroup(name: "Credit", accounts: open.filter { $0.id == "visa" }.map(item), isLiability: true),
 				SidebarGroup(name: "Investments", accounts: open.filter { $0.offBudget && loans[$0.id] == nil }.map(item)),
-				SidebarGroup(name: "Loans", accounts: open.filter { $0.offBudget && loans[$0.id] != nil }.map(item), isLiability: true)
+				SidebarGroup(name: "Loans", accounts: open.filter { $0.offBudget && loans[$0.id] != nil }.map(item), isLiability: true, isLoans: true)
 			].filter { !$0.accounts.isEmpty }
 		}
 	}

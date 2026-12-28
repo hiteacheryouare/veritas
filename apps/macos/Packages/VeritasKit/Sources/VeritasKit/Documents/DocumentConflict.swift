@@ -41,14 +41,28 @@ public struct DocumentConflict: Hashable, Sendable, Identifiable {
 	/// With the folder grant the version not kept is written there directly;
 	/// without it a save panel asks, starting in `folder`.
 	public let watchesFolder: Bool
+	/// The saves each version came from, newest first.
+	let generations: [String]
+	let otherGenerations: [String]
 
-	public init(name: String, thisMac: ConflictVersion, other: ConflictVersion, folder: URL, setAsideName: String, watchesFolder: Bool) {
+	public init(
+		name: String, thisMac: ConflictVersion, other: ConflictVersion, folder: URL, setAsideName: String, watchesFolder: Bool,
+		generations: [String] = [], otherGenerations: [String] = []
+	) {
 		self.name = name
 		self.thisMac = thisMac
 		self.other = other
 		self.folder = folder
 		self.setAsideName = setAsideName
 		self.watchesFolder = watchesFolder
+		self.generations = generations
+		self.otherGenerations = otherGenerations
+	}
+
+	/// Whether the other version came from a save this Mac's version made after `saves`.
+	func otherHasSaves(after saves: Set<String>) -> Bool {
+		guard !saves.isEmpty else { return false }
+		return !Set(generations.prefix { !saves.contains($0) }).isDisjoint(with: otherGenerations)
 	}
 
 	public var id: String {

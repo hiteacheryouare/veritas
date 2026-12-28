@@ -4,6 +4,7 @@ import Testing
 import VeritasCore
 @testable import VeritasDesign
 @testable import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The Wallet and a card's own page in the whole window, light and dark, at the smallest window and
@@ -625,7 +626,7 @@ struct WalletScreenshotTests {
 		workspace.go(to: destination)
 		workspace.dismissBillReminder()
 		workspace.dismissals.dismiss("backupFolderBanner", saying: "\(BackupWords.folderBanner)|", lasts: .thisOpening)
-		let suite = "veritas-wallet-shot-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-wallet-shot")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		for (sizeName, size) in sizes {

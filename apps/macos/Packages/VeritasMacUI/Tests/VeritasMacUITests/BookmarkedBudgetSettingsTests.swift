@@ -2,11 +2,12 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 struct BookmarkedBudgetSettingsTests {
 	@Test func forgettingABudgetDropsItsSettingsAndLeavesAnotherBudgetsAlone() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)
@@ -18,9 +19,12 @@ struct BookmarkedBudgetSettingsTests {
 			settings.setCollapsedGroups(["housing"], for: budget)
 			settings.setPins([.goal(id: "g")], for: budget)
 			settings.setStatementPacket(packet, for: budget, year: 2026)
+			settings.setMovedIntoFile(MovedIntoFile(years: [2025], pins: [.goal(id: "g")], generations: ["1"]), for: budget)
 		}
 
 		settings.forget(gone)
+		#expect(settings.movedIntoFile(for: gone) == nil)
+		#expect(settings.movedIntoFile(for: kept) == MovedIntoFile(years: [2025], pins: [.goal(id: "g")], generations: ["1"]))
 
 		#expect(settings.collapsedGroups(for: gone).isEmpty)
 		#expect(settings.pins(for: gone).isEmpty)
@@ -31,7 +35,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func eachBudgetHasItsOwnScheduleThatStartsDailyAndSurvivesRelaunch() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)
@@ -48,7 +52,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func eachBudgetsSnapshotRetentionSurvivesRelaunchUntilItsForgotten() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)
@@ -68,7 +72,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func forgettingABudgetDropsItsScheduleAndItsOwnFolderButNotTheDefault() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -95,7 +99,7 @@ struct BookmarkedBudgetSettingsTests {
 	@Test func aBudgetsOwnFolderThatMovedIsFollowedToWhereItIsNow() throws {
 		// R-REL-4: Cabin's own backup folder is Home's marked folder, which the
 		// core renames to Household when that budget is renamed.
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -115,7 +119,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func aFolderThatIsGoneIsLookedForAgainOnlyAfterAWhile() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -138,7 +142,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func choosingAFolderAgainIsNeverHeldBackByOneThatWasGone() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -158,7 +162,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func registerWidthsAreKeptPerBudgetAndRegisterAcrossARelaunch() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)
@@ -210,7 +214,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	private func scratch() throws -> (defaults: UserDefaults, suite: String, root: URL, folders: [URL]) {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
 		let folders = ["One", "Two"].map { root.appending(path: $0, directoryHint: .isDirectory) }
 		for folder in folders { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
@@ -342,7 +346,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func noFolderIsKnownUntilOneIsChosen() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)

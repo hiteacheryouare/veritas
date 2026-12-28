@@ -897,8 +897,11 @@ pub struct LoanStretchOverlap {
 	pub transaction_id: Option<String>,
 	pub date: String,
 	pub interest: i64,
-	/// What built since the stretch ended. The rest was already added.
+	/// What built since the stretch ended.
 	pub built: i64,
+	/// The rest of its interest, already added in the stretch. It is
+	/// `InterestToPrincipal.amount` when it goes to principal.
+	pub counted_twice: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -1544,6 +1547,7 @@ impl Session {
 					date: overlap.date.to_string(),
 					interest: overlap.interest.minor(),
 					built: overlap.built.minor(),
+					counted_twice: overlap.counted_twice.minor(),
 				}),
 			})
 		})

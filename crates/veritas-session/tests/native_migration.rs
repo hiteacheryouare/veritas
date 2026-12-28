@@ -485,13 +485,47 @@ fn a_snapshot_from_before_packets_and_pins_leaves_the_budgets_own() {
 		.into_iter()
 		.find(|snapshot| snapshot.reason == SnapshotReason::Restore)
 		.unwrap();
-	assert!(WorkingCopy::holds_packets_and_pins(&newer.path).unwrap());
 	session.restore(&id(&newer.path)).unwrap();
 	assert_eq!(
 		kept(&session),
 		first,
 		"a snapshot that holds them brings back its own"
 	);
+}
+
+#[test]
+fn a_snapshot_from_just_before_packets_or_pins_moved_in_leaves_them() {
+	let root = TempDir::new("restore-moved");
+	let dir = root.path().join("budget");
+	older_household(&dir, 2);
+	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	let id = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
+	let before =
+		|session: &mut NativeSession| id(&session.snapshot(SnapshotReason::Import).unwrap().path);
+	let nothing = before(&mut session);
+	session
+		.perform(&|data: &BudgetData| Ok(set_pins(data, &["goal:g".to_owned()])))
+		.unwrap();
+	let only_pins = before(&mut session);
+	session
+		.perform(&|data: &BudgetData| {
+			let mut rows = set_statement_packet(data, 2031, Some("First words"));
+			rows.extend(set_pins(data, &["goal:h".to_owned()]));
+			Ok(rows)
+		})
+		.unwrap();
+
+	session.restore(&nothing).unwrap();
+	let data = session.data().unwrap();
+	assert_eq!(data.statement_packets[&2031], "First words");
+	assert_eq!(pins(data), ["goal:h"]);
+
+	session.restore(&only_pins).unwrap();
+	session.reload().unwrap();
+	let data = session.data().unwrap();
+	assert_eq!(data.statement_packets[&2031], "First words");
+	assert_eq!(pins(data), ["goal:g"], "the snapshot's own pins");
 }
 
 #[test]

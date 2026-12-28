@@ -424,7 +424,7 @@ impl LoanBook {
 			today,
 		};
 		book.read_payments(budget, linked, without)?;
-		book.opened = book.first_owed();
+		book.opened = crate::interest::first_owed(book.rows.iter());
 		book.read_bills(budget, linked, through)?;
 		let paid = book.payments.iter().filter_map(|paid| paid.bill.clone());
 		let bills: BTreeSet<ScheduleId> = paid
@@ -614,21 +614,6 @@ impl LoanBook {
 		self.payments
 			.sort_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)));
 		Ok(())
-	}
-
-	fn first_owed(&self) -> Option<CivilDate> {
-		let mut days: BTreeMap<CivilDate, i64> = BTreeMap::new();
-		for row in &self.rows {
-			let day = days.entry(row.date).or_default();
-			*day = day.saturating_add(row.amount.minor());
-		}
-		let mut balance = 0i64;
-		days.into_iter()
-			.find(|(_, amount)| {
-				balance = balance.saturating_add(*amount);
-				balance < 0
-			})
-			.map(|(date, _)| date)
 	}
 
 	/// Leaves out a row a payment is the other side of.
@@ -1299,7 +1284,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 		linked: &'a LinkedRows<'r>,
 		today: CivilDate,
 	) -> Self {
-		debug_assert!(linked.are_of(budget), "an index of another budget");
+		assert!(linked.are_of(budget), "an index of another budget");
 		Loans {
 			budget,
 			linked,

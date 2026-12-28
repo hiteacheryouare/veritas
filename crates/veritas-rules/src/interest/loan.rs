@@ -49,6 +49,9 @@ pub(crate) struct LoanInterest {
 	pub(crate) accrue_from: CivilDate,
 	/// The payment the start was worked out from.
 	pub(crate) last_paid: Option<CivilDate>,
+	/// The first due date of a loan never paid, or the day it was lent. `None`
+	/// when it was set up as not being paid.
+	pub(crate) first_due: Option<CivilDate>,
 	/// What that payment left unpaid.
 	pub(crate) unpaid_at_start: Money,
 	/// What the payments through a day left unpaid, by the person's count.
@@ -152,6 +155,7 @@ impl LoanInterest {
 			day: settings.interest_day,
 			accrue_from: settings.accrue_from,
 			last_paid: settings.last_paid,
+			first_due: settings.first_due,
 			unpaid_at_start: settings.unpaid_at_start.unwrap_or(Money::ZERO),
 			left_unpaid: settings.left_unpaid,
 			rates: RateHistory::of(budget, loan, 12)?,
@@ -206,13 +210,20 @@ impl LoanInterest {
 		started && Some(on) > self.last_paid
 	}
 
+	/// Whether a payment made that day comes off what the person said was
+	/// unpaid. A start they gave has every payment before it in that.
+	pub(crate) fn comes_off(&self, on: CivilDate) -> bool {
+		let worked_out = self.last_paid.or(self.first_due).is_some();
+		Some(on) > self.last_paid && (worked_out || self.after_start(on))
+	}
+
 	/// What is unpaid when its interest starts, after the payments made since
 	/// the one it starts from.
 	fn owing_at_start(&self, left: Option<(CivilDate, Money)>) -> Money {
 		let mut between: Vec<&LoanPayment> = self
 			.payments
 			.iter()
-			.filter(|paid| Some(paid.on) > self.last_paid && !self.after_start(paid.on))
+			.filter(|paid| self.comes_off(paid.on) && !self.after_start(paid.on))
 			.collect();
 		between.sort_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)));
 		between.iter().fold(self.unpaid_at_start, |owing, paid| {

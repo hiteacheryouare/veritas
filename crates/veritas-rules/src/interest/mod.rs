@@ -12,7 +12,7 @@ mod savings;
 #[cfg(test)]
 mod savings_tests;
 
-pub(crate) use balance::{Balances, LoanRow};
+pub(crate) use balance::{Balances, LoanRow, first_owed};
 pub use book::{
 	Entry, InterestBook, LoanQuestion, Overlap, RateStretch, Revised, behind_on_payments,
 	can_be_interest, paid_added_interest,

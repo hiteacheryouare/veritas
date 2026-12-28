@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 @MainActor
@@ -74,7 +75,7 @@ struct RecentBudgetsTests {
 	}
 
 	@Test func theListIsAnAppPreferenceThatOutlivesTheWindow() throws {
-		let suite = "veritas-recent-budgets-tests"
+		let suite = TestDefaults.suite("veritas-recent-budgets-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.removePersistentDomain(forName: suite)
@@ -539,6 +540,8 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	}
 
 	weak var library: SwitchingLibrary?
+
+	func savedGenerations() async -> Set<String> { ["1"] }
 
 	func packetsAndPins() async throws -> PacketsAndPins { library?.kept[name] ?? PacketsAndPins() }
 

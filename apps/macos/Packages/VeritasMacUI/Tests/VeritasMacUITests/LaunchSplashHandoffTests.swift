@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The launch logo's move onto the sidebar's lockup (design/motion.md, launch),
@@ -52,7 +53,7 @@ struct LaunchSplashHandoffTests {
 	/// 14% too big, and the sidebar's still lockup appeared under it.
 	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion makes the move a fade"))
 	func theLogoLeavesOnlyOnceItHasSettledOnTheLanding() async throws {
-		let suite = "launch-splash-handoff-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("launch-splash-handoff")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.set(true, forKey: LaunchSplash.drawnOnKey)

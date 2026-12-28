@@ -9,8 +9,8 @@ use veritas_domain::{
 use veritas_rules::{LinkedRows, LoanBill, LoanFacts};
 
 use super::spans::{
-	Removed, covers_since, from_lent, inside, let_go, moved_start, spans_after, start_after,
-	took_before, without_interest,
+	Removed, from_first_due, inside, let_go, moved_start, never_paid_start, spans_after,
+	start_after, took_before, without_interest,
 };
 use super::{
 	invalid, put_period, put_rate, put_settings, put_span, remove_rate, remove_span, stranded,
@@ -230,13 +230,22 @@ impl<'a> Current<'a> {
 			return Ok((None, None));
 		}
 		let due = match self.settings {
-			Some(settings) => first_due(settings)?,
+			Some(settings) => self.first_due(settings)?,
 			None => {
 				let day = self.meta.loan_payment_day.unwrap_or(1);
 				interest_day_from(day_after(self.today)?, day)?
 			}
 		};
 		Ok((None, Some(due)))
+	}
+
+	fn first_due(&self, settings: &AccountInterest) -> Result<CivilDate, CoreError> {
+		let day = settings.interest_day;
+		let start = match (settings.first_due, self.facts.opened()) {
+			(Some(due), Some(lent)) => from_first_due(due, lent, LoanMethod::Monthly, day)?,
+			_ => settings.accrue_from,
+		};
+		interest_day_from(start, day)
 	}
 
 	fn unpaid(&self) -> Result<Option<Money>, CoreError> {
@@ -378,7 +387,6 @@ fn saved(
 	if asked(wanted.last_payment) {
 		return Err(invalid(words::DATE_AHEAD));
 	}
-	let mut moved = None;
 	let restart = match wanted.paying {
 		Paying::Yes { first_payment } => {
 			payments_start(current, wanted, first_payment, &mut change)?
@@ -388,16 +396,17 @@ fn saved(
 			interest: _,
 			added,
 		} => {
-			moved = payments_stop(current, since, added, &mut change)?;
+			payments_stop(current, since, added, &mut change)?;
 			None
 		}
 	};
 	let rates = rates(current, wanted, rate_e8, restart);
 	change.rows.extend(rate_rows(current, &rates));
 	let spans = spans_after(current.data, current.account, &change.rows);
-	if let (None, Some(settings)) = (&moved, current.settings) {
-		moved = covers_since(current.data, settings, &current.facts, &spans)?;
-	}
+	let moved = match current.settings {
+		Some(settings) => moved_start(current.data, settings, &current.facts, &spans)?,
+		None => None,
+	};
 	if let Some(settings) = settings(current, before, wanted, &rates, moved, &spans)? {
 		if new_dates(before, wanted) {
 			let waiting = still_waiting(current, &settings, &spans)?;
@@ -491,14 +500,13 @@ fn payments_start(
 	Ok(Some(day_after(until)?))
 }
 
-/// Starts a stretch it isn't paid in, or changes the one it is in. Returns
-/// its settings when that moves the day its interest counts from.
+/// Starts a stretch it isn't paid in, or changes the one it is in.
 fn payments_stop(
 	current: &Current,
 	since: CivilDate,
 	added: ChargedOnAdded,
 	change: &mut LoanChange,
-) -> Result<Option<AccountInterest>, CoreError> {
+) -> Result<(), CoreError> {
 	if since > current.today {
 		return Err(invalid(words::DATE_AHEAD));
 	}
@@ -537,7 +545,7 @@ fn payments_stop(
 		asked_paying: old.is_some_and(|span| span.from == from && span.asked_paying),
 	};
 	if old == Some(&span) {
-		return Ok(None);
+		return Ok(());
 	}
 	if let Some(old) = old.filter(|old| old.from != from) {
 		let took = took_before(current.data, &current.facts, Some(old), &span);
@@ -551,10 +559,7 @@ fn payments_stop(
 	}
 	change.rows.extend(stranded(current.data, current.account));
 	change.rows.push(put_span(span));
-	match current.settings {
-		Some(settings) => moved_start(current.data, settings, &current.facts, old, from),
-		None => Ok(None),
-	}
+	Ok(())
 }
 
 /// The day of the month its interest is added on and, for a monthly loan, due.
@@ -750,16 +755,20 @@ fn settings(
 	if old.is_none() || new_dates(before, wanted) {
 		after.last_paid = paid_before(current, wanted)?;
 		after.accrue_from = starts(current, wanted, after.last_paid, day, spans)?;
-		after.first_due = (after.last_paid.is_none()
-			&& wanted.method == LoanMethod::Monthly
-			&& matches!(wanted.paying, Paying::Yes { .. }))
-		.then(|| interest_day_from(after.accrue_from, day))
-		.transpose()?;
+		after.first_due = match (after.last_paid, wanted.paying) {
+			(None, Paying::Yes { .. }) => Some(own_first_due(current, wanted, day)?),
+			_ => None,
+		};
 		after.unpaid_at_start = unpaid;
 		after.left_unpaid = None;
 	} else {
 		if base.loan_method() != Some(wanted.method) || base.interest_day != day {
-			(after.accrue_from, after.first_due) = built_from(current, &base, wanted, day, spans)?;
+			let builds = (wanted.method, day);
+			after.accrue_from = match base.last_paid {
+				Some(paid) => start_after(&current.facts, paid, builds, spans)?,
+				None if base.first_due.is_none() && !spans.is_empty() => base.accrue_from,
+				None => never_paid_start(&base, &current.facts, builds, spans)?,
+			};
 		}
 		if wanted.unpaid != before.unpaid {
 			match (current.facts.left_owing()?, current.facts.last_paid()) {
@@ -783,8 +792,16 @@ fn settings(
 	Ok(Some(after).filter(|after| old != Some(after)))
 }
 
-fn first_due(settings: &AccountInterest) -> Result<CivilDate, CoreError> {
-	interest_day_from(settings.accrue_from, settings.interest_day)
+/// The first due date of a loan never paid, or the day it was lent when only
+/// that is known.
+fn own_first_due(current: &Current, wanted: &LoanDetails, day: u8) -> Result<CivilDate, CoreError> {
+	match wanted.first_due {
+		_ if wanted.method != LoanMethod::Monthly => {
+			Ok(current.facts.opened().unwrap_or(current.today))
+		}
+		Some(due) => Ok(due),
+		None => interest_day_from(day_after(current.today)?, day),
+	}
 }
 
 /// The last payment its interest is counted from. One inside a stretch it
@@ -812,67 +829,14 @@ fn starts(
 	day: u8,
 	spans: &[InterestSpan],
 ) -> Result<CivilDate, CoreError> {
-	let monthly = wanted.method == LoanMethod::Monthly;
+	let builds = (wanted.method, day);
 	if let Some(paid) = last_paid {
-		return start_after(
-			&current.facts,
-			paid,
-			wanted.method,
-			day,
-			inside(spans, paid),
-		);
+		return start_after(&current.facts, paid, builds, spans);
 	}
 	if let Paying::No { since, .. } = wanted.paying {
 		return Ok(since);
 	}
-	if !monthly {
-		return Ok(current.facts.opened().unwrap_or(current.today));
-	}
-	let due = match wanted.first_due {
-		Some(due) => due,
-		None => interest_day_from(day_after(current.today)?, day)?,
-	};
-	due_on(due, day)
-}
-
-/// The first day of the month that ends on the due date nearest before `due`
-/// or on it.
-fn due_on(due: CivilDate, day: u8) -> Result<CivilDate, CoreError> {
-	day_after(interest_day_until(day_before(due)?, day)?)
-}
-
-/// The same after a change to how its interest builds, as if it had been so
-/// from the start, with the first due date it keeps.
-fn built_from(
-	current: &Current,
-	was: &AccountInterest,
-	wanted: &LoanDetails,
-	day: u8,
-	spans: &[InterestSpan],
-) -> Result<(CivilDate, Option<CivilDate>), CoreError> {
-	let start = was.accrue_from;
-	if let Some(paid) = was.last_paid {
-		let start = start_after(
-			&current.facts,
-			paid,
-			wanted.method,
-			day,
-			inside(spans, paid),
-		)?;
-		return Ok((start, None));
-	}
-	let lent = current.facts.opened().unwrap_or(start);
-	if let Some(due) = was.first_due {
-		if wanted.method != LoanMethod::Monthly {
-			let (_, usual) = from_lent(lent, LoanMethod::Monthly, was.interest_day)?;
-			return Ok((lent, (usual != Some(due)).then_some(due)));
-		}
-		let month = CivilDate::new(due.year(), due.month(), 1)?;
-		return Ok((due_on(interest_day_from(month, day)?, day)?, Some(due)));
-	}
-	let in_stretch = spans.iter().any(|span| span.from == start);
-	if in_stretch || start != lent || was.loan_method() == Some(LoanMethod::Monthly) {
-		return Ok((start, None));
-	}
-	from_lent(lent, wanted.method, day)
+	let due = own_first_due(current, wanted, day)?;
+	let lent = current.facts.opened().unwrap_or(due);
+	from_first_due(due, lent, wanted.method, day)
 }

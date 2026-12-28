@@ -29,7 +29,6 @@ struct CloseUndoToastTests {
 			}
 			defer { window.close() }
 			try #require(await window.until { window.center.isActive })
-			await window.settle(0.5)
 
 			await window.press(.return)
 
@@ -179,6 +178,7 @@ struct CloseUndoToastTests {
 			let window = TakeoverWindow { Color.clear.modifier(PayingFollowsCards(paying: Binding(get: { paying.card }, set: { paying.card = $0 }), model: bills)) }
 			defer { window.close() }
 			try #require(await window.until { window.center.isActive })
+			_ = try await ConfirmButtonPressTests.enabled("bill.\(first.billId).pay.confirm", in: window)
 			await window.settle(0.5)
 
 			reader.holdNext()
@@ -297,7 +297,6 @@ struct CloseUndoToastTests {
 			}
 			defer { window.close() }
 			try #require(await window.until { window.center.isActive })
-			await window.settle(0.8)
 			workspace.sampleWriteFailure = .Storage(message: "disk I/O error")
 			await window.press(.return)
 			try #require(await window.until { workspace.alert != nil })
@@ -330,7 +329,6 @@ struct CloseUndoToastTests {
 		}
 		defer { window.close() }
 		try #require(await window.until { window.center.isActive })
-		await window.settle(0.8)
 		await window.press(.return)
 		try #require(await window.until { toasts.current != nil }, "Return closes the goal and offers Undo")
 		#expect(await window.until { !window.center.isActive })

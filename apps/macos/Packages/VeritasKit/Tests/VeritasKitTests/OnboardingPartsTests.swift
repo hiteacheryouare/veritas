@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 
 @MainActor
 struct EnvelopePicksTests {
@@ -52,7 +53,7 @@ struct EnvelopePicksTests {
 
 struct FirstTimeHintsTests {
 	@Test func resettingBringsBackTheTourButNotOnboarding() {
-		let suite = "veritas-hints-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-hints-tests")
 		let defaults = UserDefaults(suiteName: suite)!
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let hints = FirstTimeHints(defaults: defaults)

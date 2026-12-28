@@ -42,8 +42,11 @@ public protocol DocumentFiles: Sendable {
 	/// or moves it there when nothing is there yet.
 	/// Swaps `temp` in at `url` inside one coordinated write. Whether a file
 	/// is there is decided once and handed to `check`, so a file that arrives
-	/// after the check is never replaced: the move refuses it instead.
-	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws
+	/// after the check is never replaced: the move refuses it instead. A file
+	/// moved away after the check isn't written again: this throws. Returns
+	/// the new file's bookmark, made before the file can be moved.
+	@discardableResult
+	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws -> Data?
 	/// The header of a file the caller already coordinates, read directly.
 	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck
 	func remove(_ url: URL)
@@ -72,7 +75,17 @@ public protocol DocumentFiles: Sendable {
 /// NSFileCoordinator, FileManager and security-scoped bookmarks, as the
 /// storage spike proved them (tools/storage-spike, D85 section 4).
 public struct SystemDocumentFiles: DocumentFiles {
-	public init() {}
+	private let swap: @Sendable (_ original: URL, _ temp: URL) throws -> Void
+
+	public init() {
+		self.init { original, temp in
+			_ = try FileManager.default.replaceItemAt(original, withItemAt: temp, backupItemName: nil, options: [])
+		}
+	}
+
+	init(swap: @escaping @Sendable (_ original: URL, _ temp: URL) throws -> Void) {
+		self.swap = swap
+	}
 
 	public func resolve(_ bookmark: Data) throws -> ResolvedBookmark {
 		var stale = false
@@ -158,23 +171,38 @@ public struct SystemDocumentFiles: DocumentFiles {
 		try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
 	}
 
-	public func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws {
+	@discardableResult
+	public func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws -> Data? {
 		var coordinationError: NSError?
 		var inner: (any Error)?
+		var bookmark: Data?
 		NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { writable in
 			do {
 				let exists = FileManager.default.fileExists(atPath: writable.path(percentEncoded: false))
+				let original = FileIdentity(writable)
+				let new = FileIdentity(temp)
 				try check(writable, exists)
 				if exists {
-					_ = try FileManager.default.replaceItemAt(writable, withItemAt: temp, backupItemName: nil, options: [])
+					// With the original gone, replaceItemAt writes the old path again and reports success.
+					let now = FileIdentity(writable)
+					guard now != nil else { throw CocoaError.nothing(at: url) }
+					guard now == original else { throw CocoaError.another(at: url) }
+					do {
+						try swap(writable, temp)
+					} catch {
+						// Apple's DTS: a sporadic 513 from cleanup after the swap already landed.
+						guard new != nil, FileIdentity(writable) == new else { throw error }
+					}
 				} else {
 					try FileManager.default.moveItem(at: temp, to: writable)
 				}
+				bookmark = try? writable.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
 			} catch {
 				inner = error
 			}
 		}
 		if let error = coordinationError ?? inner { throw error }
+		return bookmark
 	}
 
 	public func remove(_ url: URL) {
@@ -259,5 +287,15 @@ public struct SystemDocumentFiles: DocumentFiles {
 
 	public func write(_ data: Data, to url: URL) throws {
 		try data.write(to: url, options: .atomic)
+	}
+}
+
+extension CocoaError {
+	static func nothing(at url: URL) -> CocoaError {
+		CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: url.path(percentEncoded: false)])
+	}
+
+	static func another(at url: URL) -> CocoaError {
+		CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path(percentEncoded: false)])
 	}
 }

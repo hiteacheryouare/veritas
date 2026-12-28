@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// Magic Money's front doors: the sidebar, ⌘K and the menus all land on the
@@ -104,7 +105,7 @@ struct SidebarArrangeTests {
 	}
 
 	@Test func theOrderSavesWhereSettingsReadsIt() throws {
-		let suite = "veritas-sidebar-arrange-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-sidebar-arrange")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		var layout = SidebarLayout.stored(in: defaults)

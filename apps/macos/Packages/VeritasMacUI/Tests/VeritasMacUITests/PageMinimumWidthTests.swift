@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// A page's own minimum width, measured alone so the answer doesn't depend on
@@ -46,7 +47,7 @@ struct PageMinimumWidthTests {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		workspace.go(to: destination)
-		let suite = "veritas-page-minimum-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-page-minimum")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let page = WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults)).page

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 
 /// The coach marks that follow onboarding: To Budget, the month stepper, More.
 @MainActor
@@ -9,7 +10,7 @@ struct GuidedTourTests {
 	static let everything = TourBudget(hasToBudget: true, hasMonths: true, hasMore: true)
 
 	private func scratchDefaults() -> (UserDefaults, String) {
-		let suite = "veritas-tour-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-tour-tests")
 		return (UserDefaults(suiteName: suite)!, suite)
 	}
 

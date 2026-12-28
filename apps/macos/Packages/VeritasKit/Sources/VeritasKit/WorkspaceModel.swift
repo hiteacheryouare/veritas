@@ -21,9 +21,13 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 	public let original: String
 	/// Where the original's settings on this Mac are kept.
 	public let settings: URL
+	/// The folder with the up-to-date file, when this one was gone as a save went to write it.
+	public var upToDateFolder: String?
 
 	public var id: URL { document }
-	public var message: String { DocumentWords.copyPrompt(original) }
+	public var message: String {
+		upToDateFolder.map { DocumentWords.earlierFilePrompt(original, folder: $0) } ?? DocumentWords.copyPrompt(original)
+	}
 }
 
 /// The open budget, ready to be exported to Actual.
@@ -620,6 +624,23 @@ public final class WorkspaceModel {
 		replaceAnswer.resume(returning: agreed)
 	}
 
+	/// Quitting closes this budget for good when its file is deleted.
+	public var asksBeforeQuitting: Bool {
+		phase == .open && trouble?.isDeleted == true
+	}
+
+	/// Its file was in the Trash when the window last looked.
+	public var wasInTrash: Bool {
+		guard phase == .open, let trouble, !trouble.isCleared, case .inTrash = trouble.notice else { return false }
+		return true
+	}
+
+	/// The answer is for this quit alone: another window may still keep Veritas open.
+	public func agreesToQuit() async -> Bool {
+		defer { agreedToReplace = false }
+		return await mayReplaceBudget()
+	}
+
 	/// The person agreed: the copy opens as a separate budget with an id of its own.
 	public func openAsCopy(_ copy: PendingCopy) async {
 		pendingCopy = nil
@@ -683,7 +704,7 @@ public final class WorkspaceModel {
 		if resolution.session !== session {
 			// The library closed this session already. What this Mac kept went into the version that's set aside.
 			self.session = nil
-			keepMovedOnThisMac()
+			if keepMovedOnThisMac(), let settingsDocument { localSettings.setMovedIntoFile(nil, for: settingsDocument) }
 			movedFromThisMac = nil
 			await open(during: .open) { resolution.session }
 		} else {
@@ -711,7 +732,7 @@ public final class WorkspaceModel {
 			present(error)
 		}
 		await refresh()
-		if let overview, overview.documentNotice == nil {
+		if let overview, overview.documentNotice?.needsAnswer != true {
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
 		}
@@ -2201,12 +2222,8 @@ public final class WorkspaceModel {
 		let closing = closingSession
 		await closing?.closed.value
 		if closingSession?.session === closing?.session { closingSession = nil }
-		if !Self.isReloadingFromElsewhere {
-			leaveBudget(closing?.session)
-		} else if closing?.session.closedInConflict != true {
-			// Nothing was unsaved, so the version from elsewhere already had the move.
-			movedFromThisMac = nil
-		}
+		if !Self.isReloadingFromElsewhere { leaveBudget(closing?.session) }
+		movedFromThisMac = nil
 		overview = nil
 		settingsDocument = nil
 		readOnly = nil
@@ -2334,6 +2351,12 @@ public final class WorkspaceModel {
 			await cardSecrets.refresh()
 			guard self.session === session else { return }
 			apply(overview)
+			// What held the reload can close while the lines above wait, and it saw the overview before this one.
+			if overview.reloadNeeded, !holdsReload {
+				await Self.$insideRefresh.withValue(true) { await reloadChangedDocument() }
+				return
+			}
+			if let notice = overview.documentNotice { await session.noticeShown(notice) }
 			// Solved, so the next one is news even when it reads the same. Until it has been
 			// tried since opening, no problem says nothing.
 			if hasMaintained, overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
@@ -2786,6 +2809,7 @@ public final class WorkspaceModel {
 			await refreshTags(of: opened)
 			billReminder = nil
 			phase = .open
+			if let notice = overview.documentNotice { await opened.noticeShown(notice) }
 			chosenSource = nil
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
@@ -2820,6 +2844,10 @@ public final class WorkspaceModel {
 			phase = previousPhase == .open ? .open : .empty
 			if let document, case DocumentError.copyOf(let name, let settings) = error {
 				pendingCopy = PendingCopy(document: document, original: name, settings: settings)
+				return false
+			}
+			if let document, case DocumentError.earlierFileOf(let name, let folder, let settings) = error {
+				pendingCopy = PendingCopy(document: document, original: name, settings: settings, upToDateFolder: folder)
 				return false
 			}
 			if let document, case DocumentError.leasedElsewhere(let device, let since) = error {

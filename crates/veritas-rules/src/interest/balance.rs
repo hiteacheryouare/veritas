@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use veritas_domain::{AddedInterest, CivilDate, CoreError, Money, TransactionId};
+use veritas_domain::{AddedInterest, CivilDate, CoreError, Money, TransactionId, day_before};
 
 /// One row of a loan's account, split parents left out.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,6 +27,7 @@ struct Standing {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Balances {
 	days: BTreeMap<CivilDate, Standing>,
+	/// The first day in `days` it is owed on.
 	opened: Option<CivilDate>,
 }
 
@@ -34,9 +35,26 @@ fn add(a: i64, b: i64) -> Result<i64, CoreError> {
 	a.checked_add(b).ok_or(CoreError::Overflow)
 }
 
+/// The first day a loan was owed on, whatever interest is dated before it.
+pub(crate) fn first_owed<'a>(rows: impl Iterator<Item = &'a LoanRow>) -> Option<CivilDate> {
+	let mut days: BTreeMap<CivilDate, i64> = BTreeMap::new();
+	for row in rows.filter(|row| !row.added) {
+		let day = days.entry(row.date).or_default();
+		*day = day.saturating_add(row.amount.minor());
+	}
+	let mut balance = 0i64;
+	days.into_iter()
+		.find(|(_, amount)| {
+			balance = balance.saturating_add(*amount);
+			balance < 0
+		})
+		.map(|(date, _)| date)
+}
+
 impl Balances {
+	/// What it owed on the first day in its register it owed before then too.
 	pub(crate) fn new<'a>(
-		rows: impl Iterator<Item = &'a LoanRow>,
+		rows: impl Iterator<Item = &'a LoanRow> + Clone,
 		added: AddedInterest,
 		capitalizes: &BTreeSet<CivilDate>,
 	) -> Result<Balances, CoreError> {
@@ -44,8 +62,13 @@ impl Balances {
 			.iter()
 			.map(|date| (*date, Default::default()))
 			.collect();
+		let opened = first_owed(rows.clone());
+		let earliest = rows.clone().map(|row| row.date).min();
+		let earliest = earliest.map(|first| day_before(first).unwrap_or(first));
 		for row in rows {
-			let (interest, charged, lowered) = entries.entry(row.date).or_default();
+			let from_the_start = !row.added && Some(row.date) <= opened;
+			let date = earliest.filter(|_| from_the_start).unwrap_or(row.date);
+			let (interest, charged, lowered) = entries.entry(date).or_default();
 			let size = row.amount.checked_neg()?.minor();
 			let side = match (row.added, size > 0) {
 				(true, true) => interest,
@@ -55,7 +78,10 @@ impl Balances {
 			*side = add(*side, size)?;
 		}
 		let mut now = Standing::default();
-		let mut balances = Balances::default();
+		let mut balances = Balances {
+			opened: opened.and(earliest),
+			..Balances::default()
+		};
 		for (date, (interest, charged, lowered)) in entries {
 			if capitalizes.contains(&date) {
 				now.uncharged = 0;
@@ -64,9 +90,6 @@ impl Balances {
 			now.uncovered = add(add(now.uncovered, interest)?, lowered)?.max(0);
 			if added == AddedInterest::Simple {
 				now.uncharged = add(add(now.uncharged, interest)?, lowered)?.max(0);
-			}
-			if now.owed > 0 && balances.opened.is_none() {
-				balances.opened = Some(date);
 			}
 			balances.days.insert(date, now);
 		}
