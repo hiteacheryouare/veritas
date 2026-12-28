@@ -177,7 +177,8 @@ struct CardFlightTests {
 			workspace.go(to: .account(id: account), arrival: .drill)
 			try await until { flight.card == nil }
 			#expect(out.duration(to: .now) >= whole, "it was moving the whole way there")
-			#expect(abs(flight.to.width - Size.cardHeader) < 1 && flight.to != slot, "it landed at \(flight.to)")
+			// This window is right where the page turns narrow, and scroll bars that always show tip it over.
+			#expect([Size.cardHeader, Size.cardHeaderNarrow].contains { abs(flight.to.width - $0) < 1 } && flight.to != slot, "it landed at \(flight.to)")
 			let header = flight.to
 
 			let back = ContinuousClock.now
