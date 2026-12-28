@@ -59,10 +59,10 @@ public struct DocumentConflict: Hashable, Sendable, Identifiable {
 		self.otherGenerations = otherGenerations
 	}
 
-	/// Whether the other version came from a save this Mac's version made after `generation`.
-	func otherHasSaves(after generation: String?) -> Bool {
-		guard let generation else { return false }
-		return !Set(generations.prefix { $0 != generation }).isDisjoint(with: otherGenerations)
+	/// Whether the other version came from a save this Mac's version made after `saves`.
+	func otherHasSaves(after saves: Set<String>) -> Bool {
+		guard !saves.isEmpty else { return false }
+		return !Set(generations.prefix { !saves.contains($0) }).isDisjoint(with: otherGenerations)
 	}
 
 	public var id: String {

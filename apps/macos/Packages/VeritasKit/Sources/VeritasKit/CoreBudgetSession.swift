@@ -413,9 +413,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	var closedInConflict: Bool { stoppedAsItClosed.value }
 
-	func savedGeneration() async -> String? {
-		guard let binding = await link.value?.saver.binding else { return nil }
-		return binding.pendingGeneration ?? binding.lastGeneration
+	func savedGenerations() async -> Set<String> {
+		guard let binding = await link.value?.saver.binding else { return [] }
+		return Set([binding.pendingGeneration, binding.lastGeneration].compactMap(\.self))
 	}
 
 	/// No command runs once closing starts, so the binding is final before

@@ -602,13 +602,15 @@ public final class WorkspaceModel {
 		replaceAnswer.resume(returning: agreed)
 	}
 
-	/// Quitting closes this budget for good when its file is deleted, or was in the Trash when the window last looked.
+	/// Quitting closes this budget for good when its file is deleted.
 	public var asksBeforeQuitting: Bool {
-		guard phase == .open, let trouble, !trouble.isCleared else { return false }
-		return switch trouble.notice {
-		case .deleted, .inTrash: true
-		default: false
-		}
+		phase == .open && trouble?.isDeleted == true
+	}
+
+	/// Its file was in the Trash when the window last looked.
+	public var wasInTrash: Bool {
+		guard phase == .open, let trouble, !trouble.isCleared, case .inTrash = trouble.notice else { return false }
+		return true
 	}
 
 	/// The answer is for this quit alone: another window may still keep Veritas open.
@@ -682,7 +684,6 @@ public final class WorkspaceModel {
 			self.session = nil
 			keepMovedOnThisMac()
 			movedFromThisMac = nil
-			if let settingsDocument { localSettings.setMovedIntoFile(nil, for: settingsDocument) }
 			await open(during: .open) { resolution.session }
 		} else {
 			await refresh()

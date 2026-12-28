@@ -2114,11 +2114,54 @@ struct DocumentConflictTests {
 		await model.closeBudget()
 	}
 
+	/// Another Mac moved the same ones first, so there was nothing left to move. An older version can still replace the file.
+	@MainActor
+	@Test func anOlderVersionKeptGetsWhatTheFileAlreadyHad() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let older = try await otherMacsSave(from: try Data(contentsOf: file))
+		let first = try await library.open(document: file)
+		try await first.perform(.setPins(pins: [Pin.goal(id: "g").rawValue]))
+		await first.close()
+		let settings = InMemoryBudgetSettings()
+		settings.setPins([.goal(id: "g")], for: file)
+		let model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		#expect(settings.packetsAndPins(for: file).isEmpty)
+		try older.write(to: file)
+		watching.send(.changed(file))
+		try await add("From this Mac", to: try #require(model.session))
+		_ = await saved(try #require(model.session))
+		await model.refresh()
+		try #require(model.conflict != nil)
+
+		await model.keep(.other)
+		#expect(model.alert == nil && model.pins == [.goal(id: "g")])
+		await model.closeBudget()
+	}
+
+	/// A save being written when the packets moved can stop in a conflict and never land.
+	@Test func aSaveThatNeverLandedDoesntMakeEverySaveLookNewerThanTheMove() {
+		func conflict(other: [String]) -> DocumentConflict {
+			DocumentConflict(
+				name: "Household", thisMac: ConflictVersion(side: .thisMac, device: "This Mac", fileName: nil, savedAt: nil, transactions: 1),
+				other: ConflictVersion(side: .other, device: "Other Mac", fileName: "Household.veritas", savedAt: nil, transactions: 1), folder: documents, setAsideName: "Household 2", watchesFolder: true,
+				generations: ["d", "c", "b", "a"], otherGenerations: other
+			)
+		}
+		#expect(!conflict(other: ["x", "b", "a"]).otherHasSaves(after: ["dropped", "c"]), "it branched before the move")
+		#expect(conflict(other: ["x", "d", "c"]).otherHasSaves(after: ["dropped", "c"]))
+		#expect(!conflict(other: ["x", "c", "b"]).otherHasSaves(after: ["d", "c"]), "the one being written landed, and the other branched before it")
+		#expect(!conflict(other: ["x", "d"]).otherHasSaves(after: []))
+	}
+
 	/// The other Mac had the move, so what its version lacks was deleted there.
 	@MainActor
 	@Test(arguments: [false, true]) func whatTheOtherMacDeletedAfterTheMoveStaysDeletedWhenItsVersionIsKept(closedFirst: Bool) async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
+		let thirdMac = Self.mac("Third Mac", in: scratch, files: otherFiles, watching: otherWatching, clock: clock, leaseClock: leaseClock)
+		let older = try await save(from: try Data(contentsOf: file), on: thirdMac, adding: "From the third Mac")
 		let settings = InMemoryBudgetSettings()
 		settings.setPins([.goal(id: "g"), .goal(id: "off")], for: file)
 		var model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
@@ -2144,6 +2187,15 @@ struct DocumentConflictTests {
 		try #require(model.conflict != nil)
 		await model.keep(.other)
 		#expect(model.pins == [.goal(id: "g")] && settings.packetsAndPins(for: file).isEmpty)
+
+		try older.write(to: file)
+		watching.send(.changed(file))
+		try await add("From this Mac again", to: try #require(model.session))
+		_ = await saved(try #require(model.session))
+		await model.refresh()
+		try #require(model.conflict != nil)
+		await model.keep(.other)
+		#expect(model.pins == [.goal(id: "g")], "a version from before the move, kept later, still gets what's left of it")
 		await model.closeBudget()
 	}
 

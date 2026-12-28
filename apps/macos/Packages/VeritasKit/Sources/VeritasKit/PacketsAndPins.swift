@@ -184,24 +184,25 @@ struct MovedFromThisMac {
 public struct MovedIntoFile: Codable, Hashable, Sendable {
 	public var years: Set<Int>
 	public var pins: Set<Pin>
-	public var generation: String?
+	/// The last save when they moved, and the one being written then, if any.
+	public var generations: Set<String>
 
-	public init(years: Set<Int> = [], pins: Set<Pin> = [], generation: String? = nil) {
+	public init(years: Set<Int> = [], pins: Set<Pin> = [], generations: Set<String> = []) {
 		self.years = years
 		self.pins = pins
-		self.generation = generation
+		self.generations = generations
 	}
 
 	public var isEmpty: Bool { years.isEmpty && pins.isEmpty }
 }
 
 private extension LocalBudgetSettings {
-	func noteMoved(_ kept: PacketsAndPins, after generation: String?, for budget: URL) {
+	func noteMoved(_ kept: PacketsAndPins, after generations: Set<String>, for budget: URL) {
 		let earlier = movedIntoFile(for: budget)
 		setMovedIntoFile(
 			MovedIntoFile(
 				years: (earlier?.years ?? []).union(kept.packets.keys), pins: (earlier?.pins ?? []).union(kept.pins),
-				generation: generation ?? earlier?.generation
+				generations: generations.isEmpty ? earlier?.generations ?? [] : generations
 			), for: budget
 		)
 	}
@@ -398,13 +399,15 @@ extension WorkspaceModel {
 				)
 				movedFromThisMac = MovedFromThisMac(kept: here, undoName: try undoName(command: command, transferPayeeIds: []))
 				switch await run(command) {
-				case .done: localSettings.noteMoved(here, after: await session.savedGeneration(), for: settingsDocument)
+				case .done: localSettings.noteMoved(here, after: await session.savedGenerations(), for: settingsDocument)
 				case .noBudget: return movedFromThisMac = nil
 				case .failed(let error, let saved):
 					movedFromThisMac = nil
 					if !quietly { present(error, saved: saved, retry: again) }
 					return
 				}
+			} else {
+				localSettings.noteMoved(here, after: [], for: settingsDocument)
 			}
 			localSettings.forget(here, for: settingsDocument)
 			await readPacketsAndPinsAgain()
@@ -424,7 +427,7 @@ extension WorkspaceModel {
 		var kept = inFile
 		kept.add(here)
 		guard kept == inFile else { return }
-		localSettings.noteMoved(here, after: nil, for: settingsDocument)
+		localSettings.noteMoved(here, after: [], for: settingsDocument)
 		localSettings.forget(here, for: settingsDocument)
 	}
 
@@ -456,7 +459,8 @@ extension WorkspaceModel {
 	/// The version they moved into is being set aside. They go on as they are now, without what was taken out since,
 	/// unless the other version had them too: what it lacks was deleted there.
 	func keepMovedOnThisMac() {
-		guard let settingsDocument, let moved = localSettings.movedIntoFile(for: settingsDocument), conflict?.otherHasSaves(after: moved.generation) != true else { return }
+		guard let settingsDocument, let moved = localSettings.movedIntoFile(for: settingsDocument), conflict?.otherHasSaves(after: moved.generations) != true else { return }
+		localSettings.setMovedIntoFile(nil, for: settingsDocument)
 		localSettings.keep(PacketsAndPins(packets: packets.filter { moved.years.contains($0.key) }, pins: pins.filter(moved.pins.contains)), for: settingsDocument)
 	}
 
@@ -466,7 +470,7 @@ extension WorkspaceModel {
 		let redone = try await session.redoStep()
 		guard let moved, let budget, let redone, redone == moved.undoName else { return }
 		movedFromThisMac?.isUndone = false
-		localSettings.noteMoved(moved.kept, after: await session.savedGeneration(), for: budget)
+		localSettings.noteMoved(moved.kept, after: await session.savedGenerations(), for: budget)
 		localSettings.forget(moved.kept, for: budget)
 	}
 }
