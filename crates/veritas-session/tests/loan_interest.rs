@@ -17,15 +17,16 @@ use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, AccountRate, AddedInterest, BudgetData,
 	CategoryId, InterestKind, InterestSpan, LoanMethod, LoanPart, PayeeId, ScheduleId, SpanReason,
-	TransactionId, day_after,
+	SplitRole, TransactionId, day_after,
 };
 use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{
 	Bill, BillDate, Frequency, LinkedRows, PayRequest, Repeat, RepeatEnd, Wait, WeekendMove,
 };
-use veritas_session::interest;
+use veritas_session::interest::{self, CountedElsewhere};
 use veritas_session::loans::{self, Parts, PaymentDraft};
+use veritas_session::transactions::{self, Draft, Line};
 
 const OWED: i64 = 30_000_000;
 
@@ -119,6 +120,102 @@ fn record(book: &mut Book, loan: &str, date: &str, total: i64, interest: i64, es
 		loans::record_payment(data, &draft, &book, day("2027-12-31"), clock).map(|(rows, _)| rows)
 	})
 	.unwrap();
+}
+
+/// A payment as its form opens, ready to change.
+fn draft_of(book: &Book, payment: &TransactionId) -> Draft {
+	let row = book.row(payment);
+	let lines = transactions::children(book.data(), payment);
+	Draft {
+		id: None,
+		account: row.account.clone(),
+		date: row.date,
+		amount: row.amount,
+		payee: row.payee.clone(),
+		category: None,
+		notes: None,
+		cleared: false,
+		splits: lines
+			.into_iter()
+			.map(|line| Line {
+				id: Some(line.id.clone()),
+				amount: line.amount,
+				payee: line.payee.clone(),
+				category: line.category.clone(),
+				notes: None,
+			})
+			.collect(),
+	}
+}
+
+fn new_line(payee: Option<&str>, category: Option<&str>) -> Line {
+	Line {
+		id: None,
+		amount: cents(-5_000),
+		payee: payee.map(PayeeId::new),
+		category: category.map(CategoryId::new),
+		notes: None,
+	}
+}
+
+/// INT-4.1b, for a payment that may hold interest for a loan whose interest is
+/// being added.
+#[test]
+fn a_payments_interest_is_warned_about_only_for_the_loan_it_is_for() {
+	let mut book = home(|data| {
+		add_loan(data, "car", 2_000_000, labeled(AccountLabel::AutoLoan));
+		let method = LoanMethod::Daily365;
+		track(data, "car", method, 10, "2027-01-10", 7_250_000);
+		pause(data, "car", "2027-02-01", None);
+		let merged = CategoryId::new("merged");
+		data.category_mapping
+			.insert(merged, CategoryId::new("interest"));
+	});
+	let mut paid = |loan: &str, date: &str, total, interest, escrow| {
+		let before: Vec<_> = book.data().transactions.keys().cloned().collect();
+		record(&mut book, loan, date, total, interest, escrow);
+		let mut rows = book.data().transactions.values();
+		let new = rows.find(|row| {
+			!before.contains(&row.id)
+				&& row.account.as_str() == "checking"
+				&& !matches!(row.split, SplitRole::Child { .. })
+		});
+		new.unwrap().id.clone()
+	};
+	let to_home = paid("home", "2027-02-15", 204_000, 115_625, 45_000);
+	let to_car = paid("car", "2027-02-16", 45_000, 12_000, 0);
+	let all_interest = paid("car", "2027-02-17", 12_000, 12_000, 0);
+	let with_escrow = paid("car", "2027-02-18", 45_000, 0, 3_000);
+	let asks = |draft: &Draft, editing: Option<&TransactionId>| {
+		interest::counted_elsewhere(book.data(), draft, editing).unwrap()
+	};
+	let added = Some(CountedElsewhere::Added);
+
+	let mut both = draft_of(&book, &to_home);
+	both.splits.push(new_line(Some("to-car"), None));
+	assert_eq!(asks(&both, Some(&to_home)), None, "it's the mortgage's");
+	assert_eq!(asks(&draft_of(&book, &to_car), Some(&to_car)), added);
+	let whole = draft_of(&book, &all_interest);
+	assert_eq!(asks(&whole, Some(&all_interest)), added);
+	let mut escrow = draft_of(&book, &with_escrow);
+	for line in &mut escrow.splits {
+		if line.category.is_some() && line.amount == cents(-3_000) {
+			line.category = Some(CategoryId::new("interest"));
+		}
+	}
+	assert_eq!(asks(&escrow, Some(&with_escrow)), None, "it's escrow");
+
+	let mut typed = |lines: Vec<Line>| {
+		escrow.splits = lines;
+		asks(&escrow, None)
+	};
+	let car = || new_line(Some("to-car"), None);
+	let interest = || new_line(None, Some("interest"));
+	assert_eq!(typed(vec![car(), interest()]), added);
+	assert_eq!(typed(vec![car(), new_line(None, Some("merged"))]), added);
+	assert_eq!(typed(vec![car(), new_line(None, Some("escrow"))]), None);
+	let home = new_line(Some("to-home"), None);
+	assert_eq!(typed(vec![car(), home, interest()]), None);
 }
 
 /// A mortgage due on the 1st that owes 30000000 once December is paid, tracked

@@ -33,7 +33,8 @@ pub(crate) struct LoanPayment {
 	pub(crate) bill: Option<ScheduleId>,
 	/// Oldest first. Empty for a payment of no bill's date.
 	pub(crate) dates: Vec<BillDate>,
-	/// What of it is on each of them. Empty when not known.
+	/// What of its interest and principal is on each of them. Empty when not
+	/// known.
 	pub(crate) on_each: Vec<Money>,
 	pub(crate) interest: Money,
 	pub(crate) principal: Money,
@@ -659,7 +660,6 @@ impl<'a> Walk<'a> {
 			return self.pay_dates(payment, payment, false);
 		}
 		let (mut interest, mut principal) = (payment.interest, payment.principal);
-		let others = less(payment.total, more(interest, principal));
 		let mut from = 0;
 		while from < count {
 			let through = |to: usize| LoanPayment {
@@ -668,19 +668,13 @@ impl<'a> Walk<'a> {
 			};
 			let mut to = from + 1;
 			let mut last = self.reaches(&through(to))?;
-			while to < count {
-				let next = self.reaches(&through(to + 1))?;
-				if next > last && next > Some(payment.on) {
-					break;
-				}
-				(to, last) = (to + 1, next);
+			while to < count && !self.starts_ahead(payment, to, last)? {
+				to += 1;
+				last = last.max(self.reaches(&through(to))?);
 			}
 			let mut part = through(to);
 			if to < count {
-				let share = others.minor() / i64::try_from(count).unwrap_or(1);
-				let taken = share * i64::try_from(to - from).unwrap_or(1);
-				let money = payment.on_each[from..to].iter().copied();
-				let money = less(Money::checked_sum(money)?, Money::from_minor(taken));
+				let money = Money::checked_sum(payment.on_each[from..to].iter().copied())?;
 				part.interest = interest.min(self.due(&part)?).min(money);
 				part.principal = principal.min(less(money, part.interest));
 			} else {
@@ -692,6 +686,25 @@ impl<'a> Walk<'a> {
 			from = to;
 		}
 		Ok(())
+	}
+
+	/// Whether the date at `at`, once the months through `last` are covered,
+	/// takes one that isn't due yet.
+	fn starts_ahead(
+		&self,
+		payment: &LoanPayment,
+		at: usize,
+		last: Option<CivilDate>,
+	) -> Result<bool, CoreError> {
+		let Covered::Months { next, .. } = self.covered else {
+			return Ok(false);
+		};
+		let next = last.map_or(Ok(next), |last| self.due_after(last))?;
+		let alone = LoanPayment {
+			dates: vec![payment.dates[at]],
+			..payment.clone()
+		};
+		Ok(self.looks_to(&alone, next, Money::ZERO)? > Some(payment.on))
 	}
 
 	fn reaches(&self, payment: &LoanPayment) -> Result<Option<CivilDate>, CoreError> {

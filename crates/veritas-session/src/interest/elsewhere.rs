@@ -1,5 +1,10 @@
-use veritas_domain::{AccountId, BudgetData, CategoryId, LoanPart, Money, PayeeId, TransactionId};
-use veritas_rules::can_be_interest;
+use std::collections::BTreeSet;
+
+use veritas_domain::{
+	AccountId, BudgetData, CategoryId, CoreError, LoanPart, LoanPaymentPart, Money, PayeeId,
+	TransactionId,
+};
+use veritas_rules::{LinkedRows, can_be_interest, is_loan};
 
 use crate::transactions::{Draft, off_budget, transfer_account};
 
@@ -27,7 +32,7 @@ pub fn counted_elsewhere(
 	data: &BudgetData,
 	draft: &Draft,
 	editing: Option<&TransactionId>,
-) -> Option<CountedElsewhere> {
+) -> Result<Option<CountedElsewhere>, CoreError> {
 	let whole = Typed {
 		id: editing,
 		amount: draft.amount,
@@ -59,22 +64,58 @@ pub fn counted_elsewhere(
 				&& transfer_account(data, line.payee).is_none()
 				&& (named(data, line) || known(data, account, line))
 		});
-		return (interest && !adds(account) && !editing.is_some_and(ours))
-			.then_some(CountedElsewhere::InPayments);
+		let twice = interest && !adds(account) && !editing.is_some_and(ours);
+		return Ok(twice.then_some(CountedElsewhere::InPayments));
 	}
 	if off_budget(data, account) {
-		return None;
+		return Ok(None);
 	}
-	let interest = lines.iter().any(|line| {
-		line.amount.is_negative()
-			&& transfer_account(data, line.payee).is_none()
-			&& (interest_part(data, line) || named(data, line))
-	});
-	let added = lines
+	let recorded: Vec<&LoanPaymentPart> = data
+		.loan_payment_parts
+		.values()
+		.filter(|part| !part.tombstone && Some(&part.payment) == editing)
+		.collect();
+	let recorded_as = |line: &Typed| {
+		let mut parts = recorded.iter();
+		parts.find(|part| line.id == Some(&part.line))
+	};
+	let mut pays: BTreeSet<AccountId> = lines
 		.iter()
 		.filter_map(|line| transfer_account(data, line.payee))
-		.any(|loan| loan_with_interest(data, &loan) && adds(&loan));
-	(interest && added).then_some(CountedElsewhere::Added)
+		.collect();
+	let kept = lines.iter().filter_map(recorded_as);
+	pays.extend(kept.filter_map(|part| part.loan.clone()));
+	let added = |loan: &AccountId| loan_with_interest(data, loan) && adds(loan);
+	let mut unsaid = false;
+	for line in &lines {
+		if !line.amount.is_negative() || transfer_account(data, line.payee).is_some() {
+			continue;
+		}
+		match recorded_as(line).map(|part| (part.part, &part.loan)) {
+			Some((LoanPart::Escrow | LoanPart::Fees, _)) => {}
+			Some((LoanPart::Interest, Some(loan))) => {
+				if added(loan) {
+					return Ok(Some(CountedElsewhere::Added));
+				}
+			}
+			Some((LoanPart::Interest, None)) => unsaid = true,
+			None => unsaid |= files_interest(data, line) || named(data, line),
+		}
+	}
+	if !unsaid || !pays.iter().any(added) {
+		return Ok(None);
+	}
+	// Interest nobody matched to a loan may be for one that's being paid.
+	let mut others = pays.iter().filter(|account| !added(account)).peekable();
+	if others.peek().is_some() {
+		let linked = LinkedRows::new(data);
+		for other in others {
+			if is_loan(data, &linked, other, draft.date)? {
+				return Ok(None);
+			}
+		}
+	}
+	Ok(Some(CountedElsewhere::Added))
 }
 
 fn loan_with_interest(data: &BudgetData, account: &AccountId) -> bool {
@@ -85,7 +126,9 @@ fn loan_with_interest(data: &BudgetData, account: &AccountId) -> bool {
 /// Whether it is called interest anywhere.
 fn named(data: &BudgetData, line: &Typed) -> bool {
 	let payee = line.payee.and_then(|id| data.payees.get(id));
-	let category = line.category.and_then(|id| data.categories.get(id));
+	let category = line
+		.category
+		.and_then(|id| data.categories.get(data.resolve_category(id)?));
 	[
 		payee.map(|payee| payee.name.as_str()),
 		category.map(|category| category.name.as_str()),
@@ -106,17 +149,24 @@ fn known(data: &BudgetData, account: &AccountId, line: &Typed) -> bool {
 	line.payee.is_some_and(interest)
 }
 
-/// Whether the line is a payment's interest, or is filed where one was.
-fn interest_part(data: &BudgetData, line: &Typed) -> bool {
-	let mut parts = data
-		.loan_payment_parts
-		.values()
-		.filter(|part| !part.tombstone && part.part == LoanPart::Interest);
-	parts.any(|part| {
-		let filed = || {
-			data.loan_part_line(part)
-				.and_then(|row| row.category.as_ref())
-		};
-		line.id == Some(&part.line) || line.category.is_some() && line.category == filed()
-	})
+/// Whether the line's envelope is where loan interest goes, and no escrow or
+/// fees.
+fn files_interest(data: &BudgetData, line: &Typed) -> bool {
+	let Some(envelope) = line.category.and_then(|id| data.resolve_category(id)) else {
+		return false;
+	};
+	let mut interest = false;
+	for part in data.loan_payment_parts.values() {
+		let filed = data
+			.loan_part_line(part)
+			.and_then(|row| data.resolve_category(row.category.as_ref()?));
+		if filed != Some(envelope) {
+			continue;
+		}
+		if part.part != LoanPart::Interest {
+			return false;
+		}
+		interest = true;
+	}
+	interest
 }

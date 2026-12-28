@@ -1538,7 +1538,7 @@ impl Session {
 			let (payees, draft) = crate::accounts::draft(data, &draft)?;
 			let with = veritas_session::writes::applied(data, &payees);
 			let editing = editing_id.as_deref().map(TransactionId::new);
-			let found = core::counted_elsewhere(&with, &draft, editing.as_ref());
+			let found = core::counted_elsewhere(&with, &draft, editing.as_ref())?;
 			Ok(found.map(Into::into))
 		})
 	}

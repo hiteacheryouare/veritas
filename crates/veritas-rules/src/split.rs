@@ -280,7 +280,8 @@ struct Paid {
 	bill: Option<ScheduleId>,
 	/// The bill's dates its row pays, oldest first. Empty without a record.
 	dates: Vec<CivilDate>,
-	/// What of the row is on each of them. Empty when not known.
+	/// What the loan gets of the row's money on each of them. Empty when not
+	/// known.
 	on_each: Vec<Money>,
 	/// The first and last date its record spans, when it paid several.
 	several: Option<(CivilDate, CivilDate)>,
@@ -304,21 +305,6 @@ impl Paid {
 	/// What of the row is on its date at `at`, or all of it when not known.
 	fn on(&self, at: usize) -> Money {
 		self.on_each.get(at).copied().unwrap_or(self.total)
-	}
-
-	/// What the loan gets of each date's money. Empty when not known.
-	fn on_loan(&self) -> Vec<Money> {
-		let row = i128::from(sum(self.on_each.iter().copied()).minor());
-		let total = i128::from(self.total.minor());
-		let part = |on: &Money| i64::try_from(i128::from(on.minor()) * total / row);
-		if row <= 0 {
-			return Vec::new();
-		}
-		let parts = self
-			.on_each
-			.iter()
-			.map(|on| part(on).map(Money::from_minor));
-		parts.collect::<Result<_, _>>().unwrap_or_default()
 	}
 
 	fn each_date(&self) -> impl Iterator<Item = (&ScheduleId, CivilDate)> {
@@ -357,6 +343,9 @@ struct Patterns {
 	usual: Pattern,
 	/// The latest date, which may have been closed short.
 	latest: Pattern,
+	/// No payment says what a whole one is made of, so its escrow may be too
+	/// small or missing.
+	last_resort: bool,
 }
 
 impl Patterns {
@@ -374,6 +363,8 @@ impl Patterns {
 struct PayingBill {
 	id: ScheduleId,
 	repeats: bool,
+	/// What it pays the loan on each date.
+	each: Money,
 	/// What it pays the loan in a year.
 	yearly: i128,
 	/// The first and last month it has a date in, open where it has no end.
@@ -464,6 +455,7 @@ impl LoanBook {
 		book.read_payments(budget, linked, without)?;
 		book.opened = crate::interest::first_owed(book.rows.iter());
 		book.read_bills(budget, linked, through)?;
+		book.read_shares();
 		let paid = book.payments.iter().filter_map(|paid| paid.bill.clone());
 		let bills: BTreeSet<ScheduleId> = paid
 			.chain(book.bills.iter().map(|paying| paying.id.clone()))
@@ -478,7 +470,8 @@ impl LoanBook {
 			}
 		}
 		if book.tracked.is_some() {
-			let payments = book.payments.iter().map(|paid| book.toward_interest(paid));
+			let payments = book.payments.iter().zip(book.after_escrow(budget, linked));
+			let payments = payments.map(|(paid, on_each)| book.toward_interest(paid, on_each));
 			let payments = payments.collect::<Result<_, _>>()?;
 			if let Some(tracked) = &mut book.tracked {
 				tracked.rows.clone_from(&book.rows);
@@ -687,7 +680,7 @@ impl LoanBook {
 	}
 
 	fn pay(&mut self, paid: Paid) -> Result<(), CoreError> {
-		let payment = self.toward_interest(&paid)?;
+		let payment = self.toward_interest(&paid, paid.on_each.clone())?;
 		if let Some(tracked) = &mut self.tracked {
 			tracked.payments.push(payment);
 		}
@@ -695,7 +688,124 @@ impl LoanBook {
 		Ok(())
 	}
 
-	fn toward_interest(&self, paid: &Paid) -> Result<LoanPayment, CoreError> {
+	/// What of each payment's interest and principal is on each of its dates.
+	/// Dates paid together had the same escrow each, and until all of them are
+	/// paid that is the pattern's.
+	fn after_escrow(&self, budget: &BudgetData, linked: &LinkedRows) -> OnDates {
+		let mut on_each: OnDates = self
+			.payments
+			.iter()
+			.map(|paid| paid.on_each.clone())
+			.collect();
+		let several = |paid: &&Paid| paid.dates.len() > 1;
+		let bills: BTreeSet<&ScheduleId> = self
+			.payments
+			.iter()
+			.filter(several)
+			.filter_map(|paid| paid.bill.as_ref())
+			.collect();
+		for bill in bills {
+			let of_bill = |paid: &&Paid| paid.bill.as_ref() == Some(bill);
+			let mut runs: Vec<(CivilDate, CivilDate)> = Vec::new();
+			let mut spans: Vec<_> = self
+				.payments
+				.iter()
+				.filter(of_bill)
+				.filter(several)
+				.filter_map(|paid| Some((*paid.dates.first()?, *paid.dates.last()?)))
+				.collect();
+			spans.sort_unstable();
+			for (first, last) in spans {
+				match runs.last_mut() {
+					Some(run) if first <= run.1 => run.1 = run.1.max(last),
+					_ => runs.push((first, last)),
+				}
+			}
+			let mut pattern = None;
+			let each: Vec<(CivilDate, Money)> = runs
+				.iter()
+				.map(|(first, last)| {
+					let run = first..=last;
+					let rows = self.payments.iter().filter(of_bill);
+					let rows: Vec<&Paid> = rows
+						.filter(|paid| paid.dates.iter().any(|date| run.contains(&date)))
+						.collect();
+					let dates: BTreeSet<_> = rows.iter().flat_map(|paid| &paid.dates).collect();
+					let count = i64::try_from(dates.len()).unwrap_or(1).max(1);
+					let escrow = if rows.iter().all(|paid| paid.settled) {
+						let all = sum(rows.iter().map(|paid| paid.escrow));
+						Money::from_minor(all.minor() / count)
+					} else {
+						*pattern
+							.get_or_insert_with(|| self.usual_escrow(budget, linked, bill, *last))
+					};
+					(*last, escrow)
+				})
+				.collect();
+			let of_run = |date: CivilDate| {
+				let run = each.iter().find(|(last, _)| date <= *last);
+				run.map_or(Money::ZERO, |(_, escrow)| *escrow)
+			};
+			let escrow = self.on_dates(bill, |paid| paid.escrow, of_run, &OnDates::new());
+			for (money, escrow) in on_each.iter_mut().zip(escrow) {
+				for (money, escrow) in money.iter_mut().zip(escrow) {
+					*money = less(*money, escrow);
+				}
+			}
+		}
+		on_each
+	}
+
+	/// Leaves out of each date's money what the row's other lines took.
+	fn read_shares(&mut self) {
+		let mixed =
+			|paid: &Paid| paid.on_each.len() > 1 && paid.total != sum(paid.on_each.iter().copied());
+		let bills: BTreeSet<ScheduleId> = self
+			.payments
+			.iter()
+			.filter(|paid| mixed(paid))
+			.filter_map(|paid| paid.bill.clone())
+			.collect();
+		for bill in bills {
+			let each = self.bills.iter().find(|paying| paying.id == bill);
+			let of_row = |paid: &Paid| {
+				let row = sum(paid.on_each.iter().copied());
+				let all = i128::from(row.minor()).max(1);
+				let part =
+					|on: &Money| i128::from(on.minor()) * i128::from(paid.total.minor()) / all;
+				let parts = paid.on_each.iter().map(part);
+				parts
+					.map(|part| Money::from_minor(i64::try_from(part).unwrap_or(0)))
+					.collect()
+			};
+			let shares: OnDates = match each {
+				Some(paying) => {
+					self.on_dates(&bill, |paid| paid.total, |_| paying.each, &OnDates::new())
+				}
+				None => self.payments.iter().map(of_row).collect(),
+			};
+			for (paid, share) in self.payments.iter_mut().zip(shares) {
+				if paid.bill.as_ref() == Some(&bill) && mixed(paid) {
+					paid.on_each = share;
+				}
+			}
+		}
+	}
+
+	fn usual_escrow(
+		&self,
+		budget: &BudgetData,
+		linked: &LinkedRows,
+		bill: &ScheduleId,
+		date: CivilDate,
+	) -> Money {
+		let usual = usual_terms(budget, bill);
+		let top = self.takes_interest(bill, self.month_of(Some(bill), date));
+		self.find_pattern(bill, &Ledger::new(budget, linked, bill), usual, top)
+			.map_or(Money::ZERO, |found| found.usual.escrow)
+	}
+
+	fn toward_interest(&self, paid: &Paid, on_each: Vec<Money>) -> Result<LoanPayment, CoreError> {
 		Ok(LoanPayment {
 			on: paid.on,
 			order: paid.order,
@@ -706,7 +816,7 @@ impl LoanBook {
 				Some(tracked) => self.bill_dates(paid.bill.as_ref(), &paid.dates, tracked.day)?,
 				None => Vec::new(),
 			},
-			on_each: paid.on_loan(),
+			on_each,
 			interest: paid.interest,
 			principal: paid.principal,
 		})
@@ -833,6 +943,7 @@ impl LoanBook {
 			self.bills.push(PayingBill {
 				id: id.clone(),
 				repeats,
+				each,
 				yearly,
 				runs: self.runs_of(budget, schedule, &unpaid),
 				unpaid,
@@ -963,7 +1074,7 @@ impl LoanBook {
 		&self,
 		bill: &ScheduleId,
 		amount: impl Fn(&Paid) -> Money,
-		each: Money,
+		each: impl Fn(CivilDate) -> Money,
 		first: &OnDates,
 	) -> OnDates {
 		let mut so_far: BTreeMap<CivilDate, Money> = BTreeMap::new();
@@ -984,7 +1095,7 @@ impl LoanBook {
 				} else {
 					let taken = first.get(row).and_then(|on| on.get(at));
 					let money = less(paid.on(at), taken.copied().unwrap_or(Money::ZERO));
-					left.min(money).min(less(each, *so_far))
+					left.min(money).min(less(each(*date), *so_far))
 				};
 				*so_far = more(*so_far, share);
 				left = less(left, share);
@@ -1102,10 +1213,10 @@ impl LoanBook {
 		let interest = match rate {
 			_ if self.tracked.is_some() => OnDates::new(),
 			Some(_) => self.interest_on_dates(as_of),
-			None => self.on_dates(bill, |paid| paid.interest, usual, &OnDates::new()),
+			None => self.on_dates(bill, |paid| paid.interest, |_| usual, &OnDates::new()),
 		};
 		let escrow = pattern.map_or(Money::ZERO, |pattern| pattern.escrow);
-		let paid = self.on_dates(bill, |paid| paid.escrow, escrow, &interest);
+		let paid = self.on_dates(bill, |paid| paid.escrow, |_| escrow, &interest);
 		let escrow = less(escrow, self.toward(bill, date, &paid));
 		let own = self.toward(bill, date, &interest);
 		let Some(rate_e8) = rate.filter(|_| top) else {
@@ -1191,27 +1302,49 @@ impl LoanBook {
 		};
 		// Interest owed from before can take a tracked loan's whole date, and then
 		// its escrow says nothing about the next one's.
+		let has_principal = |rows: &[&Paid]| rows.iter().any(|paid| paid.principal > Money::ZERO);
 		let reaches = |rows: &[&Paid]| {
-			self.tracked.is_none() || rows.iter().any(|paid| paid.principal > Money::ZERO)
+			self.tracked.is_none() || has_principal(rows) || self.within_a_month(rows)
 		};
 		let telling = own.values().any(|(rows, _)| reaches(rows));
 		if telling {
 			own.retain(|_, (rows, _)| reaches(rows));
 		}
 		let latest = own.values().next_back().map(|(rows, _)| read(rows));
-		let in_full = own.values().rev().find(in_full).map(|(rows, _)| read(rows));
+		// The bill's amount may have been less then, but a payment that reached
+		// principal had all of its interest and escrow.
+		let in_full = own
+			.values()
+			.rev()
+			.find(in_full)
+			.or_else(|| own.values().rev().find(|(rows, _)| has_principal(rows)))
+			.map(|(rows, _)| read(rows));
 		let of_bill = latest.map(|latest| Patterns {
 			usual: in_full.unwrap_or(latest),
 			latest,
+			last_resort: false,
 		});
 		if !top || (telling && in_full.is_some()) {
 			return of_bill;
 		}
+		let of_bill = of_bill.map(|found| Patterns {
+			last_resort: true,
+			..found
+		});
 		let short = |paid: &Paid| {
 			paid.bill.as_ref() == Some(bill)
 				&& usual.is_some_and(|usual| {
 					let mut dates = paid.dates.iter();
-					dates.any(|date| ledger.paid(*date) < usual.paid_from)
+					dates.any(|date| {
+						ledger.paid(*date) < usual.paid_from
+							&& !self
+								.payments
+								.iter()
+								.filter(|other| {
+									other.bill == paid.bill && other.dates.contains(date)
+								})
+								.any(|other| other.principal > Money::ZERO)
+					})
 				})
 		};
 		let left_whole = |paid: &Paid| {
@@ -1256,9 +1389,24 @@ impl LoanBook {
 			Some(Patterns {
 				usual,
 				latest: latest.filter(|_| telling).unwrap_or(usual),
+				last_resort: any,
 			})
 		};
 		of_loan(false).or(of_bill).or_else(|| of_loan(true))
+	}
+
+	/// Whether a payment's interest is no more than its longest month could
+	/// have, as on a loan that pays interest only.
+	fn within_a_month(&self, rows: &[&Paid]) -> bool {
+		let Some(first) = rows.first() else {
+			return true;
+		};
+		let Some(rate_e8) = self.rate(first.on) else {
+			return true;
+		};
+		let month = i128::from(one_month(self.owed(first.on), rate_e8).minor());
+		let interest = i128::from(sum(rows.iter().map(|paid| paid.interest)).minor());
+		interest * 365 <= (month + 1) * 31 * 12
 	}
 
 	/// Whether only an earlier payment can say what a payment is made of: its
@@ -1285,11 +1433,15 @@ impl LoanBook {
 		if unknown || no_envelope {
 			return Some(Wait::FirstPayment);
 		}
-		let pattern = pattern.filter(|pattern| pattern.escrow > Money::ZERO)?;
-		(pattern.total != whole).then_some(Wait::Amount {
-			last: patterns.map_or(pattern.total, |found| found.latest.total),
-			now: whole,
-		})
+		let pattern = pattern?;
+		if pattern.escrow > Money::ZERO && pattern.total != whole {
+			return Some(Wait::Amount {
+				last: patterns.map_or(pattern.total, |found| found.latest.total),
+				now: whole,
+			});
+		}
+		let guesses = top && self.needs_split() && patterns.is_some_and(|found| found.last_resort);
+		guesses.then_some(Wait::FirstPayment)
 	}
 }
 
