@@ -195,7 +195,7 @@ Every field that takes a rate.
 | A booked figure that would now be different, title | {Month}'s interest now comes to {amount} |
 | Its buttons | Keep {amount}, Use {amount} |
 | Many of those, the row for the ones not shown, title | {n} more months of interest now come to different amounts, or 1 more month of interest now comes to a different amount |
-| Its line, when the core gives how much they change by in all; nothing when that is 0 | About {amount} more in all, or About {amount} less in all |
+| Its line, one or several, {recorded} what the books hold for them now and {now} what they'd come to | {recorded} in your books, now about {now} |
 | Its button | Show Them, or Show It |
 | Context menu on a typed row in a savings account | Mark as Interest |
 
@@ -508,7 +508,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | The same, when its line shows rates, added | at {rate} percent APY, or at {rate} percent APY and {rate} percent APY, or at rates between {lowest} percent APY and {highest} percent APY; a loan's say percent alone |
 | Its button | Show Them, or Show It, as on screen |
 | The row for changed months not shown | {n} more months of interest now come to different amounts, or 1 more month of interest now comes to a different amount |
-| The same, with its line, added | about {amount} more in all, or about {amount} less in all |
+| The same, its line, added | {recorded} in your books, now about {now} |
 | Loan lead | Balance owed, {amount} |
 | Overpaid loan lead | Overpaid, {amount} |
 | Loan second figure | Including interest, about {amount}, estimate |

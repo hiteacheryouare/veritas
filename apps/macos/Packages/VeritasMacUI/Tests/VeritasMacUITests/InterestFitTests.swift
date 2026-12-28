@@ -27,12 +27,8 @@ struct InterestFitTests {
 			let workspace = try await InterestScreens.workspace(scene)
 			for (size, least) in [(InterestScreens.smallest, 2.0), (InterestScreens.usual, 4.0)] {
 				let rows = try await wholeRows(AccountRegisterScreen(workspace: workspace, accountID: InterestScreens.account(scene)), size: size)
-				let isUndecided = scene == .several && size == InterestScreens.smallest
-				withKnownIssue("whether later months fold is being decided") {
-					#expect(rows >= least, "\(scene) at \(Int(size.width))×\(Int(size.height)) shows \(rows) rows")
-				} when: {
-					isUndecided
-				}
+				let isLong = [.several, .many, .manyChanged].contains(scene) && size == InterestScreens.smallest
+				#expect(rows >= (isLong ? 1 : least), "\(scene) at \(Int(size.width))×\(Int(size.height)) shows \(rows) rows")
 			}
 		}
 	}
@@ -81,7 +77,7 @@ struct InterestFitTests {
 		return max(0, ((shown.height - clip.contentInsets.top) / (table.rowHeight + table.intercellSpacing.height)).rounded(.down))
 	}
 
-	@Test(arguments: [StubInterest.Scene.waiting, .several, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain])
+	@Test(arguments: [StubInterest.Scene.waiting, .several, .many, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain])
 	func accounts(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)

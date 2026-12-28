@@ -8,7 +8,7 @@ final class StubInterest: @unchecked Sendable {
 	enum Scene: String, CaseIterable, Sendable {
 		/// Savings without a rate, and a loan that is being paid.
 		case plain
-		case waiting, twoRates, several, mayBeThere, reconciledPast, changed, off, zero, finding, balanceDue, failing
+		case waiting, twoRates, several, many, mayBeThere, reconciledPast, changed, manyChanged, off, zero, finding, balanceDue, failing
 		case notPaying, notCharged, stillPaying, payingAgain, whole, overpaid
 	}
 
@@ -107,6 +107,7 @@ final class StubInterest: @unchecked Sendable {
 	}
 
 	static let months: [(start: String, end: String, amount: Int64)] = [
+		("2026-05-01", "2026-05-31", 3_088), ("2026-06-01", "2026-06-30", 2_994), ("2026-07-01", "2026-07-31", 3_097),
 		("2026-08-01", "2026-08-31", 3_102), ("2026-09-01", "2026-09-30", 3_011), ("2026-10-01", "2026-10-31", 3_123)
 	]
 
@@ -126,7 +127,12 @@ final class StubInterest: @unchecked Sendable {
 		found.comparison = scene == .waiting ? InterestComparison(end: "2026-09-30", belowBanks: 7) : nil
 		var entries: [InterestEntry] = switch scene {
 		case .waiting, .mayBeThere, .reconciledPast: Self.months.suffix(1).map(Self.entry)
-		case .several: Self.months.map(Self.entry)
+		case .several: Self.months.suffix(3).map(Self.entry)
+		case .many: Self.months.enumerated().map { index, month in
+			var entry = Self.entry(month)
+			if index > 2 { entry.rates[0].rateE8 = 4_150_000 }
+			return entry
+		}
 		default: []
 		}
 		if scene == .twoRates {
@@ -140,6 +146,17 @@ final class StubInterest: @unchecked Sendable {
 		if scene == .reconciledPast { entries[0].reconciledPast = "2026-11-04" }
 		found.waiting = entries.filter { !answered.contains($0.end) }
 		found.canAdd = scene == .mayBeThere || scene == .reconciledPast ? 0 : UInt32(found.waiting.count)
+		if found.waiting.count > 4 {
+			let rest = found.waiting.dropFirst(3)
+			found.hidden = InterestHidden(ends: rest.map(\.end), count: UInt32(rest.count), total: rest.map(\.amount).reduce(0, +), rates: [InterestRateUsed(rateE8: 4_150_000, basis: .apy)])
+		}
+		if scene == .manyChanged {
+			found.revised = Self.months.filter { !answered.contains($0.end) }.map { InterestRevision(end: $0.end, recorded: $0.amount, now: $0.amount - 137) }
+			if found.revised.count > 4 {
+				let rest = found.revised.dropFirst(3)
+				found.hiddenRevised = InterestHiddenRevisions(ends: rest.map(\.end), count: UInt32(rest.count), recorded: rest.map(\.recorded).reduce(0, +), now: rest.map(\.now).reduce(0, +))
+			}
+		}
 		if scene == .changed, !answered.contains("2026-09-30") { found.revised = [InterestRevision(end: "2026-09-30", recorded: 3_011, now: 2_874)] }
 		return found
 	}

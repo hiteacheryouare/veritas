@@ -329,6 +329,30 @@ public struct InterestWords: Equatable, Sendable {
 	public func keep(_ amount: Int64) -> String { "Keep \(self.amount(amount))" }
 	public func use(_ amount: Int64) -> String { "Use \(self.amount(amount))" }
 
+	// MARK: Months left out
+
+	public static func title(_ hidden: InterestHidden) -> String { hidden.count == 1 ? "1 more month of interest" : "\(hidden.count) more months of interest" }
+	public static func title(_ hidden: InterestHiddenRevisions) -> String {
+		hidden.count == 1 ? "1 more month of interest now comes to a different amount" : "\(hidden.count) more months of interest now come to different amounts"
+	}
+
+	public func line(_ hidden: InterestHidden) -> String { rates(hidden, spoken: false) ?? "" }
+	public func line(_ hidden: InterestHiddenRevisions) -> String { "\(amount(hidden.recorded)) in your books, now about \(amount(hidden.now))" }
+	public static func show(_ count: UInt32) -> String { count == 1 ? showIt : showThem }
+
+	private func rates(_ hidden: InterestHidden, spoken: Bool) -> String? {
+		func text(_ used: InterestRateUsed) -> String { spoken ? spokenRate(used.rateE8, used.basis) : rate(used.rateE8, used.basis) }
+		let used = hidden.rates
+		guard used.count > 2, let lowest = used.min(by: { $0.rateE8 < $1.rateE8 }), let highest = used.max(by: { $0.rateE8 < $1.rateE8 }) else {
+			return used.isEmpty ? nil : "\(spoken ? "at" : "At") \(used.map(text).joined(separator: " and "))"
+		}
+		return "\(spoken ? "at" : "At") rates between \(text(lowest)) and \(text(highest))"
+	}
+
+	public func spoken(_ hidden: InterestHidden) -> String {
+		[Self.title(hidden), about(hidden.total), rates(hidden, spoken: true)].compactMap(\.self).joined(separator: ", ")
+	}
+
 	/// `after` is the month before it that hasn't been answered.
 	public func spoken(_ entry: InterestEntry, after earlier: InterestEntry?) -> String {
 		let facts = entry.candidate == nil && entry.noRate == nil && entry.reconciledPast == nil ? rates(entry, spoken: true) : line(entry)

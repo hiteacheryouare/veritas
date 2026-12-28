@@ -6,6 +6,49 @@ extension InterestEntry: Identifiable {
 	public var id: String { "\(accountId).\(end)" }
 }
 
+/// A row in Needs you: one of the entries, or what stands for the ones left out.
+public enum ShortenedRow<Entry, Rest> {
+	case entry(Entry)
+	case rest(Rest)
+}
+
+extension ShortenedRow: Equatable where Entry: Equatable, Rest: Equatable {}
+
+extension ShortenedRow where Entry == InterestEntry {
+	public var id: String { if case .entry(let entry) = self { entry.id } else { "rest" } }
+}
+
+extension ShortenedRow where Entry == InterestRevision {
+	public var id: String { if case .entry(let revision) = self { "revised.\(revision.end)" } else { "revised.rest" } }
+}
+
+extension AccountInterest {
+	/// What waits, oldest first. The core says which entries can be left out (INT-6.14).
+	public func waitingRows(all: Bool) -> [ShortenedRow<InterestEntry, InterestHidden>] {
+		Self.shortened(waiting, leavingOut: all ? nil : hidden, ends: hidden?.ends, end: \.end)
+	}
+
+	public func revisedRows(all: Bool) -> [ShortenedRow<InterestRevision, InterestHiddenRevisions>] {
+		Self.shortened(revised, leavingOut: all ? nil : hiddenRevised, ends: hiddenRevised?.ends, end: \.end)
+	}
+
+	/// The rest stands where the first one left out would be.
+	private static func shortened<Entry, Rest>(_ entries: [Entry], leavingOut rest: Rest?, ends: [String]?, end: KeyPath<Entry, String>) -> [ShortenedRow<Entry, Rest>] {
+		guard let rest, let ends else { return entries.map { .entry($0) } }
+		let isOut = Set(ends)
+		var rows: [ShortenedRow<Entry, Rest>] = [], isPlaced = false
+		for entry in entries {
+			if !isOut.contains(entry[keyPath: end]) {
+				rows.append(.entry(entry))
+			} else if !isPlaced {
+				rows.append(.rest(rest))
+				isPlaced = true
+			}
+		}
+		return rows
+	}
+}
+
 /// Answers interest that waits, from any page that shows it (docs/finance/interest.md INT-6).
 @MainActor
 @Observable

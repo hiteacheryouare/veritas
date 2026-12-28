@@ -29,6 +29,7 @@ struct AccountRegisterScreen: View {
 	@State private var deleting: [RegisterRow] = []
 	@State private var deletingPayments: [RegisterRow] = []
 	@State private var reconcile: ReconcileModel?
+	@State private var needsYouLimit = CGFloat.infinity
 	@State private var search = ""
 	@State private var isChoosingPicture = false
 	@State private var isEditingNote = false
@@ -224,7 +225,7 @@ struct AccountRegisterScreen: View {
 					showRates: { interestSheet = .rates(interest.rates(named: name ?? "")) }, addRate: openInterestSettings, moveOffBudget: moveOffBudget
 				)
 				if reconcile == nil {
-					AccountNeedsYou(model: interest, open: open) { workspace.focusRequest += 1 }
+					AccountNeedsYou(model: interest, open: open, limit: needsYouLimit) { workspace.focusRequest += 1 }
 						.onGeometryChange(for: CGFloat.self, of: \.size.height) { needsYouHeight = $0 }
 				}
 				if values.status?.eligible == true {
@@ -272,6 +273,7 @@ struct AccountRegisterScreen: View {
 				}
 			}
 		}
+		.onGeometryChange(for: CGFloat.self) { $0.size.height / 2 } action: { needsYouLimit = $0 }
 		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height - needsYouRoom) } action: { room = $0 }
 		.loads(false, failure: register.failure ?? accounts.failure, in: workspace) {
 			await accounts.load()

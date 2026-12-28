@@ -159,6 +159,26 @@ struct RealCoreInterestOnceTests {
 		}
 	}
 
+	@Test func theRestStandsWhereTheFirstMonthLeftOutWouldBe() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let savings = try await Interest.openSavings(workspace)
+			try await Interest.on("2027-04-05") {
+				try await Interest.turnOn(workspace, savings, lastArrived: "2026-09-30")
+				let page = await Interest.page(workspace, savings)
+				let interest = try #require(page.interest), hidden = try #require(interest.hidden)
+				#expect(interest.waiting.count == 6 && hidden.count == 3 && hidden.rates.isEmpty)
+				#expect(interest.waitingRows(all: false) == interest.waiting.prefix(3).map { .entry($0) } + [.rest(hidden)])
+				#expect(interest.waitingRows(all: true) == interest.waiting.map { .entry($0) })
+				#expect(page.canAddAll?.entries == 6, "Add All covers the months left out")
+				#expect(await page.answers.skip(interest.waiting[0]))
+				#expect(await page.answers.skip(interest.waiting[1]))
+				await page.load()
+				#expect(page.interest?.hidden == nil && page.waiting.count == 4)
+			}
+		}
+	}
+
 	@Test func aWaitingRowsRateIsChangedFromTheRow() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
@@ -183,6 +203,23 @@ struct RealCoreInterestOnceTests {
 
 struct InterestSentenceTests {
 	private let words = InterestWords(format: MoneyFormat(), style: .commaDot, today: "2026-11-10")
+
+	private func hidden(_ rates: [Int64], count: UInt32 = 2) -> InterestHidden {
+		InterestHidden(ends: [], count: count, total: 6_410, rates: rates.map { InterestRateUsed(rateE8: $0, basis: .apy) })
+	}
+
+	@Test func monthsLeftOutSayHowManyAndTheirRates() {
+		#expect(InterestWords.title(hidden([], count: 1)) == "1 more month of interest" && InterestWords.show(1) == "Show It")
+		#expect(InterestWords.title(hidden([])) == "2 more months of interest" && InterestWords.show(2) == "Show Them")
+		#expect(words.line(hidden([])).isEmpty)
+		#expect(words.line(hidden([4_150_000])) == "At 4.15% APY")
+		#expect(words.line(hidden([4_400_000, 4_150_000])) == "At 4.40% APY and 4.15% APY", "oldest first, as the core gives them")
+		#expect(words.line(hidden([4_400_000, 4_150_000, 4_600_000])) == "At rates between 4.15% APY and 4.60% APY")
+		#expect(words.spoken(hidden([4_150_000])) == "2 more months of interest, about 64.10, at 4.15 percent APY")
+		let changed = InterestHiddenRevisions(ends: [], count: 3, recorded: 9_236, now: 8_825)
+		#expect(InterestWords.title(changed) == "3 more months of interest now come to different amounts")
+		#expect(words.line(changed) == "92.36 in your books, now about 88.25")
+	}
 
 	@Test func savingNamesOneEntryOrTheFirstAndLast() {
 		#expect(words.savingAdds(LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 3_310)) == "Saving adds an interest entry of 33.10 on Oct 31.")

@@ -178,9 +178,10 @@ struct RealCoreInterestTests {
 				#expect(await details.save(), "\(details.problem ?? "")")
 				let stopping = try await Self.loanDetails(workspace, .notPaying)
 				#expect(!stopping.isPaying && stopping.isBuilding)
-				#expect(stopping.note == "We'll add its interest to the balance on the last day of each month.")
+				let adds = try #require(stopping.preview?.adds, "the last payment was before the last interest day")
+				#expect(stopping.note == "\(stopping.words.savingAdds(adds)) We'll add its interest to the balance on the last day of each month.")
 				stopping.method = .monthly
-				#expect(stopping.note == "We'll add its interest to the balance each month.")
+				#expect(stopping.note?.hasSuffix("We'll add its interest to the balance each month.") == true, "\(stopping.note ?? "")")
 				stopping.method = .daily
 				#expect(await stopping.save(), "\(stopping.problem ?? "")")
 				let page = await Self.page(workspace, Self.loan)

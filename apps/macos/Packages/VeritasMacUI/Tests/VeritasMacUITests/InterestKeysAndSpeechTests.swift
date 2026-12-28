@@ -143,6 +143,20 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	@Test func theMonthsLeftOutAreShownWhenAskedFor() async throws {
+		try await InterestScreens.on {
+			let model = await InterestScreens.page(try await InterestScreens.workspace(.many), "savings")
+			let window = TakeoverWindow { Needs(model: model) }
+			defer { window.close() }
+			let rest = try #require(model.interest?.hidden)
+			#expect(try await spoken("interest.hidden.facts", in: window) == model.words.spoken(rest))
+			#expect(Press.element("interest.savings.2026-08-31.facts", in: window.host) == nil)
+			try await Press.press("interest.hidden.show", in: window)
+			_ = try await Press.find("interest.savings.2026-10-31.facts", in: window)
+			#expect(Press.element("interest.hidden.facts", in: window.host) == nil)
+		}
+	}
+
 	@Test func aRowThatSpansAChangeNamesBothRates() async throws {
 		try await InterestScreens.on {
 			let model = await InterestScreens.page(try await InterestScreens.workspace(.twoRates), "savings")

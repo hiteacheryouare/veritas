@@ -14,10 +14,15 @@ enum InterestDestination: Equatable {
 struct AccountNeedsYou: View {
 	let model: AccountInterestModel
 	let open: (InterestDestination) -> Void
+	/// The most it takes of a page that doesn't scroll, once every month is shown.
+	var limit = CGFloat.infinity
 	/// Nothing is left to answer, so the keys go on to the table.
 	var finished: () -> Void = {}
 	@FocusState private var focused: String?
 	@State private var answersWidth: CGFloat = 0
+	@State private var showsAllWaiting = false
+	@State private var showsAllRevised = false
+	@State private var rowsHeight: CGFloat = 0
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var words: InterestWords { model.words }
@@ -46,23 +51,77 @@ struct AccountNeedsYou: View {
 					}
 				}
 				.padding(.leading, Spacing.s1)
-				GroupedRows {
-					Divided { rows(interest) }
+				if showsAllWaiting || showsAllRevised {
+					ScrollView { card(interest) }
+						.scrollBounceBehavior(.basedOnSize)
+						.frame(height: min(rowsHeight, limit))
+				} else {
+					card(interest)
 				}
 			}
 			.motion(.settle, value: interest.waiting.map(\.id))
+			.motion(.settle, value: [showsAllWaiting, showsAllRevised])
 			.motionTransition(.reveal)
 			.containerIdentifier("interest.needsYou")
 		}
 	}
 
-	@ViewBuilder private func rows(_ interest: AccountInterest) -> some View {
-		ForEach(interest.waiting) { entry in
-			InterestEntryRow(entry: entry, earlier: earlier(than: entry, in: interest), answers: answers, focus: $focused, addsItself: model.addsItself, answersWidth: $answersWidth, answered: { hadKeys in
-				if hadKeys { moveOn() }
-			})
+	private func card(_ interest: AccountInterest) -> some View {
+		GroupedRows {
+			Divided { rows(interest) }
 		}
-		ForEach(interest.revised, id: \.end) { revised($0) }
+		.onGeometryChange(for: CGFloat.self, of: \.size.height) { rowsHeight = $0 }
+	}
+
+	@ViewBuilder private func rows(_ interest: AccountInterest) -> some View {
+		ForEach(interest.waitingRows(all: showsAllWaiting), id: \.id) { row in
+			switch row {
+			case .entry(let entry): waiting(entry, in: interest)
+			case .rest(let hidden): rest(hidden, before: interest.waiting.first)
+			}
+		}
+		ForEach(interest.revisedRows(all: showsAllRevised), id: \.id) { row in
+			switch row {
+			case .entry(let revision): revised(revision)
+			case .rest(let hidden): rest(hidden)
+			}
+		}
+		questions(interest)
+	}
+
+	private func rest(_ hidden: InterestHidden, before first: InterestEntry?) -> some View {
+		NeedsRow(
+			title: InterestWords.title(hidden), line: words.line(hidden), identifier: "interest.hidden", amount: words.amount(hidden.total), spoken: words.spoken(hidden),
+			endsInMenu: true, answersWidth: $answersWidth, hasAnswers: false
+		) {
+			showButton(hidden.count, id: "interest.hidden", then: first?.id) { showsAllWaiting = true }
+		}
+	}
+
+	private func rest(_ hidden: InterestHiddenRevisions) -> some View {
+		NeedsRow(title: InterestWords.title(hidden), line: words.line(hidden), identifier: "interest.hiddenRevised") {
+			showButton(hidden.count, id: "interest.hiddenRevised", then: hidden.ends.first.map { "revised.\($0)" }) { showsAllRevised = true }
+		}
+	}
+
+	/// The button goes with its row, so the keys move to an answer.
+	private func showButton(_ count: UInt32, id: String, then next: String?, _ show: @escaping () -> Void) -> some View {
+		Button(InterestWords.show(count)) {
+			let hadKeys = focused != nil
+			show()
+			if hadKeys { focused = next }
+		}
+		.focused($focused, equals: id)
+		.accessibilityIdentifier("\(id).show")
+	}
+
+	private func waiting(_ entry: InterestEntry, in interest: AccountInterest) -> some View {
+		InterestEntryRow(entry: entry, earlier: earlier(than: entry, in: interest), answers: answers, focus: $focused, addsItself: model.addsItself, answersWidth: $answersWidth, answered: { hadKeys in
+			if hadKeys { moveOn() }
+		})
+	}
+
+	@ViewBuilder private func questions(_ interest: AccountInterest) -> some View {
 		if let finding = interest.finding, finding.isDue {
 			NeedsRow(title: InterestWords.whatsTheBalance, line: words.was(finding.last), identifier: "interest.finding") {
 				Button(InterestWords.enterBalance) { open(.findRate) }
