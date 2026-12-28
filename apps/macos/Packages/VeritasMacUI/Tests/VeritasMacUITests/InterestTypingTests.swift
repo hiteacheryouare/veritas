@@ -85,6 +85,21 @@ struct InterestTypingTests {
 		}
 	}
 
+	@Test func findPutsTheKeysInSearch() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.many)
+			let window = TakeoverWindow(size: InterestScreens.smallest) { AccountRegisterScreen(workspace: workspace, accountID: "savings") }
+			defer { window.close() }
+			_ = try await Press.find("interest.needsYou", in: window)
+			window.window.makeFirstResponder(nil)
+			await window.settle(0.3)
+			try #require(!(window.window.firstResponder is NSText), "nothing is being typed in yet")
+			workspace.isFindShown = true
+			#expect(await window.until { window.window.firstResponder is NSText }, "⌘F goes to the search field")
+			#expect(!workspace.isFindShown)
+		}
+	}
+
 	@Test func reconcilingAsksAboutInterestBeforeTheStatement() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.waiting)

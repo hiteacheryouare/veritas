@@ -74,12 +74,48 @@ struct AccountPageTests {
 		DetailsKind.forgetChoices()
 		defer { DetailsKind.forgetChoices() }
 		try await withPage(scene) { window in
-			@MainActor func isOpen() -> Bool { Press.element("register.details", in: window.host).map { Press.spoken(in: $0).contains("expanded") } ?? false }
+			@MainActor func isOpen() -> Bool { Press.element("register.details", in: window.host).map { Press.spoken(in: $0).contains("Expanded") } ?? false }
 			_ = try await Press.find("register.details", in: window)
 			if !isOpen() { try await Press.press("register.details", in: window) }
 			#expect(await window.until { isOpen() }, "Details open")
 			await window.settle(0.6)
 			try await expectTitleAndTable(in: window, "with Details open")
+		}
+	}
+
+	@Observable final class Opening {
+		var isOpen = false
+	}
+
+	private struct Opened: View {
+		let opening: Opening
+		let workspace: WorkspaceModel
+
+		var body: some View {
+			Group {
+				if opening.isOpen { AccountRegisterScreen(workspace: workspace, accountID: "savings") } else { Color.clear }
+			}
+			.environment(\.focusRequest, workspace.focusRequest)
+		}
+	}
+
+	/// The app's window is up before an account opens in it, so the page takes no keys until it is asked to.
+	@Test(arguments: [StubInterest.Scene.off, .many])
+	func openingAnAccountLeavesTheKeysWhereTheyAre(scene: StubInterest.Scene) async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(scene)
+			let opening = Opening()
+			let window = TakeoverWindow(size: InterestScreens.smallest) { Opened(opening: opening, workspace: workspace) }
+			defer { window.close() }
+			window.window.makeFirstResponder(nil)
+			opening.isOpen = true
+			_ = try await Press.find("register.search", in: window)
+			if scene == .many { _ = try await Press.find("interest.needsYou", in: window) }
+			await window.settle(0.6)
+			#expect(window.window.firstResponder === window.window, "the keys went to \(String(describing: window.window.firstResponder))")
+
+			workspace.focusRequest += 1
+			#expect(await window.until { window.window.firstResponder is RegisterNSTable }, "the table takes them when the page is asked to")
 		}
 	}
 

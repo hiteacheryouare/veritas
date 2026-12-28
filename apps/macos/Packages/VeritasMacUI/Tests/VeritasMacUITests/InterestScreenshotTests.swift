@@ -22,10 +22,8 @@ struct InterestScreenshotTests {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
 			let account = InterestScreens.account(scene)
-			let register = RegisterModel(workspace: workspace, scope: .account(accountId: account))
-			await register.load()
 			for (size, suffix) in Self.pages {
-				try await render(AccountRegisterScreen(workspace: workspace, accountID: account, register: register), named: "account-\(scene.rawValue)\(suffix)", size: size, settle: 0.8)
+				try await render(AccountRegisterScreen(workspace: workspace, accountID: account), named: "account-\(scene.rawValue)\(suffix)", size: size, settle: 0.8)
 			}
 		}
 	}
@@ -42,6 +40,7 @@ struct InterestScreenshotTests {
 					defer { window.close() }
 					window.window.appearance = NSAppearance(named: appearance)
 					try await ConfirmButtonPressTests.press("interest.hidden.show", in: window)
+					window.window.makeFirstResponder(nil)
 					#expect(await window.until { ConfirmButtonPressTests.element("interest.hidden", in: window.host) == nil })
 					try write(try await settled(window.host), named: "account-many-shown\(suffix)-\(shade)")
 					let scroll = try #require(AccountPageTests.middle(of: window.host))
@@ -155,6 +154,8 @@ struct InterestScreenshotTests {
 			window.contentView = host
 			host.layoutSubtreeIfNeeded()
 			window.orderFront(nil)
+			// A window that opens on a text field puts the keys in it. The app's is already up.
+			window.makeFirstResponder(nil)
 			defer { window.close() }
 			let end = ContinuousClock.now + .milliseconds(Int(settle * 1_000))
 			while ContinuousClock.now < end {
