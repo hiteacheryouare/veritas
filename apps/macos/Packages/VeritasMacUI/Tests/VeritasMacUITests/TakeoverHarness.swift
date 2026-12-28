@@ -49,14 +49,15 @@ final class TakeoverWindow {
 	}
 
 	/// Waits for `condition`. The default is long because a loaded CI runner queues main-actor work for minutes;
-	/// a check that something stays false passes its own short timeout.
+	/// a check that something stays false passes its own short timeout. A true `condition` is never run again, so it can be the press itself.
 	func until(_ timeout: Double = 60, _ condition: () -> Bool) async -> Bool {
 		let end = ContinuousClock.now + .milliseconds(Int(timeout * 1000))
-		while !condition(), ContinuousClock.now < end {
+		while !condition() {
+			guard ContinuousClock.now < end else { return false }
 			host.layoutSubtreeIfNeeded()
 			try? await Task.sleep(for: .milliseconds(10))
 		}
-		return condition()
+		return true
 	}
 
 	enum Key {
