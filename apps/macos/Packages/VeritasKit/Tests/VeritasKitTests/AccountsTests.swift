@@ -13,8 +13,8 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var payeeList: [PayeeDetail] = []
 	@Guarded var flip = AccountsFakeSession.flipPreview()
 	@Guarded var flipsAsked: [String] = []
-	/// How many times the preview gives way before it answers, so a test can act while Confirm waits for it.
-	@Guarded var flipDelay = 0
+	/// Closed, it holds the preview's answer, so a test can act while Confirm waits for it.
+	let flipGate = HoldGate()
 	@Guarded var list = AccountList(accounts: [
 		AccountDetail(id: "checking", name: "Checking", offBudget: false, closed: false, groupId: nil, cleared: 100, uncleared: 0, total: 100, note: nil, lastReconciled: nil),
 		AccountDetail(id: "savings", name: "Savings", offBudget: false, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil),
@@ -63,7 +63,7 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	}
 	func offBudgetFlipPreview(_ accountID: String, today: String) async throws -> OffBudgetFlipPreview {
 		flipsAsked.append(accountID)
-		for _ in 0..<flipDelay { await Task.yield() }
+		await flipGate.pass()
 		return flip
 	}
 
@@ -458,9 +458,12 @@ struct OffBudgetFlipTests {
 	@Test func twoConfirmsInARowWriteOnce() async {
 		let accounts = await model()
 		await accounts.requestFlip("visa")
-		session.flipDelay = 5
+		session.flipGate.close()
 		async let first: Void = accounts.confirmFlip()
 		async let second: Void = accounts.confirmFlip()
+		await eventually { session.flipsAsked.count == 3 }
+		#expect(session.flipsAsked.count == 3, "both confirms wait for the core at once")
+		session.flipGate.open()
 		_ = await (first, second)
 		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
 	}
@@ -468,10 +471,12 @@ struct OffBudgetFlipTests {
 	@Test func aCancelWhileConfirmWaitsWritesNothing() async {
 		let accounts = await model()
 		await accounts.requestFlip("visa")
-		session.flipDelay = 5
+		session.flipGate.close()
 		let confirm = Task { await accounts.confirmFlip() }
-		await Task.yield()
+		await eventually { session.flipsAsked.count == 2 }
+		#expect(session.flipsAsked.count == 2, "Confirm is waiting for the core")
 		accounts.cancelFlip()
+		session.flipGate.open()
 		await confirm.value
 		#expect(session.commands.isEmpty)
 		#expect(accounts.flipConfirm == nil)
