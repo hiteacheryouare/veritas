@@ -129,6 +129,7 @@ pub struct Ledger<'a> {
 
 impl<'a> Ledger<'a> {
 	pub fn new(budget: &'a BudgetData, linked: &'a LinkedRows<'_>, id: &ScheduleId) -> Self {
+		debug_assert!(linked.are_of(budget), "an index of another budget");
 		let (first, last) = (NaiveDate::MIN.into(), NaiveDate::MAX.into());
 		let occurrences: BTreeMap<_, _> = budget
 			.bill_occurrences
@@ -646,11 +647,11 @@ pub fn reopened(
 /// edit.
 pub fn stale_amounts(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	since: Option<CivilDate>,
 ) -> Vec<BillOccurrenceRow> {
-	let linked = LinkedRows::new(budget);
-	let ledger = Ledger::new(budget, &linked, id);
+	let ledger = Ledger::new(budget, linked, id);
 	let next = budget.schedules.get(id).and_then(|s| s.next_date);
 	let sign = schedule_parts(budget, id)
 		.and_then(|(.., amount)| amount)

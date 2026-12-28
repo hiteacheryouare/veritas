@@ -65,11 +65,11 @@ struct Waiting<'a> {
 
 fn waiting<'a>(
 	data: &'a BudgetData,
+	linked: &LinkedRows,
 	account: &AccountId,
 	through: CivilDate,
 	today: CivilDate,
 ) -> Result<Vec<Waiting<'a>>, CoreError> {
-	let linked = LinkedRows::new(data);
 	let mut out = Vec::new();
 	for schedule in data.schedules.values().filter(|bill| !bill.tombstone) {
 		let id = &schedule.id;
@@ -85,8 +85,8 @@ fn waiting<'a>(
 		};
 		let lender = crate::transactions::transfer_account(data, payee.as_ref())
 			.and_then(|loan| data.account_meta.get(&loan)?.lender.as_deref());
-		let ledger = veritas_rules::Ledger::new(data, &linked, id);
-		for due in veritas_rules::due_dates(data, &linked, id, through, today)? {
+		let ledger = veritas_rules::Ledger::new(data, linked, id);
+		for due in veritas_rules::due_dates(data, linked, id, through, today)? {
 			let terms = ledger.own_terms(due.date).unwrap_or(usual);
 			let left = terms.left_after(due.paid);
 			out.push(Waiting {
@@ -110,6 +110,7 @@ fn waiting<'a>(
 /// closed account (BL-6 rule 11).
 fn fillable(
 	data: &BudgetData,
+	linked: &LinkedRows,
 	due: &Waiting,
 	amount: Money,
 	date: CivilDate,
@@ -122,7 +123,7 @@ fn fillable(
 		rest: Rest::StillDue,
 		sides: &Sides::new(),
 	};
-	let received = veritas_rules::put_toward(data, bill, on, receipt, today)?;
+	let received = veritas_rules::put_toward(data, linked, bill, on, receipt, today)?;
 	let payees = received.lines.iter().map(|line| line.payee.as_ref());
 	let open = payees
 		.chain([due.payee.as_ref()])
@@ -224,7 +225,8 @@ pub(crate) fn offers(
 			.checked_add_days(Days::new(366))
 			.map_or(today, CivilDate::from),
 	);
-	let waiting = waiting(data, account, through, today)?;
+	let linked_rows = LinkedRows::new(data);
+	let waiting = waiting(data, &linked_rows, account, through, today)?;
 	if waiting.is_empty() {
 		return Ok(Vec::new());
 	}
@@ -280,7 +282,8 @@ pub(crate) fn offers(
 			(!named(due), taken && amount == due.left, due.due.date)
 		});
 		for due in could {
-			let Some(received) = fillable(data, due, row.amount, row.date, today)? else {
+			let Some(received) = fillable(data, &linked_rows, due, row.amount, row.date, today)?
+			else {
 				continue;
 			};
 			let left_over = due.left.checked_sub(amount)?;
@@ -442,9 +445,13 @@ pub(crate) fn divided(
 }
 
 /// Whether the date's payments come to its whole amount.
-fn has_nothing_left(data: &BudgetData, bill: &ScheduleId, date: CivilDate) -> bool {
-	let linked = LinkedRows::new(data);
-	let ledger = veritas_rules::Ledger::new(data, &linked, bill);
+fn has_nothing_left(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	bill: &ScheduleId,
+	date: CivilDate,
+) -> bool {
+	let ledger = veritas_rules::Ledger::new(data, linked, bill);
 	let terms = ledger
 		.own_terms(date)
 		.or_else(|| veritas_rules::usual_terms(data, bill));
@@ -468,11 +475,13 @@ pub(crate) fn put_toward(
 		return Err(CoreError::Internal("the row wasn't planned".to_owned()));
 	};
 	// Other rows in this import may have paid it.
-	if has_nothing_left(data, &toward.bill, toward.date) {
+	let linked = LinkedRows::new(data);
+	if has_nothing_left(data, &linked, &toward.bill, toward.date) {
 		return Err(CoreError::Invalid(CHANGED.to_owned()));
 	}
 	let received = veritas_rules::put_toward(
 		data,
+		&linked,
 		&toward.bill,
 		toward.date,
 		Receipt {

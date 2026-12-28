@@ -82,10 +82,16 @@ pub fn plan_rows(
 	now_ms: f64,
 ) -> Result<PlannedBills, CoreError> {
 	let mut rows = new_payee_rows(created);
-	let with_payees = crate::writes::applied(data, &rows);
+	let created_payees;
+	let with_payees = if rows.is_empty() {
+		data
+	} else {
+		created_payees = crate::writes::applied(data, &rows);
+		&created_payees
+	};
 	for posting in &plan.posts {
 		let mut posted =
-			crate::transactions::post(&with_payees, &posting.transaction, book, now_ms)?;
+			crate::transactions::post(with_payees, &posting.transaction, book, now_ms)?;
 		crate::loans::join_rows(data, &mut posted.rows, &posting.joins);
 		rows.extend(crate::loans::posted_parts(&posted, &posting.lines));
 		rows.extend(posted.rows);
@@ -314,9 +320,14 @@ pub fn edit_bill(
 	if data.bill_occurrences.keys().any(|(bill, _)| bill == id) {
 		let edited = crate::writes::applied(data, &rows);
 		rows.extend(
-			veritas_rules::stale_amounts(&edited, id, schedule.next_date)
-				.into_iter()
-				.map(Row::BillOccurrence),
+			veritas_rules::stale_amounts(
+				&edited,
+				&LinkedRows::new(&edited),
+				id,
+				schedule.next_date,
+			)
+			.into_iter()
+			.map(Row::BillOccurrence),
 		);
 	}
 	Ok(rows)
@@ -490,7 +501,7 @@ pub fn resume_bill(
 	}
 	let mut rows = plan_rows(
 		data,
-		veritas_rules::restart(data, id, today)?,
+		veritas_rules::restart(data, &LinkedRows::new(data), id, today)?,
 		&[],
 		&RuleBook::new(data),
 		0.0,
@@ -516,15 +527,16 @@ pub fn skip_bill(
 	occurrence: Option<CivilDate>,
 ) -> Result<Vec<Row>, CoreError> {
 	let next = live_schedule(data, id)?.next_date;
-	let rest = veritas_rules::first_rest(data, &LinkedRows::new(data), id);
+	let linked = LinkedRows::new(data);
+	let rest = veritas_rules::first_rest(data, &linked, id);
 	if occurrence.is_some() && occurrence != rest.or(next) {
 		return Err(invalid(
 			"We didn't skip anything, because that date was no longer waiting when you asked.",
 		));
 	}
 	let plan = match rest {
-		Some(date) => veritas_rules::let_rest_go(data, id, date)?,
-		None => veritas_rules::skip(data, id)?,
+		Some(date) => veritas_rules::let_rest_go(data, &linked, id, date)?,
+		None => veritas_rules::skip(data, &linked, id)?,
 	};
 	let rows = plan_rows(data, plan, &[], &RuleBook::new(data), 0.0)?.rows;
 	if rows.is_empty() {
@@ -544,7 +556,8 @@ pub fn set_date_amount(
 	amount: Option<Money>,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	let plan = veritas_rules::set_date_amount(data, id, date, amount, today)?;
+	let linked = LinkedRows::new(data);
+	let plan = veritas_rules::set_date_amount(data, &linked, id, date, amount, today)?;
 	Ok(plan_rows(data, plan, &[], &RuleBook::new(data), 0.0)?.rows)
 }
 
@@ -571,7 +584,8 @@ pub fn pay_bill(
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::pay(&book, data, &mut directory, id, request, today)?;
+	let linked = LinkedRows::new(data);
+	let plan = veritas_rules::pay(&book, data, &linked, &mut directory, id, request, today)?;
 	let lines: Vec<PaidLine> = plan
 		.posts
 		.iter()
@@ -606,17 +620,19 @@ pub struct PayBillPreview {
 
 pub fn preview_pay(
 	data: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	request: &PayRequest,
 	today: CivilDate,
 ) -> Result<PayBillPreview, CoreError> {
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
-	let preview = veritas_rules::pay_preview(&book, data, &mut payees(data), id, request, today)?;
+	let preview =
+		veritas_rules::pay_preview(&book, data, linked, &mut payees(data), id, request, today)?;
 	let set_aside =
 		if preview.asks.is_empty() && data.cards.values().any(|card| !card.kind.is_face()) {
 			let mut directory = payees(data);
-			let plan = veritas_rules::pay(&book, data, &mut directory, id, request, today)?;
+			let plan = veritas_rules::pay(&book, data, linked, &mut directory, id, request, today)?;
 			let planned = plan_rows(data, plan, &directory.created, &book, 0.0)?;
 			crate::wallet::given_to_principal(data, &planned.rows, today)?
 		} else {
@@ -638,10 +654,14 @@ pub fn pay_clears_schedule_run(
 	request: &PayRequest,
 	today: CivilDate,
 ) -> bool {
+	if !clears_schedule_run(data, id) {
+		return false;
+	}
 	let book = RuleBook::new(data);
 	clears_run(veritas_rules::pay(
 		&book,
 		data,
+		&LinkedRows::new(data),
 		&mut payees(data),
 		id,
 		request,
@@ -656,10 +676,14 @@ pub fn post_clears_schedule_run(
 	request: &PostRequest,
 	today: CivilDate,
 ) -> bool {
+	if !clears_schedule_run(data, id) {
+		return false;
+	}
 	let book = RuleBook::new(data);
 	clears_run(veritas_rules::post_now(
 		&book,
 		data,
+		&LinkedRows::new(data),
 		&mut payees(data),
 		id,
 		request,
@@ -683,7 +707,8 @@ pub fn post_bill_now(
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::post_now(&book, data, &mut directory, id, request, today)?;
+	let linked = LinkedRows::new(data);
+	let plan = veritas_rules::post_now(&book, data, &linked, &mut directory, id, request, today)?;
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 
@@ -695,7 +720,8 @@ pub fn advance(
 ) -> Result<PlannedBills, CoreError> {
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::advance_schedules(&book, data, &mut directory, today);
+	let linked = LinkedRows::new(data);
+	let plan = veritas_rules::advance_schedules(&book, data, &linked, &mut directory, today);
 	plan_rows(data, plan, &directory.created, &book, now_ms)
 }
 

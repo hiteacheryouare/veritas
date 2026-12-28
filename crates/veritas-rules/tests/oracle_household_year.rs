@@ -746,14 +746,14 @@ fn a_year_of_household_bills_matches_actual_step_by_step() {
 		let label = format!("{today} {event:?}");
 		let (plan, ops) = match *event {
 			Open => (
-				advance_schedules(&book, &budget, &mut payees, day(today)),
+				advance_schedules(&book, &budget, &LinkedRows::new(&budget), &mut payees, day(today)),
 				vec![json!({"op": "runSchedules"}).to_string()],
 			),
 			Pay(n, amount, paid_on) => {
 				let (_, stored_payee) = bill_view(&budget, n);
 				let mapped = budget.payee_mapping.get(&PayeeId::new(&stored_payee)).map_or(stored_payee.clone(), |p| p.to_string());
 				let id = schedule(n);
-				let plan = pay(&book, &budget, &mut payees, &id, &PayRequest::in_full(waiting(&budget, &id, today), Money::from_minor(amount), day(paid_on)), day(today)).unwrap();
+				let plan = pay(&book, &budget, &LinkedRows::new(&budget), &mut payees, &id, &PayRequest::in_full(waiting(&budget, &id, today), Money::from_minor(amount), day(paid_on)), day(today)).unwrap();
 				let payment = payment_op(Some(n), lockstep.step, &mapped, amount, paid_on);
 				let next = budget.schedules[&id].next_date.unwrap();
 				let veritas = counts_as_paid(&budget, &id, day(paid_on)).unwrap();
@@ -768,7 +768,7 @@ fn a_year_of_household_bills_matches_actual_step_by_step() {
 			}
 			PostNow(n) => {
 				let id = schedule(n);
-				let plan = post_now(&book, &budget, &mut payees, &id, &PostRequest { occurrence: waiting(&budget, &id, today), showed: None, dated_today: false }, day(today)).unwrap();
+				let plan = post_now(&book, &budget, &LinkedRows::new(&budget), &mut payees, &id, &PostRequest { occurrence: waiting(&budget, &id, today), showed: None, dated_today: false }, day(today)).unwrap();
 				let mut ops = vec![json!({"op": "postSchedule", "id": id.as_str()}).to_string()];
 				let missed = unpaid_dates(&budget, &LinkedRows::new(&budget), &id, day(today), day(today)).unwrap();
 				if missed.iter().filter(|date| **date <= day(today)).count() > 1 {
@@ -777,11 +777,11 @@ fn a_year_of_household_bills_matches_actual_step_by_step() {
 				(plan, ops)
 			}
 			PostToday(n) => (
-				post_now(&book, &budget, &mut payees, &schedule(n), &PostRequest { occurrence: waiting(&budget, &schedule(n), today), showed: None, dated_today: true }, day(today)).unwrap(),
+				post_now(&book, &budget, &LinkedRows::new(&budget), &mut payees, &schedule(n), &PostRequest { occurrence: waiting(&budget, &schedule(n), today), showed: None, dated_today: true }, day(today)).unwrap(),
 				vec![json!({"op": "postSchedule", "id": schedule(n).as_str(), "today": true}).to_string()],
 			),
 			Skip(n) => (
-				skip(&budget, &schedule(n)).unwrap(),
+				skip(&budget, &LinkedRows::new(&budget), &schedule(n)).unwrap(),
 				vec![json!({"op": "skipSchedule", "id": schedule(n).as_str()}).to_string()],
 			),
 			Complete(n) => (
@@ -789,7 +789,7 @@ fn a_year_of_household_bills_matches_actual_step_by_step() {
 				vec![json!({"op": "updateSchedule", "id": schedule(n).as_str(), "fields": {"completed": true}}).to_string()],
 			),
 			Restart(n) => (
-				restart(&budget, &schedule(n), day(today)).unwrap(),
+				restart(&budget, &LinkedRows::new(&budget), &schedule(n), day(today)).unwrap(),
 				vec![json!({"op": "updateSchedule", "id": schedule(n).as_str(), "fields": {"completed": false}, "resetNextDate": true}).to_string()],
 			),
 			NewRent | NewPayDay => {

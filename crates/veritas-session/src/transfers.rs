@@ -2,6 +2,8 @@
 //! and what the move was for whenever one side is outside the budget
 //! (docs/finance/loans.md LN-17).
 
+use std::cell::OnceCell;
+
 use veritas_domain::{
 	AccountId, AccountLabel, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, Money,
 	Row, Transaction,
@@ -152,6 +154,7 @@ pub(crate) fn borrowed_not_income(
 			.get(account)
 			.is_some_and(|account| !account.off_budget)
 	};
+	let linked = OnceCell::new();
 	for at in 0..rows.len() {
 		let Row::Transaction(row) = &rows[at] else {
 			continue;
@@ -179,7 +182,13 @@ pub(crate) fn borrowed_not_income(
 				&& before.category.as_ref() == Some(category)
 				&& stored() == Some(from)
 		});
-		if saved || !is_loan(data, &LinkedRows::new(data), from, row.date)? {
+		if saved
+			|| !is_loan(
+				data,
+				linked.get_or_init(|| LinkedRows::new(data)),
+				from,
+				row.date,
+			)? {
 			continue;
 		}
 		if chose(category) {

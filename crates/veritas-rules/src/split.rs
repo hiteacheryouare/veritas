@@ -47,18 +47,12 @@ pub(crate) fn transfer_to<'a>(
 	budget.payees.get(payee)?.transfer_account.as_ref()
 }
 
-pub(crate) fn children<'a>(budget: &'a BudgetData, row: &Transaction) -> Vec<&'a Transaction> {
+/// A split's lines in the order they are listed.
+pub(crate) fn children<'a>(linked: &LinkedRows<'a>, row: &Transaction) -> Vec<&'a Transaction> {
 	if row.split != SplitRole::Parent {
 		return Vec::new();
 	}
-	let mut found: Vec<&Transaction> = budget
-		.transactions
-		.values()
-		.filter(|child| {
-			!child.tombstone
-				&& matches!(&child.split, SplitRole::Child { parent } if *parent == row.id)
-		})
-		.collect();
+	let mut found = linked.lines_of(&row.id).to_vec();
 	found.sort_by(|a, b| {
 		b.sort_order
 			.total_cmp(&a.sort_order)
@@ -443,10 +437,7 @@ impl LoanBook {
 			})
 			.map(|(payment, _)| *payment)
 			.collect();
-		for row in budget.transactions.values() {
-			if row.account != self.loan || row.split == SplitRole::Parent || !live(budget, row) {
-				continue;
-			}
+		for row in linked.off_budget_rows(&self.loan) {
 			self.rows.push((row.date, row.amount));
 			if unjoined(budget, row) {
 				self.unjoined.insert(row.id.clone(), (row.date, row.amount));
@@ -464,14 +455,6 @@ impl LoanBook {
 				_ => paying.insert(&other.id),
 			};
 		}
-		let mut lines: BTreeMap<&TransactionId, Vec<&Transaction>> = BTreeMap::new();
-		for row in budget.transactions.values().filter(|row| !row.tombstone) {
-			if let SplitRole::Child { parent } = &row.split
-				&& paying.contains(parent)
-			{
-				lines.entry(parent).or_default().push(row);
-			}
-		}
 		let mut ledgers: BTreeMap<&ScheduleId, Ledger> = BTreeMap::new();
 		let mut latest: [Option<(CivilDate, f64, CategoryId)>; 2] = [None, None];
 		for id in paying {
@@ -481,8 +464,10 @@ impl LoanBook {
 			if !live(budget, row) || !on_budget(budget, Some(&row.account)) {
 				continue;
 			}
-			let own = std::slice::from_ref(&row);
-			let children = lines.get(id).map_or(own, Vec::as_slice);
+			let children = match linked.lines_of(id) {
+				[] => std::slice::from_ref(&row),
+				lines => lines,
+			};
 			let parts: Vec<(LoanPart, &Transaction, bool)> = parts
 				.get(id)
 				.into_iter()
@@ -1119,6 +1104,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 		linked: &'a LinkedRows<'r>,
 		today: CivilDate,
 	) -> Self {
+		debug_assert!(linked.are_of(budget), "an index of another budget");
 		Loans {
 			budget,
 			linked,
@@ -1258,7 +1244,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 			let Some(whole) = division.whole(total) else {
 				return Ok(false);
 			};
-			let filled = division.filled(self.budget, toward.ledger, *date, total);
+			let filled = division.filled(self.budget, self.linked, toward.ledger, *date, total);
 			for ((whole, filled), loan) in whole.iter().zip(&filled).zip(&loans) {
 				if loan.is_none() {
 					others = more(others, less(*whole, *filled));
@@ -1382,7 +1368,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 		for (date, share) in toward.shares {
 			let total = toward.total(*date, *share);
 			let (on_date, part) = if division.one_way() {
-				let filled = division.filled(self.budget, toward.ledger, *date, total);
+				let filled = division.filled(self.budget, self.linked, toward.ledger, *date, total);
 				let on_date = division.whole(total);
 				let needs = on_date.iter().flatten().zip(&filled);
 				for (short, (whole, filled)) in short.iter_mut().zip(needs) {

@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use veritas_domain::{
-	AccountId, BillPayment, BudgetData, CivilDate, CoreError, LiveRows, Money, ScheduleId,
-	Transaction,
+	Account, AccountId, BillPayment, BudgetData, CivilDate, CoreError, LiveRows, Money, ScheduleId,
+	SplitRole, Transaction, TransactionId,
 };
 
 use crate::bills_page::owner;
@@ -13,28 +13,41 @@ use crate::bills_page::owner;
 /// Every transaction that isn't deleted and is linked to a schedule, or
 /// recorded as paying one, in id order. A page of bills builds one and asks it
 /// about each of them, instead of reading every transaction again for each.
+/// It borrows the budget, so the budget can't change while one is in use.
 pub struct LinkedRows<'a> {
+	budget: &'a BudgetData,
 	rows: Vec<&'a Transaction>,
 	by_schedule: BTreeMap<&'a ScheduleId, Vec<&'a Transaction>>,
 	payments: BTreeMap<&'a ScheduleId, Vec<&'a BillPayment>>,
 	live: Live<'a>,
+	loans: OnceLock<LoanRows<'a>>,
+}
+
+/// What the loans' books are read from, for all of them at once.
+#[derive(Default)]
+struct LoanRows<'a> {
+	/// The rows of each account off budget, split parents left out.
+	accounts: BTreeMap<&'a AccountId, Vec<&'a Transaction>>,
+	/// The lines of each split.
+	lines: BTreeMap<&'a TransactionId, Vec<&'a Transaction>>,
 }
 
 /// The rows a balance is added up from.
 enum Live<'a> {
 	Shared(&'a LiveRows<'a>),
 	/// Read once, when the first balance is asked for.
-	WhenAsked(&'a BudgetData, OnceLock<LiveRows<'a>>),
+	WhenAsked(OnceLock<LiveRows<'a>>),
 }
 
 impl<'a> LinkedRows<'a> {
 	pub fn new(budget: &'a BudgetData) -> Self {
-		let rows = budget
+		let mut rows = budget
 			.transactions
 			.values()
-			.filter(|row| !row.tombstone && (row.schedule.is_some() || recorded(budget, row)))
+			.filter(|row| !row.tombstone && row.schedule.is_some())
 			.collect();
-		Self::grouped(budget, rows, Live::WhenAsked(budget, OnceLock::new()))
+		budget.add_recorded(&mut rows);
+		Self::grouped(budget, rows, Live::WhenAsked(OnceLock::new()))
 	}
 
 	/// The same as [`Self::new`], from rows already read.
@@ -54,22 +67,72 @@ impl<'a> LinkedRows<'a> {
 			payments.entry(&payment.bill).or_default().push(payment);
 		}
 		LinkedRows {
+			budget,
 			rows,
 			by_schedule,
 			payments,
 			live,
+			loans: OnceLock::new(),
 		}
+	}
+
+	/// Whether these are the rows of `budget` itself, not of a copy of it.
+	pub(crate) fn are_of(&self, budget: &BudgetData) -> bool {
+		std::ptr::eq(self.budget, budget)
+	}
+
+	fn live(&self) -> &LiveRows<'a> {
+		match &self.live {
+			Live::Shared(live) => live,
+			Live::WhenAsked(live) => live.get_or_init(|| LiveRows::new(self.budget)),
+		}
+	}
+
+	fn loans(&self) -> &LoanRows<'a> {
+		self.loans.get_or_init(|| {
+			let live = self.live();
+			let mut loans = LoanRows::default();
+			for row in live.rows() {
+				if live
+					.account_of(row)
+					.is_some_and(|account| account.off_budget)
+				{
+					let rows = loans.accounts.entry(&row.transaction.account);
+					rows.or_default().push(row.transaction);
+				}
+			}
+			for line in live.split_lines() {
+				if let SplitRole::Child { parent } = &line.split {
+					loans.lines.entry(parent).or_default().push(*line);
+				}
+			}
+			loans
+		})
+	}
+
+	/// The live rows of an account off budget in id order, split parents left
+	/// out.
+	pub(crate) fn off_budget_rows(&self, account: &AccountId) -> &[&'a Transaction] {
+		self.loans()
+			.accounts
+			.get(account)
+			.map_or(&[], Vec::as_slice)
+	}
+
+	/// The live lines of a split in id order.
+	pub(crate) fn lines_of(&self, parent: &TransactionId) -> &[&'a Transaction] {
+		self.loans().lines.get(parent).map_or(&[], Vec::as_slice)
 	}
 
 	/// The account's balance through `date`. Bills that pay a loan each ask
 	/// for one, so the budget is read once for all of them.
 	pub fn balance_on(&self, account: &AccountId, date: CivilDate) -> Result<Money, CoreError> {
-		match &self.live {
-			Live::Shared(live) => live.balance_on(account, date),
-			Live::WhenAsked(budget, live) => live
-				.get_or_init(|| LiveRows::new(budget))
-				.balance_on(account, date),
+		let off_budget = |account: &Account| account.off_budget;
+		if !self.budget.accounts.get(account).is_some_and(off_budget) {
+			return self.live().balance_on(account, date);
 		}
+		let rows = self.off_budget_rows(account).iter();
+		Money::checked_sum(rows.filter(|row| row.date <= date).map(|row| row.amount))
 	}
 
 	pub(crate) fn all(&self) -> &[&'a Transaction] {
@@ -85,15 +148,127 @@ impl<'a> LinkedRows<'a> {
 	}
 }
 
-fn recorded(budget: &BudgetData, row: &Transaction) -> bool {
-	!budget.bill_payments.is_empty() && budget.bill_payments.contains_key(&row.id)
-}
-
 #[cfg(test)]
 mod tests {
 	use veritas_domain::{BudgetType, SplitRole, TransactionId};
 
 	use super::*;
+
+	fn row(id: &str, account: &str, split: SplitRole) -> Transaction {
+		Transaction {
+			id: TransactionId::new(id),
+			account: AccountId::new(account),
+			date: CivilDate::new(2026, 11, 2).unwrap(),
+			amount: Money::from_minor(-100),
+			payee: None,
+			category: None,
+			notes: None,
+			cleared: false,
+			reconciled: false,
+			split,
+			transfer: None,
+			schedule: None,
+			starting_balance: false,
+			sort_order: 0.0,
+			imported_payee: None,
+			tombstone: false,
+			split_error: None,
+		}
+	}
+
+	fn ids(rows: &[&Transaction]) -> Vec<String> {
+		rows.iter().map(|row| row.id.to_string()).collect()
+	}
+
+	fn part_of(parent: &str) -> SplitRole {
+		SplitRole::Child {
+			parent: TransactionId::new(parent),
+		}
+	}
+
+	#[test]
+	fn a_loans_rows_and_a_splits_lines_leave_out_deleted_ones_and_parents() {
+		let mut budget = BudgetData::empty(BudgetType::Envelope);
+		for (id, off_budget) in [("checking", false), ("loan", true)] {
+			let id = AccountId::new(id);
+			budget.accounts.insert(
+				id.clone(),
+				Account {
+					name: id.to_string(),
+					id,
+					off_budget,
+					closed: false,
+					group: None,
+					sort_order: 0.0,
+					tombstone: false,
+					last_reconciled: None,
+				},
+			);
+		}
+		for (at, role, gone) in [
+			("e checking", SplitRole::None, false),
+			("d loan", SplitRole::Parent, false),
+			("c loan", part_of("d"), false),
+			("b loan", part_of("d"), true),
+			("a loan", SplitRole::None, false),
+			("f loan", SplitRole::None, true),
+			("h checking", SplitRole::Parent, true),
+			("g checking", part_of("h"), false),
+		] {
+			let (id, account) = at.split_once(' ').unwrap();
+			let row = Transaction {
+				tombstone: gone,
+				..row(id, account, role)
+			};
+			budget.transactions.insert(row.id.clone(), row);
+		}
+		let live = LiveRows::new(&budget);
+		for linked in [LinkedRows::new(&budget), LinkedRows::among(&live)] {
+			assert_eq!(
+				ids(linked.off_budget_rows(&AccountId::new("loan"))),
+				["a", "c"]
+			);
+			assert_eq!(ids(linked.lines_of(&TransactionId::new("d"))), ["c"]);
+			assert!(linked.lines_of(&TransactionId::new("h")).is_empty());
+			assert!(linked.lines_of(&TransactionId::new("a")).is_empty());
+		}
+	}
+
+	#[test]
+	fn a_row_only_recorded_as_paying_a_bill_is_among_its_rows() {
+		let mut budget = BudgetData::empty(BudgetType::Envelope);
+		for (id, linked, gone) in [
+			("c", true, false),
+			("b", false, false),
+			("a", false, true),
+			("d", true, false),
+			("e", false, false),
+		] {
+			let row = Transaction {
+				schedule: linked.then(|| ScheduleId::new("rent")),
+				tombstone: gone,
+				..row(id, "checking", SplitRole::None)
+			};
+			budget.transactions.insert(row.id.clone(), row);
+		}
+		for id in ["a", "b", "d"] {
+			let payment = BillPayment {
+				transaction: TransactionId::new(id),
+				bill: ScheduleId::new("rent"),
+				date: CivilDate::new(2026, 11, 1).unwrap(),
+				through: None,
+				undivided: false,
+			};
+			budget
+				.bill_payments
+				.insert(payment.transaction.clone(), payment);
+		}
+		let live = LiveRows::new(&budget);
+		for linked in [LinkedRows::new(&budget), LinkedRows::among(&live)] {
+			assert_eq!(ids(linked.all()), ["b", "c", "d"]);
+			assert_eq!(ids(linked.of(&ScheduleId::new("rent"))), ["b", "c", "d"]);
+		}
+	}
 
 	#[test]
 	fn holds_each_schedules_rows_in_id_order_without_deleted_or_unlinked_ones() {
@@ -105,34 +280,14 @@ mod tests {
 			("b", Some("rent"), true),
 			("e", None, false),
 		] {
-			let id = TransactionId::new(id);
-			budget.transactions.insert(
-				id.clone(),
-				Transaction {
-					id,
-					account: AccountId::new("checking"),
-					date: CivilDate::new(2026, 11, 2).unwrap(),
-					amount: Money::from_minor(-100),
-					payee: None,
-					category: None,
-					notes: None,
-					cleared: false,
-					reconciled: false,
-					split: SplitRole::None,
-					transfer: None,
-					schedule: schedule.map(ScheduleId::new),
-					starting_balance: false,
-					sort_order: 0.0,
-					imported_payee: None,
-					tombstone,
-					split_error: None,
-				},
-			);
+			let row = Transaction {
+				schedule: schedule.map(ScheduleId::new),
+				tombstone,
+				..row(id, "checking", SplitRole::None)
+			};
+			budget.transactions.insert(row.id.clone(), row);
 		}
 		let linked = LinkedRows::new(&budget);
-		let ids = |rows: &[&Transaction]| -> Vec<String> {
-			rows.iter().map(|row| row.id.to_string()).collect()
-		};
 		assert_eq!(ids(linked.all()), ["a", "c", "d"]);
 		assert_eq!(ids(linked.of(&ScheduleId::new("rent"))), ["a", "d"]);
 		assert_eq!(ids(linked.of(&ScheduleId::new("power"))), ["c"]);

@@ -8,6 +8,7 @@ use veritas_domain::{
 use crate::action::{Action, SetField, SplitMethod};
 use crate::condition::Field;
 use crate::ledger::Ledger;
+use crate::linked::LinkedRows;
 use crate::posting::schedule_parts;
 use crate::rule::ParsedRule;
 use crate::sentence::{ActionOp, SentenceAction, Value};
@@ -252,6 +253,7 @@ impl Division<'_> {
 	pub(crate) fn filled(
 		&self,
 		budget: &BudgetData,
+		linked: &LinkedRows,
 		ledger: &Ledger,
 		date: CivilDate,
 		total: Money,
@@ -259,7 +261,7 @@ impl Division<'_> {
 		let mut filled = vec![Money::ZERO; self.lines.len()];
 		let mut other = Money::ZERO;
 		for share in ledger.shares().iter().filter(|share| share.date == date) {
-			let children = crate::split::children(budget, share.row);
+			let children = crate::split::children(linked, share.row);
 			let shared = ledger
 				.shares()
 				.iter()

@@ -47,12 +47,12 @@ fn empty(own: &BillLine) -> PaidLine {
 
 pub fn shown(
 	data: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	lines: &[PaidLine],
 	today: CivilDate,
 ) -> Result<ShownLines, CoreError> {
-	let linked = LinkedRows::new(data);
-	let Some(own) = veritas_rules::paying_lines(data, &linked, id, today)? else {
+	let Some(own) = veritas_rules::paying_lines(data, linked, id, today)? else {
 		return Ok(ShownLines {
 			lines: lines.to_vec(),
 			rest: None,
@@ -68,7 +68,7 @@ pub fn shown(
 	for line in &own {
 		let loan = transfer_account(data, line.payee.as_ref()).filter(|_| pays);
 		let loan = match loan {
-			Some(loan) if veritas_rules::is_loan(data, &linked, &loan, today)? => Some(loan),
+			Some(loan) if veritas_rules::is_loan(data, linked, &loan, today)? => Some(loan),
 			_ => None,
 		};
 		let Some(loan) = loan else {
