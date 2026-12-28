@@ -56,7 +56,7 @@ The story on screen has its own Hide amounts, independent of any card.
 
 ## PDF
 
-Portrait, one moment per page, the same 540 by 675 pt canvas as a card, real selectable text. Save as PDF offers Without Amounts (default name "Wrapped 2026.pdf") and With Amounts ("Wrapped 2026 with amounts.pdf"). Names are kept in the PDF.
+Portrait, one moment per page, the same 540 by 675 pt canvas as a card, real selectable text. Save as PDF offers Without Amounts (default name "2026 Wrapped.pdf") and With Amounts ("2026 Wrapped with amounts.pdf"). Names are kept in the PDF.
 
 ## Color
 

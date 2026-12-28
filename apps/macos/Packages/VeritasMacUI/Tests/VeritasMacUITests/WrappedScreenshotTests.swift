@@ -39,7 +39,7 @@ struct WrappedScreenshotTests {
 		let (_, model) = await model()
 		#expect(model.moments.map(\.kind) == [.opening, .ledger, .category, .payee, .paidDown, .shape, .quietDays, .goals, .netWorth])
 		#expect(model.story?.moment(.goals)?.detail == "Vet bill in April and Winter tires in October.", "N4, by month")
-		#expect(model.title == "Wrapped 2026 so far")
+		#expect(model.title == "2026 Wrapped so far")
 		#expect(model.story?.credit == "2026 Wrapped, through December 5")
 	}
 
