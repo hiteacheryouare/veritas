@@ -14,6 +14,7 @@ use veritas_domain::{
 
 use crate::accounts::live_account;
 use crate::csv_import::money_text;
+use crate::interest::words;
 use crate::writes::applied;
 
 pub const BUDGET_ACCOUNT: &str =
@@ -88,6 +89,9 @@ fn check_account(
 	}
 	if !row.off_budget {
 		return Err(invalid(BUDGET_ACCOUNT));
+	}
+	if data.tracked_interest(account).is_some() {
+		return Err(invalid(words::TRACKED));
 	}
 	if !eligible(data, account, today)? {
 		return Err(invalid(SET_TYPE_FIRST));
@@ -453,6 +457,9 @@ pub fn set_cadence(
 	let row = live_account(data, account)?;
 	if !row.off_budget {
 		return Err(invalid(BUDGET_ACCOUNT));
+	}
+	if data.tracked_interest(account).is_some() {
+		return Err(invalid(words::TRACKED));
 	}
 	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
 	if meta.valuation_cadence == cadence {

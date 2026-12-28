@@ -17,11 +17,12 @@ use book::{Book, cents, day};
 use veritas_domain::{
 	Account, AccountId, BudgetData, CategoryId, CoreError, InterestKind, Money, PaidEvery,
 	PeriodStatus, Posting, RateBasis, Row, SavingsCompounding, SplitRole, Transaction,
-	TransactionId,
+	TransactionId, ValuationCadence, ValuationSource,
 };
 use veritas_rules::{Entry, InterestBook, LinkedRows, TileState};
 use veritas_session::interest::{self, RateEntry, SavingsSettings};
 use veritas_session::transactions;
+use veritas_session::valuations::{self, ValueEntry};
 
 fn savings() -> AccountId {
 	AccountId::new("savings")
@@ -574,4 +575,51 @@ fn the_banks_last_interest_has_a_record_too() {
 	last(&mut book).unwrap();
 	let end = &book.data().interest_periods[&(savings(), day("2027-02-10"))];
 	assert_eq!(end.start, day("2027-02-01"));
+}
+
+/// INT-6.11.
+#[test]
+fn an_account_with_interest_takes_no_value() {
+	let mut book = bank(Posting::Ask);
+	book.today = day("2027-01-20");
+	book.act(|data, _, _| {
+		let mut account = data.accounts[&savings()].clone();
+		account.off_budget = true;
+		Ok(vec![Row::Account(account)])
+	})
+	.unwrap();
+	let entry = ValueEntry {
+		account: savings(),
+		date: day("2027-01-20"),
+		value: cents(1_000_500),
+		note: None,
+		source: ValuationSource::Manual,
+	};
+	let refused = |book: &Book| {
+		let value = valuations::set_value(book.data(), &entry, book.today, 1);
+		let cadence = valuations::set_cadence(book.data(), &savings(), ValuationCadence::Quarterly);
+		(value.err(), cadence.err())
+	};
+	let words = CoreError::Invalid(interest::words::TRACKED.to_owned()).to_string();
+	let (value, cadence) = refused(&book);
+	assert_eq!(value.unwrap().to_string(), words);
+	assert_eq!(cadence.unwrap().to_string(), words);
+	assert!(!veritas_domain::eligible(book.data(), &savings(), book.today).unwrap());
+
+	save(
+		&mut book,
+		&SavingsSettings {
+			active: false,
+			..settings(Posting::Ask)
+		},
+	)
+	.unwrap();
+	assert!(matches!(refused(&book), (None, None)));
+	book.act(|data, today, _| valuations::set_value(data, &entry, today, 1))
+		.unwrap();
+	let again = save(&mut book, &settings(Posting::Ask)).unwrap_err();
+	assert_eq!(
+		again.to_string(),
+		CoreError::Invalid(interest::words::VALUED.to_owned()).to_string()
+	);
 }

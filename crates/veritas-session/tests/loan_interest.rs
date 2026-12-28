@@ -16,7 +16,7 @@ mod support;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, AccountRate, AddedInterest, BudgetData,
-	CategoryId, InterestKind, InterestSpan, LoanMethod, PayeeId, ScheduleId, SpanReason,
+	CategoryId, InterestKind, InterestSpan, LoanMethod, LoanPart, PayeeId, ScheduleId, SpanReason,
 	TransactionId, day_after,
 };
 use veritas_forecast::{FlowKind, Forecaster};
@@ -774,4 +774,79 @@ fn missed_dates_paid_later_take_the_months_they_would_have() {
 		let month = interest_of(&together, &next);
 		assert!((115_000..115_625).contains(&month), "{bill_day}: {month}");
 	}
+}
+
+fn estimated(book: &Book, payment: &TransactionId) -> Vec<(String, i64)> {
+	let estimates = book.data().estimated_interest();
+	veritas_session::transactions::children(book.data(), payment)
+		.iter()
+		.filter(|line| estimates.contains(&line.id))
+		.map(|line| {
+			let category = line.category.as_ref().unwrap();
+			(category.to_string(), line.amount.minor().abs())
+		})
+		.collect()
+}
+
+/// INT-3.6: a payment's interest is an estimate until the person changes it or
+/// the bank confirms the payment.
+#[test]
+fn a_bills_own_interest_is_an_estimate_and_the_persons_is_not() {
+	let mut book = home_due(204_000, monthly("2027-01-01"));
+	book.run("2027-01-01");
+	let january = posted(&book, "home", "2027-01-01");
+	assert_eq!(
+		estimated(&book, &january),
+		[("interest".to_owned(), 115_625)]
+	);
+
+	let first = book.due("home", "2027-02-01")[0];
+	book.today = first.date;
+	let request = PayRequest {
+		occurrence: first.date,
+		showed: first.left,
+		amount: cents(-204_000),
+		date: first.date,
+		rest: StillDue,
+		lines: None,
+		sides: veritas_rules::Sides::new(),
+	};
+	let shown = veritas_session::bills::preview_pay(
+		book.data(),
+		&LinkedRows::new(book.data()),
+		&ScheduleId::new("home"),
+		&request,
+		book.today,
+	)
+	.unwrap()
+	.lines;
+	assert_eq!(shown.iter().filter(|line| line.estimate).count(), 1);
+	let as_shown = PayRequest {
+		lines: Some(shown.clone()),
+		..request.clone()
+	};
+	let february = book.send("home", &as_shown).unwrap();
+	assert_eq!(
+		estimated(&book, &february),
+		[("interest".to_owned(), 115_458)]
+	);
+	book.undo();
+
+	let mut edited = shown;
+	for line in &mut edited {
+		let change = match line.part {
+			Some(LoanPart::Interest) => -42,
+			None => 42,
+			Some(_) => 0,
+		};
+		line.amount = line.amount.checked_add(cents(change)).unwrap();
+		line.estimate = line.estimate && change == 0;
+	}
+	let request = PayRequest {
+		lines: Some(edited),
+		..request
+	};
+	let february = book.send("home", &request).unwrap();
+	assert_eq!(book.lines(&february), split(115_500, 45_000, 43_500));
+	assert_eq!(estimated(&book, &february), []);
 }
