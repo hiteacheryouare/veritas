@@ -240,6 +240,25 @@ struct MovedDuringSaveTests {
 		#expect(try await accounts(in: moved).contains("Rainy day"))
 	}
 
+	@Test func aFileDeletedWhileTheSaveReadsItIsWrittenAgainAndNotCalledAConflict() async throws {
+		defer { cleanUp() }
+		let session = try await library.createBudget(Self.household, saveAs: old)
+		try await add("Rainy day", to: session)
+		files.checking = { [files, old] _ in
+			files.checking = nil
+			try FileManager.default.removeItem(at: old)
+			return .refused(reason: "it's damaged", mayBeDownloading: false)
+		}
+
+		guard case .saved = try await save(session) else {
+			Issue.record("the save lands")
+			return
+		}
+
+		#expect(try await accounts(in: old).contains("Rainy day"))
+		await session.close()
+	}
+
 	@Test func aSwapThatLandsButReportsAnErrorIsStillFollowed() async throws {
 		defer { cleanUp() }
 		let moved = elsewhere.appending(path: "Our money.veritas")

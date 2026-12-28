@@ -527,8 +527,8 @@ public actor DocumentSaver {
 					return
 				}
 				guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), onDisk.generation == expected else {
-					// Moved while it was being read, it can look like a damaged file.
-					if movedAway(from: url) { throw CocoaError.nothing(at: url) }
+					// Moved or deleted while it was being read, it can look like a damaged file.
+					if !files.exists(url) { throw CocoaError.nothing(at: url) }
 					throw ChangedOnDisk()
 				}
 			}
