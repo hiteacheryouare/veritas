@@ -45,6 +45,7 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 			date: day("2020-01-01"),
 			amount: cents(-owed),
 			added: false,
+			paid: false,
 		}],
 		payments: Vec::new(),
 	}
@@ -108,6 +109,7 @@ impl LoanInterest {
 			date: payment.on,
 			amount: payment.principal,
 			added: false,
+			paid: true,
 		});
 		self.payments.push(LoanPayment {
 			order: self.payments.len() as f64,
@@ -164,6 +166,7 @@ impl LoanInterest {
 				date: tile.end,
 				amount: cents(-interest),
 				added: true,
+				paid: false,
 			});
 		}
 		self.periods.push(InterestPeriod {
@@ -256,6 +259,7 @@ fn every_two_weeks_pays_each_month_once() {
 		date: day("2027-01-01"),
 		amount: cents(79_500),
 		added: false,
+		paid: true,
 	});
 	table.extend([
 		("2027-01-15", 0, 29_841_000),
@@ -402,6 +406,7 @@ fn forgiven_added_interest_leaves_the_base() {
 		date: day("2027-07-01"),
 		amount: cents(40_437),
 		added: false,
+		paid: false,
 	});
 	assert_eq!(forgiven.prefill("2027-08-01"), 6_926);
 	assert_eq!(forgiven.uncovered(day("2027-07-01")).unwrap(), Money::ZERO);

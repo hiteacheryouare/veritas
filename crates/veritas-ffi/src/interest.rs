@@ -380,7 +380,10 @@ pub struct LoanWholePayment {
 pub struct LoanInterest {
 	/// Balance owed.
 	pub owed: i64,
-	/// Including interest, an estimate. `nil` when it equals `owed`.
+	/// The balance today when it is above 0.
+	pub overpaid: Option<i64>,
+	/// Including interest, an estimate. `nil` when it equals `owed` or the loan
+	/// is overpaid.
 	pub with_interest: Option<i64>,
 	/// Set while its interest is added to the balance.
 	pub not_paying: Option<LoanNotPaying>,
@@ -389,9 +392,11 @@ pub struct LoanInterest {
 }
 
 fn loan_interest(loan: core::LoanToday) -> Result<LoanInterest, CoreError> {
-	let unpaid = Some(loan.unpaid).filter(|unpaid| *unpaid > Money::ZERO);
+	let owes = loan.overpaid.is_none();
+	let unpaid = Some(loan.unpaid).filter(|unpaid| owes && *unpaid > Money::ZERO);
 	Ok(LoanInterest {
 		owed: loan.owed.minor(),
+		overpaid: loan.overpaid.map(Money::minor),
 		with_interest: unpaid
 			.map(|unpaid| loan.owed.checked_add(unpaid))
 			.transpose()?

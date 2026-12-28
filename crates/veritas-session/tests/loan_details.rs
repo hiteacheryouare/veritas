@@ -1482,6 +1482,60 @@ fn months_before_a_loan_was_added_are_charged_on_what_it_owes() {
 	}
 }
 
+/// A payment on the day a loan was added covers what was added before it, and
+/// leaves the months before it alone.
+#[test]
+fn a_payment_the_day_a_loan_was_added_counts_from_that_day() {
+	let mut book = Book::with("2027-01-25", |data| {
+		add_loan(data, "debt", 1_200_000, Lent::from(AccountMeta::default()));
+		for row in data.transactions.values_mut() {
+			if row.account == loan() {
+				row.date = day("2027-01-25");
+			}
+		}
+	});
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+	});
+	run(&mut book, "2027-01-25");
+	pay(&mut book, "2027-01-25", 20_000, 0);
+	run(&mut book, "2027-02-01");
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let entries = interest.entries(&loan()).unwrap().into_iter();
+	let worked_out: Vec<_> = entries.map(|entry| entry.amount.minor()).collect();
+	// January: 24 days on 1200000, then 7 on 1193637.
+	assert_eq!(worked_out, [-6_707, -6_930, -6_922]);
+	assert_eq!(added(&book).last().unwrap().1, -6_922);
+}
+
+/// A mortgage added on its first due date owes that month.
+#[test]
+fn a_first_due_date_can_be_the_day_a_loan_was_added() {
+	let mut book = Book::with("2027-02-01", |data| {
+		add_loan(data, "debt", 30_000_000, Lent::from(AccountMeta::default()));
+		for row in data.transactions.values_mut() {
+			if row.account == loan() {
+				row.date = day("2027-02-01");
+			}
+		}
+	});
+	save(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.payment_day = Some(1);
+		details.method = LoanMethod::Monthly;
+		details.first_due = Some(day("2027-02-01"));
+	});
+	assert_eq!(starts(&book), day("2027-01-02"));
+	assert_eq!(form(&book).details.first_due, Some(day("2027-02-01")));
+	book.today = day("2027-02-02");
+	assert_eq!((months_unpaid(&book), unpaid(&book)), (1, 115_625 + 3_801));
+	set_span(&mut book, None, Some(stretch("2026-12-15", None))).unwrap();
+	set_span(&mut book, Some("2026-12-15"), None).unwrap();
+	assert_eq!(starts(&book), day("2027-01-02"));
+}
+
 /// A stretch moved past another leaves the other where it was.
 #[test]
 fn a_stretch_moved_past_another_leaves_its_interest() {
@@ -1584,6 +1638,50 @@ fn shortening_a_stretch_names_its_payments_without_interest() {
 		.map(|paid| (paid.on, paid.amount.minor()))
 		.collect();
 	assert_eq!(named, [(day("2027-05-20"), 6_000)]);
+}
+
+/// The payments a stretch leaves are named only when interest was due on them.
+#[test]
+fn only_payments_that_carry_interest_are_named() {
+	let named = |book: &Book, from: &str| -> Vec<(String, i64)> {
+		let gone = interest::set_span(book.data(), &loan(), Some(day(from)), None, book.today);
+		let payments = gone.unwrap().removed.payments.into_iter();
+		payments
+			.map(|paid| (paid.on.to_string(), paid.amount.minor()))
+			.collect()
+	};
+	let daily = |rate_e8: i64| {
+		let mut book = owing("2027-06-10", AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(rate_e8);
+			details.last_payment = Some(day("2026-12-31"));
+		});
+		set_span(&mut book, None, Some(stretch("2027-01-01", None))).unwrap();
+		pay(&mut book, "2027-03-20", 45_000, 0);
+		pay(&mut book, "2027-03-20", 5_000, 0);
+		pay(&mut book, "2027-04-20", 45_000, 0);
+		book
+	};
+	let both = rows(&[("2027-03-20", 45_000), ("2027-04-20", 45_000)]);
+	assert_eq!(named(&daily(RATE), "2027-01-01"), both);
+	assert_eq!(named(&daily(0), "2027-01-01"), []);
+
+	let mut book = mortgage("2027-03-20", |details| {
+		details.last_payment = Some(day("2027-01-01"));
+	});
+	pay(&mut book, "2027-02-01", 159_000, 115_625);
+	set_span(&mut book, None, Some(stretch("2027-02-05", None))).unwrap();
+	pay(&mut book, "2027-02-15", 20_000, 0);
+	assert_eq!(named(&book, "2027-02-05"), []);
+	let mut split = draft("2027-03-01", 204_000, 0);
+	split.parts.escrow = cents(45_000);
+	split.escrow_category = Some(CategoryId::new("interest"));
+	book.act(|data, today, clock| {
+		let rules = RuleBook::new(data);
+		loans::record_payment(data, &split, &rules, today, clock).map(|(rows, _)| rows)
+	})
+	.unwrap();
+	assert_eq!(named(&book, "2027-02-05"), rows(&[("2027-03-01", 204_000)]));
 }
 
 /// Saving terms on a loan that keeps track of interest keeps its interest.

@@ -85,6 +85,8 @@ pub struct NotPaying {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoanToday {
 	pub owed: Money,
+	/// Its balance when that is above 0.
+	pub overpaid: Option<Money>,
 	/// About how much interest no payment has covered and no row has added.
 	pub unpaid: Money,
 	pub not_paying: Option<NotPaying>,
@@ -164,6 +166,7 @@ fn loan_today(
 	});
 	Ok(LoanToday {
 		owed: facts.owed(),
+		overpaid: facts.overpaid(),
 		unpaid: book
 			.unpaid(account, today)?
 			.map_or(Money::ZERO, |unpaid| unpaid.interest),

@@ -9,8 +9,8 @@ use veritas_domain::{
 use veritas_rules::{LinkedRows, LoanBill, LoanFacts};
 
 use super::spans::{
-	Removed, from_first_due, inside, let_go, moved_start, never_paid_start, spans_after,
-	start_after, took_before, without_interest,
+	Removed, first_due_after, from_first_due, inside, let_go, moved_start, never_paid_start,
+	spans_after, start_after, took_before, without_interest,
 };
 use super::{
 	invalid, put_period, put_rate, put_settings, put_span, remove_rate, remove_span, stranded,
@@ -414,6 +414,18 @@ fn saved(
 		}
 		change.rows.push(put_settings(settings));
 	}
+	// The first payment is all principal, since the added interest covers it.
+	let first = match wanted.paying {
+		Paying::Yes { first_payment } => first_payment,
+		Paying::No { .. } => None,
+	};
+	change.removed.payments = without_interest(
+		current.data,
+		current.account,
+		&change.rows,
+		current.today,
+		|on| Some(on) != first,
+	)?;
 	Ok(change)
 }
 
@@ -474,10 +486,6 @@ fn payments_start(
 	change.removed = let_go(current.data, current.account, |period| {
 		span.covers(period.end) && (!ends || period.end > until)
 	})?;
-	// The first payment is all principal, since the added interest covers it.
-	change.removed.payments = without_interest(&current.facts, |on| {
-		span.covers(on) && on > first && (!ends || on > until)
-	});
 	change.rows.extend(change.removed.rows.clone());
 	if !ends {
 		change.rows.push(remove_span(span));
@@ -553,8 +561,6 @@ fn payments_stop(
 		change.removed = let_go(current.data, current.account, |period| {
 			old.covers(period.end) && period.start < from || took.contains(&period.end)
 		})?;
-		change.removed.payments =
-			without_interest(&current.facts, |on| old.covers(on) && on < from);
 		change.rows.extend(change.removed.rows.clone());
 	}
 	change.rows.extend(stranded(current.data, current.account));
@@ -764,6 +770,9 @@ fn settings(
 	} else {
 		if base.loan_method() != Some(wanted.method) || base.interest_day != day {
 			let builds = (wanted.method, day);
+			let first_due = first_due_after(&base, &current.facts, builds)?;
+			let base = AccountInterest { first_due, ..base };
+			after.first_due = first_due;
 			after.accrue_from = match base.last_paid {
 				Some(paid) => start_after(&current.facts, paid, builds, spans)?,
 				None if base.first_due.is_none() && !spans.is_empty() => base.accrue_from,

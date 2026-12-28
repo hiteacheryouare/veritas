@@ -496,6 +496,7 @@ impl LoanBook {
 				date: row.date,
 				amount: row.amount,
 				added: own.is_some(),
+				paid: row.amount > Money::ZERO && (row.transfer.is_some() || unjoined),
 			};
 			if unjoined {
 				self.unjoined.insert(row.id.clone(), entry.clone());
@@ -840,6 +841,13 @@ impl LoanBook {
 			.filter(|row| row.date <= on)
 			.fold(0i64, |all, row| all.saturating_add(row.amount.minor()));
 		Money::from_minor(balance.saturating_neg().max(0))
+	}
+
+	/// How far the balance on a day is past paid off.
+	pub(crate) fn overpaid(&self, on: CivilDate) -> Money {
+		let rows = self.rows.iter().filter(|row| row.date <= on);
+		let balance = rows.fold(0i64, |all, row| all.saturating_add(row.amount.minor()));
+		Money::from_minor(balance.max(0))
 	}
 
 	/// Added interest whose days ended before `on` with no row yet.
@@ -1871,6 +1879,7 @@ fn of_post(date: CivilDate, amount: Money) -> LoanRow {
 		date,
 		amount,
 		added: false,
+		paid: amount > Money::ZERO,
 	}
 }
 
