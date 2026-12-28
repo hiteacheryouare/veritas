@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
+
 use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, Money, ScheduleId, TransactionId, day_after,
 	interest_day_from, interest_day_until,
 };
 
-use super::{LoanBook, facts, first_after, month_end, paying_lines, pays_out, times_a_year};
+use super::{LoanBook, facts, first_after, month_end, more, paying_lines, pays_out, times_a_year};
 use crate::interest::{BillDate, LoanInterest};
 use crate::lines::BillLine;
 use crate::linked::LinkedRows;
@@ -25,6 +27,16 @@ pub struct LoanFacts {
 pub struct LoanBill {
 	pub id: ScheduleId,
 	pub paused: bool,
+}
+
+/// One day of a loan's register.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LoanDay {
+	/// How much less is owed, before any interest we added.
+	pub lowered: Money,
+	/// The interest parts of its payments.
+	pub interest: Money,
+	pub payments: u32,
 }
 
 /// A payment that took more off the balance than it should have.
@@ -106,6 +118,28 @@ impl LoanFacts {
 			}),
 			_ => None,
 		})
+	}
+
+	/// What its register says happened after one day through another, by day.
+	pub fn moved(&self, after: CivilDate, through: CivilDate) -> BTreeMap<CivilDate, LoanDay> {
+		let mut days: BTreeMap<CivilDate, LoanDay> = BTreeMap::new();
+		for row in self.book.rows.iter().filter(|row| !row.added) {
+			let day = days.entry(row.date).or_default();
+			day.lowered = more(day.lowered, row.amount);
+		}
+		for paid in &self.book.payments {
+			let day = days.entry(paid.on).or_default();
+			day.interest = more(day.interest, paid.interest);
+			day.payments += 1;
+		}
+		days.retain(|on, _| *on > after && *on <= through);
+		days
+	}
+
+	/// The last payment made on or before a day.
+	pub fn paid_by(&self, on: CivilDate) -> Option<CivilDate> {
+		let dates = self.book.payments.iter().map(|paid| paid.on);
+		dates.filter(|paid| *paid <= on).max()
 	}
 
 	/// The first payment with an interest part from `from` through `until`.

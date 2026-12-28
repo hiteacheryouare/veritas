@@ -27,7 +27,7 @@ use crate::posting::{facts, is_one_time, schedule_parts};
 use crate::schedule::{before_weekend_move, next_date_after};
 use crate::sides::{Joins, Sides, nearness, principal_line, unjoined};
 
-pub use facts::{LoanBill, LoanFacts, WholePayment};
+pub use facts::{LoanBill, LoanDay, LoanFacts, WholePayment};
 pub use prefill::{CountedTwice, Prefill, PrefillFor};
 
 /// No balance at a rate up to 100% is too large to hold.

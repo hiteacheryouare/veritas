@@ -36,6 +36,9 @@ pub const INTEREST_PAID_INSIDE: &str =
 	"A payment in these days already has interest, so choose a later date.";
 pub const CHARGED_FROM_EARLY: &str = "Choose a date after the day we start adding interest.";
 pub const UNPAID_BELOW_ZERO: &str = "Unpaid interest can't be negative.";
+pub const NOT_FINDING: &str = "Enter the balance now first.";
+pub const LATER_BALANCE: &str = "Choose a date after the last balance.";
+pub const ASK_LATER: &str = "Choose a later date to be asked on.";
 pub const NO_PRINCIPAL: &str =
 	"This payment has no principal to move the interest to, so edit it instead.";
 

@@ -64,7 +64,7 @@ pub fn interest_category(data: &BudgetData) -> Option<CategoryId> {
 		.map(|category| category.id.clone())
 }
 
-fn check_account(
+pub(super) fn check_savings(
 	data: &BudgetData,
 	account: &AccountId,
 	today: CivilDate,
@@ -191,7 +191,7 @@ pub fn save_savings(
 			.map(|settings| off(data, settings))
 			.unwrap_or_default());
 	}
-	check_account(data, account, today)?;
+	check_savings(data, account, today)?;
 	if wanted.last_arrived.is_some_and(|date| date > today) {
 		return Err(invalid(words::DATE_AHEAD));
 	}
@@ -216,7 +216,15 @@ pub fn save_savings(
 	}
 	rows.extend(pinned(data, account, AccountKind::Asset));
 	match current.filter(|settings| settings.active && !settings.is_loan()) {
-		Some(settings) => rows.extend(changed(data, settings, kind, wanted.last_arrived, today)?),
+		Some(settings) => {
+			let mut settings = settings.clone();
+			if wanted.rate.is_some() {
+				settings.remind_on = None;
+				settings.known_balance = None;
+				settings.earlier_balance = None;
+			}
+			rows.extend(changed(data, &settings, kind, wanted.last_arrived, today)?);
+		}
 		None => rows.extend(started(data, account, kind, wanted.last_arrived, today)?),
 	}
 	Ok(rows)
@@ -309,7 +317,7 @@ fn changed(
 		}
 		rows.extend(held.into_iter().map(put_period));
 	}
-	if after != *settings {
+	if data.account_interest.get(account) != Some(&after) {
 		rows.push(put_settings(after));
 	}
 	Ok(rows)

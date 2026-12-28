@@ -99,7 +99,7 @@ struct Current<'a> {
 }
 
 /// ST-11.10's label says how a loan's interest builds unless the person did.
-fn usual_method(meta: &AccountMeta) -> LoanMethod {
+pub(super) fn usual_method(meta: &AccountMeta) -> LoanMethod {
 	match meta.label.as_deref().and_then(AccountLabel::from_code) {
 		Some(AccountLabel::Mortgage) => LoanMethod::Monthly,
 		Some(AccountLabel::StudentLoan) => LoanMethod::Daily36525,
@@ -681,6 +681,9 @@ fn settings(
 	}
 	if rates_changed {
 		after.rate_confirmed_on = Some(current.today);
+		after.remind_on = None;
+		after.known_balance = None;
+		after.earlier_balance = None;
 	}
 	if matches!(wanted.paying, Paying::No { .. }) && current.open.is_none() {
 		after.unpaid_asked_on = Some(current.today);

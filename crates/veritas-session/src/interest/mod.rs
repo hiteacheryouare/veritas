@@ -3,6 +3,7 @@
 
 mod daily;
 mod entries;
+mod finding;
 mod followed;
 mod imports;
 mod loan;
@@ -21,6 +22,10 @@ use veritas_rules::{InterestBook, LinkedRows};
 pub use daily::{Daily, daily};
 pub use entries::{
 	Answered, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
+};
+pub use finding::{
+	Finding, FoundRate, Look, Reading, ask_on, finding_due, start_finding, stop_finding,
+	wait_for_next, work_out,
 };
 pub(crate) use followed::add_followed;
 pub(crate) use imports::{as_interest, link, match_interest};

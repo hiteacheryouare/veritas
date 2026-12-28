@@ -101,10 +101,10 @@ pub fn inferred_apy(
 	let bound = |half_cents: i128| -> Option<i64> {
 		let earned = half_cents.checked_mul(i128::from(days))?.checked_mul(ONE)?
 			/ (daily_balances.checked_mul(2)?);
-		let target = power(ONE + earned, 365)?;
-		let year = largest(ONE, 2 * ONE + 1, |x| {
-			power(x, days).is_some_and(|total| total <= target)
+		let a_day = largest(ONE, ONE + earned, |x| {
+			power(x, days).is_some_and(|total| total <= ONE + earned)
 		});
+		let year = power(a_day, 365)?;
 		(year <= 2 * ONE).then(|| i64::try_from((year - ONE) / TO_RATE).ok())?
 	};
 	let twice = i128::from(interest.minor()) * 2;
@@ -181,6 +181,33 @@ mod tests {
 			None
 		);
 		assert_eq!(inferred_apy(Money::ZERO, all_month, 31).unwrap(), None);
+	}
+
+	#[test]
+	fn int_8_5_a_high_apy_is_found_up_to_100_percent() {
+		for days in [1, 7, 28, 31, 92, 365] {
+			for apy in [4_400_000, 18_000_000, 20_400_000, 55_000_000, 99_000_000] {
+				let year = ONE + i128::from(apy) * TO_RATE;
+				let a_day = largest(ONE, year, |x| {
+					power(x, 365).is_some_and(|total| total <= year)
+				});
+				let balance = 100_000_000_i128;
+				let interest = (power(a_day, days).unwrap() - ONE) * balance / ONE;
+				let found = inferred_apy(
+					Money::from_minor(i64::try_from(interest).unwrap()),
+					balance * i128::from(days),
+					days,
+				);
+				let found = found.unwrap().unwrap_or_else(|| panic!("{apy} {days}"));
+				assert!((found - apy).abs() < 2_000, "{apy} {days}: {found}");
+			}
+			let doubled = inferred_apy(
+				Money::from_minor(110_000_000),
+				100_000_000 * i128::from(days),
+				days,
+			);
+			assert_eq!(doubled.unwrap(), None, "{days}");
+		}
 	}
 
 	#[test]

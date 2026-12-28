@@ -2195,7 +2195,14 @@
                 "$ref": "#/$defs/date"
               },
               "unpaid_at_start": {
-                "$ref": "#/$defs/money"
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "unpaid_asked_on": {
                 "oneOf": [
