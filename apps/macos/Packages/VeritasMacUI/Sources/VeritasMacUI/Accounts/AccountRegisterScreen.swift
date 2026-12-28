@@ -462,8 +462,8 @@ struct BalanceGraph: View {
 				let domain = Self.domain(values)
 				let tones = Self.tones(isLiability: isLiability, isLoan: isLoan)
 				let baseline = ZeroSplit.baseline(in: domain)
-				let area = Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: tones.above.area.color, below: tones.below.area.color)
-				let line = Self.split(ZeroSplit.lineStop(values), above: tones.above.line.color, below: tones.below.line.color)
+				let area = Self.split(Self.areaStop(values, baseline: baseline, isLoan: isLoan), above: tones.above.area.color, below: tones.below.area.color)
+				let line = Self.split(Self.lineStop(values, isLoan: isLoan), above: tones.above.line.color, below: tones.below.line.color)
 				Chart {
 					ForEach(plot.line, id: \.x) { point in
 						AreaMark(x: .value("Day", point.x), yStart: .value("Floor", baseline), yEnd: .value("Balance", point.y))
@@ -511,7 +511,7 @@ struct BalanceGraph: View {
 				.accessibilityChartDescriptor(BalanceChartDescriptor(days: plot.days, reversed: isLoan, format: format))
 				// Over the chart rather than as a mark's annotation, which accessibility never reads.
 				.overlay { HoverLayer(hover: hover, format: format, isLiability: isLiability) }
-				.padding(.trailing, first.date.prefix(4) == last.date.prefix(4) ? 140 : 176)
+				.padding(.trailing, start == RegisterRow.full(first.date) ? 176 : 140)
 				VStack(alignment: .trailing, spacing: Spacing.s0) {
 					if let change = Self.shownChange(history, isLoan: isLoan) {
 						Text(change.figure)
@@ -702,6 +702,15 @@ struct BalanceGraph: View {
 		let held = Tone(line: aboveLine(), area: aboveArea())
 		let owed = Tone(line: belowLine(isLiability: isLiability), area: belowArea(isLiability: isLiability))
 		return isLoan ? (above: owed, below: held) : (above: held, below: owed)
+	}
+
+	/// A balance of exactly zero takes the color of one below it, either way up.
+	static func areaStop(_ values: [Double], baseline: Double, isLoan: Bool) -> Double {
+		isLoan ? 1 - ZeroSplit.areaStop(values.map(-), baseline: -baseline) : ZeroSplit.areaStop(values, baseline: baseline)
+	}
+
+	static func lineStop(_ values: [Double], isLoan: Bool) -> Double {
+		isLoan ? 1 - ZeroSplit.lineStop(values.map(-)) : ZeroSplit.lineStop(values)
 	}
 
 	static func aboveLine() -> Ink { Ink(token: ColorToken.moneyAvailableFill.chartMark, opacity: 1) }

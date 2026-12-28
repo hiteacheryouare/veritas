@@ -29,6 +29,11 @@ struct ChartColorTests {
 		#expect(loan.above == card.below && loan.below == card.above)
 		#expect(loan.above.line == BalanceGraph.belowLine(isLiability: true))
 		#expect(loan.below.line == BalanceGraph.aboveLine())
+		#expect(BalanceGraph.lineStop([0, 0], isLoan: true) == 1, "paid to exactly zero isn't overpaid")
+		#expect(BalanceGraph.lineStop([1000, 0], isLoan: true) == 1 && BalanceGraph.lineStop([-20, -50], isLoan: true) == 0)
+		#expect(BalanceGraph.lineStop([300, -100], isLoan: true) == 0.75)
+		#expect(BalanceGraph.areaStop([300, -100], baseline: 0, isLoan: true) == 0.75)
+		#expect(BalanceGraph.areaStop([1000, 600], baseline: 520, isLoan: true) == 1 && BalanceGraph.areaStop([-600, -1000], baseline: -520, isLoan: true) == 0)
 	}
 
 	/// ST-9.10's worked examples.
