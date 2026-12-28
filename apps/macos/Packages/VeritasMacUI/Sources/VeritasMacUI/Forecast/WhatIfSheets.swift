@@ -183,7 +183,7 @@ private struct EventFields: View {
 				AmountTextField(field: field, takesFocus: false) { exit in
 					if exit == .cancel { cancel() }
 				}
-				.frame(width: 140, height: 26)
+				.frame(width: 140)
 				if let caption {
 					Text(caption).foregroundStyle(.textSecondary)
 				}

@@ -190,7 +190,7 @@ Rules:
 
 `.veritasField()`: `surface-field`, `edge-control` hairline, `radius-field`, height = control size, 2 pt `accent.ring` outside on focus. Invalid: `danger.edge` border and a `danger.ink` caption under the field that says what to type. Amount fields are the same shape.
 
-Search is one component, `SearchField`: a magnifier, the text and a clear button in field chrome. Every place that filters a list uses it. A form row's picker is as wide as its value, up to the column, and truncates beyond it (`components.md`, Form rows).
+Search is one component, `SearchField`: a magnifier, the text and a clear button in field chrome. Every place that filters a list uses it. A form row's picker is as wide as its longest choice, up to the column, and truncates beyond it (`components.md`, Form rows).
 
 ### Page summary
 

@@ -43,7 +43,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 
 - `.veritasField()` on a `TextField`: `surface-field`, a hairline `edge-control`, `radius-field`, height = the control size, and a 2 pt `accent.ring` ring outside while focused. The ring follows the field's own focus, so a caller's `.focused` binding keeps working (`ComponentBehaviorTests`).
 - `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. A screen that moves focus to it passes `isFocused:`, never `.focused`, so the text, the ring and the screen share one focus state. ⌘K's field is the one exception, because it sits on glass.
-- `.formPicker()` on a menu `Picker` in a form row: as wide as its choice up to 300, and a longer name shortens at the end. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
+- `.formPicker()` on a menu `Picker` in a form row: as wide as its longest choice, up to the column (`formColumn`, 300 unless the dialog sets it) or the limit passed in `upTo:`. It keeps that width when the choice changes, and a longer name shortens at the end. Never a fixed `.frame(width:)`, which centers a narrower button and leaves it short of the row's trailing edge. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
 - Invalid (`.veritasField(hasProblem:)`): the edge becomes 1.5 pt `danger.ink` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
 - Amount fields keep `AmountTextField`, which draws the same ring and the same invalid state.
 
@@ -77,7 +77,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 | small 440 | 360 | up to 104 | 16 | up to 240 |
 | large 800, right pane | 468 | up to 144 | 16 | up to 308 |
 
-- The control's column is trailing aligned. A pop-up button is as wide as its value needs, up to the column, and truncates at the tail beyond it. Its `.help` and accessibility value carry the full text. `.fixedSize()` on a picker is what clipped names, and it goes.
+- The control's column is trailing aligned. A pop-up button is as wide as its longest choice, up to the column, so it never changes width when the choice does. A chosen name longer than that truncates at the tail. Where the choices are names a person typed (payees, accounts, envelopes, groups), the call site adds `.help` with the full chosen name. A system `Picker` already gives VoiceOver the full name; a button drawn to look like one sets `.accessibilityValue` itself. `.fixedSize()` on a picker is what clipped names, and it goes.
 - Menu items never truncate; the open menu is as wide as its longest item.
 - Text fields fill the control column. Amount and date fields take 140, trailing.
 - A label wraps to two lines before the control gives anything up. If the control still can't fit (large text, a translated label), the control drops under the label at full width (`ViewThatFits`).

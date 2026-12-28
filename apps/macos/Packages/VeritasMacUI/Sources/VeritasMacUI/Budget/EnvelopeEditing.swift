@@ -82,8 +82,8 @@ struct DeleteMovingHistorySheet: View {
 							Text(row.name).tag(String?.some(row.id))
 						}
 					}
-					.labelsHidden()
-					.frame(width: 240)
+					.formPicker(upTo: 240)
+					.help(screen.spendingEnvelopes.first { $0.id == destination }?.name ?? "")
 					.accessibilityIdentifier("deleteMoving.destination")
 				}
 			}

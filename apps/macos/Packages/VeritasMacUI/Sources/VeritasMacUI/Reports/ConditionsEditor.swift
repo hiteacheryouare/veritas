@@ -155,7 +155,7 @@ struct CoreAmountField: View {
 
 	var body: some View {
 		AmountTextField(field: field, takesFocus: false) { _ in }
-			.frame(width: 130, height: 24)
+			.frame(width: 130)
 			.task(id: field.text) {
 				guard !field.isUntouched, let amount = await field.commit(), !Task.isCancelled else { return }
 				written = amount

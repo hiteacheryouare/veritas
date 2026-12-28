@@ -510,7 +510,7 @@ struct BillEditor: View {
 		AmountTextField(field: field, takesFocus: false) { exit in
 			if exit == .cancel { model.cancelEditing() }
 		}
-		.frame(width: width, height: Size.controlSmall)
+		.frame(width: width)
 		.accessibilityIdentifier(identifier)
 	}
 

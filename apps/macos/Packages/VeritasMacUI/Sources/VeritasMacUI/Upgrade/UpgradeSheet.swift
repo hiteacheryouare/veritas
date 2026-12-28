@@ -326,7 +326,7 @@ private struct UpgradeRow: View {
 				HStack {
 					Text("Target")
 					AmountTextField(field: field, takesFocus: false) { _ in }
-						.frame(width: 140, height: 26)
+						.frame(width: 140)
 						.accessibilityIdentifier("upgrade.target.\(suggestion.key)")
 					if let date = suggestion.proposal.targetDate {
 						Text("by \(UpgradeWords.day(date))").foregroundStyle(.textSecondary)
