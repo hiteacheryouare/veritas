@@ -30,6 +30,23 @@ struct InterestKeysAndSpeechTests {
 		var added: InterestAnswers.Added?
 	}
 
+	/// What VoiceOver says for a summary figure. One still loading has the same identifier and no value, so this waits for the value.
+	private func figure(_ identifier: String, in window: TakeoverWindow) async throws -> (label: String?, value: String) {
+		func text(_ name: String, of element: NSObject) -> String? {
+			let selector = NSSelectorFromString(name)
+			guard element.responds(to: selector) else { return nil }
+			return element.perform(selector)?.takeUnretainedValue() as? String
+		}
+		for _ in 0..<50 {
+			let element = try await Press.find(identifier, in: window)
+			if let value = text("accessibilityValue", of: element), !value.isEmpty { return (text("accessibilityLabel", of: element), value) }
+			await window.settle(0.1)
+		}
+		throw NoFigure(identifier: identifier)
+	}
+
+	private struct NoFigure: Error { let identifier: String }
+
 	private func spoken(_ identifier: String, in window: TakeoverWindow) async throws -> String {
 		Press.spoken(in: try await Press.find(identifier, in: window)).joined(separator: " | ")
 	}
@@ -122,7 +139,29 @@ struct InterestKeysAndSpeechTests {
 			defer { window.close() }
 			let facts = try await Press.find("interest.savings.2026-08-31.facts", in: window)
 			let actions = (facts.perform(NSSelectorFromString("accessibilityCustomActions"))?.takeUnretainedValue() as? [NSAccessibilityCustomAction] ?? []).map(\.name)
-			#expect(Set(actions).isSuperset(of: [InterestWords.add, InterestWords.skip, InterestWords.edit, InterestWords.alwaysAdd]), "\(actions)")
+			#expect(Set(actions).isSuperset(of: [InterestWords.add, InterestWords.skip, InterestWords.edit, InterestWords.alwaysAdd, InterestWords.changeRate]), "\(actions)")
+		}
+	}
+
+	@Test func aRowThatSpansAChangeNamesBothRates() async throws {
+		try await InterestScreens.on {
+			let model = await InterestScreens.page(try await InterestScreens.workspace(.twoRates), "savings")
+			let window = TakeoverWindow { Needs(model: model) }
+			defer { window.close() }
+			#expect(try await spoken("interest.savings.2026-10-31.facts", in: window) == "October's interest, about 31.23, 4.40 percent APY to Oct 14, then 4.15 percent APY")
+		}
+	}
+
+	@Test func theRowsRateOpensWhereItIs() async throws {
+		try await InterestScreens.on {
+			let model = await InterestScreens.page(try await InterestScreens.workspace(.waiting), "savings")
+			let window = TakeoverWindow { Needs(model: model) }
+			defer { window.close() }
+			let facts = try await Press.find("interest.savings.2026-10-31.facts", in: window)
+			let actions = facts.perform(NSSelectorFromString("accessibilityCustomActions"))?.takeUnretainedValue() as? [NSAccessibilityCustomAction] ?? []
+			let change = try #require(actions.first { $0.name == InterestWords.changeRate })
+			_ = change.handler?() ?? change.target.map { ($0 as AnyObject).perform(change.selector, with: change) != nil }
+			#expect(await window.until { window.window.childWindows?.isEmpty == false }, "the rate's popover")
 		}
 	}
 
@@ -135,61 +174,6 @@ struct InterestKeysAndSpeechTests {
 			defer { window.close() }
 			let facts = try await spoken("interest.savings.2026-10-31.facts", in: window)
 			#expect(facts.contains("Harbor Credit Union, 31.10"), "\(facts)")
-		}
-	}
-
-	// MARK: Its own figure
-
-	private func amountPopover(_ workspace: WorkspaceModel, seen: Seen) async throws -> TakeoverWindow {
-		let model = await InterestScreens.page(workspace, "savings")
-		let entry = try #require(model.waiting.first)
-		return TakeoverWindow(size: CGSize(width: 500, height: 400)) {
-			InterestAmountPopover(entry: entry, answers: model.answers, close: { seen.isDone = true }) { seen.added = $0 }
-		}
-	}
-
-	@Test func escInTheAmountPopoverAddsNothing() async throws {
-		try await InterestScreens.on {
-			let workspace = try await InterestScreens.workspace(.waiting)
-			let seen = Seen()
-			let window = try await amountPopover(workspace, seen: seen)
-			defer { window.close() }
-			_ = try await Press.enabled("interest.amount.confirm", in: window)
-			await window.press(.escape)
-			#expect(await window.until { seen.isDone })
-			#expect(await InterestScreens.page(workspace, "savings").waiting.count == 1)
-		}
-	}
-
-	@Test func zeroInTheAmountPopoverPointsToSkip() async throws {
-		try await InterestScreens.on {
-			let workspace = try await InterestScreens.workspace(.waiting)
-			let window = try await amountPopover(workspace, seen: Seen())
-			defer { window.close() }
-			_ = try await Press.enabled("interest.amount.confirm", in: window)
-			try await window.focusAmountField()
-			try await window.selectAllAndType("0")
-			#expect(await window.until { Press.spoken(in: window.host).contains(InterestWords.skipInstead) })
-			let add = try await Press.find("interest.amount.confirm", in: window)
-			#expect(!Press.isEnabled(add))
-		}
-	}
-
-	@Test func returnSavesARate() async throws {
-		try await InterestScreens.on {
-			let workspace = try await InterestScreens.workspace(.waiting)
-			let editor = await InterestScreens.page(workspace, "savings").rateEditor()
-			let seen = Seen()
-			let window = TakeoverWindow(size: CGSize(width: 500, height: 400)) { RatePopover(model: editor, allRates: {}) { seen.isDone = true } }
-			defer { window.close() }
-			try await window.waitForTextFocus()
-			try await window.selectAllAndType("120")
-			await window.press(.return)
-			#expect(await window.until { editor.problem == "Enter a rate from 0% to 100%." }, "\(editor.problem ?? "")")
-			#expect(!seen.isDone, "a rate we can't take keeps it open")
-			try await window.selectAllAndType("4.15")
-			await window.press(.return)
-			#expect(await window.until { seen.isDone }, "\(editor.problem ?? "")")
 		}
 	}
 
@@ -238,23 +222,6 @@ struct InterestKeysAndSpeechTests {
 
 	// MARK: Reconciling and closing
 
-	@Test func reconcilingAsksAboutInterestBeforeTheStatement() async throws {
-		try await InterestScreens.on {
-			let workspace = try await InterestScreens.workspace(.waiting)
-			let interest = await InterestScreens.page(workspace, "savings")
-			let window = TakeoverWindow {
-				ReconcileBar(model: ReconcileModel(workspace: workspace, accountID: "savings"), format: workspace.format, updateValue: nil, interest: interest) {}
-					.task(id: workspace.changeCount) { await interest.load() }
-			}
-			defer { window.close() }
-			_ = try await Press.find("interest.savings.2026-10-31.add", in: window)
-			#expect(Press.element("reconcile.finish", in: window.host) == nil)
-			try await Press.press("interest.savings.2026-10-31.skip", in: window)
-			_ = try await Press.find("reconcile.finish", in: window)
-			#expect(Press.element("interest.savings.2026-10-31.add", in: window.host) == nil)
-		}
-	}
-
 	@Test func returnClosesNothingWhileInterestWaits() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.waiting)
@@ -278,37 +245,22 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
-	/// Every interest dialog keeps its title and buttons in the smallest window.
-	@Test func aDialogStaysInTheSmallestWindow() async throws {
-		typealias Real = TakeoverRealFitTests
-		try await InterestScreens.on {
-			let size = WorkspaceWindow.minimumSize
-			for dialog in try await InterestScreens.takeovers() {
-				let frame = Real.Frame()
-				let window = TakeoverWindow(size: size) { Real.Presented(frame: frame, size: dialog.size) { dialog.view } }
-				defer { window.close() }
-				#expect(await window.until(10) { frame.rect.height > 0 })
-				await window.settle(0.3)
-				let misfit = Real.misfit(dialog.name, frame, dialog.size, in: size)
-				#expect(misfit == nil, "\(misfit ?? "")")
-			}
-		}
-	}
-
 	// MARK: The page and the sidebar
 
 	@Test func aLoansPageReadsWhatIsOwed() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.notPaying)
-			let owed = try #require(await InterestScreens.page(workspace, "carloan").loan?.owed)
+			let loan = try #require(await InterestScreens.page(workspace, "carloan").loan)
+			let withInterest = try #require(loan.withInterest)
 			let window = TakeoverWindow(size: CGSize(width: 1_000, height: 760)) { AccountRegisterScreen(workspace: workspace, accountID: "carloan") }
 			defer { window.close() }
-			let lead = try await spoken("register.owed", in: window)
-			#expect(lead.contains(InterestWords.balanceOwed) && lead.contains(workspace.format.currency(owed)), "\(lead)")
-			#expect(try await spoken("register.withInterest", in: window).hasSuffix(InterestWords.spokenEstimate))
+			let lead = try await figure("register.owed", in: window)
+			#expect(lead == (InterestWords.balanceOwed, workspace.format.currency(loan.owed)), "\(lead)")
+			let estimate = try await figure("register.withInterest", in: window)
+			#expect(estimate == (InterestWords.includingInterest, "about \(workspace.format.amount(withInterest)), estimate"), "\(estimate)")
 			#expect(Press.spoken(in: window.host).contains(InterestWords.addingInterest))
 			let balance = try #require(workspace.overview?.accounts.first { $0.id == "carloan" }?.balance)
-			#expect(balance == -owed, "the sidebar keeps the signed balance")
+			#expect(balance == -loan.owed, "the sidebar keeps the signed balance")
 		}
 	}
 
@@ -317,8 +269,8 @@ struct InterestKeysAndSpeechTests {
 			let workspace = try await InterestScreens.workspace(.overpaid)
 			let window = TakeoverWindow(size: CGSize(width: 1_000, height: 760)) { AccountRegisterScreen(workspace: workspace, accountID: "carloan") }
 			defer { window.close() }
-			let lead = try await spoken("register.owed", in: window)
-			#expect(lead.contains(InterestWords.overpaid) && lead.contains(workspace.format.currency(5_000)), "\(lead)")
+			let lead = try await figure("register.owed", in: window)
+			#expect(lead == (InterestWords.overpaid, workspace.format.currency(5_000)), "\(lead)")
 			#expect(Press.element("register.withInterest", in: window.host) == nil)
 		}
 	}
