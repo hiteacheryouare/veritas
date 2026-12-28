@@ -165,6 +165,9 @@ fn check_folder(folder: &Path) -> Result<(), CoreError> {
 		Err(error) if error.kind() == ErrorKind::NotFound => {
 			let name = shown_name(folder);
 			Err(CoreError::Io(match drive(folder) {
+				Some(drive) if folder.parent() == Some(Path::new("/Volumes")) => format!(
+					"the backup drive, {drive}, isn't available. Connect it, or choose another folder"
+				),
 				Some(drive) => format!(
 					"the backup folder, {name} on {drive}, isn't available. Connect its drive, or choose another folder"
 				),
@@ -221,7 +224,7 @@ fn write_into(
 	check_file_name(file_name)?;
 	check_folder(folder)?;
 	let target = folder.join(file_name);
-	let (partial, file) = reserve_partial(folder, file_name)?;
+	let (partial, file) = reserve_partial(folder, file_name, io_error("save files in", folder))?;
 	drop(file);
 	let written = fill(&partial)
 		.and_then(|()| {
@@ -283,7 +286,11 @@ impl Marker {
 
 	fn replace(&self, folder: &Path) -> Result<(), CoreError> {
 		let marker = folder.join(ID_MARKER);
-		let (partial, file) = reserve_partial(folder, "veritas-budget-id")?;
+		let (partial, file) = reserve_partial(
+			folder,
+			"veritas-budget-id",
+			io_error("save files in", folder),
+		)?;
 		drop(file);
 		let written = fs::write(&partial, self.text())
 			.and_then(|()| fs::rename(&partial, &marker))
@@ -1755,6 +1762,10 @@ mod tests {
 		assert_eq!(
 			said("/Volumes/No Such Drive/Household Backups"),
 			"the backup folder, Household Backups on No Such Drive, isn't available. Connect its drive, or choose another folder"
+		);
+		assert_eq!(
+			said("/Volumes/No Such Drive"),
+			"the backup drive, No Such Drive, isn't available. Connect it, or choose another folder"
 		);
 		assert_eq!(
 			said("/no-such-folder/Household Backups"),

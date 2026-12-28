@@ -140,10 +140,12 @@ public final class NewBudgetSetup: Identifiable {
 	}
 
 	private static func message(for error: any Error) -> String {
-		switch ErrorPresentation(error, during: .creating) {
+		let unread = "We couldn't read this balance. Try again, or leave it blank to start at 0."
+		if case FfiError.Internal = error { return unread }
+		return switch ErrorPresentation(error, during: .creating) {
 		case .inline(let message): message
 		case .alert(let alert): [alert.title + ".", alert.message].compactMap(\.self).joined(separator: " ")
-		default: "We couldn't read this balance. Try again, or leave it blank to start at 0."
+		default: unread
 		}
 	}
 }

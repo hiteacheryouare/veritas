@@ -74,7 +74,7 @@ public enum DocumentWords {
 		"We couldn't save \(name) in that folder, and any file already there with that name hasn't changed. Export again to a folder you can save in."
 	}
 
-	static let notWritten = "We couldn't write to the file. If its drive is full, free up some space and click Try Again."
+	static let notWritten = "We couldn't write the file. If its drive is full, free up some space and try again."
 
 	/// The full-window takeover for a problem that can lose work (design/layouts.md §12).
 	public enum Trouble {

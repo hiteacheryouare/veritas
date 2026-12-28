@@ -55,7 +55,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 			return
 		}
 		guard let error = error as? FfiError else {
-			self = .alert(Self.bug(details: String(describing: error), saved: saved))
+			self = .alert(Self.bug(details: String(describing: error), during: operation, saved: saved))
 			return
 		}
 		switch error {
@@ -83,7 +83,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		case .Cancelled:
 			self = .nothing
 		case .Internal(let message):
-			self = .alert(Self.bug(details: message, saved: saved))
+			self = .alert(Self.bug(details: message, during: operation, saved: saved))
 		}
 	}
 
@@ -136,11 +136,15 @@ public enum ErrorPresentation: Hashable, Sendable {
 		}
 	}
 
-	private static func bug(details: String, saved: Bool?) -> ErrorAlert {
-		let (title, message) = switch saved {
-		case true?: ("We couldn't show these figures", "A bug stopped us while we were reading them. Every change you made before it is saved.")
-		case false?: ("We couldn't make that change", "A bug stopped it before it was saved, so nothing in the budget changed.")
-		case nil: ("We ran into a bug", "We can't tell whether your last change was saved, so check it before you carry on.")
+	private static func bug(details: String, during operation: Operation, saved: Bool?) -> ErrorAlert {
+		let (title, message) = switch (operation, saved) {
+		case (.open, _): (storage(during: operation).title, "A bug stopped us partway, and nothing in the budget changed.")
+		case (.importing, _): (storage(during: operation).title, "A bug stopped us partway, so there's no new budget, and the file you chose hasn't changed.")
+		case (.creating, _): (storage(during: operation).title, "A bug stopped us partway, so no budget was made.")
+		case (.export, _): (storage(during: operation).title, "A bug stopped us before any file was saved.")
+		case (_, true?): ("We couldn't show these figures", "A bug stopped us while we were reading them. Every change you made before it is saved.")
+		case (_, false?): ("We couldn't make that change", "A bug stopped it before it was saved, so nothing in the budget changed.")
+		case (_, nil): ("We ran into a bug", "We can't tell whether your last change was saved, so check it before you carry on.")
 		}
 		return ErrorAlert(title: title, message: "\(message) Copy the details to include them in a bug report.", details: details)
 	}

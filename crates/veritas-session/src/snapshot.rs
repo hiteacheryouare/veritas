@@ -106,7 +106,11 @@ pub fn take_snapshot(
 
 	// VACUUM INTO accepts an empty file, so reserving it first keeps two
 	// snapshots taken at once from writing into the same one.
-	let (partial, reserved) = reserve_partial(snapshots_dir, &Snapshot::file_name(at, reason))?;
+	let (partial, reserved) = reserve_partial(
+		snapshots_dir,
+		&Snapshot::file_name(at, reason),
+		budget_error("take a snapshot of"),
+	)?;
 	drop(reserved);
 	let written = source
 		.execute("VACUUM INTO ?1", [utf8(&partial)?])
@@ -219,7 +223,7 @@ pub fn restore_snapshot(
 		.map(|name| name.to_string_lossy().into_owned())
 		.unwrap_or_default();
 	sweep_stale_partials(dir, Some(&name));
-	let (staged, mut file) = reserve_partial(dir, &name)?;
+	let (staged, mut file) = reserve_partial(dir, &name, budget_error("restore"))?;
 	let copied = fs::File::open(snapshot)
 		.and_then(|mut source| std::io::copy(&mut source, &mut file))
 		.and_then(|_| file.sync_all())

@@ -60,7 +60,11 @@ const STALE_AFTER: Duration = Duration::from_secs(60 * 60);
 /// Creates a fresh, empty temp file for `name` in `dir`. The name is unique
 /// to this process and call, and `create_new` makes sure no other writer
 /// already has it.
-pub(crate) fn reserve_partial(dir: &Path, name: &str) -> Result<(PathBuf, File), CoreError> {
+pub(crate) fn reserve_partial(
+	dir: &Path,
+	name: &str,
+	failed: impl FnOnce(io::Error) -> CoreError,
+) -> Result<(PathBuf, File), CoreError> {
 	static NEXT: AtomicU64 = AtomicU64::new(0);
 	loop {
 		let path = dir.join(format!(
@@ -71,7 +75,7 @@ pub(crate) fn reserve_partial(dir: &Path, name: &str) -> Result<(PathBuf, File),
 		match OpenOptions::new().write(true).create_new(true).open(&path) {
 			Ok(file) => return Ok((path, file)),
 			Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-			Err(error) => return Err(io_error("save files in", dir)(error)),
+			Err(error) => return Err(failed(error)),
 		}
 	}
 }

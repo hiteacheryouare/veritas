@@ -261,10 +261,9 @@ impl<B: Backend> Session<B> {
 	fn open_unchecked(dir: &Path, options: SessionOptions) -> Result<Self, CoreError> {
 		let db = dir.join(DB_FILE);
 		if !db.is_file() {
-			return Err(CoreError::Io(format!(
-				"{} doesn't hold a budget. Choose the folder Veritas imported it into",
-				dir.display()
-			)));
+			return Err(CoreError::Io(
+				"the copy of this budget we keep on this Mac is missing its data".to_owned(),
+			));
 		}
 		let lock = match options.forced_read_only {
 			Some(_) => None,
@@ -1157,7 +1156,7 @@ impl<B: Backend> Session<B> {
 			.file_name()
 			.map(|name| name.to_string_lossy().into_owned())
 			.ok_or_else(|| CoreError::Invalid("Choose a file to export to.".to_owned()))?;
-		let (aside, reserved) = reserve_partial(parent, &name)?;
+		let (aside, reserved) = reserve_partial(parent, &name, budget_error("export"))?;
 		drop(reserved);
 		let exported = self
 			.bus()
@@ -1255,7 +1254,8 @@ impl<B: Backend> Session<B> {
 			.ok_or_else(|| CoreError::Invalid("Choose a folder for backups first.".to_owned()))?;
 		let (name, budget_id) = self.backup_identity()?;
 		sweep_stale_partials(&self.dir, Some("backup.veritas"));
-		let (copy, reserved) = reserve_partial(&self.dir, "backup.veritas")?;
+		let (copy, reserved) =
+			reserve_partial(&self.dir, "backup.veritas", budget_error("make a copy of"))?;
 		drop(reserved);
 		let _ = std::fs::remove_file(&copy);
 		let header = match self.bus()?.store().write_document_copy(&copy, device) {
@@ -1301,7 +1301,9 @@ impl<B: Backend> Session<B> {
 	/// Best effort: without it, the next run tells the folder by its marker.
 	fn record_backup_folder(&self, record: &FolderRecord) {
 		sweep_stale_partials(&self.dir, Some(BACKUP_FOLDER_ID_FILE));
-		let Ok((partial, file)) = reserve_partial(&self.dir, BACKUP_FOLDER_ID_FILE) else {
+		let Ok((partial, file)) =
+			reserve_partial(&self.dir, BACKUP_FOLDER_ID_FILE, budget_error("save"))
+		else {
 			return;
 		};
 		drop(file);
@@ -1747,8 +1749,8 @@ fn metadata_text(dir: &Path, key: &str) -> Result<Option<String>, CoreError> {
 		Err(error) => return Err(io_error("read", &path)(error)),
 	};
 	let metadata: serde_json::Value = serde_json::from_str(&text).map_err(|_| {
-		CoreError::NotAnActualBudget(
-			"the budget inside this zip is damaged. Export it from Actual again".to_owned(),
+		CoreError::Invalid(
+			"This budget's Actual settings are damaged. Budget › Check Budget for Problems… may find the cause.".to_owned(),
 		)
 	})?;
 	Ok(metadata

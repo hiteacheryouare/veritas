@@ -659,9 +659,8 @@ impl<B: Backend> Session<B> {
 			return Err(match std::fs::remove_dir_all(budget_dir) {
 				Ok(()) => error,
 				Err(left) => CoreError::Io(format!(
-					"The import stopped ({}), and the unfinished budget at {} couldn't be removed ({}). Move that folder to the Trash.",
+					"The import stopped ({}), and we couldn't clear away the part it had already made ({}). It doesn't show up anywhere in Veritas and only takes up space on this Mac, so you can import the files again.",
 					error.plain(),
-					budget_dir.display(),
 					file_reason(&left)
 				)),
 			});

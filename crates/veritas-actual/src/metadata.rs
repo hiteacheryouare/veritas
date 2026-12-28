@@ -17,13 +17,13 @@ fn read(path: &Path) -> Result<Vec<(Str, Value)>, CoreError> {
 	let bytes = std::fs::read(path).map_err(|error| file_error("read", path, &error))?;
 	if bytes.len() as u64 > crate::archive::MAX_METADATA_SIZE {
 		return Err(CoreError::Invalid(
-			"This budget's Actual settings are damaged, so we can't export it to Actual. Budget › Check Budget for Problems… may find the cause.".to_owned(),
+			"This budget's Actual settings are damaged. Budget › Check Budget for Problems… may find the cause.".to_owned(),
 		));
 	}
 	match json::parse(&String::from_utf8_lossy(&bytes)) {
 		Ok(Value::Object(entries)) => Ok(entries),
-		_ => Err(CoreError::NotAnActualBudget(
-			"the budget inside this zip is damaged. Export it from Actual again".to_owned(),
+		_ => Err(CoreError::Invalid(
+			"This budget's Actual settings are damaged. Budget › Check Budget for Problems… may find the cause.".to_owned(),
 		)),
 	}
 }

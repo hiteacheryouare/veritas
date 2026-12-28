@@ -101,6 +101,29 @@ struct ErrorPresentationTests {
 		#expect(said(nil).hasPrefix("We ran into a bug: We can't tell whether your last change was saved"))
 	}
 
+	@Test func aBugOutsideAnEditSaysWhatWasntMade() {
+		struct Unexpected: Error {}
+		let said: [(Operation, String)] = [
+			(.open, "We couldn't open this budget: A bug stopped us partway, and nothing in the budget changed."),
+			(.importing, "We couldn't import that budget: A bug stopped us partway, so there's no new budget, and the file you chose hasn't changed."),
+			(.creating, "We couldn't create the budget: A bug stopped us partway, so no budget was made."),
+			(.export, "We couldn't export this budget: A bug stopped us before any file was saved.")
+		]
+		for (operation, words) in said {
+			guard case .alert(let alert) = ErrorPresentation(FfiError.Internal(message: "index out of bounds"), during: operation) else {
+				Issue.record("\(operation) shows no alert")
+				continue
+			}
+			#expect("\(alert.title): \(alert.message ?? "")" == words + " Copy the details to include them in a bug report.")
+			#expect(alert.details == "index out of bounds")
+			guard case .alert(let other) = ErrorPresentation(Unexpected(), during: operation) else {
+				Issue.record("\(operation) shows no alert for another kind of error")
+				continue
+			}
+			#expect((other.title, other.message ?? "") == (alert.title, alert.message ?? ""))
+		}
+	}
+
 	@Test func anInlineMessageBecomesAnAlertAwayFromAField() {
 		#expect(ErrorPresentation(FfiError.Overflow).withoutField == .alert(ErrorAlert(title: "That amount is too large")))
 		#expect(ErrorPresentation(FfiError.Cancelled).withoutField == .nothing)
