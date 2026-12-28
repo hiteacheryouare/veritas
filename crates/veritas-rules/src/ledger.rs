@@ -500,11 +500,16 @@ pub(crate) enum Reach {
 	},
 }
 
+/// The most each date can take before the loans its bill pays owe nothing,
+/// for the dates where that is less than the bill.
+pub(crate) type Takes = BTreeMap<CivilDate, Money>;
+
 /// Which of the bill's waiting `dates` a row pays.
 pub(crate) fn payment(
 	ledger: &Ledger,
 	dates: &[DueDate],
 	usual: Option<Terms>,
+	takes: &Takes,
 	paying: Paying,
 ) -> Payment {
 	let Paying {
@@ -526,7 +531,13 @@ pub(crate) fn payment(
 				}
 				Reach::Own | Reach::Due => left,
 			};
-			Need { left, most }
+			match takes.get(&date) {
+				Some(takes) => Need {
+					left: left.min(*takes),
+					most: most.min(*takes),
+				},
+				None => Need { left, most },
+			}
 		})
 	};
 	let others = dates
@@ -552,6 +563,18 @@ pub(crate) fn payment(
 		if left == Money::ZERO {
 			if paid.len() > 1 && !has_own {
 				records.push((*date, terms));
+			}
+			continue;
+		}
+		if takes.get(date).is_some_and(|takes| share >= takes) {
+			if has_own || paid.len() > 1 {
+				records.push((
+					*date,
+					Terms {
+						amount: total,
+						paid_from: total,
+					},
+				));
 			}
 			continue;
 		}

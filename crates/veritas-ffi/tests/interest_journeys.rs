@@ -946,7 +946,7 @@ fn a_quiet_loan_is_asked_about_and_its_rate_is_checked() {
 		.session
 		.interest_overview(books.today.clone())
 		.unwrap();
-	assert_eq!(overview.waiting, 1, "the question, and not the rate check");
+	assert_eq!(overview.waiting, 0);
 	let row = &overview.accounts[0];
 	assert_eq!(
 		row.question,
@@ -1026,7 +1026,7 @@ fn a_rate_nobody_knows_is_found_from_two_balances() {
 		.unwrap();
 	let due = overview.accounts[0].balance_due.as_ref().unwrap();
 	assert_eq!(due.balance, 1_000_000);
-	assert_eq!(overview.waiting, 1);
+	assert_eq!(overview.waiting, 0);
 	let found = books
 		.session
 		.find_interest_rate(

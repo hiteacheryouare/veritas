@@ -340,8 +340,9 @@ fn a_bill_with_lines_keeps_the_ones_its_rule_wrote() {
 	assert_eq!(book.left("bill", "2027-02-28"), 14_000);
 }
 
-#[test]
-fn a_loans_row_is_split_for_the_date_it_pays() {
+/// A mortgage at 450 bps owing `left`, and its 204000 bill with January and
+/// February missed.
+fn missed_twice(left: i64) -> Book {
 	let mut book = Book::with("2026-12-02", |data| {
 		let meta = Lent {
 			rate_bps: Some(450),
@@ -351,7 +352,7 @@ fn a_loans_row_is_split_for_the_date_it_pays() {
 				..AccountMeta::default()
 			},
 		};
-		book::add_loan(data, "home", 30_046_500, meta);
+		book::add_loan(data, "home", left + 46_500, meta);
 	});
 	let first = PaymentDraft {
 		id: None,
@@ -385,6 +386,36 @@ fn a_loans_row_is_split_for_the_date_it_pays() {
 	};
 	book.add("bill", &mortgage);
 	book.today = day("2027-02-03");
+	book
+}
+
+/// What the loan's balance ends at, below 0 while it owes.
+fn balance(book: &Book) -> i64 {
+	loans::balance_on(book.data(), &AccountId::new("home"), day("2027-12-31"))
+		.unwrap()
+		.minor()
+}
+
+#[test]
+fn a_linked_row_that_clears_the_loan_pays_both_missed_dates() {
+	let mut book = missed_twice(40_000);
+	typed(&mut book, ("2027-02-01", -130_300), "to-home");
+	let id = row_on(&book, "2027-02-01");
+	assert_eq!(book.row(&id).schedule, None);
+	book.act(|data, _, _| {
+		Ok(vec![Row::Transaction(Transaction {
+			schedule: Some(ScheduleId::new("bill")),
+			..data.transactions[&id].clone()
+		})])
+	})
+	.unwrap();
+	assert_eq!(balance(&book), 0, "{:?}", book.lines(&id));
+	assert_eq!(book.left("bill", "2027-02-28"), 0);
+}
+
+#[test]
+fn a_loans_row_is_split_for_the_date_it_pays() {
+	let mut book = missed_twice(30_000_000);
 	typed(&mut book, ("2027-02-01", -204_000), "to-home");
 
 	let row = row_on(&book, "2027-02-01");
@@ -398,17 +429,12 @@ fn a_loans_row_is_split_for_the_date_it_pays() {
 	let mut written = book.lines(&row);
 	written.sort_by_key(|(name, _)| lines.iter().position(|(line, _)| line == name));
 	assert_eq!(written, lines);
-	let owed = |book: &Book| {
-		loans::balance_on(book.data(), &AccountId::new("home"), day("2027-12-31"))
-			.unwrap()
-			.minor()
-	};
-	assert_eq!(owed(&book), -29_953_500);
+	assert_eq!(balance(&book), -29_953_500);
 	assert_eq!(book.left("bill", "2027-02-28"), 204_000);
 	assert_eq!(book.next("bill"), "2027-02-01");
 	assert!(!kept_id(&book, "2027-02-01"));
 	book.undo();
-	assert_eq!(owed(&book), -30_000_000);
+	assert_eq!(balance(&book), -30_000_000);
 	assert_eq!(book.left("bill", "2027-02-28"), 408_000);
 }
 

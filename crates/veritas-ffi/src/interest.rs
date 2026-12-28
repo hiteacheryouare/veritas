@@ -659,8 +659,7 @@ pub struct AccountInterestWaiting {
 pub struct InterestOverview {
 	/// Only accounts with something to answer or a rate to check.
 	pub accounts: Vec<AccountInterestWaiting>,
-	/// Everything that needs an answer, for the sidebar: waiting entries,
-	/// loan questions and balances that are due. A rate to check isn't in it.
+	/// Every waiting entry, for the sidebar.
 	pub waiting: u32,
 	/// What Add All Interest would add.
 	pub can_add: InterestAdded,
@@ -690,9 +689,7 @@ fn overview(data: &BudgetData, today: CivilDate) -> Result<InterestOverview, Cor
 	let mut can_add = Vec::new();
 	let mut accounts = Vec::new();
 	for row in core::overview(data, today)? {
-		waiting += row.waiting.len()
-			+ usize::from(row.question.is_some())
-			+ usize::from(row.finding.is_some());
+		waiting += row.waiting.len();
 		let adds = row.waiting.iter().take(core::can_add(&row.waiting));
 		can_add.extend(adds.map(|entry| entry.end));
 		accounts.push(AccountInterestWaiting {

@@ -10,7 +10,7 @@ Decided by Ryan on 2026-12-26:
 4. Interest added to a loan counts in Net Profit, as an expense with no cash.
 5. Adding interest shows the undo toast.
 6. Marking a loan "not paying right now" is consent: its interest is added every month without asking.
-7. The sidebar's Accounts row counts the interest that is waiting, with loan questions and balances that are due.
+7. The sidebar's Accounts row counts the interest that is waiting.
 8. "Update all values" has no Skip. A row left blank saves nothing and stays due.
 9. When a payment arrives on a loan marked as not being paid, we ask once "Are you paying again?" (INT-4.1f).
 10. Also: loan rate checks sit on that sheet, the 90-day question stands, and interest earned off budget stays out of Net Profit.
@@ -157,6 +157,8 @@ A payment covers interest first, then escrow, fees and principal (DEBT-2.1a), so
 - **Figure.** `round_half_up(base x rate_e8 / 1200000000)`, with the base at the end of the previous due date (for the first, of the due date `accrue_from` follows) and the rate in effect on the due date.
 - **Which months a payment looks at.** A payment with no bill takes every uncovered due date up to its date. If there is none and nothing is owing, it takes the next one when that is 15 days away or less.
 - **A payment of bill dates** (loans.md LN-5): **each date takes the month it would have taken on its own**, oldest date first. A date takes every uncovered due date up to itself. If there is none, and this is the first payment of that date, it looks one ahead, to the next due date when that falls **before the bill comes round again** (no later date: when 15 days away or less). The payment also takes every uncovered due date up to its own date. So two dates paid together take what two payments would.
+  - The row's money is split date by date (loans.md LN-3), each after the ones before it are counted: the interest due, then escrow, then principal. Money for an old date still covers every month due by the row's own date before any principal. At 4500000, 30000 for January on Jan 1, then 204000 on Feb 1 for the rest of January and part of February, then 174000: interest **30000**, **159000**, **36000**, escrow **0**, **45000**, **45000**, principal **0**, **0**, **93000**, and March is **112151**.
+  - Read back, a date that took a month still ahead of the row counts as a payment of its own, with that date's money, so part of one counts toward its month. A bill on the 1st, 204000 for February and 30000 toward March, paid together on Feb 1: interest 145625, escrow 45000, principal 43375, and on Mar 1 March still needs **85458** (115458 less 30000). The same holds as two rows.
 - **One bill looks ahead.** Where several bills pay one loan, only the one that pays it the most does, so a smaller extra-principal bill never takes next month's interest. Of two equal bills, the one whose date comes first after one due day and before the next looks ahead. The last date paid in full, which sets escrow, is kept for each bill on its own (loans.md LN-3).
 - **Interest due** is the figures of the due dates taken, plus anything owing.
 - **Pre-fill.** The interest due, held to `total - escrow - fees` (a part payment to its total, loans.md LN-5). Nothing due is blank.
@@ -334,7 +336,7 @@ The one mark an estimate carries is the "estimate" tag (INT-3.3). No line explai
 - **INT-6.10 Off.** No more bookings or waiting entries. Booked rows stay. Turning it on again starts a new `accrue_from`. The gap is never filled unless the person picks an earlier date.
 - **INT-6.11 One or the other.** A tracked account takes no value updates, and an account with valuations cannot be tracked (VAL).
 - **INT-6.12 Moving on or off budget.** Savings moving on budget: the person picks the income category first, and it is set on every interest row in the same undo step. They are asked even when no interest has been added yet, unless an income envelope is already named for it, because the next interest needs one. Without it those rows would read as negative spending (CLS-4 row 15). The ST-11.6 preview applies that category to the past interest rows **before** it classifies, and counts them among the rows that change and the entries that start counting. Example: 12 rows totalling 43200, 3664 of it in the latest full month, preview as Income 3664 for that month, never Expenses -3664. A loan with booked added interest cannot move on budget, where a loan is not handled: The person must learn that added interest keeps it off budget.
-- **INT-6.13 The sidebar.** The Accounts row counts everything Needs you lists for interest: waiting entries, savings and held loan rows alike, loan questions and balances that are due. A rate to check isn't one. It is a count and no money. Zero shows nothing.
+- **INT-6.13 The sidebar.** The Accounts row counts the interest entries waiting for an answer, savings periods and held loan rows alike, one for each period; a loan question or a balance that is due is listed under Needs you but is not counted. It is a count and no money. Zero shows nothing.
 
 ## INT-7 When the bank's own interest line arrives
 
