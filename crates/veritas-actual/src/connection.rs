@@ -46,7 +46,7 @@ impl Store {
 	pub fn open(db_path: &Path, access: Access) -> Result<Store, CoreError> {
 		let conn = match access {
 			Access::ReadWrite => {
-				let conn = Connection::open_with_flags(
+				let conn = veritas_store::open_database(
 					db_path,
 					OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 				)
@@ -165,7 +165,7 @@ impl Store {
 /// inspecting an import before Veritas adopts it. If a writer died mid-change,
 /// reads fail until [`recover_after_crash`] replays what it left.
 pub fn open_read_only(db_path: &Path) -> Result<Connection, CoreError> {
-	let conn = Connection::open_with_flags(
+	let conn = veritas_store::open_database(
 		db_path,
 		OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)
@@ -214,7 +214,7 @@ pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), 
 				.map_err(storage)?;
 		}
 	}
-	let copy = Connection::open_with_flags(
+	let copy = veritas_store::open_database(
 		to,
 		OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)
@@ -250,7 +250,7 @@ pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), 
 /// and every row stay as they were. Call it only while holding the budget's
 /// writer lock, so no live writer's work is mistaken for a dead one's.
 pub fn recover_after_crash(db_path: &Path) -> Result<(), CoreError> {
-	let conn = Connection::open_with_flags(
+	let conn = veritas_store::open_database(
 		db_path,
 		OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)

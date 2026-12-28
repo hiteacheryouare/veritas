@@ -295,6 +295,7 @@ pub fn last_paid_from(data: &BudgetData, card: &CardId) -> Option<AccountId> {
 					.accounts
 					.get(&leg.account)
 					.is_some_and(|from| !from.tombstone && !from.closed && !from.off_budget)
+				&& data.stored_value_card(&leg.account).is_none()
 		})
 		.max_by(|(a, _), (b, _)| {
 			a.date

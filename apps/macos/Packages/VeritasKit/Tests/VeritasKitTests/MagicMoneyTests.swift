@@ -16,13 +16,13 @@ struct MagicMoneyTests {
 	@Test func magicMoneyIsASidebarSectionWithItsOwnShortcut() {
 		#expect(Screen.sections.last == .magicMoney)
 		#expect(Screen.magicMoney.title == "Magic Money")
-		#expect(SidebarLayout().shortcutNumber(of: .magicMoney) == 8)
+		#expect(SidebarLayout().shortcutNumber(of: .magicMoney) == 9)
 		#expect(Destination(rawValue: "proposals") == nil, "Proposals is Magic Money now")
 	}
 
 	@Test func anOrderSavedBeforeMagicMoneyExistedGetsItAtTheEnd() {
 		let layout = SidebarLayout(order: "goals,budget,accounts,bills,reports,forecast", hidden: "", startScreen: "")
-		#expect(layout.order == [.goals, .budget, .accounts, .bills, .reports, .forecast, .automations, .magicMoney])
+		#expect(layout.order == [.goals, .budget, .wallet, .accounts, .bills, .reports, .forecast, .automations, .magicMoney])
 	}
 
 	@Test func eachPaletteCommandOpensThePartItNames() async {
@@ -85,21 +85,21 @@ struct SidebarArrangeTests {
 	@Test func aDroppedSectionLandsBeforeTheRowItWasDroppedOn() {
 		var layout = SidebarLayout()
 		layout.place(.magicMoney, before: .accounts)
-		#expect(layout.order == [.budget, .magicMoney, .accounts, .bills, .automations, .goals, .reports, .forecast])
+		#expect(layout.order == [.budget, .wallet, .magicMoney, .accounts, .bills, .automations, .goals, .reports, .forecast])
 		layout.place(.budget, before: nil)
 		#expect(layout.order.last == .budget, "dropped past the last row, it goes last")
 		layout.place(.bills, before: .bills)
-		#expect(layout.order == [.magicMoney, .accounts, .bills, .automations, .goals, .reports, .forecast, .budget], "dropped on itself, nothing moves")
+		#expect(layout.order == [.wallet, .magicMoney, .accounts, .bills, .automations, .goals, .reports, .forecast, .budget], "dropped on itself, nothing moves")
 	}
 
 	@Test func moveUpAndDownStepOverHiddenSections() {
 		var layout = SidebarLayout(hidden: [.bills, .automations])
-		#expect(layout.visible == [.budget, .accounts, .goals, .reports, .forecast, .magicMoney])
+		#expect(layout.visible == [.budget, .wallet, .accounts, .goals, .reports, .forecast, .magicMoney])
 		layout.moveVisible(.goals, by: -1)
-		#expect(layout.visible == [.budget, .goals, .accounts, .reports, .forecast, .magicMoney])
+		#expect(layout.visible == [.budget, .wallet, .goals, .accounts, .reports, .forecast, .magicMoney])
 		layout.moveVisible(.budget, by: 1)
-		#expect(layout.visible == [.goals, .budget, .accounts, .reports, .forecast, .magicMoney])
-		#expect(!layout.canMoveVisible(.goals, by: -1))
+		#expect(layout.visible == [.wallet, .budget, .goals, .accounts, .reports, .forecast, .magicMoney])
+		#expect(!layout.canMoveVisible(.wallet, by: -1))
 		#expect(!layout.canMoveVisible(.magicMoney, by: 1))
 		#expect(!layout.canMoveVisible(.bills, by: 1), "a hidden section has no row to move")
 	}

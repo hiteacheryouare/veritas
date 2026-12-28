@@ -215,7 +215,7 @@ public final class UpgradeModel: Identifiable {
 	public func setDismissed(_ suggestion: MigrationSuggestion, _ dismissed: Bool) async {
 		let key = suggestion.key
 		ticked.remove(key)
-		await workspace.change { try await $0.setMigrationDismissed(key, dismissed: dismissed) }
+		await workspace.change(outsideUndo: true) { try await $0.setMigrationDismissed(key, dismissed: dismissed) }
 		await load()
 	}
 

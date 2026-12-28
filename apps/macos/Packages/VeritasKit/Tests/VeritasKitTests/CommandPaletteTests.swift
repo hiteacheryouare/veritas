@@ -13,7 +13,7 @@ struct CommandPaletteTests {
 
 	@Test func anEmptyQueryListsCommandsThenScreensThenAccountsThenTheBudgetFile() throws {
 		let titles = index.results(for: "  ").map(\.title)
-		#expect(titles.prefix(3) == ["Add Transaction", "Move Money", "New Bill"])
+		#expect(titles.prefix(4) == ["Add Transaction", "Move Money", "Add Card", "New Bill"])
 		#expect(titles.contains("Net profit"))
 		let carLoan = try #require(titles.firstIndex(of: "Car loan"))
 		#expect(titles[carLoan + 1] == "New Budget")

@@ -58,6 +58,7 @@ struct WorkspaceWindow: View {
 		.onChange(of: takeovers.isActive, initial: true) { _, active in
 			model.isTakeoverShown = active
 		}
+		.keepsNoWindowPicture()
 		.environment(toasts)
 		.environment(\.experienceLevel, experience)
 		.veritasRootTint()

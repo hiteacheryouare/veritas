@@ -71,6 +71,25 @@ struct RegisterAmountFitTests {
 		#expect(fresh.widths == resized.widths, "\(fresh.widths), then \(resized.widths)")
 	}
 
+	/// The smallest window with its sidebar open, where a register has the least room.
+	@Test(arguments: registers) func everyHeadingShowsInFullInTheSmallestWindowWithoutScrollingSideways(destination: Destination) async throws {
+		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let window = await workspace(at: destination, pageOnly: true, width: WorkspaceWindow.minimumSize.width - Size.sidebar - 1, defaults: defaults)
+		defer { window.close() }
+		let fit = try await settledFit(in: window)
+		#expect(fit.problems.isEmpty, "\(fit.problems)")
+		let content = try #require(window.contentView)
+		let table = try #require(Self.views(of: RegisterNSTable.self, in: content).first)
+		for column in table.tableColumns where !column.isHidden {
+			guard let kind = RegisterTable.Column(rawValue: column.identifier.rawValue), !kind.sharesWidth, kind != .cleared else { continue }
+			#expect(column.width >= table.headingWidth(of: kind), "\(kind) is \(column.width) wide")
+		}
+		let room = try #require(table.enclosingScrollView).contentView.bounds.width
+		#expect(table.frame.width <= room + 0.5, "the table is \(table.frame.width) wide in \(room)")
+	}
+
 	@Test func textColumnsShareTheRoomInProportionDownToTheirMinimum() {
 		#expect(RegisterNSTable.share(400, weights: [100, 300], minimums: [50, 50]) == [100, 300])
 		#expect(RegisterNSTable.share(100, weights: [1, 2], minimums: [0, 0]) == [33, 67], "whole points, the spare one to the widest")

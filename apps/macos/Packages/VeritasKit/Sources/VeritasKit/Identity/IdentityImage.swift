@@ -39,12 +39,16 @@ public enum IdentityImage {
 
 	/// Reads a file after checking its size, so a huge file is never loaded.
 	public static func png(fileAt file: URL) throws -> Data {
+		try png(from: contents(of: file))
+	}
+
+	static func contents(of file: URL) throws -> Data {
 		let scoped = file.startAccessingSecurityScopedResource()
 		defer { if scoped { file.stopAccessingSecurityScopedResource() } }
 		guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw Failure.unreadable }
 		guard size <= maxInputBytes else { throw Failure.fileTooLarge }
 		guard let data = try? Data(contentsOf: file) else { throw Failure.unreadable }
-		return try png(from: data)
+		return data
 	}
 
 	/// Scales down to fit `side` by `side`, keeping the aspect ratio and the

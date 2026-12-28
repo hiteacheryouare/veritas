@@ -448,6 +448,78 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		if let scratch { try? FileManager.default.removeItem(at: scratch) }
 	}
 
+	func wallet(today: String) async throws -> WalletPage {
+		let session = session
+		return try await gated { try session.wallet(today: today) }
+	}
+
+	func walletPicture(_ cardID: String) async throws -> Data? {
+		let session = session
+		return try await gated { try session.walletPicture(cardId: cardID) }
+	}
+
+	func cardDetails() async throws -> CardDetails {
+		let session = session
+		return try await gated { try session.cardDetails() }
+	}
+
+	func lockCards() async throws {
+		let session = session
+		try await gated { try session.lockCards() }
+	}
+
+	func cardDetail(_ cardID: String, field: CardDetailField) async throws -> String {
+		let session = session
+		return try await gated { try session.cardDetail(cardId: cardID, field: field) }
+	}
+
+	func eraseCardDetails() async throws -> Change {
+		let session = session
+		return try await gated { try session.eraseCardDetails() }
+	}
+
+	func perform(_ command: WalletCommand, number: CardDetailEdit, pin: CardDetailEdit, today: String) async throws -> Change {
+		let session = session
+		return try await gated { try session.performWithDetails(command: command, number: number, pin: pin, today: today) }
+	}
+
+	func cardChoices() async throws -> CardChoices {
+		let session = session
+		return try await gated { try session.cardChoices() }
+	}
+
+	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace? {
+		let session = session
+		return try await gated {
+			try session.cardLoadSource(cardId: cardID, kind: kind, envelopeId: envelopeID, amount: amount, date: date, today: today)
+		}
+	}
+
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> CardSetAside? {
+		let session = session
+		return try await gated { try session.cardEnvelopeChange(cardId: cardID, envelopeId: envelopeID, today: today) }
+	}
+
+	func cardEffects() async throws -> CardEffects {
+		let session = session
+		return try await gated { try session.cardEffects() }
+	}
+
+	func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview {
+		let session = session
+		return try await gated { try session.cardPreview(command: command, today: today) }
+	}
+
+	func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64 {
+		let session = session
+		return try await gated { try session.cardShortfall(cardId: cardID, amount: amount, today: today) }
+	}
+
+	func cardLastPaidFrom(cardID: String) async throws -> String? {
+		let session = session
+		return try await gated { try session.cardLastPaidFrom(cardId: cardID) }
+	}
+
 	func setCardPassword(_ password: CardPassword) async throws -> Change {
 		let session = session
 		return try await gatedCancellable { try await session.setCardPassword(password: password.text, cancel: $0) }

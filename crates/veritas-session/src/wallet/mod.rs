@@ -12,8 +12,7 @@ mod words;
 
 pub use cards::{
 	CardEdit, CardEnvelope, CardLook, GiftCardsEnvelope, NewCard, NewCardBody, Printed,
-	RemovedFace, can_have_face, can_hold_value, envelope_change_amount, gift_cards_envelope,
-	is_pickable,
+	RemovedFace, can_have_face, can_hold_value, envelope_change, gift_cards_envelope, is_pickable,
 };
 pub(crate) use cards::{bring_back, card_name as check_name, put_away, without_faces};
 pub use command::WalletCommand;
@@ -24,6 +23,7 @@ pub use details::{
 };
 pub(crate) use edited_in_actual::card_row_edits;
 pub use edited_in_actual::{CardRowChange, CardRowEdit};
+pub(crate) use faces::ordered as ordered_cards;
 pub use money::{
 	CardPayee, CountedReload, Load, LoadSource, PaidAnotherWay, Purchase, balance_difference,
 	default_load_source, shortfall,
@@ -32,7 +32,9 @@ pub use page::{
 	BudgetMoved, CardAccount, CardView, ExpiryState, PutAway, WalletPage, budget_moved,
 	card_picture, last_paid_from, moved_with, wallet_page,
 };
-pub use set_asides::{BroughtBack, CardEffects, SetAside, SetAsideKind};
+pub use set_asides::{
+	BroughtBack, CardEffects, CardPreview, SetAside, SetAsideKind, ToBudgetShort, WrittenRow,
+};
 pub use veritas_vault::{Cost, Secret};
 pub use words::{BALANCE_UPDATED, GIFT_CARDS};
 pub(crate) use words::{NO_ADJUSTMENT, NO_LOAN_DETAILS, NO_TYPE_CHANGE, STAYS_ON_BUDGET};
@@ -48,4 +50,4 @@ pub(crate) fn refuse_card(
 		None => Ok(()),
 	}
 }
-pub(crate) use set_asides::{Origin, add_card_effects};
+pub(crate) use set_asides::{Origin, add_card_effects, written_rows};

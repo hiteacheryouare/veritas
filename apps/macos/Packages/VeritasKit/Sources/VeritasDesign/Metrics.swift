@@ -48,6 +48,14 @@ public enum Size {
 	public static let iconTileLarge: CGFloat = 40
 	public static let iconTile: CGFloat = 24
 	public static let iconTileSmall: CGFloat = 20
+	/// The strip along the bottom of a wallet card, at every card width.
+	public static let cardStrip: CGFloat = 52
+	/// A card in the sidebar. Its height follows from a real card's shape.
+	public static let cardMini: CGFloat = 22
+	/// The art in a card's register, the same in a narrow window, and in a bank account's register.
+	public static let cardHeader: CGFloat = 256
+	public static let cardHeaderNarrow: CGFloat = 200
+	public static let cardSmall: CGFloat = 112
 }
 
 /// How far the page behind an overlay blurs.

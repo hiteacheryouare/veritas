@@ -1,6 +1,8 @@
 //! The rows a card's own forms write: money loaded, spent, and corrected.
 //! The budget that moves with them is `set_asides`' alone.
 
+use std::borrow::Cow;
+
 use veritas_domain::{
 	AccountId, BudgetData, Card, CardId, CardKind, CategoryId, CategoryKind, CivilDate, CoreError,
 	Money, PayeeId, Row, SplitRole, TransactionId,
@@ -321,6 +323,8 @@ pub(crate) fn purchase(
 		paid[0].2 = whole.checked_sub(rest.amount)?;
 		paid.push((rest.id.clone(), rest.account.clone(), rest.amount));
 	}
+	let payers = paid.len();
+	let mut so_far = with(data, &rows);
 	let mut saved = Vec::new();
 	for (id, account, amount) in paid {
 		let draft = Draft {
@@ -334,14 +338,26 @@ pub(crate) fn purchase(
 			cleared: false,
 			splits: Vec::new(),
 		};
-		let so_far = applied(data, &rows);
 		let planned = transactions::add(&so_far, &draft, &RuleBook::new(&so_far), now_ms)?;
-		rows.extend(planned.rows);
 		saved.push(planned.id);
+		if saved.len() < payers {
+			crate::writes::apply(so_far.to_mut(), &planned.rows);
+		}
+		rows.extend(planned.rows);
 	}
-	let after = applied(data, &rows);
-	rows.extend(transactions::learn_categories(&after, &saved, today)?);
+	let learned = transactions::learn_categories(data, &rows, &saved, today)?;
+	rows.extend(learned);
 	Ok(rows)
+}
+
+/// `data` with `rows` applied, borrowed when there are none, so a large budget
+/// isn't cloned to plan the first row (R-PERF-2).
+fn with<'a>(data: &'a BudgetData, rows: &[Row]) -> Cow<'a, BudgetData> {
+	if rows.is_empty() {
+		Cow::Borrowed(data)
+	} else {
+		Cow::Owned(applied(data, rows))
+	}
 }
 
 /// GC-4.6: one row for the difference between what the card says and what the
@@ -424,7 +440,7 @@ pub(crate) fn counted_reload(
 	let amount = above_zero(reload.amount)?;
 	let category = spending_or_own(data, &card, reload.category.as_ref())?;
 	let (mut rows, payee) = payee_rows(data, reload.payee.as_ref())?;
-	let with_payee = applied(data, &rows);
+	let with_payee = with(data, &rows);
 	let draft = Draft {
 		id: Some(reload.id.clone()),
 		account: reload.paid_from.clone(),
@@ -438,12 +454,8 @@ pub(crate) fn counted_reload(
 	};
 	let planned = transactions::add(&with_payee, &draft, &RuleBook::new(&with_payee), now_ms)?;
 	rows.extend(planned.rows);
-	let after = applied(data, &rows);
-	rows.extend(transactions::learn_categories(
-		&after,
-		&[planned.id],
-		today,
-	)?);
+	let learned = transactions::learn_categories(data, &rows, &[planned.id], today)?;
+	rows.extend(learned);
 	Ok(rows)
 }
 

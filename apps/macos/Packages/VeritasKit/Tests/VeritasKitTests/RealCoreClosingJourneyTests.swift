@@ -110,11 +110,6 @@ struct RealCoreClosingJourneyTests {
 		}
 	}
 
-	/// The working copy refuses a write to `table`, after the money has moved in the same save.
-	private func fillDisk(_ budget: RealBudget, at table: String) throws {
-		try ActualDatabase.executeNative(budget.directory, "CREATE TRIGGER full_disk BEFORE INSERT ON \(table) BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END;")
-	}
-
 	/// The dialog's save fails, Try Again fails, then the disk has room and Try Again makes the change once.
 	private func failTwiceThenLandOnce(_ dialog: BudgetSplitModel, at table: String, months: [Month], in budget: RealBudget) async throws {
 		let workspace = budget.workspace
@@ -123,7 +118,8 @@ struct RealCoreClosingJourneyTests {
 		for month in months { before.append(try await budget.monthFromDisk(month)) }
 		try #require(dialog.canSave)
 
-		try fillDisk(budget, at: table)
+		// `table` is written after the money has moved in the same save.
+		try ActualDatabase.refuseWrites(to: table, in: budget.directory)
 		#expect(await !dialog.save())
 		for month in months.indices { #expect(try await budget.monthFromDisk(months[month]) == before[month]) }
 		#expect(workspace.alert?.offersRetry == true)
@@ -133,7 +129,7 @@ struct RealCoreClosingJourneyTests {
 		#expect(workspace.alert?.offersRetry == true, "it says so again, and still offers Try Again")
 		for month in months.indices { #expect(try await budget.monthFromDisk(months[month]) == before[month]) }
 
-		try ActualDatabase.executeNative(budget.directory, "DROP TRIGGER full_disk")
+		try ActualDatabase.acceptWrites(to: table, in: budget.directory)
 		workspace.alert = nil
 		await workspace.retryFailedAction()
 		#expect(dialog.isSaved && workspace.alert == nil && workspace.stepCount == steps + 1)
@@ -200,9 +196,9 @@ struct RealCoreClosingJourneyTests {
 	@Test func tryAgainNeverSavesAmountsTheBalanceHasMovedOnFrom() async throws {
 		try await RealBudget.with { budget in
 			let closer = await closer(try await funded(budget))
-			try fillDisk(budget, at: "category_meta")
+			try ActualDatabase.refuseWrites(to: "category_meta", in: budget.directory)
 			#expect(await !closer.save())
-			try ActualDatabase.executeNative(budget.directory, "DROP TRIGGER full_disk")
+			try ActualDatabase.acceptWrites(to: "category_meta", in: budget.directory)
 			#expect(await budget.workspace.moveMoreIntoFunMoney(2_500, in: current))
 			let moved = try await budget.monthFromDisk(current)
 

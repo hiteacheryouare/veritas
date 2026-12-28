@@ -980,11 +980,22 @@ pub(crate) fn register_order(a: &Transaction, b: &Transaction) -> std::cmp::Orde
 /// `updateCategoryRules` (transaction-rules.ts:952-1047), for the rows just
 /// saved: a payee whose 5 latest rows include one of them, and agree on a
 /// category at least 3 times, gets a rule that sets it.
+///
+/// `rows` are what the command writes, before they are in `data`.
 pub fn learn_categories(
 	data: &BudgetData,
+	rows: &[Row],
 	saved: &[TransactionId],
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
+	let teaches = |row: &Row| {
+		matches!(row, Row::Transaction(row)
+			if saved.contains(&row.id) && row.payee.is_some() && row.category.is_some())
+	};
+	if !rows.iter().any(teaches) {
+		return Ok(Vec::new());
+	}
+	let data = &with_payees_history(data, rows, saved);
 	let saved_rows: Vec<&Transaction> = saved
 		.iter()
 		.filter_map(|id| data.transactions.get(id))
@@ -1115,6 +1126,48 @@ fn serialized(item: &Value, value: Value) -> Value {
 		out["options"] = options.clone();
 	}
 	out
+}
+
+/// What `learn_categories` reads of `data` with `rows` applied: the only
+/// transactions are those of the saved rows' payees, so the rest of a large
+/// budget isn't cloned (R-PERF-2).
+fn with_payees_history(data: &BudgetData, rows: &[Row], saved: &[TransactionId]) -> BudgetData {
+	let mut after = BudgetData {
+		accounts: data.accounts.clone(),
+		categories: data.categories.clone(),
+		category_mapping: data.category_mapping.clone(),
+		payees: data.payees.clone(),
+		payee_mapping: data.payee_mapping.clone(),
+		rules: data.rules.clone(),
+		..BudgetData::empty(data.budget_type)
+	};
+	crate::writes::apply(&mut after, rows);
+	let resolved = |after: &BudgetData, row: &Transaction| {
+		let payee = row.payee.as_ref()?;
+		Some(after.resolve_payee(payee).unwrap_or(payee).clone())
+	};
+	let payees: BTreeSet<PayeeId> = saved
+		.iter()
+		.filter_map(|id| resolved(&after, after.transactions.get(id)?))
+		.collect();
+	let history: Vec<&Transaction> = data
+		.transactions
+		.values()
+		.filter(|row| resolved(&after, row).is_some_and(|payee| payees.contains(&payee)))
+		.collect();
+	for row in history {
+		let parent = match &row.split {
+			SplitRole::Child { parent } => data.transactions.get(parent),
+			_ => None,
+		};
+		for row in parent.into_iter().chain([row]) {
+			after
+				.transactions
+				.entry(row.id.clone())
+				.or_insert_with(|| row.clone());
+		}
+	}
+	after
 }
 
 /// Updates every `payee is <payee> → set category` rule, or adds one unless
