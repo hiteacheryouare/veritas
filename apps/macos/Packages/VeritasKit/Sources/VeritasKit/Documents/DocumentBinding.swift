@@ -1,6 +1,7 @@
 import Darwin
 import SystemConfiguration
 import Foundation
+import VeritasCore
 
 /// Why Veritas stopped saving to a document. Kept in the binding, so the
 /// window says so again after a relaunch and nothing is ever written over it.
@@ -119,6 +120,12 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// so the file that was gone is remembered by itself.
 	public func hasSeen(_ generation: String) -> Bool {
 		lineage.contains(generation) || writtenAgain?.generation == generation || backups?.contains { $0.generation == generation } == true
+	}
+
+	/// A file of this budget, one set aside from it, or one sharing its history.
+	public func isVersion(_ other: DocumentHeader) -> Bool {
+		other.budgetId == budgetID || hasSeen(other.generation) || wasSetAside(other.generation)
+			|| other.lineage.contains { lineage.contains($0) || wasSetAside($0) }
 	}
 
 	public func wasSetAside(_ generation: String) -> Bool {

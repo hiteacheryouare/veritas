@@ -15,6 +15,9 @@ public enum OpenPlan: Hashable, Sendable {
 	case reload(replacing: DocumentBinding)
 	/// The file and the working copy each hold saves the other never saw.
 	case conflict(DocumentBinding)
+	/// Another budget's file took this one's place, and the working copy holds
+	/// changes no file has.
+	case replaced(DocumentBinding)
 	/// A Finder duplicate or restored backup of a budget this Mac has: it
 	/// holds nothing the working copy hasn't seen.
 	case copy(of: DocumentBinding)
@@ -40,7 +43,8 @@ public enum DocumentOpening {
 		if let binding = here.first(where: { $0.pendingGeneration == header.generation }) {
 			return .resumeLanded(binding)
 		}
-		if let binding = here.first(where: { $0.lastGeneration != nil }), let last = binding.lastGeneration {
+		let saved = here.filter { $0.lastGeneration != nil }
+		if let binding = saved.first(where: { $0.isVersion(header) }), let last = binding.lastGeneration {
 			let descends = header.lineage.contains(last)
 			return descends && binding.closedCleanly && binding.stopped == nil ? .reload(replacing: binding) : .conflict(binding)
 		}
@@ -50,6 +54,9 @@ public enum DocumentOpening {
 		}
 		if let other = others.first {
 			return .diverged(from: other)
+		}
+		if let unsaved = saved.first(where: { !$0.closedCleanly || $0.stopped != nil }) {
+			return .replaced(unsaved)
 		}
 		return .fresh
 	}

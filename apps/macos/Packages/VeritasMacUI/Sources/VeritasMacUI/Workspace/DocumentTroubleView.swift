@@ -79,7 +79,7 @@ struct DocumentTroubleView: View {
 			secondary(Words.saveElsewhere, id: "trouble.saveElsewhere") { await model.saveElsewhere() }
 		case .deleted:
 			primary(Words.saveElsewhere, id: "trouble.saveElsewhere") { await model.saveElsewhere() }
-		case .inTrash, .missing, .changedOnDisk, .diverged, .cloudConflict:
+		case .inTrash, .missing, .replaced, .changedOnDisk, .diverged, .cloudConflict:
 			primary(Words.saveElsewhere, id: "trouble.saveElsewhere") { await model.saveElsewhere() }
 			secondary(Words.tryAgain, id: "trouble.tryAgain") { await model.retrySave() }
 		default:

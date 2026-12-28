@@ -217,7 +217,7 @@ struct MovedDuringSaveTests {
 			try theirs.write(to: old)
 		}
 
-		#expect(try await save(session) == .stopped(.changedOnDisk(name: "Household")))
+		#expect(try await save(session) == .failed(DocumentWords.replacedWhileOpen("Household")), "another budget, not a version of this one")
 
 		#expect(try Data(contentsOf: old) == theirs)
 		#expect(try Data(contentsOf: moved) == ours)

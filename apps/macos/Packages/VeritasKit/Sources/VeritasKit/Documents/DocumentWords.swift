@@ -73,6 +73,7 @@ public enum DocumentWords {
 			case .inTrash(let name): "\(name) is in the Trash"
 			case .missing(let name): "We can't find \(name)"
 			case .deleted(let name): "\(name) was deleted"
+			case .replaced(let name): "\(name)'s file was replaced"
 			default: "We can't save this budget"
 			}
 		}
@@ -82,6 +83,7 @@ public enum DocumentWords {
 			case .inTrash(let name): "We stopped saving to \(name).veritas when it went to the Trash. Put it back, or save the budget somewhere else."
 			case .missing(let name): "The folder \(name).veritas was in is missing too, so it may be on a drive that isn't connected. Connect the drive and try again, or save the budget somewhere else."
 			case .deleted(let name): "The Trash was emptied with \(name).veritas in it, so there's no file to put back. Save the budget somewhere else to keep working on it."
+			case .replaced(let name): "The file named \(name).veritas is now a different budget, so we didn't save over it. Put this budget's own file back and try again, or save the budget somewhere else."
 			case .saveFailed(_, let problem): problem
 			default: notice.message
 			}
@@ -92,10 +94,23 @@ public enum DocumentWords {
 		/// `lastSaved` is nil when nothing was saved yet, `changes` when the count isn't known.
 		public static func risk(notice: DocumentNotice, lastSaved: Date?, changes: Int?, now: Date = Date()) -> String {
 			if case .deleted = notice { return "There's no file anymore, so this window is the only way to save the budget somewhere else." }
+			if case .replaced = notice { return replacedRisk(lastSaved: lastSaved.map { moment($0, now: now) }, changes: changes) }
 			let since = lastSaved.map { " made since \(moment($0, now: now))" } ?? ""
 			guard let changes else { return "The file may be missing changes\(since)." }
 			if changes == 0 { return "The file has everything so far, but we can't save anything new to it." }
 			return changes == 1 ? "The file is missing 1 change\(since)." : "The file is missing \(changes.formatted()) changes\(since)."
+		}
+
+		private static func replacedRisk(lastSaved: String?, changes: Int?) -> String {
+			switch (changes, lastSaved) {
+			case (0?, _): "This budget's file had every change so far, but it isn't there anymore."
+			case (1?, let since?): "The change made since \(since) isn't in any file."
+			case (1?, nil): "The last change isn't in any file."
+			case (let changes?, let since?): "The \(changes.formatted()) changes made since \(since) aren't in any file."
+			case (let changes?, nil): "The last \(changes.formatted()) changes aren't in any file."
+			case (nil, let since?): "Changes made since \(since) may not be in any file."
+			case (nil, nil): "Recent changes may not be in any file."
+			}
 		}
 
 		public static let tryAgain = "Try Again"
@@ -109,6 +124,7 @@ public enum DocumentWords {
 		}
 		public static func closeMessage(_ notice: DocumentNotice) -> String {
 			if case .deleted = notice { return "Once this budget closes, we can't open it again, because its file is gone. A backup in your backup folder will still open, without the changes made after it." }
+			if case .replaced(let name) = notice { return "Your changes stay in the copy we keep on this Mac, and opening \(name).veritas from the same folder brings you back here until you save the budget somewhere else or put its own file back." }
 			return "Your changes stay in the copy we keep on this Mac, and we'll save them to the file the next time you open this budget. If the file is missing or in the Trash, you'll need to bring it back first."
 		}
 		public static let clearedTitle = "Saving works again"
@@ -134,6 +150,10 @@ public enum DocumentWords {
 
 	public static func deletedWhileOpen(_ name: String) -> String {
 		"\(name).veritas was deleted when the Trash was emptied, so we can't save to it."
+	}
+
+	public static func replacedWhileOpen(_ name: String) -> String {
+		"Another budget's file replaced \(name).veritas, so we didn't save over it."
 	}
 
 	public static let backupWhileOpenElsewhere = "Another Mac has this budget open. Back it up from that Mac."

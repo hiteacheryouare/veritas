@@ -146,6 +146,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			return try await resume(binding, at: url, landed: header)
 		case .conflict(let binding):
 			return try await resume(binding, at: url, landed: nil, conflict: true)
+		case .replaced(let binding):
+			return try await resume(try unstopped(binding), at: url, landed: nil)
 		case .reload(let replaced):
 			let (session, binding) = try await load(copy, from: url, header: header, settings: replaced.settingsURL, writtenAgain: replaced.writtenAgain)
 			moveSnapshots(from: replaced, to: binding)
@@ -258,6 +260,18 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			stored.moved(to: url)
 			// What had changed under the old name was the other budget's file.
 			if stored.stopped == .changedOnDisk { stored.stopped = nil }
+			try workingCopies.save(stored)
+			return stored
+		}
+	}
+
+	/// The change that stopped it was another budget's file arriving, so there
+	/// are no two versions to choose between. The save on opening says so.
+	private func unstopped(_ binding: DocumentBinding) throws -> DocumentBinding {
+		try workingCopies.exclusively(id: binding.id) {
+			var stored = workingCopies.binding(id: binding.id) ?? binding
+			if stored.stopped == .changedOnDisk { stored.stopped = nil }
+			stored.closedCleanly = false
 			try workingCopies.save(stored)
 			return stored
 		}
@@ -817,7 +831,7 @@ extension CoreBudgetLibrary {
 		if held { files.stopAccessing(url) }
 		let seen: String?
 		switch there {
-		case .valid(let other)? where Self.isVersion(other, of: binding):
+		case .valid(let other)? where binding.isVersion(other):
 			throw DocumentError.io(DocumentWords.saveAsOverAVersion(url.lastPathComponent, name: binding.name))
 		case .valid(let other)?:
 			seen = other.generation
@@ -826,7 +840,7 @@ extension CoreBudgetLibrary {
 		default:
 			seen = nil
 		}
-		await link.saver.move(to: url, seen: seen) { Self.isVersion($0, of: binding) }
+		await link.saver.move(to: url, seen: seen) { binding.isVersion($0) }
 		await link.autosave.carryUnsaved(uncounted: false)
 		let outcome = await link.autosave.saveNow()
 		if case .saved = outcome {} else { await link.saver.stayPut() }
@@ -842,12 +856,6 @@ extension CoreBudgetLibrary {
 		// The lease and the watch follow the file to its new folder.
 		await link.watch.stop()
 		await core.startWatchingFolder()
-	}
-
-	/// A file of this budget, one set aside from it, or one sharing its history.
-	static func isVersion(_ other: DocumentHeader, of binding: DocumentBinding) -> Bool {
-		other.budgetId == binding.budgetID || binding.hasSeen(other.generation) || binding.wasSetAside(other.generation)
-			|| other.lineage.contains { binding.lineage.contains($0) || binding.wasSetAside($0) }
 	}
 
 	/// Lifts the stop and saves this Mac's version at once. The working copy

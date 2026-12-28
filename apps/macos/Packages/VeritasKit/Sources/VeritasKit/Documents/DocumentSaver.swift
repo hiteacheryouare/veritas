@@ -26,6 +26,8 @@ public enum DocumentNotice: Hashable, Sendable {
 	case missing(name: String)
 	/// The Trash was emptied with the file in it.
 	case deleted(name: String)
+	/// Another budget's file is where this one's was.
+	case replaced(name: String)
 
 	public var message: String {
 		switch self {
@@ -38,6 +40,7 @@ public enum DocumentNotice: Hashable, Sendable {
 		case .writtenAgain(let name, let folder, _): DocumentWords.writtenAgain(name, in: folder)
 		case .missing(let name): DocumentWords.missingWhileOpen(name)
 		case .deleted(let name): DocumentWords.deletedWhileOpen(name)
+		case .replaced(let name): DocumentWords.replacedWhileOpen(name)
 		}
 	}
 
@@ -52,7 +55,7 @@ public enum DocumentNotice: Hashable, Sendable {
 	/// Saving is over for this window: nothing is written to the file again.
 	public var stopsSaving: Bool {
 		switch self {
-		case .saveFailed, .renamed, .writtenAgain, .missing, .deleted: false
+		case .saveFailed, .renamed, .writtenAgain, .missing, .deleted, .replaced: false
 		default: true
 		}
 	}
@@ -526,6 +529,19 @@ public actor DocumentSaver {
 
 	private struct ChangedOnDisk: Error {}
 
+	private func holdsAnotherBudget(_ url: URL) -> Bool {
+		guard case .valid(let onDisk)? = try? files.readHeader(at: url) else { return false }
+		return !binding.isVersion(onDisk)
+	}
+
+	/// The next save looks again, since the person can put the right file back.
+	@discardableResult
+	public func foundAnotherBudget() -> SaveOutcome {
+		let found = DocumentNotice.replaced(name: binding.name)
+		problem = found
+		return .failed(found.message)
+	}
+
 	private func attempt(at url: URL, retrying: Bool) async throws -> SaveOutcome {
 		let directory = try files.replacementDirectory(for: url)
 		defer { files.remove(directory) }
@@ -574,6 +590,10 @@ public actor DocumentSaver {
 			// A file that arrived after the check is refused by the move.
 			if rewrote { binding.writtenAgain = lostBefore }
 			binding.pendingGeneration = nil
+			if holdsAnotherBudget(url) {
+				try? persist()
+				return foundAnotherBudget()
+			}
 			binding.stopped = .changedOnDisk
 			try? persist()
 			let stop = Self.notice(for: .changedOnDisk, name: DocumentNames.name(of: url))
@@ -623,6 +643,7 @@ public actor DocumentSaver {
 		guard case .valid(let onDisk)? = try? files.readHeader(at: url),
 			onDisk.generation != header.generation, !onDisk.lineage.contains(header.generation)
 		else { return nil }
+		guard binding.isVersion(onDisk) else { return foundAnotherBudget() }
 		keep(.changedOnDisk)
 		return .stopped(Self.notice(for: .changedOnDisk, name: DocumentNames.name(of: url)))
 	}

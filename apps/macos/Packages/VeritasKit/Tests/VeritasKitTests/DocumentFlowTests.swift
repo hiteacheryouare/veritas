@@ -107,6 +107,14 @@ struct DocumentOpeningTests {
 		#expect(plan(Self.elsewhere, Self.header("g9", lineage: ["g2"]), [original]) == .diverged(from: original))
 	}
 
+	@Test func anotherBudgetWhereThisOneWasIsNeverAVersionOfIt() {
+		let theirs = Self.header("g9", lineage: ["x1"], budget: "other")
+		#expect(plan(Self.here, theirs, [Self.binding()]) == .fresh, "its last file had everything")
+		for unsaved in [Self.binding(clean: false), Self.binding(stopped: .changedOnDisk)] {
+			#expect(plan(Self.here, theirs, [unsaved]) == .replaced(unsaved))
+		}
+	}
+
 	@Test func anUnknownBudgetIsFresh() {
 		#expect(plan(Self.here, Self.header("g1", lineage: [], budget: "other"), [Self.binding(at: Self.elsewhere)]) == .fresh)
 		#expect(plan(Self.here, Self.header("g1", lineage: []), []) == .fresh)
