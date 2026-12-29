@@ -80,6 +80,27 @@ public final class TaxSummaryModel {
 		summary?.detail.filter { $0.bucket == bucket } ?? []
 	}
 
+	public var words: InterestWords { InterestWords(workspace) }
+
+	/// Interest nobody has answered yet, which no bucket counts (INT-10.7).
+	public var waitingLine: (text: String, link: String, accountID: String?)? {
+		guard let waiting = summary?.waitingInterest, let first = waiting.first else { return nil }
+		guard waiting.count > 1 else {
+			return (InterestWords.waitingInTax(first.date, account: first.accountName), InterestWords.showIt, first.accountId)
+		}
+		let accounts = Set(waiting.map(\.accountId)).count
+		return accounts == 1
+			? (InterestWords.waitingInTax(waiting.count, account: first.accountName), InterestWords.showThem, first.accountId)
+			: (InterestWords.waitingInTax(waiting.count, accounts: accounts), InterestWords.showThem, nil)
+	}
+
+	public func showWaiting() {
+		guard let line = waitingLine else { return }
+		workspace.go(to: line.accountID.map { .account(id: $0) } ?? .screen(.accounts), arrival: .drill)
+	}
+
+	public var hasDetails: Bool { summary.map { !$0.offBudgetInterest.isEmpty || $0.paidAddedInterest } ?? false }
+
 	/// TAX-3.3's "Needs a decision" rows: tags that name two or more buckets.
 	public var conflicts: [TaxDetailRow] {
 		summary?.detail.filter { $0.bucket == nil } ?? []

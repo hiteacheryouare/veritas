@@ -48,6 +48,11 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		if let fault = faults[name] { throw fault }
 	}
 
+	func interestOverview(today: String) async throws -> InterestOverview {
+		try read("interest")
+		return InterestOverview(accounts: [], waiting: 2, canAdd: InterestAdded(entries: 0, months: 0, month: nil))
+	}
+
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}

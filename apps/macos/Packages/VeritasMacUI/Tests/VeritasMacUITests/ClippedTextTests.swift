@@ -298,7 +298,11 @@ struct ClippedTextTests {
 			}
 			problems += try await Self.problems("Account picture", AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: checking.id), name: checking.name), width: medium)
 			problems += try await Self.problems("Payees", PayeesSheet(model: PayeesModel(workspace: workspace)), width: TakeoverSize.large.width, height: 700)
-			problems += try await Self.problems("Loan terms", LoanTermsSheet(name: asset.name, terms: model.loanTermsEditor()) { true }, width: small)
+			let loan = try #require(workspace.overview?.accounts.first { workspace.overview?.isLoan($0.id) == true })
+			for opening in [LoanDetailsModel.Opening.asIs, .notPaying] {
+				problems += try await Self.problems("Loan details, \(opening)", LoanDetailsSheet(model: LoanDetailsModel(workspace: workspace, accountID: loan.id, accountName: loan.name, opening: opening)) {}, width: small)
+			}
+			problems += try await Self.problems("Find the rate", FindRateSheet(model: FindRateModel(workspace: workspace, accountID: loan.id, accountName: loan.name, isLoan: true, balance: -loan.balance, finding: nil), chooseEnvelope: { _ in }) {}, width: small)
 			let values = AssetValuesModel(workspace: workspace, accountID: asset.id)
 			await values.load()
 			problems += try await Self.problems("Update value", UpdateValueSheet(model: AssetValueEditorModel(workspace: workspace, accountID: asset.id, accountName: asset.name, editing: nil, today: WorkspaceModel.today()), delete: nil), width: medium)

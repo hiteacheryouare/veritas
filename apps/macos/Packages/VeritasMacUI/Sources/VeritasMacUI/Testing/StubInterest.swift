@@ -1,0 +1,232 @@
+#if DEBUG
+import Foundation
+import VeritasCore
+import VeritasKit
+
+/// Interest on the stub's savings and car loan, one state at a time, with invented figures.
+final class StubInterest: @unchecked Sendable {
+	enum Scene: String, CaseIterable, Sendable {
+		/// Savings without a rate, and a loan that is being paid.
+		case plain
+		case waiting, twoRates, several, many, mayBeThere, reconciledPast, manyReconciled, changed, manyChanged, off, zero, finding, balanceDue, failing
+		/// `stopped` charges nothing from today on, with interest still unpaid from before.
+		case notPaying, notCharged, stopped, stillPaying, payingAgain, whole, overpaid
+	}
+
+	private let lock = NSLock()
+	private var shown = Scene.plain
+	private var answered: Set<String> = []
+	/// The car loan's payment that `.whole` offers to split.
+	var payment: String?
+	/// Interest already in the car loan's balance, with none built since, as on the first payment after a deferment.
+	var alreadyAdded: Int64 = 0
+
+	var scene: Scene {
+		get { lock.withLock { shown } }
+		set { lock.withLock { (shown, answered) = (newValue, []) } }
+	}
+
+	func perform(_ command: Command) -> Bool {
+		guard case .interest(let command, _) = command else { return false }
+		lock.withLock {
+			switch command {
+			case .add(_, let end), .addOwn(_, let end, _, _), .skip(_, let end), .confirm(_, let end, _), .keep(_, let end), .useNew(_, let end): _ = answered.insert(end)
+			case .addAll: answered.formUnion(Self.months.map(\.end))
+			case .stillPaying, .justThisOnce, .setStretch: answered.insert("question")
+			default: break
+			}
+		}
+		return true
+	}
+
+	/// A payment's interest is filled in where one waits to be split, as the core does for a loan that keeps track of it.
+	func due(_ payment: LoanPaymentPreview, interest: Int64) -> LoanPaymentPreview {
+		var payment = payment
+		if alreadyAdded > 0 {
+			payment.estimate = nil
+			payment.due = LoanPaymentDue(interest: nil, blank: nil, countedTwice: interest > 0 ? LoanInterestTwice(amount: min(interest, alreadyAdded), through: "2026-10-31") : nil)
+			return payment
+		}
+		guard scene == .whole else { return payment }
+		payment.estimate = nil
+		payment.due = LoanPaymentDue(interest: Self.wholeInterest, blank: nil, countedTwice: nil)
+		return payment
+	}
+
+	private static let wholeInterest: Int64 = 8_020
+
+	// MARK: Reads
+
+	func account(_ id: String, owed: Int64, isLoan: Bool) throws -> AccountInterest {
+		let (scene, answered) = lock.withLock { (shown, answered) }
+		if isLoan { return loan(scene, owed: owed, isAnswered: answered.contains("question")) }
+		guard id == "savings" else { return Self.interest(home: .none) }
+		if scene == .failing { throw FfiError.Invalid(message: "The rate history overlaps.") }
+		return savings(scene, answered: answered)
+	}
+
+	func overview(owed: Int64) throws -> InterestOverview {
+		let scene = scene
+		if scene == .failing { throw FfiError.Invalid(message: "The rate history overlaps.") }
+		let savings = try account("savings", owed: 0, isLoan: false), loan = try account("carloan", owed: owed, isLoan: true)
+		let due = scene == .balanceDue ? savings.finding?.last : nil
+		let accounts = [
+			AccountInterestWaiting(accountId: "savings", waiting: savings.waiting, question: nil, balanceDue: due, rateCheck: nil),
+			AccountInterestWaiting(accountId: "carloan", waiting: [], question: loan.loan?.question, balanceDue: nil, rateCheck: scene == .plain ? nil : LoanRateCheck(lastChecked: "2025-10-12", rateE8: 7_250_000))
+		].filter { !$0.waiting.isEmpty || $0.question != nil || $0.balanceDue != nil || $0.rateCheck != nil }
+		let count = UInt32(savings.waiting.count)
+		return InterestOverview(
+			accounts: accounts, waiting: count,
+			canAdd: InterestAdded(entries: savings.canAdd, months: savings.canAdd, month: count == 1 ? savings.waiting.first?.end : nil)
+		)
+	}
+
+	func waitingInTax() -> [WaitingInterest] {
+		let waiting = (try? account("savings", owed: 0, isLoan: false).waiting) ?? []
+		return waiting.map { WaitingInterest(accountId: "savings", accountName: "Savings", date: $0.end) }
+	}
+
+	func rates(isLoan: Bool) -> InterestRates {
+		InterestRates(
+			rates: [Self.rate(isLoan ? 7_250_000 : 4_400_000, isLoan ? .interestRate : .apy, from: "2026-07-01"), Self.rate(isLoan ? 6_500_000 : 4_000_000, isLoan ? .interestRate : .apy, from: nil, until: "2026-06-30")],
+			lastChecked: isLoan ? "2025-10-12" : nil, deletingTurnsOff: false,
+			stretches: isLoan ? [LoanStretch(from: "2026-02-01", until: "2026-05-31", chargedFrom: nil, reason: .notPaying, added: 24_618)] : []
+		)
+	}
+
+	func loanDetails() -> LoanDetailsForm {
+		let scene = scene
+		let isPaying = ![.notPaying, .notCharged, .stopped, .payingAgain].contains(scene)
+		let paying: LoanPaying = isPaying ? .yes(firstPayment: nil) : .no(since: "2026-06-01", isBuilding: ![.notCharged, .stopped].contains(scene), startsAgain: scene == .notCharged ? "2027-01-01" : nil, chargedOnAdded: .notYet)
+		return LoanDetailsForm(
+			details: LoanDetails(
+				rateE8: 7_250_000, paying: paying, payment: 41_200, paymentDay: 12, lender: "Harbor Credit Union", method: .daily, checkMonths: 12,
+				lastPayment: "2026-10-12", firstDue: nil, unpaid: nil, bill: .leave
+			),
+			isOn: true, hasPayment: true, bill: LoanDetailsBill(billId: "car-loan", isPaused: !isPaying, amount: 41_200, date: "2026-11-12"), since: "2026-10-12"
+		)
+	}
+
+	/// Interest typed into the loan that is being paid.
+	func countedElsewhere(_ draft: TransactionDraft) -> InterestCountedElsewhere? {
+		draft.accountId == "carloan" && draft.payeeName?.localizedCaseInsensitiveContains("interest") == true ? .inPayments : nil
+	}
+
+	func preview(of details: LoanDetails) -> LoanDetailsPreview {
+		if case .no(_, true, _, _) = details.paying, scene == .plain, !details.balanceIncludesInterest {
+			return LoanDetailsPreview(addsThrough: nil, adds: LoanInterestToAdd(first: "2026-08-31", last: "2026-10-31", total: 9_840), removes: nil)
+		}
+		guard case .yes(let first?) = details.paying else { return LoanDetailsPreview(addsThrough: nil, adds: nil, removes: nil) }
+		return LoanDetailsPreview(addsThrough: first, adds: nil, removes: InterestRemoved(dates: ["2026-10-31"], amount: 5_020, payments: []))
+	}
+
+	/// What a second balance says, for Find the rate.
+	func answer(_ reading: InterestReading) -> InterestAnswer {
+		.rate(interest: reading.interest ?? 3_123, rate: FoundInterestRate(rateE8: 4_380_000, basis: .apy, method: nil, isHigh: false))
+	}
+
+	static let months: [(start: String, end: String, amount: Int64)] = [
+		("2026-05-01", "2026-05-31", 3_088), ("2026-06-01", "2026-06-30", 2_994), ("2026-07-01", "2026-07-31", 3_097),
+		("2026-08-01", "2026-08-31", 3_102), ("2026-09-01", "2026-09-30", 3_011), ("2026-10-01", "2026-10-31", 3_123)
+	]
+
+	private func savings(_ scene: Scene, answered: Set<String>) -> AccountInterest {
+		var found = Self.interest(home: .savings(usual: true))
+		if scene == .plain { return found }
+		if scene == .finding || scene == .balanceDue {
+			found.finding = InterestFinding(last: InterestBalance(balance: 842_000, on: "2026-10-01"), askOn: "2026-11-01", isDue: scene == .balanceDue)
+			return found
+		}
+		found.isOn = scene != .off
+		found.rate = switch scene {
+		case .zero: Self.rate(0, .apy, from: nil)
+		case .many: Self.rate(4_150_000, .apy, from: "2026-08-01")
+		case .twoRates: Self.rate(4_150_000, .apy, from: "2026-10-15")
+		default: Self.rate(4_400_000, .apy, from: nil)
+		}
+		found.savings = SavingsInterestForm(
+			interest: SavingsInterest(isOn: scene != .off, posting: .askMe, arrives: .everyMonth, compounds: .everyDay, lastArrived: nil, categoryId: "paycheck", rate: nil),
+			interestDay: 31, hasRate: true
+		)
+		found.comparison = scene == .waiting ? InterestComparison(end: "2026-09-30", belowBanks: 7) : nil
+		var entries: [InterestEntry] = switch scene {
+		case .waiting, .mayBeThere, .reconciledPast: Self.months.suffix(1).map(Self.entry)
+		case .several: Self.months.suffix(3).map(Self.entry)
+		case .many: Self.months.enumerated().map { index, month in
+			var entry = Self.entry(month)
+			if index > 2 { entry.rates[0].rateE8 = 4_150_000 }
+			return entry
+		}
+		case .manyReconciled: Self.months.map { month in
+			var entry = Self.entry(month)
+			entry.reconciledPast = "2026-11-04"
+			return entry
+		}
+		default: []
+		}
+		if scene == .twoRates {
+			entries = Self.months.suffix(1).map(Self.entry)
+			entries[0].rates = [
+				InterestRateDays(rateE8: 4_400_000, basis: .apy, start: "2026-10-01", end: "2026-10-14"),
+				InterestRateDays(rateE8: 4_150_000, basis: .apy, start: "2026-10-15", end: "2026-10-31")
+			]
+		}
+		if scene == .mayBeThere { entries[0].candidate = InterestCandidate(transactionId: "savings-deposit", payee: "Harbor Credit Union", amount: 3_110, date: "2026-11-01") }
+		if scene == .reconciledPast { entries[0].reconciledPast = "2026-11-04" }
+		found.waiting = entries.filter { !answered.contains($0.end) }
+		found.canAdd = [.mayBeThere, .reconciledPast, .manyReconciled].contains(scene) ? 0 : UInt32(found.waiting.count)
+		if scene == .many, found.waiting.count > 4 {
+			let rest = found.waiting.dropFirst(3)
+			found.hidden = InterestHidden(ends: rest.map(\.end), count: UInt32(rest.count), total: rest.map(\.amount).reduce(0, +), rates: [InterestRateUsed(rateE8: 4_150_000, basis: .apy)])
+		}
+		if scene == .manyChanged {
+			found.revised = Self.months.filter { !answered.contains($0.end) }.map { InterestRevision(end: $0.end, recorded: $0.amount, now: $0.amount - 137) }
+			if found.revised.count > 4 {
+				let rest = found.revised.dropFirst(3)
+				found.hiddenRevised = InterestHiddenRevisions(ends: rest.map(\.end), count: UInt32(rest.count), recorded: rest.map(\.recorded).reduce(0, +), now: rest.map(\.now).reduce(0, +))
+			}
+		}
+		if scene == .changed, !answered.contains("2026-09-30") { found.revised = [InterestRevision(end: "2026-09-30", recorded: 3_011, now: 2_874)] }
+		return found
+	}
+
+	private func loan(_ scene: Scene, owed: Int64, isAnswered: Bool) -> AccountInterest {
+		var found = Self.interest(home: .loan)
+		found.isOn = true
+		found.rate = Self.rate([.notCharged, .stopped].contains(scene) ? 0 : 7_250_000, .interestRate, from: nil)
+		var loan = LoanInterest(owed: owed, overpaid: nil, withInterest: owed + 4_812, notPaying: nil, question: nil, wholePayment: nil)
+		switch scene {
+		case .overpaid: loan = LoanInterest(owed: 0, overpaid: 5_000, withInterest: nil, notPaying: nil, question: nil, wholePayment: nil)
+		case .notPaying: loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 24_618, chargedOnAdded: .from(date: "2027-06-01"))
+		case .notCharged:
+			loan.withInterest = nil
+			loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 0, chargedOnAdded: .notYet)
+			found.nextRate = Self.rate(7_250_000, .interestRate, from: "2027-01-01")
+		case .stopped: loan.notPaying = LoanNotPaying(since: "2026-11-04", added: 0, chargedOnAdded: .notYet)
+		case .stillPaying: loan.question = isAnswered ? nil : .stillPaying(lastPaid: "2026-07-28")
+		case .payingAgain:
+			loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 24_618, chargedOnAdded: .notYet)
+			loan.question = isAnswered ? nil : .payingAgain(date: "2026-11-05", amount: 41_200)
+		case .whole: loan.wholePayment = isAnswered ? nil : payment.map { LoanWholePayment(transactionId: $0, date: "2026-10-12", amount: 41_200, interest: Self.wholeInterest) }
+		default: break
+		}
+		found.loan = loan
+		return found
+	}
+
+	private static func interest(home: InterestHome) -> AccountInterest {
+		AccountInterest(home: home, isOn: false, rate: nil, nextRate: nil, finding: nil, waiting: [], canAdd: 0, revised: [], comparison: nil, savings: nil, loan: nil)
+	}
+
+	private static func rate(_ rateE8: Int64, _ basis: InterestBasis, from: String?, until: String? = nil) -> InterestRate {
+		InterestRate(from: from, until: until, rateE8: rateE8, basis: basis, forgivesUnpaid: false)
+	}
+
+	private static func entry(_ month: (start: String, end: String, amount: Int64)) -> InterestEntry {
+		InterestEntry(
+			accountId: "savings", start: month.start, end: month.end, isLoan: false, amount: month.amount,
+			rates: [InterestRateDays(rateE8: 4_400_000, basis: .apy, start: month.start, end: month.end)], noRate: nil, candidate: nil, reconciledPast: nil
+		)
+	}
+}
+#endif

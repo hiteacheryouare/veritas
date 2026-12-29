@@ -163,6 +163,7 @@ struct RealCoreAccountsTests {
 			#expect(edit.fromID == Self.checking && edit.toID == Self.savings, "opened from the side it arrived on, it still moves money out of Checking")
 			edit.typeAmount("125")
 			await edit.refreshPreview()
+			#expect(!edit.showsAfter, "the balances already count the saved move, so After would take it off twice")
 			#expect(await edit.save())
 			after = try await Self.accounts(workspace)
 			#expect(after[Self.checking]?.total == (before[Self.checking]?.total ?? 0) - 12_500)

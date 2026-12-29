@@ -137,7 +137,7 @@ struct BillsDoubleClickTests {
 			let pay = "bill.\(opened.billId).pay"
 			let window = TakeoverWindow(size: CGSize(width: 1000, height: 1400)) { BillsScreen(workspace: workspace, model: model, paying: opened) }
 			defer { window.close() }
-			#expect(await window.until { inPopover("\(pay).confirm", of: window) != nil }, "it opened")
+			#expect(await window.until { ConfirmButtonPressTests.inPopover("\(pay).confirm", of: window) != nil }, "it opened")
 
 			#expect(await workspace.perform(.payBill(payment: BillPayment(billId: opened.billId, occurrence: opened.date, showed: nil, amount: -1_100, date: model.today, rest: .stillDue, lines: nil, sides: [], budgetPrincipal: false))))
 			let (before, steps) = (try await total(workspace), workspace.stepCount)
@@ -145,7 +145,7 @@ struct BillsDoubleClickTests {
 			#expect(model.card(opened.billId).map { $0.date > opened.date } == true)
 			_ = try await ConfirmButtonPressTests.find("bill.\(opened.billId).problem", in: window)
 
-			if let confirm = inPopover("\(pay).confirm", of: window) { Self.press(confirm) }
+			if let confirm = ConfirmButtonPressTests.inPopover("\(pay).confirm", of: window) { Self.press(confirm) }
 			await window.settle(1)
 			#expect(workspace.stepCount == steps)
 			#expect(try await total(workspace) == before, "one payment, for the date it was opened for")
@@ -161,12 +161,12 @@ struct BillsDoubleClickTests {
 			let window = TakeoverWindow(size: CGSize(width: 1000, height: 1400)) { BillsScreen(workspace: workspace, model: model, paying: opened).environment(toasts) }
 			defer { window.close() }
 			let confirm = "bill.\(opened.billId).pay.confirm"
-			#expect(await window.until { inPopover(confirm, of: window) != nil }, "it opened")
+			#expect(await window.until { ConfirmButtonPressTests.inPopover(confirm, of: window) != nil }, "it opened")
 			let (before, steps) = (try await total(workspace), workspace.stepCount)
 
-			Self.press(try #require(inPopover(confirm, of: window)))
+			Self.press(try #require(ConfirmButtonPressTests.inPopover(confirm, of: window)))
 			#expect(await window.until { toasts.current?.message == "Marked Amber lamp paid" })
-			#expect(await window.until { inPopover(confirm, of: window) == nil }, "it closed")
+			#expect(await window.until { ConfirmButtonPressTests.inPopover(confirm, of: window) == nil }, "it closed")
 			await window.settle(1)
 			#expect(model.problem(for: opened.billId) == nil)
 			#expect(workspace.stepCount == steps + 1)
@@ -211,17 +211,6 @@ struct BillsDoubleClickTests {
 		var body: some View {
 			if let card = model.card(id) { BillPayPopover(card: card, model: model) {} }
 		}
-	}
-
-	private func inPopover(_ identifier: String, of window: TakeoverWindow) -> NSObject? {
-		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
-		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
-		let popovers = NSApp.windows.filter { $0.isVisible && $0.parent === window.window }
-		return popovers.lazy.compactMap { popover in
-			_ = popover.accessibilityHitTest(CGPoint(x: popover.frame.midX, y: popover.frame.midY))
-			return popover.contentView.flatMap { ConfirmButtonPressTests.element(identifier, in: $0) }
-		}.first
 	}
 
 	@Test func doubleClickingMarkPaidPaysOnceAndOffersUndo() async throws {

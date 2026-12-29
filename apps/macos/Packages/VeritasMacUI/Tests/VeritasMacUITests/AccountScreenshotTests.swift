@@ -105,7 +105,7 @@ struct AccountScreenshotTests {
 		let accounts = AccountsModel(workspace: workspace)
 		await accounts.load()
 		let terms = accounts.loanTermsEditor(accounts.loans["carloan"])
-		try render(LoanTermsSheet(name: "Car loan", terms: terms) { true }, named: "loan-terms", settle: 0.6)
+		try render(LoanTermsRows(terms: terms).padding(Spacing.s5).frame(width: TakeoverSize.small.width), named: "loan-terms", settle: 0.6)
 	}
 
 	/// The bar at the default window's page and the minimum window's, before a

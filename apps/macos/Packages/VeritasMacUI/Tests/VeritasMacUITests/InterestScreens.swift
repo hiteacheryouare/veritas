@@ -1,0 +1,198 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+@testable import VeritasMacUI
+
+/// The stub budget in one interest state, on a day after its last row, and the screens that show it.
+@MainActor
+enum InterestScreens {
+	static let day = "2026-11-10"
+	/// The page the smallest window leaves, and one between it and the default.
+	static let widths = [ClippedTextTests.pageWidth, 1_000 - Size.sidebar - 1]
+
+	/// The pages those windows leave under a 52 pt toolbar. A page has to work in this height, so nothing here lets it grow.
+	static let smallest = CGSize(width: ClippedTextTests.pageWidth, height: WorkspaceWindow.minimumSize.height - 52)
+	static let usual = CGSize(width: 1_280 - Size.sidebar - 1, height: 800 - 52)
+
+	static func on<T>(_ body: () async throws -> T) async rethrows -> T {
+		try await AppClock.$override.withValue(AppClock(day: day), operation: body)
+	}
+
+	static func workspace(_ scene: StubInterest.Scene, readOnly: ReadOnlyKind? = nil) async throws -> WorkspaceModel {
+		var library = StubLibrary(readOnly: readOnly, importError: nil)
+		library.interest = scene
+		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		try #require(workspace.phase == .open)
+		return workspace
+	}
+
+	static func isLoan(_ scene: StubInterest.Scene) -> Bool {
+		[.notPaying, .notCharged, .stopped, .stillPaying, .payingAgain, .whole, .overpaid].contains(scene)
+	}
+
+	static func account(_ scene: StubInterest.Scene) -> String { isLoan(scene) ? "carloan" : "savings" }
+
+	static func page(_ workspace: WorkspaceModel, _ account: String) async -> AccountInterestModel {
+		let model = AccountInterestModel(workspace: workspace, accountID: account)
+		await model.load()
+		return model
+	}
+
+	static func detail(_ workspace: WorkspaceModel, _ account: String) async throws -> AccountDetail {
+		let accounts = AccountsModel(workspace: workspace)
+		await accounts.load()
+		return try #require(accounts.account(account))
+	}
+
+	/// Moving savings on budget, with interest that becomes income.
+	static func flip(_ workspace: WorkspaceModel) -> OffBudgetFlipConfirm {
+		OffBudgetFlipConfirm(
+			OffBudgetFlipPreview(
+				accountId: "savings", accountName: "Savings", toOffBudget: false, needsConfirm: true, rowsChanged: 4,
+				changes: [OffBudgetFlipChange(transfer: true, outcome: .budgetTransfers, rows: 4, amount: 85_000)], envelopeEntries: 0, envelopeAmount: 0,
+				interest: OffBudgetFlipInterest(rows: 3, amount: 9_236, categoryId: nil), month: VeritasCore.Month(year: 2026, month: 10), effects: []
+			),
+			format: workspace.format
+		)
+	}
+
+	static let importRows: [(name: String, row: ImportPreviewRow, waits: Bool)] = {
+		let entered = ImportExistingRow(transactionId: "ours", date: "2026-10-31", amount: 3_123, payee: nil, notes: nil, reconciled: false)
+		func row(_ figure: ImportInterestFigure, existing: ImportExistingRow?, asks: Bool, estimate: Int64? = nil, _ actions: [ImportRowAction]) -> ImportPreviewRow {
+			ImportPreviewRow(
+				index: 0, date: "2026-10-31", amount: 3_110, payee: "Interest payment", notes: nil, splitLines: 0,
+				status: .interest(interest: ImportInterest(start: "2026-10-01", end: "2026-10-31", figure: figure, estimate: estimate, existing: existing, asks: asks)),
+				defaultAction: actions[0], allowedActions: actions
+			)
+		}
+		return [
+			("waiting", row(.missing, existing: nil, asks: true, [.asInterest, .add, .skip]), true),
+			("missing", row(.missing, existing: nil, asks: true, estimate: 3_123, [.asInterest, .add, .skip]), false),
+			("estimate", row(.estimate, existing: entered, asks: true, [.asInterest, .attach, .add, .skip]), false),
+			("own", row(.own, existing: entered, asks: true, [.attach, .asInterest, .add, .skip]), false),
+			("locked", row(.locked, existing: entered, asks: true, [.attach, .add, .skip]), false),
+			("banks", row(.banks, existing: entered, asks: false, [.add, .skip]), false)
+		]
+	}()
+
+	static func importChoices(_ workspace: WorkspaceModel) async throws -> some View {
+		let waiting = await page(workspace, "savings").waiting.last
+		let words = InterestWords(workspace)
+		return VStack(alignment: .leading, spacing: Spacing.s4) {
+			ForEach(importRows, id: \.name) { shown in
+				InterestChoiceRows(
+					row: shown.row, title: "Interest payment", words: words, waiting: shown.waits ? waiting : nil, chosen: shown.row.defaultAction, choose: { _ in },
+					identifier: "import.interest.\(shown.name)"
+				)
+			}
+		}
+	}
+
+	static func updateValues(_ workspace: WorkspaceModel) async -> UpdateAllValuesModel {
+		let model = UpdateAllValuesModel(workspace: workspace)
+		await model.load()
+		return model
+	}
+
+	/// The dialogs alone, at the size each opens in.
+	static func takeovers() async throws -> [(name: String, size: TakeoverSize, view: AnyView)] {
+		try await dialogs().filter { !$0.name.contains("popover") }.map { ($0.name, $0.width == TakeoverSize.small.width ? .small : .medium, $0.view) }
+	}
+
+	/// Every dialog and popover about interest, at the width it opens at.
+	static func dialogs() async throws -> [(name: String, width: CGFloat, view: AnyView)] {
+		let small = TakeoverSize.small.width, medium = TakeoverSize.medium.width
+		var dialogs: [(String, CGFloat, AnyView)] = []
+		func sheet(_ name: String, _ found: InterestSheet?) throws {
+			switch try #require(found, "\(name) opens") {
+			case .rates(let model): dialogs.append((name, medium, AnyView(InterestRatesSheet(model: model))))
+			case .savings(let model): dialogs.append((name, small, AnyView(SavingsInterestSheet(model: model) {})))
+			case .loanDetails(let model): dialogs.append((name, small, AnyView(LoanDetailsSheet(model: model) {})))
+			case .findRate(let model): dialogs.append((name, small, AnyView(FindRateSheet(model: model, chooseEnvelope: { _ in }) {})))
+			}
+		}
+
+		let waiting = try await workspace(.waiting)
+		let savings = try await detail(waiting, "savings"), loan = try await detail(waiting, "carloan")
+		let page = await page(waiting, "savings"), entry = try #require(page.waiting.first)
+		dialogs.append(("amount-popover", Size.popover, AnyView(InterestAmountPopover(entry: entry, answers: page.answers, close: {}) { _ in })))
+		let rate = page.rateEditor()
+		dialogs.append(("rate-popover", Size.popover, AnyView(RatePopover(model: rate, allRates: {}) {})))
+		let loanPage = await self.page(waiting, "carloan"), loanRate = loanPage.rateEditor()
+		dialogs.append(("rate-popover-loan", Size.popover, AnyView(RatePopover(model: loanRate, allRates: {}) {})))
+		try sheet("savings", await InterestSheet.settings(for: savings, in: waiting))
+		try sheet("rates-savings", .rates(page.rates(named: savings.name)))
+		try sheet("rates-loan", .rates(loanPage.rates(named: loan.name)))
+
+		let form = SavingsInterestForm(
+			interest: SavingsInterest(isOn: true, posting: .askMe, arrives: .everyMonth, compounds: .everyDay, lastArrived: nil, categoryId: nil, rate: nil), interestDay: 31, hasRate: false
+		)
+		let new = SavingsInterestModel(workspace: waiting, accountID: "savings", accountName: savings.name, form: form, isOnBudget: true)
+		await new.load()
+		dialogs.append(("savings-new", small, AnyView(SavingsInterestSheet(model: new) {})))
+
+		for (name, scene, opening) in [("paying", .plain, .asIs), ("stopping", .plain, .notPaying), ("not-paying", .notPaying, .asIs), ("not-charged", .notCharged, .asIs), ("paying-again", .payingAgain, .payingAgain(date: "2026-11-05"))] as [(String, StubInterest.Scene, LoanDetailsModel.Opening)] {
+			let model = LoanDetailsModel(workspace: try await workspace(scene), accountID: "carloan", accountName: loan.name, opening: opening)
+			await model.load()
+			try #require(model.form != nil)
+			dialogs.append(("loan-details-\(name)", small, AnyView(LoanDetailsSheet(model: model) {})))
+			guard opening == .notPaying else { continue }
+			try #require(model.preview?.adds != nil, "stopping adds months")
+			let included = LoanDetailsModel(workspace: try await workspace(scene), accountID: "carloan", accountName: loan.name, opening: opening)
+			await included.load()
+			included.includesInterest = true
+			await included.refreshPreview()
+			dialogs.append(("loan-details-\(name)-included", small, AnyView(LoanDetailsSheet(model: included) {})))
+		}
+
+		let first = FindRateModel(workspace: waiting, accountID: "savings", accountName: savings.name, isLoan: false, balance: savings.total, finding: nil)
+		await first.loadAskDate()
+		dialogs.append(("find-rate-first", small, AnyView(FindRateSheet(model: first, chooseEnvelope: { _ in }) {})))
+		let due = try await workspace(.balanceDue)
+		let second = FindRateModel(workspace: due, accountID: "savings", accountName: savings.name, isLoan: false, balance: savings.total, finding: await self.page(due, "savings").interest?.finding)
+		second.balance.type("8,451.23")
+		await second.fillInterest()
+		dialogs.append(("find-rate-second", small, AnyView(FindRateSheet(model: second, chooseEnvelope: { _ in }) {})))
+		let answer = FindRateModel(workspace: due, accountID: "savings", accountName: savings.name, isLoan: false, balance: savings.total, finding: await self.page(due, "savings").interest?.finding)
+		answer.balance.type("8,451.23")
+		await answer.workOut()
+		try #require(answer.found != nil, "\(answer.problem ?? "")")
+		dialogs.append(("find-rate-answer", small, AnyView(FindRateSheet(model: answer, chooseEnvelope: { _ in }) {})))
+
+		let values = await updateValues(waiting)
+		try #require(!values.rates.isEmpty)
+		dialogs.append(("update-values", medium, AnyView(UpdateAllValuesSheet(model: values))))
+
+		let accounts = AccountsModel(workspace: waiting)
+		await accounts.load()
+		dialogs.append(("close-waiting", small, AnyView(CloseAccountSheet(model: accounts, account: savings, workspace: waiting))))
+		dialogs.append(("flip-waiting", medium, AnyView(OffBudgetFlipSheet(model: accounts, confirm: OffBudgetFlipConfirm(waitingOn: savings)))))
+		dialogs.append(("new-account-savings", small, AnyView(NewAccountSheet(model: accounts, kind: .savings))))
+		dialogs.append(("new-account-loan", small, AnyView(NewAccountSheet(model: accounts, kind: .personalLoan))))
+		let typed = TransactionEditorModel(workspace: waiting, accountID: loan.id)
+		await typed.load()
+		typed.typePayee("Interest charge")
+		typed.typeAmount("42.00")
+		await typed.refreshCounted()
+		try #require(typed.countedElsewhere == .inPayments)
+		dialogs.append(("transaction-counted-twice", TakeoverSize.medium.width, AnyView(TransactionSheet(model: typed))))
+		let answered = try await workspace(.changed)
+		let settled = AccountsModel(workspace: answered)
+		await settled.load()
+		dialogs.append(("close-final", small, AnyView(CloseAccountSheet(model: settled, account: savings, workspace: answered, destination: "checking"))))
+		dialogs.append(("flip", medium, AnyView(OffBudgetFlipSheet(model: settled, confirm: flip(answered)))))
+
+		let whole = try await workspace(.whole)
+		let payment = try #require(await self.page(whole, "carloan").loan?.wholePayment)
+		let row = try #require(await whole.report { try await $0.registerRow(payment.transactionId) })
+		let split = MoveMoneyModel(workspace: whole, fromID: "carloan", editing: row, splitting: payment)
+		await split.load()
+		await split.refreshPreview()
+		dialogs.append(("split-payment", medium, AnyView(MoveMoneySheet(model: split))))
+		return dialogs.map { (name: $0.0, width: $0.1, view: $0.2) }
+	}
+}

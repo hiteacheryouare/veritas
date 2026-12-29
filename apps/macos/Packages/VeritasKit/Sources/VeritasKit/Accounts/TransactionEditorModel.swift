@@ -60,6 +60,8 @@ public final class TransactionEditorModel: Identifiable {
 	public private(set) var accounts: [AccountDetail] = []
 	private var repeatedTransfers = RepeatedTransfers()
 	public private(set) var problem: String?
+	/// Saving it would count a loan's interest twice, and how. It still saves.
+	public private(set) var countedElsewhere: InterestCountedElsewhere?
 	/// Filled from the payee's last transaction.
 	public private(set) var remembered = false
 	/// A reconciled row keeps its cleared mark until it's unlocked, as in Actual.
@@ -290,26 +292,42 @@ public final class TransactionEditorModel: Identifiable {
 		splits.removeAll { $0.id == line.id }
 	}
 
-	@discardableResult
-	public func save() async -> Bool {
-		guard let magnitude = await amount.commit() else {
-			problem = amount.problem
-			return false
+	/// The view reads whether it counts interest twice whenever this changes.
+	public var draftKey: [AnyHashable] {
+		[
+			payeeID, payeeText, amount.text, isDeposit, categoryID, accountID, Self.civilDate(date), notes, transferAsks,
+			splits.map { [$0.payeeID, $0.amount.text, $0.categoryID, $0.notes] as [AnyHashable] }
+		]
+	}
+
+	public func refreshCounted() async {
+		let key = draftKey, id = editing?.id
+		var counted: InterestCountedElsewhere?
+		if let draft = await peekDraft(), case .success(let found)? = await workspace.attempt({ try await $0.interestCountedElsewhere(draft, editing: id) }) {
+			counted = found
 		}
-		guard await knowsTransfer() else { return false }
-		if transferAsks, choseTransfer, !isSplit { return await saveAskedTransfer(magnitude: magnitude) }
-		let sign: Int64 = isDeposit ? 1 : -1
-		var lines: [SplitLineDraft] = []
+		guard !Task.isCancelled, key == draftKey else { return }
+		countedElsewhere = counted
+	}
+
+	/// The row as it stands, or `nil` while an amount can't be read.
+	private func peekDraft() async -> TransactionDraft? {
+		guard !(transferAsks && choseTransfer && !isSplit), let magnitude = await amount.peek() else { return nil }
+		var amounts: [Int64] = []
 		for line in splits {
-			guard let value = await line.amount.commit() else {
-				problem = line.amount.problem
-				return false
-			}
-			guard await suggestEnvelope(for: line) else { return false }
-			lines.append(SplitLineDraft(id: line.lineID, amount: sign * value, payeeId: line.payeeID, payeeName: nil, categoryId: line.categoryID, notes: line.notes.isEmpty ? nil : line.notes))
+			guard let value = await line.amount.peek() else { return nil }
+			amounts.append(value)
+		}
+		return draft(magnitude: magnitude, lines: amounts)
+	}
+
+	private func draft(magnitude: Int64, lines amounts: [Int64]) -> TransactionDraft {
+		let sign: Int64 = isDeposit ? 1 : -1
+		let lines = zip(splits, amounts).map { line, amount in
+			SplitLineDraft(id: line.lineID, amount: sign * amount, payeeId: line.payeeID, payeeName: nil, categoryId: line.categoryID, notes: line.notes.isEmpty ? nil : line.notes)
 		}
 		let typed = payeeText.trimmingCharacters(in: .whitespaces)
-		let draft = TransactionDraft(
+		return TransactionDraft(
 			id: isNew ? UUID().uuidString.lowercased() : nil,
 			accountId: accountID,
 			date: Self.civilDate(date),
@@ -321,6 +339,26 @@ public final class TransactionEditorModel: Identifiable {
 			cleared: cleared,
 			splits: lines
 		)
+	}
+
+	@discardableResult
+	public func save() async -> Bool {
+		guard let magnitude = await amount.commit() else {
+			problem = amount.problem
+			return false
+		}
+		guard await knowsTransfer() else { return false }
+		if transferAsks, choseTransfer, !isSplit { return await saveAskedTransfer(magnitude: magnitude) }
+		var amounts: [Int64] = []
+		for line in splits {
+			guard let value = await line.amount.commit() else {
+				problem = line.amount.problem
+				return false
+			}
+			guard await suggestEnvelope(for: line) else { return false }
+			amounts.append(value)
+		}
+		let draft = draft(magnitude: magnitude, lines: amounts)
 		let command: Command = if let editing {
 			.editTransaction(transactionId: editing.id, transaction: draft)
 		} else {
@@ -329,7 +367,7 @@ public final class TransactionEditorModel: Identifiable {
 		problem = nil
 		let done = await workspace.perform(command)
 		if done { workspace.noteUsed(account: accountID) }
-		if done, isNew, !lines.isEmpty, let id = draft.id { await workspace.offerWithholding(forAddedTransaction: id) }
+		if done, isNew, !draft.splits.isEmpty, let id = draft.id { await workspace.offerWithholding(forAddedTransaction: id) }
 		return done
 	}
 

@@ -15,8 +15,16 @@ struct CsvReviewStep: View {
 	}
 
 	private var heldBack: [CsvPreviewRow] {
-		model.needsChoice.filter { if case .heldBack = $0.row.status { true } else { false } }
+		model.needsChoice.filter { entry in
+			switch entry.row.status {
+			case .heldBack, .interestInPayments: true
+			default: false
+			}
+		}
 	}
+
+	private var interest: [CsvPreviewRow] { model.needsChoice.filter(\.row.asksAboutInterest) }
+	private var moreInterest: [CsvPreviewRow] { model.needsChoice.filter { $0.row.interest?.figure == .banks } }
 
 	private var payingBills: [CsvPreviewRow] {
 		model.needsChoice.filter { if case .new = $0.row.status { $0.row.billOffer != nil } else { false } }
@@ -45,8 +53,10 @@ struct CsvReviewStep: View {
 					.accessibilityIdentifier("csv.losses")
 				}
 				ForEach(preview.warnings, id: \.self) { Text($0).foregroundStyle(.textSecondary) }
+				rows(InterestWords.isThisTheInterest, interest, id: "interest", preview: preview)
 				rows(CsvWords.payingBillsHeading, payingBills, id: "bills", preview: preview)
 				rows(CsvWords.needsChoiceHeading, matched, id: "matched", preview: preview)
+				rows(CsvWords.interestHeading, moreInterest, id: "moreInterest", preview: preview)
 				rows(CsvWords.heldBackHeading, heldBack, id: "heldBack", preview: preview)
 				if let balance = preview.ledgerBalance {
 					Text(CsvWords.balanceOffered(balance, format: model.format)).font(.text(.caption)).foregroundStyle(.textSecondary)
@@ -114,7 +124,7 @@ private struct ChoiceRow: View {
 	private var row: ImportPreviewRow { entry.row }
 
 	private var isMatch: Bool {
-		if case .matched = row.status { true } else { false }
+		if case .matched = row.status { true } else { row.asksAboutInterest }
 	}
 
 	private var summary: String {
@@ -130,7 +140,7 @@ private struct ChoiceRow: View {
 				if isMatch {
 					Text(summary)
 				} else {
-					Toggle(isOn: Binding(get: { model.action(for: row) == .add }, set: { on in model.choose(on ? .add : .skip, for: row) })) {
+					Toggle(isOn: Binding(get: { model.isIncluded(row) }, set: { model.include(row, $0) })) {
 						Text(summary)
 					}
 					.toggleStyle(.checkbox).veritasToggle()
@@ -139,6 +149,10 @@ private struct ChoiceRow: View {
 				Text(row.date).foregroundStyle(.textSecondary)
 				Text(model.format.currency(row.amount)).font(.figures(.body))
 			}
+			InterestChoiceRows(
+				row: row, title: summary, words: model.interestWords, waiting: model.waitingInterest(for: row), chosen: model.interestChoice(for: row),
+				choose: { model.choose($0, for: row) }, identifier: "csv.interest.\(row.index)"
+			)
 			if model.action(for: row) == .add {
 				BillOfferRows(row: row, answers: Binding(get: { model.bills }, set: { model.answer($0) }), format: model.format)
 			}
