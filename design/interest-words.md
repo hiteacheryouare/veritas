@@ -98,7 +98,7 @@ Every field that takes a rate.
 | Its body, when payments in those days have no interest recorded, added sentence | The payments on {dates} have no interest recorded, so after this the balance will be too low by the interest in them. |
 | The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
 | Its button | Remove Interest |
-| Refused because a row is cleared | The interest added on {date} is cleared, so this stretch can't leave it out. |
+| Refused because a row is cleared | The interest added on {date} is cleared, so this change can't leave it out. |
 
 ## Interest on a savings account
 
@@ -168,7 +168,7 @@ Every field that takes a rate.
 | More Options, not paying | Interest on added interest |
 | Its choices | Not yet, From a date, As it's added |
 | More Options | Lender |
-| Refused because a row is cleared, after a new way interest builds or payment day | The interest added on {date} is cleared, so this change can't leave it out. |
+| Refused because a row is cleared | The interest added on {date} is cleared, so this change can't leave it out. |
 | Buttons | Cancel, Save |
 | An on-budget loan with added interest, moving on budget | This loan has interest we added to it, so it stays off budget. |
 

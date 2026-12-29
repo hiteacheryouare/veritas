@@ -129,16 +129,6 @@ pub(super) fn let_go(
 	account: &AccountId,
 	gone: impl Fn(&InterestPeriod) -> bool,
 ) -> Result<Removed, CoreError> {
-	let_go_or(data, account, gone, words::cleared)
-}
-
-/// [`let_go`] with what a cleared or reconciled row is refused with.
-pub(super) fn let_go_or(
-	data: &BudgetData,
-	account: &AccountId,
-	gone: impl Fn(&InterestPeriod) -> bool,
-	refusal: fn(CivilDate) -> String,
-) -> Result<Removed, CoreError> {
 	let mut removed = Removed::default();
 	for period in data.periods_of(account).filter(|period| gone(period)) {
 		removed.rows.push(remove_period(period));
@@ -149,7 +139,7 @@ pub(super) fn let_go_or(
 			continue;
 		};
 		if row.cleared || row.reconciled {
-			return Err(invalid(refusal(row.date)));
+			return Err(invalid(words::cleared(row.date)));
 		}
 		let lines = children(data, &row.id);
 		removed

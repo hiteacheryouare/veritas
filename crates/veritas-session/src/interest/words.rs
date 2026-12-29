@@ -62,13 +62,6 @@ pub fn unpaid_caption(amount: Money, prefs: &FormatPrefs) -> String {
 
 pub fn cleared(date: CivilDate) -> String {
 	format!(
-		"The interest added on {} is cleared, so this stretch can't leave it out.",
-		crate::valuations::date_text(date)
-	)
-}
-
-pub fn cleared_before_start(date: CivilDate) -> String {
-	format!(
 		"The interest added on {} is cleared, so this change can't leave it out.",
 		crate::valuations::date_text(date)
 	)

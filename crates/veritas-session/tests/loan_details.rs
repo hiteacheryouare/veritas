@@ -422,10 +422,10 @@ fn a_cleared_row_keeps_its_days() {
 		vec![Row::Transaction(row)]
 	});
 	let refused = plan(&book, |details| details.paying = paying_from("2027-02-10"));
-	let CoreError::Invalid(text) = refused.unwrap_err() else {
-		panic!("it is refused in words");
-	};
-	assert!(text.contains("Feb 28, 2027"));
+	assert_eq!(
+		refused.unwrap_err().to_string(),
+		"The interest added on Feb 28, 2027 is cleared, so this change can't leave it out."
+	);
 	plan(&book, |details| details.paying = paying_from("2027-03-01")).unwrap();
 	let later = plan(&book, |details| details.paying = not_since("2027-02-01")).unwrap();
 	assert_eq!(later.removed.dates, [day("2027-01-31")]);
@@ -2551,7 +2551,11 @@ fn a_cleared_row_keeps_what_a_balance_includes() {
 		.collect();
 	book.found(|_| rows.clone());
 	let refused = plan(&book, |details| details.balance_includes = true);
-	assert!(matches!(refused, Err(CoreError::Invalid(_))));
+	let says = refused.unwrap_err().to_string();
+	assert!(
+		says.ends_with(" is cleared, so this change can't leave it out."),
+		"{says}"
+	);
 }
 
 /// A monthly figure is shared out by days when the balance has part of it.

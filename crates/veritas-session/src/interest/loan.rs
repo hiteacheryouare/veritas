@@ -9,7 +9,7 @@ use veritas_domain::{
 use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
 use super::spans::{
-	Removed, begin_before, first_due_after, from_first_due, inside, let_go, let_go_or, moved_start,
+	Removed, begin_before, first_due_after, from_first_due, inside, let_go, moved_start,
 	never_paid_start, rebuilt, removed_ends, spans_after, start_after, start_inside, took_before,
 	without_interest,
 };
@@ -592,12 +592,9 @@ fn set_up_differently(
 	};
 	let gone = removed_ends(changes);
 	let ends = begin_before(current.data, (old, after), current.today)?;
-	let_go_or(
-		current.data,
-		current.account,
-		|period| ends.contains(&period.end) && !gone.contains(&period.end),
-		words::cleared_before_start,
-	)
+	let_go(current.data, current.account, |period| {
+		ends.contains(&period.end) && !gone.contains(&period.end)
+	})
 }
 
 fn new_dates(before: &LoanDetails, wanted: &LoanDetails) -> bool {
