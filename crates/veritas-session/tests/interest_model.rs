@@ -2158,6 +2158,34 @@ fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_t
 	assert_same_interest_for_a_year(&book, &was, "home");
 }
 
+/// A row from before the start the last payment gave holds the day before the
+/// month that going to monthly charges.
+#[test]
+fn a_loan_changed_to_monthly_and_back_takes_out_the_month_beside_an_older_row() {
+	let mut book = household();
+	for step in [
+		Step::Wait(17),
+		Step::NotPaying(2, 18),
+		Step::LastPayment(2, 0),
+		Step::Wait(14),
+	] {
+		take(&mut book, &step).unwrap();
+	}
+	let figures = |book: &Book| (periods(book, "lent"), rows(book, "lent"));
+	let was = figures(&book);
+	assert_eq!(was.0.len(), 2);
+	let first = interest::loan_form(book.data(), &id("lent"), book.today).unwrap();
+	let first = (first.details.method, first.details.payment_day);
+	for (method, day) in [(LoanMethod::Monthly, Some(19)), first] {
+		details(&mut book, "lent", |details| {
+			details.method = method;
+			details.payment_day = day;
+		})
+		.unwrap();
+	}
+	assert_eq!(figures(&book), was);
+}
+
 /// The payment is recorded only after the stretch that begins the day after it.
 #[test]
 fn a_loan_changed_to_monthly_and_back_keeps_the_start_a_late_payment_gave_it() {

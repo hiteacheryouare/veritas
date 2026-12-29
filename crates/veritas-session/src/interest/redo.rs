@@ -91,17 +91,26 @@ pub(super) fn ours(
 	};
 	let mut ours = setup.recorded();
 	ours.retain(|period| is_ours(data, period));
-	let entries = setup.entries(was, &ours)?;
-	let gives = |period: &InterestPeriod| {
-		let mut same = entries.iter().filter(|entry| entry.end == period.end);
-		same.any(|entry| match (period.holds, entry.holds) {
-			(Some(was), Some(now)) => now.through == was.through && now.from >= was.from,
-			(was, _) => was.is_none(),
-		})
-	};
-	let ours = ours.into_iter();
-	let ours = ours.filter(|period| period.status == PeriodStatus::Held || gives(period));
-	Ok(ours.map(|period| period.end).collect())
+	// Once one is found it stays on the loan, since the days it holds decide
+	// which days the rows after it do.
+	loop {
+		let entries = setup.entries(was, &ours)?;
+		let strays = |period: &&InterestPeriod| {
+			period.status != PeriodStatus::Held && !gives(&entries, period)
+		};
+		let Some(first) = ours.iter().position(strays) else {
+			return Ok(ours.into_iter().map(|period| period.end).collect());
+		};
+		ours.remove(first);
+	}
+}
+
+fn gives(entries: &[Entry], period: &InterestPeriod) -> bool {
+	let mut same = entries.iter().filter(|entry| entry.end == period.end);
+	same.any(|entry| match (period.holds, entry.holds) {
+		(Some(was), Some(now)) => now.through == was.through && now.from >= was.from,
+		(was, _) => was.is_none(),
+	})
 }
 
 fn days_of(start: CivilDate, end: CivilDate, holds: Option<HeldDays>) -> (CivilDate, CivilDate) {
