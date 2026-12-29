@@ -85,21 +85,22 @@ struct StickyColumns: View {
 			HStack(spacing: Spacing.s3) {
 				Text("Envelope")
 					.fixedSize()
+					.accessibilityHidden(true)
 				Spacer(minLength: 0)
 				if !screen.isTracking { toBudget }
 			}
 		} bar: {
 			EmptyView()
 		} budgeted: {
-			Text("Budgeted")
+			Text("Budgeted").accessibilityHidden(true)
 		} spent: {
-			Text("Spent")
+			Text("Spent").accessibilityHidden(true)
 		} available: {
-			Text("Available")
+			Text("Available").accessibilityHidden(true)
 		}
 		.font(.text(.caption))
 		.lineLimit(1)
-		.accessibilityElement(children: .ignore)
+		.accessibilityElement(children: .contain)
 		.accessibilityLabel(["Envelope", "Budgeted", showsSpent ? "Spent" : nil, "Available"].compactMap(\.self).joined(separator: ", "))
 		.accessibilityAddTraits(.isHeader)
 		.accessibilityIdentifier("budget.columns")

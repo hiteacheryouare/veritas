@@ -63,6 +63,27 @@ struct StickyColumnsTests {
 		}
 	}
 
+	/// The names are one header for VoiceOver, and To Budget beside them stays a button it can press.
+	@Test func stuckToBudgetKeepsItsLabelHintAndPressForVoiceOver() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
+		await screen.load()
+		let sheet = try #require(screen.sheets.first)
+		let scroll = BudgetScroll()
+		scroll.set(true)
+		let window = TakeoverWindow(size: CGSize(width: 1100, height: 120)) {
+			StickyColumns(scroll: scroll, sheet: sheet, screen: screen) {}
+		}
+		defer { window.close() }
+		let button = try await ConfirmButtonPressTests.find("budget.columns.toBudget", in: window)
+		#expect((button.value(forKey: "accessibilityLabel") as? String)?.contains(screen.format.currency(sheet.toBudget)) == true)
+		#expect(button.value(forKey: "accessibilityHelp") as? String == "Shows what you can do with it")
+		try await ConfirmButtonPressTests.press("budget.columns.toBudget", in: window)
+		let header = try #require(ConfirmButtonPressTests.element("budget.columns", in: window.host))
+		#expect((header.value(forKey: "accessibilityLabel") as? String)?.hasPrefix("Envelope, Budgeted") == true, "the names stay one header")
+	}
+
 	private func move(_ scroll: NSScrollView, to y: CGFloat, in window: TakeoverWindow) async {
 		scroll.contentView.scroll(to: CGPoint(x: 0, y: y))
 		scroll.reflectScrolledClipView(scroll.contentView)
