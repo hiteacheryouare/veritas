@@ -653,6 +653,52 @@ fn ln_12_selling_a_home() {
 	saving_and_importing_change_nothing(&mut book, "bank", "2027-03-13");
 }
 
+/// LN-12: a deposit that reaches the bank after the sale takes a house valued
+/// at 0 that day below it, which asks for the value to be dated again.
+#[test]
+fn ln_12_a_deposit_that_lands_after_the_sale() {
+	let mut book = household();
+	book.value("house", "2027-02-01", 36_500_000);
+	book.opening_balance("mortgage", -28_000_000);
+	let payoff = [("mortgage", "", -28_000_000)];
+	book.record("payoff", "2027-03-10", "house", &payoff);
+	book.value("house", "2027-03-10", 0);
+	book.record(
+		"bank",
+		"2027-03-12",
+		"checking",
+		&[
+			("house", "dues", 12_000_000),
+			("", "interest", -69_041),
+			("", "bills", -2_400_000),
+		],
+	);
+	assert_eq!(book.balance("house"), -12_000_000);
+	let asks = |book: &Book| {
+		valuations::below_zero_after(book.data(), &TransactionId::new("bank")).unwrap()
+	};
+	let asked = asks(&book);
+	assert_eq!(asked.len(), 1);
+	assert_eq!(
+		(asked[0].account.as_str(), asked[0].date),
+		("house", day("2027-03-12"))
+	);
+	book.value("house", "2027-03-12", 0);
+	assert_eq!(asks(&book).len(), 0);
+	assert_eq!((book.balance("house"), book.balance("mortgage")), (0, 0));
+	assert_eq!(
+		book.march(),
+		Figures {
+			expenses: 2_469_041,
+			savings: -12_000_000,
+			value: 3_500_000,
+			worth: 1_030_959,
+			cash: 9_530_959,
+			..Figures::default()
+		}
+	);
+}
+
 #[test]
 fn ln_12_a_car_sold_for_less_than_is_owed() {
 	let mut book = household();

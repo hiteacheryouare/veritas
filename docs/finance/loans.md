@@ -51,7 +51,7 @@ Gaps in what exists today, which give wrong results and are fixed with this work
 - **What counts as a loan.** An account set or labelled as an asset (House, Vehicle) never does, whatever envelope pays it. An off-budget account labelled credit card is never split and never waits: one plain transfer. A line of credit is a loan that is not a mortgage.
 - **Money coming in never pays a loan.** A line of an incoming bill that draws on a loan account (student aid, a line of credit draw) is one plain line: no interest, no escrow, and no say in which bill takes the interest. A paycheck deduction that pays a loan is money going out, but it is not split yet: also one plain line (known limit).
 - **Already a transfer to the loan.** It is linked. Nothing to do.
-- **Paid to a lender's name with an ordinary envelope.** Edit the bill and pick the loan account as payee (the list holds account payees, `crates/veritas-session/src/payees.rs:120`). From then on its posts are loan payments (LN-3). **No past row changes.** The person must learn that earlier payments stay as spending and are not in the loan's balance. That is true only of earlier payments that are not transfers into this loan, so it is shown only when the bill has some. A wrong balance is corrected with one entry in the loan account.
+- **Paid to a lender's name with an ordinary envelope.** Edit the bill and pick the loan account as payee (the list holds account payees, `crates/veritas-session/src/payees.rs:120`). From then on its posts are loan payments (LN-3). **No past row changes.** The person must learn that earlier payments stay as spending and are not in the loan's balance. That is true only of earlier payments that are not transfers into any loan, so it is shown only when the bill has some. A wrong balance is corrected with one entry in the loan account.
 - **The envelope.** The bill's one stored envelope (or, with lines, the line's) is the **principal** envelope and must be a debt paydown envelope. If it is not, ask once with CLS-4.1's answer "Loan/debt payment". Interest and escrow envelopes are not stored on the bill (LN-3). Example: a 204000 bill in an expense envelope reads Spending 204000 and, as a transfer, lowers the loan by 204000. Split it is expense 160625 (interest 115625, escrow 45000) and debt paydown 43375.
 - **Several bills, one loan** (monthly plus an extra). Each is linked. Each post is split in date order, and interest.md INT-4.2 keeps a month or a day from being charged twice.
 - **One bill, several loans.** One bill with a line per loan (LN-16). A bill then pays a loan when its payee **or one of its lines' payees** is that loan.
@@ -318,7 +318,7 @@ A new loan pays off the old one. Borrowed money is never income. Every number be
 **Steps.**
 
 1. Add the new loan account, at 0, with its rate.
-2. Move the old loan's balance **from the new loan to the old loan**. The old loan reads 0.
+2. Move the old loan's balance **from the new loan to the old loan**, dated the payoff date. The old loan reads 0.
 3. In checking, record **one transaction for exactly what the bank shows**, as a split: Date it the day the money reaches the bank, not the closing day: the import matches within 4 days (IMP-6.3), and refinancing a home loan with a new lender pays nothing out until the right to cancel has run ([12 CFR 1026.23(c)](https://www.law.cornell.edu/cfr/text/12/1026.23); a same-lender refinance is partly exempt, (f)(2)).
    - money from the new loan in: the new loan's amount less the old balance, filed as loan or debt (LN-17). If the new loan is **smaller** than the old balance (cash in), this line goes the other way: money from checking to the new loan, filed the same way;
    - the interest and fees on the statement out, as ordinary spending.
@@ -348,7 +348,7 @@ The buyer's money pays the lender first. Move it the way it went, then set the a
 
 1. Move 28000000 from House to Mortgage.
 2. In checking, record **one transaction for the bank's deposit, 9530959**, as a split: 12000000 from House (the price less the payoff), filed as savings (LN-17: money drawn back out), and the interest and selling costs, -2469041, as spending. The import matches it, or split the imported row. Date it the day the deposit reaches the bank.
-3. Set the House value to 0. Close both.
+3. Set the House value to 0, dated on or after the House's last entry, which is usually the deposit. Close both.
 4. Move budget from the savings envelope to the envelopes that took the costs, and the rest to where it will be used.
 
 Expenses 2469041, savings -12000000, change in value +3500000, net worth +1030959.
@@ -380,7 +380,7 @@ Outside the US the recording is the same. Only the lenders' rules and tax notes 
 5. LN-G1 and LN-G2: a borrowing row never pre-fills a payment or feeds FC-2.
 6. LN-5: every row of its table; each figure in LN-5.6; auto-post after a part; an auto-posted row lowered; the schedule id rule; the three import cases; a one-off amount and a dropped record; every row of LN-5.4's Cleaner table; BL-6 examples 4 and 16; a multi-date row lowered; a repeated Mark Paid on a part refused; `paid_from` for each amount kind; a row lowered and deleted on a date with no record; a linked row with no payment record beside a rest; an `undivided` row on a mortgage with no history (the next date waits, and Mark Paid does not treat it as a known split), one with two possible principals, a Mark Paid confirmed as principal only (known), and parts recorded on an `undivided` row afterwards.
 7. LN-16: each example; a line paid to two loans; a line at 0 because its loan is paid off or not being paid; a short payment and a date's own lower amount; editing and saving keeps percent and formula lines.
-8. LN-17 and LN-G4: an envelope on each direction; income envelopes not offered for money from a loan; savings preselected from a house or car; Make transfer asking; LN-11's three splits and LN-12's one, saved twice unchanged and matched by an import.
+8. LN-17 and LN-G4: an envelope on each direction; income envelopes not offered for money from a loan; savings preselected from a house or car; Make transfer asking; LN-11's three splits and LN-12's one, saved twice unchanged and matched by an import; LN-12's deposit reaching the bank after the sale date, with the closing value dated that day.
 9. LN-7's card: 4500000.
 10. Every example in LN-8 and LN-11 to LN-13 with all four ST-3 checks.
 
