@@ -47,7 +47,9 @@ struct RealCoreInterestOnceTests {
 			try await Interest.on(Interest.start) {
 				try await Self.track(workspace)
 				try await Self.stopPaying(workspace)
-
+			}
+			try await Interest.on("2027-03-01") {
+				_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
 				let split = TransactionEditorModel(workspace: workspace, accountID: AllFeatures.checking)
 				await split.load()
 				let payee = try #require(split.payees.first { $0.transferAccountId == Interest.loan })
@@ -60,12 +62,12 @@ struct RealCoreInterestOnceTests {
 				split.splits[1].notes = "Interest"
 				#expect(split.draftKey != unnamed, "the note is read as it's typed")
 				await split.refreshCounted()
-				#expect(split.countedElsewhere == .added)
+				#expect(split.countedElsewhere == .added(interest: 3_000, twice: LoanInterestTwice(amount: 3_000, through: "2027-02-28", newInterest: 0, laterPayments: [])))
 
 				let pay = MoveMoneyModel(workspace: workspace, fromID: AllFeatures.checking)
 				await pay.load()
 				pay.toID = Interest.loan
-				pay.date = try #require(CivilDate.date(Interest.start))
+				pay.date = try #require(CivilDate.date("2027-03-01"))
 				pay.typeAmount("100.00")
 				await pay.refreshPreview()
 				#expect(pay.loan?.due?.blank == .added && !pay.countsAddedInterest, "an empty field counts nothing")

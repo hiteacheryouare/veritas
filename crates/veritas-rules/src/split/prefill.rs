@@ -11,12 +11,13 @@ use crate::linked::LinkedRows;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prefill {
 	pub due: Result<Money, NoPrefill>,
-	/// How much interest would be new, which is more than nothing when a later
-	/// payment only keeps the field blank.
-	new: Option<Money>,
+	/// How much interest would be new, which can be more than nothing when the
+	/// field stays blank.
+	new: Money,
 	later: Vec<LaterInterest>,
 	/// Interest added to the balance that nothing has covered yet.
 	added: Money,
+	/// The last day the rows dated by then hold.
 	added_through: Option<CivilDate>,
 	/// How many added rows still hold some of it.
 	added_rows: i64,
@@ -84,18 +85,22 @@ impl Prefill {
 		};
 		let due = tracked.due_with(&payment)?;
 		let (new, mut later) = match due {
-			Ok(due) => (Some(due), Vec::new()),
-			Err(NoPrefill::LaterPayment(_)) => {
-				let (new, later) = tracked.new_beside_later(&payment)?;
-				(Some(new), later)
-			}
-			Err(_) => (None, Vec::new()),
+			Ok(due) => (due, Vec::new()),
+			Err(NoPrefill::LaterPayment(_)) => tracked.new_beside_later(&payment)?,
+			Err(NoPrefill::Added) => tracked.new_inside(&payment)?,
 		};
 		later.sort_by_key(|paid| paid.on);
 		let added = tracked.uncovered(on)?;
 		let rows = tracked.rows.iter();
 		let mut rows: Vec<_> = rows.filter(|row| row.added && row.date <= on).collect();
 		rows.sort_by_key(|row| std::cmp::Reverse(row.date));
+		let booked = rows.iter().filter_map(|row| row.id.as_ref());
+		let booked: Vec<&TransactionId> = booked.collect();
+		let held = tracked.periods.iter().filter(|period| {
+			let row = period.transaction.as_ref();
+			row.is_some_and(|row| booked.contains(&row))
+		});
+		let added_through = held.map(|period| period.days().through).max();
 		let (mut added_rows, mut left) = (0, added);
 		for row in &rows {
 			if left > Money::ZERO {
@@ -108,7 +113,7 @@ impl Prefill {
 			new,
 			later,
 			added,
-			added_through: rows.first().map(|row| row.date),
+			added_through,
 			added_rows,
 			owed: book.owed(on),
 			unit: tracked.unit,
@@ -125,14 +130,13 @@ impl Prefill {
 	/// A payment that leaves nothing owed counted nothing twice, and one of the
 	/// smallest unit for each added row is rounding.
 	pub fn counted_twice(&self, interest: Money, principal: Money) -> Option<CountedTwice> {
-		let new = self.new?;
 		let left = less(self.owed, principal);
-		let amount = less(interest, new).min(self.added).min(left);
+		let amount = less(interest, self.new).min(self.added).min(left);
 		let through = self.added_through?;
 		(amount > self.unit.times(self.added_rows)).then_some(CountedTwice {
 			through,
 			amount,
-			new: new.max(less(interest, left)),
+			new: self.new.max(less(interest, left)),
 			later: self.later.clone(),
 		})
 	}

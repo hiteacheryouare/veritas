@@ -182,6 +182,9 @@ fn a_payments_interest_is_warned_about_only_for_the_loan_it_is_for() {
 		data.category_mapping
 			.insert(merged, CategoryId::new("interest"));
 	});
+	let february = interest::daily(book.data(), day("2027-02-15"), 1.0).unwrap();
+	assert_eq!(february.added, [day("2027-02-10")]);
+	book.act(|_, _, _| Ok(february.booked.clone())).unwrap();
 	let mut paid = |loan: &str, date: &str, total, interest, escrow| {
 		let before: Vec<_> = book.data().transactions.keys().cloned().collect();
 		record(&mut book, loan, date, total, interest, escrow);
@@ -194,20 +197,29 @@ fn a_payments_interest_is_warned_about_only_for_the_loan_it_is_for() {
 		new.unwrap().id.clone()
 	};
 	let to_home = paid("home", "2027-02-15", 204_000, 115_625, 45_000);
-	let to_car = paid("car", "2027-02-16", 45_000, 12_000, 0);
+	let to_car = paid("car", "2027-02-16", 14_000, 12_000, 0);
 	let all_interest = paid("car", "2027-02-17", 12_000, 12_000, 0);
-	let with_escrow = paid("car", "2027-02-18", 45_000, 0, 3_000);
+	let with_escrow = paid("car", "2027-02-18", 4_000, 0, 3_000);
 	let asks = |draft: &Draft, editing: Option<&TransactionId>| {
-		interest::counted_elsewhere(book.data(), draft, editing).unwrap()
+		let found = interest::counted_elsewhere(book.data(), draft, editing).unwrap();
+		found.map(|found| match found {
+			CountedElsewhere::Added { interest, twice } => {
+				assert_eq!(twice.through, day("2027-02-10"));
+				(interest.minor(), twice.amount.minor())
+			}
+			CountedElsewhere::InPayments => panic!("it's a payment"),
+		})
 	};
-	let added = Some(CountedElsewhere::Added);
 
 	let mut both = draft_of(&book, &to_home);
 	both.splits.push(new_line(Some("to-car"), None));
 	assert_eq!(asks(&both, Some(&to_home)), None, "it's the mortgage's");
-	assert_eq!(asks(&draft_of(&book, &to_car), Some(&to_car)), added);
+	assert_eq!(
+		asks(&draft_of(&book, &to_car), Some(&to_car)),
+		Some((12_000, 12_000))
+	);
 	let whole = draft_of(&book, &all_interest);
-	assert_eq!(asks(&whole, Some(&all_interest)), added);
+	assert_eq!(asks(&whole, Some(&all_interest)), Some((12_000, 10_712)));
 	let mut escrow = draft_of(&book, &with_escrow);
 	for line in &mut escrow.splits {
 		if line.category.is_some() && line.amount == cents(-3_000) {
@@ -222,8 +234,11 @@ fn a_payments_interest_is_warned_about_only_for_the_loan_it_is_for() {
 	};
 	let car = || new_line(Some("to-car"), None);
 	let interest = || new_line(None, Some("interest"));
-	assert_eq!(typed(vec![car(), interest()]), added);
-	assert_eq!(typed(vec![car(), new_line(None, Some("merged"))]), added);
+	assert_eq!(typed(vec![car(), interest()]), Some((5_000, 4_603)));
+	assert_eq!(
+		typed(vec![car(), new_line(None, Some("merged"))]),
+		Some((5_000, 4_603))
+	);
 	assert_eq!(typed(vec![car(), new_line(None, Some("escrow"))]), None);
 	let home = new_line(Some("to-home"), None);
 	assert_eq!(typed(vec![car(), home, interest()]), None);

@@ -12,8 +12,8 @@ use veritas_domain::{
 };
 use veritas_rules::{
 	Bill, BillLine, BudgetPayees, CountedTwice, Ledger, LinesProblem, LinkedRows, NextDateWrite,
-	NoPrefill, OtherSide, PaidLine, PayRequest, PostRequest, Prefill, PrefillFor, RuleBook,
-	SchedulePlan, ScheduleWrite, bill_from_schedule, schedule_name,
+	OtherSide, PaidLine, PayRequest, PostRequest, Prefill, PrefillFor, RuleBook, SchedulePlan,
+	ScheduleWrite, bill_from_schedule, schedule_name,
 };
 
 /// What `metadata.json`'s `lastScheduleRun` should become once a write commits.
@@ -635,8 +635,6 @@ pub struct PayBillPreview {
 	/// One for each loan whose interest was already counted when it was added
 	/// (INT-4.1e).
 	pub counted_twice: Vec<InterestTwice>,
-	/// The loans with interest typed for a day we add it (INT-4.1b).
-	pub already_adding: Vec<AccountId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -667,11 +665,9 @@ pub fn preview_pay(
 		} else {
 			BTreeMap::new()
 		};
-	let (counted_twice, already_adding) =
-		interest_again(data, linked, id, request, &preview, today)?;
+	let counted_twice = interest_again(data, linked, id, request, &preview, today)?;
 	Ok(PayBillPreview {
 		counted_twice,
-		already_adding,
 		payment: preview.payment,
 		funding: crate::loans::fund_lines(data, request.date, &preview.lines, &set_aside)?.0,
 		lines: preview.lines,
@@ -687,28 +683,27 @@ fn interest_again(
 	request: &PayRequest,
 	preview: &veritas_rules::PayPreview,
 	today: CivilDate,
-) -> Result<(Vec<InterestTwice>, Vec<AccountId>), CoreError> {
+) -> Result<Vec<InterestTwice>, CoreError> {
 	let dates: Vec<CivilDate> = preview
 		.payment
 		.dates
 		.iter()
 		.map(|(date, _)| *date)
 		.collect();
-	let mut by_loan: BTreeMap<&AccountId, (Money, Money, bool)> = BTreeMap::new();
+	let mut by_loan: BTreeMap<&AccountId, (Money, Money)> = BTreeMap::new();
 	for line in &preview.lines {
 		let Some(loan) = &line.loan else { continue };
-		let (interest, principal, typed) = by_loan.entry(loan).or_default();
+		let (interest, principal) = by_loan.entry(loan).or_default();
 		match line.part {
 			Some(LoanPart::Interest) => {
 				*interest = interest.checked_add(line.amount.checked_abs()?)?;
-				*typed |= !line.estimate;
 			}
 			None => *principal = principal.checked_add(line.amount.checked_abs()?)?,
 			Some(_) => {}
 		}
 	}
-	let (mut found, mut adding) = (Vec::new(), Vec::new());
-	for (loan, (interest, principal, typed)) in by_loan {
+	let mut found = Vec::new();
+	for (loan, (interest, principal)) in by_loan {
 		if interest <= Money::ZERO || data.tracked_interest(loan).is_none() {
 			continue;
 		}
@@ -721,9 +716,6 @@ fn interest_again(
 		let Some(ours) = Prefill::new(linked, payment, today)? else {
 			continue;
 		};
-		if typed && ours.due == Err(NoPrefill::Added) {
-			adding.push(loan.clone());
-		}
 		found.extend(
 			ours.counted_twice(interest, principal)
 				.map(|twice| InterestTwice {
@@ -733,7 +725,7 @@ fn interest_again(
 				}),
 		);
 	}
-	Ok((found, adding))
+	Ok(found)
 }
 
 /// Whether `pay_bill` ends an auto-post bill, so the service may run again today.

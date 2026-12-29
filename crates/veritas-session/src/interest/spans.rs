@@ -766,7 +766,11 @@ fn check_span(
 	{
 		return Err(invalid(words::STRETCH_OVERLAPS));
 	}
-	if facts.interest_paid_in(new.from, new.until).is_some() {
+	// The rows of a stretch that has one already leave out what it paid.
+	let has_one = |old: &InterestSpan| {
+		old.from <= new.from && facts.interest_paid_in(old.from, old.until).is_some()
+	};
+	if facts.interest_paid_in(new.from, new.until).is_some() && !old.is_some_and(has_one) {
 		return Err(invalid(words::INTEREST_PAID_INSIDE));
 	}
 	Ok(())

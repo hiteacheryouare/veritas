@@ -209,6 +209,18 @@ pub struct InterestEntry {
 	pub candidate: Option<InterestCandidate>,
 	/// The day the account was reconciled, when that is past `end`.
 	pub reconciled_past: Option<String>,
+	/// v89. Later payments on the loan have more interest than built since this,
+	/// so some of it may be paid.
+	#[uniffi(default = None)]
+	pub may_be_paid: Option<InterestMayBePaid>,
+}
+
+/// v89. How much of a waiting entry payments may have paid, and what is left
+/// of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct InterestMayBePaid {
+	pub paid: i64,
+	pub left: i64,
 }
 
 fn entry(data: &BudgetData, entry: Entry) -> Result<InterestEntry, CoreError> {
@@ -230,12 +242,18 @@ fn entry(data: &BudgetData, entry: Entry) -> Result<InterestEntry, CoreError> {
 			})
 		})
 		.transpose()?;
+	let amount = magnitude(entry.amount)?;
+	let may_be_paid = entry.may_be_paid.map(|paid| InterestMayBePaid {
+		paid: paid.minor(),
+		left: amount - paid.minor(),
+	});
 	Ok(InterestEntry {
+		may_be_paid,
 		account_id: entry.account.to_string(),
 		start: entry.start.to_string(),
 		end: entry.end.to_string(),
 		is_loan: entry.loan,
-		amount: magnitude(entry.amount)?,
+		amount,
 		rates: entry
 			.rates
 			.iter()
@@ -747,20 +765,27 @@ pub struct SavingsPosting {
 }
 
 /// How interest being typed is counted already (INT-4.1b).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum InterestCountedElsewhere {
 	/// An interest transaction in the account of a loan that's being paid. Its
 	/// interest comes from its payments.
 	InPayments,
-	/// An interest part on a payment while we add the loan's interest.
-	Added,
+	/// v89. More of a payment's `interest` on a loan than it had left to pay,
+	/// with how much was counted when we added it.
+	Added {
+		interest: i64,
+		twice: crate::money::LoanInterestTwice,
+	},
 }
 
 impl From<core::CountedElsewhere> for InterestCountedElsewhere {
 	fn from(found: core::CountedElsewhere) -> Self {
 		match found {
 			core::CountedElsewhere::InPayments => Self::InPayments,
-			core::CountedElsewhere::Added => Self::Added,
+			core::CountedElsewhere::Added { interest, twice } => Self::Added {
+				interest: interest.minor(),
+				twice: twice.into(),
+			},
 		}
 	}
 }

@@ -4926,6 +4926,404 @@ fn a_loan_never_paid_has_its_figure_in_its_first_row_once() {
 	}
 }
 
+/// INT-4.1a: the interest in a payment covers days not in a row yet, so a loan
+/// paid off while it isn't being paid owes nothing after.
+#[test]
+fn a_loan_paid_off_inside_a_stretch_adds_nothing_after() {
+	let mut book = unpaid_since_november("2026-12-20");
+	assert_eq!(added(&book), rows(&[("2026-11-30", -6_707)]));
+	let (balance, days) = (owed(&book), unpaid(&book));
+	assert_eq!((balance, days), (1_206_707, 4_248));
+	pay(&mut book, "2026-12-20", balance + days, days);
+	assert_eq!((owed(&book), unpaid(&book)), (0, 0));
+	run(&mut book, "2027-02-01");
+	assert_eq!((owed(&book), added(&book).len()), (0, 1));
+}
+
+/// 1200000 at 6.8% daily, not paid since November 1, with November added and
+/// 2000 of principal paid on December 16.
+fn partly_paid(today: &str) -> Book {
+	let mut book = unpaid_since_november("2026-12-16");
+	pay(&mut book, "2026-12-16", 2_000, 0);
+	run(&mut book, today);
+	assert_eq!(
+		owed(&book),
+		1_204_707 + added(&book).iter().skip(1).map(|row| -row.1).sum::<i64>()
+	);
+	book
+}
+
+/// Unpaid interest as Loan details shows it.
+fn says(book: &Book) -> i64 {
+	form(book).details.unpaid.unwrap_or(Money::ZERO).minor()
+}
+
+/// The loan's side of the transfer made on a day.
+fn transferred(book: &Book, date: &str) -> TransactionId {
+	let rows = book.data().transactions.values();
+	let mut on = rows.filter(|row| row.account == loan() && row.date == day(date));
+	on.find(|row| row.transfer.is_some()).unwrap().id.clone()
+}
+
+fn drop_payment(book: &mut Book, date: &str) {
+	let into = transferred(book, date);
+	book.act(|data, _, _| veritas_session::transactions::delete(data, &into))
+		.unwrap();
+}
+
+fn borrow(book: &mut Book, date: &str, amount: i64) {
+	let opened = book.data().transactions.values();
+	let opened = opened.filter(|row| row.account == loan() && row.amount.is_negative());
+	let row = Transaction {
+		id: TransactionId::new("borrowed"),
+		date: day(date),
+		amount: cents(-amount),
+		transfer: None,
+		starting_balance: false,
+		..opened.min_by_key(|row| row.date).unwrap().clone()
+	};
+	book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+		.unwrap();
+}
+
+/// Interest typed on a payment, what of it was counted twice and what to use
+/// instead.
+fn twice(book: &Book, date: &str, principal: i64, interest: i64) -> Option<(i64, i64)> {
+	let found = preview(book, date, principal + interest, interest).counted_twice?;
+	Some((found.amount.minor(), found.new.minor()))
+}
+
+/// INT-4.1h: interest paid inside a stretch comes off the row its days are in.
+#[test]
+fn interest_paid_inside_a_stretch_is_not_added_too() {
+	let whole = 1_204_707;
+	for (principal, interest, warned, december, balance, shown) in [
+		(whole, 4_248, None, None, 0, 0),
+		(whole, 4_247, None, None, 0, 0),
+		(0, 1_000, None, Some(5_930), 1_210_637, 7_955),
+		(
+			0,
+			6_000,
+			Some((1_752, 4_248)),
+			Some(2_683),
+			1_207_390,
+			4_707,
+		),
+		(1_752, 4_248, None, Some(2_683), 1_205_638, 2_955),
+	] {
+		let case = format!("{principal} and {interest}");
+		let mut book = partly_paid("2026-12-20");
+		assert_eq!(
+			twice(&book, "2026-12-20", principal, interest),
+			warned,
+			"{case}"
+		);
+		pay(&mut book, "2026-12-20", principal + interest, interest);
+		assert_eq!(says(&book), shown, "{case}");
+		run(&mut book, "2027-01-01");
+		let mut expected = vec![("2026-11-30".to_owned(), -6_707)];
+		expected.extend(december.map(|amount| ("2026-12-31".to_owned(), -amount)));
+		assert_eq!(added(&book), expected, "{case}");
+		assert_eq!(owed(&book), balance, "{case}");
+		assert_eq!(says(&book), shown, "{case}");
+	}
+}
+
+/// INT-4.1h: each payment pays what built since the one before it.
+#[test]
+fn each_payment_inside_a_stretch_pays_what_built_since_the_last() {
+	let mut book = partly_paid("2026-12-20");
+	pay(&mut book, "2026-12-10", 6_000, 6_000);
+	assert_eq!(twice(&book, "2026-12-20", 0, 1_000), None);
+	pay(&mut book, "2026-12-20", 1_000, 1_000);
+	run(&mut book, "2027-01-01");
+	assert_eq!(added(&book)[1..], rows(&[("2026-12-31", -3_918)]));
+}
+
+/// INT-4.1h: a payment entered after the row its days are in is offered the row
+/// without them, and one of nothing goes but isn't deleted for good.
+#[test]
+fn a_payoff_entered_late_takes_its_row_out() {
+	let mut book = partly_paid("2027-01-05");
+	pay(&mut book, "2026-12-20", 1_204_707 + 4_248, 4_248);
+	assert_eq!(offers(&book), [("2026-12-31".to_owned(), 0)]);
+	uses(&mut book, "2026-12-31");
+	assert_eq!((owed(&book), added(&book).len()), (0, 1));
+	assert_eq!(run(&mut book, "2027-01-06"), 0);
+	drop_payment(&mut book, "2026-12-20");
+	assert_eq!(run(&mut book, "2027-01-07"), 1);
+	assert_eq!(added(&book)[1..], rows(&[("2026-12-31", -6_930)]));
+}
+
+/// What the entries that wait may have had paid, by their dates.
+fn may_be_paid(book: &Book) -> Vec<(String, i64, Option<i64>)> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let waiting = interest.waiting(&loan()).unwrap().into_iter();
+	waiting
+		.map(|entry| {
+			let paid = entry.may_be_paid.map(Money::minor);
+			(entry.end.to_string(), -entry.amount.minor(), paid)
+		})
+		.collect()
+}
+
+/// INT-4.1h: an entry that waits keeps its figure beside a payment, which says
+/// how much of it that may have paid, and a payoff drops it.
+#[test]
+fn a_payment_after_an_entry_that_waits_says_what_it_may_have_paid() {
+	let november = "2026-11-30".to_owned();
+	for (date, principal, interest, paid, december) in [
+		("2026-12-20", 0, 1_000, Some(None), Some(5_930)),
+		("2026-12-20", 1_200_000, 10_955, None, None),
+		("2026-12-20", 0, 6_707, Some(Some(2_459)), Some(2_683)),
+		("2026-12-01", 0, 6_707, Some(Some(6_707)), Some(6_930)),
+	] {
+		let case = format!("{date} {principal} and {interest}");
+		let mut book = unpaid_since_november("2026-12-20");
+		book.undo();
+		assert_eq!(twice(&book, date, principal, interest), None, "{case}");
+		pay(&mut book, date, principal + interest, interest);
+		let line = paid.map(|paid| (november.clone(), 6_707, paid));
+		assert_eq!(may_be_paid(&book), Vec::from_iter(line.clone()), "{case}");
+		if line.is_some() {
+			let end = day(&november);
+			book.act(|data, today, now| Ok(interest::add(data, &loan(), end, today, now)?.rows))
+				.unwrap();
+			assert_eq!(offers(&book), Vec::new(), "{case}");
+		}
+		run(&mut book, "2027-01-01");
+		let rows = added(&book);
+		let last = rows.iter().find(|(date, _)| date == "2026-12-31");
+		assert_eq!(last.map(|row| -row.1), december, "{case}");
+		if principal > 0 {
+			assert_eq!((owed(&book), rows.len()), (0, 0));
+			drop_payment(&mut book, date);
+			assert_eq!(may_be_paid(&book)[0], (november.clone(), 6_707, None));
+		}
+	}
+}
+
+/// INT-4.1h: a payment on a due date pays the month due that day.
+#[test]
+fn interest_paid_on_a_due_date_is_for_the_month_due_then() {
+	for entered in ["2027-01-01", "2027-01-02"] {
+		let mut book = unpaid_monthly(entered);
+		let is_late = entered == "2027-01-02";
+		assert_eq!(added(&book).len(), usize::from(is_late));
+		assert_eq!(twice(&book, "2027-01-01", 0, 6_800), None);
+		pay(&mut book, "2027-01-01", 6_800, 6_800);
+		if is_late {
+			assert_eq!(offers(&book), [("2027-01-01".to_owned(), 0)]);
+			uses(&mut book, "2027-01-01");
+		}
+		run(&mut book, "2027-02-02");
+		assert_eq!(added(&book), rows(&[("2027-02-01", -6_800)]), "{entered}");
+	}
+}
+
+/// INT-4.1h: days the person deleted aren't paid.
+#[test]
+fn interest_paid_after_a_deleted_row_is_not_for_its_days() {
+	let mut book = unpaid_since_november("2026-12-20");
+	let period = &book.data().interest_periods[&(loan(), day("2026-11-30"))];
+	let row = period.transaction.clone().unwrap();
+	book.act(|data, _, _| transactions::delete(data, &row))
+		.unwrap();
+	pay(&mut book, "2026-12-20", 4_248, 4_248);
+	run(&mut book, "2027-01-01");
+	assert_eq!(added(&book), rows(&[("2026-12-31", -2_683)]));
+}
+
+/// Each row of 1200000 at 6.8% from November 1, worked out apart from the app.
+/// Payments are the days since then and their interest.
+fn rows_by_hand(monthly: bool, months: &[(i64, i64)], paid: &[(i64, i64)]) -> Vec<i64> {
+	let (day, whole) = (1_200_000_i128 * 68, 365 * 1_000);
+	let rounds = |exact: i128| (2 * exact + whole) / (2 * whole);
+	let each = months.iter().map(|&(first, last)| {
+		if monthly {
+			let inside = |paid: &&(i64, i64)| paid.0 > first && paid.0 <= last;
+			let theirs: i64 = paid.iter().filter(inside).map(|paid| paid.1).sum();
+			return (6_800 - theirs).max(0);
+		}
+		let (mut left, mut since) = (0, first);
+		for &(on, interest) in paid.iter().filter(|paid| paid.0 >= first && paid.0 <= last) {
+			left += i128::from(on - since) * day;
+			since = on;
+			let is_all = i128::from(interest) >= rounds(left);
+			left = if is_all {
+				0
+			} else {
+				left - i128::from(interest) * whole
+			};
+		}
+		i64::try_from(rounds(left + i128::from(last + 1 - since) * day)).unwrap()
+	});
+	each.collect()
+}
+
+proptest::proptest! {
+	/// INT-4.1h: rows leave out what payments of interest paid, whatever order
+	/// they were recorded in.
+	#[test]
+	fn interest_paid_inside_a_stretch_is_counted_once(
+		monthly in proptest::bool::ANY,
+		paid in proptest::collection::btree_map(1..120i64, 1..9_000i64, 0..7),
+		shuffled in 0..5_040usize,
+	) {
+		let start = day("2026-11-01");
+		let on = |days: i64| CivilDate::from(start.naive() + chrono::Days::new(days.unsigned_abs()));
+		let paid: Vec<(i64, i64)> = paid.into_iter().collect();
+		let set_up = || {
+			let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				if monthly {
+					by_month(details);
+					details.payment_day = Some(1);
+					details.last_payment = Some(start);
+				} else {
+					details.paying = not_since("2026-11-01");
+				}
+			});
+			book.today = on(1);
+			if monthly {
+				set_span(&mut book, None, Some(stretch("2026-11-02", None))).unwrap();
+			}
+			book
+		};
+		// Four months, each through its last day or its due date.
+		let months = if monthly {
+			[(0, 30), (30, 61), (61, 92), (92, 120)]
+		} else {
+			[(0, 29), (30, 60), (61, 91), (92, 119)]
+		};
+		let by_hand = rows_by_hand(monthly, &months, &paid);
+		let ends = months.map(|(_, last)| on(last).to_string());
+		let expected: Vec<_> = ends.into_iter().zip(by_hand).filter(|row| row.1 != 0).collect();
+		let shows = |book: &Book| -> Vec<(String, i64)> {
+			added(book).into_iter().map(|(date, amount)| (date, -amount)).collect()
+		};
+
+		let mut live = set_up();
+		for &(date, interest) in &paid {
+			run(&mut live, &on(date).to_string());
+			pay(&mut live, &on(date).to_string(), interest, interest);
+		}
+		run(&mut live, &on(121).to_string());
+		proptest::prop_assert_eq!(offers(&live), Vec::new());
+		proptest::prop_assert_eq!(shows(&live), expected.clone());
+
+		let mut late = set_up();
+		run(&mut late, &on(121).to_string());
+		let (mut left, mut nth) = (paid, shuffled);
+		while !left.is_empty() {
+			let (date, interest) = left.remove(nth % left.len());
+			nth /= left.len() + 1;
+			pay(&mut late, &on(date).to_string(), interest, interest);
+		}
+		while let Some((end, _)) = offers(&late).first() {
+			uses(&mut late, end);
+		}
+		proptest::prop_assert_eq!(shows(&late), expected);
+	}
+}
+
+/// INT-4.1h: a row the person cleared holds its days, so interest paid for them
+/// was counted when it was added.
+#[test]
+fn a_cleared_row_leaves_a_payment_inside_it_nothing_to_pay() {
+	let mut book = partly_paid("2027-01-05");
+	clear(&mut book, "2026-12-31");
+	assert_eq!(twice(&book, "2026-12-20", 0, 1_000), Some((1_000, 0)));
+	pay(&mut book, "2026-12-20", 1_000, 1_000);
+	run(&mut book, "2027-02-01");
+	assert_eq!(
+		added(&book)[1..],
+		rows(&[("2026-12-31", -6_930), ("2027-01-31", -6_930)])
+	);
+}
+
+/// 1200000 due on the 1st, last paid on December 1, at 6800 a month.
+fn unpaid_monthly(today: &str) -> Book {
+	let mut book = owing("2026-12-01", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		by_month(details);
+		details.payment_day = Some(1);
+		details.rate_e8 = Some(RATE);
+		details.last_payment = Some(day("2026-12-01"));
+	});
+	book.today = day(today);
+	set_span(&mut book, None, Some(stretch("2026-12-02", None))).unwrap();
+	run(&mut book, today);
+	book
+}
+
+/// INT-4.1h: on a monthly loan it pays the months due and then the one under
+/// way.
+#[test]
+fn interest_paid_inside_a_monthly_stretch_is_not_added_too() {
+	let mut book = unpaid_monthly("2026-12-20");
+	pay(&mut book, "2026-12-20", 1_000, 1_000);
+	assert_eq!(says(&book), 0);
+	run(&mut book, "2027-01-02");
+	assert_eq!(added(&book), rows(&[("2027-01-01", -5_800)]));
+
+	let mut book = unpaid_monthly("2026-12-20");
+	pay(&mut book, "2026-12-20", 1_204_168, 4_168);
+	run(&mut book, "2027-02-02");
+	assert_eq!((owed(&book), added(&book)), (0, Vec::new()));
+}
+
+/// INT-4.1h: borrowed again after a payoff, it is charged from then.
+#[test]
+fn a_loan_borrowed_on_again_after_a_payoff_owes_from_then() {
+	let mut book = partly_paid("2026-12-20");
+	pay(&mut book, "2026-12-20", 1_204_707 + 4_248, 4_248);
+	borrow(&mut book, "2026-12-26", 100_000);
+	run(&mut book, "2027-01-01");
+	assert_eq!(added(&book)[1..], rows(&[("2026-12-31", -112)]));
+
+	let mut book = unpaid_monthly("2026-12-20");
+	pay(&mut book, "2026-12-20", 1_204_168, 4_168);
+	borrow(&mut book, "2026-12-26", 100_000);
+	run(&mut book, "2027-02-02");
+	assert_eq!(added(&book), rows(&[("2027-02-01", -567)]));
+}
+
+/// INT-4.1f: a payoff isn't asked about.
+#[test]
+fn a_loan_paid_off_is_not_asked_if_it_is_being_paid_again() {
+	let mut book = partly_paid("2026-12-20");
+	let paid = |found: Option<LoanQuestion>| match found {
+		Some(LoanQuestion::PayingAgain { date, .. }) => Some(date),
+		_ => None,
+	};
+	assert_eq!(paid(question(&book)), Some(day("2026-12-16")));
+	drop_payment(&mut book, "2026-12-16");
+	pay(&mut book, "2026-12-20", 1_206_707 + 4_248, 4_248);
+	assert_eq!(question(&book), None);
+}
+
+/// INT-4.1a: a stretch with interest paid in it can end, but not start over it.
+#[test]
+fn a_stretch_with_interest_paid_in_it_can_end() {
+	let mut book = partly_paid("2026-12-20");
+	pay(&mut book, "2026-12-10", 1_000, 1_000);
+	let ends = stretch("2026-11-01", Some("2026-12-15"));
+	set_span(&mut book, Some("2026-11-01"), Some(ends)).unwrap();
+	run(&mut book, "2026-12-21");
+	assert_eq!(added(&book)[1..], rows(&[("2026-12-15", -2_353)]));
+	set_span(
+		&mut book,
+		Some("2026-11-01"),
+		Some(stretch("2026-12-12", None)),
+	)
+	.unwrap();
+	let over = stretch("2026-12-05", None);
+	assert!(set_span(&mut book, Some("2026-12-12"), Some(over)).is_err());
+}
+
 /// INT-6.15: a row from before the last payment may have no place the other way,
 /// and the confirm names it.
 #[test]

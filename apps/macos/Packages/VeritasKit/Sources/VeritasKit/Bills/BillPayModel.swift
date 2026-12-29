@@ -137,22 +137,10 @@ public final class BillPayModel: Identifiable {
 	/// The loans whose interest was already counted when we added it. The answer is the footer, as in Move money (design/layouts.md §23).
 	public var countedTwice: [BillInterestTwice] { preview?.countedTwice ?? [] }
 
-	public struct Warning: Equatable {
-		public enum Kind { case alreadyAdding, countedTwice }
-
-		public let kind: Kind
-		public let text: String
-	}
-
 	/// What a loan's own group warns about.
-	public func warnings(for section: Section) -> [Warning] {
-		guard let loan = section.loanAccountID else { return [] }
-		let isAdding = preview?.alreadyAdding.contains(loan) == true
-		let twice = countedTwice.first { $0.loanAccountId == loan }
-		return [
-			isAdding ? Warning(kind: .alreadyAdding, text: InterestWords.alreadyAdding) : nil,
-			twice.map { Warning(kind: .countedTwice, text: interestWords.countedTwice($0.twice, of: $0.interest)) }
-		].compactMap(\.self)
+	public func warning(for section: Section) -> String? {
+		guard let loan = section.loanAccountID, let twice = countedTwice.first(where: { $0.loanAccountId == loan }) else { return nil }
+		return interestWords.countedTwice(twice.twice, of: twice.interest)
 	}
 
 	/// The principal the checkbox budgets. While interest is counted twice the two answers can put different
