@@ -86,8 +86,10 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var totals = RegisterTotals(balance: 0, cleared: 0, uncleared: 0, filtered: nil)
 	@Guarded var totalsAsked: [(scope: RegisterScope, filter: RegisterFilter)] = []
 	@Guarded var transferAnswer: @Sendable ([String]) async -> Bool = { _ in false }
+	@Guarded var totalsFailure: FfiError?
 	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
 		totalsAsked.append((scope, filter))
+		if let totalsFailure { throw totalsFailure }
 		return totals
 	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { await transferAnswer(ids) }
@@ -155,6 +157,46 @@ struct AccountsTests {
 		await register.load()
 		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals?.filtered == nil, "a filtered read isn't what the register opens with")
 		#expect(RegisterModel(workspace: workspace, scope: .account(accountId: "checking")).totals == nil, "an account's register opens with the sidebar's balance instead")
+	}
+
+	@Test func aTransactionAddedInCheckingIsInAllAccountsTheNextTimeItOpens() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		await workspace.preloadRegisterTotals(.all)
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals?.balance == 812_500)
+
+		let editor = TransactionEditorModel(workspace: workspace, accountID: "checking", reader: FakeAmounts.reader)
+		await editor.load()
+		editor.typePayee("Lakeside Pharmacy")
+		editor.typeAmount("36.40")
+		editor.categoryID = "household"
+		#expect(await editor.save())
+		session.totals = RegisterTotals(balance: 808_860, cleared: 800_000, uncleared: 8_860, filtered: nil)
+
+		let opened = RegisterModel(workspace: workspace, scope: .all)
+		#expect(opened.totals == nil, "the edit makes the kept balance old, so it shows loading instead")
+		await opened.load()
+		#expect(opened.totals?.balance == 808_860)
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals?.balance == 808_860, "and the new one is kept")
+	}
+
+	@Test func aFailedReadAfterAnEditNeverBringsBackTheOldTotals() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		await workspace.preloadRegisterTotals(.onBudget)
+		let editor = TransactionEditorModel(workspace: workspace, accountID: "checking", reader: FakeAmounts.reader)
+		await editor.load()
+		editor.typePayee("Lakeside Pharmacy")
+		editor.typeAmount("36.40")
+		editor.categoryID = "household"
+		#expect(await editor.save())
+
+		session.totalsFailure = .Storage(message: "disk I/O error")
+		await workspace.preloadRegisterTotals(.onBudget)
+		let opened = RegisterModel(workspace: workspace, scope: .onBudget)
+		await opened.load()
+		#expect(opened.totals == nil, "loading, never the balance from before the edit")
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals == nil)
 	}
 
 	@Test func aLaterPageThatFailsKeepsTheRowsAndIsReadAgainOnlyWhenAsked() async {

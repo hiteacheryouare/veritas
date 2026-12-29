@@ -414,7 +414,8 @@ public final class WorkspaceModel {
 	/// follows the budget's file, never ahead of the settings themselves.
 	@ObservationIgnored private(set) var settingsDocument: URL?
 	/// The core's last unfiltered totals for each combined register, by budget, so one opens with its figures (ST-12).
-	@ObservationIgnored private var registerTotalsSeen: [String: RegisterTotals] = [:]
+	/// Each is good only at the `changeCount` it was read at: after any edit the register shows loading until it reads again.
+	@ObservationIgnored private var registerTotalsSeen: [String: (totals: RegisterTotals, change: Int)] = [:]
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
 	/// Observed: `canEditDashboards` and `canPlanTransfers` read it.
 	private(set) var session: (any BudgetSession)?
@@ -2741,19 +2742,27 @@ public final class WorkspaceModel {
 	}
 
 	public func seenRegisterTotals(_ scope: RegisterScope) -> RegisterTotals? {
-		registerTotalsKey(scope).flatMap { registerTotalsSeen[$0] }
+		guard let key = registerTotalsKey(scope), let seen = registerTotalsSeen[key] else { return nil }
+		guard seen.change == changeCount else {
+			registerTotalsSeen[key] = nil
+			return nil
+		}
+		return seen.totals
 	}
 
-	func rememberRegisterTotals(_ totals: RegisterTotals, for scope: RegisterScope) {
-		guard let key = registerTotalsKey(scope) else { return }
-		registerTotalsSeen[key] = totals
+	/// `change` is the `changeCount` the read began at, so a read an edit overtook is never kept.
+	func rememberRegisterTotals(_ totals: RegisterTotals, for scope: RegisterScope, readAt change: Int) {
+		guard let key = registerTotalsKey(scope), change == changeCount else { return }
+		registerTotalsSeen[key] = (totals, change)
 	}
 
-	/// Reads a combined register's totals before it's first opened. A failure stays quiet: the register reads them again.
+	/// Reads a combined register's totals before it's opened, and again after each edit. A failure
+	/// stays quiet and keeps nothing, so the register shows loading and reads them itself.
 	public func preloadRegisterTotals(_ scope: RegisterScope) async {
 		guard seenRegisterTotals(scope) == nil else { return }
+		let change = changeCount
 		if case .success(let read)? = await attempt({ try await $0.registerTotals(scope, filter: RegisterModel.unfiltered) }) {
-			rememberRegisterTotals(read, for: scope)
+			rememberRegisterTotals(read, for: scope, readAt: change)
 		}
 	}
 

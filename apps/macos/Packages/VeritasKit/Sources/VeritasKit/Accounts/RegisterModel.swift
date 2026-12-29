@@ -178,11 +178,11 @@ public final class RegisterModel {
 	}
 
 	private func loadTotals() async {
-		let (scope, filter, generation) = (scope, filter, generation)
+		let (scope, filter, generation, change) = (scope, filter, generation, workspace.changeCount)
 		let read = await workspace.report { try await $0.registerTotals(scope, filter: filter) }
 		guard generation == self.generation, let read else { return }
 		totals = read
-		if isCombined, filter == Self.unfiltered { workspace.rememberRegisterTotals(read, for: scope) }
+		if isCombined, filter == Self.unfiltered { workspace.rememberRegisterTotals(read, for: scope, readAt: change) }
 	}
 
 	private func loadChart() async {

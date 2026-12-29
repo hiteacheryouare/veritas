@@ -105,7 +105,7 @@ struct SidebarView: View {
 				case .combined(let register):
 					CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
 						.tag(SidebarRow.destination(.combined(register)))
-						.task { await model.preloadRegisterTotals(register.scope) }
+						.task(id: model.changeCount) { await model.preloadRegisterTotals(register.scope) }
 						.moveDisabled(true)
 				case .group(let group):
 					SidebarGroupHeader(name: group.name)
