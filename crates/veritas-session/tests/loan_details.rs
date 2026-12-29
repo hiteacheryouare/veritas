@@ -3277,6 +3277,32 @@ fn the_day_a_stretch_began_does_not_change_what_a_new_method_takes_out() {
 	}
 }
 
+/// A stretch set to start earlier leaves interest added before the last payment
+/// the person gave, which isn't worked out again.
+#[test]
+fn an_earlier_stretch_leaves_interest_from_before_the_last_payment() {
+	let mut book = added_on("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+	book.today = day("2027-01-10");
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2027-01-10");
+	});
+	run(&mut book, "2027-02-10");
+	let january = added(&book);
+	assert_eq!(january.len(), 1);
+	save(&mut book, |details| {
+		details.last_payment = Some(day("2027-02-10"));
+		details.unpaid = Some(cents(447));
+	});
+	assert_eq!(starts(&book), day("2027-02-10"));
+	let change = save(&mut book, |details| {
+		details.paying = not_since("2027-01-05")
+	});
+	assert_eq!(change.removed.dates, []);
+	run(&mut book, "2027-02-10");
+	assert_eq!(added(&book), january);
+}
+
 /// A payment short of the interest due leaves days before it to charge, and a
 /// new start takes out the row that holds them.
 #[test]

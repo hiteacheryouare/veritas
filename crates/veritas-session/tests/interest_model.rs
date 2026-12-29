@@ -1542,3 +1542,36 @@ proptest! {
 		}
 	}
 }
+
+/// Interest added before the day the person says the last payment was made is
+/// never worked out again, so an earlier stretch leaves it on the loan.
+#[test]
+fn a_mistaken_stretch_after_a_corrected_last_payment_leaves_nothing() {
+	let mut book = household();
+	for step in [
+		Step::NotPaying(2, 0),
+		Step::Wait(40),
+		Step::Pay(2, 7, 6_489, Interest::Suggested),
+		Step::LastPayment(2, 0),
+	] {
+		take(&mut book, &step).unwrap();
+	}
+	let name = id("lent");
+	let was = book.data().account_interest[&name].clone();
+	let before = interest_so_far(&book, "lent");
+	let from = days_after(book.today, -64);
+	let entry = SpanEntry {
+		from,
+		until: Some(from),
+		capitalizes_on: None,
+		reason: SpanReason::NotPaying,
+	};
+	for (old, new) in [(None, Some(entry)), (Some(from), None)] {
+		book.act(|data, today, _| {
+			interest::set_span(data, &name, old, new, today).map(|change| change.rows)
+		})
+		.unwrap();
+		assert_eq!(interest_so_far(&book, "lent"), before);
+	}
+	assert_eq!(book.data().account_interest[&name], was);
+}

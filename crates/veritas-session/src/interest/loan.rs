@@ -729,7 +729,7 @@ fn payments_stop(
 		return Ok(());
 	}
 	if let Some(old) = old.filter(|old| old.from != from) {
-		let took = took_before(current.data, &current.facts, Some(old), &span);
+		let took = took_before(current.data, &current.facts, Some(old), &span)?;
 		change.rows.push(remove_span(old));
 		change.removed = let_go(current.data, current.account, |period| {
 			old.covers(period.end) && period.start < from || took.contains(&period.end)
