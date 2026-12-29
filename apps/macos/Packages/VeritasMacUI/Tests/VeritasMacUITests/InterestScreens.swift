@@ -136,6 +136,22 @@ enum InterestScreens {
 		return workspace
 	}
 
+	static let reviews: [(name: String, way: InterestReview.Way, changes: InterestChanges)] = {
+		func figure(_ date: String, _ amount: Int64) -> InterestFigure { InterestFigure(date: date, amount: amount) }
+		func changed(_ rows: [InterestChange], net: Int64) -> InterestChanges { InterestChanges(changed: rows, added: [], removed: [], kept: [], net: net, payments: []) }
+		let months = (0..<60).map { index -> InterestChange in
+			let date = "\(2021 + index / 12)-\(String(format: "%02d", index % 12 + 1))-28"
+			return InterestChange(was: figure(date, 6_707 + Int64(index)), now: figure(date, 4_471 + Int64(index)))
+		}
+		return [
+			("one", .save, changed([InterestChange(was: figure("2025-11-30", 6_707), now: figure("2025-11-30", 4_471))], net: -2_236)),
+			("every-kind", .useRate(6_800_000), StubInterest.everyKind),
+			("many", .save, changed(months, net: -134_160)),
+			("wide", .keepWhole, changed([InterestChange(was: figure("2025-12-31", 123_456_789), now: figure("2026-01-01", 234_567_890))], net: 111_111_101)),
+			("deleting", .deleteStretch, StubInterest.withoutOctober)
+		]
+	}()
+
 	/// The dialogs alone, at the size each opens in.
 	static func takeovers() async throws -> [(name: String, size: TakeoverSize, view: AnyView)] {
 		try await dialogs().filter { !$0.name.contains("popover") }.map { ($0.name, $0.width == TakeoverSize.small.width ? .small : .medium, $0.view) }
@@ -239,8 +255,20 @@ enum InterestScreens {
 			await model.load()
 			model.paymentDay = 20
 			await model.refreshPreview()
-			try #require((model.refusal != nil) == isCleared && (model.preview?.removes != nil) == !isCleared)
-			dialogs.append(("loan-details-\(isCleared ? "refused" : "takes-out")", small, AnyView(LoanDetailsSheet(model: model) {})))
+			try #require((model.refusal != nil) == isCleared && model.hasChanges == !isCleared)
+			dialogs.append(("loan-details-\(isCleared ? "refused" : "changes")", small, AnyView(LoanDetailsSheet(model: model) {})))
+		}
+
+		let lower = LoanDetailsModel(workspace: waiting, accountID: "carloan", accountName: loan.name)
+		await lower.load()
+		lower.unpaid.type("50.00")
+		await lower.settleUnpaid()
+		try #require(lower.unpaidLower == 649)
+		dialogs.append(("loan-details-unpaid-lower", small, AnyView(LoanDetailsSheet(model: lower) {})))
+
+		for (name, way, changes) in reviews {
+			let review = InterestReview(workspace: waiting, command: .stillPaying(accountId: "carloan"), way: way, accountName: loan.name, changes: changes)
+			dialogs.append(("interest-changes-\(name)", medium, AnyView(InterestChangesSheet(review: review) {})))
 		}
 
 		let later = [LaterInterest(date: "2026-11-05", interest: 5_000), LaterInterest(date: "2026-11-08", interest: 4_820)]

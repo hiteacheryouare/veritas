@@ -212,7 +212,7 @@ public final class WorkspaceModel {
 	public private(set) var interest: InterestOverview?
 	/// The last read of it failed, so there is no list rather than an old one.
 	public private(set) var interestFailed = false
-	/// Interest the daily run added by itself, for the toast that can take it back.
+	/// Interest the daily run or a change added, changed or took out by itself, for the toast that can take it back.
 	public private(set) var interestNews: InterestNews?
 	/// Rows that look like interest we added to a loan, which a file from Actual came back without (INT-13).
 	public private(set) var lostLoanInterest: UInt32 = 0
@@ -2009,12 +2009,12 @@ public final class WorkspaceModel {
 				throw failure
 			}
 			#endif
-			let added = try await performed(command, in: session)
+			let effect = try await performed(command, in: session)
 			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
 			recorded(stepCount)
-			if let added { interestNews = InterestNews(step: stepCount, added: added) }
+			if let effect { interestNews = InterestNews(step: stepCount, effect: effect) }
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			let effects = await cardEffects(in: session)
 			await refresh(rereadsPictures: CardShelf.mayChangePicture(command))
@@ -2293,7 +2293,7 @@ public final class WorkspaceModel {
 	}
 
 	@discardableResult
-	private func performed(_ command: Command, in session: any BudgetSession) async throws -> InterestAdded? {
+	private func performed(_ command: Command, in session: any BudgetSession) async throws -> InterestEffect? {
 		let isSafe = !CardShelf.mayChangePicture(command)
 		if isSafe { pictureSafeCommands += 1 }
 		defer { if isSafe { pictureSafeCommands -= 1 } }
@@ -2977,7 +2977,11 @@ public final class WorkspaceModel {
 	private func noteInterest(_ added: InterestAdded?) {
 		guard let added, added.entries > 0 else { return }
 		stepCount += 1
-		interestNews = InterestNews(step: stepCount, added: added)
+		noteInterest(.added(added), step: stepCount)
+	}
+
+	func noteInterest(_ effect: InterestEffect, step: Int) {
+		interestNews = InterestNews(step: step, effect: effect)
 	}
 
 	private func refreshTags(of session: any BudgetSession) async {

@@ -826,6 +826,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func interestRates(_ accountID: String) async throws -> InterestRates { interestStore.rates(isLoan: accountStore.isLoan(accountID)) }
 	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { interestStore.loanDetails() }
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { try interestStore.preview(of: details) }
+	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? { try interestStore.changes(command) }
 	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { interestStore.countedElsewhere(draft) }
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { true }
 	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { "2026-12-01" }
@@ -923,10 +924,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
 		interestStore.due(accountStore.loanPreview(payment.loanAccountId, total: payment.total, interest: payment.interest, escrow: payment.escrow, fees: payment.fees), interest: payment.interest)
 	}
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
 		try writable()
 		try accountStore.recordLoanPayment(payment)
 		try record(.recordLoanPayment(payment: payment), before: stepAsNow(named: ""))
+		return nil
 	}
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
 		let digits = text.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)

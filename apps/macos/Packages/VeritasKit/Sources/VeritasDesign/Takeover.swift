@@ -464,6 +464,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	let title: String
 	let tone: TakeoverTone?
 	let scrolls: Bool
+	let scrollsWithKeys: Bool
 	let onClose: (() -> Void)?
 	let content: Content
 	let footer: Footer
@@ -479,16 +480,19 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	@State private var revealed: [Revealed] = []
 	@State private var position = ScrollPosition()
 	@State private var typing = DialogTyping()
+	@State private var reach = DialogReach()
 
 	static var titleHeight: CGFloat { 56 }
 	static var footerHeight: CGFloat { 64 }
 
 	/// `scrolls: false` for a body that scrolls on its own (a list or a table) or lays out two panes.
+	/// `scrollsWithKeys` for a long list with nothing in it to focus: the arrows and Page Up and Page Down scroll it, and its scroll bar shows as it opens.
 	/// `onClose` runs instead of a plain close when × or Esc is used, for a dialog whose Cancel does more.
-	public init(_ title: String, tone: TakeoverTone? = nil, scrolls: Bool = true, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+	public init(_ title: String, tone: TakeoverTone? = nil, scrolls: Bool = true, scrollsWithKeys: Bool = false, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
 		self.title = title
 		self.tone = tone
 		self.scrolls = scrolls
+		self.scrollsWithKeys = scrollsWithKeys
 		self.onClose = onClose
 		self.content = content()
 		self.footer = footer()
@@ -508,6 +512,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 				footerRow
 			}
 		}
+		.modifier(ScrollsWithKeys(isOn: scrollsWithKeys, position: $position, reach: reach))
 		.takeoverCloseAction(onClose.map { TakeoverCloseAction(id: closeID, run: $0) })
 	}
 
@@ -591,6 +596,9 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 			}
 		}
 		.scrollBounceBehavior(.basedOnSize)
+		.scrollIndicatorsFlash(onAppear: scrollsWithKeys)
+		.onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { _, visible in reach.visible = visible }
+		.onScrollGeometryChange(for: CGFloat.self, of: \.contentSize.height) { _, height in reach.height = height }
 		.onScrollGeometryChange(for: Bool.self) { geometry in
 			geometry.contentSize.height > geometry.containerSize.height + 1
 				&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
@@ -622,6 +630,49 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 				.frame(height: 1)
 				.opacity(isOverflowing ? 1 : 0)
 		}
+	}
+}
+
+/// How far a dialog's body reaches, for the keys that scroll it.
+@MainActor
+private final class DialogReach {
+	var visible = CGRect.zero
+	var height: CGFloat = 0
+}
+
+private struct ScrollsWithKeys: ViewModifier {
+	let isOn: Bool
+	@Binding var position: ScrollPosition
+	let reach: DialogReach
+	@FocusState private var hasKeys: Bool
+
+	func body(content: Content) -> some View {
+		if isOn {
+			content
+				.focusable()
+				.focusEffectDisabled()
+				.focused($hasKeys)
+				.onAppear { Task { hasKeys = true } }
+				.onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .home, .end], action: scroll)
+		} else {
+			content
+		}
+	}
+
+	private func scroll(_ press: KeyPress) -> KeyPress.Result {
+		guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]) else { return .ignored }
+		let top = reach.visible.minY, page = max(Size.row, reach.visible.height - Size.row)
+		let end = max(0, reach.height - reach.visible.height)
+		let next = switch press.key {
+		case .upArrow: top - Size.row
+		case .downArrow: top + Size.row
+		case .pageUp: top - page
+		case .pageDown: top + page
+		case .home: 0.0
+		default: end
+		}
+		position.scrollTo(y: min(max(0, next), end))
+		return .handled
 	}
 }
 

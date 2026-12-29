@@ -177,6 +177,12 @@ public final class LoanDetailsModel: Identifiable {
 	public var charging = Charging.notYet
 	public var chargedFrom: Date
 	public private(set) var preview: LoanDetailsPreview?
+	/// What the balance says about the unpaid figure, as last read.
+	public private(set) var inBalance: LoanUnpaidInBalance?
+	/// How much more unpaid interest the balance has than the figure typed, once they've stopped typing it.
+	public private(set) var unpaidLower: Int64?
+	/// What saving does to interest already on the loan, waiting for a yes.
+	public var review: InterestReview?
 	/// Why what's on screen now can't be saved, such as a change that would take out a cleared row.
 	public private(set) var refusal: String?
 	public private(set) var problem: String?
@@ -191,6 +197,9 @@ public final class LoanDetailsModel: Identifiable {
 	@ObservationIgnored private var checkBefore: UInt8??
 	@ObservationIgnored private var reads = 0
 	@ObservationIgnored private var openedKey: [AnyHashable] = []
+	/// The unpaid figure they stopped at, and the one the preview read.
+	@ObservationIgnored private var settledUnpaid = ""
+	@ObservationIgnored private var previewedUnpaid = ""
 
 	public init(workspace: WorkspaceModel, accountID: String, accountName: String, opening: Opening = .asIs, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
@@ -270,6 +279,8 @@ public final class LoanDetailsModel: Identifiable {
 			}
 			checkMonths = details.checkMonths
 		}
+		inBalance = found.inBalance
+		settledUnpaid = unpaid.text
 		form = found
 		switch opening {
 		case .asIs: break
@@ -303,7 +314,7 @@ public final class LoanDetailsModel: Identifiable {
 
 	public func refreshPreview() async {
 		reads += 1
-		let mine = reads
+		let mine = reads, typed = unpaid.text
 		guard let details = await details(reporting: false) else {
 			preview = nil
 			refuse(nil)
@@ -313,8 +324,22 @@ public final class LoanDetailsModel: Identifiable {
 		let found = await workspace.attempt { try await $0.loanDetailsPreview(id, details: details, today: today) }
 		guard mine == reads, !Task.isCancelled else { return }
 		preview = if case .success(let shown)? = found { shown } else { nil }
+		inBalance = preview?.inBalance ?? inBalance
+		previewedUnpaid = typed
+		compareUnpaid()
 		let isUntouched = key == openedKey || (showsRate && rateText.trimmingCharacters(in: .whitespaces).isEmpty)
 		if case .failure(let error)? = found, !isUntouched, case .inline(let message) = ErrorPresentation(error) { refuse(message) } else { refuse(nil) }
+	}
+
+	/// They stopped typing the unpaid figure, so it can be compared: every figure starts out too low.
+	public func settleUnpaid() async {
+		settledUnpaid = unpaid.text
+		if previewedUnpaid == settledUnpaid { compareUnpaid() } else { await refreshPreview() }
+	}
+
+	private func compareUnpaid() {
+		guard unpaid.text == settledUnpaid, previewedUnpaid == settledUnpaid else { return }
+		unpaidLower = isPaying ? preview?.inBalance.more : nil
 	}
 
 	/// Saving says the same thing, so that goes with the change that caused it.
@@ -323,14 +348,17 @@ public final class LoanDetailsModel: Identifiable {
 		refusal = reason
 	}
 
+	/// Saving opens the list of what changes, which says all of it.
+	public var hasChanges: Bool { preview?.changes != nil }
+
 	/// The one line under the card.
 	public var note: String? {
-		let removed = preview?.removes
-		let removes = [removed.flatMap { words.removes($0, also: false) }, removed.flatMap(words.unsplit)].compactMap(\.self)
-		let through = isStartingToPay ? preview?.addsThrough.flatMap { $0 == preview?.adds?.last ? nil : words.addsThrough($0) } : nil
-		var lines = [through].compactMap(\.self) + removes + [preview?.adds.map(words.savingAdds)].compactMap(\.self)
-		if !isPaying, isBuilding { lines.append(InterestWords.addsInterest(method, still: !removes.isEmpty)) }
-		return lines.isEmpty ? nil : lines.joined(separator: " ")
+		var lines: [String?] = []
+		if isStartingToPay { lines.append(preview?.addsThrough.flatMap { $0 == preview?.adds?.last ? nil : words.addsThrough($0) }) }
+		if let preview, !hasChanges { lines += [words.unsplit(preview.payments, withYear: false), preview.adds.map(words.savingAdds)] }
+		if !isPaying, isBuilding { lines.append(InterestWords.addsInterest(method)) }
+		let shown = lines.compactMap(\.self)
+		return shown.isEmpty ? nil : shown.joined(separator: " ")
 	}
 
 	private func details(reporting: Bool) async -> LoanDetails? {
@@ -385,13 +413,23 @@ public final class LoanDetailsModel: Identifiable {
 		return details
 	}
 
+	/// `false` keeps the sheet open: it couldn't be saved, a warning is new, or `review` has what to read first.
 	public func save() async -> Bool {
 		guard !isSaving else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
+		let warned = unpaidLower
+		await settleUnpaid()
+		guard unpaidLower == nil || unpaidLower == warned else { return false }
 		guard let details = await details(reporting: true) else { return false }
-		return await workspace.perform(.interest(command: .saveLoanDetails(accountId: accountID, details: details), today: WorkspaceModel.today()), inline: { problem = $0 })
+		switch await workspace.start(.saveLoanDetails(accountId: accountID, details: details), as: .save, on: accountName, inline: { problem = $0 }) {
+		case .saved: return true
+		case .refused: return false
+		case .asks(let changes):
+			review = changes
+			return false
+		}
 	}
 }
 
@@ -421,6 +459,8 @@ public final class FindRateModel: Identifiable {
 	public var picksSecond = false
 	public private(set) var problem: String?
 	public private(set) var isWorking = false
+	/// What a loan's new rate does to interest already on it, waiting for a yes.
+	public var review: InterestReview?
 	/// The savings sheet has to choose an envelope before a rate can be used.
 	public let needsEnvelope: Bool
 
@@ -542,8 +582,17 @@ public final class FindRateModel: Identifiable {
 	}
 
 	public func use() async -> Bool {
-		guard let found else { return false }
-		return await perform(.useFoundRate(accountId: accountID, rate: found))
+		guard let found, !isWorking else { return false }
+		isWorking = true
+		defer { isWorking = false }
+		problem = nil
+		switch await workspace.start(.useFoundRate(accountId: accountID, rate: found), as: .useRate(found.rateE8), on: accountName, inline: { problem = $0 }) {
+		case .saved: return true
+		case .refused: return false
+		case .asks(let changes):
+			review = changes
+			return false
+		}
 	}
 
 	public func waitForNext() async -> Bool {
