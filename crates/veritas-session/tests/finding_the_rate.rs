@@ -152,8 +152,10 @@ fn using_what_was_found_starts_savings_or_replaces_its_rate() {
 	start(&mut book, "savings", 1_000_000, "2027-01-10");
 	let use_it = |book: &mut Book, rate_e8: i64| {
 		let found = found_at(rate_e8);
-		book.act(|data, today, _| interest::use_found(data, &id("savings"), &found, today))
-			.unwrap();
+		book.act(|data, today, _| {
+			interest::use_found(data, &id("savings"), &found, today).map(|change| change.rows)
+		})
+		.unwrap();
 	};
 	book.today = day("2027-02-01");
 	use_it(&mut book, 4_400_000);
@@ -394,7 +396,7 @@ fn the_rate_found_starts_the_loans_interest() {
 	let typed = save_loan(book.data(), &id("car"), &details, book.today).unwrap();
 	let found = rate(7_250_000, LoanMethod::Daily365);
 	let used = interest::use_found(book.data(), &id("car"), &found, book.today).unwrap();
-	for rows in [used, typed.rows] {
+	for rows in [used.rows, typed.rows] {
 		book.act(|_, _, _| Ok(rows.clone())).unwrap();
 		let settings = book.data().tracked_interest(&id("car")).unwrap();
 		assert_eq!(settings.accrue_from, day("2027-02-10"));

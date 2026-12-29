@@ -1,6 +1,7 @@
 //! docs/finance/interest.md: rates, turning interest on for a savings account
 //! or a loan, and what happens to each period's interest.
 
+mod changes;
 mod daily;
 mod elsewhere;
 mod entries;
@@ -11,6 +12,7 @@ mod loan;
 mod lost;
 mod page;
 mod rates;
+mod redo;
 mod savings;
 mod short_list;
 mod spans;
@@ -23,6 +25,7 @@ use veritas_domain::{
 };
 use veritas_rules::{InterestBook, LinkedRows};
 
+pub use changes::{Adds, InterestChanges, with_changes};
 pub use daily::{Daily, daily, with_due};
 pub use elsewhere::{CountedElsewhere, counted_elsewhere};
 pub(crate) use entries::refuse_waiting;
@@ -37,8 +40,8 @@ pub(crate) use followed::add_followed;
 pub(crate) use imports::{as_interest, link, match_interest};
 pub(crate) use loan::change_loan;
 pub use loan::{
-	Adds, BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
-	adds_after, loan_form, save_loan,
+	BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
+	loan_form, save_loan,
 };
 pub use lost::{count_lost_interest, lost_loan_interest};
 pub use page::{
@@ -49,6 +52,7 @@ pub use rates::{
 	RateAnswer, RateEntry, answer_rate, check_due, confirm_rate, delete_rate, replace_rate,
 	set_rate,
 };
+pub use redo::{Figure, Fixed, Reworked, Stays};
 pub use savings::{
 	SavingsForm, SavingsSettings, always_add, interest_category, save_savings, savings_form,
 	start_savings,

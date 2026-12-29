@@ -48,12 +48,14 @@ pub struct Tile {
 pub(crate) type Stretch = (CivilDate, CivilDate, TileState);
 
 /// The periods from `from` that ended before `before`. One with a record keeps
-/// the dates it was recorded with.
+/// the dates it was recorded with, and takes in the days before it unless it is
+/// `apart` from them.
 pub(crate) fn tile(
 	records: &[InterestPeriod],
 	(from, until): (CivilDate, Option<CivilDate>),
 	before: CivilDate,
 	last_day: impl Fn(CivilDate) -> Result<CivilDate, CoreError>,
+	apart: impl Fn(&InterestPeriod, CivilDate) -> bool,
 ) -> Result<Vec<Stretch>, CoreError> {
 	let inside = |date: CivilDate| until.is_none_or(|until| date <= until);
 	let mut found = Vec::new();
@@ -68,7 +70,7 @@ pub(crate) fn tile(
 			end = end.min(until);
 		}
 		if let Some(period) = stored {
-			if period.start <= start || period.end <= end {
+			if period.start <= start || period.end <= end && !apart(period, start) {
 				end = period.end;
 				state = period.status.into();
 			} else if period.start <= end {

@@ -12,8 +12,8 @@ use veritas_rules::{LinkedRows, LoanFacts, can_be_interest};
 use super::loan::{check_loan, usual_method};
 use super::savings::{check_savings, interest_category};
 use super::{
-	RateEntry, SavingsSettings, change_loan, invalid, put_settings, save_savings, savings_form,
-	set_rate, words,
+	LoanChange, RateEntry, SavingsSettings, change_loan, invalid, put_settings, save_savings,
+	savings_form, set_rate, words,
 };
 
 /// How long we wait when we don't know when interest comes.
@@ -321,22 +321,21 @@ pub fn use_found(
 	account: &AccountId,
 	found: &FoundRate,
 	today: CivilDate,
-) -> Result<Vec<Row>, CoreError> {
+) -> Result<LoanChange, CoreError> {
 	let loan = check(data, account, today)?;
-	let mut rows = if data.tracked_interest(account).is_some() && !loan {
+	let mut change = if data.tracked_interest(account).is_some() && !loan {
 		let entry = RateEntry {
 			from: Some(today),
 			rate_e8: found.rate_e8,
 			basis: found.basis,
 			waives_unpaid: false,
 		};
-		set_rate(data, account, &entry, today)?
+		set_rate(data, account, &entry, today)?.into()
 	} else if loan {
 		change_loan(data, account, today, |details| {
 			details.rate_e8 = Some(found.rate_e8);
 			details.method = found.method.unwrap_or(details.method);
 		})?
-		.rows
 	} else {
 		let settings = SavingsSettings {
 			active: true,
@@ -344,11 +343,11 @@ pub fn use_found(
 			rate: Some((found.rate_e8, found.basis)),
 			..savings_form(data, account, today)?.settings
 		};
-		save_savings(data, account, &settings, today)?
+		save_savings(data, account, &settings, today)?.into()
 	};
-	let after = crate::writes::applied(data, &rows);
-	rows.extend(stop_finding(&after, account));
-	Ok(rows)
+	let after = crate::writes::applied(data, &change.rows);
+	change.rows.extend(stop_finding(&after, account));
+	Ok(change)
 }
 
 /// How a loan's interest builds, as it is kept or by what kind of loan it is.
