@@ -76,6 +76,34 @@ pub(super) fn is_ours(data: &BudgetData, period: &InterestPeriod) -> bool {
 	}
 }
 
+/// The last days of the periods [`is_ours`] is true of, but for a row the setup
+/// wouldn't give by itself: one from an earlier setup's start, which `was`,
+/// a rate corrected with the change, doesn't alter.
+pub(super) fn ours(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+	was: &[Row],
+) -> Result<BTreeSet<CivilDate>, CoreError> {
+	let setup = Setups {
+		was,
+		..Setups::new(data, account, today, &[])
+	};
+	let mut ours = setup.recorded();
+	ours.retain(|period| is_ours(data, period));
+	let entries = setup.entries(was, &ours)?;
+	let gives = |period: &InterestPeriod| {
+		let mut same = entries.iter().filter(|entry| entry.end == period.end);
+		same.any(|entry| match (period.holds, entry.holds) {
+			(Some(was), Some(now)) => now.through == was.through && now.from >= was.from,
+			(was, _) => was.is_none(),
+		})
+	};
+	let ours = ours.into_iter();
+	let ours = ours.filter(|period| period.status == PeriodStatus::Held || gives(period));
+	Ok(ours.map(|period| period.end).collect())
+}
+
 fn days_of(start: CivilDate, end: CivilDate, holds: Option<HeldDays>) -> (CivilDate, CivilDate) {
 	holds.map_or((start, end), |days| (days.from, days.through))
 }
@@ -171,14 +199,13 @@ impl<'a> Setups<'a> {
 			.collect()
 	}
 
-	/// Works the rows that are still our estimate out again wherever the two
-	/// setups differ. `keeps` says which are left as they are, and `replaces`
-	/// which of the person's own figures go with them. The rows of `gone` are
-	/// already taken out by the change.
+	/// Works the rows of `redoes` out again wherever the two setups differ.
+	/// `replaces` are those of the person's own figure that go with them. The
+	/// rows of `gone` are already taken out by the change.
 	pub(super) fn redo(
 		&self,
 		gone: &BTreeSet<CivilDate>,
-		keeps: impl Fn(&InterestPeriod) -> bool,
+		redoes: &BTreeSet<CivilDate>,
 		replaces: &BTreeSet<CivilDate>,
 	) -> Result<Redone, CoreError> {
 		let recorded = self.recorded();
@@ -189,32 +216,16 @@ impl<'a> Setups<'a> {
 				.filter(|period| !gone.contains(&period.end))
 		};
 		let redoes = |period: &InterestPeriod| {
-			replaces.contains(&period.end) || is_ours(self.data, period) && !keeps(period)
+			redoes.contains(&period.end) || replaces.contains(&period.end)
 		};
-		let mut aside: Vec<_> = left().filter(|period| redoes(period)).collect();
+		let aside: Vec<_> = left().filter(|period| redoes(period)).collect();
 		if left().next().is_none() {
 			return Ok(Redone::default());
 		}
-		let mut was = self.entries(self.was, &aside)?;
-		// One the setup as it was gives no row like is from an earlier setup's
-		// start, though this one's is before it.
-		let through = |days: Option<HeldDays>| days.map(|days| days.through);
-		let count = aside.len();
-		aside.retain(|period| {
-			let same = |entry: &Entry| {
-				entry.end == period.end
-					&& (period.holds.is_none() || through(entry.holds) == through(period.holds))
-			};
-			period.status == PeriodStatus::Held
-				|| replaces.contains(&period.end)
-				|| was.iter().any(same)
-		});
-		if aside.len() < count {
-			was = self.entries(self.was, &aside)?;
-		}
+		let was = self.entries(self.was, &aside)?;
 		let will = self.entries(self.will, &aside)?;
 		let mut redone = Redone {
-			stays: self.stays(left().filter(|period| !redoes(period)))?,
+			stays: self.stays(left().filter(|period| !is_ours(self.data, period)))?,
 			..Redone::default()
 		};
 		let (mut out, mut waiting) = (Vec::new(), Vec::new());

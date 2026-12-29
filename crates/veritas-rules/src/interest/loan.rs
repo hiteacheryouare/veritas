@@ -1252,11 +1252,14 @@ impl<'a> Walk<'a> {
 				|days| Ok(Some(days)),
 			)?
 		};
-		let interest = kept.unwrap_or(interest);
+		let mut interest = kept.unwrap_or(interest);
 		let since = self.counts_from()?;
 		match fixed.filter(|_| end >= self.loan.accrue_from) {
 			Some(days) => {
 				self.covered = self.holding(days)?;
+				let (Covered::Days { carried: left, .. } | Covered::Months { owing: left, .. }) =
+					self.covered;
+				interest = less(interest, left);
 				self.keep_short_since(self.short_since, since);
 			}
 			None if end >= self.loan.accrue_from => {

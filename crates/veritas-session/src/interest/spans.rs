@@ -8,7 +8,7 @@ use veritas_domain::{
 use veritas_rules::{InterestBook, LinkedRows, LoanFacts, Overlap};
 
 use super::loan::check_loan;
-use super::redo::{Redone, Reworked, Setups, Stays, is_ours};
+use super::redo::{Redone, Reworked, Setups, Stays, ours};
 use super::{
 	invalid, put_settings, put_span, remove_period, remove_span, settings_of, stranded, words,
 };
@@ -213,19 +213,22 @@ pub fn set_span(
 		})
 	};
 	if changes {
+		let ours = ours(data, account, today, &[])?;
 		let charged = Setups::new(data, account, today, &change.rows).still_charges()?;
 		let stranded = removed_ends(&change.rows);
 		change.removed = let_go(data, account, |period| {
 			let leaves = old.is_some_and(|old| old.covers(period.end)) && !kept(period);
 			let covered = |moved: &AccountInterest| covered_again(period, settings, moved);
 			let goes = leaves || moved.as_ref().is_some_and(covered);
-			goes && !is_ours(data, period) && !charged(period) && !stranded.contains(&period.end)
+			goes && !ours.contains(&period.end)
+				&& !charged(period)
+				&& !stranded.contains(&period.end)
 		})?;
 		change.rows.extend(change.removed.rows.clone());
 		let gone = removed_ends(&change.rows);
 		let redone = Setups::new(data, account, today, &change.rows).redo(
 			&gone,
-			|_| false,
+			&ours,
 			&took.unwrap_or_default(),
 		)?;
 		change.join(redone)?;
@@ -397,6 +400,17 @@ pub(super) fn start_after(
 	}
 }
 
+/// Whether a payment covered the due date a stretch begins on, so the stretch's
+/// first row is for the next one.
+pub(super) fn covers_first_due(
+	paid: CivilDate,
+	from: CivilDate,
+	(method, day): (LoanMethod, u8),
+) -> Result<bool, CoreError> {
+	let due = interest_day_from(from, day)? == from;
+	Ok(method == LoanMethod::Monthly && paid == from && due)
+}
+
 /// The settings once these are its stretches, when that moves the day the
 /// loan's interest counts from (INT-4.1a).
 pub(super) fn moved_start(
@@ -427,7 +441,9 @@ pub(super) fn moved_start(
 		.map(|span| span.from)
 		.find(|from| before.iter().all(|span| span.from != *from));
 	let earlier = new.filter(|from| *from < start && *from <= last && !in_a_figure(settings, last));
-	if let Some(from) = earlier {
+	if let Some(from) = earlier
+		&& !covers_first_due(last, from, builds)?
+	{
 		if facts.paid_by(last) != Some(last) {
 			return Err(invalid(words::LAST_PAYMENT_INSIDE));
 		}
@@ -493,15 +509,17 @@ fn put_back(
 	let since = |from: &CivilDate| since_moved(settings, *from);
 	let moved_for = was.iter().copied().find(since);
 	let own = start_after(facts, set_up, builds, &[])?;
+	let covered = covers_first_due(set_up, set_up, builds)?;
 	let moves = |from: &CivilDate| {
-		Some(*from) == moved_for || *from < own && (since(from) || !was.contains(from))
+		let first = *from < own && !(covered && *from == set_up);
+		Some(*from) == moved_for || first && (since(from) || !was.contains(from))
 	};
 	let from = now.into_iter().find(moves);
 	let Some(from) = from else {
-		let another = starts(spans)
-			.iter()
-			.any(|from| since(from) || !was.contains(from));
-		return set_up_again(settings, facts, (builds, spans), (set_up, another));
+		// One another way to build set aside is needed when that changes back.
+		let holds = |from: &CivilDate| since(from) || !was.contains(from);
+		let waits = settings.last_paid == Some(set_up) && starts(spans).iter().any(holds);
+		return set_up_again(settings, facts, (builds, spans), (set_up, waits));
 	};
 	if moved_for == Some(from) {
 		return Ok(None);
@@ -558,7 +576,9 @@ pub(super) fn rebuilt(
 		None => *from >= settings.accrue_from,
 	};
 	let from = spans.iter().map(|span| span.from);
-	let from = from.filter(|from| *from <= set_up && *from < own && since(from));
+	let covered = covers_first_due(set_up, set_up, builds)?;
+	let from = from.filter(|from| *from < own && since(from));
+	let from = from.filter(|from| *from < set_up || *from == set_up && !covered);
 	let moved = match from.min() {
 		Some(from) => {
 			let start = start_before(facts, from, builds, spans)?;
@@ -669,6 +689,9 @@ pub(super) fn start_inside(
 	let Some(span) = span.filter(|span| known && span.from < own) else {
 		return Ok(None);
 	};
+	if covers_first_due(last, span.from, builds)? {
+		return Ok(None);
+	}
 	let start = start_before(facts, span.from, builds, spans)?;
 	Ok(started(settings, start, Some(last)))
 }

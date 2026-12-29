@@ -531,6 +531,9 @@ fn start_over(
 	let from = book.data().account_interest[&id(loan)]
 		.counts_from()
 		.unwrap();
+	// A month's days before a daily start aren't owed.
+	let monthly =
+		book.data().account_interest[&id(loan)].loan_method() == Some(LoanMethod::Monthly);
 	for was in before.iter().filter(|was| was.state == TileState::Held) {
 		let days = was.holds.unwrap();
 		let account = id(loan);
@@ -543,7 +546,7 @@ fn start_over(
 			};
 			shares && (period.status == PeriodStatus::Held || added())
 		});
-		if charges[&was.end] >= from {
+		if charges[&was.end] >= from && (monthly || days.through >= from) {
 			assert!(now.next().is_some(), "{loan}: {was:?}");
 		}
 	}
@@ -1040,10 +1043,7 @@ fn added_loans() -> impl Strategy<Value = AddedLoan> {
 			payment_day,
 			last_payment,
 			unpaid_since: unpaid_since
-				// Skips a loan unpaid since the day it was paid, which charges a month
-				// twice: a_loan_unpaid_since_the_day_it_was_paid_adds_a_month_once.
-				.filter(|_| last_payment != Some(0))
-				.map(|since| last_payment.map_or(since, |last| since.min(last - 1))),
+				.map(|since| last_payment.map_or(since, |last| since.min(last))),
 		},
 	)
 }
@@ -2006,7 +2006,6 @@ fn to_daily_and_back(book: &mut Book, loan: &str) {
 }
 
 #[test]
-#[ignore = "known fault: the 1st is charged as a month of its own (issue #293)"]
 fn a_payment_before_a_loan_unpaid_since_its_last_one_leaves_its_start() {
 	let mut book = household();
 	for step in [
@@ -2048,8 +2047,9 @@ fn a_payment_recorded_the_day_a_stretch_begins_moves_its_start_at_once() {
 fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_to_the_same() {
 	let mut book = household();
 	for step in [
+		Step::Wait(1),
 		Step::Whole(1, 20_000),
-		Step::Pay(1, 16, 5_000, Interest::Suggested),
+		Step::Pay(1, 17, 5_000, Interest::Suggested),
 		Step::Wait(10),
 		Step::NotPaying(1, 10),
 		Step::DeletePayment(20),
@@ -2058,7 +2058,11 @@ fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_t
 	}
 	let was = copy(&book);
 	to_daily_and_back(&mut book, "home");
-	assert_eq!(interest_so_far(&book, "home"), 153_639);
+	assert_eq!(
+		was.data().account_interest[&id("home")].accrue_from,
+		day("2027-01-02")
+	);
+	assert_eq!(interest_so_far(&book, "home"), 41_790);
 	assert_same_interest_for_a_year(&book, &was, "home");
 }
 
@@ -2066,7 +2070,6 @@ fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_t
 /// day's payment recorded, comes to the same whether the person says its
 /// balance has no unpaid interest at once or later.
 #[test]
-#[ignore = "known limit: the 1st is charged as a month of its own (issue #293)"]
 fn a_loan_unpaid_since_the_day_it_was_paid_adds_a_month_once() {
 	let setup = AddedLoan {
 		on: 0,
