@@ -1394,8 +1394,9 @@ proptest! {
 
 	/// The two daily years are 0.07% apart, so changing one for the other
 	/// leaves about as much on the loan and unpaid. Changing how interest
-	/// builds and changing it back leaves everything as it was, unless
-	/// that took out a row from before a start.
+	/// builds and changing it back leaves everything as it was, but for what the
+	/// last payment covers: one way may have an entry on a date where the other
+	/// charges nothing.
 	#[test]
 	fn a_new_way_to_build_loses_no_interest(
 		steps in proptest::collection::vec(steps(), 1..25),
@@ -1427,8 +1428,16 @@ proptest! {
 				book.data().periods_of(&id(loan)).cloned().collect()
 			};
 			let recorded = records(&book);
+			let daily = was.loan_method() != Some(LoanMethod::Monthly);
+			let since = |period: &InterestPeriod| {
+				was.last_paid.is_none_or(|paid| {
+					period.end > paid && (!daily || period.days().from >= paid)
+				})
+			};
+			let from_before = recorded.iter().any(|period| !since(period));
 			let figures = |book: &Book| -> BTreeMap<CivilDate, Money> {
 				let rows = recorded_rows(book, loan).into_iter();
+				let rows = rows.filter(|(period, _)| since(period));
 				rows.map(|(period, row)| (period.end, row.amount)).collect()
 			};
 			let added = figures(&book);
@@ -1467,7 +1476,7 @@ proptest! {
 					..now.clone()
 				};
 				prop_assert_eq!(&but_its_start, &was);
-				if !answered && open.is_empty() {
+				if !from_before && !answered && open.is_empty() {
 					assert_same_interest_for_a_year(&book, &held, loan);
 				}
 				continue;
@@ -1481,7 +1490,7 @@ proptest! {
 			} else {
 				now
 			};
-			if records(&book) == recorded && now == &was {
+			if !from_before && records(&book) == recorded && now == &was {
 				prop_assert_eq!(interest_so_far(&book, loan), before);
 			}
 			if now == &was && !answered {

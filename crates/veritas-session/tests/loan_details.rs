@@ -4926,6 +4926,38 @@ fn a_loan_never_paid_has_its_figure_in_its_first_row_once() {
 	}
 }
 
+/// INT-6.15: a row from before the last payment may have no place the other way,
+/// and the confirm names it.
+#[test]
+fn a_change_of_method_and_back_names_a_row_from_before_the_last_payment() {
+	let mut book = owing("2027-01-02", AccountLabel::AutoLoan, 2_000_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(7_250_000);
+		details.paying = not_since("2026-12-31");
+	});
+	let over = stretch("2026-12-31", Some("2027-01-01"));
+	set_span(&mut book, Some("2026-12-31"), Some(over)).unwrap();
+	run(&mut book, "2027-01-03");
+	save(&mut book, |details| {
+		details.last_payment = Some(day("2027-01-02"));
+	});
+	let both = rows(&[("2026-12-31", -397), ("2027-01-01", -397)]);
+	assert_eq!(added(&book), both);
+	let there = save_with_due(&mut book, |details| {
+		by_month(details);
+		details.payment_day = Some(18);
+	});
+	assert_eq!((added(&book), there.removed.dates), (both.clone(), vec![]));
+	let back = save_with_due(&mut book, |details| {
+		daily(details);
+		details.payment_day = None;
+	});
+	assert_eq!(back.removed.dates, [day("2027-01-01")]);
+	assert_eq!(added(&book), rows(&[("2026-12-31", -397)]));
+	book.undo();
+	assert_eq!(added(&book), both);
+}
+
 /// INT-11.1: a payment of interest covers the days before it and leaves the rest
 /// unpaid, which clearing the row they are in changes nothing about.
 #[test]
