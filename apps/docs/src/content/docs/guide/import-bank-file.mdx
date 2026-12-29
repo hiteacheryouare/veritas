@@ -69,14 +69,18 @@ A CSV import gathers these rows in its review under **These look like bills and 
 
 ### Interest from your bank
 
-When an account [keeps track of interest](../savings-interest/), its interest is in your register as our figure, or waiting for you to add it, before the bank's own line arrives. The review puts the two together so a month never holds both. A row is the month's interest when it's dated from 3 days before to 7 days after interest day and the bank marked it as interest, its payee or memo says "interest", or its payee is one your interest came from before.
+When an account [keeps track of interest](../savings-interest/), its interest is in your register as our figure, or waiting for you to add it, before the bank's own line arrives. The review puts the two together, so the same interest isn't counted twice when it recognizes the bank's line. A row is the month's interest when it's dated from 3 days before to 7 days after interest day and the bank marked it as interest, its payee or memo says "interest", or its payee is one your interest came from before.
 
 - **Our figure is in the register and still an estimate.** The bank's line takes over that transaction, with the bank's amount and date, cleared, and nothing new is added. When the amounts differ, the row is listed under **Is this the interest?** with **Use** the bank's amount, **Keep** ours and **Add both**, starting on Use.
 - **You typed, changed or cleared the figure yourself.** The row links to your entry and leaves its amount alone. When the amounts differ, the choice starts on **Keep** yours, with **Use** beside it. A reconciled month offers Keep or **Add both**.
 - **The month is still waiting.** The row comes in as that month's interest, with the caption "October's interest, about 31.00, is waiting.", and the waiting month goes away. On budget, it's filed in the account's interest envelope.
-- **The month already has the bank's interest.** A second line, like a bonus or a correction, is added as an ordinary transaction under "October already has interest from your bank."
+- **The month already has the bank's interest.** A second line, like a bonus or a correction, comes in as an ordinary transaction under "October already has interest from your bank."
 
-A row with none of those signs, but within 50 cents or 10% of our figure, is asked about with **Add as October's interest** or **Add as new**, and the Import button waits until you choose. A transaction the bank's line takes over or links to is marked cleared, whatever **Mark imported transactions cleared** is set to. A CSV import asks the same questions in its review.
+**Keep** leaves the amount in your register, makes it your own figure, marks it cleared and adds nothing. **Add both** records the bank's line as a second transaction, so choose it only when the line is a different payment, like a bonus. A line added with Add both, with **Add as new**, or under "already has interest from your bank" isn't filed in the interest envelope, so on budget, give it an envelope in the register.
+
+A row with none of those signs, but within 50 cents or 10% of our figure, might be the interest, and the review starts it with nothing chosen and holds the Import button until you answer. While the month is still waiting, it offers **Add as October's interest** or **Add as new**. With our estimate in the register it offers **Use**, **Keep** and **Add both**, and with a figure of your own, Keep, Use and Add both. A line further off than that isn't recognized at all, and [the savings article](../savings-interest/#when-your-banks-figure-arrives) shows how to mark it as the interest yourself.
+
+A transaction the bank's line takes over or links to is marked cleared, whatever **Mark imported transactions cleared** is set to. A CSV import asks the same questions in its review.
 
 <Screenshot name="import-interest" alt="The Import transactions sheet for a savings account, with a bank interest row under Is this the interest? and Use, Keep and Add both, Use chosen." />
 

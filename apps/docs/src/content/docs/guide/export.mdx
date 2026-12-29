@@ -75,12 +75,12 @@ OFX needs a currency, so a budget without one can't be exported this way. Verita
 
 ## Interest in an export
 
-Interest Veritas recorded, on savings and on loans, is in every format as ordinary transactions, and an OFX file marks each of those rows as interest. What differs is whether the rates and settings behind it go too.
+Interest Veritas recorded, on savings and on loans, is in every format as ordinary transactions, and an OFX file marks each of those transactions as interest. Interest inside a loan payment's split isn't marked. What differs is whether the rates and settings behind it go too.
 
 - **Actual and JSON** keep every rate and interest setting. Import an Actual export into Veritas and they come back, with any months that were waiting still waiting. Actual itself doesn't show rates, won't add interest and doesn't see months still waiting, because those aren't transactions yet.
 - **CSV, YNAB CSV and OFX** have the transactions and nothing else, so the rates, the settings and any months still waiting stay behind.
 
-In an Actual export, each interest entry Veritas added to a loan's balance ends its note with "Veritas loan interest". That marker lets Veritas count those rows in Net profit again if the file comes back without its interest records: a notice says how many rows it found, as in "3 rows look like interest we added to a loan, but Net Profit isn't counting them.", and **Count in Net Profit** puts them back. When the records come back with the file, Veritas takes the marker off again. If you change the amount or date of an interest entry in Actual, Veritas keeps your figure when the file comes back, and a month you deleted there isn't added again.
+In an Actual export, each interest entry Veritas added to a loan's balance ends its note with "Veritas loan interest". That marker lets Veritas count those rows in Net profit again if the file comes back without its interest records: a notice says how many rows it found, as in "3 rows look like interest we added to a loan, but Net Profit isn't counting them.", and **Count in Net Profit** puts them back. If you change the amount or date of an interest entry in Actual, Veritas keeps your figure when the file comes back, and a month you deleted there isn't added again.
 
 ## Gift and transit cards in an export
 
