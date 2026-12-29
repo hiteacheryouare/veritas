@@ -387,7 +387,7 @@ struct RealCoreInterestOnceTests {
 				try #require(await editor.save())
 				let paid = try await Interest.balance(workspace, boat)
 				#expect(!(await details.save()), "Save would add another total than the one beside it")
-				#expect(details.problem == "This loan changed while this was open, so we saved nothing. Check what Save adds now, then save again.")
+				#expect(details.problem == "This loan changed while this was open, so we saved nothing. Check the new figures before you go ahead.")
 				#expect(try await Interest.balance(workspace, boat) == paid)
 				#expect(details.preview?.adds != nil && details.preview?.adds != said, "it says the new one by now")
 				try await workspace.quietly { try await $0.undo() }
@@ -506,7 +506,10 @@ struct InterestSentenceTests {
 		#expect(words.line(entry) == "Later payments may already have paid all of this, leaving nothing to add.")
 		entry.reconciledPast = "2026-11-04"
 		#expect(words.line(entry).hasPrefix("You've reconciled past Nov 4"), "the first that applies")
-		(entry.reconciledPast, entry.mayBePaid) = (nil, nil)
+		entry.reconciledPast = nil
+		entry.noRate = InterestDays(start: "2026-10-01", end: "2026-10-09")
+		#expect(words.line(entry).hasPrefix("There's no rate for"), "without every day's rate the amount isn't whole, so what was paid of it can't be said yet")
+		(entry.noRate, entry.mayBePaid) = (nil, nil)
 		#expect(!entry.hasNote && words.line(entry).contains("6.80%"))
 	}
 
