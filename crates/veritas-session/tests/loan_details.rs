@@ -4926,6 +4926,27 @@ fn a_loan_never_paid_has_its_figure_in_its_first_row_once() {
 	}
 }
 
+/// INT-11.1: a payment of interest covers the days before it and leaves the rest
+/// unpaid, which clearing the row they are in changes nothing about.
+#[test]
+fn clearing_a_row_keeps_what_a_payment_of_interest_left() {
+	let mut book = unpaid_since_november("2027-01-05");
+	pay(&mut book, "2026-12-16", 2_000, 0);
+	save(&mut book, |details| {
+		details.last_payment = Some(day("2026-12-16"));
+	});
+	let through = stretch("2026-11-01", Some("2026-12-31"));
+	set_span(&mut book, Some("2026-11-01"), Some(through)).unwrap();
+	run(&mut book, "2027-01-21");
+	pay(&mut book, "2027-01-10", 1_500, 1_500);
+	set_span(&mut book, None, Some(stretch("2027-01-20", None))).unwrap();
+	run(&mut book, "2027-02-01");
+	assert_eq!(added(&book)[2], ("2027-01-31".to_owned(), -5_430));
+	assert_eq!(form(&book).details.unpaid, Some(cents(12_149)));
+	clear(&mut book, "2027-01-31");
+	assert_eq!(form(&book).details.unpaid, Some(cents(12_149)));
+}
+
 /// INT-4.2: a row that stays holds its days, so a stretch that ends before it
 /// has nothing of its own to add for them.
 #[test]
