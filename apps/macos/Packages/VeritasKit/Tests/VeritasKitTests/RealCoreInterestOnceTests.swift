@@ -192,7 +192,7 @@ struct RealCoreInterestOnceTests {
 				let rate = NewSavingsRateModel(workspace: workspace)
 				#expect(rate.isEmpty)
 				rate.rateText = "lots"
-				#expect(rate.draft() == nil && rate.problem == "Enter the rate as a number.")
+				#expect(rate.draft() == nil && rate.problem == "We can't read lots as a rate. Enter a percent, such as 6.25.")
 				rate.rateText = "4.25"
 				let draft = try #require(rate.draft())
 				#expect(rate.problem == nil)

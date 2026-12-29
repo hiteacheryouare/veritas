@@ -445,9 +445,12 @@ fn filing_into(
 	(filed, rules)
 }
 
-/// Its name, else its payee's, as the Bills page titles it.
+/// The name the person gave it, else Actual's, else its payee's, as the Bills
+/// page titles it.
 fn schedule_label(data: &BudgetData, schedule: &veritas_domain::Schedule) -> Option<String> {
-	schedule.name.clone().or_else(|| {
+	let meta = data.schedule_meta.get(&schedule.id);
+	let shown = meta.and_then(|meta| meta.display_name.clone());
+	shown.or_else(|| schedule.name.clone()).or_else(|| {
 		let view = veritas_rules::read_bill(schedule, data.rules.get(&schedule.rule), data).ok()?;
 		Some(data.payees.get(&view.bill.payee?)?.name.clone())
 	})

@@ -59,7 +59,8 @@ Every field that takes a rate.
 
 | Where | Words |
 |---|---|
-| Not a number | Enter the rate as a number. |
+| Not a number | We can't read {what was typed} as a rate. Enter a percent, such as 6.25. |
+| Nothing typed | Enter a percent, such as 6.25. |
 | Below 0 or above 100 | Enter a rate from 0% to 100%. |
 | More than 5 decimal places | Round the rate to 5 decimal places. |
 
@@ -451,11 +452,11 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Balance sheet and its PDF, a loan behind on payments | Plus about {amount} of unpaid interest |
 | Income statement, expense line | Interest added to loans |
 | Owner's equity, line | Interest earned off budget |
-| Cash flow, line under Net Profit | Add back interest added to loans |
+| Cash flow, line under Net profit | Add back interest added to loans |
 | Net profit page, line | Add back interest added to loans |
 | Expenses by envelope, extra line | Interest added to loans |
-| Sankey, source | Added to loans (no cash) |
-| Debt paydown card and each loan, beside Debt paydown | {amount} of interest added to loans in these dates |
+| Money flow, source | Added to loans (no cash) |
+| Debt paydown card and each loan, beside Debt paydown | {amount} of interest added to loans for these dates |
 | Debt paydown card, under Owed on loans, a loan behind on payments | Plus about {amount} of unpaid interest |
 
 ## Tax
@@ -485,9 +486,9 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Export, one entry waiting | 1 interest entry is waiting and isn't in this file. |
 | Actual export, loss line | Actual doesn't show rate history or interest settings and won't add interest, but they come back when you import the file here. |
 | Actual export, estimates in the file | {n} interest entries are estimates. Check them in Actual before syncing your bank. |
-| Import of an Actual file that lost its interest records | {n} rows look like interest we added to a loan, but Net Profit isn't counting them. |
-| The same, one row | 1 row looks like interest we added to a loan, but Net Profit isn't counting it. |
-| Its button | Count in Net Profit |
+| Import of an Actual file that lost its interest records | {n} entries look like interest we added to a loan, but Net profit isn't counting them. |
+| The same, one entry | 1 entry looks like interest we added to a loan, but Net profit isn't counting it. |
+| Its button | Count in Net profit |
 
 ## States
 

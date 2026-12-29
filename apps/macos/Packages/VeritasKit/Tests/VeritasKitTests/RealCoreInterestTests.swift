@@ -148,7 +148,7 @@ struct RealCoreInterestTests {
 				#expect(editor.rateText == "4.40" && editor.startsToday && editor.basis == .apy)
 				editor.rateText = "lots"
 				#expect(await !editor.save())
-				#expect(editor.problem == "Enter the rate as a number.")
+				#expect(editor.problem == "We can't read lots as a rate. Enter a percent, such as 6.25.")
 				editor.rateText = "101"
 				#expect(await !editor.save())
 				#expect(editor.problem == "Enter a rate from 0% to 100%.")

@@ -304,7 +304,8 @@ public final class YnabImportModel: Identifiable {
 	}
 
 	private func message(for error: any Error) -> String {
-		switch ErrorPresentation(error, during: .creating) {
+		if case FfiError.Internal = error { return YnabWords.bug }
+		return switch ErrorPresentation(error, during: .creating) {
 		case .inline(let text): text
 		case .alert(let alert): [alert.title + ".", alert.message].compactMap(\.self).joined(separator: " ")
 		default: YnabWords.unreadable

@@ -40,8 +40,8 @@ struct ImportInterestTests {
 	}
 
 	@Test func oneLostRowIsSaidAsOne() {
-		#expect(InterestWords.lost(1) == "1 row looks like interest we added to a loan, but Net Profit isn't counting it.")
-		#expect(InterestWords.lost(4) == "4 rows look like interest we added to a loan, but Net Profit isn't counting them.")
+		#expect(InterestWords.lost(1) == "1 entry looks like interest we added to a loan, but Net profit isn't counting it.")
+		#expect(InterestWords.lost(4) == "4 entries look like interest we added to a loan, but Net profit isn't counting them.")
 	}
 
 	@Test func theReviewSaysHowManyEstimatesItReplaces() {

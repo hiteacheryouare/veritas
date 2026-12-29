@@ -210,6 +210,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await link.value?.saver.shown(notice)
 	}
 
+	func willReload() async {
+		await link.value?.saver.repeatWrittenAgain()
+	}
+
 	func retrySave() async {
 		_ = await link.value?.autosave.saveNow()
 		await refreshDocumentState()
@@ -435,14 +439,14 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		do {
 			try files.createDirectory(at: staging, withIntermediateDirectories: true)
 		} catch {
-			throw FfiError.Io(message: "Can't prepare the export in \(staging.path(percentEncoded: false)). Check the disk has space.")
+			throw FfiError.Io(message: "We couldn't start the export, so no file was saved. If your Mac's drive is full, free up some space and export again.")
 		}
 		let session = session
 		let findings = try await gatedCancellable(waitsOnClose: true) { try await session.exportActualZip(to: staged.path(percentEncoded: false), options: options, cancel: $0) }
 		do {
 			try Self.place(staged, at: destination)
 		} catch {
-			throw FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check you can save files in that folder.")
+			throw FfiError.Io(message: DocumentWords.exportNotSaved(destination.lastPathComponent))
 		}
 		return findings
 	}

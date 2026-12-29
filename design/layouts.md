@@ -396,7 +396,7 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
   - From Actual…
   - From YNAB…
   - ---
-  - Bank File (OFX, QFX, QIF)…
+  - Bank File (OFX, QFX, QIF, CSV)…
   - CSV from Another App…
   - ---
   - Saved CSV Mappings…
@@ -639,7 +639,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Forecast** | `lead`: the forecast balance, with the range beside it | See §18 |
 | **What-ifs** | None | Full-width card grid like Goals, `space-4` gaps. New What-If is the toolbar's `primary`. A card holds name, one-line change summary, the difference as the core gives it, and Compare as a `ghost` toggle; ⋯ holds the rest |
 | **Net profit** | `lead`: net profit, with Income and Expenses beside it (RC-7.1) | Back and the month stepper lead the toolbar, the span menu and ⋯ trail; Pin moves into ⋯. Chart in a card, then the table as `GroupedRows`, `space-6` apart |
-| **Sankey** | `even`: Income, Expenses, Debt paydown and Savings | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
+| **Money flow** | `even`: Income, Expenses, Debt paydown and Savings | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
 | **Standard reports** | `lead` with up to two supporting figures | `Hero` goes. Notes on what a figure leaves out move into Details, with one line on the card when anything couldn't be counted |
 | **Your reports** (was Custom reports) | `lead`: the report's total | The 230 sidebar and 340 panel go. A report opens as a page like the standard ones; Edit… opens the card editor (§17). The list is a section under the dashboard |
 | **Accounts** | `even`: on budget, off budget, and net worth as ST-2 defines it | Needs you comes first while interest waits (§23). Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
@@ -650,7 +650,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Tags** (Settings) | None | `SearchField` once there are more than 10. Rows keep their color well and count |
 | **Connect** and **Suggestions** | None | Reading column (§4) |
 
-A drill-in page (Net Profit, Sankey, a standard report, one of your reports) shows Back and its own controls, and Reports' tabs give way to them. ⌘[ goes back to the scroll position it left.
+A drill-in page (Net profit, Money flow, a standard report, one of your reports) shows Back and its own controls, and Reports' tabs give way to them. ⌘[ goes back to the scroll position it left.
 
 ## 11. Information levels, page by page
 
@@ -671,7 +671,7 @@ What the median person came for leads. What is one click away is the same click 
 | Forecast | Will I run short | One figure and a range, then the chart | How it was worked out, accounts one by one | Explainer on the range |
 | What-ifs | What if I change this | One card per idea | The transactions behind a change | Explainer on nothing here changing the budget |
 | Net profit | Did more come in than went out | The figure, income and expenses, then months | Which envelopes made it up | ⓘ on Debt paydown |
-| Sankey | Where it went | The flow | Any band's transactions | Explainer on reading it left to right |
+| Money flow | Where it went | The flow | Any band's transactions | Explainer on reading it left to right |
 | Connect | Hook up my AI app | The switch, then the steps | Setup by hand, what it can see, a snapshot | Explainer on what an AI app is |
 | Suggestions | Is this a good change | The sentence, warnings, every before and after, the AI's reason | How it was checked and how it counts, in Details | ⓘ on the first reason, saying it's the AI's words |
 | Settings | One setting | Common groups first | More Options in a group | Nothing extra |
@@ -1068,7 +1068,7 @@ One sidebar section with four tabs in the toolbar's center: Dashboard | Statemen
 │  All reports                                                                           │
 │  ┌ grouped rows ─────────────────────────────────────────────────────────────┐         │
 │  │ 📈  Net worth        [one line: what question it answers]              ›  │ 48      │
-│  │ 🔀  Sankey           [one line]                                        ›  │         │
+│  │ 🔀  Money flow       [one line]                                        ›  │         │
 ```
 
 - The grid keeps its 12 columns, 100 pt rows, 12 gaps and drag to arrange. A card's drag handle and resize corner show on hover and in edit mode only.
@@ -1113,7 +1113,7 @@ The figures, their labels and every line are `docs/finance/report-cards.md` (RC)
 | **Net profit** | 4 × 3, 3 × 3 | Net profit | Income and Expenses as two rows, each with a bar from one zero line on one scale: `money-income-fill` and `chart-expense`, 8 tall. A negative one shows its figure and no bar. The change is on Net profit only. Line: unsorted transfers (RC-7.3). Its info text says debt paydown and savings aren't in it and links to Where your money went |
 | **Debt paydown** | 4 × 3, 3 × 3 | Debt paydown | Owed on loans beside it, with its own change since the day before the dates began, neutral. Then a row per account with its tile, name and amount, most first. Four or more accounts show three and an "and N more" row holding the core's amount for the rest, so the rows always add up to the figure (RC-6.2). Interest gets a second line under its account only where the payment was split. No chart: the two figures aren't parts of one thing. Lines: a loan inside the budget, paid but not counted (RC-6.4), not a transfer (RC-6.5) |
 | **Bills this month** | 6 × 2, 3 × 2 | Left to pay by {date} | Paid in {month} beside it, then the next unpaid bill as a row with a 20 pt tile, date and amount. A count of missed ones in `danger.ink` with its symbol, when there are any. No bar joins the two figures, because late in the month they are about different dates (RC-8.3). No change line |
-| **Goals progress** | 6 × 2, 3 × 2 | Added this month | How many dated goals are on track. Up to four goals, or two in 3 columns: ring 52, name, percent, and amount of target in caption. More say "and 3 more". No total target and no overall percentage. No change line |
+| **Goal progress** | 6 × 2, 3 × 2 | Added this month | How many dated goals are on track. Up to four goals, or two in 3 columns: ring 52, name, percent, and amount of target in caption. More say "and 3 more". No total target and no overall percentage. No change line |
 
 Where your money went, opened, breaks each part down: Spending by envelope, largest first, Debt paydown by account, Savings by envelope. It also lists Moves between budget accounts, under its own title and outside the total (RC-3.3).
 
@@ -1189,7 +1189,7 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 
 - Leading pane: labels above controls, controls full width (296), `space-4` apart, so nothing clips. It scrolls; the preview doesn't.
 - Trailing pane: the real card at its size on the page, up to 408 wide, on `neutral.wash`. It redraws 150 ms after a change, keeping the old one until the new is ready, then cross-fading over `fast`. If it can't be drawn, the card's failed form shows there.
-- **Veritas's cards have two settings:** the name, and the period in RC-1.2's five forms (This month, a past month, the last N complete months, this year so far, a past year). Under the period, one line says what the core compares it with, or that there isn't enough history. The comparison isn't a choice, and neither is what counts: a card with a figure that means something else would be a different card. Bills this month and Goals progress are about now, so they have the name only.
+- **Veritas's cards have two settings:** the name, and the period in RC-1.2's five forms (This month, a past month, the last N complete months, this year so far, a past year). Under the period, one line says what the core compares it with, or that there isn't enough history. The comparison isn't a choice, and neither is what counts: a card with a figure that means something else would be a different card. Bills this month and Goal progress are about now, so they have the name only.
 - **Actual's cards and your reports** have their own options in the same pane. At once: name, dates or mode, which envelopes or accounts. More Options: grouping, chart kind, axis, hidden and off-budget items, filters by condition.
 - An option of an Actual card that Veritas doesn't edit is kept as it is and named in one line, so exporting loses nothing.
 - Save is the primary, Reset returns to the card's defaults (`ghost`). Esc with changes asks before discarding.
@@ -1683,7 +1683,7 @@ Two titled sections, each only when it has something: what things are worth, the
 
 ### Statements and reports
 
-Interest added to a loan is inside Net Profit (Ryan, 2026-12-27; INT-17).
+Interest added to a loan is inside Net profit (Ryan, 2026-12-27; INT-17).
 
 - **One caption, on a loan whose principal alone would mislead** (INT-10.2: no payment for more than 45 days, or two months unpaid on a monthly loan): "Plus about 82.06 of unpaid interest" on the balance sheet, its PDF and the Debt paydown card. Nothing else about interest is captioned or footnoted: not estimates, which the register tags, and not waiting interest. The statement's own asterisk note stays.
 - **Never in a column.** Waiting and unpaid interest are in no column and no total.
@@ -1693,9 +1693,9 @@ Interest added to a loan is inside Net Profit (Ryan, 2026-12-27; INT-17).
 | Balance sheet | The unpaid-interest caption on a loan behind on payments |
 | Income statement | An expense line, "Interest added to loans" |
 | Owner's equity | "Interest earned off budget" |
-| Cash flow | "Add back interest added to loans", under Net Profit |
+| Cash flow | "Add back interest added to loans", under Net profit |
 | Net profit | The add-back above Debt paydown |
-| Sankey | "Added to loans (no cash)" as a source, and an equal expense, so the two sides still match |
+| Money flow | "Added to loans (no cash)" as a source, and an equal expense, so the two sides still match |
 | Tax | Caption on the Interest income bucket while some of it is estimated. One line under the table while something waits, with "Show It". Off-budget interest in Details, and the lender's statement for loan interest in a year with a payment that covered added interest |
 | Debt paydown card | Interest added in these dates beside Debt paydown, and the unpaid-interest caption under Owed on loans when a loan is behind |
 

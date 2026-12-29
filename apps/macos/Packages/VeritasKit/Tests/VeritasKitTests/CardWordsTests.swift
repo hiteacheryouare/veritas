@@ -6,6 +6,11 @@ import VeritasCore
 
 /// ST-10.10's words for the v14 cards, and the filter editor's choices.
 struct CardWordsTests {
+	@Test func aDateBesideAFigureIsNeverTheCoresOwn() {
+		#expect(CardWords.shortDay("2026-12-03") == DatePreferences.text(civil: "2026-12-03"))
+		#expect(CardWords.shortDay("2026-12") == "Dec 2026")
+	}
+
 	@Test func groupAccountsNodeIsAllAccountsNeverIncome() {
 		// Fred: with Group accounts on, the single account node is "All accounts".
 		#expect(CardWords.sankey(.allAccounts) == "All accounts")
@@ -17,7 +22,7 @@ struct CardWordsTests {
 		#expect(CardWords.sankey(.fromCategory(category: "Groceries")) == "From Groceries")
 		#expect(CardWords.sankey(.noPayee) == "(No payee)", "PAR-3: money in with no payee")
 		let words = [SankeyLabel.budgeted, .availableFunds, .toBudget, .overbudgeted, .allAccounts, .overspent, .other].compactMap(CardWords.sankey)
-		#expect(words == ["Budgeted", "Available funds", "To budget", "Overbudgeted", "All accounts", "Overspent", "Other"])
+		#expect(words == ["Budgeted", "Available funds", "To Budget", "Overbudgeted", "All accounts", "Overspent", "Other"])
 		#expect(!words.contains { ["Income", "Expenses", "Spending", "Savings", "Debt paydown"].contains($0) })
 	}
 
@@ -55,7 +60,7 @@ struct CardWordsTests {
 			content: .monteCarlo(successPercent: 85, startAge: 45, endAge: 90, simulations: 5_000, chart: [])
 		)
 		let caption = CardWords.caption(card) ?? ""
-		#expect(caption.hasPrefix("The success rate is the share of 5,000 simulated lifetimes"))
+		#expect(caption.hasPrefix("The success rate is the share of 5,000 simulated runs"))
 		#expect(caption.hasSuffix("the money lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise."))
 		#expect(card.title == "Monte Carlo analysis")
 	}
@@ -158,7 +163,7 @@ struct CardWordsTests {
 		#expect(CardWords.withSign(120_000, format: format) == "+1,200.00")
 		#expect(CardWords.withSign(0, format: format) == "0.00")
 		#expect(!CardWords.withSign(-5_000, format: format).hasPrefix("+"))
-		#expect(CardWords.linesHint == "Compare up to four lines. To combine accounts, select them in one line's filters.")
+		#expect(CardWords.linesHint == "A card can compare up to four lines, and one line can combine several accounts when you select them all in its filters.")
 	}
 
 	@Test func theFormulaCardShowsWhatTheFormulaReturns() {

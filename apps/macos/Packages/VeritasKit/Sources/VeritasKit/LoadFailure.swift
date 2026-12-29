@@ -82,7 +82,7 @@ public enum LoadWords {
 		case .card: "We can't draw this card"
 		case .report: "We can't show this report"
 		case .netProfit: "We can't show net profit"
-		case .sankey: "We can't show where your money went"
+		case .sankey: "We can't show money flow"
 		case .statements: "We can't show this statement"
 		case .tax: "We can't show your tax summary"
 		case .forecast: "We can't show your forecast"
@@ -94,9 +94,9 @@ public enum LoadWords {
 
 	static func message(_ error: any Error) -> String {
 		switch error as? FfiError {
-		case .Storage, .Io: "We couldn't read the copy of this budget on this Mac. The budget itself hasn't changed."
+		case .Storage, .Io: "We couldn't read this budget from this Mac's drive. The budget itself hasn't changed."
 		case .NotFound: "Something on this page is no longer in the budget."
-		default: "We hit a problem while loading this page. The budget itself hasn't changed."
+		default: "A bug stopped this page from loading. The budget itself hasn't changed."
 		}
 	}
 

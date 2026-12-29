@@ -328,7 +328,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D65. Editing a bill
 - **Options:** keep Veritas's behavior / match Actual's editor
-- **Decision:** The next date resets only when the bill's date or account changes. Actual's editor resets it on every save (its stored conditions use `acct`/`description` while the server checks `account`), which drops a missed occurrence and undoes a skip; Veritas doesn't copy that. The stored rule is identical either way.
+- **Decision:** The next date resets only when the bill's date or account changes. It also resets when a transfer's closed or deleted other account is replaced. After replacing any closed or deleted account, a past unpaid date turns auto-post off (bills.md BL-6 rule 11). Actual's editor resets it on every save (its stored conditions use `acct`/`description` while the server checks `account`), which drops a missed occurrence and undoes a skip; Veritas doesn't copy that. The stored rule is identical either way.
 - **Date:** 2026-11-12
 
 ### D66. Spent and closed goals

@@ -8,6 +8,7 @@ use std::path::Path;
 use rusqlite::Connection;
 use veritas_domain::{
 	BudgetData, CardMove, Change, CivilDate, CoreError, Delta, EntityRef, NewBudget, NextDateReset,
+	budget_file_error, file_error,
 };
 use veritas_store::{Access, DateWriteKind, OriginFile, ScheduleDateWrite, WorkingCopy, new_id};
 
@@ -19,10 +20,6 @@ use crate::export::{export_metadata, partial_path, write_zip};
 use crate::manifest::Manifest;
 use crate::scratch::ScratchDir;
 use crate::{AuditReport, LoadReport, Loaded, Store};
-
-fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
-	CoreError::Io(format!("{}: {error}", path.display()))
-}
 
 /// An Actual zip, now a native working copy under a new budget id.
 pub struct ImportedDocument {
@@ -101,7 +98,7 @@ pub fn import_actual_zip_as_document(
 	let dropped_set_asides = crate::cards::drop_orphaned_set_asides(&mut loaded.data);
 	crate::cards::clear_put_away_on_open(&mut loaded.data);
 	let audit = crate::audit(&loaded);
-	let db = std::fs::read(&db_path).map_err(|error| io_error(&db_path, &error))?;
+	let db = std::fs::read(&db_path).map_err(|error| file_error("read", &db_path, &error))?;
 	let copy = WorkingCopy::create(
 		working_copy,
 		&loaded.data,
@@ -127,11 +124,11 @@ pub fn create_budget_document(
 ) -> Result<(WorkingCopy, BudgetData), CoreError> {
 	let scratch = ScratchDir::new("create")?;
 	let dir = scratch.path().join(new_id());
-	std::fs::create_dir(&dir).map_err(|error| io_error(&dir, &error))?;
+	std::fs::create_dir(&dir).map_err(|error| budget_file_error("create", &error))?;
 	let made = crate::create_budget(&dir, budget, today)?;
 	let data = crate::load(&crate::open_read_only(&made.db_path)?)?.data;
 	let metadata = std::fs::read(&made.metadata_path)
-		.map_err(|error| io_error(&made.metadata_path, &error))?;
+		.map_err(|error| file_error("read", &made.metadata_path, &error))?;
 	let copy = WorkingCopy::create(working_copy, &data, &[(OriginFile::Metadata, &metadata)])?;
 	Ok((copy, data))
 }
@@ -276,7 +273,7 @@ pub fn declined_note_lines(working_copy: &WorkingCopy) -> Result<BTreeSet<String
 	};
 	let scratch = ScratchDir::new("origin")?;
 	let path = scratch.path().join("origin.sqlite");
-	std::fs::write(&path, db).map_err(|error| io_error(&path, &error))?;
+	std::fs::write(&path, db).map_err(|error| file_error("save", &path, &error))?;
 	carry::declined_notes(&crate::open_read_only(&path)?)
 }
 
@@ -298,9 +295,10 @@ pub fn export_document_to_actual_zip_with(
 	let scratch = ScratchDir::new("export")?;
 	let replayed = scratch.path().join("origin.sqlite");
 	let origin_db = origin_db.as_deref().unwrap_or(crate::TEMPLATE_DB);
-	std::fs::write(&replayed, origin_db).map_err(|error| io_error(&replayed, &error))?;
+	std::fs::write(&replayed, origin_db).map_err(|error| file_error("copy", &replayed, &error))?;
 	let metadata_path = scratch.path().join("metadata.json");
-	std::fs::write(&metadata_path, &metadata).map_err(|error| io_error(&metadata_path, &error))?;
+	std::fs::write(&metadata_path, &metadata)
+		.map_err(|error| file_error("save", &metadata_path, &error))?;
 	if let Some(name) = &additions.budget_name {
 		crate::set_budget_name(&metadata_path, name)?;
 	}
@@ -347,7 +345,9 @@ pub fn export_document_to_actual_zip_with(
 	let partial = partial_path(to)?;
 	let written = export_metadata(&metadata_path)
 		.and_then(|metadata| write_zip(&partial, &db_copy, &metadata))
-		.and_then(|()| std::fs::rename(&partial, to).map_err(|error| io_error(to, &error)));
+		.and_then(|()| {
+			std::fs::rename(&partial, to).map_err(|error| file_error("save", to, &error))
+		});
 	if written.is_err() {
 		let _ = std::fs::remove_file(&partial);
 	}

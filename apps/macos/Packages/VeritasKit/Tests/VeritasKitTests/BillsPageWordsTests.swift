@@ -110,9 +110,42 @@ struct BillsPageWordsTests {
 			for problem in [BillAccountProblem.otherDeleted, .otherClosed] {
 				let stopped = notice(filing, autoPost: true, problem)
 				#expect(stopped == notice(filing, autoPost: false, problem))
-				#expect(stopped.contains("won't add") && !stopped.contains("We add") && !stopped.contains("Mark Received") && !stopped.contains("forecast"))
+				#expect(stopped.contains("won't add") && !stopped.contains("We add") && !stopped.contains("Mark Received") && stopped.contains("forecast still expects"))
 			}
 		}
+	}
+
+	@Test func replacingAShutAccountSaysWhatHappensToTheDatesThatPassed() {
+		let once = BillDate.once(date: "2026-12-10")
+		let monthly = BillDate.repeat(repeat: BillRepeat(start: "2026-10-10", interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never))
+		func draft(_ date: BillDate, payee: String = "old", account: String = "checking") -> BillDraft {
+			BillDraft(name: nil, payeeId: payee, accountId: account, amount: BillAmount(kind: .exact, low: -30_000, high: -30_000), date: date, categoryId: nil, autoPost: true)
+		}
+		func notice(
+			_ date: BillDate, _ problem: BillAccountProblem?, flow: BillFlow = .out, status: BillStatus = .missed, _ change: BillDraft
+		) -> String? {
+			BillWords.replacesShutAccount(BillSummary(
+				id: "move", name: nil, payeeId: "old", payeeName: nil, accountId: "checking", accountName: nil, categoryId: nil, scheduledAmount: -30_000,
+				isIncome: flow == .in, flow: flow, autoPost: true, accountProblem: problem, nextDate: "2026-12-10", state: .active, status: status,
+				draft: draft(date), customRule: false, filing: .scheduled, allowedFilings: [.scheduled]
+			), with: change)
+		}
+		for problem in [BillAccountProblem.otherClosed, .otherDeleted] {
+			#expect(notice(once, problem, draft(once, payee: "new"))?.contains("until you use Mark Paid") == true)
+			#expect(notice(once, problem, flow: .in, draft(once, payee: "new"))?.contains("until you use Mark Received") == true)
+			#expect(notice(monthly, problem, draft(monthly, payee: "new"))?.contains("come off Left to pay") == true)
+			#expect(notice(monthly, problem, flow: .move, draft(monthly, payee: "new"))?.contains("Left to pay") == false, "a move was never in it")
+			#expect(notice(monthly, problem, draft(monthly)) == nil, "nothing replaced yet")
+			#expect(notice(monthly, problem, draft(monthly, account: "savings")) == nil, "the shut account is still there")
+			#expect(notice(monthly, problem, status: .upcoming, draft(monthly, payee: "new")) == nil, "no date has passed")
+		}
+		for problem in [BillAccountProblem.closed, .deleted] {
+			#expect(notice(once, problem, draft(once, account: "savings"))?.contains("until you use Mark Paid") == true)
+			#expect(notice(once, problem, flow: .in, draft(once, account: "savings"))?.contains("until you use Mark Received") == true)
+			#expect(notice(monthly, problem, draft(monthly, account: "savings"))?.contains("come off Left to pay") == true)
+			#expect(notice(once, problem, draft(once, payee: "new")) == nil, "the shut account is still there")
+		}
+		#expect(notice(monthly, nil, draft(monthly, payee: "new")) == nil)
 	}
 
 	@Test func thePaidLaneIsNamedForWhatItHolds() {

@@ -11,7 +11,7 @@ struct BudgetScreenTests {
 	let session = BudgetFakeSession()
 
 	@Test func theCoresAmountFieldTextOpensAndAppends() async throws {
-		// R-BUD-3: open on 412.00, type +40, Return sets 452.00.
+		// R-BUD-3: open on 412.00, type +40, Comes to 452.00.
 		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader())
 		#expect(field.text == "412.00")
 		field.type("+")
@@ -26,7 +26,7 @@ struct BudgetScreenTests {
 		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader())
 		field.type("+")
 		#expect(await field.commit() == nil)
-		#expect(field.problem == "Can't read 412.00+ as an amount. Fix it or press Esc.")
+		#expect(field.problem == "We can't read 412.00+ as an amount.")
 		#expect(field.original == 41_200)
 	}
 
@@ -34,7 +34,7 @@ struct BudgetScreenTests {
 		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
 		field.type("")
 		#expect(await field.commit() == nil)
-		#expect(field.problem == "Enter an amount or press Esc.")
+		#expect(field.problem == "Enter an amount.")
 	}
 
 	@Test func anExpressionPreviewsWhatReturnWouldSet() async throws {
@@ -325,9 +325,9 @@ struct BudgetScreenTests {
 
 	@Test func movingHistoryAcrossTaxBucketsWarnsAsTax8Says() {
 		#expect(TaxBuckets.mergeWarning(source: "Gifts", sourceBucket: "charitable", target: "Dining out", targetBucket: nil)
-			== "Gifts is in tax bucket Charitable giving and Dining out has none, so its rows will count under Dining out.")
+			== "Gifts is in the Charitable giving tax bucket and Dining out isn't in one, so its history will stop counting in Charitable giving, past years included. Transactions tagged for a tax bucket don't change.")
 		#expect(TaxBuckets.mergeWarning(source: "Doctor", sourceBucket: "medical", target: "Pharmacy", targetBucket: "hsa")
-			== "Doctor is in tax bucket Medical and Pharmacy has HSA contributions, so its rows will count under Pharmacy.")
+			== "Doctor is in the Medical tax bucket and Pharmacy is in HSA contributions, so its history will count in HSA contributions, past years included. Transactions tagged for a tax bucket don't change.")
 		#expect(TaxBuckets.mergeWarning(source: "Doctor", sourceBucket: "medical", target: "Pharmacy", targetBucket: "medical") == nil)
 		#expect(TaxBuckets.mergeWarning(source: "Dining", sourceBucket: nil, target: "Gifts", targetBucket: "charitable") == nil)
 	}
@@ -505,7 +505,7 @@ struct BudgetScreenTests {
 		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
 		field.type(typed)
 		#expect(await field.commit() == nil)
-		#expect(field.problem == "Can't read \(field.text) as an amount. Fix it or press Esc.")
+		#expect(field.problem == "We can't read \(field.text) as an amount.")
 		#expect(field.original == 41_200)
 	}
 
@@ -574,7 +574,7 @@ struct BudgetScreenTests {
 		let field = AmountFieldModel(amount: 4_200, style: .dotComma, reader: CoreAmountReader(isBudgetField: true, currency: "EUR"))
 		field.type("1,500.50")
 		#expect(await field.commit() == nil)
-		#expect(field.problem == "Can't read 1,500.50 as an amount. This budget writes amounts like 1.234,56. Fix it or press Esc.")
+		#expect(field.problem == "We can't read 1,500.50 as an amount. This budget writes amounts like 1.234,56.")
 		field.type("1.500,50")
 		#expect(await field.commit() == 150_050)
 	}

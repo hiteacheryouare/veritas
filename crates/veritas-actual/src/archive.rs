@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
 use std::path::Path;
 
-use veritas_domain::CoreError;
+use veritas_domain::{CoreError, budget_file_error, file_error};
 use zip::ZipArchive;
 
 /// Actual's `safeUnzip` cap, applied to the archive, each entry and the total.
@@ -14,10 +14,6 @@ pub(crate) const MAX_METADATA_SIZE: u64 = 1024 * 1024;
 
 fn not_a_budget(message: impl Into<String>) -> CoreError {
 	CoreError::NotAnActualBudget(message.into())
-}
-
-fn io_error(path: &Path, error: &io::Error) -> CoreError {
-	CoreError::Io(format!("{}: {error}", path.display()))
 }
 
 /// The two files of an Actual export, located the way Actual's `importBuffer`
@@ -68,10 +64,10 @@ pub(crate) fn shared_folder<'a>(
 
 impl BudgetArchive {
 	pub(crate) fn open(zip_path: &Path) -> Result<BudgetArchive, CoreError> {
-		let file = File::open(zip_path).map_err(|error| io_error(zip_path, &error))?;
+		let file = File::open(zip_path).map_err(|error| file_error("read", zip_path, &error))?;
 		let length = file
 			.metadata()
-			.map_err(|error| io_error(zip_path, &error))?
+			.map_err(|error| file_error("read", zip_path, &error))?
 			.len();
 		if length > MAX_ZIP_SIZE {
 			return Err(not_a_budget(
@@ -97,7 +93,7 @@ impl BudgetArchive {
 				.into_owned();
 			if is_unsafe_name(&name) {
 				return Err(not_a_budget(
-					"the zip has an entry with an unsafe path, like an absolute path or `..`",
+					"the zip has a file that points outside the zip, so we won't open it",
 				));
 			}
 			if entry.size() > MAX_ZIP_SIZE {
@@ -119,7 +115,7 @@ impl BudgetArchive {
 
 		let folder = shared_folder(names.iter().map(String::as_str)).ok_or_else(|| {
 			not_a_budget(
-				"the zip needs db.sqlite and metadata.json together, at its root or in exactly one folder",
+				"This zip doesn't hold an Actual budget. In Actual, choose Settings › Export data and import the zip it saves",
 			)
 		})?;
 		let index_of = |file: &str| {
@@ -132,7 +128,9 @@ impl BudgetArchive {
 				db_index,
 				metadata_index,
 			}),
-			_ => Err(not_a_budget("the zip's budget files couldn't be found")),
+			_ => Err(not_a_budget(
+				"This zip doesn't hold an Actual budget. In Actual, choose Settings › Export data and import the zip it saves",
+			)),
 		}
 	}
 
@@ -148,14 +146,15 @@ impl BudgetArchive {
 	}
 
 	pub(crate) fn extract_db(&mut self, to: &Path) -> Result<(), CoreError> {
-		let mut file = File::create_new(to).map_err(|error| io_error(to, &error))?;
+		let mut file = File::create_new(to).map_err(|error| budget_file_error("copy", &error))?;
 		self.copy_entry(
 			self.db_index,
 			&mut file,
 			MAX_ZIP_SIZE,
 			"a file in the zip is larger than Actual's 500 MB import limit",
 		)?;
-		file.sync_all().map_err(|error| io_error(to, &error))
+		file.sync_all()
+			.map_err(|error| budget_file_error("copy", &error))
 	}
 
 	fn copy_entry(

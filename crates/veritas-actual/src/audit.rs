@@ -49,7 +49,7 @@ pub enum Check {
 	/// budget, or a liability) is kept and not applied.
 	ValuationNotApplied,
 	/// VAL-11.3: the account's kind is unset and its balance is below 0, so
-	/// its valuations are kept and not applied: "Set the account type first."
+	/// its valuations are kept and not applied: "Value on an account with no type."
 	ValuationNeedsAccountType,
 	/// VAL-11.9: the side table was missing and the value came from the row.
 	ValueUpdateRecovered,

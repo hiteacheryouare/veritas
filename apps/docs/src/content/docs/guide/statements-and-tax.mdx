@@ -4,7 +4,7 @@ description: Produce a household balance sheet, income, equity and cash flow sta
 section: guide
 group: reports
 order: 3
-updated: 2026-12-20
+updated: 2026-12-28
 faq:
   - q: Are these real financial statements?
     a: They follow the same structure a business uses, adapted for a household. The balance sheet shows what you own and owe on a date, and the income statement shows a period's revenue and expenses. They're built from your own records, so they're as complete as your records are. They aren't audited or prepared by an accountant.
@@ -21,7 +21,7 @@ related:
 
 Sometimes you need your finances on paper: for a mortgage application, a meeting with a financial planner, or just to see a whole year in one document. Veritas builds four standard statements from your records, and a tax summary that adds up the year's income and spending by tax category. All of them export as PDFs, and the tax summary also exports as CSV for your tax software.
 
-Both open from **Reports** in the sidebar, as the **Statements** and **Tax** tiles under **More reports**.
+To open either one, choose **Reports** in the sidebar, then **Statements** or **Tax** in the switcher in the toolbar.
 
 ## The four statements
 
@@ -40,7 +40,7 @@ Statements that cover a period use **Month**, **Quarter**, **Year** or **Custom*
 
 Press **Export PDF** in the toolbar. You can save the statement you're looking at as a PDF, save **All Four Statements…** in one PDF, or make a **Statement Packet…**.
 
-A packet is a longer document for the year: a cover, an optional preface, the four statements, and any pages you add. Pages can be dashboard cards, like a net worth chart or a Sankey of where the income went, each with its own title and notes. Drag pages to reorder them, right-click to remove one, or press Reset Order. Press Export PDF when it reads the way you want.
+A packet is a longer document for the year: a cover, an optional preface, the four statements, and any pages you add. **Add Page** puts in a custom page with its own title and notes, or a chart: Money flow, or any card from your dashboard, like a net worth chart. Drag pages to reorder them, right-click to remove one, or press Reset Order. Press Export PDF when it reads the way you want.
 
 The PDFs are laid out as printable pages, ready to send or print.
 
@@ -68,7 +68,7 @@ A transaction with tags for two different buckets isn't counted in either. It's 
 Budgets you set up in Veritas start with buckets on the matching starter envelopes: Wages is W-2 income, Medical is Medical, Charity is Charitable giving, and the paycheck deduction envelopes are Taxes withheld from pay, Retirement contributions withheld and HSA contributions. Envelopes you add yourself, and budgets imported from Actual Budget or YNAB, start without buckets.
 
 <Tip>
-The summary counts only what you recorded, the way you recorded it. A paycheck entered as a single deposit counts its take-home pay as W-2 income, not the gross. A refund counts in its own envelope's bucket, so tag a medical refund `#medical` if you want it to lower the Medical total. When refunds outweigh what was counted, the bucket says "Refunds or reversals exceed what was counted."
+The summary counts only what you recorded, the way you recorded it. A paycheck entered as a single deposit counts its take-home pay as W-2 income, not the gross. A refund counts in its own envelope's bucket, so tag a medical refund `#medical` if you want it to lower the Medical total. When refunds outweigh what was counted, the bucket says "Refunds and reversals add up to more than what was counted."
 </Tip>
 
 ### Choose the buckets
@@ -80,7 +80,7 @@ There are two places to set an envelope's bucket.
 
 The dialog has two parts. **Envelopes** lists every envelope by group with a bucket menu beside each. An envelope's bucket counts in every year, and a tag in a transaction's note overrides it. Hidden and archived envelopes stay in the list, labeled **Hidden** or **Archived**, because their past transactions still count.
 
-**Tags** lists the tags your transaction notes use, each with how many transactions carry it. A tag starts as **Not mapped**, which means the tax summary ignores it. Pick a bucket to count its transactions there, or **Leave out** to keep them out of every total even when their envelope has a bucket. Tags are case-sensitive, so `#Medical` and `#medical` are two different tags. If a transaction carries tags for two different buckets, we leave it out of the totals until you keep one.
+**Tags** lists the tags your transaction notes use, each with how many transactions carry it. A tag starts as **No effect**, so its transactions count in their envelope's bucket, if the envelope has one. Pick a bucket to count its transactions there, or **Leave out** to keep them out of every total even when their envelope has a bucket. Tags are case-sensitive, so `#Medical` and `#medical` are two different tags. If a transaction carries tags for two different buckets, we leave it out of the totals until you keep one.
 
 Press **Save** to apply everything you changed. Edit › Undo takes it all back in one step.
 

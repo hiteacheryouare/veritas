@@ -59,7 +59,7 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		func captionSays(_ text: String) -> XCUIElement {
 			app.staticTexts.matching(NSPredicate(format: "identifier == 'shareWithAI.freeTextNote' AND (label == %@ OR value == %@)", text, text)).firstMatch
 		}
-		let notesAndNames = "Names and notes go in as you wrote them, including any amounts in them. Hide notes leaves the notes out."
+		let notesAndNames = "Names and notes go in as you wrote them, including any amounts in them."
 		XCTAssertTrue(captionSays("Names go in as you wrote them, including any amounts in them.").waitForExistence(timeout: 5), "with notes hidden only names are left to warn about")
 
 		hideNotes.click()

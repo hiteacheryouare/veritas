@@ -17,16 +17,16 @@ use crate::csv_import::money_text;
 use crate::interest::words;
 use crate::writes::applied;
 
-pub const BUDGET_ACCOUNT: &str =
-	"Budget accounts take their balance from transactions. Use Reconcile.";
+pub const BUDGET_ACCOUNT: &str = "A budget account's balance comes from its transactions, so use Reconcile to match a statement.";
 pub const FUTURE_DATE: &str = "A value can't be dated in the future.";
 pub const BELOW_ZERO: &str = "A value can't be below 0.";
 pub const SET_TYPE_FIRST: &str = "Set the account type first.";
 pub const CLOSED_ACCOUNT: &str = "This account is closed.";
 pub const KEEP_OFF_BUDGET: &str =
-	"This account has a value history. Remove it first or keep the account off budget.";
-pub const NO_LOAN_LABEL: &str = "This account has a value history. Remove it first.";
-pub const CLOSING_VALUE: &str = "Enter its value on the closing date (0 if gone).";
+	"This account has a value history, so it can't move on budget until you delete its values.";
+pub const NO_LOAN_LABEL: &str =
+	"This account has a value history, so it can't be a loan until you delete its values.";
+pub const CLOSING_VALUE: &str = "Enter what it was worth on the closing date, or 0 if it's gone.";
 pub const NOT_FOUND: &str = "That value no longer exists.";
 /// VAL-3.9 and VAL-5.4: how a derived row reads wherever it is listed.
 pub const VALUE_UPDATE: &str = "Value update";
@@ -252,7 +252,7 @@ pub struct StatementReview {
 	pub replaces_line: Option<String>,
 	/// The account already has this value from a statement on that date.
 	pub unchanged: bool,
-	/// VAL-10.5's "Money moved in the file {amount}, recorded {amount}."
+	/// VAL-10.5's "Money in minus money out is {amount} on the statement, and {amount} for the transfers already recorded in this account on those dates."
 	pub moved_line: Option<String>,
 	/// CSV-4.12: how many position values were summed.
 	pub summed_rows: Option<usize>,
@@ -263,7 +263,7 @@ pub struct StatementReview {
 /// VAL-10.1's line for a statement whose value is below 0.
 pub fn statement_below_zero(data: &BudgetData, value: Money) -> String {
 	format!(
-		"This statement's value is {}, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported.",
+		"This statement's value is {}, which is below 0, so we won't record it. You can still import its deposits and withdrawals.",
 		money_text(data, value.minor())
 	)
 }
@@ -341,7 +341,7 @@ fn moved_line(
 		return Ok(None);
 	}
 	Ok(Some(format!(
-		"Money moved in the file {}, recorded {}.",
+		"Money in minus money out is {} on the statement, and {} for the transfers already recorded in this account on those dates.",
 		money_text(data, in_file.minor()),
 		money_text(data, recorded.minor())
 	)))
@@ -1093,7 +1093,7 @@ pub fn forecast_note(data: &BudgetData, today: CivilDate) -> Result<Option<Strin
 		return Ok(None);
 	}
 	let mut text =
-		"Asset values are held at their last update. No change in value is assumed.".to_owned();
+		"The forecast assumes no gain or loss on accounts with a value history.".to_owned();
 	match overdue_valued(data, today)? {
 		0 => {}
 		1 => text.push_str(" 1 is past its update date."),

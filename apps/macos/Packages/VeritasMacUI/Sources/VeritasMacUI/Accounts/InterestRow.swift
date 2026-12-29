@@ -334,7 +334,6 @@ struct InterestAmountPopover: View {
 						case .previous: break
 						}
 					}
-					.frame(height: Size.controlSmall)
 					.frame(maxWidth: .infinity)
 				}
 			}

@@ -45,7 +45,7 @@ pub const NOT_FINDING: &str = "We need an earlier balance before we can work out
 pub const MONTHLY_ONLY: &str = "We can only work out a rate when interest arrives every month, so enter the rate your bank shows instead.";
 pub const LATER_BALANCE: &str = "Choose a date after the last balance.";
 pub const ASK_LATER: &str = "Choose a later date for us to ask again.";
-pub const NOTHING_LOST: &str = "Net Profit already counts the interest added to your loans.";
+pub const NOTHING_LOST: &str = "Net profit already counts the interest added to your loans.";
 pub const NO_PRINCIPAL: &str =
 	"This payment has no principal to move the interest to, so edit it instead.";
 

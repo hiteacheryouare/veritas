@@ -203,10 +203,11 @@ public struct InterestWords: Equatable, Sendable {
 		"The payment on \(day(overlap.date)) has \(amount(overlap.interest)) of interest, but only \(amount(overlap.built)) built up after this stretch, so \(amount(overlap.countedTwice)) of it would be counted twice."
 	}
 
-	public static func problem(_ text: InterestRateText) -> String? {
-		switch text {
+	public static func problem(_ read: InterestRateText, typed: String) -> String? {
+		let typed = typed.trimmingCharacters(in: .whitespaces)
+		return switch read {
 		case .rate: nil
-		case .notANumber: "Enter the rate as a number."
+		case .notANumber: (typed.isEmpty ? "" : "We can't read \(typed) as a rate. ") + "Enter a percent, such as 6.25."
 		case .outOfRange: "Enter a rate from 0% to 100%."
 		case .tooManyDecimals: "Round the rate to 5 decimal places."
 		}
@@ -538,11 +539,11 @@ public struct InterestWords: Equatable, Sendable {
 	public static let inPayments = "This loan's interest comes from its payments."
 	public static let estimate = "Estimate"
 	public static let spokenEstimate = "estimate"
-	public static let countInNetProfit = "Count in Net Profit"
+	public static let countInNetProfit = "Count in Net profit"
 	public static func lost(_ rows: UInt32) -> String {
 		rows == 1
-			? "1 row looks like interest we added to a loan, but Net Profit isn't counting it."
-			: "\(rows) rows look like interest we added to a loan, but Net Profit isn't counting them."
+			? "1 entry looks like interest we added to a loan, but Net profit isn't counting it."
+			: "\(rows) entries look like interest we added to a loan, but Net profit isn't counting them."
 	}
 
 	// MARK: Tax

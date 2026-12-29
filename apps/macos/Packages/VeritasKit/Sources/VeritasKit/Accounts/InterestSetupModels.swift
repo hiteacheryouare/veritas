@@ -78,7 +78,7 @@ public final class SavingsInterestModel: Identifiable {
 		if !hasRate {
 			let read = readInterestRate(text: rateText)
 			guard case .rate(let rateE8) = read else {
-				problem = InterestWords.problem(read)
+				problem = InterestWords.problem(read, typed: rateText)
 				return false
 			}
 			rate = InterestRateDraft(from: nil, rateE8: rateE8, basis: basis)
@@ -121,7 +121,7 @@ public final class NewSavingsRateModel {
 	/// The typed rate, or `nil` with `problem` set when it can't be read.
 	public func draft() -> InterestRateDraft? {
 		let read = readInterestRate(text: rateText)
-		problem = InterestWords.problem(read)
+		problem = InterestWords.problem(read, typed: rateText)
 		guard case .rate(let rateE8) = read else { return nil }
 		return InterestRateDraft(from: nil, rateE8: rateE8, basis: basis)
 	}
@@ -331,7 +331,7 @@ public final class LoanDetailsModel: Identifiable {
 		} else {
 			let read = readInterestRate(text: typed)
 			guard case .rate(let rateE8) = read else {
-				if reporting { problem = InterestWords.problem(read) }
+				if reporting { problem = InterestWords.problem(read, typed: typed) }
 				return nil
 			}
 			details.rateE8 = rateE8

@@ -41,6 +41,7 @@ public final class TakeoverCenter {
 	public private(set) var entries: [Entry] = []
 	@ObservationIgnored private var closeActions: [UUID: () -> Void] = [:]
 	@ObservationIgnored private var withUnsavedEdits: Set<UUID> = []
+	@ObservationIgnored private var answered: Set<UUID> = []
 
 	public init() {}
 
@@ -59,6 +60,7 @@ public final class TakeoverCenter {
 		let entry = entries.remove(at: index)
 		closeActions[id] = nil
 		withUnsavedEdits.remove(id)
+		answered.remove(id)
 		entry.onDismiss?()
 	}
 
@@ -74,6 +76,19 @@ public final class TakeoverCenter {
 	/// A dialog that finishes work after it was closed has nothing left to close, and what's showing by then is another's.
 	func dismiss(_ id: UUID) {
 		entries.first { $0.id == id }?.close()
+	}
+
+	func takesAnswer(_ id: UUID) -> Bool {
+		!answered.contains(id) && entries.contains { $0.id == id }
+	}
+
+	func answer(_ id: UUID) {
+		guard answered.insert(id).inserted else { return }
+		Task { [weak self] in
+			// A confirm its action opened again never left, and has to take an answer again.
+			try? await Task.sleep(for: .seconds(1))
+			self?.answered.remove(id)
+		}
 	}
 
 	func setCloseAction(_ action: TakeoverCloseAction?, for id: UUID) {
@@ -98,6 +113,15 @@ public final class TakeoverCenter {
 	}
 }
 
+// MARK: Answering
+
+/// A confirm takes one answer. Its buttons stay on screen while it fades out, so a second
+/// Return can still reach them.
+struct TakeoverAnswer: Sendable {
+	var isTaken: @MainActor @Sendable () -> Bool = { false }
+	var take: @MainActor @Sendable () -> Void = {}
+}
+
 // MARK: Dismissing
 
 public struct TakeoverDismissAction: Sendable {
@@ -114,6 +138,7 @@ public extension EnvironmentValues {
 	/// The tallest a dialog's card may be in this window.
 	@Entry internal var takeoverMaxHeight: CGFloat = .infinity
 	@Entry internal var isSecondaryConfirmAction = false
+	@Entry internal var takeoverAnswer = TakeoverAnswer()
 }
 
 private struct UnsavedEditsKey: PreferenceKey {
@@ -388,6 +413,7 @@ private struct TakeoverLayer: View {
 		let (center, id) = (center, entry.id)
 		values.colorScheme = colorScheme
 		values.dismissTakeover = TakeoverDismissAction { center.dismiss(id) }
+		values.takeoverAnswer = TakeoverAnswer(isTaken: { !center.takesAnswer(id) }, take: { center.answer(id) })
 		values.isEnabled = isTop
 		values.takeoverMaxHeight = height ?? maxHeight
 		return values
@@ -665,6 +691,7 @@ struct TakeoverConfirm<Actions: View>: View {
 	let onCancel: (() -> Void)?
 	@ViewBuilder let actions: () -> Actions
 	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(\.takeoverAnswer) private var answer
 	@Environment(\.takeoverMaxHeight) private var maxHeight
 	@State private var closeID = UUID()
 	@State private var titleHeight: CGFloat = 0
@@ -768,6 +795,8 @@ struct TakeoverConfirm<Actions: View>: View {
 	}
 
 	private func cancel() {
+		guard !answer.isTaken() else { return }
+		answer.take()
 		onCancel?()
 		dismiss()
 	}
@@ -781,6 +810,7 @@ public struct ConfirmButton: View {
 	let role: ButtonRole?
 	let action: () -> Void
 	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(\.takeoverAnswer) private var answer
 
 	public init(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void = {}) {
 		self.title = title
@@ -790,6 +820,8 @@ public struct ConfirmButton: View {
 
 	public var body: some View {
 		Button(title, role: role) {
+			guard !answer.isTaken() else { return }
+			answer.take()
 			action()
 			dismiss()
 		}
@@ -808,6 +840,7 @@ private struct ConfirmActionStyle: PrimitiveButtonStyle {
 private struct ConfirmActionButton: View {
 	let configuration: PrimitiveButtonStyleConfiguration
 	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(\.takeoverAnswer) private var answer
 	@Environment(\.isSecondaryConfirmAction) private var isSecondary
 
 	var body: some View {
@@ -819,7 +852,9 @@ private struct ConfirmActionButton: View {
 		case (_, true): .secondary
 		}
 		Button(role: configuration.role) {
+			guard !answer.isTaken() else { return }
 			configuration.trigger()
+			answer.take()
 			dismiss()
 		} label: {
 			configuration.label

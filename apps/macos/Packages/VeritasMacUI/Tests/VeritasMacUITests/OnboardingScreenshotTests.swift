@@ -9,6 +9,7 @@ import VeritasKit
 /// the narrow one, into target/screenshots/onboarding for design review (§5.3).
 /// Offscreen, so it needs no UI automation permission.
 @MainActor
+@Suite(.processGlobals)
 struct OnboardingScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

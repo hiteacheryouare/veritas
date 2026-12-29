@@ -6,7 +6,7 @@ import VeritasCore
 public enum CsvWords {
 	public static let importedGroup = "Imported"
 	public static let title = "Import a CSV file"
-	public static let unreadable = "We couldn't read this file."
+	public static let unreadable = "We couldn't read this file. Export it from the other app again, or choose another one."
 	public static let mappingNotSavedTitle = "The mapping wasn't saved"
 	public static let mappingNotSaved = "Your transactions were imported, and we'll try to save the mapping again the next time you import with Remember this mapping on."
 
@@ -42,7 +42,7 @@ public enum CsvWords {
 	public static let chooseType = "Choose a type"
 	public static let chooseAccount = "Choose an account"
 
-	public static let categoriesHeading = "Categories in this file"
+	public static let categoriesHeading = "Envelopes in this file"
 	public static let leaveUncategorized = "Leave uncategorized"
 	public static let useExistingCategory = "Use an existing envelope"
 	public static let createCategory = "Create new envelope…"
@@ -355,10 +355,9 @@ public enum CsvWords {
 		pair.first.date == pair.second.date ? pair.first.date : "\(pair.first.date) and \(pair.second.date)"
 	}
 
-	public static let markedByFile = "The file marks both as transfers."
+	public static let markedByFile = "The file marks both as money moved between accounts."
 
 	public static func columns(_ count: UInt32) -> String { count == 1 ? "1 column" : "\(count) columns" }
 
 	public static func deleteQuestion(_ name: String) -> String { "Delete \(name)?" }
-	public static let deleteDetail = "Only the saved mapping is removed."
 }

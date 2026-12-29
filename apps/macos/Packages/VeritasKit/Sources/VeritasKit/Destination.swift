@@ -35,7 +35,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		case .magicMoney: "Magic Money"
 		case .reports: "Reports"
 		case .netProfit: "Net profit"
-		case .sankey: "Sankey"
+		case .sankey: "Money flow"
 		case .forecast: "Forecast"
 		case .whatIfs: "What-ifs"
 		case .wrapped: "Wrapped"
@@ -52,6 +52,11 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		case .forecast: [.whatIfs]
 		default: []
 		}
+	}
+
+	/// Other words that find the screen in Go to Anything.
+	public var keywords: [String] {
+		(section == self ? [] : [section.title]) + (self == .sankey ? ["Sankey"] : [])
 	}
 
 	public var section: Screen {

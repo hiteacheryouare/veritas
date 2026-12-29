@@ -24,7 +24,7 @@ fn ordinary<'a>(data: &'a BudgetData, id: &PayeeId) -> Result<&'a Payee, CoreErr
 	let payee = live_payee(data, id)?;
 	if payee.transfer_account.is_some() {
 		return Err(CoreError::Invalid(
-			"That payee stands for an account. Rename the account instead.".to_owned(),
+			"That payee is an account, so rename the account instead.".to_owned(),
 		));
 	}
 	Ok(payee)
@@ -216,7 +216,7 @@ fn is_valued(data: &BudgetData, account: &AccountId) -> bool {
 
 pub const ADJUSTMENT_NOTE: &str = "Reconciliation balance adjustment";
 pub const VALUED_ADJUSTMENT: &str =
-	"This account's balance is its value. Fix a difference with Update Value.";
+	"This account's balance is its value, so use Update Value to fix a difference.";
 
 /// The optional adjustment (reconciliation.ts:95-124): today, cleared, no
 /// payee or category, through the rules, and marked as an adjustment (CLS-5).

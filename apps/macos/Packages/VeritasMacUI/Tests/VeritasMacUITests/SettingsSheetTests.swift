@@ -9,7 +9,7 @@ import VeritasKit
 /// The Settings dialog over the blurred Budget screen, light and dark, one picture per
 /// section, into target/screenshots/settings.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct SettingsSheetScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

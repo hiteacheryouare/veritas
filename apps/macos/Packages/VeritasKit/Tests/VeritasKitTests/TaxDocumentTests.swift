@@ -30,14 +30,14 @@ struct TaxDocumentTests {
 		let charitable = try #require(document.buckets.first)
 		#expect(charitable.name == "Charitable giving")
 		#expect(charitable.total == "\u{2212}20.00", "a true minus sign, never parentheses (ST-10.4)")
-		#expect(charitable.notes == ["Refunds or reversals exceed what was counted."])
+		#expect(charitable.notes == ["Refunds and reversals add up to more than what was counted."])
 		#expect(charitable.rows.map(\.category) == ["(deleted) Old Gym (hidden, archived)"])
 		#expect(charitable.rows.map(\.amount) == ["\u{2212}20.00"], "the counted amount")
 		#expect(charitable.rows.map(\.note) == ["Returned"])
 		#expect(charitable.rows.map(\.date) == ["Feb 3"])
 		#expect(document.buckets[1].notes.isEmpty)
 		#expect(document.buckets[2].notes == [
-			"Refunds or reversals exceed what was counted.", "Includes 12.00 of estimated interest. Your bank's year-end statement has the exact figure."
+			"Refunds and reversals add up to more than what was counted.", "Includes 12.00 of estimated interest. Your bank's year-end statement has the exact figure."
 		], "a negative total still says how much of it is estimated")
 		#expect(document.buckets[1].rows.map(\.category) == [EnvelopeWords.uncategorized])
 		#expect(document.conflicts.map(\.note) == ["Tags name Medical and Education"])

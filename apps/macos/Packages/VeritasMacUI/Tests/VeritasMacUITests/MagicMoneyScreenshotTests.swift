@@ -10,7 +10,7 @@ import VeritasTestSupport
 /// Magic Money in each of its states, light and dark, at the page widths a 1000 and a 1440 pt
 /// window leave, into target/screenshots/magic-money. The budget is the all-features fixture.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct MagicMoneyScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

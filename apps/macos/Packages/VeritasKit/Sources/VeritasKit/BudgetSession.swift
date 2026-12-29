@@ -173,6 +173,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func retrySave() async
 	/// The window has `notice` on screen.
 	func noticeShown(_ notice: DocumentNotice) async
+	/// The window closes this session only to load the file again, so what it's saying is said again.
+	func willReload() async
 	/// Takes the file out of the Trash, back to where it was, and saves it there.
 	func putBackDocument() async throws
 
@@ -206,7 +208,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// The day to ask for the next balance.
 	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String
 	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer
-	/// How many rows look like interest added to a loan whose records an import lost (INT-13).
+	/// How many entries look like interest added to a loan whose records an import lost (INT-13).
 	func lostLoanInterest() async throws -> UInt32
 	/// The core snapshots, audits and writes the zip. Findings that don't stop the export come back.
 	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding]
@@ -683,7 +685,7 @@ public extension BudgetLibrary {
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
 	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
-		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
+		throw FfiError.Io(message: "We couldn't move \(document.lastPathComponent) to the Trash, so it's still in its folder. Drag it to the Trash in Finder instead.")
 	}
 
 	func openCopy(document: URL) async throws -> any BudgetSession {
@@ -763,6 +765,7 @@ public extension BudgetSession {
 
 	func retrySave() async {}
 	func noticeShown(_ notice: DocumentNotice) async {}
+	func willReload() async {}
 	func putBackDocument() async throws {}
 
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}

@@ -8,6 +8,7 @@ import VeritasKit
 
 /// The Accounts screens on the stub budget, light and dark, into target/screenshots/accounts.
 @MainActor
+@Suite(.processGlobals)
 struct AccountScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

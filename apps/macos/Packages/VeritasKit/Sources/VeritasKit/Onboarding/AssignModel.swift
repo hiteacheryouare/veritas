@@ -106,7 +106,7 @@ public final class AssignModel {
 				await load()
 			}
 		} catch {
-			rows[index].problem = "Can't read \(text) as an amount."
+			rows[index].problem = "We can't read \(text) as an amount."
 		}
 	}
 

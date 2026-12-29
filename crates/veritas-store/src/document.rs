@@ -8,7 +8,7 @@ use std::io::Read;
 use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags};
-use veritas_domain::{BudgetData, CoreError, ReadOnlyReason};
+use veritas_domain::{BudgetData, CoreError, ReadOnlyReason, file_error, shown_name};
 
 use crate::schema::{self, APPLICATION_ID};
 use crate::working_copy::{WorkingCopy, remove_database};
@@ -241,24 +241,20 @@ pub(crate) fn integrity_problems(conn: &Connection) -> Result<Vec<String>, CoreE
 	Ok(problems)
 }
 
-fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
-	CoreError::Io(format!("{}: {error}", path.display()))
-}
-
 /// Reads the 100-byte SQLite header before SQLite opens the file, so an
 /// empty placeholder or a partial download is named for what it is.
 fn precheck(path: &Path) -> Result<Option<Refusal>, CoreError> {
-	let mut file = std::fs::File::open(path).map_err(|error| io_error(path, &error))?;
+	let mut file = std::fs::File::open(path).map_err(|error| file_error("read", path, &error))?;
 	let actual = file
 		.metadata()
-		.map_err(|error| io_error(path, &error))?
+		.map_err(|error| file_error("read", path, &error))?
 		.len();
 	let mut header = [0u8; 100];
 	if actual < header.len() as u64 {
 		return Ok(Some(Refusal::NotSqlite));
 	}
 	file.read_exact(&mut header)
-		.map_err(|error| io_error(path, &error))?;
+		.map_err(|error| file_error("read", path, &error))?;
 	if &header[..16] != b"SQLite format 3\0" {
 		return Ok(Some(Refusal::NotSqlite));
 	}
@@ -421,9 +417,9 @@ fn finish_document(
 		.open(dest)
 		.map_err(|error| match error.kind() {
 			std::io::ErrorKind::AlreadyExists => {
-				CoreError::Io(format!("{} already exists", dest.display()))
+				CoreError::Io(format!("{} already exists", shown_name(dest)))
 			}
-			_ => io_error(dest, &error),
+			_ => file_error("save", dest, &error),
 		})?;
 	let written = (|| {
 		copy(target)?;
@@ -464,7 +460,7 @@ fn finish_document(
 		doc.close().map_err(|(_, error)| storage(error))?;
 		std::fs::File::open(dest)
 			.and_then(|file| file.sync_all())
-			.map_err(|error| io_error(dest, &error))?;
+			.map_err(|error| file_error("save", dest, &error))?;
 		for suffix in ["-wal", "-shm", "-journal"] {
 			let mut name = dest.as_os_str().to_owned();
 			name.push(suffix);

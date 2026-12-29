@@ -466,10 +466,10 @@ struct RealCoreCardFormTests {
 			let names = await budget.workspace.budgetNames()
 			for payee in both {
 				let balance = try #require(expected[payee.transferAccountId])
-				#expect(editor.balance(of: payee) == balance && names.payeeLabel(payee).hasSuffix(balance))
+				#expect(editor.balance(of: payee) == balance && names.payeeLabel(payee, receives: false).hasSuffix(balance))
 			}
 			let other = try #require(names.payees.first { $0.transferAccountId != nil && $0.name != "Corner Coffee" })
-			#expect(editor.balance(of: other) == nil && names.payeeLabel(other) == PayeeText(other).label)
+			#expect(editor.balance(of: other) == nil && names.payeeLabel(other, receives: false) == PayeeText(other, receives: false).label)
 		}
 	}
 

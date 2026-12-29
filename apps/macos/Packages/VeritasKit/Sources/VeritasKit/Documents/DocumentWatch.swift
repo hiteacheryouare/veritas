@@ -134,6 +134,11 @@ actor DocumentWatch {
 		if binding.lineage.contains(onDisk.generation) {
 			guard case .valid(let again)? = try? files.readHeader(at: here), again.generation == onDisk.generation else { return }
 		}
+		guard binding.isVersion(onDisk) else {
+			await saver.foundAnotherBudget()
+			found(.conflict)
+			return
+		}
 		if onDisk.lineage.contains(last), !(await autosave.holdsUnsavedWork()) {
 			found(.reload)
 		} else {

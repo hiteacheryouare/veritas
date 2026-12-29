@@ -8,7 +8,7 @@ import VeritasKit
 
 /// Every interest screen on the stub budget, light and dark, into target/screenshots/interest.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct InterestScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

@@ -190,14 +190,14 @@ struct WorkspaceModelTests {
 		await model.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(model.phase == .empty)
 		#expect(library.session.closed)
-		#expect(model.alert?.title == "Couldn't open this budget")
+		#expect(model.alert?.title == "We couldn't open this budget")
 	}
 
 	@Test func retryingAFailedImportReusesItsFolder() async {
 		let library = FakeLibrary(importError: .Storage(message: "disk I/O error"))
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
-		#expect(model.alert?.title == "Couldn't import that budget")
+		#expect(model.alert?.title == "We couldn't import that budget")
 		await model.retryFailedAction()
 		#expect(model.phase == .open)
 		#expect(library.importDirectories.count == 2)

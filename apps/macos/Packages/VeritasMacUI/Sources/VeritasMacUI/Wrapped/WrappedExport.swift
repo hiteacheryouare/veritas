@@ -79,7 +79,7 @@ enum WrappedExport {
 		do {
 			try write(png(card), to: url)
 		} catch {
-			workspace.alert = ErrorAlert(title: card.isWall ? "Couldn't save the picture" : "Couldn't save the card", message: "\(error.localizedDescription) Try again, or choose another folder.")
+			workspace.alert = ErrorAlert(title: card.isWall ? "Couldn't save the image" : "Couldn't save the card", message: "\(error.localizedDescription) Try again, or choose another folder.")
 		}
 	}
 

@@ -88,7 +88,7 @@ struct RealCoreInterestAcrossTheAppTests {
 				row.text = "lots"
 				#expect(!row.isSame, "a new rate takes Still's place")
 				#expect(await !model.save())
-				#expect(model.problem == "\(row.name): Enter the rate as a number.")
+				#expect(model.problem == "\(row.name): We can't read lots as a rate. Enter a percent, such as 6.25.")
 				row.text = "7.1"
 				#expect(await model.save(), "\(model.problem ?? "")")
 				#expect(!workspace.ratesToCheck.contains { $0.accountID == Interest.loan })

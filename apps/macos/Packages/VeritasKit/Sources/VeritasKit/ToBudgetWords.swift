@@ -24,13 +24,13 @@ public enum ToBudgetWords {
 		case .zero:
 			"To Budget is \(format.currency(0))"
 		case .overbudgeted(let amount):
-			"Overbudgeted by \(format.currency(amount)) until you move budget from an envelope to cover it."
+			"Overbudgeted by \(format.currency(amount)) until you move budget to cover it"
 		case .nothingUnderfunded:
 			"Nothing is underfunded"
 		case .noGoalNeedsFunding:
 			"No active goal needs funding"
 		case .notCurrentMonth:
-			"You can fund goals in the current month only."
+			"Goals can be funded in the current month only"
 		}
 	}
 

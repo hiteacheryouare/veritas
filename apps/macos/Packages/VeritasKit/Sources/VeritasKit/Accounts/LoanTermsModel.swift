@@ -32,7 +32,7 @@ public final class LoanTermsModel: Identifiable {
 		if !rate.isEmpty {
 			let read = readInterestRate(text: rate)
 			guard case .rate(let rateE8) = read else {
-				problem = InterestWords.problem(read)
+				problem = InterestWords.problem(read, typed: rate)
 				return nil
 			}
 			terms.rateE8 = rateE8

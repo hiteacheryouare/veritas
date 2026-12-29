@@ -2155,7 +2155,7 @@ fn income_and_kind_envelopes_are_refused_with_the_rulings_words() {
 	budget.commit(&rows);
 	assert_eq!(
 		offer(&budget, "gas").refusal.as_deref(),
-		Some("Only a spending envelope can be a goal, and Gas is set to savings.")
+		Some("Gas is set to savings, and only a spending envelope can be a goal.")
 	);
 	budget
 		.data
@@ -2197,7 +2197,7 @@ fn r_20_each_refusal_names_the_envelope_the_sheet_and_the_command_agree() {
 		("paycheck", "An income envelope can't be a goal."),
 		(
 			"principal",
-			"Only a spending envelope can be a goal, and Loan principal is set to debt paydown.",
+			"Loan principal is set to debt paydown, and only a spending envelope can be a goal.",
 		),
 		("gym", "Show Old gym before turning it into a goal."),
 		(

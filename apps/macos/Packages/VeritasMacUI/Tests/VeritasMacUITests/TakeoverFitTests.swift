@@ -9,7 +9,7 @@ import VeritasKit
 /// the card and the title and footer stay on it, as the CSV import's mapping does.
 /// The card is placed from the window, never from the dialog being measured.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct TakeoverFitTests {
 	typealias Real = TakeoverRealFitTests
 

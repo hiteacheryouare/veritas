@@ -21,9 +21,14 @@ struct CommandPaletteTests {
 	}
 
 	@Test func aTitlePrefixRanksAboveAWordPrefixAboveAMatchInside() {
-		#expect(index.results(for: "s").map(\.title).prefix(3) == ["Sankey", "Statements", "Settings"])
-		#expect(index.results(for: "lo").map(\.title) == ["Car loan", "Close Budget"])
-		#expect(index.results(for: "ank").map(\.title) == ["Sankey", "Import a Bank File"])
+		#expect(index.results(for: "s").map(\.title).prefix(2) == ["Statements", "Settings"])
+		#expect(index.results(for: "lo").map(\.title) == ["Car loan", "Money flow", "Close Budget"])
+		#expect(index.results(for: "ank").map(\.title) == ["Import a Bank File"])
+	}
+
+	@Test func theMoneyFlowReportIsFoundByTheNameOfItsChart() {
+		#expect(index.results(for: "sankey").map(\.title) == ["Money flow"])
+		#expect(index.results(for: "reports").map(\.title).contains("Money flow"))
 	}
 
 	@Test func matchingIgnoresCaseAndAccents() {

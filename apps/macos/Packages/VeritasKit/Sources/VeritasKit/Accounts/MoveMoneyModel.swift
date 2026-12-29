@@ -377,7 +377,7 @@ public final class MoveMoneyModel: Identifiable {
 		let account = ownSide ? toID : fromID
 		let other = ownSide ? fromID : toID
 		guard let payee = payees.first(where: { $0.transferAccountId == other }) else {
-			problem = "We couldn't set up a move to \(self.account(other)?.name ?? "that account"). Reopen the budget and try again."
+			problem = "We couldn't move money to \(self.account(other)?.name ?? "that account"), so nothing was saved. Reopen the budget and try again."
 			return false
 		}
 		let rowID = (row ?? editing)?.id

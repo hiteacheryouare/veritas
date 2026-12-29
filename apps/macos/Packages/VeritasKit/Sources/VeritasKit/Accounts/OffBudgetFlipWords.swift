@@ -7,7 +7,7 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 	public let accountID: String
 	public let toOffBudget: Bool
 	public let title: String
-	/// "7 rows will change how they are counted:", absent when only
+	/// "7 entries will count differently:", absent when only
 	/// categorized entries are affected.
 	public let summary: String?
 	public let changes: [String]
@@ -40,10 +40,10 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 		envelopeLine = OffBudgetFlipWords.envelope(preview, format: format)
 		interest = preview.interest
 		let month = ReportPeriod.monthYear(preview.month)
-		effectsHeading = "Net Profit screen, \(month):"
+		effectsHeading = "Net profit screen, \(month):"
 		let moved = preview.effects.filter { $0.before != $0.after }
 		effects = moved.isEmpty
-			? ["No figure on the Net Profit screen for \(month) changes."]
+			? ["No figure on the Net profit screen for \(month) changes."]
 			: moved.map { "\(OffBudgetFlipWords.name($0.report)): \(format.amount($0.before)) → \(format.amount($0.after))" }
 	}
 }
@@ -53,7 +53,7 @@ public enum OffBudgetFlipWords {
 	static func action(toOffBudget: Bool) -> String { toOffBudget ? "Move Off Budget" : "Move On Budget" }
 
 	public static func summary(_ rows: UInt32) -> String {
-		rows == 1 ? "1 row will change how it is counted:" : "\(rows) rows will change how they are counted:"
+		rows == 1 ? "1 entry will count differently:" : "\(rows) entries will count differently:"
 	}
 
 	/// "3 moves between accounts (1,156.50) become Unreviewed transfers".
@@ -77,7 +77,7 @@ public enum OffBudgetFlipWords {
 		switch report {
 		case .income: "Income"
 		case .expenses: "Expenses"
-		case .netProfit: "Net Profit"
+		case .netProfit: "Net profit"
 		case .debtPaydown: "Debt paydown"
 		case .savings: "Savings"
 		case .netCashFlow: "Net cash flow"

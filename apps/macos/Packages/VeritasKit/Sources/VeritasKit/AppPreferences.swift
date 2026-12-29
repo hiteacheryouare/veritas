@@ -73,8 +73,8 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 	/// What Settings says each level shows.
 	public var detail: String {
 		switch self {
-		case .new: "Short explanations under the screens' main parts, plus \"What's this?\" buttons."
-		case .some: "\"What's this?\" buttons next to terms you might not know."
+		case .new: "Short explanations under the main parts of each screen, and an ⓘ beside terms you might not know."
+		case .some: "An ⓘ beside terms you might not know, which explains the term when you click it."
 		case .experienced: "No extra help on screen, just the tooltip on each control."
 		}
 	}
@@ -110,6 +110,7 @@ public enum DetailsKind: String, CaseIterable, Sendable {
 	case card
 	case account
 	case tax
+	case document
 
 	public var storageKey: String { "details.\(rawValue)" }
 

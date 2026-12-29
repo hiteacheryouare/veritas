@@ -59,7 +59,10 @@ fn a_missing_folder_is_reported_and_nothing_is_written() {
 	let result = write_backup(&folder, NAME, b"budget");
 
 	match result {
-		Err(CoreError::Io(message)) => assert!(message.contains("isn't available"), "{message}"),
+		Err(CoreError::Io(message)) => assert!(
+			message.contains("we can't find the backup folder"),
+			"{message}"
+		),
 		other => panic!("expected a file error, got {other:?}"),
 	}
 	assert!(!folder.exists());
@@ -282,8 +285,10 @@ fn a_backup_that_runs_out_of_space_keeps_the_previous_one() {
 		.find_map(|line| line.strip_prefix("backup-outcome "))
 		.unwrap_or_else(|| panic!("the helper never reported: {stdout}"));
 
-	assert!(outcome.starts_with("failed "), "{outcome}");
-	assert!(outcome.contains(&format!(".{NAME}.")), "{outcome}");
+	assert!(
+		outcome.starts_with(&format!("failed we couldn't save {NAME}, because ")),
+		"{outcome}"
+	);
 	assert_eq!(fs::read(folder.path().join(NAME)).unwrap(), yesterday);
 	assert_eq!(folder.entries(), [NAME]);
 }

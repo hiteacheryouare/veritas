@@ -97,7 +97,7 @@ struct RealCoreWrappedTests {
 			let model = WrappedModel(workspace: budget.workspace, year: 2026, today: "2027-01-01")
 			await model.load()
 			#expect(model.story?.isYearToDate == false)
-			#expect(model.title == "Wrapped 2026")
+			#expect(model.title == "2026 Wrapped")
 		}
 	}
 
@@ -183,7 +183,7 @@ struct RealCoreWrappedTests {
 			await model.load()
 			#expect(model.report?.hasData == false)
 			#expect(model.story?.moments.map(\.kind) == [.opening])
-			#expect(model.title == "Wrapped 2023")
+			#expect(model.title == "2023 Wrapped")
 		}
 	}
 
@@ -212,15 +212,15 @@ struct RealCoreWrappedTests {
 			#expect(model.index == model.moments.count - 1)
 			model.hidesAmounts = true
 			#expect(model.moment?.id == model.story(redacted: true)?.moments.last?.id)
-			#expect(model.title == "Wrapped 2026 so far")
+			#expect(model.title == "2026 Wrapped so far")
 			let choice = WrappedPDFChoice()
-			#expect(model.pdfFileName(choice) == "Wrapped 2026.pdf", "names on and amounts off to start")
+			#expect(model.pdfFileName(choice) == "2026 Wrapped.pdf", "names on and amounts off to start")
 			choice.showsAmounts = true
-			#expect(model.pdfFileName(choice) == "Wrapped 2026 with amounts.pdf")
+			#expect(model.pdfFileName(choice) == "2026 Wrapped with amounts.pdf")
 			choice.showsNames = false
-			#expect(model.pdfFileName(choice) == "Wrapped 2026 with amounts, without names.pdf")
+			#expect(model.pdfFileName(choice) == "2026 Wrapped with amounts, without names.pdf")
 			choice.showsAmounts = false
-			#expect(model.pdfFileName(choice) == "Wrapped 2026 without names.pdf")
+			#expect(model.pdfFileName(choice) == "2026 Wrapped without names.pdf")
 		}
 	}
 }

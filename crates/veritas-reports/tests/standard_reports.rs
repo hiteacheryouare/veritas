@@ -1,5 +1,5 @@
 //! R-REP-5: the four standard reports (Net worth, Cash flow, Spending by
-//! category, Income vs expense) over a household's books from August 2026 to
+//! category, Income and expenses) over a household's books from August 2026 to
 //! December 2027. Each report is checked against a spreadsheet kept while the
 //! rows were entered, against balances summed straight from the transactions,
 //! and against the other reports and statements. The Sankey and the tax
@@ -481,7 +481,7 @@ fn the_four_reports_agree_with_each_other_and_with_the_statements_every_month() 
 		assert_eq!(
 			flow.net_profit.total.minor(),
 			profit.income.total.minor() - profit.expenses.total.minor(),
-			"{name}: Cash flow's Net Profit is Income vs expense"
+			"{name}: Cash flow's Net Profit is Income and expenses"
 		);
 		assert_eq!(
 			profit.expenses.total.minor(),

@@ -6,7 +6,7 @@ import VeritasCore
 struct TaxNoteTests {
 	@Test func theNoteShowsWhenTheCoreFlagsTheTotal() {
 		let refunded = TaxBucketTotal(bucket: .medical, inflow: false, total: -1_500, count: 2, negative: true)
-		#expect(TaxBuckets.note(for: refunded) == "Refunds or reversals exceed what was counted.")
+		#expect(TaxBuckets.note(for: refunded) == "Refunds and reversals add up to more than what was counted.")
 		let counted = TaxBucketTotal(bucket: .medical, inflow: false, total: 6_800, count: 2, negative: false)
 		#expect(TaxBuckets.note(for: counted) == nil)
 	}

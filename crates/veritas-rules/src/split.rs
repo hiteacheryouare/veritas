@@ -1046,6 +1046,13 @@ impl LoanBook {
 		Ok(sum(self.waiting(on)?.into_iter().map(|(_, amount)| amount)))
 	}
 
+	/// What is owed on a day with the added interest that has no row yet, less
+	/// what was already paid toward that interest.
+	fn owed_with_added(&self, on: CivilDate) -> Result<Money, CoreError> {
+		let owed = more(self.owed(on), self.to_add(on)?);
+		Ok(less(owed, self.overpaid(on)))
+	}
+
 	fn waiting(&self, before: CivilDate) -> Result<Vec<(CivilDate, Money)>, CoreError> {
 		let Some(tracked) = self.tracked.as_ref().filter(|of| !of.spans.is_empty()) else {
 			return Ok(Vec::new());
@@ -2022,11 +2029,10 @@ impl<'a, 'r> Loans<'a, 'r> {
 	) -> Result<Money, CoreError> {
 		let (as_of, projects) = (on.max(self.today), self.projects);
 		let book = self.book(loan, through)?;
-		let owed = book.owed(on).min(book.owed(as_of));
 		Ok(if projects {
-			more(owed, book.to_add(on)?)
+			book.owed_with_added(on)?.min(book.owed_with_added(as_of)?)
 		} else {
-			owed
+			book.owed(on).min(book.owed(as_of))
 		})
 	}
 
@@ -2089,7 +2095,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 				continue;
 			}
 			let through = date.max(self.today);
-			let owed = self.owed(loan, toward.on, through)?;
+			let (owed, projects) = (self.owed(loan, toward.on, through)?, self.projects);
 			let book = self.book(loan, through)?;
 			let top = book.takes_interest(toward.id, book.month_of(Some(toward.id), date));
 			let key = (toward.id.clone(), top);
@@ -2099,7 +2105,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 			}
 			let mut charges = book.charges(toward.id, date, whole_of(loan), as_of);
 			if let Some(tracked) = &book.tracked {
-				let due = tracked.due_with(&LoanPayment {
+				let payment = LoanPayment {
 					on: toward.on,
 					order: f64::INFINITY,
 					bill: Some(toward.id.clone()),
@@ -2109,7 +2115,12 @@ impl<'a, 'r> Loans<'a, 'r> {
 					total: Money::ZERO,
 					interest: Money::ZERO,
 					principal: Money::ZERO,
-				})?;
+				};
+				let due = if projects {
+					tracked.due_despite_later(&payment)?
+				} else {
+					tracked.due_with(&payment)?
+				};
 				match due {
 					Ok(due) => {
 						charges.interest = due;
@@ -2396,7 +2407,7 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 		let Some(tracked) = &book.tracked else {
 			return Ok(None);
 		};
-		let due = tracked.due_with(&LoanPayment {
+		let due = tracked.due_despite_later(&LoanPayment {
 			on,
 			order: f64::INFINITY,
 			bill: bill.cloned(),
@@ -2411,7 +2422,7 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 			principal: Money::ZERO,
 		})?;
 		Ok(Some(Owing {
-			owed: more(book.owed(on), book.to_add(on)?),
+			owed: book.owed_with_added(on)?,
 			interest: due.unwrap_or(Money::ZERO),
 			not_paying: tracked.not_paying(on),
 		}))
@@ -2440,6 +2451,23 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 			on: date.max(self.loans.today),
 			lines: lines.collect(),
 			moves: Vec::new(),
+			joined: BTreeSet::new(),
+		})
+	}
+
+	/// Counts the principal of a payment whose month another payment settles.
+	pub fn principal_paid(
+		&mut self,
+		loan: &AccountId,
+		date: CivilDate,
+		principal: Money,
+	) -> Result<(), CoreError> {
+		self.loans.count(Posted {
+			bill: None,
+			dates: Vec::new(),
+			on: date.max(self.loans.today),
+			lines: Vec::new(),
+			moves: vec![(loan.clone(), principal)],
 			joined: BTreeSet::new(),
 		})
 	}

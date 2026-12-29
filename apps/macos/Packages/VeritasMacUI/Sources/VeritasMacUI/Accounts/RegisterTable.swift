@@ -119,6 +119,7 @@ struct RegisterTable: NSViewRepresentable {
 
 	static let rowHeight: CGFloat = 32
 	static let captionHeight: CGFloat = 16
+	static let rowsOnATallScreen = 60
 
 	enum Column: String, CaseIterable {
 		case cleared, date, account, payee, envelope, notes, amount, balance
@@ -249,8 +250,10 @@ struct RegisterTable: NSViewRepresentable {
 			labels = [:]
 			table?.reloadData()
 			if let table {
+				// A table that hasn't been laid out yet shows no rows, and its first draw needs their widths.
 				let visible = table.rows(in: table.visibleRect)
-				measure(IndexSet(integersIn: visible.location..<(visible.location + visible.length)))
+				let end = visible.location + max(visible.length, RegisterTable.rowsOnATallScreen)
+				measure(IndexSet(integersIn: visible.location..<max(visible.location, min(end, model.total))))
 			}
 			let after = model.selection.compactMap { model.index(of: $0) }.min()
 			restoreSelection(scrolling: after != before)

@@ -264,7 +264,7 @@ final class StubBudget: @unchecked Sendable {
 				throw FfiError.Invalid(message: "No active goal needs funding.")
 			case .assignWithholding(let id):
 				guard splits[id] != nil else { throw FfiError.NotFound(entity: "transaction", id: id) }
-				guard let plan = withholding(id, kinds: kinds) else { throw FfiError.Invalid(message: "nothing to assign") }
+				guard let plan = withholding(id, kinds: kinds) else { throw FfiError.Invalid(message: "There's nothing to assign right now.") }
 				for (category, amount) in plan.writes where amount > 0 {
 					try update(category) { $0.budgeted += amount }
 				}

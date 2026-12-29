@@ -84,8 +84,8 @@ public struct TaxDocument: Hashable, Sendable {
 
 	public var isEmpty: Bool { buckets.isEmpty && conflicts.isEmpty }
 
-	/// "No transactions in a tax bucket in 2026", as the screen says it.
-	public var emptyNote: String { "No transactions in a tax bucket in \(year)" }
+	/// "Nothing in a tax bucket in 2026", as the screen says it.
+	public var emptyNote: String { "Nothing in a tax bucket in \(year)" }
 
 	/// "Household Tax summary 2026.pdf".
 	public var fileName: String {

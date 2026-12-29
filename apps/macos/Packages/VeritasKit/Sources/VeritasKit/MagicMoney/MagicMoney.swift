@@ -78,7 +78,7 @@ public enum MagicMoneyWords {
 				"Your income and To Budget for this month and last month, and what's budgeted, spent and left in every envelope\(choices.leftOutCategoryIds.isEmpty ? "" : " you haven't left out")",
 				"Your goals and how far along they are",
 				choices.hidePayees ? "Missed and upcoming bills, paychecks and scheduled transactions, without their names and with a number in place of each payee" : "Missed and upcoming bills, paychecks and scheduled transactions, with their names and payees",
-				"Net Profit for this month so far and up to 6 full months before it"
+				"Net profit for this month so far and up to 6 full months before it"
 			]
 			if choices.includesTransactions {
 				lines.append("Transactions from \(range(choices.transactionMonths)), with their dates, amounts and envelopes, and \(choices.hidePayees ? "a number in place of each payee's name" : "their payees")")

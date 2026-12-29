@@ -124,7 +124,7 @@ private struct RuleRow: View {
 			VStack(alignment: .trailing, spacing: Spacing.s1) {
 				trailing
 				if !rule.runsInVeritas {
-					Text("Only Actual runs this rule")
+					Text("Runs only in Actual")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 						.accessibilityIdentifier("rule.\(rule.id).actualOnly")

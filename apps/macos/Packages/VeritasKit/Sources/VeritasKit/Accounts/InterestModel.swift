@@ -318,7 +318,7 @@ public final class RateEditorModel: Identifiable {
 		guard !isSaving else { return false }
 		let read = readInterestRate(text: rateText)
 		guard case .rate(let rateE8) = read else {
-			problem = InterestWords.problem(read)
+			problem = InterestWords.problem(read, typed: rateText)
 			return false
 		}
 		problem = nil
