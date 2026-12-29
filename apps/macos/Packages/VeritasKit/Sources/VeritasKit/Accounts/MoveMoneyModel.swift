@@ -135,10 +135,11 @@ public final class MoveMoneyModel: Identifiable {
 	/// Records only the interest that wasn't added yet.
 	public func saveUsingOurInterest() async -> Bool {
 		guard let ours = interestToUse else { return false }
-		interest.type(reader.editText(ours, style: workspace.numberStyle))
+		let used = reader.editText(ours, style: workspace.numberStyle)
+		interest.type(used)
 		await refreshPreview()
-		// The date or amount changed since, so there's a new warning to read.
-		guard countedTwice == nil else { return false }
+		// The date or amount changed since, so there's a new warning or a new figure to read.
+		guard countedTwice == nil, interest.text == used else { return false }
 		return await save()
 	}
 

@@ -146,6 +146,25 @@ struct RealCoreInterestOnceTests {
 		return pay
 	}
 
+	/// The button names an amount, so a date changed since can't put another figure in its place.
+	@Test func useNeverSavesAnotherAmount() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let envelopes = try await Self.paidAgain(workspace)
+			try await Interest.on("2027-04-10") {
+				let owed = try await Interest.balance(workspace, Interest.loan)
+				let pay = try await Self.pay(workspace, "100.00", interest: "90.00", on: "2027-03-29", envelopes)
+				let offered = try #require(pay.interestToUse)
+				#expect(offered > 0 && offered == pay.loan?.due?.interest, "what is new is our own figure")
+				pay.date = try #require(CivilDate.date("2027-03-15"))
+				#expect(!(await pay.saveUsingOurInterest()), "our figure for the new date isn't the one on the button")
+				#expect(pay.countedTwice == nil && pay.previewedInterest < offered)
+				#expect(try await Interest.balance(workspace, Interest.loan) == owed, "nothing was saved")
+				try #require(await pay.save(), "\(pay.problem ?? "")")
+			}
+		}
+	}
+
 	/// What a payment before others offers is what is new, not what the field would have started with (INT-4.1e).
 	@Test func aPaymentBeforeLaterOnesOffersOnlyTheInterestThatIsNew() async throws {
 		try await RealBudget.with { budget in
