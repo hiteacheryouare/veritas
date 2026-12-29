@@ -267,12 +267,12 @@ struct InterestKeysAndSpeechTests {
 			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillPaySheet(pay: pay, model: model) } }
 			defer { window.close() }
 			_ = try await Press.enabled("bill.car.pay.useNew", in: window)
-			#expect(try await spoken("bill.car.pay.useNew", in: window).contains("Use New Interest"))
-			#expect(try await spoken("bill.car.pay.keepTyped", in: window).contains("Keep as Typed"))
+			#expect(try await spoken("bill.car.pay.useNew", in: window).contains("Use New Interest for Both"))
+			#expect(try await spoken("bill.car.pay.keepTyped", in: window).contains("Keep Both as Typed"))
 			let loans = pay.countedTwice.map(\.loanAccountId)
 			try #require(loans.count == 2 && loans.first == "carloan")
 			for loan in loans { _ = try await Press.find("bill.car.pay.warning.\(loan)", in: window) }
-			#expect(try await spoken("bill.car.pay.budget", in: window).contains("Budget the principal in Car loan payment and the principal in Mortgage"))
+			#expect(try await spoken("bill.car.pay.budget", in: window).contains("Budget each loan's principal in Car loan payment and Mortgage"))
 		}
 	}
 

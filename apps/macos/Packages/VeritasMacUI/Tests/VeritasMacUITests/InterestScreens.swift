@@ -112,7 +112,7 @@ enum InterestScreens {
 		return (workspace, pay)
 	}
 
-	/// The car loan's bill with 60.00 typed as interest that is in its balance already.
+	/// The car loan's bill with 60.00 typed as interest that is in its balance already, and 40.00 for a mortgage it also pays.
 	static func billCountedTwice(later: [LaterInterest] = [], onTwoLoans: Bool = false) async throws -> (BillsModel, BillPayModel) {
 		let workspace = try await alreadyAdded(later: later)
 		if onTwoLoans { _ = await workspace.report { try await ($0 as? StubSession)?.addSecondLoan() } }
@@ -121,6 +121,7 @@ enum InterestScreens {
 		let pay = BillPayModel(card: try #require(model.card("car")), model: model)
 		await pay.refresh()
 		try #require(pay.lines.first { $0.value.part == .interest }?.field).type("60.00")
+		if onTwoLoans { try #require(pay.sections.last?.lines.first { $0.value.part == .interest }?.field).type("40.00") }
 		await pay.refresh()
 		try #require(pay.countedTwice.count == (onTwoLoans ? 2 : 1) && pay.canUseNewInterest)
 		return (model, pay)

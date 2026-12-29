@@ -161,6 +161,7 @@ struct TransactionSheet: View {
 			if let counted = model.countedElsewhere {
 				WarningLine(InterestWords.counted(counted))
 					.accessibilityIdentifier("transaction.countedElsewhere")
+					.revealsInDialog("transaction.countedElsewhere")
 			}
 			if let problem = model.problem, model.amount.problem == nil {
 				ProblemNote(text: problem)

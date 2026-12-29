@@ -404,9 +404,17 @@ public enum BillWords {
 	public static func becomesSpending(_ loan: String) -> String { "From now on, its payments count as spending and won't lower \(loan)'s balance." }
 	public static func lastEscrow(whenPaid amount: String) -> String { "Last time's, when you paid \(amount)" }
 	public static let firstEscrow = "Enter what your statement shows, or 0 if there isn't any."
-	/// "Budget 353.83 in Loan principal", or "Budget the principal in Loan principal".
+	/// "Budget 353.83 in Loan principal", "Budget the principal in Loan principal", or "Budget each loan's principal in Car loan and Mortgage".
 	public static func budget(_ principal: [PrincipalToBudget], format: MoneyFormat) -> String {
-		"Budget \(ListFormatter.localizedString(byJoining: principal.map { "\($0.amount.map(format.amount) ?? "the principal") in \($0.envelope)" }))"
+		if principal.count > 1, principal.allSatisfy({ $0.amount == nil }) {
+			return "Budget each loan's principal in \(listed(principal.map(\.envelope)))"
+		}
+		return "Budget \(listed(principal.map { "\($0.amount.map(format.amount) ?? "the principal") in \($0.envelope)" }))"
+	}
+	/// "Car loan, Mortgage and Student loan", with no comma before "and".
+	private static func listed(_ items: [String]) -> String {
+		guard let last = items.last, items.count > 1 else { return items.first ?? "" }
+		return "\(items.dropLast().joined(separator: ", ")) and \(last)"
 	}
 	public static func whichTransaction(in loan: String) -> String { "Which transaction in \(loan) is this payment?" }
 	public static let chooseTransaction = "Choose a transaction"
