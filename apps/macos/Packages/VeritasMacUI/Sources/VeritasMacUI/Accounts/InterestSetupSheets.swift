@@ -232,8 +232,12 @@ struct LoanDetailsSheet: View {
 		let note = model.note, warned = model.unpaidLower
 		if await model.save() { return dismiss() }
 		opening.shownAgain()
-		let isWarning = warned == nil && model.unpaidLower != nil
-		if model.review == nil, !isWarning, let now = model.note, now != note { AccessibilityNotification.Announcement(now).post() }
+		// A warning that has just come up is announced as it does.
+		guard model.review == nil, warned != nil || model.unpaidLower == nil else { return }
+		let warning = model.unpaidLower == warned ? nil : model.unpaidLower.map(words.unpaidLower)
+		guard warning != nil || model.note != note else { return }
+		let news = [warning, model.note].compactMap(\.self).joined(separator: " ")
+		if !news.isEmpty { AccessibilityNotification.Announcement(news).post() }
 	}
 
 	private func cancel() {

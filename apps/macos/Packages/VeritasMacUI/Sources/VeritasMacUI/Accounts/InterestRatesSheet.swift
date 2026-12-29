@@ -362,6 +362,7 @@ struct StretchPopover: View {
 					Button("Cancel", role: .cancel, action: cancel)
 						.buttonStyle(.secondary)
 						.keyboardShortcut(.cancelAction)
+						.accessibilityIdentifier("stretch.cancel")
 					Button(words.keep(overlap.interest)) { save { await model.save(editor, usingBuilt: false) } }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("stretch.keep")

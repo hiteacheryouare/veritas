@@ -38,8 +38,8 @@ final class PinnedClock {
 		}
 	}
 
-	/// Return on a popover's button. A popover is a window of its own, so the press is made there with the key as the current event.
-	func pressReturn(on identifier: String, inPopoverOf window: TakeoverWindow) async throws {
+	/// A key on a popover's button. A popover is a window of its own, so the press is made there with the key as the current event.
+	func press(_ pressed: TakeoverWindow.Key = .return, on identifier: String, inPopoverOf window: TakeoverWindow) async throws {
 		var button: NSObject?
 		try #require(await window.until {
 			button = ConfirmButtonPressTests.inPopover(identifier, of: window)
@@ -47,7 +47,7 @@ final class PinnedClock {
 		}, "\(identifier) is in the popover")
 		let key = NSEvent.keyEvent(
 			with: .keyDown, location: .zero, modifierFlags: [], timestamp: now, windowNumber: window.window.windowNumber, context: nil,
-			characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: TakeoverWindow.Key.return.code
+			characters: pressed.characters, charactersIgnoringModifiers: pressed.characters, isARepeat: false, keyCode: pressed.code
 		)
 		NSApp.setValue(key, forKey: "currentEvent")
 		_ = button?.perform(NSSelectorFromString("accessibilityPerformPress"))
@@ -104,11 +104,18 @@ struct InterestSecondPressTests {
 				let workspace = try await InterestScreens.workspace(.plain)
 				let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
 				await model.load()
-				model.unpaid.type("50.00")
+				model.paymentDay = 20
 				await model.refreshPreview()
 				let steps = workspace.stepCount
 				let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
 				defer { window.close() }
+				try await Press.press("loan.save", in: window)
+				try await Press.press("changes.back", in: window)
+				try #require(await window.until { window.center.entries.count == 1 && model.review == nil })
+				await window.settle(0.5)
+
+				clock.moveOn()
+				model.unpaid.type("50.00")
 				_ = try await Press.find("loan.unpaidLower", in: window)
 				await clock.press(.escape, in: window)
 				#expect(await window.until { window.center.entries.isEmpty } && workspace.stepCount == steps)
@@ -124,6 +131,40 @@ struct InterestSecondPressTests {
 				_ = try await Press.enabled("find.workOut", in: window)
 				await clock.press(.return, in: window)
 				_ = try await Press.enabled("find.use", in: window)
+				await clock.press(.escape, in: window)
+				#expect(await window.until { window.center.entries.isEmpty })
+			}
+		}
+	}
+
+	@Test func escapeLeavesAStretchWhoseOverlapJustShowed() async throws {
+		try await InterestScreens.on {
+			try await PinnedClock.hold { clock in
+				let (model, window) = try await reviewingAStretch()
+				defer { window.close() }
+				try await store(model.workspace).overlap = InterestScreens.overlap
+				try await Press.press("changes.back", in: window)
+				try #require(await window.until(10) { Press.inPopover("popover.stretch", of: window) != nil })
+				let steps = model.workspace.stepCount
+				clock.moveOn()
+				try await clock.press(on: "stretch.confirm", inPopoverOf: window)
+				try #require(await window.until { Press.inPopover("stretch.overlap", of: window) != nil })
+				try await clock.press(.escape, on: "stretch.cancel", inPopoverOf: window)
+				#expect(await window.until { Press.popovers(of: window).isEmpty } && model.workspace.stepCount == steps)
+			}
+		}
+	}
+
+	@Test func backLeavesAListOfChangesThatWasJustRefused() async throws {
+		try await InterestScreens.on {
+			try await PinnedClock.hold { clock in
+				let review = try await InterestScreens.refusedReview(alreadyRefused: false)
+				let window = TakeoverWindow { PresentedOnce(size: .medium) { InterestChangesSheet(review: review) {} } }
+				defer { window.close() }
+				_ = try await Press.enabled("changes.save", in: window)
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				_ = try await Press.find("changes.problem", in: window)
 				await clock.press(.escape, in: window)
 				#expect(await window.until { window.center.entries.isEmpty })
 			}
@@ -193,12 +234,12 @@ struct InterestSecondPressTests {
 				try #require(await window.until(10) { Press.inPopover("stretch.adds", of: window) != nil }, "the line under the dates is read first")
 				let steps = model.workspace.stepCount
 				clock.moveOn()
-				try await clock.pressReturn(on: "stretch.confirm", inPopoverOf: window)
-				try await clock.pressReturn(on: "stretch.use", inPopoverOf: window)
+				try await clock.press(on: "stretch.confirm", inPopoverOf: window)
+				try await clock.press(on: "stretch.use", inPopoverOf: window)
 				#expect(Press.inPopover("stretch.overlap", of: window) != nil && model.workspace.stepCount == steps, "nobody has read the warning yet")
 
 				clock.moveOn()
-				try await clock.pressReturn(on: "stretch.use", inPopoverOf: window)
+				try await clock.press(on: "stretch.use", inPopoverOf: window)
 				#expect(await window.until { Press.popovers(of: window).isEmpty } && model.workspace.stepCount == steps + 1, "a Return of its own saves")
 			}
 		}
