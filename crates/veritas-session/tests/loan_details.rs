@@ -1106,6 +1106,23 @@ fn a_deleted_stretch_takes_what_it_added_to_a_later_one() {
 	}
 }
 
+#[test]
+fn a_deleted_stretch_leaves_nothing_on_a_loan_with_a_typed_unpaid_figure() {
+	let payments = ["2026-10-14", "2026-11-14", "2026-12-14"];
+	let mut book = paid_on("2027-01-20", &payments, (LoanMethod::Monthly, 27));
+	save(&mut book, |details| details.unpaid = Some(cents(500)));
+	set_span(&mut book, None, Some(stretch("2026-12-15", None))).unwrap();
+	run(&mut book, "2027-01-20");
+	let before = (settings(&book), added(&book), unpaid(&book));
+	let mistaken = stretch("2026-12-14", Some("2026-12-14"));
+	set_span(&mut book, None, Some(mistaken)).unwrap();
+	run(&mut book, "2027-01-20");
+	assert_ne!(added(&book), before.1);
+	set_span(&mut book, Some("2026-12-14"), None).unwrap();
+	run(&mut book, "2027-01-20");
+	assert_eq!((settings(&book), added(&book), unpaid(&book)), before);
+}
+
 /// INT-11: a new method or payment day reads the loan as if it had been set up
 /// that way, a moved start too.
 #[test]
@@ -1175,6 +1192,13 @@ fn a_balance_that_stops_including_its_interest_gives_a_stretch_back() {
 	save(&mut book, includes);
 	run(&mut book, "2027-01-20");
 	assert!(added(&book).is_empty());
+	save(&mut book, lacks);
+	run(&mut book, "2027-01-20");
+	assert_eq!((settings(&book), added(&book), unpaid(&book)), before);
+
+	save(&mut book, includes);
+	set_span(&mut book, None, Some(stretch("2026-12-20", None))).unwrap();
+	set_span(&mut book, Some("2026-12-20"), None).unwrap();
 	save(&mut book, lacks);
 	run(&mut book, "2027-01-20");
 	assert_eq!((settings(&book), added(&book), unpaid(&book)), before);

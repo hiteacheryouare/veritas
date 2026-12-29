@@ -95,7 +95,7 @@ impl SpanChange {
 		settings: &AccountInterest,
 		moved: AccountInterest,
 	) -> Result<(), CoreError> {
-		if settings.set_up_paid.is_some() {
+		if settings.set_up_paid.or(settings.last_paid).is_some() {
 			let gone = removed_ends(&self.rows);
 			let covered = let_go(data, &settings.account, |period| {
 				period.start >= settings.accrue_from
@@ -487,7 +487,7 @@ fn put_back(
 		Some(*from) == moved_for || *from < own && (since(from) || !was.contains(from))
 	};
 	let from = now.into_iter().find(moves);
-	let Some(from) = from.filter(|_| !in_a_figure(settings, set_up)) else {
+	let Some(from) = from else {
 		return set_up_again(settings, facts, (builds, spans), set_up);
 	};
 	if moved_for == Some(from) {
