@@ -1173,6 +1173,144 @@ fn a_payment_already_in_the_month_is_not_made_again() {
 	}
 }
 
+/// The interest on a payment typed for after the due date is that month's, and
+/// the next month still charges its own.
+#[test]
+fn a_month_settled_after_its_due_date_leaves_the_next_months_interest() {
+	for (total, interest, expected) in [
+		(
+			10_000,
+			188,
+			vec![
+				("2027-01-15", -25_000),
+				("2027-01-20", -9_812),
+				("2027-01-20", -188),
+				("2027-02-15", -94),
+				("2027-02-15", -15_188),
+			],
+		),
+		(
+			10_000,
+			100,
+			vec![
+				("2027-01-15", -88),
+				("2027-01-15", -24_912),
+				("2027-01-20", -9_900),
+				("2027-01-20", -100),
+				("2027-02-15", -94),
+				("2027-02-15", -15_188),
+			],
+		),
+	] {
+		let mut book = typed_ahead(LoanMethod::Monthly, &[]);
+		record(&mut book, "car", "2027-01-20", total, interest, 0);
+		let mut flows = dated(&book);
+		flows.sort_by(|a, b| a.0.cmp(&b.0));
+		assert_eq!(flows, rows_of(&expected), "{interest}");
+	}
+}
+
+/// A payment typed two months ahead leaves the interest of the months before
+/// it alone.
+#[test]
+fn a_payment_typed_further_ahead_keeps_the_earlier_months_interest() {
+	for method in [LoanMethod::Monthly, LoanMethod::Daily365] {
+		for has_bill in [false, true] {
+			let months = |typed: Option<i64>| {
+				let mut book = Book::with("2026-12-28", |data| {
+					let mut lent = labeled(AccountLabel::Mortgage);
+					lent.meta.loan_payment = Some(cents(220_000));
+					lent.meta.loan_payment_day = Some(15);
+					add_loan(data, "home", 22_060_000, lent);
+					track(data, "home", method, 15, "2026-12-16", 6_000_000);
+				});
+				record(&mut book, "home", "2026-12-15", 220_000, 110_000, 50_000);
+				if has_bill {
+					book.add("home", &to("home", 220_000, monthly("2027-01-15")));
+				}
+				if let Some(interest) = typed {
+					record(&mut book, "home", "2027-03-15", 220_000, interest, 50_000);
+				}
+				let mut flows = dated(&book);
+				flows.retain(|(date, _)| date.as_str() < "2027-03-01");
+				flows
+			};
+			let expected = months(None);
+			assert!(
+				expected.len() == 6 && expected[0].1 < -100_000,
+				"{expected:?}"
+			);
+			assert_eq!(
+				months(Some(110_000)),
+				expected,
+				"{method:?}, bill: {has_bill}"
+			);
+		}
+	}
+}
+
+/// A loan with 35000 due on the 28th, paid that day from June to `last`.
+fn due_on_the_28th(is_tracked: bool, last: u32) -> Book {
+	let mut book = Book::with("2026-12-10", |data| {
+		let mut lent = labeled(AccountLabel::AutoLoan);
+		lent.meta.loan_payment = Some(cents(35_000));
+		lent.meta.loan_payment_day = Some(28);
+		lent.rate_bps = (!is_tracked).then_some(450);
+		add_loan(data, "car", 600_000, lent);
+		if is_tracked {
+			let from = format!("2026-{last:02}-29");
+			track(data, "car", LoanMethod::Monthly, 28, &from, 4_500_000);
+		}
+	});
+	for month in 6..=last {
+		let on = format!("2026-{month:02}-28");
+		record(&mut book, "car", &on, 35_000, 1_600, 5_000);
+	}
+	book
+}
+
+/// forecasting.md FC-2: a payment up to 15 days late is for the month before
+/// when nothing else paid that month.
+#[test]
+fn a_late_payment_leaves_this_months_payment_to_make() {
+	let on_its_date = |book: &Book, date: &str| -> Vec<i64> {
+		let rows = dated(book).into_iter();
+		rows.filter(|(on, _)| on == date)
+			.map(|(_, amount)| amount)
+			.collect()
+	};
+	for is_tracked in [true, false] {
+		for (interest, escrow) in [(1_600, 5_000), (0, 0)] {
+			let case = format!("tracked: {is_tracked}, interest: {interest}");
+			let pay = |book: &mut Book, on: &str| record(book, "car", on, 35_000, interest, escrow);
+			let mut late = due_on_the_28th(is_tracked, 10);
+			pay(&mut late, "2026-12-03");
+			let december = on_its_date(&late, "2026-12-28");
+			assert_eq!(december.iter().sum::<i64>(), -35_000, "{case}");
+			let owed = owed(&late, "car");
+			// A tracked month is charged on what was owed on its last due date.
+			let paid_since = 35_000 - interest - escrow;
+			let base = owed + if is_tracked { paid_since } else { 0 };
+			assert_eq!(december[0], -(base * 45 + 6_000) / 12_000, "{case}");
+
+			let mut early = due_on_the_28th(is_tracked, 11);
+			pay(&mut early, "2026-12-03");
+			assert!(on_its_date(&early, "2026-12-28").is_empty(), "{case}");
+			assert_eq!(
+				on_its_date(&early, "2027-01-28").iter().sum::<i64>(),
+				-35_000
+			);
+		}
+	}
+	let mut ahead = due_on_the_28th(true, 11);
+	record(&mut ahead, "car", "2027-01-05", 35_000, 1_600, 5_000);
+	assert!(on_its_date(&ahead, "2026-12-28").is_empty());
+	assert_eq!(
+		on_its_date(&ahead, "2027-01-28").iter().sum::<i64>(),
+		-35_000
+	);
+}
+
 fn rows_of(rows: &[(&str, i64)]) -> Vec<(String, i64)> {
 	let rows = rows.iter();
 	rows.map(|(date, amount)| ((*date).to_owned(), *amount))

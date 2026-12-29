@@ -195,6 +195,7 @@ impl LoanPayment {
 		regular: &[RegularPayment],
 	) -> Result<LoanSplit, CoreError> {
 		self.check(dates)?;
+		let so_far = &in_their_months(so_far, regular);
 		let entered_ahead = |months: std::ops::Range<Option<YearMonth>>| {
 			Money::checked_sum(
 				so_far
@@ -247,9 +248,7 @@ impl LoanPayment {
 				};
 				let mut interest = Money::from_minor(interest);
 				if self.rates.on(*date).is_none() {
-					let of_month = regular
-						.iter()
-						.filter(|paid| paid.date.year_month() == month);
+					let of_month = regular.iter().filter(|paid| paid.month == month);
 					interest = of_month.fold(interest, |left, paid| less(left, paid.interest));
 				}
 				let parts = self.pay((*date, payment), (interest, escrow), owed)?;
@@ -387,10 +386,37 @@ impl LoanSplit {
 /// already in the month).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RegularPayment {
+	/// The month it is for, the one before its date's when it came late.
+	pub(crate) month: YearMonth,
 	pub(crate) date: CivilDate,
 	pub(crate) amount: Money,
 	pub(crate) interest: Money,
 	pub(crate) escrow: Money,
+	pub(crate) principal: Money,
+}
+
+/// `so_far` with each late payment's interest in the month it was for.
+fn in_their_months(so_far: &[MonthSoFar], regular: &[RegularPayment]) -> Vec<MonthSoFar> {
+	let mut months = so_far.to_vec();
+	for late in regular {
+		let paid_in = late.date.year_month();
+		if late.month == paid_in {
+			continue;
+		}
+		for month in months.iter_mut().filter(|of| of.month == paid_in) {
+			month.interest = less(month.interest, late.interest);
+			if !month.is_ahead {
+				month.principal = less(month.principal, late.principal);
+			}
+		}
+		months.push(MonthSoFar {
+			month: late.month,
+			interest: late.interest,
+			principal: Money::ZERO,
+			is_ahead: true,
+		});
+	}
+	months
 }
 
 /// What a stored payment and its escrow still come to on `date`, or `None` when
@@ -402,7 +428,7 @@ pub(crate) fn left_to_pay(
 ) -> Option<(Money, Money)> {
 	let mut of_month = regular
 		.iter()
-		.filter(|paid| paid.date.year_month() == date.year_month())
+		.filter(|paid| paid.month == date.year_month())
 		.peekable();
 	if of_month.peek().is_none() {
 		return Some((payment, escrow));

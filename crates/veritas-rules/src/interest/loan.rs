@@ -306,6 +306,18 @@ impl LoanInterest {
 		if let Some(later) = later {
 			return Ok(Err(NoPrefill::LaterPayment(later)));
 		}
+		self.due_despite_later(payment)
+	}
+
+	/// [`Self::due_with`] for a forecast, where a payment entered further ahead
+	/// covers none of the days before it.
+	pub(crate) fn due_despite_later(
+		&self,
+		payment: &LoanPayment,
+	) -> Result<Result<Money, NoPrefill>, CoreError> {
+		if self.span_on(payment.on).is_some() {
+			return Ok(Err(NoPrefill::Added));
+		}
 		if !self.counts(payment) {
 			return Ok(Ok(Money::ZERO));
 		}
