@@ -19,6 +19,7 @@ related:
   - guide/loans-and-assets
   - guide/transactions
   - guide/export
+  - guide/savings-interest
 ---
 
 Sometimes you need your finances on paper: for a mortgage application, a meeting with a financial planner, or to see a whole year in one document. Veritas builds four standard statements from your records, and a tax summary that adds up the year's income and spending by tax category. All of them export as PDFs, and the tax summary also exports as CSV for your tax software.
@@ -29,10 +30,10 @@ Both are tabs of Reports. Choose **Reports** in the sidebar, then **Statements**
 
 Choose a statement at the top of the Statements tab. The **ⓘ** beside the choice says what it shows, and **Details** under the statement says what it covers.
 
-- **Balance sheet**: everything you own (assets) and everything you owe (liabilities) on one day, and the difference, your net worth. It covers every account, on and off budget. A closed account shows only while it still has a balance.
-- **Income statement**: a period's revenue and expenses, and the net income between them. It's the same figure as Net profit in [Reports](../reports/), so debt paydown and savings aren't in it.
-- **Owner's equity**, the statement of owner's equity: how your net worth got from the start of a period to the end. It starts at opening equity, adds net income, and lists the things that change net worth without being income or spending, like changes in asset value and starting balances, ending at closing equity. Click one of its lines to see the transactions behind it.
-- **Cash flow**, the cash flow statement: how the balance of your budget accounts moved over the period, and why. It opens with what your budget accounts held, starts from Net profit, and subtracts Debt paydown and savings contributions to reach Net cash flow, the same figure the Net profit report shows. Then it lists anything else that moved the balance, such as unreviewed transfers, starting balances and reconciliation adjustments, and ends with what the accounts hold.
+- **Balance sheet**: everything you own (assets) and everything you owe (liabilities) on one day, and the difference, your net worth. It covers every account, on and off budget. A closed account shows only while it still has a balance. A loan you've fallen behind on carries a line under it, as in "Plus about 120.00 of unpaid interest", when no payment has come in for more than 45 days, or two or more months are unpaid on a loan whose interest builds by the month. That figure is an estimate as of that day, and it's in no total, on screen or in the PDF.
+- **Income statement**: a period's revenue and expenses, and the net income between them. It's the same figure as Net profit in [Reports](../reports/), so debt paydown and savings aren't in it. Interest Veritas added to a loan you're not paying is an expense here even though no money moved, on its own line in Expenses, **Interest added to loans**.
+- **Owner's equity**, the statement of owner's equity: how your net worth got from the start of a period to the end. It starts at opening equity, adds net income, and lists the things that change net worth without being income or spending, ending at closing equity. Among them are **Changes in asset value**, **Interest earned off budget** in savings accounts you keep off budget, **Other changes in loan balances**, such as debt that's forgiven, and **Starting balances**. Click one of its lines to see the transactions behind it.
+- **Cash flow**, the cash flow statement: how the balance of your budget accounts moved over the period, and why. It opens with what your budget accounts held, starts from Net profit, adds back interest added to loans, since no money moved for it, and subtracts Debt paydown and savings contributions to reach Net cash flow, the same figure the Net profit report shows. Then it lists anything else that moved the balance, such as unreviewed transfers, starting balances and reconciliation adjustments, and ends with what the accounts hold.
 
 Beside the choice is the date. Click it to pick the balance sheet's **As of** day, or to choose **Month**, **Quarter**, **Year** or **Custom** for the other three, and use the arrows on either side to step back and forward. Quarters and years follow your fiscal year setting.
 
@@ -77,6 +78,17 @@ Budgets you set up in Veritas start with buckets on the matching starter envelop
 <Tip>
 The summary counts only what you recorded, the way you recorded it. A paycheck entered as a single deposit counts its take-home pay as W-2 income, not the gross. A refund counts in its own envelope's bucket, so tag a medical refund `#medical` if you want it to lower the Medical total. When refunds outweigh what was counted, the bucket says "Refunds and reversals add up to more than what was counted."
 </Tip>
+
+### Interest in the tax summary
+
+Interest income counts the interest in envelopes with that bucket, in the calendar year of the day each amount was credited, so interest credited in January for December counts in January.
+
+- **Interest that's still waiting** for you to add or skip isn't counted. A line under the table says so, as in "October's interest on Savings is waiting, so it isn't counted yet.", with **Show It** or **Show Them** to go and answer it.
+- **Estimated interest.** While some of the counted interest is still Veritas's estimate rather than your bank's figure, the bucket says how much: "Includes 12.00 of estimated interest. Your bank's year-end statement has the exact figure."
+- **Savings accounts off budget.** Their interest isn't in any bucket. **Details** under the table lists it by account, under "Interest in accounts off budget, not counted above".
+- **Loan interest** reaches a bucket only when you pay it, as the interest part of a payment whose envelope or tag has one. Interest Veritas adds to a loan you're not paying, and unpaid interest, never do. A payment that later pays off added interest is principal in your books, so in a year with one, Details shows **Interest you paid on loans** with "Use your lender's year-end statement".
+
+The PDF carries the same notes.
 
 ### Choose the buckets
 
