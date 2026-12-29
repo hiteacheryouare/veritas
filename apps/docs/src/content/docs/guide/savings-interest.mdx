@@ -42,7 +42,7 @@ A new **Savings** account also has a **Rate** field on the New Account sheet. A 
 **More Options** holds the settings Veritas fills in for you:
 
 - **Interest arrives**, **Every month** or **Every 3 months**.
-- **Last arrived on**, the date of the last interest payment on your statement. Its day of the month becomes the day interest arrives, and a month's last day or last weekday means the last day of every month. It starts on the most recent month-end. To catch up on interest you never recorded, choose an earlier date: with Ask me the months since then wait for you, and with Add it they're added by themselves, apart from any that [ask first](#add-it-without-asking).
+- **Last arrived on**, the date of the last interest payment on your statement. Its day of the month becomes the day interest arrives, and a month's last day or last weekday means the last day of every month. It starts on the most recent month-end. To catch up on interest you never recorded, choose an earlier date: with Ask me the months since then wait for you, and with Add it they're added as soon as you save, in one step you can undo, apart from any that [ask first](#add-it-without-asking).
 - **Goes to**, for an on-budget account: the income envelope the interest is filed in. Veritas starts it on your Interest envelope when you have one, and you choose one when you don't.
 
 Press **Turn On Interest**, and the rate appears beside the balance.
@@ -76,7 +76,7 @@ Two kinds of month still ask, because adding them could count the interest twice
 - **A transaction that could be the interest.** When the register already has a deposit near interest day that looks like interest, the row asks **Is this October's interest?** with that deposit's payee, amount and date. **Yes, That's It** makes the deposit the month's interest and moves it into your Goes to envelope. The button that starts **No, Add** adds ours beside it.
 - **A month you've reconciled past.** The row says "You've reconciled past" a date, "so this may already be in your balance." Check your statement before you add it.
 
-If Veritas can't work out an account's interest, the account's page says "We couldn't work out this account's interest." where its months would wait, and the Accounts screen says "Part of this page didn't load". **Try Again** on either works it out again.
+When interest that's due can't be added, a notice says "We couldn't add the interest that's due, so your balances may be missing some. We'll try again every few minutes.", with **Show Accounts**. When one account is the cause, the notice names it, as in "We aren't adding interest to Savings because one of its amounts is too large for us to work with.", and asks you to look through its transactions for one that was typed or imported wrong, with **Show Account** to take you there. If an account's interest can't be worked out at all, its page says "We couldn't work out this account's interest." where its months would wait, and the Accounts screen says "Part of this page didn't load". **Try Again** on either works it out again.
 
 ## When your bank's figure arrives
 
@@ -86,7 +86,7 @@ A line with none of those signs, and more than 50 cents and more than 10% away f
 
 ### How close our figure was
 
-Once a bank's figure has replaced ours, **Details** under the balance says how far off we were, as in **October's estimate** "0.03 lower than your bank's". With the right rate and interest day, our figure should land within a few cents. A new account's first month can come out well low, because we count only the days since its starting balance. A bigger gap later comes from a rate change you haven't entered, a deposit the bank held before it earned, a payment on a different day, or different rates on different parts of the balance.
+Once a bank's figure has replaced ours, **Details** under the balance says how far off we were, as in **October's estimate** "0.03 lower than your bank's". With the right rate and interest day, our figure should land within a few cents. A new account's first month can come out well low, because we count only the days since its starting balance. A bigger gap later comes from a rate change you haven't entered, a deposit the bank held before it earned, a payment on a different day, or different rates on different parts of the balance. In a currency without decimals, our figure is a whole number, and the 50 cents above becomes 50 units.
 
 ## When the rate changes
 
@@ -107,6 +107,8 @@ If no interest has arrived since the first balance, the sheet says when to try a
 ## Turn interest off, close the account or move it
 
 Switching off **Keep track of interest** in **Interest Settings…** stops new months from waiting or being added, and the account's summary reads **Interest is off**. Interest already in the register stays. Turned back on, interest starts again from the most recent interest day, and an earlier **Last arrived on** covers the gap the same way it does at setup.
+
+Changing these settings never changes interest already in the register. A new interest day, or a change between every month and every 3 months, applies after the last month that's added, skipped or waiting, so those keep their dates. Until you've added or skipped a month, though, a new **Last arrived on** starts its interest over from that date, and the months waiting are worked out again from it.
 
 Closing a savings account lists any months still waiting at the top of the Close sheet, and you answer them before it closes. **Final interest from the bank** records the last interest the bank paid at closing, and it moves to the account you choose with the balance.
 
