@@ -25,23 +25,12 @@ struct RealCoreClosingTests {
 				showOffBudget: false, showHidden: false, showUncategorized: true, includeCurrent: true,
 				trimIntervals: false, conditions: [], conditionsOr: false
 			)
-			let temporary = FileManager.default.temporaryDirectory
-			// Other tests export in parallel into the same temporary directory, so only a staging
-			// folder holding this test's file counts.
-			func staged() -> Set<String> {
-				let names = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path(percentEncoded: false))) ?? []
-				// The name first: looking inside everything there takes longer than the export does.
-				return Set(names.filter { $0.hasPrefix("export-") }.filter { name in
-					let inside = (try? FileManager.default.contentsOfDirectory(atPath: temporary.appending(path: name).path(percentEncoded: false))) ?? []
-					return inside.contains { $0.contains(exported.lastPathComponent) }
-				})
-			}
-			let stagedBefore = staged()
+			let stagedBefore = await Self.staged(exported)
 
 			let export = Task { try await session.exportActualZip(to: exported) }
 			var inCore = false
 			await eventually(every: .milliseconds(1)) {
-				inCore = !staged().subtracting(stagedBefore).isEmpty
+				inCore = await !Self.staged(exported).subtracting(stagedBefore).isEmpty
 				return inCore
 			}
 			let report = Task { try await session.forecast(today: "2026-12-17", scenarioIDs: []) }
@@ -114,6 +103,18 @@ struct RealCoreClosingTests {
 			}
 			#expect(took < .seconds(60), "closing waits for no report: \(took)")
 		}
+	}
+
+	/// The temporary folders holding this export. Other tests export there at the same time. The folder can
+	/// hold thousands of items, so this stays off the main actor, which every other test needs.
+	@concurrent private static func staged(_ export: URL) async -> Set<String> {
+		let temporary = FileManager.default.temporaryDirectory
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path(percentEncoded: false))) ?? []
+		// The name first: looking inside everything there takes longer than the export does.
+		return Set(names.filter { $0.hasPrefix("export-") }.filter { name in
+			let inside = (try? FileManager.default.contentsOfDirectory(atPath: temporary.appending(path: name).path(percentEncoded: false))) ?? []
+			return inside.contains { $0.contains(export.lastPathComponent) }
+		})
 	}
 
 	private static func unzipTests(_ zip: URL) -> Bool {
