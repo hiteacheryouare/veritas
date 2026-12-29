@@ -88,13 +88,19 @@ struct OwnCardDetail: View {
 				}
 			}
 		case .debtPaydown(let card):
+			let owed = ReportCardWords.owedNotes(card, format: format)
 			PageScaffold(explainer: about) {
 				PageSummary(title, .lead(
 					figure(ReportCardWords.debtPaydown, card.paydown, card.drill(.debtPaydown)),
-					supporting: [SummaryFigure(id: "cardReport.owed", label: ReportCardWords.owed, value: .figure(format.amount(card.owed)), note: card.owedChange.map { ReportCardWords.owedChange($0, before: card.dates.first, format: format) })],
+					supporting: [SummaryFigure(id: "cardReport.owed", label: ReportCardWords.owed, value: .figure(format.amount(card.owed)), note: owed.isEmpty ? nil : owed.joined(separator: "\n"))],
 					context: ReportCardWords.dates(card.dates)
 				)) {
 					ChangeLine(change: card.change, format: format, action: desk.opening(ReportCardWords.debtPaydown, card.change, .debtPaydown))
+					if let added = ReportCardWords.addedInterest(card.addedInterest.amount, format: format) {
+						Text(added)
+							.foregroundStyle(.textSecondary)
+							.accessibilityIdentifier("cardReport.addedInterest")
+					}
 				}
 			} sections: {
 				if card.empty {

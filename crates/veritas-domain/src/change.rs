@@ -2,15 +2,16 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use crate::{
-	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiDecisionRow,
-	AiProposalDecision, AiProposalRow, BillOccurrenceRow, BillPaymentRow, BudgetCell, BudgetData,
-	CardId, CardMoveRow, CardRow, Category, CategoryEmoji, CategoryGroup, CategoryGroupId,
-	CategoryId, CategoryMeta, CivilDate, CustomReportId, CustomReportRow, DashboardPage,
-	DashboardPageId, FormatPrefs, Goal, GoalId, ImportSourceRow, LoanPaymentPart,
-	LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey, ProposalId,
-	ReportCardId, Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
-	ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, ValuationId,
-	Widget, WidgetId, WidgetOverride, YearMonth,
+	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountInterestRow,
+	AccountMeta, AccountRateRow, AiDecisionRow, AiProposalDecision, AiProposalRow,
+	BillOccurrenceRow, BillPaymentRow, BudgetCell, BudgetData, CardId, CardMoveRow, CardRow,
+	Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CivilDate,
+	CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId,
+	ImportSourceRow, InterestPeriodRow, InterestSpanRow, LoanPaymentPart, LoanPaymentPartId,
+	MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey, ProposalId, ReportCardId, Rule,
+	RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta,
+	SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, ValuationId, Widget,
+	WidgetId, WidgetOverride, YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.
@@ -56,6 +57,10 @@ pub enum EntityRef {
 	Pin(String),
 	BillOccurrence(ScheduleId, CivilDate),
 	BillPayment(TransactionId),
+	AccountInterest(AccountId),
+	AccountRate(AccountId, Option<CivilDate>),
+	InterestSpan(AccountId, CivilDate),
+	InterestPeriod(AccountId, CivilDate),
 	Card(CardId),
 	/// The set-aside of one card row (GC-2.6).
 	CardMove(TransactionId),
@@ -414,6 +419,10 @@ rows!(
 	Pin(PinRow),
 	BillOccurrence(BillOccurrenceRow),
 	BillPayment(BillPaymentRow),
+	AccountInterest(AccountInterestRow),
+	AccountRate(AccountRateRow),
+	InterestSpan(InterestSpanRow),
+	InterestPeriod(InterestPeriodRow),
 	Card(CardRow),
 	CardMove(CardMoveRow),
 );
@@ -1246,6 +1255,133 @@ impl Record for BillPaymentRow {
 
 	fn entity(key: &TransactionId) -> EntityRef {
 		EntityRef::BillPayment(key.clone())
+	}
+}
+
+impl Record for AccountInterestRow {
+	type Key = AccountId;
+
+	fn key(&self) -> Self::Key {
+		self.account.clone()
+	}
+
+	fn read(data: &BudgetData, key: &Self::Key) -> Option<Self> {
+		Some(AccountInterestRow {
+			account: key.clone(),
+			value: data.account_interest.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &Self::Key, value: Option<Self>) {
+		put(
+			&mut data.account_interest,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &Self::Key) -> EntityRef {
+		EntityRef::AccountInterest(key.clone())
+	}
+}
+
+impl Record for AccountRateRow {
+	type Key = (AccountId, Option<CivilDate>);
+
+	fn key(&self) -> Self::Key {
+		(self.account.clone(), self.from)
+	}
+
+	fn read(data: &BudgetData, key: &Self::Key) -> Option<Self> {
+		Some(AccountRateRow {
+			account: key.0.clone(),
+			from: key.1,
+			value: data.account_rates.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &Self::Key, value: Option<Self>) {
+		put(
+			&mut data.account_rates,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &Self::Key) -> EntityRef {
+		EntityRef::AccountRate(key.0.clone(), key.1)
+	}
+}
+
+impl Record for InterestSpanRow {
+	type Key = (AccountId, CivilDate);
+
+	fn key(&self) -> Self::Key {
+		(self.account.clone(), self.from)
+	}
+
+	fn read(data: &BudgetData, key: &Self::Key) -> Option<Self> {
+		Some(InterestSpanRow {
+			account: key.0.clone(),
+			from: key.1,
+			value: data.interest_spans.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &Self::Key, value: Option<Self>) {
+		put(
+			&mut data.interest_spans,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &Self::Key) -> EntityRef {
+		EntityRef::InterestSpan(key.0.clone(), key.1)
+	}
+}
+
+impl Record for InterestPeriodRow {
+	type Key = (AccountId, CivilDate);
+
+	fn key(&self) -> Self::Key {
+		(self.account.clone(), self.end)
+	}
+
+	fn read(data: &BudgetData, key: &Self::Key) -> Option<Self> {
+		Some(InterestPeriodRow {
+			account: key.0.clone(),
+			end: key.1,
+			value: data.interest_periods.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &Self::Key, value: Option<Self>) {
+		put(
+			&mut data.interest_periods,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &Self::Key) -> EntityRef {
+		EntityRef::InterestPeriod(key.0.clone(), key.1)
 	}
 }
 

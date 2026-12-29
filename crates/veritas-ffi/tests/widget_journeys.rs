@@ -1124,6 +1124,7 @@ fn every_new_card_matches_actual_on_a_brand_new_empty_budget_comparing(cards: Ca
 					kind: veritas_ffi::NewAccountKind::Checking,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				},
 			},
 		),

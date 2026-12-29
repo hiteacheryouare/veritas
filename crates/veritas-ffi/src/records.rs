@@ -41,6 +41,10 @@ impl From<YearMonth> for Month {
 pub struct Change {
 	pub entities: Vec<EntityRef>,
 	pub everything: bool,
+	/// v88. The interest a change to an account's rate, setup or stretches
+	/// added in the same step, for the toast. `nil` when it added none.
+	#[uniffi(default = None)]
+	pub interest_added: Option<crate::interest::InterestAdded>,
 }
 
 /// The step an undo or a redo took, named in the same call that took it.
@@ -130,7 +134,11 @@ impl From<&CoreEntity> for EntityRef {
 			month: None,
 		};
 		match entity {
-			CoreEntity::Account(id) => row(EntityKind::Account, id),
+			CoreEntity::Account(id)
+			| CoreEntity::AccountInterest(id)
+			| CoreEntity::AccountRate(id, _)
+			| CoreEntity::InterestSpan(id, _)
+			| CoreEntity::InterestPeriod(id, _) => row(EntityKind::Account, id),
 			CoreEntity::AccountGroup(id) => row(EntityKind::AccountGroup, id),
 			CoreEntity::CategoryGroup(id) => row(EntityKind::CategoryGroup, id),
 			CoreEntity::Category(id) => row(EntityKind::Category, id),
@@ -194,6 +202,7 @@ impl From<&ChangeSet> for Change {
 		Change {
 			entities: changes.entities.iter().map(EntityRef::from).collect(),
 			everything: changes.everything,
+			interest_added: None,
 		}
 	}
 }
@@ -362,6 +371,9 @@ pub struct NewAccount {
 	/// v9. A loan's or a mortgage's terms, saved with it (R-DEBT-1).
 	#[uniffi(default = None)]
 	pub loan: Option<crate::money::LoanTerms>,
+	/// v87. Turns interest on with the account, for one that earns it.
+	#[uniffi(default = None)]
+	pub savings_rate: Option<crate::InterestRateDraft>,
 }
 
 /// What setup offers. The core decides each one's budget flag and side

@@ -137,6 +137,51 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 				None => delete_by_id(conn, &rows::BILL_PAYMENTS, delta.key.as_str()),
 			}
 		}
+		Change::AccountInterest(delta) => {
+			match kept("account interest", delta, |row| row.account.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_account_interest(conn, value),
+				None => delete_by_id(conn, &rows::ACCOUNT_INTEREST, delta.key.as_str()),
+			}
+		}
+		Change::AccountRate(delta) => {
+			match kept("rate", delta, |row| (row.account.clone(), row.from))?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_account_rate(conn, value),
+				None => rows::ACCOUNT_RATES.delete(
+					conn,
+					params![delta.key.0.as_str(), rows::rate_start(delta.key.1)],
+				),
+			}
+		}
+		Change::InterestSpan(delta) => {
+			match kept("interest stretch", delta, |row| {
+				(row.account.clone(), row.from)
+			})?
+			.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_interest_span(conn, value),
+				None => rows::INTEREST_SPANS.delete(
+					conn,
+					params![delta.key.0.as_str(), crate::codec::date(delta.key.1)],
+				),
+			}
+		}
+		Change::InterestPeriod(delta) => {
+			match kept("interest period", delta, |row| {
+				(row.account.clone(), row.end)
+			})?
+			.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_interest_period(conn, value),
+				None => rows::INTEREST_PERIODS.delete(
+					conn,
+					params![delta.key.0.as_str(), crate::codec::date(delta.key.1)],
+				),
+			}
+		}
 		Change::ScheduleMeta(delta) => {
 			match kept("schedule meta", delta, |row| row.schedule.clone())? {
 				Some(row) => rows::put_schedule_meta(conn, &delta.key, &row.meta),

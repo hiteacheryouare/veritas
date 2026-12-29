@@ -347,6 +347,7 @@ impl<S: Store> CommandBus<S> {
 	) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
 		crate::bills::add_followed(&self.data, &mut rows, self.today)?;
+		crate::interest::add_followed(&self.data, &mut rows, self.today)?;
 		self.perform_with_secrets(undo, rows, Vec::new(), follow)
 	}
 

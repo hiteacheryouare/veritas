@@ -20,6 +20,12 @@ use veritas_domain::{
 	ProposalSource, ReportCard, ReportCardKind, ValuationCadence, ValuationSource,
 };
 
+use veritas_domain::{
+	AccountId, AccountInterest, AccountRate, AddedInterest, CivilDate, InterestKind,
+	InterestPeriod, InterestSpan, LoanMethod, MAX_RATE_E8, PaidEvery, PeriodStatus, Posting,
+	RateBasis, SavingsCompounding, SpanReason,
+};
+
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
 use crate::text::{MAX_EXPORT_BYTES, decode_up_to};
 use crate::wire::{
@@ -205,7 +211,6 @@ wire_struct!(CategoryMeta {
 });
 wire_struct!(AccountMeta {
 	kind,
-	loan_rate_bps,
 	loan_payment,
 	loan_payment_day,
 	lender,
@@ -365,8 +370,297 @@ wire_struct!(LoanPaymentPart {
 	line,
 	part,
 	loan,
+	computed,
 	tombstone
 });
+wire_enum!(RateBasis {
+	RateBasis::Nominal => "nominal",
+	RateBasis::Apy => "apy",
+});
+wire_enum!(Posting {
+	Posting::Ask => "ask",
+	Posting::Auto => "auto",
+});
+wire_enum!(PaidEvery {
+	PaidEvery::Month => "monthly",
+	PaidEvery::Quarter => "quarterly",
+});
+wire_enum!(SavingsCompounding {
+	SavingsCompounding::Daily => "daily",
+	SavingsCompounding::WhenPaid => "when_paid",
+});
+wire_enum!(AddedInterest {
+	AddedInterest::Simple => "simple",
+	AddedInterest::Capitalizing => "capitalizing",
+});
+wire_enum!(LoanMethod {
+	LoanMethod::Monthly => "monthly",
+	LoanMethod::Daily365 => "daily_365",
+	LoanMethod::Daily36525 => "daily_36525",
+});
+wire_enum!(SpanReason {
+	SpanReason::NotPaying => "not_paying",
+	SpanReason::WholeTransfers => "whole_transfers",
+});
+wire_enum!(PeriodStatus {
+	PeriodStatus::Booked => "booked",
+	PeriodStatus::Rejected => "rejected",
+	PeriodStatus::Held => "held",
+});
+
+impl Wire for AccountRate {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("account", self.account.put()?),
+			("from", self.from.put()?),
+			("rate_e8", self.rate_e8.put()?),
+			("basis", self.basis.put()?),
+			("waives_unpaid", self.waives_unpaid.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(
+			o,
+			&["account", "from", "rate_e8", "basis", "waives_unpaid"],
+			path,
+		)?;
+		let rate_e8: i64 = field(o, "rate_e8", path)?;
+		if !(0..=MAX_RATE_E8).contains(&rate_e8) {
+			return Err(bad(&format!("{path}.rate_e8"), "0 to 100000000"));
+		}
+		Ok(AccountRate {
+			account: field(o, "account", path)?,
+			from: field(o, "from", path)?,
+			rate_e8,
+			basis: field(o, "basis", path)?,
+			waives_unpaid: field(o, "waives_unpaid", path)?,
+		})
+	}
+}
+
+/// A balance the person gave us, under its own amount and date fields.
+fn balance_get(o: &Map<String, Value>, name: &str, path: &str) -> Get<Option<(CivilDate, Money)>> {
+	let on: Option<CivilDate> = field(o, &format!("{name}_on"), path)?;
+	let amount: Option<Money> = field(o, name, path)?;
+	Ok(on.zip(amount))
+}
+
+impl Wire for AccountInterest {
+	fn put(&self) -> Put {
+		let mut out = vec![
+			("account", self.account.put()?),
+			("active", self.active.put()?),
+		];
+		match &self.kind {
+			InterestKind::Savings {
+				posting,
+				paid_every,
+				compounding,
+				category,
+			} => out.extend([
+				("posting", posting.put()?),
+				("paid_every", paid_every.put()?),
+				("compounding", compounding.put()?),
+				("category", category.put()?),
+			]),
+			InterestKind::Loan { method, added } => {
+				out.extend([("loan_method", method.put()?), ("added", added.put()?)]);
+			}
+		}
+		out.extend([
+			("interest_day", self.interest_day.put()?),
+			("accrue_from", self.accrue_from.put()?),
+			("periods_from", self.periods_from.put()?),
+			("unpaid_at_start", self.unpaid_at_start.put()?),
+			("unpaid_asked_on", self.unpaid_asked_on.put()?),
+			("rate_check_months", self.rate_check_months.put()?),
+			("rate_confirmed_on", self.rate_confirmed_on.put()?),
+			("remind_on", self.remind_on.put()?),
+			(
+				"known_balance",
+				self.known_balance.map(|(_, amount)| amount).put()?,
+			),
+			(
+				"known_balance_on",
+				self.known_balance.map(|(on, _)| on).put()?,
+			),
+			(
+				"earlier_balance",
+				self.earlier_balance.map(|(_, amount)| amount).put()?,
+			),
+			(
+				"earlier_balance_on",
+				self.earlier_balance.map(|(on, _)| on).put()?,
+			),
+			(
+				"left_unpaid",
+				self.left_unpaid.map(|(_, amount)| amount).put()?,
+			),
+			("left_unpaid_on", self.left_unpaid.map(|(on, _)| on).put()?),
+			("last_paid_on", self.last_paid.put()?),
+			("first_due_on", self.first_due.put()?),
+			("interest_included_through", self.included_through.put()?),
+			("set_up_paid_on", self.set_up_paid.put()?),
+		]);
+		Ok(Value::Object(
+			out.into_iter()
+				.map(|(key, value)| (key.to_owned(), value))
+				.collect(),
+		))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		const SHARED: [&str; 20] = [
+			"account",
+			"active",
+			"interest_day",
+			"accrue_from",
+			"periods_from",
+			"unpaid_at_start",
+			"unpaid_asked_on",
+			"rate_check_months",
+			"rate_confirmed_on",
+			"remind_on",
+			"known_balance",
+			"known_balance_on",
+			"earlier_balance",
+			"earlier_balance_on",
+			"left_unpaid",
+			"left_unpaid_on",
+			"last_paid_on",
+			"first_due_on",
+			"interest_included_through",
+			"set_up_paid_on",
+		];
+		let o = object(value, path)?;
+		let method: Option<LoanMethod> = field(o, "loan_method", path)?;
+		let own: &[&str] = match method {
+			Some(_) => &["loan_method", "added"],
+			None => &["posting", "paid_every", "compounding", "category"],
+		};
+		check_keys(o, &[&SHARED, own].concat(), path)?;
+		let settings = AccountInterest {
+			account: field(o, "account", path)?,
+			active: field(o, "active", path)?,
+			kind: match method {
+				Some(method) => InterestKind::Loan {
+					method,
+					added: field(o, "added", path)?,
+				},
+				None => InterestKind::Savings {
+					posting: field(o, "posting", path)?,
+					paid_every: field(o, "paid_every", path)?,
+					compounding: field(o, "compounding", path)?,
+					category: field(o, "category", path)?,
+				},
+			},
+			interest_day: field(o, "interest_day", path)?,
+			accrue_from: field(o, "accrue_from", path)?,
+			periods_from: field(o, "periods_from", path)?,
+			unpaid_at_start: field(o, "unpaid_at_start", path)?,
+			unpaid_asked_on: field(o, "unpaid_asked_on", path)?,
+			rate_check_months: field(o, "rate_check_months", path)?,
+			rate_confirmed_on: field(o, "rate_confirmed_on", path)?,
+			remind_on: field(o, "remind_on", path)?,
+			known_balance: balance_get(o, "known_balance", path)?,
+			earlier_balance: balance_get(o, "earlier_balance", path)?,
+			last_paid: field(o, "last_paid_on", path)?,
+			first_due: field(o, "first_due_on", path)?,
+			included_through: field(o, "interest_included_through", path)?,
+			set_up_paid: field(o, "set_up_paid_on", path)?,
+			left_unpaid: balance_get(o, "left_unpaid", path)?,
+		};
+		match settings.problem() {
+			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
+			None => Ok(settings),
+		}
+	}
+}
+
+impl Wire for InterestSpan {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("account", self.account.put()?),
+			("from", self.from.put()?),
+			("until", self.until.put()?),
+			("capitalizes_on", self.capitalizes_on.put()?),
+			("reason", self.reason.put()?),
+			("asked_paying", self.asked_paying.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(
+			o,
+			&[
+				"account",
+				"from",
+				"until",
+				"capitalizes_on",
+				"reason",
+				"asked_paying",
+			],
+			path,
+		)?;
+		let span = InterestSpan {
+			account: field(o, "account", path)?,
+			from: field(o, "from", path)?,
+			until: field(o, "until", path)?,
+			capitalizes_on: field(o, "capitalizes_on", path)?,
+			reason: field(o, "reason", path)?,
+			asked_paying: field(o, "asked_paying", path)?,
+		};
+		match span.problem() {
+			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
+			None => Ok(span),
+		}
+	}
+}
+
+impl Wire for InterestPeriod {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("account", self.account.put()?),
+			("start", self.start.put()?),
+			("end", self.end.put()?),
+			("status", self.status.put()?),
+			("transaction", self.transaction.put()?),
+			("computed", self.computed.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(
+			o,
+			&[
+				"account",
+				"start",
+				"end",
+				"status",
+				"transaction",
+				"computed",
+			],
+			path,
+		)?;
+		let period = InterestPeriod {
+			account: field(o, "account", path)?,
+			start: field(o, "start", path)?,
+			end: field(o, "end", path)?,
+			status: field(o, "status", path)?,
+			transaction: field(o, "transaction", path)?,
+			computed: field(o, "computed", path)?,
+		};
+		match period.problem() {
+			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
+			None => Ok(period),
+		}
+	}
+}
+
 wire_struct!(ScheduleJsonPaths {
 	payee,
 	account,
@@ -899,6 +1193,40 @@ fn without_retired(settings: &Value) -> Value {
 	}
 }
 
+/// An export's account details without the one rate an older one kept there,
+/// and those rates, which each become the account's first (INT-2.3).
+fn without_old_rates(account_meta: &Value, path: &str) -> Get<(Value, Vec<(AccountId, i64)>)> {
+	let mut account_meta = account_meta.clone();
+	let mut rates = Vec::new();
+	for (i, row) in account_meta
+		.as_array_mut()
+		.into_iter()
+		.flatten()
+		.enumerate()
+	{
+		let here = format!("{path}[{i}]");
+		let Some(o) = row.as_object_mut() else {
+			continue;
+		};
+		let Some(rate) = o.remove("loan_rate_bps") else {
+			continue;
+		};
+		let Some(bps) = Option::<i64>::get(&rate, &format!("{here}.loan_rate_bps"))? else {
+			continue;
+		};
+		if o.get("kind").is_none_or(Value::is_null) {
+			o.insert(
+				"kind".to_owned(),
+				AccountKind::Liability.put().unwrap_or_default(),
+			);
+		}
+		if (0..=10_000).contains(&bps) {
+			rates.push((field(o, "account", &here)?, bps));
+		}
+	}
+	Ok((account_meta, rates))
+}
+
 /// Every field of `BudgetData`, written out so a new one can't be left out of
 /// the export without this function failing to compile.
 fn budget_put(data: &BudgetData) -> Put {
@@ -945,6 +1273,10 @@ fn budget_put(data: &BudgetData) -> Put {
 		pins,
 		bill_occurrences,
 		bill_payments,
+		account_interest,
+		account_rates,
+		interest_spans,
+		interest_periods,
 		value_updates,
 		ai_proposals,
 		ai_decisions,
@@ -1031,6 +1363,10 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("ai_decisions", values_put(ai_decisions.values())?);
 	add("bill_occurrences", values_put(bill_occurrences.values())?);
 	add("bill_payments", values_put(bill_payments.values())?);
+	add("account_interest", values_put(account_interest.values())?);
+	add("account_rates", values_put(account_rates.values())?);
+	add("interest_spans", values_put(interest_spans.values())?);
+	add("interest_periods", values_put(interest_periods.values())?);
 	add("cards", values_put(cards.values())?);
 	add("card_moves", values_put(card_moves.values())?);
 	Ok(Value::Object(out))
@@ -1081,6 +1417,10 @@ const BUDGET_KEYS: &[&str] = &[
 	"ai_decisions",
 	"bill_occurrences",
 	"bill_payments",
+	"account_interest",
+	"account_rates",
+	"interest_spans",
+	"interest_periods",
 	"cards",
 	"card_moves",
 ];
@@ -1093,6 +1433,20 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			.ok_or_else(|| ImportError::Malformed(format!("{path}.{key} is missing.")))
 	};
 	let here = |key: &str| format!("{path}.{key}");
+	let (account_meta, old_rates) = without_old_rates(at("account_meta")?, &here("account_meta"))?;
+	let mut account_rates = match o.get("account_rates") {
+		Some(rows) => values_get(
+			rows,
+			|r: &AccountRate| (r.account.clone(), r.from),
+			&here("account_rates"),
+		)?,
+		None => BTreeMap::new(),
+	};
+	for (account, bps) in old_rates {
+		account_rates
+			.entry((account.clone(), None))
+			.or_insert_with(|| AccountRate::first(account, bps * 10_000));
+	}
 	Ok(BudgetData {
 		budget_type: field(o, "budget_type", path)?,
 		accounts: values_get(
@@ -1143,7 +1497,7 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 		)?,
 		payee_mapping: pairs_get(at("payee_mapping")?, "from", "to", &here("payee_mapping"))?,
 		category_meta: keyed_get(at("category_meta")?, "category", &here("category_meta"))?,
-		account_meta: keyed_get(at("account_meta")?, "account", &here("account_meta"))?,
+		account_meta: keyed_get(&account_meta, "account", &here("account_meta"))?,
 		transaction_meta: keyed_get(
 			at("transaction_meta")?,
 			"transaction",
@@ -1250,6 +1604,31 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 				rows,
 				|r: &BillPayment| r.transaction.clone(),
 				&here("bill_payments"),
+			)?,
+			None => BTreeMap::new(),
+		},
+		account_interest: match o.get("account_interest") {
+			Some(rows) => values_get(
+				rows,
+				|r: &AccountInterest| r.account.clone(),
+				&here("account_interest"),
+			)?,
+			None => BTreeMap::new(),
+		},
+		account_rates,
+		interest_spans: match o.get("interest_spans") {
+			Some(rows) => values_get(
+				rows,
+				|r: &InterestSpan| (r.account.clone(), r.from),
+				&here("interest_spans"),
+			)?,
+			None => BTreeMap::new(),
+		},
+		interest_periods: match o.get("interest_periods") {
+			Some(rows) => values_get(
+				rows,
+				|r: &InterestPeriod| (r.account.clone(), r.end),
+				&here("interest_periods"),
 			)?,
 			None => BTreeMap::new(),
 		},

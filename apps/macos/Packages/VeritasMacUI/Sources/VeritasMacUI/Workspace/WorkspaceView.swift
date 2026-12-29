@@ -108,6 +108,9 @@ struct WorkspaceView: View {
 			.onChange(of: model.cardNews) { _, news in
 				if let news { toasts?.offerUndo(news.message, in: model, step: news.step) }
 			}
+			.onChange(of: model.interestNews) { _, news in
+				if let news { toasts?.offerUndo(news.message, in: model, step: news.step) }
+			}
 			.navigationTitle(model.title(of: model.destination))
 			.environment(\.identities, model.identities)
 			.environment(\.tagDirectory, model.tagDirectory)
@@ -172,6 +175,12 @@ struct WorkspaceView: View {
 			var happened = ""
 			if case .writtenAgain(_, _, let generation) = notice { happened = generation }
 			add("documentBanner", .info, notice.message, happened: happened, action: nil, lasts: .thisOpening)
+		}
+		if model.lostLoanInterest > 0 {
+			let count = Notice.Action(InterestWords.countInNetProfit) {
+				Task { await model.perform(.interest(command: .countLostInterest, today: WorkspaceModel.today())) }
+			}
+			add(NoticeDismissals.lostInterest, .warning, InterestWords.lost(model.lostLoanInterest), action: model.readOnly == nil ? count : nil, lasts: .untilItChanges)
 		}
 		let showSettings = Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.backupNoticeTarget) }
 		if let backup = model.settings?.backup {

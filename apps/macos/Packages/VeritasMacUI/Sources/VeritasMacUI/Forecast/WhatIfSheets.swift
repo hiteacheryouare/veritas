@@ -437,16 +437,3 @@ struct RenameWhatIfSheet: View {
 		.containerIdentifier("sheet.renameWhatIf")
 	}
 }
-
-private struct Divided<Content: View>: View {
-	@ViewBuilder let content: Content
-
-	var body: some View {
-		Group(subviews: content) { subviews in
-			ForEach(subviews.indices, id: \.self) { index in
-				if index > 0 { Divider().overlay(Color.separator).padding(.leading, Spacing.s4) }
-				subviews[index]
-			}
-		}
-	}
-}

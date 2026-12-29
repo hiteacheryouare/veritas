@@ -68,6 +68,22 @@ pub(super) struct Account {
 	pub value_updated_on: Option<String>,
 	/// `gift` or `transit` (WAL-7).
 	pub card_kind: Option<&'static str>,
+	/// SNAP-1: only for an account whose interest is kept track of.
+	pub interest: Option<Interest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Interest {
+	/// A percentage, `4.40`, and `apr` or `apy`.
+	pub rate: Option<(String, &'static str)>,
+	/// `ask` or `auto`, for savings.
+	pub posting: Option<&'static str>,
+	/// For a loan: `false` while its interest is added to it.
+	pub paying: Option<bool>,
+	pub estimated_on: String,
+	pub unpaid: Option<Money>,
+	/// Each date with its estimate.
+	pub waiting: Vec<(String, Money)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +189,8 @@ pub(super) struct NetProfitMonth {
 	pub partial: bool,
 	pub income: Money,
 	pub expenses: Money,
+	/// The part of `expenses` added to loans with no money moved.
+	pub interest_added: Money,
 	pub net_profit: Money,
 	pub debt_paydown: Money,
 	pub savings: Money,
@@ -218,6 +236,8 @@ pub(super) struct Row {
 	/// SNAP-6.4: a row D88 derives from a valuation. It carries no payee and
 	/// no notes.
 	pub value_update: bool,
+	/// Interest whose amount is still ours.
+	pub estimate: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -232,4 +252,5 @@ pub(super) struct Line {
 	pub flags: Vec<&'static str>,
 	pub notes: Option<String>,
 	pub transfer_to: Option<Counterpart>,
+	pub estimate: bool,
 }

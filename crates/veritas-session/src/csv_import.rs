@@ -15,16 +15,18 @@ use veritas_providers::csv_import::{
 };
 use veritas_providers::{
 	DuplicateKind, ImportPlan, Loss, LossKind, PlanContent, ProviderId, Review, ReviewContext,
-	ReviewRow, RowAction, RowStatus, StagedTransactions, normalize_payee, review,
+	ReviewRow, RowAction, RowStatus, StagedTransaction, StagedTransactions, normalize_payee,
+	review,
 };
-use veritas_rules::{LinkedRows, RuleBook};
+use veritas_rules::{InterestBook, LinkedRows, RuleBook};
 
 use crate::bill_offers::{self, BillOffer};
 use crate::bus::Command;
 use crate::import::{
-	CHANGED, Choice, Writer, apply_rows, is_liability, live_target, pick_actions, staged_review,
-	warnings,
+	CHANGED, Choice, Writer, apply_rows, check_answers, is_liability, live_target, pick_actions,
+	staged_review, warnings,
 };
+use crate::interest;
 use crate::snapshot::SnapshotReason;
 use crate::undo_name::UndoName;
 use crate::valuations::{StatementReview, set_statement_value};
@@ -396,7 +398,7 @@ pub fn prepare(
 	};
 	let staged = &staged;
 
-	let reviews: Vec<Option<Review>> = targets
+	let mut reviews: Vec<Option<Review>> = targets
 		.iter()
 		.enumerate()
 		.map(|(at, target)| {
@@ -414,6 +416,21 @@ pub fn prepare(
 			})
 		})
 		.collect();
+
+	let tracked = |target: &AccountId| work.tracked_interest(target).is_some();
+	if targets.iter().flatten().any(tracked) {
+		let linked = LinkedRows::new(&work);
+		let book = InterestBook::new(&linked, today)?;
+		let filed = |row: &StagedTransaction| {
+			let text = row.csv.as_ref()?.source_category.as_ref()?;
+			category_of.get(text)
+		};
+		for (target, review) in targets.iter().zip(&mut reviews) {
+			if let (Some(target), Some(review)) = (target, review) {
+				interest::match_interest(&book, target, staged, review, today, filed)?;
+			}
+		}
+	}
 
 	let added = rows_added_by_default(&reviews)?;
 	let mut account_categories: Vec<AccountCategories> = (0..targets.len().max(1))
@@ -591,8 +608,9 @@ pub fn prepare(
 	} else {
 		&work
 	};
+	let linked = LinkedRows::new(known);
 	for (target, review) in &reviewed {
-		offers.extend(bill_offers::offers(known, staged, review, target, today)?);
+		offers.extend(bill_offers::offers(&linked, staged, review, target, today)?);
 	}
 	Ok(Prepared {
 		value,
@@ -636,7 +654,7 @@ fn rows_added_by_default(reviews: &[Option<Review>]) -> Result<HashSet<usize>, C
 		.iter()
 		.zip(&actions)
 		.flat_map(|(review, actions)| review.rows.iter().zip(actions))
-		.filter(|(_, action)| matches!(action, RowAction::Add))
+		.filter(|(row, action)| row.status.adds(**action))
 		.map(|(row, _)| row.index)
 		.collect())
 }
@@ -845,7 +863,7 @@ pub fn summary(prepared: &Prepared, choices: &[Choice]) -> Result<Summary, CoreE
 	for (reviewed, row_actions) in reviews.iter().zip(&actions) {
 		for (row, action) in reviewed.rows.iter().zip(row_actions) {
 			match (&row.status, action) {
-				(_, RowAction::Add) => {
+				(status, action) if status.adds(*action) => {
 					out.added += 1;
 					let amount = staged
 						.transactions
@@ -857,7 +875,7 @@ pub fn summary(prepared: &Prepared, choices: &[Choice]) -> Result<Summary, CoreE
 						out.money_out -= amount;
 					}
 				}
-				(_, RowAction::Attach) => out.linked += 1,
+				(_, RowAction::Attach | RowAction::AsInterest) => out.linked += 1,
 				(RowStatus::Duplicate(DuplicateKind::RepeatedInFile), _) => out.repeated_ids += 1,
 				(RowStatus::Duplicate(_), _) => out.imported_before += 1,
 				(RowStatus::Matched { .. }, _) => out.matched_left_out += 1,
@@ -894,6 +912,7 @@ impl Command for CsvImport {
 		)?;
 		let reviews: Vec<&Review> = prepared.reviews.iter().flatten().collect();
 		let actions = pick_actions(&reviews, &self.choices)?;
+		check_answers(&reviews, &self.choices)?;
 		let staged = &prepared.staged;
 		let provider = prepared.plan.provider;
 		let writer = Writer {
@@ -919,7 +938,7 @@ impl Command for CsvImport {
 		{
 			for (row, action) in reviewed.rows.iter().zip(row_actions) {
 				picked.push((*target, row, action, added));
-				added += usize::from(*action == RowAction::Add);
+				added += usize::from(row.status.adds(*action));
 			}
 		}
 		let amount = |row: &ReviewRow| staged.transactions.get(row.index).map(|row| row.amount);
@@ -963,15 +982,15 @@ impl Command for CsvImport {
 				fingerprint: Some(row.fingerprint.clone()),
 				batch: self.batch.clone(),
 			};
+			let category = staged_row
+				.csv
+				.as_ref()
+				.and_then(|meta| meta.source_category.as_ref())
+				.and_then(|text| prepared.category_of.get(text))
+				.filter(|_| !work.accounts.get(target).is_some_and(|a| a.off_budget))
+				.cloned();
 			match (action, &row.status) {
 				(RowAction::Add, _) => {
-					let category = staged_row
-						.csv
-						.as_ref()
-						.and_then(|meta| meta.source_category.as_ref())
-						.and_then(|text| prepared.category_of.get(text))
-						.filter(|_| !work.accounts.get(target).is_some_and(|a| a.off_budget))
-						.cloned();
 					let mut paying = toward.get(&row.index).map(|chosen| closing.next(chosen));
 					for side in paying
 						.iter_mut()
@@ -996,6 +1015,17 @@ impl Command for CsvImport {
 				}
 				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
 					writer.attach(&mut work, existing, staged_row, source, &mut rows)?;
+				}
+				(RowAction::AsInterest, RowStatus::Interest(found)) => {
+					let place = (target, category, at);
+					interest::as_interest(
+						&writer, &mut work, &book, place, found, staged_row, source, &mut rows,
+					)?;
+				}
+				(RowAction::Attach, RowStatus::Interest(found)) => {
+					interest::link(
+						&writer, &mut work, target, found, staged_row, source, &mut rows,
+					)?;
 				}
 				_ => {}
 			}

@@ -14,6 +14,7 @@ use veritas_domain::{
 
 use crate::accounts::live_account;
 use crate::csv_import::money_text;
+use crate::interest::words;
 use crate::writes::applied;
 
 pub const BUDGET_ACCOUNT: &str = "A budget account's balance comes from its transactions, so use Reconcile to match a statement.";
@@ -88,6 +89,9 @@ fn check_account(
 	}
 	if !row.off_budget {
 		return Err(invalid(BUDGET_ACCOUNT));
+	}
+	if data.tracked_interest(account).is_some() {
+		return Err(invalid(words::TRACKED));
 	}
 	if !eligible(data, account, today)? {
 		return Err(invalid(SET_TYPE_FIRST));
@@ -454,6 +458,9 @@ pub fn set_cadence(
 	if !row.off_budget {
 		return Err(invalid(BUDGET_ACCOUNT));
 	}
+	if data.tracked_interest(account).is_some() {
+		return Err(invalid(words::TRACKED));
+	}
 	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
 	if meta.valuation_cadence == cadence {
 		return Ok(Vec::new());
@@ -584,20 +591,39 @@ fn stretch(
 	})
 }
 
-/// The lowest end-of-day balance of `account` from `from` up to, not
-/// including, its next valuation date, leaving out the row `without`.
-fn lowest_until_next_value(
+/// Whether `added` leave their account below 0 and lower than without them, in
+/// any stretch between valuations: the first of them in that stretch, and the
+/// first day below 0.
+fn taken_below_zero(
 	data: &BudgetData,
 	account: &AccountId,
-	from: CivilDate,
-	without: Option<&TransactionId>,
-) -> Result<Money, CoreError> {
-	let left_out = |row: &Transaction| {
-		without.is_some_and(|id| {
-			&row.id == id || matches!(&row.split, SplitRole::Child { parent } if parent == id)
-		})
+	added: &[&Transaction],
+) -> Result<Option<(CivilDate, CivilDate)>, CoreError> {
+	let dates = || {
+		let values = valuations_of(data, account).into_iter();
+		values.map(|valuation| valuation.date)
 	};
-	Ok(stretch(data, account, from, left_out)?.lowest)
+	let mut starts: BTreeMap<Option<CivilDate>, CivilDate> = BTreeMap::new();
+	for row in added {
+		let next = dates().find(|date| *date > row.date);
+		let start = starts.entry(next).or_insert(row.date);
+		*start = (*start).min(row.date);
+	}
+	let mut froms: Vec<CivilDate> = starts.into_values().collect();
+	froms.sort();
+	for from in froms {
+		let previous = dates().rfind(|date| *date <= from);
+		let added_in_stretch = |row: &Transaction| {
+			added.iter().any(|added| added.id == row.id)
+				&& previous.is_none_or(|previous| row.date > previous)
+		};
+		let with = stretch(data, account, from, |_| false)?;
+		let without = stretch(data, account, from, added_in_stretch)?;
+		if let (true, Some(first)) = (with.lowest < without.lowest, with.first_below_zero) {
+			return Ok(Some((from, first)));
+		}
+	}
+	Ok(None)
 }
 
 fn below_zero_message(data: &BudgetData, account: &AccountId) -> String {
@@ -657,36 +683,12 @@ pub fn below_zero_after_import(
 	}
 	let mut out = Vec::new();
 	for (account, added) in tested {
-		let mut starts: BTreeMap<Option<CivilDate>, CivilDate> = BTreeMap::new();
-		for row in &added {
-			let next = valuations_of(&after, account)
-				.into_iter()
-				.map(|valuation| valuation.date)
-				.find(|date| *date > row.date);
-			let start = starts.entry(next).or_insert(row.date);
-			*start = (*start).min(row.date);
-		}
-		let mut froms: Vec<CivilDate> = starts.into_values().collect();
-		froms.sort();
-		let ids: Vec<&TransactionId> = added.iter().map(|row| &row.id).collect();
-		for from in froms {
-			let previous = valuations_of(&after, account)
-				.into_iter()
-				.map(|valuation| valuation.date)
-				.rfind(|date| *date <= from);
-			let imported_in_stretch = |row: &Transaction| {
-				ids.contains(&&row.id) && previous.is_none_or(|previous| row.date > previous)
-			};
-			let with = stretch(&after, account, from, |_| false)?;
-			let without = stretch(&after, account, from, imported_in_stretch)?;
-			if let (true, Some(date)) = (with.lowest < without.lowest, with.first_below_zero) {
-				out.push(BelowZero {
-					account: account.clone(),
-					date,
-					message: below_zero_message(&after, account),
-				});
-				break;
-			}
+		if let Some((_, date)) = taken_below_zero(&after, account, &added)? {
+			out.push(BelowZero {
+				account: account.clone(),
+				date,
+				message: below_zero_message(&after, account),
+			});
 		}
 	}
 	let name = |id: &AccountId| {
@@ -701,39 +703,41 @@ pub fn below_zero_after_import(
 	Ok(out)
 }
 
-/// VAL-8.4: after `transaction` is added or edited, each valued account it
-/// touches (either leg) whose lowest balance from the row's date to its next
-/// value is below 0 and lower than without the row. Source account first.
+/// VAL-8.4: after `transaction` is added or edited, each valued account it or
+/// one of its lines touches (either leg) whose lowest balance from the row's
+/// date to its next value is below 0 and lower than without the row. The
+/// account money left first.
 pub fn below_zero_after(
 	data: &BudgetData,
 	transaction: &TransactionId,
 ) -> Result<Vec<BelowZero>, CoreError> {
-	let Some(row) = data
-		.transactions
-		.get(transaction)
-		.filter(|row| !row.tombstone)
-	else {
+	let live = |id: &TransactionId| data.transactions.get(id).filter(|row| !row.tombstone);
+	let Some(row) = live(transaction) else {
 		return Ok(Vec::new());
 	};
-	let partner = row
-		.transfer
-		.as_ref()
-		.and_then(|id| data.transactions.get(id))
-		.filter(|other| !other.tombstone);
-	let mut legs: Vec<&Transaction> = std::iter::once(row).chain(partner).collect();
+	let own = std::iter::once(row).chain(crate::transactions::children(data, transaction));
+	let mut legs: Vec<&Transaction> = own
+		.flat_map(|row| [Some(row), row.transfer.as_ref().and_then(live)])
+		.flatten()
+		.collect();
 	legs.sort_by_key(|leg| !leg.amount.is_negative());
+	let mut accounts: Vec<&AccountId> = Vec::new();
+	for leg in &legs {
+		if !accounts.contains(&&leg.account) {
+			accounts.push(&leg.account);
+		}
+	}
 	let mut out = Vec::new();
-	for leg in legs {
-		let account = &leg.account;
+	for account in accounts {
 		if !has_valuations(data, account) || !veritas_domain::applies_to(data, account) {
 			continue;
 		}
-		let with = lowest_until_next_value(data, account, leg.date, None)?;
-		let without = lowest_until_next_value(data, account, leg.date, Some(&leg.id))?;
-		if with.is_negative() && with < without {
+		let added = legs.iter().copied().filter(|leg| &leg.account == account);
+		let added: Vec<&Transaction> = added.collect();
+		if let Some((date, _)) = taken_below_zero(data, account, &added)? {
 			out.push(BelowZero {
 				account: account.clone(),
-				date: leg.date,
+				date,
 				message: below_zero_message(data, account),
 			});
 		}

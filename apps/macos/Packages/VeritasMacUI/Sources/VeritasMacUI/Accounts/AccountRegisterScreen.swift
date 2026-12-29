@@ -21,6 +21,7 @@ struct AccountRegisterScreen: View {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	let accountID: String
 	@State private var room = RegisterRoom.full
+	@State private var needsYouHeight: CGFloat = 0
 	@State private var register: RegisterModel
 	@State private var accounts: AccountsModel
 	@State private var editing: TransactionEditorModel?
@@ -37,14 +38,72 @@ struct AccountRegisterScreen: View {
 	@State private var wallet: WalletModel
 	@State private var cardForm: CardForm?
 	@State private var deletingValue: (value: AssetValue, words: AssetValueDelete)?
+	@State private var interest: AccountInterestModel
+	@State private var interestSheet: InterestSheet?
 
-	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
+	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil, reconcile: ReconcileModel? = nil) {
 		self.workspace = workspace
 		self.accountID = accountID
 		_register = State(initialValue: register ?? RegisterModel(workspace: workspace, scope: .account(accountId: accountID)))
 		_accounts = State(initialValue: accounts ?? AccountsModel(workspace: workspace))
+		_reconcile = State(initialValue: reconcile)
 		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: accountID))
 		_wallet = State(initialValue: WalletModel(workspace: workspace))
+		_interest = State(initialValue: AccountInterestModel(workspace: workspace, accountID: accountID))
+	}
+
+	private var showsNeedsYou: Bool { reconcile == nil && (interest.hasFailed || interest.needsAnswer) }
+	private var needsYouRoom: CGFloat { showsNeedsYou ? needsYouHeight + Spacing.s3 : 0 }
+
+	private func open(_ destination: InterestDestination) {
+		switch destination {
+		case .loanDetails(let opening):
+			interestSheet = .loanDetails(LoanDetailsModel(workspace: workspace, accountID: accountID, accountName: name ?? "", opening: opening))
+		case .findRate:
+			openInterest { await InterestSheet.findRate(for: $0, in: workspace) }
+		case .split(let payment):
+			Task {
+				let id = payment.transactionId
+				if let row = await workspace.report({ try await $0.registerRow(id) }) {
+					moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row, splitting: payment)
+				}
+			}
+		}
+	}
+
+	private func openInterest(_ make: @escaping (AccountDetail) async -> InterestSheet?) {
+		guard let account else { return }
+		Task { if let sheet = await make(account) { interestSheet = sheet } }
+	}
+
+	private func openInterestSettings() {
+		openInterest { await InterestSheet.settings(for: $0, in: workspace) }
+	}
+
+	/// The account's interest settings, or its first rate.
+	@ViewBuilder private var interestMenu: some View {
+		if interest.offersRateInMenu {
+			Button(action: openInterestSettings) { Label(InterestWords.addRate, systemImage: "percent") }
+				.disabled(register.isReadOnly)
+				.accessibilityIdentifier("register.addRate")
+		} else if interest.hasSavingsSettings {
+			Button(action: openInterestSettings) { Label(InterestWords.settings, systemImage: "percent") }
+				.disabled(register.isReadOnly)
+				.accessibilityIdentifier("register.interestSettings")
+		} else if interest.interest?.home == .budgetLoan {
+			Button { moveOffBudget() } label: { Label(InterestWords.moveOffBudget, systemImage: "percent") }
+				.disabled(register.isReadOnly)
+				.accessibilityIdentifier("register.moveOffBudget")
+		}
+		if interest.isLoan {
+			Button { open(.loanDetails(.asIs)) } label: { Label(InterestWords.loanDetailsMenu, systemImage: "doc.text") }
+				.disabled(register.isReadOnly)
+				.accessibilityIdentifier("register.loanDetails")
+		}
+	}
+
+	private func moveOffBudget() {
+		Task { await accounts.requestFlip(accountID) }
 	}
 
 	/// VAL-3.9: a value update row is never retyped; it opens its value.
@@ -117,6 +176,7 @@ struct AccountRegisterScreen: View {
 					}
 					.disabled(register.isReadOnly)
 					.accessibilityIdentifier("register.moveMoney")
+					interestMenu
 				}
 			}
 			ToolbarItem(placement: .primaryAction) {
@@ -136,15 +196,15 @@ struct AccountRegisterScreen: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 0) {
-			if let reconcile {
-				ReconcileBar(model: reconcile, format: register.format, updateValue: values.canUpdate ? { valueEditor = values.editor() } : nil) {
-					self.reconcile = nil
-					register.isReconciling = false
+		AccountPage {
+			VStack(alignment: .leading, spacing: 0) {
+				if let reconcile {
+					ReconcileBar(model: reconcile, format: register.format, updateValue: values.canUpdate ? { valueEditor = values.editor() } : nil, interest: interest) {
+						self.reconcile = nil
+						register.isReconciling = false
+					}
+					.motionTransition(.reveal)
 				}
-				.motionTransition(.reveal)
-			}
-			VStack(alignment: .leading, spacing: Spacing.s3) {
 				AccountHeader(
 					accountID: accountID,
 					name: name,
@@ -156,10 +216,26 @@ struct AccountRegisterScreen: View {
 				.veritasPopover(isPresented: $isEditingNote, arrowEdge: .bottom) {
 					NotePrompt(text: account?.note ?? "", onClose: { isEditingNote = false }) { text in await accounts.setNote(accountID, text) }
 				}
+				.padding(.horizontal, Spacing.s5)
+				.padding(.vertical, Spacing.s2)
+			}
+		} over: {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
 				// Its height is held from the first frame, so the table doesn't drop when the account loads.
-				RegisterSummary(balance: balance, cleared: account?.cleared, uncleared: account?.uncleared, filtered: register.totals?.filtered, format: register.format, cards: cards)
+				AccountSummary(
+					balance: balance, cleared: account?.cleared, uncleared: account?.uncleared, filtered: register.totals?.filtered, format: register.format,
+					isLoan: account?.offBudget != false && workspace.overview?.isLoan(accountID) == true, interest: interest, cards: cards, open: open,
+					showRates: { interestSheet = .rates(interest.rates(named: name ?? "")) }, addRate: openInterestSettings, moveOffBudget: moveOffBudget
+				)
+				.revealsWhenFocused("register.summary")
+				if showsNeedsYou {
+					AccountNeedsYou(model: interest, open: open) { workspace.focusRequest += 1 }
+						.onGeometryChange(for: CGFloat.self, of: \.size.height) { needsYouHeight = $0 }
+						.motionTransition(.reveal)
+				}
 				if values.status?.eligible == true {
 					ValueStrip(model: values) { isShowingValueHistory = true }
+						.revealsWhenFocused("register.values")
 				}
 				if !isEmpty, register.hasGraph, let plotHeight = room.plotHeight {
 					BalanceGraphCard(
@@ -167,12 +243,16 @@ struct AccountRegisterScreen: View {
 						isLoan: workspace.overview?.isLoan(accountID) ?? false, marked: values.markedDates, mutedAfter: values.status?.overdue == true ? values.status?.latestDate : nil
 					)
 				}
-				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 			}
-			.padding(.horizontal, Spacing.s5)
-			.padding(.top, Spacing.s2)
-			.padding(.bottom, Spacing.s3)
-			RegisterTable(model: register, notes: notesContext) { row in
+		} filters: {
+			RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
+				.padding(.horizontal, Spacing.s5)
+				.padding(.top, Spacing.s2)
+				.padding(.bottom, Spacing.s3)
+		} table: {
+			RegisterTable(model: register, notes: notesContext, markAsInterest: interest.interest?.isOn == true && interest.hasSavingsSettings ? { row in
+				Task { await interest.answers.mark(row.id) }
+			} : nil) { row in
 				open(row)
 			} delete: { rows in
 				if let update = rows.first(where: \.valueUpdate) {
@@ -201,7 +281,7 @@ struct AccountRegisterScreen: View {
 				}
 			}
 		}
-		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height) } action: { room = $0 }
+		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height - needsYouRoom) } action: { room = $0 }
 		.loads(false, failure: register.failure ?? accounts.failure, in: workspace) {
 			await accounts.load()
 			await register.load()
@@ -221,6 +301,8 @@ struct AccountRegisterScreen: View {
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
 		.takeover(item: $register.linking, onDismiss: { Task { await register.refreshMakeTransfer() } }) { LinkMoneySheet(model: $0) }
 		.cardForms($cardForm, in: wallet)
+		.interestSheets($interestSheet, in: workspace)
+		.takeover(item: Binding(get: { accounts.flipConfirm }, set: { if $0 == nil { accounts.cancelFlip() } }), size: .medium) { OffBudgetFlipSheet(model: accounts, confirm: $0) }
 		.takeover(item: $valueEditor, size: .medium) { editor in
 			UpdateValueSheet(model: editor, delete: editor.editing.map { value in { valueEditor = nil; askToDelete(value) } })
 		}
@@ -239,11 +321,14 @@ struct AccountRegisterScreen: View {
 		}
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) {
+			async let waiting: Void = interest.load()
 			await register.load()
 			await accounts.load()
 			await values.load()
+			await waiting
 			await reconcile?.refresh()
 		}
+		.onChange(of: workspace.interest) { Task { await interest.load() } }
 		.containerIdentifier("screen.register")
 		.accessibilityLabel(name ?? workspace.title(of: .account(id: accountID)))
 	}
@@ -442,8 +527,8 @@ struct BalanceGraph: View {
 	/// below zero it is drawn in neutral ink, not the overspent red. So is a
 	/// combined register, which nets assets and liabilities (ST-12.8).
 	var isLiability = false
-	/// ST-9.10: more owed is drawn higher, so the line falls as the debt is paid.
-	/// Only the drawing turns over: every balance it reads out keeps its sign.
+	/// ST-9.10: more owed is drawn higher, so the line falls as the debt is paid, and what
+	/// it reads out is owed or overpaid, never signed. No balance is changed.
 	var isLoan = false
 	/// VAL-6.2: the days a value was stated get a marker.
 	var marked: Set<String> = []
@@ -521,7 +606,7 @@ struct BalanceGraph: View {
 				}
 				.accessibilityChartDescriptor(BalanceChartDescriptor(days: plot.days, reversed: isLoan, format: format))
 				// Over the chart rather than as a mark's annotation, which accessibility never reads.
-				.overlay { HoverLayer(hover: hover, format: format, isLiability: isLiability) }
+				.overlay { HoverLayer(hover: hover, format: format, isLiability: isLiability, isLoan: isLoan) }
 				.padding(.trailing, start == RegisterRow.full(first.date) ? 176 : 140)
 				VStack(alignment: .trailing, spacing: Spacing.s0) {
 					if let change = Self.shownChange(history, isLoan: isLoan) {
@@ -557,7 +642,9 @@ struct BalanceGraph: View {
 	static func spokenRange(_ history: BalanceHistory, format: MoneyFormat, isLoan: Bool = false) -> String {
 		guard let first = history.points.first, let last = history.points.last else { return "" }
 		let (start, end) = ends(from: first.date, to: last.date)
-		let change = shownChange(history, isLoan: isLoan).map { change in ", " + change.figure + (change.direction.map { " " + $0 } ?? "") }
+		let clause = shownChange(history, isLoan: isLoan).map { change in change.figure + (change.direction.map { " " + $0 } ?? "") }
+		if isLoan { return InterestWords.spokenOwed(from: (start, first.balance), to: (end, last.balance), change: clause, format: format) }
+		let change = clause.map { ", " + $0 }
 		return "Balance from \(start), \(format.amount(first.balance)), to \(end), \(format.amount(last.balance))\(change ?? "")"
 	}
 
@@ -566,6 +653,7 @@ struct BalanceGraph: View {
 		let hover: Hover
 		let format: MoneyFormat
 		let isLiability: Bool
+		let isLoan: Bool
 		@State private var calloutSize = CGSize.zero
 
 		var body: some View {
@@ -596,7 +684,7 @@ struct BalanceGraph: View {
 				Text(RegisterRow.full(point.date))
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
-				Text(format.amount(point.balance))
+				Text(BalanceGraph.shown(point.balance, format: format, isLoan: isLoan))
 					.font(.figures(.body, weight: .semibold))
 					.foregroundStyle(point.balance < 0 && !isLiability ? Color.moneyOverspent : Color.textPrimary)
 			}
@@ -619,8 +707,13 @@ struct BalanceGraph: View {
 	}
 
 	/// What VoiceOver reads for one day of the audio graph.
-	static func spoken(_ point: BalancePoint, format: MoneyFormat) -> String {
-		"\(RegisterRow.full(point.date)), \(format.amount(point.balance))"
+	static func spoken(_ point: BalancePoint, format: MoneyFormat, isLoan: Bool = false) -> String {
+		"\(RegisterRow.full(point.date)), \(shown(point.balance, format: format, isLoan: isLoan))"
+	}
+
+	/// A day's balance, or what a loan owes or is overpaid by.
+	static func shown(_ balance: Int64, format: MoneyFormat, isLoan: Bool) -> String {
+		isLoan ? InterestWords.owed(balance, format: format) : format.amount(balance)
 	}
 
 	/// The core's points on a time axis that runs from its first day to its last,
@@ -783,14 +876,15 @@ private struct BalanceChartDescriptor: AXChartDescriptorRepresentable {
 		let values = days.map(\.y)
 		let low = values.min() ?? 0
 		let x = AXCategoricalDataAxisDescriptor(title: "Day", categoryOrder: days.map(\.point.date))
-		let y = AXNumericDataAxisDescriptor(title: "Balance", range: low...max(values.max() ?? 0, low + 1), gridlinePositions: []) { value in
-			format.amount(Int64(((reversed ? -value : value) * 100).rounded()))
+		let title = reversed ? InterestWords.balanceOwed : "Balance"
+		let y = AXNumericDataAxisDescriptor(title: title, range: low...max(values.max() ?? 0, low + 1), gridlinePositions: []) { value in
+			BalanceGraph.shown(Int64(((reversed ? -value : value) * 100).rounded()), format: format, isLoan: reversed)
 		}
 		let series = AXDataSeriesDescriptor(
-			name: "Balance", isContinuous: true,
-			dataPoints: days.map { AXDataPoint(x: $0.point.date, y: $0.y, label: BalanceGraph.spoken($0.point, format: format)) }
+			name: title, isContinuous: true,
+			dataPoints: days.map { AXDataPoint(x: $0.point.date, y: $0.y, label: BalanceGraph.spoken($0.point, format: format, isLoan: reversed)) }
 		)
-		return AXChartDescriptor(title: "Balance by day", summary: nil, xAxis: x, yAxis: y, additionalAxes: [], series: [series])
+		return AXChartDescriptor(title: "\(title) by day", summary: nil, xAxis: x, yAxis: y, additionalAxes: [], series: [series])
 	}
 }
 
@@ -951,7 +1045,7 @@ struct BalanceGraphCard: View {
 	var mutedAfter: String?
 
 	var body: some View {
-		Card("Balance over time") {
+		Card(isLoan ? InterestWords.graphTitle : "Balance over time") {
 			BalanceGraph(history: register.history, format: register.format, isLiability: isLiability, isLoan: isLoan, marked: marked, mutedAfter: mutedAfter)
 				.frame(height: height)
 		}

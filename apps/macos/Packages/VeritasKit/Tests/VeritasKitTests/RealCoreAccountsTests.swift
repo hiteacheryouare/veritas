@@ -163,6 +163,7 @@ struct RealCoreAccountsTests {
 			#expect(edit.fromID == Self.checking && edit.toID == Self.savings, "opened from the side it arrived on, it still moves money out of Checking")
 			edit.typeAmount("125")
 			await edit.refreshPreview()
+			#expect(!edit.showsAfter, "the balances already count the saved move, so After would take it off twice")
 			#expect(await edit.save())
 			after = try await Self.accounts(workspace)
 			#expect(after[Self.checking]?.total == (before[Self.checking]?.total ?? 0) - 12_500)
@@ -337,7 +338,7 @@ struct RealCoreAccountsTests {
 			#expect(await editor.save(to: Self.carLoan))
 			let stored = try #require(await workspace.report { try await $0.loanTerms(Self.carLoan) })
 			let terms = try #require(stored)
-			#expect(terms.rateBps == 650 && terms.paymentDay == 5 && terms.lender == "Auto Lender")
+			#expect(terms.rateE8 == 6_500_000 && terms.paymentDay == 5 && terms.lender == "Auto Lender")
 
 			let debt = try #require(await workspace.report { try await $0.kindCategoryPlan(.debtPrincipal) })
 			_ = debt

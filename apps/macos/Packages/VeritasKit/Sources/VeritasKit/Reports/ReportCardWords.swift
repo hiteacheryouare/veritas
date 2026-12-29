@@ -80,6 +80,19 @@ public enum ReportCardWords {
 		"Plus \(format.amount(amount)) of spending in the same payment"
 	}
 
+	public static func addedInterest(_ amount: Int64, format: MoneyFormat) -> String? {
+		amount == 0 ? nil : "\(format.amount(amount)) of interest added to loans for these dates"
+	}
+
+	public static func unpaidInterest(_ amount: Int64?, format: MoneyFormat) -> String? {
+		amount.map { "Plus about \(format.amount($0)) of unpaid interest" }
+	}
+
+	/// What stands under Owed on loans.
+	public static func owedNotes(_ card: DebtPaydownCard, format: MoneyFormat) -> [String] {
+		[card.owedChange.map { owedChange($0, before: card.dates.first, format: format) }, unpaidInterest(card.unpaidInterest, format: format)].compactMap(\.self)
+	}
+
 	public static let interestCharged = "Interest or other charges were also entered on this loan's own account."
 
 	public static func missed(_ count: UInt32) -> String {

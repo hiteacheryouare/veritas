@@ -166,10 +166,7 @@ fn bills_and_paychecks(filings: &BTreeSet<Filing>) -> Option<&'static str> {
 }
 
 fn has_loan_terms(meta: &AccountMeta) -> bool {
-	meta.loan_rate_bps.is_some()
-		|| meta.loan_payment.is_some()
-		|| meta.loan_payment_day.is_some()
-		|| meta.lender.is_some()
+	meta.loan_payment.is_some() || meta.loan_payment_day.is_some() || meta.lender.is_some()
 }
 
 fn live_category<'a>(data: &'a BudgetData, id: &CategoryId) -> Option<&'a Category> {
@@ -420,6 +417,33 @@ pub(crate) fn left_out_of_ynab(data: &BudgetData, filings: &BTreeSet<Filing>) ->
 
 pub(crate) fn left_out_of_ofx(data: &BudgetData, filings: &BTreeSet<Filing>) -> Option<Loss> {
 	left_out(data, filings, &YNAB_AND_OFX, "An OFX export")
+}
+
+fn has_interest_settings(data: &BudgetData) -> bool {
+	let rates = data.account_rates.keys().map(|(account, _)| account);
+	rates
+		.chain(data.account_interest.keys())
+		.any(|account| is_live_account(data, account))
+}
+
+/// XL14 and XL15.
+pub(crate) fn interest_left_out(data: &BudgetData, waiting: usize) -> Vec<Loss> {
+	let settings = has_interest_settings(data).then(|| {
+		Loss::new(
+			LossKind::LeftOut,
+			1,
+			"Interest rates and settings aren't in this file, but the interest already recorded is.",
+		)
+	});
+	let waiting = match waiting {
+		0 => None,
+		1 => Some("1 interest entry is waiting and isn't in this file.".to_owned()),
+		n => Some(format!(
+			"{n} interest entries are waiting and aren't in this file."
+		)),
+	}
+	.map(|words| Loss::new(LossKind::LeftOut, waiting, words));
+	settings.into_iter().chain(waiting).collect()
 }
 
 /// "goal targets, dates, icons, colors and history", or only those any goal
@@ -731,6 +755,28 @@ pub fn actual_export_review(
 		data,
 		"Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted, so after you import it into Veritas, add back any you'd saved.",
 	));
+	if has_interest_settings(data) {
+		lines.push(Loss::new(
+			LossKind::NotShownInActual,
+			1,
+			"Actual doesn't show rate history or interest settings and won't add interest, but they come back when you import the file here.",
+		));
+	}
+	let estimates = data.estimated_interest().len();
+	if estimates > 0 {
+		let words = match estimates {
+			1 => "1 interest entry is an estimate. Check it in Actual before syncing your bank."
+				.to_owned(),
+			n => format!(
+				"{n} interest entries are estimates. Check them in Actual before syncing your bank."
+			),
+		};
+		lines.push(Loss::new(
+			LossKind::ReadsDifferentlyInActual,
+			estimates,
+			words,
+		));
+	}
 	let told = told_in_notes(data, note_lines);
 	if !told.is_empty() {
 		lines.push(Loss::new(

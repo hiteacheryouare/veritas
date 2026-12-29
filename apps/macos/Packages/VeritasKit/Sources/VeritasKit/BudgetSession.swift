@@ -191,6 +191,25 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func redoStep() async throws -> String?
 	/// Collects the background integrity check and takes the hourly snapshot when one is due.
 	func maintain() async throws
+	/// `maintain()`, saying what interest it added by itself.
+	func maintainAddingInterest() async throws -> InterestAdded?
+	/// Everything an account's page shows about interest (docs/finance/interest.md).
+	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest
+	/// Every account with interest to answer or a rate to check.
+	func interestOverview(today: String) async throws -> InterestOverview
+	func interestRates(_ accountID: String) async throws -> InterestRates
+	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm
+	/// What saving Loan details would add and remove. Writes nothing.
+	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview
+	func loanStretchPreview(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchPreview
+	/// Whether saving the draft would count a loan's interest a second time (INT-4.1b). Writes nothing.
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere?
+	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool
+	/// The day to ask for the next balance.
+	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String
+	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer
+	/// How many entries look like interest added to a loan whose records an import lost (INT-13).
+	func lostLoanInterest() async throws -> UInt32
 	/// The core snapshots, audits and writes the zip. Findings that don't stop the export come back.
 	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding]
 	/// EXA-13: what to show before that zip is saved, or nothing.
@@ -276,6 +295,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
+	/// The interest a change to an account's interest added in the same step, for the toast.
+	func performAddingInterest(_ command: Command) async throws -> InterestAdded?
 	/// Every card in the Wallet and what its figures are today (docs/finance/wallet.md, WAL-2).
 	func wallet(today: String) async throws -> WalletPage
 	/// A card's own picture, apart so the page never carries them.
@@ -701,6 +722,35 @@ public extension BudgetLibrary {
 public extension BudgetSession {
 	var closedInConflict: Bool { false }
 	func savedGenerations() async -> Set<String> { [] }
+
+	func maintainAddingInterest() async throws -> InterestAdded? {
+		try await maintain()
+		return nil
+	}
+
+	func performAddingInterest(_ command: Command) async throws -> InterestAdded? {
+		try await perform(command)
+		return nil
+	}
+
+	/// Test sessions keep no interest.
+	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest {
+		AccountInterest(home: .none, isOn: false, rate: nil, nextRate: nil, finding: nil, waiting: [], canAdd: InterestAdded(entries: 0, months: 0, month: nil), revised: [], comparison: nil, savings: nil, loan: nil)
+	}
+
+	func interestOverview(today: String) async throws -> InterestOverview {
+		InterestOverview(accounts: [], waiting: 0, canAdd: InterestAdded(entries: 0, months: 0, month: nil))
+	}
+
+	func interestRates(_ accountID: String) async throws -> InterestRates { throw FfiError.Cancelled }
+	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { throw FfiError.Cancelled }
+	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { throw FfiError.Cancelled }
+	func loanStretchPreview(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchPreview { throw FfiError.Cancelled }
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { nil }
+	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { false }
+	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { throw FfiError.Cancelled }
+	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer { throw FfiError.Cancelled }
+	func lostLoanInterest() async throws -> UInt32 { 0 }
 
 	func undoStep() async throws -> String? {
 		try await undo()

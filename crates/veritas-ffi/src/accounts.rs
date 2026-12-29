@@ -1,5 +1,5 @@
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CoreError, Money, PayeeId, Row, TransactionId,
+	AccountId, BudgetData, CategoryId, CoreError, Money, PayeeId, PeriodStatus, Row, TransactionId,
 };
 use veritas_session::register::{self, Filter, Scope, Sort, SortKey, Status};
 use veritas_session::transactions::{Draft, Line};
@@ -141,6 +141,9 @@ pub struct RegisterRow {
 	/// (GC-2.2). A split's is on its lines.
 	#[uniffi(default = None)]
 	pub set_aside: Option<CardSetAside>,
+	/// v88. It is recorded as interest already, so it can't be marked again.
+	#[uniffi(default = false)]
+	pub is_interest: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -375,6 +378,9 @@ fn shown_line(data: &BudgetData, line: register::Line) -> RegisterLine {
 
 fn shown_row(data: &BudgetData, row: register::RegisterRow) -> RegisterRow {
 	RegisterRow {
+		is_interest: data.periods_of(&row.account).any(|period| {
+			period.status == PeriodStatus::Booked && period.transaction.as_ref() == Some(&row.id)
+		}),
 		set_aside: moved_with(data, row.id.as_str()),
 		id: row.id.to_string(),
 		account_id: row.account.to_string(),

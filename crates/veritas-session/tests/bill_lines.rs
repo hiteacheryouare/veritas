@@ -12,7 +12,7 @@
 mod book;
 mod support;
 
-use book::{Book, add_loan, bill, cents, day, exact, line, monthly};
+use book::{Book, Lent, add_loan, bill, cents, day, exact, line, monthly};
 use veritas_domain::{AccountLabel, AccountMeta, PayeeId, ScheduleId};
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{BillLine, Wait, bill_lines};
@@ -114,10 +114,12 @@ fn a_payment_of_two_dates_gives_each_its_lines() {
 
 /// Loans A 30000 (the rest) and B 20000, no interest, in that order.
 fn two_loans(owed_b: i64) -> Book {
-	let zero = AccountMeta {
-		loan_rate_bps: Some(0),
-		label: Some(AccountLabel::StudentLoan.code().to_owned()),
-		..AccountMeta::default()
+	let zero = Lent {
+		rate_bps: Some(0),
+		meta: AccountMeta {
+			label: Some(AccountLabel::StudentLoan.code().to_owned()),
+			..AccountMeta::default()
+		},
 	};
 	let mut book = Book::with("2027-01-01", |data| {
 		add_loan(data, "a", 1_000_000, zero.clone());
@@ -215,10 +217,12 @@ fn a_line_to_a_loan_that_was_closed_is_left_out() {
 
 #[test]
 fn a_loan_group_posts_less_at_the_end_and_then_nothing() {
-	let zero = AccountMeta {
-		loan_rate_bps: Some(0),
-		label: Some(AccountLabel::StudentLoan.code().to_owned()),
-		..AccountMeta::default()
+	let zero = Lent {
+		rate_bps: Some(0),
+		meta: AccountMeta {
+			label: Some(AccountLabel::StudentLoan.code().to_owned()),
+			..AccountMeta::default()
+		},
 	};
 	let mut book = Book::with("2027-01-01", |data| {
 		add_loan(data, "a", 12_000, zero.clone());

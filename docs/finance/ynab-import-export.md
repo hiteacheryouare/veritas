@@ -429,7 +429,7 @@ Counts, shown before anything is written. A line with a count of 0 is not shown.
 
 ## OEX-2 Rows, amounts, dates and balance
 
-- **OEX-2.1** **Rows.** `TRNTYPE` is `CREDIT` for a positive amount, `DEBIT` for a negative one and `OTHER` for zero. The type does not change the effect on the balance (section 11.4.4.1: the effect is by the sign of `TRNAMT`), and IMP-2.2 gives `OTHER` no sign expectation.
+- **OEX-2.1** **Rows.** `TRNTYPE` is `INT` for a row Veritas recorded as interest (interest.md INT-13), and otherwise `CREDIT` for a positive amount, `DEBIT` for a negative one and `OTHER` for zero. The type does not change the effect on the balance (section 11.4.4.1: the effect is by the sign of `TRNAMT`), and IMP-2.2 gives `OTHER` no sign expectation.
   - **`FITID`** is the Veritas transaction id (D86), at most 255 characters (A-255), unique within the account and the same in every export of that row, so a re-import elsewhere dedupes (IMP-6.1).
     - **Fallback.** An id that is empty, over 255 scalar values or holds a character XML 1.0 cannot hold (OEX-3.2) is written as `V` plus the 64-character lowercase SHA-256 hex of the id's UTF-8 bytes (65 characters). It is stable across exports and unique, because two different ids do not share a SHA-256 (OEX-E6).
   - **`NAME`** is the payee text, omitted if there is none. **`MEMO`** is the notes, omitted if empty. `CHECKNUM` is never written.
@@ -472,6 +472,8 @@ Counts, shown before the file is saved, and in the README of the YNAB zip. A lin
 | XL11 | "{n} valuation rows are written as ordinary rows." / "1 valuation row is written as an ordinary row." | XPR-1.4 |
 | XL12 | "YNAB asks for a category on an outflow in a budget account and may file an uncategorized inflow as income. In YNAB, turn each transfer pair into a transfer, or leave the rows out." Shown in the YNAB zip and its README when XL3 has a count. | XPR-1.4 |
 | XL13 | "A YNAB export leaves out {things set up}. It also leaves out {details}. An Actual export doesn't." OFX: "An OFX export leaves out …". No count. Shown only when the budget has one of rules, bills and paychecks (only the half that's there), scheduled transactions (both named by where BL-7 files them), goals, what-ifs, report pages and saved reports, suggestions from your AI app (the first sentence), or which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji or pictures, or notes on envelopes, accounts and months (the second). Each is named only when it's there, and a sentence with nothing in it is dropped, so the other starts the line. Shown in the YNAB zip's README too. | docs/export-audit.md 6.2 |
+| XL14 | "Interest rates and settings aren't in this file, but the interest already recorded is." No count. CSV, OFX and YNAB, when the budget has interest settings | interest.md INT-13 |
+| XL15 | "{n} interest entries are waiting and aren't in this file." / "1 interest entry is waiting and isn't in this file." CSV, OFX and YNAB | interest.md INT-13 |
 
 ## XPR-3 Worked examples: exports (tests, amounts in cents)
 

@@ -272,10 +272,10 @@ fn a_loan_paid_off_ahead_still_owes_interest_only_when_no_bill_pays_it() {
 				label: Some(AccountLabel::AutoLoan.code().to_owned()),
 				loan_payment: Some(cents(35_000)),
 				loan_payment_day: Some(15),
-				loan_rate_bps: Some(450),
 				..AccountMeta::default()
 			};
-			add_loan(data, "car", 85_000, meta);
+			let rate_bps = Some(450);
+			add_loan(data, "car", 85_000, book::Lent { meta, rate_bps });
 		});
 		let car = Bill {
 			payee: Some(PayeeId::new("to-car")),

@@ -16,7 +16,13 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 use support::TempDir;
+use veritas_domain::AccountRate;
 use veritas_domain::*;
+use veritas_providers::{
+	ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions, ImportProvider,
+	JsonExport, JsonImport, PlanContent,
+};
+use veritas_session::interest;
 use veritas_session::{ActualEdit, ActualExportChoices, CancelToken, Session, SessionOptions};
 use veritas_store::WorkingCopy;
 
@@ -208,11 +214,11 @@ fn set_up(session: &mut NativeSession) {
 					..NO_META
 				},
 			),
+			Row::AccountRate(AccountRate::first(loan.clone(), 6_250_000).into()),
 			Row::AccountMeta(AccountMetaRow {
 				account: loan,
 				meta: AccountMeta {
 					kind: Some(AccountKind::Liability),
-					loan_rate_bps: Some(625),
 					loan_payment: Some(Money::from_minor(41_000)),
 					loan_payment_day: Some(5),
 					lender: Some("Harbor Bank".to_owned()),
@@ -684,4 +690,398 @@ fn what_an_export_adds_moves_no_figure_in_actual() {
 	let applied = computed(&with).unwrap();
 	assert_ne!(applied, with_figures, "no template did anything");
 	assert_eq!(applied, computed(&without).unwrap());
+}
+
+/// Three months of interest added to the car loan, two of them still our own
+/// figure, and a rate history. INT-13.
+fn with_loan_interest(session: &mut NativeSession) -> AccountId {
+	let data = session.data().unwrap().clone();
+	let loan = data
+		.accounts
+		.values()
+		.find(|row| row.name == "Car Loan")
+		.unwrap()
+		.id
+		.clone();
+	let blank = data
+		.transactions
+		.values()
+		.find(|row| row.account == loan && !row.tombstone)
+		.unwrap()
+		.clone();
+	let mut rows = vec![
+		Row::AccountRate(AccountRate::first(loan.clone(), 6_250_000).into()),
+		Row::AccountRate(
+			AccountRate {
+				from: Some(day(2026, 11, 1)),
+				..AccountRate::first(loan.clone(), 7_000_000)
+			}
+			.into(),
+		),
+		Row::AccountInterest(
+			AccountInterest {
+				account: loan.clone(),
+				active: true,
+				kind: InterestKind::Loan {
+					method: LoanMethod::Daily365,
+					added: AddedInterest::Simple,
+				},
+				interest_day: 31,
+				accrue_from: day(2026, 9, 1),
+				periods_from: day(2026, 9, 1),
+				unpaid_at_start: None,
+				unpaid_asked_on: None,
+				rate_check_months: Some(12),
+				rate_confirmed_on: None,
+				remind_on: None,
+				known_balance: None,
+				earlier_balance: None,
+				last_paid: None,
+				first_due: None,
+				included_through: None,
+				set_up_paid: None,
+				left_unpaid: None,
+			}
+			.into(),
+		),
+		Row::InterestSpan(
+			InterestSpan {
+				account: loan.clone(),
+				from: day(2026, 9, 1),
+				until: None,
+				capitalizes_on: None,
+				reason: SpanReason::NotPaying,
+				asked_paying: false,
+			}
+			.into(),
+		),
+	];
+	for (month, last, amount, notes) in [
+		(9, 30, 8_100, None),
+		(10, 31, 8_370, Some("Statement 4")),
+		(11, 30, 8_655, Some("")),
+	] {
+		let id = TransactionId::new(format!("added-{month}"));
+		rows.push(Row::Transaction(Transaction {
+			id: id.clone(),
+			date: day(2026, month, last),
+			amount: Money::from_minor(-amount),
+			payee: None,
+			category: None,
+			notes: notes.map(str::to_owned),
+			cleared: false,
+			reconciled: false,
+			split: SplitRole::None,
+			transfer: None,
+			schedule: None,
+			starting_balance: false,
+			imported_payee: None,
+			..blank.clone()
+		}));
+		rows.push(Row::InterestPeriod(
+			InterestPeriod {
+				account: loan.clone(),
+				start: day(2026, month, 1),
+				end: day(2026, month, last),
+				status: PeriodStatus::Booked,
+				transaction: Some(id),
+				computed: (month != 10).then_some(Money::from_minor(-amount)),
+			}
+			.into(),
+		));
+	}
+	put(session, rows);
+	loan
+}
+
+fn database(root: &TempDir, zip: &Path) -> rusqlite::Connection {
+	notes_in(root, zip);
+	rusqlite::Connection::open(root.path().join("unzipped/db.sqlite")).unwrap()
+}
+
+fn added_notes(root: &TempDir, zip: &Path) -> Vec<Option<String>> {
+	["added-9", "added-10", "added-11"]
+		.map(|id| {
+			database(root, zip)
+				.query_row(
+					"SELECT notes FROM transactions WHERE id = ?1",
+					[id],
+					|row| row.get(0),
+				)
+				.unwrap()
+		})
+		.to_vec()
+}
+
+fn counted(data: &BudgetData) -> i64 {
+	veritas_reports::classify(data)
+		.rows()
+		.iter()
+		.filter(|row| row.decision == veritas_reports::Decision::AddedInterest)
+		.map(|row| row.amount.minor())
+		.sum()
+}
+
+#[test]
+fn interest_goes_to_actual_and_comes_back() {
+	let root = TempDir::new("actual-interest");
+	let mut session = household(&root);
+	let loan = with_loan_interest(&mut session);
+	let before = session.data().unwrap().clone();
+	assert_eq!(counted(&before), -25_125);
+	let zip = exported(&root, &mut session, "out.zip");
+	assert_eq!(*session.data().unwrap(), before);
+	assert_eq!(
+		added_notes(&root, &zip),
+		[
+			Some("Veritas loan interest".to_owned()),
+			Some("Statement 4 Veritas loan interest".to_owned()),
+			Some(" Veritas loan interest".to_owned()),
+		]
+	);
+	assert_eq!(
+		*imported(&root, &zip, "straight-back").data().unwrap(),
+		before
+	);
+	let Some(opened) = in_actual(&root, &zip, json!([])) else {
+		return;
+	};
+	let mut back = imported(&root, &opened, "through-actual");
+	assert_eq!(*back.data().unwrap(), before);
+	let again = exported(&root, &mut back, "again.zip");
+	assert_eq!(added_notes(&root, &again), added_notes(&root, &zip));
+
+	let edited = in_actual(
+		&root,
+		&zip,
+		json!([
+			{"op": "deleteTransaction", "id": "added-9"},
+			{"op": "updateTransaction", "id": "added-11", "fields": {"amount": -9_000}},
+		]),
+	)
+	.unwrap();
+	let mut back = imported(&root, &edited, "edited");
+	assert_eq!(back.actual_edits(), []);
+	let now = back.data().unwrap().clone();
+	let period = |end| &now.interest_periods[&(loan.clone(), end)];
+	assert_eq!(period(day(2026, 9, 30)).status, PeriodStatus::Rejected);
+	assert_eq!(period(day(2026, 9, 30)).transaction, None);
+	assert_eq!(period(day(2026, 11, 30)).status, PeriodStatus::Booked);
+	assert_eq!(
+		now.transactions[&TransactionId::new("added-11")].amount,
+		Money::from_minor(-9_000)
+	);
+	assert_eq!(now.estimated_interest().len(), 0);
+	assert_eq!(counted(&now), -17_370);
+	assert_eq!(interest::lost_loan_interest(&now).len(), 0);
+	let again = exported(&root, &mut back, "after-the-edit.zip");
+	assert_eq!(*imported(&root, &again, "last").data().unwrap(), now);
+
+	let moved = in_actual(
+		&root,
+		&zip,
+		json!([
+			{"op": "updateTransaction", "id": "added-9", "fields": {"date": "2026-10-02"}},
+		]),
+	)
+	.unwrap();
+	let back = imported(&root, &moved, "moved");
+	let now = back.data().unwrap();
+	assert_eq!(
+		now.transactions[&TransactionId::new("added-9")].date,
+		day(2026, 10, 2)
+	);
+	let september = (loan.clone(), day(2026, 9, 30));
+	let period = &now.interest_periods[&september];
+	assert_eq!(period.status, PeriodStatus::Booked);
+	assert_eq!(period.computed, None, "a date the person chose is theirs");
+	assert_eq!(now.estimated_interest().len(), 1);
+
+	let other = before
+		.accounts
+		.values()
+		.find(|row| row.id != loan && row.off_budget && !row.closed && !row.tombstone)
+		.unwrap();
+	let elsewhere = in_actual(
+		&root,
+		&zip,
+		json!([
+			{"op": "updateTransaction", "id": "added-9", "fields": {"account": other.id.as_str()}},
+		]),
+	)
+	.unwrap();
+	let back = imported(&root, &elsewhere, "elsewhere");
+	let now = back.data().unwrap();
+	assert_eq!(
+		now.transactions[&TransactionId::new("added-9")].account,
+		other.id
+	);
+	let period = &now.interest_periods[&september];
+	assert_eq!(period.status, PeriodStatus::Rejected);
+	assert_eq!(counted(now), -17_025);
+}
+
+fn zipped_again(root: &TempDir, zip: &Path) {
+	let status = Command::new("zip")
+		.current_dir(root.path().join("unzipped"))
+		.arg("-q")
+		.arg(zip)
+		.arg("db.sqlite")
+		.status()
+		.unwrap();
+	assert!(status.success());
+}
+
+/// INT-11: the payment a loan was set up with travels, so a stretch deleted
+/// after the trip still gives its start back.
+#[test]
+fn a_stretch_can_be_deleted_after_a_trip() {
+	let root = TempDir::new("stretch-trip");
+	let mut session = household(&root);
+	let data = session.data().unwrap().clone();
+	let mut accounts = data.accounts.values();
+	let loan = accounts.find(|row| row.name == "Car Loan").unwrap();
+	let loan = loan.id.clone();
+	let today = day(2026, 12, 9);
+	let mut wanted = interest::loan_form(&data, &loan, today).unwrap().details;
+	let paid = wanted.last_payment.unwrap();
+	let due = day_after(day_after(paid).unwrap()).unwrap();
+	wanted.rate_e8 = Some(6_250_000);
+	wanted.method = LoanMethod::Monthly;
+	wanted.payment_day = u8::try_from(due.day()).ok();
+	let saved = interest::save_loan(&data, &loan, &wanted, today).unwrap();
+	put(&mut session, saved.rows);
+	let set_up = session.data().unwrap().account_interest[&loan].clone();
+	assert_eq!(set_up.last_paid, Some(paid));
+
+	let stretch = interest::SpanEntry {
+		from: paid,
+		until: None,
+		capitalizes_on: None,
+		reason: SpanReason::NotPaying,
+	};
+	let set = |data: &BudgetData, old, new| {
+		let change = interest::set_span(data, &loan, old, new, today);
+		change.unwrap().rows
+	};
+	let rows = set(session.data().unwrap(), None, Some(stretch));
+	put(&mut session, rows);
+	let before = session.data().unwrap().clone();
+	let moved = before.account_interest[&loan].clone();
+	assert_eq!(moved.set_up_paid, Some(paid));
+	assert!(moved.accrue_from < set_up.accrue_from);
+	let deleted = |session: &mut NativeSession| {
+		let rows = set(session.data().unwrap(), Some(paid), None);
+		put(session, rows);
+		session.data().unwrap().account_interest[&loan].clone()
+	};
+
+	let zip = exported(&root, &mut session, "out.zip");
+	let mut back = imported(&root, &zip, "straight-back");
+	assert_eq!(*back.data().unwrap(), before);
+	assert_eq!(deleted(&mut back), set_up);
+	if let Some(opened) = in_actual(&root, &zip, json!([])) {
+		let mut back = imported(&root, &opened, "through-actual");
+		assert_eq!(*back.data().unwrap(), before);
+		assert_eq!(deleted(&mut back), set_up);
+	}
+
+	let conn = database(&root, &zip);
+	conn.execute_batch(
+		"ALTER TABLE veritas_account_interest DROP COLUMN set_up_paid_on; \
+		 PRAGMA journal_mode = DELETE",
+	)
+	.unwrap();
+	drop(conn);
+	zipped_again(&root, &zip);
+	let mut back = imported(&root, &zip, "without-it");
+	let known = back.data().unwrap().account_interest[&loan].clone();
+	let without = AccountInterest {
+		set_up_paid: None,
+		..moved
+	};
+	assert_eq!(known, without);
+	assert_eq!(
+		deleted(&mut back),
+		without,
+		"its start stays where the stretch left it"
+	);
+
+	let options = ExportOptions::default();
+	let scope = ExportScope::default();
+	let json = JsonExport.export(&before, &scope, &options).unwrap().bytes;
+	assert_eq!(from_json(&json), before);
+	let rows = set(&from_json(&json), Some(paid), None);
+	put(&mut session, rows);
+	assert_eq!(session.data().unwrap().account_interest[&loan], set_up);
+	let key = r#""set_up_paid_on""#;
+	let text = String::from_utf8(json).unwrap();
+	assert!(text.contains(key));
+	let lines = text.lines().filter(|line| !line.contains(key));
+	let older = lines.collect::<Vec<_>>().join("\n");
+	assert_eq!(from_json(older.as_bytes()).account_interest[&loan], without);
+}
+
+fn from_json(bytes: &[u8]) -> BudgetData {
+	let input = ImportInput {
+		bytes,
+		file_name: "veritas-export.json",
+	};
+	let plan = JsonImport.parse(&input, &ImportOptions::default()).unwrap();
+	match plan.content {
+		PlanContent::Budget { data, .. } => *data,
+		PlanContent::Transactions(_) => panic!("a budget was expected"),
+	}
+}
+
+#[test]
+fn interest_whose_records_were_lost_can_be_counted_again() {
+	let root = TempDir::new("actual-interest-lost");
+	let mut session = household(&root);
+	let loan = with_loan_interest(&mut session);
+	let zip = exported(&root, &mut session, "out.zip");
+	let conn = database(&root, &zip);
+	let tables: Vec<String> = conn
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'veritas_%'")
+		.unwrap()
+		.query_map([], |row| row.get(0))
+		.unwrap()
+		.collect::<Result<_, _>>()
+		.unwrap();
+	for table in tables {
+		conn.execute_batch(&format!("DROP TABLE {table}")).unwrap();
+	}
+	conn.execute_batch("PRAGMA journal_mode = DELETE").unwrap();
+	drop(conn);
+	zipped_again(&root, &zip);
+
+	let mut back = imported(&root, &zip, "back");
+	let data = back.data().unwrap().clone();
+	assert!(data.account_rates.is_empty() && data.interest_periods.is_empty());
+	assert_eq!(counted(&data), 0);
+	let lost = interest::lost_loan_interest(&data);
+	assert_eq!(
+		lost.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+		["added-9", "added-10", "added-11"]
+	);
+
+	let today = day(2026, 12, 9);
+	put(
+		&mut back,
+		interest::count_lost_interest(&data, today).unwrap(),
+	);
+	let now = back.data().unwrap().clone();
+	assert_eq!(counted(&now), -25_125);
+	assert!(interest::lost_loan_interest(&now).is_empty());
+	assert!(interest::count_lost_interest(&now, today).is_err());
+	assert_eq!(now.tracked_interest(&loan), None);
+	assert_eq!(now.estimated_interest().len(), 0);
+	let notes = ["added-9", "added-10", "added-11"]
+		.map(|id| now.transactions[&TransactionId::new(id)].notes.clone());
+	assert_eq!(
+		notes,
+		[None, Some("Statement 4".to_owned()), Some(String::new())]
+	);
+	back.undo().unwrap();
+	assert_eq!(*back.data().unwrap(), data);
 }

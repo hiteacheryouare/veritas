@@ -105,7 +105,7 @@ A debit card shows its account's balance and opens its account's register. A pur
 
 ## WAL-7 The rest of Veritas
 
-- **Reports, statements, Sankey, tax, report cards, Wrapped:** no card-specific rule. All follow CLS-4.
+- **Reports, statements, Money flow, tax, report cards, Wrapped:** no card-specific rule. All follow CLS-4.
 - **Forecast:** gift and transit accounts change only by rows scheduled on them. A spending baseline never posts to one (it takes the next account by FC-3's rule). Income rows on them are left out of income baselines. Spending from them stays in spending baselines, so the projection errs low once a card runs out.
 - **Goals:** a goal may be a card envelope, and what is on the card counts as saved. Closing the goal or envelope releases it as usual (TB-13), after which the card has no envelope (GC-2.3).
 - **To Budget actions** (TB-3, TB-4) only add to envelopes, so they never draw from a card envelope.
@@ -212,7 +212,7 @@ Money on one store's card can't pay the rent. Left in To Budget, it could be ass
 
 ## GC-3 Where the value comes from
 
-| Source | Row | Kind (CLS-4) | Net Profit | Net worth |
+| Source | Row | Kind (CLS-4) | Net profit | Net worth |
 |---|---|---|---|---|
 | **Already had it** when you added it | starting balance (WAL-8) | `starting_balance`, row 2 | none | up |
 | **Received as a gift** | income category the person picks | `income`, row 12 | up at receipt | up |

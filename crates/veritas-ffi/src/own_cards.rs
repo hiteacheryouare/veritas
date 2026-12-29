@@ -9,7 +9,7 @@ use veritas_domain::{
 	ReportCard, ReportCardKind,
 };
 use veritas_reports::{self as reports, Classification, Period};
-use veritas_rules::LinkedRows;
+use veritas_rules::{LinkedRows, behind_on_payments};
 use veritas_session::goals::GoalPace as CorePace;
 
 use crate::blocking::{CancelToken as CancelHandle, run};
@@ -126,6 +126,8 @@ pub struct CardLoan {
 	pub same_payment: Option<CardFigure>,
 	/// RC-6.6: a charge was entered in the loan's own account in these dates.
 	pub charged_in_account: bool,
+	/// v87, INT-10.8: interest added to this loan in these dates.
+	pub added_interest: CardFigure,
 }
 
 /// RC-6.4.
@@ -190,6 +192,12 @@ pub struct DebtPaydownCard {
 	pub owed: i64,
 	/// Against the end of the day before the dates begin.
 	pub owed_change: Option<i64>,
+	/// v87, INT-10.8: interest added to loans in these dates, beside `paydown`
+	/// and never part of it.
+	pub added_interest: CardFigure,
+	/// v87, INT-10.2: about how much interest is unpaid on the loans behind on
+	/// payments, on the last of these dates.
+	pub unpaid_interest: Option<i64>,
 	pub on_budget_loans: Vec<CardAccount>,
 	pub uncounted: Vec<CardUncounted>,
 	pub misfiled: Vec<CardEnvelope>,
@@ -228,6 +236,8 @@ pub struct GoalsProgressCard {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum CardLine {
 	Total,
+	/// v87. Expenses without interest added to loans (INT-10.8).
+	Spending,
 	UnreviewedOut,
 	UnreviewedIn,
 	/// Every unsorted envelope, or one.
@@ -247,6 +257,10 @@ pub enum CardLine {
 	SamePayment {
 		account_id: String,
 	},
+	/// v87. Every loan's, or one's.
+	AddedInterest {
+		account_id: Option<String>,
+	},
 	Uncounted {
 		account_id: String,
 		category_id: Option<String>,
@@ -262,6 +276,7 @@ impl From<&CardLine> for reports::CardLine {
 		let category = |id: &String| CategoryId::new(id.as_str());
 		match line {
 			CardLine::Total => reports::CardLine::Total,
+			CardLine::Spending => reports::CardLine::Spending,
 			CardLine::UnreviewedOut => reports::CardLine::UnreviewedOut,
 			CardLine::UnreviewedIn => reports::CardLine::UnreviewedIn,
 			CardLine::Unsorted { category_id } => {
@@ -277,6 +292,9 @@ impl From<&CardLine> for reports::CardLine {
 			CardLine::DebtToOthers => reports::CardLine::DebtToOthers,
 			CardLine::SamePayment { account_id } => {
 				reports::CardLine::SamePayment(account(account_id))
+			}
+			CardLine::AddedInterest { account_id } => {
+				reports::CardLine::AddedInterest(account_id.as_ref().map(account))
 			}
 			CardLine::Uncounted {
 				account_id,
@@ -443,7 +461,7 @@ fn money_went(
 		dates: shown(dates, compared),
 		change: change(card.total.total, before)?,
 		total: line(&card.total),
-		spending: section(&card.net_profit.expenses),
+		spending: line(&card.spent),
 		debt_paydown: section(&card.net_profit.debt_paydown),
 		savings: section(&card.net_profit.savings),
 		unreviewed_out: line(&card.unreviewed_out),
@@ -502,7 +520,12 @@ fn debt_paydown(
 			Ok::<_, CoreError>((period, section(&report.debt_paydown)))
 		})
 		.transpose()?;
+	let unpaid = behind_on_payments(budget, dates.shown.last(), inputs.today)?;
 	Ok(DebtPaydownCard {
+		added_interest: line(&card.added_interest),
+		unpaid_interest: (!unpaid.is_empty())
+			.then(|| Money::checked_sum(unpaid.values().copied()).map(Money::minor))
+			.transpose()?,
 		dates: shown(dates, compared),
 		change: change(card.paydown.total, before)?,
 		paydown: line(&card.paydown),
@@ -522,6 +545,7 @@ fn debt_paydown(
 				paid: line(&loan.paid),
 				same_payment: loan.same_payment.as_ref().map(line),
 				charged_in_account: loan.charged_in_account,
+				added_interest: line(&loan.added_interest),
 			})
 			.collect(),
 		accounts_shown: reports::CARD_ACCOUNTS as u32,

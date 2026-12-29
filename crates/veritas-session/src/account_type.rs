@@ -214,12 +214,6 @@ pub fn reason_text(rule: PlacementRule) -> &'static str {
 /// ST-11.5: an on-budget account with loan details.
 pub const ON_BUDGET_LOAN_LINE: &str = "Payments into it are moving money, not Debt paydown. Move it off budget to count them as Debt paydown.";
 
-fn has_loan_details(data: &BudgetData, id: &AccountId) -> bool {
-	data.account_meta.get(id).is_some_and(|meta| {
-		meta.loan_rate_bps.is_some() || meta.loan_payment.is_some() || meta.lender.is_some()
-	})
-}
-
 /// Every live, open account in the sidebar's order, with its type.
 pub fn views(
 	data: &BudgetData,
@@ -244,7 +238,7 @@ pub fn views(
 			account_type,
 			label: effective_label(data, &account.id, account_type),
 			rule: placed.rule,
-			has_loan_details: has_loan_details(data, &account.id),
+			has_loan_details: data.has_loan_details(&account.id),
 			actual_type: data.account_types.get(&account.id).cloned(),
 			valued: crate::valuations::has_valuations(data, &account.id),
 		});
@@ -401,7 +395,7 @@ mod tests {
 
 	fn loan_details() -> AccountMeta {
 		AccountMeta {
-			loan_rate_bps: Some(500),
+			loan_payment: Some(Money::from_minor(41_000)),
 			..AccountMeta::default()
 		}
 	}
@@ -466,7 +460,7 @@ mod tests {
 			panic!("one account meta row");
 		};
 		assert_eq!(row.meta.kind, Some(AccountKind::Liability));
-		assert_eq!(row.meta.loan_rate_bps, Some(500));
+		assert_eq!(row.meta.loan_payment, loan_details().loan_payment);
 	}
 
 	fn apply(data: &mut BudgetData, id: &str, label: AccountLabel) -> Vec<Row> {
@@ -567,7 +561,7 @@ mod tests {
 		);
 		apply(&mut data, "mortgage", AccountLabel::Mortgage);
 		let meta = data.account_meta.get(&AccountId::new("mortgage")).unwrap();
-		assert_eq!(meta.loan_rate_bps, Some(500));
+		assert_eq!(meta.loan_payment, loan_details().loan_payment);
 		assert_eq!(type_of(&data, "mortgage").0, AccountType::Loan);
 		data.transactions.clear();
 		account(&mut data, "paid", true, 5_000, loan_details());

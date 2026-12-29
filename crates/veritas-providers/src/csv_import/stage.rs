@@ -37,6 +37,7 @@ fn staged_row(
 		split_mismatch: false,
 		type_mismatch: false,
 		other_type: false,
+		interest: false,
 		extra_fields: false,
 		original_currency: false,
 		correction: None,

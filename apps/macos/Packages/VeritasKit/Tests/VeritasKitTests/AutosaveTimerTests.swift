@@ -145,16 +145,18 @@ struct CommandGateTests {
 		)
 		let core = try #require(try await library.createBudget(budget, saveAs: scratch.appending(path: "Household.veritas")) as? CoreBudgetSession)
 		let gate = core.gate
-		let running = { (waitsOnClose: Bool) in
-			Task {
-				try await core.gatedCancellable(waitsOnClose: waitsOnClose) { token in
-					await eventually { gate.isDraining }
-					return token.isCancelled()
-				}
+		let report = Task {
+			try await core.gatedCancellable { token in
+				await eventually { token.isCancelled() }
+				return token.isCancelled()
 			}
 		}
-		let export = running(true)
-		let report = running(false)
+		let export = Task {
+			try await core.gatedCancellable(waitsOnClose: true) { token in
+				_ = try await report.value
+				return token.isCancelled()
+			}
+		}
 		await eventually { gate.inFlight == 2 }
 
 		await core.close()

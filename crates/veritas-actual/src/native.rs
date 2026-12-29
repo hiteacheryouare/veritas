@@ -194,6 +194,17 @@ fn describe(entity: &EntityRef) -> String {
 		EntityRef::TransactionMeta(id) => format!("the Veritas details of transaction {id}"),
 		EntityRef::BillOccurrence(bill, date) => format!("{date} of bill {bill}"),
 		EntityRef::BillPayment(id) => format!("the bill payment of transaction {id}"),
+		EntityRef::AccountInterest(id) => format!("the interest settings of account {id}"),
+		EntityRef::AccountRate(id, from) => match from {
+			Some(from) => format!("the {from} rate of account {id}"),
+			None => format!("the first rate of account {id}"),
+		},
+		EntityRef::InterestSpan(id, from) => {
+			format!("the interest added from {from} to account {id}")
+		}
+		EntityRef::InterestPeriod(id, end) => {
+			format!("the interest of account {id} through {end}")
+		}
 		EntityRef::LoanPaymentPart(id) => format!("loan payment part {id}"),
 		EntityRef::TaxTag(tag) => format!("the tax bucket of tag {tag}"),
 		EntityRef::Setting(key) => format!("setting {}", key.id()),

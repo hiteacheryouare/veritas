@@ -1957,6 +1957,7 @@ fn new_account(
 				kind,
 				starting_balance: starting,
 				loan,
+				savings_rate: None,
 			},
 		},
 		veritas_ffi::EntityKind::Account,
@@ -2562,7 +2563,7 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 		veritas_ffi::NewAccountKind::Loan,
 		1_200_000,
 		Some(LoanTerms {
-			rate_bps: Some(600),
+			rate_e8: Some(6_000_000),
 			payment: Some(30_000),
 			payment_day: Some(15),
 			lender: Some("Credit union".to_owned()),
@@ -2810,7 +2811,7 @@ fn every_forecast_loan_is_listed_and_a_clean_one_has_no_notes() {
 	);
 	let terms = || {
 		Some(LoanTerms {
-			rate_bps: Some(600),
+			rate_e8: Some(6_000_000),
 			payment: Some(30_000),
 			payment_day: Some(15),
 			lender: None,
@@ -3772,6 +3773,7 @@ fn bl5_the_paycheck_answer_becomes_one_income_bill_that_waits_for_paid_and_leave
 				kind: veritas_ffi::NewAccountKind::Checking,
 				starting_balance: 150_000,
 				loan: None,
+				savings_rate: None,
 			}],
 		},
 		TODAY.to_owned(),

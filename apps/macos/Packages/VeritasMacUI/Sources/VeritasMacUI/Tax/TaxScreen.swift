@@ -118,6 +118,63 @@ struct TaxScreen: View {
 				chooser
 			}
 			TaxBucketTable(model: model)
+			waiting
+			details
+		}
+	}
+
+	@ViewBuilder private var waiting: some View {
+		if let line = model.waitingLine {
+			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
+				Text(line.text)
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+				Button(line.link) { model.showWaiting() }
+					.buttonStyle(.accentLink)
+					.fixedSize()
+					.accessibilityIdentifier("tax.waiting.show")
+			}
+			.font(.text(.body))
+			.padding(.horizontal, Spacing.s4)
+			.containerIdentifier("tax.waiting")
+		}
+	}
+
+	@ViewBuilder private var details: some View {
+		if model.hasDetails, let summary = model.summary {
+			Details(.tax, identifier: "tax.details") {
+				Grid(alignment: .leading, horizontalSpacing: Spacing.s5, verticalSpacing: Spacing.s2) {
+					if !summary.offBudgetInterest.isEmpty {
+						Text(InterestWords.offBudgetInterest)
+							.foregroundStyle(.textSecondary)
+							.accessibilityAddTraits(.isHeader)
+						ForEach(summary.offBudgetInterest, id: \.accountId) { earned in
+							GridRow {
+								Text(earned.accountName)
+								Text(model.format.amount(earned.total))
+									.font(.figures(.body))
+									.gridColumnAlignment(.trailing)
+							}
+							.accessibilityElement(children: .combine)
+						}
+						if let estimated = model.words.estimatedOffBudget(summary.offBudgetEstimated) {
+							Text(estimated)
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+								.accessibilityIdentifier("tax.details.estimated")
+						}
+					}
+					if summary.paidAddedInterest {
+						GridRow {
+							Text(InterestWords.paidOnLoans).foregroundStyle(.textSecondary)
+							Text(InterestWords.lendersStatement)
+						}
+						.accessibilityElement(children: .combine)
+					}
+				}
+				.font(.text(.body))
+				.padding(.horizontal, Spacing.s2)
+			}
 		}
 	}
 
@@ -162,7 +219,7 @@ private struct BucketRow: View {
 	let toggle: () -> Void
 
 	/// TAX-4: a negative total stays negative, with a neutral note under it.
-	private var note: String? { TaxBuckets.note(for: total) }
+	private var notes: [String] { TaxBuckets.notes(for: total, format: format) }
 
 	var body: some View {
 		let name = TaxBuckets.name(total.bucket)
@@ -180,20 +237,20 @@ private struct BucketRow: View {
 					Spacer(minLength: Spacing.s4)
 					ReportAmount(amount: total.total, format: format, weight: .semibold)
 				}
-				if let note {
+				ForEach(notes, id: \.self) { note in
 					Text(note)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 				}
 			}
 			.padding(.horizontal, Spacing.s4)
-			.padding(.vertical, note == nil ? 0 : Spacing.s2)
+			.padding(.vertical, notes.isEmpty ? 0 : Spacing.s2)
 			.frame(minHeight: 38)
 			.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
 		.help(ReportWords.showTransactions(total.count) ?? "")
-		.accessibilityLabel(["\(name), \(format.amount(total.total))", note].compactMap { $0 }.joined(separator: ". "))
+		.accessibilityLabel((["\(name), \(format.amount(total.total))"] + notes).joined(separator: ". "))
 		.accessibilityHint(ReportWords.showTransactions(total.count) ?? "")
 		.accessibilityValue(isExpanded ? "expanded" : "collapsed")
 		.accessibilityIdentifier("tax.bucket.\(TaxBuckets.id(total.bucket))")

@@ -1,0 +1,71 @@
+//! What a refused interest command tells the person.
+
+use veritas_domain::{CivilDate, FormatPrefs, Money};
+use veritas_engine::currency_text;
+
+pub const NOT_TRACKED: &str = "Add an interest rate to this account first.";
+pub const NOT_WAITING: &str = "That interest isn't waiting anymore.";
+pub const OLDEST_FIRST: &str = "Add or skip the oldest month's interest first.";
+pub const NOT_ABOVE_ZERO: &str = "Enter an amount above 0.";
+pub const DATE_OUTSIDE: &str =
+	"Choose a date from the first day this interest covers through today.";
+pub const NO_CHANGE: &str = "That interest hasn't changed.";
+pub const NOT_INTEREST: &str = "That transaction can't be this account's interest.";
+pub const ANSWER_FIRST: &str = "Answer \"Is this the interest?\" for each of these rows first.";
+pub const NOT_IN_STRETCH: &str =
+	"This loan's interest comes from its payments, so this would count it twice.";
+pub const CLOSED: &str = "This account is closed.";
+pub const BUDGET_LOAN: &str = "Move this loan off budget first.";
+pub const VALUED: &str =
+	"This account's balance comes from the values you enter, so it can't have interest.";
+pub const TRACKED: &str =
+	"This account keeps track of interest, so its balance can't come from values you enter.";
+pub const CARD: &str = "Cards don't keep track of interest.";
+pub const ADDED_STAYS_OFF: &str = "This loan has interest we added to it, so it stays off budget.";
+pub const NOT_SAVINGS: &str = "This account is a loan, so set its interest rate in Loan details.";
+pub const OWES: &str = "This account has no type and owes money, so it's listed under Credit, which doesn't keep track of interest. Set its type with Account Type…, or turn on interest once its balance is above 0.";
+pub const NOT_LOAN: &str = "This account isn't a loan.";
+pub const RATE_RANGE: &str = "Enter a rate from 0% to 100%.";
+pub const RATE_FIRST: &str = "Enter a rate first.";
+pub const NO_SUCH_RATE: &str = "That rate no longer exists.";
+pub const INCOME_ENVELOPE: &str = "Choose an income envelope for the interest.";
+pub const DATE_AHEAD: &str = "Choose today or an earlier date.";
+pub const FIRST_PAYMENT: &str = "Enter the date of the first payment.";
+pub const FIRST_PAYMENT_EARLY: &str = "Choose a first payment after the day you stopped paying.";
+pub const STRETCH_OVERLAPS: &str =
+	"These dates overlap another stretch when this loan wasn't being paid.";
+pub const STRETCH_BACKWARD: &str = "Choose an end date after the start date.";
+pub const NO_SUCH_STRETCH: &str = "That stretch no longer exists.";
+pub const INTEREST_PAID_INSIDE: &str =
+	"A payment between these dates already has interest, so choose a later date.";
+pub const LAST_PAYMENT_INSIDE: &str = "The last payment in Loan details may have covered interest for these days, so choose a start after it, or record that payment first.";
+pub const CHARGED_FROM_EARLY: &str = "Choose a date after the day you stopped paying.";
+pub const UNPAID_BELOW_ZERO: &str = "Unpaid interest can't be negative.";
+pub const PAID_BELOW_ZERO: &str = "Interest your bank paid can't be negative.";
+pub const NOT_FINDING: &str = "We need an earlier balance before we can work out the rate.";
+pub const MONTHLY_ONLY: &str = "We can only work out a rate when interest arrives every month, so enter the rate your bank shows instead.";
+pub const LATER_BALANCE: &str = "Choose a date after the last balance.";
+pub const ASK_LATER: &str = "Choose a later date for us to ask again.";
+pub const NOTHING_LOST: &str = "Net profit already counts the interest added to your loans.";
+pub const NO_PRINCIPAL: &str =
+	"This payment has no principal to move the interest to, so edit it instead.";
+
+pub const REMOVES_INTEREST: &str = "This payment day would remove interest we already added, so change it in Loan details, which shows what comes out before you save.";
+
+/// Under a loan behind on payments, on the balance sheet (INT-10.2).
+pub fn unpaid_caption(amount: Money, prefs: &FormatPrefs) -> String {
+	format!(
+		"Plus about {} of unpaid interest",
+		currency_text(amount, prefs)
+	)
+}
+
+pub fn cleared(date: CivilDate) -> String {
+	format!(
+		"The interest added on {} is cleared, so this change can't leave it out.",
+		crate::valuations::date_text(date)
+	)
+}
+
+/// The name of the payee on every row we add.
+pub const PAYEE: &str = "Interest";

@@ -111,6 +111,12 @@ fn round_amounts(snapshot: &mut Snapshot, step: i64) -> Result<(), CoreError> {
 	};
 	for account in &mut snapshot.accounts {
 		round(&mut account.balance)?;
+		if let Some(interest) = &mut account.interest {
+			round_option(&mut interest.unpaid)?;
+			for (_, amount) in &mut interest.waiting {
+				round(amount)?;
+			}
+		}
 	}
 	round(&mut snapshot.totals.assets)?;
 	round(&mut snapshot.totals.liabilities)?;
@@ -142,6 +148,7 @@ fn round_amounts(snapshot: &mut Snapshot, step: i64) -> Result<(), CoreError> {
 	for month in &mut snapshot.net_profit {
 		round(&mut month.income)?;
 		round(&mut month.expenses)?;
+		round(&mut month.interest_added)?;
 		round(&mut month.net_profit)?;
 		round(&mut month.debt_paydown)?;
 		round(&mut month.savings)?;

@@ -19,7 +19,7 @@ The five cards, in this order: **Where your money went**, **Net profit**, **Debt
   | This year so far | January 1 | today |
   | A past year | January 1 | December 31 |
 
-  A transaction dated after today waits for its day. The Net Profit report shows whole months, so it can differ from a card until that day comes. The card names its dates, for example December 1 to 26. Years here are calendar years. A fiscal year setting (ST-13) replaces January 1 and December 31 with its own first and last day.
+  A transaction dated after today waits for its day. The Net profit report shows whole months, so it can differ from a card until that day comes. The card names its dates, for example December 1 to 26. Years here are calendar years. A fiscal year setting (ST-13) replaces January 1 and December 31 with its own first and last day.
 - **RC-1.3 Comparison.** The change is the figure minus the same figure for the comparison period:
 
   | Period | Compared with |
@@ -35,7 +35,7 @@ The five cards, in this order: **Where your money went**, **Net profit**, **Debt
 - **RC-1.5 How a change is shown.** As an amount, never a percentage: the base can be zero or negative. More income or a higher net profit is good and less is bad. More spending isn't marked bad and less isn't marked good, because a card can't know why. Debt paydown, savings and unreviewed transfers are neutral both ways. Zero is neutral. A change is never carried by colour alone.
 - **RC-1.6 Drill-down.** Every figure and every part opens the transactions behind it for the card's exact dates. Their total, under CLS-6's signs, equals the figure. The comparison figure opens its own dates. A figure with no transactions opens nothing.
 - **RC-1.7 Negative parts.** Refunds can make spending negative (ST-1.2), and withdrawals can make savings or debt paydown negative. A negative part is listed with its minus sign, takes no width in a bar or ring, and stays in the total.
-- **RC-1.8 Same dates, same figure.** For the same dates, a card and the Net Profit report show the same figure for the same CLS-6 total. `expense_total` is called Spending where it sits beside debt paydown and savings, and Expenses where it is taken from income. It is one number.
+- **RC-1.8 Same dates, same figure.** For the same dates, a card and the Net profit report show the same figure for the same CLS-6 total. `expense_total` is called Spending where it sits beside debt paydown and savings, and Expenses where it is taken from income. It is one number, with one exception: where Spending sits beside debt paydown and savings it leaves out interest added to loans, which no cash paid (`expense_total - noncash_interest`, CLS-6). Expenses taken from income keeps it.
 
 ## RC-2 Where your money went
 
@@ -43,7 +43,7 @@ The five cards, in this order: **Where your money went**, **Net profit**, **Debt
 
   | Part | Figure |
   |---|---|
-  | **Spending** | `expense_total` |
+  | **Spending** | `expense_total - noncash_interest` |
   | **Debt paydown** | `debt_paydown` |
   | **Savings** | `savings_total` |
   | **Unreviewed transfers** | `unreviewed_out`: the magnitudes of the negative amounts among the rows `unreviewed_total` sums (CLS-6) |
@@ -51,8 +51,8 @@ The five cards, in this order: **Where your money went**, **Net profit**, **Debt
   **Total** = the four parts added together. Interest, fees and escrow are in Spending (ST-1).
 - **RC-2.2 Money coming in isn't netted.** `unreviewed_in` is the sum of the positive amounts among the same rows, so `unreviewed_total = unreviewed_out - unreviewed_in`. It is never subtracted from the part or the total. When it isn't zero, a line under the card gives it. Netting would let 35000 arriving from a brokerage hide a 35000 loan payment. `unreviewed_total` keeps its meaning everywhere else.
 - **RC-2.3 Always listed.** Spending, Debt paydown and Savings are listed even at zero. Unreviewed transfers is listed whenever it has a transaction, with a way to give each one an envelope (RC-4.2). It is never folded into another part.
-- **RC-2.4 The identity a test asserts.** `income_total + unreviewed_in - Total` equals ST-6's change in budget cash from operations for the same dates. That is `net_cash_flow - unreviewed_total`.
-- **RC-2.5 Spending breaks down by envelope**, largest first, as ST-10.8 does. Debt paydown breaks down by account (RC-6.2). Savings breaks down by envelope.
+- **RC-2.4 The identity a test asserts.** `income_total + unreviewed_in - Total` equals ST-6's change in budget cash from operations for the same dates. That is `net_cash_flow - unreviewed_total`. Example (interest.md INT-10.6, January): income 403664, Spending 79241 - 6926 = 72315, Debt paydown 32685, so 403664 - 105000 = **298664**.
+- **RC-2.5 Spending breaks down by envelope**, largest first, as ST-10.8 does, without ST-10.8's added-interest line. Debt paydown breaks down by account (RC-6.2). Savings breaks down by envelope.
 - **RC-2.6 What isn't in it.** Moves between two budget accounts, including card payments: the purchase counted already. Starting balances and reconciliation adjustments. Budget moves between envelopes.
 - **RC-2.7 Names to avoid.** Don't label the total "Money out": the Calendar and Cash flow cards use that for a different number (ST-10.10). Don't call it "spending" either, since it holds debt paydown and savings.
 - **RC-2.8 Empty.** No transactions behind any part and none in `unreviewed_in`: say that nothing has left the budget accounts in these dates. No zero chart. If the budget has no transactions at all, offer to add or import some.
@@ -120,7 +120,8 @@ The total is 112000 throughout. Sorting moves money between parts and never chan
 - **RC-6.5 Misfiled.** Row 14's transactions in a debt envelope get a line: the amount, net of refunds, and that it counts as spending because it isn't a transfer to a loan. Its fix is to make the payment a transfer. The line shows only when the net amount is above zero: -35000 and a refund of +5000 show 30000, and a refund alone shows no line (it lowers Spending, RC-1.7).
 - **RC-6.6 Never derive paydown from the balance.** If the whole 35000 is a transfer in a debt envelope and the lender's interest of -8000 is entered in the loan account, Debt paydown is 35000 while the debt fell by 27000. The interest is an off-budget entry (row 11) and is in no spending figure. Both numbers are shown as they are. When such an entry exists in the period, the card may say that interest or other charges were entered in the loan's account. It may not say how much of the 35000 covered them, since the entry can be a fee or a correction. It may not say the debt fell by 35000.
 - **RC-6.7 Card payments aren't here.** Paying a credit card in the budget is a move between budget accounts.
-- **RC-6.8 Comparison** on Debt paydown only. Owed on loans is compared with the same figure for the day before the period starts, with RC-6.10's test run on that day, as a change in the balance, and a lower balance isn't credited to payments. The change is left out when no account that was a loan had any rows by that day, because there is nothing to compare with. A change of 0 is shown as no change.
+- **RC-6.8 Comparison** on Debt paydown only. Owed on loans is compared with the same figure for the day before the period starts, with RC-6.10's test run on that day, as a change in the balance, and a lower balance isn't credited to payments. Interest added to a loan raises Owed on loans and is never part of Debt paydown. The change is left out when no account that was a loan had any rows by that day, because there is nothing to compare with. A change of 0 is shown as no change.
+- **RC-6.11 Interest (interest.md INT-10.8).** The card, and each loan on it, gives the interest added to these loans in these dates when it is not zero. It sits beside Debt paydown and is never part of it. Under Owed on loans the card gives the unpaid interest of the loans that meet ST-3's test on the period's last day, as an estimate. It is in no total. Example (INT-10.6, January): Debt paydown 32685, interest added 6926, spending in the same payment 12315, Owed on loans 3174241, down 25759 from 3200000 (32685 paid less 6926 added).
 - **RC-6.9 Empty.** No loan on the period's last day or on the day before it starts, no debt paydown, and no RC-6.4 or RC-6.5 line: say so, and offer to add a loan. Loans but no payments in these dates: Debt paydown 0 and Owed on loans still show.
 - **RC-6.10 Which accounts are loans, and when.** A loan is an off-budget account that ST-9.1 places as a liability. ST-9.1's rule 3 reads today's balance, so a loan with no kind and no loan details would stop being one on the day it is paid off, and its earlier payments would drop out of past periods. These cards run the same four rules, with rule 3 reading the balance on the day in question:
   - **For Owed on loans:** the balance at the end of the day the figure is for.
@@ -132,7 +133,7 @@ The total is 112000 throughout. Sorting moves money between parts and never chan
 
 ## RC-7 Net profit
 
-- **RC-7.1 Figures.** **Income**, **Expenses** and **Net profit**, ST-1's first three lines. The comparison is on Net profit. The title is in sentence case. The figure and its definition are the report's.
+- **RC-7.1 Figures.** **Income**, **Expenses** and **Net profit**, ST-1's first three lines. Expenses includes interest added to loans. The comparison is on Net profit. The title is in sentence case. The figure and its definition are the report's.
 - **RC-7.2 It leaves out debt paydown and savings**, and says so in its info text, because a person who paid 35000 to a loan will look for it here. It links to Where your money went.
 - **RC-7.3** RC-5.2's line appears here too, since unsorted payments lower Net profit.
 - **RC-7.4 Net profit isn't money left over.** Don't say "kept", "saved" or "left". With the master scenario's January, Net profit is 234500 and net cash flow is 182500.
@@ -165,8 +166,8 @@ The total is 112000 throughout. Sorting moves money between parts and never chan
 
 Each is built as written until he says otherwise.
 
-1. **Unsorted transfers stay in Spending with a line (RC-5).** A separate "Not sorted" part would be easier to see, but Spending would then disagree with Expenses on the Net Profit report. Recommended as written.
-2. **The current month stops at today (RC-1.2).** The whole month would match the Net Profit report, but would compare 26 days with 30. Recommended as written.
+1. **Unsorted transfers stay in Spending with a line (RC-5).** A separate "Not sorted" part would be easier to see, but Spending would then disagree with Expenses on the Net profit report. Recommended as written.
+2. **The current month stops at today (RC-1.2).** The whole month would match the Net profit report, but would compare 26 days with 30. Recommended as written.
 3. **A new budget shows the five cards before ST-10.11's three.** Recommended as written. An imported budget gets the five in front of its own cards, and its own aren't touched.
 4. **More spending isn't coloured bad (RC-1.5).** Recommended as written.
 
@@ -191,7 +192,7 @@ Each is built as written until he says otherwise.
 | R-7 | `today` 2027-03-30 | compared with 2027-02-01 to 2027-02-28 |
 | R-8 | `today` 2027-02-28 | compared with 2027-01-01 to 2027-01-31 |
 | R-9 | First transaction 2026-11-10, `today` 2026-12-26 | no comparison: November 1 comes before the history starts |
-| R-10 | A purchase dated 2026-12-30, `today` 2026-12-26 | not on the card. In December on the Net Profit report |
+| R-10 | A purchase dated 2026-12-30, `today` 2026-12-26 | not on the card. In December on the Net profit report |
 | R-11 | Keep Car Loan as spending on day one | `unsorted_out` 55000 to 20000. Every other figure unchanged |
 | R-12 | February of the master scenario, with a card payment of 10000 | Total 2500 |
 | R-13 | On-budget loan with loan fields, 35000 paid from Checking | in no part, Total 0, RC-3.1's line 35000. After Move Off Budget with no envelope: Unreviewed transfers 35000 |

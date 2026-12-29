@@ -65,7 +65,7 @@ struct TaxPDFTests {
 			year: 2026,
 			buckets: [TaxBucketTotal(bucket: .medical, inflow: false, total: 4_500, count: 1, negative: false)],
 			detail: [TaxDetailRow(transactionId: "doctor", parentId: nil, date: "2026-02-11", bucket: .medical, fromTag: false, amount: -4_500, counted: 4_500, category: "Old Gym", accountName: "Checking", payee: "Clinic", categoryLabels: labels, notes: "", conflicting: [])],
-			conflicts: 0, summaryCsv: "", detailCsv: ""
+			conflicts: 0, waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: "", detailCsv: ""
 		)
 		let document = TaxDocument(summary: summary, entity: "Home", currencyCode: nil, format: MoneyFormat())
 		let text = try #require(PDFDocument(data: TaxPDF.data(document))?.string)
@@ -77,7 +77,7 @@ struct TaxPDFTests {
 		let rows = (1...120).map { index in
 			TaxDetailRow(transactionId: "row-\(index)", parentId: nil, date: "2026-03-01", bucket: .charitable, fromTag: false, amount: -100, counted: 100, category: "Donations", accountName: "Checking", payee: "Payee \(index)", categoryLabels: nil, notes: "", conflicting: [])
 		}
-		let summary = TaxSummary(year: 2026, buckets: [TaxBucketTotal(bucket: .charitable, inflow: false, total: 12_000, count: 120, negative: false)], detail: rows, conflicts: 0, summaryCsv: "", detailCsv: "")
+		let summary = TaxSummary(year: 2026, buckets: [TaxBucketTotal(bucket: .charitable, inflow: false, total: 12_000, count: 120, negative: false)], detail: rows, conflicts: 0, waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: "", detailCsv: "")
 		let document = TaxDocument(summary: summary, entity: "Home", currencyCode: "USD", format: MoneyFormat())
 		let pdf = try #require(PDFDocument(data: TaxPDF.data(document)))
 		let pages = pdf.reportPages
@@ -97,7 +97,7 @@ struct TaxPDFTests {
 	}
 
 	@Test func anEmptyYearSaysSo() throws {
-		let summary = TaxSummary(year: 2024, buckets: [], detail: [], conflicts: 0, summaryCsv: "", detailCsv: "")
+		let summary = TaxSummary(year: 2024, buckets: [], detail: [], conflicts: 0, waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: "", detailCsv: "")
 		let text = try #require(PDFDocument(data: TaxPDF.data(TaxDocument(summary: summary, entity: "Home", currencyCode: nil, format: MoneyFormat())))?.string)
 		#expect(text.contains("Nothing in a tax bucket in 2024"))
 		#expect(text.contains(TaxDocument.footer))

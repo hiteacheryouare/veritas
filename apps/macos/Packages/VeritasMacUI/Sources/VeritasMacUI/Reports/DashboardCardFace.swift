@@ -175,6 +175,7 @@ struct DashboardCardFace<Accessory: View>: View {
 					.accessibilityElement(children: .ignore)
 					.accessibilityLabel(lead.label)
 					.accessibilityValue(lead.text)
+					.accessibilityAddTraits(.isStaticText)
 					.accessibilityIdentifier("widget.lead")
 				Spacer(minLength: 0)
 				if let second = lead.second { figure(second.label, second.text, .body, .textPrimary) }

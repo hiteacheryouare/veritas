@@ -7,6 +7,7 @@ mod choices;
 mod condition;
 mod existing;
 mod in_actual;
+mod interest;
 mod js;
 mod jsontext;
 mod jsregex;
@@ -43,6 +44,11 @@ pub use condition::{
 };
 pub use existing::{RuleActions, matching};
 pub use in_actual::{InActual, read_differently};
+pub use interest::{
+	Entry, InterestBook, LaterInterest, Likeness, Line, LoanQuestion, NoPrefill, Overlap,
+	RateStretch, Revised, Tile, TileState, Unpaid, behind_on_payments, can_be_interest, in_window,
+	is_adjustment, month_rated_on, paid_added_interest,
+};
 pub use jsregex::{JsPattern, Unreadable};
 pub use ledger::{
 	DueDate, Ledger, Payment, Rest, Share, Terms, due_dates, reopened, stale_amounts, usual_terms,
@@ -70,8 +76,9 @@ pub use sentence::{
 };
 pub use sides::{Joins, OtherSide, Sides, join_loan};
 pub use split::{
-	Coming, ComingPayments, ComingSplit, PaidLine, Wait, is_loan, month_interest, paying_lines,
-	splits_payments, takes_escrow,
+	Coming, ComingPayments, ComingSplit, CountedTwice, LoanBill, LoanDay, LoanFacts, Owing,
+	PaidLine, Prefill, PrefillFor, Wait, WholePayment, is_loan, paying_lines, splits_payments,
+	takes_escrow,
 };
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,

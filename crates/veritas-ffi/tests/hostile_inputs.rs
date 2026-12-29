@@ -141,6 +141,7 @@ fn account(name: &str, kind: NewAccountKind, starting_balance: i64) -> NewAccoun
 		kind,
 		starting_balance,
 		loan: None,
+		savings_rate: None,
 	}
 }
 

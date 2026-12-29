@@ -11,11 +11,11 @@ struct Details<Content: View>: View {
 	@AppStorage private var choice: Bool?
 	@Environment(\.experienceLevel) private var level
 
-	init(_ kind: DetailsKind, identifier: String, @ViewBuilder content: () -> Content) {
+	init(_ kind: DetailsKind, identifier: String, store: UserDefaults = AppPreferences.store, @ViewBuilder content: () -> Content) {
 		self.kind = kind
 		self.identifier = identifier
 		self.content = content()
-		_choice = AppStorage(kind.storageKey, store: AppPreferences.store)
+		_choice = AppStorage(kind.storageKey, store: store)
 	}
 
 	private var isExpanded: Bool { choice ?? level.opensDetails }

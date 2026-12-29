@@ -19,6 +19,7 @@ public final class NoticeDismissals {
 	public static let backup = "backupBanner"
 	public static let backupFolderUnavailable = "backupFolderUnavailableBanner"
 	public static let schedules = "scheduleBanner"
+	public static let lostInterest = "lostInterestBanner"
 	public static let snapshots = "snapshotBanner"
 
 	private var closedNow: [String: String] = [:]

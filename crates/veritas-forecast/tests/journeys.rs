@@ -8,7 +8,8 @@ mod support;
 
 use support::*;
 use veritas_domain::{
-	Cadence, CategoryKind, CoreError, GoalId, IncomeDelta, Scenario, ScenarioChange, SplitRole,
+	Cadence, CategoryKind, CoreError, GoalId, IncomeDelta, RateHistory, Scenario, ScenarioChange,
+	SplitRole,
 };
 use veritas_forecast::{
 	BandMethod, Certainty, EtaStatus, FlowKind, Forecaster, KnownFlow, LoanPayment, Projection,
@@ -97,6 +98,7 @@ fn transfer(on: &str, to: &str, amount: i64, name: &str) -> KnownFlow {
 		schedule: None,
 		name: name.to_owned(),
 		certainty: Certainty::Exact,
+		row: None,
 	}
 }
 
@@ -106,7 +108,7 @@ fn car_loan(outstanding: i64) -> LoanPayment {
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
 		payment: cents(40000),
-		rate_bps: Some(980),
+		rates: RateHistory::flat(9_800_000),
 		last_interest: cents(8000),
 		escrow: cents(0),
 		outstanding: cents(outstanding),
@@ -268,7 +270,7 @@ fn a_loan_paid_off_inside_the_horizon_stops_at_zero() {
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
 		payment: cents(9000),
-		rate_bps: Some(1200),
+		rates: RateHistory::flat(12_000_000),
 		last_interest: cents(0),
 		escrow: cents(0),
 		outstanding: cents(20000),
@@ -747,7 +749,7 @@ fn interest_the_payment_does_not_cover_never_capitalizes() {
 		loan: acct("LOAN"),
 		name: "Student loan".to_owned(),
 		payment: cents(10000),
-		rate_bps: Some(1000),
+		rates: RateHistory::flat(10_000_000),
 		last_interest: cents(0),
 		escrow: cents(0),
 		outstanding: cents(1_500_000),
@@ -789,7 +791,7 @@ fn a_loan_below_its_interest_budgets_only_the_cash_that_leaves_checking() {
 		loan: acct("LOAN"),
 		name: "Student loan".to_owned(),
 		payment: cents(10000),
-		rate_bps: Some(1000),
+		rates: RateHistory::flat(10_000_000),
 		last_interest: cents(0),
 		escrow: cents(0),
 		outstanding: cents(1_500_000),
@@ -807,7 +809,7 @@ fn mortgage(payment: i64) -> LoanPayment {
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
 		payment: cents(payment),
-		rate_bps: Some(600),
+		rates: RateHistory::flat(6_000_000),
 		last_interest: cents(0),
 		escrow: cents(50000),
 		outstanding: cents(30_000_000),

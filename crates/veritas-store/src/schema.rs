@@ -183,8 +183,15 @@ mod tests {
 		);
 		assert_eq!(
 			rows(&conn, "SELECT * FROM loan_terms"),
-			["car-loan|980|41200|12|Lakeshore"],
+			["car-loan|41200|12|Lakeshore"],
 			"only an account with terms has a row"
+		);
+		assert_eq!(
+			rows(
+				&conn,
+				"SELECT account_id, effective_from, rate_e8, basis FROM account_rates"
+			),
+			["car-loan|0|9800000|nominal"]
 		);
 		assert_eq!(
 			rows(&conn, "SELECT * FROM actual_account_types"),

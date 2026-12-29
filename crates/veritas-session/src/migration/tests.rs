@@ -1168,7 +1168,7 @@ fn bill_budget() -> Budget {
 	budget.data.account_meta.insert(
 		AccountId::new("loan"),
 		AccountMeta {
-			loan_rate_bps: Some(649),
+			loan_payment: Some(Money::from_minor(41_000)),
 			..AccountMeta::default()
 		},
 	);
@@ -1780,9 +1780,9 @@ fn three_loans() -> Budget {
 	budget.account("checking", "Checking", false);
 	budget.opening("checking", 5_000_000);
 	budget.group("bills", "Bills", false, 1.0);
-	let meta = |kind, rate, lender: Option<&str>| AccountMeta {
+	let meta = |kind, payment: Option<i64>, lender: Option<&str>| AccountMeta {
 		kind,
-		loan_rate_bps: rate,
+		loan_payment: payment.map(Money::from_minor),
 		lender: lender.map(str::to_owned),
 		..AccountMeta::default()
 	};
@@ -1797,7 +1797,7 @@ fn three_loans() -> Budget {
 			"loan_b",
 			"Student Loan B",
 			-115_650,
-			meta(None, Some(550), None),
+			meta(None, Some(38_550), None),
 		),
 		(
 			"loan_c",

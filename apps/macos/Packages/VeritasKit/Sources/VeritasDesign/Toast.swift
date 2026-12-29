@@ -31,9 +31,10 @@ public final class ToastCenter {
 	/// Shows "Deleted 3 transactions · Undo". `undo` runs from the button or ⌘Z while it shows.
 	/// `tag` names the change the toast can take back, so `clear(unlessTagged:)` can retire it once another change lands.
 	/// Without `undo` it only says what happened.
-	public func show(_ message: String, tag: Int? = nil, undo: (() async -> Void)? = nil) {
+	/// VoiceOver says `spoken` in place of the message.
+	public func show(_ message: String, tag: Int? = nil, spoken: String? = nil, undo: (() async -> Void)? = nil) {
 		current = Toast(message: message, tag: tag, undo: undo)
-		AccessibilityNotification.Announcement(message).post()
+		AccessibilityNotification.Announcement(spoken ?? message).post()
 		schedule()
 	}
 

@@ -202,6 +202,8 @@ pub struct IncomeStatement {
 	pub revenue: Vec<StatementGroup>,
 	pub total_revenue: Line,
 	pub expenses: Vec<StatementGroup>,
+	/// Interest added to loans: an expense in no group (INT-10.3).
+	pub added_interest: Line,
 	pub total_expenses: Line,
 	/// Always Net Profit's `net_profit` for the same period (ST-3 check 2).
 	pub net_income: Line,
@@ -218,6 +220,7 @@ pub fn income_statement(
 		revenue: by_group(budget, &report.income)?,
 		total_revenue: section_line(report.income),
 		expenses: by_group(budget, &report.expenses)?,
+		added_interest: report.added_interest,
 		total_expenses: section_line(report.expenses),
 		net_income: report.net_profit,
 	})
@@ -260,7 +263,10 @@ pub struct OwnersEquity {
 	pub capitalized_transfers: Line,
 	pub starting_balances: Line,
 	pub reconciliation_adjustments: Line,
+	/// E5's three lines (INT-10.5).
 	pub revaluations: Line,
+	pub off_budget_interest: Line,
+	pub loan_entries: Line,
 	pub unpaired_transfers: Line,
 	/// Paired legs dated in the period whose partner is dated outside it.
 	pub in_transit: Line,
@@ -269,13 +275,15 @@ pub struct OwnersEquity {
 }
 
 impl OwnersEquity {
-	pub fn lines(&self) -> [&Line; 7] {
+	pub fn lines(&self) -> [&Line; 9] {
 		[
 			&self.net_income,
 			&self.capitalized_transfers,
 			&self.starting_balances,
 			&self.reconciliation_adjustments,
 			&self.revaluations,
+			&self.off_budget_interest,
+			&self.loan_entries,
 			&self.unpaired_transfers,
 			&self.in_transit,
 		]
@@ -298,8 +306,18 @@ pub fn owners_equity(
 	let mut starting = Lines::default();
 	let mut reconciliation = Lines::default();
 	let mut revaluations = Lines::default();
+	let mut off_budget_interest = Lines::default();
+	let mut loan_entries = Lines::default();
 	let mut unpaired = Lines::default();
 	let mut in_transit = Lines::default();
+	let mut off_budget: BTreeMap<&AccountId, i128> = BTreeMap::new();
+	for row in classification
+		.before(period.first())
+		.iter()
+		.filter(|row| !row.on_budget)
+	{
+		*off_budget.entry(&row.account).or_default() += i128::from(row.amount.minor());
+	}
 	for row in classification.within(period) {
 		let kind = row.kind();
 		if row.in_transit(period) {
@@ -315,8 +333,20 @@ pub fn owners_equity(
 		}
 		match row.decision {
 			Decision::Reconciliation => reconciliation.add(row, row.amount)?,
-			Decision::OffBudgetRevaluation => revaluations.add(row, row.amount)?,
+			Decision::OffBudgetInterest => off_budget_interest.add(row, row.amount)?,
+			Decision::OffBudgetRevaluation => {
+				let owed = off_budget.get(&row.account).is_some_and(|sum| *sum < 0);
+				let sign = Money::from_minor(if owed { -1 } else { 0 });
+				if veritas_domain::placement(budget, &row.account, sign).liability {
+					loan_entries.add(row, row.amount)?;
+				} else {
+					revaluations.add(row, row.amount)?;
+				}
+			}
 			_ => {}
+		}
+		if !row.on_budget {
+			*off_budget.entry(&row.account).or_default() += i128::from(row.amount.minor());
 		}
 		if kind == TransactionKind::StartingBalance {
 			starting.add(row, row.amount)?;
@@ -344,6 +374,8 @@ pub fn owners_equity(
 		starting_balances: starting.0,
 		reconciliation_adjustments: reconciliation.0,
 		revaluations: revaluations.0,
+		off_budget_interest: off_budget_interest.0,
+		loan_entries: loan_entries.0,
 		unpaired_transfers: unpaired.0,
 		in_transit: in_transit.0,
 		closing: balances::net_worth(classification, period.last())?,
@@ -358,6 +390,9 @@ pub struct CashFlow {
 	pub period: Period,
 	pub opening: Money,
 	pub net_profit: Line,
+	/// Interest added to loans, back in: Net Profit has it and no cash moved
+	/// (INT-10.4).
+	pub added_interest: Line,
 	pub debt_paydown: Line,
 	pub savings: Line,
 	pub net_cash_flow: Line,
@@ -475,6 +510,7 @@ fn cash_flow_from(
 		period,
 		opening,
 		net_profit: report.net_profit,
+		added_interest: report.added_interest,
 		debt_paydown: negated(section_line(report.debt_paydown))?,
 		savings: negated(section_line(report.savings))?,
 		net_cash_flow: report.net_cash_flow,

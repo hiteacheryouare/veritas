@@ -22,6 +22,7 @@ use crate::budget::{civil_date, edit, envelope, money, year_month};
 use crate::closing::{self, BudgetPlace, SplitRow};
 use crate::custom_reports::{self, CustomReportSettings};
 use crate::dashboards::{self, WidgetConfig};
+use crate::interest::InterestCommand;
 use crate::rules::{self, RuleDraft, RuleSource};
 use crate::wallet::WalletCommand;
 use crate::{Month, StatementPacketText};
@@ -246,6 +247,10 @@ pub enum Command {
 	SetAccountOffBudget {
 		account_id: String,
 		off_budget: bool,
+		/// v87, INT-6.12: where savings' interest goes when the account moves
+		/// on budget. `nil` is `OffBudgetFlipPreview.interest`'s own choice.
+		#[uniffi(default = None)]
+		interest_category_id: Option<String>,
 	},
 	SetAccountGroup {
 		account_id: String,
@@ -279,6 +284,10 @@ pub enum Command {
 		account_id: String,
 		transfer_to_account_id: Option<String>,
 		category_id: Option<String>,
+		/// v87, INT-6.7: the bank's last interest, added before the balance
+		/// moves. Refused while an earlier month's interest is waiting.
+		#[uniffi(default = None)]
+		final_interest: Option<i64>,
 	},
 	ReopenAccount {
 		account_id: String,
@@ -434,10 +443,13 @@ pub enum Command {
 		cadence: crate::valuations::ValueCadence,
 	},
 	/// v63, VAL-12.4: one value today per account, as one undo step. Leave
-	/// skipped and blank rows out.
+	/// skipped and blank rows out. v87: `rates` holds the answers about loan
+	/// rates, in the same step.
 	UpdateAssetValues {
 		values: Vec<crate::valuations::AccountValue>,
 		today: String,
+		#[uniffi(default = [])]
+		rates: Vec<crate::interest::AccountRateAnswer>,
 	},
 	/// v63, VAL-2.6: the closing value, then the close, as one undo step.
 	/// `closeAccount` refuses a valued account whose balance isn't 0 with
@@ -665,6 +677,11 @@ pub enum Command {
 	/// PIN, which are never part of a command.
 	Wallet {
 		command: WalletCommand,
+		today: String,
+	},
+	/// v87. Anything a person does about interest. `today` is the local date.
+	Interest {
+		command: InterestCommand,
 		today: String,
 	},
 	/// v16. The name on every statement's header and on the tax summary
@@ -912,6 +929,15 @@ impl veritas_session::Command for Command {
 		if let Command::Wallet { command, .. } = self {
 			return command.core().ok()?.undo_name(data);
 		}
+		if let Command::Interest { command, .. } = self {
+			return Some(command.undo_name(data));
+		}
+		if let Command::UpdateAssetValues { values, rates, .. } = self
+			&& values.is_empty()
+			&& !rates.is_empty()
+		{
+			return Some(veritas_session::UndoName::CheckRates);
+		}
 		if let Command::SetAssetValue { account_id, .. }
 		| Command::SetStatementValue { account_id, .. } = self
 			&& data
@@ -967,6 +993,7 @@ impl veritas_session::Command for Command {
 				| Command::SetGoalIcon { .. }
 				| Command::CreateAccount { .. }
 				| Command::CloseAccount { .. }
+				| Command::SetAccountOffBudget { .. }
 				| Command::AddTransaction { .. }
 				| Command::EditTransaction { .. }
 				| Command::SaveTransactionWithEnvelope { .. }
@@ -1215,6 +1242,18 @@ impl veritas_session::Command for Command {
 				money(*target),
 				date(target_date)?,
 			),
+			Command::CreateAccount {
+				account: account @ NewAccount {
+					savings_rate: Some(rate),
+					..
+				},
+			} => accounts::create_with_rate(
+				data,
+				&veritas_domain::NewAccount::from(account),
+				&rate.core()?,
+				sheet.today(),
+				now_ms(),
+			),
 			Command::CreateAccount { account } => accounts::create_account(
 				data,
 				&veritas_domain::NewAccount::from(account),
@@ -1222,10 +1261,42 @@ impl veritas_session::Command for Command {
 				now_ms(),
 			)
 			.map(|(rows, _)| rows),
+			Command::SetAccountOffBudget {
+				account_id,
+				off_budget,
+				interest_category_id,
+			} => accounts::set_off_budget(
+				data,
+				&AccountId::new(account_id.as_str()),
+				*off_budget,
+				interest_category_id
+					.as_deref()
+					.map(CategoryId::new)
+					.as_ref(),
+				sheet.today(),
+			),
 			Command::CloseAccount {
 				account_id,
 				transfer_to_account_id,
 				category_id,
+				final_interest: Some(interest),
+			} => accounts::close_with_interest(
+				data,
+				&AccountId::new(account_id.as_str()),
+				veritas_domain::Money::from_minor(*interest),
+				transfer_to_account_id
+					.as_deref()
+					.map(AccountId::new)
+					.as_ref(),
+				category_id.as_deref().map(CategoryId::new).as_ref(),
+				sheet.today(),
+				now_ms(),
+			),
+			Command::CloseAccount {
+				account_id,
+				transfer_to_account_id,
+				category_id,
+				final_interest: None,
 			} => accounts::close_account(
 				data,
 				&AccountId::new(account_id.as_str()),
@@ -1588,6 +1659,7 @@ impl Command {
 			}
 			| Command::AddScenarioEvent { today, .. }
 			| Command::EditScenarioEvent { today, .. }
+			| Command::Interest { today, .. }
 			| Command::Wallet { today, .. } => Some(today),
 			Command::ImportTransactions { request, .. } => Some(&request.today),
 			Command::ImportCsv { request, .. } => Some(&request.today),
@@ -1704,10 +1776,6 @@ impl Command {
 				&CategoryId::new(category_id.as_str()),
 				&pick.into(),
 			),
-			Command::SetAccountOffBudget {
-				account_id,
-				off_budget,
-			} => accounts::set_off_budget(data, &AccountId::new(account_id.as_str()), *off_budget),
 			Command::SetAccountGroup {
 				account_id,
 				group_id,
@@ -1799,7 +1867,7 @@ impl Command {
 				)
 			}
 			Command::SetLoanTerms { account_id, terms } => {
-				crate::money::set_loan_terms(data, account_id, terms)
+				crate::money::set_loan_terms(data, account_id, terms, today(data))
 			}
 			Command::SetAssetValue {
 				account_id,
@@ -1849,9 +1917,17 @@ impl Command {
 				&AccountId::new(account_id.as_str()),
 				(*cadence).into(),
 			),
-			Command::UpdateAssetValues { values, today } => {
-				crate::valuations::update_all(data, values, today, now_ms() as i64)
+			Command::UpdateAssetValues {
+				values,
+				today,
+				rates,
+			} => {
+				let mut rows = crate::valuations::update_all(data, values, today, now_ms() as i64)?;
+				let today = crate::budget::civil_date(today)?;
+				rows.extend(crate::interest::answer_rates(data, rates, today)?);
+				Ok(rows)
 			}
+			Command::Interest { command, today } => command.plan(data, today),
 			Command::CloseValuedAccount {
 				account_id,
 				date,

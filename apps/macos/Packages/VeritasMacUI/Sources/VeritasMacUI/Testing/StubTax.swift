@@ -10,7 +10,7 @@ enum StubTax {
 		switch year {
 		case 2026: y2026
 		case 2025: y2025
-		default: TaxSummary(year: year, buckets: [], detail: [], conflicts: 0, summaryCsv: summaryHeader, detailCsv: detailHeader)
+		default: TaxSummary(year: year, buckets: [], detail: [], conflicts: 0, waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: summaryHeader, detailCsv: detailHeader)
 		}
 	}
 
@@ -51,7 +51,7 @@ enum StubTax {
 			row("tax-salary-30", "2026-10-30", .w2Income, 312_500, 312_500, "Salary")
 		],
 		conflicts: 1,
-		summaryCsv: summaryHeader + """
+		waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: summaryHeader + """
 			2026,business_expense,outflow,-1500,-15.00,1
 			2026,charitable,outflow,13000,130.00,3
 			2026,hsa,outflow,40000,400.00,2
@@ -92,7 +92,7 @@ enum StubTax {
 			row("tax-interest-december-2025", "2025-12-31", .interestIncome, 1_210, 1_210, "Interest")
 		],
 		conflicts: 0,
-		summaryCsv: summaryHeader + """
+		waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: summaryHeader + """
 			2025,charitable,outflow,10000,100.00,2
 			2025,interest_income,inflow,2390,23.90,2
 

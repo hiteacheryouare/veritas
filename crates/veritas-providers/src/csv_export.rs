@@ -6,7 +6,7 @@ use std::io::Write;
 use veritas_domain::{BudgetData, CivilDate, CoreError, Money, SplitRole, Transaction};
 use zip::write::SimpleFileOptions;
 
-use crate::contents::left_out_of_csv;
+use crate::contents::{interest_left_out, left_out_of_csv};
 use crate::{ExportArtifact, ExportOptions, ExportProvider, ExportScope, ProviderId};
 
 pub struct CsvExport;
@@ -96,6 +96,7 @@ impl ExportProvider for CsvExport {
 	) -> Result<ExportArtifact, CoreError> {
 		let losses = left_out_of_csv(data, &options.filings)
 			.into_iter()
+			.chain(interest_left_out(data, options.waiting_interest))
 			.collect();
 		let account_name = |id: &veritas_domain::AccountId| {
 			data.accounts

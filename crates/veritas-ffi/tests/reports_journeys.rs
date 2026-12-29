@@ -279,6 +279,7 @@ fn every_report_is_fresh_after_each_kind_of_commit_undo_redo_restore_and_reopen(
 			Command::SetAccountOffBudget {
 				account_id: SAVINGS.to_owned(),
 				off_budget: true,
+				interest_category_id: None,
 			},
 			true,
 		),
@@ -335,6 +336,7 @@ fn every_report_is_fresh_after_each_kind_of_commit_undo_redo_restore_and_reopen(
 					kind: NewAccountKind::Savings,
 					starting_balance: 310_000,
 					loan: None,
+					savings_rate: None,
 				},
 			},
 			true,
@@ -467,6 +469,7 @@ fn account_totals_match_the_registers_and_the_balance_sheet() {
 			account_id: WALLET.to_owned(),
 			transfer_to_account_id: Some(CHECKING.to_owned()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	let closed = totals();
@@ -623,6 +626,8 @@ fn node_key(kind: &NodeKind) -> SankeyNodeKey {
 		NodeKind::IncomeCategory(id) => key(SankeyNodeKind::IncomeCategory, Some(id.to_string())),
 		NodeKind::RefundsAndWithdrawals => key(SankeyNodeKind::RefundsAndWithdrawals, None),
 		NodeKind::UnreviewedTransfersIn => key(SankeyNodeKind::UnreviewedTransfersIn, None),
+		NodeKind::AddedToLoans => key(SankeyNodeKind::AddedToLoans, None),
+		NodeKind::InterestAdded => key(SankeyNodeKind::InterestAdded, None),
 		NodeKind::Shortfall => key(SankeyNodeKind::Shortfall, None),
 		NodeKind::Income => key(SankeyNodeKind::Income, None),
 		NodeKind::CategoryGroup(id) => key(
@@ -666,6 +671,7 @@ fn reports_through_the_ffi_match_veritas_reports_on_a_fresh_load_and_drill_to_th
 		Command::SetAccountOffBudget {
 			account_id: SAVINGS.to_owned(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	perform(
@@ -773,6 +779,8 @@ fn reports_through_the_ffi_match_veritas_reports_on_a_fresh_load_and_drill_to_th
 			line(&ffi.starting_balances),
 			line(&ffi.reconciliation_adjustments),
 			line(&ffi.revaluations),
+			line(&ffi.off_budget_interest),
+			line(&ffi.loan_entries),
 			line(&ffi.unpaired_transfers),
 			line(&ffi.in_transit),
 		],

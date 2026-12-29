@@ -217,6 +217,7 @@ impl Household {
 							kind,
 							starting_balance,
 							loan: None,
+							savings_rate: None,
 						},
 					},
 				),
@@ -258,6 +259,7 @@ impl Household {
 		let in_budget = |off_budget| Command::SetAccountOffBudget {
 			account_id: credit_line.clone(),
 			off_budget,
+			interest_category_id: None,
 		};
 		perform(&session, in_budget(true));
 		perform(
@@ -265,7 +267,7 @@ impl Household {
 			Command::SetLoanTerms {
 				account_id: credit_line.clone(),
 				terms: LoanTerms {
-					rate_bps: Some(1_150),
+					rate_e8: Some(11_500_000),
 					payment: None,
 					payment_day: None,
 					lender: None,
@@ -936,6 +938,7 @@ fn the_dashboard_read_first_after_any_edit_undo_or_redo_shows_what_a_fresh_load_
 					Command::SetAccountOffBudget {
 						account_id: household.old_brokerage.clone(),
 						off_budget: random.below(2) == 0,
+						interest_category_id: None,
 					},
 				);
 				"move an account in or out of the budget"
@@ -1248,6 +1251,7 @@ fn the_bills_card_counts_missed_and_scheduled_items_and_leaves_paused_ones_out()
 					kind: NewAccountKind::Checking,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				},
 			},
 		),
@@ -1291,6 +1295,7 @@ fn the_bills_card_counts_missed_and_scheduled_items_and_leaves_paused_ones_out()
 			account_id: old_account,
 			transfer_to_account_id: None,
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	see(&session, TODAY);

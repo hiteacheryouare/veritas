@@ -28,8 +28,8 @@ public struct TaxDocument: Hashable, Sendable {
 		public let name: String
 		public let count: String
 		public let total: String
-		/// TAX-4's note, when the core flags the total negative.
-		public let note: String?
+		/// TAX-4's note, when the core flags the total negative, and how much of it is estimated.
+		public let notes: [String]
 		public let rows: [Row]
 	}
 
@@ -52,6 +52,8 @@ public struct TaxDocument: Hashable, Sendable {
 	public let basis: String
 	public let buckets: [Bucket]
 	public let conflicts: [Row]
+	/// What the screen says under its table and in Details (INT-10.7).
+	public let notes: [String]
 
 	public init(summary: TaxSummary, entity: String, currencyCode: String?, format: MoneyFormat) {
 		self.entity = entity
@@ -63,10 +65,17 @@ public struct TaxDocument: Hashable, Sendable {
 				name: TaxBuckets.name(total.bucket),
 				count: Int(total.count).formatted(),
 				total: format.amount(total.total),
-				note: TaxBuckets.note(for: total),
+				notes: TaxBuckets.notes(for: total, format: format),
 				rows: summary.detail.filter { $0.bucket == total.bucket }.map { Self.row($0, amount: $0.counted ?? $0.amount, format: format) }
 			)
 		}
+		var notes: [String] = []
+		if !summary.waitingInterest.isEmpty { notes.append(InterestWords.waitingInPDF(summary.waitingInterest.count)) }
+		let words = InterestWords(format: format, style: .commaDot, today: "")
+		if let line = words.offBudgetPDF(summary.offBudgetInterest) { notes.append(line) }
+		if let line = words.estimatedOffBudget(summary.offBudgetEstimated) { notes.append(line) }
+		if summary.paidAddedInterest { notes.append(InterestWords.lendersStatementPDF) }
+		self.notes = notes
 		conflicts = summary.detail.filter { $0.bucket == nil }.map { Self.row($0, amount: $0.amount, format: format) }
 	}
 
@@ -102,6 +111,12 @@ public struct TaxDocument: Hashable, Sendable {
 }
 
 public extension TaxBuckets {
+	/// What goes under a bucket's total, a line each: TAX-4's note, and how much of it is still our estimate of interest.
+	static func notes(for total: TaxBucketTotal, format: MoneyFormat) -> [String] {
+		let estimated = total.estimated == 0 ? nil : InterestWords(format: format, style: .commaDot, today: "").estimated(total.estimated, isPaid: !total.inflow)
+		return [note(for: total), estimated].compactMap(\.self)
+	}
+
 	/// The row's category as ST-10.3 labels it: "Old Gym (hidden)",
 	/// "(deleted) Old Gym", or "Uncategorized" with none.
 	static func category(_ row: TaxDetailRow) -> String {

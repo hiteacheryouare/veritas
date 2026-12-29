@@ -102,6 +102,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind, opening: i64
 				kind,
 				starting_balance: opening,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -585,6 +586,7 @@ fn a_loan_label_and_a_negative_first_value_are_refused_and_write_nothing() {
 		Command::SetAccountOffBudget {
 			account_id: small.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	let held = session
@@ -773,6 +775,7 @@ fn every_valuation_command_undoes_and_redoes_exactly() {
 						value: 30_600_000,
 					},
 				],
+				rates: Vec::new(),
 				today: TODAY.to_owned(),
 			},
 		),
@@ -1136,6 +1139,7 @@ fn a_same_day_sale_a_new_opening_value_and_a_zero_close() {
 			account_id: car.clone(),
 			transfer_to_account_id: None,
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	assert!(

@@ -12,6 +12,10 @@ public enum ImportWords {
 	public static let addAsNew = "Add as new"
 	public static let leaveOut = "Leave out"
 
+	public static func useAmount(_ amount: String) -> String {
+		"Use \(amount)"
+	}
+
 	public static func intoAccount(file: String, account: String) -> String {
 		"\(file) into \(account)"
 	}
@@ -40,15 +44,18 @@ public enum ImportWords {
 			: "\(count) rows match entries you made and are left out."
 	}
 
-	public static func summary(adding: Int, linking: Int, matchedLeftOut: Int = 0) -> String {
+	public static func summary(adding: Int, linking: Int, interest: Int = 0, matchedLeftOut: Int = 0) -> String {
 		var actions: [String] = []
 		if adding > 0 { actions.append(adding == 1 ? "adds 1 transaction" : "adds \(adding) transactions") }
 		if linking > 0 { actions.append(linking == 1 ? "links 1 to a transaction you entered" : "links \(linking) to transactions you entered") }
-		guard let first = actions.first else {
+		if interest > 0 {
+			actions.append(interest == 1 ? "replaces 1 interest estimate with your bank's figure" : "replaces \(interest) interest estimates with your bank's figures")
+		}
+		guard let last = actions.last else {
 			return matchedLeftOut > 0 ? Self.matchedLeftOut(matchedLeftOut) : "Nothing is selected."
 		}
-		var sentence = first.prefix(1).uppercased() + first.dropFirst()
-		if actions.count > 1 { sentence += " and \(actions[1])" }
+		let joined = actions.count > 1 ? "\(actions.dropLast().joined(separator: ", ")) and \(last)" : last
+		var sentence = joined.prefix(1).uppercased() + joined.dropFirst()
 		if matchedLeftOut > 0 {
 			sentence += matchedLeftOut == 1 ? ", leaving out 1 that matches an entry you made" : ", leaving out \(matchedLeftOut) that match entries you made"
 		}

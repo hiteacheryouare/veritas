@@ -1,12 +1,12 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	BudgetData, CategoryId, CivilDate, CoreError, Money, TransactionId, TransactionKind,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, TransactionId, TransactionKind,
 	is_js_whitespace,
 };
 
 use crate::net_profit::labels;
-use crate::{CategoryLabels, Classification, ClassifiedRow, Period};
+use crate::{CategoryLabels, Classification, ClassifiedRow, Decision, Line, Period};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Bucket {
@@ -116,7 +116,17 @@ pub struct BucketTotal {
 	pub bucket: Bucket,
 	/// May be negative when refunds exceed the year's amounts. Never clamped.
 	pub total: Money,
+	/// The part of `total` that is still our own estimate of interest
+	/// (INT-10.7).
+	pub estimated: Money,
 	pub rows: Vec<TransactionId>,
+}
+
+/// Interest an account off budget earned, which is in no bucket (INT-10.7).
+#[derive(Clone, Debug, PartialEq)]
+pub struct OffBudgetInterest {
+	pub account: AccountId,
+	pub line: Line,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +136,14 @@ pub struct TaxSummary {
 	pub buckets: Vec<BucketTotal>,
 	/// Counted and conflicting rows, by bucket id, then date, then id.
 	pub detail: Vec<TaxRow>,
+	/// By account.
+	pub off_budget_interest: Vec<OffBudgetInterest>,
+	/// The part of that which is still our own estimate, kept apart from the
+	/// buckets' (INT-10.7).
+	pub off_budget_estimated: Money,
+	/// A payment covered interest that had been added to its loan, so the
+	/// interest paid is more than our books show as interest (INT-10.7).
+	pub paid_added_interest: bool,
 }
 
 impl TaxSummary {
@@ -231,6 +249,29 @@ fn eligible(row: &ClassifiedRow) -> bool {
 		)
 }
 
+fn off_budget_interest(
+	classification: &Classification,
+	period: Period,
+) -> Result<Vec<OffBudgetInterest>, CoreError> {
+	let mut accounts: BTreeMap<&AccountId, Line> = BTreeMap::new();
+	for row in classification
+		.within(period)
+		.iter()
+		.filter(|row| row.decision == Decision::OffBudgetInterest)
+	{
+		let line = accounts.entry(&row.account).or_default();
+		line.total = line.total.checked_add(row.amount)?;
+		line.rows.push(row.id.clone());
+	}
+	Ok(accounts
+		.into_iter()
+		.map(|(account, line)| OffBudgetInterest {
+			account: account.clone(),
+			line,
+		})
+		.collect())
+}
+
 /// The US tax summary for one calendar year. It totals what the user tagged
 /// and says nothing about what is deductible or taxable.
 pub fn tax_summary(
@@ -271,27 +312,56 @@ pub fn tax_summary(
 			.then_with(|| a.row.cmp(&b.row))
 	});
 
+	let estimates = budget.estimated_interest();
 	let mut buckets: Vec<BucketTotal> = Vec::new();
 	for row in &detail {
 		let (Some(bucket), Some(counted)) = (row.bucket, row.counted) else {
 			continue;
 		};
+		let estimated = if estimates.contains(&row.row) {
+			counted
+		} else {
+			Money::ZERO
+		};
 		match buckets.iter_mut().find(|total| total.bucket == bucket) {
 			Some(total) => {
 				total.total = total.total.checked_add(counted)?;
+				total.estimated = total.estimated.checked_add(estimated)?;
 				total.rows.push(row.row.clone());
 			}
 			None => buckets.push(BucketTotal {
 				bucket,
 				total: counted,
+				estimated,
 				rows: vec![row.row.clone()],
 			}),
+		}
+	}
+	let off_budget_interest = off_budget_interest(classification, period)?;
+	let mut off_budget_estimated = Money::ZERO;
+	for row in off_budget_interest
+		.iter()
+		.flat_map(|found| &found.line.rows)
+	{
+		if let Some(row) = budget
+			.transactions
+			.get(row)
+			.filter(|_| estimates.contains(row))
+		{
+			off_budget_estimated = off_budget_estimated.checked_add(row.amount)?;
 		}
 	}
 	Ok(TaxSummary {
 		year,
 		buckets,
 		detail,
+		off_budget_interest,
+		off_budget_estimated,
+		paid_added_interest: veritas_rules::paid_added_interest(
+			budget,
+			period.first(),
+			period.last(),
+		),
 	})
 }
 

@@ -32,6 +32,26 @@ struct FailedReadTests {
 		)
 	}
 
+	// MARK: Waiting interest
+
+	@Test func aListOfWaitingInterestThatWontReadIsSaidUntilItReads() async {
+		let workspace = await workspace()
+		await workspace.refresh()
+		#expect(workspace.interest?.waiting == 2 && !workspace.interestFailed)
+
+		session.faults["interest"] = .Cancelled
+		await workspace.refresh()
+		#expect(workspace.interest?.waiting == 2 && !workspace.interestFailed, "cut short isn't failed")
+
+		session.faults["interest"] = .Storage(message: "disk")
+		await workspace.refresh()
+		#expect(workspace.interest == nil && workspace.interestFailed)
+
+		session.faults = [:]
+		await workspace.refresh()
+		#expect(workspace.interest?.waiting == 2 && !workspace.interestFailed)
+	}
+
 	// MARK: Moving money
 
 	@Test(arguments: faults, ["preview", "target"]) func aMoveIsntSavedUntilTheCoreSaysWhetherItAsks(_ fault: FfiError, _ read: String) async {

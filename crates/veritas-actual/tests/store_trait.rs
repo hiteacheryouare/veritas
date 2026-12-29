@@ -18,6 +18,10 @@ use veritas_domain::{
 	ScenarioRow,
 };
 
+#[path = "../../veritas-domain/tests/support/interest_rows.rs"]
+mod interest_rows;
+use interest_rows::interest_rows;
+
 fn perform(store: &mut Store, data: &mut BudgetData, rows: Vec<Row>) -> Result<(), CoreError> {
 	let mut tx = store.begin()?;
 	let mut changes: Vec<Change> = Vec::new();
@@ -290,11 +294,19 @@ fn variant(change: &Change) -> &'static str {
 		Change::Pin(_) => "Pin",
 		Change::BillOccurrence(_) => "BillOccurrence",
 		Change::BillPayment(_) => "BillPayment",
+		Change::AccountInterest(_) => "AccountInterest",
+		Change::AccountRate(_) => "AccountRate",
+		Change::InterestSpan(_) => "InterestSpan",
+		Change::InterestPeriod(_) => "InterestPeriod",
 		Change::Format(_) => "Format",
 	}
 }
 
-const EVERY_VARIANT: [&str; 45] = [
+const EVERY_VARIANT: [&str; 49] = [
+	"AccountInterest",
+	"AccountRate",
+	"InterestSpan",
+	"InterestPeriod",
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -538,6 +550,7 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			line: transaction.id.clone(),
 			part: veritas_domain::LoanPart::Interest,
 			loan: Some(veritas_domain::AccountId::new("part-loan")),
+			computed: None,
 			tombstone: false,
 		}),
 		Row::Tag(Tag {
@@ -823,6 +836,15 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			symbol_space: Some("true".to_owned()),
 		}),
 	];
+	let created: Vec<Row> = created
+		.into_iter()
+		.chain(interest_rows(
+			&AccountId::new("v-savings"),
+			&account.id,
+			&category.id,
+			&transaction.id,
+		))
+		.collect();
 	let mut seen = std::collections::BTreeSet::new();
 	let mut run = |data: &mut BudgetData, rows: Vec<Row>| {
 		let mut tx = store.begin().unwrap();
@@ -1093,6 +1115,24 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				}),
 				..row
 			}),
+			Row::AccountInterest(mut row) => {
+				let settings = row.value.as_mut().unwrap();
+				settings.interest_day = 7;
+				settings.active = !settings.active;
+				Row::AccountInterest(row)
+			}
+			Row::AccountRate(mut row) => {
+				row.value.as_mut().unwrap().rate_e8 = 0;
+				Row::AccountRate(row)
+			}
+			Row::InterestSpan(mut row) => {
+				row.value.as_mut().unwrap().until = None;
+				Row::InterestSpan(row)
+			}
+			Row::InterestPeriod(mut row) => {
+				row.value.as_mut().unwrap().computed = Some(Money::from_minor(-9));
+				Row::InterestPeriod(row)
+			}
 			Row::BillPayment(row) => Row::BillPayment(veritas_domain::BillPaymentRow {
 				value: row.value.map(|value| veritas_domain::BillPayment {
 					date: CivilDate::new(2026, 2, 5).unwrap(),

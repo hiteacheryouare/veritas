@@ -48,6 +48,11 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		if let fault = faults[name] { throw fault }
 	}
 
+	func interestOverview(today: String) async throws -> InterestOverview {
+		try read("interest")
+		return InterestOverview(accounts: [], waiting: 2, canAdd: InterestAdded(entries: 0, months: 0, month: nil))
+	}
+
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
@@ -118,7 +123,7 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
 		try read("loanPreview")
 		let principal = payment.total - payment.interest - payment.escrow - payment.fees
-		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, rateBps: 980, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : nil, principalFunding: 0, principalFundingAsked: 0, asks: nil)
+		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, due: nil, rateE8: 9_800_000, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : nil, principalFunding: 0, principalFundingAsked: 0, asks: nil)
 	}
 	@Guarded var billLoan: BillLoan?
 	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? {
@@ -140,7 +145,7 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		return BillPaymentPreview(pays: [BillPaidDate(date: "2026-12-24", amount: payment.amount)], short: nil, lines: [], restLine: nil, funding: [], asks: [], problem: nil)
 	}
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws { payments.append(payment) }
-	@Guarded var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
+	@Guarded var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateE8: 9_800_000, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
 	@Guarded var created: [(NewAccount, LoanTerms?)] = []
 	func loanTerms(_ accountID: String) async throws -> LoanTerms? { loans[accountID] }
 	func setLoanTerms(_ accountID: String, _ terms: LoanTerms) async throws { loans[accountID] = terms }
@@ -392,9 +397,9 @@ struct TransferTests {
 		terms.paymentDay = 3
 		terms.lender = "  Harbor Bank "
 		let typed = await terms.terms()
-		#expect(typed == LoanTerms(rateBps: 625, payment: nil, paymentDay: 3, lender: "Harbor Bank"))
+		#expect(typed == LoanTerms(rateE8: 6_250_000, payment: nil, paymentDay: 3, lender: "Harbor Bank"))
 		#expect(await accounts.create(name: "Mortgage", kind: .mortgage, startingBalance: 31_000_000, loan: typed))
-		#expect(session.created.first?.1?.rateBps == 625)
+		#expect(session.created.first?.1?.rateE8 == 6_250_000)
 
 		let existing = accounts.loanTermsEditor(accounts.loans["carloan"])
 		#expect(existing.rateText == "9.80")

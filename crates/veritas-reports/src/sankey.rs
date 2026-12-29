@@ -7,6 +7,9 @@ pub enum NodeKind {
 	IncomeCategory(CategoryId),
 	RefundsAndWithdrawals,
 	UnreviewedTransfersIn,
+	/// Interest added to loans, which no cash paid (INT-10.8). It has an equal
+	/// `InterestAdded` across from it.
+	AddedToLoans,
 	Shortfall,
 	Income,
 	/// `None` gathers uncategorized spending, which belongs to no group.
@@ -14,6 +17,7 @@ pub enum NodeKind {
 	Category(Option<CategoryId>),
 	Savings,
 	DebtPaydown,
+	InterestAdded,
 	IncomeReversals,
 	UnreviewedTransfers,
 	Unallocated,
@@ -116,6 +120,10 @@ pub fn sankey(
 			rows: report.unreviewed.rows.clone(),
 		});
 	}
+	let added = &report.added_interest;
+	if added.total.minor() > 0 {
+		sources.push(plain(NodeKind::AddedToLoans, added.total, &added.rows));
+	}
 
 	let mut outflows: Vec<(Node, Vec<Node>)> = Vec::new();
 	for (group, lines) in groups {
@@ -140,6 +148,12 @@ pub fn sankey(
 			rows,
 		};
 		outflows.push((group_node, children));
+	}
+	if added.total.minor() > 0 {
+		outflows.push((
+			plain(NodeKind::InterestAdded, added.total, &added.rows),
+			Vec::new(),
+		));
 	}
 	for (kind, section) in [
 		(NodeKind::Savings, &report.savings),
@@ -181,6 +195,7 @@ pub fn sankey(
 	let mut graph = Graph::default();
 	let mut middle_rows: Vec<TransactionId> = sources
 		.iter()
+		.filter(|node| node.kind != NodeKind::AddedToLoans)
 		.flat_map(|node| node.rows.iter().cloned())
 		.collect();
 	sort_rows(classification, &mut middle_rows);

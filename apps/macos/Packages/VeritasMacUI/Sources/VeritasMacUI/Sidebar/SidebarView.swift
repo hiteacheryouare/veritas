@@ -88,12 +88,20 @@ struct SidebarView: View {
 		)
 	}
 
+	private func waiting(on screen: Screen) -> Int {
+		switch screen {
+		case .magicMoney: model.pendingProposalChanges
+		case .accounts: Int(model.interest?.waiting ?? 0)
+		default: 0
+		}
+	}
+
 	var body: some View {
 		List(selection: selection) {
 			ForEach(lines) { line in
 				switch line {
 				case .section(let screen):
-					SectionRow(screen: screen, current: listCurrent, badge: screen == .magicMoney ? model.pendingProposalChanges : 0, layout: layout, arrange: arrange)
+					SectionRow(screen: screen, current: listCurrent, badge: waiting(on: screen), layout: layout, arrange: arrange)
 				case .combined(let register):
 					CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
 						.tag(SidebarRow.destination(.combined(register)))

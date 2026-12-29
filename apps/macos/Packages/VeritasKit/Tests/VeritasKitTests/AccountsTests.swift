@@ -76,7 +76,7 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 				OffBudgetFlipChange(transfer: true, outcome: .unreviewedTransfers, rows: 3, amount: 115_650),
 				OffBudgetFlipChange(transfer: false, outcome: .adjustments, rows: 1, amount: 9_000)
 			],
-			envelopeEntries: entries, envelopeAmount: 9_000, month: Month(year: 2026, month: 10),
+			envelopeEntries: entries, envelopeAmount: 9_000, interest: nil, month: Month(year: 2026, month: 10),
 			effects: [
 				OffBudgetFlipEffect(report: .expenses, before: 0, after: 0),
 				OffBudgetFlipEffect(report: .unreviewedTransfers, before: 0, after: 38_550)
@@ -459,12 +459,13 @@ struct OffBudgetFlipTests {
 		let accounts = await model()
 		await accounts.requestFlip("visa")
 		session.flipGate.close()
-		async let first: Void = accounts.confirmFlip()
-		async let second: Void = accounts.confirmFlip()
-		await eventually { session.flipsAsked.count == 3 }
-		#expect(session.flipsAsked.count == 3, "both confirms wait for the core at once")
+		let first = Task { await accounts.confirmFlip() }
+		await eventually { session.flipsAsked.count == 2 }
+		#expect(session.flipsAsked.count == 2, "the first confirm is waiting for the core")
+		await accounts.confirmFlip()
+		#expect(session.flipsAsked.count == 2 && session.commands.isEmpty, "the second is refused while it waits")
 		session.flipGate.open()
-		_ = await (first, second)
+		await first.value
 		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
 	}
 
@@ -525,7 +526,7 @@ struct OffBudgetFlipTests {
 		func preview(rows: UInt32, changes: [OffBudgetFlipChange], entries: UInt32, amount: Int64, toOff: Bool, effects: [(FlipReport, Int64, Int64)]) -> OffBudgetFlipConfirm {
 			OffBudgetFlipConfirm(OffBudgetFlipPreview(
 				accountId: "chk", accountName: "Checking", toOffBudget: toOff, needsConfirm: true, rowsChanged: rows, changes: changes,
-				envelopeEntries: entries, envelopeAmount: amount, month: Month(year: 2026, month: 10),
+				envelopeEntries: entries, envelopeAmount: amount, interest: nil, month: Month(year: 2026, month: 10),
 				effects: effects.map { OffBudgetFlipEffect(report: $0.0, before: $0.1, after: $0.2) }
 			), format: MoneyFormat())
 		}

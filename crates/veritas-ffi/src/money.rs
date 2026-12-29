@@ -127,12 +127,12 @@ pub struct TransferPreview {
 	pub to_loan: bool,
 }
 
-/// A loan's terms (R-DEBT-1). `rateBps` is the annual rate in basis points
-/// (980 is 9.80%), `payment` cents, `paymentDay` 1 to 31, `lender` the
+/// A loan's terms (R-DEBT-1). `rateE8` is today's yearly rate times
+/// 100,000,000 (v87; 9800000 is 9.80%), `payment` cents, `paymentDay` 1 to 31, `lender` the
 /// lender payee's name.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LoanTerms {
-	pub rate_bps: Option<i64>,
+	pub rate_e8: Option<i64>,
 	pub payment: Option<i64>,
 	pub payment_day: Option<u8>,
 	pub lender: Option<String>,
@@ -141,7 +141,7 @@ pub struct LoanTerms {
 impl From<&LoanTerms> for veritas_domain::LoanTerms {
 	fn from(terms: &LoanTerms) -> Self {
 		veritas_domain::LoanTerms {
-			rate_bps: terms.rate_bps,
+			rate_e8: terms.rate_e8,
 			payment: terms.payment.map(Money::from_minor),
 			payment_day: terms.payment_day,
 			lender: terms.lender.clone(),
@@ -152,7 +152,7 @@ impl From<&LoanTerms> for veritas_domain::LoanTerms {
 impl From<veritas_domain::LoanTerms> for LoanTerms {
 	fn from(terms: veritas_domain::LoanTerms) -> Self {
 		LoanTerms {
-			rate_bps: terms.rate_bps,
+			rate_e8: terms.rate_e8,
 			payment: terms.payment.map(Money::minor),
 			payment_day: terms.payment_day,
 			lender: terms.lender,
@@ -175,9 +175,12 @@ pub struct LoanPaymentPreview {
 	pub principal: i64,
 	/// Owed the day before the payment (DEBT-1).
 	pub outstanding: i64,
-	/// "About $X of this is probably interest" (DEBT-4), when the rate is set.
+	/// "About $X of this is probably interest" (DEBT-4), when the rate is set
+	/// and `due` is `nil`.
 	pub estimate: Option<i64>,
-	pub rate_bps: Option<i64>,
+	/// v87.
+	pub due: Option<LoanPaymentDue>,
+	pub rate_e8: Option<i64>,
 	pub problem: Option<LoanPaymentProblem>,
 	/// v12. What `fundPrincipal` would budget for this principal in the
 	/// payment's month: the principal exactly (CLS-12.18 rule 5), clamped to
@@ -192,6 +195,77 @@ pub struct LoanPaymentPreview {
 	/// v86. More than one of the loan's own transactions could be this
 	/// payment, whether or not the draft says which.
 	pub asks: Option<LoanSideQuestion>,
+}
+
+/// v87. What a loan whose interest is kept track of should have in this
+/// payment.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LoanPaymentDue {
+	/// Fill the interest field with it, with "about" before it. `nil` leaves
+	/// it blank.
+	pub interest: Option<i64>,
+	pub blank: Option<LoanInterestBlank>,
+	/// The draft's interest was already counted when it was added.
+	pub counted_twice: Option<LoanInterestTwice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum LoanInterestBlank {
+	/// Its interest is added to its balance, so this would count it twice.
+	Added,
+	/// A payment on `date` already has interest, which may be for these days.
+	LaterPayment { date: String },
+}
+
+/// `amount` of the payment's interest was already added, through `through`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LoanInterestTwice {
+	pub amount: i64,
+	pub through: String,
+	/// v88. The most of the payment's interest that is new, 0 when none is.
+	pub new_interest: i64,
+	/// v88. The later payments that already have interest for these days, oldest
+	/// first.
+	#[uniffi(default = [])]
+	pub later_payments: Vec<LaterInterest>,
+}
+
+/// v88. The interest on a payment recorded for a later date.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LaterInterest {
+	pub date: String,
+	pub interest: i64,
+}
+
+impl From<veritas_rules::CountedTwice> for LoanInterestTwice {
+	fn from(twice: veritas_rules::CountedTwice) -> Self {
+		LoanInterestTwice {
+			amount: twice.amount.minor(),
+			through: twice.through.to_string(),
+			new_interest: twice.new.minor(),
+			later_payments: twice
+				.later
+				.iter()
+				.map(|paid| LaterInterest {
+					date: paid.on.to_string(),
+					interest: paid.interest.minor(),
+				})
+				.collect(),
+		}
+	}
+}
+
+fn payment_due(due: loans::InterestDue) -> LoanPaymentDue {
+	LoanPaymentDue {
+		interest: due.interest.map(Money::minor),
+		blank: due.why_blank.map(|why| match why {
+			veritas_rules::NoPrefill::Added => LoanInterestBlank::Added,
+			veritas_rules::NoPrefill::LaterPayment(date) => LoanInterestBlank::LaterPayment {
+				date: date.to_string(),
+			},
+		}),
+		counted_twice: due.counted_twice.map(Into::into),
+	}
 }
 
 /// DEBT-3's pre-fill. Every field may be empty; fees are never pre-filled.
@@ -414,8 +488,9 @@ pub(crate) fn set_loan_terms(
 	data: &BudgetData,
 	account_id: &str,
 	terms: &LoanTerms,
+	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	loans::set_loan_terms(data, &AccountId::new(account_id), &terms.into())
+	loans::set_loan_terms(data, &AccountId::new(account_id), &terms.into(), today)
 }
 
 pub(crate) fn record_loan_payment(
@@ -590,7 +665,8 @@ impl Session {
 				principal: preview.principal.minor(),
 				outstanding: preview.outstanding.minor(),
 				estimate: preview.estimate.map(Money::minor),
-				rate_bps: preview.rate_bps,
+				due: preview.due.map(payment_due),
+				rate_e8: preview.rate_e8,
 				principal_funding: preview.principal_funding.minor(),
 				principal_funding_asked: preview.principal_funding_asked.minor(),
 				asks: asks.into_iter().next(),

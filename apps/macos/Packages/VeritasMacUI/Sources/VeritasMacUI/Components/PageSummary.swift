@@ -9,6 +9,8 @@ struct SummaryFigure: Identifiable {
 		case figure(String, qualifier: String? = nil, lines: [String] = [])
 		/// Why there is no figure, in the core's words.
 		case none(String)
+		/// What to do to get a figure. It runs `action`.
+		case link(String)
 	}
 
 	let id: String
@@ -20,6 +22,8 @@ struct SummaryFigure: Identifiable {
 	var spoken: String?
 	var help: (term: String, text: String)?
 	var action: (() -> Void)?
+	/// Opens under the figure that `action` belongs to.
+	var popover: (isPresented: Binding<Bool>, content: () -> AnyView)?
 	/// A second caption line that opens the page it's about.
 	var noteLink: (text: String, open: () -> Void)?
 }
@@ -68,10 +72,12 @@ struct PageSummary<Details: View>: View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			ViewThatFits(in: .horizontal) {
 				HStack(alignment: .top, spacing: Spacing.s5) {
-					HStack(alignment: .lastTextBaseline, spacing: Spacing.s5) {
+					HStack(alignment: .summaryFigure, spacing: 0) {
 						SummaryFigureView(figure: figure, size: .display)
-						Spacer(minLength: 0)
-						ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+						Spacer(minLength: supporting.isEmpty ? 0 : Spacing.s5)
+						HStack(alignment: .summaryFigure, spacing: Spacing.s5) {
+							ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+						}
 					}
 					trailing
 				}
@@ -153,6 +159,15 @@ extension PageSummary where Details == EmptyView {
 	}
 }
 
+private extension VerticalAlignment {
+	enum SummaryFigureLine: AlignmentID {
+		static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.firstTextBaseline] }
+	}
+
+	/// The figure's own baseline, whatever stands under it.
+	static let summaryFigure = VerticalAlignment(SummaryFigureLine.self)
+}
+
 private struct SummaryFigureView: View {
 	let figure: SummaryFigure
 	let size: TextSize
@@ -171,7 +186,28 @@ private struct SummaryFigureView: View {
 						.padding(.vertical, -Spacing.s1)
 				}
 			}
-			if let action = figure.action {
+			if case .link(let title) = figure.value, let action = figure.action {
+				HStack(alignment: .firstTextBaseline, spacing: 0) {
+					Text(" ")
+						.font(.figures(size, weight: .semibold))
+						.frame(width: 0)
+						.accessibilityHidden(true)
+					Button(title, action: action)
+						.buttonStyle(.accentLink)
+						.font(.text(.body, weight: .medium))
+						.fixedSize()
+						.accessibilityLabel("\(figure.label), \(title)")
+						.accessibilityIdentifier(figure.id)
+						.modifier(FigurePopover(popover: figure.popover))
+				}
+				.alignmentGuide(.summaryFigure) { $0[.firstTextBaseline] }
+				if let note = figure.note {
+					Text(note)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+				}
+			} else if let action = figure.action {
 				Button(action: action) { value }
 					.buttonStyle(.plain)
 					.background {
@@ -182,6 +218,7 @@ private struct SummaryFigureView: View {
 					.onHover { isHovering = $0 }
 					.motion(.instant, value: isHovering)
 					.onKeyPress(.return) { action(); return .handled }
+					.modifier(FigurePopover(popover: figure.popover))
 			} else {
 				value
 			}
@@ -201,26 +238,29 @@ private struct SummaryFigureView: View {
 
 	private var value: some View {
 		VStack(alignment: .leading, spacing: Spacing.s0) {
-			switch figure.value {
-			case .loading:
-				Text(" ").font(.figures(size, weight: .semibold))
-			case .figure(let text, let qualifier, let lines):
-				ViewThatFits(in: .horizontal) {
-					drawn(text, qualifier)
-					if !lines.isEmpty {
-						VStack(alignment: .leading, spacing: 0) {
-							ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-								drawn(line, index == 0 ? qualifier : nil)
+			Group {
+				switch figure.value {
+				case .loading:
+					Text(" ").font(.figures(size, weight: .semibold))
+				case .figure(let text, let qualifier, let lines):
+					ViewThatFits(in: .horizontal) {
+						drawn(text, qualifier)
+						if !lines.isEmpty {
+							VStack(alignment: .leading, spacing: 0) {
+								ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+									drawn(line, index == 0 ? qualifier : nil)
+								}
 							}
 						}
 					}
+					.rowFigureChange(text)
+				case .none(let reason), .link(let reason):
+					Text(reason)
+						.font(.text(.heading, weight: .semibold))
+						.fixedSize(horizontal: false, vertical: true)
 				}
-				.rowFigureChange(text)
-			case .none(let reason):
-				Text(reason)
-					.font(.text(.heading, weight: .semibold))
-					.fixedSize(horizontal: false, vertical: true)
 			}
+			.alignmentGuide(.summaryFigure) { $0[.firstTextBaseline] }
 			if let note = figure.note {
 				Text(note)
 					.font(.text(.caption))
@@ -233,6 +273,7 @@ private struct SummaryFigureView: View {
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(figure.label)
 		.accessibilityValue(spoken)
+		.accessibilityAddTraits(figure.action == nil ? .isStaticText : [])
 		.accessibilityIdentifier(figure.id)
 	}
 
@@ -252,9 +293,21 @@ private struct SummaryFigureView: View {
 		let value = switch figure.value {
 		case .loading: ""
 		case .figure(let text, let qualifier, _): figure.spoken ?? [qualifier, text].compactMap(\.self).joined(separator: " ")
-		case .none(let reason): reason
+		case .none(let reason), .link(let reason): reason
 		}
 		return [value, figure.note].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+	}
+}
+
+private struct FigurePopover: ViewModifier {
+	let popover: (isPresented: Binding<Bool>, content: () -> AnyView)?
+
+	func body(content: Content) -> some View {
+		if let popover {
+			content.veritasPopover(isPresented: popover.isPresented, arrowEdge: .bottom) { popover.content() }
+		} else {
+			content
+		}
 	}
 }
 

@@ -20,7 +20,8 @@ use std::thread::Thread;
 
 use veritas_ffi::{
 	AccountValue, CancelToken, CategoryKind, Change, Command, EntityKind, FfiError,
-	LoanPaymentDraft, Month, NewAccount, NewAccountKind, Session, TransactionDraft, ValueCadence,
+	LoanPaymentDraft, Month, NewAccount, NewAccountKind, Session, SplitLineDraft, TransactionDraft,
+	ValueCadence,
 };
 
 const TODAY: &str = "2098-06-30";
@@ -96,6 +97,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind) -> String {
 				kind,
 				starting_balance: 0,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -381,6 +383,7 @@ fn a_valued_account_keeps_off_budget_and_an_asset_label_vt26_vt36() {
 			Command::SetAccountOffBudget {
 				account_id: brokerage.clone(),
 				off_budget: false,
+				interest_category_id: None,
 			}
 		),
 		"This account has a value history, so it can't move on budget until you delete its values."
@@ -423,6 +426,7 @@ fn closing_a_valued_account_asks_for_its_value_vt33() {
 				account_id: brokerage.clone(),
 				transfer_to_account_id: None,
 				category_id: None,
+				final_interest: None,
 			}
 		),
 		"Enter what it was worth on the closing date, or 0 if it's gone."
@@ -532,6 +536,7 @@ fn an_overdue_value_is_badged_and_updated_from_one_sheet_vt14_vt30() {
 				account_id: brokerage.clone(),
 				value: 1_010_000,
 			}],
+			rates: Vec::new(),
 			today: TODAY.to_owned(),
 		},
 	);
@@ -1158,6 +1163,80 @@ fn a_sale_and_a_value_on_the_same_day_vt24() {
 	assert_eq!(changes(&session, &second)[1].2, 3_000, "V-7: A = +3,000");
 }
 
+/// VAL-8.4 for a sale split between a valued account and something else.
+#[test]
+fn a_split_sale_asks_once_for_each_valued_account() {
+	let Master {
+		_scratch,
+		session,
+		checking,
+		..
+	} = master("split-sale");
+	let to_checking = transfer_payee(&session, &checking);
+	let valued = |name: &str| {
+		let account = new_account(&session, name, NewAccountKind::Vehicle);
+		let paid = Some(to_checking.clone());
+		add(&session, &account, "2097-01-20", 50_000, paid);
+		set_value(&session, &account, "2097-12-31", 42_000);
+		account
+	};
+	let sale = "7c1f7a52-1f0e-4b55-9a44-0c5a2f6d1e90".to_owned();
+	let (car, boat) = (valued("Car"), valued("Boat"));
+	let line = |account: Option<&str>, amount: i64| SplitLineDraft {
+		id: None,
+		amount,
+		payee_id: account.map(|account| transfer_payee(&session, account)),
+		payee_name: None,
+		category_id: None,
+		notes: None,
+	};
+	let deposit = |splits: Vec<SplitLineDraft>| TransactionDraft {
+		id: Some(sale.clone()),
+		account_id: checking.clone(),
+		date: "2098-02-10".to_owned(),
+		amount: splits.iter().map(|line| line.amount).sum(),
+		payee_id: None,
+		payee_name: None,
+		category_id: None,
+		notes: None,
+		cleared: true,
+		splits,
+	};
+	let asked = |sale: &str| {
+		let prompts = session.value_below_zero(sale.to_owned()).unwrap();
+		let prompts = prompts
+			.into_iter()
+			.map(|below| (below.account_id, below.date));
+		prompts.collect::<Vec<_>>()
+	};
+	let on = |account: &str| (account.to_owned(), "2098-02-10".to_owned());
+
+	let transaction = deposit(vec![line(Some(&car), 40_000), line(None, 1_500)]);
+	perform(&session, Command::AddTransaction { transaction });
+	assert_eq!(asked(&sale), [], "2,000 is left");
+
+	let edit = |splits| {
+		perform(
+			&session,
+			Command::EditTransaction {
+				transaction_id: sale.clone(),
+				transaction: deposit(splits),
+			},
+		);
+	};
+	edit(vec![line(Some(&car), 45_000), line(None, 1_500)]);
+	assert_eq!(asked(&sale), [on(&car)]);
+	edit(vec![
+		line(Some(&car), 21_500),
+		line(Some(&car), 21_500),
+		line(Some(&boat), 43_000),
+		line(None, 1_500),
+	]);
+	assert_eq!(asked(&sale), [on(&car), on(&boat)], "two lines ask once");
+	edit(vec![line(Some(&boat), 43_000), line(None, 1_500)]);
+	assert_eq!(asked(&sale), [on(&boat)]);
+}
+
 /// VAL-5.4: "Changes in asset value" drills to its rows by account, each
 /// derived row reading "Value update".
 #[test]
@@ -1215,6 +1294,7 @@ fn kind_unset(session: &Session, index: usize) -> String {
 		Command::SetAccountOffBudget {
 			account_id: account.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	account

@@ -170,7 +170,14 @@ fn world() -> BudgetData {
 }
 
 fn preview(data: &BudgetData, id: &str) -> OffBudgetFlip {
-	off_budget_flip_preview(data, &classify(data), &AccountId::new(id), date(TODAY)).unwrap()
+	off_budget_flip_preview(
+		data,
+		&classify(data),
+		&AccountId::new(id),
+		date(TODAY),
+		None,
+	)
+	.unwrap()
 }
 
 fn change(transfer: bool, outcome: FlipOutcome, rows: u32, amount: i64) -> FlipChange {
@@ -234,7 +241,7 @@ fn the_preview_agrees_with_classifying_after_the_write() {
 	let flip = preview(&data, "chk");
 	let flipped = applied(
 		&data,
-		&set_off_budget(&data, &AccountId::new("chk"), true).unwrap(),
+		&set_off_budget(&data, &AccountId::new("chk"), true, None, date(TODAY)).unwrap(),
 	);
 
 	let before = classify(&data);
@@ -255,7 +262,7 @@ fn moving_it_back_on_budget_reads_as_the_same_rows_the_other_way() {
 	let data = world();
 	let flipped = applied(
 		&data,
-		&set_off_budget(&data, &AccountId::new("chk"), true).unwrap(),
+		&set_off_budget(&data, &AccountId::new("chk"), true, None, date(TODAY)).unwrap(),
 	);
 	let back = preview(&flipped, "chk");
 
@@ -344,6 +351,7 @@ fn a_deleted_or_unknown_account_is_refused_before_anything_is_computed() {
 		&classify(&data),
 		&AccountId::new("missing"),
 		date(TODAY),
+		None,
 	);
 	assert!(result.is_err());
 }
@@ -399,6 +407,7 @@ fn a6_with_today_in_september_reads_august() {
 		&classify(&data),
 		&AccountId::new("sl"),
 		date("2026-09-15"),
+		None,
 	)
 	.unwrap();
 

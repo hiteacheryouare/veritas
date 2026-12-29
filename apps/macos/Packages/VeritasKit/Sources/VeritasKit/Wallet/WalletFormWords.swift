@@ -282,6 +282,14 @@ public enum WalletFormWords {
 		guard let onCard else { return saving(["records \(amount) from \(account) \(filed(envelopes)), and none of it goes on \(card)"], moved, month: month) }
 		return saving(["moves \(amount) from \(account), puts \(onCard) of it on \(card) and records the other \(rest) \(filed(envelopes))"], moved, month: month)
 	}
+	/// A rule split the payment between the card, other accounts and envelopes. `onCard` is nil when none reaches the card.
+	public static func sharedLoadSummary(
+		_ amount: String, from account: String, card: String, onCard: String?, others: [(amount: String, account: String)], rest: String?, envelopes: [String?], moved: [Move], month: String?
+	) -> String {
+		let parts = [onCard.map { "\($0) on \(card)" }] + others.map { "\($0.amount) to \($0.account)" } + [rest.map { "\($0) \(filed(envelopes))" }]
+		let none = onCard == nil ? ", and none of it goes on \(card)" : ""
+		return saving(["moves \(amount) from \(account): \(joined(parts.compactMap(\.self)))\(none)"], moved, month: month)
+	}
 	public static func toBudgetBelowZero(_ amount: String, month: String?) -> String {
 		guard let month else { return "That leaves To Budget at \(amount)." }
 		return "That leaves To Budget at \(amount) in \(month)."

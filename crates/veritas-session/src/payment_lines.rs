@@ -4,7 +4,8 @@
 use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, LoanPart, Money, ScheduleId};
 use veritas_rules::{BillLine, LinkedRows, PaidLine};
 
-use crate::loans::payment_defaults;
+use crate::bills::InterestTwice;
+use crate::loans::defaults_with;
 use crate::transactions::transfer_account;
 
 /// A payment's lines with the ones at 0 filled in, so each has a field.
@@ -42,6 +43,7 @@ fn empty(own: &BillLine) -> PaidLine {
 		notes: own.notes.clone(),
 		loan: None,
 		part: None,
+		estimate: false,
 	}
 }
 
@@ -88,7 +90,7 @@ pub fn shown(
 		if loans.contains(&loan) {
 			continue;
 		}
-		let known = payment_defaults(data, &loan, today).unwrap_or_default();
+		let known = defaults_with(data, linked, &loan, today).unwrap_or_default();
 		let to = |part| {
 			let loan = loan.clone();
 			move |paid: &PaidLine| paid.loan.as_ref() == Some(&loan) && paid.part == part
@@ -128,6 +130,33 @@ pub fn shown(
 	Ok(out)
 }
 
+/// The lines with no more interest on each of `loans` than is new. Its
+/// principal takes the rest.
+pub fn without_counted_twice(
+	shown: &ShownLines,
+	total: Money,
+	loans: &[InterestTwice],
+) -> Result<Vec<PaidLine>, CoreError> {
+	let mut now = shown.clone();
+	for found in loans {
+		let mut over = found.interest.checked_sub(found.twice.new)?;
+		for at in (0..now.lines.len()).rev() {
+			let line = &now.lines[at];
+			if line.loan.as_ref() != Some(&found.loan) || line.part != Some(LoanPart::Interest) {
+				continue;
+			}
+			let interest = line.amount.checked_abs()?;
+			let off = interest.min(over);
+			if off > Money::ZERO {
+				over = over.checked_sub(off)?;
+				let amount = interest.checked_sub(off)?;
+				now.lines = with_change(&now, total, &LineChange::Line { at, amount })?;
+			}
+		}
+	}
+	Ok(now.lines)
+}
+
 /// Puts one typed figure in, a magnitude. A loan's principal takes what its
 /// other parts leave of its share, and the rest line what every line leaves of
 /// `total`, which is signed as the payment is.
@@ -155,6 +184,7 @@ pub fn with_change(
 	};
 	let mut give = |at: Option<usize>, more: Money| -> Result<(), CoreError> {
 		if let Some(line) = at.and_then(|at| lines.get_mut(at)) {
+			line.estimate &= more == Money::ZERO;
 			line.amount = line.amount.checked_add(more)?;
 		}
 		Ok(())

@@ -59,6 +59,7 @@ impl Backend for Store {
 		metadata: &Path,
 		to: &Path,
 		_choices: &ActualExportChoices,
+		_today: CivilDate,
 	) -> Result<ExportOutcome, CoreError> {
 		match snapshot {
 			Some(snapshot) => {

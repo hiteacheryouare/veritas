@@ -17,10 +17,11 @@ extension BillsModel {
 		toasts?.offerUndo(BillWords.posted(card.nameInSentence), in: workspace, step: step)
 	}
 
-	func payOfferingUndo(_ pay: BillPayModel, toasts: ToastCenter?) async -> Bool {
+	func payOfferingUndo(_ pay: BillPayModel, usingNewInterest: Bool = false, toasts: ToastCenter?) async -> Bool {
 		var step: Int?
 		let name = pay.card.nameInSentence
-		guard await pay.save(saved: { step = $0 }) else { return false }
+		let saved = usingNewInterest ? await pay.saveUsingNewInterest(saved: { step = $0 }) : await pay.save(saved: { step = $0 })
+		guard saved else { return false }
 		let words = pay.fundingShort.isEmpty ? BillWords.markedPaid(name, isIncome: pay.card.receives) : BillWords.markedPaid(name, short: pay.fundingShort, format: format)
 		toasts?.offerUndo(words, in: workspace, step: step)
 		return true

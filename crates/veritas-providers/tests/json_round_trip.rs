@@ -6,7 +6,7 @@ mod support;
 
 use proptest::prelude::*;
 use support::{load_fixture, with_veritas_rows};
-use veritas_domain::{Account, AccountId, BudgetData, SettingKey, TransactionId};
+use veritas_domain::{Account, AccountId, AccountRate, BudgetData, SettingKey, TransactionId};
 use veritas_providers::{
 	ExportOptions, ExportProvider, ExportScope, ImportError, ImportInput, ImportOptions,
 	ImportProvider, JsonExport, JsonImport, LossKind, PlanContent,
@@ -122,6 +122,33 @@ fn a_file_from_before_suggestions_were_exported_still_reads() {
 }
 
 /// Only while Veritas has no way to open one.
+#[test]
+fn a_file_from_before_rates_had_history_keeps_its_loan_rate() {
+	let data = load_fixture("small");
+	let loan = data.accounts.keys().next().unwrap().clone();
+	let mut file: serde_json::Value = serde_json::from_slice(&export(&data, None)).unwrap();
+	let budget = file["budget"].as_object_mut().unwrap();
+	for key in [
+		"account_interest",
+		"account_rates",
+		"interest_spans",
+		"interest_periods",
+	] {
+		budget.remove(key);
+	}
+	budget["account_meta"] = serde_json::json!([{
+		"account": loan.as_str(), "kind": null, "loan_rate_bps": 625, "loan_payment": null,
+		"loan_payment_day": null, "lender": null, "label": "mortgage",
+	}]);
+	let (back, _) = import(&serde_json::to_vec(&file).unwrap()).unwrap();
+	let first = AccountRate::first(loan.clone(), 6_250_000);
+	assert_eq!(back.account_rates.values().collect::<Vec<_>>(), [&first]);
+	assert_eq!(
+		back.account_meta[&loan].kind,
+		Some(veritas_domain::AccountKind::Liability)
+	);
+}
+
 #[test]
 fn every_export_says_veritas_cannot_open_it_again() {
 	for data in [

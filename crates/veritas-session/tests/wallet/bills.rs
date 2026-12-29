@@ -1,6 +1,7 @@
 //! Bills paid from a gift or tracked transit card: GC-2 on part payments,
 //! bills with several lines and Mark Paid (docs/finance/loans.md LN-5, LN-16).
 
+use veritas_domain::AccountRate;
 use veritas_domain::{
 	AccountId, AccountMeta, AccountMetaRow, Card, CardKind, CategoryId, CategoryKind, CategoryMeta,
 	CategoryMetaRow, Money, NewAccountKind, Payee, PayeeId, PayeeMapping, Row, ScheduleId,
@@ -325,11 +326,11 @@ fn with_loan_owing(books: &mut Books, owed: i64, rate_bps: u32) {
 			archived_on: None,
 		};
 		Ok(vec![
+			Row::AccountRate(AccountRate::first(loan.clone(), i64::from(rate_bps) * 10_000).into()),
 			Row::AccountMeta(AccountMetaRow {
 				account: loan.clone(),
 				meta: AccountMeta {
 					label: Some("personal_loan".to_owned()),
-					loan_rate_bps: Some(rate_bps.into()),
 					..data.account_meta.get(&loan).cloned().unwrap_or_default()
 				},
 			}),

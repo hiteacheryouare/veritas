@@ -97,7 +97,8 @@ pub struct NewAccount {
 /// `veritas_account_meta` keeps it. `lender` is the lender payee's name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LoanTerms {
-	pub rate_bps: Option<i64>,
+	/// The rate in effect today, as a fraction times 100,000,000.
+	pub rate_e8: Option<i64>,
 	pub payment: Option<Money>,
 	pub payment_day: Option<u8>,
 	pub lender: Option<String>,
