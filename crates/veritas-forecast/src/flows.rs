@@ -183,6 +183,17 @@ impl LoanPayment {
 		dates: &[(CivilDate, Money)],
 		so_far: &[MonthSoFar],
 	) -> Result<LoanSplit, CoreError> {
+		self.split_after(dates, so_far, &[])
+	}
+
+	/// [`Self::split_dues`] where each date pays only what its month's
+	/// `regular` payments left.
+	pub(crate) fn split_after(
+		&self,
+		dates: &[(CivilDate, Money)],
+		so_far: &[MonthSoFar],
+		regular: &[RegularPayment],
+	) -> Result<LoanSplit, CoreError> {
 		self.check(dates)?;
 		let entered_ahead = |months: std::ops::Range<Option<YearMonth>>| {
 			Money::checked_sum(
@@ -226,11 +237,22 @@ impl LoanPayment {
 					break;
 				}
 				let owed = Money::from_minor(outstanding);
-				let parts = self.pay(
-					(*date, *payment),
-					(Money::from_minor(interest), escrow),
-					owed,
-				)?;
+				let due = if is_paid_off_ahead {
+					Some((*payment, escrow))
+				} else {
+					left_to_pay(regular, *date, (*payment, escrow))
+				};
+				let Some((payment, escrow)) = due else {
+					continue;
+				};
+				let mut interest = Money::from_minor(interest);
+				if self.rates.on(*date).is_none() {
+					let of_month = regular
+						.iter()
+						.filter(|paid| paid.date.year_month() == month);
+					interest = of_month.fold(interest, |left, paid| less(left, paid.interest));
+				}
+				let parts = self.pay((*date, payment), (interest, escrow), owed)?;
 				outstanding -= parts.principal.minor();
 				split.add(self, *date, &parts);
 			}
@@ -359,6 +381,40 @@ impl LoanSplit {
 		}
 		self.shortfalls.extend(parts.short.clone());
 	}
+}
+
+/// A payment in the register that is its month's regular one (FC-2, A payment
+/// already in the month).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RegularPayment {
+	pub(crate) date: CivilDate,
+	pub(crate) amount: Money,
+	pub(crate) interest: Money,
+	pub(crate) escrow: Money,
+}
+
+/// What a stored payment and its escrow still come to on `date`, or `None` when
+/// its month is already paid.
+pub(crate) fn left_to_pay(
+	regular: &[RegularPayment],
+	date: CivilDate,
+	(payment, escrow): (Money, Money),
+) -> Option<(Money, Money)> {
+	let mut of_month = regular
+		.iter()
+		.filter(|paid| paid.date.year_month() == date.year_month())
+		.peekable();
+	if of_month.peek().is_none() {
+		return Some((payment, escrow));
+	}
+	let (payment, escrow) = of_month.fold((payment, escrow), |(payment, escrow), paid| {
+		(less(payment, paid.amount), less(escrow, paid.escrow))
+	});
+	(payment > Money::ZERO).then_some((payment, escrow))
+}
+
+pub(crate) fn less(a: Money, b: Money) -> Money {
+	Money::from_minor(a.minor().saturating_sub(b.minor()).max(0))
 }
 
 /// What a loan's own rows already pay in one month.

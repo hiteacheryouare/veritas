@@ -354,7 +354,7 @@ impl<'a> Forecaster<'a> {
 			};
 			let mut known_net = 0i64;
 			let mut known_income: BTreeMap<Option<CategoryId>, i64> = BTreeMap::new();
-			let mut typed_income: BTreeMap<CategoryId, i64> = BTreeMap::new();
+			let mut typed: BTreeMap<&CategoryId, i64> = BTreeMap::new();
 			for flow in known.iter().filter(|flow| in_month(flow.date)) {
 				post(&mut running, &flow.account, flow.amount.minor())?;
 				if let FlowKind::Transfer { counterpart } = &flow.kind {
@@ -368,12 +368,13 @@ impl<'a> Forecaster<'a> {
 				if flow.kind == FlowKind::Income {
 					let total = known_income.entry(self.feeding_category(flow)).or_default();
 					*total = add(*total, flow.amount.minor())?;
-					if let Some(category) = &flow.category
-						&& self.is_typed(flow)
-					{
-						let total = typed_income.entry(category.clone()).or_default();
-						*total = add(*total, flow.amount.minor())?;
-					}
+				}
+				if let Some(category) = &flow.category
+					&& matches!(flow.kind, FlowKind::Income | FlowKind::Expense)
+					&& self.is_typed(flow)
+				{
+					let total = typed.entry(category).or_default();
+					*total = add(*total, flow.amount.minor())?;
 				}
 			}
 
@@ -390,13 +391,14 @@ impl<'a> Forecaster<'a> {
 				} else {
 					Money::ZERO
 				};
+				let typed = Money::from_minor(typed.get(&baseline.category).copied().unwrap_or(0));
 				let typed = match baseline.side {
-					Side::Income => typed_income.get(&baseline.category).copied(),
-					Side::Spending => None,
+					Side::Income => typed,
+					Side::Spending => typed.checked_neg()?,
 				};
 				let amount = forecast
 					.checked_sub(landed)?
-					.checked_sub(Money::from_minor(typed.unwrap_or(0).max(0)))?
+					.checked_sub(typed.max(Money::ZERO))?
 					.max(Money::ZERO)
 					.minor();
 				let signed = match baseline.side {
@@ -668,7 +670,7 @@ fn double_counts(
 				Side::Spending => known.iter().any(|flow| {
 					flow.kind == FlowKind::Expense
 						&& flow.category.as_ref() == Some(&baseline.category)
-						&& half(flow)
+						&& half(flow) && !forecaster.is_typed(flow)
 				}),
 				Side::Income => income.iter().any(|(flow, feeds)| {
 					feeds.as_ref().is_none_or(|fed| *fed == baseline.category) && half(flow)

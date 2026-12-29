@@ -1046,6 +1046,13 @@ impl LoanBook {
 		Ok(sum(self.waiting(on)?.into_iter().map(|(_, amount)| amount)))
 	}
 
+	/// What is owed on a day with the added interest that has no row yet, less
+	/// what was already paid toward that interest.
+	fn owed_with_added(&self, on: CivilDate) -> Result<Money, CoreError> {
+		let owed = more(self.owed(on), self.to_add(on)?);
+		Ok(less(owed, self.overpaid(on)))
+	}
+
 	fn waiting(&self, before: CivilDate) -> Result<Vec<(CivilDate, Money)>, CoreError> {
 		let Some(tracked) = self.tracked.as_ref().filter(|of| !of.spans.is_empty()) else {
 			return Ok(Vec::new());
@@ -2022,11 +2029,10 @@ impl<'a, 'r> Loans<'a, 'r> {
 	) -> Result<Money, CoreError> {
 		let (as_of, projects) = (on.max(self.today), self.projects);
 		let book = self.book(loan, through)?;
-		let owed = book.owed(on).min(book.owed(as_of));
 		Ok(if projects {
-			more(owed, book.to_add(on)?)
+			book.owed_with_added(on)?.min(book.owed_with_added(as_of)?)
 		} else {
-			owed
+			book.owed(on).min(book.owed(as_of))
 		})
 	}
 
@@ -2411,7 +2417,7 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 			principal: Money::ZERO,
 		})?;
 		Ok(Some(Owing {
-			owed: more(book.owed(on), book.to_add(on)?),
+			owed: book.owed_with_added(on)?,
 			interest: due.unwrap_or(Money::ZERO),
 			not_paying: tracked.not_paying(on),
 		}))

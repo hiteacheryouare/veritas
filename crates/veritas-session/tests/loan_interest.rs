@@ -737,6 +737,32 @@ fn a_year_of_added_interest_is_forecast_as_it_will_be_added() {
 	}
 }
 
+/// A bill or a payment of its own that clears a loan and what a stretch added
+/// to it pays nothing more after that.
+#[test]
+fn a_loan_paid_off_after_a_stretch_is_forecast_no_further() {
+	let span = |until, reason| span("2026-12-16", until, reason, None);
+	let typed_ahead = |method, _: &[(&str, i64)]| {
+		let mut book = typed_ahead(method, &[]);
+		record(&mut book, "car", "2026-12-27", 200, 100, 0);
+		book
+	};
+	for method in [LoanMethod::Monthly, LoanMethod::Daily365] {
+		for reason in [SpanReason::NotPaying, SpanReason::WholeTransfers] {
+			let mut book = typed_ahead(method, &[]);
+			book.found(|_| vec![Row::InterestSpan(span(None, reason).into())]);
+			book.add("car", &to("car", 35_000, monthly("2027-01-15")));
+			let expected = year_end(&book, "car");
+			assert_eq!(expected.0, 0, "{method:?} {reason:?}");
+			assert_eq!(live(&mut book, "car"), expected, "{method:?} {reason:?}");
+		}
+		let mut book = typed_ahead(method, &[]);
+		let ended = span(Some("2027-02-15"), SpanReason::NotPaying);
+		book.found(|_| vec![Row::InterestSpan(ended.clone().into())]);
+		assert_eq!(year_end(&book, "car").0, 0, "{method:?}, no bill");
+	}
+}
+
 #[test]
 fn interest_that_ended_before_today_and_nothing_added_counts_now() {
 	let paused = span("2027-01-11", None, SpanReason::NotPaying, None);
@@ -904,6 +930,34 @@ fn a_payment_entered_ahead_on_a_tracked_loan_is_forecast_once() {
 	}
 }
 
+/// forecasting.md FC-2: a payment typed for later in the month than the due
+/// date leaves less for the one on the due date to pay.
+#[test]
+fn a_payment_typed_for_after_the_due_date_never_pays_more_than_is_owed() {
+	for (amount, expected) in [
+		(
+			50_000,
+			vec![
+				("2027-01-15", -188),
+				("2027-01-20", -50_000),
+				("2027-02-15", -188),
+			],
+		),
+		(
+			30_000,
+			vec![
+				("2027-01-15", -188),
+				("2027-01-15", -20_000),
+				("2027-01-20", -30_000),
+				("2027-02-15", -113),
+			],
+		),
+	] {
+		let book = typed_ahead(LoanMethod::Monthly, &[("2027-01-20", amount)]);
+		assert_eq!(dated(&book), rows_of(&expected));
+	}
+}
+
 fn typed(id: &str, account: &str, date: &str, amount: i64) -> veritas_domain::Transaction {
 	veritas_domain::Transaction {
 		id: TransactionId::new(id),
@@ -1016,6 +1070,106 @@ fn income_typed_ahead_beside_a_loan_payment_is_part_of_that_months_baseline() {
 			.collect();
 		assert_eq!(still_to_come, expected, "{dates:?} {wages}");
 		assert!(projection.possible_double_counts.is_empty());
+	}
+}
+
+/// forecasting.md FC-1, Rows typed ahead: another envelope's line on the same
+/// split is part of its own month's baseline.
+#[test]
+fn spending_typed_ahead_beside_a_loan_payment_is_part_of_that_months_baseline() {
+	for (on, expected) in [
+		("2027-01-10", [-20_000, -25_000, -30_000]),
+		("2026-12-29", [-15_000, -30_000, -30_000]),
+	] {
+		let mut book = typed_ahead(LoanMethod::Monthly, &[]);
+		book.found(|_| each_month("dues", -30_000, -10_000));
+		book.found(|_| {
+			let mut rows = paycheck_that_pays_the_loan([on, on], -5_000);
+			for row in &mut rows {
+				if let Row::Transaction(row) = row
+					&& row.id.as_str() == "wages"
+				{
+					row.category = Some(CategoryId::new("dues"));
+				}
+			}
+			rows
+		});
+		let projection = projected(&book);
+		let months = projection.months.iter().take(3);
+		let still_to_come: Vec<_> = months
+			.map(|month| month.baselined_net_flow.minor())
+			.collect();
+		assert_eq!(still_to_come, expected, "{on}");
+		assert!(projection.possible_double_counts.is_empty());
+	}
+}
+
+/// A loan paid 35000 by hand on the 15th of June to December, 1600 of it
+/// interest and 5000 escrow, with no bill.
+fn paid_by_hand(is_tracked: bool, today: &str) -> Book {
+	let mut book = Book::with(today, |data| {
+		let mut lent = labeled(AccountLabel::AutoLoan);
+		lent.meta.loan_payment = Some(cents(35_000));
+		lent.meta.loan_payment_day = Some(15);
+		lent.rate_bps = (!is_tracked).then_some(450);
+		add_loan(data, "car", 600_000, lent);
+		if is_tracked {
+			let method = LoanMethod::Monthly;
+			track(data, "car", method, 15, "2026-12-16", 4_500_000);
+		}
+	});
+	for month in 6..=12 {
+		let on = format!("2026-{month:02}-15");
+		record(&mut book, "car", &on, 35_000, 1_600, 5_000);
+	}
+	book
+}
+
+/// forecasting.md FC-2, A payment already in the month.
+#[test]
+fn a_payment_already_in_the_month_is_not_made_again() {
+	let january = |book: &Book| -> Vec<(String, i64)> {
+		let rows = dated(book).into_iter();
+		rows.filter(|(date, _)| date.starts_with("2027-01"))
+			.collect()
+	};
+	let due =
+		|parts: &[i64]| -> Vec<_> { parts.iter().map(|part| ("2027-01-15", *part)).collect() };
+	let regular = due(&[-1_505, -5_000, -28_495]);
+	for ((on, total, interest, escrow), left) in [
+		(("2027-01-10", 35_000, 1_600, 5_000), vec![]),
+		(("2027-01-20", 35_000, 1_600, 5_000), vec![]),
+		(("2027-01-10", 35_000, 0, 0), vec![]),
+		(
+			("2027-01-10", 20_000, 1_505, 2_000),
+			due(&[-3_000, -12_000]),
+		),
+		(
+			("2027-01-20", 20_000, 1_505, 2_000),
+			due(&[-3_000, -12_000]),
+		),
+		(("2027-01-10", 20_000, 0, 0), regular.clone()),
+	] {
+		let case = format!("{total} on {on} with {interest} and {escrow}");
+		let mut book = paid_by_hand(true, "2026-12-28");
+		assert_eq!(january(&book), rows_of(&regular));
+		record(&mut book, "car", on, total, interest, escrow);
+		let mut flows = january(&book);
+		flows.retain(|(date, _)| date == "2027-01-15");
+		assert_eq!(flows, rows_of(&left), "{case}");
+		if total == 35_000 && interest > 0 {
+			let baselined = projected(&book).months[1].baselined_net_flow;
+			assert_eq!(baselined, cents(0), "{case}");
+		}
+		for is_tracked in [true, false] {
+			let mut book = paid_by_hand(is_tracked, "2027-01-12");
+			if on < "2027-01-12" {
+				record(&mut book, "car", on, total, interest, escrow);
+				let all: i64 = january(&book).iter().map(|(_, amount)| amount).sum();
+				let expected: i64 = left.iter().map(|(_, amount)| amount).sum();
+				assert_eq!(all, expected, "{case}, tracked: {is_tracked}");
+			}
+		}
 	}
 }
 
