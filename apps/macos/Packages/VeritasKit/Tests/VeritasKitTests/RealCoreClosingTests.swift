@@ -6,13 +6,22 @@ import VeritasCore
 /// Closing a window in the middle of work, on perf-100k through the real
 /// core: reports and previews are cancelled, exports and backups finish whole.
 struct RealCoreClosingTests {
+	/// Daily by payee over thirty years runs for many minutes on perf-100k.
+	private static let everyDay = CustomReportSettings(
+		id: "r", name: "Every day", startDate: "2000-01-01", endDate: "2030-12-31", dateStatic: true,
+		dateRange: "", totalMode: false, groupBy: .payee, balanceType: .payment,
+		sortBy: .descending, interval: .daily, graphType: "BarGraph", showEmpty: true,
+		showOffBudget: true, showHidden: true, showUncategorized: true, includeCurrent: true,
+		trimIntervals: false, conditions: [], conditionsOr: false
+	)
+
 	@MainActor
 	@Test(.timeLimit(.minutes(5))) func closingMidWorkCancelsTheWaitingReportAndPreviewAndFinishesTheExportAndBackupWhole() async throws {
 		try await RealBudget.with("perf-100k") { budget in
 			let workspace = budget.workspace
-			let session = try #require(workspace.session)
+			let session = try #require(workspace.session as? CoreBudgetSession)
 			let document = try #require(workspace.overview?.document)
-			_ = await (session as? CoreBudgetSession)?.saveDocument()
+			_ = await session.saveDocument()
 			let before = try Data(contentsOf: document)
 			let backups = budget.budgets.appending(path: "Backups", directoryHint: .isDirectory)
 			try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
@@ -25,18 +34,17 @@ struct RealCoreClosingTests {
 				showOffBudget: false, showHidden: false, showUncategorized: true, includeCurrent: true,
 				trimIntervals: false, conditions: [], conditionsOr: false
 			)
-			let stagedBefore = await Self.staged(exported)
-
+			// It holds the core until the close cancels it, so none of the four behind it can finish first.
+			let running = Task { try await session.previewCustomReport(Self.everyDay, today: "2026-12-17") }
+			await eventually { session.gate.readChecks.contains { $0 > 0 } }
+			let (calls, reads) = (session.gate.inFlight, session.gate.readChecks.count)
 			let export = Task { try await session.exportActualZip(to: exported) }
-			var inCore = false
-			await eventually(every: .milliseconds(1)) {
-				inCore = await !Self.staged(exported).subtracting(stagedBefore).isEmpty
-				return inCore
-			}
 			let report = Task { try await session.forecast(today: "2026-12-17", scenarioIDs: []) }
 			let preview = Task { try await session.previewCustomReport(settings, today: "2026-12-17") }
 			let backup = Task { try await session.backUpNow(today: "2026-12-17") }
-			for _ in 0..<20 { await Task.yield() }
+			let allWait = { session.gate.inFlight >= calls + 4 && session.gate.readChecks.count == reads + 2 }
+			await eventually { allWait() }
+			#expect(allWait(), "all four wait behind the running report")
 			await workspace.closeBudget()
 
 			func outcome<T>(_ result: Result<T, any Error>) -> String {
@@ -45,9 +53,10 @@ struct RealCoreClosingTests {
 				case .failure(let error): if case FfiError.Cancelled = error { "cancelled" } else { "failed: \(error)" }
 				}
 			}
+			let runningOutcome = outcome(await running.result)
 			let (reportOutcome, previewOutcome) = (outcome(await report.result), outcome(await preview.result))
 			let (exportOutcome, backupOutcome) = (outcome(await export.result), outcome(await backup.result))
-			#expect(inCore, "the export was in the core when the others queued")
+			#expect(runningOutcome == "cancelled")
 			#expect(reportOutcome == "cancelled")
 			#expect(previewOutcome == "cancelled")
 			#expect(exportOutcome == "finished")
@@ -77,18 +86,10 @@ struct RealCoreClosingTests {
 
 	@MainActor
 	@Test(.timeLimit(.minutes(5))) func closingStopsAReportAlreadyRunningAndClosesPromptly() async throws {
-		// Daily by payee over thirty years runs for many minutes on perf-100k.
 		try await RealBudget.with("perf-100k") { budget in
 			let workspace = budget.workspace
 			let session = try #require(workspace.session as? CoreBudgetSession)
-			let settings = CustomReportSettings(
-				id: "r", name: "Every day", startDate: "2000-01-01", endDate: "2030-12-31", dateStatic: true,
-				dateRange: "", totalMode: false, groupBy: .payee, balanceType: .payment,
-				sortBy: .descending, interval: .daily, graphType: "BarGraph", showEmpty: true,
-				showOffBudget: true, showHidden: true, showUncategorized: true, includeCurrent: true,
-				trimIntervals: false, conditions: [], conditionsOr: false
-			)
-			let preview = Task { try await session.previewCustomReport(settings, today: "2026-12-17") }
+			let preview = Task { try await session.previewCustomReport(Self.everyDay, today: "2026-12-17") }
 			await eventually { session.gate.readChecks.contains { $0 > 0 } }
 			#expect(session.gate.readChecks.contains { $0 > 0 }, "the report is inside its evaluation")
 
@@ -103,18 +104,6 @@ struct RealCoreClosingTests {
 			}
 			#expect(took < .seconds(60), "closing waits for no report: \(took)")
 		}
-	}
-
-	/// The temporary folders holding this export. Other tests export there at the same time. The folder can
-	/// hold thousands of items, so this stays off the main actor, which every other test needs.
-	@concurrent private static func staged(_ export: URL) async -> Set<String> {
-		let temporary = FileManager.default.temporaryDirectory
-		let names = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path(percentEncoded: false))) ?? []
-		// The name first: looking inside everything there takes longer than the export does.
-		return Set(names.filter { $0.hasPrefix("export-") }.filter { name in
-			let inside = (try? FileManager.default.contentsOfDirectory(atPath: temporary.appending(path: name).path(percentEncoded: false))) ?? []
-			return inside.contains { $0.contains(export.lastPathComponent) }
-		})
 	}
 
 	private static func unzipTests(_ zip: URL) -> Bool {
