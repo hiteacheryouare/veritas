@@ -119,6 +119,20 @@ pub fn create_account(
 	Ok((rows, id))
 }
 
+/// [`create_account`] for one whose interest is on from the start.
+pub fn create_with_rate(
+	data: &BudgetData,
+	new: &NewAccount,
+	rate: &crate::interest::RateEntry,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Vec<Row>, CoreError> {
+	let (mut rows, id) = create_account(data, new, today, now_ms)?;
+	let added = crate::writes::applied(data, &rows);
+	rows.extend(crate::interest::start_savings(&added, &id, rate, today)?);
+	Ok(rows)
+}
+
 /// A new account's loan terms, checked. Only a loan kind, which lands in
 /// the sidebar's Loans group, takes them (R-DEBT-1).
 pub fn loan_terms_for(new: &NewAccount) -> Result<Option<veritas_domain::LoanTerms>, CoreError> {
@@ -213,6 +227,8 @@ pub fn set_off_budget(
 	data: &BudgetData,
 	id: &AccountId,
 	off_budget: bool,
+	interest_category: Option<&CategoryId>,
+	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
 	crate::wallet::refuse_card(data, id, crate::wallet::STAYS_ON_BUDGET)?;
@@ -221,10 +237,21 @@ pub fn set_off_budget(
 			crate::valuations::KEEP_OFF_BUDGET.to_owned(),
 		));
 	}
-	Ok(vec![Row::Account(Account {
+	if account.off_budget != off_budget {
+		crate::interest::refuse_waiting(data, id, today)?;
+	}
+	let mut rows = vec![Row::Account(Account {
 		off_budget,
 		..account.clone()
-	})])
+	})];
+	if account.off_budget && !off_budget {
+		rows.extend(crate::interest::moved_on_budget(
+			data,
+			id,
+			interest_category,
+		)?);
+	}
+	Ok(rows)
 }
 
 pub fn set_account_group(
@@ -402,6 +429,7 @@ pub fn close_account(
 		rows.extend(crate::wallet::without_faces(data, id));
 		return Ok(rows);
 	}
+	crate::interest::refuse_waiting(data, id, today)?;
 	if crate::valuations::needs_closing_value(data, id)? {
 		return Err(CoreError::Invalid(
 			crate::valuations::CLOSING_VALUE.to_owned(),
@@ -445,6 +473,30 @@ pub fn close_account(
 	};
 	let added = transactions::insert(&with_closed, &draft, None, now_ms)?;
 	rows.extend(added.rows);
+	Ok(rows)
+}
+
+/// [`close_account`] after the bank's last interest arrived (INT-6.7). The
+/// balance that moves has it.
+pub fn close_with_interest(
+	data: &BudgetData,
+	id: &AccountId,
+	interest: Money,
+	transfer_to: Option<&AccountId>,
+	category: Option<&CategoryId>,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Vec<Row>, CoreError> {
+	let mut rows = crate::interest::final_interest(data, id, interest, today, now_ms)?;
+	let earned = crate::writes::applied(data, &rows);
+	rows.extend(close_account(
+		&earned,
+		id,
+		transfer_to,
+		category,
+		today,
+		now_ms,
+	)?);
 	Ok(rows)
 }
 

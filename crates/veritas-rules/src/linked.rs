@@ -1,6 +1,6 @@
 //! The rows linked to a schedule, read once for every bill on a page.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use veritas_domain::{
@@ -81,6 +81,31 @@ impl<'a> LinkedRows<'a> {
 		std::ptr::eq(self.budget, budget)
 	}
 
+	pub fn budget(&self) -> &'a BudgetData {
+		self.budget
+	}
+
+	/// The live rows of some accounts in id order, split parents left out.
+	pub(crate) fn rows_of(
+		&self,
+		accounts: &BTreeSet<&'a AccountId>,
+	) -> BTreeMap<&'a AccountId, Vec<&'a Transaction>> {
+		let live = self.live();
+		let wanted: Vec<Option<&AccountId>> = live
+			.accounts()
+			.iter()
+			.map(|account| accounts.get(&account.id).copied())
+			.collect();
+		let mut found: BTreeMap<_, Vec<_>> = BTreeMap::new();
+		for row in live.rows() {
+			let account = row.account.and_then(|at| *wanted.get(at as usize)?);
+			if let Some(account) = account {
+				found.entry(account).or_default().push(row.transaction);
+			}
+		}
+		found
+	}
+
 	fn live(&self) -> &LiveRows<'a> {
 		match &self.live {
 			Live::Shared(live) => live,
@@ -133,6 +158,13 @@ impl<'a> LinkedRows<'a> {
 		}
 		let rows = self.off_budget_rows(account).iter();
 		Money::checked_sum(rows.filter(|row| row.date <= date).map(|row| row.amount))
+	}
+
+	/// Each linked row with the bill it belongs to.
+	pub fn owners(&self) -> impl Iterator<Item = (&'a TransactionId, &'a ScheduleId)> {
+		self.by_schedule
+			.iter()
+			.flat_map(|(bill, rows)| rows.iter().map(|row| (&row.id, *bill)))
 	}
 
 	pub(crate) fn all(&self) -> &[&'a Transaction] {

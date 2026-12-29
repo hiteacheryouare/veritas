@@ -13,7 +13,7 @@
 mod book;
 mod support;
 
-use book::{Book, about, bill, cents, day, exact, line, monthly};
+use book::{Book, Lent, about, bill, cents, day, exact, line, monthly};
 use veritas_domain::{
 	AccountId, AccountLabel, AccountMeta, CategoryId, LoanPart, PayeeId, Row, ScheduleId,
 	SplitRole, Transaction, TransactionId,
@@ -344,11 +344,13 @@ fn a_bill_with_lines_keeps_the_ones_its_rule_wrote() {
 /// February missed.
 fn missed_twice(left: i64) -> Book {
 	let mut book = Book::with("2026-12-02", |data| {
-		let meta = AccountMeta {
-			loan_rate_bps: Some(450),
-			label: Some(AccountLabel::Mortgage.code().to_owned()),
-			lender: Some("First Lender".to_owned()),
-			..AccountMeta::default()
+		let meta = Lent {
+			rate_bps: Some(450),
+			meta: AccountMeta {
+				label: Some(AccountLabel::Mortgage.code().to_owned()),
+				lender: Some("First Lender".to_owned()),
+				..AccountMeta::default()
+			},
 		};
 		book::add_loan(data, "home", left + 46_500, meta);
 	});
@@ -523,6 +525,7 @@ fn a_payment_somebody_marked_as_all_principal_still_says_so() {
 		loan: Some(AccountId::new("home")),
 		part: None,
 		notes: None,
+		estimate: false,
 	};
 	let request = PayRequest {
 		occurrence: day("2027-01-01"),

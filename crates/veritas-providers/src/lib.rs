@@ -33,7 +33,7 @@ pub use contents::{NoteLines, OutsideTheBudget, actual_export_review};
 pub use csv_export::CsvExport;
 pub use error::ImportError;
 pub use export_common::UtcInstant;
-pub use in_actual::{ScheduleNames, note_lines, schedule_names};
+pub use in_actual::{ScheduleNames, loan_rates_in_bps, note_lines, schedule_names};
 pub use json::{EXPORT_VERSION, JsonExport, JsonImport};
 pub use ofx::{OfxImport, StatementValue, budget_currency_check, investment_value};
 pub use ofx_export::OfxExport;
@@ -44,8 +44,8 @@ pub use plan::{
 };
 pub use qif::QifImport;
 pub use review::{
-	CurrencyMismatch, DuplicateKind, HoldReason, Review, ReviewContext, ReviewRow, RowAction,
-	RowStatus, fingerprint, normalize_payee, review,
+	CurrencyMismatch, DuplicateKind, HoldReason, InterestFigure, InterestRow, Review,
+	ReviewContext, ReviewRow, RowAction, RowStatus, fingerprint, normalize_payee, review,
 };
 pub use text::{
 	Decoded, Encoding, MAX_EXPORT_BYTES, MAX_INPUT_BYTES, decode, decode_csv, decode_up_to,
@@ -130,6 +130,8 @@ pub struct ExportOptions {
 	/// Revert Upgrade is offered for at least one item, for the line in a JSON
 	/// export that says what goes along.
 	pub can_revert: bool,
+	/// Interest that is due and not yet answered (XL15).
+	pub waiting_interest: usize,
 }
 
 impl Default for ExportOptions {
@@ -139,6 +141,7 @@ impl Default for ExportOptions {
 			actual_origin: None,
 			filings: BTreeSet::new(),
 			can_revert: false,
+			waiting_interest: 0,
 		}
 	}
 }

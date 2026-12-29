@@ -86,6 +86,21 @@ impl<'a> Validator<'a> {
 				"properties" | "required" | "additionalProperties" => {
 					self.object_rules(schema, value, path)?;
 				}
+				"minimum" | "maximum" => {
+					let past = value
+						.as_f64()
+						.zip(rule.as_f64())
+						.is_some_and(|(value, limit)| {
+							if keyword == "minimum" {
+								value < limit
+							} else {
+								value > limit
+							}
+						});
+					if past {
+						return Err(format!("{path}: {value} is past its {keyword}, {rule}"));
+					}
+				}
 				"items" => {
 					if let Some(items) = value.as_array() {
 						for (i, item) in items.iter().enumerate() {

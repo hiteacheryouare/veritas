@@ -38,10 +38,7 @@ pub fn placement(data: &BudgetData, id: &AccountId, balance: Money) -> Placement
 		}
 		None => {}
 	}
-	let has_loan = meta.is_some_and(|meta| {
-		meta.loan_rate_bps.is_some() || meta.loan_payment.is_some() || meta.lender.is_some()
-	});
-	if has_loan {
+	if data.has_loan_details(id) {
 		Placement {
 			liability: true,
 			rule: PlacementRule::LoanDetails,
@@ -56,6 +53,22 @@ pub fn placement(data: &BudgetData, id: &AccountId, balance: Money) -> Placement
 			liability: false,
 			rule: PlacementRule::Nothing,
 		}
+	}
+}
+
+impl BudgetData {
+	/// ST-9.1 rule 2. An account with a rate and no interest settings brought
+	/// it in with a loan's details.
+	pub fn has_loan_details(&self, account: &AccountId) -> bool {
+		let described = self
+			.account_meta
+			.get(account)
+			.is_some_and(|meta| meta.loan_payment.is_some() || meta.lender.is_some());
+		described
+			|| match self.account_interest.get(account) {
+				Some(settings) => settings.is_loan(),
+				None => self.rates_of(account).next().is_some(),
+			}
 	}
 }
 

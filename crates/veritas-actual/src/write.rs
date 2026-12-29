@@ -12,6 +12,7 @@ use veritas_domain::{
 	ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag,
 	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
+use veritas_domain::{AccountInterest, AccountRate, InterestColumns, InterestPeriod, InterestSpan};
 use veritas_domain::{
 	AssetValuation, BillOccurrence, BillPayment, Card, CardExpiry, CardId, CardMove, Filing,
 	FormatPrefs, ReportCard, ReportCardId, SettingKey, ValuationCadence, ValuationId,
@@ -237,10 +238,6 @@ fn account_meta_columns(row: &AccountMeta) -> Columns {
 				AccountKind::Liability => "liability",
 			})),
 		),
-		(
-			"loan_rate_bps",
-			row.loan_rate_bps.map_or(Value::Null, Value::Integer),
-		),
 		("loan_payment", money(row.loan_payment)),
 		(
 			"loan_payment_day",
@@ -354,7 +351,74 @@ fn loan_payment_part_columns(row: &LoanPaymentPart) -> Columns {
 		("line", owned(row.line.as_str())),
 		("part", owned(row.part.stored())),
 		("loan_id", text(row.loan.as_ref().map(AccountId::as_str))),
+		("computed", money(row.computed)),
 		("tombstone", flag(row.tombstone)),
+	]
+}
+
+fn account_interest_columns(row: &AccountInterest) -> Columns {
+	let kind = InterestColumns::of(&row.kind);
+	let (known, known_on) = row.known_balance.map(|(on, amount)| (amount, on)).unzip();
+	let (earlier, earlier_on) = row.earlier_balance.map(|(on, amount)| (amount, on)).unzip();
+	let (left, left_on) = row.left_unpaid.map(|(on, amount)| (amount, on)).unzip();
+	vec![
+		("active", flag(row.active)),
+		("posting", owned(kind.posting)),
+		("interest_day", Value::Integer(i64::from(row.interest_day))),
+		("paid_every", owned(kind.paid_every)),
+		("compounding", owned(kind.compounding)),
+		("loan_method", text(kind.loan_method)),
+		("category_id", text(kind.category)),
+		("accrue_from", date(Some(row.accrue_from))),
+		("periods_from", date(Some(row.periods_from))),
+		("unpaid_at_start", money(row.unpaid_at_start)),
+		("unpaid_asked_on", date(row.unpaid_asked_on)),
+		(
+			"rate_check_months",
+			row.rate_check_months
+				.map_or(Value::Null, |months| Value::Integer(i64::from(months))),
+		),
+		("rate_confirmed_on", date(row.rate_confirmed_on)),
+		("remind_on", date(row.remind_on)),
+		("known_balance", money(known)),
+		("known_balance_on", date(known_on)),
+		("earlier_balance", money(earlier)),
+		("earlier_balance_on", date(earlier_on)),
+		("left_unpaid", money(left)),
+		("left_unpaid_on", date(left_on)),
+		("last_paid_on", date(row.last_paid)),
+		("first_due_on", date(row.first_due)),
+		("interest_included_through", date(row.included_through)),
+		("set_up_paid_on", date(row.set_up_paid)),
+	]
+}
+
+fn account_rate_columns(row: &AccountRate) -> Columns {
+	vec![
+		("rate_e8", Value::Integer(row.rate_e8)),
+		("basis", owned(row.basis.stored())),
+		("waives_unpaid", flag(row.waives_unpaid)),
+	]
+}
+
+fn interest_span_columns(row: &InterestSpan) -> Columns {
+	vec![
+		("until", date(row.until)),
+		("capitalizes_on", date(row.capitalizes_on)),
+		("reason", owned(row.reason.stored())),
+		("asked_paying", flag(row.asked_paying)),
+	]
+}
+
+fn interest_period_columns(row: &InterestPeriod) -> Columns {
+	vec![
+		("period_start", date(Some(row.start))),
+		("status", owned(row.status.stored())),
+		(
+			"transaction_id",
+			text(row.transaction.as_ref().map(TransactionId::as_str)),
+		),
+		("computed", money(row.computed)),
 	]
 }
 
@@ -780,24 +844,36 @@ impl<'conn> Writer<'conn> {
 		after: Option<&T>,
 		columns: fn(&T) -> Columns,
 	) -> Result<(), CoreError> {
-		let key = [(key_column, owned(id))];
+		self.put_keyed(table, &[(key_column, owned(id))], before, after, columns)
+	}
+
+	fn put_keyed<T: ?Sized>(
+		&self,
+		table: &str,
+		key: &[(&'static str, Value)],
+		before: Option<&T>,
+		after: Option<&T>,
+		columns: fn(&T) -> Columns,
+	) -> Result<(), CoreError> {
 		match (before, after) {
 			(None, None) => Ok(()),
-			(Some(_), None) => self
-				.tx
-				.execute(
-					&format!(
-						"DELETE FROM {} WHERE {} = ?1",
-						quote(table),
-						quote(key_column)
-					),
-					[id],
-				)
-				.map(|_| ())
-				.map_err(storage),
-			(None, Some(after)) => self.insert(table, &key, &columns(after), Nulls::Write),
+			(Some(_), None) => {
+				let wheres = key
+					.iter()
+					.map(|(name, _)| format!("{} = ?", quote(name)))
+					.collect::<Vec<_>>()
+					.join(" AND ");
+				self.tx
+					.execute(
+						&format!("DELETE FROM {} WHERE {wheres}", quote(table)),
+						params_from_iter(key.iter().map(|(_, value)| value)),
+					)
+					.map(|_| ())
+					.map_err(storage)
+			}
+			(None, Some(after)) => self.insert(table, key, &columns(after), Nulls::Write),
 			(Some(before), Some(after)) => {
-				self.update(table, &key, &columns(before), &columns(after))
+				self.update(table, key, &columns(before), &columns(after))
 			}
 		}
 	}
@@ -1088,31 +1164,16 @@ impl<'conn> Writer<'conn> {
 		before: Option<&BillOccurrence>,
 		after: Option<&BillOccurrence>,
 	) -> Result<(), CoreError> {
-		const TABLE: &str = "veritas_bill_occurrence";
-		let key = [
-			("schedule_id", owned(bill.as_str())),
-			("date", date(Some(*day))),
-		];
-		match (before, after) {
-			(None, None) => Ok(()),
-			(Some(_), None) => self
-				.tx
-				.execute(
-					"DELETE FROM veritas_bill_occurrence WHERE schedule_id = ?1 AND date = ?2",
-					[&key[0].1, &key[1].1],
-				)
-				.map(|_| ())
-				.map_err(storage),
-			(None, Some(after)) => {
-				self.insert(TABLE, &key, &bill_occurrence_columns(after), Nulls::Write)
-			}
-			(Some(before), Some(after)) => self.update(
-				TABLE,
-				&key,
-				&bill_occurrence_columns(before),
-				&bill_occurrence_columns(after),
-			),
-		}
+		self.put_keyed(
+			"veritas_bill_occurrence",
+			&[
+				("schedule_id", owned(bill.as_str())),
+				("date", date(Some(*day))),
+			],
+			before,
+			after,
+			bill_occurrence_columns,
+		)
 	}
 
 	pub fn put_bill_payment(
@@ -1128,6 +1189,80 @@ impl<'conn> Writer<'conn> {
 			before,
 			after,
 			bill_payment_columns,
+		)
+	}
+
+	pub fn put_account_interest(
+		&mut self,
+		account: &AccountId,
+		before: Option<&AccountInterest>,
+		after: Option<&AccountInterest>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_account_interest",
+			"account_id",
+			account.as_str(),
+			before,
+			after,
+			account_interest_columns,
+		)
+	}
+
+	pub fn put_account_rate(
+		&mut self,
+		(account, from): &(AccountId, Option<CivilDate>),
+		before: Option<&AccountRate>,
+		after: Option<&AccountRate>,
+	) -> Result<(), CoreError> {
+		let start = match from {
+			None => Value::Integer(0),
+			from => date(*from),
+		};
+		self.put_keyed(
+			"veritas_account_rate",
+			&[
+				("account_id", owned(account.as_str())),
+				("effective_from", start),
+			],
+			before,
+			after,
+			account_rate_columns,
+		)
+	}
+
+	pub fn put_interest_span(
+		&mut self,
+		(account, from): &(AccountId, CivilDate),
+		before: Option<&InterestSpan>,
+		after: Option<&InterestSpan>,
+	) -> Result<(), CoreError> {
+		self.put_keyed(
+			"veritas_interest_span",
+			&[
+				("account_id", owned(account.as_str())),
+				("starts", date(Some(*from))),
+			],
+			before,
+			after,
+			interest_span_columns,
+		)
+	}
+
+	pub fn put_interest_period(
+		&mut self,
+		(account, end): &(AccountId, CivilDate),
+		before: Option<&InterestPeriod>,
+		after: Option<&InterestPeriod>,
+	) -> Result<(), CoreError> {
+		self.put_keyed(
+			"veritas_interest_period",
+			&[
+				("account_id", owned(account.as_str())),
+				("period_end", date(Some(*end))),
+			],
+			before,
+			after,
+			interest_period_columns,
 		)
 	}
 

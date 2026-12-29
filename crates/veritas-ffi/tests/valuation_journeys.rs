@@ -96,6 +96,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind) -> String {
 				kind,
 				starting_balance: 0,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -381,6 +382,7 @@ fn a_valued_account_keeps_off_budget_and_an_asset_label_vt26_vt36() {
 			Command::SetAccountOffBudget {
 				account_id: brokerage.clone(),
 				off_budget: false,
+				interest_category_id: None,
 			}
 		),
 		"This account has a value history, so it can't move on budget until you delete its values."
@@ -423,6 +425,7 @@ fn closing_a_valued_account_asks_for_its_value_vt33() {
 				account_id: brokerage.clone(),
 				transfer_to_account_id: None,
 				category_id: None,
+				final_interest: None,
 			}
 		),
 		"Enter what it was worth on the closing date, or 0 if it's gone."
@@ -532,6 +535,7 @@ fn an_overdue_value_is_badged_and_updated_from_one_sheet_vt14_vt30() {
 				account_id: brokerage.clone(),
 				value: 1_010_000,
 			}],
+			rates: Vec::new(),
 			today: TODAY.to_owned(),
 		},
 	);
@@ -1215,6 +1219,7 @@ fn kind_unset(session: &Session, index: usize) -> String {
 		Command::SetAccountOffBudget {
 			account_id: account.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	account

@@ -162,6 +162,7 @@ fn new_account(
 				kind,
 				starting_balance,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -445,6 +446,7 @@ fn a_month_of_account_work_reads_back_in_actual_with_the_same_numbers() {
 			account_id: card.clone(),
 			transfer_to_account_id: Some(everyday.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	perform(
@@ -1341,6 +1343,7 @@ fn undo_walks_a_session_of_account_work_back_step_by_step_and_redo_replays_it() 
 			kind,
 			starting_balance,
 			loan: None,
+			savings_rate: None,
 		},
 	};
 	step(create("Joint checking", Checking, 120_000));
@@ -1424,6 +1427,7 @@ fn undo_walks_a_session_of_account_work_back_step_by_step_and_redo_replays_it() 
 		account_id: card,
 		transfer_to_account_id: Some(everyday.clone()),
 		category_id: None,
+		final_interest: None,
 	});
 	step(Command::DuplicateTransaction {
 		transaction_id: "save".to_owned(),
@@ -1586,6 +1590,7 @@ fn closing_an_account_a_bill_pays_into_leaves_the_bill_as_actual_does() {
 			account_id: rainy.clone(),
 			transfer_to_account_id: Some(everyday.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	assert!(account(&veritas, &rainy).closed);
@@ -1860,6 +1865,7 @@ fn imported_oddities_load_close_and_duplicate_as_actual_handles_them() {
 			account_id: stale.clone(),
 			transfer_to_account_id: None,
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	assert!(
@@ -1914,6 +1920,7 @@ fn closing_moves_the_whole_balance_cleared_or_not_and_files_an_expense_when_it_l
 			account_id: wallet.clone(),
 			transfer_to_account_id: Some(everyday.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	let closed = account(&session, &wallet);
@@ -1940,6 +1947,7 @@ fn closing_moves_the_whole_balance_cleared_or_not_and_files_an_expense_when_it_l
 			account_id: jar.clone(),
 			transfer_to_account_id: Some(brokerage.clone()),
 			category_id: Some(groceries.clone()),
+			final_interest: None,
 		},
 	);
 	let closing = register(&session, in_account(&jar))
@@ -2469,6 +2477,7 @@ fn the_combined_registers_list_and_total_every_matching_account_and_link_a_trans
 			account_id: old.clone(),
 			transfer_to_account_id: Some(everyday.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 
@@ -2672,6 +2681,7 @@ fn moving_an_account_off_budget_confirms_first_and_one_undo_takes_it_back() {
 		Command::SetAccountOffBudget {
 			account_id: checking.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	assert!(account(&session, &checking).off_budget);
@@ -2695,6 +2705,7 @@ fn moving_an_account_off_budget_confirms_first_and_one_undo_takes_it_back() {
 		Command::SetAccountOffBudget {
 			account_id: idle.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	assert!(account(&session, &idle).off_budget);
@@ -2827,6 +2838,7 @@ fn a_closed_account_keeps_every_combined_graph_ending_at_its_header() {
 			account_id: old.clone(),
 			transfer_to_account_id: Some(checking.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	assert!(account(&session, &old).closed);

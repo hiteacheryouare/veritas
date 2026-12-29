@@ -161,7 +161,6 @@ fn edit_in_veritas(store: &mut Store, data: &BudgetData, picks: &Picks) {
 			data.account_meta.get(&picks.from),
 			Some(&AccountMeta {
 				kind: Some(AccountKind::Asset),
-				loan_rate_bps: None,
 				loan_payment: None,
 				loan_payment_day: None,
 				lender: None,
@@ -408,7 +407,7 @@ fn veritas_rows_survive_actuals_reexport_of_an_edited_budget_r_io_6() {
 	let after_dump = canonical_dump_to_vec(&reexported).unwrap();
 	let before = table_sections(&before_dump, "veritas_");
 	let after = table_sections(&after_dump, "veritas_");
-	assert_eq!(before.len(), 26, "{before:#?}");
+	assert_eq!(before.len(), 30, "{before:#?}");
 	for needle in [
 		"veritas-goal",
 		"\"hsa\"",

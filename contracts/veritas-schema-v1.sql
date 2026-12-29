@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS veritas_category_meta (
 );
 
 -- docs/finance/statements.md ST-2 (kind), ST-11.10 (label) and docs/finance/debt.md (loan fields, R-DEBT-1).
+-- loan_rate_bps is only written by an export, for reading: today's rate in basis
+-- points. veritas_account_rate has the rates (docs/finance/interest.md INT-13).
 CREATE TABLE IF NOT EXISTS veritas_account_meta (
 	account_id TEXT PRIMARY KEY,
 	kind TEXT CHECK (kind IN ('asset', 'liability')),
@@ -76,7 +78,8 @@ CREATE TABLE IF NOT EXISTS veritas_loan_payment_part (
 	line TEXT NOT NULL,
 	part TEXT NOT NULL,
 	tombstone INTEGER NOT NULL DEFAULT 0 CHECK (tombstone IN (0, 1)),
-	loan_id TEXT
+	loan_id TEXT,
+	computed INTEGER
 );
 
 -- R-BILL-3: Pause and End are both Actual's Complete (completed = 1). paused only
@@ -268,6 +271,69 @@ CREATE TABLE IF NOT EXISTS veritas_bill_payment (
 	date INTEGER NOT NULL,
 	through INTEGER,
 	undivided INTEGER NOT NULL DEFAULT 0
+);
+
+-- docs/finance/interest.md INT-11: how each account's interest is worked out. A loan
+-- has a loan_method. No interest that has only built up is stored.
+CREATE TABLE IF NOT EXISTS veritas_account_interest (
+	account_id TEXT PRIMARY KEY,
+	active INTEGER NOT NULL,
+	posting TEXT NOT NULL,
+	interest_day INTEGER NOT NULL,
+	paid_every TEXT NOT NULL,
+	compounding TEXT NOT NULL,
+	loan_method TEXT,
+	category_id TEXT,
+	accrue_from INTEGER NOT NULL,
+	periods_from INTEGER NOT NULL,
+	unpaid_at_start INTEGER,
+	unpaid_asked_on INTEGER,
+	rate_check_months INTEGER,
+	rate_confirmed_on INTEGER,
+	remind_on INTEGER,
+	known_balance INTEGER,
+	known_balance_on INTEGER,
+	earlier_balance INTEGER,
+	earlier_balance_on INTEGER,
+	left_unpaid INTEGER,
+	left_unpaid_on INTEGER,
+	last_paid_on INTEGER,
+	first_due_on INTEGER,
+	interest_included_through INTEGER,
+	set_up_paid_on INTEGER
+);
+
+-- rate_e8 is the yearly rate times 100,000,000. effective_from 0 is from the beginning.
+CREATE TABLE IF NOT EXISTS veritas_account_rate (
+	account_id TEXT NOT NULL,
+	effective_from INTEGER NOT NULL,
+	rate_e8 INTEGER NOT NULL,
+	basis TEXT NOT NULL,
+	waives_unpaid INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (account_id, effective_from)
+);
+
+-- The days a loan's interest is added to its balance (INT-4.1a), both ends included.
+CREATE TABLE IF NOT EXISTS veritas_interest_span (
+	account_id TEXT NOT NULL,
+	starts INTEGER NOT NULL,
+	until INTEGER,
+	capitalizes_on INTEGER,
+	reason TEXT NOT NULL,
+	asked_paying INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (account_id, starts)
+);
+
+-- INT-6.3: what became of each period's interest. computed is Veritas's own figure,
+-- NULL when the person entered or kept theirs.
+CREATE TABLE IF NOT EXISTS veritas_interest_period (
+	account_id TEXT NOT NULL,
+	period_end INTEGER NOT NULL,
+	period_start INTEGER NOT NULL,
+	status TEXT NOT NULL,
+	transaction_id TEXT,
+	computed INTEGER,
+	PRIMARY KEY (account_id, period_end)
 );
 
 -- docs/finance/wallet.md WAL-5.1: the Wallet's cards. A card's number and PIN

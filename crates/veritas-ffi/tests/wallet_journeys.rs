@@ -83,6 +83,7 @@ impl Household {
 			kind,
 			starting_balance,
 			loan: None,
+			savings_rate: None,
 		};
 		let today: String = rusqlite::Connection::open_in_memory()
 			.unwrap()
@@ -722,6 +723,7 @@ fn credit_and_debit_cards_are_ordered_restyled_and_removed() {
 		.perform(Command::SetAccountOffBudget {
 			account_id: blue.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		})
 		.unwrap();
 	let removed = home.session.card_effects().unwrap().removed_faces;

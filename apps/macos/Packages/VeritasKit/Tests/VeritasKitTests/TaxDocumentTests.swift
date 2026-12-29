@@ -19,7 +19,7 @@ struct TaxDocumentTests {
 			TaxDetailRow(transactionId: "pharmacy", parentId: nil, date: "2027-03-14", bucket: .medical, fromTag: true, amount: -3_000, counted: 3_000, category: nil, accountName: "Visa", payee: "Pharmacy", categoryLabels: nil, notes: "", conflicting: []),
 			TaxDetailRow(transactionId: "lunch", parentId: nil, date: "2027-04-01", bucket: nil, fromTag: true, amount: -2_500, counted: nil, category: "Dining", accountName: "Visa", payee: "Cafe", categoryLabels: nil, notes: "#medical #education", conflicting: [.medical, .education])
 		],
-		conflicts: 1, summaryCsv: "", detailCsv: ""
+		conflicts: 1, waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: "", detailCsv: ""
 	)
 
 	@Test func theDocumentCarriesTheCoresFiguresAndWords() throws {

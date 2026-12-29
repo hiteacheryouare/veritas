@@ -213,8 +213,8 @@ private struct LoanSplit: View {
 					Text("This pays off the loan and leaves a credit of \(model.format.currency(credit)).")
 						.accessibilityIdentifier("moveMoney.loanProblem")
 				case nil:
-					if let estimate = loan.estimate, let rate = loan.rateBps {
-						Text("About \(model.format.currency(estimate)) is probably interest at \(Self.percent(rate)) a year.")
+					if let estimate = loan.estimate, let rate = loan.rateE8 {
+						Text("About \(model.format.currency(estimate)) is probably interest at \(interestRateText(rateE8: rate, style: model.numberStyle))% a year.")
 							.font(.text(.caption))
 							.foregroundStyle(.textSecondary)
 							.accessibilityIdentifier("moveMoney.estimate")
@@ -237,11 +237,6 @@ private struct LoanSplit: View {
 		}
 		.padding(.horizontal, Spacing.s4)
 		.frame(minHeight: Size.row)
-	}
-
-	/// Basis points as the mockup writes them: 980 is "9.80%".
-	static func percent(_ bps: Int64) -> String {
-		String(format: "%lld.%02lld%%", bps / 100, abs(bps % 100))
 	}
 }
 

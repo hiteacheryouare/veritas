@@ -1,8 +1,9 @@
 use veritas_domain::{
-	Account, AccountId, AccountMeta, AccountMetaRow, BudgetData, Category, CategoryGroup,
-	CategoryGroupId, CategoryId, CategoryKind, CategoryMapping, CategoryMeta, CategoryMetaRow,
-	CivilDate, CoreError, Money, NewAccount, NewAccountKind, Payee, PayeeId, PayeeMapping, Row,
-	SplitRole, Transaction, TransactionId, ValuationCadence, Widget, WidgetId, tax_bucket_name,
+	Account, AccountId, AccountMeta, AccountMetaRow, AccountRate, BudgetData, Category,
+	CategoryGroup, CategoryGroupId, CategoryId, CategoryKind, CategoryMapping, CategoryMeta,
+	CategoryMetaRow, CivilDate, CoreError, Money, NewAccount, NewAccountKind, Payee, PayeeId,
+	PayeeMapping, Row, SplitRole, Transaction, TransactionId, ValuationCadence, Widget, WidgetId,
+	tax_bucket_name,
 };
 
 use crate::starter::StarterGroup;
@@ -208,7 +209,6 @@ pub fn plan_new_account(
 				let terms = account.loan.clone().unwrap_or_default();
 				AccountMeta {
 					kind: Some(account.kind.account_kind()),
-					loan_rate_bps: terms.rate_bps,
 					loan_payment: terms.payment,
 					loan_payment_day: terms.payment_day,
 					lender: terms.lender,
@@ -218,6 +218,10 @@ pub fn plan_new_account(
 			},
 		}),
 	];
+	if let Some(rate_e8) = account.loan.as_ref().and_then(|terms| terms.rate_e8) {
+		let rate = AccountRate::first(id.clone(), rate_e8);
+		rows.push(Row::AccountRate(rate.into()));
+	}
 	let opening = account.opening_balance()?;
 	if opening != Money::ZERO {
 		let existing = data

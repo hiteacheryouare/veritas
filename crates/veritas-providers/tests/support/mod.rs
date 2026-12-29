@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use veritas_actual::{Access, ImportOutcome, Store, import_actual_zip};
+use veritas_domain::{AccountId, AccountRate, Change};
 use veritas_domain::{
 	AccountIdentity, AccountKind, AccountMeta, BudgetData, Cadence, CategoryEmoji, CivilDate, Goal,
 	GoalId, GoalStatus, ImportSource, IncomeDelta, LoanPart, LoanPaymentPart, LoanPaymentPartId,
@@ -17,6 +18,10 @@ use veritas_providers::{
 	ImportError, ImportInput, ImportOptions, ImportPlan, ImportProvider, OfxImport, PlanContent,
 	QifImport, StagedTransactions,
 };
+
+#[path = "../../../veritas-domain/tests/support/interest_rows.rs"]
+mod interest_rows;
+use interest_rows::interest_rows;
 
 pub fn fixture_path(relative: &str) -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -238,11 +243,12 @@ fn add_goal_scenario_and_meta(
 				.collect(),
 		},
 	);
+	let rate = AccountRate::first(account.clone(), 6_490_000);
+	data.account_rates.insert(rate.key(), rate);
 	data.account_meta.insert(
 		account.clone(),
 		AccountMeta {
 			kind: Some(AccountKind::Liability),
-			loan_rate_bps: Some(649),
 			loan_payment: Some(Money::from_minor(123_456)),
 			loan_payment_day: Some(15),
 			lender: Some("Fernwood Credit Union".to_owned()),
@@ -266,6 +272,7 @@ fn add_goal_scenario_and_meta(
 			line: transaction.clone(),
 			part: LoanPart::Escrow,
 			loan: Some(veritas_domain::AccountId::new("part-loan")),
+			computed: None,
 			tombstone: false,
 		},
 	);
@@ -322,6 +329,10 @@ fn add_goal_scenario_and_meta(
 		undivided: true,
 	};
 	data.bill_payments.insert(part.transaction.clone(), part);
+	let savings = AccountId::new("rates-savings");
+	for row in interest_rows(&savings, account, category, transaction) {
+		Change::put(data, row).apply(data);
+	}
 	data.migration_applied.insert(
 		"goal:groceries".to_owned(),
 		MigrationApplied {

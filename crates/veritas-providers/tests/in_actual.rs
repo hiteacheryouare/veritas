@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use veritas_domain::AccountRate;
 use veritas_domain::*;
 use veritas_providers::{note_lines, schedule_names};
 
@@ -56,7 +57,9 @@ fn june() -> Option<CivilDate> {
 }
 
 fn line(data: &BudgetData, note: &str) -> Option<String> {
-	note_lines(data).get(note).cloned()
+	note_lines(data, CivilDate::new(2026, 12, 23).unwrap())
+		.get(note)
+		.cloned()
 }
 
 /// Data with the goal, and what Actual already has about it.
@@ -233,14 +236,17 @@ fn loan(off_budget: bool, tombstone: bool) -> Account {
 
 #[test]
 fn loan_words_are_the_parts_that_are_set_exp_6_7() {
-	let words = |account: Account, meta: AccountMeta| {
+	let at = |rate_e8, account: Account, meta: AccountMeta| {
 		let mut data = BudgetData::empty(BudgetType::Envelope);
 		data.accounts.insert(account.id.clone(), account);
 		data.account_meta.insert(AccountId::new("loan"), meta);
+		let rate = AccountRate::first(AccountId::new("loan"), rate_e8);
+		data.account_rates.insert(rate.key(), rate);
 		line(&data, "account-loan")
 	};
+	let words = |account, meta| at(6_250_000, account, meta);
 	let all = AccountMeta {
-		loan_rate_bps: Some(625),
+		kind: Some(AccountKind::Liability),
 		loan_payment: Some(Money::from_minor(41_000)),
 		loan_payment_day: Some(5),
 		lender: Some(" Harbor Bank ".to_owned()),
@@ -253,11 +259,10 @@ fn loan_words_are_the_parts_that_are_set_exp_6_7() {
 	for lender in ["Bank #1", "Harbor\nBank"] {
 		let meta = AccountMeta {
 			lender: Some(lender.to_owned()),
-			loan_rate_bps: Some(5),
 			..all.clone()
 		};
 		assert_eq!(
-			words(loan(true, false), meta).as_deref(),
+			at(50_000, loan(true, false), meta).as_deref(),
 			Some("Veritas: loan, rate 0.05%, payment 410.00, payment day 5"),
 			"{lender:?}"
 		);

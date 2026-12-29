@@ -746,7 +746,7 @@ fn check_can_hold_value(data: &BudgetData, account: &Account) -> Result<(), Core
 	let fits = !account.off_budget
 		&& !account.closed
 		&& data.stored_value_card(&account.id).is_none()
-		&& !faces::has_loan_details(data, &account.id)
+		&& !data.has_loan_details(&account.id)
 		&& !crate::valuations::has_valuations(data, &account.id)
 		&& faces::on(data, &account.id).is_empty()
 		&& accounts::balances(data, &account.id)?.total >= Money::ZERO;
@@ -781,7 +781,7 @@ fn suits_face(data: &BudgetData, account: &Account, kind: CardKind) -> bool {
 		CardKind::Credit => !account.off_budget && !sides.contains(&AccountKind::Asset),
 		_ => !sides.contains(&AccountKind::Liability),
 	};
-	on_its_side && !faces::has_loan_details(data, &account.id)
+	on_its_side && !data.has_loan_details(&account.id)
 }
 
 /// A credit or debit card taken off an account that changed into one it can't

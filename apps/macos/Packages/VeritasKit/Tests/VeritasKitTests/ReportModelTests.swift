@@ -98,7 +98,7 @@ enum ReportSamples {
 	static func column(_ month: Month?, first: String, last: String, income: Int64, expenses: Int64, unreviewed: Int64 = 0, categories: [ReportCategory] = []) -> NetProfitColumn {
 		NetProfitColumn(
 			first: first, last: last, month: month,
-			income: section(income), expenses: section(expenses, categories),
+			income: section(income), expenses: section(expenses, categories), addedInterest: line(0),
 			netProfit: ReportLine(total: income - expenses, count: 6),
 			debtPaydown: section(0), savings: section(0),
 			netCashFlow: ReportLine(total: income - expenses, count: 6),
@@ -111,7 +111,7 @@ enum ReportSamples {
 	static func flow(_ month: Month?, opening: Int64, closing: Int64, unreviewed: Int64 = 0) -> CashFlowColumn {
 		CashFlowColumn(
 			first: month?.firstDay ?? "2026-10-01", last: month?.lastDay ?? "2026-11-30", month: month,
-			opening: opening, netProfit: line(closing - opening), debtPaydown: line(0), savings: line(0),
+			opening: opening, netProfit: line(closing - opening), addedInterest: line(0), debtPaydown: line(0), savings: line(0),
 			netCashFlow: line(closing - opening - unreviewed), unreviewedTransfers: line(unreviewed),
 			changeFromOperations: closing - opening, inTransit: line(0), startingBalances: line(0),
 			reconciliationAdjustments: line(0), closing: closing
@@ -613,7 +613,7 @@ struct OwnersEquityLinesTests {
 		return OwnersEquity(
 			first: "2026-01-01", last: "2026-01-31", opening: 100_000,
 			netIncome: ReportLine(total: 5_000, count: 1), capitalizedTransfers: none, startingBalances: none,
-			reconciliationAdjustments: none, revaluations: none, unpairedTransfers: none, inTransit: none,
+			reconciliationAdjustments: none, revaluations: none, offBudgetInterest: none, loanEntries: none, unpairedTransfers: none, inTransit: none,
 			closing: 106_000, unexplained: unexplained
 		)
 	}

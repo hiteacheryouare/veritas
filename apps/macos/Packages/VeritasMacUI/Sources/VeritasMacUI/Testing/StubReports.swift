@@ -106,7 +106,7 @@ final class StubReports: @unchecked Sendable {
 				reportCategory(paycheck, income - interest, UInt64(months.count * 2)),
 				reportCategory(interestCategory, interest, UInt64(months.count))
 			]),
-			expenses: ReportSection(total: expenses, count: rows, categories: lines),
+			expenses: ReportSection(total: expenses, count: rows, categories: lines), addedInterest: line(0, 0),
 			netProfit: line(netProfit, rows + incomeCount),
 			debtPaydown: ReportSection(total: debt, count: debt == 0 ? 0 : UInt64(months.count), categories: []),
 			savings: ReportSection(total: savings, count: UInt64(months.count), categories: []),
@@ -151,7 +151,7 @@ final class StubReports: @unchecked Sendable {
 		let change = column.netCashFlow.total
 		return CashFlowColumn(
 			first: first ?? column.first, last: last ?? column.last, month: month, opening: opening,
-			netProfit: column.netProfit, debtPaydown: line(-column.debtPaydown.total, column.debtPaydown.count),
+			netProfit: column.netProfit, addedInterest: line(0, 0), debtPaydown: line(-column.debtPaydown.total, column.debtPaydown.count),
 			savings: line(-column.savings.total, column.savings.count), netCashFlow: column.netCashFlow,
 			unreviewedTransfers: line(0, 0), changeFromOperations: change, inTransit: line(0, 0),
 			startingBalances: line(0, 0), reconciliationAdjustments: line(0, 0), closing: opening + change

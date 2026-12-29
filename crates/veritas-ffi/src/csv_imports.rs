@@ -572,6 +572,7 @@ fn core_kind(kind: NewAccountKind) -> veritas_domain::NewAccountKind {
 		kind,
 		starting_balance: 0,
 		loan: None,
+		savings_rate: None,
 	})
 	.kind
 }
@@ -807,7 +808,10 @@ fn preview_of(
 		for row in &reviewed.rows {
 			if !matches!(
 				row.status,
-				RowStatus::Matched { .. } | RowStatus::HeldBack(_)
+				RowStatus::Matched { .. }
+					| RowStatus::HeldBack(_)
+					| RowStatus::Interest(_)
+					| RowStatus::InterestInPayments
 			) && prepared.offers.iter().all(|offer| offer.row != row.index)
 			{
 				continue;

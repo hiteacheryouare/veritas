@@ -170,6 +170,7 @@ private struct ChoiceRow: View {
 		case .attach: ImportWords.link
 		case .add: ImportWords.addAsNew
 		case .skip: ImportWords.leaveOut
+		case .asInterest: ImportWords.useAmount(model.format.currency(row.amount))
 		}
 	}
 }

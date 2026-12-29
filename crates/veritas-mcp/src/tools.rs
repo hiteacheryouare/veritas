@@ -217,9 +217,11 @@ fn notices(reader: &Reader, tool: &str) -> Value {
 	}
 	if tool == "accounts" {
 		add("valueUpdated");
+		add("interest");
 	}
 	if tool == "transactions" {
 		add("valueUpdates");
+		add("estimates");
 		add("cut");
 	}
 	if tool == "bills" {

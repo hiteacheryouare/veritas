@@ -77,6 +77,7 @@ fn row(id: Option<&str>, d: u32, minor: i64, payee: &str) -> StagedTransaction {
 		split_mismatch: false,
 		type_mismatch: false,
 		other_type: false,
+		interest: false,
 		extra_fields: false,
 		original_currency: false,
 		correction: None,

@@ -154,6 +154,8 @@ pub struct StagedTransaction {
 	pub type_mismatch: bool,
 	/// The row's type is something other than debit or credit, and the plan doesn't keep it (L14).
 	pub other_type: bool,
+	/// The row's type is interest (an OFX `INT`).
+	pub interest: bool,
 	/// A merchant code or payee address the plan doesn't keep.
 	pub extra_fields: bool,
 	/// The row names a currency of its own (IMP-8.3, L13).

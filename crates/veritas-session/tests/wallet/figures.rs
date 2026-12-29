@@ -365,7 +365,7 @@ fn the_last_paying_account_is_remembered() {
 		Some(chk.clone()),
 		"a closed account can't pay"
 	);
-	books.write(|data| accounts::set_off_budget(data, &chk, true));
+	books.write(|data| accounts::set_off_budget(data, &chk, true, None, day(TODAY)));
 	assert_eq!(last_paid_from(books.data(), &card("g")), None);
 }
 
@@ -373,7 +373,7 @@ fn the_last_paying_account_is_remembered() {
 #[test]
 fn a_face_goes_when_its_account_becomes_one_it_cant_be_on() {
 	type Step = fn(&BudgetData, &AccountId) -> Result<Vec<Row>, CoreError>;
-	let off: Step = |data, id| accounts::set_off_budget(data, id, true);
+	let off: Step = |data, id| accounts::set_off_budget(data, id, true, None, day(TODAY));
 	let savings: Step = |data, id| set_account_label(data, id, AccountLabel::Savings);
 	let checking: Step = |data, id| set_account_label(data, id, AccountLabel::Checking);
 	let line: Step = |data, id| set_account_label(data, id, AccountLabel::LineOfCredit);
@@ -433,7 +433,7 @@ fn a_debit_card_stays_when_its_account_gets_a_stated_value() {
 	let mut books = household(TODAY);
 	books.account("saved", NewAccountKind::Savings);
 	let saved = AccountId::new("saved");
-	books.write(|data| accounts::set_off_budget(data, &saved, true));
+	books.write(|data| accounts::set_off_budget(data, &saved, true, None, day(TODAY)));
 	books.run(WalletCommand::AddCard(face("f", CardKind::Debit, "saved")));
 	books.write(|data| {
 		veritas_session::valuations::set_value(
@@ -466,7 +466,7 @@ fn a_credit_face_that_came_back_off_budget_is_kept_and_not_counted() {
 	books.run(WalletCommand::AddCard(face("f", CardKind::Credit, VISA)));
 	let kept = books.data().cards[&card("f")].clone();
 	let visa = AccountId::new(VISA);
-	books.write(|data| accounts::set_off_budget(data, &visa, true));
+	books.write(|data| accounts::set_off_budget(data, &visa, true, None, day(TODAY)));
 	books.write(|_| {
 		Ok(vec![Row::Card(CardRow {
 			id: kept.id.clone(),

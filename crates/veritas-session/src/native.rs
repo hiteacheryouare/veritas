@@ -93,13 +93,14 @@ impl Backend for WorkingCopy {
 		metadata: &Path,
 		to: &Path,
 		choices: &ActualExportChoices,
+		today: CivilDate,
 	) -> Result<ExportOutcome, CoreError> {
 		let name = metadata
 			.parent()
 			.map(crate::session::budget_name)
 			.transpose()?
 			.flatten();
-		let additions = additions(&WorkingCopy::load(self)?, choices, name);
+		let additions = additions(&WorkingCopy::load(self)?, choices, name, today);
 		match veritas_actual::export_document_to_actual_zip_with(self, to, &additions)? {
 			DocumentExport::Exported(report) => Ok(ExportOutcome::Exported(report)),
 			DocumentExport::Refused(report) => Ok(ExportOutcome::Refused(report)),
@@ -219,10 +220,11 @@ pub(crate) fn additions(
 	data: &BudgetData,
 	choices: &ActualExportChoices,
 	budget_name: Option<String>,
+	today: CivilDate,
 ) -> ActualAdditions {
 	ActualAdditions {
 		note_lines: if choices.note_lines {
-			veritas_providers::note_lines(data)
+			veritas_providers::note_lines(data, today)
 		} else {
 			BTreeMap::new()
 		},
@@ -230,6 +232,7 @@ pub(crate) fn additions(
 		budget_name,
 		date_format: choices.date_format.clone(),
 		first_day_of_week: choices.first_day_of_week.clone(),
+		loan_rates_bps: veritas_providers::loan_rates_in_bps(data, today),
 	}
 }
 

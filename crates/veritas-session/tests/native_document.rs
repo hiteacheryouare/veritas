@@ -531,14 +531,14 @@ fn setting_aside_never_overwrites_and_never_adopts_a_bad_file() {
 	assert!(!aside.exists());
 }
 
+const UNDO_VERSION_12: &str = include_str!("support/undo_v12.sql");
+
 /// Turns a current working copy back into one an earlier Veritas (schema 6) wrote.
 fn as_schema_6(db: &Path) {
 	let conn = rusqlite::Connection::open(db).unwrap();
+	conn.execute_batch(UNDO_VERSION_12).unwrap();
 	conn.execute_batch(
-		"DROP TABLE bill_occurrences;
-		DROP TABLE bill_payments;
-		ALTER TABLE loan_payment_parts DROP COLUMN loan_id;
-		DROP TABLE statement_packets;
+		"DROP TABLE statement_packets;
 		DROP TABLE budget_pins;
 		DROP TABLE card_vault;
 		DROP TABLE card_secrets;
@@ -565,9 +565,7 @@ fn without_versions(db: &Path, missing: &[i64]) {
 				"DROP TABLE card_vault; DROP TABLE card_secrets; DROP TABLE card_moves; DROP TABLE cards;"
 			}
 			11 => "DROP TABLE statement_packets; DROP TABLE budget_pins;",
-			12 => {
-				"DROP TABLE bill_occurrences; DROP TABLE bill_payments; ALTER TABLE loan_payment_parts DROP COLUMN loan_id;"
-			}
+			12 => UNDO_VERSION_12,
 			other => panic!("no way back from {other}"),
 		};
 		conn.execute_batch(undone).unwrap();

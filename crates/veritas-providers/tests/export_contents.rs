@@ -12,6 +12,10 @@ use veritas_providers::{
 	OfxExport, OutsideTheBudget, UtcInstant, YnabCsvExport, actual_export_review, note_lines,
 };
 
+#[path = "../../veritas-domain/tests/support/interest_rows.rs"]
+mod interest_rows;
+use interest_rows::interest_rows;
+
 fn budget() -> BudgetData {
 	let mut data = BudgetData::empty(BudgetType::Envelope);
 	data.format.currency_code = Some("USD".to_owned());
@@ -1050,7 +1054,7 @@ fn a_full_list_reads_as_sentences() {
 #[test]
 fn what_a_note_line_tells_isnt_listed_as_unseen() {
 	let data = full();
-	let lines = note_lines(&data);
+	let lines = note_lines(&data, CivilDate::new(2026, 12, 23).unwrap());
 	let said: Vec<String> = actual_export_review(&data, OutsideTheBudget::default(), &lines)
 		.into_iter()
 		.map(|loss| loss.message)
@@ -1126,8 +1130,33 @@ fn statement_pages_are_said_to_stay_only_when_there_are_some() {
 	);
 }
 
+fn fill_interest(data: &mut BudgetData, wanted: fn(&Row) -> bool) {
+	let checking = AccountId::new("checking");
+	let rows = interest_rows(
+		&checking,
+		&checking,
+		&CategoryId::new("pay"),
+		&TransactionId::new("t"),
+	);
+	for row in rows.into_iter().filter(wanted) {
+		Change::put(data, row).apply(data);
+	}
+}
+
 /// One table filled at a time, by its `veritas_*` name.
-const ACTUAL_TABLES: [(&str, Fill); 24] = [
+const ACTUAL_TABLES: [(&str, Fill); 28] = [
+	("veritas_account_interest", |d| {
+		fill_interest(d, |row| matches!(row, Row::AccountInterest(_)));
+	}),
+	("veritas_account_rate", |d| {
+		fill_interest(d, |row| matches!(row, Row::AccountRate(_)));
+	}),
+	("veritas_interest_period", |d| {
+		fill_interest(d, |row| matches!(row, Row::InterestPeriod(_)));
+	}),
+	("veritas_interest_span", |d| {
+		fill_interest(d, |row| matches!(row, Row::InterestSpan(_)));
+	}),
 	("veritas_account_identity", |d| {
 		d.account_identities.insert(
 			AccountId::new("checking"),
@@ -1242,6 +1271,7 @@ const ACTUAL_TABLES: [(&str, Fill); 24] = [
 				line: TransactionId::new("l"),
 				part: LoanPart::Interest,
 				loan: Some(veritas_domain::AccountId::new("part-loan")),
+				computed: None,
 				tombstone: false,
 			},
 		);

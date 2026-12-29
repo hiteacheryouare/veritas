@@ -332,11 +332,11 @@ fn loan_book() -> Book {
 		.child_of("pay");
 	book.spend("Loan interest", "2026-12-10", -8000)
 		.child_of("pay");
+	book.set_rate("LOAN", 980);
 	book.budget.account_meta.insert(
 		acct("LOAN"),
 		AccountMeta {
 			kind: Some(AccountKind::Liability),
-			loan_rate_bps: Some(980),
 			loan_payment: Some(cents(40000)),
 			loan_payment_day: Some(10),
 			lender: None,
@@ -388,7 +388,6 @@ fn fc_2_a_loan_without_a_recorded_payment_is_reported() {
 		acct("LOAN"),
 		AccountMeta {
 			kind: Some(AccountKind::Liability),
-			loan_rate_bps: None,
 			loan_payment: Some(cents(40000)),
 			loan_payment_day: Some(10),
 			lender: None,
@@ -455,11 +454,11 @@ fn fc_2_loan_escrow_repeats_from_the_last_payment() {
 	book.spend("Loan interest", "2026-12-10", -8270)
 		.child_of("pay");
 	book.spend("Electric", "2026-12-10", -50000).child_of("pay");
+	book.set_rate("LOAN", 980);
 	book.budget.account_meta.insert(
 		acct("LOAN"),
 		AccountMeta {
 			kind: Some(AccountKind::Liability),
-			loan_rate_bps: Some(980),
 			loan_payment: Some(cents(100000)),
 			loan_payment_day: Some(10),
 			lender: None,
@@ -510,11 +509,11 @@ fn fc_2_a_mortgage_bill_is_split_not_one_transfer() {
 	book.spend("Loan interest", "2027-01-01", -150100)
 		.child_of("jan");
 	book.spend("Electric", "2027-01-01", -50000).child_of("jan");
+	book.set_rate("LOAN", 600);
 	book.budget.account_meta.insert(
 		acct("LOAN"),
 		AccountMeta {
 			kind: Some(AccountKind::Liability),
-			loan_rate_bps: Some(600),
 			loan_payment: None,
 			loan_payment_day: None,
 			lender: None,
@@ -620,11 +619,10 @@ fn mapped_last_payment(
 ) {
 	let plain: Vec<(&str, i64)> = parts.iter().map(|(c, a, _)| (*c, *a)).collect();
 	last_payment(book, owed_before, principal, &plain);
-	book.budget
-		.account_meta
-		.get_mut(&acct("LOAN"))
-		.unwrap()
-		.loan_rate_bps = rate;
+	book.budget.account_rates.clear();
+	if let Some(bps) = rate {
+		book.set_rate("LOAN", bps);
+	}
 	let mut lines: Vec<&veritas_domain::Transaction> = book
 		.budget
 		.transactions
@@ -652,6 +650,7 @@ fn mapped_last_payment(
 				line: line.id.clone(),
 				part: (*part)?,
 				loan: None,
+				computed: None,
 				tombstone: false,
 			})
 		})
@@ -672,11 +671,11 @@ fn last_payment(book: &mut Book, owed_before: i64, principal: i64, parts: &[(&st
 	for (category, amount) in parts {
 		book.spend(category, "2026-12-01", -amount).child_of("dec");
 	}
+	book.set_rate("LOAN", 600);
 	book.budget.account_meta.insert(
 		acct("LOAN"),
 		AccountMeta {
 			kind: Some(AccountKind::Liability),
-			loan_rate_bps: Some(600),
 			loan_payment: Some(cents(total)),
 			loan_payment_day: Some(1),
 			lender: None,

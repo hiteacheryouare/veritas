@@ -58,7 +58,7 @@ pub enum LoanPaymentPart {
 
 /// v86, LN-3 and LN-16. Why a bill isn't posted until the person looks at it.
 /// None of these is an error.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum BillWait {
 	/// Every loan it pays owes nothing. The bill can end.
 	PaidOff,
@@ -74,6 +74,9 @@ pub enum BillWait {
 	Amount { last: i64 },
 	/// More than one transaction in the loan's account could be this payment.
 	OtherSide,
+	/// v87. A payment on `date` already has interest, which may be for the
+	/// same days.
+	LaterPayment { date: String },
 }
 
 impl From<Wait> for BillWait {
@@ -85,6 +88,9 @@ impl From<Wait> for BillWait {
 			Wait::Envelope => BillWait::Envelope,
 			Wait::Amount { last, .. } => BillWait::Amount { last: last.minor() },
 			Wait::OtherSide => BillWait::OtherSide,
+			Wait::LaterPayment(date) => BillWait::LaterPayment {
+				date: date.to_string(),
+			},
 		}
 	}
 }
@@ -100,6 +106,10 @@ pub struct BillPaymentLine {
 	/// The loan it pays, and `part`, which is `nil` for the principal.
 	pub loan_account_id: Option<String>,
 	pub part: Option<LoanPaymentPart>,
+	/// v87. It is the interest we worked out, so "about" goes before it. A
+	/// line `changeBillLine` changed is the person's own.
+	#[uniffi(default = false)]
+	pub is_estimate: bool,
 }
 
 impl From<&PaidLine> for BillPaymentLine {
@@ -115,6 +125,7 @@ impl From<&PaidLine> for BillPaymentLine {
 				LoanPart::Escrow => LoanPaymentPart::Escrow,
 				LoanPart::Fees => LoanPaymentPart::Fees,
 			}),
+			is_estimate: line.estimate,
 		}
 	}
 }
@@ -132,6 +143,7 @@ impl From<&BillPaymentLine> for PaidLine {
 				LoanPaymentPart::Escrow => LoanPart::Escrow,
 				LoanPaymentPart::Fees => LoanPart::Fees,
 			}),
+			estimate: line.is_estimate,
 		}
 	}
 }

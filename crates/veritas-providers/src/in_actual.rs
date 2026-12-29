@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	Account, AccountKind, AccountMeta, BudgetData, Category, CategoryKind, CategoryMeta, CivilDate,
-	Goal, GoalNote, GoalStatus, ScheduleId, goal_note, note_template_names, stored_template_names,
-	tax_bucket_name,
+	Account, AccountId, AccountKind, AccountMeta, BudgetData, Category, CategoryKind, CategoryMeta,
+	CivilDate, Goal, GoalNote, GoalStatus, ScheduleId, goal_note, note_template_names, rate_text,
+	stored_template_names, tax_bucket_name,
 };
 
 /// EXP-6.6: Actual shows a goal's target from the note's one readable `#goal`
@@ -70,13 +70,17 @@ fn fits_on_a_line(name: &str) -> bool {
 }
 
 /// EXP-6.7: what the person typed, never the lender's own terms.
-pub(crate) fn loan_words(account: &Account, meta: &AccountMeta) -> Option<String> {
+/// `rate_e8` is today's.
+pub(crate) fn loan_words(
+	account: &Account,
+	meta: &AccountMeta,
+	rate_e8: Option<i64>,
+) -> Option<String> {
 	if account.tombstone || !account.off_budget || meta.kind == Some(AccountKind::Asset) {
 		return None;
 	}
 	let words: Vec<String> = [
-		meta.loan_rate_bps
-			.map(|bps| format!("rate {}.{:02}%", bps / 100, bps % 100)),
+		rate_e8.map(|rate| format!("rate {}%", rate_text(rate, '.'))),
 		meta.lender
 			.as_deref()
 			.map(str::trim)
@@ -92,14 +96,39 @@ pub(crate) fn loan_words(account: &Account, meta: &AccountMeta) -> Option<String
 	(!words.is_empty()).then(|| format!("loan, {}", words.join(", ")))
 }
 
+/// A debt's rate on `today`. A savings rate isn't one of its loan details.
+pub(crate) fn loan_rate_on(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Option<i64> {
+	let is_debt = data
+		.account_meta
+		.get(account)
+		.is_some_and(|meta| meta.kind == Some(AccountKind::Liability));
+	is_debt.then(|| data.rate_on(account, today)).flatten()
+}
+
+/// Today's rate of each loan in basis points, for a reader that knows no
+/// finer one (INT-13).
+pub fn loan_rates_in_bps(data: &BudgetData, today: CivilDate) -> BTreeMap<AccountId, i64> {
+	data.account_meta
+		.keys()
+		.filter_map(|id| {
+			let rate = loan_rate_on(data, id, today)?;
+			Some((id.clone(), (rate + 5_000) / 10_000))
+		})
+		.collect()
+}
+
 /// Whether [`loan_words`] says everything `meta` has about the loan.
 pub(crate) fn loan_words_say_it_all(account: &Account, meta: &AccountMeta) -> bool {
-	loan_words(account, meta).is_some() && meta.lender.as_deref().is_none_or(fits_on_a_line)
+	loan_words(account, meta, None).is_some() && meta.lender.as_deref().is_none_or(fits_on_a_line)
 }
 
 /// The `Veritas:` line of each note that gets one, by note id: one line with
 /// every fact on it, and never a `#` (EXA-8, EXA-9).
-pub fn note_lines(data: &BudgetData) -> BTreeMap<String, String> {
+pub fn note_lines(data: &BudgetData, today: CivilDate) -> BTreeMap<String, String> {
 	let live = |id| {
 		data.categories
 			.get(id)
@@ -127,7 +156,10 @@ pub fn note_lines(data: &BudgetData) -> BTreeMap<String, String> {
 	}
 	for (id, meta) in &data.account_meta {
 		if let Some(account) = data.accounts.get(id) {
-			add(account_note_id(id), loan_words(account, meta));
+			add(
+				account_note_id(id),
+				loan_words(account, meta, loan_rate_on(data, id, today)),
+			);
 		}
 	}
 	parts

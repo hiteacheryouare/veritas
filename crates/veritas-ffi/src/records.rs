@@ -130,7 +130,11 @@ impl From<&CoreEntity> for EntityRef {
 			month: None,
 		};
 		match entity {
-			CoreEntity::Account(id) => row(EntityKind::Account, id),
+			CoreEntity::Account(id)
+			| CoreEntity::AccountInterest(id)
+			| CoreEntity::AccountRate(id, _)
+			| CoreEntity::InterestSpan(id, _)
+			| CoreEntity::InterestPeriod(id, _) => row(EntityKind::Account, id),
 			CoreEntity::AccountGroup(id) => row(EntityKind::AccountGroup, id),
 			CoreEntity::CategoryGroup(id) => row(EntityKind::CategoryGroup, id),
 			CoreEntity::Category(id) => row(EntityKind::Category, id),
@@ -362,6 +366,9 @@ pub struct NewAccount {
 	/// v9. A loan's or a mortgage's terms, saved with it (R-DEBT-1).
 	#[uniffi(default = None)]
 	pub loan: Option<crate::money::LoanTerms>,
+	/// v87. Turns interest on with the account, for one that earns it.
+	#[uniffi(default = None)]
+	pub savings_rate: Option<crate::InterestRateDraft>,
 }
 
 /// What setup offers. The core decides each one's budget flag and side

@@ -136,6 +136,7 @@ fn account(
 					kind,
 					starting_balance: starting,
 					loan,
+					savings_rate: None,
 				},
 			},
 		),
@@ -362,7 +363,7 @@ fn a_year_of_mortgage_payments_with_escrow_a_fee_edits_deletes_and_a_payoff_read
 		NewAccountKind::Mortgage,
 		1_500_000,
 		Some(LoanTerms {
-			rate_bps: Some(590),
+			rate_e8: Some(5_900_000),
 			payment: Some(130_000),
 			payment_day: Some(1),
 			lender: Some("Big Bank".to_owned()),
@@ -803,7 +804,7 @@ fn amounts_actual_cannot_load_are_overflow_everywhere_money_is_typed() {
 		NewAccountKind::Loan,
 		100_000,
 		Some(LoanTerms {
-			rate_bps: Some(500),
+			rate_e8: Some(5_000_000),
 			payment: Some(10_000),
 			payment_day: None,
 			lender: None,
@@ -862,7 +863,7 @@ fn amounts_actual_cannot_load_are_overflow_everywhere_money_is_typed() {
 	assert!(overflow(session.perform(Command::SetLoanTerms {
 		account_id: loan.clone(),
 		terms: LoanTerms {
-			rate_bps: None,
+			rate_e8: None,
 			payment: Some(max + 1),
 			payment_day: None,
 			lender: None,

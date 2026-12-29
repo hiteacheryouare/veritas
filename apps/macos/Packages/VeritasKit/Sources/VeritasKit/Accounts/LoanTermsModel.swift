@@ -18,29 +18,23 @@ public final class LoanTermsModel: Identifiable {
 	public init(workspace: WorkspaceModel, terms: LoanTerms? = nil, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
 		let style = workspace.numberStyle
-		rateText = terms?.rateBps.map { Self.rateText($0, decimalSeparator: workspace.format.decimalSeparator) } ?? ""
+		rateText = terms?.rateE8.map { interestRateText(rateE8: $0, style: style) } ?? ""
 		payment = AmountFieldModel(amount: terms?.payment ?? 0, style: style, reader: reader)
 		if terms?.payment == nil { payment.type("") }
 		paymentDay = terms?.paymentDay
 		lender = terms?.lender ?? ""
 	}
 
-	/// 980 basis points is "9.80".
-	public nonisolated static func rateText(_ bps: Int64, decimalSeparator: String = ".") -> String {
-		String(format: "%lld%@%02lld", bps / 100, decimalSeparator, abs(bps % 100))
-	}
-
 	/// What's typed as terms, or `nil` with `problem` set when a field can't be read.
 	public func terms() async -> LoanTerms? {
-		var terms = LoanTerms(rateBps: nil, payment: nil, paymentDay: nil, lender: nil)
+		var terms = LoanTerms(rateE8: nil, payment: nil, paymentDay: nil, lender: nil)
 		let rate = rateText.trimmingCharacters(in: .whitespaces)
 		if !rate.isEmpty {
-			let style = workspace.numberStyle
-			guard let bps = try? await workspace.quietly({ try await $0.evaluateRate(rate, style: style) }) else {
+			guard case .rate(let rateE8) = readInterestRate(text: rate) else {
 				problem = "We can't read \(rate) as a rate. Enter a percent, such as 6.25."
 				return nil
 			}
-			terms.rateBps = bps
+			terms.rateE8 = rateE8
 		}
 		if !payment.text.trimmingCharacters(in: .whitespaces).isEmpty {
 			guard let amount = await payment.commit() else {

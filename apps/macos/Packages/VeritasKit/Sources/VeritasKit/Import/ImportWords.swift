@@ -12,6 +12,10 @@ public enum ImportWords {
 	public static let addAsNew = "Add as new"
 	public static let leaveOut = "Leave out"
 
+	public static func useAmount(_ amount: String) -> String {
+		"Use \(amount)"
+	}
+
 	public static func intoAccount(file: String, account: String) -> String {
 		"\(file) into \(account)"
 	}

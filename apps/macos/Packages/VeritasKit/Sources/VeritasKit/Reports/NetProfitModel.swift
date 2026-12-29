@@ -108,6 +108,9 @@ public final class NetProfitModel {
 		return (report.months + [report.total]).contains { $0.unreviewed.total != 0 }
 	}
 
+	/// INT-10.4: no cash moved, so Net cash flow adds it back.
+	private var hasAddedInterest: Bool { columns.contains { $0.addedInterest.total != 0 } }
+
 	public func toggle(_ line: NetProfitLine) {
 		if expanded.contains(line) { expanded.remove(line) } else { expanded.insert(line) }
 	}
@@ -129,6 +132,7 @@ public final class NetProfitModel {
 			if expanded.contains(line) { rows += categoryRows(line) }
 		}
 		rows.append(row(.netProfit, style: .total))
+		if hasAddedInterest { rows.append(row(.addedInterest, style: .below)) }
 		for line in [NetProfitLine.debtPaydown, .savings] {
 			rows.append(row(line, style: .below))
 			if expanded.contains(line) { rows += categoryRows(line) }
@@ -143,13 +147,14 @@ public final class NetProfitModel {
 			let value = Self.value(line, in: column)
 			return cell(line, category: nil, amount: value.total, count: value.count, column: column, title: ReportWords.line(line))
 		}
-		let canExpand = Self.section(line, in: report?.total).map { !$0.categories.isEmpty } ?? false
+		let hasEnvelopes = Self.section(line, in: report?.total).map { !$0.categories.isEmpty } ?? false
+		let canExpand = hasEnvelopes || (line == .expenses && hasAddedInterest)
 		return NetProfitRow(id: "\(line)", title: ReportWords.line(line), line: line, style: style, canExpand: canExpand, cells: cells)
 	}
 
 	private func categoryRows(_ line: NetProfitLine) -> [NetProfitRow] {
 		guard let total = Self.section(line, in: report?.total) else { return [] }
-		return total.categories.map { category in
+		var rows = total.categories.map { category in
 			let title = ReportWords.category(category.name, labels: category.labels)
 			let cells = columns.map { column in
 				let match = Self.section(line, in: column)?.categories.first { $0.categoryId == category.categoryId }
@@ -157,6 +162,12 @@ public final class NetProfitModel {
 			}
 			return NetProfitRow(id: "\(line).\(category.categoryId ?? "-")", title: title, line: line, style: .category, canExpand: false, cells: cells)
 		}
+		if line == .expenses, hasAddedInterest {
+			let title = ReportWords.addedInterest
+			let cells = columns.map { cell(.addedInterest, category: nil, amount: $0.addedInterest.total, count: $0.addedInterest.count, column: $0, title: title) }
+			rows.append(NetProfitRow(id: "expenses.addedInterest", title: title, line: .addedInterest, style: .category, canExpand: false, cells: cells))
+		}
+		return rows
 	}
 
 	private func cell(_ line: NetProfitLine, category: ReportCategory?, amount: Int64, count: UInt64, column: NetProfitColumn, title: String) -> NetProfitCell {
@@ -196,6 +207,7 @@ public final class NetProfitModel {
 		switch line {
 		case .income: ReportLine(total: column.income.total, count: column.income.count)
 		case .expenses: ReportLine(total: column.expenses.total, count: column.expenses.count)
+		case .addedInterest: column.addedInterest
 		case .netProfit: column.netProfit
 		case .debtPaydown: ReportLine(total: column.debtPaydown.total, count: column.debtPaydown.count)
 		case .savings: ReportLine(total: column.savings.total, count: column.savings.count)

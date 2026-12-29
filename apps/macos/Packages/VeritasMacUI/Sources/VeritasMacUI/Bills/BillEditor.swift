@@ -99,10 +99,7 @@ struct BillEditor: View {
 		} footer: {
 			if let id = editing.id, model.hasUpgrade(id), !model.isReadOnly {
 				Button("Revert Upgrade") {
-					Task {
-						await model.revertUpgrade(id)
-						model.cancelEditing()
-					}
+					Task { await model.revertUpgrade(editing) }
 				}
 				.buttonStyle(.secondary)
 				.help("Puts back the name and icon it had before the upgrade.")

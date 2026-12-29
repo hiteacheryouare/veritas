@@ -3,6 +3,8 @@
 //! reads the file again, checks the user's choices against the budget as it
 //! stands, and writes the rows through the normal command path so undo works.
 
+use std::collections::BTreeSet;
+
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, Change, CivilDate, CoreError, ImportSource, ImportSourceRow,
 	Money, NewAccountKind, PayeeId, Row, Transaction, TransactionId,
@@ -12,10 +14,11 @@ use veritas_providers::{
 	RowAction, RowStatus, StagedAccountKind, StagedTransaction, StagedTransactions,
 	budget_currency_check, provider_for, review,
 };
-use veritas_rules::RuleBook;
+use veritas_rules::{InterestBook, LinkedRows, RuleBook};
 
 use crate::bill_offers::{self, BillOffer, TowardBill};
 use crate::bus::Command;
+use crate::interest;
 use crate::snapshot::SnapshotReason;
 use crate::transactions::{self, Draft, Line, Planned};
 use crate::undo_name::UndoName;
@@ -201,7 +204,7 @@ pub fn preview(
 			"That statement isn't in the file.".to_owned(),
 		));
 	}
-	let reviewed = review(
+	let mut reviewed = review(
 		&ReviewContext {
 			data,
 			target: account,
@@ -211,8 +214,13 @@ pub fn preview(
 		staged,
 		statement,
 	);
+	let linked = LinkedRows::new(data);
+	if data.tracked_interest(account).is_some() {
+		let book = InterestBook::new(&linked, today)?;
+		interest::match_interest(&book, account, staged, &mut reviewed, today, |_| None)?;
+	}
 	let value = staged_review(data, staged, statement, account, today)?;
-	let offers = bill_offers::offers(data, staged, &reviewed, account, today)?;
+	let offers = bill_offers::offers(&linked, staged, &reviewed, account, today)?;
 	Ok(Preview {
 		review: reviewed,
 		statement,
@@ -348,9 +356,13 @@ pub(crate) fn pick_actions(
 		if !row.status.allows(choice.action) {
 			return Err(CoreError::Invalid(CHANGED.to_owned()));
 		}
-		if choice.action == RowAction::Attach
-			&& let (Some(seen), RowStatus::Matched { existing, .. }) =
-				(&choice.existing, &row.status)
+		let existing = match &row.status {
+			RowStatus::Matched { existing, .. } => Some(existing),
+			RowStatus::Interest(interest) => interest.now.row(),
+			_ => None,
+		};
+		if matches!(choice.action, RowAction::Attach | RowAction::AsInterest)
+			&& let (Some(seen), Some(existing)) = (&choice.existing, existing)
 			&& seen != existing
 		{
 			return Err(CoreError::Invalid(CHANGED.to_owned()));
@@ -358,6 +370,16 @@ pub(crate) fn pick_actions(
 		actions[which][at] = choice.action;
 	}
 	Ok(actions)
+}
+
+/// An import waits while a row that may be the interest has no answer.
+pub(crate) fn check_answers(reviews: &[&Review], choices: &[Choice]) -> Result<(), CoreError> {
+	let answered: BTreeSet<usize> = choices.iter().map(|choice| choice.row).collect();
+	let mut rows = reviews.iter().flat_map(|reviewed| &reviewed.rows);
+	match rows.any(|row| row.status.asks() && !answered.contains(&row.index)) {
+		true => Err(CoreError::Invalid(interest::words::ANSWER_FIRST.to_owned())),
+		false => Ok(()),
+	}
 }
 
 /// Writes one reviewed row, whichever file it came from.
@@ -573,6 +595,7 @@ impl Command for TransactionImport {
 			.into_iter()
 			.next()
 			.unwrap_or_default();
+		check_answers(&[&shown.review], &self.choices)?;
 		let writer = Writer {
 			mark_cleared: self.mark_cleared,
 			now_ms: self.now_ms,
@@ -595,7 +618,7 @@ impl Command for TransactionImport {
 		let mut picked = Vec::new();
 		for (reviewed, action) in shown.review.rows.iter().zip(&actions) {
 			picked.push((reviewed, action, added));
-			added += usize::from(*action == RowAction::Add);
+			added += usize::from(reviewed.status.adds(*action));
 		}
 		// What the person put toward a bill goes ahead of the rows its rule
 		// links, oldest first, so each loan payment sees the ones before it.
@@ -630,6 +653,23 @@ impl Command for TransactionImport {
 				}
 				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
 					writer.attach(&mut work, existing, row, source, &mut rows)?;
+				}
+				(RowAction::AsInterest, RowStatus::Interest(found)) => {
+					let place = (&self.account, None, at);
+					interest::as_interest(
+						&writer, &mut work, &book, place, found, row, source, &mut rows,
+					)?;
+				}
+				(RowAction::Attach, RowStatus::Interest(found)) => {
+					interest::link(
+						&writer,
+						&mut work,
+						&self.account,
+						found,
+						row,
+						source,
+						&mut rows,
+					)?;
 				}
 				_ => {}
 			}

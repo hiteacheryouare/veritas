@@ -35,7 +35,7 @@ Conventions used in all finance specs:
 | `debt_principal` | Principal portion of a loan payment | No (own line: Debt paydown) | No (cash down, liability down) |
 | `savings_contribution` | Money moved to a savings or investment account | No (own line: Savings) | No |
 | `starting_balance` | An account's opening balance | No | Yes (own reconciling line) |
-| `adjustment` | A non-cash or unexplained balance change: reconciliation adjustment, off-budget revaluation | No | Yes (own reconciling lines) |
+| `adjustment` | A non-cash or unexplained balance change: reconciliation adjustment, off-budget revaluation, interest earned off budget | No | Yes (own reconciling lines) |
 
 ## CLS-3 Category kinds
 
@@ -76,11 +76,15 @@ Evaluate top to bottom. The first matching row decides the kind. Inputs: split p
 | 8 | Transfer on<->off, category kind `expense` | `expense` | on-budget row primary, other mirror | `needs_review` on the primary leg if the starting-balance flag or a reconciliation marker was set |
 | 9 | Transfer on<->off, category kind `income` | `income` | on-budget row primary, other mirror | `needs_review` on the primary leg if the starting-balance flag or a reconciliation marker was set |
 | 10 | Transfer on<->off, no category | `internal_transfer` | on-budget row primary, other mirror | `needs_review` on the primary leg |
-| 11 | Not a transfer, account off-budget | `adjustment` (source `offbudget_revaluation`) | primary | - |
+| 11a | Not a transfer, account off-budget, the row holds a loan's added interest (an interest record, interest.md INT-11) | `expense` | primary | `no_cash` |
+| 11b | Not a transfer, account off-budget, the row holds a savings account's interest (an interest record) | `adjustment` (source `offbudget_interest`) | primary | - |
+| 11 | Not a transfer, account off-budget, no interest record | `adjustment` (source `offbudget_revaluation`) | primary | - |
 | 12 | Not a transfer, on-budget, category kind `income` | `income` | primary | - |
 | 13 | Not a transfer, on-budget, category kind `expense` | `expense` | primary | - |
 | 14 | Not a transfer, on-budget, category kind `debt_principal` or `savings` | `expense` | primary | `misfiled` |
 | 15 | Not a transfer, on-budget, no category | `expense` | primary | `needs_review` |
+
+A record, and only a record, makes row 11a or 11b: never a payee, a note or a name. Rows 2 and 3 come first. `no_cash` is not a problem to surface: it says the expense moved no money, so ST-6 adds it back.
 
 Why the unusual rows:
 
@@ -112,6 +116,8 @@ If the group Veritas would create the category in already exists but is hidden, 
 
 Resolved in P0.4: Actual keeps the category on mixed pairs and clears it on same-side pairs (`transfer.ts:24-45`). No server check requires a category on on->off transfers. Only the Close Account modal does (`desktop-client/src/components/modals/CloseAccountModal.tsx:33-40`, `docs/actual-format.md` §4.2). Uncategorized on->off transfers exist in real files, which is why row 10 exists. PLAN R-XFER-4's "which Actual requires to carry a category" is wrong and needs correcting.
 
+The question is asked in both directions, money out of the budget and money into it. What is offered for money coming in, and why borrowed money is never income, is loans.md LN-17.
+
 ### CLS-4.2 Existing Actual data with no metadata
 
 On import, every on<->off transfer whose category has no Veritas kind lands on row 8 (`expense`), because that is what Actual's own reports do. Loan payments and savings moves therefore overstate expenses until the user answers once per category. Veritas must show a review count ("12 transfers to off-budget accounts are counted as spending") and a one-time wizard that assigns kinds to categories, never to individual rows. Net Profit stays reproducible and equal to Actual-style numbers until the user acts. Decided by Ryan at Gate 0 (FIN-1 in CLS-11): keep this default. The Veritas report cards show the amount that is still unsorted and let the person sort it from the card (report-cards.md RC-4 and RC-5).
@@ -134,10 +140,11 @@ For a period, summing over rows with `leg != mirror`:
 | `net_profit` | `income_total - expense_total` |
 | `debt_paydown` | minus the sum of `amount` for kind `debt_principal` |
 | `savings_total` | minus the sum of `amount` for kind `savings_contribution` |
-| `net_cash_flow` | `net_profit - debt_paydown - savings_total` (R-REP-2) |
+| `noncash_interest` | minus the sum of `amount` for rows flagged `no_cash` (row 11a). It is inside `expense_total` |
+| `net_cash_flow` | `net_profit + noncash_interest - debt_paydown - savings_total` (R-REP-2) |
 | `unreviewed_total` | minus the sum of `amount` of on-budget rows of kind `internal_transfer` that carry flag `needs_review` from row 10, or flag `unpaired` (an uncategorized on<->off transfer, or a transfer whose partner is missing). Positive = money out. Not part of `net_cash_flow` |
 
-`income_total` is net of reversals: a negative amount in an income category reduces it. Withdrawals from savings (positive amount on kind `savings_contribution`) make `savings_total` negative and raise net cash flow. `net_cash_flow` is always exactly the formula above, on every screen and statement. `unreviewed_total` is reported next to it, never inside it. Statement and Sankey rules build on these definitions (statements.md).
+`income_total` is net of reversals: a negative amount in an income category reduces it. Withdrawals from savings (positive amount on kind `savings_contribution`) make `savings_total` negative and raise net cash flow. `net_cash_flow` is always exactly the formula above, on every screen and statement. Example: a month with `income_total` 403664, `expense_total` 79241 of which `noncash_interest` 6926, and `debt_paydown` 32685 has `net_profit` 324423 and `net_cash_flow` 324423 + 6926 - 32685 = **298664**. `unreviewed_total` is reported next to it, never inside it. Statement and Sankey rules build on these definitions (statements.md).
 
 ## CLS-7 Where it lives
 

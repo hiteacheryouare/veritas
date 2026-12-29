@@ -209,6 +209,34 @@ struct RealCoreCardMoneyTests {
 		}
 	}
 
+	/// Two plain transfers have no envelope, which used to read as Uncategorized and leave the card out.
+	@Test(arguments: [true, false]) func aLoadARuleSharesWithAThirdAccountNamesEachPart(_ withEnvelope: Bool) async throws {
+		try await with { budget in
+			let card = try await gift(500, in: budget)
+			let payees = try await #require(budget.workspace.report { try await $0.payees() })
+			let to = { (account: String?) in try #require(payees.first { $0.transferAccountId == account }).id }
+			let set = { (field: RuleField, id: String, line: UInt32) in RuleAction(op: .set, field: field, value: .id(id: id), splitIndex: line) }
+			let toSavings = RuleAction(op: .setSplitAmount, field: nil, value: .amount(amount: -500), splitIndex: 1)
+			var actions = [toSavings, set(.payee, try to(RealCoreAccountsTests.savings), 1)]
+			if withEnvelope {
+				let toShop = RuleAction(op: .setSplitAmount, field: nil, value: .amount(amount: -300), splitIndex: 2)
+				actions += [toShop, set(.payee, try to(nil), 2), set(.category, AllFeatures.diningOut, 2)]
+			}
+			let last: UInt32 = withEnvelope ? 3 : 2
+			actions += [RuleAction(op: .setSplitAmount, field: nil, value: .nothing, splitIndex: last), set(.payee, try to(card.account?.id), last)]
+			let model = try await bought(onto: card, rule: actions, in: budget)
+			let name = { (id: String) in try #require(model.payingAccounts.first { $0.id == id }).name }
+			let said = try #require(model.sentence?.text)
+			#expect(!said.contains("Uncategorized"))
+			for part in ["20.00", try name(AllFeatures.checking), "5.00", try name(RealCoreAccountsTests.savings), withEnvelope ? "12.00" : "15.00", "Corner Coffee"] {
+				#expect(said.contains(part), "\(part) in \(said)")
+			}
+			#expect(said.contains("3.00 in Dining Out") == withEnvelope, "\(said)")
+			try #require(await model.save(), "\(model.problem ?? "")")
+			#expect(balance(card, in: budget) == (withEnvelope ? 1_700 : 2_000))
+		}
+	}
+
 	/// GC-2.4a: the budget comes from the card that pays, so nothing asks where from.
 	@Test func aLoadFromAnotherCardNeverAsksForItsBudget() async throws {
 		try await with { budget in

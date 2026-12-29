@@ -7,7 +7,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Money, TransactionId, YearMonth,
+	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, Money, TransactionId,
+	YearMonth,
 };
 use veritas_reports::{
 	Classification, ClassifiedRow, Decision, Leg, NetProfit, Period, classify, is_unreviewed,
@@ -76,14 +77,31 @@ pub struct OffBudgetFlip {
 	/// envelopes when it goes off budget, and start when it comes on.
 	pub envelope_entries: u32,
 	pub envelope_amount: Money,
+	/// Savings moving on budget with its interest on, or with some already
+	/// recorded (INT-6.12).
+	pub interest: Option<FlipInterest>,
 	/// The latest complete month, the one the effects are for.
 	pub month: YearMonth,
 	pub effects: Vec<FlipEffect>,
 }
 
+/// The interest rows that become income.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FlipInterest {
+	pub rows: u32,
+	pub amount: Money,
+	/// The envelope they go to unless another is chosen. `None` when none is
+	/// named for interest, and one has to be.
+	pub category: Option<CategoryId>,
+}
+
 impl OffBudgetFlip {
 	pub fn needs_confirm(&self) -> bool {
-		self.rows_changed > 0 || self.envelope_entries > 0
+		let chooses = self
+			.interest
+			.as_ref()
+			.is_some_and(|interest| interest.category.is_none());
+		self.rows_changed > 0 || self.envelope_entries > 0 || chooses
 	}
 }
 
@@ -92,10 +110,26 @@ pub fn off_budget_flip_preview(
 	before: &Classification,
 	account: &AccountId,
 	today: CivilDate,
+	interest_category: Option<&CategoryId>,
 ) -> Result<OffBudgetFlip, CoreError> {
 	let current = live_account(data, account)?;
 	let to_off_budget = !current.off_budget;
-	let after_data = applied(data, &set_off_budget(data, account, to_off_budget)?);
+	let category = interest_category
+		.cloned()
+		.or_else(|| crate::interest::interest_category(data));
+	// Any income envelope gives the same figures.
+	let counted = category.clone().or_else(|| {
+		let mut categories = data.categories.values();
+		categories
+			.find(|category| {
+				!category.tombstone && data.category_kind(&category.id) == CategoryKind::Income
+			})
+			.map(|category| category.id.clone())
+	});
+	let after_data = applied(
+		data,
+		&set_off_budget(data, account, to_off_budget, counted.as_ref(), today)?,
+	);
 	let after = classify(&after_data);
 
 	let was: HashMap<&TransactionId, &ClassifiedRow> =
@@ -144,7 +178,8 @@ pub fn off_budget_flip_preview(
 
 	let mut envelope_entries = 0;
 	let mut envelope_amount = Money::ZERO;
-	for row in before
+	let filed = if to_off_budget { before } else { &after };
+	for row in filed
 		.rows()
 		.iter()
 		.filter(|row| row.account == *account && row.category.is_some())
@@ -166,9 +201,32 @@ pub fn off_budget_flip_preview(
 		changes,
 		envelope_entries,
 		envelope_amount,
+		interest: (!to_off_budget)
+			.then(|| flip_interest(data, account, category))
+			.transpose()?
+			.flatten(),
 		month,
 		effects: effects(&figures_before, &figures_after),
 	})
+}
+
+fn flip_interest(
+	data: &BudgetData,
+	account: &AccountId,
+	category: Option<CategoryId>,
+) -> Result<Option<FlipInterest>, CoreError> {
+	let rows: Vec<_> = crate::interest::booked_rows(data, account).collect();
+	let on = data
+		.tracked_interest(account)
+		.is_some_and(|settings| !settings.is_loan());
+	if rows.is_empty() && !on {
+		return Ok(None);
+	}
+	Ok(Some(FlipInterest {
+		rows: u32::try_from(rows.len()).unwrap_or(u32::MAX),
+		amount: Money::checked_sum(rows.iter().map(|row| row.amount))?,
+		category,
+	}))
 }
 
 fn effects(before: &NetProfit, after: &NetProfit) -> Vec<FlipEffect> {
@@ -196,7 +254,8 @@ fn outcome(row: &ClassifiedRow) -> FlipOutcome {
 	}
 	match row.decision {
 		Decision::Income | Decision::CapitalizedIncome => FlipOutcome::Income,
-		Decision::Expense
+		Decision::AddedInterest
+		| Decision::Expense
 		| Decision::CapitalizedExpense
 		| Decision::MisfiledTransferCategory
 		| Decision::Uncategorized => FlipOutcome::Expenses,
@@ -206,7 +265,9 @@ fn outcome(row: &ClassifiedRow) -> FlipOutcome {
 		Decision::OffBudgetTransfer | Decision::UncategorizedTransfer => {
 			FlipOutcome::OffBudgetTransfers
 		}
-		Decision::Reconciliation | Decision::OffBudgetRevaluation => FlipOutcome::Adjustments,
+		Decision::Reconciliation | Decision::OffBudgetInterest | Decision::OffBudgetRevaluation => {
+			FlipOutcome::Adjustments
+		}
 		Decision::StartingBalance => FlipOutcome::StartingBalances,
 	}
 }

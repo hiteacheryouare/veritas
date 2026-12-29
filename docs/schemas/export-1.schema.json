@@ -703,7 +703,9 @@
               "loan_rate_bps": {
                 "oneOf": [
                   {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
                   },
                   {
                     "type": "null"
@@ -763,7 +765,6 @@
             "required": [
               "account",
               "kind",
-              "loan_rate_bps",
               "loan_payment",
               "loan_payment_day",
               "lender",
@@ -828,6 +829,16 @@
                 "oneOf": [
                   {
                     "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "computed": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
                   },
                   {
                     "type": "null"
@@ -2113,6 +2124,399 @@
               "date",
               "through",
               "undivided"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "account_interest": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "posting": {
+                "type": "string",
+                "enum": [
+                  "ask",
+                  "auto"
+                ]
+              },
+              "paid_every": {
+                "type": "string",
+                "enum": [
+                  "monthly",
+                  "quarterly"
+                ]
+              },
+              "compounding": {
+                "type": "string",
+                "enum": [
+                  "daily",
+                  "when_paid"
+                ]
+              },
+              "category": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "loan_method": {
+                "type": "string",
+                "enum": [
+                  "monthly",
+                  "daily_365",
+                  "daily_36525"
+                ]
+              },
+              "added": {
+                "type": "string",
+                "enum": [
+                  "simple",
+                  "capitalizing"
+                ]
+              },
+              "interest_day": {
+                "type": "integer"
+              },
+              "accrue_from": {
+                "$ref": "#/$defs/date"
+              },
+              "periods_from": {
+                "$ref": "#/$defs/date"
+              },
+              "unpaid_at_start": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "unpaid_asked_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rate_check_months": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rate_confirmed_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "remind_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "known_balance": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "known_balance_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "earlier_balance": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "earlier_balance_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "left_unpaid": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "left_unpaid_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_paid_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "first_due_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "interest_included_through": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "set_up_paid_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "account",
+              "active",
+              "interest_day",
+              "accrue_from",
+              "periods_from",
+              "unpaid_at_start",
+              "unpaid_asked_on",
+              "rate_check_months",
+              "rate_confirmed_on",
+              "remind_on",
+              "known_balance",
+              "known_balance_on",
+              "earlier_balance",
+              "earlier_balance_on",
+              "left_unpaid",
+              "left_unpaid_on",
+              "last_paid_on",
+              "first_due_on",
+              "interest_included_through",
+              "set_up_paid_on"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "account_rates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "from": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rate_e8": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              "basis": {
+                "type": "string",
+                "enum": [
+                  "nominal",
+                  "apy"
+                ]
+              },
+              "waives_unpaid": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "account",
+              "from",
+              "rate_e8",
+              "basis",
+              "waives_unpaid"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "interest_spans": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "from": {
+                "$ref": "#/$defs/date"
+              },
+              "until": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "capitalizes_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not_paying",
+                  "whole_transfers"
+                ]
+              },
+              "asked_paying": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "account",
+              "from",
+              "until",
+              "capitalizes_on",
+              "reason",
+              "asked_paying"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "interest_periods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "start": {
+                "$ref": "#/$defs/date"
+              },
+              "end": {
+                "$ref": "#/$defs/date"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "booked",
+                  "rejected",
+                  "held"
+                ]
+              },
+              "transaction": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "computed": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "account",
+              "start",
+              "end",
+              "status",
+              "transaction",
+              "computed"
             ],
             "additionalProperties": false
           }

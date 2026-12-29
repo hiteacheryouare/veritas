@@ -490,6 +490,7 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 					veritas
 						.maintain(day.to_owned())
 						.unwrap()
+						.change
 						.entities
 						.is_empty(),
 					"once a day"
@@ -517,6 +518,7 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 					veritas
 						.maintain(day.to_owned())
 						.unwrap()
+						.change
 						.entities
 						.is_empty(),
 					"once a day"
@@ -625,6 +627,7 @@ fn opening_a_budget_on_a_bills_due_day_posts_it_and_leaves_nothing_to_undo() {
 	let posted = session.maintain(day.to_owned()).unwrap();
 	assert!(
 		posted
+			.change
 			.entities
 			.iter()
 			.any(|e| e.kind == EntityKind::Transaction),
@@ -797,7 +800,7 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 
 	let posted = session.maintain("2026-11-05".to_owned()).unwrap();
 	assert!(
-		!posted.entities.is_empty(),
+		!posted.change.entities.is_empty(),
 		"rent is overdue and auto-posts"
 	);
 	let after = session.state().unwrap();
@@ -1167,7 +1170,7 @@ fn a_failed_service_commit_or_bill_save_never_touches_last_schedule_run() {
 	let session = reopen(&scratch, "veritas");
 	see(&session, "2026-11-02");
 	let failed = session.maintain("2026-11-02".to_owned()).unwrap();
-	assert!(failed.entities.is_empty(), "{failed:?}");
+	assert!(failed.change.entities.is_empty(), "{failed:?}");
 	let problem = session.state().unwrap().schedule_problem;
 	assert!(
 		problem
@@ -1181,7 +1184,7 @@ fn a_failed_service_commit_or_bill_save_never_touches_last_schedule_run() {
 		"a failed run doesn't mark the day done"
 	);
 	let again = session.maintain("2026-11-02".to_owned()).unwrap();
-	assert!(again.entities.is_empty());
+	assert!(again.change.entities.is_empty());
 	assert!(
 		session.state().unwrap().schedule_problem.is_some(),
 		"each tick tries again and keeps the problem while it lasts"
@@ -2102,6 +2105,7 @@ fn the_daily_run_leaves_a_transfer_alone_while_its_other_account_is_closed() {
 			account_id: savings.clone(),
 			transfer_to_account_id: Some(CHECKING.to_owned()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	// The run on the 21st also posts the paycheck, so what the transfer's skips
@@ -2203,6 +2207,7 @@ fn choosing_another_account_for_a_stopped_transfer_never_posts_the_dates_it_miss
 			account_id: savings,
 			transfer_to_account_id: Some(CHECKING.to_owned()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	session.maintain("2026-12-21".to_owned()).unwrap();
@@ -7942,6 +7947,7 @@ fn a_bill_on_a_closed_account_is_refused_whole_and_can_still_be_managed() {
 				account_id: account.to_owned(),
 				transfer_to_account_id: Some(into.to_owned()),
 				category_id: None,
+				final_interest: None,
 			},
 		);
 	};

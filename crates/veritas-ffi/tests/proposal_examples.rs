@@ -116,6 +116,7 @@ impl Fixture {
 					kind: NewAccountKind::Checking,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				}],
 			},
 			TODAY.to_owned(),
@@ -845,6 +846,7 @@ fn brokerage() -> Brokerage {
 				kind: NewAccountKind::Investment,
 				starting_balance: 0,
 				loan: None,
+				savings_rate: None,
 			},
 		})
 		.unwrap();
@@ -1147,6 +1149,7 @@ fn sc7_and_sc8_a_categorize_says_how_it_counts_only_when_that_changes() {
 				kind: NewAccountKind::PersonalLoan,
 				starting_balance: -912_000,
 				loan: None,
+				savings_rate: None,
 			},
 		})
 		.unwrap()
@@ -1268,6 +1271,7 @@ impl Fixture {
 					kind,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				},
 			})
 			.unwrap()
@@ -1722,6 +1726,7 @@ fn sc14_goals_and_accounts_that_share_a_name_are_told_apart() {
 		account_id: old.clone(),
 		transfer_to_account_id: Some(fixture.checking.clone()),
 		category_id: None,
+		final_interest: None,
 	});
 	let rule = |id: &str| {
 		let id = fixture.import(json!([{

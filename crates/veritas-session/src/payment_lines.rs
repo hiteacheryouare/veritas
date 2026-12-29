@@ -4,7 +4,7 @@
 use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, LoanPart, Money, ScheduleId};
 use veritas_rules::{BillLine, LinkedRows, PaidLine};
 
-use crate::loans::payment_defaults;
+use crate::loans::defaults_with;
 use crate::transactions::transfer_account;
 
 /// A payment's lines with the ones at 0 filled in, so each has a field.
@@ -42,6 +42,7 @@ fn empty(own: &BillLine) -> PaidLine {
 		notes: own.notes.clone(),
 		loan: None,
 		part: None,
+		estimate: false,
 	}
 }
 
@@ -88,7 +89,7 @@ pub fn shown(
 		if loans.contains(&loan) {
 			continue;
 		}
-		let known = payment_defaults(data, &loan, today).unwrap_or_default();
+		let known = defaults_with(data, linked, &loan, today).unwrap_or_default();
 		let to = |part| {
 			let loan = loan.clone();
 			move |paid: &PaidLine| paid.loan.as_ref() == Some(&loan) && paid.part == part
@@ -155,6 +156,7 @@ pub fn with_change(
 	};
 	let mut give = |at: Option<usize>, more: Money| -> Result<(), CoreError> {
 		if let Some(line) = at.and_then(|at| lines.get_mut(at)) {
+			line.estimate &= more == Money::ZERO;
 			line.amount = line.amount.checked_add(more)?;
 		}
 		Ok(())

@@ -591,6 +591,30 @@ fn a_kind_unset_account_is_pinned_to_asset_only_when_not_negative_vt32() {
 	assert!(checks(&back.audit).contains(&(Check::ValuationNeedsAccountType, Some(V1.to_owned()))));
 }
 
+/// INT-2.3: a loan an older version kept at a rate over 100% stays a loan,
+/// without the rate.
+#[test]
+fn a_loan_with_an_old_rate_over_100_percent_stays_a_loan() {
+	let valued = valued("valuations-old-rate");
+	let first = valued.join("first.zip");
+	exported(&valued.copy, &first);
+	let account = &valued.account;
+	for (bps, kept) in [(39_000, None), (625, Some(6_250_000))] {
+		let old = format!(
+			"UPDATE veritas_account_meta SET kind = NULL, label = NULL, loan_rate_bps = {bps}
+			 WHERE account_id = '{account}';"
+		);
+		let zip = edited(&valued, &first, &format!("rate-{bps}"), &old);
+		let back = imported(&zip, &valued.join(&format!("rate-{bps}-wc")));
+		assert_eq!(
+			back.data.account_meta[account].kind,
+			Some(AccountKind::Liability)
+		);
+		let rates = back.data.rates_of(account).map(|rate| rate.rate_e8);
+		assert_eq!(rates.collect::<Vec<_>>(), Vec::from_iter(kept));
+	}
+}
+
 /// VT-21 and CLS-5: a reconcile row Actual wrote in the off-budget account is
 /// an ordinary row, with and without the side table. It is never recovered as
 /// a value, and a re-export keeps it as the row it was.

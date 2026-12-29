@@ -1,5 +1,6 @@
 //! A household's bills in memory, driven through the command bus.
 
+use veritas_domain::AccountRate;
 use veritas_domain::{
 	Account, AccountId, AccountMeta, BudgetData, BudgetType, Category, CategoryGroup,
 	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, Change, CivilDate, CoreError, Money,
@@ -191,8 +192,29 @@ pub fn line(amount: Option<i64>, category: &str) -> BillLine {
 }
 
 /// Adds a loan account with its transfer payee and a balance from 2026.
-pub fn add_loan(data: &mut BudgetData, id: &str, owed: i64, meta: AccountMeta) {
+/// A loan's details, and its rate in basis points.
+#[derive(Clone, Default)]
+pub struct Lent {
+	pub meta: AccountMeta,
+	pub rate_bps: Option<i64>,
+}
+
+impl From<AccountMeta> for Lent {
+	fn from(meta: AccountMeta) -> Self {
+		Lent {
+			meta,
+			rate_bps: None,
+		}
+	}
+}
+
+pub fn add_loan(data: &mut BudgetData, id: &str, owed: i64, lent: impl Into<Lent>) {
 	let account = AccountId::new(id);
+	let Lent { meta, rate_bps } = lent.into();
+	if let Some(bps) = rate_bps {
+		let rate = AccountRate::first(account.clone(), bps * 10_000);
+		data.account_rates.insert(rate.key(), rate);
+	}
 	data.accounts.insert(
 		account.clone(),
 		Account {

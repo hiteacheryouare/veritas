@@ -18,6 +18,7 @@ mod id_map;
 mod identity;
 mod ids;
 mod import_source;
+mod interest;
 mod kinds;
 mod live_rows;
 mod matching;
@@ -72,6 +73,14 @@ pub use identity::{
 };
 pub use ids::*;
 pub use import_source::{ImportSource, ImportSourceRow};
+pub use interest::{
+	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest, Built,
+	DaysInYear, InterestColumns, InterestKind, InterestPeriod, InterestPeriodRow, InterestSpan,
+	InterestSpanRow, LOAN_INTEREST_NOTE, LoanMethod, MAX_RATE_E8, PaidEvery, PeriodStatus, Posting,
+	RateBasis, RateHistory, RateProblem, SavingsCompounding, SpanReason, apy_from_rate, day_after,
+	day_before, days_between, inferred_apy, inferred_rate, interest_day_from, interest_day_until,
+	month_interest, parse_rate, rate_from_apy, rate_text,
+};
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};
 pub use live_rows::{LiveRow, LiveRows};
 pub use matching::MATCH_WINDOW_DAYS;

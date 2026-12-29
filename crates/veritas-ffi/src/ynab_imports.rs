@@ -316,6 +316,7 @@ fn core_kind(kind: NewAccountKind) -> CoreKind {
 		kind,
 		starting_balance: 0,
 		loan: None,
+		savings_rate: None,
 	})
 	.kind
 }

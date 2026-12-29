@@ -8,12 +8,12 @@ use veritas_engine::currency_text_at;
 use veritas_reports::{
 	Classification, Decision, NetWorthPoint, Period, classify, net_worth, net_worth_by_month,
 };
-use veritas_rules::owner;
+use veritas_rules::LinkedRows;
 
 use crate::band::{Band, band};
 use crate::baseline::{Baseline, SEASON_MIN, WINDOW, complete_months};
 use crate::flows::{FlowKind, KnownFlow};
-use crate::history::{History, Series, Side, asset_purchase, balances, bill_linked};
+use crate::history::{BillRows, History, Series, Side, asset_purchase, balances};
 use crate::math::{median, round_half_away, to_money};
 use crate::scenario::{MAX_COMPARED, Overlay, in_the_past, validate};
 
@@ -114,19 +114,15 @@ fn whole_text(amount: Money, prefs: &FormatPrefs) -> String {
 /// Each schedule's most common category over the classified rows it posted
 /// (a split child counts through its linked parent), ties to the lower id.
 fn schedule_categories(
-	budget: &BudgetData,
 	classification: &Classification,
+	bill_rows: &BillRows,
 ) -> BTreeMap<ScheduleId, CategoryId> {
 	let mut counts: BTreeMap<(&ScheduleId, &CategoryId), usize> = BTreeMap::new();
 	for row in classification.rows() {
 		let Some(category) = row.category.as_ref().filter(|_| row.is_primary()) else {
 			continue;
 		};
-		let schedule = [Some(&row.id), row.parent.as_ref()]
-			.into_iter()
-			.flatten()
-			.find_map(|id| owner(budget, budget.transactions.get(id)?));
-		if let Some(schedule) = schedule {
+		if let Some(schedule) = bill_rows.bill(row) {
 			*counts.entry((schedule, category)).or_default() += 1;
 		}
 	}
@@ -204,6 +200,8 @@ impl Comparison {
 /// nothing it computes can change real data.
 pub struct Forecaster<'a> {
 	pub(crate) budget: &'a BudgetData,
+	pub(crate) linked: LinkedRows<'a>,
+	pub(crate) bill_rows: BillRows<'a>,
 	pub(crate) classification: Classification,
 	pub(crate) history: History,
 	pub(crate) season_min: i32,
@@ -214,10 +212,14 @@ pub struct Forecaster<'a> {
 impl<'a> Forecaster<'a> {
 	pub fn new(budget: &'a BudgetData) -> Result<Forecaster<'a>, CoreError> {
 		let classification = classify(budget);
-		let history = History::new(budget, &classification)?;
-		let schedule_categories = schedule_categories(budget, &classification);
+		let linked = LinkedRows::new(budget);
+		let bill_rows = BillRows::new(&linked);
+		let history = History::new(budget, &classification, &bill_rows)?;
+		let schedule_categories = schedule_categories(&classification, &bill_rows);
 		Ok(Forecaster {
 			budget,
+			linked,
+			bill_rows,
 			classification,
 			history,
 			season_min: SEASON_MIN,
@@ -268,13 +270,26 @@ impl<'a> Forecaster<'a> {
 	}
 
 	fn is_regular(&self, flow: &KnownFlow) -> bool {
-		flow.schedule
-			.as_ref()
-			.and_then(|id| self.budget.schedules.get(id))
-			.is_none_or(|schedule| {
+		let schedule = flow.schedule.as_ref();
+		match schedule.and_then(|id| self.budget.schedules.get(id)) {
+			Some(schedule) => {
 				!schedule.completed
 					&& !schedule.tombstone
 					&& veritas_rules::is_one_time(self.budget, &schedule.id) != Some(true)
+			}
+			None => !self.is_typed(flow),
+		}
+	}
+
+	/// Whether the flow is a row in the register that no schedule made.
+	fn is_typed(&self, flow: &KnownFlow) -> bool {
+		let Ok(day) = Period::new(flow.date, flow.date) else {
+			return false;
+		};
+		flow.schedule.is_none()
+			&& self.classification.within(day).iter().any(|row| {
+				(&row.account, &row.category, row.amount)
+					== (&flow.account, &flow.category, flow.amount)
 			})
 	}
 
@@ -339,6 +354,7 @@ impl<'a> Forecaster<'a> {
 			};
 			let mut known_net = 0i64;
 			let mut known_income: BTreeMap<Option<CategoryId>, i64> = BTreeMap::new();
+			let mut typed: BTreeMap<&CategoryId, i64> = BTreeMap::new();
 			for flow in known.iter().filter(|flow| in_month(flow.date)) {
 				post(&mut running, &flow.account, flow.amount.minor())?;
 				if let FlowKind::Transfer { counterpart } = &flow.kind {
@@ -353,6 +369,13 @@ impl<'a> Forecaster<'a> {
 					let total = known_income.entry(self.feeding_category(flow)).or_default();
 					*total = add(*total, flow.amount.minor())?;
 				}
+				if let Some(category) = &flow.category
+					&& matches!(flow.kind, FlowKind::Income | FlowKind::Expense)
+					&& self.is_typed(flow)
+				{
+					let total = typed.entry(category).or_default();
+					*total = add(*total, flow.amount.minor())?;
+				}
 			}
 
 			let mut baselined = 0i64;
@@ -363,14 +386,21 @@ impl<'a> Forecaster<'a> {
 					month,
 					baseline.forecast_plus(month)?,
 				)?;
-				let amount = if step == 0 {
-					forecast
-						.checked_sub(baseline.month_to_date)?
-						.max(Money::ZERO)
+				let landed = if step == 0 {
+					baseline.month_to_date
 				} else {
-					forecast
-				}
-				.minor();
+					Money::ZERO
+				};
+				let typed = Money::from_minor(typed.get(&baseline.category).copied().unwrap_or(0));
+				let typed = match baseline.side {
+					Side::Income => typed,
+					Side::Spending => typed.checked_neg()?,
+				};
+				let amount = forecast
+					.checked_sub(landed)?
+					.checked_sub(typed.max(Money::ZERO))?
+					.max(Money::ZERO)
+					.minor();
 				let signed = match baseline.side {
 					Side::Income => {
 						baseline_income.insert(&baseline.category, amount);
@@ -562,8 +592,11 @@ impl<'a> Forecaster<'a> {
 					.is_some_and(|id| spending.contains(id));
 				let spending = row.kind() == TransactionKind::Expense
 					&& !asset_purchase(row)
-					&& row.decision != Decision::MisfiledTransferCategory;
-				if row.is_primary() && spending && !covered && !bill_linked(self.budget, row) {
+					&& !matches!(
+						row.decision,
+						Decision::MisfiledTransferCategory | Decision::AddedInterest
+					);
+				if row.is_primary() && spending && !covered && !self.bill_rows.has(row) {
 					total = total
 						.checked_sub(row.amount.minor())
 						.ok_or(CoreError::Overflow)?;
@@ -586,7 +619,7 @@ impl<'a> Forecaster<'a> {
 			.classification
 			.within(period)
 			.iter()
-			.filter(|row| row.is_primary() && asset_purchase(row) && !bill_linked(self.budget, row))
+			.filter(|row| row.is_primary() && asset_purchase(row) && !self.bill_rows.has(row))
 			.collect();
 		let total = Money::checked_sum(rows.iter().map(|row| row.amount))?.checked_neg()?;
 		Ok((rows.len(), total))
@@ -623,7 +656,7 @@ fn double_counts(
 ) -> Vec<CategoryId> {
 	let income: Vec<(&KnownFlow, Option<CategoryId>)> = known
 		.iter()
-		.filter(|flow| flow.kind == FlowKind::Income)
+		.filter(|flow| flow.kind == FlowKind::Income && !forecaster.is_typed(flow))
 		.map(|flow| (flow, forecaster.feeding_category(flow)))
 		.collect();
 	baselines
@@ -637,7 +670,7 @@ fn double_counts(
 				Side::Spending => known.iter().any(|flow| {
 					flow.kind == FlowKind::Expense
 						&& flow.category.as_ref() == Some(&baseline.category)
-						&& half(flow)
+						&& half(flow) && !forecaster.is_typed(flow)
 				}),
 				Side::Income => income.iter().any(|(flow, feeds)| {
 					feeds.as_ref().is_none_or(|fed| *fed == baseline.category) && half(flow)

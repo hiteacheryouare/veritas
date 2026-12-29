@@ -40,7 +40,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 9 | Adds `report_cards` (D93) |
 | 10 | Adds the Wallet: `cards`, `card_moves`, `card_secrets` and `card_vault` (D94) |
 | 11 | Adds `statement_packets` and `budget_pins`, which each Mac used to keep for itself |
-| 12 | Adds `bill_occurrences` and `bill_payments`, and `loan_id` to `loan_payment_parts` (D95) |
+| 12 | Adds `bill_occurrences` and `bill_payments`, `loan_id` and `computed` to `loan_payment_parts`, and `account_interest`, `account_rates`, `interest_spans` and `interest_periods`. A loan's `rate_bps` moves from `loan_terms` to its first `account_rates` row (D95) |
 
 ## The document record
 
@@ -201,7 +201,7 @@ How Veritas treats an account. `account_id` (TEXT, key), `kind` (`asset`, `liabi
 
 ### `loan_terms`
 
-A loan's terms, one row per account that has any. `account_id` (TEXT, key), `rate_bps` (INTEGER), `payment` (INTEGER), `payment_day` (INTEGER 0 to 255), `lender`.
+A loan's terms, one row per account that has any. `account_id` (TEXT, key), `payment` (INTEGER), `payment_day` (INTEGER 0 to 255), `lender`.
 
 ### `asset_valuations`
 
@@ -285,6 +285,22 @@ At most one row: how to check the budget's card password. The password itself is
 ### `transaction_meta`
 
 `transaction_id` (TEXT, key), `adjustment`, `needs_actual` (why a row may need a look in Actual).
+
+### `account_interest`
+
+How an account's interest is worked out (docs/finance/interest.md INT-11), one row per account it was ever turned on for. `account_id` (TEXT, key), `active` (0 or 1), `posting` (`ask` or `auto`), `interest_day` (1 to 31, a short month uses its last day), `paid_every` (`monthly` or `quarterly`), `compounding` (`daily` or `when_paid` for savings, `simple` or `capitalizing` for a loan), `loan_method` (`monthly`, `daily_365` or `daily_36525`; NULL is a savings account), `category_id` (where on-budget interest is filed), `accrue_from`, `periods_from`, `unpaid_at_start` (INTEGER), `unpaid_asked_on`, `rate_check_months` (1, 3, 6 or 12; NULL never asks), `rate_confirmed_on`, `remind_on`, `known_balance` with `known_balance_on`, `earlier_balance` with `earlier_balance_on`, `left_unpaid` with `left_unpaid_on` (what a loan's payments through a day left unpaid, by the person's count), `last_paid_on` (a loan's last payment before `accrue_from`; NULL for one never paid), `first_due_on` (the first due date a loan never paid was set up with, or the day it was lent; NULL when it was set up as not being paid), `interest_included_through` (the balance the loan was added with has its interest through this day; NULL when it doesn't) and `set_up_paid_on` (the last payment the loan was set up with, while a stretch has its start at an earlier one; otherwise NULL). Interest that has only built up is stored nowhere.
+
+### `account_rates`
+
+An account's rates by the day they start. `account_id` with `effective_from` is the key, and 0 is from the beginning. `rate_e8` (INTEGER: the yearly rate times 100,000,000, so 4.625% is 4625000), `basis` (`nominal` or `apy`), `waives_unpaid` (0 or 1: interest a payment doesn't cover is forgiven).
+
+### `interest_spans`
+
+The days a loan's interest is added to its balance, both ends included. `account_id` with `starts` is the key. `until` (NULL while it still goes), `capitalizes_on` (from then on the interest added before it is charged interest too), `reason` (`not_paying` or `whole_transfers`), `asked_paying` (0 or 1).
+
+### `interest_periods`
+
+What became of each period's interest. `account_id` with `period_end` is the key. `period_start`, `status` (`booked`, `rejected` or `held`), `transaction_id` (the row, only when booked), `computed` (INTEGER: Veritas's own figure, signed as the row is; NULL once the person entered or kept one). A period with no row here is still due.
 
 ### `bill_occurrences`
 

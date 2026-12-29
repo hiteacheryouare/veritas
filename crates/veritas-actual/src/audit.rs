@@ -206,10 +206,7 @@ fn valuations(data: &BudgetData, side_table: bool, findings: &mut Findings) {
 				.account_meta
 				.get(&valuation.account)
 				.is_none_or(|meta| {
-					meta.kind.is_none()
-						&& meta.loan_rate_bps.is_none()
-						&& meta.loan_payment.is_none()
-						&& meta.lender.is_none()
+					meta.kind.is_none() && meta.loan_payment.is_none() && meta.lender.is_none()
 				});
 		let check = if needs_type {
 			Check::ValuationNeedsAccountType
@@ -630,6 +627,36 @@ fn references(data: &BudgetData, findings: &mut Findings) {
 				exists,
 			);
 		}
+	}
+	let accounts = data
+		.account_interest
+		.keys()
+		.map(|account| ("veritas_account_interest", account))
+		.chain(
+			data.account_rates
+				.keys()
+				.map(|(account, _)| ("veritas_account_rate", account)),
+		)
+		.chain(
+			data.interest_spans
+				.keys()
+				.map(|(account, _)| ("veritas_interest_span", account)),
+		)
+		.chain(
+			data.interest_periods
+				.keys()
+				.map(|(account, _)| ("veritas_interest_period", account)),
+		);
+	for (table, account) in accounts {
+		let exists = data.accounts.get(account).map(|_| false);
+		reference(
+			findings,
+			table,
+			account.as_str(),
+			"account",
+			account.as_str(),
+			exists,
+		);
 	}
 	for schedule in data.schedule_meta.keys() {
 		let exists = data.schedules.get(schedule).map(|_| false);

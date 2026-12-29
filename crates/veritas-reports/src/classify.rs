@@ -3,7 +3,7 @@ use std::num::NonZero;
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, IdMap, Money, Payee, PayeeId,
-	SplitRole, Transaction, TransactionId, TransactionKind,
+	PeriodStatus, SplitRole, Transaction, TransactionId, TransactionKind,
 };
 
 use crate::Period;
@@ -26,6 +26,10 @@ pub enum Decision {
 	CapitalizedExpense,
 	CapitalizedIncome,
 	UncategorizedTransfer,
+	/// Interest added to a loan's balance (INT-3.1): spending that moved no cash.
+	AddedInterest,
+	/// Interest an off-budget account earned (INT-3.1).
+	OffBudgetInterest,
 	OffBudgetRevaluation,
 	Income,
 	Expense,
@@ -45,7 +49,9 @@ impl Decision {
 			Decision::CapitalizedExpense => 8,
 			Decision::CapitalizedIncome => 9,
 			Decision::UncategorizedTransfer => 10,
-			Decision::OffBudgetRevaluation => 11,
+			Decision::AddedInterest
+			| Decision::OffBudgetInterest
+			| Decision::OffBudgetRevaluation => 11,
 			Decision::Income => 12,
 			Decision::Expense => 13,
 			Decision::MisfiledTransferCategory => 14,
@@ -56,9 +62,9 @@ impl Decision {
 	pub fn kind(self) -> TransactionKind {
 		match self {
 			Decision::StartingBalance => TransactionKind::StartingBalance,
-			Decision::Reconciliation | Decision::OffBudgetRevaluation => {
-				TransactionKind::Adjustment
-			}
+			Decision::Reconciliation
+			| Decision::OffBudgetInterest
+			| Decision::OffBudgetRevaluation => TransactionKind::Adjustment,
 			Decision::OnBudgetTransfer
 			| Decision::OffBudgetTransfer
 			| Decision::UncategorizedTransfer => TransactionKind::InternalTransfer,
@@ -66,6 +72,7 @@ impl Decision {
 			Decision::SavingsTransfer => TransactionKind::SavingsContribution,
 			Decision::CapitalizedIncome | Decision::Income => TransactionKind::Income,
 			Decision::CapitalizedExpense
+			| Decision::AddedInterest
 			| Decision::Expense
 			| Decision::MisfiledTransferCategory
 			| Decision::Uncategorized => TransactionKind::Expense,
@@ -75,6 +82,7 @@ impl Decision {
 	pub fn adjustment_source(self) -> Option<AdjustmentSource> {
 		match self {
 			Decision::Reconciliation => Some(AdjustmentSource::Reconciliation),
+			Decision::OffBudgetInterest => Some(AdjustmentSource::OffBudgetInterest),
 			Decision::OffBudgetRevaluation => Some(AdjustmentSource::OffBudgetRevaluation),
 			_ => None,
 		}
@@ -84,6 +92,7 @@ impl Decision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AdjustmentSource {
 	Reconciliation,
+	OffBudgetInterest,
 	OffBudgetRevaluation,
 }
 
@@ -188,8 +197,8 @@ impl Classification {
 	/// Brings the classification up to date with `budget` after only the
 	/// transactions in `changed` were written: added, edited or deleted.
 	/// Everything else a classification reads (accounts, categories, payees,
-	/// their mappings and transaction metadata) must be as it was; when it
-	/// isn't, [`classify`] afresh. The result is what [`classify`] gives.
+	/// their mappings, transaction metadata and interest records) must be as
+	/// it was; when it isn't, [`classify`] afresh. The result is what [`classify`] gives.
 	pub fn reclassify(&mut self, budget: &BudgetData, changed: &BTreeSet<TransactionId>) {
 		let affected = affected_rows(budget, changed);
 		if affected.len() > RECLASSIFY_AT_MOST {
@@ -355,12 +364,13 @@ pub fn classify_on(budget: &BudgetData, threads: usize) -> Classification {
 		.filter(|transaction| transaction.split == SplitRole::Parent)
 		.map(|transaction| (&transaction.id, *transaction))
 		.collect();
+	let interest = interest_rows(budget);
 	let mut orphans = Vec::new();
 	let mut candidates = Vec::with_capacity(transactions.len());
 	let mut rows: Vec<ClassifiedRow> = Vec::with_capacity(transactions.len());
 	for (chunk_candidates, mut chunk_rows, chunk_orphans) in
 		in_chunks(&transactions, threads, |_, chunk| {
-			let mut lookups = Lookups::new(budget);
+			let mut lookups = Lookups::new(budget, &interest);
 			let mut candidates = Vec::with_capacity(chunk.len());
 			let mut rows = Vec::with_capacity(chunk.len());
 			let mut orphans = Vec::new();
@@ -514,6 +524,30 @@ fn mirror_verdict(primary: Option<Decision>) -> Verdict {
 	}
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Interest {
+	Added,
+	Earned,
+}
+
+/// The rows that hold a period's interest, and whose it is.
+fn interest_rows(budget: &BudgetData) -> IdMap<&TransactionId, Interest> {
+	budget
+		.interest_periods
+		.values()
+		.filter(|period| period.status == PeriodStatus::Booked)
+		.filter_map(|period| {
+			let settings = budget.account_interest.get(&period.account)?;
+			let interest = if settings.is_loan() {
+				Interest::Added
+			} else {
+				Interest::Earned
+			};
+			Some((period.transaction.as_ref()?, interest))
+		})
+		.collect()
+}
+
 /// A category after `category_mapping`, with its effective kind and kind
 /// conflict (CLS-3.1).
 type ResolvedCategory<'a> = (&'a CategoryId, (CategoryKind, bool));
@@ -523,6 +557,7 @@ type ResolvedCategory<'a> = (&'a CategoryId, (CategoryKind, bool));
 /// per classification instead of once per row.
 struct Lookups<'a> {
 	budget: &'a BudgetData,
+	interest: &'a IdMap<&'a TransactionId, Interest>,
 	/// Whether each account is on budget. `None` when the budget lacks it.
 	accounts: IdMap<&'a AccountId, Option<bool>>,
 	categories: IdMap<&'a CategoryId, Option<ResolvedCategory<'a>>>,
@@ -530,9 +565,10 @@ struct Lookups<'a> {
 }
 
 impl<'a> Lookups<'a> {
-	fn new(budget: &'a BudgetData) -> Self {
+	fn new(budget: &'a BudgetData, interest: &'a IdMap<&'a TransactionId, Interest>) -> Self {
 		Lookups {
 			budget,
+			interest,
 			accounts: IdMap::default(),
 			categories: IdMap::default(),
 			payees: IdMap::default(),
@@ -622,6 +658,8 @@ struct Candidate<'a> {
 	transfer: Option<Transfer>,
 	starting_balance: bool,
 	reconciliation: bool,
+	/// Only for a row that is off budget and not a transfer.
+	interest: Option<Interest>,
 }
 
 impl<'a> Candidate<'a> {
@@ -632,9 +670,14 @@ impl<'a> Candidate<'a> {
 		transaction: &'a Transaction,
 	) -> Option<Self> {
 		let on_budget = lookups.on_budget(&transaction.account)?;
+		let interest = (!on_budget)
+			.then(|| transaction.ids().find_map(|id| lookups.interest.get(id)))
+			.flatten()
+			.copied();
 		let category = transaction
 			.category
 			.as_ref()
+			.filter(|_| interest != Some(Interest::Added))
 			.and_then(|category| lookups.category(category));
 		let payee = transaction
 			.payee
@@ -662,6 +705,7 @@ impl<'a> Candidate<'a> {
 			transfer,
 			starting_balance: transaction.starting_balance,
 			reconciliation,
+			interest,
 		})
 	}
 
@@ -774,7 +818,8 @@ fn classify_rows(
 	budget: &BudgetData,
 	ids: &BTreeSet<TransactionId>,
 ) -> (Vec<ClassifiedRow>, Vec<TransactionId>) {
-	let mut lookups = Lookups::new(budget);
+	let interest = interest_rows(budget);
+	let mut lookups = Lookups::new(budget, &interest);
 	let mut rows = Vec::new();
 	let mut orphans = Vec::new();
 	for id in ids {
@@ -845,7 +890,11 @@ fn decide(candidate: &Candidate, partner: Option<&Candidate>) -> Outcome {
 		} else if candidate.reconciliation {
 			Decision::Reconciliation
 		} else if !candidate.on_budget {
-			Decision::OffBudgetRevaluation
+			match candidate.interest {
+				Some(Interest::Added) => Decision::AddedInterest,
+				Some(Interest::Earned) => Decision::OffBudgetInterest,
+				None => Decision::OffBudgetRevaluation,
+			}
 		} else {
 			match category_kind {
 				None => {
@@ -950,6 +999,8 @@ mod tests {
 			(Decision::CapitalizedExpense, 8, Expense),
 			(Decision::CapitalizedIncome, 9, Income),
 			(Decision::UncategorizedTransfer, 10, InternalTransfer),
+			(Decision::AddedInterest, 11, Expense),
+			(Decision::OffBudgetInterest, 11, Adjustment),
 			(Decision::OffBudgetRevaluation, 11, Adjustment),
 			(Decision::Income, 12, Income),
 			(Decision::Expense, 13, Expense),

@@ -207,6 +207,7 @@ impl Command {
 			Command::DeleteTag { .. } => UndoName::DeleteTag,
 
 			Command::Wallet { command, .. } => command.usual_name(),
+			Command::Interest { command, .. } => command.usual_name(),
 
 			Command::CreateScenario { .. } => UndoName::AddWhatIf,
 			Command::RenameScenario { .. } => UndoName::RenameWhatIf,
@@ -455,6 +456,7 @@ mod tests {
 		let off_budget = |off_budget| Command::SetAccountOffBudget {
 			account_id: "a".to_owned(),
 			off_budget,
+			interest_category_id: None,
 		};
 		assert_eq!(name(off_budget(true)), "Move Off Budget");
 		assert_eq!(name(off_budget(false)), "Move On Budget");

@@ -127,6 +127,14 @@ impl<B: Backend> Core<B> {
 		cancel: &CancelToken,
 	) -> Result<Self, FfiError> {
 		let session_options = options_on(today)?;
+		if options
+			.accounts
+			.iter()
+			.any(|new| new.savings_rate.is_some())
+		{
+			let only = "only createAccount takes a savings rate";
+			return Err(CoreError::Internal(only.to_owned()).into());
+		}
 		let budget = NewBudget {
 			name: name.to_owned(),
 			format: format.into(),
@@ -555,25 +563,34 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
-	pub(crate) fn maintain(&self, today: &str) -> Result<Change, FfiError> {
+	pub(crate) fn maintain(&self, today: &str) -> Result<Maintained, FfiError> {
 		self.call(|session| {
 			let today = crate::budget::civil_date(today)?;
 			session.set_today(today);
 			session.lock_cards_if_idle();
 			let flipped = session.poll();
 			session.snapshot_if_due()?;
-			let posted = session.run_schedules(today).unwrap_or_default();
-			Ok(match flipped {
-				Some(flipped) => flipped,
-				None => posted,
+			let mut posted = session.run_schedules(today).unwrap_or_default();
+			let (interest, ends) = session.run_interest(today).unwrap_or_default();
+			posted.entities.extend(interest.entities);
+			Ok(Maintained {
+				change: Change::from(&flipped.unwrap_or(posted)),
+				interest_added: (!ends.is_empty()).then(|| crate::interest::interest_added(&ends)),
 			})
 		})
-		.map(|changes| Change::from(&changes))
 	}
 
 	pub(crate) fn close(&self) -> Result<(), FfiError> {
 		guard(|| self.shared.close())
 	}
+}
+
+/// What `maintain` did.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Maintained {
+	pub change: Change,
+	/// For the toast. `nil` when it added none.
+	pub interest_added: Option<crate::interest::InterestAdded>,
 }
 
 /// An open working copy's folder (D85): the working copy, its lock, its
@@ -949,8 +966,9 @@ impl Session {
 	/// auto-post bills are posted and paid ones move on, outside undo as in Actual,
 	/// gated by `metadata.json`'s `lastScheduleRun` as Actual gates it
 	/// (R-BILL-2). The change says what that posted, or that the check
-	/// turned the budget read-only.
-	pub fn maintain(&self, today: String) -> Result<Change, FfiError> {
+	/// turned the budget read-only. v87: then it adds the interest that is due
+	/// and needn't be asked about, as one undo step.
+	pub fn maintain(&self, today: String) -> Result<Maintained, FfiError> {
 		self.core.maintain(&today)
 	}
 
@@ -1550,6 +1568,7 @@ pub(crate) mod tests {
 			kind,
 			starting_balance,
 			loan: None,
+			savings_rate: None,
 		};
 		let options = NewBudgetOptions {
 			retirement_401k: true,
@@ -1642,6 +1661,7 @@ pub(crate) mod tests {
 					kind: crate::NewAccountKind::Checking,
 					starting_balance: 100_000,
 					loan: None,
+					savings_rate: None,
 				}],
 				retirement_401k: false,
 				hsa: false,
@@ -1734,6 +1754,7 @@ pub(crate) mod tests {
 				kind: NewAccountKind::Checking,
 				starting_balance: 120_000,
 				loan: None,
+				savings_rate: None,
 			}],
 		};
 		let create = |into: &str, cancel: &CancelToken| {
@@ -3876,6 +3897,7 @@ pub(crate) mod tests {
 					kind,
 					starting_balance,
 					loan: None,
+					savings_rate: None,
 				},
 			})
 			.unwrap();
@@ -3956,6 +3978,7 @@ pub(crate) mod tests {
 					kind: Checking,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				},
 			}),
 			Err(FfiError::Invalid { .. })
@@ -4008,6 +4031,7 @@ pub(crate) mod tests {
 				account_id: card.clone(),
 				transfer_to_account_id: None,
 				category_id: None,
+				final_interest: None,
 			}),
 			Err(FfiError::Invalid { .. })
 		));
@@ -4015,6 +4039,7 @@ pub(crate) mod tests {
 			account_id: card.clone(),
 			transfer_to_account_id: Some(checking.clone()),
 			category_id: None,
+			final_interest: None,
 		})
 		.unwrap();
 		let closed = account_of(&core, &card);
@@ -4053,6 +4078,7 @@ pub(crate) mod tests {
 			account_id: empty.clone(),
 			transfer_to_account_id: None,
 			category_id: None,
+			final_interest: None,
 		})
 		.unwrap();
 		assert!(
@@ -4665,6 +4691,7 @@ pub(crate) mod tests {
 			account_id: card.clone(),
 			transfer_to_account_id: Some(checking.clone()),
 			category_id: None,
+			final_interest: None,
 		})
 		.unwrap();
 		core.perform(Command::AddReconcileAdjustment {
@@ -5334,9 +5361,9 @@ pub(crate) mod tests {
 			// Veritas opens first, then Actual, which also forces a second run.
 			let core = imported_from(&scratch, &base, "veritas-first");
 			let posted = core.maintain(TODAY).unwrap();
-			assert!(!posted.entities.is_empty());
+			assert!(!posted.change.entities.is_empty());
 			assert!(
-				core.maintain(TODAY).unwrap().entities.is_empty(),
+				core.maintain(TODAY).unwrap().change.entities.is_empty(),
 				"once a day"
 			);
 			assert_eq!(

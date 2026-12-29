@@ -7,8 +7,8 @@ mod support;
 
 use support::*;
 use veritas_domain::{
-	Cadence, CoreError, GoalId, IncomeDelta, LiveRows, Scenario, ScenarioChange, ScenarioId,
-	ScheduleId, TransactionId,
+	Cadence, CoreError, GoalId, IncomeDelta, LiveRows, RateHistory, Scenario, ScenarioChange,
+	ScenarioId, ScheduleId, TransactionId,
 };
 use veritas_forecast::{
 	BandMethod, Certainty, FlowKind, Forecaster, KnownFlow, LoanPayment, Projection,
@@ -217,7 +217,7 @@ fn fc_2_loan_payments_split_interest_and_principal() {
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
 		payment: cents(40000),
-		rate_bps: Some(980),
+		rates: RateHistory::flat(9_800_000),
 		last_interest: cents(0),
 		escrow: cents(0),
 		outstanding: cents(980000),
@@ -260,7 +260,7 @@ fn fc_2_final_loan_payment_is_capped_at_what_is_owed() {
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
 		payment: cents(40000),
-		rate_bps: None,
+		rates: RateHistory::default(),
 		last_interest: cents(100),
 		escrow: cents(0),
 		outstanding: cents(20000),
@@ -923,7 +923,7 @@ fn fc_2_a_negative_loan_payment_is_rejected_not_wrapped() {
 		loan: acct("LOAN"),
 		name: "Odd".to_owned(),
 		payment: cents(i64::MIN),
-		rate_bps: Some(980),
+		rates: RateHistory::flat(9_800_000),
 		last_interest: cents(0),
 		escrow: cents(0),
 		outstanding: cents(980000),
@@ -980,7 +980,7 @@ fn mortgage(outstanding: i64, rate: Option<i64>, last_interest: i64, payment: i6
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
 		payment: cents(payment),
-		rate_bps: rate,
+		rates: rate.map_or_else(RateHistory::default, |bps| RateHistory::flat(bps * 10_000)),
 		last_interest: cents(last_interest),
 		escrow: cents(50000),
 		outstanding: cents(outstanding),
@@ -1411,7 +1411,7 @@ fn fc_2_fl_6_biweekly_payments_share_one_month_of_interest() {
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
 		payment: cents(110000),
-		rate_bps: Some(600),
+		rates: RateHistory::flat(6_000_000),
 		last_interest: cents(0),
 		escrow: cents(25000),
 		outstanding: cents(30_000_000),
@@ -1468,7 +1468,7 @@ fn fc_2_the_current_month_books_only_the_interest_still_to_come() {
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
 		payment: cents(110000),
-		rate_bps: Some(600),
+		rates: RateHistory::flat(6_000_000),
 		last_interest: cents(0),
 		escrow: cents(25000),
 		outstanding: cents(29_990_000),
@@ -1502,7 +1502,7 @@ fn fc_2_principal_entered_ahead_comes_off_the_same_months_last_payment() {
 		payment: cents(204_000),
 		escrow: cents(0),
 		outstanding: cents(50_000),
-		rate_bps: Some(450),
+		rates: RateHistory::flat(4_500_000),
 		last_interest: cents(0),
 		interest_category: Some(cat("Interest")),
 		escrow_category: None,
@@ -1550,7 +1550,7 @@ fn fc_2_a_loan_paid_off_ahead_owes_only_that_months_interest() {
 	assert!(split.shortfalls.is_empty());
 
 	let no_rate = LoanPayment {
-		rate_bps: None,
+		rates: RateHistory::default(),
 		..loan
 	};
 	assert!(

@@ -16,7 +16,7 @@ mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use book::{Book, add_loan, bill, cents, exact, line, monthly, weekly};
+use book::{Book, Lent, add_loan, bill, cents, exact, line, monthly, weekly};
 use veritas_domain::{
 	AccountId, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate, CoreError, LiveRows,
 	LoanPart, Money, PayeeId, ScheduleId, SplitRole, TransactionId,
@@ -73,10 +73,12 @@ fn household() -> Book {
 			data,
 			"home",
 			OWED,
-			AccountMeta {
-				loan_rate_bps: Some(450),
-				label: Some(AccountLabel::Mortgage.code().to_owned()),
-				..AccountMeta::default()
+			Lent {
+				rate_bps: Some(450),
+				meta: AccountMeta {
+					label: Some(AccountLabel::Mortgage.code().to_owned()),
+					..AccountMeta::default()
+				},
 			},
 		);
 	});

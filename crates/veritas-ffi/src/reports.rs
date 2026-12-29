@@ -2,14 +2,17 @@
 //! drilldowns, statements and the tax summary (R-REP-1 to R-REP-8). Each one
 //! reads the session's cached classification, so none re-derives a row's kind.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use veritas_domain::{
-	AccountGroupId, BudgetData, CategoryId, CivilDate, CoreError, Money, TransactionId, YearMonth,
+	AccountGroupId, AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, TransactionId,
+	YearMonth,
 };
 use veritas_reports::{
 	self as reports, CategoryLabels, Classification, Decision, NodeKind, Period,
 };
+use veritas_rules::behind_on_payments;
 use veritas_session::Backend;
 use veritas_session::register::{self, Filter, Scope};
 
@@ -71,7 +74,11 @@ pub struct NetProfitColumn {
 	/// Set when the column is one calendar month.
 	pub month: Option<Month>,
 	pub income: ReportSection,
+	/// v87: its categories and `added_interest` sum to its total.
 	pub expenses: ReportSection,
+	/// v87, INT-10.3: interest added to loans. It is in `expenses` with no
+	/// envelope, and `net_cash_flow` adds it back.
+	pub added_interest: ReportLine,
 	pub net_profit: ReportLine,
 	pub debt_paydown: ReportSection,
 	pub savings: ReportSection,
@@ -151,6 +158,8 @@ pub struct CashFlowColumn {
 	pub month: Option<Month>,
 	pub opening: i64,
 	pub net_profit: ReportLine,
+	/// v87, INT-10.4: added back, since no cash moved.
+	pub added_interest: ReportLine,
 	pub debt_paydown: ReportLine,
 	pub savings: ReportLine,
 	pub net_cash_flow: ReportLine,
@@ -171,12 +180,16 @@ pub enum SankeyNodeKind {
 	IncomeCategory,
 	RefundsAndWithdrawals,
 	UnreviewedTransfersIn,
+	/// v87, INT-10.8: a source, for interest that joined loans with no cash.
+	AddedToLoans,
 	Shortfall,
 	Income,
 	CategoryGroup,
 	Category,
 	Savings,
 	DebtPaydown,
+	/// v87: the expense across from `AddedToLoans`, always equal to it.
+	InterestAdded,
 	IncomeReversals,
 	UnreviewedTransfers,
 	Unallocated,
@@ -224,6 +237,8 @@ pub struct SankeyReport {
 pub enum NetProfitLine {
 	Income,
 	Expenses,
+	/// v87.
+	AddedInterest,
 	NetProfit,
 	DebtPaydown,
 	Savings,
@@ -275,6 +290,10 @@ pub enum EquityLine {
 	StartingBalances,
 	ReconciliationAdjustments,
 	Revaluations,
+	/// v87, INT-10.5.
+	OffBudgetInterest,
+	/// v87, INT-10.5: entries in a loan's own account that aren't interest.
+	LoanEntries,
 	UnpairedTransfers,
 	InTransit,
 }
@@ -319,6 +338,10 @@ pub struct SheetAccount {
 	/// sheet's date.
 	#[uniffi(default = None)]
 	pub updated_caption: Option<String>,
+	/// v87, INT-10.2: under a loan behind on payments, on screen and in the
+	/// PDF. The interest is an estimate and in no total.
+	#[uniffi(default = None)]
+	pub unpaid_interest_caption: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -352,6 +375,9 @@ pub struct OwnersEquity {
 	pub starting_balances: ReportLine,
 	pub reconciliation_adjustments: ReportLine,
 	pub revaluations: ReportLine,
+	/// v87, INT-10.5. Each of these is hidden when it's zero.
+	pub off_budget_interest: ReportLine,
+	pub loan_entries: ReportLine,
 	pub unpaired_transfers: ReportLine,
 	pub in_transit: ReportLine,
 	pub closing: i64,
@@ -383,6 +409,28 @@ pub struct TaxBucketTotal {
 	/// tone.
 	#[uniffi(default = false)]
 	pub negative: bool,
+	/// v87, INT-10.7: the part of `total` that is still our estimate of
+	/// interest.
+	#[uniffi(default = 0)]
+	pub estimated: i64,
+}
+
+/// v87, INT-10.7: an interest entry that waits, so the year doesn't have it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WaitingInterest {
+	pub account_id: String,
+	pub account_name: String,
+	/// `YYYY-MM-DD`, the day the row would have.
+	pub date: String,
+}
+
+/// v87, INT-10.7: interest one account off budget earned in the year.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OffBudgetInterest {
+	pub account_id: String,
+	pub account_name: String,
+	pub total: i64,
+	pub count: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -420,6 +468,13 @@ pub struct TaxSummary {
 	pub buckets: Vec<TaxBucketTotal>,
 	pub detail: Vec<TaxDetailRow>,
 	pub conflicts: u64,
+	/// v87. Oldest first.
+	pub waiting_interest: Vec<WaitingInterest>,
+	/// v87. In no bucket.
+	pub off_budget_interest: Vec<OffBudgetInterest>,
+	/// v87. A payment covered interest that had been added to its loan, so
+	/// only the lender knows the interest paid.
+	pub paid_added_interest: bool,
 	/// The year-end CSVs (TAX-5), 2 places, never rounded.
 	pub summary_csv: String,
 	pub detail_csv: String,
@@ -454,6 +509,14 @@ pub(crate) fn period(first: &str, last: &str) -> Result<Period, CoreError> {
 
 fn months_period(first: YearMonth, last: YearMonth) -> Result<Period, CoreError> {
 	Period::new(first.first_day(), Period::month(last).last())
+}
+
+fn account_name(budget: &BudgetData, id: &AccountId) -> String {
+	budget
+		.accounts
+		.get(id)
+		.map(|account| account.name.clone())
+		.unwrap_or_default()
 }
 
 fn category_name(budget: &BudgetData, id: &CategoryId) -> String {
@@ -509,6 +572,7 @@ fn net_profit_column(budget: &BudgetData, report: &reports::NetProfit) -> NetPro
 		month: single_month(report.period),
 		income: section(budget, &report.income),
 		expenses: section(budget, &report.expenses),
+		added_interest: report_line(&report.added_interest),
 		net_profit: report_line(&report.net_profit),
 		debt_paydown: section(budget, &report.debt_paydown),
 		savings: section(budget, &report.savings),
@@ -594,6 +658,7 @@ fn cash_flow_column(statement: &reports::CashFlow) -> CashFlowColumn {
 		month: single_month(statement.period),
 		opening: statement.opening.minor(),
 		net_profit: report_line(&statement.net_profit),
+		added_interest: report_line(&statement.added_interest),
 		debt_paydown: report_line(&statement.debt_paydown),
 		savings: report_line(&statement.savings),
 		net_cash_flow: report_line(&statement.net_cash_flow),
@@ -612,6 +677,8 @@ fn node_key(kind: &NodeKind) -> SankeyNodeKey {
 		NodeKind::IncomeCategory(id) => (SankeyNodeKind::IncomeCategory, Some(id.to_string())),
 		NodeKind::RefundsAndWithdrawals => (SankeyNodeKind::RefundsAndWithdrawals, None),
 		NodeKind::UnreviewedTransfersIn => (SankeyNodeKind::UnreviewedTransfersIn, None),
+		NodeKind::AddedToLoans => (SankeyNodeKind::AddedToLoans, None),
+		NodeKind::InterestAdded => (SankeyNodeKind::InterestAdded, None),
 		NodeKind::Shortfall => (SankeyNodeKind::Shortfall, None),
 		NodeKind::Income => (SankeyNodeKind::Income, None),
 		NodeKind::CategoryGroup(id) => (
@@ -648,12 +715,14 @@ fn node_column(kind: &NodeKind) -> u8 {
 		NodeKind::IncomeCategory(_)
 		| NodeKind::RefundsAndWithdrawals
 		| NodeKind::UnreviewedTransfersIn
+		| NodeKind::AddedToLoans
 		| NodeKind::Shortfall => 0,
 		NodeKind::Income => 1,
 		NodeKind::Category(_) => 3,
 		NodeKind::CategoryGroup(_)
 		| NodeKind::Savings
 		| NodeKind::DebtPaydown
+		| NodeKind::InterestAdded
 		| NodeKind::IncomeReversals
 		| NodeKind::UnreviewedTransfers
 		| NodeKind::Unallocated => 2,
@@ -706,6 +775,7 @@ fn drill_rows(
 				NetProfitLine::Expenses => &report.expenses,
 				NetProfitLine::DebtPaydown => &report.debt_paydown,
 				NetProfitLine::Savings => &report.savings,
+				NetProfitLine::AddedInterest => return Ok(report.added_interest.rows),
 				NetProfitLine::NetProfit => return Ok(report.net_profit.rows),
 				NetProfitLine::NetCashFlow => return Ok(report.net_cash_flow.rows),
 				NetProfitLine::Unreviewed => return Ok(report.unreviewed.rows),
@@ -732,6 +802,8 @@ fn drill_rows(
 				EquityLine::StartingBalances => equity.starting_balances.rows,
 				EquityLine::ReconciliationAdjustments => equity.reconciliation_adjustments.rows,
 				EquityLine::Revaluations => equity.revaluations.rows,
+				EquityLine::OffBudgetInterest => equity.off_budget_interest.rows,
+				EquityLine::LoanEntries => equity.loan_entries.rows,
 				EquityLine::UnpairedTransfers => equity.unpaired_transfers.rows,
 				EquityLine::InTransit => equity.in_transit.rows,
 			})
@@ -823,6 +895,7 @@ fn sheet_sections(
 	budget: &BudgetData,
 	sections: &[reports::AccountGroupSection],
 	as_of: CivilDate,
+	unpaid: &BTreeMap<AccountId, Money>,
 ) -> Vec<SheetSection> {
 	let group_name = |id: &AccountGroupId| {
 		budget
@@ -862,6 +935,9 @@ fn sheet_sections(
 						};
 						format!("Updated {}", date.naive().format(format))
 					}),
+					unpaid_interest_caption: unpaid.get(&line.account).map(|amount| {
+						veritas_session::interest::words::unpaid_caption(*amount, &budget.format)
+					}),
 				})
 				.collect(),
 			total: section.total.minor(),
@@ -873,13 +949,15 @@ pub(crate) fn balance_sheet(
 	budget: &BudgetData,
 	classification: &Classification,
 	as_of: CivilDate,
+	today: CivilDate,
 ) -> Result<BalanceSheet, CoreError> {
+	let unpaid = behind_on_payments(budget, as_of, today)?;
 	let sheet = reports::balance_sheet(budget, classification, as_of)?;
 	Ok(BalanceSheet {
 		as_of: sheet.as_of.to_string(),
-		assets: sheet_sections(budget, &sheet.assets, as_of),
+		assets: sheet_sections(budget, &sheet.assets, as_of, &unpaid),
 		total_assets: sheet.total_assets.minor(),
-		liabilities: sheet_sections(budget, &sheet.liabilities, as_of),
+		liabilities: sheet_sections(budget, &sheet.liabilities, as_of, &unpaid),
 		total_liabilities: sheet.total_liabilities.minor(),
 		net_worth: sheet.net_worth.minor(),
 	})
@@ -900,6 +978,8 @@ fn owners_equity(
 		starting_balances: report_line(&equity.starting_balances),
 		reconciliation_adjustments: report_line(&equity.reconciliation_adjustments),
 		revaluations: report_line(&equity.revaluations),
+		off_budget_interest: report_line(&equity.off_budget_interest),
+		loan_entries: report_line(&equity.loan_entries),
 		unpaired_transfers: report_line(&equity.unpaired_transfers),
 		in_transit: report_line(&equity.in_transit),
 		closing: equity.closing.minor(),
@@ -939,10 +1019,30 @@ pub(crate) fn tax_bucket(bucket: reports::Bucket) -> TaxBucket {
 	}
 }
 
+/// The entries that wait with a date in `year` (INT-10.7).
+fn waiting_interest(
+	budget: &BudgetData,
+	year: i32,
+	today: CivilDate,
+) -> Result<Vec<WaitingInterest>, CoreError> {
+	let mut found = crate::imports::waiting_interest(budget, today)?;
+	found.retain(|entry| entry.end.year() == year);
+	found.sort_by(|a, b| a.end.cmp(&b.end).then_with(|| a.account.cmp(&b.account)));
+	Ok(found
+		.into_iter()
+		.map(|entry| WaitingInterest {
+			account_name: account_name(budget, &entry.account),
+			account_id: entry.account.to_string(),
+			date: entry.end.to_string(),
+		})
+		.collect())
+}
+
 fn tax_summary(
 	budget: &BudgetData,
 	classification: &Classification,
 	year: i32,
+	today: CivilDate,
 ) -> Result<TaxSummary, CoreError> {
 	let summary = reports::tax_summary(budget, classification, year)?;
 	Ok(TaxSummary {
@@ -956,6 +1056,7 @@ fn tax_summary(
 				total: total.total.minor(),
 				count: total.rows.len() as u64,
 				negative: total.total.is_negative(),
+				estimated: total.estimated.minor(),
 			})
 			.collect(),
 		detail: summary
@@ -984,6 +1085,18 @@ fn tax_summary(
 			})
 			.collect(),
 		conflicts: summary.conflicts().count() as u64,
+		waiting_interest: waiting_interest(budget, year, today)?,
+		off_budget_interest: summary
+			.off_budget_interest
+			.iter()
+			.map(|found| OffBudgetInterest {
+				account_id: found.account.to_string(),
+				account_name: account_name(budget, &found.account),
+				total: found.line.total.minor(),
+				count: found.line.rows.len() as u64,
+			})
+			.collect(),
+		paid_added_interest: summary.paid_added_interest,
 		summary_csv: reports::summary_csv(&summary),
 		detail_csv: reports::detail_csv(budget, &summary),
 	})
@@ -1021,6 +1134,23 @@ impl<B: Backend> Core<B> {
 			let stop = || cancel.check().is_err();
 			session
 				.with_classification(|budget, classification| read(budget, classification, &stop))
+		})
+	}
+
+	/// [`Self::report`] for a report that also has what is unpaid or waiting
+	/// today.
+	pub(crate) fn report_as_of_today<T>(
+		&self,
+		cancel: &veritas_session::CancelToken,
+		read: impl FnOnce(&BudgetData, &Classification, CivilDate) -> Result<T, CoreError>,
+	) -> Result<T, FfiError> {
+		if cancel.is_cancelled() {
+			return Err(FfiError::Cancelled);
+		}
+		self.call(|session| {
+			let today = session.today();
+			session
+				.with_classification(|budget, classification| read(budget, classification, today))
 		})
 	}
 }
@@ -1209,8 +1339,8 @@ impl Session {
 	) -> Result<BalanceSheet, FfiError> {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| {
-			core.report(cancel, |budget, classification| {
-				balance_sheet(budget, classification, civil_date(&as_of)?)
+			core.report_as_of_today(cancel, |budget, classification, today| {
+				balance_sheet(budget, classification, civil_date(&as_of)?, today)
 			})
 		})
 		.await
@@ -1239,8 +1369,8 @@ impl Session {
 	) -> Result<TaxSummary, FfiError> {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| {
-			core.report(cancel, |budget, classification| {
-				tax_summary(budget, classification, year)
+			core.report_as_of_today(cancel, |budget, classification, today| {
+				tax_summary(budget, classification, year, today)
 			})
 		})
 		.await
@@ -1484,6 +1614,7 @@ mod tests {
 				budget,
 				classification,
 				Period::month(month(2026, 11)).last(),
+				Period::month(month(2026, 11)).last(),
 			)?;
 			let equity = owners_equity(budget, classification, Period::month(month(2026, 10)))?;
 			Ok((worth, flows, sheet, equity))
@@ -1510,7 +1641,12 @@ mod tests {
 	fn the_tax_summary_comes_with_both_csvs() {
 		let (_scratch, core) = imported("all-features");
 		let summary = read(&core, |budget, classification| {
-			tax_summary(budget, classification, 2026)
+			tax_summary(
+				budget,
+				classification,
+				2026,
+				Period::month(month(2026, 11)).last(),
+			)
 		});
 		assert_eq!(summary.year, 2026);
 		assert!(summary.summary_csv.starts_with("tax_year,bucket"));
