@@ -3243,3 +3243,38 @@ fn loan_terms_that_would_take_out_interest_are_refused() {
 		interest::words::REMOVES_INTEREST
 	);
 }
+
+/// loans.md LN-3: a bill that posts itself records only the interest we
+/// haven't added.
+#[test]
+fn a_bill_that_posts_itself_never_counts_added_interest_again() {
+	let mut book = owing("2026-12-31", AccountLabel::StudentLoan, 1_209_000);
+	pay(&mut book, "2026-12-31", 10_000, 1_000);
+	book.today = day("2027-01-01");
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2027-01-01");
+	});
+	run(&mut book, "2027-03-01");
+	assert_eq!(owed(&book), 1_213_404);
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-03-01")
+	});
+	book.add(
+		"debt",
+		&Bill {
+			posts_transaction: true,
+			..loan_bill("2027-03-15", 10_000)
+		},
+	);
+	book.run("2027-03-15");
+	let posted = book.posted("debt", "2027-03-15").expect("it doesn't wait");
+	assert_eq!(
+		book.lines(&posted),
+		[
+			("interest".to_owned(), 3_128),
+			("principal".to_owned(), 6_872)
+		]
+	);
+	assert_eq!(owed(&book), 1_213_404 - 6_872);
+}

@@ -281,7 +281,7 @@ No new kind of span. **A 0% rate entry from a date** (INT-2.8) is how interest s
   - **Both in one month.** When no due date falls between the stop and the first payment, the span is removed and the month is charged in full. The 0% entry stays in the history and the rate returns on the payment's date. A stop dated on the month's first day is the exception: the rate returns on that day and replaces the 0% entry, since otherwise the month would be read at 0%.
   - **Anything else**, including a change to 0% with no span starting and an end date typed with no first payment, follows INT-4.2's rule.
 - **A daily loan's** stopped rate returns on the date of the first payment, whenever that date is entered, so no day before it builds interest.
-- **US federal subsidized loans** are not charged interest in school at half time or more, in the grace period, or in deferment ([34 CFR 685.207](https://www.law.cornell.edu/cfr/text/34/685.207)(b)(3); loans first paid out from July 1, 2012 to June 30, 2014 do charge it in grace). **Forbearance does charge it** ([Master Promissory Note](https://studentaid.gov/sites/default/files/MasterPromissoryNoteMPNDirectSubsidizedLoansandDirectUnsubsidizedLoans-en-us.pdf), seen in a search excerpt). So a move from deferment to forbearance is one entry putting the rate back, and a span if nothing is being paid.
+- **US federal subsidized loans** are not charged interest in school at half time or more or in the grace period ([34 CFR 685.207](https://www.law.cornell.edu/cfr/text/34/685.207)(b)(3); loans first paid out from July 1, 2012 to June 30, 2014 do charge it in grace), or during a deferment ([20 U.S.C. 1087e(f)(1)(A)](https://www.law.cornell.edu/uscode/text/20/1087e)). **Forbearance does charge it** ([Master Promissory Note](https://studentaid.gov/sites/default/files/MasterPromissoryNoteMPNDirectSubsidizedLoansandDirectUnsubsidizedLoans-en-us.pdf), seen in a search excerpt). So a move from deferment to forbearance is one entry putting the rate back, and a span if nothing is being paid.
 - Example: 1200000 at 6.80%, days of 365.25. Deferment from 2027-01-01 at 0%, forbearance from 2027-03-01 at 6.80%, with a span from 2027-01-01. January and February add nothing. March adds **6926**.
 - **Elsewhere.** Canada Student Loans have charged no interest since April 1, 2023, though some provincial parts do ([NSLSC](https://www.csnpe-nslsc.canada.ca/en/things-you-need-to-know)). The same 0% entry covers any interest-free loan. We model no other country's scheme.
 
@@ -360,7 +360,7 @@ One period must never hold both our figure and the bank's.
 
 Example: we booked 3664 on Jan 31. The bank's file has +3671 on Jan 31, type `INT`. Result: one row of 3671, cleared, and February works out on 1003671.
 
-Limit: a bank line with an unfamiliar name, imported after we booked, and more than 10% from our figure, is not recognized, and both rows stand. It is the only way the model (INT-14) counted a savings period twice. Reconciling the account is the safety net.
+Limit: a bank line with none of INT-7.1's signals, more than 50 cents and more than 10% from our figure, that nobody put in the interest category, is not recognized. If it is imported after we booked, both rows stand. If it is imported while the month still waits, the month goes on waiting, and adding our figure, by hand or automatically, leaves both rows. It is the only way the model (INT-14) counted a savings period twice. Reconciling the account is the safety net.
 
 **Marking a row as interest.** A row typed by hand or added in Actual has no record. In a savings account it can be marked, which records its period. In a loan account it can be marked only when dated inside a span.
 
@@ -533,9 +533,9 @@ Debt paydown card: paydown 32685, interest added in these dates 6926, spending i
 ### INT-10.7 Tax summary
 
 - Interest income counts booked rows in an income category with the `interest_income` bucket, in the calendar year of the row's date, which is the day it was credited (TAX-1). Interest credited in January for December counts in January. The IRS treats interest credited to an account you can withdraw from as income when available ([Topic 403](https://www.irs.gov/taxtopics/tc403), read 2026-12-26).
-- Waiting entries are not counted. If any are dated in the year, the summary gives how many.
+- Waiting entries are not counted. If any are dated in the year, the summary gives how many of them are for savings on budget. The others never reach a bucket.
 - If counted rows are still tagged estimate, the summary gives their total, so nobody files an estimate unknowingly.
-- Off-budget savings interest is listed below the totals, as interest in accounts off budget, outside the total (January and February example: 3492). It is not added to a bucket.
+- Off-budget savings interest is listed below the totals, as interest in accounts off budget, outside the total (January and February example: 3492). It is not added to a bucket. If any of those rows are still tagged estimate, the summary gives their total too, beside that line and apart from the counted rows' estimate total.
 - Loan interest reaches a bucket only when **paid**, as a split part whose category or tag has one. Added and unpaid interest never do, although added interest is in Expenses. We add no bucket for it and say nothing about what is deductible. A payment that covers added interest is principal in our books, so in a year with one the summary must point to the lender's year-end statement for interest paid (TAX-8).
 
 ### INT-10.8 Report cards, custom reports, Money flow, Wrapped

@@ -162,6 +162,9 @@ pub(super) fn check_savings(
 	if owed {
 		return Err(invalid(words::NOT_SAVINGS));
 	}
+	if super::page::owes_on_credit(data, account, today)? {
+		return Err(invalid(words::OWES));
+	}
 	Ok(())
 }
 

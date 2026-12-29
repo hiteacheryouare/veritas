@@ -472,6 +472,10 @@ pub struct TaxSummary {
 	pub waiting_interest: Vec<WaitingInterest>,
 	/// v87. In no bucket.
 	pub off_budget_interest: Vec<OffBudgetInterest>,
+	/// v88, INT-10.7: the part of `off_budget_interest`, over every account,
+	/// that is still our estimate.
+	#[uniffi(default = 0)]
+	pub off_budget_estimated: i64,
 	/// v87. A payment covered interest that had been added to its loan, so
 	/// only the lender knows the interest paid.
 	pub paid_added_interest: bool,
@@ -1019,14 +1023,19 @@ pub(crate) fn tax_bucket(bucket: reports::Bucket) -> TaxBucket {
 	}
 }
 
-/// The entries that wait with a date in `year` (INT-10.7).
+/// The entries that wait with a date in `year` and will be in a bucket once
+/// they are added (INT-10.7), which only money on budget is.
 fn waiting_interest(
 	budget: &BudgetData,
 	year: i32,
 	today: CivilDate,
 ) -> Result<Vec<WaitingInterest>, CoreError> {
 	let mut found = crate::imports::waiting_interest(budget, today)?;
-	found.retain(|entry| entry.end.year() == year);
+	let on_budget = |account: &AccountId| {
+		let account = budget.accounts.get(account);
+		account.is_some_and(|account| !account.off_budget)
+	};
+	found.retain(|entry| entry.end.year() == year && !entry.loan && on_budget(&entry.account));
 	found.sort_by(|a, b| a.end.cmp(&b.end).then_with(|| a.account.cmp(&b.account)));
 	Ok(found
 		.into_iter()
@@ -1096,6 +1105,7 @@ fn tax_summary(
 				count: found.line.rows.len() as u64,
 			})
 			.collect(),
+		off_budget_estimated: summary.off_budget_estimated.minor(),
 		paid_added_interest: summary.paid_added_interest,
 		summary_csv: reports::summary_csv(&summary),
 		detail_csv: reports::detail_csv(budget, &summary),

@@ -222,10 +222,26 @@ pub enum LoanInterestBlank {
 pub struct LoanInterestTwice {
 	pub amount: i64,
 	pub through: String,
+	/// v88. The interest without it, which is 0 when none of it is new.
+	pub without: i64,
 }
 
-fn payment_due(due: loans::InterestDue) -> LoanPaymentDue {
-	LoanPaymentDue {
+impl LoanInterestTwice {
+	pub(crate) fn of(
+		twice: veritas_rules::CountedTwice,
+		interest: Money,
+	) -> Result<Self, CoreError> {
+		Ok(LoanInterestTwice {
+			amount: twice.amount.minor(),
+			through: twice.through.to_string(),
+			without: interest.checked_sub(twice.amount)?.minor(),
+		})
+	}
+}
+
+fn payment_due(due: loans::InterestDue, interest: Money) -> Result<LoanPaymentDue, CoreError> {
+	let twice = due.counted_twice;
+	Ok(LoanPaymentDue {
 		interest: due.interest.map(Money::minor),
 		blank: due.why_blank.map(|why| match why {
 			veritas_rules::NoPrefill::Added => LoanInterestBlank::Added,
@@ -233,11 +249,10 @@ fn payment_due(due: loans::InterestDue) -> LoanPaymentDue {
 				date: date.to_string(),
 			},
 		}),
-		counted_twice: due.counted_twice.map(|twice| LoanInterestTwice {
-			amount: twice.amount.minor(),
-			through: twice.through.to_string(),
-		}),
-	}
+		counted_twice: twice
+			.map(|twice| LoanInterestTwice::of(twice, interest))
+			.transpose()?,
+	})
 }
 
 /// DEBT-3's pre-fill. Every field may be empty; fees are never pre-filled.
@@ -630,14 +645,18 @@ impl Session {
 	) -> Result<LoanPaymentPreview, FfiError> {
 		self.core.call(|session| {
 			let data = session.data()?;
-			let preview = loans::payment_preview(data, &core_draft(&payment)?, session.today())?;
+			let draft = core_draft(&payment)?;
+			let preview = loans::payment_preview(data, &draft, session.today())?;
 			let asked = preview.asks.or(preview.answered);
 			let asks = side_questions(data, asked.as_slice(), |id| entered_side(data, id));
 			Ok(LoanPaymentPreview {
 				principal: preview.principal.minor(),
 				outstanding: preview.outstanding.minor(),
 				estimate: preview.estimate.map(Money::minor),
-				due: preview.due.map(payment_due),
+				due: preview
+					.due
+					.map(|due| payment_due(due, draft.parts.interest))
+					.transpose()?,
 				rate_e8: preview.rate_e8,
 				principal_funding: preview.principal_funding.minor(),
 				principal_funding_asked: preview.principal_funding_asked.minor(),

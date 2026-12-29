@@ -69,9 +69,9 @@ pub use ai_snapshot::{
 	MAX_TRANSACTIONS, ai_snapshot_defaults,
 };
 pub use bill_tools::{
-	BillLine, BillLineChange, BillLoan, BillPaidDate, BillPayment, BillPaymentLine,
-	BillPaymentPreview, BillRest, BillWait, ImportBillOffer, LoanPaymentPart, MoneyPurpose,
-	PrincipalFunding, TowardBill, TransferQuestion, change_bill_line,
+	BillInterestTwice, BillLine, BillLineChange, BillLoan, BillPaidDate, BillPayment,
+	BillPaymentLine, BillPaymentPreview, BillRest, BillWait, ImportBillOffer, LoanPaymentPart,
+	MoneyPurpose, PrincipalFunding, TowardBill, TransferQuestion, change_bill_line,
 };
 pub use bills::{
 	BillAccountProblem, BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail,

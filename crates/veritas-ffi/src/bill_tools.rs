@@ -19,7 +19,9 @@ use veritas_session::{bills, make_transfer, transfers};
 use crate::FfiError;
 use crate::bills_page::BillFigure;
 use crate::budget::{civil_date, money};
-use crate::money::{LoanSide, LoanSideChoice, LoanSideQuestion, side_questions, sides};
+use crate::money::{
+	LoanInterestTwice, LoanSide, LoanSideChoice, LoanSideQuestion, side_questions, sides,
+};
 use crate::session::Session;
 
 /// v86, LN-5.1: what becomes of a date a payment leaves short.
@@ -241,6 +243,24 @@ pub struct BillPaymentPreview {
 	pub asks: Vec<LoanSideQuestion>,
 	/// Why it can't be saved with these lines yet.
 	pub problem: Option<String>,
+	/// v88. One for each loan with interest typed that was already counted when
+	/// it was added (INT-4.1e). Ask before saving.
+	#[uniffi(default = [])]
+	pub counted_twice: Vec<BillInterestTwice>,
+	/// v88. The names of the loans with interest typed though we add their
+	/// interest every month.
+	#[uniffi(default = [])]
+	pub already_adding: Vec<String>,
+}
+
+/// v88. Interest typed for one loan of a payment.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BillInterestTwice {
+	pub loan_account_id: String,
+	pub loan_name: String,
+	/// All that was typed.
+	pub interest: i64,
+	pub twice: LoanInterestTwice,
 }
 
 /// v86. A figure typed in one of a payment's fields, a magnitude.
@@ -603,7 +623,24 @@ pub(crate) fn preview(
 		let found = data.categories.get(category);
 		found.map(|found| found.name.clone()).unwrap_or_default()
 	};
+	let loan_name = |loan: &AccountId| {
+		let found = data.accounts.get(loan);
+		found.map(|found| found.name.clone()).unwrap_or_default()
+	};
 	Ok(BillPaymentPreview {
+		counted_twice: found
+			.counted_twice
+			.into_iter()
+			.map(|found| {
+				Ok(BillInterestTwice {
+					loan_name: loan_name(&found.loan),
+					loan_account_id: found.loan.to_string(),
+					interest: found.interest.minor(),
+					twice: LoanInterestTwice::of(found.twice, found.interest)?,
+				})
+			})
+			.collect::<Result<_, CoreError>>()?,
+		already_adding: found.already_adding.iter().map(loan_name).collect(),
 		pays: found
 			.payment
 			.dates

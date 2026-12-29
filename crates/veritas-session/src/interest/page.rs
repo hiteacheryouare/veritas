@@ -50,6 +50,8 @@ pub fn interest_home(
 			|| meta.lender.is_some();
 		return Ok(if loan {
 			InterestHome::BudgetLoan
+		} else if owes_on_credit(data, account, today)? {
+			InterestHome::None
 		} else {
 			InterestHome::Savings {
 				usual: label == Some(AccountLabel::Savings),
@@ -64,6 +66,20 @@ pub fn interest_home(
 			InterestHome::Savings { usual: false }
 		},
 	)
+}
+
+/// Whether an account on budget is listed under Credit because it owes money
+/// and has no type. One whose interest is kept track of stays as it is.
+pub(super) fn owes_on_credit(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<bool, CoreError> {
+	if live_account(data, account)?.off_budget || data.tracked_interest(account).is_some() {
+		return Ok(false);
+	}
+	let balance = crate::loans::balance_on(data, account, today)?;
+	Ok(veritas_reports::placement(data, account, balance).liability)
 }
 
 /// How near our figure came to the bank's (INT-5.9).

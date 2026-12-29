@@ -20,7 +20,7 @@ use veritas_domain::{
 	TransactionId, ValuationCadence, ValuationSource,
 };
 use veritas_rules::{Entry, InterestBook, LinkedRows, TileState};
-use veritas_session::interest::{self, RateEntry, SavingsSettings};
+use veritas_session::interest::{self, InterestHome, RateEntry, SavingsSettings};
 use veritas_session::transactions;
 use veritas_session::valuations::{self, ValueEntry};
 
@@ -863,6 +863,21 @@ fn setup_refuses_what_cant_earn_interest() {
 	let refused = book
 		.act(|data, today, _| interest::save_savings(data, &loan, &settings(Posting::Ask), today));
 	assert!(refused.is_err());
+	let owing = AccountId::new("untyped");
+	book.found(|data| {
+		let mut account = data.accounts[&AccountId::new("checking")].clone();
+		account.id = owing.clone();
+		let owes = |id: &str, amount| row(id, "untyped", "2026-12-01", amount);
+		vec![
+			Row::Account(account),
+			Row::Transaction(owes("spent", -50_000)),
+		]
+	});
+	let home = |book: &Book| interest::interest_home(book.data(), &owing, book.today).unwrap();
+	assert_eq!(home(&book), InterestHome::None, "it's listed under Credit");
+	let refused = book
+		.act(|data, today, _| interest::save_savings(data, &owing, &settings(Posting::Ask), today));
+	assert!(refused.unwrap_err().to_string().contains("under Credit"));
 	let ahead = SavingsSettings {
 		last_arrived: Some(day("2027-01-02")),
 		..settings(Posting::Ask)

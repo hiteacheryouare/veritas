@@ -23,6 +23,7 @@ pub const TRACKED: &str =
 pub const CARD: &str = "Cards don't keep track of interest.";
 pub const ADDED_STAYS_OFF: &str = "This loan has interest we added to it, so it stays off budget.";
 pub const NOT_SAVINGS: &str = "This account is a loan, so set its interest rate in Loan details.";
+pub const OWES: &str = "This account has no type and owes money, so it's listed under Credit, which doesn't keep track of interest. Set its type with Account Type…, or turn on interest once its balance is above 0.";
 pub const NOT_LOAN: &str = "This account isn't a loan.";
 pub const RATE_RANGE: &str = "Enter a rate from 0% to 100%.";
 pub const RATE_FIRST: &str = "Enter a rate first.";
