@@ -3452,6 +3452,30 @@ fn deleting_a_stretch_leaves_no_days_the_payment_covers_in_another() {
 	assert_eq!(added(&book), rows(&[("2027-02-15", -6_743)]));
 }
 
+/// INT-4.1g: a row partly in the balance that runs past the last payment the
+/// person gave is worked out again from that payment, so no day is in both.
+#[test]
+fn a_row_partly_in_the_balance_is_worked_out_again_from_the_last_payment() {
+	for is_waiting in [false, true] {
+		let mut book = added_on("2027-01-20", AccountLabel::StudentLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.paying = not_since("2026-11-01");
+		});
+		run(&mut book, "2027-02-10");
+		if is_waiting {
+			book.undo();
+		}
+		save(&mut book, |details| {
+			details.last_payment = Some(day("2027-01-25"));
+		});
+		save(&mut book, |details| details.balance_includes = true);
+		run(&mut book, "2027-02-10");
+		assert_eq!(added(&book), rows(&[("2027-01-31", -1_564)]), "{is_waiting}");
+		assert_eq!(owed(&book), 1_201_564, "{is_waiting}");
+	}
+}
+
 /// INT-4.1g: saying the balance never had the interest leaves a row that begins
 /// before the last payment the person gave.
 #[test]

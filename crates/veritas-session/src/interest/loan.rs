@@ -509,8 +509,8 @@ fn included(current: &Current, wanted: &LoanDetails) -> Option<CivilDate> {
 /// Takes out the interest whose days change with what the balance includes
 /// (INT-4.1g): what was added for those days, the rest of a month it has part
 /// of, and a later stretch's first row when that holds some of them. Rows from
-/// before a start the person gave can't be worked out again, so one that isn't
-/// wholly in the balance stays.
+/// before a start the person gave can't be worked out again, so one that ends
+/// before it and isn't wholly in the balance stays.
 fn included_changed(
 	current: &Current,
 	after: &AccountInterest,
@@ -539,7 +539,7 @@ fn included_changed(
 		let rejected = period.status == PeriodStatus::Rejected;
 		match is {
 			Some(_) if rejected => false,
-			Some(_) if settled(period) => period.end <= through,
+			Some(_) if settled(period) && period.end < after.accrue_from => period.end <= through,
 			Some(_) => period.start <= through,
 			None => !settled(period) && (part(period) || !rejected && period.start <= through),
 		}
