@@ -20,6 +20,9 @@ struct SettingsSearchFocusTests {
 		defer { window.close() }
 		try await window.waitForTextFocus()
 		await window.settle(0.5)
+		// The ring is gray until the first click makes the window active, so that one picks the group already showing.
+		window.click(CGPoint(x: 220, y: 150))
+		await window.settle(0.7)
 		let editor = try #require(window.window.firstResponder)
 		let field = searchFieldPixels(in: window)
 		#expect(!field.isEmpty)
