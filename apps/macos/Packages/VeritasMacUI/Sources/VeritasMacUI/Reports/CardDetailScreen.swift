@@ -92,6 +92,13 @@ struct CardDetail: View {
 						.foregroundStyle(.textSecondary)
 						.fixedSize(horizontal: false, vertical: true)
 				}
+				if case .spending = card.content {
+					Text(CardWords.spendingComparisonNote)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("cardDetail.spendingComparison")
+				}
 				if case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, true, _, _) = card.content {
 					Text(CardWords.fromTodayNote)
 						.font(.text(.caption))

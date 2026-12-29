@@ -28,7 +28,7 @@ public enum CardWords {
 		case .sankey:
 			return "Money moving through your envelopes, counting only transactions that have one."
 		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _):
-			return "Your balance plus budgeted income and expenses, leaving out anything that isn't budgeted."
+			return "Your balance plus budgeted income and expenses, leaving out anything that isn't budgeted, so the real balance will differ."
 		case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, _, let lines, _) where !lines.isEmpty:
 			return forecastLinesNote
 		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _, _, _, _):
@@ -62,14 +62,18 @@ public enum CardWords {
 	/// projection carries on at `pastGrowth`, how fast the balances grew, deposits included. The
 	/// core's 0 also stands for growth it couldn't measure, so it's never given as a rate.
 	static func crossoverCaption(withdrawal: String, ownReturn: String?, pastGrowth: String?) -> String {
-		if let ownReturn {
-			"A projection from your past balances and monthly costs, with a \(withdrawal) yearly withdrawal rate and a \(ownReturn) yearly return. Real results will differ."
+		let projection = "A projection from your past balances and monthly costs, so real results will differ."
+		return if let ownReturn {
+			"\(projection) It uses a \(withdrawal) yearly withdrawal rate and the \(ownReturn) yearly return you set, plus any monthly contribution on this card."
 		} else if let pastGrowth {
-			"A projection from your past balances and monthly costs, with a \(withdrawal) yearly withdrawal rate. Your balances keep changing by \(pastGrowth) a year, as they have so far, deposits and withdrawals included, plus any monthly contribution on this card. Real results will differ."
+			"\(projection) It uses a \(withdrawal) yearly withdrawal rate, and your balances keep changing at their past \(pastGrowth) a year, deposits and withdrawals included, plus any monthly contribution on this card."
 		} else {
-			"A projection from your past balances and monthly costs, with a \(withdrawal) yearly withdrawal rate. Your balances don't grow on their own here, so only a monthly contribution on this card adds to them. Real results will differ."
+			"\(projection) It uses a \(withdrawal) yearly withdrawal rate, and your balances grow only by any monthly contribution on this card."
 		}
 	}
+
+	/// Under Monthly spending opened full size: how far the comparison counts (ST-10.12).
+	public static let spendingComparisonNote = "Before the 28th, the comparison counts only through the same day of the month, with a budget spread evenly over its days. From the 28th on, it counts in full."
 
 	/// Under Net worth opened full size: when a transfer with two dates counts (ST-10.10).
 	public static let transferDateNote = "When the two sides of a transfer have different dates, both count on the later one."

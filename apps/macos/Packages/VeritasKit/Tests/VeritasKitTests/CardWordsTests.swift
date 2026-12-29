@@ -131,6 +131,34 @@ struct CardWordsTests {
 		#expect(CardWords.caption(card)?.contains("through November 15, 2026,") == true)
 	}
 
+	@Test func aForecastFromTheTrackingBudgetSaysTheRealBalanceWillDiffer() {
+		let view = WidgetView.balanceForecast(
+			range: WidgetRange(start: "2026-11-01", end: "2026-11-15", mode: "static"), source: .trackingBudget, granularity: .daily,
+			zeroBased: false, hasForecast: true, points: [], low: nil, scheduled: 0, filtered: false, today: nil,
+			fromToday: false, lines: [], contributors: nil
+		)
+		let card = DashboardCard(id: "b", kind: .balanceForecast, rawKind: "balance-forecast-card", x: 0, y: 0, width: 4, height: 2, config: .empty, content: view)
+		#expect(CardWords.caption(card) == "Your balance plus budgeted income and expenses, leaving out anything that isn't budgeted, so the real balance will differ.")
+	}
+
+	@Test func openedMonthlySpendingSaysHowFarTheComparisonCounts() {
+		#expect(CardWords.spendingComparisonNote == "Before the 28th, the comparison counts only through the same day of the month, with a budget spread evenly over its days. From the 28th on, it counts in full.")
+		#expect(CardWords.caption(.spending)?.contains("28th") == false, "the dashboard card stays as it was")
+	}
+
+	@Test func crossoverSaysWhichReturnItUsesInTwoSentences() {
+		let projection = "A projection from your past balances and monthly costs, so real results will differ."
+		#expect(CardWords.crossoverCaption(withdrawal: "4%", ownReturn: "5%", pastGrowth: "3%") == "\(projection) It uses a 4% yearly withdrawal rate and the 5% yearly return you set, plus any monthly contribution on this card.", "a return the person set wins over the past")
+		#expect(CardWords.crossoverCaption(withdrawal: "4%", ownReturn: "0%", pastGrowth: nil).contains("the 0% yearly return you set"))
+		#expect(CardWords.crossoverCaption(withdrawal: "4%", ownReturn: nil, pastGrowth: "3%") == "\(projection) It uses a 4% yearly withdrawal rate, and your balances keep changing at their past 3% a year, deposits and withdrawals included, plus any monthly contribution on this card.")
+		#expect(CardWords.crossoverCaption(withdrawal: "4%", ownReturn: nil, pastGrowth: "-2%").contains("keep changing at their past -2% a year"))
+		#expect(CardWords.crossoverCaption(withdrawal: "4%", ownReturn: nil, pastGrowth: nil) == "\(projection) It uses a 4% yearly withdrawal rate, and your balances grow only by any monthly contribution on this card.")
+		for caption in [CardWords.crossoverCaption(withdrawal: "4%", ownReturn: "5%", pastGrowth: nil), CardWords.crossoverCaption(withdrawal: "4%", ownReturn: nil, pastGrowth: "3%"), CardWords.crossoverCaption(withdrawal: "4%", ownReturn: nil, pastGrowth: nil)] {
+			#expect(caption.components(separatedBy: ". ").count == 2, "two sentences: \(caption)")
+			#expect(!caption.contains("investment return"))
+		}
+	}
+
 	@Test func aForecastFromTodayIsHeadedWithItsDaysAndLinesTakeActualsNote() {
 		let line = ForecastCardLine(id: "a", name: "Checking", points: [], lowest: nil)
 		let view = WidgetView.balanceForecast(
