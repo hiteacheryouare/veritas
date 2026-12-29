@@ -222,7 +222,8 @@ pub enum LoanInterestBlank {
 pub struct LoanInterestTwice {
 	pub amount: i64,
 	pub through: String,
-	/// v88. The most of the payment's interest that is new, 0 when none is.
+	/// v88. What to fill in instead: the interest that is new, or more where
+	/// less would pay the loan past what is owed. 0 when none is.
 	pub new_interest: i64,
 	/// v88. The later payments that already have interest for these days, oldest
 	/// first.
