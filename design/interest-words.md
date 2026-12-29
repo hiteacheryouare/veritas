@@ -92,6 +92,7 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Its choices | Every month, Every 3 months |
 | More Options | Last arrived on |
 | More Options, on budget only | Goes to |
+| Refused, on budget with no type while it owes money | This account has no type and owes money, so it's listed under Credit, which doesn't keep track of interest. Set its type with Account Type…, or turn on interest once its balance is above 0. |
 | Buttons | Cancel, Turn On Interest |
 | Opened again, switch | Keep track of interest |
 | Opened again, buttons | Cancel, Save |
