@@ -16,8 +16,8 @@ mod support;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate,
-	CoreError, HeldDays, InterestPeriod, InterestPeriodRow, LoanMethod, PayeeId, PeriodStatus,
-	RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId,
+	CoreError, HeldDays, InterestPeriod, InterestPeriodRow, LoanMethod, Money, PayeeId,
+	PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId,
 };
 use veritas_rules::{
 	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, Sides, WholePayment,
@@ -4924,6 +4924,211 @@ fn a_loan_never_paid_has_its_figure_in_its_first_row_once() {
 		run(&mut book, "2027-03-01");
 		assert_eq!(added(&book).pop(), rows(&[("2027-02-28", -6_260)]).pop());
 	}
+}
+
+/// INT-4.2: a row of only what a payment left short, dated a due date it
+/// covered, has no day of the month after it.
+#[test]
+fn a_row_of_only_what_was_left_short_holds_no_day_of_the_next_month() {
+	let mut book = owing("2027-01-22", AccountLabel::Mortgage, 30_000_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.payment_day = Some(1);
+	});
+	pay(&mut book, "2027-01-21", 100_000, 100_000);
+	book.today = day("2027-01-23");
+	save(&mut book, |details| {
+		details.paying = not_since("2027-01-23")
+	});
+	run(&mut book, "2027-02-02");
+	clear(&mut book, "2027-02-01");
+	run(&mut book, "2027-03-02");
+	assert_eq!(
+		added(&book),
+		rows(&[("2027-02-01", -15_625), ("2027-03-01", -115_625)])
+	);
+}
+
+/// INT-4.2: days a cleared row holds stay out of the month once, whatever holds
+/// the days beside them.
+#[test]
+fn days_two_rows_of_a_month_hold_are_taken_off_once() {
+	let mut book = unpaid_mortgage(24_000_000, 5_125_000, (1, "2026-11-06", "2026-11-06"));
+	set_span(
+		&mut book,
+		Some("2026-11-06"),
+		Some(stretch("2026-11-06", Some("2026-12-02"))),
+	)
+	.unwrap();
+	run(&mut book, "2026-12-10");
+	clear(&mut book, "2026-12-01");
+	save(&mut book, |details| details.payment_day = Some(6));
+	let before = unpaid(&book) + owed(&book);
+	clear(&mut book, "2026-12-02");
+	assert_eq!(unpaid(&book) + owed(&book), before);
+}
+
+/// INT-4.1a: a last payment inside a stretch starts the loan from that payment
+/// again, even one saved in place of it and then put back.
+#[test]
+fn a_last_payment_put_back_starts_the_loan_from_it() {
+	for (monthly, start) in [(false, "2027-02-05"), (true, "2027-02-02")] {
+		let mut book = owing("2027-01-20", AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since("2027-01-20");
+			if monthly {
+				by_month(details);
+			}
+		});
+		run(&mut book, "2027-02-10");
+		pay(&mut book, "2027-02-05", 1_000, 1_000);
+		for last in ["2027-02-08", "2027-02-05"] {
+			save_with_due(&mut book, |details| {
+				details.last_payment = Some(day(last));
+				details.unpaid = Some(Money::ZERO);
+			});
+		}
+		assert_eq!(starts(&book), day(start), "monthly {monthly}");
+	}
+}
+
+fn offers(book: &Book) -> Vec<(String, i64)> {
+	let linked = LinkedRows::new(book.data());
+	let interest = veritas_rules::InterestBook::new(&linked, book.today).unwrap();
+	let revised = interest.revised(&loan()).unwrap().into_iter();
+	revised
+		.map(|found| (found.period.end.to_string(), found.now.minor()))
+		.collect()
+}
+
+fn uses(book: &mut Book, end: &str) {
+	book.act(|data, today, _| interest::use_new(data, &loan(), day(end), today))
+		.unwrap();
+}
+
+fn keeps(book: &mut Book, end: &str) {
+	book.act(|data, today, _| interest::keep(data, &loan(), day(end), today))
+		.unwrap();
+}
+
+/// INT-11.1: a row holds what its record says it took while Keep and Use are
+/// offered on it, so the figure is on the loan once.
+#[test]
+fn a_row_holds_what_it_took_until_it_is_answered() {
+	let paid_later = |today: &str| {
+		let mut book = unpaid_from("2026-12-31", false, &[]);
+		says_unpaid(&mut book, 1_241);
+		pay(&mut book, "2026-12-31", 5_000, 0);
+		assert_eq!(form(&book).details.unpaid, None);
+		run(&mut book, today);
+		assert_eq!(offers(&book), rows(&[("2026-12-31", -223)]));
+		book
+	};
+	let on =
+		|december: i64, january: i64| rows(&[("2026-12-31", -december), ("2027-01-31", -january)]);
+	let february = |book: &mut Book| {
+		run(book, "2027-03-01");
+		added(book).pop().unwrap().1
+	};
+
+	let mut used = paid_later("2027-02-01");
+	assert_eq!(added(&used), on(1_465, 6_910));
+	uses(&mut used, "2026-12-31");
+	assert_eq!(form(&used).details.unpaid, Some(cents(1_241)));
+	assert_eq!(offers(&used), rows(&[("2027-01-31", -8_144)]));
+	let mut kept = Book::with("2027-02-01", |data| *data = used.data().clone());
+	uses(&mut used, "2027-01-31");
+	assert_eq!((added(&used), offers(&used)), (on(223, 8_144), vec![]));
+	let plain = february(&mut used);
+
+	keeps(&mut kept, "2027-01-31");
+	assert_eq!((added(&kept), offers(&kept)), (on(223, 6_910), vec![]));
+	assert_eq!(february(&mut kept), plain);
+
+	let mut early = paid_later("2027-01-05");
+	uses(&mut early, "2026-12-31");
+	run(&mut early, "2027-02-01");
+	assert_eq!((added(&early), offers(&early)), (on(223, 8_144), vec![]));
+
+	let mut stays = paid_later("2027-01-05");
+	keeps(&mut stays, "2026-12-31");
+	assert_eq!(owed(&stays), 1_196_465);
+	run(&mut stays, "2027-02-01");
+	assert_eq!((added(&stays), offers(&stays)), (on(1_465, 6_910), vec![]));
+}
+
+/// INT-11.1: a loan never paid has what the person typed in its first row, even
+/// one dated the day its interest starts.
+#[test]
+fn a_row_on_the_day_a_loan_starts_takes_the_figure_once() {
+	let first = || {
+		let mut book = unpaid_mortgage(24_000_000, 5_125_000, (1, "2027-01-01", "2027-01-01"));
+		save(&mut book, |details| details.unpaid = Some(cents(5_000)));
+		run(&mut book, "2027-01-02");
+		assert_eq!(added(&book), rows(&[("2027-01-01", -107_500)]));
+		assert_eq!(took(&book), [Some(5_000)]);
+		book
+	};
+	let mut cleared = first();
+	clear(&mut cleared, "2027-01-01");
+	run(&mut cleared, "2027-02-02");
+	assert_eq!(added(&cleared)[1], ("2027-02-01".to_owned(), -102_500));
+
+	let mut paid = first();
+	run(&mut paid, "2027-02-11");
+	save_with_due(&mut paid, |details| {
+		details.last_payment = Some(day("2027-02-10"));
+	});
+	run(&mut paid, "2027-03-02");
+	assert_eq!(added(&paid)[2], ("2027-03-01".to_owned(), -102_500));
+}
+
+/// INT-4.2: a row of only what the person typed, dated a due date a payment
+/// covered, has no day of the month after it.
+#[test]
+fn a_row_of_only_a_typed_figure_holds_no_day_of_the_next_month() {
+	let mut book = owing("2027-01-22", AccountLabel::Mortgage, 30_000_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.payment_day = Some(1);
+	});
+	pay(&mut book, "2027-01-21", 200_000, 115_625);
+	book.today = day("2027-01-23");
+	save(&mut book, |details| {
+		details.paying = not_since("2027-01-23")
+	});
+	says_unpaid(&mut book, 60_000);
+	run(&mut book, "2027-02-02");
+	assert_eq!(added(&book), rows(&[("2027-02-01", -60_000)]));
+	clear(&mut book, "2027-02-01");
+	run(&mut book, "2027-03-02");
+	assert_eq!(added(&book)[1], ("2027-03-01".to_owned(), -115_300));
+}
+
+/// INT-11.1: what a row took of a later figure never comes off the one the loan
+/// was set up with.
+#[test]
+fn a_later_figure_leaves_the_first_as_it_was() {
+	let mut book = owing("2026-06-02", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-06-01");
+		details.unpaid = Some(cents(9_000));
+	});
+	run(&mut book, "2026-08-05");
+	assert_eq!(took(&book)[0], Some(9_000));
+	let june = added(&book)[0].clone();
+	pay(&mut book, "2026-08-05", 5_000, 0);
+	let four_days = 894;
+	let more = in_balance(&book) + four_days + 700;
+	says_unpaid(&mut book, more);
+	run(&mut book, "2026-10-01");
+	assert_eq!(took(&book)[3], Some(700));
+	assert_eq!(offers(&book), []);
+	clear(&mut book, "2026-09-30");
+	assert_eq!((offers(&book), &added(&book)[0]), (vec![], &june));
 }
 
 /// INT-11.1: a figure about a payment on a row's own date, a due date or a

@@ -354,8 +354,10 @@ pub fn keep(
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	let (found, _) = revised(data, account, end, today)?;
+	// What they were offered of an unpaid figure and left out isn't owed later.
 	Ok(vec![put_period(InterestPeriod {
 		computed: None,
+		took_unpaid: found.period.took_unpaid.max(found.took_unpaid),
 		..found.period
 	})])
 }
