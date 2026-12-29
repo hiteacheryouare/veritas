@@ -79,14 +79,14 @@ export const screenshots: Shot[] = [
   { name: "magic-money-consent", screen: "Magic Money, consent sheet", state: "Let an AI app read this budget? with the default choices, Everything It Can Read closed, What to share with payees shown, Exact amounts and All shared, Cancel and Allow Access", appearances: ["light"] },
   { name: "magic-money-connect", screen: "Magic Money, Connect", state: "Access for AI apps on, the three setup steps with Copy Setup Prompt, Set It Up by Hand closed, No AI app has read this budget yet, What It Can See closed", appearances: ["light"] },
   { name: "magic-money-snapshot", screen: "Magic Money, snapshot card", state: "Or copy a snapshot into any AI chat with What It Includes open: Hide payee names off, Hide notes on, Include transactions on with Last 3 months, Amounts Exact, Choose Accounts… and Choose Envelopes…, then Copy Snapshot and Instructions and Paste a Reply", appearances: ["light"] },
-  { name: "magic-money-suggestions", screen: "Magic Money, Suggestions", state: "A pasted reply with two suggestions waiting, one setting an envelope's budget and one moving budget back to To Budget; retake after the card redesign", appearances: ["light"] },
+  { name: "magic-money-suggestions", screen: "Magic Money, Suggestions", state: "A pasted reply with two suggestions waiting, one setting an envelope's budget and one moving budget back to To Budget", appearances: ["light"] },
   { name: "import-actual", screen: "Setup, after importing from Actual", state: "Does this match your old budget?, 7 accounts, 9 envelopes and 6 bills, That Looks Right", appearances: ["light"] },
   { name: "import-ynab", screen: "Import from YNAB sheet", state: "What kind of account is each one?, Checking and Credit card chosen, Continue enabled", appearances: ["light"] },
   { name: "import-bank-file", screen: "Import transactions sheet", state: "january.qif into Checking, two new rows ticked, Fernwood Market linked to your entry, Import 2 Transactions", appearances: ["light"] },
   { name: "settings", screen: "Settings, Celebrations & nudges", state: "The three celebration switches and bill reminders on, Due in 3 days, Explanations and hints on Some experience", appearances: ["light"] },
   { name: "settings-accent", screen: "Settings, Appearance", state: "System selected in light and Dark in dark, sixteen accents with Amethyst chosen, the App icon picker with Standard chosen", appearances: ["light", "dark"] },
   { name: "sidebar-settings", screen: "Settings, Sidebar", state: "The nine sections ticked, each with up and down arrows, Start on Budget", appearances: ["light"] },
-  { name: "settings-backups", screen: "Settings, Backups", state: "The stub's /stub/Backups folder, Daily schedule, Last backup Never, Back Up Now, and Budgets on this Mac listing Cabin, Archive, which can't be found, and the top of Boat", appearances: ["light"] },
+  { name: "settings-backups", screen: "Settings, Backups", state: "A Backups folder chosen, Daily schedule, Last backup Never, Back Up Now, and Budgets on this Mac listing Cabin, Archive, which can't be found, and the top of Boat", appearances: ["light"] },
   { name: "palette", screen: "Go to Anything (⌘K)", state: "sav typed, Savings account with its balance highlighted", appearances: ["light"] },
 ];
 
