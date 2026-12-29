@@ -346,7 +346,10 @@ fn payments(data: &BudgetData) -> Vec<TransactionId> {
 		.transactions
 		.values()
 		.filter(|row| !row.tombstone && loans.contains(&row.account) && row.transfer.is_some());
-	sides.map(|row| row.id.clone()).collect()
+	let mut sides: Vec<_> = sides.collect();
+	// Their ids are random, and a case has to come out the same each time.
+	sides.sort_by_key(|row| (row.date, row.account.clone(), row.amount));
+	sides.into_iter().map(|row| row.id.clone()).collect()
 }
 
 fn lead(book: &Book, account: &str) -> Option<CivilDate> {
@@ -354,6 +357,32 @@ fn lead(book: &Book, account: &str) -> Option<CivilDate> {
 	let interest = InterestBook::new(&linked, book.today).unwrap();
 	let waiting = interest.waiting(&id(account)).unwrap();
 	waiting.first().map(|entry| entry.end)
+}
+
+/// Saves a change to an account's interest and what it makes due in one step,
+/// as the app does, which leaves the next daily run nothing to add there.
+fn save(
+	book: &mut Book,
+	account: &AccountId,
+	change: impl Fn(&BudgetData, CivilDate) -> Result<Vec<Row>, CoreError>,
+) -> Result<(), CoreError> {
+	let before = book.data().clone();
+	book.act(|data, today, clock| {
+		interest::with_due(data, account, change(data, today)?, today, clock)
+	})?;
+	let left = interest::daily(book.data(), book.today, 1.0)?.booked;
+	let left = left
+		.iter()
+		.find(|row| matches!(row, Row::Transaction(row) if row.account == *account));
+	assert_eq!(left, None, "saving left the daily run something to add");
+	let after = book.data().clone();
+	if after != before {
+		book.bus.undo().unwrap();
+		assert_same(book.data(), &before, "undoing a save");
+		book.bus.redo().unwrap();
+		assert_same(book.data(), &after, "redoing a save");
+	}
+	Ok(())
 }
 
 fn details(
@@ -368,15 +397,12 @@ fn details(
 	};
 	let planned = wanted(book.data(), book.today)?;
 	let said = interest::adds_after(book.data(), &id(loan), &planned, book.today)?;
-	book.act(|_, _, _| Ok(planned.rows.clone()))?;
-	let daily = interest::daily(book.data(), book.today, 1.0)?;
-	let written: Vec<_> = daily
-		.booked
-		.iter()
-		.filter_map(|row| match row {
-			Row::Transaction(row) if row.account == id(loan) => Some((row.date, row.amount)),
-			_ => None,
-		})
+	let before = book.data().transactions.clone();
+	save(book, &id(loan), |_, _| Ok(planned.rows.clone()))?;
+	let rows = book.data().transactions.values();
+	let written: Vec<_> = rows
+		.filter(|row| row.account == id(loan) && !before.contains_key(&row.id))
+		.map(|row| (row.date, row.amount))
 		.collect();
 	let total: i64 = written.iter().map(|(_, amount)| -amount.minor()).sum();
 	let ends = |adds: interest::Adds| (adds.first, adds.last, adds.total.minor());
@@ -438,6 +464,21 @@ fn interest_so_far(book: &Book, loan: &str) -> i64 {
 	added + unpaid.interest.minor()
 }
 
+/// Answers Update for every row that comes to something else now. One answer
+/// can settle the next.
+fn update_all(book: &mut Book, account: &AccountId) {
+	let changed = |book: &Book| {
+		let linked = LinkedRows::new(book.data());
+		let interest = InterestBook::new(&linked, book.today).unwrap();
+		let revised = interest.revised(account).unwrap();
+		revised.first().map(|found| found.period.end)
+	};
+	while let Some(end) = changed(book) {
+		book.act(|data, today, _| interest::use_new(data, account, end, today))
+			.unwrap();
+	}
+}
+
 fn import(book: &mut Book, account: &str, amount: i64) -> Result<(), CoreError> {
 	let on = interest_day_until(book.today, 31)?;
 	let posted = on.to_string().replace('-', "");
@@ -490,7 +531,7 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 					SpanReason::NotPaying
 				},
 			};
-			book.act(|data, today, _| {
+			save(book, &id(LOANS[loan]), |data, today| {
 				interest::set_span(data, &id(LOANS[loan]), None, Some(entry), today)
 					.map(|change| change.rows)
 			})?;
@@ -499,7 +540,7 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 			let loan = id(LOANS[loan]);
 			let spans: Vec<_> = book.data().spans_of(&loan).map(|span| span.from).collect();
 			if let Some(from) = pick(&spans, nth) {
-				book.act(|data, today, _| {
+				save(book, &loan, |data, today| {
 					interest::set_span(data, &loan, Some(from), None, today)
 						.map(|change| change.rows)
 				})?;
@@ -516,7 +557,7 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 					capitalizes_on: None,
 					reason: old.reason,
 				};
-				book.act(|data, today, _| {
+				save(book, &loan, |data, today| {
 					interest::set_span(data, &loan, Some(old.from), Some(entry), today)
 						.map(|change| change.rows)
 				})?;
@@ -591,7 +632,9 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 			};
 		})?,
 		Step::JustOnce(loan) => {
-			book.act(|data, today, _| interest::just_this_once(data, &id(LOANS[loan]), today))?;
+			save(book, &id(LOANS[loan]), |data, today| {
+				interest::just_this_once(data, &id(LOANS[loan]), today)
+			})?;
 		}
 		Step::Rate(index, from, rate_e8) => {
 			let entry = RateEntry {
@@ -600,7 +643,7 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 				basis: RateBasis::Apy,
 				waives_unpaid: rate_e8 % 5 == 0,
 			};
-			book.act(|data, today, _| {
+			save(book, &id(account(index)), |data, today| {
 				interest::set_rate(data, &id(account(index)), &entry, today)
 			})?;
 		}
@@ -622,11 +665,13 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 			})?;
 		}
 		Step::Always(index) => {
-			book.act(|data, today, _| interest::always_add(data, &id(SAVINGS[index]), today))?;
+			save(book, &id(SAVINGS[index]), |data, today| {
+				interest::always_add(data, &id(SAVINGS[index]), today)
+			})?;
 		}
 		Step::InterestDay(index, back) => {
 			let account = id(SAVINGS[index]);
-			book.act(|data, today, _| {
+			save(book, &account, |data, today| {
 				let settings = SavingsSettings {
 					last_arrived: Some(days_after(today, -back)),
 					..interest::savings_form(data, &account, today)?.settings
@@ -718,7 +763,7 @@ fn living(data: &BudgetData) -> BudgetData {
 }
 
 /// The whole budget is too long to read when one row differs.
-fn assert_same(now: &BudgetData, then: &BudgetData, step: &Step) {
+fn assert_same(now: &BudgetData, then: &BudgetData, step: &str) {
 	let (now, then) = (living(now), living(then));
 	if now == then {
 		return;
@@ -734,7 +779,7 @@ fn assert_same(now: &BudgetData, then: &BudgetData, step: &Step) {
 			.join("\n")
 	};
 	panic!(
-		"{step:?} came back as\n{}\ninstead of\n{}",
+		"{step} came back as\n{}\ninstead of\n{}",
 		part(&now),
 		part(&then)
 	);
@@ -919,7 +964,7 @@ fn add(setup: &AddedLoan, includes: bool) -> Book {
 fn go(book: &mut Book, step: &AfterAdding) -> Result<(), CoreError> {
 	let (today, loan) = (book.today, id("added"));
 	let set = |book: &mut Book, old, new| {
-		book.act(|data, today, _| {
+		save(book, &loan, |data, today| {
 			interest::set_span(data, &loan, old, new, today).map(|change| change.rows)
 		})
 	};
@@ -1074,9 +1119,9 @@ proptest! {
 				Ok(()) if !matches!(step, Step::Undo | Step::Wait(_)) && *book.data() != before => {
 					let after = book.data().clone();
 					book.bus.undo().unwrap();
-					assert_same(book.data(), &before, step);
+					assert_same(book.data(), &before, &format!("{step:?}"));
 					book.bus.redo().unwrap();
-					assert_same(book.data(), &after, step);
+					assert_same(book.data(), &after, &format!("{step:?}"));
 				}
 				Ok(()) => {}
 			}
@@ -1210,7 +1255,9 @@ proptest! {
 		}
 	}
 
-	/// A stretch added by mistake and deleted leaves a loan never paid as it was.
+	/// A stretch added by mistake and deleted leaves a loan never paid as it
+	/// was. Once the month in progress is over and every offer to update a row
+	/// is answered, it comes to what it would have without the mistake.
 	#[test]
 	fn a_mistaken_stretch_leaves_nothing(
 		steps in proptest::collection::vec(steps(), 1..25),
@@ -1219,13 +1266,14 @@ proptest! {
 		length in proptest::option::of(0..60i64),
 		moved: bool,
 	) {
-		let mut book = household();
-		for step in &steps {
-			let _ = take(&mut book, step);
-		}
+		let [mut book, mut fresh] = [household(), household()].map(|mut book| {
+			for step in &steps {
+				let _ = take(&mut book, step);
+			}
+			book
+		});
 		let name = id(LOANS[loan]);
 		let was = book.data().account_interest[&name].clone();
-		let before = interest_so_far(&book, LOANS[loan]);
 		let first = book.data().spans_of(&name).map(|span| span.from).min();
 		// A figure the person typed goes back to ours when its row is taken.
 		let typed = book.data().periods_of(&name).any(|period| {
@@ -1245,7 +1293,7 @@ proptest! {
 			reason: SpanReason::NotPaying,
 		};
 		let (from, to) = (on(back), on(then));
-		let set = |book: &mut Book, old, new| book.act(|data, today, _| {
+		let set = |book: &mut Book, old, new| save(book, &name, |data, today| {
 			interest::set_span(data, &name, old, new, today).map(|change| change.rows)
 		});
 		if set(&mut book, None, Some(entry(from))).is_err() {
@@ -1255,9 +1303,15 @@ proptest! {
 		set(&mut book, Some(at), None).unwrap();
 		let now = &book.data().account_interest[&name];
 		prop_assert_eq!(now, &was);
+		// The stretch took days out of a later row, and we never change a row
+		// back without asking (INT-6.6).
+		let [after, without] = [&mut book, &mut fresh].map(|book| {
+			wait(book, 32);
+			update_all(book, &name);
+			interest_so_far(book, LOANS[loan])
+		});
 		// A row taken and added again can round the other way.
-		let after = interest_so_far(&book, LOANS[loan]);
-		prop_assert!((after - before).abs() <= 1, "{before} became {after}");
+		prop_assert!((after - without).abs() <= 1, "{after} against {without}");
 	}
 
 	/// Once the person gives a last payment, moving a stretch's start earlier,
@@ -1347,7 +1401,7 @@ proptest! {
 				reason: old.reason,
 			};
 			let replaces = before.is_none().then_some(old.from);
-			book.act(|data, today, _| {
+			save(&mut book, &name, |data, today| {
 				interest::set_span(data, &name, replaces, Some(entry), today).map(|change| change.rows)
 			})
 		};
@@ -1436,7 +1490,7 @@ proptest! {
 					};
 				});
 			}
-			book.act(|data, today, _| {
+			save(book, &id(name), |data, today| {
 				interest::set_span(data, &id(name), old, Some(new), today).map(|change| change.rows)
 			})
 		};
@@ -1510,7 +1564,7 @@ proptest! {
 				capitalizes_on: None,
 				reason: SpanReason::NotPaying,
 			};
-			let set = fresh.act(|data, today, _| {
+			let set = save(&mut fresh, &id("added"), |data, today| {
 				let change = interest::set_span(data, &id("added"), None, Some(entry), today);
 				change.map(|change| change.rows)
 			});
@@ -1604,7 +1658,7 @@ proptest! {
 					basis: RateBasis::Nominal,
 					waives_unpaid: false,
 				};
-				book.act(|data, today, _| interest::set_rate(data, &id("car"), &entry, today)).unwrap();
+				save(&mut book, &id("car"), |data, today| interest::set_rate(data, &id("car"), &entry, today)).unwrap();
 				due_rate = Some((from, i128::from(new)));
 			}
 			for _ in 0..days {
@@ -1685,7 +1739,7 @@ fn a_mistaken_stretch_after_a_corrected_last_payment_leaves_nothing() {
 		reason: SpanReason::NotPaying,
 	};
 	for (old, new) in [(None, Some(entry)), (Some(from), None)] {
-		book.act(|data, today, _| {
+		save(&mut book, &name, |data, today| {
 			interest::set_span(data, &name, old, new, today).map(|change| change.rows)
 		})
 		.unwrap();
