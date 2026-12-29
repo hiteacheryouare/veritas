@@ -51,6 +51,40 @@ fn row(id: &str, account: &str, date: &str, amount: i64) -> Transaction {
 	}
 }
 
+fn in_yen(book: &mut Book) {
+	book.act(|data, _, _| veritas_session::settings::set_currency(data, "JPY"))
+		.unwrap();
+}
+
+/// INT-9.2: 36.64 yen is 37.
+#[test]
+fn savings_in_yen_earn_whole_yen() {
+	let mut book = bank(Posting::Ask);
+	in_yen(&mut book);
+	book.today = day("2027-02-01");
+	assert_eq!(waiting(&book), [("2027-01-31".to_owned(), 3_700)]);
+	add(&mut book, "2027-01-31").unwrap();
+	assert_eq!(interest_rows(&book), [("2027-01-31".to_owned(), 3_700)]);
+}
+
+#[test]
+fn interest_from_before_whole_yen_is_never_offered_a_change() {
+	let mut book = bank(Posting::Auto);
+	run(&mut book, "2027-02-01");
+	in_yen(&mut book);
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	assert_eq!(interest.revised(&savings()).unwrap(), []);
+	assert_eq!(interest_rows(&book), [("2027-01-31".to_owned(), 3_664)]);
+
+	set_rate(&mut book, "2027-01-01", 5_000_000);
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let revised = interest.revised(&savings()).unwrap();
+	let figures: Vec<_> = revised.iter().map(|one| (one.recorded, one.now)).collect();
+	assert_eq!(figures, [(cents(3_664), cents(4_200))]);
+}
+
 type Changed = fn(&mut Transaction);
 
 fn put(data: &mut BudgetData, row: Transaction) {

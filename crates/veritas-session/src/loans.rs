@@ -22,6 +22,7 @@ use crate::transactions::{
 	self, Draft, Line, Planned, alive, children, payee_named, register_order, storable,
 	transfer_payee,
 };
+use crate::transfers::{TransferPurpose, only_envelope};
 
 /// Terms as stored: amounts storable, the day 1 to 31, a blank lender none.
 pub fn checked_terms(terms: &LoanTerms) -> Result<LoanTerms, CoreError> {
@@ -341,10 +342,11 @@ fn interest_due(
 		today,
 	)?;
 	let room = draft.parts.room()?;
+	let principal = draft.parts.principal()?;
 	Ok(found.map(|found| InterestDue {
 		interest: found.interest(room),
 		why_blank: found.due.err(),
-		counted_twice: found.counted_twice(draft.parts.interest),
+		counted_twice: found.counted_twice(draft.parts.interest, principal),
 	}))
 }
 
@@ -382,7 +384,7 @@ pub fn payment_preview(
 	let due = interest_due(data, draft, today)?;
 	let estimate = rate_e8
 		.filter(|_| due.is_none())
-		.map(|rate| month_interest(outstanding, rate))
+		.map(|rate| month_interest(outstanding, rate, data.format.smallest_unit()))
 		.transpose()?;
 	let problem = if principal.is_negative() {
 		Some(PaymentProblem::PaymentTooSmall {
@@ -500,8 +502,10 @@ pub(crate) fn defaults_with(
 	let from_terms = PaymentDefaults {
 		total: usual,
 		escrow: usual.map(|_| Money::ZERO),
+		principal_category: only_envelope(data, TransferPurpose::Debt)?,
 		..PaymentDefaults::default()
 	};
+	let offered = |category: &Option<CategoryId>| category.clone().filter(|id| data.can_choose(id));
 	let mut defaults = match last_payment(data, loan) {
 		Some(last) => {
 			let parts = data.loan_payment_parts_of(&last.parent.id);
@@ -513,7 +517,10 @@ pub(crate) fn defaults_with(
 			};
 			let known = PaymentDefaults {
 				from: Some(last.parent.account.clone()),
-				principal_category: last.principal.category.clone(),
+				principal_category: match &last.principal.category {
+					Some(_) => offered(&last.principal.category),
+					None => from_terms.principal_category.clone(),
+				},
 				..PaymentDefaults::default()
 			};
 			let expense_lines = children(data, &last.parent.id)
@@ -549,8 +556,8 @@ pub(crate) fn defaults_with(
 					),
 					interest,
 					escrow: Some(escrow),
-					interest_category: line(LoanPart::Interest).and_then(|l| l.category.clone()),
-					escrow_category: line(LoanPart::Escrow).and_then(|l| l.category.clone()),
+					interest_category: line(LoanPart::Interest).and_then(|l| offered(&l.category)),
+					escrow_category: line(LoanPart::Escrow).and_then(|l| offered(&l.category)),
 					..known
 				}
 			}
@@ -1198,12 +1205,14 @@ fn fund_principal(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use veritas_domain::SmallestUnit;
 
 	/// DEBT-5 L-2 and L-3: the estimate rounds half up and is exact when it can be.
 	#[test]
 	fn the_interest_hint_rounds_half_up() {
-		let estimate =
-			|owed, rate: i64| month_interest(Money::from_minor(owed), rate * 10_000).unwrap();
+		let estimate = |owed, rate: i64| {
+			month_interest(Money::from_minor(owed), rate * 10_000, SmallestUnit::CENT).unwrap()
+		};
 		assert_eq!(estimate(980_000, 980), Money::from_minor(8_003));
 		assert_eq!(estimate(948_000, 980), Money::from_minor(7_742));
 		assert_eq!(estimate(60_000, 1), Money::from_minor(1), "0.5 rounds up");

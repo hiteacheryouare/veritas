@@ -11,8 +11,8 @@ use chrono::NaiveDate;
 use veritas_domain::{
 	AccountId, AccountKind, AccountLabel, BudgetData, CategoryId, CategoryKind, CivilDate,
 	CoreError, LoanPart, LoanPaymentPart, Money, PayeeId, RateHistory, Schedule, ScheduleId,
-	SplitRole, Transaction, TransactionId, YearMonth, day_after, day_before, interest_day_from,
-	interest_day_until, month_interest, placement,
+	SmallestUnit, SplitRole, Transaction, TransactionId, YearMonth, day_after, day_before,
+	interest_day_from, interest_day_until, month_interest, placement,
 };
 
 use crate::action::RuleTransaction;
@@ -32,8 +32,8 @@ pub use facts::{LoanBill, LoanDay, LoanFacts, WholePayment};
 pub use prefill::{CountedTwice, Prefill, PrefillFor};
 
 /// No balance at a rate up to 100% is too large to hold.
-fn one_month(base: Money, rate_e8: i64) -> Money {
-	month_interest(base, rate_e8).unwrap_or(Money::from_minor(i64::MAX))
+fn one_month(base: Money, rate_e8: i64, unit: SmallestUnit) -> Money {
+	month_interest(base, rate_e8, unit).unwrap_or(Money::from_minor(i64::MAX))
 }
 
 pub(crate) fn less(a: Money, b: Money) -> Money {
@@ -319,16 +319,17 @@ impl Paid {
 type OnDates = Vec<Vec<Money>>;
 
 /// One date's part of what its month still needs: the same for each date
-/// waiting, with the cents left over to the earliest.
+/// waiting, with what doesn't divide to the earliest.
 fn one_share(
 	left: Money,
 	waiting: &BTreeSet<(CivilDate, &ScheduleId)>,
 	of: (CivilDate, &ScheduleId),
+	unit: SmallestUnit,
 ) -> Money {
 	let count = i64::try_from(waiting.len().max(1)).unwrap_or(1);
 	let at = waiting.iter().position(|one| *one == of);
 	let at = at.and_then(|at| i64::try_from(at).ok()).unwrap_or(0);
-	Money::from_minor(left.minor() / count + i64::from(at < left.minor() % count))
+	unit.share(left, count, at)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -400,6 +401,7 @@ impl PayingBill {
 pub(crate) struct LoanBook {
 	pub(crate) loan: AccountId,
 	rates: RateHistory,
+	unit: SmallestUnit,
 	/// Its interest is worked out by INT-4.2 instead of LN-3.
 	tracked: Option<LoanInterest>,
 	mortgage: bool,
@@ -440,6 +442,7 @@ impl LoanBook {
 		let mut book = LoanBook {
 			loan: loan.clone(),
 			rates: RateHistory::of(budget, loan, 12)?,
+			unit: budget.format.smallest_unit(),
 			tracked: LoanInterest::of(budget, loan)?,
 			mortgage: takes_escrow(budget, loan),
 			closed: budget
@@ -663,8 +666,9 @@ impl LoanBook {
 			}
 		}
 		let [interest, escrow] = latest;
-		self.interest_category = interest.map(|(.., category)| category);
-		self.escrow_category = escrow.map(|(.., category)| category);
+		let offered = |category: &CategoryId| budget.can_choose(category);
+		self.interest_category = interest.map(|(.., category)| category).filter(offered);
+		self.escrow_category = escrow.map(|(.., category)| category).filter(offered);
 		self.payments
 			.sort_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)));
 		Ok(())
@@ -1112,7 +1116,7 @@ impl LoanBook {
 				paid.dates.iter().any(|date| of(date) == month)
 			})
 			.map(|paid| paid.principal);
-		one_month(more(self.owed(cutoff), sum(early)), rate_e8)
+		one_month(more(self.owed(cutoff), sum(early)), rate_e8, self.unit)
 	}
 
 	/// What each of the bill's payments put on each of its dates, of an amount
@@ -1204,7 +1208,12 @@ impl LoanBook {
 						.chain([(date, bill)])
 						.collect();
 					let whole = self.interest_of(month, self.rate(date).unwrap_or(0), as_of);
-					let share = one_share(less(whole, less(*so_far, *own)), &waiting, (date, bill));
+					let share = one_share(
+						less(whole, less(*so_far, *own)),
+						&waiting,
+						(date, bill),
+						self.unit,
+					);
 					less(share, *own).min(paid.on(at)).min(left)
 				};
 				*so_far = more(*so_far, share);
@@ -1300,7 +1309,10 @@ impl LoanBook {
 			.chain([(date, bill)])
 			.collect();
 		Charges {
-			interest: less(one_share(left, &waiting, (date, bill)), own),
+			interest: self.unit.round(less(
+				one_share(left, &waiting, (date, bill), self.unit),
+				own,
+			)),
 			escrow,
 		}
 	}
@@ -1436,9 +1448,13 @@ impl LoanBook {
 			(read(&rows), reaches(&rows))
 		};
 		// Extra principal says nothing about what the main payment is made of.
+		let zero = Money::ZERO;
+		let mut every = self.payments.iter();
+		let any_split = every.any(|paid| paid.interest > zero || paid.escrow > zero);
 		let tells = |of: &Pattern| {
-			(!self.mortgage || of.escrow > Money::ZERO)
-				&& (self.knows_rate() || of.interest > Money::ZERO)
+			(!self.mortgage || of.escrow > zero)
+				&& (self.knows_rate() || of.interest > zero)
+				&& (!any_split || of.interest > zero || of.escrow > zero)
 		};
 		let of_loan = |any: bool| {
 			let payments = self.payments.iter().rev().filter(whole).filter(usable);
@@ -1466,9 +1482,9 @@ impl LoanBook {
 		let Some(rate_e8) = rates.max() else {
 			return true;
 		};
-		let month = i128::from(one_month(self.owed(first.on), rate_e8).minor());
+		let month = i128::from(one_month(self.owed(first.on), rate_e8, self.unit).minor());
 		let interest = i128::from(sum(rows.iter().map(|paid| paid.interest)).minor());
-		interest * 365 <= (month + 1) * 31 * 12
+		interest * 365 <= (month + i128::from(self.unit.minor())) * 31 * 12
 	}
 
 	/// Whether only an earlier payment can say what a payment is made of: its
@@ -2213,10 +2229,9 @@ impl<'a, 'r> Loans<'a, 'r> {
 				Some(LoanPart::Escrow),
 			);
 			let principal = less(*amount, more(interest, escrow));
-			let envelope = line
-				.category
-				.clone()
-				.filter(|category| pays_principal(self.budget, category));
+			let envelope = line.category.clone().filter(|category| {
+				pays_principal(self.budget, category) && self.budget.can_choose(category)
+			});
 			if principal > Money::ZERO && envelope.is_none() && wait.is_none() {
 				wait = Some(Wait::Envelope);
 			}

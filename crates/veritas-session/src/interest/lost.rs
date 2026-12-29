@@ -2,11 +2,13 @@ use std::collections::BTreeMap;
 
 use veritas_domain::{
 	AccountId, AccountInterest, BudgetData, CivilDate, CoreError, InterestPeriod,
-	LOAN_INTEREST_NOTE, PeriodStatus, Row, SplitRole, Transaction, day_after,
+	LOAN_INTEREST_NOTE, LoanMethod, PeriodStatus, Row, SplitRole, Transaction, day_after,
 };
 use veritas_rules::can_be_interest;
 
 use super::finding::unset;
+use super::loan::usual_method;
+use super::spans::due_on;
 use super::{invalid, put_period, put_settings, words};
 
 fn note_without_mark(row: &Transaction) -> Option<Option<String>> {
@@ -49,6 +51,29 @@ pub fn lost_loan_interest(data: &BudgetData) -> Vec<&Transaction> {
 	marked
 }
 
+/// INT-13: the first day of a rebuilt record with no record before it.
+fn first_day(data: &BudgetData, row: &Transaction, end: CivilDate) -> Result<CivilDate, CoreError> {
+	let account = &row.account;
+	let settings = data.account_interest.get(account);
+	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
+	let method = settings
+		.and_then(AccountInterest::loan_method)
+		.unwrap_or_else(|| usual_method(&meta));
+	if method == LoanMethod::Monthly {
+		let tracked = data.tracked_interest(account);
+		let due = tracked
+			.map(|settings| settings.interest_day)
+			.or(meta.loan_payment_day)
+			.map_or_else(|| u8::try_from(row.date.day()), Ok)
+			.map_err(|_| CoreError::Overflow)?;
+		return due_on(end, due);
+	}
+	let stretches = data.spans_of(account).map(|span| span.from);
+	let stretch = stretches.filter(|from| *from <= end).max();
+	let month = end.year_month().first_day();
+	Ok(stretch.map_or(month, |from| from.max(month)))
+}
+
 /// Count in Net Profit: gives each of those rows its record back, and takes
 /// the mark off its note. The loan's own settings stay as they are, off when
 /// the file lost those too.
@@ -68,9 +93,13 @@ pub fn count_lost_interest(data: &BudgetData, today: CivilDate) -> Result<Vec<Ro
 		{
 			end = day_after(end)?;
 		}
-		let start = match before.get(&row.account) {
-			Some(last) => day_after(*last)?,
-			None => end.year_month().first_day(),
+		let kept = data
+			.periods_of(&row.account)
+			.map(|period| period.end)
+			.filter(|last| *last < end);
+		let start = match kept.chain(before.get(&row.account).copied()).max() {
+			Some(last) => day_after(last)?,
+			None => first_day(data, row, end)?,
 		};
 		before.insert(&row.account, end);
 		rows.push(put_period(InterestPeriod {

@@ -254,7 +254,7 @@ struct RealCoreInterestAnswersTests {
 		}
 	}
 
-	/// A yen budget shows whole yen, stores hundredths and adds up as a dollar one does.
+	/// Every figure we add or fill in is a whole yen, and the budget adds up as a dollar one does.
 	@Test func interestInYenIsAddedEditedSkippedAndPaid() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
@@ -267,7 +267,7 @@ struct RealCoreInterestAnswersTests {
 				let twice = try #require(pay.countedTwice)
 				#expect(pay.words.countedTwice(twice, of: pay.previewedInterest) == "We already added this loan's interest through Feb 28, so 53 of this 75 would be counted twice.")
 				try #require(await pay.saveUsingOurInterest(), "\(pay.problem ?? "")")
-				#expect(try await household.snapshot() == before.paying(van: 30_000, interestVan: Household.newForVan))
+				#expect(try await household.snapshot() == before.paying(van: 30_000, interestVan: 2_200))
 			}
 
 			let savings = try await Self.yenSavings(workspace)
@@ -275,7 +275,7 @@ struct RealCoreInterestAnswersTests {
 				let page = await Interest.page(workspace, savings)
 				#expect(page.waiting.map(\.end) == ["2025-04-16", "2025-05-16", "2025-06-16"])
 				let first = try #require(page.waiting.first)
-				#expect(first.amount == 3_664 && workspace.format.amount(first.amount) == "37")
+				#expect(first.amount == 3_700 && workspace.format.amount(first.amount) == "37")
 				#expect(try #require(await page.answers.add(first)).spoken == "Added April's interest, balance 10,037")
 				let field = AmountFieldModel(amount: page.waiting[0].amount, style: workspace.numberStyle, reader: CoreAmountReader())
 				field.type("36")
@@ -284,15 +284,15 @@ struct RealCoreInterestAnswersTests {
 				#expect(await page.answers.skip(try #require(page.waiting.first)))
 				#expect(page.waiting.isEmpty)
 				let rows = try await RealCoreAccountsTests.allRows(workspace, .account(accountId: savings))
-				#expect(rows.map(\.amount).sorted() == [3_600, 3_664, 1_000_000])
+				#expect(rows.map(\.amount).sorted() == [3_600, 3_700, 1_000_000])
 
 				let statements = StatementsModel(workspace: workspace, today: "2025-06-20")
 				await statements.setCustom(first: Month(year: 2025, month: 4), last: Month(year: 2025, month: 6))
 				await statements.show(.incomeStatement)
-				#expect(statements.incomeStatement?.totalRevenue.total == 7_264)
+				#expect(statements.incomeStatement?.totalRevenue.total == 7_300)
 				let tax = TaxSummaryModel(workspace: workspace, thisYear: 2025)
 				await tax.load()
-				#expect(tax.summary?.buckets.first { $0.bucket == .interestIncome }?.total == 7_264)
+				#expect(tax.summary?.buckets.first { $0.bucket == .interestIncome }?.total == 7_300)
 
 				let zip = budget.budgets.appending(path: "Yen.zip")
 				await workspace.exportActualZip(to: zip)
@@ -301,22 +301,19 @@ struct RealCoreInterestAnswersTests {
 				try #require(workspace.phase == .open, "\(String(describing: workspace.alert))")
 				#expect(workspace.format.decimalPlaces == 0)
 				let back = try #require(try await Household.ids(workspace)["Rainy day"])
-				#expect(try await Interest.balance(workspace, back) == 1_007_264)
+				#expect(try await Interest.balance(workspace, back) == 1_007_300)
 				#expect(await Interest.page(workspace, back).waiting.isEmpty)
 			}
 		}
 	}
 
-	/// 20.84 is new. The lender's whole 21 is the same figure to anyone reading yen.
+	/// 20.84 is new, so 21 is, as the lender says.
 	@Test func aWholeYenOfNewInterestIsNotCalledCountedTwice() async throws {
 		try await RealBudget.with { budget in
 			let household = try await Household.open(budget.workspace, currency: "JPY")
 			try await Interest.on(Household.paidOn) {
 				let pay = try await Self.vanPayment(household, "300", interest: "21", on: "2025-03-14")
-				let twice = pay.countedTwice
-				withKnownIssue("The warning says 0 of this 21 would be counted twice, over Keep 21 and Use 21") {
-					#expect(twice == nil)
-				}
+				#expect(pay.countedTwice == nil)
 			}
 		}
 	}
@@ -335,10 +332,7 @@ struct RealCoreInterestAnswersTests {
 				await reconcile.check(1_003_700)
 				let result = try #require(reconcile.result)
 				#expect(workspace.format.amount(result.cleared) == "10,037" && workspace.format.amount(result.difference) == "0")
-				let isBalanced = reconcile.isBalanced
-				withKnownIssue("The difference reads 0, but Finish stays off because 0.36 is left") {
-					#expect(isBalanced)
-				}
+				#expect(reconcile.isBalanced)
 			}
 		}
 	}

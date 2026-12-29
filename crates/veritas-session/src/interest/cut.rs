@@ -1,13 +1,14 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	AccountInterest, BudgetData, CivilDate, CoreError, HeldDays, InterestPeriod, LoanMethod,
+	AccountInterest, BudgetData, CivilDate, CoreError, HeldDays, InterestPeriod, LoanMethod, Money,
 	PeriodStatus, Row, Transaction, day_before, days_between, interest_day_from,
 	interest_day_until,
 };
 use veritas_rules::day_share;
 
 use super::redo::{Fixed, Reworked, Stays, magnitude};
+use super::spans::{Removed, let_go};
 use super::{invalid, put_period, remove_period, words};
 use crate::transactions::storable;
 
@@ -18,6 +19,8 @@ pub(super) struct Cut {
 	pub(super) rows: Vec<Row>,
 	pub(super) reworked: Vec<Reworked>,
 	pub(super) stays: Vec<Stays>,
+	/// Those the days left come to nothing for (INT-9.2).
+	pub(super) removed: Removed,
 	/// The last days of the periods it cut, or left whole because the figure is
 	/// the person's own.
 	pub(super) ends: BTreeSet<CivilDate>,
@@ -33,6 +36,7 @@ pub(super) fn cut(
 	(from, until): (Option<CivilDate>, Option<CivilDate>),
 ) -> Result<Cut, CoreError> {
 	let mut cut = Cut::default();
+	let unit = data.format.smallest_unit();
 	// The days left are all charged from the start.
 	if from >= Some(start) {
 		return Ok(cut);
@@ -67,8 +71,13 @@ pub(super) fn cut(
 		let length = |days: HeldDays| days_between(days.from, days.through) + 1;
 		let figure = period
 			.computed
-			.map(|figure| day_share(figure, length(kept), length(days)))
+			.map(|figure| day_share(figure, length(kept), length(days), unit))
 			.transpose()?;
+		if figure == Some(Money::ZERO) {
+			let nothing_left = let_go(data, &settings.account, |other| other == period)?;
+			cut.removed.join(nothing_left)?;
+			continue;
+		}
 		if end != period.end {
 			cut.rows.push(remove_period(period));
 		}

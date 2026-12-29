@@ -2,11 +2,11 @@ use std::collections::BTreeSet;
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, LoanPart, Money, RateHistory,
-	ScheduleId, SplitRole, TransactionId, YearMonth,
+	ScheduleId, SmallestUnit, SplitRole, TransactionId, YearMonth, month_interest,
 };
 use veritas_rules::Ledger;
 
-use crate::math::{median, round_half_up, to_money};
+use crate::math::{median, to_money};
 
 /// How a known flow moves net worth (FC-2, FC-3).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -177,6 +177,8 @@ pub struct LoanPayment {
 	pub interest_category: Option<CategoryId>,
 	pub escrow_category: Option<CategoryId>,
 	pub principal_category: Option<CategoryId>,
+	/// What interest is rounded to (INT-9.2).
+	pub unit: SmallestUnit,
 }
 
 impl LoanPayment {
@@ -335,7 +337,7 @@ impl LoanPayment {
 	}
 
 	/// FC-2: interest accrues per calendar month and is shared among that
-	/// month's payments, leftover cents to the earliest. With no rate
+	/// month's payments, what doesn't divide to the earliest. With no rate
 	/// each payment repeats the last payment's interest.
 	fn month_interest(
 		&self,
@@ -357,13 +359,9 @@ impl LoanPayment {
 			let Some(rate) = self.rates.on(*date) else {
 				return Ok(self.last_interest.minor().max(0));
 			};
-			let total = i64::try_from(round_half_up(
-				i128::from(start) * i128::from(rate),
-				1_200_000_000,
-			))
-			.map_err(|_| CoreError::Overflow)?;
+			let total = month_interest(Money::from_minor(start), rate, self.unit)?.minor();
 			let total = total.checked_sub(booked).ok_or(CoreError::Overflow)?.max(0);
-			Ok(total / n + i64::from(k < total % n))
+			Ok(self.unit.share(Money::from_minor(total), n, k).minor())
 		};
 		(0..n).zip(days).map(share).collect()
 	}

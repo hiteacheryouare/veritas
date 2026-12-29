@@ -75,11 +75,11 @@ Every field that takes a rate.
 | A loan rate confirmed on Update values, caption | Last checked {date} |
 | Row ⋯ menu | Edit Rate…, Delete Rate… |
 | Footer | Add a Rate…, Done |
-| Loan, second section | Not being paid |
+| Loan, second section | When we add interest |
 | A stretch still going | Since {date} |
 | A stretch that ended | {start} to {end} |
-| Caption on a stretch still going | Interest added so far |
-| Caption on a stretch that ended | Interest added |
+| Caption on a stretch still going | Not being paid, interest added so far |
+| Caption on a stretch that ended | Not being paid, interest added |
 | Caption on a stretch of payments kept whole, still going | Payments kept whole, interest added so far |
 | Caption on a stretch of payments kept whole, ended | Payments kept whole, interest added |
 | Stretch row ⋯ menu | Edit Stretch…, Delete Stretch… |

@@ -46,6 +46,8 @@ public final class MoveMoneyModel: Identifiable {
 	public private(set) var loan: LoanPaymentPreview?
 	/// The interest the last preview read. A 0 interest writes no interest line, so it needs no category.
 	public private(set) var previewedInterest: Int64 = 0
+	private var previewedEscrow: Int64 = 0
+	private var previewedFees: Int64 = 0
 	public private(set) var problem: String?
 	@ObservationIgnored private var isSaving = false
 	@ObservationIgnored private var isSaved = false
@@ -178,9 +180,14 @@ public final class MoveMoneyModel: Identifiable {
 			guard let loan, defaultsFor == toID else { return false }
 			if case .paymentTooSmall? = loan.problem { return false }
 			if let question = loan.asks, loanSides[question] == nil { return false }
-			if principalCategoryID == nil || (interest != 0 && interestCategoryID == nil) { return false }
+			if !hasEnvelopes(interest: interest, escrow: previewedEscrow, fees: previewedFees) { return false }
 		}
 		return true
+	}
+
+	private func hasEnvelopes(interest: Int64, escrow: Int64, fees: Int64) -> Bool {
+		let parts = [(interest, interestCategoryID), (escrow, escrowCategoryID), (fees, feesCategoryID)]
+		return principalCategoryID != nil && parts.allSatisfy { $0 == 0 || $1 != nil }
 	}
 
 	private var isPreviewed: Bool { preview?.from.accountId == fromID && preview?.to.accountId == toID }
@@ -290,7 +297,7 @@ public final class MoveMoneyModel: Identifiable {
 				guard !isOvertaken() else { return }
 			}
 		}
-		previewedInterest = interestPart
+		(previewedInterest, previewedEscrow, previewedFees) = (interestPart, escrowPart, feesPart)
 		loan = split
 	}
 
@@ -320,7 +327,7 @@ public final class MoveMoneyModel: Identifiable {
 		}
 		escrowCategoryID = escrowCategoryID ?? defaults.escrowCategoryId
 		interestCategoryID = interestCategoryID ?? defaults.interestCategoryId
-		principalCategoryID = principalCategoryID ?? defaults.principalCategoryId ?? purpose.fixedDebtEnvelope
+		principalCategoryID = principalCategoryID ?? defaults.principalCategoryId
 		return true
 	}
 
@@ -365,7 +372,7 @@ public final class MoveMoneyModel: Identifiable {
 				}
 				parts.append(part)
 			}
-			guard principalCategoryID != nil, parts[0] == 0 || interestCategoryID != nil else { return false }
+			guard hasEnvelopes(interest: parts[0], escrow: parts[1], fees: parts[2]) else { return false }
 			let payment = loanPayment(from: fromID, to: toID, total: moved, interest: parts[0], escrow: parts[1], fees: parts[2], notes: note)
 			var step = 0
 			let effect = await workspace.change(inline: { problem = $0 }, recorded: { step = $0 }) { try await $0.recordLoanPayment(payment) }

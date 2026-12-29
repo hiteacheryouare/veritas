@@ -89,6 +89,18 @@ struct ZeroPlaceMoneyFormatTests {
 		#expect(yen.currency(-50_050) == "\u{2212}¥501")
 	}
 
+	@Test func whatIsLeftToReconcileShowsPartOfAYen() {
+		#expect(yen.reconciling(36) == "0.36")
+		#expect(yen.reconciling(-36) == "\u{2212}0.36")
+		#expect(yen.reconciling(1_003_664) == "10,036.64")
+		#expect(yen.reconciling(1_003_700) == "10,037")
+		#expect(yen.reconciling(0) == "0")
+		var wholeDollars = MoneyFormat(NumberFormat(currency: "USD", style: .commaDot, hideDecimals: true), currency: nil)
+		#expect(wholeDollars.reconciling(36) == "0", "hiding decimals in dollars still hides them")
+		wholeDollars.hidesDecimals = false
+		#expect(wholeDollars.reconciling(36) == "0.36")
+	}
+
 	@Test func anAmountThatRoundsToZeroHasNoMinus() {
 		#expect(yen.amount(-49) == "0")
 	}

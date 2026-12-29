@@ -141,10 +141,9 @@ public struct InterestWords: Equatable, Sendable {
 	public static let deleteRateMenu = "Delete Rate…"
 	public static let deleteRate = "Delete Rate"
 	public static let deleteLastTitle = "Delete the last rate?"
+	public static let stretchesHeading = "When we add interest"
 	public static let notBeingPaid = "Not being paid"
 	public static let keptWhole = "Payments kept whole"
-	public static let addedSoFar = "Interest added so far"
-	public static let added = "Interest added"
 	public static let editStretch = "Edit Stretch…"
 	public static let deleteStretch = "Delete Stretch…"
 	public static let to = "To"
@@ -174,8 +173,8 @@ public struct InterestWords: Equatable, Sendable {
 
 	public static func caption(_ stretch: LoanStretch) -> String {
 		switch (stretch.reason, stretch.until) {
-		case (.notPaying, nil): addedSoFar
-		case (.notPaying, _?): added
+		case (.notPaying, nil): "Not being paid, interest added so far"
+		case (.notPaying, _?): "Not being paid, interest added"
 		case (.wholePayments, nil): "Payments kept whole, interest added so far"
 		case (.wholePayments, _?): "Payments kept whole, interest added"
 		}

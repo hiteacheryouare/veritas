@@ -97,7 +97,12 @@ fn start_loan(book: &mut Book, loan: &str, rate_e8: i64, method: LoanMethod, las
 }
 
 fn household() -> Book {
+	household_in("USD")
+}
+
+fn household_in(currency: &str) -> Book {
 	let mut book = Book::with("2027-01-01", |data| {
+		data.format.currency_code = Some(currency.to_owned());
 		let mut hys: Account = data.accounts[&id("savings")].clone();
 		hys.id = id("hys");
 		hys.name = "hys".to_owned();
@@ -1282,6 +1287,26 @@ proptest! {
 			}
 			assert_no_day_is_counted_twice(&book);
 			assert_statements_tie(&book);
+		}
+	}
+
+	/// INT-9.2: whatever a person types, every figure of ours is a whole yen.
+	#[test]
+	fn every_interest_figure_in_yen_is_whole(steps in proptest::collection::vec(steps(), 1..40)) {
+		let mut book = household_in("JPY");
+		for step in &steps {
+			let _ = take(&mut book, step);
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let ours = book.data().interest_periods.values().filter_map(|period| period.computed);
+			let unpaid = LOANS.iter().filter_map(|loan| interest.unpaid(&id(loan), book.today).unwrap());
+			let waiting = interest.accounts().flat_map(|account| interest.waiting(account).unwrap());
+			let figures = ours
+				.chain(unpaid.map(|unpaid| unpaid.interest))
+				.chain(waiting.map(|entry| entry.amount));
+			for figure in figures {
+				prop_assert_eq!(figure.minor() % 100, 0, "{:?}", step);
+			}
 		}
 	}
 

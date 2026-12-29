@@ -1,12 +1,14 @@
 use std::collections::BTreeSet;
 
-use veritas_domain::{BudgetData, CategoryId, CivilDate, Money, PayeeId, Transaction};
+use veritas_domain::{
+	BudgetData, CategoryId, CivilDate, Money, PayeeId, SmallestUnit, Transaction,
+};
 
 /// The note Actual's reconcile flow writes on the adjustment it creates.
 const RECONCILIATION_NOTE: &str = "Reconciliation balance adjustment";
 const DAYS_BEFORE: u64 = 3;
 const DAYS_AFTER: u64 = 7;
-const CLOSE_CENTS: i128 = 50;
+const CLOSE_UNITS: i64 = 50;
 
 /// How sure a row is to be a period's interest (INT-7.1, INT-7.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -46,6 +48,7 @@ impl Line<'_> {
 		ours: Money,
 		payees: &BTreeSet<&PayeeId>,
 		category: Option<&CategoryId>,
+		unit: SmallestUnit,
 	) -> Option<Likeness> {
 		let (own, ours) = (i128::from(self.amount.minor()), i128::from(ours.minor()));
 		if own.signum() * ours.signum() != 1 || !in_window(self.date, end) {
@@ -62,7 +65,8 @@ impl Line<'_> {
 			return Some(Likeness::Sure);
 		}
 		let apart = (own - ours).abs();
-		(apart <= CLOSE_CENTS || apart * 10 <= ours.abs()).then_some(Likeness::Possible)
+		let close = i128::from(unit.times(CLOSE_UNITS).minor());
+		(apart <= close || apart * 10 <= ours.abs()).then_some(Likeness::Possible)
 	}
 }
 

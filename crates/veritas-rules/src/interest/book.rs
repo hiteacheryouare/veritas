@@ -460,7 +460,9 @@ impl<'a> InterestBook<'a> {
 			else {
 				continue;
 			};
-			if entry.amount != row.amount {
+			// What was added before in finer units isn't wrong for that.
+			let recorded = self.budget.format.smallest_unit().round(row.amount);
+			if entry.amount != recorded {
 				found.push(Revised {
 					period: period.clone(),
 					recorded: row.amount,
@@ -595,7 +597,8 @@ impl<'a> InterestBook<'a> {
 					category: row.category.as_ref(),
 					typed: false,
 				};
-				let likeness = line.likeness(end, ours, &payees, category)?;
+				let likeness =
+					line.likeness(end, ours, &payees, category, budget.format.smallest_unit())?;
 				let apart = (row.amount.minor().saturating_sub(ours.minor())).saturating_abs();
 				Some((std::cmp::Reverse(likeness), apart, row.date, &row.id))
 			})

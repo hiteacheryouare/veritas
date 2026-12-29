@@ -508,7 +508,7 @@ fn saved(
 			let from = Some(new.from).filter(|from| *from > old.from);
 			let picks = |period: &InterestPeriod| old.covers(period.end);
 			let part = cut(current.data, settings, before_both, picks, (from, None))?;
-			cut_ends.extend(change.cut(part));
+			cut_ends.extend(change.cut(part)?);
 		}
 		took = took_before(current.data, &current.facts, Some(old), &new, start);
 		let charged = Setups::new(current.data, current.account, current.today, &change.rows)
@@ -542,7 +542,7 @@ fn saved(
 			};
 			let left = (Some(day_after(through)?), None);
 			let part = cut(current.data, old, before_both, picks, left)?;
-			change.cut(part);
+			change.cut(part)?;
 		}
 		let taken = included_changed(current, settings, &change.rows, &ours)?;
 		change.take(taken)?;
@@ -591,11 +591,12 @@ impl From<Vec<Row>> for LoanChange {
 }
 
 impl LoanChange {
-	fn cut(&mut self, part: Cut) -> BTreeSet<CivilDate> {
+	fn cut(&mut self, part: Cut) -> Result<BTreeSet<CivilDate>, CoreError> {
 		self.rows.extend(part.rows);
 		self.reworked.extend(part.reworked);
 		self.stays.extend(part.stays);
-		part.ends
+		self.take(part.removed)?;
+		Ok(part.ends)
 	}
 
 	fn take(&mut self, taken: Removed) -> Result<(), CoreError> {
@@ -753,17 +754,17 @@ fn payments_start(
 				start,
 				picks,
 				(None, Some(until)),
-			)?)
+			)?)?
 		}
 		None => BTreeSet::new(),
 	};
-	change.removed = let_go(current.data, current.account, |period| {
+	let taken = let_go(current.data, current.account, |period| {
 		span.covers(period.end)
 			&& (!ends || period.end > until)
 			&& !cut_ends.contains(&period.end)
 			&& !ours.contains(&period.end)
 	})?;
-	change.rows.extend(change.removed.rows.clone());
+	change.take(taken)?;
 	if !ends {
 		change.rows.push(remove_span(span));
 		return Ok((Some(restart), cut_ends));

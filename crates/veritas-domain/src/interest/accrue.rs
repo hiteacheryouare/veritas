@@ -1,5 +1,6 @@
 use std::iter::Sum;
 
+use super::SmallestUnit;
 use crate::{CoreError, Money};
 
 /// A cent in the unit interest builds in (INT-9.1).
@@ -30,6 +31,10 @@ fn half_up(numerator: i128, denominator: i128) -> Result<i128, CoreError> {
 
 impl Built {
 	pub const ZERO: Built = Built(0);
+
+	pub fn of(amount: Money) -> Built {
+		Built(i128::from(amount.minor()) * CENT)
+	}
 
 	pub fn units(self) -> i128 {
 		self.0
@@ -62,11 +67,9 @@ impl Built {
 			.ok_or(CoreError::Overflow)
 	}
 
-	/// Half up to a cent, once (INT-9.2).
-	pub fn cents(self) -> Result<Money, CoreError> {
-		i64::try_from(half_up(self.0, CENT)?)
-			.map(Money::from_minor)
-			.map_err(|_| CoreError::Overflow)
+	/// Half up to the currency's smallest unit, once (INT-9.2).
+	pub fn rounded(self, unit: SmallestUnit) -> Result<Money, CoreError> {
+		unit.quotient(self.0, CENT)
 	}
 }
 
@@ -77,11 +80,9 @@ impl Sum<Built> for Result<Built, CoreError> {
 }
 
 /// `round_half_up(base x rate_e8 / 1200000000)` (INT-4.2).
-pub fn month_interest(base: Money, rate_e8: i64) -> Result<Money, CoreError> {
+pub fn month_interest(base: Money, rate_e8: i64, unit: SmallestUnit) -> Result<Money, CoreError> {
 	let product = product(i128::from(base.minor().max(0)), i128::from(rate_e8.max(0)))?;
-	i64::try_from(half_up(product, 12 * RATE)?)
-		.map(Money::from_minor)
-		.map_err(|_| CoreError::Overflow)
+	unit.quotient(product, 12 * RATE)
 }
 
 #[cfg(test)]
@@ -92,6 +93,10 @@ mod tests {
 		Money::from_minor(minor)
 	}
 
+	fn cent(built: Built) -> Result<Money, CoreError> {
+		built.rounded(SmallestUnit::CENT)
+	}
+
 	#[test]
 	fn int_2_2_a_basis_point_is_not_fine_enough() {
 		for (rate_e8, interest) in [
@@ -100,12 +105,12 @@ mod tests {
 			(4_630_000, 115_750),
 		] {
 			assert_eq!(
-				month_interest(cents(30_000_000), rate_e8).unwrap(),
+				month_interest(cents(30_000_000), rate_e8, SmallestUnit::CENT).unwrap(),
 				cents(interest)
 			);
 		}
 		assert_eq!(
-			month_interest(cents(200_000), 12_990_000).unwrap(),
+			month_interest(cents(200_000), 12_990_000, SmallestUnit::CENT).unwrap(),
 			cents(2_165)
 		);
 	}
@@ -115,7 +120,7 @@ mod tests {
 		let build = |base, rate, year, days| {
 			Built::day(cents(base), Built::ZERO, rate, year)
 				.and_then(|day| day.times(days))
-				.and_then(Built::cents)
+				.and_then(cent)
 				.unwrap()
 				.minor()
 		};
@@ -131,12 +136,12 @@ mod tests {
 	fn a_figure_too_large_to_hold_is_an_error() {
 		let largest = cents(i64::MAX);
 		let day = Built::day(largest, Built::ZERO, 100_000_000, DaysInYear::D365).unwrap();
-		assert!(day.times(365).and_then(Built::cents).is_ok());
-		assert!(day.times(366).and_then(Built::cents).is_err());
+		assert!(day.times(365).and_then(cent).is_ok());
+		assert!(day.times(366).and_then(cent).is_err());
 		assert!(Built::day(cents(1), Built(i128::MAX), 1, DaysInYear::D365).is_err());
-		assert!(Built(i128::MAX / 2).cents().is_err());
+		assert!(Built(i128::MAX / 2).rounded(SmallestUnit::CENT).is_err());
 		assert_eq!(
-			month_interest(largest, 100_000_000).unwrap(),
+			month_interest(largest, 100_000_000, SmallestUnit::CENT).unwrap(),
 			cents(768_614_336_404_564_651)
 		);
 	}

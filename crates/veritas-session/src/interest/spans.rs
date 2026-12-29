@@ -225,11 +225,12 @@ pub fn set_span(
 			_ => Cut::default(),
 		};
 		change.rows.extend(part.rows);
-		(change.reworked, change.stays) = (part.reworked, part.stays);
+		change.rows.extend(part.removed.rows.clone());
+		(change.reworked, change.stays, change.removed) = (part.reworked, part.stays, part.removed);
 		let ours = ours(data, account, today, &[])?;
 		let charged = Setups::new(data, account, today, &change.rows).still_charges()?;
 		let stranded = removed_ends(&change.rows);
-		change.removed = let_go(data, account, |period| {
+		let taken = let_go(data, account, |period| {
 			let leaves = old.is_some_and(|old| old.covers(period.end)) && !kept(period);
 			let covered = |moved: &AccountInterest| covered_again(period, settings, moved);
 			let goes = leaves || moved.as_ref().is_some_and(covered);
@@ -238,7 +239,8 @@ pub fn set_span(
 				&& !charged(period)
 				&& !stranded.contains(&period.end)
 		})?;
-		change.rows.extend(change.removed.rows.clone());
+		change.rows.extend(taken.rows.clone());
+		change.removed.join(taken)?;
 		let gone = removed_ends(&change.rows);
 		let redone = Setups::new(data, account, today, &change.rows).redo(
 			&gone,
@@ -320,7 +322,7 @@ pub(super) fn inside(spans: &[InterestSpan], on: CivilDate) -> bool {
 
 /// The first day of the month that ends on the due date nearest before `due`
 /// or on it.
-fn due_on(due: CivilDate, day: u8) -> Result<CivilDate, CoreError> {
+pub(super) fn due_on(due: CivilDate, day: u8) -> Result<CivilDate, CoreError> {
 	day_after(interest_day_until(day_before(due)?, day)?)
 }
 

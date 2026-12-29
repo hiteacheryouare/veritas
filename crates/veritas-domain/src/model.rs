@@ -650,6 +650,23 @@ impl BudgetData {
 		self.category_mapping.get(id)
 	}
 
+	/// Whether the menus offer this envelope now: there, not hidden, not
+	/// archived and not in a hidden group.
+	pub fn can_choose(&self, id: &CategoryId) -> bool {
+		let id = self.resolve_category(id).unwrap_or(id);
+		let archived = self
+			.category_meta
+			.get(id)
+			.is_some_and(|meta| meta.archived_on.is_some());
+		!archived
+			&& self
+				.categories
+				.get(id)
+				.filter(|category| !category.tombstone && !category.hidden)
+				.and_then(|category| self.category_groups.get(&category.group))
+				.is_some_and(|group| !group.tombstone && !group.hidden)
+	}
+
 	/// The kind a category acts as (CLS-3.1), from its `is_income` flag and
 	/// its `veritas_category_meta` kind. A category the budget doesn't have
 	/// counts as not income.

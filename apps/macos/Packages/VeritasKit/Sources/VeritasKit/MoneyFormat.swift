@@ -86,6 +86,12 @@ public struct MoneyFormat: Hashable, Sendable {
 		return sign(minorUnits, magnitude) + digits(magnitude, places: shown)
 	}
 
+	/// `10,037`, `0.36`: what is left to reconcile, where a part of a yen is never shown as nothing (CLS-12.3).
+	public func reconciling(_ minorUnits: Int64) -> String {
+		guard decimalPlaces < 2, minorUnits % Int64(Self.impliedUnit) != 0 else { return amount(minorUnits) }
+		return sign(minorUnits, minorUnits.magnitude) + digits(minorUnits.magnitude, places: Self.impliedPlaces)
+	}
+
 	/// `2,140.18`, `(612.33)`: a statement shows a negative in parentheses (ST-3).
 	public func statement(_ minorUnits: Int64) -> String {
 		let shown = shownPlaces

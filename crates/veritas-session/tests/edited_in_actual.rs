@@ -1077,6 +1077,17 @@ fn interest_whose_records_were_lost_can_be_counted_again() {
 	assert!(interest::count_lost_interest(&now, today).is_err());
 	assert_eq!(now.tracked_interest(&loan), None);
 	assert_eq!(now.estimated_interest().len(), 0);
+	let covered = now.periods_of(&loan);
+	assert_eq!(
+		covered
+			.map(|period| (period.start, period.end))
+			.collect::<Vec<_>>(),
+		[
+			(day(2026, 9, 1), day(2026, 9, 30)),
+			(day(2026, 10, 1), day(2026, 10, 31)),
+			(day(2026, 11, 1), day(2026, 11, 30)),
+		]
+	);
 	let notes = ["added-9", "added-10", "added-11"]
 		.map(|id| now.transactions[&TransactionId::new(id)].notes.clone());
 	assert_eq!(

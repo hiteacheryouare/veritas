@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use veritas_domain::{
 	AccountId, AddedInterest, BudgetData, Built, CivilDate, CoreError, DaysInYear, HeldDays,
 	InterestKind, InterestPeriod, InterestSpan, LoanMethod, Money, PeriodStatus, RateHistory,
-	ScheduleId, SpanReason, TransactionId, day_after, day_before, days_between, interest_day_from,
-	interest_day_until, month_interest,
+	ScheduleId, SmallestUnit, SpanReason, TransactionId, day_after, day_before, days_between,
+	interest_day_from, interest_day_until, month_interest,
 };
 
 use super::periods::{Stretch, Tile, tile};
@@ -69,6 +69,7 @@ pub(crate) struct LoanInterest {
 	/// What the payments through a day left unpaid, by the person's count.
 	pub(crate) left_unpaid: Option<(CivilDate, Money)>,
 	pub(crate) rates: RateHistory,
+	pub(crate) unit: SmallestUnit,
 	/// The payment stored on the loan.
 	pub(crate) stored: Option<Money>,
 	/// The least each bill that pays it pays it on a date, the one that pays the
@@ -164,16 +165,15 @@ pub fn month_rated_on<'a>(
 	})
 }
 
-fn round_half_up(numerator: i128, denominator: i128) -> Result<Money, CoreError> {
-	i64::try_from((2 * numerator + denominator) / (2 * denominator))
-		.map(Money::from_minor)
-		.map_err(|_| CoreError::Overflow)
-}
-
 /// What a row's figure comes to for some of its days.
-pub fn day_share(figure: Money, days: i64, of: i64) -> Result<Money, CoreError> {
+pub fn day_share(
+	figure: Money,
+	days: i64,
+	of: i64,
+	unit: SmallestUnit,
+) -> Result<Money, CoreError> {
 	let size = i128::from(figure.checked_abs()?.minor());
-	let share = round_half_up(size * i128::from(days), i128::from(of))?;
+	let share = unit.quotient(size * i128::from(days), i128::from(of))?;
 	if figure.is_negative() {
 		share.checked_neg()
 	} else {
@@ -241,6 +241,7 @@ impl LoanInterest {
 			unpaid_at_start: settings.unpaid_at_start.unwrap_or(Money::ZERO),
 			left_unpaid: settings.left_unpaid,
 			rates: RateHistory::of(budget, loan, 12)?,
+			unit: budget.format.smallest_unit(),
 			stored: budget
 				.account_meta
 				.get(loan)
@@ -415,7 +416,7 @@ impl LoanInterest {
 		})?;
 		let theirs = Money::checked_sum(later.iter().map(|paid| paid.interest))?;
 		let left = less(by_then.unwrap_or(Money::ZERO), theirs);
-		let is_rounding = less(new, left) <= Money::from_minor(1);
+		let is_rounding = less(new, left) <= self.unit.times(1);
 		let later = later.into_iter().map(|paid| LaterInterest {
 			on: paid.on,
 			interest: paid.interest,
@@ -454,13 +455,14 @@ impl LoanInterest {
 		let walk = self.steps(paid, closed, left, Through::Payment)?;
 		let owing = match walk.covered {
 			Covered::Days { from, carried } => {
-				more(carried, walk.built(&walk.balances, from, paid)?)
+				walk.built_with(carried, &walk.balances, from, paid)?
 			}
 			Covered::Months {
 				next, taken, owing, ..
 			} => {
 				let months = walk.months(&walk.balances, next, taken, paid)?;
-				months.iter().fold(owing, |all, (_, left)| more(all, *left))
+				let left = months.iter().fold(owing, |all, (_, left)| more(all, *left));
+				self.unit.round(left)
 			}
 		};
 		let added = walk.added_by(paid)?;
@@ -748,7 +750,7 @@ impl<'a> Walk<'a> {
 			.holds
 			.map_or((tile.from, tile.end), |days| (days.from, days.through));
 		let whole = days_between(from, day_after(through)?);
-		let before = day_share(figure, days_between(from, day), whole)?;
+		let before = day_share(figure, days_between(from, day), whole, self.loan.unit)?;
 		Ok(if row.date <= day {
 			less(added, less(figure, before))
 		} else {
@@ -790,11 +792,24 @@ impl<'a> Walk<'a> {
 		from: CivilDate,
 		to: CivilDate,
 	) -> Result<Money, CoreError> {
-		self.built_at(&self.loan.rates, balances, from, to)
+		self.built_with(Money::ZERO, balances, from, to)
+	}
+
+	/// The same with `carried`, which may be a figure a person typed, rounded as
+	/// one.
+	fn built_with(
+		&self,
+		carried: Money,
+		balances: &Balances,
+		from: CivilDate,
+		to: CivilDate,
+	) -> Result<Money, CoreError> {
+		self.built_at(carried, &self.loan.rates, balances, from, to)
 	}
 
 	fn built_at(
 		&self,
+		carried: Money,
 		rates: &RateHistory,
 		balances: &Balances,
 		from: CivilDate,
@@ -804,7 +819,7 @@ impl<'a> Walk<'a> {
 			LoanMethod::Daily36525 => DaysInYear::D36525,
 			LoanMethod::Monthly | LoanMethod::Daily365 => DaysInYear::D365,
 		};
-		let mut built = Built::ZERO;
+		let mut built = Built::of(carried);
 		let mut day = from;
 		while day < to {
 			let changes = [balances.next_change(day), rates.next_change(day)];
@@ -815,13 +830,14 @@ impl<'a> Walk<'a> {
 			}
 			day = until;
 		}
-		built.cents()
+		built.rounded(self.loan.unit)
 	}
 
 	/// The interest of the month that ends on a due date.
 	fn month(&self, balances: &Balances, due: CivilDate) -> Result<Money, CoreError> {
 		let rate = self.month_rate(due)?.unwrap_or(0);
-		month_interest(balances.base(self.due_before(due)?), rate)
+		let base = balances.base(self.due_before(due)?);
+		month_interest(base, rate, self.loan.unit)
 	}
 
 	fn month_rate(&self, due: CivilDate) -> Result<Option<i64>, CoreError> {
@@ -900,16 +916,17 @@ impl<'a> Walk<'a> {
 	fn due(&self, payment: &LoanPayment) -> Result<Money, CoreError> {
 		match self.covered {
 			Covered::Days { from, carried } => {
-				Ok(more(carried, self.built(&self.balances, from, payment.on)?))
+				self.built_with(carried, &self.balances, from, payment.on)
 			}
 			Covered::Months {
 				next, taken, owing, ..
 			} => {
-				let Some(last) = self.looks_to(payment, next, owing)? else {
-					return Ok(owing);
+				let months = match self.looks_to(payment, next, owing)? {
+					Some(last) => self.months(&self.balances, next, taken, last)?,
+					None => Vec::new(),
 				};
-				let months = self.months(&self.balances, next, taken, last)?;
-				Ok(months.iter().fold(owing, |all, (_, left)| more(all, *left)))
+				let due = months.iter().fold(owing, |all, (_, left)| more(all, *left));
+				Ok(self.loan.unit.round(due))
 			}
 		}
 	}
@@ -1184,7 +1201,8 @@ impl<'a> Walk<'a> {
 		(from, through): (CivilDate, CivilDate),
 	) -> Result<Money, CoreError> {
 		let days = days_between(from, day_after(through)?);
-		day_share(figure, days, days_between(self.due_before(due)?, due))
+		let of = days_between(self.due_before(due)?, due);
+		day_share(figure, days, of, self.loan.unit)
 	}
 
 	/// The first day after `from` that a fixed row ending after `end` holds, so
@@ -1209,7 +1227,7 @@ impl<'a> Walk<'a> {
 					carried
 				};
 				Ok((
-					more(carried, self.built(balances, from, to)?),
+					self.built_with(carried, balances, from, to)?,
 					Covered::Days {
 						from: next.max(from),
 						carried: Money::ZERO,
@@ -1253,7 +1271,7 @@ impl<'a> Walk<'a> {
 					after = Some(day_after(end)?);
 				}
 				Ok((
-					interest,
+					self.loan.unit.round(interest),
 					Covered::Months {
 						next: due,
 						taken,
@@ -1443,7 +1461,7 @@ impl<'a> Walk<'a> {
 	fn unpaid(&self, today: CivilDate) -> Result<Unpaid, CoreError> {
 		match self.covered {
 			Covered::Days { from, carried } => Ok(Unpaid {
-				interest: more(carried, self.built(&self.balances, from, today)?),
+				interest: self.built_with(carried, &self.balances, from, today)?,
 				months: 0,
 			}),
 			Covered::Months {
@@ -1462,9 +1480,8 @@ impl<'a> Walk<'a> {
 					}
 				};
 				let rate = RateHistory::flat(self.month_rate(coming)?.unwrap_or(0));
-				let since = self.built_at(&rate, &self.balances, from, today)?;
 				Ok(Unpaid {
-					interest: more(due, since),
+					interest: self.built_at(due, &rate, &self.balances, from, today)?,
 					months: u32::try_from(months.len()).unwrap_or(u32::MAX),
 				})
 			}

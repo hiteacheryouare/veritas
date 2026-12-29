@@ -202,10 +202,6 @@ public final class TransferPurposeModel {
 		return all.first { $0.id == id }?.choice
 	}
 
-	public var fixedDebtEnvelope: String? {
-		if case .one(let id) = debt { id } else { nil }
-	}
-
 	/// What the envelope menu offers for the answer, besides `revivals`.
 	public var choices: [Choice] {
 		switch target {
