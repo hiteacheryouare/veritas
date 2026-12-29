@@ -799,51 +799,208 @@ fn a_loan_with_a_payment_and_no_bill_is_divided_by_its_own_method() {
 	);
 }
 
-/// forecasting.md FC-2: a payment entered ahead is counted once, and a loan it
-/// pays off still owes that month's interest unless a bill pays it. On a daily
-/// loan the payment covers every day before it (INT-4.2).
+/// A loan that owes 50000 on December 28 at 4.5%, with 35000 due on the 15th,
+/// and `typed` already entered for January 10.
+fn typed_ahead(method: LoanMethod, typed: &[(&str, i64)]) -> Book {
+	let mut book = Book::with("2026-12-28", |data| {
+		let mut lent = labeled(AccountLabel::AutoLoan);
+		lent.meta.loan_payment = Some(cents(35_000));
+		lent.meta.loan_payment_day = Some(15);
+		add_loan(data, "car", 85_000, lent);
+		track(data, "car", method, 15, "2026-12-16", 4_500_000);
+	});
+	record(&mut book, "car", "2026-12-15", 35_000, 0, 0);
+	for (date, amount) in typed {
+		record(&mut book, "car", date, *amount, 0, 0);
+	}
+	book
+}
+
+/// Gives the checking side of what was typed for January to a bill.
+fn give_to_a_bill(book: &mut Book) {
+	book.found(|data| {
+		let rows = data.transactions.values();
+		let ahead = rows.filter(|row| row.date > day("2026-12-31"));
+		let paying = ahead.filter(|row| row.account.as_str() == "checking");
+		let linked = paying.map(|row| veritas_domain::Transaction {
+			schedule: Some(ScheduleId::new("extra")),
+			..row.clone()
+		});
+		linked.map(Row::Transaction).collect()
+	});
+}
+
+fn dated(book: &Book) -> Vec<(String, i64)> {
+	let flows = Forecaster::new(book.data())
+		.unwrap()
+		.scheduled_flows(book.today, day("2027-03-31"))
+		.unwrap()
+		.flows;
+	flows
+		.iter()
+		.map(|flow| (flow.date.to_string(), flow.amount.minor()))
+		.collect()
+}
+
+/// forecasting.md FC-2: a payment entered ahead is counted once, typed by hand
+/// or made by a bill, and a loan it pays off still owes what its method leaves
+/// unless a bill pays it.
 #[test]
-fn a_tracked_loan_paid_off_ahead_owes_what_its_method_leaves() {
-	for (method, interest) in [(LoanMethod::Monthly, 188), (LoanMethod::Daily365, 0)] {
-		for has_bill in [false, true] {
-			let mut book = Book::with("2026-12-28", |data| {
-				let mut lent = labeled(AccountLabel::AutoLoan);
-				lent.meta.loan_payment = Some(cents(35_000));
-				lent.meta.loan_payment_day = Some(15);
-				add_loan(data, "car", 85_000, lent);
-				track(data, "car", method, 15, "2026-12-16", 4_500_000);
-			});
-			record(&mut book, "car", "2026-12-15", 35_000, 0, 0);
-			record(&mut book, "car", "2027-01-10", 50_000, 0, 0);
-			book.found(|data| {
-				let rows = data.transactions.values();
-				let ahead = rows.filter(|row| row.date == day("2027-01-10"));
-				let linked = ahead.filter(|row| row.account.as_str() == "checking");
-				let linked = linked.map(|row| veritas_domain::Transaction {
-					schedule: Some(ScheduleId::new("extra")),
-					..row.clone()
-				});
-				linked.map(Row::Transaction).collect()
-			});
-			if has_bill {
-				book.add("car", &to("car", 35_000, monthly("2027-01-15")));
+fn a_payment_entered_ahead_on_a_tracked_loan_is_forecast_once() {
+	let (monthly_loan, daily) = (LoanMethod::Monthly, LoanMethod::Daily365);
+	let expected = |rows: &[(&str, i64)]| rows_of(rows);
+	for (method, typed, alone, with_a_bill) in [
+		(
+			monthly_loan,
+			50_000,
+			vec![("2027-01-10", -50_000), ("2027-01-15", -188)],
+			vec![("2027-01-10", -50_000)],
+		),
+		(
+			monthly_loan,
+			20_000,
+			vec![
+				("2027-01-10", -20_000),
+				("2027-01-15", -188),
+				("2027-01-15", -30_000),
+			],
+			vec![
+				("2027-01-10", -20_000),
+				("2027-01-15", -188),
+				("2027-01-15", -30_000),
+			],
+		),
+		(
+			daily,
+			50_000,
+			vec![("2027-01-10", -50_000)],
+			vec![("2027-01-10", -50_000)],
+		),
+		(
+			daily,
+			20_000,
+			vec![
+				("2027-01-10", -20_000),
+				("2027-01-15", -18),
+				("2027-01-15", -30_000),
+			],
+			vec![
+				("2027-01-10", -20_000),
+				("2027-01-15", -18),
+				("2027-01-15", -30_000),
+			],
+		),
+	] {
+		for is_linked in [false, true] {
+			let case = format!("{method:?}, {typed}, linked: {is_linked}");
+			let mut book = typed_ahead(method, &[("2027-01-10", typed)]);
+			if is_linked {
+				give_to_a_bill(&mut book);
 			}
-			let flows = Forecaster::new(book.data())
-				.unwrap()
-				.scheduled_flows(book.today, day("2027-03-31"))
-				.unwrap()
-				.flows;
-			let flows: Vec<_> = flows
-				.iter()
-				.map(|flow| (flow.date.to_string(), flow.amount.minor()))
-				.collect();
-			let mut expected = vec![("2027-01-10".to_owned(), -50_000)];
-			if !has_bill && interest > 0 {
-				expected.push(("2027-01-15".to_owned(), -interest));
-			}
-			assert_eq!(flows, expected, "{method:?}, paid by a bill: {has_bill}");
+			assert_eq!(dated(&book), expected(&alone), "{case}");
+			book.add("car", &to("car", 35_000, monthly("2027-01-15")));
+			assert_eq!(dated(&book), expected(&with_a_bill), "{case}, with a bill");
 		}
 	}
+}
+
+fn typed(id: &str, account: &str, date: &str, amount: i64) -> veritas_domain::Transaction {
+	veritas_domain::Transaction {
+		id: TransactionId::new(id),
+		account: AccountId::new(account),
+		date: day(date),
+		amount: cents(amount),
+		payee: Some(PayeeId::new("payee")),
+		category: None,
+		notes: None,
+		cleared: false,
+		reconciled: false,
+		split: SplitRole::None,
+		transfer: None,
+		schedule: None,
+		starting_balance: false,
+		sort_order: 0.0,
+		imported_payee: None,
+		tombstone: false,
+		split_error: None,
+	}
+}
+
+/// A paycheck typed for January 10 whose lines pay the loan and savings, which
+/// gets its side two days later.
+fn paycheck_that_pays_the_loan() -> Vec<Row> {
+	let line = |id: &str, amount| veritas_domain::Transaction {
+		split: SplitRole::Child {
+			parent: TransactionId::new("check"),
+		},
+		..typed(id, "checking", "2027-01-10", amount)
+	};
+	let pair = |mut out: veritas_domain::Transaction, account: &str, date: &str| {
+		let to = format!("on-{account}");
+		let mut arrives = typed(&to, account, date, -out.amount.minor());
+		out.payee = Some(PayeeId::new(format!("to-{account}")));
+		arrives.payee = Some(PayeeId::new("to-checking"));
+		out.transfer = Some(arrives.id.clone());
+		arrives.transfer = Some(out.id.clone());
+		[out, arrives]
+	};
+	let [mut to_loan, on_loan] = pair(line("loan-line", -20_000), "car", "2027-01-10");
+	to_loan.category = Some(CategoryId::new("principal"));
+	let [to_savings, on_savings] = pair(line("savings-line", -5_000), "savings", "2027-01-12");
+	let mut wages = line("wages", 100_000);
+	wages.category = Some(CategoryId::new("pay"));
+	let mut whole = typed("check", "checking", "2027-01-10", 75_000);
+	whole.split = SplitRole::Parent;
+	let rows = [whole, wages, to_loan, on_loan, to_savings, on_savings];
+	rows.map(Row::Transaction).into()
+}
+
+#[test]
+fn every_part_and_leg_of_a_loan_payment_typed_ahead_is_forecast() {
+	let mut book = typed_ahead(LoanMethod::Monthly, &[]);
+	book.found(|_| paycheck_that_pays_the_loan());
+	let mut flows = dated(&book);
+	flows.sort();
+	assert_eq!(
+		flows,
+		rows_of(&[
+			("2027-01-10", -20_000),
+			("2027-01-10", -5_000),
+			("2027-01-10", 100_000),
+			("2027-01-12", 5_000),
+			("2027-01-15", -30_000),
+			("2027-01-15", -188),
+		])
+	);
+}
+
+/// FC-1: only an active, repeating paycheck stands in for its category's
+/// baseline.
+#[test]
+fn income_typed_ahead_beside_a_loan_payment_adds_to_its_baseline() {
+	let mut book = typed_ahead(LoanMethod::Monthly, &[]);
+	book.found(|_| {
+		let months = (1..=12).map(|month| {
+			let on = format!("2026-{month:02}-05");
+			let mut row = typed(&format!("pay-{on}"), "checking", &on, 200_000);
+			row.category = Some(CategoryId::new("pay"));
+			Row::Transaction(row)
+		});
+		months.collect()
+	});
+	book.found(|_| paycheck_that_pays_the_loan());
+	let forecaster = Forecaster::new(book.data()).unwrap();
+	let through = Forecaster::horizon_end(book.today).unwrap();
+	let known = forecaster.scheduled_flows(book.today, through).unwrap();
+	let projection = forecaster.project(book.today, &known.flows, None).unwrap();
+	let checking = |at: usize| projection.months[at].balances[&AccountId::new("checking")].minor();
+	assert_eq!(checking(6) - checking(5), 200_000);
+}
+
+fn rows_of(rows: &[(&str, i64)]) -> Vec<(String, i64)> {
+	let rows = rows.iter();
+	rows.map(|(date, amount)| ((*date).to_owned(), *amount))
+		.collect()
 }
 
 fn on_day(bill_day: u32, weekend: Option<WeekendMove>) -> BillDate {

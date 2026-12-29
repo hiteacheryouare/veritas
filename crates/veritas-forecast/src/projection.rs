@@ -270,13 +270,26 @@ impl<'a> Forecaster<'a> {
 	}
 
 	fn is_regular(&self, flow: &KnownFlow) -> bool {
-		flow.schedule
-			.as_ref()
-			.and_then(|id| self.budget.schedules.get(id))
-			.is_none_or(|schedule| {
+		let schedule = flow.schedule.as_ref();
+		match schedule.and_then(|id| self.budget.schedules.get(id)) {
+			Some(schedule) => {
 				!schedule.completed
 					&& !schedule.tombstone
 					&& veritas_rules::is_one_time(self.budget, &schedule.id) != Some(true)
+			}
+			None => !self.is_typed(flow),
+		}
+	}
+
+	/// Whether the flow is a row in the register that no schedule made.
+	fn is_typed(&self, flow: &KnownFlow) -> bool {
+		let Ok(day) = Period::new(flow.date, flow.date) else {
+			return false;
+		};
+		flow.schedule.is_none()
+			&& self.classification.within(day).iter().any(|row| {
+				(&row.account, &row.category, row.amount)
+					== (&flow.account, &flow.category, flow.amount)
 			})
 	}
 

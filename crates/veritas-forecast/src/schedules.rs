@@ -859,8 +859,9 @@ impl Forecaster<'_> {
 		}))
 	}
 
-	/// FC-2's bill payments entered ahead. Today's balances stop before them
-	/// and their dates are paid, so nothing else counts them.
+	/// FC-2's payments entered ahead: a bill's, and any other that moves a loan
+	/// with tracked interest. Today's balances stop before them, and nothing
+	/// else counts them.
 	fn entered_ahead(
 		&self,
 		today: CivilDate,
@@ -870,19 +871,36 @@ impl Forecaster<'_> {
 		let paid = self.classification.through(today).len();
 		let ahead = &all[paid..self.classification.through(through).len().max(paid)];
 		let by_id: BTreeMap<_, _> = ahead.iter().map(|row| (&row.id, row)).collect();
+		let is_tracked_loan = |account: &AccountId| {
+			let settings = self.budget.tracked_interest(account);
+			settings.is_some_and(|settings| settings.loan_method().is_some())
+		};
+		let moves_a_loan = |row: &ClassifiedRow| {
+			is_tracked_loan(&row.account)
+				|| row.transfer_account.as_ref().is_some_and(is_tracked_loan)
+		};
+		let loan_splits: BTreeSet<_> = ahead
+			.iter()
+			.filter(|row| moves_a_loan(row))
+			.filter_map(|row| row.parent.as_ref())
+			.collect();
+		let counts = |row: &ClassifiedRow| {
+			let parent = row.parent.as_ref();
+			self.bill_rows.has(row)
+				|| moves_a_loan(row)
+				|| parent.is_some_and(|parent| loan_splits.contains(parent))
+		};
 		let mut flows = Vec::new();
 		for row in ahead {
 			let other = row.partner.as_ref().and_then(|partner| {
 				let found = by_id.get(&partner.id).copied();
 				found.or_else(|| all[..paid].iter().find(|row| row.id == partner.id))
 			});
-			let Some(bill) = self
-				.bill_rows
-				.bill(row)
-				.or_else(|| self.bill_rows.bill(other?))
-			else {
+			if !counts(row) && !other.is_some_and(counts) {
 				continue;
-			};
+			}
+			let bill = self.bill_rows.bill(row);
+			let bill = bill.or_else(|| self.bill_rows.bill(other?));
 			let pair = other.filter(|other| {
 				other.date == row.date && row.amount.checked_neg().ok() == Some(other.amount)
 			});
@@ -904,7 +922,7 @@ impl Forecaster<'_> {
 				}
 				(None, _) => FlowKind::Expense,
 			};
-			let named = self.budget.schedules.get(bill);
+			let named = bill.and_then(|bill| self.budget.schedules.get(bill));
 			let payee = self.budget.transactions.get(&row.id);
 			let payee = payee.and_then(|row| self.kind_of(row.payee.as_ref(), None).1);
 			flows.push(KnownFlow {
@@ -913,7 +931,7 @@ impl Forecaster<'_> {
 				amount: row.amount,
 				kind,
 				category: row.category.clone(),
-				schedule: Some(bill.clone()),
+				schedule: bill.cloned(),
 				name: named
 					.and_then(|bill| bill.name.clone())
 					.or(payee)
@@ -1045,13 +1063,11 @@ fn loan_split(
 		if owing.not_paying && bill.is_none() {
 			continue;
 		}
-		let is_ahead = |paid: &MonthSoFar| paid.is_ahead && paid.month == date.year_month();
-		let is_paid_off_ahead =
-			owing.owed == Money::ZERO && bill.is_none() && so_far.iter().any(is_ahead);
-		if owing.owed == Money::ZERO && !is_paid_off_ahead {
+		let is_paid_off = owing.owed == Money::ZERO;
+		if is_paid_off && (bill.is_some() || owing.interest == Money::ZERO) {
 			break;
 		}
-		let escrow = if is_paid_off_ahead {
+		let escrow = if is_paid_off {
 			Money::ZERO
 		} else {
 			payment.escrow
