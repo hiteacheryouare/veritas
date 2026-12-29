@@ -2064,6 +2064,147 @@ struct DocumentConflictTests {
 		await model.closeBudget()
 	}
 
+	/// The move was saved, and then a version from before it took the file's place.
+	@MainActor
+	@Test(arguments: ["while it's closed", "while it's open", "after a reload", "after a reload, while it's closed"])
+	func anOlderVersionKeptInPlaceOfTheMoveGetsWhatThisMacMoved(replaced: String) async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let thirdMac = Self.mac("Third Mac", in: scratch, files: otherFiles, watching: otherWatching, clock: clock, leaseClock: leaseClock)
+		let theirs = try await save(from: try Data(contentsOf: file), on: thirdMac, adding: "From the third Mac")
+		let settings = InMemoryBudgetSettings()
+		settings.setPins([.goal(id: "g"), .goal(id: "off")], for: file)
+		var packet = StatementPacket.standard()
+		packet.setNote("The boat isn't counted.", for: .balanceSheet)
+		settings.setStatementPacket(packet, for: file, year: 2031)
+		var model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		_ = await saved(try #require(model.session))
+		#expect(settings.packetsAndPins(for: file).isEmpty)
+		if replaced.hasPrefix("after a reload") {
+			try await save(from: try Data(contentsOf: file), on: otherMac, adding: "Before that").write(to: file)
+			let first = try #require(model.session)
+			watching.send(.changed(file))
+			try await watch(first).idle()
+			await model.refresh()
+			await model.reloadSettled()
+			try #require(model.session !== first && model.conflict == nil)
+		}
+		model.togglePin(.goal(id: "off"))
+		await model.finishKeptWrites()
+		_ = await saved(try #require(model.session))
+		if replaced.hasSuffix("closed") {
+			await model.closeBudget()
+			try theirs.write(to: file)
+			model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+			await model.openDocument(file)
+		} else {
+			try theirs.write(to: file)
+			watching.send(.changed(file))
+			try await watch(try #require(model.session)).idle()
+			await model.refresh()
+		}
+		try #require(model.conflict != nil)
+
+		await model.keep(.other)
+		#expect(model.alert == nil && model.pins == [.goal(id: "g")] && model.statementPacket(year: 2031) == packet)
+		let session = try #require(model.session)
+		#expect(try await accounts(session).contains("From the third Mac"))
+		#expect(try await session.packetsAndPins() == PacketsAndPins(packets: [2031: packet], pins: [.goal(id: "g")]))
+		await model.closeBudget()
+	}
+
+	/// Another Mac moved the same ones first, so there was nothing left to move. An older version can still replace the file.
+	@MainActor
+	@Test func anOlderVersionKeptGetsWhatTheFileAlreadyHad() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let older = try await otherMacsSave(from: try Data(contentsOf: file))
+		let first = try await library.open(document: file)
+		try await first.perform(.setPins(pins: [Pin.goal(id: "g").rawValue]))
+		await first.close()
+		let settings = InMemoryBudgetSettings()
+		settings.setPins([.goal(id: "g")], for: file)
+		let model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		#expect(settings.packetsAndPins(for: file).isEmpty)
+		try older.write(to: file)
+		watching.send(.changed(file))
+		try await add("From this Mac", to: try #require(model.session))
+		_ = await saved(try #require(model.session))
+		await model.refresh()
+		try #require(model.conflict != nil)
+
+		await model.keep(.other)
+		#expect(model.alert == nil && model.pins == [.goal(id: "g")])
+		await model.closeBudget()
+	}
+
+	/// A save being written when the packets moved can stop in a conflict and never land.
+	@Test func aSaveThatNeverLandedDoesntMakeEverySaveLookNewerThanTheMove() {
+		func conflict(other: [String]) -> DocumentConflict {
+			DocumentConflict(
+				name: "Household", thisMac: ConflictVersion(side: .thisMac, device: "This Mac", fileName: nil, savedAt: nil, transactions: 1),
+				other: ConflictVersion(side: .other, device: "Other Mac", fileName: "Household.veritas", savedAt: nil, transactions: 1), folder: documents, setAsideName: "Household 2", watchesFolder: true,
+				generations: ["d", "c", "b", "a"], otherGenerations: other
+			)
+		}
+		#expect(!conflict(other: ["x", "b", "a"]).otherHasSaves(after: ["dropped", "c"]), "it branched before the move")
+		#expect(conflict(other: ["x", "d", "c"]).otherHasSaves(after: ["dropped", "c"]))
+		#expect(!conflict(other: ["x", "c", "b"]).otherHasSaves(after: ["d", "c"]), "the one being written landed, and the other branched before it")
+		#expect(!conflict(other: ["x", "d"]).otherHasSaves(after: []))
+	}
+
+	/// The other Mac had the move, so what its version lacks was deleted there.
+	@MainActor
+	@Test(arguments: ["while it's open", "while it's closed", "found by the closing save"])
+	func whatTheOtherMacDeletedAfterTheMoveStaysDeletedWhenItsVersionIsKept(replaced: String) async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let thirdMac = Self.mac("Third Mac", in: scratch, files: otherFiles, watching: otherWatching, clock: clock, leaseClock: leaseClock)
+		let older = try await save(from: try Data(contentsOf: file), on: thirdMac, adding: "From the third Mac")
+		let settings = InMemoryBudgetSettings()
+		settings.setPins([.goal(id: "g"), .goal(id: "off")], for: file)
+		var model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		_ = await saved(try #require(model.session))
+		let elsewhere = scratch.appending(path: "Household.veritas")
+		try FileManager.default.copyItem(at: file, to: elsewhere)
+		let other = try await otherMac.open(document: elsewhere)
+		try await other.perform(.setPins(pins: [Pin.goal(id: "g").rawValue]))
+		await other.close()
+		try await add("From this Mac", to: try #require(model.session))
+		_ = await saved(try #require(model.session))
+		if replaced == "while it's closed" { await model.closeBudget() }
+		try Data(contentsOf: elsewhere).write(to: file)
+		if replaced == "found by the closing save" {
+			try await add("Just before closing", to: try #require(model.session))
+			try #require(model.conflict == nil)
+			await model.closeBudget()
+		}
+		if model.session == nil {
+			model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+			await model.openDocument(file)
+		} else {
+			watching.send(.changed(file))
+			try await watch(try #require(model.session)).idle()
+			await model.refresh()
+		}
+		try #require(model.conflict != nil)
+		await model.keep(.other)
+		#expect(model.pins == [.goal(id: "g")] && settings.packetsAndPins(for: file).isEmpty)
+
+		try older.write(to: file)
+		watching.send(.changed(file))
+		try await add("From this Mac again", to: try #require(model.session))
+		_ = await saved(try #require(model.session))
+		await model.refresh()
+		try #require(model.conflict != nil)
+		await model.keep(.other)
+		#expect(model.pins == [.goal(id: "g")], "a version from before the move, kept later, still gets what's left of it")
+		await model.closeBudget()
+	}
+
 	@Test func whenTheBudgetsOwnFileIsDeletedDuringAConflictKeepingThisMacsLosesNothing() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
@@ -2296,6 +2437,49 @@ struct DocumentConflictTests {
 		await model.reloadSettled()
 		let reloaded = try #require(model.session)
 		#expect(reloaded !== session)
+		#expect(try await accounts(reloaded).contains("From the other Mac"))
+		await model.closeBudget()
+	}
+
+	enum Holding: CaseIterable, Sendable {
+		case dialog, packetSheet
+	}
+
+	/// What held it closes after the refresh has looked for it, just before the window learns there's something to load.
+	@MainActor
+	@Test(arguments: Holding.allCases)
+	func aReloadHeldForSomethingThatClosesDuringTheRefreshStillRuns(holding: Holding) async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		let hold: @MainActor @Sendable (Bool) -> Void = { holds in
+			switch holding {
+			case .dialog: model.isTakeoverShown = holds
+			case .packetSheet: model.isPacketSheetOpen = holds
+			}
+		}
+		hold(true)
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		try #require(model.session === session && model.overview?.reloadNeeded == false)
+		withObservationTracking { _ = model.overview } onChange: {
+			MainActor.assumeIsolated {
+				hold(false)
+				if holding == .packetSheet { Task { await model.editingEnded() } }
+			}
+		}
+
+		await model.refresh()
+
+		#expect(!model.holdsReload)
+		await model.reloadSettled()
+		let reloaded = try #require(model.session)
+		#expect(reloaded !== session, "the other Mac's change shows without anything else happening")
 		#expect(try await accounts(reloaded).contains("From the other Mac"))
 		await model.closeBudget()
 	}

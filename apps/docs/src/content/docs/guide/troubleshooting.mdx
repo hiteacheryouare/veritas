@@ -15,7 +15,7 @@ faq:
   - q: Does Veritas collect any data about me?
     a: No. Veritas has no sign-in, no analytics and no crash reporting, and it can't connect to the internet. The privacy page has the details.
   - q: Where do I report a problem?
-    a: Open an issue on the project's GitHub page. Describe what you did and what you saw, but leave out your real amounts and names.
+    a: Choose Help › Report a Problem… to open the project's issues page on GitHub. Describe what you did and what you saw, and leave out your real amounts and names, because anyone can read it.
 related:
   - guide/backups
   - guide/reconcile
@@ -46,7 +46,7 @@ Press **Show Report** on the notice. The Budget check lists each problem and whe
 
 1. If the budget came from Actual, open it in Actual, which may repair it, then export again and import the new file.
 2. If it's a Veritas budget, restore a snapshot from before the problem appeared, with File › Restore from Snapshot….
-3. If neither works, open an issue on GitHub with the report's wording. Leave out your real names and amounts.
+3. If neither works, choose Help › **Report a Problem…** and include the report's wording, leaving out your real names and amounts.
 
 ## The budget won't open
 
@@ -62,6 +62,7 @@ While a budget is open, Veritas saves your changes to its `.veritas` file. If so
 
 - **"Household.veritas is in the Trash, so we stopped saving to it."** Press **Put Back** to return it to where it was, or **Save Somewhere Else…**.
 - **"Household.veritas and its folder are gone, so we can't save it there."** The folder may be on a drive that isn't connected. Connect it and press **Try Again**, or save the budget somewhere else.
+- **"Household.veritas was gone from Documents when we went to save, so we saved it there again with all your changes."** The file was moved or deleted while the budget was open. If you moved it to another drive, the moved file is missing the last changes, so keep working from the one in its old folder, or close the budget and move it again.
 - **"Household.veritas was deleted when the Trash was emptied, so we can't save to it."** There's no file to put back, so **Save Somewhere Else…** is how you keep working on it.
 - **"Something else changed Household.veritas, so we stopped saving to it."** Another app or another Mac wrote to the file.
 - **"We couldn't save Household."**, followed by the reason, such as a disk that's full. Fix what it names and press **Try Again**, or save the budget somewhere else.
@@ -80,12 +81,18 @@ Veritas then asks **"Which version of Household do you want to keep?"** Each ver
 
 ### A single change didn't save
 
-**"Couldn't save that change"** means Veritas couldn't write one change, for example because the disk was full for a moment. Press **Try Again**.
+**"We couldn't save that change"** means Veritas couldn't write one change, for example because the disk was full for a moment. Press **Try Again**.
+
+## A message says a bug stopped us
+
+Now and then a bug stops Veritas partway through something, and the message says what that left behind: "A bug stopped us partway, and nothing in the budget changed," for example, or "We can't tell whether your last change was saved, so check it before you carry on."
+
+Press **Copy Details** to put the technical description on the clipboard, then choose Help › **Report a Problem…**, which opens the project's issues page on GitHub in your browser. Paste the details in with a few words about what you were doing. Reports there are public, so read what you paste over before you post.
 
 ## Backups
 
 - **"Backups are off until you choose a folder."** Press **Choose Folder**, or pick one in Settings › Backups.
-- **"The backup folder isn't available. Connect its drive, or choose another folder."** The folder is on a drive that isn't connected, or it was moved. Connect the drive, or choose a new folder in Settings › Backups.
+- **"We can't reach the backup folder. If it's on a drive that isn't connected, connect it, or choose another folder."** The folder is on a drive that isn't connected, or it was moved. Connect the drive, or choose a new folder in Settings › Backups.
 - **"We couldn't back up this budget."** The rest of the message says why. Backups never stop you working, and the next one runs on schedule once the problem is fixed. Choose File › Back Up Now to try straight away.
 
 ## Imports

@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// Each page in the minimum window, laid out whole the way WorkspaceWindow lays
@@ -26,7 +27,7 @@ struct PageInMinimumWindowTests {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		workspace.go(to: destination)
-		let suite = "veritas-page-in-minimum-window-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-page-in-minimum-window")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = FixedSizeWindow(contentRect: NSRect(origin: .zero, size: minimum), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)

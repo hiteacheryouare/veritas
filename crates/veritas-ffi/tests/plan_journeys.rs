@@ -853,6 +853,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 				notes: None,
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		})
 		.unwrap()
@@ -893,6 +894,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 				extras: None,
 				filed_as: None,
 				icon: None,
+				lines: None,
 			},
 		},
 	);
@@ -1189,7 +1191,12 @@ fn a_backup_is_a_file_actual_opens_and_a_removed_folder_never_blocks_editing() {
 		failed.file.is_none() && failed.document.is_none(),
 		"{failed:?}"
 	);
-	assert!(failed.problem.unwrap().contains("isn't available"));
+	assert!(
+		failed
+			.problem
+			.unwrap()
+			.contains("we can't find the backup folder")
+	);
 	add(
 		&session,
 		draft(

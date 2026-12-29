@@ -18,8 +18,8 @@ use common::{
 use serde_json::{Value, json};
 use veritas_domain::{AccountId, BudgetData, CategoryId, CivilDate, Money, PayeeId, ScheduleId};
 use veritas_rules::{
-	BudgetPayees, NextDateWrite, ParsedRule, RuleBook, RuleSupport, RuleTransaction, ScheduleWrite,
-	added_transaction, advance_schedules, counterpart, manual_entry,
+	BudgetPayees, LinkedRows, NextDateWrite, ParsedRule, RuleBook, RuleSupport, RuleTransaction,
+	ScheduleWrite, added_transaction, advance_schedules, counterpart, manual_entry,
 };
 
 const TODAY: &str = "2026-11-09";
@@ -581,7 +581,13 @@ fn a_bill_left_to_actual_is_finished_by_actual_as_if_veritas_never_ran() {
 	let budget: BudgetData = budget_from_dump(&before);
 	let book = RuleBook::new(&budget);
 	let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-	let plan = advance_schedules(&book, &budget, &mut payees, day(today));
+	let plan = advance_schedules(
+		&book,
+		&budget,
+		&LinkedRows::new(&budget),
+		&mut payees,
+		day(today),
+	);
 
 	assert_eq!(plan.left.len(), 1);
 	assert_eq!(plan.left[0].schedule, gym);

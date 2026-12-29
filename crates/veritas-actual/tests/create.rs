@@ -399,8 +399,8 @@ fn create_refuses_a_nameless_budget_or_a_folder_that_isnt_empty() {
 	std::fs::write(used.join("notes.txt"), b"mine").unwrap();
 	let result = create_budget(&used, &setup("Used"), today());
 	assert!(
-		matches!(result, Err(CoreError::Io(_))),
-		"a folder with files in it is never built into"
+		matches!(&result, Err(CoreError::Io(said)) if said == "Used isn't empty"),
+		"a folder with files in it is never built into, and its path isn't shown: {result:?}"
 	);
 	assert_eq!(std::fs::read(used.join("notes.txt")).unwrap(), b"mine");
 }

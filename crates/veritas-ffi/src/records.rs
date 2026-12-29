@@ -135,7 +135,9 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::CategoryGroup(id) => row(EntityKind::CategoryGroup, id),
 			CoreEntity::Category(id) => row(EntityKind::Category, id),
 			CoreEntity::Payee(id) => row(EntityKind::Payee, id),
-			CoreEntity::Transaction(id) => row(EntityKind::Transaction, id),
+			CoreEntity::Transaction(id) | CoreEntity::BillPayment(id) => {
+				row(EntityKind::Transaction, id)
+			}
 			CoreEntity::BudgetCell(month, category) => EntityRef {
 				kind: EntityKind::BudgetCell,
 				id: Some(category.to_string()),
@@ -147,7 +149,9 @@ impl From<&CoreEntity> for EntityRef {
 				month: Some((*month).into()),
 			},
 			CoreEntity::Rule(id) => row(EntityKind::Rule, id),
-			CoreEntity::Schedule(id) => row(EntityKind::Schedule, id),
+			CoreEntity::Schedule(id) | CoreEntity::BillOccurrence(id, _) => {
+				row(EntityKind::Schedule, id)
+			}
 			CoreEntity::Tag(id) => row(EntityKind::Tag, id),
 			CoreEntity::Note(id) => row(EntityKind::Note, id),
 			CoreEntity::CategoryMapping(id) => row(EntityKind::CategoryMapping, id),
@@ -597,7 +601,7 @@ pub enum AuditCheck {
 	ValueNeedsReview,
 	/// v63, VAL-11.6: a value on an account that can't be valued.
 	ValuationNotApplied,
-	/// v63, VAL-11.3: "Set the account type first."
+	/// v63, VAL-11.3: "Value on an account with no type."
 	ValuationNeedsAccountType,
 	/// v63, VAL-11.9: a value recovered from its row.
 	ValueUpdateRecovered,

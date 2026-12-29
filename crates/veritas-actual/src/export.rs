@@ -6,7 +6,7 @@ use std::thread::ScopedJoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{AuditReport, Store};
-use veritas_domain::CoreError;
+use veritas_domain::{CoreError, file_error};
 use veritas_store::{OriginFile, WorkingCopy};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -23,24 +23,21 @@ pub enum ExportOutcome {
 	Refused(AuditReport),
 }
 
-fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
-	CoreError::Io(format!("{}: {error}", path.display()))
-}
-
 /// Actual's `exportBuffer` copies metadata.json with `resetClock: true`, so
 /// the importing device takes a fresh CRDT node id. Everything else stays.
 pub(crate) fn export_metadata(metadata_path: &Path) -> Result<Vec<u8>, CoreError> {
-	let bytes = std::fs::read(metadata_path).map_err(|error| io_error(metadata_path, &error))?;
+	let bytes =
+		std::fs::read(metadata_path).map_err(|error| file_error("read", metadata_path, &error))?;
 	if bytes.len() as u64 > crate::archive::MAX_METADATA_SIZE {
 		return Err(CoreError::Invalid(
-			"the budget's metadata.json is larger than 1 MB".to_owned(),
+			"This budget's Actual settings are damaged, so we can't export it to Actual. Budget › Check Budget for Problems… may find the cause.".to_owned(),
 		));
 	}
 	let mut metadata = json::parse(&String::from_utf8_lossy(&bytes))
 		.map_err(|reason| CoreError::Invalid(reason.to_owned()))?;
 	let Value::Object(entries) = &mut metadata else {
 		return Err(CoreError::Invalid(
-			"the budget's metadata.json isn't a JSON object".to_owned(),
+			"This budget's Actual settings are damaged, so we can't export it to Actual. Budget › Check Budget for Problems… may find the cause.".to_owned(),
 		));
 	};
 	match entries
@@ -99,23 +96,24 @@ pub fn origin_zip(working_copy: &WorkingCopy) -> Result<Option<Vec<u8>>, CoreErr
 }
 
 pub(crate) fn write_zip(path: &Path, db_path: &Path, metadata: &[u8]) -> Result<(), CoreError> {
-	let file = File::create_new(path).map_err(|error| io_error(path, &error))?;
+	let file = File::create_new(path).map_err(|error| file_error("save", path, &error))?;
 	let mut zip = ZipWriter::new(BufWriter::new(file));
 	let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 	let zip_error =
-		|error: zip::result::ZipError| CoreError::Io(format!("{}: {error}", path.display()));
+		|error: zip::result::ZipError| file_error("save", path, &std::io::Error::from(error));
 	zip.start_file("db.sqlite", options).map_err(zip_error)?;
-	let mut db = File::open(db_path).map_err(|error| io_error(db_path, &error))?;
-	std::io::copy(&mut db, &mut zip).map_err(|error| io_error(path, &error))?;
+	let mut db = File::open(db_path).map_err(|error| file_error("read", db_path, &error))?;
+	std::io::copy(&mut db, &mut zip).map_err(|error| file_error("save", path, &error))?;
 	zip.start_file("metadata.json", options)
 		.map_err(zip_error)?;
 	zip.write_all(metadata)
-		.map_err(|error| io_error(path, &error))?;
+		.map_err(|error| file_error("save", path, &error))?;
 	let writer = zip.finish().map_err(zip_error)?;
 	let file = writer
 		.into_inner()
-		.map_err(|error| io_error(path, error.error()))?;
-	file.sync_all().map_err(|error| io_error(path, &error))
+		.map_err(|error| file_error("save", path, error.error()))?;
+	file.sync_all()
+		.map_err(|error| file_error("save", path, &error))
 }
 
 /// Writes an Actual export of the budget to `to`, shaped like
@@ -165,7 +163,9 @@ fn export(
 	let published = match audit {
 		Ok(audit) if audit.is_corrupt() => Ok(ExportOutcome::Refused(audit)),
 		Ok(audit) => written
-			.and_then(|()| std::fs::rename(&partial, to).map_err(|error| io_error(to, &error)))
+			.and_then(|()| {
+				std::fs::rename(&partial, to).map_err(|error| file_error("save", to, &error))
+			})
 			.map(|()| ExportOutcome::Exported(audit)),
 		Err(error) => Err(error),
 	};

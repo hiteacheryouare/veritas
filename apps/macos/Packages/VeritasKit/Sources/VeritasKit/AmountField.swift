@@ -99,10 +99,10 @@ public final class AmountFieldModel {
 		} catch FfiError.Overflow {
 			problem = "That amount is too large."
 		} catch where text.trimmingCharacters(in: .whitespaces).isEmpty {
-			problem = "Enter an amount or press Esc."
+			problem = "Enter an amount."
 		} catch {
-			let why = reader.formatHint(text, style: style).map { "\($0) " } ?? ""
-			problem = "Can't read \(text) as an amount. \(why)Fix it or press Esc."
+			let why = reader.formatHint(text, style: style).map { " \($0)" } ?? ""
+			problem = "We can't read \(text) as an amount.\(why)"
 		}
 		return nil
 	}

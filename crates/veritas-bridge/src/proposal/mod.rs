@@ -60,7 +60,7 @@ impl Refusal {
 	pub fn message(&self) -> String {
 		match self {
 			Refusal::TooLarge => format!(
-				"This reply is larger than {} KB, the most Veritas reads.",
+				"This reply is over {} KB, which is more than we can read. Ask the AI app to send fewer suggestions at a time.",
 				MAX_BYTES / 1024
 			),
 			Refusal::NoProposal => {
@@ -70,21 +70,21 @@ impl Refusal {
 			Refusal::SeveralProposals(count) => {
 				format!("The text holds {count} sets of suggestions. Paste them one at a time.")
 			}
-			Refusal::NotJson(reason) => format!("The code in this reply is broken, so it has to be sent again. It isn't valid JSON: {reason}."),
+			Refusal::NotJson(reason) => format!("We can't read the code in this reply because it isn't valid JSON ({reason}). Ask the AI app to send it again."),
 			Refusal::NotAProposal => {
-				format!("This JSON isn't a Veritas suggestion: its format isn't \"{FORMAT}\".")
+				"This code isn't a set of Veritas suggestions. Give the AI app the text from Copy Instructions, and ask it again.".to_owned()
 			}
-			Refusal::NewerVersion(_) => "This suggestion was made for a newer Veritas.".to_owned(),
+			Refusal::NewerVersion(_) => "These suggestions were written for a newer version of Veritas. Give the AI app the text from Copy Instructions, and ask it again.".to_owned(),
 			Refusal::UnknownVersion => {
-				"This suggestion's version isn't one Veritas knows.".to_owned()
+				"We don't know the version these suggestions were written for. Give the AI app the text from Copy Instructions, and ask it again.".to_owned()
 			}
-			Refusal::Malformed(reason) => format!("We can't read these suggestions, so they have to be sent again. What's wrong: {reason}"),
-			Refusal::NoChanges => "This suggestion has no changes.".to_owned(),
+			Refusal::Malformed(reason) => format!("We can't read these suggestions, so ask the AI app to send them again. What's wrong: {reason}"),
+			Refusal::NoChanges => "The code in this reply has no suggestions in it.".to_owned(),
 			Refusal::TooManyChanges(count) => format!(
-				"This suggestion has {count} changes. Veritas reads at most {MAX_CHANGES}."
+				"This reply has {count} suggestions, and we read at most {MAX_CHANGES} at a time. Ask the AI app to send fewer."
 			),
 			Refusal::DuplicateChangeId(id) => {
-				format!("Two changes in this suggestion have the id \"{id}\".")
+				format!("Two suggestions in this reply have the same id, \"{id}\", so ask the AI app to send them again.")
 			}
 		}
 	}

@@ -9,7 +9,7 @@ import VeritasKit
 /// accessibility tree in a test process, so the card's state is read from
 /// the Back step it offers and from what the page draws.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct ReportCardBackTests {
 	private func opened() async throws -> (WorkspaceModel, DashboardModel, DashboardCard) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())

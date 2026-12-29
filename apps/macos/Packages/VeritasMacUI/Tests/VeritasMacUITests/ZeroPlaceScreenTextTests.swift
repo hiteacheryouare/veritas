@@ -32,6 +32,6 @@ struct ZeroPlaceScreenTextTests {
 
 	@Test func aSuggestionShowsAtTheYenPlaces() {
 		let laptop = StubBudget.goal("laptop", "Laptop", target: 15_000_000, available: 0, date: "2027-03-01", state: .active, monthly: 708_900, pace: .behind(neededMonthly: 708_900))
-		#expect(GoalWords(laptop, format: yen).note == "Behind, needs ¥7,089 a month")
+		#expect(GoalWords(laptop, format: yen).note == "Not on track, needs ¥7,089 a month")
 	}
 }

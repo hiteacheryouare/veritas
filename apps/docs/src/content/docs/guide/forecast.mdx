@@ -11,7 +11,7 @@ faq:
   - q: Does the forecast assume my investments grow?
     a: No. It assumes no market returns and no inflation, holds accounts you value by hand at their current balance, and counts revaluations and adjustments as zero.
   - q: Why is the range so wide?
-    a: The range comes from how far Veritas's own past forecasts missed your real months. A budget with irregular spending, or with only a few months of history, gets a wider range, and the range widens the further out you look.
+    a: With enough history, the range comes from how far Veritas's own past forecasts missed your real months, so irregular spending makes it wider. With only a few months to go on, it's a rough range built from your lowest and highest months, and it can look narrower than it should. Either way, it widens the further out you look.
   - q: Do what-ifs change my budget?
     a: No. A what-if only changes the forecast. Nothing is budgeted, no transaction is made, no bill changes, and you can delete it at any time.
 related:
@@ -27,7 +27,7 @@ Both live under **Forecast** in the sidebar, and a switcher in the toolbar flips
 
 ## Reading the forecast
 
-Pick how far ahead to look with **3 months**, **6 months**, **10 months** or **12 months** in the toolbar. The top of the page shows your net worth at that horizon, as in "Net worth in December 2027", with its **Likely range** beside it. Under the figure, one line points out what's worth knowing: the month net worth is lowest, a warning if it heads below zero, or how much a month of spending with no envelope, or in hidden envelopes, the forecast leaves out.
+Pick how far ahead to look with **3 months**, **6 months**, **10 months** or **12 months** in the toolbar. The top of the page shows your net worth at that horizon, as in "Net worth in December 2027", with a range beside it: **Likely range** when there's enough history to measure one, or **Rough range** when there isn't. Under the figure, one line points out what's worth knowing: the month net worth is lowest, a warning if it heads below zero, or how much a month of spending with no envelope, or in hidden envelopes, the forecast leaves out.
 
 The chart under it draws your net worth for up to 12 past months as a solid line, marks today, and carries on for the next 12 months as a projection with a shaded band for the likely range. The past months are the [Net worth report's](../reports/) month-end figures, so the two always agree.
 
@@ -37,7 +37,7 @@ The chart under it draws your net worth for up to 12 past months as a solid line
 
 The band is sized from Veritas checking its own past forecasts against what really happened in your budget. One month ahead, it's drawn so that 8 in 10 past forecasts of what your envelopes take in and spend would have landed inside it, and further out it's widened by estimate, faster than it would be if each month's miss stood alone. That 8 in 10 is only ever measured one month out.
 
-With fewer than 6 past forecasts to check against, the band starts from how far your lowest and highest months sat from your usual month instead. The page says so, and it's a rough guide, not a statistical range.
+With fewer than 6 past forecasts to check against, the band starts from how far your lowest and highest months sat from your usual month instead. The page calls it **Rough range**, and it's a rough guide with no percentage, not a statistical range.
 
 Only your envelopes' typical months feed the band. Bills, paychecks and scheduled transactions count at their expected amounts and add no width, About and Between amounts included, so a yearly cost like insurance or gifts can land outside the band unless a yearly bill already covers it.
 
@@ -57,7 +57,7 @@ Under the chart, the forecast lists what it used, so you can check it:
 Two more lists show up only when they have something in them:
 
 - **Not forecast** names any bill, paycheck or scheduled transaction the forecast couldn't turn into dates and amounts, with the reason.
-- **May be counted twice** names envelopes where transactions you typed in yourself look like a bill's payments that never got linked to it. The bill counts once on its schedule and the typed transactions count again in the envelope's typical month. Mark bills paid from the [Bills page](../bills/#mark-a-bill-paid) so each payment is linked.
+- **May be counted twice** marks an envelope whose typical month, from transactions that aren't linked to a bill or paycheck, is at least half of a bill or income the forecast also counts there, so the two may be the same money. Record payments with **Mark Paid…** or **Mark Received…** on the [Bills page](../bills/#mark-a-bill-paid) instead of typing them, so they're counted once.
 
 <Tip>
 The forecast assumes no market returns and no inflation, holds accounts you value by hand at their current balance, and counts revaluations, adjustments and starting balances as zero. It's a projection of what you've been doing, not a market prediction. Moving money into an off-budget asset, like a car or a house, doesn't lower the projected net worth either, because you still own what you bought.

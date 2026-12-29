@@ -44,7 +44,10 @@ impl From<rusqlite::Error> for ViewError {
 
 impl From<std::io::Error> for ViewError {
 	fn from(error: std::io::Error) -> Self {
-		ViewError(format!("the bridge folder: {error}"))
+		ViewError(format!(
+			"we couldn't update the folder AI apps read this budget from, because {}",
+			veritas_domain::file_reason(&error)
+		))
 	}
 }
 

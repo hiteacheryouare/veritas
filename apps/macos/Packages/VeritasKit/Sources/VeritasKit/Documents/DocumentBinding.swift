@@ -1,6 +1,7 @@
 import Darwin
 import SystemConfiguration
 import Foundation
+import VeritasCore
 
 /// Why Veritas stopped saving to a document. Kept in the binding, so the
 /// window says so again after a relaunch and nothing is ever written over it.
@@ -57,6 +58,16 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	public var backups: [BackupMark]?
 	/// When this Mac last saved the file, for Settings › Backups › Budgets on this Mac.
 	public var lastSavedAt: Date?
+	public var writtenAgain: WrittenAgain?
+
+	/// The file was gone and its bookmark led nowhere, so a save wrote it
+	/// again where it was. It may have been moved to another drive.
+	public struct WrittenAgain: Codable, Hashable, Sendable {
+		/// The save the file that went still holds, wherever it is.
+		public let generation: String
+		/// A window has said so.
+		public var told = false
+	}
 
 	public init(
 		id: String,
@@ -105,9 +116,16 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// The file name without `.veritas`, which is the budget's name.
 	public var name: String { DocumentNames.name(of: documentURL) }
 
-	/// Whether the file whose lineage this is has carried `generation`.
+	/// Whether the file whose lineage this is has carried `generation`. A lineage only reaches so far back,
+	/// so the file that was gone is remembered by itself.
 	public func hasSeen(_ generation: String) -> Bool {
-		lineage.contains(generation) || backups?.contains { $0.generation == generation } == true
+		lineage.contains(generation) || writtenAgain?.generation == generation || backups?.contains { $0.generation == generation } == true
+	}
+
+	/// A file of this budget, one set aside from it, or one sharing its history.
+	public func isVersion(_ other: DocumentHeader) -> Bool {
+		other.budgetId == budgetID || hasSeen(other.generation) || wasSetAside(other.generation)
+			|| other.lineage.contains { lineage.contains($0) || wasSetAside($0) }
 	}
 
 	public func wasSetAside(_ generation: String) -> Bool {
@@ -197,7 +215,7 @@ public struct BindingStore: Sendable {
 		do {
 			try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 		} catch {
-			throw DocumentError.io("Can't create \(root.path(percentEncoded: false)). Check that the disk has space.")
+			throw DocumentError.io(DocumentWords.copyNotMade)
 		}
 	}
 
@@ -226,13 +244,13 @@ public struct BindingStore: Sendable {
 		do {
 			let data = try JSONEncoder().encode(binding)
 			guard FileManager.default.createFile(atPath: partial.path(percentEncoded: false), contents: data) else {
-				throw DocumentError.io("Can't write in \(folder.path(percentEncoded: false)).")
+				throw DocumentError.io(DocumentWords.copyNotUpdated)
 			}
 			let handle = try FileHandle(forWritingTo: partial)
 			_ = fcntl(handle.fileDescriptor, F_FULLFSYNC)
 			try handle.close()
 			guard rename(partial.path(percentEncoded: false), target.path(percentEncoded: false)) == 0 else {
-				throw DocumentError.io("Can't update \(target.path(percentEncoded: false)).")
+				throw DocumentError.io(DocumentWords.copyNotUpdated)
 			}
 			let directory = open(folder.path(percentEncoded: false), O_RDONLY)
 			if directory >= 0 {
@@ -241,7 +259,7 @@ public struct BindingStore: Sendable {
 			}
 		} catch {
 			try? FileManager.default.removeItem(at: partial)
-			throw error as? DocumentError ?? DocumentError.io("Can't update \(target.path(percentEncoded: false)). Check that the disk has space.")
+			throw error as? DocumentError ?? DocumentError.io(DocumentWords.copyNotUpdated)
 		}
 	}
 
@@ -403,6 +421,9 @@ public enum DocumentError: Error, Equatable, Sendable {
 	/// already has. Opening it again with `asCopy` makes it a separate budget.
 	/// `settings` is where the original's settings on this Mac are kept.
 	case copyOf(name: String, settings: URL)
+	/// The same, for the file that was gone when a save wrote it again in
+	/// `folder`: it lacks what was saved since.
+	case earlierFileOf(name: String, folder: String, settings: URL)
 	/// Another Mac's lease says it has the file open. Opening again with
 	/// `.readOnly` or `.anyway` goes ahead.
 	case leasedElsewhere(device: String, since: Date)
@@ -418,6 +439,7 @@ public enum DocumentError: Error, Equatable, Sendable {
 		switch self {
 		case .io(let message), .refused(let message): message
 		case .copyOf(let name, _): DocumentWords.copyPrompt(name)
+		case .earlierFileOf(let name, let folder, _): DocumentWords.earlierFilePrompt(name, folder: folder)
 		case .leasedElsewhere(let device, let since): DocumentWords.leasePrompt(device: device, since: since)
 		case .folderMismatch(let name): DocumentWords.folderMismatch(name)
 		case .folderNeeded(let name): DocumentWords.renameFolderMessage(name)

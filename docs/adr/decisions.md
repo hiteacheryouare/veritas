@@ -328,7 +328,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D65. Editing a bill
 - **Options:** keep Veritas's behavior / match Actual's editor
-- **Decision:** The next date resets only when the bill's date or account changes. Actual's editor resets it on every save (its stored conditions use `acct`/`description` while the server checks `account`), which drops a missed occurrence and undoes a skip; Veritas doesn't copy that. The stored rule is identical either way.
+- **Decision:** The next date resets only when the bill's date or account changes. It also resets when a transfer's closed or deleted other account is replaced. After replacing any closed or deleted account, a past unpaid date turns auto-post off (bills.md BL-6 rule 11). Actual's editor resets it on every save (its stored conditions use `acct`/`description` while the server checks `account`), which drops a missed occurrence and undoes a skip; Veritas doesn't copy that. The stored rule is identical either way.
 - **Date:** 2026-11-12
 
 ### D66. Spent and closed goals
@@ -492,6 +492,29 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - When an account changes so that a credit or debit card can't be on it, the account wins and the card is removed in the same undo step (WAL-1.3b).
   - A gift card at zero is offered to be put away. Its number and PIN are kept, with an unticked choice to erase them.
   - Nothing stored may depend on macOS, because Windows, web and mobile versions are planned.
+
+### D95. How do loans, interest and part payments work?
+
+- **Decision (Ryan, 2026-12-26):** docs/finance/loans.md and docs/finance/interest.md are the specs.
+  - A tool people can reuse beats a first-class feature. Loans and interest get no new screens, and someone who pays rent never sees loans or lines.
+  - Part payments, one date's own amount and bills with several lines are general bill tools, for paychecks too. Money coming into the budget gets the same "what was this for" question as money leaving it.
+  - Interest on savings asks first, with Skip, Edit and Add. An account can have it added automatically. A figure the person enters is theirs.
+  - A loan's balance stays the principal, with an estimate of what is owed today beside it. A loan nobody is paying gets its interest added every month without asking, unless interest isn't building. Added loan interest counts in Net Profit.
+  - No interest is tracked for credit cards.
+  - A home with its mortgage is a Net worth card filtered to both, with no link field and no page for a home.
+  - After an Actual export, a partly paid date shows there as paid, and the export review says so.
+  - Adding interest can be undone from the toast. Accounts shows how many accounts have interest waiting. "Update all values" has no Skip. "Are you paying again?" is asked once.
+  - No captions that explain or reassure, and no notes at the foot of a page, beyond the one already there and the unpaid interest line.
+- **Ryan, 2026-12-27:** a row a bill's own rule links clears only the dates its amount covers, oldest first, instead of every missed date. With one date waiting nothing changes. The rule is loans.md LN-5.10. It replaces this record's earlier line that such a row still cleared them all.
+- **What it changes in bills that already work** (follows from the specs. Ryan had these described to him in plain words on 2026-12-27 and raised no objection. He has not confirmed them):
+  - One Mark Paid pays the dates its amount covers, oldest first. It no longer clears every missed date.
+  - Post Today and Post for a date leave older missed dates waiting.
+  - A short Mark Paid on money going out starts on "still due".
+  - Deleting a payment brings its date back.
+  - A late payment dated inside the next date's window moves that date and goes without the schedule id. The payment record links it instead.
+  - A loan bill that has only ever posted as one transfer waits for its first Mark Paid.
+  - Money from a loan can't be newly filed as income.
+- **Supersedes:** docs/finance/bills.md BL-6 rule 8, decided item 1, and examples 4 and 16 as first written.
 
 ## Process
 

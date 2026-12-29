@@ -35,7 +35,7 @@ struct MoveBudgetSheet: View {
 						default: move()
 						}
 					}
-					.frame(width: 140, height: Size.control)
+					.frame(width: 140)
 				}
 			}
 			if let problem = field.problem ?? sameEnvelope {
@@ -88,6 +88,7 @@ struct EnvelopePicker: View {
 			}
 		}
 		.formPicker()
+		.help(envelopes.first { $0.id == selection }?.name ?? "")
 		.accessibilityIdentifier("moveBudget.\(title.lowercased())")
 	}
 }
@@ -189,7 +190,7 @@ struct HoldPopover: View {
 			AmountTextField(field: field) { exit in
 				if exit == .cancel { close() } else { hold() }
 			}
-			.frame(width: 160, height: Size.control)
+			.frame(width: 160)
 			if let problem = field.problem {
 				ProblemNote(text: problem)
 			}

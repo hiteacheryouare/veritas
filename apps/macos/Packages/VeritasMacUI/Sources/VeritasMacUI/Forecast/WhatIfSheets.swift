@@ -183,7 +183,7 @@ private struct EventFields: View {
 				AmountTextField(field: field, takesFocus: false) { exit in
 					if exit == .cancel { cancel() }
 				}
-				.frame(width: 140, height: 26)
+				.frame(width: 140)
 				if let caption {
 					Text(caption).foregroundStyle(.textSecondary)
 				}
@@ -287,7 +287,7 @@ struct EventSheet: View {
 		TakeoverDialog(editing.event == nil ? "Add event to \(editing.scenario.name)" : "Edit event") {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if editing.event?.inThePast == true {
-					Text("This event is in the past. Move it to today or later, or remove it.")
+					Text("This event is in the past, so the forecast leaves it out until you move it to today or later.")
 						.foregroundStyle(.textSecondary)
 				}
 				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount) { dismiss() }

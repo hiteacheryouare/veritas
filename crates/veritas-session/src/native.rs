@@ -19,10 +19,13 @@ use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
 
 use crate::cancel::CancelToken;
 use crate::from_actual::{FromActual, apply_actual_edits};
-use crate::fsio::io_error;
+use crate::fsio::{budget_error, io_error};
 use crate::session::{Backend, DB_FILE, METADATA_FILE, Session, SessionOptions, build_aside};
 use crate::snapshot::{SNAPSHOTS_DIR, SnapshotReason, take_snapshot};
 use crate::wallet::card_row_edits;
+
+/// The self-check found the export and the budget different.
+pub(crate) const EXPORT_MISMATCH: &str = "We checked the export against the budget and they didn't match, so nothing was written. Budget › Check Budget for Problems… may find the cause.";
 
 impl Backend for WorkingCopy {
 	fn open(db: &Path, access: StoreAccess) -> Result<Self, CoreError> {
@@ -34,10 +37,6 @@ impl Backend for WorkingCopy {
 
 	fn needs_migration(db: &Path) -> Result<bool, CoreError> {
 		WorkingCopy::needs_migration(db)
-	}
-
-	fn holds_packets_and_pins(db: &Path) -> Result<bool, CoreError> {
-		WorkingCopy::holds_packets_and_pins(db)
 	}
 
 	fn read_only_reason(&self) -> Result<Option<ReadOnlyReason>, CoreError> {
@@ -104,9 +103,7 @@ impl Backend for WorkingCopy {
 		match veritas_actual::export_document_to_actual_zip_with(self, to, &additions)? {
 			DocumentExport::Exported(report) => Ok(ExportOutcome::Exported(report)),
 			DocumentExport::Refused(report) => Ok(ExportOutcome::Refused(report)),
-			DocumentExport::Mismatch { entity } => Err(CoreError::Invalid(format!(
-				"The export read back differently from the budget at {entity}, so nothing was written."
-			))),
+			DocumentExport::Mismatch { .. } => Err(CoreError::Invalid(EXPORT_MISMATCH.to_owned())),
 		}
 	}
 
@@ -120,7 +117,7 @@ impl Backend for WorkingCopy {
 		dir: &Path,
 		today: CivilDate,
 	) -> Result<FromActual, CoreError> {
-		std::fs::create_dir(dir).map_err(io_error("create", dir))?;
+		std::fs::create_dir(dir).map_err(budget_error("import"))?;
 		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE), today)? {
 			DocumentImport::Imported(mut imported) => {
 				let (rows, edits) = apply_actual_edits(&imported.data, &imported.marks, today)?;
@@ -244,7 +241,7 @@ fn write_metadata(copy: &WorkingCopy, dir: &Path, name: Option<&str>) -> Result<
 		.origin(OriginFile::Metadata)?
 		.ok_or_else(|| CoreError::Internal("the budget has no Actual metadata.json".to_owned()))?;
 	let path = dir.join(METADATA_FILE);
-	std::fs::write(&path, metadata).map_err(io_error("write", &path))?;
+	std::fs::write(&path, metadata).map_err(io_error("save", &path))?;
 	if let Some(name) = name {
 		veritas_actual::set_budget_name(&path, name)?;
 	}
@@ -308,7 +305,7 @@ impl Session<WorkingCopy> {
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
 		build_aside(dir, "loading", cancel, |inner| {
-			std::fs::create_dir(inner).map_err(io_error("create", inner))?;
+			std::fs::create_dir(inner).map_err(budget_error("open"))?;
 			match veritas_store::load_document(document, &inner.join(DB_FILE))? {
 				Checked::Valid(loaded) => {
 					if options.forced_read_only.is_none() && WorkingCopy::needs_migration(document)?

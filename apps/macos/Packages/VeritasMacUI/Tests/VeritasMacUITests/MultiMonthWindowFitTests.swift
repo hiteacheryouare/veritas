@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// design/layouts.md §5: with Auto chosen, the Budget page shows as many
@@ -150,7 +151,7 @@ enum MonthsWindowProbe {
 		workspace.chooseMonthCount(nil)
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		workspace.go(to: .screen(.budget))
-		let suite = "veritas-cowboy-months-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-cowboy-months-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)

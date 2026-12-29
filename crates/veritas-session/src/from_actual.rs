@@ -3,6 +3,7 @@
 //! facts only, never a transaction, budget amount, `goal` cell or note, and
 //! an untouched file changes nothing.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use veritas_actual::ExportMarks;
@@ -228,6 +229,7 @@ fn bills(
 	rows: &mut Vec<Row>,
 	edits: &mut Vec<ActualEdit>,
 ) -> Result<(), CoreError> {
+	let linked = OnceCell::new();
 	for (id, meta) in &data.schedule_meta {
 		let Some(schedule) = data.schedules.get(id).filter(|row| !row.tombstone) else {
 			continue;
@@ -249,7 +251,12 @@ fn bills(
 			now.paused = false;
 			edits.push(ActualEdit::BillRestarted {
 				bill: now.display_name.clone().or_else(|| shown_name(data, id)),
-				filing: filing(data, &LinkedRows::new(data), id, today)?,
+				filing: filing(
+					data,
+					linked.get_or_init(|| LinkedRows::new(data)),
+					id,
+					today,
+				)?,
 				account: veritas_rules::schedule_parts(data, id)
 					.and_then(|(_, account, _)| data.accounts.get(&account?))
 					.map(|account| account.name.clone()),

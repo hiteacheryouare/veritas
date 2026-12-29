@@ -8,6 +8,7 @@ use veritas_engine::currency_text_at;
 use veritas_reports::{
 	Classification, Decision, NetWorthPoint, Period, classify, net_worth, net_worth_by_month,
 };
+use veritas_rules::owner;
 
 use crate::band::{Band, band};
 use crate::baseline::{Baseline, SEASON_MIN, WINDOW, complete_months};
@@ -124,7 +125,7 @@ fn schedule_categories(
 		let schedule = [Some(&row.id), row.parent.as_ref()]
 			.into_iter()
 			.flatten()
-			.find_map(|id| budget.transactions.get(id)?.schedule.as_ref());
+			.find_map(|id| owner(budget, budget.transactions.get(id)?));
 		if let Some(schedule) = schedule {
 			*counts.entry((schedule, category)).or_default() += 1;
 		}
@@ -249,12 +250,12 @@ impl<'a> Forecaster<'a> {
 		})
 	}
 
-	/// The series that get a baseline: income categories fed by an income
-	/// schedule are known flows instead (FC-1, FC-2).
+	/// The series that get a baseline: income categories fed by an active,
+	/// repeating income schedule are known flows instead (FC-1, FC-2).
 	pub(crate) fn baselined_series(&self, known: &[KnownFlow]) -> Vec<&Series> {
 		let scheduled_income: BTreeSet<CategoryId> = known
 			.iter()
-			.filter(|flow| flow.kind == FlowKind::Income)
+			.filter(|flow| flow.kind == FlowKind::Income && self.is_regular(flow))
 			.filter_map(|flow| self.feeding_category(flow))
 			.collect();
 		self.history
@@ -264,6 +265,17 @@ impl<'a> Forecaster<'a> {
 				series.side == Side::Spending || !scheduled_income.contains(&series.category)
 			})
 			.collect()
+	}
+
+	fn is_regular(&self, flow: &KnownFlow) -> bool {
+		flow.schedule
+			.as_ref()
+			.and_then(|id| self.budget.schedules.get(id))
+			.is_none_or(|schedule| {
+				!schedule.completed
+					&& !schedule.tombstone
+					&& veritas_rules::is_one_time(self.budget, &schedule.id) != Some(true)
+			})
 	}
 
 	pub fn baselines(
@@ -514,7 +526,7 @@ impl<'a> Forecaster<'a> {
 	) -> Result<Comparison, CoreError> {
 		if scenarios.len() > MAX_COMPARED {
 			return Err(CoreError::Invalid(format!(
-				"compare up to {MAX_COMPARED} scenarios at a time"
+				"Compare up to {MAX_COMPARED} what-ifs at a time."
 			)));
 		}
 		Ok(Comparison {
@@ -602,16 +614,17 @@ fn money_map(balances: &BTreeMap<AccountId, i64>) -> BTreeMap<AccountId, Money> 
 		.collect()
 }
 
-/// FC-2: a spending baseline at least half a bill in the same category, or
-/// an income baseline at least half an income flow that feeds no category.
+/// FC-2: a baseline at least half a known flow of its own category, or an
+/// income baseline at least half an income flow that feeds no category.
 fn double_counts(
 	forecaster: &Forecaster,
 	baselines: &[Baseline],
 	known: &[KnownFlow],
 ) -> Vec<CategoryId> {
-	let unfed: Vec<&KnownFlow> = known
+	let income: Vec<(&KnownFlow, Option<CategoryId>)> = known
 		.iter()
-		.filter(|flow| flow.kind == FlowKind::Income && forecaster.feeding_category(flow).is_none())
+		.filter(|flow| flow.kind == FlowKind::Income)
+		.map(|flow| (flow, forecaster.feeding_category(flow)))
 		.collect();
 	baselines
 		.iter()
@@ -626,7 +639,9 @@ fn double_counts(
 						&& flow.category.as_ref() == Some(&baseline.category)
 						&& half(flow)
 				}),
-				Side::Income => unfed.iter().any(|flow| half(flow)),
+				Side::Income => income.iter().any(|(flow, feeds)| {
+					feeds.as_ref().is_none_or(|fed| *fed == baseline.category) && half(flow)
+				}),
 			}
 		})
 		.map(|baseline| baseline.category.clone())

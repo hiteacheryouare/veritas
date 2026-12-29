@@ -138,7 +138,12 @@ impl Command {
 			Command::SetPayeeLearnCategories { learn: true, .. } => UndoName::LearnEnvelope,
 			Command::SetPayeeLearnCategories { learn: false, .. } => UndoName::StopLearningEnvelope,
 
-			Command::CreateBill { bill, .. } => match bill.filed_as {
+			Command::CreateBill { bill, .. }
+			| Command::SaveBillWithEnvelope {
+				bill_id: None,
+				bill,
+				..
+			} => match bill.filed_as {
 				Some(BillFiling::Scheduled) => UndoName::AddScheduledTransaction,
 				Some(BillFiling::Paycheck) => UndoName::AddPaycheck,
 				Some(BillFiling::Bill) | None => UndoName::AddBill,
@@ -150,13 +155,14 @@ impl Command {
 				BillFiling::Scheduled => UndoName::FileAsScheduledTransaction,
 			},
 			Command::SetBillIcon { .. } => UndoName::ChangeIcon,
-			Command::EditBill { .. } => UndoName::EditBill,
+			Command::EditBill { .. } | Command::SaveBillWithEnvelope { .. } => UndoName::EditBill,
 			Command::PauseBill { .. } => UndoName::PauseBill,
 			Command::EndBill { .. } => UndoName::EndBill,
 			Command::DeleteBill { .. } => UndoName::DeleteBill,
 			Command::ResumeBill { .. } => UndoName::ResumeBill,
 			Command::PayBill { .. } => UndoName::MarkPaid,
 			Command::SkipBill { .. } => UndoName::SkipBill,
+			Command::SetBillDateAmount { .. } => UndoName::EditBill,
 			Command::PostBillNow { .. } => UndoName::PostBill,
 
 			Command::CreateRule { .. } => UndoName::AddRule,
@@ -410,6 +416,7 @@ mod tests {
 			notes: None,
 			cleared: false,
 			fund_principal: false,
+			sides: Vec::new(),
 		};
 		assert_eq!(
 			undo_name(Command::RecordLoanPayment { payment }, Vec::new()).unwrap(),

@@ -473,7 +473,7 @@ struct EnvelopeRowView: View {
 	}
 }
 
-/// "Return sets 452.00" while the field holds an expression.
+/// "Comes to 452.00" while the field holds an expression.
 private struct EditPreview: View {
 	let field: AmountFieldModel
 	let format: MoneyFormat
@@ -485,7 +485,7 @@ private struct EditPreview: View {
 					.lineLimit(2)
 			} else if let preview = field.preview {
 				HStack(spacing: Spacing.s1) {
-					Text("Return sets")
+					Text("Comes to")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 					Text(format.amount(preview))

@@ -13,8 +13,8 @@ use veritas_domain::{
 	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
 use veritas_domain::{
-	AssetValuation, Card, CardExpiry, CardId, CardMove, Filing, FormatPrefs, ReportCard,
-	ReportCardId, SettingKey, ValuationCadence, ValuationId,
+	AssetValuation, BillOccurrence, BillPayment, Card, CardExpiry, CardId, CardMove, Filing,
+	FormatPrefs, ReportCard, ReportCardId, SettingKey, ValuationCadence, ValuationId,
 };
 
 use crate::connection::storage;
@@ -332,11 +332,28 @@ fn transaction_meta_columns(row: &TransactionMeta) -> Columns {
 	]
 }
 
+fn bill_occurrence_columns(row: &BillOccurrence) -> Columns {
+	vec![
+		("amount", Value::Integer(row.amount.minor())),
+		("paid_from", Value::Integer(row.paid_from.minor())),
+	]
+}
+
+fn bill_payment_columns(row: &BillPayment) -> Columns {
+	vec![
+		("schedule_id", owned(row.bill.as_str())),
+		("date", date(Some(row.date))),
+		("through", date(row.through)),
+		("undivided", flag(row.undivided)),
+	]
+}
+
 fn loan_payment_part_columns(row: &LoanPaymentPart) -> Columns {
 	vec![
 		("payment", owned(row.payment.as_str())),
 		("line", owned(row.line.as_str())),
 		("part", owned(row.part.stored())),
+		("loan_id", text(row.loan.as_ref().map(AccountId::as_str))),
 		("tombstone", flag(row.tombstone)),
 	]
 }
@@ -1002,7 +1019,9 @@ impl<'conn> Writer<'conn> {
 	}
 
 	/// `setNextDate({reset: true})` (`schedules/app.ts:266-279`): the base pair
-	/// takes the date and a new timestamp, so `v_schedules` reads the base.
+	/// takes the date and a new timestamp, so `v_schedules` reads the base. It
+	/// reads the local one while the two timestamps are equal, so this one is
+	/// always later, even within one millisecond.
 	pub fn put_next_date_reset(
 		&mut self,
 		schedule: &ScheduleId,
@@ -1020,7 +1039,9 @@ impl<'conn> Writer<'conn> {
 			Some((row_id, _)) => self
 				.tx
 				.execute(
-					"UPDATE schedules_next_date SET base_next_date = ?1, base_next_date_ts = ?2 WHERE id = ?3",
+					"UPDATE schedules_next_date SET base_next_date = ?1, base_next_date_ts = \
+					 max(?2, coalesce(local_next_date_ts, 0) + 1, coalesce(base_next_date_ts, 0) + 1) \
+					 WHERE id = ?3",
 					params_from_iter([&next, &Value::Integer(now_ms()), &owned(&row_id)]),
 				)
 				.map(|_| ())
@@ -1059,6 +1080,55 @@ impl<'conn> Writer<'conn> {
 			)
 			.map(|_| ())
 			.map_err(storage)
+	}
+
+	pub fn put_bill_occurrence(
+		&mut self,
+		(bill, day): &(ScheduleId, CivilDate),
+		before: Option<&BillOccurrence>,
+		after: Option<&BillOccurrence>,
+	) -> Result<(), CoreError> {
+		const TABLE: &str = "veritas_bill_occurrence";
+		let key = [
+			("schedule_id", owned(bill.as_str())),
+			("date", date(Some(*day))),
+		];
+		match (before, after) {
+			(None, None) => Ok(()),
+			(Some(_), None) => self
+				.tx
+				.execute(
+					"DELETE FROM veritas_bill_occurrence WHERE schedule_id = ?1 AND date = ?2",
+					[&key[0].1, &key[1].1],
+				)
+				.map(|_| ())
+				.map_err(storage),
+			(None, Some(after)) => {
+				self.insert(TABLE, &key, &bill_occurrence_columns(after), Nulls::Write)
+			}
+			(Some(before), Some(after)) => self.update(
+				TABLE,
+				&key,
+				&bill_occurrence_columns(before),
+				&bill_occurrence_columns(after),
+			),
+		}
+	}
+
+	pub fn put_bill_payment(
+		&mut self,
+		transaction: &TransactionId,
+		before: Option<&BillPayment>,
+		after: Option<&BillPayment>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_bill_payment",
+			"transaction_id",
+			transaction.as_str(),
+			before,
+			after,
+			bill_payment_columns,
+		)
 	}
 
 	pub fn put_loan_payment_part(

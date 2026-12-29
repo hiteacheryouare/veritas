@@ -498,7 +498,7 @@ fn the_forecast_holds_the_house_at_its_last_value() {
 			.unwrap()
 			.forecast_note
 			.as_deref(),
-		Some("Asset values are held at their last update. No change in value is assumed."),
+		Some("The forecast assumes no gain or loss on accounts with a value history."),
 		"VAL-7.2, with nothing overdue"
 	);
 }
@@ -521,7 +521,7 @@ fn an_overdue_house_is_counted_at_year_end_and_in_the_forecast_note() {
 	assert_eq!(
 		notes.forecast_note.as_deref(),
 		Some(
-			"Asset values are held at their last update. No change in value is assumed. 1 is past its update date."
+			"The forecast assumes no gain or loss on accounts with a value history. 1 is past its update date."
 		)
 	);
 	let on_due_day = session.asset_value_notes("2099-06-30".to_owned()).unwrap();
@@ -556,7 +556,8 @@ fn a_loan_label_and_a_negative_first_value_are_refused_and_write_nothing() {
 		};
 		if label.ends_with("loan") || label == "mortgage" {
 			assert_eq!(
-				message, "This account has a value history. Remove it first.",
+				message,
+				"This account has a value history, so it can't be a loan until you delete its values.",
 				"{label}"
 			);
 		}

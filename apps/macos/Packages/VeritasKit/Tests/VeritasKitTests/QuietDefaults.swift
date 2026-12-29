@@ -130,9 +130,11 @@ extension BudgetSession {
 	func setLoanTerms(_ accountID: String, _ terms: LoanTerms) async throws {}
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String { "" }
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults { LoanPaymentDefaults.filled() }
-	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview {
-		throw FfiError.Cancelled
-	}
+	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview { throw FfiError.Cancelled }
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion? { nil }
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? { nil }
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview { throw FfiError.Cancelled }
+	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? { nil }
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {}
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 { 0 }
 }

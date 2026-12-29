@@ -164,7 +164,7 @@ struct AccountRegisterScreen: View {
 				if !isEmpty, register.hasGraph, let plotHeight = room.plotHeight {
 					BalanceGraphCard(
 						register: register, height: plotHeight, isLiability: workspace.overview?.isLiability(accountID) ?? false,
-						marked: values.markedDates, mutedAfter: values.status?.overdue == true ? values.status?.latestDate : nil
+						isLoan: workspace.overview?.isLoan(accountID) ?? false, marked: values.markedDates, mutedAfter: values.status?.overdue == true ? values.status?.latestDate : nil
 					)
 				}
 				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
@@ -219,6 +219,7 @@ struct AccountRegisterScreen: View {
 		}
 		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.takeover(item: $register.linking, onDismiss: { Task { await register.refreshMakeTransfer() } }) { LinkMoneySheet(model: $0) }
 		.cardForms($cardForm, in: wallet)
 		.takeover(item: $valueEditor, size: .medium) { editor in
 			UpdateValueSheet(model: editor, delete: editor.editing.map { value in { valueEditor = nil; askToDelete(value) } })
@@ -441,6 +442,9 @@ struct BalanceGraph: View {
 	/// below zero it is drawn in neutral ink, not the overspent red. So is a
 	/// combined register, which nets assets and liabilities (ST-12.8).
 	var isLiability = false
+	/// ST-9.10: more owed is drawn higher, so the line falls as the debt is paid.
+	/// Only the drawing turns over: every balance it reads out keeps its sign.
+	var isLoan = false
 	/// VAL-6.2: the days a value was stated get a marker.
 	var marked: Set<String> = []
 	/// VAL-6.2: an overdue account's flat stretch after this day is drawn muted.
@@ -462,34 +466,35 @@ struct BalanceGraph: View {
 	}
 
 	@ViewBuilder private var graph: some View {
-		if let history, let plot = Plot(history), let first = history.points.first, let last = history.points.last {
+		if let history, let plot = Plot(history, reversed: isLoan), let first = history.points.first, let last = history.points.last {
 			ZStack {
 				let (start, end) = Self.ends(from: first.date, to: last.date)
-				let values = history.points.map { Double($0.balance) / 100 }
+				let values = plot.days.map(\.y)
 				let domain = Self.domain(values)
+				let tones = Self.tones(isLiability: isLiability, isLoan: isLoan)
 				let baseline = ZeroSplit.baseline(in: domain)
-				let area = Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: Self.aboveArea().color, below: Self.belowArea(isLiability: isLiability).color)
-				let line = Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color)
+				let area = Self.split(Self.areaStop(values, baseline: baseline, isLoan: isLoan), above: tones.above.area.color, below: tones.below.area.color)
+				let line = Self.split(Self.lineStop(values, isLoan: isLoan), above: tones.above.line.color, below: tones.below.line.color)
 				Chart {
 					ForEach(plot.line, id: \.x) { point in
-						AreaMark(x: .value("Day", point.x), yStart: .value("Floor", baseline), yEnd: .value("Balance", point.balance))
+						AreaMark(x: .value("Day", point.x), yStart: .value("Floor", baseline), yEnd: .value("Balance", point.y))
 							.interpolationMethod(.monotone)
 							.foregroundStyle(area)
-						LineMark(x: .value("Day", point.x), y: .value("Balance", point.balance))
+						LineMark(x: .value("Day", point.x), y: .value("Balance", point.y))
 							.interpolationMethod(.monotone)
 							.foregroundStyle(line)
 							.lineStyle(StrokeStyle(lineWidth: 1.5))
 					}
 					if let mutedAfter {
 						ForEach(plot.line(from: mutedAfter), id: \.x) { point in
-							LineMark(x: .value("Day", point.x), y: .value("Balance", point.balance), series: .value("Series", "muted"))
+							LineMark(x: .value("Day", point.x), y: .value("Balance", point.y), series: .value("Series", "muted"))
 								.interpolationMethod(.monotone)
 								.foregroundStyle(Color.textTertiary)
 								.lineStyle(StrokeStyle(lineWidth: 1.5))
 						}
 					}
 					ForEach(plot.days.filter { marked.contains($0.point.date) }, id: \.point.date) { day in
-						PointMark(x: .value("Day", day.x), y: .value("Balance", day.balance))
+						PointMark(x: .value("Day", day.x), y: .value("Balance", day.y))
 							.symbolSize(24)
 							.foregroundStyle(Color.textPrimary)
 					}
@@ -505,7 +510,7 @@ struct BalanceGraph: View {
 							case .active(let location):
 								let day = proxy.value(atX: location.x, as: Date.self).map(plot.day(holding:))
 								let spot = day.flatMap { day -> Hover.Spot? in
-									guard let x = proxy.position(forX: day.x), let y = proxy.position(forY: day.balance) else { return nil }
+									guard let x = proxy.position(forX: day.x), let y = proxy.position(forY: day.y) else { return nil }
 									return Hover.Spot(point: day.point, position: CGPoint(x: x, y: y))
 								}
 								if hover.spot != spot { hover.spot = spot }
@@ -514,16 +519,16 @@ struct BalanceGraph: View {
 							}
 						}
 				}
-				.accessibilityChartDescriptor(BalanceChartDescriptor(points: history.points, format: format))
+				.accessibilityChartDescriptor(BalanceChartDescriptor(days: plot.days, reversed: isLoan, format: format))
 				// Over the chart rather than as a mark's annotation, which accessibility never reads.
 				.overlay { HoverLayer(hover: hover, format: format, isLiability: isLiability) }
-				.padding(.trailing, first.date.prefix(4) == last.date.prefix(4) ? 140 : 176)
+				.padding(.trailing, start == RegisterRow.full(first.date) ? 176 : 140)
 				VStack(alignment: .trailing, spacing: Spacing.s0) {
-					if let change = history.change {
-						Text(Self.change(change))
+					if let change = Self.shownChange(history, isLoan: isLoan) {
+						Text(change.figure)
 							.font(.figures(.heading, weight: .semibold))
 							.accessibilityIdentifier("register.change")
-						Text("since \(start)")
+						Text(change.direction.map { "\($0) since \(start)" } ?? "since \(start)")
 							.font(.text(.caption))
 							.foregroundStyle(.textSecondary)
 					}
@@ -537,7 +542,7 @@ struct BalanceGraph: View {
 			}
 			.accessibilityElement(children: .contain)
 			.accessibilityIdentifier("register.graph")
-			.accessibilityLabel(Self.spokenRange(history, format: format))
+			.accessibilityLabel(Self.spokenRange(history, format: format, isLoan: isLoan))
 		} else {
 			Color.clear
 		}
@@ -549,10 +554,11 @@ struct BalanceGraph: View {
 		return (show(first), show(last))
 	}
 
-	static func spokenRange(_ history: BalanceHistory, format: MoneyFormat) -> String {
+	static func spokenRange(_ history: BalanceHistory, format: MoneyFormat, isLoan: Bool = false) -> String {
 		guard let first = history.points.first, let last = history.points.last else { return "" }
 		let (start, end) = ends(from: first.date, to: last.date)
-		return "Balance from \(start), \(format.amount(first.balance)), to \(end), \(format.amount(last.balance))\(history.change.map { ", " + change($0) } ?? "")"
+		let change = shownChange(history, isLoan: isLoan).map { change in ", " + change.figure + (change.direction.map { " " + $0 } ?? "") }
+		return "Balance from \(start), \(format.amount(first.balance)), to \(end), \(format.amount(last.balance))\(change ?? "")"
 	}
 
 	/// The hovered day's rule, point and balance.
@@ -627,12 +633,12 @@ struct BalanceGraph: View {
 		struct Day {
 			let point: BalancePoint
 			let x: Date
-			var balance: Double { Double(point.balance) / 100 }
+			let y: Double
 		}
 
 		struct LinePoint {
 			let x: Date
-			let balance: Double
+			let y: Double
 		}
 
 		/// A change eases in over this share of the graph, and never less than a day.
@@ -649,9 +655,9 @@ struct BalanceGraph: View {
 			return calendar
 		}()
 
-		init?(_ history: BalanceHistory) {
+		init?(_ history: BalanceHistory, reversed: Bool = false) {
 			let days = history.points.compactMap { point in
-				CivilDate.date(point.date, calendar: Self.calendar).map { Day(point: point, x: $0) }
+				CivilDate.date(point.date, calendar: Self.calendar).map { Day(point: point, x: $0, y: Double(reversed ? -point.balance : point.balance) / 100) }
 			}
 			guard days.count == history.points.count, let first = days.first?.x, let last = days.last?.x, first < last else { return nil }
 			self.days = days
@@ -659,9 +665,9 @@ struct BalanceGraph: View {
 			let ease = max(last.timeIntervalSince(first) * Self.easing, 86_400)
 			line = days.indices.flatMap { index -> [LinePoint] in
 				let day = days[index]
-				let point = LinePoint(x: day.x, balance: day.balance)
+				let point = LinePoint(x: day.x, y: day.y)
 				guard index + 1 < days.count, days[index + 1].x.timeIntervalSince(day.x) > ease else { return [point] }
-				return [point, LinePoint(x: days[index + 1].x.addingTimeInterval(-ease), balance: day.balance)]
+				return [point, LinePoint(x: days[index + 1].x.addingTimeInterval(-ease), y: day.y)]
 			}
 		}
 
@@ -697,6 +703,27 @@ struct BalanceGraph: View {
 		var color: Color { Color(token).opacity(opacity) }
 	}
 
+	struct Tone: Equatable {
+		let line: Ink
+		let area: Ink
+	}
+
+	/// The colors either side of the drawn zero. A loan's drawing is upside down, so what it owes is above.
+	static func tones(isLiability: Bool, isLoan: Bool) -> (above: Tone, below: Tone) {
+		let held = Tone(line: aboveLine(), area: aboveArea())
+		let owed = Tone(line: belowLine(isLiability: isLiability), area: belowArea(isLiability: isLiability))
+		return isLoan ? (above: owed, below: held) : (above: held, below: owed)
+	}
+
+	/// A balance of exactly zero takes the color of one below it, either way up.
+	static func areaStop(_ values: [Double], baseline: Double, isLoan: Bool) -> Double {
+		isLoan ? 1 - ZeroSplit.areaStop(values.map(-), baseline: -baseline) : ZeroSplit.areaStop(values, baseline: baseline)
+	}
+
+	static func lineStop(_ values: [Double], isLoan: Bool) -> Double {
+		isLoan ? 1 - ZeroSplit.lineStop(values.map(-)) : ZeroSplit.lineStop(values)
+	}
+
 	static func aboveLine() -> Ink { Ink(token: ColorToken.moneyAvailableFill.chartMark, opacity: 1) }
 	static func aboveArea() -> Ink { Ink(token: .moneyAvailableFill, opacity: 0.22) }
 	static func belowLine(isLiability: Bool) -> Ink {
@@ -719,29 +746,49 @@ struct BalanceGraph: View {
 		)
 	}
 
+	struct ShownChange: Equatable {
+		let figure: String
+		var direction: String?
+	}
+
+	/// ST-9.7's figure, or for a loan ST-9.10's: the size of the change, and which way the debt went.
+	static func shownChange(_ history: BalanceHistory, isLoan: Bool) -> ShownChange? {
+		guard let fraction = history.change else { return nil }
+		guard isLoan else { return ShownChange(figure: change(fraction)) }
+		guard let first = history.points.first, let last = history.points.last, first.balance < 0, last.balance <= 0 else { return nil }
+		// Rounding never says a debt is paid off while some of it is still owed.
+		let figure = size(last.balance < 0 ? min(fraction, 0.999) : fraction)
+		guard figure != size(0) else { return ShownChange(figure: figure) }
+		return ShownChange(figure: figure, direction: fraction > 0 ? "less owed" : "more owed")
+	}
+
 	/// "+101.4%": the core's fraction, with its sign. One that rounds to nothing has none.
 	static func change(_ fraction: Double) -> String {
-		let percent = abs(fraction).formatted(.percent.precision(.fractionLength(1)))
-		guard percent != 0.0.formatted(.percent.precision(.fractionLength(1))) else { return percent }
+		guard size(fraction) != size(0) else { return size(0) }
 		return fraction.formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always()))
+	}
+
+	private static func size(_ fraction: Double) -> String {
+		abs(fraction).formatted(.percent.precision(.fractionLength(1)))
 	}
 }
 
 /// The balance line as an audio graph: each day and its end-of-day balance.
 private struct BalanceChartDescriptor: AXChartDescriptorRepresentable {
-	let points: [BalancePoint]
+	let days: [BalanceGraph.Plot.Day]
+	let reversed: Bool
 	let format: MoneyFormat
 
 	func makeChartDescriptor() -> AXChartDescriptor {
-		let values = points.map { Double($0.balance) / 100 }
+		let values = days.map(\.y)
 		let low = values.min() ?? 0
-		let x = AXCategoricalDataAxisDescriptor(title: "Day", categoryOrder: points.map(\.date))
+		let x = AXCategoricalDataAxisDescriptor(title: "Day", categoryOrder: days.map(\.point.date))
 		let y = AXNumericDataAxisDescriptor(title: "Balance", range: low...max(values.max() ?? 0, low + 1), gridlinePositions: []) { value in
-			format.amount(Int64((value * 100).rounded()))
+			format.amount(Int64(((reversed ? -value : value) * 100).rounded()))
 		}
 		let series = AXDataSeriesDescriptor(
 			name: "Balance", isContinuous: true,
-			dataPoints: points.map { AXDataPoint(x: $0.date, y: Double($0.balance) / 100, label: BalanceGraph.spoken($0, format: format)) }
+			dataPoints: days.map { AXDataPoint(x: $0.point.date, y: $0.y, label: BalanceGraph.spoken($0.point, format: format)) }
 		)
 		return AXChartDescriptor(title: "Balance by day", summary: nil, xAxis: x, yAxis: y, additionalAxes: [], series: [series])
 	}
@@ -899,12 +946,13 @@ struct BalanceGraphCard: View {
 	let register: RegisterModel
 	let height: CGFloat
 	let isLiability: Bool
+	var isLoan = false
 	var marked: Set<String> = []
 	var mutedAfter: String?
 
 	var body: some View {
 		Card("Balance over time") {
-			BalanceGraph(history: register.history, format: register.format, isLiability: isLiability, marked: marked, mutedAfter: mutedAfter)
+			BalanceGraph(history: register.history, format: register.format, isLiability: isLiability, isLoan: isLoan, marked: marked, mutedAfter: mutedAfter)
 				.frame(height: height)
 		}
 		.padding(.top, Spacing.s4 - Spacing.s3)

@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// A person drags a three-month Budget window down to the minimum on a budget
@@ -109,7 +110,7 @@ private final class NarrowingProbe {
 
 	private let window: FixedSizeWindow
 	private let workspace: WorkspaceModel
-	private let suite = "veritas-cowboy-narrowing-\(UUID().uuidString)"
+	private let suite = TestDefaults.suite("veritas-cowboy-narrowing")
 	private let height: CGFloat
 	private(set) var path: [String] = []
 

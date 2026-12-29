@@ -8,7 +8,7 @@ import VeritasKit
 /// The balance sheet of fixtures/synthetic/all-features through the real core,
 /// for the website guide, so every figure agrees with the budget's own accounts.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct StatementsSyntheticScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

@@ -155,11 +155,30 @@ final class BillsJourneyTests: XCTestCase {
 			app.buttons["bill.\(id).markPaid"].click()
 			let confirm = app.buttons["bill.\(id).pay.confirm"]
 			XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+			XCTAssertTrue(waitUntil { confirm.isEnabled }, "\(id): what it pays has been worked out")
 			confirm.click()
 			XCTAssertTrue(confirm.waitForDisappearance())
 		}
 		XCTAssertTrue(lane.waitForDisappearance(), "an empty lane isn't shown")
 		attachScreenshot(of: app, named: "bills-caught-up")
+	}
+
+	@MainActor
+	func testPayingPartOfABillLeavesTheRestDueAndSkipTheRestLetsItGo() {
+		let app = openBills()
+		app.buttons["bill.electric.markPaid"].click()
+		let confirm = app.buttons["bill.electric.pay.confirm"]
+		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+		app.typeKey("a", modifierFlags: .command)
+		app.typeText("60")
+		XCTAssertTrue(element(app, "bill.electric.pay.rest").waitForExistence(timeout: 5), "a short amount asks about the rest")
+		confirm.click()
+		XCTAssertTrue(confirm.waitForDisappearance())
+		let electric = element(app, "bill.electric")
+		XCTAssertTrue(waitUntil { electric.label.contains("30.00") }, "what's left is what's due: \(electric.label)")
+		app.menuButtons["bill.electric.more"].click()
+		app.menuItems["Skip the Rest"].click()
+		XCTAssertTrue(waitUntil { electric.label.contains("Dec 15") }, electric.label)
 	}
 
 	@MainActor
@@ -310,7 +329,7 @@ final class BillsJourneyTests: XCTestCase {
 	private func openAutomations() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		app.typeKey("4", modifierFlags: .command)
+		app.sidebar("automations").click()
 		XCTAssertTrue(app.screen("automations").waitForExistence(timeout: 5))
 		XCTAssertTrue(element(app, "scheduled.tires").waitForExistence(timeout: 5))
 		return app
@@ -320,7 +339,7 @@ final class BillsJourneyTests: XCTestCase {
 	private func openBills() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		app.typeKey("3", modifierFlags: .command)
+		app.sidebar("bills").click()
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		XCTAssertTrue(element(app, "bill.car").waitForExistence(timeout: 5))
 		return app

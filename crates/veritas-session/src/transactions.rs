@@ -13,9 +13,11 @@ use veritas_domain::{
 };
 use veritas_engine::MAX_SAFE_MINOR;
 use veritas_rules::{
-	BudgetPayees, RuleBook, RuleTransaction, SplitLine, Transfers, counterpart, manual_entry,
-	transfers,
+	BudgetPayees, PaidLine, RuleBook, RuleTransaction, SplitLine, Transfers, counterpart,
+	manual_entry, transfers,
 };
+
+use crate::transfers::borrowed_not_income;
 
 /// A transaction as the register edits it. A split has `splits`; their
 /// amounts must add up to `amount` (edge case 6).
@@ -83,7 +85,7 @@ pub fn transfer_account(data: &BudgetData, payee: Option<&PayeeId>) -> Option<Ac
 		.map(|account| account.id.clone())
 }
 
-fn off_budget(data: &BudgetData, account: &AccountId) -> bool {
+pub(crate) fn off_budget(data: &BudgetData, account: &AccountId) -> bool {
 	data.accounts.get(account).is_some_and(|a| a.off_budget)
 }
 
@@ -203,11 +205,63 @@ pub fn add(
 	book: &RuleBook,
 	now_ms: f64,
 ) -> Result<Planned, CoreError> {
-	add_with(data, draft, None, book, now_ms)
+	let mut planned = add_with(data, draft, None, book, now_ms)?;
+	file_budget_side(data, draft, &planned.id, &mut planned.rows);
+	borrowed_not_income(data, &mut planned.rows, |category| chose(draft, category))?;
+	Ok(planned)
+}
+
+/// Whether the person picked this envelope for the row or one of its lines.
+fn chose(draft: &Draft, category: &CategoryId) -> bool {
+	let lines = draft.splits.iter().map(|line| &line.category);
+	std::iter::once(&draft.category)
+		.chain(lines)
+		.any(|chosen| chosen.as_ref() == Some(category))
+}
+
+/// A move entered from the account outside the budget: the envelope chosen
+/// for it goes on the budget's row, the only one that takes one (CLS-1).
+fn file_budget_side(data: &BudgetData, draft: &Draft, id: &TransactionId, rows: &mut [Row]) {
+	if !off_budget(data, &draft.account) {
+		return;
+	}
+	let chosen: Vec<(TransactionId, CategoryId)> = if draft.splits.is_empty() {
+		draft
+			.category
+			.iter()
+			.map(|category| (id.clone(), category.clone()))
+			.collect()
+	} else {
+		let lines = rows.iter().filter_map(|row| match row {
+			Row::Transaction(row) if !row.tombstone => match &row.split {
+				SplitRole::Child { parent } if parent == id => Some(row.id.clone()),
+				_ => None,
+			},
+			_ => None,
+		});
+		lines
+			.zip(&draft.splits)
+			.filter_map(|(row, line)| Some((row, line.category.clone()?)))
+			.collect()
+	};
+	for row in rows {
+		let Row::Transaction(row) = row else { continue };
+		let choice = chosen
+			.iter()
+			.find(|(source, _)| row.transfer.as_ref() == Some(source));
+		if let Some((_, category)) = choice
+			&& !row.tombstone
+			&& !off_budget(data, &row.account)
+		{
+			row.category = Some(category.clone());
+		}
+	}
 }
 
 /// A row from a bank file (D86). It runs the rules as a typed row does, with
-/// the file's payee text kept as `imported_payee`, which rules can match.
+/// the file's payee text kept as `imported_payee`, which rules can match. An
+/// income envelope the file or a rule gives money from a loan is dropped, so one
+/// row never stops the file.
 pub fn add_imported(
 	data: &BudgetData,
 	draft: &Draft,
@@ -215,7 +269,9 @@ pub fn add_imported(
 	book: &RuleBook,
 	now_ms: f64,
 ) -> Result<Planned, CoreError> {
-	add_with(data, draft, imported_payee, book, now_ms)
+	let mut planned = add_with(data, draft, imported_payee, book, now_ms)?;
+	borrowed_not_income(data, &mut planned.rows, |_| false)?;
+	Ok(planned)
 }
 
 fn add_with(
@@ -233,13 +289,7 @@ fn add_with(
 	let entry = manual_entry(&entered, &outcome, &[]);
 	let mut rows = Vec::new();
 	if entry.note.is_none() {
-		for (id, name) in &payees.created {
-			rows.push(Row::Payee(new_payee(id, name)));
-			rows.push(Row::PayeeMapping(PayeeMapping {
-				from: id.clone(),
-				to: id.clone(),
-			}));
-		}
+		rows.extend(made_payees(&payees));
 	}
 	let with_payees;
 	let base = if rows.is_empty() {
@@ -290,6 +340,68 @@ pub fn post(
 	write_new(data, None, added, Some(book), now_ms)
 }
 
+/// A row about to be added, written again as the lines of the bill it pays. It
+/// keeps its id and everything the bank said about it.
+pub(crate) fn with_paid_lines(
+	data: &BudgetData,
+	row: &Transaction,
+	lines: &[PaidLine],
+	book: &RuleBook,
+) -> Result<Planned, CoreError> {
+	let whole = match lines {
+		[line] if line.part.is_none() => Some(line),
+		_ => None,
+	};
+	let added = RuleTransaction {
+		account: row.account.clone(),
+		date: row.date,
+		amount: row.amount,
+		payee: whole
+			.and_then(|line| line.payee.clone())
+			.or_else(|| row.payee.clone()),
+		category: whole.and_then(|line| line.category.clone()),
+		notes: row.notes.clone(),
+		imported_payee: row.imported_payee.clone(),
+		cleared: Some(row.cleared),
+		reconciled: Some(row.reconciled),
+		schedule: row.schedule.clone(),
+		deleted: false,
+		splits: lines
+			.iter()
+			.filter(|_| whole.is_none())
+			.map(|line| SplitLine {
+				amount: line.amount,
+				payee: line.payee.clone(),
+				category: line.category.clone(),
+				notes: line.notes.clone(),
+				schedule: None,
+			})
+			.collect(),
+		is_child: false,
+	};
+	write_new(
+		data,
+		Some(row.id.clone()),
+		&added,
+		Some(book),
+		row.sort_order,
+	)
+}
+
+pub(crate) fn made_payees(payees: &BudgetPayees) -> Vec<Row> {
+	let made = payees.created.iter();
+	made.flat_map(|(id, name)| {
+		[
+			Row::Payee(new_payee(id, name)),
+			Row::PayeeMapping(PayeeMapping {
+				from: id.clone(),
+				to: id.clone(),
+			}),
+		]
+	})
+	.collect()
+}
+
 pub(crate) fn new_payee(id: &PayeeId, name: &str) -> Payee {
 	Payee {
 		id: id.clone(),
@@ -324,9 +436,9 @@ fn write_new(
 	let Transfers { transaction, legs } = transfers(added, data);
 	let id = match id {
 		Some(id) if data.transactions.contains_key(&id) => {
-			return Err(CoreError::Invalid(format!(
-				"A transaction with id {id} already exists."
-			)));
+			return Err(CoreError::Invalid(
+				"That transaction is already in this budget.".to_owned(),
+			));
 		}
 		Some(id) => id,
 		None => new_transaction_id(),
@@ -607,10 +719,12 @@ pub fn file(
 			id: category.to_string(),
 		});
 	}
-	Ok(vec![Row::Transaction(Transaction {
+	let mut rows = vec![Row::Transaction(Transaction {
 		category: Some(category.clone()),
 		..row.clone()
-	})])
+	})];
+	borrowed_not_income(data, &mut rows, |_| true)?;
+	Ok(rows)
 }
 
 /// R-XFER-3 when the other side is a split line: the parent and the other
@@ -674,7 +788,7 @@ pub fn edit(
 	// (TransactionsTable.tsx:1212-1227), so a reconciled row is never unchecked.
 	if existing.reconciled && existing.cleared && !draft.cleared && !moved {
 		return Err(CoreError::Invalid(
-			"That transaction is reconciled. Unlock it before unchecking it.".to_owned(),
+			"That transaction is reconciled, so unlock it before you mark it uncleared.".to_owned(),
 		));
 	}
 	let split = !draft.splits.is_empty();
@@ -769,6 +883,8 @@ pub fn edit(
 	rows.push(Row::Transaction(top));
 	rows.extend(lines.into_iter().map(Row::Transaction));
 	rows.extend(hooks);
+	file_budget_side(data, draft, id, &mut rows);
+	borrowed_not_income(data, &mut rows, |category| chose(draft, category))?;
 	Ok(rows)
 }
 

@@ -75,7 +75,8 @@ CREATE TABLE IF NOT EXISTS veritas_loan_payment_part (
 	payment TEXT NOT NULL,
 	line TEXT NOT NULL,
 	part TEXT NOT NULL,
-	tombstone INTEGER NOT NULL DEFAULT 0 CHECK (tombstone IN (0, 1))
+	tombstone INTEGER NOT NULL DEFAULT 0 CHECK (tombstone IN (0, 1)),
+	loan_id TEXT
 );
 
 -- R-BILL-3: Pause and End are both Actual's Complete (completed = 1). paused only
@@ -247,6 +248,26 @@ CREATE TABLE IF NOT EXISTS veritas_export_note (
 	line TEXT,
 	before TEXT CHECK (before IN ('missing', 'null', 'text')),
 	declined INTEGER NOT NULL DEFAULT 0 CHECK (declined IN (0, 1))
+);
+
+-- docs/finance/loans.md LN-5: one date of a bill with figures of its own, signed as
+-- the bill's amount is. paid_from is the least that pays the date in full.
+CREATE TABLE IF NOT EXISTS veritas_bill_occurrence (
+	schedule_id TEXT NOT NULL,
+	date INTEGER NOT NULL,
+	amount INTEGER NOT NULL CHECK (amount <> 0),
+	paid_from INTEGER NOT NULL,
+	PRIMARY KEY (schedule_id, date)
+);
+
+-- LN-5: which date of which bill a transaction pays. The amount is the transaction's.
+-- undivided is 1 for a loan's payment left whole though it may hold interest or escrow.
+CREATE TABLE IF NOT EXISTS veritas_bill_payment (
+	transaction_id TEXT PRIMARY KEY,
+	schedule_id TEXT NOT NULL,
+	date INTEGER NOT NULL,
+	through INTEGER,
+	undivided INTEGER NOT NULL DEFAULT 0
 );
 
 -- docs/finance/wallet.md WAL-5.1: the Wallet's cards. A card's number and PIN

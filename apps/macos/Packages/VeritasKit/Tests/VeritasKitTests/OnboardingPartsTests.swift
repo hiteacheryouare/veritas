@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 
 @MainActor
 struct EnvelopePicksTests {
@@ -52,7 +53,7 @@ struct EnvelopePicksTests {
 
 struct FirstTimeHintsTests {
 	@Test func resettingBringsBackTheTourButNotOnboarding() {
-		let suite = "veritas-hints-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-hints-tests")
 		let defaults = UserDefaults(suiteName: suite)!
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let hints = FirstTimeHints(defaults: defaults)
@@ -73,10 +74,17 @@ struct LearnArticleTests {
 	}
 }
 
+struct ProblemReportTests {
+	@Test func aReportOpensTheProjectsIssuesPage() {
+		#expect(ProblemReport.title == "Report a Problem…")
+		#expect(ProblemReport.page?.absoluteString == "https://github.com/hiteacheryouare/veritas/issues")
+	}
+}
+
 struct OnboardingCopyTests {
 	private static let lines: [String] = [
 		OnboardingWords.Hello.title, OnboardingWords.Hello.line, OnboardingWords.Hello.start,
-		OnboardingWords.Source.title, OnboardingWords.Source.line, OnboardingWords.Source.title(.fresh), OnboardingWords.Experience.importLine,
+		OnboardingWords.Source.title, OnboardingWords.Source.title(.fresh), OnboardingWords.Experience.importLine,
 		OnboardingWords.Import.title, OnboardingWords.Import.foundTitle,
 		OnboardingWords.Experience.title, OnboardingWords.Experience.line,
 		OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.Income.line,

@@ -236,9 +236,11 @@ extension XCUIElement {
 }
 
 extension XCTestCase {
-	@MainActor
 	/// An open menu sits outside the window, so `wholeScreen` captures it too.
+	/// With a second display there's no picture: XCTest can't take one of a window there, and the main screen may show something private.
+	@MainActor
 	func attachScreenshot(of app: XCUIApplication, named name: String, wholeScreen: Bool = false) {
+		guard XCUIScreen.screens.count == 1 else { return }
 		let screenshot = wholeScreen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
 		let attachment = XCTAttachment(screenshot: screenshot)
 		attachment.name = name

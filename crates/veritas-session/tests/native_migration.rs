@@ -263,6 +263,8 @@ fn rewind(db: &Path, version: i64) {
 		DROP TABLE cards;
 		DROP TABLE asset_valuations;
 		DROP TABLE report_cards; DROP TABLE statement_packets; DROP TABLE budget_pins;
+		DROP TABLE bill_occurrences; DROP TABLE bill_payments;
+		ALTER TABLE loan_payment_parts DROP COLUMN loan_id;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
@@ -350,7 +352,7 @@ fn a_version_1_household_moves_to_the_latest_version_with_nothing_lost() {
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
 	assert_eq!(session.read_only(), None);
-	assert_eq!(schema_version(&db), 11);
+	assert_eq!(schema_version(&db), 12);
 	let after = session.data().unwrap().clone();
 	assert_eq!(after.goals, before.goals, "goals");
 	assert_eq!(after.tags, before.tags, "tags, deleted ones included");
@@ -416,7 +418,7 @@ fn a_version_2_budget_keeps_its_inbox_through_the_phase_c_migrations() {
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
 	assert_eq!(session.read_only(), None);
-	assert_eq!(schema_version(&db), 11);
+	assert_eq!(schema_version(&db), 12);
 	let after = session.data().unwrap().clone();
 	assert_eq!(after.ai_proposals.len(), 1);
 	assert_eq!(
@@ -481,13 +483,47 @@ fn a_snapshot_from_before_packets_and_pins_leaves_the_budgets_own() {
 		.into_iter()
 		.find(|snapshot| snapshot.reason == SnapshotReason::Restore)
 		.unwrap();
-	assert!(WorkingCopy::holds_packets_and_pins(&newer.path).unwrap());
 	session.restore(&id(&newer.path)).unwrap();
 	assert_eq!(
 		kept(&session),
 		first,
 		"a snapshot that holds them brings back its own"
 	);
+}
+
+#[test]
+fn a_snapshot_from_just_before_packets_or_pins_moved_in_leaves_them() {
+	let root = TempDir::new("restore-moved");
+	let dir = root.path().join("budget");
+	older_household(&dir, 2);
+	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	let id = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
+	let before =
+		|session: &mut NativeSession| id(&session.snapshot(SnapshotReason::Import).unwrap().path);
+	let nothing = before(&mut session);
+	session
+		.perform(&|data: &BudgetData| Ok(set_pins(data, &["goal:g".to_owned()])))
+		.unwrap();
+	let only_pins = before(&mut session);
+	session
+		.perform(&|data: &BudgetData| {
+			let mut rows = set_statement_packet(data, 2031, Some("First words"));
+			rows.extend(set_pins(data, &["goal:h".to_owned()]));
+			Ok(rows)
+		})
+		.unwrap();
+
+	session.restore(&nothing).unwrap();
+	let data = session.data().unwrap();
+	assert_eq!(data.statement_packets[&2031], "First words");
+	assert_eq!(pins(data), ["goal:h"]);
+
+	session.restore(&only_pins).unwrap();
+	session.reload().unwrap();
+	let data = session.data().unwrap();
+	assert_eq!(data.statement_packets[&2031], "First words");
+	assert_eq!(pins(data), ["goal:g"], "the snapshot's own pins");
 }
 
 #[test]
@@ -512,7 +548,7 @@ fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 			.collect()
 	};
 	let first = migrations();
-	assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+	assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
@@ -537,7 +573,7 @@ fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 		})
 		.unwrap();
 	session.restore(&name).unwrap();
-	assert_eq!(schema_version(&db), 11);
+	assert_eq!(schema_version(&db), 12);
 	assert!(
 		session.data().unwrap() == &before,
 		"the restored budget is the one before the move"
@@ -701,11 +737,11 @@ fn kill_and_check(
 			(1, 0),
 			"{label}: a schema 1 file is all schema 1"
 		),
-		11 => {
+		12 => {
 			assert_eq!(
 				(tables("account_meta"), tables("asset_valuations")),
 				(0, 1),
-				"{label}: a schema 11 file is all schema 11"
+				"{label}: a schema 12 file is all schema 12"
 			);
 			assert_eq!(
 				version_changes(dir).len(),
@@ -731,7 +767,7 @@ fn kill_and_check(
 		session.data().unwrap() == before,
 		"{label}: the budget reopens as it was"
 	);
-	assert_eq!(schema_version(&db), 11);
+	assert_eq!(schema_version(&db), 12);
 	drop(session);
 	std::fs::remove_dir_all(dir).unwrap();
 	(version, took)

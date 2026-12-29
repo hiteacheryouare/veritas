@@ -106,6 +106,11 @@ struct ForecastWordsTests {
 		}
 	}
 
+	@Test func onlyARangeMeasuredFromPastMissesIsCalledLikely() {
+		#expect(ForecastWords.rangeLabel(.residuals) == "Likely range")
+		#expect(ForecastWords.rangeLabel(.range) == "Rough range", "FC-4.3")
+	}
+
 	@Test func aPercentShowsInTheBudgetsDecimalSeparator() {
 		#expect(words.percent(1_000) == "+10%")
 		#expect(words.percent(-250) == "\u{2212}2.5%")

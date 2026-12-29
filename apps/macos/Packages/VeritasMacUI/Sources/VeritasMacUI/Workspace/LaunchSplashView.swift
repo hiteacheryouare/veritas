@@ -30,7 +30,7 @@ struct LaunchSplashView: View {
 	@State private var progress = 0.0
 	@State private var handoff = 0.0
 	@State private var events: Any?
-	@State private var window = SplashWindow()
+	@State private var window = WindowBox()
 	/// The landing as last measured, for the handoff that waits on it.
 	@State private var measuredLanding: Landing?
 	/// The landing the move aims at, fixed as it starts so it never changes targets mid-move.
@@ -305,37 +305,6 @@ struct LaunchBackdrop: View {
 			startPoint: .top, endPoint: .bottom
 		)
 		.environment(\.colorScheme, .light)
-	}
-}
-
-/// The window the splash sits in, filled in as soon as its view has one.
-final class SplashWindow {
-	weak var window: NSWindow?
-}
-
-private struct WindowReader: NSViewRepresentable {
-	let window: SplashWindow
-
-	func makeNSView(context: Context) -> NSView {
-		Reader(box: window)
-	}
-
-	func updateNSView(_ view: NSView, context: Context) {}
-
-	private final class Reader: NSView {
-		let box: SplashWindow
-
-		init(box: SplashWindow) {
-			self.box = box
-			super.init(frame: .zero)
-		}
-
-		required init?(coder: NSCoder) { nil }
-
-		override func viewDidMoveToWindow() {
-			super.viewDidMoveToWindow()
-			box.window = window
-		}
 	}
 }
 

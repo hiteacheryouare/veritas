@@ -2,6 +2,8 @@
 //! it, at day granularity: `recurConfigToRSchedule` builds up to two rrules,
 //! and the schedule is their deduplicated union.
 
+use std::collections::BTreeSet;
+
 use chrono::{Datelike, Days, Months, NaiveDate, Weekday};
 use serde_json::{Map, Value};
 
@@ -167,6 +169,28 @@ impl Recurrence {
 			}
 		}
 		Ok(first)
+	}
+
+	/// How many occurrences its first year has, or would have if it didn't end.
+	pub fn a_year(&self) -> Result<usize, RecurError> {
+		let mut dates = BTreeSet::new();
+		for rule in &self.rules {
+			let endless = RRule {
+				count: None,
+				end: None,
+				..rule.clone()
+			};
+			let Some(end) = endless.start.checked_add_months(Months::new(12)) else {
+				continue;
+			};
+			let mut occurrences = Occurrences::new(&endless, None);
+			while let Some(date) = occurrences.next_date()?
+				&& date < end
+			{
+				dates.insert(date);
+			}
+		}
+		Ok(dates.len())
 	}
 
 	/// The last occurrence of a recurrence that ends.

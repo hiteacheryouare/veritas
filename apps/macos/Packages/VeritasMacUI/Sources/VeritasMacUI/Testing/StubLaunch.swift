@@ -178,7 +178,7 @@ struct StubLibrary: BudgetLibrary {
 		}
 		let groups = VeritasCore.AccountGroup.allCases.compactMap { group -> SidebarGroup? in
 			let members = accounts.filter { $0.0 == group }.map(\.1)
-			return members.isEmpty ? nil : SidebarGroup(name: group.title, accounts: members, isLiability: group == .credit || group == .loans)
+			return members.isEmpty ? nil : SidebarGroup(name: group.title, accounts: members, isLiability: group == .credit || group == .loans, isLoans: group == .loans)
 		}
 		return StubSession(readOnly: readOnly, name: budget.name, groups: groups)
 	}
@@ -773,6 +773,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			var filed = draft
 			filed.categoryId = try await envelopeID(envelope)
 			try await apply(transactionID.map { .editTransaction(transactionId: $0, transaction: filed) } ?? .addTransaction(transaction: filed))
+		case .makeTransfer(let ids, let envelope?):
+			_ = try accountStore.perform(.makeTransfer(transactionIds: ids, envelope: .existing(categoryId: try await envelopeID(envelope))))
+		case .saveBillWithEnvelope(let envelope, let billID, let draft):
+			var filed = draft
+			filed.categoryId = try await envelopeID(envelope)
+			try await apply(billID.map { Command.editBill(billId: $0, bill: filed) } ?? .createBill(billId: nil, bill: filed))
 		case .fileTransaction(let id, let envelope):
 			let row = try accountStore.registerRow(id)
 			let filed = TransactionDraft(
@@ -796,7 +802,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		case .createKind(let kind, let name, let unhideGroup):
 			return try await createKindCategory(kind: kind, name: name, unhideGroup: unhideGroup)
 		case .revive:
-			throw FfiError.Invalid(message: "That category isn't a hidden or archived one of this kind. Pick another.")
+			throw FfiError.Invalid(message: "That envelope isn't a hidden or archived one of this kind, so pick another.")
 		}
 	}
 
@@ -839,6 +845,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func transferPreview(from: String, to: String, amount: Int64) async throws -> TransferPreview {
 		try accountStore.transferPreview(from: from, to: to, amount: amount)
 	}
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion? {
+		accountStore.transferQuestion(from: from, to: to)
+	}
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? { accountStore.linkingQuestion(transactionIDs) }
 	func kindTarget(_ kind: CategoryKind) async throws -> KindTarget { accountStore.kindTarget(kind) }
 	func kindChangePreview(_ categoryID: String, kind: CategoryKind) async throws -> UInt64 { accountStore.kindChangePreview(categoryID) }
 	func setCategoryKind(_ categoryID: String, kind: CategoryKind) async throws {
@@ -883,8 +893,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		return id
 	}
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults { accountStore.loanDefaults(loanAccountID) }
-	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview {
-		accountStore.loanPreview(loanAccountID, total: total, interest: interest, escrow: escrow, fees: fees)
+	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
+		accountStore.loanPreview(payment.loanAccountId, total: payment.total, interest: payment.interest, escrow: payment.escrow, fees: payment.fees)
 	}
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
 		try writable()
@@ -976,6 +986,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func billsOverview(today: String) async throws -> BillsOverview { billStore.overview() }
 	func automationsOverview(today: String) async throws -> AutomationsOverview { billStore.automations() }
 	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { billStore.calendar(month) }
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview { try billStore.paymentPreview(payment) }
+	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? { billStore.loan(payeeID: payeeID) }
 	func billPictures() async throws -> [BillPicture] { billStore.billPictures() }
 	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices { billStore.filingChoices(bill) }
 	func rules() async throws -> [RuleSentence] {

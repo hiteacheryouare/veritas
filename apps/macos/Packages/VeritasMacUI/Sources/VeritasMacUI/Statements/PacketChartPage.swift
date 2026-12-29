@@ -64,7 +64,7 @@ private struct PacketChartPageView: View {
 	private var title: String {
 		switch content {
 		case .card(let card): card.title ?? card.kind?.title ?? card.rawKind
-		case .sankey: "Where the income went"
+		case .sankey: Screen.sankey.title
 		}
 	}
 

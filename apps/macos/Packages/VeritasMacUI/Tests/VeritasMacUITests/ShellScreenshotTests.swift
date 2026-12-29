@@ -9,6 +9,7 @@ import VeritasKit
 /// Settings, the Integrity report and Open budget, light and dark, into
 /// target/screenshots/shell for review.
 @MainActor
+@Suite(.processGlobals)
 struct ShellScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
@@ -104,6 +105,7 @@ struct SettingsSectionTests {
 
 /// The Budget screen and its actions, light and dark, into target/screenshots/budget.
 @MainActor
+@Suite(.processGlobals)
 struct BudgetScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

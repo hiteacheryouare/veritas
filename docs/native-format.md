@@ -40,6 +40,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 9 | Adds `report_cards` (D93) |
 | 10 | Adds the Wallet: `cards`, `card_moves`, `card_secrets` and `card_vault` (D94) |
 | 11 | Adds `statement_packets` and `budget_pins`, which each Mac used to keep for itself |
+| 12 | Adds `bill_occurrences` and `bill_payments`, and `loan_id` to `loan_payment_parts` (D95) |
 
 ## The document record
 
@@ -285,9 +286,32 @@ At most one row: how to check the budget's card password. The password itself is
 
 `transaction_id` (TEXT, key), `adjustment`, `needs_actual` (why a row may need a look in Actual).
 
+### `bill_occurrences`
+
+One date of a bill or paycheck with figures of its own (docs/finance/loans.md LN-5). A date with no row follows its bill.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `bill_id` | TEXT, key | |
+| `date` | INTEGER, key | The date the bill is due |
+| `amount` | INTEGER | Signed as the bill's amount is |
+| `paid_from` | INTEGER | The least that pays the date in full, never past `amount` |
+
+### `bill_payments`
+
+Which date of which bill a transaction pays. How much it pays is the transaction's own amount.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `transaction_id` | TEXT, key | |
+| `bill_id` | TEXT | |
+| `date` | INTEGER | The date it pays first |
+| `through` | INTEGER, null | For a payment of several dates, the last one it paid when it was made |
+| `undivided` | INTEGER, 0 or 1 | 1 when it pays a loan and was left whole, though it may hold interest or escrow (docs/finance/loans.md LN-5.10) |
+
 ### `loan_payment_parts`
 
-`id` (TEXT, key), `payment_id` (the split), `line_id` (its expense child), `part` (`interest`, `escrow` or `fees`), `tombstone`.
+`id` (TEXT, key), `payment_id` (the split), `line_id` (its expense child), `part` (`interest`, `escrow` or `fees`), `tombstone`, and from schema 12 `loan_id` (the loan the part belongs to).
 
 ### `tax_tags`
 

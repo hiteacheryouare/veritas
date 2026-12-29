@@ -171,7 +171,7 @@ final class StubAccounts: @unchecked Sendable {
 				SidebarGroup(name: "Cash", accounts: open.filter { ["checking", "savings"].contains($0.id) || (!$0.offBudget && !["visa", "checking", "savings"].contains($0.id)) }.map(item)),
 				SidebarGroup(name: "Credit", accounts: open.filter { $0.id == "visa" }.map(item), isLiability: true),
 				SidebarGroup(name: "Investments", accounts: open.filter { $0.offBudget && loans[$0.id] == nil }.map(item)),
-				SidebarGroup(name: "Loans", accounts: open.filter { $0.offBudget && loans[$0.id] != nil }.map(item), isLiability: true)
+				SidebarGroup(name: "Loans", accounts: open.filter { $0.offBudget && loans[$0.id] != nil }.map(item), isLiability: true, isLoans: true)
 			].filter { !$0.accounts.isEmpty }
 		}
 	}
@@ -331,9 +331,9 @@ final class StubAccounts: @unchecked Sendable {
 				for index in txns.indices where ids.contains(txns[index].id) && !txns[index].reconciled {
 					txns[index].cleared = cleared
 				}
-			case .makeTransfer(let ids):
+			case .makeTransfer(let ids, let envelope):
 				guard ids.count == 2, let a = txns.firstIndex(where: { $0.id == ids[0] }), let b = txns.firstIndex(where: { $0.id == ids[1] }) else {
-					throw FfiError.Invalid(message: "Select two transactions to make a transfer.")
+					throw FfiError.Invalid(message: "Select one transaction in each account, then choose Mark as Move Money.")
 				}
 				let (first, second) = (txns[a], txns[b])
 				txns[a].transfer = second.account
@@ -345,6 +345,7 @@ final class StubAccounts: @unchecked Sendable {
 				let sameSide = offBudget(first.account) == offBudget(second.account)
 				if sameSide || offBudget(first.account) { txns[a].category = nil }
 				if sameSide || offBudget(second.account) { txns[b].category = nil }
+				if case .existing(let category)? = envelope { txns[offBudget(first.account) ? b : a].category = category }
 			case .unlockReconciled(let id):
 				if let index = txns.firstIndex(where: { $0.id == id }) { txns[index].reconciled = false }
 			case .addReconcileAdjustment(let account, let statement):
@@ -531,6 +532,29 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 
+	func transferQuestion(from: String, to: String) -> TransferQuestion? {
+		lock.withLock {
+			guard let source = accounts.first(where: { $0.id == from }), let target = accounts.first(where: { $0.id == to }) else { return nil }
+			return question(from: source, to: target)
+		}
+	}
+
+	func linkingQuestion(_ ids: [String]) -> TransferQuestion? {
+		let rows = lock.withLock { ids.compactMap { id in txns.first { $0.id == id } } }.sorted { $0.amount < $1.amount }
+		guard rows.count == 2 else { return nil }
+		return transferQuestion(from: rows[0].account, to: rows[1].account).flatMap { $0.incoming ? $0 : nil }
+	}
+
+	/// LN-17 for an envelope no one has picked yet. Called with the lock held.
+	private func question(from source: AccountDetail, to target: AccountDetail) -> TransferQuestion? {
+		guard source.offBudget != target.offBudget else { return nil }
+		let outside = source.offBudget ? source : target
+		return TransferQuestion(
+			outsideAccountId: outside.id, outsideName: outside.name, incoming: source.offBudget, answer: loans[outside.id] == nil ? nil : .debt, categoryId: nil,
+			incomeOffered: source.offBudget && loans[outside.id] == nil, leaves: nil, borrowed: source.offBudget && loans[outside.id] != nil
+		)
+	}
+
 	func transferPreview(from: String, to: String, amount: Int64) throws -> TransferPreview {
 		try lock.withLock {
 			guard let source = accounts.first(where: { $0.id == from }), let target = accounts.first(where: { $0.id == to }) else {
@@ -539,7 +563,7 @@ final class StubAccounts: @unchecked Sendable {
 			return TransferPreview(
 				from: BalanceAfter(accountId: from, now: source.total, after: source.total - amount),
 				to: BalanceAfter(accountId: to, now: target.total, after: target.total + amount),
-				purpose: !source.offBudget && target.offBudget ? .ask : .none,
+				question: question(from: source, to: target),
 				toLoan: !source.offBudget && loans[to] != nil
 			)
 		}
@@ -605,7 +629,7 @@ final class StubAccounts: @unchecked Sendable {
 	func setKind(_ category: String, _ kind: CategoryKind) throws {
 		try lock.withLock {
 			if kinds[category] == .income, kind != .income {
-				throw FfiError.Invalid(message: "This is an income category in Actual, so it stays income. Pick an expense category instead.")
+				throw FfiError.Invalid(message: "This is an income envelope, so it stays income. Pick a spending envelope instead.")
 			}
 			kinds[category] = kind
 		}
@@ -656,7 +680,7 @@ final class StubAccounts: @unchecked Sendable {
 			let rate = loans[loan]?.rateBps
 			let estimate = rate.map { (outstanding * $0 + 60_000) / 120_000 }
 			let problem: LoanPaymentProblem? = principal < 0 ? .paymentTooSmall(shortBy: -principal) : principal > outstanding ? .paysOff(credit: principal - outstanding) : nil
-			return LoanPaymentPreview(principal: principal, outstanding: outstanding, estimate: estimate, rateBps: rate, problem: problem, principalFunding: 0, principalFundingAsked: 0)
+			return LoanPaymentPreview(principal: principal, outstanding: outstanding, estimate: estimate, rateBps: rate, problem: problem, principalFunding: 0, principalFundingAsked: 0, asks: nil)
 		}
 	}
 

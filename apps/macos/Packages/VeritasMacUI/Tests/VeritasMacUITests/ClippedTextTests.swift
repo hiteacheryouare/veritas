@@ -135,6 +135,7 @@ struct ClippedTextTests {
 		}
 		var problems = found.all.compactMap { drawn -> String? in
 			let isName = drawn.text.contains(typed) || typed.split(separator: " ").contains { drawn.text.hasSuffix($0) }
+				|| ("for the ".count...typed.count).contains { drawn.text.hasSuffix(typed.prefix($0)) }
 			let isPath = drawn.text.hasPrefix("/")
 			guard !isPath, !isName || drawn.width < leastName else { return nil }
 			return "\(name): \"\(drawn.text)\" is shortened to \(Int(drawn.width)) pt"

@@ -517,7 +517,7 @@ pub(crate) fn create_custom_report(
 		&& settings.balance_type == ReportBalanceKind::Budgeted
 	{
 		return Err(CoreError::Invalid(
-			"Budgeted reports cannot be split by tags.".to_owned(),
+			"A report of budgeted amounts can't be split by tag.".to_owned(),
 		));
 	}
 	let report = applied(budget, blank_report(id, name), settings, today)?;

@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The launch in the app's own window: the real `WorkspaceWindow` reopening the
@@ -15,7 +16,7 @@ struct LaunchHandoffInWindowTests {
 	/// Drawn on at the first launch, faded up at every other, over one month and over as many as fit.
 	@Test(arguments: [false, true], [0, 1])
 	func theLogoFliesToTheSidebarsLockup(seen: Bool, months: Int) async throws {
-		let suite = "launch-handoff-window-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("launch-handoff-window")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		let store = AppPreferences.store
 		AppPreferences.store = defaults

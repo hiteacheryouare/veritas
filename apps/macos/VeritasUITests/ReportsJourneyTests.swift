@@ -332,7 +332,7 @@ final class ReportsJourneyTests: XCTestCase {
 	private func openReport(_ page: String) -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.typeKey("6", modifierFlags: .command)
+		app.sidebar("reports").click()
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
 		switch page {
 		case "dashboard": break

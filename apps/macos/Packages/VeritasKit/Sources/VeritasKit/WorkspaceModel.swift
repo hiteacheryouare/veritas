@@ -21,9 +21,13 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 	public let original: String
 	/// Where the original's settings on this Mac are kept.
 	public let settings: URL
+	/// The folder with the up-to-date file, when this one was gone as a save went to write it.
+	public var upToDateFolder: String?
 
 	public var id: URL { document }
-	public var message: String { DocumentWords.copyPrompt(original) }
+	public var message: String {
+		upToDateFolder.map { DocumentWords.earlierFilePrompt(original, folder: $0) } ?? DocumentWords.copyPrompt(original)
+	}
 }
 
 /// The open budget, ready to be exported to Actual.
@@ -414,6 +418,9 @@ public final class WorkspaceModel {
 	@ObservationIgnored private var shownCommits = 0
 	@ObservationIgnored private var refreshing: Task<Void, Never>?
 	@ObservationIgnored private var refreshesAgain = false
+	@ObservationIgnored private var rereadsPictures = false
+	/// Commands on their way that can't change a card's picture. Their announcement can arrive before their answer.
+	@ObservationIgnored private var pictureSafeCommands = 0
 	@ObservationIgnored private var refreshingID: UUID?
 	@TaskLocal private static var insideRefresh = false
 	/// The file this window holds in `recents`, while it opens or has it open.
@@ -616,6 +623,23 @@ public final class WorkspaceModel {
 		replaceAnswer.resume(returning: agreed)
 	}
 
+	/// Quitting closes this budget for good when its file is deleted.
+	public var asksBeforeQuitting: Bool {
+		phase == .open && trouble?.isDeleted == true
+	}
+
+	/// Its file was in the Trash when the window last looked.
+	public var wasInTrash: Bool {
+		guard phase == .open, let trouble, !trouble.isCleared, case .inTrash = trouble.notice else { return false }
+		return true
+	}
+
+	/// The answer is for this quit alone: another window may still keep Veritas open.
+	public func agreesToQuit() async -> Bool {
+		defer { agreedToReplace = false }
+		return await mayReplaceBudget()
+	}
+
 	/// The person agreed: the copy opens as a separate budget with an id of its own.
 	public func openAsCopy(_ copy: PendingCopy) async {
 		pendingCopy = nil
@@ -679,7 +703,7 @@ public final class WorkspaceModel {
 		if resolution.session !== session {
 			// The library closed this session already. What this Mac kept went into the version that's set aside.
 			self.session = nil
-			keepMovedOnThisMac()
+			if keepMovedOnThisMac(), let settingsDocument { localSettings.setMovedIntoFile(nil, for: settingsDocument) }
 			movedFromThisMac = nil
 			await open(during: .open) { resolution.session }
 		} else {
@@ -707,7 +731,7 @@ public final class WorkspaceModel {
 			present(error)
 		}
 		await refresh()
-		if let overview, overview.documentNotice == nil {
+		if let overview, overview.documentNotice?.needsAnswer != true {
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
 		}
@@ -803,6 +827,7 @@ public final class WorkspaceModel {
 		let shown = destination
 		let (back, forward) = (backHistory, forwardHistory)
 		let (settings, budget) = (settingsDocument, openBudget)
+		await session?.willReload()
 		await Self.$isReloadingFromElsewhere.withValue(true) {
 			await closeBudget()
 			await reopen(document: document)
@@ -1175,7 +1200,7 @@ public final class WorkspaceModel {
 			do {
 				files.append(YnabFile(name: url.lastPathComponent, bytes: try Data(contentsOf: url)))
 			} catch {
-				alert = ErrorAlert(title: "Can't read \(url.lastPathComponent)", message: "Check that you can open the file, then try again.")
+				alert = ErrorAlert(title: DocumentWords.cannotRead(url.lastPathComponent), message: DocumentWords.cannotReadAdvice)
 				return nil
 			}
 		}
@@ -1272,7 +1297,7 @@ public final class WorkspaceModel {
 			return true
 		} catch {
 			present(
-				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check that you can save files in that folder."),
+				FfiError.Io(message: DocumentWords.exportNotSaved(destination.lastPathComponent)),
 				during: .export
 			)
 			return false
@@ -1838,13 +1863,13 @@ public final class WorkspaceModel {
 		let before = commits.value
 		let holding = CardShelf.mayUseUp(command) ? cards.holdingMoney : []
 		do {
-			try await session.perform(command)
+			try await performed(command, in: session)
+			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			let effects = await cardEffects(in: session)
-			await refresh()
-			cards.noteUsedUp(from: holding)
+			await refresh(rereadsPictures: CardShelf.mayChangePicture(command))
 			noteCards(effects)
 			return .done
 		} catch {
@@ -1884,7 +1909,7 @@ public final class WorkspaceModel {
 		}
 	}
 
-	static let valueCheckFailed = "Couldn't check the account's value"
+	static let valueCheckFailed = "We couldn't check the account's value"
 
 	/// An import from a review sheet. VAL-8.4's prompts are worked out from the
 	/// import before it is written and shown once it is. The check plans the
@@ -1974,14 +1999,14 @@ public final class WorkspaceModel {
 				throw failure
 			}
 			#endif
-			try await session.perform(command)
+			try await performed(command, in: session)
+			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
 			recorded(stepCount)
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			let effects = await cardEffects(in: session)
-			await refresh()
-			cards.noteUsedUp(from: holding)
+			await refresh(rereadsPictures: CardShelf.mayChangePicture(command))
 			noteCards(effects)
 			await askAboutValuesBelowZero(after: command)
 			return true
@@ -1992,7 +2017,7 @@ public final class WorkspaceModel {
 	}
 
 	/// Without a `retry` the alert only closes, and the form behind it still has its own button.
-	private func show(_ error: any Error, saved: Bool?, retry: (@MainActor () async -> Void)? = nil, inline: (String) -> Void) {
+	func show(_ error: any Error, saved: Bool?, retry: (@MainActor () async -> Void)? = nil, inline: (String) -> Void) {
 		if case .inline(let message) = ErrorPresentation(error) {
 			inline(message)
 		} else {
@@ -2195,12 +2220,8 @@ public final class WorkspaceModel {
 		let closing = closingSession
 		await closing?.closed.value
 		if closingSession?.session === closing?.session { closingSession = nil }
-		if !Self.isReloadingFromElsewhere {
-			leaveBudget(closing?.session)
-		} else if closing?.session.closedInConflict != true {
-			// Nothing was unsaved, so the version from elsewhere already had the move.
-			movedFromThisMac = nil
-		}
+		if !Self.isReloadingFromElsewhere { leaveBudget(closing?.session) }
+		movedFromThisMac = nil
 		overview = nil
 		settingsDocument = nil
 		readOnly = nil
@@ -2253,7 +2274,14 @@ public final class WorkspaceModel {
 		guard announced != shownCommits else { return }
 		shownCommits = announced
 		noteChanged()
-		await refresh()
+		await refresh(rereadsPictures: pictureSafeCommands == 0)
+	}
+
+	private func performed(_ command: Command, in session: any BudgetSession) async throws {
+		let isSafe = !CardShelf.mayChangePicture(command)
+		if isSafe { pictureSafeCommands += 1 }
+		defer { if isSafe { pictureSafeCommands -= 1 } }
+		try await session.perform(command)
 	}
 
 	/// After a write this window made. A session that announces commits has
@@ -2282,6 +2310,11 @@ public final class WorkspaceModel {
 	/// after a reload runs inside the refresh and can't wait for itself, so
 	/// its call only asks for that next round.
 	public func refresh() async {
+		await refresh(rereadsPictures: true)
+	}
+
+	private func refresh(rereadsPictures: Bool) async {
+		self.rereadsPictures = self.rereadsPictures || rereadsPictures
 		if let refreshing {
 			refreshesAgain = true
 			if Self.insideRefresh { return }
@@ -2324,10 +2357,18 @@ public final class WorkspaceModel {
 			guard self.session === session else { return }
 			await settle(session, at: overview.document)
 			guard self.session === session else { return }
-			await cards.refresh(from: session)
+			let rereadsPictures = self.rereadsPictures
+			self.rereadsPictures = false
+			await cards.refresh(from: session, rereadsPictures: rereadsPictures)
 			await cardSecrets.refresh()
 			guard self.session === session else { return }
 			apply(overview)
+			// What held the reload can close while the lines above wait, and it saw the overview before this one.
+			if overview.reloadNeeded, !holdsReload {
+				await Self.$insideRefresh.withValue(true) { await reloadChangedDocument() }
+				return
+			}
+			if let notice = overview.documentNotice { await session.noticeShown(notice) }
 			// Solved, so the next one is news even when it reads the same. Until it has been
 			// tried since opening, no problem says nothing.
 			if hasMaintained, overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
@@ -2778,6 +2819,7 @@ public final class WorkspaceModel {
 			await refreshTags(of: opened)
 			billReminder = nil
 			phase = .open
+			if let notice = overview.documentNotice { await opened.noticeShown(notice) }
 			chosenSource = nil
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
@@ -2812,6 +2854,10 @@ public final class WorkspaceModel {
 			phase = previousPhase == .open ? .open : .empty
 			if let document, case DocumentError.copyOf(let name, let settings) = error {
 				pendingCopy = PendingCopy(document: document, original: name, settings: settings)
+				return false
+			}
+			if let document, case DocumentError.earlierFileOf(let name, let folder, let settings) = error {
+				pendingCopy = PendingCopy(document: document, original: name, settings: settings, upToDateFolder: folder)
 				return false
 			}
 			if let document, case DocumentError.leasedElsewhere(let device, let since) = error {

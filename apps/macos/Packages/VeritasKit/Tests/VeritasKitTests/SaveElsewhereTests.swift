@@ -154,7 +154,46 @@ struct SaveElsewhereTests {
 		#expect(try Data(contentsOf: file) == theirs)
 
 		await model.openDocument(file)
-		#expect(try await model.session?.accounts().accounts.map(\.name).contains("Rainy day") == false, "the file opens as the other budget")
+		#expect(model.trouble?.notice == .replaced(name: "Household"))
+		#expect(try await model.session?.accounts().accounts.map(\.name).contains("Rainy day") == true, "its changes are in no file yet")
+		await model.closeBudget()
+		#expect(try Data(contentsOf: file) == theirs)
+	}
+
+	/// The other budget comes from another Mac, so this one has no working copy of it.
+	@MainActor
+	@Test func aBudgetThisMacNeverOpenedInPlaceOfThisOneIsNotAVersionOfIt() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household"), kept = document("Household, kept")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let otherMac = CoreBudgetLibrary(workingCopies: scratch.appending(path: "Other Mac", directoryHint: .isDirectory), device: "Other Mac")
+		let theirs = document("Cabin")
+		await (try await otherMac.createBudget(Self.named("Cabin"), saveAs: theirs)).close()
+		let bytes = try Data(contentsOf: theirs)
+		let panels = ScratchPanels(folder: scratch)
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
+		await model.openDocument(file)
+		let session = try #require(model.session as? CoreBudgetSession)
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		try FileManager.default.removeItem(at: file)
+		try FileManager.default.moveItem(at: theirs, to: file)
+		_ = await session.saveDocument()
+		await model.refresh()
+		#expect(model.trouble?.notice == .replaced(name: "Household") && model.conflict == nil)
+		await model.closeBudget()
+
+		await model.openDocument(file)
+		#expect(model.trouble?.notice == .replaced(name: "Household") && model.conflict == nil, "its changes are in no file yet")
+		panels.savesElsewhereAt = kept
+		await model.saveElsewhere()
+		#expect(model.alert == nil && model.trouble == nil)
+		await model.closeBudget()
+		#expect(try await accounts(in: kept).contains("Rainy day"))
+		#expect(try Data(contentsOf: file) == bytes)
+
+		await model.openDocument(file)
+		#expect(model.trouble == nil && model.conflict == nil && model.pendingCopy == nil)
+		#expect(try await model.session?.accounts().accounts.map(\.name).contains("Rainy day") == false, "the file opens as the budget it is")
 		await model.closeBudget()
 	}
 
@@ -247,6 +286,27 @@ struct SaveElsewhereTests {
 			try FileManager.default.removeItem(at: gone)
 		}
 		await model.closeBudget()
+	}
+
+	@MainActor
+	@Test func quittingAsksAboutADeletedBudgetEveryTime() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (model, _, binned) = try await budgetInTheTrash()
+		#expect(await model.agreesToQuit() && !model.isAskingToReplaceDeleted, "the Trash still has it, so nothing is lost")
+		#expect(model.wasInTrash && !model.asksBeforeQuitting, "so a logout isn't called off to ask")
+		try FileManager.default.removeItem(at: binned)
+		await model.retrySave(quietly: true)
+		#expect(!model.wasInTrash && model.asksBeforeQuitting, "the Trash was emptied")
+		for agrees in [false, true, true] {
+			let quitting = Task { await model.agreesToQuit() }
+			await eventually { model.isAskingToReplaceDeleted }
+			#expect(model.isAskingToReplaceDeleted)
+			model.answerReplacingDeleted(agrees)
+			#expect(await quitting.value == agrees)
+			#expect(model.phase == .open && model.trouble?.isDeleted == true, "another window may keep Veritas open")
+		}
+		await model.closeBudget()
+		#expect(!model.asksBeforeQuitting)
 	}
 
 	private static func named(_ name: String) -> NewBudget {

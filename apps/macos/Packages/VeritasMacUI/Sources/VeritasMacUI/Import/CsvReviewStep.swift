@@ -18,6 +18,10 @@ struct CsvReviewStep: View {
 		model.needsChoice.filter { if case .heldBack = $0.row.status { true } else { false } }
 	}
 
+	private var payingBills: [CsvPreviewRow] {
+		model.needsChoice.filter { if case .new = $0.row.status { $0.row.billOffer != nil } else { false } }
+	}
+
 	var body: some View {
 		if let preview = model.preview {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
@@ -41,6 +45,7 @@ struct CsvReviewStep: View {
 					.accessibilityIdentifier("csv.losses")
 				}
 				ForEach(preview.warnings, id: \.self) { Text($0).foregroundStyle(.textSecondary) }
+				rows(CsvWords.payingBillsHeading, payingBills, id: "bills", preview: preview)
 				rows(CsvWords.needsChoiceHeading, matched, id: "matched", preview: preview)
 				rows(CsvWords.heldBackHeading, heldBack, id: "heldBack", preview: preview)
 				if let balance = preview.ledgerBalance {
@@ -133,6 +138,9 @@ private struct ChoiceRow: View {
 				Spacer(minLength: Spacing.s3)
 				Text(row.date).foregroundStyle(.textSecondary)
 				Text(model.format.currency(row.amount)).font(.figures(.body))
+			}
+			if model.action(for: row) == .add {
+				BillOfferRows(row: row, answers: Binding(get: { model.bills }, set: { model.answer($0) }), format: model.format)
 			}
 			if case .matched(let existing, _) = row.status {
 				VStack(alignment: .leading, spacing: Spacing.s2) {

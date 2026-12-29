@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 
 use veritas_domain::{BudgetData, CivilDate, CoreError, Money, ScheduleId, YearMonth};
-use veritas_rules::{Direction, LinkedRows};
+use veritas_rules::{Direction, DueDate, LinkedRows};
 use veritas_session::filing::filing;
 
 use crate::FfiError;
 use crate::Month;
 use crate::bills::{BillFiling, payee_name, schedule_payee_name, summary};
-use crate::bills_page::{BillFigure, BillFlow, Sum};
+use crate::bills_page::{BillFigure, BillFlow, BillPartPaid, Sum, paid_in_part, part_paid};
 use crate::budget::{civil_date, year_month};
 use crate::session::Session;
 
@@ -18,6 +18,7 @@ use crate::session::Session;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, uniffi::Enum)]
 pub enum CalendarState {
 	Missed,
+	/// Due today, or v86: paid in part, whatever its date.
 	Due,
 	Upcoming,
 	/// On the day the money left, never the day it was due (rule 3).
@@ -48,6 +49,9 @@ pub struct CalendarEntry {
 	pub entered_ahead: bool,
 	/// The schedule was deleted and only its payment is left.
 	pub deleted: bool,
+	/// v86. Set when the date is paid in part, and `amount` is what is left.
+	#[uniffi(default = None)]
+	pub part_paid: Option<BillPartPaid>,
 }
 
 /// v78. One day that holds something. The four totals are never netted (rule 8).
@@ -118,16 +122,17 @@ pub(crate) fn calendar(
 		let id = &schedule.id;
 		let paused =
 			schedule.completed && data.schedule_meta.get(id).is_some_and(|meta| meta.paused);
-		let dates = if paused {
+		let in_month = |date: &CivilDate| (start..=end).contains(date);
+		let mut resting = if paused {
 			veritas_rules::paused_dates(data, &linked, id, end, today)
 		} else {
-			veritas_rules::unpaid_dates(data, &linked, id, end, today)?
+			Vec::new()
 		};
-		let dates: Vec<_> = dates
-			.into_iter()
-			.filter(|date| (start..=end).contains(date))
-			.collect();
-		if dates.is_empty() {
+		resting.retain(in_month);
+		let mut dates = veritas_rules::due_dates(data, &linked, id, end, today)?;
+		dates.retain(|due| in_month(&due.date));
+		resting.retain(|date| dates.iter().all(|due| due.date != *date));
+		if dates.is_empty() && resting.is_empty() {
 			continue;
 		}
 		let bill = summary(data, &linked, id, today)?;
@@ -150,13 +155,18 @@ pub(crate) fn calendar(
 			payment_count: 0,
 			entered_ahead: false,
 			deleted: false,
+			part_paid: None,
 		};
-		for date in dates {
+		for date in resting {
+			days.entry(date).or_default().entries.push(entry.clone());
+		}
+		for due in dates {
+			let DueDate {
+				date, left: range, ..
+			} = due;
 			let day = days.entry(date).or_default();
-			if paused {
-				day.entries.push(entry.clone());
-				continue;
-			}
+			let mut one = Sum::default();
+			one.add(id, range)?;
 			match direction {
 				Direction::Out => day.to_pay.add(id, range)?,
 				Direction::In if date >= today => day.coming_in.add(id, range)?,
@@ -164,10 +174,13 @@ pub(crate) fn calendar(
 			}
 			day.entries.push(CalendarEntry {
 				state: match date.cmp(&today) {
+					_ if part_paid(&due) => CalendarState::Due,
 					std::cmp::Ordering::Less => CalendarState::Missed,
 					std::cmp::Ordering::Equal => CalendarState::Due,
 					std::cmp::Ordering::Greater => CalendarState::Upcoming,
 				},
+				amount: one.figure()?,
+				part_paid: paid_in_part(&due),
 				..entry.clone()
 			});
 		}
@@ -228,6 +241,7 @@ pub(crate) fn calendar(
 			payment_count: count,
 			entered_ahead: date > today,
 			deleted: !live,
+			part_paid: None,
 		});
 	}
 

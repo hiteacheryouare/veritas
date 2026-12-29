@@ -35,15 +35,15 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 ## Toggles and segmented controls
 
 - `.veritasToggle()` on a `Toggle` with `.switch` or `.checkbox` sets `.tint(accent.fill)` so the white knob or check sits on the fill. Without it the toggle would read the root tint, which is ink.
-- `.segmentedChoice()` on a `Picker`: the system segmented control, two to five short options, labels hidden, sized to its content, the selected segment on `accent.fill`. More than five options, or long names: a menu button.
+- `.segmentedChoice()` on a `Picker`: the system segmented control, two to five short options, labels hidden, sized to its content (or, with `fills: true`, to the width it's given), the selected segment on `accent.fill`. More than five options, or long names: a menu button.
 - `ToolbarSegments` for a segmented choice in the toolbar (List | Calendar, Scheduled | Rules, Dashboard | Statements | Tax | Wrapped). The system draws a toolbar's selected segment in neutral glass whatever its tint, so this one draws its own: the selected segment a capsule on `accent.fill` with an `accent.on-fill` label, the others `text-primary`, on the toolbar item's glass. Each segment is its own button to VoiceOver and UI tests, marked selected when it is, so its frame is the drawn segment's. One keyboard stop; the arrow keys move the selection.
 - `.toggleStyle(.button)` in a toolbar (Done) takes `.tint(accent.fill)` too.
 
 ## Fields
 
 - `.veritasField()` on a `TextField`: `surface-field`, a hairline `edge-control`, `radius-field`, height = the control size, and a 2 pt `accent.ring` ring outside while focused. The ring follows the field's own focus, so a caller's `.focused` binding keeps working (`ComponentBehaviorTests`).
-- `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. A screen that moves focus to it passes `isFocused:`, never `.focused`, so the text, the ring and the screen share one focus state. ⌘K's field is the one exception, because it sits on glass.
-- `.formPicker()` on a menu `Picker` in a form row: as wide as its choice up to 300, and a longer name shortens at the end. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
+- `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. A screen that moves focus to it passes `isFocused:`, never `.focused`, so the text, the ring and the screen share one focus state. ⌘K's field is the one exception: it is the top row of its own panel, `text-heading` and 48 tall, always focused, and Esc closes the panel.
+- `.formPicker()` on a menu `Picker` in a form row: as wide as its longest choice, up to the column (`formColumn`, 300 unless the dialog sets it) or the limit passed in `upTo:`. It keeps that width when the choice changes, and a longer name shortens at the end. Never a fixed `.frame(width:)`, which centers a narrower button and leaves it short of the row's trailing edge. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
 - Invalid (`.veritasField(hasProblem:)`): the edge becomes 1.5 pt `danger.ink` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
 - Amount fields keep `AmountTextField`, which draws the same ring and the same invalid state.
 
@@ -65,7 +65,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - Keys: ⌘F focuses it on any page that has one. Esc clears the text, and with no text returns focus to the list. ↓ moves into the results. Return opens the first match only where opening is what a row does.
 - VoiceOver: a search field named for what it searches; the match count is announced once typing stops.
 - Focus and Increase Contrast as for any field. The clear button and results never animate.
-- Used in: registers, Payees, Accounts' bank picker, Settings, Rules, the Add Card gallery, the logo picker, All reports. The command palette keeps its own field, which sits on glass.
+- Used in: registers, Payees, Accounts' bank picker, Settings, Rules, the Add Card gallery, the logo picker, All reports. The command palette keeps its own field (Command palette).
 
 ### Form rows
 
@@ -77,7 +77,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 | small 440 | 360 | up to 104 | 16 | up to 240 |
 | large 800, right pane | 468 | up to 144 | 16 | up to 308 |
 
-- The control's column is trailing aligned. A pop-up button is as wide as its value needs, up to the column, and truncates at the tail beyond it. Its `.help` and accessibility value carry the full text. `.fixedSize()` on a picker is what clipped names, and it goes.
+- The control's column is trailing aligned. A pop-up button is as wide as its longest choice, up to the column, so it never changes width when the choice does. A chosen name longer than that truncates at the tail. Where the choices are names a person typed (payees, accounts, envelopes, groups), the call site adds `.help` with the full chosen name. A system `Picker` already gives VoiceOver the full name; a button drawn to look like one sets `.accessibilityValue` itself. `.fixedSize()` on a picker is what clipped names, and it goes.
 - Menu items never truncate; the open menu is as wide as its longest item.
 - Text fields fill the control column. Amount and date fields take 140, trailing.
 - A label wraps to two lines before the control gives anything up. If the control still can't fit (large text, a translated label), the control drops under the label at full width (`ViewThatFits`).
@@ -124,7 +124,8 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - The lead figure is `text-display`, semibold, `Font.figures`; supporting and even figures are `text-title`, semibold. They are `text-primary` unless the core gives a money state.
 - `label` takes an optional `WhatsThis`. `context` is at most two lines. `lead` takes up to three supporting figures.
 - Figures never scale, truncate or abbreviate. When the row doesn't fit, `ViewThatFits` tries in order: supporting figures under the lead in one row; `even`'s columns in a 2 × 2 grid with the third spanning the row when there are three; then one column. A range breaks before "to". `$1,234,567.89` needs 297 at 40 and 148 at 20, so a lead and two supporting figures of that length need 641 with their gaps. They fit one row at the reference window. At the minimum window, with 594 inside the card, they take the first fallback, and shorter figures stay in one row.
-- A figure can be a button when it opens its transactions: `surface-hover` behind it on hover, Return when focused.
+- A figure can be a button when it opens its transactions, or, for an account's interest rate, the popover that changes it: `surface-hover` behind it on hover, Return when focused.
+- **An estimate** has the qualifier "about" before it and its figure in `text-secondary`, with "estimate" in its note. It is never the lead. Increase Contrast draws it in `text-primary`. An amount already in the books is not an estimate here, even when the bank hasn't confirmed it (`layouts.md` §23).
 - States: loading holds the card's height with the figures blank; no data shows the label with the core's reason in place of the figure, never a zero it didn't compute; failed is the page's error state.
 - A changed figure cross-fades (`motion.md`, Numbers and values). Increase Contrast and Reduce Transparency as for any card.
 - VoiceOver: each figure is one element, "label, figure, note", in reading order, inside a group named for the page.
@@ -139,6 +140,52 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - Opens with `settle`, content fading over the second half; closes with `exit`. Reduce Motion: at once.
 - VoiceOver: a button whose value is "expanded" or "collapsed". Space or Return toggles.
 - **Collapsed lanes** (Ended, Done, Earlier, Archive) are the same control at section level: the section title is the button, with the count after it in `text-secondary`. They start closed for everyone and remember nothing. This replaces `EndedBills`' own disclosure.
+
+## Interest row
+
+`InterestRow(.waiting(entry))`: one waiting question about an account's interest. It is a `GroupedRows` row, so it brings no surface of its own.
+
+```
+│ [tile]  January's interest                    about 36.64  Skip  Edit…  Add  ⋯ │ body medium · heading figure · ghost
+│         4.40% APY, Jan 1 to 31                                          │ caption, text-secondary
+```
+
+- Used in Needs you on the account and on Accounts, in the reconcile strip, and at the top of the close and move dialogs. The tile shows only on Accounts, where the title is the account's name.
+- Edit… opens the Mark Paid popover's two fields, date and amount, anchored to the button. The amount itself is text, not a button.
+- `isNext` is true for an account's oldest month only. A later month has its amount and no buttons.
+- A question that isn't about adding has two answers of its own and no Edit… ("Keep 36.64", "Use 34.95"). Every button stays `ghost`; none is ever `primary` or `danger`.
+- Every string and figure comes from the core or the words file. VoiceOver and keyboard: `layouts.md` §23.
+
+## Paying and splitting
+
+### `BillPayPopover`
+
+Mark Paid…, Mark Received… and the interest row's Edit…. A `veritasPopover`, `size-popover` wide, anchored to the button: the date, then the amount, focused and selected. Return confirms.
+
+- **The third field** is a full-width `.segmentedChoice(fills: true)` under the amount, labeled with what's left over. It exists only while the amount is short of a bill's or paycheck's date, and opens with `settle`. Interest never shows it.
+- One caption at most, under the amount.
+- A divided bill, by lines or by a loan, uses the medium takeover instead (`layouts.md` §13), since it has more than three fields.
+- It opens below its button (`arrowEdge: .bottom`), and the system moves it when there isn't room. The mockup flips it above to stay inside its window, which a real popover doesn't have to.
+
+### `SplitLineRow`
+
+One line of a split, in the transaction sheet and the bill editor.
+
+```
+│ [ Phone                        ⌃ ]              [    60.00 ]  ⋯ │
+│ [ → Grad loan                  ⌃ ]           the rest 300.00  ⋯ │
+│ [ Loan principal               ⌃ ]                              │
+```
+
+- The first pop-up lists envelopes, then accounts. Choosing an account outside the budget adds the envelope pop-up on a second line of the same row, `space-2` below and just as wide, so neither name is cut short. Notes go under both.
+- The amount column is 156 wide. "the rest" and its figure take the field's place on the one line that is the remainder, side by side against the trailing edge, with the digits lined up with the fields. With no figure yet, "the rest" stands alone there.
+- ⋯ has Make This the Rest and Remove Line. In the transaction sheet it has only Remove Line, because those amounts are all known.
+- An amount is in the parent's direction. A typed minus reverses the line.
+- VoiceOver: one group, "Grad loan, Loan principal, the rest, 300 dollars", with the ⋯ items as actions.
+
+### `TransferPurposeSection`
+
+The question Move money, the transaction sheet and Mark as Move Money ask when one side of a transfer is outside the budget: a `heading`, three radio rows, and a card with Envelope. `direction` picks the question, what a loan or debt means, and which envelopes are listed. `layouts.md` §24 has the rules for money in.
 
 ## Icon tile and picker
 
@@ -210,7 +257,7 @@ A `medium` takeover, titled for the thing it belongs to.
 
 - `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` under the toolbar, padding 12 by 8, min height 36.
 - Symbol in the tone's `ink`, message in `text-primary` body, at most two lines; one `small` `.secondary` action; a `small` `.icon` × on every notice. `dismiss` is a required argument, so a notice that can't be dismissed doesn't compile. `NoticeDismissals` keeps what was hidden, by notice id and message (`layouts.md` §9).
-- `NoticeStack` shows at most two, ordered danger, warning, action, info, success.
+- `NoticeStack` shows at most two, ordered danger, warning, action, info, success. The window's notices and its page's share that count: `sharesNotices(_:)` puts the window's above the page and tells each stack about the other.
 - Folds in with `settle`, content fading in over the second half; folds out with `exit`. Announced once to VoiceOver.
 - Increase Contrast: `edge` border in `ink`, symbol in `ink-strong`.
 - Mode bars (reconcile, find) are not notices. They keep a full-width strip on `accent.soft` with a hairline under it.
@@ -274,7 +321,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 ## Command palette
 
-⌘K. A glass shell (`.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))`), 640 wide, its top edge at 20% of the window's height, no scrim. The search field sits on the glass; results sit on `surface-raised` inside, rows 32, the selected row `accent.soft`. It indexes every menu command, every screen, account, envelope, goal and report by name.
+⌘K. A glass shell (`.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))`), 640 wide, its top edge at 20% of the window's height, no scrim. The search field and the results both sit on solid `surface-raised` inside; the field row is 48, result rows 32, the selected row `accent.soft`. It indexes every menu command, every screen, account, envelope, goal and report by name.
 
 ## Empty states
 

@@ -35,12 +35,14 @@ pub fn set_category_kind(
 		})?;
 	if found.is_income && kind != CategoryKind::Income {
 		return Err(CoreError::Invalid(
-			"This is an income category in Actual, so it stays income. Pick an expense category instead.".to_owned(),
+			"This is an income envelope, so it stays income. Pick a spending envelope instead."
+				.to_owned(),
 		));
 	}
 	if !found.is_income && kind == CategoryKind::Income {
 		return Err(CoreError::Invalid(
-			"This is an expense category in Actual. Use a category from an income group for income.".to_owned(),
+			"This is a spending envelope. For income, use an envelope in an income group."
+				.to_owned(),
 		));
 	}
 	let is_goal = budget
@@ -49,7 +51,7 @@ pub fn set_category_kind(
 		.any(|goal| goal.category == *category && goal.status != GoalStatus::Closed);
 	if is_goal && kind != CategoryKind::Expense {
 		return Err(CoreError::Invalid(
-			"A goal's envelope is always an expense category. Close the goal first to use it for something else.".to_owned(),
+			"A goal's envelope is always a spending envelope, so close the goal before you use it for something else.".to_owned(),
 		));
 	}
 	let existing = budget.category_meta.get(category);

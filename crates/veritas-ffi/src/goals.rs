@@ -16,7 +16,7 @@ pub enum GoalState {
 	Closed,
 }
 
-/// "On track for March" or "Behind, needs $410 a month" (FC-6, DEBT-8.1).
+/// "On track for March" or "Not on track, needs $410 a month" (FC-6, DEBT-8.1).
 /// `neededMonthly` is DEBT-8.1's monthly amount.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum GoalPace {

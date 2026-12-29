@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 
 /// The coach marks that follow onboarding: To Budget, the month stepper, More.
 @MainActor
@@ -9,7 +10,7 @@ struct GuidedTourTests {
 	static let everything = TourBudget(hasToBudget: true, hasMonths: true, hasMore: true)
 
 	private func scratchDefaults() -> (UserDefaults, String) {
-		let suite = "veritas-tour-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-tour-tests")
 		return (UserDefaults(suiteName: suite)!, suite)
 	}
 
@@ -171,7 +172,7 @@ struct GuidedTourTests {
 	}
 
 	@Test func theMarksNameTheThreeThingsOnTheBudgetScreen() {
-		#expect(TourWords.text(.toBudget) == "To Budget is money that's come into your budget but isn't in an envelope yet. Once you've assigned all of it, this reads zero. If it goes below zero, the card says Overbudgeted until you move budget from an envelope to cover it.")
+		#expect(TourWords.text(.toBudget) == "To Budget is money that's come into your budget but isn't in an envelope yet. Once you've assigned all of it, the card reads All assigned. If it goes below zero, the card says Overbudgeted until you move budget from an envelope to cover it.")
 		#expect(TourWords.text(.month) == "The arrows step from one month to the next, and the dot marks this month.")
 		#expect(TourWords.text(.more).hasPrefix("Move budget"))
 	}

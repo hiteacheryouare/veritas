@@ -73,15 +73,15 @@ public enum WalletFormWords {
 	public static let creditValues = "An account with a value history can't have a credit card"
 	public static let creditOffBudget = "Move it on budget to use it here"
 	public static let creditLoanDetails = "Remove its loan details to use it here"
-	public static let creditAssetType = "If this is a credit card, change its type to Credit card to use it here"
+	public static let creditAssetType = "If this is a credit card, set its type to Credit card to use it here"
 	public static let creditHoldsMoney = "Its balance is above 0, so if this is a credit card, set its type to Credit card to use it here"
 	public static let debitValues = "An account with a value history can't have a debit card"
 	public static let debitLoanDetails = "If this isn't a loan, remove its loan details to use it here"
-	public static let debitLiabilityType = "If this isn't a debt, change its type to Checking, Savings or Cash to use it here"
+	public static let debitLiabilityType = "If this isn't a debt, set its type to Checking, Savings or Cash to use it here"
 	public static let debitOwes = "Its balance is below 0, so if this isn't a debt, set its type to Checking, Savings or Cash to use it here"
 	public static func hasOtherKind(_ existing: CardKind) -> String { "It already has a \(WalletWords.kind(existing))" }
 
-	public static let nameHasNumber = "Take out the digits, since 8 or more in a row could be a card number."
+	public static let nameHasNumber = "8 or more digits in a row could be a card number, so take them out of the name."
 	public static func nameTaken(_ name: String) -> String { "Another account is already named \(name), so choose a different name." }
 	public static func accountNameHasNumber(_ account: String) -> String { "\(account) has 8 or more digits in a row in its name, which could be a card number, so rename it before it becomes a card." }
 	public static let renameAccount = "Rename Account…"
@@ -139,7 +139,7 @@ public enum WalletFormWords {
 		}
 	}
 	public static func pictureNote(_ kind: CardKind) -> String { kind == .gift || kind == .transit ? pictureStaysHere : pictureGoesAlong }
-	public static let pictureStaysHere = "Pictures aren't encrypted. They stay in the budget and its .veritas backups, and every export leaves them out."
+	public static let pictureStaysHere = "Pictures aren't encrypted, so use one that doesn't show the card's number or PIN."
 	public static let pictureGoesAlong = "Pictures aren't encrypted, and Actual and JSON exports include them, so use one that doesn't show the full card number."
 
 	// MARK: Number and PIN
@@ -188,7 +188,7 @@ public enum WalletFormWords {
 	public static let forgot = "Forgot the Password…"
 
 	public static let changeTitle = "Change the card password"
-	public static let changeMessage = "Numbers and PINs in copies of this budget made before now, such as backups, still unlock with the old password."
+	public static let changeMessage = "Older backups, snapshots and copies of this budget still open their numbers and PINs with the old password."
 	public static let changeButton = "Change Password"
 
 	public static func forgotTitle(_ cards: Int) -> String { cards == 1 ? "Erase the number and PIN on 1 card?" : "Erase the numbers and PINs on \(cards) cards?" }
@@ -274,6 +274,13 @@ public enum WalletFormWords {
 	}
 	public static func boughtSummary(_ amount: String, from account: String, card: String, fee: (amount: String, envelope: String)?, moved: [Move], month: String?) -> String {
 		saving(["moves \(amount) from \(account) to \(card)", fee.map { "records the \($0.amount) fee in \($0.envelope)" }], moved, month: month)
+	}
+	/// A rule split the payment, so `onCard` of it reaches the card, or none does.
+	public static func partlyBoughtSummary(
+		_ amount: String, from account: String, card: String, onCard: String?, rest: String, envelopes: [String?], moved: [Move], month: String?
+	) -> String {
+		guard let onCard else { return saving(["records \(amount) from \(account) \(filed(envelopes)), and none of it goes on \(card)"], moved, month: month) }
+		return saving(["moves \(amount) from \(account), puts \(onCard) of it on \(card) and records the other \(rest) \(filed(envelopes))"], moved, month: month)
 	}
 	public static func toBudgetBelowZero(_ amount: String, month: String?) -> String {
 		guard let month else { return "That leaves To Budget at \(amount)." }

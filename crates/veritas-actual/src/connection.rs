@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use veritas_domain::BudgetType;
-use veritas_domain::CoreError;
+use veritas_domain::{CoreError, file_error, shown_name};
 use veritas_store::Access;
 
 use crate::audit::{AuditReport, audit};
@@ -15,9 +15,9 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) fn storage(error: rusqlite::Error) -> CoreError {
 	match error.sqlite_error_code() {
-		Some(ErrorCode::NotADatabase) => {
-			CoreError::NotAnActualBudget("db.sqlite isn't a SQLite database".to_owned())
-		}
+		Some(ErrorCode::NotADatabase) => CoreError::NotAnActualBudget(
+			"the budget inside this zip is damaged. Export it from Actual again".to_owned(),
+		),
 		// SQLITE_READONLY_RECOVERY, _CANTINIT and _ROLLBACK: a writer stopped
 		// mid-change, and only a writable connection may replay its journal.
 		Some(ErrorCode::ReadOnly)
@@ -54,8 +54,8 @@ impl Store {
 				// SQLite quietly opens a write-protected file read-only.
 				if conn.is_readonly("main").map_err(storage)? {
 					return Err(CoreError::Io(format!(
-						"{} can't be written; check its permissions",
-						db_path.display()
+						"we can't write to {}. In Finder, choose File › Get Info and check that you can read and write it",
+						shown_name(db_path)
 					)));
 				}
 				conn.busy_timeout(BUSY_TIMEOUT).map_err(storage)?;
@@ -202,8 +202,7 @@ fn leave_out_pictures(copy: &Connection) -> Result<(), CoreError> {
 pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), CoreError> {
 	match snapshot {
 		Some(snapshot) => {
-			std::fs::copy(snapshot, to)
-				.map_err(|error| CoreError::Io(format!("{}: {error}", to.display())))?;
+			std::fs::copy(snapshot, to).map_err(|error| file_error("save", to, &error))?;
 		}
 		None => {
 			let target = to
@@ -292,7 +291,7 @@ pub fn migration_ids(conn: &Connection) -> Result<Vec<i64>, CoreError> {
 		.map_err(storage)?;
 	if !has_table {
 		return Err(CoreError::NotAnActualBudget(
-			"its database has no __migrations__ table".to_owned(),
+			"the budget inside this zip is damaged. Export it from Actual again".to_owned(),
 		));
 	}
 	let mut statement = conn
@@ -305,7 +304,7 @@ pub fn migration_ids(conn: &Connection) -> Result<Vec<i64>, CoreError> {
 			rusqlite::types::ValueRef::Integer(id) => ids.push(id),
 			_ => {
 				return Err(CoreError::NotAnActualBudget(
-					"its __migrations__ table holds a value that isn't a migration id".to_owned(),
+					"the budget inside this zip is damaged. Export it from Actual again".to_owned(),
 				));
 			}
 		}

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// The shared bridge folder's presence lock: only a window that really holds
@@ -9,7 +10,7 @@ import VeritasCore
 @Suite(.timeLimit(.minutes(5)))
 struct BridgeSharedFolderJourneyTests {
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-journey-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
-	let defaults = UserDefaults(suiteName: "veritas-bridge-journey-\(UUID().uuidString)")!
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-journey"))!
 
 	private func model(_ session: BridgeFakeSession) -> BridgeModel {
 		BridgeModel(session: session, root: root, defaults: defaults, debounce: .milliseconds(60), inboxPoll: .milliseconds(40))

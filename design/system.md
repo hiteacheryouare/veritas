@@ -14,7 +14,7 @@ If a screen needs something this file does not describe, stop and ask (see "Ask 
 
 ## 1. Principles
 
-1. **Glass floats, content is solid.** Liquid Glass belongs to the layer that floats over content: toolbar, sidebar, floating controls, the command palette. Anything people read or edit sits on a solid surface. Money is never on glass.
+1. **Glass floats, content is solid.** Liquid Glass belongs to the layer that floats over content: toolbar, sidebar, floating controls, the command palette's shell. Anything people read or edit sits on a solid surface. Money is never on glass.
 2. **Roles, never hexes.** A view names a role (`danger.ink`, `surface.raised`). A hex in a view is a bug.
 3. **Fill and ink are different colors.** A brand color is exact when it fills a shape. When it draws text, a symbol or a ring, it uses its ink, which is measured to 4.5:1 on every surface. Anything drawn as ink uses the ink token. No exceptions, including the app tint.
 4. **One recipe per tone.** Accent, info, success, warning, danger and neutral each fill the same nine slots. A new tone costs nine values, never a new pattern.
@@ -85,7 +85,7 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 |---|---|---|
 | 0 | `surface-window` | Page background |
 | 1 | `surface-grouped` | Cards, grouped rows, the budget table |
-| 2 | `surface-raised` | Dialogs, popovers, the command palette's list, the undo toast |
+| 2 | `surface-raised` | Dialogs, popovers, the command palette's field and list, the undo toast |
 | 2 | `surface-field` | Text and amount fields |
 | Floating | Liquid Glass (system) | Toolbar, sidebar, floating controls, palette shell |
 | Over everything | `surface-scrim` + `blur-scrim` | Behind a takeover dialog |
@@ -98,7 +98,7 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 | Sidebar | System, automatic (`NavigationSplitView`, `.listStyle(.sidebar)`) | Never paint a background behind it |
 | Buttons | `.buttonStyle(.glass)`, `.buttonStyle(.glassProminent)` | See Buttons. Not inside repeated rows |
 | Floating control groups | `GlassEffectContainer(spacing: Spacing.s2)` around controls with `.glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.control))` | Wrapped's top bar, the onboarding preview's controls |
-| Command palette shell | `.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))` | Its result list is solid `surface-raised` inside |
+| Command palette shell | `.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))` | Its field and result list are solid `surface-raised` inside |
 | Media behind chrome | `.backgroundExtensionEffect()` | Onboarding preview art and Wrapped's surface extend under the sidebar and toolbar |
 | Scroll edges | `.scrollEdgeEffectStyle(.soft, for: .top)`; `.hard` under pinned column heads | Multi-month budget uses `.hard` |
 
@@ -190,7 +190,7 @@ Rules:
 
 `.veritasField()`: `surface-field`, `edge-control` hairline, `radius-field`, height = control size, 2 pt `accent.ring` outside on focus. Invalid: `danger.edge` border and a `danger.ink` caption under the field that says what to type. Amount fields are the same shape.
 
-Search is one component, `SearchField`: a magnifier, the text and a clear button in field chrome. Every place that filters a list uses it. A form row's picker is as wide as its value, up to the column, and truncates beyond it (`components.md`, Form rows).
+Search is one component, `SearchField`: a magnifier, the text and a clear button in field chrome. Every place that filters a list uses it. A form row's picker is as wide as its longest choice, up to the column, and truncates beyond it (`components.md`, Form rows).
 
 ### Page summary
 
@@ -222,7 +222,7 @@ The colored strip at the top of a page. Tone by meaning:
 | Info | info | `info.circle.fill` | "Rent is due tomorrow. Veritas posts it in the morning." |
 | Action | accent | `arrow.forward.circle.fill` | "Your first paycheck is waiting to be assigned." |
 
-Look: `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` below the toolbar, symbol in `ink`, message in `text-primary`, one `small` secondary action, and always a × to dismiss. At most two notices show, highest tone first (danger, warning, action, info, success); a third waits. Under Increase Contrast the edge becomes `ink` and the symbol `ink-strong`.
+Look: `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` below the toolbar, symbol in `ink`, message in `text-primary`, one `small` secondary action, and always a × to dismiss. At most two notices show, the window's and the page's together, highest tone first (danger, warning, action, info, success); a third waits. Under Increase Contrast the edge becomes `ink` and the symbol `ink-strong`.
 
 Dismissing hides that message, not the problem: a new or changed problem shows again. How long each one stays hidden is in `layouts.md` §9. A problem that can lose data is not a notice at all; it takes over the window.
 
@@ -265,7 +265,7 @@ System `NSPopover` via `.veritasPopover` (or `NSPopover.raised` from AppKit), wh
 
 ### Command palette
 
-⌘K. A glass shell 640 wide, `radius-dialog`, top edge at 20% of the window height. No scrim, no blur: it is navigation, it floats. Results list on `surface-raised` inside the shell.
+⌘K. A glass shell 640 wide, `radius-dialog`, top edge at 20% of the window height. No scrim, no blur: it is navigation, it floats. The field and the results sit on `surface-raised` inside the shell, so nothing behind it tints what you type.
 
 ### Empty states
 
@@ -289,7 +289,7 @@ System sidebar list. Row height system default; symbol in `text-secondary`, labe
 
 ### Toasts
 
-One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, closing an account or a goal or ending a bill (2026-12-21), or posting a bill, paycheck or scheduled transaction, marking one paid or received, or moving one with File As (2026-12-26), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. The one toast with no Undo says a card's number or PIN was copied, because copying shows nothing else (`components.md`, Private details). No other use.
+One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, closing an account or a goal or ending a bill (2026-12-21), or posting a bill, paycheck or scheduled transaction, marking one paid or received, or moving one with File As (2026-12-26), or adding interest, by the person or by us (2026-12-27), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. The one toast with no Undo says a card's number or PIN was copied, because copying shows nothing else (`components.md`, Private details). No other use.
 
 ## 6. Motion
 

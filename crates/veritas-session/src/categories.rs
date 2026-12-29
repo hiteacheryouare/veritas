@@ -47,7 +47,10 @@ pub(crate) fn shove<'a, K: PartialEq>(
 	(updates, order)
 }
 
-fn live_category<'a>(data: &'a BudgetData, id: &CategoryId) -> Result<&'a Category, CoreError> {
+pub(crate) fn live_category<'a>(
+	data: &'a BudgetData,
+	id: &CategoryId,
+) -> Result<&'a Category, CoreError> {
 	data.categories
 		.get(id)
 		.filter(|category| !category.tombstone)
@@ -132,7 +135,7 @@ pub(crate) fn ensure_free_name(
 	});
 	if taken {
 		return Err(CoreError::Invalid(
-			"This group already has a category with that name. Choose a different one.".to_owned(),
+			"This group already has an envelope with that name. Choose a different one.".to_owned(),
 		));
 	}
 	Ok(())
@@ -147,7 +150,7 @@ pub fn create_category(
 	text: &str,
 ) -> Result<(Vec<Row>, CategoryId), CoreError> {
 	let parent = live_group(data, group)?;
-	let name = name(text, "category")?;
+	let name = name(text, "envelope")?;
 	ensure_free_name(data, group, &name, None)?;
 	let items = group_order(data, group);
 	let first = items.first().map(|(id, _)| id.clone());
@@ -190,7 +193,7 @@ pub fn rename_category(
 	text: &str,
 ) -> Result<Vec<Row>, CoreError> {
 	let category = live_category(data, id)?;
-	let name = name(text, "category")?;
+	let name = name(text, "envelope")?;
 	ensure_free_name(data, &category.group, &name, Some(id))?;
 	Ok(vec![Row::Category(Category {
 		name,
@@ -211,7 +214,7 @@ pub fn move_category(
 	let target = live_group(data, group)?;
 	if target.is_income != category.is_income {
 		return Err(CoreError::Invalid(
-			"Income and expense categories can't move into each other's groups.".to_owned(),
+			"An income envelope can't move into a spending group, or a spending envelope into an income group.".to_owned(),
 		));
 	}
 	if &category.group != group {
@@ -331,7 +334,7 @@ pub fn delete_category(data: &BudgetData, id: &CategoryId) -> Result<Vec<Row>, C
 	let category = live_category(data, id)?;
 	if !category_history(data, id)?.is_empty() {
 		return Err(CoreError::Invalid(
-			"This category has history. Archive it, or delete it and move its history to another category."
+			"This envelope has history, so archive it, or delete it and move its history to another envelope."
 				.to_owned(),
 		));
 	}
@@ -357,12 +360,12 @@ pub fn delete_category_moving_history(
 	let target = live_category(data, to)?;
 	if id == to {
 		return Err(CoreError::Invalid(
-			"Choose a different category to move the history to.".to_owned(),
+			"Choose a different envelope to move the history to.".to_owned(),
 		));
 	}
 	if category.is_income != target.is_income {
 		return Err(CoreError::Invalid(
-			"History can't move between income and expense categories.".to_owned(),
+			"History can't move between an income envelope and a spending envelope.".to_owned(),
 		));
 	}
 	let mut rows = Vec::new();

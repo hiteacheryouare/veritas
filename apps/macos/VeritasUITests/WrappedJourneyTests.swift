@@ -157,7 +157,7 @@ final class WrappedJourneyTests: XCTestCase {
 		app.buttons["wrapped.share.save"].click()
 		let panel = app.sheets.firstMatch
 		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel")
-		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026 in and out with amounts.png")
+		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "2026 Wrapped in and out with amounts.png")
 		panel.buttons["Cancel"].click()
 	}
 
@@ -174,13 +174,13 @@ final class WrappedJourneyTests: XCTestCase {
 		app.buttons["wrapped.pdf.save"].click()
 		let panel = app.sheets.firstMatch
 		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel opens over the choice")
-		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026.pdf")
+		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "2026 Wrapped.pdf")
 		panel.buttons["Cancel"].click()
 		XCTAssertTrue(panel.waitForDisappearance())
 		app.switches["wrapped.pdf.names"].click()
 		app.buttons["wrapped.pdf.save"].click()
 		XCTAssertTrue(panel.waitForExistence(timeout: 10))
-		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026 without names.pdf")
+		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "2026 Wrapped without names.pdf")
 		panel.buttons["Cancel"].click()
 	}
 

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use veritas_domain::{
-	BudgetData, Change, CoreError, ReadOnlyReason, SecretChange, StoreTransaction,
+	BudgetData, Change, CoreError, ReadOnlyReason, SecretChange, StoreTransaction, shown_name,
 };
 
 use crate::document::{DocumentHeader, lineage_json, read_header};
@@ -52,8 +52,8 @@ fn writable(path: &Path, flags: OpenFlags) -> Result<Connection, CoreError> {
 	let conn = open_database(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(storage)?;
 	if conn.is_readonly("main").map_err(storage)? {
 		return Err(CoreError::Io(format!(
-			"{} can't be written; check its permissions",
-			path.display()
+			"we can't write to {}. In Finder, choose File › Get Info and check that you can read and write it",
+			shown_name(path)
 		)));
 	}
 	conn.busy_timeout(BUSY_TIMEOUT).map_err(storage)?;
@@ -188,17 +188,6 @@ impl WorkingCopy {
 			return Ok(false);
 		}
 		schema::is_behind(&peek)
-	}
-
-	/// Whether the copy at `path` has the tables for statement packets and
-	/// pins, which schema 11 added. Reads only.
-	pub fn holds_packets_and_pins(path: &Path) -> Result<bool, CoreError> {
-		let peek = Connection::open_with_flags(
-			path,
-			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-		)
-		.map_err(storage)?;
-		Ok(schema::version(&peek)?.is_some_and(|version| version >= 11))
 	}
 
 	/// Opens a working copy without writing anything to it, not even the

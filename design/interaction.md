@@ -8,7 +8,7 @@ Keyboard flows, the arithmetic field and motion.
 |---|---|
 | ⌘K | Command palette: "Go to account", "New bill", "Move money", any envelope, any screen |
 | ⌘N | Quick entry sheet, from anywhere. The Budget toolbar's Add transaction button does the same |
-| ⌘← / ⌘→ | Previous / next month on Budget, Net Profit, Sankey and the register's month filter |
+| ⌘← / ⌘→ | Previous / next month on Budget, Net profit, Money flow and the register's month filter |
 | ⌘1 … ⌘8 | The sidebar's sections, in the order the sidebar shows them |
 | ⌘F | Search the current list |
 | ⌘, | Settings popup |
@@ -16,10 +16,10 @@ Keyboard flows, the arithmetic field and motion.
 
 ## Steppers
 
-- Every pair of previous and next arrows has the current view between them: ‹ November 2026 ›. One component (`ArrowStepper` in VeritasDesign) draws them on Budget, Net Profit, Sankey, the standard reports, Statements, Tax and Wrapped.
+- Every pair of previous and next arrows has the current view between them: ‹ November 2026 ›. One component (`ArrowStepper` in VeritasDesign) draws them on Budget, Net profit, Money flow, the standard reports, Statements, Tax and Wrapped.
 - The middle is plain text. Where a control already lived there it stays in the middle: the period button on Statements (opens the period chooser) and the year menu on Tax.
 - Wrapped's arrows are the large size, centred under the spread, with the spread's title between them.
-- On Budget and Sankey the window title is the screen name, so the stepper alone names the month or period.
+- On Budget and Money flow the window title is the screen name, so the stepper alone names the month or period.
 - The label reserves the width of the longest text it can show, so the arrows stay put as it changes. Each arrow's help names its shortcut: "Previous Month (⌘←)", and "Previous spread (←)" on Wrapped.
 - Wrapped's spread leaves room for the stepper beneath it. Its narrow stacked layout keeps plain Previous and Next buttons.
 - ⌘← / ⌘→, the arrow ids and the disabled states are unchanged.
@@ -41,11 +41,11 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 2. **Type over.** Typing a number replaces the selection.
 3. **Append.** If what you type is a single operator (`+ - * / ^`) while the whole value is selected, it is appended to the value instead of replacing it. Typing `+40` on `412.00` gives `412.00+40`. Source: `reference/actual/packages/desktop-client/src/components/table.tsx:371-382`.
 4. **Expressions.** `+ - * / ^`, parentheses and a leading minus are allowed. Grouping separators and a currency symbol inside a number are ignored. Grammar: `reference/actual/packages/loot-core/src/shared/arithmetic.ts`.
-5. **Preview.** While the text is an expression, the row shows the result beside the field ("Return sets 452.00").
+5. **Preview.** While the text is an expression, the row shows the result beside the field ("Comes to 452.00").
 6. **Return** commits. In the budget it also moves to the next envelope's Budgeted field, and **Shift-Return** to the previous one (`reference/actual/packages/desktop-client/src/components/budget/BudgetTable.tsx:205-213`).
 7. **Tab** commits too. In the budget it does the same as Return, as in Actual. In sheets and forms it moves to the next field, and **Shift-Tab** to the previous one.
 8. **Esc** puts back the value from before editing and leaves the field. Nothing is written.
-9. **Invalid input** does not commit. The field gets a red outline and the note "Can't read 412.00+ as an amount. Fix it or press Esc." The text stays as typed.
+9. **Invalid input** does not commit. The field gets a red outline and the note "We can't read 412.00+ as an amount." The text stays as typed.
 10. **Negative amounts.** Because a lone `-` appends, typing `-50` over a selected value gives `value-50`. To enter a negative number, delete the value first, then type `-50`.
 
 ## Accounts and Move money

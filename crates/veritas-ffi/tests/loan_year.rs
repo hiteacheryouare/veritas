@@ -28,7 +28,7 @@ use veritas_ffi::{
 	BudgetMonth, CancelToken, Change, Command, EntityKind, FfiError, LoanPaymentDraft, LoanTerms,
 	Month, NetProfitLine, NewAccount, NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle,
 	RegisterFilter, RegisterRow, RegisterScope, RegisterSort, RegisterSortKey, ReportDrill,
-	Session, SplitLineDraft, TransactionDraft, TransferPurpose,
+	Session, SplitLineDraft, TransactionDraft,
 };
 
 const TODAY: &str = "2026-12-31";
@@ -301,6 +301,34 @@ fn month(n: u32) -> String {
 	format!("2026-{n:02}-01")
 }
 
+fn sketch(
+	loan: String,
+	date: String,
+	total: i64,
+	interest: i64,
+	escrow: i64,
+	fees: i64,
+) -> veritas_ffi::LoanPaymentDraft {
+	veritas_ffi::LoanPaymentDraft {
+		id: None,
+		from_account_id: String::new(),
+		loan_account_id: loan,
+		date,
+		total,
+		interest,
+		escrow,
+		fees,
+		principal_category_id: String::new(),
+		interest_category_id: None,
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: false,
+		fund_principal: false,
+		sides: Vec::new(),
+	}
+}
+
 #[test]
 fn a_year_of_mortgage_payments_with_escrow_a_fee_edits_deletes_and_a_payoff_reads_back_in_actual() {
 	// R-DEBT-1, R-DEBT-2, R-XFER-3. The wizard's own pre-fill and hint drive
@@ -365,7 +393,14 @@ fn a_year_of_mortgage_payments_with_escrow_a_fee_edits_deletes_and_a_payoff_read
 		let escrow_part = 20_000;
 		let mut total = defaults.total.unwrap();
 		let hint = session
-			.loan_payment_preview(loan.clone(), date.clone(), total, 0, escrow_part, fee)
+			.loan_payment_preview(sketch(
+				loan.clone(),
+				date.clone(),
+				total,
+				0,
+				escrow_part,
+				fee,
+			))
 			.unwrap()
 			.estimate
 			.unwrap();
@@ -385,7 +420,14 @@ fn a_year_of_mortgage_payments_with_escrow_a_fee_edits_deletes_and_a_payoff_read
 			+ hint + escrow_part
 			+ fee;
 		let preview = session
-			.loan_payment_preview(loan.clone(), date.clone(), total, hint, escrow_part, fee)
+			.loan_payment_preview(sketch(
+				loan.clone(),
+				date.clone(),
+				total,
+				hint,
+				escrow_part,
+				fee,
+			))
 			.unwrap();
 		assert_eq!(preview.problem, None, "month {n}");
 		perform(
@@ -407,6 +449,7 @@ fn a_year_of_mortgage_payments_with_escrow_a_fee_edits_deletes_and_a_payoff_read
 					notes: Some(format!("Payment {n}")),
 					cleared: true,
 					fund_principal: false,
+					sides: Vec::new(),
 				},
 			},
 		);
@@ -523,17 +566,24 @@ fn a_year_of_mortgage_payments_with_escrow_a_fee_edits_deletes_and_a_payoff_read
 	let owed = -total(&session, &loan);
 	let date = month(12);
 	let hint = session
-		.loan_payment_preview(loan.clone(), date.clone(), owed, 0, 0, 0)
+		.loan_payment_preview(sketch(loan.clone(), date.clone(), owed, 0, 0, 0))
 		.unwrap()
 		.estimate
 		.unwrap();
 	let payoff = owed + hint + 20_000;
 	let preview = session
-		.loan_payment_preview(loan.clone(), date.clone(), payoff, hint, 20_000, 0)
+		.loan_payment_preview(sketch(loan.clone(), date.clone(), payoff, hint, 20_000, 0))
 		.unwrap();
 	assert_eq!((preview.principal, preview.problem), (owed, None));
 	let over = session
-		.loan_payment_preview(loan.clone(), date.clone(), payoff + 500, hint, 20_000, 0)
+		.loan_payment_preview(sketch(
+			loan.clone(),
+			date.clone(),
+			payoff + 500,
+			hint,
+			20_000,
+			0,
+		))
 		.unwrap();
 	assert_eq!(
 		over.problem,
@@ -558,6 +608,7 @@ fn a_year_of_mortgage_payments_with_escrow_a_fee_edits_deletes_and_a_payoff_read
 				notes: Some("Payoff".to_owned()),
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		},
 	);
@@ -669,22 +720,25 @@ fn move_money_previews_what_accounts_shows_after_every_move() {
 	let savings = account(&session, "Rainy day", Savings, 50_000, None);
 	let brokerage = account(&session, "Brokerage", Investment, 300_000, None);
 	let loan = account(&session, "Car loan", Loan, 60_000, None);
-	let moves: [(&str, &str, i64, TransferPurpose, bool); 8] = [
-		(&checking, &savings, 25_000, TransferPurpose::None, false),
-		(&savings, &checking, 5_000, TransferPurpose::None, false),
-		(&checking, &brokerage, 40_000, TransferPurpose::Ask, false),
-		(&brokerage, &loan, 30_000, TransferPurpose::None, false),
-		(&checking, &loan, 30_000, TransferPurpose::Ask, true),
-		(&checking, &loan, 10_000, TransferPurpose::Ask, true),
-		(&checking, &loan, 1, TransferPurpose::Ask, true),
-		(&brokerage, &checking, 1, TransferPurpose::None, false),
+	let moves: [(&str, &str, i64, Option<bool>, bool); 8] = [
+		(&checking, &savings, 25_000, None, false),
+		(&savings, &checking, 5_000, None, false),
+		(&checking, &brokerage, 40_000, Some(false), false),
+		(&brokerage, &loan, 30_000, None, false),
+		(&checking, &loan, 30_000, Some(false), true),
+		(&checking, &loan, 10_000, Some(false), true),
+		(&checking, &loan, 1, Some(false), true),
+		(&brokerage, &checking, 1, Some(true), false),
 	];
 	for (n, (from, to, amount, purpose, to_loan)) in moves.into_iter().enumerate() {
 		let preview = session
 			.transfer_preview(from.to_owned(), to.to_owned(), amount)
 			.unwrap();
 		assert_eq!(
-			(preview.purpose, preview.to_loan),
+			(
+				preview.question.map(|asked| asked.incoming),
+				preview.to_loan
+			),
 			(purpose, to_loan),
 			"move {n}"
 		);
@@ -795,7 +849,14 @@ fn amounts_actual_cannot_load_are_overflow_everywhere_money_is_typed() {
 		Err(FfiError::Overflow)
 	));
 	assert!(matches!(
-		session.loan_payment_preview(loan.clone(), "2026-12-15".to_owned(), max + 1, 0, 0, 0),
+		session.loan_payment_preview(sketch(
+			loan.clone(),
+			"2026-12-15".to_owned(),
+			max + 1,
+			0,
+			0,
+			0
+		)),
 		Err(FfiError::Overflow)
 	));
 	assert!(overflow(session.perform(Command::SetLoanTerms {
@@ -1643,7 +1704,14 @@ fn the_wizard_funds_the_principal_exactly_in_every_currency_and_actual_agrees() 
 		let month = || session.budget_month(december, TODAY.to_owned()).unwrap();
 		let before = month();
 		let preview = session
-			.loan_payment_preview(loan.clone(), "2026-12-05".to_owned(), principal, 0, 0, 0)
+			.loan_payment_preview(sketch(
+				loan.clone(),
+				"2026-12-05".to_owned(),
+				principal,
+				0,
+				0,
+				0,
+			))
 			.unwrap();
 		assert_eq!(
 			(preview.principal_funding_asked, preview.principal_funding),
@@ -1666,6 +1734,7 @@ fn the_wizard_funds_the_principal_exactly_in_every_currency_and_actual_agrees() 
 			notes: None,
 			cleared: false,
 			fund_principal: true,
+			sides: Vec::new(),
 		};
 		assert!(
 			matches!(
@@ -2024,6 +2093,7 @@ fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_a
 			notes: None,
 			cleared: false,
 			fund_principal: true,
+			sides: Vec::new(),
 		};
 		(scratch, session, loan, category, draft)
 	};
@@ -2051,7 +2121,14 @@ fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_a
 		.to_budget;
 	assert!(to_budget > 0 && to_budget < 32_017, "{to_budget}");
 	let preview = session
-		.loan_payment_preview(loan.clone(), "2026-12-05".to_owned(), 32_017, 0, 0, 0)
+		.loan_payment_preview(sketch(
+			loan.clone(),
+			"2026-12-05".to_owned(),
+			32_017,
+			0,
+			0,
+			0,
+		))
 		.unwrap();
 	assert_eq!(preview.principal_funding, to_budget, "clamped to To Budget");
 	perform(
@@ -2077,7 +2154,14 @@ fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_a
 		"transferAvailable writes no movement note"
 	);
 	let again = session
-		.loan_payment_preview(loan.clone(), "2026-12-05".to_owned(), 5_000, 0, 0, 0)
+		.loan_payment_preview(sketch(
+			loan.clone(),
+			"2026-12-05".to_owned(),
+			5_000,
+			0,
+			0,
+			0,
+		))
 		.unwrap();
 	assert_eq!(again.principal_funding, 0, "nothing left to budget");
 	assert!(
@@ -2120,7 +2204,7 @@ fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_a
 		2_000_000
 	);
 	let preview = short
-		.loan_payment_preview(loan, "2026-12-05".to_owned(), 3_204_950, 0, 0, 0)
+		.loan_payment_preview(sketch(loan, "2026-12-05".to_owned(), 3_204_950, 0, 0, 0))
 		.unwrap();
 	assert_eq!(
 		(preview.principal_funding_asked, preview.principal_funding),
@@ -2140,7 +2224,7 @@ fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_a
 
 	let (_tiny_scratch, tiny, loan, category, tiny_draft) = budget("fund-tiny", "JPY", 10_000_000);
 	let preview = tiny
-		.loan_payment_preview(loan, "2026-12-05".to_owned(), 49, 0, 0, 0)
+		.loan_payment_preview(sketch(loan, "2026-12-05".to_owned(), 49, 0, 0, 0))
 		.unwrap();
 	assert_eq!(
 		preview.principal_funding, 49,
@@ -2159,7 +2243,7 @@ fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_a
 
 	let (_yen_scratch, yen, loan, category, draft) = budget("fund-zero", "JPY", 0);
 	let preview = yen
-		.loan_payment_preview(loan, "2026-12-05".to_owned(), 50_000, 0, 0, 0)
+		.loan_payment_preview(sketch(loan, "2026-12-05".to_owned(), 50_000, 0, 0, 0))
 		.unwrap();
 	assert_eq!(preview.principal_funding, 0, "nothing in To Budget");
 	let change = perform(
@@ -2265,6 +2349,7 @@ fn funding_lands_in_the_principal_line_as_written_even_with_a_matching_rule() {
 				notes: None,
 				cleared: false,
 				fund_principal: true,
+				sides: Vec::new(),
 			},
 		},
 	);
@@ -2363,7 +2448,14 @@ fn a_payment_too_small_names_its_shortfall_in_the_budgets_own_currency_rounded_u
 		let loan = account(&session, "Car loan", NewAccountKind::Loan, 9_000_000, None);
 		let total = 50_000;
 		let preview = session
-			.loan_payment_preview(loan.clone(), "2026-12-05".to_owned(), total, interest, 0, 0)
+			.loan_payment_preview(sketch(
+				loan.clone(),
+				"2026-12-05".to_owned(),
+				total,
+				interest,
+				0,
+				0,
+			))
 			.unwrap();
 		assert_eq!(
 			preview.problem,
@@ -2389,6 +2481,7 @@ fn a_payment_too_small_names_its_shortfall_in_the_budgets_own_currency_rounded_u
 				notes: None,
 				cleared: false,
 				fund_principal: true,
+				sides: Vec::new(),
 			},
 		});
 		match refused {
@@ -2469,7 +2562,7 @@ fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs
 	{
 		let month = december;
 		let preview = session
-			.loan_payment_preview(loan.clone(), date.to_owned(), total, 0, 0, 0)
+			.loan_payment_preview(sketch(loan.clone(), date.to_owned(), total, 0, 0, 0))
 			.unwrap();
 		assert_eq!(
 			preview.principal_funding, funded,
@@ -2499,6 +2592,7 @@ fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs
 					notes: None,
 					cleared: true,
 					fund_principal: true,
+					sides: Vec::new(),
 				},
 			},
 		);
@@ -2537,7 +2631,14 @@ fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs
 	let january_left = to_budget(january);
 	assert!(january_left > 0, "{january_left}");
 	let preview = session
-		.loan_payment_preview(loan.clone(), "2027-01-05".to_owned(), 500_000, 0, 0, 0)
+		.loan_payment_preview(sketch(
+			loan.clone(),
+			"2027-01-05".to_owned(),
+			500_000,
+			0,
+			0,
+			0,
+		))
 		.unwrap();
 	assert_eq!(
 		preview.principal_funding,
@@ -2563,6 +2664,7 @@ fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs
 				notes: None,
 				cleared: true,
 				fund_principal: true,
+				sides: Vec::new(),
 			},
 		},
 	);

@@ -42,6 +42,16 @@ impl StoreTransaction for Writer<'_> {
 				delta.before.as_ref().map(|row| &row.paths),
 				delta.after.as_ref().map(|row| &row.paths),
 			),
+			Change::BillOccurrence(delta) => self.put_bill_occurrence(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::BillPayment(delta) => self.put_bill_payment(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
 			Change::LoanPaymentPart(delta) => {
 				self.put_loan_payment_part(delta.before.as_ref(), delta.after.as_ref())
 			}

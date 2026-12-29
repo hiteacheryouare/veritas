@@ -54,7 +54,7 @@ pub fn net_worth_by_month_until(
 	Ok(points)
 }
 
-/// Net Profit for each month. The Income vs expense report reads `income` and
+/// Net Profit for each month. The Income and expenses report reads `income` and
 /// `expenses` from it, and Spending by category reads `expenses.categories`.
 pub fn net_profit_by_month(
 	budget: &BudgetData,

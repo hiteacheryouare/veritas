@@ -705,7 +705,13 @@ fn a_rule_book_built_from_hostile_rows_runs_and_plans_bills_without_panicking() 
 				);
 			}
 			let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-			let _ = advance_schedules(&book, &budget, &mut payees, today());
+			let _ = advance_schedules(
+				&book,
+				&budget,
+				&LinkedRows::new(&budget),
+				&mut payees,
+				today(),
+			);
 			let schedule = &budget.schedules[&ScheduleId::new(SCHEDULE)];
 			let _ = read_bill(schedule, budget.rules.get(&schedule.rule), &budget);
 			let id = ScheduleId::new(SCHEDULE);

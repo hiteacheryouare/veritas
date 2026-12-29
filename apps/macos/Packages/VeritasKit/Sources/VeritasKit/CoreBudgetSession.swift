@@ -120,12 +120,14 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let here = await link.saver.locate()
 		let name = DocumentNames.name(of: here)
 		let other: ConflictVersion
+		var otherGenerations: [String] = []
 		let reader = ConflictReader(files: link.folders.files)
 		if let source = await conflictSource(of: link), let read = await Blocking.run({ reader.read(source) }) {
 			other = ConflictVersion(
 				side: .other, device: read.header.savedBy ?? "Another Mac", fileName: source.url.lastPathComponent,
 				savedAt: CoreTime.date(read.header.savedAt), transactions: read.transactions
 			)
+			otherGenerations = read.header.lineage
 		} else {
 			let copy = await link.saver.binding.stopped?.copyPath.map { URL(filePath: $0).lastPathComponent }
 			other = ConflictVersion(side: .other, device: "Another Mac", fileName: copy ?? here.lastPathComponent, savedAt: nil, transactions: nil)
@@ -139,7 +141,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return DocumentConflict(
 			name: name, thisMac: thisMac, other: other, folder: folder,
 			setAsideName: link.folders.setAsideName(for: name, in: folder),
-			watchesFolder: link.folders.grantedFolder(here) != nil
+			watchesFolder: link.folders.grantedFolder(here) != nil,
+			generations: await link.saver.binding.lineage, otherGenerations: otherGenerations
 		)
 	}
 
@@ -203,6 +206,14 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await retrySave()
 	}
 
+	func noticeShown(_ notice: DocumentNotice) async {
+		await link.value?.saver.shown(notice)
+	}
+
+	func willReload() async {
+		await link.value?.saver.repeatWrittenAgain()
+	}
+
 	func retrySave() async {
 		_ = await link.value?.autosave.saveNow()
 		await refreshDocumentState()
@@ -247,7 +258,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			accountGroups: overview.groups.filter { !$0.accounts.isEmpty }.map { group in
 				SidebarGroup(name: group.group.title, accounts: group.accounts.map { account in
 					SidebarAccount(id: account.id, name: account.name, balance: account.balance, isInactive: account.closed || account.deleted)
-				}, isLiability: group.group == .credit || group.group == .loans)
+				}, isLiability: group.group == .credit || group.group == .loans, isLoans: group.group == .loans)
 			},
 			format: overview.numberFormat.map { MoneyFormat($0, currency: currency) },
 			currencyCode: currency.flatMap { $0.code.isEmpty ? nil : $0.code },
@@ -371,14 +382,14 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		do {
 			try files.createDirectory(at: staging, withIntermediateDirectories: true)
 		} catch {
-			throw FfiError.Io(message: "Can't prepare the export in \(staging.path(percentEncoded: false)). Check the disk has space.")
+			throw FfiError.Io(message: "We couldn't start the export, so no file was saved. If your Mac's drive is full, free up some space and export again.")
 		}
 		let session = session
 		let findings = try await gatedCancellable(waitsOnClose: true) { try await session.exportActualZip(to: staged.path(percentEncoded: false), options: options, cancel: $0) }
 		do {
 			try Self.place(staged, at: destination)
 		} catch {
-			throw FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check you can save files in that folder.")
+			throw FfiError.Io(message: DocumentWords.exportNotSaved(destination.lastPathComponent))
 		}
 		return findings
 	}
@@ -408,10 +419,15 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try await gated { try session.subscribe(listener: listener) }
 	}
 
-	/// No command runs once closing starts, so the binding is final before
-	/// the core lets the writer lock go: only the lock holder writes it.
 	var closedInConflict: Bool { stoppedAsItClosed.value }
 
+	func savedGenerations() async -> Set<String> {
+		guard let binding = await link.value?.saver.binding else { return [] }
+		return Set([binding.pendingGeneration, binding.lastGeneration].compactMap(\.self))
+	}
+
+	/// No command runs once closing starts, so the binding is final before
+	/// the core lets the writer lock go: only the lock holder writes it.
 	func close() async {
 		await gate.close()
 		let link = link.value
@@ -852,11 +868,29 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.loanPaymentDefaults(loanAccountId: loanAccountID, today: today) }
 	}
 
-	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview {
+	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
 		let session = session
-		return try await gated {
-			try session.loanPaymentPreview(loanAccountId: loanAccountID, date: date, total: total, interest: interest, escrow: escrow, fees: fees)
-		}
+		return try await gated { try session.loanPaymentPreview(payment: payment) }
+	}
+
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion? {
+		let session = session
+		return try await gated { try session.transferQuestion(fromAccountId: from, toAccountId: to, categoryId: categoryID, isTransfer: isTransfer) }
+	}
+
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? {
+		let session = session
+		return try await gated { try session.linkingQuestion(transactionIds: transactionIDs) }
+	}
+
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview {
+		let session = session
+		return try await gated { try session.billPaymentPreview(payment: payment, today: today) }
+	}
+
+	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? {
+		let session = session
+		return try await gated { try session.billLoan(billId: billID, payeeId: payeeID, today: today) }
 	}
 
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {

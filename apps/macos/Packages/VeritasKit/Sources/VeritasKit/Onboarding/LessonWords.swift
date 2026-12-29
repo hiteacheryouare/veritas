@@ -78,14 +78,14 @@ public enum LessonWords {
 			return "Fixing it costs \(text(BudgetLesson.carRepair)). \(gap) A cost like this doesn't come every month, so it's easy to leave out of a plan."
 		case .monthEnd:
 			let rent: String? = switch start.available(.rent) {
-			case BudgetLesson.rent: "June's rent is already set aside."
-			case let part where part > 0: "\(text(part)) of June's rent is already set aside."
+			case BudgetLesson.rent: "June's rent is already budgeted."
+			case let part where part > 0: "\(text(part)) of June's rent is already budgeted."
 			default: nil
 			}
 			let toBudget: String? = if start.toBudget < 0 {
 				"To Budget starts June \(text(start.toBudgetShort)) below zero because the car repair was never covered, so your next paycheck has that much less to assign."
 			} else if start.toBudget > 0 {
-				"To Budget has \(text(start.toBudget)) you haven't decided on, and June's rent isn't set aside yet."
+				"To Budget has \(text(start.toBudget)) you haven't decided on, and June's rent isn't budgeted yet."
 			} else {
 				nil
 			}
@@ -108,8 +108,8 @@ public enum LessonWords {
 		case .groceriesFromFun: "Cover groceries with fun money"
 		case .groceriesFromSavings: "Cover groceries with savings"
 		case .groceriesLeft: "Leave Groceries short for now"
-		case .nextRent: "Set aside all of June's rent"
-		case .halfRent: "Set aside half of June's rent"
+		case .nextRent: "Budget all of June's rent"
+		case .halfRent: "Budget half of June's rent"
 		case .onlyMay: "Take care of May and let the rest wait"
 		case .repairFromSavings: "Fix the car with savings"
 		case .repairFromEveryday: "Fix the car with fun money, then groceries if needed"
@@ -162,11 +162,11 @@ public enum LessonWords {
 				? "Groceries is \(text(groceries)) below zero and Utilities is \(text(utilities)) below, and if you don't cover them by the end of May, June's To Budget starts \(text(scene.end.totalShort)) lower."
 				: "Groceries stays \(text(groceries)) below zero, and if you don't cover that by the end of May, June's To Budget starts \(text(groceries)) lower."
 		case .nextRent:
-			return "June's \(left(in: .rent)) rent is all set aside, which makes the rest of May tighter, with \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun."
+			return "June's \(left(in: .rent)) rent is all budgeted, which makes the rest of May tighter, with \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun."
 		case .halfRent:
-			return "\(left(in: .rent)) of June's rent is set aside and \(text(scene.end.neededForRent)) isn't yet, while Savings got \(text(scene.addedToSavings)) and the rest of May has \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun."
+			return "\(left(in: .rent)) of June's rent is budgeted and \(text(scene.end.neededForRent)) isn't yet, while Savings got \(text(scene.addedToSavings)) and the rest of May has \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun."
 		case .onlyMay:
-			return "The rest of May has \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun, Savings got \(text(scene.addedToSavings)), and \(text(scene.end.toBudget)) waits in To Budget, so June's rent isn't set aside yet."
+			return "The rest of May has \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun, Savings got \(text(scene.addedToSavings)), and \(text(scene.end.toBudget)) waits in To Budget, so June's rent isn't budgeted yet."
 		case .repairFromSavings:
 			return "You moved \(taken(from: .savings)) from Savings to Car Repairs and the car is fixed, which leaves \(left(in: .savings)) saved."
 		case .repairFromEveryday:

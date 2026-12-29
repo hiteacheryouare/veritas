@@ -576,15 +576,8 @@ fn core_kind(kind: NewAccountKind) -> veritas_domain::NewAccountKind {
 	.kind
 }
 
-fn choices_of(choices: &[ImportChoice]) -> Vec<Choice> {
-	choices
-		.iter()
-		.map(|choice| Choice {
-			row: choice.row as usize,
-			action: choice.action.into(),
-			existing: choice.existing.as_deref().map(TransactionId::new),
-		})
-		.collect()
+fn choices_of(choices: &[ImportChoice]) -> Result<Vec<Choice>, CoreError> {
+	choices.iter().map(ImportChoice::core).collect()
 }
 
 pub(crate) fn csv_import(
@@ -603,7 +596,7 @@ pub(crate) fn csv_import(
 		bytes: request.file.clone(),
 		file_name: request.file_name.clone(),
 		spec: spec_of(request),
-		choices: choices_of(choices),
+		choices: choices_of(choices)?,
 		mark_cleared,
 		today: civil_date(&request.today)?,
 		now_ms: crate::commands::now_ms(),
@@ -815,13 +808,16 @@ fn preview_of(
 			if !matches!(
 				row.status,
 				RowStatus::Matched { .. } | RowStatus::HeldBack(_)
-			) {
+			) && prepared.offers.iter().all(|offer| offer.row != row.index)
+			{
 				continue;
 			}
 			rows.extend(
-				preview_row(&prepared.work, &prepared.staged, row)?.map(|row| CsvPreviewRow {
-					account: count(at),
-					row,
+				preview_row(&prepared.work, &prepared.staged, row, &prepared.offers)?.map(|row| {
+					CsvPreviewRow {
+						account: count(at),
+						row,
+					}
 				}),
 			);
 		}
@@ -1017,6 +1013,7 @@ pub(crate) fn pair_row(data: &BudgetData, id: &TransactionId) -> Result<CsvPairR
 pub(crate) fn make_transfers(
 	data: &BudgetData,
 	pairs: &[TransferPairIds],
+	today: veritas_domain::CivilDate,
 ) -> Result<Vec<veritas_domain::Row>, CoreError> {
 	let pairs: Vec<[TransactionId; 2]> = pairs
 		.iter()
@@ -1027,7 +1024,7 @@ pub(crate) fn make_transfers(
 			]
 		})
 		.collect();
-	veritas_session::make_transfer::make_transfers(data, &pairs)
+	veritas_session::make_transfer::make_transfers(data, &pairs, today)
 }
 
 impl<B: veritas_session::Backend> Core<B> {
@@ -1092,7 +1089,7 @@ impl<B: veritas_session::Backend> Core<B> {
 				civil_date(&request.today)?,
 				crate::commands::now_ms(),
 			)?;
-			let summary = csv_core::summary(&prepared, &choices_of(choices))?;
+			let summary = csv_core::summary(&prepared, &choices_of(choices)?)?;
 			preview_of(data, &prepared, &summary)
 		})
 	}
@@ -1114,7 +1111,8 @@ impl<B: veritas_session::Backend> Core<B> {
 				&mapping,
 				&options_of(&request.today, request.tag_excluded)?,
 			)?;
-			csv_core::transfer_pairs(data, &request.batch, &csv_core::marked_rows(&analysis))
+			let marked = csv_core::marked_rows(&analysis);
+			csv_core::transfer_pairs(data, &request.batch, &marked, session.today())?
 				.into_iter()
 				.map(|pair| {
 					let first = pair_row(data, &pair.first)?;

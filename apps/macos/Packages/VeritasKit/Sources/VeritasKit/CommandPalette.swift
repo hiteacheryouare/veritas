@@ -122,7 +122,7 @@ public struct PaletteIndex: Sendable {
 		let everyday = commands.filter { if case .perform(let command) = $0.target { !command.isAboutTheBudgetFile } else { false } }
 		let budgetFile = commands.filter { !everyday.contains($0) }
 		let screens = Screen.allCases.map {
-			PaletteItem(title: $0.title, detail: nil, target: .go(.screen($0)), keywords: $0.section == $0 ? [] : [$0.section.title])
+			PaletteItem(title: $0.title, detail: nil, target: .go(.screen($0)), keywords: $0.keywords)
 		}
 		let registers = CombinedRegister.allCases.map {
 			PaletteItem(title: $0.title, detail: nil, target: .go(.combined($0)))

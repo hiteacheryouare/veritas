@@ -4,12 +4,13 @@ import Testing
 import VeritasCore
 @testable import VeritasDesign
 @testable import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The Wallet and a card's own page in the whole window, light and dark, at the smallest window and
 /// a large one, into target/screenshots/wallet. Every card is invented.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct WalletScreenshotTests {
 	private static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
@@ -67,6 +68,23 @@ struct WalletScreenshotTests {
 			try await shoot(.account(id: books), named: "card-near-its-date", in: workspace)
 			let away = try #require(workspace.cards.card(spent)?.account?.id)
 			try await shoot(.account(id: away), named: "card-used-up", in: workspace)
+		}
+	}
+
+	@Test func theUsedUpNoticeTakesAClick() async throws {
+		try await withBudget { workspace in
+			let coffee = try await addGiftCard("Corner Coffee", design: "dining", holding: 2_450, in: workspace)
+			// With the backup folder's notice, a bill reminder would leave no room for the card's.
+			workspace.dismissBillReminder()
+			workspace.go(to: .screen(.wallet))
+			let window = TakeoverWindow(size: CGSize(width: 1280, height: 800)) { WorkspaceView(model: workspace, tour: GuidedTour(defaults: InMemoryDefaults())) }
+			defer { window.close() }
+			_ = try await ConfirmButtonPressTests.find("wallet.card.\(coffee)", in: window)
+			try await buy(2_450, on: coffee, daysAgo: 0, in: workspace)
+			_ = try await ConfirmButtonPressTests.find("wallet.usedUp.putAway", in: window)
+			await window.settle(1)
+			window.click(try await window.middle(of: "wallet.usedUp.putAway"))
+			_ = try await ConfirmButtonPressTests.find("card.putAway.confirm", in: window)
 		}
 	}
 
@@ -625,7 +643,7 @@ struct WalletScreenshotTests {
 		workspace.go(to: destination)
 		workspace.dismissBillReminder()
 		workspace.dismissals.dismiss("backupFolderBanner", saying: "\(BackupWords.folderBanner)|", lasts: .thisOpening)
-		let suite = "veritas-wallet-shot-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-wallet-shot")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		for (sizeName, size) in sizes {

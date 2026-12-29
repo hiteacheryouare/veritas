@@ -4,14 +4,13 @@
 //! existing" with its preview (`rule-apply-actions`, transaction-rules.ts:755-834).
 
 use veritas_domain::{
-	BudgetData, CoreError, PayeeId, PayeeMapping, Row, Rule, RuleId, SplitRole, Transaction,
-	TransactionId,
+	BudgetData, CoreError, PayeeId, Row, Rule, RuleId, SplitRole, Transaction, TransactionId,
 };
 use veritas_rules::{
 	BudgetPayees, Draft, RuleActions, RuleBook, RuleTransaction, Value, matching, written,
 };
 
-use crate::transactions::{alive, new_payee, sync_transfer};
+use crate::transactions::{alive, sync_transfer};
 use crate::writes::applied;
 
 /// A saved rule, or the editor's unsaved draft.
@@ -101,7 +100,7 @@ fn as_ruled(data: &BudgetData, row: &Transaction) -> RuleTransaction {
 
 fn cannot_run(reason: &str) -> CoreError {
 	CoreError::Invalid(format!(
-		"Veritas can't run this rule's actions here because of {reason}. Apply it in Actual."
+		"We can't run this rule's actions because of {reason}, so apply it in Actual."
 	))
 }
 
@@ -219,13 +218,7 @@ fn apply_rule(
 		updated.extend(children);
 	}
 	let mut rows = Vec::new();
-	for (id, name) in &payees.created {
-		rows.push(Row::Payee(new_payee(id, name)));
-		rows.push(Row::PayeeMapping(PayeeMapping {
-			from: id.clone(),
-			to: id.clone(),
-		}));
-	}
+	rows.extend(crate::transactions::made_payees(&payees));
 	rows.extend(updated.iter().cloned().map(Row::Transaction));
 	let mut state = applied(data, &rows);
 	let book = RuleBook::new(&state);
@@ -366,7 +359,7 @@ pub fn preview(data: &BudgetData, source: Source) -> Result<Vec<Match>, CoreErro
 	let rule = rule_of(data, source)?;
 	let ids = matching(data, &rule).map_err(|reason| {
 		CoreError::Invalid(format!(
-			"Veritas can't search for this rule's matches because of {reason}. Use Actual for this one."
+			"We can't find this rule's matches because of {reason}, so use Actual for this one."
 		))
 	})?;
 	let planned = apply_rule(data, &rule, &ids, 0.0)?;

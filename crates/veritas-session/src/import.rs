@@ -5,7 +5,7 @@
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, Change, CivilDate, CoreError, ImportSource, ImportSourceRow,
-	Money, NewAccountKind, Row, Transaction, TransactionId,
+	Money, NewAccountKind, PayeeId, Row, Transaction, TransactionId,
 };
 use veritas_providers::{
 	ImportInput, ImportOptions, ImportPlan, PlanContent, ProviderId, Review, ReviewContext,
@@ -14,9 +14,10 @@ use veritas_providers::{
 };
 use veritas_rules::RuleBook;
 
+use crate::bill_offers::{self, BillOffer, TowardBill};
 use crate::bus::Command;
 use crate::snapshot::SnapshotReason;
-use crate::transactions::{self, Draft, Line};
+use crate::transactions::{self, Draft, Line, Planned};
 use crate::undo_name::UndoName;
 use crate::valuations::{StatementReview, set_statement_value, statement_review};
 
@@ -38,6 +39,8 @@ pub struct Preview {
 	pub warnings: Vec<String>,
 	/// What an investment statement says the account is worth (VAL-10).
 	pub value: Option<StatementReview>,
+	/// The rows that could go toward a bill's date (LN-5.8).
+	pub offers: Vec<BillOffer>,
 }
 
 impl Preview {
@@ -209,11 +212,13 @@ pub fn preview(
 		statement,
 	);
 	let value = staged_review(data, staged, statement, account, today)?;
+	let offers = bill_offers::offers(data, staged, &reviewed, account, today)?;
 	Ok(Preview {
 		review: reviewed,
 		statement,
 		warnings: warnings(data, account, today)?,
 		value,
+		offers,
 		plan,
 	})
 }
@@ -268,6 +273,8 @@ pub struct Choice {
 	/// For `Attach`: the entered row the user saw. A different match now means
 	/// the budget changed under the review.
 	pub existing: Option<TransactionId>,
+	/// For `Add`: the bill date to put the row toward, one the review offered.
+	pub toward: Option<TowardBill>,
 }
 
 #[derive(Clone, Debug)]
@@ -433,27 +440,16 @@ impl Writer {
 	}
 
 	#[allow(clippy::too_many_arguments)]
-	pub(crate) fn add(
+	fn planned(
 		&self,
-		work: &mut BudgetData,
+		work: &BudgetData,
 		book: &RuleBook,
 		account: &AccountId,
 		category: Option<CategoryId>,
 		staged: &StagedTransaction,
-		source: ImportSource,
+		payee: Option<PayeeId>,
 		n: usize,
-		rows: &mut Vec<Row>,
-	) -> Result<(), CoreError> {
-		let name = clean(staged.payee.as_deref());
-		let payee = match name {
-			Some(name) => {
-				let (made, id) = transactions::payee_named(work, name)?;
-				apply_rows(work, &made);
-				rows.extend(made);
-				Some(id)
-			}
-			None => None,
-		};
+	) -> Result<Planned, CoreError> {
 		let draft = Draft {
 			id: None,
 			account: account.clone(),
@@ -475,26 +471,79 @@ impl Writer {
 				})
 				.collect(),
 		};
-		let planned = transactions::add_imported(
+		transactions::add_imported(
 			work,
 			&draft,
 			staged
 				.csv
 				.as_ref()
 				.and_then(|csv| csv.imported_payee.clone())
-				.or_else(|| name.map(str::to_owned)),
+				.or_else(|| clean(staged.payee.as_deref()).map(str::to_owned)),
 			book,
 			self.now_ms + n as f64,
-		)?;
+		)
+	}
+
+	/// The row as the rules would leave it. `work` gains the payee it names.
+	pub(crate) fn after_rules(
+		&self,
+		work: &mut BudgetData,
+		book: &RuleBook,
+		account: &AccountId,
+		staged: &StagedTransaction,
+	) -> Result<Option<Transaction>, CoreError> {
+		let payee = match clean(staged.payee.as_deref()) {
+			Some(name) => {
+				let (made, id) = transactions::payee_named(work, name)?;
+				apply_rows(work, &made);
+				Some(id)
+			}
+			None => None,
+		};
+		let planned = self.planned(work, book, account, None, staged, payee, 0)?;
+		Ok(planned.rows.into_iter().find_map(|row| match row {
+			Row::Transaction(row) if row.id == planned.id => Some(row),
+			_ => None,
+		}))
+	}
+
+	/// Adds the row, and puts it toward a bill's date when asked.
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn add(
+		&self,
+		work: &mut BudgetData,
+		book: &RuleBook,
+		account: &AccountId,
+		category: Option<CategoryId>,
+		staged: &StagedTransaction,
+		source: ImportSource,
+		n: usize,
+		toward: Option<(&TowardBill, CivilDate)>,
+		rows: &mut Vec<Row>,
+	) -> Result<TransactionId, CoreError> {
+		let name = clean(staged.payee.as_deref());
+		let payee = match name {
+			Some(name) => {
+				let (made, id) = transactions::payee_named(work, name)?;
+				apply_rows(work, &made);
+				rows.extend(made);
+				Some(id)
+			}
+			None => None,
+		};
+		let mut planned = self.planned(work, book, account, category, staged, payee, n)?;
+		if let Some((toward, today)) = toward {
+			bill_offers::put_toward(work, toward, &mut planned, today)?;
+		}
 		apply_rows(work, &planned.rows);
 		rows.extend(planned.rows);
 		let link = Row::ImportSource(ImportSourceRow {
-			transaction: planned.id,
+			transaction: planned.id.clone(),
 			value: Some(source),
 		});
 		apply_rows(work, std::slice::from_ref(&link));
 		rows.push(link);
-		Ok(())
+		Ok(planned.id)
 	}
 }
 
@@ -541,13 +590,32 @@ impl Command for TransactionImport {
 		let mut work = data.clone();
 		let mut rows = Vec::new();
 		let mut added = 0usize;
+		let toward = bill_offers::chosen(&shown.offers, &self.choices)?;
+		let mut closing = bill_offers::Closing::new(&toward);
+		let mut picked = Vec::new();
 		for (reviewed, action) in shown.review.rows.iter().zip(&actions) {
+			picked.push((reviewed, action, added));
+			added += usize::from(*action == RowAction::Add);
+		}
+		// What the person put toward a bill goes ahead of the rows its rule
+		// links, oldest first, so each loan payment sees the ones before it.
+		picked.sort_by_key(|(reviewed, ..)| {
+			let row = staged.transactions.get(reviewed.index);
+			match toward.contains_key(&reviewed.index) {
+				true => (false, row.map(|row| row.date)),
+				false => (true, None),
+			}
+		});
+		for (reviewed, action, at) in picked {
 			let Some(row) = staged.transactions.get(reviewed.index) else {
 				return Err(CoreError::Invalid(CHANGED.to_owned()));
 			};
 			let source = source_of(row, &reviewed.fingerprint);
 			match (action, &reviewed.status) {
 				(RowAction::Add, _) => {
+					let paying = toward
+						.get(&reviewed.index)
+						.map(|chosen| closing.next(chosen));
 					writer.add(
 						&mut work,
 						&book,
@@ -555,10 +623,10 @@ impl Command for TransactionImport {
 						None,
 						row,
 						source,
-						added,
+						at,
+						paying.as_ref().map(|chosen| (chosen, self.today)),
 						&mut rows,
 					)?;
-					added += 1;
 				}
 				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
 					writer.attach(&mut work, existing, row, source, &mut rows)?;

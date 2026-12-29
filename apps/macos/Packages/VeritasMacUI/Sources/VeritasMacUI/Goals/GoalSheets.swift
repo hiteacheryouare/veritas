@@ -42,7 +42,7 @@ struct NewGoalSheet: View {
 					AmountTextField(field: target, takesFocus: false) { exit in
 						if exit == .cancel { dismiss() }
 					}
-					.frame(width: 140, height: Size.control)
+					.frame(width: 140)
 				}
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Target date") {
@@ -140,7 +140,7 @@ struct RetargetGoalSheet: View {
 					AmountTextField(field: target) { exit in
 						if exit == .cancel { dismiss() } else { save() }
 					}
-					.frame(width: 140, height: Size.control)
+					.frame(width: 140)
 				}
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Target date") {

@@ -217,7 +217,7 @@ fn check_change(
 			amount(*value)
 		}
 		ScenarioChange::OneTimeTransfer { .. } => Err(CoreError::Invalid(
-			"A one-time transfer can't be saved in a what-if yet.".to_owned(),
+			"A what-if can't hold a one-time move between accounts yet.".to_owned(),
 		)),
 		ScenarioChange::CategoryPercent {
 			category,
@@ -243,7 +243,7 @@ fn check_change(
 				live_category(data, category)?;
 				if data.category_kind(category) != CategoryKind::Income {
 					return Err(CoreError::Invalid(
-						"An income change needs an income category.".to_owned(),
+						"An income change needs an income envelope.".to_owned(),
 					));
 				}
 			}

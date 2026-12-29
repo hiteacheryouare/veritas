@@ -15,7 +15,9 @@ use veritas_domain::{
 	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag, TagId, Transaction, TransactionId,
 	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
-use veritas_domain::{AssetValuation, ValuationCadence, ValuationId, ValuationSource};
+use veritas_domain::{
+	AssetValuation, BillOccurrence, BillPayment, ValuationCadence, ValuationId, ValuationSource,
+};
 use veritas_domain::{Card, CardExpiry, CardId, CardKind, CardMove, clean_card_picture};
 use veritas_domain::{ReportCard, ReportCardId, ReportCardKind};
 
@@ -1041,7 +1043,10 @@ fn load_veritas_tables(
 		each_row(
 			conn,
 			"veritas_loan_payment_part",
-			"SELECT id, payment, line, part, tombstone FROM veritas_loan_payment_part",
+			&format!(
+				"SELECT id, payment, line, part, tombstone, {} FROM veritas_loan_payment_part",
+				column_or_null(conn, "veritas_loan_payment_part", "loan_id")?
+			),
 			skipped,
 			|row| {
 				let part_text = id(row, 3)?;
@@ -1053,9 +1058,57 @@ fn load_veritas_tables(
 					payment: TransactionId::new(id(row, 1)?),
 					line: TransactionId::new(id(row, 2)?),
 					part,
+					loan: text(at(row, 5)?)?.map(AccountId::new),
 					tombstone: flag(at(row, 4)?),
 				};
 				data.loan_payment_parts.insert(part.id.clone(), part);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_bill_occurrence")? {
+		each_row(
+			conn,
+			"veritas_bill_occurrence",
+			"SELECT schedule_id, date, amount, paid_from FROM veritas_bill_occurrence",
+			skipped,
+			|row| {
+				let occurrence = BillOccurrence {
+					bill: ScheduleId::new(id(row, 0)?),
+					date: date(at(row, 1)?)?.ok_or("a date is missing")?,
+					amount: money(at(row, 2)?)?.ok_or("an amount is missing")?,
+					paid_from: money(at(row, 3)?)?.ok_or("an amount is missing")?,
+				};
+				if let Some(problem) = occurrence.problem() {
+					return Err(problem);
+				}
+				data.bill_occurrences
+					.insert((occurrence.bill.clone(), occurrence.date), occurrence);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_bill_payment")? {
+		each_row(
+			conn,
+			"veritas_bill_payment",
+			&format!(
+				"SELECT transaction_id, schedule_id, date, through, {} FROM veritas_bill_payment",
+				column_or_null(conn, "veritas_bill_payment", "undivided")?
+			),
+			skipped,
+			|row| {
+				let payment = BillPayment {
+					transaction: TransactionId::new(id(row, 0)?),
+					bill: ScheduleId::new(id(row, 1)?),
+					date: date(at(row, 2)?)?.ok_or("a date is missing")?,
+					through: date(at(row, 3)?)?,
+					undivided: flag(at(row, 4)?),
+				};
+				data.bill_payments
+					.insert(payment.transaction.clone(), payment);
 				Ok(())
 			},
 		)?;

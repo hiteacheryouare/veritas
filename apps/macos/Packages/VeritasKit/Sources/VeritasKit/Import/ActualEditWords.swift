@@ -26,7 +26,7 @@ public enum ActualEditWords {
 		case .envelopeUnarchived(let envelope):
 			"\(envelope) is visible in Actual, so it's no longer archived."
 		case .billRestarted(let bill, let filing, let account):
-			"\(bill ?? unnamed(filing, account: account)) was restarted in Actual, so it isn't paused any more."
+			"\(bill ?? unnamed(filing, account: account)) was restarted in Actual, so it isn't paused anymore."
 		case .billRenamed(let from, let to):
 			"\(from) was renamed \(to) in Actual, so we renamed it here too."
 		case .tagRenamed(let from, let to, let bucket):

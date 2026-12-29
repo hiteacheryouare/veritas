@@ -123,7 +123,7 @@ public final class NewBudgetSetup: Identifiable {
 			guard draft.isOn, !draft.isBlank else { continue }
 			let name = draft.name.trimmingCharacters(in: .whitespaces)
 			guard !name.isEmpty else {
-				accounts[index].problem = "Name this account."
+				accounts[index].problem = "Enter a name for the account."
 				allGood = false
 				continue
 			}
@@ -140,10 +140,12 @@ public final class NewBudgetSetup: Identifiable {
 	}
 
 	private static func message(for error: any Error) -> String {
-		switch ErrorPresentation(error, during: .creating) {
+		let unread = "We couldn't read this balance. Try again, or leave it blank to start at 0."
+		if case FfiError.Internal = error { return unread }
+		return switch ErrorPresentation(error, during: .creating) {
 		case .inline(let message): message
 		case .alert(let alert): [alert.title + ".", alert.message].compactMap(\.self).joined(separator: " ")
-		default: "We hit a bug."
+		default: unread
 		}
 	}
 }

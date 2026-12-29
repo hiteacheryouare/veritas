@@ -7,6 +7,7 @@ use std::path::Path;
 
 use veritas_domain::{
 	BudgetData, Change, CoreError, Delta, NextDateReset, Record, ScheduleId, StoreTransaction,
+	file_error,
 };
 use veritas_store::Access;
 
@@ -16,10 +17,6 @@ use crate::scratch::ScratchDir;
 
 /// How [`diff`] starts the message for state replay has no write for.
 pub(crate) const UNWRITABLE: &str = "replay can't write a change to the ";
-
-fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
-	CoreError::Io(format!("{}: {error}", path.display()))
-}
 
 fn changes_of<R: Record>(
 	origin: &BudgetData,
@@ -78,6 +75,8 @@ pub fn diff(
 		account_meta,
 		transaction_meta,
 		loan_payment_parts,
+		bill_occurrences,
+		bill_payments,
 		tax_tags,
 		settings,
 		schedule_json_paths,
@@ -154,6 +153,8 @@ pub fn diff(
 		AccountMeta(veritas_domain::AccountMetaRow) over account_meta,
 		TransactionMeta(veritas_domain::TransactionMetaRow) over transaction_meta,
 		LoanPaymentPart(veritas_domain::LoanPaymentPart) over loan_payment_parts,
+		BillOccurrence(veritas_domain::BillOccurrenceRow) over bill_occurrences,
+		BillPayment(veritas_domain::BillPaymentRow) over bill_payments,
 		TaxTag(veritas_domain::TaxTag) over tax_tags,
 		Setting(veritas_domain::Setting) over settings,
 		ScheduleJsonPaths(veritas_domain::ScheduleJsonPathsRow) over schedule_json_paths,
@@ -282,15 +283,16 @@ pub fn export_actual_zip_by_replay(
 ) -> Result<(), CoreError> {
 	let scratch = ScratchDir::new("replay")?;
 	let replayed = scratch.path().join("origin.sqlite");
-	std::fs::copy(origin_db, &replayed).map_err(|error| io_error(&replayed, &error))?;
+	std::fs::copy(origin_db, &replayed).map_err(|error| file_error("copy", &replayed, &error))?;
 	replay_onto(&replayed, native, log)?;
 
 	let metadata = export_metadata(metadata_path)?;
 	let db_copy = scratch.path().join("db.sqlite");
 	crate::export_copy(&replayed, None, &db_copy)?;
 	let partial = partial_path(to)?;
-	let written = write_zip(&partial, &db_copy, &metadata)
-		.and_then(|()| std::fs::rename(&partial, to).map_err(|error| io_error(to, &error)));
+	let written = write_zip(&partial, &db_copy, &metadata).and_then(|()| {
+		std::fs::rename(&partial, to).map_err(|error| file_error("save", to, &error))
+	});
 	if written.is_err() {
 		let _ = std::fs::remove_file(&partial);
 	}

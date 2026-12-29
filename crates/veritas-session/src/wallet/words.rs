@@ -7,9 +7,10 @@ pub const BALANCE_UPDATED: &str = "Card balance updated";
 pub(crate) const NO_CARD: &str = "That card is no longer in the Wallet.";
 pub(crate) const ALREADY_SAVED: &str = "This card is already in the Wallet.";
 pub(crate) const ALREADY_RECORDED: &str = "This was already recorded.";
+pub(crate) const RULE_DELETES_IT: &str = "One of your rules deletes every transaction it matches, and it matches this one, so there's nothing to save. Change what that rule matches on the Rules page, or remove its delete transaction action.";
 pub(crate) const NAME_NEEDED: &str = "Enter a name for the card.";
 pub(crate) const NAME_HAS_NUMBER: &str =
-	"Take the digits out of the name, since 8 or more in a row could be a card number.";
+	"8 or more digits in a row could be a card number, so take them out of the name.";
 pub(crate) const FOUR_DIGITS: &str = "Enter only the last four digits, or leave this empty.";
 pub(crate) const PICTURE_NOT_READ: &str = "We couldn't open that picture. Try another one.";
 pub(crate) const PICTURE_TOO_BIG: &str =
@@ -17,7 +18,7 @@ pub(crate) const PICTURE_TOO_BIG: &str =
 pub(crate) const NOT_FOR_THIS_KIND: &str = "This kind of card can't do that.";
 
 pub(crate) const DETAIL_EMPTY: &str =
-	"A number or PIN can't be blank. Erase it instead if you don't want one saved.";
+	"To stop saving a number or PIN, erase it instead of leaving it blank.";
 
 pub(crate) const BELOW_ZERO: &str = "What's on the card can't be below 0.";
 pub(crate) const AMOUNT_NEEDED: &str = "Enter an amount above 0.";
@@ -35,14 +36,14 @@ pub(crate) const PICK_GIFT_CARDS: &str =
 pub(crate) const NO_GROUP: &str = "No group can take a new Gift cards envelope, so choose another envelope, add a group, or bring back a hidden or archived Gift cards envelope if you have one.";
 pub(crate) const BALANCE_CHANGED: &str =
 	"The card's balance changed after you opened this. Check the new balance and try again.";
-pub(crate) const ALREADY_HAD_IS_FOR_NEW: &str = "Only a card you're adding can start with money you already had. Choose where this money came from.";
+pub(crate) const ALREADY_HAD_IS_FOR_NEW: &str =
+	"Already had it is only for a card you're adding, so choose where this money came from.";
 
 pub(crate) const PUT_AWAY_NOT_ZERO: &str = "Only a card at 0 can be put away. Spend or move what's left, or use Update Balance if the card is already empty.";
-pub(crate) const FUTURE_ROWS: &str = "This card can't switch yet because it has transactions dated after today. Delete them or change their dates, or switch once those dates pass.";
+pub(crate) const FUTURE_ROWS: &str = "This card can't change how its money is counted while it has transactions dated after today. Delete them or change their dates, or come back once those dates pass.";
 pub(crate) const ALREADY_PUT_AWAY: &str = "This card is already put away.";
 pub(crate) const NOT_PUT_AWAY: &str = "This card isn't put away.";
-pub(crate) const HAS_HISTORY: &str =
-	"This card has transactions, so it can't be removed. Put it away once it reaches 0.";
+pub(crate) const HAS_HISTORY: &str = "This card has transactions, so it can't be removed, but you can put it away once it reaches 0.";
 pub(crate) const LAST_CREDIT_FACE: &str = "A credit card account always keeps one card in the Wallet, so close the account to take this one out.";
 
 pub(crate) const CANT_BE_STORED_VALUE: &str = "A gift or transit card can only be made from an open, on-budget account at 0 or more with no loan details, value history or card already on it.";

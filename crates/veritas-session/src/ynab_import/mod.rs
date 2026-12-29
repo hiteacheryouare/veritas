@@ -13,7 +13,7 @@ use std::path::Path;
 
 use veritas_domain::{
 	BudgetData, BudgetType, CivilDate, CoreError, FormatPrefs, ImportSource, NewAccountKind,
-	NewBudget, NumberFormat, NumberStyle, Row, Transaction, YearMonth,
+	NewBudget, NumberFormat, NumberStyle, Row, Transaction, YearMonth, file_reason,
 };
 use veritas_providers::csv_import::DateFormat;
 use veritas_providers::ynab::{self, Block, InputFile, Marks, PlanOutcome, loss};
@@ -659,8 +659,9 @@ impl<B: Backend> Session<B> {
 			return Err(match std::fs::remove_dir_all(budget_dir) {
 				Ok(()) => error,
 				Err(left) => CoreError::Io(format!(
-					"The import stopped ({error}), and the unfinished budget at {} couldn't be removed ({left}). Move that folder to the Trash.",
-					budget_dir.display()
+					"The import stopped ({}), and we couldn't clear away the part it had already made ({}). It doesn't show up anywhere in Veritas and only takes up space on this Mac, so you can import the files again.",
+					error.plain(),
+					file_reason(&left)
 				)),
 			});
 		}
@@ -672,7 +673,10 @@ impl<B: Backend> Session<B> {
 /// each other's only partner within the match window, by structure only (YNAB-7.4).
 /// Rows that came from a bank file (they have an import source) are never offered, so a
 /// later OFX or CSV import's "Payment: Thank you" is not mistaken for a leg.
-pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair> {
+pub fn transfer_pairs(
+	data: &BudgetData,
+	today: CivilDate,
+) -> Result<Vec<crate::csv_import::TransferPair>, CoreError> {
 	let rows: Vec<&Transaction> = data
 		.transactions
 		.values()
@@ -690,5 +694,5 @@ pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair>
 					.is_some_and(analyze::has_marker)
 		})
 		.collect();
-	crate::csv_import::pairs_among(data, &rows, &|_| true)
+	crate::csv_import::pairs_among(data, &rows, &|_| true, today)
 }

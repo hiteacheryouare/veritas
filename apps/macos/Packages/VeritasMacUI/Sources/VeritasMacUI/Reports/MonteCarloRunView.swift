@@ -41,7 +41,7 @@ struct MonteCarloReportSection: View {
 				switch model.view {
 				case .chart:
 					if model.fanView == .all {
-						Explainer("Each run is one possible future, built from your savings, spending and market returns. The shading shows where most runs end up, and the line is the middle one.")
+						Explainer("Each run is one possible future for the plan you set, with its own market returns. The shading shows where most runs end up, and the line is the middle one.")
 					}
 					if let report = model.report {
 						if case .line(let view) = model.fanView {
@@ -296,7 +296,7 @@ private struct YearBreakdown: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Text(words.story(year).joined(separator: " "))
 				.fixedSize(horizontal: false, vertical: true)
-			Button(showsWorking ? "Hide the Working" : "Show the Working", action: toggleWorking)
+			Button(showsWorking ? "Hide Calculation" : "Show Calculation", action: toggleWorking)
 				.buttonStyle(.accentLink)
 			if showsWorking {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
@@ -324,7 +324,7 @@ private struct PotTable: View {
 			GridRow {
 				Text("Pot").gridColumnAlignment(.leading)
 				if words.showsAllocation { Text("Allocation").gridColumnAlignment(.leading) }
-				Text("Start balance")
+				Text("Starting balance")
 				if words.run.hasContributions { Text("Contributed") }
 				Text("Withdrawn")
 				if words.hasLumpSums { Text("One-off") }
@@ -332,7 +332,7 @@ private struct PotTable: View {
 				Text("Tax paid")
 				Text("Fees")
 				Text("Return (%)")
-				Text("End balance")
+				Text("Ending balance")
 			}
 			.font(.text(.caption, weight: .semibold))
 			ForEach(words.run.pots.indices, id: \.self) { index in

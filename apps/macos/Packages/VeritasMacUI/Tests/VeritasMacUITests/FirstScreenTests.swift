@@ -7,7 +7,7 @@ import VeritasKit
 
 /// The window with no budget open (design/layouts.md §19), into target/screenshots/first-screen.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct FirstScreenTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
@@ -92,7 +92,7 @@ struct FirstScreenTests {
 		await window.press(.space)
 		#expect(await window.until { lesson.choice == options[1] })
 		await window.press(.down)
-		await window.press(.return)
+		await window.pressNow(.return)
 		#expect(await window.until { lesson.choice == options[2] }, "Return picks the tile it points at and not Next")
 		#expect(lesson.isFirstStep)
 		await window.settle(0.3)

@@ -2,6 +2,7 @@ use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, ScheduleId, SplitRole,
 	YearMonth,
 };
+use veritas_rules::Ledger;
 
 use crate::math::{median, round_half_up, to_money};
 
@@ -62,10 +63,12 @@ pub enum ScheduleAmount {
 
 impl ScheduleAmount {
 	/// FC-2's amount per occurrence. `isapprox` uses the median of the last
-	/// up to `WINDOW` transactions linked to the schedule, else the stated amount.
+	/// up to `WINDOW` dates paid, or rows linked without a payment record,
+	/// else the stated amount.
 	pub fn per_occurrence(
 		self,
 		budget: &BudgetData,
+		ledger: &Ledger,
 		schedule: &ScheduleId,
 	) -> Result<(Money, Certainty), CoreError> {
 		match self {
@@ -84,9 +87,16 @@ impl ScheduleAmount {
 					.filter(|row| {
 						!row.tombstone
 							&& row.schedule.as_ref() == Some(schedule)
+							&& !budget.bill_payments.contains_key(&row.id)
 							&& !matches!(row.split, SplitRole::Child { .. })
 					})
-					.map(|row| (row.date, row.id.clone(), row.amount.minor()))
+					.map(|row| (row.date, &row.id, row.amount.minor()))
+					.chain(
+						ledger
+							.date_totals()
+							.into_iter()
+							.map(|(row, total)| (row.date, &row.id, total.minor())),
+					)
 					.collect();
 				linked.sort();
 				let recent: Vec<i64> = linked
@@ -143,7 +153,8 @@ impl LoanPayment {
 	/// principal, which is capped at what is still owed so the last payment is
 	/// smaller. A shortfall never capitalizes (DEBT-2.2, DEBT-2.6): interest
 	/// and escrow are booked up to what the payment covers, and the loan
-	/// balance moves only by principal.
+	/// balance moves only by principal. A month whose principal was all entered
+	/// ahead still books the interest it owes, and nothing else.
 	pub fn flows(&self, dates: &[CivilDate]) -> Result<Vec<KnownFlow>, CoreError> {
 		Ok(self.split(dates)?.flows)
 	}
@@ -151,25 +162,43 @@ impl LoanPayment {
 	/// The same flows plus the dates where the payment doesn't cover interest
 	/// and escrow, which the screen warns about (FC-2, DEBT-2.2).
 	pub fn split(&self, dates: &[CivilDate]) -> Result<LoanSplit, CoreError> {
-		self.split_from(dates, None)
+		self.split_from(dates, &[])
 	}
 
-	/// `split` when part of the first month is already paid: FC-2 starts
-	/// that month from today's balance plus the principal already paid, and
-	/// books only the month's interest not yet booked.
+	/// `split` when some months are already part paid: FC-2 starts each from
+	/// what was owed before its own payments, and books only the month's
+	/// interest not yet booked.
 	pub fn split_from(
 		&self,
 		dates: &[CivilDate],
-		so_far: Option<MonthSoFar>,
+		so_far: &[MonthSoFar],
 	) -> Result<LoanSplit, CoreError> {
-		let payment = self.payment.minor();
+		let dues: Vec<_> = dates.iter().map(|date| (*date, self.payment)).collect();
+		self.split_dues(&dues, so_far)
+	}
+
+	/// [`Self::split_from`] where each date pays its own amount.
+	pub fn split_dues(
+		&self,
+		dates: &[(CivilDate, Money)],
+		so_far: &[MonthSoFar],
+	) -> Result<LoanSplit, CoreError> {
 		let escrow = self.escrow.minor();
-		if payment < 0 || escrow < 0 {
+		if escrow < 0 || dates.iter().any(|(_, payment)| payment.is_negative()) {
 			return Err(CoreError::Invalid(format!(
 				"{}: a loan payment and its escrow can't be negative",
 				self.name
 			)));
 		}
+		let entered_ahead = |months: std::ops::Range<Option<YearMonth>>| {
+			Money::checked_sum(
+				so_far
+					.iter()
+					.filter(|paid| paid.is_ahead && months.contains(&Some(paid.month)))
+					.map(|paid| paid.principal),
+			)
+		};
+		let mut counted = None;
 		let mut outstanding = self.outstanding.minor().max(0);
 		let mut flows = Vec::new();
 		let mut shortfalls = Vec::new();
@@ -178,14 +207,25 @@ impl LoanPayment {
 			if outstanding == 0 {
 				break;
 			}
-			let month = first.year_month();
+			let month = first.0.year_month();
+			let before = entered_ahead(counted..Some(month))?;
+			outstanding = outstanding.saturating_sub(before.minor()).max(0);
 			let count = dates[start..]
 				.iter()
-				.take_while(|date| date.year_month() == month)
+				.take_while(|(date, _)| date.year_month() == month)
 				.count();
 			let shares = self.month_interest(outstanding, month, count, so_far)?;
-			for (date, interest) in dates[start..start + count].iter().zip(shares) {
-				if outstanding == 0 {
+			counted = Some(month.offset(1)?);
+			let this_month = entered_ahead(Some(month)..counted)?;
+			outstanding = outstanding.saturating_sub(this_month.minor()).max(0);
+			let is_paid_off_ahead = outstanding == 0;
+			if is_paid_off_ahead && self.rate_bps.is_none() {
+				break;
+			}
+			let escrow = if is_paid_off_ahead { 0 } else { escrow };
+			for ((date, payment), interest) in dates[start..start + count].iter().zip(shares) {
+				let payment = payment.minor();
+				if outstanding == 0 && !is_paid_off_ahead {
 					break;
 				}
 				let owed = interest.checked_add(escrow).ok_or(CoreError::Overflow)?;
@@ -243,21 +283,19 @@ impl LoanPayment {
 		outstanding: i64,
 		month: YearMonth,
 		count: usize,
-		so_far: Option<MonthSoFar>,
+		so_far: &[MonthSoFar],
 	) -> Result<Vec<i64>, CoreError> {
 		let Some(rate) = self.rate_bps else {
 			return Ok(vec![self.last_interest.minor().max(0); count]);
 		};
-		let this_month = so_far.filter(|so_far| so_far.month == month);
-		let start = match this_month {
-			Some(so_far) => outstanding
-				.checked_add(so_far.principal.minor())
-				.ok_or(CoreError::Overflow)?,
-			None => outstanding,
-		};
+		let this_month = || so_far.iter().filter(|paid| paid.month == month);
+		let already_taken = this_month().filter(|paid| !paid.is_ahead);
+		let start = outstanding
+			.checked_add(Money::checked_sum(already_taken.map(|paid| paid.principal))?.minor())
+			.ok_or(CoreError::Overflow)?;
 		let total = i64::try_from(round_half_up(i128::from(start) * i128::from(rate), 120_000))
 			.map_err(|_| CoreError::Overflow)?;
-		let booked = this_month.map_or(0, |so_far| so_far.interest.minor());
+		let booked = Money::checked_sum(this_month().map(|paid| paid.interest))?.minor();
 		let total = total.checked_sub(booked).ok_or(CoreError::Overflow)?.max(0);
 		let n = i64::try_from(count)
 			.map_err(|_| CoreError::Overflow)?
@@ -267,10 +305,12 @@ impl LoanPayment {
 	}
 }
 
-/// What a loan has already been paid in the month a split starts in.
+/// What a loan's own rows already pay in one month.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MonthSoFar {
 	pub month: YearMonth,
 	pub interest: Money,
 	pub principal: Money,
+	/// Dated after today, so today's balance still owes this principal.
+	pub is_ahead: bool,
 }

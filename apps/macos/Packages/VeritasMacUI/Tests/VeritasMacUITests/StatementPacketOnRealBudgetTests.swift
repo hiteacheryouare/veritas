@@ -3,6 +3,7 @@ import PDFKit
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The statement packet (ST-3.1) exported from fixtures/synthetic/all-features
@@ -78,7 +79,7 @@ struct StatementPacketOnRealBudgetTests {
 			let closing = try #require(documents.first { $0.kind == .ownersEquity }?.lines.last)
 			#expect(netWorth.title == "Net worth" && closing.title == "Closing equity" && closing.amount == netWorth.amount, "ST-3 check 3 as printed")
 
-			let sankeyPage = try #require(pages.firstIndex { $0.contains("Where the income went") && !$0.hasPrefix("Financial statements") })
+			let sankeyPage = try #require(pages.firstIndex { $0.contains("Money flow") && !$0.hasPrefix("Financial statements") })
 			#expect(pages[sankeyPage].contains("2025"), "the chart's own period")
 			let cardPage = try #require(pages.firstIndex { $0.contains("Spending in 2025") })
 			let figure = try #require(charts.values.compactMap { content -> SummaryCardFigure? in
@@ -164,7 +165,7 @@ struct StatementPacketOnRealBudgetTests {
 	}
 
 	@Test func notesAreKeptPerYearInTheBudgetAndNotOnThisMac() async throws {
-		let suite = "veritas-packet-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-packet")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let marker = "packet-note-\(UUID().uuidString)"

@@ -571,9 +571,9 @@ struct PacketsAndPinsTests {
 		#expect(model.statementPacket(year: 2025) == packet)
 	}
 
-	private static func conflict() -> DocumentConflict {
+	private static func conflict(otherHas saves: [String] = []) -> DocumentConflict {
 		let version = ConflictVersion(side: .other, device: "Another Mac", fileName: "a", savedAt: nil, transactions: 1)
-		return DocumentConflict(name: "a", thisMac: version, other: version, folder: URL(filePath: "/tmp"), setAsideName: "a 2", watchesFolder: true)
+		return DocumentConflict(name: "a", thisMac: version, other: version, folder: URL(filePath: "/tmp"), setAsideName: "a 2", watchesFolder: true, generations: ["2", "1"], otherGenerations: saves + ["1"])
 	}
 
 	@Test func aPacketThatCantGoIntoTheFileStaysHereThroughAConflict() async {
@@ -599,7 +599,7 @@ struct PacketsAndPinsTests {
 		library.changedElsewhere = true
 		await model.refresh()
 		#expect(library.sessions.count == 2)
-		library.conflict = Self.conflict()
+		library.conflict = Self.conflict(otherHas: ["3", "2"])
 		await model.refresh()
 		await model.closeBudget()
 		#expect(settings.packetsAndPins(for: Self.a).isEmpty)

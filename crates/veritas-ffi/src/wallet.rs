@@ -789,6 +789,18 @@ pub struct WrittenRow {
 	pub amount: i64,
 	/// Each envelope it lands in, once, with `nil` for a part that has none.
 	pub category_ids: Vec<Option<String>>,
+	/// The same without the parts that move to another account and have no envelope.
+	pub filed_category_ids: Vec<Option<String>>,
+	/// What those envelopes take, with the row's sign.
+	pub filed_amount: i64,
+	/// What the other parts put on each account, below 0 when it comes from there.
+	pub moved_to: Vec<MovedTo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MovedTo {
+	pub account_id: String,
+	pub amount: i64,
 }
 
 /// The month from the move's through this one that the save leaves lowest.
@@ -797,6 +809,13 @@ pub struct ToBudgetShort {
 	pub month: Month,
 	/// Below 0.
 	pub to_budget: i64,
+}
+
+fn envelope_ids(envelopes: &[Option<CategoryId>]) -> Vec<Option<String>> {
+	envelopes
+		.iter()
+		.map(|envelope| envelope.as_ref().map(ToString::to_string))
+		.collect()
 }
 
 fn effects(effects: &core::CardEffects) -> CardEffects {
@@ -1190,10 +1209,16 @@ impl Session {
 						transaction_id: row.transaction.to_string(),
 						account_id: row.account.to_string(),
 						amount: row.amount.minor(),
-						category_ids: row
-							.envelopes
+						category_ids: envelope_ids(&row.envelopes),
+						filed_category_ids: envelope_ids(&row.filed),
+						filed_amount: row.filed_amount.minor(),
+						moved_to: row
+							.moved_to
 							.iter()
-							.map(|envelope| envelope.as_ref().map(ToString::to_string))
+							.map(|(account, amount)| MovedTo {
+								account_id: account.to_string(),
+								amount: amount.minor(),
+							})
 							.collect(),
 					})
 					.collect(),

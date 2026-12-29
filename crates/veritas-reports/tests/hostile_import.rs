@@ -566,7 +566,7 @@ fn use_budget(data: &BudgetData) {
 		let _ = book.run(&input, data, &mut payees);
 	}
 	let mut payees = BudgetPayees::new(data, || PayeeId::new("made"));
-	let _ = advance_schedules(&book, data, &mut payees, civil);
+	let _ = advance_schedules(&book, data, &LinkedRows::new(data), &mut payees, civil);
 	let year_on = CivilDate::from(today.checked_add_days(chrono::Days::new(366)).unwrap());
 	let ids: Vec<ScheduleId> = data.schedules.keys().cloned().collect();
 	let linked = LinkedRows::new(data);

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The whole workspace in an offscreen window, open on the stub budget's Budget page.
@@ -22,7 +23,7 @@ final class WorkspaceProbe {
 		workspace.chooseMonthCount(nil)
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		workspace.go(to: .screen(.budget))
-		suite = "veritas-workspace-probe-\(UUID().uuidString)"
+		suite = TestDefaults.suite("veritas-workspace-probe")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		let size = CGSize(width: width, height: 800)
 		window = FixedSizeWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)

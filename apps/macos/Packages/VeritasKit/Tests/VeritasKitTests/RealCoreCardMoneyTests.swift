@@ -157,6 +157,58 @@ struct RealCoreCardMoneyTests {
 		}
 	}
 
+	/// A load bought from Checking, with `rule` on everything Checking pays.
+	private func bought(onto card: WalletCard, rule actions: [RuleAction], in budget: RealBudget) async throws -> CardMoneyModel {
+		let onChecking = RuleCondition(field: .account, op: .is, value: .id(id: AllFeatures.checking))
+		try #require(await budget.workspace.perform(.createRule(draft: RuleDraft(stage: .post, conditionsOp: .and, conditions: [onChecking], actions: actions))))
+		let model = await dialog(.load, card, in: budget)
+		model.amount.type("20")
+		model.source.kind = .bought
+		model.source.paidFromID = AllFeatures.checking
+		model.source.chosenBudget = BudgetPlace(categoryId: AllFeatures.groceries)
+		await model.refreshPreview()
+		return model
+	}
+
+	@Test func aLoadARuleWouldDeleteSaysWhyAndIsntSaved() async throws {
+		try await with { budget in
+			let card = try await gift(500, in: budget)
+			let model = try await bought(onto: card, rule: [RuleAction(op: .deleteTransaction, field: nil, value: .nothing, splitIndex: 0)], in: budget)
+			let refusal = try #require(model.sentence?.refusal)
+			#expect(refusal.contains("rules deletes") && model.sentence?.text == nil)
+			let steps = steps(budget)
+			#expect(await !model.save())
+			#expect(model.problem == refusal && balance(card, in: budget) == 500 && self.steps(budget) == steps)
+
+			model.source.kind = .rewards
+			await model.refreshPreview()
+			#expect(model.sentence?.text?.contains("adds 20.00 to Corner Coffee") == true, "no rule runs on it")
+		}
+	}
+
+	/// The sentence is read from the plan, so it never says money goes on the card that a rule files elsewhere.
+	@Test(arguments: [true, false]) func aLoadARuleSplitsSaysWhatReachesTheCard(_ someReachesIt: Bool) async throws {
+		try await with { budget in
+			let card = try await gift(500, in: budget)
+			let payees = try await #require(budget.workspace.report { try await $0.payees() })
+			let shop = try #require(payees.first { $0.transferAccountId == nil }).id
+			let toCard = try #require(payees.first { $0.transferAccountId == card.account?.id }).id
+			let set = { (field: RuleField, id: String, line: UInt32) in RuleAction(op: .set, field: field, value: .id(id: id), splitIndex: line) }
+			let model = try await bought(onto: card, rule: [
+				RuleAction(op: .setSplitAmount, field: nil, value: .amount(amount: -500), splitIndex: 1), set(.payee, shop, 1), set(.category, AllFeatures.diningOut, 1),
+				RuleAction(op: .setSplitAmount, field: nil, value: .nothing, splitIndex: 2), set(.payee, someReachesIt ? toCard : shop, 2)
+			], in: budget)
+			let checking = try #require(model.payingAccounts.first { $0.id == AllFeatures.checking }).name
+			let own = model.envelopeName(try #require(card.envelopeId))
+			let said = someReachesIt
+				? "Saving moves 20.00 from \(checking), puts 15.00 of it on Corner Coffee and records the other 5.00 in Dining Out. 15.00 of budget moves from Groceries to \(own)."
+				: "Saving records 20.00 from \(checking) split between Dining Out and Uncategorized, and none of it goes on Corner Coffee."
+			#expect(model.sentence?.text == said)
+			try #require(await model.save(), "\(model.problem ?? "")")
+			#expect(balance(card, in: budget) == (someReachesIt ? 2_000 : 500))
+		}
+	}
+
 	/// GC-2.4a: the budget comes from the card that pays, so nothing asks where from.
 	@Test func aLoadFromAnotherCardNeverAsksForItsBudget() async throws {
 		try await with { budget in
@@ -512,7 +564,7 @@ struct CardMoneyPreviewTests {
 		}
 		/// What the rules make of a purchase. As it was typed unless a test says otherwise.
 		@Guarded var written: @Sendable (CardPurchase) -> [WrittenRow] = { purchase in
-			[WrittenRow(transactionId: purchase.id, accountId: "card-account", amount: -purchase.amount, categoryIds: [purchase.categoryId])]
+			[WrittenRow(transactionId: purchase.id, accountId: "card-account", amount: -purchase.amount, categoryIds: [purchase.categoryId], filedCategoryIds: [purchase.categoryId], filedAmount: -purchase.amount, movedTo: [])]
 		}
 
 		func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview {
@@ -673,9 +725,9 @@ struct CardMoneyPreviewTests {
 			await model.refreshPreview()
 			return model.sentence?.text
 		}
-		let split = await sentence { [WrittenRow(transactionId: $0.id, accountId: "card-account", amount: -700, categoryIds: [ids[0], nil])] }
+		let split = await sentence { [WrittenRow(transactionId: $0.id, accountId: "card-account", amount: -700, categoryIds: [ids[0], nil], filedCategoryIds: [ids[0], nil], filedAmount: -700, movedTo: [])] }
 		#expect(split == "Saving records 7.00 split between \(names[0]) and Uncategorized.")
-		let elsewhere = await sentence { [WrittenRow(transactionId: $0.id, accountId: "checking", amount: -650, categoryIds: [ids[1]])] }
+		let elsewhere = await sentence { [WrittenRow(transactionId: $0.id, accountId: "checking", amount: -650, categoryIds: [ids[1]], filedCategoryIds: [ids[1]], filedAmount: -650, movedTo: [])] }
 		#expect(elsewhere == "Saving records 6.50 on Checking in \(names[1]).")
 	}
 

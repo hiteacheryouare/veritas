@@ -60,7 +60,7 @@ struct FirstScreenView: View {
 
 	private var question: some View {
 		StepScroll {
-			StepHeading(title: OnboardingWords.Source.title, line: OnboardingWords.Source.line)
+			StepHeading(title: OnboardingWords.Source.title)
 				.accessibilityIdentifier("importFrom.title")
 			SourceTiles(
 				sources: OnboardingFlow.sources(offeringBankFile: model.offersBankFileImport),

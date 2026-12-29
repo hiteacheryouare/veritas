@@ -21,13 +21,16 @@ public struct SidebarGroup: Hashable, Identifiable, Sendable {
 	public let accounts: [SidebarAccount]
 	/// The core placed these accounts as liabilities (ST-9.1): Credit and Loans.
 	public let isLiability: Bool
+	/// The core lists these accounts under Loans (ST-9.2).
+	public let isLoans: Bool
 
 	public var id: String { name }
 
-	public init(name: String, accounts: [SidebarAccount], isLiability: Bool = false) {
+	public init(name: String, accounts: [SidebarAccount], isLiability: Bool = false, isLoans: Bool = false) {
 		self.name = name
 		self.accounts = accounts
 		self.isLiability = isLiability
+		self.isLoans = isLoans
 	}
 }
 
@@ -139,7 +142,15 @@ public struct BudgetOverview: Hashable, Sendable {
 public extension BudgetOverview {
 	/// Whether the core places this account as a liability (ST-9.1), as the sidebar groups it.
 	func isLiability(_ accountID: String) -> Bool {
-		accountGroups.first { $0.accounts.contains { $0.id == accountID } }?.isLiability ?? false
+		group(of: accountID)?.isLiability ?? false
+	}
+
+	func isLoan(_ accountID: String) -> Bool {
+		group(of: accountID)?.isLoans ?? false
+	}
+
+	private func group(of accountID: String) -> SidebarGroup? {
+		accountGroups.first { $0.accounts.contains { $0.id == accountID } }
 	}
 }
 
@@ -160,11 +171,17 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func startWatchingFolder() async
 	/// Saves the file again after a save that failed.
 	func retrySave() async
+	/// The window has `notice` on screen.
+	func noticeShown(_ notice: DocumentNotice) async
+	/// The window closes this session only to load the file again, so what it's saying is said again.
+	func willReload() async
 	/// Takes the file out of the Trash, back to where it was, and saves it there.
 	func putBackDocument() async throws
 
 	/// The last save, as the budget closed, may have been the one that found another version of the file.
 	var closedInConflict: Bool { get }
+	/// The save its file is at, or is about to be at.
+	func savedGenerations() async -> Set<String>
 
 	func overview() async throws -> BudgetOverview
 	func undo() async throws
@@ -356,7 +373,15 @@ public protocol BudgetSession: AnyObject, Sendable {
 	@discardableResult
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults
-	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview
+	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview
+	/// LN-17: what to ask about a move between two accounts, `nil` when both are on the same side of the budget.
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion?
+	/// The same before Mark as Move Money links two rows.
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion?
+	/// LN-5.4: what Mark Paid would do. Writes nothing.
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview
+	/// LN-2: the loan a bill's payee is, `nil` when it isn't one.
+	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan?
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws
 	/// Basis points: "9.80%" is 980.
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64
@@ -641,7 +666,7 @@ public extension BudgetLibrary {
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
 	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
-		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
+		throw FfiError.Io(message: "We couldn't move \(document.lastPathComponent) to the Trash, so it's still in its folder. Drag it to the Trash in Finder instead.")
 	}
 
 	func openCopy(document: URL) async throws -> any BudgetSession {
@@ -675,6 +700,7 @@ public extension BudgetLibrary {
 
 public extension BudgetSession {
 	var closedInConflict: Bool { false }
+	func savedGenerations() async -> Set<String> { [] }
 
 	func undoStep() async throws -> String? {
 		try await undo()
@@ -695,6 +721,8 @@ public extension BudgetSession {
 	func packetsAndPins() async throws -> PacketsAndPins { PacketsAndPins() }
 
 	func retrySave() async {}
+	func noticeShown(_ notice: DocumentNotice) async {}
+	func willReload() async {}
 	func putBackDocument() async throws {}
 
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}

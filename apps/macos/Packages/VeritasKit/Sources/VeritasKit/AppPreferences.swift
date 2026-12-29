@@ -9,15 +9,19 @@ public enum AppPreferences {
 	/// The key prefixes these preferences use, so a test launch can seed them from its arguments.
 	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", "seasonal.", "celebrate.", "details.", "reports.", ExperienceLevel.storageKey]
 
+	#if DEBUG
+	private static let testFolder = FileManager.default.temporaryDirectory.appending(path: "veritas-unit-test-prefs-\(getpid())", directoryHint: .isDirectory)
+	#endif
+
 	private static func defaultStore() -> UserDefaults {
 		#if DEBUG
-		// A unit test process starts from a cleared suite of its own, named
-		// for its process, so runs side by side never share one.
-		let testSuite = "veritas-unit-test-prefs-\(ProcessInfo.processInfo.processIdentifier)"
-		if ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName), let defaults = UserDefaults(suiteName: testSuite) {
-			defaults.removePersistentDomain(forName: testSuite)
-			atexit { UserDefaults().removePersistentDomain(forName: "veritas-unit-test-prefs-\(getpid())") }
-			return defaults
+		// A unit test process starts from an empty suite of its own, in a
+		// temporary folder that goes with it, so runs side by side never share one.
+		if ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName) {
+			try? FileManager.default.removeItem(at: testFolder)
+			try? FileManager.default.createDirectory(at: testFolder, withIntermediateDirectories: true)
+			atexit { try? FileManager.default.removeItem(at: AppPreferences.testFolder) }
+			if let defaults = UserDefaults(suiteName: testFolder.appending(path: "prefs").path(percentEncoded: false)) { return defaults }
 		}
 		#endif
 		return .standard
@@ -69,8 +73,8 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 	/// What Settings says each level shows.
 	public var detail: String {
 		switch self {
-		case .new: "Short explanations under the screens' main parts, plus \"What's this?\" buttons."
-		case .some: "\"What's this?\" buttons next to terms you might not know."
+		case .new: "Short explanations under the main parts of each screen, and an ⓘ beside terms you might not know."
+		case .some: "An ⓘ beside terms you might not know, which explains the term when you click it."
 		case .experienced: "No extra help on screen, just the tooltip on each control."
 		}
 	}
@@ -104,6 +108,7 @@ public enum DetailsKind: String, CaseIterable, Sendable {
 	case forecast
 	case statement
 	case card
+	case document
 
 	public var storageKey: String { "details.\(rawValue)" }
 

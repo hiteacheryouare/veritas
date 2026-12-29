@@ -758,17 +758,19 @@ fn hostile_hand_written_inbox_files_get_fixed_plain_reasons_in_proposal_status()
 	}
 	assert_eq!(
 		seen.get("injection").map(String::as_str),
-		Some("Veritas set this file aside."),
+		Some("We set this file aside."),
 		"{seen:?}"
 	);
 	assert_eq!(
 		seen.get("nul").map(String::as_str),
-		Some("Veritas set this file aside."),
+		Some("We set this file aside."),
 		"{seen:?}"
 	);
 	assert_eq!(
 		seen.get("huge").map(String::as_str),
-		Some("This reply is larger than 256 KB, the most Veritas reads."),
+		Some(
+			"This file is over 256 KB, which is more than we can read. Send fewer suggestions at a time."
+		),
 		"{seen:?}"
 	);
 	for name in ["link", "folder", "pipe"] {
@@ -785,7 +787,7 @@ fn hostile_hand_written_inbox_files_get_fixed_plain_reasons_in_proposal_status()
 	);
 	assert_eq!(
 		seen.get("two-blocks").map(String::as_str),
-		Some("This file holds more than one suggestion. Send them one at a time.")
+		Some("This file holds more than one set of suggestions. Send them one at a time.")
 	);
 	for id in seen.keys() {
 		let one = helper.answer("proposal_status", json!({ "proposalId": id }));

@@ -139,7 +139,7 @@ struct BillsDoubleClickTests {
 			defer { window.close() }
 			#expect(await window.until { inPopover("\(pay).confirm", of: window) != nil }, "it opened")
 
-			#expect(await workspace.perform(.payBill(billId: opened.billId, occurrence: opened.date, amount: -1_100, date: model.today)))
+			#expect(await workspace.perform(.payBill(payment: BillPayment(billId: opened.billId, occurrence: opened.date, showed: nil, amount: -1_100, date: model.today, rest: .stillDue, lines: nil, sides: [], budgetPrincipal: false))))
 			let (before, steps) = (try await total(workspace), workspace.stepCount)
 			#expect(await window.until { model.problem(for: opened.billId) == BillWords.dateMovedOn(opened.date) }, "the card says the date moved on")
 			#expect(model.card(opened.billId).map { $0.date > opened.date } == true)
@@ -188,7 +188,7 @@ struct BillsDoubleClickTests {
 			let window = TakeoverWindow { LiveCard(id: opened.billId, model: model) }
 			defer { window.close() }
 			let point = try await window.middle(of: "\(pay).confirm")
-			#expect(await workspace.perform(.payBill(billId: opened.billId, occurrence: opened.date, amount: -1_100, date: model.today)))
+			#expect(await workspace.perform(.payBill(payment: BillPayment(billId: opened.billId, occurrence: opened.date, showed: nil, amount: -1_100, date: model.today, rest: .stillDue, lines: nil, sides: [], budgetPrincipal: false))))
 			let (before, steps) = (try await total(workspace), workspace.stepCount)
 			#expect(model.card(opened.billId)?.date == opened.date, "the page is behind")
 
@@ -196,7 +196,7 @@ struct BillsDoubleClickTests {
 			_ = try await ConfirmButtonPressTests.find("\(pay).problem", in: window)
 			#expect(await window.until { model.card(opened.billId)?.date != opened.date })
 			window.click(try await window.middle(of: "\(pay).confirm"))
-			await window.press(.return)
+			await window.pressNow(.return)
 			await window.settle(1)
 
 			#expect(workspace.stepCount == steps)
@@ -238,7 +238,7 @@ struct BillsDoubleClickTests {
 
 			window.click(point, count: 1)
 			window.click(point, count: 2)
-			await window.press(.return)
+			await window.pressNow(.return)
 
 			#expect(await window.until { toasts.current != nil })
 			#expect(toasts.current?.message == "Marked Amber lamp paid")
@@ -268,7 +268,7 @@ struct BillsDoubleClickTests {
 
 			window.click(point, count: 1)
 			window.click(point, count: 2)
-			await window.press(.return)
+			await window.pressNow(.return)
 
 			#expect(await window.until { !window.center.isActive }, "the editor closes and stays closed")
 			await window.settle(1)

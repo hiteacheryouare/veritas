@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{Datelike, Days, NaiveDate};
 use veritas_domain::{BudgetData, CategoryId, CoreError, LiveRow, LiveRows, Money, YearMonth};
 
-use super::{calculate_time_range, meta_filter, passing_between};
+use super::{calculate_time_range, meta_filter};
 use crate::category_filter::{Candidate, CategoryFilter};
 use crate::json::Json;
 use crate::widget_meta::{AverageWindow, average_window};
@@ -267,9 +267,14 @@ pub fn spending(
 		ranges.push((start_to, end_to));
 	}
 	for (from, to) in ranges {
-		for row in passing_between(rows, &filter, from, to) {
-			let row = row?;
-			if row.amount == Money::ZERO || !counted(rows, row) {
+		// `amount` is above or below zero in both of `makeQuery`'s queries
+		// (`spreadsheets/makeQuery.ts:28-31`), so a zero row is never one of them.
+		let moved = rows
+			.rows()
+			.iter()
+			.filter(|row| (from..=to).contains(&row.date) && row.amount != Money::ZERO);
+		for row in moved {
+			if !filter.matches(rows.budget(), row.transaction)? || !counted(rows, row) {
 				continue;
 			}
 			let total = if row.amount > Money::ZERO {

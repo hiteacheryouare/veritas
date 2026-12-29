@@ -8,6 +8,7 @@ import VeritasKit
 /// Renders the sidebar header with each seasonal layer, moving and under
 /// Reduce Motion, light and dark, into target/screenshots/seasonal.
 @MainActor
+@Suite(.processGlobals)
 struct SeasonalScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

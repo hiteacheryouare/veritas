@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// docs/finance/import-export.md EXP-6: the summary after importing a file that was edited in Actual.
@@ -8,7 +9,7 @@ import VeritasCore
 struct ActualEditsTests {
 	private let library = OnboardingLibrary()
 	private let folder = TestFolder("edits")
-	private let defaults = UserDefaults(suiteName: "veritas-actual-edits-\(UUID().uuidString)")!
+	private let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-actual-edits"))!
 	private let zip = URL(filePath: "/tmp/household.zip")
 
 	private func makeWorkspace(asksExperience: Bool = false) -> WorkspaceModel {
@@ -26,11 +27,11 @@ struct ActualEditsTests {
 		(.severalGoalLines(goal: "Trip", target: 30_000), "Trip now has more than one #goal line, so its target stays $300.00."),
 		(.goalLineNotPositive(goal: "Trip", target: 30_000), "The #goal line on Trip has an amount of zero or less, so its target stays $300.00."),
 		(.envelopeUnarchived(envelope: "Gifts"), "Gifts is visible in Actual, so it's no longer archived."),
-		(.billRestarted(bill: "Gym", filing: .bill, account: "Checking"), "Gym was restarted in Actual, so it isn't paused any more."),
-		(.billRestarted(bill: nil, filing: .bill, account: "Checking"), "An unnamed bill from Checking was restarted in Actual, so it isn't paused any more."),
-		(.billRestarted(bill: nil, filing: .paycheck, account: "Checking"), "An unnamed paycheck into Checking was restarted in Actual, so it isn't paused any more."),
-		(.billRestarted(bill: nil, filing: .scheduled, account: "Checking"), "An unnamed scheduled transaction in Checking was restarted in Actual, so it isn't paused any more."),
-		(.billRestarted(bill: nil, filing: .paycheck, account: nil), "An unnamed paycheck was restarted in Actual, so it isn't paused any more."),
+		(.billRestarted(bill: "Gym", filing: .bill, account: "Checking"), "Gym was restarted in Actual, so it isn't paused anymore."),
+		(.billRestarted(bill: nil, filing: .bill, account: "Checking"), "An unnamed bill from Checking was restarted in Actual, so it isn't paused anymore."),
+		(.billRestarted(bill: nil, filing: .paycheck, account: "Checking"), "An unnamed paycheck into Checking was restarted in Actual, so it isn't paused anymore."),
+		(.billRestarted(bill: nil, filing: .scheduled, account: "Checking"), "An unnamed scheduled transaction in Checking was restarted in Actual, so it isn't paused anymore."),
+		(.billRestarted(bill: nil, filing: .paycheck, account: nil), "An unnamed paycheck was restarted in Actual, so it isn't paused anymore."),
 		(.billRenamed(from: "Gym", to: "Climbing"), "Gym was renamed Climbing in Actual, so we renamed it here too."),
 		(.tagRenamed(from: "med", to: "health", bucket: "medical"), "#med was renamed #health in Actual and still counts toward Medical."),
 		(.tagRenamed(from: "med", to: "health", bucket: "none"), "#med was renamed #health in Actual and is still left out of tax buckets."),

@@ -18,7 +18,6 @@ public enum OnboardingWords {
 
 	public enum Source {
 		public static let title = "How do you want to start?"
-		public static let line = "Make a new budget, or bring in what you have from another app or a file."
 		public static let recent = "Recent"
 
 		public static func title(_ source: OnboardingFlow.Source) -> String {
@@ -67,7 +66,6 @@ public enum OnboardingWords {
 		public static let ynabChoose = "Choose Files…"
 		public static let working = "Reading your budget…"
 		public static let foundTitle = "Does this match your old budget?"
-		public static let foundLine = "We counted these in the file you chose."
 		public static let confirm = "That Looks Right"
 		public static let another = "Choose a Different File"
 		public static let accounts = "accounts"
@@ -112,7 +110,7 @@ public enum OnboardingWords {
 		public static let variesLine = "With pay that varies, there's no date to expect it on, so we leave it out of Bills."
 		public static let notOneAmount = "Enter an amount more than zero, or leave this blank."
 
-		public static func cannotRead(_ text: String) -> String { "We can't read \"\(text)\" as an amount." }
+		public static func cannotRead(_ text: String) -> String { "We can't read \(text) as an amount." }
 
 		public static let nextPayday = "When's the next payday?"
 		public static let nextPaydayLine = "Pick the day the money reaches your account, or leave this off and we'll choose one."
@@ -186,7 +184,7 @@ public enum OnboardingWords {
 		public static let account = "Add it to"
 		public static let choose = "Choose a File…"
 		public static let chooseAnother = "Choose a Different File"
-		public static let csvElsewhere = "Setup takes OFX, QFX and QIF files. Once you're set up, you can bring in a CSV from File › Import › Bank File (OFX, QFX, QIF)… while its account is open."
+		public static let csvElsewhere = "Setup takes OFX, QFX and QIF files. Once you're set up, you can bring in a CSV from File › Import › Bank File (OFX, QFX, QIF, CSV)… while its account is open."
 
 		public static func added(_ count: Int, into account: String) -> String {
 			count == 1 ? "Added 1 transaction to \(account)." : "Added \(count) transactions to \(account)."

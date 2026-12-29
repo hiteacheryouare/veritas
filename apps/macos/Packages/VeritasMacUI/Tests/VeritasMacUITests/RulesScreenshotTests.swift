@@ -8,6 +8,7 @@ import VeritasKit
 
 /// The Rules page on the stub budget, light and dark, into target/screenshots/rules.
 @MainActor
+@Suite(.processGlobals)
 struct RulesScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

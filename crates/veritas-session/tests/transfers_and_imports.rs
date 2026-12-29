@@ -173,7 +173,7 @@ fn only_two_unlinked_rows_of_different_accounts_that_cancel_can_be_linked() {
 		ids(&["a", "parent"]),
 		ids(&["a"]),
 	] {
-		assert!(make_transfer(&data, &refused).is_err());
+		assert!(make_transfer(&data, &refused, None, date("2026-12-01")).is_err());
 	}
 }
 
@@ -199,7 +199,7 @@ fn linking_changes_only_payee_transfer_and_category_imp_d4() {
 	b.category = Some(CategoryId::new("rent"));
 	add(&mut data, a.clone());
 	add(&mut data, b.clone());
-	let planned = make_transfer(&data, &ids(&["a", "b"])).unwrap();
+	let planned = make_transfer(&data, &ids(&["a", "b"]), None, date("2026-12-01")).unwrap();
 	put(&mut data, planned);
 
 	let (a_after, b_after) = (live(&data, "a"), live(&data, "b"));
@@ -242,7 +242,7 @@ fn between_on_and_off_budget_the_on_budget_row_keeps_its_category() {
 	let mut arrives = row("b", "sav", "2026-01-31", 50_000);
 	arrives.category = Some(CategoryId::new("rent"));
 	add(&mut data, arrives);
-	let planned = make_transfer(&data, &ids(&["b", "a"])).unwrap();
+	let planned = make_transfer(&data, &ids(&["b", "a"]), None, date("2026-12-01")).unwrap();
 	put(&mut data, planned);
 	assert_eq!(live(&data, "a").category, Some(CategoryId::new("rent")));
 	assert_eq!(
@@ -261,7 +261,7 @@ fn a_reconciled_row_is_linked_and_stays_reconciled() {
 	locked.cleared = true;
 	add(&mut data, locked);
 	add(&mut data, row("b", "chk2", "2026-01-31", -50_000));
-	let planned = make_transfer(&data, &ids(&["a", "b"])).unwrap();
+	let planned = make_transfer(&data, &ids(&["a", "b"]), None, date("2026-12-01")).unwrap();
 	put(&mut data, planned);
 	let after = live(&data, "a");
 	assert!(after.reconciled && after.cleared);
@@ -279,7 +279,7 @@ fn imp_e4_linking_a_budget_to_off_budget_pair_zeroes_net_profit_and_asks_for_rev
 		(-50_000, 50_000),
 		"unlinked, CHK's +50000 counts as income-sized spending, row 15"
 	);
-	let planned = make_transfer(&data, &ids(&["a", "b"])).unwrap();
+	let planned = make_transfer(&data, &ids(&["a", "b"]), None, date("2026-12-01")).unwrap();
 	put(&mut data, planned);
 	assert_eq!(month_report(&data, "2026-01"), (0, 0));
 	let row = classify(&data)
@@ -297,7 +297,7 @@ fn imp_e4_linking_two_on_budget_legs_in_two_months_zeroes_both() {
 	add(&mut data, row("in", "chk", "2026-02-02", 50_000));
 	assert_eq!(month_report(&data, "2026-01"), (50_000, -50_000));
 	assert_eq!(month_report(&data, "2026-02"), (-50_000, 50_000));
-	let planned = make_transfer(&data, &ids(&["out", "in"])).unwrap();
+	let planned = make_transfer(&data, &ids(&["out", "in"]), None, date("2026-12-01")).unwrap();
 	put(&mut data, planned);
 	assert_eq!(month_report(&data, "2026-01"), (0, 0));
 	assert_eq!(month_report(&data, "2026-02"), (0, 0));
@@ -361,6 +361,7 @@ fn imp_6_6_attaching_to_a_reconciled_row_stores_only_the_link() {
 			row: 0,
 			action: RowAction::Attach,
 			existing: Some(TransactionId::new("typed")),
+			toward: None,
 		}],
 		true,
 	);
@@ -396,6 +397,7 @@ fn imp_6_9_a_qif_link_keeps_the_bank_id_actual_has_and_an_ofx_link_replaces_it()
 			row: 0,
 			action: RowAction::Attach,
 			existing: Some(id.clone()),
+			toward: None,
 		}]
 	};
 

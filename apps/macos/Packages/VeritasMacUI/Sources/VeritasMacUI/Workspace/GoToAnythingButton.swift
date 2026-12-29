@@ -15,7 +15,7 @@ struct GoToAnythingButton: View {
 					.foregroundStyle(.textSecondary)
 			}
 		}
-		.help("Go to anything (⌘K)")
+		.help("Go to Anything (⌘K)")
 		.accessibilityLabel("Go to Anything")
 		.accessibilityIdentifier("toolbar.goToAnything")
 	}

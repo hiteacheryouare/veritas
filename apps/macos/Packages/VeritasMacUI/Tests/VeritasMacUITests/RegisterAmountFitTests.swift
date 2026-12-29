@@ -4,6 +4,7 @@ import Testing
 import VeritasCore
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// A register at 1280 with the sidebar open shows every amount in full, on the
@@ -26,7 +27,7 @@ struct RegisterAmountFitTests {
 
 	@Test(arguments: registers, Sidebar.allCases)
 	func everyAmountShowsInFullAt1280(destination: Destination, sidebar: Sidebar) async throws {
-		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-amount-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let besideWidth = Size.sidebar + 1
@@ -53,7 +54,7 @@ struct RegisterAmountFitTests {
 	}
 
 	@Test func aPageOpenedWithTheRoomAResizeLeftLaysOutAsTheResizedOne() async throws {
-		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-amount-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let destination = Destination.account(id: "checking")
@@ -72,7 +73,7 @@ struct RegisterAmountFitTests {
 
 	/// The smallest window with its sidebar open, where a register has the least room.
 	@Test(arguments: registers) func everyHeadingShowsInFullInTheSmallestWindowWithoutScrollingSideways(destination: Destination) async throws {
-		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-amount-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = await workspace(at: destination, pageOnly: true, width: WorkspaceWindow.minimumSize.width - Size.sidebar - 1, defaults: defaults)
@@ -87,6 +88,34 @@ struct RegisterAmountFitTests {
 		}
 		let room = try #require(table.enclosingScrollView).contentView.bounds.width
 		#expect(table.frame.width <= room + 0.5, "the table is \(table.frame.width) wide in \(room)")
+	}
+
+	/// Rows that loaded before the table had a size have to be measured before it first draws,
+	/// with no turn of the run loop in between for the columns to catch up in.
+	@Test(arguments: [true, false])
+	func theVeryFirstDrawFitsEveryDateAndFigure(isSmallest: Bool) async throws {
+		let width = isSmallest ? WorkspaceWindow.minimumSize.width - Size.sidebar - 1 : 1200
+		_ = NSApplication.shared
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let model = RegisterModel(workspace: workspace, scope: .account(accountId: "checking"))
+		await model.load()
+		let hosting = NSHostingView(rootView: RegisterTable(model: model, open: { _ in }, delete: { _ in }))
+		hosting.frame = NSRect(x: 0, y: 0, width: width, height: 700)
+		let window = FixedSizeWindow(contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		defer { window.close() }
+		window.contentView = hosting
+		hosting.layoutSubtreeIfNeeded()
+
+		let table = try #require(Self.views(of: RegisterNSTable.self, in: hosting).first)
+		#expect(model.total > 0)
+		for kind in [RegisterTable.Column.date, .amount, .balance] {
+			let widest = (0..<min(model.total, 60)).compactMap { model.loadedRow(at: $0) }
+				.map { RegisterCell.width(of: RegisterCell.text(of: $0, in: kind, model: model), in: kind) }.max() ?? 0
+			let column = try column(kind, of: table)
+			#expect(column.width >= widest, "\(kind) is \(column.width) wide for text \(widest) wide")
+		}
 	}
 
 	@Test func textColumnsShareTheRoomInProportionDownToTheirMinimum() {
@@ -173,14 +202,15 @@ struct RegisterAmountFitTests {
 
 	/// A very wide drag widens the table past its clip view, which fits the columns
 	/// again while the divider is still held. The drag still lands, held to the room
-	/// that keeps every figure whole.
+	/// that keeps every figure whole. The text columns still split the room in proportion,
+	/// so only a drag far past the window takes the others all the way to their minimums.
 	@Test func aPayeeDragWiderThanTheWindowStopsWhereTheFiguresStillFit() async throws {
 		let (window, table) = try await register(.onBudget)
 		defer { window.close() }
 		let payee = try column(.payee, of: table)
 		let start = payee.width
 		let before = table.columnDragBegan()
-		payee.width += 2000
+		payee.width += 20_000
 		table.fitColumns()
 		window.layoutIfNeeded()
 		table.columnDragEnded(changedFrom: before)
@@ -231,7 +261,7 @@ struct RegisterAmountFitTests {
 	}
 
 	@Test func widthsSurviveARelaunch() async throws {
-		let suite = "veritas-register-widths-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-register-widths")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let (window, table) = try await register(.all, settings: BookmarkedBudgetSettings(defaults: defaults))
@@ -394,6 +424,8 @@ struct RegisterAmountFitTests {
 			return Fit(problems: ["no register table"], rows: 0, widths: [:])
 		}
 		let column = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.amount.rawValue))
+		let date = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.date.rawValue))
+		let balance = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.balance.rawValue))
 		guard column >= 0, !table.tableColumns[column].isHidden else {
 			return Fit(problems: ["no Amount column"], rows: 0, widths: [:])
 		}
@@ -410,6 +442,13 @@ struct RegisterAmountFitTests {
 		let range = table.rows(in: visible)
 		var rows = 0
 		for row in range.location..<(range.location + range.length) {
+			for other in [date, balance] where other >= 0 && !table.tableColumns[other].isHidden {
+				guard let label = (table.view(atColumn: other, row: row, makeIfNecessary: true) as? RegisterCell)?.textField else { continue }
+				let needs = label.cell?.cellSize.width ?? 0
+				if !label.stringValue.isEmpty, needs > label.frame.width + 0.5 {
+					problems.append("row \(row) \"\(label.stringValue)\" needs \(needs) and has \(label.frame.width)")
+				}
+			}
 			guard let cell = table.view(atColumn: column, row: row, makeIfNecessary: true) as? RegisterCell,
 			      let label = cell.textField, !label.stringValue.isEmpty else { continue }
 			rows += 1

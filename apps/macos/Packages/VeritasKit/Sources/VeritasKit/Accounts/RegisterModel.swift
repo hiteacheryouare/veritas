@@ -26,7 +26,7 @@ public struct PayeeText: Hashable, Sendable {
 		self.init(payee: row.payee, amount: row.amount, isTransfer: row.transferAccountId != nil)
 	}
 
-	init(payee: String?, amount: Int64, isTransfer: Bool) {
+	public init(payee: String?, amount: Int64, isTransfer: Bool) {
 		let name = payee ?? ""
 		if isTransfer {
 			direction = amount < 0 ? "→" : "←"
@@ -37,11 +37,19 @@ public struct PayeeText: Hashable, Sendable {
 		}
 	}
 
-	/// A payee picked for money going out, as bills and rules pick one: a
-	/// transfer payee reads "→ To Car loan".
-	public init(_ payee: PayeeDetail) {
-		direction = payee.transferAccountId == nil ? nil : "→"
-		text = payee.transferAccountId == nil ? payee.name : "To \(payee.name)"
+	/// A payee as a picker lists it. A rule doesn't know which way its money moves, so its transfer
+	/// payees read "To or from Savings", with no arrow.
+	public init(_ payee: PayeeDetail, receives: Bool?) {
+		guard payee.transferAccountId != nil, receives == nil else {
+			self.init(payee: payee.name, amount: receives == true ? 1 : -1, isTransfer: payee.transferAccountId != nil)
+			return
+		}
+		self.init(direction: nil, text: "To or from \(payee.name)")
+	}
+
+	private init(direction: String?, text: String) {
+		self.direction = direction
+		self.text = text
 	}
 
 	public var spoken: String { text }
@@ -96,6 +104,8 @@ public final class RegisterModel {
 	public var selection: Set<String> = []
 	/// Whether the core would make a transfer of the two selected rows.
 	public private(set) var canMakeTransfer = false
+	/// Mark as Move Money, while it asks where the money is from (LN-17).
+	public var linking: LinkMoneyModel?
 	public var isReconciling = false
 
 	@ObservationIgnored private var pages: [Int: [RegisterRow]] = [:]
@@ -338,10 +348,24 @@ public final class RegisterModel {
 		canMakeTransfer = answer
 	}
 
+	/// Joins the two selected rows, or opens `linking` when the core has something to ask first.
 	@discardableResult
 	public func makeTransfer() async -> Bool {
 		guard canMakeTransfer else { return false }
-		let done = await workspace.perform(.makeTransfer(transactionIds: selection.sorted()))
+		let ids = selection.sorted()
+		guard let asked = await workspace.report({ try await $0.linkingQuestion(ids) }) else { return false }
+		if let question = asked {
+			var rows: [RegisterRow] = []
+			for id in ids {
+				guard let row = await workspace.report({ try await $0.registerRow(id) }) else { return false }
+				rows.append(row)
+			}
+			guard rows.count == 2, selection.sorted() == ids else { return false }
+			let outsideFirst = rows[0].accountId == question.outsideAccountId
+			linking = LinkMoneyModel(workspace: workspace, from: rows[outsideFirst ? 0 : 1], to: rows[outsideFirst ? 1 : 0], question: question)
+			return false
+		}
+		let done = await workspace.perform(.makeTransfer(transactionIds: ids, envelope: nil))
 		await refreshMakeTransfer()
 		return done
 	}

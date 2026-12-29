@@ -230,6 +230,45 @@ struct RealCoreClosingJourneyTests {
 		}
 	}
 
+	@Test func pressingCoverTwiceAtOnceCoversOnce() async throws {
+		try await RealBudget.with { budget in
+			_ = try await funded(budget)
+			let screen = try await overspent(budget)
+			let before = try #require(screen.sheet)
+			let cover = screen.coverSplitter(for: try #require(screen.envelope(F.diningOut)), from: F.funMoney)
+			await cover.open()
+			let row = try #require(cover.addRow())
+			cover.setPlace(place(F.groceries), for: row)
+			cover.rows[1].field?.type("4")
+			let steps = budget.workspace.stepCount
+			async let first = cover.save()
+			async let second = cover.save()
+			#expect(await [first, second].filter(\.self).count == 1)
+			#expect(await !cover.save(), "and asked again once it's done, it does nothing")
+			#expect(budget.workspace.stepCount == steps + 1)
+			let after = try await budget.monthFromDisk(current)
+			#expect(try after.row(F.diningOut).available == 0)
+			#expect(try after.row(F.funMoney).budgeted == before.row(F.funMoney).budgeted - 600)
+			#expect(try after.row(F.groceries).budgeted == before.row(F.groceries).budgeted - 400)
+		}
+	}
+
+	/// From one place, in the popover. The core finds nothing left to cover the second time.
+	@Test func coveringFromOnePlaceTwiceAtOnceTakesTheMoneyOnce() async throws {
+		try await RealBudget.with { budget in
+			_ = try await funded(budget)
+			let screen = try await overspent(budget)
+			let before = try #require(screen.sheet)
+			async let first = screen.coverOverspending(F.diningOut, from: F.funMoney)
+			async let second = screen.coverOverspending(F.diningOut, from: F.funMoney)
+			_ = await [first, second]
+			let after = try await budget.monthFromDisk(current)
+			#expect(try after.row(F.diningOut).available == 0)
+			#expect(try after.row(F.funMoney).budgeted == before.row(F.funMoney).budgeted - 1_000)
+			#expect(after.toBudget == before.toBudget)
+		}
+	}
+
 	@Test func anAlertWithNothingToRunOffersNoTryAgain() async throws {
 		try await RealBudget.with { budget in
 			budget.workspace.sampleWriteFailure = .Storage(message: "disk I/O error")

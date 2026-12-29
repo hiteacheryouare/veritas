@@ -282,7 +282,6 @@ struct ToBudgetActionsPopover: View {
 				if actions.toBudget > 0 {
 					ToBudgetActionRow(
 						title: "Move to an Envelope",
-						subtitle: "Choose an envelope and an amount",
 						isEnabled: !readOnly,
 						id: "toBudget.move",
 						action: moveToCategory
@@ -375,7 +374,7 @@ private struct ToBudgetConfirm: View {
 /// tap away (TB-3.5).
 private struct ToBudgetActionRow: View {
 	let title: String
-	let subtitle: String
+	var subtitle: String?
 	var notes: [String] = []
 	var fills: [ToBudgetFill] = []
 	var format = MoneyFormat()
@@ -392,10 +391,12 @@ private struct ToBudgetActionRow: View {
 						Text(title)
 							.font(.text(.body, weight: .semibold))
 							.foregroundStyle(isEnabled ? .textPrimary : .textTertiary)
-						Text(subtitle)
-							.font(.text(.caption))
-							.foregroundStyle(.textSecondary)
-							.fixedSize(horizontal: false, vertical: true)
+						if let subtitle {
+							Text(subtitle)
+								.font(.text(.caption))
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+						}
 						ForEach(notes, id: \.self) { note in
 							Text(note)
 								.font(.text(.caption))

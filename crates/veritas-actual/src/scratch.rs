@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use veritas_domain::CoreError;
+use veritas_domain::{CoreError, budget_file_error};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -22,8 +22,7 @@ impl ScratchDir {
 			"veritas-{purpose}-{}-{nanos}-{unique}",
 			std::process::id()
 		));
-		std::fs::create_dir(&path)
-			.map_err(|error| CoreError::Io(format!("{}: {error}", path.display())))?;
+		std::fs::create_dir(&path).map_err(|error| budget_file_error("make a copy of", &error))?;
 		Ok(ScratchDir { path })
 	}
 

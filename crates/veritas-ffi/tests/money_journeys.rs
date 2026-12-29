@@ -238,6 +238,34 @@ fn by_id<'a>(dump: &'a Value, table: &str) -> BTreeMap<String, &'a Value> {
 		.collect()
 }
 
+fn sketch(
+	loan: String,
+	date: String,
+	total: i64,
+	interest: i64,
+	escrow: i64,
+	fees: i64,
+) -> veritas_ffi::LoanPaymentDraft {
+	veritas_ffi::LoanPaymentDraft {
+		id: None,
+		from_account_id: String::new(),
+		loan_account_id: loan,
+		date,
+		total,
+		interest,
+		escrow,
+		fees,
+		principal_category_id: String::new(),
+		interest_category_id: None,
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: false,
+		fund_principal: false,
+		sides: Vec::new(),
+	}
+}
+
 #[test]
 fn editing_either_side_of_a_transfer_moves_both_dates_and_keeps_each_cleared_flag() {
 	// R-XFER-3: Veritas syncs the date, unlike Actual's server. `cleared` stays
@@ -425,9 +453,8 @@ fn refused(result: Result<Change, veritas_ffi::FfiError>) -> bool {
 
 #[test]
 fn move_money_shows_both_balances_and_asks_only_when_money_leaves_the_budget() {
-	// R-XFER-1, R-XFER-4 (off → on doesn't ask), ST-9.1 for the loan.
+	// R-XFER-1, R-XFER-4, LN-17 (off → on asks where it is from), ST-9.1 for the loan.
 	use NewAccountKind::{Checking, Investment, Loan, Savings};
-	use veritas_ffi::TransferPurpose::{Ask, None as NoAsk};
 	let scratch = Scratch::new("preview");
 	let session = import(&scratch);
 	let checking = new_account(&session, "Joint checking", Checking, 250_000);
@@ -443,21 +470,42 @@ fn move_money_shows_both_balances_and_asks_only_when_money_leaves_the_budget() {
 		(total(&session, &checking), 230_000)
 	);
 	assert_eq!((to_savings.to.now, to_savings.to.after), (10_000, 30_000));
-	assert_eq!((to_savings.purpose, to_savings.to_loan), (NoAsk, false));
+	assert_eq!(
+		(
+			to_savings.question.map(|asked| asked.incoming),
+			to_savings.to_loan
+		),
+		(None, false)
+	);
 
 	let invest = session
 		.transfer_preview(checking.clone(), brokerage.clone(), 5_000)
 		.unwrap();
-	assert_eq!((invest.purpose, invest.to_loan), (Ask, false));
+	assert_eq!(
+		(invest.question.map(|asked| asked.incoming), invest.to_loan),
+		(Some(false), false)
+	);
 	let pay_loan = session
 		.transfer_preview(checking.clone(), loan.clone(), 40_000)
 		.unwrap();
-	assert_eq!((pay_loan.purpose, pay_loan.to_loan), (Ask, true));
+	assert_eq!(
+		(
+			pay_loan.question.map(|asked| asked.incoming),
+			pay_loan.to_loan
+		),
+		(Some(false), true)
+	);
 	assert_eq!((pay_loan.to.now, pay_loan.to.after), (-980_000, -940_000));
 	let cash_out = session
 		.transfer_preview(brokerage.clone(), checking.clone(), 5_000)
 		.unwrap();
-	assert_eq!((cash_out.purpose, cash_out.to_loan), (NoAsk, false));
+	assert_eq!(
+		(
+			cash_out.question.map(|asked| asked.incoming),
+			cash_out.to_loan
+		),
+		(Some(true), false)
+	);
 
 	for amount in [0, -5] {
 		assert!(
@@ -618,7 +666,11 @@ fn rates_read_as_basis_points() {
 		0
 	);
 	assert!(evaluate_rate("-1".to_owned(), NumberStyle::CommaDot).is_err());
-	assert!(evaluate_rate("lots".to_owned(), NumberStyle::CommaDot).is_err());
+	let unread = evaluate_rate("lots".to_owned(), NumberStyle::CommaDot).unwrap_err();
+	assert_eq!(
+		unread.to_string(),
+		"That isn't a rate. Enter a percent, such as 6.25."
+	);
 }
 
 fn terms(
@@ -801,6 +853,7 @@ fn payment(
 		notes: None,
 		cleared: true,
 		fund_principal: false,
+		sides: Vec::new(),
 	}
 }
 
@@ -812,7 +865,14 @@ fn the_wizard_previews_the_split_and_refuses_a_payment_below_its_interest() {
 	let session = &setup.session;
 	let preview = |date: &str, total, interest| {
 		session
-			.loan_payment_preview(setup.loan.clone(), date.to_owned(), total, interest, 0, 0)
+			.loan_payment_preview(sketch(
+				setup.loan.clone(),
+				date.to_owned(),
+				total,
+				interest,
+				0,
+				0,
+			))
 			.unwrap()
 	};
 	let l1 = preview("2026-11-20", 40_000, 8_000);
@@ -858,26 +918,26 @@ fn the_wizard_previews_the_split_and_refuses_a_payment_below_its_interest() {
 	);
 	assert!(
 		session
-			.loan_payment_preview(
+			.loan_payment_preview(sketch(
 				setup.loan.clone(),
 				"2026-11-20".to_owned(),
 				40_000,
 				-1,
 				0,
 				0
-			)
+			))
 			.is_err()
 	);
 	assert!(
 		session
-			.loan_payment_preview(
+			.loan_payment_preview(sketch(
 				setup.checking.clone(),
 				"2026-11-20".to_owned(),
 				40_000,
 				0,
 				0,
 				0
-			)
+			))
 			.is_err(),
 		"checking isn't a loan"
 	);
@@ -946,14 +1006,14 @@ fn a_recorded_payment_is_the_split_actual_reads_and_prefills_the_next_one() {
 		}
 	);
 	let hint = session
-		.loan_payment_preview(
+		.loan_payment_preview(sketch(
 			setup.loan.clone(),
 			"2026-12-03".to_owned(),
 			40_000,
 			8_000,
 			0,
 			0,
-		)
+		))
 		.unwrap();
 	assert_eq!(hint.estimate, Some(7_742));
 
@@ -1072,14 +1132,14 @@ fn a_recorded_payment_is_the_split_actual_reads_and_prefills_the_next_one() {
 	);
 	let hint = capped
 		.session
-		.loan_payment_preview(
+		.loan_payment_preview(sketch(
 			capped.loan.clone(),
 			"2026-12-01".to_owned(),
 			20_000,
 			0,
 			0,
 			0,
-		)
+		))
 		.unwrap()
 		.estimate;
 	assert_eq!(
@@ -1666,6 +1726,7 @@ fn a_payment_with_no_interest_never_prefills_its_escrow_as_interest() {
 				notes: None,
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		},
 	);

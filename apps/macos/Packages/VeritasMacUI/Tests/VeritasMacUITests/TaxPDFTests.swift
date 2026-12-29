@@ -25,7 +25,7 @@ struct TaxPDFTests {
 		let text = try #require(pdf.string).split(whereSeparator: \.isWhitespace).joined(separator: " ")
 		for expected in [
 			"Stub", "Tax summary", "Tax year 2026, in USD", "Summary", "Charitable giving", "130.00",
-			"Business expenses", "\u{2212}15.00", "Refunds or reversals exceed what was counted.",
+			"Business expenses", "\u{2212}15.00", "Refunds and reversals add up to more than what was counted.",
 			"Needs a decision", "No total counts these, and each amount is shown as it was recorded.", "Tags name Medical and Education", "Known limits"
 		] + TaxDocument.limits {
 			#expect(text.contains(expected), "\(expected)")
@@ -99,7 +99,7 @@ struct TaxPDFTests {
 	@Test func anEmptyYearSaysSo() throws {
 		let summary = TaxSummary(year: 2024, buckets: [], detail: [], conflicts: 0, summaryCsv: "", detailCsv: "")
 		let text = try #require(PDFDocument(data: TaxPDF.data(TaxDocument(summary: summary, entity: "Home", currencyCode: nil, format: MoneyFormat())))?.string)
-		#expect(text.contains("No transactions in a tax bucket in 2024"))
+		#expect(text.contains("Nothing in a tax bucket in 2024"))
 		#expect(text.contains(TaxDocument.footer))
 	}
 }
