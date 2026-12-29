@@ -116,9 +116,17 @@ struct SankeyCanvas: View {
 	@State private var pointer: CGPoint = .zero
 	@State private var explaining: Int?
 	@FocusState private var focused: SankeyTarget?
+	/// A ribbon of the focused node, chosen with the arrow keys.
+	@State private var along: (node: Int, flow: Int)?
 
-	/// The pointer wins; without it, the node or flow with keyboard focus is lit.
-	private var shown: SankeyTarget? { hovered ?? focused }
+	/// The ribbon the arrow keys chose from the focused node, if any.
+	private var chosen: SankeyTarget? {
+		guard let along, focused == .node(along.node) else { return nil }
+		return .flow(along.flow)
+	}
+
+	/// The pointer wins; without it, the ribbon the arrows chose or the focused node is lit.
+	private var shown: SankeyTarget? { hovered ?? chosen ?? focused }
 
 	var body: some View {
 		GeometryReader { proxy in
@@ -146,7 +154,7 @@ struct SankeyCanvas: View {
 					label(report.nodes[placed.node], placed)
 				}
 				ForEach(layout.nodes, id: \.index) { placed in
-					nodeElement(report.nodes[placed.index], placed)
+					nodeElement(report.nodes[placed.index], placed, layout: layout)
 				}
 				ForEach(layout.ribbons, id: \.flow) { ribbon in
 					flowElement(ribbon)
@@ -167,6 +175,7 @@ struct SankeyCanvas: View {
 				}
 			}
 			.contentShape(.rect)
+			.onChange(of: focused) { along = nil }
 			.onContinuousHover { phase in
 				switch phase {
 				case .active(let location):
@@ -195,7 +204,7 @@ struct SankeyCanvas: View {
 	}
 
 	private func focusAnchor(_ layout: SankeyLayout) -> CGPoint {
-		switch focused {
+		switch chosen ?? focused {
 		case .node(let index):
 			guard let node = layout.nodes.first(where: { $0.index == index }) else { return .zero }
 			return CGPoint(x: node.rect.midX, y: node.rect.minY)
@@ -207,12 +216,13 @@ struct SankeyCanvas: View {
 		}
 	}
 
-	/// The node's button: Tab reaches it with keyboard navigation on, and
-	/// Space or a click opens it. Hover stays with the canvas underneath.
-	private func nodeElement(_ node: SankeyNode, _ placed: SankeyLayout.Node) -> some View {
+	/// The node's button: Tab reaches it with keyboard navigation on, the arrow
+	/// keys walk its ribbons, and Space or a click opens what is lit. Hover stays
+	/// with the canvas underneath.
+	private func nodeElement(_ node: SankeyNode, _ placed: SankeyLayout.Node, layout: SankeyLayout) -> some View {
 		let height = max(placed.rect.height, 12)
 		return Button {
-			activate(.node(placed.index))
+			activate(chosen ?? .node(placed.index))
 		} label: {
 			Color.clear
 				.frame(width: placed.rect.width + 10, height: height)
@@ -220,6 +230,18 @@ struct SankeyCanvas: View {
 		}
 		.buttonStyle(.plain)
 		.focused($focused, equals: .node(placed.index))
+		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys),
+				let flow = Self.ribbon(after: chosen, from: placed.index, key: press.key, in: layout.ribbons.map(Step.init)) else { return .ignored }
+			along = (placed.index, flow)
+			SelectionSpeech.say(layout.ribbons.first { $0.flow == flow }.map(spoken))
+			return .handled
+		}
+		.onKeyPress(.escape) {
+			guard chosen != nil else { return .ignored }
+			along = nil
+			return .handled
+		}
 		.position(x: placed.rect.midX, y: placed.rect.midY)
 		.help(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
 		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value))")
@@ -231,21 +253,64 @@ struct SankeyCanvas: View {
 		CGPoint(x: (ribbon.sourceX + ribbon.targetX) / 2, y: (ribbon.source.lowerBound + ribbon.source.upperBound + ribbon.target.lowerBound + ribbon.target.upperBound) / 4)
 	}
 
-	/// A handle in the middle of a ribbon, where its two curves are furthest from the nodes.
-	/// Tab reaches it after the nodes, as it does them, and lights the flow with its amount.
+	/// The ribbon a key moves to from a node: Right walks the ribbons leaving it,
+	/// Left the ribbons coming in, and Up and Down move along the side already chosen.
+	static func ribbon(after chosen: SankeyTarget?, from node: Int, key: KeyEquivalent, in ribbons: [Step]) -> Int? {
+		let leaving = ribbons.filter { $0.from == node }.sorted { $0.leaves < $1.leaves }.map(\.flow)
+		let coming = ribbons.filter { $0.to == node }.sorted { $0.arrives < $1.arrives }.map(\.flow)
+		let current: Int? = if case .flow(let flow) = chosen { flow } else { nil }
+		let side = current.map { coming.contains($0) } == true ? coming : leaving
+		func step(_ list: [Int], by offset: Int) -> Int? {
+			guard let current, let index = list.firstIndex(of: current) else { return list.first }
+			return list[min(max(index + offset, 0), list.count - 1)]
+		}
+		switch key {
+		case .rightArrow: return leaving.contains(current ?? -1) ? step(leaving, by: 1) : leaving.first
+		case .leftArrow: return coming.contains(current ?? -1) ? step(coming, by: 1) : coming.first
+		case .downArrow: return step(side.isEmpty ? coming : side, by: 1)
+		case .upArrow: return step(side.isEmpty ? coming : side, by: -1)
+		default: return nil
+		}
+	}
+
+	/// Where a ribbon leaves and arrives, top to bottom, for the arrow keys.
+	struct Step {
+		let flow: Int
+		let from: Int
+		let to: Int
+		let leaves: CGFloat
+		let arrives: CGFloat
+
+		init(flow: Int, from: Int, to: Int, leaves: CGFloat, arrives: CGFloat) {
+			(self.flow, self.from, self.to, self.leaves, self.arrives) = (flow, from, to, leaves, arrives)
+		}
+
+		init(_ ribbon: SankeyLayout.Ribbon) {
+			self.init(flow: ribbon.flow, from: ribbon.from, to: ribbon.to, leaves: ribbon.source.lowerBound, arrives: ribbon.target.lowerBound)
+		}
+	}
+
+	private func spoken(_ ribbon: SankeyLayout.Ribbon) -> String {
+		"\(ReportWords.node(report.nodes[ribbon.from])) → \(ReportWords.node(report.nodes[ribbon.to])), \(format.amount(report.flows[ribbon.flow].value))"
+	}
+
+	/// A handle in the middle of a ribbon, where its two curves are furthest from the nodes,
+	/// for VoiceOver. The keyboard reaches ribbons with the arrows from a node, so Tab skips it.
 	private func flowElement(_ ribbon: SankeyLayout.Ribbon) -> some View {
 		let thickness = max(ribbon.source.upperBound - ribbon.source.lowerBound, 4)
 		let from = report.nodes[ribbon.from], to = report.nodes[ribbon.to]
+		let opens = report.drillNode(.flow(ribbon.flow))
 		return Button {
 			activate(.flow(ribbon.flow))
 		} label: {
 			Color.clear.frame(width: 12, height: thickness)
 		}
 		.buttonStyle(.plain)
-		.focused($focused, equals: .flow(ribbon.flow))
+		.focusable(false)
 		.position(Self.middle(of: ribbon))
 		.allowsHitTesting(false)
-		.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value))")
+		.accessibilityLabel(spoken(ribbon))
+		.accessibilityHint(opens.flatMap(ReportWords.drillAction(for:)) ?? ReportWords.shortfallCaption)
 		.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
 	}
 
