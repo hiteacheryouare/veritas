@@ -188,6 +188,8 @@ Every field that takes a rate.
 | Buttons, keeping payments whole | Cancel, Keep Payments Whole |
 | Buttons, a found rate | Back, Use {rate}% |
 | Not saved, because the loan changed meanwhile | This loan changed while the list was open, so we saved nothing. The list now shows what happens if you go ahead. |
+| The same, and nothing already on it would change now | This loan changed while this was open, so we saved nothing. Saving now won't change any interest already on it. |
+| Loan details not saved, because what Save adds is different now | This loan changed while this was open, so we saved nothing. Check what Save adds now, then save again. |
 | VoiceOver, another amount | {date}, {amount}, changes to {amount} |
 | VoiceOver, another date | {date}, {amount}, moves to {date} |
 | VoiceOver, both | {date}, {amount}, changes to {amount} on {date} |

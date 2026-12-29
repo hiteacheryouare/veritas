@@ -1184,6 +1184,7 @@ fn interest_that_cant_be_added_is_kept_as_a_problem_and_never_stops_the_bills() 
 			},
 			today: "2026-10-31".to_owned(),
 			shown: None,
+			previewed: None,
 		},
 	);
 	session.close().unwrap();

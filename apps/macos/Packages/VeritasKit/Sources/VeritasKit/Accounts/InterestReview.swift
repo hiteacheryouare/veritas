@@ -56,14 +56,14 @@ enum InterestStart {
 }
 
 extension WorkspaceModel {
-	/// Saves a change to an account's interest, unless it changes interest already there: then the person reads that first.
-	func start(_ command: InterestCommand, as way: InterestReview.Way, on accountName: String, inline: (String) -> Void) async -> InterestStart {
+	/// Saves a change to an account's interest, unless it changes interest already there: then the person reads that first. `previewed` is what Loan details said beside Save.
+	func start(_ command: InterestCommand, as way: InterestReview.Way, on accountName: String, previewed: LoanDetailsPreview? = nil, inline: (String) -> Void) async -> InterestStart {
 		let today = Self.today()
 		switch await attempt({ try await $0.interestChanges(command, today: today) }) {
 		case .success(let changes?)?:
 			return .asks(InterestReview(workspace: self, command: command, way: way, accountName: accountName, changes: changes))
 		case .success(nil)?:
-			return await perform(.interest(command: command, today: today), inline: inline) ? .saved : .refused
+			return await perform(.interest(command: command, today: today, previewed: previewed), inline: inline) ? .saved : .refused
 		case .failure(let error)?:
 			if case .inline(let message) = ErrorPresentation(error) { inline(message) } else { present(error) }
 			return .refused

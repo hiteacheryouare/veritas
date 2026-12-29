@@ -1113,6 +1113,31 @@ pub struct LoanDetailsPreview {
 	pub in_balance: LoanUnpaidInBalance,
 }
 
+fn details_preview(
+	data: &BudgetData,
+	account_id: &str,
+	details: &LoanDetails,
+	today: CivilDate,
+) -> Result<LoanDetailsPreview, CoreError> {
+	let account = account_of(account_id);
+	let change = core::save_loan(data, &account, &details.core()?, today)?;
+	let answers = (change.stays, change.removed.payments);
+	let when = (today, now_ms());
+	let (rows, changes) = core::with_changes(data, &account, change.rows, answers, when)?;
+	let after = core::in_balance_after(data, &account, &rows, today)?;
+	Ok(LoanDetailsPreview {
+		in_balance: in_balance(after, change.said_unpaid),
+		adds: changes.adds()?.map(|adds| LoanInterestToAdd {
+			first: adds.first.to_string(),
+			last: adds.last.to_string(),
+			total: adds.total.minor(),
+		}),
+		adds_through: day(change.adds_through),
+		payments: payments(&changes.payments),
+		changes: changes.asks().then(|| InterestChanges::from(&changes)),
+	})
+}
+
 /// A payment that already has interest for days a stretch covers.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LoanStretchOverlap {
@@ -1561,18 +1586,33 @@ impl InterestCommand {
 	}
 
 	/// `shown` is what the person was shown, so nothing else on the loan
-	/// changes.
+	/// changes. `previewed` is what Loan details said beside its Save button.
 	pub(crate) fn plan(
 		&self,
 		data: &BudgetData,
 		today: &str,
 		shown: Option<&InterestChanges>,
+		previewed: Option<&LoanDetailsPreview>,
 	) -> Result<Vec<Row>, CoreError> {
-		let (rows, changes) = self.planned(data, civil_date(today)?)?;
-		if changes.as_ref() != shown {
-			return Err(CoreError::Invalid(core::words::CHANGES_MOVED_ON.to_owned()));
+		let today = civil_date(today)?;
+		let moved_on = |why: &str| Err(CoreError::Invalid(why.to_owned()));
+		if let (
+			Some(previewed),
+			InterestCommand::SaveLoanDetails {
+				account_id,
+				details,
+			},
+		) = (previewed, self)
+			&& details_preview(data, account_id, details, today)? != *previewed
+		{
+			return moved_on(core::words::ADDS_MOVED_ON);
 		}
-		Ok(rows)
+		let (rows, changes) = self.planned(data, today)?;
+		match (&changes, shown) {
+			(None, Some(_)) => moved_on(core::words::CHANGES_GONE),
+			(now, was) if now.as_ref() != was => moved_on(core::words::CHANGES_MOVED_ON),
+			_ => Ok(rows),
+		}
 	}
 
 	/// What it writes, and what the person has to see first.
@@ -1908,25 +1948,7 @@ impl Session {
 		today: String,
 	) -> Result<LoanDetailsPreview, FfiError> {
 		self.core.call(|session| {
-			let (data, account) = (session.data()?, account_of(&account_id));
-			let today = civil_date(&today)?;
-			let details = details.core()?;
-			let change = core::save_loan(data, &account, &details, today)?;
-			let answers = (change.stays, change.removed.payments);
-			let when = (today, now_ms());
-			let (rows, changes) = core::with_changes(data, &account, change.rows, answers, when)?;
-			let after = core::in_balance_after(data, &account, &rows, today)?;
-			Ok(LoanDetailsPreview {
-				in_balance: in_balance(after, details.unpaid),
-				adds: changes.adds()?.map(|adds| LoanInterestToAdd {
-					first: adds.first.to_string(),
-					last: adds.last.to_string(),
-					total: adds.total.minor(),
-				}),
-				adds_through: day(change.adds_through),
-				payments: payments(&changes.payments),
-				changes: changes.asks().then(|| InterestChanges::from(&changes)),
-			})
+			details_preview(session.data()?, &account_id, &details, civil_date(&today)?)
 		})
 	}
 

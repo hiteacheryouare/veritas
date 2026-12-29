@@ -16,7 +16,7 @@ struct InterestForgivenessTests {
 		let editor = page.rateEditor()
 		editor.rateText = "5.25"
 		try #require(await editor.save(), "\(editor.problem ?? "")")
-		guard case .interest(.setRate(_, let draft), _, _)? = session.commands.last else {
+		guard case .interest(.setRate(_, let draft), _, _, _)? = session.commands.last else {
 			throw FfiError.Invalid(message: "no rate was saved")
 		}
 		return draft

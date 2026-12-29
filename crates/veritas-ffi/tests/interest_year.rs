@@ -446,6 +446,7 @@ impl Household {
 			command,
 			today,
 			shown: shown.ok().flatten(),
+			previewed: None,
 		}
 	}
 
@@ -1346,6 +1347,7 @@ fn a_goals_envelope_follows_every_way_interest_reaches_it() {
 		},
 		today: home.today.clone(),
 		shown: None,
+		previewed: None,
 	});
 	assert!(refused.is_err(), "{refused:?}");
 

@@ -200,6 +200,8 @@ public final class LoanDetailsModel: Identifiable {
 	/// The unpaid figure they stopped at, and the one the preview read.
 	@ObservationIgnored private var settledUnpaid = ""
 	@ObservationIgnored private var previewedUnpaid = ""
+	/// What the preview was read for.
+	@ObservationIgnored private var previewedKey: [AnyHashable] = []
 
 	public init(workspace: WorkspaceModel, accountID: String, accountName: String, opening: Opening = .asIs, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
@@ -314,7 +316,7 @@ public final class LoanDetailsModel: Identifiable {
 
 	public func refreshPreview() async {
 		reads += 1
-		let mine = reads, typed = unpaid.text
+		let mine = reads, typed = unpaid.text, asked = key
 		guard let details = await details(reporting: false) else {
 			preview = nil
 			refuse(nil)
@@ -324,6 +326,7 @@ public final class LoanDetailsModel: Identifiable {
 		let found = await workspace.attempt { try await $0.loanDetailsPreview(id, details: details, today: today) }
 		guard mine == reads, !Task.isCancelled else { return }
 		preview = if case .success(let shown)? = found { shown } else { nil }
+		previewedKey = asked
 		inBalance = preview?.inBalance ?? inBalance
 		previewedUnpaid = typed
 		compareUnpaid()
@@ -422,10 +425,14 @@ public final class LoanDetailsModel: Identifiable {
 		let warned = unpaidLower
 		await settleUnpaid()
 		guard unpaidLower == nil || unpaidLower == warned else { return false }
+		if previewedKey != key { await refreshPreview() }
 		guard let details = await details(reporting: true) else { return false }
-		switch await workspace.start(.saveLoanDetails(accountId: accountID, details: details), as: .save, on: accountName, inline: { problem = $0 }) {
+		let command = InterestCommand.saveLoanDetails(accountId: accountID, details: details)
+		switch await workspace.start(command, as: .save, on: accountName, previewed: preview, inline: { problem = $0 }) {
 		case .saved: return true
-		case .refused: return false
+		case .refused:
+			if preview != nil { await refreshPreview() }
+			return false
 		case .asks(let changes):
 			review = changes
 			return false

@@ -28,11 +28,12 @@ use veritas_ffi::{
 	InterestChange, InterestChanges, InterestCommand, InterestCompounds, InterestCountedElsewhere,
 	InterestFigure, InterestHome, InterestPosting, InterestRateDraft, InterestRateText,
 	InterestReading, InterestRevision, InterestToPrincipal, LoanBillSwitch, LoanChargedOnAdded,
-	LoanDetails, LoanInterestMethod, LoanPaying, LoanPaymentDraft, LoanPaymentPart, LoanQuestion,
-	LoanRateAnswer, LoanStretch, LoanStretchReason, Month, NewAccount, NewAccountKind, NumberStyle,
-	RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, SavingsInterest, Session,
-	SplitLineDraft, TransactionDraft, ai_snapshot_defaults, change_bill_line, interest_rate_apy,
-	interest_rate_text, read_interest_rate,
+	LoanDetails, LoanDetailsPreview, LoanInterestMethod, LoanPaying, LoanPaymentDraft,
+	LoanPaymentPart, LoanQuestion, LoanRateAnswer, LoanStretch, LoanStretchReason, Month,
+	NewAccount, NewAccountKind, NumberStyle, RegisterFilter, RegisterScope, RegisterSort,
+	RegisterSortKey, SavingsInterest, Session, SplitLineDraft, TransactionDraft,
+	ai_snapshot_defaults, change_bill_line, interest_rate_apy, interest_rate_text,
+	read_interest_rate,
 };
 
 struct Unpark(Thread);
@@ -150,6 +151,7 @@ impl Books {
 			command,
 			today,
 			shown: shown.ok().flatten(),
+			previewed: None,
 		}
 	}
 
@@ -874,6 +876,7 @@ fn a_setup_change_saves_only_what_was_shown() {
 			command: command.clone(),
 			today: books.today.clone(),
 			shown,
+			previewed: None,
 		})
 	};
 	for command in [by_month.clone(), moved, found] {
@@ -908,7 +911,97 @@ fn a_setup_change_saves_only_what_was_shown() {
 	let shown = books.changes(&by_month);
 	books.deposit(&books.account, "2027-01-20", 50_000);
 	assert!(save(&by_month, shown).is_err());
-	save(&by_month, books.changes(&by_month)).unwrap();
+	let shown = books.changes(&by_month);
+	save(&by_month, shown.clone()).unwrap();
+
+	// Saved from somewhere else, so there's nothing left to change.
+	assert_eq!(books.changes(&by_month), None);
+	let refused = save(&by_month, shown).unwrap_err().to_string();
+	assert!(
+		refused.contains("Saving now won't change any interest"),
+		"{refused}"
+	);
+	save(&by_month, None).unwrap();
+}
+
+/// What Loan details says beside Save is what saving does, even when the loan
+/// changed after it was read.
+#[test]
+fn a_save_that_only_adds_interest_is_held_to_what_it_said() {
+	let mut books = Books::with(NewAccountKind::Loan, 1_200_000);
+	books.on("2027-02-10");
+	let form = books
+		.session
+		.loan_details(books.account.clone(), books.today.clone())
+		.unwrap();
+	let details = LoanDetails {
+		rate_e8: Some(6_800_000),
+		paying: LoanPaying::No {
+			since: "2026-11-01".to_owned(),
+			is_building: true,
+			starts_again: None,
+			charged_on_added: LoanChargedOnAdded::NotYet,
+		},
+		..form.details
+	};
+	let preview = |books: &Books| {
+		books
+			.session
+			.loan_details_preview(books.account.clone(), details.clone(), books.today.clone())
+			.unwrap()
+	};
+	let save = |books: &Books, previewed| {
+		books.session.perform(Command::Interest {
+			command: InterestCommand::SaveLoanDetails {
+				account_id: books.account.clone(),
+				details: details.clone(),
+			},
+			today: books.today.clone(),
+			shown: None,
+			previewed: Some(previewed),
+		})
+	};
+	let read = preview(&books);
+	assert_eq!(read.changes, None);
+	books.deposit(&books.account, "2026-11-20", 200_000);
+	let before = books.balance();
+	let refused = save(&books, read.clone()).unwrap_err().to_string();
+	assert!(refused.contains("Check what Save adds now"), "{refused}");
+	assert_eq!(books.balance(), before);
+	let now = preview(&books);
+	let total = |read: &LoanDetailsPreview| read.adds.as_ref().unwrap().total;
+	assert!(total(&now) < total(&read));
+	save(&books, now.clone()).unwrap();
+	assert_eq!(before - books.balance(), total(&now));
+}
+
+/// A figure left as it was is about the last payment before, so it isn't held
+/// against what the balance has at the new one.
+#[test]
+fn a_new_last_payment_doesnt_compare_the_unpaid_figure_it_opened_with() {
+	let mut books = student_loan();
+	books.on("2027-02-01");
+	books.on("2027-03-15");
+	let read = |last: &str, unpaid: Option<i64>| {
+		let form = books
+			.session
+			.loan_details(books.account.clone(), books.today.clone())
+			.unwrap();
+		let details = LoanDetails {
+			last_payment: Some(last.to_owned()),
+			unpaid: unpaid.or(form.details.unpaid),
+			..form.details
+		};
+		books
+			.session
+			.loan_details_preview(books.account.clone(), details, books.today.clone())
+			.unwrap()
+			.in_balance
+	};
+	let has = read("2027-03-02", None);
+	assert!(has.interest > 0);
+	assert_eq!(has.more, None);
+	assert_eq!(read("2027-03-02", Some(1)).more, Some(has.interest - 1));
 }
 
 /// A row says it is an estimate until the bank confirms it.

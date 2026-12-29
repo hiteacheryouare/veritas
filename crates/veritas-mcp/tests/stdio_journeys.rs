@@ -1147,6 +1147,7 @@ fn interest_is_explained_where_its_figures_are() {
 			},
 			today: TODAY.to_owned(),
 			shown: None,
+			previewed: None,
 		})
 		.unwrap();
 	assert_eq!(saved.interest_added.unwrap().entries, 1);
