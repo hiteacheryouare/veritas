@@ -20,7 +20,7 @@ use veritas_domain::{
 	Transaction, TransactionId,
 };
 use veritas_rules::{
-	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, RuleBook, Sides, WholePayment,
+	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, Sides, WholePayment,
 };
 use veritas_session::interest::{
 	self, BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, RateEntry,
@@ -1990,6 +1990,36 @@ fn an_extra_payment_covers_no_month_ahead() {
 	assert_eq!(dates(&book), ["2027-03-01"]);
 }
 
+/// INT-4.2: a payment settles a month ahead when it is as large as the stored
+/// payment or the bill, whichever is lower.
+#[test]
+fn a_payment_as_large_as_the_stored_one_settles_the_month_ahead() {
+	for (extra, interest) in [(35_000, 0), (34_999, 2_722)] {
+		let mut book = Book::with("2026-12-15", |data| {
+			let meta = AccountMeta {
+				label: Some(AccountLabel::Mortgage.code().to_owned()),
+				loan_payment: Some(cents(35_000)),
+				..AccountMeta::default()
+			};
+			add_loan(data, "debt", 800_000, Lent::from(meta));
+		});
+		pay(&mut book, "2026-12-15", 40_000, 3_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(4_500_000);
+			details.payment_day = Some(15);
+			details.last_payment = Some(day("2026-12-15"));
+		});
+		book.today = day("2027-01-20");
+		pay(&mut book, "2027-01-15", 40_000, 2_861);
+		pay(&mut book, "2027-01-20", extra, 2_722);
+		book.add("debt", &loan_bill("2027-02-15", 40_000));
+		book.today = day("2027-02-15");
+		let before = owed(&book);
+		book.pay("debt", -40_000, "2027-02-15", Rest::ThatsAll);
+		assert_eq!(before - owed(&book), 40_000 - interest, "{extra}");
+	}
+}
+
 /// A first due date outlasts a stretch that began on the loan's first day.
 #[test]
 fn a_stretch_on_the_first_day_leaves_the_first_due_date() {
@@ -3244,6 +3274,50 @@ fn the_day_a_stretch_began_does_not_change_what_a_new_method_takes_out() {
 		assert_eq!(starts(&book), day("2026-11-11"), "{since}");
 		run(&mut book, "2027-01-15");
 		assert_eq!(owed(&book), 1_203_486, "{since}");
+	}
+}
+
+/// A payment short of the interest due leaves days before it to charge, and a
+/// new start takes out the row that holds them.
+#[test]
+fn a_short_interest_payment_does_not_hide_the_days_before_a_new_start() {
+	for (method, last, day_due, start, row) in [
+		(
+			LoanMethod::Daily365,
+			"2026-11-02",
+			10,
+			"2026-11-11",
+			"2026-11-30",
+		),
+		(
+			LoanMethod::Monthly,
+			"2026-10-23",
+			20,
+			"2026-10-21",
+			"2026-12-10",
+		),
+	] {
+		let mut book = owing(last, AccountLabel::AutoLoan, 1_200_000);
+		pay(&mut book, last, 10_000, 0);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.method = method;
+			details.payment_day = Some(10);
+		});
+		book.today = day("2026-11-12");
+		pay(&mut book, "2026-11-12", 100, 100);
+		book.today = day("2026-11-15");
+		save(&mut book, |details| {
+			details.paying = not_since("2026-11-15")
+		});
+		run(&mut book, "2026-12-12");
+		assert_eq!(added(&book).len(), 1, "{method:?}");
+		let change = save(&mut book, |details| {
+			details.method = LoanMethod::Monthly;
+			details.payment_day = Some(day_due);
+		});
+		assert_eq!(starts(&book), day(start), "{method:?}");
+		assert_eq!(change.removed.dates, [day(row)], "{method:?}");
 	}
 }
 

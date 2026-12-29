@@ -33,6 +33,9 @@ impl TileState {
 pub struct Tile {
 	/// The first day it charges, which for a loan can be before its start.
 	pub from: CivilDate,
+	/// It also charges what an earlier payment left short, from days before
+	/// `from`.
+	pub short: bool,
 	pub start: CivilDate,
 	pub end: CivilDate,
 	/// What it comes to now, as a magnitude.

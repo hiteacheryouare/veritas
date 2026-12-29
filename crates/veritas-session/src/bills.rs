@@ -704,7 +704,7 @@ fn interest_again(
 	}
 	let (mut found, mut adding) = (Vec::new(), Vec::new());
 	for (loan, (interest, typed)) in by_loan {
-		if !typed || interest <= Money::ZERO || data.tracked_interest(loan).is_none() {
+		if interest <= Money::ZERO || data.tracked_interest(loan).is_none() {
 			continue;
 		}
 		let payment = PrefillFor {
@@ -716,7 +716,7 @@ fn interest_again(
 		let Some(ours) = Prefill::new(linked, payment, today)? else {
 			continue;
 		};
-		if ours.due == Err(NoPrefill::Added) {
+		if typed && ours.due == Err(NoPrefill::Added) {
 			adding.push(loan.clone());
 		}
 		found.extend(ours.counted_twice(interest).map(|twice| InterestTwice {

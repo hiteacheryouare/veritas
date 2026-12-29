@@ -964,10 +964,10 @@ fn changed(book: &Book) -> bool {
 	!interest.revised(&id("added")).unwrap().is_empty()
 }
 
-fn periods(book: &Book) -> Vec<(CivilDate, CivilDate, i64)> {
+fn periods(book: &Book, loan: &str) -> Vec<(CivilDate, CivilDate, i64)> {
 	let linked = LinkedRows::new(book.data());
 	let interest = InterestBook::new(&linked, book.today).unwrap();
-	let entries = interest.entries(&id("added")).unwrap().into_iter();
+	let entries = interest.entries(&id(loan)).unwrap().into_iter();
 	entries
 		.map(|entry| (entry.start, entry.end, entry.amount.minor()))
 		.collect()
@@ -1006,37 +1006,45 @@ fn builds() -> impl Strategy<Value = Builds> {
 	]
 }
 
-/// A loan paid once on `paid` that nobody has paid since `stopped`.
-fn paid_once((method, payment_day): Builds, paid: CivilDate, stopped: CivilDate) -> Book {
-	let mut book = Book::with(&stopped.to_string(), |data| {
-		add_loan(data, "car", 1_200_000, label(AccountLabel::AutoLoan));
-	});
-	let payment = draft("car", paid, 10_000, 0);
-	book.act(|data, today, clock| {
-		let rules = RuleBook::new(data);
-		loans::record_payment(data, &payment, &rules, today, clock).map(|(rows, _)| rows)
-	})
-	.unwrap();
+/// A loan paid on `paid` that nobody has paid since `stopped`, except for a
+/// little interest on `short`.
+fn paid_once(
+	(method, payment_day): Builds,
+	paid: CivilDate,
+	short: Option<CivilDate>,
+	stopped: CivilDate,
+) -> Book {
 	let set_up = |now: &mut interest::LoanDetails| {
 		now.rate_e8 = Some(6_800_000);
 		now.method = method;
 		now.payment_day = Some(payment_day);
+	};
+	let pay = |book: &mut Book, on: CivilDate, total: i64, interest: i64| {
+		let payment = draft("car", on, total, interest);
+		book.act(|data, today, clock| {
+			let rules = RuleBook::new(data);
+			loans::record_payment(data, &payment, &rules, today, clock).map(|(rows, _)| rows)
+		})
+		.unwrap();
+	};
+	let mut book = Book::with(&short.unwrap_or(stopped).to_string(), |data| {
+		add_loan(data, "car", 1_200_000, label(AccountLabel::AutoLoan));
+	});
+	pay(&mut book, paid, 10_000, 0);
+	if let Some(short) = short {
+		details(&mut book, "car", set_up).unwrap();
+		pay(&mut book, short, 100, 100);
+		book.today = stopped;
+	}
+	details(&mut book, "car", |now| {
+		set_up(now);
 		now.paying = Paying::No {
 			since: stopped,
 			interest: interest::StillBuilding::Yes,
 			added: interest::ChargedOnAdded::NotYet,
 		};
-	};
-	let today = book.today;
-	book.found(|data| {
-		let mut now = interest::loan_form(data, &id("car"), today)
-			.unwrap()
-			.details;
-		set_up(&mut now);
-		interest::save_loan(data, &id("car"), &now, today)
-			.unwrap()
-			.rows
-	});
+	})
+	.unwrap();
 	book
 }
 
@@ -1135,11 +1143,13 @@ proptest! {
 		(old, new) in (builds(), builds()),
 		(paid, gap) in (0..45i64, 1..45i64),
 		(ran, then) in (0..100i64, 0..100i64),
+		short in proptest::option::of(1..45i64),
 	) {
 		let paid = days_after(day("2026-12-01"), paid);
+		let short = short.filter(|short| *short < gap).map(|short| days_after(paid, short));
 		let stopped = days_after(paid, gap);
-		let mut book = paid_once(old, paid, stopped);
-		let mut fresh = paid_once(new, paid, stopped);
+		let mut book = paid_once(old, paid, short, stopped);
+		let mut fresh = paid_once(new, paid, short, stopped);
 		wait(&mut book, ran);
 		wait(&mut fresh, ran);
 		let (from, _) = started_from(&book);
@@ -1155,11 +1165,14 @@ proptest! {
 		prop_assert!(kept.clone().all(|kept| kept.start < from || kept.start >= start));
 		let mut stays = before.iter().filter(|was| charges[&was.end] >= start);
 		prop_assert!(stays.all(|was| kept.clone().any(|kept| kept == was)));
+		// No payment covered the days before the first row.
+		let mut first = before.iter().take(1).filter(|_| start > from);
+		prop_assert!(first.all(|was| kept.clone().all(|kept| kept != was)));
 		wait(&mut book, then);
 		wait(&mut fresh, then);
 		if before.iter().all(|was| charges[&was.end] < start) {
 			prop_assert_eq!((start, last_paid), started_from(&fresh));
-			prop_assert_eq!(periods(&book), periods(&fresh));
+			prop_assert_eq!(periods(&book, "car"), periods(&fresh, "car"));
 			prop_assert_eq!(interest_so_far(&book, "car"), interest_so_far(&fresh, "car"));
 		}
 	}
@@ -1437,7 +1450,7 @@ proptest! {
 			if !includes {
 				prop_assert_eq!(now, then);
 			}
-			let [then, now] = [&first, &later].map(periods);
+			let [then, now] = [&first, &later].map(|book| periods(book, "added"));
 			let days = |rows: &[(CivilDate, CivilDate, i64)]| -> Vec<_> {
 				rows.iter().map(|(start, end, _)| (*start, *end)).collect()
 			};

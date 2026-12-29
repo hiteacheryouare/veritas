@@ -233,7 +233,9 @@ impl LoanInterest {
 	fn prepays(&self, payment: &LoanPayment) -> Result<bool, CoreError> {
 		let own = |(bill, _): &&(ScheduleId, Money)| Some(bill) == payment.bill.as_ref();
 		let bill = self.bills.iter().find(own).or(self.bills.first());
-		let whole = bill.map(|(_, least)| *least).or(self.stored);
+		let stored = self.stored.filter(|stored| *stored > Money::ZERO);
+		let least = bill.map(|(_, least)| *least).into_iter();
+		let whole = least.chain(stored).min();
 		if whole.is_none_or(|whole| payment.total >= whole) {
 			return Ok(true);
 		}
@@ -1013,6 +1015,12 @@ impl<'a> Walk<'a> {
 				after.map_or(since, |after| after.max(since))
 			}
 		};
+		let short = match self.covered {
+			_ if end < self.loan.accrue_from => false,
+			Covered::Days { carried: left, .. } | Covered::Months { owing: left, .. } => {
+				left > Money::ZERO
+			}
+		};
 		let record = self.loan.periods.iter().find(|period| period.end == end);
 		let own: Option<&TransactionId> = record.and_then(|period| period.transaction.as_ref());
 		let (interest, covered) = match own {
@@ -1045,6 +1053,7 @@ impl<'a> Walk<'a> {
 		}
 		self.tiles.push(Tile {
 			from: from.min(start),
+			short,
 			start,
 			end,
 			interest,

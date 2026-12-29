@@ -1055,6 +1055,13 @@ fn a_bill_paid_with_interest_already_added_is_warned_about() {
 			vec![3_128, 3_128],
 			Some((6_256, 3_128, 3_128)),
 		),
+		// Typing one line's figure on the other is typing it.
+		(
+			vec![1_000],
+			march(10_000),
+			vec![2_128, 2_128],
+			Some((4_256, 1_128, 3_128)),
+		),
 		(
 			vec![1_000],
 			march(10_000),

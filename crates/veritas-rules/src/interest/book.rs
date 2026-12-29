@@ -256,9 +256,9 @@ impl<'a> InterestBook<'a> {
 			.map_or(Ok(Money::ZERO), |loan| loan.uncovered(on))
 	}
 
-	/// The first day each period of a loan charged, by its end. A figure that
-	/// isn't what the payments give now goes back to where interest was last
-	/// added.
+	/// The first day each period of a loan charged, by its end. One that holds
+	/// what a payment left short, or whose figure isn't what the payments give
+	/// now, goes back to where interest was last added.
 	pub fn charged_from(
 		&self,
 		loan: &AccountId,
@@ -273,7 +273,7 @@ impl<'a> InterestBook<'a> {
 			let is_old = stored
 				.and_then(|period| period.computed)
 				.is_some_and(|figure| figure.minor().saturating_abs() != tile.interest.minor());
-			let first = if is_old {
+			let first = if is_old || tile.short {
 				since.min(tile.from)
 			} else {
 				tile.from

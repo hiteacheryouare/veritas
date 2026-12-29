@@ -243,8 +243,8 @@ pub struct BillPaymentPreview {
 	pub asks: Vec<LoanSideQuestion>,
 	/// Why it can't be saved with these lines yet.
 	pub problem: Option<String>,
-	/// v88. One for each loan whose interest, some of it typed, was already
-	/// counted when it was added (INT-4.1e). Ask before saving.
+	/// v88. One for each loan whose interest was already counted when it was
+	/// added (INT-4.1e). Ask before saving.
 	#[uniffi(default = [])]
 	pub counted_twice: Vec<BillInterestTwice>,
 	/// v88. `lines` with only the interest that is new, and the rest under

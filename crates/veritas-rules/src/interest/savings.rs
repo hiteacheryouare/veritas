@@ -118,6 +118,7 @@ impl<'a> SavingsInterest<'a> {
 			}
 			tiles.push(Tile {
 				from: start,
+				short: false,
 				start,
 				end,
 				interest,
