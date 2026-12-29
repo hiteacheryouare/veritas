@@ -3470,7 +3470,7 @@ fn after_deleting_a_stretch(deleted: Option<&str>) -> Vec<(String, i64)> {
 /// person gave is worked out again from that payment, so no day is in both.
 #[test]
 fn a_row_partly_in_the_balance_is_worked_out_again_from_the_last_payment() {
-	for is_waiting in [false, true] {
+	for (is_waiting, at_once) in [(false, false), (true, false), (false, true), (true, true)] {
 		let mut book = added_on("2027-01-20", AccountLabel::StudentLoan, 1_200_000);
 		save(&mut book, |details| {
 			details.rate_e8 = Some(RATE);
@@ -3482,15 +3482,15 @@ fn a_row_partly_in_the_balance_is_worked_out_again_from_the_last_payment() {
 		}
 		save(&mut book, |details| {
 			details.last_payment = Some(day("2027-01-25"));
+			details.balance_includes = at_once;
 		});
-		save(&mut book, |details| details.balance_includes = true);
+		if !at_once {
+			save(&mut book, |details| details.balance_includes = true);
+		}
 		run(&mut book, "2027-02-10");
-		assert_eq!(
-			added(&book),
-			rows(&[("2027-01-31", -1_564)]),
-			"{is_waiting}"
-		);
-		assert_eq!(owed(&book), 1_201_564, "{is_waiting}");
+		let case = format!("waiting {is_waiting}, at once {at_once}");
+		assert_eq!(added(&book), rows(&[("2027-01-31", -1_564)]), "{case}");
+		assert_eq!(owed(&book), 1_201_564, "{case}");
 	}
 }
 

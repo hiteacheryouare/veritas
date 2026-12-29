@@ -617,6 +617,9 @@ fn still_waiting(
 	let waiting = waiting.into_iter();
 	Ok(waiting
 		.filter(|period| Some(period.end) > after.included_through)
+		.filter(|period| {
+			Some(period.start) > after.included_through || period.end < after.accrue_from
+		})
 		.filter(|period| inside(spans, period.end))
 		.map(put_period)
 		.collect())
