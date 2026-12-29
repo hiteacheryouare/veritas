@@ -282,7 +282,7 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 - Footer 64: buttons trailing, `space-3` apart, Cancel before the primary, `large` size. Its top hairline shows only while the body scrolls under it.
 - Motion: `overlay` for scrim, blur and card; the card rises 8 pt. Reduce Motion: a 150 ms fade.
 - Keys: Esc closes, Return triggers the primary, focus starts on the first field and returns to the page on close. The page is disabled and hidden from VoiceOver while covered.
-- A warning or a refusal can be below what a small window shows. `.revealsInDialog("moveMoney.countedTwice")` scrolls to it when it first appears, over `fast`, and not again when its words change. While someone types, it goes only as far as leaves their field in view.
+- A warning or a refusal can be below what a small window shows. `.revealsInDialog("moveMoney.countedTwice")` scrolls to it when it first appears, over `fast`, leaves `space-3` below it, and doesn't scroll again when its words change. While someone types, it goes only as far as leaves their field in view.
 - A long list with nothing in it to focus takes `scrollsWithKeys: true`. The arrows, Page Up, Page Down, Home and End scroll it, and its scroll bar shows as it opens.
 - The press that opens a dialog never answers it. A default button that saves something people should read first asks `OpeningPress` before it acts, so a held or second Return, or a double-click's second click, does nothing.
 - Stacking: a dialog opened from a dialog replaces it. A confirm stacks over its dialog with a second scrim, no second blur.

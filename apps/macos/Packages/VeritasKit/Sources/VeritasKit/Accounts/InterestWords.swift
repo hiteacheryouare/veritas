@@ -532,9 +532,9 @@ public struct InterestWords: Equatable, Sendable {
 		return "Later payments already have interest: \(named.dropLast().joined(separator: ", ")) and \(named.last ?? "")."
 	}
 
-	/// The footer when a payment is warned about on more than one loan.
-	public static let keepAsTyped = "Keep as Typed"
-	public static let useNewInterest = "Use New Interest"
+	/// The footer when a payment is warned about on more than one loan, which both buttons answer for.
+	public static func keepAsTyped(loans: Int) -> String { "Keep \(loans == 2 ? "Both" : "All") as Typed" }
+	public static func useNewInterest(loans: Int) -> String { "Use New Interest for \(loans == 2 ? "Both" : "All")" }
 
 	public func laterPayment(_ date: String) -> String { "The payment on \(day(date)) may already include this interest." }
 

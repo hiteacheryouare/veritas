@@ -705,11 +705,13 @@ public extension View {
 enum DialogReveal {
 	static let space = "takeover.body"
 
-	/// The least scrolling that shows `warning`, stopped where it would take `field` out of view.
-	static func offset(of warning: CGRect, from visible: CGRect, keeping field: CGRect) -> CGFloat {
+	/// The least scrolling that shows `warning` clear of the footer, stopped where it would take `field` out of view.
+	static func offset(of warning: CGRect, from visible: CGRect, keeping field: CGRect?) -> CGFloat {
+		let end = warning.maxY + Spacing.s3
 		var top = visible.minY
-		if warning.maxY > visible.maxY { top = min(warning.maxY - visible.height, warning.minY) }
+		if end > visible.maxY { top = min(end - visible.height, warning.minY) }
 		if warning.minY < top { top = warning.minY }
+		guard let field else { return top }
 		return min(max(top, field.maxY - visible.height), field.minY)
 	}
 }
@@ -729,13 +731,14 @@ private final class DialogTyping {
 		if editor === self.editor { self.editor = nil }
 	}
 
-	/// The field's row and what the dialog shows, both in the body's own coordinates.
-	func place() -> (field: CGRect, visible: CGRect)? {
-		guard let body, let scroll = body.enclosingScrollView, let editor else { return nil }
+	/// The row of the field being typed in, if there is one, and what the dialog shows, both in the body's own coordinates.
+	func place() -> (field: CGRect?, visible: CGRect)? {
+		guard let body, let scroll = body.enclosingScrollView else { return nil }
+		let visible = scroll.contentView.convert(scroll.contentView.bounds, to: body)
+		guard let editor else { return (nil, visible) }
 		let field = editor.delegate as? NSView ?? editor
-		guard field.isDescendant(of: scroll) else { return nil }
-		let row = field.convert(field.bounds, to: body).insetBy(dx: 0, dy: -Spacing.s3)
-		return (row, scroll.contentView.convert(scroll.contentView.bounds, to: body))
+		guard field.isDescendant(of: scroll) else { return (nil, visible) }
+		return (field.convert(field.bounds, to: body).insetBy(dx: 0, dy: -Spacing.s3), visible)
 	}
 }
 

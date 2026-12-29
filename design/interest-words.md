@@ -337,7 +337,8 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Takeover buttons | Cancel, Mark Paid |
 | Under a loan's lines, interest already added | The same warning as Paying a loan |
 | Its buttons, one loan | Cancel, Keep {amount}, Use {amount} |
-| Its buttons, several loans | Cancel, Keep as Typed, Use New Interest |
+| Its buttons, two loans | Cancel, Keep Both as Typed, Use New Interest for Both |
+| Its buttons, three loans or more | Cancel, Keep All as Typed, Use New Interest for All |
 | Under a loan's lines, interest typed while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 
 ## A bill with lines
@@ -368,6 +369,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Its first line | Its share |
 | Checkbox under the lines, a new payment, starts unticked | Budget {amount} in {envelope} |
 | The same, for a loan whose interest is counted twice, where the two answers differ | Budget the principal in {envelope} |
+| The same, for several envelopes where none has an amount | Budget each loan's principal in {envelope} and {envelope}, or {envelope}, {envelope} and {envelope} |
 | Toast, To Budget had less than that | Marked {name} paid and budgeted {funded} of {amount}, all To Budget had |
 | Toast, To Budget had nothing | Marked {name} paid. To Budget had nothing left for {envelope}. |
 | A paid-off loan's card, word | owed |
