@@ -2,6 +2,16 @@ import Foundation
 import Observation
 import VeritasCore
 
+/// An envelope that a loan's principal goes to, and how much when only one amount can be meant.
+public struct PrincipalToBudget: Equatable, Sendable {
+	public let envelope: String
+	public let amount: Int64?
+
+	public init(envelope: String, amount: Int64?) {
+		(self.envelope, self.amount) = (envelope, amount)
+	}
+}
+
 /// Mark Paid, in its popover or its takeover: what an amount pays, what it leaves short and
 /// how it divides, all as the core works it out (docs/finance/loans.md LN-5.4, LN-16).
 @MainActor
@@ -127,12 +137,37 @@ public final class BillPayModel: Identifiable {
 	/// The loans whose interest was already counted when we added it. The answer is the footer, as in Move money (design/layouts.md §23).
 	public var countedTwice: [BillInterestTwice] { preview?.countedTwice ?? [] }
 
+	public struct Warning: Equatable {
+		public enum Kind { case alreadyAdding, countedTwice }
+
+		public let kind: Kind
+		public let text: String
+	}
+
 	/// What a loan's own group warns about.
-	public func warnings(for section: Section) -> [String] {
+	public func warnings(for section: Section) -> [Warning] {
 		guard let loan = section.loanAccountID else { return [] }
 		let isAdding = preview?.alreadyAdding.contains(loan) == true
 		let twice = countedTwice.first { $0.loanAccountId == loan }
-		return [isAdding ? InterestWords.alreadyAdding : nil, twice.map { interestWords.countedTwice($0.twice, of: $0.interest) }].compactMap(\.self)
+		return [
+			isAdding ? Warning(kind: .alreadyAdding, text: InterestWords.alreadyAdding) : nil,
+			twice.map { Warning(kind: .countedTwice, text: interestWords.countedTwice($0.twice, of: $0.interest)) }
+		].compactMap(\.self)
+	}
+
+	/// The principal the checkbox budgets. While interest is counted twice the two answers can put different
+	/// amounts in an envelope, and then neither is named.
+	public var principalToBudget: [PrincipalToBudget] {
+		func asked(_ preview: BillPaymentPreview) -> [PrincipalFunding] { preview.funding.filter { $0.asked > 0 } }
+		guard let preview else { return [] }
+		let typed = asked(preview)
+		guard let previewWithout else { return typed.map { PrincipalToBudget(envelope: $0.categoryName, amount: $0.asked) } }
+		let without = asked(previewWithout)
+		let all = without + typed.filter { one in !without.contains { $0.categoryId == one.categoryId } }
+		return all.map { one in
+			let isSame = [typed, without].allSatisfy { $0.contains { $0.categoryId == one.categoryId && $0.asked == one.asked } }
+			return PrincipalToBudget(envelope: one.categoryName, amount: isSame ? one.asked : nil)
+		}
 	}
 
 	/// The core refused what's typed. Saving it says why.

@@ -30,14 +30,15 @@ struct BillPaySheet: View {
 				ForEach(pay.preview?.asks ?? [], id: \.loanAccountId) { question in
 					LoanSidePicker(question: question, answers: $pay.sides, format: model.format)
 				}
-				if let funding = pay.preview?.funding.filter({ $0.asked > 0 }), !funding.isEmpty {
-					Toggle(BillWords.budget(funding, format: model.format), isOn: $pay.budgetsPrincipal)
+				if !pay.principalToBudget.isEmpty {
+					Toggle(BillWords.budget(pay.principalToBudget, format: model.format), isOn: $pay.budgetsPrincipal)
 						.toggleStyle(.checkbox).veritasToggle()
 						.accessibilityIdentifier("\(id).budget")
 				}
 				if let message = pay.amount.problem ?? model.problem(for: card.billId) ?? pay.linesProblem {
 					ProblemNote(text: message)
 						.accessibilityIdentifier("\(id).problem")
+						.revealsInDialog("\(id).problem")
 				}
 			}
 			.font(.text(.body))
@@ -122,9 +123,10 @@ struct BillPaySheet: View {
 					row(line, in: section)
 				}
 			}
-			ForEach(pay.warnings(for: section), id: \.self) { warning in
-				WarningLine(warning)
+			ForEach(pay.warnings(for: section), id: \.kind) { warning in
+				WarningLine(warning.text)
 					.accessibilityIdentifier("\(id).warning.\(section.id)")
+					.revealsInDialog("\(id).warning.\(section.id).\(warning.kind)")
 			}
 		}
 		.containerIdentifier("\(id).section.\(section.id)")
@@ -166,7 +168,7 @@ struct BillPaySheet: View {
 	private static let envelopeWidth: CGFloat = 176
 	private static let amountWidth: CGFloat = 120
 	/// Ends a figure that isn't typed where an amount field's digits end.
-	static let figureInset: CGFloat = 6
+	static let figureInset = Spacing.s1
 
 	private var statementLine: Int? { pay.lines.first { $0.value.part == .escrow }?.id }
 

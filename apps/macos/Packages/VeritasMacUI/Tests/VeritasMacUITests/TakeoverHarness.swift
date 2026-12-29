@@ -14,6 +14,7 @@ final class TakeoverWindow {
 	let center = TakeoverCenter()
 	let window: NSWindow
 	let host: NSView
+	private weak var focused: NSTextField?
 
 	init(size: CGSize = CGSize(width: 1000, height: 700), @ViewBuilder content: () -> some View) {
 		let view = TakeoverHost(center: center) {
@@ -134,26 +135,49 @@ final class TakeoverWindow {
 		await settle()
 	}
 
-	private func event(_ type: NSEvent.EventType, _ key: Key) -> NSEvent {
+	/// One key down, there and then, as the app's own queue would send it. `isRepeat` is for a key still held.
+	@discardableResult
+	func keyDown(_ key: Key, isRepeat: Bool = false, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+		let down = event(.keyDown, key, isRepeat: isRepeat, at: time)
+		NSApp.setValue(down, forKey: "currentEvent")
+		defer { NSApp.setValue(nil, forKey: "currentEvent") }
+		return window.performKeyEquivalent(with: down)
+	}
+
+	private func event(_ type: NSEvent.EventType, _ key: Key, isRepeat: Bool = false, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> NSEvent {
 		NSEvent.keyEvent(
-			with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+			with: type, location: .zero, modifierFlags: [], timestamp: time,
 			windowNumber: window.windowNumber, context: nil, characters: key.characters,
-			charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code
+			charactersIgnoringModifiers: key.characters, isARepeat: isRepeat, keyCode: key.code
 		)!
 	}
 
 	/// Types into whatever text view is editing, as the field editor receives keys.
 	func type(_ text: String) async throws {
+		takeEditorBack()
 		try #require(await until { self.window.firstResponder is NSTextView }, "a text field is focused: \(String(describing: window.firstResponder))")
 		let editor = try #require(window.firstResponder as? NSTextView)
 		editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+		focused = nil
 		await settle()
+	}
+
+	/// SwiftUI has one text editor for the whole process, so a field focused in another test's window takes it,
+	/// and this window is left as its own first responder. Only the field this test focused gets it back.
+	private func takeEditorBack() {
+		guard window.firstResponder === window, let focused, focused.window === window else { return }
+		window.makeFirstResponder(focused)
+	}
+
+	private func focus(_ field: NSTextField) -> Bool {
+		focused = field
+		return window.makeFirstResponder(field)
 	}
 
 	/// Focuses the text field whose placeholder or current text is `label`.
 	func focusField(_ label: String) async throws {
 		let field = try #require(Self.textField(in: host) { $0.placeholderString == label || $0.stringValue == label }, "a field \(label)")
-		#expect(window.makeFirstResponder(field))
+		#expect(focus(field))
 		await settle()
 	}
 
@@ -171,12 +195,13 @@ final class TakeoverWindow {
 	/// Clicks into the first amount field, as a person does after typing the payee.
 	func focusAmountField() async throws {
 		let field = try #require(Self.views(in: host, of: FocusingTextField.self).first, "an amount field")
-		#expect(window.makeFirstResponder(field))
+		#expect(focus(field))
 		await settle()
 	}
 
 	/// Replaces everything in the focused field.
 	func selectAllAndType(_ text: String) async throws {
+		takeEditorBack()
 		let editor = try #require(window.firstResponder as? NSTextView)
 		editor.selectAll(nil)
 		try await type(text)
@@ -188,7 +213,7 @@ final class TakeoverWindow {
 		let field = try #require(Self.textField(in: host) { !($0 is FocusingTextField) }, "a plain text field")
 		let isEditing = { (self.window.firstResponder as? NSTextView)?.delegate === field }
 		let held = await until {
-			if !isEditing() { self.window.makeFirstResponder(field) }
+			if !isEditing() { _ = self.focus(field) }
 			return isEditing()
 		}
 		try #require(held, "the field took focus: \(String(describing: window.firstResponder))")

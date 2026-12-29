@@ -269,6 +269,168 @@ struct InterestKeysAndSpeechTests {
 			_ = try await Press.enabled("bill.car.pay.useNew", in: window)
 			#expect(try await spoken("bill.car.pay.useNew", in: window).contains("Use New Interest"))
 			#expect(try await spoken("bill.car.pay.keepTyped", in: window).contains("Keep as Typed"))
+			let loans = pay.countedTwice.map(\.loanAccountId)
+			try #require(loans.count == 2 && loans.first == "carloan")
+			for loan in loans { _ = try await Press.find("bill.car.pay.warning.\(loan)", in: window) }
+			#expect(try await spoken("bill.car.pay.budget", in: window).contains("Budget the principal in Car loan payment and the principal in Mortgage"))
+		}
+	}
+
+	/// Two answers put two amounts in the envelope, so the checkbox names neither.
+	@Test func theCheckboxNamesThePrincipalOnlyWhereTheAnswersDiffer() async throws {
+		try await InterestScreens.on {
+			let (model, pay) = try await InterestScreens.billCountedTwice(onTwoLoans: true)
+			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillPaySheet(pay: pay, model: model) } }
+			defer { window.close() }
+			let mortgage = try #require(pay.sections.last?.lines.first { $0.value.part == .interest }?.field)
+			mortgage.type("0")
+			#expect(await window.until { pay.countedTwice.count == 1 })
+			#expect(await window.until { pay.isCurrent && pay.principalToBudget.map(\.amount) == [nil, 19_000] }, "\(pay.principalToBudget)")
+			await window.settle(0.3)
+			#expect(try await spoken("bill.car.pay.budget", in: window).contains("Budget the principal in Car loan payment and 190.00 in Mortgage"))
+		}
+	}
+
+	@Test func aPaymentTypedAsAllInterestStillOffersToBudgetThePrincipal() async throws {
+		try await InterestScreens.on {
+			let (model, pay) = try await InterestScreens.billCountedTwice()
+			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillPaySheet(pay: pay, model: model) } }
+			defer { window.close() }
+			let interest = try #require(pay.lines.first { $0.value.part == .interest }?.field)
+			interest.type("412.00")
+			#expect(await window.until { pay.isCurrent && pay.preview?.funding.contains { $0.asked > 0 } == false }, "all of it is interest")
+			#expect(try await spoken("bill.car.pay.budget", in: window).contains("Budget the principal in Car loan payment"))
+		}
+	}
+
+	// MARK: What a small window shows
+
+	/// Whether all of an element is inside the dialog's scrolling part.
+	private func isInView(_ identifier: String, in window: TakeoverWindow) async throws -> Bool {
+		let element = try #require(try await Press.find(identifier, in: window) as? any NSAccessibilityElementProtocol)
+		let frame = window.window.convertFromScreen(element.accessibilityFrame())
+		let scroll = try dialogScroll(window)
+		return scroll.convert(scroll.bounds, to: nil).insetBy(dx: -1, dy: -1).contains(frame)
+	}
+
+	private func dialogScroll(_ window: TakeoverWindow) throws -> NSScrollView {
+		try #require(window.scrollViews().max { $0.frame.height < $1.frame.height }, "the dialog's body is a scroll view")
+	}
+
+	private func scrolls(_ window: TakeoverWindow) throws -> Bool {
+		let scroll = try dialogScroll(window)
+		return (scroll.documentView?.frame.height ?? 0) > scroll.contentSize.height + 1
+	}
+
+	private func comesIntoView(_ identifier: String, in window: TakeoverWindow) async throws -> Bool {
+		for _ in 0..<50 {
+			if try await isInView(identifier, in: window) { return true }
+			await window.settle(0.1)
+		}
+		return false
+	}
+
+	/// Return answers the warning, so nobody should have to scroll to find it.
+	@Test func moveMoneyScrollsToAWarningOnlyWhenItAppears() async throws {
+		try await InterestScreens.on {
+			let (_, pay) = try await InterestScreens.moveCountedTwice()
+			pay.interest.type("")
+			await pay.refreshPreview()
+			try #require(pay.countedTwice == nil)
+			let window = TakeoverWindow(size: WorkspaceWindow.minimumSize) { PresentedOnce(size: .medium) { MoveMoneySheet(model: pay) } }
+			defer { window.close() }
+			_ = try await Press.find("moveMoney.principal", in: window)
+			await window.settle(0.5)
+			let scroll = try dialogScroll(window)
+			let top = scroll.contentView.bounds.origin
+
+			pay.interest.type("100.00")
+			_ = try await Press.find("moveMoney.useOurs", in: window)
+			#expect(try await comesIntoView("moveMoney.countedTwice", in: window))
+			try #require(try scrolls(window), "the smallest window can't show all of it")
+
+			// The sheet can still be moving, which would undo this.
+			for _ in 0..<20 where try await isInView("moveMoney.countedTwice", in: window) {
+				await window.settle(0.3)
+				scroll.contentView.scroll(to: top)
+				scroll.reflectScrolledClipView(scroll.contentView)
+				await window.settle(0.3)
+			}
+			try #require(try await !isInView("moveMoney.countedTwice", in: window), "the warning is below the fold")
+			pay.interest.type("90.00")
+			#expect(await window.until { pay.previewedInterest == 9_000 })
+			await window.settle(0.6)
+			#expect(try await !isInView("moveMoney.countedTwice", in: window), "a changed figure leaves the sheet where it is")
+		}
+	}
+
+	@Test func markPaidScrollsToTheSecondLoansWarning() async throws {
+		try await InterestScreens.on {
+			let (model, pay) = try await InterestScreens.billCountedTwice(onTwoLoans: true)
+			let mortgage = try #require(pay.sections.last), interest = try #require(mortgage.lines.first { $0.value.part == .interest }?.field)
+			interest.type("0")
+			await pay.refresh()
+			try #require(pay.countedTwice.map(\.loanAccountId) == ["carloan"])
+			let window = TakeoverWindow(size: WorkspaceWindow.minimumSize) { PresentedOnce(size: .medium) { BillPaySheet(pay: pay, model: model) } }
+			defer { window.close() }
+			_ = try await Press.enabled("bill.car.pay.useNew", in: window)
+			await window.settle(0.5)
+			try #require(try scrolls(window), "the smallest window can't show all of it")
+			interest.type("40.00")
+			#expect(try await comesIntoView("bill.car.pay.warning.\(mortgage.id)", in: window))
+		}
+	}
+
+	/// A refusal can come and go with each figure typed, and what's typed has to stay in sight.
+	@Test func aRefusalNeverScrollsTheFieldBeingTypedInOutOfView() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.notPaying)
+			_ = await workspace.report { ($0 as? StubSession)?.interestStore.isOctoberCleared = true }
+			let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			await model.load()
+			let window = TakeoverWindow(size: WorkspaceWindow.minimumSize) { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
+			defer { window.close() }
+			try await Press.press("loan.more", in: window)
+			_ = try await Press.find("loan.day", in: window)
+			await window.settle(0.5)
+			try #require(try scrolls(window), "the smallest window can't show all of it")
+			let scroll = try dialogScroll(window)
+			let field = try #require(TakeoverWindow.textField(in: scroll) { _ in true })
+			let isSeen = { scroll.convert(scroll.bounds, to: nil).insetBy(dx: -1, dy: -1).contains(field.convert(field.bounds, to: nil)) }
+			try #require(window.window.makeFirstResponder(field))
+			try await window.type("1")
+			try #require(isSeen())
+
+			for day: UInt8 in [20, 12, 20] {
+				model.paymentDay = day
+				let isRefused = day == 20
+				#expect(await window.until { (Press.element("loan.problem", in: window.host) != nil) == isRefused })
+				await window.settle(0.8)
+				#expect(isSeen(), "the field stays in view on day \(day)")
+			}
+			#expect(scroll.contentView.bounds.minY > 0, "it still scrolls towards the refusal")
+		}
+	}
+
+	@Test func aRefusalInLoanDetailsScrollsIntoViewAndTurnsSaveOff() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.notPaying)
+			_ = await workspace.report { ($0 as? StubSession)?.interestStore.isOctoberCleared = true }
+			let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			await model.load()
+			let window = TakeoverWindow(size: WorkspaceWindow.minimumSize) { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
+			defer { window.close() }
+			#expect(try await Press.isEnabled(Press.enabled("loan.save", in: window)))
+			try await Press.press("loan.more", in: window)
+			_ = try await Press.find("loan.day", in: window)
+			await window.settle(0.5)
+			try #require(try scrolls(window), "the smallest window can't show all of it")
+			model.paymentDay = 20
+			#expect(try await comesIntoView("loan.problem", in: window))
+			#expect(await window.until { Press.element("loan.save", in: window.host).map(Press.isEnabled) == false })
+			#expect(Press.element("loan.note", in: window.host) == nil, "nothing is added when it can't be saved")
+			model.paymentDay = 12
+			#expect(await window.until { Press.element("loan.save", in: window.host).map(Press.isEnabled) == true })
 		}
 	}
 
