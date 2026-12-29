@@ -121,6 +121,7 @@ pub fn shown(
 		}
 		out.lines
 			.push(takes(&mut left, to(None)).unwrap_or_else(|| PaidLine {
+				category: line.category.clone().filter(|id| data.can_choose(id)),
 				loan: Some(loan.clone()),
 				..empty(line)
 			}));

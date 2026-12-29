@@ -22,6 +22,7 @@ use crate::transactions::{
 	self, Draft, Line, Planned, alive, children, payee_named, register_order, storable,
 	transfer_payee,
 };
+use crate::transfers::{TransferPurpose, only_envelope};
 
 /// Terms as stored: amounts storable, the day 1 to 31, a blank lender none.
 pub fn checked_terms(terms: &LoanTerms) -> Result<LoanTerms, CoreError> {
@@ -501,8 +502,10 @@ pub(crate) fn defaults_with(
 	let from_terms = PaymentDefaults {
 		total: usual,
 		escrow: usual.map(|_| Money::ZERO),
+		principal_category: only_envelope(data, TransferPurpose::Debt)?,
 		..PaymentDefaults::default()
 	};
+	let offered = |category: &Option<CategoryId>| category.clone().filter(|id| data.can_choose(id));
 	let mut defaults = match last_payment(data, loan) {
 		Some(last) => {
 			let parts = data.loan_payment_parts_of(&last.parent.id);
@@ -514,7 +517,10 @@ pub(crate) fn defaults_with(
 			};
 			let known = PaymentDefaults {
 				from: Some(last.parent.account.clone()),
-				principal_category: last.principal.category.clone(),
+				principal_category: match &last.principal.category {
+					Some(_) => offered(&last.principal.category),
+					None => from_terms.principal_category.clone(),
+				},
 				..PaymentDefaults::default()
 			};
 			let expense_lines = children(data, &last.parent.id)
@@ -550,8 +556,8 @@ pub(crate) fn defaults_with(
 					),
 					interest,
 					escrow: Some(escrow),
-					interest_category: line(LoanPart::Interest).and_then(|l| l.category.clone()),
-					escrow_category: line(LoanPart::Escrow).and_then(|l| l.category.clone()),
+					interest_category: line(LoanPart::Interest).and_then(|l| offered(&l.category)),
+					escrow_category: line(LoanPart::Escrow).and_then(|l| offered(&l.category)),
 					..known
 				}
 			}

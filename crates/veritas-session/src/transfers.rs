@@ -115,7 +115,7 @@ fn purpose_of(kind: CategoryKind) -> TransferPurpose {
 	}
 }
 
-fn only_envelope(
+pub(crate) fn only_envelope(
 	data: &BudgetData,
 	purpose: TransferPurpose,
 ) -> Result<Option<CategoryId>, CoreError> {

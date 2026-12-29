@@ -99,19 +99,6 @@ pub struct HiddenMatch {
 	pub archived: bool,
 }
 
-/// Live, not hidden, not archived and not in a hidden group (CLS-4.1).
-fn visible(budget: &BudgetData, category: &Category) -> bool {
-	!category.hidden
-		&& budget
-			.category_meta
-			.get(&category.id)
-			.is_none_or(|meta| meta.archived_on.is_none())
-		&& budget
-			.category_groups
-			.get(&category.group)
-			.is_some_and(|g| !g.hidden)
-}
-
 /// CLS-4.1's lookup for `kind`, which must be `DebtPrincipal` or `Savings`.
 /// Hidden and archived categories keep their kind (CLS-3.2) and are offered
 /// back only when no visible category has it.
@@ -135,7 +122,7 @@ pub fn kind_target(budget: &BudgetData, kind: CategoryKind) -> Result<KindTarget
 		.collect();
 	let mut shown: Vec<CategoryId> = matching
 		.iter()
-		.filter(|c| visible(budget, c))
+		.filter(|c| budget.can_choose(&c.id))
 		.map(|c| c.id.clone())
 		.collect();
 	if !shown.is_empty() {

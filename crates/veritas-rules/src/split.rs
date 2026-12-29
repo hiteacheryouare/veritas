@@ -663,8 +663,9 @@ impl LoanBook {
 			}
 		}
 		let [interest, escrow] = latest;
-		self.interest_category = interest.map(|(.., category)| category);
-		self.escrow_category = escrow.map(|(.., category)| category);
+		let offered = |category: &CategoryId| budget.can_choose(category);
+		self.interest_category = interest.map(|(.., category)| category).filter(offered);
+		self.escrow_category = escrow.map(|(.., category)| category).filter(offered);
 		self.payments
 			.sort_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)));
 		Ok(())
@@ -2217,10 +2218,9 @@ impl<'a, 'r> Loans<'a, 'r> {
 				Some(LoanPart::Escrow),
 			);
 			let principal = less(*amount, more(interest, escrow));
-			let envelope = line
-				.category
-				.clone()
-				.filter(|category| pays_principal(self.budget, category));
+			let envelope = line.category.clone().filter(|category| {
+				pays_principal(self.budget, category) && self.budget.can_choose(category)
+			});
 			if principal > Money::ZERO && envelope.is_none() && wait.is_none() {
 				wait = Some(Wait::Envelope);
 			}
