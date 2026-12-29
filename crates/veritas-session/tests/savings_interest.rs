@@ -748,6 +748,7 @@ fn closing_never_counts_a_month_the_bank_already_paid() {
 			transaction: Some(paid.id.clone()),
 			computed: None,
 			holds: None,
+			took_unpaid: None,
 		};
 		Ok(vec![
 			Row::Transaction(paid),

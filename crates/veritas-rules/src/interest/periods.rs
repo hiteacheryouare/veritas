@@ -43,6 +43,8 @@ pub struct Tile {
 	pub state: TileState,
 	/// The days whose interest `interest` is. `None` for savings.
 	pub holds: Option<HeldDays>,
+	/// How much of what the person typed as unpaid is in `interest`.
+	pub took: Money,
 }
 
 pub(crate) type Stretch = (CivilDate, CivilDate, TileState);

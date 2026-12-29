@@ -421,6 +421,7 @@ fn interest_period_columns(row: &InterestPeriod) -> Columns {
 		("computed", money(row.computed)),
 		("holds_from", date(row.holds.map(|days| days.from))),
 		("holds_through", date(row.holds.map(|days| days.through))),
+		("took_unpaid", money(row.took_unpaid)),
 	]
 }
 

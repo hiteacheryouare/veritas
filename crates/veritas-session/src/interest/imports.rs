@@ -194,6 +194,7 @@ pub(crate) fn match_interest<'a>(
 			start: entry.start,
 			end: entry.end,
 			holds: entry.holds,
+			took_unpaid: entry.took_unpaid,
 			now: found.now,
 			ours: entry.amount,
 			asks: !found.sure,
@@ -210,6 +211,7 @@ pub(crate) fn match_interest<'a>(
 				start: entry.start,
 				end: entry.end,
 				holds: entry.holds,
+				took_unpaid: entry.took_unpaid,
 				now: InterestFigure::Banks(row),
 				ours: entry.amount,
 				asks: false,
@@ -285,6 +287,7 @@ pub(crate) fn as_interest(
 			transaction: Some(row.id.clone()),
 			computed: None,
 			holds: found.holds,
+			took_unpaid: found.took_unpaid,
 		};
 		let made = held_by(work, period, row);
 		put(work, rows, made);

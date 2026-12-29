@@ -106,6 +106,9 @@ pub struct LoanChange {
 	pub rows: Vec<Row>,
 	/// The last day interest is added through, when payments start again.
 	pub adds_through: Option<CivilDate>,
+	/// The unpaid figure it takes the person to have given. One the form opened
+	/// with is about the last payment before, not a new one.
+	pub said_unpaid: Option<Money>,
 	pub removed: Removed,
 	pub reworked: Vec<Reworked>,
 	pub stays: Vec<Stays>,
@@ -423,6 +426,7 @@ fn saved(
 		lender: wanted.lender.clone(),
 	})?;
 	let mut change = LoanChange {
+		said_unpaid: wanted.unpaid,
 		rows: bill_rows(current, wanted.bill)?,
 		..LoanChange::default()
 	};

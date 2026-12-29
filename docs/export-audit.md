@@ -548,7 +548,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_import_source`: `external_id` → comes back. Also goes to `transactions.financial_id` when empty (7.2)
 - `veritas_import_source`: `transaction_id`, `provider`, `account_id`, `fingerprint`, `batch_id` → comes back. Not shown in Actual. No line needed
 - `veritas_interest_period`: `account_id`, `period_end` → key
-- `veritas_interest_period`: `period_start`, `status`, `transaction_id`, `computed`, `holds_from`, `holds_through` → comes back. Actual shows the row. No line needed
+- `veritas_interest_period`: `period_start`, `status`, `transaction_id`, `computed`, `holds_from`, `holds_through`, `took_unpaid` → comes back. Actual shows the row. No line needed
 - `veritas_interest_span`: `account_id`, `starts` → key
 - `veritas_interest_span`: `until`, `capitalizes_on`, `reason`, `asked_paying` → comes back. Actual shows the interest rows. No line needed
 - `veritas_loan_payment_part`: `id`, `payment`, `line`, `part`, `loan_id`, `computed`, `tombstone` → comes back. Actual shows the split. List only
@@ -613,7 +613,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `budget_pins`: `pin`, `position` → `veritas_pin`
 - `holds`: `month`, `amount` → Actual's `zero_budget_months`
 - `import_sources`: `transaction_id`, `provider`, `account_id`, `external_id`, `fingerprint`, `batch_id` → `veritas_import_source`
-- `interest_periods`: `account_id`, `period_end`, `period_start`, `status`, `transaction_id`, `computed`, `holds_from`, `holds_through` → `veritas_interest_period`
+- `interest_periods`: `account_id`, `period_end`, `period_start`, `status`, `transaction_id`, `computed`, `holds_from`, `holds_through`, `took_unpaid` → `veritas_interest_period`
 - `interest_spans`: `account_id`, `starts`, `until`, `capitalizes_on`, `reason`, `asked_paying` → `veritas_interest_span`
 - `loan_payment_parts`: `id`, `payment_id`, `line_id`, `part`, `tombstone`, `loan_id`, `computed` → `veritas_loan_payment_part`
 - `loan_terms`: `account_id`, `payment`, `payment_day`, `lender` → `veritas_account_meta`

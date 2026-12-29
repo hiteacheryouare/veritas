@@ -248,6 +248,7 @@ fn deferred(root: &TempDir) -> NativeSession {
 		]
 	);
 	assert_eq!(period(data, "2027-02-28").start, day("2027-02-15"));
+	assert!(period(data, "2027-01-31").took_unpaid.is_some());
 	let left = data.account_interest[&loan(data)].left_unpaid;
 	assert_eq!(left, Some((day("2026-12-16"), cents(9_000))));
 	session

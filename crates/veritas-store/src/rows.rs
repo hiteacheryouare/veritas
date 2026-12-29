@@ -2578,6 +2578,7 @@ pub(crate) const INTEREST_PERIODS: Table = Table {
 		"computed",
 		"holds_from",
 		"holds_through",
+		"took_unpaid",
 	],
 };
 
@@ -2602,6 +2603,7 @@ pub(crate) fn put_interest_period(
 			money_value(row.computed),
 			row.holds.map(|days| codec::date(days.from)),
 			row.holds.map(|days| codec::date(days.through)),
+			money_value(row.took_unpaid),
 		],
 	)
 }
@@ -2622,6 +2624,7 @@ fn read_interest_periods(
 				(Some(from), Some(through)) => Some(HeldDays { from, through }),
 				_ => None,
 			},
+			took_unpaid: opt_money(row, 8)?,
 		};
 		if let Some(problem) = period.problem() {
 			return Err(problem.to_owned());

@@ -369,6 +369,9 @@ pub struct InterestPeriod {
 	/// `None` for savings, whose figure is for the period's own days, and when
 	/// nothing says.
 	pub holds: Option<HeldDays>,
+	/// How much of what the person typed as unpaid went into its figure, above
+	/// 0. `None` when nothing did (INT-11.1).
+	pub took_unpaid: Option<Money>,
 }
 
 impl InterestPeriod {
@@ -379,6 +382,8 @@ impl InterestPeriod {
 			Some("only a booked period has a transaction")
 		} else if self.holds.is_some_and(|days| days.through < days.from) {
 			Some("the days it holds end before they start")
+		} else if self.took_unpaid.is_some_and(|took| took <= Money::ZERO) {
+			Some("what it took of the unpaid interest isn't above 0")
 		} else {
 			None
 		}

@@ -1833,6 +1833,91 @@ proptest! {
 		}
 	}
 
+	/// INT-11.1: whatever becomes of the rows after it, what the person says is
+	/// unpaid beyond the balance is added once: never twice, and never lost.
+	#[test]
+	fn a_typed_unpaid_figure_is_added_once(
+		(method, payment_day) in builds(),
+		(paid, amount) in (5..80i64, 1..5_000i64),
+		events in proptest::collection::vec((0..6u8, 0..6usize, 0..25_000i64), 1..14),
+	) {
+		let name = id("car");
+		let start = day("2026-06-02");
+		let paid = days_after(start, paid);
+		let mut book = paid_once((method, payment_day), days_after(start, -1), None, start);
+		wait(&mut book, days_between(start, paid));
+		let payment = draft("car", paid, amount, 0);
+		book.act(|data, today, clock| {
+			let rules = RuleBook::new(data);
+			loans::record_payment(data, &payment, &rules, today, clock).map(|(rows, _)| rows)
+		})
+		.unwrap();
+		if details(&mut book, "car", |details| details.last_payment = Some(paid)).is_err() {
+			return Ok(());
+		}
+		wait(&mut book, 40);
+		// The same loan with nothing unpaid beyond its balance.
+		let mut plain = copy(&book);
+		let typed = |book: &Book| interest::loan_form(book.data(), &name, book.today).unwrap();
+		let after = |period: &&InterestPeriod| match method {
+			LoanMethod::Monthly => period.end > paid,
+			_ => period.days().from >= paid,
+		};
+		let stays = |data: &BudgetData, period: &InterestPeriod| {
+			period.status == PeriodStatus::Rejected || data.estimate_row(period).is_none()
+		};
+		for (kind, nth, figure) in events {
+			let ends: Vec<_> = book.data().periods_of(&name).filter(after).map(|one| one.end).collect();
+			match (kind, pick(&ends, nth)) {
+				(0, _) => wait(&mut book, 31),
+				(1 | 2, _) => details(&mut book, "car", |details| {
+					details.unpaid = Some(cents(figure));
+				}).unwrap(),
+				(_, Some(end)) => {
+					for book in [&mut book, &mut plain] {
+						let Some(period) = book.data().interest_periods.get(&(name.clone(), end)) else { continue };
+						let Some(row) = book.data().interest_row(period).cloned() else { continue };
+						let own = Transaction { amount: cents(-5_000), ..row.clone() };
+						book.act(|data, _, _| match kind {
+							3 => transactions::delete(data, &row.id),
+							4 => Ok(vec![Row::Transaction(Transaction { cleared: true, ..row.clone() })]),
+							_ => Ok(vec![Row::Transaction(own.clone())]),
+						})
+						.unwrap();
+					}
+				}
+				_ => {}
+			}
+			if kind == 0 {
+				wait(&mut plain, 31);
+			}
+			let (data, without) = (book.data(), plain.data());
+			let mut taken = Money::ZERO;
+			let mut kept = Money::ZERO;
+			for period in data.periods_of(&name).filter(after) {
+				let took = period.took_unpaid.unwrap_or(Money::ZERO);
+				taken = taken.checked_add(took).unwrap();
+				if stays(data, period) {
+					kept = kept.checked_add(took).unwrap();
+				} else {
+					let other = &without.interest_periods[&(name.clone(), period.end)];
+					let more = other.computed.unwrap().minor() - period.computed.unwrap().minor();
+					prop_assert_eq!(more, took.minor(), "{}", period.end);
+				}
+			}
+			let left = [&book, &plain].map(|book| {
+				let linked = LinkedRows::new(book.data());
+				let interest = InterestBook::new(&linked, book.today).unwrap();
+				interest.unpaid(&name, book.today).unwrap().unwrap().interest.minor()
+			});
+			let form = typed(&book);
+			let said = form.details.unpaid.unwrap_or(Money::ZERO).minor();
+			let beyond = (said - form.in_balance.interest.minor()).max(0);
+			let all = taken.minor() + left[0] - left[1];
+			prop_assert_eq!(all, beyond.max(kept.minor()), "said {}, on {}", said, book.today);
+		}
+	}
+
 	/// A typed unpaid figure against a ledger of its own: the rows as they are
 	/// in the register, and one figure worked out from what is left.
 	#[test]

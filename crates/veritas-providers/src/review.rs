@@ -61,6 +61,8 @@ pub struct InterestRow {
 	pub end: CivilDate,
 	/// The days of a loan its figure is for.
 	pub holds: Option<HeldDays>,
+	/// How much of it the person typed as unpaid.
+	pub took_unpaid: Option<Money>,
 	pub now: InterestFigure,
 	/// What we work out for the period, signed as its row would be.
 	pub ours: Money,

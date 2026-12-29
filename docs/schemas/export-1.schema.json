@@ -2528,6 +2528,16 @@
                     "type": "null"
                   }
                 ]
+              },
+              "took_unpaid": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -2538,7 +2548,8 @@
               "transaction",
               "computed",
               "holds_from",
-              "holds_through"
+              "holds_through",
+              "took_unpaid"
             ],
             "additionalProperties": false
           }

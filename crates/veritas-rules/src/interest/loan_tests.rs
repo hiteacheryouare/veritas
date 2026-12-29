@@ -186,6 +186,7 @@ impl LoanInterest {
 			transaction: (status == PeriodStatus::Booked).then_some(id),
 			computed: Some(cents(-tile.interest.minor())),
 			holds: tile.holds,
+			took_unpaid: Some(tile.took).filter(|took| *took > Money::ZERO),
 		});
 	}
 }

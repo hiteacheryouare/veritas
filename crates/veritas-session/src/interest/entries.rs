@@ -322,6 +322,7 @@ fn period_for(
 			transaction: held(),
 			computed: None,
 			holds: None,
+			took_unpaid: None,
 		})
 	})
 	.transpose()
@@ -379,6 +380,7 @@ pub fn use_new(
 		put_period(InterestPeriod {
 			computed: Some(found.now),
 			holds: found.holds,
+			took_unpaid: found.took_unpaid,
 			..found.period
 		})
 	};

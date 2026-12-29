@@ -88,6 +88,7 @@ CREATE TABLE interest_periods (
 	computed INTEGER,
 	holds_from INTEGER,
 	holds_through INTEGER CHECK (holds_through >= holds_from),
+	took_unpaid INTEGER CHECK (took_unpaid > 0),
 	PRIMARY KEY (account_id, period_end),
 	CHECK ((holds_from IS NULL) = (holds_through IS NULL)),
 	CHECK ((status = 'booked') = (transaction_id IS NOT NULL))

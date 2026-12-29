@@ -300,7 +300,7 @@ The days a loan's interest is added to its balance, both ends included. `account
 
 ### `interest_periods`
 
-What became of each period's interest. `account_id` with `period_end` is the key. `period_start`, `status` (`booked`, `rejected` or `held`), `transaction_id` (the row, only when booked), `computed` (INTEGER: Veritas's own figure, signed as the row is; NULL once the person entered or kept one), `holds_from` and `holds_through` (the first and last day a loan's figure holds, both or neither; NULL for savings). A period with no row here is still due.
+What became of each period's interest. `account_id` with `period_end` is the key. `period_start`, `status` (`booked`, `rejected` or `held`), `transaction_id` (the row, only when booked), `computed` (INTEGER: Veritas's own figure, signed as the row is; NULL once the person entered or kept one), `holds_from` and `holds_through` (the first and last day a loan's figure holds, both or neither; NULL for savings) and `took_unpaid` (INTEGER above 0: how much of the unpaid interest the person typed went into its figure; NULL when none did). A period with no row here is still due.
 
 ### `bill_occurrences`
 

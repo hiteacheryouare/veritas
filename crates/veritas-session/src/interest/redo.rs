@@ -249,11 +249,15 @@ impl<'a> Setups<'a> {
 				out.push(period);
 			} else if let Some(now) = after.filter(|now| {
 				now.end == period.end
-					&& before.is_some_and(|was| (was.start, was.holds) != (now.start, now.holds))
+					&& before.is_some_and(|was| {
+						(was.start, was.holds, was.took_unpaid)
+							!= (now.start, now.holds, now.took_unpaid)
+					})
 			}) {
 				redone.rows.push(put_period(InterestPeriod {
 					start: now.start,
 					holds: now.holds,
+					took_unpaid: now.took_unpaid,
 					..period.clone()
 				}));
 			}

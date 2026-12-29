@@ -203,6 +203,7 @@ impl LoanFacts {
 					transaction: None,
 					computed: Some(tile.interest.checked_neg()?),
 					holds: tile.holds,
+					took_unpaid: Some(tile.took).filter(|took| *took > Money::ZERO),
 				})
 			})
 			.collect()

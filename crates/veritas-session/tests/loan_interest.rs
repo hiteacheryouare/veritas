@@ -2143,6 +2143,7 @@ fn a_rebuilt_record_never_takes_the_days_of_one_that_was_skipped_or_waits() {
 					transaction,
 					computed: None,
 					holds: None,
+					took_unpaid: None,
 				};
 				data.interest_periods
 					.insert((period.account.clone(), period.end), period);
@@ -2170,6 +2171,7 @@ fn a_rebuilt_record_starts_after_the_added_interest_that_kept_its_own() {
 				transaction: Some(row.id.clone()),
 				computed: None,
 				holds: None,
+				took_unpaid: None,
 			};
 			data.transactions.insert(row.id.clone(), row);
 			data.interest_periods

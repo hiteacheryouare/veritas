@@ -787,6 +787,7 @@ fn with_loan_interest(session: &mut NativeSession) -> AccountId {
 				transaction: Some(id),
 				computed: (month != 10).then_some(Money::from_minor(-amount)),
 				holds: None,
+				took_unpaid: None,
 			}
 			.into(),
 		));

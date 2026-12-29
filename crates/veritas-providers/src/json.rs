@@ -631,6 +631,7 @@ impl Wire for InterestPeriod {
 			("computed", self.computed.put()?),
 			("holds_from", self.holds.map(|days| days.from).put()?),
 			("holds_through", self.holds.map(|days| days.through).put()?),
+			("took_unpaid", self.took_unpaid.put()?),
 		]))
 	}
 
@@ -647,6 +648,7 @@ impl Wire for InterestPeriod {
 				"computed",
 				"holds_from",
 				"holds_through",
+				"took_unpaid",
 			],
 			path,
 		)?;
@@ -668,6 +670,7 @@ impl Wire for InterestPeriod {
 					return Err(ImportError::Malformed(format!("{path}: {half}.")));
 				}
 			},
+			took_unpaid: field(o, "took_unpaid", path)?,
 		};
 		match period.problem() {
 			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),

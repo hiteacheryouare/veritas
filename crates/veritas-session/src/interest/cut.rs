@@ -89,6 +89,10 @@ pub(super) fn cut(
 			.computed
 			.map(|figure| day_share(figure, left, all, unit))
 			.transpose()?;
+		let took = period
+			.took_unpaid
+			.map(|took| day_share(took, left, all, unit))
+			.transpose()?;
 		if comes_out || figure == Some(Money::ZERO) {
 			let nothing_left = let_go(data, &settings.account, |other| other == period)?;
 			cut.removed.join(nothing_left)?;
@@ -109,6 +113,7 @@ pub(super) fn cut(
 			end: named,
 			computed: figure,
 			holds: Some(kept),
+			took_unpaid: took.filter(|took| *took > Money::ZERO),
 			..period.clone()
 		}));
 		if let (Some(row), Some(figure)) = (row, figure) {

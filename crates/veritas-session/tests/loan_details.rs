@@ -271,7 +271,11 @@ fn the_form_opens_as_it_was_saved() {
 	assert_eq!(saved.details.lender.as_deref(), Some("First Lender"));
 	assert_eq!(saved.details.unpaid, Some(cents(450)));
 	assert_eq!(saved.details.check_months, None);
-	assert_eq!(plan(&book, |_| {}).unwrap(), LoanChange::default());
+	let nothing = LoanChange {
+		said_unpaid: Some(cents(450)),
+		..LoanChange::default()
+	};
+	assert_eq!(plan(&book, |_| {}).unwrap(), nothing);
 	let from = starts(&book);
 	save(&mut book, |details| details.payment = Some(cents(25_000)));
 	assert_eq!(starts(&book), from, "only what changed is worked out again");
@@ -4147,6 +4151,7 @@ fn a_new_payment_day_or_method_loses_no_day() {
 					let period = data.interest_periods[&(self::loan(), day(row))].clone();
 					let silent = InterestPeriod {
 						holds: None,
+						took_unpaid: None,
 						..period
 					};
 					Ok(vec![Row::InterestPeriod(InterestPeriodRow::from(silent))])
@@ -4460,10 +4465,90 @@ fn a_typed_unpaid_figure_is_taken_once() {
 	}
 }
 
-/// INT-11.1: a row that stays, or one deleted, has answered for the typed
-/// figure under any later setup.
+/// INT-11.1: a row that stays, or one skipped or deleted, has only what it
+/// took. The rest goes to the next one we work out.
 #[test]
-fn a_typed_unpaid_figure_stays_answered_for_when_the_setup_changes() {
+fn what_is_typed_after_a_row_stays_goes_to_the_next_one() {
+	type Answer = fn(&mut Book);
+	let january = |book: &Book| book.data().interest_periods[&(loan(), day("2027-01-31"))].clone();
+	let answers: [(&str, Answer); 4] = [
+		("cleared", |book| clear(book, "2027-01-31")),
+		("retyped", |book| retype(book, "2027-01-31", 7_500)),
+		("deleted", |book| {
+			let january = &book.data().interest_periods[&(loan(), day("2027-01-31"))];
+			let row = january.transaction.clone().unwrap();
+			book.act(|data, _, _| transactions::delete(data, &row))
+				.unwrap();
+		}),
+		("moved", |book| {
+			let january = &book.data().interest_periods[&(loan(), day("2027-01-31"))];
+			let row = january.transaction.clone().unwrap();
+			book.act(|data, _, clock| {
+				let mut draft = transactions::draft_of(data, &row)?;
+				draft.account = AccountId::new("checking");
+				transactions::edit(data, &row, &draft, None, clock)
+			})
+			.unwrap();
+		}),
+	];
+	let paid = || {
+		let mut book = unpaid_since_november("2027-01-05");
+		pay(&mut book, "2026-12-16", 2_000, 0);
+		save_with_due(&mut book, |details| {
+			details.last_payment = Some(day("2026-12-16"));
+		});
+		book
+	};
+	let february = |book: &mut Book| {
+		run(book, "2027-03-02");
+		added(book).pop()
+	};
+	let is = |amount: i64| Some(("2027-02-28".to_owned(), -amount));
+	for (answer, act) in answers {
+		let mut first = paid();
+		says_unpaid(&mut first, 9_000);
+		run(&mut first, "2027-02-01");
+		act(&mut first);
+		assert_eq!(january(&first).took_unpaid, Some(cents(940)), "{answer}");
+		assert_eq!(form(&first).details.unpaid, Some(cents(9_000)));
+		let mut corrected = Book::with("2027-02-01", |data| *data = first.data().clone());
+		assert_eq!(february(&mut first), is(6_260), "{answer}");
+		says_unpaid(&mut corrected, 9_500);
+		assert_eq!(february(&mut corrected), is(6_760), "{answer}");
+
+		let mut then = paid();
+		run(&mut then, "2027-02-01");
+		act(&mut then);
+		says_unpaid(&mut then, 9_000);
+		assert_eq!(january(&then).took_unpaid, None, "{answer}");
+		assert_eq!(february(&mut then), is(7_200), "{answer}");
+	}
+
+	let mut waiting = paid();
+	says_unpaid(&mut waiting, 9_000);
+	// Reconciled past January's end, so it asks before it adds it.
+	let mut account = waiting.data().accounts[&loan()].clone();
+	let noon = day("2027-01-31").naive().and_hms_opt(12, 0, 0).unwrap();
+	account.last_reconciled = Some(noon.and_utc().timestamp_millis().to_string());
+	waiting
+		.act(|_, _, _| Ok(vec![Row::Account(account.clone())]))
+		.unwrap();
+	run(&mut waiting, "2027-02-01");
+	waiting
+		.act(|data, today, _| interest::skip(data, &loan(), day("2027-01-31"), today))
+		.unwrap();
+	assert_eq!(january(&waiting).took_unpaid, Some(cents(940)));
+	run(&mut waiting, "2027-03-02");
+	waiting
+		.act(|data, today, clock| interest::add_all(data, None, today, clock).map(|all| all.rows))
+		.unwrap();
+	assert_eq!(added(&waiting).pop(), is(6_260));
+}
+
+/// INT-11.1: what a row that stays took of the typed figure isn't added again
+/// under a later setup.
+#[test]
+fn what_a_row_took_of_a_typed_figure_isnt_added_again_under_a_new_setup() {
 	let answered = |deleted: bool, recorded: bool| {
 		let mut book = unpaid_since_november("2027-01-05");
 		if recorded {
@@ -4485,7 +4570,7 @@ fn a_typed_unpaid_figure_stays_answered_for_when_the_setup_changes() {
 		book
 	};
 	for deleted in [false, true] {
-		for (due, december) in [(1, 6_800), (10, 4_826), (31, 6_800)] {
+		for (due, december) in [(1, 6_800), (10, 4_826), (31, 10_060)] {
 			let mut book = answered(deleted, true);
 			save_with_due(&mut book, |details| {
 				by_month(details);
@@ -4499,7 +4584,7 @@ fn a_typed_unpaid_figure_stays_answered_for_when_the_setup_changes() {
 			run(&mut book, "2027-04-12");
 			let mut later = added(&book)
 				.into_iter()
-				.filter(|(on, _)| on != "2027-01-31");
+				.filter(|(on, _)| on.as_str() > "2027-01-31");
 			assert!(later.all(|(_, amount)| amount >= -6_800), "due {due}");
 		}
 	}

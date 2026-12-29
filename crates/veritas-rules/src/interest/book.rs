@@ -44,6 +44,8 @@ pub struct Entry {
 	/// The day the account was reconciled, when that is past its end (INT-6.5).
 	pub reconciled: Option<CivilDate>,
 	pub holds: Option<HeldDays>,
+	/// How much of what the person typed as unpaid is in `amount`.
+	pub took_unpaid: Option<Money>,
 }
 
 impl Entry {
@@ -67,6 +69,7 @@ impl Entry {
 			transaction,
 			computed,
 			holds: self.holds,
+			took_unpaid: self.took_unpaid,
 		}
 	}
 }
@@ -90,6 +93,7 @@ pub struct Revised {
 	pub now: Money,
 	/// The days `now` is for.
 	pub holds: Option<HeldDays>,
+	pub took_unpaid: Option<Money>,
 }
 
 /// What we ask about a loan, once each (INT-4.1c, INT-4.1f).
@@ -468,6 +472,7 @@ impl<'a> InterestBook<'a> {
 					recorded: row.amount,
 					now: entry.amount,
 					holds: entry.holds,
+					took_unpaid: entry.took_unpaid,
 				});
 			}
 		}
@@ -512,6 +517,7 @@ impl<'a> InterestBook<'a> {
 			maybe,
 			reconciled: last_reconciled.filter(|on| *on >= tile.end),
 			holds: tile.holds,
+			took_unpaid: Some(tile.took).filter(|took| *took > Money::ZERO),
 		})
 	}
 
