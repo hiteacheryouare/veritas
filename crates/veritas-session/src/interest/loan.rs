@@ -6,7 +6,7 @@ use veritas_domain::{
 	InterestSpan, LoanMethod, LoanTerms, Money, PeriodStatus, RateBasis, Row, SpanReason,
 	day_after, day_before, interest_day_from, interest_day_until,
 };
-use veritas_rules::{InterestBook, LinkedRows, LoanBill, LoanFacts, month_rated_on};
+use veritas_rules::{LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
 use super::redo::{Reworked, Setups, Stays, is_ours};
 use super::spans::{
@@ -86,15 +86,6 @@ pub struct LoanForm {
 	pub bill: Option<LoanBill>,
 	/// What Not right now starts with.
 	pub since: CivilDate,
-}
-
-/// Interest that is added once the form is saved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Adds {
-	pub first: CivilDate,
-	pub last: CivilDate,
-	/// As a magnitude.
-	pub total: Money,
 }
 
 /// What saving the form writes and what it does to interest already added.
@@ -319,28 +310,6 @@ impl<'a> Current<'a> {
 	}
 }
 
-/// The interest the daily run adds to the loan right after `change` is saved.
-pub fn adds_after(
-	data: &BudgetData,
-	account: &AccountId,
-	change: &LoanChange,
-	today: CivilDate,
-) -> Result<Option<Adds>, CoreError> {
-	let after = crate::writes::applied(data, &change.rows);
-	let linked = LinkedRows::new(&after);
-	let due = InterestBook::of_account(&linked, today, account)?.to_book(account)?;
-	let mut adds: Option<Adds> = None;
-	for (entry, _) in due.iter().filter(|(_, books)| *books) {
-		let so_far = adds.map_or(Money::ZERO, |adds| adds.total);
-		adds = Some(Adds {
-			first: adds.map_or(entry.end, |adds| adds.first),
-			last: entry.end,
-			total: so_far.checked_add(entry.amount.checked_abs()?)?,
-		});
-	}
-	Ok(adds)
-}
-
 /// The loan's details as they are, with what a loan nobody set up starts with.
 pub fn loan_form(
 	data: &BudgetData,
@@ -526,6 +495,15 @@ fn saved(
 		|on| Some(on) != first,
 	)?;
 	Ok(change)
+}
+
+impl From<Vec<Row>> for LoanChange {
+	fn from(rows: Vec<Row>) -> Self {
+		LoanChange {
+			rows,
+			..LoanChange::default()
+		}
+	}
 }
 
 impl LoanChange {

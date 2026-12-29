@@ -50,7 +50,8 @@ pub const NOTHING_LOST: &str = "Net profit already counts the interest added to 
 pub const NO_PRINCIPAL: &str =
 	"This payment has no principal to move the interest to, so edit it instead.";
 
-pub const REMOVES_INTEREST: &str = "This payment day would remove interest we already added, so change it in Loan details, which shows what comes out before you save.";
+pub const REMOVES_INTEREST: &str = "This payment day would change or remove interest we already added, so set it in Loan details, which shows you the changes before you save.";
+pub const CHANGES_MOVED_ON: &str = "This loan changed while the list was open, so we saved nothing. The list now shows what happens if you go ahead.";
 
 /// Under a loan behind on payments, on the balance sheet (INT-10.2).
 pub fn unpaid_caption(amount: Money, prefs: &FormatPrefs) -> String {

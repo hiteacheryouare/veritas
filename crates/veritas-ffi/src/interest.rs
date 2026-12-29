@@ -974,33 +974,91 @@ pub struct InterestPayment {
 	pub amount: i64,
 }
 
-/// Interest a change takes out of a loan.
+fn payments(paid: &[core::RemovedPayment]) -> Vec<InterestPayment> {
+	let paid = paid.iter().map(|paid| InterestPayment {
+		date: paid.on.to_string(),
+		amount: paid.amount.minor(),
+	});
+	paid.collect()
+}
+
+/// An interest entry's date and amount, above 0.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct InterestRemoved {
-	/// Oldest first.
-	pub dates: Vec<String>,
+pub struct InterestFigure {
+	pub date: String,
 	pub amount: i64,
+}
+
+impl From<core::Figure> for InterestFigure {
+	fn from(figure: core::Figure) -> Self {
+		InterestFigure {
+			date: figure.on.to_string(),
+			amount: figure.amount.minor(),
+		}
+	}
+}
+
+/// An entry that gets another date, amount or both.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InterestChange {
+	pub was: InterestFigure,
+	pub now: InterestFigure,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum InterestKeptReason {
+	Cleared,
+	Reconciled,
+	OwnAmount,
+}
+
+/// An entry that stays though the new setup would date or figure it
+/// differently.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InterestKept {
+	pub entry: InterestFigure,
+	pub reason: InterestKeptReason,
+}
+
+/// What a change does to interest already on a loan, for the person to read
+/// before it is saved (INT-6.15). Each list is oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InterestChanges {
+	pub changed: Vec<InterestChange>,
+	pub added: Vec<InterestFigure>,
+	pub removed: Vec<InterestFigure>,
+	pub kept: Vec<InterestKept>,
+	/// How much more interest there is than before, below 0 when there is less.
+	pub net: i64,
 	/// Payments with no interest part in the days it stops covering. The
 	/// balance reads low by what the lender charged in them.
 	pub payments: Vec<InterestPayment>,
 }
 
-fn removed(removed: core::Removed) -> Option<InterestRemoved> {
-	if removed.dates.is_empty() && removed.payments.is_empty() {
-		return None;
+impl From<&core::InterestChanges> for InterestChanges {
+	fn from(changes: &core::InterestChanges) -> Self {
+		let figures = |of: &[core::Figure]| of.iter().copied().map(Into::into).collect();
+		let changed = changes.changed.iter().map(|one| InterestChange {
+			was: one.was.into(),
+			now: one.now.into(),
+		});
+		let kept = changes.stays.iter().map(|one| InterestKept {
+			entry: one.row.into(),
+			reason: match one.why {
+				core::Fixed::Cleared => InterestKeptReason::Cleared,
+				core::Fixed::Reconciled => InterestKeptReason::Reconciled,
+				core::Fixed::OwnFigure => InterestKeptReason::OwnAmount,
+			},
+		});
+		InterestChanges {
+			changed: changed.collect(),
+			added: figures(&changes.added),
+			removed: figures(&changes.removed),
+			kept: kept.collect(),
+			net: changes.net.minor(),
+			payments: payments(&changes.payments),
+		}
 	}
-	Some(InterestRemoved {
-		dates: removed.dates.iter().map(ToString::to_string).collect(),
-		amount: removed.total.minor(),
-		payments: removed
-			.payments
-			.iter()
-			.map(|paid| InterestPayment {
-				date: paid.on.to_string(),
-				amount: paid.amount.minor(),
-			})
-			.collect(),
-	})
 }
 
 /// Interest saving Loan details would add to the balance.
@@ -1019,7 +1077,11 @@ pub struct LoanDetailsPreview {
 	pub adds_through: Option<String>,
 	/// The interest added right after saving. `nil` when there is none.
 	pub adds: Option<LoanInterestToAdd>,
-	pub removes: Option<InterestRemoved>,
+	/// As `InterestChanges.payments`.
+	pub payments: Vec<InterestPayment>,
+	/// What to show before saving, and to give back in `Command.interest`.
+	/// `nil` when saving changes nothing already on the loan.
+	pub changes: Option<InterestChanges>,
 }
 
 /// A payment that already has interest for days a stretch covers.
@@ -1033,12 +1095,6 @@ pub struct LoanStretchOverlap {
 	/// The rest of its interest, already added in the stretch. It is
 	/// `InterestToPrincipal.amount` when it goes to principal.
 	pub counted_twice: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LoanStretchPreview {
-	pub removes: Option<InterestRemoved>,
-	pub overlap: Option<LoanStretchOverlap>,
 }
 
 /// Part of a payment's interest that goes to its principal instead.
@@ -1414,17 +1470,82 @@ impl InterestCommand {
 		}
 	}
 
-	pub(crate) fn plan(&self, data: &BudgetData, today: &str) -> Result<Vec<Row>, CoreError> {
-		let today = civil_date(today)?;
-		let rows = self.answered(data, today)?;
-		match self.changes() {
-			Some(account) => core::with_due(data, &account_of(account), rows, today, now_ms()),
-			None => Ok(rows),
+	/// `shown` is what the person was shown, so nothing else on the loan
+	/// changes.
+	pub(crate) fn plan(
+		&self,
+		data: &BudgetData,
+		today: &str,
+		shown: Option<&InterestChanges>,
+	) -> Result<Vec<Row>, CoreError> {
+		let (rows, changes) = self.planned(data, civil_date(today)?)?;
+		if changes.as_ref() != shown {
+			return Err(CoreError::Invalid(core::words::CHANGES_MOVED_ON.to_owned()));
 		}
+		Ok(rows)
 	}
 
-	fn answered(&self, data: &BudgetData, today: CivilDate) -> Result<Vec<Row>, CoreError> {
-		match self {
+	/// What it writes, and what the person has to see first.
+	fn planned(
+		&self,
+		data: &BudgetData,
+		today: CivilDate,
+	) -> Result<(Vec<Row>, Option<InterestChanges>), CoreError> {
+		let Answer { rows, setup } = self.answered(data, today)?;
+		let Some(account) = self.changes().map(account_of) else {
+			return Ok((rows, None));
+		};
+		let when = (today, now_ms());
+		let Some(setup) = setup else {
+			return Ok((core::with_due(data, &account, rows, when.0, when.1)?, None));
+		};
+		// Loan details warns of those payments beside its Save button.
+		let is_stretch = matches!(self, InterestCommand::SetStretch { .. });
+		let (rows, changes) = core::with_changes(data, &account, rows, setup, when)?;
+		let shows = changes.asks() || is_stretch && !changes.payments.is_empty();
+		Ok((rows, shows.then(|| InterestChanges::from(&changes))))
+	}
+
+	fn answered(&self, data: &BudgetData, today: CivilDate) -> Result<Answer, CoreError> {
+		let rows = match self {
+			InterestCommand::SaveLoanDetails {
+				account_id,
+				details,
+			} => {
+				let account = account_of(account_id);
+				return core::save_loan(data, &account, &details.core()?, today).map(Answer::from);
+			}
+			InterestCommand::SetStretch {
+				account_id,
+				old,
+				stretch,
+				to_principal,
+			} => {
+				let account = account_of(account_id);
+				let mut change = span_change(data, &account, old, stretch, today)?;
+				if let Some(moved) = to_principal {
+					change.rows.extend(core::move_to_principal(
+						data,
+						&account,
+						&TransactionId::new(moved.transaction_id.as_str()),
+						money(moved.amount),
+					)?);
+				}
+				return Ok(Answer {
+					rows: change.rows,
+					setup: Some((change.stays, change.removed.payments)),
+				});
+			}
+			InterestCommand::UseFoundRate { account_id, rate } => {
+				let found = core::FoundRate {
+					rate_e8: rate.rate_e8,
+					basis: rate.basis.into(),
+					method: rate.method.map(Into::into),
+					high: rate.is_high,
+				};
+				let account = account_of(account_id);
+				return core::use_found(data, &account, &found, today).map(Answer::from);
+			}
 			InterestCommand::Add { account_id, end } => core::add(
 				data,
 				&account_of(account_id),
@@ -1499,30 +1620,6 @@ impl InterestCommand {
 			InterestCommand::DeleteRate { account_id, from } => {
 				core::delete_rate(data, &account_of(account_id), date(from.as_deref())?)
 			}
-			InterestCommand::SaveLoanDetails {
-				account_id,
-				details,
-			} => core::save_loan(data, &account_of(account_id), &details.core()?, today)
-				.map(|change| change.rows),
-			InterestCommand::SetStretch {
-				account_id,
-				old,
-				stretch,
-				to_principal,
-			} => {
-				let account = account_of(account_id);
-				let change = span_change(data, &account, old, stretch, today)?;
-				let mut rows = change.rows;
-				if let Some(moved) = to_principal {
-					rows.extend(core::move_to_principal(
-						data,
-						&account,
-						&TransactionId::new(moved.transaction_id.as_str()),
-						money(moved.amount),
-					)?);
-				}
-				Ok(rows)
-			}
 			InterestCommand::JustThisOnce { account_id } => {
 				core::just_this_once(data, &account_of(account_id), today)
 			}
@@ -1554,18 +1651,24 @@ impl InterestCommand {
 				civil_date(ask_on)?,
 				today,
 			),
-			InterestCommand::UseFoundRate { account_id, rate } => core::use_found(
-				data,
-				&account_of(account_id),
-				&core::FoundRate {
-					rate_e8: rate.rate_e8,
-					basis: rate.basis.into(),
-					method: rate.method.map(Into::into),
-					high: rate.is_high,
-				},
-				today,
-			),
 			InterestCommand::CountLostInterest => core::count_lost_interest(data, today),
+		}?;
+		Ok(Answer { rows, setup: None })
+	}
+}
+
+/// What a command writes before anything it makes due.
+struct Answer {
+	rows: Vec<Row>,
+	/// `None` when it leaves the account's setup alone.
+	setup: Option<(Vec<core::Stays>, Vec<core::RemovedPayment>)>,
+}
+
+impl From<core::LoanChange> for Answer {
+	fn from(change: core::LoanChange) -> Self {
+		Answer {
+			rows: change.rows,
+			setup: Some((change.stays, change.removed.payments)),
 		}
 	}
 }
@@ -1718,27 +1821,44 @@ impl Session {
 			let (data, account) = (session.data()?, account_of(&account_id));
 			let today = civil_date(&today)?;
 			let change = core::save_loan(data, &account, &details.core()?, today)?;
-			let adds = core::adds_after(data, &account, &change, today)?;
+			let answers = (change.stays, change.removed.payments);
+			let when = (today, now_ms());
+			let (_, changes) = core::with_changes(data, &account, change.rows, answers, when)?;
 			Ok(LoanDetailsPreview {
-				adds: adds.map(|adds| LoanInterestToAdd {
+				adds: changes.adds()?.map(|adds| LoanInterestToAdd {
 					first: adds.first.to_string(),
 					last: adds.last.to_string(),
 					total: adds.total.minor(),
 				}),
 				adds_through: day(change.adds_through),
-				removes: removed(change.removed),
+				payments: payments(&changes.payments),
+				changes: changes.asks().then(|| InterestChanges::from(&changes)),
 			})
 		})
 	}
 
-	/// v87. What `setStretch` would do. Its errors are the command's.
-	pub fn loan_stretch_preview(
+	/// v89. What the command does to interest already on a loan, for the person
+	/// to read before it runs. Its errors are the command's. `nil` when there is
+	/// nothing to ask, and always for one that doesn't change a loan's setup.
+	pub fn interest_changes(
+		&self,
+		command: InterestCommand,
+		today: String,
+	) -> Result<Option<InterestChanges>, FfiError> {
+		self.core.call(|session| {
+			let planned = command.planned(session.data()?, civil_date(&today)?);
+			planned.map(|(_, changes)| changes)
+		})
+	}
+
+	/// v89. The payment `setStretch` would count interest twice in.
+	pub fn loan_stretch_overlap(
 		&self,
 		account_id: String,
 		old: Option<String>,
 		stretch: Option<LoanStretch>,
 		today: String,
-	) -> Result<LoanStretchPreview, FfiError> {
+	) -> Result<Option<LoanStretchOverlap>, FfiError> {
 		self.core.call(|session| {
 			let change = span_change(
 				session.data()?,
@@ -1747,16 +1867,13 @@ impl Session {
 				&stretch,
 				civil_date(&today)?,
 			)?;
-			Ok(LoanStretchPreview {
-				removes: removed(change.removed),
-				overlap: change.overlap.map(|overlap| LoanStretchOverlap {
-					transaction_id: overlap.payment.map(|id| id.to_string()),
-					date: overlap.date.to_string(),
-					interest: overlap.interest.minor(),
-					built: overlap.built.minor(),
-					counted_twice: overlap.counted_twice.minor(),
-				}),
-			})
+			Ok(change.overlap.map(|overlap| LoanStretchOverlap {
+				transaction_id: overlap.payment.map(|id| id.to_string()),
+				date: overlap.date.to_string(),
+				interest: overlap.interest.minor(),
+				built: overlap.built.minor(),
+				counted_twice: overlap.counted_twice.minor(),
+			}))
 		})
 	}
 

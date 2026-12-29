@@ -101,7 +101,7 @@ fn nearest<'e>(entries: &'e [Entry], period: &InterestPeriod) -> Option<&'e Entr
 	near.max_by_key(|entry| (with(entry), entry.end == period.end))
 }
 
-fn magnitude(on: CivilDate, amount: Money) -> Result<Figure, CoreError> {
+pub(super) fn magnitude(on: CivilDate, amount: Money) -> Result<Figure, CoreError> {
 	Ok(Figure {
 		on,
 		amount: amount.checked_abs()?,
@@ -255,8 +255,14 @@ impl<'a> Setups<'a> {
 		let with_dates = [self.will, &redone.rows].concat();
 		let mut owed = self.entries(&with_dates, &aside)?;
 		let (mut held, mut puts) = (Vec::new(), Vec::new());
+		let days_in = |entry: &Entry, periods: &[&InterestPeriod]| -> i64 {
+			periods.iter().map(|period| shares(period, entry)).sum()
+		};
+		let waits = |entry: &Entry| days_in(entry, waiting) > days_in(entry, out);
 		for period in waiting {
-			let same = |entry: &Entry| (entry.start, entry.end) == (period.start, period.end);
+			let same = |entry: &Entry| {
+				(entry.start, entry.end) == (period.start, period.end) && waits(entry)
+			};
 			if owed.iter().any(same) {
 				held.push(period.end);
 			} else {
@@ -264,7 +270,7 @@ impl<'a> Setups<'a> {
 			}
 		}
 		owed.retain(|entry| {
-			let waits = waiting.iter().any(|period| shares(period, entry) > 0);
+			let waits = waits(entry);
 			if waits && !held.contains(&entry.end) {
 				puts.push(put_period(entry.record(PeriodStatus::Held, None, None)));
 			}

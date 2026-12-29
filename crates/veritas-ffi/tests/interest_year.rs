@@ -422,10 +422,20 @@ impl Household {
 	}
 
 	fn tell(&self, command: InterestCommand) {
-		self.act(Command::Interest {
+		self.act(self.agreed(command));
+	}
+
+	/// The command once the person agreed to what it changes.
+	fn agreed(&self, command: InterestCommand) -> Command {
+		let today = self.today.clone();
+		let shown = self
+			.session
+			.interest_changes(command.clone(), today.clone());
+		Command::Interest {
 			command,
-			today: self.today.clone(),
-		});
+			today,
+			shown: shown.ok().flatten(),
+		}
 	}
 
 	fn loan_details(&self, loan: &str) -> LoanDetails {
@@ -1319,6 +1329,7 @@ fn a_goals_envelope_follows_every_way_interest_reaches_it() {
 			interest,
 		},
 		today: home.today.clone(),
+		shown: None,
 	});
 	assert!(refused.is_err(), "{refused:?}");
 
@@ -2097,10 +2108,7 @@ impl Storm {
 	}
 
 	fn tell(&mut self, what: &str, command: InterestCommand) -> bool {
-		let said = self.home.session.perform(Command::Interest {
-			command,
-			today: self.home.today.clone(),
-		});
+		let said = self.home.session.perform(self.home.agreed(command));
 		let result = said
 			.as_ref()
 			.map_or_else(ToString::to_string, |_| "ok".to_owned());

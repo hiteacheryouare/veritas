@@ -22,7 +22,7 @@ use crate::budget::{civil_date, edit, envelope, money, year_month};
 use crate::closing::{self, BudgetPlace, SplitRow};
 use crate::custom_reports::{self, CustomReportSettings};
 use crate::dashboards::{self, WidgetConfig};
-use crate::interest::InterestCommand;
+use crate::interest::{InterestChanges, InterestCommand};
 use crate::rules::{self, RuleDraft, RuleSource};
 use crate::wallet::WalletCommand;
 use crate::{Month, StatementPacketText};
@@ -680,9 +680,13 @@ pub enum Command {
 		today: String,
 	},
 	/// v87. Anything a person does about interest. `today` is the local date.
+	/// v89: `shown` is what `interestChanges` gave and the person agreed to. The
+	/// command is `Invalid` when it would do anything else by now.
 	Interest {
 		command: InterestCommand,
 		today: String,
+		#[uniffi(default = None)]
+		shown: Option<InterestChanges>,
 	},
 	/// v16. The name on every statement's header and on the tax summary
 	/// (ST-3): trimmed, one line, at most 100 characters. Blank clears it, so
@@ -1927,7 +1931,11 @@ impl Command {
 				rows.extend(crate::interest::answer_rates(data, rates, today)?);
 				Ok(rows)
 			}
-			Command::Interest { command, today } => command.plan(data, today),
+			Command::Interest {
+				command,
+				today,
+				shown,
+			} => command.plan(data, today, shown.as_ref()),
 			Command::CloseValuedAccount {
 				account_id,
 				date,

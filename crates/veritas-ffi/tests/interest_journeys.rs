@@ -23,16 +23,16 @@ use veritas_ffi::{
 	AccountInterest, AccountRateAnswer, AiSnapshotAmounts, AiSnapshotOptions, BillAmount, BillDate,
 	BillDraft, BillFrequency, BillLine, BillLineChange, BillPayment, BillPaymentLine,
 	BillPaymentPreview, BillRepeat, BillRepeatEnd, BillRest, CancelToken, CategoryKind, Command,
-	EntityKind, EnvelopeChange, ImportInterestFigure, ImportRequest, ImportRowStatus,
-	InterestAnswer, InterestArrives, InterestBalance, InterestBasis, InterestCommand,
-	InterestCompounds, InterestCountedElsewhere, InterestHome, InterestPosting, InterestRateDraft,
-	InterestRateText, InterestReading, InterestRevision, InterestToPrincipal, LoanBillSwitch,
-	LoanChargedOnAdded, LoanDetails, LoanInterestMethod, LoanPaying, LoanPaymentDraft,
-	LoanPaymentPart, LoanQuestion, LoanRateAnswer, LoanStretch, LoanStretchReason, Month,
-	NewAccount, NewAccountKind, NumberStyle, RegisterFilter, RegisterScope, RegisterSort,
-	RegisterSortKey, SavingsInterest, Session, SplitLineDraft, TransactionDraft,
-	ai_snapshot_defaults, change_bill_line, interest_rate_apy, interest_rate_text,
-	read_interest_rate,
+	EntityKind, EnvelopeChange, FoundInterestRate, ImportInterestFigure, ImportRequest,
+	ImportRowStatus, InterestAnswer, InterestArrives, InterestBalance, InterestBasis,
+	InterestChange, InterestChanges, InterestCommand, InterestCompounds, InterestCountedElsewhere,
+	InterestFigure, InterestHome, InterestPosting, InterestRateDraft, InterestRateText,
+	InterestReading, InterestRevision, InterestToPrincipal, LoanBillSwitch, LoanChargedOnAdded,
+	LoanDetails, LoanInterestMethod, LoanPaying, LoanPaymentDraft, LoanPaymentPart, LoanQuestion,
+	LoanRateAnswer, LoanStretch, LoanStretchReason, Month, NewAccount, NewAccountKind, NumberStyle,
+	RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, SavingsInterest, Session,
+	SplitLineDraft, TransactionDraft, ai_snapshot_defaults, change_bill_line, interest_rate_apy,
+	interest_rate_text, read_interest_rate,
 };
 
 struct Unpark(Thread);
@@ -134,19 +134,34 @@ impl Books {
 		self.try_tell(command).unwrap();
 	}
 
+	fn changes(&self, command: &InterestCommand) -> Option<InterestChanges> {
+		self.session
+			.interest_changes(command.clone(), self.today.clone())
+			.unwrap()
+	}
+
+	/// The command once the person agreed to what it changes.
+	fn agreed(&self, command: InterestCommand) -> Command {
+		let today = self.today.clone();
+		let shown = self
+			.session
+			.interest_changes(command.clone(), today.clone());
+		Command::Interest {
+			command,
+			today,
+			shown: shown.ok().flatten(),
+		}
+	}
+
 	/// What a change to the account's interest says it added.
 	fn adds(&self, command: InterestCommand) -> Option<veritas_ffi::InterestAdded> {
-		let today = self.today.clone();
-		let command = Command::Interest { command, today };
-		self.session.perform(command).unwrap().interest_added
+		let agreed = self.agreed(command);
+		self.session.perform(agreed).unwrap().interest_added
 	}
 
 	fn try_tell(&self, command: InterestCommand) -> Result<(), String> {
 		self.session
-			.perform(Command::Interest {
-				command,
-				today: self.today.clone(),
-			})
+			.perform(self.agreed(command))
 			.map(|_| ())
 			.map_err(|error| error.to_string())
 	}
@@ -527,19 +542,20 @@ fn a_loan_nobody_pays_grows_and_stops_when_it_is_paid_again() {
 	let rates = books.session.interest_rates(books.account.clone()).unwrap();
 	assert_eq!(rates.stretches.len(), 1);
 	assert_eq!(rates.stretches[0].added, 13_181);
-	let gone = books
-		.session
-		.loan_stretch_preview(
-			books.account.clone(),
-			Some("2027-01-01".to_owned()),
-			None,
-			books.today.clone(),
-		)
-		.unwrap()
-		.removes
-		.unwrap();
-	assert_eq!(gone.dates, ["2027-01-31", "2027-02-28"]);
-	assert_eq!(gone.amount, 13_181);
+	let figure = |date: &str, amount: i64| InterestFigure {
+		date: date.to_owned(),
+		amount,
+	};
+	let gone = books.changes(&InterestCommand::SetStretch {
+		account_id: books.account.clone(),
+		old: Some("2027-01-01".to_owned()),
+		stretch: None,
+		to_principal: None,
+	});
+	let gone = gone.unwrap();
+	let both = [figure("2027-01-31", 6_926), figure("2027-02-28", 6_255)];
+	assert_eq!(gone.removed, both);
+	assert_eq!(gone.net, -13_181);
 
 	let form = books
 		.session
@@ -560,9 +576,16 @@ fn a_loan_nobody_pays_grows_and_stops_when_it_is_paid_again() {
 	};
 	let later = preview("2027-05-10");
 	assert_eq!(later.adds_through.as_deref(), Some("2027-04-30"));
-	assert_eq!(later.removes, None);
-	let earlier = preview("2027-02-20").removes.unwrap();
-	assert_eq!(earlier.dates, ["2027-02-28"]);
+	assert_eq!(later.changes, None);
+	let earlier = preview("2027-02-20").changes.unwrap();
+	assert_eq!(
+		earlier.changed,
+		[InterestChange {
+			was: figure("2027-02-28", 6_255),
+			now: figure("2027-02-19", 4_245),
+		}]
+	);
+	assert_eq!(earlier.net, -2_010);
 	assert_eq!(books.balance(), -1_213_181, "a preview writes nothing");
 	books.tell(InterestCommand::SaveLoanDetails {
 		account_id: books.account.clone(),
@@ -732,7 +755,7 @@ fn a_change_that_makes_interest_due_adds_it_in_the_same_step() {
 		stretch(Some("2027-02-01"), "2027-01-15"),
 	);
 	check(&mut books, added, -13_414, 1);
-	check(&mut books, moved, 0, 2);
+	check(&mut books, moved, 0, 1);
 
 	let mut books = bank(InterestPosting::AskMe);
 	books.on("2027-03-10");
@@ -744,6 +767,76 @@ fn a_change_that_makes_interest_due_adds_it_in_the_same_step() {
 		},
 	};
 	check(&mut books, by_itself, 3_309, 1);
+}
+
+/// INT-6.15: interest already on a loan changes only as the person was shown.
+#[test]
+fn a_setup_change_saves_only_what_was_shown() {
+	let mut books = student_loan();
+	books.on("2027-02-01");
+	books.on("2027-03-15");
+	let form = books
+		.session
+		.loan_details(books.account.clone(), books.today.clone())
+		.unwrap();
+	let by_month = InterestCommand::SaveLoanDetails {
+		account_id: books.account.clone(),
+		details: LoanDetails {
+			method: LoanInterestMethod::Monthly,
+			..form.details
+		},
+	};
+	let moved = InterestCommand::SetStretch {
+		account_id: books.account.clone(),
+		old: Some("2027-01-01".to_owned()),
+		stretch: Some(LoanStretch {
+			from: "2027-01-11".to_owned(),
+			until: None,
+			reason: LoanStretchReason::NotPaying,
+			charged_from: None,
+			added: 0,
+		}),
+		to_principal: None,
+	};
+	let found = InterestCommand::UseFoundRate {
+		account_id: books.account.clone(),
+		rate: FoundInterestRate {
+			rate_e8: 6_800_000,
+			basis: InterestBasis::InterestRate,
+			method: Some(LoanInterestMethod::Monthly),
+			is_high: false,
+		},
+	};
+	let save = |command: &InterestCommand, shown: Option<InterestChanges>| {
+		books.session.perform(Command::Interest {
+			command: command.clone(),
+			today: books.today.clone(),
+			shown,
+		})
+	};
+	for command in [by_month.clone(), moved, found] {
+		let before = books.balance();
+		let shown = books.changes(&command);
+		assert!(shown.is_some(), "{command:?}");
+		let mut other = shown.clone().unwrap();
+		other.net += 1;
+		for wrong in [None, Some(other)] {
+			let refused = save(&command, wrong).unwrap_err().to_string();
+			assert!(refused.contains("we saved nothing"), "{refused}");
+			assert_eq!(books.balance(), before, "{command:?}");
+		}
+		let net = shown.as_ref().unwrap().net;
+		save(&command, shown).unwrap();
+		assert_eq!(before - books.balance(), net, "{command:?}");
+		books.session.undo().unwrap();
+		assert_eq!(books.balance(), before);
+	}
+
+	// A payment made while the list was open.
+	let shown = books.changes(&by_month);
+	books.deposit(&books.account, "2027-01-20", 50_000);
+	assert!(save(&by_month, shown).is_err());
+	save(&by_month, books.changes(&by_month)).unwrap();
 }
 
 /// A row says it is an estimate until the bank confirms it.
@@ -1365,13 +1458,13 @@ fn interest_paid_for_a_stretchs_days_goes_to_principal() {
 		})
 		.unwrap();
 	let overlap = || {
-		let preview = books.session.loan_stretch_preview(
+		let overlap = books.session.loan_stretch_overlap(
 			books.account.clone(),
 			Some("2027-01-01".to_owned()),
 			Some(stretch("2027-02-28")),
 			books.today.clone(),
 		);
-		preview.unwrap().overlap
+		overlap.unwrap()
 	};
 	let twice = overlap().unwrap();
 	// 9 days on 1200000 at 6.8%, over 365.25.

@@ -22,14 +22,14 @@ use chrono::Days;
 use proptest::prelude::*;
 use veritas_domain::{
 	Account, AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId,
-	CivilDate, CoreError, InterestKind, InterestPeriod, LoanMethod, Money, PaidEvery, PeriodStatus,
-	Posting, RateBasis, Row, SavingsCompounding, SpanReason, SplitRole, Transaction, TransactionId,
-	interest_day_from, interest_day_until,
+	CivilDate, CoreError, HeldDays, InterestKind, InterestPeriod, LoanMethod, Money, PaidEvery,
+	PeriodStatus, Posting, RateBasis, Row, SavingsCompounding, SpanReason, SplitRole, Transaction,
+	TransactionId, days_between, interest_day_from, interest_day_until,
 };
 use veritas_reports::{
 	Period, balance_sheet, cash_flow, classify, income_statement, net_profit, owners_equity,
 };
-use veritas_rules::{InterestBook, LinkedRows, RuleBook, Sides, TileState};
+use veritas_rules::{Entry, InterestBook, LinkedRows, RuleBook, Sides, TileState};
 use veritas_session::import::{Source, TransactionImport, preview};
 use veritas_session::interest::{self, Paying, RateEntry, SavingsSettings, SpanEntry};
 use veritas_session::loans::{self, Parts, PaymentDraft};
@@ -447,20 +447,47 @@ fn details(
 		interest::save_loan(data, &id(loan), &details, today)
 	};
 	let planned = wanted(book.data(), book.today)?;
-	let said = interest::adds_after(book.data(), &id(loan), &planned, book.today)?;
-	let before = book.data().transactions.clone();
+	let answers = (planned.stays, planned.removed.payments);
+	let rows = planned.rows.clone();
+	let when = (book.today, 0.0);
+	let (_, shown) = interest::with_changes(book.data(), &id(loan), rows, answers, when)?;
+	assert_eq!(
+		shown.changed, planned.reworked,
+		"{loan}: what we said changes"
+	);
+	let gone: Vec<_> = shown.removed.iter().map(|one| one.on).collect();
+	assert_eq!(
+		gone, planned.removed.dates,
+		"{loan}: what we said it takes out"
+	);
+	let on_loan = |book: &Book| -> BTreeMap<TransactionId, (CivilDate, i64)> {
+		let rows = book.data().transactions.values();
+		let rows = rows.filter(|row| {
+			row.account == id(loan)
+				&& !row.tombstone
+				&& !matches!(row.split, SplitRole::Child { .. })
+		});
+		rows.map(|row| (row.id.clone(), (row.date, -row.amount.minor())))
+			.collect()
+	};
+	let before = on_loan(book);
 	save(book, &id(loan), |_, _| Ok(planned.rows.clone()))?;
-	let rows = book.data().transactions.values();
-	let written: Vec<_> = rows
-		.filter(|row| row.account == id(loan) && !before.contains_key(&row.id))
-		.map(|row| (row.date, row.amount))
+	let after = on_loan(book);
+	let owed = |rows: &BTreeMap<_, (CivilDate, i64)>| -> i64 {
+		rows.values().map(|(_, amount)| amount).sum()
+	};
+	let more = owed(&after) - owed(&before);
+	assert_eq!(shown.net.minor(), more, "{loan}: what we said it comes to");
+	let new = after.iter().filter(|(id, _)| !before.contains_key(id));
+	let mut new: Vec<_> = new.map(|(_, row)| *row).collect();
+	new.sort_unstable();
+	let mut said: Vec<_> = shown
+		.added
+		.iter()
+		.map(|one| (one.on, one.amount.minor()))
 		.collect();
-	let total: i64 = written.iter().map(|(_, amount)| -amount.minor()).sum();
-	let ends = |adds: interest::Adds| (adds.first, adds.last, adds.total.minor());
-	let first = written.iter().map(|(on, _)| *on).min();
-	let last = written.iter().map(|(on, _)| *on).max();
-	let written = first.zip(last).map(|(first, last)| (first, last, total));
-	assert_eq!(said.map(ends), written, "{loan}: what we said it adds");
+	said.sort_unstable();
+	assert_eq!(said, new, "{loan}: what we said it adds");
 	Ok(())
 }
 
@@ -475,8 +502,19 @@ fn charges_from(book: &Book, loan: &str) -> BTreeMap<CivilDate, CivilDate> {
 		.collect()
 }
 
+/// How many of `days` the entries in `state` hold.
+fn days_in(entries: &[Entry], state: TileState, days: HeldDays) -> i64 {
+	let shared = entries.iter().filter(|entry| entry.state == state);
+	let shared = shared.filter_map(|entry| entry.holds).map(|held| {
+		let (from, through) = (held.from.max(days.from), held.through.min(days.through));
+		(days_between(from, through) + 1).max(0)
+	});
+	shared.sum()
+}
+
 /// Changes how a loan's interest builds. What waited still waits, unless it
-/// charges days before the new start. Its days can be in another period now.
+/// charges days before the new start, or a new period holds at least as many
+/// days that were added. Its days can be in another period now.
 fn start_over(
 	book: &mut Book,
 	loan: &str,
@@ -496,14 +534,17 @@ fn start_over(
 	for was in before.iter().filter(|was| was.state == TileState::Held) {
 		let days = was.holds.unwrap();
 		let account = id(loan);
-		let mut waiting = book.data().periods_of(&account).filter(|period| {
+		let mut now = book.data().periods_of(&account).filter(|period| {
 			let now = period.holds.unwrap();
-			period.status == PeriodStatus::Held
-				&& now.from <= days.through
-				&& now.through >= days.from
+			let shares = now.from <= days.through && now.through >= days.from;
+			let added = || {
+				let held = days_in(&before, TileState::Held, now);
+				days_in(&before, TileState::Booked, now) >= held
+			};
+			shares && (period.status == PeriodStatus::Held || added())
 		});
 		if charges[&was.end] >= from {
-			assert!(waiting.next().is_some(), "{loan}: {was:?}");
+			assert!(now.next().is_some(), "{loan}: {was:?}");
 		}
 	}
 	Ok(())

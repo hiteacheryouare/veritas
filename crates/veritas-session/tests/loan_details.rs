@@ -2239,7 +2239,7 @@ fn added_on(today: &str, label: AccountLabel, owed: i64) -> Book {
 /// What we say saving adds is what the rest of the day then adds.
 fn save_and_run(book: &mut Book, change: impl Fn(&mut LoanDetails)) -> Option<(String, i64)> {
 	let planned = plan(book, &change).unwrap();
-	let said = interest::adds_after(book.data(), &loan(), &planned, book.today).unwrap();
+	let said = with_changes(book, &planned).1.adds().unwrap();
 	let days =
 		|book: &Book| -> std::collections::BTreeMap<_, _> { added(book).into_iter().collect() };
 	save(book, change);
@@ -3908,13 +3908,22 @@ fn clear(book: &mut Book, end: &str) {
 		.unwrap();
 }
 
+fn with_changes(book: &Book, planned: &LoanChange) -> (Vec<Row>, interest::InterestChanges) {
+	let answers = (planned.stays.clone(), planned.removed.payments.clone());
+	let when = (book.today, 0.0);
+	interest::with_changes(book.data(), &loan(), planned.rows.clone(), answers, when).unwrap()
+}
+
 /// Saves, with what that makes due in the same step.
 fn save_with_due(book: &mut Book, change: impl Fn(&mut LoanDetails)) -> LoanChange {
 	let planned = plan(book, change).unwrap();
-	book.act(|data, today, clock| {
-		interest::with_due(data, &loan(), planned.rows.clone(), today, clock)
-	})
-	.unwrap();
+	let (rows, shown) = with_changes(book, &planned);
+	assert_eq!(shown.changed, planned.reworked);
+	let dates: Vec<_> = shown.removed.iter().map(|one| one.on).collect();
+	assert_eq!(dates, planned.removed.dates);
+	let before = owed(book);
+	book.act(|_, _, _| Ok(rows.clone())).unwrap();
+	assert_eq!(owed(book) - before, shown.net.minor());
 	planned
 }
 
@@ -3939,6 +3948,39 @@ fn a_new_method_and_back_leaves_the_interest_as_it_was() {
 	assert_eq!(added(&book), month);
 	assert_eq!(owed(&book) - balance, 111_824);
 	assert_eq!(revised(&book), []);
+}
+
+/// INT-6.15, example AA: a period goes with whichever holds more of its days.
+#[test]
+fn a_month_with_one_waiting_day_is_added() {
+	let mut book = added_on("2027-01-01", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(6_800_000);
+		details.paying = not_since("2027-01-01");
+	});
+	assert_eq!(run(&mut book, "2027-02-10"), 1);
+	assert_eq!(run(&mut book, "2027-03-10"), 1);
+	book.undo();
+	assert_eq!(added(&book), rows(&[("2027-01-31", -6_930)]));
+	let change = save_with_due(&mut book, |details| {
+		by_month(details);
+		details.payment_day = Some(2);
+	});
+	assert_eq!(
+		reworked(&change.reworked),
+		vec![(
+			"2027-01-31".to_owned(),
+			6_930,
+			"2027-02-02".to_owned(),
+			6_800
+		)]
+	);
+	assert_eq!(
+		added(&book),
+		rows(&[("2027-01-02", -6_800), ("2027-02-02", -6_800)])
+	);
+	assert_eq!(waiting(&book).len(), 1);
+	assert_eq!(waiting(&book)[0].0, "2027-03-02");
 }
 
 /// INT-6.15, example C, and INT-4.2's month a cleared row holds part of.
@@ -4064,7 +4106,7 @@ fn a_moved_stretch_changes_only_its_first_row() {
 		let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
 		save(&mut book, |details| {
 			details.rate_e8 = Some(RATE);
-			details.last_payment = Some(day("2026-11-01")).filter(|_| paid);
+			details.last_payment = paid.then(|| day("2026-11-01"));
 			details.first_due = None;
 			if !paid {
 				details.paying = not_since("2026-11-01");
