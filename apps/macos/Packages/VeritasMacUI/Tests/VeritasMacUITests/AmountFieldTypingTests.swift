@@ -62,9 +62,40 @@ struct AmountFieldTypingTests {
 		}
 		let target = AmountFieldModel(amount: 0, style: .commaDot, reader: reader)
 		#expect(try spoken(LabeledRow("Target") { AmountTextField(field: target, takesFocus: false) { _ in } }) == "Target")
+		#expect(try spoken(CaptionedRow("Interest the bank paid", caption: "From your statement.") { AmountTextField(field: target, takesFocus: false) { _ in } }) == "Interest the bank paid")
 		#expect(try spoken(AmountTextField(field: target, takesFocus: false) { _ in }) == "Amount")
 		#expect(try spoken(AmountTextField(field: target, takesFocus: false, label: "Budgeted") { _ in }) == "Budgeted")
 		#expect(EditPreview.spoken(45_200, format: MoneyFormat(currencySymbol: "")) == "Comes to 452.00")
+	}
+
+	@Test func twoSplitLinesNameTheirAmountsAfterTheirEnvelopes() throws {
+		func envelope(_ id: String, _ name: String) -> EnvelopeRow {
+			EnvelopeRow(id: id, name: name, hidden: false, budgeted: 0, spent: 0, available: 0, carryover: false, tone: .neutral, fill: 0, note: nil)
+		}
+		let groups = [EnvelopeGroup(id: "everyday", name: "Everyday", isIncome: false, hidden: false, budgeted: 0, spent: 0, available: 0, envelopes: [envelope("groceries", "Groceries"), envelope("dining", "Dining out")])]
+		let reader = CoreAmountReader(isBudgetField: false, currency: "USD")
+		let lines = VStack {
+			ForEach(["groceries", "dining"], id: \.self) { id in
+				SplitLineRow(
+					target: .constant(.envelope(id)), envelope: .constant(nil), groups: groups, accounts: [], receives: false, asksEnvelope: false,
+					identifier: "line.\(id)", spokenAmount: "", remove: {}
+				) {
+					AmountTextField(field: AmountFieldModel(amount: 0, style: .commaDot, reader: reader), takesFocus: false) { _ in }
+				} notes: {
+					EmptyView()
+				}
+			}
+		}
+		let host = NSHostingView(rootView: lines.frame(width: 560, height: 120))
+		host.frame.size = CGSize(width: 560, height: 120)
+		let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.animationBehavior = .none
+		window.contentView = host
+		defer { window.close() }
+		host.layoutSubtreeIfNeeded()
+		let spoken = Typing.fields(in: host).compactMap { $0.accessibilityLabel() }
+		#expect(spoken.sorted() == ["Dining out", "Groceries"], "each line says its own envelope, not Amount")
 	}
 }
 
@@ -104,6 +135,10 @@ private struct Typing {
 			window.contentView?.layoutSubtreeIfNeeded()
 		}
 		try #require(view.stringValue == field.text, "the field shows what the model holds")
+	}
+
+	static func fields(in view: NSView) -> [FocusingTextField] {
+		(view as? FocusingTextField).map { [$0] } ?? view.subviews.flatMap(fields(in:))
 	}
 
 	static func field(in view: NSView) -> FocusingTextField? {

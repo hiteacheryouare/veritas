@@ -72,7 +72,7 @@ struct ReconcileBar: View {
 					.font(.text(.body, weight: .medium))
 				WhatsThis("Reconciling", "Match this register to your bank statement: check off what the statement shows until the difference is zero.")
 			}
-			AmountTextField(field: statement, takesFocus: true) { exit in
+			AmountTextField(field: statement, takesFocus: true, label: "Statement balance") { exit in
 				if exit == .done || exit == .next { check() }
 				if exit == .cancel { done() }
 			}

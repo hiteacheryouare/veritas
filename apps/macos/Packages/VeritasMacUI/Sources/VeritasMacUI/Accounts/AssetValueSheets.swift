@@ -319,9 +319,8 @@ private struct UpdateAllValuesRow: View {
 				}
 			}
 			Spacer()
-			AmountTextField(field: row.field, takesFocus: false) { _ in }
+			AmountTextField(field: row.field, takesFocus: false, label: "\(row.status.accountName), value today") { _ in }
 				.frame(width: 130)
-				.accessibilityLabel("Value today")
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)

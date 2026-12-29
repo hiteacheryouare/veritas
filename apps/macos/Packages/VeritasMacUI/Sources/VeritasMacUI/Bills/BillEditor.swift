@@ -482,10 +482,10 @@ struct BillEditor: View {
 					.labelsHidden()
 					.fixedSize()
 					.accessibilityIdentifier("billEditor.amountKind")
-					amountField(low, identifier: "billEditor.amount")
+					amountField(low, identifier: "billEditor.amount", label: amountKind == .between ? "Between" : nil)
 					if amountKind == .between {
 						Text("and").foregroundStyle(.textSecondary)
-						amountField(high, identifier: "billEditor.amountHigh")
+						amountField(high, identifier: "billEditor.amountHigh", label: "and")
 					}
 				}
 			}
@@ -508,8 +508,8 @@ struct BillEditor: View {
 		}
 	}
 
-	private func amountField(_ field: AmountFieldModel, identifier: String, width: CGFloat = 120) -> some View {
-		AmountTextField(field: field, takesFocus: false) { exit in
+	private func amountField(_ field: AmountFieldModel, identifier: String, width: CGFloat = 120, label: String? = nil) -> some View {
+		AmountTextField(field: field, takesFocus: false, label: label) { exit in
 			if exit == .cancel { model.cancelEditing() }
 		}
 		.frame(width: width)
