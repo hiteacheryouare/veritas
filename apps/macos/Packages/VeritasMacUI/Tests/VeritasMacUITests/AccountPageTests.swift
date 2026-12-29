@@ -83,7 +83,7 @@ struct AccountPageTests {
 
 	@Test(arguments: [StubInterest.Scene.waiting, .stillPaying])
 	func openDetailsLeaveTheTitleAndTheTable(scene: StubInterest.Scene) async throws {
-		// Pressing Details would write a choice that every other page in this process follows.
+		// Pressing Details here would write a choice that every other page in this process follows.
 		let reader = Reader()
 		try await withPage(scene, reader: reader) { window in
 			@MainActor func isOpen() -> Bool { Press.element("register.details", in: window.host).map { Press.spoken(in: $0).contains("Expanded") } ?? false }
@@ -94,6 +94,32 @@ struct AccountPageTests {
 			await window.settle(0.6)
 			try await expectTitleAndTable(in: window, "with Details open")
 		}
+	}
+
+	@Test func pressingDetailsOpensItAndKeepsTheChoice() async throws {
+		let folder = FileManager.default.temporaryDirectory.appending(path: "details-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let own = try #require(UserDefaults(suiteName: folder.appending(path: "prefs").path(percentEncoded: false)))
+		let key = DetailsKind.account.storageKey
+		let shared = AppPreferences.store.object(forKey: key) as? Bool
+		let window = TakeoverWindow {
+			Details(.account, identifier: "check.details", store: own) { Text("Cleared").accessibilityIdentifier("check.fact") }
+				.environment(\.experienceLevel, .new)
+				.padding(Spacing.s5)
+		}
+		defer { window.close() }
+		_ = try await Press.find("check.details", in: window)
+		#expect(Press.element("check.fact", in: window.host) == nil, "Details start closed")
+
+		try await Press.press("check.details", in: window)
+		_ = try await Press.find("check.fact", in: window)
+		#expect(own.object(forKey: key) as? Bool == true)
+
+		try await Press.press("check.details", in: window)
+		#expect(await window.until { Press.element("check.fact", in: window.host) == nil }, "a second press closes it")
+		#expect(own.object(forKey: key) as? Bool == false)
+		#expect(AppPreferences.store.object(forKey: key) as? Bool == shared, "every other page keeps its own")
 	}
 
 	@Observable final class Opening {
