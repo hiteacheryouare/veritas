@@ -53,12 +53,12 @@ The line at the bottom sums it up, as in "Adds 23 transactions and links 2 to tr
 
 ### Rows that could pay a bill
 
-A row that matches one of your [bills](../bills/) on payee, account, date and amount is linked to it by the bill's own rule as it comes in, the same as a transaction you type, and marks the date paid. When two or more of the bill's dates are waiting, the row pays only as many as its amount covers, oldest first, and rows in one file count in date order however the file lists them. Import your files oldest first too, so each payment lands on its own date.
+A row that matches one of your [bills](../bills/) on payee, account, date and amount is linked to it by the bill's own rule as it comes in, the same as a transaction you type, and marks the date paid. An Auto-post bill is the exception: a row dated a day or two before its date is linked, but the bill still posts on its date, so delete one of the two. When two or more of the bill's dates are waiting, the row pays only as many as its amount covers, oldest first, and rows in one file count in date order however the file lists them. Import your files oldest first too, so each payment lands on its own date.
 
-Some rows could pay a bill without matching it, such as rent your bank lists under the property manager's name, or half the rent paid now and half later. Under a new row like that, the review adds a checkbox, unticked until you tick it:
+Some rows could pay a bill without matching it, such as rent your bank lists under the property manager's name, or half the rent paid now and half later. Under a new row like that, the review adds a checkbox that starts unticked:
 
 - **Mark Rent paid for Dec 1**, for a row that's exactly what's left on that date, whatever payee the bank gave it. For a paycheck it reads "Mark Paycheck received for Nov 20".
-- **Put toward Rent for Dec 1**, for a smaller row with the bill's payee, dated within two days of the bill's date. Once you tick it, the review asks what becomes of the rest, under a label such as "The other 600.00", with **Still due** or **That's all**, as [Pay part of a bill](../bills/#pay-part-of-a-bill) describes.
+- **Put toward Rent for Dec 1**, for a smaller row with the bill's payee, dated within two days of the bill's date, or any time after it for the rest of a date you've already paid part of. Once you tick it, the review asks what becomes of the rest, under a label such as "The other 600.00", with **Still due** or **That's all**, as [Pay part of a bill](../bills/#pay-part-of-a-bill) describes.
 
 <Screenshot name="import-bill-offer" alt="The Import transactions sheet with a new 1,000.00 row from the landlord, and under it a ticked Put toward Rent for Dec 1 checkbox with The other 600.00 and Still due chosen." />
 

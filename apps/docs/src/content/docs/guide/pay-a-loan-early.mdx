@@ -28,9 +28,9 @@ This page assumes the loan has a bill that pays it, as [Bills that pay a loan](.
 
 ## Pay more than the bill
 
-When the extra goes with a regular payment, press **Mark Paid…** on the loan's bill and type the whole amount you sent. The sheet opens with the interest and escrow it expects for that date, and **Principal** takes whatever is left, so everything above the bill goes to principal. If your statement divided the payment differently, change the interest or escrow to match it, and Principal follows.
+When the extra goes with a regular payment, press **Mark Paid…** on the loan's bill and type the whole amount you sent. The sheet opens with the interest and escrow it expects for that date, and **Principal** takes whatever is left, so when only one date is waiting, everything above the bill goes to principal. If the card holds a missed date too, the money pays both dates before any of it counts as extra. If your statement divided the payment differently, change the interest or escrow to match it, and Principal follows.
 
-The bill's next date stays due in full, which is right when the lender applied the extra to principal and still expects next month's payment.
+The bill's next date stays due in full, which is right when the lender applied the extra to principal and still expects next month's payment. On a mortgage set to Auto-post, that next date waits for you to press Mark Paid…, because the bill's amount is no longer what you paid last time.
 
 <Screenshot name="loan-pay-extra" alt="The Mark Car loan paid sheet with 600.00 typed on a 412.00 bill. Under How much is principal, and how much is interest?, Interest shows about 80.20 and Principal shows 519.80, each with its envelope." />
 
@@ -43,24 +43,30 @@ Some lenders treat extra money as an early payment instead. The statement shows 
 
 Each is one step on **Edit › Undo**, so you can put a date back if the statement turns out to say something else.
 
-A mortgage lender that holds an early payment as a prepaid installment uses it for that month's whole payment, interest and escrow included, rather than putting it all toward principal. In that case, type the interest and escrow your statement shows for both months into the Mark Paid sheet, so Principal is only what's left, and then skip the month the payment covered.
+A mortgage lender that holds an early payment as a prepaid installment uses it for that month's whole payment, interest and escrow included, rather than putting it all toward principal. In that case, type the interest and escrow your statement shows for both months into the Mark Paid sheet, so Principal is only what's left, and then skip the month the payment covered. The next time you press Mark Paid…, Escrow opens at the doubled figure from that payment, so type the one month's escrow from your statement over it.
 
 Paying next month's bill early on its own day needs none of this. Once this month's date is paid, the card moves on to next month's, and **Mark Paid…** pays that one whenever you send it.
 
 ## An extra payment between bills
 
-Money you send on its own, partway through the month, isn't one of the bill's dates. Choose **Transactions › Move Money…**, with checking as From and the loan as To, and type the amount. The sheet asks **How much is principal, and how much is interest?**, and fills in the figures from your last payment to the loan. Change them to what your lender's statement shows. A payment the lender put entirely toward principal has an interest of 0.
+Money you send on its own, partway through the month, isn't one of the bill's dates. Choose **Transactions › Move Money…**, with checking as From and the loan as To, and type the amount. The sheet asks **How much is principal, and how much is interest?** and fills in the figures from your last payment to the loan, escrow included. Change them to what your lender's statement shows, so a payment the lender put entirely toward principal has 0 interest and 0 escrow.
 
 Unless it matches the bill's amount and date, the payment leaves the bill alone, and its next date stays due in full.
 
 ## The last payment
 
-Ask your lender for a payoff letter. It gives the exact amount to send by a certain day, and how much of it is interest. Press **Mark Paid…** on the loan's bill, type the payoff amount, and make the interest match the letter. A payment that brings the loan to 0 settles the date even when it's less than the bill, so nothing is left showing as due.
+Ask your lender for a payoff letter. It gives the exact amount to send by a certain day, and how much of it is interest. Press **Mark Paid…** on the loan's bill, type the payoff amount, and set Interest to the letter's figure.
 
-From then on the bill posts nothing, and its card says **Paid off** with the date. Press **End Bill** on the card to move it to Ended. Then right-click the loan on the Accounts screen and choose **Close Account…**, which closes a loan at 0 without asking anything more. If the loan doesn't read exactly 0, [reconcile](../reconcile/) it against the lender's final statement first, so the balance you close on is the lender's.
+On a mortgage, set Escrow to whatever the letter includes for escrow, usually 0. Escrow starts at last time's figure, and anything left there comes out of the payoff before principal, so the loan would still owe that much and the date would stay due. With Interest and Escrow matching the letter, Principal comes to the whole balance and the loan reads 0. A payment that brings the loan to 0 settles the date even when it's less than the bill, so nothing is left showing as due.
+
+From then on the bill posts nothing for the loan. When the loan was all it paid, its card says **Paid off** with the date, and **End Bill** on the card moves it to Ended. A bill that also pays something else on a split line, such as dues, keeps paying that line.
+
+To close the loan, right-click it on the Accounts screen and choose **Close Account…**, which closes a loan at 0 without asking anything more. If the loan doesn't read exactly 0, [reconcile](../reconcile/) it against the lender's final statement first, so the balance you close on is the lender's.
 
 ## A refund after the loan is paid off
 
 If your payoff came to a little more than the lender needed, the lender sends the difference back, and until it does, the loan shows a balance above 0: money the lender owes you.
 
 When the refund reaches checking, choose **Transactions › Move Money…** with the loan as From and checking as To. Veritas asks **Where is this money from?** and starts on **Loan or debt**, which files the refund in your Loan Principal envelope. If you choose Something else, income envelopes aren't listed, because the money was never income. In Reports the refund lowers that month's Debt paydown, and your net worth doesn't change. The refund adds to what's in Loan Principal, so use [Move budget](../move-budget/) to put it wherever you'd like, and close the loan once it reads 0.
+
+A mortgage can bring a second refund: whatever was left in escrow. It was never part of the loan's balance, so it's an ordinary deposit rather than a move from the loan. In the US the servicer has to send it within 20 business days of the payoff, unless you agree to have it credited to a new loan's escrow. Record it in checking in the envelope your escrow payments used, where it lowers what escrow cost you and doesn't count as income.

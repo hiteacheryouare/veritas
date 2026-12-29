@@ -9,7 +9,7 @@ faq:
   - q: Why didn't my mortgage bill post on its own?
     a: A loan bill waits for you whenever posting would mean guessing at the split, such as its first payment, or a payment that isn't what you paid last time on a loan with escrow. Its card shows Mark Paid… where Auto-posts would be, and the sheet asks for the figures from your statement.
   - q: Why did my loan's balance go down twice for one payment?
-    a: The lender's file brought in the principal, and the payment you recorded didn't join it, usually because the two principal figures differ by a few cents. Delete the lender's row, or the next time, change interest or escrow in Mark Paid… until Principal matches the lender's figure.
+    a: The lender's file brought in its own row for the payment, and the payment you recorded didn't join it, usually because the two principal figures differ by a few cents or the lender's row is the whole payment. Delete the lender's row. When it was a few cents off, you can instead change interest or escrow in Mark Paid… the next time, until Principal matches the lender's figure.
   - q: Can one bill pay two loans?
     a: Yes. Give the bill a split line for each loan, and Mark Paid… shows a section for each one with its share at the top, split into interest and principal on its own.
   - q: What happens to payments I made before the bill pointed at the loan?
@@ -36,15 +36,15 @@ What makes a bill pay a loan is its payee. In the bill editor, open **Payee** an
 - With several, pick the one for this loan.
 - With none, pick one of your other envelopes, and a line under it says how many earlier transactions in that envelope will count as debt paydown from now on. **New envelope** makes one instead, named Loan Principal unless you change it. If you have a hidden or archived one, it's offered first, so you don't end up with two.
 
-If the bill already has payments that went to the lender's name with an ordinary envelope, the editor says "Earlier payments stay as spending, so they don't lower Car loan's balance." Pointing the bill at the loan changes only what it records from now on. Pointing a loan bill back at a lender's name says the same thing the other way round, before you save.
+If the bill already has payments that went to the lender's name with an ordinary envelope, the editor says "Earlier payments stay as spending, so they don't lower Car loan's balance." Pointing the bill at the loan changes only what it records from now on. Point a loan bill back at a lender's name, and before you save the editor says: "From now on, its payments count as spending and won't lower Car loan's balance."
 
 ## What a payment records
 
 From then on, every payment the bill records is split. Interest and escrow count as expenses, in their own envelopes, and principal counts as **Debt paydown**, its own line in your reports rather than spending, and lowers the loan's balance. In your checking register the payment is one split transaction: a line for the move to the loan, and a line each for interest and escrow.
 
-That's true however the payment gets recorded: Mark Paid…, the bill posting on its own, or a row in a bank file you put toward the bill when you [import it](../import-bank-file/#rows-that-could-pay-a-bill). If you pay more than the bill, the extra goes to principal, after the interest and escrow, and the next date is still due in full.
+That's true however the payment gets recorded: Mark Paid…, the bill posting on its own, or a row in a bank file you put toward the bill when you [import it](../import-bank-file/#rows-that-could-pay-a-bill). If you pay more than the bill while only one date is waiting, the extra goes to principal after the interest and escrow, and the next date is still due in full. When a missed date is waiting too, the money pays the other due dates before any of it counts as extra.
 
-A plain transfer to the loan that you type or import yourself is different. It stays whole, and all of it counts as principal, unless it links to the bill while two or more of the bill's dates are waiting and an earlier payment shows how the split goes. If a payment went in whole by mistake, delete it. If the bill's card then shows that date waiting again, use Mark Paid…, and if the card has already moved on to the next date, record the payment with [Move money](../move-money/#pay-a-loan) instead, dated the day you paid, because Mark Paid… would pay the next date.
+A plain transfer to the loan that you type or import yourself is different. It stays whole, and all of it comes off the loan's balance with no interest taken out, unless it links to the bill while two or more of the bill's dates are waiting and an earlier payment shows how the split goes. If a payment went in whole by mistake, delete it. If the bill's card then shows that date waiting again, use Mark Paid…, and if the card has already moved on to the next date, record the payment with [Move money](../move-money/#pay-a-loan) instead, dated the day you paid, because Mark Paid… would pay the next date.
 
 ## Mark a loan bill paid
 
@@ -73,11 +73,13 @@ Once a payment shows how the split goes, the dates after it post on their own ag
 
 When your servicer sends a new escrow figure, after the yearly escrow review, change the bill's amount to the new payment. The next date waits for you, and when you press Mark Paid…, type the new escrow from the servicer's letter. Every date after that posts with it.
 
-Escrow is counted on any loan account you've set up as a mortgage, and on a loan that came from Actual Budget without a loan kind, since Veritas can't rule escrow out there. A student, auto, personal or other loan never has an Escrow line.
+The Escrow line appears for any loan you've set up as a mortgage, and for a loan that came from Actual Budget without a loan kind, since Veritas can't rule escrow out there. A student, auto, personal or other loan never has an Escrow line.
 
 ## When the loan is paid off
 
-When every loan a bill pays owes nothing, its card reads 0.00 "owed", with the day it was paid off, as in "Paid off Dec 3", and an **End Bill** button where Mark Paid… would be. It posts nothing more. A last payment smaller than the bill still pays its date in full when it clears what you owe.
+When nothing is left for a bill to pay, because it pays only loans and each of them owes nothing, its card reads 0.00 "owed" with the day it was paid off, as in "Paid off Dec 3", and has an **End Bill** button where Mark Paid… would be. A bill that also has an envelope or another account on a line, like a mortgage with dues on top, keeps paying that line after the loan is gone.
+
+A last payment smaller than the bill still pays its date in full when it clears what you owe, as long as any line that isn't a loan gets its whole amount.
 
 ## One bill for several loans
 
@@ -93,7 +95,7 @@ Some lenders let you download a file for the loan account too, and it may bring 
 
 If two or more could be it, Mark Paid… asks **Which transaction in Car loan is this payment?** and lists each one by payee, date and amount, with **None of these, add a new one** at the end. A bill that would post on its own waits for you to answer.
 
-The catch is the exact figure. If the lender's principal is even a cent different from the one Veritas records, the two aren't joined, and the loan is paid down twice. In Mark Paid…, adjust interest or escrow until Principal matches the lender's figure, or delete the lender's row afterward.
+The catch is the exact figure. If the lender's principal is even a cent different from the one Veritas records, or the lender's row is the whole payment, the two aren't joined, and the loan is paid down twice. When the principal is a cent or two off, adjust interest or escrow in Mark Paid… until Principal matches the lender's figure, or delete the lender's row afterward. When the lender's row is the whole payment, delete it and leave your split as it is, because the interest and escrow in it are real.
 
 ## In Actual Budget
 
