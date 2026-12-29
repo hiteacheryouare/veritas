@@ -86,7 +86,7 @@ struct SavingsInterestSheet: View {
 			.accessibilityIdentifier("savings.save")
 		}
 		.task { await model.load() }
-		.onAppear { if model.needsEnvelope { showsMore = true } }
+		.onChange(of: model.needsEnvelope, initial: true) { if model.needsEnvelope { showsMore = true } }
 		.focusOnAppear($isRateFocused, when: !model.hasRate)
 		.tracksUnsavedEdits([model.isOn, model.rateText, model.basis, model.compounds, model.posting, model.arrives, model.lastArrived, model.categoryID])
 		.containerIdentifier("sheet.savingsInterest")
@@ -194,10 +194,10 @@ struct LoanDetailsSheet: View {
 		.task { await model.load() }
 		.task(id: model.key) { await model.refreshPreview() }
 		.focusOnAppear($isRateFocused)
-		.tracksUnsavedEdits(model.form == nil ? [] : [
+		.tracksUnsavedEdits([
 			model.rateText, model.isPaying, model.firstPayment, model.payment.text, model.isBuilding, model.startsAgain, model.switchesBill, model.includesInterest, model.checkMonths,
 			model.method, model.lastPayment, model.firstDue, model.unpaid.text, model.paymentDay, model.lender, model.notPayingSince, model.charging, model.chargedFrom
-		])
+		], isReady: model.form != nil)
 		.containerIdentifier("sheet.loanDetails")
 	}
 
@@ -393,7 +393,7 @@ struct FindRateSheet: View {
 		}
 		.task(id: model.on) { if model.step == .first { await model.loadAskDate() } }
 		.task(id: [model.balance.text, CivilDate.text(model.on)]) { await model.fillInterest() }
-		.tracksUnsavedEdits([model.balance.text, model.on, model.askOn, model.interest.text])
+		.tracksUnsavedEdits([model.balance.text, model.on, model.askOn, model.interest.text], isReady: model.isReady)
 		.containerIdentifier("sheet.findRate")
 	}
 

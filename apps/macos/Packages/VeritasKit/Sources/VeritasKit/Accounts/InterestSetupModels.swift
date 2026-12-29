@@ -146,21 +146,27 @@ public final class LoanDetailsModel: Identifiable {
 	public private(set) var form: LoanDetailsForm?
 	public var rateText = ""
 	public var isPaying = true {
-		didSet { if isPaying != oldValue { paymentsChanged() } }
+		didSet {
+			guard isPaying != oldValue else { return }
+			switchesBill = true
+			settleCheck()
+		}
 	}
 	public var firstPayment: Date
 	public let payment: AmountFieldModel
 	public var isBuilding = true {
-		didSet { if !isBuilding, oldValue { stopsBuilding() } }
+		didSet { settleCheck() }
 	}
 	/// `nil` is "Not sure yet".
 	public var startsAgain: Date? {
-		didSet { if startsAgain == nil, oldValue != nil { stopsBuilding() } }
+		didSet { settleCheck() }
 	}
 	public var switchesBill = true
 	/// The balance it was added with has its unpaid interest in it (INT-4.1g).
 	public var includesInterest = false
-	public var checkMonths: UInt8?
+	public var checkMonths: UInt8? {
+		didSet { checkBefore = nil }
+	}
 	public var method = LoanInterestMethod.daily
 	public var lastPayment: Date?
 	public var firstDue: Date?
@@ -179,6 +185,8 @@ public final class LoanDetailsModel: Identifiable {
 	@ObservationIgnored private let opening: Opening
 	@ObservationIgnored private var openedPaying = true
 	@ObservationIgnored private var openedBuilding = true
+	/// How often the rate was checked before a 0% stretch changed it, until the person chooses.
+	@ObservationIgnored private var checkBefore: UInt8??
 	@ObservationIgnored private var reads = 0
 
 	public init(workspace: WorkspaceModel, accountID: String, accountName: String, opening: Opening = .asIs, reader: any AmountReader = CoreAmountReader()) {
@@ -268,12 +276,17 @@ public final class LoanDetailsModel: Identifiable {
 		}
 	}
 
-	private func paymentsChanged() { switchesBill = true }
-
 	/// A 0% stretch with no end in sight is checked at least twice a year (INT-4.10).
-	private func stopsBuilding() {
-		guard form != nil, startsAgain == nil else { return }
-		if checkMonths.map({ $0 > 6 }) ?? true { checkMonths = 6 }
+	private func settleCheck() {
+		guard form != nil else { return }
+		if !isPaying, !isBuilding, startsAgain == nil {
+			guard checkMonths.map({ $0 > 6 }) ?? true else { return }
+			let before = checkMonths
+			checkMonths = 6
+			checkBefore = .some(before)
+		} else if let before = checkBefore {
+			checkMonths = before
+		}
 	}
 
 	/// The view reads what saving would do whenever this changes.
@@ -388,6 +401,8 @@ public final class FindRateModel: Identifiable {
 	public let balance: AmountFieldModel
 	public var on: Date
 	public var askOn: Date
+	/// It holds everything it opens with.
+	public private(set) var isReady: Bool
 	public let interest: AmountFieldModel
 	/// Which of a loan's two rates is chosen.
 	public var picksSecond = false
@@ -400,6 +415,7 @@ public final class FindRateModel: Identifiable {
 	@ObservationIgnored private let reader: any AmountReader
 	/// What we last filled the interest in with.
 	@ObservationIgnored private var filledInterest = ""
+	@ObservationIgnored private var filledAskOn: Date
 	@ObservationIgnored private var reads = 0
 
 	public init(workspace: WorkspaceModel, accountID: String, accountName: String, isLoan: Bool, balance now: Int64, finding: InterestFinding?, needsEnvelope: Bool = false, reader: any AmountReader = CoreAmountReader()) {
@@ -418,6 +434,8 @@ public final class FindRateModel: Identifiable {
 		let today = CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now
 		on = today
 		askOn = today
+		filledAskOn = today
+		isReady = finding != nil
 	}
 
 	public var words: InterestWords { InterestWords(workspace) }
@@ -428,9 +446,12 @@ public final class FindRateModel: Identifiable {
 	/// The day to ask again follows the balance's own date until it is changed.
 	public func loadAskDate() async {
 		let id = accountID, from = CivilDate.text(on), today = WorkspaceModel.today()
-		if let date = await workspace.report({ try await $0.interestAskDate(id, from: from, today: today) }) {
-			askOn = max(CivilDate.date(date) ?? askOn, firstAsk)
-		}
+		let found = await workspace.report { try await $0.interestAskDate(id, from: from, today: today) }
+		guard !Task.isCancelled else { return }
+		isReady = true
+		guard askOn == filledAskOn, let date = found.flatMap({ CivilDate.date($0) }) else { return }
+		askOn = max(date, firstAsk)
+		filledAskOn = askOn
 	}
 
 	/// The person typed the interest, so what the balances say no longer fills it in.

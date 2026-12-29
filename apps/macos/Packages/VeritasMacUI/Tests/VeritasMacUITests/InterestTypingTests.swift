@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 import VeritasCore
-import VeritasDesign
+@testable import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
@@ -114,6 +114,39 @@ struct InterestTypingTests {
 			try await Press.press("interest.savings.2026-10-31.skip", in: window)
 			_ = try await Press.find("reconcile.finish", in: window)
 			#expect(Press.element("interest.savings.2026-10-31.add", in: window.host) == nil)
+		}
+	}
+
+	/// Both dialogs fill themselves in after they open, which isn't an edit.
+	@Test func aClickOutsideClosesADialogNobodyTouched() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.notPaying)
+			let details = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			let finding = FindRateModel(workspace: workspace, accountID: "savings", accountName: "Savings", isLoan: false, balance: 842_000, finding: nil)
+			let dialogs: [(name: String, isReady: () -> Bool, touch: () -> Void, view: () -> AnyView)] = [
+				("Loan Details", { details.form != nil }, { details.lender = "Lakeside Bank" }, { AnyView(LoanDetailsSheet(model: details) {}) }),
+				("Find the rate", { finding.isReady }, { finding.askOn = finding.askOn.addingTimeInterval(86_400 * 3) }, {
+					AnyView(FindRateSheet(model: finding, chooseEnvelope: { _ in }, showRegister: {}))
+				})
+			]
+			for dialog in dialogs {
+				for isTouched in [false, true] {
+					let window = TakeoverWindow { PresentedOnce(size: .small) { dialog.view() } }
+					defer { window.close() }
+					try #require(await window.until { dialog.isReady() && !window.center.entries.isEmpty }, "\(dialog.name) opens")
+					await window.settle(0.8)
+					if isTouched {
+						dialog.touch()
+						await window.settle(0.3)
+					}
+					window.center.closeFromOutside(try #require(window.center.entries.last))
+					if isTouched {
+						#expect(await !window.until(1) { window.center.entries.isEmpty }, "\(dialog.name) stays with a change in it")
+					} else {
+						#expect(await window.until(10) { window.center.entries.isEmpty }, "\(dialog.name) closes")
+					}
+				}
+			}
 		}
 	}
 

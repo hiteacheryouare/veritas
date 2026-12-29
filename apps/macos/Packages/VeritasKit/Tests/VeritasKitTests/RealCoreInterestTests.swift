@@ -248,6 +248,22 @@ struct RealCoreInterestTests {
 				details.checkMonths = 12
 				details.isBuilding = false
 				#expect(details.checkMonths == 6 && details.startsAgain == nil)
+				details.isBuilding = true
+				#expect(details.checkMonths == 12, "what was there comes back")
+				details.isBuilding = false
+				details.startsAgain = CivilDate.date("2027-06-01")
+				#expect(details.checkMonths == 12, "a stretch with an end needs no sooner check")
+				details.startsAgain = nil
+				#expect(details.checkMonths == 6)
+				details.isPaying = true
+				#expect(details.checkMonths == 12)
+				details.isPaying = false
+				details.checkMonths = 3
+				details.isBuilding = true
+				#expect(details.checkMonths == 3, "the person's own choice stays")
+				details.checkMonths = 12
+				details.isBuilding = false
+				#expect(details.checkMonths == 6)
 				#expect(details.note == nil)
 				#expect(await details.save(), "\(details.problem ?? "")")
 				let page = await Self.page(workspace, Self.loan)
@@ -273,6 +289,13 @@ struct RealCoreInterestTests {
 				let first = FindRateModel(workspace: workspace, accountID: savings, accountName: "Savings", isLoan: false, balance: balance, finding: nil)
 				await first.loadAskDate()
 				#expect(first.step == .first && CivilDate.text(first.askOn) > Self.start)
+				first.on = try #require(CivilDate.date("2026-10-20"))
+				await first.loadAskDate()
+				let picked = try #require(CivilDate.date("2027-01-10"))
+				first.askOn = picked
+				first.on = try #require(CivilDate.date(Self.start))
+				await first.loadAskDate()
+				#expect(first.askOn == picked, "a date the person picked stays when the balance's own date changes")
 				#expect(await first.start(), "\(first.problem ?? "")")
 				let page = await Self.page(workspace, savings)
 				#expect(page.interest?.finding?.isDue == false && !page.needsAnswer)
