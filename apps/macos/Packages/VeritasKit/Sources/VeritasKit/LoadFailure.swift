@@ -101,8 +101,8 @@ public enum LoadWords {
 	}
 
 	/// Part of a page couldn't be read; the rest shows.
-	static let partTitle = "Part of this page didn't load"
-	static let partMessage = "Some figures may be missing or out of date. The budget itself hasn't changed."
+	public static let partTitle = "Part of this page didn't load"
+	public static let partMessage = "Some figures may be missing or out of date. The budget itself hasn't changed."
 	public static let tryAgain = "Try Again"
 	public static let copyDetails = "Copy Details"
 	public static let copied = "Copied"

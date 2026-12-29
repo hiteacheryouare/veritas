@@ -46,7 +46,8 @@ struct StubLaunch {
 			leasedBy: defaults.string(forKey: "VeritasStubLease"),
 			folders: defaults.bool(forKey: "VeritasStubFolderGrant") ? StubFolders() : nil,
 			otherMac: defaults.bool(forKey: "VeritasStubOtherMacSaves") ? StubOtherMac() : nil,
-			troubles: StubTroubles(defaults: defaults)
+			troubles: StubTroubles(defaults: defaults),
+			interest: defaults.string(forKey: "VeritasStubInterest").flatMap(StubInterest.Scene.init) ?? .plain
 		)
 	}
 
@@ -103,6 +104,7 @@ struct StubLibrary: BudgetLibrary {
 	var folders: StubFolders?
 	var otherMac: StubOtherMac?
 	var troubles = StubTroubles()
+	var interest = StubInterest.Scene.plain
 
 	static let leaseSince = Date().addingTimeInterval(-3_600)
 	let storage = StubStorage()
@@ -129,6 +131,8 @@ struct StubLibrary: BudgetLibrary {
 	private func session() -> StubSession {
 		let session = StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
 		session.troubles = troubles
+		session.interestStore.scene = interest
+		session.interestStore.payment = session.lastLoanPayment
 		if hasConflict { session.raiseConflict() }
 		if let otherMac {
 			session.otherMac = otherMac
@@ -288,6 +292,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let csvStore = StubCsv()
 	private let proposalStore = StubProposals()
 	private let taxSetupStore = StubTaxSetup()
+	let interestStore = StubInterest()
 	private var arranged = PacketsAndPins()
 
 	init(readOnly: ReadOnlyKind?, hasFindings: Bool = false, backupFails: Bool = false, hidesDecimals: Bool = false) {
@@ -731,7 +736,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	private func apply(_ command: Command) async throws {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
-		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) || valueStore.perform(command) || taxSetupStore.perform(command) { return }
+		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) || valueStore.perform(command) || taxSetupStore.perform(command) || interestStore.perform(command) { return }
 		if case .closeValuedAccount(let account, let date, let value, let today) = command {
 			_ = try valueStore.perform(.setAssetValue(accountId: account, date: date, value: value, note: nil, today: today))
 			_ = try accountStore.perform(.closeAccount(accountId: account, transferToAccountId: nil, categoryId: nil))
@@ -810,6 +815,19 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try troubles.read("accounts")
 		return accountStore.list()
 	}
+	var lastLoanPayment: String? { accountStore.txns.filter { $0.account == "carloan" }.max { $0.date < $1.date }?.id }
+	private func owed(_ id: String) -> Int64 { max(0, -(accountStore.accounts.first { $0.id == id }?.total ?? 0)) }
+	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest {
+		try interestStore.account(accountID, owed: owed(accountID), isLoan: accountStore.isLoan(accountID))
+	}
+	func interestOverview(today: String) async throws -> InterestOverview { try interestStore.overview(owed: owed("carloan")) }
+	func interestRates(_ accountID: String) async throws -> InterestRates { interestStore.rates(isLoan: accountStore.isLoan(accountID)) }
+	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { interestStore.loanDetails() }
+	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { interestStore.preview(of: details) }
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { interestStore.countedElsewhere(draft) }
+	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { true }
+	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { "2026-12-01" }
+	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer { interestStore.answer(reading) }
 	func accountTotals(today: String) async throws -> AccountTotals { accountStore.totals(today: today) }
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage {
 		try troubles.read("register")
@@ -894,7 +912,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults { accountStore.loanDefaults(loanAccountID) }
 	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
-		accountStore.loanPreview(payment.loanAccountId, total: payment.total, interest: payment.interest, escrow: payment.escrow, fees: payment.fees)
+		interestStore.due(accountStore.loanPreview(payment.loanAccountId, total: payment.total, interest: payment.interest, escrow: payment.escrow, fees: payment.fees), interest: payment.interest)
 	}
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
 		try writable()
@@ -1001,7 +1019,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func wrappedYears(today: String) async throws -> [Int32] { StubWrapped.years }
 	func balanceSheet(asOf: String) async throws -> BalanceSheet { try StubStatements.balanceSheet(asOf: asOf) }
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity { try StubStatements.ownersEquity(first: first, last: last) }
-	func taxSummary(year: Int32) async throws -> TaxSummary { try StubTax.summary(year: year) }
+	func taxSummary(year: Int32) async throws -> TaxSummary {
+		var summary = try StubTax.summary(year: year)
+		if year == 2026 { summary.waitingInterest = interestStore.waitingInTax() }
+		return summary
+	}
 	func taxSetup() async throws -> TaxSetup { taxSetupStore.setup() }
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast { try forecastStore.forecast(today: today, scenarioIDs: scenarioIDs) }
 	func scenarios(today: String) async throws -> [ScenarioSummary] { forecastStore.scenarios(today: today) }

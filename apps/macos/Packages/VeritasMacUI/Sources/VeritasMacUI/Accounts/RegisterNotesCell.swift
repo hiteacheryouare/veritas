@@ -24,6 +24,13 @@ enum RegisterNotesText {
 		let span: ClosedRange<CGFloat>
 	}
 
+	/// An amount we worked out says so first, until the bank confirms it.
+	static func shown(_ row: RegisterRow) -> String {
+		let notes = row.notes ?? ""
+		guard row.isUnconfirmedEstimate else { return notes }
+		return notes.isEmpty ? InterestWords.estimate : "\(InterestWords.estimate) · \(notes)"
+	}
+
 	static func attributed(_ notes: String, tags: TagDirectory) -> NSAttributedString {
 		let result = NSMutableAttributedString()
 		for segment in parseNotes(text: notes) {

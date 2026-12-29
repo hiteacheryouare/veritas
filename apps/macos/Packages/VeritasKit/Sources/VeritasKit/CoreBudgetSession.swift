@@ -353,10 +353,67 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.redo().name }
 	}
 
-	func maintain() async throws {
+	func maintain() async throws { _ = try await maintainAddingInterest() }
+
+	func maintainAddingInterest() async throws -> InterestAdded? {
 		let session = session
 		let today = WorkspaceModel.today()
-		_ = try await gated { try session.maintain(today: today) }
+		return try await gated { try session.maintain(today: today).interestAdded }
+	}
+
+	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest {
+		let session = session
+		return try await gated { try session.accountInterest(accountId: accountID, today: today) }
+	}
+
+	func interestOverview(today: String) async throws -> InterestOverview {
+		let session = session
+		return try await gated { try session.interestOverview(today: today) }
+	}
+
+	func interestRates(_ accountID: String) async throws -> InterestRates {
+		let session = session
+		return try await gated { try session.interestRates(accountId: accountID) }
+	}
+
+	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm {
+		let session = session
+		return try await gated { try session.loanDetails(accountId: accountID, today: today) }
+	}
+
+	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview {
+		let session = session
+		return try await gated { try session.loanDetailsPreview(accountId: accountID, details: details, today: today) }
+	}
+
+	func loanStretchPreview(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchPreview {
+		let session = session
+		return try await gated { try session.loanStretchPreview(accountId: accountID, old: old, stretch: stretch, today: today) }
+	}
+
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? {
+		let session = session
+		return try await gated { try session.interestCountedElsewhere(draft: draft, editingId: id) }
+	}
+
+	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool {
+		let session = session
+		return try await gated { try session.canFindInterestRate(accountId: accountID, today: today) }
+	}
+
+	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String {
+		let session = session
+		return try await gated { try session.interestAskDate(accountId: accountID, from: from, today: today) }
+	}
+
+	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer {
+		let session = session
+		return try await gated { try session.findInterestRate(accountId: accountID, reading: reading, today: today) }
+	}
+
+	func lostLoanInterest() async throws -> UInt32 {
+		let session = session
+		return try await gated { try session.lostLoanInterest() }
 	}
 
 	var actualEdits: [ActualEdit] { importedEdits.value }

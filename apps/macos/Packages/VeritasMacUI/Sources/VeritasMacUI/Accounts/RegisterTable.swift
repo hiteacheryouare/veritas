@@ -12,6 +12,8 @@ struct RegisterTable: NSViewRepresentable {
 	var notes = RegisterNotesContext()
 	/// A line under a row, in a register that has them: what the budget did with a card's row.
 	var caption: ((RegisterRow) -> String?)?
+	/// Files a typed row as the account's interest, where it keeps track of some.
+	var markAsInterest: ((RegisterRow) -> Void)?
 	let open: (RegisterRow) -> Void
 	let delete: ([RegisterRow]) -> Void
 	@Environment(\.focusRequest) private var focusRequest
@@ -281,6 +283,7 @@ struct RegisterTable: NSViewRepresentable {
 				model.accountID == nil ? row.accountName : nil,
 				PayeeText(row).label,
 				row.envelopeText,
+				row.isUnconfirmedEstimate ? InterestWords.spokenEstimate : nil,
 				row.notes,
 				(row.amount > 0 ? "+" : "") + model.format.amount(row.amount),
 				model.showsBalance ? row.runningBalance.map { "balance \(model.format.amount($0))" } : nil,
@@ -375,6 +378,9 @@ struct RegisterTable: NSViewRepresentable {
 			let cleared = rows.allSatisfy(\.cleared)
 			add(cleared ? "Mark Uncleared" : "Mark Cleared", enabled: editable && rows.contains { !$0.reconciled }) { [weak self] in
 				Task { await self?.model.setCleared(rows.filter { !$0.reconciled }.map(\.id), !cleared) }
+			}
+			if let mark = parent.markAsInterest, rows.count == 1, row.amount > 0, !row.isTransfer, !row.isUnconfirmedEstimate {
+				add(InterestWords.markAsInterest, enabled: editable) { mark(row) }
 			}
 			if row.reconciled {
 				add("Unlock Reconciled", enabled: editable) { [weak self] in Task { await self?.model.unlock(row.id) } }
@@ -850,7 +856,8 @@ final class RegisterCell: NSTableCellView {
 
 	/// Right-clicking a tag's chip offers its color; anywhere else the row's own menu.
 	override func menu(for event: NSEvent) -> NSMenu? {
-		guard column == .notes, let text = row?.notes else { return super.menu(for: event) }
+		guard column == .notes, let row else { return super.menu(for: event) }
+		let text = MainActor.assumeIsolated { RegisterNotesText.shown(row) }
 		let x = convert(event.locationInWindow, from: nil).x - label.frame.minX
 		let chips = MainActor.assumeIsolated { RegisterNotesText.chips(text, tags: notesContext.tags) }
 		guard let chip = chips.first(where: { $0.span.contains(x) }) else { return super.menu(for: event) }
@@ -944,8 +951,11 @@ final class RegisterCell: NSTableCellView {
 			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : ColorToken.textSecondary.nsColor
 		case .notes:
 			let text = row.notes ?? ""
-			MainActor.assumeIsolated { label.attributedStringValue = Self.oneLine(RegisterNotesText.attributed(text, tags: context.tags)) }
-			label.setAccessibilityLabel(text)
+			MainActor.assumeIsolated {
+				let shown = RegisterNotesText.shown(row)
+				label.attributedStringValue = Self.oneLine(RegisterNotesText.attributed(shown, tags: context.tags))
+				label.setAccessibilityLabel(shown)
+			}
 			mark.isHidden = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 			mark.note = text
 			mark.tags = context.tags

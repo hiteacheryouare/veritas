@@ -985,6 +985,7 @@ private struct CalendarDay: View {
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel(cell.accessibilityLabel)
 			.accessibilityValue(cell.accessibilityValue)
+			.accessibilityAddTraits(.isStaticText)
 		} else {
 			Color.clear.frame(height: height).accessibilityHidden(true)
 		}

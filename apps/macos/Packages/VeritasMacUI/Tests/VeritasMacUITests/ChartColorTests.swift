@@ -58,7 +58,7 @@ struct ChartColorTests {
 		let shown = BalanceGraph.shownChange(history, isLoan: true)
 		#expect(shown?.figure == figure && shown?.direction == direction)
 		let clause = [figure, direction].compactMap(\.self).joined(separator: " ")
-		#expect(BalanceGraph.spokenRange(history, format: format, isLoan: true) == "Balance from Mar 4, \(format.amount(first)), to Dec 26, \(format.amount(last))" + (clause.isEmpty ? "" : ", \(clause)"))
+		#expect(BalanceGraph.spokenRange(history, format: format, isLoan: true) == InterestWords.spokenOwed(from: ("Mar 4", first), to: ("Dec 26", last), change: clause.isEmpty ? nil : clause, format: format))
 		#expect(BalanceGraph.shownChange(history, isLoan: false)?.direction == nil && BalanceGraph.shownChange(history, isLoan: false) != nil, "every other account keeps its signed figure")
 	}
 

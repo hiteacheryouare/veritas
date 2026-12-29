@@ -13,11 +13,13 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Finding the rate, under it | We'll ask again on {date} |
 | Interest off, under the rate | Interest is off |
 | Loan, lead | Balance owed |
+| Overpaid loan, lead, the amount above zero under it | Overpaid |
 | Loan, second figure | Including interest |
 | Before an estimated figure | about |
 | Loan, rate at 0% with a dated rate to come, under it | {rate}% from {date} |
 | Loan being paid, rate | {rate}% |
 | ⋯ menu on a savings account or loan without a rate | Add a Rate… |
+| ⋯ menu on a savings account with a rate, on its page and on Accounts | Interest Settings… |
 | Loan on budget, in place of Add a Rate | Move Off Budget |
 
 ## Details
@@ -29,7 +31,7 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Savings | On interest day |
 | Its value | Ask me, or Add it |
 | Savings, after the bank's figure arrives | {Month}'s estimate |
-| Its value | {amount} lower than your bank's, or {amount} higher than your bank's, or Matched your bank's |
+| Its value | {amount} lower than your bank's, or {amount} higher than your bank's. No row when the difference is 0 |
 | Loan not being paid | Interest added since {date} |
 | Loan not being paid | Interest on added interest |
 | Its value | Not yet, or From {date}, or As it's added |
@@ -44,11 +46,23 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Field label | Rate |
 | Date label | From |
 | Date's first choice | Today, {Mon d} |
+| Date's second choice, with a date picker beside it | A date |
 | Loan, caption | Not the APR, which includes fees |
 | Loan whose interest builds every day, disclosure | More Options |
 | Its checkbox | Interest a payment doesn't cover is forgiven |
 | Footer link | All Rates… |
 | Buttons | Cancel, Save |
+
+## Rate fields
+
+Every field that takes a rate.
+
+| Where | Words |
+|---|---|
+| Not a number | We can't read {what was typed} as a rate. Enter a percent, such as 6.25. |
+| Nothing typed | Enter a percent, such as 6.25. |
+| Below 0 or above 100 | Enter a rate from 0% to 100%. |
+| More than 5 decimal places | Round the rate to 5 decimal places. |
 
 ## All rates
 
@@ -66,11 +80,23 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | A stretch that ended | {start} to {end} |
 | Caption on a stretch still going | Interest added so far |
 | Caption on a stretch that ended | Interest added |
+| Caption on a stretch of payments kept whole, still going | Payments kept whole, interest added so far |
+| Caption on a stretch of payments kept whole, ended | Payments kept whole, interest added |
+| Stretch row ⋯ menu | Edit Stretch…, Delete Stretch… |
+| Editing a stretch, popover title | Not being paid, or Payments kept whole |
+| Its labels | From, To |
+| To, its choices | Still going, or a date |
+| To, its second choice, with a date picker beside it | A date |
+| Its buttons | Cancel, Save |
+| Saving a past stretch when a later payment's interest covers some of its days, warning | The payment on {date} has {interest} of interest, but only {built} built up after this stretch, so {overlap} of it would be counted twice. |
+| Its buttons | Cancel, Keep {interest}, Use {built} |
 | Deleting the only rate, title | Delete the last rate? |
 | Its body | This turns off interest for {account}. |
 | Its button | Delete Rate |
 | Shortening or deleting a stretch, title | Change this stretch?, or Delete this stretch? |
 | Its body | This also removes the interest we added on {dates}, {amount} in all. |
+| Its body, when payments in those days have no interest recorded, added sentence | The payments on {dates} have no interest recorded, so after this the balance will be too low by the interest in them. |
+| The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
 | Its button | Remove Interest |
 | Refused because a row is cleared | The interest added on {date} is cleared, so this stretch can't leave it out. |
 
@@ -113,25 +139,33 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Its choices | Yes, No |
 | Not paying, interest not building | Interest starts again |
 | Its choices | Not sure yet, or a date |
+| Its second choice, with a date picker beside it | A date |
 | Not paying, a loan with a bill, switch | Pause its bill |
 | Paying again, a loan whose bill is paused, switch | Resume its bill |
 | Under either switch | {amount} on the {day} |
+| Switch, always there, off to start | Balance includes unpaid interest |
 | Rate reminder | Check the rate |
 | Its choices | Every month, Every 3 months, Every 6 months, Once a year, Never, it's fixed |
 | Under the card, starting to pay again | We'll add interest one last time, through {date}. |
-| Under the card, not paying and interest is charged | We'll add its interest to the balance on the last day of each month. |
-| Under the card, starting to pay removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
+| Under the card, not paying and interest is charged, interest builds every day | We'll add its interest to the balance on the last day of each month. |
+| The same, interest builds by the month | We'll add its interest to the balance each month. |
+| Under the card, starting to pay, or a later Not paying since, removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
+| After it, a later Not paying since while interest is still charged, interest builds every day | We'll still add this loan's interest to the balance on the last day of each month. |
+| The same, interest builds by the month | We'll still add this loan's interest to the balance each month. |
+| Under the card, what saving adds, one entry, after any removal and before the sentence about each month; nothing when it adds none | Saving adds an interest entry of {amount} on {date}. |
+| The same, several entries | Saving adds interest entries from {first} to {last}, {amount} in all. |
 | Disclosure | More Options |
 | More Options | Interest builds |
 | Its choices | Every day, By the month |
 | More Options, paying | Last payment |
 | Last payment, a new monthly loan with no payment yet | None yet |
+| Last payment, its other choice, with a date picker beside it | A date |
 | Under it, the same loan | First payment due |
 | More Options, paying | Unpaid interest so far |
 | More Options | Payment day |
 | More Options, not paying | Not paying since |
 | More Options, not paying | Interest on added interest |
-| Its choices | Not yet, From a date…, As it's added |
+| Its choices | Not yet, From a date, As it's added |
 | More Options | Lender |
 | Buttons | Cancel, Save |
 | An on-budget loan with added interest, moving on budget | This loan has interest we added to it, so it stays off budget. |
@@ -146,9 +180,13 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Row line, a rate change inside the period | {rate}% APY to {date}, then {rate}% APY |
 | Row amount | about {amount} |
 | Row buttons | Skip, Edit…, Add |
-| Row ⋯ menu | Always Add It |
-| Row ⋯ menu, on Accounts | Always Add It, Show Account |
+| Row ⋯ menu | Always Add It, Change Rate… |
+| Row ⋯ menu, on Accounts | Always Add It, Change Rate…, Show Account |
 | Several months, section header | Add All {n} |
+| More than 4 months, the row for the months not shown, title | {n} more months of interest, or 1 more month of interest |
+| Its amount, in the row's figure column, their total | about {amount} |
+| Its line, only when a rate among them isn't on a row shown; {rate} is 4.40% APY, or 7.25% on a loan | At {rate}, or At {rate} and {rate}, or for three or more, At rates between {lowest} and {highest} |
+| Its button | Show Them, or Show It |
 | Part of a period, title | {Month}'s interest, from {date} |
 | Part of a period, line | There's no rate for {start} to {end}. |
 | Reconciled past the date, line | You've reconciled past {date}, so this may already be in your balance. |
@@ -157,6 +195,9 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Its buttons | No, Add {amount}, Yes, That's It |
 | A booked figure that would now be different, title | {Month}'s interest now comes to {amount} |
 | Its buttons | Keep {amount}, Use {amount} |
+| Many of those, the row for the ones not shown, title | {n} more months of interest now come to different amounts, or 1 more month of interest now comes to a different amount |
+| Its line, one or several, {recorded} what the books hold for them now and {now} what they'd come to | {recorded} in your books, now about {now} |
+| Its button | Show Them, or Show It |
 | Context menu on a typed row in a savings account | Mark as Interest |
 
 ## Editing a figure
@@ -187,6 +228,7 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Savings row line, one month | {Month}'s interest |
 | Savings row line, several | {Month}'s interest, the first of {n} |
 | Loan row, no payment for 90 days | Last paid on {date}. Are you still paying it? |
+| Loan row, the same with no payment ever | No payments recorded yet. Are you still paying it? |
 | Loan row, a payment while marked not paying | Paid {amount} on {date}. Are you paying it again? |
 | Loan row button | Answer… |
 | A loan whose rate is due for a check, beside its name | Rate last checked {date} |
@@ -200,10 +242,22 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Link after either | Change… |
 | No payment for 90 days, title | Are you still paying this loan? |
 | Its line | Last paid on {date} |
+| Its line, no payment ever | No payments recorded yet |
 | Its buttons | Yes, Still Paying, Not Right Now… |
 | A payment while marked not paying, title | Are you paying this loan again? |
 | Its line | Paid {amount} on {date} |
 | Its buttons | Just This Once, Yes… |
+| A payment recorded as one transfer, title | Part of the payment on {date} was interest |
+| Its line | All {amount} came off the balance, though about {interest} of it was interest and shouldn't have. |
+| The same, when the interest is the whole payment, title | The payment on {date} looks like all interest |
+| Its line | All {amount} came off the balance, but none of it should have, since it all looks to have been interest. |
+| Its button | Split Payment… |
+| Its ⋯ menu | Add Interest to the Balance from {date} |
+| Its sheet, title | Split the payment on {date} |
+| Its sheet, buttons | Cancel, Split Payment |
+| Graph card title | Balance owed over time |
+| Graph hover, after the date, a day it is owed | {amount} owed |
+| Graph hover, after the date, an overpaid day | {amount} overpaid |
 
 ## Paying a loan
 
@@ -212,8 +266,9 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Section | How much is principal, and how much is interest? |
 | Lines | Interest, Principal |
 | Before a pre-filled interest figure | about |
+| Under Interest, left blank because a later payment has interest | The payment on {date} may already include this interest. |
 | Interest already added, warning | We already added this loan's interest through {date}, so {amount} of this {amount} would be counted twice. |
-| Its buttons | Cancel, Keep {amount}, Use {amount} |
+| Its buttons, Use 0.00 when all of it was already added | Cancel, Keep {amount}, Use {amount} |
 | An interest part on a payment while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 | An interest row typed into a loan that's being paid | This loan's interest comes from its payments, so this would count it twice. |
 
@@ -336,11 +391,14 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 
 | Where | Words |
 |---|---|
+| First section, when Loan rates is also there | Today's values |
 | Section | Loan rates |
 | Row caption | Last checked {date} |
 | Checkbox | Still {rate}% |
 | Field placeholder | New rate |
 | Row ⋯ menu | Don't Ask Again |
+| Row caption after Don't Ask Again, before Save | We won't ask again |
+| Its ⋯ menu | Keep Asking |
 
 ## Reconciling, closing and moving on budget
 
@@ -352,6 +410,8 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Closing, row | {Month}'s interest |
 | Closing, row line | {rate}% APY, {start} to {end} |
 | Closing, field | Final interest from the bank |
+| Closing, with that field filled in | Before it closes, its balance of {balance} and the final interest from your bank move to the account you choose. |
+| The same, with a balance of 0 | Before it closes, the final interest from your bank moves to the account you choose. |
 | Moving savings on budget, label | Interest goes to |
 | Its caption | Its {n} interest entries, {amount} in all, become income in the months they arrived. |
 | Its caption, one entry | Its interest entry, {amount}, becomes income in the month it arrived. |
@@ -363,6 +423,13 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Group | Is this the interest? |
 | Choices | Use {bank's amount}, Keep {our amount}, Add both |
 | Choices, when they entered the figure | Keep {their amount}, Use {bank's amount} |
+| A possible match for a month that's still waiting, caption | {Month}'s interest, about {amount}, is waiting. |
+| Its choices | Add as {month}'s interest, Add as new |
+| A possible match for a month with no entry and none waiting, caption | {Month}'s interest comes to about {amount}. |
+| Its choices | Add as {month}'s interest, Add as new |
+| Another line for a month the bank already sent, caption | {Month} already has interest from your bank. |
+| Summary, taking the bank's figure, one | replaces 1 interest estimate with your bank's figure |
+| Summary, taking the bank's figure, several | replaces {n} interest estimates with your bank's figures |
 | A loan that's being paid, under its interest line | This loan's interest comes from its payments. |
 | A row equal to what's left on a bill's date, choice | Mark {name} paid for {date}, or Mark {name} received for {date} |
 | A smaller row with the bill's payee and account, choice | Put toward {name} for {date} |
@@ -389,7 +456,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Net profit page, line | Add back interest added to loans |
 | Expenses by envelope, extra line | Interest added to loans |
 | Money flow, source | Added to loans (no cash) |
-| Debt paydown card and each loan, beside Debt paydown | {amount} of interest added to loans in these dates |
+| Debt paydown card and each loan, beside Debt paydown | {amount} of interest added to loans for these dates |
 | Debt paydown card, under Owed on loans, a loan behind on payments | Plus about {amount} of unpaid interest |
 
 ## Tax
@@ -397,8 +464,11 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Where | Words |
 |---|---|
 | Interest income, while some is estimated | Includes {amount} of estimated interest. Your bank's year-end statement has the exact figure. |
+| Interest paid, while some is estimated | Includes {amount} of estimated interest. Your lender's year-end statement has the exact figure. |
 | Under the table, while interest waits | {Month}'s interest on {account} is waiting, so it isn't counted yet. |
-| Its link | Show It |
+| The same, several on one account | {n} interest entries on {account} are waiting, so they aren't counted yet. |
+| The same, several accounts | {n} interest entries across {count} accounts are waiting, so they aren't counted yet. |
+| Its link, one or several | Show It, Show Them |
 | Details | Interest in accounts off budget, not counted above |
 | Details, a year with a payment that covered added interest | Interest you paid on loans |
 | Its value | Use your lender's year-end statement |
@@ -416,7 +486,8 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Export, one entry waiting | 1 interest entry is waiting and isn't in this file. |
 | Actual export, loss line | Actual doesn't show rate history or interest settings and won't add interest, but they come back when you import the file here. |
 | Actual export, estimates in the file | {n} interest entries are estimates. Check them in Actual before syncing your bank. |
-| Import of an Actual file that lost its interest records | {n} rows look like interest we added to a loan, but Net profit isn't counting them. |
+| Import of an Actual file that lost its interest records | {n} entries look like interest we added to a loan, but Net profit isn't counting them. |
+| The same, one entry | 1 entry looks like interest we added to a loan, but Net profit isn't counting it. |
 | Its button | Count in Net profit |
 
 ## States
@@ -434,9 +505,20 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | The rate button | Interest rate, {rate} percent APY |
 | A waiting row | {Month}'s interest, about {amount}, {rate} percent APY, {start} to {end} |
 | A later waiting month, added | after {month}'s |
-| A waiting row's actions | Add, Skip, Edit, Always Add It |
+| A waiting row's actions | Add, Skip, Edit, Always Add It, Change Rate |
+| The row for waiting months not shown | {n} more months of interest, about {amount}, or 1 more month of interest, about {amount} |
+| The same, when its line shows rates, added | at {rate} percent APY, or at {rate} percent APY and {rate} percent APY, or at rates between {lowest} percent APY and {highest} percent APY; a loan's say percent alone |
+| Its button | Show Them, or Show It, as on screen |
+| The row for changed months not shown | {n} more months of interest now come to different amounts, or 1 more month of interest now comes to a different amount |
+| The same, its line, added | {recorded} in your books, now about {now} |
 | Loan lead | Balance owed, {amount} |
+| Overpaid loan lead | Overpaid, {amount} |
 | Loan second figure | Including interest, about {amount}, estimate |
+| A loan's graph | Balance owed from {date}, {amount}, to {date}, {amount}, {change} |
+| The same, last day overpaid | Balance owed from {date}, {amount}, to {date}, overpaid by {amount} |
+| The same, first day overpaid | Balance owed from {date}, overpaid by {amount}, to {date}, {amount} |
+| The same, both overpaid | Overpaid from {date}, {amount}, to {date}, {amount} |
+| A loan's audio graph, axis | Balance owed |
 | A register row tagged Estimate | estimate |
 | Accounts row with a due rate check | Rate last checked {date} |
 | A card paid in part | {name}, {amount} still due, {date}, {paid} of {amount} paid |

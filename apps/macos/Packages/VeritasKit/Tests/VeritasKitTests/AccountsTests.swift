@@ -459,12 +459,13 @@ struct OffBudgetFlipTests {
 		let accounts = await model()
 		await accounts.requestFlip("visa")
 		session.flipGate.close()
-		async let first: Void = accounts.confirmFlip()
-		async let second: Void = accounts.confirmFlip()
-		await eventually { session.flipsAsked.count == 3 }
-		#expect(session.flipsAsked.count == 3, "both confirms wait for the core at once")
+		let first = Task { await accounts.confirmFlip() }
+		await eventually { session.flipsAsked.count == 2 }
+		#expect(session.flipsAsked.count == 2, "the first confirm is waiting for the core")
+		await accounts.confirmFlip()
+		#expect(session.flipsAsked.count == 2 && session.commands.isEmpty, "the second is refused while it waits")
 		session.flipGate.open()
-		_ = await (first, second)
+		await first.value
 		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
 	}
 

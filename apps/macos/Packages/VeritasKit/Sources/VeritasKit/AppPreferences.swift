@@ -108,6 +108,8 @@ public enum DetailsKind: String, CaseIterable, Sendable {
 	case forecast
 	case statement
 	case card
+	case account
+	case tax
 	case document
 
 	public var storageKey: String { "details.\(rawValue)" }

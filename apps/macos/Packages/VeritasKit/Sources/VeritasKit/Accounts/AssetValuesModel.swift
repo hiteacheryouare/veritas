@@ -211,8 +211,8 @@ public final class AssetValueEditorModel: Identifiable {
 	}
 }
 
-/// "Update values": one row per account past its update date (VAL-12.4).
-/// A blank or skipped row is not saved; the rest are one undo step.
+/// "Update values": one row per account past its update date (VAL-12.4), then one per loan
+/// rate to check (INT-2.4). A row left alone saves nothing and stays due; the rest are one undo step.
 @MainActor
 @Observable
 public final class UpdateAllValuesModel: Identifiable {
@@ -221,7 +221,6 @@ public final class UpdateAllValuesModel: Identifiable {
 	public final class Row: Identifiable {
 		public let status: AssetValueStatus
 		public let field: AmountFieldModel
-		public var skipped = false
 
 		init(status: AssetValueStatus, style: NumberStyle, reader: any AmountReader) {
 			self.status = status
@@ -233,8 +232,30 @@ public final class UpdateAllValuesModel: Identifiable {
 		public var isBlank: Bool { field.text.trimmingCharacters(in: .whitespaces).isEmpty }
 	}
 
+	@MainActor
+	@Observable
+	public final class RateRow: Identifiable {
+		public nonisolated let id: String
+		public let name: String
+		public let check: LoanRateCheck
+		public var isSame = false
+		public var stopsAsking = false
+		public var text = "" {
+			didSet { if text != oldValue, !isBlank { isSame = false } }
+		}
+
+		init(id: String, name: String, check: LoanRateCheck) {
+			self.id = id
+			self.name = name
+			self.check = check
+		}
+
+		var isBlank: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
+	}
+
 	public let id = UUID()
 	public private(set) var rows: [Row] = []
+	public private(set) var rates: [RateRow] = []
 	public private(set) var hasLoaded = false
 	public private(set) var problem: String?
 
@@ -249,12 +270,16 @@ public final class UpdateAllValuesModel: Identifiable {
 	}
 
 	public var format: MoneyFormat { workspace.format }
+	public var words: InterestWords { InterestWords(workspace) }
 
 	public func load() async {
 		let today = today
 		let found = await workspace.report { try await $0.overdueAssetValues(today: today) } ?? []
 		let style = workspace.numberStyle
 		rows = found.map { Row(status: $0, style: style, reader: reader) }
+		rates = workspace.ratesToCheck.map { due in
+			RateRow(id: due.accountID, name: due.name, check: due.check)
+		}
 		hasLoaded = true
 	}
 
@@ -267,16 +292,41 @@ public final class UpdateAllValuesModel: Identifiable {
 	@discardableResult
 	public func save() async -> Bool {
 		var values: [AccountValue] = []
-		for row in rows where !row.skipped && !row.isBlank {
+		for row in rows where !row.isBlank {
 			guard let value = await row.field.commit() else {
 				problem = "\(row.status.accountName): \(row.field.problem ?? "We can't read this value. Enter it again.")"
 				return false
 			}
 			values.append(AccountValue(accountId: row.status.accountId, value: value))
 		}
+		var answers: [AccountRateAnswer] = []
+		for row in rates {
+			if row.stopsAsking {
+				answers.append(AccountRateAnswer(accountId: row.id, answer: .neverAsk))
+			} else if row.isSame {
+				answers.append(AccountRateAnswer(accountId: row.id, answer: .still))
+			} else if !row.isBlank {
+				let read = readInterestRate(text: row.text)
+				guard case .rate(let rateE8) = read else {
+					problem = InterestWords.problem(read, typed: row.text).map { "\(row.name): \($0)" }
+					return false
+				}
+				answers.append(AccountRateAnswer(accountId: row.id, answer: .new(rateE8: rateE8)))
+			}
+		}
 		problem = nil
-		guard !values.isEmpty else { return true }
-		return await workspace.perform(.updateAssetValues(values: values, today: today), inline: { problem = $0 })
+		guard !values.isEmpty || !answers.isEmpty else { return true }
+		return await workspace.perform(.updateAssetValues(values: values, today: today, rates: answers), inline: { problem = $0 })
+	}
+}
+
+extension WorkspaceModel {
+	/// Loans whose rate it's time to check, in the sidebar's order.
+	public var ratesToCheck: [(accountID: String, name: String, check: LoanRateCheck)] {
+		guard let waiting = interest?.accounts else { return [] }
+		return (overview?.accounts ?? []).compactMap { account in
+			waiting.first { $0.accountId == account.id }?.rateCheck.map { (account.id, account.name, $0) }
+		}
 	}
 }
 

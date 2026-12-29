@@ -1,0 +1,169 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasCore
+@testable import VeritasDesign
+import VeritasKit
+@testable import VeritasMacUI
+
+/// Interest's windows that put the keys in a text field. A text field brings up the system's input
+/// methods, which can stop a process that other window tests share, so these run in their own.
+@MainActor
+@Suite(.serialized, .processGlobals)
+struct InterestTypingTests {
+	private typealias Press = ConfirmButtonPressTests
+
+	@Observable final class Seen {
+		var isDone = false
+		var added: InterestAnswers.Added?
+	}
+
+	private func amountPopover(_ workspace: WorkspaceModel, seen: Seen) async throws -> TakeoverWindow {
+		let model = await InterestScreens.page(workspace, "savings")
+		let entry = try #require(model.waiting.first)
+		return TakeoverWindow(size: CGSize(width: 500, height: 400)) {
+			InterestAmountPopover(entry: entry, answers: model.answers, close: { seen.isDone = true }) { seen.added = $0 }
+		}
+	}
+
+	@Test func escInTheAmountPopoverAddsNothing() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.waiting)
+			let seen = Seen()
+			let window = try await amountPopover(workspace, seen: seen)
+			defer { window.close() }
+			_ = try await Press.enabled("interest.amount.confirm", in: window)
+			await window.press(.escape)
+			#expect(await window.until { seen.isDone })
+			#expect(await InterestScreens.page(workspace, "savings").waiting.count == 1)
+		}
+	}
+
+	@Test func zeroInTheAmountPopoverPointsToSkip() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.waiting)
+			let window = try await amountPopover(workspace, seen: Seen())
+			defer { window.close() }
+			_ = try await Press.enabled("interest.amount.confirm", in: window)
+			try await window.focusAmountField()
+			try await window.selectAllAndType("0")
+			#expect(await window.until { Press.spoken(in: window.host).contains(InterestWords.skipInstead) })
+			let add = try await Press.find("interest.amount.confirm", in: window)
+			#expect(!Press.isEnabled(add))
+		}
+	}
+
+	@Test func returnSavesARate() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.waiting)
+			let editor = await InterestScreens.page(workspace, "savings").rateEditor()
+			let seen = Seen()
+			let window = TakeoverWindow(size: CGSize(width: 500, height: 400)) { RatePopover(model: editor, allRates: {}) { seen.isDone = true } }
+			defer { window.close() }
+			try await window.waitForTextFocus()
+			try await window.selectAllAndType("120")
+			await window.press(.return)
+			#expect(await window.until { editor.problem == "Enter a rate from 0% to 100%." }, "\(editor.problem ?? "")")
+			#expect(!seen.isDone, "a rate we can't take keeps it open")
+			try await window.selectAllAndType("4.15")
+			await window.press(.return)
+			#expect(await window.until { seen.isDone }, "\(editor.problem ?? "")")
+		}
+	}
+
+	@Test func theRowsRateOpensWhereItIs() async throws {
+		try await InterestScreens.on {
+			let model = await InterestScreens.page(try await InterestScreens.workspace(.waiting), "savings")
+			let window = TakeoverWindow { AccountNeedsYou(model: model, open: { _ in }).padding(Spacing.s5) }
+			defer { window.close() }
+			let facts = try await Press.find("interest.savings.2026-10-31.facts", in: window)
+			let actions = facts.perform(NSSelectorFromString("accessibilityCustomActions"))?.takeUnretainedValue() as? [NSAccessibilityCustomAction] ?? []
+			let change = try #require(actions.first { $0.name == InterestWords.changeRate })
+			_ = change.handler?() ?? change.target.map { ($0 as AnyObject).perform(change.selector, with: change) != nil }
+			try #require(await window.until { !Press.popovers(of: window).isEmpty }, "the action opens a popover")
+			#expect(await window.until { Press.inPopover("rate.value", of: window) != nil }, "the popover is the rate's")
+		}
+	}
+
+	@Test func findPutsTheKeysInSearch() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.many)
+			let window = TakeoverWindow(size: InterestScreens.smallest) { AccountRegisterScreen(workspace: workspace, accountID: "savings") }
+			defer { window.close() }
+			_ = try await Press.find("interest.needsYou", in: window)
+			window.window.makeFirstResponder(nil)
+			await window.settle(0.3)
+			try #require(!(window.window.firstResponder is NSText), "nothing is being typed in yet")
+			workspace.isFindShown = true
+			#expect(await window.until { window.window.firstResponder is NSText }, "⌘F goes to the search field")
+			#expect(!workspace.isFindShown)
+		}
+	}
+
+	@Test func reconcilingAsksAboutInterestBeforeTheStatement() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.waiting)
+			let interest = await InterestScreens.page(workspace, "savings")
+			let window = TakeoverWindow {
+				ReconcileBar(model: ReconcileModel(workspace: workspace, accountID: "savings"), format: workspace.format, updateValue: nil, interest: interest) {}
+					.task(id: workspace.changeCount) { await interest.load() }
+			}
+			defer { window.close() }
+			_ = try await Press.find("interest.savings.2026-10-31.add", in: window)
+			#expect(Press.element("reconcile.finish", in: window.host) == nil)
+			try await Press.press("interest.savings.2026-10-31.skip", in: window)
+			_ = try await Press.find("reconcile.finish", in: window)
+			#expect(Press.element("interest.savings.2026-10-31.add", in: window.host) == nil)
+		}
+	}
+
+	/// Both dialogs fill themselves in after they open, which isn't an edit.
+	@Test func aClickOutsideClosesADialogNobodyTouched() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.notPaying)
+			let details = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			let finding = FindRateModel(workspace: workspace, accountID: "savings", accountName: "Savings", isLoan: false, balance: 842_000, finding: nil)
+			let dialogs: [(name: String, isReady: () -> Bool, touch: () -> Void, view: () -> AnyView)] = [
+				("Loan Details", { details.form != nil }, { details.lender = "Lakeside Bank" }, { AnyView(LoanDetailsSheet(model: details) {}) }),
+				("Find the rate", { finding.isReady }, { finding.askOn = finding.askOn.addingTimeInterval(86_400 * 3) }, {
+					AnyView(FindRateSheet(model: finding, chooseEnvelope: { _ in }, showRegister: {}))
+				})
+			]
+			for dialog in dialogs {
+				for isTouched in [false, true] {
+					let window = TakeoverWindow { PresentedOnce(size: .small) { dialog.view() } }
+					defer { window.close() }
+					try #require(await window.until { dialog.isReady() && !window.center.entries.isEmpty }, "\(dialog.name) opens")
+					await window.settle(0.8)
+					if isTouched {
+						dialog.touch()
+						await window.settle(0.3)
+					}
+					window.center.closeFromOutside(try #require(window.center.entries.last))
+					if isTouched {
+						#expect(await !window.until(1) { window.center.entries.isEmpty }, "\(dialog.name) stays with a change in it")
+					} else {
+						#expect(await window.until(10) { window.center.entries.isEmpty }, "\(dialog.name) closes")
+					}
+				}
+			}
+		}
+	}
+
+	/// Every interest dialog keeps its title and buttons in the smallest window.
+	@Test func aDialogStaysInTheSmallestWindow() async throws {
+		typealias Real = TakeoverRealFitTests
+		try await InterestScreens.on {
+			let size = WorkspaceWindow.minimumSize
+			for dialog in try await InterestScreens.takeovers() {
+				let frame = Real.Frame()
+				let window = TakeoverWindow(size: size) { Real.Presented(frame: frame, size: dialog.size) { dialog.view } }
+				defer { window.close() }
+				#expect(await window.until(10) { frame.rect.height > 0 })
+				await window.settle(0.3)
+				let misfit = Real.misfit(dialog.name, frame, dialog.size, in: size)
+				#expect(misfit == nil, "\(misfit ?? "")")
+			}
+		}
+	}
+}
