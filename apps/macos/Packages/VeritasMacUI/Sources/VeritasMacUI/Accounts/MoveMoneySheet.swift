@@ -215,7 +215,7 @@ private struct LoanSplit: View {
 					Text(model.loan.map { model.format.amount($0.principal) } ?? "")
 						.font(.figures(.body))
 						.foregroundStyle(.textSecondary)
-						.padding(.trailing, 6)
+						.padding(.trailing, Spacing.s1)
 						.frame(width: 120, alignment: .trailing)
 						.accessibilityIdentifier("moveMoney.principal")
 					EnvelopeMenu(groups: model.envelopes, selection: $model.principalCategoryID)
