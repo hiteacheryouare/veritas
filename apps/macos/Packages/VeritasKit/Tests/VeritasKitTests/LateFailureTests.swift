@@ -67,6 +67,33 @@ struct LateFailureTests {
 		await workspace.closeBudget()
 	}
 
+	/// It is tried every few minutes, and an alert each time would never let anyone work.
+	@Test func aCheckThatKeepsFailingAlertsOnceUntilOneWorks() async throws {
+		session.failsMaintain = true
+		await eventually { workspace.alert != nil }
+		workspace.alert = nil
+		let failed = session.maintainFailures
+		await eventually { session.maintainFailures > failed + 3 }
+		#expect(workspace.alert == nil, "the same failure is said once")
+
+		session.failsMaintain = false
+		let worked = session.maintained
+		await eventually { session.maintained > worked + 1 }
+		session.failsMaintain = true
+		await eventually { workspace.alert != nil }
+		#expect(workspace.alert == Self.notAdded, "one worked in between")
+		await workspace.closeBudget()
+		workspace.alert = nil
+
+		await workspace.openDocument(session.file)
+		#expect(workspace.alert == Self.notAdded, "opening it says so")
+		workspace.alert = nil
+		let again = session.maintainFailures
+		await eventually { session.maintainFailures > again + 3 }
+		#expect(workspace.alert == nil, "and the checks after it don't")
+		await workspace.closeBudget()
+	}
+
 	@Test func aCheckThatStillFailsAsAConflictIsSettledIsHeardOnceItIs() async throws {
 		let keeping = Task { await workspace.keep(.thisMac) }
 		await eventually { session.resolution.isWaiting }
