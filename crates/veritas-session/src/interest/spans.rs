@@ -7,6 +7,7 @@ use veritas_domain::{
 };
 use veritas_rules::{InterestBook, LinkedRows, LoanFacts, Overlap};
 
+use super::cut::{Cut, cut};
 use super::loan::check_loan;
 use super::redo::{Redone, Reworked, Setups, Stays, ours};
 use super::{
@@ -93,8 +94,8 @@ impl SpanChange {
 	fn join(&mut self, redone: Redone) -> Result<(), CoreError> {
 		self.rows.extend(redone.rows);
 		self.removed.join(redone.removed)?;
-		self.reworked = redone.reworked;
-		self.stays = redone.stays;
+		self.reworked.extend(redone.reworked);
+		self.stays.extend(redone.stays);
 		Ok(())
 	}
 }
@@ -213,6 +214,18 @@ pub fn set_span(
 		})
 	};
 	if changes {
+		let part = match (old, new) {
+			(Some(old), Some(new)) => cut(
+				data,
+				settings,
+				start.min(settings.counts_from()?),
+				|period| old.covers(period.end),
+				(Some(new.from).filter(|from| *from > old.from), new.until),
+			)?,
+			_ => Cut::default(),
+		};
+		change.rows.extend(part.rows);
+		(change.reworked, change.stays) = (part.reworked, part.stays);
 		let ours = ours(data, account, today, &[])?;
 		let charged = Setups::new(data, account, today, &change.rows).still_charges()?;
 		let stranded = removed_ends(&change.rows);
@@ -220,7 +233,8 @@ pub fn set_span(
 			let leaves = old.is_some_and(|old| old.covers(period.end)) && !kept(period);
 			let covered = |moved: &AccountInterest| covered_again(period, settings, moved);
 			let goes = leaves || moved.as_ref().is_some_and(covered);
-			goes && !ours.contains(&period.end)
+			goes && !part.ends.contains(&period.end)
+				&& !ours.contains(&period.end)
 				&& !charged(period)
 				&& !stranded.contains(&period.end)
 		})?;
@@ -440,11 +454,14 @@ pub(super) fn moved_start(
 		.iter()
 		.map(|span| span.from)
 		.find(|from| before.iter().all(|span| span.from != *from));
+	let recorded = facts.paid_by(last) == Some(last);
+	// Days a stretch held already were never taken as paid.
+	let new = new.filter(|from| recorded || !inside(&before, *from));
 	let earlier = new.filter(|from| *from < start && *from <= last && !in_a_figure(settings, last));
 	if let Some(from) = earlier
 		&& !covers_first_due(last, from, builds)?
 	{
-		if facts.paid_by(last) != Some(last) {
+		if !recorded {
 			return Err(invalid(words::LAST_PAYMENT_INSIDE));
 		}
 		let start = start_before(facts, from, builds, spans)?;

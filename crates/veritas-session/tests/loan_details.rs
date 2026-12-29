@@ -2482,10 +2482,11 @@ fn months_before_a_later_start_stay_added() {
 	});
 	assert_eq!(added(&book), months);
 	save_and_run(&mut book, includes);
-	// January's has days after the balance was typed.
-	assert_eq!(added(&book), months[2..]);
+	// January's has 6 days after the balance was typed.
+	let cut = rows(&[("2027-01-31", -1_341)]);
+	assert_eq!(added(&book), cut);
 	save_and_run(&mut book, lacks);
-	assert_eq!(added(&book), months[2..]);
+	assert_eq!(added(&book), cut);
 }
 
 /// A payment inside a stretch, with the balance's interest in it, moves no
@@ -4260,6 +4261,76 @@ fn a_new_last_payment_owes_nothing_in_the_balance_again() {
 	});
 	assert_eq!(in_balance(&book), 6_707);
 	assert_eq!(form(&book).details.unpaid, Some(cents(6_707)));
+}
+
+/// INT-4.1a and INT-4.1g, examples K, L and M: a row from before the day
+/// interest counts from is cut to the days still added.
+#[test]
+fn a_row_partly_from_before_the_start_is_cut_to_its_days() {
+	let december = || {
+		let mut book = unpaid_since_november("2027-01-05");
+		save_with_due(&mut book, |details| {
+			details.last_payment = Some(day("2026-12-16"));
+		});
+		assert_eq!(starts(&book), day("2026-12-16"));
+		book
+	};
+	let on = |book: &Book| added(book).pop().unwrap();
+	let is = |date: &str, amount: i64| (date.to_owned(), -amount);
+	let from = |book: &Book| {
+		book.data()
+			.spans_of(&loan())
+			.next()
+			.unwrap()
+			.from
+			.to_string()
+	};
+
+	let mut later = december();
+	assert_eq!(on(&later), is("2026-12-31", 6_930));
+	let first = from(&later);
+	set_span(&mut later, Some(&first), Some(stretch("2026-12-11", None))).unwrap();
+	assert_eq!(added(&later), rows(&[("2026-12-31", -4_695)]));
+
+	let mut shorter = december();
+	let ended = stretch(&first, Some("2026-12-10"));
+	set_span(&mut shorter, Some(&first), Some(ended)).unwrap();
+	assert_eq!(on(&shorter), is("2026-12-10", 2_235));
+
+	let mut own = december();
+	let row = &own.data().interest_periods[&(loan(), day("2026-12-31"))];
+	let row = Transaction {
+		amount: cents(-7_000),
+		..own.data().interest_row(row).unwrap().clone()
+	};
+	own.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+		.unwrap();
+	set_span(&mut own, Some(&first), Some(stretch("2026-12-11", None))).unwrap();
+	assert_eq!(on(&own), is("2026-12-31", 7_000));
+
+	let mut cleared = december();
+	clear(&mut cleared, "2026-12-31");
+	let moved = set_span(
+		&mut cleared,
+		Some(&first),
+		Some(stretch("2026-12-11", None)),
+	);
+	assert!(moved.is_err());
+	let ended = stretch(&first, Some("2026-12-10"));
+	assert!(set_span(&mut cleared, Some(&first), Some(ended)).is_err());
+
+	let mut included = added_on("2026-12-10", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut included, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-12-01");
+	});
+	run(&mut included, "2027-01-05");
+	save_with_due(&mut included, |details| {
+		details.last_payment = Some(day("2027-01-03"));
+	});
+	assert_eq!(added(&included), rows(&[("2026-12-31", -6_930)]));
+	save_with_due(&mut included, |details| details.balance_includes = true);
+	assert_eq!(added(&included), rows(&[("2026-12-31", -4_695)]));
 }
 
 /// INT-6.15, examples B and D.

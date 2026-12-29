@@ -2,6 +2,7 @@
 //! or a loan, and what happens to each period's interest.
 
 mod changes;
+mod cut;
 mod daily;
 mod elsewhere;
 mod entries;
