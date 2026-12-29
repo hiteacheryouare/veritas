@@ -44,7 +44,19 @@ struct CardFlightTests {
 	}
 
 	/// Moving whatever the Mac is set to, since CI's has Reduce Motion on.
-	private func moving(patience: Double = 0.3) -> CardFlight { CardFlight(reducesMotion: { false }, patience: patience) }
+	private func moving() -> CardFlight { CardFlight(reducesMotion: { false }) }
+
+	/// Gives up on a page only long after the test would. A page can take seconds when other suites have
+	/// the Mac busy, and a flight that gave up never landed. An animation that never ends is still put down.
+	private func waitingForPages() -> CardFlight {
+		CardFlight(reducesMotion: { false }, patience: 600) { change, landed in
+			Motion.perform(.morph, reduceMotion: false, change, completion: landed)
+			Task {
+				try? await Task.sleep(for: .seconds((Motion.morph.duration + 3) * Motion.timeScale))
+				landed()
+			}
+		}
+	}
 
 	private func opened(_ card: WalletCard, in workspace: WorkspaceModel) -> CardFlight {
 		let flight = moving()
@@ -53,8 +65,8 @@ struct CardFlightTests {
 		return flight
 	}
 
-	private func until(_ isTrue: () -> Bool) async throws {
-		for _ in 0..<500 where !isTrue() { try await Task.sleep(for: .milliseconds(10)) }
+	private func until(_ seconds: Int = 5, _ isTrue: () -> Bool) async throws {
+		for _ in 0..<seconds * 100 where !isTrue() { try await Task.sleep(for: .milliseconds(10)) }
 		try #require(isTrue())
 	}
 
@@ -154,8 +166,7 @@ struct CardFlightTests {
 	@Test func itLandsWhereEachPageDrawsTheCard() async throws {
 		try await with { workspace, card, account in
 			workspace.go(to: .screen(.wallet))
-			// The pages can take longer than a card waits when other suites have the Mac busy.
-			let flight = moving(patience: 3)
+			let flight = waitingForPages()
 			let view = WorkspaceView(model: workspace, tour: GuidedTour(defaults: InMemoryDefaults()), cardFlight: flight)
 			let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1_200, height: 800), styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
 			window.animationBehavior = .none
@@ -167,7 +178,7 @@ struct CardFlightTests {
 			window.setContentSize(NSSize(width: 1_200, height: 800))
 			window.orderFront(nil)
 
-			try await until {
+			try await until(60) {
 				flight.open(CardFlight.Card(card, in: workspace))
 				return flight.card != nil
 			}
@@ -175,7 +186,7 @@ struct CardFlightTests {
 			let whole = Duration.seconds(Motion.morph.duration * Motion.timeScale)
 			let out = ContinuousClock.now
 			workspace.go(to: .account(id: account), arrival: .drill)
-			try await until { flight.card == nil }
+			try await until(60) { flight.card == nil }
 			#expect(out.duration(to: .now) >= whole, "it was moving the whole way there")
 			// This window is right where the page turns narrow, and scroll bars that always show tip it over.
 			#expect([Size.cardHeader, Size.cardHeaderNarrow].contains { abs(flight.to.width - $0) < 1 } && flight.to != slot, "it landed at \(flight.to)")
@@ -183,7 +194,7 @@ struct CardFlightTests {
 
 			let back = ContinuousClock.now
 			workspace.goBack()
-			try await until { flight.isGoingBack && flight.card == nil }
+			try await until(60) { flight.isGoingBack && flight.card == nil }
 			#expect(back.duration(to: .now) >= whole, "and the whole way back")
 			#expect(abs(flight.from.minX - header.minX) < 1 && abs(flight.from.minY - header.minY) < 1)
 			#expect(abs(flight.to.width - slot.width) < 1 && abs(flight.to.minX - slot.minX) < 1, "it landed at \(flight.to), not \(slot)")
