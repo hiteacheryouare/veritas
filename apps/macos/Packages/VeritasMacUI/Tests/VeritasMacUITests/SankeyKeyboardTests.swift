@@ -65,7 +65,7 @@ struct SankeyKeyboardTests {
 		#expect(reached.isEmpty, "Tab never stops on a ribbon")
 		try #require(isFocused(income, in: window), "Tab reaches the node")
 
-		await window.pressNow(.rightArrow)
+		await window.pressNow(.right)
 		let readout = Press.element("sankey.readout", in: window.host)
 		#expect(readout.map(Press.spoken).map { $0.joined(separator: " ") }?.contains("Income → Groceries") == true, "Right lights the ribbon leaving the node, with its amount")
 

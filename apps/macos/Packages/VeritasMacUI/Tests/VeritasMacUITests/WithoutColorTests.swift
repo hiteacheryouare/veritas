@@ -8,6 +8,7 @@ import VeritasKit
 
 /// Differentiate Without Color, switched with the override a test can set.
 @MainActor
+@Suite(.processGlobals)
 struct WithoutColorTests {
 	@Test func expensesAreOutlinedOnlyWithTheSettingOn() {
 		#expect(BarFill.expenses(withoutColor: false).fill == .solid)
@@ -19,6 +20,8 @@ struct WithoutColorTests {
 
 	@Test func aSelectedRowLooksAsItDidWithTheSettingOff() throws {
 		let row = Text("Groceries").frame(width: 160, height: 28).background(Color.accentSoft)
+		// After other suites, the first picture this process draws can come out a few pixels different, so one is thrown away.
+		_ = try pixels(row)
 		let before = try pixels(row)
 		let off = try pixels(row.selectionOutline(true).environment(\.withoutColorOverride, false))
 		let on = try pixels(row.selectionOutline(true).environment(\.withoutColorOverride, true))

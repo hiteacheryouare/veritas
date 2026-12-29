@@ -48,7 +48,7 @@ struct SelectionSpeechTests {
 		window.isReleasedWhenClosed = false
 		window.contentView = host
 		defer { window.close() }
-		for typed in ["+", "+4", "+40"] {
+		for typed in ["140.00+", "140.00+4", "140.00+40"] {
 			field.type(typed)
 			try await Task.sleep(for: .milliseconds(150))
 		}

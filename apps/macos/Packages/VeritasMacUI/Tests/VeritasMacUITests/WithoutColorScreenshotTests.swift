@@ -61,4 +61,35 @@ struct WithoutColorScreenshotTests {
 		await model.refreshPreview()
 		try both(ReportEditor(model: model), named: "custom-report-stacked", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
 	}
+
+	/// The stub budget has no overspending, so this card is given some, here only, to picture the hatch.
+	@Test func overspendingOnBudgetAnalysis() async throws {
+		let workspace = await workspace()
+		let model = DashboardModel(workspace: workspace)
+		await model.load()
+		var found: DashboardCard?
+		for page in model.sheets where found == nil {
+			model.pageID = page.id
+			found = model.sheet?.cards.first { $0.kind == .budgetAnalysis }
+		}
+		let card = try #require(found)
+		guard case .budgetAnalysis(let start, let end, var months, let budgeted, let spent, _, _) = card.content else {
+			Issue.record("the stub's Budget analysis card")
+			return
+		}
+		for index in months.indices where index % 2 == 1 {
+			months[index].overspendingAdjustment = 18_500
+		}
+		let overspent = DashboardCard(
+			id: card.id, kind: card.kind, rawKind: card.rawKind, x: 0, y: 0, width: 6, height: 3, config: card.config,
+			content: .budgetAnalysis(start: start, end: end, months: months, totalBudgeted: budgeted, totalSpent: spent, totalOverspendingAdjustment: 55_500, finalOverspendingAdjustment: 18_500)
+		)
+		let size: (width: Int64, height: Int64) = (6, 3)
+		let frame = CardPreview.frame(size)
+		try both(
+			CardPreview(card: overspent, format: workspace.format, size: size).frame(width: frame.width, height: frame.height).padding(Spacing.s5),
+			named: "budget-analysis-overspent",
+			size: CGSize(width: frame.width + 2 * Spacing.s5, height: frame.height + 2 * Spacing.s5)
+		)
+	}
 }
