@@ -51,7 +51,7 @@ pub fn lost_loan_interest(data: &BudgetData) -> Vec<&Transaction> {
 	marked
 }
 
-/// INT-13: the first day of a rebuilt record with no added interest before it.
+/// INT-13: the first day of a rebuilt record with no record before it.
 fn first_day(data: &BudgetData, row: &Transaction, end: CivilDate) -> Result<CivilDate, CoreError> {
 	let account = &row.account;
 	let settings = data.account_interest.get(account);
@@ -95,8 +95,8 @@ pub fn count_lost_interest(data: &BudgetData, today: CivilDate) -> Result<Vec<Ro
 		}
 		let kept = data
 			.periods_of(&row.account)
-			.filter(|period| period.status == PeriodStatus::Booked && period.end < end)
-			.map(|period| period.end);
+			.map(|period| period.end)
+			.filter(|last| *last < end);
 		let start = match kept.chain(before.get(&row.account).copied()).max() {
 			Some(last) => day_after(last)?,
 			None => first_day(data, row, end)?,

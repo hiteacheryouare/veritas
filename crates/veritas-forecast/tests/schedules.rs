@@ -970,6 +970,14 @@ fn recorded(book: &mut Book, account: &str, on: &str, principal: i64, parts: &[(
 /// 30000000 at 4.625%, with 204000 due on the 1st, paid from A in January and
 /// with no principal from B in February.
 fn paid_from_two_accounts() -> Book {
+	let mut book = mortgage_due(204_000);
+	let lines = [("Loan interest", 115_625), ("Electric", 45_000)];
+	recorded(&mut book, "A", "2027-01-01", 43_375, &lines);
+	recorded(&mut book, "B", "2027-02-01", 0, &lines);
+	book
+}
+
+fn mortgage_due(payment: i64) -> Book {
 	let mut book = Book::household();
 	book.account("A", false)
 		.account("B", false)
@@ -986,14 +994,11 @@ fn paid_from_two_accounts() -> Book {
 		acct("LOAN"),
 		AccountMeta {
 			kind: Some(AccountKind::Liability),
-			loan_payment: Some(cents(204_000)),
+			loan_payment: Some(cents(payment)),
 			loan_payment_day: Some(1),
 			..Default::default()
 		},
 	);
-	let lines = [("Loan interest", 115_625), ("Electric", 45_000)];
-	recorded(&mut book, "A", "2027-01-01", 43_375, &lines);
-	recorded(&mut book, "B", "2027-02-01", 0, &lines);
 	book
 }
 
@@ -1075,6 +1080,47 @@ fn fc_2_the_principals_envelope_comes_from_the_latest_regular_payment_that_has_a
 		envelopes.last().unwrap(),
 		&("B".to_owned(), Some(cat("Extra"))),
 		"no regular payment has any, so the latest principal does"
+	);
+}
+
+#[test]
+fn fc_2_a_loan_only_ever_paid_interest_is_forecast_from_those_payments() {
+	let paid = |payment: i64| {
+		let mut book = mortgage_due(payment);
+		for on in ["2027-01-01", "2027-02-01"] {
+			recorded(&mut book, "B", on, 0, &[("Loan interest", 115_625)]);
+		}
+		march(&book)
+	};
+	let interest = || ("B".to_owned(), -115_625, Some(cat("Loan interest")));
+	assert_eq!(paid(115_625), [interest()]);
+	assert_eq!(
+		paid(204_000),
+		[interest(), ("B".to_owned(), -88_375, None)],
+		"no payment says which envelope principal comes from"
+	);
+}
+
+#[test]
+fn fc_2_escrow_repeats_from_a_full_payment_that_reached_no_principal() {
+	let mut book = mortgage_due(160_000);
+	book.budget.account_rates.clear();
+	let lines = |interest, escrow| [("Loan interest", interest), ("Electric", escrow)];
+	recorded(
+		&mut book,
+		"A",
+		"2027-01-01",
+		15_000,
+		&lines(100_000, 45_000),
+	);
+	recorded(&mut book, "A", "2027-02-01", 0, &lines(112_000, 48_000));
+	assert_eq!(march(&book), from("A", [112_000, 48_000, 0])[..2]);
+
+	recorded(&mut book, "A", "2027-02-05", 0, &lines(0, 5_000)[1..]);
+	assert_eq!(
+		march(&book),
+		from("A", [112_000, 43_000, 0])[..2],
+		"part of a payment never sets the escrow, and comes off the one it is for"
 	);
 }
 

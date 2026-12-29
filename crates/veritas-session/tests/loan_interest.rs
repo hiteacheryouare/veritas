@@ -2125,6 +2125,39 @@ fn a_daily_loans_first_rebuilt_record_starts_with_its_month_or_its_stretch() {
 }
 
 #[test]
+fn a_rebuilt_record_never_takes_the_days_of_one_that_was_skipped_or_waits() {
+	for status in [PeriodStatus::Rejected, PeriodStatus::Held] {
+		let left = |data: &mut BudgetData| {
+			let row = typed("kept", "car", "2027-01-15", -4_000);
+			let added = Some(row.id.clone());
+			data.transactions.insert(row.id.clone(), row);
+			for (start, end, status, transaction) in [
+				("2026-12-16", "2027-01-15", PeriodStatus::Booked, added),
+				("2027-01-16", "2027-02-15", status, None),
+			] {
+				let period = InterestPeriod {
+					account: AccountId::new("car"),
+					start: day(start),
+					end: day(end),
+					status,
+					transaction,
+					computed: None,
+					holds: None,
+				};
+				data.interest_periods
+					.insert((period.account.clone(), period.end), period);
+			}
+		};
+		let mortgage = labeled(AccountLabel::Mortgage);
+		assert_eq!(
+			rebuilt(mortgage, &["2027-03-15"], left),
+			days(&[("2027-02-16", "2027-03-15")]),
+			"{status:?}"
+		);
+	}
+}
+
+#[test]
 fn a_rebuilt_record_starts_after_the_added_interest_that_kept_its_own() {
 	for label in [AccountLabel::AutoLoan, AccountLabel::Mortgage] {
 		let recorded = |data: &mut BudgetData| {
