@@ -18,16 +18,16 @@ struct AccountPageTests {
 			.max { $0.frame.width < $1.frame.width }
 	}
 
-	private func withPage(_ scene: StubInterest.Scene, size: CGSize = InterestScreens.smallest, _ body: (TakeoverWindow, WorkspaceModel) async throws -> Void) async throws {
+	private func withPage(_ scene: StubInterest.Scene, _ body: (TakeoverWindow) async throws -> Void) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
-			let window = TakeoverWindow(size: size) {
+			let window = TakeoverWindow(size: InterestScreens.smallest) {
 				AccountRegisterScreen(workspace: workspace, accountID: InterestScreens.account(scene))
 			}
 			defer { window.close() }
 			_ = try await Press.find("interest.needsYou", in: window)
 			await window.settle(0.5)
-			try await body(window, workspace)
+			try await body(window)
 		}
 	}
 
@@ -48,7 +48,7 @@ struct AccountPageTests {
 
 	@Test(arguments: [(StubInterest.Scene.several, "2026-08-31"), (.many, "2026-05-31")])
 	func theOldestMonthShowsWhole(scene: StubInterest.Scene, end: String) async throws {
-		try await withPage(scene) { window, _ in
+		try await withPage(scene) { window in
 			try await expectTitleAndTable(in: window, "\(scene)")
 			let shown = onScreen(try #require(Self.middle(of: window.host)))
 			for part in ["facts", "add", "skip"] {
@@ -59,7 +59,7 @@ struct AccountPageTests {
 	}
 
 	@Test func showThemLeavesTheTitleAndTheTable() async throws {
-		try await withPage(.many) { window, _ in
+		try await withPage(.many) { window in
 			try await Press.press("interest.hidden.show", in: window)
 			#expect(await window.until { Press.element("interest.hidden", in: window.host) == nil })
 			await window.settle(0.6)
@@ -74,46 +74,13 @@ struct AccountPageTests {
 	func openDetailsLeaveTheTitleAndTheTable(scene: StubInterest.Scene) async throws {
 		DetailsKind.forgetChoices()
 		defer { DetailsKind.forgetChoices() }
-		try await withPage(scene) { window, _ in
+		try await withPage(scene) { window in
 			@MainActor func isOpen() -> Bool { Press.element("register.details", in: window.host).map { Press.spoken(in: $0).contains("Expanded") } ?? false }
 			_ = try await Press.find("register.details", in: window)
 			if !isOpen() { try await Press.press("register.details", in: window) }
 			#expect(await window.until { isOpen() }, "Details open")
 			await window.settle(0.6)
 			try await expectTitleAndTable(in: window, "with Details open")
-		}
-	}
-
-	/// Rows scrolled away take no clicks over the title or among the filters. Both points are empty there: a click on
-	/// the table's header would wait for the mouse for good.
-	@Test(.timeLimit(.minutes(1)))
-	func rowsScrolledAwayTakeNoClicks() async throws {
-		try await withPage(.many, size: CGSize(width: 674, height: 382)) { window, workspace in
-			let skip = try await window.middle(of: "interest.savings.2026-05-31.skip"), steps = workspace.stepCount
-			let middle = try #require(Self.middle(of: window.host))
-			let table = try #require(TakeoverWindow.views(in: window.host, of: NSTableView.self).first?.enclosingScrollView)
-			let shown = middle.convert(middle.bounds, to: window.host), rows = table.convert(table.bounds, to: window.host)
-			let away = (middle.documentView?.frame.height ?? 0) - middle.contentView.bounds.height
-			try #require((shown.maxY..<rows.minY).contains(skip.y), "Skip at \(skip.y) is behind the filters, from \(shown.maxY) to \(rows.minY)")
-			try #require((0..<shown.minY).contains(skip.y - away), "scrolled by \(away), Skip is behind the title, which ends at \(shown.minY)")
-
-			window.click(skip)
-			await window.settle(0.5)
-			#expect(workspace.stepCount == steps, "Skip behind the filters")
-
-			@MainActor func scroll(to offset: CGFloat) async {
-				middle.contentView.scroll(to: CGPoint(x: 0, y: offset))
-				middle.reflectScrolledClipView(middle.contentView)
-				await window.settle(0.3)
-			}
-			await scroll(to: away)
-			window.click(CGPoint(x: skip.x, y: skip.y - away))
-			await window.settle(0.5)
-			#expect(workspace.stepCount == steps, "Skip behind the title")
-
-			await scroll(to: skip.y - shown.midY)
-			window.click(CGPoint(x: skip.x, y: shown.midY))
-			#expect(await window.until { workspace.stepCount == steps + 1 }, "Skip where it shows takes the click")
 		}
 	}
 

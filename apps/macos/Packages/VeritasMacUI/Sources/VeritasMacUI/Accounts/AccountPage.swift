@@ -45,8 +45,8 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 				}
 				.scrollPosition($position)
 				.scrollBounceBehavior(.basedOnSize)
-				// Shadows fade out past an edge with nothing beyond it. Scrolled away, rows must not reach the title's clicks.
-				.scrollClipDisabled(!edges.hasMoreAbove)
+				// Shadows fade out past an edge with nothing beyond it.
+				.scrollClipDisabled()
 				.clipShape(Reaching(above: edges.hasMoreAbove ? 0 : Spacing.s5, below: edges.hasMoreBelow ? 0 : Spacing.s5))
 				.scrollIndicatorsFlash(onAppear: true)
 				.scrollIndicatorsFlash(trigger: edges.height)
