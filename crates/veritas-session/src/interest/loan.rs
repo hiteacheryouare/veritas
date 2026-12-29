@@ -709,7 +709,8 @@ fn payments_stop<'a>(
 	if spans().any(|span| Some(span) != old && span.until.is_none_or(|until| until >= from)) {
 		return Err(invalid(words::STRETCH_OVERLAPS));
 	}
-	if current.facts.interest_paid_in(from, None).is_some() {
+	let already = current.open.is_some_and(|open| open.from <= from);
+	if !already && current.facts.interest_paid_in(from, None).is_some() {
 		return Err(invalid(words::INTEREST_PAID_INSIDE));
 	}
 	let capitalizes_on = match added {

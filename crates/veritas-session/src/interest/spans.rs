@@ -565,19 +565,23 @@ pub(super) fn rebuilt(
 	spans: &[InterestSpan],
 ) -> Result<Option<AccountInterest>, CoreError> {
 	let moved_past = set_up_before(settings);
-	let known =
-		|paid: &CivilDate| facts.paid_by(*paid) == Some(*paid) && !in_a_figure(settings, *paid);
+	// One with interest in it may cover the days before it.
+	let known = |paid: &CivilDate| {
+		facts.paid_by(*paid) == Some(*paid)
+			&& facts.interest_paid_in(*paid, Some(*paid)).is_none()
+			&& !in_a_figure(settings, *paid)
+	};
 	let Some(set_up) = moved_past.or(settings.last_paid.filter(known)) else {
 		return Ok(None);
 	};
 	let own = start_after(facts, set_up, builds, &[])?;
-	let since = |from: &CivilDate| match moved_past {
-		Some(_) => since_moved(settings, *from),
-		None => *from >= settings.accrue_from,
+	let since = |span: &&InterestSpan| match moved_past {
+		Some(_) => since_moved(settings, span.from),
+		None => span.from >= settings.accrue_from || span.covers(set_up),
 	};
-	let from = spans.iter().map(|span| span.from);
+	let from = spans.iter().filter(since).map(|span| span.from);
 	let covered = covers_first_due(set_up, set_up, builds)?;
-	let from = from.filter(|from| *from < own && since(from));
+	let from = from.filter(|from| *from < own);
 	let from = from.filter(|from| *from < set_up || *from == set_up && !covered);
 	let moved = match from.min() {
 		Some(from) => {
@@ -590,7 +594,21 @@ pub(super) fn rebuilt(
 	Ok(Some(moved.unwrap_or_else(|| settings.clone())))
 }
 
-/// The settings once the payments in `data` are the loan's, when a stretch set
+/// Whether the payments made can move a loan's start: a stretch set it back
+/// already, or one would once the payment it was set up with is known to have
+/// paid no interest.
+pub(super) fn start_can_move(data: &BudgetData, settings: &AccountInterest) -> bool {
+	let Some(paid) = settings
+		.last_paid
+		.filter(|_| settings.set_up_paid.is_none())
+	else {
+		return settings.set_up_paid.is_some();
+	};
+	let mut spans = data.spans_of(&settings.account);
+	!in_a_figure(settings, paid) && spans.any(|span| span.from <= paid)
+}
+
+/// The settings once the payments in `data` are the loan's, when a stretch sets
 /// its start back and they move it (INT-4.1a). It stays while interest from
 /// before the new start is on the loan or waiting, which only the person can
 /// take out.
@@ -602,7 +620,7 @@ pub(super) fn start_by_payments(
 	let Some(method) = settings.loan_method() else {
 		return Ok(None);
 	};
-	if set_up_before(settings).is_none() {
+	if settings.set_up_paid.is_some() && set_up_before(settings).is_none() {
 		return Ok(None);
 	}
 	let account = &settings.account;

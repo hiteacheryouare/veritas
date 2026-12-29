@@ -769,6 +769,68 @@ fn a_change_that_makes_interest_due_adds_it_in_the_same_step() {
 	check(&mut books, by_itself, 3_309, 1);
 }
 
+/// INT-4.1a, example Y.
+#[test]
+fn a_payment_that_moves_a_loans_start_says_what_it_added() {
+	let mut books = Books::with(NewAccountKind::Loan, 24_000_000);
+	books.on("2027-01-01");
+	let form = books
+		.session
+		.loan_details(books.account.clone(), books.today.clone())
+		.unwrap();
+	let details = LoanDetails {
+		rate_e8: Some(5_125_000),
+		method: LoanInterestMethod::Monthly,
+		payment_day: Some(1),
+		last_payment: Some("2026-12-31".to_owned()),
+		paying: LoanPaying::No {
+			since: "2026-11-15".to_owned(),
+			is_building: true,
+			starts_again: None,
+			charged_on_added: LoanChargedOnAdded::NotYet,
+		},
+		..form.details
+	};
+	books.tell(InterestCommand::SaveLoanDetails {
+		account_id: books.account.clone(),
+		details,
+	});
+	let before = books.balance();
+	let (checking, principal, interest) = pays_loans(&books, 1);
+	let pay = |date: &str, total: i64| {
+		let payment = LoanPaymentDraft {
+			id: None,
+			from_account_id: checking.clone(),
+			loan_account_id: books.account.clone(),
+			date: date.to_owned(),
+			total,
+			interest: 0,
+			escrow: 0,
+			fees: 0,
+			principal_category_id: principal.clone(),
+			interest_category_id: Some(interest.clone()),
+			escrow_category_id: None,
+			fees_category_id: None,
+			notes: None,
+			cleared: false,
+			fund_principal: false,
+			sides: Vec::new(),
+		};
+		let change = books
+			.session
+			.perform(Command::RecordLoanPayment { payment });
+		change.unwrap().interest_added
+	};
+	let added = pay("2026-12-31", 5_000).unwrap();
+	assert_eq!((added.entries, added.months), (1, 1));
+	assert_eq!(added.month.as_deref(), Some("2026-12-01"));
+	assert_eq!(books.balance() - before, 5_000 - 102_500);
+
+	books.session.undo().unwrap();
+	assert_eq!(books.balance(), before, "undone with the payment");
+	assert_eq!(pay("2027-01-01", 5_000), None);
+}
+
 /// INT-6.15: interest already on a loan changes only as the person was shown.
 #[test]
 fn a_setup_change_saves_only_what_was_shown() {
@@ -1388,12 +1450,9 @@ fn an_imported_interest_line_shows_what_we_work_out() {
 	assert_eq!(found(&books), (ImportInterestFigure::Estimate, None));
 }
 
-/// INT-4.1a: a payment after a stretch with interest the stretch already added
-/// says how much, and that part can go to principal in the same step.
-#[test]
-fn interest_paid_for_a_stretchs_days_goes_to_principal() {
-	let mut books = student_loan();
-	books.on("2027-03-15");
+/// A checking account, and envelopes for a loan payment's principal and its
+/// interest.
+fn pays_loans(books: &Books, month: u32) -> (String, String, String) {
 	let checking = books.new_account("Payments", NewAccountKind::Checking, 100_000);
 	let envelope = |command: Command| {
 		let made = books.session.perform(command).unwrap().entities;
@@ -1401,14 +1460,10 @@ fn interest_paid_for_a_stretchs_days_goes_to_principal() {
 		let made = made.find(|entity| entity.kind == EntityKind::Category);
 		made.unwrap().id.unwrap()
 	};
-	let month = books.session.budget_month(
-		Month {
-			year: 2027,
-			month: 3,
-		},
-		books.today.clone(),
-	);
-	let mut groups = month.unwrap().groups.into_iter();
+	let shown = books
+		.session
+		.budget_month(Month { year: 2027, month }, books.today.clone());
+	let mut groups = shown.unwrap().groups.into_iter();
 	let interest = envelope(Command::CreateCategory {
 		group_id: groups.find(|group| !group.is_income).unwrap().id,
 		name: "Loan Interest".to_owned(),
@@ -1418,6 +1473,16 @@ fn interest_paid_for_a_stretchs_days_goes_to_principal() {
 		name: "Loan Principal".to_owned(),
 		unhide_group: false,
 	});
+	(checking, principal, interest)
+}
+
+/// INT-4.1a: a payment after a stretch with interest the stretch already added
+/// says how much, and that part can go to principal in the same step.
+#[test]
+fn interest_paid_for_a_stretchs_days_goes_to_principal() {
+	let mut books = student_loan();
+	books.on("2027-03-15");
+	let (checking, principal, interest) = pays_loans(&books, 3);
 	let stretch = |until: &str| LoanStretch {
 		from: "2027-01-01".to_owned(),
 		until: Some(until.to_owned()),

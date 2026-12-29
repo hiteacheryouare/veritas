@@ -4086,6 +4086,62 @@ fn a_longer_stretch_goes_on_after_its_cleared_last_row() {
 	);
 }
 
+/// INT-4.1a, examples X, Y and Z: a stretch around a last payment that wasn't
+/// in the register moves the start when that payment is recorded with no
+/// interest in it.
+#[test]
+fn the_payment_a_loan_was_set_up_with_moves_its_start_when_it_is_recorded() {
+	let set_up = |since: &str| {
+		let mut book = added_on("2027-01-01", AccountLabel::Mortgage, 24_000_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(5_125_000);
+			details.payment_day = Some(1);
+			details.last_payment = Some(day("2026-12-31"));
+			details.paying = not_since(since);
+		});
+		book
+	};
+	let settings = |book: &Book| book.data().account_interest[&loan()].clone();
+	let start = |book: &Book| {
+		let settings = settings(book);
+		(
+			settings.accrue_from,
+			settings.last_paid,
+			settings.set_up_paid,
+		)
+	};
+	let there_and_back = |book: &mut Book| {
+		save_with_due(book, daily);
+		save_with_due(book, by_month);
+	};
+	let paid = Some(day("2026-12-31"));
+	let before = (day("2026-12-02"), paid, None);
+
+	for (since, months) in [
+		("2026-12-31", rows(&[])),
+		("2026-11-15", rows(&[("2026-12-01", -102_500)])),
+	] {
+		let mut book = set_up(since);
+		assert_eq!(start(&book), before);
+		assert_eq!(added(&book), []);
+		pay(&mut book, "2026-12-31", 5_000, 0);
+		assert_eq!(start(&book), (day(since), None, paid), "at once");
+		assert_eq!(added(&book), months);
+		let was = settings(&book);
+		there_and_back(&mut book);
+		assert_eq!((settings(&book), added(&book)), (was, months));
+		run(&mut book, "2027-01-02");
+		let january = added(&book).pop().unwrap();
+		assert_eq!(january.0, "2027-01-01");
+	}
+
+	let mut book = set_up("2026-11-15");
+	pay(&mut book, "2026-12-31", 5_000, 1_000);
+	assert_eq!((start(&book), added(&book)), (before, vec![]));
+	there_and_back(&mut book);
+	assert_eq!(start(&book), before);
+}
+
 /// INT-6.15, examples B and D.
 #[test]
 fn a_mistaken_stretch_gives_a_later_row_its_days_back() {

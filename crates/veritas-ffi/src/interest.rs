@@ -3,7 +3,7 @@
 //! do about it. Dates are `YYYY-MM-DD`, and an amount of interest is a
 //! magnitude unless it says otherwise.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, Money, Row, TransactionId,
@@ -1394,6 +1394,41 @@ impl Before {
 		let ends: Vec<CivilDate> = new.map(|period| period.end).collect();
 		(!ends.is_empty()).then(|| interest_added(&ends))
 	}
+}
+
+/// Where each loan's interest counts from, and the periods in its register.
+pub(crate) struct LoanStarts(BTreeMap<AccountId, (CivilDate, BTreeSet<CivilDate>)>);
+
+impl LoanStarts {
+	pub(crate) fn of(data: &BudgetData) -> LoanStarts {
+		let loans = data.account_interest.values().filter(|loan| loan.active);
+		let starts = loans.map(|loan| {
+			let added = added_periods(data, &loan.account).collect();
+			(loan.account.clone(), (loan.accrue_from, added))
+		});
+		LoanStarts(starts.collect())
+	}
+
+	/// The months a payment added by moving a loan's start earlier (INT-4.1a).
+	pub(crate) fn added(&self, data: &BudgetData) -> Vec<CivilDate> {
+		let moved = self.0.iter().filter(|(account, (start, _))| {
+			let now = data.account_interest.get(*account);
+			now.is_some_and(|now| now.accrue_from < *start)
+		});
+		let new = moved.flat_map(|(account, (_, before))| {
+			added_periods(data, account).filter(|end| !before.contains(end))
+		});
+		new.collect()
+	}
+}
+
+fn added_periods<'a>(
+	data: &'a BudgetData,
+	account: &'a AccountId,
+) -> impl Iterator<Item = CivilDate> + 'a {
+	let periods = data.periods_of(account);
+	let added = periods.filter(|period| period.transaction.is_some());
+	added.map(|period| period.end)
 }
 
 impl InterestCommand {
