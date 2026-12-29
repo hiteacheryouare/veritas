@@ -1412,6 +1412,20 @@ fn account_of(id: &str) -> AccountId {
 pub(crate) struct Before {
 	account: AccountId,
 	rows: BTreeSet<TransactionId>,
+	entries: BTreeMap<TransactionId, Booked>,
+}
+
+/// An entry of interest: its period's last day, then its date and amount.
+type Booked = (CivilDate, CivilDate, Money);
+
+fn entries_on<'a>(
+	data: &'a BudgetData,
+	account: &'a AccountId,
+) -> impl Iterator<Item = (TransactionId, Booked)> + 'a {
+	data.periods_of(account).filter_map(|period| {
+		let row = data.transactions.get(period.transaction.as_ref()?)?;
+		Some((row.id.clone(), (period.end, row.date, row.amount)))
+	})
 }
 
 impl Before {
@@ -1421,6 +1435,17 @@ impl Before {
 			row.is_some_and(|row| !self.rows.contains(row))
 		});
 		let ends: Vec<CivilDate> = new.map(|period| period.end).collect();
+		(!ends.is_empty()).then(|| interest_added(&ends))
+	}
+
+	/// The entries it moved, refigured or took out.
+	pub(crate) fn changed(&self, data: &BudgetData) -> Option<InterestAdded> {
+		let now: BTreeMap<_, _> = entries_on(data, &self.account).collect();
+		let changed = self.entries.iter().filter_map(|(row, was)| {
+			let is = now.get(row).unwrap_or(was);
+			(now.get(row) != Some(was)).then_some(is.0)
+		});
+		let ends: Vec<CivilDate> = changed.collect();
 		(!ends.is_empty()).then(|| interest_added(&ends))
 	}
 }
@@ -1467,6 +1492,7 @@ impl InterestCommand {
 		let rows = rows.filter(|row| row.account == account);
 		Some(Before {
 			rows: rows.map(|row| row.id.clone()).collect(),
+			entries: entries_on(data, &account).collect(),
 			account,
 		})
 	}

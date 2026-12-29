@@ -488,6 +488,9 @@ impl<B: Backend> Core<B> {
 					(!ends.is_empty()).then(|| crate::interest::interest_added(&ends))
 				}
 			};
+			if let (Some(before), None) = (&before, &change.interest_added) {
+				change.interest_changed = before.changed(data);
+			}
 			Ok(change)
 		})
 	}

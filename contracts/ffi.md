@@ -14,6 +14,7 @@
   - `LoanDetailsPreview.changes` is the same list for `saveLoanDetails`, and `payments: [InterestPayment]` the payments with no interest part it leaves outside every stretch. They replace `removes`.
   - `LoanDetails.unpaid` is all the interest unpaid just after the last payment, with what is in the balance already. `LoanDetailsForm` and `LoanDetailsPreview` carry `inBalance: LoanUnpaidInBalance { interest, more?, neverPaid? }`: what of it is in the balance, how much more that is than `unpaid` when it is, and the day `unpaid` is about on a loan never paid.
   - `Change.interestAdded` is also set by a command that records, edits or moves a payment, when that moves the loan's start and makes months due (INT-4.1a). `maintain` counts those months too.
+  - New `Change.interestChanged: InterestAdded?` (default `nil`) counts the entries a setup change moved, refigured or took out, for the toast. It is `nil` when `interestAdded` isn't.
   - `loanStretchPreview` is now `loanStretchOverlap(accountId:old:stretch:today:) -> LoanStretchOverlap?`. `InterestRemoved` and `LoanStretchPreview` are gone.
 <!-- v89 end -->
 <!-- v88 begin (interest, ws/interest-follow-up). Built on v87. -->

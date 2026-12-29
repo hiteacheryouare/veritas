@@ -887,8 +887,18 @@ fn a_setup_change_saves_only_what_was_shown() {
 			assert!(refused.contains("we saved nothing"), "{refused}");
 			assert_eq!(books.balance(), before, "{command:?}");
 		}
-		let net = shown.as_ref().unwrap().net;
-		save(&command, shown).unwrap();
+		let list = shown.clone().unwrap();
+		let net = list.net;
+		let said = save(&command, shown).unwrap();
+		let entries = |said: Option<veritas_ffi::InterestAdded>| said.map(|said| said.entries);
+		let new = (!list.added.is_empty()).then_some(list.added.len() as u32);
+		let moved = (list.changed.len() + list.removed.len()) as u32;
+		assert_eq!(entries(said.interest_added), new, "{command:?}");
+		assert_eq!(
+			entries(said.interest_changed),
+			new.is_none().then_some(moved),
+			"{command:?}"
+		);
 		assert_eq!(before - books.balance(), net, "{command:?}");
 		books.session.undo().unwrap();
 		assert_eq!(books.balance(), before);
