@@ -48,6 +48,7 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		spans: Vec::new(),
 		periods: Vec::new(),
 		fixed: BTreeSet::new(),
+		again: None,
 		rows: vec![LoanRow {
 			id: None,
 			date: day("2020-01-01"),

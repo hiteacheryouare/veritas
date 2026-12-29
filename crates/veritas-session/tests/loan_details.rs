@@ -4994,6 +4994,71 @@ fn a_last_payment_put_back_starts_the_loan_from_it() {
 	}
 }
 
+fn offers(book: &Book) -> Vec<(String, i64)> {
+	let linked = LinkedRows::new(book.data());
+	let interest = veritas_rules::InterestBook::new(&linked, book.today).unwrap();
+	let revised = interest.revised(&loan()).unwrap().into_iter();
+	revised
+		.map(|found| (found.period.end.to_string(), found.now.minor()))
+		.collect()
+}
+
+fn uses(book: &mut Book, end: &str) {
+	book.act(|data, today, _| interest::use_new(data, &loan(), day(end), today))
+		.unwrap();
+}
+
+fn keeps(book: &mut Book, end: &str) {
+	book.act(|data, today, _| interest::keep(data, &loan(), day(end), today))
+		.unwrap();
+}
+
+/// INT-11.1: a row holds what its record says it took while Keep and Use are
+/// offered on it, so the figure is on the loan once.
+#[test]
+fn a_row_holds_what_it_took_until_it_is_answered() {
+	let paid_later = |today: &str| {
+		let mut book = unpaid_from("2026-12-31", false, &[]);
+		says_unpaid(&mut book, 1_241);
+		pay(&mut book, "2026-12-31", 5_000, 0);
+		assert_eq!(form(&book).details.unpaid, None);
+		run(&mut book, today);
+		assert_eq!(offers(&book), rows(&[("2026-12-31", -223)]));
+		book
+	};
+	let on =
+		|december: i64, january: i64| rows(&[("2026-12-31", -december), ("2027-01-31", -january)]);
+	let february = |book: &mut Book| {
+		run(book, "2027-03-01");
+		added(book).pop().unwrap().1
+	};
+
+	let mut used = paid_later("2027-02-01");
+	assert_eq!(added(&used), on(1_465, 6_910));
+	uses(&mut used, "2026-12-31");
+	assert_eq!(form(&used).details.unpaid, Some(cents(1_241)));
+	assert_eq!(offers(&used), rows(&[("2027-01-31", -8_144)]));
+	let mut kept = Book::with("2027-02-01", |data| *data = used.data().clone());
+	uses(&mut used, "2027-01-31");
+	assert_eq!((added(&used), offers(&used)), (on(223, 8_144), vec![]));
+	let plain = february(&mut used);
+
+	keeps(&mut kept, "2027-01-31");
+	assert_eq!((added(&kept), offers(&kept)), (on(223, 6_910), vec![]));
+	assert_eq!(february(&mut kept), plain);
+
+	let mut early = paid_later("2027-01-05");
+	uses(&mut early, "2026-12-31");
+	run(&mut early, "2027-02-01");
+	assert_eq!((added(&early), offers(&early)), (on(223, 8_144), vec![]));
+
+	let mut stays = paid_later("2027-01-05");
+	keeps(&mut stays, "2026-12-31");
+	assert_eq!(owed(&stays), 1_196_465);
+	run(&mut stays, "2027-02-01");
+	assert_eq!((added(&stays), offers(&stays)), (on(1_465, 6_910), vec![]));
+}
+
 /// INT-11.1: a figure about a payment on a row's own date, a due date or a
 /// stretch's last day goes to what comes after it.
 #[test]
