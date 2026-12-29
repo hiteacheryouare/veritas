@@ -1653,6 +1653,7 @@ proptest! {
 		(last, amount) in (0..120i64, 1_000..40_000i64),
 		typed in 0..40_000i64,
 		over in proptest::option::of(0..120i64),
+		recorded: bool,
 	) {
 		const OWED: i64 = 1_200_000;
 		let start = day("2026-06-02");
@@ -1688,7 +1689,9 @@ proptest! {
 		}
 		let mut paid: Vec<_> = paid.into_iter().filter(|(after, _)| *after < last).collect();
 		paid.sort_unstable();
-		paid.push((last, amount));
+		if recorded {
+			paid.push((last, amount));
+		}
 		for (after, amount) in &paid {
 			let draft = draft("added", days_after(start, *after), *amount, 0);
 			book.act(|data, today, clock| {
@@ -1697,10 +1700,16 @@ proptest! {
 			})
 			.unwrap();
 		}
-		details(&mut book, "added", |details| details.unpaid = Some(cents(typed))).unwrap();
+		let last = days_after(start, last);
+		details(&mut book, "added", |details| {
+			if !recorded {
+				details.last_payment = Some(last);
+			}
+			details.unpaid = Some(cents(typed));
+		})
+		.unwrap();
 		wait(&mut book, 0);
 
-		let last = days_after(start, last);
 		let mut events: Vec<(CivilDate, bool, i64)> = paid
 			.iter()
 			.map(|(after, amount)| (days_after(start, *after), true, *amount))

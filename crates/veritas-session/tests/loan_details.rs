@@ -4263,6 +4263,46 @@ fn a_new_last_payment_owes_nothing_in_the_balance_again() {
 	assert_eq!(form(&book).details.unpaid, Some(cents(6_707)));
 }
 
+/// INT-11.1: a row across a last payment has its days before it in the figure
+/// whether or not that payment is in the register, and takes none of the rest.
+#[test]
+fn a_row_across_a_last_payment_counts_when_the_payment_isnt_recorded() {
+	const ADDED: i64 = 6_707 + 3_353;
+	for recorded in [false, true] {
+		let after = |typed: Option<i64>| {
+			let mut book = unpaid_since_november("2027-01-05");
+			if recorded {
+				pay(&mut book, "2026-12-16", 1, 0);
+			}
+			save_with_due(&mut book, |details| {
+				details.last_payment = Some(day("2026-12-16"));
+			});
+			let paid = i64::from(recorded);
+			assert_eq!(in_balance(&book), ADDED - paid, "recorded: {recorded}");
+			assert_eq!(form(&book).details.unpaid, Some(cents(ADDED - paid)));
+			if let Some(typed) = typed {
+				says_unpaid(&mut book, typed - paid);
+				assert_eq!(in_balance(&book), ADDED - paid, "{typed}");
+			}
+			run(&mut book, "2027-02-01");
+			added(&book)
+		};
+		for (typed, january) in [
+			(None, 6_930),
+			(Some(ADDED), 6_930),
+			(Some(ADDED - 60), 6_930),
+			(Some(ADDED + 1_940), 8_870),
+		] {
+			let on = [
+				("2026-11-30", -6_707),
+				("2026-12-31", -6_930),
+				("2027-01-31", -january),
+			];
+			assert_eq!(after(typed), rows(&on), "{typed:?} recorded: {recorded}");
+		}
+	}
+}
+
 /// INT-4.1a and INT-4.1g, examples K, L and M: a row from before the day
 /// interest counts from is cut to the days still added.
 #[test]

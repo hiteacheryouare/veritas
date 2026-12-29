@@ -692,7 +692,14 @@ impl<'a> Walk<'a> {
 			Covered::Days { from, .. } => from.min(*start),
 			Covered::Months { .. } => return *end <= day,
 		};
-		*end <= day || from < day
+		let mut records = self.loan.periods.iter();
+		let says = records
+			.find(|period| period.end == *end)
+			.filter(|period| {
+				self.loan.fixed.contains(end) || period.is_settled(self.loan.accrue_from)
+			})
+			.and_then(|period| period.holds);
+		*end <= day || says.map_or(from, |days| days.from.min(from)) < day
 	}
 
 	fn begins_before_start(&self, period: &Stretch) -> bool {
