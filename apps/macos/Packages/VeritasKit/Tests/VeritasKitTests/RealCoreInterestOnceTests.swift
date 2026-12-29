@@ -8,14 +8,14 @@ import VeritasCore
 struct RealCoreInterestOnceTests {
 	private typealias Interest = RealCoreInterestTests
 
-	private static func track(_ workspace: WorkspaceModel) async throws {
+	static func track(_ workspace: WorkspaceModel) async throws {
 		let details = try await Interest.loanDetails(workspace)
 		#expect(details.showsRate, "the first rate is asked here")
 		details.rateText = "6.5"
 		try #require(await details.save(), "\(details.problem ?? "")")
 	}
 
-	private static func stopPaying(_ workspace: WorkspaceModel) async throws {
+	static func stopPaying(_ workspace: WorkspaceModel) async throws {
 		let stopping = try await Interest.loanDetails(workspace, .notPaying)
 		try #require(await stopping.save(), "\(stopping.problem ?? "")")
 	}
@@ -111,6 +111,113 @@ struct RealCoreInterestOnceTests {
 				#expect(try await Interest.balance(workspace, Interest.loan) == owed + 10_000, "the whole payment came off the loan")
 				let paid = try #require(try await RealCoreAccountsTests.allRows(workspace, .account(accountId: AllFeatures.checking)).first { $0.amount == -10_000 && $0.date == "2027-03-01" })
 				#expect(paid.lines.isEmpty ? paid.categoryId == principal : paid.lines.allSatisfy { $0.categoryId == principal }, "no interest line")
+			}
+		}
+	}
+
+	/// A loan whose interest was added until 1 March, with a payment on 29 March already recorded.
+	static func paidAgain(_ workspace: WorkspaceModel) async throws -> (principal: String, interest: String) {
+		try await Interest.on(Interest.start) {
+			try await track(workspace)
+			try await stopPaying(workspace)
+		}
+		return try await Interest.on("2027-03-01") {
+			_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
+			let details = try await Interest.loanDetails(workspace, .payingAgain(date: "2027-03-01"))
+			try #require(await details.save(), "\(details.problem ?? "")")
+			return (
+				try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) }),
+				AllFeatures.household
+			)
+		}
+	}
+
+	static func pay(_ workspace: WorkspaceModel, _ amount: String, interest: String, on date: String, _ envelopes: (principal: String, interest: String)) async throws -> MoveMoneyModel {
+		let pay = MoveMoneyModel(workspace: workspace, fromID: AllFeatures.checking)
+		await pay.load()
+		pay.toID = Interest.loan
+		pay.date = try #require(CivilDate.date(date))
+		pay.typeAmount(amount)
+		await pay.refreshPreview()
+		pay.principalCategoryID = envelopes.principal
+		pay.interestCategoryID = envelopes.interest
+		pay.interest.type(interest)
+		await pay.refreshPreview()
+		return pay
+	}
+
+	/// What a payment before others offers is what is new, not what the field would have started with (INT-4.1e).
+	@Test func aPaymentBeforeLaterOnesOffersOnlyTheInterestThatIsNew() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let envelopes = try await Self.paidAgain(workspace)
+			try await Interest.on("2027-04-10") {
+				let later = try await Self.pay(workspace, "100.00", interest: "20.00", on: "2027-03-29", envelopes)
+				#expect(later.countedTwice == nil, "all of it is new")
+				try #require(await later.save(), "\(later.problem ?? "")")
+				let owed = try await Interest.balance(workspace, Interest.loan)
+
+				let pay = try await Self.pay(workspace, "100.00", interest: "90.00", on: "2027-03-15", envelopes)
+				let twice = try #require(pay.countedTwice)
+				#expect(pay.loan?.due?.interest == nil, "the field started empty, as one before a later payment does")
+				#expect(twice.laterPayments == [LaterInterest(date: "2027-03-29", interest: 2_000)])
+				#expect(twice.newInterest > 0 && twice.amount == 9_000 - twice.newInterest)
+				#expect(pay.interestToUse == twice.newInterest)
+				#expect(pay.words.countedTwice(twice, of: 9_000).hasSuffix("would be counted twice. The payment on Mar 29 already has 20.00 of interest."))
+
+				try #require(await pay.saveUsingOurInterest(), "\(pay.problem ?? "")")
+				#expect(try await Interest.balance(workspace, Interest.loan) == owed + 10_000 - twice.newInterest, "the rest of it came off the loan")
+			}
+		}
+	}
+
+	@Test func everyLaterPaymentIsNamedByDateAndAmount() {
+		let words = InterestWords(format: MoneyFormat(), style: .commaDot, today: "2027-05-10")
+		func warning(_ later: [LaterInterest]) -> String {
+			words.countedTwice(LoanInterestTwice(amount: 6_872, through: "2027-02-28", newInterest: 3_128, laterPayments: later), of: 10_000)
+		}
+		let own = "We already added this loan's interest through Feb 28, so 68.72 of this 100.00 would be counted twice."
+		let march = LaterInterest(date: "2027-03-29", interest: 5_000), april = LaterInterest(date: "2027-04-12", interest: 4_820)
+		#expect(warning([]) == own)
+		#expect(warning([march]) == own + " The payment on Mar 29 already has 50.00 of interest.")
+		#expect(warning([march, april]) == own + " Later payments already have interest: 50.00 on Mar 29 and 48.20 on Apr 12.")
+		#expect(warning([march, april, LaterInterest(date: "2027-04-26", interest: 4_790)]) == own + " Later payments already have interest: 50.00 on Mar 29, 48.20 on Apr 12 and 47.90 on Apr 26.")
+	}
+
+	/// A new payment day starts interest over from its own day, so what was added before that goes, and is named first (INT-11.1).
+	@Test func aNewWayToBuildNamesWhatItTakesOutAndWontTakeAClearedRow() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			try await Interest.on(Interest.start) {
+				try await Self.track(workspace)
+				try await Self.stopPaying(workspace)
+			}
+			try await Interest.on("2027-03-01") {
+				_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
+				@MainActor func changed() async throws -> LoanDetailsModel {
+					let details = try await Interest.loanDetails(workspace)
+					#expect(details.preview?.removes == nil && details.refusal == nil, "opening it changes nothing")
+					details.method = .monthly
+					details.paymentDay = 15
+					await details.refreshPreview()
+					return details
+				}
+				let details = try await changed()
+				let removed = try #require(details.preview?.removes)
+				#expect(details.note?.contains(try #require(details.words.removes(removed, also: false))) == true, "\(details.note ?? "")")
+
+				let first = try #require(removed.dates.first)
+				let row = try #require(try await RealCoreAccountsTests.allRows(workspace, .account(accountId: Interest.loan)).first { $0.date == first && $0.isInterest })
+				try #require(await workspace.perform(.setCleared(transactionIds: [row.id], cleared: true)))
+				let refused = try await changed()
+				let reason = "The interest added on \(refused.words.day(first)) is cleared, so this change can't leave it out."
+				#expect(refused.preview == nil && refused.refusal == reason, "it's said before they try to save")
+				#expect(!(await refused.save()))
+				#expect(refused.problem == reason)
+				refused.method = .daily
+				refused.paymentDay = refused.form?.details.paymentDay
+				await refused.refreshPreview()
+				#expect(refused.refusal == nil && refused.problem == nil, "the reason leaves with the change")
 			}
 		}
 	}

@@ -46,11 +46,24 @@ struct BillPaySheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("\(id).cancel")
-			Button(BillWords.markPaid(isIncome: card.receives), action: markPaid)
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(!(pay.canSave || pay.isRefused) || isPaying)
-				.accessibilityIdentifier("\(id).confirm")
+			if let twice = pay.countedTwice.first {
+				let isOne = pay.countedTwice.count == 1
+				Button(isOne ? pay.interestWords.keep(twice.interest) : InterestWords.keepAsTyped) { markPaid() }
+					.buttonStyle(.secondary)
+					.disabled(!pay.canSave || isPaying)
+					.accessibilityIdentifier("\(id).keepTyped")
+				Button(isOne ? pay.interestWords.use(twice.twice.newInterest) : InterestWords.useNewInterest) { markPaid(usingNewInterest: true) }
+					.buttonStyle(.primary)
+					.keyboardShortcut(.defaultAction)
+					.disabled(!pay.canUseNewInterest || isPaying)
+					.accessibilityIdentifier("\(id).useNew")
+			} else {
+				Button(BillWords.markPaid(isIncome: card.receives)) { markPaid() }
+					.buttonStyle(.primary)
+					.keyboardShortcut(.defaultAction)
+					.disabled(!(pay.canSave || pay.isRefused) || isPaying)
+					.accessibilityIdentifier("\(id).confirm")
+			}
 		}
 		.task(id: pay.key) { await pay.follow() }
 		.tracksUnsavedEdits([pay.date, pay.amount.text, pay.hasOwnLines, pay.budgetsPrincipal])
@@ -108,6 +121,10 @@ struct BillPaySheet: View {
 					if line.id != section.lines.first?.id { divider }
 					row(line, in: section)
 				}
+			}
+			ForEach(pay.warnings(for: section), id: \.self) { warning in
+				WarningLine(warning)
+					.accessibilityIdentifier("\(id).warning.\(section.id)")
 			}
 		}
 		.containerIdentifier("\(id).section.\(section.id)")
@@ -202,11 +219,11 @@ struct BillPaySheet: View {
 
 	private var divider: some View { Divider().padding(.leading, Spacing.s4) }
 
-	private func markPaid() {
+	private func markPaid(usingNewInterest: Bool = false) {
 		guard !isPaying, !NSEvent.isRepeatClick() else { return }
 		isPaying = true
 		Task {
-			if await model.payOfferingUndo(pay, toasts: toasts) { dismiss() } else { isPaying = false }
+			if await model.payOfferingUndo(pay, usingNewInterest: usingNewInterest, toasts: toasts) { dismiss() } else { isPaying = false }
 		}
 	}
 }

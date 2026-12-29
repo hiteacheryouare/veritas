@@ -129,8 +129,8 @@ public final class MoveMoneyModel: Identifiable {
 	}
 	/// The interest typed on a payment we already add the loan's interest for.
 	public var countsAddedInterest: Bool { isLoanPayment && dividesPayment && previewedInterest > 0 && loan?.due?.blank == .added }
-	/// What of it wasn't added yet, for "Use 32.33". The core leaves the field blank when none of it is new.
-	public var interestToUse: Int64? { countedTwice == nil ? nil : loan?.due?.interest ?? 0 }
+	/// What of it is new, for "Use 32.33".
+	public var interestToUse: Int64? { countedTwice?.newInterest }
 
 	/// Records only the interest that wasn't added yet.
 	public func saveUsingOurInterest() async -> Bool {

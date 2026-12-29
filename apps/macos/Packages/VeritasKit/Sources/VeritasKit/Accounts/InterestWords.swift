@@ -457,8 +457,21 @@ public struct InterestWords: Equatable, Sendable {
 	public static let comesFromPayments = "This loan's interest comes from its payments, so this would count it twice."
 	public static func counted(_ elsewhere: InterestCountedElsewhere) -> String { elsewhere == .added ? alreadyAdding : comesFromPayments }
 	public func countedTwice(_ twice: LoanInterestTwice, of interest: Int64) -> String {
-		"We already added this loan's interest through \(day(twice.through)), so \(amount(twice.amount)) of this \(amount(interest)) would be counted twice."
+		let warning = "We already added this loan's interest through \(day(twice.through)), so \(amount(twice.amount)) of this \(amount(interest)) would be counted twice."
+		return [warning, laterInterest(twice.laterPayments)].compactMap(\.self).joined(separator: " ")
 	}
+
+	/// The later payments that already have some of it, each by date and amount.
+	private func laterInterest(_ payments: [LaterInterest]) -> String? {
+		guard let last = payments.last else { return nil }
+		guard payments.count > 1 else { return "The payment on \(day(last.date)) already has \(amount(last.interest)) of interest." }
+		let named = payments.map { "\(amount($0.interest)) on \(day($0.date))" }
+		return "Later payments already have interest: \(named.dropLast().joined(separator: ", ")) and \(named.last ?? "")."
+	}
+
+	/// The footer when a payment is warned about on more than one loan.
+	public static let keepAsTyped = "Keep as Typed"
+	public static let useNewInterest = "Use New Interest"
 
 	public func laterPayment(_ date: String) -> String { "The payment on \(day(date)) may already include this interest." }
 
@@ -580,6 +593,10 @@ public struct InterestWords: Equatable, Sendable {
 		guard accounts.count > 1 else { return "\(Self.offBudgetInterest): \(amount(last.total))." }
 		let named = accounts.map { "\($0.accountName) \(amount($0.total))" }
 		return "\(Self.offBudgetInterest): \(named.dropLast().joined(separator: ", ")) and \(named.last ?? "")."
+	}
+
+	public func estimatedOffBudget(_ amount: Int64) -> String? {
+		amount == 0 ? nil : "\(self.amount(amount)) of the interest off budget is estimated."
 	}
 
 	// MARK: States

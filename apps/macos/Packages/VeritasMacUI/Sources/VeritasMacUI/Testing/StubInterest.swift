@@ -44,13 +44,19 @@ final class StubInterest: @unchecked Sendable {
 		var payment = payment
 		if alreadyAdded > 0 {
 			payment.estimate = nil
-			payment.due = LoanPaymentDue(interest: nil, blank: nil, countedTwice: interest > 0 ? LoanInterestTwice(amount: min(interest, alreadyAdded), through: "2026-10-31") : nil)
+			payment.due = LoanPaymentDue(interest: nil, blank: nil, countedTwice: twice(interest))
 			return payment
 		}
 		guard scene == .whole else { return payment }
 		payment.estimate = nil
 		payment.due = LoanPaymentDue(interest: Self.wholeInterest, blank: nil, countedTwice: nil)
 		return payment
+	}
+
+	/// None of what is typed is new until all that was added is covered.
+	func twice(_ interest: Int64) -> LoanInterestTwice? {
+		guard alreadyAdded > 0, interest > 0 else { return nil }
+		return LoanInterestTwice(amount: min(interest, alreadyAdded), through: "2026-10-31", newInterest: 0, laterPayments: [])
 	}
 
 	private static let wholeInterest: Int64 = 8_020
@@ -77,7 +83,7 @@ final class StubInterest: @unchecked Sendable {
 		let count = UInt32(savings.waiting.count)
 		return InterestOverview(
 			accounts: accounts, waiting: count,
-			canAdd: InterestAdded(entries: savings.canAdd, months: savings.canAdd, month: count == 1 ? savings.waiting.first?.end : nil)
+			canAdd: savings.canAdd, savings: savings.savings.map { [SavingsPosting(accountId: "savings", posting: $0.interest.posting)] } ?? []
 		)
 	}
 
@@ -174,7 +180,7 @@ final class StubInterest: @unchecked Sendable {
 		if scene == .mayBeThere { entries[0].candidate = InterestCandidate(transactionId: "savings-deposit", payee: "Harbor Credit Union", amount: 3_110, date: "2026-11-01") }
 		if scene == .reconciledPast { entries[0].reconciledPast = "2026-11-04" }
 		found.waiting = entries.filter { !answered.contains($0.end) }
-		found.canAdd = [.mayBeThere, .reconciledPast, .manyReconciled].contains(scene) ? 0 : UInt32(found.waiting.count)
+		found.canAdd = [.mayBeThere, .reconciledPast, .manyReconciled].contains(scene) ? Self.none : InterestAdded(entries: UInt32(found.waiting.count), months: UInt32(found.waiting.count), month: found.waiting.count == 1 ? found.waiting.first?.end : nil)
 		if scene == .many, found.waiting.count > 4 {
 			let rest = found.waiting.dropFirst(3)
 			found.hidden = InterestHidden(ends: rest.map(\.end), count: UInt32(rest.count), total: rest.map(\.amount).reduce(0, +), rates: [InterestRateUsed(rateE8: 4_150_000, basis: .apy)])
@@ -214,8 +220,10 @@ final class StubInterest: @unchecked Sendable {
 		return found
 	}
 
+	private static let none = InterestAdded(entries: 0, months: 0, month: nil)
+
 	private static func interest(home: InterestHome) -> AccountInterest {
-		AccountInterest(home: home, isOn: false, rate: nil, nextRate: nil, finding: nil, waiting: [], canAdd: 0, revised: [], comparison: nil, savings: nil, loan: nil)
+		AccountInterest(home: home, isOn: false, rate: nil, nextRate: nil, finding: nil, waiting: [], canAdd: none, revised: [], comparison: nil, savings: nil, loan: nil)
 	}
 
 	private static func rate(_ rateE8: Int64, _ basis: InterestBasis, from: String?, until: String? = nil) -> InterestRate {

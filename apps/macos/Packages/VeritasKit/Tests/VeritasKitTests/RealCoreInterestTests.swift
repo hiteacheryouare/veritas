@@ -71,6 +71,9 @@ struct RealCoreInterestTests {
 				#expect(!page.offersRateInPlace && page.hasSavingsSettings)
 				#expect(page.interest?.rate.map { page.words.rate($0.rateE8, $0.basis) } == "4.40% APY")
 				#expect(page.waiting.isEmpty, "November isn't over")
+				let accounts = AccountsModel(workspace: workspace)
+				await accounts.load()
+				#expect(accounts.savingsInterest == [savings: .askMe], "only the account with a rate, and a loan is never one")
 			}
 			try await Self.on(Self.interestDay) {
 				let page = await Self.page(workspace, savings)
@@ -87,6 +90,7 @@ struct RealCoreInterestTests {
 				#expect(!page.needsAnswer)
 				let rows = try await RealCoreAccountsTests.allRows(workspace, .account(accountId: savings))
 				#expect(rows.first { $0.amount == entry.amount }?.isUnconfirmedEstimate == true)
+				#expect(rows.filter(\.isInterest).map(\.amount) == [entry.amount], "only the interest is ours")
 				await workspace.undo()
 				await page.load()
 				#expect(page.waiting == [entry], "one Undo brings the row back")
@@ -113,6 +117,7 @@ struct RealCoreInterestTests {
 				let rows = try await RealCoreAccountsTests.allRows(workspace, .account(accountId: savings))
 				let row = try #require(rows.first { $0.amount == 1_234 && $0.date == "2026-12-01" })
 				#expect(!row.isUnconfirmedEstimate, "a figure the person entered is theirs")
+				#expect(row.isInterest, "and it's still that month's interest")
 			}
 		}
 	}

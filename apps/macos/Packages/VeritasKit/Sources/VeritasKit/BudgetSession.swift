@@ -728,7 +728,7 @@ public extension BudgetSession {
 
 	/// Test sessions keep no interest.
 	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest {
-		AccountInterest(home: .none, isOn: false, rate: nil, nextRate: nil, finding: nil, waiting: [], canAdd: 0, revised: [], comparison: nil, savings: nil, loan: nil)
+		AccountInterest(home: .none, isOn: false, rate: nil, nextRate: nil, finding: nil, waiting: [], canAdd: InterestAdded(entries: 0, months: 0, month: nil), revised: [], comparison: nil, savings: nil, loan: nil)
 	}
 
 	func interestOverview(today: String) async throws -> InterestOverview {

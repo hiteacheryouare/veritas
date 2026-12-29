@@ -294,6 +294,67 @@ struct RealCoreBillToolsTests {
 		}
 	}
 
+	/// Mark Paid asks what Move money asks, in its own footer (INT-4.1e).
+	@Test func markPaidOffersOnlyTheInterestThatIsNew() async throws {
+		typealias Interest = RealCoreInterestTests
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			_ = try await RealCoreInterestOnceTests.paidAgain(workspace)
+			for (day, hasNew) in [("2027-03-01", false), ("2027-03-15", true)] {
+				try await Interest.on(day) {
+					let model = await bills(budget)
+					let payee = try #require(model.names.payees.first { $0.transferAccountId == Interest.loan })
+					let bill = try await loanBill(model, budget, "Car \(day)", payee: payee.id)
+					let owed = try await Interest.balance(workspace, Interest.loan)
+					let pay = await paying(try #require(model.card(bill.id)), model)
+					let interest = try #require(pay.lines.first { $0.value.part == .interest })
+					#expect(pay.countedTwice.isEmpty && pay.sections.allSatisfy { pay.warnings(for: $0).isEmpty })
+					interest.field?.type("100")
+					#expect(!(await pay.save()), "typed and saved at once, it's asked about first")
+					let twice = try #require(pay.countedTwice.first)
+					#expect(pay.countedTwice.count == 1 && twice.loanAccountId == Interest.loan && twice.interest == 10_000)
+					#expect((twice.twice.newInterest > 0) == hasNew)
+					#expect(try pay.warnings(for: #require(pay.sections.first)) == [pay.interestWords.countedTwice(twice.twice, of: 10_000)])
+					#expect(!pay.canSave, "keeping it needs an envelope for the interest")
+					if hasNew {
+						#expect(!pay.canUseNewInterest, "and so does the part that is new")
+						pay.choose(envelope: F.household, for: interest)
+						await pay.refresh()
+						#expect(pay.canSave)
+					}
+					#expect(pay.canUseNewInterest, "\(pay.linesProblem ?? "")")
+					try #require(await pay.saveUsingNewInterest(), "\(pay.linesProblem ?? model.problem(for: bill.id) ?? "")")
+					#expect(try await Interest.balance(workspace, Interest.loan) == owed + 30_000 - twice.twice.newInterest)
+				}
+			}
+		}
+	}
+
+	/// Keep pays what they typed, once they've seen what it counts twice.
+	@Test func markPaidKeepsWhatWasTypedOnceItsBeenSeen() async throws {
+		typealias Interest = RealCoreInterestTests
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			_ = try await RealCoreInterestOnceTests.paidAgain(workspace)
+			try await Interest.on("2027-03-15") {
+				let model = await bills(budget)
+				let payee = try #require(model.names.payees.first { $0.transferAccountId == Interest.loan })
+				let bill = try await loanBill(model, budget, "Car", payee: payee.id)
+				let owed = try await Interest.balance(workspace, Interest.loan)
+				let pay = await paying(try #require(model.card(bill.id)), model)
+				let interest = try #require(pay.lines.first { $0.value.part == .interest })
+				interest.field?.type("100")
+				pay.choose(envelope: F.household, for: interest)
+				await pay.refresh()
+				#expect(!pay.countedTwice.isEmpty && pay.canSave)
+				interest.field?.type("120")
+				#expect(!(await pay.save()), "a new figure is asked about again")
+				try #require(await pay.save(), "\(pay.linesProblem ?? "")")
+				#expect(try await Interest.balance(workspace, Interest.loan) == owed + 18_000)
+			}
+		}
+	}
+
 	/// The checkbox under a loan payment names the envelope its Principal line is in, and follows it.
 	@Test func budgetingPrincipalNamesTheEnvelopeThePrincipalGoesTo() async throws {
 		try await RealBudget.with { budget in

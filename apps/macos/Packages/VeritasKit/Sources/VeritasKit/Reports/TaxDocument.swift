@@ -71,7 +71,9 @@ public struct TaxDocument: Hashable, Sendable {
 		}
 		var notes: [String] = []
 		if !summary.waitingInterest.isEmpty { notes.append(InterestWords.waitingInPDF(summary.waitingInterest.count)) }
-		if let line = InterestWords(format: format, style: .commaDot, today: "").offBudgetPDF(summary.offBudgetInterest) { notes.append(line) }
+		let words = InterestWords(format: format, style: .commaDot, today: "")
+		if let line = words.offBudgetPDF(summary.offBudgetInterest) { notes.append(line) }
+		if let line = words.estimatedOffBudget(summary.offBudgetEstimated) { notes.append(line) }
 		if summary.paidAddedInterest { notes.append(InterestWords.lendersStatementPDF) }
 		self.notes = notes
 		conflicts = summary.detail.filter { $0.bucket == nil }.map { Self.row($0, amount: $0.amount, format: format) }

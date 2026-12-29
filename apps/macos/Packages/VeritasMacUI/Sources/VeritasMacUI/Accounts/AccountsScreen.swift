@@ -54,7 +54,7 @@ struct AccountsScreen: View {
 				}
 			}
 		} sections: {
-			AccountsNeedsYou(answers: answers, accounts: model.open, adding: Set(model.savingsInterest.filter { $0.value.posting == .addIt }.keys)) { account in
+			AccountsNeedsYou(answers: answers, accounts: model.open, adding: Set(model.savingsInterest.filter { $0.value == .addIt }.keys)) { account in
 				Task { interestSheet = await InterestSheet.findRate(for: account, in: workspace) }
 			}
 			section("On budget", model.onBudget)
@@ -139,7 +139,6 @@ struct AccountsScreen: View {
 		.task(id: workspace.changeCount) {
 			await model.load()
 			await valued.load(model.offBudget.map(\.id))
-			await model.loadSavingsInterest()
 		}
 		.containerIdentifier("screen.accounts")
 	}

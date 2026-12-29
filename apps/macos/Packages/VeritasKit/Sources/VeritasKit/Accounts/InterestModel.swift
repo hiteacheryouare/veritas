@@ -216,10 +216,7 @@ public final class AccountInterestModel {
 	public var waiting: [InterestEntry] { interest?.waiting ?? [] }
 	/// "Add All 3" and what its toast says, once there is more than one to add.
 	public var canAddAll: InterestAdded? {
-		guard let interest, interest.canAdd > 1 else { return nil }
-		let ends = interest.waiting.prefix(Int(interest.canAdd)).map(\.end)
-		let months = Set(ends.map { $0.prefix(7) }).count
-		return InterestAdded(entries: interest.canAdd, months: UInt32(months), month: months == 1 ? ends.first : nil)
+		interest.map(\.canAdd).flatMap { $0.entries > 1 ? $0 : nil }
 	}
 
 	/// A savings account or loan without a rate offers one where the figure would be (§23, No rate).
