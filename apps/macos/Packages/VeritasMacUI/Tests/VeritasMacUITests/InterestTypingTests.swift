@@ -150,6 +150,85 @@ struct InterestTypingTests {
 		}
 	}
 
+	// MARK: Adding a loan
+
+	private struct Adding: View {
+		let model: AccountsModel
+		@State private var isAdding = true
+
+		var body: some View {
+			Color.clear.newAccountSheet(isPresented: $isAdding, model: model, kind: .personalLoan)
+		}
+	}
+
+	/// New Account with a loan typed into it, and the ids of the accounts there were.
+	private func addingALoan(rate: String?) async throws -> (window: TakeoverWindow, model: AccountsModel, before: Set<String>) {
+		let model = AccountsModel(workspace: try await InterestScreens.workspace(.plain))
+		await model.load()
+		let window = TakeoverWindow { Adding(model: model) }
+		_ = try await Press.find("newAccount.add", in: window)
+		try await window.waitForTextFocus()
+		try await window.type("Boat loan")
+		if let rate {
+			_ = try await Press.find("loan.rate", in: window)
+			// The rate is the first field with nothing in it.
+			try await window.focusField("")
+			try await window.type(rate)
+		}
+		return (window, model, Set(model.open.map(\.id)))
+	}
+
+	private func added(to before: Set<String>, _ model: AccountsModel) async throws -> [AccountDetail] {
+		await model.load()
+		return model.open.filter { !before.contains($0.id) }
+	}
+
+	@Test func aLoanAddedWithARateOpensLoanDetailsOnce() async throws {
+		try await InterestScreens.on {
+			for key in [TakeoverWindow.Key.escape, .return] {
+				let (window, model, before) = try await addingALoan(rate: "6.5")
+				defer { window.close() }
+				_ = try await Press.enabled("newAccount.add", in: window)
+				await window.press(.return)
+				_ = try await Press.enabled("loan.save", in: window)
+				#expect(await window.until { Press.element("newAccount.add", in: window.host) == nil })
+				#expect(window.center.entries.count == 1, "Loan details took New Account's place")
+				#expect(await window.until { (window.window.firstResponder as? NSTextView)?.delegate is FocusingTextField }, "the payment has the keys: \(String(describing: window.window.firstResponder))")
+				let loans = try await added(to: before, model)
+				#expect(loans.map(\.name) == ["Boat loan"])
+
+				await window.press(key)
+
+				#expect(await window.until { window.center.entries.isEmpty }, "\(key) reaches Loan details")
+				#expect(await !window.until(1) { !window.center.entries.isEmpty }, "it opens only once")
+				#expect(try await added(to: before, model).map(\.id) == loans.map(\.id), "\(key) leaves the loan there")
+			}
+		}
+	}
+
+	@Test func aLoanAddedWithoutARateOpensNothing() async throws {
+		try await InterestScreens.on {
+			let (window, model, before) = try await addingALoan(rate: nil)
+			defer { window.close() }
+			_ = try await Press.enabled("newAccount.add", in: window)
+			await window.press(.return)
+			#expect(await window.until { window.center.entries.isEmpty })
+			#expect(await !window.until(1) { !window.center.entries.isEmpty })
+			#expect(try await added(to: before, model).count == 1)
+		}
+	}
+
+	/// Return still reaches New Account while it fades out.
+	@Test func pressingAddTwiceAddsOneLoan() async throws {
+		try await InterestScreens.on {
+			let (window, model, before) = try await addingALoan(rate: "6.5")
+			defer { window.close() }
+			try await Press.press("newAccount.add", times: 2, in: window)
+			_ = try await Press.enabled("loan.save", in: window)
+			#expect(try await added(to: before, model).count == 1)
+		}
+	}
+
 	/// Every interest dialog keeps its title and buttons in the smallest window.
 	@Test func aDialogStaysInTheSmallestWindow() async throws {
 		typealias Real = TakeoverRealFitTests

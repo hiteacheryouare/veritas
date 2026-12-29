@@ -151,6 +151,7 @@ struct LoanDetailsSheet: View {
 	@Bindable var model: LoanDetailsModel
 	let findRate: () -> Void
 	@State private var showsMore = false
+	@State private var hasOpened = false
 	@FocusState private var isRateFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -161,7 +162,7 @@ struct LoanDetailsSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if model.form != nil {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
-						face
+						face.onAppear { hasOpened = true }
 						if model.canFindRate, model.showsRate, model.rateText.isEmpty { UnknownRateLink(action: findRate) }
 					}
 					MoreOptions(identifier: "loan.more", isExpanded: $showsMore) { assumed }
@@ -252,7 +253,7 @@ struct LoanDetailsSheet: View {
 			LabeledRow(InterestWords.firstPayment) { date(InterestWords.firstPayment, $model.firstPayment, id: "loan.firstPayment") }
 		}
 		Divider()
-		LabeledRow(InterestWords.payment) { amount(model.payment, id: "loan.payment") }
+		LabeledRow(InterestWords.payment) { amount(model.payment, id: "loan.payment", takesFocus: !model.showsRate && !hasOpened) }
 		if model.form?.hasPayment == false, model.method == .monthly {
 			Divider()
 			LabeledRow(InterestWords.lastPayment) { lastPayment }
@@ -353,8 +354,8 @@ struct LoanDetailsSheet: View {
 			.accessibilityIdentifier(id)
 	}
 
-	private func amount(_ field: AmountFieldModel, id: String) -> some View {
-		AmountTextField(field: field, takesFocus: false) { _ in }
+	private func amount(_ field: AmountFieldModel, id: String, takesFocus: Bool = false) -> some View {
+		AmountTextField(field: field, takesFocus: takesFocus) { _ in }
 			.frame(width: 120)
 			.accessibilityIdentifier(id)
 	}

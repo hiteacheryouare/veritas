@@ -112,7 +112,7 @@ struct AccountsScreen: View {
 			.sharedBackgroundVisibility(.hidden)
 			.visibilityPriority(.high)
 		}
-		.takeover(isPresented: $isCreating, size: .small) { NewAccountSheet(model: model) }
+		.newAccountSheet(isPresented: $isCreating, model: model)
 		.takeover(isPresented: $isManagingPayees, size: .large) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
 		.takeover(item: $closing, size: .small) { account in
 			CloseAccountSheet(model: model, account: account, workspace: workspace)
@@ -351,22 +351,51 @@ struct NotePrompt: View {
 	}
 }
 
+extension View {
+	/// New Account, then Loan details for a loan that was added with a rate.
+	func newAccountSheet(isPresented: Binding<Bool>, model: AccountsModel, kind: NewAccountKind = .checking, onDismiss: (() -> Void)? = nil) -> some View {
+		modifier(NewAccountSheets(isPresented: isPresented, model: model, kind: kind, onDismiss: onDismiss))
+	}
+}
+
+private struct NewAccountSheets: ViewModifier {
+	@Binding var isPresented: Bool
+	let model: AccountsModel
+	let kind: NewAccountKind
+	let onDismiss: (() -> Void)?
+	@State private var next: InterestSheet?
+
+	func body(content: Content) -> some View {
+		content
+			.takeover(isPresented: $isPresented, size: .small, onDismiss: onDismiss) {
+				NewAccountSheet(model: model, kind: kind) { id, name in
+					next = .loanDetails(LoanDetailsModel(workspace: model.workspace, accountID: id, accountName: name))
+				}
+			}
+			.interestSheets($next, in: model.workspace)
+	}
+}
+
 /// A new account: name, kind, and what's in it today (or owed, for debt).
 struct NewAccountSheet: View {
 	let model: AccountsModel
+	/// The id and name of a loan that was added with a rate.
+	let addedLoanWithRate: (String, String) -> Void
 	@State private var name = ""
 	@State private var kind: NewAccountKind
 	@State private var balance = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
 	@State private var loan: LoanTermsModel?
 	@State private var savings: NewSavingsRateModel
+	@State private var isAdding = false
 	@FocusState private var isNameFocused: Bool
 	@FocusState private var isRateFocused: Bool
 
 	private var isLoan: Bool { model.canSetLoanTerms && kind.isLoan }
 	@Environment(\.dismissTakeover) private var dismiss
 
-	init(model: AccountsModel, kind: NewAccountKind = .checking) {
+	init(model: AccountsModel, kind: NewAccountKind = .checking, addedLoanWithRate: @escaping (String, String) -> Void = { _, _ in }) {
 		self.model = model
+		self.addedLoanWithRate = addedLoanWithRate
 		_kind = State(initialValue: kind)
 		_savings = State(initialValue: NewSavingsRateModel(workspace: model.workspace))
 	}
@@ -412,30 +441,40 @@ struct NewAccountSheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 			Button("Add Account") {
+				guard !isAdding else { return }
+				isAdding = true
 				Task {
-					guard let amount = await balance.commit() else { return }
-					var terms: LoanTerms?
-					if isLoan, let loan {
-						guard let typed = await loan.terms() else { return }
-						terms = typed
-					}
-					var rate: InterestRateDraft?
-					if kind == .savings, !savings.isEmpty {
-						guard let typed = savings.draft() else { return }
-						rate = typed
-					}
-					if await model.create(name: name.trimmingCharacters(in: .whitespaces), kind: kind, startingBalance: amount, loan: terms, savingsRate: rate) { dismiss() }
+					if await add() { dismiss() } else { isAdding = false }
 				}
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+			.disabled(typedName.isEmpty || isAdding)
 			.accessibilityIdentifier("newAccount.add")
 		}
 		.task { loan = model.loanTermsEditor() }
 		.focusOnAppear($isNameFocused)
 		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender, savings.rateText, savings.basis])
 		.containerIdentifier("sheet.newAccount")
+	}
+
+	private var typedName: String { name.trimmingCharacters(in: .whitespaces) }
+
+	private func add() async -> Bool {
+		let name = typedName, kind = kind
+		guard let amount = await balance.commit() else { return false }
+		if isLoan, let loan {
+			guard let terms = await loan.terms(),
+				let id = await model.createLoan(NewAccount(name: name, kind: kind, startingBalance: amount), terms: terms) else { return false }
+			if terms.rateE8 != nil { addedLoanWithRate(id, name) }
+			return true
+		}
+		var rate: InterestRateDraft?
+		if kind == .savings, !savings.isEmpty {
+			guard let typed = savings.draft() else { return false }
+			rate = typed
+		}
+		return await model.create(name: name, kind: kind, startingBalance: amount, savingsRate: rate)
 	}
 }
 
