@@ -1257,6 +1257,80 @@ proptest! {
 		prop_assert!((after - before).abs() <= 1, "{before} became {after}");
 	}
 
+	/// Once the person gives a last payment, moving a stretch's start earlier,
+	/// or adding one before it, changes no row that begins before the new start.
+	#[test]
+	fn an_earlier_stretch_changes_no_row_from_before_the_start(
+		steps in proptest::collection::vec(steps(), 1..25),
+		loan in 0..4usize,
+		(paid, unpaid) in (0..90i64, proptest::option::of(1..5_000i64)),
+		(nth, days) in (0..6usize, 1..60i64),
+		before in proptest::option::of(0..20i64),
+		together: bool,
+	) {
+		let mut book = household();
+		for step in &steps {
+			let _ = take(&mut book, step);
+		}
+		let loan = LOANS[loan];
+		let name = id(loan);
+		let spans: Vec<_> = book.data().spans_of(&name).cloned().collect();
+		let Some(old) = pick(&spans, nth) else {
+			return Ok(());
+		};
+		let rows = |book: &Book| -> BTreeMap<CivilDate, _> {
+			let periods = book.data().periods_of(&name).filter(|period| {
+				period.status != veritas_domain::PeriodStatus::Rejected
+			});
+			periods
+				.map(|period| (period.end, (period.clone(), book.data().interest_row(period).cloned())))
+				.collect()
+		};
+		let last = days_after(book.today, -paid);
+		let earlier = days_after(old.from, -days);
+		let says = |details: &mut interest::LoanDetails| {
+			details.last_payment = Some(last);
+			details.unpaid = unpaid.map(cents);
+		};
+		let open = old.until.is_none() && old.reason == SpanReason::NotPaying;
+		// Giving a last payment keeps what waited at what it came to.
+		if details(&mut book, loan, says).is_err() {
+			return Ok(());
+		}
+		let was = rows(&book);
+		let done = if together && open {
+			book.undo();
+			details(&mut book, loan, |details| {
+				says(details);
+				details.paying = Paying::No {
+					since: earlier,
+					interest: interest::StillBuilding::Yes,
+					added: interest::ChargedOnAdded::NotYet,
+				};
+			})
+		} else {
+			let until = before.map(|gap| days_after(old.from, -1 - gap));
+			let entry = SpanEntry {
+				from: days_after(until.map_or(old.from, |until| days_after(until, 1)), -days),
+				until: until.or(old.until),
+				capitalizes_on: old.capitalizes_on,
+				reason: old.reason,
+			};
+			let replaces = before.is_none().then_some(old.from);
+			book.act(|data, today, _| {
+				interest::set_span(data, &name, replaces, Some(entry), today).map(|change| change.rows)
+			})
+		};
+		if done.is_err() {
+			return Ok(());
+		}
+		let start = book.data().account_interest[&name].counts_from().unwrap();
+		let now = rows(&book);
+		for (end, was) in was.iter().filter(|(_, (period, _))| period.start < start) {
+			prop_assert_eq!(now.get(end), Some(was), "the start is {}", start);
+		}
+	}
+
 	/// What the person says the last payment left unpaid is all that moves.
 	#[test]
 	fn correcting_what_is_unpaid_moves_nothing_else(

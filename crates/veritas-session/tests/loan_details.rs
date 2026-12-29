@@ -3303,6 +3303,34 @@ fn an_earlier_stretch_leaves_interest_from_before_the_last_payment() {
 	assert_eq!(added(&book), january);
 }
 
+/// A row that begins before the last payment the person gave isn't worked out
+/// again when a stretch starts earlier.
+#[test]
+fn an_earlier_stretch_leaves_a_month_the_last_payment_is_inside() {
+	for last in ["2027-02-10", "2027-02-28", "2027-03-10"] {
+		let mut book = added_on("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+		book.today = day("2027-01-10");
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.paying = not_since("2027-01-10");
+		});
+		run(&mut book, "2027-03-10");
+		let before = added(&book);
+		assert_eq!(before.len(), 2);
+		save(&mut book, |details| {
+			details.last_payment = Some(day(last));
+			details.unpaid = Some(cents(447));
+		});
+		let change = save(&mut book, |details| {
+			details.paying = not_since("2027-01-05")
+		});
+		assert_eq!(change.removed.dates, [], "{last}");
+		run(&mut book, "2027-03-10");
+		assert_eq!(added(&book), before, "{last}");
+		assert_eq!(owed(&book), 1_211_170, "{last}");
+	}
+}
+
 /// A last payment and a stretch's first day saved together come to what they do
 /// saved one after the other.
 #[test]

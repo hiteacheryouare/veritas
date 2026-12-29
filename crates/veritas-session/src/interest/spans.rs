@@ -248,8 +248,9 @@ pub fn set_span(
 /// the last days of the periods whose rows change with that: the stretch's
 /// first when its start moves, and the next stretch's first when the days
 /// before it are added and no payment came between. A later start leaves a row
-/// that isn't our estimate anymore as it is. So does a row from before the
-/// loan's `start` once these changes are made, which is never worked out again.
+/// that isn't our estimate anymore as it is. So does a row that begins before
+/// the loan's `start` once these changes are made, which is never worked out
+/// again.
 pub(super) fn took_before(
 	data: &BudgetData,
 	facts: &LoanFacts,
@@ -259,7 +260,7 @@ pub(super) fn took_before(
 ) -> BTreeSet<CivilDate> {
 	let recorded = || {
 		data.periods_of(&new.account)
-			.filter(|period| period.status != PeriodStatus::Rejected && period.end >= start)
+			.filter(|period| period.status != PeriodStatus::Rejected)
 	};
 	let ours = |period: &InterestPeriod| {
 		data.interest_row(period)
@@ -269,7 +270,7 @@ pub(super) fn took_before(
 		let earlier = new.from < old.from;
 		recorded()
 			.find(|period| old.covers(period.end) && (earlier || period.start >= new.from))
-			.filter(|period| earlier || ours(period))
+			.filter(|period| (earlier || ours(period)) && period.start >= start)
 	});
 	let longer =
 		|until: &CivilDate| old.is_none_or(|old| old.until.is_some_and(|before| before < *until));
@@ -277,7 +278,7 @@ pub(super) fn took_before(
 		let next = recorded().find(|period| period.start > until)?;
 		let before = day_before(next.start).ok()?;
 		let paid = facts.paid_by(before).is_some_and(|paid| paid > until);
-		(!paid).then_some(next)
+		(!paid && next.start >= start).then_some(next)
 	});
 	let taken = first.into_iter().chain(next);
 	taken.map(|period| period.end).collect()
