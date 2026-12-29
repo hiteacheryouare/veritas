@@ -83,7 +83,7 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
-	@Test(.enabled(if: NSApplication.shared.isFullKeyboardAccessEnabled, "the Mac's keyboard navigation setting is off"))
+	@Test(.enabled("the Mac's keyboard navigation setting is off") { await MainActor.run { NSApplication.shared.isFullKeyboardAccessEnabled } })
 	func theKeysGoToTheNextAddAndThenOn() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.several)
@@ -115,7 +115,7 @@ struct InterestKeysAndSpeechTests {
 		return button.value(forKey: "accessibilityFocused") as? Bool == true
 	}
 
-	@Test(.enabled(if: NSApplication.shared.isFullKeyboardAccessEnabled, "the Mac's keyboard navigation setting is off"))
+	@Test(.enabled("the Mac's keyboard navigation setting is off") { await MainActor.run { NSApplication.shared.isFullKeyboardAccessEnabled } })
 	func skippingByKeysAlsoMovesOn() async throws {
 		try await InterestScreens.on {
 			let model = await InterestScreens.page(try await InterestScreens.workspace(.several), "savings")
