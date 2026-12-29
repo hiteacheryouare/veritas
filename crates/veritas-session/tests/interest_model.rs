@@ -21,9 +21,10 @@ use book::{Book, Lent, add_loan, cents, day};
 use chrono::Days;
 use proptest::prelude::*;
 use veritas_domain::{
-	Account, AccountId, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate, CoreError,
-	LoanMethod, Money, PaidEvery, PeriodStatus, Posting, RateBasis, Row, SavingsCompounding,
-	SpanReason, SplitRole, Transaction, TransactionId, interest_day_from, interest_day_until,
+	Account, AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId,
+	CivilDate, CoreError, LoanMethod, Money, PaidEvery, PeriodStatus, Posting, RateBasis, Row,
+	SavingsCompounding, SpanReason, SplitRole, Transaction, TransactionId, interest_day_from,
+	interest_day_until,
 };
 use veritas_reports::{
 	Period, balance_sheet, cash_flow, classify, income_statement, net_profit, owners_equity,
@@ -337,7 +338,6 @@ fn pick<T: Clone>(from: &[T], nth: usize) -> Option<T> {
 	(!from.is_empty()).then(|| from[nth % from.len()].clone())
 }
 
-/// The rows we added or the person marked, on every account.
 fn paid_on(book: &Book, loan: &str, on: CivilDate) -> bool {
 	let mut paid = payments(book.data()).into_iter().map(|row| book.row(&row));
 	paid.any(|row| row.account == id(loan) && row.date == on)
@@ -355,6 +355,7 @@ fn counts_from_a_payment_gone(book: &Book, loan: &str) -> bool {
 			.is_some_and(|on| paid_on(book, loan, on))
 }
 
+/// The rows we added or the person marked, on every account.
 fn interest_rows(data: &BudgetData) -> Vec<TransactionId> {
 	let periods = data.interest_periods.values();
 	periods
@@ -1078,22 +1079,68 @@ fn periods(book: &Book, loan: &str) -> Vec<(CivilDate, CivilDate, i64)> {
 		.collect()
 }
 
-/// INT-4.1a: a payment recorded before the stretch that set the start back
-/// once left its days out until the method changed.
 fn copy(book: &Book) -> Book {
 	Book::with(&book.today.to_string(), |data| data.clone_from(book.data()))
 }
 
 fn assert_same_interest_for_a_year(now: &Book, then: &Book, loan: &str) {
-	let interest = |book: &Book| {
-		let rows = book.data().transactions.values();
+	assert_same_for_a_year(now, then, loan, |book| {
+		(
+			interest_so_far(book, loan),
+			periods(book, loan),
+			rows(book, loan),
+		)
+	});
+}
+
+/// Going to daily and back can leave a row we added with the date and amount
+/// daily gave it. Once the person updates it, only its date differs.
+fn assert_same_once_updated(now: &Book, then: &Book, loan: &str) {
+	let (mut now, mut then) = (copy(now), copy(then));
+	update_all(&mut now, &id(loan));
+	update_all(&mut then, &id(loan));
+	let added = |book: &Book| {
+		let rows = interest_rows(book.data()).into_iter();
 		let mut rows: Vec<_> = rows
-			.filter(|row| row.account == id(loan) && !row.tombstone)
-			.map(|row| (row.date, row.amount))
+			.map(|row| book.row(&row).clone())
+			.filter(|row| row.account == id(loan))
 			.collect();
-		rows.sort();
-		(interest_so_far(book, loan), periods(book, loan), rows)
+		rows.sort_by_key(|row| (row.date, row.amount));
+		rows
 	};
+	let (dated, moved) = (added(&now), added(&then));
+	assert_eq!(dated.len(), moved.len(), "{loan}: {dated:?} {moved:?}");
+	for (now, then_row) in dated.iter().zip(moved) {
+		if now.date != then_row.date {
+			let row = Transaction {
+				date: now.date,
+				..then_row
+			};
+			then.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+				.unwrap();
+		}
+	}
+	assert_same_for_a_year(&now, &then, loan, |book| {
+		(interest_so_far(book, loan), rows(book, loan))
+	});
+}
+
+fn rows(book: &Book, loan: &str) -> Vec<(CivilDate, Money)> {
+	let rows = book.data().transactions.values();
+	let mut rows: Vec<_> = rows
+		.filter(|row| row.account == id(loan) && !row.tombstone)
+		.map(|row| (row.date, row.amount))
+		.collect();
+	rows.sort();
+	rows
+}
+
+fn assert_same_for_a_year<T: PartialEq + std::fmt::Debug>(
+	now: &Book,
+	then: &Book,
+	loan: &str,
+	interest: impl Fn(&Book) -> T,
+) {
 	assert_eq!(interest(now), interest(then), "{loan} at once");
 	let (mut now, mut then) = (copy(now), copy(then));
 	for days in [0, 1, 25, 60, 300] {
@@ -1103,6 +1150,8 @@ fn assert_same_interest_for_a_year(now: &Book, then: &Book, loan: &str) {
 	}
 }
 
+/// INT-4.1a: a payment recorded before the stretch that set the start back
+/// once left its days out until the method changed.
 #[test]
 fn a_payment_recorded_before_a_stretch_moves_its_start_at_once() {
 	let mut book = household();
@@ -1252,7 +1301,7 @@ proptest! {
 			};
 			let set_up = was.set_up_paid.filter(|_| was.unpaid_at_start.is_none() && was.left_unpaid.is_none());
 			let gone = set_up.is_some_and(|on| !paid_on(&book, loan, on));
-			let stale = counts_from_a_payment_gone(&book, loan).then(|| copy(&book));
+			let held = counts_from_a_payment_gone(&book, loan).then(|| copy(&book));
 			let there = start_over(&mut book, loan, another);
 			// Known fault: once the payment it was set up with is gone, nothing
 			// says where the start was, so changing back can start it late.
@@ -1267,8 +1316,20 @@ proptest! {
 				prop_assert!(cleared, "{done:?}");
 				return Ok(());
 			}
-			if let Some(was) = stale {
-				assert_same_interest_for_a_year(&book, &was, loan);
+			if let Some(held) = held {
+				let now = &book.data().account_interest[&id(loan)];
+				let but_its_start = AccountInterest {
+					accrue_from: was.accrue_from,
+					periods_from: was.periods_from,
+					last_paid: was.last_paid,
+					..now.clone()
+				};
+				prop_assert_eq!(&but_its_start, &was);
+				if offered(&book, &id(loan)) == offered(&held, &id(loan)) {
+					assert_same_interest_for_a_year(&book, &held, loan);
+				} else {
+					assert_same_once_updated(&book, &held, loan);
+				}
 				continue;
 			}
 			if records(&book) == recorded {
@@ -1899,6 +1960,41 @@ fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_t
 	}
 	assert_eq!(interest_so_far(&book, "home"), 153_639);
 	assert_same_interest_for_a_year(&book, &was, "home");
+}
+
+/// Daily adds a row on December 31 for that day. Back on monthly it comes to
+/// the month's interest, which the person is asked about.
+#[test]
+fn a_row_dated_a_day_earlier_by_going_to_daily_and_back_comes_to_the_same_once_updated() {
+	let mut book = household();
+	for step in [
+		Step::Pay(1, 16, 5_000, Interest::Suggested),
+		Step::Pay(1, 0, 5_000, Interest::Suggested),
+		Step::Stretch(1, 1, None, false),
+		Step::Wait(1),
+		Step::DeletePayment(6),
+	] {
+		take(&mut book, &step).unwrap();
+	}
+	assert!(counts_from_a_payment_gone(&book, "home"));
+	let was = copy(&book);
+	let balance = |book: &Book| -> i64 {
+		let rows = rows(book, "home").into_iter();
+		rows.map(|(_, amount)| amount.minor()).sum()
+	};
+	for method in [LoanMethod::Daily365, LoanMethod::Monthly] {
+		details(&mut book, "home", |details| {
+			details.method = method;
+			details.payment_day = Some(1);
+		})
+		.unwrap();
+	}
+	assert_eq!(offered(&was, &id("home")), None);
+	assert_eq!(offered(&book, &id("home")), Some(day("2026-12-31")));
+	assert_eq!(balance(&book) - balance(&was), 111_824);
+	assert_same_once_updated(&book, &was, "home");
+	update_all(&mut book, &id("home"));
+	assert_eq!(balance(&book), balance(&was));
 }
 
 /// A loan added, last paid and not being paid since the same day, with that
