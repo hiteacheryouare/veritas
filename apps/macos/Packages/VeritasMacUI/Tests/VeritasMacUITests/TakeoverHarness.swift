@@ -103,25 +103,6 @@ final class TakeoverWindow {
 		}
 	}
 
-	/// A click whatever is under the point, a table's header too. AppKit controls that track the mouse wait in
-	/// `mouseDown` for the mouse-up to come from the app's queue, so it is there before the press.
-	func clickTracked(_ point: CGPoint) {
-		defer { NSApp.setValue(nil, forKey: "currentEvent") }
-		func event(_ type: NSEvent.EventType) -> NSEvent {
-			NSEvent.mouseEvent(
-				with: type, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
-				timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-				context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-			)!
-		}
-		let down = event(.leftMouseDown)
-		NSApp.postEvent(event(.leftMouseUp), atStart: true)
-		NSApp.setValue(down, forKey: "currentEvent")
-		window.sendEvent(down)
-		guard let up = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) else { return }
-		window.sendEvent(up)
-	}
-
 	/// The middle of an element, from the window's top left.
 	func middle(of identifier: String) async throws -> CGPoint {
 		let element = try #require(try await ConfirmButtonPressTests.find(identifier, in: self) as? any NSAccessibilityElementProtocol)

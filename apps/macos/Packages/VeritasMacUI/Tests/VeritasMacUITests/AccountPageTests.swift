@@ -84,31 +84,36 @@ struct AccountPageTests {
 		}
 	}
 
-	/// Rows scrolled away aren't drawn over the title or the filters, and take no clicks there.
+	/// Rows scrolled away take no clicks over the title or among the filters. Both points are empty there: a click on
+	/// the table's header would wait for the mouse for good.
 	@Test(.timeLimit(.minutes(1)))
 	func rowsScrolledAwayTakeNoClicks() async throws {
-		try await withPage(.many, size: CGSize(width: 674, height: 362)) { window, workspace in
-			let add = try await window.middle(of: "interest.savings.2026-05-31.add"), steps = workspace.stepCount
+		try await withPage(.many, size: CGSize(width: 674, height: 382)) { window, workspace in
+			let skip = try await window.middle(of: "interest.savings.2026-05-31.skip"), steps = workspace.stepCount
 			let middle = try #require(Self.middle(of: window.host))
-			let shown = middle.convert(middle.bounds, to: window.host), away = (middle.documentView?.frame.height ?? 0) - middle.contentView.bounds.height
-			try #require(add.y > shown.maxY && add.y - away < shown.minY && add.y - away > 0, "Add is at \(add.y), under \(shown), and \(away) up is over the title")
+			let table = try #require(TakeoverWindow.views(in: window.host, of: NSTableView.self).first?.enclosingScrollView)
+			let shown = middle.convert(middle.bounds, to: window.host), rows = table.convert(table.bounds, to: window.host)
+			let away = (middle.documentView?.frame.height ?? 0) - middle.contentView.bounds.height
+			try #require((shown.maxY..<rows.minY).contains(skip.y), "Skip at \(skip.y) is behind the filters, from \(shown.maxY) to \(rows.minY)")
+			try #require((0..<shown.minY).contains(skip.y - away), "scrolled by \(away), Skip is behind the title, which ends at \(shown.minY)")
 
-			window.clickTracked(add)
+			window.click(skip)
 			await window.settle(0.5)
-			#expect(workspace.stepCount == steps, "Add below what shows")
+			#expect(workspace.stepCount == steps, "Skip behind the filters")
 
-			middle.contentView.scroll(to: CGPoint(x: 0, y: away))
-			middle.reflectScrolledClipView(middle.contentView)
-			await window.settle(0.3)
-			window.clickTracked(CGPoint(x: add.x, y: add.y - away))
+			@MainActor func scroll(to offset: CGFloat) async {
+				middle.contentView.scroll(to: CGPoint(x: 0, y: offset))
+				middle.reflectScrolledClipView(middle.contentView)
+				await window.settle(0.3)
+			}
+			await scroll(to: away)
+			window.click(CGPoint(x: skip.x, y: skip.y - away))
 			await window.settle(0.5)
-			#expect(workspace.stepCount == steps, "Add over the title")
+			#expect(workspace.stepCount == steps, "Skip behind the title")
 
-			middle.contentView.scroll(to: CGPoint(x: 0, y: add.y - shown.midY))
-			middle.reflectScrolledClipView(middle.contentView)
-			await window.settle(0.3)
-			window.clickTracked(CGPoint(x: add.x, y: shown.midY))
-			#expect(await window.until { workspace.stepCount == steps + 1 }, "Add where it shows takes the click")
+			await scroll(to: skip.y - shown.midY)
+			window.click(CGPoint(x: skip.x, y: shown.midY))
+			#expect(await window.until { workspace.stepCount == steps + 1 }, "Skip where it shows takes the click")
 		}
 	}
 
