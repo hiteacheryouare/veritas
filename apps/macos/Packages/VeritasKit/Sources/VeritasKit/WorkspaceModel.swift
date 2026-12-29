@@ -413,6 +413,8 @@ public final class WorkspaceModel {
 	/// The path `localSettings` keeps the open budget's settings under. It
 	/// follows the budget's file, never ahead of the settings themselves.
 	@ObservationIgnored private(set) var settingsDocument: URL?
+	/// The core's last unfiltered totals for each combined register, by budget, so one opens with its figures (ST-12).
+	@ObservationIgnored private var registerTotalsSeen: [String: RegisterTotals] = [:]
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
 	/// Observed: `canEditDashboards` and `canPlanTransfers` read it.
 	private(set) var session: (any BudgetSession)?
@@ -2732,6 +2734,27 @@ public final class WorkspaceModel {
 	public func registerColumnWidths(_ scope: RegisterScope) -> RegisterColumnWidths {
 		guard let document = settingsDocument else { return RegisterColumnWidths() }
 		return localSettings.registerColumnWidths(for: document, register: scope.settingsKey)
+	}
+
+	private func registerTotalsKey(_ scope: RegisterScope) -> String? {
+		settingsDocument.map { "\($0.path(percentEncoded: false))|\(scope.settingsKey)" }
+	}
+
+	public func seenRegisterTotals(_ scope: RegisterScope) -> RegisterTotals? {
+		registerTotalsKey(scope).flatMap { registerTotalsSeen[$0] }
+	}
+
+	func rememberRegisterTotals(_ totals: RegisterTotals, for scope: RegisterScope) {
+		guard let key = registerTotalsKey(scope) else { return }
+		registerTotalsSeen[key] = totals
+	}
+
+	/// Reads a combined register's totals before it's first opened. A failure stays quiet: the register reads them again.
+	public func preloadRegisterTotals(_ scope: RegisterScope) async {
+		guard seenRegisterTotals(scope) == nil else { return }
+		if case .success(let read)? = await attempt({ try await $0.registerTotals(scope, filter: RegisterModel.unfiltered) }) {
+			rememberRegisterTotals(read, for: scope)
+		}
 	}
 
 	public func rememberRegisterColumnWidths(_ widths: RegisterColumnWidths, for scope: RegisterScope) {

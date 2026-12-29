@@ -134,6 +134,29 @@ struct AccountsTests {
 		return workspace
 	}
 
+	@Test func aCombinedRegisterOpensWithItsTotalsInsteadOfBlinkingThemIn() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals == nil, "nothing read yet")
+
+		await workspace.preloadRegisterTotals(.onBudget)
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals?.balance == 812_500, "the sidebar read them ahead")
+		#expect(RegisterModel(workspace: workspace, scope: .offBudget).totals == nil, "each register keeps its own")
+		await workspace.preloadRegisterTotals(.onBudget)
+		#expect(session.totalsAsked.count == 1, "read once, then kept fresh by the register itself")
+
+		session.totals = RegisterTotals(balance: 790_000, cleared: 790_000, uncleared: 0, filtered: nil)
+		let register = RegisterModel(workspace: workspace, scope: .onBudget)
+		await register.load()
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals?.balance == 790_000, "a load updates what the next opening shows")
+
+		register.filter.search = "rent"
+		session.totals = RegisterTotals(balance: 790_000, cleared: 790_000, uncleared: 0, filtered: 120_000)
+		await register.load()
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals?.filtered == nil, "a filtered read isn't what the register opens with")
+		#expect(RegisterModel(workspace: workspace, scope: .account(accountId: "checking")).totals == nil, "an account's register opens with the sidebar's balance instead")
+	}
+
 	@Test func aLaterPageThatFailsKeepsTheRowsAndIsReadAgainOnlyWhenAsked() async {
 		session.rows = (0..<600).map { AccountsFakeSession.row("t\($0)", amount: -100) }
 		let register = RegisterModel(workspace: await workspace(), scope: .account(accountId: "checking"))

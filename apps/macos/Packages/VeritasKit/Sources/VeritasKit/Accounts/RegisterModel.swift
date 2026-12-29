@@ -123,6 +123,7 @@ public final class RegisterModel {
 	public init(workspace: WorkspaceModel, scope: RegisterScope) {
 		self.workspace = workspace
 		self.scope = scope
+		if case .account = scope {} else { totals = workspace.seenRegisterTotals(scope) }
 	}
 
 	public var format: MoneyFormat { workspace.format }
@@ -181,6 +182,7 @@ public final class RegisterModel {
 		let read = await workspace.report { try await $0.registerTotals(scope, filter: filter) }
 		guard generation == self.generation, let read else { return }
 		totals = read
+		if isCombined, filter == Self.unfiltered { workspace.rememberRegisterTotals(read, for: scope) }
 	}
 
 	private func loadChart() async {
