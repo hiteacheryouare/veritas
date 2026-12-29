@@ -134,6 +134,13 @@ impl Books {
 		self.try_tell(command).unwrap();
 	}
 
+	/// What a change to the account's interest says it added.
+	fn adds(&self, command: InterestCommand) -> Option<veritas_ffi::InterestAdded> {
+		let today = self.today.clone();
+		let command = Command::Interest { command, today };
+		self.session.perform(command).unwrap().interest_added
+	}
+
 	fn try_tell(&self, command: InterestCommand) -> Result<(), String> {
 		self.session
 			.perform(Command::Interest {
@@ -611,6 +618,16 @@ fn a_balance_that_includes_its_interest_gets_none_added() {
 	};
 	save(&books, true);
 	assert_eq!(books.on(&opened), None);
+	let rate = InterestCommand::SetRate {
+		account_id: books.account.clone(),
+		rate: InterestRateDraft {
+			from: Some("2026-12-31".to_owned()),
+			basis: InterestBasis::InterestRate,
+			..apy(6_900_000)
+		},
+	};
+	assert_eq!(books.adds(rate), None, "nothing was due");
+	books.session.undo().unwrap();
 	assert_eq!(books.balance(), -1_200_000);
 	let form = books
 		.session
@@ -632,11 +649,12 @@ fn a_balance_that_includes_its_interest_gets_none_added() {
 /// INT-6.1: a change that makes interest due adds it in its own step.
 #[test]
 fn a_change_that_makes_interest_due_adds_it_in_the_same_step() {
-	let check = |books: &mut Books, command: InterestCommand, amount: i64| {
+	let check = |books: &mut Books, command: InterestCommand, amount: i64, months: u32| {
 		let (before, today) = (books.balance(), books.today.clone());
 		let case = format!("{command:?}");
 		assert_eq!(books.on(&today), None, "{case}");
-		books.tell(command);
+		let added = books.adds(command).unwrap();
+		assert_eq!((added.entries, added.months), (months, months), "{case}");
 		assert_eq!(books.balance() - before, amount, "{case}");
 		assert_eq!(books.on(&today), None, "{case}");
 		books.session.undo().unwrap();
@@ -678,13 +696,13 @@ fn a_change_that_makes_interest_due_adds_it_in_the_same_step() {
 			..apy(6_800_000)
 		},
 	};
-	check(&mut books, rate, -6_707);
+	check(&mut books, rate, -6_707, 1);
 
 	let (mut books, details) = not_paying(6_800_000, false);
 	books.tell(save(&books, details));
 	let (_, building) = not_paying(6_800_000, true);
 	let building = save(&books, building);
-	check(&mut books, building, -6_707);
+	check(&mut books, building, -6_707, 1);
 
 	let mut books = Books::with(NewAccountKind::Loan, 1_200_000);
 	let form = books
@@ -713,8 +731,8 @@ fn a_change_that_makes_interest_due_adds_it_in_the_same_step() {
 		stretch(None, "2027-02-01"),
 		stretch(Some("2027-02-01"), "2027-01-15"),
 	);
-	check(&mut books, added, -13_414);
-	check(&mut books, moved, 0);
+	check(&mut books, added, -13_414, 1);
+	check(&mut books, moved, 0, 2);
 
 	let mut books = bank(InterestPosting::AskMe);
 	books.on("2027-03-10");
@@ -725,7 +743,7 @@ fn a_change_that_makes_interest_due_adds_it_in_the_same_step() {
 			..savings(InterestPosting::AddIt)
 		},
 	};
-	check(&mut books, by_itself, 3_309);
+	check(&mut books, by_itself, 3_309, 1);
 }
 
 /// A row says it is an estimate until the bank confirms it.

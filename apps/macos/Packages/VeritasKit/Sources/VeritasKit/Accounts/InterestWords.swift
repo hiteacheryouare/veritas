@@ -608,7 +608,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let tryAgain = "Try Again"
 }
 
-/// What the daily run added by itself, and the step that takes it back.
+/// What the daily run or a change added by itself, and the step that takes it back.
 public struct InterestNews: Equatable, Sendable {
 	public let step: Int
 	public let added: InterestAdded

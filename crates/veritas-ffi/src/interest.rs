@@ -3,6 +3,8 @@
 //! do about it. Dates are `YYYY-MM-DD`, and an amount of interest is a
 //! magnitude unless it says otherwise.
 
+use std::collections::BTreeSet;
+
 use veritas_domain::{
 	AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, Money, Row, TransactionId,
 };
@@ -1268,8 +1270,9 @@ pub enum InterestCommand {
 		account_id: String,
 		from: Option<String>,
 	},
-	/// It adds the interest its preview says it does, in the same step. So does
-	/// any other change that makes some due.
+	/// It adds the interest its preview says it does, in the same step. So do
+	/// the commands that change a rate or a stretch, `AlwaysAdd` and
+	/// `SaveSavings`, when they make some due.
 	SaveLoanDetails {
 		account_id: String,
 		details: LoanDetails,
@@ -1320,7 +1323,34 @@ fn account_of(id: &str) -> AccountId {
 	AccountId::new(id)
 }
 
+/// The transactions an account had before a change to its interest.
+pub(crate) struct Before {
+	account: AccountId,
+	rows: BTreeSet<TransactionId>,
+}
+
+impl Before {
+	pub(crate) fn added(&self, data: &BudgetData) -> Option<InterestAdded> {
+		let new = data.periods_of(&self.account).filter(|period| {
+			let row = period.transaction.as_ref();
+			row.is_some_and(|row| !self.rows.contains(row))
+		});
+		let ends: Vec<CivilDate> = new.map(|period| period.end).collect();
+		(!ends.is_empty()).then(|| interest_added(&ends))
+	}
+}
+
 impl InterestCommand {
+	pub(crate) fn before(&self, data: &BudgetData) -> Option<Before> {
+		let account = account_of(self.changes()?);
+		let rows = data.transactions.values();
+		let rows = rows.filter(|row| row.account == account);
+		Some(Before {
+			rows: rows.map(|row| row.id.clone()).collect(),
+			account,
+		})
+	}
+
 	pub(crate) fn undo_name(&self, data: &BudgetData) -> UndoName {
 		let is_on = |id: &str| data.tracked_interest(&account_of(id)).is_some();
 		match self {

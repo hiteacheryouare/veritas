@@ -2007,11 +2007,12 @@ public final class WorkspaceModel {
 				throw failure
 			}
 			#endif
-			try await performed(command, in: session)
+			let added = try await performed(command, in: session)
 			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
 			recorded(stepCount)
+			if let added { interestNews = InterestNews(step: stepCount, added: added) }
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			let effects = await cardEffects(in: session)
 			await refresh(rereadsPictures: CardShelf.mayChangePicture(command))
@@ -2289,11 +2290,12 @@ public final class WorkspaceModel {
 		await refresh(rereadsPictures: pictureSafeCommands == 0)
 	}
 
-	private func performed(_ command: Command, in session: any BudgetSession) async throws {
+	@discardableResult
+	private func performed(_ command: Command, in session: any BudgetSession) async throws -> InterestAdded? {
 		let isSafe = !CardShelf.mayChangePicture(command)
 		if isSafe { pictureSafeCommands += 1 }
 		defer { if isSafe { pictureSafeCommands -= 1 } }
-		try await session.perform(command)
+		return try await session.performAddingInterest(command)
 	}
 
 	/// After a write this window made. A session that announces commits has
