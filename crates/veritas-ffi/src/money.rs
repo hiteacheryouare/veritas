@@ -490,7 +490,13 @@ pub(crate) fn set_loan_terms(
 	terms: &LoanTerms,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	loans::set_loan_terms(data, &AccountId::new(account_id), &terms.into(), today)
+	loans::set_loan_terms(
+		data,
+		&AccountId::new(account_id),
+		&terms.into(),
+		today,
+		crate::commands::now_ms(),
+	)
 }
 
 pub(crate) fn record_loan_payment(

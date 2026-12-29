@@ -143,13 +143,14 @@ pub fn loan_terms(
 }
 
 /// Replaces the loan's terms; a `None` field clears it. A changed rate
-/// corrects the one in effect today. An on-budget account, or one pinned as an
-/// asset, takes no terms.
+/// corrects the one in effect today, and adds the interest that makes due. An
+/// on-budget account, or one pinned as an asset, takes no terms.
 pub fn set_loan_terms(
 	data: &BudgetData,
 	account: &AccountId,
 	terms: &LoanTerms,
 	today: CivilDate,
+	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let found = live_account(data, account)?;
 	crate::wallet::refuse_card(data, account, crate::wallet::NO_LOAN_DETAILS)?;
@@ -174,7 +175,7 @@ pub fn set_loan_terms(
 			let refusal = crate::interest::words::REMOVES_INTEREST;
 			return Err(CoreError::Invalid(refusal.to_owned()));
 		}
-		return Ok(change.rows);
+		return crate::interest::with_due(data, account, change.rows, today, now_ms);
 	}
 	let from = in_effect.and_then(|rate| rate.from);
 	let put = |from, value| {

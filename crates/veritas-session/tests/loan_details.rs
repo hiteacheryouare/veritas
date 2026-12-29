@@ -1507,7 +1507,7 @@ fn a_new_payment_day_keeps_what_is_unpaid() {
 				.unwrap()
 				.unwrap();
 			terms.payment_day = Some(15);
-			book.act(|data, today, _| loans::set_loan_terms(data, &loan(), &terms, today))
+			book.act(|data, today, now| loans::set_loan_terms(data, &loan(), &terms, today, now))
 				.unwrap();
 		} else {
 			save(&mut book, |details| details.payment_day = Some(15));
@@ -2882,7 +2882,7 @@ fn loan_terms_saved_the_old_way_keep_the_interest() {
 		payment_day: Some(15),
 		lender: None,
 	};
-	book.act(|data, today, _| loans::set_loan_terms(data, &loan(), &terms, today))
+	book.act(|data, today, now| loans::set_loan_terms(data, &loan(), &terms, today, now))
 		.unwrap();
 	assert_eq!(rates(&book), [(None, 5_500_000)]);
 	let after = &book.data().account_interest[&loan()];
@@ -3731,12 +3731,35 @@ fn loan_terms_that_would_take_out_interest_are_refused() {
 		payment_day: Some(payment_day),
 		lender: None,
 	};
-	let set = |day| loans::set_loan_terms(book.data(), &loan(), &terms(day), book.today);
+	let set = |day| loans::set_loan_terms(book.data(), &loan(), &terms(day), book.today, 1.0);
 	assert!(set(1).is_ok());
 	assert_eq!(
 		set(5).unwrap_err().to_string(),
 		interest::words::REMOVES_INTEREST
 	);
+}
+
+#[test]
+fn loan_terms_add_the_interest_they_make_due() {
+	let mut book = mortgage("2026-12-20", |details| {
+		details.last_payment = Some(day("2026-12-02"));
+		details.paying = not_since("2026-12-03");
+	});
+	book.today = day("2027-01-05");
+	let rate = |book: &Book| form(book).details.rate_e8;
+	let before = rate(&book);
+	let terms = veritas_domain::LoanTerms {
+		rate_e8: Some(6_000_000),
+		payment: None,
+		payment_day: Some(1),
+		lender: None,
+	};
+	book.act(|data, today, now| loans::set_loan_terms(data, &loan(), &terms, today, now))
+		.unwrap();
+	assert_eq!(rate(&book), Some(6_000_000));
+	assert_eq!(added(&book), rows(&[("2027-01-01", -150_000)]));
+	book.bus.undo().unwrap();
+	assert_eq!((rate(&book), added(&book)), (before, Vec::new()));
 }
 
 /// loans.md LN-3: a bill that posts itself records only the interest we

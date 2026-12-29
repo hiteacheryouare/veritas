@@ -15,9 +15,9 @@ mod support;
 
 use book::{Book, cents, day};
 use veritas_domain::{
-	Account, AccountId, BudgetData, CategoryId, CoreError, InterestKind, Money, PaidEvery,
-	PeriodStatus, Posting, RateBasis, Row, SavingsCompounding, SplitRole, Transaction,
-	TransactionId, ValuationCadence, ValuationSource,
+	Account, AccountId, AccountInterest, AccountRate, AccountRateRow, BudgetData, CategoryId,
+	CoreError, InterestKind, Money, PaidEvery, PeriodStatus, Posting, RateBasis, Row,
+	SavingsCompounding, SplitRole, Transaction, TransactionId, ValuationCadence, ValuationSource,
 };
 use veritas_rules::{Entry, InterestBook, LinkedRows, TileState};
 use veritas_session::interest::{self, InterestHome, RateEntry, SavingsSettings};
@@ -911,6 +911,62 @@ fn setup_refuses_what_cant_earn_interest() {
 		book.data().account_interest[&savings()].kind,
 		InterestKind::Savings { .. }
 	));
+}
+
+#[test]
+fn savings_are_the_rated_accounts_that_owe_nothing_today() {
+	let mut book = bank(Posting::Auto);
+	book.found(|data| {
+		let checking = &data.accounts[&AccountId::new("checking")];
+		let mut rows = Vec::new();
+		for (id, today, tomorrow) in [("holds", 50_000, -90_000), ("owes", -50_000, 90_000)] {
+			let account = AccountId::new(id);
+			rows.push(Row::Account(Account {
+				id: account.clone(),
+				name: id.to_owned(),
+				..checking.clone()
+			}));
+			rows.push(Row::AccountRate(AccountRateRow {
+				account: account.clone(),
+				from: None,
+				value: Some(AccountRate {
+					account: account.clone(),
+					from: None,
+					rate_e8: 4_000_000,
+					basis: RateBasis::Apy,
+					waives_unpaid: false,
+				}),
+			}));
+			let turned_off = AccountInterest {
+				account,
+				active: false,
+				..data.account_interest[&savings()].clone()
+			};
+			rows.push(Row::AccountInterest(turned_off.into()));
+			rows.push(Row::Transaction(row(
+				&format!("{id} 1"),
+				id,
+				"2027-01-01",
+				today,
+			)));
+			rows.push(Row::Transaction(row(
+				&format!("{id} 2"),
+				id,
+				"2027-03-02",
+				tomorrow,
+			)));
+		}
+		rows
+	});
+	book.today = day("2027-03-01");
+	let listed = interest::savings_postings(book.data(), book.today).unwrap();
+	assert_eq!(
+		listed,
+		[
+			(AccountId::new("holds"), Posting::Auto),
+			(savings(), Posting::Auto)
+		]
+	);
 }
 
 #[test]

@@ -61,6 +61,7 @@ fn a_gift_card_account_stays_what_it_is() {
 				..LoanTerms::default()
 			},
 			day("2027-03-01"),
+			1.0,
 		)
 	});
 	refused_rows(&mut books, "a value", |data, account| {

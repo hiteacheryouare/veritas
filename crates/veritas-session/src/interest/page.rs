@@ -1,8 +1,10 @@
 //! What the screens show of an account's interest.
 
+use std::collections::BTreeMap;
+
 use veritas_domain::{
 	AccountId, AccountKind, AccountLabel, AccountMeta, AccountRate, BudgetData, CivilDate,
-	CoreError, InterestSpan, Money, PeriodStatus, Posting, SpanReason, day_before,
+	CoreError, InterestSpan, Money, PeriodStatus, Posting, SpanReason, SplitRole, day_before,
 };
 use veritas_rules::{
 	Entry, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Revised, WholePayment,
@@ -12,6 +14,7 @@ use super::finding::finding_of;
 use super::loan::charged_on_added;
 use super::{ChargedOnAdded, Look, check_due};
 use crate::accounts::live_account;
+use crate::transactions::alive;
 
 /// Whether an account can have interest, and as what (INT-1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +35,16 @@ pub fn interest_home(
 	account: &AccountId,
 	today: CivilDate,
 ) -> Result<InterestHome, CoreError> {
+	home(data, account, || {
+		crate::loans::balance_on(data, account, today)
+	})
+}
+
+fn home(
+	data: &BudgetData,
+	account: &AccountId,
+	balance: impl FnOnce() -> Result<Money, CoreError>,
+) -> Result<InterestHome, CoreError> {
 	let found = live_account(data, account)?;
 	let none = AccountMeta::default();
 	let meta = data.account_meta.get(account).unwrap_or(&none);
@@ -50,7 +63,7 @@ pub fn interest_home(
 			|| meta.lender.is_some();
 		return Ok(if loan {
 			InterestHome::BudgetLoan
-		} else if owes_on_credit(data, account, today)? {
+		} else if owes_untyped(data, account, balance)? {
 			InterestHome::None
 		} else {
 			InterestHome::Savings {
@@ -58,9 +71,8 @@ pub fn interest_home(
 			}
 		});
 	}
-	let balance = crate::loans::balance_on(data, account, today)?;
 	Ok(
-		if veritas_reports::placement(data, account, balance).liability {
+		if veritas_reports::placement(data, account, balance()?).liability {
 			InterestHome::Loan
 		} else {
 			InterestHome::Savings { usual: false }
@@ -75,11 +87,20 @@ pub(super) fn owes_on_credit(
 	account: &AccountId,
 	today: CivilDate,
 ) -> Result<bool, CoreError> {
+	owes_untyped(data, account, || {
+		crate::loans::balance_on(data, account, today)
+	})
+}
+
+fn owes_untyped(
+	data: &BudgetData,
+	account: &AccountId,
+	balance: impl FnOnce() -> Result<Money, CoreError>,
+) -> Result<bool, CoreError> {
 	if live_account(data, account)?.off_budget || data.tracked_interest(account).is_some() {
 		return Ok(false);
 	}
-	let balance = crate::loans::balance_on(data, account, today)?;
-	Ok(veritas_reports::placement(data, account, balance).liability)
+	Ok(veritas_reports::placement(data, account, balance()?).liability)
 }
 
 /// How near our figure came to the bank's (INT-5.9).
@@ -252,8 +273,7 @@ pub fn overview(data: &BudgetData, today: CivilDate) -> Result<Vec<AccountWaitin
 	}
 	let linked = LinkedRows::new(data);
 	let book = InterestBook::new(&linked, today)?;
-	let mut finding: std::collections::BTreeMap<_, _> =
-		super::finding_due(data, today).into_iter().collect();
+	let mut finding: BTreeMap<_, _> = super::finding_due(data, today).into_iter().collect();
 	let mut found = Vec::new();
 	for settings in data.account_interest.values() {
 		let account = &settings.account;
@@ -295,17 +315,29 @@ pub fn savings_postings(
 	data: &BudgetData,
 	today: CivilDate,
 ) -> Result<Vec<(AccountId, Posting)>, CoreError> {
-	let rated: std::collections::BTreeSet<&AccountId> = data
+	let mut amounts: BTreeMap<&AccountId, Vec<Money>> = data
 		.account_rates
 		.values()
-		.map(|rate| &rate.account)
+		.map(|rate| (&rate.account, Vec::new()))
 		.collect();
+	if amounts.is_empty() {
+		return Ok(Vec::new());
+	}
+	for row in data.transactions.values() {
+		if row.date <= today
+			&& row.split != SplitRole::Parent
+			&& let Some(amounts) = amounts.get_mut(&row.account)
+			&& alive(data, row)
+		{
+			amounts.push(row.amount);
+		}
+	}
 	let mut found = Vec::new();
-	for account in rated {
+	for (account, amounts) in amounts {
 		let kept = data.accounts.get(account);
 		if kept.is_none_or(|account| account.closed || account.tombstone)
 			|| !matches!(
-				interest_home(data, account, today)?,
+				home(data, account, || Money::checked_sum(amounts))?,
 				InterestHome::Savings { .. }
 			) {
 			continue;
