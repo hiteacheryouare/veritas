@@ -29,21 +29,28 @@ public enum OpenPlan: Hashable, Sendable {
 
 public enum DocumentOpening {
 	/// `resolve` says where a binding's bookmark points now, `nil` when it
-	/// no longer resolves.
+	/// no longer resolves. A budget a window already has open keeps its
+	/// changes there, so another file under its name isn't held back for it.
 	public static func plan(
 		for url: URL,
 		header: DocumentHeader,
 		bindings: [DocumentBinding],
+		isOpen: (DocumentBinding) -> Bool,
 		resolve: (DocumentBinding) -> URL?
 	) -> OpenPlan {
 		let here = bindings.filter { binding in resolve(binding).map { sameFile($0, url) } ?? false }
+		let saved = here.filter { $0.lastGeneration != nil }
+		// First, since the other budget may be one this Mac knows, and closing
+		// this one said that opening its name brings it back.
+		if let unsaved = saved.first(where: { $0.hasUnsavedWork && $0.pendingGeneration != header.generation && !$0.isVersion(header) && !isOpen($0) }) {
+			return .replaced(unsaved)
+		}
 		if let binding = here.first(where: { $0.lastGeneration == header.generation }) {
 			return .resume(binding)
 		}
 		if let binding = here.first(where: { $0.pendingGeneration == header.generation }) {
 			return .resumeLanded(binding)
 		}
-		let saved = here.filter { $0.lastGeneration != nil }
 		if let binding = saved.first(where: { $0.isVersion(header) }), let last = binding.lastGeneration {
 			let descends = header.lineage.contains(last)
 			return descends && binding.closedCleanly && binding.stopped == nil ? .reload(replacing: binding) : .conflict(binding)
@@ -54,9 +61,6 @@ public enum DocumentOpening {
 		}
 		if let other = others.first {
 			return .diverged(from: other)
-		}
-		if let unsaved = saved.first(where: { !$0.closedCleanly || $0.stopped != nil }) {
-			return .replaced(unsaved)
 		}
 		return .fresh
 	}

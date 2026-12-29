@@ -154,8 +154,10 @@ struct SaveElsewhereTests {
 		#expect(try Data(contentsOf: file) == theirs)
 
 		await model.openDocument(file)
-		#expect(try await model.session?.accounts().accounts.map(\.name).contains("Rainy day") == false, "the file opens as the other budget")
+		#expect(model.trouble?.notice == .replaced(name: "Household"))
+		#expect(try await model.session?.accounts().accounts.map(\.name).contains("Rainy day") == true, "its changes are in no file yet")
 		await model.closeBudget()
+		#expect(try Data(contentsOf: file) == theirs)
 	}
 
 	/// The other budget comes from another Mac, so this one has no working copy of it.

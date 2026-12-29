@@ -68,8 +68,8 @@ struct DocumentOpeningTests {
 		)
 	}
 
-	func plan(_ url: URL, _ header: DocumentHeader, _ bindings: [DocumentBinding]) -> OpenPlan {
-		DocumentOpening.plan(for: url, header: header, bindings: bindings) { URL(filePath: String(decoding: $0.bookmark, as: UTF8.self)) }
+	func plan(_ url: URL, _ header: DocumentHeader, _ bindings: [DocumentBinding], open: [DocumentBinding] = []) -> OpenPlan {
+		DocumentOpening.plan(for: url, header: header, bindings: bindings, isOpen: open.contains) { URL(filePath: String(decoding: $0.bookmark, as: UTF8.self)) }
 	}
 
 	@Test func theFileTheWorkingCopyLastSawResumes() {
@@ -112,7 +112,28 @@ struct DocumentOpeningTests {
 		#expect(plan(Self.here, theirs, [Self.binding()]) == .fresh, "its last file had everything")
 		for unsaved in [Self.binding(clean: false), Self.binding(stopped: .changedOnDisk)] {
 			#expect(plan(Self.here, theirs, [unsaved]) == .replaced(unsaved))
+			#expect(plan(Self.here, theirs, [unsaved], open: [unsaved]) == .fresh, "a window has its changes")
 		}
+	}
+
+	@Test func unsavedChangesComeBeforeAnotherBudgetThisMacKnows() {
+		let theirs = Self.header("c2", lineage: ["c1"], budget: "cabin")
+		func cabin(at url: URL, clean: Bool = true) -> DocumentBinding {
+			var known = Self.binding(at: url, last: "c2", lineage: ["c1"], clean: clean)
+			known.budgetID = "cabin"
+			return known
+		}
+		let unsaved = Self.binding(clean: false)
+		for clean in [true, false] {
+			let moved = cabin(at: Self.here, clean: clean), copied = cabin(at: Self.elsewhere, clean: clean)
+			#expect(plan(Self.here, theirs, [moved, unsaved]) == .replaced(unsaved))
+			#expect(plan(Self.here, theirs, [copied, unsaved]) == .replaced(unsaved))
+			#expect(plan(Self.here, theirs, [moved, Self.binding()]) == .resume(moved), "nothing unsaved to bring back")
+			#expect(plan(Self.here, theirs, [copied, Self.binding()]) == .copy(of: copied))
+			#expect(plan(Self.here, theirs, [moved, unsaved], open: [unsaved]) == .resume(moved))
+		}
+		let landed = Self.binding(pending: "c2", clean: false)
+		#expect(plan(Self.here, theirs, [landed]) == .resumeLanded(landed), "its own save, not another budget")
 	}
 
 	@Test func anUnknownBudgetIsFresh() {

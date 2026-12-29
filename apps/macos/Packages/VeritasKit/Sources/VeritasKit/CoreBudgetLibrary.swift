@@ -138,7 +138,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		if mode != .asCopy, let owner = bindings.first(where: { $0.budgetID == header.budgetId && $0.lastGeneration == header.generation && lostItsName($0, to: url) }) {
 			return try await resume(try rebound(owner, to: url), at: url, landed: nil)
 		}
-		let plan = DocumentOpening.plan(for: url, header: header, bindings: bindings, resolve: whereIs)
+		let plan = DocumentOpening.plan(for: url, header: header, bindings: bindings, isOpen: { workingCopies.isOpen(id: $0.id) }, resolve: whereIs)
 		switch plan {
 		case .resume(let binding):
 			return try await resume(binding, at: url, landed: nil)
