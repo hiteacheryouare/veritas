@@ -59,8 +59,8 @@ struct CardFormSheet: View {
 		.takeover(item: $picking, size: .large) { _ in
 			CardDesignPicker(kind: model.kind, words: strip, look: model.look) { model.pick($0) }
 		}
-		.takeover(isPresented: $isAddingAccount, size: .small, onDismiss: { Task { await model.pickNewAccount() } }) {
-			NewAccountSheet(model: accounts, kind: model.kind == .credit ? .creditCard : .checking)
+		.newAccountSheet(isPresented: $isAddingAccount, model: accounts, kind: model.kind == .credit ? .creditCard : .checking) {
+			Task { await model.pickNewAccount() }
 		}
 		.tracksUnsavedEdits([
 			model.kind, model.name, model.look, model.counting, model.balance.text, model.source.kind, model.source.paidFromID, model.source.fee.text, model.envelope,

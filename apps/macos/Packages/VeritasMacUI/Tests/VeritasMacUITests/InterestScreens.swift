@@ -115,7 +115,7 @@ enum InterestScreens {
 	/// The car loan's bill with 60.00 typed as interest that is in its balance already.
 	static func billCountedTwice(later: [LaterInterest] = [], onTwoLoans: Bool = false) async throws -> (BillsModel, BillPayModel) {
 		let workspace = try await alreadyAdded(later: later)
-		_ = await workspace.report { ($0 as? StubSession)?.interestStore.isOnTwoLoans = onTwoLoans }
+		if onTwoLoans { _ = await workspace.report { try await ($0 as? StubSession)?.addSecondLoan() } }
 		let model = BillsModel(workspace: workspace)
 		await model.load()
 		let pay = BillPayModel(card: try #require(model.card("car")), model: model)
@@ -245,6 +245,7 @@ enum InterestScreens {
 
 		let later = [LaterInterest(date: "2026-11-05", interest: 5_000), LaterInterest(date: "2026-11-08", interest: 4_820)]
 		let (_, moving) = try await moveCountedTwice(later: later)
+		moving.interestCategoryID = "interest"
 		dialogs.append(("move-money-counted-twice", medium, AnyView(MoveMoneySheet(model: moving))))
 		for payments in [[], later] {
 			let (bills, pay) = try await billCountedTwice(later: payments)

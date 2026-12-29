@@ -81,7 +81,12 @@ public final class AccountsModel {
 	public func create(name: String, kind: NewAccountKind, startingBalance: Int64, loan: LoanTerms? = nil, savingsRate: InterestRateDraft? = nil) async -> Bool {
 		let account = NewAccount(name: name, kind: kind, startingBalance: startingBalance, savingsRate: savingsRate)
 		guard let loan else { return await run(.createAccount(account: account)) }
-		return await workspace.change { try await $0.createAccount(account, loan: loan) } != nil
+		return await createLoan(account, terms: loan) != nil
+	}
+
+	/// The new loan's id, or `nil` when it couldn't be added.
+	public func createLoan(_ account: NewAccount, terms: LoanTerms) async -> String? {
+		await workspace.change { try await $0.createAccount(account, loan: terms) }
 	}
 
 	@discardableResult

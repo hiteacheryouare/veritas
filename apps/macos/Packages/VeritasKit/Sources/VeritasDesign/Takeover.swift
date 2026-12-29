@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The widths a takeover dialog comes in (design/system.md §5).
@@ -475,6 +476,9 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	@State private var isOverflowing = false
 	@State private var titleRowHeight = Self.titleHeight
 	@State private var closeID = UUID()
+	@State private var revealed: [Revealed] = []
+	@State private var position = ScrollPosition()
+	@State private var typing = DialogTyping()
 
 	static var titleHeight: CGFloat { 56 }
 	static var footerHeight: CGFloat { 64 }
@@ -570,11 +574,21 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	private var scrollingBody: some View {
 		let chrome = (tone == nil ? titleRowHeight : bandHeight) + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
 		let available: CGFloat? = maxHeight.isFinite ? max(maxHeight - chrome, 0) : nil
-		return ScrollView {
-			content
-				.padding(Spacing.s5)
-				.frame(maxWidth: .infinity, alignment: .topLeading)
-				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+		return ScrollViewReader { scroller in
+			ScrollView {
+				content
+					.padding(Spacing.s5)
+					.frame(maxWidth: .infinity, alignment: .topLeading)
+					.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+					.coordinateSpace(.named(DialogReveal.space))
+					.background { DialogTypingProbe(typing: typing) }
+			}
+			.scrollPosition($position)
+			.onPreferenceChange(RevealedKey.self) { [$revealed] in $revealed.wrappedValue = $0 }
+			.onChange(of: revealed.map(\.id)) { old, new in
+				guard let first = new.first(where: { !old.contains($0) }) else { return }
+				Task { Motion.perform(.fast) { reveal(first, with: scroller) } }
+			}
 		}
 		.scrollBounceBehavior(.basedOnSize)
 		.onScrollGeometryChange(for: Bool.self) { geometry in
@@ -584,6 +598,14 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 			isOverflowing = overflowing
 		}
 		.frame(height: bodyHeight.map { height in available.map { min(height, $0) } ?? height } ?? available)
+	}
+
+	private func reveal(_ id: String, with scroller: ScrollViewProxy) {
+		guard let warning = revealed.first(where: { $0.id == id })?.frame, let (field, visible) = typing.place() else {
+			scroller.scrollTo(id)
+			return
+		}
+		position.scrollTo(y: DialogReveal.offset(of: warning, from: visible, keeping: field))
 	}
 
 	private var footerRow: some View {
@@ -600,6 +622,94 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 				.frame(height: 1)
 				.opacity(isOverflowing ? 1 : 0)
 		}
+	}
+}
+
+private struct Revealed: Equatable, Sendable {
+	let id: String
+	/// Where it is in the dialog's body.
+	let frame: CGRect
+}
+
+private struct RevealedKey: PreferenceKey {
+	static let defaultValue: [Revealed] = []
+	static func reduce(value: inout [Revealed], nextValue: () -> [Revealed]) {
+		value += nextValue()
+	}
+}
+
+public extension View {
+	/// For a warning or a refusal in a dialog, which can be below what a small window shows. The dialog
+	/// scrolls to it when it first appears, and not again when its words change. Of two at once it shows the first.
+	/// While someone types, the dialog goes only as far as leaves their field in view.
+	func revealsInDialog(_ id: String) -> some View {
+		self.id(id).background {
+			GeometryReader { proxy in
+				Color.clear.preference(key: RevealedKey.self, value: [Revealed(id: id, frame: proxy.frame(in: .named(DialogReveal.space)))])
+			}
+		}
+	}
+}
+
+enum DialogReveal {
+	static let space = "takeover.body"
+
+	/// The least scrolling that shows `warning`, stopped where it would take `field` out of view.
+	static func offset(of warning: CGRect, from visible: CGRect, keeping field: CGRect) -> CGFloat {
+		var top = visible.minY
+		if warning.maxY > visible.maxY { top = min(warning.maxY - visible.height, warning.minY) }
+		if warning.minY < top { top = warning.minY }
+		return min(max(top, field.maxY - visible.height), field.minY)
+	}
+}
+
+/// The field being typed in inside a dialog's body. A field that only has the keys isn't one: AppKit says
+/// editing begins with the first character.
+@MainActor
+private final class DialogTyping {
+	weak var body: NSView?
+	private weak var editor: NSText?
+
+	func began(in editor: NSText?) {
+		if editor?.window === body?.window { self.editor = editor }
+	}
+
+	func ended(in editor: NSText?) {
+		if editor === self.editor { self.editor = nil }
+	}
+
+	/// The field's row and what the dialog shows, both in the body's own coordinates.
+	func place() -> (field: CGRect, visible: CGRect)? {
+		guard let body, let scroll = body.enclosingScrollView, let editor else { return nil }
+		let field = editor.delegate as? NSView ?? editor
+		guard field.isDescendant(of: scroll) else { return nil }
+		let row = field.convert(field.bounds, to: body).insetBy(dx: 0, dy: -Spacing.s3)
+		return (row, scroll.contentView.convert(scroll.contentView.bounds, to: body))
+	}
+}
+
+private struct DialogTypingProbe: NSViewRepresentable {
+	let typing: DialogTyping
+
+	func makeNSView(context: Context) -> NSView {
+		let view = Probe()
+		typing.body = view
+		let center = NotificationCenter.default
+		center.addObserver(view, selector: #selector(Probe.began), name: NSText.didBeginEditingNotification, object: nil)
+		center.addObserver(view, selector: #selector(Probe.ended), name: NSText.didEndEditingNotification, object: nil)
+		view.typing = typing
+		return view
+	}
+
+	func updateNSView(_ view: NSView, context: Context) {}
+
+	final class Probe: NSView {
+		var typing: DialogTyping?
+		override var isFlipped: Bool { true }
+		override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+		@objc func began(_ note: Notification) { typing?.began(in: note.object as? NSText) }
+		@objc func ended(_ note: Notification) { typing?.ended(in: note.object as? NSText) }
 	}
 }
 

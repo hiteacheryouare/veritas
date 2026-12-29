@@ -404,9 +404,9 @@ public enum BillWords {
 	public static func becomesSpending(_ loan: String) -> String { "From now on, its payments count as spending and won't lower \(loan)'s balance." }
 	public static func lastEscrow(whenPaid amount: String) -> String { "Last time's, when you paid \(amount)" }
 	public static let firstEscrow = "Enter what your statement shows, or 0 if there isn't any."
-	/// "Budget 353.83 in Loan principal".
-	public static func budget(_ funding: [PrincipalFunding], format: MoneyFormat) -> String {
-		"Budget \(ListFormatter.localizedString(byJoining: funding.map { "\(format.amount($0.asked)) in \($0.categoryName)" }))"
+	/// "Budget 353.83 in Loan principal", or "Budget the principal in Loan principal".
+	public static func budget(_ principal: [PrincipalToBudget], format: MoneyFormat) -> String {
+		"Budget \(ListFormatter.localizedString(byJoining: principal.map { "\($0.amount.map(format.amount) ?? "the principal") in \($0.envelope)" }))"
 	}
 	public static func whichTransaction(in loan: String) -> String { "Which transaction in \(loan) is this payment?" }
 	public static let chooseTransaction = "Choose a transaction"

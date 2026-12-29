@@ -1573,9 +1573,7 @@ fn a_category_in_a_hidden_group_is_hidden_in_the_plan_file() {
 	assert!(text(&files, "Veritas Plan.csv").contains(",1.00,0.00,1.00,true,false\n"));
 }
 
-/// One run of `groups` against eight runs of a eighth of that, each the best of
-/// several, so a cost that grows with groups times categories shows as a ratio.
-fn plan_time(groups: usize, runs: usize) -> Duration {
+fn plan_of_size(groups: usize) -> (BudgetData, Vec<PlanFigure>) {
 	let mut data = empty_budget();
 	let mut figures = Vec::new();
 	let month = YearMonth::new(2026, 1).unwrap();
@@ -1606,28 +1604,32 @@ fn plan_time(groups: usize, runs: usize) -> Duration {
 			});
 		}
 	}
-	(0..5)
-		.map(|_| {
-			let started = Instant::now();
-			for _ in 0..runs {
-				let artifact = ynab(&data, &ExportScope::default(), Some(figures.clone()));
-				assert!(artifact.bytes.len() > 100);
-			}
-			started.elapsed()
-		})
-		.min()
-		.unwrap()
+	(data, figures)
 }
 
+fn plan_time((data, figures): &(BudgetData, Vec<PlanFigure>), runs: usize) -> Duration {
+	let started = Instant::now();
+	for _ in 0..runs {
+		let artifact = ynab(data, &ExportScope::default(), Some(figures.clone()));
+		assert!(artifact.bytes.len() > 100);
+	}
+	started.elapsed()
+}
+
+/// One plan of 4,000 groups against eight of 500. A cost that grows with groups times
+/// categories makes the one slower. Both are timed in turns, so a busy machine slows them alike.
 #[test]
 fn the_plan_file_grows_linearly_with_groups_times_categories() {
-	let n = 4_000;
-	let whole = plan_time(n, 1);
-	let pieces = plan_time(n / 8, 8);
+	let (whole, piece) = (plan_of_size(4_000), plan_of_size(500));
+	let (mut one, mut eight) = (Duration::MAX, Duration::MAX);
+	for _ in 0..15 {
+		one = one.min(plan_time(&whole, 1));
+		eight = eight.min(plan_time(&piece, 8));
+	}
+	let ratio = one.as_secs_f64() / eight.as_secs_f64();
 	assert!(
-		whole.as_secs_f64() < pieces.as_secs_f64() * 2.0 + 0.05,
-		"{n} groups took {whole:?} against eight runs of {} groups at {pieces:?}",
-		n / 8
+		ratio < 2.0,
+		"one plan of 4,000 groups took {ratio:.1}x as long as eight of 500 ({one:?} against {eight:?})"
 	);
 }
 

@@ -246,6 +246,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	let hasFindings: Bool
 	let backupFails: Bool
 	let hidesDecimals: Bool
+	/// What an account waits for before it's added, for a test that holds one open.
+	var beforeAccountAdded: (@Sendable () async -> Void)?
 	private let lock = NSLock()
 	private var renamedTo: String?
 	private var backup = BackupStatus.none
@@ -904,11 +906,18 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String {
 		try writable()
+		await beforeAccountAdded?()
 		let before = Set(accountStore.list().accounts.map(\.id))
 		_ = try accountStore.perform(.createAccount(account: account))
 		guard let id = accountStore.list().accounts.map(\.id).first(where: { !before.contains($0) }) else { return "" }
 		if let loan { accountStore.setLoanTerms(id, loan) }
 		return id
+	}
+	/// A mortgage and its envelope, paid by the same bill as the car loan.
+	func addSecondLoan() async throws {
+		let name = "Mortgage"
+		let loan = try await createAccount(NewAccount(name: name, kind: .mortgage, startingBalance: 18_400_000), loan: LoanTerms(rateE8: 6_100_000, payment: nil, paymentDay: nil, lender: nil))
+		interestStore.secondLoan = (loan, try await createKindCategory(kind: .debtPrincipal, name: name, unhideGroup: false), name)
 	}
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults { accountStore.loanDefaults(loanAccountID) }
 	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
