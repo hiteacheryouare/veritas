@@ -72,7 +72,10 @@ public final class InterestAnswers {
 		self.workspace = workspace
 	}
 
-	public var words: InterestWords { InterestWords(workspace) }
+	/// The day the page's figures were read, which its dates are worded from.
+	fileprivate var day: String?
+
+	public var words: InterestWords { InterestWords(format: workspace.format, style: workspace.numberStyle, today: day ?? WorkspaceModel.today()) }
 	public var canAnswer: Bool { !isBusy && workspace.readOnly == nil }
 
 	public func add(_ entry: InterestEntry) async -> Added? {
@@ -194,6 +197,7 @@ public final class AccountInterestModel {
 		switch await workspace.attempt({ try await $0.accountInterest(id, today: today) }) {
 		case .success(let found)?:
 			interest = found
+			answers.day = today
 			(hasFailed, failure) = (false, nil)
 			if found.loan != nil, let details = await workspace.report({ try await $0.loanDetails(id, today: today) }) {
 				canForgive = details.details.method != .monthly

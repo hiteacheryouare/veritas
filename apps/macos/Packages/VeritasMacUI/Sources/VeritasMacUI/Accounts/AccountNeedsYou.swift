@@ -34,6 +34,7 @@ struct AccountNeedsYou: View {
 						.accessibilityIdentifier("interest.tryAgain")
 				}
 			}
+			.padding(.top, Spacing.s4 - Spacing.s3)
 			.motionTransition(.reveal)
 		} else if model.needsAnswer, let interest = model.interest {
 			VStack(alignment: .leading, spacing: Spacing.s2) {

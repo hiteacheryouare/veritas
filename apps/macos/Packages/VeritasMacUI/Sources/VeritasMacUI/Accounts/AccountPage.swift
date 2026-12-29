@@ -108,7 +108,7 @@ private struct Reaching: Shape {
 
 /// Its title, what scrolls, its filters, then the table.
 private struct AccountPageLayout: Layout {
-	private static func leastTable(in page: CGFloat) -> CGFloat { page < 600 ? 120 : 164 }
+	private static func leastTable(in page: CGFloat) -> CGFloat { page < 600 ? 104 : 164 }
 
 	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
 		let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0

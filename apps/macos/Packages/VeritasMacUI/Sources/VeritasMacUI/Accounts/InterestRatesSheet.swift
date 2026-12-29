@@ -132,6 +132,7 @@ struct RatePopover: View {
 					Button(InterestWords.allRates, action: allRates)
 						.buttonStyle(.ghost)
 						.fixedSize()
+						.padding(.leading, -Spacing.s2)
 						.accessibilityIdentifier("rate.all")
 				}
 			}

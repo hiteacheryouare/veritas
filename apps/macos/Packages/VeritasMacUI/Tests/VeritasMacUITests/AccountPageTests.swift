@@ -18,11 +18,22 @@ struct AccountPageTests {
 			.max { $0.frame.width < $1.frame.width }
 	}
 
-	private func withPage(_ scene: StubInterest.Scene, _ body: (TakeoverWindow) async throws -> Void) async throws {
+	@Observable final class Reader {
+		var level = ExperienceLevel.new
+	}
+
+	private struct Read<Page: View>: View {
+		let reader: Reader
+		let page: Page
+
+		var body: some View { page.environment(\.experienceLevel, reader.level) }
+	}
+
+	private func withPage(_ scene: StubInterest.Scene, reader: Reader = Reader(), _ body: (TakeoverWindow) async throws -> Void) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
 			let window = TakeoverWindow(size: InterestScreens.smallest) {
-				AccountRegisterScreen(workspace: workspace, accountID: InterestScreens.account(scene))
+				Read(reader: reader, page: AccountRegisterScreen(workspace: workspace, accountID: InterestScreens.account(scene)))
 			}
 			defer { window.close() }
 			_ = try await Press.find("interest.needsYou", in: window)
@@ -72,12 +83,13 @@ struct AccountPageTests {
 
 	@Test(arguments: [StubInterest.Scene.waiting, .stillPaying])
 	func openDetailsLeaveTheTitleAndTheTable(scene: StubInterest.Scene) async throws {
-		DetailsKind.forgetChoices()
-		defer { DetailsKind.forgetChoices() }
-		try await withPage(scene) { window in
+		// Pressing Details would write a choice that every other page in this process follows.
+		let reader = Reader()
+		try await withPage(scene, reader: reader) { window in
 			@MainActor func isOpen() -> Bool { Press.element("register.details", in: window.host).map { Press.spoken(in: $0).contains("Expanded") } ?? false }
 			_ = try await Press.find("register.details", in: window)
-			if !isOpen() { try await Press.press("register.details", in: window) }
+			#expect(!isOpen(), "Details start closed")
+			reader.level = .experienced
 			#expect(await window.until { isOpen() }, "Details open")
 			await window.settle(0.6)
 			try await expectTitleAndTable(in: window, "with Details open")
@@ -153,7 +165,7 @@ struct AccountPageTests {
 		}
 	}
 
-	@Test(arguments: [(456.0, 40, 120.0), (748, 40, 164), (456, 2, 268)])
+	@Test(arguments: [(456.0, 40, 104.0), (748, 40, 164), (456, 2, 268)])
 	func theTableGivesWayOnlyToItsLeast(height: Double, rows: Int, table: Double) async throws {
 		let state = Tall()
 		let window = TakeoverWindow(size: CGSize(width: 674, height: height)) { TallPage(state: state, rows: rows) }
