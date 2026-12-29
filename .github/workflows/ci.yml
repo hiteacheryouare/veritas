@@ -187,7 +187,7 @@ jobs:
         run: |
           set -o pipefail
           swift test 2>&1 | tee "$RUNNER_TEMP/kit.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/kit.log"
+          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/kit.log" 1
 
   # The app needs the macOS 27 SDK, which only GitHub's xcode-27 preview image has.
   # Not a required check while the image is in preview. UI tests may fail: hosted
@@ -223,7 +223,7 @@ jobs:
         run: |
           set -o pipefail
           swift test 2>&1 | tee "$RUNNER_TEMP/kit.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/kit.log"
+          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/kit.log" 3
 
       # The screen package's tests, including the check that every bundled bank logo and icon draws.
       # The tour card draws no readable text on the hosted image, so its two text checks run locally only.
@@ -240,7 +240,7 @@ jobs:
         run: |
           set -o pipefail
           swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)' --skip 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill' --skip 'ToolbarSegmentKeyboardTests' --skip 'SettingsSearchFocusTests' --skip 'InterestTypingTests' 2>&1 | tee "$RUNNER_TEMP/mac-ui.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/mac-ui.log"
+          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/mac-ui.log" 1
 
       - name: Toolbar segment keyboard
         if: ${{ !cancelled() }}
@@ -248,7 +248,7 @@ jobs:
         run: |
           set -o pipefail
           swift test --skip-build --filter 'ToolbarSegmentKeyboardTests' 2>&1 | tee "$RUNNER_TEMP/keyboard.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/keyboard.log"
+          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/keyboard.log" 1
           grep -Eq 'Test whileAnotherControlHasFocusTheArrowsLeaveTheChoiceAlone\(\) started' "$RUNNER_TEMP/keyboard.log"
 
       - name: Settings search focus
@@ -257,7 +257,7 @@ jobs:
         run: |
           set -o pipefail
           swift test --skip-build --filter 'SettingsSearchFocusTests' 2>&1 | tee "$RUNNER_TEMP/focus.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/focus.log"
+          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/focus.log" 1
           grep -Eq 'Test pickingAGroupLeavesTheSearchFieldAlone\(\) started' "$RUNNER_TEMP/focus.log"
 
       # These type into text fields, and the input methods that come up can stop the process.
@@ -267,7 +267,7 @@ jobs:
         run: |
           set -o pipefail
           swift test --skip-build --filter 'InterestTypingTests' 2>&1 | tee "$RUNNER_TEMP/interest-typing.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/interest-typing.log"
+          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/interest-typing.log" 1
           grep -Eq 'Test zeroInTheAmountPopoverPointsToSkip\(\) started' "$RUNNER_TEMP/interest-typing.log"
 
       # Runs even when the step before failed, and fails if the filter finds no test to run.
@@ -277,7 +277,7 @@ jobs:
         run: |
           set -o pipefail
           swift test --skip-build --filter 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill' 2>&1 | tee "$RUNNER_TEMP/sweep.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/sweep.log"
+          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/sweep.log" 1
           grep -Eq 'Test everyCheckboxIsDrawnOnTheFill[A-Za-z]*\(.*\) started' "$RUNNER_TEMP/sweep.log"
 
       - name: Build the app
