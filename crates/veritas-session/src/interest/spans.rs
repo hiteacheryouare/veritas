@@ -305,7 +305,7 @@ pub(super) fn inside(spans: &[InterestSpan], on: CivilDate) -> bool {
 
 /// The first day of the month that ends on the due date nearest before `due`
 /// or on it.
-fn due_on(due: CivilDate, day: u8) -> Result<CivilDate, CoreError> {
+pub(super) fn due_on(due: CivilDate, day: u8) -> Result<CivilDate, CoreError> {
 	day_after(interest_day_until(day_before(due)?, day)?)
 }
 

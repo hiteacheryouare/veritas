@@ -18,8 +18,9 @@ use std::collections::BTreeMap;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, AccountRate, AddedInterest, BudgetData,
-	CategoryId, InterestKind, InterestSpan, LoanMethod, LoanPart, PayeeId, Row, ScheduleId,
-	SpanReason, SplitRole, TransactionId, day_after,
+	CategoryId, InterestKind, InterestPeriod, InterestSpan, LOAN_INTEREST_NOTE, LoanMethod,
+	LoanPart, PayeeId, PeriodStatus, Row, ScheduleId, SpanReason, SplitRole, TransactionId,
+	day_after,
 };
 use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
@@ -2034,4 +2035,116 @@ fn a_bills_own_interest_is_an_estimate_and_the_persons_is_not() {
 	let february = book.send("home", &request).unwrap();
 	assert_eq!(book.lines(&february), split(115_500, 45_000, 43_500));
 	assert_eq!(estimated(&book, &february), []);
+}
+
+/// INT-13's Count in Net profit, for rows added on `dates` whose records were
+/// lost: the days each rebuilt record covers.
+fn rebuilt(
+	lent: Lent,
+	dates: &[&str],
+	change: impl FnOnce(&mut BudgetData),
+) -> Vec<(String, String)> {
+	let mut book = Book::with("2027-04-10", |data| {
+		add_loan(data, "car", 2_000_000, lent);
+		for date in dates {
+			let mut row = typed(&format!("added-{date}"), "car", date, -12_083);
+			row.payee = None;
+			row.notes = Some(LOAN_INTEREST_NOTE.to_owned());
+			data.transactions.insert(row.id.clone(), row);
+		}
+		change(data);
+	});
+	let kept = book.data().interest_periods.clone();
+	book.act(|data, today, _| interest::count_lost_interest(data, today))
+		.unwrap();
+	let periods = book.data().interest_periods.iter();
+	let new = periods.filter(|(key, _)| !kept.contains_key(*key));
+	new.map(|(_, period)| {
+		assert_eq!((period.computed, &period.holds), (None, &None));
+		(period.start.to_string(), period.end.to_string())
+	})
+	.collect()
+}
+
+fn days(expected: &[(&str, &str)]) -> Vec<(String, String)> {
+	let days = expected.iter();
+	days.map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
+		.collect()
+}
+
+#[test]
+fn a_monthly_loans_rebuilt_records_start_the_day_after_a_due_date() {
+	let mortgage = || labeled(AccountLabel::Mortgage);
+	let fifteenth = ["2027-02-15", "2027-03-15"];
+	assert_eq!(
+		rebuilt(mortgage(), &fifteenth, |_| {}),
+		days(&[("2027-01-16", "2027-02-15"), ("2027-02-16", "2027-03-15")])
+	);
+
+	let mut due_the_10th = mortgage();
+	due_the_10th.meta.loan_payment_day = Some(10);
+	assert_eq!(
+		rebuilt(due_the_10th.clone(), &fifteenth, |_| {}),
+		days(&[("2027-02-11", "2027-02-15"), ("2027-02-16", "2027-03-15")]),
+		"the loan's payment day comes before the row's"
+	);
+
+	let first = ["2027-02-01", "2027-03-01"];
+	for lent in [mortgage(), labeled(AccountLabel::AutoLoan), due_the_10th] {
+		let tracked = |data: &mut BudgetData| {
+			track(data, "car", LoanMethod::Monthly, 1, "2027-03-02", 7_250_000);
+		};
+		assert_eq!(
+			rebuilt(lent, &first, tracked),
+			days(&[("2027-01-02", "2027-02-01"), ("2027-02-02", "2027-03-01")]),
+			"the settings that are left say how it builds"
+		);
+	}
+}
+
+#[test]
+fn a_daily_loans_first_rebuilt_record_starts_with_its_month_or_its_stretch() {
+	for (stretch, from) in [
+		(None, "2027-02-01"),
+		(Some("2027-01-05"), "2027-02-01"),
+		(Some("2027-02-10"), "2027-02-10"),
+		(Some("2027-03-05"), "2027-02-01"),
+	] {
+		let paused = |data: &mut BudgetData| {
+			if let Some(stretch) = stretch {
+				pause(data, "car", stretch, None);
+			}
+		};
+		let car = labeled(AccountLabel::AutoLoan);
+		assert_eq!(
+			rebuilt(car, &["2027-02-28", "2027-03-31"], paused),
+			days(&[(from, "2027-02-28"), ("2027-03-01", "2027-03-31")]),
+			"{stretch:?}"
+		);
+	}
+}
+
+#[test]
+fn a_rebuilt_record_starts_after_the_added_interest_that_kept_its_own() {
+	for label in [AccountLabel::AutoLoan, AccountLabel::Mortgage] {
+		let recorded = |data: &mut BudgetData| {
+			let row = typed("kept", "car", "2027-02-10", -4_000);
+			let period = InterestPeriod {
+				account: AccountId::new("car"),
+				start: day("2027-01-11"),
+				end: day("2027-02-10"),
+				status: PeriodStatus::Booked,
+				transaction: Some(row.id.clone()),
+				computed: None,
+				holds: None,
+			};
+			data.transactions.insert(row.id.clone(), row);
+			data.interest_periods
+				.insert((period.account.clone(), period.end), period);
+		};
+		assert_eq!(
+			rebuilt(labeled(label), &["2027-02-28", "2027-03-31"], recorded),
+			days(&[("2027-02-11", "2027-02-28"), ("2027-03-01", "2027-03-31")])
+		);
+	}
 }
