@@ -1436,9 +1436,13 @@ impl LoanBook {
 			(read(&rows), reaches(&rows))
 		};
 		// Extra principal says nothing about what the main payment is made of.
+		let zero = Money::ZERO;
+		let mut every = self.payments.iter();
+		let any_split = every.any(|paid| paid.interest > zero || paid.escrow > zero);
 		let tells = |of: &Pattern| {
-			(!self.mortgage || of.escrow > Money::ZERO)
-				&& (self.knows_rate() || of.interest > Money::ZERO)
+			(!self.mortgage || of.escrow > zero)
+				&& (self.knows_rate() || of.interest > zero)
+				&& (!any_split || of.interest > zero || of.escrow > zero)
 		};
 		let of_loan = |any: bool| {
 			let payments = self.payments.iter().rev().filter(whole).filter(usable);

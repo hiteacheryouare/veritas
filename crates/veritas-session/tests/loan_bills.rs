@@ -52,10 +52,14 @@ fn to_home(amount: i64, start: &str) -> Bill {
 
 /// A payment written with the loan's own Record payment.
 fn record(book: &mut Book, date: &str, total: i64, interest: i64, escrow: i64) {
+	record_to(book, "home", date, [total, interest, escrow]);
+}
+
+fn record_to(book: &mut Book, loan: &str, date: &str, [total, interest, escrow]: [i64; 3]) {
 	let draft = PaymentDraft {
 		id: None,
 		from: AccountId::new("checking"),
-		loan: AccountId::new("home"),
+		loan: AccountId::new(loan),
 		date: day(date),
 		parts: Parts {
 			total: cents(total),
@@ -1538,6 +1542,43 @@ fn an_extra_bill_never_hides_the_main_bills_escrow_or_takes_its_interest() {
 			last: cents(204_000),
 			now: cents(209_000)
 		})
+	);
+}
+
+/// loans.md LN-3's pattern, on a loan that isn't a mortgage and has a rate.
+#[test]
+fn extra_principal_never_takes_a_new_bills_escrow_from_it() {
+	let car = |recorded: &[(&str, [i64; 3])]| {
+		let mut book = Book::with("2026-12-22", |data| {
+			let meta = borrowed(AccountLabel::AutoLoan, Some(725));
+			add_loan(data, "car", 2_000_000, meta);
+		});
+		for (date, parts) in recorded {
+			record_to(&mut book, "car", date, *parts);
+		}
+		book.add("car", &to_car(45_000, "2027-01-01"));
+		book
+	};
+	let regular = ("2026-12-01", [45_000, 12_315, 2_500]);
+	let extra = ("2026-12-20", [20_000, 0, 0]);
+	let shown = |book: &Book| preview(book, "car", 45_000, "2027-01-01");
+
+	let mut book = car(&[regular, extra]);
+	assert_eq!(shown(&book), split(11_780, 2_500, 30_720));
+	book.run("2027-01-01");
+	let january = book.posted("car", "2027-01-01").expect("it posts");
+	assert_eq!(book.lines(&january), split(11_780, 2_500, 30_720));
+
+	let later = ("2026-12-21", [5_000, 0, 0]);
+	assert_eq!(
+		shown(&car(&[regular, extra, later])),
+		split(11_750, 2_500, 30_750),
+		"however many there are"
+	);
+	assert_eq!(
+		shown(&car(&[extra, later])),
+		split(11_932, 0, 33_068),
+		"a loan that only ever had principal payments has no escrow"
 	);
 }
 
