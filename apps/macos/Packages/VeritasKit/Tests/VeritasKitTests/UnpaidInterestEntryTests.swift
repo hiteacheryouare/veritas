@@ -1,0 +1,136 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// Unpaid interest someone typed from their statement waits as an entry of its own, beside the months.
+@MainActor
+struct UnpaidInterestEntryTests {
+	private let words = InterestWords(format: MoneyFormat(), style: .commaDot, today: "2026-04-10")
+	private let typed = InterestEntry(
+		accountId: "carloan", start: "2026-03-20", end: "2026-03-20", isLoan: true, amount: 9_000, rates: [], noRate: nil, candidate: nil, reconciledPast: nil, unpaidId: "u1"
+	)
+	private let march = InterestEntry(
+		accountId: "carloan", start: "2026-03-01", end: "2026-03-20", isLoan: true, amount: 6_707,
+		rates: [InterestRateDays(rateE8: 6_800_000, basis: .interestRate, start: "2026-03-01", end: "2026-03-20")], noRate: nil, candidate: nil, reconciledPast: nil
+	)
+
+	@Test func itIsNamedByItsDateAndNeverAsAMonth() {
+		#expect(words.title(typed) == "Unpaid interest on Mar 20" && words.name(typed) == "Unpaid interest on Mar 20")
+		#expect(words.first(typed, of: 3) == "Unpaid interest on Mar 20, the first of 3" && words.first(typed, of: 1) == "Unpaid interest on Mar 20")
+		#expect(words.firstInterest(typed) == "First, the unpaid interest on Mar 20")
+		#expect(words.line(typed) == "From your statement")
+		#expect(words.revised(InterestRevision(end: "2026-03-20", recorded: 9_000, now: 8_500, unpaidId: "u1")) == "The unpaid interest on Mar 20 now comes to 85.00")
+		#expect(words.added(typed, on: "2026-03-22") == "Added the unpaid interest on Mar 22", "the day they chose for it")
+		#expect(words.added(march, on: "2026-03-22") == "Added March's interest")
+	}
+
+	@Test func itReadsAsTheStatementsFigureAndNotAsOurs() {
+		#expect(words.spoken(typed, after: nil) == "Unpaid interest on Mar 20, 90.00, From your statement")
+		#expect(words.spoken(march, after: typed).hasSuffix(", after the unpaid interest on Mar 20"))
+		#expect(words.spoken(typed, after: march).hasSuffix(", after March's"))
+	}
+
+	@Test func whatThereIsToKnowFirstReplacesItsLine() {
+		var entry = typed
+		entry.mayBePaid = InterestMayBePaid(paid: 2_000, left: 7_000)
+		#expect(words.line(entry) == "Later payments may already have paid 20.00 of this, leaving 70.00 to add.")
+		entry.reconciledPast = "2026-04-02"
+		#expect(words.line(entry) == "You've reconciled past Apr 2, so this may already be in your balance.")
+		entry.candidate = InterestCandidate(transactionId: "t", payee: "Harbor Credit Union", amount: 9_000, date: "2026-03-21")
+		#expect(words.title(entry) == "Is this the unpaid interest on Mar 20?" && words.line(entry).hasPrefix("Harbor Credit Union, "))
+	}
+
+	/// Two rows with one identity would swap focus and buttons.
+	@Test func entriesOnOneDateAreToldApart() {
+		var other = typed
+		other.unpaidId = "u2"
+		#expect(Set([typed.id, other.id, march.id]).count == 3 && march.id == "carloan.2026-03-20")
+		let revisions = [nil, "u1", "u2"].map { InterestRevision(end: "2026-03-20", recorded: 9_000, now: 8_500, unpaidId: $0) }
+		#expect(Set(revisions.map(\.id)).count == 3 && revisions[0].id == "revised.2026-03-20")
+	}
+
+	@Test func leavingMonthsOutNeverLeavesItOut() {
+		let page = AccountInterest(
+			home: .loan, isOn: true, rate: nil, nextRate: nil, finding: nil, waiting: [march, typed], canAdd: InterestAdded(entries: 2, months: 1, month: nil),
+			revised: [
+				InterestRevision(end: "2026-03-20", recorded: 6_707, now: 6_000), InterestRevision(end: "2026-03-20", recorded: 9_000, now: 8_500, unpaidId: "u1")
+			],
+			hidden: InterestHidden(ends: ["2026-03-20"], count: 1, total: 6_707, rates: []),
+			hiddenRevised: InterestHiddenRevisions(ends: ["2026-03-20"], count: 1, recorded: 6_707, now: 6_000), comparison: nil, savings: nil, loan: nil
+		)
+		#expect(page.waitingRows(all: false).map(\.id) == ["rest", typed.id])
+		#expect(page.revisedRows(all: false).map(\.id) == ["revised.rest", "revised.2026-03-20.u1"])
+		#expect(page.waitingRows(all: true).count == 2)
+	}
+
+	@Test func everyAnswerNamesTheEntryItIsAbout() async throws {
+		let session = UnpaidEntrySession()
+		let workspace = WorkspaceModel(library: UnpaidEntryLibrary(session: session), format: MoneyFormat())
+		await workspace.openDocument(session.file)
+		try #require(workspace.phase == .open)
+		let answers = InterestAnswers(workspace: workspace)
+		var asked = typed
+		asked.candidate = InterestCandidate(transactionId: "t", payee: nil, amount: 9_000, date: "2026-03-21")
+		let revision = InterestRevision(end: "2026-03-20", recorded: 9_000, now: 8_500, unpaidId: "u1")
+		#expect(await answers.add(typed) != nil)
+		#expect(await answers.add(typed, amount: 8_800, on: "2026-03-22") != nil)
+		#expect(await answers.skip(typed))
+		#expect(await answers.confirm(asked))
+		#expect(await answers.keep(revision, in: "carloan"))
+		#expect(await answers.useNew(revision, in: "carloan"))
+		#expect(await answers.skip(march))
+		#expect(session.answers == [
+			.add(accountId: "carloan", end: "2026-03-20", unpaidId: "u1"), .addOwn(accountId: "carloan", end: "2026-03-20", date: "2026-03-22", amount: 8_800, unpaidId: "u1"),
+			.skip(accountId: "carloan", end: "2026-03-20", unpaidId: "u1"), .confirm(accountId: "carloan", end: "2026-03-20", transactionId: "t", unpaidId: "u1"),
+			.keep(accountId: "carloan", end: "2026-03-20", unpaidId: "u1"), .useNew(accountId: "carloan", end: "2026-03-20", unpaidId: "u1"),
+			.skip(accountId: "carloan", end: "2026-03-20", unpaidId: nil)
+		])
+		await workspace.closeBudget()
+	}
+
+	/// A bank's line is about the period that ends that day.
+	@Test func aBanksLineNeverTakesItForThePeriodThatEndsThatDay() async throws {
+		let session = UnpaidEntrySession()
+		session.waiting = [typed, march]
+		let workspace = WorkspaceModel(library: UnpaidEntryLibrary(session: session), format: MoneyFormat())
+		await workspace.openDocument(session.file)
+		await workspace.refresh()
+		#expect(workspace.waitingInterest("carloan", ending: "2026-03-20") == march)
+		await workspace.closeBudget()
+	}
+}
+
+private final class UnpaidEntrySession: BudgetSession, @unchecked Sendable {
+	let canExport = true
+	let file = URL(filePath: "/tmp/Household.veritas")
+	@Guarded var answers: [InterestCommand] = []
+	@Guarded var waiting: [InterestEntry] = []
+
+	func overview() async throws -> BudgetOverview { BudgetOverview(name: "Household", document: file, readOnly: nil, accountGroups: []) }
+	func undo() async throws {}
+	func redo() async throws {}
+	func maintain() async throws {}
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
+	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+	func close() async {}
+	func perform(_ command: Command) async throws {
+		if case .interest(let answer, _, _, _) = command { answers.append(answer) }
+	}
+	func interestOverview(today: String) async throws -> InterestOverview {
+		InterestOverview(
+			accounts: [AccountInterestWaiting(accountId: "carloan", waiting: waiting, question: nil, balanceDue: nil, rateCheck: nil)], waiting: UInt32(waiting.count),
+			canAdd: InterestAdded(entries: 0, months: 0, month: nil), savings: []
+		)
+	}
+}
+
+private struct UnpaidEntryLibrary: BudgetLibrary {
+	let session: UnpaidEntrySession
+	func newBudgetDirectory() -> URL { session.file }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
+	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
+	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
+}

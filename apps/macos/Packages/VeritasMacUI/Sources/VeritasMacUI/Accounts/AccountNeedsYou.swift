@@ -150,13 +150,13 @@ struct AccountNeedsYou: View {
 	}
 
 	private func revised(_ revision: InterestRevision) -> some View {
-		NeedsRow(title: words.revised(revision), line: "", identifier: "interest.revised.\(revision.end)", problem: interestProblem) {
+		NeedsRow(title: words.revised(revision), line: "", identifier: "interest.\(revision.id)", problem: interestProblem) {
 			Group {
 				Button(words.keep(revision.recorded)) { run { await answers.keep(revision, in: model.accountID) } }
-					.focused($focused, equals: "revised.\(revision.end)")
+					.focused($focused, equals: revision.id)
 					.accessibilityIdentifier("interest.revised.keep")
 				Button(words.use(revision.now)) { run { await answers.useNew(revision, in: model.accountID) } }
-					.focused($focused, equals: "revised.\(revision.end).use")
+					.focused($focused, equals: "\(revision.id).use")
 					.accessibilityIdentifier("interest.revised.use")
 			}
 			.disabled(!answers.canAnswer)
@@ -219,7 +219,7 @@ struct AccountNeedsYou: View {
 	/// The keys go to the first answer left, or on to the table.
 	private func moveOn() {
 		guard model.needsAnswer, let interest = model.interest else { return finished() }
-		focused = interest.waiting.first?.id ?? interest.revised.first.map { "revised.\($0.end)" }
+		focused = interest.waiting.first?.id ?? interest.revised.first?.id
 			?? (interest.finding?.isDue == true ? "finding" : interest.loan?.question != nil ? "question" : "whole")
 	}
 

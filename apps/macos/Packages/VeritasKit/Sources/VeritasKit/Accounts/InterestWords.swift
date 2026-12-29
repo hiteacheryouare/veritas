@@ -361,11 +361,16 @@ public struct InterestWords: Equatable, Sendable {
 	public static let skipInstead = "If there was no interest, skip it instead."
 
 	public static func interest(_ end: String) -> String { "\(month(end))'s interest" }
+	private func unpaid(on date: String) -> String { "unpaid interest on \(day(date))" }
+
+	/// "January's interest", or for what the person typed, "Unpaid interest on Jan 20".
+	public func name(_ entry: InterestEntry) -> String { entry.unpaidId == nil ? Self.interest(entry.end) : "\(Self.unpaidInterest) on \(day(entry.end))" }
+	private func inSentence(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "the \(unpaid(on: end))" }
 	public static func addAll(_ count: UInt32) -> String { "Add All \(count)" }
 
 	public func title(_ entry: InterestEntry) -> String {
-		if entry.candidate != nil { return "Is this \(Self.month(entry.end))'s interest?" }
-		guard let missing = entry.noRate, let first = entry.rates.first?.start ?? Optional(Self.next(missing.end)) else { return Self.interest(entry.end) }
+		if entry.candidate != nil { return "Is this \(inSentence(entry.end, unpaidId: entry.unpaidId))?" }
+		guard let missing = entry.noRate, let first = entry.rates.first?.start ?? Optional(Self.next(missing.end)) else { return name(entry) }
 		return "\(Self.interest(entry.end)), from \(day(first))"
 	}
 
@@ -380,8 +385,10 @@ public struct InterestWords: Equatable, Sendable {
 				? "Later payments may already have paid all of this, leaving nothing to add."
 				: "Later payments may already have paid \(amount(later.paid)) of this, leaving \(amount(later.left)) to add."
 		}
-		return rates(entry, spoken: false)
+		return entry.unpaidId == nil ? rates(entry, spoken: false) : Self.fromStatement
 	}
+
+	private static let fromStatement = "From your statement"
 
 	func rates(_ entry: InterestEntry, spoken: Bool) -> String {
 		func text(_ days: InterestRateDays) -> String { spoken ? spokenRate(days.rateE8, days.basis) : rate(days.rateE8, days.basis) }
@@ -394,7 +401,10 @@ public struct InterestWords: Equatable, Sendable {
 	}
 
 	public func noAdd(_ entry: InterestEntry) -> String { "No, Add \(amount(entry.amount))" }
-	public func revised(_ revision: InterestRevision) -> String { "\(Self.interest(revision.end)) now comes to \(amount(revision.now))" }
+	public func revised(_ revision: InterestRevision) -> String {
+		let name = revision.unpaidId == nil ? Self.interest(revision.end) : "The \(unpaid(on: revision.end))"
+		return "\(name) now comes to \(amount(revision.now))"
+	}
 	public func keep(_ amount: Int64) -> String { "Keep \(self.amount(amount))" }
 	public func use(_ amount: Int64) -> String { "Use \(self.amount(amount))" }
 
@@ -422,16 +432,20 @@ public struct InterestWords: Equatable, Sendable {
 		[Self.title(hidden), about(hidden.total), rates(hidden, spoken: true)].compactMap(\.self).joined(separator: ", ")
 	}
 
-	/// `after` is the month before it that hasn't been answered.
+	/// `after` is the one before it that hasn't been answered. A figure from their statement isn't "about" anything.
 	public func spoken(_ entry: InterestEntry, after earlier: InterestEntry?) -> String {
-		let facts = entry.candidate == nil && !entry.hasNote ? rates(entry, spoken: true) : line(entry)
-		return [title(entry), about(entry.amount), facts, earlier.map { "after \(Self.month($0.end))'s" }].compactMap(\.self).joined(separator: ", ")
+		let isUnpaid = entry.unpaidId != nil
+		let facts = entry.candidate == nil && !entry.hasNote && !isUnpaid ? rates(entry, spoken: true) : line(entry)
+		let after = earlier.map { $0.unpaidId == nil ? "after \(Self.month($0.end))'s" : "after the \(unpaid(on: $0.end))" }
+		return [title(entry), isUnpaid ? amount(entry.amount) : about(entry.amount), facts, after].compactMap(\.self).joined(separator: ", ")
 	}
 
 	// MARK: Toasts
 
 	public static let undo = "Undo"
 	public static func added(_ end: String) -> String { "Added \(month(end))'s interest" }
+	/// `date` is where it went, which they can choose.
+	public func added(_ entry: InterestEntry, on date: String) -> String { entry.unpaidId == nil ? Self.added(entry.end) : "Added the \(unpaid(on: date))" }
 	public static func added(_ added: InterestAdded) -> String {
 		added.month.map { Self.added($0) } ?? "Added interest for \(added.months) months"
 	}
@@ -449,8 +463,8 @@ public struct InterestWords: Equatable, Sendable {
 	public static let addAllInterest = "Add All Interest"
 	public static let answer = "Answer…"
 
-	public static func first(_ entry: InterestEntry, of count: Int) -> String {
-		count > 1 ? "\(interest(entry.end)), the first of \(count)" : interest(entry.end)
+	public func first(_ entry: InterestEntry, of count: Int) -> String {
+		count > 1 ? "\(name(entry)), the first of \(count)" : name(entry)
 	}
 
 	public func question(_ question: LoanQuestion) -> String {
@@ -611,7 +625,7 @@ public struct InterestWords: Equatable, Sendable {
 	// MARK: Reconciling, closing and moving on budget
 
 	public func firstInterest(_ entry: InterestEntry) -> String {
-		entry.candidate == nil ? "First, \(Self.month(entry.end))'s interest" : title(entry)
+		entry.candidate == nil ? "First, \(inSentence(entry.end, unpaidId: entry.unpaidId))" : title(entry)
 	}
 
 	public static let finalInterest = "Final interest from the bank"

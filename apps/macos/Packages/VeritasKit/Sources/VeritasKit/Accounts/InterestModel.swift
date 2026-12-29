@@ -3,9 +3,14 @@ import Observation
 import VeritasCore
 
 extension InterestEntry: Identifiable {
-	public var id: String { "\(accountId).\(end)" }
+	/// Unpaid interest the person typed can have the same date as a month's, or as another of its kind.
+	public var id: String { [accountId, end, unpaidId].compactMap(\.self).joined(separator: ".") }
 	/// Something to know before adding it, in place of its rates.
 	public var hasNote: Bool { reconciledPast != nil || noRate != nil || mayBePaid != nil }
+}
+
+extension InterestRevision: Identifiable {
+	public var id: String { ["revised", end, unpaidId].compactMap(\.self).joined(separator: ".") }
 }
 
 /// A row in Needs you: one of the entries, or what stands for the ones left out.
@@ -21,26 +26,25 @@ extension ShortenedRow where Entry == InterestEntry {
 }
 
 extension ShortenedRow where Entry == InterestRevision {
-	public var id: String { if case .entry(let revision) = self { "revised.\(revision.end)" } else { "revised.rest" } }
+	public var id: String { if case .entry(let revision) = self { revision.id } else { "revised.rest" } }
 }
 
 extension AccountInterest {
 	/// What waits, oldest first. The core says which entries can be left out (INT-6.14).
 	public func waitingRows(all: Bool) -> [ShortenedRow<InterestEntry, InterestHidden>] {
-		Self.shortened(waiting, leavingOut: all ? nil : hidden, ends: hidden?.ends, end: \.end)
+		Self.shortened(waiting, leavingOut: all ? nil : hidden) { $0.unpaidId == nil && $1.ends.contains($0.end) }
 	}
 
 	public func revisedRows(all: Bool) -> [ShortenedRow<InterestRevision, InterestHiddenRevisions>] {
-		Self.shortened(revised, leavingOut: all ? nil : hiddenRevised, ends: hiddenRevised?.ends, end: \.end)
+		Self.shortened(revised, leavingOut: all ? nil : hiddenRevised) { $0.unpaidId == nil && $1.ends.contains($0.end) }
 	}
 
 	/// The rest stands where the first one left out would be.
-	private static func shortened<Entry, Rest>(_ entries: [Entry], leavingOut rest: Rest?, ends: [String]?, end: KeyPath<Entry, String>) -> [ShortenedRow<Entry, Rest>] {
-		guard let rest, let ends else { return entries.map { .entry($0) } }
-		let isOut = Set(ends)
+	private static func shortened<Entry, Rest>(_ entries: [Entry], leavingOut rest: Rest?, isOut: (Entry, Rest) -> Bool) -> [ShortenedRow<Entry, Rest>] {
+		guard let rest else { return entries.map { .entry($0) } }
 		var rows: [ShortenedRow<Entry, Rest>] = [], isPlaced = false
 		for entry in entries {
-			if !isOut.contains(entry[keyPath: end]) {
+			if !isOut(entry, rest) {
 				rows.append(.entry(entry))
 			} else if !isPlaced {
 				rows.append(.rest(rest))
@@ -94,12 +98,12 @@ public final class InterestAnswers {
 	public var canAnswer: Bool { !isBusy && workspace.readOnly == nil }
 
 	public func add(_ entry: InterestEntry) async -> Added? {
-		await adding(.add(accountId: entry.accountId, end: entry.end), to: entry.accountId, saying: InterestWords.added(entry.end))
+		await adding(.add(accountId: entry.accountId, end: entry.end, unpaidId: entry.unpaidId), to: entry.accountId, saying: words.added(entry, on: entry.end))
 	}
 
 	/// The figure and date the person knows.
 	public func add(_ entry: InterestEntry, amount: Int64, on date: String) async -> Added? {
-		await adding(.addOwn(accountId: entry.accountId, end: entry.end, date: date, amount: amount), to: entry.accountId, saying: InterestWords.added(entry.end))
+		await adding(.addOwn(accountId: entry.accountId, end: entry.end, date: date, amount: amount, unpaidId: entry.unpaidId), to: entry.accountId, saying: words.added(entry, on: date))
 	}
 
 	/// Every account's, or one's.
@@ -110,13 +114,13 @@ public final class InterestAnswers {
 
 	@discardableResult
 	public func skip(_ entry: InterestEntry) async -> Bool {
-		await answer(.skip(accountId: entry.accountId, end: entry.end), about: entry.accountId)
+		await answer(.skip(accountId: entry.accountId, end: entry.end, unpaidId: entry.unpaidId), about: entry.accountId)
 	}
 
 	@discardableResult
 	public func confirm(_ entry: InterestEntry) async -> Bool {
 		guard let candidate = entry.candidate else { return false }
-		return await answer(.confirm(accountId: entry.accountId, end: entry.end, transactionId: candidate.transactionId), about: entry.accountId)
+		return await answer(.confirm(accountId: entry.accountId, end: entry.end, transactionId: candidate.transactionId, unpaidId: entry.unpaidId), about: entry.accountId)
 	}
 
 	@discardableResult
@@ -126,12 +130,12 @@ public final class InterestAnswers {
 
 	@discardableResult
 	public func keep(_ revision: InterestRevision, in accountID: String) async -> Bool {
-		await answer(.keep(accountId: accountID, end: revision.end), about: accountID)
+		await answer(.keep(accountId: accountID, end: revision.end, unpaidId: revision.unpaidId), about: accountID)
 	}
 
 	@discardableResult
 	public func useNew(_ revision: InterestRevision, in accountID: String) async -> Bool {
-		await answer(.useNew(accountId: accountID, end: revision.end), about: accountID)
+		await answer(.useNew(accountId: accountID, end: revision.end, unpaidId: revision.unpaidId), about: accountID)
 	}
 
 	@discardableResult

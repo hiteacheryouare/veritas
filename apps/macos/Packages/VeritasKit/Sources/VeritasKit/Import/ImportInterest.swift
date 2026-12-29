@@ -45,6 +45,6 @@ extension ImportPreviewRow {
 extension WorkspaceModel {
 	/// The interest that waits for the period ending on a day.
 	func waitingInterest(_ accountID: String, ending end: String?) -> InterestEntry? {
-		interest?.accounts.first { $0.accountId == accountID }?.waiting.first { $0.end == end }
+		interest?.accounts.first { $0.accountId == accountID }?.waiting.first { $0.end == end && $0.unpaidId == nil }
 	}
 }

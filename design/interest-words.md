@@ -222,6 +222,10 @@ Every field that takes a rate.
 | Later payments may have paid part of it, line | Later payments may already have paid {amount} of this, leaving {amount} to add. |
 | Later payments may have paid all of it, line | Later payments may already have paid all of this, leaving nothing to add. |
 | A row that may be the interest, title | Is this {month}'s interest? |
+| Unpaid interest typed in Loan details, its row's title and the heading of its Edit… | Unpaid interest on {date} |
+| Its line, when none of the lines above applies | From your statement |
+| Its row when another may be it, title | Is this the unpaid interest on {date}? |
+| Its booked figure that would now be different, title | The unpaid interest on {date} now comes to {amount} |
 | Its line | {payee}, {amount} on {date} |
 | Its buttons | No, Add {amount}, Yes, That's It |
 | A booked figure that would now be different, title | {Month}'s interest now comes to {amount} |
@@ -247,6 +251,7 @@ Every field that takes a rate.
 | Where | Words |
 |---|---|
 | After Add or Edit | Added {month}'s interest |
+| After Add or Edit on unpaid interest typed in Loan details, by where it was put | Added the unpaid interest on {date} |
 | After several months at once | Added interest for {n} months |
 | After a change to a loan's setup that adds none, one month | Changed {month}'s interest |
 | The same, several months | Changed interest for {n} months |
@@ -260,6 +265,7 @@ Every field that takes a rate.
 | Section header button | Add All Interest |
 | Savings row line, one month | {Month}'s interest |
 | Savings row line, several | {Month}'s interest, the first of {n} |
+| Loan row line, when its first is unpaid interest typed in Loan details | Unpaid interest on {date}, or Unpaid interest on {date}, the first of {n} |
 | Loan row, no payment for 90 days | Last paid on {date}. Are you still paying it? |
 | Loan row, the same with no payment ever | No payments recorded yet. Are you still paying it? |
 | Loan row, a payment while marked not paying | Paid {amount} on {date}. Are you paying it again? |
@@ -456,7 +462,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 
 | Where | Words |
 |---|---|
-| Reconcile strip, title | First, {month}'s interest |
+| Reconcile strip, title | First, {month}'s interest, or First, the unpaid interest on {date} |
 | Reconcile strip, line | {rate}% APY, {start} to {end} |
 | Reconcile strip, buttons | Skip, Edit…, Add, Cancel |
 | Closing, row | {Month}'s interest |

@@ -136,13 +136,13 @@ struct InterestEntryRow: View {
 	private var line: String {
 		guard case .accounts(_, _, let count, _) = place else { return words.line(entry) }
 		if entry.candidate != nil { return "\(words.title(entry)) \(words.line(entry))" }
-		let first = InterestWords.first(entry, of: count)
+		let first = words.first(entry, of: count)
 		return !entry.hasNote ? first : "\(first). \(words.line(entry))"
 	}
 
 	private var spoken: String {
 		guard case .accounts(_, let name, let count, _) = place else { return words.spoken(entry, after: earlier) }
-		return [name, words.spoken(entry, after: nil), count > 1 ? InterestWords.first(entry, of: count) : nil].compactMap(\.self).joined(separator: ", ")
+		return [name, words.spoken(entry, after: nil), count > 1 ? words.first(entry, of: count) : nil].compactMap(\.self).joined(separator: ", ")
 	}
 
 	var body: some View {
@@ -314,7 +314,7 @@ struct InterestAmountPopover: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text(InterestWords.interest(entry.end))
+			Text(answers.words.name(entry))
 				.font(.text(.heading, weight: .semibold))
 			Grid(alignment: .leading, horizontalSpacing: Spacing.s2, verticalSpacing: Spacing.s2) {
 				GridRow {
