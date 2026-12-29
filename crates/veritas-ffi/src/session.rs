@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use veritas_domain::{CoreError, NewBudget};
+use veritas_domain::{CoreError, LocalTime, NewBudget, ZoneOffset};
 use veritas_session::{
 	Backend, Cadence, CancelToken, ChangeSet, Session as CoreSession, SessionOptions,
 	SharedSession, SnapshotReason, run_backup,
@@ -611,6 +611,14 @@ fn interest_problem<B: Backend>(
 	})
 }
 
+/// How far a time zone is ahead of UTC from one moment on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct TimeZoneOffset {
+	/// Milliseconds since 1970.
+	pub from_ms: i64,
+	pub seconds: i32,
+}
+
 /// What `maintain` did.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Maintained {
@@ -1003,6 +1011,21 @@ impl Session {
 	/// midnight writes the new day.
 	pub fn set_today(&self, today: String) -> Result<(), FfiError> {
 		self.core.pin_today(&today)
+	}
+
+	/// v89. The person's time zone, as every change of its offset, for a day
+	/// that is stored as a moment, such as when an account was last
+	/// reconciled. Each moment takes the offset in force then. Until it is
+	/// set, those days are UTC's. The app sets it beside `setToday`.
+	pub fn set_time_zone(&self, offsets: Vec<TimeZoneOffset>) -> Result<(), FfiError> {
+		self.core.call(|session| {
+			let offsets = offsets.iter().map(|offset| ZoneOffset {
+				from_ms: offset.from_ms,
+				seconds: offset.seconds,
+			});
+			session.set_local_time(LocalTime::new(offsets.collect())?);
+			Ok(())
+		})
 	}
 
 	/// Releases the budget's connection and lock now. Later calls fail.

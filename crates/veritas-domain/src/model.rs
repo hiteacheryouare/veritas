@@ -581,6 +581,8 @@ pub struct BudgetData {
 	pub cards: BTreeMap<CardId, Card>,
 	/// `veritas_card_move`: the budget that moved with each card row (GC-2.6).
 	pub card_moves: BTreeMap<TransactionId, CardMove>,
+	/// The person's time zone while the budget is open. No file holds it.
+	pub local_time: crate::LocalTime,
 }
 
 impl BudgetData {
@@ -637,6 +639,7 @@ impl BudgetData {
 			value_updates: BTreeMap::new(),
 			cards: BTreeMap::new(),
 			card_moves: BTreeMap::new(),
+			local_time: crate::LocalTime::default(),
 		}
 	}
 

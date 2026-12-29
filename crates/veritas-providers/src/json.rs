@@ -22,8 +22,8 @@ use veritas_domain::{
 
 use veritas_domain::{
 	AccountId, AccountInterest, AccountRate, AddedInterest, CivilDate, InterestKind,
-	InterestPeriod, InterestSpan, LoanMethod, MAX_RATE_E8, PaidEvery, PeriodStatus, Posting,
-	RateBasis, SavingsCompounding, SpanReason,
+	InterestPeriod, InterestSpan, LoanMethod, LocalTime, MAX_RATE_E8, PaidEvery, PeriodStatus,
+	Posting, RateBasis, SavingsCompounding, SpanReason,
 };
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
@@ -1278,6 +1278,7 @@ fn budget_put(data: &BudgetData) -> Put {
 		interest_spans,
 		interest_periods,
 		value_updates,
+		local_time: _,
 		ai_proposals,
 		ai_decisions,
 		// A card's number and PIN are in no `BudgetData`, so they can't be here (WAL-6.3).
@@ -1645,6 +1646,7 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			None => BTreeMap::new(),
 		},
 		value_updates: BTreeMap::new(),
+		local_time: LocalTime::default(),
 		ai_proposals: match o.get("ai_proposals") {
 			Some(rows) => values_get(rows, |r: &AiProposal| r.id.clone(), &here("ai_proposals"))?,
 			None => BTreeMap::new(),

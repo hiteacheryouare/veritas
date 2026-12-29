@@ -21,6 +21,7 @@ mod import_source;
 mod interest;
 mod kinds;
 mod live_rows;
+mod local_time;
 mod matching;
 mod model;
 mod money;
@@ -83,6 +84,7 @@ pub use interest::{
 };
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};
 pub use live_rows::{LiveRow, LiveRows};
+pub use local_time::{LocalTime, ZoneOffset};
 pub use matching::MATCH_WINDOW_DAYS;
 pub use model::*;
 pub use money::Money;

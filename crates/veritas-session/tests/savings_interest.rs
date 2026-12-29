@@ -16,8 +16,9 @@ mod support;
 use book::{Book, cents, day};
 use veritas_domain::{
 	Account, AccountId, AccountInterest, AccountRate, AccountRateRow, BudgetData, CategoryId,
-	CoreError, InterestKind, Money, PaidEvery, PeriodStatus, Posting, RateBasis, Row,
+	CoreError, InterestKind, LocalTime, Money, PaidEvery, PeriodStatus, Posting, RateBasis, Row,
 	SavingsCompounding, SplitRole, Transaction, TransactionId, ValuationCadence, ValuationSource,
+	ZoneOffset,
 };
 use veritas_rules::{Entry, InterestBook, LinkedRows, TileState};
 use veritas_session::interest::{self, InterestHome, RateEntry, SavingsSettings};
@@ -453,6 +454,28 @@ fn a_month_the_account_was_reconciled_past_asks() {
 	assert_eq!(all.added, 0, "Add All never answers it");
 	add(&mut book, "2027-01-31").unwrap();
 	assert_eq!(waiting(&book), []);
+}
+
+/// The evening of Jan 30 in New York is already Jan 31 in UTC.
+#[test]
+fn the_day_an_account_was_reconciled_is_the_persons_own() {
+	let added = |time: LocalTime| {
+		let mut book = bank(Posting::Auto);
+		book.bus.set_local_time(time);
+		book.found(|data| {
+			vec![Row::Account(Account {
+				last_reconciled: Some("1801357200000".to_owned()),
+				..data.accounts[&savings()].clone()
+			})]
+		});
+		run(&mut book, "2027-02-06")
+	};
+	let new_york = ZoneOffset {
+		from_ms: 0,
+		seconds: -5 * 60 * 60,
+	};
+	assert_eq!(added(LocalTime::new(vec![new_york]).unwrap()), 1);
+	assert_eq!(added(LocalTime::default()), 0);
 }
 
 /// INT-6.8 and INT-14.19.

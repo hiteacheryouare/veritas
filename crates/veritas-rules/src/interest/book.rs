@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	Account, AccountId, AccountInterest, AccountRate, BudgetData, CategoryId, CivilDate, CoreError,
+	AccountId, AccountInterest, AccountRate, BudgetData, CategoryId, CivilDate, CoreError,
 	InterestPeriod, LoanMethod, Money, PayeeId, Posting, SpanReason, SplitRole, Transaction,
 	TransactionId, day_after, day_before, days_between, interest_day_from,
 };
@@ -102,10 +102,11 @@ pub struct Overlap {
 	pub counted_twice: Money,
 }
 
-/// The day the account was last reconciled.
-fn reconciled_on(account: &Account) -> Option<CivilDate> {
+/// The person's own day when they last reconciled the account.
+fn reconciled_on(budget: &BudgetData, account: &AccountId) -> Option<CivilDate> {
+	let account = budget.accounts.get(account)?;
 	let at: i64 = account.last_reconciled.as_deref()?.trim().parse().ok()?;
-	chrono::DateTime::from_timestamp_millis(at).map(|at| at.date_naive().into())
+	budget.local_time.day_of(at)
 }
 
 impl<'a> InterestBook<'a> {
@@ -456,7 +457,7 @@ impl<'a> InterestBook<'a> {
 		} else {
 			tile.interest
 		};
-		let last_reconciled = self.budget.accounts.get(account).and_then(reconciled_on);
+		let last_reconciled = reconciled_on(self.budget, account);
 		let maybe = tile
 			.state
 			.open()

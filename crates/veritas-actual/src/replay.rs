@@ -103,6 +103,7 @@ pub fn diff(
 		statement_packets,
 		pins,
 		value_updates: _,
+		local_time: _,
 		ai_proposals,
 		ai_decisions,
 		cards,

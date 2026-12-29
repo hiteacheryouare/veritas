@@ -218,7 +218,7 @@ pub use rules::{
 	RuleConditionsOp, RuleDraft, RuleField, RuleFieldChange, RuleMatch, RuleOpChoice, RuleSentence,
 	RuleSource, RuleSplitLine, RuleStage, RuleValue, RuleValueKind, rule_choices,
 };
-pub use session::{ChangeListener, Maintained, Session};
+pub use session::{ChangeListener, Maintained, Session, TimeZoneOffset};
 pub use statements::{IncomeStatement, StatementEntity, StatementGroup};
 pub use tax_setup::{
 	TaxBucketChange, TaxCategoryBucket, TaxSetup, TaxTagChange, TaxTagMapping, TaxTagMeaning,
