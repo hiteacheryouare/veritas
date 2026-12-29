@@ -59,11 +59,16 @@ struct CardDetail: View {
 		.containerIdentifier("screen.cardDetail")
 	}
 
+	/// Monthly spending's figure is the difference itself, so its sentence is only read, never drawn beside it (ST-10.12).
+	static func leadFigure(_ lead: WidgetLead, kind: WidgetKind?) -> SummaryFigure {
+		SummaryFigure(id: "cardDetail.lead", label: lead.label, value: .figure(lead.text), showsLabel: kind != .spending || lead.text == CardWords.noFigure, color: lead.color)
+	}
+
 	private var imported: some View {
 		PageScaffold(explainer: CardWords.caption(card)) {
 			if let lead = WidgetLead(card, format: model.format) {
 				PageSummary(card.title ?? card.rawKind, .lead(
-					SummaryFigure(id: "cardDetail.lead", label: lead.label, value: .figure(lead.text), color: lead.color),
+					Self.leadFigure(lead, kind: card.kind),
 					supporting: lead.second.map { [SummaryFigure(id: "cardDetail.second", label: $0.label, value: .figure($0.text))] } ?? [],
 					context: [lead.note == lead.label ? nil : lead.note, card.kind == .spending ? nil : card.subtitle].compactMap(\.self).joined(separator: " · ").nilIfEmpty
 				))
