@@ -9,7 +9,8 @@ final class StubInterest: @unchecked Sendable {
 		/// Savings without a rate, and a loan that is being paid.
 		case plain
 		case waiting, twoRates, several, many, mayBeThere, reconciledPast, manyReconciled, changed, manyChanged, off, zero, finding, balanceDue, failing
-		case notPaying, notCharged, stillPaying, payingAgain, whole, overpaid
+		/// `stopped` charges nothing from today on, with interest still unpaid from before.
+		case notPaying, notCharged, stopped, stillPaying, payingAgain, whole, overpaid
 	}
 
 	private let lock = NSLock()
@@ -35,6 +36,17 @@ final class StubInterest: @unchecked Sendable {
 		}
 		return true
 	}
+
+	/// A payment's interest is filled in where one waits to be split, as the core does for a loan that keeps track of it.
+	func due(_ payment: LoanPaymentPreview) -> LoanPaymentPreview {
+		guard scene == .whole else { return payment }
+		var payment = payment
+		payment.estimate = nil
+		payment.due = LoanPaymentDue(interest: Self.wholeInterest, blank: nil, countedTwice: nil)
+		return payment
+	}
+
+	private static let wholeInterest: Int64 = 8_020
 
 	// MARK: Reads
 
@@ -77,8 +89,8 @@ final class StubInterest: @unchecked Sendable {
 
 	func loanDetails() -> LoanDetailsForm {
 		let scene = scene
-		let isPaying = ![.notPaying, .notCharged, .payingAgain].contains(scene)
-		let paying: LoanPaying = isPaying ? .yes(firstPayment: nil) : .no(since: "2026-06-01", isBuilding: scene != .notCharged, startsAgain: scene == .notCharged ? "2027-01-01" : nil, chargedOnAdded: .notYet)
+		let isPaying = ![.notPaying, .notCharged, .stopped, .payingAgain].contains(scene)
+		let paying: LoanPaying = isPaying ? .yes(firstPayment: nil) : .no(since: "2026-06-01", isBuilding: ![.notCharged, .stopped].contains(scene), startsAgain: scene == .notCharged ? "2027-01-01" : nil, chargedOnAdded: .notYet)
 		return LoanDetailsForm(
 			details: LoanDetails(
 				rateE8: 7_250_000, paying: paying, payment: 41_200, paymentDay: 12, lender: "Harbor Credit Union", method: .daily, checkMonths: 12,
@@ -119,7 +131,12 @@ final class StubInterest: @unchecked Sendable {
 			return found
 		}
 		found.isOn = scene != .off
-		found.rate = Self.rate(scene == .zero ? 0 : 4_400_000, .apy, from: nil)
+		found.rate = switch scene {
+		case .zero: Self.rate(0, .apy, from: nil)
+		case .many: Self.rate(4_150_000, .apy, from: "2026-08-01")
+		case .twoRates: Self.rate(4_150_000, .apy, from: "2026-10-15")
+		default: Self.rate(4_400_000, .apy, from: nil)
+		}
 		found.savings = SavingsInterestForm(
 			interest: SavingsInterest(isOn: scene != .off, posting: .askMe, arrives: .everyMonth, compounds: .everyDay, lastArrived: nil, categoryId: "paycheck", rate: nil),
 			interestDay: 31, hasRate: true
@@ -169,7 +186,7 @@ final class StubInterest: @unchecked Sendable {
 	private func loan(_ scene: Scene, owed: Int64, isAnswered: Bool) -> AccountInterest {
 		var found = Self.interest(home: .loan)
 		found.isOn = true
-		found.rate = Self.rate(scene == .notCharged ? 0 : 7_250_000, .interestRate, from: nil)
+		found.rate = Self.rate([.notCharged, .stopped].contains(scene) ? 0 : 7_250_000, .interestRate, from: nil)
 		var loan = LoanInterest(owed: owed, overpaid: nil, withInterest: owed + 4_812, notPaying: nil, question: nil, wholePayment: nil)
 		switch scene {
 		case .overpaid: loan = LoanInterest(owed: 0, overpaid: 5_000, withInterest: nil, notPaying: nil, question: nil, wholePayment: nil)
@@ -178,11 +195,12 @@ final class StubInterest: @unchecked Sendable {
 			loan.withInterest = nil
 			loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 0, chargedOnAdded: .notYet)
 			found.nextRate = Self.rate(7_250_000, .interestRate, from: "2027-01-01")
+		case .stopped: loan.notPaying = LoanNotPaying(since: "2026-11-04", added: 0, chargedOnAdded: .notYet)
 		case .stillPaying: loan.question = isAnswered ? nil : .stillPaying(lastPaid: "2026-07-28")
 		case .payingAgain:
 			loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 24_618, chargedOnAdded: .notYet)
 			loan.question = isAnswered ? nil : .payingAgain(date: "2026-11-05", amount: 41_200)
-		case .whole: loan.wholePayment = isAnswered ? nil : payment.map { LoanWholePayment(transactionId: $0, date: "2026-10-12", amount: 41_200, interest: 8_020) }
+		case .whole: loan.wholePayment = isAnswered ? nil : payment.map { LoanWholePayment(transactionId: $0, date: "2026-10-12", amount: 41_200, interest: Self.wholeInterest) }
 		default: break
 		}
 		found.loan = loan

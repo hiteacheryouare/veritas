@@ -265,6 +265,81 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	/// A loan that stopped charging interest still owes what built up before (INT-4.3).
+	@Test func aLoanAtZeroShowsInterestThatIsStillUnpaid() async throws {
+		try await InterestScreens.on {
+			for (scene, isUnpaid) in [(StubInterest.Scene.stopped, true), (.notCharged, false)] {
+				let workspace = try await InterestScreens.workspace(scene)
+				let window = TakeoverWindow(size: CGSize(width: 1_000, height: 760)) { AccountRegisterScreen(workspace: workspace, accountID: "carloan") }
+				defer { window.close() }
+				let rate = try await figure("register.rate", in: window)
+				#expect(rate.1.hasPrefix("0"), "\(scene): \(rate)")
+				if isUnpaid {
+					let amount = try #require(await InterestScreens.page(workspace, "carloan").loan?.withInterest)
+					let estimate = try await figure("register.withInterest", in: window)
+					#expect(estimate == (InterestWords.includingInterest, "about \(workspace.format.amount(amount)), estimate"), "\(estimate)")
+				} else {
+					#expect(Press.element("register.withInterest", in: window.host) == nil, "\(scene): nothing is unpaid")
+				}
+			}
+		}
+	}
+
+	@Test func aReadOnlyBudgetOffersNoRate() async throws {
+		try await InterestScreens.on {
+			for scene in [StubInterest.Scene.finding, .plain] {
+				let offer = scene == .plain ? InterestWords.addRate : InterestWords.findItNow
+				for readOnly in [nil, ReadOnlyKind.openElsewhere] {
+					let workspace = try await InterestScreens.workspace(scene, readOnly: readOnly)
+					let window = TakeoverWindow(size: CGSize(width: 1_000, height: 760)) { AccountRegisterScreen(workspace: workspace, accountID: "savings") }
+					defer { window.close() }
+					_ = try await Press.find("register.cleared", in: window)
+					if readOnly == nil {
+						#expect(await window.until { Press.spoken(in: window.host).contains { $0.contains(offer) } }, "\(scene) offers it")
+					} else {
+						await window.settle(0.8)
+						#expect(!Press.spoken(in: window.host).contains { $0.contains(offer) }, "\(scene) has nothing to press")
+					}
+				}
+			}
+		}
+	}
+
+	/// The budget changes nothing on interest day, so the page hears of it from the workspace.
+	@Test func aPageLeftOpenPastInterestDayShowsWhatWaits() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.zero)
+			let window = TakeoverWindow(size: CGSize(width: 1_000, height: 760)) { AccountRegisterScreen(workspace: workspace, accountID: "savings") }
+			defer { window.close() }
+			_ = try await Press.find("register.rate", in: window)
+			#expect(Press.element("interest.needsYou", in: window.host) == nil)
+			let changes = workspace.changeCount
+			_ = await workspace.report { ($0 as? StubSession)?.interestStore.scene = .waiting }
+			await workspace.refresh()
+			_ = try await Press.find("interest.savings.2026-10-31.add", in: window)
+			#expect(workspace.changeCount == changes, "nothing in the budget changed")
+		}
+	}
+
+	@Test func turningInterestOnShowsTheEnvelopeItStillNeeds() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.off)
+			let form = SavingsInterestForm(
+				interest: SavingsInterest(isOn: false, posting: .askMe, arrives: .everyMonth, compounds: .everyDay, lastArrived: nil, categoryId: nil, rate: nil),
+				interestDay: 31, hasRate: true
+			)
+			let model = SavingsInterestModel(workspace: workspace, accountID: "savings", accountName: "Savings", form: form, isOnBudget: true)
+			let window = TakeoverWindow { PresentedOnce(size: .small) { SavingsInterestSheet(model: model) {} } }
+			defer { window.close() }
+			_ = try await Press.find("savings.save", in: window)
+			#expect(Press.element("savings.goesTo", in: window.host) == nil, "More Options starts closed")
+			model.isOn = true
+			_ = try await Press.find("savings.goesTo", in: window)
+			let save = try await Press.find("savings.save", in: window)
+			#expect(!Press.isEnabled(save), "it waits for an envelope")
+		}
+	}
+
 	@Test func anOverpaidLoanSaysSoAndShowsNoInterest() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.overpaid)

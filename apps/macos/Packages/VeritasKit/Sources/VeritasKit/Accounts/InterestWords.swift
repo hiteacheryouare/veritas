@@ -95,7 +95,7 @@ public struct InterestWords: Equatable, Sendable {
 
 	public func askAgain(on date: String) -> String { "We'll ask again on \(day(date))" }
 	public func nextRate(_ rate: InterestRate) -> String? {
-		rate.from.map { "\(percent(rate.rateE8)) from \(day($0))" }
+		rate.from.map { "\(self.rate(rate.rateE8, rate.basis)) from \(day($0))" }
 	}
 
 	// MARK: Details

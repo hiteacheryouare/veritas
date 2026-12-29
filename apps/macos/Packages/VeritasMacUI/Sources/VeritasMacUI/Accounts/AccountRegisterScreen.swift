@@ -328,6 +328,7 @@ struct AccountRegisterScreen: View {
 			await waiting
 			await reconcile?.refresh()
 		}
+		.onChange(of: workspace.interest) { Task { await interest.load() } }
 		.containerIdentifier("screen.register")
 		.accessibilityLabel(name ?? workspace.title(of: .account(id: accountID)))
 	}

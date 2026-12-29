@@ -81,7 +81,7 @@ struct AccountSummary: View {
 	}
 
 	private func including(_ loan: LoanInterest) -> SummaryFigure? {
-		guard interest.isGrowing, let amount = loan.withInterest else { return nil }
+		guard let amount = loan.withInterest else { return nil }
 		return SummaryFigure(
 			id: "register.withInterest", label: InterestWords.includingInterest, value: .figure(format.amount(amount), qualifier: InterestWords.about),
 			color: contrast == .increased ? .textPrimary : .textSecondary, spoken: "\(words.about(amount)), \(InterestWords.spokenEstimate)"
@@ -116,6 +116,7 @@ struct AccountSummary: View {
 			return figure
 		}
 		if let finding = found.finding {
+			guard !interest.isReadOnly else { return nil }
 			return SummaryFigure(id: id, label: label, value: .link(InterestWords.findItNow), note: finding.isDue ? nil : words.askAgain(on: finding.askOn), action: { open(.findRate) })
 		}
 		if found.home == .budgetLoan, !interest.isReadOnly {

@@ -21,8 +21,8 @@ enum InterestScreens {
 		try await AppClock.$override.withValue(AppClock(day: day), operation: body)
 	}
 
-	static func workspace(_ scene: StubInterest.Scene) async throws -> WorkspaceModel {
-		var library = StubLibrary(readOnly: nil, importError: nil)
+	static func workspace(_ scene: StubInterest.Scene, readOnly: ReadOnlyKind? = nil) async throws -> WorkspaceModel {
+		var library = StubLibrary(readOnly: readOnly, importError: nil)
 		library.interest = scene
 		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
@@ -31,7 +31,7 @@ enum InterestScreens {
 	}
 
 	static func isLoan(_ scene: StubInterest.Scene) -> Bool {
-		[.notPaying, .notCharged, .stillPaying, .payingAgain, .whole, .overpaid].contains(scene)
+		[.notPaying, .notCharged, .stopped, .stillPaying, .payingAgain, .whole, .overpaid].contains(scene)
 	}
 
 	static func account(_ scene: StubInterest.Scene) -> String { isLoan(scene) ? "carloan" : "savings" }
