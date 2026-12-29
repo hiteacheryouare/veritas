@@ -373,7 +373,7 @@ Approved by Ryan on 2026-11-13. Where a mockup and this file differ on wording, 
 
   | Card | Facts it must carry |
   |---|---|
-  | Monthly spending | It counts everything leaving the budget accounts except what is in income envelopes, transfers out of the budget included. What it compares with is counted through the same day of the month (the other month, each averaged month, or the budget spread evenly over its days). From the 28th, an earlier month or a budget counts in full, and the current month through today (`widgets/spending.rs`, `MonthSpending::through`). An average with no earlier months says there is nothing to average. |
+  | Monthly spending | It is money out of the budget accounts minus money in, leaving out what is in income envelopes. Transfers out of the budget count. |
   | Calendar | Every account is included, and both sides of a transfer count. |
   | Age of money | It is how long money sat in the budget before it left. |
   | Crossover point | It is a projection from past balances and spending, so real results will differ. The withdrawal rate and return it uses. A return taken from history is the growth of the balances, deposits and withdrawals included, and is never called an investment return. |
@@ -387,6 +387,7 @@ Approved by Ryan on 2026-11-13. Where a mockup and this file differ on wording, 
   - **A filtered card** says that it counts only what matches its filters. This one fact is added to any card above. Net worth's figure keeps its own filtered label, "Balance of matching rows".
   - **What can't be shortened away.** That a projection is a projection, on Crossover, Balance with bills and Monte Carlo. That Monthly spending includes transfers out of the budget, because Where your money went counts them separately (report-cards.md RC-2). That a filtered card is filtered.
   - **Where the rest goes.** Crossover's target income percent, Monte Carlo's return models, inflation and one-off withdrawals, and Net worth's later-side transfer date go on the report page or by their settings. The figures don't change.
+  - **Monthly spending's comparison rule** goes under the chart on the opened card, and in the reports guide, not in the info text. What the card compares with is counted through the same day of the month (the other month, each averaged month, or the budget spread evenly over its days). From the 28th, an earlier month or a budget counts in full, and the current month through today (`widgets/spending.rs`, `MonthSpending::through`). An average with no earlier months says there is nothing to average, on the card's comparison line. Example, in cents, on December 29: November's rows add to 210000, 30000 of them dated November 29 or 30, and December's rows through today add to 190000. The card compares 190000 with 210000, not with 180000, and reads 200.00 less than November.
   - **The Veritas cards** have their own facts in report-cards.md.
 
 ## ST-11 Account type (Ryan, 2026-12-05)
