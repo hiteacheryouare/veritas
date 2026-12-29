@@ -439,6 +439,35 @@ struct RealCoreInterestTests {
 		}
 	}
 
+	@Test func keepingPaymentsWholeNamesTheScheduleItHasNowAndGoesWithItsRow() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			try await Self.on(Self.start) { try await Self.trackLoan(workspace) }
+			try await Self.on("2027-02-03") {
+				try await Self.payWhole(workspace)
+				let page = await Self.page(workspace, Self.loan)
+				await page.answers.askToKeepWhole(try #require(page.loan?.wholePayment), in: Self.loan)
+				let asked = try #require(page.answers.keeping)
+				#expect(asked.method == .daily)
+
+				let details = try await Self.loanDetails(workspace)
+				details.method = .monthly
+				await details.refreshPreview()
+				try #require(await details.save(), "\(details.problem ?? "")")
+				page.answers.keeping = nil
+				#expect(!(await page.answers.keepWhole(asked)))
+				#expect(page.answers.keeping?.method == .monthly, "it opens again with the loan's new schedule")
+
+				await page.load()
+				#expect(page.answers.keeping != nil, "the row is still there")
+				try await workspace.quietly { try await $0.undo() }
+				try await workspace.quietly { try await $0.undo() }
+				await page.load()
+				#expect(page.loan?.wholePayment == nil && page.answers.keeping == nil, "the payment is gone")
+			}
+		}
+	}
+
 	/// A quick Return can come before the line under the card, or a stretch's, has been read.
 	@Test func aSaveStopsOnceWhenItAddsSomethingNobodyWasTold() async throws {
 		try await RealBudget.with { budget in

@@ -121,6 +121,11 @@ public enum ErrorPresentation: Hashable, Sendable {
 		return self
 	}
 
+	/// The same for one problem each time it happens, whatever its details say.
+	var kind: ErrorPresentation {
+		if case .alert(let alert) = self { .alert(ErrorAlert(title: alert.title, message: alert.message)) } else { self }
+	}
+
 	private static func storage(during operation: Operation) -> ErrorAlert {
 		switch operation {
 		case .change:
@@ -138,7 +143,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		case .maintaining:
 			ErrorAlert(
 				title: "We couldn't add auto-posted transactions or interest",
-				message: "Your balances may be missing some of them. Close the budget and open it again, and we'll try then."
+				message: "Your balances may be missing some of them. We'll try again every few minutes while this budget is open, and add them as soon as we can."
 			)
 		}
 	}

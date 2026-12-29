@@ -79,8 +79,11 @@ struct InterestSecondPressTests {
 				let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
 				defer { window.close() }
 				_ = try await Press.enabled("loan.save", in: window)
-				clock.moveOn()
-				await clock.press(.return, in: window)
+				// On a slow Mac the line has come up by itself by now, and then a first Return would answer it.
+				if model.unpaidLower == nil {
+					clock.moveOn()
+					await clock.press(.return, in: window)
+				}
 				_ = try await Press.find("loan.unpaidLower", in: window)
 				#expect(await window.until { Press.element("loan.unpaid", in: window.host) != nil }, "More Options opens, so the figure it's about is there")
 
@@ -90,6 +93,39 @@ struct InterestSecondPressTests {
 				clock.moveOn()
 				await clock.press(.return, in: window)
 				#expect(await window.until { window.center.entries.isEmpty } && workspace.stepCount == steps + 1, "a Return of its own saves")
+			}
+		}
+	}
+
+	/// Leaving saves nothing, so there is nothing to read before it.
+	@Test func escapeNeverWaitsForAWarningOrAFoundRate() async throws {
+		try await InterestScreens.on {
+			try await PinnedClock.hold { clock in
+				let workspace = try await InterestScreens.workspace(.plain)
+				let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+				await model.load()
+				model.unpaid.type("50.00")
+				await model.refreshPreview()
+				let steps = workspace.stepCount
+				let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
+				defer { window.close() }
+				_ = try await Press.find("loan.unpaidLower", in: window)
+				await clock.press(.escape, in: window)
+				#expect(await window.until { window.center.entries.isEmpty } && workspace.stepCount == steps)
+			}
+			try await PinnedClock.hold { clock in
+				let workspace = try await InterestScreens.workspace(.balanceDue)
+				let finding = await InterestScreens.page(workspace, "savings").interest?.finding
+				let model = FindRateModel(workspace: workspace, accountID: "savings", accountName: "Savings", isLoan: false, balance: 842_000, finding: finding)
+				model.balance.type("8,451.23")
+				await model.fillInterest()
+				let window = TakeoverWindow { PresentedOnce(size: .small) { FindRateSheet(model: model, chooseEnvelope: { _ in }) {} } }
+				defer { window.close() }
+				_ = try await Press.enabled("find.workOut", in: window)
+				await clock.press(.return, in: window)
+				_ = try await Press.enabled("find.use", in: window)
+				await clock.press(.escape, in: window)
+				#expect(await window.until { window.center.entries.isEmpty })
 			}
 		}
 	}
@@ -150,23 +186,19 @@ struct InterestSecondPressTests {
 			try await PinnedClock.hold { clock in
 				let (model, window) = try await reviewingAStretch()
 				defer { window.close() }
-				try await Press.press("changes.back", in: window)
 				let store = try await store(model.workspace)
 				store.overlap = InterestScreens.overlap
 				store.onlyAdds = Self.october
-				try #require(await window.until(10) { Press.inPopover("stretch.confirm", of: window) != nil })
+				try await Press.press("changes.back", in: window)
+				try #require(await window.until(10) { Press.inPopover("stretch.adds", of: window) != nil }, "the line under the dates is read first")
 				let steps = model.workspace.stepCount
 				clock.moveOn()
 				try await clock.pressReturn(on: "stretch.confirm", inPopoverOf: window)
 				try await clock.pressReturn(on: "stretch.use", inPopoverOf: window)
 				#expect(Press.inPopover("stretch.overlap", of: window) != nil && model.workspace.stepCount == steps, "nobody has read the warning yet")
 
-				// The first one that counts can find that the line under it is new.
-				for _ in 0..<2 where Press.inPopover("stretch.use", of: window) != nil {
-					clock.moveOn()
-					try await clock.pressReturn(on: "stretch.use", inPopoverOf: window)
-					await window.settle(0.5)
-				}
+				clock.moveOn()
+				try await clock.pressReturn(on: "stretch.use", inPopoverOf: window)
 				#expect(await window.until { Press.popovers(of: window).isEmpty } && model.workspace.stepCount == steps + 1, "a Return of its own saves")
 			}
 		}

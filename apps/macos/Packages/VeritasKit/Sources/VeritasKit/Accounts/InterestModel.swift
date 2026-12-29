@@ -155,8 +155,8 @@ public final class InterestAnswers {
 		defer { isBusy = false }
 		problems[accountID] = nil
 		let today = WorkspaceModel.today()
-		guard let method = await workspace.report({ try await $0.loanDetails(accountID, today: today) })?.details.method else { return }
-		switch await workspace.changes(Self.keepWhole(payment, in: accountID), as: .keepWhole, on: name(of: accountID), inline: { problems[accountID] = $0 }) {
+		guard let method = await method(of: accountID, today: today) else { return }
+		switch await workspace.changes(Self.keepWhole(payment, in: accountID), as: .keepWhole, on: name(of: accountID), today: today, inline: { problems[accountID] = $0 }) {
 		case .asks(let changes): review = changes
 		case .adds(let adds): keeping = KeepingWhole(accountID: accountID, payment: payment, method: method, adds: adds, hasChanged: false)
 		case .saved, .refused: await reload()
@@ -166,6 +166,15 @@ public final class InterestAnswers {
 	private static func keepWhole(_ payment: LoanWholePayment, in accountID: String) -> InterestCommand {
 		let stretch = LoanStretch(from: payment.date, until: nil, chargedFrom: nil, reason: .wholePayments)
 		return .setStretch(accountId: accountID, old: nil, stretch: stretch, toPrincipal: nil)
+	}
+
+	private func method(of accountID: String, today: String = WorkspaceModel.today()) async -> LoanInterestMethod? {
+		await workspace.report { try await $0.loanDetails(accountID, today: today) }?.details.method
+	}
+
+	/// The page no longer offers the payment they are being asked about.
+	fileprivate func dropKeeping(unless payment: LoanWholePayment?) {
+		if let asked = keeping?.payment, (asked.transactionId, asked.date) != (payment?.transactionId, payment?.date) { keeping = nil }
 	}
 
 	private func name(of accountID: String) -> String { workspace.overview?.accounts.first { $0.id == accountID }?.name ?? "" }
@@ -190,7 +199,8 @@ public final class InterestAnswers {
 			review = changes
 			return false
 		case .adds(let now):
-			keeping = KeepingWhole(accountID: accountID, payment: asked.payment, method: asked.method, adds: now, hasChanged: true)
+			guard let method = await method(of: accountID) else { return false }
+			keeping = KeepingWhole(accountID: accountID, payment: asked.payment, method: method, adds: now, hasChanged: true)
 			return false
 		}
 	}
@@ -255,12 +265,14 @@ public final class AccountInterestModel {
 		case .success(let found)?:
 			interest = found
 			answers.day = today
+			answers.dropKeeping(unless: found.loan?.wholePayment)
 			(hasFailed, failure) = (false, nil)
 			if found.loan != nil, let details = await workspace.report({ try await $0.loanDetails(id, today: today) }) {
 				canForgive = details.details.method != .monthly
 			}
 		case .failure(let error)?:
 			interest = nil
+			answers.dropKeeping(unless: nil)
 			hasFailed = true
 			failure = if case .inline(let message) = ErrorPresentation(error) { message } else { nil }
 		case nil:
@@ -480,7 +492,7 @@ public final class InterestRatesModel: Identifiable {
 	/// Saves at once, or shows what changes first when that touches interest already there. `false` keeps the editor open.
 	public func save(_ editor: StretchEditor) async -> Bool {
 		editor.problem = nil
-		let id = accountID, old = editor.stretch.from, new = editor.changed, today = WorkspaceModel.today()
+		let id = accountID, old = editor.stretch.from, new = editor.changed, said = editor.adds, today = WorkspaceModel.today()
 		let found = await workspace.attempt { try await $0.loanStretchOverlap(id, old: old, stretch: new, today: today) }
 		// The answer is about dates that have changed since.
 		guard editor.changed == new else { return false }
@@ -489,7 +501,7 @@ public final class InterestRatesModel: Identifiable {
 			editor.overlap = overlap
 			return false
 		case .success(nil)?:
-			return await change(editor.stretch, to: new, from: editor) { editor.problem = $0 }
+			return await change(editor.stretch, to: new, from: editor, saying: said) { editor.problem = $0 }
 		case .failure(let error)?:
 			if case .inline(let message) = ErrorPresentation(error) { editor.problem = message } else { workspace.present(error) }
 			return false
@@ -504,7 +516,7 @@ public final class InterestRatesModel: Identifiable {
 		let moved = editor.overlap.flatMap { overlap in
 			overlap.transactionId.map { InterestToPrincipal(transactionId: $0, amount: overlap.countedTwice) }
 		}
-		return await change(editor.stretch, to: editor.changed, toPrincipal: usingBuilt ? moved : nil, from: editor) { editor.problem = $0 }
+		return await change(editor.stretch, to: editor.changed, toPrincipal: usingBuilt ? moved : nil, from: editor, saying: editor.adds) { editor.problem = $0 }
 	}
 
 	public func delete(_ stretch: LoanStretch) async {
@@ -513,11 +525,11 @@ public final class InterestRatesModel: Identifiable {
 	}
 
 	private func change(
-		_ old: LoanStretch, to new: LoanStretch?, toPrincipal: InterestToPrincipal? = nil, from editor: StretchEditor? = nil, refused: (String) -> Void
+		_ old: LoanStretch, to new: LoanStretch?, toPrincipal: InterestToPrincipal? = nil, from editor: StretchEditor? = nil, saying said: LoanInterestToAdd? = nil, refused: (String) -> Void
 	) async -> Bool {
 		let command = InterestCommand.setStretch(accountId: accountID, old: old.from, stretch: new, toPrincipal: toPrincipal)
-		let start = if let editor {
-			await workspace.start(command, as: .save, on: accountName, saying: editor.adds, inline: refused)
+		let start = if editor != nil {
+			await workspace.start(command, as: .save, on: accountName, saying: said, inline: refused)
 		} else {
 			await workspace.start(command, as: .deleteStretch, on: accountName, inline: refused)
 		}

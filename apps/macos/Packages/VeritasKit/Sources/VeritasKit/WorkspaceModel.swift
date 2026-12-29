@@ -202,8 +202,8 @@ public final class WorkspaceModel {
 	/// A conflict choice is being carried out.
 	public private(set) var isResolvingConflict = false
 	private var heldFailure: (error: any Error, session: any BudgetSession, operation: Operation)?
-	/// A check that keeps failing alerts once, until one works or the budget is opened again.
-	private var hasSaidNotAdded = false
+	/// How checks have failed. One that keeps failing the same way alerts once, until one works or the budget is opened again.
+	private var saidNotAdded: Set<ErrorPresentation> = []
 	/// The budget a Delete is waiting on the user's word for.
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
@@ -2872,13 +2872,13 @@ public final class WorkspaceModel {
 			startBridge(for: opened)
 			// A reload can run inside the write this would wait for.
 			if !Self.isReloadingFromElsewhere { await movePacketsAndPinsIntoFile() }
-			(hasMaintained, hasSaidNotAdded) = (false, false)
+			(hasMaintained, saidNotAdded) = (false, [])
 			do {
 				noteInterest(try await opened.maintainAddingInterest())
 				hasMaintained = true
 			} catch {
 				present(error, during: .maintaining)
-				hasSaidNotAdded = true
+				saidNotAdded.insert(Self.notAdded(error))
 			}
 			// maintain() may have changed state(): a failed schedule run or snapshot shows its banner now.
 			await refresh()
@@ -2942,7 +2942,7 @@ public final class WorkspaceModel {
 			if heldFailure == nil || heldFailure?.operation == .maintaining { heldFailure = (error, session, operation) }
 		} else {
 			present(error, during: operation)
-			if operation == .maintaining { hasSaidNotAdded = true }
+			if operation == .maintaining { saidNotAdded.insert(Self.notAdded(error)) }
 		}
 	}
 
@@ -2952,8 +2952,10 @@ public final class WorkspaceModel {
 		heldFailure = nil
 		guard session === held.session, alert == nil else { return }
 		present(held.error, during: held.operation)
-		if held.operation == .maintaining { hasSaidNotAdded = true }
+		if held.operation == .maintaining { saidNotAdded.insert(Self.notAdded(held.error)) }
 	}
+
+	private static func notAdded(_ error: any Error) -> ErrorPresentation { ErrorPresentation(error, during: .maintaining).kind }
 
 	private func startMaintenance(of session: any BudgetSession) {
 		maintenance?.cancel()
@@ -2967,13 +2969,13 @@ public final class WorkspaceModel {
 					do {
 						let added = try await session.maintainAddingInterest()
 						guard !Task.isCancelled, self.session === session else { return }
-						self.hasSaidNotAdded = false
+						self.saidNotAdded = []
 						if self.heldFailure?.operation == .maintaining { self.heldFailure = nil }
 						self.noteInterest(added)
 						await self.refresh()
 					} catch {
 						// Closing or reopening can cut a call short, and that isn't worth an alert.
-						if !Task.isCancelled, !self.hasSaidNotAdded { self.presentHoldingForConflict(error, about: session, during: .maintaining) }
+						if !Task.isCancelled, !self.saidNotAdded.contains(Self.notAdded(error)) { self.presentHoldingForConflict(error, about: session, during: .maintaining) }
 					}
 				}
 			}

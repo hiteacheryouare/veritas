@@ -50,7 +50,7 @@ struct LateFailureTests {
 
 	private static let notAdded = ErrorAlert(
 		title: "We couldn't add auto-posted transactions or interest",
-		message: "Your balances may be missing some of them. Close the budget and open it again, and we'll try then."
+		message: "Your balances may be missing some of them. We'll try again every few minutes while this budget is open, and add them as soon as we can."
 	)
 
 	@Test func aCheckThatCantRunSaysWhatItLeftOut() async throws {
@@ -91,6 +91,22 @@ struct LateFailureTests {
 		let again = session.maintainFailures
 		await eventually { session.maintainFailures > again + 3 }
 		#expect(workspace.alert == nil, "and the checks after it don't")
+		await workspace.closeBudget()
+	}
+
+	/// Another problem is news, and the same one with other details isn't.
+	@Test func aCheckThatFailsAnotherWayAlertsOnceForThatToo() async throws {
+		session.failsMaintain = true
+		await eventually { workspace.alert != nil }
+		#expect(workspace.alert == Self.notAdded)
+		for error in [FfiError.Io(message: "the disk is full"), .Internal(message: "row 12"), .Internal(message: "row 13"), .Storage(message: "database is locked")] {
+			workspace.alert = nil
+			let isNew = switch error { case .Io, .Internal(message: "row 12"): true; default: false }
+			session.failure = error
+			let failed = session.maintainFailures
+			await eventually { session.maintainFailures > failed + 3 }
+			#expect((workspace.alert != nil) == isNew, "\(error)")
+		}
 		await workspace.closeBudget()
 	}
 
@@ -155,6 +171,7 @@ private final class LateSession: BudgetSession, @unchecked Sendable {
 	let export = Pause()
 	let resolution = Pause()
 	@Guarded var failsMaintain = false
+	@Guarded var failure = FfiError.Storage(message: "database is locked")
 	@Guarded var maintained = 0
 	@Guarded var replacement: LateSession?
 	@Guarded var maintainFailures = 0
@@ -171,7 +188,7 @@ private final class LateSession: BudgetSession, @unchecked Sendable {
 	func maintain() async throws {
 		if failsMaintain {
 			maintainFailures += 1
-			throw FfiError.Storage(message: "database is locked")
+			throw failure
 		}
 		maintained += 1
 	}

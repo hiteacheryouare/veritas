@@ -316,6 +316,8 @@ struct StretchPopover: View {
 	let close: () -> Void
 	@State private var isSaving = false
 	@State private var opening = OpeningPress()
+	/// Only the press that opened it. Escape has nothing to read first.
+	@State private var opened = OpeningPress()
 
 	private var words: InterestWords { model.words }
 
@@ -378,7 +380,10 @@ struct StretchPopover: View {
 		.padding(Spacing.s4)
 		.frame(width: Size.popover)
 		.motion(.settle, value: editor.overlap)
-		.onAppear { opening.shown() }
+		.onAppear {
+			opening.shown()
+			opened.shown()
+		}
 		.task(id: editor.changed) { await model.refreshAdds(editor) }
 		.onChange(of: editor.overlap) { old, overlap in
 			if old == nil, overlap != nil { opening.shownAgain() }
@@ -389,15 +394,21 @@ struct StretchPopover: View {
 	}
 
 	private func cancel() {
-		guard !opening.isStillArriving() else { return }
+		guard !opened.isStillArriving() else { return }
 		close()
 	}
 
 	private func save(_ run: @escaping () async -> Bool) {
 		guard !isSaving, !opening.isStillArriving() else { return }
 		isSaving = true
+		let said = editor.adds
 		Task {
-			if await run() { close() } else { opening.shownAgain() }
+			if await run() {
+				close()
+			} else {
+				opening.shownAgain()
+				if let adds = editor.adds, adds != said { AccessibilityNotification.Announcement(words.savingAdds(adds)).post() }
+			}
 			isSaving = false
 		}
 	}

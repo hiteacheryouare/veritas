@@ -153,7 +153,7 @@ struct LoanDetailsSheet: View {
 	@State private var showsMore = false
 	@State private var hasOpened = false
 	@State private var opening = OpeningPress()
-	@State private var isBack = false
+	@State private var back = OpeningPress()
 	@FocusState private var isRateFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -196,7 +196,7 @@ struct LoanDetailsSheet: View {
 				.buttonStyle(.secondary)
 			Button(model.hasChanges ? InterestWords.reviewChanges : "Save") {
 				guard !opening.isStillArriving() else { return }
-				Task { if await model.save() { dismiss() } else { opening.shownAgain() } }
+				Task { await save() }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
@@ -214,7 +214,8 @@ struct LoanDetailsSheet: View {
 			showsMore = true
 			guard old == nil else { return }
 			opening.shownAgain()
-			AccessibilityNotification.Announcement(words.unpaidLower(more)).post()
+			// The line under it can be new as well, and its own announcement would cut this one off.
+			AccessibilityNotification.Announcement([words.unpaidLower(more), model.note].compactMap(\.self).joined(separator: " ")).post()
 		}
 		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
 			InterestChangesSheet(review: review) { dismiss() }
@@ -227,14 +228,22 @@ struct LoanDetailsSheet: View {
 		.containerIdentifier("sheet.loanDetails")
 	}
 
+	private func save() async {
+		let note = model.note, warned = model.unpaidLower
+		if await model.save() { return dismiss() }
+		opening.shownAgain()
+		let isWarning = warned == nil && model.unpaidLower != nil
+		if model.review == nil, !isWarning, let now = model.note, now != note { AccessibilityNotification.Announcement(now).post() }
+	}
+
 	private func cancel() {
-		guard !isBack || !opening.isStillArriving() else { return }
+		guard !back.isStillArriving() else { return }
 		dismiss()
 	}
 
 	/// The press that closed the list of changes mustn't press something here too.
 	private func reopened() {
-		isBack = true
+		back.shownAgain()
 		opening.shownAgain()
 	}
 
@@ -405,6 +414,7 @@ struct FindRateSheet: View {
 	let chooseEnvelope: (FoundInterestRate) -> Void
 	let showRegister: () -> Void
 	@State private var opening = OpeningPress()
+	@State private var back = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	private var words: InterestWords { model.words }
@@ -592,12 +602,15 @@ struct FindRateSheet: View {
 	}
 
 	private func close() {
-		guard !opening.isStillArriving() else { return }
+		guard !back.isStillArriving() else { return }
 		dismiss()
 	}
 
 	/// The press that closed the list of changes mustn't press something here too.
-	private func reopened() { opening.shownAgain() }
+	private func reopened() {
+		back.shownAgain()
+		opening.shownAgain()
+	}
 
 	private func primary(_ title: String, id: String, _ action: @escaping () async -> Void) -> some View {
 		Button(title) { run(action) }
@@ -613,13 +626,11 @@ struct FindRateSheet: View {
 	}
 
 	private func use(_ found: FoundInterestRate) async {
-		if model.needsEnvelope {
-			chooseEnvelope(found)
-		} else if await model.use() {
-			dismiss()
-		} else {
-			opening.shownAgain()
-		}
+		if model.needsEnvelope { return chooseEnvelope(found) }
+		let said = model.adds
+		if await model.use() { return dismiss() }
+		opening.shownAgain()
+		if let adds = model.adds, adds != said { AccessibilityNotification.Announcement(words.usingRateAdds(adds)).post() }
 	}
 
 	private func amount(_ field: AmountFieldModel, focus: Bool, id: String) -> some View {

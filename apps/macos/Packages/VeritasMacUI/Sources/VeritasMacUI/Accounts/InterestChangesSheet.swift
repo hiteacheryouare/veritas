@@ -9,6 +9,8 @@ struct InterestChangesSheet: View {
 	/// It was saved, and this is about to close.
 	let saved: () -> Void
 	@State private var opening = OpeningPress()
+	/// Only the press that opened it. Going back has nothing to read first.
+	@State private var opened = OpeningPress()
 	@AccessibilityFocusState private var isMainFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -30,11 +32,12 @@ struct InterestChangesSheet: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.onAppear {
 				opening.shown()
+				opened.shown()
 				Task { isMainFocused = true }
 			}
 		} footer: {
 			Button(InterestWords.backButton(review.way), role: .cancel) {
-				guard !opening.isStillArriving() else { return }
+				guard !opened.isStillArriving() else { return }
 				dismiss()
 			}
 			.buttonStyle(.secondary)
