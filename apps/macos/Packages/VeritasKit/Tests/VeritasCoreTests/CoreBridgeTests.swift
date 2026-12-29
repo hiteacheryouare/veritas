@@ -2,7 +2,7 @@ import Testing
 import VeritasCore
 
 @Test func theCoreAnswersAcrossTheBridge() throws {
-	#expect(try coreVersion() == "0.1.0")
+	#expect(try coreVersion() == "1.0.0-alpha-4")
 }
 
 @Test func aValidMonthComesBackAsARecord() throws {
