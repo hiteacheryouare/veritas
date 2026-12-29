@@ -1109,6 +1109,7 @@ fn a_student_loan_put_off_for_a_year(code: &str) {
 		home.tell(InterestCommand::UseNew {
 			account_id: home.ids[STUDY].clone(),
 			end: end.to_owned(),
+			unpaid_id: None,
 		});
 		home.recorded(STUDY, end).amount = -now;
 	}
@@ -1439,6 +1440,7 @@ fn a_muddle_of_interest_entries(code: &str) {
 			home.tell(InterestCommand::UseNew {
 				account_id: home.ids[SAVINGS].clone(),
 				end: end.to_owned(),
+				unpaid_id: None,
 			});
 			home.recorded(SAVINGS, end).amount = now;
 		}

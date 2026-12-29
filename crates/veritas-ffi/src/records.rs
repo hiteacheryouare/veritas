@@ -49,6 +49,10 @@ pub struct Change {
 	/// out, when it added none.
 	#[uniffi(default = None)]
 	pub interest_changed: Option<crate::interest::InterestAdded>,
+	/// v89. The date the unpaid interest entry moved to, because the payment it
+	/// is about moved.
+	#[uniffi(default = None)]
+	pub unpaid_moved_to: Option<String>,
 }
 
 /// The step an undo or a redo took, named in the same call that took it.
@@ -208,6 +212,7 @@ impl From<&ChangeSet> for Change {
 			everything: changes.everything,
 			interest_added: None,
 			interest_changed: None,
+			unpaid_moved_to: None,
 		}
 	}
 }

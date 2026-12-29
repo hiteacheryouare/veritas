@@ -213,6 +213,10 @@ pub struct InterestEntry {
 	/// so some of it may be paid.
 	#[uniffi(default = None)]
 	pub may_be_paid: Option<InterestMayBePaid>,
+	/// v89. Set on unpaid interest the person typed, and names it in every
+	/// command that takes `end`. `start` and `end` are its date.
+	#[uniffi(default = None)]
+	pub unpaid_id: Option<String>,
 }
 
 /// v89. How much of a waiting entry payments may have paid, and what is left
@@ -249,6 +253,7 @@ fn entry(data: &BudgetData, entry: Entry) -> Result<InterestEntry, CoreError> {
 	});
 	Ok(InterestEntry {
 		may_be_paid,
+		unpaid_id: None,
 		account_id: entry.account.to_string(),
 		start: entry.start.to_string(),
 		end: entry.end.to_string(),
@@ -329,6 +334,9 @@ pub struct InterestRevision {
 	pub end: String,
 	pub recorded: i64,
 	pub now: i64,
+	/// v89. As `InterestEntry.unpaid_id`. `end` is its date.
+	#[uniffi(default = None)]
+	pub unpaid_id: Option<String>,
 }
 
 /// How the last estimate compares with the bank's own figure.
@@ -599,6 +607,7 @@ fn account_interest(
 					end: revised.period.end.to_string(),
 					recorded: magnitude(revised.recorded)?,
 					now: magnitude(revised.now)?,
+					unpaid_id: None,
 				})
 			})
 			.collect::<Result<_, _>>()?,
@@ -990,6 +999,22 @@ pub struct LoanUnpaidInBalance {
 	/// The day `LoanDetails.unpaid` is about on a loan never paid, instead of
 	/// its last payment.
 	pub never_paid: Option<String>,
+	/// The day `LoanDetails.unpaid` is about: the latest payment's date, or
+	/// `never_paid`.
+	#[uniffi(default = None)]
+	pub about: Option<String>,
+	/// How much more the person's figure is than the loan holds, because its
+	/// entry has another amount that we don't change. `nil` when it isn't.
+	#[uniffi(default = None)]
+	pub short: Option<LoanUnpaidShort>,
+}
+
+/// v89. What a figure the person typed has that the loan's interest hasn't.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LoanUnpaidShort {
+	pub amount: i64,
+	/// The date of the unpaid interest entry to change in the register.
+	pub entry_date: String,
 }
 
 fn in_balance(has: core::InBalance, unpaid: Option<Money>) -> LoanUnpaidInBalance {
@@ -997,7 +1022,9 @@ fn in_balance(has: core::InBalance, unpaid: Option<Money>) -> LoanUnpaidInBalanc
 	LoanUnpaidInBalance {
 		interest: has.interest.minor(),
 		more: has_more.filter(|more| *more > 0),
+		about: day(has.about),
 		never_paid: day(has.never_paid),
+		short: None,
 	}
 }
 
@@ -1039,6 +1066,9 @@ fn payments(paid: &[core::RemovedPayment]) -> Vec<InterestPayment> {
 pub struct InterestFigure {
 	pub date: String,
 	pub amount: i64,
+	/// v89. It is unpaid interest the person typed, not a period's.
+	#[uniffi(default = false)]
+	pub is_unpaid: bool,
 }
 
 impl From<core::Figure> for InterestFigure {
@@ -1046,6 +1076,7 @@ impl From<core::Figure> for InterestFigure {
 		InterestFigure {
 			date: figure.on.to_string(),
 			amount: figure.amount.minor(),
+			is_unpaid: false,
 		}
 	}
 }
@@ -1339,12 +1370,15 @@ pub(crate) fn answer_rates(
 
 /// Anything a person does about interest. `end` is `InterestEntry.end`, and
 /// only an account's oldest entry can be answered: another is `Invalid`.
+/// v89: `unpaid_id` is the entry's own, and `nil` for a period's.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum InterestCommand {
 	/// "Add", and "No, Add" beside a transaction that may be the interest.
 	Add {
 		account_id: String,
 		end: String,
+		#[uniffi(default = None)]
+		unpaid_id: Option<String>,
 	},
 	/// "Edit…". `amount` is above 0, and `date` from the entry's first day
 	/// through today.
@@ -1353,6 +1387,8 @@ pub enum InterestCommand {
 		end: String,
 		date: String,
 		amount: i64,
+		#[uniffi(default = None)]
+		unpaid_id: Option<String>,
 	},
 	/// Every account's, or one's. It stops at an entry that asks something
 	/// other than an amount.
@@ -1362,12 +1398,16 @@ pub enum InterestCommand {
 	Skip {
 		account_id: String,
 		end: String,
+		#[uniffi(default = None)]
+		unpaid_id: Option<String>,
 	},
 	/// "Yes, That's It".
 	Confirm {
 		account_id: String,
 		end: String,
 		transaction_id: String,
+		#[uniffi(default = None)]
+		unpaid_id: Option<String>,
 	},
 	/// "Mark as Interest", on a row in the register.
 	Mark {
@@ -1377,10 +1417,14 @@ pub enum InterestCommand {
 	Keep {
 		account_id: String,
 		end: String,
+		#[uniffi(default = None)]
+		unpaid_id: Option<String>,
 	},
 	UseNew {
 		account_id: String,
 		end: String,
+		#[uniffi(default = None)]
+		unpaid_id: Option<String>,
 	},
 	/// "Always Add It". What already waits keeps waiting.
 	AlwaysAdd {
@@ -1701,10 +1745,14 @@ impl InterestCommand {
 				let account = account_of(account_id);
 				return core::use_found(data, &account, &found, today).map(Answer::from);
 			}
-			InterestCommand::Add { account_id, end } => core::add(
+			InterestCommand::Add {
+				account_id,
+				end,
+				unpaid_id,
+			} => core::add(
 				data,
 				&account_of(account_id),
-				civil_date(end)?,
+				period(end, unpaid_id)?,
 				today,
 				now_ms(),
 			)
@@ -1714,10 +1762,11 @@ impl InterestCommand {
 				end,
 				date,
 				amount,
+				unpaid_id,
 			} => core::add_own(
 				data,
 				&account_of(account_id),
-				civil_date(end)?,
+				period(end, unpaid_id)?,
 				civil_date(date)?,
 				money(*amount),
 				today,
@@ -1728,29 +1777,51 @@ impl InterestCommand {
 				let account = account_id.as_deref().map(account_of);
 				core::add_all(data, account.as_ref(), today, now_ms()).map(|answered| answered.rows)
 			}
-			InterestCommand::Skip { account_id, end } => {
-				core::skip(data, &account_of(account_id), civil_date(end)?, today)
-			}
+			InterestCommand::Skip {
+				account_id,
+				end,
+				unpaid_id,
+			} => core::skip(
+				data,
+				&account_of(account_id),
+				period(end, unpaid_id)?,
+				today,
+			),
 			InterestCommand::Confirm {
 				account_id,
 				end,
 				transaction_id,
+				unpaid_id,
 			} => core::confirm(
 				data,
 				&account_of(account_id),
-				civil_date(end)?,
+				period(end, unpaid_id)?,
 				&TransactionId::new(transaction_id.as_str()),
 				today,
 			),
 			InterestCommand::Mark { transaction_id } => {
 				core::mark(data, &TransactionId::new(transaction_id.as_str()), today)
 			}
-			InterestCommand::Keep { account_id, end } => {
-				core::keep(data, &account_of(account_id), civil_date(end)?, today)
-			}
-			InterestCommand::UseNew { account_id, end } => {
-				core::use_new(data, &account_of(account_id), civil_date(end)?, today)
-			}
+			InterestCommand::Keep {
+				account_id,
+				end,
+				unpaid_id,
+			} => core::keep(
+				data,
+				&account_of(account_id),
+				period(end, unpaid_id)?,
+				today,
+			),
+			InterestCommand::UseNew {
+				account_id,
+				end,
+				unpaid_id,
+			} => core::use_new(
+				data,
+				&account_of(account_id),
+				period(end, unpaid_id)?,
+				today,
+			),
 			InterestCommand::AlwaysAdd { account_id } => {
 				core::always_add(data, &account_of(account_id), today)
 			}
@@ -1809,6 +1880,17 @@ impl InterestCommand {
 			InterestCommand::CountLostInterest => core::count_lost_interest(data, today),
 		}?;
 		Ok(Answer { rows, setup: None })
+	}
+}
+
+/// The period an entry is for.
+fn period(end: &str, unpaid_id: &Option<String>) -> Result<CivilDate, CoreError> {
+	match unpaid_id {
+		Some(id) => Err(CoreError::NotFound {
+			entity: "unpaid interest",
+			id: id.clone(),
+		}),
+		None => civil_date(end),
 	}
 }
 
