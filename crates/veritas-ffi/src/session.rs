@@ -17,6 +17,7 @@ use crate::closing::{ArchivedBalance, BudgetPlace, ClosePreview, CoverPreview, S
 use crate::commands::Command;
 use crate::from_actual::{ActualEdit, ActualExportOptions};
 use crate::goals::GoalList;
+use crate::interest::LoanStarts;
 use crate::records::NewBudgetOptions;
 use crate::records::{
 	AuditFinding, BackupInfo, CategoryHistory, Change, InterestProblem, NumberFormat, Overview,
@@ -477,9 +478,18 @@ impl<B: Backend> Core<B> {
 				Command::Interest { command, .. } => command.before(session.data()?),
 				_ => None,
 			};
+			let starts = LoanStarts::of(session.data()?);
 			let mut change = Change::from(&session.perform(&command)?);
-			if let Some(before) = before {
-				change.interest_added = before.added(session.data()?);
+			let data = session.data()?;
+			change.interest_added = match &before {
+				Some(before) => before.added(data),
+				None => {
+					let ends = starts.added(data);
+					(!ends.is_empty()).then(|| crate::interest::interest_added(&ends))
+				}
+			};
+			if let (Some(before), None) = (&before, &change.interest_added) {
+				change.interest_changed = before.changed(data);
 			}
 			Ok(change)
 		})
@@ -578,8 +588,11 @@ impl<B: Backend> Core<B> {
 			session.lock_cards_if_idle();
 			let flipped = session.poll();
 			session.snapshot_if_due()?;
+			let starts = LoanStarts::of(session.data()?);
 			let mut posted = session.run_schedules(today).unwrap_or_default();
-			let (interest, ends) = session.run_interest(today).unwrap_or_default();
+			let mut ends = starts.added(session.data()?);
+			let (interest, due) = session.run_interest(today).unwrap_or_default();
+			ends.extend(due);
 			posted.entities.extend(interest.entities);
 			Ok(Maintained {
 				change: Change::from(&flipped.unwrap_or(posted)),

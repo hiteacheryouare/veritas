@@ -3,7 +3,7 @@
 //! do about it. Dates are `YYYY-MM-DD`, and an amount of interest is a
 //! magnitude unless it says otherwise.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, Money, Row, TransactionId,
@@ -837,7 +837,9 @@ pub struct LoanDetails {
 	pub last_payment: Option<String>,
 	/// When a monthly loan nothing was paid to yet has its first payment due.
 	pub first_due: Option<String>,
-	/// Unpaid interest so far.
+	/// All the interest unpaid just after the last payment, or on the day its
+	/// interest counts from when it was never paid. What is in the balance
+	/// already is part of it.
 	pub unpaid: Option<i64>,
 	/// The balance the loan was added with already has its unpaid interest, so
 	/// none is added for that day or before it.
@@ -948,10 +950,35 @@ pub struct LoanDetailsForm {
 	pub bill: Option<LoanDetailsBill>,
 	/// What Not right now starts with.
 	pub since: String,
+	/// v89.
+	pub in_balance: LoanUnpaidInBalance,
+}
+
+/// v89. What the balance says about `LoanDetails.unpaid`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LoanUnpaidInBalance {
+	/// The unpaid interest in the balance already. 0 when there is none.
+	pub interest: i64,
+	/// How much more that is than `LoanDetails.unpaid`. `nil` when it isn't.
+	/// Saving won't lower it.
+	pub more: Option<i64>,
+	/// The day `LoanDetails.unpaid` is about on a loan never paid, instead of
+	/// its last payment.
+	pub never_paid: Option<String>,
+}
+
+fn in_balance(has: core::InBalance, unpaid: Option<Money>) -> LoanUnpaidInBalance {
+	let has_more = unpaid.map(|unpaid| has.interest.minor() - unpaid.minor());
+	LoanUnpaidInBalance {
+		interest: has.interest.minor(),
+		more: has_more.filter(|more| *more > 0),
+		never_paid: day(has.never_paid),
+	}
 }
 
 fn loan_form(data: &BudgetData, form: core::LoanForm) -> LoanDetailsForm {
 	LoanDetailsForm {
+		in_balance: in_balance(form.in_balance, form.details.unpaid),
 		details: form.details.into(),
 		is_on: form.tracked,
 		has_payment: form.paid_in_register,
@@ -1082,6 +1109,8 @@ pub struct LoanDetailsPreview {
 	/// What to show before saving, and to give back in `Command.interest`.
 	/// `nil` when saving changes nothing already on the loan.
 	pub changes: Option<InterestChanges>,
+	/// v89.
+	pub in_balance: LoanUnpaidInBalance,
 }
 
 /// A payment that already has interest for days a stretch covers.
@@ -1383,6 +1412,20 @@ fn account_of(id: &str) -> AccountId {
 pub(crate) struct Before {
 	account: AccountId,
 	rows: BTreeSet<TransactionId>,
+	entries: BTreeMap<TransactionId, Booked>,
+}
+
+/// An entry of interest: its period's last day, then its date and amount.
+type Booked = (CivilDate, CivilDate, Money);
+
+fn entries_on<'a>(
+	data: &'a BudgetData,
+	account: &'a AccountId,
+) -> impl Iterator<Item = (TransactionId, Booked)> + 'a {
+	data.periods_of(account).filter_map(|period| {
+		let row = data.transactions.get(period.transaction.as_ref()?)?;
+		Some((row.id.clone(), (period.end, row.date, row.amount)))
+	})
 }
 
 impl Before {
@@ -1394,6 +1437,52 @@ impl Before {
 		let ends: Vec<CivilDate> = new.map(|period| period.end).collect();
 		(!ends.is_empty()).then(|| interest_added(&ends))
 	}
+
+	/// The entries it moved, refigured or took out.
+	pub(crate) fn changed(&self, data: &BudgetData) -> Option<InterestAdded> {
+		let now: BTreeMap<_, _> = entries_on(data, &self.account).collect();
+		let changed = self.entries.iter().filter_map(|(row, was)| {
+			let is = now.get(row).unwrap_or(was);
+			(now.get(row) != Some(was)).then_some(is.0)
+		});
+		let ends: Vec<CivilDate> = changed.collect();
+		(!ends.is_empty()).then(|| interest_added(&ends))
+	}
+}
+
+/// Where each loan's interest counts from, and the periods in its register.
+pub(crate) struct LoanStarts(BTreeMap<AccountId, (CivilDate, BTreeSet<CivilDate>)>);
+
+impl LoanStarts {
+	pub(crate) fn of(data: &BudgetData) -> LoanStarts {
+		let loans = data.account_interest.values().filter(|loan| loan.active);
+		let starts = loans.map(|loan| {
+			let added = added_periods(data, &loan.account).collect();
+			(loan.account.clone(), (loan.accrue_from, added))
+		});
+		LoanStarts(starts.collect())
+	}
+
+	/// The months a payment added by moving a loan's start earlier (INT-4.1a).
+	pub(crate) fn added(&self, data: &BudgetData) -> Vec<CivilDate> {
+		let moved = self.0.iter().filter(|(account, (start, _))| {
+			let now = data.account_interest.get(*account);
+			now.is_some_and(|now| now.accrue_from < *start)
+		});
+		let new = moved.flat_map(|(account, (_, before))| {
+			added_periods(data, account).filter(|end| !before.contains(end))
+		});
+		new.collect()
+	}
+}
+
+fn added_periods<'a>(
+	data: &'a BudgetData,
+	account: &'a AccountId,
+) -> impl Iterator<Item = CivilDate> + 'a {
+	let periods = data.periods_of(account);
+	let added = periods.filter(|period| period.transaction.is_some());
+	added.map(|period| period.end)
 }
 
 impl InterestCommand {
@@ -1403,6 +1492,7 @@ impl InterestCommand {
 		let rows = rows.filter(|row| row.account == account);
 		Some(Before {
 			rows: rows.map(|row| row.id.clone()).collect(),
+			entries: entries_on(data, &account).collect(),
 			account,
 		})
 	}
@@ -1820,11 +1910,14 @@ impl Session {
 		self.core.call(|session| {
 			let (data, account) = (session.data()?, account_of(&account_id));
 			let today = civil_date(&today)?;
-			let change = core::save_loan(data, &account, &details.core()?, today)?;
+			let details = details.core()?;
+			let change = core::save_loan(data, &account, &details, today)?;
 			let answers = (change.stays, change.removed.payments);
 			let when = (today, now_ms());
-			let (_, changes) = core::with_changes(data, &account, change.rows, answers, when)?;
+			let (rows, changes) = core::with_changes(data, &account, change.rows, answers, when)?;
+			let after = core::in_balance_after(data, &account, &rows, today)?;
 			Ok(LoanDetailsPreview {
+				in_balance: in_balance(after, details.unpaid),
 				adds: changes.adds()?.map(|adds| LoanInterestToAdd {
 					first: adds.first.to_string(),
 					last: adds.last.to_string(),

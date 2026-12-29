@@ -45,6 +45,10 @@ pub struct Change {
 	/// added in the same step, for the toast. `nil` when it added none.
 	#[uniffi(default = None)]
 	pub interest_added: Option<crate::interest::InterestAdded>,
+	/// v89. The interest already there that the change moved, refigured or took
+	/// out, when it added none.
+	#[uniffi(default = None)]
+	pub interest_changed: Option<crate::interest::InterestAdded>,
 }
 
 /// The step an undo or a redo took, named in the same call that took it.
@@ -203,6 +207,7 @@ impl From<&ChangeSet> for Change {
 			entities: changes.entities.iter().map(EntityRef::from).collect(),
 			everything: changes.everything,
 			interest_added: None,
+			interest_changed: None,
 		}
 	}
 }

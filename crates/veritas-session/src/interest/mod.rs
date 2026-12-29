@@ -2,6 +2,7 @@
 //! or a loan, and what happens to each period's interest.
 
 mod changes;
+mod cut;
 mod daily;
 mod elsewhere;
 mod entries;
@@ -40,8 +41,8 @@ pub(crate) use followed::add_followed;
 pub(crate) use imports::{as_interest, link, match_interest};
 pub(crate) use loan::change_loan;
 pub use loan::{
-	BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
-	loan_form, save_loan,
+	BillSwitch, ChargedOnAdded, InBalance, LoanChange, LoanDetails, LoanForm, Paying,
+	StillBuilding, in_balance_after, loan_form, save_loan,
 };
 pub use lost::{count_lost_interest, lost_loan_interest};
 pub use page::{
