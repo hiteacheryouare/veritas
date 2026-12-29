@@ -599,9 +599,9 @@ impl Forecaster<'_> {
 	}
 
 	/// FC-2's payment split inferred from the payments to `loan` (DEBT-3): the
-	/// paying account and principal category of its last regular payment, and the
-	/// rest from the last with interest or escrow that paid it in full. `Err`
-	/// says why it can't be inferred.
+	/// paying account of its last regular payment, the principal category of the
+	/// last regular one with principal, and the rest from the last with interest
+	/// or escrow that paid it in full. `Err` says why it can't be inferred.
 	fn loan_payment(
 		&self,
 		loan: &AccountId,
@@ -610,10 +610,8 @@ impl Forecaster<'_> {
 		today: CivilDate,
 		payments: &[LoanPaid],
 	) -> Result<Result<Inferred, String>, CoreError> {
-		let recorded = || {
-			let through = payments.iter().filter(|paid| paid.date <= today);
-			through.rev().filter_map(|paid| Some((paid, paid.row?)))
-		};
+		let latest_first = || payments.iter().rev().filter(|paid| paid.date <= today);
+		let recorded = || latest_first().filter_map(|paid| Some((paid, paid.row?)));
 		let Some((_, latest)) = recorded().next() else {
 			return Ok(Err(
 				"no payment to this loan is recorded yet, so its split is unknown".to_owned(),
@@ -636,10 +634,17 @@ impl Forecaster<'_> {
 		}
 		let last = whole.or(with_lines).unwrap_or(latest);
 		let regular = regular.unwrap_or(latest);
+		let mut from = &latest.account;
+		for paid in latest_first() {
+			if paid.may_carry() || paid.total(|_| true)? == payment {
+				from = paid.from;
+				break;
+			}
+		}
 		let found = self.read_payment(loan, name, payment, today, last)?;
 		Ok(found.map(|found| {
 			let payment = LoanPayment {
-				from: regular.account.clone(),
+				from: from.clone(),
 				principal_category: regular.category.clone(),
 				..found.0
 			};
@@ -942,7 +947,9 @@ impl Forecaster<'_> {
 				&& row.transfer_account.as_ref() == Some(loan);
 			if pays {
 				let id = row.parent.as_ref().unwrap_or(&row.id);
-				let paid = found.entry(id).or_insert(LoanPaid::on(row.date));
+				let paid = found
+					.entry(id)
+					.or_insert(LoanPaid::on(row.date, &row.account));
 				paid.principal = paid.principal.checked_sub(row.amount)?;
 				paid.row = Some(row);
 			}
@@ -951,7 +958,7 @@ impl Forecaster<'_> {
 			if part.loan.as_ref() == Some(loan)
 				&& let Some(payment) = self.budget.transactions.get(&part.payment)
 			{
-				let paid = LoanPaid::on(payment.date);
+				let paid = LoanPaid::on(payment.date, &payment.account);
 				found.entry(&part.payment).or_insert(paid);
 			}
 		}
@@ -1282,16 +1289,18 @@ impl LoanLine<'_> {
 /// One payment to a loan as the register has it.
 struct LoanPaid<'a> {
 	date: CivilDate,
+	from: &'a AccountId,
 	/// The row that pays its principal.
 	row: Option<&'a ClassifiedRow>,
 	principal: Money,
 	lines: Vec<LoanLine<'a>>,
 }
 
-impl LoanPaid<'_> {
-	fn on(date: CivilDate) -> Self {
+impl<'a> LoanPaid<'a> {
+	fn on(date: CivilDate, from: &'a AccountId) -> Self {
 		LoanPaid {
 			date,
+			from,
 			row: None,
 			principal: Money::ZERO,
 			lines: Vec::new(),
