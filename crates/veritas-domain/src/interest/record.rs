@@ -352,6 +352,12 @@ impl InterestPeriod {
 			None
 		}
 	}
+
+	/// Whether it holds days from before `start`, the day interest counts from.
+	/// Those days can't be worked out again, so neither can it.
+	pub fn is_settled(&self, start: CivilDate) -> bool {
+		self.start < start
+	}
 }
 
 macro_rules! entry {

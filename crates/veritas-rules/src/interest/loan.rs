@@ -1006,9 +1006,32 @@ impl<'a> Walk<'a> {
 		}
 	}
 
+	/// What a period came to when it was added or left waiting. `None` when
+	/// nothing says.
+	fn recorded(&self, period: &InterestPeriod) -> Result<Option<Money>, CoreError> {
+		let own = period.transaction.as_ref();
+		let mut rows = self.loan.rows.iter();
+		let row = own.and_then(|own| rows.find(|row| row.id.as_ref() == Some(own)));
+		let waiting = period
+			.computed
+			.filter(|_| period.status == PeriodStatus::Held);
+		let figure = row.map(|row| row.amount).or(waiting);
+		figure.map(Money::checked_neg).transpose()
+	}
+
 	fn add(&mut self, (start, end, state): Stretch) -> Result<(), CoreError> {
+		let record = self.loan.periods.iter().find(|period| period.end == end);
+		let own: Option<&TransactionId> = record.and_then(|period| period.transaction.as_ref());
+		let kept = match record {
+			Some(period) if period.is_settled(self.loan.accrue_from) => self.recorded(period)?,
+			_ => None,
+		};
+		let start = match record {
+			Some(period) if kept.is_some() => start.min(period.start),
+			_ => start,
+		};
 		let from = match self.covered {
-			_ if end < self.loan.accrue_from => start,
+			_ if kept.is_some() || end < self.loan.accrue_from => start,
 			Covered::Days { from, .. } => from,
 			Covered::Months { next, after, .. } => {
 				let since = day_after(self.due_before(next)?)?;
@@ -1016,23 +1039,14 @@ impl<'a> Walk<'a> {
 			}
 		};
 		let short = match self.covered {
-			_ if end < self.loan.accrue_from => false,
+			_ if kept.is_some() || end < self.loan.accrue_from => false,
 			Covered::Days { carried: left, .. } | Covered::Months { owing: left, .. } => {
 				left > Money::ZERO
 			}
 		};
-		let record = self.loan.periods.iter().find(|period| period.end == end);
-		let own: Option<&TransactionId> = record.and_then(|period| period.transaction.as_ref());
 		let (interest, covered) = match own {
 			// Counted before the loan's settings started over.
-			_ if end < self.loan.accrue_from => {
-				let rows = self.loan.rows.iter();
-				let rows = rows.filter(|row| own.is_some() && row.id.as_ref() == own);
-				let waiting = record.filter(|_| state.open());
-				let waiting = waiting.and_then(|period| period.computed);
-				let figures = rows.map(|row| row.amount).chain(waiting);
-				(Money::checked_sum(figures)?.checked_neg()?, self.covered)
-			}
+			_ if end < self.loan.accrue_from => (kept.unwrap_or(Money::ZERO), self.covered),
 			Some(own) if self.loan.added == AddedInterest::Capitalizing => {
 				let others = self.rows.iter().filter(|row| row.id.as_ref() != Some(own));
 				let without = Balances::new(others, self.loan.added, &self.capitalizes)?;
@@ -1040,6 +1054,7 @@ impl<'a> Walk<'a> {
 			}
 			_ => self.period(&self.balances, end)?,
 		};
+		let interest = kept.unwrap_or(interest);
 		self.covered = covered;
 		if state.open() && interest > Money::ZERO {
 			self.rows.push(LoanRow {

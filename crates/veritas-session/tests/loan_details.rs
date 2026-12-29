@@ -3331,6 +3331,112 @@ fn an_earlier_stretch_leaves_a_month_the_last_payment_is_inside() {
 	}
 }
 
+fn revised(book: &Book) -> Vec<(String, i64)> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let revised = interest.revised(&loan()).unwrap().into_iter();
+	revised
+		.map(|one| (one.period.end.to_string(), one.now.minor()))
+		.collect()
+}
+
+/// INT-6.6: a row that begins before the last payment the person gave can't be
+/// worked out again, so no other figure is offered for it, whatever changes.
+#[test]
+fn nothing_is_offered_for_a_row_that_begins_before_the_last_payment() {
+	for last in ["2027-02-10", "2027-02-28", "2027-03-10"] {
+		let mut book = added_on("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+		book.today = day("2027-01-10");
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.paying = not_since("2027-01-10");
+		});
+		run(&mut book, "2027-03-10");
+		save(&mut book, |details| {
+			details.last_payment = Some(day(last));
+			details.unpaid = Some(cents(447));
+		});
+		assert_eq!(revised(&book), [], "{last}");
+		assert_eq!(owed(&book), 1_211_170, "{last}");
+		let february =
+			book.act(|data, today, _| interest::use_new(data, &loan(), day("2027-02-28"), today));
+		assert!(february.is_err(), "{last}");
+
+		run(&mut book, "2027-04-10");
+		let march = added(&book).pop().unwrap();
+		book.act(|data, today, _| {
+			let entry = RateEntry {
+				from: Some(day("2027-01-15")),
+				rate_e8: 5_800_000,
+				basis: RateBasis::Nominal,
+				waives_unpaid: false,
+			};
+			interest::set_rate(data, &loan(), &entry, today)
+		})
+		.unwrap();
+		let ends: Vec<_> = revised(&book).into_iter().map(|(end, _)| end).collect();
+		assert_eq!(ends, [march.0], "{last}: only a month from the start on");
+	}
+}
+
+/// A month still waiting when the person gives a last payment inside it keeps
+/// what it came to, and is added at that.
+#[test]
+fn a_waiting_month_the_last_payment_is_inside_keeps_its_figure() {
+	let mut book = added_on("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+	book.today = day("2027-01-10");
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2027-01-10");
+	});
+	run(&mut book, "2027-02-10");
+	run(&mut book, "2027-03-10");
+	book.undo();
+	let february = rows(&[("2027-02-28", -6_255)]);
+	assert_eq!(waiting(&book), february);
+	save(&mut book, |details| {
+		details.last_payment = Some(day("2027-02-10"));
+		details.unpaid = Some(cents(447));
+	});
+	assert_eq!(waiting(&book), february);
+	book.act(|data, today, clock| {
+		interest::add(data, &loan(), day("2027-02-28"), today, clock).map(|answer| answer.rows)
+	})
+	.unwrap();
+	assert_eq!(owed(&book), 1_211_170);
+	assert_eq!(revised(&book), []);
+	run(&mut book, "2027-04-10");
+	assert_eq!(
+		added(&book).pop(),
+		rows(&[("2027-03-31", -6_926)]).pop(),
+		"March is a month of its own"
+	);
+}
+
+/// INT-4.1g: saying the balance never had the interest leaves a row that begins
+/// before the last payment the person gave.
+#[test]
+fn a_row_the_last_payment_is_inside_stays_when_the_balance_has_no_interest() {
+	let mut book = added_on("2027-01-20", AccountLabel::StudentLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+		details.balance_includes = true;
+	});
+	run(&mut book, "2027-03-10");
+	let before = added(&book);
+	assert_eq!(before.len(), 2);
+	save(&mut book, |details| {
+		details.last_payment = Some(day("2027-01-25"));
+	});
+	let change = save(&mut book, |details| details.balance_includes = false);
+	assert_eq!(starts(&book), day("2027-01-25"));
+	assert_eq!(change.removed.dates, []);
+	run(&mut book, "2027-03-10");
+	assert_eq!(added(&book), before);
+	assert_eq!(revised(&book), []);
+}
+
 /// A last payment and a stretch's first day saved together come to what they do
 /// saved one after the other.
 #[test]

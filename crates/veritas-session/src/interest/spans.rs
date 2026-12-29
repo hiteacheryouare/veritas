@@ -270,7 +270,7 @@ pub(super) fn took_before(
 		let earlier = new.from < old.from;
 		recorded()
 			.find(|period| old.covers(period.end) && (earlier || period.start >= new.from))
-			.filter(|period| (earlier || ours(period)) && period.start >= start)
+			.filter(|period| (earlier || ours(period)) && !period.is_settled(start))
 	});
 	let longer =
 		|until: &CivilDate| old.is_none_or(|old| old.until.is_some_and(|before| before < *until));
@@ -278,7 +278,7 @@ pub(super) fn took_before(
 		let next = recorded().find(|period| period.start > until)?;
 		let before = day_before(next.start).ok()?;
 		let paid = facts.paid_by(before).is_some_and(|paid| paid > until);
-		(!paid && next.start >= start).then_some(next)
+		(!paid && !next.is_settled(start)).then_some(next)
 	});
 	let taken = first.into_iter().chain(next);
 	taken.map(|period| period.end).collect()

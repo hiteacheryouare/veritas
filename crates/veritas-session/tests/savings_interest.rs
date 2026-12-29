@@ -811,6 +811,30 @@ fn off_keeps_every_row_and_on_again_leaves_the_gap() {
 	assert_eq!(interest_rows(&book).last().unwrap().0, "2027-05-31");
 }
 
+/// A month already added keeps its own days when interest is turned on again
+/// with a date inside it, so no smaller figure is offered for it.
+#[test]
+fn on_again_inside_an_added_month_offers_nothing_for_it() {
+	let mut book = bank(Posting::Auto);
+	run(&mut book, "2027-02-01");
+	let added = interest_rows(&book);
+	let off = SavingsSettings {
+		active: false,
+		..settings(Posting::Auto)
+	};
+	save(&mut book, &off).unwrap();
+	let again = SavingsSettings {
+		last_arrived: Some(day("2027-01-15")),
+		rate: None,
+		..settings(Posting::Auto)
+	};
+	save(&mut book, &again).unwrap();
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	assert_eq!(interest.revised(&savings()).unwrap(), []);
+	assert_eq!(interest_rows(&book), added);
+}
+
 #[test]
 fn the_only_rate_deleted_turns_it_off() {
 	let mut book = bank(Posting::Ask);

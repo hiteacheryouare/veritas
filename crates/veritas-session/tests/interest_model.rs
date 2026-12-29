@@ -1258,7 +1258,8 @@ proptest! {
 	}
 
 	/// Once the person gives a last payment, moving a stretch's start earlier,
-	/// or adding one before it, changes no row that begins before the new start.
+	/// or adding one before it, changes no row that begins before the new start,
+	/// and no other figure is offered for one.
 	#[test]
 	fn an_earlier_stretch_changes_no_row_from_before_the_start(
 		steps in proptest::collection::vec(steps(), 1..25),
@@ -1294,8 +1295,34 @@ proptest! {
 		};
 		let open = old.until.is_none() && old.reason == SpanReason::NotPaying;
 		// Giving a last payment keeps what waited at what it came to.
+		let came_to = |book: &Book| -> BTreeMap<CivilDate, Money> {
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let waiting = interest.waiting(&name).unwrap().into_iter();
+			waiting.map(|entry| (entry.end, entry.amount)).collect()
+		};
+		let waited = came_to(&book);
 		if details(&mut book, loan, says).is_err() {
 			return Ok(());
+		}
+		let settled = |book: &Book, end: &CivilDate| {
+			let start = book.data().account_interest[&name].counts_from().unwrap();
+			book.data().interest_periods[&(name.clone(), *end)].is_settled(start)
+		};
+		let offered = |book: &Book| -> Vec<CivilDate> {
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let revised = interest.revised(&name).unwrap().into_iter();
+			revised.map(|one| one.period.end).collect()
+		};
+		for end in offered(&book) {
+			prop_assert!(!settled(&book, &end), "{end} can't be worked out again");
+		}
+		let now = came_to(&book);
+		for (end, figure) in &waited {
+			if now.contains_key(end) && settled(&book, end) {
+				prop_assert_eq!(now.get(end), Some(figure), "{} waited", end);
+			}
 		}
 		let was = rows(&book);
 		let done = if together && open {
@@ -1326,8 +1353,11 @@ proptest! {
 		}
 		let start = book.data().account_interest[&name].counts_from().unwrap();
 		let now = rows(&book);
-		for (end, was) in was.iter().filter(|(_, (period, _))| period.start < start) {
+		for (end, was) in was.iter().filter(|(_, (period, _))| period.is_settled(start)) {
 			prop_assert_eq!(now.get(end), Some(was), "the start is {}", start);
+		}
+		for end in offered(&book) {
+			prop_assert!(!settled(&book, &end), "{end} can't be worked out again");
 		}
 	}
 

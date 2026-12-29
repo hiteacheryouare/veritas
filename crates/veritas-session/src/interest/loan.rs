@@ -531,7 +531,10 @@ fn included_changed(
 		let covering = data.spans_of(account).find(|span| span.covers(period.end));
 		!whole && period.start == next && covering.is_some_and(|span| span.from < next)
 	};
-	let settled = |period: &InterestPeriod| period.end < after.accrue_from;
+	let settled = |period: &InterestPeriod| {
+		let included = is.is_some_and(|_| next >= after.accrue_from);
+		period.is_settled(after.accrue_from) && !included
+	};
 	let takes = |period: &InterestPeriod| {
 		let rejected = period.status == PeriodStatus::Rejected;
 		match is {

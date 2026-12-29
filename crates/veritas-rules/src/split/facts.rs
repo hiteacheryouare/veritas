@@ -163,7 +163,7 @@ impl LoanFacts {
 			.transpose()
 	}
 
-	/// Added interest nobody answered yet that ended before a day, with the
+	/// Added interest nobody answered yet that began before a day, with the
 	/// figure each came to.
 	pub fn waiting_before(
 		&self,
@@ -173,8 +173,9 @@ impl LoanFacts {
 		let Some(tracked) = &self.book.tracked else {
 			return Ok(Vec::new());
 		};
-		let tiles = tracked.tiles(before.min(self.today))?.into_iter();
+		let tiles = tracked.tiles(self.today)?.into_iter();
 		tiles
+			.filter(|tile| tile.start < before)
 			.filter(|tile| tile.state.open() && tile.interest != Money::ZERO)
 			.map(|tile| {
 				Ok(InterestPeriod {
