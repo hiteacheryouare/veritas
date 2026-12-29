@@ -427,6 +427,7 @@ struct TransferTests {
 		await model.refreshPreview()
 		#expect(model.showsEscrowAndFees, "a last payment with escrow opens the escrow row")
 		model.fees.type("25.00")
+		model.feesCategoryID = "interest"
 		await model.refreshPreview()
 		#expect(model.loan?.principal == 57_500)
 		#expect(await model.save())
