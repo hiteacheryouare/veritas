@@ -129,8 +129,6 @@ public final class MoveMoneyModel: Identifiable {
 		guard isLoanPayment, dividesPayment, previewedInterest > 0 else { return nil }
 		return loan?.due?.countedTwice
 	}
-	/// The interest typed on a payment we already add the loan's interest for.
-	public var countsAddedInterest: Bool { isLoanPayment && dividesPayment && previewedInterest > 0 && loan?.due?.blank == .added }
 	/// What of it is new, for "Use 32.33".
 	public var interestToUse: Int64? { countedTwice?.newInterest }
 

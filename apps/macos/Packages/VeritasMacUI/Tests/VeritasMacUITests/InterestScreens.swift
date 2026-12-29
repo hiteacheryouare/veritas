@@ -31,7 +31,7 @@ enum InterestScreens {
 	}
 
 	static func isLoan(_ scene: StubInterest.Scene) -> Bool {
-		[.notPaying, .notCharged, .stopped, .stillPaying, .payingAgain, .whole, .overpaid].contains(scene)
+		[.notPaying, .notCharged, .stopped, .stillPaying, .payingAgain, .whole, .overpaid, .partlyPaid, .allPaid].contains(scene)
 	}
 
 	static func account(_ scene: StubInterest.Scene) -> String { isLoan(scene) ? "carloan" : "savings" }
@@ -110,6 +110,20 @@ enum InterestScreens {
 		await pay.refreshPreview()
 		pay.interestCategoryID = nil
 		return (workspace, pay)
+	}
+
+	/// 100.00 to the car loan while nobody pays it, 42.48 of interest having built since the last we added.
+	static func moveWhileAdding(typing interest: String) async throws -> MoveMoneyModel {
+		let pay = MoveMoneyModel(workspace: try await workspace(.notPaying), fromID: "checking")
+		await pay.load()
+		pay.toID = "carloan"
+		pay.typeAmount("100.00")
+		await pay.refreshPreview()
+		pay.interest.type(interest)
+		pay.interestCategoryID = "interest"
+		await pay.refreshPreview()
+		try #require(pay.loan?.due?.blank == .added)
+		return pay
 	}
 
 	/// The car loan's bill with 60.00 typed as interest that is in its balance already, and 40.00 for a mortgage it also pays.
@@ -346,6 +360,11 @@ enum InterestScreens {
 		let (_, moving) = try await moveCountedTwice(later: later)
 		moving.interestCategoryID = "interest"
 		dialogs.append(("move-money-counted-twice", medium, AnyView(MoveMoneySheet(model: moving))))
+		for (name, interest, twice) in [("blank", "", nil), ("within", "40.00", nil), ("above", "60.00", 1_752)] as [(String, String, Int64?)] {
+			let adding = try await moveWhileAdding(typing: interest)
+			try #require(adding.countedTwice?.amount == twice)
+			dialogs.append(("move-money-adding-\(name)", medium, AnyView(MoveMoneySheet(model: adding))))
+		}
 		let (refusing, refused) = try await moveCountedTwice()
 		refused.interest.type("")
 		await refused.refreshPreview()

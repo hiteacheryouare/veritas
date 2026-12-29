@@ -1642,6 +1642,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **After adding:** the row leaves, the balance cross-fades, and the toast says "Added January's interest" with Undo. Skipping shows none; ⌘Z undoes it.
 - **Automatic:** no row. The interest is in the register with "Estimate" in Notes. Turned on while months wait, those keep their rows until they're answered. The toast still says what was added, with Undo (INT-6.9). Catching up on several months is one toast, "Added interest for 3 months", and one Undo.
 - **Already reconciled past that date:** the row waits even on an automatic account or a loan, and its line says the balance may already include this interest (INT-6.5).
+- **Later payments may have paid it:** the line says how much of the interest they may have paid and what is left to add. One line shows, the first that applies: a match, reconciled past, no rate, then this.
 - **It may already be there:** when a row in the register looks like this interest, the row asks "Is this January's interest?" and names it, with "No, Add 36.64" and "Yes, That's It". Neither is the default.
 - **Something changed later:** "January's interest now comes to 34.95", with Keep and Use naming both figures.
 - **A row typed by hand** in a savings account has "Mark as Interest" in its context menu.
@@ -1668,7 +1669,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **90 days without a payment:** one row in Needs you, asked once for each gap: "Are you still paying this loan?" with "Yes, Still Paying" and "Not Right Now…", which opens Loan details with that already chosen, so the person is asked whether interest is still building.
 - **A payment on a loan marked as not being paid:** one row, asked once: "Are you paying this loan again?", with "Just This Once" and "Yes…", which opens Loan details with Yes chosen and the payment's date filled in. Just This Once changes nothing and isn't followed by the question again. Cancel in the sheet leaves the row there. On Accounts both questions are one row with "Answer…", which opens the loan. Neither blocks anything.
 - **A payment** fills in the interest, with "about" before the field while it holds our figure. Typing removes "about".
-- **Counted another way:** an interest amount on a payment while we add the loan's interest, or an interest row typed into a loan that is being paid, gets a warning line under the card (INT-4.1b). It still saves.
+- **Counted another way:** an interest row typed into a loan that is being paid gets a warning line under the card (INT-4.1b). It still saves. While we add a loan's interest, a payment's Interest field starts empty with a line under it, and only what is typed above the interest that has built gets the warning below (INT-4.1h).
 - **The first payments after a deferment,** typed as a statement shows them: a warning line under the card says how much would be counted twice. The footer changes to Cancel, "Keep 200.00" and "Use 32.33", with the last as `primary`. When all of the interest was already added it's "Use 0.00", still `primary`, and the whole payment goes to principal. The confirm is the footer, so no dialog opens over a dialog.
 
 ### When the rate isn't known

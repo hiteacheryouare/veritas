@@ -62,7 +62,10 @@ struct RealCoreInterestOnceTests {
 				split.splits[1].notes = "Interest"
 				#expect(split.draftKey != unnamed, "the note is read as it's typed")
 				await split.refreshCounted()
-				#expect(split.countedElsewhere == .added(interest: 3_000, twice: LoanInterestTwice(amount: 3_000, through: "2027-02-28", newInterest: 0, laterPayments: [])))
+				let twice = LoanInterestTwice(amount: 3_000, through: "2027-02-28", newInterest: 0, laterPayments: [])
+				#expect(split.countedElsewhere == .added(interest: 3_000, twice: twice))
+				let line = "We already added this loan's interest through Feb 28, so 30.00 of this 30.00 would be counted twice."
+				#expect(split.countedElsewhere.map(InterestWords(workspace).counted) == line)
 
 				let pay = MoveMoneyModel(workspace: workspace, fromID: AllFeatures.checking)
 				await pay.load()
@@ -70,10 +73,26 @@ struct RealCoreInterestOnceTests {
 				pay.date = try #require(CivilDate.date("2027-03-01"))
 				pay.typeAmount("100.00")
 				await pay.refreshPreview()
-				#expect(pay.loan?.due?.blank == .added && !pay.countsAddedInterest, "an empty field counts nothing")
+				#expect(pay.loan?.due?.blank == .added && pay.countedTwice == nil, "an empty field counts nothing")
 				pay.interest.type("30.00")
 				await pay.refreshPreview()
-				#expect(pay.countsAddedInterest)
+				#expect(pay.countedTwice == twice)
+			}
+			try await Interest.on("2027-03-20") {
+				let pay = MoveMoneyModel(workspace: workspace, fromID: AllFeatures.checking)
+				await pay.load()
+				pay.toID = Interest.loan
+				pay.typeAmount("500.00")
+				pay.interest.type("1.00")
+				await pay.refreshPreview()
+				#expect(pay.loan?.due?.blank == .added && pay.countedTwice == nil, "it comes off what built since")
+				pay.interest.type("400.00")
+				await pay.refreshPreview()
+				let built = try #require(pay.countedTwice).newInterest
+				#expect(built > 100)
+				pay.interest.type(CoreAmountReader().editText(built + 1_000, style: workspace.numberStyle))
+				await pay.refreshPreview()
+				#expect(pay.countedTwice?.amount == 1_000, "only what is above that is counted twice")
 			}
 		}
 	}
@@ -473,6 +492,22 @@ struct InterestSentenceTests {
 		let changed = InterestHiddenRevisions(ends: [], count: 3, recorded: 9_236, now: 8_825)
 		#expect(InterestWords.title(changed) == "3 more months of interest now come to different amounts")
 		#expect(words.line(changed) == "92.36 in your books, now about 88.25")
+	}
+
+	@Test func aWaitingEntrySaysWhatLaterPaymentsMayHavePaid() {
+		var entry = InterestEntry(
+			accountId: "carloan", start: "2026-10-01", end: "2026-10-31", isLoan: true, amount: 6_707,
+			rates: [InterestRateDays(rateE8: 6_800_000, basis: .interestRate, start: "2026-10-01", end: "2026-10-31")], noRate: nil, candidate: nil, reconciledPast: nil,
+			mayBePaid: InterestMayBePaid(paid: 2_459, left: 4_248)
+		)
+		let part = "Later payments may already have paid 24.59 of this, leaving 42.48 to add."
+		#expect(words.line(entry) == part && words.spoken(entry, after: nil) == "October's interest, about 67.07, \(part)")
+		entry.mayBePaid = InterestMayBePaid(paid: 6_707, left: 0)
+		#expect(words.line(entry) == "Later payments may already have paid all of this, leaving nothing to add.")
+		entry.reconciledPast = "2026-11-04"
+		#expect(words.line(entry).hasPrefix("You've reconciled past Nov 4"), "the first that applies")
+		(entry.reconciledPast, entry.mayBePaid) = (nil, nil)
+		#expect(!entry.hasNote && words.line(entry).contains("6.80%"))
 	}
 
 	@Test func savingNamesOneEntryOrTheFirstAndLast() {

@@ -375,6 +375,11 @@ public struct InterestWords: Equatable, Sendable {
 		}
 		if let past = entry.reconciledPast { return "You've reconciled past \(day(past)), so this may already be in your balance." }
 		if let missing = entry.noRate { return "There's no rate for \(days(missing.start, missing.end))." }
+		if let later = entry.mayBePaid {
+			return later.left == 0
+				? "Later payments may already have paid all of this, leaving nothing to add."
+				: "Later payments may already have paid \(amount(later.paid)) of this, leaving \(amount(later.left)) to add."
+		}
 		return rates(entry, spoken: false)
 	}
 
@@ -419,7 +424,7 @@ public struct InterestWords: Equatable, Sendable {
 
 	/// `after` is the month before it that hasn't been answered.
 	public func spoken(_ entry: InterestEntry, after earlier: InterestEntry?) -> String {
-		let facts = entry.candidate == nil && entry.noRate == nil && entry.reconciledPast == nil ? rates(entry, spoken: true) : line(entry)
+		let facts = entry.candidate == nil && !entry.hasNote ? rates(entry, spoken: true) : line(entry)
 		return [title(entry), about(entry.amount), facts, earlier.map { "after \(Self.month($0.end))'s" }].compactMap(\.self).joined(separator: ", ")
 	}
 
@@ -528,12 +533,12 @@ public struct InterestWords: Equatable, Sendable {
 
 	// MARK: Paying a loan
 
-	public static let alreadyAdding = "We're already adding this loan's interest each month, so this would count it twice."
+	public static let typeWhatWentToInterest = "If your lender put part of this toward interest, type that here, and it comes off interest we haven't added yet."
 	public static let comesFromPayments = "This loan's interest comes from its payments, so this would count it twice."
-	public static func counted(_ elsewhere: InterestCountedElsewhere) -> String {
+	public func counted(_ elsewhere: InterestCountedElsewhere) -> String {
 		switch elsewhere {
-		case .added: alreadyAdding
-		case .inPayments: comesFromPayments
+		case .added(let interest, let twice): countedTwice(twice, of: interest)
+		case .inPayments: Self.comesFromPayments
 		}
 	}
 	public func countedTwice(_ twice: LoanInterestTwice, of interest: Int64) -> String {

@@ -11,6 +11,8 @@ final class StubInterest: @unchecked Sendable {
 		case waiting, twoRates, several, many, mayBeThere, reconciledPast, manyReconciled, changed, manyChanged, off, zero, finding, balanceDue, failing
 		/// `stopped` charges nothing from today on, with interest still unpaid from before.
 		case notPaying, notCharged, stopped, stillPaying, payingAgain, whole, overpaid
+		/// October's interest on the car loan waits, and a later payment may have paid some or all of it.
+		case partlyPaid, allPaid
 	}
 
 	private let lock = NSLock()
@@ -60,6 +62,15 @@ final class StubInterest: @unchecked Sendable {
 			payment.due = LoanPaymentDue(interest: nil, blank: nil, countedTwice: twice(interest))
 			return payment
 		}
+		if scene == .notPaying {
+			payment.estimate = nil
+			let twice = interest - Self.built
+			payment.due = LoanPaymentDue(
+				interest: nil, blank: .added,
+				countedTwice: twice > 0 ? LoanInterestTwice(amount: twice, through: "2026-10-31", newInterest: Self.built, laterPayments: []) : nil
+			)
+			return payment
+		}
 		guard scene == .whole else { return payment }
 		payment.estimate = nil
 		payment.due = LoanPaymentDue(interest: Self.wholeInterest, blank: nil, countedTwice: nil)
@@ -106,12 +117,14 @@ final class StubInterest: @unchecked Sendable {
 	}
 
 	private static let wholeInterest: Int64 = 8_020
+	/// What has built on the car loan since October, while nobody pays it.
+	private static let built: Int64 = 4_248
 
 	// MARK: Reads
 
 	func account(_ id: String, owed: Int64, isLoan: Bool) throws -> AccountInterest {
 		let (scene, answered) = lock.withLock { (shown, answered) }
-		if isLoan { return loan(scene, owed: owed, isAnswered: answered.contains("question")) }
+		if isLoan { return loan(scene, owed: owed, isAnswered: answered.contains("question") || answered.contains("2026-10-31")) }
 		guard id == "savings" else { return Self.interest(home: .none) }
 		if scene == .failing { throw FfiError.Invalid(message: "The rate history overlaps.") }
 		return savings(scene, answered: answered)
@@ -308,6 +321,14 @@ final class StubInterest: @unchecked Sendable {
 			loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 24_618, chargedOnAdded: .notYet)
 			loan.question = isAnswered ? nil : .payingAgain(date: "2026-11-05", amount: 41_200)
 		case .whole: loan.wholePayment = isAnswered ? nil : payment.map { LoanWholePayment(transactionId: $0, date: "2026-10-12", amount: 41_200, interest: Self.wholeInterest) }
+		case .partlyPaid, .allPaid:
+			var october = Self.entry(Self.months[5])
+			let paid: Int64 = scene == .allPaid ? 6_707 : 2_459
+			(october.accountId, october.isLoan, october.amount) = ("carloan", true, 6_707)
+			(october.rates[0].rateE8, october.rates[0].basis) = (7_250_000, .interestRate)
+			october.mayBePaid = InterestMayBePaid(paid: paid, left: 6_707 - paid)
+			found.waiting = isAnswered ? [] : [october]
+			loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 24_618, chargedOnAdded: .notYet)
 		default: break
 		}
 		found.loan = loan

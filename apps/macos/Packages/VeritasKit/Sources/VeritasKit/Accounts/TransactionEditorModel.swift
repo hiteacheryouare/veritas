@@ -62,6 +62,7 @@ public final class TransactionEditorModel: Identifiable {
 	public private(set) var problem: String?
 	/// Saving it would count a loan's interest twice, and how. It still saves.
 	public private(set) var countedElsewhere: InterestCountedElsewhere?
+	public var interestWords: InterestWords { InterestWords(workspace) }
 	/// Filled from the payee's last transaction.
 	public private(set) var remembered = false
 	/// A reconciled row keeps its cleared mark until it's unlocked, as in Actual.

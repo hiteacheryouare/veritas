@@ -159,7 +159,7 @@ struct TransactionSheet: View {
 				TransferPurposeSection(purpose: model.transferPurpose)
 			}
 			if let counted = model.countedElsewhere {
-				WarningLine(InterestWords.counted(counted))
+				WarningLine(model.interestWords.counted(counted))
 					.accessibilityIdentifier("transaction.countedElsewhere")
 					.revealsInDialog("transaction.countedElsewhere")
 			}

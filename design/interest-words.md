@@ -219,6 +219,8 @@ Every field that takes a rate.
 | Part of a period, title | {Month}'s interest, from {date} |
 | Part of a period, line | There's no rate for {start} to {end}. |
 | Reconciled past the date, line | You've reconciled past {date}, so this may already be in your balance. |
+| Later payments may have paid part of it, line | Later payments may already have paid {amount} of this, leaving {amount} to add. |
+| Later payments may have paid all of it, line | Later payments may already have paid all of this, leaving nothing to add. |
 | A row that may be the interest, title | Is this {month}'s interest? |
 | Its line | {payee}, {amount} on {date} |
 | Its buttons | No, Add {amount}, Yes, That's It |
@@ -310,7 +312,8 @@ Every field that takes a rate.
 | After it, one later payment with interest | The payment on {date} already has {interest} of interest. |
 | After it, several later payments | Later payments already have interest: {interest} on {date}, {interest} on {date} and {interest} on {date}. |
 | Its buttons, with Use naming only the new interest, 0.00 when none is new | Cancel, Keep {amount}, Use {amount} |
-| An interest part on a payment while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
+| Under Interest, left blank while we add the interest | If your lender put part of this toward interest, type that here, and it comes off interest we haven't added yet. |
+| An interest part above what has built, while we add the interest | The same warning as interest already added |
 | An interest row typed into a loan that's being paid | This loan's interest comes from its payments, so this would count it twice. |
 
 ## Bills
@@ -351,7 +354,6 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Its buttons, one loan | Cancel, Keep {amount}, Use {amount} |
 | Its buttons, two loans | Cancel, Keep Both as Typed, Use New Interest for Both |
 | Its buttons, three loans or more | Cancel, Keep All as Typed, Use New Interest for All |
-| Under a loan's lines, interest typed while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 
 ## A bill with lines
 

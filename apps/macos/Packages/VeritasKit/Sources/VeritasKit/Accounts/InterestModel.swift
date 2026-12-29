@@ -4,6 +4,8 @@ import VeritasCore
 
 extension InterestEntry: Identifiable {
 	public var id: String { "\(accountId).\(end)" }
+	/// Something to know before adding it, in place of its rates.
+	public var hasNote: Bool { reconciledPast != nil || noRate != nil || mayBePaid != nil }
 }
 
 /// A row in Needs you: one of the entries, or what stands for the ones left out.

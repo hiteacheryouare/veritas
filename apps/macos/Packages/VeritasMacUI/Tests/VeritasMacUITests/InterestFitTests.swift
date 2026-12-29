@@ -76,7 +76,7 @@ struct InterestFitTests {
 		return max(0, ((shown.height - clip.contentInsets.top) / (table.rowHeight + table.intercellSpacing.height)).rounded(.down))
 	}
 
-	@Test(arguments: [StubInterest.Scene.waiting, .several, .many, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain])
+	@Test(arguments: [StubInterest.Scene.waiting, .several, .many, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain, .partlyPaid, .allPaid])
 	func accounts(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)

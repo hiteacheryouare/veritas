@@ -239,11 +239,6 @@ private struct LoanSplit: View {
 			if let question = model.loan?.asks {
 				LoanSidePicker(question: question, answers: $model.loanSides, format: model.format)
 			}
-			if model.countsAddedInterest {
-				WarningLine(InterestWords.alreadyAdding)
-					.accessibilityIdentifier("moveMoney.alreadyAdding")
-					.revealsInDialog("moveMoney.alreadyAdding")
-			}
 			if let twice = model.countedTwice {
 				WarningLine(model.words.countedTwice(twice, of: model.previewedInterest))
 					.accessibilityIdentifier("moveMoney.countedTwice")
@@ -275,7 +270,7 @@ private struct LoanSplit: View {
 	private var blank: String? {
 		guard model.interest.text.isEmpty else { return nil }
 		return switch model.loan?.due?.blank {
-		case .added?: InterestWords.alreadyAdding
+		case .added?: InterestWords.typeWhatWentToInterest
 		case .laterPayment(let date)?: model.words.laterPayment(date)
 		case nil: nil
 		}

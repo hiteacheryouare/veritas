@@ -137,7 +137,7 @@ struct InterestEntryRow: View {
 		guard case .accounts(_, _, let count, _) = place else { return words.line(entry) }
 		if entry.candidate != nil { return "\(words.title(entry)) \(words.line(entry))" }
 		let first = InterestWords.first(entry, of: count)
-		return entry.reconciledPast == nil && entry.noRate == nil ? first : "\(first). \(words.line(entry))"
+		return !entry.hasNote ? first : "\(first). \(words.line(entry))"
 	}
 
 	private var spoken: String {
