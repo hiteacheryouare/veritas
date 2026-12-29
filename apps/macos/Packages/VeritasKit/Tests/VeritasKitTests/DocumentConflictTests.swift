@@ -2441,6 +2441,16 @@ struct DocumentConflictTests {
 		await model.closeBudget()
 	}
 
+	/// A window that never checks its budget by itself. With `observeNotices {}` on its session as well, it
+	/// learns of the other Mac's change in the refresh a test asks for, not in one the change starts first.
+	@MainActor
+	private func refreshingOnlyWhenAsked() -> WorkspaceModel {
+		WorkspaceModel(
+			library: library, format: MoneyFormat(),
+			maintenanceInterval: .seconds(3600), checkingInterval: .seconds(3600), panels: ScratchPanels(folder: documents)
+		)
+	}
+
 	enum Holding: CaseIterable, Sendable {
 		case dialog, packetSheet
 	}
@@ -2451,9 +2461,11 @@ struct DocumentConflictTests {
 	func aReloadHeldForSomethingThatClosesDuringTheRefreshStillRuns(holding: Holding) async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
-		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		let model = refreshingOnlyWhenAsked()
 		await model.openDocument(file)
 		let session = try #require(model.session)
+		await session.observeNotices {}
+		await model.refresh()
 		let hold: @MainActor @Sendable (Bool) -> Void = { holds in
 			switch holding {
 			case .dialog: model.isTakeoverShown = holds
@@ -2467,8 +2479,11 @@ struct DocumentConflictTests {
 		watching.send(.changed(file))
 		try await watch(session).idle()
 		try #require(model.session === session && model.overview?.reloadNeeded == false)
+		let change = try #require((session as? CoreBudgetSession)?.document?.reload)
+		var closedWithAChangeToLoad = false
 		withObservationTracking { _ = model.overview } onChange: {
 			MainActor.assumeIsolated {
+				closedWithAChangeToLoad = change.value
 				hold(false)
 				if holding == .packetSheet { Task { await model.editingEnded() } }
 			}
@@ -2476,6 +2491,7 @@ struct DocumentConflictTests {
 
 		await model.refresh()
 
+		#expect(closedWithAChangeToLoad, "it closed during this refresh, which had found the change")
 		#expect(!model.holdsReload)
 		await model.reloadSettled()
 		let reloaded = try #require(model.session)
@@ -2488,9 +2504,11 @@ struct DocumentConflictTests {
 	@Test func aReloadHeldForASheetRunsOnceItClosesWithNothingTyped() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
-		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		let model = refreshingOnlyWhenAsked()
 		await model.openDocument(file)
 		let session = try #require(model.session)
+		await session.observeNotices {}
+		await model.refresh()
 		model.sheet = .addTransaction
 		let other = try await otherMac.open(document: file)
 		try await add("From the other Mac", to: other)

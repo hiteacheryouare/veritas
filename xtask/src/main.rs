@@ -400,7 +400,12 @@ fn ci() -> Result {
 	run(&root, "cargo", &["test", "--workspace", "--quiet"])?;
 	run(&root, "node", &["--test", ".github/scripts/*.test.ts"])?;
 	bindings()?;
-	run(&root.join(VERITAS_KIT), "swift", &["test", "--quiet"])?;
+	run_with_env(
+		&root.join(VERITAS_KIT),
+		"swift",
+		&["test", "--quiet"],
+		&[("SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH", "6")],
+	)?;
 	run(&root.join(VERITAS_MAC_UI), "swift", &["test", "--quiet"])?;
 	xcodebuild("build", "Debug")?;
 	xcodebuild("build", "Release")?;

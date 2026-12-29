@@ -34,6 +34,9 @@ struct LateFailureTests {
 		session.failsMaintain = true
 		await eventually { session.maintainFailures > 0 }
 		session.failsMaintain = false
+		// The next check starts only once the window is done with the failed one.
+		let before = session.maintained
+		await eventually { session.maintained > before }
 		session.conflict = nil
 		session.resolution.release()
 		await keeping.value
