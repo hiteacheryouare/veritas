@@ -414,8 +414,10 @@ impl Forecaster<'_> {
 				if bill.dues.is_empty() {
 					continue;
 				}
+				let amount = bill.amount.checked_neg()?;
+				let payments = self.payments_to(&loan)?;
 				let found =
-					self.loan_payment(&loan, bill.name.clone(), bill.amount.checked_neg()?, today)?;
+					self.loan_payment(&loan, bill.name.clone(), amount, today, &payments)?;
 				if let Ok(found) = &found
 					&& unknown.contains(&loan)
 					&& bill.lines.len() == 1
@@ -605,8 +607,8 @@ impl Forecaster<'_> {
 		name: String,
 		payment: Money,
 		today: CivilDate,
+		payments: &[LoanPaid],
 	) -> Result<Result<Inferred, String>, CoreError> {
-		let payments = self.payments_to(loan)?;
 		let recorded = || {
 			let through = payments.iter().filter(|paid| paid.date <= today);
 			through.rev().filter_map(|paid| Some((paid, paid.row?)))
@@ -980,31 +982,6 @@ impl Forecaster<'_> {
 		Ok(payments)
 	}
 
-	/// Every payment to the loan `payment` repeats, with the part of each line
-	/// nothing mapped read from its category.
-	fn payments_like(
-		&self,
-		payment: &LoanPayment,
-		fees: &[NotRepeated],
-	) -> Result<Vec<LoanPaid<'_>>, CoreError> {
-		let part = |category: Option<&CategoryId>| {
-			let is = |of: Option<&CategoryId>| of.is_some() && category == of;
-			if is(payment.interest_category.as_ref()) {
-				Some(LoanPart::Interest)
-			} else if is(payment.escrow_category.as_ref()) {
-				Some(LoanPart::Escrow)
-			} else {
-				let mut fees = fees.iter().map(|fee| fee.category.as_ref());
-				fees.any(is).then_some(LoanPart::Fees)
-			}
-		};
-		let mut payments = self.payments_to(&payment.loan)?;
-		for line in payments.iter_mut().flat_map(|paid| &mut paid.lines) {
-			line.part = line.part.or_else(|| part(line.category));
-		}
-		Ok(payments)
-	}
-
 	/// FC-2, A payment already in the month: the payments into a loan that carry
 	/// its interest or escrow, or are exactly its stored payment. One entered
 	/// ahead is only here when [`Self::entered_ahead`] forecasts it.
@@ -1178,8 +1155,9 @@ impl Forecaster<'_> {
 				.get(loan)
 				.map(|account| account.name.clone())
 				.unwrap_or_default();
+			let payments = self.payments_to(loan)?;
 			let (loan_payment, not_repeated, escrow_source, so_far, known, zero_interest) =
-				match self.loan_payment(loan, name, payment, today)? {
+				match self.loan_payment(loan, name, payment, today, &payments)? {
 					Ok(found) => found,
 					Err(reason) => {
 						result.unforecast.push(Unforecast {
@@ -1199,7 +1177,7 @@ impl Forecaster<'_> {
 				}
 				month = month.offset(1)?;
 			}
-			let payments = self.payments_like(&loan_payment, &not_repeated)?;
+			let payments = payments_like(payments, &loan_payment, &not_repeated);
 			let lines = payments.iter().flat_map(|paid| &paid.lines);
 			let repeated = lines.filter(|line| line.is_interest_or_escrow());
 			result
@@ -1254,6 +1232,30 @@ impl Forecaster<'_> {
 		}
 		Ok(())
 	}
+}
+
+/// `payments` with the part of each line nothing mapped read from its category,
+/// as `payment` repeats it.
+fn payments_like<'a>(
+	mut payments: Vec<LoanPaid<'a>>,
+	payment: &LoanPayment,
+	fees: &[NotRepeated],
+) -> Vec<LoanPaid<'a>> {
+	let part = |category: Option<&CategoryId>| {
+		let is = |of: Option<&CategoryId>| of.is_some() && category == of;
+		if is(payment.interest_category.as_ref()) {
+			Some(LoanPart::Interest)
+		} else if is(payment.escrow_category.as_ref()) {
+			Some(LoanPart::Escrow)
+		} else {
+			let mut fees = fees.iter().map(|fee| fee.category.as_ref());
+			fees.any(is).then_some(LoanPart::Fees)
+		}
+	};
+	for line in payments.iter_mut().flat_map(|paid| &mut paid.lines) {
+		line.part = line.part.or_else(|| part(line.category));
+	}
+	payments
 }
 
 /// Its part is only known when it was mapped, or by its category.
