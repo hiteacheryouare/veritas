@@ -41,9 +41,16 @@ pub struct KnownFlow {
 	pub schedule: Option<ScheduleId>,
 	pub name: String,
 	pub certainty: Certainty,
+	/// Made from a row the register already has.
+	pub from_register: bool,
 }
 
 impl KnownFlow {
+	/// Whether the flow is a row in the register that no schedule made.
+	pub(crate) fn is_typed(&self) -> bool {
+		self.from_register && self.schedule.is_none()
+	}
+
 	/// Its effect on net worth: the amount for income and expenses, 0 for transfers.
 	pub fn net_income(&self) -> Money {
 		match self.kind {
@@ -375,6 +382,7 @@ impl LoanSplit {
 					schedule: None,
 					name: payment.name.clone(),
 					certainty: Certainty::Exact,
+					from_register: false,
 				});
 			}
 		}
@@ -386,7 +394,8 @@ impl LoanSplit {
 /// already in the month).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RegularPayment {
-	/// The month it is for, the one before its date's when it came late.
+	/// The month of the due date it is for, which can be the one before or after
+	/// its own.
 	pub(crate) month: YearMonth,
 	pub(crate) date: CivilDate,
 	pub(crate) amount: Money,
@@ -395,23 +404,24 @@ pub(crate) struct RegularPayment {
 	pub(crate) principal: Money,
 }
 
-/// `so_far` with each late payment's interest in the month it was for.
+/// `so_far` with the interest of each late or early payment in the month it was
+/// for.
 fn in_their_months(so_far: &[MonthSoFar], regular: &[RegularPayment]) -> Vec<MonthSoFar> {
 	let mut months = so_far.to_vec();
-	for late in regular {
-		let paid_in = late.date.year_month();
-		if late.month == paid_in {
+	for paid in regular {
+		let paid_in = paid.date.year_month();
+		if paid.month == paid_in {
 			continue;
 		}
 		for month in months.iter_mut().filter(|of| of.month == paid_in) {
-			month.interest = less(month.interest, late.interest);
+			month.interest = less(month.interest, paid.interest);
 			if !month.is_ahead {
-				month.principal = less(month.principal, late.principal);
+				month.principal = less(month.principal, paid.principal);
 			}
 		}
 		months.push(MonthSoFar {
-			month: late.month,
-			interest: late.interest,
+			month: paid.month,
+			interest: paid.interest,
 			principal: Money::ZERO,
 			is_ahead: true,
 		});

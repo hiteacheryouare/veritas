@@ -223,6 +223,7 @@ impl Forecaster<'_> {
 		through: CivilDate,
 	) -> Result<ScheduledFlows, CoreError> {
 		let mut scheduled_loans = BTreeSet::new();
+		let mut counted_loans = BTreeSet::new();
 		let mut result = ScheduledFlows {
 			flows: Vec::new(),
 			unforecast: Vec::new(),
@@ -265,12 +266,13 @@ impl Forecaster<'_> {
 			linked,
 			today,
 			&mut coming,
-			&mut scheduled_loans,
+			(&mut scheduled_loans, &mut counted_loans),
 			&mut result,
 		)?;
 		self.loan_flows(today, through, &scheduled_loans, &mut coming, &mut result)?;
 		self.added_interest(today, through, &mut coming, &mut result)?;
-		result.flows.extend(self.entered_ahead(today, through)?);
+		let ahead = self.entered_ahead(today, through, &counted_loans)?;
+		result.flows.extend(ahead);
 		result
 			.flows
 			.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));
@@ -360,6 +362,7 @@ impl Forecaster<'_> {
 				schedule: Some(schedule.id.clone()),
 				name: name.clone(),
 				certainty: due.certainty,
+				from_register: false,
 			});
 		}
 		Ok(Ok(()))
@@ -367,13 +370,14 @@ impl Forecaster<'_> {
 
 	/// The dates of bills with lines and of bills that pay a loan, in the order
 	/// they come, so several bills on one loan share it as their posts do.
+	/// `counted` are the loans whose own rows, ahead ones too, set what is paid.
 	fn line_flows(
 		&self,
 		bills: Vec<InLines>,
 		linked: &LinkedRows,
 		today: CivilDate,
 		coming: &mut ComingPayments,
-		scheduled_loans: &mut BTreeSet<AccountId>,
+		(scheduled_loans, counted): (&mut BTreeSet<AccountId>, &mut BTreeSet<AccountId>),
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
 		for flow in &result.flows {
@@ -398,11 +402,16 @@ impl Forecaster<'_> {
 				}
 				let found =
 					self.loan_payment(&loan, bill.name.clone(), bill.amount.checked_neg()?, today)?;
+				if let Ok(found) = &found
+					&& unknown.contains(&loan)
+					&& bill.lines.len() == 1
+				{
+					self.estimated_loan(bill, found.clone(), coming, result)?;
+					estimated.insert(at);
+					continue;
+				}
+				counted.insert(loan.clone());
 				match found {
-					Ok(found) if unknown.contains(&loan) && bill.lines.len() == 1 => {
-						self.estimated_loan(bill, found, coming, result)?;
-						estimated.insert(at);
-					}
 					Ok((_, not_repeated, _, _, _, zero_interest)) => {
 						if !result.loans.contains(&loan) {
 							result.loans.push(loan.clone());
@@ -459,6 +468,7 @@ impl Forecaster<'_> {
 					schedule: Some(bill.schedule.clone()),
 					name: bill.name.clone(),
 					certainty: due.certainty,
+					from_register: false,
 				});
 			}
 			result.shortfalls.extend(
@@ -911,6 +921,7 @@ impl Forecaster<'_> {
 		let mut payments: Vec<_> = principal.into_iter().collect();
 		payments.sort_by_key(|(id, (date, _))| (*date, *id));
 		let mut regular: Vec<RegularPayment> = Vec::new();
+		let mut paid: BTreeMap<YearMonth, Money> = BTreeMap::new();
 		for (id, (date, principal)) in payments {
 			let mapped = self.budget.loan_payment_parts_for(id, loan);
 			let lines = if mapped.is_empty() {
@@ -935,12 +946,22 @@ impl Forecaster<'_> {
 			if !carries && amount != payment.payment {
 				continue;
 			}
-			let mut month = date.year_month();
-			let before = month.offset(-1)?;
-			let since_due = (date.naive() - due_in(before, day).naive()).num_days();
-			if since_due <= LATE_DAYS && !regular.iter().any(|paid| paid.month == before) {
-				month = before;
+			let mut last = date.year_month();
+			if due_in(last, day) > date {
+				last = last.offset(-1)?;
 			}
+			let next = last.offset(1)?;
+			let days = |from: CivilDate, to: CivilDate| (to.naive() - from.naive()).num_days();
+			let is_full = paid.get(&last).is_some_and(|paid| *paid >= payment.payment);
+			let is_recent = days(due_in(last, day), date) <= LATE_DAYS;
+			let is_early = days(date, due_in(next, day)) <= EARLY_DAYS;
+			let month = if is_full || (is_early && !is_recent) {
+				next
+			} else {
+				last
+			};
+			let of_month = paid.entry(month).or_insert(Money::ZERO);
+			*of_month = of_month.checked_add(amount)?;
 			regular.push(RegularPayment {
 				month,
 				date,
@@ -954,24 +975,25 @@ impl Forecaster<'_> {
 	}
 
 	/// FC-2's payments entered ahead: a bill's, and any other that moves a loan
-	/// with tracked interest. Today's balances stop before them, and nothing
-	/// else counts them.
+	/// with tracked interest or one of the `counted` ones. Today's balances stop
+	/// before them, and nothing else counts them.
 	fn entered_ahead(
 		&self,
 		today: CivilDate,
 		through: CivilDate,
+		counted: &BTreeSet<AccountId>,
 	) -> Result<Vec<KnownFlow>, CoreError> {
 		let all = self.classification.rows();
 		let paid = self.classification.through(today).len();
 		let ahead = &all[paid..self.classification.through(through).len().max(paid)];
 		let by_id: BTreeMap<_, _> = ahead.iter().map(|row| (&row.id, row)).collect();
-		let is_tracked_loan = |account: &AccountId| {
+		let is_counted = |account: &AccountId| {
 			let settings = self.budget.tracked_interest(account);
-			settings.is_some_and(|settings| settings.loan_method().is_some())
+			counted.contains(account)
+				|| settings.is_some_and(|settings| settings.loan_method().is_some())
 		};
 		let moves_a_loan = |row: &ClassifiedRow| {
-			is_tracked_loan(&row.account)
-				|| row.transfer_account.as_ref().is_some_and(is_tracked_loan)
+			is_counted(&row.account) || row.transfer_account.as_ref().is_some_and(is_counted)
 		};
 		let loan_splits: BTreeSet<_> = ahead
 			.iter()
@@ -1031,6 +1053,7 @@ impl Forecaster<'_> {
 					.or(payee)
 					.unwrap_or_default(),
 				certainty: Certainty::Exact,
+				from_register: true,
 			});
 		}
 		Ok(flows)
@@ -1132,14 +1155,19 @@ impl Forecaster<'_> {
 				name: name.map(|loan| loan.name.clone()).unwrap_or_default(),
 				certainty: Certainty::Estimate,
 				account: loan,
+				from_register: false,
 			});
 		}
 		Ok(())
 	}
 }
 
-/// FC-2: how long after a month's due date a payment can still be for it.
+/// FC-2: how long after a due date a payment is for it before the next one can
+/// take it.
 const LATE_DAYS: i64 = 15;
+/// FC-2: how long before a due date a payment is for it though the last one
+/// isn't paid in full.
+const EARLY_DAYS: i64 = 7;
 
 /// The day in `month` a stored payment is due.
 fn due_in(month: YearMonth, day: u8) -> CivilDate {

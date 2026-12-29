@@ -277,20 +277,8 @@ impl<'a> Forecaster<'a> {
 					&& !schedule.tombstone
 					&& veritas_rules::is_one_time(self.budget, &schedule.id) != Some(true)
 			}
-			None => !self.is_typed(flow),
+			None => !flow.is_typed(),
 		}
-	}
-
-	/// Whether the flow is a row in the register that no schedule made.
-	fn is_typed(&self, flow: &KnownFlow) -> bool {
-		let Ok(day) = Period::new(flow.date, flow.date) else {
-			return false;
-		};
-		flow.schedule.is_none()
-			&& self.classification.within(day).iter().any(|row| {
-				(&row.account, &row.category, row.amount)
-					== (&flow.account, &flow.category, flow.amount)
-			})
 	}
 
 	pub fn baselines(
@@ -371,7 +359,7 @@ impl<'a> Forecaster<'a> {
 				}
 				if let Some(category) = &flow.category
 					&& matches!(flow.kind, FlowKind::Income | FlowKind::Expense)
-					&& self.is_typed(flow)
+					&& flow.is_typed()
 				{
 					let total = typed.entry(category).or_default();
 					*total = add(*total, flow.amount.minor())?;
@@ -656,7 +644,7 @@ fn double_counts(
 ) -> Vec<CategoryId> {
 	let income: Vec<(&KnownFlow, Option<CategoryId>)> = known
 		.iter()
-		.filter(|flow| flow.kind == FlowKind::Income && !forecaster.is_typed(flow))
+		.filter(|flow| flow.kind == FlowKind::Income && !flow.is_typed())
 		.map(|flow| (flow, forecaster.feeding_category(flow)))
 		.collect();
 	baselines
@@ -670,7 +658,7 @@ fn double_counts(
 				Side::Spending => known.iter().any(|flow| {
 					flow.kind == FlowKind::Expense
 						&& flow.category.as_ref() == Some(&baseline.category)
-						&& half(flow) && !forecaster.is_typed(flow)
+						&& half(flow) && !flow.is_typed()
 				}),
 				Side::Income => income.iter().any(|(flow, feeds)| {
 					feeds.as_ref().is_none_or(|fed| *fed == baseline.category) && half(flow)
