@@ -926,14 +926,14 @@ fn typed(id: &str, account: &str, date: &str, amount: i64) -> veritas_domain::Tr
 	}
 }
 
-/// A paycheck typed for January 10 whose lines pay the loan and savings, which
-/// gets its side two days later.
-fn paycheck_that_pays_the_loan() -> Vec<Row> {
+/// A paycheck typed for `on` whose lines pay the loan and savings, which gets
+/// its side on `later`.
+fn paycheck_that_pays_the_loan([on, later]: [&str; 2], wages: i64) -> Vec<Row> {
 	let line = |id: &str, amount| veritas_domain::Transaction {
 		split: SplitRole::Child {
 			parent: TransactionId::new("check"),
 		},
-		..typed(id, "checking", "2027-01-10", amount)
+		..typed(id, "checking", on, amount)
 	};
 	let pair = |mut out: veritas_domain::Transaction, account: &str, date: &str| {
 		let to = format!("on-{account}");
@@ -944,21 +944,21 @@ fn paycheck_that_pays_the_loan() -> Vec<Row> {
 		arrives.transfer = Some(out.id.clone());
 		[out, arrives]
 	};
-	let [mut to_loan, on_loan] = pair(line("loan-line", -20_000), "car", "2027-01-10");
+	let [mut to_loan, on_loan] = pair(line("loan-line", -20_000), "car", on);
 	to_loan.category = Some(CategoryId::new("principal"));
-	let [to_savings, on_savings] = pair(line("savings-line", -5_000), "savings", "2027-01-12");
-	let mut wages = line("wages", 100_000);
-	wages.category = Some(CategoryId::new("pay"));
-	let mut whole = typed("check", "checking", "2027-01-10", 75_000);
+	let [to_savings, on_savings] = pair(line("savings-line", -5_000), "savings", later);
+	let mut earned = line("wages", wages);
+	earned.category = Some(CategoryId::new("pay"));
+	let mut whole = typed("check", "checking", on, wages - 25_000);
 	whole.split = SplitRole::Parent;
-	let rows = [whole, wages, to_loan, on_loan, to_savings, on_savings];
+	let rows = [whole, earned, to_loan, on_loan, to_savings, on_savings];
 	rows.map(Row::Transaction).into()
 }
 
 #[test]
 fn every_part_and_leg_of_a_loan_payment_typed_ahead_is_forecast() {
 	let mut book = typed_ahead(LoanMethod::Monthly, &[]);
-	book.found(|_| paycheck_that_pays_the_loan());
+	book.found(|_| paycheck_that_pays_the_loan(["2027-01-10", "2027-01-12"], 100_000));
 	let mut flows = dated(&book);
 	flows.sort();
 	assert_eq!(
@@ -974,27 +974,49 @@ fn every_part_and_leg_of_a_loan_payment_typed_ahead_is_forecast() {
 	);
 }
 
-/// FC-1: only an active, repeating paycheck stands in for its category's
-/// baseline.
-#[test]
-fn income_typed_ahead_beside_a_loan_payment_adds_to_its_baseline() {
-	let mut book = typed_ahead(LoanMethod::Monthly, &[]);
-	book.found(|_| {
-		let months = (1..=12).map(|month| {
-			let on = format!("2026-{month:02}-05");
-			let mut row = typed(&format!("pay-{on}"), "checking", &on, 200_000);
-			row.category = Some(CategoryId::new("pay"));
-			Row::Transaction(row)
-		});
-		months.collect()
+/// `amount` in `category` on the 5th of every month of 2026, with `december`
+/// so far this month.
+fn each_month(category: &str, amount: i64, december: i64) -> Vec<Row> {
+	let months = (1..=12).map(|month| {
+		let on = format!("2026-{month:02}-05");
+		let amount = if month == 12 { december } else { amount };
+		let mut row = typed(&format!("{category}-{on}"), "checking", &on, amount);
+		row.category = Some(CategoryId::new(category));
+		Row::Transaction(row)
 	});
-	book.found(|_| paycheck_that_pays_the_loan());
+	months.collect()
+}
+
+fn projected(book: &Book) -> veritas_forecast::Projection {
 	let forecaster = Forecaster::new(book.data()).unwrap();
 	let through = Forecaster::horizon_end(book.today).unwrap();
 	let known = forecaster.scheduled_flows(book.today, through).unwrap();
-	let projection = forecaster.project(book.today, &known.flows, None).unwrap();
-	let checking = |at: usize| projection.months[at].balances[&AccountId::new("checking")].minor();
-	assert_eq!(checking(6) - checking(5), 200_000);
+	forecaster.project(book.today, &known.flows, None).unwrap()
+}
+
+/// forecasting.md FC-1, Income typed ahead: it is part of its own month's
+/// baseline and leaves every other month alone.
+#[test]
+fn income_typed_ahead_beside_a_loan_payment_is_part_of_that_months_baseline() {
+	let january = ["2027-01-10", "2027-01-12"];
+	let december = ["2026-12-29", "2026-12-31"];
+	for (dates, wages, so_far, expected) in [
+		(january, 100_000, 200_000, [0, 100_000, 200_000]),
+		(january, 250_000, 200_000, [0, 0, 200_000]),
+		(december, 100_000, 60_000, [40_000, 200_000, 200_000]),
+		(december, 150_000, 60_000, [0, 200_000, 200_000]),
+	] {
+		let mut book = typed_ahead(LoanMethod::Monthly, &[]);
+		book.found(|_| each_month("pay", 200_000, so_far));
+		book.found(|_| paycheck_that_pays_the_loan(dates, wages));
+		let projection = projected(&book);
+		let months = projection.months.iter().take(3);
+		let still_to_come: Vec<_> = months
+			.map(|month| month.baselined_net_flow.minor())
+			.collect();
+		assert_eq!(still_to_come, expected, "{dates:?} {wages}");
+		assert!(projection.possible_double_counts.is_empty());
+	}
 }
 
 fn rows_of(rows: &[(&str, i64)]) -> Vec<(String, i64)> {

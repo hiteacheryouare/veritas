@@ -354,6 +354,7 @@ impl<'a> Forecaster<'a> {
 			};
 			let mut known_net = 0i64;
 			let mut known_income: BTreeMap<Option<CategoryId>, i64> = BTreeMap::new();
+			let mut typed_income: BTreeMap<CategoryId, i64> = BTreeMap::new();
 			for flow in known.iter().filter(|flow| in_month(flow.date)) {
 				post(&mut running, &flow.account, flow.amount.minor())?;
 				if let FlowKind::Transfer { counterpart } = &flow.kind {
@@ -367,6 +368,12 @@ impl<'a> Forecaster<'a> {
 				if flow.kind == FlowKind::Income {
 					let total = known_income.entry(self.feeding_category(flow)).or_default();
 					*total = add(*total, flow.amount.minor())?;
+					if let Some(category) = &flow.category
+						&& self.is_typed(flow)
+					{
+						let total = typed_income.entry(category.clone()).or_default();
+						*total = add(*total, flow.amount.minor())?;
+					}
 				}
 			}
 
@@ -378,14 +385,20 @@ impl<'a> Forecaster<'a> {
 					month,
 					baseline.forecast_plus(month)?,
 				)?;
-				let amount = if step == 0 {
-					forecast
-						.checked_sub(baseline.month_to_date)?
-						.max(Money::ZERO)
+				let landed = if step == 0 {
+					baseline.month_to_date
 				} else {
-					forecast
-				}
-				.minor();
+					Money::ZERO
+				};
+				let typed = match baseline.side {
+					Side::Income => typed_income.get(&baseline.category).copied(),
+					Side::Spending => None,
+				};
+				let amount = forecast
+					.checked_sub(landed)?
+					.checked_sub(Money::from_minor(typed.unwrap_or(0).max(0)))?
+					.max(Money::ZERO)
+					.minor();
 				let signed = match baseline.side {
 					Side::Income => {
 						baseline_income.insert(&baseline.category, amount);
@@ -641,7 +654,7 @@ fn double_counts(
 ) -> Vec<CategoryId> {
 	let income: Vec<(&KnownFlow, Option<CategoryId>)> = known
 		.iter()
-		.filter(|flow| flow.kind == FlowKind::Income)
+		.filter(|flow| flow.kind == FlowKind::Income && !forecaster.is_typed(flow))
 		.map(|flow| (flow, forecaster.feeding_category(flow)))
 		.collect();
 	baselines
