@@ -8,12 +8,13 @@ interface Props {
   title: string;
   description: string;
   current?: "about" | "download" | "privacy" | "faq" | "licenses";
+  noindex?: boolean;
 }
 
-const { title, description, current } = Astro.props;
+const { title, description, current, noindex } = Astro.props;
 ---
 
-<Base title={title} description={description} bodyClass="docs page">
+<Base title={title} description={description} bodyClass="docs page" noindex={noindex}>
   <slot name="head" slot="head" />
   <a class="skip" href="#content">Skip to content</a>
   <SiteHeader current={current} />
