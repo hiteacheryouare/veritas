@@ -2,8 +2,7 @@ use std::collections::BTreeSet;
 
 use veritas_domain::{
 	AccountInterest, BudgetData, CivilDate, CoreError, HeldDays, InterestPeriod, LoanMethod, Money,
-	PeriodStatus, Row, Transaction, day_before, days_between, interest_day_from,
-	interest_day_until,
+	PeriodStatus, Row, Transaction, day_before, interest_day_from, interest_day_until,
 };
 use veritas_rules::day_share;
 
@@ -27,7 +26,8 @@ pub(super) struct Cut {
 }
 
 /// Cuts each row `picks` that has days before `start`, the day interest counts
-/// from, and is only partly in `from` through `until`.
+/// from, and is only partly in `from` through `until`. Days another record
+/// holds stay with that one, and so does its date.
 pub(super) fn cut(
 	data: &BudgetData,
 	settings: &AccountInterest,
@@ -44,8 +44,17 @@ pub(super) fn cut(
 	let recorded = data.periods_of(&settings.account).filter(|period| {
 		period.status != PeriodStatus::Rejected && period.is_settled(start) && picks(period)
 	});
+	let taken = |end: CivilDate| {
+		let end = (settings.account.clone(), end);
+		data.interest_periods.contains_key(&end)
+	};
+	let mut placed = BTreeSet::new();
 	for period in recorded {
 		let days = covers(settings, period)?;
+		let earlier = data.periods_of(&settings.account);
+		let earlier = earlier.filter(|other| other.end < period.end);
+		let earlier = earlier.map(|other| covers(settings, other));
+		let earlier = earlier.collect::<Result<Vec<_>, _>>()?;
 		let end = until.map_or(period.end, |until| until.min(period.end));
 		let kept = HeldDays {
 			from: from.map_or(days.from, |from| from.max(days.from)),
@@ -54,6 +63,13 @@ pub(super) fn cut(
 		if kept.through < kept.from || kept == days && end == period.end {
 			continue;
 		}
+		let left = kept.without(&earlier)?;
+		// A month doesn't charge the due date it starts on by itself.
+		let starts_a_month = settings.loan_method() == Some(LoanMethod::Monthly)
+			&& end != period.end
+			&& interest_day_from(end, settings.interest_day)? == end;
+		let first = HeldDays { from: end, ..kept };
+		let comes_out = left == 0 || starts_a_month && left == first.without(&earlier)?;
 		cut.ends.insert(period.end);
 		let row = data.interest_row(period);
 		if let Some(row) = row {
@@ -68,22 +84,29 @@ pub(super) fn cut(
 				continue;
 			}
 		}
-		let length = |days: HeldDays| days_between(days.from, days.through) + 1;
+		let all = days.without(&earlier)?.max(left).max(1);
 		let figure = period
 			.computed
-			.map(|figure| day_share(figure, length(kept), length(days), unit))
+			.map(|figure| day_share(figure, left, all, unit))
 			.transpose()?;
-		if figure == Some(Money::ZERO) {
+		if comes_out || figure == Some(Money::ZERO) {
 			let nothing_left = let_go(data, &settings.account, |other| other == period)?;
 			cut.removed.join(nothing_left)?;
 			continue;
 		}
-		if end != period.end {
+		// Two records can't have one last day, so only the row takes the date.
+		let named = if taken(end) || placed.contains(&end) {
+			period.end
+		} else {
+			end
+		};
+		placed.insert(named);
+		if named != period.end {
 			cut.rows.push(remove_period(period));
 		}
 		cut.rows.push(put_period(InterestPeriod {
 			start: from.map_or(period.start, |from| from.max(period.start)),
-			end,
+			end: named,
 			computed: figure,
 			holds: Some(kept),
 			..period.clone()

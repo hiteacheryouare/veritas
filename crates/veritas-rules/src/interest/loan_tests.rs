@@ -222,7 +222,7 @@ fn a_row_knows_which_days_its_figure_holds() {
 	monthly.unpaid_at_start = cents(5_000);
 	assert_eq!(
 		held(monthly, "2027-02-02"),
-		["2026-12-31 to 2027-01-31"],
+		["2027-01-01 to 2027-01-31"],
 		"what was unpaid at the start is from before it"
 	);
 

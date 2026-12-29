@@ -210,7 +210,7 @@ pub fn set_span(
 	let kept = |period: &InterestPeriod| {
 		new.is_some_and(|new| {
 			old.is_some_and(|old| new.from <= old.from || period.start >= new.from)
-				&& new.until.is_none_or(|until| period.end <= until)
+				&& new.until.is_none_or(|until| data.last_day(period) <= until)
 		})
 	};
 	if changes {
@@ -219,7 +219,7 @@ pub fn set_span(
 				data,
 				settings,
 				start.min(settings.counts_from()?),
-				|period| old.covers(period.end),
+				|period| data.is_added_in(period, old),
 				(Some(new.from).filter(|from| *from > old.from), new.until),
 			)?,
 			_ => Cut::default(),
@@ -231,7 +231,7 @@ pub fn set_span(
 		let charged = Setups::new(data, account, today, &change.rows).still_charges()?;
 		let stranded = removed_ends(&change.rows);
 		let taken = let_go(data, account, |period| {
-			let leaves = old.is_some_and(|old| old.covers(period.end)) && !kept(period);
+			let leaves = old.is_some_and(|old| data.is_added_in(period, old)) && !kept(period);
 			let covered = |moved: &AccountInterest| covered_again(period, settings, moved);
 			let goes = leaves || moved.as_ref().is_some_and(covered);
 			goes && !part.ends.contains(&period.end)
@@ -277,7 +277,7 @@ pub(super) fn took_before(
 			.filter(|period| period.status != PeriodStatus::Rejected)
 	};
 	let first = old.filter(|old| new.from < old.from).and_then(|old| {
-		let first = recorded().find(|period| old.covers(period.end));
+		let first = recorded().find(|period| data.is_added_in(period, old));
 		first.filter(|period| !period.is_settled(start))
 	});
 	let longer =

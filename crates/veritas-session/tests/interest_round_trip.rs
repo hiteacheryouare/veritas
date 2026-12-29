@@ -238,7 +238,7 @@ fn deferred(root: &TempDir) -> NativeSession {
 				Some(-4_689),
 				-4_689
 			),
-			entry("2027-01-31", "2026-12-15 to 2027-01-31", None, -7_000),
+			entry("2027-01-31", "2027-01-01 to 2027-01-31", None, -7_000),
 			entry(
 				"2027-02-28",
 				"2027-02-01 to 2027-02-28",
@@ -334,6 +334,32 @@ fn assert_changes_alike(original: &BudgetData, back: &BudgetData) {
 		assert_eq!(back_shown, shown, "{name}");
 		assert_eq!(saved(back, &back_rows), saved(original, &rows), "{name}");
 	}
+}
+
+/// INT-11: a typed unpaid figure adds no days to the entry that takes it, and
+/// that entry answers for it under any setup.
+#[test]
+fn a_typed_figure_adds_no_days_to_the_entry_that_takes_it() {
+	let root = TempDir::new("interest-typed-days");
+	let session = deferred(&root);
+	let original = session.data().unwrap();
+	let today = day("2027-03-20");
+	let entry = |rows: &[Row], end: &str| {
+		let mut entries = saved(original, rows).into_iter();
+		let (_, row) = entries.find(|(period, _)| period.end == day(end)).unwrap();
+		row.unwrap().amount
+	};
+	let later = stretch("2026-12-14", Some("2027-01-31"));
+	let (rows, _) = with_span(original, today, Some("2026-12-11"), Some(later)).unwrap();
+	assert_eq!(entry(&rows, "2026-12-31"), cents(-4_018));
+	assert_eq!(entry(&rows, "2027-01-31"), cents(-7_000));
+	let (rows, _) = with_details(original, today, |details| {
+		details.method = LoanMethod::Monthly;
+		details.payment_day = Some(10);
+	})
+	.unwrap();
+	assert_eq!(entry(&rows, "2026-12-31"), cents(-4_826));
+	assert_eq!(entry(&rows, "2027-01-31"), cents(-7_000));
 }
 
 #[test]

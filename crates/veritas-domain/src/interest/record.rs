@@ -1,4 +1,4 @@
-use super::day_after;
+use super::{day_after, days_between};
 use crate::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, SplitRole, Transaction,
 	TransactionId,
@@ -338,6 +338,23 @@ pub struct HeldDays {
 	pub through: CivilDate,
 }
 
+impl HeldDays {
+	/// How many of these days none of `others` holds.
+	pub fn without(self, others: &[HeldDays]) -> Result<i64, CoreError> {
+		let mut others = others.to_vec();
+		others.sort_unstable_by_key(|other| other.from);
+		let (mut from, mut days) = (self.from, 0);
+		for other in others {
+			if other.through < from || other.from > self.through {
+				continue;
+			}
+			days += days_between(from, other.from);
+			from = day_after(other.through)?;
+		}
+		Ok(days + days_between(from, day_after(self.through)?))
+	}
+}
+
 /// What became of one period's interest (INT-6.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InterestPeriod {
@@ -365,6 +382,14 @@ impl InterestPeriod {
 		} else {
 			None
 		}
+	}
+
+	/// The days its figure is for, as far as the record says.
+	pub fn days(&self) -> HeldDays {
+		self.holds.unwrap_or(HeldDays {
+			from: self.start,
+			through: self.end,
+		})
 	}
 
 	/// Whether it holds days from before `start`, the day interest counts from.
@@ -457,6 +482,26 @@ impl BudgetData {
 		self.transactions
 			.get(period.transaction.as_ref()?)
 			.filter(|row| !row.tombstone && row.account == period.account)
+	}
+
+	/// The last day of a stretch another record already had when this one was
+	/// cut to it. It kept its own `end`, and only its row has that date
+	/// (INT-4.1a).
+	fn cut_onto(&self, period: &InterestPeriod) -> Option<CivilDate> {
+		let through = period.holds?.through;
+		let row = self.interest_row(period)?;
+		let taken = || (self.interest_periods).contains_key(&(period.account.clone(), through));
+		(through < period.end && row.date == through && taken()).then_some(through)
+	}
+
+	/// The day a period's row is dated when it's added.
+	pub fn last_day(&self, period: &InterestPeriod) -> CivilDate {
+		self.cut_onto(period).unwrap_or(period.end)
+	}
+
+	/// Whether a stretch is the one a period was added in.
+	pub fn is_added_in(&self, period: &InterestPeriod, span: &InterestSpan) -> bool {
+		span.covers(self.last_day(period))
 	}
 
 	/// The row that booked a period while it is still our estimate: nobody

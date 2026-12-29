@@ -183,7 +183,7 @@ fn how_close(data: &BudgetData, account: &AccountId) -> Option<HowClose> {
 /// The interest booked in a stretch, as a magnitude.
 fn added_in(data: &BudgetData, span: &InterestSpan) -> Result<Money, CoreError> {
 	data.periods_of(&span.account)
-		.filter(|period| span.covers(period.end))
+		.filter(|period| data.is_added_in(period, span))
 		.filter_map(|period| data.interest_row(period))
 		.try_fold(Money::ZERO, |total, row| {
 			total.checked_add(row.amount.checked_abs()?)

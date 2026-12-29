@@ -16,8 +16,8 @@ mod support;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate,
-	CoreError, InterestPeriod, InterestPeriodRow, LoanMethod, PayeeId, PeriodStatus, RateBasis,
-	Row, ScheduleId, SpanReason, Transaction, TransactionId,
+	CoreError, HeldDays, InterestPeriod, InterestPeriodRow, LoanMethod, PayeeId, PeriodStatus,
+	RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId,
 };
 use veritas_rules::{
 	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, Sides, WholePayment,
@@ -4413,6 +4413,124 @@ fn a_row_across_a_last_payment_counts_when_the_payment_isnt_recorded() {
 	}
 }
 
+/// INT-11.1: what a typed unpaid figure adds is taken once, by the first month
+/// after the payment, whatever becomes of that month's row.
+#[test]
+fn a_typed_unpaid_figure_is_taken_once() {
+	type Answer = fn(&mut Book);
+	let deletes: Answer = |book| {
+		let january = &book.data().interest_periods[&(loan(), day("2027-01-31"))];
+		let row = january.transaction.clone().unwrap();
+		book.act(|data, _, _| transactions::delete(data, &row))
+			.unwrap();
+	};
+	let answers: [(&str, Answer, Option<i64>); 4] = [
+		("left", |_| (), Some(7_870)),
+		("cleared", |book| clear(book, "2027-01-31"), Some(7_870)),
+		(
+			"retyped",
+			|book| retype(book, "2027-01-31", 7_500),
+			Some(7_500),
+		),
+		("deleted", deletes, None),
+	];
+	for recorded in [true, false] {
+		for (answer, act, january) in answers {
+			let mut book = unpaid_since_november("2027-01-05");
+			if recorded {
+				pay(&mut book, "2026-12-16", 2_000, 0);
+			}
+			save_with_due(&mut book, |details| {
+				details.last_payment = Some(day("2026-12-16"));
+			});
+			says_unpaid(&mut book, if recorded { 9_000 } else { 11_000 });
+			run(&mut book, "2027-02-01");
+			assert_eq!(added(&book).pop(), rows(&[("2027-01-31", -7_870)]).pop());
+			act(&mut book);
+			run(&mut book, "2027-03-02");
+			let mut expected = vec![("2026-11-30", -6_707), ("2026-12-31", -6_930)];
+			expected.extend(january.map(|figure| ("2027-01-31", -figure)));
+			expected.push(("2027-02-28", -6_260));
+			assert_eq!(
+				added(&book),
+				rows(&expected),
+				"{answer}, recorded: {recorded}"
+			);
+		}
+	}
+}
+
+/// INT-11.1: a row that stays, or one deleted, has answered for the typed
+/// figure under any later setup.
+#[test]
+fn a_typed_unpaid_figure_stays_answered_for_when_the_setup_changes() {
+	let answered = |deleted: bool, recorded: bool| {
+		let mut book = unpaid_since_november("2027-01-05");
+		if recorded {
+			pay(&mut book, "2026-12-16", 2_000, 0);
+		}
+		save_with_due(&mut book, |details| {
+			details.last_payment = Some(day("2026-12-16"));
+		});
+		says_unpaid(&mut book, if recorded { 9_000 } else { 11_000 });
+		run(&mut book, "2027-02-01");
+		retype(&mut book, "2027-01-31", 7_500);
+		if deleted {
+			let january = &book.data().interest_periods[&(loan(), day("2027-01-31"))];
+			let row = january.transaction.clone().unwrap();
+			book.act(|data, _, _| transactions::delete(data, &row))
+				.unwrap();
+		}
+		run(&mut book, "2027-02-20");
+		book
+	};
+	for deleted in [false, true] {
+		for (due, december) in [(1, 6_800), (10, 4_826), (31, 6_800)] {
+			let mut book = answered(deleted, true);
+			save_with_due(&mut book, |details| {
+				by_month(details);
+				details.payment_day = Some(due);
+			});
+			let on = |date: &str| added(&book).into_iter().find(|(on, _)| on == date);
+			let is = |date: &str, amount: i64| Some((date.to_owned(), -amount));
+			assert_eq!(on("2026-12-31"), is("2026-12-31", december), "due {due}");
+			let january = is("2027-01-31", 7_500).filter(|_| !deleted);
+			assert_eq!(on("2027-01-31"), january);
+			run(&mut book, "2027-04-12");
+			let mut later = added(&book)
+				.into_iter()
+				.filter(|(on, _)| on != "2027-01-31");
+			assert!(later.all(|(_, amount)| amount >= -6_800), "due {due}");
+		}
+	}
+
+	// December's row is from before the day interest counts from, so it's cut
+	// and never worked out again.
+	let cut = || {
+		let mut book = answered(false, false);
+		let first = book.data().spans_of(&loan()).next().unwrap().from;
+		let first = first.to_string();
+		set_span(&mut book, Some(&first), Some(stretch("2026-12-11", None))).unwrap();
+		assert_eq!(starts(&book), day("2026-12-16"));
+		assert_eq!(added(&book)[0], rows(&[("2026-12-31", -4_695)])[0]);
+		book
+	};
+	let mut later = cut();
+	set_span(
+		&mut later,
+		Some("2026-12-11"),
+		Some(stretch("2026-12-14", None)),
+	)
+	.unwrap();
+	assert_eq!(added(&later)[0], rows(&[("2026-12-31", -4_024)])[0]);
+	let mut monthly = cut();
+	save_with_due(&mut monthly, |details| {
+		by_month(details);
+		details.payment_day = Some(10);
+	});
+	assert_eq!(added(&monthly)[0], rows(&[("2026-12-31", -4_695)])[0]);
+}
+
 /// INT-4.1a and INT-4.1g, examples K, L and M: a row from before the day
 /// interest counts from is cut to the days still added.
 #[test]
@@ -4690,4 +4808,148 @@ fn interest_unpaid_in_yen_is_whole_yen() {
 		added(&book),
 		rows(&[("2026-11-30", -6_700), ("2026-12-31", -6_900), january])
 	);
+}
+
+/// 24000000 at 5.125%, monthly, due on the 1st and not paid from January 1,
+/// with a last payment of April 2 given after its rows were added.
+fn four_months_unpaid(change: impl Fn(&mut Book)) -> Book {
+	let mut book = owing("2027-01-02", AccountLabel::Mortgage, 24_000_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(5_125_000);
+		details.payment_day = Some(1);
+		details.last_payment = Some(day("2026-12-01"));
+	});
+	save_with_due(&mut book, |details| {
+		details.paying = not_since("2027-01-01");
+	});
+	run(&mut book, "2027-04-14");
+	let months = ["2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"];
+	assert_eq!(added(&book), rows(&months.map(|month| (month, -102_500))));
+	change(&mut book);
+	save_with_due(&mut book, |details| {
+		details.last_payment = Some(day("2027-04-02"));
+	});
+	book
+}
+
+/// Every row of interest on the loan has a record, and no two records hold the
+/// same day.
+fn assert_each_day_is_held_once(book: &Book) {
+	let data = book.data();
+	let recorded: Vec<_> = data.periods_of(&loan()).collect();
+	for row in data.transactions.values().filter(|row| !row.tombstone) {
+		if row.account == loan() && row.transfer.is_none() && !row.id.as_str().ends_with("-start") {
+			let own = recorded
+				.iter()
+				.filter(|one| one.transaction.as_ref() == Some(&row.id));
+			assert_eq!(own.count(), 1, "{} {}", row.date, row.amount.minor());
+		}
+	}
+	for pair in recorded.windows(2) {
+		assert!(pair[0].days().through < pair[1].days().from, "{pair:?}");
+	}
+}
+
+/// INT-4.1a: a month doesn't charge the due date it starts on by itself, and a
+/// day later it keeps two days.
+#[test]
+fn a_stretch_that_ends_on_a_due_date_leaves_nothing_of_the_month_after_it() {
+	let first = "2027-01-01";
+	let ends = |book: &mut Book, until: &str| {
+		set_span(book, Some(first), Some(stretch(first, Some(until))))
+	};
+	let three = rows(&[
+		("2027-01-01", -102_500),
+		("2027-02-01", -102_500),
+		("2027-03-01", -102_500),
+	]);
+
+	let mut shorter = four_months_unpaid(|_| ());
+	ends(&mut shorter, "2027-03-01").unwrap();
+	assert_eq!(added(&shorter), three);
+	assert_each_day_is_held_once(&shorter);
+
+	let mut again = four_months_unpaid(|_| ());
+	save_with_due(&mut again, |details| {
+		details.paying = paying_from("2027-03-02")
+	});
+	assert_eq!(added(&again), three);
+	assert_each_day_is_held_once(&again);
+
+	set_span(&mut shorter, Some(first), None).unwrap();
+	assert_eq!(added(&shorter), []);
+
+	let mut longer = four_months_unpaid(|_| ());
+	ends(&mut longer, "2027-03-02").unwrap();
+	let two_days = [three.clone(), rows(&[("2027-03-02", -6_613)])].concat();
+	assert_eq!(added(&longer), two_days);
+	assert_each_day_is_held_once(&longer);
+
+	let mut cleared = four_months_unpaid(|book| clear(book, "2027-04-01"));
+	assert!(ends(&mut cleared, "2027-03-01").is_err());
+
+	let mut own = four_months_unpaid(|book| retype(book, "2027-04-01", 100_000));
+	ends(&mut own, "2027-03-01").unwrap();
+	let kept = [three, rows(&[("2027-04-01", -100_000)])].concat();
+	assert_eq!(added(&own), kept);
+}
+
+fn retype(book: &mut Book, date: &str, amount: i64) {
+	let row = &book.data().interest_periods[&(loan(), day(date))];
+	let row = Transaction {
+		amount: cents(-amount),
+		..book.data().interest_row(row).unwrap().clone()
+	};
+	book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+		.unwrap();
+}
+
+/// INT-4.1a: days another record holds are counted once, by that one.
+#[test]
+fn a_cut_leaves_out_the_days_another_record_holds() {
+	let mut book = four_months_unpaid(|book| {
+		retype(book, "2027-03-01", 100_000);
+		let first = Some("2027-01-01");
+		set_span(book, first, Some(stretch("2027-03-01", None))).unwrap();
+		assert_eq!(added(book).pop(), rows(&[("2027-04-01", -307_500)]).pop());
+	});
+	let first = Some("2027-03-01");
+	set_span(&mut book, first, Some(stretch("2027-03-10", None))).unwrap();
+	assert_eq!(added(&book).pop(), rows(&[("2027-04-01", -72_742)]).pop());
+}
+
+/// INT-4.1a: a record that already ends on a stretch's new last day stays as it
+/// is, and the row cut to that day keeps a record of its own.
+#[test]
+fn a_cut_never_takes_another_records_date() {
+	let mut book = four_months_unpaid(|_| ());
+	let april = book.data().interest_periods[&(loan(), day("2027-04-01"))].clone();
+	let skipped = InterestPeriod {
+		start: day("2027-03-06"),
+		end: day("2027-03-10"),
+		status: PeriodStatus::Rejected,
+		transaction: None,
+		computed: None,
+		holds: Some(HeldDays {
+			from: day("2027-03-06"),
+			through: day("2027-03-10"),
+		}),
+		..april
+	};
+	book.act(|_, _, _| Ok(vec![Row::InterestPeriod(skipped.clone().into())]))
+		.unwrap();
+	let first = "2027-01-01";
+	let ended = stretch(first, Some("2027-03-10"));
+	set_span(&mut book, Some(first), Some(ended)).unwrap();
+	let records = &book.data().interest_periods;
+	assert_eq!(records[&(loan(), day("2027-03-10"))], skipped);
+	// 5 of the 26 days nothing else holds.
+	let cut = &records[&(loan(), day("2027-04-01"))];
+	let row = book.data().interest_row(cut).unwrap();
+	assert_eq!((row.date, row.amount), (day("2027-03-10"), cents(-19_712)));
+	assert_eq!(book.data().estimate_row(cut), Some(row));
+
+	// It belongs to the stretch it was cut to, so it goes with it.
+	set_span(&mut book, Some(first), None).unwrap();
+	assert_eq!(added(&book), []);
 }

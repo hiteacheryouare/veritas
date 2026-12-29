@@ -111,7 +111,7 @@ fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
 	let changed = data.interest_periods.values().filter(|period| {
 		data.interest_row(period).is_some_and(|row| {
 			let ours = period.computed == Some(row.amount)
-				&& row.date == period.end
+				&& row.date == data.last_day(period)
 				&& row.split != SplitRole::Parent;
 			period.computed.is_some() && !row.cleared && !ours
 		})

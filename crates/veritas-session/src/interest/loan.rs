@@ -506,7 +506,7 @@ fn saved(
 	if let Some((old, new)) = since {
 		if let Some(settings) = current.settings {
 			let from = Some(new.from).filter(|from| *from > old.from);
-			let picks = |period: &InterestPeriod| old.covers(period.end);
+			let picks = |period: &InterestPeriod| current.data.is_added_in(period, old);
 			let part = cut(current.data, settings, before_both, picks, (from, None))?;
 			cut_ends.extend(change.cut(part)?);
 		}
@@ -514,7 +514,7 @@ fn saved(
 		let charged = Setups::new(current.data, current.account, current.today, &change.rows)
 			.still_charges()?;
 		let taken = let_go(current.data, current.account, |period| {
-			old.covers(period.end)
+			current.data.is_added_in(period, old)
 				&& period.start < new.from
 				&& !cut_ends.contains(&period.end)
 				&& !ours.contains(&period.end)
@@ -746,7 +746,7 @@ fn payments_start(
 	};
 	let cut_ends = match current.settings.filter(|_| ends) {
 		Some(settings) => {
-			let picks = |period: &InterestPeriod| span.covers(period.end);
+			let picks = |period: &InterestPeriod| current.data.is_added_in(period, span);
 			let start = settings.counts_from()?;
 			change.cut(cut(
 				current.data,
@@ -759,8 +759,8 @@ fn payments_start(
 		None => BTreeSet::new(),
 	};
 	let taken = let_go(current.data, current.account, |period| {
-		span.covers(period.end)
-			&& (!ends || period.end > until)
+		current.data.is_added_in(period, span)
+			&& (!ends || current.data.last_day(period) > until)
 			&& !cut_ends.contains(&period.end)
 			&& !ours.contains(&period.end)
 	})?;

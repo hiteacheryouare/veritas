@@ -248,7 +248,8 @@ impl<'a> Setups<'a> {
 			if replaces.contains(&period.end) || figure(before) != figure(after) {
 				out.push(period);
 			} else if let Some(now) = after.filter(|now| {
-				now.end == period.end && before.is_some_and(|was| was.start != now.start)
+				now.end == period.end
+					&& before.is_some_and(|was| (was.start, was.holds) != (now.start, now.holds))
 			}) {
 				redone.rows.push(put_period(InterestPeriod {
 					start: now.start,
