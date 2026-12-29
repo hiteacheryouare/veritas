@@ -46,4 +46,5 @@ id!(
 	ValuationId,
 	ReportCardId,
 	CardId,
+	UnpaidFigureId,
 );

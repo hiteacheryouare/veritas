@@ -60,8 +60,7 @@ pub fn counted_elsewhere(
 	if loan_with_interest(data, account) {
 		let ours = |id: &TransactionId| {
 			let row = data.transactions.get(id);
-			data.interest_period_of(id).is_some()
-				|| row.is_some_and(|row| !can_be_interest(data, row))
+			data.is_added_interest(id) || row.is_some_and(|row| !can_be_interest(data, row))
 		};
 		let interest = lines.iter().chain([&whole]).any(|line| {
 			line.amount.is_negative()

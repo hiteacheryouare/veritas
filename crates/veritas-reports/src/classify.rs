@@ -532,6 +532,8 @@ enum Interest {
 
 /// The rows that hold a period's interest, and whose it is.
 fn interest_rows(budget: &BudgetData) -> IdMap<&TransactionId, Interest> {
+	let figures = budget.unpaid_figures.values();
+	let unpaid = figures.filter_map(|figure| Some((figure.transaction.as_ref()?, Interest::Added)));
 	budget
 		.interest_periods
 		.values()
@@ -545,6 +547,7 @@ fn interest_rows(budget: &BudgetData) -> IdMap<&TransactionId, Interest> {
 			};
 			Some((period.transaction.as_ref()?, interest))
 		})
+		.chain(unpaid)
 		.collect()
 }
 

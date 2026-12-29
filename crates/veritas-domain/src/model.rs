@@ -573,6 +573,8 @@ pub struct BudgetData {
 	pub interest_spans: BTreeMap<(AccountId, CivilDate), crate::InterestSpan>,
 	/// What became of each period's interest, by its last day (INT-6.3).
 	pub interest_periods: BTreeMap<(AccountId, CivilDate), crate::InterestPeriod>,
+	/// The unpaid interest a person typed for each loan (INT-11.1).
+	pub unpaid_figures: BTreeMap<(AccountId, crate::UnpaidFigureId), crate::UnpaidFigure>,
 	/// The rows of `transactions` derived from valuations (VAL-3), by the
 	/// valuation each comes from. Empty in the native store's form, which
 	/// holds no derived row; filled once they are materialized.
@@ -636,6 +638,7 @@ impl BudgetData {
 			account_rates: BTreeMap::new(),
 			interest_spans: BTreeMap::new(),
 			interest_periods: BTreeMap::new(),
+			unpaid_figures: BTreeMap::new(),
 			value_updates: BTreeMap::new(),
 			cards: BTreeMap::new(),
 			card_moves: BTreeMap::new(),

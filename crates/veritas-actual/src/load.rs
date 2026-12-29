@@ -17,7 +17,7 @@ use veritas_domain::{
 };
 use veritas_domain::{
 	AccountInterest, AccountRate, HeldDays, InterestColumns, InterestPeriod, InterestSpan,
-	MAX_RATE_E8, PeriodStatus, RateBasis, SpanReason,
+	MAX_RATE_E8, PeriodStatus, RateBasis, SpanReason, UnpaidFigure, UnpaidFigureId,
 };
 use veritas_domain::{
 	AssetValuation, BillOccurrence, BillPayment, ValuationCadence, ValuationId, ValuationSource,
@@ -883,6 +883,34 @@ fn read_interest(
 				}
 				data.interest_periods
 					.insert((period.account.clone(), period.end), period);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_unpaid_figure")? {
+		each_row(
+			conn,
+			"veritas_unpaid_figure",
+			"SELECT id, account_id, never_paid, day, figure, status, computed, transaction_id \
+			 FROM veritas_unpaid_figure",
+			skipped,
+			|row| {
+				let figure = UnpaidFigure {
+					id: UnpaidFigureId::new(id(row, 0)?),
+					account: AccountId::new(id(row, 1)?),
+					never_paid: flag(at(row, 2)?),
+					day: date(at(row, 3)?)?.ok_or("a date is missing")?,
+					figure: money(at(row, 4)?)?.ok_or("an amount is missing")?,
+					status: PeriodStatus::from_stored(&id(row, 5)?).ok_or("unknown status")?,
+					computed: money(at(row, 6)?)?,
+					transaction: text(at(row, 7)?)?.map(TransactionId::new),
+				};
+				if let Some(problem) = figure.problem() {
+					return Err(problem);
+				}
+				data.unpaid_figures
+					.insert((figure.account.clone(), figure.id.clone()), figure);
 				Ok(())
 			},
 		)?;

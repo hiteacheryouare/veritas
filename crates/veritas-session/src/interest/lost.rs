@@ -45,7 +45,7 @@ pub fn lost_loan_interest(data: &BudgetData) -> Vec<&Transaction> {
 			&& !earns && row.split == SplitRole::None
 			&& row.amount.is_negative()
 			&& can_be_interest(data, row)
-			&& data.interest_period_of(&row.id).is_none()
+			&& !data.is_added_interest(&row.id)
 	});
 	marked.sort_by(|a, b| (&a.account, a.date, &a.id).cmp(&(&b.account, b.date, &b.id)));
 	marked

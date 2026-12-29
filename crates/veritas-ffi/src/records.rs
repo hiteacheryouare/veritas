@@ -146,7 +146,8 @@ impl From<&CoreEntity> for EntityRef {
 			| CoreEntity::AccountInterest(id)
 			| CoreEntity::AccountRate(id, _)
 			| CoreEntity::InterestSpan(id, _)
-			| CoreEntity::InterestPeriod(id, _) => row(EntityKind::Account, id),
+			| CoreEntity::InterestPeriod(id, _)
+			| CoreEntity::UnpaidFigure(id, _) => row(EntityKind::Account, id),
 			CoreEntity::AccountGroup(id) => row(EntityKind::AccountGroup, id),
 			CoreEntity::CategoryGroup(id) => row(EntityKind::CategoryGroup, id),
 			CoreEntity::Category(id) => row(EntityKind::Category, id),

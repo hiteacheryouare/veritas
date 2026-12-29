@@ -551,6 +551,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_interest_period`: `period_start`, `status`, `transaction_id`, `computed`, `holds_from`, `holds_through`, `took_unpaid` → comes back. Actual shows the row. No line needed
 - `veritas_interest_span`: `account_id`, `starts` → key
 - `veritas_interest_span`: `until`, `capitalizes_on`, `reason`, `asked_paying` → comes back. Actual shows the interest rows. No line needed
+- `veritas_unpaid_figure`: `id`, `account_id`, `never_paid`, `day`, `figure`, `status`, `computed`, `transaction_id` → comes back. Actual shows the entry. No line needed
 - `veritas_loan_payment_part`: `id`, `payment`, `line`, `part`, `loan_id`, `computed`, `tombstone` → comes back. Actual shows the split. List only
 - `veritas_meta`: `key`, `value` → comes back. `schema_version` is bookkeeping. Keys are in 12.3
 - `veritas_migration_applied`: `applied_at` → set at export. Nothing reads it
@@ -610,6 +611,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `dashboard_pages`: `id`, `name`, `tombstone`, `sort_order` → Actual's `dashboard_pages`
 - `document`: `id`, `budget_id`, `generation`, `lineage`, `saved_by`, `saved_at` → about this file, not the budget. Not exported, and a new import gets new ones
 - `goals`: `id`, `category_id`, `target`, `target_date`, `icon`, `color`, `status`, `reached_month`, `closed_month`, `released_to_category_id`, `released`, `activity_seen_through`, `activity_seen_total`, `close_month_dismissed_available` → `veritas_goal`
+- `account_unpaid_figures`: `id`, `account_id`, `never_paid`, `day`, `figure`, `status`, `computed`, `transaction_id` → `veritas_unpaid_figure`
 - `budget_pins`: `pin`, `position` → `veritas_pin`
 - `holds`: `month`, `amount` → Actual's `zero_budget_months`
 - `import_sources`: `transaction_id`, `provider`, `account_id`, `external_id`, `fingerprint`, `batch_id` → `veritas_import_source`

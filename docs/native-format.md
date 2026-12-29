@@ -40,7 +40,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 9 | Adds `report_cards` (D93) |
 | 10 | Adds the Wallet: `cards`, `card_moves`, `card_secrets` and `card_vault` (D94) |
 | 11 | Adds `statement_packets` and `budget_pins`, which each Mac used to keep for itself |
-| 12 | Adds `bill_occurrences` and `bill_payments`, `loan_id` and `computed` to `loan_payment_parts`, and `account_interest`, `account_rates`, `interest_spans` and `interest_periods`. A loan's `rate_bps` moves from `loan_terms` to its first `account_rates` row (D95) |
+| 12 | Adds `bill_occurrences` and `bill_payments`, `loan_id` and `computed` to `loan_payment_parts`, and `account_interest`, `account_rates`, `interest_spans`, `interest_periods` and `account_unpaid_figures`. A loan's `rate_bps` moves from `loan_terms` to its first `account_rates` row (D95) |
 
 ## The document record
 
@@ -301,6 +301,10 @@ The days a loan's interest is added to its balance, both ends included. `account
 ### `interest_periods`
 
 What became of each period's interest. `account_id` with `period_end` is the key. `period_start`, `status` (`booked`, `rejected` or `held`), `transaction_id` (the row, only when booked), `computed` (INTEGER: Veritas's own figure, signed as the row is; NULL once the person entered or kept one), `holds_from` and `holds_through` (the first and last day a loan's figure holds, both or neither; NULL for savings) and `took_unpaid` (INTEGER above 0: how much of the unpaid interest the person typed went into its figure; NULL when none did). A period with no row here is still due.
+
+### `account_unpaid_figures`
+
+All the interest a person says was unpaid on a loan just after a day (docs/finance/interest.md INT-11.1), one row per figure. `id` (TEXT, key), `account_id`, `never_paid` (0 or 1: the loan had no payment when it was typed), `day`, `figure` (INTEGER, 0 or above), `status` (`booked`, `rejected` or `held`), `computed` (INTEGER, 0 or below: Veritas's own amount for its entry; NULL once the person entered or kept one) and `transaction_id` (the entry; NULL while `computed` is 0). Two can be about one day.
 
 ### `bill_occurrences`
 
