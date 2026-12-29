@@ -635,7 +635,7 @@ struct GoalMark: View {
 						Text(ReportCardWords.goalAmount(goal, format: format))
 							.foregroundStyle(.textSecondary)
 					} icon: {
-						Image(systemName: words.tone.symbol ?? "checkmark.circle")
+						Image(systemName: words.tone.symbol ?? "circle")
 							.imageScale(.small)
 							.foregroundStyle(Color(words.tone.text))
 					}

@@ -40,12 +40,12 @@ struct StyledBar: ChartContent {
 			mark.foregroundStyle(color)
 		case .outlined(let edge):
 			mark.foregroundStyle(edge)
-			mark.foregroundStyle(Color.surfaceGrouped).clipShape(InsetBar())
-			mark.foregroundStyle(color).clipShape(InsetBar())
+			mark.foregroundStyle(Color.surfaceGrouped).clipShape(InsetBar()).accessibilityHidden(true)
+			mark.foregroundStyle(color).clipShape(InsetBar()).accessibilityHidden(true)
 		case .hatched(let edge):
 			mark.foregroundStyle(edge)
-			mark.foregroundStyle(Color.surfaceGrouped).clipShape(InsetBar())
-			mark.foregroundStyle(ChartHatch.paint(color)).clipShape(InsetBar())
+			mark.foregroundStyle(Color.surfaceGrouped).clipShape(InsetBar()).accessibilityHidden(true)
+			mark.foregroundStyle(ChartHatch.paint(color)).clipShape(InsetBar()).accessibilityHidden(true)
 		}
 	}
 
