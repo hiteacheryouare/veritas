@@ -424,8 +424,9 @@ struct ReportFailureTests {
 			await fix.load()
 			#expect(fix.index == 0 && fix.failure != nil)
 			workspace.sampleReadFailure = nil
-			let moving = Task { await fix.advance() }
-			while fix.index == 0 { await Task.yield() }
+			// Runs as far as its first wait before the next line, so the read can't have finished yet.
+			let moving = Task.immediate { await fix.advance() }
+			#expect(fix.index == 1)
 			#expect(fix.row == nil, "the next one is still being read")
 			#expect(fix.failure == nil, "nothing has gone wrong with this one")
 			#expect(await moving.value)

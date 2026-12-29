@@ -446,13 +446,13 @@ struct BridgeInASecondWindowTests {
 		let workspace = WorkspaceModel(library: SharedBudgetLibrary(session: session), format: MoneyFormat(), bridgeRoot: root, bridgeDefaults: defaults)
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let bridge = try #require(workspace.bridge)
-		for _ in 0..<100 where !bridge.isEngaged { try? await Task.sleep(for: .milliseconds(10)) }
+		await eventually { bridge.isEngaged }
 		#expect(bridge.isEngaged)
 
 		session.readOnly = .openElsewhere
 		await workspace.refresh()
 		#expect(workspace.readOnly == .openElsewhere)
-		for _ in 0..<100 where bridge.isEngaged { try? await Task.sleep(for: .milliseconds(10)) }
+		await eventually { !bridge.isEngaged && bridge.problem != nil }
 		#expect(!bridge.isEngaged)
 		#expect(bridge.problem == "AI apps can't use this budget while it's read-only.")
 		#expect(
@@ -469,7 +469,7 @@ struct BridgeInASecondWindowTests {
 
 		session.readOnly = nil
 		await workspace.refresh()
-		for _ in 0..<200 where session.ingests == 0 { try? await Task.sleep(for: .milliseconds(10)) }
+		await eventually { session.ingests > 0 }
 		#expect(bridge.isEngaged)
 		#expect(session.ingests > 0)
 		#expect(workspace.readOnlyNotice == nil)
