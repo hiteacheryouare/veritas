@@ -917,6 +917,10 @@ impl<'a> Walk<'a> {
 		};
 		let figure = row.amount.checked_neg()?;
 		let days = holds(tile);
+		let ours = record.is_none_or(|period| {
+			period.transaction.is_none() || period.computed == Some(row.amount)
+		});
+		let left_short = tile.short && ours;
 		let earlier = self.loan.periods.iter().filter(|one| one.end < tile.end);
 		let earlier: Vec<HeldDays> = earlier.map(InterestPeriod::days).collect();
 		let until = HeldDays {
@@ -931,12 +935,39 @@ impl<'a> Walk<'a> {
 		};
 		let built = less(figure, took);
 		let share = day_share(built, until.without(&earlier)?, whole, self.loan.unit)?;
-		let before = more(took, share);
+		let since = HeldDays { from: day, ..days };
+		let alone = since.without(&earlier)? == since.without(&[])?;
+		// What a payment left unpaid is for days before it, whatever share of the
+		// row's days those are.
+		let its_days = self.charged(days)? == Some(built);
+		let before = match self
+			.charged(since)?
+			.filter(|_| left_short && alone && !its_days)
+		{
+			Some(after) if days.from < day => less(figure, after),
+			_ => more(took, share),
+		};
 		Ok(if row.date <= day {
 			less(added, less(figure, before))
 		} else {
 			more(added, before)
 		})
+	}
+
+	/// The interest of some days by themselves, when they are in one month of a
+	/// monthly loan.
+	fn charged(&self, days: HeldDays) -> Result<Option<Money>, CoreError> {
+		let HeldDays { from, through } = days;
+		if self.loan.method != LoanMethod::Monthly {
+			let built = self.built(&self.balances, from, day_after(through)?)?;
+			return Ok(Some(built));
+		}
+		let due = interest_day_from(day_after(through)?, self.loan.day)?;
+		if from < self.due_before(due)? {
+			return Ok(None);
+		}
+		let month = self.month(&self.balances, due)?;
+		Ok(Some(self.share_from(month, due, (from, through))?))
 	}
 
 	/// After a step that began at `from`, with some short since `was`.
@@ -1639,6 +1670,11 @@ impl<'a> Walk<'a> {
 			None => {}
 		}
 		let interest = kept.unwrap_or(interest);
+		// A row that stays has every one of its days.
+		let held = self.held_later(end).is_some_and(|held| held <= from);
+		if held && record.is_none() && interest == Money::ZERO {
+			return Ok(());
+		}
 		if state.open() && interest > Money::ZERO {
 			self.rows.push(LoanRow {
 				id: None,
