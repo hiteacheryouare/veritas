@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { screenshots } from "./screenshots.ts";
 
@@ -21,6 +21,56 @@ for (const { file, text } of articles) {
     assert.deepEqual(used.filter((name) => !names.has(name)), []);
   });
 }
+
+const awaitingFiles = new Set([
+  "automations",
+  "bill-editor-split",
+  "bill-loan-pay",
+  "bill-pay-part",
+  "bills-calendar",
+  "card-gallery",
+  "close-envelope",
+  "home-card-editor",
+  "import-bill-offer",
+  "import-interest",
+  "loan-details",
+  "loan-not-paying",
+  "loan-pay-extra",
+  "loan-payment",
+  "loan-rate-popover",
+  "loan-whole-payment",
+  "magic-money-consent",
+  "magic-money-snapshot",
+  "move-money-incoming",
+  "refinance-split",
+  "register-graph",
+  "sale-split",
+  "savings-interest-setup",
+  "savings-interest-waiting",
+  "wallet",
+  "wallet-add-card",
+]);
+
+const components = readdirSync(new URL("../", import.meta.url), { recursive: true, encoding: "utf8" })
+  .filter((file) => file.endsWith(".astro"))
+  .map((file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+const used = new Set(
+  [...articles.map(({ text }) => text), ...components].flatMap((text) =>
+    [...text.matchAll(/<(?:Screenshot|Shot)\b[^>]*?\bname="([^"]+)"/g)].map((m) => m[1]),
+  ),
+);
+const missingFiles = screenshots
+  .filter((shot) => used.has(shot.name))
+  .filter((shot) => shot.appearances.some((a) => !existsSync(new URL(`${shot.name}-${a}.png`, assets))))
+  .map((shot) => shot.name);
+
+test("every screenshot a page uses has a file for each appearance", () => {
+  assert.deepEqual(missingFiles.filter((name) => !awaitingFiles.has(name)), []);
+});
+
+test("shots awaiting files are still missing one", () => {
+  assert.deepEqual([...awaitingFiles].filter((name) => !missingFiles.includes(name)), []);
+});
 
 test("every screenshot file belongs to a listed shot and appearance", () => {
   const files = readdirSync(assets).filter((file) => file.endsWith(".png"));
