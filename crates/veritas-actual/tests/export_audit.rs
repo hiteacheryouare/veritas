@@ -235,10 +235,12 @@ fn imported(zip: &Path, working_copy: &Path) -> ImportedDocument {
 fn exported(copy: &WorkingCopy, data: &BudgetData, to: &Path) {
 	let note = data.categories.keys().next().unwrap().to_string();
 	let unnamed = data.schedules.values().find(|row| row.name.is_none());
+	let mut detailed = data.account_meta.keys();
+	let rated = detailed.find(|account| data.rates_of(account).next().is_some());
 	let additions = ActualAdditions {
 		note_lines: [(note, "Veritas: savings".to_owned())].into(),
 		schedule_names: [(unnamed.unwrap().id.clone(), "Rent".to_owned())].into(),
-		loan_rates_bps: [(data.account_meta.keys().next().unwrap().clone(), 455)].into(),
+		loan_rates_bps: [(rated.unwrap().clone(), 455)].into(),
 		..Default::default()
 	};
 	match export_document_to_actual_zip_with(copy, to, &additions).unwrap() {
