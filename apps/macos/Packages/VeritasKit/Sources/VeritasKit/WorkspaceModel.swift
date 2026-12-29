@@ -418,6 +418,9 @@ public final class WorkspaceModel {
 	@ObservationIgnored private var shownCommits = 0
 	@ObservationIgnored private var refreshing: Task<Void, Never>?
 	@ObservationIgnored private var refreshesAgain = false
+	@ObservationIgnored private var rereadsPictures = false
+	/// Commands on their way that can't change a card's picture. Their announcement can arrive before their answer.
+	@ObservationIgnored private var pictureSafeCommands = 0
 	@ObservationIgnored private var refreshingID: UUID?
 	@TaskLocal private static var insideRefresh = false
 	/// The file this window holds in `recents`, while it opens or has it open.
@@ -824,6 +827,7 @@ public final class WorkspaceModel {
 		let shown = destination
 		let (back, forward) = (backHistory, forwardHistory)
 		let (settings, budget) = (settingsDocument, openBudget)
+		await session?.willReload()
 		await Self.$isReloadingFromElsewhere.withValue(true) {
 			await closeBudget()
 			await reopen(document: document)
@@ -1196,7 +1200,7 @@ public final class WorkspaceModel {
 			do {
 				files.append(YnabFile(name: url.lastPathComponent, bytes: try Data(contentsOf: url)))
 			} catch {
-				alert = ErrorAlert(title: "Can't read \(url.lastPathComponent)", message: "Check that you can open the file, then try again.")
+				alert = ErrorAlert(title: DocumentWords.cannotRead(url.lastPathComponent), message: DocumentWords.cannotReadAdvice)
 				return nil
 			}
 		}
@@ -1293,7 +1297,7 @@ public final class WorkspaceModel {
 			return true
 		} catch {
 			present(
-				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check that you can save files in that folder."),
+				FfiError.Io(message: DocumentWords.exportNotSaved(destination.lastPathComponent)),
 				during: .export
 			)
 			return false
@@ -1859,13 +1863,13 @@ public final class WorkspaceModel {
 		let before = commits.value
 		let holding = CardShelf.mayUseUp(command) ? cards.holdingMoney : []
 		do {
-			try await session.perform(command)
+			try await performed(command, in: session)
+			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			let effects = await cardEffects(in: session)
-			await refresh()
-			cards.noteUsedUp(from: holding)
+			await refresh(rereadsPictures: CardShelf.mayChangePicture(command))
 			noteCards(effects)
 			return .done
 		} catch {
@@ -1905,7 +1909,7 @@ public final class WorkspaceModel {
 		}
 	}
 
-	static let valueCheckFailed = "Couldn't check the account's value"
+	static let valueCheckFailed = "We couldn't check the account's value"
 
 	/// An import from a review sheet. VAL-8.4's prompts are worked out from the
 	/// import before it is written and shown once it is. The check plans the
@@ -1995,14 +1999,14 @@ public final class WorkspaceModel {
 				throw failure
 			}
 			#endif
-			try await session.perform(command)
+			try await performed(command, in: session)
+			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
 			recorded(stepCount)
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			let effects = await cardEffects(in: session)
-			await refresh()
-			cards.noteUsedUp(from: holding)
+			await refresh(rereadsPictures: CardShelf.mayChangePicture(command))
 			noteCards(effects)
 			await askAboutValuesBelowZero(after: command)
 			return true
@@ -2270,7 +2274,14 @@ public final class WorkspaceModel {
 		guard announced != shownCommits else { return }
 		shownCommits = announced
 		noteChanged()
-		await refresh()
+		await refresh(rereadsPictures: pictureSafeCommands == 0)
+	}
+
+	private func performed(_ command: Command, in session: any BudgetSession) async throws {
+		let isSafe = !CardShelf.mayChangePicture(command)
+		if isSafe { pictureSafeCommands += 1 }
+		defer { if isSafe { pictureSafeCommands -= 1 } }
+		try await session.perform(command)
 	}
 
 	/// After a write this window made. A session that announces commits has
@@ -2299,6 +2310,11 @@ public final class WorkspaceModel {
 	/// after a reload runs inside the refresh and can't wait for itself, so
 	/// its call only asks for that next round.
 	public func refresh() async {
+		await refresh(rereadsPictures: true)
+	}
+
+	private func refresh(rereadsPictures: Bool) async {
+		self.rereadsPictures = self.rereadsPictures || rereadsPictures
 		if let refreshing {
 			refreshesAgain = true
 			if Self.insideRefresh { return }
@@ -2341,7 +2357,9 @@ public final class WorkspaceModel {
 			guard self.session === session else { return }
 			await settle(session, at: overview.document)
 			guard self.session === session else { return }
-			await cards.refresh(from: session)
+			let rereadsPictures = self.rereadsPictures
+			self.rereadsPictures = false
+			await cards.refresh(from: session, rereadsPictures: rereadsPictures)
 			await cardSecrets.refresh()
 			guard self.session === session else { return }
 			apply(overview)

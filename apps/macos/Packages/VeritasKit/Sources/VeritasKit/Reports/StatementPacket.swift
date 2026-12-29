@@ -27,7 +27,7 @@ public struct PacketPage: Codable, Identifiable, Equatable, Sendable {
 		case .preface: "Preface"
 		case .statement(let kind): kind.documentTitle
 		case .custom(let title, _): title.isEmpty ? "Untitled page" : title
-		case .chart(.sankey): "Where the income went"
+		case .chart(.sankey): Screen.sankey.title
 		case .chart(.dashboardCard(_, let title)): title
 		}
 	}
@@ -253,7 +253,7 @@ public final class StatementPacketModel {
 			return card.kind != nil
 		}
 		defer { hasLoadedChoices = true }
-		choices = [PacketChartChoice(chart: .sankey, title: "Where the income went")]
+		choices = [PacketChartChoice(chart: .sankey, title: Screen.sankey.title)]
 			+ cards.map { card in
 				PacketChartChoice(chart: .dashboardCard(id: card.id, title: card.title ?? card.kind?.title ?? card.rawKind), title: card.title ?? card.kind?.title ?? card.rawKind)
 			}

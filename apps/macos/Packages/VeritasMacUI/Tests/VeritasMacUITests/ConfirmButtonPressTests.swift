@@ -143,6 +143,23 @@ struct ConfirmButtonPressTests {
 		#expect(ran.count == 1, "the style's close didn't run the action again")
 	}
 
+	@Test func aSecondReturnBeforeTheConfirmClosesRunsNothing() async throws {
+		let ran = Ran()
+		let window = TakeoverWindow {
+			Asking {
+				ConfirmButton("Delete", role: .destructive) { ran.count += 1 }
+					.accessibilityIdentifier("confirm.delete")
+			}
+		}
+		defer { window.close() }
+		#expect(await window.until { window.center.entries.count == 1 }, "the confirm opened")
+
+		try await Self.press("confirm.delete", times: 3, in: window)
+
+		#expect(await window.until { window.center.entries.isEmpty }, "the confirm closed")
+		#expect(ran.count == 1)
+	}
+
 	@Test func theErrorAlertsCloseClosesItWhenPressedByAccessibility() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: StubLaunch.budgetDocument)

@@ -15,7 +15,7 @@ final class WalletJourneyTests: XCTestCase {
 
 		let tile = card("Corner Coffee", in: app)
 		tile.rightClick()
-		app.menuItems["Record a Purchase…"].click()
+		app.menuItems["card.recordPurchase"].click()
 		let sheet = element("sheet.cardMoney", in: app)
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		type("24.50", into: sheet.textFields["cardMoney.amount"])
@@ -78,7 +78,7 @@ final class WalletJourneyTests: XCTestCase {
 		XCTAssertTrue(waitUntil { books.isSelected && !coffee.isSelected })
 
 		app.typeKey(.return, modifierFlags: .control)
-		let purchase = app.menuItems["Record a Purchase…"]
+		let purchase = app.menuItems["card.recordPurchase"]
 		XCTAssertTrue(purchase.waitForExistence(timeout: 5), "Control-Return opens the card's menu")
 		attachScreenshot(of: app, named: "wallet-keyboard-menu", wholeScreen: true)
 		app.typeKey(.escape, modifierFlags: [])
@@ -115,7 +115,6 @@ final class WalletJourneyTests: XCTestCase {
 		app.menuBars.menuBarItems["Transactions"].click()
 		app.menuBars.menuItems["Update Balance…"].click()
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["cardMoney.summary"].waitForExistence(timeout: 5))
 		type("20", into: sheet.textFields["cardMoney.amount"])
 		XCTAssertTrue(waitUntil { app.text(of: self.element("cardMoney.summary", in: app)).contains("4.50") })
 		sheet.buttons["cardMoney.save"].click()
@@ -136,7 +135,7 @@ final class WalletJourneyTests: XCTestCase {
 
 		card("Corner Coffee", in: app).click()
 		XCTAssertTrue(app.screen("card").waitForExistence(timeout: 5))
-		XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Number, hidden'")).firstMatch.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Number, hidden' OR value == 'Number, hidden'")).firstMatch.waitForExistence(timeout: 5))
 		app.menuButtons["card.more"].click()
 		app.menuItems["Lock Card Details"].click()
 		app.buttons["card.number.show"].click()
@@ -148,7 +147,7 @@ final class WalletJourneyTests: XCTestCase {
 		app.buttons["cardPassword.submit"].click()
 		XCTAssertTrue(password.waitForDisappearance())
 		XCTAssertTrue(
-			app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Number, 0 0 0 0'")).firstMatch.waitForExistence(timeout: 5),
+			app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Number, 0 0 0 0' OR value BEGINSWITH 'Number, 0 0 0 0'")).firstMatch.waitForExistence(timeout: 5),
 			"VoiceOver reads it a digit at a time"
 		)
 	}

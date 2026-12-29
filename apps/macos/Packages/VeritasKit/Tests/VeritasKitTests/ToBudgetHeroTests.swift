@@ -38,7 +38,7 @@ struct ToBudgetHeroTests {
 		let hero = ToBudgetHero(sheet: sheet(income: 500_000, fromLast: 100_000, overspent: -20_000, held: 40_000, toBudget: 100_000, budgetedTotal: 440_000, allocation: allocation), format: format)
 		#expect(hero.stats.map(\.title) == ["Available funds", "Overspent in October", "Budgeted", "Held for next month"])
 		#expect(hero.stats.map(\.value) == [format.currency(600_000), format.currency(-20_000), format.currency(440_000), format.currency(40_000)])
-		#expect(hero.stats[0].help == "Income \(format.currency(500_000)), From last month \(format.currency(100_000))")
+		#expect(hero.stats[0].help == "Income \(format.currency(500_000)), from last month \(format.currency(100_000))")
 		#expect(hero.entries.map(\.label) == ["Bills", "Everyday", "Fun", "Old (hidden)", "Held for next month", "To Budget"])
 		#expect(hero.entries.map(\.weight).reduce(0, +) == 580_000)
 		#expect(hero.spoken == "Bills \(format.currency(250_000)), Everyday \(format.currency(150_000)), Fun \(format.currency(30_000)), Old (hidden) \(format.currency(10_000)), Held for next month \(format.currency(40_000)), To Budget \(format.currency(100_000))")
@@ -83,7 +83,7 @@ struct ToBudgetHeroTests {
 
 	@Test func theAvailableFundsStatSaysWhereTheFigureCameFrom() {
 		let hero = ToBudgetHero(sheet: sheet(income: 500_000, fromLast: 100_000), format: format)
-		#expect(hero.stats[0].help == "Income \(format.currency(500_000)), From last month \(format.currency(100_000))")
+		#expect(hero.stats[0].help == "Income \(format.currency(500_000)), from last month \(format.currency(100_000))")
 	}
 
 	/// TB-11 example D: money carried in and nothing budgeted is one stretch.

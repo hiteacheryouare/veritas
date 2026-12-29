@@ -8,7 +8,7 @@ import VeritasKit
 /// Three months side by side on fixtures/synthetic/all-features through the
 /// real core, for the website guide: the stub budget repeats one month.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct BudgetMonthsSyntheticScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

@@ -41,7 +41,6 @@ struct CsvMappingsSheet: View {
 		.takeoverConfirm(
 			item: Binding(get: { model.deleting }, set: { model.deleting = $0 }),
 			title: { CsvWords.deleteQuestion($0.name) },
-			message: { _ in CsvWords.deleteDetail },
 			cancelTitle: CsvWords.cancelButton,
 			cancelTakesReturn: true
 		) { saved in

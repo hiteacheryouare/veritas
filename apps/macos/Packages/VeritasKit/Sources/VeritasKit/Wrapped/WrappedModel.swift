@@ -119,9 +119,9 @@ public final class WrappedModel {
 		}
 	}
 
-	/// "Wrapped 2026", "Wrapped 2026 so far".
+	/// "2026 Wrapped", "2026 Wrapped so far".
 	public var title: String {
-		(story?.isYearToDate ?? !season.isArchived(year)) ? "Wrapped \(year) so far" : "Wrapped \(year)"
+		(story?.isYearToDate ?? !season.isArchived(year)) ? "\(year) Wrapped so far" : "\(year) Wrapped"
 	}
 
 	public func shareCard() -> WrappedShareCard? {
@@ -134,11 +134,11 @@ public final class WrappedModel {
 		story(redacted: !choice.showsAmounts, hidesNames: !choice.showsNames)
 	}
 
-	/// "Wrapped 2026.pdf", "Wrapped 2026 with amounts.pdf", "Wrapped 2026 without names.pdf",
-	/// "Wrapped 2026 with amounts, without names.pdf".
+	/// "2026 Wrapped.pdf", "2026 Wrapped with amounts.pdf", "2026 Wrapped without names.pdf",
+	/// "2026 Wrapped with amounts, without names.pdf".
 	public func pdfFileName(_ choice: WrappedPDFChoice) -> String {
 		let parts = [choice.showsAmounts ? "with amounts" : nil, choice.showsNames ? nil : "without names"].compactMap(\.self)
-		return (["Wrapped \(year)"] + [parts.joined(separator: ", ")].filter { !$0.isEmpty }).joined(separator: " ") + ".pdf"
+		return (["\(year) Wrapped"] + [parts.joined(separator: ", ")].filter { !$0.isEmpty }).joined(separator: " ") + ".pdf"
 	}
 }
 
@@ -208,10 +208,10 @@ public final class WrappedShareCard: Identifiable {
 		return text(in: shown) != text(in: hidden)
 	}
 
-	/// "Wrapped 2026 in and out.png", "Wrapped 2026 the whole year with amounts.png".
+	/// "2026 Wrapped in and out.png", "2026 Wrapped the whole year with amounts.png".
 	public var fileName: String {
 		let name = isWall ? "the whole year" : moment?.title.lowercased() ?? "card"
-		return "Wrapped \(model.year) \(name)\(showsAmounts ? " with amounts" : "").png"
+		return "\(model.year) Wrapped \(name)\(showsAmounts ? " with amounts" : "").png"
 	}
 
 	private func text(in story: WrappedStory) -> [String] {

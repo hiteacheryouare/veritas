@@ -519,7 +519,7 @@ Debt paydown card: paydown 32685, interest added in these dates 6926, spending i
 - Off-budget savings interest is listed below the totals, as interest in accounts off budget, outside the total (January and February example: 3492). It is not added to a bucket.
 - Loan interest reaches a bucket only when **paid**, as a split part whose category or tag has one. Added and unpaid interest never do, although added interest is in Expenses. We add no bucket for it and say nothing about what is deductible. A payment that covers added interest is principal in our books, so in a year with one the summary must point to the lender's year-end statement for interest paid (TAX-8).
 
-### INT-10.8 Report cards, custom reports, Sankey, Wrapped
+### INT-10.8 Report cards, custom reports, Money flow, Wrapped
 
 | Surface | Booked savings interest | Interest paid | Added loan interest | Estimates |
 |---|---|---|---|---|

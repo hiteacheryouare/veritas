@@ -113,7 +113,7 @@ struct UpdateValueSheet: View {
 			}
 			DisclosureGroup("Details", isExpanded: $showsDetail) {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
-					figure("Money moved in or out", model.format.currency(preview.moved), id: "moved")
+					figure("Transfers in minus transfers out", model.format.currency(preview.moved), id: "moved")
 					if preview.other != 0 {
 						figure("Other entries", model.format.currency(preview.other), id: "other")
 					}

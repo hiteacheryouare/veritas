@@ -11,7 +11,7 @@
 use proptest::prelude::*;
 use veritas_domain::{
 	BudgetType, CategoryKind, CategoryMeta, ConditionsOp, CoreError, Goal, GoalId, GoalStatus,
-	Money, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId, YearMonth,
+	Money, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId, ScheduleMeta, YearMonth,
 };
 use veritas_engine::split::{SplitRow, split_evenly};
 use veritas_engine::{BudgetEditor, Envelope, EnvelopeSheet};
@@ -534,6 +534,20 @@ fn what_still_files_into_it_is_counted_once() {
 	assert_eq!(
 		opened.schedules,
 		[(ScheduleId::new("lessons"), Some("Lessons".to_owned()))]
+	);
+	let lessons = ScheduleId::new("lessons");
+	budget.0.schedule_meta.insert(
+		lessons.clone(),
+		ScheduleMeta {
+			display_name: Some("Piano".to_owned()),
+			..ScheduleMeta::default()
+		},
+	);
+	let renamed = preview(&budget, "hobbies", &[("To Budget", None)], None);
+	assert_eq!(
+		renamed.schedules,
+		[(lessons, Some("Piano".to_owned()))],
+		"the name the Bills page shows"
 	);
 }
 

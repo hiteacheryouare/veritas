@@ -1,10 +1,10 @@
 ---
 title: Reports
-description: Read where your money went with the dashboard, Net Profit, the Sankey and custom reports, and click through any figure to the transactions behind it.
+description: Read where your money went with the dashboard, Net Profit, Money flow and custom reports, and click through any figure to the transactions behind it.
 section: guide
 group: reports
 order: 1
-updated: 2026-12-20
+updated: 2026-12-28
 faq:
   - q: Why isn't my credit card payment in Expenses?
     a: Because it isn't spending. The purchases on the card were counted as expenses when you made them. The payment only moves money from checking to the card, so counting it again would count the same spending twice.
@@ -23,11 +23,11 @@ related:
 
 The Budget screen tells you what's left to spend this month. Reports answer the questions that come after: where did it all go, are we spending more than last year, did we actually come out ahead. Every figure in a report comes from your transactions and can be clicked to see the rows behind it.
 
-Choose **Reports** in the sidebar. It opens on your dashboard, and under its cards, **More reports** has a tile for **Net Profit**, **Sankey**, the standard reports, **Statements**, **Tax**, **Wrapped**, and any custom report that isn't already a card on the page. Each tile opens its report full size. **Custom Reports** is in the More menu. Open a report and choose **Pin to Sidebar** to keep it in the sidebar's Pinned section.
+Choose **Reports** in the sidebar. The switcher in the toolbar moves between your dashboard, **Statements**, **Tax** and **Wrapped**, and Reports opens on whichever of them you used last, starting with the dashboard. Below the dashboard's cards, **Your reports** lists the custom reports you've made or brought over from Actual, and **All reports** lists **Net profit**, **Money flow** and the standard reports, each beside the question it answers. Click one to open it full size, or right-click it and choose **Pin to Sidebar** to keep it in the sidebar's Pinned section.
 
 ## The dashboard
 
-The dashboard is a page of cards, each a small report you choose. A new budget starts with three: **Net worth**, **Money flow by envelope** and **Balance with bills**. A budget imported from Actual keeps the cards it had. Press **Add Widget** to add another:
+The dashboard is a page of cards, each a small report you choose. A new budget starts with three: **Net worth**, **Money flow by envelope** and **Balance with bills**. A budget imported from Actual keeps the cards it had. Press **Add Card** to add another:
 
 - **Net worth**: everything you own minus everything you owe, over time.
 - **Cash flow**: deposits and payments in your budget accounts, month by month.
@@ -35,7 +35,7 @@ The dashboard is a page of cards, each a small report you choose. A new budget s
 - **Budget analysis**: budgeted against spent, with what was left or overspent.
 - **Calendar**: money in and out on each day.
 - **Age of money**: how long money sits in your accounts before you spend it.
-- **Money flow by envelope**: a small Sankey on the dashboard.
+- **Money flow by envelope**: money moving through your envelopes, counting only transactions that have one, or your budgeted amounts instead.
 - **Balance with bills**: your balance going forward with bills included.
 - **Summary**, **Text** and **Formula** for a single figure, a note or a calculation.
 - **Crossover point** and **Monte Carlo analysis** for long-range retirement questions.
@@ -49,11 +49,11 @@ You can have more than one dashboard. The menu with the dashboard's name, at the
 
 ## Net Profit
 
-**Net Profit** is the report closest to a household income statement. It shows a column for each month and one for the whole range, with these lines:
+**Net profit** is the report closest to a household income statement. It shows a column for each month and one for the whole range, with these lines:
 
 - **Income**: money that came in to income envelopes, like paychecks.
 - **Expenses**: everything you spent, by group. Click the arrow to see each envelope. Interest, fees and escrow on loans are expenses. Refunds lower Expenses, and in a month with more refunds than spending, Expenses can be negative.
-- **Net Profit**: Income minus Expenses.
+- **Net profit**: Income minus Expenses.
 
 Below that are the lines that aren't income or spending but still moved money out of your budget accounts:
 
@@ -68,19 +68,19 @@ Choose the range at the top: **6 months**, **Year** or **Custom**. If you've set
 
 <Screenshot name="net-profit" alt="The Net Profit screen with a chart and six monthly columns of Income, Expenses, Net Profit, Debt paydown, Savings and Net cash flow." wide />
 
-## Sankey
+## Money flow
 
-The **Sankey** draws a month of money as a flow. Income comes in on the left and splits into groups, then into envelopes, Debt paydown and Savings on the right. A thicker band means more money.
+**Money flow** draws a period's money as one picture, the kind of chart known as a Sankey diagram. Income comes in on the left and splits into groups, then into envelopes, Debt paydown and Savings on the right, and a thicker band means more money.
 
 Two extra flows keep the picture honest. **Unallocated** is income that wasn't spent, saved or paid toward debt in the period: what you kept. **Shortfall** appears on the income side when you spent more than came in, and stands for money drawn from earlier balances. Refunds and money coming back from off-budget accounts show as their own sources.
 
 Pick the period at the top: **Month**, **Quarter**, **Year** or **Custom**. Quarters and years follow your fiscal year setting. Point at any band to highlight it and see its amount, and click to see the transactions in it.
 
-<Screenshot name="sankey" alt="The Sankey for one month, with income on the left flowing into groups, envelopes, Debt paydown, Savings and Unallocated." wide />
+<Screenshot name="sankey" alt="Money flow for one month, with income on the left flowing into groups, envelopes, Debt paydown, Savings and Unallocated." wide />
 
 ## Custom reports
 
-When you have a specific question, like "how much did we spend at each grocery store this year?", build a custom report. Choose **Custom Reports** from the Reports More menu and press **New Report**.
+When you have a specific question, like "how much did we spend at each grocery store this year?", build a custom report. Press **New Report** beside **Your reports**, under the dashboard's cards.
 
 - **Show**: **Totals** for one figure per row, or **Over time** for a figure per interval.
 - **Group by**: Envelope, Group, Payee, Account or Interval.
@@ -89,7 +89,7 @@ When you have a specific question, like "how much did we spend at each grocery s
 - **Dates**: a range like Last 6 months, Year to date or Last 12 months, or **Fixed dates** with From and To, plus the **Interval** for Over time.
 - **Filters**: conditions like the ones in rules, to narrow the rows to one account, a set of payees or a tag.
 
-A row of switches covers the details: show empty rows, off-budget accounts, hidden envelopes or uncategorized rows, include the current interval, and trim empty intervals. The preview updates as you change things. Give the report a name and press **Create Report**. It's listed on the Custom reports page and can be added to any dashboard as a card.
+A row of switches covers the details: show empty rows, off-budget accounts, hidden envelopes or uncategorized rows, include the current interval, and trim empty intervals. The preview updates as you change things. Give the report a name and press **Create Report**. It's listed under Your reports and can be added to any dashboard as a card.
 
 <Screenshot name="custom-report" alt="A custom report of spending by envelope over the last six months, drawn as a bar chart with a table." wide />
 

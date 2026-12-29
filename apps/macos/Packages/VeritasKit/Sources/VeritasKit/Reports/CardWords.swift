@@ -36,7 +36,7 @@ public enum CardWords {
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
-			let caption = "The success rate is the share of \(runs) simulated lifetimes in which the money lasts to age \(age)."
+			let caption = "The success rate is the share of \(runs) simulated runs in which the money lasts to age \(age)."
 			return "\(caption) \(simulationCaption)"
 		case .crossover(_, _, _, _, _, _, _, let history, let withdrawal, let own, _, _, _):
 			return crossoverCaption(withdrawal: rate(withdrawal), ownReturn: own.map(rate), pastGrowth: history.map(rate).flatMap { $0 == rate(0) || $0 == rate(-0.0) ? nil : $0 })
@@ -50,7 +50,7 @@ public enum CardWords {
 		case .calendar: "Money in and out of every account, with both sides of each transfer counted."
 		case .ageOfMoney: "How long money sat in your budget before it left."
 		case .cashFlow: "Money in and out of your budget accounts up to today. Transfers between accounts are left out."
-		case .spending: "Everything leaving your budget accounts except what's in income envelopes, transfers out of the budget included. What it's compared with is counted through the same day of the month, and from the 28th an earlier month or a budget counts in full."
+		case .spending: "Everything that left your budget accounts, transfers out of the budget included, except what's in income envelopes. What it's compared with counts only up to the same day of the month until the 28th, and in full from then on."
 		default: nil
 		}
 	}
@@ -171,7 +171,7 @@ public enum CardWords {
 		case .budgeted: "Budgeted"
 		case .availableFunds: "Available funds"
 		case .fromCategory(let category): "From \(category)"
-		case .toBudget: "To budget"
+		case .toBudget: "To Budget"
 		case .overbudgeted: "Overbudgeted"
 		case .allAccounts: "All accounts"
 		case .noPayee: "(No payee)"
@@ -185,7 +185,7 @@ public enum CardWords {
 
 	public static func sankeyMode(_ mode: SankeyCardMode) -> String {
 		switch mode {
-		case .categorized: "Categorized"
+		case .categorized: "Transactions"
 		case .budgeted: "Budgeted"
 		}
 	}
@@ -217,8 +217,8 @@ public enum CardWords {
 	public static let forecastLinesNote = "Each line counts only entered and scheduled transactions, so real balances will differ. A line with transaction filters is a running total of what matches, not an account balance."
 	public static let lineHeading = "Line"
 	public static let lineEndingHeading = "Ending balance"
-	public static let lineLowestHeading = "Lowest visible point"
-	public static let noLineData = "No data"
+	public static let lineLowestHeading = "Lowest point"
+	public static let noLineData = "Nothing in this range"
 
 	// MARK: Balance forecast line editor (Actual's words, ForecastSeriesEditor.tsx)
 
@@ -226,7 +226,7 @@ public enum CardWords {
 	public static let linesSection = "Lines"
 	public static let addLine = "Add Line"
 	public static let removeLine = "Remove"
-	public static let linesHint = "Compare up to four lines. To combine accounts, select them in one line's filters."
+	public static let linesHint = "A card can compare up to four lines, and one line can combine several accounts when you select them all in its filters."
 	public static let savedAccountSelection = "Saved account selection"
 	public static let noAccounts = "No accounts"
 	public static let clearAccountLimit = "Clear Account Limit"
@@ -241,7 +241,7 @@ public enum CardWords {
 	}
 
 	/// Under a range that starts today, as Actual's report page notes it.
-	public static let fromTodayNote = "This range moves forward from today. Monthly points show the balance on the last included day of each month."
+	public static let fromTodayNote = "This range moves forward with today, and each monthly point is the balance on that month's last day in the range."
 
 	// MARK: What drives this forecast (Actual's words)
 
@@ -362,6 +362,12 @@ public enum CardWords {
 	public static func day(_ text: String) -> String {
 		if CivilDate.date(text) != nil { return DatePreferences.long(civil: text) }
 		return Month(date: text).map(ReportPeriod.monthYear) ?? text
+	}
+
+	/// `day` where a date sits beside a figure: "Nov 30, 2026", or "Nov 2026" for a month.
+	public static func shortDay(_ text: String) -> String {
+		if CivilDate.date(text) != nil { return DatePreferences.text(civil: text) }
+		return Month(date: text)?.date()?.formatted(.dateTime.month(.abbreviated).year()) ?? text
 	}
 
 	/// Age of money's periods: their months, or the days the days or weeks start.

@@ -100,7 +100,7 @@ struct NewBudgetSetupTests {
 		setup.addAccount()
 		setup.accounts[4].balance = "100"
 		#expect(await setup.budget() == nil)
-		#expect(setup.accounts[4].problem == "Name this account.")
+		#expect(setup.accounts[4].problem == "Enter a name for the account.")
 	}
 
 	@Test func aBalanceTheCoreCantReadShowsTheCoresMessageOnItsRow() async {
@@ -128,7 +128,7 @@ struct NewBudgetSetupTests {
 		let budget = NewBudget(name: "Household", currencyCode: "USD", numberStyle: .commaDot, accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false)
 		await model.createBudget(budget)
 		#expect(model.phase == .empty)
-		#expect(model.alert?.title == "Couldn't create the budget")
+		#expect(model.alert?.title == "We couldn't create the budget")
 		await model.retryFailedAction()
 		#expect(model.phase == .open)
 		#expect(Set(library.createDirectories).count == 1)

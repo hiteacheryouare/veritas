@@ -146,7 +146,7 @@ pub struct AssetValuePreview {
 	pub value: i64,
 	/// "Change in value", `A_i`.
 	pub change: i64,
-	/// "Money moved in or out", `M_i`.
+	/// "Transfers in minus transfers out", `M_i`.
 	pub moved: i64,
 	/// "Other entries", `N_i`: show only when not 0.
 	pub other: i64,

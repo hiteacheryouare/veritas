@@ -256,7 +256,9 @@ pub fn create_bill(
 /// four schedule conditions and the plain amount and category actions
 /// change, and the next date resets only when the date or account did (D65),
 /// or when a transfer's closed or deleted other account did (BL-6 rule 11), so
-/// the dates the daily run skipped aren't posted.
+/// the dates the daily run skipped aren't posted. When either shut account is
+/// replaced and the reset lands on a past date nobody paid, auto-post turns
+/// off, so that date waits.
 pub fn edit_bill(
 	data: &BudgetData,
 	id: &ScheduleId,
@@ -277,11 +279,16 @@ pub fn edit_bill(
 	check(data, bill, today)?;
 	let name = schedule_name(bill.name.as_deref(), Some(id), data)?;
 	let mut edited = bill.edit_rule(rule, today)?;
-	let old_payee = veritas_rules::schedule_parts(data, id).and_then(|(payee, ..)| payee);
-	if edited.reset_next_date.is_none()
-		&& old_payee != bill.payee
-		&& veritas_rules::other_account_problem(old_payee.as_ref(), data).is_some()
-	{
+	let (old_payee, old_account, _) = veritas_rules::schedule_parts(data, id).unwrap_or_default();
+	let replaces_other = old_payee != bill.payee
+		&& veritas_rules::other_account_problem(old_payee.as_ref(), data).is_some();
+	let replaces_own = old_account != bill.account
+		&& old_account.is_some_and(|old| {
+			let old = data.accounts.get(&old);
+			old.is_none_or(|old| old.closed || old.tombstone)
+		});
+	let replaces_shut = replaces_other || replaces_own;
+	if edited.reset_next_date.is_none() && replaces_other {
 		edited.reset_next_date = Some(bill.next_date(today)?);
 	}
 	let mut rows = vec![Row::Rule(Rule {
@@ -305,7 +312,7 @@ pub fn edit_bill(
 			date: Some(next),
 		}));
 	}
-	rows.push(Row::Schedule(Schedule {
+	let mut saved = Schedule {
 		name,
 		posts_transaction: bill.posts_transaction,
 		next_date: rows
@@ -316,7 +323,16 @@ pub fn edit_bill(
 			})
 			.unwrap_or(schedule.next_date),
 		..schedule.clone()
-	}));
+	};
+	if replaces_shut && saved.posts_transaction && saved.next_date.is_some_and(|next| next < today)
+	{
+		let with_schedule = [rows.as_slice(), &[Row::Schedule(saved.clone())]].concat();
+		let after = crate::writes::applied(data, &with_schedule);
+		let linked = LinkedRows::new(&after);
+		let ledger = veritas_rules::Ledger::new(&after, &linked, id);
+		saved.posts_transaction = !saved.next_date.is_some_and(|next| ledger.unpaid(next));
+	}
+	rows.push(Row::Schedule(saved));
 	if data.bill_occurrences.keys().any(|(bill, _)| bill == id) {
 		let edited = crate::writes::applied(data, &rows);
 		rows.extend(

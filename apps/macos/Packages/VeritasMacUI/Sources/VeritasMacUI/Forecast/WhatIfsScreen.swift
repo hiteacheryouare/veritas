@@ -158,7 +158,7 @@ private struct WhatIfCard: View {
 		.padding(Spacing.s4)
 		.cardSurface()
 		.overlay(alignment: .topTrailing) {
-			MoreMenu("Actions for \(scenario.name)", identifier: "whatIfs.actions.\(scenario.id)") {
+			MoreMenu("More for \(scenario.name)", identifier: "whatIfs.actions.\(scenario.id)") {
 				Button(ForecastWords.editEvents, action: open)
 				Button(ForecastWords.addEvent, action: addEvent)
 				Divider()
@@ -242,7 +242,7 @@ private struct EventRow: View {
 				.buttonStyle(.ghost)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("whatIfs.event.edit.\(event.id)")
-			MoreMenu("Actions for \(model.words.sentence(event.change))", identifier: "whatIfs.event.more.\(event.id)") {
+			MoreMenu("More for \(model.words.sentence(event.change))", identifier: "whatIfs.event.more.\(event.id)") {
 				Button("Remove", role: .destructive) { guard !NSEvent.isRepeatClick() else { return }; Task { _ = await model.remove(event.id, from: scenario.id) } }
 					.accessibilityIdentifier("whatIfs.event.remove.\(event.id)")
 			}

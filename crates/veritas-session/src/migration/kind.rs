@@ -313,7 +313,7 @@ pub(super) fn change_to(
 	let effects = vec![
 		effect("Expenses", was.expenses.total, will.expenses.total),
 		effect(paid_name, paid_line(&was), paid_line(&will)),
-		effect("Net Profit", was.net_profit.total, will.net_profit.total),
+		effect("Net profit", was.net_profit.total, will.net_profit.total),
 		effect(
 			"Net cash flow",
 			was.net_cash_flow.total,

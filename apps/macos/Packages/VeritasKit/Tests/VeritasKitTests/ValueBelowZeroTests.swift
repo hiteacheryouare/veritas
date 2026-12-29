@@ -80,7 +80,7 @@ struct ValueBelowZeroTests {
 		session.failure = .Invalid(message: "That amount is too large.")
 		#expect(await workspace.perform(.addTransaction(transaction: draft(id: "sale"))), "the row is saved")
 		#expect(workspace.valuesBelowZero.isEmpty)
-		#expect(workspace.alert == ErrorAlert(title: "Couldn't check the account's value", message: "That amount is too large."))
+		#expect(workspace.alert == ErrorAlert(title: "We couldn't check the account's value", message: "That amount is too large."))
 	}
 
 	@Test func aDuplicateAsksAboutTheCopy() async {

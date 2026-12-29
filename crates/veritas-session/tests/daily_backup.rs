@@ -236,7 +236,7 @@ fn a_failed_self_check_writes_no_zip_but_still_writes_the_document_copy() {
 	let dir = root.path().join("budget");
 	drop(session);
 	// Actual's own account type: replay can't write it, so the export's
-	// self-check refuses by name.
+	// self-check refuses it.
 	let conn = Connection::open(dir.join("db.sqlite")).unwrap();
 	let account: String = conn
 		.query_row("SELECT id FROM accounts LIMIT 1", [], |row| row.get(0))
@@ -263,7 +263,10 @@ fn a_failed_self_check_writes_no_zip_but_still_writes_the_document_copy() {
 		)
 	);
 	let problem = result.problem.unwrap();
-	assert!(problem.contains("account types"), "{problem}");
+	assert_eq!(
+		problem,
+		"We checked the export against the budget and they didn't match, so nothing was written. Budget › Check Budget for Problems… may find the cause."
+	);
 	assert_eq!(
 		entries(&backups.join("Household")),
 		[".veritas-budget-id", "2026-12-14-Household.veritas"]
@@ -363,7 +366,12 @@ fn a_missing_backup_folder_is_reported_and_nothing_is_created() {
 	let plan = session.start_backup(day("2026-12-14"), "Test Mac").unwrap();
 	let result = run_backup(plan);
 
-	assert!(result.problem.unwrap().contains("isn't available"));
+	assert!(
+		result
+			.problem
+			.unwrap()
+			.contains("we can't find the backup folder")
+	);
 	assert_eq!(result.document, None);
 	assert_eq!(result.actual, None);
 	assert!(!gone.exists());

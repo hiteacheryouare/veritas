@@ -411,7 +411,7 @@ private struct AmountValueField: View {
 	var body: some View {
 		let field = slots.field(key, amount: amount, model: model, write: write)
 		AmountTextField(field: field, takesFocus: false) { _ in }
-			.frame(width: 110, height: 24)
+			.frame(width: 110)
 			.task(id: field.text) {
 				guard !field.isUntouched, let read = try? await model.reader.evaluate(field.text, style: model.numberStyle), !Task.isCancelled else { return }
 				write(read)
@@ -444,7 +444,7 @@ private struct IdPicker: View {
 			case .categoryGroup:
 				ForEach(names.categoryGroups, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
 			default:
-				ForEach(names.payees, id: \.id) { Text(names.payeeLabel($0)).tag(String?.some($0.id)) }
+				ForEach(names.payees, id: \.id) { Text(names.payeeLabel($0, receives: nil)).tag(String?.some($0.id)) }
 			}
 		}
 		.formPicker(upTo: 240)
@@ -462,7 +462,7 @@ private struct IdList: View {
 		case .account: names.accounts.map { ($0.id, $0.name) }
 		case .category: names.categoryGroups.flatMap(\.envelopes).map { ($0.id, $0.name) }
 		case .categoryGroup: names.categoryGroups.map { ($0.id, $0.name) }
-		default: names.payees.map { ($0.id, names.payeeLabel($0)) }
+		default: names.payees.map { ($0.id, names.payeeLabel($0, receives: nil)) }
 		}
 	}
 

@@ -133,18 +133,28 @@ public struct NoticeItem: Identifiable {
 /// action, info, success. A third waits until one goes.
 public struct NoticeStack: View {
 	let items: [NoticeItem]
+	/// What the page under a window's stack is saying.
+	var below: [Notice.Kind] = []
+	@Environment(\.noticesAbove) private var above
 	public static let limit = 2
 
 	public init(_ items: [NoticeItem]) {
 		self.items = items
 	}
 
-	public static func shown(_ items: [NoticeItem]) -> [NoticeItem] {
-		Array(items.enumerated().sorted { ($0.element.kind, $0.offset) < ($1.element.kind, $1.offset) }.map(\.element).prefix(limit))
+	init(_ items: [NoticeItem], below: [Notice.Kind]) {
+		self.items = items
+		self.below = below
+	}
+
+	/// The items among the two that matter most, counting the ones the stack above and the one below hold.
+	public static func shown(_ items: [NoticeItem], above: [Notice.Kind] = [], below: [Notice.Kind] = []) -> [NoticeItem] {
+		let all = above.map { ($0, NoticeItem?.none) } + items.map { ($0.kind, $0) } + below.map { ($0, nil) }
+		return all.enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.prefix(limit).compactMap(\.element.1)
 	}
 
 	public var body: some View {
-		let shown = Self.shown(items)
+		let shown = Self.shown(items, above: above, below: below)
 		VStack(spacing: Spacing.s2) {
 			ForEach(shown) { item in
 				Notice(item.kind, item.message, action: item.action, dismiss: item.dismiss)
@@ -156,5 +166,39 @@ public struct NoticeStack: View {
 		.padding(.top, shown.isEmpty ? 0 : Spacing.s3)
 		.padding(.bottom, shown.isEmpty ? 0 : Spacing.s2)
 		.motion(.settle, value: shown.map(\.id))
+		.preference(key: NoticesBelow.self, value: items.map(\.kind))
+	}
+}
+
+private struct NoticesBelow: PreferenceKey {
+	static let defaultValue: [Notice.Kind] = []
+
+	static func reduce(value: inout [Notice.Kind], nextValue: () -> [Notice.Kind]) {
+		value += nextValue()
+	}
+}
+
+extension EnvironmentValues {
+	@Entry var noticesAbove: [Notice.Kind] = []
+}
+
+private struct SharesNotices: ViewModifier {
+	let items: [NoticeItem]
+	@State private var below: [Notice.Kind] = []
+
+	func body(content: Content) -> some View {
+		content
+			.environment(\.noticesAbove, items.map(\.kind))
+			.onPreferenceChange(NoticesBelow.self) { [$below] in $below.wrappedValue = $0 }
+			.safeAreaInset(edge: .top, spacing: 0) {
+				VStack(spacing: 0) { NoticeStack(items, below: below) }
+			}
+	}
+}
+
+public extension View {
+	/// The window's notices above this page, which share one count of two with the page's own `NoticeStack`.
+	func sharesNotices(_ items: [NoticeItem]) -> some View {
+		modifier(SharesNotices(items: items))
 	}
 }

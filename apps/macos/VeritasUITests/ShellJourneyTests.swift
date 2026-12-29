@@ -53,7 +53,9 @@ final class ShellJourneyTests: XCTestCase {
 		app.screen("budget").click()
 
 		let field = app.openPalette()
-		app.typeText("sank\r")
+		app.typeText("sank")
+		attachScreenshot(of: app, named: "palette-over-to-budget")
+		app.typeText("\r")
 		XCTAssertTrue(app.screen("sankey").waitForExistence(timeout: 5))
 		XCTAssertTrue(field.waitForDisappearance())
 
@@ -106,7 +108,7 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey("d", modifierFlags: [.command, .shift])
 		XCTAssertNotEqual(denseValue(in: app), before, "the shortcut flips the toggle the More menu shows")
 
-		app.typeKey("3", modifierFlags: .command)
+		app.typeKey("4", modifierFlags: .command)
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		XCTAssertFalse(more.exists)
 	}

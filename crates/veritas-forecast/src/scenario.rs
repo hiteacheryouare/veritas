@@ -25,7 +25,7 @@ pub fn cadence_dates(
 	};
 	if interval == 0 {
 		return Err(CoreError::Invalid(
-			"a recurring change repeats at least every 1 month or week".to_owned(),
+			"Set it to repeat every 1 or more weeks or months.".to_owned(),
 		));
 	}
 	let invalid = |error: veritas_rules::RecurError| CoreError::Invalid(error.to_string());
@@ -124,7 +124,7 @@ fn check(change: &ScenarioChange) -> Result<(), String> {
 			..
 		} => {
 			if matches!(cadence, Cadence::EveryMonths(0) | Cadence::EveryWeeks(0)) {
-				return invalid("a recurring change repeats at least every 1 month or week");
+				return invalid("Set it to repeat every 1 or more weeks or months.");
 			}
 			(start.year_month(), *end_month)
 		}

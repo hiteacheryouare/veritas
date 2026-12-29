@@ -33,12 +33,12 @@ public enum SplitWords {
 	/// One sentence on what closing does, for each way the balance points.
 	public static func explanation(_ job: BudgetSplitModel.Job, balance: Int64) -> String {
 		switch job {
-		case .close where balance > 0: "Its leftover budget goes where you choose below and the envelope is archived, which hides it but leaves every transaction and past month as it is."
-		case .close where balance < 0: "What it's short comes from where you choose below and the envelope is archived, which hides it but leaves every transaction and past month as it is."
-		case .close: "There's nothing to move this month, so closing archives the envelope, which hides it but leaves every transaction and past month as it is."
-		case .closeGoal where balance > 0: "Its leftover budget goes where you choose below and the goal closes, which archives its envelope but leaves every transaction and past month as it is."
-		case .closeGoal where balance < 0: "What it's short comes from where you choose below and the goal closes, which archives its envelope but leaves every transaction and past month as it is."
-		case .closeGoal: "There's nothing to move this month, so closing the goal archives its envelope and leaves every transaction and past month as it is."
+		case .close where balance > 0: "Its leftover budget goes where you choose below, and the envelope is archived, which hides it and keeps its history."
+		case .close where balance < 0: "What it's short comes from where you choose below, and the envelope is archived, which hides it and keeps its history."
+		case .close: "There's nothing to move this month, so closing archives the envelope, which hides it and keeps its history."
+		case .closeGoal where balance > 0: "Its leftover budget goes where you choose below, and the goal closes, which archives its envelope and keeps its history."
+		case .closeGoal where balance < 0: "What it's short comes from where you choose below, and the goal closes, which archives its envelope and keeps its history."
+		case .closeGoal: "There's nothing to move this month, so closing the goal archives its envelope and keeps its history."
 		case .cover: "Budget moves from where you choose below to bring this envelope back to zero."
 		}
 	}
@@ -88,7 +88,7 @@ public enum SplitWords {
 	public static func stillPoints(rules: Int, schedules: Int) -> String {
 		let parts = [
 			rules == 0 ? nil : rules == 1 ? "1 rule" : "\(rules) rules",
-			schedules == 0 ? nil : schedules == 1 ? "1 scheduled item" : "\(schedules) scheduled items",
+			schedules == 0 ? nil : schedules == 1 ? "1 bill, paycheck or scheduled transaction" : "\(schedules) bills, paychecks or scheduled transactions",
 		].compactMap(\.self).joined(separator: " and ")
 		return "\(parts) will still put new transactions in this envelope"
 	}
@@ -101,8 +101,8 @@ public enum SplitWords {
 	}
 
 	public static func restoring(_ job: BudgetSplitModel.Job) -> String {
-		if case .closeGoal = job { return "Reopening the goal later won't put this budget back where it was, but Undo will right after you close it." }
-		return "Showing the envelope again later won't put this budget back where it was, but Undo will right after you close it."
+		if case .closeGoal = job { return "If you reopen the goal later, the budget you moved stays where it went. Undo right after closing puts it back." }
+		return "If you show the envelope again later, the budget you moved stays where it went. Undo right after closing puts it back."
 	}
 
 	public static func done(_ job: BudgetSplitModel.Job, name: String) -> String {
@@ -130,10 +130,10 @@ public enum SplitWords {
 	/// Deleting an envelope that has history.
 	public static func hasHistoryTitle(_ name: String) -> String { "Close \(name) instead?" }
 	public static func hasHistory(_ history: String) -> String {
-		"It has \(history). Closing hides the envelope and keeps all of that history as it is."
+		"It has \(history). Closing hides the envelope and keeps that history."
 	}
 	public static func archiveHistoryTitle(_ name: String) -> String { "Archive \(name) instead?" }
 	public static func archiveHistory(_ history: String) -> String {
-		"It has \(history). Archiving hides the envelope and keeps all of that history as it is."
+		"It has \(history). Archiving hides the envelope and keeps that history."
 	}
 }

@@ -45,7 +45,7 @@ struct TurnIntoGoalSheet: View {
 			GroupedRows {
 				LabeledRow("Target") {
 					AmountTextField(field: model.target, takesFocus: true) { _ in }
-						.frame(width: 140, height: Size.control)
+						.frame(width: 140)
 						.accessibilityIdentifier("turnIntoGoal.target")
 				}
 				Divider().padding(.leading, Spacing.s4)

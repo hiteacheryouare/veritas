@@ -98,7 +98,7 @@ final class StubValuations: @unchecked Sendable {
 
 	private func set(_ account: String, date: String, value: Int64, note: String?, today: String) throws {
 		guard Self.eligible.contains(account) else {
-			throw FfiError.Invalid(message: "Budget accounts take their balance from transactions. Use Reconcile.")
+			throw FfiError.Invalid(message: "A budget account's balance comes from its transactions, so use Reconcile to match a statement.")
 		}
 		try check(date: date, value: value, today: today)
 		let before = history(account).filter { $0.date < date }.last?.value ?? 0

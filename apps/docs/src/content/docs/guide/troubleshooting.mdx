@@ -4,7 +4,7 @@ description: What each notice at the top of the window means, what to do when a 
 section: guide
 group: help
 order: 2
-updated: 2026-12-20
+updated: 2026-12-28
 faq:
   - q: Why doesn't my account balance match my bank?
     a: Usually because of a transaction that's missing, typed with a different amount, or still pending at the bank. Reconcile the account against your latest statement to find it. The reconcile article lists the common causes.
@@ -15,7 +15,7 @@ faq:
   - q: Does Veritas collect any data about me?
     a: No. Veritas has no sign-in, no analytics and no crash reporting, and it can't connect to the internet. The privacy page has the details.
   - q: Where do I report a problem?
-    a: Open an issue on the project's GitHub page. Describe what you did and what you saw, but leave out your real amounts and names.
+    a: Choose Help › Report a Problem… to open the project's issues page on GitHub. Describe what you did and what you saw, and leave out your real amounts and names, because anyone can read it.
 related:
   - guide/backups
   - guide/reconcile
@@ -44,7 +44,7 @@ Press **Show Report** on the notice. The Budget check lists each problem and the
 
 1. If the budget came from Actual, open it in Actual, which may repair it, then export again and import the new file.
 2. If it's a Veritas budget, restore a snapshot from before the problem appeared, with File › Restore from Snapshot….
-3. If neither works, open an issue on GitHub with the report's wording. Leave out your real names and amounts.
+3. If neither works, choose Help › **Report a Problem…** and include the report's wording, leaving out your real names and amounts.
 
 ## The budget can't be found or saved
 
@@ -53,14 +53,15 @@ Press **Show Report** on the notice. The Budget check lists each problem and the
 - **"Household hasn't finished downloading."** The file is in iCloud Drive or another synced folder and only a placeholder is on this Mac. Wait for it to download, or open the folder in Finder to start it.
 - **"iCloud kept another version of Household.veritas, so we stopped saving to it."** Two Macs saved at once. Veritas asks which version you want to keep, and you press **Keep This One** on it. The other is saved beside it, so both stay on disk.
 - **"Household.veritas was renamed to Household (conflicted copy).veritas by Dropbox, probably because of a conflict."** The same situation, as a sync service reports it. Follow the prompt to pick the version to keep.
-- **"Couldn't save that change."** Something stopped that one change, like a full disk. Press **Try Again**. The change before it is already saved.
+- **"Household.veritas was gone from Documents when we went to save, so we saved it there again with all your changes."** The file was moved or deleted while the budget was open. If you moved it to another drive, the moved file is missing the last changes, so keep working from the one in its old folder, or close the budget and move it again.
+- **"We couldn't save that change."** Something stopped that one change, like a full disk. Press **Try Again**. The change before it is already saved.
 
 The [backups article](../backups/#using-more-than-one-mac) explains how Veritas handles a budget used on more than one Mac.
 
 ## Backups
 
 - **"Backups are off until you choose a folder."** Press **Choose Folder**, or pick one in Settings › Backups.
-- **"The backup folder isn't available. Connect its drive, or choose another folder."** The folder is on a drive that isn't connected, or it was moved. Connect the drive, or choose a new folder in Settings › Backups.
+- **"We can't reach the backup folder. If it's on a drive that isn't connected, connect it, or choose another folder."** The folder is on a drive that isn't connected, or it was moved. Connect the drive, or choose a new folder in Settings › Backups.
 - **"We couldn't back up this budget."** The rest of the message says why. Backups never stop you working, and the next one runs on schedule once the problem is fixed. Choose File › Back Up Now to try straight away.
 
 ## Imports
@@ -70,6 +71,12 @@ The [backups article](../backups/#using-more-than-one-mac) explains how Veritas 
 - **"We didn't import this file because it's damaged."** Export the budget from Actual again and import the new copy.
 - **"We can't read these files as a YNAB export."** Use the plan export from today's YNAB. YNAB 4 files aren't supported.
 - **"Nothing in this file is new."** Every row in the bank file is already in the account, usually from an earlier import of the same file.
+
+## A message says a bug stopped us
+
+Now and then a bug stops Veritas partway through something, and the message says what that left behind: "A bug stopped it before it was saved, so nothing in the budget changed," for example, or "We can't tell whether your last change was saved, so check it before you carry on."
+
+Press **Copy Details** to put the technical description on the clipboard, then choose Help › **Report a Problem…**, which opens the project's issues page on GitHub in your browser. Paste the details in with a few words about what you were doing. Reports there are public, and the details can include names or amounts from your budget, so read them over before you post.
 
 ## Common questions
 

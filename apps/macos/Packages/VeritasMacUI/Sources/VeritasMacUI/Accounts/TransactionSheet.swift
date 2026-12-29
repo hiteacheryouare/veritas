@@ -35,7 +35,7 @@ struct TransactionSheet: View {
 			}
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(model.isNew ? "Add" : "Save") {
+			Button(model.isNew ? "Add Transaction" : "Save") {
 				if model.transferAsks, model.choseTransfer, model.transferPurpose.confirmation != nil {
 					isConfirmingPurpose = true
 				} else {

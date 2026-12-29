@@ -67,6 +67,13 @@ struct BillEditor: View {
 				}
 				filing
 				who
+				if let bill = editing.id.flatMap(model.bill), let words = BillWords.replacesShutAccount(bill, with: editing.draft) {
+					Text(words)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("billEditor.replacesShutAccount")
+				}
 				loanCaption
 				money
 				if split.isSplit { splitLines }
@@ -263,6 +270,11 @@ struct BillEditor: View {
 		)
 	}
 
+	/// The payee is another of your accounts, so having no envelope isn't something to fix.
+	private var movesMoney: Bool {
+		model.names.payees.first { $0.id == editing.draft.payeeId }?.transferAccountId != nil
+	}
+
 	// MARK: Who
 
 	private var who: some View {
@@ -280,7 +292,7 @@ struct BillEditor: View {
 				Picker("Payee", selection: $editing.draft.payeeId) {
 					Text("None").tag(String?.none)
 					ForEach(model.names.payees, id: \.id) { payee in
-						Text(model.names.payeeLabel(payee)).tag(String?.some(payee.id))
+						Text(model.names.payeeLabel(payee, receives: editing.isIncome)).tag(String?.some(payee.id))
 					}
 				}
 				.formPicker()
@@ -306,7 +318,7 @@ struct BillEditor: View {
 				divider
 				LabeledRow("Envelope") {
 					Picker("Envelope", selection: envelope) {
-						Text("None").tag(EnvelopeChoice.envelope(nil))
+						Text(movesMoney ? "None" : EnvelopeWords.uncategorized).tag(EnvelopeChoice.envelope(nil))
 						ForEach(model.names.categoryGroups, id: \.id) { group in
 							Section(group.name) {
 								ForEach(group.envelopes, id: \.id) { envelope in
@@ -503,7 +515,7 @@ struct BillEditor: View {
 		AmountTextField(field: field, takesFocus: false) { exit in
 			if exit == .cancel { model.cancelEditing() }
 		}
-		.frame(width: width, height: Size.controlSmall)
+		.frame(width: width)
 		.accessibilityIdentifier(identifier)
 	}
 

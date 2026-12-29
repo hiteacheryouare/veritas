@@ -3,7 +3,8 @@ import VeritasDesign
 import VeritasKit
 
 /// ⌘K. Type to narrow, ↑ and ↓ to pick, Return to go, Esc to close. A glass
-/// shell floating over the window with no scrim: it is navigation, so it floats.
+/// shell floating over the window with no scrim; the field and the list sit on
+/// solid `surface-raised` inside it.
 struct CommandPaletteView: View {
 	let index: PaletteIndex
 	let format: MoneyFormat
@@ -22,9 +23,9 @@ struct CommandPaletteView: View {
 			field
 			Divider()
 			PaletteResults(results: results, format: format, highlighted: $highlighted, activate: choose)
-				.background(.surfaceRaised)
 		}
 		.frame(width: Size.palette)
+		.background(.surfaceRaised)
 		.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))
 		.clipShape(.rect(cornerRadius: Radius.dialog))
 		.onAppear {

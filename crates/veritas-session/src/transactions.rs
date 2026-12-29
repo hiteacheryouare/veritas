@@ -436,9 +436,9 @@ fn write_new(
 	let Transfers { transaction, legs } = transfers(added, data);
 	let id = match id {
 		Some(id) if data.transactions.contains_key(&id) => {
-			return Err(CoreError::Invalid(format!(
-				"A transaction with id {id} already exists."
-			)));
+			return Err(CoreError::Invalid(
+				"That transaction is already in this budget.".to_owned(),
+			));
 		}
 		Some(id) => id,
 		None => new_transaction_id(),
@@ -788,7 +788,7 @@ pub fn edit(
 	// (TransactionsTable.tsx:1212-1227), so a reconciled row is never unchecked.
 	if existing.reconciled && existing.cleared && !draft.cleared && !moved {
 		return Err(CoreError::Invalid(
-			"That transaction is reconciled. Unlock it before unchecking it.".to_owned(),
+			"That transaction is reconciled, so unlock it before you mark it uncleared.".to_owned(),
 		));
 	}
 	let split = !draft.splits.is_empty();

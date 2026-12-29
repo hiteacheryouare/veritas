@@ -130,7 +130,7 @@ fn a_newer_version_says_so() {
 	let text = json!({"format": "veritas.proposal", "version": 7}).to_string();
 	assert_eq!(
 		read(&text).unwrap_err().message(),
-		"This suggestion was made for a newer Veritas."
+		"These suggestions were written for a newer version of Veritas. Give the AI app the text from Copy Instructions, and ask it again."
 	);
 }
 

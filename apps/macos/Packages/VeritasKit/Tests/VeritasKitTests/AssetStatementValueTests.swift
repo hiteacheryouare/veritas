@@ -51,7 +51,7 @@ struct AssetStatementValueTests {
 	}
 
 	@Test func aStatementBelowZeroLeavesTheValueEmptyAndSaysWhy() async {
-		let line = "This statement's value is -200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+		let line = "This statement's value is -200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 		let editor = await editor(AssetStatementValue(date: "2028-03-31", value: nil, replacesLine: nil, unchanged: false, shortLine: nil, belowZeroLine: line))
 		await editor.useStatement(Data())
 		#expect(editor.amount.text.isEmpty)

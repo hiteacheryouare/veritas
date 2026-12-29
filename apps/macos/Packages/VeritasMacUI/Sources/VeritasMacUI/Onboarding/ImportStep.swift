@@ -12,7 +12,7 @@ struct ImportStep: View {
 	var body: some View {
 		StepScroll {
 			if let found = flow.found {
-				StepHeading(title: OnboardingWords.Import.foundTitle, line: OnboardingWords.Import.foundLine)
+				StepHeading(title: OnboardingWords.Import.foundTitle)
 				HStack(spacing: Spacing.s3) {
 					count(found.accounts, OnboardingWords.Import.accounts, id: "accounts")
 					count(found.envelopes, OnboardingWords.Import.envelopes, id: "envelopes")

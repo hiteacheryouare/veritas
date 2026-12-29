@@ -475,7 +475,7 @@ public final class StatementsModel {
 			StatementLine(id: "opening.section", title: "Opening", style: .section),
 			StatementLine(id: "opening", title: "Budget accounts balance", amount: flow.opening, style: .line),
 			StatementLine(id: "operating", title: "Operating", style: .section),
-			StatementLine(id: "netProfit", title: "Net Profit", amount: flow.netProfit.total, style: .line),
+			StatementLine(id: "netProfit", title: "Net profit", amount: flow.netProfit.total, style: .line),
 			StatementLine(id: "financing", title: "Financing", style: .section),
 			StatementLine(id: "debtPaydown", title: "Debt paydown", amount: flow.debtPaydown.total, style: .line),
 			StatementLine(id: "saving", title: "Saving and investing", style: .section),

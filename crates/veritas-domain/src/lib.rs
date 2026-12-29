@@ -12,6 +12,7 @@ mod change;
 mod currency;
 mod date;
 mod error;
+mod files;
 mod goal_line;
 mod id_map;
 mod identity;
@@ -61,6 +62,7 @@ pub use change::{
 pub use currency::{CURRENCIES, Currency, currency};
 pub use date::{CivilDate, YearMonth};
 pub use error::{CoreError, ReadOnlyReason};
+pub use files::{budget_file_error, file_error, file_reason, shown_name};
 pub use goal_line::{GoalNote, goal_line_amount, goal_note, is_goal_line, template_amount};
 pub use id_map::IdMap;
 pub use identity::{

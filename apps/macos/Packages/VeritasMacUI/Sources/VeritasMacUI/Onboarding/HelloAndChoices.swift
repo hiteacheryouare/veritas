@@ -33,7 +33,7 @@ struct SourceStep: View {
 
 	var body: some View {
 		StepScroll {
-			StepHeading(title: OnboardingWords.Source.title, line: OnboardingWords.Source.line)
+			StepHeading(title: OnboardingWords.Source.title)
 			SourceTiles(sources: flow.sources, chosen: flow.source, identifier: { "onboarding.source.\($0.rawValue)" }, choose: flow.choose(source:)) { source in
 				flow.choose(source: source)
 				advance()

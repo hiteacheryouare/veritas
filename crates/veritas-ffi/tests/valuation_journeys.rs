@@ -362,7 +362,7 @@ fn values_are_refused_with_the_spec_text_vt8() {
 	);
 	assert_eq!(
 		refused(&session, value(&checking, "2098-03-01", 1)),
-		"Budget accounts take their balance from transactions. Use Reconcile."
+		"A budget account's balance comes from its transactions, so use Reconcile to match a statement."
 	);
 	assert_eq!(session.asset_values(brokerage).unwrap().len(), 2);
 }
@@ -383,7 +383,7 @@ fn a_valued_account_keeps_off_budget_and_an_asset_label_vt26_vt36() {
 				off_budget: false,
 			}
 		),
-		"This account has a value history. Remove it first or keep the account off budget."
+		"This account has a value history, so it can't move on budget until you delete its values."
 	);
 	assert_eq!(
 		refused(
@@ -393,7 +393,7 @@ fn a_valued_account_keeps_off_budget_and_an_asset_label_vt26_vt36() {
 				label: "mortgage".to_owned(),
 			}
 		),
-		"This account has a value history. Remove it first."
+		"This account has a value history, so it can't be a loan until you delete its values."
 	);
 	assert_eq!(session.state().unwrap().undo_name, before);
 	let offered: Vec<String> = session
@@ -425,7 +425,7 @@ fn closing_a_valued_account_asks_for_its_value_vt33() {
 				category_id: None,
 			}
 		),
-		"Enter its value on the closing date (0 if gone)."
+		"Enter what it was worth on the closing date, or 0 if it's gone."
 	);
 	let close = |date: &str, value: i64| Command::CloseValuedAccount {
 		account_id: brokerage.clone(),
@@ -520,7 +520,7 @@ fn an_overdue_value_is_badged_and_updated_from_one_sheet_vt14_vt30() {
 	assert_eq!(
 		notes.forecast_note.as_deref(),
 		Some(
-			"Asset values are held at their last update. No change in value is assumed. 1 is past its update date."
+			"The forecast assumes no gain or loss on accounts with a value history. 1 is past its update date."
 		)
 	);
 	let overdue = session.overdue_asset_values(TODAY.to_owned()).unwrap();
@@ -704,7 +704,7 @@ fn a_statement_in_another_currency_is_refused_and_one_below_zero_has_no_value() 
 	assert_eq!(
 		read.below_zero_line.as_deref(),
 		Some(
-			"This statement's value is -$200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+			"This statement's value is -$200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 		)
 	);
 }
@@ -724,7 +724,7 @@ fn cash_leg(kind: &str, posted: &str, amount: &str, id: &str) -> String {
 
 /// VAL-10.4 and VAL-10.5 (VT-20): an investment statement imported into a
 /// valued account brings its deposits and withdrawals through the D86
-/// review, leaves dividends inside the account out, shows the "Money moved"
+/// review, leaves dividends inside the account out, shows the net-cash
 /// line, and writes the legs and the value in one undo step.
 #[test]
 fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
@@ -789,7 +789,9 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 	assert_eq!(preview.already_imported, None);
 	assert_eq!(
 		value.moved_line.as_deref(),
-		Some("Money moved in the file 150.00, recorded 50.00.")
+		Some(
+			"Money in minus money out is 150.00 on the statement, and 50.00 for the transfers already recorded in this account on those dates."
+		)
 	);
 
 	let link = preview
@@ -887,7 +889,7 @@ fn a_statement_import_into_a_budget_account_is_refused() {
 	match block_on(session.import_preview(request, CancelToken::new())) {
 		Err(FfiError::Invalid { message }) => assert_eq!(
 			message,
-			"Budget accounts take their balance from transactions. Use Reconcile."
+			"A budget account's balance comes from its transactions, so use Reconcile to match a statement."
 		),
 		other => panic!("expected a refusal, got {other:?}"),
 	}
@@ -1047,7 +1049,7 @@ fn a_valued_account_reconciles_without_locking_its_value_updates() {
 				statement_balance: cleared + 100,
 			},
 		),
-		"This account's balance is its value. Fix a difference with Update Value."
+		"This account's balance is its value, so use Update Value to fix a difference."
 	);
 	assert_eq!(
 		changes(&session, &brokerage)
@@ -1564,7 +1566,7 @@ fn flow_figures(session: &Session) -> FlowFigures {
 	}
 }
 
-/// VT-10, VAL-5.1 and VAL-14: every flow figure, Income vs expense,
+/// VT-10, VAL-5.1 and VAL-14: every flow figure, Income and expenses,
 /// Wrapped's Total in and Total out and the tax summary
 /// are the same with and without the valuations, while the equity statement
 /// moves by exactly the derived rows.
@@ -1737,7 +1739,7 @@ fn the_forecast_holds_valued_accounts_flat_and_says_so_vt13() {
 		previous = month.net_worth;
 	}
 
-	let held_line = "Asset values are held at their last update. No change in value is assumed.";
+	let held_line = "The forecast assumes no gain or loss on accounts with a value history.";
 	let note = |today: &str| {
 		session
 			.asset_value_notes(today.to_owned())
@@ -1962,13 +1964,15 @@ fn a_statement_below_zero_imports_its_legs_without_a_value_vt38() {
 	assert_eq!(
 		value.below_zero_line.as_deref(),
 		Some(
-			"This statement's value is -200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+			"This statement's value is -200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 		)
 	);
 	assert_eq!((value.replaces_line, value.unchanged), (None, false));
 	assert_eq!(
 		value.moved_line.as_deref(),
-		Some("Money moved in the file 500.00, recorded 0.00.")
+		Some(
+			"Money in minus money out is 500.00 on the statement, and 0.00 for the transfers already recorded in this account on those dates."
+		)
 	);
 	assert!(
 		preview
@@ -2071,7 +2075,7 @@ fn a_csv_value_column_below_zero_imports_the_rows_without_a_value_vt38() {
 	assert_eq!(
 		value.below_zero_line.as_deref(),
 		Some(
-			"This statement's value is -75.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+			"This statement's value is -75.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 		)
 	);
 	let values_before = session.asset_values(brokerage.clone()).unwrap();

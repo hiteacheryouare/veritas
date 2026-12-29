@@ -14,7 +14,7 @@ final class TaxJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["tax.bucket.charitable"].label.hasPrefix("Charitable giving, 130.00"), app.buttons["tax.bucket.charitable"].label)
 		let business = app.buttons["tax.bucket.business_expense"]
 		XCTAssertTrue(business.label.hasPrefix("Business expenses, \u{2212}15.00"), "a negative total stays negative: \(business.label)")
-		XCTAssertTrue(business.label.contains("Refunds or reversals exceed what was counted."), "TAX-4's note: \(business.label)")
+		XCTAssertTrue(business.label.contains("Refunds and reversals add up to more than what was counted."), "TAX-4's note: \(business.label)")
 		let conflicts = app.descendants(matching: .any)["tax.conflicts"]
 		XCTAssertTrue(conflicts.exists)
 		XCTAssertTrue(app.staticTexts["Needs a decision"].exists)
@@ -108,7 +108,7 @@ final class TaxJourneyTests: XCTestCase {
 		choose.click()
 		XCTAssertTrue(household.waitForExistence(timeout: 5))
 		XCTAssertEqual(household.value as? String, "None", "one undo takes back the envelope")
-		XCTAssertEqual(donation.value as? String, "Not mapped", "and the tag with it")
+		XCTAssertEqual(donation.value as? String, "No effect", "and the tag with it")
 		app.buttons["Cancel"].click()
 	}
 
@@ -142,7 +142,7 @@ final class TaxJourneyTests: XCTestCase {
 	private func openTax() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.typeKey("6", modifierFlags: .command)
+		app.sidebar("reports").click()
 		app.switchPage(to: "Tax")
 		XCTAssertTrue(app.screen("tax").waitForExistence(timeout: 5))
 		choose("2026", in: app)

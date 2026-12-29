@@ -150,7 +150,7 @@ public extension AuditCheck {
 		case .oldScaleAmounts: "Amounts saved at an older scale"
 		case .valueNeedsReview: "Value set from the file"
 		case .valuationNotApplied: "Value on an account that can't be valued"
-		case .valuationNeedsAccountType: "Set the account type first"
+		case .valuationNeedsAccountType: "Value on an account with no type"
 		case .valueUpdateRecovered: "Value update recovered from a row"
 		case .unrecognizedValueUpdate: "Row marked as a value update"
 		case .cardNotApplied: "Card on an account that can't have it"

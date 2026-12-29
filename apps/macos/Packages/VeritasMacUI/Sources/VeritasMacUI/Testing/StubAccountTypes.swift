@@ -6,7 +6,7 @@ extension StubAccounts {
 	/// ST-11.10.1, as the core's picker offers it.
 	static let labelTable: [(code: String, title: String, type: AccountType, sentence: String)] = [
 		("checking", "Checking", .cash, "A bank account for everyday deposits and payments."),
-		("savings", "Savings", .cash, "A bank account inside your budget for money you keep apart from checking. Moving money into it from another budget account is moving money, not the Savings line of reports."),
+		("savings", "Savings", .cash, "A bank account inside your budget for money you keep apart from checking. Money you move into it from another budget account doesn't count as Savings in reports."),
 		("cash", "Cash", .cash, "Cash you hold, such as a wallet or a cash box."),
 		("credit_card", "Credit card", .credit, "A card whose balance you owe and pay down from another budget account."),
 		("line_of_credit", "Line of credit", .credit, "A credit line you borrow from and pay back, kept inside your budget."),

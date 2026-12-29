@@ -45,7 +45,7 @@ struct WrappedShareCardTests {
 			#expect(card.moment?.figure != model.format.currency(report.totalIn))
 			card.showsAmounts = true
 			#expect(card.moment?.figure == model.format.currency(report.totalIn))
-			#expect(card.fileName == "Wrapped 2026 in and out with amounts.png")
+			#expect(card.fileName == "2026 Wrapped in and out with amounts.png")
 		}
 	}
 
@@ -67,7 +67,7 @@ struct WrappedShareCardTests {
 			let model = try await model(budget)
 			let card = try #require(model.shareCard())
 			#expect(card.credit == "2026 Wrapped, through December 5")
-			#expect(card.fileName == "Wrapped 2026 opening.png")
+			#expect(card.fileName == "2026 Wrapped opening.png")
 		}
 	}
 
@@ -102,9 +102,9 @@ struct WrappedShareCardTests {
 				#expect(!text.contains { $0.contains(name) }, "\(name)")
 			}
 			#expect(card.hasAmounts && card.hasNames)
-			#expect(card.fileName == "Wrapped 2026 the whole year.png")
+			#expect(card.fileName == "2026 Wrapped the whole year.png")
 			card.showsAmounts = true
-			#expect(card.fileName == "Wrapped 2026 the whole year with amounts.png")
+			#expect(card.fileName == "2026 Wrapped the whole year with amounts.png")
 			#expect(card.wallMoments.flatMap(\.text).contains { !WrappedStoryTests.moneyFigures(in: $0, format: model.format).isEmpty })
 		}
 	}

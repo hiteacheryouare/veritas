@@ -124,7 +124,7 @@ public final class ProposalsModel {
 
 	public func paste() async {
 		guard let text = pasteboard.text(), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-			problem = "The clipboard has no text."
+			problem = "There's no text on the clipboard. Copy the AI app's whole reply, then paste it here."
 			return
 		}
 		await importText(text, source: .paste)
@@ -135,7 +135,7 @@ public final class ProposalsModel {
 		do {
 			text = try String(contentsOf: url, encoding: .utf8)
 		} catch {
-			problem = "We couldn't read \(url.lastPathComponent) as text."
+			problem = "We couldn't read \(url.lastPathComponent) as text. Save the reply as a plain text file, and open that instead."
 			return
 		}
 		await importText(text, source: .file)

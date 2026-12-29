@@ -709,7 +709,7 @@ pub fn live_widget<'a>(budget: &'a BudgetData, id: &str) -> Result<&'a Widget, C
 fn check_report(budget: &BudgetData, settings: &WidgetSettings) -> Result<(), CoreError> {
 	let Some(id) = &settings.report_id else {
 		return Err(CoreError::Invalid(
-			"Choose the custom report this widget shows.".to_owned(),
+			"Choose the custom report this card shows.".to_owned(),
 		));
 	};
 	let live = budget
@@ -739,7 +739,7 @@ pub fn add_widget(
 ) -> Result<Row, CoreError> {
 	let page = live_page(budget, page)?;
 	let known = WidgetType::parse(kind)
-		.ok_or_else(|| CoreError::Invalid(format!("Actual has no {kind} widget.")))?;
+		.ok_or_else(|| CoreError::Invalid(format!("Actual has no {kind} card.")))?;
 	let mut settings = settings.clone();
 	if known == WidgetType::CustomReport {
 		check_report(budget, &settings)?;
@@ -790,7 +790,8 @@ pub fn set_widget_settings(
 		.and_then(WidgetType::parse)
 		.ok_or_else(|| {
 			CoreError::Invalid(
-				"Veritas can't change the settings of this kind of widget.".to_owned(),
+				"We can't change this kind of card's settings here, so change them in Actual."
+					.to_owned(),
 			)
 		})?;
 	if kind == WidgetType::CustomReport {

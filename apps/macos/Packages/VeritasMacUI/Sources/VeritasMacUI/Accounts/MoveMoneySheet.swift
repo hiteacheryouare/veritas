@@ -344,8 +344,8 @@ struct PurposeEnvelopeRows: View {
 					Text("New envelope").tag("new")
 				}
 			}
-			.labelsHidden()
-			.frame(width: 220)
+			.formPicker(upTo: 220)
+			.help(purpose.choices.first { $0.id == purpose.categoryID }?.name ?? "")
 			.accessibilityIdentifier("purpose.envelope")
 		}
 	}

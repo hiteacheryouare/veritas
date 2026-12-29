@@ -239,7 +239,7 @@ pub struct ImportStatementValue {
 	pub replaces_line: Option<String>,
 	/// The account already has this value from a statement on that date.
 	pub unchanged: bool,
-	/// "Money moved in the file {amount}, recorded {amount}."
+	/// "Money in minus money out is {amount} on the statement, and {amount} for the transfers already recorded in this account on those dates."
 	pub moved_line: Option<String>,
 	/// CSV-4.12: how many position values were summed, for "the sum of {n} rows".
 	pub summed_rows: Option<u32>,

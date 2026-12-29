@@ -70,7 +70,7 @@ struct RealCoreTaxTests {
 			let medical = try #require(model.buckets.first { $0.bucket == .medical })
 			#expect(medical.total == -1_500)
 			#expect(medical.count == 2)
-			#expect(TaxBuckets.note(for: medical) == "Refunds or reversals exceed what was counted.")
+			#expect(TaxBuckets.note(for: medical) == "Refunds and reversals add up to more than what was counted.")
 			#expect(summary.summaryCsv.contains(",medical,outflow,-1500,"))
 			for bucket in model.buckets where bucket.bucket != .medical {
 				#expect(TaxBuckets.note(for: bucket) == nil, "\(bucket.bucket)")

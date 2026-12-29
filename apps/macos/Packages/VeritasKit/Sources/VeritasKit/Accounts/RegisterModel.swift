@@ -37,11 +37,19 @@ public struct PayeeText: Hashable, Sendable {
 		}
 	}
 
-	/// A payee picked for money going out, as bills and rules pick one: a
-	/// transfer payee reads "→ To Car loan".
-	public init(_ payee: PayeeDetail) {
-		direction = payee.transferAccountId == nil ? nil : "→"
-		text = payee.transferAccountId == nil ? payee.name : "To \(payee.name)"
+	/// A payee as a picker lists it. A rule doesn't know which way its money moves, so its transfer
+	/// payees read "To or from Savings", with no arrow.
+	public init(_ payee: PayeeDetail, receives: Bool?) {
+		guard payee.transferAccountId != nil, receives == nil else {
+			self.init(payee: payee.name, amount: receives == true ? 1 : -1, isTransfer: payee.transferAccountId != nil)
+			return
+		}
+		self.init(direction: nil, text: "To or from \(payee.name)")
+	}
+
+	private init(direction: String?, text: String) {
+		self.direction = direction
+		self.text = text
 	}
 
 	public var spoken: String { text }

@@ -80,9 +80,9 @@ final class BudgetMenuAndHistoryJourneyTests: XCTestCase {
 		XCTAssertFalse(menuItem(app, "Go", "Back").isEnabled, "nothing to go back to yet")
 		app.typeKey(.escape, modifierFlags: [])
 
-		app.typeKey("2", modifierFlags: .command)
+		app.sidebar("accounts").click()
 		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5))
-		app.typeKey("3", modifierFlags: .command)
+		app.sidebar("bills").click()
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 
 		app.typeKey("[", modifierFlags: .command)
@@ -100,7 +100,7 @@ final class BudgetMenuAndHistoryJourneyTests: XCTestCase {
 	@MainActor
 	func testClosingAnAccountOffersUndo() {
 		let app = openBudget()
-		app.typeKey("2", modifierFlags: .command)
+		app.sidebar("accounts").click()
 		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5))
 		let savings = app.descendants(matching: .any)["account.savings"]
 		XCTAssertTrue(savings.waitForExistence(timeout: 5))

@@ -41,7 +41,7 @@ public struct ToBudgetHero: Equatable, Sendable {
 		var stats = [
 			Stat(
 				id: "availableFunds", title: Self.availableFunds, value: format.currency(sheet.availableFunds),
-				help: "Income \(format.currency(sheet.income)), From last month \(format.currency(sheet.fromLastMonth))"
+				help: "Income \(format.currency(sheet.income)), from last month \(format.currency(sheet.fromLastMonth))"
 			)
 		]
 		if sheet.overspentLastMonth != 0 {

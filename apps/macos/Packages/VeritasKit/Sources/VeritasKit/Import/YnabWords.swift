@@ -8,6 +8,7 @@ public enum YnabWords {
 	public static let pickerMessage = "Choose the register and the plan from YNAB's export, or the zip that holds both."
 	public static let sheetTitle = "Import from YNAB"
 	public static let defaultName = "YNAB budget"
+	static let bug = "A bug stopped this import, so cancel and try it again."
 	public static let unreadable = "We can't read these files as a YNAB export."
 
 	public static let basicsHeading = "Name the new budget"

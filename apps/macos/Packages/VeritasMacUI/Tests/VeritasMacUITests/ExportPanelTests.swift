@@ -6,6 +6,7 @@ import VeritasKit
 @testable import VeritasMacUI
 
 @MainActor
+@Suite(.serialized, .processGlobals)
 struct ExportPanelTests {
 	private func file(_ name: String, losses: [String] = []) -> ExportedFile {
 		ExportedFile(fileName: name, bytes: Data(), losses: losses)

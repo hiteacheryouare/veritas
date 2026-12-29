@@ -33,7 +33,7 @@ struct ConditionsEditor: View {
 				HStack(alignment: .bottom, spacing: Spacing.s2) {
 					// The value gets its own line: beside two pickers it had no room in the 340pt report editor.
 					VStack(alignment: .leading, spacing: Spacing.s1) {
-						// Actual's longest operator names ("is greater than or equals") don't fit beside the field in the editor's pane.
+						// The longest operator names ("does not contain") don't fit beside the field in the editor's pane.
 						fieldPicker(index, condition)
 						opPicker(index, condition)
 						FilterValueEditor(
@@ -155,7 +155,7 @@ struct CoreAmountField: View {
 
 	var body: some View {
 		AmountTextField(field: field, takesFocus: false) { _ in }
-			.frame(width: 130, height: 24)
+			.frame(width: 130)
 			.task(id: field.text) {
 				guard !field.isUntouched, let amount = await field.commit(), !Task.isCancelled else { return }
 				written = amount

@@ -107,7 +107,7 @@ public enum WalletWords {
 	public static let putAwayConfirm = "Put Away"
 	public static func putAwayTitle(_ name: String, deletes: Bool) -> String { deletes ? "Delete \(name)?" : "Put \(name) away?" }
 	public static func putAwayMessage(deletes: Bool) -> String {
-		deletes ? "It has no transactions, so it's deleted, along with any number or PIN saved on it." : "It leaves the sidebar for Used up on the Wallet page and keeps its history."
+		deletes ? "It has no transactions, so this deletes it, along with any number or PIN saved on it." : "It leaves the sidebar for Used up on the Wallet page and keeps its history."
 	}
 	public static func didPutAway(_ name: String, deletes: Bool) -> String { deletes ? "Deleted \(name)" : "Put away \(name)" }
 
@@ -147,7 +147,7 @@ public enum WalletWords {
 	static let goneEnvelope = "a deleted envelope"
 	static let deletedEnvelope = "Deleted envelope"
 	static func noEnvelope(_ kind: CardKind) -> String {
-		"Nothing is set aside, so \(kind == .transit ? "rides" : "purchases") use their own envelopes"
+		"Nothing is set aside, so \(kind == .transit ? "rides" : "purchases") take budget from their own envelopes"
 	}
 	static func followsNothing(_ kind: CardKind) -> String {
 		"\(kind == .transit ? "Rides" : "Purchases") take budget from their own envelopes"

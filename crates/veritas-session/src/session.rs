@@ -9,6 +9,7 @@ use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
 	BudgetData, BudgetType, CardField, CardId, CardVault, Change, CivilDate, CoreError, EntityRef,
 	Money, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey, Store,
+	shown_name,
 };
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
@@ -27,7 +28,8 @@ use crate::cancel::CancelToken;
 use crate::classification::{ClassificationCache, ClassificationWhenAsked};
 use crate::from_actual::{ActualEdit, FromActual};
 use crate::fsio::{
-	io_error, reserve_partial, sweep_stale_folders, sweep_stale_partials, sync_dir, sync_folder,
+	budget_error, io_error, reserve_partial, sweep_stale_folders, sweep_stale_partials, sync_dir,
+	sync_folder,
 };
 use crate::lock::{Access, WriterLock, acquire};
 use crate::native::ActualExportChoices;
@@ -259,10 +261,9 @@ impl<B: Backend> Session<B> {
 	fn open_unchecked(dir: &Path, options: SessionOptions) -> Result<Self, CoreError> {
 		let db = dir.join(DB_FILE);
 		if !db.is_file() {
-			return Err(CoreError::Io(format!(
-				"{} doesn't hold a budget. Choose the folder Veritas imported it into",
-				dir.display()
-			)));
+			return Err(CoreError::Io(
+				"the copy of this budget we keep on this Mac is missing its data".to_owned(),
+			));
 		}
 		let lock = match options.forced_read_only {
 			Some(_) => None,
@@ -351,7 +352,9 @@ impl<B: Backend> Session<B> {
 		for account in &mut trimmed.accounts {
 			account.name = account.name.trim().to_owned();
 			if account.name.is_empty() {
-				return Err(CoreError::Invalid("Give each account a name.".to_owned()));
+				return Err(CoreError::Invalid(
+					"Enter a name for each account.".to_owned(),
+				));
 			}
 			// Actual can't load an amount past its MAX_SAFE_NUMBER, 2^51 - 1
 			// minor units (loot-core/src/shared/util.ts:426), and hangs on it.
@@ -363,7 +366,7 @@ impl<B: Backend> Session<B> {
 		}
 		let today = options.today();
 		build_aside(budget_dir, "creating", cancel, |inner| {
-			std::fs::create_dir(inner).map_err(io_error("create", inner))?;
+			std::fs::create_dir(inner).map_err(budget_error("create"))?;
 			B::create(inner, &trimmed, today)
 		})?;
 		Session::open(budget_dir, options)
@@ -1153,7 +1156,7 @@ impl<B: Backend> Session<B> {
 			.file_name()
 			.map(|name| name.to_string_lossy().into_owned())
 			.ok_or_else(|| CoreError::Invalid("Choose a file to export to.".to_owned()))?;
-		let (aside, reserved) = reserve_partial(parent, &name)?;
+		let (aside, reserved) = reserve_partial(parent, &name, budget_error("export"))?;
 		drop(reserved);
 		let exported = self
 			.bus()
@@ -1251,14 +1254,15 @@ impl<B: Backend> Session<B> {
 			.ok_or_else(|| CoreError::Invalid("Choose a folder for backups first.".to_owned()))?;
 		let (name, budget_id) = self.backup_identity()?;
 		sweep_stale_partials(&self.dir, Some("backup.veritas"));
-		let (copy, reserved) = reserve_partial(&self.dir, "backup.veritas")?;
+		let (copy, reserved) =
+			reserve_partial(&self.dir, "backup.veritas", budget_error("make a copy of"))?;
 		drop(reserved);
 		let _ = std::fs::remove_file(&copy);
 		let header = match self.bus()?.store().write_document_copy(&copy, device) {
 			Ok(Some(header)) => header,
 			Ok(None) => {
 				return Err(CoreError::Invalid(
-					"This budget has no document to back up.".to_owned(),
+					"Save this budget to a file before you back it up.".to_owned(),
 				));
 			}
 			Err(error) => return Err(error),
@@ -1297,7 +1301,9 @@ impl<B: Backend> Session<B> {
 	/// Best effort: without it, the next run tells the folder by its marker.
 	fn record_backup_folder(&self, record: &FolderRecord) {
 		sweep_stale_partials(&self.dir, Some(BACKUP_FOLDER_ID_FILE));
-		let Ok((partial, file)) = reserve_partial(&self.dir, BACKUP_FOLDER_ID_FILE) else {
+		let Ok((partial, file)) =
+			reserve_partial(&self.dir, BACKUP_FOLDER_ID_FILE, budget_error("save"))
+		else {
 			return;
 		};
 		drop(file);
@@ -1743,7 +1749,9 @@ fn metadata_text(dir: &Path, key: &str) -> Result<Option<String>, CoreError> {
 		Err(error) => return Err(io_error("read", &path)(error)),
 	};
 	let metadata: serde_json::Value = serde_json::from_str(&text).map_err(|_| {
-		CoreError::NotAnActualBudget("its metadata.json isn't valid JSON".to_owned())
+		CoreError::Invalid(
+			"This budget's Actual settings are damaged. Budget › Check Budget for Problems… may find the cause.".to_owned(),
+		)
 	})?;
 	Ok(metadata
 		.get(key)
@@ -1763,8 +1771,8 @@ pub(crate) fn build_aside(
 ) -> Result<(), CoreError> {
 	if budget_dir.exists() {
 		return Err(CoreError::Io(format!(
-			"{} already exists. Choose a new folder for the budget",
-			budget_dir.display()
+			"there's already a folder named {} there, so choose another name or folder for the budget",
+			shown_name(budget_dir)
 		)));
 	}
 	let parent = budget_dir.parent().unwrap_or(Path::new("."));
@@ -1779,7 +1787,7 @@ pub(crate) fn build_aside(
 	let built = build(&inner)
 		.and_then(|()| sync_folder(&inner))
 		.and_then(|()| cancel.check())
-		.and_then(|()| std::fs::rename(&inner, budget_dir).map_err(io_error("create", budget_dir)));
+		.and_then(|()| std::fs::rename(&inner, budget_dir).map_err(budget_error("save")));
 	let _ = std::fs::remove_dir_all(&staging);
 	built?;
 	sync_dir(parent);
@@ -1799,7 +1807,7 @@ fn reserve_folder(parent: &Path, prefix: &str) -> Result<PathBuf, CoreError> {
 		match std::fs::create_dir(&staging) {
 			Ok(()) => return Ok(staging),
 			Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-			Err(error) => return Err(io_error("create a folder in", parent)(error)),
+			Err(error) => return Err(budget_error("save")(error)),
 		}
 	}
 }

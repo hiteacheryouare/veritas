@@ -5,11 +5,11 @@ import VeritasCore
 /// Every error the app can draw, for the Debug menu, so each can be looked at in both appearances
 /// without breaking a budget.
 public enum ErrorSample: String, CaseIterable, Sendable {
-	case pages, saveFailed, inTrash, deleted, missing, savingWorksAgain
+	case pages, saveFailed, inTrash, deleted, missing, replaced, savingWorksAgain
 	case change, open, creating, importing, export
 	case olderActual, notActual, file, bug, refused, damagedImport
 
-	public static let troubles: [ErrorSample] = [.saveFailed, .inTrash, .deleted, .missing, .savingWorksAgain]
+	public static let troubles: [ErrorSample] = [.saveFailed, .inTrash, .deleted, .missing, .replaced, .savingWorksAgain]
 	public static let alerts: [ErrorSample] = [.change, .open, .creating, .importing, .export, .olderActual, .notActual, .file, .bug, .refused, .damagedImport]
 
 	public var title: String {
@@ -19,6 +19,7 @@ public enum ErrorSample: String, CaseIterable, Sendable {
 		case .inTrash: "File in the Trash"
 		case .deleted: "File Deleted"
 		case .missing: "File Missing"
+		case .replaced: "File Replaced"
 		case .savingWorksAgain: "Saving Works Again"
 		case .change: "Change Not Saved"
 		case .open: "Budget Not Opened"
@@ -50,6 +51,7 @@ extension WorkspaceModel {
 		case .inTrash: self.trouble = trouble(.inTrash(name: "Household"), canPutBack: true)
 		case .deleted: self.trouble = trouble(.deleted(name: "Household"))
 		case .missing: self.trouble = trouble(.missing(name: "Household"))
+		case .replaced: self.trouble = trouble(.replaced(name: "Household"))
 		case .savingWorksAgain:
 			self.trouble = trouble(.missing(name: "Household"))
 			self.trouble?.isCleared = true

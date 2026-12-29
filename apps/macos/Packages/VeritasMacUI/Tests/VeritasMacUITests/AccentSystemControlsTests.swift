@@ -142,6 +142,28 @@ struct AccentSystemControlsTests {
 		}
 	}
 
+	/// An amount sits beside text fields in most forms, so it has their height and their fill.
+	@Test(arguments: [ControlSize.regular, .large]) func theAmountFieldIsAsTallAsATextFieldAndFilledTheSame(size: ControlSize) throws {
+		let amount = AmountFieldModel(amount: 1_250, style: .commaDot, reader: CoreAmountReader())
+		let field = NSHostingController(rootView: AmountTextField(field: amount, takesFocus: false) { _ in }.frame(width: 140).controlSize(size))
+		let text = NSHostingController(rootView: TextField("Name", text: .constant("Rent")).veritasField().frame(width: 140).controlSize(size))
+		let room = CGSize(width: 400, height: 400)
+		#expect(field.sizeThatFits(in: room).height == text.sizeThatFits(in: room).height)
+
+		let view = FocusingTextField()
+		view.takesFocus = false
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60), styleMask: [.borderless], backing: .buffered, defer: false)
+		window.contentView?.addSubview(view)
+		for name in [NSAppearance.Name.aqua, .darkAqua] {
+			window.appearance = try #require(NSAppearance(named: name))
+			view.viewDidChangeEffectiveAppearance()
+			var want: CGColor?
+			view.effectiveAppearance.performAsCurrentDrawingAppearance { want = ColorToken.surfaceField.nsColor.cgColor }
+			#expect(view.layer?.backgroundColor == want, "\(name.rawValue)")
+		}
+		#expect(!view.isBezeled && !view.drawsBackground)
+	}
+
 	@Test func theAmountFieldHasTheFieldsEdgeAtRestInEveryAppearance() throws {
 		let field = FocusingTextField()
 		field.takesFocus = false
