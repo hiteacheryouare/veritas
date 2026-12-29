@@ -222,7 +222,7 @@ The colored strip at the top of a page. Tone by meaning:
 | Info | info | `info.circle.fill` | "Rent is due tomorrow. Veritas posts it in the morning." |
 | Action | accent | `arrow.forward.circle.fill` | "Your first paycheck is waiting to be assigned." |
 
-Look: `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` below the toolbar, symbol in `ink`, message in `text-primary`, one `small` secondary action, and always a × to dismiss. At most two notices show, the window's and the page's together, highest tone first (danger, warning, action, info, success); a third waits. Under Increase Contrast the edge becomes `ink` and the symbol `ink-strong`.
+Look: `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` below the toolbar, symbol in `ink`, message in `text-primary`, one `small` secondary action, and always a × to dismiss. At most two notices show, the window's and the page's together, highest tone first (danger, warning, what the person just did, action, info, success); a third waits. Under Increase Contrast the edge becomes `ink` and the symbol `ink-strong`.
 
 Dismissing hides that message, not the problem: a new or changed problem shows again. How long each one stays hidden is in `layouts.md` §9. A problem that can lose data is not a notice at all; it takes over the window.
 

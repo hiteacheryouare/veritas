@@ -264,6 +264,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			currencyCode: currency.flatMap { $0.code.isEmpty ? nil : $0.code },
 			numberStyle: overview.numberFormat?.style ?? .commaDot,
 			scheduleProblem: state.scheduleProblem,
+			interestProblem: state.interestProblem,
 			snapshotProblem: state.snapshotProblem,
 			snapshotProblemIsImport: state.snapshotProblemIsImport
 		)
@@ -601,9 +602,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	private func gated<T: Sendable>(_ call: @escaping @Sendable () throws -> T) async throws -> T {
 		try gate.enter()
 		defer { gate.leave() }
-		let (session, today) = (session, WorkspaceModel.today())
+		let (session, today, offsets) = (session, WorkspaceModel.today(), TimeZone.current.offsets(through: .now))
 		return try await Core.run {
 			try session.setToday(today: today)
+			try session.setTimeZone(offsets: offsets)
 			return try call()
 		}
 	}

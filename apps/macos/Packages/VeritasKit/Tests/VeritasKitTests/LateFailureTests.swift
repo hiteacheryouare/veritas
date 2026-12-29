@@ -47,6 +47,68 @@ struct LateFailureTests {
 		#expect(workspace.alert == nil)
 		await workspace.closeBudget()
 	}
+
+	private static let notAdded = ErrorAlert(
+		title: "We couldn't add auto-posted transactions or interest",
+		message: "Your balances may be missing some of them. Close the budget and open it again, and we'll try then."
+	)
+
+	@Test func aCheckThatCantRunSaysWhatItLeftOut() async throws {
+		try #require(workspace.alert == nil)
+		session.failsMaintain = true
+		await eventually { workspace.alert != nil }
+		#expect(workspace.alert == Self.notAdded)
+		await workspace.closeBudget()
+		workspace.alert = nil
+
+		await workspace.openDocument(session.file)
+		try #require(workspace.phase == .open)
+		#expect(workspace.alert == Self.notAdded, "the check on opening says the same")
+		await workspace.closeBudget()
+	}
+
+	@Test func aCheckThatStillFailsAsAConflictIsSettledIsHeardOnceItIs() async throws {
+		let keeping = Task { await workspace.keep(.thisMac) }
+		await eventually { session.resolution.isWaiting }
+		session.failsMaintain = true
+		await eventually { session.maintainFailures > 1 }
+		#expect(workspace.alert == nil, "the choice is still being made")
+		session.conflict = nil
+		session.resolution.release()
+		await keeping.value
+		#expect(workspace.alert == Self.notAdded)
+		await workspace.closeBudget()
+	}
+
+	@Test func anExportThatFailsDuringAConflictSaysSoAfterIt() async throws {
+		let export = Task { _ = await workspace.prepareActualExport() }
+		await eventually { session.export.isWaiting }
+		let keeping = Task { await workspace.keep(.thisMac) }
+		await eventually { session.resolution.isWaiting }
+		session.export.release()
+		await export.value
+		#expect(workspace.alert == nil)
+		session.conflict = nil
+		session.resolution.release()
+		await keeping.value
+		#expect(workspace.alert?.title == "This budget is closed", "\(String(describing: workspace.alert))")
+		await workspace.closeBudget()
+	}
+
+	@Test func aCheckThatFailsBecauseTheOtherVersionWasKeptSaysNothing() async throws {
+		let other = LateSession()
+		other.conflict = nil
+		session.replacement = other
+		let keeping = Task { await workspace.keep(.other) }
+		await eventually { session.resolution.isWaiting }
+		session.failsMaintain = true
+		await eventually { session.maintainFailures > 0 }
+		session.resolution.release()
+		await keeping.value
+		try #require(workspace.phase == .open && workspace.conflict == nil)
+		#expect(workspace.alert == nil, "\(String(describing: workspace.alert))")
+		await workspace.closeBudget()
+	}
 }
 
 private final class Pause: Sendable {
@@ -67,6 +129,7 @@ private final class LateSession: BudgetSession, @unchecked Sendable {
 	let resolution = Pause()
 	@Guarded var failsMaintain = false
 	@Guarded var maintained = 0
+	@Guarded var replacement: LateSession?
 	@Guarded var maintainFailures = 0
 	@Guarded var conflict: DocumentConflict? = {
 		let version = ConflictVersion(side: .thisMac, device: "Test Mac", fileName: nil, savedAt: nil, transactions: 1)
@@ -111,6 +174,6 @@ private struct LateLibrary: BudgetLibrary {
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
 		await self.session.resolution.wait()
-		return ConflictResolution(session: session)
+		return ConflictResolution(session: self.session.replacement ?? session)
 	}
 }

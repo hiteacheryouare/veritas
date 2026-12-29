@@ -386,7 +386,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
 				currencyCode: currency.code.isEmpty ? nil : currency.code,
-				numberStyle: format.style, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
+				numberStyle: format.style, scheduleProblem: troubles.scheduleProblem, interestProblem: troubles.interestProblem, snapshotProblem: troubles.snapshotProblem
 			)
 		}
 		return BudgetOverview(
@@ -394,7 +394,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
-			currencyCode: Self.dollar.code, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
+			currencyCode: Self.dollar.code, scheduleProblem: troubles.scheduleProblem, interestProblem: troubles.interestProblem, snapshotProblem: troubles.snapshotProblem
 		)
 	}
 

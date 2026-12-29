@@ -87,6 +87,8 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let numberStyle: NumberStyle
 	/// Why the last daily bill run failed, until one works.
 	public let scheduleProblem: String?
+	/// What kept the last check from adding interest, until one adds it all.
+	public let interestProblem: InterestProblem?
 	/// Why the last snapshot failed.
 	public let snapshotProblem: String?
 	/// The problem is the import snapshot's, which stays for the session.
@@ -110,6 +112,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		currencyCode: String? = nil,
 		numberStyle: NumberStyle = .commaDot,
 		scheduleProblem: String? = nil,
+		interestProblem: InterestProblem? = nil,
 		snapshotProblem: String? = nil,
 		snapshotProblemIsImport: Bool = false
 	) {
@@ -130,6 +133,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.currencyCode = currencyCode
 		self.numberStyle = numberStyle
 		self.scheduleProblem = scheduleProblem
+		self.interestProblem = interestProblem
 		self.snapshotProblem = snapshotProblem
 		self.snapshotProblemIsImport = snapshotProblemIsImport
 	}

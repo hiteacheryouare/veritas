@@ -27,6 +27,8 @@ public enum Operation: Hashable, Sendable {
 	case creating
 	case importing
 	case export
+	/// The check that adds auto-posted transactions and interest.
+	case maintaining
 }
 
 /// What the app does with each error, as contracts/errors.md lays it out.
@@ -133,6 +135,11 @@ public enum ErrorPresentation: Hashable, Sendable {
 			ErrorAlert(title: "We couldn't import that budget", offersRetry: true)
 		case .export:
 			ErrorAlert(title: "We couldn't export this budget", offersRetry: true)
+		case .maintaining:
+			ErrorAlert(
+				title: "We couldn't add auto-posted transactions or interest",
+				message: "Your balances may be missing some of them. Close the budget and open it again, and we'll try then."
+			)
 		}
 	}
 

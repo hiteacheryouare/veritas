@@ -201,6 +201,7 @@ public final class WorkspaceModel {
 	@ObservationIgnored public var isEditingElsewhere: @MainActor () -> Bool = { false }
 	/// A conflict choice is being carried out.
 	public private(set) var isResolvingConflict = false
+	private var heldFailure: (error: any Error, session: any BudgetSession, operation: Operation)?
 	/// The budget a Delete is waiting on the user's word for.
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
@@ -698,6 +699,7 @@ public final class WorkspaceModel {
 			destination = chosen
 		}
 		isResolvingConflict = true
+		defer { presentHeldFailure() }
 		let resolution: ConflictResolution
 		do {
 			resolution = try await library.resolveConflict(in: session, keeping: side, setAsideAt: destination)
@@ -1269,7 +1271,7 @@ public final class WorkspaceModel {
 			let file = try await make(session)
 			return self.session === session ? file : nil
 		} catch {
-			if isShowing(session) { present(error, during: .export) }
+			presentHoldingForConflict(error, about: session, during: .export)
 			return nil
 		}
 	}
@@ -1540,7 +1542,7 @@ public final class WorkspaceModel {
 			let review = try await session.actualExportReview(hasStatementPages: hasPages)
 			return self.session === session ? ActualExport(session: session, review: review) : nil
 		} catch {
-			if isShowing(session) { present(error, during: .export) }
+			presentHoldingForConflict(error, about: session, during: .export)
 			return nil
 		}
 	}
@@ -2400,7 +2402,7 @@ public final class WorkspaceModel {
 			if let notice = overview.documentNotice { await session.noticeShown(notice) }
 			// Solved, so the next one is news even when it reads the same. Until it has been
 			// tried since opening, no problem says nothing.
-			if hasMaintained, overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
+			if hasMaintained, overview.unaddedEntries == nil { dismissals.restore(NoticeDismissals.schedules) }
 			if !overview.isChecking, overview.snapshotProblem == nil { dismissals.restore(NoticeDismissals.snapshots) }
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			await refreshInterest(from: session)
@@ -2416,7 +2418,8 @@ public final class WorkspaceModel {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
 		} catch {
-			guard isShowing(session) else { return }
+			// A conflict's choice ends with a refresh of its own.
+			guard self.session === session, !isResolvingConflict else { return }
 			present(error, isRefresh: true)
 		}
 	}
@@ -2856,8 +2859,8 @@ public final class WorkspaceModel {
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
 			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: kept) { [weak self, weak opened] error in
-				guard let self, let opened, self.isShowing(opened) else { return }
-				present(error)
+				guard let self, let opened else { return }
+				presentHoldingForConflict(error, about: opened)
 			}
 			settings.onBackupRead = { [weak self, weak settings] backup in
 				if backup.lastAt != nil, backup.lastProblem == nil, backup.lastNote == nil { self?.dismissals.restore(NoticeDismissals.backup) }
@@ -2872,7 +2875,7 @@ public final class WorkspaceModel {
 				noteInterest(try await opened.maintainAddingInterest())
 				hasMaintained = true
 			} catch {
-				present(error)
+				present(error, during: .maintaining)
 			}
 			// maintain() may have changed state(): a failed schedule run or snapshot shows its banner now.
 			await refresh()
@@ -2926,11 +2929,25 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// Whether a failure in the background is about the budget the window
-	/// shows. Keeping a conflict's other version closes this session before
-	/// the window has the new one.
-	private func isShowing(_ session: any BudgetSession) -> Bool {
-		self.session === session && !isResolvingConflict
+	/// Keeping a conflict's other version closes this session, which can fail
+	/// a call that was running. So a failure meanwhile waits to see whether
+	/// the window still shows this budget. What the person asked for comes
+	/// before a check, which runs again.
+	private func presentHoldingForConflict(_ error: any Error, about session: any BudgetSession, during operation: Operation = .change) {
+		guard self.session === session else { return }
+		if isResolvingConflict {
+			if heldFailure == nil || heldFailure?.operation == .maintaining { heldFailure = (error, session, operation) }
+		} else {
+			present(error, during: operation)
+		}
+	}
+
+	/// An alert about the choice itself comes first. The next check reports again what still fails.
+	private func presentHeldFailure() {
+		guard let held = heldFailure else { return }
+		heldFailure = nil
+		guard session === held.session, alert == nil else { return }
+		present(held.error, during: held.operation)
 	}
 
 	private func startMaintenance(of session: any BudgetSession) {
@@ -2945,11 +2962,12 @@ public final class WorkspaceModel {
 					do {
 						let added = try await session.maintainAddingInterest()
 						guard !Task.isCancelled, self.session === session else { return }
+						if self.heldFailure?.operation == .maintaining { self.heldFailure = nil }
 						self.noteInterest(added)
 						await self.refresh()
 					} catch {
-						// Closing, reopening or resolving a conflict can cut a call short, and that isn't worth an alert.
-						if !Task.isCancelled, self.isShowing(session) { self.present(error) }
+						// Closing or reopening can cut a call short, and that isn't worth an alert.
+						if !Task.isCancelled { self.presentHoldingForConflict(error, about: session, during: .maintaining) }
 					}
 				}
 			}
