@@ -49,6 +49,7 @@ struct GoalsScreen: View {
 			.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
 				guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = Self.move(for: press.key) else { return .ignored }
 				goals.moveSelection(move, columns: Self.columns)
+				SelectionSpeech.say(goals.selectedGoal.map { Self.spoken($0, format: goals.format) })
 				return .handled
 			}
 			.onKeyPress(.return) {
@@ -200,6 +201,15 @@ struct GoalsScreen: View {
 
 /// The selected goal's actions, published for the window so the Goal menu
 /// reaches them from the keyboard. A `nil` action is disabled.
+extension GoalsScreen {
+	/// An open goal's card and an archived goal's row, as VoiceOver reads them.
+	static func spoken(_ goal: GoalSummary, format: MoneyFormat) -> String {
+		let words = GoalWords(goal, format: format)
+		guard goal.isOpen else { return [goal.name, words.note, words.detail].compactMap(\.self).joined(separator: ", ") }
+		return "\(goal.name), \(format.wholeCurrency(goal.progressAmount)) of \(format.wholeCurrency(goal.target)), \(words.note)"
+	}
+}
+
 struct GoalActions {
 	let close: (() -> Void)?
 	let changeTarget: (() -> Void)?
@@ -267,7 +277,7 @@ private struct LargeGoalCard: View {
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("\(goal.name), \(format.wholeCurrency(goal.progressAmount)) of \(format.wholeCurrency(goal.target)), \(words.note)")
+		.accessibilityLabel(GoalsScreen.spoken(goal, format: format))
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier("goal.\(goal.id)")
 	}
@@ -303,7 +313,7 @@ private struct ArchivedGoalRow: View {
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel([goal.name, words.note, words.detail].compactMap(\.self).joined(separator: ", "))
+		.accessibilityLabel(GoalsScreen.spoken(goal, format: format))
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier("goal.\(goal.id)")
 	}

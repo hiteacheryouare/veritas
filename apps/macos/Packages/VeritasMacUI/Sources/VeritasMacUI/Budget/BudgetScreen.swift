@@ -101,8 +101,12 @@ struct BudgetScreen: View {
 				return .ignored
 			}
 			switch action {
-			case .moveSelection(let step): screen.moveSelection(by: step)
-			case .moveToGroup(let step): screen.moveSelectionToGroup(by: step)
+			case .moveSelection(let step):
+				screen.moveSelection(by: step)
+				SelectionSpeech.say(Self.spokenSelection(screen))
+			case .moveToGroup(let step):
+				screen.moveSelectionToGroup(by: step)
+				SelectionSpeech.say(Self.spokenSelection(screen))
 			case .moveMonth(let step):
 				guard isMultiMonth else { return .ignored }
 				Task { await screen.moveFocus(by: step) }
@@ -504,5 +508,13 @@ struct OldScaleNotice: View {
 	var body: some View {
 		Notice(.info, text) { Task { await dismiss() } }
 			.accessibilityIdentifier("oldScaleNotice")
+	}
+}
+
+extension BudgetScreen {
+	/// The selected envelope as its row reads.
+	static func spokenSelection(_ screen: BudgetScreenModel) -> String? {
+		guard let id = screen.selection, let envelope = screen.envelope(id) else { return nil }
+		return EnvelopeRowView.spoken(envelope, isIncome: screen.group(of: id)?.isIncome == true, format: screen.format)
 	}
 }

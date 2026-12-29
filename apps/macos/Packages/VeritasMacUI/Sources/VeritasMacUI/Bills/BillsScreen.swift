@@ -222,7 +222,10 @@ struct BillsScreen: View {
 			lanes: [overview.needsYou, overview.comingUp, overview.paychecks].map { $0.map(\.billId) },
 			columns: BillLane<BillCard, BillCardView, EmptyView>.columns(in: width)
 		)
-		if let next = steps.next(key, from: selection) { selection = next }
+		guard let next = steps.next(key, from: selection) else { return }
+		selection = next
+		let cards = overview.needsYou + overview.comingUp + overview.paychecks
+		SelectionSpeech.say(cards.first { $0.billId == next }.map { BillCardView.spoken($0, model: model) })
 	}
 }
 

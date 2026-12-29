@@ -411,7 +411,9 @@ struct BillCardView: View {
 		BillActiveMenu(card: card, model: model, source: id, paying: $paying)
 	}
 
-	private var accessibilityText: String {
+	private var accessibilityText: String { Self.spoken(card, model: model) }
+
+	static func spoken(_ card: BillCard, model: BillsModel) -> String {
 		let money = BillWords.cardSpoken(card.amount, state: BillWords.cardWord(card), format: model.format)
 		let postsItself = card.postsItself ? BillWords.addsItself : nil
 		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), BillWords.note(card, today: model.today, format: model.format), card.flow == .move ? BillWords.notInLeftToPay : nil, postsItself]
