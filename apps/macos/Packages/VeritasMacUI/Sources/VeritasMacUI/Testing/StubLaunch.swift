@@ -242,6 +242,8 @@ private struct StubFormatChoices {
 final class StubSession: BudgetSession, @unchecked Sendable {
 	let readOnly: ReadOnlyKind?
 	let name: String
+	/// The sample household, as against a budget a test created or imported, which keeps its own accounts.
+	let isSample: Bool
 	let accountGroups: [SidebarGroup]
 	let hasFindings: Bool
 	let backupFails: Bool
@@ -301,6 +303,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		self.backupFails = backupFails
 		self.hidesDecimals = hidesDecimals
 		name = "Household"
+		isSample = true
 		accountGroups = [
 			SidebarGroup(name: "Cash", accounts: [SidebarAccount(id: "checking", name: "Checking", balance: 0)]),
 			SidebarGroup(name: "Credit", accounts: [SidebarAccount(id: "visa", name: "Credit card", balance: 0)], isLiability: true)
@@ -310,6 +313,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	init(readOnly: ReadOnlyKind?, name: String, groups: [SidebarGroup]) {
 		self.readOnly = readOnly
 		self.name = name
+		isSample = false
 		accountGroups = groups
 		hasFindings = false
 		backupFails = false
@@ -383,7 +387,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			return BudgetOverview(
 				name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
-				accountGroups: name == "Household" ? accountStore.sidebar() : accountGroups,
+				accountGroups: isSample ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
 				currencyCode: currency.code.isEmpty ? nil : currency.code,
 				numberStyle: format.style, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
@@ -392,7 +396,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		return BudgetOverview(
 			name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
-			accountGroups: name == "Household" ? accountStore.sidebar() : accountGroups,
+			accountGroups: isSample ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
 			currencyCode: Self.dollar.code, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
 		)

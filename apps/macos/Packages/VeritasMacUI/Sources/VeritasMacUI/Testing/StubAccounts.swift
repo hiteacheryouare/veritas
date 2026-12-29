@@ -64,7 +64,7 @@ final class StubAccounts: @unchecked Sendable {
 	}
 
 	init() {
-		for (id, name) in [("fernwood", "Fernwood Market"), ("bistro", "Corner Bistro"), ("payroll", "Northwind Payroll"), ("maple", "Maple Court Apartments"), ("quickfuel", "Quickfuel"), ("harbor", "Harbor Electric"), ("pharmacy", "Lakeside Pharmacy"), ("clinic", "Northside Clinic"), ("bookshop", "Riverside Books"), ("fiber", "Fiberline")] {
+		for (id, name) in [("fernwood", "Fernwood Market"), ("bistro", "Corner Bistro"), ("payroll", "Northwind Payroll"), ("maple", "Maple Court Apartments"), ("quickfuel", "Roadside Fuel"), ("harbor", "Harbor Electric"), ("pharmacy", "Lakeside Pharmacy"), ("clinic", "Northside Clinic"), ("bookshop", "Riverside Books"), ("fiber", "Fiberline")] {
 			payees[id] = PayeeDetail(id: id, name: name, transferAccountId: nil, favorite: id == "fernwood", learnCategories: true, transactions: 0)
 		}
 		for account in accounts {

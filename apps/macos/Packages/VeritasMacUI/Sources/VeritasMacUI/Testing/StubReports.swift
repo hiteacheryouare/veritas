@@ -200,7 +200,7 @@ final class StubReports: @unchecked Sendable {
 	static let payees: [String: [String]] = [
 		"groceries": ["Fernwood Market", "Greenleaf Market", "Farmers market"],
 		"dining": ["Lantern Coffee", "Taco Window", "Pho Corner", "Pizza Night"],
-		"gas": ["Quickfuel", "Ridgeline Gas"],
+		"gas": ["Roadside Fuel", "Ridgeline Gas"],
 		"rent": ["Parkside Apartments"],
 		"gifts": ["Bookshop", "Florist", "Craft fair"],
 		"paycheck": ["Acme Corp payroll"]
