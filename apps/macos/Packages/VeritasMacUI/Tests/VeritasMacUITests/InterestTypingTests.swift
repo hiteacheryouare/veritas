@@ -232,21 +232,28 @@ struct InterestTypingTests {
 	/// Return as it reaches Loan details: pressed again, or still held.
 	@Test func theReturnThatAddsALoanNeverSavesItsDetails() async throws {
 		try await InterestScreens.on {
+			let clock = OpeningPress.clock, start = ProcessInfo.processInfo.systemUptime
+			defer { OpeningPress.clock = clock }
 			for isHeld in [false, true] {
+				OpeningPress.clock = { start }
 				let (window, _, _) = try await addingALoan(rate: "6.5")
 				defer { window.close() }
 				_ = try await Press.enabled("newAccount.add", in: window)
-				try #require(window.keyDown(.return))
-				#expect(await window.until { window.keyDown(.return, isRepeat: isHeld); return Press.element("loan.save", in: window.host).map(Press.isEnabled) == true })
-				let isGone = await window.until(isHeld ? 1.5 : 0.2) {
-					window.keyDown(.return, isRepeat: isHeld)
-					return window.center.entries.isEmpty
+				try #require(window.keyDown(.return, at: start))
+				#expect(await window.until {
+					window.keyDown(.return, isRepeat: isHeld, at: start)
+					return Press.element("loan.save", in: window.host).map(Press.isEnabled) == true
+				})
+				let later = isHeld ? start + 5 : start
+				OpeningPress.clock = { later }
+				for _ in 0..<5 {
+					window.keyDown(.return, isRepeat: isHeld, at: later)
+					await window.settle(0.1)
 				}
-				#expect(!isGone, "\(isHeld ? "a held" : "a second") Return leaves Loan details open")
+				#expect(window.center.entries.count == 1, "\(isHeld ? "a held" : "a second") Return leaves Loan details open")
 
-				await window.settle(NSEvent.doubleClickInterval + 0.2)
-				#expect(window.center.entries.count == 1)
-				window.keyDown(.return)
+				OpeningPress.clock = { start + 10 }
+				window.keyDown(.return, at: start + 10)
 				#expect(await window.until { window.center.entries.isEmpty }, "a Return of its own saves")
 			}
 		}
