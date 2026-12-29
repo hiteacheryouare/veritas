@@ -336,7 +336,7 @@ A new loan pays off the old one. Borrowed money is never income. Every number be
 - A payoff includes interest to the payoff date ([CFPB](https://www.consumerfinance.gov/ask-cfpb/what-is-a-payoff-amount-and-is-it-the-same-as-my-current-balance-en-205/)), which is why step 2 moves the balance and step 3 records the interest.
 - Debt paydown is negative because the debt grew, and shows its sign (RC-1.7). The 28000000 appears in no figure (CLS-4 row 5).
 - **Consolidating** is step 2 once per old loan.
-- **New borrowing** paid into checking is the line from the loan alone. **A fee added to a loan** (3500) is a split totalling 0: 3500 from the loan and the fee as spending. Expense 3500, debt paydown -3500. A fee typed straight into the loan account is left out of Net Profit.
+- **New borrowing** paid into checking is the line from the loan alone. **A fee added to a loan** (3500) is a split totalling 0: 3500 from the loan and the fee as spending. Expense 3500, debt paydown -3500. A fee typed straight into the loan account is left out of Net profit.
 - Added interest on the old loan was already an expense and is principal now. A loan at 0 shows no unpaid interest.
 - Points are spread over the loan's life for tax on a refinance ([IRS Pub. 936](https://www.irs.gov/publications/p936), 2025 returns). We record what was paid and say nothing about deducting it.
 

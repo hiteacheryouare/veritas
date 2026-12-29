@@ -114,7 +114,7 @@ Nothing. Reasons: hiding would make a day-one user think a category is missing, 
 | Case | Setup | Result |
 |---|---|---|
 | SC-E1 Fresh budget identities | No transactions | All 35 categories have kind and bucket per SC-3. `income_total`, `expense_total`, `debt_paydown`, `savings_total` are all 0. |
-| SC-E2 Starting balance | New account CHK, balance 150000 | Actual writes the row in "Starting Balances" (`is_income = 1`). Row kind `starting_balance` (CLS-4), not income, not in Net Profit. |
+| SC-E2 Starting balance | New account CHK, balance 150000 | Actual writes the row in "Starting Balances" (`is_income = 1`). Row kind `starting_balance` (CLS-4), not income, not in Net profit. |
 | SC-E3 Gross paycheck (CLS-10 shape) | Net deposit +234400. Children: Wages +400000, Federal Income Tax -50000, State Income Tax -20000, Social Security and Medicare -30600, Retirement Contribution -40000 (to off-budget 401k), HSA Contribution -10000 (to off-budget HSA), Health Insurance -15000 | `income_total` 400000. `expense_total` 115600. `net_profit` 284400. `savings_total` 50000. `net_cash_flow` 234400. Tax buckets: `w2_income` 400000, `taxes_withheld` 100600, `retirement_contribution` 40000, `hsa` 10000. |
 | SC-E4 Mortgage payment with escrow (DEBT-5 L-4) | Total 200000 = interest 100000 + escrow 40000 + principal 60000 | Interest and Fees 100000 and Mortgage Escrow 40000 are expense: 140000. Loan Principal 60000 is `debt_principal`. Parts sum to 200000. |
 | SC-E5 Refund in Groceries | Groceries -12000, later refund +2500, same period | Groceries spent 9500. Not income. |
