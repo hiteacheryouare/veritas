@@ -3418,6 +3418,16 @@ fn a_waiting_month_the_last_payment_is_inside_keeps_its_figure() {
 /// taken out and added again from there.
 #[test]
 fn deleting_a_stretch_leaves_no_days_the_payment_covers_in_another() {
+	assert_eq!(
+		after_deleting_a_stretch(None),
+		rows(&[("2027-02-15", -6_743)])
+	);
+	// A row the person deleted keeps its days.
+	let deleted = after_deleting_a_stretch(Some("2027-02-01"));
+	assert_eq!(deleted, rows(&[("2027-02-15", -2_828)]));
+}
+
+fn after_deleting_a_stretch(deleted: Option<&str>) -> Vec<(String, i64)> {
 	let mut book = added_on("2026-12-01", AccountLabel::AutoLoan, 1_200_000);
 	book.today = day("2027-01-05");
 	pay(&mut book, "2027-01-05", 10_000, 0);
@@ -3443,13 +3453,17 @@ fn deleting_a_stretch_leaves_no_days_the_payment_covers_in_another() {
 	stretch(&mut book, None, Some(("2027-01-01", Some("2027-01-08"))));
 	stretch(&mut book, None, Some(("2027-01-10", None)));
 	run(&mut book, "2027-02-10");
+	if let Some(end) = deleted {
+		let row = &book.data().interest_periods[&(loan(), day(end))];
+		let row = book.data().interest_row(row).unwrap().id.clone();
+		book.delete(&row);
+	}
 	save(&mut book, |details| details.payment_day = Some(15));
 	assert_eq!(starts(&book), day("2027-01-01"));
-	assert_eq!(added(&book).len(), 3);
 	stretch(&mut book, Some("2027-01-01"), None);
 	run(&mut book, "2027-02-20");
 	assert_eq!(starts(&book), day("2027-01-16"));
-	assert_eq!(added(&book), rows(&[("2027-02-15", -6_743)]));
+	added(&book)
 }
 
 /// INT-4.1g: a row partly in the balance that runs past the last payment the
@@ -3471,7 +3485,11 @@ fn a_row_partly_in_the_balance_is_worked_out_again_from_the_last_payment() {
 		});
 		save(&mut book, |details| details.balance_includes = true);
 		run(&mut book, "2027-02-10");
-		assert_eq!(added(&book), rows(&[("2027-01-31", -1_564)]), "{is_waiting}");
+		assert_eq!(
+			added(&book),
+			rows(&[("2027-01-31", -1_564)]),
+			"{is_waiting}"
+		);
 		assert_eq!(owed(&book), 1_201_564, "{is_waiting}");
 	}
 }

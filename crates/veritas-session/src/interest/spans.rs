@@ -88,7 +88,8 @@ impl Removed {
 
 impl SpanChange {
 	/// Moves the start, and takes out what other stretches added for days that
-	/// the payment the loan was set up with covers again.
+	/// the payment the loan was set up with covers again. A row the person
+	/// deleted that runs past the start keeps its days.
 	fn move_start(
 		&mut self,
 		data: &BudgetData,
@@ -98,9 +99,11 @@ impl SpanChange {
 		if settings.set_up_paid.or(settings.last_paid).is_some() {
 			let gone = removed_ends(&self.rows);
 			let covered = let_go(data, &settings.account, |period| {
-				period.start >= settings.accrue_from
-					&& period.is_settled(moved.accrue_from)
-					&& !gone.contains(&period.end)
+				let covered = match period.status {
+					PeriodStatus::Rejected => period.end < moved.accrue_from,
+					_ => period.is_settled(moved.accrue_from),
+				};
+				period.start >= settings.accrue_from && covered && !gone.contains(&period.end)
 			})?;
 			self.rows.extend(covered.rows.clone());
 			self.removed.join(covered)?;
