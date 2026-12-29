@@ -32,7 +32,7 @@ public enum CardWords {
 		case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, _, let lines, _) where !lines.isEmpty:
 			return forecastLinesNote
 		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _, _, _, _):
-			return "Your balance through \(day(range.end)), counting only transactions entered in the range and what's scheduled from today on: bills, paychecks and scheduled transactions. Anything else is left out, so the real balance will differ."
+			return "Your balance through \(day(range.end)), counting only the transactions already entered for these dates and the bills, paychecks and scheduled transactions due from today on, so the real balance will differ."
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
@@ -50,7 +50,7 @@ public enum CardWords {
 		case .calendar: "Money in and out of every account, with both sides of each transfer counted."
 		case .ageOfMoney: "How long money sat in your budget before it left."
 		case .cashFlow: "Money in and out of your budget accounts up to today. Transfers between accounts are left out."
-		case .spending: "Everything that left your budget accounts, transfers out of the budget included, except what's in income envelopes. What it's compared with counts only up to the same day of the month until the 28th, and in full from then on."
+		case .spending: "Money out of your budget accounts minus money in, leaving out income envelopes. Transfers out of the budget count too."
 		default: nil
 		}
 	}
@@ -63,11 +63,11 @@ public enum CardWords {
 	/// core's 0 also stands for growth it couldn't measure, so it's never given as a rate.
 	static func crossoverCaption(withdrawal: String, ownReturn: String?, pastGrowth: String?) -> String {
 		if let ownReturn {
-			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal) and a yearly return of \(ownReturn), so real results will differ."
+			"A projection from your past balances and monthly costs, with a \(withdrawal) yearly withdrawal rate and a \(ownReturn) yearly return. Real results will differ."
 		} else if let pastGrowth {
-			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal), so real results will differ. Balances keep changing by \(pastGrowth) a year as they have so far, deposits and withdrawals included, plus any monthly contribution set on this card."
+			"A projection from your past balances and monthly costs, with a \(withdrawal) yearly withdrawal rate. Your balances keep changing by \(pastGrowth) a year, as they have so far, deposits and withdrawals included, plus any monthly contribution on this card. Real results will differ."
 		} else {
-			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal), so real results will differ. Balances don't grow on their own, so only a monthly contribution set on this card would add to them."
+			"A projection from your past balances and monthly costs, with a \(withdrawal) yearly withdrawal rate. Your balances don't grow on their own here, so only a monthly contribution on this card adds to them. Real results will differ."
 		}
 	}
 
