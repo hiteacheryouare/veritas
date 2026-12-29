@@ -5059,6 +5059,78 @@ fn a_row_holds_what_it_took_until_it_is_answered() {
 	assert_eq!((added(&stays), offers(&stays)), (on(1_465, 6_910), vec![]));
 }
 
+/// INT-11.1: a loan never paid has what the person typed in its first row, even
+/// one dated the day its interest starts.
+#[test]
+fn a_row_on_the_day_a_loan_starts_takes_the_figure_once() {
+	let first = || {
+		let mut book = unpaid_mortgage(24_000_000, 5_125_000, (1, "2027-01-01", "2027-01-01"));
+		save(&mut book, |details| details.unpaid = Some(cents(5_000)));
+		run(&mut book, "2027-01-02");
+		assert_eq!(added(&book), rows(&[("2027-01-01", -107_500)]));
+		assert_eq!(took(&book), [Some(5_000)]);
+		book
+	};
+	let mut cleared = first();
+	clear(&mut cleared, "2027-01-01");
+	run(&mut cleared, "2027-02-02");
+	assert_eq!(added(&cleared)[1], ("2027-02-01".to_owned(), -102_500));
+
+	let mut paid = first();
+	run(&mut paid, "2027-02-11");
+	save_with_due(&mut paid, |details| {
+		details.last_payment = Some(day("2027-02-10"));
+	});
+	run(&mut paid, "2027-03-02");
+	assert_eq!(added(&paid)[2], ("2027-03-01".to_owned(), -102_500));
+}
+
+/// INT-4.2: a row of only what the person typed, dated a due date a payment
+/// covered, has no day of the month after it.
+#[test]
+fn a_row_of_only_a_typed_figure_holds_no_day_of_the_next_month() {
+	let mut book = owing("2027-01-22", AccountLabel::Mortgage, 30_000_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.payment_day = Some(1);
+	});
+	pay(&mut book, "2027-01-21", 200_000, 115_625);
+	book.today = day("2027-01-23");
+	save(&mut book, |details| {
+		details.paying = not_since("2027-01-23")
+	});
+	says_unpaid(&mut book, 60_000);
+	run(&mut book, "2027-02-02");
+	assert_eq!(added(&book), rows(&[("2027-02-01", -60_000)]));
+	clear(&mut book, "2027-02-01");
+	run(&mut book, "2027-03-02");
+	assert_eq!(added(&book)[1], ("2027-03-01".to_owned(), -115_300));
+}
+
+/// INT-11.1: what a row took of a later figure never comes off the one the loan
+/// was set up with.
+#[test]
+fn a_later_figure_leaves_the_first_as_it_was() {
+	let mut book = owing("2026-06-02", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-06-01");
+		details.unpaid = Some(cents(9_000));
+	});
+	run(&mut book, "2026-08-05");
+	assert_eq!(took(&book)[0], Some(9_000));
+	let june = added(&book)[0].clone();
+	pay(&mut book, "2026-08-05", 5_000, 0);
+	let four_days = 894;
+	let more = in_balance(&book) + four_days + 700;
+	says_unpaid(&mut book, more);
+	run(&mut book, "2026-10-01");
+	assert_eq!(took(&book)[3], Some(700));
+	assert_eq!(offers(&book), []);
+	clear(&mut book, "2026-09-30");
+	assert_eq!((offers(&book), &added(&book)[0]), (vec![], &june));
+}
+
 /// INT-11.1: a figure about a payment on a row's own date, a due date or a
 /// stretch's last day goes to what comes after it.
 #[test]

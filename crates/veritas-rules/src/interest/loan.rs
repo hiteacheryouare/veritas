@@ -710,8 +710,8 @@ impl LoanInterest {
 		end <= day || self.has_days_before(end, holds, from, day)
 	}
 
-	/// The same without one for `day` alone, which has what was unpaid then on a
-	/// loan never paid.
+	/// The same without one for `day` alone on a loan never paid, which has what
+	/// was unpaid then.
 	fn has_days_before(
 		&self,
 		end: CivilDate,
@@ -721,6 +721,8 @@ impl LoanInterest {
 	) -> bool {
 		if self.counts_days(end, holds) {
 			from < day
+		} else if self.last_paid.is_none() && day == self.accrue_from && !self.paid_on(day) {
+			end < day
 		} else {
 			end <= day
 		}
@@ -787,7 +789,16 @@ impl LoanInterest {
 		let at_start = self.owing_at_start(&walk, left)?;
 		let until = (through == Through::Payment).then_some(on);
 		let taken = |day| self.taken_after(day, until);
-		let taken_at_start = taken(about.map_or(self.starts_from(), |(day, _)| day))?;
+		let taken_at_start = match about {
+			Some((day, _)) => taken(day)?,
+			None => {
+				// What rows took after a later figure's payment was of that one.
+				let later = self.left_unpaid.map(|(day, _)| day);
+				let later = later.filter(|day| self.after_start(*day) && self.paid_on(*day));
+				let until = [until, later].into_iter().flatten().min();
+				self.taken_after(self.starts_from(), until)?
+			}
+		};
 		walk.owe(less(at_start, taken_at_start));
 		let mut left = left.filter(|(day, _)| self.after_start(*day));
 		for payment in self.payments_through(on) {
