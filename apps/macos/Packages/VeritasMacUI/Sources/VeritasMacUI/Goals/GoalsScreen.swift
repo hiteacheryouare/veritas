@@ -27,102 +27,68 @@ struct GoalsScreen: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s6) {
-				if let notice = goals.oldScaleNotice {
-					OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
-				}
-				if !goals.open.isEmpty {
-					Explainer("A goal is money you're saving toward a target, and its ring fills as you get closer.")
-				}
-				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .top), count: Self.columns), spacing: Spacing.s4) {
-					ForEach(goals.open) { goal in
-						LargeGoalCard(goal: goal, format: goals.format, isSelected: goals.selection == goal.id, isOwnEdit: { workspace.isRightAfterOwnEdit }) { closing = goal }
-							.onTapGesture { select(goal) }
-							.contextMenu { menu(for: goal) }
+		page
+			.loads(!goals.hasLoaded, failure: goals.failure, in: workspace) { await goals.load() }
+			.overlay {
+				if goals.hasLoaded, goals.failure == nil, goals.open.isEmpty, goals.archive.isEmpty {
+					EmptyState(titles: DelightWords.Empty.goalsTitles, symbol: "target", message: DelightWords.Empty.goalsMessage) {
+						Button("New Goal") { isCreating = true }
+							.buttonStyle(.primary)
+							.controlSize(.large)
+							.disabled(workspace.readOnly != nil)
+							.accessibilityIdentifier("goals.empty.action")
 					}
+					.accessibilityIdentifier("goals.empty")
 				}
-				if !goals.archive.isEmpty {
-					VStack(alignment: .leading, spacing: Spacing.s2) {
-						SectionTitle("Archive")
-						GroupedRows {
-							ForEach(goals.archive) { goal in
-								ArchivedGoalRow(goal: goal, format: goals.format, isSelected: goals.selection == goal.id)
-									.onTapGesture { select(goal) }
-									.contextMenu { menu(for: goal) }
-								if goal.id != goals.archive.last?.id {
-									Divider().padding(.leading, Spacing.s4)
-								}
-							}
-						}
+			}
+			.focusable()
+			.focusEffectDisabled()
+			.focused($hasKeyFocus)
+			.restoresKeyFocus($hasKeyFocus)
+			.defaultFocus($hasKeyFocus, true)
+			.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+				guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = Self.move(for: press.key) else { return .ignored }
+				goals.moveSelection(move, columns: Self.columns)
+				return .handled
+			}
+			.onKeyPress(.return) {
+				guard let goal = goals.selectedGoal, open(goal) else { return .ignored }
+				return .handled
+			}
+			.focusedSceneValue(\.goalActions, actions)
+			.toolbar {
+				ToolbarItem(placement: .primaryAction) {
+					Button {
+						isCreating = true
+					} label: {
+						Label("New Goal", systemImage: "plus")
 					}
+					.buttonStyle(.primary)
+					.labelStyle(.titleAndIcon)
+					.disabled(goals.isReadOnly)
+					.accessibilityIdentifier("goals.new")
+				}
+				.sharedBackgroundVisibility(.hidden)
+				.visibilityPriority(.high)
+			}
+			.takeover(isPresented: $isCreating, size: .medium) { NewGoalSheet(goals: goals) }
+			.takeover(item: $closing, size: .medium) { goal in BudgetSplit(goals.closer(for: goal)) }
+			.takeover(item: $retargeting, size: .small) { goal in RetargetGoalSheet(goals: goals, goal: goal) }
+			.takeover(item: $choosingIcon, size: .small) { goal in GoalIconSheet(goals: goals, goal: goal) }
+			.takeover(item: Binding(get: { envelopeEditor?.model }, set: { if $0 == nil { envelopeEditor = nil } }), size: .small) { model in
+				TurnIntoEnvelopeSheet(model: model, name: envelopeEditor?.goal.name ?? "")
+			}
+			.task(id: workspace.changeCount) {
+				await goals.load()
+				if let id = focusing {
+					focusing = nil
+					goals.focus(id)
 				}
 			}
-			.padding(Spacing.s5)
-			.frame(maxWidth: .infinity, alignment: .leading)
-		}
-		.loads(!goals.hasLoaded, failure: goals.failure, in: workspace) { await goals.load() }
-		.overlay {
-			if goals.hasLoaded, goals.failure == nil, goals.open.isEmpty, goals.archive.isEmpty {
-				EmptyState(titles: DelightWords.Empty.goalsTitles, symbol: "target", message: DelightWords.Empty.goalsMessage) {
-					Button("New Goal") { isCreating = true }
-						.buttonStyle(.primary)
-						.controlSize(.large)
-						.disabled(workspace.readOnly != nil)
-						.accessibilityIdentifier("goals.empty.action")
-				}
-				.accessibilityIdentifier("goals.empty")
-			}
-		}
-		.background(.surfaceWindow)
-		.focusable()
-		.focusEffectDisabled()
-		.focused($hasKeyFocus)
-		.restoresKeyFocus($hasKeyFocus)
-		.defaultFocus($hasKeyFocus, true)
-		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
-			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = Self.move(for: press.key) else { return .ignored }
-			goals.moveSelection(move, columns: Self.columns)
-			return .handled
-		}
-		.onKeyPress(.return) {
-			guard let goal = goals.selectedGoal, open(goal) else { return .ignored }
-			return .handled
-		}
-		.focusedSceneValue(\.goalActions, actions)
-		.toolbar {
-			ToolbarItem(placement: .primaryAction) {
-				Button {
-					isCreating = true
-				} label: {
-					Label("New Goal", systemImage: "plus")
-				}
-				.buttonStyle(.primary)
-				.labelStyle(.titleAndIcon)
-				.disabled(goals.isReadOnly)
-				.accessibilityIdentifier("goals.new")
-			}
-			.sharedBackgroundVisibility(.hidden)
-			.visibilityPriority(.high)
-		}
-		.takeover(isPresented: $isCreating, size: .medium) { NewGoalSheet(goals: goals) }
-		.takeover(item: $closing, size: .medium) { goal in BudgetSplit(goals.closer(for: goal)) }
-		.takeover(item: $retargeting, size: .small) { goal in RetargetGoalSheet(goals: goals, goal: goal) }
-		.takeover(item: $choosingIcon, size: .small) { goal in GoalIconSheet(goals: goals, goal: goal) }
-		.takeover(item: Binding(get: { envelopeEditor?.model }, set: { if $0 == nil { envelopeEditor = nil } }), size: .small) { model in
-			TurnIntoEnvelopeSheet(model: model, name: envelopeEditor?.goal.name ?? "")
-		}
-		.task(id: workspace.changeCount) {
-			await goals.load()
-			if let id = focusing {
-				focusing = nil
-				if goals.open.contains(where: { $0.id == id }) || goals.archive.contains(where: { $0.id == id }) { goals.selection = id }
-			}
-		}
-		// Reached from another screen with ⌘5, the sidebar still holds the
-		// keys; defaultFocus only applies when the window first opens.
-		.onAppear { Task { @MainActor in hasKeyFocus = true } }
-		.containerIdentifier("screen.goals")
+			// Reached from another screen with ⌘5, the sidebar still holds the
+			// keys; defaultFocus only applies when the window first opens.
+			.onAppear { Task { @MainActor in hasKeyFocus = true } }
+			.containerIdentifier("screen.goals")
 	}
 
 	private func select(_ goal: GoalSummary) {
@@ -153,6 +119,44 @@ struct GoalsScreen: View {
 			changeIcon: goal.flatMap { goal in writable ? { choosingIcon = goal } : nil },
 			reopen: goal.flatMap { goal in writable && !goal.isOpen ? { Task { await goals.reopen(goal) } } : nil }
 		)
+	}
+
+	private var explainer: String? {
+		goals.open.isEmpty ? nil : "A goal is money you're saving toward a target, and its ring fills as you get closer."
+	}
+
+	@ViewBuilder private var page: some View {
+		if let notice = goals.oldScaleNotice {
+			PageScaffold(explainer: explainer) {
+				OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
+			} sections: { sections }
+		} else {
+			PageScaffold(explainer: explainer) { EmptyView() } sections: { sections }
+		}
+	}
+
+	@ViewBuilder private var sections: some View {
+		LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .top), count: Self.columns), spacing: Spacing.s4) {
+			ForEach(goals.open) { goal in
+				LargeGoalCard(goal: goal, format: goals.format, isSelected: goals.selection == goal.id, isOwnEdit: { workspace.isRightAfterOwnEdit }) { closing = goal }
+					.onTapGesture { select(goal) }
+					.contextMenu { menu(for: goal) }
+			}
+		}
+		if !goals.archive.isEmpty {
+			CollapsedLane(title: "Archive", count: goals.archive.count, identifier: "goals.archive", isShown: Binding(get: { goals.isArchiveShown }, set: { goals.showArchive($0) })) {
+				GroupedRows {
+					ForEach(goals.archive) { goal in
+						ArchivedGoalRow(goal: goal, format: goals.format, isSelected: goals.selection == goal.id)
+							.onTapGesture { select(goal) }
+							.contextMenu { menu(for: goal) }
+						if goal.id != goals.archive.last?.id {
+							Divider().padding(.leading, Spacing.s4)
+						}
+					}
+				}
+			}
+		}
 	}
 
 	static func move(for key: KeyEquivalent) -> GoalsScreenModel.Move? {

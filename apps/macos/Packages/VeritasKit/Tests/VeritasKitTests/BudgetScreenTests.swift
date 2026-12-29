@@ -464,6 +464,7 @@ struct BudgetScreenTests {
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
+		goals.showArchive(true)
 		var visited: [String?] = []
 		for move: GoalsScreenModel.Move in [.down, .right, .down, .down, .up, .left, .up, .right, .down, .down, .down, .down] {
 			goals.moveSelection(move, columns: 4)
@@ -477,6 +478,50 @@ struct BudgetScreenTests {
 		goals.moveSelection(.down, columns: 4)
 		#expect(goals.selection == "open6", "down from a row above a short last row lands on its last card")
 		#expect(goals.selectedGoal?.id == "open6")
+	}
+
+	@Test func theArchiveStartsFoldedAndTheArrowKeysStayOutOfIt() async {
+		session.goals = [
+			Self.goal("laptop", state: .active, available: 0, target: 100),
+			Self.goal("vet", state: .closed, available: 0, target: 100)
+		]
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let goals = GoalsScreenModel(workspace: workspace)
+		await goals.load()
+		#expect(!goals.isArchiveShown)
+		goals.moveSelection(.down, columns: 4)
+		goals.moveSelection(.down, columns: 4)
+		#expect(goals.selection == "laptop", "the folded archive's goals can't be reached")
+
+		goals.showArchive(true)
+		goals.moveSelection(.down, columns: 4)
+		#expect(goals.selection == "vet")
+		goals.showArchive(false)
+		#expect(goals.selection == nil, "folding it takes the selection off a goal that's no longer shown")
+	}
+
+	@Test func aGoalJustClosedOrChosenFromElsewhereOpensTheArchive() async {
+		session.goals = [
+			Self.goal("laptop", state: .active, available: 0, target: 100),
+			Self.goal("tires", state: .reachedSpent, available: 0, target: 100),
+			Self.goal("vet", state: .closed, available: 0, target: 100)
+		]
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let goals = GoalsScreenModel(workspace: workspace)
+		await goals.load()
+		await goals.load()
+		#expect(!goals.isArchiveShown, "goals closed before the screen opened stay folded away")
+
+		session.goals[1] = Self.goal("tires", state: .closed, available: 0, target: 100)
+		await goals.load()
+		#expect(goals.isArchiveShown, "so the goal just closed is seen landing there")
+
+		goals.showArchive(false)
+		goals.focus("vet")
+		#expect(goals.isArchiveShown)
+		#expect(goals.selection == "vet")
 	}
 
 	@Test func aYenBudgetCellShowsWholeYenAndStoresHundredths() async throws {
