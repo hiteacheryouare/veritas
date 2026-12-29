@@ -506,11 +506,11 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - Adding interest can be undone from the toast. Accounts shows how many accounts have interest waiting. "Update all values" has no Skip. "Are you paying again?" is asked once.
   - No captions that explain or reassure, and no notes at the foot of a page, beyond the one already there and the unpaid interest line.
 - **Ryan, 2026-12-27:** a row a bill's own rule links clears only the dates its amount covers, oldest first, instead of every missed date. With one date waiting nothing changes. The rule is loans.md LN-5.10. It replaces this record's earlier line that such a row still cleared them all.
-- **What it changes in bills that already work** (follows from the specs. Ryan had these described to him in plain words on 2026-12-27 and raised no objection. He has not confirmed them):
-  - One Mark Paid pays the dates its amount covers, oldest first. It no longer clears every missed date.
-  - Post Today and Post for a date leave older missed dates waiting.
+- **What it changes in bills that already work** (follows from the specs. Ryan had these described to him in plain words on 2026-12-27 and raised no objection. On 2026-12-29 he confirmed the three marked confirmed. He has not confirmed the others):
+  - One Mark Paid pays the dates its amount covers, oldest first. It no longer clears every missed date. Confirmed by Ryan, 2026-12-29.
+  - Post Today and Post for a date leave older missed dates waiting. Confirmed by Ryan, 2026-12-29.
   - A short Mark Paid on money going out starts on "still due".
-  - Deleting a payment brings its date back.
+  - Deleting a payment brings its date back. Confirmed by Ryan, 2026-12-29.
   - A late payment dated inside the next date's window moves that date and goes without the schedule id. The payment record links it instead.
   - A loan bill that has only ever posted as one transfer waits for its first Mark Paid.
   - Money from a loan can't be newly filed as income.
