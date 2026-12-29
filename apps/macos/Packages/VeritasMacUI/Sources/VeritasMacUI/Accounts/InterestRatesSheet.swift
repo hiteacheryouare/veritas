@@ -178,7 +178,7 @@ struct InterestRatesSheet: View {
 					}
 					if !found.stretches.isEmpty {
 						VStack(alignment: .leading, spacing: Spacing.s2) {
-							SectionTitle(InterestWords.notBeingPaid)
+							SectionTitle(InterestWords.stretchesHeading)
 							GroupedRows {
 								Divided { ForEach(found.stretches, id: \.from) { row($0) } }
 							}

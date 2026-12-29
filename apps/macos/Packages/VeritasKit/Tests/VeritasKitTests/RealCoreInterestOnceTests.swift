@@ -254,6 +254,17 @@ struct RealCoreInterestOnceTests {
 		}
 	}
 
+	/// They share one heading in All Rates, so each says why we add it.
+	@Test func everyStretchSaysWhyWeAddItsInterest() {
+		func caption(_ reason: LoanStretchReason, until: String?) -> String {
+			InterestWords.caption(LoanStretch(from: "2026-01-01", until: until, chargedFrom: nil, reason: reason))
+		}
+		#expect(caption(.notPaying, until: nil) == "Not being paid, interest added so far")
+		#expect(caption(.notPaying, until: "2026-06-30") == "Not being paid, interest added")
+		#expect(caption(.wholePayments, until: nil) == "Payments kept whole, interest added so far")
+		#expect(caption(.wholePayments, until: "2026-06-30") == "Payments kept whole, interest added")
+	}
+
 	@Test func anEstimateIsComparedOnlyWhenItWasOff() {
 		let words = InterestWords(format: MoneyFormat(), style: .commaDot, today: "2027-01-10")
 		#expect(words.compared(InterestComparison(end: "2026-12-31", belowBanks: 7)) == "0.07 lower than your bank's")
