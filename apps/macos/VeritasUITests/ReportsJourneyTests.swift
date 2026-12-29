@@ -297,6 +297,16 @@ final class ReportsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testACardOpensFromItsMoreMenuWithoutThePointer() {
+		let app = openReport("dashboard")
+		let worth = app.descendants(matching: .any)["widget.worth"]
+		XCTAssertTrue(present(worth, in: app))
+		app.menuButtons["widget.worth.more"].click()
+		app.menuItems["Open"].click()
+		XCTAssertTrue(present(app.screen("cardDetail"), in: app), "Tab reaches the ⋯ menu, so Open there is the keyboard's way into a card")
+	}
+
+	@MainActor
 	func testACustomReportLegendNamesEveryGroupAndNoId() {
 		let app = openReport("dashboard")
 		app.reportRow("custom:worth").click()
