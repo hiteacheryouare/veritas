@@ -152,11 +152,11 @@ struct MonteCarloRunTests {
 			fan: [MonteCarloFanPoint(year: 0, age: 60, p10: 1, p25: 2, p50: 3, p75: 4, p90: 5)], fanLines: [],
 			returnModel: .historicalSequence, historyFirstYear: 1928, historyLastYear: 2025
 		)
-		#expect(MonteCarloReportWords.histogramCaption(report) == "Only the 3 of 1000 scenarios that ran out of money are shown here, and the other 997 kept a positive balance for the full horizon.")
-		#expect(MonteCarloReportWords.histogramSummary(report) == "Worst case: money ran out at age 82. Among failures, the typical depletion age was 82; the luckiest failure lasted until age 82.")
-		#expect(MonteCarloReportWords.bar(report.histogram[0], total: 1_000) == "3 of 1000 scenarios ran out of money at age 82")
+		#expect(MonteCarloReportWords.histogramCaption(report) == "This shows the 3 of 1,000 runs where the money ran out. In the other 997, it lasted the whole plan.")
+		#expect(MonteCarloReportWords.histogramSummary(report) == "At worst, the money ran out at age 82. In the runs where it ran out, that was typically at 82, and the latest was at 82.")
+		#expect(MonteCarloReportWords.bar(report.histogram[0], total: 1_000) == "Money ran out at age 82 in 3 of 1,000 runs")
 		#expect(MonteCarloReportWords.fanTooltipTitle(report.fan[0]) == "Start (age 60)")
-		#expect(MonteCarloReportWords.lineCaption(.singleWorst, simulationCount: 1_000) == "The unluckiest of all 1000 simulated runs, the one that ran out of money earliest.")
+		#expect(MonteCarloReportWords.lineCaption(.singleWorst, simulationCount: 1_000) == "Of all 1,000 runs, the one where the money ran out earliest.")
 		#expect(MonteCarloReportWords.lineLabel(.pessimistic) == "Pessimistic (30th percentile):")
 		#expect(MonteCarloReportModel.FanView.allCases.map(\.title) == ["All scenarios", "Single worst run", "Worst-case scenario (5th percentile)", "Pessimistic scenario (30th percentile)", "Median scenario (50th percentile)", "Optimistic scenario (70th percentile)"])
 		#expect(MonteCarloReportWords.returnModelNote(report).hasPrefix("Each scenario replays actual US market history (1928–2025, S&P 500"))

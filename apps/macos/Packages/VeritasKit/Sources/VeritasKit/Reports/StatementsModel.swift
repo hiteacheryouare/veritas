@@ -481,7 +481,7 @@ public final class StatementsModel {
 			StatementLine(id: "opening.section", title: "Opening", style: .section),
 			StatementLine(id: "opening", title: "Budget accounts balance", amount: flow.opening, style: .line),
 			StatementLine(id: "operating", title: "Operating", style: .section),
-			StatementLine(id: "netProfit", title: "Net Profit", amount: flow.netProfit.total, style: .line)
+			StatementLine(id: "netProfit", title: "Net profit", amount: flow.netProfit.total, style: .line)
 		]
 		if flow.addedInterest.total != 0 {
 			lines.append(StatementLine(id: "addedInterest", title: ReportWords.addBackInterest, amount: flow.addedInterest.total, style: .line))

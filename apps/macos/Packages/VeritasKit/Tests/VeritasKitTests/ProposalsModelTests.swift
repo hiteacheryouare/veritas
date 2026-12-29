@@ -166,9 +166,9 @@ struct ProposalsModelTests {
 	@Test func aDecisionThatFailsSaysWhyOnItsOwnCardUntilTheNextTry() async throws {
 		let model = await opened()
 		let card = try #require(model.waiting.first?.suggestions.first)
-		session.approvalFailure = .Invalid(message: "That envelope is gone.")
+		session.approvalFailure = .Invalid(message: "That envelope no longer exists.")
 		#expect(await model.approve(card) == false)
-		#expect(model.cardProblems[card.id] == "That envelope is gone.")
+		#expect(model.cardProblems[card.id] == "That envelope no longer exists.")
 		#expect(model.problem == nil, "the page's own line is for replies")
 		#expect(model.waiting.first?.suggestions.first?.id == card.id)
 

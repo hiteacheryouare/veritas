@@ -80,7 +80,7 @@ struct StatementPacketPDFTests {
 		#expect(charts.count == packetModel.packet.pages.count - 4)
 		let pdf = try #require(PDFDocument(data: StatementPDF.data(documents, title: "Stub", format: model.format, packet: packetModel.packet, charts: charts)))
 		#expect(pdf.pageCount >= 4 + charts.count + 2)
-		#expect(pages(pdf).contains { $0.contains("Where the income went") && $0.contains("Q3 2026") })
+		#expect(pages(pdf).contains { $0.contains("Money flow") && $0.contains("Q3 2026") })
 		let box = try #require(pdf.page(at: 1)?.bounds(for: .mediaBox))
 		#expect(box.size == CGSize(width: 612, height: 792), "US Letter portrait throughout")
 	}

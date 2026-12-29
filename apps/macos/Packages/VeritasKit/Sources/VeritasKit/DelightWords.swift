@@ -108,7 +108,7 @@ public enum DelightWords {
 		public static let rulesTitles = [
 			"No rules yet.",
 			"Nothing on autopilot yet.",
-			"So far you fill in every transaction by hand."
+			"No rules on the books yet."
 		]
 		public static let rulesMessage = "A rule fills in an envelope, payee or note on transactions that match it, so you stop doing it by hand."
 

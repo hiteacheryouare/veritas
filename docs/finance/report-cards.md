@@ -2,7 +2,7 @@
 
 Status: decided 2026-12-26, except RC-10, which lists the calls for Ryan to confirm. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n), bills.md (BL-n) and debt.md (DEBT-n, GOAL-n). Amounts are integer cents. All figures come from the core, and nothing here divides, so nothing rounds. Examples are made up. Names in bold are the figures' labels. The content writer words everything else.
 
-The five cards, in this order: **Where your money went**, **Net profit**, **Debt paydown**, **Bills this month**, **Goals progress**. They come before imported Actual cards, which keep ST-10.10.
+The five cards, in this order: **Where your money went**, **Net profit**, **Debt paydown**, **Bills this month**, **Goal progress**. They come before imported Actual cards, which keep ST-10.10.
 
 **The problem they fix.** A loan payment left a checking account and no report showed it. RC-3 lists every way that can happen and which card shows it. The rule behind all five cards is: money that leaves a budget account is either in a figure or named as not being in one.
 
@@ -150,7 +150,7 @@ The total is 112000 throughout. Sorting moves money between parts and never chan
 
 **Example.** BL-8's December: Paid 165000, Left to pay 88000.
 
-## RC-9 Goals progress
+## RC-9 Goal progress
 
 - **RC-9.1 Which goals.** `active` and `reached`. Closed goals aren't shown.
 - **RC-9.2 Figures.** Per goal: `progress_amount`, `target`, `progress_percent`, and its FC-6 pace when it has one, from the goals read. Across goals: **Added this month** = the sum of `budgeted` for the current month over these goals, and how many of the goals with a date are on track. Added this month can be negative.

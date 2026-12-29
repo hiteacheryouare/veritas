@@ -287,7 +287,7 @@ Morph needs a fallback: if the source card isn't on screen (opened from ⌘K), t
 
 With B:
 
-- The field being typed into, and its expression preview ("Return sets 452.00"), never animate.
+- The field being typed into, and its expression preview ("Comes to 452.00"), never animate.
 - A value's money state (available, low, overspent) changes color in the same transaction as the value, over the same `fast`.
 - Drain bars keep easing their width over `fast` on commit, as now.
 - The same cross-fade applies whatever caused the change. Today a commit in this window and a change from elsewhere (sync, import, a schedule posting, another window) reach a screen the same way, through `observeChanges` and `refresh()`, and the session doesn't say which window caused it. Telling them apart would need each command path, undo and redo included, to open an animated transaction for the refresh it triggers, with every other refresh running with animations disabled. A 150 ms fade on a change from elsewhere does no harm, so the rule stays simple until there's a reason to add that signal.

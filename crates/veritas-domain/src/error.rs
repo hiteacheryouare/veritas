@@ -38,6 +38,20 @@ pub enum CoreError {
 	Internal(String),
 }
 
+impl CoreError {
+	/// The message without the variant's own prefix, for a place that has
+	/// already said what failed.
+	pub fn plain(&self) -> String {
+		match self {
+			CoreError::NotAnActualBudget(message)
+			| CoreError::Storage(message)
+			| CoreError::Io(message)
+			| CoreError::Internal(message) => message.clone(),
+			other => other.to_string(),
+		}
+	}
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadOnlyReason {
 	NewerActualVersion,

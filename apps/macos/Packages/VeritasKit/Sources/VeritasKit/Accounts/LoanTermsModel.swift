@@ -31,7 +31,7 @@ public final class LoanTermsModel: Identifiable {
 		let rate = rateText.trimmingCharacters(in: .whitespaces)
 		if !rate.isEmpty {
 			guard case .rate(let rateE8) = readInterestRate(text: rate) else {
-				problem = "Can't read \(rate) as a rate."
+				problem = "We can't read \(rate) as a rate. Enter a percent, such as 6.25."
 				return nil
 			}
 			terms.rateE8 = rateE8

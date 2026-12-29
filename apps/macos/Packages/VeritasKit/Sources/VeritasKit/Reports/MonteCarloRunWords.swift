@@ -226,9 +226,9 @@ extension MonteCarloRunWords {
 			return ["The \(money(netIncome)) income all went into contributions, so the \(money(spent)) spent came from the pots."]
 		case .split(let fromIncome, let toContributions, let spent):
 			if let toContributions {
-				return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent, with another \(money(toContributions)) of it going into contributions; withdrawals covered the rest."]
+				return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent, and another \(money(toContributions)) of it went into contributions, so withdrawals covered the rest."]
 			}
-			return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent; withdrawals covered the rest."]
+			return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent, and withdrawals covered the rest."]
 		}
 	}
 

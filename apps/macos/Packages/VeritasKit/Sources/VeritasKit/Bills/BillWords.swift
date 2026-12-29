@@ -12,7 +12,7 @@ public enum BillWords {
 		case .notChosen:
 			return "This \(noun) has no account. Until you choose one, the forecast leaves it out, and we can't add it or record it as received."
 		case let problem? where problem == .otherClosed || problem == .otherDeleted:
-			return "This \(noun) comes from an account that \(problem == .otherClosed ? "is closed" : "was deleted"), so we won't add it or record it as received until you choose an open one under Payee, or end it if you're done with it."
+			return "This \(noun) comes from an account that \(problem == .otherClosed ? "is closed" : "was deleted"), so we won't add it or record it as received until you choose an open one under Payee. The forecast still expects the \(noun), so end it if it's stopped coming."
 		case let problem?:
 			return "This \(noun)'s account \(problem == .closed ? "is closed" : "was deleted"), so we can't add it or record it as received until you choose an open one below. The forecast still expects the \(noun), so one you type into another account is counted twice until you choose that account here."
 		case nil:
@@ -23,6 +23,31 @@ public enum BillWords {
 		}
 		let (money, its) = paycheck ? ("this paycheck", "this paycheck's") : ("this money", "this one's")
 		return "Use Mark Received when \(money) arrives. If you type the deposit in yourself, the forecast counts it twice unless its payee, account, date and amount match \(its)."
+	}
+
+	/// docs/finance/bills.md BL-6 rule 11: what saving `draft` does to the dates that passed while a
+	/// closed or deleted account stopped the bill. Nil when `draft` doesn't replace that account.
+	public static func replacesShutAccount(_ bill: BillSummary, with draft: BillDraft) -> String? {
+		guard bill.state == .active, bill.status == .missed, let saved = bill.draft, draft.date == saved.date else { return nil }
+		let repeats = if case .repeat = draft.date { true } else { false }
+		switch bill.accountProblem {
+		case .otherClosed, .otherDeleted:
+			guard draft.payeeId != saved.payeeId else { return nil }
+		case .closed, .deleted:
+			guard draft.accountId != saved.accountId else { return nil }
+		case .notChosen, nil:
+			return nil
+		}
+		guard repeats else {
+			let waits = bill.isIncome ? "waits until you use Mark Received" : "waits, unpaid, until you use Mark Paid"
+			return "Its date has already passed, so we won't add it on our own: saving sets Posting to Confirm first, and it \(waits)."
+		}
+		let moves = "When you save, the next date moves to the first one from today, or to the last date if none are left, and we won't add the missed dates before it"
+		switch bill.flow {
+		case .in: return "\(moves) or expect them anymore. If any of that money did arrive, type it into the register."
+		case .out: return "\(moves), which come off Left to pay. If you did pay any of them, type them into the register."
+		case .move: return "\(moves), which are no longer due. If you did pay any of them, type them into the register."
+		}
 	}
 
 	public static func schedule(_ date: BillDate) -> String {
@@ -506,7 +531,7 @@ public enum BillWords {
 	public static func markedPaid(_ name: String, isIncome: Bool) -> String { "Marked \(name) \(isIncome ? "received" : "paid")" }
 
 	/// The date Mark Paid was opened for has since been paid, skipped or changed.
-	public static func dateMovedOn(_ date: String) -> String { "\(day(date)) is no longer waiting, so we haven't added anything." }
+	public static func dateMovedOn(_ date: String) -> String { "\(day(date)) changed since you opened this, so we didn't add anything." }
 	public static func payDateMovedOn(_ date: String, isIncome: Bool) -> String {
 		"\(dateMovedOn(date)) Close this and open \(markPaid(isIncome: isIncome)) again for the next date."
 	}

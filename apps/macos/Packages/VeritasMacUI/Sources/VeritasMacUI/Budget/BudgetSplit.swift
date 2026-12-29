@@ -278,7 +278,7 @@ private struct SplitRowView: View {
 				case .cancel: NSApp.keyWindow?.makeFirstResponder(nil)
 				}
 			}
-			.frame(width: 140, height: Size.control)
+			.frame(width: 140)
 		} else {
 			HStack(spacing: Spacing.s2) {
 				if model.rows.count > 1 {
@@ -324,7 +324,7 @@ private struct PlacePicker: View {
 				HStack(spacing: Spacing.s2) {
 					Text(place == nil ? SplitWords.choosePlace : name)
 						.lineLimit(1)
-						.frame(maxWidth: .infinity, alignment: .leading)
+						.frame(idealWidth: 280, maxWidth: .infinity, alignment: .leading)
 					Image(systemName: "chevron.up.chevron.down").imageScale(.small)
 				}
 				.padding(.horizontal, Spacing.s2)

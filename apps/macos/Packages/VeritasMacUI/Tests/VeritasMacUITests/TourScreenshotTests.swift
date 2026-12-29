@@ -10,6 +10,7 @@ import VeritasTestSupport
 /// Each tour step on its real screen over the stub budget, light and dark,
 /// into target/screenshots/tour (D79).
 @MainActor
+@Suite(.processGlobals)
 struct TourScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

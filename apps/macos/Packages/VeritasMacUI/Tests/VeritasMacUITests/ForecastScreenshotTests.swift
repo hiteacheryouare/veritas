@@ -9,6 +9,7 @@ import VeritasKit
 /// Forecast and What-ifs on the stub budget, light and dark, into
 /// target/screenshots/forecast.
 @MainActor
+@Suite(.processGlobals)
 struct ForecastScreenshotTests {
 	nonisolated static let today = "2026-11-19"
 	static let output = URL(filePath: #filePath)

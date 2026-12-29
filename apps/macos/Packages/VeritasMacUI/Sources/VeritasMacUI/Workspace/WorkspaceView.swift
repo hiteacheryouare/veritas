@@ -89,9 +89,7 @@ struct WorkspaceView: View {
 					model.go(to: destination)
 				}
 			}
-			.safeAreaInset(edge: .top, spacing: 0) {
-				bannerStack
-			}
+			.sharesNotices(notices)
 			.overlay {
 				if let toasts {
 					ToastOverlay(center: toasts)
@@ -148,12 +146,6 @@ struct WorkspaceView: View {
 
 	private var isSetupBannerShown: Bool {
 		model.isSetupPending && model.destination == .screen(.budget)
-	}
-
-	@ViewBuilder private var bannerStack: some View {
-		VStack(spacing: 0) {
-			NoticeStack(notices)
-		}
 	}
 
 	/// Every notice that applies now, toned by what it means, minus the ones the person closed.

@@ -10,6 +10,7 @@ import VeritasKit
 /// The four statements on the stub budget, light and dark, and their PDF,
 /// into target/screenshots/insights.
 @MainActor
+@Suite(.processGlobals)
 struct StatementsScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

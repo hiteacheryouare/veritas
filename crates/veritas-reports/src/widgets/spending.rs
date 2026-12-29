@@ -268,7 +268,7 @@ pub fn spending(
 	}
 	for (from, to) in ranges {
 		// `amount` is above or below zero in both of `makeQuery`'s queries
-		// (`spreadsheets/makeQuery.ts:32-34`), so a zero row is never one of them.
+		// (`spreadsheets/makeQuery.ts:28-31`), so a zero row is never one of them.
 		let moved = rows
 			.rows()
 			.iter()

@@ -12,7 +12,7 @@ import VeritasKit
 /// destructive confirm holds until it is answered, and the undo toast takes
 /// back exactly the change it names, the same way ⌘Z does.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct TakeoverJourneyTests {
 	static let checking = "0a1c000f-c328-42b8-8966-a4be59a2504b"
 	static let savings = "66260e81-beca-4d3d-8ab4-00c8dc2c2ded"

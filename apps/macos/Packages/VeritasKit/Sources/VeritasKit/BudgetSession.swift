@@ -173,6 +173,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func retrySave() async
 	/// The window has `notice` on screen.
 	func noticeShown(_ notice: DocumentNotice) async
+	/// The window closes this session only to load the file again, so what it's saying is said again.
+	func willReload() async
 	/// Takes the file out of the Trash, back to where it was, and saves it there.
 	func putBackDocument() async throws
 
@@ -664,7 +666,7 @@ public extension BudgetLibrary {
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
 	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
-		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
+		throw FfiError.Io(message: "We couldn't move \(document.lastPathComponent) to the Trash, so it's still in its folder. Drag it to the Trash in Finder instead.")
 	}
 
 	func openCopy(document: URL) async throws -> any BudgetSession {
@@ -720,6 +722,7 @@ public extension BudgetSession {
 
 	func retrySave() async {}
 	func noticeShown(_ notice: DocumentNotice) async {}
+	func willReload() async {}
 	func putBackDocument() async throws {}
 
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}

@@ -10,7 +10,7 @@ import VeritasKit
 /// The sheets are pressed with Return in a real takeover, and the bill rows' End
 /// runs the helper both rows call. Each is one step, so Undo puts back everything it did.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct CloseUndoToastTests {
 	typealias J = TakeoverJourneyTests
 

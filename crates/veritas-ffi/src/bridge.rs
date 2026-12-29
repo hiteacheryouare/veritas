@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use veritas_bridge::set_aside::SetAside;
-use veritas_bridge::view::{self, REFUSED, StatusRow, View, ViewRow};
+use veritas_bridge::view::{self, REFUSED, StatusRow, View, ViewError, ViewRow};
 use veritas_domain::{BudgetData, CoreError, ProposalDecision, ProposalSource};
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::Classification;
@@ -18,8 +18,8 @@ use crate::ai_snapshot::{AiSnapshotOptions, MAX_TRANSACTIONS, export_for_bridge}
 use crate::budget::civil_date;
 use crate::session::Session;
 
-fn io(error: impl std::fmt::Display) -> CoreError {
-	CoreError::Io(format!("the bridge folder: {error}"))
+fn io(error: std::io::Error) -> CoreError {
+	CoreError::Io(ViewError::from(error).0)
 }
 
 fn text(value: &Value) -> String {
@@ -307,7 +307,9 @@ impl Session {
 	) -> Result<(), FfiError> {
 		self.core.call(|session| {
 			let budget_id = session.budget_id()?.ok_or_else(|| {
-				CoreError::Invalid("Save this budget before turning on the bridge.".to_owned())
+				CoreError::Invalid(
+					"Save this budget to a file before you connect an AI app.".to_owned(),
+				)
 			})?;
 			if !view::is_budget_id(&budget_id) {
 				return Err(CoreError::Invalid(

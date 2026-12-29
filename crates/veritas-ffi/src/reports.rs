@@ -1158,7 +1158,7 @@ impl<B: Backend> Core<B> {
 #[uniffi::export]
 impl Session {
 	/// Net Profit for each month from `first` through `last`, and for the
-	/// whole range (R-REP-2, ST-1). Income vs expense and Spending by
+	/// whole range (R-REP-2, ST-1). Income and expenses and Spending by
 	/// category read the same columns (R-REP-5).
 	pub async fn net_profit(
 		&self,

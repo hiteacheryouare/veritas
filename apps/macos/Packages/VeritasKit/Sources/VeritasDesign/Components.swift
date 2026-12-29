@@ -280,8 +280,8 @@ public struct SearchField: View {
 }
 
 public extension View {
-	/// A menu picker, or a menu, in a form row: as wide as its choice, and a
-	/// long name shortens at the end instead of running off the card.
+	/// A menu picker, or a menu, in a form row: as wide as its longest choice, so it never
+	/// moves when the choice does, and a long name shortens at the end instead of running off the card.
 	func formPicker(upTo limit: CGFloat? = nil) -> some View {
 		modifier(FormPicker(limit: limit))
 	}

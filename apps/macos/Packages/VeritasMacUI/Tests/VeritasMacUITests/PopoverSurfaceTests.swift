@@ -6,7 +6,7 @@ import VeritasDesign
 /// A popover's content sits on solid `surface-raised`, not on the system's glass,
 /// so nothing behind it shows through (design/system.md §1 and §3).
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct PopoverSurfaceTests {
 	private struct Anchor: View {
 		@State private var isShown = false

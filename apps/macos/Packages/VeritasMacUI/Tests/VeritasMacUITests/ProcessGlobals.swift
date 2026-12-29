@@ -3,7 +3,8 @@ import Testing
 /// Suites that change or read what the whole process shares, the accent, Reduce
 /// Motion, registered defaults or the flag that turns SwiftUI's accessibility
 /// tree on, run one at a time. Suites run in parallel, and one suite's reset
-/// would otherwise land in the middle of another.
+/// would otherwise land in the middle of another. A suite that saves pictures holds it too,
+/// or another suite's accent gets into them.
 struct ProcessGlobals: SuiteTrait, TestScoping {
 	private actor Gate {
 		private var isHeld = false

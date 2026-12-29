@@ -31,7 +31,7 @@ final class TakeoverJourneyTests: XCTestCase {
 	@MainActor
 	func testAClickBesideTheBillEditorKeepsItsEdits() {
 		let app = openBudget()
-		app.typeKey("3", modifierFlags: .command)
+		app.sidebar("bills").click()
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		app.buttons["bills.new"].click()
 		let sheet = element(app, "sheet.billEditor")

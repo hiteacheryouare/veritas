@@ -16,8 +16,8 @@ mod support;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, AccountRate, AddedInterest, BudgetData,
-	CategoryId, InterestKind, InterestSpan, LoanMethod, LoanPart, PayeeId, ScheduleId, SpanReason,
-	SplitRole, TransactionId, day_after,
+	CategoryId, InterestKind, InterestSpan, LoanMethod, LoanPart, PayeeId, Row, ScheduleId,
+	SpanReason, SplitRole, TransactionId, day_after,
 };
 use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
@@ -797,6 +797,53 @@ fn a_loan_with_a_payment_and_no_bill_is_divided_by_its_own_method() {
 		(last.account.as_str(), last.amount),
 		("car", cents(-11_332))
 	);
+}
+
+/// forecasting.md FC-2: a payment entered ahead is counted once, and a loan it
+/// pays off still owes that month's interest unless a bill pays it. On a daily
+/// loan the payment covers every day before it (INT-4.2).
+#[test]
+fn a_tracked_loan_paid_off_ahead_owes_what_its_method_leaves() {
+	for (method, interest) in [(LoanMethod::Monthly, 188), (LoanMethod::Daily365, 0)] {
+		for has_bill in [false, true] {
+			let mut book = Book::with("2026-12-28", |data| {
+				let mut lent = labeled(AccountLabel::AutoLoan);
+				lent.meta.loan_payment = Some(cents(35_000));
+				lent.meta.loan_payment_day = Some(15);
+				add_loan(data, "car", 85_000, lent);
+				track(data, "car", method, 15, "2026-12-16", 4_500_000);
+			});
+			record(&mut book, "car", "2026-12-15", 35_000, 0, 0);
+			record(&mut book, "car", "2027-01-10", 50_000, 0, 0);
+			book.found(|data| {
+				let rows = data.transactions.values();
+				let ahead = rows.filter(|row| row.date == day("2027-01-10"));
+				let linked = ahead.filter(|row| row.account.as_str() == "checking");
+				let linked = linked.map(|row| veritas_domain::Transaction {
+					schedule: Some(ScheduleId::new("extra")),
+					..row.clone()
+				});
+				linked.map(Row::Transaction).collect()
+			});
+			if has_bill {
+				book.add("car", &to("car", 35_000, monthly("2027-01-15")));
+			}
+			let flows = Forecaster::new(book.data())
+				.unwrap()
+				.scheduled_flows(book.today, day("2027-03-31"))
+				.unwrap()
+				.flows;
+			let flows: Vec<_> = flows
+				.iter()
+				.map(|flow| (flow.date.to_string(), flow.amount.minor()))
+				.collect();
+			let mut expected = vec![("2027-01-10".to_owned(), -50_000)];
+			if !has_bill && interest > 0 {
+				expected.push(("2027-01-15".to_owned(), -interest));
+			}
+			assert_eq!(flows, expected, "{method:?}, paid by a bill: {has_bill}");
+		}
+	}
 }
 
 fn on_day(bill_day: u32, weekend: Option<WeekendMove>) -> BillDate {

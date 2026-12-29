@@ -32,7 +32,6 @@ struct AmountTextField: NSViewRepresentable {
 		view.font = NSFont.monospacedDigitSystemFont(ofSize: TextSize.body.rawValue, weight: .medium)
 			.withDesign(.rounded)
 		view.delegate = context.coordinator
-		view.bezelStyle = .roundedBezel
 		view.focusRingType = .none
 		view.setAccessibilityIdentifier("amountField")
 		return view
@@ -56,6 +55,7 @@ struct AmountTextField: NSViewRepresentable {
 		}
 		view.hasProblem = hasProblem || field.problem != nil
 		view.increasesContrast = context.environment.colorSchemeContrast == .increased
+		view.isLarge = context.environment.controlSize == .large
 		view.refreshBorder()
 	}
 
@@ -96,6 +96,32 @@ struct AmountTextField: NSViewRepresentable {
 }
 
 final class FocusingTextField: NSTextField {
+	override static var cellClass: AnyClass? {
+		get { AmountFieldCell.self }
+		set {}
+	}
+
+	override init(frame: NSRect) {
+		super.init(frame: frame)
+		isEditable = true
+		isSelectable = true
+		isBezeled = false
+		drawsBackground = false
+		cell?.isScrollable = true
+		cell?.wraps = false
+	}
+
+	required init?(coder: NSCoder) { nil }
+
+	/// `.veritasField()`'s heights, so an amount lines up with a text field in the same form.
+	var isLarge = false {
+		didSet { if isLarge != oldValue { invalidateIntrinsicContentSize() } }
+	}
+
+	override var intrinsicContentSize: NSSize {
+		NSSize(width: NSView.noIntrinsicMetric, height: isLarge ? Size.control : Size.controlSmall - 2)
+	}
+
 	var takesFocus = true
 	/// Off when a typed key opened the field, so the next key appends to it.
 	var opensWithSelection = true
@@ -117,6 +143,7 @@ final class FocusingTextField: NSTextField {
 		effectiveAppearance.performAsCurrentDrawingAppearance {
 			let edge = color.nsColor.cgColor
 			layer?.borderColor = isEnabled ? edge : edge.copy(alpha: edge.alpha * 0.55)
+			layer?.backgroundColor = ColorToken.surfaceField.nsColor.cgColor
 		}
 	}
 
@@ -170,6 +197,26 @@ final class FocusingTextField: NSTextField {
 		} else {
 			currentEditor()?.selectedRange = NSRange(location: stringValue.utf16.count, length: 0)
 		}
+	}
+}
+
+/// Without a bezel, a field's text sits at its top edge. This centers it, with the field's own padding.
+private final class AmountFieldCell: NSTextFieldCell {
+	private func text(in rect: NSRect) -> NSRect {
+		let height = min(cellSize(forBounds: rect).height, rect.height)
+		return NSRect(x: rect.minX + Spacing.s1, y: rect.minY + ((rect.height - height) / 2).rounded(), width: max(rect.width - 2 * Spacing.s1, 0), height: height)
+	}
+
+	override func drawInterior(withFrame frame: NSRect, in view: NSView) {
+		super.drawInterior(withFrame: text(in: frame), in: view)
+	}
+
+	override func edit(withFrame rect: NSRect, in view: NSView, editor: NSText, delegate: Any?, event: NSEvent?) {
+		super.edit(withFrame: text(in: rect), in: view, editor: editor, delegate: delegate, event: event)
+	}
+
+	override func select(withFrame rect: NSRect, in view: NSView, editor: NSText, delegate: Any?, start: Int, length: Int) {
+		super.select(withFrame: text(in: rect), in: view, editor: editor, delegate: delegate, start: start, length: length)
 	}
 }
 

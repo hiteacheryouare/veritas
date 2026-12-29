@@ -4,7 +4,7 @@ description: Where your budget lives, how Veritas saves it, the snapshots and ba
 section: guide
 group: keep
 order: 1
-updated: 2026-12-20
+updated: 2026-12-28
 faq:
   - q: Do I need to save?
     a: No. Veritas saves your budget file on its own after every change. There's no Save command to remember.
@@ -28,6 +28,8 @@ Your budget is a record of real money, and losing it would mean months of work. 
 A budget is a single file ending in `.veritas`, saved wherever you chose when you made it. You can move it, copy it, put it in a synced folder, or back it up with Time Machine like any other document. **Open Budget…** (<kbd>⌘</kbd><kbd>O</kbd>) and **Open Recent** in the File menu list the budgets this Mac has opened.
 
 While a budget is open, Veritas works on a private **working copy** of it inside the app's own storage. Every change you make is written to the working copy at once, and Veritas then saves the `.veritas` file from it, a moment later, in one step. The file is never half-written, so a crash or a sync service can't catch it in the middle of a save. If your Mac shuts down unexpectedly, the next launch finds any change the file didn't get yet and saves it first.
+
+Close a budget before you move it to another drive. Finder moves a file between drives by copying it and then deleting the original, so a change Veritas saves in those few seconds goes into the original just before it's deleted, and the file on the new drive never gets it. The change is still in this Mac's working copy, and if you keep working in that window, Veritas saves the file again in its old folder with every change and tells you so.
 
 Settings › Backups › **Budgets on this Mac** lists the working copies on this Mac with Show in Finder and **Remove from This Mac**. Removing one deletes the Mac's copy and its snapshots, and leaves the `.veritas` file where it is. If the copy has changes the file never got, which only happens when the file can't be found, Veritas says so before you remove it.
 

@@ -104,7 +104,7 @@ struct ReportEditor: View {
 		}
 		EditorField(ReportCardWords.dateRange) {
 			Picker(ReportCardWords.dateRange, selection: Binding(get: { draft.settings.dateStatic ? "" : (draft.settings.dateRange ?? "") }, set: setRange)) {
-				ForEach(ReportDateRanges.names, id: \.self) { Text($0).tag($0) }
+				ForEach(ReportDateRanges.names, id: \.self) { Text(ReportDateRanges.title($0)).tag($0) }
 				Text(ReportCardWords.fixedDates).tag("")
 			}
 			.accessibilityIdentifier("customReport.range")

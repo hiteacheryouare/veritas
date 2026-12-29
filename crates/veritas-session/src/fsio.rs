@@ -4,11 +4,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use veritas_domain::CoreError;
+use veritas_domain::{CoreError, budget_file_error, file_error};
 
 pub(crate) fn io_error(action: &str, path: &Path) -> impl FnOnce(io::Error) -> CoreError {
-	let context = format!("couldn't {action} {}", path.display());
-	move |error| CoreError::Io(format!("{context}: {error}"))
+	move |error| file_error(action, path, &error)
+}
+
+/// [`io_error`] for a file or folder only Veritas names.
+pub(crate) fn budget_error(action: &str) -> impl FnOnce(io::Error) -> CoreError {
+	move |error| budget_file_error(action, &error)
 }
 
 pub(crate) fn storage_error(error: rusqlite::Error) -> CoreError {
@@ -18,14 +22,14 @@ pub(crate) fn storage_error(error: rusqlite::Error) -> CoreError {
 pub(crate) fn sync_file(path: &Path) -> Result<(), CoreError> {
 	File::open(path)
 		.and_then(|file| file.sync_all())
-		.map_err(io_error("flush", path))
+		.map_err(io_error("save", path))
 }
 
 /// Flushes every file directly in `dir`, then `dir` itself, so a folder that
 /// is about to be renamed into place holds whole files after a power cut.
 pub(crate) fn sync_folder(dir: &Path) -> Result<(), CoreError> {
-	for entry in fs::read_dir(dir).map_err(io_error("read", dir))? {
-		let path = entry.map_err(io_error("read", dir))?.path();
+	for entry in fs::read_dir(dir).map_err(budget_error("save"))? {
+		let path = entry.map_err(budget_error("save"))?.path();
 		if path.is_file() {
 			sync_file(&path)?;
 		}
@@ -56,7 +60,11 @@ const STALE_AFTER: Duration = Duration::from_secs(60 * 60);
 /// Creates a fresh, empty temp file for `name` in `dir`. The name is unique
 /// to this process and call, and `create_new` makes sure no other writer
 /// already has it.
-pub(crate) fn reserve_partial(dir: &Path, name: &str) -> Result<(PathBuf, File), CoreError> {
+pub(crate) fn reserve_partial(
+	dir: &Path,
+	name: &str,
+	failed: impl FnOnce(io::Error) -> CoreError,
+) -> Result<(PathBuf, File), CoreError> {
 	static NEXT: AtomicU64 = AtomicU64::new(0);
 	loop {
 		let path = dir.join(format!(
@@ -67,7 +75,7 @@ pub(crate) fn reserve_partial(dir: &Path, name: &str) -> Result<(PathBuf, File),
 		match OpenOptions::new().write(true).create_new(true).open(&path) {
 			Ok(file) => return Ok((path, file)),
 			Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-			Err(error) => return Err(io_error("write in", dir)(error)),
+			Err(error) => return Err(failed(error)),
 		}
 	}
 }

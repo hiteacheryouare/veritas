@@ -100,7 +100,7 @@ fn as_ruled(data: &BudgetData, row: &Transaction) -> RuleTransaction {
 
 fn cannot_run(reason: &str) -> CoreError {
 	CoreError::Invalid(format!(
-		"Veritas can't run this rule's actions here because of {reason}. Apply it in Actual."
+		"We can't run this rule's actions because of {reason}, so apply it in Actual."
 	))
 }
 
@@ -359,7 +359,7 @@ pub fn preview(data: &BudgetData, source: Source) -> Result<Vec<Match>, CoreErro
 	let rule = rule_of(data, source)?;
 	let ids = matching(data, &rule).map_err(|reason| {
 		CoreError::Invalid(format!(
-			"Veritas can't search for this rule's matches because of {reason}. Use Actual for this one."
+			"We can't find this rule's matches because of {reason}, so use Actual for this one."
 		))
 	})?;
 	let planned = apply_rule(data, &rule, &ids, 0.0)?;

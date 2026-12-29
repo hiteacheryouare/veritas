@@ -88,7 +88,7 @@ pub enum Command {
 	/// v57, TB-12: budgets the envelopes a gross-split paycheck spent from,
 	/// each up to what the paycheck took from it, never past the To Budget
 	/// left. Re-planned from the sheet; `NotFound` for a transaction that is
-	/// gone, `Invalid` ("not a gross-split paycheck", "nothing to assign")
+	/// gone, `Invalid` ("not a gross-split paycheck", "There's nothing to assign right now.")
 	/// when there is nothing to write. One undo step, "Assign Withholding".
 	AssignWithholding {
 		transaction_id: String,
@@ -453,7 +453,7 @@ pub enum Command {
 	},
 	/// v63, VAL-2.6: the closing value, then the close, as one undo step.
 	/// `closeAccount` refuses a valued account whose balance isn't 0 with
-	/// "Enter its value on the closing date (0 if gone)."; this is the way.
+	/// "Enter what it was worth on the closing date, or 0 if it's gone."; this is the way.
 	CloseValuedAccount {
 		account_id: String,
 		date: String,

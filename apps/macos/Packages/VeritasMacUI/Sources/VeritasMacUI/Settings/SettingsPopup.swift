@@ -113,7 +113,7 @@ struct SettingsPopup: View {
 		return ScrollView {
 			VStack(spacing: Spacing.s2) {
 				if hits.isEmpty {
-					Text("No settings match \"\(query)\"")
+					Text("No settings match “\(query)”")
 						.foregroundStyle(.textSecondary)
 						.frame(maxWidth: .infinity)
 						.padding(.top, Spacing.s6)

@@ -9,6 +9,7 @@ import VeritasKit
 /// "Upgrade to Veritas features" on the stub budget, every step, light and
 /// dark, into target/screenshots/upgrade.
 @MainActor
+@Suite(.processGlobals)
 struct UpgradeScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

@@ -34,9 +34,9 @@ public struct BudgetNames: Hashable, Sendable {
 
 	public var openAccounts: [AccountDetail] { accounts.filter { !$0.closed } }
 
-	/// How the bill and rule payee pickers list a payee.
-	public func payeeLabel(_ payee: PayeeDetail) -> String {
-		[PayeeText(payee).label, repeatedTransfers.balance(of: payee)].compactMap(\.self).joined(separator: "  ")
+	/// How the bill and rule payee pickers list a payee. `receives` is nil where the direction isn't known.
+	public func payeeLabel(_ payee: PayeeDetail, receives: Bool?) -> String {
+		[PayeeText(payee, receives: receives).label, repeatedTransfers.balance(of: payee)].compactMap(\.self).joined(separator: "  ")
 	}
 
 	public func payee(_ id: String?) -> String? { id.flatMap { id in payees.first { $0.id == id }?.name } }

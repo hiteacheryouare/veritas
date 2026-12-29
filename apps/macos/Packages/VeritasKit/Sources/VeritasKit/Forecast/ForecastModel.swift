@@ -14,7 +14,7 @@ public final class ForecastModel {
 
 	public private(set) var forecast: Forecast?
 	public private(set) var failure: LoadFailure?
-	/// VAL-7.2: "Asset values are held at their last update…", when the budget has a valued account.
+	/// VAL-7.2: "The forecast assumes no gain or loss…", when the budget has a valued account.
 	public private(set) var assetValueNote: String?
 	public private(set) var scenarios: [ScenarioSummary] = []
 	public var horizon: UInt32 = 12

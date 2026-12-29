@@ -7,7 +7,7 @@ import VeritasKit
 
 /// The window with no budget open (design/layouts.md §19), into target/screenshots/first-screen.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct FirstScreenTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

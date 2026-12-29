@@ -59,7 +59,7 @@ public enum ReportCardWords {
 	public static let nextBill = "Next to pay"
 	public static let addedThisMonth = "Added this month"
 	public static let budgetMoves = "Moves between budget accounts"
-	public static let budgetMovesNote = "Money moved between your budget accounts, like card payments. It isn't in the total."
+	public static let budgetMovesNote = "Card payments and other moves between your budget accounts aren't in the total."
 
 	/// Measured from the end of the day before the card's dates begin.
 	public static func owedChange(_ change: Int64, before first: String, format: MoneyFormat, today: String = WorkspaceModel.today()) -> String {
@@ -99,7 +99,7 @@ public enum ReportCardWords {
 	// MARK: Lines (RC-2.2, 3.1, 5.2, 6.4, 6.5)
 
 	public static func unsorted(_ amount: Int64, isExpenses: Bool, format: MoneyFormat) -> String {
-		"\(format.amount(amount)) of \(isExpenses ? "Expenses" : "Spending") went to accounts outside the budget, and may be debt paydown or savings."
+		"\(format.amount(amount)) of \(isExpenses ? "Expenses" : "Spending") went to accounts outside your budget, and may be debt paydown or savings."
 	}
 
 	public static func cameIn(_ amount: Int64, format: MoneyFormat) -> String {
@@ -127,26 +127,26 @@ public enum ReportCardWords {
 
 	public static func empty(_ card: MoneyWentCard) -> (text: String, action: String?) {
 		card.noTransactions
-			? ("This budget has no transactions yet.", "Add a Transaction…")
+			? ("This budget has no transactions yet.", "Add Transaction")
 			: ("\(dates(card.dates)): nothing left your budget accounts.", nil)
 	}
 
 	public static func empty(_ card: NetProfitCard) -> (text: String, action: String?) {
 		card.noTransactions
-			? ("This budget has no transactions yet.", "Add a Transaction…")
+			? ("This budget has no transactions yet.", "Add Transaction")
 			: ("\(dates(card.dates)): no income and no expenses.", nil)
 	}
 
 	public static let importTransactions = "Import a CSV…"
-	public static let noLoans = (text: "This budget has no loans.", action: "Add a Loan…")
-	public static let noBills = (text: "No bills or outgoing scheduled transactions are active, and none were paid this month.", action: "New Bill")
+	public static let noLoans = (text: "This budget has no loans.", action: "New Loan")
+	public static let noBills = (text: "You have no active bills or scheduled transactions going out, and none were paid this month.", action: "New Bill")
 	public static let noGoals = (text: "You have no open goals.", action: "New Goal")
 
 	// MARK: About each card
 
 	public static func about(_ kind: WidgetKind) -> String? {
 		switch kind {
-		case .moneyWent: "Spending, debt paydown and savings from your budget accounts in these dates, plus any unreviewed transfers. Moves between your budget accounts, like card payments, aren't in the total."
+		case .moneyWent: "Spending, debt paydown and savings from your budget accounts for these dates, plus any unreviewed transfers. Moves between your budget accounts, like card payments, aren't in the total."
 		case .netProfit: "Income minus expenses for these dates. It leaves out debt paydown and savings, which are in Where your money went."
 		case .debtPaydown: "Transfers from your budget to your loans, in envelopes that count as debt paydown. Owed on loans can move by a different amount, because interest and other charges change it too."
 		case .bills: "What's left to pay on bills and scheduled transactions by the date shown, and what you've paid on them this month. Near the end of the month, that date falls in the next one."
@@ -207,7 +207,7 @@ public enum ReportCardWords {
 	public static let budgetBalanceEnd = "Budget balance at the end"
 	public static let movedOtherwise = "The balance also changed for reasons that aren't in net cash flow, and the table lists them."
 	public static func endOf(_ month: Month) -> String { "At the end of \(ReportPeriod.monthYear(month))" }
-	public static let sankeyExplainer = "Read it from left to right. Everything that came in, refunds and earlier balances included, pools in the middle, and the bands to the right show where it went. Unallocated is the part that went nowhere."
+	public static let sankeyExplainer = "Everything that came in, refunds and earlier balances included, pools in the middle, and the bands to its right show where it went. Unallocated is the part that went nowhere."
 	public static let aboutNetProfit = "Did your income cover your expenses, and which envelopes made the difference?"
 	public static let aboutSankey = "Where did the money that came in end up?"
 
@@ -370,7 +370,7 @@ public enum ReportCardWords {
 	public static let showEmpty = "Show empty rows"
 	public static let showOffBudget = "Show off-budget accounts"
 	public static let showHiddenEnvelopes = "Show hidden envelopes"
-	public static let showNoEnvelope = "Show transactions with no envelope"
+	public static let showNoEnvelope = "Show uncategorized transactions"
 	public static let includeCurrent = "Include the current interval"
 	public static let trimIntervals = "Trim empty intervals"
 
@@ -418,7 +418,7 @@ public enum ReportCardWords {
 		"\(format.amount(Int64(amount.magnitude))) from \(account) on \(DatePreferences.text(civil: date))"
 	}
 	public static let splitLine = "This payment is one line of a split, so choose its envelope in the transaction itself."
-	public static let betweenBudgetAccounts = "This is a transfer between two of your budget accounts whose other side is missing or doesn't match, so an envelope can't settle it. Open the transaction to fix it there."
+	public static let betweenBudgetAccounts = "This is a transfer between two of your budget accounts whose other side is missing or doesn't match, so choosing an envelope can't settle it."
 	public static let openTransaction = "Open Transaction…"
 	public static let skip = "Skip"
 	public static let nothingLeft = "Every payment here has an envelope now."
@@ -434,7 +434,7 @@ public enum ReportCardWords {
 	public static func kind(_ kind: CategoryKind) -> (title: String, detail: String) {
 		switch kind {
 		case .debtPrincipal: ("Debt paydown", "Payments that bring down a loan or a debt.")
-		case .savings: ("Savings", "Money you set aside or invest.")
+		case .savings: ("Savings", "Money you save or invest.")
 		case .expense, .income: ("Spending", "Money that's gone once you pay it.")
 		}
 	}

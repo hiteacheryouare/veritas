@@ -42,8 +42,8 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 ## Fields
 
 - `.veritasField()` on a `TextField`: `surface-field`, a hairline `edge-control`, `radius-field`, height = the control size, and a 2 pt `accent.ring` ring outside while focused. The ring follows the field's own focus, so a caller's `.focused` binding keeps working (`ComponentBehaviorTests`).
-- `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. A screen that moves focus to it passes `isFocused:`, never `.focused`, so the text, the ring and the screen share one focus state. ⌘K's field is the one exception, because it sits on glass.
-- `.formPicker()` on a menu `Picker` in a form row: as wide as its choice up to 300, and a longer name shortens at the end. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
+- `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. A screen that moves focus to it passes `isFocused:`, never `.focused`, so the text, the ring and the screen share one focus state. ⌘K's field is the one exception: it is the top row of its own panel, `text-heading` and 48 tall, always focused, and Esc closes the panel.
+- `.formPicker()` on a menu `Picker` in a form row: as wide as its longest choice, up to the column (`formColumn`, 300 unless the dialog sets it) or the limit passed in `upTo:`. It keeps that width when the choice changes, and a longer name shortens at the end. Never a fixed `.frame(width:)`, which centers a narrower button and leaves it short of the row's trailing edge. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
 - Invalid (`.veritasField(hasProblem:)`): the edge becomes 1.5 pt `danger.ink` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
 - Amount fields keep `AmountTextField`, which draws the same ring and the same invalid state.
 
@@ -65,7 +65,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - Keys: ⌘F focuses it on any page that has one. Esc clears the text, and with no text returns focus to the list. ↓ moves into the results. Return opens the first match only where opening is what a row does.
 - VoiceOver: a search field named for what it searches; the match count is announced once typing stops.
 - Focus and Increase Contrast as for any field. The clear button and results never animate.
-- Used in: registers, Payees, Accounts' bank picker, Settings, Rules, the Add Card gallery, the logo picker, All reports. The command palette keeps its own field, which sits on glass.
+- Used in: registers, Payees, Accounts' bank picker, Settings, Rules, the Add Card gallery, the logo picker, All reports. The command palette keeps its own field (Command palette).
 
 ### Form rows
 
@@ -77,7 +77,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 | small 440 | 360 | up to 104 | 16 | up to 240 |
 | large 800, right pane | 468 | up to 144 | 16 | up to 308 |
 
-- The control's column is trailing aligned. A pop-up button is as wide as its value needs, up to the column, and truncates at the tail beyond it. Its `.help` and accessibility value carry the full text. `.fixedSize()` on a picker is what clipped names, and it goes.
+- The control's column is trailing aligned. A pop-up button is as wide as its longest choice, up to the column, so it never changes width when the choice does. A chosen name longer than that truncates at the tail. Where the choices are names a person typed (payees, accounts, envelopes, groups), the call site adds `.help` with the full chosen name. A system `Picker` already gives VoiceOver the full name; a button drawn to look like one sets `.accessibilityValue` itself. `.fixedSize()` on a picker is what clipped names, and it goes.
 - Menu items never truncate; the open menu is as wide as its longest item.
 - Text fields fill the control column. Amount and date fields take 140, trailing.
 - A label wraps to two lines before the control gives anything up. If the control still can't fit (large text, a translated label), the control drops under the label at full width (`ViewThatFits`).
@@ -257,7 +257,7 @@ A `medium` takeover, titled for the thing it belongs to.
 
 - `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` under the toolbar, padding 12 by 8, min height 36.
 - Symbol in the tone's `ink`, message in `text-primary` body, at most two lines; one `small` `.secondary` action; a `small` `.icon` × on every notice. `dismiss` is a required argument, so a notice that can't be dismissed doesn't compile. `NoticeDismissals` keeps what was hidden, by notice id and message (`layouts.md` §9).
-- `NoticeStack` shows at most two, ordered danger, warning, action, info, success.
+- `NoticeStack` shows at most two, ordered danger, warning, action, info, success. The window's notices and its page's share that count: `sharesNotices(_:)` puts the window's above the page and tells each stack about the other.
 - Folds in with `settle`, content fading in over the second half; folds out with `exit`. Announced once to VoiceOver.
 - Increase Contrast: `edge` border in `ink`, symbol in `ink-strong`.
 - Mode bars (reconcile, find) are not notices. They keep a full-width strip on `accent.soft` with a hairline under it.
@@ -321,7 +321,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 ## Command palette
 
-⌘K. A glass shell (`.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))`), 640 wide, its top edge at 20% of the window's height, no scrim. The search field sits on the glass; results sit on `surface-raised` inside, rows 32, the selected row `accent.soft`. It indexes every menu command, every screen, account, envelope, goal and report by name.
+⌘K. A glass shell (`.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))`), 640 wide, its top edge at 20% of the window's height, no scrim. The search field and the results both sit on solid `surface-raised` inside; the field row is 48, result rows 32, the selected row `accent.soft`. It indexes every menu command, every screen, account, envelope, goal and report by name.
 
 ## Empty states
 

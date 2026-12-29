@@ -13,7 +13,7 @@ use std::path::Path;
 
 use veritas_domain::{
 	BudgetData, BudgetType, CivilDate, CoreError, FormatPrefs, ImportSource, NewAccountKind,
-	NewBudget, NumberFormat, NumberStyle, Row, Transaction, YearMonth,
+	NewBudget, NumberFormat, NumberStyle, Row, Transaction, YearMonth, file_reason,
 };
 use veritas_providers::csv_import::DateFormat;
 use veritas_providers::ynab::{self, Block, InputFile, Marks, PlanOutcome, loss};
@@ -659,8 +659,9 @@ impl<B: Backend> Session<B> {
 			return Err(match std::fs::remove_dir_all(budget_dir) {
 				Ok(()) => error,
 				Err(left) => CoreError::Io(format!(
-					"The import stopped ({error}), and the unfinished budget at {} couldn't be removed ({left}). Move that folder to the Trash.",
-					budget_dir.display()
+					"The import stopped ({}), and we couldn't clear away the part it had already made ({}). It doesn't show up anywhere in Veritas and only takes up space on this Mac, so you can import the files again.",
+					error.plain(),
+					file_reason(&left)
 				)),
 			});
 		}

@@ -305,7 +305,7 @@ Pictures are those of accounts, of bills and of credit and debit cards. With onl
 
 **Settings › Backups, under Back Up Now** (`BackupWords.contents`), always shown, so it holds for a budget with none of these:
 
-> Each backup includes any suggestions from your AI app, pictures you uploaded, saved CSV mappings, statement packets and the cards in your Wallet, but not the settings kept on this Mac. Gift and transit card numbers, PINs and pictures go only into the .veritas copy, and the numbers and PINs are encrypted there.
+> Each backup is a .veritas copy of the budget and an Actual export of it, and both include any suggestions from your AI app, pictures you uploaded, saved CSV mappings, statement packets and the cards in your Wallet. Gift and transit card numbers, PINs and card pictures go only into the .veritas copy, where the numbers and PINs are encrypted. Settings kept on this Mac aren't backed up.
 
 ### 6.2 The others
 

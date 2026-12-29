@@ -88,13 +88,13 @@ private func preview(
 private func stated(date: String? = "2027-03-31", value: Int64? = 1_100_000, unchanged: Bool = false, belowZeroLine: String? = nil) -> ImportStatementValue {
 	ImportStatementValue(
 		date: date, value: value, replacesLine: nil, unchanged: unchanged,
-		movedLine: "Money moved in the file 150.00, recorded 50.00.", summedRows: nil, belowZeroLine: belowZeroLine
+		movedLine: "Money in minus money out is 150.00 on the statement, and 50.00 for the transfers already recorded in this account on those dates.", summedRows: nil, belowZeroLine: belowZeroLine
 	)
 }
 
 private let rowsImported = "This file is already imported. Every row in it is in the budget."
 private let rowsAndValueImported = "This file is already imported. Its rows and its value are in the budget."
-private let belowZero = "This statement's value is -200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+private let belowZero = "This statement's value is -200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 private let leavesBelowZero = "This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"
 
 @MainActor
@@ -239,7 +239,7 @@ struct ImportTransactionsModelTests {
 		let (model, session, _) = await model(preview([row(0, .new)], value: stated()))
 		let field = try #require(model.value)
 		#expect(field.label == "Value on Mar 31, 2027")
-		#expect(field.movedLine == "Money moved in the file 150.00, recorded 50.00.")
+		#expect(field.movedLine == "Money in minus money out is 150.00 on the statement, and 50.00 for the transfers already recorded in this account on those dates.")
 		field.amount.type("12000")
 		#expect(await model.apply())
 		guard case .importTransactions(_, _, _, _, let value) = try #require(session.commands.first) else {

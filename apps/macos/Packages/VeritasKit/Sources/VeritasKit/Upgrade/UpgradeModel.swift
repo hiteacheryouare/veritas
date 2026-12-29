@@ -262,7 +262,7 @@ public final class UpgradeModel: Identifiable {
 			if case .inline(let message) = ErrorPresentation(error) {
 				problem = message
 			} else {
-				problem = "We couldn't work out the figures. Try again."
+				problem = "We couldn't preview these changes, so nothing has changed yet. Click Continue to try again."
 			}
 		case nil:
 			break

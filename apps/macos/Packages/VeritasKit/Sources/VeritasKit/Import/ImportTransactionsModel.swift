@@ -90,7 +90,7 @@ public final class ImportTransactionsModel: Identifiable {
 			if case .inline(let message) = ErrorPresentation(error) {
 				problem = message
 			} else {
-				problem = "We couldn't read this file."
+				problem = "We couldn't read this file. Download it from your bank again, or choose another one."
 			}
 		}
 	}

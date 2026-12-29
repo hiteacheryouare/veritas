@@ -338,7 +338,7 @@ struct RunsList: View {
 	}
 }
 
-/// "When did the pot run out?" (`MonteCarloHistogram`): the runs that ran
+/// "When did the money run out?" (`MonteCarloHistogram`): the runs that ran
 /// out, by the age of the year they couldn't fund, with the typical age
 /// dashed.
 struct DepletionHistogram: View {

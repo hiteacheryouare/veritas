@@ -1,6 +1,7 @@
 import Darwin
 import SystemConfiguration
 import Foundation
+import VeritasCore
 
 /// Why Veritas stopped saving to a document. Kept in the binding, so the
 /// window says so again after a relaunch and nothing is ever written over it.
@@ -121,6 +122,12 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 		lineage.contains(generation) || writtenAgain?.generation == generation || backups?.contains { $0.generation == generation } == true
 	}
 
+	/// A file of this budget, one set aside from it, or one sharing its history.
+	public func isVersion(_ other: DocumentHeader) -> Bool {
+		other.budgetId == budgetID || hasSeen(other.generation) || wasSetAside(other.generation)
+			|| other.lineage.contains { lineage.contains($0) || wasSetAside($0) }
+	}
+
 	public func wasSetAside(_ generation: String) -> Bool {
 		setAside?.contains(generation) == true
 	}
@@ -208,7 +215,7 @@ public struct BindingStore: Sendable {
 		do {
 			try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 		} catch {
-			throw DocumentError.io("Can't create \(root.path(percentEncoded: false)). Check that the disk has space.")
+			throw DocumentError.io(DocumentWords.copyNotMade)
 		}
 	}
 
@@ -237,13 +244,13 @@ public struct BindingStore: Sendable {
 		do {
 			let data = try JSONEncoder().encode(binding)
 			guard FileManager.default.createFile(atPath: partial.path(percentEncoded: false), contents: data) else {
-				throw DocumentError.io("Can't write in \(folder.path(percentEncoded: false)).")
+				throw DocumentError.io(DocumentWords.copyNotUpdated)
 			}
 			let handle = try FileHandle(forWritingTo: partial)
 			_ = fcntl(handle.fileDescriptor, F_FULLFSYNC)
 			try handle.close()
 			guard rename(partial.path(percentEncoded: false), target.path(percentEncoded: false)) == 0 else {
-				throw DocumentError.io("Can't update \(target.path(percentEncoded: false)).")
+				throw DocumentError.io(DocumentWords.copyNotUpdated)
 			}
 			let directory = open(folder.path(percentEncoded: false), O_RDONLY)
 			if directory >= 0 {
@@ -252,7 +259,7 @@ public struct BindingStore: Sendable {
 			}
 		} catch {
 			try? FileManager.default.removeItem(at: partial)
-			throw error as? DocumentError ?? DocumentError.io("Can't update \(target.path(percentEncoded: false)). Check that the disk has space.")
+			throw error as? DocumentError ?? DocumentError.io(DocumentWords.copyNotUpdated)
 		}
 	}
 

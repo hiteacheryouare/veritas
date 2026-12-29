@@ -259,7 +259,7 @@ struct UpgradeSheet: View {
 		switch conversion {
 		case .report: "Net worth card"
 		case .goal: "Goal"
-		case .kind: "Debt or savings envelope"
+		case .kind: "Debt paydown or savings envelope"
 		case .bill: "Bill name"
 		}
 	}
@@ -326,7 +326,7 @@ private struct UpgradeRow: View {
 				HStack {
 					Text("Target")
 					AmountTextField(field: field, takesFocus: false) { _ in }
-						.frame(width: 140, height: 26)
+						.frame(width: 140)
 						.accessibilityIdentifier("upgrade.target.\(suggestion.key)")
 					if let date = suggestion.proposal.targetDate {
 						Text("by \(UpgradeWords.day(date))").foregroundStyle(.textSecondary)

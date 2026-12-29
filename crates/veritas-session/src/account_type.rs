@@ -111,7 +111,7 @@ pub fn label_sentence(label: AccountLabel) -> &'static str {
 	match label {
 		AccountLabel::Checking => "A bank account for everyday deposits and payments.",
 		AccountLabel::Savings => {
-			"A bank account inside your budget for money you keep apart from checking. Moving money into it from another budget account is moving money, not the Savings line of reports."
+			"A bank account inside your budget for money you keep apart from checking. Money you move into it from another budget account doesn't count as Savings in reports."
 		}
 		AccountLabel::Cash => "Cash you hold, such as a wallet or a cash box.",
 		AccountLabel::CreditCard => {

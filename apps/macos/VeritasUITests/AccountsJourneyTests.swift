@@ -302,9 +302,9 @@ final class AccountsJourneyTests: XCTestCase {
 		func shows(_ words: String) -> Bool {
 			sheet.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch.exists
 		}
-		XCTAssertTrue(shows("rows will change how they are counted:"))
+		XCTAssertTrue(shows("entries will count differently:"))
 		XCTAssertTrue(shows("become Unreviewed transfers"))
-		XCTAssertTrue(shows("Net Profit screen, "))
+		XCTAssertTrue(shows("Net profit screen, "))
 		attachScreenshot(of: app, named: "off-budget-flip-confirm")
 		XCTAssertEqual(sheet.buttons["flip.confirm"].label, "Move Off Budget")
 		sheet.buttons["flip.cancel"].click()
@@ -380,7 +380,7 @@ final class AccountsJourneyTests: XCTestCase {
 	private func openAccounts() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.typeKey("2", modifierFlags: .command)
+		app.sidebar("accounts").click()
 		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5))
 		return app
 	}

@@ -43,7 +43,7 @@ struct SnapshotChoicesForm: View {
 	static let amounts = "Amounts"
 	static let leftOutNote = "Accounts and envelopes you leave out still count in your totals, so their amounts can sometimes be worked out."
 	static let percentNote = "Percentages hide the amounts but not how your money is divided, so one real amount is enough for an AI app to work out the rest."
-	static let freeTextNote = "Names and notes go in as you wrote them, including any amounts in them. Hide notes leaves the notes out."
+	static let freeTextNote = "Names and notes go in as you wrote them, including any amounts in them."
 	static let namesNote = "Names go in as you wrote them, including any amounts in them."
 
 	@Binding var choices: SnapshotChoices
