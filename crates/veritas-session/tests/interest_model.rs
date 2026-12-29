@@ -1462,7 +1462,15 @@ proptest! {
 				}
 				continue;
 			}
-			let now = &book.data().account_interest[&id(loan)];
+			let now = book.data().account_interest[&id(loan)].clone();
+			// A payment the other way moved past is remembered, though it's the
+			// last one again.
+			let remembers = was.set_up_paid.is_none() && now.set_up_paid == now.last_paid;
+			let now = &if remembers {
+				AccountInterest { set_up_paid: None, ..now }
+			} else {
+				now
+			};
 			if records(&book) == recorded && now == &was {
 				prop_assert_eq!(interest_so_far(&book, loan), before);
 			}

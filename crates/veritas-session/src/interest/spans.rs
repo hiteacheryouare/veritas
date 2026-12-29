@@ -592,7 +592,10 @@ pub(super) fn rebuilt(
 	builds: (LoanMethod, u8),
 	spans: &[InterestSpan],
 ) -> Result<Option<AccountInterest>, CoreError> {
-	let moved_past = set_up_before(settings);
+	let with_interest = |paid: &CivilDate| {
+		settings.last_paid == Some(*paid) && facts.interest_paid_in(*paid, Some(*paid)).is_some()
+	};
+	let moved_past = set_up_before(settings).filter(|paid| !with_interest(paid));
 	let known = |paid: &CivilDate| paid_none(facts, *paid) && !in_a_figure(settings, *paid);
 	let Some(set_up) = moved_past.or(settings.last_paid.filter(known)) else {
 		return Ok(None);

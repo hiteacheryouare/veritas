@@ -609,7 +609,8 @@ impl LoanInterest {
 			};
 			let before = |day| self.is_before(period.end, period.holds, period.days().from, day);
 			let stays = self.fixed.contains(&period.end) || period.is_settled(self.accrue_from);
-			if stays && !before(day) && until.is_none_or(before) {
+			let after = !self.has_days_before(period.end, period.holds, period.days().from, day);
+			if stays && after && until.is_none_or(before) {
 				taken = taken.checked_add(took)?;
 			}
 		}
@@ -629,15 +630,15 @@ impl LoanInterest {
 		for tile in self.tiles(today)? {
 			let from = tile.holds.map_or(tile.from, |days| days.from);
 			let before = |day| self.is_before(tile.end, tile.holds, from, day);
-			if before(paid) && !before(since) {
+			let after = !self.has_days_before(tile.end, tile.holds, from, since);
+			if before(paid) && after {
 				taken = taken.checked_add(tile.took)?;
 			}
 		}
 		Ok(taken)
 	}
 
-	/// Whether a period takes none of what was unpaid after a payment on `day`,
-	/// as it ended by then or, counted by days, began before it.
+	/// Whether a period ended by `day` or has days before it.
 	fn is_before(
 		&self,
 		end: CivilDate,
@@ -645,7 +646,23 @@ impl LoanInterest {
 		from: CivilDate,
 		day: CivilDate,
 	) -> bool {
-		end <= day || self.counts_days(end, holds) && from < day
+		end <= day || self.has_days_before(end, holds, from, day)
+	}
+
+	/// The same without one for `day` alone, which has what was unpaid then on a
+	/// loan never paid.
+	fn has_days_before(
+		&self,
+		end: CivilDate,
+		holds: Option<HeldDays>,
+		from: CivilDate,
+		day: CivilDate,
+	) -> bool {
+		if self.counts_days(end, holds) {
+			from < day
+		} else {
+			end <= day
+		}
 	}
 
 	/// Every period that ended before `on` and every payment through it, in the
@@ -701,11 +718,14 @@ impl LoanInterest {
 		};
 		walk.leave_out_included()?;
 		let mut periods = self.periods_before(closed)?.into_iter().peekable();
-		while let Some(period) = periods.next_if(|period| walk.begins_before_start(period)) {
+		let about = left.filter(|(day, _)| !self.after_start(*day));
+		let on_start = Some(self.accrue_from)
+			.filter(|start| self.method != LoanMethod::Monthly && paid(*start));
+		let last = about.map(|(day, _)| day).or(self.last_paid).or(on_start);
+		while let Some(period) = periods.next_if(|period| walk.begins_before_start(period, last)) {
 			walk.add(period)?;
 		}
 		let at_start = self.owing_at_start(&walk, left)?;
-		let about = left.filter(|(day, _)| !self.after_start(*day));
 		let until = (through == Through::Payment).then_some(on);
 		let taken = |day| self.taken_after(day, until);
 		let taken_at_start = taken(about.map_or(self.starts_from(), |(day, _)| day))?;
@@ -779,11 +799,11 @@ impl<'a> Walk<'a> {
 		})
 	}
 
-	fn begins_before_start(&self, period: &Stretch) -> bool {
-		match self.loan.last_paid {
-			Some(paid) => self.begins_by(period, paid),
-			None => period.1 < self.loan.accrue_from,
-		}
+	/// Whether a period takes nothing of what was unpaid at the start: it ended
+	/// before that, or has days before the payment on `last` or its date.
+	fn begins_before_start(&self, period: &Stretch, last: Option<CivilDate>) -> bool {
+		let before = self.loan.last_paid.is_none() && period.1 < self.loan.accrue_from;
+		before || last.is_some_and(|last| self.begins_by(period, last))
 	}
 
 	/// The interest already added at the start. A loan never paid has only what
@@ -796,7 +816,8 @@ impl<'a> Walk<'a> {
 	}
 
 	/// The interest added or waiting that no payment through `day` covered, with
-	/// only the days before `day` of a daily loan's row across it (INT-11.1).
+	/// only the days before `day` of a daily loan's row across it or on it
+	/// (INT-11.1).
 	fn added_by(&self, day: CivilDate) -> Result<Money, CoreError> {
 		let added = self.balances.uncovered(day);
 		let holds = |tile: &Tile| {
@@ -807,7 +828,7 @@ impl<'a> Walk<'a> {
 		};
 		let across = |tile: &&Tile| {
 			self.loan.counts_days(tile.end, tile.holds)
-				&& holds(tile).from < day
+				&& holds(tile).from <= day
 				&& holds(tile).through >= day
 		};
 		let Some(tile) = self.tiles.iter().find(across) else {
@@ -833,7 +854,11 @@ impl<'a> Walk<'a> {
 			..days
 		};
 		let whole = days.without(&earlier)?.max(1);
-		let took = tile.took.min(figure).max(Money::ZERO);
+		let took = if days.from < day {
+			tile.took.min(figure).max(Money::ZERO)
+		} else {
+			Money::ZERO
+		};
 		let built = less(figure, took);
 		let share = day_share(built, until.without(&earlier)?, whole, self.loan.unit)?;
 		let before = more(took, share);
