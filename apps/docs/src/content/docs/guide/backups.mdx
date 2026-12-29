@@ -11,7 +11,7 @@ faq:
   - q: Can I keep my budget in iCloud Drive, Dropbox or OneDrive?
     a: Yes. The budget is one ordinary file, and Veritas replaces it in a single step on each save, so a sync service always sees a complete file. Those services then upload it under their own terms.
   - q: What's the difference between a snapshot and a backup?
-    a: Snapshots are kept on this Mac, taken automatically and often, and restored from Settings in one click. Backups go to a folder you choose, once a day by default, in a format Actual Budget can also open, so they survive losing this Mac.
+    a: Snapshots are taken automatically and often and kept on this Mac, and File › Restore from Snapshot… brings one back once you confirm. Backups go to a folder you choose, once a day by default, in a format Actual Budget can also open, so they survive losing this Mac.
   - q: What happens if I restore a snapshot by mistake?
     a: Veritas takes a snapshot of your budget just before it restores, so you can restore that one to get back to where you were.
 related:
@@ -51,7 +51,7 @@ By default Veritas keeps 48 hourly, 30 daily and 12 monthly snapshots, plus the 
 
 Choose File › **Restore from Snapshot…**, or open Settings › Backups, to find the list of snapshots, newest first. Press **Restore…** on the one you want, and confirm "Restore the budget to" that moment. The budget goes back to exactly how it was, and the file is saved.
 
-Restoring is safe to try. Veritas takes a snapshot right before it restores, so if you picked the wrong one, restore the newest snapshot to come back.
+Veritas takes a snapshot right before it restores, so if you picked the wrong one, restore the snapshot labeled "Before a restore" to come back.
 
 <Screenshot name="settings-backups" alt="Settings open on Backups, with the backup folder, the schedule set to Daily, Last backup reading Never and Back Up Now, then Budgets on this Mac listing each budget with its location, when it was last opened and its size." />
 
