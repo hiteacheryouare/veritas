@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, ConditionsOp, CoreError, LoanPart,
-	Money, PayeeId, RateHistory, Schedule, ScheduleId, Transaction, TransactionKind, YearMonth,
+	Money, PayeeId, RateHistory, Schedule, ScheduleId, Transaction, TransactionId, TransactionKind,
+	YearMonth,
 };
 use veritas_reports::{ClassifiedRow, Period};
 use veritas_rules::{
@@ -11,7 +12,7 @@ use veritas_rules::{
 };
 
 use crate::flows::{
-	Certainty, FlowKind, KnownFlow, LoanPayment, LoanSplit, MonthSoFar, RegularPayment,
+	Certainty, FlowKind, Known, KnownFlow, LoanPayment, LoanSplit, MonthSoFar, RegularPayment,
 	ScheduleAmount, Shortfall, left_to_pay, less,
 };
 use crate::history::balances;
@@ -54,6 +55,18 @@ pub struct ScheduledFlows {
 	/// Every loan whose payment the forecast splits into flows (FC-2), with
 	/// or without a note.
 	pub loans: Vec<AccountId>,
+	/// The interest and escrow lines already paid on loans forecast from their
+	/// stored payment, which these flows repeat (FC-1).
+	pub repeated: BTreeSet<TransactionId>,
+}
+
+impl<'a> From<&'a ScheduledFlows> for Known<'a> {
+	fn from(scheduled: &'a ScheduledFlows) -> Self {
+		Known {
+			flows: &scheduled.flows,
+			repeated: Some(&scheduled.repeated),
+		}
+	}
 }
 
 /// FC-2's label for a loan in `interest_assumed_zero`.
@@ -223,6 +236,7 @@ impl Forecaster<'_> {
 		through: CivilDate,
 	) -> Result<ScheduledFlows, CoreError> {
 		let mut scheduled_loans = BTreeSet::new();
+		let mut counted_loans = BTreeSet::new();
 		let mut result = ScheduledFlows {
 			flows: Vec::new(),
 			unforecast: Vec::new(),
@@ -232,6 +246,7 @@ impl Forecaster<'_> {
 			estimated_splits: Vec::new(),
 			interest_assumed_zero: Vec::new(),
 			loans: Vec::new(),
+			repeated: BTreeSet::new(),
 		};
 		let linked = &self.linked;
 		let mut in_lines = Vec::new();
@@ -265,12 +280,13 @@ impl Forecaster<'_> {
 			linked,
 			today,
 			&mut coming,
-			&mut scheduled_loans,
+			(&mut scheduled_loans, &mut counted_loans),
 			&mut result,
 		)?;
 		self.loan_flows(today, through, &scheduled_loans, &mut coming, &mut result)?;
 		self.added_interest(today, through, &mut coming, &mut result)?;
-		result.flows.extend(self.entered_ahead(today, through)?);
+		let ahead = self.entered_ahead(today, through, &counted_loans)?;
+		result.flows.extend(ahead);
 		result
 			.flows
 			.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));
@@ -360,6 +376,7 @@ impl Forecaster<'_> {
 				schedule: Some(schedule.id.clone()),
 				name: name.clone(),
 				certainty: due.certainty,
+				row: None,
 			});
 		}
 		Ok(Ok(()))
@@ -367,13 +384,14 @@ impl Forecaster<'_> {
 
 	/// The dates of bills with lines and of bills that pay a loan, in the order
 	/// they come, so several bills on one loan share it as their posts do.
+	/// `counted` are the loans whose own rows, ahead ones too, set what is paid.
 	fn line_flows(
 		&self,
 		bills: Vec<InLines>,
 		linked: &LinkedRows,
 		today: CivilDate,
 		coming: &mut ComingPayments,
-		scheduled_loans: &mut BTreeSet<AccountId>,
+		(scheduled_loans, counted): (&mut BTreeSet<AccountId>, &mut BTreeSet<AccountId>),
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
 		for flow in &result.flows {
@@ -396,13 +414,20 @@ impl Forecaster<'_> {
 				if bill.dues.is_empty() {
 					continue;
 				}
+				let amount = bill.amount.checked_neg()?;
+				let payments = self.payments_to(&loan)?;
 				let found =
-					self.loan_payment(&loan, bill.name.clone(), bill.amount.checked_neg()?, today)?;
+					self.loan_payment(&loan, bill.name.clone(), amount, today, &payments)?;
+				if let Ok(found) = &found
+					&& unknown.contains(&loan)
+					&& bill.lines.len() == 1
+				{
+					self.estimated_loan(bill, found.clone(), coming, result)?;
+					estimated.insert(at);
+					continue;
+				}
+				counted.insert(loan.clone());
 				match found {
-					Ok(found) if unknown.contains(&loan) && bill.lines.len() == 1 => {
-						self.estimated_loan(bill, found, coming, result)?;
-						estimated.insert(at);
-					}
 					Ok((_, not_repeated, _, _, _, zero_interest)) => {
 						if !result.loans.contains(&loan) {
 							result.loans.push(loan.clone());
@@ -459,6 +484,7 @@ impl Forecaster<'_> {
 					schedule: Some(bill.schedule.clone()),
 					name: bill.name.clone(),
 					certainty: due.certainty,
+					row: None,
 				});
 			}
 			result.shortfalls.extend(
@@ -572,29 +598,67 @@ impl Forecaster<'_> {
 		(kind, resolved.map(|payee| payee.name.clone()))
 	}
 
-	/// FC-2's payment split inferred from the last payment to `loan`: its
-	/// paying account, interest, escrow and categories (DEBT-3). `Err` says
-	/// why it can't be inferred.
+	/// FC-2's payment split inferred from the payments to `loan` (DEBT-3): the
+	/// paying account and principal category of its last regular payment, and the
+	/// rest from the last with interest or escrow that paid it in full. `Err`
+	/// says why it can't be inferred.
 	fn loan_payment(
 		&self,
 		loan: &AccountId,
 		name: String,
 		payment: Money,
 		today: CivilDate,
+		payments: &[LoanPaid],
 	) -> Result<Result<Inferred, String>, CoreError> {
-		let rates = RateHistory::of(self.budget, loan, 12)?;
-		let rate = rates.on(today);
-		let Some(last) = self.classification.rows().iter().rev().find(|row| {
-			row.date <= today
-				&& row.is_primary()
-				&& row.amount.is_negative()
-				&& row.kind() == TransactionKind::DebtPrincipal
-				&& row.transfer_account.as_ref() == Some(loan)
-		}) else {
+		let recorded = || {
+			let through = payments.iter().filter(|paid| paid.date <= today);
+			through.rev().filter_map(|paid| Some((paid, paid.row?)))
+		};
+		let Some((_, latest)) = recorded().next() else {
 			return Ok(Err(
 				"no payment to this loan is recorded yet, so its split is unknown".to_owned(),
 			));
 		};
+		let (mut whole, mut with_lines, mut regular) = (None, None, None);
+		for (paid, row) in recorded() {
+			let total = paid.total(|_| true)?;
+			let has_lines = paid.may_carry();
+			if has_lines || total == payment {
+				regular.get_or_insert(row);
+			}
+			if has_lines {
+				with_lines.get_or_insert(row);
+				if total >= payment {
+					whole = Some(row);
+					break;
+				}
+			}
+		}
+		let last = whole.or(with_lines).unwrap_or(latest);
+		let regular = regular.unwrap_or(latest);
+		let found = self.read_payment(loan, name, payment, today, last)?;
+		Ok(found.map(|found| {
+			let payment = LoanPayment {
+				from: regular.account.clone(),
+				principal_category: regular.category.clone(),
+				..found.0
+			};
+			(payment, found.1, found.2, found.3, found.4, found.5)
+		}))
+	}
+
+	/// A loan's payment split the way the payment with the principal row `last`
+	/// was.
+	fn read_payment(
+		&self,
+		loan: &AccountId,
+		name: String,
+		payment: Money,
+		today: CivilDate,
+		last: &ClassifiedRow,
+	) -> Result<Result<Inferred, String>, CoreError> {
+		let rates = RateHistory::of(self.budget, loan, 12)?;
+		let rate = rates.on(today);
 		let parts: Vec<&ClassifiedRow> = match &last.parent {
 			Some(parent) => self
 				.classification
@@ -866,117 +930,147 @@ impl Forecaster<'_> {
 		}))
 	}
 
+	/// Every payment to a loan in the register, future ones too, oldest first.
+	/// One with no principal is only known by the parts it is mapped to.
+	fn payments_to(&self, loan: &AccountId) -> Result<Vec<LoanPaid<'_>>, CoreError> {
+		let rows = self.classification.rows();
+		let mut found: BTreeMap<&TransactionId, LoanPaid> = BTreeMap::new();
+		for row in rows {
+			let pays = row.is_primary()
+				&& row.amount.is_negative()
+				&& row.kind() == TransactionKind::DebtPrincipal
+				&& row.transfer_account.as_ref() == Some(loan);
+			if pays {
+				let id = row.parent.as_ref().unwrap_or(&row.id);
+				let paid = found.entry(id).or_insert(LoanPaid::on(row.date));
+				paid.principal = paid.principal.checked_sub(row.amount)?;
+				paid.row = Some(row);
+			}
+		}
+		for part in self.budget.loan_payment_parts.values() {
+			if part.loan.as_ref() == Some(loan)
+				&& let Some(payment) = self.budget.transactions.get(&part.payment)
+			{
+				let paid = LoanPaid::on(payment.date);
+				found.entry(&part.payment).or_insert(paid);
+			}
+		}
+		for row in rows {
+			if let Some(paid) = row.parent.as_ref().and_then(|id| found.get_mut(id))
+				&& row.kind() == TransactionKind::Expense
+			{
+				paid.lines.push(LoanLine {
+					row: &row.id,
+					part: None,
+					category: row.category.as_ref(),
+					amount: row.amount,
+				});
+			}
+		}
+		for (id, paid) in &mut found {
+			let mapped = self.budget.loan_payment_parts_for(id, loan);
+			if !mapped.is_empty() {
+				let lines = mapped.into_iter();
+				paid.lines = lines
+					.map(|(part, row)| LoanLine {
+						row: &row.id,
+						part: Some(part),
+						category: row.category.as_ref(),
+						amount: row.amount,
+					})
+					.collect();
+			} else if paid.row.is_none() {
+				paid.lines.clear();
+			}
+		}
+		let mut payments: Vec<LoanPaid> = found.into_values().collect();
+		payments.retain(|paid| paid.row.is_some() || paid.carries());
+		payments.sort_by_key(|paid| paid.date);
+		Ok(payments)
+	}
+
 	/// FC-2, A payment already in the month: the payments into a loan that carry
 	/// its interest or escrow, or are exactly its stored payment. One entered
 	/// ahead is only here when [`Self::entered_ahead`] forecasts it.
 	fn regular_payments(
 		&self,
 		payment: &LoanPayment,
+		payments: &[LoanPaid],
 		day: u8,
 		today: CivilDate,
 	) -> Result<Vec<RegularPayment>, CoreError> {
 		let loan = &payment.loan;
-		let rows = self.classification.rows();
 		let is_tracked = self.budget.tracked_interest(loan).is_some();
-		let mut principal: BTreeMap<_, (CivilDate, Money)> = BTreeMap::new();
-		for row in rows {
-			let pays = row.is_primary()
-				&& row.amount.is_negative()
-				&& row.kind() == TransactionKind::DebtPrincipal
-				&& row.transfer_account.as_ref() == Some(loan);
-			if pays && (row.date <= today || is_tracked || self.bill_rows.has(row)) {
-				let id = row.parent.as_ref().unwrap_or(&row.id);
-				let (_, all) = principal.entry(id).or_insert((row.date, Money::ZERO));
-				*all = all.checked_sub(row.amount)?;
-			}
-		}
-		let part = |row: &ClassifiedRow| {
-			let is = |of: &Option<CategoryId>| of.is_some() && row.category == *of;
-			if is(&payment.interest_category) {
-				Some(LoanPart::Interest)
-			} else {
-				is(&payment.escrow_category).then_some(LoanPart::Escrow)
-			}
-		};
-		let mut unmapped: BTreeMap<_, Vec<(Option<LoanPart>, Money)>> = BTreeMap::new();
-		for row in rows {
-			if let Some(parent) = &row.parent
-				&& row.kind() == TransactionKind::Expense
-				&& principal.contains_key(parent)
-			{
-				let lines = unmapped.entry(parent).or_default();
-				lines.push((part(row), row.amount));
-			}
-		}
-		let mut payments: Vec<_> = principal.into_iter().collect();
-		payments.sort_by_key(|(id, (date, _))| (*date, *id));
 		let mut regular: Vec<RegularPayment> = Vec::new();
-		for (id, (date, principal)) in payments {
-			let mapped = self.budget.loan_payment_parts_for(id, loan);
-			let lines = if mapped.is_empty() {
-				unmapped.remove(id).unwrap_or_default()
-			} else {
-				let lines = mapped.iter();
-				lines.map(|(part, row)| (Some(*part), row.amount)).collect()
-			};
-			let of = |wanted: LoanPart| {
-				let lines = lines.iter().filter(|(part, _)| *part == Some(wanted));
-				Money::checked_sum(lines.map(|(_, amount)| *amount))?.checked_neg()
-			};
-			let (interest, escrow) = (of(LoanPart::Interest)?, of(LoanPart::Escrow)?);
-			let carries = lines
-				.iter()
-				.any(|(part, _)| matches!(part, Some(LoanPart::Interest | LoanPart::Escrow)));
-			let amount = if carries {
-				principal.checked_sub(Money::checked_sum(lines.iter().map(|(_, of)| *of))?)?
-			} else {
-				principal
-			};
-			if !carries && amount != payment.payment {
+		let mut paid: BTreeMap<YearMonth, Money> = BTreeMap::new();
+		for found in payments {
+			let date = found.date;
+			let has_bill = found.row.is_some_and(|row| self.bill_rows.has(row));
+			if date > today && !is_tracked && !has_bill {
 				continue;
 			}
-			let mut month = date.year_month();
-			let before = month.offset(-1)?;
-			let since_due = (date.naive() - due_in(before, day).naive()).num_days();
-			if since_due <= LATE_DAYS && !regular.iter().any(|paid| paid.month == before) {
-				month = before;
+			let amount = found.total(|part| part.is_some())?;
+			let (interest, escrow) = (found.of(LoanPart::Interest)?, found.of(LoanPart::Escrow)?);
+			if !found.carries() && amount != payment.payment {
+				continue;
 			}
+			let mut last = date.year_month();
+			if due_in(last, day) > date {
+				last = last.offset(-1)?;
+			}
+			let next = last.offset(1)?;
+			let days = |from: CivilDate, to: CivilDate| (to.naive() - from.naive()).num_days();
+			let is_full = paid.get(&last).is_some_and(|paid| *paid >= payment.payment);
+			let is_recent = days(due_in(last, day), date) <= LATE_DAYS;
+			let is_early = days(date, due_in(next, day)) <= EARLY_DAYS;
+			let month = if is_full || (is_early && !is_recent) {
+				next
+			} else {
+				last
+			};
+			let of_month = paid.entry(month).or_insert(Money::ZERO);
+			*of_month = of_month.checked_add(amount)?;
 			regular.push(RegularPayment {
 				month,
 				date,
 				amount,
 				interest,
 				escrow,
-				principal,
+				principal: found.principal,
 			});
 		}
 		Ok(regular)
 	}
 
 	/// FC-2's payments entered ahead: a bill's, and any other that moves a loan
-	/// with tracked interest. Today's balances stop before them, and nothing
-	/// else counts them.
+	/// with tracked interest or one of the `counted` ones. Today's balances stop
+	/// before them, and nothing else counts them.
 	fn entered_ahead(
 		&self,
 		today: CivilDate,
 		through: CivilDate,
+		counted: &BTreeSet<AccountId>,
 	) -> Result<Vec<KnownFlow>, CoreError> {
 		let all = self.classification.rows();
 		let paid = self.classification.through(today).len();
 		let ahead = &all[paid..self.classification.through(through).len().max(paid)];
 		let by_id: BTreeMap<_, _> = ahead.iter().map(|row| (&row.id, row)).collect();
-		let is_tracked_loan = |account: &AccountId| {
+		let is_counted = |account: &AccountId| {
 			let settings = self.budget.tracked_interest(account);
-			settings.is_some_and(|settings| settings.loan_method().is_some())
+			counted.contains(account)
+				|| settings.is_some_and(|settings| settings.loan_method().is_some())
 		};
 		let moves_a_loan = |row: &ClassifiedRow| {
-			is_tracked_loan(&row.account)
-				|| row.transfer_account.as_ref().is_some_and(is_tracked_loan)
+			is_counted(&row.account) || row.transfer_account.as_ref().is_some_and(is_counted)
 		};
+		let parts = self.budget.loan_payment_parts.values();
+		let mapped =
+			parts.filter(|part| !part.tombstone && part.loan.as_ref().is_some_and(is_counted));
 		let loan_splits: BTreeSet<_> = ahead
 			.iter()
 			.filter(|row| moves_a_loan(row))
 			.filter_map(|row| row.parent.as_ref())
+			.chain(mapped.map(|part| &part.payment))
 			.collect();
 		let counts = |row: &ClassifiedRow| {
 			let parent = row.parent.as_ref();
@@ -1031,6 +1125,7 @@ impl Forecaster<'_> {
 					.or(payee)
 					.unwrap_or_default(),
 				certainty: Certainty::Exact,
+				row: Some(row.id.clone()),
 			});
 		}
 		Ok(flows)
@@ -1067,8 +1162,9 @@ impl Forecaster<'_> {
 				.get(loan)
 				.map(|account| account.name.clone())
 				.unwrap_or_default();
+			let payments = self.payments_to(loan)?;
 			let (loan_payment, not_repeated, escrow_source, so_far, known, zero_interest) =
-				match self.loan_payment(loan, name, payment, today)? {
+				match self.loan_payment(loan, name, payment, today, &payments)? {
 					Ok(found) => found,
 					Err(reason) => {
 						result.unforecast.push(Unforecast {
@@ -1088,7 +1184,13 @@ impl Forecaster<'_> {
 				}
 				month = month.offset(1)?;
 			}
-			let regular = self.regular_payments(&loan_payment, day, today)?;
+			let payments = payments_like(payments, &loan_payment, &not_repeated);
+			let lines = payments.iter().flat_map(|paid| &paid.lines);
+			let repeated = lines.filter(|line| line.is_interest_or_escrow());
+			result
+				.repeated
+				.extend(repeated.map(|line| line.row.clone()));
+			let regular = self.regular_payments(&loan_payment, &payments, day, today)?;
 			let split = loan_split(&loan_payment, None, &dates, (&so_far, &regular), coming)?;
 			result.loans.push(loan_payment.loan.clone());
 			result.not_repeated.extend(not_repeated);
@@ -1132,14 +1234,99 @@ impl Forecaster<'_> {
 				name: name.map(|loan| loan.name.clone()).unwrap_or_default(),
 				certainty: Certainty::Estimate,
 				account: loan,
+				row: None,
 			});
 		}
 		Ok(())
 	}
 }
 
-/// FC-2: how long after a month's due date a payment can still be for it.
+/// `payments` with the part of each line nothing mapped read from its category,
+/// as `payment` repeats it.
+fn payments_like<'a>(
+	mut payments: Vec<LoanPaid<'a>>,
+	payment: &LoanPayment,
+	fees: &[NotRepeated],
+) -> Vec<LoanPaid<'a>> {
+	let part = |category: Option<&CategoryId>| {
+		let is = |of: Option<&CategoryId>| of.is_some() && category == of;
+		if is(payment.interest_category.as_ref()) {
+			Some(LoanPart::Interest)
+		} else if is(payment.escrow_category.as_ref()) {
+			Some(LoanPart::Escrow)
+		} else {
+			let mut fees = fees.iter().map(|fee| fee.category.as_ref());
+			fees.any(is).then_some(LoanPart::Fees)
+		}
+	};
+	for line in payments.iter_mut().flat_map(|paid| &mut paid.lines) {
+		line.part = line.part.or_else(|| part(line.category));
+	}
+	payments
+}
+
+/// Its part is only known when it was mapped, or by its category.
+struct LoanLine<'a> {
+	row: &'a TransactionId,
+	part: Option<LoanPart>,
+	category: Option<&'a CategoryId>,
+	amount: Money,
+}
+
+impl LoanLine<'_> {
+	fn is_interest_or_escrow(&self) -> bool {
+		matches!(self.part, Some(LoanPart::Interest | LoanPart::Escrow))
+	}
+}
+
+/// One payment to a loan as the register has it.
+struct LoanPaid<'a> {
+	date: CivilDate,
+	/// The row that pays its principal.
+	row: Option<&'a ClassifiedRow>,
+	principal: Money,
+	lines: Vec<LoanLine<'a>>,
+}
+
+impl LoanPaid<'_> {
+	fn on(date: CivilDate) -> Self {
+		LoanPaid {
+			date,
+			row: None,
+			principal: Money::ZERO,
+			lines: Vec::new(),
+		}
+	}
+
+	fn carries(&self) -> bool {
+		self.lines.iter().any(LoanLine::is_interest_or_escrow)
+	}
+
+	/// As [`Self::carries`], where a line nothing mapped may be either.
+	fn may_carry(&self) -> bool {
+		let mut lines = self.lines.iter();
+		lines.any(|line| line.part.is_none() || line.is_interest_or_escrow())
+	}
+
+	/// Its principal and the lines `counts` takes.
+	fn total(&self, counts: impl Fn(Option<LoanPart>) -> bool) -> Result<Money, CoreError> {
+		let lines = self.lines.iter().filter(|line| counts(line.part));
+		let lines = Money::checked_sum(lines.map(|line| line.amount))?;
+		self.principal.checked_sub(lines)
+	}
+
+	fn of(&self, wanted: LoanPart) -> Result<Money, CoreError> {
+		let lines = self.lines.iter().filter(|line| line.part == Some(wanted));
+		Money::checked_sum(lines.map(|line| line.amount))?.checked_neg()
+	}
+}
+
+/// FC-2: how long after a due date a payment is for it before the next one can
+/// take it.
 const LATE_DAYS: i64 = 15;
+/// FC-2: how long before a due date a payment is for it though the last one
+/// isn't paid in full.
+const EARLY_DAYS: i64 = 7;
 
 /// The day in `month` a stored payment is due.
 fn due_in(month: YearMonth, day: u8) -> CivilDate {
@@ -1183,7 +1370,11 @@ fn loan_split(
 		} else if owed == Money::ZERO {
 			break;
 		}
-		let due = if owed == Money::ZERO {
+		let is_paid_off = owed == Money::ZERO;
+		if bill.is_none() {
+			owed = owed.min(coming.owed_at_end(&payment.loan)?);
+		}
+		let due = if is_paid_off {
 			(interest > Money::ZERO).then_some((*amount, Money::ZERO))
 		} else {
 			left_to_pay(regular, *date, (*amount, payment.escrow))

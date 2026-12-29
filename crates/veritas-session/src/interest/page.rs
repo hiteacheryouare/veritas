@@ -2,7 +2,7 @@
 
 use veritas_domain::{
 	AccountId, AccountKind, AccountLabel, AccountMeta, AccountRate, BudgetData, CivilDate,
-	CoreError, InterestSpan, Money, PeriodStatus, SpanReason, day_before,
+	CoreError, InterestSpan, Money, PeriodStatus, Posting, SpanReason, day_before,
 };
 use veritas_rules::{
 	Entry, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Revised, WholePayment,
@@ -50,6 +50,8 @@ pub fn interest_home(
 			|| meta.lender.is_some();
 		return Ok(if loan {
 			InterestHome::BudgetLoan
+		} else if owes_on_credit(data, account, today)? {
+			InterestHome::None
 		} else {
 			InterestHome::Savings {
 				usual: label == Some(AccountLabel::Savings),
@@ -64,6 +66,20 @@ pub fn interest_home(
 			InterestHome::Savings { usual: false }
 		},
 	)
+}
+
+/// Whether an account on budget is listed under Credit because it owes money
+/// and has no type. One whose interest is kept track of stays as it is.
+pub(super) fn owes_on_credit(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<bool, CoreError> {
+	if live_account(data, account)?.off_budget || data.tracked_interest(account).is_some() {
+		return Ok(false);
+	}
+	let balance = crate::loans::balance_on(data, account, today)?;
+	Ok(veritas_reports::placement(data, account, balance).liability)
 }
 
 /// How near our figure came to the bank's (INT-5.9).
@@ -270,6 +286,35 @@ pub fn overview(data: &BudgetData, today: CivilDate) -> Result<Vec<AccountWaitin
 			.unwrap_or(std::cmp::Ordering::Equal)
 			.then_with(|| a.account.cmp(&b.account))
 	});
+	Ok(found)
+}
+
+/// Every open account with a rate that can have savings interest, and how it is
+/// added. One whose interest is off is here too.
+pub fn savings_postings(
+	data: &BudgetData,
+	today: CivilDate,
+) -> Result<Vec<(AccountId, Posting)>, CoreError> {
+	let rated: std::collections::BTreeSet<&AccountId> = data
+		.account_rates
+		.values()
+		.map(|rate| &rate.account)
+		.collect();
+	let mut found = Vec::new();
+	for account in rated {
+		let kept = data.accounts.get(account);
+		if kept.is_none_or(|account| account.closed || account.tombstone)
+			|| !matches!(
+				interest_home(data, account, today)?,
+				InterestHome::Savings { .. }
+			) {
+			continue;
+		}
+		let form = super::savings_form(data, account, today)?;
+		if form.rated {
+			found.push((account.clone(), form.settings.posting));
+		}
+	}
 	Ok(found)
 }
 

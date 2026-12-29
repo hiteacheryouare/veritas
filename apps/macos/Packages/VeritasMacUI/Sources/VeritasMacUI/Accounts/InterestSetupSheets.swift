@@ -173,7 +173,7 @@ struct LoanDetailsSheet: View {
 							.accessibilityIdentifier("loan.note")
 					}
 				}
-				if let problem = model.problem {
+				if let problem = model.refusal ?? model.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("loan.problem")
 				}

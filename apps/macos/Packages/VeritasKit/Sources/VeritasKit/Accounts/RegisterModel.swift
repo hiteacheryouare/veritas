@@ -59,6 +59,8 @@ public struct PayeeText: Hashable, Sendable {
 public extension RegisterRow {
 	var isTransfer: Bool { transferAccountId != nil }
 	var isSplit: Bool { !lines.isEmpty }
+	/// Whether Mark as Interest is in its menu.
+	var canBeMarkedAsInterest: Bool { amount > 0 && !isTransfer && !isInterest }
 
 	/// The Envelope column: a split names its lines' count.
 	var envelopeText: String {

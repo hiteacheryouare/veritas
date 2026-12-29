@@ -1627,7 +1627,7 @@ fn planned<C: Command + ?Sized>(
 		Origin::Schedule
 	};
 	crate::bills::add_followed(data, &mut rows, Some(today))?;
-	crate::interest::add_followed(data, &mut rows);
+	crate::interest::add_followed(data, &mut rows, Some(today))?;
 	let (effects, worked_on) =
 		wallet::add_card_effects(data, || sheets.get(data, today), &mut rows, origin, today)?;
 	Ok(Planned {

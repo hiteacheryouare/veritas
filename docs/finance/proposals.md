@@ -73,7 +73,7 @@ Figures are before then after, for month `M` unless said. PROP-9 decides which o
   - **Order of problems for a `transaction.categorize`:** unknown reference (a left-out id is unknown, SNAP-0.8.5), then the split parent, then the value-update row, then the account outside the budget. A value-update row is always in an account outside the budget, so it gets its own, more specific message first. The first problem found is the only one shown. These refusals come before any `expect` check, and a refused card shows no figures, so no line about what the AI saw (PROP-4.3) appears on it.
   - **The side of an on to off transfer that is in a budget account** is in a budget account and is categorized as before (CLS-1: the on-budget row carries the category and the kind). Only the off-budget side, the mirror, is refused.
   - **At the click.** PROP-2.5's recompute at the click runs this same check, so a card that was Ready when opened and whose row has since become a value update, or whose account has since gone off budget, applies nothing and refreshes into the refusal.
-- **PROP-3.6 What a card does not show.** Net Profit, other months' envelopes, and the effect on later months beyond PROP-2.6. PROP-9.6 is how a reader sees that a categorization changes how the transaction counts.
+- **PROP-3.6 What a card does not show.** Net profit, other months' envelopes, and the effect on later months beyond PROP-2.6. PROP-9.6 is how a reader sees that a categorization changes how the transaction counts.
 
 ## PROP-4 `expect`
 
@@ -223,7 +223,7 @@ This section decides the layout of every card. Where PROP-2 to PROP-5 say "the c
   - every account's name and balance
   - this month's and last month's envelopes, and To Budget
   - goals, and every missed and upcoming scheduled item: bills, paychecks and other scheduled transactions
-  - Net Profit for up to six complete months and the current one
+  - Net profit for up to six complete months and the current one
   - three months of transactions, with dates, amounts, payees and envelopes
   - amounts are exact, and payees are included. Notes are left out unless the person includes them.
 - **PROP-10.3 Where it goes.** What the AI app reads may be sent to the company that runs it, off this Mac. That company's terms decide what happens to it, and Veritas can't take it back. Veritas itself sends nothing over the internet. Both halves are needed: only the second, on its own, would mislead.

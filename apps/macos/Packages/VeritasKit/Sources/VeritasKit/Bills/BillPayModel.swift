@@ -46,6 +46,8 @@ public final class BillPayModel: Identifiable {
 	public var budgetsPrincipal = false
 	public var sides = LoanSideAnswers()
 	public private(set) var preview: BillPaymentPreview?
+	/// What it would do with only the interest that is new, once some was counted twice.
+	public private(set) var previewWithout: BillPaymentPreview?
 	public private(set) var lines: [Line] = []
 	/// Every figure on screen has been read, so what's shown is what would be saved.
 	public private(set) var isCurrent = false
@@ -69,6 +71,7 @@ public final class BillPayModel: Identifiable {
 
 	public var format: MoneyFormat { model.format }
 	public var names: BudgetNames { model.names }
+	public var interestWords: InterestWords { InterestWords(model.workspace) }
 
 	/// The view reads the payment again whenever this changes.
 	public var key: [AnyHashable] {
@@ -111,9 +114,25 @@ public final class BillPayModel: Identifiable {
 		return preview.pays.map(\.date)
 	}
 
-	public var canSave: Bool {
+	public var canSave: Bool { canSave(preview) }
+	public var canUseNewInterest: Bool { canSave(previewWithout) }
+
+	private func canSave(_ preview: BillPaymentPreview?) -> Bool {
 		guard isCurrent, let preview, preview.problem == nil, sides.answers(preview.asks) else { return false }
-		return !lines.contains { $0.value.amount != 0 && $0.value.amount.signum() != total.signum() && isRest($0) }
+		guard let rest = preview.restLine.map(Int.init), preview.lines.indices.contains(rest) else { return true }
+		let amount = preview.lines[rest].amount
+		return amount == 0 || amount.signum() == total.signum()
+	}
+
+	/// The loans whose interest was already counted when we added it. The answer is the footer, as in Move money (design/layouts.md §23).
+	public var countedTwice: [BillInterestTwice] { preview?.countedTwice ?? [] }
+
+	/// What a loan's own group warns about.
+	public func warnings(for section: Section) -> [String] {
+		guard let loan = section.loanAccountID else { return [] }
+		let isAdding = names.account(loan).map { preview?.alreadyAdding.contains($0) == true } ?? false
+		let twice = countedTwice.first { $0.loanAccountId == loan }
+		return [isAdding ? InterestWords.alreadyAdding : nil, twice.map { interestWords.countedTwice($0.twice, of: $0.interest) }].compactMap(\.self)
 	}
 
 	/// The core refused what's typed. Saving it says why.
@@ -150,21 +169,38 @@ public final class BillPayModel: Identifiable {
 		guard !Task.isCancelled else { return }
 		if case .failure(let error)? = answer { refusal = error }
 		guard case .success(let shown)? = answer else { return }
-		preview = shown
+		var without: BillPaymentPreview?
+		if let lines = shown.linesWithout {
+			let using = payment(lines: lines)
+			if case .success(let found)? = await model.workspace.attempt({ try await $0.billPaymentPreview(using, today: today) }) { without = found }
+			guard !Task.isCancelled else { return }
+		}
+		(preview, previewWithout) = (shown, without)
 		let isUnchanged = key == asking
 		if !hasOwnLines { adopt(shown) }
 		answered = isUnchanged ? key : nil
 		isCurrent = !lines.contains { $0.field?.text.trimmingCharacters(in: .whitespaces).isEmpty == true }
 	}
 
+	/// Pays with only the interest that is new, and the rest of it under principal.
+	public func saveUsingNewInterest(saved: @escaping BillsModel.SavedStep = { _ in }) async -> Bool {
+		guard canUseNewInterest, let new = preview?.linesWithout else { return false }
+		hasOwnLines = true
+		take(new)
+		return await save(saved: saved)
+	}
+
 	/// Pays what's on screen, once the core has said what that does. A refusal lands in the bill's problem.
+	/// Interest counted twice is saved only once the person has seen it.
 	public func save(saved: @escaping BillsModel.SavedStep = { _ in }) async -> Bool {
+		let warned = countedTwice
 		guard let typed = await amount.commit() else { return false }
 		await refresh()
 		if let refusal {
 			await model.refuse(card.billId, refusal)
 			return false
 		}
+		guard countedTwice.isEmpty || countedTwice == warned else { return false }
 		// The popover has nowhere to show why it can't be saved, so the core says it.
 		guard canSave || (!card.divides && isCurrent) else { return false }
 		total = model.signed(abs(typed), for: card)

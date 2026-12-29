@@ -3,6 +3,8 @@
 //! do about it. Dates are `YYYY-MM-DD`, and an amount of interest is a
 //! magnitude unless it says otherwise.
 
+use std::collections::BTreeSet;
+
 use veritas_domain::{
 	AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, Money, Row, TransactionId,
 };
@@ -521,8 +523,8 @@ pub struct AccountInterest {
 	pub finding: Option<InterestFinding>,
 	/// Oldest first. Only the first can be answered.
 	pub waiting: Vec<InterestEntry>,
-	/// How many of `waiting` Add All adds.
-	pub can_add: u32,
+	/// v88. What Add All adds: the first `entries` of `waiting`.
+	pub can_add: InterestAdded,
 	pub revised: Vec<InterestRevision>,
 	/// What to leave out of `waiting` until the person asks for all of it.
 	#[uniffi(default = None)]
@@ -546,6 +548,8 @@ fn account_interest(
 	let savings = matches!(now.home, core::InterestHome::Savings { .. })
 		.then(|| core::savings_form(data, account, today))
 		.transpose()?;
+	let adds = now.waiting.iter().take(core::can_add(&now.waiting));
+	let adds: Vec<CivilDate> = adds.map(|entry| entry.end).collect();
 	Ok(AccountInterest {
 		home: now.home.into(),
 		is_on: now.tracked,
@@ -556,7 +560,7 @@ fn account_interest(
 			ask_on: ask_on.to_string(),
 			is_due: ask_on <= today,
 		}),
-		can_add: count(core::can_add(&now.waiting)),
+		can_add: interest_added(&adds),
 		hidden: hidden(&now.waiting)?,
 		hidden_revised: core::hidden_revisions(&now.revised)?
 			.map(|rest| {
@@ -729,6 +733,17 @@ pub struct InterestOverview {
 	pub waiting: u32,
 	/// What Add All Interest would add.
 	pub can_add: InterestAdded,
+	/// v88. Every open account with a rate whose `home` is `savings`, its
+	/// interest on or off.
+	#[uniffi(default = [])]
+	pub savings: Vec<SavingsPosting>,
+}
+
+/// v88. How one account's interest is added.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SavingsPosting {
+	pub account_id: String,
+	pub posting: InterestPosting,
 }
 
 /// How interest being typed is counted already (INT-4.1b).
@@ -774,6 +789,13 @@ fn overview(data: &BudgetData, today: CivilDate) -> Result<InterestOverview, Cor
 		accounts,
 		waiting: count(waiting),
 		can_add: interest_added(&can_add),
+		savings: core::savings_postings(data, today)?
+			.into_iter()
+			.map(|(account, posting)| SavingsPosting {
+				account_id: account.to_string(),
+				posting: posting.into(),
+			})
+			.collect(),
 	})
 }
 
@@ -1248,6 +1270,9 @@ pub enum InterestCommand {
 		account_id: String,
 		from: Option<String>,
 	},
+	/// It adds the interest its preview says it does, in the same step. So do
+	/// the commands that change a rate or a stretch, `AlwaysAdd` and
+	/// `SaveSavings`, when they make some due.
 	SaveLoanDetails {
 		account_id: String,
 		details: LoanDetails,
@@ -1298,7 +1323,34 @@ fn account_of(id: &str) -> AccountId {
 	AccountId::new(id)
 }
 
+/// The transactions an account had before a change to its interest.
+pub(crate) struct Before {
+	account: AccountId,
+	rows: BTreeSet<TransactionId>,
+}
+
+impl Before {
+	pub(crate) fn added(&self, data: &BudgetData) -> Option<InterestAdded> {
+		let new = data.periods_of(&self.account).filter(|period| {
+			let row = period.transaction.as_ref();
+			row.is_some_and(|row| !self.rows.contains(row))
+		});
+		let ends: Vec<CivilDate> = new.map(|period| period.end).collect();
+		(!ends.is_empty()).then(|| interest_added(&ends))
+	}
+}
+
 impl InterestCommand {
+	pub(crate) fn before(&self, data: &BudgetData) -> Option<Before> {
+		let account = account_of(self.changes()?);
+		let rows = data.transactions.values();
+		let rows = rows.filter(|row| row.account == account);
+		Some(Before {
+			rows: rows.map(|row| row.id.clone()).collect(),
+			account,
+		})
+	}
+
 	pub(crate) fn undo_name(&self, data: &BudgetData) -> UndoName {
 		let is_on = |id: &str| data.tracked_interest(&account_of(id)).is_some();
 		match self {
@@ -1345,8 +1397,33 @@ impl InterestCommand {
 		}
 	}
 
+	/// The account whose interest this changes, which can make some due.
+	fn changes(&self) -> Option<&str> {
+		match self {
+			InterestCommand::AlwaysAdd { account_id }
+			| InterestCommand::SaveSavings { account_id, .. }
+			| InterestCommand::SetRate { account_id, .. }
+			| InterestCommand::ReplaceRate { account_id, .. }
+			| InterestCommand::DeleteRate { account_id, .. }
+			| InterestCommand::SaveLoanDetails { account_id, .. }
+			| InterestCommand::SetStretch { account_id, .. }
+			| InterestCommand::JustThisOnce { account_id }
+			| InterestCommand::StillPaying { account_id }
+			| InterestCommand::UseFoundRate { account_id, .. } => Some(account_id),
+			_ => None,
+		}
+	}
+
 	pub(crate) fn plan(&self, data: &BudgetData, today: &str) -> Result<Vec<Row>, CoreError> {
 		let today = civil_date(today)?;
+		let rows = self.answered(data, today)?;
+		match self.changes() {
+			Some(account) => core::with_due(data, &account_of(account), rows, today, now_ms()),
+			None => Ok(rows),
+		}
+	}
+
+	fn answered(&self, data: &BudgetData, today: CivilDate) -> Result<Vec<Row>, CoreError> {
 		match self {
 			InterestCommand::Add { account_id, end } => core::add(
 				data,

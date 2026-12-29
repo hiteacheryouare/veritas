@@ -98,6 +98,7 @@ fn flow_spec() -> impl Strategy<Value = KnownFlow> {
 				schedule: None,
 				name: CATEGORIES[category].to_owned(),
 				certainty: Certainty::Exact,
+				row: None,
 			}
 		})
 }

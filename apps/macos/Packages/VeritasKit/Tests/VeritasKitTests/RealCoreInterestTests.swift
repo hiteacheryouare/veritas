@@ -71,6 +71,9 @@ struct RealCoreInterestTests {
 				#expect(!page.offersRateInPlace && page.hasSavingsSettings)
 				#expect(page.interest?.rate.map { page.words.rate($0.rateE8, $0.basis) } == "4.40% APY")
 				#expect(page.waiting.isEmpty, "November isn't over")
+				let accounts = AccountsModel(workspace: workspace)
+				await accounts.load()
+				#expect(accounts.savingsInterest == [savings: .askMe], "only the account with a rate, and a loan is never one")
 			}
 			try await Self.on(Self.interestDay) {
 				let page = await Self.page(workspace, savings)
@@ -87,6 +90,8 @@ struct RealCoreInterestTests {
 				#expect(!page.needsAnswer)
 				let rows = try await RealCoreAccountsTests.allRows(workspace, .account(accountId: savings))
 				#expect(rows.first { $0.amount == entry.amount }?.isUnconfirmedEstimate == true)
+				#expect(rows.filter(\.isInterest).map(\.amount) == [entry.amount], "only the interest is ours")
+				#expect(rows.contains { $0.canBeMarkedAsInterest } && !rows.contains { $0.isInterest && $0.canBeMarkedAsInterest }, "a deposit can be marked, once")
 				await workspace.undo()
 				await page.load()
 				#expect(page.waiting == [entry], "one Undo brings the row back")
@@ -113,6 +118,7 @@ struct RealCoreInterestTests {
 				let rows = try await RealCoreAccountsTests.allRows(workspace, .account(accountId: savings))
 				let row = try #require(rows.first { $0.amount == 1_234 && $0.date == "2026-12-01" })
 				#expect(!row.isUnconfirmedEstimate, "a figure the person entered is theirs")
+				#expect(row.isInterest, "and it's still that month's interest")
 			}
 		}
 	}
@@ -171,11 +177,13 @@ struct RealCoreInterestTests {
 	@Test func aLoanNobodyPaysAddsItsInterestAndGivesItBackWhenThatChanges() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
+			var before: Int64 = 0
 			try await Self.on(Self.start) {
 				let details = try await Self.loanDetails(workspace)
 				details.rateText = "6.5"
 				#expect(details.note == nil)
 				#expect(await details.save(), "\(details.problem ?? "")")
+				before = try await Self.balance(workspace, Self.loan)
 				let stopping = try await Self.loanDetails(workspace, .notPaying)
 				#expect(!stopping.isPaying && stopping.isBuilding)
 				let adds = try #require(stopping.preview?.adds, "the last payment was before the last interest day")
@@ -184,12 +192,12 @@ struct RealCoreInterestTests {
 				#expect(stopping.note?.hasSuffix("We'll add its interest to the balance each month.") == true, "\(stopping.note ?? "")")
 				stopping.method = .daily
 				#expect(await stopping.save(), "\(stopping.problem ?? "")")
+				#expect(try await Self.balance(workspace, Self.loan) == before - adds.total, "saving adds what it said")
 				let page = await Self.page(workspace, Self.loan)
 				#expect(page.isLoan && page.loan?.notPaying != nil)
 				#expect(page.context == InterestWords.addingInterest)
 			}
 			try await Self.on("2027-02-03") {
-				let before = try await Self.balance(workspace, Self.loan)
 				_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
 				let owed = try await Self.balance(workspace, Self.loan)
 				#expect(owed < before, "the debt grew by its interest")

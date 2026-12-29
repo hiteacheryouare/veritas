@@ -98,6 +98,44 @@ enum InterestScreens {
 		return model
 	}
 
+	/// 100.00 to the car loan, all typed as interest that is in its balance already.
+	static func moveCountedTwice(later: [LaterInterest] = []) async throws -> (WorkspaceModel, MoveMoneyModel) {
+		let workspace = try await alreadyAdded(later: later)
+		let pay = MoveMoneyModel(workspace: workspace, fromID: "checking")
+		await pay.load()
+		pay.toID = "carloan"
+		pay.typeAmount("100.00")
+		await pay.refreshPreview()
+		pay.interest.type("100.00")
+		await pay.refreshPreview()
+		pay.interestCategoryID = nil
+		return (workspace, pay)
+	}
+
+	/// The car loan's bill with 60.00 typed as interest that is in its balance already.
+	static func billCountedTwice(later: [LaterInterest] = [], onTwoLoans: Bool = false) async throws -> (BillsModel, BillPayModel) {
+		let workspace = try await alreadyAdded(later: later)
+		_ = await workspace.report { ($0 as? StubSession)?.interestStore.isOnTwoLoans = onTwoLoans }
+		let model = BillsModel(workspace: workspace)
+		await model.load()
+		let pay = BillPayModel(card: try #require(model.card("car")), model: model)
+		await pay.refresh()
+		try #require(pay.lines.first { $0.value.part == .interest }?.field).type("60.00")
+		await pay.refresh()
+		try #require(pay.countedTwice.count == (onTwoLoans ? 2 : 1) && pay.canUseNewInterest)
+		return (model, pay)
+	}
+
+	private static func alreadyAdded(later: [LaterInterest]) async throws -> WorkspaceModel {
+		let workspace = try await workspace(.plain)
+		_ = await workspace.report { session in
+			let store = (session as? StubSession)?.interestStore
+			store?.alreadyAdded = 24_618
+			store?.laterPayments = later
+		}
+		return workspace
+	}
+
 	/// The dialogs alone, at the size each opens in.
 	static func takeovers() async throws -> [(name: String, size: TakeoverSize, view: AnyView)] {
 		try await dialogs().filter { !$0.name.contains("popover") }.map { ($0.name, $0.width == TakeoverSize.small.width ? .small : .medium, $0.view) }
@@ -193,6 +231,27 @@ enum InterestScreens {
 		await split.load()
 		await split.refreshPreview()
 		dialogs.append(("split-payment", medium, AnyView(MoveMoneySheet(model: split))))
+
+		for isCleared in [false, true] {
+			let changed = try await workspace(.notPaying)
+			_ = await changed.report { ($0 as? StubSession)?.interestStore.isOctoberCleared = isCleared }
+			let model = LoanDetailsModel(workspace: changed, accountID: "carloan", accountName: loan.name)
+			await model.load()
+			model.paymentDay = 20
+			await model.refreshPreview()
+			try #require((model.refusal != nil) == isCleared && (model.preview?.removes != nil) == !isCleared)
+			dialogs.append(("loan-details-\(isCleared ? "refused" : "takes-out")", small, AnyView(LoanDetailsSheet(model: model) {})))
+		}
+
+		let later = [LaterInterest(date: "2026-11-05", interest: 5_000), LaterInterest(date: "2026-11-08", interest: 4_820)]
+		let (_, moving) = try await moveCountedTwice(later: later)
+		dialogs.append(("move-money-counted-twice", medium, AnyView(MoveMoneySheet(model: moving))))
+		for payments in [[], later] {
+			let (bills, pay) = try await billCountedTwice(later: payments)
+			dialogs.append(("mark-paid-counted-twice\(payments.isEmpty ? "" : "-later")", medium, AnyView(BillPaySheet(pay: pay, model: bills))))
+		}
+		let (bills, both) = try await billCountedTwice(onTwoLoans: true)
+		dialogs.append(("mark-paid-counted-twice-two-loans", medium, AnyView(BillPaySheet(pay: both, model: bills))))
 		return dialogs.map { (name: $0.0, width: $0.1, view: $0.2) }
 	}
 }

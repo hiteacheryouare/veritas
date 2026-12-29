@@ -157,6 +157,12 @@ struct TaxScreen: View {
 							}
 							.accessibilityElement(children: .combine)
 						}
+						if let estimated = model.words.estimatedOffBudget(summary.offBudgetEstimated) {
+							Text(estimated)
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+								.accessibilityIdentifier("tax.details.estimated")
+						}
 					}
 					if summary.paidAddedInterest {
 						GridRow {

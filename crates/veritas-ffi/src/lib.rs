@@ -69,9 +69,9 @@ pub use ai_snapshot::{
 	MAX_TRANSACTIONS, ai_snapshot_defaults,
 };
 pub use bill_tools::{
-	BillLine, BillLineChange, BillLoan, BillPaidDate, BillPayment, BillPaymentLine,
-	BillPaymentPreview, BillRest, BillWait, ImportBillOffer, LoanPaymentPart, MoneyPurpose,
-	PrincipalFunding, TowardBill, TransferQuestion, change_bill_line,
+	BillInterestTwice, BillLine, BillLineChange, BillLoan, BillPaidDate, BillPayment,
+	BillPaymentLine, BillPaymentPreview, BillRest, BillWait, ImportBillOffer, LoanPaymentPart,
+	MoneyPurpose, PrincipalFunding, TowardBill, TransferQuestion, change_bill_line,
 };
 pub use bills::{
 	BillAccountProblem, BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail,
@@ -158,8 +158,8 @@ pub use interest::{
 	LoanDetails, LoanDetailsBill, LoanDetailsForm, LoanDetailsPreview, LoanInterest,
 	LoanInterestMethod, LoanInterestToAdd, LoanNotPaying, LoanPaying, LoanQuestion, LoanRateAnswer,
 	LoanRateCheck, LoanStretch, LoanStretchOverlap, LoanStretchPreview, LoanStretchReason,
-	LoanWholePayment, SavingsInterest, SavingsInterestForm, interest_rate_apy, interest_rate_text,
-	read_interest_rate,
+	LoanWholePayment, SavingsInterest, SavingsInterestForm, SavingsPosting, interest_rate_apy,
+	interest_rate_text, read_interest_rate,
 };
 pub use migration::{
 	AppliedMigration, EnvelopeOffer, GoalOffer, GoalOfferSource, GoalRequest, MigrationConfidence,
@@ -169,10 +169,10 @@ pub use migration::{
 };
 pub use money::{
 	BalanceAfter, BalanceHistory, BalancePoint, CategoryKind, HiddenCategoryMatch,
-	KindCategoryPlan, KindTarget, LoanInterestBlank, LoanInterestTwice, LoanPaymentDefaults,
-	LoanPaymentDraft, LoanPaymentDue, LoanPaymentPreview, LoanPaymentProblem, LoanSide,
-	LoanSideChoice, LoanSideQuestion, LoanTerms, NoteSegment, TagCompletion, TagEdit, TagSummary,
-	TransferPreview, apply_tag_completion, evaluate_rate, parse_notes,
+	KindCategoryPlan, KindTarget, LaterInterest, LoanInterestBlank, LoanInterestTwice,
+	LoanPaymentDefaults, LoanPaymentDraft, LoanPaymentDue, LoanPaymentPreview, LoanPaymentProblem,
+	LoanSide, LoanSideChoice, LoanSideQuestion, LoanTerms, NoteSegment, TagCompletion, TagEdit,
+	TagSummary, TransferPreview, apply_tag_completion, evaluate_rate, parse_notes,
 };
 pub use monte_carlo::{
 	MonteCarloAllocation, MonteCarloBound, MonteCarloCashflow, MonteCarloCashflowGroup,

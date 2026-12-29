@@ -13,6 +13,8 @@
 mod book;
 mod support;
 
+use std::collections::BTreeMap;
+
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, AccountRate, AddedInterest, BudgetData,
@@ -95,8 +97,8 @@ fn to(loan: &str, amount: i64, date: BillDate) -> Bill {
 }
 
 /// A payment written with the loan's own Record payment.
-fn record(book: &mut Book, loan: &str, date: &str, total: i64, interest: i64, escrow: i64) {
-	let draft = PaymentDraft {
+fn draft_payment(loan: &str, date: &str, total: i64, interest: i64, escrow: i64) -> PaymentDraft {
+	PaymentDraft {
 		id: None,
 		from: AccountId::new("checking"),
 		loan: AccountId::new(loan),
@@ -115,10 +117,17 @@ fn record(book: &mut Book, loan: &str, date: &str, total: i64, interest: i64, es
 		cleared: true,
 		fund_principal: false,
 		sides: veritas_rules::Sides::new(),
-	};
+	}
+}
+
+fn record(book: &mut Book, loan: &str, date: &str, total: i64, interest: i64, escrow: i64) {
+	save(book, &draft_payment(loan, date, total, interest, escrow));
+}
+
+fn save(book: &mut Book, draft: &PaymentDraft) {
 	book.act(|data, _, clock| {
 		let book = veritas_rules::RuleBook::new(data);
-		loans::record_payment(data, &draft, &book, day("2027-12-31"), clock).map(|(rows, _)| rows)
+		loans::record_payment(data, draft, &book, day("2027-12-31"), clock).map(|(rows, _)| rows)
 	})
 	.unwrap();
 }
@@ -742,21 +751,27 @@ fn a_year_of_added_interest_is_forecast_as_it_will_be_added() {
 #[test]
 fn a_loan_paid_off_after_a_stretch_is_forecast_no_further() {
 	let span = |until, reason| span("2026-12-16", until, reason, None);
-	let typed_ahead = |method, _: &[(&str, i64)]| {
-		let mut book = typed_ahead(method, &[]);
-		record(&mut book, "car", "2026-12-27", 200, 100, 0);
+	let owing = |method| {
+		let mut book = Book::with("2026-12-28", |data| {
+			let mut lent = labeled(AccountLabel::AutoLoan);
+			lent.meta.loan_payment = Some(cents(35_000));
+			lent.meta.loan_payment_day = Some(15);
+			add_loan(data, "car", 85_000, lent);
+			track(data, "car", method, 15, "2026-12-16", 4_500_000);
+		});
+		record(&mut book, "car", "2026-12-15", 35_000, 100, 0);
 		book
 	};
 	for method in [LoanMethod::Monthly, LoanMethod::Daily365] {
 		for reason in [SpanReason::NotPaying, SpanReason::WholeTransfers] {
-			let mut book = typed_ahead(method, &[]);
+			let mut book = owing(method);
 			book.found(|_| vec![Row::InterestSpan(span(None, reason).into())]);
 			book.add("car", &to("car", 35_000, monthly("2027-01-15")));
 			let expected = year_end(&book, "car");
 			assert_eq!(expected.0, 0, "{method:?} {reason:?}");
 			assert_eq!(live(&mut book, "car"), expected, "{method:?} {reason:?}");
 		}
-		let mut book = typed_ahead(method, &[]);
+		let mut book = owing(method);
 		let ended = span(Some("2027-02-15"), SpanReason::NotPaying);
 		book.found(|_| vec![Row::InterestSpan(ended.clone().into())]);
 		assert_eq!(year_end(&book, "car").0, 0, "{method:?}, no bill");
@@ -1045,7 +1060,7 @@ fn projected(book: &Book) -> veritas_forecast::Projection {
 	let forecaster = Forecaster::new(book.data()).unwrap();
 	let through = Forecaster::horizon_end(book.today).unwrap();
 	let known = forecaster.scheduled_flows(book.today, through).unwrap();
-	forecaster.project(book.today, &known.flows, None).unwrap()
+	forecaster.project(book.today, &known, None).unwrap()
 }
 
 /// forecasting.md FC-1, Income typed ahead: it is part of its own month's
@@ -1165,9 +1180,13 @@ fn a_payment_already_in_the_month_is_not_made_again() {
 			let mut book = paid_by_hand(is_tracked, "2027-01-12");
 			if on < "2027-01-12" {
 				record(&mut book, "car", on, total, interest, escrow);
-				let all: i64 = january(&book).iter().map(|(_, amount)| amount).sum();
-				let expected: i64 = left.iter().map(|(_, amount)| amount).sum();
-				assert_eq!(all, expected, "{case}, tracked: {is_tracked}");
+				if escrow > 0 || total == 35_000 {
+					assert_eq!(
+						january(&book),
+						rows_of(&left),
+						"{case}, tracked: {is_tracked}"
+					);
+				}
 			}
 		}
 	}
@@ -1309,6 +1328,540 @@ fn a_late_payment_leaves_this_months_payment_to_make() {
 		on_its_date(&ahead, "2027-01-28").iter().sum::<i64>(),
 		-35_000
 	);
+}
+
+/// interest.md INT-4.2: two small payments in one month prepay nothing, and the
+/// payment form and the forecast agree on the next month's interest.
+#[test]
+fn two_small_payments_with_interest_leave_the_next_months_interest_due() {
+	let mut book = typed_ahead(LoanMethod::Monthly, &[]);
+	record(&mut book, "car", "2027-01-20", 10_000, 100, 0);
+	record(&mut book, "car", "2027-01-25", 10_000, 100, 0);
+	assert_eq!(
+		dated(&book),
+		rows_of(&[
+			("2027-01-15", -15_000),
+			("2027-01-20", -9_900),
+			("2027-01-20", -100),
+			("2027-01-25", -9_900),
+			("2027-01-25", -100),
+			("2027-02-15", -131),
+			("2027-02-15", -15_200),
+		])
+	);
+	record(&mut book, "car", "2027-01-15", 15_000, 0, 0);
+	let draft = draft_payment("car", "2027-02-15", 35_000, 0, 0);
+	let form = loans::payment_preview(book.data(), &draft, day("2027-02-15")).unwrap();
+	assert_eq!(form.due.unwrap().interest, Some(cents(131)));
+}
+
+/// interest.md INT-4.2: what a loan is paid now says nothing about whether an
+/// earlier payment was a whole one.
+#[test]
+fn a_raised_payment_leaves_the_months_before_it() {
+	let paid = |stored: Option<i64>, ended: bool| {
+		let mut book = Book::with("2026-12-04", |data| {
+			let mut lent = labeled(AccountLabel::AutoLoan);
+			lent.meta.loan_payment = stored.map(cents);
+			lent.meta.loan_payment_day = Some(28);
+			add_loan(data, "car", 500_000, lent);
+			track(
+				data,
+				"car",
+				LoanMethod::Monthly,
+				28,
+				"2026-09-29",
+				4_500_000,
+			);
+		});
+		if ended {
+			let until = |last: &str| {
+				let BillDate::Repeat(repeat) = monthly("2026-10-28") else {
+					panic!("a repeat");
+				};
+				BillDate::Repeat(Repeat {
+					end: RepeatEnd::OnDate(day(last)),
+					..repeat
+				})
+			};
+			book.add("old", &to("car", 34_000, until("2026-12-01")));
+			book.add("new", &to("car", 36_000, monthly("2026-12-28")));
+		}
+		for on in ["2026-10-28", "2026-11-28", "2026-12-03"] {
+			record(&mut book, "car", on, 34_000, 2_000, 0);
+		}
+		if ended {
+			let rows: Vec<Row> = book
+				.data()
+				.transactions
+				.values()
+				.filter(|row| row.amount == cents(-34_000))
+				.map(|row| {
+					Row::Transaction(veritas_domain::Transaction {
+						schedule: Some(ScheduleId::new("old")),
+						..row.clone()
+					})
+				})
+				.collect();
+			assert_eq!(rows.len(), 3);
+			book.act(|_, _, _| Ok(rows.clone())).unwrap();
+		}
+		let draft = draft_payment("car", "2027-01-28", 35_000, 0, 0);
+		let form = loans::payment_preview(book.data(), &draft, day("2027-01-28")).unwrap();
+		form.due.unwrap().interest
+	};
+	assert_eq!(paid(Some(34_000), false), Some(cents(1_515)));
+	assert_eq!(paid(Some(35_000), false), Some(cents(1_515)));
+	assert_eq!(paid(None, true), Some(cents(1_515)), "an ended bill's");
+}
+
+fn stored_payment(is_tracked: bool, due: u8, today: &str, from: &str) -> Book {
+	Book::with(today, |data| {
+		let mut lent = labeled(AccountLabel::AutoLoan);
+		lent.meta.loan_payment = Some(cents(35_000));
+		lent.meta.loan_payment_day = Some(due);
+		lent.rate_bps = (!is_tracked).then_some(450);
+		add_loan(data, "car", 600_000, lent);
+		if is_tracked {
+			let method = LoanMethod::Monthly;
+			track(data, "car", method, due, from, 4_500_000);
+		}
+	})
+}
+
+/// forecasting.md FC-2, A payment already in the month: which due date each
+/// payment is for.
+#[test]
+fn each_payment_is_for_one_due_date() {
+	let whole = |dates: &[&'static str]| -> Vec<_> {
+		let dates = dates.iter();
+		dates.map(|date| (*date, 35_000, 5_000)).collect()
+	};
+	let all = -35_000;
+	for (due, today, from, payments, expected) in [
+		(
+			1,
+			"2026-12-31",
+			"2026-11-02",
+			whole(&["2026-12-01", "2026-12-30"]),
+			vec![("2027-02-01", all), ("2027-03-01", all)],
+		),
+		(
+			1,
+			"2026-12-31",
+			"2026-09-02",
+			whole(&["2026-09-30", "2026-10-30", "2026-11-30", "2026-12-30"]),
+			vec![("2027-02-01", all), ("2027-03-01", all)],
+		),
+		(
+			1,
+			"2026-12-31",
+			"2026-11-02",
+			whole(&["2026-12-20"]),
+			vec![
+				("2027-01-01", all),
+				("2027-02-01", all),
+				("2027-03-01", all),
+			],
+		),
+		(
+			28,
+			"2026-12-10",
+			"2026-10-29",
+			vec![("2026-12-03", 20_000, 2_000), ("2026-12-05", 15_000, 3_000)],
+			vec![
+				("2026-12-28", all),
+				("2027-01-28", all),
+				("2027-02-28", all),
+				("2027-03-28", all),
+			],
+		),
+		(
+			28,
+			"2026-12-10",
+			"2026-10-29",
+			whole(&["2026-12-03"]),
+			vec![
+				("2026-12-28", all),
+				("2027-01-28", all),
+				("2027-02-28", all),
+				("2027-03-28", all),
+			],
+		),
+		(
+			28,
+			"2026-12-10",
+			"2026-10-29",
+			whole(&["2026-11-28", "2026-12-03"]),
+			vec![
+				("2027-01-28", all),
+				("2027-02-28", all),
+				("2027-03-28", all),
+			],
+		),
+		(
+			28,
+			"2026-12-10",
+			"2026-08-29",
+			whole(&["2026-10-05", "2026-11-05", "2026-12-05"]),
+			vec![
+				("2026-12-28", all),
+				("2027-01-28", all),
+				("2027-02-28", all),
+				("2027-03-28", all),
+			],
+		),
+		(
+			5,
+			"2026-12-10",
+			"2026-09-06",
+			whole(&["2026-10-05", "2026-11-05", "2026-12-05"]),
+			vec![
+				("2027-01-05", all),
+				("2027-02-05", all),
+				("2027-03-05", all),
+			],
+		),
+	] {
+		for is_tracked in [true, false] {
+			let mut book = stored_payment(is_tracked, due, today, from);
+			for (on, total, escrow) in &payments {
+				record(&mut book, "car", on, *total, 1_600, *escrow);
+			}
+			let case = format!("due on {due}, {payments:?}, tracked: {is_tracked}");
+			let mut totals: BTreeMap<String, i64> = BTreeMap::new();
+			let mut most = BTreeMap::new();
+			for (date, amount) in dated(&book) {
+				*totals.entry(date.clone()).or_default() += amount;
+				most.entry(date).or_insert(amount);
+			}
+			let totals: Vec<_> = totals.into_iter().collect();
+			assert_eq!(totals, rows_of(&expected), "{case}");
+			let interest = most
+				.values()
+				.all(|interest| (-2_300..-1_000).contains(interest));
+			assert!(interest, "{case}: {most:?}");
+		}
+	}
+}
+
+/// forecasting.md FC-2, Rows entered ahead on a loan a bill pays.
+#[test]
+fn a_payoff_typed_ahead_on_an_untracked_loan_with_a_bill_leaves_checking() {
+	for (typed, expected) in [
+		(50_000, vec![("2027-01-10", -50_000)]),
+		(
+			20_000,
+			vec![
+				("2027-01-10", -20_000),
+				("2027-01-15", -188),
+				("2027-01-15", -30_000),
+			],
+		),
+	] {
+		let mut book = Book::with("2026-12-28", |data| {
+			let mut lent = labeled(AccountLabel::AutoLoan);
+			lent.rate_bps = Some(450);
+			add_loan(data, "car", 85_000, lent);
+		});
+		record(&mut book, "car", "2026-12-15", 35_000, 0, 0);
+		book.add("car", &to("car", 35_000, monthly("2027-01-15")));
+		record(&mut book, "car", "2027-01-10", typed, 0, 0);
+		assert_eq!(dated(&book), rows_of(&expected), "{typed}");
+	}
+}
+
+/// forecasting.md FC-1, Rows typed ahead: a projected line that looks like a
+/// typed one is still projected.
+#[test]
+fn a_projected_line_that_matches_a_typed_one_is_not_typed() {
+	let mut book = paid_by_hand(true, "2026-12-28");
+	record(&mut book, "car", "2027-01-15", 20_000, 1_505, 2_500);
+	let escrow = dated(&book);
+	let escrow = escrow.iter().filter(|flow| flow.1 == -2_500);
+	assert_eq!(escrow.count(), 2);
+	// Interest paid before is the loan's, and so is the escrow.
+	let january = projected(&book).months[1].baselined_net_flow;
+	assert_eq!(january, cents(0));
+}
+
+/// forecasting.md FC-1, A stored payment's interest and escrow: the loan's own
+/// flows repeat them, so no baseline does. What else is spent there stays.
+#[test]
+fn a_stored_payments_interest_and_escrow_are_in_no_baseline() {
+	let months = |book: &Book| -> Vec<(i64, i64)> {
+		let months = projected(book).months.into_iter().take(3);
+		months
+			.map(|month| {
+				let known = month.known_net_income.minor();
+				(known, month.baselined_net_flow.minor())
+			})
+			.collect()
+	};
+	for is_mapped in [true, false] {
+		let mut book = paid_by_hand(true, "2026-12-28");
+		if !is_mapped {
+			book.found(|data| {
+				let parts = data.loan_payment_parts.values().cloned();
+				parts
+					.map(|part| {
+						Row::LoanPaymentPart(veritas_domain::LoanPaymentPart {
+							tombstone: true,
+							..part
+						})
+					})
+					.collect()
+			});
+		}
+		let none = months(&book);
+		assert_eq!(
+			none.iter().map(|(_, rest)| *rest).collect::<Vec<_>>(),
+			[0, 0, 0]
+		);
+		// 60 a month of other spending filed with the escrow.
+		book.found(|_| each_month("escrow", -6_000, 0));
+		let with: Vec<_> = months(&book).iter().map(|(_, rest)| *rest).collect();
+		assert_eq!(with, [-6_000, -6_000, -6_000], "mapped: {is_mapped}");
+
+		// Typed for January, the loan's own lines leave that spending.
+		record(&mut book, "car", "2027-01-10", 35_000, 1_600, 5_000);
+		assert_eq!(months(&book)[1], (-6_600, -6_000));
+	}
+}
+
+/// A loan with no payment to read is not forecast, so its month stays in the
+/// baseline.
+#[test]
+fn a_loan_that_is_not_forecast_leaves_its_interest_in_the_baseline() {
+	let mut book = paid_by_hand(true, "2026-12-28");
+	book.found(|data| {
+		let mut meta = data.account_meta[&AccountId::new("car")].clone();
+		meta.loan_payment = None;
+		vec![Row::AccountMeta(veritas_domain::AccountMetaRow {
+			account: AccountId::new("car"),
+			meta,
+		})]
+	});
+	assert_eq!(
+		projected(&book).months[1].baselined_net_flow,
+		cents(-1_600 - 5_000)
+	);
+}
+
+/// A payment as Actual has it, with nothing to say which line is which.
+fn unmapped(on: &str, [interest, escrow, principal]: [i64; 3]) -> Vec<Row> {
+	let line = |part: &str, amount: i64| veritas_domain::Transaction {
+		category: Some(CategoryId::new(part)),
+		split: SplitRole::Child {
+			parent: TransactionId::new(format!("{on}-whole")),
+		},
+		..typed(&format!("{on}-{part}"), "checking", on, -amount)
+	};
+	let mut whole = typed(
+		&format!("{on}-whole"),
+		"checking",
+		on,
+		-interest - escrow - principal,
+	);
+	whole.split = SplitRole::Parent;
+	let mut out = line("principal", principal);
+	let mut arrives = typed(&format!("{on}-loan"), "car", on, principal);
+	out.payee = Some(PayeeId::new("to-car"));
+	arrives.payee = Some(PayeeId::new("to-checking"));
+	out.transfer = Some(arrives.id.clone());
+	arrives.transfer = Some(out.id.clone());
+	let mut rows = vec![whole, out, arrives];
+	rows.extend([("interest", interest), ("escrow", escrow)].map(|(part, of)| line(part, of)));
+	rows.into_iter().map(Row::Transaction).collect()
+}
+
+fn on_date(book: &Book, date: &str) -> Vec<i64> {
+	let rows = dated(book).into_iter().filter(|(on, _)| on == date);
+	rows.map(|(_, amount)| amount).collect()
+}
+
+/// forecasting.md FC-2: the last payment that paid all of it sets the escrow,
+/// and the envelopes an unmapped payment is recognised by.
+#[test]
+fn an_extra_or_part_payment_does_not_change_the_escrow_repeated() {
+	for is_tracked in [true, false] {
+		for is_mapped in [true, false] {
+			let case = format!("tracked: {is_tracked}, mapped: {is_mapped}");
+			let mut book = stored_payment(is_tracked, 15, "2027-01-12", "2026-11-16");
+			for on in ["2026-11-15", "2026-12-15", "2027-01-05"] {
+				if is_mapped {
+					record(&mut book, "car", on, 35_000, 1_600, 5_000);
+				} else {
+					book.found(|_| unmapped(on, [1_600, 5_000, 28_400]));
+				}
+			}
+			record(&mut book, "car", "2027-01-08", 5_000, 0, 0);
+			assert!(on_date(&book, "2027-01-15").is_empty(), "{case}");
+			let february = on_date(&book, "2027-02-15");
+			assert_eq!(february[1], -5_000, "{case}");
+			assert_eq!(february.iter().sum::<i64>(), -35_000, "{case}");
+		}
+	}
+}
+
+/// forecasting.md FC-2, Reading the last payment's split: a payment of
+/// principal alone changes neither the escrow, the envelopes nor the account
+/// the next ones come from.
+#[test]
+fn a_payment_of_principal_alone_changes_nothing_repeated() {
+	let extras = [
+		("savings", 40_000),
+		("savings", 20_000),
+		("checking", 35_000),
+		("checking", 40_000),
+	];
+	for (from, amount) in extras {
+		for is_tracked in [true, false] {
+			for is_mapped in [true, false] {
+				for has_bill in [true, false] {
+					let case = format!(
+						"{amount} from {from}, tracked: {is_tracked}, mapped: {is_mapped}, bill: {has_bill}"
+					);
+					let mut book = stored_payment(is_tracked, 15, "2026-12-28", "2026-10-16");
+					for on in ["2026-11-15", "2026-12-15"] {
+						if is_mapped {
+							record(&mut book, "car", on, 35_000, 1_600, 5_000);
+						} else {
+							book.found(|_| unmapped(on, [1_600, 5_000, 28_400]));
+						}
+					}
+					if has_bill {
+						// loans.md LN-3 looks for escrow on a mortgage only.
+						let label = AccountLabel::Mortgage.code().to_owned();
+						book.found(|data| {
+							let account = AccountId::new("car");
+							let mut meta = data.account_meta[&account].clone();
+							meta.label = Some(label.clone());
+							vec![Row::AccountMeta(veritas_domain::AccountMetaRow {
+								account,
+								meta,
+							})]
+						});
+						book.add("car", &to("car", 35_000, monthly("2027-01-15")));
+					}
+					let mut extra = draft_payment("car", "2026-12-18", amount, 0, 0);
+					extra.from = AccountId::new(from);
+					// Exactly the payment is a regular one, whose envelope is kept.
+					if amount != 35_000 {
+						extra.principal_category = CategoryId::new("extra");
+					}
+					book.found(|data| {
+						let of = CategoryId::new("extra");
+						let kept = &data.categories[&CategoryId::new("principal")];
+						let made = veritas_domain::Category {
+							id: of.clone(),
+							name: "Extra".to_owned(),
+							..kept.clone()
+						};
+						vec![
+							Row::Category(made),
+							Row::CategoryMapping(veritas_domain::CategoryMapping {
+								from: of.clone(),
+								to: of.clone(),
+							}),
+							Row::CategoryMeta(veritas_domain::CategoryMetaRow {
+								meta: data.category_meta[&CategoryId::new("principal")].clone(),
+								category: of,
+							}),
+						]
+					});
+					save(&mut book, &extra);
+					// 35000 again in December is January's, paid early.
+					let date = if amount == 35_000 {
+						"2027-02-15"
+					} else {
+						"2027-01-15"
+					};
+					let forecaster = Forecaster::new(book.data()).unwrap();
+					let through = day("2027-03-31");
+					let flows = forecaster
+						.scheduled_flows(book.today, through)
+						.unwrap()
+						.flows;
+					let flows: Vec<_> = flows
+						.iter()
+						.filter(|flow| flow.date == day(date) && flow.account.as_str() != "car")
+						.collect();
+					let paid: i64 = flows.iter().map(|flow| flow.amount.minor()).sum();
+					assert_eq!(paid, -35_000, "{case}");
+					let parts: std::collections::BTreeMap<_, _> = flows
+						.iter()
+						.map(|flow| {
+							assert_eq!(flow.account.as_str(), "checking", "{case}");
+							let of = flow.category.as_ref().expect("an envelope");
+							(of.as_str(), flow.amount.minor())
+						})
+						.collect();
+					let envelopes: Vec<_> = parts.keys().copied().collect();
+					assert_eq!(envelopes, ["escrow", "interest", "principal"], "{case}");
+					assert_eq!(parts["escrow"], -5_000, "{case}");
+				}
+			}
+		}
+	}
+}
+
+/// forecasting.md FC-2: a payment typed for a later month leaves less for the
+/// dates before it.
+#[test]
+fn a_payment_typed_for_a_later_month_never_pays_more_than_is_owed() {
+	let mut book = typed_ahead(LoanMethod::Monthly, &[("2027-02-20", 30_000)]);
+	let expected = [
+		("2027-01-15", -188),
+		("2027-01-15", -20_000),
+		("2027-02-15", -113),
+		("2027-02-20", -30_000),
+		("2027-03-15", -113),
+	];
+	assert_eq!(dated(&book), rows_of(&expected));
+	give_to_a_bill(&mut book);
+	assert_eq!(dated(&book), rows_of(&expected));
+
+	let mut untracked = Book::with("2026-12-28", |data| {
+		let mut lent = labeled(AccountLabel::AutoLoan);
+		lent.meta.loan_payment = Some(cents(35_000));
+		lent.meta.loan_payment_day = Some(15);
+		lent.rate_bps = Some(450);
+		add_loan(data, "car", 85_000, lent);
+	});
+	record(&mut untracked, "car", "2026-12-15", 35_000, 0, 0);
+	record(&mut untracked, "car", "2027-02-20", 30_000, 0, 0);
+	give_to_a_bill(&mut untracked);
+	let principal: i64 = dated(&untracked)
+		.iter()
+		.map(|(_, amount)| amount)
+		.filter(|amount| **amount < -1_000)
+		.sum();
+	assert_eq!(principal, -50_000);
+}
+
+/// forecasting.md FC-2: a payment of interest alone, and one of principal and a
+/// fee, are the month's regular payment too.
+#[test]
+fn interest_alone_or_a_fee_counts_toward_the_months_payment() {
+	for is_tracked in [true, false] {
+		for ((total, interest, fees), left) in [
+			((1_505, 1_505, 0), vec![-5_000, -28_495]),
+			((35_000, 0, 1_000), vec![]),
+		] {
+			let case = format!("tracked: {is_tracked}, {total}");
+			let mut book = paid_by_hand(is_tracked, "2027-01-12");
+			let mut draft = draft_payment("car", "2027-01-05", total, interest, 0);
+			draft.parts.fees = cents(fees);
+			draft.fees_category = (fees > 0).then(|| CategoryId::new("dues"));
+			save(&mut book, &draft);
+			assert_eq!(on_date(&book, "2027-01-15"), left, "{case}");
+		}
+	}
+	let mut ahead = paid_by_hand(true, "2026-12-28");
+	record(&mut ahead, "car", "2027-01-05", 1_505, 1_505, 0);
+	assert_eq!(on_date(&ahead, "2027-01-05"), [-1_505]);
+	assert_eq!(on_date(&ahead, "2027-01-15"), [-5_000, -28_495]);
 }
 
 fn rows_of(rows: &[(&str, i64)]) -> Vec<(String, i64)> {

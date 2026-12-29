@@ -45,9 +45,9 @@ pub use condition::{
 pub use existing::{RuleActions, matching};
 pub use in_actual::{InActual, read_differently};
 pub use interest::{
-	Entry, InterestBook, Likeness, Line, LoanQuestion, NoPrefill, Overlap, RateStretch, Revised,
-	Tile, TileState, Unpaid, behind_on_payments, can_be_interest, in_window, is_adjustment,
-	month_rated_on, paid_added_interest,
+	Entry, InterestBook, LaterInterest, Likeness, Line, LoanQuestion, NoPrefill, Overlap,
+	RateStretch, Revised, Tile, TileState, Unpaid, behind_on_payments, can_be_interest, in_window,
+	is_adjustment, month_rated_on, paid_added_interest,
 };
 pub use jsregex::{JsPattern, Unreadable};
 pub use ledger::{

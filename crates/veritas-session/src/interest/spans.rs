@@ -88,7 +88,8 @@ impl Removed {
 
 impl SpanChange {
 	/// Moves the start, and takes out what other stretches added for days that
-	/// the payment the loan was set up with covers again.
+	/// the payment the loan was set up with covers again. A row the person
+	/// deleted that runs past the start keeps its days.
 	fn move_start(
 		&mut self,
 		data: &BudgetData,
@@ -98,9 +99,11 @@ impl SpanChange {
 		if settings.set_up_paid.or(settings.last_paid).is_some() {
 			let gone = removed_ends(&self.rows);
 			let covered = let_go(data, &settings.account, |period| {
-				period.start >= settings.accrue_from
-					&& period.end < moved.accrue_from
-					&& !gone.contains(&period.end)
+				let covered = match period.status {
+					PeriodStatus::Rejected => period.end < moved.accrue_from,
+					_ => period.is_settled(moved.accrue_from),
+				};
+				period.start >= settings.accrue_from && covered && !gone.contains(&period.end)
 			})?;
 			self.rows.extend(covered.rows.clone());
 			self.removed.join(covered)?;
@@ -184,10 +187,17 @@ pub fn set_span(
 	if let Some(span) = &span {
 		check_span(data, &facts, old, span, today)?;
 	}
-	let took = span
-		.as_ref()
-		.map(|span| took_before(data, &facts, old, span))
-		.unwrap_or_default();
+	let took = match &span {
+		Some(span) => {
+			let others = data.spans_of(account).filter(|span| Some(*span) != old);
+			let mut spans: Vec<InterestSpan> = others.chain([span]).cloned().collect();
+			spans.sort_by_key(|span| span.from);
+			let moved = moved_start(data, settings, &facts, &spans)?;
+			let start = moved.as_ref().unwrap_or(settings).counts_from()?;
+			took_before(data, &facts, old, span, start)
+		}
+		None => BTreeSet::new(),
+	};
 	let kept = |period: &InterestPeriod| {
 		new.is_some_and(|new| {
 			old.is_some_and(|old| new.from <= old.from || period.start >= new.from)
@@ -231,12 +241,15 @@ pub fn set_span(
 /// the last days of the periods whose rows change with that: the stretch's
 /// first when its start moves, and the next stretch's first when the days
 /// before it are added and no payment came between. A later start leaves a row
-/// that isn't our estimate anymore as it is.
+/// that isn't our estimate anymore as it is. So does a row that begins before
+/// the loan's `start` once these changes are made, which is never worked out
+/// again.
 pub(super) fn took_before(
 	data: &BudgetData,
 	facts: &LoanFacts,
 	old: Option<&InterestSpan>,
 	new: &InterestSpan,
+	start: CivilDate,
 ) -> BTreeSet<CivilDate> {
 	let recorded = || {
 		data.periods_of(&new.account)
@@ -250,7 +263,7 @@ pub(super) fn took_before(
 		let earlier = new.from < old.from;
 		recorded()
 			.find(|period| old.covers(period.end) && (earlier || period.start >= new.from))
-			.filter(|period| earlier || ours(period))
+			.filter(|period| (earlier || ours(period)) && !period.is_settled(start))
 	});
 	let longer =
 		|until: &CivilDate| old.is_none_or(|old| old.until.is_some_and(|before| before < *until));
@@ -258,13 +271,10 @@ pub(super) fn took_before(
 		let next = recorded().find(|period| period.start > until)?;
 		let before = day_before(next.start).ok()?;
 		let paid = facts.paid_by(before).is_some_and(|paid| paid > until);
-		(!paid).then_some(next)
+		(!paid && !next.is_settled(start)).then_some(next)
 	});
-	first
-		.into_iter()
-		.chain(next)
-		.map(|period| period.end)
-		.collect()
+	let taken = first.into_iter().chain(next);
+	taken.map(|period| period.end).collect()
 }
 
 /// A loan's stretches once these changes are made.
@@ -555,6 +565,54 @@ pub(super) fn rebuilt(
 		None => set_up_again(settings, facts, (builds, spans), set_up)?,
 	};
 	Ok(Some(moved.unwrap_or_else(|| settings.clone())))
+}
+
+/// The settings once the payments in `data` are the loan's, when a stretch set
+/// its start back and they move it (INT-4.1a). It stays while interest from
+/// before the new start is on the loan or waiting, which only the person can
+/// take out.
+pub(super) fn start_by_payments(
+	data: &BudgetData,
+	settings: &AccountInterest,
+	today: CivilDate,
+) -> Result<Option<AccountInterest>, CoreError> {
+	let Some(method) = settings.loan_method() else {
+		return Ok(None);
+	};
+	if set_up_before(settings).is_none() {
+		return Ok(None);
+	}
+	let account = &settings.account;
+	let linked = LinkedRows::new(data);
+	let facts = LoanFacts::new(&linked, account, today)?;
+	let spans: Vec<InterestSpan> = data.spans_of(account).cloned().collect();
+	let builds = (method, settings.interest_day);
+	let moved = rebuilt(settings, &facts, builds, &spans)?.filter(|moved| moved != settings);
+	let Some(moved) = moved else {
+		return Ok(None);
+	};
+	let taken_out = begin_before(data, (settings, &moved), today)?;
+	Ok(taken_out.is_empty().then_some(moved))
+}
+
+/// The ends of the interest booked or waiting since the old start that charges
+/// days before the new one (INT-11.1). A stretch's first period charges what was
+/// unpaid before the stretch too.
+pub(super) fn begin_before(
+	data: &BudgetData,
+	(old, new): (&AccountInterest, &AccountInterest),
+	today: CivilDate,
+) -> Result<BTreeSet<CivilDate>, CoreError> {
+	let account = &old.account;
+	let from = InterestBook::new(&LinkedRows::new(data), today)?.charged_from(account)?;
+	let periods = data.periods_of(account).filter(|period| {
+		let first = from.get(&period.end).copied().unwrap_or(period.start);
+		let first = first.min(period.start).max(old.accrue_from);
+		period.status != PeriodStatus::Rejected
+			&& period.start >= old.accrue_from
+			&& first < new.accrue_from
+	});
+	Ok(periods.map(|period| period.end).collect())
 }
 
 /// Where interest starts when the payment it was counted from is in a stretch

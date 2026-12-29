@@ -23,7 +23,7 @@ use veritas_domain::{
 };
 use veritas_rules::{InterestBook, LinkedRows};
 
-pub use daily::{Daily, daily};
+pub use daily::{Daily, daily, with_due};
 pub use elsewhere::{CountedElsewhere, counted_elsewhere};
 pub(crate) use entries::refuse_waiting;
 pub use entries::{
@@ -43,7 +43,7 @@ pub use loan::{
 pub use lost::{count_lost_interest, lost_loan_interest};
 pub use page::{
 	AccountToday, AccountWaiting, HowClose, InterestHome, LoanToday, NotPaying, RateDays, SpanDays,
-	account_today, can_add, interest_home, overview, rate_days, span_days,
+	account_today, can_add, interest_home, overview, rate_days, savings_postings, span_days,
 };
 pub use rates::{
 	RateAnswer, RateEntry, answer_rate, check_due, confirm_rate, delete_rate, replace_rate,

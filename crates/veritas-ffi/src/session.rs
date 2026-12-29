@@ -472,9 +472,16 @@ impl<B: Backend> Core<B> {
 			if let Some(today) = command.local_today() {
 				session.set_today(crate::budget::civil_date(today)?);
 			}
-			session.perform(&command)
+			let before = match &command {
+				Command::Interest { command, .. } => command.before(session.data()?),
+				_ => None,
+			};
+			let mut change = Change::from(&session.perform(&command)?);
+			if let Some(before) = before {
+				change.interest_added = before.added(session.data()?);
+			}
+			Ok(change)
 		})
-		.map(|changes| Change::from(&changes))
 	}
 
 	#[cfg(test)]

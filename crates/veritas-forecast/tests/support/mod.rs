@@ -355,6 +355,7 @@ pub fn known(on: &str, category: &str, amount: i64, kind: FlowKind) -> KnownFlow
 		schedule: Some(ScheduleId::new(category)),
 		name: category.to_owned(),
 		certainty: Certainty::Exact,
+		row: None,
 	}
 }
 

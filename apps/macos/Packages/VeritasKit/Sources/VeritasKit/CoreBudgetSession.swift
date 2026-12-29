@@ -1208,9 +1208,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return id
 	}
 
-	func perform(_ command: Command) async throws {
+	func perform(_ command: Command) async throws { _ = try await performAddingInterest(command) }
+
+	func performAddingInterest(_ command: Command) async throws -> InterestAdded? {
 		let session = session
-		_ = try await gated { try session.perform(command: command) }
+		return try await gated { try session.perform(command: command).interestAdded }
 	}
 
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {

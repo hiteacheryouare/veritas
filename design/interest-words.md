@@ -98,7 +98,7 @@ Every field that takes a rate.
 | Its body, when payments in those days have no interest recorded, added sentence | The payments on {dates} have no interest recorded, so after this the balance will be too low by the interest in them. |
 | The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
 | Its button | Remove Interest |
-| Refused because a row is cleared | The interest added on {date} is cleared, so this stretch can't leave it out. |
+| Refused because a row is cleared | The interest added on {date} is cleared, so this change can't leave it out. |
 
 ## Interest on a savings account
 
@@ -118,6 +118,7 @@ Every field that takes a rate.
 | Its choices | Every month, Every 3 months |
 | More Options | Last arrived on |
 | More Options, on budget only | Goes to |
+| Refused, on budget with no type while it owes money | This account has no type and owes money, so it's listed under Credit, which doesn't keep track of interest. Set its type with Account Type…, or turn on interest once its balance is above 0. |
 | Buttons | Cancel, Turn On Interest |
 | Opened again, switch | Keep track of interest |
 | Opened again, buttons | Cancel, Save |
@@ -149,7 +150,7 @@ Every field that takes a rate.
 | Under the card, starting to pay again | We'll add interest one last time, through {date}. |
 | Under the card, not paying and interest is charged, interest builds every day | We'll add its interest to the balance on the last day of each month. |
 | The same, interest builds by the month | We'll add its interest to the balance each month. |
-| Under the card, starting to pay, or a later Not paying since, removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
+| Under the card, starting to pay, a later Not paying since, or a new way interest builds or payment day, removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
 | After it, a later Not paying since while interest is still charged, interest builds every day | We'll still add this loan's interest to the balance on the last day of each month. |
 | The same, interest builds by the month | We'll still add this loan's interest to the balance each month. |
 | Under the card, what saving adds, one entry, after any removal and before the sentence about each month; nothing when it adds none | Saving adds an interest entry of {amount} on {date}. |
@@ -167,6 +168,7 @@ Every field that takes a rate.
 | More Options, not paying | Interest on added interest |
 | Its choices | Not yet, From a date, As it's added |
 | More Options | Lender |
+| Refused because a row is cleared | The interest added on {date} is cleared, so this change can't leave it out. |
 | Buttons | Cancel, Save |
 | An on-budget loan with added interest, moving on budget | This loan has interest we added to it, so it stays off budget. |
 
@@ -268,7 +270,9 @@ Every field that takes a rate.
 | Before a pre-filled interest figure | about |
 | Under Interest, left blank because a later payment has interest | The payment on {date} may already include this interest. |
 | Interest already added, warning | We already added this loan's interest through {date}, so {amount} of this {amount} would be counted twice. |
-| Its buttons, Use 0.00 when all of it was already added | Cancel, Keep {amount}, Use {amount} |
+| After it, one later payment with interest | The payment on {date} already has {interest} of interest. |
+| After it, several later payments | Later payments already have interest: {interest} on {date}, {interest} on {date} and {interest} on {date}. |
+| Its buttons, with Use naming only the new interest, 0.00 when none is new | Cancel, Keep {amount}, Use {amount} |
 | An interest part on a payment while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 | An interest row typed into a loan that's being paid | This loan's interest comes from its payments, so this would count it twice. |
 
@@ -306,6 +310,10 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Takeover title, a bill with lines or a loan | Mark {name} paid |
 | Takeover labels | Paid on, Amount |
 | Takeover buttons | Cancel, Mark Paid |
+| Under a loan's lines, interest already added | The same warning as Paying a loan |
+| Its buttons, one loan | Cancel, Keep {amount}, Use {amount} |
+| Its buttons, several loans | Cancel, Keep as Typed, Use New Interest |
+| Under a loan's lines, interest typed while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 
 ## A bill with lines
 
@@ -475,6 +483,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Tax summary PDF, waiting | {n} interest entries are waiting and aren't counted. |
 | Tax summary PDF, one waiting | 1 interest entry is waiting and isn't counted. |
 | Tax summary PDF, off budget | Interest in accounts off budget, not counted above: {amount}. |
+| Details and the PDF, while some of it is estimated | {amount} of the interest off budget is estimated. |
 | Tax summary PDF, a year with a payment that covered added interest | For interest paid on loans, use your lender's year-end statement. |
 
 ## Export and import

@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
+
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, LoanPart, Money, RateHistory,
-	ScheduleId, SplitRole, YearMonth,
+	ScheduleId, SplitRole, TransactionId, YearMonth,
 };
 use veritas_rules::Ledger;
 
@@ -41,14 +43,44 @@ pub struct KnownFlow {
 	pub schedule: Option<ScheduleId>,
 	pub name: String,
 	pub certainty: Certainty,
+	/// The row the register already has that it was made from.
+	pub row: Option<TransactionId>,
 }
 
 impl KnownFlow {
+	/// Whether the flow is a row in the register that no schedule made.
+	pub(crate) fn is_typed(&self) -> bool {
+		self.row.is_some() && self.schedule.is_none()
+	}
+
 	/// Its effect on net worth: the amount for income and expenses, 0 for transfers.
 	pub fn net_income(&self) -> Money {
 		match self.kind {
 			FlowKind::Income | FlowKind::Expense => self.amount,
 			FlowKind::Transfer { .. } => Money::ZERO,
+		}
+	}
+}
+
+/// What the forecast knows ahead of time.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Known<'a> {
+	pub flows: &'a [KnownFlow],
+	/// Rows its flows repeat, which no baseline counts (FC-1).
+	pub repeated: Option<&'a BTreeSet<TransactionId>>,
+}
+
+impl Known<'_> {
+	pub(crate) fn repeats(&self, row: &TransactionId) -> bool {
+		self.repeated.is_some_and(|rows| rows.contains(row))
+	}
+}
+
+impl<'a, T: AsRef<[KnownFlow]> + ?Sized> From<&'a T> for Known<'a> {
+	fn from(flows: &'a T) -> Self {
+		Known {
+			flows: flows.as_ref(),
+			repeated: None,
 		}
 	}
 }
@@ -225,6 +257,11 @@ impl LoanPayment {
 			let this_month = entered_ahead(Some(month)..counted)?;
 			outstanding = outstanding.saturating_sub(this_month.minor()).max(0);
 			let is_paid_off_ahead = outstanding == 0;
+			let later = so_far
+				.iter()
+				.filter(|paid| paid.is_ahead && Some(paid.month) >= counted)
+				.map(|paid| paid.principal);
+			let later = Money::checked_sum(later)?;
 			let escrow = if is_paid_off_ahead {
 				Money::ZERO
 			} else {
@@ -237,7 +274,7 @@ impl LoanPayment {
 				if outstanding == 0 && !is_paid_off_ahead {
 					break;
 				}
-				let owed = Money::from_minor(outstanding);
+				let owed = less(Money::from_minor(outstanding), later);
 				let due = if is_paid_off_ahead {
 					Some((*payment, escrow))
 				} else {
@@ -375,6 +412,7 @@ impl LoanSplit {
 					schedule: None,
 					name: payment.name.clone(),
 					certainty: Certainty::Exact,
+					row: None,
 				});
 			}
 		}
@@ -386,7 +424,8 @@ impl LoanSplit {
 /// already in the month).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RegularPayment {
-	/// The month it is for, the one before its date's when it came late.
+	/// The month of the due date it is for, which can be the one before or after
+	/// its own.
 	pub(crate) month: YearMonth,
 	pub(crate) date: CivilDate,
 	pub(crate) amount: Money,
@@ -395,23 +434,26 @@ pub(crate) struct RegularPayment {
 	pub(crate) principal: Money,
 }
 
-/// `so_far` with each late payment's interest in the month it was for.
+/// `so_far` with the interest of each late or early payment in the month it was
+/// for.
 fn in_their_months(so_far: &[MonthSoFar], regular: &[RegularPayment]) -> Vec<MonthSoFar> {
 	let mut months = so_far.to_vec();
-	for late in regular {
-		let paid_in = late.date.year_month();
-		if late.month == paid_in {
+	for paid in regular {
+		let paid_in = paid.date.year_month();
+		let has_principal = paid.principal > Money::ZERO;
+		if paid.month == paid_in && has_principal {
 			continue;
 		}
-		for month in months.iter_mut().filter(|of| of.month == paid_in) {
-			month.interest = less(month.interest, late.interest);
+		let counted = |of: &&mut MonthSoFar| has_principal && of.month == paid_in;
+		for month in months.iter_mut().filter(counted) {
+			month.interest = less(month.interest, paid.interest);
 			if !month.is_ahead {
-				month.principal = less(month.principal, late.principal);
+				month.principal = less(month.principal, paid.principal);
 			}
 		}
 		months.push(MonthSoFar {
-			month: late.month,
-			interest: late.interest,
+			month: paid.month,
+			interest: paid.interest,
 			principal: Money::ZERO,
 			is_ahead: true,
 		});

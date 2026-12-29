@@ -74,7 +74,7 @@ private final class ForgivingSession: BudgetSession, @unchecked Sendable {
 	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest {
 		AccountInterest(
 			home: .loan, isOn: true, rate: InterestRate(from: nil, until: nil, rateE8: 6_000_000, basis: .interestRate, forgivesUnpaid: true), nextRate: nil, finding: nil,
-			waiting: [], canAdd: 0, revised: [], comparison: nil, savings: nil,
+			waiting: [], canAdd: InterestAdded(entries: 0, months: 0, month: nil), revised: [], comparison: nil, savings: nil,
 			loan: LoanInterest(owed: 900_000, overpaid: nil, withInterest: nil, notPaying: nil, question: nil, wholePayment: nil)
 		)
 	}

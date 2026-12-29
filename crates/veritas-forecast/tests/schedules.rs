@@ -256,7 +256,7 @@ fn fc_3_overdue_bills_count_now_and_unreadable_schedules_are_reported() {
 	assert_eq!(late[..2], [date("2027-01-10"), date("2027-02-10")]);
 	let projection = Forecaster::new(&book.budget)
 		.unwrap()
-		.project(date(TODAY), &result.flows, None)
+		.project(date(TODAY), &result, None)
 		.unwrap();
 	assert_eq!(projection.months[0].known_net_income, cents(-2000));
 	assert_eq!(projection.overdue[0].date, date("2027-01-10"));
@@ -376,7 +376,7 @@ fn fc_2_loan_payments_come_from_loan_metadata() {
 
 	let projection = Forecaster::new(&book.budget)
 		.unwrap()
-		.project(date(TODAY), &result.flows, None)
+		.project(date(TODAY), &result, None)
 		.unwrap();
 	assert_eq!(projection.months[1].balances[&acct("LOAN")], cents(-948003));
 }
@@ -431,7 +431,7 @@ fn fc_3_worked_example_from_the_budgets_own_schedules() {
 	let forecaster = Forecaster::new(&book.budget).unwrap();
 	let through = Forecaster::horizon_end(date(TODAY)).unwrap();
 	let known = forecaster.scheduled_flows(date(TODAY), through).unwrap();
-	let projection = forecaster.project(date(TODAY), &known.flows, None).unwrap();
+	let projection = forecaster.project(date(TODAY), &known, None).unwrap();
 	assert_eq!(projection.months[0].net_worth, cents(365800));
 	assert_eq!(projection.months[1].net_worth, cents(457800));
 	assert!(
@@ -565,7 +565,7 @@ fn fc_2_a_mortgage_bill_is_split_not_one_transfer() {
 	);
 	let projection = Forecaster::new(&book.budget)
 		.unwrap()
-		.project(date(TODAY), &result.flows, None)
+		.project(date(TODAY), &result, None)
 		.unwrap();
 	let feb = &projection.months[1];
 	assert_eq!(feb.net_income, cents(-200000));

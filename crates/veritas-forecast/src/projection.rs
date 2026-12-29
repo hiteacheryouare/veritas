@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
@@ -6,13 +7,14 @@ use veritas_domain::{
 };
 use veritas_engine::currency_text_at;
 use veritas_reports::{
-	Classification, Decision, NetWorthPoint, Period, classify, net_worth, net_worth_by_month,
+	Classification, ClassifiedRow, Decision, NetWorthPoint, Period, classify, net_worth,
+	net_worth_by_month,
 };
 use veritas_rules::LinkedRows;
 
 use crate::band::{Band, band};
 use crate::baseline::{Baseline, SEASON_MIN, WINDOW, complete_months};
-use crate::flows::{FlowKind, KnownFlow};
+use crate::flows::{FlowKind, Known, KnownFlow};
 use crate::history::{BillRows, History, Series, Side, asset_purchase, balances};
 use crate::math::{median, round_half_away, to_money};
 use crate::scenario::{MAX_COMPARED, Overlay, in_the_past, validate};
@@ -254,17 +256,39 @@ impl<'a> Forecaster<'a> {
 
 	/// The series that get a baseline: income categories fed by an active,
 	/// repeating income schedule are known flows instead (FC-1, FC-2).
-	pub(crate) fn baselined_series(&self, known: &[KnownFlow]) -> Vec<&Series> {
+	/// A stored loan payment's interest and escrow are known flows too.
+	pub(crate) fn baselined_series(&self, known: Known) -> Result<Vec<Cow<'_, Series>>, CoreError> {
 		let scheduled_income: BTreeSet<CategoryId> = known
+			.flows
 			.iter()
 			.filter(|flow| flow.kind == FlowKind::Income && self.is_regular(flow))
 			.filter_map(|flow| self.feeding_category(flow))
 			.collect();
+		let mut repeated: BTreeMap<&CategoryId, Vec<&ClassifiedRow>> = BTreeMap::new();
+		if known.repeated.is_some_and(|rows| !rows.is_empty()) {
+			for row in self.classification.rows() {
+				if known.repeats(&row.id)
+					&& row.is_primary()
+					&& !asset_purchase(row)
+					&& !self.bill_rows.has(row)
+					&& let Some(category) = &row.category
+				{
+					repeated.entry(category).or_default().push(row);
+				}
+			}
+		}
 		self.history
 			.series
 			.iter()
 			.filter(|series| {
 				series.side == Side::Spending || !scheduled_income.contains(&series.category)
+			})
+			.map(|series| match repeated.get(&series.category) {
+				Some(rows) => {
+					let rows = rows.iter().copied();
+					series.without(self.budget, rows).map(Cow::Owned)
+				}
+				None => Ok(Cow::Borrowed(series)),
 			})
 			.collect()
 	}
@@ -277,29 +301,25 @@ impl<'a> Forecaster<'a> {
 					&& !schedule.tombstone
 					&& veritas_rules::is_one_time(self.budget, &schedule.id) != Some(true)
 			}
-			None => !self.is_typed(flow),
+			None => !flow.is_typed(),
 		}
 	}
 
-	/// Whether the flow is a row in the register that no schedule made.
-	fn is_typed(&self, flow: &KnownFlow) -> bool {
-		let Ok(day) = Period::new(flow.date, flow.date) else {
-			return false;
-		};
-		flow.schedule.is_none()
-			&& self.classification.within(day).iter().any(|row| {
-				(&row.account, &row.category, row.amount)
-					== (&flow.account, &flow.category, flow.amount)
-			})
-	}
-
-	pub fn baselines(
+	pub fn baselines<'k>(
 		&self,
 		today: CivilDate,
-		known: &[KnownFlow],
+		known: impl Into<Known<'k>>,
 	) -> Result<Vec<Baseline>, CoreError> {
-		self.baselined_series(known)
-			.into_iter()
+		self.baselines_of(&self.baselined_series(known.into())?, today)
+	}
+
+	fn baselines_of(
+		&self,
+		series: &[Cow<Series>],
+		today: CivilDate,
+	) -> Result<Vec<Baseline>, CoreError> {
+		series
+			.iter()
 			.map(|series| {
 				let current = today.year_month();
 				let mut baseline =
@@ -317,19 +337,22 @@ impl<'a> Forecaster<'a> {
 			.collect()
 	}
 
-	pub fn project(
+	pub fn project<'k>(
 		&self,
 		today: CivilDate,
-		known: &[KnownFlow],
+		known: impl Into<Known<'k>>,
 		scenario: Option<&Scenario>,
 	) -> Result<Projection, CoreError> {
+		let of = known.into();
+		let known = of.flows;
 		if let Some(scenario) = scenario {
 			validate(scenario)?;
 		}
 		let overlay = Overlay::new(scenario);
 		let current = today.year_month();
-		let series = self.baselined_series(known);
-		let baselines = self.baselines(today, known)?;
+		let series = self.baselined_series(of)?;
+		let baselines = self.baselines_of(&series, today)?;
+		let series: Vec<&Series> = series.iter().map(AsRef::as_ref).collect();
 		let band = band(self.budget, &series, current, self.season_min)?;
 		let start = balances(self.budget, &self.classification, today)?;
 		let mut running = start.clone();
@@ -371,7 +394,8 @@ impl<'a> Forecaster<'a> {
 				}
 				if let Some(category) = &flow.category
 					&& matches!(flow.kind, FlowKind::Income | FlowKind::Expense)
-					&& self.is_typed(flow)
+					&& flow.is_typed()
+					&& !flow.row.as_ref().is_some_and(|row| of.repeats(row))
 				{
 					let total = typed.entry(category).or_default();
 					*total = add(*total, flow.amount.minor())?;
@@ -518,7 +542,7 @@ impl<'a> Forecaster<'a> {
 			possible_double_counts: double_counts(self, &baselines, known),
 			asset_purchases,
 			asset_purchase_total,
-			not_forecast: self.not_forecast(&baselines, current)?,
+			not_forecast: self.not_forecast(&baselines, current, of)?,
 			baselines,
 			band,
 			months,
@@ -548,12 +572,13 @@ impl<'a> Forecaster<'a> {
 	}
 
 	/// The baseline and up to `MAX_COMPARED` scenarios over the same inputs.
-	pub fn compare(
+	pub fn compare<'k>(
 		&self,
 		today: CivilDate,
-		known: &[KnownFlow],
+		known: impl Into<Known<'k>>,
 		scenarios: &[&Scenario],
 	) -> Result<Comparison, CoreError> {
+		let known = known.into();
 		if scenarios.len() > MAX_COMPARED {
 			return Err(CoreError::Invalid(format!(
 				"Compare up to {MAX_COMPARED} what-ifs at a time."
@@ -568,7 +593,12 @@ impl<'a> Forecaster<'a> {
 		})
 	}
 
-	fn not_forecast(&self, baselines: &[Baseline], current: YearMonth) -> Result<Money, CoreError> {
+	fn not_forecast(
+		&self,
+		baselines: &[Baseline],
+		current: YearMonth,
+		known: Known,
+	) -> Result<Money, CoreError> {
 		let spending: BTreeSet<&CategoryId> = baselines
 			.iter()
 			.filter(|baseline| baseline.side == Side::Spending)
@@ -596,7 +626,8 @@ impl<'a> Forecaster<'a> {
 						row.decision,
 						Decision::MisfiledTransferCategory | Decision::AddedInterest
 					);
-				if row.is_primary() && spending && !covered && !self.bill_rows.has(row) {
+				let is_known = self.bill_rows.has(row) || known.repeats(&row.id);
+				if row.is_primary() && spending && !covered && !is_known {
 					total = total
 						.checked_sub(row.amount.minor())
 						.ok_or(CoreError::Overflow)?;
@@ -656,7 +687,7 @@ fn double_counts(
 ) -> Vec<CategoryId> {
 	let income: Vec<(&KnownFlow, Option<CategoryId>)> = known
 		.iter()
-		.filter(|flow| flow.kind == FlowKind::Income && !forecaster.is_typed(flow))
+		.filter(|flow| flow.kind == FlowKind::Income && !flow.is_typed())
 		.map(|flow| (flow, forecaster.feeding_category(flow)))
 		.collect();
 	baselines
@@ -670,7 +701,7 @@ fn double_counts(
 				Side::Spending => known.iter().any(|flow| {
 					flow.kind == FlowKind::Expense
 						&& flow.category.as_ref() == Some(&baseline.category)
-						&& half(flow) && !forecaster.is_typed(flow)
+						&& half(flow) && !flow.is_typed()
 				}),
 				Side::Income => income.iter().any(|(flow, feeds)| {
 					feeds.as_ref().is_none_or(|fed| *fed == baseline.category) && half(flow)

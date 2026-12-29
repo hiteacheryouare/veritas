@@ -557,6 +557,33 @@ fn tax_counts_what_was_credited_and_says_what_is_left_out() {
 }
 
 #[test]
+fn tax_says_how_much_of_what_is_off_budget_is_an_estimate() {
+	let mut book = february();
+	let hys = |book: &Book, end: &str| {
+		let period = &book.data().interest_periods[&(id("hys"), day(end))];
+		period.transaction.clone().unwrap()
+	};
+	let clear = |book: &mut Book, end: &str| {
+		let row = hys(book, end);
+		book.act(|data, _, _| transactions::set_cleared(data, std::slice::from_ref(&row), true))
+			.unwrap();
+	};
+	let estimated = |book: &Book| {
+		let summary = tax_summary(book.data(), &classify(book.data()), 2027).unwrap();
+		let bucket = summary.bucket(Bucket::InterestIncome).unwrap();
+		(
+			summary.off_budget_estimated.minor(),
+			bucket.estimated.minor(),
+		)
+	};
+	assert_eq!(estimated(&book), (3_492, 3_664));
+	clear(&mut book, "2027-01-31");
+	assert_eq!(estimated(&book), (1_660, 3_664));
+	clear(&mut book, "2027-02-28");
+	assert_eq!(estimated(&book), (0, 3_664));
+}
+
+#[test]
 fn a_loan_behind_on_payments_says_about_how_much_is_unpaid() {
 	let mut book = january();
 	book.today = day("2027-04-01");

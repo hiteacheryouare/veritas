@@ -98,6 +98,7 @@ fn transfer(on: &str, to: &str, amount: i64, name: &str) -> KnownFlow {
 		schedule: None,
 		name: name.to_owned(),
 		certainty: Certainty::Exact,
+		row: None,
 	}
 }
 

@@ -76,12 +76,19 @@ impl<'a> SavingsInterest<'a> {
 			.filter(|period| period.end < self.periods_from && period.end < before)
 			.map(|period| (period.start, period.end, period.status.into()))
 			.collect();
-		found.extend(tile(
-			&self.periods,
-			(self.periods_from, None),
-			before,
-			|start| self.last_day(start),
-		)?);
+		let tiles = tile(&self.periods, (self.periods_from, None), before, |start| {
+			self.last_day(start)
+		})?;
+		// One added before interest was turned on again still has its first days.
+		found.extend(tiles.into_iter().map(|(start, end, state)| {
+			let added = self.periods.iter().find(|period| period.end == end);
+			let added = added.filter(|period| period.status == PeriodStatus::Booked);
+			(
+				added.map_or(start, |period| period.start.min(start)),
+				end,
+				state,
+			)
+		}));
 		Ok(found)
 	}
 
@@ -117,6 +124,8 @@ impl<'a> SavingsInterest<'a> {
 					.ok_or(CoreError::Overflow)?;
 			}
 			tiles.push(Tile {
+				from: start,
+				short: false,
 				start,
 				end,
 				interest,

@@ -379,7 +379,7 @@ struct RegisterTable: NSViewRepresentable {
 			add(cleared ? "Mark Uncleared" : "Mark Cleared", enabled: editable && rows.contains { !$0.reconciled }) { [weak self] in
 				Task { await self?.model.setCleared(rows.filter { !$0.reconciled }.map(\.id), !cleared) }
 			}
-			if let mark = parent.markAsInterest, rows.count == 1, row.amount > 0, !row.isTransfer, !row.isUnconfirmedEstimate {
+			if let mark = parent.markAsInterest, rows.count == 1, row.canBeMarkedAsInterest {
 				add(InterestWords.markAsInterest, enabled: editable) { mark(row) }
 			}
 			if row.reconciled {

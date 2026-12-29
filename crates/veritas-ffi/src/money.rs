@@ -222,6 +222,37 @@ pub enum LoanInterestBlank {
 pub struct LoanInterestTwice {
 	pub amount: i64,
 	pub through: String,
+	/// v88. The most of the payment's interest that is new, 0 when none is.
+	pub new_interest: i64,
+	/// v88. The later payments that already have interest for these days, oldest
+	/// first.
+	#[uniffi(default = [])]
+	pub later_payments: Vec<LaterInterest>,
+}
+
+/// v88. The interest on a payment recorded for a later date.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LaterInterest {
+	pub date: String,
+	pub interest: i64,
+}
+
+impl From<veritas_rules::CountedTwice> for LoanInterestTwice {
+	fn from(twice: veritas_rules::CountedTwice) -> Self {
+		LoanInterestTwice {
+			amount: twice.amount.minor(),
+			through: twice.through.to_string(),
+			new_interest: twice.new.minor(),
+			later_payments: twice
+				.later
+				.iter()
+				.map(|paid| LaterInterest {
+					date: paid.on.to_string(),
+					interest: paid.interest.minor(),
+				})
+				.collect(),
+		}
+	}
 }
 
 fn payment_due(due: loans::InterestDue) -> LoanPaymentDue {
@@ -233,10 +264,7 @@ fn payment_due(due: loans::InterestDue) -> LoanPaymentDue {
 				date: date.to_string(),
 			},
 		}),
-		counted_twice: due.counted_twice.map(|twice| LoanInterestTwice {
-			amount: twice.amount.minor(),
-			through: twice.through.to_string(),
-		}),
+		counted_twice: due.counted_twice.map(Into::into),
 	}
 }
 

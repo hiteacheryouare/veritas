@@ -138,6 +138,9 @@ pub struct TaxSummary {
 	pub detail: Vec<TaxRow>,
 	/// By account.
 	pub off_budget_interest: Vec<OffBudgetInterest>,
+	/// The part of that which is still our own estimate, kept apart from the
+	/// buckets' (INT-10.7).
+	pub off_budget_estimated: Money,
 	/// A payment covered interest that had been added to its loan, so the
 	/// interest paid is more than our books show as interest (INT-10.7).
 	pub paid_added_interest: bool,
@@ -334,11 +337,26 @@ pub fn tax_summary(
 			}),
 		}
 	}
+	let off_budget_interest = off_budget_interest(classification, period)?;
+	let mut off_budget_estimated = Money::ZERO;
+	for row in off_budget_interest
+		.iter()
+		.flat_map(|found| &found.line.rows)
+	{
+		if let Some(row) = budget
+			.transactions
+			.get(row)
+			.filter(|_| estimates.contains(row))
+		{
+			off_budget_estimated = off_budget_estimated.checked_add(row.amount)?;
+		}
+	}
 	Ok(TaxSummary {
 		year,
 		buckets,
 		detail,
-		off_budget_interest: off_budget_interest(classification, period)?,
+		off_budget_interest,
+		off_budget_estimated,
 		paid_added_interest: veritas_rules::paid_added_interest(
 			budget,
 			period.first(),

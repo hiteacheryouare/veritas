@@ -20,7 +20,7 @@ use veritas_domain::{
 	TransactionId, ValuationCadence, ValuationSource,
 };
 use veritas_rules::{Entry, InterestBook, LinkedRows, TileState};
-use veritas_session::interest::{self, RateEntry, SavingsSettings};
+use veritas_session::interest::{self, InterestHome, RateEntry, SavingsSettings};
 use veritas_session::transactions;
 use veritas_session::valuations::{self, ValueEntry};
 
@@ -811,6 +811,30 @@ fn off_keeps_every_row_and_on_again_leaves_the_gap() {
 	assert_eq!(interest_rows(&book).last().unwrap().0, "2027-05-31");
 }
 
+/// A month already added keeps its own days when interest is turned on again
+/// with a date inside it, so no smaller figure is offered for it.
+#[test]
+fn on_again_inside_an_added_month_offers_nothing_for_it() {
+	let mut book = bank(Posting::Auto);
+	run(&mut book, "2027-02-01");
+	let added = interest_rows(&book);
+	let off = SavingsSettings {
+		active: false,
+		..settings(Posting::Auto)
+	};
+	save(&mut book, &off).unwrap();
+	let again = SavingsSettings {
+		last_arrived: Some(day("2027-01-15")),
+		rate: None,
+		..settings(Posting::Auto)
+	};
+	save(&mut book, &again).unwrap();
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	assert_eq!(interest.revised(&savings()).unwrap(), []);
+	assert_eq!(interest_rows(&book), added);
+}
+
 #[test]
 fn the_only_rate_deleted_turns_it_off() {
 	let mut book = bank(Posting::Ask);
@@ -863,6 +887,21 @@ fn setup_refuses_what_cant_earn_interest() {
 	let refused = book
 		.act(|data, today, _| interest::save_savings(data, &loan, &settings(Posting::Ask), today));
 	assert!(refused.is_err());
+	let owing = AccountId::new("untyped");
+	book.found(|data| {
+		let mut account = data.accounts[&AccountId::new("checking")].clone();
+		account.id = owing.clone();
+		let owes = |id: &str, amount| row(id, "untyped", "2026-12-01", amount);
+		vec![
+			Row::Account(account),
+			Row::Transaction(owes("spent", -50_000)),
+		]
+	});
+	let home = |book: &Book| interest::interest_home(book.data(), &owing, book.today).unwrap();
+	assert_eq!(home(&book), InterestHome::None, "it's listed under Credit");
+	let refused = book
+		.act(|data, today, _| interest::save_savings(data, &owing, &settings(Posting::Ask), today));
+	assert!(refused.unwrap_err().to_string().contains("under Credit"));
 	let ahead = SavingsSettings {
 		last_arrived: Some(day("2027-01-02")),
 		..settings(Posting::Ask)

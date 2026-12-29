@@ -295,6 +295,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
+	/// The interest a change to an account's interest added in the same step, for the toast.
+	func performAddingInterest(_ command: Command) async throws -> InterestAdded?
 	/// Every card in the Wallet and what its figures are today (docs/finance/wallet.md, WAL-2).
 	func wallet(today: String) async throws -> WalletPage
 	/// A card's own picture, apart so the page never carries them.
@@ -726,9 +728,14 @@ public extension BudgetSession {
 		return nil
 	}
 
+	func performAddingInterest(_ command: Command) async throws -> InterestAdded? {
+		try await perform(command)
+		return nil
+	}
+
 	/// Test sessions keep no interest.
 	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest {
-		AccountInterest(home: .none, isOn: false, rate: nil, nextRate: nil, finding: nil, waiting: [], canAdd: 0, revised: [], comparison: nil, savings: nil, loan: nil)
+		AccountInterest(home: .none, isOn: false, rate: nil, nextRate: nil, finding: nil, waiting: [], canAdd: InterestAdded(entries: 0, months: 0, month: nil), revised: [], comparison: nil, savings: nil, loan: nil)
 	}
 
 	func interestOverview(today: String) async throws -> InterestOverview {

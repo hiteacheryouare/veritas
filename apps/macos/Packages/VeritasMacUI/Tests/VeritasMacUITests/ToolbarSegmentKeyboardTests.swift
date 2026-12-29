@@ -114,7 +114,7 @@ struct ToolbarSegmentKeyboardTests {
 		#expect(chosen.page == "bills")
 	}
 
-	@Test(.enabled(if: NSApplication.shared.isFullKeyboardAccessEnabled, "the Mac's keyboard navigation setting is off"))
+	@Test(.enabled("the Mac's keyboard navigation setting is off") { await MainActor.run { NSApplication.shared.isFullKeyboardAccessEnabled } })
 	func withFocusTheArrowsMoveTheChoiceAndTabMovesOn() async throws {
 		let chosen = Chosen()
 		let window = Window(chosen)

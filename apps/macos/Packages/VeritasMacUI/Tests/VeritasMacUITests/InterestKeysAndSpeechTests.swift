@@ -83,7 +83,7 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
-	@Test(.enabled(if: NSApplication.shared.isFullKeyboardAccessEnabled, "the Mac's keyboard navigation setting is off"))
+	@Test(.enabled("the Mac's keyboard navigation setting is off") { await MainActor.run { NSApplication.shared.isFullKeyboardAccessEnabled } })
 	func theKeysGoToTheNextAddAndThenOn() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.several)
@@ -115,7 +115,7 @@ struct InterestKeysAndSpeechTests {
 		return button.value(forKey: "accessibilityFocused") as? Bool == true
 	}
 
-	@Test(.enabled(if: NSApplication.shared.isFullKeyboardAccessEnabled, "the Mac's keyboard navigation setting is off"))
+	@Test(.enabled("the Mac's keyboard navigation setting is off") { await MainActor.run { NSApplication.shared.isFullKeyboardAccessEnabled } })
 	func skippingByKeysAlsoMovesOn() async throws {
 		try await InterestScreens.on {
 			let model = await InterestScreens.page(try await InterestScreens.workspace(.several), "savings")
@@ -226,17 +226,8 @@ struct InterestKeysAndSpeechTests {
 	/// Return must never book interest that's in the balance already (INT-4.1e).
 	@Test func returnPutsInterestAlreadyAddedUnderPrincipal() async throws {
 		try await InterestScreens.on {
-			let workspace = try await InterestScreens.workspace(.plain)
-			_ = await workspace.report { ($0 as? StubSession)?.interestStore.alreadyAdded = 24_618 }
+			let (workspace, pay) = try await InterestScreens.moveCountedTwice()
 			let owed = try await InterestScreens.detail(workspace, "carloan").total
-			let pay = MoveMoneyModel(workspace: workspace, fromID: "checking")
-			await pay.load()
-			pay.toID = "carloan"
-			pay.typeAmount("100.00")
-			await pay.refreshPreview()
-			pay.interest.type("100.00")
-			await pay.refreshPreview()
-			pay.interestCategoryID = nil
 			let window = TakeoverWindow { PresentedOnce(size: .medium) { MoveMoneySheet(model: pay) } }
 			defer { window.close() }
 			_ = try await Press.enabled("moveMoney.useOurs", in: window)
@@ -248,6 +239,67 @@ struct InterestKeysAndSpeechTests {
 			#expect(await window.until { window.center.entries.isEmpty }, "Return saves and closes")
 			#expect(pay.previewedInterest == 0 && pay.loan?.principal == 10_000)
 			#expect(try await InterestScreens.detail(workspace, "carloan").total == owed + 10_000)
+		}
+	}
+
+	/// The same for a bill that pays the loan, whose Mark Paid gives way to the two answers.
+	@Test func returnMarksABillPaidWithOnlyTheInterestThatIsNew() async throws {
+		try await InterestScreens.on {
+			let (model, pay) = try await InterestScreens.billCountedTwice(later: [LaterInterest(date: "2026-11-05", interest: 5_000)])
+			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillPaySheet(pay: pay, model: model) } }
+			defer { window.close() }
+			_ = try await Press.enabled("bill.car.pay.useNew", in: window)
+			#expect(try await spoken("bill.car.pay.useNew", in: window).contains("Use 0.00"))
+			#expect(try await spoken("bill.car.pay.keepTyped", in: window).contains("Keep 60.00"))
+			#expect(Press.element("bill.car.pay.confirm", in: window.host) == nil)
+			#expect(Press.spoken(in: window.host).contains { $0.contains("The payment on Nov 5 already has 50.00 of interest.") })
+
+			await window.press(.return)
+
+			#expect(await window.until { window.center.entries.isEmpty }, "Return saves and closes")
+			#expect(pay.lines.first { $0.value.part == .interest }?.value.amount == 0, "none of it was saved as interest")
+		}
+	}
+
+	@Test func twoLoansAreAnsweredTogether() async throws {
+		try await InterestScreens.on {
+			let (model, pay) = try await InterestScreens.billCountedTwice(onTwoLoans: true)
+			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillPaySheet(pay: pay, model: model) } }
+			defer { window.close() }
+			_ = try await Press.enabled("bill.car.pay.useNew", in: window)
+			#expect(try await spoken("bill.car.pay.useNew", in: window).contains("Use New Interest"))
+			#expect(try await spoken("bill.car.pay.keepTyped", in: window).contains("Keep as Typed"))
+		}
+	}
+
+	@Test func taxDetailsSayWhatIsEstimatedOffBudget() async throws {
+		try await InterestScreens.on {
+			for (scene, isEstimated) in [(StubInterest.Scene.several, true), (.waiting, false)] {
+				let workspace = try await InterestScreens.workspace(scene)
+				let model = TaxSummaryModel(workspace: workspace, thisYear: 2026)
+				await model.load()
+				let window = TakeoverWindow(size: CGSize(width: 900, height: 900)) { TaxScreen(workspace: workspace, model: model).environment(\.experienceLevel, .experienced) }
+				defer { window.close() }
+				// Until something is found, the window says nothing at all.
+				_ = try await Press.find("tax.waiting.show", in: window)
+				#expect(Press.spoken(in: window.host).contains { $0.contains("31.23 of the interest off budget is estimated.") } == isEstimated, "\(scene)")
+			}
+		}
+	}
+
+	/// A change that can't be made says why before anyone presses Save.
+	@Test func aClearedRowIsReadBeforeSaving() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.notPaying)
+			_ = await workspace.report { ($0 as? StubSession)?.interestStore.isOctoberCleared = true }
+			let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			await model.load()
+			let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
+			defer { window.close() }
+			_ = try await Press.find("loan.save", in: window)
+			#expect(!Press.spoken(in: window.host).contains { $0.contains("is cleared") })
+			model.paymentDay = 20
+			#expect(await window.until { Press.spoken(in: window.host).contains { $0.contains("The interest added on Oct 31 is cleared") } })
 		}
 	}
 

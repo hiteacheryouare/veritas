@@ -367,6 +367,8 @@ struct PayingBill {
 	repeats: bool,
 	/// What it pays the loan on each date.
 	each: Money,
+	/// The least that pays a date in full, of the same.
+	least: Money,
 	/// The same on dates with an amount of their own.
 	own: BTreeMap<CivilDate, Money>,
 	/// What it pays the loan in a year.
@@ -480,6 +482,10 @@ impl LoanBook {
 			if let Some(tracked) = &mut book.tracked {
 				tracked.rows.clone_from(&book.rows);
 				tracked.payments = payments;
+				let mut bills: Vec<_> = book.bills.iter().collect();
+				bills.sort_by_key(|bill| (!bill.repeats, -bill.yearly));
+				let bills = bills.into_iter();
+				tracked.bills = bills.map(|bill| (bill.id.clone(), bill.least)).collect();
 			}
 		}
 		Ok(book)
@@ -930,7 +936,8 @@ impl LoanBook {
 			let Some(lines) = paying_lines(budget, linked, id, self.today)? else {
 				continue;
 			};
-			let usual = usual_terms(budget, id).map_or(Money::ZERO, |terms| terms.amount);
+			let terms = usual_terms(budget, id);
+			let usual = terms.map_or(Money::ZERO, |terms| terms.amount);
 			let to_loan =
 				|line: &BillLine| transfer_to(budget, line.payee.as_ref()) == Some(&self.loan);
 			if !lines.iter().any(to_loan) {
@@ -951,6 +958,7 @@ impl LoanBook {
 					.map(|(amount, _)| amount)))
 			};
 			let each = of_date(usual).unwrap_or(Money::ZERO);
+			let least = terms.and_then(|terms| of_date(terms.paid_from));
 			let (first, last) = (NaiveDate::MIN.into(), NaiveDate::MAX.into());
 			let whole_bill = (id.clone(), first)..=(id.clone(), last);
 			let own = budget
@@ -976,6 +984,7 @@ impl LoanBook {
 				id: id.clone(),
 				repeats,
 				each,
+				least: least.unwrap_or(each),
 				own,
 				yearly,
 				runs: self.runs_of(budget, schedule, &unpaid),
@@ -2426,6 +2435,14 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 			interest: due.unwrap_or(Money::ZERO),
 			not_paying: tracked.not_paying(on),
 		}))
+	}
+
+	/// What a loan still owes after everything entered ahead or counted so far.
+	pub fn owed_at_end(&mut self, loan: &AccountId) -> Result<Money, CoreError> {
+		let end = self.loans.through;
+		self.loans
+			.book(loan, self.loans.today)?
+			.owed_with_added(end)
 	}
 
 	/// Counts a payment [`Self::owing`] was asked about.

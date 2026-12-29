@@ -23,6 +23,7 @@ pub const TRACKED: &str =
 pub const CARD: &str = "Cards don't keep track of interest.";
 pub const ADDED_STAYS_OFF: &str = "This loan has interest we added to it, so it stays off budget.";
 pub const NOT_SAVINGS: &str = "This account is a loan, so set its interest rate in Loan details.";
+pub const OWES: &str = "This account has no type and owes money, so it's listed under Credit, which doesn't keep track of interest. Set its type with Account Type…, or turn on interest once its balance is above 0.";
 pub const NOT_LOAN: &str = "This account isn't a loan.";
 pub const RATE_RANGE: &str = "Enter a rate from 0% to 100%.";
 pub const RATE_FIRST: &str = "Enter a rate first.";
@@ -49,6 +50,8 @@ pub const NOTHING_LOST: &str = "Net profit already counts the interest added to 
 pub const NO_PRINCIPAL: &str =
 	"This payment has no principal to move the interest to, so edit it instead.";
 
+pub const REMOVES_INTEREST: &str = "This payment day would remove interest we already added, so change it in Loan details, which shows what comes out before you save.";
+
 /// Under a loan behind on payments, on the balance sheet (INT-10.2).
 pub fn unpaid_caption(amount: Money, prefs: &FormatPrefs) -> String {
 	format!(
@@ -59,7 +62,7 @@ pub fn unpaid_caption(amount: Money, prefs: &FormatPrefs) -> String {
 
 pub fn cleared(date: CivilDate) -> String {
 	format!(
-		"The interest added on {} is cleared, so this stretch can't leave it out.",
+		"The interest added on {} is cleared, so this change can't leave it out.",
 		crate::valuations::date_text(date)
 	)
 }

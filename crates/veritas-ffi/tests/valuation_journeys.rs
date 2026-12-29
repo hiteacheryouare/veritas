@@ -20,7 +20,8 @@ use std::thread::Thread;
 
 use veritas_ffi::{
 	AccountValue, CancelToken, CategoryKind, Change, Command, EntityKind, FfiError,
-	LoanPaymentDraft, Month, NewAccount, NewAccountKind, Session, TransactionDraft, ValueCadence,
+	LoanPaymentDraft, Month, NewAccount, NewAccountKind, Session, SplitLineDraft, TransactionDraft,
+	ValueCadence,
 };
 
 const TODAY: &str = "2098-06-30";
@@ -1160,6 +1161,80 @@ fn a_sale_and_a_value_on_the_same_day_vt24() {
 	assert_eq!(balance(&session, &second), -3_000, "V-7 before an update");
 	set_value(&session, &second, "2098-02-10", 0);
 	assert_eq!(changes(&session, &second)[1].2, 3_000, "V-7: A = +3,000");
+}
+
+/// VAL-8.4 for a sale split between a valued account and something else.
+#[test]
+fn a_split_sale_asks_once_for_each_valued_account() {
+	let Master {
+		_scratch,
+		session,
+		checking,
+		..
+	} = master("split-sale");
+	let to_checking = transfer_payee(&session, &checking);
+	let valued = |name: &str| {
+		let account = new_account(&session, name, NewAccountKind::Vehicle);
+		let paid = Some(to_checking.clone());
+		add(&session, &account, "2097-01-20", 50_000, paid);
+		set_value(&session, &account, "2097-12-31", 42_000);
+		account
+	};
+	let sale = "7c1f7a52-1f0e-4b55-9a44-0c5a2f6d1e90".to_owned();
+	let (car, boat) = (valued("Car"), valued("Boat"));
+	let line = |account: Option<&str>, amount: i64| SplitLineDraft {
+		id: None,
+		amount,
+		payee_id: account.map(|account| transfer_payee(&session, account)),
+		payee_name: None,
+		category_id: None,
+		notes: None,
+	};
+	let deposit = |splits: Vec<SplitLineDraft>| TransactionDraft {
+		id: Some(sale.clone()),
+		account_id: checking.clone(),
+		date: "2098-02-10".to_owned(),
+		amount: splits.iter().map(|line| line.amount).sum(),
+		payee_id: None,
+		payee_name: None,
+		category_id: None,
+		notes: None,
+		cleared: true,
+		splits,
+	};
+	let asked = |sale: &str| {
+		let prompts = session.value_below_zero(sale.to_owned()).unwrap();
+		let prompts = prompts
+			.into_iter()
+			.map(|below| (below.account_id, below.date));
+		prompts.collect::<Vec<_>>()
+	};
+	let on = |account: &str| (account.to_owned(), "2098-02-10".to_owned());
+
+	let transaction = deposit(vec![line(Some(&car), 40_000), line(None, 1_500)]);
+	perform(&session, Command::AddTransaction { transaction });
+	assert_eq!(asked(&sale), [], "2,000 is left");
+
+	let edit = |splits| {
+		perform(
+			&session,
+			Command::EditTransaction {
+				transaction_id: sale.clone(),
+				transaction: deposit(splits),
+			},
+		);
+	};
+	edit(vec![line(Some(&car), 45_000), line(None, 1_500)]);
+	assert_eq!(asked(&sale), [on(&car)]);
+	edit(vec![
+		line(Some(&car), 21_500),
+		line(Some(&car), 21_500),
+		line(Some(&boat), 43_000),
+		line(None, 1_500),
+	]);
+	assert_eq!(asked(&sale), [on(&car), on(&boat)], "two lines ask once");
+	edit(vec![line(Some(&boat), 43_000), line(None, 1_500)]);
+	assert_eq!(asked(&sale), [on(&boat)]);
 }
 
 /// VAL-5.4: "Changes in asset value" drills to its rows by account, each

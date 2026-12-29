@@ -177,6 +177,8 @@ public final class LoanDetailsModel: Identifiable {
 	public var charging = Charging.notYet
 	public var chargedFrom: Date
 	public private(set) var preview: LoanDetailsPreview?
+	/// Why what's on screen now can't be saved, such as a change that would take out a cleared row.
+	public private(set) var refusal: String?
 	public private(set) var problem: String?
 	public private(set) var isSaving = false
 	public private(set) var canFindRate = false
@@ -188,6 +190,7 @@ public final class LoanDetailsModel: Identifiable {
 	/// How often the rate was checked before a 0% stretch changed it, until the person chooses.
 	@ObservationIgnored private var checkBefore: UInt8??
 	@ObservationIgnored private var reads = 0
+	@ObservationIgnored private var openedKey: [AnyHashable] = []
 
 	public init(workspace: WorkspaceModel, accountID: String, accountName: String, opening: Opening = .asIs, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
@@ -234,6 +237,7 @@ public final class LoanDetailsModel: Identifiable {
 		let id = accountID, today = WorkspaceModel.today()
 		guard let found = await workspace.report({ try await $0.loanDetails(id, today: today) }) else { return }
 		open(found)
+		if opening == .asIs { openedKey = key }
 		canFindRate = await workspace.report { try await $0.canFindInterestRate(id, today: today) } ?? false
 		await refreshPreview()
 	}
@@ -302,12 +306,21 @@ public final class LoanDetailsModel: Identifiable {
 		let mine = reads
 		guard let details = await details(reporting: false) else {
 			preview = nil
+			refuse(nil)
 			return
 		}
 		let id = accountID, today = WorkspaceModel.today()
 		let found = await workspace.attempt { try await $0.loanDetailsPreview(id, details: details, today: today) }
 		guard mine == reads, !Task.isCancelled else { return }
 		preview = if case .success(let shown)? = found { shown } else { nil }
+		let isUntouched = key == openedKey || (showsRate && rateText.trimmingCharacters(in: .whitespaces).isEmpty)
+		if case .failure(let error)? = found, !isUntouched, case .inline(let message) = ErrorPresentation(error) { refuse(message) } else { refuse(nil) }
+	}
+
+	/// Saving says the same thing, so that goes with the change that caused it.
+	private func refuse(_ reason: String?) {
+		if problem == refusal { problem = nil }
+		refusal = reason
 	}
 
 	/// The one line under the card.

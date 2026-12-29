@@ -3,6 +3,7 @@ use veritas_reports::{Decision, Period};
 
 use crate::band::{MIN_MONTHS_BEFORE, actual_flow, band, baselines_at, first_month, forecast_flow};
 use crate::baseline::months_between;
+use crate::flows::Known;
 use crate::history::Series;
 use crate::math::{round_half_away, round_half_up};
 use crate::projection::Forecaster;
@@ -170,7 +171,8 @@ impl Forecaster<'_> {
 	/// months before `o` and is scored on `o + 1 ..= o + h`. Bill-linked rows
 	/// of the scored months count as known flows, so bills are perfect foresight.
 	pub fn backtest(&self, current: YearMonth) -> Result<Backtest, CoreError> {
-		let series: Vec<&Series> = self.baselined_series(&[]);
+		let series = self.baselined_series(Known::default())?;
+		let series: Vec<&Series> = series.iter().map(AsRef::as_ref).collect();
 		let Some(first) = first_month(&series) else {
 			return Ok(Backtest {
 				uncertain_flow: Vec::new(),

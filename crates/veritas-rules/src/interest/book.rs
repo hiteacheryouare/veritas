@@ -256,6 +256,36 @@ impl<'a> InterestBook<'a> {
 			.map_or(Ok(Money::ZERO), |loan| loan.uncovered(on))
 	}
 
+	/// The first day each period of a loan charged, by its end. One that holds
+	/// what a payment left short, or whose figure isn't what the payments give
+	/// now, goes back to where interest was last added.
+	pub fn charged_from(
+		&self,
+		loan: &AccountId,
+	) -> Result<BTreeMap<CivilDate, CivilDate>, CoreError> {
+		let Some(found) = self.loans.get(loan) else {
+			return Ok(BTreeMap::new());
+		};
+		let mut from = BTreeMap::new();
+		let mut since = found.accrue_from;
+		for tile in found.tiles(self.today)? {
+			let stored = found.periods.iter().find(|period| period.end == tile.end);
+			let is_old = stored
+				.and_then(|period| period.computed)
+				.is_some_and(|figure| figure.minor().saturating_abs() != tile.interest.minor());
+			let first = if is_old || tile.short {
+				since.min(tile.from)
+			} else {
+				tile.from
+			};
+			from.insert(tile.end, first);
+			if tile.end >= found.accrue_from {
+				since = day_after(tile.end)?;
+			}
+		}
+		Ok(from)
+	}
+
 	/// Every period that ended before today, oldest first.
 	pub fn entries(&self, account: &AccountId) -> Result<Vec<Entry>, CoreError> {
 		self.entries_as_of(account, self.today)

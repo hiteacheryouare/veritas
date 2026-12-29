@@ -19,7 +19,9 @@ use veritas_session::{bills, make_transfer, transfers};
 use crate::FfiError;
 use crate::bills_page::BillFigure;
 use crate::budget::{civil_date, money};
-use crate::money::{LoanSide, LoanSideChoice, LoanSideQuestion, side_questions, sides};
+use crate::money::{
+	LoanInterestTwice, LoanSide, LoanSideChoice, LoanSideQuestion, side_questions, sides,
+};
 use crate::session::Session;
 
 /// v86, LN-5.1: what becomes of a date a payment leaves short.
@@ -241,6 +243,27 @@ pub struct BillPaymentPreview {
 	pub asks: Vec<LoanSideQuestion>,
 	/// Why it can't be saved with these lines yet.
 	pub problem: Option<String>,
+	/// v88. One for each loan whose interest was already counted when it was
+	/// added (INT-4.1e). Ask before saving.
+	#[uniffi(default = [])]
+	pub counted_twice: Vec<BillInterestTwice>,
+	/// v88. `lines` with only the interest that is new, and the rest under
+	/// principal. `nil` when none was counted twice.
+	#[uniffi(default = None)]
+	pub lines_without: Option<Vec<BillPaymentLine>>,
+	/// v88. The names of the loans with interest typed for a day we add it.
+	#[uniffi(default = [])]
+	pub already_adding: Vec<String>,
+}
+
+/// v88. A payment's interest on one loan.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BillInterestTwice {
+	pub loan_account_id: String,
+	pub loan_name: String,
+	/// All of it, over every line.
+	pub interest: i64,
+	pub twice: LoanInterestTwice,
 }
 
 /// v86. A figure typed in one of a payment's fields, a magnitude.
@@ -513,9 +536,13 @@ impl Session {
 			if !veritas_rules::is_loan(data, &LinkedRows::new(data), &loan, today)? {
 				return Ok(None);
 			}
-			let outside = bill_id.is_some_and(|id| {
-				veritas_session::loans::paid_outside(data, &ScheduleId::new(id), &loan)
-			});
+			let outside = match bill_id {
+				Some(id) => {
+					let bill = ScheduleId::new(id);
+					veritas_session::loans::paid_outside(data, &bill, &loan, today)?
+				}
+				None => false,
+			};
 			Ok(Some(BillLoan {
 				name: data
 					.accounts
@@ -599,7 +626,26 @@ pub(crate) fn preview(
 		let found = data.categories.get(category);
 		found.map(|found| found.name.clone()).unwrap_or_default()
 	};
+	let loan_name = |loan: &AccountId| {
+		let found = data.accounts.get(loan);
+		found.map(|found| found.name.clone()).unwrap_or_default()
+	};
+	let lines_without = (!found.counted_twice.is_empty())
+		.then(|| payment_lines::without_counted_twice(&shown, request.amount, &found.counted_twice))
+		.transpose()?;
 	Ok(BillPaymentPreview {
+		lines_without: lines_without.map(|lines| lines.iter().map(Into::into).collect()),
+		counted_twice: found
+			.counted_twice
+			.into_iter()
+			.map(|found| BillInterestTwice {
+				loan_name: loan_name(&found.loan),
+				loan_account_id: found.loan.to_string(),
+				interest: found.interest.minor(),
+				twice: found.twice.into(),
+			})
+			.collect(),
+		already_adding: found.already_adding.iter().map(loan_name).collect(),
 		pays: found
 			.payment
 			.dates
