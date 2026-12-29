@@ -1,0 +1,366 @@
+//! What a loan's added interest says about its days outlives a trip through
+//! Actual's format and through JSON, so a later change to its setup does the
+//! same to it (docs/finance/interest.md INT-6.15 and INT-13).
+
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+#[path = "support/book.rs"]
+#[allow(dead_code, reason = "each test file uses its own part of the harness")]
+mod book;
+mod support;
+
+use book::{Book, cents, day};
+use support::TempDir;
+use veritas_domain::{
+	AccountId, BudgetData, CategoryId, CategoryKind, CategoryMeta, CategoryMetaRow, CivilDate,
+	CoreError, HeldDays, InterestPeriod, LoanMethod, NewAccount, NewAccountKind, NewBudget,
+	NumberFormat, NumberStyle, Row, SpanReason, Transaction, TransactionId,
+};
+use veritas_providers::{
+	ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions, ImportProvider,
+	JsonExport, JsonImport, PlanContent,
+};
+use veritas_rules::{RuleBook, Sides};
+use veritas_session::interest::{
+	self, ChargedOnAdded, InterestChanges, LoanDetails, Paying, SpanEntry, StillBuilding,
+};
+use veritas_session::loans::{self, Parts, PaymentDraft};
+use veritas_session::{Session, SessionOptions, transactions};
+use veritas_store::WorkingCopy;
+
+type NativeSession = Session<WorkingCopy>;
+type Planned = Result<(Vec<Row>, InterestChanges), CoreError>;
+type Change = Box<dyn Fn(&BudgetData) -> Planned>;
+
+fn loan(data: &BudgetData) -> AccountId {
+	let mut loans = data.accounts.values().filter(|row| row.name == "Car Loan");
+	loans.next().unwrap().id.clone()
+}
+
+fn with_details(data: &BudgetData, today: CivilDate, change: impl Fn(&mut LoanDetails)) -> Planned {
+	let loan = loan(data);
+	let mut details = interest::loan_form(data, &loan, today)?.details;
+	change(&mut details);
+	let planned = interest::save_loan(data, &loan, &details, today)?;
+	let answers = (planned.stays, planned.removed.payments);
+	interest::with_changes(data, &loan, planned.rows, answers, (today, 0.0))
+}
+
+fn with_span(
+	data: &BudgetData,
+	today: CivilDate,
+	old: Option<&str>,
+	new: Option<SpanEntry>,
+) -> Planned {
+	let loan = loan(data);
+	let planned = interest::set_span(data, &loan, old.map(day), new, today)?;
+	let answers = (planned.stays, planned.removed.payments);
+	interest::with_changes(data, &loan, planned.rows, answers, (today, 0.0))
+}
+
+fn stretch(from: &str, until: Option<&str>) -> SpanEntry {
+	SpanEntry {
+		from: day(from),
+		until: until.map(day),
+		capitalizes_on: None,
+		reason: SpanReason::NotPaying,
+	}
+}
+
+fn put(session: &mut NativeSession, plan: impl Fn(&BudgetData, CivilDate) -> Planned) {
+	let today = session.today();
+	session
+		.perform(&move |data: &BudgetData| plan(data, today).map(|(rows, _)| rows))
+		.unwrap();
+}
+
+fn run(session: &mut NativeSession, today: &str) {
+	session.set_today(day(today));
+	session.run_interest(day(today)).unwrap();
+}
+
+fn period<'a>(data: &'a BudgetData, end: &str) -> &'a InterestPeriod {
+	&data.interest_periods[&(loan(data), day(end))]
+}
+
+fn envelope(data: &BudgetData) -> CategoryId {
+	let mut envelopes = data.categories.values().filter(|row| !row.is_income);
+	envelopes.next().unwrap().id.clone()
+}
+
+/// A payment the register has as all principal.
+fn payment(data: &BudgetData, on: &str, total: i64) -> PaymentDraft {
+	let checking = data.accounts.values().find(|row| row.name == "Checking");
+	PaymentDraft {
+		id: None,
+		from: checking.unwrap().id.clone(),
+		loan: loan(data),
+		date: day(on),
+		parts: Parts {
+			total: cents(total),
+			interest: cents(0),
+			escrow: cents(0),
+			fees: cents(0),
+		},
+		principal_category: envelope(data),
+		interest_category: None,
+		escrow_category: None,
+		fees_category: None,
+		notes: None,
+		cleared: true,
+		fund_principal: false,
+		sides: Sides::new(),
+	}
+}
+
+/// Each entry's last day, the days it holds, our figure and its amount.
+fn entries(data: &BudgetData) -> Vec<(String, String, Option<i64>, i64)> {
+	let loan = loan(data);
+	let periods = data.periods_of(&loan);
+	periods
+		.map(|period| {
+			let HeldDays { from, through } = period.holds.unwrap();
+			(
+				period.end.to_string(),
+				format!("{from} to {through}"),
+				period.computed.map(|figure| figure.minor()),
+				data.interest_row(period).unwrap().amount.minor(),
+			)
+		})
+		.collect()
+}
+
+/// 1200000 at 6.8% last paid on December 16 with a typed 9000 unpaid.
+/// December's entry is cut to the days from December 11, January's has a figure
+/// of the person's own, and February's took over the days of the one before it.
+fn deferred(root: &TempDir) -> NativeSession {
+	let budget = NewBudget {
+		name: "Household".to_owned(),
+		format: NumberFormat {
+			currency: Some("USD".to_owned()),
+			style: NumberStyle::CommaDot,
+			hide_decimals: false,
+			symbol_first: true,
+			symbol_space: false,
+		},
+		retirement_401k: false,
+		hsa: false,
+		accounts: [
+			("Checking", NewAccountKind::Checking, 500_000),
+			("Car Loan", NewAccountKind::Loan, 1_200_000),
+		]
+		.map(|(name, kind, balance)| NewAccount {
+			name: name.to_owned(),
+			kind,
+			starting_balance: cents(balance),
+			loan: None,
+		})
+		.to_vec(),
+	};
+	let options = SessionOptions {
+		today: Some(day("2026-11-01")),
+		..SessionOptions::default()
+	};
+	let mut session =
+		NativeSession::create_budget(&root.path().join("made"), &budget, options).unwrap();
+	put(&mut session, |data, today| {
+		with_details(data, today, |details| {
+			details.rate_e8 = Some(6_800_000);
+			details.paying = Paying::No {
+				since: day("2026-11-01"),
+				interest: StillBuilding::Yes,
+				added: ChargedOnAdded::NotYet,
+			};
+		})
+	});
+	run(&mut session, "2027-01-05");
+	put(&mut session, |data, _| {
+		let paydown = CategoryMetaRow {
+			category: envelope(data),
+			meta: CategoryMeta {
+				kind: Some(CategoryKind::DebtPrincipal),
+				tax_bucket: None,
+				archived_on: None,
+			},
+		};
+		let rows = vec![Row::CategoryMeta(paydown)];
+		Ok((rows, InterestChanges::default()))
+	});
+	put(&mut session, |data, today| {
+		let rules = RuleBook::new(data);
+		let paid = payment(data, "2026-12-16", 2_000);
+		let (rows, _) = loans::record_payment(data, &paid, &rules, today, 1.0)?;
+		Ok((rows, InterestChanges::default()))
+	});
+	put(&mut session, |data, today| {
+		with_details(data, today, |details| {
+			details.last_payment = Some(day("2026-12-16"));
+		})
+	});
+	put(&mut session, |data, today| {
+		with_details(data, today, |details| details.unpaid = Some(cents(9_000)))
+	});
+	let set = |session: &mut NativeSession, old: Option<&'static str>, new: Option<SpanEntry>| {
+		put(session, move |data, today| with_span(data, today, old, new));
+	};
+	let first = session.data().unwrap().interest_spans.values().next();
+	assert_eq!(first.unwrap().from, day("2026-11-01"));
+	let ended = stretch("2026-12-11", Some("2027-01-31"));
+	set(&mut session, Some("2026-11-01"), Some(ended));
+	run(&mut session, "2027-02-20");
+	put(&mut session, |data, _| {
+		let row = period(data, "2027-01-31").transaction.clone().unwrap();
+		let mut draft = transactions::draft_of(data, &row)?;
+		draft.amount = cents(-7_000);
+		let rows = transactions::edit(data, &row, &draft, None, 1.0)?;
+		Ok((rows, InterestChanges::default()))
+	});
+	let short = stretch("2027-02-01", Some("2027-02-14"));
+	set(&mut session, None, Some(short));
+	set(&mut session, None, Some(stretch("2027-02-15", None)));
+	run(&mut session, "2027-03-20");
+	set(&mut session, Some("2027-02-01"), None);
+	let data = session.data().unwrap();
+	let entry = |end: &str, holds: &str, ours: Option<i64>, amount: i64| {
+		(end.to_owned(), holds.to_owned(), ours, amount)
+	};
+	assert_eq!(
+		entries(data),
+		[
+			entry(
+				"2026-12-31",
+				"2026-12-11 to 2026-12-31",
+				Some(-4_689),
+				-4_689
+			),
+			entry("2027-01-31", "2026-12-15 to 2027-01-31", None, -7_000),
+			entry(
+				"2027-02-28",
+				"2027-02-01 to 2027-02-28",
+				Some(-6_249),
+				-6_249
+			),
+		]
+	);
+	assert_eq!(period(data, "2027-02-28").start, day("2027-02-15"));
+	let left = data.account_interest[&loan(data)].left_unpaid;
+	assert_eq!(left, Some((day("2026-12-16"), cents(9_000))));
+	session
+}
+
+fn from_json(bytes: &[u8]) -> BudgetData {
+	let input = ImportInput {
+		bytes,
+		file_name: "veritas-export.json",
+	};
+	let plan = JsonImport.parse(&input, &ImportOptions::default()).unwrap();
+	match plan.content {
+		PlanContent::Budget { data, .. } => *data,
+		PlanContent::Transactions(_) => panic!("a budget was expected"),
+	}
+}
+
+type Entry = (InterestPeriod, Option<Transaction>);
+
+/// The loan's entries once `rows` are saved. A new transaction has an id of its
+/// own each time.
+fn saved(data: &BudgetData, rows: &[Row]) -> Vec<Entry> {
+	let mut book = Book::with("2027-03-20", |empty| *empty = data.clone());
+	book.act(|_, _, _| Ok(rows.to_vec())).unwrap();
+	let after = book.data();
+	let known = |id: &TransactionId| data.transactions.contains_key(id);
+	let loan = loan(after);
+	let periods = after.periods_of(&loan);
+	periods
+		.map(|period| {
+			let (mut period, mut row) = (period.clone(), after.interest_row(period).cloned());
+			if let Some(row) = row.as_mut().filter(|row| !known(&row.id)) {
+				row.id = TransactionId::new("new");
+				period.transaction = Some(row.id.clone());
+			}
+			(period, row)
+		})
+		.collect()
+}
+
+fn assert_changes_alike(original: &BudgetData, back: &BudgetData) {
+	let today = day("2027-03-20");
+	let monthly = |payment_day: u8| {
+		move |data: &BudgetData| {
+			with_details(data, today, |details| {
+				details.method = LoanMethod::Monthly;
+				details.payment_day = Some(payment_day);
+			})
+		}
+	};
+	let last_paid = |on: &'static str| {
+		move |data: &BudgetData| {
+			with_details(data, today, |details| details.last_payment = Some(day(on)))
+		}
+	};
+	let changes: [(&str, Change); 7] = [
+		("due on the 10th", Box::new(monthly(10))),
+		("due on the 31st", Box::new(monthly(31))),
+		("paid January 10", Box::new(last_paid("2027-01-10"))),
+		("paid February 20", Box::new(last_paid("2027-02-20"))),
+		(
+			"first stretch later",
+			Box::new(move |data| {
+				let later = stretch("2026-12-14", Some("2027-01-31"));
+				with_span(data, today, Some("2026-12-11"), Some(later))
+			}),
+		),
+		(
+			"second stretch ended",
+			Box::new(move |data| {
+				let ended = stretch("2027-02-15", Some("2027-02-20"));
+				with_span(data, today, Some("2027-02-15"), Some(ended))
+			}),
+		),
+		(
+			"second stretch deleted",
+			Box::new(move |data| with_span(data, today, Some("2027-02-15"), None)),
+		),
+	];
+	for (name, plan) in changes {
+		let ((rows, shown), (back_rows, back_shown)) =
+			(plan(original).unwrap(), plan(back).unwrap());
+		assert_ne!(shown, InterestChanges::default(), "{name}");
+		assert_eq!(back_shown, shown, "{name}");
+		assert_eq!(saved(back, &back_rows), saved(original, &rows), "{name}");
+	}
+}
+
+#[test]
+fn a_setup_change_does_the_same_after_a_trip_through_actual() {
+	let root = TempDir::new("interest-through-actual");
+	let mut session = deferred(&root);
+	let original = session.data().unwrap().clone();
+	let zip = root.path().join("out.zip");
+	let findings = session.export_actual_zip(&zip).unwrap();
+	assert!(findings.is_clean(), "{findings:?}");
+	let options = SessionOptions::default();
+	let back = NativeSession::import_actual_zip(&zip, &root.path().join("back"), options).unwrap();
+	let back = back.data().unwrap();
+	assert_eq!(back.interest_periods, original.interest_periods);
+	assert_eq!(back.account_interest, original.account_interest);
+	assert_eq!(back.interest_spans, original.interest_spans);
+	assert_changes_alike(&original, back);
+}
+
+#[test]
+fn a_setup_change_does_the_same_after_a_trip_through_json() {
+	let root = TempDir::new("interest-through-json");
+	let session = deferred(&root);
+	let original = session.data().unwrap();
+	let (scope, options) = (ExportScope::default(), ExportOptions::default());
+	let json = JsonExport.export(original, &scope, &options).unwrap().bytes;
+	let back = from_json(&json);
+	assert_eq!(back, *original);
+	assert_changes_alike(original, &back);
+}
