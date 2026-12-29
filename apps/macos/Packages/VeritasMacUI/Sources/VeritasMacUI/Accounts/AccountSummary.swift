@@ -151,8 +151,8 @@ struct AccountSummary: View {
 		if let form = interest.interest?.savings, form.hasRate, interest.interest?.isOn == true {
 			facts.append(Fact(title: InterestWords.arrives, value: InterestWords.arrives(day: form.interestDay, form.interest.arrives)))
 			facts.append(Fact(title: InterestWords.onInterestDay, value: InterestWords.posting(form.interest.posting)))
-			if let comparison = interest.interest?.comparison {
-				facts.append(Fact(title: InterestWords.estimate(comparison), value: words.compared(comparison)))
+			if let comparison = interest.interest?.comparison, let compared = words.compared(comparison) {
+				facts.append(Fact(title: InterestWords.estimate(comparison), value: compared))
 			}
 		}
 		if let loan = interest.loan {

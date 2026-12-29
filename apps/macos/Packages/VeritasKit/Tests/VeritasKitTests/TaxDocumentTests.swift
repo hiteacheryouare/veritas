@@ -44,6 +44,11 @@ struct TaxDocumentTests {
 		#expect(document.conflicts.map(\.amount) == ["\u{2212}25.00"], "a conflict shows its own amount")
 	}
 
+	@Test(arguments: [(true, "bank"), (false, "lender")]) func estimatedInterestNamesWhoHasTheExactFigure(_ inflow: Bool, _ who: String) {
+		let total = TaxBucketTotal(bucket: inflow ? .interestIncome : .education, inflow: inflow, total: 3_000, count: 1, estimated: 1_200)
+		#expect(TaxBuckets.notes(for: total, format: MoneyFormat()) == ["Includes 12.00 of estimated interest. Your \(who)'s year-end statement has the exact figure."])
+	}
+
 	@Test func theCopyNeverJudgesTheAmounts() {
 		let words = TaxDocument.limits + [TaxDocument.footer, TaxDocument.title]
 		for line in words {

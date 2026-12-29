@@ -31,7 +31,7 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Savings | On interest day |
 | Its value | Ask me, or Add it |
 | Savings, after the bank's figure arrives | {Month}'s estimate |
-| Its value | {amount} lower than your bank's, or {amount} higher than your bank's, or Matched your bank's |
+| Its value | {amount} lower than your bank's, or {amount} higher than your bank's. No row when the difference is 0 |
 | Loan not being paid | Interest added since {date} |
 | Loan not being paid | Interest on added interest |
 | Its value | Not yet, or From {date}, or As it's added |
@@ -267,7 +267,7 @@ Every field that takes a rate.
 | Before a pre-filled interest figure | about |
 | Under Interest, left blank because a later payment has interest | The payment on {date} may already include this interest. |
 | Interest already added, warning | We already added this loan's interest through {date}, so {amount} of this {amount} would be counted twice. |
-| Its buttons | Cancel, Keep {amount}, Use {amount} |
+| Its buttons, Use 0.00 when all of it was already added | Cancel, Keep {amount}, Use {amount} |
 | An interest part on a payment while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 | An interest row typed into a loan that's being paid | This loan's interest comes from its payments, so this would count it twice. |
 
@@ -463,6 +463,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Where | Words |
 |---|---|
 | Interest income, while some is estimated | Includes {amount} of estimated interest. Your bank's year-end statement has the exact figure. |
+| Interest paid, while some is estimated | Includes {amount} of estimated interest. Your lender's year-end statement has the exact figure. |
 | Under the table, while interest waits | {Month}'s interest on {account} is waiting, so it isn't counted yet. |
 | The same, several on one account | {n} interest entries on {account} are waiting, so they aren't counted yet. |
 | The same, several accounts | {n} interest entries across {count} accounts are waiting, so they aren't counted yet. |

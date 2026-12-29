@@ -115,8 +115,9 @@ public struct InterestWords: Equatable, Sendable {
 
 	public static func posting(_ posting: InterestPosting) -> String { posting == .askMe ? "Ask me" : "Add it" }
 	public static func estimate(_ comparison: InterestComparison) -> String { "\(month(comparison.end))'s estimate" }
-	public func compared(_ comparison: InterestComparison) -> String {
-		if comparison.belowBanks == 0 { return "Matched your bank's" }
+	/// Nothing for 0, which is also what our own estimate says once it's cleared by hand.
+	public func compared(_ comparison: InterestComparison) -> String? {
+		if comparison.belowBanks == 0 { return nil }
 		return "\(format.amount(abs(comparison.belowBanks))) \(comparison.belowBanks > 0 ? "lower" : "higher") than your bank's"
 	}
 
@@ -546,8 +547,8 @@ public struct InterestWords: Equatable, Sendable {
 
 	// MARK: Tax
 
-	public func estimated(_ amount: Int64) -> String {
-		"Includes \(self.amount(amount)) of estimated interest. Your bank's year-end statement has the exact figure."
+	public func estimated(_ amount: Int64, isPaid: Bool) -> String {
+		"Includes \(self.amount(amount)) of estimated interest. Your \(isPaid ? "lender" : "bank")'s year-end statement has the exact figure."
 	}
 
 	public static func waitingInTax(_ end: String, account: String) -> String {

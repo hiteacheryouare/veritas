@@ -26,16 +26,16 @@ struct MoveMoneySheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			if model.countedTwice != nil {
-				let ours = model.interestToUse
-				keep(isPrimary: ours == nil)
-				if let ours {
-					Button(words.use(ours)) { save { await model.saveUsingOurInterest() } }
-						.buttonStyle(.primary)
-						.keyboardShortcut(.defaultAction)
-						.disabled(!model.canSave)
-						.accessibilityIdentifier("moveMoney.useOurs")
-				}
+			if let ours = model.interestToUse {
+				Button(words.keep(model.previewedInterest)) { save { await model.save() } }
+					.buttonStyle(.secondary)
+					.disabled(!model.canSave)
+					.accessibilityIdentifier("moveMoney.keepTyped")
+				Button(words.use(ours)) { save { await model.saveUsingOurInterest() } }
+					.buttonStyle(.primary)
+					.keyboardShortcut(.defaultAction)
+					.disabled(!model.canUseOurInterest)
+					.accessibilityIdentifier("moveMoney.useOurs")
 			} else {
 				Button(model.splitting != nil ? InterestWords.splitPayment : model.isNew ? "Move Money" : "Save") {
 					if model.asksPurpose, model.purpose.confirmation != nil {
@@ -67,14 +67,6 @@ struct MoveMoneySheet: View {
 	private func save(_ run: @escaping () async -> Bool) {
 		if NSEvent.isRepeatClick(NSApp.currentEvent) { return }
 		Task { if await run() { dismiss() } }
-	}
-
-	/// The interest as typed, some of it counted twice.
-	@ViewBuilder private func keep(isPrimary: Bool) -> some View {
-		let button = Button(words.keep(model.previewedInterest)) { save { await model.save() } }
-			.disabled(!model.canSave)
-			.accessibilityIdentifier("moveMoney.keepTyped")
-		if isPrimary { button.buttonStyle(.primary).keyboardShortcut(.defaultAction) } else { button.buttonStyle(.secondary) }
 	}
 
 	private var content: some View {

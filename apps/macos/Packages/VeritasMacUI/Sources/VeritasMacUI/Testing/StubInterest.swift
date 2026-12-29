@@ -18,6 +18,8 @@ final class StubInterest: @unchecked Sendable {
 	private var answered: Set<String> = []
 	/// The car loan's payment that `.whole` offers to split.
 	var payment: String?
+	/// Interest already in the car loan's balance, with none built since, as on the first payment after a deferment.
+	var alreadyAdded: Int64 = 0
 
 	var scene: Scene {
 		get { lock.withLock { shown } }
@@ -38,9 +40,14 @@ final class StubInterest: @unchecked Sendable {
 	}
 
 	/// A payment's interest is filled in where one waits to be split, as the core does for a loan that keeps track of it.
-	func due(_ payment: LoanPaymentPreview) -> LoanPaymentPreview {
-		guard scene == .whole else { return payment }
+	func due(_ payment: LoanPaymentPreview, interest: Int64) -> LoanPaymentPreview {
 		var payment = payment
+		if alreadyAdded > 0 {
+			payment.estimate = nil
+			payment.due = LoanPaymentDue(interest: nil, blank: nil, countedTwice: interest > 0 ? LoanInterestTwice(amount: min(interest, alreadyAdded), through: "2026-10-31") : nil)
+			return payment
+		}
+		guard scene == .whole else { return payment }
 		payment.estimate = nil
 		payment.due = LoanPaymentDue(interest: Self.wholeInterest, blank: nil, countedTwice: nil)
 		return payment

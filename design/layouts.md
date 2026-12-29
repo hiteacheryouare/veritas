@@ -1603,7 +1603,7 @@ Interest has no page. It lives on the accounts that have it, in five places a pe
 - **Loans:** the lead is "Balance owed", positive, as of today. "Including interest" and "Interest rate" are beside it. Cleared and Uncleared move to Details and keep their sign. An overpaid loan's lead says it is overpaid, with the amount, and has no "Including interest".
 - **Change it in one step.** Clicking the rate opens a `veritasPopover`, 320 wide, with the rate selected. Type, Return, done: it applies from today. From is the only other field. "All Rates…" is `ghost` in the footer. A loan's popover adds that it wants the interest rate and not the APR. On a loan whose interest builds every day it also has More Options, with one checkbox: "Interest a payment doesn't cover is forgiven" (INT-4.11). It belongs to the rate because it starts and ends on a date, as a rate does.
 - **All rates:** a medium takeover, newest first, each row the dates it covers and the rate. A future rate sits on top. ⋯ has Edit Rate… and Delete Rate…. "Add a Rate…" leads the footer. A loan's sheet has a second section listing each stretch when it wasn't being paid, with the interest added in it. Shortening or deleting one names the rows it removes before it does.
-- **Details** holds what someone checks once: when interest arrives, whether we ask, and how close the last estimate came to the bank's figure.
+- **Details** holds what someone checks once: when interest arrives, whether we ask, and how far the last estimate was from the bank's figure, when it was off.
 - **No rate:** the figure's place holds "Add a Rate…" as an accent link, on savings accounts and loans only. Any other account that can have interest gets it from ⋯. A valued account and a credit card don't list it. An on-budget loan offers Move Off Budget first.
 
 ### Setting it up
@@ -1663,7 +1663,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **A payment on a loan marked as not being paid:** one row, asked once: "Are you paying this loan again?", with "Just This Once" and "Yes…", which opens Loan details with Yes chosen and the payment's date filled in. Just This Once changes nothing and isn't followed by the question again. Cancel in the sheet leaves the row there. On Accounts both questions are one row with "Answer…", which opens the loan. Neither blocks anything.
 - **A payment** fills in the interest, with "about" before the field while it holds our figure. Typing removes "about".
 - **Counted another way:** an interest amount on a payment while we add the loan's interest, or an interest row typed into a loan that is being paid, gets a warning line under the card (INT-4.1b). It still saves.
-- **The first payments after a deferment,** typed as a statement shows them: a warning line under the card says how much would be counted twice. The footer changes to Cancel, "Keep 200.00" and "Use 32.33", with the last as `primary`. The confirm is the footer, so no dialog opens over a dialog.
+- **The first payments after a deferment,** typed as a statement shows them: a warning line under the card says how much would be counted twice. The footer changes to Cancel, "Keep 200.00" and "Use 32.33", with the last as `primary`. When all of the interest was already added it's "Use 0.00", still `primary`, and the whole payment goes to principal. The confirm is the footer, so no dialog opens over a dialog.
 
 ### When the rate isn't known
 

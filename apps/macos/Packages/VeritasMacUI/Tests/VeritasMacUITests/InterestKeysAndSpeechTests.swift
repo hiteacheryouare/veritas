@@ -221,6 +221,36 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	// MARK: Paying a loan
+
+	/// Return must never book interest that's in the balance already (INT-4.1e).
+	@Test func returnPutsInterestAlreadyAddedUnderPrincipal() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.plain)
+			_ = await workspace.report { ($0 as? StubSession)?.interestStore.alreadyAdded = 24_618 }
+			let owed = try await InterestScreens.detail(workspace, "carloan").total
+			let pay = MoveMoneyModel(workspace: workspace, fromID: "checking")
+			await pay.load()
+			pay.toID = "carloan"
+			pay.typeAmount("100.00")
+			await pay.refreshPreview()
+			pay.interest.type("100.00")
+			await pay.refreshPreview()
+			pay.interestCategoryID = nil
+			let window = TakeoverWindow { PresentedOnce(size: .medium) { MoveMoneySheet(model: pay) } }
+			defer { window.close() }
+			_ = try await Press.enabled("moveMoney.useOurs", in: window)
+			#expect(try await spoken("moveMoney.useOurs", in: window).contains("Use 0.00"))
+			#expect(try await spoken("moveMoney.keepTyped", in: window).contains("Keep 100.00"))
+
+			await window.press(.return)
+
+			#expect(await window.until { window.center.entries.isEmpty }, "Return saves and closes")
+			#expect(pay.previewedInterest == 0 && pay.loan?.principal == 10_000)
+			#expect(try await InterestScreens.detail(workspace, "carloan").total == owed + 10_000)
+		}
+	}
+
 	// MARK: Reconciling and closing
 
 	@Test func returnClosesNothingWhileInterestWaits() async throws {

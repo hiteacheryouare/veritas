@@ -76,6 +76,52 @@ struct RealCoreInterestOnceTests {
 		}
 	}
 
+	/// The lender shows the first payment as all interest, and every bit of it is in the balance already (INT-4.1e).
+	@Test func theFirstPaymentAfterADefermentCanAllGoToPrincipal() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			try await Interest.on(Interest.start) {
+				try await Self.track(workspace)
+				try await Self.stopPaying(workspace)
+			}
+			try await Interest.on("2027-03-01") {
+				_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
+				let details = try await Interest.loanDetails(workspace, .payingAgain(date: "2027-03-01"))
+				try #require(await details.save(), "\(details.problem ?? "")")
+				let owed = try await Interest.balance(workspace, Interest.loan)
+
+				let pay = MoveMoneyModel(workspace: workspace, fromID: AllFeatures.checking)
+				await pay.load()
+				pay.toID = Interest.loan
+				pay.date = try #require(CivilDate.date("2027-03-01"))
+				pay.typeAmount("100.00")
+				await pay.refreshPreview()
+				#expect(pay.loan?.due?.interest == nil && pay.interestToUse == nil, "nothing is due, and nothing was typed")
+				pay.interest.type("100.00")
+				await pay.refreshPreview()
+				#expect(pay.countedTwice?.amount == 10_000)
+				#expect(pay.interestToUse == 0)
+				let principal = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+				pay.principalCategoryID = principal
+				#expect(pay.interestCategoryID == nil && !pay.canSave, "keeping it needs an envelope for the interest")
+				#expect(pay.canUseOurInterest, "none is recorded, so none is asked for")
+
+				try #require(await pay.saveUsingOurInterest(), "\(pay.problem ?? "")")
+				#expect(pay.previewedInterest == 0 && pay.loan?.principal == 10_000)
+				#expect(try await Interest.balance(workspace, Interest.loan) == owed + 10_000, "the whole payment came off the loan")
+				let paid = try #require(try await RealCoreAccountsTests.allRows(workspace, .account(accountId: AllFeatures.checking)).first { $0.amount == -10_000 && $0.date == "2027-03-01" })
+				#expect(paid.lines.isEmpty ? paid.categoryId == principal : paid.lines.allSatisfy { $0.categoryId == principal }, "no interest line")
+			}
+		}
+	}
+
+	@Test func anEstimateIsComparedOnlyWhenItWasOff() {
+		let words = InterestWords(format: MoneyFormat(), style: .commaDot, today: "2027-01-10")
+		#expect(words.compared(InterestComparison(end: "2026-12-31", belowBanks: 7)) == "0.07 lower than your bank's")
+		#expect(words.compared(InterestComparison(end: "2026-12-31", belowBanks: -7)) == "0.07 higher than your bank's")
+		#expect(words.compared(InterestComparison(end: "2026-12-31", belowBanks: 0)) == nil, "our estimate cleared by hand looks the same")
+	}
+
 	@Test func loanDetailsAsksForTheRateOnlyWhenTheAnswerNeedsOne() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace

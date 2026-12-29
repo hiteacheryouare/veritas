@@ -129,13 +129,14 @@ public final class MoveMoneyModel: Identifiable {
 	}
 	/// The interest typed on a payment we already add the loan's interest for.
 	public var countsAddedInterest: Bool { isLoanPayment && dividesPayment && previewedInterest > 0 && loan?.due?.blank == .added }
-	/// What of it wasn't added yet, for "Use 32.33".
-	public var interestToUse: Int64? { countedTwice == nil ? nil : loan?.due?.interest }
+	/// What of it wasn't added yet, for "Use 32.33". The core leaves the field blank when none of it is new.
+	public var interestToUse: Int64? { countedTwice == nil ? nil : loan?.due?.interest ?? 0 }
 
 	/// Records only the interest that wasn't added yet.
 	public func saveUsingOurInterest() async -> Bool {
 		guard let ours = interestToUse else { return false }
 		interest.type(reader.editText(ours, style: workspace.numberStyle))
+		await refreshPreview()
 		return await save()
 	}
 
@@ -162,7 +163,10 @@ public final class MoveMoneyModel: Identifiable {
 		accounts.first { $0.id == id }
 	}
 
-	public var canSave: Bool {
+	public var canSave: Bool { canSave(interest: previewedInterest) }
+	public var canUseOurInterest: Bool { interestToUse.map(canSave(interest:)) ?? false }
+
+	private func canSave(interest: Int64) -> Bool {
 		guard let toID, toID != fromID, workspace.readOnly == nil, !isMissingSide else { return false }
 		// The core says whether this move asks anything, so there's no saving until it has.
 		if canPlan, !isPreviewed { return false }
@@ -171,7 +175,7 @@ public final class MoveMoneyModel: Identifiable {
 			guard let loan, defaultsFor == toID else { return false }
 			if case .paymentTooSmall? = loan.problem { return false }
 			if let question = loan.asks, loanSides[question] == nil { return false }
-			if principalCategoryID == nil || (previewedInterest != 0 && interestCategoryID == nil) { return false }
+			if principalCategoryID == nil || (interest != 0 && interestCategoryID == nil) { return false }
 		}
 		return true
 	}
