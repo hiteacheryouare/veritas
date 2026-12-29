@@ -201,9 +201,9 @@ pub use proposals::{
 };
 pub use records::{
 	AccountGroup, AccountGroupSummary, AccountSummary, AuditCheck, AuditFinding, BackupInfo,
-	CategoryHistory, Change, Currency, EntityKind, EntityRef, NewAccount, NewAccountKind,
-	NewBudgetOptions, NumberFormat, NumberStyle, Overview, Retention, SessionState, SnapshotInfo,
-	SnapshotKind,
+	CategoryHistory, Change, Currency, EntityKind, EntityRef, InterestProblem, NewAccount,
+	NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle, Overview, Retention, SessionState,
+	SnapshotInfo, SnapshotKind,
 };
 pub use reports::{
 	AccountTotals, BalanceSheet, CashFlowColumn, DrillCategory, EquityLine, NetProfitColumn,

@@ -72,7 +72,9 @@ pub use lock::{Access, LOCK_FILE, WriterLock, acquire};
 pub use native::ActualExportChoices;
 pub use overview::{AccountGroupKind, Overview, OverviewAccount, OverviewGroup, account_groups};
 pub use retention::{RetentionPolicy, expired};
-pub use session::{Backend, Clock, DB_FILE, METADATA_FILE, Session, SessionOptions};
+pub use session::{
+	Backend, Clock, DB_FILE, InterestProblem, METADATA_FILE, Session, SessionOptions,
+};
 pub use shared::SharedSession;
 pub use snapshot::{
 	SNAPSHOTS_DIR, Snapshot, SnapshotReason, list_snapshots, prune_snapshots, restore_snapshot,

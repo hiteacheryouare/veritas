@@ -325,7 +325,7 @@ pub fn adds_after(
 ) -> Result<Option<Adds>, CoreError> {
 	let after = crate::writes::applied(data, &change.rows);
 	let linked = LinkedRows::new(&after);
-	let due = InterestBook::new(&linked, today)?.to_book(account)?;
+	let due = InterestBook::of_account(&linked, today, account)?.to_book(account)?;
 	let mut adds: Option<Adds> = None;
 	for (entry, _) in due.iter().filter(|(_, books)| *books) {
 		let so_far = adds.map_or(Money::ZERO, |adds| adds.total);
@@ -552,7 +552,7 @@ fn included_changed(
 	let entries = |rows: &[Row]| {
 		let data = crate::writes::applied(data, rows);
 		let linked = LinkedRows::new(&data);
-		InterestBook::new(&linked, current.today)?.entries(account)
+		InterestBook::of_account(&linked, current.today, account)?.entries(account)
 	};
 	let mut rows = changes.to_vec();
 	rows.extend(let_go(data, account, |period| ends.contains(&period.end))?.rows);

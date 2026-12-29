@@ -24,7 +24,7 @@ fn oldest(
 ) -> Result<Entry, CoreError> {
 	settings_of(data, account)?;
 	let linked = LinkedRows::new(data);
-	let waiting = InterestBook::new(&linked, today)?.waiting(account)?;
+	let waiting = InterestBook::of_account(&linked, today, account)?.waiting(account)?;
 	match waiting.first() {
 		Some(first) if first.end == end => Ok(first.clone()),
 		Some(_) if waiting.iter().any(|entry| entry.end == end) => {
@@ -306,7 +306,7 @@ fn period_for(
 ) -> Result<Option<(CivilDate, CivilDate)>, CoreError> {
 	let settings = settings_of(data, account)?;
 	let linked = LinkedRows::new(data);
-	let book = InterestBook::new(&linked, today)?;
+	let book = InterestBook::of_account(&linked, today, account)?;
 	let apart = |end: CivilDate| (end.naive() - on.naive()).num_days().abs();
 	let open = book
 		.entries(account)?
@@ -340,7 +340,7 @@ fn revised<'a>(
 	today: CivilDate,
 ) -> Result<(veritas_rules::Revised, &'a Transaction), CoreError> {
 	let linked = LinkedRows::new(data);
-	let found = InterestBook::new(&linked, today)?
+	let found = InterestBook::of_account(&linked, today, account)?
 		.revised(account)?
 		.into_iter()
 		.find(|revised| revised.period.end == end)
@@ -401,7 +401,7 @@ pub(crate) fn refuse_waiting(
 		return Ok(());
 	}
 	let linked = LinkedRows::new(data);
-	let waiting = InterestBook::new(&linked, today)?.waiting(account)?;
+	let waiting = InterestBook::of_account(&linked, today, account)?.waiting(account)?;
 	if waiting.is_empty() {
 		Ok(())
 	} else {
@@ -424,7 +424,7 @@ pub fn final_interest(
 	}
 	refuse_waiting(data, account, today)?;
 	let linked = LinkedRows::new(data);
-	let book = InterestBook::new(&linked, today)?;
+	let book = InterestBook::of_account(&linked, today, account)?;
 	let entry = book
 		.closing(account, today)?
 		.ok_or_else(|| invalid(words::NOT_WAITING))?;

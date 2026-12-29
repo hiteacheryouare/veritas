@@ -14,6 +14,8 @@ pub struct Daily {
 	pub booked: Vec<Row>,
 	/// The last day of each period it adds.
 	pub added: Vec<CivilDate>,
+	/// The accounts whose interest can't be worked out, in their own order.
+	pub skipped: Vec<AccountId>,
 }
 
 /// Every period that ended and can be booked without asking: a loan's while
@@ -53,11 +55,12 @@ fn run(
 		return Ok(run);
 	}
 	let linked = LinkedRows::new(data);
-	let book = InterestBook::new(&linked, today)?;
+	let (book, failed) = InterestBook::read(&linked, today, looks_at);
+	run.skipped = failed.into_keys().cloned().collect();
 	let mut payee_made = false;
-	for account in book.accounts().filter(|account| looks_at(account)) {
-		// One account that can't be worked out never stops the others.
+	for account in book.accounts() {
 		let Ok(due) = book.to_book(account) else {
+			run.skipped.push(account.clone());
 			continue;
 		};
 		for (entry, books) in due {
@@ -79,5 +82,11 @@ fn run(
 			}
 		}
 	}
+	run.skipped.sort_by(|a, b| {
+		let place = |account| data.accounts.get(account).map(|found| found.sort_order);
+		place(a)
+			.partial_cmp(&place(b))
+			.unwrap_or(std::cmp::Ordering::Equal)
+	});
 	Ok(run)
 }

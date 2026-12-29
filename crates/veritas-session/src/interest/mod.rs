@@ -157,7 +157,7 @@ fn hold_waiting(
 	today: CivilDate,
 ) -> Result<Vec<InterestPeriod>, CoreError> {
 	let linked = LinkedRows::new(data);
-	let book = InterestBook::new(&linked, today)?;
+	let book = InterestBook::of_account(&linked, today, account)?;
 	let open = book.entries(account)?.into_iter();
 	Ok(open
 		.filter(|entry| entry.state.open())

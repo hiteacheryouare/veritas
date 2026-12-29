@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	Account, AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, InterestPeriod,
-	LoanMethod, Money, PayeeId, Posting, SpanReason, SplitRole, Transaction, TransactionId,
-	day_after, day_before, days_between, interest_day_from,
+	Account, AccountId, AccountInterest, AccountRate, BudgetData, CategoryId, CivilDate, CoreError,
+	InterestPeriod, LoanMethod, Money, PayeeId, Posting, SpanReason, SplitRole, Transaction,
+	TransactionId, day_after, day_before, days_between, interest_day_from,
 };
 
 use super::{
@@ -110,11 +110,32 @@ fn reconciled_on(account: &Account) -> Option<CivilDate> {
 
 impl<'a> InterestBook<'a> {
 	pub fn new(linked: &LinkedRows<'a>, today: CivilDate) -> Result<Self, CoreError> {
+		let (book, mut failed) = Self::read(linked, today, |_| true);
+		failed.pop_first().map_or(Ok(book), |(_, error)| Err(error))
+	}
+
+	/// The same for one account, which another account's amounts can't stop.
+	pub fn of_account(
+		linked: &LinkedRows<'a>,
+		today: CivilDate,
+		account: &AccountId,
+	) -> Result<Self, CoreError> {
+		let (book, mut failed) = Self::read(linked, today, |found| found == account);
+		failed.pop_first().map_or(Ok(book), |(_, error)| Err(error))
+	}
+
+	/// The accounts of `wanted` that can be worked out, and why each of the
+	/// others can't.
+	pub fn read(
+		linked: &LinkedRows<'a>,
+		today: CivilDate,
+		wanted: impl Fn(&AccountId) -> bool,
+	) -> (Self, BTreeMap<&'a AccountId, CoreError>) {
 		let budget = linked.budget();
 		let tracked: Vec<_> = budget
 			.account_interest
 			.values()
-			.filter(|settings| settings.active)
+			.filter(|settings| settings.active && wanted(&settings.account))
 			.filter(|settings| {
 				let account = budget.accounts.get(&settings.account);
 				account.is_some_and(|account| !account.closed && !account.tombstone)
@@ -127,25 +148,37 @@ impl<'a> InterestBook<'a> {
 			loans: BTreeMap::new(),
 			rows: BTreeMap::new(),
 		};
+		let mut failed = BTreeMap::new();
 		if tracked.is_empty() {
-			return Ok(book);
+			return (book, failed);
 		}
 		let accounts = tracked.iter().map(|settings| &settings.account).collect();
 		book.rows = linked.rows_of(&accounts);
 		for settings in tracked {
-			let account = &settings.account;
-			if settings.is_loan() {
-				if let Some(loan) = loan_interest(budget, linked, account, today, None)? {
-					book.loans.insert(account, loan);
-				}
-				continue;
-			}
-			let rows = book.rows.get(account).cloned().unwrap_or_default();
-			if let Some(savings) = SavingsInterest::of(budget, settings, rows)? {
-				book.savings.insert(account, savings);
+			if let Err(error) = book.track(linked, settings) {
+				failed.insert(&settings.account, error);
 			}
 		}
-		Ok(book)
+		(book, failed)
+	}
+
+	fn track(
+		&mut self,
+		linked: &LinkedRows<'a>,
+		settings: &'a AccountInterest,
+	) -> Result<(), CoreError> {
+		let account = &settings.account;
+		if settings.is_loan() {
+			if let Some(loan) = loan_interest(self.budget, linked, account, self.today, None)? {
+				self.loans.insert(account, loan);
+			}
+			return Ok(());
+		}
+		let rows = self.rows.get(account).cloned().unwrap_or_default();
+		if let Some(savings) = SavingsInterest::of(self.budget, settings, rows)? {
+			self.savings.insert(account, savings);
+		}
+		Ok(())
 	}
 
 	pub fn budget(&self) -> &'a BudgetData {

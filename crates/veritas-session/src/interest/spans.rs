@@ -232,7 +232,8 @@ pub fn set_span(
 	if let Some(until) = until {
 		let after = crate::writes::applied(data, &change.rows);
 		let linked = LinkedRows::new(&after);
-		change.overlap = InterestBook::new(&linked, today)?.overlap(account, until)?;
+		change.overlap =
+			InterestBook::of_account(&linked, today, account)?.overlap(account, until)?;
 	}
 	Ok(change)
 }
@@ -604,7 +605,8 @@ pub(super) fn begin_before(
 	today: CivilDate,
 ) -> Result<BTreeSet<CivilDate>, CoreError> {
 	let account = &old.account;
-	let from = InterestBook::new(&LinkedRows::new(data), today)?.charged_from(account)?;
+	let from =
+		InterestBook::of_account(&LinkedRows::new(data), today, account)?.charged_from(account)?;
 	let periods = data.periods_of(account).filter(|period| {
 		let first = from.get(&period.end).copied().unwrap_or(period.start);
 		let first = first.min(period.start).max(old.accrue_from);

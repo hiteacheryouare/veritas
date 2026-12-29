@@ -235,6 +235,10 @@ pub struct SessionState {
 	/// Why the last daily schedule service run failed, until one works. It
 	/// never fails `maintain`; the service tries again on the next call.
 	pub schedule_problem: Option<String>,
+	/// v89. What the last daily interest run couldn't add, until one adds it
+	/// all.
+	#[uniffi(default = None)]
+	pub interest_problem: Option<InterestProblem>,
 	/// Rows the loader couldn't represent. They stay in the file untouched.
 	pub skipped_rows: u64,
 	/// What the invariant audit found, once the background check is done.
@@ -242,6 +246,19 @@ pub struct SessionState {
 	pub audit_findings: Option<u64>,
 	pub backup_folder: Option<String>,
 	pub last_backup: Option<BackupInfo>,
+}
+
+/// v89. Interest that is due and wasn't added.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum InterestProblem {
+	/// The run failed, so none was. It tries again on the next `maintain`.
+	Failed { message: String },
+	/// An amount in the account is too large for its interest to be worked
+	/// out. The other accounts' interest is added.
+	Skipped {
+		account_id: String,
+		account_name: String,
+	},
 }
 
 /// UTC as `"YYYY-MM-DDTHH:MM:SSZ"`.

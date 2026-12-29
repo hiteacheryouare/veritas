@@ -228,7 +228,7 @@ pub fn account_today(
 ) -> Result<AccountToday, CoreError> {
 	let home = interest_home(data, account, today)?;
 	let linked = LinkedRows::new(data);
-	let book = InterestBook::new(&linked, today)?;
+	let book = InterestBook::of_account(&linked, today, account)?;
 	let loan = match home {
 		InterestHome::Loan => {
 			let facts = LoanFacts::new(&linked, account, today)?;
@@ -266,27 +266,34 @@ pub struct AccountWaiting {
 }
 
 /// Every open account that has something to answer or a rate to check, in the
-/// order the accounts are kept.
+/// order the accounts are kept. One that can't be worked out is left out, and
+/// the daily run names it.
 pub fn overview(data: &BudgetData, today: CivilDate) -> Result<Vec<AccountWaiting>, CoreError> {
 	if data.account_interest.is_empty() {
 		return Ok(Vec::new());
 	}
 	let linked = LinkedRows::new(data);
-	let book = InterestBook::new(&linked, today)?;
+	let (book, _) = InterestBook::read(&linked, today, |_| true);
 	let mut finding: BTreeMap<_, _> = super::finding_due(data, today).into_iter().collect();
 	let mut found = Vec::new();
 	for settings in data.account_interest.values() {
 		let account = &settings.account;
 		let tracked = book.tracks(account);
+		let asked = || -> Result<_, CoreError> {
+			let waiting = book.waiting(account)?;
+			if !tracked || !settings.is_loan() {
+				return Ok((waiting, None));
+			}
+			let facts = LoanFacts::new(&linked, account, today)?;
+			Ok((waiting, question(&book, &facts, account, today)?))
+		};
+		let Ok((waiting, question)) = asked() else {
+			continue;
+		};
 		let row = AccountWaiting {
 			account: account.clone(),
-			waiting: book.waiting(account)?,
-			question: if tracked && settings.is_loan() {
-				let facts = LoanFacts::new(&linked, account, today)?;
-				question(&book, &facts, account, today)?
-			} else {
-				None
-			},
+			waiting,
+			question,
 			finding: finding.remove(account),
 			check_rate: (tracked && settings.is_loan() && check_due(settings, today))
 				.then_some(settings.rate_confirmed_on),

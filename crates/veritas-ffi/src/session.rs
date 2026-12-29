@@ -19,8 +19,8 @@ use crate::from_actual::{ActualEdit, ActualExportOptions};
 use crate::goals::GoalList;
 use crate::records::NewBudgetOptions;
 use crate::records::{
-	AuditFinding, BackupInfo, CategoryHistory, Change, NumberFormat, Overview, Retention,
-	SessionState, SnapshotInfo, StepTaken,
+	AuditFinding, BackupInfo, CategoryHistory, Change, InterestProblem, NumberFormat, Overview,
+	Retention, SessionState, SnapshotInfo, StepTaken,
 };
 use crate::{FfiError, Month, guard};
 
@@ -212,6 +212,7 @@ impl<B: Backend> Core<B> {
 				snapshot_problem_is_import: session.snapshot_problem_reason()
 					== Some(SnapshotReason::Import),
 				schedule_problem: session.schedule_problem().map(ToOwned::to_owned),
+				interest_problem: interest_problem(session)?,
 				skipped_rows: session.load_report().skipped.len() as u64,
 				audit_findings: match session.audit_report() {
 					Some(report) => Some(
@@ -590,6 +591,24 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn close(&self) -> Result<(), FfiError> {
 		guard(|| self.shared.close())
 	}
+}
+
+fn interest_problem<B: Backend>(
+	session: &veritas_session::Session<B>,
+) -> Result<Option<InterestProblem>, CoreError> {
+	Ok(match session.interest_problem() {
+		None => None,
+		Some(veritas_session::InterestProblem::Failed(message)) => Some(InterestProblem::Failed {
+			message: message.clone(),
+		}),
+		Some(veritas_session::InterestProblem::Skipped(account)) => {
+			let found = session.data()?.accounts.get(account);
+			found.map(|found| InterestProblem::Skipped {
+				account_id: account.to_string(),
+				account_name: found.name.clone(),
+			})
+		}
+	})
 }
 
 /// What `maintain` did.

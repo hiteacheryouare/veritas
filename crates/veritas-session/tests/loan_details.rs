@@ -3762,6 +3762,47 @@ fn loan_terms_add_the_interest_they_make_due() {
 	assert_eq!((rate(&book), added(&book)), (before, Vec::new()));
 }
 
+/// An account whose interest can't be worked out is named, and stops no other.
+#[test]
+fn an_account_with_an_impossible_amount_is_skipped_by_itself() {
+	let mut book = mortgage("2026-12-20", |details| {
+		details.last_payment = Some(day("2026-12-02"));
+		details.paying = not_since("2026-12-03");
+	});
+	let broken = AccountId::new("savings");
+	book.act(|data, today, _| {
+		let settings = interest::SavingsSettings {
+			active: true,
+			category: Some(CategoryId::new("pay")),
+			posting: veritas_domain::Posting::Auto,
+			rate: Some((4_000_000, veritas_domain::RateBasis::Apy)),
+			..interest::savings_form(data, &AccountId::new("savings"), today)?.settings
+		};
+		interest::save_savings(data, &broken, &settings, today)
+	})
+	.unwrap();
+	book.found(|data| {
+		let start = data.transactions.values().next().unwrap();
+		let typed_wrong = ["one", "two"].map(|id| Transaction {
+			id: TransactionId::new(id),
+			account: broken.clone(),
+			amount: cents(i64::MAX / 2 + 1),
+			..start.clone()
+		});
+		typed_wrong.map(Row::Transaction).into()
+	});
+	book.today = day("2027-01-05");
+	let daily = interest::daily(book.data(), book.today, 1.0).unwrap();
+	assert_eq!(daily.added, [day("2027-01-01")], "the loan's");
+	assert_eq!(daily.skipped, std::slice::from_ref(&broken));
+	let shown = interest::account_today(book.data(), &loan(), book.today).unwrap();
+	assert!(
+		shown.tracked && shown.loan.is_some(),
+		"its page still opens"
+	);
+	assert!(interest::account_today(book.data(), &broken, book.today).is_err());
+}
+
 /// loans.md LN-3: a bill that posts itself records only the interest we
 /// haven't added.
 #[test]
