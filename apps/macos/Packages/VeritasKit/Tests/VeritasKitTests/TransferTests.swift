@@ -146,7 +146,10 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		if let billPreview { return billPreview }
 		return BillPaymentPreview(pays: [BillPaidDate(date: "2026-12-24", amount: payment.amount)], short: nil, lines: [], restLine: nil, funding: [], asks: [], problem: nil)
 	}
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws { payments.append(payment) }
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
+		payments.append(payment)
+		return nil
+	}
 	@Guarded var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateE8: 9_800_000, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
 	@Guarded var created: [(NewAccount, LoanTerms?)] = []
 	func loanTerms(_ accountID: String) async throws -> LoanTerms? { loans[accountID] }

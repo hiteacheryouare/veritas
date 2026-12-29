@@ -16,7 +16,7 @@ struct InterestForgivenessTests {
 		let editor = page.rateEditor()
 		editor.rateText = "5.25"
 		try #require(await editor.save(), "\(editor.problem ?? "")")
-		guard case .interest(.setRate(_, let draft), _)? = session.commands.last else {
+		guard case .interest(.setRate(_, let draft), _, _)? = session.commands.last else {
 			throw FfiError.Invalid(message: "no rate was saved")
 		}
 		return draft
@@ -86,7 +86,7 @@ private final class ForgivingSession: BudgetSession, @unchecked Sendable {
 				rateE8: 6_000_000, paying: .yes(firstPayment: nil), payment: nil, paymentDay: nil, lender: nil, method: method, checkMonths: 12,
 				lastPayment: nil, firstDue: nil, unpaid: nil, bill: .leave
 			),
-			isOn: true, hasPayment: true, bill: nil, since: "2026-10-12"
+			isOn: true, hasPayment: true, bill: nil, since: "2026-10-12", inBalance: LoanUnpaidInBalance(interest: 0, more: nil, neverPaid: nil)
 		)
 	}
 }

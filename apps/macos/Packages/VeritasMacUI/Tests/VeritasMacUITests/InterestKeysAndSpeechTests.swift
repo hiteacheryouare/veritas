@@ -465,6 +465,103 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	// MARK: What a change does to interest already there
+
+	/// A loan's details with a new payment day, which takes October's interest out.
+	private static func changedDetails() async throws -> LoanDetailsModel {
+		let model = LoanDetailsModel(workspace: try await InterestScreens.workspace(.notPaying), accountID: "carloan", accountName: "Car loan")
+		await model.load()
+		model.paymentDay = 20
+		await model.refreshPreview()
+		try #require(model.hasChanges)
+		return model
+	}
+
+	@Test func theChangesAreReadBeforeLoanDetailsSaves() async throws {
+		try await InterestScreens.on {
+			let model = try await Self.changedDetails(), workspace = model.workspace
+			let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
+			defer { window.close() }
+			_ = try await Press.find("loan.save", in: window)
+			await window.settle(0.8)
+			let steps = workspace.stepCount
+			await window.press(.return)
+			_ = try await Press.find("changes.save", in: window)
+			#expect(Press.spoken(in: window.host).contains("October 31, 2026, 50.20"))
+			window.keyDown(.return, isRepeat: true)
+			await window.settle(0.3)
+			#expect(window.center.entries.count == 2 && workspace.stepCount == steps, "the key that opened it doesn't save it")
+
+			await window.settle(0.8)
+			await window.press(.escape)
+			#expect(await window.until { window.center.entries.count == 1 })
+			window.keyDown(.escape, isRepeat: true)
+			await window.settle(0.3)
+			#expect(window.center.entries.count == 1 && model.paymentDay == 20, "Back keeps what was typed")
+
+			await window.settle(0.8)
+			await window.press(.return)
+			_ = try await Press.find("changes.save", in: window)
+			await window.settle(0.8)
+			await window.press(.return)
+			#expect(await window.until { window.center.entries.isEmpty })
+			#expect(workspace.stepCount == steps + 1)
+		}
+	}
+
+	@Test func theKeysScrollALongListOfChanges() async throws {
+		try await InterestScreens.on {
+			let many = try #require(InterestScreens.reviews.first { $0.name == "many" })
+			let review = InterestReview(workspace: try await InterestScreens.workspace(.plain), command: .stillPaying(accountId: "carloan"), way: many.way, accountName: "Car loan", changes: many.changes)
+			let window = TakeoverWindow(size: WorkspaceWindow.minimumSize) { PresentedOnce(size: .medium) { InterestChangesSheet(review: review) {} } }
+			defer { window.close() }
+			_ = try await Press.find("changes.save", in: window)
+			await window.settle(0.5)
+			try #require(try scrolls(window))
+			let scroll = try dialogScroll(window)
+			let top = { scroll.contentView.bounds.minY }
+			await window.press(.down)
+			#expect(await window.until(10) { top() > 0 })
+			let line = top()
+			await window.press(.pageDown)
+			#expect(await window.until(10) { top() > line * 2 })
+			await window.press(.end)
+			#expect(await window.until(10) { abs(top() + scroll.contentView.bounds.height - (scroll.documentView?.frame.height ?? 0)) < 2 })
+			await window.press(.home)
+			#expect(await window.until(10) { top() < 1 })
+		}
+	}
+
+	/// An edited stretch comes back from the list with the dates typed into it.
+	@Test func backFromTheChangesGoesOnWithTheStretch() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.notPaying)
+			let model = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
+			await model.load()
+			let stretch = try #require(model.rates?.stretches.first)
+			let editor = model.edit(stretch)
+			editor.from = try #require(CivilDate.date("2026-03-01"))
+			#expect(await model.save(editor), "its popover closes")
+			#expect(model.review?.way == .save)
+			let back = try #require(model.takeReviewed())
+			#expect(CivilDate.text(back.from) == "2026-03-01")
+			#expect(model.takeReviewed() == nil)
+		}
+	}
+
+	@Test func aLowerUnpaidFigureIsPointedOutOnceBeforeSaving() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.plain)
+			let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			await model.load()
+			model.unpaid.type("50.00")
+			await model.refreshPreview()
+			#expect(model.unpaidLower == nil, "they may still be typing")
+			#expect(!(await model.save()) && model.unpaidLower == 649)
+			#expect(await model.save(), "saving is never blocked: \(model.problem ?? "")")
+		}
+	}
+
 	// MARK: Reconciling and closing
 
 	@Test func returnClosesNothingWhileInterestWaits() async throws {

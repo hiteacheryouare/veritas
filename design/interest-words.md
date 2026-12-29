@@ -93,11 +93,6 @@ Every field that takes a rate.
 | Deleting the only rate, title | Delete the last rate? |
 | Its body | This turns off interest for {account}. |
 | Its button | Delete Rate |
-| Shortening or deleting a stretch, title | Change this stretch?, or Delete this stretch? |
-| Its body | This also removes the interest we added on {dates}, {amount} in all. |
-| Its body, when payments in those days have no interest recorded, added sentence | The payments on {dates} have no interest recorded, so after this the balance will be too low by the interest in them. |
-| The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
-| Its button | Remove Interest |
 | Refused because a row is cleared | The interest added on {date} is cleared, so this change can't leave it out. |
 
 ## Interest on a savings account
@@ -150,10 +145,9 @@ Every field that takes a rate.
 | Under the card, starting to pay again | We'll add interest one last time, through {date}. |
 | Under the card, not paying and interest is charged, interest builds every day | We'll add its interest to the balance on the last day of each month. |
 | The same, interest builds by the month | We'll add its interest to the balance each month. |
-| Under the card, starting to pay, a later Not paying since, or a new way interest builds or payment day, removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
-| After it, a later Not paying since while interest is still charged, interest builds every day | We'll still add this loan's interest to the balance on the last day of each month. |
-| The same, interest builds by the month | We'll still add this loan's interest to the balance each month. |
-| Under the card, what saving adds, one entry, after any removal and before the sentence about each month; nothing when it adds none | Saving adds an interest entry of {amount} on {date}. |
+| Under the card, when payments in days that stop being covered have no interest recorded and nothing else changes | The payments on {dates} have no interest recorded, so after this the balance will be too low by the interest in them. |
+| The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
+| Under the card, what saving adds when it changes nothing already there, one entry, before the sentence about each month | Saving adds an interest entry of {amount} on {date}. |
 | The same, several entries | Saving adds interest entries from {first} to {last}, {amount} in all. |
 | Disclosure | More Options |
 | More Options | Interest builds |
@@ -162,7 +156,12 @@ Every field that takes a rate.
 | Last payment, a new monthly loan with no payment yet | None yet |
 | Last payment, its other choice, with a date picker beside it | A date |
 | Under it, the same loan | First payment due |
-| More Options, paying | Unpaid interest so far |
+| More Options, paying | Unpaid interest |
+| Its caption | Right after the last payment, as your statement shows it. {amount} of unpaid interest is already in the balance. |
+| Its caption, a loan never paid | On {date}, as your statement shows it. {amount} of unpaid interest is already in the balance. |
+| Either caption, no unpaid interest in the balance | The first sentence only |
+| Under More Options, a figure lower than what the balance has | The balance has {amount} more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry. |
+| Its button, instead of Save, when saving changes interest already there | Review Changes… |
 | More Options | Payment day |
 | More Options, not paying | Not paying since |
 | More Options, not paying | Interest on added interest |
@@ -171,6 +170,30 @@ Every field that takes a rate.
 | Refused because a row is cleared | The interest added on {date} is cleared, so this change can't leave it out. |
 | Buttons | Cancel, Save |
 | An on-budget loan with added interest, moving on budget | This loan has interest we added to it, so it stays off budget. |
+
+## Interest changes
+
+| Where | Words |
+|---|---|
+| Title | Interest changes for {loan} |
+| Net change, with its amount | Interest goes up, or Interest goes down |
+| Net change of 0 | Interest stays the same |
+| Under it, when more than one section shows, naming only those | {n} changed, {n} added, {n} removed and {n} kept as they are |
+| Payments with no interest recorded, warning | The payments on {dates} have no interest recorded, so after this the balance will be too low by the interest in them. |
+| The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
+| Sections, in this order | Changed, Added, Removed, Kept as they are |
+| Why one is kept | Cleared, Reconciled, or Amount you entered |
+| Buttons, from Loan details or an edited stretch | Back, Save |
+| Buttons, deleting a stretch | Cancel, Delete Stretch |
+| Buttons, keeping payments whole | Cancel, Keep Payments Whole |
+| Buttons, a found rate | Back, Use {rate}% |
+| Not saved, because the loan changed meanwhile | This loan changed while the list was open, so we saved nothing. The list now shows what happens if you go ahead. |
+| VoiceOver, another amount | {date}, {amount}, changes to {amount} |
+| VoiceOver, another date | {date}, {amount}, moves to {date} |
+| VoiceOver, both | {date}, {amount}, changes to {amount} on {date} |
+| VoiceOver, added or removed | {date}, {amount} |
+| VoiceOver, kept | {date}, {amount}, cleared, or reconciled, or amount you entered |
+| VoiceOver, hint on the main button | Interest goes down, {amount} |
 
 ## Interest day
 
@@ -219,6 +242,8 @@ Every field that takes a rate.
 |---|---|
 | After Add or Edit | Added {month}'s interest |
 | After several months at once | Added interest for {n} months |
+| After a change to a loan's setup that adds none, one month | Changed {month}'s interest |
+| The same, several months | Changed interest for {n} months |
 | Toast button | Undo |
 | VoiceOver, after adding | Added {month}'s interest, balance {balance} |
 

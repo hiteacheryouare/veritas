@@ -32,7 +32,7 @@ final class StubInterest: @unchecked Sendable {
 	}
 
 	func perform(_ command: Command) -> Bool {
-		guard case .interest(let command, _) = command else { return false }
+		guard case .interest(let command, _, _) = command else { return false }
 		lock.withLock {
 			switch command {
 			case .add(_, let end), .addOwn(_, let end, _, _), .skip(_, let end), .confirm(_, let end, _), .keep(_, let end), .useNew(_, let end): _ = answered.insert(end)
@@ -147,7 +147,8 @@ final class StubInterest: @unchecked Sendable {
 				rateE8: 7_250_000, paying: paying, payment: 41_200, paymentDay: 12, lender: "Harbor Credit Union", method: .daily, checkMonths: 12,
 				lastPayment: "2026-10-12", firstDue: nil, unpaid: nil, bill: .leave
 			),
-			isOn: true, hasPayment: true, bill: LoanDetailsBill(billId: "car-loan", isPaused: !isPaying, amount: 41_200, date: "2026-11-12"), since: "2026-10-12"
+			isOn: true, hasPayment: true, bill: LoanDetailsBill(billId: "car-loan", isPaused: !isPaying, amount: 41_200, date: "2026-11-12"), since: "2026-10-12",
+			inBalance: Self.inBalance(nil)
 		)
 	}
 
@@ -159,14 +160,48 @@ final class StubInterest: @unchecked Sendable {
 	func preview(of details: LoanDetails) throws -> LoanDetailsPreview {
 		if details.paymentDay != loanDetails().details.paymentDay {
 			if isOctoberCleared { throw FfiError.Invalid(message: "The interest added on Oct 31 is cleared, so this change can't leave it out.") }
-			return LoanDetailsPreview(addsThrough: nil, adds: nil, removes: InterestRemoved(dates: ["2026-10-31"], amount: 5_020, payments: []))
+			return preview(changes: Self.withoutOctober, unpaid: details.unpaid)
 		}
 		if case .no(_, true, _, _) = details.paying, scene == .plain, !details.balanceIncludesInterest {
-			return LoanDetailsPreview(addsThrough: nil, adds: LoanInterestToAdd(first: "2026-08-31", last: "2026-10-31", total: 9_840), removes: nil)
+			return preview(adds: LoanInterestToAdd(first: "2026-08-31", last: "2026-10-31", total: 9_840), unpaid: details.unpaid)
 		}
-		guard case .yes(let first?) = details.paying else { return LoanDetailsPreview(addsThrough: nil, adds: nil, removes: nil) }
-		return LoanDetailsPreview(addsThrough: first, adds: nil, removes: InterestRemoved(dates: ["2026-10-31"], amount: 5_020, payments: []))
+		guard case .yes(let first?) = details.paying else { return preview(unpaid: details.unpaid) }
+		return preview(addsThrough: first, changes: Self.withoutOctober, unpaid: details.unpaid)
 	}
+
+	private func preview(addsThrough: String? = nil, adds: LoanInterestToAdd? = nil, changes: InterestChanges? = nil, unpaid: Int64?) -> LoanDetailsPreview {
+		LoanDetailsPreview(addsThrough: addsThrough, adds: adds, payments: [], changes: changes, inBalance: Self.inBalance(unpaid))
+	}
+
+	private static func inBalance(_ unpaid: Int64?) -> LoanUnpaidInBalance {
+		LoanUnpaidInBalance(interest: 5_649, more: unpaid.map { 5_649 - $0 }.flatMap { $0 > 0 ? $0 : nil }, neverPaid: nil)
+	}
+
+	/// What a change shows before it is saved. Nothing, until that has been agreed to.
+	func changes(_ command: InterestCommand) throws -> InterestChanges? {
+		switch command {
+		case .saveLoanDetails(_, let details): try preview(of: details).changes
+		case .setStretch(_, _?, _, _): Self.withoutOctober
+		case .setStretch, .useFoundRate: Self.everyKind
+		default: nil
+		}
+	}
+
+	static let withoutOctober = InterestChanges(changed: [], added: [], removed: [InterestFigure(date: "2026-10-31", amount: 5_020)], kept: [], net: -5_020, payments: [])
+
+	static let everyKind = InterestChanges(
+		changed: [
+			InterestChange(was: InterestFigure(date: "2026-06-30", amount: 6_707), now: InterestFigure(date: "2026-06-30", amount: 4_471)),
+			InterestChange(was: InterestFigure(date: "2026-07-31", amount: 3_801), now: InterestFigure(date: "2026-08-01", amount: 3_801))
+		],
+		added: [InterestFigure(date: "2026-09-09", amount: 2_012)],
+		removed: [InterestFigure(date: "2026-08-31", amount: 1_000)],
+		kept: [
+			InterestKept(entry: InterestFigure(date: "2026-05-31", amount: 6_930), reason: .cleared),
+			InterestKept(entry: InterestFigure(date: "2026-10-31", amount: 5_020), reason: .ownAmount)
+		],
+		net: -1_224, payments: [InterestPayment(date: "2026-08-16", amount: 41_200)]
+	)
 
 	/// What a second balance says, for Find the rate.
 	func answer(_ reading: InterestReading) -> InterestAnswer {

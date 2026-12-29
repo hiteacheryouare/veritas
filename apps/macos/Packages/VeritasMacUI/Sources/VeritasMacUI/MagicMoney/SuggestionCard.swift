@@ -178,9 +178,9 @@ private struct SuggestionFigures: View {
 								.foregroundStyle(.textSecondary)
 								.frame(maxWidth: .infinity, alignment: .leading)
 							if let before = row.before {
-								figure(before)
+								BeforeFigure(before)
 									.gridColumnAlignment(.trailing)
-								arrow
+								ChangeArrow()
 							}
 							after(row)
 								.gridColumnAlignment(.trailing)
@@ -198,8 +198,8 @@ private struct SuggestionFigures: View {
 								.fixedSize(horizontal: false, vertical: true)
 							HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 								if let before = row.before {
-									figure(before)
-									arrow
+									BeforeFigure(before)
+									ChangeArrow()
 								}
 								after(row)
 							}
@@ -214,28 +214,13 @@ private struct SuggestionFigures: View {
 		}
 	}
 
-	private var arrow: some View {
-		Image(systemName: "arrow.right")
-			.imageScale(.small)
-			.foregroundStyle(.textTertiary)
-	}
-
-	private func figure(_ text: String) -> some View {
-		Text(text)
-			.font(.figures(.body))
-			.foregroundStyle(.textSecondary)
-			.fixedSize()
-	}
-
 	private func after(_ row: Row) -> some View {
 		HStack(spacing: Spacing.s1) {
 			if let symbol = row.tone?.symbol {
 				Image(systemName: symbol)
 					.imageScale(.small)
 			}
-			Text(row.after)
-				.font(.figures(.body, weight: .semibold))
-				.fixedSize()
+			AfterFigure(row.after)
 		}
 		.foregroundStyle(row.tone.map { Color($0.text) } ?? .textPrimary)
 	}

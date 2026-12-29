@@ -63,6 +63,8 @@ public final class InterestAnswers {
 	public private(set) var isBusy = false
 	/// Why an account's last answer wasn't taken.
 	public private(set) var problems: [String: String] = [:]
+	/// What an answer does to interest already on a loan, waiting for a yes.
+	public var review: InterestReview?
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 	/// Reads the page again before another answer is taken, so none lands on the month after it.
@@ -137,9 +139,28 @@ public final class InterestAnswers {
 	/// Payments stay whole from this one on, so their interest is added to the balance (INT-4.1d).
 	@discardableResult
 	public func keepWhole(_ payment: LoanWholePayment, in accountID: String) async -> Bool {
+		guard canAnswer else { return false }
+		isBusy = true
+		defer { isBusy = false }
+		problems[accountID] = nil
 		let stretch = LoanStretch(from: payment.date, until: nil, chargedFrom: nil, reason: .wholePayments)
-		return await answer(.setStretch(accountId: accountID, old: nil, stretch: stretch, toPrincipal: nil), about: accountID)
+		let command = InterestCommand.setStretch(accountId: accountID, old: nil, stretch: stretch, toPrincipal: nil)
+		let name = workspace.overview?.accounts.first { $0.id == accountID }?.name ?? ""
+		switch await workspace.start(command, as: .keepWhole, on: name, inline: { problems[accountID] = $0 }) {
+		case .saved:
+			await reload()
+			return true
+		case .refused:
+			await reload()
+			return false
+		case .asks(let changes):
+			review = changes
+			return false
+		}
 	}
+
+	/// What `review` showed was saved.
+	public func reviewed() async { await reload() }
 
 	/// Today's rate, to change from a row that waits on it.
 	public func rateEditor(for accountID: String) async -> RateEditorModel? {
@@ -370,16 +391,6 @@ public final class InterestRatesModel: Identifiable {
 		}
 	}
 
-	/// A change to a stretch that takes interest out, waiting for a yes.
-	public struct Removal: Identifiable, Equatable {
-		public let old: String
-		public let stretch: LoanStretch?
-		let toPrincipal: InterestToPrincipal?
-		public let title: String
-		public let message: String
-		public var id: String { old }
-	}
-
 	public nonisolated let id = UUID()
 	public let accountID: String
 	public let accountName: String
@@ -387,7 +398,10 @@ public final class InterestRatesModel: Identifiable {
 	public let canForgive: Bool?
 	public private(set) var rates: InterestRates?
 	public private(set) var problem: String?
-	public var removal: Removal?
+	/// What a change to a stretch does to interest already on the loan, waiting for a yes.
+	public var review: InterestReview?
+	/// The stretch as it was being changed when `review` took its place.
+	@ObservationIgnored private var reviewed: StretchEditor?
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 
@@ -418,10 +432,22 @@ public final class InterestRatesModel: Identifiable {
 
 	public func edit(_ stretch: LoanStretch) -> StretchEditor { StretchEditor(stretch) }
 
-	/// Saves at once, or asks first when it takes interest out. `false` keeps the editor open.
+	/// Saves at once, or shows what changes first when that touches interest already there. `false` keeps the editor open.
 	public func save(_ editor: StretchEditor) async -> Bool {
 		editor.problem = nil
-		return await change(editor.stretch, to: editor.changed, overlaps: { editor.overlap = $0 }) { editor.problem = $0 }
+		let id = accountID, old = editor.stretch.from, new = editor.changed, today = WorkspaceModel.today()
+		switch await workspace.attempt({ try await $0.loanStretchOverlap(id, old: old, stretch: new, today: today) }) {
+		case .success(let overlap?)?:
+			editor.overlap = overlap
+			return false
+		case .success(nil)?:
+			return await change(editor.stretch, to: new, from: editor) { editor.problem = $0 }
+		case .failure(let error)?:
+			if case .inline(let message) = ErrorPresentation(error) { editor.problem = message } else { workspace.present(error) }
+			return false
+		case nil:
+			return false
+		}
 	}
 
 	/// Answers the overlap: the payment's interest stays as it is, or only what built up counts.
@@ -430,43 +456,35 @@ public final class InterestRatesModel: Identifiable {
 		let moved = editor.overlap.flatMap { overlap in
 			overlap.transactionId.map { InterestToPrincipal(transactionId: $0, amount: overlap.countedTwice) }
 		}
-		return await change(editor.stretch, to: editor.changed, toPrincipal: usingBuilt ? moved : nil) { editor.problem = $0 }
+		return await change(editor.stretch, to: editor.changed, toPrincipal: usingBuilt ? moved : nil, from: editor) { editor.problem = $0 }
 	}
 
 	public func delete(_ stretch: LoanStretch) async {
 		problem = nil
-		_ = await change(stretch, to: nil) { problem = $0 }
+		if await change(stretch, to: nil, refused: { problem = $0 }) { await load() }
 	}
 
 	private func change(
-		_ old: LoanStretch, to new: LoanStretch?, toPrincipal: InterestToPrincipal? = nil,
-		overlaps: ((LoanStretchOverlap) -> Void)? = nil, refused: (String) -> Void
+		_ old: LoanStretch, to new: LoanStretch?, toPrincipal: InterestToPrincipal? = nil, from editor: StretchEditor? = nil, refused: (String) -> Void
 	) async -> Bool {
-		let id = accountID, today = WorkspaceModel.today()
-		switch await workspace.attempt({ try await $0.loanStretchPreview(id, old: old.from, stretch: new, today: today) }) {
-		case .success(let preview)?:
-			if let overlap = preview.overlap, let overlaps {
-				overlaps(overlap)
-				return false
-			}
-			let removes = preview.removes.flatMap { removed in
-				[words.removes(removed, also: true), words.unsplit(removed)].compactMap(\.self).joined(separator: " ")
-			}
-			if let removes, !removes.isEmpty {
-				removal = Removal(old: old.from, stretch: new, toPrincipal: toPrincipal, title: InterestWords.changeStretchTitle(deletes: new == nil), message: removes)
-				return true
-			}
-			return await workspace.perform(.interest(command: .setStretch(accountId: id, old: old.from, stretch: new, toPrincipal: toPrincipal), today: today), inline: refused)
-		case .failure(let error)?:
-			if case .inline(let message) = ErrorPresentation(error) { refused(message) } else { workspace.present(error) }
-			return false
-		case nil:
-			return false
+		let command = InterestCommand.setStretch(accountId: accountID, old: old.from, stretch: new, toPrincipal: toPrincipal)
+		switch await workspace.start(command, as: new == nil ? .deleteStretch : .save, on: accountName, inline: refused) {
+		case .saved: return true
+		case .refused: return false
+		case .asks(let changes):
+			reviewed = editor
+			review = changes
+			return true
 		}
 	}
 
-	public func confirm(_ removal: Removal) async {
-		await perform(.setStretch(accountId: accountID, old: removal.old, stretch: removal.stretch, toPrincipal: removal.toPrincipal))
+	/// What `review` showed was saved, so there is no stretch to go back to.
+	public func forgetReviewed() { reviewed = nil }
+
+	/// The stretch to go on changing after Back, with the dates typed into it.
+	public func takeReviewed() -> StretchEditor? {
+		defer { reviewed = nil }
+		return reviewed
 	}
 
 	@discardableResult

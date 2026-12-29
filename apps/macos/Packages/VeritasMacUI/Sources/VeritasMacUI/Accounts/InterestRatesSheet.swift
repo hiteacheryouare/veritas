@@ -158,13 +158,14 @@ struct InterestRatesSheet: View {
 	@State private var editing: (rate: InterestRate, model: RateEditorModel)?
 	@State private var stretch: InterestRatesModel.StretchEditor?
 	@State private var deletingLast: InterestRate?
+	@State private var opening = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	private var words: InterestWords { model.words }
 	private func current(of found: InterestRates) -> InterestRate? { found.rates.first { $0.from ?? "" <= WorkspaceModel.today() } }
 
 	var body: some View {
-		TakeoverDialog(InterestWords.ratesTitle) {
+		TakeoverDialog(InterestWords.ratesTitle, onClose: close) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if let found = model.rates {
 					if !found.rates.isEmpty {
@@ -200,7 +201,7 @@ struct InterestRatesSheet: View {
 					RatePopover(model: editor) { closed { adding = nil } }
 				}
 			Spacer()
-			Button("Done") { dismiss() }
+			Button("Done", action: close)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("rates.done")
@@ -208,11 +209,26 @@ struct InterestRatesSheet: View {
 		.takeoverConfirm(item: $deletingLast, title: { _ in InterestWords.deleteLastTitle }, message: { _ in InterestWords.deleteLastBody(model.accountName) }) { rate in
 			ConfirmButton(InterestWords.deleteRate, role: .destructive) { Task { await model.delete(rate) } }
 		}
-		.takeoverConfirm(item: $model.removal, title: \.title, message: { $0.message }) { removal in
-			ConfirmButton(InterestWords.removeInterest, role: .destructive) { Task { await model.confirm(removal) } }
+		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
+			InterestChangesSheet(review: review) {
+				model.forgetReviewed()
+				Task { await model.load() }
+			}
 		}
 		.task { await model.load() }
 		.containerIdentifier("sheet.interestRates")
+	}
+
+	private func close() {
+		guard !opening.isStillArriving() else { return }
+		dismiss()
+	}
+
+	/// Back goes on with the stretch as it was being changed. The press that chose it mustn't press something here too.
+	private func reopened() {
+		opening = OpeningPress()
+		opening.shown()
+		stretch = model.takeReviewed()
 	}
 
 	private func closed(_ close: () -> Void) {
@@ -295,6 +311,7 @@ private struct StretchPopover: View {
 	let model: InterestRatesModel
 	let close: () -> Void
 	@State private var isSaving = false
+	@State private var opening = OpeningPress()
 
 	private var words: InterestWords { model.words }
 
@@ -330,7 +347,7 @@ private struct StretchPopover: View {
 			}
 			if let overlap = editor.overlap {
 				ReflowLines(spacing: Spacing.s2, lineSpacing: Spacing.s2) {
-					Button("Cancel", role: .cancel, action: close)
+					Button("Cancel", role: .cancel, action: cancel)
 						.buttonStyle(.secondary)
 						.keyboardShortcut(.cancelAction)
 					Button(words.keep(overlap.interest)) { save { await model.save(editor, usingBuilt: false) } }
@@ -344,20 +361,26 @@ private struct StretchPopover: View {
 				}
 				.disabled(isSaving)
 			} else {
-				PopoverButtons("Save", identifier: "stretch", isDisabled: isSaving, cancel: close) { save { await model.save(editor) } }
+				PopoverButtons("Save", identifier: "stretch", isDisabled: isSaving, cancel: cancel) { save { await model.save(editor) } }
 			}
 		}
 		.font(.text(.body))
 		.padding(Spacing.s4)
 		.frame(width: Size.popover)
 		.motion(.settle, value: editor.overlap)
+		.onAppear { opening.shown() }
 		.onChange(of: [editor.from, editor.until]) { editor.datesChanged() }
 		.onChange(of: editor.isStillGoing) { editor.datesChanged() }
 		.containerIdentifier("popover.stretch")
 	}
 
+	private func cancel() {
+		guard !opening.isStillArriving() else { return }
+		close()
+	}
+
 	private func save(_ run: @escaping () async -> Bool) {
-		guard !isSaving, !NSEvent.isRepeatClick() else { return }
+		guard !isSaving, !opening.isStillArriving() else { return }
 		isSaving = true
 		Task {
 			if await run() { close() }

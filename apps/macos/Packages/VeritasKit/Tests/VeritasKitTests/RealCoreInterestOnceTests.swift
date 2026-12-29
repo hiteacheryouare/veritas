@@ -214,8 +214,8 @@ struct RealCoreInterestOnceTests {
 		#expect(warning([march, april, LaterInterest(date: "2027-04-26", interest: 4_790)]) == own + " Later payments already have interest: 50.00 on Mar 29, 48.20 on Apr 12 and 47.90 on Apr 26.")
 	}
 
-	/// A new payment day starts interest over from its own day, so what was added before that goes, and is named first (INT-11.1).
-	@Test func aNewWayToBuildNamesWhatItTakesOutAndWontTakeAClearedRow() async throws {
+	/// A new payment day starts interest over from its own day, so what was added before that changes, and is shown first (INT-6.15).
+	@Test func aNewWayToBuildShowsWhatItChangesAndWontTakeAClearedRow() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
 			try await Interest.on(Interest.start) {
@@ -224,24 +224,44 @@ struct RealCoreInterestOnceTests {
 			}
 			try await Interest.on("2027-03-01") {
 				_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
-				@MainActor func changed() async throws -> LoanDetailsModel {
+				@MainActor func changed(to day: UInt8 = 20) async throws -> LoanDetailsModel {
 					let details = try await Interest.loanDetails(workspace)
-					#expect(details.preview?.removes == nil && details.refusal == nil, "opening it changes nothing")
+					#expect(!details.hasChanges && details.refusal == nil, "opening it changes nothing")
 					details.method = .monthly
-					details.paymentDay = 20
+					details.paymentDay = day
 					await details.refreshPreview()
 					return details
 				}
 				let details = try await changed()
-				let removed = try #require(details.preview?.removes)
-				#expect(details.note?.contains(try #require(details.words.removes(removed, also: false))) == true, "\(details.note ?? "")")
+				let changes = try #require(details.preview?.changes)
+				let first = try #require((changes.changed.map(\.was) + changes.removed).map(\.date).min())
 
-				let first = try #require(removed.dates.first)
+				#expect(!(await details.save()))
+				let review = try #require(details.review)
+				let editor = TransactionEditorModel(workspace: workspace, accountID: Interest.loan)
+				await editor.load()
+				editor.typeAmount("250.00")
+				editor.isDeposit = true
+				editor.date = try #require(CivilDate.date("2026-12-10"))
+				try #require(await editor.save())
+				let owed = try await Interest.balance(workspace, Interest.loan)
+				#expect(!(await review.save()), "the loan moved on while the list was open")
+				#expect(review.problem?.contains("we saved nothing") == true, "\(review.problem ?? "")")
+				#expect(review.changes != changes)
+				#expect(try await Interest.balance(workspace, Interest.loan) == owed)
+				#expect(await review.save(), "the new list was read: \(review.problem ?? "")")
+				try await workspace.quietly {
+					try await $0.undo()
+					try await $0.undo()
+				}
+
 				let row = try #require(try await RealCoreAccountsTests.allRows(workspace, .account(accountId: Interest.loan)).first { $0.date == first && $0.isInterest })
 				try #require(await workspace.perform(.setCleared(transactionIds: [row.id], cleared: true)))
-				let refused = try await changed()
+				let kept = try #require(try await changed().preview?.changes)
+				#expect(kept.kept.map(\.reason) == [.cleared] && kept.kept.first?.entry.date == first, "it starts where the new way does, so it can stay")
+				let refused = try await changed(to: 25)
 				let reason = "The interest added on Oct 31, 2026 is cleared, so this change can't leave it out."
-				#expect(refused.preview == nil && refused.refusal == reason, "it's said before they try to save")
+				#expect(refused.preview == nil && refused.refusal == reason, "it's said before they try to save: \(refused.refusal ?? "")")
 				#expect(!(await refused.save()))
 				#expect(refused.problem == reason)
 				let paying = try await Interest.loanDetails(workspace, .payingAgain(date: "2026-10-31"))
@@ -315,7 +335,7 @@ struct RealCoreInterestOnceTests {
 				let before = try await Interest.balance(workspace, boat)
 				#expect(await details.save(), "\(details.problem ?? "")")
 				#expect(try await Interest.balance(workspace, boat) == before - expected, "it adds what it said")
-				#expect(workspace.interestNews?.step == workspace.stepCount && workspace.interestNews?.added.entries ?? 0 > 0, "and says so, with Undo")
+				#expect(workspace.interestNews?.step == workspace.stepCount && workspace.interestNews?.message.hasPrefix("Added interest for ") == true, "and says so, with Undo")
 				try await workspace.quietly { try await $0.undo() }
 				#expect(try await Interest.balance(workspace, boat) == before, "one undo takes back both")
 				try await workspace.quietly { try await $0.redo() }
@@ -414,6 +434,47 @@ struct InterestSentenceTests {
 	@Test func savingNamesOneEntryOrTheFirstAndLast() {
 		#expect(words.savingAdds(LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 3_310)) == "Saving adds an interest entry of 33.10 on Oct 31.")
 		#expect(words.savingAdds(LoanInterestToAdd(first: "2026-08-31", last: "2026-10-31", total: 9_840)) == "Saving adds interest entries from Aug 31 to Oct 31, 98.40 in all.")
+	}
+
+	private func figure(_ date: String, _ amount: Int64) -> InterestFigure { InterestFigure(date: date, amount: amount) }
+
+	@Test func aListOfChangesReadsRowByRow() {
+		let first = figure("2025-11-30", 6_707), december = figure("2025-12-31", 3_801)
+		#expect(words.spoken(InterestChange(was: first, now: figure("2025-11-30", 4_471))) == "November 30, 2025, 67.07, changes to 44.71")
+		#expect(words.spoken(InterestChange(was: december, now: figure("2026-01-01", 3_801))) == "December 31, 2025, 38.01, moves to January 1, 2026")
+		#expect(words.spoken(InterestChange(was: december, now: figure("2026-01-01", 115_625))) == "December 31, 2025, 38.01, changes to 1,156.25 on January 1, 2026")
+		#expect(words.spoken(figure("2026-01-09", 2_012)) == "January 9, 2026, 20.12")
+		#expect(words.spoken(InterestKept(entry: figure("2025-12-31", 6_930), reason: .ownAmount)) == "December 31, 2025, 69.30, amount you entered")
+		#expect(words.spokenNet(-1_224) == "Interest goes down, 12.24" && words.spokenNet(1_224) == "Interest goes up, 12.24")
+		#expect(words.spokenNet(0) == "Interest stays the same")
+	}
+
+	@Test func onlyTheKindsOfChangeThatShowAreCounted() {
+		let row = figure("2025-12-31", 3_801), kept = InterestKept(entry: row, reason: .cleared)
+		func counts(_ changed: Int, _ added: Int, _ removed: Int, _ stay: Int) -> String? {
+			InterestWords.counts(InterestChanges(
+				changed: Array(repeating: InterestChange(was: row, now: row), count: changed), added: Array(repeating: row, count: added),
+				removed: Array(repeating: row, count: removed), kept: Array(repeating: kept, count: stay), net: 0, payments: []
+			))
+		}
+		#expect(counts(3, 1, 2, 1) == "3 changed, 1 added, 2 removed and 1 kept as they are")
+		#expect(counts(1, 0, 0, 2) == "1 changed and 2 kept as they are")
+		#expect(counts(4, 0, 0, 0) == nil)
+	}
+
+	@Test func aSetupChangeSaysWhichMonthsItChanged() {
+		func says(_ effect: InterestEffect) -> String { InterestNews(step: 1, effect: effect).message }
+		#expect(says(.changed(InterestAdded(entries: 1, months: 1, month: "2025-12-31"))) == "Changed December's interest")
+		#expect(says(.changed(InterestAdded(entries: 3, months: 3, month: nil))) == "Changed interest for 3 months")
+		#expect(says(.added(InterestAdded(entries: 2, months: 2, month: nil))) == "Added interest for 2 months")
+	}
+
+	@Test func theUnpaidFigureSaysWhatTheBalanceHas() {
+		func caption(_ interest: Int64, _ neverPaid: String? = nil) -> String { words.unpaidCaption(LoanUnpaidInBalance(interest: interest, more: nil, neverPaid: neverPaid)) }
+		#expect(caption(5_649) == "Right after the last payment, as your statement shows it. 56.49 of unpaid interest is already in the balance.")
+		#expect(caption(0) == "Right after the last payment, as your statement shows it.")
+		#expect(caption(5_649, "2026-10-16") == "On Oct 16, as your statement shows it. 56.49 of unpaid interest is already in the balance.")
+		#expect(words.unpaidLower(649) == "The balance has 6.49 more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry.")
 	}
 
 	@Test func aMonthTheBankSendsFirstNamesOurFigure() {

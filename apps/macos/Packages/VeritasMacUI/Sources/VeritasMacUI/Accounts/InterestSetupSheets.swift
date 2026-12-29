@@ -153,13 +153,14 @@ struct LoanDetailsSheet: View {
 	@State private var showsMore = false
 	@State private var hasOpened = false
 	@State private var opening = OpeningPress()
+	@State private var isBack = false
 	@FocusState private var isRateFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
 	private var words: InterestWords { model.words }
 
 	var body: some View {
-		TakeoverDialog(InterestWords.loanDetails) {
+		TakeoverDialog(InterestWords.loanDetails, onClose: cancel) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if model.form != nil {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -170,6 +171,11 @@ struct LoanDetailsSheet: View {
 						if model.canFindRate, model.showsRate, model.rateText.isEmpty { UnknownRateLink(action: findRate) }
 					}
 					MoreOptions(identifier: "loan.more", isExpanded: $showsMore) { assumed }
+					if let more = model.unpaidLower {
+						WarningLine(words.unpaidLower(more))
+							.accessibilityIdentifier("loan.unpaidLower")
+							.revealsInDialog("loan.unpaidLower")
+					}
 					if model.refusal == nil, let note = model.note {
 						Text(note)
 							.font(.text(.body))
@@ -184,11 +190,11 @@ struct LoanDetailsSheet: View {
 						.revealsInDialog("loan.problem")
 				}
 			}
-			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest])
+			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest, model.unpaidLower != nil])
 		} footer: {
-			Button("Cancel", role: .cancel) { dismiss() }
+			Button("Cancel", role: .cancel, action: cancel)
 				.buttonStyle(.secondary)
-			Button("Save") {
+			Button(model.hasChanges ? InterestWords.reviewChanges : "Save") {
 				guard !opening.isStillArriving() else { return }
 				Task { if await model.save() { dismiss() } }
 			}
@@ -199,12 +205,34 @@ struct LoanDetailsSheet: View {
 		}
 		.task { await model.load() }
 		.task(id: model.key) { await model.refreshPreview() }
+		.task(id: model.unpaid.text) {
+			try? await Task.sleep(for: .milliseconds(500))
+			if !Task.isCancelled { await model.settleUnpaid() }
+		}
+		.onChange(of: model.unpaidLower) { old, more in
+			if old == nil, let more { AccessibilityNotification.Announcement(words.unpaidLower(more)).post() }
+		}
+		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
+			InterestChangesSheet(review: review) { dismiss() }
+		}
 		.focusOnAppear($isRateFocused)
 		.tracksUnsavedEdits([
 			model.rateText, model.isPaying, model.firstPayment, model.payment.text, model.isBuilding, model.startsAgain, model.switchesBill, model.includesInterest, model.checkMonths,
 			model.method, model.lastPayment, model.firstDue, model.unpaid.text, model.paymentDay, model.lender, model.notPayingSince, model.charging, model.chargedFrom
 		], isReady: model.form != nil)
 		.containerIdentifier("sheet.loanDetails")
+	}
+
+	private func cancel() {
+		guard !isBack || !opening.isStillArriving() else { return }
+		dismiss()
+	}
+
+	/// The press that closed the list of changes mustn't press something here too.
+	private func reopened() {
+		isBack = true
+		opening = OpeningPress()
+		opening.shown()
 	}
 
 	private var face: some View {
@@ -304,7 +332,9 @@ struct LoanDetailsSheet: View {
 				}
 				if model.asksUnpaid {
 					Divider()
-					LabeledRow(InterestWords.unpaidSoFar) { amount(model.unpaid, id: "loan.unpaid") }
+					CaptionedRow(InterestWords.unpaidInterest, caption: model.inBalance.map(words.unpaidCaption)) {
+						amount(model.unpaid, id: "loan.unpaid", settled: { Task { await model.settleUnpaid() } })
+					}
 				}
 			} else {
 				Divider()
@@ -358,8 +388,8 @@ struct LoanDetailsSheet: View {
 			.accessibilityIdentifier(id)
 	}
 
-	private func amount(_ field: AmountFieldModel, id: String, takesFocus: Bool = false) -> some View {
-		AmountTextField(field: field, takesFocus: takesFocus) { _ in }
+	private func amount(_ field: AmountFieldModel, id: String, takesFocus: Bool = false, settled: @escaping () -> Void = {}) -> some View {
+		AmountTextField(field: field, takesFocus: takesFocus) { _ in settled() }
 			.frame(width: 120)
 			.accessibilityIdentifier(id)
 	}
@@ -371,6 +401,7 @@ struct FindRateSheet: View {
 	/// Interest on budget needs an envelope first, which the savings sheet asks for.
 	let chooseEnvelope: (FoundInterestRate) -> Void
 	let showRegister: () -> Void
+	@State private var opening = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	private var words: InterestWords { model.words }
@@ -381,7 +412,7 @@ struct FindRateSheet: View {
 	}
 
 	var body: some View {
-		TakeoverDialog(title) {
+		TakeoverDialog(title, onClose: close) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				switch model.step {
 				case .first: first
@@ -396,6 +427,9 @@ struct FindRateSheet: View {
 			.font(.text(.body))
 		} footer: {
 			footer
+		}
+		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
+			InterestChangesSheet(review: review) { dismiss() }
 		}
 		.task(id: model.on) { if model.step == .first { await model.loadAskDate() } }
 		.task(id: [model.balance.text, CivilDate.text(model.on)]) { await model.fillInterest() }
@@ -541,8 +575,19 @@ struct FindRateSheet: View {
 	}
 
 	private var cancel: some View {
-		Button("Cancel", role: .cancel) { dismiss() }
+		Button("Cancel", role: .cancel, action: close)
 			.buttonStyle(.secondary)
+	}
+
+	private func close() {
+		guard !opening.isStillArriving() else { return }
+		dismiss()
+	}
+
+	/// The press that closed the list of changes mustn't press something here too.
+	private func reopened() {
+		opening = OpeningPress()
+		opening.shown()
 	}
 
 	private func primary(_ title: String, id: String, _ action: @escaping () async -> Void) -> some View {
@@ -554,7 +599,7 @@ struct FindRateSheet: View {
 	}
 
 	private func run(_ action: @escaping () async -> Void) {
-		guard !NSEvent.isRepeatClick() else { return }
+		guard !opening.isStillArriving() else { return }
 		Task { await action() }
 	}
 

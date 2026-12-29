@@ -367,10 +367,10 @@ public final class MoveMoneyModel: Identifiable {
 			}
 			guard principalCategoryID != nil, parts[0] == 0 || interestCategoryID != nil else { return false }
 			let payment = loanPayment(from: fromID, to: toID, total: moved, interest: parts[0], escrow: parts[1], fees: parts[2], notes: note)
-			return await workspace.change { session -> Bool in
-				try await session.recordLoanPayment(payment)
-				return true
-			} ?? false
+			var step = 0
+			let effect = await workspace.change(inline: { problem = $0 }, recorded: { step = $0 }) { try await $0.recordLoanPayment(payment) }
+			if case .some(.some(let effect)) = effect { workspace.noteInterest(effect, step: step) }
+			return effect != nil
 		}
 		// The budget's side takes the envelope, which is `to` for money coming in. A
 		// one-sided transfer (edge case 4) is written from the side it has.

@@ -27,6 +27,19 @@ struct AccountNeedsYou: View {
 	private var problem: String? { answers.problems[model.accountID] }
 
 	var body: some View {
+		content
+			.takeover(item: Binding(get: { answers.review }, set: { answers.review = $0 }), size: .medium) { review in
+				InterestChangesSheet(review: review) {
+					let hadKeys = focused != nil
+					Task {
+						await answers.reviewed()
+						if hadKeys { moveOn() }
+					}
+				}
+			}
+	}
+
+	@ViewBuilder private var content: some View {
 		if model.hasFailed {
 			GroupedRows {
 				NeedsRow(title: InterestWords.failed(model.failure), line: "", identifier: "interest.failed", tile: .failed) {
