@@ -200,7 +200,7 @@ fn fc_3_transfers_move_balances_not_net_worth() {
 		schedule: None,
 		name: "Card".to_owned(),
 		certainty: Certainty::Exact,
-		from_register: false,
+		row: None,
 	};
 	let mut flows = fc_3_flows();
 	flows.push(card);

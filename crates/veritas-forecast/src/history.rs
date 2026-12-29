@@ -15,6 +15,17 @@ pub enum Side {
 	Income,
 }
 
+impl Side {
+	/// What a row in a category on this side adds to its month.
+	fn counts(self, row: &ClassifiedRow) -> Result<Option<i64>, CoreError> {
+		Ok(match (self, row.kind()) {
+			(Side::Spending, TransactionKind::Expense) => Some(row.amount.checked_neg()?.minor()),
+			(Side::Income, TransactionKind::Income) => Some(row.amount.minor()),
+			_ => None,
+		})
+	}
+}
+
 /// One category's monthly series `x(c, m)` (FC-1): non-bill rows of the
 /// category's own kind, as a positive-means-normal magnitude. WAL-7: income on a
 /// gift or transit card is left out, and no baseline posts to one.
@@ -61,6 +72,35 @@ impl Series {
 		let mut totals = BTreeMap::new();
 		self.add_accounts(months, &mut totals)?;
 		Ok(largest(budget, totals))
+	}
+
+	/// The series without `rows` of its category that it counts.
+	pub fn without<'a>(
+		&self,
+		budget: &BudgetData,
+		rows: impl Iterator<Item = &'a ClassifiedRow>,
+	) -> Result<Series, CoreError> {
+		let mut left = self.clone();
+		for row in rows {
+			let Some(x) = self.side.counts(row)? else {
+				continue;
+			};
+			if let Some(day) = left.days.get_mut(&row.date) {
+				*day = day.checked_sub(x).ok_or(CoreError::Overflow)?;
+			}
+			let spent = (row.date.year_month(), row.account.clone());
+			if budget.stored_value_card(&row.account).is_none()
+				&& let Some(account) = left.accounts.get_mut(&spent)
+			{
+				*account = account
+					.checked_sub(row.amount.checked_abs()?.minor())
+					.ok_or(CoreError::Overflow)?;
+				if *account == 0 {
+					left.accounts.remove(&spent);
+				}
+			}
+		}
+		Ok(left)
 	}
 
 	fn add_accounts<'a>(
@@ -152,10 +192,8 @@ impl History {
 			let Some(entry) = series.get_mut(category) else {
 				continue;
 			};
-			let x = match (entry.side, row.kind()) {
-				(Side::Spending, TransactionKind::Expense) => row.amount.checked_neg()?.minor(),
-				(Side::Income, TransactionKind::Income) => row.amount.minor(),
-				_ => continue,
+			let Some(x) = entry.side.counts(row)? else {
+				continue;
 			};
 			let on_card = cards.contains(&row.account);
 			if on_card && entry.side == Side::Income {

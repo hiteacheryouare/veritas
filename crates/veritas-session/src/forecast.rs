@@ -50,11 +50,11 @@ pub fn forecast(
 	cancel.check()?;
 	let flows = forecaster.scheduled_flows(today, Forecaster::horizon_end(today)?)?;
 	cancel.check()?;
-	let baseline = forecaster.project(today, &flows.flows, None)?;
+	let baseline = forecaster.project(today, &flows, None)?;
 	let mut projections = Vec::new();
 	for scenario in &scenarios {
 		cancel.check()?;
-		projections.push(forecaster.project(today, &flows.flows, Some(scenario))?);
+		projections.push(forecaster.project(today, &flows, Some(scenario))?);
 	}
 	let mut etas = vec![goal_etas(data, sheet, today, None)?];
 	for scenario in &scenarios {

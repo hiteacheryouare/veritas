@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
+
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, LoanPart, Money, RateHistory,
-	ScheduleId, SplitRole, YearMonth,
+	ScheduleId, SplitRole, TransactionId, YearMonth,
 };
 use veritas_rules::Ledger;
 
@@ -41,14 +43,14 @@ pub struct KnownFlow {
 	pub schedule: Option<ScheduleId>,
 	pub name: String,
 	pub certainty: Certainty,
-	/// Made from a row the register already has.
-	pub from_register: bool,
+	/// The row the register already has that it was made from.
+	pub row: Option<TransactionId>,
 }
 
 impl KnownFlow {
 	/// Whether the flow is a row in the register that no schedule made.
 	pub(crate) fn is_typed(&self) -> bool {
-		self.from_register && self.schedule.is_none()
+		self.row.is_some() && self.schedule.is_none()
 	}
 
 	/// Its effect on net worth: the amount for income and expenses, 0 for transfers.
@@ -56,6 +58,29 @@ impl KnownFlow {
 		match self.kind {
 			FlowKind::Income | FlowKind::Expense => self.amount,
 			FlowKind::Transfer { .. } => Money::ZERO,
+		}
+	}
+}
+
+/// What the forecast knows ahead of time.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Known<'a> {
+	pub flows: &'a [KnownFlow],
+	/// Rows its flows repeat, which no baseline counts (FC-1).
+	pub repeated: Option<&'a BTreeSet<TransactionId>>,
+}
+
+impl Known<'_> {
+	pub(crate) fn repeats(&self, row: &TransactionId) -> bool {
+		self.repeated.is_some_and(|rows| rows.contains(row))
+	}
+}
+
+impl<'a, T: AsRef<[KnownFlow]> + ?Sized> From<&'a T> for Known<'a> {
+	fn from(flows: &'a T) -> Self {
+		Known {
+			flows: flows.as_ref(),
+			repeated: None,
 		}
 	}
 }
@@ -387,7 +412,7 @@ impl LoanSplit {
 					schedule: None,
 					name: payment.name.clone(),
 					certainty: Certainty::Exact,
-					from_register: false,
+					row: None,
 				});
 			}
 		}
