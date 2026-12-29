@@ -187,6 +187,7 @@ pub(crate) fn match_interest<'a>(
 		review.rows[found.at].status = RowStatus::Interest(InterestRow {
 			start: entry.start,
 			end: entry.end,
+			holds: entry.holds,
 			now: found.now,
 			ours: entry.amount,
 			asks: !found.sure,
@@ -202,6 +203,7 @@ pub(crate) fn match_interest<'a>(
 			review.rows[found.at].status = RowStatus::Interest(InterestRow {
 				start: entry.start,
 				end: entry.end,
+				holds: entry.holds,
 				now: InterestFigure::Banks(row),
 				ours: entry.amount,
 				asks: false,
@@ -269,7 +271,16 @@ pub(crate) fn as_interest(
 	)?;
 	let row = work.transactions.get(&id);
 	if let Some(row) = row.filter(|row| can_be_interest(work, row)) {
-		let made = held_by(work, account, (found.start, found.end), row);
+		let period = InterestPeriod {
+			account: account.clone(),
+			start: found.start,
+			end: found.end,
+			status: PeriodStatus::Booked,
+			transaction: Some(row.id.clone()),
+			computed: None,
+			holds: found.holds,
+		};
+		let made = held_by(work, period, row);
 		put(work, rows, made);
 	}
 	Ok(())

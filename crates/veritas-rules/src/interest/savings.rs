@@ -130,6 +130,7 @@ impl<'a> SavingsInterest<'a> {
 				end,
 				interest,
 				state,
+				holds: None,
 			});
 		}
 		Ok(tiles)

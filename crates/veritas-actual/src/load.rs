@@ -16,8 +16,8 @@ use veritas_domain::{
 	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 use veritas_domain::{
-	AccountInterest, AccountRate, InterestColumns, InterestPeriod, InterestSpan, MAX_RATE_E8,
-	PeriodStatus, RateBasis, SpanReason,
+	AccountInterest, AccountRate, HeldDays, InterestColumns, InterestPeriod, InterestSpan,
+	MAX_RATE_E8, PeriodStatus, RateBasis, SpanReason,
 };
 use veritas_domain::{
 	AssetValuation, BillOccurrence, BillPayment, ValuationCadence, ValuationId, ValuationSource,
@@ -853,10 +853,15 @@ fn read_interest(
 	}
 
 	if table_exists(conn, "veritas_interest_period")? {
+		let holds_from = column_or_null(conn, "veritas_interest_period", "holds_from")?;
+		let holds_through = column_or_null(conn, "veritas_interest_period", "holds_through")?;
 		each_row(
 			conn,
 			"veritas_interest_period",
-			"SELECT account_id, period_end, period_start, status, transaction_id, computed FROM veritas_interest_period",
+			&format!(
+				"SELECT account_id, period_end, period_start, status, transaction_id, computed, \
+			 {holds_from}, {holds_through} FROM veritas_interest_period"
+			),
 			skipped,
 			|row| {
 				let period = InterestPeriod {
@@ -866,6 +871,10 @@ fn read_interest(
 					status: PeriodStatus::from_stored(&id(row, 3)?).ok_or("unknown status")?,
 					transaction: text(at(row, 4)?)?.map(TransactionId::new),
 					computed: money(at(row, 5)?)?,
+					holds: match (date(at(row, 6)?)?, date(at(row, 7)?)?) {
+						(Some(from), Some(through)) => Some(HeldDays { from, through }),
+						_ => None,
+					},
 				};
 				if let Some(problem) = period.problem() {
 					return Err(problem);

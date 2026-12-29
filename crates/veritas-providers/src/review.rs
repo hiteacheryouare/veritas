@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, ImportSource, MATCH_WINDOW_DAYS, Money, SplitRole,
+	AccountId, BudgetData, CivilDate, HeldDays, ImportSource, MATCH_WINDOW_DAYS, Money, SplitRole,
 	TransactionId,
 };
 
@@ -59,6 +59,8 @@ pub enum RowStatus {
 pub struct InterestRow {
 	pub start: CivilDate,
 	pub end: CivilDate,
+	/// The days of a loan its figure is for.
+	pub holds: Option<HeldDays>,
 	pub now: InterestFigure,
 	/// What we work out for the period, signed as its row would be.
 	pub ours: Money,

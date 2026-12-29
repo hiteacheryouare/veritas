@@ -21,7 +21,7 @@ use veritas_domain::{
 };
 
 use veritas_domain::{
-	AccountId, AccountInterest, AccountRate, AddedInterest, CivilDate, InterestKind,
+	AccountId, AccountInterest, AccountRate, AddedInterest, CivilDate, HeldDays, InterestKind,
 	InterestPeriod, InterestSpan, LoanMethod, LocalTime, MAX_RATE_E8, PaidEvery, PeriodStatus,
 	Posting, RateBasis, SavingsCompounding, SpanReason,
 };
@@ -629,6 +629,8 @@ impl Wire for InterestPeriod {
 			("status", self.status.put()?),
 			("transaction", self.transaction.put()?),
 			("computed", self.computed.put()?),
+			("holds_from", self.holds.map(|days| days.from).put()?),
+			("holds_through", self.holds.map(|days| days.through).put()?),
 		]))
 	}
 
@@ -643,6 +645,8 @@ impl Wire for InterestPeriod {
 				"status",
 				"transaction",
 				"computed",
+				"holds_from",
+				"holds_through",
 			],
 			path,
 		)?;
@@ -653,6 +657,17 @@ impl Wire for InterestPeriod {
 			status: field(o, "status", path)?,
 			transaction: field(o, "transaction", path)?,
 			computed: field(o, "computed", path)?,
+			holds: match (
+				field(o, "holds_from", path)?,
+				field(o, "holds_through", path)?,
+			) {
+				(Some(from), Some(through)) => Some(HeldDays { from, through }),
+				(None, None) => None,
+				_ => {
+					let half = "it says where the days it holds start or end, but not both";
+					return Err(ImportError::Malformed(format!("{path}: {half}.")));
+				}
+			},
 		};
 		match period.problem() {
 			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),

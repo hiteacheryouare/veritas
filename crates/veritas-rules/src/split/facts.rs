@@ -185,6 +185,7 @@ impl LoanFacts {
 					status: PeriodStatus::Held,
 					transaction: None,
 					computed: Some(tile.interest.checked_neg()?),
+					holds: tile.holds,
 				})
 			})
 			.collect()

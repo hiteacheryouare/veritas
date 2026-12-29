@@ -11,14 +11,14 @@ use veritas_domain::{
 	BillPayment, BudgetCell, BudgetData, BudgetType, Cadence, Card, CardExpiry, CardId, CardMove,
 	Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta,
 	CategoryTemplates, CivilDate, CoreError, CustomReportId, CustomReportRow, DashboardPage,
-	DashboardPageId, Filing, FormatPrefs, Goal, GoalId, ImportSource, IncomeDelta, InterestColumns,
-	InterestPeriod, InterestSpan, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money,
-	Payee, PayeeId, PeriodStatus, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource,
-	RateBasis, ReportCard, ReportCardId, ReportCardKind, Rule, RuleId, Scenario, ScenarioChange,
-	ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
-	ScheduleMeta, SettingKey, SpanReason, SplitRole, Tag, TagId, Transaction, TransactionId,
-	TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget, WidgetId,
-	WidgetOverride, YearMonth,
+	DashboardPageId, Filing, FormatPrefs, Goal, GoalId, HeldDays, ImportSource, IncomeDelta,
+	InterestColumns, InterestPeriod, InterestSpan, LoanPaymentPart, LoanPaymentPartId,
+	MigrationApplied, Money, Payee, PayeeId, PeriodStatus, ProposalChangeKey, ProposalDecision,
+	ProposalId, ProposalSource, RateBasis, ReportCard, ReportCardId, ReportCardKind, Rule, RuleId,
+	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
+	ScheduleJsonPaths, ScheduleMeta, SettingKey, SpanReason, SplitRole, Tag, TagId, Transaction,
+	TransactionId, TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget,
+	WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};
@@ -2571,7 +2571,14 @@ fn read_interest_spans(
 pub(crate) const INTEREST_PERIODS: Table = Table {
 	name: "interest_periods",
 	key: &["account_id", "period_end"],
-	columns: &["period_start", "status", "transaction_id", "computed"],
+	columns: &[
+		"period_start",
+		"status",
+		"transaction_id",
+		"computed",
+		"holds_from",
+		"holds_through",
+	],
 };
 
 pub(crate) fn put_interest_period(
@@ -2593,6 +2600,8 @@ pub(crate) fn put_interest_period(
 			row.status.stored(),
 			row.transaction.as_ref().map(TransactionId::as_str),
 			money_value(row.computed),
+			row.holds.map(|days| codec::date(days.from)),
+			row.holds.map(|days| codec::date(days.through)),
 		],
 	)
 }
@@ -2609,6 +2618,10 @@ fn read_interest_periods(
 			status: PeriodStatus::from_stored(&col::<String>(row, 3)?).ok_or("unknown status")?,
 			transaction: col::<Option<String>>(row, 4)?.map(TransactionId::new),
 			computed: opt_money(row, 5)?,
+			holds: match (opt_date(row, 6)?, opt_date(row, 7)?) {
+				(Some(from), Some(through)) => Some(HeldDays { from, through }),
+				_ => None,
+			},
 		};
 		if let Some(problem) = period.problem() {
 			return Err(problem.to_owned());

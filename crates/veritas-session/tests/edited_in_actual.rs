@@ -786,6 +786,7 @@ fn with_loan_interest(session: &mut NativeSession) -> AccountId {
 				status: PeriodStatus::Booked,
 				transaction: Some(id),
 				computed: (month != 10).then_some(Money::from_minor(-amount)),
+				holds: None,
 			}
 			.into(),
 		));

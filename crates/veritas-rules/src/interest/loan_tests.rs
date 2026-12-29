@@ -180,6 +180,7 @@ impl LoanInterest {
 			status,
 			transaction: (status == PeriodStatus::Booked).then_some(id),
 			computed: Some(cents(-tile.interest.minor())),
+			holds: tile.holds,
 		});
 	}
 }
@@ -189,6 +190,44 @@ fn rows(expected: &[(&str, i64)]) -> Vec<(String, i64)> {
 		.iter()
 		.map(|(end, interest)| ((*end).to_owned(), *interest))
 		.collect()
+}
+
+/// INT-11: the days a row's figure is for, which its own dates don't say.
+#[test]
+fn a_row_knows_which_days_its_figure_holds() {
+	let held = |mut loan: LoanInterest, today: &str| -> Vec<String> {
+		loan.book(today);
+		let days = loan.periods.iter().map(|period| period.holds.unwrap());
+		days.map(|days| format!("{} to {}", days.from, days.through))
+			.collect()
+	};
+	let mut monthly = mortgage();
+	monthly.spans = vec![
+		span("2027-01-02", Some("2027-02-16"), None),
+		span("2027-02-20", None, None),
+	];
+	assert_eq!(
+		held(monthly.clone(), "2027-03-02"),
+		[
+			"2027-01-01 to 2027-01-31",
+			"2027-02-01 to 2027-02-16",
+			"2027-02-17 to 2027-02-28",
+		]
+	);
+	monthly.unpaid_at_start = cents(5_000);
+	assert_eq!(held(monthly, "2027-02-02"), ["2027-01-01 to 2027-01-31"]);
+
+	let mut daily = student_loan();
+	daily.spans = vec![span("2027-02-11", None, None)];
+	assert_eq!(
+		held(daily.clone().paid("2027-02-10", 9_000, 1_000), "2027-04-01"),
+		["2027-02-10 to 2027-02-28", "2027-03-01 to 2027-03-31"]
+	);
+	assert_eq!(
+		held(daily.paid("2027-02-10", 100, 0), "2027-04-01"),
+		["2027-01-01 to 2027-02-28", "2027-03-01 to 2027-03-31"],
+		"it took what the payment left short"
+	);
 }
 
 /// INT-4.2: a monthly payment pays the month before it, at that month's rate.

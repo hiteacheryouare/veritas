@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, AccountInterest, AccountRate, BudgetData, CategoryId, CivilDate, CoreError,
-	InterestPeriod, LoanMethod, Money, PayeeId, Posting, SpanReason, SplitRole, Transaction,
-	TransactionId, day_after, day_before, days_between, interest_day_from,
+	HeldDays, InterestPeriod, LoanMethod, Money, PayeeId, PeriodStatus, Posting, SpanReason,
+	SplitRole, Transaction, TransactionId, day_after, day_before, days_between, interest_day_from,
 };
 
 use super::{
@@ -43,12 +43,31 @@ pub struct Entry {
 	pub maybe: Option<TransactionId>,
 	/// The day the account was reconciled, when that is past its end (INT-6.5).
 	pub reconciled: Option<CivilDate>,
+	pub holds: Option<HeldDays>,
 }
 
 impl Entry {
 	/// Whether it asks something other than how much it is.
 	pub fn asks(&self) -> bool {
 		self.maybe.is_some() || self.reconciled.is_some()
+	}
+
+	/// The record of what became of it.
+	pub fn record(
+		&self,
+		status: PeriodStatus,
+		transaction: Option<TransactionId>,
+		computed: Option<Money>,
+	) -> InterestPeriod {
+		InterestPeriod {
+			account: self.account.clone(),
+			start: self.start,
+			end: self.end,
+			status,
+			transaction,
+			computed,
+			holds: self.holds,
+		}
 	}
 }
 
@@ -69,6 +88,8 @@ pub struct Revised {
 	pub period: InterestPeriod,
 	pub recorded: Money,
 	pub now: Money,
+	/// The days `now` is for.
+	pub holds: Option<HeldDays>,
 }
 
 /// What we ask about a loan, once each (INT-4.1c, INT-4.1f).
@@ -444,6 +465,7 @@ impl<'a> InterestBook<'a> {
 					period: period.clone(),
 					recorded: row.amount,
 					now: entry.amount,
+					holds: entry.holds,
 				});
 			}
 		}
@@ -487,6 +509,7 @@ impl<'a> InterestBook<'a> {
 				.map(|(_, start, end)| (*start, *end)),
 			maybe,
 			reconciled: last_reconciled.filter(|on| *on >= tile.end),
+			holds: tile.holds,
 		})
 	}
 

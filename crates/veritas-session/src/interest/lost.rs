@@ -80,6 +80,7 @@ pub fn count_lost_interest(data: &BudgetData, today: CivilDate) -> Result<Vec<Ro
 			status: PeriodStatus::Booked,
 			transaction: Some(row.id.clone()),
 			computed: None,
+			holds: None,
 		}));
 		rows.push(Row::Transaction(Transaction {
 			notes: note_without_mark(row).flatten(),

@@ -1,5 +1,5 @@
 use veritas_domain::{
-	CivilDate, CoreError, InterestPeriod, Money, PeriodStatus, day_after, day_before,
+	CivilDate, CoreError, HeldDays, InterestPeriod, Money, PeriodStatus, day_after, day_before,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +41,8 @@ pub struct Tile {
 	/// What it comes to now, as a magnitude.
 	pub interest: Money,
 	pub state: TileState,
+	/// The days whose interest `interest` is. `None` for savings.
+	pub holds: Option<HeldDays>,
 }
 
 pub(crate) type Stretch = (CivilDate, CivilDate, TileState);

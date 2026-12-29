@@ -713,6 +713,7 @@ fn closing_never_counts_a_month_the_bank_already_paid() {
 			status: PeriodStatus::Booked,
 			transaction: Some(paid.id.clone()),
 			computed: None,
+			holds: None,
 		};
 		Ok(vec![
 			Row::Transaction(paid),

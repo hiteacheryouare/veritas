@@ -1794,6 +1794,7 @@ fn interest_is_marked_in_ofx_and_its_settings_are_named_as_left_out() {
 		status: PeriodStatus::Booked,
 		transaction: Some(TransactionId::new("earned")),
 		computed: None,
+		holds: None,
 	};
 	data.interest_periods
 		.insert((period.account.clone(), period.end), period);

@@ -161,13 +161,6 @@ fn hold_waiting(
 	let open = book.entries(account)?.into_iter();
 	Ok(open
 		.filter(|entry| entry.state.open())
-		.map(|entry| InterestPeriod {
-			account: entry.account,
-			start: entry.start,
-			end: entry.end,
-			status: PeriodStatus::Held,
-			transaction: None,
-			computed: None,
-		})
+		.map(|entry| entry.record(PeriodStatus::Held, None, None))
 		.collect())
 }

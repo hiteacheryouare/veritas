@@ -1,7 +1,7 @@
 use veritas_domain::{
-	AccountId, AccountInterest, AccountRate, AddedInterest, CategoryId, CivilDate, InterestKind,
-	InterestPeriod, InterestSpan, LoanMethod, Money, PaidEvery, PeriodStatus, Posting, RateBasis,
-	Row, SavingsCompounding, SpanReason, TransactionId,
+	AccountId, AccountInterest, AccountRate, AddedInterest, CategoryId, CivilDate, HeldDays,
+	InterestKind, InterestPeriod, InterestSpan, LoanMethod, Money, PaidEvery, PeriodStatus,
+	Posting, RateBasis, Row, SavingsCompounding, SpanReason, TransactionId,
 };
 
 fn day(month: u32, day: u32) -> CivilDate {
@@ -90,6 +90,7 @@ pub fn interest_rows(
 		status: PeriodStatus::Held,
 		transaction: None,
 		computed: None,
+		holds: None,
 	};
 	let answered = InterestPeriod {
 		start: day(1, 1),
@@ -97,6 +98,10 @@ pub fn interest_rows(
 		status: PeriodStatus::Booked,
 		transaction: Some(booked.clone()),
 		computed: Some(cents(3_664)),
+		holds: Some(HeldDays {
+			from: day(1, 1),
+			through: day(1, 31),
+		}),
 		..waiting.clone()
 	};
 	let mut rows = vec![

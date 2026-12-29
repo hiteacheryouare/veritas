@@ -419,6 +419,8 @@ fn interest_period_columns(row: &InterestPeriod) -> Columns {
 			text(row.transaction.as_ref().map(TransactionId::as_str)),
 		),
 		("computed", money(row.computed)),
+		("holds_from", date(row.holds.map(|days| days.from))),
+		("holds_through", date(row.holds.map(|days| days.through))),
 	]
 }
 

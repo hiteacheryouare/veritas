@@ -14,7 +14,7 @@ pub use apy::{apy_from_rate, inferred_apy, inferred_rate, rate_from_apy};
 pub use days::{day_after, day_before, days_between, interest_day_from, interest_day_until};
 pub use rate::{MAX_RATE_E8, RateHistory, RateProblem, parse_rate, rate_text};
 pub use record::{
-	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest,
+	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest, HeldDays,
 	InterestColumns, InterestKind, InterestPeriod, InterestPeriodRow, InterestSpan,
 	InterestSpanRow, LoanMethod, PaidEvery, PeriodStatus, Posting, RateBasis, SavingsCompounding,
 	SpanReason,

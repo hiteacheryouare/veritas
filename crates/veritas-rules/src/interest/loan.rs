@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	AccountId, AddedInterest, BudgetData, Built, CivilDate, CoreError, DaysInYear, InterestKind,
-	InterestPeriod, InterestSpan, LoanMethod, Money, PeriodStatus, RateHistory, ScheduleId,
-	SpanReason, TransactionId, day_after, day_before, days_between, interest_day_from,
+	AccountId, AddedInterest, BudgetData, Built, CivilDate, CoreError, DaysInYear, HeldDays,
+	InterestKind, InterestPeriod, InterestSpan, LoanMethod, Money, PeriodStatus, RateHistory,
+	ScheduleId, SpanReason, TransactionId, day_after, day_before, days_between, interest_day_from,
 	interest_day_until, month_interest,
 };
 
@@ -125,6 +125,8 @@ struct Walk<'a> {
 	rows: Vec<LoanRow>,
 	balances: Balances,
 	covered: Covered,
+	/// The first day any of what is carried or owing is for, when there is some.
+	short_since: Option<CivilDate>,
 	paid: BTreeSet<(&'a ScheduleId, CivilDate)>,
 	tiles: Vec<Tile>,
 }
@@ -555,9 +557,11 @@ impl LoanInterest {
 					carried: unpaid_at_start,
 				},
 			},
+			short_since: None,
 			paid: BTreeSet::new(),
 			tiles: Vec::new(),
 		};
+		walk.keep_short_since(None, walk.counts_from()?);
 		walk.leave_out_included()?;
 		let mut periods = self.periods_before(closed)?.into_iter().peekable();
 		for payment in self.payments_through(on) {
@@ -586,6 +590,44 @@ impl LoanInterest {
 }
 
 impl<'a> Walk<'a> {
+	/// The first day whose interest nothing holds, but for what is carried or
+	/// owing.
+	fn counts_from(&self) -> Result<CivilDate, CoreError> {
+		match self.covered {
+			Covered::Days { from, .. } => Ok(from),
+			Covered::Months { next, after, .. } => {
+				let before = self.due_before(next)?;
+				Ok(after.map_or(before, |after| after.max(before)))
+			}
+		}
+	}
+
+	/// After a step that began at `from`, with some short since `was`.
+	fn keep_short_since(&mut self, was: Option<CivilDate>, from: CivilDate) {
+		let (Covered::Days { carried: left, .. } | Covered::Months { owing: left, .. }) =
+			self.covered;
+		self.short_since = (left > Money::ZERO).then(|| was.map_or(from, |was| was.min(from)));
+	}
+
+	/// The days a period through `end` holds once `after` is what is covered.
+	fn held_days(&self, after: Covered, end: CivilDate) -> Result<HeldDays, CoreError> {
+		let through = match (self.covered, after) {
+			(
+				Covered::Months { next: was, .. },
+				Covered::Months {
+					next, after: None, ..
+				},
+			) if next != was => day_before(self.due_before(next)?)?,
+			_ => end,
+		};
+		let from = self.counts_from()?;
+		let from = self.short_since.map_or(from, |since| since.min(from));
+		Ok(HeldDays {
+			from: from.min(through),
+			through,
+		})
+	}
+
 	/// The interest of the days from `from`, included, to `to`, excluded, each at
 	/// its own rate.
 	fn built(
@@ -755,6 +797,7 @@ impl<'a> Walk<'a> {
 
 	/// Leaves `amount` unpaid at the end of a day, whatever was worked out.
 	fn leave(&mut self, day: CivilDate, amount: Money) -> Result<(), CoreError> {
+		let (was, from) = (self.short_since, self.counts_from()?);
 		self.covered = match self.covered {
 			Covered::Days { from, .. } => Covered::Days {
 				from: from.max(day),
@@ -775,6 +818,7 @@ impl<'a> Walk<'a> {
 				after: None,
 			},
 		};
+		self.keep_short_since(was, from);
 		Ok(())
 	}
 
@@ -852,6 +896,7 @@ impl<'a> Walk<'a> {
 	) -> Result<(), CoreError> {
 		let payment = part;
 		let due = self.due(payment)?;
+		let (was, from) = (self.short_since, self.counts_from()?);
 		let (interest, principal) = (payment.interest, payment.principal);
 		let nothing = interest <= Money::ZERO && principal <= Money::ZERO;
 		match &mut self.covered {
@@ -868,6 +913,9 @@ impl<'a> Walk<'a> {
 				self.settle(payment, due, further)?;
 			}
 			Covered::Days { .. } | Covered::Months { .. } => {}
+		}
+		if !nothing {
+			self.keep_short_since(was, from);
 		}
 		if let Some(bill) = &whole.bill {
 			self.paid
@@ -1055,8 +1103,14 @@ impl<'a> Walk<'a> {
 			}
 			None => self.period(&self.balances, end)?,
 		};
+		let holds = if kept.is_some() || end < self.loan.accrue_from {
+			record.and_then(|period| period.holds)
+		} else {
+			Some(self.held_days(covered, end)?)
+		};
 		let interest = kept.unwrap_or(interest);
 		self.covered = covered;
+		self.keep_short_since(self.short_since, end);
 		if state.open() && interest > Money::ZERO {
 			self.rows.push(LoanRow {
 				id: None,
@@ -1074,6 +1128,7 @@ impl<'a> Walk<'a> {
 			end,
 			interest,
 			state,
+			holds,
 		});
 		Ok(())
 	}

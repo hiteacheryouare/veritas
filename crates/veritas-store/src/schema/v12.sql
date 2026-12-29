@@ -86,7 +86,10 @@ CREATE TABLE interest_periods (
 	status TEXT NOT NULL CHECK (status IN ('booked', 'rejected', 'held')),
 	transaction_id TEXT,
 	computed INTEGER,
+	holds_from INTEGER,
+	holds_through INTEGER CHECK (holds_through >= holds_from),
 	PRIMARY KEY (account_id, period_end),
+	CHECK ((holds_from IS NULL) = (holds_through IS NULL)),
 	CHECK ((status = 'booked') = (transaction_id IS NOT NULL))
 ) STRICT;
 

@@ -329,6 +329,14 @@ pub enum PeriodStatus {
 
 stored!(PeriodStatus { Booked => "booked", Rejected => "rejected", Held => "held" });
 
+/// The first and last day whose interest a figure holds. Together they say
+/// which days are answered for when a loan's setup changes (INT-6.15).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldDays {
+	pub from: CivilDate,
+	pub through: CivilDate,
+}
+
 /// What became of one period's interest (INT-6.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InterestPeriod {
@@ -340,6 +348,9 @@ pub struct InterestPeriod {
 	/// Our figure, signed as its row is. `None` once the figure is the
 	/// person's own (INT-3.6).
 	pub computed: Option<Money>,
+	/// `None` for savings, whose figure is for the period's own days, and when
+	/// nothing says.
+	pub holds: Option<HeldDays>,
 }
 
 impl InterestPeriod {
@@ -348,6 +359,8 @@ impl InterestPeriod {
 			Some("it ends before it starts")
 		} else if (self.status == PeriodStatus::Booked) != self.transaction.is_some() {
 			Some("only a booked period has a transaction")
+		} else if self.holds.is_some_and(|days| days.through < days.from) {
+			Some("the days it holds end before they start")
 		} else {
 			None
 		}

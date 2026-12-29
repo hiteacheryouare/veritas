@@ -2508,6 +2508,26 @@
                     "type": "null"
                   }
                 ]
+              },
+              "holds_from": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "holds_through": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -2516,7 +2536,9 @@
               "end",
               "status",
               "transaction",
-              "computed"
+              "computed",
+              "holds_from",
+              "holds_through"
             ],
             "additionalProperties": false
           }

@@ -1,6 +1,4 @@
-use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, InterestPeriod, PeriodStatus, Row,
-};
+use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, PeriodStatus, Row};
 use veritas_rules::{InterestBook, LinkedRows};
 
 use super::entries::{booked, ours, push_once};
@@ -64,14 +62,8 @@ fn run(
 			continue;
 		};
 		for (entry, books) in due {
-			run.held.push(put_period(InterestPeriod {
-				account: entry.account.clone(),
-				start: entry.start,
-				end: entry.end,
-				status: PeriodStatus::Held,
-				transaction: None,
-				computed: None,
-			}));
+			run.held
+				.push(put_period(entry.record(PeriodStatus::Held, None, None)));
 			if books {
 				// With no income envelope left to file it in, it waits.
 				let Ok(rows) = booked(data, &entry, ours(&entry), now_ms) else {

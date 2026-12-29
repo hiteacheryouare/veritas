@@ -569,10 +569,19 @@ All native tables, each with an Actual twin (INT-13).
 | `account_interest` (one per account) | `account_id`, `active`, `posting` (ask, auto), `interest_day` 1-31, `paid_every` (monthly, quarterly), `compounding` (savings: daily, when_paid; loan on the balance: simple, capitalizing), `loan_method` (monthly, daily_365, daily_36525 for student loans), `category_id`, `accrue_from`, `periods_from`, `unpaid_at_start` (may be null), `unpaid_asked_on`, `rate_check_months` (empty = never), `rate_confirmed_on`, `remind_on`, `known_balance` with `known_balance_on`, `earlier_balance` with `earlier_balance_on` (the balance before it, kept while two methods still fit, INT-8.4), `last_paid_on`, `first_due_on`, `left_unpaid` with `left_unpaid_on` (INT-11.1), `interest_included_through` (INT-4.1g, empty when the balance is principal), `set_up_paid_on` (INT-11.1, usually empty) |
 | `account_rates` | `account_id`, `effective_from` (null = from the beginning), `rate_e8`, `basis`, `waives_unpaid` (INT-4.11). Unique on account and date |
 | `interest_spans` | `account_id`, `from`, `until` (optional), `capitalizes_on` (optional), `reason` (not_paying, whole_transfers), `asked_paying` |
-| `interest_periods` | `account_id`, `period_start`, `period_end`, `status` (booked, rejected, held), `transaction_id`, `computed` (empty when the person entered or kept the figure, INT-3.6; on a `held` record set only for a new last payment, INT-11.1, signed as the row would be). Unique on account and `period_end` |
+| `interest_periods` | `account_id`, `period_start`, `period_end`, `status` (booked, rejected, held), `transaction_id`, `computed` (empty when the person entered or kept the figure, INT-3.6; on a `held` record set only for a new last payment, INT-11.1, signed as the row would be), `holds_from`, `holds_through` (a loan's only, see below). Unique on account and `period_end` |
 | `loan_payment_parts` (existing) | adds `loan_id` (the loan each part belongs to) and `computed` (optional): the interest figure we pre-filled, when saved unchanged |
 
 Every part carries its `loan_id`, so a payment with no principal line is still a payment to that loan: last-payment dates, the 90-day question and daily interest read parts by loan. Daily, 2000000 at 7.25%, last paid Jan 10: 10000 on Feb 10 is all interest, and 35000 on Feb 20 takes **6288** (2315 carried and 10 days), not 16288. A part counts only while its line is live and the payment has no principal line to another account.
+
+`holds_from` and `holds_through` are the first and last day whose interest a loan's figure holds, both included. Savings leave them empty.
+
+- A **monthly** row for a whole month runs from the previous due date through the day before its own due date (the days INT-4.2 shares a month over).
+- A **stretch's last** monthly row runs from the previous due date through `until`.
+- A **daily** row runs from the day counting started through its own date.
+- When the figure includes interest left unpaid from before, `holds_from` is the first day any of that unpaid interest is for.
+
+They are **set** when we write or rewrite the record: a row added, confirmed, updated, redone or cut, and on a skipped or held record. They are **kept** when the person edits, keeps, clears or splits the row: the figure changes, the days do not. They are **cleared** only with the record itself, and **empty** on a record rebuilt by Count in Net profit (INT-13) or read from a file without them.
 
 Not stored because it is derived: which months of a monthly loan are covered and what is owing (INT-4.2), whether an account is savings or a loan (ST-9.1), and the bank's payee for matching (the payees of rows already booked). The difference shown in INT-5.9 is the row's amount less `computed`.
 

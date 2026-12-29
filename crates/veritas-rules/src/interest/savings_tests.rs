@@ -109,6 +109,7 @@ impl Bank {
 			status,
 			transaction: row.map(TransactionId::new),
 			computed: None,
+			holds: None,
 		};
 		self.budget
 			.interest_periods

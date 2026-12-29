@@ -80,14 +80,11 @@ pub(super) fn booked(
 		tombstone: false,
 		split_error: None,
 	}));
-	rows.push(put_period(InterestPeriod {
-		account: entry.account.clone(),
-		start: entry.start,
-		end: entry.end,
-		status: PeriodStatus::Booked,
-		transaction: Some(id),
-		computed: booking.computed,
-	}));
+	rows.push(put_period(entry.record(
+		PeriodStatus::Booked,
+		Some(id),
+		booking.computed,
+	)));
 	Ok(rows)
 }
 
@@ -202,14 +199,11 @@ pub fn skip(
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	let entry = oldest(data, account, end, today)?;
-	Ok(vec![put_period(InterestPeriod {
-		account: entry.account,
-		start: entry.start,
-		end: entry.end,
-		status: PeriodStatus::Rejected,
-		transaction: None,
-		computed: None,
-	})])
+	Ok(vec![put_period(entry.record(
+		PeriodStatus::Rejected,
+		None,
+		None,
+	))])
 }
 
 /// "Yes, That's It": a row already in the register is the period's interest
@@ -223,7 +217,8 @@ pub fn confirm(
 ) -> Result<Vec<Row>, CoreError> {
 	let entry = oldest(data, account, end, today)?;
 	let row = interest_like(data, account, row, entry.loan)?;
-	Ok(held_by(data, account, (entry.start, entry.end), row))
+	let period = entry.record(PeriodStatus::Booked, Some(row.id.clone()), None);
+	Ok(held_by(data, period, row))
 }
 
 fn interest_like<'a>(
@@ -243,12 +238,8 @@ fn interest_like<'a>(
 
 /// The record that `row` is a period's interest. On budget it is filed with
 /// the rest of the account's (INT-7.5).
-pub(crate) fn held_by(
-	data: &BudgetData,
-	account: &AccountId,
-	(start, end): (CivilDate, CivilDate),
-	row: &Transaction,
-) -> Vec<Row> {
+pub(crate) fn held_by(data: &BudgetData, period: InterestPeriod, row: &Transaction) -> Vec<Row> {
+	let account = &period.account;
 	let category = data
 		.account_interest
 		.get(account)
@@ -257,14 +248,7 @@ pub(crate) fn held_by(
 			InterestKind::Loan { .. } => None,
 		})
 		.filter(|_| !crate::transactions::off_budget(data, account));
-	let mut rows = vec![put_period(InterestPeriod {
-		account: account.clone(),
-		start,
-		end,
-		status: PeriodStatus::Booked,
-		transaction: Some(row.id.clone()),
-		computed: None,
-	})];
+	let mut rows = vec![put_period(period)];
 	if category.is_some() && row.category != category {
 		rows.push(Row::Transaction(Transaction {
 			category,
@@ -291,19 +275,21 @@ pub fn mark(
 	if loan && !data.spans_of(&account).any(|span| span.covers(row.date)) {
 		return Err(invalid(words::NOT_IN_STRETCH));
 	}
-	let days = period_for(data, &account, row.date, today)?;
-	let days = days.ok_or_else(|| invalid(words::NOT_INTEREST))?;
-	Ok(held_by(data, &account, days, row))
+	let period = period_for(data, &account, row, today)?;
+	let period = period.ok_or_else(|| invalid(words::NOT_INTEREST))?;
+	Ok(held_by(data, period, row))
 }
 
-/// The open period a row dated `on` is for, or one from before interest was
-/// tracked.
+/// The record of the open period a row is for, or of one from before interest
+/// was tracked.
 fn period_for(
 	data: &BudgetData,
 	account: &AccountId,
-	on: CivilDate,
+	row: &Transaction,
 	today: CivilDate,
-) -> Result<Option<(CivilDate, CivilDate)>, CoreError> {
+) -> Result<Option<InterestPeriod>, CoreError> {
+	let on = row.date;
+	let held = || Some(row.id.clone());
 	let settings = settings_of(data, account)?;
 	let linked = LinkedRows::new(data);
 	let book = InterestBook::of_account(&linked, today, account)?;
@@ -313,7 +299,7 @@ fn period_for(
 		.into_iter()
 		.filter(|entry| entry.state != TileState::Booked && in_window(on, entry.end))
 		.min_by_key(|entry| apart(entry.end))
-		.map(|entry| (entry.start, entry.end));
+		.map(|entry| entry.record(PeriodStatus::Booked, held(), None));
 	if open.is_some() || settings.is_loan() {
 		return Ok(open);
 	}
@@ -328,7 +314,15 @@ fn period_for(
 		.min_by_key(|end| apart(*end));
 	end.map(|end| {
 		let before = interest_day_until(veritas_domain::day_before(end)?, settings.interest_day)?;
-		Ok((veritas_domain::day_after(before)?, end))
+		Ok(InterestPeriod {
+			account: account.clone(),
+			start: veritas_domain::day_after(before)?,
+			end,
+			status: PeriodStatus::Booked,
+			transaction: held(),
+			computed: None,
+			holds: None,
+		})
 	})
 	.transpose()
 }
@@ -384,6 +378,7 @@ pub fn use_new(
 	} else {
 		put_period(InterestPeriod {
 			computed: Some(found.now),
+			holds: found.holds,
 			..found.period
 		})
 	};
