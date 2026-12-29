@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::Store;
 use veritas_domain::{
-	Change, CivilDate, CoreError, NewBudget, Row, StoreTransaction, budget_file_error,
+	Change, CivilDate, CoreError, NewBudget, Row, StoreTransaction, budget_file_error, shown_name,
 };
 use veritas_store::Access;
 
@@ -48,7 +48,7 @@ pub fn create_budget(
 	let mut entries =
 		std::fs::read_dir(dir).map_err(|error| budget_file_error("create", &error))?;
 	if entries.next().is_some() {
-		return Err(CoreError::Io(format!("{} isn't empty", dir.display())));
+		return Err(CoreError::Io(format!("{} isn't empty", shown_name(dir))));
 	}
 	let id = dir
 		.file_name()
