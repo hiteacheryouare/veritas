@@ -173,8 +173,8 @@ public final class AccountInterestModel {
 	/// Why it couldn't be worked out. The balance and the table still show.
 	public private(set) var failure: String?
 	public private(set) var hasFailed = false
-	/// Only a loan whose interest builds every day can have some of it forgiven (INT-4.11).
-	public private(set) var canForgive = false
+	/// Only a loan whose interest builds every day can have some of it forgiven (INT-4.11). `nil` until that is read.
+	public private(set) var canForgive: Bool?
 	public let answers: InterestAnswers
 
 	@ObservationIgnored public let workspace: WorkspaceModel
@@ -281,8 +281,8 @@ public final class RateEditorModel: Identifiable {
 	/// The rate being changed, or `nil` for a new one.
 	public let editing: InterestRate?
 	public let isLoan: Bool
-	/// Only a loan whose interest builds every day can have it forgiven (INT-4.11).
-	public let canForgive: Bool
+	/// Only a loan whose interest builds every day can have it forgiven (INT-4.11). `nil` when that couldn't be read.
+	public let canForgive: Bool?
 	public let basis: InterestBasis
 	public var rateText: String
 	public var from: Date
@@ -292,7 +292,7 @@ public final class RateEditorModel: Identifiable {
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 
-	public init(workspace: WorkspaceModel, accountID: String, current: InterestRate?, editing: InterestRate? = nil, isLoan: Bool, canForgive: Bool) {
+	public init(workspace: WorkspaceModel, accountID: String, current: InterestRate?, editing: InterestRate? = nil, isLoan: Bool, canForgive: Bool?) {
 		self.workspace = workspace
 		self.accountID = accountID
 		self.editing = editing
@@ -320,7 +320,7 @@ public final class RateEditorModel: Identifiable {
 		problem = nil
 		isSaving = true
 		defer { isSaving = false }
-		let draft = InterestRateDraft(from: hasDate ? CivilDate.text(from) : nil, rateE8: rateE8, basis: basis, forgivesUnpaid: canForgive && forgives)
+		let draft = InterestRateDraft(from: hasDate ? CivilDate.text(from) : nil, rateE8: rateE8, basis: basis, forgivesUnpaid: canForgive != false && forgives)
 		let command: InterestCommand = if let editing {
 			.replaceRate(accountId: accountID, from: editing.from, rate: draft)
 		} else {
@@ -383,14 +383,14 @@ public final class InterestRatesModel: Identifiable {
 	public let accountID: String
 	public let accountName: String
 	public let isLoan: Bool
-	public let canForgive: Bool
+	public let canForgive: Bool?
 	public private(set) var rates: InterestRates?
 	public private(set) var problem: String?
 	public var removal: Removal?
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 
-	public init(workspace: WorkspaceModel, accountID: String, accountName: String, isLoan: Bool, canForgive: Bool) {
+	public init(workspace: WorkspaceModel, accountID: String, accountName: String, isLoan: Bool, canForgive: Bool?) {
 		self.workspace = workspace
 		self.accountID = accountID
 		self.accountName = accountName

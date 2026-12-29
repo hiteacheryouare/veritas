@@ -115,7 +115,7 @@ struct RatePopover: View {
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 			}
-			if model.canForgive {
+			if model.canForgive == true {
 				MoreOptions(identifier: "rate.more", isExpanded: $showsMore) {
 					Toggle(InterestWords.forgives, isOn: $model.forgives)
 						.toggleStyle(.checkbox).veritasToggle()
