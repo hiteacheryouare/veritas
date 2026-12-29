@@ -259,6 +259,9 @@ enum Step {
 	NotPaying(usize, i64),
 	JustOnce(usize),
 	Rate(usize, i64, i64),
+	/// On another day, or the same one.
+	ReplaceRate(usize, usize, Option<i64>, i64),
+	DropRate(usize, usize),
 	Answer(usize, u8, i64),
 	AddAll,
 	Always(usize),
@@ -306,6 +309,9 @@ fn steps() -> impl Strategy<Value = Step> {
 		1 => owed.clone().prop_map(Step::JustOnce),
 		2 => (0..6usize, -60..60i64, 0..12_000_000i64)
 			.prop_map(|(account, from, rate)| Step::Rate(account, from, rate)),
+		1 => (0..6usize, nth.clone(), proptest::option::of(-60..60i64), 0..12_000_000i64)
+			.prop_map(|(account, nth, from, rate)| Step::ReplaceRate(account, nth, from, rate)),
+		1 => (0..6usize, nth.clone()).prop_map(|(account, nth)| Step::DropRate(account, nth)),
 		6 => (one.clone(), 0..3u8, 1..9_000i64)
 			.prop_map(|(account, how, amount)| Step::Answer(account, how, amount)),
 		1 => Just(Step::AddAll),
@@ -464,19 +470,26 @@ fn interest_so_far(book: &Book, loan: &str) -> i64 {
 	added + unpaid.interest.minor()
 }
 
+/// The first row that comes to something else now, which the person is asked
+/// about.
+fn offered(book: &Book, account: &AccountId) -> Option<CivilDate> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let revised = interest.revised(account).unwrap();
+	revised.first().map(|found| found.period.end)
+}
+
 /// Answers Update for every row that comes to something else now. One answer
 /// can settle the next.
 fn update_all(book: &mut Book, account: &AccountId) {
-	let changed = |book: &Book| {
-		let linked = LinkedRows::new(book.data());
-		let interest = InterestBook::new(&linked, book.today).unwrap();
-		let revised = interest.revised(account).unwrap();
-		revised.first().map(|found| found.period.end)
-	};
-	while let Some(end) = changed(book) {
+	for _ in 0..200 {
+		let Some(end) = offered(book, account) else {
+			return;
+		};
 		book.act(|data, today, _| interest::use_new(data, account, end, today))
 			.unwrap();
 	}
+	panic!("{account}: 200 answers of Update, and a row is still offered");
 }
 
 fn import(book: &mut Book, account: &str, amount: i64) -> Result<(), CoreError> {
@@ -507,6 +520,20 @@ fn import(book: &mut Book, account: &str, amount: i64) -> Result<(), CoreError> 
 		batch: "b".to_owned(),
 		value: None,
 	})
+}
+
+fn rate_entry(from: Option<CivilDate>, rate_e8: i64) -> RateEntry {
+	RateEntry {
+		from,
+		rate_e8,
+		basis: RateBasis::Apy,
+		waives_unpaid: rate_e8 % 5 == 0,
+	}
+}
+
+fn rate_days(book: &Book, account: &AccountId) -> Vec<Option<CivilDate>> {
+	let rates = book.data().rates_of(account);
+	rates.map(|rate| rate.from).collect()
 }
 
 fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
@@ -637,15 +664,30 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 			})?;
 		}
 		Step::Rate(index, from, rate_e8) => {
-			let entry = RateEntry {
-				from: Some(days_after(today, from)),
-				rate_e8,
-				basis: RateBasis::Apy,
-				waives_unpaid: rate_e8 % 5 == 0,
-			};
+			let entry = rate_entry(Some(days_after(today, from)), rate_e8);
 			save(book, &id(account(index)), |data, today| {
 				interest::set_rate(data, &id(account(index)), &entry, today)
 			})?;
+		}
+		Step::ReplaceRate(index, nth, from, rate_e8) => {
+			let account = id(account(index));
+			if let Some(old) = pick(&rate_days(book, &account), nth) {
+				let from = from.map_or(old, |days| Some(days_after(today, days)));
+				let entry = rate_entry(from, rate_e8);
+				save(book, &account, |data, today| {
+					interest::replace_rate(data, &account, old, &entry, today)
+				})?;
+			}
+		}
+		Step::DropRate(index, nth) => {
+			let account = id(account(index));
+			let days = rate_days(book, &account);
+			// Without its only rate an account's interest turns off (INT-2.7).
+			if let Some(from) = pick(&days, nth).filter(|_| days.len() > 1) {
+				save(book, &account, |data, _| {
+					interest::delete_rate(data, &account, from)
+				})?;
+			}
 		}
 		Step::Answer(index, how, amount) => {
 			let account = id(SAVINGS[index]);
@@ -1007,9 +1049,7 @@ fn go(book: &mut Book, step: &AfterAdding) -> Result<(), CoreError> {
 /// Whether a row we added came to something else since, which the person is
 /// asked about.
 fn changed(book: &Book) -> bool {
-	let linked = LinkedRows::new(book.data());
-	let interest = InterestBook::new(&linked, book.today).unwrap();
-	!interest.revised(&id("added")).unwrap().is_empty()
+	offered(book, &id("added")).is_some()
 }
 
 fn periods(book: &Book, loan: &str) -> Vec<(CivilDate, CivilDate, i64)> {
@@ -1266,12 +1306,11 @@ proptest! {
 		length in proptest::option::of(0..60i64),
 		moved: bool,
 	) {
-		let [mut book, mut fresh] = [household(), household()].map(|mut book| {
-			for step in &steps {
-				let _ = take(&mut book, step);
-			}
-			book
-		});
+		let mut book = household();
+		for step in &steps {
+			let _ = take(&mut book, step);
+		}
+		let mut fresh = Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
 		let name = id(LOANS[loan]);
 		let was = book.data().account_interest[&name].clone();
 		let first = book.data().spans_of(&name).map(|span| span.from).min();
@@ -1283,6 +1322,11 @@ proptest! {
 		// The start of one set up as not being paid goes with its first stretch.
 		let never_paid = was.last_paid.or(was.set_up_paid).is_none();
 		if typed || never_paid && was.first_due.is_none() && first.is_some() {
+			return Ok(());
+		}
+		// A row left from an old payment day can come back on the other side of
+		// a payment, which then covers interest and not principal. Both are fine.
+		if offered(&book, &name).is_some() {
 			return Ok(());
 		}
 		let on = |back: i64| days_after(book.today, -back);
