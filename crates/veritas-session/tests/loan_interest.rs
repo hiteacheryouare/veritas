@@ -1704,6 +1704,108 @@ fn an_extra_or_part_payment_does_not_change_the_escrow_repeated() {
 	}
 }
 
+/// forecasting.md FC-2, Reading the last payment's split: a payment of
+/// principal alone changes neither the escrow, the envelopes nor the account
+/// the next ones come from.
+#[test]
+fn a_payment_of_principal_alone_changes_nothing_repeated() {
+	let extras = [
+		("savings", 40_000),
+		("savings", 20_000),
+		("checking", 35_000),
+		("checking", 40_000),
+	];
+	for (from, amount) in extras {
+		for is_tracked in [true, false] {
+			for is_mapped in [true, false] {
+				for has_bill in [true, false] {
+					let case = format!(
+						"{amount} from {from}, tracked: {is_tracked}, mapped: {is_mapped}, bill: {has_bill}"
+					);
+					let mut book = stored_payment(is_tracked, 15, "2026-12-28", "2026-10-16");
+					for on in ["2026-11-15", "2026-12-15"] {
+						if is_mapped {
+							record(&mut book, "car", on, 35_000, 1_600, 5_000);
+						} else {
+							book.found(|_| unmapped(on, [1_600, 5_000, 28_400]));
+						}
+					}
+					if has_bill {
+						// loans.md LN-3 looks for escrow on a mortgage only.
+						let label = AccountLabel::Mortgage.code().to_owned();
+						book.found(|data| {
+							let account = AccountId::new("car");
+							let mut meta = data.account_meta[&account].clone();
+							meta.label = Some(label.clone());
+							vec![Row::AccountMeta(veritas_domain::AccountMetaRow {
+								account,
+								meta,
+							})]
+						});
+						book.add("car", &to("car", 35_000, monthly("2027-01-15")));
+					}
+					let mut extra = draft_payment("car", "2026-12-18", amount, 0, 0);
+					extra.from = AccountId::new(from);
+					// Exactly the payment is a regular one, whose envelope is kept.
+					if amount != 35_000 {
+						extra.principal_category = CategoryId::new("extra");
+					}
+					book.found(|data| {
+						let of = CategoryId::new("extra");
+						let kept = &data.categories[&CategoryId::new("principal")];
+						let made = veritas_domain::Category {
+							id: of.clone(),
+							name: "Extra".to_owned(),
+							..kept.clone()
+						};
+						vec![
+							Row::Category(made),
+							Row::CategoryMapping(veritas_domain::CategoryMapping {
+								from: of.clone(),
+								to: of.clone(),
+							}),
+							Row::CategoryMeta(veritas_domain::CategoryMetaRow {
+								meta: data.category_meta[&CategoryId::new("principal")].clone(),
+								category: of,
+							}),
+						]
+					});
+					save(&mut book, &extra);
+					// 35000 again in December is January's, paid early.
+					let date = if amount == 35_000 {
+						"2027-02-15"
+					} else {
+						"2027-01-15"
+					};
+					let forecaster = Forecaster::new(book.data()).unwrap();
+					let through = day("2027-03-31");
+					let flows = forecaster
+						.scheduled_flows(book.today, through)
+						.unwrap()
+						.flows;
+					let flows: Vec<_> = flows
+						.iter()
+						.filter(|flow| flow.date == day(date) && flow.account.as_str() != "car")
+						.collect();
+					let paid: i64 = flows.iter().map(|flow| flow.amount.minor()).sum();
+					assert_eq!(paid, -35_000, "{case}");
+					let parts: std::collections::BTreeMap<_, _> = flows
+						.iter()
+						.map(|flow| {
+							assert_eq!(flow.account.as_str(), "checking", "{case}");
+							let of = flow.category.as_ref().expect("an envelope");
+							(of.as_str(), flow.amount.minor())
+						})
+						.collect();
+					let envelopes: Vec<_> = parts.keys().copied().collect();
+					assert_eq!(envelopes, ["escrow", "interest", "principal"], "{case}");
+					assert_eq!(parts["escrow"], -5_000, "{case}");
+				}
+			}
+		}
+	}
+}
+
 /// forecasting.md FC-2: a payment typed for a later month leaves less for the
 /// dates before it.
 #[test]

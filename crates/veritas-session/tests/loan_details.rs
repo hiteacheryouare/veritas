@@ -3221,6 +3221,127 @@ fn a_row_that_begins_after_a_new_start_stays() {
 	assert_eq!(added(&book), [january]);
 }
 
+/// INT-11.1: a stretch's first row charges what was unpaid before it too, so
+/// the day the stretch began changes nothing.
+#[test]
+fn the_day_a_stretch_began_does_not_change_what_a_new_method_takes_out() {
+	for since in ["2026-11-03", "2026-11-10", "2026-11-11", "2026-11-15"] {
+		let mut book = owing("2026-11-02", AccountLabel::AutoLoan, 1_200_000);
+		pay(&mut book, "2026-11-02", 10_000, 0);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.method = LoanMethod::Daily365;
+		});
+		book.today = day("2026-11-15");
+		save(&mut book, |details| details.paying = not_since(since));
+		run(&mut book, "2026-12-05");
+		assert_eq!(added(&book), rows(&[("2026-11-30", -6_429)]), "{since}");
+		let change = save(&mut book, |details| {
+			details.method = LoanMethod::Monthly;
+			details.payment_day = Some(10);
+		});
+		assert_eq!(change.removed.dates, [day("2026-11-30")], "{since}");
+		assert_eq!(starts(&book), day("2026-11-11"), "{since}");
+		run(&mut book, "2027-01-15");
+		assert_eq!(owed(&book), 1_203_486, "{since}");
+	}
+}
+
+/// A month falls due whole, so its row charges days before a start inside it.
+/// A new method that keeps the start keeps the row.
+#[test]
+fn a_new_method_keeps_the_month_a_start_was_inside() {
+	let mut book = added_on("2026-12-01", AccountLabel::StudentLoan, 1_200_000);
+	book.today = day("2027-01-01");
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.method = LoanMethod::Monthly;
+		details.payment_day = Some(1);
+		details.first_due = Some(day("2027-02-01"));
+		details.paying = not_since("2027-01-01");
+	});
+	run(&mut book, "2027-01-02");
+	let (start, month) = (starts(&book), added(&book));
+	assert_eq!((start, month.len()), (day("2027-01-01"), 1));
+	let change = save(&mut book, |details| details.method = LoanMethod::Daily365);
+	assert_eq!(change.removed.dates, []);
+	assert_eq!((starts(&book), added(&book)), (start, month));
+}
+
+/// INT-4.1a: a payment recorded late never moves the start past interest that
+/// charged the days before it. Loan details does, and names it.
+#[test]
+fn a_late_payment_leaves_the_start_of_interest_already_added() {
+	let mut book = owing("2026-12-16", AccountLabel::AutoLoan, 1_200_000);
+	pay(&mut book, "2026-10-22", 10_000, 0);
+	pay(&mut book, "2026-12-15", 10_000, 0);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.method = LoanMethod::Daily365;
+	});
+	set_span(&mut book, None, Some(stretch("2026-12-11", None))).unwrap();
+	assert_eq!(starts(&book), day("2026-10-22"));
+	run(&mut book, "2027-01-05");
+	let december = added(&book);
+	assert_eq!(december.len(), 1);
+
+	for late in ["2026-11-27", "2026-12-02"] {
+		pay(&mut book, late, 10_000, 0);
+		assert_eq!(starts(&book), day("2026-10-22"), "{late}");
+		assert_eq!(added(&book), december, "{late}");
+	}
+	let change = save(&mut book, by_the_month);
+	assert_eq!(change.removed.dates, [day("2026-12-31")]);
+	assert_eq!(added(&book), []);
+}
+
+/// INT-4.1e, A later payment already has interest.
+#[test]
+fn interest_beside_a_later_payment_counts_only_what_is_new() {
+	for (later, twice, new) in [
+		(0, 5_872, 3_128),
+		(100, 5_872, 3_128),
+		(3_128, 5_872, 3_128),
+		(5_000, 7_745, 1_255),
+		(6_255, 9_000, 0),
+	] {
+		let mut book = owing("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.paying = not_since("2027-01-01");
+		});
+		run(&mut book, "2027-03-01");
+		save(&mut book, |details| {
+			details.paying = paying_from("2027-03-01")
+		});
+		book.today = day("2027-03-29");
+		pay(&mut book, "2027-03-29", 10_000, later);
+		let warned = |typed: i64| {
+			let found = preview(&book, "2027-03-15", 10_000, typed).counted_twice;
+			found.map(|found| {
+				let theirs: Vec<_> = found
+					.later
+					.iter()
+					.map(|paid| (paid.on, paid.interest))
+					.collect();
+				let expected = (later > 0).then_some((day("2027-03-29"), cents(later)));
+				assert_eq!(theirs, Vec::from_iter(expected), "{later}");
+				(found.amount.minor(), found.new.minor())
+			})
+		};
+		assert_eq!(warned(9_000), Some((twice, new)), "{later}");
+		assert_eq!(warned(0), None, "{later}");
+		assert_eq!(
+			warned(new),
+			None,
+			"{later}: Use leaves nothing to warn about"
+		);
+		if later == 6_255 {
+			assert_eq!(warned(3_128), Some((3_128, 0)));
+		}
+	}
+}
+
 /// The plain loan terms can't show what they would take out.
 #[test]
 fn loan_terms_that_would_take_out_interest_are_refused() {

@@ -31,6 +31,8 @@ impl TileState {
 /// A stretch of days whose interest is one row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tile {
+	/// The first day it charges, which for a loan can be before its start.
+	pub from: CivilDate,
 	pub start: CivilDate,
 	pub end: CivilDate,
 	/// What it comes to now, as a magnitude.

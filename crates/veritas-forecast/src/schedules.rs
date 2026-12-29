@@ -598,9 +598,10 @@ impl Forecaster<'_> {
 		(kind, resolved.map(|payee| payee.name.clone()))
 	}
 
-	/// FC-2's payment split inferred from the payments to `loan`: the paying
-	/// account of the last, and the interest, escrow and their categories of the
-	/// last that paid it in full (DEBT-3). `Err` says why it can't be inferred.
+	/// FC-2's payment split inferred from the payments to `loan` (DEBT-3): the
+	/// paying account and principal category of its last regular payment, and the
+	/// rest from the last with interest or escrow that paid it in full. `Err`
+	/// says why it can't be inferred.
 	fn loan_payment(
 		&self,
 		loan: &AccountId,
@@ -618,22 +619,28 @@ impl Forecaster<'_> {
 				"no payment to this loan is recorded yet, so its split is unknown".to_owned(),
 			));
 		};
-		let mut whole = None;
+		let (mut whole, mut with_lines, mut regular) = (None, None, None);
 		for (paid, row) in recorded() {
-			if paid.total(|_| true)? >= payment {
-				whole = Some(row);
-				break;
+			let total = paid.total(|_| true)?;
+			let has_lines = paid.may_carry();
+			if has_lines || total == payment {
+				regular.get_or_insert(row);
+			}
+			if has_lines {
+				with_lines.get_or_insert(row);
+				if total >= payment {
+					whole = Some(row);
+					break;
+				}
 			}
 		}
-		let with_lines = || recorded().find(|(paid, _)| !paid.lines.is_empty());
-		let last = whole
-			.or_else(|| with_lines().map(|(_, row)| row))
-			.unwrap_or(latest);
+		let last = whole.or(with_lines).unwrap_or(latest);
+		let regular = regular.unwrap_or(latest);
 		let found = self.read_payment(loan, name, payment, today, last)?;
 		Ok(found.map(|found| {
 			let payment = LoanPayment {
-				from: latest.account.clone(),
-				principal_category: latest.category.clone(),
+				from: regular.account.clone(),
+				principal_category: regular.category.clone(),
 				..found.0
 			};
 			(payment, found.1, found.2, found.3, found.4, found.5)
@@ -1293,6 +1300,12 @@ impl LoanPaid<'_> {
 
 	fn carries(&self) -> bool {
 		self.lines.iter().any(LoanLine::is_interest_or_escrow)
+	}
+
+	/// As [`Self::carries`], where a line nothing mapped may be either.
+	fn may_carry(&self) -> bool {
+		let mut lines = self.lines.iter();
+		lines.any(|line| line.part.is_none() || line.is_interest_or_escrow())
 	}
 
 	/// Its principal and the lines `counts` takes.

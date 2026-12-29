@@ -19,6 +19,6 @@ pub use book::{
 };
 pub use likeness::{Likeness, Line, in_window, is_adjustment};
 pub(crate) use loan::{BillDate, LoanInterest, LoanPayment};
-pub use loan::{NoPrefill, Unpaid, month_rated_on};
+pub use loan::{LaterInterest, NoPrefill, Unpaid, month_rated_on};
 pub use periods::{Tile, TileState};
 pub(crate) use savings::SavingsInterest;

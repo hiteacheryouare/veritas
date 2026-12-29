@@ -288,7 +288,7 @@ pub struct PaymentPreview {
 
 /// The interest a payment to a tracked loan starts with, and what is wrong
 /// with the figure typed over it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InterestDue {
 	/// `None` leaves it blank.
 	pub interest: Option<Money>,

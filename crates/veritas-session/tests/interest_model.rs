@@ -15,7 +15,7 @@
 mod book;
 mod support;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use book::{Book, Lent, add_loan, cents, day};
 use chrono::Days;
@@ -387,8 +387,19 @@ fn details(
 	Ok(())
 }
 
+/// The first day since the loan's start that each period charges, by its end.
+fn charges_from(book: &Book, loan: &str) -> BTreeMap<CivilDate, CivilDate> {
+	let start = book.data().account_interest[&id(loan)].accrue_from;
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let from = interest.charged_from(&id(loan)).unwrap();
+	from.into_iter()
+		.map(|(end, from)| (end, from.max(start)))
+		.collect()
+}
+
 /// Changes how a loan's interest builds. What waited still waits, unless it
-/// began before the new start.
+/// charges days before the new start.
 fn start_over(
 	book: &mut Book,
 	loan: &str,
@@ -400,6 +411,7 @@ fn start_over(
 		interest.entries(&id(loan)).unwrap()
 	};
 	let before = entries(book);
+	let charges = charges_from(book, loan);
 	details(book, loan, change)?;
 	let after = entries(book);
 	let from = book.data().account_interest[&id(loan)]
@@ -408,7 +420,7 @@ fn start_over(
 	let open = |state| matches!(state, TileState::Due | TileState::Held);
 	for was in before.iter().filter(|was| open(was.state)) {
 		let now = after.iter().find(|now| now.end == was.end);
-		if was.state == TileState::Held && was.start >= from {
+		if was.state == TileState::Held && charges[&was.end] >= from {
 			assert!(now.is_some_and(|now| open(now.state)), "{loan}: {was:?}");
 		}
 	}
@@ -1117,7 +1129,7 @@ proptest! {
 	}
 
 	/// INT-11.1: a loan set up another way is as one set up that way from the
-	/// start, but for rows that begin after its new start.
+	/// start, but for rows that charge only days after its new start.
 	#[test]
 	fn a_new_setup_charges_from_its_own_start(
 		(old, new) in (builds(), builds()),
@@ -1132,6 +1144,7 @@ proptest! {
 		wait(&mut fresh, ran);
 		let (from, _) = started_from(&book);
 		let before: Vec<_> = book.data().interest_periods.values().cloned().collect();
+		let charges = charges_from(&book, "car");
 		let change = |now: &mut interest::LoanDetails| {
 			now.method = new.0;
 			now.payment_day = Some(new.1);
@@ -1140,10 +1153,11 @@ proptest! {
 		let (start, last_paid) = started_from(&book);
 		let kept = book.data().interest_periods.values();
 		prop_assert!(kept.clone().all(|kept| kept.start < from || kept.start >= start));
-		prop_assert!(before.iter().filter(|was| was.start >= start).all(|was| kept.clone().any(|kept| kept == was)));
+		let mut stays = before.iter().filter(|was| charges[&was.end] >= start);
+		prop_assert!(stays.all(|was| kept.clone().any(|kept| kept == was)));
 		wait(&mut book, then);
 		wait(&mut fresh, then);
-		if before.iter().all(|was| was.start < start) {
+		if before.iter().all(|was| charges[&was.end] < start) {
 			prop_assert_eq!((start, last_paid), started_from(&fresh));
 			prop_assert_eq!(periods(&book), periods(&fresh));
 			prop_assert_eq!(interest_so_far(&book, "car"), interest_so_far(&fresh, "car"));
@@ -1165,6 +1179,7 @@ proptest! {
 			LoanMethod::Monthly => return Ok(()),
 		};
 		let before = book.data().clone();
+		let charges = charges_from(&book, "car");
 		if details(&mut book, "car", |now| now.method = method).is_err() {
 			return Ok(());
 		}
@@ -1172,7 +1187,7 @@ proptest! {
 		let waits = before.periods_of(&id("car")).any(|period| {
 			period.status != PeriodStatus::Rejected
 				&& period.start >= was.accrue_from
-				&& period.start < start
+				&& charges.get(&period.end).is_some_and(|from| *from < start)
 		});
 		if !waits {
 			prop_assert_eq!(started_from(&book), (was.accrue_from, was.last_paid));

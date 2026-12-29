@@ -583,26 +583,36 @@ pub(super) fn start_by_payments(
 		return Ok(None);
 	}
 	let account = &settings.account;
-	let facts = LoanFacts::new(&LinkedRows::new(data), account, today)?;
+	let linked = LinkedRows::new(data);
+	let facts = LoanFacts::new(&linked, account, today)?;
 	let spans: Vec<InterestSpan> = data.spans_of(account).cloned().collect();
 	let builds = (method, settings.interest_day);
 	let moved = rebuilt(settings, &facts, builds, &spans)?.filter(|moved| moved != settings);
-	Ok(moved.filter(|moved| {
-		let mut periods = data.periods_of(account);
-		!periods.any(|period| begins_before(period, settings, moved))
-	}))
+	let Some(moved) = moved else {
+		return Ok(None);
+	};
+	let taken_out = begin_before(data, (settings, &moved), today)?;
+	Ok(taken_out.is_empty().then_some(moved))
 }
 
-/// Whether interest booked or waiting since the old start begins before the new
-/// one (INT-11.1).
-pub(super) fn begins_before(
-	period: &InterestPeriod,
-	old: &AccountInterest,
-	new: &AccountInterest,
-) -> bool {
-	period.status != PeriodStatus::Rejected
-		&& period.start >= old.accrue_from
-		&& period.start < new.accrue_from
+/// The ends of the interest booked or waiting since the old start that charges
+/// days before the new one (INT-11.1). A stretch's first period charges what was
+/// unpaid before the stretch too.
+pub(super) fn begin_before(
+	data: &BudgetData,
+	(old, new): (&AccountInterest, &AccountInterest),
+	today: CivilDate,
+) -> Result<BTreeSet<CivilDate>, CoreError> {
+	let account = &old.account;
+	let from = InterestBook::new(&LinkedRows::new(data), today)?.charged_from(account)?;
+	let periods = data.periods_of(account).filter(|period| {
+		let first = from.get(&period.end).copied().unwrap_or(period.start);
+		let first = first.min(period.start).max(old.accrue_from);
+		period.status != PeriodStatus::Rejected
+			&& period.start >= old.accrue_from
+			&& first < new.accrue_from
+	});
+	Ok(periods.map(|period| period.end).collect())
 }
 
 /// Where interest starts when the payment it was counted from is in a stretch

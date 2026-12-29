@@ -289,7 +289,7 @@ pub fn overview(data: &BudgetData, today: CivilDate) -> Result<Vec<AccountWaitin
 	Ok(found)
 }
 
-/// Every open account with a rate that isn't a loan, and how its interest is
+/// Every open account with a rate that can have savings interest, and how it is
 /// added. One whose interest is off is here too.
 pub fn savings_postings(
 	data: &BudgetData,

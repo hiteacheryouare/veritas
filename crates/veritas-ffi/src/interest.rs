@@ -731,8 +731,8 @@ pub struct InterestOverview {
 	pub waiting: u32,
 	/// What Add All Interest would add.
 	pub can_add: InterestAdded,
-	/// v88. Every open account with a rate that isn't a loan, its interest on or
-	/// off.
+	/// v88. Every open account with a rate whose `home` is `savings`, its
+	/// interest on or off.
 	#[uniffi(default = [])]
 	pub savings: Vec<SavingsPosting>,
 }

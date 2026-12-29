@@ -222,26 +222,41 @@ pub enum LoanInterestBlank {
 pub struct LoanInterestTwice {
 	pub amount: i64,
 	pub through: String,
-	/// v88. The interest without it, which is 0 when none of it is new.
-	pub without: i64,
+	/// v88. The most of the payment's interest that is new, 0 when none is.
+	pub new_interest: i64,
+	/// v88. The later payments that already have interest for these days, oldest
+	/// first.
+	#[uniffi(default = [])]
+	pub later_payments: Vec<LaterInterest>,
 }
 
-impl LoanInterestTwice {
-	pub(crate) fn of(
-		twice: veritas_rules::CountedTwice,
-		interest: Money,
-	) -> Result<Self, CoreError> {
-		Ok(LoanInterestTwice {
+/// v88. The interest on a payment recorded for a later date.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LaterInterest {
+	pub date: String,
+	pub interest: i64,
+}
+
+impl From<veritas_rules::CountedTwice> for LoanInterestTwice {
+	fn from(twice: veritas_rules::CountedTwice) -> Self {
+		LoanInterestTwice {
 			amount: twice.amount.minor(),
 			through: twice.through.to_string(),
-			without: interest.checked_sub(twice.amount)?.minor(),
-		})
+			new_interest: twice.new.minor(),
+			later_payments: twice
+				.later
+				.iter()
+				.map(|paid| LaterInterest {
+					date: paid.on.to_string(),
+					interest: paid.interest.minor(),
+				})
+				.collect(),
+		}
 	}
 }
 
-fn payment_due(due: loans::InterestDue, interest: Money) -> Result<LoanPaymentDue, CoreError> {
-	let twice = due.counted_twice;
-	Ok(LoanPaymentDue {
+fn payment_due(due: loans::InterestDue) -> LoanPaymentDue {
+	LoanPaymentDue {
 		interest: due.interest.map(Money::minor),
 		blank: due.why_blank.map(|why| match why {
 			veritas_rules::NoPrefill::Added => LoanInterestBlank::Added,
@@ -249,10 +264,8 @@ fn payment_due(due: loans::InterestDue, interest: Money) -> Result<LoanPaymentDu
 				date: date.to_string(),
 			},
 		}),
-		counted_twice: twice
-			.map(|twice| LoanInterestTwice::of(twice, interest))
-			.transpose()?,
-	})
+		counted_twice: due.counted_twice.map(Into::into),
+	}
 }
 
 /// DEBT-3's pre-fill. Every field may be empty; fees are never pre-filled.
@@ -645,18 +658,14 @@ impl Session {
 	) -> Result<LoanPaymentPreview, FfiError> {
 		self.core.call(|session| {
 			let data = session.data()?;
-			let draft = core_draft(&payment)?;
-			let preview = loans::payment_preview(data, &draft, session.today())?;
+			let preview = loans::payment_preview(data, &core_draft(&payment)?, session.today())?;
 			let asked = preview.asks.or(preview.answered);
 			let asks = side_questions(data, asked.as_slice(), |id| entered_side(data, id));
 			Ok(LoanPaymentPreview {
 				principal: preview.principal.minor(),
 				outstanding: preview.outstanding.minor(),
 				estimate: preview.estimate.map(Money::minor),
-				due: preview
-					.due
-					.map(|due| payment_due(due, draft.parts.interest))
-					.transpose()?,
+				due: preview.due.map(payment_due),
 				rate_e8: preview.rate_e8,
 				principal_funding: preview.principal_funding.minor(),
 				principal_funding_asked: preview.principal_funding_asked.minor(),

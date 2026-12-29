@@ -9,9 +9,9 @@ use veritas_domain::{
 use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
 use super::spans::{
-	Removed, begins_before, first_due_after, from_first_due, inside, let_go, let_go_or,
-	moved_start, never_paid_start, rebuilt, removed_ends, spans_after, start_after, start_inside,
-	took_before, without_interest,
+	Removed, begin_before, first_due_after, from_first_due, inside, let_go, let_go_or, moved_start,
+	never_paid_start, rebuilt, removed_ends, spans_after, start_after, start_inside, took_before,
+	without_interest,
 };
 use super::{
 	invalid, put_period, put_rate, put_settings, put_span, remove_rate, remove_span, stranded,
@@ -580,12 +580,11 @@ fn set_up_differently(
 		return Ok(Removed::default());
 	};
 	let gone = removed_ends(changes);
-	let takes =
-		|period: &InterestPeriod| !gone.contains(&period.end) && begins_before(period, old, after);
+	let ends = begin_before(current.data, (old, after), current.today)?;
 	let_go_or(
 		current.data,
 		current.account,
-		takes,
+		|period| ends.contains(&period.end) && !gone.contains(&period.end),
 		words::cleared_before_start,
 	)
 }

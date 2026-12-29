@@ -42,6 +42,13 @@ pub(crate) struct LoanPayment {
 	pub(crate) total: Money,
 }
 
+/// The interest on a payment recorded for a later day.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LaterInterest {
+	pub on: CivilDate,
+	pub interest: Money,
+}
+
 /// A tracked loan's settings and everything its interest is read from.
 #[derive(Clone, Debug)]
 pub(crate) struct LoanInterest {
@@ -335,6 +342,46 @@ impl LoanInterest {
 			return Ok(Err(NoPrefill::LaterPayment(later)));
 		}
 		self.due_despite_later(payment)
+	}
+
+	/// The payments after this one that carry interest its days could be in, and
+	/// how much of its own would be new beside them (INT-4.1e).
+	pub(crate) fn new_beside_later(
+		&self,
+		payment: &LoanPayment,
+	) -> Result<(Money, Vec<LaterInterest>), CoreError> {
+		let new = self.due_despite_later(payment)?.unwrap_or(Money::ZERO);
+		let later: Vec<&LoanPayment> = self
+			.payments
+			.iter()
+			.filter(|paid| paid.on > payment.on && paid.interest > Money::ZERO)
+			.filter(|paid| self.span_on(paid.on).is_none())
+			.collect();
+		let Some(last) = later.iter().max_by_key(|paid| paid.on) else {
+			return Ok((new, Vec::new()));
+		};
+		let through = |paid: &&LoanPayment| paid.on <= payment.on;
+		let without = LoanInterest {
+			payments: self.payments.iter().filter(through).cloned().collect(),
+			..self.clone()
+		};
+		let by_then = without.due_despite_later(&LoanPayment {
+			row: None,
+			order: f64::INFINITY,
+			on_each: Vec::new(),
+			interest: Money::ZERO,
+			principal: Money::ZERO,
+			total: Money::ZERO,
+			..(*last).clone()
+		})?;
+		let theirs = Money::checked_sum(later.iter().map(|paid| paid.interest))?;
+		let left = less(by_then.unwrap_or(Money::ZERO), theirs);
+		let is_rounding = less(new, left) <= Money::from_minor(1);
+		let later = later.into_iter().map(|paid| LaterInterest {
+			on: paid.on,
+			interest: paid.interest,
+		});
+		Ok((if is_rounding { new } else { left }, later.collect()))
 	}
 
 	/// [`Self::due_with`] for a forecast, where a payment entered further ahead
@@ -958,6 +1005,14 @@ impl<'a> Walk<'a> {
 	}
 
 	fn add(&mut self, (start, end, state): Stretch) -> Result<(), CoreError> {
+		let from = match self.covered {
+			_ if end < self.loan.accrue_from => start,
+			Covered::Days { from, .. } => from,
+			Covered::Months { next, after, .. } => {
+				let since = day_after(self.due_before(next)?)?;
+				after.map_or(since, |after| after.max(since))
+			}
+		};
 		let record = self.loan.periods.iter().find(|period| period.end == end);
 		let own: Option<&TransactionId> = record.and_then(|period| period.transaction.as_ref());
 		let (interest, covered) = match own {
@@ -989,6 +1044,7 @@ impl<'a> Walk<'a> {
 			self.balances = Balances::new(self.rows.iter(), self.loan.added, &self.capitalizes)?;
 		}
 		self.tiles.push(Tile {
+			from: from.min(start),
 			start,
 			end,
 			interest,

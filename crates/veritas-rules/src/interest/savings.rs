@@ -117,6 +117,7 @@ impl<'a> SavingsInterest<'a> {
 					.ok_or(CoreError::Overflow)?;
 			}
 			tiles.push(Tile {
+				from: start,
 				start,
 				end,
 				interest,

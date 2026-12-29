@@ -632,7 +632,7 @@ pub struct PayBillPreview {
 	pub asks: Vec<OtherSide>,
 	/// The ones the request already answers.
 	pub answered: Vec<OtherSide>,
-	/// Interest typed for a loan that was already counted when it was added
+	/// One for each loan whose interest was already counted when it was added
 	/// (INT-4.1e).
 	pub counted_twice: Vec<InterestTwice>,
 	/// The loans with interest typed for a day we add it (INT-4.1b).
@@ -642,7 +642,7 @@ pub struct PayBillPreview {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InterestTwice {
 	pub loan: AccountId,
-	/// All that was typed.
+	/// All of the payment's interest on it.
 	pub interest: Money,
 	pub twice: CountedTwice,
 }
@@ -694,13 +694,17 @@ fn interest_again(
 		.iter()
 		.map(|(date, _)| *date)
 		.collect();
-	let (mut found, mut adding) = (Vec::new(), Vec::new());
+	let mut by_loan: BTreeMap<&AccountId, (Money, bool)> = BTreeMap::new();
 	for line in &preview.lines {
-		let typed = line.part == Some(LoanPart::Interest) && !line.estimate;
-		let Some(loan) = line.loan.as_ref().filter(|_| typed) else {
-			continue;
-		};
-		if data.tracked_interest(loan).is_none() {
+		if let (Some(loan), Some(LoanPart::Interest)) = (&line.loan, line.part) {
+			let (interest, typed) = by_loan.entry(loan).or_default();
+			*interest = interest.checked_add(line.amount.checked_abs()?)?;
+			*typed |= !line.estimate;
+		}
+	}
+	let (mut found, mut adding) = (Vec::new(), Vec::new());
+	for (loan, (interest, typed)) in by_loan {
+		if !typed || interest <= Money::ZERO || data.tracked_interest(loan).is_none() {
 			continue;
 		}
 		let payment = PrefillFor {
@@ -712,8 +716,7 @@ fn interest_again(
 		let Some(ours) = Prefill::new(linked, payment, today)? else {
 			continue;
 		};
-		let interest = line.amount.checked_abs()?;
-		if interest > Money::ZERO && ours.due == Err(NoPrefill::Added) {
+		if ours.due == Err(NoPrefill::Added) {
 			adding.push(loan.clone());
 		}
 		found.extend(ours.counted_twice(interest).map(|twice| InterestTwice {
