@@ -521,8 +521,8 @@ pub struct AccountInterest {
 	pub finding: Option<InterestFinding>,
 	/// Oldest first. Only the first can be answered.
 	pub waiting: Vec<InterestEntry>,
-	/// How many of `waiting` Add All adds.
-	pub can_add: u32,
+	/// v88. What Add All adds: the first `entries` of `waiting`.
+	pub can_add: InterestAdded,
 	pub revised: Vec<InterestRevision>,
 	/// What to leave out of `waiting` until the person asks for all of it.
 	#[uniffi(default = None)]
@@ -546,6 +546,8 @@ fn account_interest(
 	let savings = matches!(now.home, core::InterestHome::Savings { .. })
 		.then(|| core::savings_form(data, account, today))
 		.transpose()?;
+	let adds = now.waiting.iter().take(core::can_add(&now.waiting));
+	let adds: Vec<CivilDate> = adds.map(|entry| entry.end).collect();
 	Ok(AccountInterest {
 		home: now.home.into(),
 		is_on: now.tracked,
@@ -556,7 +558,7 @@ fn account_interest(
 			ask_on: ask_on.to_string(),
 			is_due: ask_on <= today,
 		}),
-		can_add: count(core::can_add(&now.waiting)),
+		can_add: interest_added(&adds),
 		hidden: hidden(&now.waiting)?,
 		hidden_revised: core::hidden_revisions(&now.revised)?
 			.map(|rest| {
@@ -729,6 +731,17 @@ pub struct InterestOverview {
 	pub waiting: u32,
 	/// What Add All Interest would add.
 	pub can_add: InterestAdded,
+	/// v88. Every open account with a rate that isn't a loan, its interest on or
+	/// off.
+	#[uniffi(default = [])]
+	pub savings: Vec<SavingsPosting>,
+}
+
+/// v88. How one account's interest is added.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SavingsPosting {
+	pub account_id: String,
+	pub posting: InterestPosting,
 }
 
 /// How interest being typed is counted already (INT-4.1b).
@@ -774,6 +787,13 @@ fn overview(data: &BudgetData, today: CivilDate) -> Result<InterestOverview, Cor
 		accounts,
 		waiting: count(waiting),
 		can_add: interest_added(&can_add),
+		savings: core::savings_postings(data, today)?
+			.into_iter()
+			.map(|(account, posting)| SavingsPosting {
+				account_id: account.to_string(),
+				posting: posting.into(),
+			})
+			.collect(),
 	})
 }
 

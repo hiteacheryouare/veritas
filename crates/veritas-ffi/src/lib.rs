@@ -158,8 +158,8 @@ pub use interest::{
 	LoanDetails, LoanDetailsBill, LoanDetailsForm, LoanDetailsPreview, LoanInterest,
 	LoanInterestMethod, LoanInterestToAdd, LoanNotPaying, LoanPaying, LoanQuestion, LoanRateAnswer,
 	LoanRateCheck, LoanStretch, LoanStretchOverlap, LoanStretchPreview, LoanStretchReason,
-	LoanWholePayment, SavingsInterest, SavingsInterestForm, interest_rate_apy, interest_rate_text,
-	read_interest_rate,
+	LoanWholePayment, SavingsInterest, SavingsInterestForm, SavingsPosting, interest_rate_apy,
+	interest_rate_text, read_interest_rate,
 };
 pub use migration::{
 	AppliedMigration, EnvelopeOffer, GoalOffer, GoalOfferSource, GoalRequest, MigrationConfidence,

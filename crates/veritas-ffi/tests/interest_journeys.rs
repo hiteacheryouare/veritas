@@ -336,13 +336,14 @@ fn a_month_waits_and_is_added_and_undone() {
 		]
 	);
 	assert_eq!(shows.waiting[0].rates.len(), 1);
-	assert_eq!(shows.can_add, 2);
+	assert_eq!((shows.can_add.entries, shows.can_add.months), (2, 2));
 	let overview = books
 		.session
 		.interest_overview(books.today.clone())
 		.unwrap();
 	assert_eq!((overview.waiting, overview.can_add.months), (2, 2));
 	assert_eq!(overview.can_add.month, None);
+	assert_eq!(overview.can_add, shows.can_add, "it's the only account");
 
 	let (account_id, end) = (books.account.clone(), "2027-02-28".to_owned());
 	assert!(
@@ -414,6 +415,32 @@ fn interest_added_without_asking_says_how_much_was_added() {
 	assert_eq!(books.undo_name(), "Turn Off Interest");
 	let off = books.shows();
 	assert!(!off.is_on && off.rate.is_some(), "Interest is off");
+	assert_eq!(
+		postings(&books),
+		[(books.account.clone(), InterestPosting::AddIt)],
+		"off, and it still has a rate"
+	);
+}
+
+fn postings(books: &Books) -> Vec<(String, InterestPosting)> {
+	let overview = books.session.interest_overview(books.today.clone());
+	let savings = overview.unwrap().savings.into_iter();
+	savings.map(|of| (of.account_id, of.posting)).collect()
+}
+
+#[test]
+fn accounts_says_how_each_savings_account_adds_its_interest() {
+	let mut books = bank(InterestPosting::AskMe);
+	books.new_account("Everyday", NewAccountKind::Checking, 500_000);
+	let asks = [(books.account.clone(), InterestPosting::AskMe)];
+	assert_eq!(postings(&books), asks, "not the one with no rate");
+	books.on("2027-02-01");
+	books.tell(InterestCommand::Skip {
+		account_id: books.account.clone(),
+		end: "2027-01-31".to_owned(),
+	});
+	assert_eq!(postings(&books), asks);
+	assert_eq!(postings(&student_loan()), [], "not a loan");
 }
 
 #[test]
@@ -610,10 +637,10 @@ fn interest_we_added_reads_as_an_estimate_until_it_is_cleared() {
 		};
 		let filter = RegisterFilter::default();
 		let page = books.session.register(scope, filter, sort, 0, 10).unwrap();
-		let rows = page
-			.rows
-			.into_iter()
-			.map(|row| (row.id, row.is_unconfirmed_estimate));
+		let rows = page.rows.into_iter().map(|row| {
+			assert_eq!(row.is_interest, !row.starting_balance);
+			(row.id, row.is_unconfirmed_estimate)
+		});
 		rows.collect::<Vec<_>>()
 	};
 	let rows = added(&books);

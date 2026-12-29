@@ -2,7 +2,7 @@
 
 use veritas_domain::{
 	AccountId, AccountKind, AccountLabel, AccountMeta, AccountRate, BudgetData, CivilDate,
-	CoreError, InterestSpan, Money, PeriodStatus, SpanReason, day_before,
+	CoreError, InterestSpan, Money, PeriodStatus, Posting, SpanReason, day_before,
 };
 use veritas_rules::{
 	Entry, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Revised, WholePayment,
@@ -286,6 +286,35 @@ pub fn overview(data: &BudgetData, today: CivilDate) -> Result<Vec<AccountWaitin
 			.unwrap_or(std::cmp::Ordering::Equal)
 			.then_with(|| a.account.cmp(&b.account))
 	});
+	Ok(found)
+}
+
+/// Every open account with a rate that isn't a loan, and how its interest is
+/// added. One whose interest is off is here too.
+pub fn savings_postings(
+	data: &BudgetData,
+	today: CivilDate,
+) -> Result<Vec<(AccountId, Posting)>, CoreError> {
+	let rated: std::collections::BTreeSet<&AccountId> = data
+		.account_rates
+		.values()
+		.map(|rate| &rate.account)
+		.collect();
+	let mut found = Vec::new();
+	for account in rated {
+		let kept = data.accounts.get(account);
+		if kept.is_none_or(|account| account.closed || account.tombstone)
+			|| !matches!(
+				interest_home(data, account, today)?,
+				InterestHome::Savings { .. }
+			) {
+			continue;
+		}
+		let form = super::savings_form(data, account, today)?;
+		if form.rated {
+			found.push((account.clone(), form.settings.posting));
+		}
+	}
 	Ok(found)
 }
 

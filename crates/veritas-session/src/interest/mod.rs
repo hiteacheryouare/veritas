@@ -43,7 +43,7 @@ pub use loan::{
 pub use lost::{count_lost_interest, lost_loan_interest};
 pub use page::{
 	AccountToday, AccountWaiting, HowClose, InterestHome, LoanToday, NotPaying, RateDays, SpanDays,
-	account_today, can_add, interest_home, overview, rate_days, span_days,
+	account_today, can_add, interest_home, overview, rate_days, savings_postings, span_days,
 };
 pub use rates::{
 	RateAnswer, RateEntry, answer_rate, check_due, confirm_rate, delete_rate, replace_rate,
