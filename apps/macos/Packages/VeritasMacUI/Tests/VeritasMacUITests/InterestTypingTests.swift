@@ -229,6 +229,53 @@ struct InterestTypingTests {
 		}
 	}
 
+	/// Return as it reaches Loan details: pressed again, or still held.
+	@Test func theReturnThatAddsALoanNeverSavesItsDetails() async throws {
+		try await InterestScreens.on {
+			for isHeld in [false, true] {
+				let (window, _, _) = try await addingALoan(rate: "6.5")
+				defer { window.close() }
+				_ = try await Press.enabled("newAccount.add", in: window)
+				try #require(window.keyDown(.return))
+				#expect(await window.until { window.keyDown(.return, isRepeat: isHeld); return Press.element("loan.save", in: window.host).map(Press.isEnabled) == true })
+				let isGone = await window.until(isHeld ? 1.5 : 0.2) {
+					window.keyDown(.return, isRepeat: isHeld)
+					return window.center.entries.isEmpty
+				}
+				#expect(!isGone, "\(isHeld ? "a held" : "a second") Return leaves Loan details open")
+
+				await window.settle(NSEvent.doubleClickInterval + 0.2)
+				#expect(window.center.entries.count == 1)
+				window.keyDown(.return)
+				#expect(await window.until { window.center.entries.isEmpty }, "a Return of its own saves")
+			}
+		}
+	}
+
+	@Test func closingNewAccountWhileALoanIsAddedOpensNothingAfterIt() async throws {
+		try await InterestScreens.on {
+			for isSlow in [false, true] {
+				let (window, model, before) = try await addingALoan(rate: "6.5")
+				defer { window.close() }
+				let (finish, finishes) = AsyncStream.makeStream(of: Void.self)
+				if isSlow {
+					_ = await model.workspace.report { ($0 as? StubSession)?.beforeAccountAdded = { for await _ in finish { break } } }
+				}
+				_ = try await Press.enabled("newAccount.add", in: window)
+				try #require(window.keyDown(.return))
+				if isSlow { await window.settle(0.3) }
+				try #require(window.keyDown(.escape))
+				if isSlow {
+					#expect(await window.until { window.center.entries.isEmpty })
+					await window.settle(0.6)
+					finishes.yield()
+				}
+				#expect(await window.until { model.open.contains { !before.contains($0.id) } }, "the loan is still added")
+				#expect(await !window.until(1) { !window.center.entries.isEmpty }, "nothing opens after New Account is closed")
+			}
+		}
+	}
+
 	/// Every interest dialog keeps its title and buttons in the smallest window.
 	@Test func aDialogStaysInTheSmallestWindow() async throws {
 		typealias Real = TakeoverRealFitTests

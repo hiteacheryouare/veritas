@@ -246,6 +246,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	let hasFindings: Bool
 	let backupFails: Bool
 	let hidesDecimals: Bool
+	/// What an account waits for before it's added, for a test that holds one open.
+	var beforeAccountAdded: (@Sendable () async -> Void)?
 	private let lock = NSLock()
 	private var renamedTo: String?
 	private var backup = BackupStatus.none
@@ -904,6 +906,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String {
 		try writable()
+		await beforeAccountAdded?()
 		let before = Set(accountStore.list().accounts.map(\.id))
 		_ = try accountStore.perform(.createAccount(account: account))
 		guard let id = accountStore.list().accounts.map(\.id).first(where: { !before.contains($0) }) else { return "" }

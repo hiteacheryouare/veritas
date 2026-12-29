@@ -387,6 +387,7 @@ struct NewAccountSheet: View {
 	@State private var loan: LoanTermsModel?
 	@State private var savings: NewSavingsRateModel
 	@State private var isAdding = false
+	@State private var isClosed = false
 	@FocusState private var isNameFocused: Bool
 	@FocusState private var isRateFocused: Bool
 
@@ -401,7 +402,7 @@ struct NewAccountSheet: View {
 	}
 
 	var body: some View {
-		TakeoverDialog("New account") {
+		TakeoverDialog("New account", onClose: close) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				GroupedRows {
 					LabeledRow("Name") {
@@ -438,13 +439,15 @@ struct NewAccountSheet: View {
 				}
 			}
 		} footer: {
-			Button("Cancel", role: .cancel) { dismiss() }
+			Button("Cancel", role: .cancel) { close() }
 				.buttonStyle(.secondary)
 			Button("Add Account") {
 				guard !isAdding else { return }
 				isAdding = true
 				Task {
-					if await add() { dismiss() } else { isAdding = false }
+					let isAdded = await add()
+					guard !isClosed else { return }
+					if isAdded { dismiss() } else { isAdding = false }
 				}
 			}
 			.buttonStyle(.primary)
@@ -460,13 +463,19 @@ struct NewAccountSheet: View {
 
 	private var typedName: String { name.trimmingCharacters(in: .whitespaces) }
 
+	/// What's being added still is, and nothing opens after it.
+	private func close() {
+		isClosed = true
+		dismiss()
+	}
+
 	private func add() async -> Bool {
 		let name = typedName, kind = kind
 		guard let amount = await balance.commit() else { return false }
 		if isLoan, let loan {
 			guard let terms = await loan.terms(),
 				let id = await model.createLoan(NewAccount(name: name, kind: kind, startingBalance: amount), terms: terms) else { return false }
-			if terms.rateE8 != nil { addedLoanWithRate(id, name) }
+			if terms.rateE8 != nil, !isClosed { addedLoanWithRate(id, name) }
 			return true
 		}
 		var rate: InterestRateDraft?

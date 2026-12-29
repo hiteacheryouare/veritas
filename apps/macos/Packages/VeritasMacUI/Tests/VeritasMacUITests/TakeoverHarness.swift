@@ -135,11 +135,20 @@ final class TakeoverWindow {
 		await settle()
 	}
 
-	private func event(_ type: NSEvent.EventType, _ key: Key) -> NSEvent {
+	/// One key down, there and then, as the app's own queue would send it. `isRepeat` is for a key still held.
+	@discardableResult
+	func keyDown(_ key: Key, isRepeat: Bool = false) -> Bool {
+		let down = event(.keyDown, key, isRepeat: isRepeat)
+		NSApp.setValue(down, forKey: "currentEvent")
+		defer { NSApp.setValue(nil, forKey: "currentEvent") }
+		return window.performKeyEquivalent(with: down)
+	}
+
+	private func event(_ type: NSEvent.EventType, _ key: Key, isRepeat: Bool = false) -> NSEvent {
 		NSEvent.keyEvent(
 			with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
 			windowNumber: window.windowNumber, context: nil, characters: key.characters,
-			charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code
+			charactersIgnoringModifiers: key.characters, isARepeat: isRepeat, keyCode: key.code
 		)!
 	}
 

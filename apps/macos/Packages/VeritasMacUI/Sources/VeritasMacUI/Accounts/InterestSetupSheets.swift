@@ -152,6 +152,7 @@ struct LoanDetailsSheet: View {
 	let findRate: () -> Void
 	@State private var showsMore = false
 	@State private var hasOpened = false
+	@State private var opening = OpeningPress()
 	@FocusState private var isRateFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -162,7 +163,10 @@ struct LoanDetailsSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if model.form != nil {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
-						face.onAppear { hasOpened = true }
+						face.onAppear {
+							hasOpened = true
+							opening.shown()
+						}
 						if model.canFindRate, model.showsRate, model.rateText.isEmpty { UnknownRateLink(action: findRate) }
 					}
 					MoreOptions(identifier: "loan.more", isExpanded: $showsMore) { assumed }
@@ -185,7 +189,7 @@ struct LoanDetailsSheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 			Button("Save") {
-				guard !NSEvent.isRepeatClick() else { return }
+				guard !opening.isStillArriving() else { return }
 				Task { if await model.save() { dismiss() } }
 			}
 			.buttonStyle(.primary)
