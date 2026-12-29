@@ -424,18 +424,16 @@ fn saved(
 	if asked(wanted.last_payment) {
 		return Err(invalid(words::DATE_AHEAD));
 	}
-	let restart = match wanted.paying {
+	let (restart, since) = match wanted.paying {
 		Paying::Yes { first_payment } => {
-			payments_start(current, wanted, first_payment, &mut change)?
+			let restart = payments_start(current, wanted, first_payment, &mut change)?;
+			(restart, None)
 		}
 		Paying::No {
 			since,
 			interest: _,
 			added,
-		} => {
-			payments_stop(current, since, added, &mut change)?;
-			None
-		}
+		} => (None, payments_stop(current, since, added, &mut change)?),
 	};
 	let rates = rates(current, wanted, rate_e8, restart);
 	change.rows.extend(rate_rows(current, &rates));
@@ -455,7 +453,17 @@ fn saved(
 		}
 		None => None,
 	};
-	if let Some(settings) = settings(current, before, wanted, &rates, moved, &spans)? {
+	let settings = settings(current, before, wanted, &rates, moved, &spans)?;
+	if let Some((old, new)) = since {
+		let start = settings.as_ref().or(current.settings);
+		let start = start.map_or(Ok(new.from), AccountInterest::counts_from)?;
+		let took = took_before(current.data, &current.facts, Some(old), &new, start);
+		change.removed = let_go(current.data, current.account, |period| {
+			old.covers(period.end) && period.start < new.from || took.contains(&period.end)
+		})?;
+		change.rows.extend(change.removed.rows.clone());
+	}
+	if let Some(settings) = settings {
 		let taken = included_changed(current, &settings, &change.rows)?;
 		change.rows.extend(taken.rows.clone());
 		change.removed.join(taken)?;
@@ -681,13 +689,14 @@ fn payments_start(
 	Ok(Some(restart))
 }
 
-/// Starts a stretch it isn't paid in, or changes the one it is in.
-fn payments_stop(
-	current: &Current,
+/// Starts a stretch it isn't paid in, or changes the one it is in. Returns that
+/// one before and after when its first day moves.
+fn payments_stop<'a>(
+	current: &Current<'a>,
 	since: CivilDate,
 	added: ChargedOnAdded,
 	change: &mut LoanChange,
-) -> Result<(), CoreError> {
+) -> Result<Option<(&'a InterestSpan, InterestSpan)>, CoreError> {
 	if since > current.today {
 		return Err(invalid(words::DATE_AHEAD));
 	}
@@ -726,19 +735,13 @@ fn payments_stop(
 		asked_paying: old.is_some_and(|span| span.from == from && span.asked_paying),
 	};
 	if old == Some(&span) {
-		return Ok(());
+		return Ok(None);
 	}
-	if let Some(old) = old.filter(|old| old.from != from) {
-		let took = took_before(current.data, &current.facts, Some(old), &span)?;
-		change.rows.push(remove_span(old));
-		change.removed = let_go(current.data, current.account, |period| {
-			old.covers(period.end) && period.start < from || took.contains(&period.end)
-		})?;
-		change.rows.extend(change.removed.rows.clone());
-	}
+	let moved = old.filter(|old| old.from != from);
+	change.rows.extend(moved.map(remove_span));
 	change.rows.extend(stranded(current.data, current.account));
-	change.rows.push(put_span(span));
-	Ok(())
+	change.rows.push(put_span(span.clone()));
+	Ok(moved.map(|old| (old, span)))
 }
 
 /// The day of the month its interest is added on and, for a monthly loan, due.

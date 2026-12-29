@@ -194,11 +194,17 @@ pub fn set_span(
 	if let Some(span) = &span {
 		check_span(data, &facts, old, span, today)?;
 	}
-	let took = span
-		.as_ref()
-		.map(|span| took_before(data, &facts, old, span))
-		.transpose()?
-		.unwrap_or_default();
+	let took = match &span {
+		Some(span) => {
+			let others = data.spans_of(account).filter(|span| Some(*span) != old);
+			let mut spans: Vec<InterestSpan> = others.chain([span]).cloned().collect();
+			spans.sort_by_key(|span| span.from);
+			let moved = moved_start(data, settings, &facts, &spans)?;
+			let start = moved.as_ref().unwrap_or(settings).counts_from()?;
+			took_before(data, &facts, old, span, start)
+		}
+		None => BTreeSet::new(),
+	};
 	let kept = |period: &InterestPeriod| {
 		new.is_some_and(|new| {
 			old.is_some_and(|old| new.from <= old.from || period.start >= new.from)
@@ -243,22 +249,14 @@ pub fn set_span(
 /// first when its start moves, and the next stretch's first when the days
 /// before it are added and no payment came between. A later start leaves a row
 /// that isn't our estimate anymore as it is. So does a row from before the
-/// loan's start, which is never worked out again.
+/// loan's `start` once these changes are made, which is never worked out again.
 pub(super) fn took_before(
 	data: &BudgetData,
 	facts: &LoanFacts,
 	old: Option<&InterestSpan>,
 	new: &InterestSpan,
-) -> Result<BTreeSet<CivilDate>, CoreError> {
-	let Some(settings) = data.account_interest.get(&new.account) else {
-		return Ok(BTreeSet::new());
-	};
-	let others = data.spans_of(&new.account);
-	let others = others.filter(|span| old.is_none_or(|old| old.from != span.from));
-	let mut spans: Vec<InterestSpan> = others.chain([new]).cloned().collect();
-	spans.sort_by_key(|span| span.from);
-	let moved = moved_start(data, settings, facts, &spans)?;
-	let start = moved.as_ref().unwrap_or(settings).counts_from()?;
+	start: CivilDate,
+) -> BTreeSet<CivilDate> {
 	let recorded = || {
 		data.periods_of(&new.account)
 			.filter(|period| period.status != PeriodStatus::Rejected && period.end >= start)
@@ -282,7 +280,7 @@ pub(super) fn took_before(
 		(!paid).then_some(next)
 	});
 	let taken = first.into_iter().chain(next);
-	Ok(taken.map(|period| period.end).collect())
+	taken.map(|period| period.end).collect()
 }
 
 /// A loan's stretches once these changes are made.

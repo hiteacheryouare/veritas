@@ -3303,6 +3303,61 @@ fn an_earlier_stretch_leaves_interest_from_before_the_last_payment() {
 	assert_eq!(added(&book), january);
 }
 
+/// A last payment and a stretch's first day saved together come to what they do
+/// saved one after the other.
+#[test]
+fn a_last_payment_and_an_earlier_stretch_can_be_saved_together() {
+	let mut book = added_on("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+	book.today = day("2027-01-10");
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2027-01-10");
+	});
+	run(&mut book, "2027-02-10");
+	let january = added(&book);
+	assert_eq!(january.len(), 1);
+	let change = save(&mut book, |details| {
+		details.last_payment = Some(day("2027-02-10"));
+		details.unpaid = Some(cents(447));
+		details.paying = not_since("2027-01-05");
+	});
+	assert_eq!(starts(&book), day("2027-02-10"));
+	assert_eq!(change.removed.dates, []);
+	run(&mut book, "2027-02-10");
+	assert_eq!(added(&book), january);
+}
+
+/// Going back to the real last payment and an earlier stretch in one save adds
+/// each day once.
+#[test]
+fn a_corrected_last_payment_and_an_earlier_stretch_add_each_day_once() {
+	let set_up = |paying: &str| {
+		let mut book = added_on("2026-12-20", AccountLabel::StudentLoan, 1_200_000);
+		book.today = day("2027-01-10");
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.last_payment = Some(day("2026-12-20"));
+			details.paying = not_since(paying);
+		});
+		run(&mut book, "2027-02-10");
+		book
+	};
+	let mut book = set_up("2027-01-10");
+	assert_eq!(added(&book).len(), 1);
+	save(&mut book, |details| {
+		details.last_payment = Some(day("2027-02-10"));
+		details.unpaid = Some(cents(447));
+	});
+	assert_eq!(starts(&book), day("2027-02-10"));
+	save(&mut book, |details| {
+		details.last_payment = Some(day("2026-12-20"));
+		details.unpaid = None;
+		details.paying = not_since("2026-12-25");
+	});
+	run(&mut book, "2027-02-10");
+	assert_eq!(added(&book), added(&set_up("2026-12-25")));
+}
+
 /// A payment short of the interest due leaves days before it to charge, and a
 /// new start takes out the row that holds them.
 #[test]
