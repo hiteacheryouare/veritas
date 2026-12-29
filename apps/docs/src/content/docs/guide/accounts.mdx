@@ -12,6 +12,8 @@ faq:
     a: It's the account's balance right now, as your bank shows it. Veritas records it as the account's starting balance, dated today. For a card or a loan, the field reads Owed today and you type what you owe as a positive number.
   - q: Can I delete an account?
     a: Only one with no transactions at all, and Close Account… does that for you. An account with history is closed instead, so it keeps its transactions, past months and reports stay the same, and you can reopen it at any time.
+  - q: Does Veritas add interest to my accounts?
+    a: Only to an account you give a rate. A savings, checking or cash account, or an off-budget account that holds money, can earn interest, and a loan can charge it. Veritas doesn't calculate or add interest on credit cards, so record a card's interest charge from its statement.
   - q: Why can't I move an account back on budget?
     a: If the account has a value history from Update Value, it has to stay off budget, because budget accounts take their balance from transactions. Remove its values first if you really want it on budget.
 related:
@@ -20,6 +22,7 @@ related:
   - guide/loans-and-assets
   - guide/reconcile
   - guide/import-bank-file
+  - guide/savings-interest
 ---
 
 An account in Veritas is any place money sits or is owed: a checking account, a savings account, a credit card, a car loan, a retirement account, even the cash in your wallet. Each one has its own register of transactions and a balance that comes from them.
@@ -51,7 +54,7 @@ Types come in four groups:
 | Investments & other assets | Brokerage, Retirement, House, Vehicle, Other asset | Off budget |
 | Loans | Student loan, Mortgage, Auto loan, Personal loan, Other loan | Off budget |
 
-A loan kind adds a few optional loan details to the sheet, like the interest rate and the payment. The [loans and assets article](../loans-and-assets/) explains what they do.
+A loan kind adds a few optional loan details to the sheet, like the interest rate and the payment. The [loans and assets article](../loans-and-assets/#loan-details) explains what they do.
 
 If you'd rather bring history in than start from today's balance, add the account and then [import a bank file](../import-bank-file/) into it.
 
@@ -61,17 +64,21 @@ If you'd rather bring history in than start from today's balance, add the accoun
 
 Across the top of the Accounts screen are three totals: **On budget**, **Off budget** and **Net worth**. Net worth is usually the first two added together. When it isn't, a line under it says why: a closed account still holds money, an account you deleted still has transactions, or some transactions are dated after today.
 
-Below the totals, every account is listed under **On budget** and **Off budget**, with closed ones folded away under **Closed**. Each row shows three figures:
+Below the totals, every account is listed under **On budget** and **Off budget** with its balance, and closed ones are folded away under **Closed**. **Details**, at the foot of each list, shows how much of each balance is **Cleared**, posted at your bank, and how much is **Uncleared**, still to post. A loan whose rate is due for a check shows **Rate last checked** and the date beside its name, and the [loans and assets article](../loans-and-assets/) explains the check.
 
-- **Cleared** is the total of transactions your bank has already posted.
-- **Uncleared** is the total of ones it hasn't yet.
-- **Balance** is the two together, what the account holds once everything posts.
+When interest is waiting on an account, it's listed at the top under **Needs you**, one row for each account with its oldest month, as in "August's interest, the first of 3", and the same **Skip**, **Edit…** and **Add** as on the account's page. **Add All Interest** adds each account's months in order, stopping at any month that asks you something first, and a row's **⋯** menu has **Show Account**. A loan nobody has paid for 90 days asks here whether you're still paying it, and an account whose rate you're finding asks for its balance, each with a button that takes you to the account. The sidebar's Accounts row counts the months of interest waiting. The [savings interest article](../savings-interest/#when-interest-day-comes) explains each answer.
 
-Click an account to open its register. Right-click it, or use its **⋯** button, for everything else: **Open Register**, **Account Type…**, **Rename…**, **Change Picture…** for the logo or symbol beside its name, **Add Note…**, **Move Up** and **Move Down** to reorder, **Move On Budget** or **Move Off Budget**, and **Close Account…**. A loan adds **Loan Details…**, and an investment or asset account adds **Update Value…**. Some accounts also offer **Make It a Gift Card…** and **Make It a Transit Card…**, which put them in your [Wallet](../wallet/#make-an-existing-account-a-card).
+Click an account to open its register. Right-click it, or use its **⋯** button, for everything else: **Open Register**, **Account Type…**, **Rename…**, **Change Picture…** for the logo or symbol beside its name, **Add Note…**, **Move Up** and **Move Down** to reorder, **Move On Budget** or **Move Off Budget**, and **Close Account…**. A loan adds **Loan Details…**, an account that keeps track of interest adds **Interest Settings…**, and an investment or asset account adds **Update Value…**. Some accounts also offer **Make It a Gift Card…** and **Make It a Transit Card…**, which put them in your [Wallet](../wallet/#make-an-existing-account-a-card).
 
 The toolbar's More menu opens **Payees**. When an account with a value history is due for a new value, **Update All Values…** appears beside it. The sidebar shows the same accounts in their groups, so you can jump straight to a register without opening this screen.
 
 <Screenshot name="accounts" alt="The Accounts screen with On budget, Off budget and Net worth across the top, and On budget, Off budget and Closed sections, each account showing Cleared, Uncleared and Balance." wide />
+
+## An account's page
+
+Across the top of an account's page are its **Balance** and how much of it is **Cleared** and **Uncleared**. An account that can earn interest adds its **Interest rate**, which you click to change, and a savings account without one shows **Add a Rate…** in its place. Once interest is on, **Details** under the balance says when it arrives and whether we ask before adding it. A loan leads with **Balance owed** instead, as the [loans and assets article](../loans-and-assets/) explains.
+
+Interest waiting for an answer, and any question about a loan, sits under **Needs you** between the figures and the graph.
 
 ## Read an account's graph
 

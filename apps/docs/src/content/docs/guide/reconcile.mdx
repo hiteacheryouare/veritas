@@ -17,6 +17,7 @@ related:
   - guide/accounts
   - guide/loans-and-assets
   - guide/import-bank-file
+  - guide/savings-interest
 ---
 
 Reconciling means checking that your register agrees with your bank. Once a month, or whenever a statement arrives, you compare the two, find anything you missed or typed wrong, and lock what you've checked so it can't change by accident. It's the habit that keeps your budget's numbers honest, because a missing transaction in the register is money your envelopes don't know about.
@@ -53,6 +54,18 @@ Press **Cancel** at any time to close the bar. The transactions you marked clear
 <Tip>
 Reconcile matches Actual Budget's behavior. Cleared and reconciled are the same two flags Actual uses, so an account you've reconciled in Veritas shows the same locks in Actual, and the other way around.
 </Tip>
+
+## When interest is waiting
+
+On an account that [keeps track of interest](../savings-interest/), Reconcile first asks about any interest still waiting, so it's in the register before you compare the register with the statement. The bar reads **First, October's interest**, with the rate, the dates it covers and our figure, and offers **Skip**, **Edit…** and **Add**, the same answers as on the account's page. Edit… is where you type the figure from your statement. Once every waiting month is answered, the bar moves on to **Statement balance**, and **Cancel** closes it at any point.
+
+When a deposit near interest day looks like the interest, the bar asks **Is this October's interest?** instead, with that deposit's payee, amount and date. **Yes, That's It** makes the deposit the month's interest, and **No, Add** adds our figure beside it.
+
+### A month you've already reconciled past
+
+Adding a rate after you've reconciled, or choosing an earlier **Last arrived on**, can leave a month waiting that's dated before your last reconciled transaction. Its row says "You've reconciled past Nov 4, so this may already be in your balance." The statement you reconciled may already have included that interest, perhaps through an adjustment, so check it before you answer. If the interest is already in your balance, **Skip** it. An account set to add interest by itself waits for you on these months too.
+
+Interest that's been reconciled keeps its figure. When a rate changes later, only interest that's still an uncleared estimate offers to change.
 
 ## Accounts that can't be reconciled
 
