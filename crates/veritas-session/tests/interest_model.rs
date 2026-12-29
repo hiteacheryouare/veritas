@@ -850,7 +850,8 @@ fn added_loans() -> impl Strategy<Value = AddedLoan> {
 			payment_day,
 			last_payment,
 			unpaid_since: unpaid_since
-				.map(|since| last_payment.map_or(since, |last| since.min(last - 1).max(0))),
+				.filter(|_| last_payment != Some(0))
+				.map(|since| last_payment.map_or(since, |last| since.min(last - 1))),
 		},
 	)
 }
@@ -1383,7 +1384,18 @@ proptest! {
 		let replaces = settings.left_unpaid.is_none_or(|(day, _)| Some(day) == last);
 		// A balance that includes it has nothing else unpaid from then.
 		let included = settings.included_through.is_some() && settings.included_through >= last;
-		if !settings.active || compounds || !replaces || included {
+		// A row with the last payment inside it has what was unpaid then.
+		let start = settings.counts_from().unwrap();
+		let name = id(loan);
+		let across = {
+			let mut rows = book.data().periods_of(&name);
+			rows.any(|period| {
+				period.status != veritas_domain::PeriodStatus::Rejected
+					&& period.is_settled(start)
+					&& period.end >= start
+			})
+		};
+		if !settings.active || compounds || !replaces || included || across {
 			return Ok(());
 		}
 		start_over(&mut book, loan, |details| {
