@@ -3,7 +3,7 @@ title: Pay extra on a loan, pay ahead or pay it off
 description: Put extra money toward a loan's principal, pay ahead when your lender moves the due date, and record the last payment and any refund after it.
 section: guide
 group: accounts
-order: 7
+order: 8
 updated: 2026-12-28
 faq:
   - q: I paid extra. Should I skip next month's payment?
@@ -49,13 +49,22 @@ Paying next month's bill early on its own day needs none of this. Once this mont
 
 ## An extra payment between bills
 
-Money you send on its own, partway through the month, isn't one of the bill's dates. Choose **Transactions › Move Money…**, with checking as From and the loan as To, and type the amount. The sheet asks **How much is principal, and how much is interest?** and fills in the figures from your last payment to the loan, escrow included. Change them to what your lender's statement shows, so a payment the lender put entirely toward principal has 0 interest and 0 escrow.
+Money you send on its own, partway through the month, isn't one of the bill's dates. Choose **Transactions › Move Money…**, with checking as From and the loan as To, and type the amount. The sheet asks **How much is principal, and how much is interest?** and fills in escrow from your last payment to the loan. Change the parts to what your lender's statement shows, so a payment the lender put entirely toward principal has 0 interest and 0 escrow.
+
+What Interest starts with depends on how the loan's interest builds, when it's set up in Loan Details…:
+
+- **Every day**, like most car and student loans: the interest built up since your last payment. A lender of this kind takes that interest out of any payment first, so the figure usually stays.
+- **By the month**, like most mortgages: nothing when the loan is up to date, because the month's interest is due with the regular payment. In the 15 days before a due date, though, the sheet expects this to be that month's payment and fills in its interest. If the lender put your extra money toward principal, clear Interest to 0, or the regular payment that follows will open with no interest.
 
 Unless it matches the bill's amount and date, the payment leaves the bill alone, and its next date stays due in full.
 
 ## The last payment
 
-Ask your lender for a payoff letter. It gives the exact amount to send by a certain day, and how much of it is interest. Press **Mark Paid…** on the loan's bill, type the payoff amount, and set Interest to the letter's figure.
+Ask your lender for a payoff letter. It gives the exact amount to send by a certain day, and how much of it is interest. The loan's page gives you a rough idea before it arrives: when its interest is set up, **Including interest** beside **Balance owed** is about what you'd owe today, with the interest built up since your last payment. It leaves out fees, and the letter counts interest to its own payoff day, so send the letter's figure.
+
+Press **Mark Paid…** on the loan's bill, type the payoff amount, and set Interest to the letter's figure.
+
+A loan whose interest Veritas added to its balance during an earlier stretch when you weren't paying it is the exception. Part of the letter's interest may already be in that balance, so record the payoff with [Move money](../move-money/#pay-a-loan) instead, which says how much of the interest you type would be counted twice and offers **Use** with the figure that leaves it out. Then choose **End** from the bill card's **⋯** menu.
 
 On a mortgage, set Escrow to whatever the letter includes for escrow, usually 0. Escrow starts at last time's figure, and anything left there comes out of the payoff before principal, so the loan would still owe that much and the date would stay due. With Interest and Escrow matching the letter, Principal comes to the whole balance and the loan reads 0. A payment that brings the loan to 0 settles the date even when it's less than the bill, so nothing is left showing as due.
 

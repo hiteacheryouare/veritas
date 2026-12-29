@@ -3,7 +3,7 @@ title: Refinance, consolidate or move a loan
 description: Record a refinance or consolidation from its closing statement, follow a loan to a new servicer, add a fee to a loan, and move a credit card balance.
 section: guide
 group: accounts
-order: 9
+order: 10
 updated: 2026-12-28
 faq:
   - q: Is the cash I took out in a refinance income?
@@ -41,9 +41,11 @@ What can stop matching is your bank file. If you made a [rule](../automations/#r
 
 A refinance is a new loan that pays off the old one, and every figure you need is on the closing statement: the new loan's amount, the payoff for the old loan, and the closing costs. The payoff is a little more than the old loan's balance because it includes interest up to the payoff day, and that interest goes with the closing costs.
 
-Check first that the old loan's balance in Veritas matches the principal on the payoff statement. If it doesn't, record any payment or fee that's missing before anything else, because a reconciliation adjustment isn't an expense and would hide it. Then [reconcile](../reconcile/) whatever difference is left.
+Check first that the old loan's balance in Veritas matches the principal on the payoff statement. If Veritas shows less, look for a payment recorded as one plain transfer, which took its interest off the balance with the principal: on a loan whose interest is set up, the loan's page lists it under Needs you with **Split Payment…**, as [A loan payment recorded as one transfer](../transactions/#a-loan-payment-recorded-as-one-transfer) describes. Record any payment or fee that's missing too, before anything else, because a reconciliation adjustment isn't an expense and would hide it. Then [reconcile](../reconcile/) whatever difference is left.
 
-1. **Add the new loan.** On the Accounts screen, press **New Account**, choose the loan's type and set **Owed today** to 0, because the next step is what puts the balance on it. Type the interest rate and the payment while the sheet is open.
+If Veritas shows more because it has been adding the old loan's interest to its balance while you weren't paying it, as with a student loan in deferment, that interest is part of what the payoff settles. Move the whole balance in step 2, and count as a closing cost only the payoff interest from after the last Interest row in the old loan's register.
+
+1. **Add the new loan.** On the Accounts screen, press **New Account**, choose the loan's type and set **Owed today** to 0, because the next step is what puts the balance on it. Type the interest rate and the payment while the sheet is open. Veritas keeps track of the loan's interest once you've saved **Loan Details…** for it, so right-click the new loan and open that next. For a new monthly loan it asks for **First payment due**, which is on your closing papers. The interest you paid at closing covers the rest of the month you closed in, so a loan that closes on March 10 with a first payment due May 1 carries one month's interest on that payment, not two.
 2. **Pay off the old loan from the new one.** Choose **Transactions › Move Money…** with the new loan as From and the old loan as To, and the old loan's balance as the amount, dated the payoff date on the statement. That's often a few days after you sign: when a new lender refinances your main home, US rules give you three business days to cancel, and nothing is paid out until they've passed ([12 CFR 1026.23](https://www.law.cornell.edu/cfr/text/12/1026.23)). The old loan now reads 0 and the new one owes what the old one did. No envelope is involved, and the move shows in none of your report figures, since you owe the same amount as before.
 3. **Record what reached your bank.** In checking, add one transaction for exactly the amount your bank shows, split into what made it up, as the next section describes.
 4. **Move the bill and close the old loan.** Edit the loan's bill and choose the new loan as its **Payee**, with the new amount and date if they changed. The editor may say "Earlier payments stay as spending, so they don't lower New mortgage's balance." That doesn't apply to the payments you made to the old loan, which stay with it. Then right-click the old loan and choose **Close Account…**, which only asks you to confirm, since it's at 0. If a Net worth card follows your home and its mortgage, choose **Edit…** from the card's **⋯** menu and add the new loan to its filter, as [See what you own outright](../home-and-mortgage/#see-what-you-own-outright) describes.
@@ -93,6 +95,6 @@ A fee the lender adds to what you owe goes in checking as a deposit with an amou
 
 ## Move a credit card balance to another card
 
-A balance transfer moves what you owe from one credit card to another. Choose **Transactions › Move Money…** with the new card as From and the old card as To, for the amount moved. With both cards on budget, it's a move between two of your accounts, so no envelope is involved and none of it is spending.
+A balance transfer moves what you owe from one credit card to another. Choose **Transactions › Move Money…** with the new card as From and the old card as To, for the amount moved. With both cards on budget, it's a move between two of your accounts, so no envelope is involved and none of it is spending. Veritas doesn't work out interest on credit cards, so when the low rate ends and the card charges interest, add that charge in the card's register as a payment in your interest envelope.
 
 The transfer fee is spending, charged on the new card, so add it in that card's register as a payment in the envelope you use for fees. It's the only part that changes your net worth.

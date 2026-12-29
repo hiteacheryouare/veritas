@@ -17,6 +17,7 @@ faq:
 related:
   - guide/accounts
   - guide/move-money
+  - guide/loans-and-assets
   - guide/reconcile
   - guide/automations
   - guide/import-bank-file
@@ -64,11 +65,27 @@ Each transaction has a status, shown as a glyph in the first column:
 
 Click the glyph to switch between cleared and uncleared, or right-click and choose **Mark Cleared** or **Mark Uncleared**. To change a reconciled transaction, right-click it and choose **Unlock Reconciled** first, or open it and press **Unlock** under More Options. The [reconcile article](../reconcile/) explains when transactions get locked.
 
+A row whose amount Veritas worked out, such as interest it added to an account or a bill that posted an About amount, starts its notes with **Estimate** until your bank confirms it. Clearing the row takes the word away, and so does changing its amount to the real figure.
+
 ## Transfers in the register
 
 Money moved between two of your accounts shows as "→ To Savings" in the account it left and "← From Checking" in the one it reached. The two rows are one transfer, so editing either one changes both, including the date. You can make a transfer by picking an account as the payee, where it's listed as "Move money to or from Savings", or with the [Move money sheet](../move-money/).
 
 If you've recorded both sides of a transfer as separate transactions, maybe because you imported both banks' files, select the two rows in a combined register and choose **Transactions › Mark as Move Money**, or right-click and choose the same. Veritas joins them into one transfer, as long as they're in different accounts and their amounts match.
+
+## A loan payment recorded as one transfer
+
+A loan payment belongs in parts, interest and principal, and escrow on a mortgage, as [Pay a loan](../move-money/#pay-a-loan) records it. A payment typed or imported as one plain transfer to the loan takes the whole amount off its balance, interest included, so the loan reads lower than it should.
+
+When Veritas keeps track of the loan's interest, the loan's page points out the oldest of these under **Needs you**, titled "Part of the payment on Oct 12 was interest", or "The payment on Oct 12 looks like all interest" when none of it was principal, with a line saying about how much: "All 412.00 came off the balance, though about 80.20 of it was interest and shouldn't have." Press **Split Payment…** and a sheet titled "Split the payment on Oct 12" opens with Interest filled in, the way a new payment would be. Change the parts to match your statement and press **Split Payment**, and the transfer becomes a split in its place, as if you'd recorded it that way.
+
+<Screenshot name="loan-whole-payment" alt="A car loan's page with Part of the payment on Oct 12 was interest under Needs you, Split Payment… beside it, and the loan's register below." wide />
+
+If you'd rather keep a payment whole, perhaps because every payment to this loan comes in that way, choose **Add Interest to the Balance from Oct 12** from the row's **⋯** menu instead. From that date Veritas adds the loan's interest to its balance each month, so the balance stays right while the payments stay whole. Escrow and fees in a whole payment still come off the balance, which only splitting puts right.
+
+## Interest typed into a loan
+
+On a loan whose interest Veritas keeps track of, interest has one place to live, and the sheet warns you before you count it a second time. Type a charge called interest into the loan's own register while you're paying the loan, and it says "This loan's interest comes from its payments, so this would count it twice." Give a payment an interest line while the loan is marked as not being paid, and it says "We're already adding this loan's interest each month, so this would count it twice." Either one still saves if you're sure.
 
 ## Payees
 

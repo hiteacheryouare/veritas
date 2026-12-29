@@ -3,7 +3,7 @@ title: Sell a home or car with a loan, or end the loan
 description: Record a sale, a trade-in or a total loss when the buyer or insurer pays your lender, and a loan that's forgiven, settled or ends in repossession.
 section: guide
 group: accounts
-order: 10
+order: 11
 updated: 2026-12-28
 faq:
   - q: Is the money from selling my house income?
@@ -28,6 +28,16 @@ This page assumes the house or car is an off-budget account with a value and the
 
 At closing, the buyer's money pays your lender first, then the selling costs, and you get what's left. Record the money the way it went. Say the house was last valued at 365,000.00 and sells for 400,000.00. The mortgage's balance is 280,000.00, and the closing statement shows 700.00 of interest on the payoff and 24,000.00 of selling costs, so 95,300.00 reaches checking.
 
+The payoff's interest is what built up between your last payment and the payoff day. Veritas doesn't keep that in the loan's balance, so it goes on a spending line of its own in step 2, at the closing statement's figure.
+
+### Check the balance first
+
+Step 1 moves the balance Veritas shows, so compare it with the principal on the lender's payoff statement before you start. When Veritas shows less, the usual reason is a payment recorded as one plain transfer, which took its interest off the balance along with the principal. On a loan whose interest is set up, the loan's page lists it under Needs you with **Split Payment…**, as [A loan payment recorded as one transfer](../transactions/#a-loan-payment-recorded-as-one-transfer) describes. A fee the lender added that you never recorded is the other common one. [Loans and assets](../loans-and-assets/#a-payment-recorded-as-one-transfer) covers both, and [reconcile](../reconcile/) whatever difference is left.
+
+When Veritas shows more, check whether it has been adding the loan's interest to its balance while you weren't paying it. That interest is part of what the payoff settles, so move the whole balance anyway, and put on the interest line only the part of the statement's interest from after the last Interest row in the loan's register.
+
+### Record the sale
+
 1. **Move the mortgage's balance from the house to the mortgage.** Choose **Transactions › Move Money…** with House as From and Mortgage as To, type 280,000.00 and date it the day of the sale. Both accounts are off budget, so Veritas asks nothing more, and the mortgage reads 0.
 2. **Record the deposit as one split.** In checking, add a transaction for exactly what the bank shows, 95,300.00 as a **Deposit**, dated the day it reaches the bank so the row in your bank file matches it when you import. Press **Split**. On the first line, open the line's envelope menu and choose House from its Accounts section. The line reads "← From House", and the envelope menu under it starts on your Savings envelope, or on Choose an envelope if you keep more than one or none. Type 120,000.00, the sale price less the mortgage's balance. Then add a line of `-700.00` in Interest and Fees, or wherever you keep loan interest, and one of `-24,000.00` in whichever envelope you keep for the house, so the three lines add up to 95,300.00. If you imported the bank's file first, open that deposit and split it the same way instead.
 3. **Close both accounts.** Right-click House on the Accounts screen and choose **Close Account…**. A house with a value and a balance left asks you to "Enter what it was worth on the closing date, or 0 if it's gone." Type 0, set the date to the day of the deposit and press **Close Account**. Veritas won't take a date before the account's last entry, which here is the deposit's House line. Then close the mortgage, which reads 0 and closes without asking anything. If a bill pays the mortgage, its card now says **Paid off**, and **End Bill** moves it to Ended.
@@ -45,7 +55,7 @@ A car with nothing owed on it skips the first step. If the whole price reached c
 
 ## When the sale doesn't cover the loan
 
-Say the car was worth 15,000.00, you owe 18,000.00, and it sells for 14,000.00. The buyer's money goes to the lender, so Move money 14,000.00 from the car to the car loan. The 4,000.00 still owed comes from you, along with the interest on the payoff, say 40.00, so Move money 4,040.00 from checking to the car loan and type 40.00 when the sheet asks **How much is principal, and how much is interest?** That brings the loan to 0. Close the car with a value of 0.
+Say the car was worth 15,000.00, you owe 18,000.00, and it sells for 14,000.00. The buyer's money goes to the lender, so Move money 14,000.00 from the car to the car loan. The 4,000.00 still owed comes from you, along with the interest on the payoff, say 40.00, so Move money 4,040.00 from checking to the car loan and type 40.00 as Interest when the sheet asks **How much is principal, and how much is interest?**, over any figure it filled in. That brings the loan to 0. Close the car with a value of 0.
 
 That month shows 4,000.00 of Debt paydown and 40.00 of Expenses. The car sold for 1,000.00 less than its last value, so your net worth falls 1,040.00.
 
@@ -67,7 +77,7 @@ When you owe more than the dealer allows, the difference moves into the new loan
 - 4,000.00 from the new loan to the old loan, the part rolled into the new one.
 - 30,000.00 from the new loan to the new car.
 
-The dealer's payoff usually includes interest up to that day, which these examples leave out. Record the interest the way you'd [add a fee to the old loan](../refinance-or-move-a-loan/#borrow-more-or-add-a-fee-to-a-loan), but put its line in your interest envelope and move that much budget there from Loan Principal. Then include it in the moves that pay the old loan off, so the old loan reaches 0.
+The dealer's payoff usually includes interest up to that day, which these examples leave out. Use the payoff figure from the dealer's paperwork rather than the estimate on the old loan's page, and check the old loan's balance against the payoff's principal first, as [Check the balance first](#check-the-balance-first) describes. Record the interest the way you'd [add a fee to the old loan](../refinance-or-move-a-loan/#borrow-more-or-add-a-fee-to-a-loan), but put its line in your interest envelope and move that much budget there from Loan Principal. Then include it in the moves that pay the old loan off, so the old loan reaches 0.
 
 Either way, close the old car, with a value of 0 if Veritas asks for one, then close the old loan. Apart from the payoff interest, none of it is income, spending or debt paydown. The old car's change in value is the dealer's allowance against its last value, up 1,000.00 in the first case and down 1,000.00 in the second, and in the second the new loan owes 34,000.00. Cash you put down, and taxes and fees you pay at the dealer, are recorded as [Buy a car with a loan](../home-and-mortgage/#buy-a-car-with-a-loan) describes. To pay the new loan every month, give it a bill as [Bills that pay a loan](../loan-bills/) sets up, and end the old loan's.
 
@@ -77,14 +87,28 @@ The insurer pays your lender, and the car is gone. Say you owe 18,000.00 and the
 
 The loan still owes 4,500.00, and its bill goes on as before, unless gap coverage pays the difference ([CFPB](https://www.consumerfinance.gov/ask-cfpb/am-i-required-to-purchase-an-extended-warranty-or-guaranteed-asset-protection-gap-insurance-from-a-lender-or-dealer-to-get-an-auto-loan-en-807/)). Record a gap payment like the insurer's, with Move money from the car to the car loan before you close the car, or as a **Deposit** in the loan's register if it arrives after the car is closed. It isn't income or debt paydown.
 
+Interest goes on building on what's still owed, and for the days before the insurer paid, on the larger balance. The insurer's money isn't a payment from your budget, so when the loan's interest is set up, your next payment's Interest line counts all of it from your last payment. If you stop paying while gap coverage or the insurer sorts it out, see [Interest after the loan is done with](#interest-after-the-loan-is-done-with).
+
 ## Forgiven or settled debt
 
-When a lender forgives what's left on a loan, the amount it drops is one entry in the loan account. Open the loan's register, press **Add Transaction**, and add a **Deposit** for the amount forgiven, with the lender as the payee. It needs no envelope, because the loan is off budget. The loan's balance falls by that amount and your net worth rises by it, and Veritas counts it as neither income nor debt paydown. For now, the [Owner's equity statement](../statements-and-tax/#the-four-statements) lists it under Changes in asset value. Canceled debt can be taxable, as [IRS Topic 431](https://www.irs.gov/taxtopics/tc431) explains.
+When a lender forgives what's left on a loan, the amount it drops is one entry in the loan account. Open the loan's register, press **Add Transaction**, and add a **Deposit** for the amount forgiven, with the lender as the payee. It needs no envelope, because the loan is off budget. The loan's balance falls by that amount and your net worth rises by it, and Veritas counts it as neither income nor debt paydown. The [Owner's equity statement](../statements-and-tax/#the-four-statements) shows it on a line of its own, **Other changes in loan balances**, apart from changes in what your house or car is worth. Canceled debt can be taxable, as [IRS Topic 431](https://www.irs.gov/taxtopics/tc431) explains.
 
 A settlement, where the lender accepts less than you owe, is two entries. Record what you paid as a payment to the loan with [Move money](../move-money/#pay-a-loan), then add what the loan still owes as forgiven. Owe 10,000.00 and settle for 6,000.00, and that's a 6,000.00 payment followed by a 4,000.00 deposit in the loan, which brings it to 0 so you can close it.
+
+On a loan whose interest is set up, the payment sheet fills in the interest built up since your last payment, and a settled loan has often gone months without one. Lenders usually take a payment's interest first, so leave that figure, or type the one your settlement letter gives. Say the sheet fills in 300.00: the payment is 300.00 of interest and 5,700.00 of principal, and the deposit that clears the loan is 4,300.00. If Veritas has been adding the loan's interest to its balance because you weren't paying it, that interest is already in the balance, the payment is all principal, and the deposit is whatever the loan reads afterward. Its page then asks **Are you paying this loan again?**, and **Just This Once** is the answer.
 
 ## Repossession
 
 When a lender repossesses a car and sells it, the sale money goes to the loan, so Move money that amount from the car to the car loan. Fees the lender adds to the loan for taking and selling the car are spending. Record them as a [fee added to a loan](../refinance-or-move-a-loan/#borrow-more-or-add-a-fee-to-a-loan), and move budget from Loan Principal to the fees' envelope so it isn't left overspent. Then close the car with a value of 0.
 
-Whatever the loan still reads is the deficiency, which you may still owe ([CFPB](https://www.consumerfinance.gov/ask-cfpb/what-happens-if-my-car-is-repossessed-en-865/)). A home the lender takes back is recorded the same way.
+Whatever the loan still reads is the deficiency, which you may still owe ([CFPB](https://www.consumerfinance.gov/ask-cfpb/what-happens-if-my-car-is-repossessed-en-865/)). A home the lender takes back is recorded the same way. If the lender goes on charging interest on the deficiency, see the next section.
+
+## Interest after the loan is done with
+
+A loan can stop being paid before it stops owing: the car is gone and gap coverage hasn't decided yet, or a repossession has left a deficiency you're still working out with the lender. Interest usually keeps building on what's left.
+
+Open **Loan Details…** from the loan's register toolbar, or by right-clicking the loan on the Accounts screen, and set **Paying it now?** to **Not right now**. If the loan has a bill, leave **Pause its bill** on so the bill stops coming due. Then answer **Is interest still building?** from the lender's statement. With Yes, Veritas adds the loan's interest to its balance each month, starting with what built since your last payment, so the loan keeps up with what the lender says you owe. With No, nothing more is added. [Loans and assets](../loans-and-assets/#a-loan-youre-not-paying-right-now) covers both answers and what each does to your reports.
+
+When a loan whose interest is set up goes 90 days without a payment and has no bill still coming due, its page asks **Are you still paying this loan?**, and **Not Right Now…** opens the same choices.
+
+When the gap payment, the settlement or the last of the deficiency comes, record it as the sections above describe, and close the loan once it reads 0.
