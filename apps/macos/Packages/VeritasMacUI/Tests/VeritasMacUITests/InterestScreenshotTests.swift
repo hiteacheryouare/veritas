@@ -119,7 +119,8 @@ struct InterestScreenshotTests {
 				let workspace = try await InterestScreens.workspace(scene)
 				let model = TaxSummaryModel(workspace: workspace, thisYear: 2026)
 				await model.load()
-				try await render(TaxScreen(workspace: workspace, model: model), named: "tax-\(scene.rawValue)", size: CGSize(width: 900, height: 700))
+				let screen = TaxScreen(workspace: workspace, model: model).environment(\.experienceLevel, .experienced)
+				try await render(screen, named: "tax-\(scene.rawValue)", size: CGSize(width: 900, height: 900))
 			}
 		}
 	}

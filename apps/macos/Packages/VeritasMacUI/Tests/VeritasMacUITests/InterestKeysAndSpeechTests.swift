@@ -280,7 +280,8 @@ struct InterestKeysAndSpeechTests {
 				await model.load()
 				let window = TakeoverWindow(size: CGSize(width: 900, height: 900)) { TaxScreen(workspace: workspace, model: model).environment(\.experienceLevel, .experienced) }
 				defer { window.close() }
-				await window.settle(0.3)
+				// Until something is found, the window says nothing at all.
+				_ = try await Press.find("tax.waiting.show", in: window)
 				#expect(Press.spoken(in: window.host).contains { $0.contains("31.23 of the interest off budget is estimated.") } == isEstimated, "\(scene)")
 			}
 		}
@@ -295,7 +296,7 @@ struct InterestKeysAndSpeechTests {
 			await model.load()
 			let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
 			defer { window.close() }
-			await window.settle(0.3)
+			_ = try await Press.find("loan.save", in: window)
 			#expect(!Press.spoken(in: window.host).contains { $0.contains("is cleared") })
 			model.paymentDay = 20
 			#expect(await window.until { Press.spoken(in: window.host).contains { $0.contains("The interest added on Oct 31 is cleared") } })
