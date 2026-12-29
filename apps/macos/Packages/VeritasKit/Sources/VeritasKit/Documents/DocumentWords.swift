@@ -196,6 +196,17 @@ public enum DocumentWords {
 		"We couldn't rename \(name), so its file keeps the old name."
 	}
 
+	/// The reason only when the system named one we know.
+	static func renameFailed(_ name: String, _ error: any Error) -> String {
+		switch FileTrouble(error) {
+		case .noPermission: "\(renameNotWritten(name)) We don't have permission to change files in its folder."
+		case .readOnlyDrive: "\(renameNotWritten(name)) The drive it's on is read-only."
+		case .fullDrive: "\(renameNotWritten(name)) Its drive is full, so free up some space and try again."
+		case .notThere: "We couldn't rename \(name), because its file isn't there anymore."
+		case nil: renameNotWritten(name)
+		}
+	}
+
 	public static let renameUnfinishedTitle = "We couldn't finish renaming the budget"
 
 	public static func renameFileOnly(_ name: String) -> String {

@@ -95,7 +95,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch let error as DocumentError {
 			throw error
 		} catch {
-			throw DocumentError.io("\(DocumentWords.renameNotWritten(DocumentNames.name(of: here))) If its drive is full, free up some space and try again.")
+			throw DocumentError.io(DocumentWords.renameFailed(DocumentNames.name(of: here), error))
 		}
 	}
 
