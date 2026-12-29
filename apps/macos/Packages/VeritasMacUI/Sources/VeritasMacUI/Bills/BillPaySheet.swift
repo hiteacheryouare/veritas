@@ -123,10 +123,10 @@ struct BillPaySheet: View {
 					row(line, in: section)
 				}
 			}
-			ForEach(pay.warnings(for: section), id: \.kind) { warning in
-				WarningLine(warning.text)
+			if let warning = pay.warning(for: section) {
+				WarningLine(warning)
 					.accessibilityIdentifier("\(id).warning.\(section.id)")
-					.revealsInDialog("\(id).warning.\(section.id).\(warning.kind)")
+					.revealsInDialog("\(id).warning.\(section.id)")
 			}
 		}
 		.containerIdentifier("\(id).section.\(section.id)")

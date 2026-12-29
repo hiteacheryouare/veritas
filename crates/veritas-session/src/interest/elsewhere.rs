@@ -1,20 +1,24 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CoreError, LoanPart, LoanPaymentPart, Money, PayeeId,
 	TransactionId,
 };
-use veritas_rules::{LinkedRows, can_be_interest, is_loan};
+use veritas_rules::{CountedTwice, LinkedRows, Prefill, PrefillFor, can_be_interest, is_loan};
 
 use crate::transactions::{Draft, off_budget, transfer_account};
 
 /// How interest a person is typing is already counted (INT-4.1b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CountedElsewhere {
 	/// A row in a loan's account whose payments carry its interest.
 	InPayments,
-	/// An interest part on a payment while we add the loan's interest.
-	Added,
+	/// More interest on a payment than its loan has that we didn't add.
+	Added {
+		/// All of the payment's interest on the loan.
+		interest: Money,
+		twice: CountedTwice,
+	},
 }
 
 /// What a line of the draft says about itself.
@@ -86,36 +90,59 @@ pub fn counted_elsewhere(
 	let kept = lines.iter().filter_map(recorded_as);
 	pays.extend(kept.filter_map(|part| part.loan.clone()));
 	let added = |loan: &AccountId| loan_with_interest(data, loan) && adds(loan);
-	let mut unsaid = false;
+	let mut unsaid = Money::ZERO;
+	let mut interest: BTreeMap<AccountId, Money> = BTreeMap::new();
 	for line in &lines {
 		if !line.amount.is_negative() || transfer_account(data, line.payee).is_some() {
 			continue;
 		}
-		match recorded_as(line).map(|part| (part.part, &part.loan)) {
-			Some((LoanPart::Escrow | LoanPart::Fees, _)) => {}
+		let amount = line.amount.checked_abs()?;
+		let is_unsaid = match recorded_as(line).map(|part| (part.part, &part.loan)) {
+			Some((LoanPart::Escrow | LoanPart::Fees, _)) => false,
 			Some((LoanPart::Interest, Some(loan))) => {
-				if added(loan) {
-					return Ok(Some(CountedElsewhere::Added));
-				}
+				let of = interest.entry(loan.clone()).or_default();
+				*of = of.checked_add(amount)?;
+				false
 			}
-			Some((LoanPart::Interest, None)) => unsaid = true,
-			None => unsaid |= files_interest(data, line) || named(data, line),
+			Some((LoanPart::Interest, None)) => true,
+			None => files_interest(data, line) || named(data, line),
+		};
+		if is_unsaid {
+			unsaid = unsaid.checked_add(amount)?;
 		}
 	}
-	if !unsaid || !pays.iter().any(added) {
-		return Ok(None);
-	}
-	// Interest nobody matched to a loan may be for one that's being paid.
-	let mut others = pays.iter().filter(|account| !added(account)).peekable();
-	if others.peek().is_some() {
-		let linked = LinkedRows::new(data);
-		for other in others {
-			if is_loan(data, &linked, other, draft.date)? {
-				return Ok(None);
-			}
+	let linked = LinkedRows::new(data);
+	if unsaid > Money::ZERO
+		&& let Some(loan) = pays.iter().find(|loan| added(loan))
+	{
+		// Interest nobody matched to a loan may be for one that's being paid.
+		let mut paid = false;
+		for other in pays.iter().filter(|account| !added(account)) {
+			paid |= is_loan(data, &linked, other, draft.date)?;
+		}
+		if !paid {
+			let of = interest.entry(loan.clone()).or_default();
+			*of = of.checked_add(unsaid)?;
 		}
 	}
-	Ok(Some(CountedElsewhere::Added))
+	for (loan, interest) in interest.into_iter().filter(|(loan, _)| added(loan)) {
+		let into_loan = |line: &&Typed| {
+			line.amount.is_negative() && transfer_account(data, line.payee).as_ref() == Some(&loan)
+		};
+		let principal = lines.iter().filter(into_loan);
+		let principal = Money::checked_sum(principal.map(|line| line.amount))?.checked_abs()?;
+		let payment = PrefillFor {
+			loan: &loan,
+			on: draft.date,
+			bill: None,
+			edits: editing,
+		};
+		let found = Prefill::new(&linked, payment, draft.date)?;
+		if let Some(twice) = found.and_then(|found| found.counted_twice(interest, principal)) {
+			return Ok(Some(CountedElsewhere::Added { interest, twice }));
+		}
+	}
+	Ok(None)
 }
 
 fn loan_with_interest(data: &BudgetData, account: &AccountId) -> bool {

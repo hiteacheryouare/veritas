@@ -46,6 +46,9 @@ pub struct Entry {
 	pub holds: Option<HeldDays>,
 	/// How much of what the person typed as unpaid is in `amount`.
 	pub took_unpaid: Option<Money>,
+	/// How much of it later payments may have paid, above 0, while it waits
+	/// (INT-4.1h).
+	pub may_be_paid: Option<Money>,
 }
 
 impl Entry {
@@ -236,11 +239,13 @@ impl<'a> InterestBook<'a> {
 			let inside = |paid: &&LoanPayment| {
 				asks && paid.on <= today && span.covers(paid.on) && paid.principal > Money::ZERO
 			};
-			let first = loan
-				.payments
-				.iter()
-				.filter(inside)
-				.min_by_key(|paid| paid.on);
+			let mut first: Option<&LoanPayment> = None;
+			for paid in loan.payments.iter().filter(inside) {
+				let sooner = first.is_none_or(|first| paid.on < first.on);
+				if sooner && !loan.pays_off(paid.on)? {
+					first = Some(paid);
+				}
+			}
 			return Ok(first.map(|paid| LoanQuestion::PayingAgain {
 				payment: paid.row.clone(),
 				date: paid.on,
@@ -518,6 +523,8 @@ impl<'a> InterestBook<'a> {
 			reconciled: last_reconciled.filter(|on| *on >= tile.end),
 			holds: tile.holds,
 			took_unpaid: Some(tile.took).filter(|took| *took > Money::ZERO),
+			may_be_paid: Some(tile.paid)
+				.filter(|paid| *paid > self.budget.format.smallest_unit().times(1)),
 		})
 	}
 

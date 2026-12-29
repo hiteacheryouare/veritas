@@ -7,7 +7,7 @@ use veritas_domain::{
 	interest_day_from, interest_day_until, month_interest,
 };
 
-use super::periods::{Stretch, Tile, tile};
+use super::periods::{Stretch, Tile, TileState, tile};
 use super::{Balances, LoanRow};
 use crate::split::{less, more};
 
@@ -144,6 +144,12 @@ struct Walk<'a> {
 	/// How much of what is carried or owing the person typed. It is for no days,
 	/// so a row that stays has only what its record says it took.
 	typed: Money,
+	/// What payments made inside a stretch paid of the interest that is in no
+	/// row yet (INT-4.1h). The next rows are that much less.
+	ahead: Money,
+	/// What had built by the last payment looked at and is in no row before it.
+	/// A daily loan's row across that day has this much from before it.
+	running: Option<Money>,
 	paid: BTreeSet<(&'a ScheduleId, CivilDate)>,
 	tiles: Vec<Tile>,
 }
@@ -310,7 +316,7 @@ impl LoanInterest {
 		let mut found: Vec<&LoanPayment> = self
 			.payments
 			.iter()
-			.filter(|paid| paid.on <= on && self.counts(paid))
+			.filter(|paid| paid.on <= on && (self.counts(paid) || self.pays_inside(paid)))
 			.collect();
 		found.sort_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)));
 		found
@@ -353,7 +359,7 @@ impl LoanInterest {
 		between.iter().try_fold(start, |owing, paid| {
 			Ok(match left.filter(|(day, _)| *day == paid.on) {
 				Some((day, left)) => less(left, walk.added_by(day)?),
-				None if self.span_on(paid.on).is_some() => owing,
+				None if self.span_on(paid.on).is_some() => less(owing, paid.interest),
 				None if paid.principal > Money::ZERO => Money::ZERO,
 				None => less(owing, paid.interest),
 			})
@@ -368,6 +374,77 @@ impl LoanInterest {
 			LoanMethod::Daily365 | LoanMethod::Daily36525 => true,
 		};
 		started && self.after_start(paid.on) && self.span_on(paid.on).is_none()
+	}
+
+	/// Whether a payment pays interest inside a stretch (INT-4.1h). One of
+	/// principal alone covers no days there.
+	fn pays_inside(&self, paid: &LoanPayment) -> bool {
+		let inside = self.span_on(paid.on).is_some() && paid.interest > Money::ZERO;
+		inside && self.after_start(paid.on)
+	}
+
+	/// Whether nothing is owed once a payment is made. Interest we would work
+	/// out again after it isn't owed yet.
+	pub(crate) fn pays_off(&self, on: CivilDate) -> Result<bool, CoreError> {
+		let later = self.periods.iter().filter(|period| period.end >= on);
+		let again: BTreeSet<&TransactionId> = later
+			.filter(|period| !self.fixed.contains(&period.end))
+			.filter_map(|period| period.transaction.as_ref())
+			.collect();
+		let rows = self.rows.iter();
+		let rows = rows.filter(|row| row.id.as_ref().is_none_or(|id| !again.contains(id)));
+		let balances = Balances::new(rows, self.added, &BTreeSet::new())?;
+		Ok(balances.owed(on) == Money::ZERO)
+	}
+
+	/// How much interest a payment inside a stretch can pay, and the payments
+	/// before the stretch's next row that have some of it already (INT-4.1h).
+	pub(crate) fn new_inside(
+		&self,
+		payment: &LoanPayment,
+	) -> Result<(Money, Vec<LaterInterest>), CoreError> {
+		let later: Vec<&LoanPayment> = self
+			.payments
+			.iter()
+			.filter(|paid| paid.on > payment.on && self.pays_inside(paid))
+			.collect();
+		let last = later.iter().map(|paid| paid.on).max();
+		let next = match last {
+			Some(last) => {
+				let ends = self.periods_before(last)?.into_iter();
+				ends.map(|(_, end, _)| end).find(|end| *end >= payment.on)
+			}
+			None => None,
+		};
+		let later: Vec<&LoanPayment> = later
+			.into_iter()
+			.filter(|paid| next.is_none_or(|end| paid.on <= end))
+			.collect();
+		let through = |paid: &&LoanPayment| paid.on <= payment.on;
+		let without = LoanInterest {
+			payments: self.payments.iter().filter(through).cloned().collect(),
+			..self.clone()
+		};
+		let new = without.walk(payment.on)?.unpaid_before(payment.on)?;
+		let Some(last) = later.iter().map(|paid| paid.on).max() else {
+			return Ok((new, Vec::new()));
+		};
+		let by_then = without.walk(last)?.unpaid_before(last)?;
+		let theirs = Money::checked_sum(later.iter().map(|paid| paid.interest))?;
+		Ok((
+			self.left_new(new, less(by_then, theirs)),
+			later_interest(later),
+		))
+	}
+
+	/// What is new of `new` when later payments leave `left` of it, which may be
+	/// off by rounding.
+	fn left_new(&self, new: Money, left: Money) -> Money {
+		if less(new, left) <= self.unit.times(1) {
+			new
+		} else {
+			left
+		}
 	}
 
 	/// The interest a payment is due to carry after the ones already made, or
@@ -423,12 +500,7 @@ impl LoanInterest {
 		})?;
 		let theirs = Money::checked_sum(later.iter().map(|paid| paid.interest))?;
 		let left = less(by_then.unwrap_or(Money::ZERO), theirs);
-		let is_rounding = less(new, left) <= self.unit.times(1);
-		let later = later.into_iter().map(|paid| LaterInterest {
-			on: paid.on,
-			interest: paid.interest,
-		});
-		Ok((if is_rounding { new } else { left }, later.collect()))
+		Ok((self.left_new(new, left), later_interest(later)))
 	}
 
 	/// [`Self::due_with`] for a forecast, where a payment entered further ahead
@@ -472,6 +544,7 @@ impl LoanInterest {
 				self.unit.round(left)
 			}
 		};
+		let owing = less(owing, walk.ahead);
 		let added = walk.added_by(paid)?;
 		Ok(LeftUnpaid {
 			all: more(added, owing),
@@ -775,6 +848,8 @@ impl LoanInterest {
 			},
 			short_since: None,
 			typed: Money::ZERO,
+			ahead: Money::ZERO,
+			running: None,
 			paid: BTreeSet::new(),
 			tiles: Vec::new(),
 		};
@@ -811,13 +886,24 @@ impl LoanInterest {
 			while let Some(period) = periods.next_if(|(_, end, _)| *end < payment.on) {
 				walk.add(period)?;
 			}
-			walk.pay(payment)?;
+			if self.pays_inside(payment) {
+				walk.pay_inside(payment)?;
+			} else {
+				walk.pay(payment)?;
+			}
 		}
 		if let Some((day, amount)) = left {
 			while let Some(period) = periods.next_if(|period| walk.begins_by(period, day)) {
 				walk.add(period)?;
 			}
 			walk.leave(day, amount, taken(day)?)?;
+		}
+		if through == Through::Payment && self.method != LoanMethod::Monthly {
+			while let Some(period) = periods.next_if(|(_, end, _)| *end < on) {
+				walk.add(period)?;
+			}
+			let left = walk.unpaid_before(on)?;
+			walk.running = (walk.ahead > Money::ZERO).then_some(left);
 		}
 		while let Some(period) = periods.next_if(|period| match through {
 			Through::Today => true,
@@ -917,10 +1003,12 @@ impl<'a> Walk<'a> {
 		};
 		let figure = row.amount.checked_neg()?;
 		let days = holds(tile);
+		let running = self
+			.running
+			.filter(|_| !self.loan.fixed.contains(&tile.end));
 		let ours = record.is_none_or(|period| {
 			period.transaction.is_none() || period.computed == Some(row.amount)
 		});
-		let left_short = tile.short && ours;
 		let earlier = self.loan.periods.iter().filter(|one| one.end < tile.end);
 		let earlier: Vec<HeldDays> = earlier.map(InterestPeriod::days).collect();
 		let until = HeldDays {
@@ -939,11 +1027,12 @@ impl<'a> Walk<'a> {
 		let alone = since.without(&earlier)? == since.without(&[])?;
 		// What a payment left unpaid is for days before it, whatever share of the
 		// row's days those are.
-		let its_days = self.charged(days)? == Some(built);
-		let before = match self
-			.charged(since)?
-			.filter(|_| left_short && alone && !its_days)
-		{
+		let charged = self.charged(days)?;
+		let paid_inside =
+			charged.is_some_and(|charged| less(charged, built) > self.loan.unit.times(1));
+		let its_own = ours && (tile.short && charged != Some(built) || paid_inside);
+		let before = match self.charged(since)?.filter(|_| its_own && alone) {
+			_ if running.is_some() => running.unwrap_or_default(),
 			Some(after) if days.from < day => less(figure, after),
 			_ => more(took, share),
 		};
@@ -1125,10 +1214,112 @@ impl<'a> Walk<'a> {
 		Ok(last)
 	}
 
+	/// The interest in no row that a payment inside a stretch can pay: every day
+	/// before it, or a monthly loan's months due and the one under way.
+	fn unpaid_before(&self, on: CivilDate) -> Result<Money, CoreError> {
+		let built = match self.covered {
+			Covered::Days { .. } => self.period(&self.balances, day_before(on)?)?.0,
+			Covered::Months { next, owing, .. } => match self.under_way(next, on)? {
+				Some(due) => self.period(&self.balances, due)?.0,
+				None => owing,
+			},
+		};
+		Ok(less(built, self.ahead))
+	}
+
+	/// The due date of the month that has the day before `on` in it. `None` when
+	/// `next` is after that.
+	fn under_way(&self, next: CivilDate, on: CivilDate) -> Result<Option<CivilDate>, CoreError> {
+		let due = interest_day_from(on, self.loan.day)?;
+		Ok((next <= due).then_some(due))
+	}
+
+	/// Counts a payment of interest inside a stretch (INT-4.1h). What is beyond
+	/// the interest built before it pays nothing.
+	fn pay_inside(&mut self, payment: &LoanPayment) -> Result<(), CoreError> {
+		let settles = self.loan.pays_off(payment.on)?;
+		if settles {
+			self.drop_waiting(payment.on)?;
+		}
+		let left = self.unpaid_before(payment.on)?;
+		let monthly = matches!(self.covered, Covered::Months { .. });
+		if !settles {
+			self.may_be_paid(payment, less(payment.interest, left));
+		}
+		if !settles && (monthly || payment.interest < left) {
+			self.ahead = more(self.ahead, payment.interest.min(left));
+			return Ok(());
+		}
+		let covered = match self.covered {
+			Covered::Days { from, .. } => Covered::Days {
+				from: from.max(payment.on),
+				carried: Money::ZERO,
+			},
+			Covered::Months {
+				next, taken, after, ..
+			} => match self.under_way(next, payment.on)? {
+				Some(due) => Covered::Months {
+					next: self.due_after(due)?,
+					taken: Money::ZERO,
+					owing: Money::ZERO,
+					after: None,
+				},
+				None => Covered::Months {
+					next,
+					taken,
+					owing: Money::ZERO,
+					after,
+				},
+			},
+		};
+		self.covered = covered;
+		(self.short_since, self.typed, self.ahead) = (None, Money::ZERO, Money::ZERO);
+		Ok(())
+	}
+
+	/// What a payment has above the interest built before it may be for entries
+	/// that wait, the last of them first.
+	fn may_be_paid(&mut self, payment: &LoanPayment, above: Money) {
+		let mut above = above;
+		for tile in self.tiles.iter_mut().rev() {
+			if tile.state == TileState::Held && tile.end < payment.on {
+				let paid = above.min(less(tile.interest, tile.paid));
+				tile.paid = more(tile.paid, paid);
+				above = less(above, paid);
+			}
+		}
+	}
+
+	/// Leaves out the entries before a payoff that aren't in the balance yet.
+	fn drop_waiting(&mut self, before: CivilDate) -> Result<(), CoreError> {
+		for tile in &mut self.tiles {
+			if tile.state.open() && tile.end < before {
+				(tile.interest, tile.paid) = (Money::ZERO, Money::ZERO);
+			}
+		}
+		let waits = |row: &LoanRow| row.added && row.id.is_none() && row.date < before;
+		self.rows.retain(|row| !waits(row));
+		self.balances = Balances::new(self.rows.iter(), self.loan.added, &self.capitalizes)?;
+		Ok(())
+	}
+
+	/// Takes what was paid inside a stretch, and is in no row, off what is
+	/// carried or owing and then the month under way.
+	fn count_ahead(&mut self) {
+		let ahead = std::mem::replace(&mut self.ahead, Money::ZERO);
+		match &mut self.covered {
+			Covered::Days { carried, .. } => *carried = less(*carried, ahead),
+			Covered::Months { owing, taken, .. } => {
+				*taken = more(*taken, less(ahead, *owing));
+				*owing = less(*owing, ahead);
+			}
+		}
+	}
+
 	fn due(&self, payment: &LoanPayment) -> Result<Money, CoreError> {
-		match self.covered {
+		let due = match self.covered {
 			Covered::Days { from, carried } => {
-				self.built_with(carried, &self.balances, from, payment.on)
+				self.built_with(carried, &self.balances, from, payment.on)?
 			}
 			Covered::Months {
 				next, taken, owing, ..
@@ -1138,9 +1329,10 @@ impl<'a> Walk<'a> {
 					None => Vec::new(),
 				};
 				let due = months.iter().fold(owing, |all, (_, left)| more(all, *left));
-				Ok(self.loan.unit.round(due))
+				self.loan.unit.round(due)
 			}
-		}
+		};
+		Ok(less(due, self.ahead))
 	}
 
 	/// The days of a monthly loan's first month that the balance it was added
@@ -1175,7 +1367,8 @@ impl<'a> Walk<'a> {
 			return self.due(payment);
 		};
 		let months = self.months(&self.balances, next, taken, payment.settles_to())?;
-		Ok(months.iter().fold(owing, |all, (_, left)| more(all, *left)))
+		let due = months.iter().fold(owing, |all, (_, left)| more(all, *left));
+		Ok(less(due, self.ahead))
 	}
 
 	/// Owes a figure the person typed, which gives no days to the row that takes
@@ -1184,7 +1377,7 @@ impl<'a> Walk<'a> {
 		let (Covered::Days { carried: left, .. } | Covered::Months { owing: left, .. }) =
 			&mut self.covered;
 		*left = Money::ZERO;
-		(self.short_since, self.typed) = (None, Money::ZERO);
+		(self.short_since, self.typed, self.ahead) = (None, Money::ZERO, Money::ZERO);
 		self.carry(amount);
 	}
 
@@ -1204,6 +1397,7 @@ impl<'a> Walk<'a> {
 			// The period under way charges these days once it ends.
 			Covered::Days { from, carried } if from < day && self.loan.span_on(day).is_some() => {
 				let built = more(carried, self.built(&self.balances, from, day)?);
+				let built = less(built, self.ahead);
 				self.carry(less(less(amount, built), taken));
 				return Ok(());
 			}
@@ -1226,6 +1420,7 @@ impl<'a> Walk<'a> {
 	/// A date that takes a month still ahead of the payment is paid as a payment
 	/// of its own, so part of one counts toward its month.
 	fn pay(&mut self, payment: &'a LoanPayment) -> Result<(), CoreError> {
+		self.count_ahead();
 		let count = payment.dates.len();
 		let known = count > 1 && payment.on_each.len() == count;
 		let monthly = matches!(self.covered, Covered::Months { .. });
@@ -1656,6 +1851,9 @@ impl<'a> Walk<'a> {
 			}
 			None if end >= self.loan.accrue_from => {
 				let typed = std::mem::replace(&mut self.typed, Money::ZERO);
+				let built = interest;
+				interest = less(built, self.ahead);
+				self.ahead = less(self.ahead, built);
 				took = typed.min(interest);
 				self.covered = covered;
 				// What the row being worked out again took passes the others by.
@@ -1694,6 +1892,7 @@ impl<'a> Walk<'a> {
 			state,
 			holds,
 			took,
+			paid: Money::ZERO,
 		});
 		Ok(())
 	}
@@ -1701,7 +1900,10 @@ impl<'a> Walk<'a> {
 	fn unpaid(&self, today: CivilDate) -> Result<Unpaid, CoreError> {
 		match self.covered {
 			Covered::Days { from, carried } => Ok(Unpaid {
-				interest: self.built_with(carried, &self.balances, from, today)?,
+				interest: less(
+					self.built_with(carried, &self.balances, from, today)?,
+					self.ahead,
+				),
 				months: 0,
 			}),
 			Covered::Months {
@@ -1720,8 +1922,9 @@ impl<'a> Walk<'a> {
 					}
 				};
 				let rate = RateHistory::flat(self.month_rate(coming)?.unwrap_or(0));
+				let interest = self.built_at(due, &rate, &self.balances, from, today)?;
 				Ok(Unpaid {
-					interest: self.built_at(due, &rate, &self.balances, from, today)?,
+					interest: less(interest, self.ahead),
 					months: u32::try_from(months.len()).unwrap_or(u32::MAX),
 				})
 			}
@@ -1741,6 +1944,14 @@ impl LoanInterest {
 				.iter()
 				.any(|period| period.end == end || next(period))
 	}
+}
+
+fn later_interest(paid: Vec<&LoanPayment>) -> Vec<LaterInterest> {
+	let each = paid.into_iter().map(|paid| LaterInterest {
+		on: paid.on,
+		interest: paid.interest,
+	});
+	each.collect()
 }
 
 /// Whether `left` is at least half of what a month needs.

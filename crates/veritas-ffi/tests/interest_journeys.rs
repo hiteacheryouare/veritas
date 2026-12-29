@@ -28,12 +28,12 @@ use veritas_ffi::{
 	InterestChange, InterestChanges, InterestCommand, InterestCompounds, InterestCountedElsewhere,
 	InterestFigure, InterestHome, InterestPosting, InterestRateDraft, InterestRateText,
 	InterestReading, InterestRevision, InterestToPrincipal, LoanBillSwitch, LoanChargedOnAdded,
-	LoanDetails, LoanDetailsPreview, LoanInterestMethod, LoanPaying, LoanPaymentDraft,
-	LoanPaymentPart, LoanQuestion, LoanRateAnswer, LoanStretch, LoanStretchReason, Month,
-	NewAccount, NewAccountKind, NumberStyle, RegisterFilter, RegisterScope, RegisterSort,
-	RegisterSortKey, SavingsInterest, Session, SplitLineDraft, TransactionDraft,
-	ai_snapshot_defaults, change_bill_line, interest_rate_apy, interest_rate_text,
-	read_interest_rate,
+	LoanDetails, LoanDetailsPreview, LoanInterestMethod, LoanInterestTwice, LoanPaying,
+	LoanPaymentDraft, LoanPaymentPart, LoanQuestion, LoanRateAnswer, LoanStretch,
+	LoanStretchReason, Month, NewAccount, NewAccountKind, NumberStyle, RegisterFilter,
+	RegisterScope, RegisterSort, RegisterSortKey, SavingsInterest, Session, SplitLineDraft,
+	TransactionDraft, ai_snapshot_defaults, change_bill_line, interest_rate_apy,
+	interest_rate_text, read_interest_rate,
 };
 
 struct Unpark(Thread);
@@ -1177,8 +1177,8 @@ fn interest_typed_twice_is_warned_about() {
 	let payment = |date: &str, notes: Option<&str>| TransactionDraft {
 		payee_name: None,
 		splits: vec![
-			line(-7_000, Some(&to_loan), None),
-			line(-3_000, None, notes),
+			line(-4_000, Some(&to_loan), None),
+			line(-6_000, None, notes),
 		],
 		..typed(&checking, date, -10_000, "")
 	};
@@ -1189,11 +1189,7 @@ fn interest_typed_twice_is_warned_about() {
 			.unwrap()
 	};
 	let loan = books.account.as_str();
-	let (in_payments, added) = (
-		Some(InterestCountedElsewhere::InPayments),
-		Some(InterestCountedElsewhere::Added),
-	);
-	let undo = books.undo_name();
+	let in_payments = Some(InterestCountedElsewhere::InPayments);
 	// Its interest is added from January 1.
 	let row = |date: &str, amount: i64| typed(loan, date, amount, "INTEREST CHARGE");
 	assert_eq!(warns(row("2026-12-31", -6_800), None), in_payments);
@@ -1201,8 +1197,22 @@ fn interest_typed_twice_is_warned_about() {
 	assert_eq!(warns(row("2026-12-31", 6_800), None), None);
 	let fee = typed(loan, "2026-12-31", -2_500, "Late fee");
 	assert_eq!(warns(fee, None), None);
-	assert_eq!(warns(payment("2027-01-15", Some("Interest")), None), added);
-	assert_eq!(warns(payment("2027-01-15", Some("Escrow")), None), None);
+	let undo = books.undo_name();
+	// 14 days of February had built 3128, and January is in the balance.
+	assert_eq!(
+		warns(payment("2027-02-15", Some("Interest")), None),
+		Some(InterestCountedElsewhere::Added {
+			interest: 6_000,
+			twice: LoanInterestTwice {
+				amount: 2_872,
+				through: "2027-01-31".to_owned(),
+				new_interest: 3_128,
+				later_payments: Vec::new(),
+			},
+		})
+	);
+	assert_eq!(warns(payment("2027-02-15", Some("Escrow")), None), None);
+	assert_eq!(warns(payment("2027-01-15", Some("Interest")), None), None);
 	assert_eq!(warns(payment("2026-12-31", Some("Interest")), None), None);
 	assert_eq!(books.undo_name(), undo, "asking writes nothing");
 
@@ -1383,18 +1393,24 @@ fn paid_again() -> Books {
 	books
 }
 
-/// INT-4.1b: interest typed for a day we add it.
+/// INT-4.1h: a bill paid while its loan's interest is added is warned about only
+/// above what built since the last row.
 #[test]
 fn a_bill_paid_while_its_loans_interest_is_added_is_warned_about() {
 	let mut books = student_loan();
 	let bill = loan_bill(&books, &[]);
 	books.on("2027-03-01");
 	let on = ("2027-02-15", 10_000);
-	let (_, typed) = paid_with(&books, &bill, on, &[3_000]);
-	assert_eq!(typed.already_adding, [books.account.clone()]);
-	assert!(typed.counted_twice.is_empty() && typed.lines_without.is_none());
-	let (_, untyped) = paid_with(&books, &bill, on, &[]);
-	assert!(untyped.already_adding.is_empty());
+	for (typed, amount) in [
+		(vec![], None),
+		(vec![3_000], None),
+		(vec![6_000], Some(2_872)),
+	] {
+		let (_, shown) = paid_with(&books, &bill, on, &typed);
+		let twice = shown.counted_twice.first().map(|found| found.twice.amount);
+		assert_eq!(twice, amount, "{typed:?}");
+		assert_eq!(shown.lines_without.is_some(), amount.is_some(), "{typed:?}");
+	}
 }
 
 /// INT-4.1e: Mark Paid warns about interest that was already added, over all of
@@ -1460,7 +1476,6 @@ fn a_bill_paid_with_interest_already_added_is_warned_about() {
 		let books = paid_again();
 		let bill = loan_bill(&books, &shares);
 		let (mut payment, shown) = paid_with(&books, &bill, (date, amount), &typed);
-		assert!(shown.already_adding.is_empty(), "{case}");
 		let found = shown.counted_twice.iter().map(|found| {
 			assert_eq!(found.loan_name, "Rainy day");
 			assert_eq!(found.twice.through, "2027-02-28");

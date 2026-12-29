@@ -518,7 +518,12 @@ public struct InterestWords: Equatable, Sendable {
 
 	public static let alreadyAdding = "We're already adding this loan's interest each month, so this would count it twice."
 	public static let comesFromPayments = "This loan's interest comes from its payments, so this would count it twice."
-	public static func counted(_ elsewhere: InterestCountedElsewhere) -> String { elsewhere == .added ? alreadyAdding : comesFromPayments }
+	public static func counted(_ elsewhere: InterestCountedElsewhere) -> String {
+		switch elsewhere {
+		case .added: alreadyAdding
+		case .inPayments: comesFromPayments
+		}
+	}
 	public func countedTwice(_ twice: LoanInterestTwice, of interest: Int64) -> String {
 		let warning = "We already added this loan's interest through \(day(twice.through)), so \(amount(twice.amount)) of this \(amount(interest)) would be counted twice."
 		return [warning, laterInterest(twice.laterPayments)].compactMap(\.self).joined(separator: " ")
