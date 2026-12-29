@@ -694,16 +694,21 @@ fn interest_again(
 		.iter()
 		.map(|(date, _)| *date)
 		.collect();
-	let mut by_loan: BTreeMap<&AccountId, (Money, bool)> = BTreeMap::new();
+	let mut by_loan: BTreeMap<&AccountId, (Money, Money, bool)> = BTreeMap::new();
 	for line in &preview.lines {
-		if let (Some(loan), Some(LoanPart::Interest)) = (&line.loan, line.part) {
-			let (interest, typed) = by_loan.entry(loan).or_default();
-			*interest = interest.checked_add(line.amount.checked_abs()?)?;
-			*typed |= !line.estimate;
+		let Some(loan) = &line.loan else { continue };
+		let (interest, principal, typed) = by_loan.entry(loan).or_default();
+		match line.part {
+			Some(LoanPart::Interest) => {
+				*interest = interest.checked_add(line.amount.checked_abs()?)?;
+				*typed |= !line.estimate;
+			}
+			None => *principal = principal.checked_add(line.amount.checked_abs()?)?,
+			Some(_) => {}
 		}
 	}
 	let (mut found, mut adding) = (Vec::new(), Vec::new());
-	for (loan, (interest, typed)) in by_loan {
+	for (loan, (interest, principal, typed)) in by_loan {
 		if interest <= Money::ZERO || data.tracked_interest(loan).is_none() {
 			continue;
 		}
@@ -719,11 +724,14 @@ fn interest_again(
 		if typed && ours.due == Err(NoPrefill::Added) {
 			adding.push(loan.clone());
 		}
-		found.extend(ours.counted_twice(interest).map(|twice| InterestTwice {
-			loan: loan.clone(),
-			interest,
-			twice,
-		}));
+		found.extend(
+			ours.counted_twice(interest, principal)
+				.map(|twice| InterestTwice {
+					loan: loan.clone(),
+					interest,
+					twice,
+				}),
+		);
 	}
 	Ok((found, adding))
 }

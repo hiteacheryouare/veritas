@@ -3054,6 +3054,48 @@ fn interest_already_added_is_never_charged_again() {
 	assert!(computed(&book).contains(&None), "the person's own figure");
 }
 
+/// INT-4.1e in Move money. What is typed over the 3128 that is new is only
+/// counted twice while that much would still be owed.
+#[test]
+fn use_never_takes_a_loan_below_nothing_and_settles_it_in_one_press() {
+	let mut book = owing("2027-01-01", AccountLabel::StudentLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2027-01-01");
+	});
+	run(&mut book, "2027-03-01");
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-03-01")
+	});
+	book.today = day("2027-03-15");
+	let warned = |total: i64, typed: i64| {
+		let found = preview(&book, "2027-03-15", total, typed).counted_twice;
+		found.map(|found| (found.amount.minor(), found.new.minor()))
+	};
+	assert_eq!(warned(1_216_312, 3_131), None);
+	assert_eq!(warned(1_216_309, 16_309), Some((13_181, 3_128)));
+
+	let owed = 1_213_181;
+	for total in [
+		10_000, 1_213_181, 1_216_309, 1_216_312, 1_220_000, 1_230_000,
+	] {
+		for typed in (0..=20_000)
+			.step_by(1_009)
+			.chain([3_127, 3_128, 3_131, 16_309])
+		{
+			let left = owed - (total - typed);
+			let case = format!("{total} with {typed}");
+			let Some((amount, to_use)) = warned(total, typed) else {
+				continue;
+			};
+			assert!(left > 0, "{case}: it reaches 0 as typed");
+			assert!(amount > 2 && amount <= left, "{case}");
+			assert!(owed - (total - to_use) >= 0, "{case}: Use pays too much");
+			assert_eq!(warned(total, to_use), None, "{case}: Use settles it");
+		}
+	}
+}
+
 fn whole(book: &mut Book, date: &str) {
 	let wanted = Draft {
 		id: None,

@@ -341,10 +341,11 @@ fn interest_due(
 		today,
 	)?;
 	let room = draft.parts.room()?;
+	let principal = draft.parts.principal()?;
 	Ok(found.map(|found| InterestDue {
 		interest: found.interest(room),
 		why_blank: found.due.err(),
-		counted_twice: found.counted_twice(draft.parts.interest),
+		counted_twice: found.counted_twice(draft.parts.interest, principal),
 	}))
 }
 

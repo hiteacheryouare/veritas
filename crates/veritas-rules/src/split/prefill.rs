@@ -16,6 +16,10 @@ pub struct Prefill {
 	/// Interest added to the balance that nothing has covered yet.
 	added: Money,
 	added_through: Option<CivilDate>,
+	/// How many added rows still hold some of it.
+	added_rows: i64,
+	/// What is owed on the payment's date without it.
+	owed: Money,
 }
 
 /// Interest that was already counted when it was added (INT-4.1e).
@@ -24,7 +28,8 @@ pub struct CountedTwice {
 	pub through: CivilDate,
 	/// How much of the payment's interest.
 	pub amount: Money,
-	/// The most of it that is new, 0 when none is.
+	/// What to fill in instead: what is new, or more where less would pay the
+	/// loan past what is owed.
 	pub new: Money,
 	/// The later payments that have interest already, oldest first.
 	pub later: Vec<LaterInterest>,
@@ -84,16 +89,25 @@ impl Prefill {
 			Err(_) => (None, Vec::new()),
 		};
 		later.sort_by_key(|paid| paid.on);
+		let added = tracked.uncovered(on)?;
 		let rows = tracked.rows.iter();
+		let mut rows: Vec<_> = rows.filter(|row| row.added && row.date <= on).collect();
+		rows.sort_by_key(|row| std::cmp::Reverse(row.date));
+		let (mut added_rows, mut left) = (0, added);
+		for row in &rows {
+			if left > Money::ZERO {
+				added_rows += 1;
+				left = less(left, row.amount.checked_abs()?);
+			}
+		}
 		Ok(Some(Prefill {
 			due,
 			new,
 			later,
-			added: tracked.uncovered(on)?,
-			added_through: rows
-				.filter(|row| row.added && row.date <= on)
-				.map(|row| row.date)
-				.max(),
+			added,
+			added_through: rows.first().map(|row| row.date),
+			added_rows,
+			owed: book.owed(on),
 		}))
 	}
 
@@ -104,14 +118,17 @@ impl Prefill {
 		(due > Money::ZERO).then_some(due)
 	}
 
-	pub fn counted_twice(&self, interest: Money) -> Option<CountedTwice> {
+	/// A payment that leaves nothing owed counted nothing twice, and a cent for
+	/// each added row is rounding.
+	pub fn counted_twice(&self, interest: Money, principal: Money) -> Option<CountedTwice> {
 		let new = self.new?;
-		let amount = less(interest, new).min(self.added);
+		let left = less(self.owed, principal);
+		let amount = less(interest, new).min(self.added).min(left);
 		let through = self.added_through?;
-		(amount > Money::ZERO).then_some(CountedTwice {
+		(amount > Money::from_minor(self.added_rows)).then_some(CountedTwice {
 			through,
 			amount,
-			new,
+			new: new.max(less(interest, left)),
 			later: self.later.clone(),
 		})
 	}

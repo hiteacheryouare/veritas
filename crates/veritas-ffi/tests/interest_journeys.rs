@@ -1223,6 +1223,36 @@ fn a_bill_paid_with_interest_already_added_is_warned_about() {
 	}
 }
 
+/// INT-4.1e's rounding and payoffs. 13181 was added in two rows, so 2 cents
+/// over what is new is rounding.
+#[test]
+fn a_payment_that_reaches_nothing_owed_counts_nothing_twice() {
+	for (amount, typed, warned, owed) in [
+		(1_216_312, 3_131, None, 0),
+		(1_216_309, 16_309, Some((13_181, 3_128)), 0),
+		(1_216_312, 16_312, Some((13_181, 3_131)), 0),
+		(30_000, 3_130, None, 1_213_181 - 26_870),
+		(30_000, 3_131, Some((3, 3_128)), 1_213_181 - 26_872),
+		(20_000, 20_000, Some((13_181, 3_128)), 1_213_181 - 16_872),
+		(1_220_000, 16_309, Some((9_490, 6_819)), 0),
+	] {
+		let case = format!("{amount} with {typed}");
+		let books = paid_again();
+		let bill = loan_bill(&books, &[]);
+		let (mut payment, shown) = paid_with(&books, &bill, ("2027-03-15", amount), &[typed]);
+		let found = shown.counted_twice.iter();
+		let found = found.map(|found| (found.twice.amount, found.twice.new_interest));
+		assert_eq!(found.collect::<Vec<_>>(), Vec::from_iter(warned), "{case}");
+		if let Some(without) = shown.lines_without {
+			payment.lines = Some(without);
+			let used = previewed(&books, &payment);
+			assert_eq!(used.counted_twice, [], "{case}: Use settles it");
+		}
+		books.session.perform(Command::PayBill { payment }).unwrap();
+		assert_eq!(books.balance(), -owed, "{case}");
+	}
+}
+
 /// One step adds the account and turns its interest on, and one undoes both.
 #[test]
 fn a_savings_account_can_be_added_with_its_rate() {
