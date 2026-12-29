@@ -577,6 +577,12 @@ How much plain-English help shows depends on the experience answer from onboardi
 - `WhatsThis("To Budget", "…")`: a small ⓘ (`.icon`) that opens a popover with the term and a sentence or two.
 - Tooltips (`.help`) stay on every control at every level.
 
+## Chart legends
+
+`ChartLegendRow` names a chart's lines and bars on one row when they fit, and in a column when they don't. Each `LegendSwatch` is a 10 pt bar or a 16 pt stroke. A stroke takes the dash pattern of the line it names, from the same constant the chart draws with (`ChartDash`, or `ForecastColors.dash` on Forecast), so the two can't drift apart. Two lines on one chart never differ by colour alone: one of them gets a dash.
+
+`ReportLegend` is the column beside the chart on a full page: a custom report's groups, or a stacked Net worth card's accounts, each with its colour dot.
+
 ## Depth
 
 Screens show what the median person touches day to day. Everything else is one click deeper, never removed, and never only behind a right-click:

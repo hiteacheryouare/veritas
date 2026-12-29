@@ -138,7 +138,7 @@ One token API colors every chart: `ChartPalette` in VeritasDesign (`Color.chartS
 - **Checks:** the dataviz validator passes both modes. Worst neighbor distance (OKLab x 100): normal vision 26.0 in light and 20.1 in dark, colorblind 23.2 in light and 17.1 in dark (targets 15 and 8). `ChartPaletteTests` holds those floors.
 - **Contrast relief:** in light mode sky, aqua and lime are about 2.1:1 on a white surface, and in dark mode raspberry and copper sit just under 3:1. So every chart has a legend, direct labels or a table view, and a mark never relies on its color alone.
 - **Sankey:** the spending groups take the series in order and skip sky and copper, because income is the secondary blue and debt paydown is brown. A category takes its group's color.
-- **Calendar and money in and out** are not categorical. They use money in (`color-money-income-fill`) and money out (`color-chart-expense`), a light tint for a day with transactions and a solid fill for its share of the month.
+- **Calendar and money in and out** are not categorical. They use money in (`color-money-income-fill`) and money out (`color-chart-expense`), a light tint for a day with transactions and a solid fill for its share of the month. The Calendar report card is the exception: its days keep green for money in (`color-money-available-fill`) and red for money out (`color-money-overspent-fill`), with a Money in and Money out legend beside them (Ryan, 2026-12-29). Leave them green and red.
 
 
 ### Balance graphs

@@ -293,7 +293,7 @@ extension MonteCarloRunWords {
 		return lines
 	}
 
-	private func spentWorking(_ year: MonteCarloYear) -> String {
+	public func spentWorking(_ year: MonteCarloYear) -> String {
 		let spent = money(year.spent)
 		let planned = money(year.plannedSpending)
 		switch year.spentVersusPlan {

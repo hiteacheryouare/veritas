@@ -242,7 +242,21 @@ struct CustomReportChart: View {
 /// Actual's legend beside the graph: every group with its color, scrolling
 /// when there are more than fit.
 struct ReportLegend: View {
-	let series: [ReportSeries]
+	struct Entry: Identifiable {
+		let id: String
+		let name: String
+		let color: UInt8
+	}
+
+	let series: [Entry]
+
+	init(series: [ReportSeries]) {
+		self.series = series.map { Entry(id: $0.id, name: $0.name, color: $0.color) }
+	}
+
+	init(accounts: [NetWorthCardSeries]) {
+		series = accounts.map { Entry(id: $0.accountId, name: $0.name, color: $0.color) }
+	}
 
 	var body: some View {
 		ScrollView {

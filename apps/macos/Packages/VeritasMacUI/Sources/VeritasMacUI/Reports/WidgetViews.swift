@@ -54,16 +54,22 @@ struct WidgetBody: View {
 			ScrollView { MarkdownText(text: text) }
 		case .calendar(let months):
 			if expanded {
-				ScrollView {
-					VStack(alignment: .leading, spacing: Spacing.s4) {
-						ForEach(months.reversed(), id: \.start) { month in
-							Text(Month(date: month.start).map(ReportPeriod.monthYear) ?? month.start).font(.text(.body, weight: .semibold))
-							CalendarGrid(month: month, format: format, cellHeight: 44)
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					CalendarCardLegend.row
+					ScrollView {
+						VStack(alignment: .leading, spacing: Spacing.s4) {
+							ForEach(months.reversed(), id: \.start) { month in
+								Text(Month(date: month.start).map(ReportPeriod.monthYear) ?? month.start).font(.text(.body, weight: .semibold))
+								CalendarGrid(month: month, format: format, cellHeight: 44)
+							}
 						}
 					}
 				}
 			} else if let month = months.last {
-				CalendarGrid(month: month, format: format)
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					CalendarGrid(month: month, format: format)
+					CalendarCardLegend.row
+				}
 			}
 		case .crossover(_, _, let points, let crossover, _, _, _, _, _, _, _, _, _):
 			CrossoverChart(points: points, crossover: crossover, filtered: card.isFiltered, format: format, expanded: expanded)
@@ -265,9 +271,32 @@ private struct NetWorthChart: View {
 	private var values: [Double] { points.map { format.chartValue($0.netWorth) } }
 
 	var body: some View {
+		if !stacked {
+			chart
+		} else if expanded {
+			let legend = ReportLegend(accounts: series)
+			ViewThatFits(in: .horizontal) {
+				HStack(alignment: .top, spacing: Spacing.s4) {
+					chart.frame(minWidth: 360)
+					legend.frame(minWidth: 0, maxWidth: 200).fixedSize(horizontal: true, vertical: false)
+				}
+				VStack(alignment: .leading, spacing: Spacing.s3) {
+					chart
+					legend.frame(height: 96)
+				}
+			}
+		} else {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				chart
+				ChartLegendRow(entries: series.map { .init(title: $0.name, color: CardPalette.mark($0.color), isBar: true) })
+			}
+		}
+	}
+
+	private var chart: some View {
 		let domain = ZeroSplit.domain(values, includesZero: false)
 		let baseline = ZeroSplit.baseline(in: domain)
-		Chart {
+		return Chart {
 			if stacked {
 				ForEach(series, id: \.accountId) { account in
 					ForEach(Array(account.points.enumerated()), id: \.offset) { index, balance in
@@ -369,7 +398,7 @@ private struct SpendingChart: View {
 				ForEach(points, id: \.day) { point in
 					if let other = point.comparison {
 						LineMark(x: .value("Day", point.day), y: .value("Amount", format.chartValue(other)), series: .value("Line", "comparison"))
-							.lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+							.lineStyle(StrokeStyle(lineWidth: 1.5, dash: ChartDash.comparison))
 							.foregroundStyle(Color.textTertiary)
 							.accessibilityLabel("\(names.comparison), \(point.label)")
 					}
@@ -406,10 +435,18 @@ private struct SpendingChart: View {
 			.chartLegend(.hidden)
 			ChartLegendRow(entries: [
 				.init(title: names.month, color: .chartMark(.chartExpense)),
-				.init(title: names.comparison, color: .textTertiary, dashed: true)
+				.init(title: names.comparison, color: .textTertiary, dash: ChartDash.comparison)
 			])
 		}
 	}
+}
+
+/// The dashed lines on report cards, shared by each line and its legend swatch.
+enum ChartDash {
+	static let comparison: [CGFloat] = [4, 4]
+	static let crossoverReturn: [CGFloat] = [3, 3]
+	static let crossoverProjected: [CGFloat] = [5, 5]
+	static let analysisBalance: [CGFloat] = [5, 4]
 }
 
 /// A chart's lines by name, on one row when they fit.
@@ -417,7 +454,8 @@ struct ChartLegendRow: View {
 	struct Entry: Hashable {
 		let title: String
 		let color: Color
-		var dashed = false
+		/// The line's own dash, so the swatch matches it.
+		var dash: [CGFloat] = []
 		var isBar = false
 	}
 
@@ -436,14 +474,14 @@ struct ChartLegendRow: View {
 	}
 
 	private var swatches: some View {
-		ForEach(entries, id: \.self) { LegendSwatch(title: $0.title, color: $0.color, dashed: $0.dashed, isBar: $0.isBar) }
+		ForEach(entries, id: \.self) { LegendSwatch(title: $0.title, color: $0.color, dash: $0.dash, isBar: $0.isBar) }
 	}
 }
 
 struct LegendSwatch: View {
 	let title: String
 	let color: Color
-	var dashed = false
+	var dash: [CGFloat] = []
 	var isBar = false
 
 	var body: some View {
@@ -455,7 +493,7 @@ struct LegendSwatch: View {
 					path.move(to: CGPoint(x: 0, y: 4))
 					path.addLine(to: CGPoint(x: 16, y: 4))
 				}
-				.stroke(color, style: StrokeStyle(lineWidth: 2, dash: dashed ? [4, 3] : []))
+				.stroke(color, style: StrokeStyle(lineWidth: 2, dash: dash))
 				.frame(width: 16, height: 8)
 			}
 			Text(title).foregroundStyle(.textSecondary)
@@ -628,9 +666,9 @@ private struct CrossoverChart: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			chart
 			ChartLegendRow(entries: [
-				.init(title: CardWords.projectedReturn, color: .chartMark(.chartSavings)),
+				.init(title: CardWords.projectedReturn, color: .chartMark(.chartSavings), dash: ChartDash.crossoverReturn),
 				.init(title: CardWords.crossoverCategories(filtered: filtered), color: .chartExpense)
-			] + (points.contains { $0.adjustedExpenses != nil } ? [.init(title: CardWords.crossoverProjectedCategories(filtered: filtered), color: .chartExpense, dashed: true)] : []))
+			] + (points.contains { $0.adjustedExpenses != nil } ? [.init(title: CardWords.crossoverProjectedCategories(filtered: filtered), color: .chartExpense, dash: ChartDash.crossoverProjected)] : []))
 		}
 	}
 
@@ -646,13 +684,14 @@ private struct CrossoverChart: View {
 				if let adjusted = point.adjustedExpenses {
 					LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(adjusted)), series: .value("Line", CardWords.crossoverProjectedCategories(filtered: filtered)))
 						.interpolationMethod(.monotone)
-						.lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 5]))
+						.lineStyle(StrokeStyle(lineWidth: 2, dash: ChartDash.crossoverProjected))
 						.foregroundStyle(Color.chartExpense)
 						.accessibilityLabel("\(CardWords.crossoverProjectedCategories(filtered: filtered)), \(ReportPeriod.monthYear(point.month))")
 						.accessibilityValue(format.axisLabel(format.chartValue(adjusted)))
 				}
 				LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(point.investmentIncome)), series: .value("Line", CardWords.projectedReturn))
 					.interpolationMethod(.monotone)
+					.lineStyle(StrokeStyle(lineWidth: 2, dash: ChartDash.crossoverReturn))
 					.foregroundStyle(Color.chartMark(.chartSavings))
 					.accessibilityLabel("\(CardWords.projectedReturn), \(ReportPeriod.monthYear(point.month))")
 					.accessibilityValue(format.axisLabel(format.chartValue(point.investmentIncome)))
@@ -689,7 +728,7 @@ private struct BudgetAnalysisChart: View {
 				.init(title: "Budgeted", color: .chartSeriesMark(0), isBar: true),
 				.init(title: "Spent", color: .chartExpense, isBar: true)
 			] + (months.contains { $0.overspendingAdjustment != 0 } ? [.init(title: "Overspending", color: .chartMark(.moneyOverspentFill), isBar: true)] : [])
-				+ (showsBalance ? [.init(title: "Balance", color: .textSecondary, dashed: true)] : []))
+				+ (showsBalance ? [.init(title: "Balance", color: .textSecondary, dash: ChartDash.analysisBalance)] : []))
 		}
 	}
 
@@ -709,7 +748,7 @@ private struct BudgetAnalysisChart: View {
 				if showsBalance {
 					LineMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.balance)), series: .value("Line", "Balance"))
 						.interpolationMethod(.monotone)
-						.lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
+						.lineStyle(StrokeStyle(lineWidth: 2, dash: ChartDash.analysisBalance))
 						.foregroundStyle(Color.textSecondary)
 				}
 			}
@@ -962,19 +1001,34 @@ private struct CalendarGrid: View {
 	}
 }
 
+/// Which half of a Calendar card day is which: money in on the left, money out on the right.
+/// Green and red stay here, against tokens.md's blue and grey (Ryan, Dec 29).
+enum CalendarCardLegend {
+	static let incoming = Color.moneyAvailableFill
+	static let outgoing = Color.moneyOverspentFill
+
+	static var row: ChartLegendRow {
+		ChartLegendRow(entries: [
+			.init(title: CardWords.moneyIn, color: incoming, isBar: true),
+			.init(title: CardWords.moneyOut, color: outgoing, isBar: true)
+		])
+	}
+}
+
 /// One day as Actual draws it: a tinted half for each of money in (left) and
 /// money out (right), and a darker bar rising from the bottom by the day's share of the month.
 private struct CalendarDay: View {
 	let cell: CalendarCell
 	let height: CGFloat
 
+
 	var body: some View {
 		if cell.isInMonth {
 			ZStack {
 				Rectangle().fill(Color.track.opacity(0.5))
 				HStack(spacing: 0) {
-					half(Color.moneyAvailableFill, tinted: cell.hasIncome, fill: cell.incomeFill)
-					half(Color.moneyOverspentFill, tinted: cell.hasExpense, fill: cell.expenseFill)
+					half(CalendarCardLegend.incoming, tinted: cell.hasIncome, fill: cell.incomeFill)
+					half(CalendarCardLegend.outgoing, tinted: cell.hasExpense, fill: cell.expenseFill)
 				}
 				Text("\(cell.day)").font(.figures(.caption, weight: .medium))
 			}
