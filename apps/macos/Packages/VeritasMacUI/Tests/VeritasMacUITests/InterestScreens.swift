@@ -113,14 +113,16 @@ enum InterestScreens {
 	}
 
 	/// The car loan's bill with 60.00 typed as interest that is in its balance already.
-	static func billCountedTwice(later: [LaterInterest] = []) async throws -> (BillsModel, BillPayModel) {
-		let model = BillsModel(workspace: try await alreadyAdded(later: later))
+	static func billCountedTwice(later: [LaterInterest] = [], onTwoLoans: Bool = false) async throws -> (BillsModel, BillPayModel) {
+		let workspace = try await alreadyAdded(later: later)
+		_ = await workspace.report { ($0 as? StubSession)?.interestStore.isOnTwoLoans = onTwoLoans }
+		let model = BillsModel(workspace: workspace)
 		await model.load()
 		let pay = BillPayModel(card: try #require(model.card("car")), model: model)
 		await pay.refresh()
 		try #require(pay.lines.first { $0.value.part == .interest }?.field).type("60.00")
 		await pay.refresh()
-		try #require(pay.countedTwice.count == 1 && pay.canUseNewInterest)
+		try #require(pay.countedTwice.count == (onTwoLoans ? 2 : 1) && pay.canUseNewInterest)
 		return (model, pay)
 	}
 
@@ -248,6 +250,8 @@ enum InterestScreens {
 			let (bills, pay) = try await billCountedTwice(later: payments)
 			dialogs.append(("mark-paid-counted-twice\(payments.isEmpty ? "" : "-later")", medium, AnyView(BillPaySheet(pay: pay, model: bills))))
 		}
+		let (bills, both) = try await billCountedTwice(onTwoLoans: true)
+		dialogs.append(("mark-paid-counted-twice-two-loans", medium, AnyView(BillPaySheet(pay: both, model: bills))))
 		return dialogs.map { (name: $0.0, width: $0.1, view: $0.2) }
 	}
 }

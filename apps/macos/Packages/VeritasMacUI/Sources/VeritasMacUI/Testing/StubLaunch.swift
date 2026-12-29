@@ -1025,7 +1025,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		var summary = try StubTax.summary(year: year)
 		if year == 2026 {
 			summary.waitingInterest = interestStore.waitingInTax()
-			summary.offBudgetEstimated = interestStore.scene == .several ? 3_123 : 0
+			if interestStore.scene == .several {
+				summary.offBudgetInterest = [OffBudgetInterest(accountId: "brokerage", accountName: "Brokerage", total: 9_236, count: 3)]
+				summary.offBudgetEstimated = 3_123
+			}
 		}
 		return summary
 	}

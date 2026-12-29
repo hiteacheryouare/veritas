@@ -21,6 +21,8 @@ final class StubInterest: @unchecked Sendable {
 	/// Interest already in the car loan's balance, with none built since, as on the first payment after a deferment.
 	var alreadyAdded: Int64 = 0
 	var laterPayments: [LaterInterest] = []
+	/// A bill whose interest was already added on a second loan too.
+	var isOnTwoLoans = false
 	/// A new payment day takes out October's interest, or can't because that row is cleared.
 	var isOctoberCleared = false
 
@@ -70,6 +72,7 @@ final class StubInterest: @unchecked Sendable {
 		lines[Int(rest)].amount += lines[line].amount
 		lines[line].amount = 0
 		payment.countedTwice = [BillInterestTwice(loanAccountId: "carloan", loanName: "Car loan", interest: -payment.lines[line].amount, twice: twice)]
+		if isOnTwoLoans { payment.countedTwice.append(BillInterestTwice(loanAccountId: "mortgage", loanName: "Mortgage", interest: 4_000, twice: twice)) }
 		payment.linesWithout = lines
 		return payment
 	}

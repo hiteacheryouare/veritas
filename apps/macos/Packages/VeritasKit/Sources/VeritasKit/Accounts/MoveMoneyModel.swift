@@ -137,6 +137,8 @@ public final class MoveMoneyModel: Identifiable {
 		guard let ours = interestToUse else { return false }
 		interest.type(reader.editText(ours, style: workspace.numberStyle))
 		await refreshPreview()
+		// The date or amount changed since, so there's a new warning to read.
+		guard countedTwice == nil else { return false }
 		return await save()
 	}
 
@@ -341,9 +343,9 @@ public final class MoveMoneyModel: Identifiable {
 			return false
 		}
 		problem = nil
-		let shown = countedTwice
+		let shown = (countedTwice, previewedInterest)
 		await refreshPreview()
-		guard canSave, self.toID == toID, countedTwice == nil || countedTwice == shown else { return false }
+		guard canSave, self.toID == toID, countedTwice == nil || (countedTwice, previewedInterest) == shown else { return false }
 		let fromID = fromID
 		let day = TransactionEditorModel.civilDate(date)
 		let text = notes.trimmingCharacters(in: .whitespaces)

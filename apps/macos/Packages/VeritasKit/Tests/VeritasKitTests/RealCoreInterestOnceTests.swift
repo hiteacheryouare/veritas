@@ -115,7 +115,7 @@ struct RealCoreInterestOnceTests {
 		}
 	}
 
-	/// A loan whose interest was added until 1 March, with a payment on 29 March already recorded.
+	/// A loan whose interest was added through February and that is paid again from 1 March.
 	static func paidAgain(_ workspace: WorkspaceModel) async throws -> (principal: String, interest: String) {
 		try await Interest.on(Interest.start) {
 			try await track(workspace)
@@ -164,6 +164,17 @@ struct RealCoreInterestOnceTests {
 				#expect(twice.newInterest > 0 && twice.amount == 9_000 - twice.newInterest)
 				#expect(pay.interestToUse == twice.newInterest)
 				#expect(pay.words.countedTwice(twice, of: 9_000).hasSuffix("would be counted twice. The payment on Mar 29 already has 20.00 of interest."))
+
+				pay.date = try #require(CivilDate.date("2027-03-01"))
+				#expect(!(await pay.saveUsingOurInterest()), "less of it is new on that day, and nobody has read that yet")
+				#expect(try await Interest.balance(workspace, Interest.loan) == owed)
+				#expect(pay.countedTwice != nil && pay.countedTwice != twice)
+				pay.date = try #require(CivilDate.date("2027-03-15"))
+				pay.interest.type("90.00")
+				await pay.refreshPreview()
+				pay.interest.type("95.00")
+				#expect(!(await pay.save()), "Keep 90.00 never saves 95.00")
+				#expect(try await Interest.balance(workspace, Interest.loan) == owed)
 
 				try #require(await pay.saveUsingOurInterest(), "\(pay.problem ?? "")")
 				#expect(try await Interest.balance(workspace, Interest.loan) == owed + 10_000 - twice.newInterest, "the rest of it came off the loan")
@@ -214,6 +225,8 @@ struct RealCoreInterestOnceTests {
 				#expect(refused.preview == nil && refused.refusal == reason, "it's said before they try to save")
 				#expect(!(await refused.save()))
 				#expect(refused.problem == reason)
+				let paying = try await Interest.loanDetails(workspace, .payingAgain(date: "2026-10-31"))
+				#expect(paying.refusal?.contains("cleared") == true, "it opened with a change of its own: \(paying.refusal ?? "")")
 				refused.method = .daily
 				refused.paymentDay = refused.form?.details.paymentDay
 				await refused.refreshPreview()
@@ -267,6 +280,8 @@ struct RealCoreInterestOnceTests {
 			try await Interest.on(Interest.start) {
 				let details = LoanDetailsModel(workspace: workspace, accountID: boat, accountName: "Boat loan", opening: .notPaying)
 				await details.load()
+				#expect(details.preview == nil && details.refusal == nil, "an empty rate is left to Save")
+				#expect(!(await details.save()) && details.problem == "Enter a rate first.")
 				details.rateText = "6"
 				details.notPayingSince = try #require(CivilDate.date("2026-06-15"))
 				await details.refreshPreview()
@@ -281,6 +296,7 @@ struct RealCoreInterestOnceTests {
 				let before = try await Interest.balance(workspace, boat)
 				#expect(await details.save(), "\(details.problem ?? "")")
 				#expect(try await Interest.balance(workspace, boat) == before - expected, "it adds what it said")
+				#expect(workspace.interestNews?.step == workspace.stepCount && workspace.interestNews?.added.entries ?? 0 > 0, "and says so, with Undo")
 				try await workspace.quietly { try await $0.undo() }
 				#expect(try await Interest.balance(workspace, boat) == before, "one undo takes back both")
 				try await workspace.quietly { try await $0.redo() }

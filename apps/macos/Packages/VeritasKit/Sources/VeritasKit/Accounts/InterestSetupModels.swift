@@ -237,7 +237,7 @@ public final class LoanDetailsModel: Identifiable {
 		let id = accountID, today = WorkspaceModel.today()
 		guard let found = await workspace.report({ try await $0.loanDetails(id, today: today) }) else { return }
 		open(found)
-		openedKey = key
+		if opening == .asIs { openedKey = key }
 		canFindRate = await workspace.report { try await $0.canFindInterestRate(id, today: today) } ?? false
 		await refreshPreview()
 	}
@@ -313,7 +313,8 @@ public final class LoanDetailsModel: Identifiable {
 		let found = await workspace.attempt { try await $0.loanDetailsPreview(id, details: details, today: today) }
 		guard mine == reads, !Task.isCancelled else { return }
 		preview = if case .success(let shown)? = found { shown } else { nil }
-		if case .failure(let error)? = found, key != openedKey, case .inline(let message) = ErrorPresentation(error) { refuse(message) } else { refuse(nil) }
+		let isUntouched = key == openedKey || (showsRate && rateText.trimmingCharacters(in: .whitespaces).isEmpty)
+		if case .failure(let error)? = found, !isUntouched, case .inline(let message) = ErrorPresentation(error) { refuse(message) } else { refuse(nil) }
 	}
 
 	/// Saving says the same thing, so that goes with the change that caused it.

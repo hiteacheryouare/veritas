@@ -261,6 +261,31 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	@Test func twoLoansAreAnsweredTogether() async throws {
+		try await InterestScreens.on {
+			let (model, pay) = try await InterestScreens.billCountedTwice(onTwoLoans: true)
+			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillPaySheet(pay: pay, model: model) } }
+			defer { window.close() }
+			_ = try await Press.enabled("bill.car.pay.useNew", in: window)
+			#expect(try await spoken("bill.car.pay.useNew", in: window).contains("Use New Interest"))
+			#expect(try await spoken("bill.car.pay.keepTyped", in: window).contains("Keep as Typed"))
+		}
+	}
+
+	@Test func taxDetailsSayWhatIsEstimatedOffBudget() async throws {
+		try await InterestScreens.on {
+			for (scene, isEstimated) in [(StubInterest.Scene.several, true), (.waiting, false)] {
+				let workspace = try await InterestScreens.workspace(scene)
+				let model = TaxSummaryModel(workspace: workspace, thisYear: 2026)
+				await model.load()
+				let window = TakeoverWindow(size: CGSize(width: 900, height: 900)) { TaxScreen(workspace: workspace, model: model).environment(\.experienceLevel, .experienced) }
+				defer { window.close() }
+				await window.settle(0.3)
+				#expect(Press.spoken(in: window.host).contains { $0.contains("31.23 of the interest off budget is estimated.") } == isEstimated, "\(scene)")
+			}
+		}
+	}
+
 	/// A change that can't be made says why before anyone presses Save.
 	@Test func aClearedRowIsReadBeforeSaving() async throws {
 		try await InterestScreens.on {

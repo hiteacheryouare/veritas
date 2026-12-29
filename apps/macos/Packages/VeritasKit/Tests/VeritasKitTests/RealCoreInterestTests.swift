@@ -91,6 +91,7 @@ struct RealCoreInterestTests {
 				let rows = try await RealCoreAccountsTests.allRows(workspace, .account(accountId: savings))
 				#expect(rows.first { $0.amount == entry.amount }?.isUnconfirmedEstimate == true)
 				#expect(rows.filter(\.isInterest).map(\.amount) == [entry.amount], "only the interest is ours")
+				#expect(rows.contains { $0.canBeMarkedAsInterest } && !rows.contains { $0.isInterest && $0.canBeMarkedAsInterest }, "a deposit can be marked, once")
 				await workspace.undo()
 				await page.load()
 				#expect(page.waiting == [entry], "one Undo brings the row back")
