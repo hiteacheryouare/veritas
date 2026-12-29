@@ -48,12 +48,12 @@ struct BillPaySheet: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("\(id).cancel")
 			if let twice = pay.countedTwice.first {
-				let isOne = pay.countedTwice.count == 1
-				Button(isOne ? pay.interestWords.keep(twice.interest) : InterestWords.keepAsTyped) { markPaid() }
+				let loans = pay.countedTwice.count
+				Button(loans == 1 ? pay.interestWords.keep(twice.interest) : InterestWords.keepAsTyped(loans: loans)) { markPaid() }
 					.buttonStyle(.secondary)
 					.disabled(!pay.canSave || isPaying)
 					.accessibilityIdentifier("\(id).keepTyped")
-				Button(isOne ? pay.interestWords.use(twice.twice.newInterest) : InterestWords.useNewInterest) { markPaid(usingNewInterest: true) }
+				Button(loans == 1 ? pay.interestWords.use(twice.twice.newInterest) : InterestWords.useNewInterest(loans: loans)) { markPaid(usingNewInterest: true) }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!pay.canUseNewInterest || isPaying)
@@ -205,8 +205,9 @@ struct BillPaySheet: View {
 			Text(amount.map { model.format.amount(card.receives ? $0 : -$0) } ?? "")
 				.font(.figures(.body, weight: .semibold))
 				.padding(.trailing, Self.figureInset)
-				.frame(width: Self.amountWidth, alignment: .trailing)
 		}
+		.fixedSize()
+		.frame(minWidth: Self.amountWidth, alignment: .trailing)
 		.accessibilityElement(children: .combine)
 	}
 

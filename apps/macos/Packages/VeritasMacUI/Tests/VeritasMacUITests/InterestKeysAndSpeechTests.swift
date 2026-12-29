@@ -267,12 +267,12 @@ struct InterestKeysAndSpeechTests {
 			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillPaySheet(pay: pay, model: model) } }
 			defer { window.close() }
 			_ = try await Press.enabled("bill.car.pay.useNew", in: window)
-			#expect(try await spoken("bill.car.pay.useNew", in: window).contains("Use New Interest"))
-			#expect(try await spoken("bill.car.pay.keepTyped", in: window).contains("Keep as Typed"))
+			#expect(try await spoken("bill.car.pay.useNew", in: window).contains("Use New Interest for Both"))
+			#expect(try await spoken("bill.car.pay.keepTyped", in: window).contains("Keep Both as Typed"))
 			let loans = pay.countedTwice.map(\.loanAccountId)
 			try #require(loans.count == 2 && loans.first == "carloan")
 			for loan in loans { _ = try await Press.find("bill.car.pay.warning.\(loan)", in: window) }
-			#expect(try await spoken("bill.car.pay.budget", in: window).contains("Budget the principal in Car loan payment and the principal in Mortgage"))
+			#expect(try await spoken("bill.car.pay.budget", in: window).contains("Budget each loan's principal in Car loan payment and Mortgage"))
 		}
 	}
 
@@ -384,7 +384,7 @@ struct InterestKeysAndSpeechTests {
 	/// A refusal can come and go with each figure typed, and what's typed has to stay in sight.
 	@Test func aRefusalNeverScrollsTheFieldBeingTypedInOutOfView() async throws {
 		try await InterestScreens.on {
-			let workspace = try await InterestScreens.workspace(.notPaying)
+			let workspace = try await InterestScreens.workspace(.notCharged)
 			_ = await workspace.report { ($0 as? StubSession)?.interestStore.isOctoberCleared = true }
 			let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
 			await model.load()
@@ -395,17 +395,25 @@ struct InterestKeysAndSpeechTests {
 			await window.settle(0.5)
 			try #require(try scrolls(window), "the smallest window can't show all of it")
 			let scroll = try dialogScroll(window)
-			let field = try #require(TakeoverWindow.textField(in: scroll) { _ in true })
+			// The rate is at the top of the form, and the refusal comes in under all of it.
+			let field = try #require(TakeoverWindow.textField(in: scroll) { $0.stringValue == model.rateText })
 			let isSeen = { scroll.convert(scroll.bounds, to: nil).insetBy(dx: -1, dy: -1).contains(field.convert(field.bounds, to: nil)) }
-			try #require(window.window.makeFirstResponder(field))
+			try await window.focusField(model.rateText)
+			scroll.contentView.scroll(to: .zero)
+			scroll.reflectScrolledClipView(scroll.contentView)
 			try await window.type("1")
-			try #require(isSeen())
+			try #require(isSeen(), "the field starts in view")
 
 			for day: UInt8 in [20, 12, 20] {
 				model.paymentDay = day
 				let isRefused = day == 20
 				#expect(await window.until { (Press.element("loan.problem", in: window.host) != nil) == isRefused })
 				await window.settle(0.8)
+				if isRefused {
+					let document = try #require(scroll.documentView)
+					let refusalEnd = document.frame.height - Spacing.s5
+					try #require(refusalEnd - field.convert(field.bounds, to: document).minY > scroll.contentSize.height, "the field and the refusal can't both be in view")
+				}
 				#expect(isSeen(), "the field stays in view on day \(day)")
 			}
 			#expect(scroll.contentView.bounds.minY > 0, "it still scrolls towards the refusal")

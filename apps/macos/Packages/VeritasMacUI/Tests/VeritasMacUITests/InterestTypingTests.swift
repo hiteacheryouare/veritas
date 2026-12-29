@@ -277,7 +277,12 @@ struct InterestTypingTests {
 					await window.settle(0.6)
 					finishes.yield()
 				}
-				#expect(await window.until { model.open.contains { !before.contains($0.id) } }, "the loan is still added")
+				var loans: [AccountDetail] = []
+				for _ in 0..<300 where loans.isEmpty {
+					await window.settle(0.1)
+					loans = try await added(to: before, model)
+				}
+				#expect(loans.map(\.name) == ["Boat loan"], "the loan is still added")
 				#expect(await !window.until(1) { !window.center.entries.isEmpty }, "nothing opens after New Account is closed")
 			}
 		}
