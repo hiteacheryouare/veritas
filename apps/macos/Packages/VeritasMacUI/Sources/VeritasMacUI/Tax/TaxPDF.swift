@@ -151,14 +151,14 @@ enum TaxPDF {
 	private static func summaryRow(_ bucket: TaxDocument.Bucket) -> Block {
 		let font = StatementPDF.font(11)
 		let noteFont = StatementPDF.font(9.5)
-		let noteHeight = bucket.note == nil ? 0 : lineHeight(noteFont) + 1
-		return Block(height: lineHeight(font) + noteHeight + 6, keepsWithNext: false) { y in
+		let noteHeight = lineHeight(noteFont) + 1
+		return Block(height: lineHeight(font) + CGFloat(bucket.notes.count) * noteHeight + 6, keepsWithNext: false) { y in
 			let top = y + 3
 			text(bucket.name, font: font, color: ink, in: CGRect(x: side, y: top, width: 260, height: lineHeight(font)))
 			trailing(bucket.count, font: font, color: ink, right: width - side - 130, y: top)
 			trailing(bucket.total, font: font, color: ink, right: width - side, y: top)
-			if let note = bucket.note {
-				trailing(note, font: noteFont, color: secondary, right: width - side, y: top + lineHeight(font) + 1)
+			for (index, note) in bucket.notes.enumerated() {
+				trailing(note, font: noteFont, color: secondary, right: width - side, y: top + lineHeight(font) + 1 + CGFloat(index) * noteHeight)
 			}
 		}
 	}

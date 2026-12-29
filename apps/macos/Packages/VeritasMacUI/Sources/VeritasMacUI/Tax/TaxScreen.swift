@@ -213,7 +213,7 @@ private struct BucketRow: View {
 	let toggle: () -> Void
 
 	/// TAX-4: a negative total stays negative, with a neutral note under it.
-	private var note: String? { TaxBuckets.note(for: total) ?? TaxBuckets.estimated(total, format: format) }
+	private var notes: [String] { TaxBuckets.notes(for: total, format: format) }
 
 	var body: some View {
 		let name = TaxBuckets.name(total.bucket)
@@ -231,20 +231,20 @@ private struct BucketRow: View {
 					Spacer(minLength: Spacing.s4)
 					ReportAmount(amount: total.total, format: format, weight: .semibold)
 				}
-				if let note {
+				ForEach(notes, id: \.self) { note in
 					Text(note)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 				}
 			}
 			.padding(.horizontal, Spacing.s4)
-			.padding(.vertical, note == nil ? 0 : Spacing.s2)
+			.padding(.vertical, notes.isEmpty ? 0 : Spacing.s2)
 			.frame(minHeight: 38)
 			.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
 		.help(ReportWords.showTransactions(total.count) ?? "")
-		.accessibilityLabel(["\(name), \(format.amount(total.total))", note].compactMap { $0 }.joined(separator: ". "))
+		.accessibilityLabel((["\(name), \(format.amount(total.total))"] + notes).joined(separator: ". "))
 		.accessibilityHint(ReportWords.showTransactions(total.count) ?? "")
 		.accessibilityValue(isExpanded ? "expanded" : "collapsed")
 		.accessibilityIdentifier("tax.bucket.\(TaxBuckets.id(total.bucket))")
