@@ -824,6 +824,7 @@ enum AfterAdding {
 	Wait(i64),
 	Pay(i64, i64, i64),
 	Stretch(i64, Option<i64>),
+	MoveStretch(usize, i64, Option<i64>),
 	DropStretch(usize),
 }
 
@@ -851,6 +852,18 @@ fn after_adding() -> impl Strategy<Value = AfterAdding> {
 		(0..60i64, proptest::option::of(0..60i64))
 			.prop_map(|(back, length)| AfterAdding::Stretch(back, length)),
 		(0..3usize).prop_map(AfterAdding::DropStretch),
+	]
+}
+
+fn stretches() -> impl Strategy<Value = AfterAdding> {
+	let length = || proptest::option::of(0..60i64);
+	prop_oneof![
+		1 => (1..50i64).prop_map(AfterAdding::Wait),
+		1 => (10_000..60_000i64).prop_map(|total| AfterAdding::Pay(0, total, 0)),
+		3 => (0..90i64, length()).prop_map(|(back, length)| AfterAdding::Stretch(back, length)),
+		2 => (0..3usize, 0..90i64, length())
+			.prop_map(|(nth, back, length)| AfterAdding::MoveStretch(nth, back, length)),
+		2 => (0..3usize).prop_map(AfterAdding::DropStretch),
 	]
 }
 
@@ -895,6 +908,15 @@ fn go(book: &mut Book, step: &AfterAdding) -> Result<(), CoreError> {
 			interest::set_span(data, &loan, old, new, today).map(|change| change.rows)
 		})
 	};
+	let entry = |back: i64, length: Option<i64>| {
+		let from = days_after(today, -back);
+		SpanEntry {
+			from,
+			until: length.map(|days| days_after(from, days)),
+			capitalizes_on: None,
+			reason: SpanReason::NotPaying,
+		}
+	};
 	match *step {
 		AfterAdding::Wait(days) => wait(book, days),
 		AfterAdding::Pay(back, total, interest) => {
@@ -904,15 +926,12 @@ fn go(book: &mut Book, step: &AfterAdding) -> Result<(), CoreError> {
 				loans::record_payment(data, &draft, &rules, today, clock).map(|(rows, _)| rows)
 			})?;
 		}
-		AfterAdding::Stretch(back, length) => {
-			let from = days_after(today, -back);
-			let entry = SpanEntry {
-				from,
-				until: length.map(|days| days_after(from, days)),
-				capitalizes_on: None,
-				reason: SpanReason::NotPaying,
-			};
-			set(book, None, Some(entry))?;
+		AfterAdding::Stretch(back, length) => set(book, None, Some(entry(back, length)))?,
+		AfterAdding::MoveStretch(nth, back, length) => {
+			let spans: Vec<_> = book.data().spans_of(&loan).map(|span| span.from).collect();
+			if let Some(from) = pick(&spans, nth) {
+				set(book, Some(from), Some(entry(back, length)))?;
+			}
 		}
 		AfterAdding::DropStretch(nth) => {
 			let spans: Vec<_> = book.data().spans_of(&loan).map(|span| span.from).collect();
@@ -1015,7 +1034,7 @@ proptest! {
 	#[test]
 	fn a_mistaken_stretch_leaves_nothing(
 		steps in proptest::collection::vec(steps(), 1..25),
-		loan in 2..4usize,
+		loan in 0..4usize,
 		(back, then) in (0..120i64, 0..120i64),
 		length in proptest::option::of(0..60i64),
 		moved: bool,
@@ -1028,8 +1047,14 @@ proptest! {
 		let was = book.data().account_interest[&name].clone();
 		let before = interest_so_far(&book, LOANS[loan]);
 		let first = book.data().spans_of(&name).map(|span| span.from).min();
+		// A figure the person typed goes back to ours when its row is taken.
+		let typed = book.data().periods_of(&name).any(|period| {
+			let row = book.data().interest_row(period);
+			row.is_some_and(|row| period.computed != Some(row.amount))
+		});
 		// The start of one set up as not being paid goes with its first stretch.
-		if was.last_paid.is_some() || was.first_due.is_none() && first.is_some() {
+		let never_paid = was.last_paid.or(was.set_up_paid).is_none();
+		if typed || never_paid && was.first_due.is_none() && first.is_some() {
 			return Ok(());
 		}
 		let on = |back: i64| days_after(book.today, -back);
@@ -1147,6 +1172,74 @@ proptest! {
 		prop_assert!(off <= moved.len() as i64, "{moved:?} against {fresh:?}");
 	}
 
+	/// However stretches were added, moved and deleted, a loan comes to what one
+	/// given only those that are left does.
+	#[test]
+	fn stretches_come_to_what_the_ones_left_would(
+		(monthly, payment_day) in (any::<bool>(), 1..32u8),
+		last in 0..30i64,
+		steps in proptest::collection::vec(stretches(), 1..9),
+	) {
+		let imported = || {
+			let mut book = Book::with("2027-01-01", |data| {
+				add_loan(data, "added", 1_200_000, label(AccountLabel::AutoLoan));
+			});
+			for back in [last + 61, last + 30, last] {
+				go(&mut book, &AfterAdding::Pay(back, 10_000, 0)).unwrap();
+			}
+			details(&mut book, "added", |details| {
+				details.rate_e8 = Some(6_800_000);
+				details.payment_day = Some(payment_day);
+				details.method = if monthly { LoanMethod::Monthly } else { LoanMethod::Daily365 };
+			})
+			.unwrap();
+			book
+		};
+		let (mut moved, mut fresh) = (imported(), imported());
+		for step in &steps {
+			match step {
+				AfterAdding::Wait(_) | AfterAdding::Pay(..) => {
+					if go(&mut moved, step).is_ok() {
+						go(&mut fresh, step).unwrap();
+					}
+				}
+				_ => {
+					let _ = go(&mut moved, step);
+				}
+			}
+		}
+		for span in moved.data().spans_of(&id("added")) {
+			let entry = SpanEntry {
+				from: span.from,
+				until: span.until,
+				capitalizes_on: None,
+				reason: SpanReason::NotPaying,
+			};
+			let set = fresh.act(|data, today, _| {
+				let change = interest::set_span(data, &id("added"), None, Some(entry), today);
+				change.map(|change| change.rows)
+			});
+			prop_assert!(set.is_ok(), "{set:?}");
+		}
+		for days in [0, 45] {
+			wait(&mut moved, days);
+			wait(&mut fresh, days);
+			let start = |book: &Book| {
+				let settings = &book.data().account_interest[&id("added")];
+				(settings.accrue_from, settings.last_paid, settings.set_up_paid)
+			};
+			prop_assert_eq!(start(&moved), start(&fresh));
+			if changed(&moved) || changed(&fresh) {
+				return Ok(());
+			}
+			let [now, then] = [&moved, &fresh].map(|book| interest_so_far(book, "added"));
+			// A row for part of a month moves the balance after a payment a little,
+			// and the month going on is counted by days. A tenth of a month's
+			// interest is more than both.
+			prop_assert!((now - then).abs() < 680, "{now} against {then}");
+		}
+	}
+
 	/// Saying later what a balance includes comes to what saying it first would.
 	#[test]
 	fn what_a_balance_includes_can_be_said_later(
@@ -1165,7 +1258,8 @@ proptest! {
 		// A stretch over before the last payment moves no start when it's added
 		// to a balance that includes it, and can't be told from one that ended
 		// with that payment.
-		let last = later.data().account_interest[&id("added")].last_paid;
+		let paid = |book: &Book| book.data().account_interest[&id("added")].last_paid;
+		let last = paid(&first).max(paid(&later));
 		let over = |until: Option<CivilDate>| until.is_some() && until < last;
 		let over = later.data().spans_of(&id("added")).any(|span| over(span.until));
 		if over || details(&mut later, "added", answer).is_err() {

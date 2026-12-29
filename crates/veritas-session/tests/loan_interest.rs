@@ -67,6 +67,7 @@ fn track(data: &mut BudgetData, loan: &str, method: LoanMethod, due: u8, from: &
 			last_paid: None,
 			first_due: None,
 			included_through: None,
+			set_up_paid: None,
 			left_unpaid: None,
 		},
 	);

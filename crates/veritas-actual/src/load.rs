@@ -744,15 +744,18 @@ fn read_interest(
 	skipped: &mut Vec<SkippedRow>,
 ) -> Result<(), CoreError> {
 	if table_exists(conn, "veritas_account_interest")? {
+		let set_up_paid = column_or_null(conn, "veritas_account_interest", "set_up_paid_on")?;
 		each_row(
 			conn,
 			"veritas_account_interest",
-			"SELECT account_id, active, posting, interest_day, paid_every, compounding, loan_method, category_id, \
+			&format!(
+				"SELECT account_id, active, posting, interest_day, paid_every, compounding, loan_method, category_id, \
 			 accrue_from, periods_from, unpaid_at_start, unpaid_asked_on, rate_check_months, rate_confirmed_on, \
 			 remind_on, known_balance, known_balance_on, earlier_balance, earlier_balance_on, \
 			 left_unpaid, left_unpaid_on, last_paid_on, first_due_on, \
-			 interest_included_through \
-			 FROM veritas_account_interest",
+			 interest_included_through, {set_up_paid} \
+			 FROM veritas_account_interest"
+			),
 			skipped,
 			|row| {
 				let small = |column| -> Cell<Option<u8>> {
@@ -787,6 +790,7 @@ fn read_interest(
 					last_paid: date(at(row, 21)?)?,
 					first_due: date(at(row, 22)?)?,
 					included_through: date(at(row, 23)?)?,
+					set_up_paid: date(at(row, 24)?)?,
 					left_unpaid: balance(19)?,
 				};
 				if let Some(problem) = settings.problem() {

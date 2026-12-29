@@ -502,6 +502,7 @@ impl Wire for AccountInterest {
 			("last_paid_on", self.last_paid.put()?),
 			("first_due_on", self.first_due.put()?),
 			("interest_included_through", self.included_through.put()?),
+			("set_up_paid_on", self.set_up_paid.put()?),
 		]);
 		Ok(Value::Object(
 			out.into_iter()
@@ -511,7 +512,7 @@ impl Wire for AccountInterest {
 	}
 
 	fn get(value: &Value, path: &str) -> Get<Self> {
-		const SHARED: [&str; 19] = [
+		const SHARED: [&str; 20] = [
 			"account",
 			"active",
 			"interest_day",
@@ -531,6 +532,7 @@ impl Wire for AccountInterest {
 			"last_paid_on",
 			"first_due_on",
 			"interest_included_through",
+			"set_up_paid_on",
 		];
 		let o = object(value, path)?;
 		let method: Option<LoanMethod> = field(o, "loan_method", path)?;
@@ -567,6 +569,7 @@ impl Wire for AccountInterest {
 			last_paid: field(o, "last_paid_on", path)?,
 			first_due: field(o, "first_due_on", path)?,
 			included_through: field(o, "interest_included_through", path)?,
+			set_up_paid: field(o, "set_up_paid_on", path)?,
 			left_unpaid: balance_get(o, "left_unpaid", path)?,
 		};
 		match settings.problem() {

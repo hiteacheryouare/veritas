@@ -1319,10 +1319,12 @@ fn timed(label: &str, data: &BudgetData) -> Duration {
 
 #[test]
 fn one_export_of_many_same_named_accounts_costs_about_the_same_as_eight_small_ones() {
-	let one = timed("one", &big_budget(3_000, 10));
-	let mut eight = Duration::ZERO;
-	for _ in 0..8 {
-		eight += timed("part", &big_budget(375, 10));
+	let (large, small) = (big_budget(3_000, 10), big_budget(375, 10));
+	// A busy machine can slow either side of one run, so the fastest are compared.
+	let (mut one, mut eight) = (Duration::MAX, Duration::MAX);
+	for _ in 0..3 {
+		one = one.min(timed("one", &large));
+		eight = eight.min((0..8).map(|_| timed("part", &small)).sum());
 	}
 	assert!(
 		one < eight * 2 + Duration::from_millis(50),

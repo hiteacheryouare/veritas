@@ -76,6 +76,49 @@ pub struct SpanChange {
 	pub overlap: Option<Overlap>,
 }
 
+impl Removed {
+	pub(super) fn join(&mut self, more: Removed) -> Result<(), CoreError> {
+		self.rows.extend(more.rows);
+		self.dates.extend(more.dates);
+		self.dates.sort();
+		self.total = self.total.checked_add(more.total)?;
+		Ok(())
+	}
+}
+
+impl SpanChange {
+	/// Moves the start, and takes out what other stretches added for days that
+	/// the payment the loan was set up with covers again.
+	fn move_start(
+		&mut self,
+		data: &BudgetData,
+		settings: &AccountInterest,
+		moved: AccountInterest,
+	) -> Result<(), CoreError> {
+		if settings.set_up_paid.or(settings.last_paid).is_some() {
+			let gone = removed_ends(&self.rows);
+			let covered = let_go(data, &settings.account, |period| {
+				period.start >= settings.accrue_from
+					&& period.end < moved.accrue_from
+					&& !gone.contains(&period.end)
+			})?;
+			self.rows.extend(covered.rows.clone());
+			self.removed.join(covered)?;
+		}
+		self.rows.push(put_settings(moved));
+		Ok(())
+	}
+}
+
+/// The last days of the periods whose records these changes take out.
+pub(super) fn removed_ends(changes: &[Row]) -> BTreeSet<CivilDate> {
+	let removed = changes.iter().filter_map(|row| match row {
+		Row::InterestPeriod(change) if change.value.is_none() => Some(change.end),
+		_ => None,
+	});
+	removed.collect()
+}
+
 /// Takes out the records `gone` picks, and the rows of those that were booked.
 /// A cleared or reconciled row can't go.
 pub(super) fn let_go(
@@ -160,8 +203,9 @@ pub fn set_span(
 	change.rows.extend(change.removed.rows.clone());
 	let Some(span) = span else {
 		let spans = spans_after(data, account, &change.rows);
-		let moved = moved_start(data, settings, &facts, &spans)?;
-		change.rows.extend(moved.map(put_settings));
+		if let Some(moved) = moved_start(data, settings, &facts, &spans)? {
+			change.move_start(data, settings, moved)?;
+		}
 		change.removed.payments = without_interest(data, account, &change.rows, today, |_| true)?;
 		return Ok(change);
 	};
@@ -170,8 +214,9 @@ pub fn set_span(
 		change.rows.extend(stranded(data, account));
 		change.rows.push(put_span(span));
 		let spans = spans_after(data, account, &change.rows);
-		let moved = moved_start(data, settings, &facts, &spans)?;
-		change.rows.extend(moved.map(put_settings));
+		if let Some(moved) = moved_start(data, settings, &facts, &spans)? {
+			change.move_start(data, settings, moved)?;
+		}
 	}
 	change.removed.payments = without_interest(data, account, &change.rows, today, |_| true)?;
 	if let Some(until) = until {
@@ -355,46 +400,161 @@ pub(super) fn moved_start(
 		return Ok(None);
 	};
 	let builds = (method, settings.interest_day);
-	let start = settings.accrue_from;
 	let before: Vec<InterestSpan> = data.spans_of(&settings.account).cloned().collect();
-	let starts = |accrue_from: CivilDate, last_paid: Option<CivilDate>| {
-		let moved = AccountInterest {
-			accrue_from,
-			periods_from: accrue_from,
-			last_paid,
-			..settings.clone()
-		};
-		Some(moved).filter(|moved| moved != settings)
-	};
+	if let Some(paid) = set_up_before(settings) {
+		return put_back(settings, facts, (&before, spans), paid);
+	}
+	let start = settings.accrue_from;
 	let Some(last) = settings.last_paid else {
 		let first = |spans: &[InterestSpan]| spans.iter().map(|span| span.from).min();
 		if first(&before) == first(spans) {
 			return Ok(None);
 		}
-		return Ok(starts(
-			never_paid_start(settings, facts, builds, spans)?,
-			None,
-		));
+		let start = never_paid_start(settings, facts, builds, spans)?;
+		return Ok(started(settings, (start, None), None));
 	};
 	let new = spans
 		.iter()
 		.map(|span| span.from)
 		.find(|from| before.iter().all(|span| span.from != *from));
-	// What the person said was unpaid then has every day before it, and so
-	// does a balance that includes it.
-	let in_a_figure = settings.unpaid_at_start.is_some() || settings.included_through >= Some(last);
-	let earlier = new.filter(|from| *from < start && *from <= last && !in_a_figure);
+	let earlier = new.filter(|from| *from < start && *from <= last && !in_a_figure(settings, last));
 	if let Some(from) = earlier {
 		if facts.paid_by(last) != Some(last) {
 			return Err(invalid(words::LAST_PAYMENT_INSIDE));
 		}
-		let (start, paid) = start_before(facts, from, builds, spans)?;
-		return Ok(starts(start, paid));
+		let start = start_before(facts, from, builds, spans)?;
+		return Ok(started(settings, start, Some(last)));
 	}
 	if inside(&before, last) == inside(spans, last) {
 		return Ok(None);
 	}
-	Ok(starts(start_after(facts, last, builds, spans)?, Some(last)))
+	let start = start_after(facts, last, builds, spans)?;
+	Ok(started(settings, (start, Some(last)), None))
+}
+
+fn started(
+	settings: &AccountInterest,
+	(accrue_from, last_paid): (CivilDate, Option<CivilDate>),
+	set_up_paid: Option<CivilDate>,
+) -> Option<AccountInterest> {
+	let moved = AccountInterest {
+		accrue_from,
+		periods_from: accrue_from,
+		last_paid,
+		set_up_paid: set_up_paid.filter(|paid| Some(*paid) != last_paid),
+		..settings.clone()
+	};
+	Some(moved).filter(|moved| moved != settings)
+}
+
+/// Whether what the person said was unpaid when a payment was made has every
+/// day before it, as a balance that includes it does.
+fn in_a_figure(settings: &AccountInterest, paid: CivilDate) -> bool {
+	settings.unpaid_at_start.is_some() || settings.included_through >= Some(paid)
+}
+
+/// The payment it was set up with, when a stretch moved its start before that
+/// one and the person said nothing since of what was unpaid.
+fn set_up_before(settings: &AccountInterest) -> Option<CivilDate> {
+	let paid = settings.set_up_paid;
+	paid.filter(|_| settings.unpaid_at_start.is_none())
+}
+
+/// Counts from the payment a loan was set up with again once no stretch starts
+/// before it, or from before the first that does.
+fn put_back(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	(before, spans): (&[InterestSpan], &[InterestSpan]),
+	set_up: CivilDate,
+) -> Result<Option<AccountInterest>, CoreError> {
+	let Some(method) = settings.loan_method() else {
+		return Ok(None);
+	};
+	if before == spans {
+		return Ok(None);
+	}
+	let builds = (method, settings.interest_day);
+	let starts = |spans: &[InterestSpan]| -> BTreeSet<CivilDate> {
+		let from = spans.iter().map(|span| span.from);
+		from.filter(|from| *from <= set_up).collect()
+	};
+	let (was, now) = (starts(before), starts(spans));
+	let since = |from: &CivilDate| since_moved(settings, *from);
+	let moved_for = was.iter().copied().find(since);
+	let own = start_after(facts, set_up, builds, &[])?;
+	let moves = |from: &CivilDate| {
+		Some(*from) == moved_for || *from < own && (since(from) || !was.contains(from))
+	};
+	let from = now.into_iter().find(moves);
+	let Some(from) = from else {
+		return set_up_again(settings, facts, (builds, spans), set_up);
+	};
+	if moved_for == Some(from) {
+		return Ok(None);
+	}
+	let start = start_before(facts, from, builds, spans)?;
+	Ok(started(settings, start, Some(set_up)))
+}
+
+/// Whether a stretch isn't one from before the start another moved it to, which
+/// was over when the loan was set up.
+fn since_moved(settings: &AccountInterest, from: CivilDate) -> bool {
+	match settings.last_paid {
+		Some(paid) => from > paid,
+		None => from >= settings.accrue_from,
+	}
+}
+
+fn set_up_again(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	(builds, spans): ((LoanMethod, u8), &[InterestSpan]),
+	set_up: CivilDate,
+) -> Result<Option<AccountInterest>, CoreError> {
+	let own = start_after(facts, set_up, builds, spans)?;
+	let back = started(settings, (own, Some(set_up)), None);
+	Ok(back.map(|back| match back.left_unpaid {
+		Some((on, left)) if on == set_up => AccountInterest {
+			unpaid_at_start: Some(left).filter(|left| *left > Money::ZERO),
+			left_unpaid: None,
+			..back
+		},
+		_ => back,
+	}))
+}
+
+/// The settings with a start worked out for a new method or payment day, as if
+/// the loan had been set up that way. `None` when no stretch moves it, before or
+/// now.
+pub(super) fn rebuilt(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	builds: (LoanMethod, u8),
+	spans: &[InterestSpan],
+) -> Result<Option<AccountInterest>, CoreError> {
+	let moved_past = set_up_before(settings);
+	let known =
+		|paid: &CivilDate| facts.paid_by(*paid) == Some(*paid) && !in_a_figure(settings, *paid);
+	let Some(set_up) = moved_past.or(settings.last_paid.filter(known)) else {
+		return Ok(None);
+	};
+	let own = start_after(facts, set_up, builds, &[])?;
+	let since = |from: &CivilDate| match moved_past {
+		Some(_) => since_moved(settings, *from),
+		None => *from >= settings.accrue_from,
+	};
+	let from = spans.iter().map(|span| span.from);
+	let from = from.filter(|from| *from <= set_up && *from < own && since(from));
+	let moved = match from.min() {
+		Some(from) => {
+			let start = start_before(facts, from, builds, spans)?;
+			started(settings, start, Some(set_up))
+		}
+		None if moved_past.is_none() => return Ok(None),
+		None => set_up_again(settings, facts, (builds, spans), set_up)?,
+	};
+	Ok(Some(moved.unwrap_or_else(|| settings.clone())))
 }
 
 /// Where interest starts when the payment it was counted from is in a stretch
@@ -426,17 +586,13 @@ pub(super) fn start_inside(
 	};
 	let span = spans.iter().find(|span| span.covers(last));
 	let known = facts.paid_by(last) == Some(last) && settings.unpaid_at_start.is_none();
-	let Some(span) = span.filter(|span| known && span.from < settings.accrue_from) else {
+	let builds = (method, settings.interest_day);
+	let own = start_after(facts, last, builds, &[])?;
+	let Some(span) = span.filter(|span| known && span.from < own) else {
 		return Ok(None);
 	};
-	let builds = (method, settings.interest_day);
-	let (accrue_from, last_paid) = start_before(facts, span.from, builds, spans)?;
-	Ok(Some(AccountInterest {
-		accrue_from,
-		periods_from: accrue_from,
-		last_paid,
-		..settings.clone()
-	}))
+	let start = start_before(facts, span.from, builds, spans)?;
+	Ok(started(settings, start, Some(last)))
 }
 
 fn check_span(

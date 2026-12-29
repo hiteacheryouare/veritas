@@ -299,7 +299,8 @@ CREATE TABLE IF NOT EXISTS veritas_account_interest (
 	left_unpaid_on INTEGER,
 	last_paid_on INTEGER,
 	first_due_on INTEGER,
-	interest_included_through INTEGER
+	interest_included_through INTEGER,
+	set_up_paid_on INTEGER
 );
 
 -- rate_e8 is the yearly rate times 100,000,000. effective_from 0 is from the beginning.

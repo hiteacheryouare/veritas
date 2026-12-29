@@ -233,6 +233,9 @@ pub struct AccountInterest {
 	pub earlier_balance: Option<(CivilDate, Money)>,
 	/// The last payment before `accrue_from`. `None` for a loan never paid.
 	pub last_paid: Option<CivilDate>,
+	/// The last payment it was set up with, while a stretch has its start at an
+	/// earlier one.
+	pub set_up_paid: Option<CivilDate>,
 	/// The first due date a loan never paid was set up with, or the day it was
 	/// lent. `None` when it was set up as not being paid.
 	pub first_due: Option<CivilDate>,

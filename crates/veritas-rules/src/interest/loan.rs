@@ -117,6 +117,29 @@ struct Walk<'a> {
 	tiles: Vec<Tile>,
 }
 
+/// The day whose rate a monthly loan's month has: its first, unless that has no
+/// rate or its interest stopped partway because nobody is paying (INT-4.10).
+pub fn month_rated_on<'a>(
+	due: CivilDate,
+	interest_day: u8,
+	rate_on: impl Fn(CivilDate) -> Option<i64>,
+	spans: impl IntoIterator<Item = &'a InterestSpan>,
+) -> Result<CivilDate, CoreError> {
+	let first = day_after(interest_day_until(day_before(due)?, interest_day)?)?;
+	let stops = |span: &InterestSpan| {
+		span.reason == SpanReason::NotPaying
+			&& first < span.from
+			&& span.from < due
+			&& rate_on(span.from) == Some(0)
+	};
+	let stopped = rate_on(due) == Some(0) && spans.into_iter().any(stops);
+	Ok(if stopped || rate_on(first).is_none() {
+		due
+	} else {
+		first
+	})
+}
+
 fn round_half_up(numerator: i128, denominator: i128) -> Result<Money, CoreError> {
 	i64::try_from((2 * numerator + denominator) / (2 * denominator))
 		.map(Money::from_minor)
@@ -474,9 +497,20 @@ impl LoanInterest {
 }
 
 impl<'a> Walk<'a> {
-	/// The interest of the days from `from`, included, to `to`, excluded.
+	/// The interest of the days from `from`, included, to `to`, excluded, each at
+	/// its own rate.
 	fn built(
 		&self,
+		balances: &Balances,
+		from: CivilDate,
+		to: CivilDate,
+	) -> Result<Money, CoreError> {
+		self.built_at(&self.loan.rates, balances, from, to)
+	}
+
+	fn built_at(
+		&self,
+		rates: &RateHistory,
 		balances: &Balances,
 		from: CivilDate,
 		to: CivilDate,
@@ -488,9 +522,9 @@ impl<'a> Walk<'a> {
 		let mut built = Built::ZERO;
 		let mut day = from;
 		while day < to {
-			let changes = [balances.next_change(day), self.loan.rates.next_change(day)];
+			let changes = [balances.next_change(day), rates.next_change(day)];
 			let until = changes.into_iter().flatten().fold(to, CivilDate::min);
-			if let Some(rate) = self.loan.rates.on(day) {
+			if let Some(rate) = rates.on(day) {
 				let each = Built::day(balances.base(day), Built::ZERO, rate, year)?;
 				built = built.plus(each.times(days_between(day, until))?)?;
 			}
@@ -499,13 +533,16 @@ impl<'a> Walk<'a> {
 		built.cents()
 	}
 
-	/// The interest of the month that ends on a due date, at the rate it began
-	/// with.
+	/// The interest of the month that ends on a due date.
 	fn month(&self, balances: &Balances, due: CivilDate) -> Result<Money, CoreError> {
-		let before = self.due_before(due)?;
-		let began = self.loan.rates.on(day_after(before)?);
-		let rate = began.or(self.loan.rates.on(due)).unwrap_or(0);
-		month_interest(balances.base(before), rate)
+		let rate = self.month_rate(due)?.unwrap_or(0);
+		month_interest(balances.base(self.due_before(due)?), rate)
+	}
+
+	fn month_rate(&self, due: CivilDate) -> Result<Option<i64>, CoreError> {
+		let rates = &self.loan.rates;
+		let on = month_rated_on(due, self.loan.day, |day| rates.on(day), &self.loan.spans)?;
+		Ok(rates.on(on))
 	}
 
 	fn due_before(&self, due: CivilDate) -> Result<CivilDate, CoreError> {
@@ -932,14 +969,17 @@ impl<'a> Walk<'a> {
 			} => {
 				let months = self.months(&self.balances, next, taken, today)?;
 				let due = months.iter().fold(owing, |all, (_, left)| more(all, *left));
-				let from = match months.last() {
-					Some((last, _)) => *last,
-					None => after.map_or(self.due_before(next)?, |after| {
-						after.max(self.due_before(next).unwrap_or(after))
-					}),
+				let (from, coming) = match months.last() {
+					Some((last, _)) => (*last, self.due_after(*last)?),
+					None => {
+						let before = self.due_before(next)?;
+						(after.map_or(before, |after| after.max(before)), next)
+					}
 				};
+				let rate = RateHistory::flat(self.month_rate(coming)?.unwrap_or(0));
+				let since = self.built_at(&rate, &self.balances, from, today)?;
 				Ok(Unpaid {
-					interest: more(due, self.built(&self.balances, from, today)?),
+					interest: more(due, since),
 					months: u32::try_from(months.len()).unwrap_or(u32::MAX),
 				})
 			}

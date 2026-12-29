@@ -6,11 +6,11 @@ use veritas_domain::{
 	InterestSpan, LoanMethod, LoanTerms, Money, PeriodStatus, RateBasis, Row, SpanReason,
 	day_after, day_before, interest_day_from, interest_day_until,
 };
-use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts};
+use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
 use super::spans::{
 	Removed, first_due_after, from_first_due, inside, let_go, moved_start, never_paid_start,
-	spans_after, start_after, start_inside, took_before, without_interest,
+	rebuilt, removed_ends, spans_after, start_after, start_inside, took_before, without_interest,
 };
 use super::{
 	invalid, put_period, put_rate, put_settings, put_span, remove_rate, remove_span, stranded,
@@ -457,22 +457,22 @@ fn saved(
 	if let Some(settings) = settings(current, before, wanted, &rates, moved, &spans)? {
 		let taken = included_changed(current, &settings, &change.rows)?;
 		change.rows.extend(taken.rows.clone());
-		change.removed.dates.extend(taken.dates);
-		change.removed.dates.sort();
-		change.removed.total = change.removed.total.checked_add(taken.total)?;
-		change.removed.rows.extend(taken.rows);
+		change.removed.join(taken)?;
 		if new_dates(before, wanted) {
 			let waiting = still_waiting(current, &settings, &spans)?;
 			change.rows.extend(waiting);
 		}
 		change.rows.push(put_settings(settings));
 	}
-	// The first payment after a stretch is all principal, since the added
-	// interest covers it.
+	// The first payment after a stretch that ran up to it is all principal,
+	// since the added interest covers it.
 	let first = match (wanted.paying, current.open) {
-		(Paying::Yes { first_payment }, Some(open)) if first_payment > Some(open.from) => {
-			first_payment
-		}
+		(
+			Paying::Yes {
+				first_payment: Some(first),
+			},
+			Some(_),
+		) if inside(&spans, day_before(first)?) => Some(first),
 		_ => None,
 	};
 	change.removed.payments = without_interest(
@@ -512,13 +512,7 @@ fn included_changed(
 		return Ok(Removed::default());
 	};
 	let (data, account) = (current.data, current.account);
-	let gone: BTreeSet<CivilDate> = changes
-		.iter()
-		.filter_map(|row| match row {
-			Row::InterestPeriod(change) if change.value.is_none() => Some(change.end),
-			_ => None,
-		})
-		.collect();
+	let gone = removed_ends(changes);
 	let whole = interest_day_until(through, after.interest_day)? == through;
 	let next = day_after(through)?;
 	let part = |period: &InterestPeriod| {
@@ -617,18 +611,24 @@ fn payments_start(
 	if first < span.from {
 		return Err(invalid(words::FIRST_PAYMENT_EARLY));
 	}
+	let monthly = wanted.method == LoanMethod::Monthly;
 	let mut until = day_before(first)?;
-	if first > current.today {
+	if first > current.today || monthly && current.stopped().is_some() {
 		until = interest_day_until(until, interest_day(current, wanted))?;
 	}
 	let ends = until >= span.from;
+	let next = day_after(until)?;
+	let restart = match current.stopped() {
+		Some(rate) if !monthly || rate.from > Some(next) => first,
+		_ => next,
+	};
 	change.removed = let_go(current.data, current.account, |period| {
 		span.covers(period.end) && (!ends || period.end > until)
 	})?;
 	change.rows.extend(change.removed.rows.clone());
 	if !ends {
 		change.rows.push(remove_span(span));
-		return Ok(Some(span.from));
+		return Ok(Some(restart));
 	}
 	change.rows.push(put_span(InterestSpan {
 		until: Some(until),
@@ -639,22 +639,18 @@ fn payments_start(
 		.data
 		.periods_of(current.account)
 		.any(|period| period.end == until);
-	let rated_on = if wanted.method == LoanMethod::Monthly {
+	let rate_on = |day| current.data.rate_on(current.account, day);
+	let rated_on = if monthly {
 		let day = interest_day(current, wanted);
-		day_after(interest_day_until(
-			day_before(interest_day_from(until, day)?)?,
-			day,
-		)?)?
+		let spans = current.data.spans_of(current.account);
+		month_rated_on(interest_day_from(until, day)?, day, rate_on, spans)?
 	} else {
 		until
 	};
-	let rate = current.data.rate_on(current.account, rated_on);
-	let builds = rate
-		.or(current.data.rate_on(current.account, until))
-		.is_some_and(|rate| rate > 0);
+	let builds = rate_on(rated_on).is_some_and(|rate| rate > 0);
 	let owed = Some(until) > included(current, wanted);
 	change.adds_through = (builds && owed && !recorded).then_some(until);
-	Ok(Some(day_after(until)?))
+	Ok(Some(restart))
 }
 
 /// Starts a stretch it isn't paid in, or changes the one it is in.
@@ -896,6 +892,7 @@ fn settings(
 		last_paid: None,
 		first_due: None,
 		included_through: None,
+		set_up_paid: None,
 		left_unpaid: None,
 	});
 	let mut after = AccountInterest {
@@ -910,6 +907,8 @@ fn settings(
 	let unpaid = wanted.unpaid.filter(|unpaid| *unpaid != Money::ZERO);
 	if old.is_none() || new_dates(before, wanted) {
 		after.last_paid = paid_before(current, wanted)?;
+		let moved = after.last_paid != wanted.last_payment && !wanted.balance_includes;
+		after.set_up_paid = wanted.last_payment.filter(|_| moved);
 		after.accrue_from = starts(current, wanted, after.last_paid, day, spans)?;
 		after.first_due = match (after.last_paid, wanted.paying) {
 			(None, Paying::Yes { .. }) => Some(own_first_due(current, wanted, day)?),
@@ -923,11 +922,19 @@ fn settings(
 			let first_due = first_due_after(&base, &current.facts, builds)?;
 			let base = AccountInterest { first_due, ..base };
 			after.first_due = first_due;
-			after.accrue_from = match base.last_paid {
-				Some(paid) => start_after(&current.facts, paid, builds, spans)?,
-				None if base.first_due.is_none() && !spans.is_empty() => base.accrue_from,
-				None => never_paid_start(&base, &current.facts, builds, spans)?,
-			};
+			if let Some(moved) = rebuilt(&base, &current.facts, builds, spans)? {
+				after.accrue_from = moved.accrue_from;
+				after.last_paid = moved.last_paid;
+				after.set_up_paid = moved.set_up_paid;
+				after.unpaid_at_start = moved.unpaid_at_start;
+				after.left_unpaid = moved.left_unpaid;
+			} else {
+				after.accrue_from = match base.last_paid {
+					Some(paid) => start_after(&current.facts, paid, builds, spans)?,
+					None if base.first_due.is_none() && !spans.is_empty() => base.accrue_from,
+					None => never_paid_start(&base, &current.facts, builds, spans)?,
+				};
+			}
 		}
 		if wanted.unpaid != before.unpaid {
 			match (current.facts.left_owing()?, current.facts.last_paid()) {

@@ -18,6 +18,10 @@ use serde_json::{Value, json};
 use support::TempDir;
 use veritas_domain::AccountRate;
 use veritas_domain::*;
+use veritas_providers::{
+	ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions, ImportProvider,
+	JsonExport, JsonImport, PlanContent,
+};
 use veritas_session::interest;
 use veritas_session::{ActualEdit, ActualExportChoices, CancelToken, Session, SessionOptions};
 use veritas_store::WorkingCopy;
@@ -735,6 +739,7 @@ fn with_loan_interest(session: &mut NativeSession) -> AccountId {
 				last_paid: None,
 				first_due: None,
 				included_through: None,
+				set_up_paid: None,
 				left_unpaid: None,
 			}
 			.into(),
@@ -916,6 +921,119 @@ fn interest_goes_to_actual_and_comes_back() {
 	assert_eq!(counted(now), -17_025);
 }
 
+fn zipped_again(root: &TempDir, zip: &Path) {
+	let status = Command::new("zip")
+		.current_dir(root.path().join("unzipped"))
+		.arg("-q")
+		.arg(zip)
+		.arg("db.sqlite")
+		.status()
+		.unwrap();
+	assert!(status.success());
+}
+
+/// INT-11: the payment a loan was set up with travels, so a stretch deleted
+/// after the trip still gives its start back.
+#[test]
+fn a_stretch_can_be_deleted_after_a_trip() {
+	let root = TempDir::new("stretch-trip");
+	let mut session = household(&root);
+	let data = session.data().unwrap().clone();
+	let mut accounts = data.accounts.values();
+	let loan = accounts.find(|row| row.name == "Car Loan").unwrap();
+	let loan = loan.id.clone();
+	let today = day(2026, 12, 9);
+	let mut wanted = interest::loan_form(&data, &loan, today).unwrap().details;
+	let paid = wanted.last_payment.unwrap();
+	let due = day_after(day_after(paid).unwrap()).unwrap();
+	wanted.rate_e8 = Some(6_250_000);
+	wanted.method = LoanMethod::Monthly;
+	wanted.payment_day = u8::try_from(due.day()).ok();
+	let saved = interest::save_loan(&data, &loan, &wanted, today).unwrap();
+	put(&mut session, saved.rows);
+	let set_up = session.data().unwrap().account_interest[&loan].clone();
+	assert_eq!(set_up.last_paid, Some(paid));
+
+	let stretch = interest::SpanEntry {
+		from: paid,
+		until: None,
+		capitalizes_on: None,
+		reason: SpanReason::NotPaying,
+	};
+	let set = |data: &BudgetData, old, new| {
+		let change = interest::set_span(data, &loan, old, new, today);
+		change.unwrap().rows
+	};
+	let rows = set(session.data().unwrap(), None, Some(stretch));
+	put(&mut session, rows);
+	let before = session.data().unwrap().clone();
+	let moved = before.account_interest[&loan].clone();
+	assert_eq!(moved.set_up_paid, Some(paid));
+	assert!(moved.accrue_from < set_up.accrue_from);
+	let deleted = |session: &mut NativeSession| {
+		let rows = set(session.data().unwrap(), Some(paid), None);
+		put(session, rows);
+		session.data().unwrap().account_interest[&loan].clone()
+	};
+
+	let zip = exported(&root, &mut session, "out.zip");
+	let mut back = imported(&root, &zip, "straight-back");
+	assert_eq!(*back.data().unwrap(), before);
+	assert_eq!(deleted(&mut back), set_up);
+	if let Some(opened) = in_actual(&root, &zip, json!([])) {
+		let mut back = imported(&root, &opened, "through-actual");
+		assert_eq!(*back.data().unwrap(), before);
+		assert_eq!(deleted(&mut back), set_up);
+	}
+
+	let conn = database(&root, &zip);
+	conn.execute_batch(
+		"ALTER TABLE veritas_account_interest DROP COLUMN set_up_paid_on; \
+		 PRAGMA journal_mode = DELETE",
+	)
+	.unwrap();
+	drop(conn);
+	zipped_again(&root, &zip);
+	let mut back = imported(&root, &zip, "without-it");
+	let known = back.data().unwrap().account_interest[&loan].clone();
+	let without = AccountInterest {
+		set_up_paid: None,
+		..moved
+	};
+	assert_eq!(known, without);
+	assert_eq!(
+		deleted(&mut back),
+		without,
+		"its start stays where the stretch left it"
+	);
+
+	let options = ExportOptions::default();
+	let scope = ExportScope::default();
+	let json = JsonExport.export(&before, &scope, &options).unwrap().bytes;
+	assert_eq!(from_json(&json), before);
+	let rows = set(&from_json(&json), Some(paid), None);
+	put(&mut session, rows);
+	assert_eq!(session.data().unwrap().account_interest[&loan], set_up);
+	let key = r#""set_up_paid_on""#;
+	let text = String::from_utf8(json).unwrap();
+	assert!(text.contains(key));
+	let lines = text.lines().filter(|line| !line.contains(key));
+	let older = lines.collect::<Vec<_>>().join("\n");
+	assert_eq!(from_json(older.as_bytes()).account_interest[&loan], without);
+}
+
+fn from_json(bytes: &[u8]) -> BudgetData {
+	let input = ImportInput {
+		bytes,
+		file_name: "veritas-export.json",
+	};
+	let plan = JsonImport.parse(&input, &ImportOptions::default()).unwrap();
+	match plan.content {
+		PlanContent::Budget { data, .. } => *data,
+		PlanContent::Transactions(_) => panic!("a budget was expected"),
+	}
+}
+
 #[test]
 fn interest_whose_records_were_lost_can_be_counted_again() {
 	let root = TempDir::new("actual-interest-lost");
@@ -935,14 +1053,7 @@ fn interest_whose_records_were_lost_can_be_counted_again() {
 	}
 	conn.execute_batch("PRAGMA journal_mode = DELETE").unwrap();
 	drop(conn);
-	let status = Command::new("zip")
-		.current_dir(root.path().join("unzipped"))
-		.arg("-q")
-		.arg(&zip)
-		.arg("db.sqlite")
-		.status()
-		.unwrap();
-	assert!(status.success());
+	zipped_again(&root, &zip);
 
 	let mut back = imported(&root, &zip, "back");
 	let data = back.data().unwrap().clone();
