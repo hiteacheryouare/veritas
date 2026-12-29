@@ -171,7 +171,7 @@ pub fn set_loan_terms(
 			details.payment_day = terms.payment_day;
 			details.lender = terms.lender;
 		})?;
-		if !change.removed.dates.is_empty() {
+		if !change.removed.dates.is_empty() || !change.reworked.is_empty() {
 			let refusal = crate::interest::words::REMOVES_INTEREST;
 			return Err(CoreError::Invalid(refusal.to_owned()));
 		}

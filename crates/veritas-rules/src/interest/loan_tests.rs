@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use veritas_domain::{
 	AccountId, AccountRate, AddedInterest, CivilDate, InterestPeriod, InterestSpan, LoanMethod,
 	Money, PeriodStatus, RateBasis, RateHistory, ScheduleId, SpanReason, TransactionId,
@@ -43,6 +45,7 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		bills: Vec::new(),
 		spans: Vec::new(),
 		periods: Vec::new(),
+		fixed: BTreeSet::new(),
 		rows: vec![LoanRow {
 			id: None,
 			date: day("2020-01-01"),

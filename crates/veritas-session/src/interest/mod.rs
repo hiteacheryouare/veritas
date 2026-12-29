@@ -11,6 +11,7 @@ mod loan;
 mod lost;
 mod page;
 mod rates;
+mod redo;
 mod savings;
 mod short_list;
 mod spans;
@@ -49,6 +50,7 @@ pub use rates::{
 	RateAnswer, RateEntry, answer_rate, check_due, confirm_rate, delete_rate, replace_rate,
 	set_rate,
 };
+pub use redo::{Figure, Fixed, Reworked, Stays};
 pub use savings::{
 	SavingsForm, SavingsSettings, always_add, interest_category, save_savings, savings_form,
 	start_savings,

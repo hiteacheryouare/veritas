@@ -1,6 +1,7 @@
 use super::day_after;
 use crate::{
-	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, Transaction, TransactionId,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, SplitRole, Transaction,
+	TransactionId,
 };
 
 macro_rules! stored {
@@ -456,6 +457,17 @@ impl BudgetData {
 		self.transactions
 			.get(period.transaction.as_ref()?)
 			.filter(|row| !row.tombstone && row.account == period.account)
+	}
+
+	/// The row that booked a period while it is still our estimate: nobody
+	/// cleared it, split it or changed its figure.
+	pub fn estimate_row(&self, period: &InterestPeriod) -> Option<&Transaction> {
+		self.interest_row(period).filter(|row| {
+			!row.cleared
+				&& !row.reconciled
+				&& row.split == SplitRole::None
+				&& period.computed == Some(row.amount)
+		})
 	}
 
 	/// The period a row booked.

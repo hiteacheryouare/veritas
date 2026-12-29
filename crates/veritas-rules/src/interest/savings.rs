@@ -76,9 +76,9 @@ impl<'a> SavingsInterest<'a> {
 			.filter(|period| period.end < self.periods_from && period.end < before)
 			.map(|period| (period.start, period.end, period.status.into()))
 			.collect();
-		let tiles = tile(&self.periods, (self.periods_from, None), before, |start| {
-			self.last_day(start)
-		})?;
+		let days = (self.periods_from, None);
+		let last_day = |start| self.last_day(start);
+		let tiles = tile(&self.periods, days, before, last_day, |_, _| false)?;
 		// One added before interest was turned on again still has its first days.
 		found.extend(tiles.into_iter().map(|(start, end, state)| {
 			let added = self.periods.iter().find(|period| period.end == end);

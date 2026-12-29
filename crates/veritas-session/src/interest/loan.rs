@@ -6,8 +6,9 @@ use veritas_domain::{
 	InterestSpan, LoanMethod, LoanTerms, Money, PeriodStatus, RateBasis, Row, SpanReason,
 	day_after, day_before, interest_day_from, interest_day_until,
 };
-use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts, month_rated_on};
+use veritas_rules::{InterestBook, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
+use super::redo::{Reworked, Setups, Stays, is_ours};
 use super::spans::{
 	Removed, begin_before, first_due_after, from_first_due, inside, let_go, moved_start,
 	never_paid_start, rebuilt, removed_ends, spans_after, start_after, start_inside, took_before,
@@ -103,6 +104,8 @@ pub struct LoanChange {
 	/// The last day interest is added through, when payments start again.
 	pub adds_through: Option<CivilDate>,
 	pub removed: Removed,
+	pub reworked: Vec<Reworked>,
+	pub stays: Vec<Stays>,
 }
 
 struct Current<'a> {
@@ -454,27 +457,55 @@ fn saved(
 		None => None,
 	};
 	let settings = settings(current, before, wanted, &rates, moved, &spans)?;
-	if let Some((old, new)) = since {
-		let start = settings.as_ref().or(current.settings);
-		let start = start.map_or(Ok(new.from), AccountInterest::counts_from)?;
-		let took = took_before(current.data, &current.facts, Some(old), &new, start);
-		change.removed = let_go(current.data, current.account, |period| {
-			old.covers(period.end) && period.start < new.from || took.contains(&period.end)
-		})?;
-		change.rows.extend(change.removed.rows.clone());
-	}
-	if let Some(settings) = settings {
-		let taken = included_changed(current, &settings, &change.rows)?;
-		change.rows.extend(taken.rows.clone());
-		change.removed.join(taken)?;
-		let taken = set_up_differently(current, before, wanted, &settings, &change.rows)?;
-		change.rows.extend(taken.rows.clone());
-		change.removed.join(taken)?;
+	if let Some(settings) = &settings {
 		if new_dates(before, wanted) {
-			let waiting = still_waiting(current, &settings, &spans)?;
+			let waiting = still_waiting(current, settings, &spans)?;
 			change.rows.extend(waiting);
 		}
-		change.rows.push(put_settings(settings));
+		change.rows.push(put_settings(settings.clone()));
+	}
+	let start = settings.as_ref().or(current.settings);
+	let start = start.map_or(Ok(current.today), AccountInterest::counts_from)?;
+	let mut took = BTreeSet::new();
+	if let Some((old, new)) = since {
+		took = took_before(current.data, &current.facts, Some(old), &new, start);
+		let charged = Setups::new(current.data, current.account, current.today, &change.rows)
+			.still_charges()?;
+		let taken = let_go(current.data, current.account, |period| {
+			old.covers(period.end)
+				&& period.start < new.from
+				&& !is_ours(current.data, period)
+				&& !charged(period)
+		})?;
+		change.take(taken)?;
+	}
+	if let Some(settings) = &settings {
+		let given = new_dates(before, wanted);
+		let again = |period: &InterestPeriod| {
+			is_ours(current.data, period) && !(given && period.is_settled(start))
+		};
+		let taken = included_changed(current, settings, &change.rows, again)?;
+		change.take(taken)?;
+		let taken = set_up_differently(current, before, wanted, settings, &change.rows)?;
+		change.take(taken)?;
+	}
+	if current.settings.is_some() {
+		let as_it_was = self::rates(current, before, rate_e8, None);
+		let corrected = rate_rows(current, &as_it_was);
+		let setups = Setups {
+			was: &corrected,
+			..Setups::new(current.data, current.account, current.today, &change.rows)
+		};
+		let given = new_dates(before, wanted);
+		let redone = setups.redo(
+			&removed_ends(&change.rows),
+			|period| given && period.is_settled(start),
+			&took,
+		)?;
+		change.rows.extend(redone.rows);
+		change.removed.join(redone.removed)?;
+		change.reworked = redone.reworked;
+		change.stays = redone.stays;
 	}
 	// The first payment after a stretch that ran up to it is all principal,
 	// since the added interest covers it.
@@ -497,6 +528,13 @@ fn saved(
 	Ok(change)
 }
 
+impl LoanChange {
+	fn take(&mut self, taken: Removed) -> Result<(), CoreError> {
+		self.rows.extend(taken.rows.clone());
+		self.removed.join(taken)
+	}
+}
+
 /// The last day whose interest the balance it was added with has.
 fn included(current: &Current, wanted: &LoanDetails) -> Option<CivilDate> {
 	let known = current
@@ -506,15 +544,16 @@ fn included(current: &Current, wanted: &LoanDetails) -> Option<CivilDate> {
 	wanted.balance_includes.then(|| known.unwrap_or(added_on))
 }
 
-/// Takes out the interest whose days change with what the balance includes
-/// (INT-4.1g): what was added for those days, the rest of a month it has part
-/// of, and a later stretch's first row when that holds some of them. Rows from
-/// before a start the person gave can't be worked out again, so one that ends
-/// before it and isn't wholly in the balance stays.
+/// Takes out what the person answered for whose days change with what the
+/// balance includes (INT-4.1g): what was added for those days, and the rest of
+/// a month it has part of. Rows from before a start the person gave can't be
+/// worked out again, so one that ends before it and isn't wholly in the balance
+/// stays.
 fn included_changed(
 	current: &Current,
 	after: &AccountInterest,
 	changes: &[Row],
+	again: impl Fn(&InterestPeriod) -> bool,
 ) -> Result<Removed, CoreError> {
 	let Some(old) = current.settings else {
 		return Ok(Removed::default());
@@ -537,43 +576,18 @@ fn included_changed(
 	};
 	let takes = |period: &InterestPeriod| {
 		let rejected = period.status == PeriodStatus::Rejected;
+		let first = period.holds.map_or(period.start, |days| days.from);
 		match is {
 			Some(_) if rejected => false,
 			Some(_) if settled(period) && period.end < after.accrue_from => period.end <= through,
-			Some(_) => period.start <= through,
+			Some(_) => first.min(period.start) <= through,
+			None if period.holds.is_some() => false,
 			None => !settled(period) && (part(period) || !rejected && period.start <= through),
 		}
 	};
-	let mut ends: BTreeSet<CivilDate> = data
-		.periods_of(account)
-		.filter(|period| !gone.contains(&period.end) && takes(period))
-		.map(|period| period.end)
-		.collect();
-	let entries = |rows: &[Row]| {
-		let data = crate::writes::applied(data, rows);
-		let linked = LinkedRows::new(&data);
-		InterestBook::of_account(&linked, current.today, account)?.entries(account)
-	};
-	let mut rows = changes.to_vec();
-	rows.extend(let_go(data, account, |period| ends.contains(&period.end))?.rows);
-	rows.push(put_settings(after.clone()));
-	let (before, now) = (entries(changes)?, entries(&rows)?);
-	let first = data.periods_of(account).find(|period| {
-		period.start > through
-			&& period.status != PeriodStatus::Rejected
-			&& !ends.contains(&period.end)
-			&& !gone.contains(&period.end)
-	});
-	let first = first.filter(|first| {
-		let came_to = |entries: &[Entry]| {
-			let found = entries.iter().find(|entry| entry.end == first.end);
-			found.map(|entry| entry.amount)
-		};
-		let between = |entry: &Entry| entry.end >= through && entry.end < first.start;
-		!now.iter().any(between) && came_to(&before) != came_to(&now)
-	});
-	ends.extend(first.map(|period| period.end));
-	let_go(data, account, |period| ends.contains(&period.end))
+	let_go(data, account, |period| {
+		!gone.contains(&period.end) && !again(period) && takes(period)
+	})
 }
 
 /// Takes out the interest that begins before the start a new method or payment
@@ -593,7 +607,7 @@ fn set_up_differently(
 	let gone = removed_ends(changes);
 	let ends = begin_before(current.data, (old, after), current.today)?;
 	let_go(current.data, current.account, |period| {
-		ends.contains(&period.end) && !gone.contains(&period.end)
+		ends.contains(&period.end) && !gone.contains(&period.end) && !is_ours(current.data, period)
 	})
 }
 
@@ -662,7 +676,7 @@ fn payments_start(
 		_ => next,
 	};
 	change.removed = let_go(current.data, current.account, |period| {
-		span.covers(period.end) && (!ends || period.end > until)
+		span.covers(period.end) && (!ends || period.end > until) && !is_ours(current.data, period)
 	})?;
 	change.rows.extend(change.removed.rows.clone());
 	if !ends {
