@@ -563,8 +563,8 @@ fn days_in(entries: &[Entry], state: TileState, days: HeldDays) -> i64 {
 }
 
 /// Changes how a loan's interest builds. What waited still waits, unless it
-/// charges days before the new start, or a new period holds at least as many
-/// days that were added. Its days can be in another period now.
+/// charges days before the new start or comes to nothing, or a new period holds
+/// at least as many days that were added. Its days can be in another period now.
 fn start_over(
 	book: &mut Book,
 	loan: &str,
@@ -584,7 +584,8 @@ fn start_over(
 	// A month's days before a daily start aren't owed.
 	let monthly =
 		book.data().account_interest[&id(loan)].loan_method() == Some(LoanMethod::Monthly);
-	for was in before.iter().filter(|was| was.state == TileState::Held) {
+	let waited = |was: &&Entry| was.state == TileState::Held && was.amount != Money::ZERO;
+	for was in before.iter().filter(waited) {
 		let days = was.holds.unwrap();
 		let account = id(loan);
 		let mut now = book.data().periods_of(&account).filter(|period| {
@@ -596,8 +597,17 @@ fn start_over(
 			};
 			shares && (period.status == PeriodStatus::Held || added())
 		});
+		// A month doesn't charge its own due date, so that day is owed with the next.
+		let on_due_date = || {
+			let day = book.data().account_interest[&id(loan)].interest_day;
+			let due = interest_day_until(was.end, day).unwrap();
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let unpaid = interest.unpaid(&id(loan), book.today).unwrap().unwrap();
+			monthly && days.from == due && due == days.through && unpaid.interest > Money::ZERO
+		};
 		if charges[&was.end] >= from && (monthly || days.through >= from) {
-			assert!(now.next().is_some(), "{loan}: {was:?}");
+			assert!(now.next().is_some() || on_due_date(), "{loan}: {was:?}");
 		}
 	}
 	Ok(())
@@ -1706,7 +1716,14 @@ proptest! {
 		}
 		let start = book.data().account_interest[&name].counts_from().unwrap();
 		let now = rows(&book);
-		for (end, was) in was.iter().filter(|(_, (period, _))| period.is_settled(start)) {
+		// One that waited at nothing before the start isn't listed.
+		let listed = |period: &InterestPeriod| {
+			period.status != PeriodStatus::Held || period.computed.is_some()
+		};
+		let settled_rows = was.iter().filter(|(_, (period, _))| {
+			period.is_settled(start) && listed(period)
+		});
+		for (end, was) in settled_rows {
 			prop_assert_eq!(now.get(end), Some(was), "the start is {}", start);
 		}
 		for end in offered(&book) {

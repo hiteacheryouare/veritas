@@ -1639,6 +1639,11 @@ impl<'a> Walk<'a> {
 			None => {}
 		}
 		let interest = kept.unwrap_or(interest);
+		// A row that stays has every one of its days.
+		let held = self.held_later(end).is_some_and(|held| held <= from);
+		if held && record.is_none() && interest == Money::ZERO {
+			return Ok(());
+		}
 		if state.open() && interest > Money::ZERO {
 			self.rows.push(LoanRow {
 				id: None,

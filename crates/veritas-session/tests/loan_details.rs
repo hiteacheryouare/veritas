@@ -4926,6 +4926,30 @@ fn a_loan_never_paid_has_its_figure_in_its_first_row_once() {
 	}
 }
 
+/// INT-4.2: a row that stays holds its days, so a stretch that ends before it
+/// has nothing of its own to add for them.
+#[test]
+fn days_a_row_past_the_stretch_holds_are_no_entry_of_their_own() {
+	let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+	});
+	run(&mut book, "2027-01-24");
+	save_with_due(&mut book, |details| {
+		details.last_payment = Some(day("2026-12-23"));
+	});
+	retype(&mut book, "2026-12-31", 100);
+	save_with_due(&mut book, |details| {
+		details.paying = paying_from("2026-12-31")
+	});
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let entries = interest.entries(&loan()).unwrap();
+	let ends: Vec<_> = entries.iter().map(|entry| entry.end.to_string()).collect();
+	assert_eq!(ends, ["2026-11-30", "2026-12-31"]);
+}
+
 /// INT-4.2: a row of only what a payment left short, dated a due date it
 /// covered, has no day of the month after it.
 #[test]
