@@ -327,7 +327,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		app.buttons["onboarding.addAccount"].click()
 		let cardName = app.textFields.matching(identifier: "onboarding.account.name").element(boundBy: 4)
 		cardName.click()
-		cardName.typeText("Visa")
+		cardName.typeText("Everyday card")
 		let cardType = app.popUpButtons.matching(identifier: "onboarding.account.type").element(boundBy: 4)
 		cardType.click()
 		app.menuItems["Credit card"].click()
@@ -361,7 +361,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		let checking = sidebarAccount(named: "Checking", in: app)
 		XCTAssertTrue(checking.exists)
 		XCTAssertTrue(text(of: checking).contains("2,140.18"), text(of: checking))
-		let visa = sidebarAccount(named: "Visa", in: app)
+		let visa = sidebarAccount(named: "Everyday card", in: app)
 		XCTAssertTrue(visa.exists)
 		XCTAssertTrue(text(of: visa).contains("612.33"), text(of: visa))
 	}
@@ -533,7 +533,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		choose.click()
 		let chosen = app.staticTexts["onboarding.backups.chosen"]
 		XCTAssertTrue(chosen.waitForExistence(timeout: 5))
-		XCTAssertTrue(app.text(of: chosen).contains("/stub/Backups"))
+		XCTAssertTrue(app.text(of: chosen).contains("/Users/Shared/Budgets/Backups"))
 		attachScreenshot(of: app, named: "onboarding-backups-chosen")
 		app.buttons["onboarding.continue"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["onboarding.assign.toBudget"].waitForExistence(timeout: 10))

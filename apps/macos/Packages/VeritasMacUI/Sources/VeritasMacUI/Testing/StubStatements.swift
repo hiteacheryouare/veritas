@@ -33,7 +33,7 @@ enum StubStatements {
 			],
 			totalAssets: worth.assets,
 			liabilities: [
-				SheetSection(groupId: "credit", groupName: "Credit", accounts: [account("visa", "Visa", visa)], total: visa),
+				SheetSection(groupId: "credit", groupName: "Credit", accounts: [account("visa", "Credit card", visa)], total: visa),
 				SheetSection(groupId: "loans", groupName: "Loans", accounts: [account("carloan", "Car loan", carLoan)], total: carLoan)
 			],
 			totalLiabilities: worth.liabilities,

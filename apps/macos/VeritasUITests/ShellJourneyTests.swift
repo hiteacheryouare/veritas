@@ -67,7 +67,7 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.downArrow, modifierFlags: [])
 		app.typeKey(.upArrow, modifierFlags: [])
 		app.typeKey(.return, modifierFlags: [])
-		XCTAssertTrue(registerOpens("Visa", in: app))
+		XCTAssertTrue(registerOpens("Credit card", in: app))
 
 		app.typeKey("k", modifierFlags: .command)
 		XCTAssertTrue(field.waitForExistence(timeout: 5))

@@ -277,7 +277,7 @@ struct RegisterAmountFitTests {
 
 	@Test func anotherBudgetsWidthsStayWithIt() async throws {
 		let settings = InMemoryBudgetSettings()
-		let cabin = URL(filePath: "/stub/Cabin.veritas")
+		let cabin = URL(filePath: "/Users/Shared/Budgets/Cabin.veritas")
 		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["amount": 400], shares: ["payee": 900]), for: cabin, register: "account:checking")
 		let (window, table) = try await register(.account(accountId: "checking"), settings: settings)
 		defer { window.close() }

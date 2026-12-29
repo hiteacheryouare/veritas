@@ -336,7 +336,7 @@ final class StubDashboards: @unchecked Sendable {
 				)
 			}
 			let series = [
-				NetWorthCardSeries(accountId: "visa", name: "Visa", points: points.map { -$0.debt }, color: 1),
+				NetWorthCardSeries(accountId: "visa", name: "Credit card", points: points.map { -$0.debt }, color: 1),
 				NetWorthCardSeries(accountId: "checking", name: "Checking", points: points.map(\.assets), color: 0)
 			]
 			return .netWorth(

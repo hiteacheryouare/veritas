@@ -14,8 +14,8 @@ final class RulesJourneyTests: XCTestCase {
 		XCTAssertTrue(app.staticTexts["Default"].exists)
 		XCTAssertTrue(app.staticTexts["After"].exists)
 		let amazon = app.descendants(matching: .any)["rule.amazon"]
-		XCTAssertTrue(amazon.staticTexts["When imported payee contains \u{201C}AMZN\u{201D}"].exists)
-		XCTAssertTrue(amazon.staticTexts["set payee to Amazon"].exists)
+		XCTAssertTrue(amazon.staticTexts["When imported payee contains \u{201C}GREENLEAF\u{201D}"].exists)
+		XCTAssertTrue(amazon.staticTexts["set payee to Greenleaf Market"].exists)
 		attachScreenshot(of: app, named: "rules")
 	}
 
@@ -70,10 +70,10 @@ final class RulesJourneyTests: XCTestCase {
 		let sheet = app.descendants(matching: .any)["sheet.ruleEditor"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		let text = sheet.textFields["ruleEditor.condition.0.value"]
-		XCTAssertEqual(text.value as? String, "AMZN")
+		XCTAssertEqual(text.value as? String, "GREENLEAF")
 		text.click()
 		text.typeKey("a", modifierFlags: .command)
-		text.typeText("AMAZON")
+		text.typeText("GREENLEAF MARKET")
 		sheet.buttons["ruleEditor.addAction"].click()
 		XCTAssertTrue(sheet.popUpButtons["ruleEditor.action.2.kind"].waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "edit-rule")
@@ -81,7 +81,7 @@ final class RulesJourneyTests: XCTestCase {
 		sheet.buttons["ruleEditor.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 		let amazon = app.descendants(matching: .any)["rule.amazon"]
-		XCTAssertTrue(amazon.staticTexts["When imported payee contains \u{201C}AMAZON\u{201D}"].waitForExistence(timeout: 5))
+		XCTAssertTrue(amazon.staticTexts["When imported payee contains \u{201C}GREENLEAF MARKET\u{201D}"].waitForExistence(timeout: 5))
 	}
 
 	@MainActor
