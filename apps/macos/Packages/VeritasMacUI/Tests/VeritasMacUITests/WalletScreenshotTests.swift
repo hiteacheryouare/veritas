@@ -74,6 +74,8 @@ struct WalletScreenshotTests {
 	@Test func theUsedUpNoticeTakesAClick() async throws {
 		try await withBudget { workspace in
 			let coffee = try await addGiftCard("Corner Coffee", design: "dining", holding: 2_450, in: workspace)
+			// With the backup folder's notice, a bill reminder would leave no room for the card's.
+			workspace.dismissBillReminder()
 			workspace.go(to: .screen(.wallet))
 			let window = TakeoverWindow(size: CGSize(width: 1280, height: 800)) { WorkspaceView(model: workspace, tour: GuidedTour(defaults: InMemoryDefaults())) }
 			defer { window.close() }

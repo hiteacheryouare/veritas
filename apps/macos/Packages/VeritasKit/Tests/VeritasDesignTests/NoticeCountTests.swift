@@ -23,6 +23,12 @@ struct NoticeCountTests {
 		#expect(both.window == ["news"] && both.page == ["bad"])
 	}
 
+	@Test func aPagesGoodNewsWaitsUntilTheWindowHasRoom() {
+		let empty = item("wallet.usedUp", .success)
+		#expect(shown(window: [item("backup", .warning), item("bill", .info)], page: [empty]).page.isEmpty)
+		#expect(shown(window: [item("backup", .warning)], page: [empty]).page == ["wallet.usedUp"])
+	}
+
 	@Test func aStackAloneShowsItsOwnTwoWorstFirst() {
 		let alone = shown(window: [item("a", .success), item("b", .warning), item("c", .error)], page: [])
 		#expect(alone.window == ["c", "b"] && alone.page.isEmpty)
