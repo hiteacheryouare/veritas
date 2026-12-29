@@ -198,7 +198,7 @@ struct RealCoreInterestOnceTests {
 					let details = try await Interest.loanDetails(workspace)
 					#expect(details.preview?.removes == nil && details.refusal == nil, "opening it changes nothing")
 					details.method = .monthly
-					details.paymentDay = 15
+					details.paymentDay = 20
 					await details.refreshPreview()
 					return details
 				}
@@ -280,8 +280,10 @@ struct RealCoreInterestOnceTests {
 				let expected = details.preview?.adds?.total ?? 0
 				let before = try await Interest.balance(workspace, boat)
 				#expect(await details.save(), "\(details.problem ?? "")")
-				_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
 				#expect(try await Interest.balance(workspace, boat) == before - expected, "it adds what it said")
+				try await workspace.quietly { try await $0.undo() }
+				#expect(try await Interest.balance(workspace, boat) == before, "one undo takes back both")
+				try await workspace.quietly { try await $0.redo() }
 
 				let again = LoanDetailsModel(workspace: workspace, accountID: boat, accountName: "Boat loan")
 				await again.load()

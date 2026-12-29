@@ -270,7 +270,9 @@ Every field that takes a rate.
 | Before a pre-filled interest figure | about |
 | Under Interest, left blank because a later payment has interest | The payment on {date} may already include this interest. |
 | Interest already added, warning | We already added this loan's interest through {date}, so {amount} of this {amount} would be counted twice. |
-| Its buttons, Use 0.00 when all of it was already added | Cancel, Keep {amount}, Use {amount} |
+| After it, one later payment with interest | The payment on {date} already has {interest} of interest. |
+| After it, several later payments | Later payments already have interest: {interest} on {date}, {interest} on {date} and {interest} on {date}. |
+| Its buttons, where the amount to use is only what's new, 0.00 when nothing is | Cancel, Keep {amount}, Use {amount} |
 | An interest part on a payment while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 | An interest row typed into a loan that's being paid | This loan's interest comes from its payments, so this would count it twice. |
 
@@ -308,6 +310,10 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Takeover title, a bill with lines or a loan | Mark {name} paid |
 | Takeover labels | Paid on, Amount |
 | Takeover buttons | Cancel, Mark Paid |
+| Under a loan's lines, interest already added | The same warning as Paying a loan |
+| Its buttons, one loan | Cancel, Keep {amount}, Use {amount} |
+| Its buttons, several loans | Cancel, Keep as Typed, Use New Interest |
+| Under a loan's lines, interest typed while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 
 ## A bill with lines
 
@@ -477,6 +483,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Tax summary PDF, waiting | {n} interest entries are waiting and aren't counted. |
 | Tax summary PDF, one waiting | 1 interest entry is waiting and isn't counted. |
 | Tax summary PDF, off budget | Interest in accounts off budget, not counted above: {amount}. |
+| Details and the PDF, while some of it is estimated | {amount} of the interest off budget is estimated. |
 | Tax summary PDF, a year with a payment that covered added interest | For interest paid on loans, use your lender's year-end statement. |
 
 ## Export and import
