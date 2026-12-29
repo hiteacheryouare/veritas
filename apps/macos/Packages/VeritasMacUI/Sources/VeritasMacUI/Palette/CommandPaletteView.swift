@@ -142,6 +142,7 @@ private struct PaletteRow: View {
 		.padding(.horizontal, Spacing.s2)
 		.frame(height: PaletteResults.row)
 		.background(isHighlighted ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear), in: .rect(cornerRadius: Radius.control))
+		.selectionOutline(isHighlighted, cornerRadius: Radius.control)
 		.contentShape(.rect)
 		.accessibilityElement(children: .combine)
 		.accessibilityAddTraits(isHighlighted ? [.isButton, .isSelected] : .isButton)

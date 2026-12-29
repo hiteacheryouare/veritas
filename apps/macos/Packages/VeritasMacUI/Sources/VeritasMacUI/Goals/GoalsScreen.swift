@@ -310,6 +310,7 @@ private struct ArchivedGoalRow: View {
 		.padding(.horizontal, Spacing.s4)
 		.frame(height: Size.row)
 		.background(isSelected ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
+		.selectionOutline(isSelected)
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
 		.accessibilityElement(children: .ignore)

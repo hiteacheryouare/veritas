@@ -583,6 +583,16 @@ How much plain-English help shows depends on the experience answer from onboardi
 
 `ReportLegend` is the column beside the chart on a full page: a custom report's groups, or a stacked Net worth card's accounts, each with its colour dot.
 
+### With Differentiate Without Color on
+
+Views read the setting through `@WithoutColor`, which a test or screenshot overrides with `.environment(\.withoutColorOverride, true)`. With the setting off, nothing changes. With it on:
+
+- Bars that sit side by side take a `BarFill`: expenses are `chartExpenseSoft` inside a `chartEdge` outline, and Overspending is the `DrainBar` hatch inside an edge. The legend's `BarSwatch` draws the same fill.
+- Stacked bars get a 1 pt gap between segments (`StackGap`), stacked areas a 1 pt line, and the legend lists them top of the stack first.
+- A custom report card shows its `ReportLegend`, lines take `ForecastLineStyle.dash`, and donut slices are named.
+- A balance or net worth chart that crosses zero draws the zero line.
+- A selected or highlighted row gets the goal card's 2 pt `focusRing` outline (`selectionOutline`).
+
 ## Depth
 
 Screens show what the median person touches day to day. Everything else is one click deeper, never removed, and never only behind a right-click:

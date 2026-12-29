@@ -267,6 +267,7 @@ private struct NetWorthChart: View {
 	let format: MoneyFormat
 	var expanded = false
 	@State private var selected: Int?
+	@WithoutColor private var withoutColor
 
 	private var values: [Double] { points.map { format.chartValue($0.netWorth) } }
 
@@ -319,6 +320,10 @@ private struct NetWorthChart: View {
 						.foregroundStyle(values.allSatisfy { $0 == 0 } ? LinearGradient(colors: [Color.moneyNeutral], startPoint: .top, endPoint: .bottom) : zeroSplit(ZeroSplit.lineStop(values), positive: Color.chartSeriesMark(0), negative: Color.moneyOverspent))
 						.accessibilityLabel(CardWords.day(points[index].start))
 						.accessibilityValue(format.amount(points[index].netWorth))
+				}
+				if withoutColor, domain.contains(0), values.contains(where: { $0 < 0 }) {
+					RuleMark(y: .value("Zero", 0))
+						.foregroundStyle(Color.textTertiary)
 				}
 			}
 			if let selected, points.indices.contains(selected) {
@@ -457,6 +462,7 @@ struct ChartLegendRow: View {
 		/// The line's own dash, so the swatch matches it.
 		var dash: [CGFloat] = []
 		var isBar = false
+		var bar: BarFill = .solid
 	}
 
 	let entries: [Entry]
@@ -474,7 +480,7 @@ struct ChartLegendRow: View {
 	}
 
 	private var swatches: some View {
-		ForEach(entries, id: \.self) { LegendSwatch(title: $0.title, color: $0.color, dash: $0.dash, isBar: $0.isBar) }
+		ForEach(entries, id: \.self) { LegendSwatch(title: $0.title, color: $0.color, dash: $0.dash, isBar: $0.isBar, bar: $0.bar) }
 	}
 }
 
@@ -483,11 +489,12 @@ struct LegendSwatch: View {
 	let color: Color
 	var dash: [CGFloat] = []
 	var isBar = false
+	var bar: BarFill = .solid
 
 	var body: some View {
 		HStack(spacing: Spacing.s1) {
 			if isBar {
-				RoundedRectangle(cornerRadius: Radius.bar).fill(color).frame(width: 10, height: 10)
+				BarSwatch(color: color, bar: bar).frame(width: 10, height: 10)
 			} else {
 				Path { path in
 					path.move(to: CGPoint(x: 0, y: 4))
@@ -497,6 +504,24 @@ struct LegendSwatch: View {
 				.frame(width: 16, height: 8)
 			}
 			Text(title).foregroundStyle(.textSecondary)
+		}
+	}
+}
+
+/// A bar's key, filled the way its bars are.
+struct BarSwatch: View {
+	let color: Color
+	var bar: BarFill = .solid
+
+	var body: some View {
+		let shape = RoundedRectangle(cornerRadius: Radius.bar)
+		switch bar {
+		case .solid:
+			shape.fill(color)
+		case .outlined(let edge):
+			shape.fill(color).overlay { shape.strokeBorder(edge, lineWidth: 1) }
+		case .hatched(let edge):
+			shape.fill(ChartHatch.paint(color)).overlay { shape.strokeBorder(edge, lineWidth: 1) }
 		}
 	}
 }
@@ -720,14 +745,18 @@ private struct BudgetAnalysisChart: View {
 	let format: MoneyFormat
 	let showsBalance: Bool
 	var expanded = false
+	@WithoutColor private var withoutColor
+
+	private var spent: (color: Color, fill: BarFill) { BarFill.expenses(withoutColor: withoutColor) }
+	private var overspending: BarFill { withoutColor ? .hatched(edge: .chartMark(.moneyOverspentFill)) : .solid }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			chart
 			ChartLegendRow(entries: [
 				.init(title: "Budgeted", color: .chartSeriesMark(0), isBar: true),
-				.init(title: "Spent", color: .chartExpense, isBar: true)
-			] + (months.contains { $0.overspendingAdjustment != 0 } ? [.init(title: "Overspending", color: .chartMark(.moneyOverspentFill), isBar: true)] : [])
+				.init(title: "Spent", color: spent.color, isBar: true, bar: spent.fill)
+			] + (months.contains { $0.overspendingAdjustment != 0 } ? [.init(title: "Overspending", color: .chartMark(.moneyOverspentFill), isBar: true, bar: overspending)] : [])
 				+ (showsBalance ? [.init(title: "Balance", color: .textSecondary, dash: ChartDash.analysisBalance)] : []))
 		}
 	}
@@ -739,12 +768,17 @@ private struct BudgetAnalysisChart: View {
 				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.budgeted)))
 					.position(by: .value("Series", "Budgeted"))
 					.foregroundStyle(Color.chartSeriesMark(0))
-				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.spent)))
-					.position(by: .value("Series", "Spent"))
-					.foregroundStyle(Color.chartExpense)
-				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.overspendingAdjustment)))
-					.position(by: .value("Series", "Overspending"))
-					.foregroundStyle(Color.chartMark(.moneyOverspentFill))
+				if withoutColor {
+					StyledBar(month: month, amount: format.chartValue(point.spent), series: "Spent", color: spent.color, fill: spent.fill)
+					StyledBar(month: month, amount: format.chartValue(point.overspendingAdjustment), series: "Overspending", color: .chartMark(.moneyOverspentFill), fill: overspending)
+				} else {
+					BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.spent)))
+						.position(by: .value("Series", "Spent"))
+						.foregroundStyle(Color.chartExpense)
+					BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.overspendingAdjustment)))
+						.position(by: .value("Series", "Overspending"))
+						.foregroundStyle(Color.chartMark(.moneyOverspentFill))
+				}
 				if showsBalance {
 					LineMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.balance)), series: .value("Line", "Balance"))
 						.interpolationMethod(.monotone)

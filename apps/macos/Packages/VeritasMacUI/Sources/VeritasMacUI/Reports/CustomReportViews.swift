@@ -49,6 +49,7 @@ struct CustomReportEditButton: View {
 
 /// A custom report as a page: its total, its graph, then the table.
 struct CustomReportPage: View {
+	@WithoutColor private var withoutColor
 	let view: CustomReportView
 	let format: MoneyFormat
 	/// Narrower than this, the legend moves under the graph.
@@ -81,7 +82,7 @@ struct CustomReportPage: View {
 	@ViewBuilder private func graph(_ data: CustomReportData) -> some View {
 		let chart = CustomReportChart(data: data, settings: view.settings, format: format, expanded: true)
 		if CustomReportChart.colorsGroups(view.settings) {
-			let legend = ReportLegend(series: ReportSeries.all(data, balance: view.settings.balanceType))
+			let legend = ReportLegend(series: CustomReportChart.legend(data, settings: view.settings, withoutColor: withoutColor))
 			ViewThatFits(in: .horizontal) {
 				HStack(alignment: .top, spacing: Spacing.s4) {
 					chart.frame(minWidth: Self.chartMinimum)
@@ -111,6 +112,7 @@ struct CustomReportPage: View {
 struct CustomReportCard: View {
 	let view: CustomReportView
 	let format: MoneyFormat
+	@WithoutColor private var withoutColor
 
 	var body: some View {
 		Group {
@@ -128,6 +130,12 @@ struct CustomReportCard: View {
 							}
 						}
 					}
+				} else if withoutColor, CustomReportChart.colorsGroups(view.settings) {
+					VStack(alignment: .leading, spacing: Spacing.s2) {
+						CustomReportChart(data: data, settings: view.settings, format: format)
+						ReportLegend(series: CustomReportChart.legend(data, settings: view.settings, withoutColor: true))
+							.frame(height: 72)
+					}
 				} else {
 					CustomReportChart(data: data, settings: view.settings, format: format)
 				}
@@ -143,12 +151,21 @@ struct CustomReportCard: View {
 
 /// The graph draws the report's groups only, under the core's names, each
 /// colored by its place in the legend as Actual colors it. A card shows no
-/// legend, as Actual's card shows none.
+/// legend, as Actual's card shows none, unless Differentiate Without Color is
+/// on. Then lines take dashes, slices their names, and stacks 1 pt gaps.
 struct CustomReportChart: View {
 	let data: CustomReportData
 	let settings: CustomReportSettings
 	let format: MoneyFormat
 	var expanded = false
+	@WithoutColor private var withoutColor
+
+	/// The legend's groups, top to bottom as a stack draws them when Differentiate Without Color is on.
+	static func legend(_ data: CustomReportData, settings: CustomReportSettings, withoutColor: Bool) -> [ReportSeries] {
+		let series = ReportSeries.all(data, balance: settings.balanceType)
+		let stacks = !(settings.totalMode || ReportGraph(settings.graphType).drawsTotals) && ReportGraph(settings.graphType) != .line
+		return withoutColor && stacks ? series.reversed() : series
+	}
 
 	private var graph: ReportGraph { ReportGraph(settings.graphType) }
 	private var series: [ReportSeries] { ReportSeries.all(data, balance: settings.balanceType) }
@@ -163,15 +180,16 @@ struct CustomReportChart: View {
 		let id: String
 		let interval: String
 		let series: String
+		let index: Int
 		let amount: Double
 	}
 
 	private var points: [Point] {
 		let keys = data.intervals.map(\.interval.interval)
 		let headings = Dictionary(zip(keys, ReportPeriod.intervals(keys, unit: settings.interval)), uniquingKeysWith: { first, _ in first })
-		return series.flatMap { group in
+		return series.enumerated().flatMap { index, group in
 			group.points.map { point in
-				Point(id: "\(point.interval).\(group.id)", interval: headings[point.interval] ?? ReportPeriod.interval(point.interval, unit: settings.interval), series: group.id, amount: format.chartValue(point.amount))
+				Point(id: "\(point.interval).\(group.id)", interval: headings[point.interval] ?? ReportPeriod.interval(point.interval, unit: settings.interval), series: group.id, index: index, amount: format.chartValue(point.amount))
 			}
 		}
 	}
@@ -209,8 +227,16 @@ struct CustomReportChart: View {
 			switch graph {
 			case .donut:
 				Chart(series) { group in
-					SectorMark(angle: .value("Amount", abs(Double(group.total))), innerRadius: .ratio(0.6), angularInset: 1)
-						.foregroundStyle(by: .value("Group", group.id))
+					if withoutColor {
+						SectorMark(angle: .value("Amount", abs(Double(group.total))), innerRadius: .ratio(0.6), angularInset: 1)
+							.foregroundStyle(by: .value("Group", group.id))
+							.annotation(position: .overlay) {
+								Text(group.name).font(.text(.caption, weight: .medium)).lineLimit(1).foregroundStyle(.textPrimary)
+							}
+					} else {
+						SectorMark(angle: .value("Amount", abs(Double(group.total))), innerRadius: .ratio(0.6), angularInset: 1)
+							.foregroundStyle(by: .value("Group", group.id))
+					}
 				}
 			case .table:
 				EmptyView()
@@ -225,14 +251,26 @@ struct CustomReportChart: View {
 			Chart(points) { point in
 				switch graph {
 				case .line:
-					LineMark(x: .value("Interval", point.interval), y: .value("Amount", point.amount))
-						.foregroundStyle(by: .value("Group", point.series))
+					if withoutColor {
+						LineMark(x: .value("Interval", point.interval), y: .value("Amount", point.amount))
+							.foregroundStyle(by: .value("Group", point.series))
+							.lineStyle(StrokeStyle(lineWidth: 2, dash: ForecastLineStyle.dash(point.index)))
+					} else {
+						LineMark(x: .value("Interval", point.interval), y: .value("Amount", point.amount))
+							.foregroundStyle(by: .value("Group", point.series))
+					}
 				case .area:
 					AreaMark(x: .value("Interval", point.interval), y: .value("Amount", point.amount))
 						.foregroundStyle(by: .value("Group", point.series))
 				default:
-					BarMark(x: .value("Interval", point.interval), y: .value("Amount", point.amount))
-						.foregroundStyle(by: .value("Group", point.series))
+					if withoutColor {
+						BarMark(x: .value("Interval", point.interval), y: .value("Amount", point.amount))
+							.foregroundStyle(by: .value("Group", point.series))
+							.clipShape(StackGap())
+					} else {
+						BarMark(x: .value("Interval", point.interval), y: .value("Amount", point.amount))
+							.foregroundStyle(by: .value("Group", point.series))
+					}
 				}
 			}
 		}
@@ -241,6 +279,13 @@ struct CustomReportChart: View {
 
 /// Actual's legend beside the graph: every group with its color, scrolling
 /// when there are more than fit.
+/// A stacked segment less half a point top and bottom, so neighbours show a 1 pt gap.
+struct StackGap: Shape {
+	func path(in rect: CGRect) -> Path {
+		Path(rect.insetBy(dx: 0, dy: min(0.5, rect.height / 4)))
+	}
+}
+
 struct ReportLegend: View {
 	struct Entry: Identifiable {
 		let id: String

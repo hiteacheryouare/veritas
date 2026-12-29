@@ -6,6 +6,7 @@ import VeritasKit
 
 /// Net worth, Cash flow, Spending by category and Income vs expense (R-REP-5).
 struct StandardReportView: View {
+	@WithoutColor private var withoutColor
 	let model: StandardReportModel
 	let open: (DrilldownModel) -> Void
 
@@ -80,6 +81,10 @@ struct StandardReportView: View {
 						.lineStyle(StrokeStyle(lineWidth: 2.5))
 					PointMark(x: .value("Month", model.period.heading(point.month)), y: .value("Net worth", model.format.chartValue(point.netWorth)))
 						.foregroundStyle(point.netWorth < 0 ? Color.moneyOverspent : Color.chartSeriesMark(0))
+					if withoutColor, point.month == model.netWorth.first?.month, model.netWorth.contains(where: { $0.netWorth < 0 }) {
+						RuleMark(y: .value("Zero", 0))
+							.foregroundStyle(Color.textTertiary)
+					}
 				}
 				.chartXAxis { monthAxis(model.headings) }
 				.chartYAxis { thousandsAxis }
@@ -94,16 +99,21 @@ struct StandardReportView: View {
 			Card {
 				ChartLegendRow(entries: [
 					.init(title: ReportWords.line(.income), color: .chartMark(.moneyIncomeFill), isBar: true),
-					.init(title: ReportWords.line(.expenses), color: .chartExpense, isBar: true)
+					.init(title: ReportWords.line(.expenses), color: BarFill.expenses(withoutColor: withoutColor).color, isBar: true, bar: BarFill.expenses(withoutColor: withoutColor).fill)
 				])
 				Chart(model.netProfit?.months ?? [], id: \.first) { column in
 					let month = column.month.map(model.period.heading) ?? ""
 					BarMark(x: .value("Month", month), y: .value("Amount", model.format.chartValue(column.income.total)), width: .fixed(22))
 						.position(by: .value("Series", "Income"))
 						.foregroundStyle(Color.chartMark(.moneyIncomeFill))
-					BarMark(x: .value("Month", month), y: .value("Amount", model.format.chartValue(column.expenses.total)), width: .fixed(22))
-						.position(by: .value("Series", "Expenses"))
-						.foregroundStyle(Color.chartExpense)
+					if withoutColor {
+						let expenses = BarFill.expenses(withoutColor: true)
+						StyledBar(month: month, amount: model.format.chartValue(column.expenses.total), series: "Expenses", color: expenses.color, fill: expenses.fill, width: .fixed(22))
+					} else {
+						BarMark(x: .value("Month", month), y: .value("Amount", model.format.chartValue(column.expenses.total)), width: .fixed(22))
+							.position(by: .value("Series", "Expenses"))
+							.foregroundStyle(Color.chartExpense)
+					}
 				}
 				.chartXAxis { monthAxis(model.headings) }
 				.chartYAxis { thousandsAxis }
