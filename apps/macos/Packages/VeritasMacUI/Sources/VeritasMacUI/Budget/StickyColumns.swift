@@ -13,7 +13,7 @@ final class BudgetScroll {
 	private(set) var isStuck = false
 	@ObservationIgnored fileprivate var headerTop = CGFloat.infinity
 
-	fileprivate func set(_ stuck: Bool) {
+	func set(_ stuck: Bool) {
 		if isStuck != stuck { isStuck = stuck }
 	}
 }
@@ -67,8 +67,8 @@ private struct StuckHeader: ViewModifier {
 	}
 }
 
-/// The one-month budget's column names. Once they reach the toolbar, To Budget takes the place
-/// of "Envelope", so an edit far down the budget still shows what it did.
+/// The one-month budget's column names. Once they reach the toolbar, To Budget joins them at the
+/// end of the name column, so an edit far down the budget still shows what it did.
 struct StickyColumns: View {
 	let scroll: BudgetScroll
 	let sheet: BudgetMonth
@@ -82,9 +82,12 @@ struct StickyColumns: View {
 
 	var body: some View {
 		EnvelopeGrid(dense: false, nameSpansBar: true) {
-			Text("Envelope")
-				.opacity(showsToBudget ? 0 : 1)
-				.motion(.instant, value: showsToBudget)
+			HStack(spacing: Spacing.s3) {
+				Text("Envelope")
+					.fixedSize()
+				Spacer(minLength: 0)
+				if !screen.isTracking { toBudget }
+			}
 		} bar: {
 			EmptyView()
 		} budgeted: {
@@ -100,9 +103,6 @@ struct StickyColumns: View {
 		.accessibilityLabel(["Envelope", "Budgeted", showsSpent ? "Spent" : nil, "Available"].compactMap(\.self).joined(separator: ", "))
 		.accessibilityAddTraits(.isHeader)
 		.accessibilityIdentifier("budget.columns")
-		.overlay(alignment: .leading) {
-			if !screen.isTracking { toBudget }
-		}
 		.frame(height: Size.pinnedHeader)
 		.stuckHeader(isStuck)
 		.reportsFrame("budget.columns")
@@ -112,18 +112,20 @@ struct StickyColumns: View {
 		Button {
 			isShowingActions = true
 		} label: {
-			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
-				Text(ToBudgetWords.label(sheet.toBudgetState))
-					.font(.text(.caption))
-				Text(screen.format.amount(sheet.toBudget))
-					.font(.figures(.body, weight: .semibold))
-					.foregroundStyle(sheet.toBudget < 0 ? Color(ColorToken.moneyOverspent) : Color.textPrimary)
-					.rowFigureChange(sheet.toBudget)
+			ViewThatFits(in: .horizontal) {
+				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
+					Text(ToBudgetWords.label(sheet.toBudgetState))
+						.font(.text(.caption))
+					toBudgetFigure
+				}
+				.fixedSize()
+				toBudgetFigure
+					.fixedSize()
 			}
-			.fixedSize()
 			.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
+		.help(ToBudgetWords.label(sheet.toBudgetState))
 		.veritasPopover(isPresented: $isShowingActions, arrowEdge: .bottom) {
 			ToBudgetActionsPopover(screen: screen, close: { isShowingActions = false }, moveToCategory: {
 				isShowingActions = false
@@ -133,11 +135,17 @@ struct StickyColumns: View {
 		.accessibilityLabel("\(ToBudgetWords.label(sheet.toBudgetState)) \(screen.format.currency(sheet.toBudget))")
 		.accessibilityHint("Shows what you can do with it")
 		.accessibilityIdentifier("budget.columns.toBudget")
-		.padding(.leading, Spacing.s4)
 		.opacity(showsToBudget ? 1 : 0)
 		.offset(y: showsToBudget ? 0 : -4)
 		.motion(showsToBudget ? .press : .leave, value: showsToBudget)
 		.allowsHitTesting(showsToBudget)
 		.accessibilityHidden(!showsToBudget)
+	}
+
+	private var toBudgetFigure: some View {
+		Text(screen.format.amount(sheet.toBudget))
+			.font(.figures(.body, weight: .semibold))
+			.foregroundStyle(sheet.toBudget < 0 ? Color(ColorToken.moneyOverspent) : Color.textPrimary)
+			.rowFigureChange(sheet.toBudget)
 	}
 }

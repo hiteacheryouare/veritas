@@ -47,6 +47,22 @@ struct StickyColumnsTests {
 		#expect(abs(frames.columns.minY - rest.minY) <= 1, "and are where they were")
 	}
 
+	/// Ryan wants every column's name in view while scrolling, "Envelope" included, so To Budget joins it.
+	@Test func stuckTheNamesKeepEnvelopeBesideToBudget() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
+		await screen.load()
+		let sheet = try #require(screen.sheets.first)
+		let scroll = BudgetScroll()
+		scroll.set(true)
+		for width in [1100.0, 626.0] {
+			let drawn = try DrawnText.texts(in: StickyColumns(scroll: scroll, sheet: sheet, screen: screen) {}, size: CGSize(width: width, height: 32))
+			#expect(drawn.contains("Envelope"), "\(width): \(drawn)")
+			#expect(drawn.contains(MoneyFormat().amount(sheet.toBudget)), "\(width): \(drawn)")
+		}
+	}
+
 	private func move(_ scroll: NSScrollView, to y: CGFloat, in window: TakeoverWindow) async {
 		scroll.contentView.scroll(to: CGPoint(x: 0, y: y))
 		scroll.reflectScrolledClipView(scroll.contentView)

@@ -1026,7 +1026,7 @@ Stuck, once the header reaches the toolbar:
 
 ```
 │ ══ toolbar ══════════════════════════════════════════════════════════════════ │
-│  To Budget  160.00                 Budgeted      Spent      Available         │ 32, opaque
+│  Envelope         To Budget 160.00  Budgeted      Spent      Available         │ 32, opaque
 │ ───────────────────────────────────────────────────────────────────────────── │ hairline
 │  │ Dining out          ▓▓▓░░         350.00     292.10          57.90        │ rows pass under
 ```
@@ -1034,9 +1034,9 @@ Stuck, once the header reaches the toolbar:
 - One bar, `size-pinned-header` (32) tall in both states, so nothing below moves when it sticks. Columns line up with the rows to the point: it uses `EnvelopeColumns`' widths.
 - It leaves the dense card's `GroupedRows` and becomes the same bar at 32 in Dense too.
 - **Stuck look:** opaque `surface-window` across the whole page, edge to edge, so rows never show through or beside it. An `edge-grouped` hairline along the bottom. Labels go from `text-tertiary` to `text-secondary`. No shadow, no glass: it sits over figures.
-- **To Budget** takes the "Envelope" label's place while stuck, because the names under it say what they are. At the 1028 page there is room to spare. At the minimum window the bar column is hidden and the name column is 176, and `To Budget 1,234,567.89` needs 166, so a currency symbol or a minus sign may not fit: then the label goes and the figure stays alone, in full, with the label in its help and VoiceOver (`ViewThatFits`). The figure is never cut or scaled. Label `caption`, figure `body` semibold in the card's state color (`text-primary`, `money-overspent` when over). Clicking it opens the same actions as the card.
+- **To Budget** joins the names while stuck, at the end of the name column, and "Envelope" stays: Ryan wants every column named at a glance (Dec 29). At the 1028 page there is room to spare. At the minimum window the bar column is hidden and the name column is 176, so beside "Envelope" the label goes first and the figure stays alone, in full, with the label in its help and VoiceOver (`ViewThatFits`). The figure is never cut or scaled. Label `caption`, figure `body` semibold in the card's state color (`text-primary`, `money-overspent` when over). Clicking it opens the same actions as the card.
 - **When:** To Budget shows only once the card has gone entirely under the toolbar. The bar itself is stuck from the moment it touches.
-- **The transition is quick.** The hairline and label color change over `fast`. The figure drops in from 4 pt above with `press` as the label fades out over `instant`; leaving, the figure fades over `leave` and the label is back at once. It never tracks the scroll position, and crossing the edge back and forth retargets the same spring.
+- **The transition is quick.** The hairline and label color change over `fast`. The figure drops in from 4 pt above with `press`; leaving, it fades over `leave`. It never tracks the scroll position, and crossing the edge back and forth retargets the same spring.
 - **Reduce Motion:** everything changes at once. **Increase Contrast:** the hairline is `text-tertiary`, labels `text-primary`. **Reduce Transparency:** no change.
 - Changing the month while stuck cross-fades the figure like any other. Editing a budgeted amount updates it, which is the point: the result of an edit is visible at the bottom of a long budget.
 - Several months keep their pinned `MonthsHeader` (64), which already shows each month's To Budget. It takes the same stuck hairline and label color, and drops its permanent divider.
