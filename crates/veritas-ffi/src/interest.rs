@@ -1127,15 +1127,19 @@ fn details_preview(
 	let after = core::in_balance_after(data, &account, &rows, today)?;
 	Ok(LoanDetailsPreview {
 		in_balance: in_balance(after, change.said_unpaid),
-		adds: changes.adds()?.map(|adds| LoanInterestToAdd {
-			first: adds.first.to_string(),
-			last: adds.last.to_string(),
-			total: adds.total.minor(),
-		}),
+		adds: to_add(&changes)?,
 		adds_through: day(change.adds_through),
 		payments: payments(&changes.payments),
 		changes: changes.asks().then(|| InterestChanges::from(&changes)),
 	})
+}
+
+fn to_add(changes: &core::InterestChanges) -> Result<Option<LoanInterestToAdd>, CoreError> {
+	Ok(changes.adds()?.map(|adds| LoanInterestToAdd {
+		first: adds.first.to_string(),
+		last: adds.last.to_string(),
+		total: adds.total.minor(),
+	}))
 }
 
 /// A payment that already has interest for days a stretch covers.
@@ -1621,6 +1625,22 @@ impl InterestCommand {
 		data: &BudgetData,
 		today: CivilDate,
 	) -> Result<(Vec<Row>, Option<InterestChanges>), CoreError> {
+		let (rows, changes) = self.worked_out(data, today)?;
+		// Loan details warns of those payments beside its Save button.
+		let is_stretch = matches!(self, InterestCommand::SetStretch { .. });
+		let shown = changes
+			.filter(|changes| changes.asks() || is_stretch && !changes.payments.is_empty())
+			.map(|changes| InterestChanges::from(&changes));
+		Ok((rows, shown))
+	}
+
+	/// What it writes, and all that does to the interest of an account whose
+	/// setup it changes.
+	fn worked_out(
+		&self,
+		data: &BudgetData,
+		today: CivilDate,
+	) -> Result<(Vec<Row>, Option<core::InterestChanges>), CoreError> {
 		let Answer { rows, setup } = self.answered(data, today)?;
 		let Some(account) = self.changes().map(account_of) else {
 			return Ok((rows, None));
@@ -1629,11 +1649,8 @@ impl InterestCommand {
 		let Some(setup) = setup else {
 			return Ok((core::with_due(data, &account, rows, when.0, when.1)?, None));
 		};
-		// Loan details warns of those payments beside its Save button.
-		let is_stretch = matches!(self, InterestCommand::SetStretch { .. });
 		let (rows, changes) = core::with_changes(data, &account, rows, setup, when)?;
-		let shows = changes.asks() || is_stretch && !changes.payments.is_empty();
-		Ok((rows, shows.then(|| InterestChanges::from(&changes))))
+		Ok((rows, Some(changes)))
 	}
 
 	fn answered(&self, data: &BudgetData, today: CivilDate) -> Result<Answer, CoreError> {
@@ -1963,6 +1980,20 @@ impl Session {
 		self.core.call(|session| {
 			let planned = command.planned(session.data()?, civil_date(&today)?);
 			planned.map(|(_, changes)| changes)
+		})
+	}
+
+	/// v89. The interest `setStretch`, `useFoundRate` or `saveLoanDetails` would
+	/// add, worked out as `interestChanges` is. Its errors are the command's. `nil`
+	/// when it adds none, and always for any other command.
+	pub fn interest_to_add(
+		&self,
+		command: InterestCommand,
+		today: String,
+	) -> Result<Option<LoanInterestToAdd>, FfiError> {
+		self.core.call(|session| {
+			let (_, changes) = command.worked_out(session.data()?, civil_date(&today)?)?;
+			changes.map_or(Ok(None), |changes| to_add(&changes))
 		})
 	}
 

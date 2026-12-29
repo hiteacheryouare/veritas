@@ -771,6 +771,140 @@ fn a_change_that_makes_interest_due_adds_it_in_the_same_step() {
 	check(&mut books, by_itself, 3_309, 1);
 }
 
+/// INT-6.15: what a change says it adds is what saving it then adds.
+#[test]
+fn what_a_change_would_add_is_what_it_adds() {
+	let save = |books: &Books, change: &dyn Fn(&mut LoanDetails)| {
+		let form = books
+			.session
+			.loan_details(books.account.clone(), books.today.clone());
+		let mut details = form.unwrap().details;
+		change(&mut details);
+		books.tell(InterestCommand::SaveLoanDetails {
+			account_id: books.account.clone(),
+			details,
+		});
+	};
+	let paid = || {
+		let books = Books::with(NewAccountKind::Loan, 1_200_000);
+		save(&books, &|details| details.rate_e8 = Some(6_800_000));
+		books
+	};
+	let stretch = |books: &Books, old: Option<&str>, from: &str, until: Option<&str>, reason| {
+		InterestCommand::SetStretch {
+			account_id: books.account.clone(),
+			old: old.map(str::to_owned),
+			stretch: Some(LoanStretch {
+				from: from.to_owned(),
+				until: until.map(str::to_owned),
+				reason,
+				charged_from: None,
+				added: 0,
+			}),
+			to_principal: None,
+		}
+	};
+	let entries = |books: &Books| {
+		let page = books.session.register(
+			RegisterScope::Account {
+				account_id: books.account.clone(),
+			},
+			RegisterFilter::default(),
+			RegisterSort {
+				key: RegisterSortKey::Date,
+				ascending: true,
+			},
+			0,
+			100,
+		);
+		let rows = page.unwrap().rows.into_iter();
+		rows.map(|row| (row.date, row.amount)).collect::<Vec<_>>()
+	};
+	let check = |books: &Books, command: InterestCommand, count: usize| {
+		let case = format!("{command:?}");
+		let before = entries(books);
+		assert_eq!(books.changes(&command), None, "{case}");
+		let read = books
+			.session
+			.interest_to_add(command.clone(), books.today.clone())
+			.unwrap();
+		assert_eq!(entries(books), before, "a read writes nothing: {case}");
+		let added = books.adds(command);
+		let mut new = entries(books);
+		for old in &before {
+			let place = new.iter().position(|row| row == old).unwrap();
+			new.remove(place);
+		}
+		assert_eq!(new.len(), count, "{case}");
+		assert_eq!(
+			added.map_or(0, |added| added.entries as usize),
+			count,
+			"{case}"
+		);
+		let wrote = new.first().zip(new.last()).map(|(first, last)| {
+			let total = -new.iter().map(|(_, amount)| amount).sum::<i64>();
+			(first.0.clone(), last.0.clone(), total)
+		});
+		assert_eq!(
+			read.map(|read| (read.first, read.last, read.total)),
+			wrote,
+			"{case}"
+		);
+	};
+
+	let not_paying = LoanStretchReason::NotPaying;
+	let mut books = paid();
+	books.on("2027-04-10");
+	let ended = stretch(&books, None, "2027-01-15", Some("2027-01-31"), not_paying);
+	check(&books, ended, 1);
+	let longer = stretch(
+		&books,
+		Some("2027-01-15"),
+		"2027-01-15",
+		Some("2027-03-31"),
+		not_paying,
+	);
+	check(&books, longer, 2);
+	let same = stretch(
+		&books,
+		Some("2027-01-15"),
+		"2027-01-15",
+		Some("2027-03-31"),
+		not_paying,
+	);
+	check(&books, same, 0);
+
+	let mut books = paid();
+	books.on("2027-03-10");
+	let whole = LoanStretchReason::WholePayments;
+	let kept = stretch(&books, None, "2027-01-15", None, whole);
+	check(&books, kept, 2);
+
+	let found = |books: &Books, method| InterestCommand::UseFoundRate {
+		account_id: books.account.clone(),
+		rate: FoundInterestRate {
+			rate_e8: 6_800_000,
+			basis: InterestBasis::InterestRate,
+			method: Some(method),
+			is_high: false,
+		},
+	};
+	let mut books = Books::with(NewAccountKind::Loan, 1_200_000);
+	books.on("2027-03-10");
+	save(&books, &|details| {
+		details.rate_e8 = Some(6_800_000);
+		details.payment_day = Some(5);
+		details.paying = LoanPaying::No {
+			since: "2027-03-01".to_owned(),
+			is_building: true,
+			starts_again: None,
+			charged_on_added: LoanChargedOnAdded::NotYet,
+		};
+	});
+	check(&books, found(&books, LoanInterestMethod::Daily), 0);
+	check(&books, found(&books, LoanInterestMethod::Monthly), 1);
+}
+
 /// INT-4.1a, example Y.
 #[test]
 fn a_payment_that_moves_a_loans_start_says_what_it_added() {
