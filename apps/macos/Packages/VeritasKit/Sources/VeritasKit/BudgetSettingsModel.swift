@@ -21,6 +21,8 @@ public final class BudgetSettingsModel {
 	/// The backup status has been read at least once, so "no folder" is
 	/// known and not just not loaded yet.
 	public private(set) var hasLoadedBackup = false
+	/// The day, or the ISO week when backups are weekly, whose scheduled backup found no folder to write to.
+	public private(set) var missedBackup: String?
 	/// Runs each time the last backup's outcome is read.
 	@ObservationIgnored var onBackupRead: ((BackupStatus) -> Void)?
 
@@ -30,6 +32,7 @@ public final class BudgetSettingsModel {
 	private var budget: URL { place.value }
 	@ObservationIgnored private let report: (any Error) -> Void
 	@ObservationIgnored private(set) var daily: DailyBackup!
+	@ObservationIgnored private let today: @Sendable () -> String
 
 	init(
 		session: any BudgetSession,
@@ -44,6 +47,7 @@ public final class BudgetSettingsModel {
 		let place = Locked(budget)
 		self.place = place
 		self.report = report
+		self.today = today
 		schedule = local.backupSchedule(for: budget)
 		daily = DailyBackup(today: today, now: now, scope: { [local] in Self.scope(local, place.value) }) { [weak self] day in
 			await self?.backUpIfDue(on: day) ?? .notAttempted
@@ -170,6 +174,7 @@ public final class BudgetSettingsModel {
 	/// a drive that was plugged back in, or a folder changed since, is used at once.
 	private func backUpIfDue(on day: String) async -> DailyOutcome {
 		refreshFolderState()
+		if schedule != .off, folderState == .none { missedBackup = period(of: day) }
 		guard schedule != .off, let folder = folderState.url, !isBackingUp else { return .notAttempted }
 		isBackingUp = true
 		defer { isBackingUp = false }
@@ -187,6 +192,34 @@ public final class BudgetSettingsModel {
 		}
 		await refreshBackup()
 		return outcome
+	}
+
+	/// A scheduled backup is due once a day, or once an ISO week (Monday to Sunday) when weekly.
+	private func period(of day: String) -> String {
+		guard schedule == .weekly, let date = try? Date(day, strategy: .iso8601.year().month().day()) else { return day }
+		var calendar = Calendar(identifier: .iso8601)
+		calendar.timeZone = .gmt
+		let week = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+		return "\(week.yearForWeekOfYear ?? 0)-W\(week.weekOfYear ?? 0)"
+	}
+
+	/// The notice asking for a backup folder. It asks once, and after a close it comes back only
+	/// when a scheduled backup came due with no folder, once for each day or week that happens.
+	public func folderReminder(_ dismissals: NoticeDismissals) -> BackupFolderReminder? {
+		guard needsBackupFolder else { return nil }
+		let current = period(of: today())
+		let missedNews = { (period: String) in "\(BackupWords.folderMissed)|\(period)" }
+		let ask = "\(BackupWords.folderBanner)|"
+		if !dismissals.hides(BackupFolderReminder.askID, saying: ask) {
+			return BackupFolderReminder(id: BackupFolderReminder.askID, message: BackupWords.folderBanner) {
+				dismissals.dismiss(BackupFolderReminder.askID, saying: ask, lasts: .untilItChanges)
+				dismissals.dismiss(BackupFolderReminder.missedID, saying: missedNews(current), lasts: .untilItChanges)
+			}
+		}
+		guard missedBackup == current, !dismissals.hides(BackupFolderReminder.missedID, saying: missedNews(current)) else { return nil }
+		return BackupFolderReminder(id: BackupFolderReminder.missedID, message: BackupWords.folderMissed) {
+			dismissals.dismiss(BackupFolderReminder.missedID, saying: missedNews(current), lasts: .untilItChanges)
+		}
 	}
 
 	public func restoreSnapshot(id: String) async {
@@ -410,4 +443,14 @@ public extension Dictionary {
 		}
 		return result
 	}
+}
+
+/// What the window shows while backups are on and have no folder.
+public struct BackupFolderReminder {
+	public static let askID = "backupFolderBanner"
+	public static let missedID = "backupFolderMissedBanner"
+
+	public let id: String
+	public let message: String
+	public let close: () -> Void
 }
