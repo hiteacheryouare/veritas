@@ -341,6 +341,21 @@ CREATE TABLE IF NOT EXISTS veritas_interest_period (
 	PRIMARY KEY (account_id, period_end)
 );
 
+-- docs/finance/interest.md INT-11.1: all the interest a person says was unpaid
+-- on a loan just after a day. status is 'booked', 'rejected' or 'held'.
+-- transaction_id is its entry, NULL while computed is 0. computed is Veritas's
+-- own amount for the entry, NULL once the amount is the person's.
+CREATE TABLE IF NOT EXISTS veritas_unpaid_figure (
+	id TEXT PRIMARY KEY,
+	account_id TEXT NOT NULL,
+	never_paid INTEGER NOT NULL,
+	day INTEGER NOT NULL,
+	figure INTEGER NOT NULL,
+	status TEXT NOT NULL,
+	computed INTEGER,
+	transaction_id TEXT
+);
+
 -- docs/finance/wallet.md WAL-5.1: the Wallet's cards. A card's number and PIN
 -- are never here, not even encrypted (WAL-6.3).
 CREATE TABLE IF NOT EXISTS veritas_card (

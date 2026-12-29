@@ -923,6 +923,85 @@ fn interest_goes_to_actual_and_comes_back() {
 	assert_eq!(counted(now), -17_025);
 }
 
+/// INT-13: unpaid interest the person typed travels with its entries. One
+/// deleted in Actual is skipped, and one changed there is the person's own.
+#[test]
+fn typed_unpaid_interest_goes_to_actual_and_comes_back() {
+	let root = TempDir::new("actual-unpaid");
+	let mut session = household(&root);
+	let loan = with_loan_interest(&mut session);
+	let entry = session.data().unwrap().transactions[&TransactionId::new("added-9")].clone();
+	let figure = |id: &str, month, computed: Option<i64>| UnpaidFigure {
+		id: UnpaidFigureId::new(id),
+		account: loan.clone(),
+		never_paid: false,
+		day: day(2026, month, 16),
+		figure: Money::from_minor(9_000),
+		status: PeriodStatus::Booked,
+		computed: computed.map(Money::from_minor),
+		transaction: (computed != Some(0)).then(|| TransactionId::new(id)),
+	};
+	let mut rows = vec![Row::UnpaidFigure(figure("typed-12", 12, Some(0)).into())];
+	for (id, month, computed) in [
+		("typed-9", 9, Some(-940)),
+		("typed-10", 10, Some(-752)),
+		("typed-11", 11, None),
+	] {
+		rows.push(Row::Transaction(Transaction {
+			id: TransactionId::new(id),
+			date: day(2026, month, 16),
+			amount: Money::from_minor(computed.unwrap_or(-800)),
+			notes: Some("From your statement".to_owned()),
+			..entry.clone()
+		}));
+		rows.push(Row::UnpaidFigure(figure(id, month, computed).into()));
+	}
+	put(&mut session, rows);
+	let before = session.data().unwrap().clone();
+	assert_eq!(counted(&before), -25_125 - 940 - 752 - 800);
+	assert_eq!(before.estimated_interest().len(), 4);
+
+	let zip = exported(&root, &mut session, "out.zip");
+	let note: String = database(&root, &zip)
+		.query_row(
+			"SELECT notes FROM transactions WHERE id = 'typed-9'",
+			[],
+			|row| row.get(0),
+		)
+		.unwrap();
+	assert_eq!(note, "From your statement Veritas loan interest");
+	assert_eq!(
+		*imported(&root, &zip, "straight-back").data().unwrap(),
+		before
+	);
+	let edits = json!([
+		{"op": "deleteTransaction", "id": "typed-9"},
+		{"op": "updateTransaction", "id": "typed-10", "fields": {"amount": -700}},
+	]);
+	let Some(edited) = in_actual(&root, &zip, edits) else {
+		return;
+	};
+	let mut back = imported(&root, &edited, "edited");
+	assert_eq!(back.actual_edits(), []);
+	let now = back.data().unwrap().clone();
+	let read = |id: &str| &now.unpaid_figures[&(loan.clone(), UnpaidFigureId::new(id))];
+	assert_eq!(
+		*read("typed-9"),
+		UnpaidFigure {
+			status: PeriodStatus::Rejected,
+			transaction: None,
+			..figure("typed-9", 9, None)
+		}
+	);
+	assert_eq!(*read("typed-10"), figure("typed-10", 10, None));
+	assert_eq!(*read("typed-11"), figure("typed-11", 11, None));
+	assert_eq!(*read("typed-12"), figure("typed-12", 12, Some(0)));
+	assert_eq!(counted(&now), -25_125 - 700 - 800);
+	assert_eq!(interest::lost_loan_interest(&now).len(), 0);
+	let again = exported(&root, &mut back, "after-the-edit.zip");
+	assert_eq!(*imported(&root, &again, "last").data().unwrap(), now);
+}
+
 fn zipped_again(root: &TempDir, zip: &Path) {
 	let status = Command::new("zip")
 		.current_dir(root.path().join("unzipped"))

@@ -2554,6 +2554,68 @@
             "additionalProperties": false
           }
         },
+        "account_unpaid_figures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "never_paid": {
+                "type": "boolean"
+              },
+              "day": {
+                "$ref": "#/$defs/date"
+              },
+              "figure": {
+                "$ref": "#/$defs/money"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "booked",
+                  "rejected",
+                  "held"
+                ]
+              },
+              "computed": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "transaction": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "account",
+              "never_paid",
+              "day",
+              "figure",
+              "status",
+              "computed",
+              "transaction"
+            ],
+            "additionalProperties": false
+          }
+        },
         "ai_proposals": {
           "type": "array",
           "items": {

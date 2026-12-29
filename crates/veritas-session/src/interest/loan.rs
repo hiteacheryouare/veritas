@@ -95,6 +95,8 @@ pub struct LoanForm {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InBalance {
 	pub interest: Money,
+	/// The day `unpaid` is about.
+	pub about: Option<CivilDate>,
 	/// The day `unpaid` is about on a loan never paid, instead of its last
 	/// payment.
 	pub never_paid: Option<CivilDate>,
@@ -333,6 +335,10 @@ pub fn loan_form(
 ) -> Result<LoanForm, CoreError> {
 	let current = Current::new(data, account, today)?;
 	let details = current.details()?;
+	let never_paid = match (details.last_payment, current.settings) {
+		(None, Some(settings)) => Some(settings.counts_from()?),
+		_ => None,
+	};
 	Ok(LoanForm {
 		tracked: current.settings.is_some(),
 		paid_in_register: details.last_payment.is_some()
@@ -340,10 +346,8 @@ pub fn loan_form(
 		since: current.since()?,
 		in_balance: InBalance {
 			interest: current.unpaid()?.added,
-			never_paid: match (details.last_payment, current.settings) {
-				(None, Some(settings)) => Some(settings.counts_from()?),
-				_ => None,
-			},
+			about: details.last_payment.or(never_paid),
+			never_paid,
 		},
 		details,
 		bill: current.facts.bill,

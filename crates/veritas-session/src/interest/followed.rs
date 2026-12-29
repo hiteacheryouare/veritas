@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, InterestPeriod, PeriodStatus, Row, TransactionId,
+	AccountId, BudgetData, CivilDate, CoreError, InterestPeriod, PeriodStatus, Row, Transaction,
+	TransactionId, UnpaidFigure,
 };
 
 use super::spans::{start_by_payments, start_can_move};
@@ -54,12 +55,63 @@ fn moved_starts(
 	Ok(moved)
 }
 
+/// [`add_answers`] for the entries of unpaid figures.
+fn answer_unpaid(data: &BudgetData, rows: &mut Vec<Row>) {
+	let said = |figure: &UnpaidFigure| {
+		let mut rows = rows.iter();
+		rows.any(|row| matches!(row, Row::UnpaidFigure(change) if change.id == figure.id))
+	};
+	let figures = data.unpaid_figures.values();
+	let figures: BTreeMap<&TransactionId, &UnpaidFigure> = figures
+		.filter(|figure| !said(figure))
+		.filter_map(|figure| Some((figure.transaction.as_ref()?, figure)))
+		.collect();
+	if figures.is_empty() {
+		return;
+	}
+	let changed = rows.iter().filter_map(|row| {
+		let Row::Transaction(after) = row else {
+			return None;
+		};
+		let (figure, before) = figures
+			.get(&after.id)
+			.zip(data.transactions.get(&after.id))?;
+		let answer = answered(before, after)?;
+		(answer == PeriodStatus::Rejected || figure.computed.is_some()).then(|| {
+			let mut figure = UnpaidFigure {
+				status: answer,
+				computed: None,
+				..(*figure).clone()
+			};
+			if answer == PeriodStatus::Rejected {
+				figure.transaction = None;
+			}
+			Row::UnpaidFigure(figure.into())
+		})
+	});
+	let changed: Vec<Row> = changed.collect();
+	rows.extend(changed);
+}
+
+/// What an edit to an entry means for its record. `None` leaves it ours.
+fn answered(before: &Transaction, after: &Transaction) -> Option<PeriodStatus> {
+	let gone = (after.tombstone && !before.tombstone) || after.account != before.account;
+	let edited =
+		(after.amount, after.date, &after.split) != (before.amount, before.date, &before.split);
+	match (gone, edited) {
+		(true, _) => Some(PeriodStatus::Rejected),
+		(false, true) => Some(PeriodStatus::Booked),
+		(false, false) => None,
+	}
+}
+
 /// Adds to a command's `rows` what an edit to an interest row means for its
 /// period: a row split or with a changed amount or date is the person's own
 /// figure (INT-3.6), and one deleted or moved to another account is a skipped
 /// period (INT-6.9). A command that writes the period itself has said what it
 /// means.
 fn add_answers(data: &BudgetData, rows: &mut Vec<Row>) {
+	answer_unpaid(data, rows);
 	if data.interest_periods.is_empty() {
 		return;
 	}
@@ -86,21 +138,18 @@ fn add_answers(data: &BudgetData, rows: &mut Vec<Row>) {
 		else {
 			continue;
 		};
-		if (after.tombstone && !before.tombstone) || after.account != before.account {
-			added.push(put_period(InterestPeriod {
+		match answered(before, after) {
+			Some(PeriodStatus::Rejected) => added.push(put_period(InterestPeriod {
 				status: PeriodStatus::Rejected,
 				transaction: None,
 				computed: None,
 				..(*period).clone()
-			}));
-		} else if (after.amount, after.date, &after.split)
-			!= (before.amount, before.date, &before.split)
-			&& period.computed.is_some()
-		{
-			added.push(put_period(InterestPeriod {
+			})),
+			Some(_) if period.computed.is_some() => added.push(put_period(InterestPeriod {
 				computed: None,
 				..(*period).clone()
-			}));
+			})),
+			_ => {}
 		}
 	}
 	rows.extend(added);

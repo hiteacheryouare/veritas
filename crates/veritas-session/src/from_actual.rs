@@ -10,7 +10,7 @@ use veritas_actual::ExportMarks;
 use veritas_domain::{
 	BudgetData, CategoryKind, CategoryMeta, CategoryMetaRow, CivilDate, CoreError, Filing, Goal,
 	GoalNote, GoalStatus, InterestPeriod, Money, PeriodStatus, Row, ScheduleId, ScheduleMeta,
-	ScheduleMetaRow, SplitRole, TaxTag, goal_note,
+	ScheduleMetaRow, SplitRole, TaxTag, UnpaidFigure, goal_note,
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_engine::goals as engine;
@@ -104,6 +104,30 @@ pub fn apply_actual_edits(
 /// period, so it isn't added again. One changed or split there is the person's
 /// own figure (docs/finance/interest.md INT-13).
 fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
+	for figure in data.unpaid_figures.values() {
+		if figure.transaction.is_none() {
+			continue;
+		}
+		let answer = match data.unpaid_row(figure) {
+			None => UnpaidFigure {
+				status: PeriodStatus::Rejected,
+				transaction: None,
+				computed: None,
+				..figure.clone()
+			},
+			Some(row) => {
+				let ours = figure.computed == Some(row.amount) && row.split != SplitRole::Parent;
+				if figure.computed.is_none() || row.cleared || ours {
+					continue;
+				}
+				UnpaidFigure {
+					computed: None,
+					..figure.clone()
+				}
+			}
+		};
+		rows.push(Row::UnpaidFigure(answer.into()));
+	}
 	let deleted = data.interest_periods.values().filter(|period| {
 		period.status == PeriodStatus::Booked && data.interest_row(period).is_none()
 	});

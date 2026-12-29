@@ -998,6 +998,7 @@ impl Household {
 		self.tell(InterestCommand::Add {
 			account_id: self.id(SAVINGS),
 			end: end.to_owned(),
+			unpaid_id: None,
 		});
 		self.ledger.put(end, SAVINGS, figure, What::SavingsInterest);
 	}
@@ -1051,6 +1052,7 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 					end,
 					date: "2027-03-01".to_owned(),
 					amount: 3_330,
+					unpaid_id: None,
 				});
 				home.ledger
 					.put("2027-03-01", SAVINGS, 3_330, What::SavingsInterest);
@@ -1069,6 +1071,7 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 				home.tell(InterestCommand::Skip {
 					account_id: home.id(SAVINGS),
 					end,
+					unpaid_id: None,
 				});
 				assert!(home.waiting().is_empty());
 			}
@@ -1086,6 +1089,7 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 				home.tell(InterestCommand::UseNew {
 					account_id: home.id(SAVINGS),
 					end: end.clone(),
+					unpaid_id: None,
 				});
 				home.ledger.entries.pop();
 				assert_ne!(figure, old);
@@ -1363,6 +1367,7 @@ fn a_goals_envelope_follows_every_way_interest_reaches_it() {
 	home.tell(InterestCommand::Add {
 		account_id: home.id(SAVINGS),
 		end: end.clone(),
+		unpaid_id: None,
 	});
 	assert_eq!(home.budget_of(1).to_budget, to_budget + earned);
 	home.goal_is(GoalState::Active, 46_500, 0, "interest is to budget");
@@ -1408,6 +1413,7 @@ fn a_goals_envelope_follows_every_way_interest_reaches_it() {
 	home.tell(InterestCommand::UseNew {
 		account_id: home.id(SAVINGS),
 		end,
+		unpaid_id: None,
 	});
 	home.goal_is(
 		GoalState::ReachedSpent,
@@ -1599,6 +1605,7 @@ fn four_months_and_the_banks_file() -> (Household, Vec<(&'static str, i64, &'sta
 		end: "2027-02-28".to_owned(),
 		date: "2027-03-01".to_owned(),
 		amount: 3_330,
+		unpaid_id: None,
 	});
 	home.on("2027-05-02");
 	assert_eq!(home.waiting().len(), 2);
@@ -2459,16 +2466,19 @@ impl Storm {
 			0 | 1 => InterestCommand::Add {
 				account_id: id,
 				end,
+				unpaid_id: None,
 			},
 			2 => InterestCommand::Skip {
 				account_id: id,
 				end,
+				unpaid_id: None,
 			},
 			3 => InterestCommand::AddOwn {
 				account_id: id,
 				end,
 				date: self.home.today.clone(),
 				amount: figure + 1 + self.dice.roll(40),
+				unpaid_id: None,
 			},
 			_ => InterestCommand::AddAll { account_id: None },
 		};
@@ -2548,9 +2558,23 @@ impl Storm {
 		};
 		let end = first.end.clone();
 		if self.dice.roll(3) == 0 {
-			self.tell("Keep", InterestCommand::Keep { account_id, end });
+			self.tell(
+				"Keep",
+				InterestCommand::Keep {
+					account_id,
+					end,
+					unpaid_id: None,
+				},
+			);
 		} else {
-			self.tell("Update", InterestCommand::UseNew { account_id, end });
+			self.tell(
+				"Update",
+				InterestCommand::UseNew {
+					account_id,
+					end,
+					unpaid_id: None,
+				},
+			);
 		}
 	}
 

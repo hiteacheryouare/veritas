@@ -1,7 +1,7 @@
 use super::{day_after, days_between};
 use crate::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, SplitRole, Transaction,
-	TransactionId,
+	TransactionId, UnpaidFigure, UnpaidFigureId,
 };
 
 macro_rules! stored {
@@ -427,6 +427,7 @@ entry!(AccountInterestRow of AccountInterest by { account: AccountId });
 entry!(AccountRateRow of AccountRate by { account: AccountId, from: Option<CivilDate> });
 entry!(InterestSpanRow of InterestSpan by { account: AccountId, from: CivilDate });
 entry!(InterestPeriodRow of InterestPeriod by { account: AccountId, end: CivilDate });
+entry!(UnpaidFigureRow of UnpaidFigure by { account: AccountId, id: UnpaidFigureId });
 
 impl BudgetData {
 	/// An account's rates, the one from the beginning first.

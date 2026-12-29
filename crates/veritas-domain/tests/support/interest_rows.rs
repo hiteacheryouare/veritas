@@ -1,7 +1,8 @@
 use veritas_domain::{
 	AccountId, AccountInterest, AccountRate, AddedInterest, CategoryId, CivilDate, HeldDays,
 	InterestKind, InterestPeriod, InterestSpan, LoanMethod, Money, PaidEvery, PeriodStatus,
-	Posting, RateBasis, Row, SavingsCompounding, SpanReason, TransactionId,
+	Posting, RateBasis, Row, SavingsCompounding, SpanReason, TransactionId, UnpaidFigure,
+	UnpaidFigureId,
 };
 
 fn day(month: u32, day: u32) -> CivilDate {
@@ -106,7 +107,27 @@ pub fn interest_rows(
 		took_unpaid: Some(cents(940)),
 		..waiting.clone()
 	};
+	let typed = UnpaidFigure {
+		id: UnpaidFigureId::new("typed"),
+		account: loan.clone(),
+		never_paid: true,
+		day: day(4, 10),
+		figure: cents(9_000),
+		status: PeriodStatus::Booked,
+		computed: Some(cents(-940)),
+		transaction: Some(booked.clone()),
+	};
+	let covered = UnpaidFigure {
+		id: UnpaidFigureId::new("covered"),
+		never_paid: false,
+		figure: cents(0),
+		computed: Some(cents(0)),
+		transaction: None,
+		..typed.clone()
+	};
 	let mut rows = vec![
+		Row::UnpaidFigure(typed.into()),
+		Row::UnpaidFigure(covered.into()),
 		Row::AccountInterest(settings.into()),
 		Row::AccountInterest(borrowed.into()),
 		Row::InterestSpan(span.into()),

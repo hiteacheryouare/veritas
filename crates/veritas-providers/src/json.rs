@@ -23,7 +23,7 @@ use veritas_domain::{
 use veritas_domain::{
 	AccountId, AccountInterest, AccountRate, AddedInterest, CivilDate, HeldDays, InterestKind,
 	InterestPeriod, InterestSpan, LoanMethod, LocalTime, MAX_RATE_E8, PaidEvery, PeriodStatus,
-	Posting, RateBasis, SavingsCompounding, SpanReason,
+	Posting, RateBasis, SavingsCompounding, SpanReason, UnpaidFigure,
 };
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
@@ -679,6 +679,53 @@ impl Wire for InterestPeriod {
 	}
 }
 
+impl Wire for UnpaidFigure {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("id", self.id.put()?),
+			("account", self.account.put()?),
+			("never_paid", self.never_paid.put()?),
+			("day", self.day.put()?),
+			("figure", self.figure.put()?),
+			("status", self.status.put()?),
+			("computed", self.computed.put()?),
+			("transaction", self.transaction.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(
+			o,
+			&[
+				"id",
+				"account",
+				"never_paid",
+				"day",
+				"figure",
+				"status",
+				"computed",
+				"transaction",
+			],
+			path,
+		)?;
+		let figure = UnpaidFigure {
+			id: field(o, "id", path)?,
+			account: field(o, "account", path)?,
+			never_paid: field(o, "never_paid", path)?,
+			day: field(o, "day", path)?,
+			figure: field(o, "figure", path)?,
+			status: field(o, "status", path)?,
+			computed: field(o, "computed", path)?,
+			transaction: field(o, "transaction", path)?,
+		};
+		match figure.problem() {
+			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
+			None => Ok(figure),
+		}
+	}
+}
+
 wire_struct!(ScheduleJsonPaths {
 	payee,
 	account,
@@ -1295,6 +1342,7 @@ fn budget_put(data: &BudgetData) -> Put {
 		account_rates,
 		interest_spans,
 		interest_periods,
+		unpaid_figures,
 		value_updates,
 		local_time: _,
 		ai_proposals,
@@ -1386,6 +1434,10 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("account_rates", values_put(account_rates.values())?);
 	add("interest_spans", values_put(interest_spans.values())?);
 	add("interest_periods", values_put(interest_periods.values())?);
+	add(
+		"account_unpaid_figures",
+		values_put(unpaid_figures.values())?,
+	);
 	add("cards", values_put(cards.values())?);
 	add("card_moves", values_put(card_moves.values())?);
 	Ok(Value::Object(out))
@@ -1440,6 +1492,7 @@ const BUDGET_KEYS: &[&str] = &[
 	"account_rates",
 	"interest_spans",
 	"interest_periods",
+	"account_unpaid_figures",
 	"cards",
 	"card_moves",
 ];
@@ -1648,6 +1701,14 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 				rows,
 				|r: &InterestPeriod| (r.account.clone(), r.end),
 				&here("interest_periods"),
+			)?,
+			None => BTreeMap::new(),
+		},
+		unpaid_figures: match o.get("account_unpaid_figures") {
+			Some(rows) => values_get(
+				rows,
+				|r: &UnpaidFigure| (r.account.clone(), r.id.clone()),
+				&here("account_unpaid_figures"),
 			)?,
 			None => BTreeMap::new(),
 		},

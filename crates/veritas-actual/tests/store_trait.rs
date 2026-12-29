@@ -298,11 +298,13 @@ fn variant(change: &Change) -> &'static str {
 		Change::AccountRate(_) => "AccountRate",
 		Change::InterestSpan(_) => "InterestSpan",
 		Change::InterestPeriod(_) => "InterestPeriod",
+		Change::UnpaidFigure(_) => "UnpaidFigure",
 		Change::Format(_) => "Format",
 	}
 }
 
-const EVERY_VARIANT: [&str; 49] = [
+const EVERY_VARIANT: [&str; 50] = [
+	"UnpaidFigure",
 	"AccountInterest",
 	"AccountRate",
 	"InterestSpan",
@@ -1132,6 +1134,10 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			Row::InterestPeriod(mut row) => {
 				row.value.as_mut().unwrap().computed = Some(Money::from_minor(-9));
 				Row::InterestPeriod(row)
+			}
+			Row::UnpaidFigure(mut row) => {
+				row.value.as_mut().unwrap().computed = Some(Money::from_minor(-9));
+				Row::UnpaidFigure(row)
 			}
 			Row::BillPayment(row) => Row::BillPayment(veritas_domain::BillPaymentRow {
 				value: row.value.map(|value| veritas_domain::BillPayment {

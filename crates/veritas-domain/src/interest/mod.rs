@@ -9,6 +9,7 @@ mod estimate;
 mod rate;
 mod record;
 mod unit;
+mod unpaid;
 
 pub use accrue::{Built, DaysInYear, month_interest};
 pub use apy::{apy_from_rate, inferred_apy, inferred_rate, rate_from_apy};
@@ -18,9 +19,10 @@ pub use record::{
 	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest, HeldDays,
 	InterestColumns, InterestKind, InterestPeriod, InterestPeriodRow, InterestSpan,
 	InterestSpanRow, LoanMethod, PaidEvery, PeriodStatus, Posting, RateBasis, SavingsCompounding,
-	SpanReason,
+	SpanReason, UnpaidFigureRow,
 };
 pub use unit::SmallestUnit;
+pub use unpaid::{AddedRow, UnpaidFigure};
 
 /// The note an Actual export writes on interest added to a loan, so a file
 /// that lost Veritas's tables can still be recognized (INT-13).

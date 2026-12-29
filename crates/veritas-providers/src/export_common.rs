@@ -186,10 +186,8 @@ pub(crate) fn collect(data: &BudgetData, scope: &ExportScope) -> Result<Collecte
 		scope.from.is_none_or(|from| date >= from) && scope.to.is_none_or(|to| date <= to)
 	};
 	let interest: BTreeSet<&TransactionId> = data
-		.interest_periods
-		.values()
-		.filter_map(|period| data.interest_row(period))
-		.map(|row| &row.id)
+		.added_interest_rows()
+		.map(|entry| &entry.row.id)
 		.collect();
 	let mut counts = RowCounts::default();
 	let mut out = Vec::new();

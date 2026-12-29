@@ -376,6 +376,7 @@ fn a_month_waits_and_is_added_and_undone() {
 			.try_tell(InterestCommand::Add {
 				account_id: account_id.clone(),
 				end,
+				unpaid_id: None,
 			})
 			.is_err(),
 		"the oldest first"
@@ -383,6 +384,7 @@ fn a_month_waits_and_is_added_and_undone() {
 	books.tell(InterestCommand::Add {
 		account_id: account_id.clone(),
 		end: "2027-01-31".to_owned(),
+		unpaid_id: None,
 	});
 	assert_eq!(books.balance(), 1_003_664);
 	assert_eq!(books.undo_name(), "Add Interest");
@@ -391,6 +393,7 @@ fn a_month_waits_and_is_added_and_undone() {
 		end: "2027-02-28".to_owned(),
 		date: "2027-03-01".to_owned(),
 		amount: 3_330,
+		unpaid_id: None,
 	});
 	assert_eq!(books.balance(), 1_006_994);
 	assert!(books.shows().waiting.is_empty());
@@ -405,6 +408,7 @@ fn a_month_waits_and_is_added_and_undone() {
 	books.tell(InterestCommand::Skip {
 		account_id,
 		end: "2027-01-31".to_owned(),
+		unpaid_id: None,
 	});
 	assert_eq!(books.undo_name(), "Skip Interest");
 	let left = books.shows().waiting;
@@ -463,6 +467,7 @@ fn accounts_says_how_each_savings_account_adds_its_interest() {
 	books.tell(InterestCommand::Skip {
 		account_id: books.account.clone(),
 		end: "2027-01-31".to_owned(),
+		unpaid_id: None,
 	});
 	assert_eq!(postings(&books), asks);
 	assert_eq!(postings(&student_loan()), [], "not a loan");
@@ -502,6 +507,7 @@ fn a_later_rate_offers_to_change_what_was_added() {
 	books.tell(InterestCommand::UseNew {
 		account_id: books.account.clone(),
 		end: revised[0].end.clone(),
+		unpaid_id: None,
 	});
 	assert_eq!(books.balance(), 1_003_495);
 	assert_eq!(books.undo_name(), "Update Interest");
@@ -547,6 +553,7 @@ fn a_loan_nobody_pays_grows_and_stops_when_it_is_paid_again() {
 	let figure = |date: &str, amount: i64| InterestFigure {
 		date: date.to_owned(),
 		amount,
+		is_unpaid: false,
 	};
 	let gone = books.changes(&InterestCommand::SetStretch {
 		account_id: books.account.clone(),
@@ -1372,6 +1379,7 @@ fn an_account_closes_or_moves_once_its_interest_is_answered() {
 	books.tell(InterestCommand::Skip {
 		account_id: books.account.clone(),
 		end: "2027-02-28".to_owned(),
+		unpaid_id: None,
 	});
 	books
 		.session
@@ -1836,6 +1844,7 @@ fn an_imported_interest_line_shows_what_we_work_out() {
 	books.tell(InterestCommand::Add {
 		account_id: books.account.clone(),
 		end: "2027-01-31".to_owned(),
+		unpaid_id: None,
 	});
 	assert_eq!(found(&books), (ImportInterestFigure::Estimate, None));
 }

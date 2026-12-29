@@ -579,7 +579,7 @@ fn says_interest(data: &BudgetData, row: &Transaction) -> bool {
 	];
 	row.amount > Money::ZERO
 		&& can_be_interest(data, row)
-		&& (data.interest_period_of(&row.id).is_some()
+		&& (data.is_added_interest(&row.id)
 			|| texts
 				.iter()
 				.flatten()

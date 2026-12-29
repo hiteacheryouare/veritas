@@ -586,9 +586,12 @@ impl<'a> InterestBook<'a> {
 	/// and that no period holds.
 	fn like(&self, account: &AccountId, end: CivilDate, ours: Money) -> Option<TransactionId> {
 		let budget = self.budget;
+		let unpaid = budget.unpaid_of(account).into_iter();
+		let unpaid = unpaid.filter_map(|figure| figure.transaction.as_ref());
 		let held: BTreeSet<&TransactionId> = budget
 			.periods_of(account)
 			.filter_map(|period| period.transaction.as_ref())
+			.chain(unpaid)
 			.collect();
 		let payees = self.payees(account);
 		let category = self.category(account);
@@ -645,10 +648,9 @@ pub fn paid_added_interest(budget: &BudgetData, from: CivilDate, until: CivilDat
 		settings.is_some_and(|settings| settings.is_loan())
 	};
 	let added: BTreeSet<&TransactionId> = budget
-		.interest_periods
-		.values()
-		.filter(|period| is_loan(&period.account))
-		.filter_map(|period| Some(&budget.interest_row(period)?.id))
+		.added_interest_rows()
+		.filter(|entry| is_loan(&entry.row.account))
+		.map(|entry| &entry.row.id)
 		.collect();
 	let loans: BTreeSet<&AccountId> = added
 		.iter()

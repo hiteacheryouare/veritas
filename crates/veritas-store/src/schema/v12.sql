@@ -94,6 +94,21 @@ CREATE TABLE interest_periods (
 	CHECK ((status = 'booked') = (transaction_id IS NOT NULL))
 ) STRICT;
 
+-- INT-11.1: all the interest a person says was unpaid on a loan just after a
+-- day, and the entry for the part of it that wasn't in the books. Booked
+-- without a transaction is worked out at 0.
+CREATE TABLE account_unpaid_figures (
+	id TEXT NOT NULL PRIMARY KEY,
+	account_id TEXT NOT NULL,
+	never_paid INTEGER NOT NULL CHECK (never_paid IN (0, 1)),
+	day INTEGER NOT NULL,
+	figure INTEGER NOT NULL CHECK (figure >= 0),
+	status TEXT NOT NULL CHECK (status IN ('booked', 'rejected', 'held')),
+	computed INTEGER CHECK (computed <= 0),
+	transaction_id TEXT,
+	CHECK (transaction_id IS NULL OR status = 'booked')
+) STRICT;
+
 -- INT-2.3: a loan's one rate, in basis points, becomes its first.
 INSERT INTO account_rates (account_id, effective_from, rate_e8, basis)
 	SELECT account_id, 0, rate_bps * 10000, 'nominal' FROM loan_terms

@@ -75,12 +75,13 @@ pub use identity::{
 pub use ids::*;
 pub use import_source::{ImportSource, ImportSourceRow};
 pub use interest::{
-	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest, Built,
-	DaysInYear, HeldDays, InterestColumns, InterestKind, InterestPeriod, InterestPeriodRow,
+	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest, AddedRow,
+	Built, DaysInYear, HeldDays, InterestColumns, InterestKind, InterestPeriod, InterestPeriodRow,
 	InterestSpan, InterestSpanRow, LOAN_INTEREST_NOTE, LoanMethod, MAX_RATE_E8, PaidEvery,
 	PeriodStatus, Posting, RateBasis, RateHistory, RateProblem, SavingsCompounding, SmallestUnit,
-	SpanReason, apy_from_rate, day_after, day_before, days_between, inferred_apy, inferred_rate,
-	interest_day_from, interest_day_until, month_interest, parse_rate, rate_from_apy, rate_text,
+	SpanReason, UnpaidFigure, UnpaidFigureRow, apy_from_rate, day_after, day_before, days_between,
+	inferred_apy, inferred_rate, interest_day_from, interest_day_until, month_interest, parse_rate,
+	rate_from_apy, rate_text,
 };
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};
 pub use live_rows::{LiveRow, LiveRows};

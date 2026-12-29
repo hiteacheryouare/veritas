@@ -72,6 +72,11 @@ impl StoreTransaction for Writer<'_> {
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),
 				delta.after.as_ref().and_then(|row| row.value.as_ref()),
 			),
+			Change::UnpaidFigure(delta) => self.put_unpaid_figure(
+				&delta.key.1,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
 			Change::LoanPaymentPart(delta) => {
 				self.put_loan_payment_part(delta.before.as_ref(), delta.after.as_ref())
 			}
