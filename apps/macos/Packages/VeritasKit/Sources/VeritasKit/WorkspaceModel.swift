@@ -1864,12 +1864,12 @@ public final class WorkspaceModel {
 		let holding = CardShelf.mayUseUp(command) ? cards.holdingMoney : []
 		do {
 			try await performed(command, in: session)
+			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			let effects = await cardEffects(in: session)
 			await refresh(rereadsPictures: CardShelf.mayChangePicture(command))
-			cards.noteUsedUp(from: holding)
 			noteCards(effects)
 			return .done
 		} catch {
@@ -2000,13 +2000,13 @@ public final class WorkspaceModel {
 			}
 			#endif
 			try await performed(command, in: session)
+			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
 			recorded(stepCount)
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			let effects = await cardEffects(in: session)
 			await refresh(rereadsPictures: CardShelf.mayChangePicture(command))
-			cards.noteUsedUp(from: holding)
 			noteCards(effects)
 			await askAboutValuesBelowZero(after: command)
 			return true

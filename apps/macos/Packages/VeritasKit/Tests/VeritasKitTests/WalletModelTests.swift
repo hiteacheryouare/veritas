@@ -158,6 +158,125 @@ struct CardPictureReadTests {
 	}
 }
 
+/// A gift card spent to 0 is offered for putting away by whichever read of the cards shows it first.
+@MainActor
+struct UsedUpCardTests {
+	private final class Spending: BudgetSession, @unchecked Sendable {
+		let canExport = false
+		@Guarded var isEmpty = false
+		@Guarded var fails = false
+		/// One per read still to come, in order. A read past the last isn't held.
+		@Guarded var holds: [HoldGate] = []
+		@Guarded var reads = 0
+
+		func wallet(today: String) async throws -> WalletPage {
+			var card = VeritasKitTests.card("g", .gift, balance: isEmpty ? 0 : 500)
+			card.offerPutAway = isEmpty
+			let fails = fails
+			reads += 1
+			if !holds.isEmpty { await holds.removeFirst().pass() }
+			if fails { throw FfiError.Io(message: "The disk is full.") }
+			return WalletPage(leftOnGiftCards: nil, onTransitCards: nil, owedOnCreditCards: nil, cards: [card])
+		}
+		func perform(_ command: Command) async throws { isEmpty = true }
+		func overview() async throws -> BudgetOverview {
+			BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		}
+		func undo() async throws { isEmpty = false }
+		func redo() async throws { isEmpty = true }
+		func maintain() async throws {}
+		func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
+		func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+		func close() async {}
+	}
+
+	private final class Library: BudgetLibrary, @unchecked Sendable {
+		let session: Spending
+		init(session: Spending) { self.session = session }
+		func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
+		func open(document: URL) async throws -> any BudgetSession { session }
+		func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+		func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
+		func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
+		func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
+	}
+
+	private static let spend = Command.wallet(command: .updateBalance(cardId: "g", rowId: "row", says: 0, seen: 500, categoryId: nil), today: "2026-06-15")
+
+	private func opened(_ session: Spending) async throws -> WorkspaceModel {
+		let workspace = WorkspaceModel(library: Library(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		try #require(workspace.cards.cards.map(\.id) == ["g"] && workspace.cards.justUsedUp.isEmpty)
+		return workspace
+	}
+
+	@Test func aReadThatOvertakesTheCommandsOwnStillSaysSo() async throws {
+		let session = Spending()
+		let workspace = try await opened(session)
+		let (own, tryAgain) = (HoldGate(), HoldGate())
+		own.close()
+		tryAgain.close()
+		session.holds = [own, tryAgain]
+		let before = session.reads
+		let spent = Task { await workspace.perform(Self.spend) }
+		await eventually { session.reads == before + 1 }
+		let reread = Task { await workspace.refreshCards() }
+		await eventually { session.reads == before + 2 }
+		own.open()
+		#expect(await spent.value)
+		#expect(workspace.cards.justUsedUp.isEmpty, "nothing has read the empty card yet")
+		tryAgain.open()
+		await reread.value
+		#expect(workspace.cards.justUsedUp == ["g"])
+	}
+
+	@Test func aReadThatFailedLeavesItForTheNext() async throws {
+		let session = Spending()
+		let workspace = try await opened(session)
+		session.fails = true
+		#expect(await workspace.perform(Self.spend))
+		#expect(workspace.cards.failure != nil && workspace.cards.justUsedUp.isEmpty)
+		session.fails = false
+		await workspace.refreshCards()
+		#expect(workspace.cards.justUsedUp == ["g"])
+	}
+
+	@Test func aReadFromBeforeTheSpendSettlesNothing() async {
+		let (shelf, session) = (CardShelf(), Spending())
+		for spendsAlready in [false, true] {
+			session.isEmpty = false
+			await shelf.refresh(from: session)
+			if spendsAlready { shelf.spent(from: ["g"]) }
+			let gate = HoldGate()
+			gate.close()
+			session.holds = [gate]
+			let before = session.reads
+			let early = Task { await shelf.refresh(from: session) }
+			await eventually { session.reads == before + 1 }
+			session.isEmpty = true
+			shelf.spent(from: ["g"])
+			gate.open()
+			await early.value
+			#expect(shelf.justUsedUp.isEmpty, "that read still had money on the card")
+			await shelf.refresh(from: session)
+			#expect(shelf.justUsedUp == ["g"])
+		}
+	}
+
+	@Test func aSpendThatLeftMoneyIsForgottenOnceItsRead() async {
+		let (shelf, session) = (CardShelf(), Spending())
+		shelf.spent(from: ["g"])
+		await shelf.refresh(from: session)
+		session.isEmpty = true
+		await shelf.refresh(from: session)
+		#expect(shelf.justUsedUp.isEmpty, "an import emptied it later")
+		shelf.spent(from: ["g"])
+		shelf.clear()
+		await shelf.refresh(from: session)
+		#expect(shelf.justUsedUp.isEmpty, "another budget's cards aren't these")
+	}
+}
+
 /// The Wallet's page over cards it was handed, with no budget behind them.
 @MainActor
 struct WalletModelTests {

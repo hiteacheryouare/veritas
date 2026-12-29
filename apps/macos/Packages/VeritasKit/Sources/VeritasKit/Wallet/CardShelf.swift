@@ -35,6 +35,10 @@ public final class CardShelf {
 	@ObservationIgnored private var versions = 0
 	/// Stays true until a read works, so a read that fails or is overtaken leaves nothing stale.
 	@ObservationIgnored private var picturesMayHaveChanged = true
+	/// Cards a saved command may have emptied, each with that command's number. Only a read that
+	/// began after the command can settle one.
+	@ObservationIgnored private var spentFrom: [String: Int] = [:]
+	@ObservationIgnored private var spends = 0
 
 	init() {}
 
@@ -74,6 +78,7 @@ public final class CardShelf {
 	func refresh(from session: any BudgetSession, today: String = WorkspaceModel.today(), rereadsPictures: Bool = true) async {
 		picturesMayHaveChanged = picturesMayHaveChanged || rereadsPictures
 		let rereads = picturesMayHaveChanged
+		let spentFrom = spentFrom
 		generation += 1
 		let generation = generation
 		do {
@@ -91,7 +96,9 @@ public final class CardShelf {
 			show(read)
 			failure = nil
 			if self.page != page { self.page = page }
-			justUsedUp.formIntersection(page.cards.filter(\.offerPutAway).map(\.id))
+			let empty = Set(page.cards.filter(\.offerPutAway).map(\.id))
+			justUsedUp = justUsedUp.union(spentFrom.keys).intersection(empty)
+			self.spentFrom = self.spentFrom.filter { spentFrom[$0.key] != $0.value }
 		} catch FfiError.Cancelled {
 			return
 		} catch {
@@ -107,15 +114,17 @@ public final class CardShelf {
 		pictures = [:]
 		picturesMayHaveChanged = true
 		justUsedUp = []
+		spentFrom = [:]
 	}
 
-	/// Cards with money on them now, for `noteUsedUp` once a command is saved.
+	/// Cards with money on them now, for `spent(from:)` once a command is saved.
 	var holdingMoney: Set<String> {
 		Set(cards.filter { $0.kind == .gift && $0.putAway == nil && !$0.offerPutAway }.map(\.id))
 	}
 
-	func noteUsedUp(from holding: Set<String>) {
-		justUsedUp.formUnion(cards.filter { $0.offerPutAway && holding.contains($0.id) }.map(\.id))
+	func spent(from holding: Set<String>) {
+		spends += 1
+		for id in holding { spentFrom[id] = spends }
 	}
 
 	func news(of effects: CardEffects, accounts: [SidebarAccount]) -> String? {
