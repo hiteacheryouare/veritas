@@ -3413,6 +3413,45 @@ fn a_waiting_month_the_last_payment_is_inside_keeps_its_figure() {
 	);
 }
 
+/// INT-4.1a: deleting a stretch puts the start back after the payment the loan
+/// was set up with, so another stretch's row that has days from before it is
+/// taken out and added again from there.
+#[test]
+fn deleting_a_stretch_leaves_no_days_the_payment_covers_in_another() {
+	let mut book = added_on("2026-12-01", AccountLabel::AutoLoan, 1_200_000);
+	book.today = day("2027-01-05");
+	pay(&mut book, "2027-01-05", 10_000, 0);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.method = LoanMethod::Monthly;
+		details.payment_day = Some(1);
+		details.last_payment = Some(day("2027-01-05"));
+	});
+	book.today = day("2027-02-10");
+	let stretch = |book: &mut Book, old: Option<&str>, new: Option<(&str, Option<&str>)>| {
+		book.act(|data, today, _| {
+			let entry = new.map(|(from, until)| SpanEntry {
+				from: day(from),
+				until: until.map(day),
+				capitalizes_on: None,
+				reason: SpanReason::NotPaying,
+			});
+			interest::set_span(data, &loan(), old.map(day), entry, today).map(|change| change.rows)
+		})
+		.unwrap();
+	};
+	stretch(&mut book, None, Some(("2027-01-01", Some("2027-01-08"))));
+	stretch(&mut book, None, Some(("2027-01-10", None)));
+	run(&mut book, "2027-02-10");
+	save(&mut book, |details| details.payment_day = Some(15));
+	assert_eq!(starts(&book), day("2027-01-01"));
+	assert_eq!(added(&book).len(), 3);
+	stretch(&mut book, Some("2027-01-01"), None);
+	run(&mut book, "2027-02-20");
+	assert_eq!(starts(&book), day("2027-01-16"));
+	assert_eq!(added(&book), rows(&[("2027-02-15", -6_743)]));
+}
+
 /// INT-4.1g: saying the balance never had the interest leaves a row that begins
 /// before the last payment the person gave.
 #[test]

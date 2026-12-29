@@ -99,7 +99,7 @@ impl SpanChange {
 			let gone = removed_ends(&self.rows);
 			let covered = let_go(data, &settings.account, |period| {
 				period.start >= settings.accrue_from
-					&& period.end < moved.accrue_from
+					&& period.is_settled(moved.accrue_from)
 					&& !gone.contains(&period.end)
 			})?;
 			self.rows.extend(covered.rows.clone());
