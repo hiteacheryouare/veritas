@@ -16,8 +16,8 @@ mod support;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, line, monthly};
 use veritas_domain::{
 	AccountId, AccountKind, AccountLabel, AccountMeta, BudgetData, CategoryGroupId, CategoryId,
-	CategoryMeta, CategoryMetaRow, LoanPart, Money, PayeeId, Row, ScheduleId, SplitRole,
-	Transaction, TransactionId,
+	CategoryMeta, CategoryMetaRow, LoanPart, Money, PayeeId, Row, ScheduleId, SmallestUnit,
+	SplitRole, Transaction, TransactionId,
 };
 use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
@@ -30,7 +30,7 @@ use veritas_session::transactions::{self, Draft, Line};
 const OWED: i64 = 30_000_000;
 
 fn month_interest(owed: Money, rate_e8: i64) -> Money {
-	veritas_domain::month_interest(owed, rate_e8).unwrap()
+	veritas_domain::month_interest(owed, rate_e8, SmallestUnit::CENT).unwrap()
 }
 
 fn mortgage(rate_bps: Option<i64>) -> Lent {

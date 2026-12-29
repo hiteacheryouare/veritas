@@ -1,3 +1,4 @@
+use super::SmallestUnit;
 use crate::{CoreError, Money};
 
 /// Powers are of numbers near 1, held in units of 10^-18 (INT-9.3).
@@ -94,6 +95,7 @@ pub fn inferred_apy(
 	interest: Money,
 	daily_balances: i128,
 	days: u32,
+	unit: SmallestUnit,
 ) -> Result<Option<i64>, CoreError> {
 	if interest.minor() <= 0 || daily_balances <= 0 || days == 0 {
 		return Ok(None);
@@ -108,7 +110,8 @@ pub fn inferred_apy(
 		(year <= 2 * ONE).then(|| i64::try_from((year - ONE) / TO_RATE).ok())?
 	};
 	let twice = i128::from(interest.minor()) * 2;
-	let (Some(low), Some(high)) = (bound(twice - 1), bound(twice + 1)) else {
+	let half = i128::from(unit.minor());
+	let (Some(low), Some(high)) = (bound(twice - half), bound(twice + half)) else {
 		return Ok(None);
 	};
 	Ok(Some(Range { low: low + 1, high }.simplest()))
@@ -120,6 +123,7 @@ pub fn inferred_rate(
 	interest: Money,
 	base: i128,
 	per_year_hundredths: i128,
+	unit: SmallestUnit,
 ) -> Result<Option<i64>, CoreError> {
 	if interest.minor() <= 0 || base <= 0 {
 		return Ok(None);
@@ -132,7 +136,8 @@ pub fn inferred_rate(
 		Ok(top / base.checked_mul(200).ok_or(CoreError::Overflow)?)
 	};
 	let twice = i128::from(interest.minor()) * 2;
-	let (low, high) = (bound(twice - 1)? + 1, bound(twice + 1)?);
+	let half = i128::from(unit.minor());
+	let (low, high) = (bound(twice - half)? + 1, bound(twice + half)?);
 	let (Ok(low), Ok(high)) = (i64::try_from(low), i64::try_from(high)) else {
 		return Ok(None);
 	};
@@ -174,13 +179,23 @@ mod tests {
 	#[test]
 	fn int_8_2_a_month_of_interest_is_4_40_percent() {
 		let all_month = 1_000_000 * 31;
-		let found = inferred_apy(Money::from_minor(3_664), all_month, 31).unwrap();
+		let found =
+			inferred_apy(Money::from_minor(3_664), all_month, 31, SmallestUnit::CENT).unwrap();
 		assert_eq!(found, Some(4_400_000));
 		assert_eq!(
-			inferred_apy(Money::from_minor(900_000), all_month, 31).unwrap(),
+			inferred_apy(
+				Money::from_minor(900_000),
+				all_month,
+				31,
+				SmallestUnit::CENT
+			)
+			.unwrap(),
 			None
 		);
-		assert_eq!(inferred_apy(Money::ZERO, all_month, 31).unwrap(), None);
+		assert_eq!(
+			inferred_apy(Money::ZERO, all_month, 31, SmallestUnit::CENT).unwrap(),
+			None
+		);
 	}
 
 	#[test]
@@ -197,6 +212,7 @@ mod tests {
 					Money::from_minor(i64::try_from(interest).unwrap()),
 					balance * i128::from(days),
 					days,
+					SmallestUnit::CENT,
 				);
 				let found = found.unwrap().unwrap_or_else(|| panic!("{apy} {days}"));
 				assert!((found - apy).abs() < 2_000, "{apy} {days}: {found}");
@@ -205,6 +221,7 @@ mod tests {
 				Money::from_minor(110_000_000),
 				100_000_000 * i128::from(days),
 				days,
+				SmallestUnit::CENT,
 			);
 			assert_eq!(doubled.unwrap(), None, "{days}");
 		}
@@ -213,9 +230,9 @@ mod tests {
 	#[test]
 	fn int_8_4_one_payment_fits_two_loan_rates() {
 		let interest = Money::from_minor(12_315);
-		let daily = inferred_rate(interest, 2_000_000 * 31, 36_500).unwrap();
+		let daily = inferred_rate(interest, 2_000_000 * 31, 36_500, SmallestUnit::CENT).unwrap();
 		assert_eq!(daily, Some(7_250_000));
-		let monthly = inferred_rate(interest, 2_000_000, 1_200).unwrap();
+		let monthly = inferred_rate(interest, 2_000_000, 1_200, SmallestUnit::CENT).unwrap();
 		assert_eq!(monthly, Some(7_389_000));
 	}
 

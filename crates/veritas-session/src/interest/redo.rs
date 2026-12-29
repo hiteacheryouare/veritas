@@ -306,7 +306,10 @@ impl<'a> Setups<'a> {
 				continue;
 			};
 			let now = magnitude(entry.end, entry.amount)?;
-			if now != was {
+			let unit = self.data.format.smallest_unit();
+			let same = now.on == was.on && now.amount == unit.round(was.amount);
+			let figure = if same { row.amount } else { entry.amount };
+			if !same {
 				redone.reworked.push(Reworked { was, now });
 				redone.rows.push(Row::Transaction(Transaction {
 					date: entry.end,
@@ -314,8 +317,12 @@ impl<'a> Setups<'a> {
 					..row.clone()
 				}));
 			}
-			let (id, figure) = (Some(row.id.clone()), Some(entry.amount));
-			puts.push(put_period(entry.record(PeriodStatus::Booked, id, figure)));
+			let id = Some(row.id.clone());
+			puts.push(put_period(entry.record(
+				PeriodStatus::Booked,
+				id,
+				Some(figure),
+			)));
 		}
 		redone.rows.extend(puts);
 		Ok(())

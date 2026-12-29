@@ -1,4 +1,6 @@
-use veritas_domain::{AccountId, CivilDate, CoreError, Money, ScheduleId, TransactionId};
+use veritas_domain::{
+	AccountId, CivilDate, CoreError, Money, ScheduleId, SmallestUnit, TransactionId,
+};
 
 use super::{LoanBook, less, month_end};
 use crate::interest::{LaterInterest, LoanPayment, NoPrefill};
@@ -20,6 +22,7 @@ pub struct Prefill {
 	added_rows: i64,
 	/// What is owed on the payment's date without it.
 	owed: Money,
+	unit: SmallestUnit,
 }
 
 /// Interest that was already counted when it was added (INT-4.1e).
@@ -108,6 +111,7 @@ impl Prefill {
 			added_through: rows.first().map(|row| row.date),
 			added_rows,
 			owed: book.owed(on),
+			unit: tracked.unit,
 		}))
 	}
 
@@ -118,14 +122,14 @@ impl Prefill {
 		(due > Money::ZERO).then_some(due)
 	}
 
-	/// A payment that leaves nothing owed counted nothing twice, and a cent for
-	/// each added row is rounding.
+	/// A payment that leaves nothing owed counted nothing twice, and one of the
+	/// smallest unit for each added row is rounding.
 	pub fn counted_twice(&self, interest: Money, principal: Money) -> Option<CountedTwice> {
 		let new = self.new?;
 		let left = less(self.owed, principal);
 		let amount = less(interest, new).min(self.added).min(left);
 		let through = self.added_through?;
-		(amount > Money::from_minor(self.added_rows)).then_some(CountedTwice {
+		(amount > self.unit.times(self.added_rows)).then_some(CountedTwice {
 			through,
 			amount,
 			new: new.max(less(interest, left)),

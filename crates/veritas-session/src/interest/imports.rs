@@ -81,7 +81,13 @@ fn fit(
 		_ => entry.end,
 	};
 	let ours = booked.map_or(entry.amount, |row| row.amount);
-	let likeness = line.likeness(end, ours, &BTreeSet::new(), category)?;
+	let likeness = line.likeness(
+		end,
+		ours,
+		&BTreeSet::new(),
+		category,
+		data.format.smallest_unit(),
+	)?;
 	let same = matches!(now, InterestFigure::Own { same: true, .. });
 	let sure = likeness == Likeness::Sure || same;
 	let taken = matches!(now, InterestFigure::Banks(_));

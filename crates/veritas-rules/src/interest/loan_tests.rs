@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use veritas_domain::{
 	AccountId, AccountRate, AddedInterest, CivilDate, InterestPeriod, InterestSpan, LoanMethod,
-	Money, PeriodStatus, RateBasis, RateHistory, ScheduleId, SpanReason, TransactionId,
+	Money, PeriodStatus, RateBasis, RateHistory, ScheduleId, SmallestUnit, SpanReason,
+	TransactionId,
 };
 
 use super::*;
@@ -41,6 +42,7 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		unpaid_at_start: Money::ZERO,
 		left_unpaid: None,
 		rates: rates(&[(None, rate_e8)]),
+		unit: SmallestUnit::CENT,
 		stored: None,
 		bills: Vec::new(),
 		spans: Vec::new(),
@@ -467,7 +469,8 @@ fn part_of_a_date_ahead_counts_when_paid_with_the_one_before() {
 	apart.take(of(&[april], &[30_000], [30_000, 0]));
 	let rest = dated("2027-03-01", &[april], 0, 0);
 	let april_in_all =
-		veritas_domain::month_interest(cents(30_000_000 - 43_375), 4_625_000).unwrap();
+		veritas_domain::month_interest(cents(30_000_000 - 43_375), 4_625_000, SmallestUnit::CENT)
+			.unwrap();
 	for loan in [&together, &apart] {
 		assert_eq!(loan.prefill_of(&rest), april_in_all.minor() - 30_000);
 	}

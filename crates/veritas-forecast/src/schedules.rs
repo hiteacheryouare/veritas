@@ -531,6 +531,7 @@ impl Forecaster<'_> {
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
 		let payment = LoanPayment {
+			unit: self.budget.format.smallest_unit(),
 			from: bill.account.clone(),
 			..payment
 		};
@@ -641,6 +642,7 @@ impl Forecaster<'_> {
 		let found = self.read_payment(loan, name, payment, today, last)?;
 		Ok(found.map(|found| {
 			let payment = LoanPayment {
+				unit: self.budget.format.smallest_unit(),
 				from: from.clone(),
 				principal_category: principal.and_then(|row| row.category.clone()),
 				..found.0
@@ -761,6 +763,7 @@ impl Forecaster<'_> {
 		let so_far = self.months_so_far(loan, interest_category.as_ref(), today)?;
 		Ok(Ok((
 			LoanPayment {
+				unit: self.budget.format.smallest_unit(),
 				from: last.from.clone(),
 				loan: loan.clone(),
 				name,
@@ -834,6 +837,7 @@ impl Forecaster<'_> {
 		let so_far = self.months_so_far(loan, interest_category.as_ref(), today)?;
 		Ok((
 			LoanPayment {
+				unit: self.budget.format.smallest_unit(),
 				from: last.from.clone(),
 				loan: loan.clone(),
 				name,

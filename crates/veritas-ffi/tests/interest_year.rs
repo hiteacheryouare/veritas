@@ -146,11 +146,15 @@ const ON_BUDGET: [&str; 2] = [CHECKING, SAVINGS];
 
 /// The household's money as the bank and the lenders would work it out.
 #[derive(Debug, Clone, Default)]
-struct Ledger(Vec<Entry>);
+struct Ledger {
+	entries: Vec<Entry>,
+	/// What a figure of ours is rounded to: 1 for a cent, 100 for a yen.
+	unit: i64,
+}
 
 impl Ledger {
 	fn put(&mut self, date: &str, account: &'static str, amount: i64, what: What) {
-		self.0.push(Entry {
+		self.entries.push(Entry {
 			date: date.to_owned(),
 			account,
 			amount,
@@ -159,14 +163,14 @@ impl Ledger {
 	}
 
 	fn balance(&self, account: &str, on: &str) -> i64 {
-		let rows = self.0.iter();
+		let rows = self.entries.iter();
 		rows.filter(|row| row.account == account && row.date.as_str() <= on)
 			.map(|row| row.amount)
 			.sum()
 	}
 
 	fn sum(&self, what: &[What], from: &str, to: &str) -> i64 {
-		let rows = self.0.iter().filter(|row| what.contains(&row.what));
+		let rows = self.entries.iter().filter(|row| what.contains(&row.what));
 		rows.filter(|row| (from..=to).contains(&row.date.as_str()))
 			.map(|row| row.amount)
 			.sum()
@@ -179,26 +183,30 @@ impl Ledger {
 			let day_factor = (1.0 + apy(&on)).powf(1.0 / 365.0) - 1.0;
 			built += (self.balance(account, &on) as f64 + built) * day_factor;
 		}
-		built.round() as i64
+		self.rounded(built)
+	}
+
+	fn rounded(&self, built: f64) -> i64 {
+		(built / self.unit as f64).round() as i64 * self.unit
 	}
 
 	/// A mortgage's month, on what it owed on the due date before.
 	fn mortgage_month(&self, due_before: &str) -> i64 {
-		(-self.balance(HOME, due_before) as f64 * 0.04625 / 12.0).round() as i64
+		self.rounded(-self.balance(HOME, due_before) as f64 * 0.04625 / 12.0)
 	}
 
 	/// The student loan's days from `from` through `to`.
 	fn study_days(&self, from: &str, to: &str) -> i64 {
 		let mut built = 0.0_f64;
 		for on in days(from, to) {
-			let rows = self.0.iter().filter(|row| row.account == STUDY);
+			let rows = self.entries.iter().filter(|row| row.account == STUDY);
 			let charged = charged(
 				rows.filter(|row| row.date <= on)
 					.map(|row| (row.amount, row.what == What::Principal)),
 			);
 			built += charged as f64 * 0.068 / 365.25;
 		}
-		built.round() as i64
+		self.rounded(built)
 	}
 }
 
@@ -290,7 +298,10 @@ impl Household {
 		))
 		.unwrap();
 		let mut ids = BTreeMap::new();
-		let mut ledger = Ledger::default();
+		let mut ledger = Ledger {
+			unit: if code == "USD" { 1 } else { 100 },
+			..Ledger::default()
+		};
 		for (name, kind, starting) in [
 			(CHECKING, NewAccountKind::Checking, 2_500_000),
 			(SAVINGS, NewAccountKind::Savings, 1_000_000),
@@ -667,7 +678,12 @@ impl Household {
 			let expenses = -paid_out - added;
 			let principal: i64 = [HOME, STUDY]
 				.iter()
-				.flat_map(|loan| ledger.0.iter().filter(move |row| row.account == *loan))
+				.flat_map(|loan| {
+					ledger
+						.entries
+						.iter()
+						.filter(move |row| row.account == *loan)
+				})
 				.filter(|row| row.what == What::Principal)
 				.filter(|row| (first.as_str()..=last.as_str()).contains(&row.date.as_str()))
 				.map(|row| row.amount)
@@ -996,8 +1012,8 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 	home.on("2027-01-01");
 	home.defer_study();
 	let interest = home.record_payment(HOME, "2027-01-01", 204_000, 45_000);
-	assert_eq!(interest, 115_625);
-	home.paid("2027-01-01", HOME, [115_625, 45_000, 43_375]);
+	assert_eq!(interest, home.ledger.rounded(115_625.0));
+	home.paid("2027-01-01", HOME, [interest, 45_000, 159_000 - interest]);
 	home.live(1);
 	home.on("2027-01-31");
 	assert!(home.waiting().is_empty(), "the day isn't over");
@@ -1070,7 +1086,7 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 					account_id: home.id(SAVINGS),
 					end: end.clone(),
 				});
-				home.ledger.0.pop();
+				home.ledger.entries.pop();
 				assert_ne!(figure, old);
 				home.ledger
 					.put(&end, SAVINGS, figure, What::SavingsInterest);
@@ -1097,7 +1113,7 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 				home.agrees("October as an estimate");
 				let found = home.import_interest("2027-11-01", figure - 5);
 				assert_eq!(found, ImportInterestFigure::Estimate);
-				home.ledger.0.pop();
+				home.ledger.entries.pop();
 				home.ledger
 					.put("2027-11-01", SAVINGS, figure - 5, What::SavingsInterest);
 			}
@@ -1173,7 +1189,7 @@ fn a_households_year_of_interest_agrees_everywhere() {
 	assert!(home.session.accounts().unwrap().accounts.is_empty());
 	assert_eq!(home.redo_everything(), steps);
 	home.agrees("everything undone and done again");
-	assert_eq!(home.ledger.0.len(), first.0.len());
+	assert_eq!(home.ledger.entries.len(), first.entries.len());
 }
 
 #[test]
@@ -1486,14 +1502,18 @@ fn a_goals_envelope_follows_every_way_interest_reaches_it() {
 
 	assert!(!home.goal().new_activity);
 
-	// The next payment opens on the envelope the last one used, and the closed
-	// goal says it was spent from.
+	// The next payment opens with no envelope for its interest, and one
+	// recorded in the closed goal's all the same says it was spent from.
 	home.on("2027-03-01");
 	let next = home
 		.session
 		.loan_payment_defaults(home.id(HOME), home.today.clone())
 		.unwrap();
-	assert_eq!(next.interest_category_id, Some(envelope.clone()));
+	assert_eq!(next.interest_category_id, None);
+	assert_eq!(
+		next.principal_category_id,
+		Some(home.categories.principal.clone())
+	);
 	draft.date = "2027-03-01".to_owned();
 	draft.interest = next.interest.unwrap();
 	home.ledger
@@ -1527,8 +1547,8 @@ fn a_goals_envelope_follows_every_way_interest_reaches_it() {
 	assert_eq!(money(&back), money(&sheets));
 }
 
-/// A yen is stored as hundredths like a dollar, so the same year of whole
-/// amounts comes to the same stored figures, whatever is shown.
+/// INT-9.2: a yen is stored as hundredths like a dollar, and every figure of
+/// ours is a whole one.
 #[test]
 fn a_year_of_interest_agrees_everywhere_without_decimal_places() {
 	for code in ["JPY", "KRW"] {
@@ -1543,6 +1563,13 @@ fn a_year_of_interest_agrees_everywhere_without_decimal_places() {
 			format.number_format.unwrap().currency,
 			Some(code.to_owned())
 		);
+		let ours = [What::OffBudgetInterest, What::LoanInterestAdded];
+		let mut ours = home
+			.ledger
+			.entries
+			.iter()
+			.filter(|row| ours.contains(&row.what));
+		assert!(ours.all(|row| row.amount % 100 == 0), "{code}");
 		let zip = home.export_to_actual("year.zip");
 		let Some(oracle) = oracle() else {
 			return;

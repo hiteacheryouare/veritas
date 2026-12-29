@@ -3130,6 +3130,74 @@ fn use_never_takes_a_loan_below_nothing_and_settles_it_in_one_press() {
 	}
 }
 
+fn in_yen(book: &mut Book) {
+	book.act(|data, _, _| veritas_session::settings::set_currency(data, "JPY"))
+		.unwrap();
+}
+
+/// 9,000 yen at 6.5%, not paid from January through February.
+fn deferred_in_yen(before_its_rows: bool) -> Book {
+	let mut book = owing("2027-01-01", AccountLabel::StudentLoan, 900_000);
+	if before_its_rows {
+		in_yen(&mut book);
+	}
+	save(&mut book, |details| {
+		details.rate_e8 = Some(6_500_000);
+		details.paying = not_since("2027-01-01");
+	});
+	run(&mut book, "2027-03-01");
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-03-01")
+	});
+	book.today = day("2027-03-14");
+	if !before_its_rows {
+		in_yen(&mut book);
+	}
+	book
+}
+
+/// INT-9.2. In dollars the same loan adds 4965 and 4485.
+#[test]
+fn a_loan_in_yen_adds_and_proposes_whole_yen() {
+	let mut book = deferred_in_yen(true);
+	assert_eq!(
+		added(&book),
+		rows(&[("2027-01-31", -5_000), ("2027-02-28", -4_500)])
+	);
+	assert_eq!(unpaid(&book), 2_100);
+	let due = preview(&book, "2027-03-14", 30_000, 2_100);
+	assert_eq!(
+		(due.interest, due.counted_twice),
+		(Some(cents(2_100)), None)
+	);
+
+	pay(&mut book, "2027-03-14", 30_000, 2_100);
+	assert_eq!(owed(&book), 900_000 + 9_500 - 27_900);
+	assert_eq!(unpaid(&book), 0);
+}
+
+/// Rows from before keep their hundredths, and rounding alone never asks to
+/// change them.
+#[test]
+fn interest_already_on_a_loan_in_yen_stays_as_it_is() {
+	let mut book = deferred_in_yen(false);
+	let kept = rows(&[("2027-01-31", -4_965), ("2027-02-28", -4_485)]);
+	assert_eq!(added(&book), kept);
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	assert_eq!(interest.revised(&loan()).unwrap(), []);
+	let due = preview(&book, "2027-03-14", 30_000, 2_100);
+	assert_eq!(
+		(due.interest, due.counted_twice),
+		(Some(cents(2_100)), None)
+	);
+
+	save(&mut book, |details| {
+		details.method = LoanMethod::Daily365;
+	});
+	assert_eq!(added(&book), kept, "4968 and 4488 are the same whole yen");
+}
+
 fn whole(book: &mut Book, date: &str) {
 	let wanted = Draft {
 		id: None,

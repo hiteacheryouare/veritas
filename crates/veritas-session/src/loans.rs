@@ -384,7 +384,7 @@ pub fn payment_preview(
 	let due = interest_due(data, draft, today)?;
 	let estimate = rate_e8
 		.filter(|_| due.is_none())
-		.map(|rate| month_interest(outstanding, rate))
+		.map(|rate| month_interest(outstanding, rate, data.format.smallest_unit()))
 		.transpose()?;
 	let problem = if principal.is_negative() {
 		Some(PaymentProblem::PaymentTooSmall {
@@ -1205,12 +1205,14 @@ fn fund_principal(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use veritas_domain::SmallestUnit;
 
 	/// DEBT-5 L-2 and L-3: the estimate rounds half up and is exact when it can be.
 	#[test]
 	fn the_interest_hint_rounds_half_up() {
-		let estimate =
-			|owed, rate: i64| month_interest(Money::from_minor(owed), rate * 10_000).unwrap();
+		let estimate = |owed, rate: i64| {
+			month_interest(Money::from_minor(owed), rate * 10_000, SmallestUnit::CENT).unwrap()
+		};
 		assert_eq!(estimate(980_000, 980), Money::from_minor(8_003));
 		assert_eq!(estimate(948_000, 980), Money::from_minor(7_742));
 		assert_eq!(estimate(60_000, 1), Money::from_minor(1), "0.5 rounds up");

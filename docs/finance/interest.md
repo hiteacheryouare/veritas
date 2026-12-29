@@ -436,6 +436,14 @@ No floating point anywhere. Sums and products are checked, and an overflow is an
 
 - **INT-9.1 Accrual unit.** Interest builds in units of 1/10,000,000,000 of a cent in a 128-bit integer. A day adds `round_half_up(base_units x rate_e8 / (100000000 x 365))`, or `x 100 / 36525` under `daily_36525`.
 - **INT-9.2 To cents.** A booked period, an "owed today" figure and a payment's interest are each rounded half up to a cent **once**, at the end. Days are never rounded to cents.
+  - The **smallest unit** of a budget's currency, `u`, is `10^(2 - places)` stored units when the currency has fewer than 2 places, and 1 otherwise. So `u` is 100 for JPY, KRW and IRR and 1 for dollars. Every interest figure that can become money is rounded half up to a multiple of `u`, **once**, from the unrounded figure: `u x round_half_up(exact / u)`. Never round to a cent first. Days are never rounded.
+  - This covers added and waiting entries (loan and savings), a payment's proposed interest, unpaid and owed-today figures, `new` in the counted-twice check and its Use figure, a monthly loan's month, every share of a figure (part months, INT-4.2, INT-11.1), and forecast or preview interest. Wherever a spec says a cent for an interest figure or a tolerance on one (INT-4.1e and its allowance for each added row, INT-7.2, INT-8), it means `u`.
+  - The currency's places decide this, not `hideFraction`. A dollar budget with fractions hidden still works in cents.
+  - No remainder is carried. A figure that rounds to 0 adds no row.
+  - Entries already in the books are never rewritten. A booked estimate is offered Keep / Use (INT-6.6), and redone by a setup change (INT-6.15), only when `recorded`, rounded to `u`, differs from today's figure. The person's own, typed and imported figures are stored as they are, hundredths included (CLS-12.17).
+  - Where an older row left a fraction, a last payment proposes the exact total, with both decimals (CLS-12.17).
+  - Example, a loan of 900000 at 6.5% in yen, daily, not paid in January and February: 4968.49 and 4487.67 add **5000** and **4500**. Interest from Mar 1 to 13 is 2083.56, so Mar 14 proposes **2100**.
+  - Example, savings of 1000000 at 4.40% APY in yen: the first month adds **3700**. A row of 3664 added before this rule stays, no Use is offered, and against a statement of 1003700 the difference shows **0.36**.
 - **INT-9.3 Converting APY.** `rate_e8 = round_half_up(n x (x - 1) x 100000000)`, where `x` is found by bisection on integers in units of 10^-18 as the largest value with `x^n <= 1 + APY`. The powers are by repeated squaring, truncating. The results in INT-2.10 are test values.
 - **INT-9.4 Leftovers.** A period's sub-cent fraction is dropped. It is not owed to anything, so no total has to absorb it. A payment's parts still sum exactly, with principal as the remainder.
 
