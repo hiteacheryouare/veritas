@@ -115,10 +115,10 @@ struct SankeyCanvas: View {
 	@State private var hovered: SankeyTarget?
 	@State private var pointer: CGPoint = .zero
 	@State private var explaining: Int?
-	@FocusState private var focused: Int?
+	@FocusState private var focused: SankeyTarget?
 
-	/// The pointer wins; without it, the node with keyboard focus is lit.
-	private var shown: SankeyTarget? { hovered ?? focused.map(SankeyTarget.node) }
+	/// The pointer wins; without it, the node or flow with keyboard focus is lit.
+	private var shown: SankeyTarget? { hovered ?? focused }
 
 	var body: some View {
 		GeometryReader { proxy in
@@ -195,8 +195,16 @@ struct SankeyCanvas: View {
 	}
 
 	private func focusAnchor(_ layout: SankeyLayout) -> CGPoint {
-		guard let focused, let node = layout.nodes.first(where: { $0.index == focused }) else { return .zero }
-		return CGPoint(x: node.rect.midX, y: node.rect.minY)
+		switch focused {
+		case .node(let index):
+			guard let node = layout.nodes.first(where: { $0.index == index }) else { return .zero }
+			return CGPoint(x: node.rect.midX, y: node.rect.minY)
+		case .flow(let index):
+			guard let ribbon = layout.ribbons.first(where: { $0.flow == index }) else { return .zero }
+			return Self.middle(of: ribbon)
+		case nil:
+			return .zero
+		}
 	}
 
 	/// The node's button: Tab reaches it with keyboard navigation on, and
@@ -211,7 +219,7 @@ struct SankeyCanvas: View {
 				.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
-		.focused($focused, equals: placed.index)
+		.focused($focused, equals: .node(placed.index))
 		.position(x: placed.rect.midX, y: placed.rect.midY)
 		.help(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
 		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value))")
@@ -219,20 +227,26 @@ struct SankeyCanvas: View {
 		.accessibilityIdentifier("sankey.node.\(Self.identifier(node.key))")
 	}
 
+	private static func middle(of ribbon: SankeyLayout.Ribbon) -> CGPoint {
+		CGPoint(x: (ribbon.sourceX + ribbon.targetX) / 2, y: (ribbon.source.lowerBound + ribbon.source.upperBound + ribbon.target.lowerBound + ribbon.target.upperBound) / 4)
+	}
+
 	/// A handle in the middle of a ribbon, where its two curves are furthest from the nodes.
+	/// Tab reaches it after the nodes, as it does them, and lights the flow with its amount.
 	private func flowElement(_ ribbon: SankeyLayout.Ribbon) -> some View {
 		let thickness = max(ribbon.source.upperBound - ribbon.source.lowerBound, 4)
-		let middle = CGPoint(x: (ribbon.sourceX + ribbon.targetX) / 2, y: (ribbon.source.lowerBound + ribbon.source.upperBound + ribbon.target.lowerBound + ribbon.target.upperBound) / 4)
 		let from = report.nodes[ribbon.from], to = report.nodes[ribbon.to]
-		return Color.clear
-			.frame(width: 12, height: thickness)
-			.position(middle)
-			.allowsHitTesting(false)
-			.accessibilityElement()
-			.accessibilityAddTraits(.isButton)
-			.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value))")
-			.accessibilityAction { activate(.flow(ribbon.flow)) }
-			.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
+		return Button {
+			activate(.flow(ribbon.flow))
+		} label: {
+			Color.clear.frame(width: 12, height: thickness)
+		}
+		.buttonStyle(.plain)
+		.focused($focused, equals: .flow(ribbon.flow))
+		.position(Self.middle(of: ribbon))
+		.allowsHitTesting(false)
+		.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value))")
+		.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
 	}
 
 	private func explanation(_ node: SankeyNode) -> some View {
