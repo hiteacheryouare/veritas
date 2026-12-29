@@ -2391,6 +2391,93 @@ fn a_mistaken_stretch_after_a_corrected_last_payment_leaves_nothing() {
 	assert_eq!(book.data().account_interest[&name], was);
 }
 
+/// INT-6.15: a row that waits at nothing from before the last payment goes when
+/// a stretch begins earlier, and nothing is added for its days.
+#[test]
+fn a_stretch_moved_earlier_leaves_no_empty_row_from_before_the_last_payment() {
+	let mut book = household();
+	for step in [
+		Step::Stretch(3, 0, None, false),
+		Step::Wait(1),
+		Step::Undo,
+		Step::ReplaceRate(5, 0, Some(0), 0),
+	] {
+		take(&mut book, &step).unwrap();
+	}
+	let name = id("new");
+	let last = book.today;
+	details(&mut book, "new", |details| {
+		details.last_payment = Some(last);
+		details.unpaid = Some(cents(1));
+	})
+	.unwrap();
+	assert_eq!(book.data().periods_of(&name).count(), 1);
+	let old = book.data().spans_of(&name).next().unwrap().clone();
+	let entry = SpanEntry {
+		from: days_after(old.from, -1),
+		until: old.until,
+		capitalizes_on: old.capitalizes_on,
+		reason: old.reason,
+	};
+	save(&mut book, &name, |data, today| {
+		interest::set_span(data, &name, Some(old.from), Some(entry), today)
+			.map(|change| change.rows)
+	})
+	.unwrap();
+	assert_eq!(book.data().periods_of(&name).count(), 0);
+	assert_eq!(interest_so_far(&book, "new"), 1);
+	assert_no_day_is_counted_twice(&book);
+}
+
+/// INT-6.15: a row that waits at nothing goes when its loan changes to monthly.
+#[test]
+fn a_loan_changed_to_monthly_keeps_no_empty_row() {
+	let mut book = household();
+	for step in [
+		Step::Stretch(3, 0, None, false),
+		Step::Wait(21),
+		Step::Undo,
+		Step::Wait(11),
+		Step::ReplaceRate(5, 0, Some(-1), 25),
+	] {
+		take(&mut book, &step).unwrap();
+	}
+	let name = id("new");
+	let empty = book
+		.data()
+		.periods_of(&name)
+		.filter(|period| period.status == PeriodStatus::Held && period.computed.is_none());
+	assert_eq!(empty.count(), 1);
+	take(&mut book, &Step::PaymentDay(3, 17)).unwrap();
+	assert_eq!(book.data().periods_of(&name).count(), 0);
+	assert_no_day_is_counted_twice(&book);
+	assert_statements_tie(&book);
+}
+
+/// INT-4.2: a stretch that ends inside the days an added row holds has nothing
+/// of its own to add for them.
+#[test]
+fn a_loan_paid_again_inside_an_added_rows_days_lists_them_once() {
+	let mut book = household();
+	for step in [
+		Step::Stretch(2, 62, None, false),
+		Step::LastPayment(2, 9),
+		Step::Wait(23),
+		Step::Delete(0),
+		Step::Edit(1, 1),
+		Step::PayingAgain(2, 24),
+	] {
+		take(&mut book, &step).unwrap();
+		assert_no_day_is_counted_twice(&book);
+		assert_statements_tie(&book);
+	}
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let entries = interest.entries(&id("lent")).unwrap();
+	let ends: Vec<_> = entries.iter().map(|entry| entry.end.to_string()).collect();
+	assert_eq!(ends, ["2026-10-31", "2026-11-30", "2026-12-31"]);
+}
+
 /// INT-6.15: a new due day that gives a row the same date and figure still
 /// changes which days it holds.
 #[test]
