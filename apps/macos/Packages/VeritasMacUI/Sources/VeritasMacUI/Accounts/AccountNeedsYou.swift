@@ -20,6 +20,8 @@ struct AccountNeedsYou: View {
 	@State private var answersWidth: CGFloat = 0
 	@State private var showsAllWaiting = false
 	@State private var showsAllRevised = false
+	/// Whether the keys were here when what's being asked was chosen. A dialog over the page takes them.
+	@State private var hadKeys = false
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var words: InterestWords { model.words }
@@ -30,12 +32,19 @@ struct AccountNeedsYou: View {
 		content
 			.takeover(item: Binding(get: { answers.review }, set: { answers.review = $0 }), size: .medium) { review in
 				InterestChangesSheet(review: review) {
-					let hadKeys = focused != nil
 					Task {
 						await answers.reviewed()
 						if hadKeys { moveOn() }
 					}
 				}
+			}
+			.takeoverConfirm(
+				item: Binding(get: { answers.keeping }, set: { answers.keeping = $0 }), title: words.asksToKeepWhole, message: words.keepingWhole, ignoresOpeningPress: true
+			) { asked in
+				ConfirmButton(InterestWords.addInterest) {
+					Task { if await answers.keepWhole(asked), hadKeys { moveOn() } }
+				}
+				.accessibilityIdentifier("interest.keepWhole.confirm")
 			}
 	}
 
@@ -186,10 +195,14 @@ struct AccountNeedsYou: View {
 				.disabled(!answers.canAnswer)
 				.accessibilityIdentifier("interest.split")
 			MoreMenu("More for \(words.title(whole))", identifier: "interest.whole.more") {
-				Button(words.addFrom(whole)) { run { await answers.keepWhole(whole, in: model.accountID) } }
-					.disabled(!answers.canAnswer)
+				Button(words.addFrom(whole)) {
+					hadKeys = focused != nil
+					Task { await answers.askToKeepWhole(whole, in: model.accountID) }
+				}
+				.disabled(!answers.canAnswer)
 			}
 			.labelStyle(.iconOnly)
+			.focused($focused, equals: "whole.more")
 		}
 	}
 

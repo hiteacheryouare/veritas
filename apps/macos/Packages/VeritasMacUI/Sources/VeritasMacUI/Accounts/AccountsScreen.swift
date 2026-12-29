@@ -444,8 +444,6 @@ struct NewAccountSheet: View {
 			Button("Add Account") {
 				guard !isAdding else { return }
 				isAdding = true
-				// One opened again as it fades out keeps what the last one held.
-				isClosed = false
 				Task {
 					let isAdded = await add()
 					if isAdded, !isClosed { dismiss() } else { isAdding = false }

@@ -207,6 +207,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview
 	/// What a change to a loan's setup does to interest already on it, or `nil` when there's nothing to show first. Writes nothing.
 	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges?
+	/// The interest a change to a loan's setup would add, or `nil` for none. Writes nothing.
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd?
 	/// A payment whose interest a stretch would count twice. Writes nothing.
 	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap?
 	/// Whether saving the draft would count a loan's interest a second time (INT-4.1b). Writes nothing.
@@ -754,6 +756,7 @@ public extension BudgetSession {
 	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { throw FfiError.Cancelled }
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { throw FfiError.Cancelled }
 	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? { nil }
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? { nil }
 	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? { nil }
 	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { nil }
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { false }

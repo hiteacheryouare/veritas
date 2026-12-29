@@ -242,20 +242,22 @@ public extension View {
 		}
 	}
 
-	/// The same for a value, like `.alert(_:isPresented:presenting:)`.
+	/// The same for a value, like `.alert(_:isPresented:presenting:)`. `ignoresOpeningPress` is for one that
+	/// opens again with new figures, which the press that answered the last one mustn't answer too.
 	func takeoverConfirm<Item, Actions: View>(
 		item: Binding<Item?>,
 		title: @escaping (Item) -> String,
 		message: @escaping (Item) -> String? = { _ in nil },
 		cancelTitle: String? = "Cancel",
 		cancelTakesReturn: Bool = false,
+		ignoresOpeningPress: Bool = false,
 		option: @escaping (Item) -> ConfirmOption? = { _ in nil },
 		@ViewBuilder actions: @escaping (Item) -> Actions
 	) -> some View {
 		let isPresented = Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
 		return modifier(TakeoverPresentation(isPresented: isPresented, size: .confirm, onDismiss: nil, snapshot: { item.wrappedValue }) { captured in
 			let value = item.wrappedValue ?? captured
-			TakeoverConfirm(title: title(value), message: message(value), option: option(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: nil) { actions(value) }
+			TakeoverConfirm(title: title(value), message: message(value), option: option(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, ignoresOpeningPress: ignoresOpeningPress, onCancel: nil) { actions(value) }
 		})
 	}
 }
@@ -274,7 +276,13 @@ private struct TakeoverPresentation<Snapshot, Body: View>: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.onChange(of: isPresented, initial: true) { _, shown in
-				if shown { present() } else { center?.remove(id) }
+				if shown {
+					// One opened again while the last still fades out is a new dialog, not that one with what it held.
+					id = UUID()
+					present()
+				} else {
+					center?.remove(id)
+				}
 			}
 			.onChange(of: WindowTraits(environment)) {
 				if isPresented { present() }
@@ -852,8 +860,10 @@ struct TakeoverConfirm<Actions: View>: View {
 	var option: ConfirmOption?
 	let cancelTitle: String?
 	let cancelTakesReturn: Bool
+	var ignoresOpeningPress = false
 	let onCancel: (() -> Void)?
 	@ViewBuilder let actions: () -> Actions
+	@State private var opening = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.takeoverAnswer) private var answer
 	@Environment(\.takeoverMaxHeight) private var maxHeight
@@ -862,6 +872,12 @@ struct TakeoverConfirm<Actions: View>: View {
 	@State private var messageHeight: CGFloat = 0
 	@State private var actionsHeight: CGFloat = 0
 	@State private var optionHeight: CGFloat = 0
+
+	private var actionAnswer: TakeoverAnswer {
+		guard ignoresOpeningPress else { return answer }
+		let (answer, opening) = (answer, opening)
+		return TakeoverAnswer(isTaken: { answer.isTaken() || opening.isStillArriving() }, take: answer.take)
+	}
 
 	private var messageRoom: CGFloat {
 		let optionRoom = option == nil ? 0 : optionHeight + Spacing.s3
@@ -915,6 +931,7 @@ struct TakeoverConfirm<Actions: View>: View {
 					}
 				}
 				.buttonStyle(ConfirmActionStyle())
+				.environment(\.takeoverAnswer, actionAnswer)
 			}
 			.controlSize(.large)
 			.padding(.top, Spacing.s3)
@@ -930,6 +947,7 @@ struct TakeoverConfirm<Actions: View>: View {
 					.accessibilityHidden(true)
 			}
 		}
+		.onAppear { opening.shown() }
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("takeover.confirm")
 		.takeoverCloseAction(onCancel == nil ? nil : TakeoverCloseAction(id: closeID) { cancel() })

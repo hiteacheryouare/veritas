@@ -53,9 +53,49 @@ enum InterestStart {
 	case saved
 	case refused
 	case asks(InterestReview)
+	/// It would add something else than the screen said, so nothing was saved.
+	case adds(LoanInterestToAdd?)
 }
 
 extension WorkspaceModel {
+	/// What a change does, before anything is saved: the list to read first, or else what it adds.
+	func changes(_ command: InterestCommand, as way: InterestReview.Way, on accountName: String, inline: (String) -> Void = { _ in }) async -> InterestStart {
+		let today = Self.today()
+		do {
+			switch await attempt({ try await $0.interestChanges(command, today: today) }) {
+			case .success(let changes?)?:
+				return .asks(InterestReview(workspace: self, command: command, way: way, accountName: accountName, changes: changes))
+			case .success(nil)?: break
+			case .failure(let error)?: throw error
+			case nil: return .refused
+			}
+			return switch await attempt({ try await $0.interestToAdd(command, today: today) }) {
+			case .success(let adds)?: .adds(adds)
+			case .failure(let error)?: throw error
+			case nil: .refused
+			}
+		} catch {
+			if case .inline(let message) = ErrorPresentation(error) { inline(message) } else { present(error) }
+			return .refused
+		}
+	}
+
+	/// What a change adds, when that is all it does to the interest there. A list of changes says its own.
+	func onlyAdds(_ command: InterestCommand) async -> LoanInterestToAdd? {
+		let today = Self.today()
+		guard case .success(nil)? = await attempt({ try await $0.interestChanges(command, today: today) }),
+			case .success(let adds)? = await attempt({ try await $0.interestToAdd(command, today: today) }) else { return nil }
+		return adds
+	}
+
+	/// The same as below for a screen whose line says what saving adds. It saves only what that line says.
+	func start(_ command: InterestCommand, as way: InterestReview.Way, on accountName: String, saying said: LoanInterestToAdd?, inline: (String) -> Void) async -> InterestStart {
+		switch await changes(command, as: way, on: accountName, inline: inline) {
+		case .adds(let adds) where adds == said: await start(command, as: way, on: accountName, inline: inline)
+		case let found: found
+		}
+	}
+
 	/// Saves a change to an account's interest, unless it changes interest already there: then the person reads that first. `previewed` is what Loan details said beside Save.
 	func start(_ command: InterestCommand, as way: InterestReview.Way, on accountName: String, previewed: LoanDetailsPreview? = nil, inline: (String) -> Void) async -> InterestStart {
 		let today = Self.today()

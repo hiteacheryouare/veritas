@@ -183,6 +183,15 @@ One line of a split, in the transaction sheet and the bill editor.
 - An amount is in the parent's direction. A typed minus reverses the line.
 - VoiceOver: one group, "Grad loan, Loan principal, the rest, 300 dollars", with the ⋯ items as actions.
 
+### `BeforeAfter`
+
+`BeforeAfter("67.07", "44.71")` is a figure and what it becomes, with `ChangeArrow` between them. `isDate: true` is for a date, which takes the text font instead of `figures`.
+
+- What it was is in `text-secondary`, and what it becomes is semibold in `text-primary`.
+- The same value twice shows once, without the arrow.
+- Neither side ever shortens or wraps. A row that can't fit its dates and amounts on one line stacks them, dates first.
+- It has no words for VoiceOver, so its row reads the change as a sentence.
+
 ### `TransferPurposeSection`
 
 The question Move money, the transaction sheet and Mark as Move Money ask when one side of a transfer is outside the budget: a `heading`, three radio rows, and a card with Envelope. `direction` picks the question, what a loan or debt means, and which envelopes are listed. `layouts.md` §24 has the rules for money in.
@@ -284,7 +293,7 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 - Keys: Esc closes, Return triggers the primary, focus starts on the first field and returns to the page on close. The page is disabled and hidden from VoiceOver while covered.
 - A warning or a refusal can be below what a small window shows. `.revealsInDialog("moveMoney.countedTwice")` scrolls to it when it first appears, over `fast`, leaves `space-3` below it, and doesn't scroll again when its words change. While someone types, it goes only as far as leaves their field in view.
 - A long list with nothing in it to focus takes `scrollsWithKeys: true`. The arrows, Page Up, Page Down, Home and End scroll it, and its scroll bar shows as it opens.
-- The press that opens a dialog never answers it. A default button that saves something people should read first asks `OpeningPress` before it acts, so a held or second Return, or a double-click's second click, does nothing.
+- The press that opens a dialog never answers it. A default button that saves something people should read first asks `OpeningPress` before it acts, so a held or second Return, or a double-click's second click, does nothing. The same goes for a warning or an answer that appears in a dialog that's already open: `shownAgain()` when it does. A confirm that can open again with new figures takes `ignoresOpeningPress: true`.
 - Stacking: a dialog opened from a dialog replaces it. A confirm stacks over its dialog with a second scrim, no second blur.
 - A loading dialog opens at its final minimum size with `ScreenState` centered, so its height never jumps.
 

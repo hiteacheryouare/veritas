@@ -187,9 +187,9 @@ struct RealCoreInterestTests {
 				let stopping = try await Self.loanDetails(workspace, .notPaying)
 				#expect(!stopping.isPaying && stopping.isBuilding)
 				let adds = try #require(stopping.preview?.adds, "the last payment was before the last interest day")
-				#expect(stopping.note == "\(stopping.words.savingAdds(adds)) We'll add its interest to the balance on the last day of each month.")
+				#expect(stopping.note == "\(stopping.words.savingAdds(adds)) We'll add this loan's interest to the balance on the last day of each month.")
 				stopping.method = .monthly
-				#expect(stopping.note?.hasSuffix("We'll add its interest to the balance each month.") == true, "\(stopping.note ?? "")")
+				#expect(stopping.note?.hasSuffix("We'll add this loan's interest to the balance each month.") == true, "\(stopping.note ?? "")")
 				stopping.method = .daily
 				#expect(await stopping.save(), "\(stopping.problem ?? "")")
 				#expect(try await Self.balance(workspace, Self.loan) == before - adds.total, "saving adds what it said")
@@ -209,7 +209,7 @@ struct RealCoreInterestTests {
 				let january = try #require(changes.changed.first)
 				let moved = changes.removed.reduce(0) { $0 + $1.amount }
 				#expect(january.now.amount == january.was.amount + moved && changes.net == 0, "no payment covered those days, so January has them: \(changes)")
-				#expect(later.hasChanges && later.note == "We'll add its interest to the balance on the last day of each month.", "\(later.note ?? "")")
+				#expect(later.hasChanges && later.note == "We'll add this loan's interest to the balance on the last day of each month.", "\(later.note ?? "")")
 				#expect(!(await later.save()), "the list comes first")
 				let review = try #require(later.review)
 				#expect(review.changes == changes && review.way == .save)
@@ -286,7 +286,8 @@ struct RealCoreInterestTests {
 				details.isBuilding = false
 				#expect(details.checkMonths == 6)
 				#expect(details.note == nil)
-				#expect(await details.save(), "\(details.problem ?? "")")
+				await details.refreshPreview()
+				#expect(await details.save(), "\(details.problem ?? "") \(details.note ?? "")")
 				let page = await Self.page(workspace, Self.loan)
 				#expect(page.interest?.rate?.rateE8 == 0 && !page.isGrowing)
 				#expect(page.context == InterestWords.notPayingNow)
@@ -389,15 +390,103 @@ struct RealCoreInterestTests {
 		}
 	}
 
+	/// 450.00 to the car loan on December 18, all of it as a transfer.
+	private static func payWhole(_ workspace: WorkspaceModel) async throws {
+		let payees = try #require(await workspace.report { try await $0.payees() })
+		let payee = try #require(payees.first { $0.transferAccountId == loan })
+		let whole = TransactionDraft(id: nil, accountId: AllFeatures.checking, date: "2026-12-18", amount: -45_000, payeeId: payee.id, payeeName: nil, categoryId: nil, notes: nil, cleared: false, splits: [])
+		try #require(await workspace.perform(.addTransaction(transaction: whole)))
+	}
+
+	/// It goes on adding interest, so it asks even when none is due yet (INT-4.1d).
+	@Test func keepingPaymentsWholeAsksWithWhatItAddsAndAgainWhenThatChanged() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			try await Self.on(Self.start) { try await Self.trackLoan(workspace) }
+			try await Self.on("2026-12-20") {
+				try await Self.payWhole(workspace)
+				let page = await Self.page(workspace, Self.loan)
+				await page.answers.askToKeepWhole(try #require(page.loan?.wholePayment), in: Self.loan)
+				let asked = try #require(page.answers.keeping)
+				#expect(asked.adds == nil && asked.method == .daily && !asked.hasChanged && page.answers.review == nil, "no month has ended since")
+				page.answers.keeping = nil
+			}
+			try await Self.on("2027-02-03") {
+				let page = await Self.page(workspace, Self.loan)
+				let steps = workspace.stepCount, before = try await Self.balance(workspace, Self.loan)
+				await page.answers.askToKeepWhole(try #require(page.loan?.wholePayment), in: Self.loan)
+				let asked = try #require(page.answers.keeping), adds = try #require(asked.adds)
+				#expect(adds.first == "2026-12-31" && adds.last == "2027-01-31" && adds.total > 0)
+				#expect(workspace.stepCount == steps, "asking saves nothing")
+
+				page.answers.keeping = nil
+				let editor = TransactionEditorModel(workspace: workspace, accountID: Self.loan)
+				await editor.load()
+				editor.typeAmount("900.00")
+				editor.isDeposit = true
+				editor.date = try #require(CivilDate.date("2027-01-04"))
+				try #require(await editor.save())
+				#expect(!(await page.answers.keepWhole(asked)), "it adds something else by now")
+				let again = try #require(page.answers.keeping), now = try #require(again.adds)
+				#expect(again.hasChanged && now != adds && again.payment == asked.payment)
+				#expect(workspace.stepCount == steps + 1 && page.answers.problems.isEmpty, "only the payment was saved")
+
+				page.answers.keeping = nil
+				#expect(await page.answers.keepWhole(again), "\(page.answers.problems)")
+				#expect(page.answers.keeping == nil && page.loan?.wholePayment == nil)
+				#expect(try await Self.balance(workspace, Self.loan) == before + 90_000 - now.total, "it adds what it said")
+			}
+		}
+	}
+
+	/// A quick Return can come before the line under the card, or a stretch's, has been read.
+	@Test func aSaveStopsOnceWhenItAddsSomethingNobodyWasTold() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			try await Self.on(Self.start) { try await Self.trackLoan(workspace) }
+			try await Self.on("2027-02-03") {
+				let steps = workspace.stepCount
+				let details = try await Self.loanDetails(workspace)
+				#expect(details.note == nil)
+				details.isPaying = false
+				#expect(!(await details.save()), "the line is new")
+				let adds = try #require(details.preview?.adds)
+				#expect(details.note?.contains(details.words.savingAdds(adds)) == true && details.problem == nil && workspace.stepCount == steps)
+				#expect(await details.save(), "\(details.problem ?? "")")
+				try await workspace.quietly { try await $0.undo() }
+
+				let short = LoanStretch(from: "2026-12-01", until: "2026-12-31", chargedFrom: nil, reason: .notPaying)
+				try #require(await workspace.perform(.interest(command: .setStretch(accountId: Self.loan, old: nil, stretch: short, toPrincipal: nil), today: "2027-02-03")))
+				let rates = InterestRatesModel(workspace: workspace, accountID: Self.loan, accountName: "Loan", isLoan: true, canForgive: true)
+				await rates.load()
+				let stretch = try #require(rates.rates?.stretches.first)
+				for isRead in [false, true] {
+					let before = workspace.stepCount
+					let editor = rates.edit(stretch)
+					await rates.refreshAdds(editor)
+					#expect(editor.adds == nil, "the same dates add nothing")
+					editor.until = try #require(CivilDate.date("2027-01-31"))
+					if isRead {
+						await rates.refreshAdds(editor)
+					} else {
+						#expect(!(await rates.save(editor)), "the line is new")
+						#expect(workspace.stepCount == before && rates.review == nil && editor.problem == nil)
+					}
+					#expect(editor.adds?.first == "2027-01-31" && editor.adds?.last == "2027-01-31")
+					#expect(await rates.save(editor), "\(editor.problem ?? "")")
+					#expect(workspace.stepCount == before + 1 && rates.review == nil)
+					try await workspace.quietly { try await $0.undo() }
+				}
+			}
+		}
+	}
+
 	@Test func aPaymentKeptWholeCanBeSplitWhereItIs() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
 			try await Self.on(Self.start) { try await Self.trackLoan(workspace) }
 			try await Self.on("2026-12-20") {
-				let payees = try #require(await workspace.report { try await $0.payees() })
-				let payee = try #require(payees.first { $0.transferAccountId == Self.loan })
-				let whole = TransactionDraft(id: nil, accountId: AllFeatures.checking, date: "2026-12-18", amount: -45_000, payeeId: payee.id, payeeName: nil, categoryId: nil, notes: nil, cleared: false, splits: [])
-				#expect(await workspace.perform(.addTransaction(transaction: whole)))
+				try await Self.payWhole(workspace)
 				let page = await Self.page(workspace, Self.loan)
 				let found = try #require(page.loan?.wholePayment, "a whole payment is pointed out")
 				#expect(found.amount == 45_000 && found.interest > 0 && page.needsAnswer)

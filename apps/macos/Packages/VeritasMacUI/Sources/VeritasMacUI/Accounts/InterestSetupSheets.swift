@@ -196,7 +196,7 @@ struct LoanDetailsSheet: View {
 				.buttonStyle(.secondary)
 			Button(model.hasChanges ? InterestWords.reviewChanges : "Save") {
 				guard !opening.isStillArriving() else { return }
-				Task { if await model.save() { dismiss() } }
+				Task { if await model.save() { dismiss() } else { opening.shownAgain() } }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
@@ -209,8 +209,12 @@ struct LoanDetailsSheet: View {
 			try? await Task.sleep(for: .milliseconds(500))
 			if !Task.isCancelled { await model.settleUnpaid() }
 		}
-		.onChange(of: model.unpaidLower) { old, more in
-			if old == nil, let more { AccessibilityNotification.Announcement(words.unpaidLower(more)).post() }
+		.onChange(of: model.unpaidLower, initial: true) { old, more in
+			guard let more else { return }
+			showsMore = true
+			guard old == nil else { return }
+			opening.shownAgain()
+			AccessibilityNotification.Announcement(words.unpaidLower(more)).post()
 		}
 		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
 			InterestChangesSheet(review: review) { dismiss() }
@@ -231,8 +235,7 @@ struct LoanDetailsSheet: View {
 	/// The press that closed the list of changes mustn't press something here too.
 	private func reopened() {
 		isBack = true
-		opening = OpeningPress()
-		opening.shown()
+		opening.shownAgain()
 	}
 
 	private var face: some View {
@@ -417,7 +420,14 @@ struct FindRateSheet: View {
 				switch model.step {
 				case .first: first
 				case .second: second
-				case .answer(let answer): self.answer(answer)
+				case .answer(let answer):
+					self.answer(answer)
+					if let adds = model.adds {
+						Text(words.usingRateAdds(adds))
+							.foregroundStyle(.textSecondary)
+							.fixedSize(horizontal: false, vertical: true)
+							.accessibilityIdentifier("find.adds")
+					}
 				}
 				if let problem = model.problem {
 					ProblemNote(text: problem)
@@ -431,6 +441,8 @@ struct FindRateSheet: View {
 		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
 			InterestChangesSheet(review: review) { dismiss() }
 		}
+		.onChange(of: model.step) { opening.shownAgain() }
+		.onChange(of: model.picksSecond) { Task { await model.refreshAdds() } }
 		.task(id: model.on) { if model.step == .first { await model.loadAskDate() } }
 		.task(id: [model.balance.text, CivilDate.text(model.on)]) { await model.fillInterest() }
 		.tracksUnsavedEdits([model.balance.text, model.on, model.askOn, model.interest.text], isReady: model.isReady)
@@ -585,10 +597,7 @@ struct FindRateSheet: View {
 	}
 
 	/// The press that closed the list of changes mustn't press something here too.
-	private func reopened() {
-		opening = OpeningPress()
-		opening.shown()
-	}
+	private func reopened() { opening.shownAgain() }
 
 	private func primary(_ title: String, id: String, _ action: @escaping () async -> Void) -> some View {
 		Button(title) { run(action) }
@@ -608,6 +617,8 @@ struct FindRateSheet: View {
 			chooseEnvelope(found)
 		} else if await model.use() {
 			dismiss()
+		} else {
+			opening.shownAgain()
 		}
 	}
 

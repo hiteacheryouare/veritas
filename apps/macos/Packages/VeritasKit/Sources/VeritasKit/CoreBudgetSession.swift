@@ -392,6 +392,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.interestChanges(command: command, today: today) }
 	}
 
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? {
+		let session = session
+		return try await gated { try session.interestToAdd(command: command, today: today) }
+	}
+
 	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? {
 		let session = session
 		return try await gated { try session.loanStretchOverlap(accountId: accountID, old: old, stretch: stretch, today: today) }

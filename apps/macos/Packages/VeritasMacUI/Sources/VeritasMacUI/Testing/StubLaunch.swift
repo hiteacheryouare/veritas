@@ -738,6 +738,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	private func apply(_ command: Command) async throws {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
+		if let refusal = interestStore.refusal { throw FfiError.Invalid(message: refusal) }
 		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) || valueStore.perform(command) || taxSetupStore.perform(command) || interestStore.perform(command) { return }
 		if case .closeValuedAccount(let account, let date, let value, let today) = command {
 			_ = try valueStore.perform(.setAssetValue(accountId: account, date: date, value: value, note: nil, today: today))
@@ -827,6 +828,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { interestStore.loanDetails() }
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { try interestStore.preview(of: details) }
 	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? { try interestStore.changes(command) }
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? { try interestStore.adds(command) }
+	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? { interestStore.overlap }
 	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { interestStore.countedElsewhere(draft) }
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { true }
 	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { "2026-12-01" }

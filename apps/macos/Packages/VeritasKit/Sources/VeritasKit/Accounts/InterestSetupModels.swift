@@ -354,6 +354,17 @@ public final class LoanDetailsModel: Identifiable {
 	/// Saving opens the list of what changes, which says all of it.
 	public var hasChanges: Bool { preview?.changes != nil }
 
+	/// What the line under the card says saving does, while no list of changes says it.
+	private var said: Said? {
+		guard let preview, !hasChanges else { return nil }
+		return Said(adds: preview.adds, payments: preview.payments)
+	}
+
+	private struct Said: Equatable {
+		var adds: LoanInterestToAdd?
+		var payments: [InterestPayment] = []
+	}
+
 	/// The one line under the card.
 	public var note: String? {
 		var lines: [String?] = []
@@ -416,16 +427,17 @@ public final class LoanDetailsModel: Identifiable {
 		return details
 	}
 
-	/// `false` keeps the sheet open: it couldn't be saved, a warning is new, or `review` has what to read first.
+	/// `false` keeps the sheet open: it couldn't be saved, a warning or the line under the card is new, or `review` has what to read first.
 	public func save() async -> Bool {
 		guard !isSaving else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
-		let warned = unpaidLower
+		let warned = unpaidLower, shown = said ?? Said()
 		await settleUnpaid()
-		guard unpaidLower == nil || unpaidLower == warned else { return false }
 		if previewedKey != key { await refreshPreview() }
+		guard unpaidLower == nil || unpaidLower == warned else { return false }
+		guard said == nil || said == shown else { return false }
 		guard let details = await details(reporting: true) else { return false }
 		let command = InterestCommand.saveLoanDetails(accountId: accountID, details: details)
 		switch await workspace.start(command, as: .save, on: accountName, previewed: preview, inline: { problem = $0 }) {
@@ -436,6 +448,7 @@ public final class LoanDetailsModel: Identifiable {
 		case .asks(let changes):
 			review = changes
 			return false
+		case .adds: return false
 		}
 	}
 }
@@ -464,6 +477,8 @@ public final class FindRateModel: Identifiable {
 	public let interest: AmountFieldModel
 	/// Which of a loan's two rates is chosen.
 	public var picksSecond = false
+	/// What using the rate adds, when that is all it does to the interest there.
+	public private(set) var adds: LoanInterestToAdd?
 	public private(set) var problem: String?
 	public private(set) var isWorking = false
 	/// What a loan's new rate does to interest already on it, waiting for a yes.
@@ -565,7 +580,9 @@ public final class FindRateModel: Identifiable {
 		switch await workspace.attempt({ try await $0.findInterestRate(id, reading: reading, today: today) }) {
 		case .success(let answer)?:
 			picksSecond = false
+			adds = nil
 			step = .answer(answer)
+			await refreshAdds()
 		case .failure(let error)?:
 			if case .inline(let message) = ErrorPresentation(error) { problem = message } else { workspace.present(error) }
 		case nil:
@@ -588,13 +605,26 @@ public final class FindRateModel: Identifiable {
 		}
 	}
 
+	/// Without an envelope the rate goes to the savings sheet, which saves it.
+	public func refreshAdds() async {
+		guard let rate = found, !needsEnvelope else {
+			adds = nil
+			return
+		}
+		let read = await workspace.onlyAdds(.useFoundRate(accountId: accountID, rate: rate))
+		if found == rate { adds = read }
+	}
+
 	public func use() async -> Bool {
 		guard let found, !isWorking else { return false }
 		isWorking = true
 		defer { isWorking = false }
 		problem = nil
-		switch await workspace.start(.useFoundRate(accountId: accountID, rate: found), as: .useRate(found.rateE8), on: accountName, inline: { problem = $0 }) {
+		switch await workspace.start(.useFoundRate(accountId: accountID, rate: found), as: .useRate(found.rateE8), on: accountName, saying: adds, inline: { problem = $0 }) {
 		case .saved: return true
+		case .adds(let now):
+			adds = now
+			return false
 		case .refused: return false
 		case .asks(let changes):
 			review = changes

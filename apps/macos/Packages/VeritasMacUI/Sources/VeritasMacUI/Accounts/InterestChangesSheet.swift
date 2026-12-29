@@ -17,14 +17,14 @@ struct InterestChangesSheet: View {
 	var body: some View {
 		TakeoverDialog(InterestWords.changesTitle(review.accountName), scrollsWithKeys: true) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
-				if let changes = review.changes {
-					summary(changes)
-					sections(changes)
-				}
 				if let problem = review.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("changes.problem")
 						.revealsInDialog("changes.problem")
+				}
+				if let changes = review.changes {
+					summary(changes)
+					sections(changes)
 				}
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
@@ -59,8 +59,8 @@ struct InterestChangesSheet: View {
 			dismiss()
 		} else {
 			// The list may be a new one, which a held key mustn't agree to.
-			opening = OpeningPress()
-			opening.shown()
+			opening.shownAgain()
+			if let problem = review.problem { AccessibilityNotification.Announcement(problem).post() }
 		}
 	}
 

@@ -88,6 +88,8 @@ Every field that takes a rate.
 | To, its choices | Still going, or a date |
 | To, its second choice, with a date picker beside it | A date |
 | Its buttons | Cancel, Save |
+| Editing a stretch, what new dates add when they change nothing already there, one entry | Saving adds an interest entry of {amount} on {date}. |
+| The same, several entries | Saving adds interest entries from {first} to {last}, {amount} in all. |
 | Saving a past stretch when a later payment's interest covers some of its days, warning | The payment on {date} has {interest} of interest, but only {built} built up after this stretch, so {overlap} of it would be counted twice. |
 | Its buttons | Cancel, Keep {interest}, Use {built} |
 | Deleting the only rate, title | Delete the last rate? |
@@ -143,8 +145,8 @@ Every field that takes a rate.
 | Rate reminder | Check the rate |
 | Its choices | Every month, Every 3 months, Every 6 months, Once a year, Never, it's fixed |
 | Under the card, starting to pay again | We'll add interest one last time, through {date}. |
-| Under the card, not paying and interest is charged, interest builds every day | We'll add its interest to the balance on the last day of each month. |
-| The same, interest builds by the month | We'll add its interest to the balance each month. |
+| Under the card, not paying and interest is charged, interest builds every day | We'll add this loan's interest to the balance on the last day of each month. |
+| The same, interest builds by the month | We'll add this loan's interest to the balance each month. |
 | Under the card, when payments in days that stop being covered have no interest recorded and nothing else changes | The payments on {dates} have no interest recorded, so after this the balance will be too low by the interest in them. |
 | The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
 | Under the card, what saving adds when it changes nothing already there, one entry, before the sentence about each month | Saving adds an interest entry of {amount} on {date}. |
@@ -157,8 +159,8 @@ Every field that takes a rate.
 | Last payment, its other choice, with a date picker beside it | A date |
 | Under it, the same loan | First payment due |
 | More Options, paying | Unpaid interest |
-| Its caption | Right after the last payment, as your statement shows it. {amount} of unpaid interest is already in the balance. |
-| Its caption, a loan never paid | On {date}, as your statement shows it. {amount} of unpaid interest is already in the balance. |
+| Its caption | From your statement, after the last payment. {amount} is already in the balance. |
+| Its caption, a loan never paid | From your statement, on {date}. {amount} is already in the balance. |
 | Either caption, no unpaid interest in the balance | The first sentence only |
 | Under More Options, a figure lower than what the balance has | The balance has {amount} more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry. |
 | Its button, instead of Save, when saving changes interest already there | Review Changes… |
@@ -281,7 +283,15 @@ Every field that takes a rate.
 | The same, when the interest is the whole payment, title | The payment on {date} looks like all interest |
 | Its line | All {amount} came off the balance, but none of it should have, since it all looks to have been interest. |
 | Its button | Split Payment… |
-| Its ⋯ menu | Add Interest to the Balance from {date} |
+| Its ⋯ menu | Add Interest to the Balance from {date}… |
+| What that asks, title | Add interest to the balance from {date}? |
+| Its first sentence, one entry due already | This adds an interest entry of {amount} on {date}. |
+| The same, several entries | This adds interest entries from {first} to {last}, {amount} in all. |
+| After it, always, interest builds by the month | We'll add this loan's interest to the balance each month. |
+| The same, interest builds every day | We'll add this loan's interest to the balance on the last day of each month. |
+| After that, always | This doesn't put back any escrow or fees, which only splitting a payment into principal, escrow and fees does. |
+| Its buttons | Cancel, Add Interest |
+| Above all of it, when the figures changed before the press | This loan changed before you pressed Add Interest, so we added nothing. These are the new figures. |
 | Its sheet, title | Split the payment on {date} |
 | Its sheet, buttons | Cancel, Split Payment |
 | Graph card title | Balance owed over time |
@@ -412,6 +422,8 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Loan, daily choice caption | If interest builds every day, like most car loans |
 | Loan, monthly choice caption | If it's charged by the month, like most mortgages |
 | Loan, two rates fit | One more statement will tell them apart. |
+| Under the answer, what using it adds when it changes nothing already there, one entry | Using this rate adds an interest entry of {amount} on {date}. |
+| The same, several entries | Using this rate adds interest entries from {first} to {last}, {amount} in all. |
 | Answer buttons | Change the Numbers, Use {rate}% |
 | Loan, two rates fit, first button | Wait for the Next One |
 | Unusually high, warning | That's unusually high. A deposit missing from the register would look like this. |

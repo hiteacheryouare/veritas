@@ -259,6 +259,43 @@ struct InterestTypingTests {
 		}
 	}
 
+	@Observable final class Opened {
+		var isAdding = true
+	}
+
+	private struct Reopening: View {
+		let model: AccountsModel
+		@Bindable var opened: Opened
+
+		var body: some View {
+			Color.clear.newAccountSheet(isPresented: $opened.isAdding, model: model)
+		}
+	}
+
+	/// The last one is still fading out, with its name in it and Add turned off.
+	@Test func newAccountOpenedAgainRightAfterAddingStartsOver() async throws {
+		try await InterestScreens.on {
+			let model = AccountsModel(workspace: try await InterestScreens.workspace(.plain)), opened = Opened()
+			await model.load()
+			let before = Set(model.open.map(\.id))
+			let window = TakeoverWindow { Reopening(model: model, opened: opened) }
+			defer { window.close() }
+			for name in ["Rainy day", "Travel"] {
+				try await window.waitForTextFocus()
+				try await window.type(name)
+				_ = try await Press.enabled("newAccount.add", in: window)
+				try #require(window.keyDown(.return))
+				try #require(await window.until { !opened.isAdding }, "\(name) is added")
+				guard name == "Rainy day" else { break }
+				opened.isAdding = true
+				await window.settle(0.8)
+				#expect(window.center.entries.count == 1)
+				#expect(TakeoverWindow.textField(in: window.host) { $0.stringValue == name } == nil, "it opens empty")
+			}
+			#expect(try await added(to: before, model).map(\.name).sorted() == ["Rainy day", "Travel"])
+		}
+	}
+
 	@Test func closingNewAccountWhileALoanIsAddedOpensNothingAfterIt() async throws {
 		try await InterestScreens.on {
 			for isSlow in [false, true] {

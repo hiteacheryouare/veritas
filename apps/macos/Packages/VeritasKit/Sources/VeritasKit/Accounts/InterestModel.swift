@@ -65,6 +65,17 @@ public final class InterestAnswers {
 	public private(set) var problems: [String: String] = [:]
 	/// What an answer does to interest already on a loan, waiting for a yes.
 	public var review: InterestReview?
+	/// Payments kept whole from this one on, waiting for a yes to what that adds.
+	public var keeping: KeepingWhole?
+
+	public struct KeepingWhole: Equatable, Sendable {
+		public let accountID: String
+		public let payment: LoanWholePayment
+		public let method: LoanInterestMethod
+		public let adds: LoanInterestToAdd?
+		/// It adds something else than when they were last asked.
+		public let hasChanged: Bool
+	}
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 	/// Reads the page again before another answer is taken, so none lands on the month after it.
@@ -136,17 +147,39 @@ public final class InterestAnswers {
 		await answer(.stillPaying(accountId: accountID), about: accountID)
 	}
 
-	/// Payments stay whole from this one on, so their interest is added to the balance (INT-4.1d).
-	@discardableResult
-	public func keepWhole(_ payment: LoanWholePayment, in accountID: String) async -> Bool {
-		guard canAnswer else { return false }
+	/// Payments stay whole from this one on, so their interest is added to the balance (INT-4.1d). It goes on from then, so
+	/// it always asks first: with `review` when interest already there changes, and with `keeping` when it doesn't.
+	public func askToKeepWhole(_ payment: LoanWholePayment, in accountID: String) async {
+		guard canAnswer else { return }
 		isBusy = true
 		defer { isBusy = false }
 		problems[accountID] = nil
+		let today = WorkspaceModel.today()
+		guard let method = await workspace.report({ try await $0.loanDetails(accountID, today: today) })?.details.method else { return }
+		switch await workspace.changes(Self.keepWhole(payment, in: accountID), as: .keepWhole, on: name(of: accountID), inline: { problems[accountID] = $0 }) {
+		case .asks(let changes): review = changes
+		case .adds(let adds): keeping = KeepingWhole(accountID: accountID, payment: payment, method: method, adds: adds, hasChanged: false)
+		case .saved, .refused: await reload()
+		}
+	}
+
+	private static func keepWhole(_ payment: LoanWholePayment, in accountID: String) -> InterestCommand {
 		let stretch = LoanStretch(from: payment.date, until: nil, chargedFrom: nil, reason: .wholePayments)
-		let command = InterestCommand.setStretch(accountId: accountID, old: nil, stretch: stretch, toPrincipal: nil)
-		let name = workspace.overview?.accounts.first { $0.id == accountID }?.name ?? ""
-		switch await workspace.start(command, as: .keepWhole, on: name, inline: { problems[accountID] = $0 }) {
+		return .setStretch(accountId: accountID, old: nil, stretch: stretch, toPrincipal: nil)
+	}
+
+	private func name(of accountID: String) -> String { workspace.overview?.accounts.first { $0.id == accountID }?.name ?? "" }
+
+	/// They said yes to `asked`. When it adds something else by now, nothing is saved and they are asked again.
+	@discardableResult
+	public func keepWhole(_ asked: KeepingWhole) async -> Bool {
+		guard canAnswer else { return false }
+		let accountID = asked.accountID
+		isBusy = true
+		defer { isBusy = false }
+		problems[accountID] = nil
+		let command = Self.keepWhole(asked.payment, in: accountID)
+		switch await workspace.start(command, as: .keepWhole, on: name(of: accountID), saying: asked.adds, inline: { problems[accountID] = $0 }) {
 		case .saved:
 			await reload()
 			return true
@@ -155,6 +188,9 @@ public final class InterestAnswers {
 			return false
 		case .asks(let changes):
 			review = changes
+			return false
+		case .adds(let now):
+			keeping = KeepingWhole(accountID: accountID, payment: asked.payment, method: asked.method, adds: now, hasChanged: true)
 			return false
 		}
 	}
@@ -367,6 +403,8 @@ public final class InterestRatesModel: Identifiable {
 		public fileprivate(set) var problem: String?
 		/// A later payment's interest covers some of its days, so saving asks what to do with it.
 		public fileprivate(set) var overlap: LoanStretchOverlap?
+		/// What saving these dates adds, when that is all it does to the interest there.
+		public fileprivate(set) var adds: LoanInterestToAdd?
 
 		init(_ stretch: LoanStretch) {
 			self.stretch = stretch
@@ -383,7 +421,7 @@ public final class InterestRatesModel: Identifiable {
 			problem = nil
 		}
 
-		var changed: LoanStretch {
+		public var changed: LoanStretch {
 			var new = stretch
 			new.from = CivilDate.text(from)
 			new.until = isStillGoing ? nil : CivilDate.text(until)
@@ -432,11 +470,21 @@ public final class InterestRatesModel: Identifiable {
 
 	public func edit(_ stretch: LoanStretch) -> StretchEditor { StretchEditor(stretch) }
 
+	/// The view reads what saving would add whenever the dates change.
+	public func refreshAdds(_ editor: StretchEditor) async {
+		let new = editor.changed
+		let adds = await workspace.onlyAdds(.setStretch(accountId: accountID, old: editor.stretch.from, stretch: new, toPrincipal: nil))
+		if editor.changed == new, !Task.isCancelled { editor.adds = adds }
+	}
+
 	/// Saves at once, or shows what changes first when that touches interest already there. `false` keeps the editor open.
 	public func save(_ editor: StretchEditor) async -> Bool {
 		editor.problem = nil
 		let id = accountID, old = editor.stretch.from, new = editor.changed, today = WorkspaceModel.today()
-		switch await workspace.attempt({ try await $0.loanStretchOverlap(id, old: old, stretch: new, today: today) }) {
+		let found = await workspace.attempt { try await $0.loanStretchOverlap(id, old: old, stretch: new, today: today) }
+		// The answer is about dates that have changed since.
+		guard editor.changed == new else { return false }
+		switch found {
 		case .success(let overlap?)?:
 			editor.overlap = overlap
 			return false
@@ -468,9 +516,17 @@ public final class InterestRatesModel: Identifiable {
 		_ old: LoanStretch, to new: LoanStretch?, toPrincipal: InterestToPrincipal? = nil, from editor: StretchEditor? = nil, refused: (String) -> Void
 	) async -> Bool {
 		let command = InterestCommand.setStretch(accountId: accountID, old: old.from, stretch: new, toPrincipal: toPrincipal)
-		switch await workspace.start(command, as: new == nil ? .deleteStretch : .save, on: accountName, inline: refused) {
+		let start = if let editor {
+			await workspace.start(command, as: .save, on: accountName, saying: editor.adds, inline: refused)
+		} else {
+			await workspace.start(command, as: .deleteStretch, on: accountName, inline: refused)
+		}
+		switch start {
 		case .saved: return true
 		case .refused: return false
+		case .adds(let now):
+			editor?.adds = now
+			return false
 		case .asks(let changes):
 			reviewed = editor
 			review = changes

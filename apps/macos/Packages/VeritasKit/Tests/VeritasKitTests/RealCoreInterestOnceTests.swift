@@ -321,6 +321,7 @@ struct RealCoreInterestOnceTests {
 				#expect(!stopping.showsRate, "interest still builds at the same rate")
 				stopping.isBuilding = false
 				#expect(stopping.showsRate, "the rate it goes back to")
+				await stopping.refreshPreview()
 				#expect(await stopping.save(), "\(stopping.problem ?? "")")
 
 				let again = try await Interest.loanDetails(workspace)
@@ -477,6 +478,27 @@ struct InterestSentenceTests {
 		#expect(words.savingAdds(LoanInterestToAdd(first: "2026-08-31", last: "2026-10-31", total: 9_840)) == "Saving adds interest entries from Aug 31 to Oct 31, 98.40 in all.")
 	}
 
+	@Test func aFoundRateNamesWhatUsingItAdds() {
+		#expect(words.usingRateAdds(LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 4_000)) == "Using this rate adds an interest entry of 40.00 on Oct 31.")
+		#expect(words.usingRateAdds(LoanInterestToAdd(first: "2026-09-30", last: "2026-10-31", total: 8_040)) == "Using this rate adds interest entries from Sep 30 to Oct 31, 80.40 in all.")
+	}
+
+	@Test func keepingPaymentsWholeSaysWhatItStarts() {
+		func asked(_ adds: LoanInterestToAdd?, _ method: LoanInterestMethod = .monthly, hasChanged: Bool = false) -> InterestAnswers.KeepingWhole {
+			let payment = LoanWholePayment(transactionId: "p", date: "2026-10-16", amount: 41_200, interest: 6_150)
+			return InterestAnswers.KeepingWhole(accountID: "carloan", payment: payment, method: method, adds: adds, hasChanged: hasChanged)
+		}
+		let always = "We'll add this loan's interest to the balance each month. This doesn't put back any escrow or fees, which only splitting a payment into principal, escrow and fees does."
+		#expect(words.asksToKeepWhole(asked(nil)) == "Add interest to the balance from Oct 16?")
+		#expect(words.keepingWhole(asked(nil)) == always)
+		#expect(words.keepingWhole(asked(LoanInterestToAdd(first: "2026-10-16", last: "2026-10-16", total: 6_150))) == "This adds an interest entry of 61.50 on Oct 16. " + always)
+		let two = LoanInterestToAdd(first: "2026-09-16", last: "2026-10-31", total: 124_100)
+		#expect(words.keepingWhole(asked(two, .daily)).hasPrefix("This adds interest entries from Sep 16 to Oct 31, 1,241.00 in all. We'll add this loan's interest to the balance on the last day of each month. "))
+		#expect(
+			words.keepingWhole(asked(two, hasChanged: true)).hasPrefix("This loan changed before you pressed Add Interest, so we added nothing. These are the new figures.\n\nThis adds interest entries")
+		)
+	}
+
 	private func figure(_ date: String, _ amount: Int64) -> InterestFigure { InterestFigure(date: date, amount: amount) }
 
 	@Test func aListOfChangesReadsRowByRow() {
@@ -512,9 +534,9 @@ struct InterestSentenceTests {
 
 	@Test func theUnpaidFigureSaysWhatTheBalanceHas() {
 		func caption(_ interest: Int64, _ neverPaid: String? = nil) -> String { words.unpaidCaption(LoanUnpaidInBalance(interest: interest, more: nil, neverPaid: neverPaid)) }
-		#expect(caption(5_649) == "Right after the last payment, as your statement shows it. 56.49 of unpaid interest is already in the balance.")
-		#expect(caption(0) == "Right after the last payment, as your statement shows it.")
-		#expect(caption(5_649, "2026-10-16") == "On Oct 16, as your statement shows it. 56.49 of unpaid interest is already in the balance.")
+		#expect(caption(5_649) == "From your statement, after the last payment. 56.49 is already in the balance.")
+		#expect(caption(0) == "From your statement, after the last payment.")
+		#expect(caption(5_649, "2026-10-16") == "From your statement, on Oct 16. 56.49 is already in the balance.")
 		#expect(words.unpaidLower(649) == "The balance has 6.49 more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry.")
 	}
 

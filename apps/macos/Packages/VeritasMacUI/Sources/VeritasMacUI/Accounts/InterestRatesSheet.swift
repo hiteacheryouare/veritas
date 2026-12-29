@@ -226,9 +226,13 @@ struct InterestRatesSheet: View {
 
 	/// Back goes on with the stretch as it was being changed. The press that chose it mustn't press something here too.
 	private func reopened() {
-		opening = OpeningPress()
-		opening.shown()
-		stretch = model.takeReviewed()
+		opening.shownAgain()
+		guard let reviewed = model.takeReviewed() else { return }
+		Task {
+			// A popover can't open from a dialog that is still coming back.
+			try? await Task.sleep(for: .seconds(Motion.Duration.overlay))
+			if stretch == nil { stretch = reviewed }
+		}
 	}
 
 	private func closed(_ close: () -> Void) {
@@ -306,7 +310,7 @@ struct InterestRatesSheet: View {
 }
 
 /// One stretch's days. A later payment that already covers some of them asks what to do with its interest.
-private struct StretchPopover: View {
+struct StretchPopover: View {
 	@Bindable var editor: InterestRatesModel.StretchEditor
 	let model: InterestRatesModel
 	let close: () -> Void
@@ -341,6 +345,12 @@ private struct StretchPopover: View {
 				WarningLine(words.overlaps(overlap))
 					.accessibilityIdentifier("stretch.overlap")
 			}
+			if let adds = editor.adds {
+				Text(words.savingAdds(adds))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityIdentifier("stretch.adds")
+			}
 			if let problem = editor.problem {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("stretch.problem")
@@ -369,6 +379,10 @@ private struct StretchPopover: View {
 		.frame(width: Size.popover)
 		.motion(.settle, value: editor.overlap)
 		.onAppear { opening.shown() }
+		.task(id: editor.changed) { await model.refreshAdds(editor) }
+		.onChange(of: editor.overlap) { old, overlap in
+			if old == nil, overlap != nil { opening.shownAgain() }
+		}
 		.onChange(of: [editor.from, editor.until]) { editor.datesChanged() }
 		.onChange(of: editor.isStillGoing) { editor.datesChanged() }
 		.containerIdentifier("popover.stretch")
@@ -383,7 +397,7 @@ private struct StretchPopover: View {
 		guard !isSaving, !opening.isStillArriving() else { return }
 		isSaving = true
 		Task {
-			if await run() { close() }
+			if await run() { close() } else { opening.shownAgain() }
 			isSaving = false
 		}
 	}

@@ -137,6 +137,48 @@ enum InterestScreens {
 		return workspace
 	}
 
+	static let overlap = LoanStretchOverlap(transactionId: "car-payment", date: "2026-06-12", interest: 5_000, built: 2_140, countedTwice: 2_860)
+
+	/// A long list that a changed loan refused, with the message the core gives.
+	static func refusedReview(alreadyRefused: Bool = true) async throws -> InterestReview {
+		let workspace = try await workspace(.plain), many = try #require(reviews.first { $0.name == "many" }).changes
+		_ = await workspace.report { session in
+			let store = (session as? StubSession)?.interestStore
+			store?.listed = many
+			store?.refusal = "This loan changed while the list was open, so we saved nothing. The list now shows what happens if you go ahead."
+		}
+		let stretch = LoanStretch(from: "2021-01-01", until: nil, chargedFrom: nil, reason: .notPaying)
+		let review = InterestReview(workspace: workspace, command: .setStretch(accountId: "carloan", old: nil, stretch: stretch, toPrincipal: nil), way: .save, accountName: "Car loan", changes: many)
+		if alreadyRefused { try #require(await !review.save() && review.problem != nil && review.changes == many) }
+		return review
+	}
+
+	/// Keeping a payment whole, as it asks: with entries to add, with none due yet, and after the figures changed.
+	static func keepingWhole() async throws -> [(name: String, model: AccountInterestModel)] {
+		var asked: [(String, AccountInterestModel)] = []
+		for (name, adds) in [("adds", LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 5_020)), ("nothing-due", nil), ("changed", LoanInterestToAdd(first: "2026-09-30", last: "2026-10-31", total: 9_840))] {
+			let workspace = try await workspace(.whole), model = await page(workspace, "carloan")
+			func adding(_ adds: LoanInterestToAdd?) async {
+				_ = await workspace.report { session in
+					let store = (session as? StubSession)?.interestStore
+					store?.listed = nil
+					store?.onlyAdds = adds
+				}
+			}
+			await adding(name == "changed" ? LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 5_020) : adds)
+			await model.answers.askToKeepWhole(try #require(model.loan?.wholePayment), in: "carloan")
+			let first = try #require(model.answers.keeping)
+			if name == "changed" {
+				await adding(adds)
+				try #require(await !model.answers.keepWhole(first))
+			}
+			let keeping = try #require(model.answers.keeping)
+			try #require(keeping.adds == adds && keeping.hasChanged == (name == "changed"))
+			asked.append((name, model))
+		}
+		return asked
+	}
+
 	static let reviews: [(name: String, way: InterestReview.Way, changes: InterestChanges)] = {
 		func figure(_ date: String, _ amount: Int64) -> InterestFigure { InterestFigure(date: date, amount: amount) }
 		func changed(_ rows: [InterestChange], net: Int64) -> InterestChanges { InterestChanges(changed: rows, added: [], removed: [], kept: [], net: net, payments: []) }
@@ -217,6 +259,13 @@ enum InterestScreens {
 		await answer.workOut()
 		try #require(answer.found != nil, "\(answer.problem ?? "")")
 		dialogs.append(("find-rate-answer", small, AnyView(FindRateSheet(model: answer, chooseEnvelope: { _ in }) {})))
+		let adding = try await workspace(.balanceDue)
+		_ = await adding.report { ($0 as? StubSession)?.interestStore.onlyAdds = LoanInterestToAdd(first: "2026-09-30", last: "2026-10-31", total: 8_040) }
+		let using = FindRateModel(workspace: adding, accountID: "carloan", accountName: loan.name, isLoan: true, balance: 900_000, finding: await self.page(adding, "savings").interest?.finding)
+		using.balance.type("9,040.00")
+		await using.workOut()
+		try #require(using.adds != nil, "\(using.problem ?? "")")
+		dialogs.append(("find-rate-answer-adds", small, AnyView(FindRateSheet(model: using, chooseEnvelope: { _ in }) {})))
 
 		let values = await updateValues(waiting)
 		try #require(!values.rates.isEmpty)
@@ -265,17 +314,44 @@ enum InterestScreens {
 		lower.unpaid.type("50.00")
 		await lower.settleUnpaid()
 		try #require(lower.unpaidLower == 649)
-		dialogs.append(("loan-details-unpaid-lower", small, AnyView(LoanDetailsSheet(model: lower) {})))
+		dialogs.append(("loan-details-unpaid-lower-open", small, AnyView(LoanDetailsSheet(model: lower) {})))
 
 		for (name, way, changes) in reviews {
 			let review = InterestReview(workspace: waiting, command: .stillPaying(accountId: "carloan"), way: way, accountName: loan.name, changes: changes)
 			dialogs.append(("interest-changes-\(name)", medium, AnyView(InterestChangesSheet(review: review) {})))
 		}
 
+		dialogs.append(("interest-changes-refused", medium, AnyView(InterestChangesSheet(review: try await refusedReview()) {})))
+		let wide = try #require(reviews.first { $0.name == "wide" })
+		let stacked = InterestReview(workspace: waiting, command: .stillPaying(accountId: "carloan"), way: wide.way, accountName: "Harbor Credit Union home improvement loan for the lake house", changes: wide.changes)
+		dialogs.append(("interest-changes-stacked", medium, AnyView(InterestChangesSheet(review: stacked) {})))
+
+		for (name, adds, overlap) in [("", nil, nil), ("-adds", LoanInterestToAdd(first: "2026-06-30", last: "2026-08-31", total: 12_410), nil), ("-overlap", nil, Self.overlap)] as [(String, LoanInterestToAdd?, LoanStretchOverlap?)] {
+			let workspace = try await workspace(.notPaying)
+			_ = await workspace.report { session in
+				let store = (session as? StubSession)?.interestStore
+				store?.onlyAdds = adds
+				store?.overlap = overlap
+			}
+			let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: loan.name, isLoan: true, canForgive: true)
+			await rates.load()
+			let editor = rates.edit(try #require(rates.rates?.stretches.first))
+			editor.until = try #require(CivilDate.date("2026-08-31"))
+			if overlap != nil { try #require(await !rates.save(editor) && editor.overlap != nil) }
+			await rates.refreshAdds(editor)
+			dialogs.append(("stretch-popover\(name)", Size.popover, AnyView(StretchPopover(editor: editor, model: rates) {})))
+		}
+
 		let later = [LaterInterest(date: "2026-11-05", interest: 5_000), LaterInterest(date: "2026-11-08", interest: 4_820)]
 		let (_, moving) = try await moveCountedTwice(later: later)
 		moving.interestCategoryID = "interest"
 		dialogs.append(("move-money-counted-twice", medium, AnyView(MoveMoneySheet(model: moving))))
+		let (refusing, refused) = try await moveCountedTwice()
+		refused.interest.type("")
+		await refused.refreshPreview()
+		_ = await refusing.report { ($0 as? StubSession)?.interestStore.refusal = "We couldn't link these, so nothing was saved. Reopen the budget and try again." }
+		try #require(await !refused.save() && refused.problem != nil)
+		dialogs.append(("move-money-refused", medium, AnyView(MoveMoneySheet(model: refused))))
 		for payments in [[], later] {
 			let (bills, pay) = try await billCountedTwice(later: payments)
 			dialogs.append(("mark-paid-counted-twice\(payments.isEmpty ? "" : "-later")", medium, AnyView(BillPaySheet(pay: pay, model: bills))))

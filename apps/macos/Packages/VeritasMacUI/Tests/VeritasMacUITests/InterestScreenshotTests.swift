@@ -106,6 +106,47 @@ struct InterestScreenshotTests {
 		}
 	}
 
+	/// What someone sees after they open More Options or scroll, from the smallest window up.
+	@Test func dialogsOpenedFurther() async throws {
+		try await InterestScreens.on {
+			let dialogs = try await InterestScreens.takeovers()
+			let usual = CGSize(width: 720, height: 900), smallest = WorkspaceWindow.minimumSize
+			for (shown, name, opensMore, sizes) in [
+				("loan-details-paying", "loan-details-unpaid", true, [(usual, ""), (smallest, "-smallest")]),
+				("loan-details-refused", "loan-details-refused-open", true, [(smallest, "-smallest")]),
+				("interest-changes-many", "interest-changes-many-end", false, [(smallest, "-smallest")])
+			] {
+				let dialog = try #require(dialogs.first { $0.name == shown })
+				for (size, suffix) in sizes {
+					let window = TakeoverWindow(size: size) { PresentedOnce(size: dialog.size) { dialog.view }.tint(Color.accentFill).background(.surfaceWindow) }
+					defer { window.close() }
+					try #require(await window.until { !window.center.entries.isEmpty })
+					if opensMore {
+						try await ConfirmButtonPressTests.press("loan.more", in: window)
+						_ = try await ConfirmButtonPressTests.find("loan.lender", in: window)
+					}
+					window.window.makeFirstResponder(nil)
+					await window.settle(0.8)
+					let scroll = try #require(window.scrollViews().max { $0.frame.height < $1.frame.height })
+					scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height)))
+					scroll.reflectScrolledClipView(scroll.contentView)
+					try await draw(window.host, named: "\(name)\(suffix)")
+				}
+			}
+		}
+	}
+
+	@Test func keepingPaymentsWhole() async throws {
+		try await InterestScreens.on {
+			for (name, model) in try await InterestScreens.keepingWhole() {
+				let page = TakeoverHost(center: TakeoverCenter()) {
+					AccountNeedsYou(model: model, open: { _ in }).padding(Spacing.s5).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+				}
+				try await render(page, named: "keep-whole-\(name)", size: WorkspaceWindow.minimumSize, settle: 0.8)
+			}
+		}
+	}
+
 	@Test func importing() async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(.waiting)

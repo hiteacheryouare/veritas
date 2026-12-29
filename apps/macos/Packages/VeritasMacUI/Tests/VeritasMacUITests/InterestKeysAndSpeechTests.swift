@@ -488,32 +488,32 @@ struct InterestKeysAndSpeechTests {
 	@Test func theChangesAreReadBeforeLoanDetailsSaves() async throws {
 		try await InterestScreens.on {
 			let model = try await Self.changedDetails(), workspace = model.workspace
-			let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
-			defer { window.close() }
-			_ = try await Press.find("loan.save", in: window)
-			await window.settle(0.8)
-			let steps = workspace.stepCount
-			await window.press(.return)
-			_ = try await Press.find("changes.save", in: window)
-			#expect(Press.spoken(in: window.host).contains("October 31, 2026, 50.20"))
-			window.keyDown(.return, isRepeat: true)
-			await window.settle(0.3)
-			#expect(window.center.entries.count == 2 && workspace.stepCount == steps, "the key that opened it doesn't save it")
+			try await PinnedClock.hold { clock in
+				let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
+				defer { window.close() }
+				_ = try await Press.enabled("loan.save", in: window)
+				let steps = workspace.stepCount
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				_ = try await Press.find("changes.save", in: window)
+				#expect(Press.spoken(in: window.host).contains("October 31, 2026, 50.20"))
+				await clock.pressAgain(.return, in: window)
+				#expect(window.center.entries.count == 2 && workspace.stepCount == steps, "the key that opened it doesn't save it")
 
-			await window.settle(0.8)
-			await window.press(.escape)
-			#expect(await window.until { window.center.entries.count == 1 })
-			window.keyDown(.escape, isRepeat: true)
-			await window.settle(0.3)
-			#expect(window.center.entries.count == 1 && model.paymentDay == 20, "Back keeps what was typed")
+				clock.moveOn()
+				await clock.press(.escape, in: window)
+				#expect(await window.until { window.center.entries.count == 1 })
+				await clock.pressAgain(.escape, in: window)
+				#expect(window.center.entries.count == 1 && model.paymentDay == 20, "Back keeps what was typed")
 
-			await window.settle(0.8)
-			await window.press(.return)
-			_ = try await Press.find("changes.save", in: window)
-			await window.settle(0.8)
-			await window.press(.return)
-			#expect(await window.until { window.center.entries.isEmpty })
-			#expect(workspace.stepCount == steps + 1)
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				_ = try await Press.find("changes.save", in: window)
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				#expect(await window.until { window.center.entries.isEmpty })
+				#expect(workspace.stepCount == steps + 1)
+			}
 		}
 	}
 

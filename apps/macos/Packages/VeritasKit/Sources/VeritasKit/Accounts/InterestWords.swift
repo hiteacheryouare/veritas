@@ -237,7 +237,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let resumeBill = "Resume its bill"
 	public static let checkTheRate = "Check the rate"
 	public static func addsInterest(_ method: LoanInterestMethod) -> String {
-		"We'll add its interest to the balance \(method == .monthly ? "each month" : "on the last day of each month")."
+		"We'll add this loan's interest to the balance \(method == .monthly ? "each month" : "on the last day of each month")."
 	}
 	public static let builds = "Interest builds"
 	public static let lastPayment = "Last payment"
@@ -246,9 +246,9 @@ public struct InterestWords: Equatable, Sendable {
 	public static let unpaidInterest = "Unpaid interest"
 
 	public func unpaidCaption(_ balance: LoanUnpaidInBalance) -> String {
-		let when = balance.neverPaid.map { "On \(day($0))" } ?? "Right after the last payment"
-		let already = balance.interest > 0 ? " \(amount(balance.interest)) of unpaid interest is already in the balance." : ""
-		return "\(when), as your statement shows it.\(already)"
+		let when = balance.neverPaid.map { "on \(day($0))" } ?? "after the last payment"
+		let already = balance.interest > 0 ? " \(amount(balance.interest)) is already in the balance." : ""
+		return "From your statement, \(when).\(already)"
 	}
 
 	public func unpaidLower(_ more: Int64) -> String {
@@ -277,10 +277,13 @@ public struct InterestWords: Equatable, Sendable {
 	}
 
 	public static let includesUnpaid = "Balance includes unpaid interest"
-	public func savingAdds(_ adds: LoanInterestToAdd) -> String {
+	public func savingAdds(_ adds: LoanInterestToAdd) -> String { entries(adds, by: "Saving") }
+	public func usingRateAdds(_ adds: LoanInterestToAdd) -> String { entries(adds, by: "Using this rate") }
+
+	private func entries(_ adds: LoanInterestToAdd, by step: String) -> String {
 		adds.first == adds.last
-			? "Saving adds an interest entry of \(amount(adds.total)) on \(day(adds.last))."
-			: "Saving adds interest entries from \(day(adds.first)) to \(day(adds.last)), \(amount(adds.total)) in all."
+			? "\(step) adds an interest entry of \(amount(adds.total)) on \(day(adds.last))."
+			: "\(step) adds interest entries from \(day(adds.first)) to \(day(adds.last)), \(amount(adds.total)) in all."
 	}
 	public func addsThrough(_ date: String) -> String { "We'll add interest one last time, through \(day(date))." }
 
@@ -511,7 +514,16 @@ public struct InterestWords: Equatable, Sendable {
 			? "All \(amount(whole.amount)) came off the balance, but none of it should have, since it all looks to have been interest."
 			: "All \(amount(whole.amount)) came off the balance, though about \(amount(whole.interest)) of it was interest and shouldn't have."
 	}
-	public func addFrom(_ whole: LoanWholePayment) -> String { "Add Interest to the Balance from \(day(whole.date))" }
+	public func addFrom(_ whole: LoanWholePayment) -> String { "Add Interest to the Balance from \(day(whole.date))…" }
+	public static let addInterest = "Add Interest"
+	public static let onlySplittingPutsBack = "This doesn't put back any escrow or fees, which only splitting a payment into principal, escrow and fees does."
+	public static let changedBeforeAdding = "This loan changed before you pressed Add Interest, so we added nothing. These are the new figures."
+
+	public func asksToKeepWhole(_ asked: InterestAnswers.KeepingWhole) -> String { "Add interest to the balance from \(day(asked.payment.date))?" }
+	public func keepingWhole(_ asked: InterestAnswers.KeepingWhole) -> String {
+		let line = [asked.adds.map { entries($0, by: "This") }, Self.addsInterest(asked.method), Self.onlySplittingPutsBack].compactMap(\.self).joined(separator: " ")
+		return asked.hasChanged ? "\(Self.changedBeforeAdding)\n\n\(line)" : line
+	}
 	public func splitTitle(_ date: String) -> String { "Split the payment on \(day(date))" }
 
 	// MARK: Paying a loan

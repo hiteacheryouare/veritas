@@ -25,6 +25,13 @@ final class StubInterest: @unchecked Sendable {
 	var secondLoan: (accountID: String, categoryID: String, name: String)?
 	/// A new payment day takes out October's interest, or can't because that row is cleared.
 	var isOctoberCleared = false
+	/// What a found rate or a stretch adds, when it changes nothing already there.
+	var onlyAdds: LoanInterestToAdd?
+	/// What a found rate or a new stretch changes, or `nil` for nothing.
+	var listed: InterestChanges? = StubInterest.everyKind
+	var overlap: LoanStretchOverlap?
+	/// Why nothing can be saved.
+	var refusal: String?
 
 	var scene: Scene {
 		get { lock.withLock { shown } }
@@ -181,8 +188,17 @@ final class StubInterest: @unchecked Sendable {
 	func changes(_ command: InterestCommand) throws -> InterestChanges? {
 		switch command {
 		case .saveLoanDetails(_, let details): try preview(of: details).changes
+		case .setStretch where onlyAdds != nil, .useFoundRate where onlyAdds != nil: nil
 		case .setStretch(_, _?, _, _): Self.withoutOctober
-		case .setStretch, .useFoundRate: Self.everyKind
+		case .setStretch, .useFoundRate: listed
+		default: nil
+		}
+	}
+
+	func adds(_ command: InterestCommand) throws -> LoanInterestToAdd? {
+		switch command {
+		case .saveLoanDetails(_, let details): try preview(of: details).adds
+		case .setStretch, .useFoundRate: onlyAdds
 		default: nil
 		}
 	}

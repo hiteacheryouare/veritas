@@ -16,6 +16,13 @@ public struct OpeningPress: Sendable {
 	@MainActor
 	public mutating func shown() { shown(at: Self.clock()) }
 
+	/// What the button does is another thing now, so a press from before mustn't answer it.
+	@MainActor
+	public mutating func shownAgain() {
+		self = OpeningPress()
+		shown()
+	}
+
 	mutating func shown(at now: TimeInterval) {
 		if shownAt == nil { shownAt = now }
 	}
