@@ -165,7 +165,7 @@ struct LoanDetailsSheet: View {
 						if model.canFindRate, model.showsRate, model.rateText.isEmpty { UnknownRateLink(action: findRate) }
 					}
 					MoreOptions(identifier: "loan.more", isExpanded: $showsMore) { assumed }
-					if let note = model.note {
+					if model.refusal == nil, let note = model.note {
 						Text(note)
 							.font(.text(.body))
 							.foregroundStyle(.textSecondary)
@@ -176,6 +176,7 @@ struct LoanDetailsSheet: View {
 				if let problem = model.refusal ?? model.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("loan.problem")
+						.revealsInDialog("loan.problem")
 				}
 			}
 			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest])
@@ -188,7 +189,7 @@ struct LoanDetailsSheet: View {
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(model.form == nil || model.isSaving)
+			.disabled(model.form == nil || model.isSaving || model.refusal != nil)
 			.accessibilityIdentifier("loan.save")
 		}
 		.task { await model.load() }

@@ -910,6 +910,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		if let loan { accountStore.setLoanTerms(id, loan) }
 		return id
 	}
+	/// A mortgage and its envelope, paid by the same bill as the car loan.
+	func addSecondLoan() async throws {
+		let name = "Mortgage"
+		let loan = try await createAccount(NewAccount(name: name, kind: .mortgage, startingBalance: 18_400_000), loan: LoanTerms(rateE8: 6_100_000, payment: nil, paymentDay: nil, lender: nil))
+		interestStore.secondLoan = (loan, try await createKindCategory(kind: .debtPrincipal, name: name, unhideGroup: false), name)
+	}
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults { accountStore.loanDefaults(loanAccountID) }
 	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
 		interestStore.due(accountStore.loanPreview(payment.loanAccountId, total: payment.total, interest: payment.interest, escrow: payment.escrow, fees: payment.fees), interest: payment.interest)

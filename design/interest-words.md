@@ -342,6 +342,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | A bill for several loans, each section | {loan} |
 | Its first line | Its share |
 | Checkbox under the lines, a new payment, starts unticked | Budget {amount} in {envelope} |
+| The same, for a loan whose interest is counted twice, where the two answers differ | Budget the principal in {envelope} |
 | Toast, To Budget had less than that | Marked {name} paid and budgeted {funded} of {amount}, all To Budget had |
 | Toast, To Budget had nothing | Marked {name} paid. To Budget had nothing left for {envelope}. |
 | A paid-off loan's card, word | owed |

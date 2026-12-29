@@ -116,6 +116,7 @@ struct MoveMoneySheet: View {
 			}
 			if let problem = model.problem, model.amount.problem == nil {
 				ProblemNote(text: problem)
+					.revealsInDialog("moveMoney.problem")
 			}
 		}
 	}
@@ -241,16 +242,19 @@ private struct LoanSplit: View {
 			if model.countsAddedInterest {
 				WarningLine(InterestWords.alreadyAdding)
 					.accessibilityIdentifier("moveMoney.alreadyAdding")
+					.revealsInDialog("moveMoney.alreadyAdding")
 			}
 			if let twice = model.countedTwice {
 				WarningLine(model.words.countedTwice(twice, of: model.previewedInterest))
 					.accessibilityIdentifier("moveMoney.countedTwice")
+					.revealsInDialog("moveMoney.countedTwice")
 			}
 			if let loan = model.loan {
 				switch loan.problem {
 				case .paymentTooSmall(let shortBy)?:
 					ProblemNote(text: MoveMoneySheet.shortText(shortBy, format: model.format))
 						.accessibilityIdentifier("moveMoney.loanProblem")
+						.revealsInDialog("moveMoney.loanProblem")
 				case .paysOff(let credit)?:
 					Text("This pays off the loan and leaves a credit of \(model.format.currency(credit)).")
 						.accessibilityIdentifier("moveMoney.loanProblem")

@@ -475,6 +475,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	@State private var isOverflowing = false
 	@State private var titleRowHeight = Self.titleHeight
 	@State private var closeID = UUID()
+	@State private var revealed: [String] = []
 
 	static var titleHeight: CGFloat { 56 }
 	static var footerHeight: CGFloat { 64 }
@@ -570,11 +571,18 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	private var scrollingBody: some View {
 		let chrome = (tone == nil ? titleRowHeight : bandHeight) + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
 		let available: CGFloat? = maxHeight.isFinite ? max(maxHeight - chrome, 0) : nil
-		return ScrollView {
-			content
-				.padding(Spacing.s5)
-				.frame(maxWidth: .infinity, alignment: .topLeading)
-				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+		return ScrollViewReader { scroller in
+			ScrollView {
+				content
+					.padding(Spacing.s5)
+					.frame(maxWidth: .infinity, alignment: .topLeading)
+					.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+			}
+			.onPreferenceChange(RevealedKey.self) { [$revealed] in $revealed.wrappedValue = $0 }
+			.onChange(of: revealed) { old, new in
+				guard let first = new.first(where: { !old.contains($0) }) else { return }
+				Task { Motion.perform(.fast) { scroller.scrollTo(first) } }
+			}
 		}
 		.scrollBounceBehavior(.basedOnSize)
 		.onScrollGeometryChange(for: Bool.self) { geometry in
@@ -600,6 +608,21 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 				.frame(height: 1)
 				.opacity(isOverflowing ? 1 : 0)
 		}
+	}
+}
+
+private struct RevealedKey: PreferenceKey {
+	static let defaultValue: [String] = []
+	static func reduce(value: inout [String], nextValue: () -> [String]) {
+		value += nextValue()
+	}
+}
+
+public extension View {
+	/// For a warning or a refusal in a dialog, which can be below what a small window shows. The dialog
+	/// scrolls to it when it first appears, and not again when its words change. Of two at once it shows the first.
+	func revealsInDialog(_ id: String) -> some View {
+		self.id(id).preference(key: RevealedKey.self, value: [id])
 	}
 }
 

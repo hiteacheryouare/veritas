@@ -21,8 +21,8 @@ final class StubInterest: @unchecked Sendable {
 	/// Interest already in the car loan's balance, with none built since, as on the first payment after a deferment.
 	var alreadyAdded: Int64 = 0
 	var laterPayments: [LaterInterest] = []
-	/// A bill whose interest was already added on a second loan too.
-	var isOnTwoLoans = false
+	/// The loan and the envelope the car loan's bill also pays, whose interest was already added too.
+	var secondLoan: (accountID: String, categoryID: String, name: String)?
 	/// A new payment day takes out October's interest, or can't because that row is cleared.
 	var isOctoberCleared = false
 
@@ -66,14 +66,34 @@ final class StubInterest: @unchecked Sendable {
 
 	/// The same for a bill that pays the loan, once its interest is typed.
 	func due(_ payment: BillPaymentPreview, isTyped: Bool) -> BillPaymentPreview {
-		guard isTyped, let line = payment.lines.firstIndex(where: { $0.loanAccountId == "carloan" && $0.part == .interest }), let rest = payment.restLine,
-			let twice = twice(-payment.lines[line].amount) else { return payment }
-		var payment = payment, lines = payment.lines
-		lines[Int(rest)].amount += lines[line].amount
-		lines[line].amount = 0
-		payment.countedTwice = [BillInterestTwice(loanAccountId: "carloan", loanName: "Car loan", interest: -payment.lines[line].amount, twice: twice)]
-		if isOnTwoLoans { payment.countedTwice.append(BillInterestTwice(loanAccountId: "mortgage", loanName: "Mortgage", interest: 4_000, twice: twice)) }
-		payment.linesWithout = lines
+		var payment = secondLoan.map { paying($0.accountID, $0.categoryID, $0.name, with: payment, isTyped: isTyped) } ?? payment
+		guard isTyped else { return payment }
+		var lines = payment.lines
+		for index in lines.indices where lines[index].part == .interest {
+			guard let loan = lines[index].loanAccountId, let twice = twice(-lines[index].amount),
+				let principal = lines.firstIndex(where: { $0.loanAccountId == loan && $0.part == nil }) else { continue }
+			payment.countedTwice.append(BillInterestTwice(loanAccountId: loan, loanName: secondLoan?.accountID == loan ? secondLoan?.name ?? "" : "Car loan", interest: -lines[index].amount, twice: twice))
+			lines[principal].amount += lines[index].amount
+			lines[index].amount = 0
+		}
+		if !payment.countedTwice.isEmpty { payment.linesWithout = lines }
+		return payment
+	}
+
+	/// 40.00 of interest and 150.00 of principal come out of the car loan's part, until they're typed.
+	private func paying(_ loan: String, _ category: String, _ name: String, with payment: BillPaymentPreview, isTyped: Bool) -> BillPaymentPreview {
+		var payment = payment
+		if !isTyped, let rest = payment.restLine {
+			payment.lines[Int(rest)].amount += 19_000
+			payment.funding = payment.funding.map { PrincipalFunding(categoryId: $0.categoryId, categoryName: $0.categoryName, asked: $0.asked - 19_000, budgeted: $0.budgeted - 19_000) }
+			payment.lines += [
+				BillPaymentLine(amount: -4_000, payeeId: "to-\(loan)", categoryId: "interest", notes: nil, loanAccountId: loan, part: .interest),
+				BillPaymentLine(amount: -15_000, payeeId: "to-\(loan)", categoryId: category, notes: nil, loanAccountId: loan, part: nil)
+			]
+		}
+		payment.funding += payment.lines.filter { $0.loanAccountId == loan && $0.part == nil && $0.amount < 0 }.map {
+			PrincipalFunding(categoryId: category, categoryName: name, asked: -$0.amount, budgeted: -$0.amount)
+		}
 		return payment
 	}
 
