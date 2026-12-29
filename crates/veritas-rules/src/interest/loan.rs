@@ -802,7 +802,10 @@ impl<'a> Walk<'a> {
 			..days
 		};
 		let whole = days.without(&earlier)?.max(1);
-		let before = day_share(figure, until.without(&earlier)?, whole, self.loan.unit)?;
+		let took = tile.took.min(figure).max(Money::ZERO);
+		let built = less(figure, took);
+		let share = day_share(built, until.without(&earlier)?, whole, self.loan.unit)?;
+		let before = more(took, share);
 		Ok(if row.date <= day {
 			less(added, less(figure, before))
 		} else {

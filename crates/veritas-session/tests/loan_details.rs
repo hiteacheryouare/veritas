@@ -4571,6 +4571,41 @@ fn what_is_typed_after_a_row_stays_goes_to_the_next_one() {
 	assert_eq!(added(&waiting).pop(), is(6_260));
 }
 
+/// INT-11.1: what a row took of a typed figure is for no days, so a payment
+/// inside the row leaves all of it and only the rest is shared.
+#[test]
+fn what_a_row_took_isnt_shared_by_its_days() {
+	let paid = |january: fn(&mut Book), more: i64| {
+		let mut book = unpaid_since_november("2027-01-05");
+		pay(&mut book, "2026-12-16", 2_000, 0);
+		save_with_due(&mut book, |details| {
+			details.last_payment = Some(day("2026-12-16"));
+		});
+		says_unpaid(&mut book, 9_000);
+		run(&mut book, "2027-02-01");
+		january(&mut book);
+		pay(&mut book, "2027-01-15", 2_000, 0);
+		let left = form(&book).details.unpaid.unwrap().minor();
+		assert_eq!(left, in_balance(&book));
+		if more > 0 {
+			says_unpaid(&mut book, left + more);
+		}
+		run(&mut book, "2027-03-02");
+		(left, added(&book).split_off(2))
+	};
+	let cleared: fn(&mut Book) = |book| clear(book, "2027-01-31");
+	let two =
+		|january: i64, february: i64| rows(&[("2027-01-31", -january), ("2027-02-28", -february)]);
+	assert_eq!(paid(cleared, 0), (13_707, two(7_870, 6_260)));
+	assert_eq!(paid(cleared, 100), (13_707, two(7_870, 6_360)));
+	assert_eq!(paid(|_| (), 0), (13_707, two(7_870, 6_260)));
+	// January hands back what it took, and February takes it.
+	assert_eq!(paid(|_| (), 100), (13_707, two(6_930, 7_300)));
+	// A figure of their own can be less than what it took.
+	let less: fn(&mut Book) = |book| retype(book, "2027-01-31", 500);
+	assert_eq!(paid(less, 0), (10_137, two(500, 6_260)));
+}
+
 /// INT-11.1: once a row that stays has what was typed for an earlier payment,
 /// a later payment left only the days since that row.
 #[test]

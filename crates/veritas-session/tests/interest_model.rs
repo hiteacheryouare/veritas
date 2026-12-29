@@ -1737,13 +1737,20 @@ proptest! {
 			details.unpaid = Some(cents(unpaid.minor() + more));
 		}).unwrap();
 		let after = interest_so_far(&book, loan);
-		// A row that stays has what it took of an earlier figure already.
+		// A row that stays has what it took of an earlier figure already. On a
+		// daily loan, one that begins before the payment is in that figure.
 		let data = book.data();
 		let account = id(loan);
 		let since = last.unwrap_or(data.account_interest[&account].accrue_from);
 		let kept = data.periods_of(&account).filter(|period| {
-			let stays = period.status == PeriodStatus::Rejected || data.estimate_row(period).is_none();
-			stays && period.end > since
+			let stays = match period.status {
+				PeriodStatus::Held => false,
+				PeriodStatus::Booked => data.estimate_row(period).is_none(),
+				PeriodStatus::Rejected => true,
+			};
+			let across = data.account_interest[&account].loan_method() != Some(LoanMethod::Monthly)
+				&& period.days().from < since;
+			stays && period.end > since && !across
 		});
 		let kept: i64 = kept.filter_map(|period| period.took_unpaid).map(Money::minor).sum();
 		let said = form.details.unpaid.unwrap_or(Money::ZERO).minor();
