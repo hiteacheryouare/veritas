@@ -27,7 +27,7 @@ struct LabeledRow<Control: View>: View {
 				.fixedSize(horizontal: false, vertical: true)
 				.layoutPriority(1)
 			Spacer(minLength: Spacing.s4)
-			control
+			control.environment(\.amountFieldLabel, title)
 		}
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s4)

@@ -21,6 +21,8 @@ struct AmountTextField: NSViewRepresentable {
 	var takesFocus = true
 	/// Wrong for a reason the field can't know, such as rows that come to too much.
 	var hasProblem = false
+	/// What VoiceOver calls the field. Without one it takes its LabeledRow's title.
+	var label: String?
 	let exit: (Exit) -> Void
 
 	func makeNSView(context: Context) -> FocusingTextField {
@@ -53,6 +55,7 @@ struct AmountTextField: NSViewRepresentable {
 				view.currentEditor()?.selectedRange = NSRange(location: field.text.utf16.count, length: 0)
 			}
 		}
+		view.setAccessibilityLabel(label ?? context.environment.amountFieldLabel ?? "Amount")
 		view.hasProblem = hasProblem || field.problem != nil
 		view.increasesContrast = context.environment.colorSchemeContrast == .increased
 		view.isLarge = context.environment.controlSize == .large
@@ -224,4 +227,8 @@ private extension NSFont {
 	func withDesign(_ design: NSFontDescriptor.SystemDesign) -> NSFont {
 		fontDescriptor.withDesign(design).flatMap { NSFont(descriptor: $0, size: pointSize) } ?? self
 	}
+}
+
+extension EnvironmentValues {
+	@Entry var amountFieldLabel: String?
 }

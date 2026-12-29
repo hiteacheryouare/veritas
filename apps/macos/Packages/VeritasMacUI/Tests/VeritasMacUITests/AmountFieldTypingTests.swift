@@ -46,6 +46,26 @@ struct AmountFieldTypingTests {
 		#expect(field.text == "75")
 		#expect(await field.commit() == 7_500)
 	}
+
+	@Test func voiceOverNamesTheFieldAfterItsRowAndSaysWhatItComesTo() throws {
+		let reader = CoreAmountReader(isBudgetField: true, currency: "USD")
+		func spoken(_ view: some View) throws -> String? {
+			let host = NSHostingView(rootView: view.frame(width: 320, height: 40))
+			host.frame.size = CGSize(width: 320, height: 40)
+			let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+			window.isReleasedWhenClosed = false
+			window.animationBehavior = .none
+			window.contentView = host
+			defer { window.close() }
+			host.layoutSubtreeIfNeeded()
+			return try #require(Typing.field(in: host)).accessibilityLabel()
+		}
+		let target = AmountFieldModel(amount: 0, style: .commaDot, reader: reader)
+		#expect(try spoken(LabeledRow("Target") { AmountTextField(field: target, takesFocus: false) { _ in } }) == "Target")
+		#expect(try spoken(AmountTextField(field: target, takesFocus: false) { _ in }) == "Amount")
+		#expect(try spoken(AmountTextField(field: target, takesFocus: false, label: "Budgeted") { _ in }) == "Budgeted")
+		#expect(EditPreview.spoken(45_200, format: MoneyFormat(currencySymbol: "")) == "Comes to 452.00")
+	}
 }
 
 /// Hosts the field as the Budget screen does and types into its field editor,
@@ -86,7 +106,7 @@ private struct Typing {
 		try #require(view.stringValue == field.text, "the field shows what the model holds")
 	}
 
-	private static func field(in view: NSView) -> FocusingTextField? {
+	static func field(in view: NSView) -> FocusingTextField? {
 		if let field = view as? FocusingTextField { return field }
 		return view.subviews.lazy.compactMap(field(in:)).first
 	}
