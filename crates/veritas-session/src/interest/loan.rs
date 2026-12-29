@@ -8,7 +8,7 @@ use veritas_domain::{
 };
 use veritas_rules::{LeftUnpaid, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
-use super::cut::{Cut, cut};
+use super::cut::{Cut, Cuts, cut};
 use super::redo::{Reworked, Setups, Stays, is_ours, ours};
 use super::spans::{
 	Removed, begin_before, covers_first_due, first_due_after, from_first_due, inside, let_go,
@@ -388,7 +388,9 @@ fn about_new_payment(
 	let untouched = wanted.unpaid == before.unpaid && current.settings.is_some();
 	if untouched && new_dates(before, &wanted) {
 		let left = current.unpaid()?;
-		let owing = left.all.checked_sub(left.added)?;
+		let taken = wanted.last_payment.map(|paid| current.facts.taken_by(paid));
+		let taken = taken.transpose()?.unwrap_or(Money::ZERO);
+		let owing = left.all.checked_sub(left.added)?.checked_sub(taken)?;
 		wanted.unpaid = None;
 		if owing > Money::ZERO {
 			let added = wanted.last_payment.map(|paid| current.facts.added_by(paid));
@@ -511,7 +513,8 @@ fn saved(
 		if let Some(settings) = current.settings {
 			let from = Some(new.from).filter(|from| *from > old.from);
 			let picks = |period: &InterestPeriod| current.data.is_added_in(period, old);
-			let part = cut(current.data, settings, before_both, picks, (from, None))?;
+			let cuts = Cuts::Stretch { from, until: None };
+			let part = cut(current.data, settings, before_both, picks, cuts)?;
 			cut_ends.extend(change.cut(part)?);
 		}
 		took = took_before(current.data, &current.facts, Some(old), &new, start);
@@ -544,8 +547,8 @@ fn saved(
 					&& !gone.contains(&period.end)
 					&& !cut_ends.contains(&period.end)
 			};
-			let left = (Some(day_after(through)?), None);
-			let part = cut(current.data, old, before_both, picks, left)?;
+			let cuts = Cuts::InBalance(through);
+			let part = cut(current.data, old, before_both, picks, cuts)?;
 			change.cut(part)?;
 		}
 		let taken = included_changed(current, settings, &change.rows, &ours)?;
@@ -752,13 +755,11 @@ fn payments_start(
 		Some(settings) => {
 			let picks = |period: &InterestPeriod| current.data.is_added_in(period, span);
 			let start = settings.counts_from()?;
-			change.cut(cut(
-				current.data,
-				settings,
-				start,
-				picks,
-				(None, Some(until)),
-			)?)?
+			let cuts = Cuts::Stretch {
+				from: None,
+				until: Some(until),
+			};
+			change.cut(cut(current.data, settings, start, picks, cuts)?)?
 		}
 		None => BTreeSet::new(),
 	};

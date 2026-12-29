@@ -180,6 +180,15 @@ impl LoanFacts {
 		})
 	}
 
+	/// How much of what was unpaid after the last payment is in rows added or
+	/// waiting before one on `paid`.
+	pub fn taken_by(&self, paid: CivilDate) -> Result<Money, CoreError> {
+		let tracked = self.book.tracked.as_ref();
+		tracked.map_or(Ok(Money::ZERO), |tracked| {
+			tracked.taken_by((self.last_paid(), paid), self.today)
+		})
+	}
+
 	/// Added interest nobody answered yet that began before a day, with the
 	/// figure each came to.
 	pub fn waiting_before(

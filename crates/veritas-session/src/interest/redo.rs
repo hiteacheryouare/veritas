@@ -138,6 +138,14 @@ fn nearest<'e>(entries: &'e [Entry], period: &InterestPeriod) -> Option<&'e Entr
 	near.max_by_key(|entry| (with(entry), entry.end == period.end))
 }
 
+/// What a setup gives in a period's place: its own date's entry, since one
+/// around days another row holds can share more with that row's.
+fn in_place<'e>(entries: &'e [Entry], period: &InterestPeriod) -> Option<&'e Entry> {
+	let same = |entry: &&Entry| entry.end == period.end && shares(period, entry) > 0;
+	let same = entries.iter().find(same);
+	same.or_else(|| nearest(entries, period))
+}
+
 pub(super) fn magnitude(on: CivilDate, amount: Money) -> Result<Figure, CoreError> {
 	Ok(Figure {
 		on,
@@ -243,7 +251,7 @@ impl<'a> Setups<'a> {
 				waiting.push(period);
 				continue;
 			}
-			let (before, after) = (nearest(&was, period), nearest(&will, period));
+			let (before, after) = (in_place(&was, period), in_place(&will, period));
 			let figure = |entry: Option<&Entry>| entry.map(|entry| (entry.end, entry.amount));
 			if replaces.contains(&period.end) || figure(before) != figure(after) {
 				out.push(period);
@@ -321,7 +329,13 @@ impl<'a> Setups<'a> {
 			};
 			let now = magnitude(entry.end, entry.amount)?;
 			let unit = self.data.format.smallest_unit();
-			let same = now.on == was.on && now.amount == unit.round(was.amount);
+			let ours = period.computed.is_some();
+			let whole = if ours {
+				unit.round(was.amount)
+			} else {
+				was.amount
+			};
+			let same = now.on == was.on && now.amount == whole;
 			let figure = if same { row.amount } else { entry.amount };
 			if !same {
 				redone.reworked.push(Reworked { was, now });
@@ -363,7 +377,7 @@ impl<'a> Setups<'a> {
 		);
 		let differs = |period: &InterestPeriod| {
 			let figure = |entry: Option<&Entry>| entry.map(|entry| (entry.end, entry.amount));
-			figure(nearest(&was, period)) != figure(nearest(&will, period))
+			figure(in_place(&was, period)) != figure(in_place(&will, period))
 		};
 		let fixed = fixed.into_iter().filter(|(period, _)| differs(period));
 		fixed

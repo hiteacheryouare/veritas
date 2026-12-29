@@ -2596,3 +2596,30 @@ fn a_row_is_never_part_of_the_balance_it_is_worked_out_from() {
 	);
 	assert_eq!(offered(&untyped, &id("car")), None);
 }
+
+/// A figure of their own in part of a yen is worked out again in whole yen,
+/// though it rounds to the same one.
+#[test]
+fn a_changed_figure_in_part_of_a_yen_goes_back_to_whole_yen() {
+	let mut book = household_in("JPY");
+	for step in [
+		Step::Wait(12),
+		Step::Pay(2, 12, 212_207, Interest::Suggested),
+		Step::Wait(31),
+		Step::NotPaying(2, 13),
+	] {
+		take(&mut book, &step).unwrap();
+	}
+	let computed = |book: &Book| recorded_rows(book, "lent")[0].0.computed;
+	assert_eq!(computed(&book), Some(cents(-5_700)));
+	let row = Transaction {
+		amount: cents(-5_650),
+		..recorded_rows(&book, "lent")[0].1.clone()
+	};
+	book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+		.unwrap();
+	assert_eq!(computed(&book), None);
+	take(&mut book, &Step::MoveStretch(2, 0, 14, None)).unwrap();
+	assert_eq!(computed(&book), Some(cents(-5_700)));
+	assert_eq!(recorded_rows(&book, "lent")[0].1.amount, cents(-5_700));
+}

@@ -7,7 +7,7 @@ use veritas_domain::{
 };
 use veritas_rules::{InterestBook, LinkedRows, LoanFacts, Overlap};
 
-use super::cut::{Cut, cut};
+use super::cut::{Cut, Cuts, cut};
 use super::loan::check_loan;
 use super::redo::{Redone, Reworked, Setups, Stays, ours};
 use super::{
@@ -220,7 +220,10 @@ pub fn set_span(
 				settings,
 				start.min(settings.counts_from()?),
 				|period| data.is_added_in(period, old),
-				(Some(new.from).filter(|from| *from > old.from), new.until),
+				Cuts::Stretch {
+					from: Some(new.from).filter(|from| *from > old.from),
+					until: new.until,
+				},
 			)?,
 			_ => Cut::default(),
 		};

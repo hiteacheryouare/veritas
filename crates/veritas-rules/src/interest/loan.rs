@@ -607,14 +607,45 @@ impl LoanInterest {
 			let Some(took) = period.took_unpaid else {
 				continue;
 			};
-			let by_days = self.counts_days(period.end, period.holds);
-			let from = period.days().from;
-			let before = |day: CivilDate| period.end <= day || by_days && from < day;
-			if self.fixed.contains(&period.end) && !before(day) && until.is_none_or(before) {
+			let before = |day| self.is_before(period.end, period.holds, period.days().from, day);
+			let stays = self.fixed.contains(&period.end) || period.is_settled(self.accrue_from);
+			if stays && !before(day) && until.is_none_or(before) {
 				taken = taken.checked_add(took)?;
 			}
 		}
 		Ok(taken)
+	}
+
+	/// How much of what was unpaid after the last payment the periods between it
+	/// and one on `paid` took.
+	pub(crate) fn taken_by(
+		&self,
+		(last, paid): (Option<CivilDate>, CivilDate),
+		today: CivilDate,
+	) -> Result<Money, CoreError> {
+		let last = last.filter(|last| self.comes_off(*last));
+		let since = last.unwrap_or(self.starts_from());
+		let mut taken = Money::ZERO;
+		for tile in self.tiles(today)? {
+			let from = tile.holds.map_or(tile.from, |days| days.from);
+			let before = |day| self.is_before(tile.end, tile.holds, from, day);
+			if before(paid) && !before(since) {
+				taken = taken.checked_add(tile.took)?;
+			}
+		}
+		Ok(taken)
+	}
+
+	/// Whether a period takes none of what was unpaid after a payment on `day`,
+	/// as it ended by then or, counted by days, began before it.
+	fn is_before(
+		&self,
+		end: CivilDate,
+		holds: Option<HeldDays>,
+		from: CivilDate,
+		day: CivilDate,
+	) -> bool {
+		end <= day || self.counts_days(end, holds) && from < day
 	}
 
 	/// Every period that ended before `on` and every payment through it, in the

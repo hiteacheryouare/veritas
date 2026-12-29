@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use veritas_domain::{
 	AccountInterest, BudgetData, CivilDate, CoreError, HeldDays, InterestPeriod, LoanMethod, Money,
-	PeriodStatus, Row, Transaction, day_before, interest_day_from, interest_day_until,
+	PeriodStatus, Row, Transaction, day_after, day_before, interest_day_from, interest_day_until,
 };
 use veritas_rules::day_share;
 
@@ -25,16 +25,47 @@ pub(super) struct Cut {
 	pub(super) ends: BTreeSet<CivilDate>,
 }
 
+/// Why rows are cut, which says what days they keep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Cuts {
+	Stretch {
+		from: Option<CivilDate>,
+		until: Option<CivilDate>,
+	},
+	/// The balance includes the interest through this day.
+	InBalance(CivilDate),
+}
+
+impl Cuts {
+	fn days(self) -> Result<(Option<CivilDate>, Option<CivilDate>), CoreError> {
+		match self {
+			Cuts::Stretch { from, until } => Ok((from, until)),
+			Cuts::InBalance(through) => Ok((Some(day_after(through)?), None)),
+		}
+	}
+
+	/// Whether the balance has what a row through `last` took of a typed unpaid
+	/// figure, as it does unless that was about a payment since.
+	fn has_taken(self, settings: &AccountInterest, last: CivilDate) -> bool {
+		let Cuts::InBalance(through) = self else {
+			return false;
+		};
+		let since = |(day, _)| day > through && day <= last;
+		!settings.left_unpaid.is_some_and(since)
+	}
+}
+
 /// Cuts each row `picks` that has days before `start`, the day interest counts
-/// from, and is only partly in `from` through `until`. Days another record
+/// from, and is only partly in the days `cuts` leaves. Days another record
 /// holds stay with that one, and so does its date.
 pub(super) fn cut(
 	data: &BudgetData,
 	settings: &AccountInterest,
 	start: CivilDate,
 	picks: impl Fn(&InterestPeriod) -> bool,
-	(from, until): (Option<CivilDate>, Option<CivilDate>),
+	cuts: Cuts,
 ) -> Result<Cut, CoreError> {
+	let (from, until) = cuts.days()?;
 	let mut cut = Cut::default();
 	let unit = data.format.smallest_unit();
 	// The days left are all charged from the start.
@@ -85,14 +116,21 @@ pub(super) fn cut(
 			}
 		}
 		let all = days.without(&earlier)?.max(left).max(1);
-		let figure = period
-			.computed
-			.map(|figure| day_share(figure, left, all, unit))
-			.transpose()?;
-		let took = period
-			.took_unpaid
-			.map(|took| day_share(took, left, all, unit))
-			.transpose()?;
+		// What it took of a typed figure is for no days.
+		let took = period.took_unpaid;
+		let keeps = took.filter(|_| !cuts.has_taken(settings, period.end));
+		let share = |figure: Money| -> Result<Money, CoreError> {
+			let size = figure.checked_abs()?;
+			let took = took.map_or(Money::ZERO, |took| took.min(size));
+			let built = day_share(size.checked_sub(took)?, left, all, unit)?;
+			let size = built.checked_add(keeps.map_or(Money::ZERO, |_| took))?;
+			if figure.is_negative() {
+				size.checked_neg()
+			} else {
+				Ok(size)
+			}
+		};
+		let figure = period.computed.map(share).transpose()?;
 		if comes_out || figure == Some(Money::ZERO) {
 			let nothing_left = let_go(data, &settings.account, |other| other == period)?;
 			cut.removed.join(nothing_left)?;
@@ -113,7 +151,7 @@ pub(super) fn cut(
 			end: named,
 			computed: figure,
 			holds: Some(kept),
-			took_unpaid: took.filter(|took| *took > Money::ZERO),
+			took_unpaid: keeps,
 			..period.clone()
 		}));
 		if let (Some(row), Some(figure)) = (row, figure) {
