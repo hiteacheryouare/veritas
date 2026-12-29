@@ -272,7 +272,7 @@ Every field that takes a rate.
 | Interest already added, warning | We already added this loan's interest through {date}, so {amount} of this {amount} would be counted twice. |
 | After it, one later payment with interest | The payment on {date} already has {interest} of interest. |
 | After it, several later payments | Later payments already have interest: {interest} on {date}, {interest} on {date} and {interest} on {date}. |
-| Its buttons, where the amount to use is only what's new, 0.00 when nothing is | Cancel, Keep {amount}, Use {amount} |
+| Its buttons, with Use naming only the new interest, 0.00 when none is new | Cancel, Keep {amount}, Use {amount} |
 | An interest part on a payment while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 | An interest row typed into a loan that's being paid | This loan's interest comes from its payments, so this would count it twice. |
 

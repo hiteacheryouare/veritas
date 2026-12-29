@@ -210,7 +210,7 @@ struct RealCoreInterestOnceTests {
 				let row = try #require(try await RealCoreAccountsTests.allRows(workspace, .account(accountId: Interest.loan)).first { $0.date == first && $0.isInterest })
 				try #require(await workspace.perform(.setCleared(transactionIds: [row.id], cleared: true)))
 				let refused = try await changed()
-				let reason = "The interest added on \(refused.words.day(first)) is cleared, so this change can't leave it out."
+				let reason = "The interest added on Oct 31, 2026 is cleared, so this change can't leave it out."
 				#expect(refused.preview == nil && refused.refusal == reason, "it's said before they try to save")
 				#expect(!(await refused.save()))
 				#expect(refused.problem == reason)
