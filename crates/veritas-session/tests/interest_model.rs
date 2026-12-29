@@ -850,6 +850,8 @@ fn added_loans() -> impl Strategy<Value = AddedLoan> {
 			payment_day,
 			last_payment,
 			unpaid_since: unpaid_since
+				// Skips a loan unpaid since the day it was paid, which charges a month
+				// twice: a_loan_unpaid_since_the_day_it_was_paid_adds_a_month_once.
 				.filter(|_| last_payment != Some(0))
 				.map(|since| last_payment.map_or(since, |last| since.min(last - 1))),
 		},
@@ -1690,4 +1692,33 @@ fn a_mistaken_stretch_after_a_corrected_last_payment_leaves_nothing() {
 		assert_eq!(interest_so_far(&book, "lent"), before);
 	}
 	assert_eq!(book.data().account_interest[&name], was);
+}
+
+/// A loan added, last paid and not being paid since the same day, with that
+/// day's payment recorded, comes to the same whether the person says its
+/// balance has no unpaid interest at once or later.
+#[test]
+#[ignore = "known limit: the 1st is charged as a month of its own (issue #293)"]
+fn a_loan_unpaid_since_the_day_it_was_paid_adds_a_month_once() {
+	let setup = AddedLoan {
+		on: 0,
+		monthly: true,
+		payment_day: 1,
+		last_payment: Some(0),
+		unpaid_since: Some(0),
+	};
+	let [at_once, later] = [false, true].map(|includes| {
+		let mut book = add(&setup, includes);
+		go(&mut book, &AfterAdding::Pay(0, 10_000, 0)).unwrap();
+		if includes {
+			details(&mut book, "added", |details| {
+				details.balance_includes = false
+			})
+			.unwrap();
+		}
+		wait(&mut book, 0);
+		wait(&mut book, 75);
+		periods(&book, "added")
+	});
+	assert_eq!(later, at_once);
 }
