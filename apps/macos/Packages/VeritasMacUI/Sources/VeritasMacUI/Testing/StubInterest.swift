@@ -38,8 +38,9 @@ final class StubInterest: @unchecked Sendable {
 		set { lock.withLock { (shown, answered) = (newValue, []) } }
 	}
 
-	func perform(_ command: Command) -> Bool {
-		guard case .interest(let command, _, _, _) = command else { return false }
+	func perform(_ command: Command) throws -> Bool {
+		guard case .interest(let command, _, _, let previewed) = command else { return false }
+		if case .adds(let said)? = previewed, try said != adds(command) { throw FfiError.Invalid(message: "This loan changed while this was open, so we saved nothing. Check what Save adds now, then save again.") }
 		lock.withLock {
 			switch command {
 			case .add(_, let end), .addOwn(_, let end, _, _), .skip(_, let end), .confirm(_, let end, _), .keep(_, let end), .useNew(_, let end): _ = answered.insert(end)

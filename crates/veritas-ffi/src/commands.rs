@@ -22,7 +22,7 @@ use crate::budget::{civil_date, edit, envelope, money, year_month};
 use crate::closing::{self, BudgetPlace, SplitRow};
 use crate::custom_reports::{self, CustomReportSettings};
 use crate::dashboards::{self, WidgetConfig};
-use crate::interest::{InterestChanges, InterestCommand, LoanDetailsPreview};
+use crate::interest::{InterestChanges, InterestCommand, InterestPreview};
 use crate::rules::{self, RuleDraft, RuleSource};
 use crate::wallet::WalletCommand;
 use crate::{Month, StatementPacketText};
@@ -687,10 +687,10 @@ pub enum Command {
 		today: String,
 		#[uniffi(default = None)]
 		shown: Option<InterestChanges>,
-		/// v89. The preview the person had in front of them when they saved Loan
-		/// details. `Invalid` when it reads another way by now.
+		/// v89. What the screen said when the person pressed its button.
+		/// `Invalid` when it reads another way by now.
 		#[uniffi(default = None)]
-		previewed: Option<LoanDetailsPreview>,
+		previewed: Option<InterestPreview>,
 	},
 	/// v16. The name on every statement's header and on the tax summary
 	/// (ST-3): trimmed, one line, at most 100 characters. Blank clears it, so

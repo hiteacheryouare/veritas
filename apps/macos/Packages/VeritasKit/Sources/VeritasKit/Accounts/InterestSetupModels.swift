@@ -440,7 +440,7 @@ public final class LoanDetailsModel: Identifiable {
 		guard said == nil || said == shown else { return false }
 		guard let details = await details(reporting: true) else { return false }
 		let command = InterestCommand.saveLoanDetails(accountId: accountID, details: details)
-		switch await workspace.start(command, as: .save, on: accountName, previewed: preview, inline: { problem = $0 }) {
+		switch await workspace.start(command, as: .save, on: accountName, previewed: preview.map { .loanDetails(preview: $0) }, inline: { problem = $0 }) {
 		case .saved: return true
 		case .refused:
 			if preview != nil { await refreshPreview() }

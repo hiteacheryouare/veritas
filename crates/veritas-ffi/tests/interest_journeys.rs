@@ -26,14 +26,14 @@ use veritas_ffi::{
 	EntityKind, EnvelopeChange, FoundInterestRate, ImportInterestFigure, ImportRequest,
 	ImportRowStatus, InterestAnswer, InterestArrives, InterestBalance, InterestBasis,
 	InterestChange, InterestChanges, InterestCommand, InterestCompounds, InterestCountedElsewhere,
-	InterestFigure, InterestHome, InterestPosting, InterestRateDraft, InterestRateText,
-	InterestReading, InterestRevision, InterestToPrincipal, LoanBillSwitch, LoanChargedOnAdded,
-	LoanDetails, LoanDetailsPreview, LoanInterestMethod, LoanPaying, LoanPaymentDraft,
-	LoanPaymentPart, LoanQuestion, LoanRateAnswer, LoanStretch, LoanStretchReason, Month,
-	NewAccount, NewAccountKind, NumberStyle, RegisterFilter, RegisterScope, RegisterSort,
-	RegisterSortKey, SavingsInterest, Session, SplitLineDraft, TransactionDraft,
-	ai_snapshot_defaults, change_bill_line, interest_rate_apy, interest_rate_text,
-	read_interest_rate,
+	InterestFigure, InterestHome, InterestPosting, InterestPreview, InterestRateDraft,
+	InterestRateText, InterestReading, InterestRevision, InterestToPrincipal, LoanBillSwitch,
+	LoanChargedOnAdded, LoanDetails, LoanDetailsPreview, LoanInterestMethod, LoanPaying,
+	LoanPaymentDraft, LoanPaymentPart, LoanQuestion, LoanRateAnswer, LoanStretch,
+	LoanStretchReason, Month, NewAccount, NewAccountKind, NumberStyle, RegisterFilter,
+	RegisterScope, RegisterSort, RegisterSortKey, SavingsInterest, Session, SplitLineDraft,
+	TransactionDraft, ai_snapshot_defaults, change_bill_line, interest_rate_apy,
+	interest_rate_text, read_interest_rate,
 };
 
 struct Unpark(Thread);
@@ -1092,7 +1092,7 @@ fn a_save_that_only_adds_interest_is_held_to_what_it_said() {
 			},
 			today: books.today.clone(),
 			shown: None,
-			previewed: Some(previewed),
+			previewed: Some(InterestPreview::LoanDetails { preview: previewed }),
 		})
 	};
 	let read = preview(&books);
@@ -1107,6 +1107,114 @@ fn a_save_that_only_adds_interest_is_held_to_what_it_said() {
 	assert!(total(&now) < total(&read));
 	save(&books, now.clone()).unwrap();
 	assert_eq!(before - books.balance(), total(&now));
+}
+
+/// A stretch or a found rate adds what the screen said it does, or nothing.
+#[test]
+fn a_stretch_or_a_found_rate_is_held_to_what_the_screen_said_it_adds() {
+	let mut books = Books::with(NewAccountKind::Loan, 1_200_000);
+	books.on("2027-03-10");
+	let found = InterestCommand::UseFoundRate {
+		account_id: books.account.clone(),
+		rate: FoundInterestRate {
+			rate_e8: 6_800_000,
+			basis: InterestBasis::InterestRate,
+			method: Some(LoanInterestMethod::Monthly),
+			is_high: false,
+		},
+	};
+	let adds = |books: &Books, command: &InterestCommand, today: &str| {
+		books
+			.session
+			.interest_to_add(command.clone(), today.to_owned())
+			.unwrap()
+	};
+	let save = |books: &Books, command: &InterestCommand, today: &str, adds| {
+		books.session.perform(Command::Interest {
+			command: command.clone(),
+			today: today.to_owned(),
+			shown: None,
+			previewed: Some(InterestPreview::Adds { adds }),
+		})
+	};
+	let refused = |books: &Books, command: &InterestCommand, today: &str, said| {
+		let before = books.balance();
+		let why = save(books, command, today, said).unwrap_err().to_string();
+		assert!(why.contains("Check what Save adds now"), "{why}");
+		assert_eq!(books.balance(), before);
+	};
+	let today = books.today.clone();
+
+	// A daily loan adds nothing before its month ends, and a monthly one on its day.
+	let form = books
+		.session
+		.loan_details(books.account.clone(), today.clone())
+		.unwrap();
+	let not_paying = LoanPaying::No {
+		since: "2027-03-01".to_owned(),
+		is_building: true,
+		starts_again: None,
+		charged_on_added: LoanChargedOnAdded::NotYet,
+	};
+	books.tell(InterestCommand::SaveLoanDetails {
+		account_id: books.account.clone(),
+		details: LoanDetails {
+			rate_e8: Some(6_800_000),
+			payment_day: Some(5),
+			paying: not_paying,
+			..form.details
+		},
+	});
+	let said = adds(&books, &found, &today);
+	assert!(said.is_some());
+	refused(&books, &found, &today, None);
+	// Another month is due by now.
+	refused(&books, &found, "2027-04-06", said.clone());
+	// An earlier payment came in.
+	books.deposit(&books.account, "2027-02-04", 200_000);
+	refused(&books, &found, &today, said);
+	let now = adds(&books, &found, &today);
+	let before = books.balance();
+	save(&books, &found, &today, now.clone()).unwrap();
+	assert_eq!(before - books.balance(), now.unwrap().total);
+
+	let mut books = Books::with(NewAccountKind::Loan, 1_200_000);
+	books.on("2027-02-10");
+	let stretch = InterestCommand::SetStretch {
+		account_id: books.account.clone(),
+		old: None,
+		stretch: Some(LoanStretch {
+			from: "2026-11-01".to_owned(),
+			until: None,
+			charged_from: None,
+			reason: LoanStretchReason::WholePayments,
+			added: 0,
+		}),
+		to_principal: None,
+	};
+	let form = books
+		.session
+		.loan_details(books.account.clone(), books.today.clone())
+		.unwrap();
+	books.tell(InterestCommand::SaveLoanDetails {
+		account_id: books.account.clone(),
+		details: LoanDetails {
+			rate_e8: Some(6_800_000),
+			paying: LoanPaying::Yes {
+				first_payment: None,
+			},
+			..form.details
+		},
+	});
+	let today = books.today.clone();
+	let said = adds(&books, &stretch, &today);
+	assert!(said.is_some());
+	refused(&books, &stretch, &today, None);
+	// Midnight passed, and another month is due.
+	refused(&books, &stretch, "2027-03-01", said.clone());
+	let before = books.balance();
+	save(&books, &stretch, &today, said.clone()).unwrap();
+	assert_eq!(before - books.balance(), said.unwrap().total);
 }
 
 /// A figure left as it was is about the last payment before, so it isn't held

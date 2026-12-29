@@ -46,6 +46,27 @@ struct InterestReadsTests {
 		await workspace.closeBudget()
 	}
 
+	/// A payment can come in, or midnight pass, after the figure was checked and before it is saved.
+	@Test func aFigureThatMovesAsItIsSavedStopsTheSaveToo() async throws {
+		let october = LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 4_000)
+		session.adds = october
+		let find = FindRateModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, balance: 900_000, finding: nil)
+		await find.workOut()
+		session.movesAsItSaves = true
+		#expect(!(await find.use()) && session.performed == 0)
+		#expect(find.adds?.total == 4_100 && find.problem == nil, "the new line says it")
+		#expect(await find.use() && session.performed == 1)
+
+		let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
+		let editor = rates.edit(LoanStretch(from: "2026-02-01", until: "2026-04-30", chargedFrom: nil, reason: .notPaying))
+		await rates.refreshAdds(editor)
+		session.movesAsItSaves = true
+		#expect(!(await rates.save(editor, usingBuilt: false)) && session.performed == 1)
+		#expect(editor.adds?.total == 4_200 && editor.problem == nil)
+		#expect(await rates.save(editor, usingBuilt: false) && session.performed == 2)
+		await workspace.closeBudget()
+	}
+
 	/// The list of changes names every entry, so the line under the rate would say it twice.
 	@Test func aFoundRateThatChangesEntriesOpensTheListInstead() async throws {
 		session.adds = LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 4_000)
@@ -67,6 +88,7 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 	@Guarded var overlap: LoanStretchOverlap?
 	@Guarded var isReadingOverlap = false
 	@Guarded var performed = 0
+	@Guarded var movesAsItSaves = false
 
 	func overview() async throws -> BudgetOverview { BudgetOverview(name: "Household", document: file, readOnly: nil, accountGroups: []) }
 	func undo() async throws {}
@@ -75,7 +97,14 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
-	func perform(_ command: Command) async throws { performed += 1 }
+	func perform(_ command: Command) async throws {
+		if movesAsItSaves {
+			movesAsItSaves = false
+			adds?.total += 100
+		}
+		if case .interest(_, _, _, .adds(let said)?) = command, said != adds { throw FfiError.Invalid(message: "This loan changed.") }
+		performed += 1
+	}
 
 	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer {
 		.rate(interest: 4_000, rate: FoundInterestRate(rateE8: 6_800_000, basis: .interestRate, method: .daily, isHigh: false))

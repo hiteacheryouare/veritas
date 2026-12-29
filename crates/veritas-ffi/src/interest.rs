@@ -1113,6 +1113,20 @@ pub struct LoanDetailsPreview {
 	pub in_balance: LoanUnpaidInBalance,
 }
 
+/// v89. What a screen said beside its button, for `Command.interest` to hold
+/// the change to.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[allow(
+	clippy::large_enum_variant,
+	reason = "lives only while one command is applied"
+)]
+pub enum InterestPreview {
+	/// From `loanDetailsPreview`, for `saveLoanDetails`.
+	LoanDetails { preview: LoanDetailsPreview },
+	/// From `interestToAdd`, `nil` when the screen said it adds none.
+	Adds { adds: Option<LoanInterestToAdd> },
+}
+
 fn details_preview(
 	data: &BudgetData,
 	account_id: &str,
@@ -1590,24 +1604,18 @@ impl InterestCommand {
 	}
 
 	/// `shown` is what the person was shown, so nothing else on the loan
-	/// changes. `previewed` is what Loan details said beside its Save button.
+	/// changes. `previewed` is what the screen said beside its button.
 	pub(crate) fn plan(
 		&self,
 		data: &BudgetData,
 		today: &str,
 		shown: Option<&InterestChanges>,
-		previewed: Option<&LoanDetailsPreview>,
+		previewed: Option<&InterestPreview>,
 	) -> Result<Vec<Row>, CoreError> {
 		let today = civil_date(today)?;
 		let moved_on = |why: &str| Err(CoreError::Invalid(why.to_owned()));
-		if let (
-			Some(previewed),
-			InterestCommand::SaveLoanDetails {
-				account_id,
-				details,
-			},
-		) = (previewed, self)
-			&& details_preview(data, account_id, details, today)? != *previewed
+		if let Some(previewed) = previewed
+			&& self.previewed_as(previewed, data, today)?.as_ref() != Some(previewed)
 		{
 			return moved_on(core::words::ADDS_MOVED_ON);
 		}
@@ -1617,6 +1625,40 @@ impl InterestCommand {
 			(now, was) if now.as_ref() != was => moved_on(core::words::CHANGES_MOVED_ON),
 			_ => Ok(rows),
 		}
+	}
+
+	/// What the screen that said `shown` would say now. `None` when this isn't a
+	/// command that screen can send.
+	fn previewed_as(
+		&self,
+		shown: &InterestPreview,
+		data: &BudgetData,
+		today: CivilDate,
+	) -> Result<Option<InterestPreview>, CoreError> {
+		Ok(match (shown, self) {
+			(
+				InterestPreview::LoanDetails { .. },
+				InterestCommand::SaveLoanDetails {
+					account_id,
+					details,
+				},
+			) => Some(InterestPreview::LoanDetails {
+				preview: details_preview(data, account_id, details, today)?,
+			}),
+			(InterestPreview::LoanDetails { .. }, _) => None,
+			(InterestPreview::Adds { .. }, _) => Some(InterestPreview::Adds {
+				adds: self.adds(data, today)?,
+			}),
+		})
+	}
+
+	fn adds(
+		&self,
+		data: &BudgetData,
+		today: CivilDate,
+	) -> Result<Option<LoanInterestToAdd>, CoreError> {
+		let (_, changes) = self.worked_out(data, today)?;
+		changes.map_or(Ok(None), |changes| to_add(&changes))
 	}
 
 	/// What it writes, and what the person has to see first.
@@ -1991,10 +2033,8 @@ impl Session {
 		command: InterestCommand,
 		today: String,
 	) -> Result<Option<LoanInterestToAdd>, FfiError> {
-		self.core.call(|session| {
-			let (_, changes) = command.worked_out(session.data()?, civil_date(&today)?)?;
-			changes.map_or(Ok(None), |changes| to_add(&changes))
-		})
+		self.core
+			.call(|session| command.adds(session.data()?, civil_date(&today)?))
 	}
 
 	/// v89. The payment `setStretch` would count interest twice in.
