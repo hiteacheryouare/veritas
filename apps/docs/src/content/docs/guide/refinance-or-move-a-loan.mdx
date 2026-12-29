@@ -1,0 +1,98 @@
+---
+title: Refinance, consolidate or move a loan
+description: Record a refinance or consolidation from its closing statement, follow a loan to a new servicer, add a fee to a loan, and move a credit card balance.
+section: guide
+group: accounts
+order: 9
+updated: 2026-12-28
+faq:
+  - q: Is the cash I took out in a refinance income?
+    a: No. It's borrowed money, so it lands in your Loan Principal envelope instead of To Budget, and that month's Debt paydown goes down by the same amount. Move budget from Loan Principal to wherever you plan to use it.
+  - q: My loan was sold to another company. Do I need a new account?
+    a: No. It's the same debt with a new name on the statements. Change the lender in Loan Details…, and if a rule recognizes the old company's name in your bank file, give it the new one.
+  - q: Why is my Debt paydown negative this month?
+    a: You owe more than you did at the start of the month, because a refinance, a fee or new borrowing added to your loans. Debt paydown shows that as a negative figure.
+  - q: Does a credit card balance transfer count as spending?
+    a: Only the fee. The balance moves from one card to the other, which is a move between two of your accounts and touches no envelope.
+related:
+  - guide/loans-and-assets
+  - guide/loan-bills
+  - guide/move-money
+  - guide/home-and-mortgage
+  - guide/transactions
+  - guide/automations
+---
+
+Loans change hands and change shape. The company you pay gets bought, you refinance for a lower rate, you roll two loans into one, or a new credit card offers a low rate to move a balance onto it. Each comes down to money moving between your accounts plus whatever the change cost you, recorded with Move money, a split transaction and Move budget.
+
+Through all of it, borrowed money is never income. A new loan that pays off an old one leaves you owing the same money to someone else, and cash you take out on top is money you'll pay back, so it lands in your Loan Principal envelope rather than To Budget, and counts against your debt paydown.
+
+This page assumes your loans are off-budget accounts, as [Loans and assets](../loans-and-assets/) sets up.
+
+## Your loan moved to a new servicer
+
+A letter says your mortgage has been sold, or that a different company will collect the payments from next month. It's the same debt with a new name on the statements, so keep the account you have, along with its history, its bill and any report card filtered to it.
+
+Right-click the loan on the Accounts screen, choose **Loan Details…**, and under More Options change **Lender** to the new company. The bill pays the loan account rather than a company, so it carries on as it is.
+
+What can stop matching is your bank file. If you made a [rule](../automations/#rules) that turns the old servicer's name into a payment to the loan, such as imported payee contains "OLD SERVICER", the new company's name won't match it. Open the rule from **Rules** and change the text to the name your bank shows for the new servicer.
+
+## Refinance a loan
+
+A refinance is a new loan that pays off the old one, and every figure you need is on the closing statement: the new loan's amount, the payoff for the old loan, and the closing costs. The payoff is a little more than the old loan's balance because it includes interest up to the payoff day, and that interest goes with the closing costs.
+
+Check first that the old loan's balance in Veritas matches the principal on the payoff statement, and [reconcile](../reconcile/) it if it doesn't, so the figures below add up to what your bank shows.
+
+1. **Add the new loan.** On the Accounts screen, press **New Account**, choose the loan's type and set **Owed today** to 0, because the next step is what puts the balance on it. Type the interest rate and the payment while the sheet is open.
+2. **Pay off the old loan from the new one.** Choose **Transactions › Move Money…** with the new loan as From and the old loan as To, and the old loan's balance as the amount, dated the day the loan closed. The old loan now reads 0 and the new one owes what the old one did. No envelope is involved, and the move shows in none of your report figures, since you owe the same amount as before.
+3. **Record what reached your bank.** In checking, add one transaction for exactly the amount your bank shows, split into what made it up, as the next section describes.
+4. **Move the bill and close the old loan.** Edit the loan's bill and choose the new loan as its **Payee**, with the new amount and date if they changed. The editor may note that earlier payments don't lower New mortgage's balance, which is right, since they paid the old loan and stay with it. Then right-click the old loan and choose **Close Account…**, which only asks you to confirm, since it's at 0. If a Net worth card follows your home and its mortgage, choose **Edit…** from the card's **⋯** menu and add the new loan to its filter, as [your home and its mortgage](../home-and-mortgage/) describes.
+5. **Give the borrowed money's budget a place.** Step 3 put the money from the new loan into Loan Principal and took the costs out of their envelopes. [Move budget](../move-budget/) from Loan Principal to cover the costs, and move the rest to wherever you'll use it, or back to To Budget.
+
+### The transaction in checking
+
+Choose **Transactions › Add Transaction…** with checking as the account, and type the closing agent or the new lender as the payee. Set **Payment** or **Deposit** to match your bank and type the amount it shows, then press **Split**. The lines are:
+
+- **The money from the new loan**, which is the new loan's amount less the old balance. In the line's pop-up, choose the new loan under Accounts, where it reads "← From New mortgage". An envelope pop-up appears under it and opens on Loan Principal when that's your only debt paydown envelope.
+- **The closing costs**: the interest and fees on the statement, in Interest and Fees or whichever envelopes you use for them, with a line for each envelope. Points you paid at closing are one of these costs.
+
+A line going the other way from the transaction takes a minus sign, so on a deposit the costs are typed as negative amounts. The lines have to add up to the transaction's amount, as [Split a transaction](../transactions/#split-a-transaction) explains.
+
+Date it the day the money reached your bank, not the closing day, so that when you import the bank file the row shows under These look like transactions you entered and **Link to your entry** keeps your split. If you imported the row first, open it and split it the same way.
+
+The money often arrives a few days after closing. When a new lender refinances your home, US rules give you three business days to cancel, and nothing is paid out until they've passed ([12 CFR 1026.23](https://www.law.cornell.edu/cfr/text/12/1026.23)). Refinancing with the lender you already have is partly exempt. Outside the US the lenders' rules differ, but you record everything the same way.
+
+<Screenshot name="refinance-split" alt="The Add transaction sheet for a 6,000.00 deposit to Checking from Closing agent, split into 10,000.00 from New mortgage with Loan Principal under it, and -4,000.00 in Interest and Fees." />
+
+### An example with cash out
+
+Say the old mortgage's balance is 100,000.00, the closing costs come to 4,000.00, and the new mortgage is 110,000.00. Step 2 moves 100,000.00 from New mortgage to Old mortgage. The new loan's other 10,000.00 paid the 4,000.00 of costs and sent 6,000.00 to your bank, so the transaction in checking is a deposit of 6,000.00 with two lines: 10,000.00 from New mortgage in Loan Principal, and -4,000.00 in Interest and Fees.
+
+Afterwards Old mortgage reads 0 and New mortgage owes 110,000.00. That month has 4,000.00 of expenses and a Debt paydown of -10,000.00, because you owe 10,000.00 more than before, and your net worth is 4,000.00 lower. In the budget, move 4,000.00 of the new money in Loan Principal to Interest and Fees, and the other 6,000.00 to where you plan to use it.
+
+### When your figures fall differently
+
+Whatever the new loan's size, only the transaction in checking changes:
+
+- **Costs rolled into the loan.** The new loan is the old balance plus the costs, and nothing reaches your bank. Add it as a deposit of 0, with a line from the new loan for the costs and a line for the costs themselves with a minus sign. Debt paydown goes down by the costs.
+- **Cash out.** The new loan is more than that, and the difference reaches your bank, as in the example.
+- **Costs paid in cash.** The new loan is exactly the old balance, so the transaction is a payment for the costs alone, and Debt paydown doesn't change.
+- **Cash in.** You brought money to closing, so the new loan is smaller than the old balance. The transaction is a payment, and its loan line goes to the new loan, reading "→ To New mortgage", for the old balance less the new loan's amount. Debt paydown goes up by that amount because you owe less, and the line comes out of Loan Principal, so budget it there first.
+
+In every case the closing costs count as expenses, and your net worth falls by the costs and nothing more.
+
+## Consolidate several loans
+
+Consolidating is a refinance that pays off more than one loan. Do step 2 once for each old loan, moving its balance from the new loan, and in step 3 the line from the new loan is what's left of it after all the old balances. Point one of the old bills at the new loan, choose **End** from the others' **⋯** menus, and close each old loan once it reads 0.
+
+## Borrow more, or add a fee to a loan
+
+Money a loan pays into checking is the line from the loan on its own. Choose **Transactions › Move Money…** with the loan as From and checking as To, and Veritas asks **Where is this money from?**, starting on **Loan or debt**, so the money lands in Loan Principal, as [Coming into the budget](../move-money/#coming-into-the-budget) describes.
+
+A fee the lender adds to what you owe works like costs rolled into a refinance. In checking, add a deposit with an amount of 0, with a line from the loan for the fee and a line for the fee itself with a minus sign, in the envelope you use for fees. The fee counts as an expense, Debt paydown goes down by the same amount, and you move budget from Loan Principal to the fee's envelope. A fee typed straight into the loan's own register raises what you owe but is left out of Net profit, so it never shows as an expense.
+
+## Move a credit card balance to another card
+
+A balance transfer moves what you owe from one credit card to another. Choose **Transactions › Move Money…** with the new card as From and the old card as To, for the amount moved. With both cards on budget, it's a move between two of your accounts, so no envelope is involved and none of it is spending.
+
+The transfer fee is spending, charged on the new card, so add it in that card's register as a payment in the envelope you use for fees. It's the only part that changes your net worth.

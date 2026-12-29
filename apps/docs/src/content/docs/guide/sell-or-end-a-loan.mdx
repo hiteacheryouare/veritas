@@ -1,0 +1,84 @@
+---
+title: Sell a home or car with a loan, or end the loan
+description: Record a sale, a trade-in or a total loss when the buyer or insurer pays your lender, and a loan that's forgiven, settled or ends in repossession.
+section: guide
+group: accounts
+order: 10
+updated: 2026-12-28
+faq:
+  - q: Is the money from selling my house income?
+    a: No. What's left of the price after the loan is money coming back out of the house, so it's filed in your Savings envelope and shows in Net profit as negative Savings, never as Income. What the house gained over its last value is a change in value, which counts in net worth.
+  - q: The insurance didn't cover my car loan. Do I still owe the rest?
+    a: Yes, unless gap coverage pays it. The loan keeps whatever balance the insurer's payment didn't clear, and you go on paying it as before.
+  - q: Does Veritas count forgiven debt as income?
+    a: No. It's one entry in the loan account that raises your net worth, and Veritas counts it as neither income nor debt paydown. Canceled debt can be taxable, which IRS Topic 431 covers.
+related:
+  - guide/loans-and-assets
+  - guide/home-and-mortgage
+  - guide/pay-a-loan-early
+  - guide/move-money
+  - guide/transactions
+---
+
+The house sold, the dealer took the old car in trade, or a letter came saying the rest of a loan is forgiven. Money you never touched paid the loan, or some of what you owed went away, and often the house or car the loan paid for leaves your books too. You record all of it with tools you already use: Move money for what went straight from the buyer to your lender, one split transaction for what reached your bank, and the close sheet for the house or car.
+
+This page assumes the house or car is an off-budget account with a value and the loan is its own loan account, as [Loans and assets](../loans-and-assets/) sets them up. When you pay a loan off yourself, the last payment and any refund after it are in [Pay extra on a loan, pay ahead or pay it off](../pay-a-loan-early/#the-last-payment).
+
+## Sell a home or car that still has a loan
+
+At closing, the buyer's money pays your lender first, then the selling costs, and you get what's left. Record the money the way it went. Say the house was last valued at 365,000.00 and sells for 400,000.00. The mortgage's balance is 280,000.00, and the closing statement shows 700.00 of interest on the payoff and 24,000.00 of selling costs, so 95,300.00 reaches checking.
+
+1. **Move the mortgage's balance from the house to the mortgage.** Choose **Transactions › Move Money…** with House as From and Mortgage as To, type 280,000.00 and date it the day of the sale. Both accounts are off budget, so Veritas asks nothing more, and the mortgage reads 0.
+2. **Record the deposit as one split.** In checking, add a transaction for exactly what the bank shows, 95,300.00 as a **Deposit**, dated the day it reaches the bank so the row in your bank file matches it when you import. Press **Split**. On the first line, open the line's envelope menu and choose House from its Accounts section. The line reads "← From House", and the envelope menu under it starts on your Savings envelope, or on Choose an envelope if you keep more than one or none. Type 120,000.00, the sale price less the mortgage's balance. Then add a line of `-700.00` in Interest and Fees, or wherever you keep loan interest, and one of `-24,000.00` in whichever envelope you keep for the house. The minus signs make them money out of the deposit, and the three lines add up to 95,300.00. If you imported the bank's file first, open that deposit and split it the same way instead.
+3. **Close both accounts.** Right-click House on the Accounts screen and choose **Close Account…**. A house with a value and a balance left asks you to "Enter what it was worth on the closing date, or 0 if it's gone." Type 0, set the date of the sale and press **Close Account**. Then close the mortgage, which reads 0 and closes without asking anything. If a bill pays the mortgage, its card now says **Paid off**, and **End Bill** moves it to Ended.
+4. **Move budget out of Savings.** The 120,000.00 lands in your Savings envelope rather than To Budget, and the interest and selling costs came out of the envelopes on their lines. [Move budget](../move-budget/) from Savings to cover them, and the rest to wherever it goes next, or back to To Budget.
+
+<Screenshot name="sale-split" alt="The Add transaction sheet for a 95,300.00 deposit into Checking, split into ← From House for 120,000.00 with Savings beneath it, -700.00 in Interest and Fees and -24,000.00 in Home Costs." />
+
+Do it in that order, because a closed account isn't offered on a split line. And if the close sheet asks where to move a balance instead of asking for a value, the house has never had a value entered. Cancel, choose **Update Value…** from its menu, enter 0 on the date of the sale, and it then closes without asking.
+
+Afterwards, Net profit shows that month's 24,700.00 of interest and selling costs under Expenses, and the 120,000.00 as Savings of −120,000.00, money drawn back out of what you owned rather than income. The house sold for 35,000.00 more than its last value, which is recorded as a change in value, so your net worth ends 10,300.00 higher: the gain less the costs.
+
+A car with nothing owed on it skips the first step. If the whole price reached checking, one Move money from the car into checking is all it takes, and **Where is this money from?** starts on **Savings or investments**, as [Coming into the budget](../move-money/#coming-into-the-budget) describes. Then close the car with a value of 0.
+
+## When the sale doesn't cover the loan
+
+Say the car was worth 15,000.00, you owe 18,000.00, and it sells for 14,000.00. The buyer's money goes to the lender, so Move money 14,000.00 from the car to the car loan. The 4,000.00 still owed comes from you, along with the interest on the payoff, say 40.00, so Move money 4,040.00 from checking to the car loan and type 40.00 when the sheet asks **How much is principal, and how much is interest?** That brings the loan to 0. Close the car with a value of 0.
+
+That month shows 4,000.00 of Debt paydown and 40.00 of Expenses. The car sold for 1,000.00 less than its last value, so your net worth falls 1,040.00.
+
+## Trade in a car
+
+A trade-in moves money between four accounts, none of them in your budget. On the Accounts screen, press **New Account** and add the new car as a Vehicle at 0 and the new loan as an Auto loan with 0 owed, then record each move the dealer made with Move money.
+
+When the dealer allows more than you owe, the extra goes toward the new car. Say the old car was valued at 15,000.00, you owe 10,000.00 on it, and the dealer allows 16,000.00 toward a 30,000.00 car with a new loan of 24,000.00:
+
+- 10,000.00 from the old car to the old loan, which the dealer paid off.
+- 6,000.00 from the old car to the new car, your equity going into it.
+- 24,000.00 from the new loan to the new car, which the lender paid the dealer.
+
+When you owe more than the dealer allows, the difference moves into the new loan. Say instead you owe 18,000.00 on the same car and the dealer allows 14,000.00:
+
+- 14,000.00 from the old car to the old loan.
+- 4,000.00 from the new loan to the old loan, the part rolled into the new one.
+- 30,000.00 from the new loan to the new car.
+
+Either way, close the old car with a value of 0, then close the old loan. None of it is income, spending or debt paydown. The old car's change in value is the dealer's allowance against its last value, up 1,000.00 in the first case and down 1,000.00 in the second, and in the second the new loan owes 34,000.00. Cash you put down, and taxes and fees you pay at the dealer, are recorded the way they are when you buy with a loan, as [A home or car and the loan on it](../home-and-mortgage/#set-up-a-home-youre-buying-with-a-loan) walks through. To pay the new loan every month, give it a bill as [Bills that pay a loan](../loan-bills/) sets up, and end the old loan's.
+
+## When the car is a total loss
+
+The insurer pays your lender, and the car is gone. Say you owe 18,000.00 and the insurer pays 13,500.00. Move money 13,500.00 from the car to the car loan, then close the car with a value of 0.
+
+The loan still owes 4,500.00, and its bill goes on as before, unless gap coverage pays the difference ([CFPB](https://www.consumerfinance.gov/ask-cfpb/am-i-required-to-purchase-an-extended-warranty-or-guaranteed-asset-protection-gap-insurance-from-a-lender-or-dealer-to-get-an-auto-loan-en-807/)). The difference between the car's last value and what the insurer paid shows as a change in value.
+
+## Forgiven or settled debt
+
+When a lender forgives what's left on a loan, the amount it drops is one entry in the loan account. Open the loan's register, press **Add Transaction**, and add a **Deposit** for the amount forgiven, with the lender as the payee. It needs no envelope, because the loan is off budget. The loan's balance falls by that amount and your net worth rises by it, and Veritas counts it as neither income nor debt paydown. Canceled debt can be taxable, as [IRS Topic 431](https://www.irs.gov/taxtopics/tc431) explains.
+
+A settlement, where the lender accepts less than you owe, is two entries. Record what you paid as a payment to the loan with [Move money](../move-money/#pay-a-loan), then add what the loan still owes as forgiven. Owe 10,000.00 and settle for 6,000.00, and that's a 6,000.00 payment followed by a 4,000.00 deposit in the loan, which brings it to 0 so you can close it.
+
+## Repossession
+
+When a lender repossesses a car and sells it, the sale money goes to the loan, so Move money that amount from the car to the car loan. Fees the lender adds to the loan for taking and selling the car are spending, recorded like any [fee added to a loan](../refinance-or-move-a-loan/#borrow-more-or-add-a-fee-to-a-loan): a deposit of 0.00 in checking, split into a line from the car loan for the fees, which starts on your Loan Principal envelope, and a line for the same amount with a minus sign in the envelope you use for them. Then close the car with a value of 0.
+
+The fees count as Expenses and lower that month's Debt paydown by the same amount, because the loan grew. Whatever the loan still reads is the deficiency, which you may still owe ([CFPB](https://www.consumerfinance.gov/ask-cfpb/what-happens-if-my-car-is-repossessed-en-865/)). A home the lender takes back is recorded the same way.
