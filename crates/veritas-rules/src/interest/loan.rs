@@ -599,17 +599,18 @@ impl LoanInterest {
 	}
 
 	/// How much of what the person said was unpaid after a payment on `day` is
-	/// in the periods after it that aren't worked out again (INT-11.1).
-	fn taken_after(&self, day: CivilDate) -> Result<Money, CoreError> {
+	/// in the periods after it that aren't worked out again (INT-11.1), or only in
+	/// those a walk through a later payment on `until` has.
+	fn taken_after(&self, day: CivilDate, until: Option<CivilDate>) -> Result<Money, CoreError> {
 		let mut taken = Money::ZERO;
 		for period in &self.periods {
 			let Some(took) = period.took_unpaid else {
 				continue;
 			};
-			let days = period.days();
-			let before =
-				period.end <= day || self.counts_days(period.end, period.holds) && days.from < day;
-			if self.fixed.contains(&period.end) && !before {
+			let by_days = self.counts_days(period.end, period.holds);
+			let from = period.days().from;
+			let before = |day: CivilDate| period.end <= day || by_days && from < day;
+			if self.fixed.contains(&period.end) && !before(day) && until.is_none_or(before) {
 				taken = taken.checked_add(took)?;
 			}
 		}
@@ -674,10 +675,8 @@ impl LoanInterest {
 		}
 		let at_start = self.owing_at_start(&walk, left)?;
 		let about = left.filter(|(day, _)| !self.after_start(*day));
-		let taken = |day| match through {
-			Through::Today => self.taken_after(day),
-			Through::Payment => Ok(Money::ZERO),
-		};
+		let until = (through == Through::Payment).then_some(on);
+		let taken = |day| self.taken_after(day, until);
 		let taken_at_start = taken(about.map_or(self.starts_from(), |(day, _)| day))?;
 		walk.owe(less(at_start, taken_at_start));
 		let mut left = left.filter(|(day, _)| self.after_start(*day));
@@ -1455,7 +1454,7 @@ impl<'a> Walk<'a> {
 				left > Money::ZERO
 			}
 		};
-		let (interest, covered) = match own {
+		let (mut interest, covered) = match own {
 			// Counted before the loan's settings started over.
 			_ if end < self.loan.accrue_from => (kept.unwrap_or(Money::ZERO), self.covered),
 			// INT-3.6: a row is never in the balance it is worked out from.
@@ -1482,7 +1481,6 @@ impl<'a> Walk<'a> {
 				|days| Ok(Some(days)),
 			)?
 		};
-		let mut interest = interest;
 		let mut took = record
 			.and_then(|period| period.took_unpaid)
 			.unwrap_or(Money::ZERO);

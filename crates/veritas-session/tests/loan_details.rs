@@ -4258,6 +4258,32 @@ fn the_payment_a_loan_was_set_up_with_moves_its_start_when_it_is_recorded() {
 	assert_eq!(start(&book), before);
 }
 
+/// INT-4.1a: a last payment with interest in it may have covered the days
+/// before it, so saying later that the balance has none of the interest leaves
+/// the start where saying it first does.
+#[test]
+fn a_last_payment_with_interest_in_it_never_moves_the_start() {
+	let set_up = |includes: bool, interest: i64| {
+		let mut book = added_on("2027-01-01", AccountLabel::Mortgage, 24_000_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(5_125_000);
+			details.payment_day = Some(1);
+			details.last_payment = Some(day("2026-12-31"));
+			details.paying = not_since("2026-11-15");
+			details.balance_includes = includes;
+		});
+		pay(&mut book, "2026-12-31", 5_000, interest);
+		save_with_due(&mut book, |details| details.balance_includes = false);
+		let start = book.data().account_interest[&loan()].accrue_from;
+		(start, added(&book))
+	};
+	for includes in [false, true] {
+		let whole = rows(&[("2026-12-01", -102_500)]);
+		assert_eq!(set_up(includes, 0), (day("2026-11-15"), whole));
+		assert_eq!(set_up(includes, 1_000), (day("2026-12-02"), vec![]));
+	}
+}
+
 /// 1200000 at 6.8% nobody pays from November 1, opened on `today`.
 fn unpaid_since_november(today: &str) -> Book {
 	let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
@@ -4543,6 +4569,40 @@ fn what_is_typed_after_a_row_stays_goes_to_the_next_one() {
 		.act(|data, today, clock| interest::add_all(data, None, today, clock).map(|all| all.rows))
 		.unwrap();
 	assert_eq!(added(&waiting).pop(), is(6_260));
+}
+
+/// INT-11.1: once a row that stays has what was typed for an earlier payment,
+/// a later payment left only the days since that row.
+#[test]
+fn what_a_row_took_isnt_left_unpaid_by_a_later_payment() {
+	let paid = |cleared: bool, more: i64| {
+		let mut book = unpaid_since_november("2027-01-05");
+		pay(&mut book, "2026-12-16", 2_000, 0);
+		save_with_due(&mut book, |details| {
+			details.last_payment = Some(day("2026-12-16"));
+		});
+		says_unpaid(&mut book, 9_000);
+		run(&mut book, "2027-02-01");
+		if cleared {
+			clear(&mut book, "2027-01-31");
+		} else {
+			retype(&mut book, "2027-01-31", 7_500);
+		}
+		run(&mut book, "2027-02-10");
+		pay(&mut book, "2027-02-10", 2_000, 0);
+		let left = form(&book).details.unpaid.unwrap().minor();
+		assert_eq!(left - in_balance(&book), 2_012, "cleared: {cleared}");
+		if more > 0 {
+			says_unpaid(&mut book, left + more);
+			assert_eq!(form(&book).details.unpaid, Some(cents(left + more)));
+		}
+		run(&mut book, "2027-04-01");
+		added(&book).split_off(3)
+	};
+	for (cleared, more) in [(true, 0), (true, 100), (false, 0), (false, 100)] {
+		let on = [("2027-02-28", -6_260), ("2027-03-31", -6_930 - more)];
+		assert_eq!(paid(cleared, more), rows(&on), "cleared: {cleared}");
+	}
 }
 
 /// INT-11.1: what a row that stays took of the typed figure isn't added again
@@ -4968,6 +5028,8 @@ fn a_stretch_that_ends_on_a_due_date_leaves_nothing_of_the_month_after_it() {
 	ends(&mut longer, "2027-03-02").unwrap();
 	let two_days = [three.clone(), rows(&[("2027-03-02", -6_613)])].concat();
 	assert_eq!(added(&longer), two_days);
+	let total: i64 = added(&longer).iter().map(|(_, amount)| amount).sum();
+	assert_eq!(total, -314_113);
 	assert_each_day_is_held_once(&longer);
 
 	let mut cleared = four_months_unpaid(|book| clear(book, "2027-04-01"));

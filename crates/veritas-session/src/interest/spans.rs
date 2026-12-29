@@ -491,6 +491,12 @@ fn started(
 	Some(moved).filter(|moved| moved != settings)
 }
 
+/// Whether the payments made on a day are recorded with no interest. One with
+/// interest in it may cover the days before it.
+pub(super) fn paid_none(facts: &LoanFacts, on: CivilDate) -> bool {
+	facts.paid_by(on) == Some(on) && facts.interest_paid_in(on, Some(on)).is_none()
+}
+
 /// Whether what the person said was unpaid when a payment was made has every
 /// day before it, as a balance that includes it does.
 fn in_a_figure(settings: &AccountInterest, paid: CivilDate) -> bool {
@@ -584,12 +590,7 @@ pub(super) fn rebuilt(
 	spans: &[InterestSpan],
 ) -> Result<Option<AccountInterest>, CoreError> {
 	let moved_past = set_up_before(settings);
-	// One with interest in it may cover the days before it.
-	let known = |paid: &CivilDate| {
-		facts.paid_by(*paid) == Some(*paid)
-			&& facts.interest_paid_in(*paid, Some(*paid)).is_none()
-			&& !in_a_figure(settings, *paid)
-	};
+	let known = |paid: &CivilDate| paid_none(facts, *paid) && !in_a_figure(settings, *paid);
 	let Some(set_up) = moved_past.or(settings.last_paid.filter(known)) else {
 		return Ok(None);
 	};
@@ -720,7 +721,7 @@ pub(super) fn start_inside(
 		return Ok(None);
 	};
 	let span = spans.iter().find(|span| span.covers(last));
-	let known = facts.paid_by(last) == Some(last) && settings.unpaid_at_start.is_none();
+	let known = paid_none(facts, last) && settings.unpaid_at_start.is_none();
 	let builds = (method, settings.interest_day);
 	let own = start_after(facts, last, builds, &[])?;
 	let Some(span) = span.filter(|span| known && span.from < own) else {

@@ -12,8 +12,8 @@ use super::cut::{Cut, cut};
 use super::redo::{Reworked, Setups, Stays, is_ours, ours};
 use super::spans::{
 	Removed, begin_before, covers_first_due, first_due_after, from_first_due, inside, let_go,
-	moved_start, never_paid_start, rebuilt, removed_ends, spans_after, start_after, start_inside,
-	took_before, without_interest,
+	moved_start, never_paid_start, paid_none, rebuilt, removed_ends, spans_after, start_after,
+	start_inside, took_before, without_interest,
 };
 use super::{
 	invalid, put_period, put_rate, put_settings, put_span, remove_rate, remove_span, stranded,
@@ -1127,6 +1127,7 @@ fn paid_before(current: &Current, wanted: &LoanDetails) -> Result<Option<CivilDa
 	if last < *since
 		|| paid != current.facts.last_paid()
 		|| wanted.unpaid.is_some()
+		|| !paid_none(&current.facts, last)
 		|| covers_first_due(last, *since, builds)?
 	{
 		return Ok(paid);

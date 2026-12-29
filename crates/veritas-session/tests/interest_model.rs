@@ -1731,11 +1731,24 @@ proptest! {
 		if !settings.active || compounds || !replaces || included {
 			return Ok(());
 		}
+		let form = interest::loan_form(book.data(), &id(loan), book.today).unwrap();
 		start_over(&mut book, loan, |details| {
 			let unpaid = details.unpaid.unwrap_or(Money::ZERO);
 			details.unpaid = Some(cents(unpaid.minor() + more));
 		}).unwrap();
 		let after = interest_so_far(&book, loan);
+		// A row that stays has what it took of an earlier figure already.
+		let data = book.data();
+		let account = id(loan);
+		let since = last.unwrap_or(data.account_interest[&account].accrue_from);
+		let kept = data.periods_of(&account).filter(|period| {
+			let stays = period.status == PeriodStatus::Rejected || data.estimate_row(period).is_none();
+			stays && period.end > since
+		});
+		let kept: i64 = kept.filter_map(|period| period.took_unpaid).map(Money::minor).sum();
+		let said = form.details.unpaid.unwrap_or(Money::ZERO).minor();
+		let beyond = |said: i64| (said - form.in_balance.interest.minor()).max(kept);
+		let more = beyond(said + more) - beyond(said);
 		// Its days are added up in two parts now.
 		prop_assert!((after - before - more).abs() <= 1, "{before} became {after}, not {more} more");
 	}

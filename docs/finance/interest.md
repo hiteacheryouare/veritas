@@ -660,6 +660,8 @@ Every change, including confirm, reject, keep, rate edits and a change of intere
     | January added, then cleared, retyped or deleted, then typed | 6930, took nothing | **7200** |
     | A waiting January showing 7870 is skipped | took 940 | **6260** |
     | First row of this table, then U corrected to 9500 (1440 beyond) | took 940 | **6760** |
+
+    Changed to monthly, due on the 31st, after January took 940, December's row is **10060** (6800 plus the 3260 not yet taken).
   - D is the date of the payment the figure is about. A figure given with the setup's last payment (`unpaid_at_start`) counts **whether or not that payment is in the register**. A later correction (`left_unpaid`, with its date in `left_unpaid_on`) counts only while a payment on D is in the register, and only the latest one is kept. For a loan never paid, D is the day its interest counts from, and A takes only rows dated before D. When the balance includes interest through D or later (INT-4.1g), the figure is not kept.
   - Loan details shows `A + what is owing beyond the balance`, and says beside it how much is already in the balance (A). When U is below A, no row changes, and the person is told by how much: they can correct a row's amount if the lender's statement says so. Our own rows after D are redone with it (INT-6.15).
   - When the person gives another last payment and leaves the figure as it was, it says only what wasn't in the balance: the part owing beyond it is kept, and A is worked out for the new date.
