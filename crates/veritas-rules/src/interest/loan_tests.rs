@@ -39,6 +39,8 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		unpaid_at_start: Money::ZERO,
 		left_unpaid: None,
 		rates: rates(&[(None, rate_e8)]),
+		stored: None,
+		bills: Vec::new(),
 		spans: Vec::new(),
 		periods: Vec::new(),
 		rows: vec![LoanRow {

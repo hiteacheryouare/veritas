@@ -62,6 +62,11 @@ pub(crate) struct LoanInterest {
 	/// What the payments through a day left unpaid, by the person's count.
 	pub(crate) left_unpaid: Option<(CivilDate, Money)>,
 	pub(crate) rates: RateHistory,
+	/// The payment stored on the loan.
+	pub(crate) stored: Option<Money>,
+	/// The least each bill that pays it pays it on a date, the one that pays the
+	/// most in a year first.
+	pub(crate) bills: Vec<(ScheduleId, Money)>,
 	/// Oldest first.
 	pub(crate) spans: Vec<InterestSpan>,
 	/// The periods with a record, oldest first.
@@ -196,6 +201,11 @@ impl LoanInterest {
 			unpaid_at_start: settings.unpaid_at_start.unwrap_or(Money::ZERO),
 			left_unpaid: settings.left_unpaid,
 			rates: RateHistory::of(budget, loan, 12)?,
+			stored: budget
+				.account_meta
+				.get(loan)
+				.and_then(|meta| meta.loan_payment),
+			bills: Vec::new(),
 			spans: budget.spans_of(loan).cloned().collect(),
 			periods: budget.periods_of(loan).cloned().collect(),
 			rows: Vec::new(),
@@ -209,6 +219,15 @@ impl LoanInterest {
 			.iter()
 			.filter_map(|period| period.transaction.clone())
 			.collect()
+	}
+
+	/// Whether a payment is large enough to settle a month still ahead of it
+	/// with interest beyond what is due (INT-4.2).
+	fn prepays(&self, payment: &LoanPayment) -> bool {
+		let own = |(bill, _): &&(ScheduleId, Money)| Some(bill) == payment.bill.as_ref();
+		let bill = self.bills.iter().find(own).or(self.bills.first());
+		let whole = bill.map(|(_, least)| *least).or(self.stored);
+		whole.is_none_or(|whole| payment.total >= whole)
 	}
 
 	pub(crate) fn not_paying(&self, on: CivilDate) -> bool {
@@ -846,7 +865,8 @@ impl<'a> Walk<'a> {
 		let all_covered = looks_to.is_none_or(|last| covered > last);
 		let before_the_first =
 			covered == next && looks_to.is_none() && self.in_first_month(payment)?;
-		while all_covered && !before_the_first && left > Money::ZERO {
+		let prepays = all_covered && !before_the_first && self.loan.prepays(payment);
+		while prepays && left > Money::ZERO {
 			let taken = if covered == next { taken } else { Money::ZERO };
 			let needs = less(self.month(&self.balances, covered)?, taken);
 			if needs == Money::ZERO || !half_of(left, needs) {
