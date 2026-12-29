@@ -169,8 +169,12 @@ pub fn set_loan_terms(
 			details.payment = terms.payment;
 			details.payment_day = terms.payment_day;
 			details.lender = terms.lender;
-		});
-		return change.map(|change| change.rows);
+		})?;
+		if !change.removed.dates.is_empty() {
+			let refusal = crate::interest::words::REMOVES_INTEREST;
+			return Err(CoreError::Invalid(refusal.to_owned()));
+		}
+		return Ok(change.rows);
 	}
 	let from = in_effect.and_then(|rate| rate.from);
 	let put = |from, value| {
@@ -976,21 +980,42 @@ pub(crate) fn posted_parts(posted: &Planned, lines: &[PaidLine]) -> Vec<Row> {
 		.collect()
 }
 
-/// LN-2: whether the bill has payments that never reached `loan`, which stay
-/// as they are when the bill is pointed at it.
-pub fn paid_outside(data: &BudgetData, bill: &ScheduleId, loan: &AccountId) -> bool {
-	let to_loan = |row: &Transaction| {
-		row.transfer
-			.as_ref()
-			.and_then(|other| data.transactions.get(other))
-			.is_some_and(|other| &other.account == loan)
+/// LN-2: whether the bill has payments other than those into `loan` that never
+/// reached any loan, so they stay spending when it is pointed at this one.
+pub fn paid_outside(
+	data: &BudgetData,
+	bill: &ScheduleId,
+	loan: &AccountId,
+	today: CivilDate,
+) -> Result<bool, CoreError> {
+	let linked = LinkedRows::new(data);
+	let to_a_loan = |row: &Transaction| {
+		let other = row.transfer.as_ref();
+		let Some(other) = other.and_then(|other| data.transactions.get(other)) else {
+			return Ok(false);
+		};
+		Ok::<_, CoreError>(
+			&other.account == loan
+				|| veritas_rules::is_loan(data, &linked, &other.account, today)?
+				|| veritas_rules::is_loan(data, &linked, &other.account, row.date)?,
+		)
 	};
-	data.transactions
+	let payments = data
+		.transactions
 		.values()
 		.filter(|row| alive(data, row) && !matches!(row.split, SplitRole::Child { .. }))
 		.filter(|row| &row.account != loan)
-		.filter(|row| veritas_rules::owner(data, row) == Some(bill))
-		.any(|row| !to_loan(row) && !children(data, &row.id).into_iter().any(to_loan))
+		.filter(|row| veritas_rules::owner(data, row) == Some(bill));
+	for row in payments {
+		let mut reached = to_a_loan(row)?;
+		for line in children(data, &row.id) {
+			reached = reached || to_a_loan(line)?;
+		}
+		if !reached {
+			return Ok(true);
+		}
+	}
+	Ok(false)
 }
 
 fn part_name(part: LoanPart) -> &'static str {

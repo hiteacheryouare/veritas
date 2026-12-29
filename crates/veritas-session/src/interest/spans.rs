@@ -126,6 +126,16 @@ pub(super) fn let_go(
 	account: &AccountId,
 	gone: impl Fn(&InterestPeriod) -> bool,
 ) -> Result<Removed, CoreError> {
+	let_go_or(data, account, gone, words::cleared)
+}
+
+/// [`let_go`] with what a cleared or reconciled row is refused with.
+pub(super) fn let_go_or(
+	data: &BudgetData,
+	account: &AccountId,
+	gone: impl Fn(&InterestPeriod) -> bool,
+	refusal: fn(CivilDate) -> String,
+) -> Result<Removed, CoreError> {
 	let mut removed = Removed::default();
 	for period in data.periods_of(account).filter(|period| gone(period)) {
 		removed.rows.push(remove_period(period));
@@ -136,7 +146,7 @@ pub(super) fn let_go(
 			continue;
 		};
 		if row.cleared || row.reconciled {
-			return Err(invalid(words::cleared(row.date)));
+			return Err(invalid(refusal(row.date)));
 		}
 		let lines = children(data, &row.id);
 		removed
@@ -555,6 +565,44 @@ pub(super) fn rebuilt(
 		None => set_up_again(settings, facts, (builds, spans), set_up)?,
 	};
 	Ok(Some(moved.unwrap_or_else(|| settings.clone())))
+}
+
+/// The settings once the payments in `data` are the loan's, when a stretch set
+/// its start back and they move it (INT-4.1a). It stays while interest from
+/// before the new start is on the loan or waiting, which only the person can
+/// take out.
+pub(super) fn start_by_payments(
+	data: &BudgetData,
+	settings: &AccountInterest,
+	today: CivilDate,
+) -> Result<Option<AccountInterest>, CoreError> {
+	let Some(method) = settings.loan_method() else {
+		return Ok(None);
+	};
+	if set_up_before(settings).is_none() {
+		return Ok(None);
+	}
+	let account = &settings.account;
+	let facts = LoanFacts::new(&LinkedRows::new(data), account, today)?;
+	let spans: Vec<InterestSpan> = data.spans_of(account).cloned().collect();
+	let builds = (method, settings.interest_day);
+	let moved = rebuilt(settings, &facts, builds, &spans)?.filter(|moved| moved != settings);
+	Ok(moved.filter(|moved| {
+		let mut periods = data.periods_of(account);
+		!periods.any(|period| begins_before(period, settings, moved))
+	}))
+}
+
+/// Whether interest booked or waiting since the old start begins before the new
+/// one (INT-11.1).
+pub(super) fn begins_before(
+	period: &InterestPeriod,
+	old: &AccountInterest,
+	new: &AccountInterest,
+) -> bool {
+	period.status != PeriodStatus::Rejected
+		&& period.start >= old.accrue_from
+		&& period.start < new.accrue_from
 }
 
 /// Where interest starts when the payment it was counted from is in a stretch

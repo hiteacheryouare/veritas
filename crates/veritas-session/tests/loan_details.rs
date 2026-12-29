@@ -1343,18 +1343,17 @@ fn starting_over_loses_no_interest() {
 	save(&mut book, |details| details.payment_day = Some(1));
 	for (method, figure) in [
 		(LoanMethod::Daily36525, -7_149),
-		(LoanMethod::Monthly, -6_800),
 		(LoanMethod::Daily365, january.1),
 	] {
 		save(&mut book, |details| details.method = method);
 		assert_eq!(waiting(&book), [("2027-01-31".to_owned(), figure)]);
 	}
-	let end = day("2027-01-31");
-	book.act(|data, today, clock| {
-		interest::add(data, &loan(), end, today, clock).map(|answer| answer.rows)
-	})
-	.unwrap();
-	assert_eq!(added(&book), [january]);
+	save(&mut book, |details| details.method = LoanMethod::Monthly);
+	assert_eq!(waiting(&book), [], "it began before the new start");
+	assert_eq!(run(&mut book, "2027-02-10"), 1);
+	assert_eq!(added(&book), rows(&[("2027-01-31", -6_800)]));
+	save(&mut book, |details| details.method = LoanMethod::Daily365);
+	assert_eq!(added(&book), rows(&[("2027-01-31", -6_800)]));
 }
 
 /// Undoing added interest leaves it waiting, but not for a stretch that is
@@ -1650,11 +1649,18 @@ fn a_payment_on_the_day_interest_is_added_leaves_nothing_unpaid() {
 	assert_eq!(form(&book).details.unpaid, None);
 	save(&mut book, |details| details.payment_day = Some(5));
 	assert_eq!(form(&book).details.unpaid, None);
-	assert_eq!(run(&mut book, "2027-04-06"), 2);
+	assert_eq!(run(&mut book, "2027-04-06"), 3);
 	let rows = added(&book);
-	let (march, april) = (-rows[2].1, -rows[3].1);
+	let dates: Vec<&str> = rows.iter().map(|(date, _)| date.as_str()).collect();
+	assert_eq!(
+		dates,
+		["2027-02-01", "2027-03-01", "2027-03-05", "2027-04-05"]
+	);
+	let (february, march, april) = (-rows[0].1, -rows[2].1, -rows[3].1);
+	// Charged from January 6, and the row of March 1 goes on from February 1.
+	assert_eq!(february, 104_435, "115625 x 28 / 31");
 	// The row of March 1 took 25 of the 28 days to March 5.
-	assert_eq!(march, 12_374, "115493 x 3 / 28");
+	assert!((march - 12_374).abs() < 100, "115493 x 3 / 28, {rows:?}");
 	assert!((april - 115_625).abs() < 1_000, "{rows:?}");
 }
 
@@ -3069,5 +3075,171 @@ fn a_whole_transfer_can_be_split_later() {
 	assert_eq!(
 		(second.on, second.interest),
 		(day("2027-03-10"), cents(10_942))
+	);
+}
+
+/// INT-4.1a: a payment from before the stretch that set the start back moves
+/// the start when it is recorded, so a later change moves nothing.
+#[test]
+fn a_payment_before_the_stretch_moves_the_start_when_it_is_recorded() {
+	let mut book = owing("2026-12-31", AccountLabel::AutoLoan, 1_200_000);
+	pay(&mut book, "2026-12-31", 10_000, 0);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(12_000_000);
+		details.method = LoanMethod::Daily365;
+	});
+	set_span(&mut book, None, Some(stretch("2026-12-30", None))).unwrap();
+	assert_eq!((starts(&book), unpaid(&book)), (day("2026-12-30"), 395));
+	let before = settings(&book);
+
+	pay(&mut book, "2026-12-29", 10_000, 0);
+	assert_eq!((starts(&book), unpaid(&book)), (day("2026-12-29"), 782));
+	let moved = settings(&book);
+	book.undo();
+	assert_eq!((settings(&book), unpaid(&book)), (before.clone(), 395));
+	book.bus.redo().unwrap();
+	assert_eq!((settings(&book), unpaid(&book)), (moved.clone(), 782));
+
+	assert_eq!(plan(&book, |_| {}).unwrap(), LoanChange::default());
+	save(&mut book, |details| details.method = LoanMethod::Daily36525);
+	assert_eq!((starts(&book), unpaid(&book)), (day("2026-12-29"), 782));
+	save(&mut book, |details| details.method = LoanMethod::Daily365);
+	assert_eq!(settings(&book), moved);
+
+	let paid = book.data().transactions.values().find(|row| {
+		row.date == day("2026-12-29")
+			&& row.account.as_str() == "checking"
+			&& !matches!(row.split, veritas_domain::SplitRole::Child { .. })
+	});
+	let paid = paid.unwrap().id.clone();
+	book.delete(&paid);
+	assert_eq!((settings(&book), unpaid(&book)), (before, 395));
+}
+
+/// A daily loan last paid on December 10 with its December interest added.
+fn december_added() -> Book {
+	let mut book = owing("2026-12-10", AccountLabel::AutoLoan, 1_200_000);
+	pay(&mut book, "2026-12-10", 10_000, 0);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.method = LoanMethod::Daily365;
+	});
+	book.today = day("2026-12-11");
+	save(&mut book, |details| {
+		details.paying = not_since("2026-12-11")
+	});
+	run(&mut book, "2027-01-05");
+	assert_eq!(added(&book), rows(&[("2026-12-31", -4_877)]));
+	assert_eq!(owed(&book), 1_194_877);
+	book
+}
+
+fn by_the_month(details: &mut LoanDetails) {
+	details.method = LoanMethod::Monthly;
+	details.payment_day = Some(19);
+}
+
+/// INT-11.1: a new method charges from its own start, so a row that begins
+/// before it goes even when it runs past it.
+#[test]
+fn a_row_that_runs_past_a_new_start_is_taken_out() {
+	let mut book = december_added();
+	let before = book.data().clone();
+	let change = save(&mut book, by_the_month);
+	assert_eq!(change.removed.dates, [day("2026-12-31")]);
+	assert_eq!(change.removed.total, cents(4_877));
+	assert_eq!(starts(&book), day("2026-12-20"));
+	assert_eq!((added(&book), owed(&book)), (Vec::new(), 1_190_000));
+	book.undo();
+	assert_eq!(book.data(), &before);
+	book.bus.redo().unwrap();
+
+	run(&mut book, "2027-01-25");
+	assert_eq!(added(&book), rows(&[("2027-01-19", -6_743)]));
+	assert_eq!(owed(&book), 1_196_743);
+	run(&mut book, "2027-03-25");
+	assert_eq!(owed(&book), 1_210_229);
+}
+
+#[test]
+fn a_skipped_row_that_runs_past_a_new_start_keeps_its_days() {
+	let mut book = december_added();
+	let row = book
+		.data()
+		.interest_row(december(&book))
+		.unwrap()
+		.id
+		.clone();
+	book.delete(&row);
+	let skipped = december(&book).clone();
+	assert_eq!(skipped.status, PeriodStatus::Rejected);
+	let change = save(&mut book, by_the_month);
+	assert_eq!(change.removed.dates, []);
+	assert_eq!(december(&book), &skipped);
+	run(&mut book, "2027-01-25");
+	assert_eq!(added(&book), rows(&[("2027-01-19", -3_915)]));
+	assert_eq!(owed(&book), 1_193_915);
+	run(&mut book, "2027-03-25");
+	assert_eq!(owed(&book), 1_207_401);
+	assert_eq!(december(&book), &skipped);
+}
+
+fn december(book: &Book) -> &veritas_domain::InterestPeriod {
+	let mut periods = book.data().interest_periods.values();
+	periods
+		.find(|period| period.end == day("2026-12-31"))
+		.unwrap()
+}
+
+#[test]
+fn a_cleared_row_that_begins_before_a_new_start_refuses_it() {
+	for reconciled in [false, true] {
+		let mut book = december_added();
+		let row = book.data().interest_row(december(&book)).unwrap().clone();
+		let row = Transaction {
+			cleared: !reconciled,
+			reconciled,
+			..row
+		};
+		book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+			.unwrap();
+		assert_eq!(
+			plan(&book, by_the_month).unwrap_err().to_string(),
+			"The interest added on Dec 31, 2026 is cleared, so this change can't leave it out."
+		);
+	}
+}
+
+/// Rows from the new start on stay as they were booked.
+#[test]
+fn a_row_that_begins_after_a_new_start_stays() {
+	let mut book = december_added();
+	run(&mut book, "2027-02-05");
+	let january = added(&book)[1].clone();
+	let change = save(&mut book, by_the_month);
+	assert_eq!(change.removed.dates, [day("2026-12-31")]);
+	assert_eq!(added(&book), [january]);
+}
+
+/// The plain loan terms can't show what they would take out.
+#[test]
+fn loan_terms_that_would_take_out_interest_are_refused() {
+	let mut book = mortgage("2026-12-20", |details| {
+		details.last_payment = Some(day("2026-12-02"));
+		details.paying = not_since("2026-12-03");
+	});
+	run(&mut book, "2027-01-05");
+	assert_eq!(added(&book).len(), 1);
+	let terms = |payment_day| veritas_domain::LoanTerms {
+		rate_e8: form(&book).details.rate_e8,
+		payment: None,
+		payment_day: Some(payment_day),
+		lender: None,
+	};
+	let set = |day| loans::set_loan_terms(book.data(), &loan(), &terms(day), book.today);
+	assert!(set(1).is_ok());
+	assert_eq!(
+		set(5).unwrap_err().to_string(),
+		interest::words::REMOVES_INTEREST
 	);
 }

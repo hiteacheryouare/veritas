@@ -1060,7 +1060,7 @@ fn projected(book: &Book) -> veritas_forecast::Projection {
 	let forecaster = Forecaster::new(book.data()).unwrap();
 	let through = Forecaster::horizon_end(book.today).unwrap();
 	let known = forecaster.scheduled_flows(book.today, through).unwrap();
-	forecaster.project(book.today, &known.flows, None).unwrap()
+	forecaster.project(book.today, &known, None).unwrap()
 }
 
 /// forecasting.md FC-1, Income typed ahead: it is part of its own month's
@@ -1355,6 +1355,66 @@ fn two_small_payments_with_interest_leave_the_next_months_interest_due() {
 	assert_eq!(form.due.unwrap().interest, Some(cents(131)));
 }
 
+/// interest.md INT-4.2: what a loan is paid now says nothing about whether an
+/// earlier payment was a whole one.
+#[test]
+fn a_raised_payment_leaves_the_months_before_it() {
+	let paid = |stored: Option<i64>, ended: bool| {
+		let mut book = Book::with("2026-12-04", |data| {
+			let mut lent = labeled(AccountLabel::AutoLoan);
+			lent.meta.loan_payment = stored.map(cents);
+			lent.meta.loan_payment_day = Some(28);
+			add_loan(data, "car", 500_000, lent);
+			track(
+				data,
+				"car",
+				LoanMethod::Monthly,
+				28,
+				"2026-09-29",
+				4_500_000,
+			);
+		});
+		if ended {
+			let until = |last: &str| {
+				let BillDate::Repeat(repeat) = monthly("2026-10-28") else {
+					panic!("a repeat");
+				};
+				BillDate::Repeat(Repeat {
+					end: RepeatEnd::OnDate(day(last)),
+					..repeat
+				})
+			};
+			book.add("old", &to("car", 34_000, until("2026-12-01")));
+			book.add("new", &to("car", 36_000, monthly("2026-12-28")));
+		}
+		for on in ["2026-10-28", "2026-11-28", "2026-12-03"] {
+			record(&mut book, "car", on, 34_000, 2_000, 0);
+		}
+		if ended {
+			let rows: Vec<Row> = book
+				.data()
+				.transactions
+				.values()
+				.filter(|row| row.amount == cents(-34_000))
+				.map(|row| {
+					Row::Transaction(veritas_domain::Transaction {
+						schedule: Some(ScheduleId::new("old")),
+						..row.clone()
+					})
+				})
+				.collect();
+			assert_eq!(rows.len(), 3);
+			book.act(|_, _, _| Ok(rows.clone())).unwrap();
+		}
+		let draft = draft_payment("car", "2027-01-28", 35_000, 0, 0);
+		let form = loans::payment_preview(book.data(), &draft, day("2027-01-28")).unwrap();
+		form.due.unwrap().interest
+	};
+	assert_eq!(paid(Some(34_000), false), Some(cents(1_515)));
+	assert_eq!(paid(Some(35_000), false), Some(cents(1_515)));
+	assert_eq!(paid(None, true), Some(cents(1_515)), "an ended bill's");
+}
+
 fn stored_payment(is_tracked: bool, due: u8, today: &str, from: &str) -> Book {
 	Book::with(today, |data| {
 		let mut lent = labeled(AccountLabel::AutoLoan);
@@ -1520,9 +1580,72 @@ fn a_projected_line_that_matches_a_typed_one_is_not_typed() {
 	let escrow = dated(&book);
 	let escrow = escrow.iter().filter(|flow| flow.1 == -2_500);
 	assert_eq!(escrow.count(), 2);
-	// 1600 less 1505 of interest, and 5000 less 2500 of escrow.
+	// Interest paid before is the loan's, and so is the escrow.
 	let january = projected(&book).months[1].baselined_net_flow;
-	assert_eq!(january, cents(-95 - 2_500));
+	assert_eq!(january, cents(0));
+}
+
+/// forecasting.md FC-1, A stored payment's interest and escrow: the loan's own
+/// flows repeat them, so no baseline does. What else is spent there stays.
+#[test]
+fn a_stored_payments_interest_and_escrow_are_in_no_baseline() {
+	let months = |book: &Book| -> Vec<(i64, i64)> {
+		let months = projected(book).months.into_iter().take(3);
+		months
+			.map(|month| {
+				let known = month.known_net_income.minor();
+				(known, month.baselined_net_flow.minor())
+			})
+			.collect()
+	};
+	for is_mapped in [true, false] {
+		let mut book = paid_by_hand(true, "2026-12-28");
+		if !is_mapped {
+			book.found(|data| {
+				let parts = data.loan_payment_parts.values().cloned();
+				parts
+					.map(|part| {
+						Row::LoanPaymentPart(veritas_domain::LoanPaymentPart {
+							tombstone: true,
+							..part
+						})
+					})
+					.collect()
+			});
+		}
+		let none = months(&book);
+		assert_eq!(
+			none.iter().map(|(_, rest)| *rest).collect::<Vec<_>>(),
+			[0, 0, 0]
+		);
+		// 60 a month of other spending filed with the escrow.
+		book.found(|_| each_month("escrow", -6_000, 0));
+		let with: Vec<_> = months(&book).iter().map(|(_, rest)| *rest).collect();
+		assert_eq!(with, [-6_000, -6_000, -6_000], "mapped: {is_mapped}");
+
+		// Typed for January, the loan's own lines leave that spending.
+		record(&mut book, "car", "2027-01-10", 35_000, 1_600, 5_000);
+		assert_eq!(months(&book)[1], (-6_600, -6_000));
+	}
+}
+
+/// A loan with no payment to read is not forecast, so its month stays in the
+/// baseline.
+#[test]
+fn a_loan_that_is_not_forecast_leaves_its_interest_in_the_baseline() {
+	let mut book = paid_by_hand(true, "2026-12-28");
+	book.found(|data| {
+		let mut meta = data.account_meta[&AccountId::new("car")].clone();
+		meta.loan_payment = None;
+		vec![Row::AccountMeta(veritas_domain::AccountMetaRow {
+			account: AccountId::new("car"),
+			meta,
+		})]
+	});
+	assert_eq!(
+		projected(&book).months[1].baselined_net_flow,
+		cents(-1_600 - 5_000)
+	);
 }
 
 /// A payment as Actual has it, with nothing to say which line is which.

@@ -120,7 +120,7 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | Its choices | Every month, Every 3 months, Every 6 months, Once a year, Never, it's fixed |
 | Under the card, starting to pay again | We'll add interest one last time, through {date}. |
 | Under the card, not paying and interest is charged | We'll add its interest to the balance on the last day of each month. |
-| Under the card, starting to pay removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
+| Under the card, starting to pay or a new way interest builds or payment day removes interest already added | This removes the interest we added on {dates}, {amount} in all. |
 | Disclosure | More Options |
 | More Options | Interest builds |
 | Its choices | Every day, By the month |
@@ -133,6 +133,7 @@ Every word on the interest, loan and bill screens: buttons, labels, captions, no
 | More Options, not paying | Interest on added interest |
 | Its choices | Not yet, From a date…, As it's added |
 | More Options | Lender |
+| Refused because a row is cleared, after a new way interest builds or payment day | The interest added on {date} is cleared, so this change can't leave it out. |
 | Buttons | Cancel, Save |
 | An on-budget loan with added interest, moving on budget | This loan has interest we added to it, so it stays off budget. |
 

@@ -689,10 +689,10 @@ fn pointing_a_bill_at_its_loan_changes_no_past_row() {
 	book.add("home", &lender);
 	let id = veritas_domain::ScheduleId::new("home");
 	let loan = AccountId::new("home");
-	assert!(!loans::paid_outside(book.data(), &id, &loan));
+	assert!(!loans::paid_outside(book.data(), &id, &loan, book.today).unwrap());
 	book.run("2026-12-01");
 	let december = book.posted("home", "2026-12-01").unwrap();
-	assert!(loans::paid_outside(book.data(), &id, &loan));
+	assert!(loans::paid_outside(book.data(), &id, &loan, book.today).unwrap());
 	let before = book.row(&december).clone();
 	book.act(|data, today, _| {
 		veritas_session::bills::edit_bill(data, &id, &to_home(204_000, "2026-12-01"), today)
@@ -713,6 +713,41 @@ fn pointing_a_bill_at_its_loan_changes_no_past_row() {
 	let february = book.posted("home", "2027-02-01").unwrap();
 	assert!(book.lines(&february).is_empty());
 	assert_eq!(book.row(&february).category, Some(CategoryId::new("bills")));
+}
+
+/// LN-2: what the bill paid another loan isn't spending, so nothing is said of
+/// it.
+#[test]
+fn a_bill_moved_to_another_loan_says_nothing_of_what_it_paid_the_first() {
+	let mut book = home_at(Some(450), |data| {
+		add_loan(
+			data,
+			"car",
+			2_000_000,
+			borrowed(AccountLabel::AutoLoan, None),
+		);
+	});
+	book.run("2027-01-01");
+	assert!(book.posted("home", "2027-01-01").is_some());
+	let id = ScheduleId::new("home");
+	let outside = |book: &Book| {
+		loans::paid_outside(book.data(), &id, &AccountId::new("car"), book.today).unwrap()
+	};
+	assert!(!outside(&book));
+	let january = book.posted("home", "2027-01-01").unwrap();
+	let ordinary = Transaction {
+		id: TransactionId::new("ordinary"),
+		date: day("2026-12-20"),
+		amount: cents(-5_000),
+		payee: None,
+		category: Some(CategoryId::new("bills")),
+		split: SplitRole::None,
+		transfer: None,
+		..book.row(&january).clone()
+	};
+	book.act(|_, _, _| Ok(vec![Row::Transaction(ordinary.clone())]))
+		.unwrap();
+	assert!(outside(&book));
 }
 
 #[test]

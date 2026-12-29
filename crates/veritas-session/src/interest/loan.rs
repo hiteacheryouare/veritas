@@ -9,8 +9,9 @@ use veritas_domain::{
 use veritas_rules::{Entry, InterestBook, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
 use super::spans::{
-	Removed, first_due_after, from_first_due, inside, let_go, moved_start, never_paid_start,
-	rebuilt, removed_ends, spans_after, start_after, start_inside, took_before, without_interest,
+	Removed, begins_before, first_due_after, from_first_due, inside, let_go, let_go_or,
+	moved_start, never_paid_start, rebuilt, removed_ends, spans_after, start_after, start_inside,
+	took_before, without_interest,
 };
 use super::{
 	invalid, put_period, put_rate, put_settings, put_span, remove_rate, remove_span, stranded,
@@ -458,6 +459,9 @@ fn saved(
 		let taken = included_changed(current, &settings, &change.rows)?;
 		change.rows.extend(taken.rows.clone());
 		change.removed.join(taken)?;
+		let taken = set_up_differently(current, before, wanted, &settings, &change.rows)?;
+		change.rows.extend(taken.rows.clone());
+		change.removed.join(taken)?;
 		if new_dates(before, wanted) {
 			let waiting = still_waiting(current, &settings, &spans)?;
 			change.rows.extend(waiting);
@@ -559,6 +563,31 @@ fn included_changed(
 	});
 	ends.extend(first.map(|period| period.end));
 	let_go(data, account, |period| ends.contains(&period.end))
+}
+
+/// Takes out the interest that begins before the start a new method or payment
+/// day gives, which is charged from there (INT-11.1).
+fn set_up_differently(
+	current: &Current,
+	before: &LoanDetails,
+	wanted: &LoanDetails,
+	after: &AccountInterest,
+	changes: &[Row],
+) -> Result<Removed, CoreError> {
+	let builds = |settings: &AccountInterest| (settings.loan_method(), settings.interest_day);
+	let old = current.settings.filter(|old| builds(old) != builds(after));
+	let Some(old) = old.filter(|_| !new_dates(before, wanted)) else {
+		return Ok(Removed::default());
+	};
+	let gone = removed_ends(changes);
+	let takes =
+		|period: &InterestPeriod| !gone.contains(&period.end) && begins_before(period, old, after);
+	let_go_or(
+		current.data,
+		current.account,
+		takes,
+		words::cleared_before_start,
+	)
 }
 
 fn new_dates(before: &LoanDetails, wanted: &LoanDetails) -> bool {

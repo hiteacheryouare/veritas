@@ -387,8 +387,8 @@ fn details(
 	Ok(())
 }
 
-/// Changes how a loan's interest builds. What waited still waits, unless its
-/// days are now ones the last payment covered.
+/// Changes how a loan's interest builds. What waited still waits, unless it
+/// began before the new start.
 fn start_over(
 	book: &mut Book,
 	loan: &str,
@@ -408,7 +408,7 @@ fn start_over(
 	let open = |state| matches!(state, TileState::Due | TileState::Held);
 	for was in before.iter().filter(|was| open(was.state)) {
 		let now = after.iter().find(|now| now.end == was.end);
-		if was.state == TileState::Held && was.end >= from {
+		if was.state == TileState::Held && was.start >= from {
 			assert!(now.is_some_and(|now| open(now.state)), "{loan}: {was:?}");
 		}
 	}
@@ -961,6 +961,78 @@ fn periods(book: &Book) -> Vec<(CivilDate, CivilDate, i64)> {
 		.collect()
 }
 
+/// INT-4.1a: a payment recorded before the stretch that set the start back
+/// once left its days out until the method changed.
+#[test]
+fn a_payment_recorded_before_a_stretch_moves_its_start_at_once() {
+	let mut book = household();
+	for step in [
+		Step::Pay(0, 1, 5_000, Interest::Suggested),
+		Step::NotPaying(0, 2),
+		Step::Pay(0, 3, 5_000, Interest::Suggested),
+	] {
+		take(&mut book, &step).unwrap();
+	}
+	let (start, _) = started_from(&book);
+	let before = interest_so_far(&book, "car");
+	assert_eq!((start, before), (day("2026-12-29"), 1_188));
+	start_over(&mut book, "car", |details| {
+		details.method = LoanMethod::Daily36525;
+	})
+	.unwrap();
+	assert_eq!(started_from(&book).0, start);
+	assert_eq!(interest_so_far(&book, "car"), 1_187);
+}
+
+type Builds = (LoanMethod, u8);
+
+fn builds() -> impl Strategy<Value = Builds> {
+	prop_oneof![
+		(1..32u8).prop_map(|day| (LoanMethod::Daily365, day)),
+		(1..32u8).prop_map(|day| (LoanMethod::Daily36525, day)),
+		(1..32u8).prop_map(|day| (LoanMethod::Monthly, day)),
+	]
+}
+
+/// A loan paid once on `paid` that nobody has paid since `stopped`.
+fn paid_once((method, payment_day): Builds, paid: CivilDate, stopped: CivilDate) -> Book {
+	let mut book = Book::with(&stopped.to_string(), |data| {
+		add_loan(data, "car", 1_200_000, label(AccountLabel::AutoLoan));
+	});
+	let payment = draft("car", paid, 10_000, 0);
+	book.act(|data, today, clock| {
+		let rules = RuleBook::new(data);
+		loans::record_payment(data, &payment, &rules, today, clock).map(|(rows, _)| rows)
+	})
+	.unwrap();
+	let set_up = |now: &mut interest::LoanDetails| {
+		now.rate_e8 = Some(6_800_000);
+		now.method = method;
+		now.payment_day = Some(payment_day);
+		now.paying = Paying::No {
+			since: stopped,
+			interest: interest::StillBuilding::Yes,
+			added: interest::ChargedOnAdded::NotYet,
+		};
+	};
+	let today = book.today;
+	book.found(|data| {
+		let mut now = interest::loan_form(data, &id("car"), today)
+			.unwrap()
+			.details;
+		set_up(&mut now);
+		interest::save_loan(data, &id("car"), &now, today)
+			.unwrap()
+			.rows
+	});
+	book
+}
+
+fn started_from(book: &Book) -> (CivilDate, Option<CivilDate>) {
+	let settings = &book.data().account_interest[&id("car")];
+	(settings.accrue_from, settings.last_paid)
+}
+
 proptest! {
 	#![proptest_config(ProptestConfig {
 		failure_persistence: None,
@@ -992,7 +1064,8 @@ proptest! {
 
 	/// The two daily years are 0.07% apart, so changing one for the other
 	/// leaves about as much on the loan and unpaid. Changing how interest
-	/// builds and changing it back leaves everything as it was.
+	/// builds and changing it back leaves everything as it was, unless
+	/// that took out a row from before a start.
 	#[test]
 	fn a_new_way_to_build_loses_no_interest(
 		steps in proptest::collection::vec(steps(), 1..25),
@@ -1016,17 +1089,93 @@ proptest! {
 		for loan in LOANS {
 			let was = book.data().account_interest[&id(loan)].clone();
 			let before = interest_so_far(&book, loan);
+			let records = |book: &Book| -> Vec<_> {
+				book.data().periods_of(&id(loan)).cloned().collect()
+			};
+			let recorded = records(&book);
 			let details = interest::loan_form(book.data(), &id(loan), book.today).unwrap().details;
-			start_over(&mut book, loan, |details| {
+			let another = |details: &mut interest::LoanDetails| {
 				details.payment_day = Some(payment_day);
 				details.method = if monthly { LoanMethod::Monthly } else { LoanMethod::Daily365 };
-			}).unwrap();
-			start_over(&mut book, loan, |now| {
+			};
+			let back = |now: &mut interest::LoanDetails| {
 				now.payment_day = details.payment_day;
 				now.method = details.method;
-			}).unwrap();
-			prop_assert_eq!(interest_so_far(&book, loan), before);
+			};
+			// Refused while a row it takes out is cleared.
+			let done = start_over(&mut book, loan, another).and_then(|()| start_over(&mut book, loan, back));
+			if done.is_err() {
+				let cleared = interest_rows(book.data()).iter().any(|row| book.row(row).cleared);
+				prop_assert!(cleared, "{done:?}");
+				return Ok(());
+			}
+			if records(&book) == recorded {
+				prop_assert_eq!(interest_so_far(&book, loan), before);
+			}
 			prop_assert_eq!(&book.data().account_interest[&id(loan)], &was);
+		}
+	}
+
+	/// INT-11.1: a loan set up another way is as one set up that way from the
+	/// start, but for rows that begin after its new start.
+	#[test]
+	fn a_new_setup_charges_from_its_own_start(
+		(old, new) in (builds(), builds()),
+		(paid, gap) in (0..45i64, 1..45i64),
+		(ran, then) in (0..100i64, 0..100i64),
+	) {
+		let paid = days_after(day("2026-12-01"), paid);
+		let stopped = days_after(paid, gap);
+		let mut book = paid_once(old, paid, stopped);
+		let mut fresh = paid_once(new, paid, stopped);
+		wait(&mut book, ran);
+		wait(&mut fresh, ran);
+		let (from, _) = started_from(&book);
+		let before: Vec<_> = book.data().interest_periods.values().cloned().collect();
+		let change = |now: &mut interest::LoanDetails| {
+			now.method = new.0;
+			now.payment_day = Some(new.1);
+		};
+		details(&mut book, "car", change).unwrap();
+		let (start, last_paid) = started_from(&book);
+		let kept = book.data().interest_periods.values();
+		prop_assert!(kept.clone().all(|kept| kept.start < from || kept.start >= start));
+		prop_assert!(before.iter().filter(|was| was.start >= start).all(|was| kept.clone().any(|kept| kept == was)));
+		wait(&mut book, then);
+		wait(&mut fresh, then);
+		if before.iter().all(|was| was.start < start) {
+			prop_assert_eq!((start, last_paid), started_from(&fresh));
+			prop_assert_eq!(periods(&book), periods(&fresh));
+			prop_assert_eq!(interest_so_far(&book, "car"), interest_so_far(&fresh, "car"));
+		}
+	}
+
+	/// INT-4.1a: payments move a start as they are made, so saving the same
+	/// setup again moves nothing.
+	#[test]
+	fn a_setup_worked_out_again_starts_where_it_did(steps in proptest::collection::vec(steps(), 1..40)) {
+		let mut book = household();
+		for step in &steps {
+			let _ = take(&mut book, step);
+		}
+		let was = book.data().account_interest[&id("car")].clone();
+		let method = match was.loan_method().unwrap() {
+			LoanMethod::Daily365 => LoanMethod::Daily36525,
+			LoanMethod::Daily36525 => LoanMethod::Daily365,
+			LoanMethod::Monthly => return Ok(()),
+		};
+		let before = book.data().clone();
+		if details(&mut book, "car", |now| now.method = method).is_err() {
+			return Ok(());
+		}
+		let (start, _) = started_from(&book);
+		let waits = before.periods_of(&id("car")).any(|period| {
+			period.status != PeriodStatus::Rejected
+				&& period.start >= was.accrue_from
+				&& period.start < start
+		});
+		if !waits {
+			prop_assert_eq!(started_from(&book), (was.accrue_from, was.last_paid));
 		}
 	}
 

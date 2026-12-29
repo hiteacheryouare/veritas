@@ -223,11 +223,20 @@ impl LoanInterest {
 
 	/// Whether a payment is large enough to settle a month still ahead of it
 	/// with interest beyond what is due (INT-4.2).
-	fn prepays(&self, payment: &LoanPayment) -> bool {
+	fn prepays(&self, payment: &LoanPayment) -> Result<bool, CoreError> {
 		let own = |(bill, _): &&(ScheduleId, Money)| Some(bill) == payment.bill.as_ref();
 		let bill = self.bills.iter().find(own).or(self.bills.first());
 		let whole = bill.map(|(_, least)| *least).or(self.stored);
-		whole.is_none_or(|whole| payment.total >= whole)
+		if whole.is_none_or(|whole| payment.total >= whole) {
+			return Ok(true);
+		}
+		let due_by = |day| interest_day_until(day, self.day);
+		let until = due_by(day_before(due_by(payment.on)?)?)?;
+		let after = due_by(day_before(until)?)?;
+		let paid_then = self.payments.iter();
+		let paid_then = paid_then.filter(|paid| paid.on > after && paid.on <= until);
+		let received = Money::checked_sum(paid_then.map(|paid| paid.total))?;
+		Ok(received > Money::ZERO && payment.total >= received)
 	}
 
 	pub(crate) fn not_paying(&self, on: CivilDate) -> bool {
@@ -865,7 +874,8 @@ impl<'a> Walk<'a> {
 		let all_covered = looks_to.is_none_or(|last| covered > last);
 		let before_the_first =
 			covered == next && looks_to.is_none() && self.in_first_month(payment)?;
-		let prepays = all_covered && !before_the_first && self.loan.prepays(payment);
+		let ahead = all_covered && !before_the_first && left > Money::ZERO;
+		let prepays = ahead && self.loan.prepays(payment)?;
 		while prepays && left > Money::ZERO {
 			let taken = if covered == next { taken } else { Money::ZERO };
 			let needs = less(self.month(&self.balances, covered)?, taken);
@@ -1021,10 +1031,15 @@ impl<'a> Walk<'a> {
 
 impl LoanInterest {
 	/// Whether days of the month after `end` are left to its due date: a span
-	/// ends there, or did when the row was added.
+	/// ends there, or did when the row was added, or a row we have goes on from
+	/// it.
 	fn part_ends_on(&self, end: CivilDate) -> bool {
+		let next = |period: &InterestPeriod| day_after(end).is_ok_and(|next| period.start == next);
 		self.span_on(end).is_none_or(|span| span.until == Some(end))
-			|| self.periods.iter().any(|period| period.end == end)
+			|| self
+				.periods
+				.iter()
+				.any(|period| period.end == end || next(period))
 	}
 }
 

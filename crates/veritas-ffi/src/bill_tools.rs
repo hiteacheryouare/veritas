@@ -513,9 +513,13 @@ impl Session {
 			if !veritas_rules::is_loan(data, &LinkedRows::new(data), &loan, today)? {
 				return Ok(None);
 			}
-			let outside = bill_id.is_some_and(|id| {
-				veritas_session::loans::paid_outside(data, &ScheduleId::new(id), &loan)
-			});
+			let outside = match bill_id {
+				Some(id) => {
+					let bill = ScheduleId::new(id);
+					veritas_session::loans::paid_outside(data, &bill, &loan, today)?
+				}
+				None => false,
+			};
 			Ok(Some(BillLoan {
 				name: data
 					.accounts
