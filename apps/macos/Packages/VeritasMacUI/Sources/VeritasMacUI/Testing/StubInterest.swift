@@ -20,6 +20,9 @@ final class StubInterest: @unchecked Sendable {
 	var payment: String?
 	/// Interest already in the car loan's balance, with none built since, as on the first payment after a deferment.
 	var alreadyAdded: Int64 = 0
+	var laterPayments: [LaterInterest] = []
+	/// A new payment day takes out October's interest, or can't because that row is cleared.
+	var isOctoberCleared = false
 
 	var scene: Scene {
 		get { lock.withLock { shown } }
@@ -56,7 +59,19 @@ final class StubInterest: @unchecked Sendable {
 	/// None of what is typed is new until all that was added is covered.
 	func twice(_ interest: Int64) -> LoanInterestTwice? {
 		guard alreadyAdded > 0, interest > 0 else { return nil }
-		return LoanInterestTwice(amount: min(interest, alreadyAdded), through: "2026-10-31", newInterest: 0, laterPayments: [])
+		return LoanInterestTwice(amount: min(interest, alreadyAdded), through: "2026-10-31", newInterest: 0, laterPayments: laterPayments)
+	}
+
+	/// The same for a bill that pays the loan, once its interest is typed.
+	func due(_ payment: BillPaymentPreview, isTyped: Bool) -> BillPaymentPreview {
+		guard isTyped, let line = payment.lines.firstIndex(where: { $0.loanAccountId == "carloan" && $0.part == .interest }), let rest = payment.restLine,
+			let twice = twice(-payment.lines[line].amount) else { return payment }
+		var payment = payment, lines = payment.lines
+		lines[Int(rest)].amount += lines[line].amount
+		lines[line].amount = 0
+		payment.countedTwice = [BillInterestTwice(loanAccountId: "carloan", loanName: "Car loan", interest: -payment.lines[line].amount, twice: twice)]
+		payment.linesWithout = lines
+		return payment
 	}
 
 	private static let wholeInterest: Int64 = 8_020
@@ -118,7 +133,11 @@ final class StubInterest: @unchecked Sendable {
 		draft.accountId == "carloan" && draft.payeeName?.localizedCaseInsensitiveContains("interest") == true ? .inPayments : nil
 	}
 
-	func preview(of details: LoanDetails) -> LoanDetailsPreview {
+	func preview(of details: LoanDetails) throws -> LoanDetailsPreview {
+		if details.paymentDay != loanDetails().details.paymentDay {
+			if isOctoberCleared { throw FfiError.Invalid(message: "The interest added on Oct 31 is cleared, so this change can't leave it out.") }
+			return LoanDetailsPreview(addsThrough: nil, adds: nil, removes: InterestRemoved(dates: ["2026-10-31"], amount: 5_020, payments: []))
+		}
 		if case .no(_, true, _, _) = details.paying, scene == .plain, !details.balanceIncludesInterest {
 			return LoanDetailsPreview(addsThrough: nil, adds: LoanInterestToAdd(first: "2026-08-31", last: "2026-10-31", total: 9_840), removes: nil)
 		}

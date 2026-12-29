@@ -823,7 +823,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func interestOverview(today: String) async throws -> InterestOverview { try interestStore.overview(owed: owed("carloan")) }
 	func interestRates(_ accountID: String) async throws -> InterestRates { interestStore.rates(isLoan: accountStore.isLoan(accountID)) }
 	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { interestStore.loanDetails() }
-	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { interestStore.preview(of: details) }
+	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { try interestStore.preview(of: details) }
 	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { interestStore.countedElsewhere(draft) }
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { true }
 	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { "2026-12-01" }
@@ -1004,7 +1004,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func billsOverview(today: String) async throws -> BillsOverview { billStore.overview() }
 	func automationsOverview(today: String) async throws -> AutomationsOverview { billStore.automations() }
 	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { billStore.calendar(month) }
-	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview { try billStore.paymentPreview(payment) }
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview {
+		interestStore.due(try billStore.paymentPreview(payment), isTyped: payment.lines != nil)
+	}
 	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? { billStore.loan(payeeID: payeeID) }
 	func billPictures() async throws -> [BillPicture] { billStore.billPictures() }
 	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices { billStore.filingChoices(bill) }
@@ -1021,7 +1023,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity { try StubStatements.ownersEquity(first: first, last: last) }
 	func taxSummary(year: Int32) async throws -> TaxSummary {
 		var summary = try StubTax.summary(year: year)
-		if year == 2026 { summary.waitingInterest = interestStore.waitingInTax() }
+		if year == 2026 {
+			summary.waitingInterest = interestStore.waitingInTax()
+			summary.offBudgetEstimated = interestStore.scene == .several ? 3_123 : 0
+		}
 		return summary
 	}
 	func taxSetup() async throws -> TaxSetup { taxSetupStore.setup() }
