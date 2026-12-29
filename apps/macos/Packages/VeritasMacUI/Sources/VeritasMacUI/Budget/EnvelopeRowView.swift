@@ -477,6 +477,13 @@ struct EnvelopeRowView: View {
 struct EditPreview: View {
 	let field: AmountFieldModel
 	let format: MoneyFormat
+	/// How long typing must stop before VoiceOver hears what the field comes to.
+	static let pause: Duration = .milliseconds(700)
+
+	private struct Typed: Equatable {
+		let text: String
+		let preview: Int64?
+	}
 
 	static func spoken(_ preview: Int64, format: MoneyFormat) -> String {
 		"Comes to \(format.amount(preview))"
@@ -500,8 +507,11 @@ struct EditPreview: View {
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .trailing)
-		.onChange(of: field.preview) { _, preview in
-			if let preview { AccessibilityNotification.Announcement(Self.spoken(preview, format: format)).post() }
+		.task(id: Typed(text: field.text, preview: field.preview)) {
+			guard let preview = field.preview else { return }
+			try? await Task.sleep(for: Self.pause)
+			guard !Task.isCancelled else { return }
+			SelectionSpeech.say(Self.spoken(preview, format: format))
 		}
 	}
 }

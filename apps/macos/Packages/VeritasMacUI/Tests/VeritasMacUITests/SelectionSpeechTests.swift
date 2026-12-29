@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import Testing
 import VeritasCore
 import VeritasKit
@@ -31,5 +33,28 @@ struct SelectionSpeechTests {
 			#expect(spoken == EnvelopeRowView.spoken(row, isIncome: screen.group(of: id)?.isIncome == true, format: screen.format))
 			#expect(spoken.hasPrefix(row.name))
 		}
+	}
+
+	@Test func voiceOverHearsWhatTheFieldComesToOnceTypingPauses() async throws {
+		var heard: [String] = []
+		let post = SelectionSpeech.post
+		SelectionSpeech.post = { heard.append($0) }
+		defer { SelectionSpeech.post = post }
+		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
+		let format = MoneyFormat(currencySymbol: "")
+		let host = NSHostingView(rootView: EditPreview(field: field, format: format).frame(width: 240, height: 30))
+		host.frame.size = CGSize(width: 240, height: 30)
+		let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.contentView = host
+		defer { window.close() }
+		for typed in ["+", "+4", "+40"] {
+			field.type(typed)
+			try await Task.sleep(for: .milliseconds(150))
+		}
+		#expect(heard.isEmpty, "nothing while the keys are still coming")
+		try await Task.sleep(for: EditPreview.pause + .milliseconds(800))
+		let preview = try #require(field.preview)
+		#expect(heard == [EditPreview.spoken(preview, format: format)], "one announcement, of the last value")
 	}
 }
