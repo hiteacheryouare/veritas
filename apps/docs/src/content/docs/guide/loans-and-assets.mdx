@@ -76,7 +76,7 @@ The **Debt paydown** card on the [Reports](../reports/#the-five-report-cards) da
 
 ### A payment recorded as one transfer
 
-A payment typed or imported as one plain transfer takes all of it off the balance, interest included, so the loan reads lower than it should and Debt paydown counts the whole payment. On a loan whose interest Veritas keeps track of, its page points the payment out under **Needs you**. [A loan payment recorded as one transfer](../transactions/#a-loan-payment-recorded-as-one-transfer) shows how to split it, or how to keep it whole and have Veritas add the interest to the balance instead.
+A payment typed or imported as one plain transfer takes all of it off the balance, interest included, so the loan reads lower than it should, and if it's filed in your Loan Principal envelope, Debt paydown counts the whole payment. On a loan whose interest Veritas keeps track of, its page points the payment out under **Needs you**. [A loan payment recorded as one transfer](../transactions/#a-loan-payment-recorded-as-one-transfer) shows how to split it, or how to keep it whole and have Veritas add the interest to the balance instead.
 
 ## Interest between payments
 
@@ -120,7 +120,7 @@ When a loan is due for a check, the Accounts screen shows "Rate last checked" an
 
 ## Payment day and the forecast
 
-Set **Payment day** to the day the payment is due, on either kind of loan. With no bill paying the loan, the [forecast](../forecast/#loans-in-the-forecast) projects its Payment on that day each month, and a payment you've recorded counts for one due date, from a week early to 15 days late. On a loan whose interest builds by the month, Payment day is also the day each month's interest is due. A [bill](../loan-bills/) on the loan leaves no doubt which date a payment was for, since each time you mark it paid, it pays one of the bill's dates.
+Set **Payment day** to the day the payment is due, on either kind of loan. With no bill paying the loan, the [forecast](../forecast/#loans-in-the-forecast) projects its Payment on that day each month, and a regular payment you've recorded counts for one due date, as [Loans in the forecast](../forecast/#loans-in-the-forecast) explains. On a loan whose interest builds by the month, Payment day is also the day each month's interest is due. A [bill](../loan-bills/) on the loan leaves no doubt which date a payment was for, since each time you mark it paid, it pays one of the bill's dates.
 
 ## Find the rate
 
@@ -160,7 +160,7 @@ With Not sure yet, the loan stays at 0% until you choose Yes for Paying it now? 
 
 Say your servicer bills two federal student loans together, a subsidized one owing 8,000.00 and an unsubsidized one owing 12,000.00, and both are in deferment. Interest doesn't build on Federal Direct Subsidized Loans during deferment, and it does on Unsubsidized ones ([20 U.S.C. 1087e(f)(1)](https://www.law.cornell.edu/uscode/text/20/1087e), [34 CFR 685.204(a)](https://www.law.cornell.edu/cfr/text/34/685.204)), so each needs its own account.
 
-1. **Give each loan an account.** On the Accounts screen, press **New Account** and add each as a Student loan, with **Owed today** at 8,000.00 and 12,000.00 and each one's rate. If you already have one account for the whole 20,000.00, add only the subsidized loan, at 0, then choose **Transactions › Move Money…** with the subsidized loan as From, the old account as To, 8,000.00 as the amount, and the day payments stopped as the date. A move dated today would charge the unsubsidized loan interest on the whole 20,000.00 for the months between. The old account becomes the unsubsidized loan, and moving money between two loans changes no figure in your reports.
+1. **Give each loan an account.** On the Accounts screen, press **New Account** and add each as a Student loan, with **Owed today** at 8,000.00 and 12,000.00 and each one's rate. If you already have one account for the whole 20,000.00, add only the subsidized loan, at 0, then choose **Transactions › Move Money…** with the subsidized loan as From, the old account as To, 8,000.00 as the amount, and the day payments stopped as the date. A move dated today would charge the unsubsidized loan interest on the whole 20,000.00 for the months since payments stopped. The old account becomes the unsubsidized loan, and moving money between two loans changes no figure in your reports.
 2. **The subsidized loan.** In its Loan details, choose Not right now, answer No to Is interest still building?, and set Interest starts again to the day the deferment ends, or Not sure yet. Under More Options, set Not paying since to the day payments stopped.
 3. **The unsubsidized loan.** Choose Not right now and answer Yes. Under More Options, set Not paying since to the same day, and set Interest on added interest to From a date if your servicer says when unpaid interest is added to principal.
 
