@@ -1125,7 +1125,7 @@ fn interest_is_explained_where_its_figures_are() {
 		},
 		veritas_ffi::EntityKind::Transaction,
 	);
-	budget
+	let saved = budget
 		.session
 		.perform(Command::Interest {
 			command: InterestCommand::SaveSavings {
@@ -1148,8 +1148,9 @@ fn interest_is_explained_where_its_figures_are() {
 			today: TODAY.to_owned(),
 		})
 		.unwrap();
-	let added = budget.session.maintain(TODAY.to_owned()).unwrap();
-	assert_eq!(added.interest_added.unwrap().entries, 1);
+	assert_eq!(saved.interest_added.unwrap().entries, 1);
+	let daily = budget.session.maintain(TODAY.to_owned()).unwrap();
+	assert_eq!(daily.interest_added, None, "saving added all of it");
 	budget.write(ai_snapshot_defaults());
 
 	let mut helper = budget.helper();
