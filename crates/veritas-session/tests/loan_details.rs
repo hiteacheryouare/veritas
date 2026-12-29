@@ -4142,6 +4142,126 @@ fn the_payment_a_loan_was_set_up_with_moves_its_start_when_it_is_recorded() {
 	assert_eq!(start(&book), before);
 }
 
+/// 1200000 at 6.8% nobody pays from November 1, opened on `today`.
+fn unpaid_since_november(today: &str) -> Book {
+	let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2026-11-01");
+	});
+	run(&mut book, today);
+	book
+}
+
+fn says_unpaid(book: &mut Book, amount: i64) {
+	save_with_due(book, |details| details.unpaid = Some(cents(amount)));
+}
+
+fn in_balance(book: &Book) -> i64 {
+	form(book).in_balance.interest.minor()
+}
+
+/// INT-11.1, examples E and F: a typed unpaid figure has the interest already
+/// added in it, so only the rest is owed again.
+#[test]
+fn a_typed_unpaid_figure_adds_only_what_the_balance_lacks() {
+	let paid = |typed: Option<i64>| {
+		let mut book = unpaid_since_november("2027-01-10");
+		let ended = stretch("2026-11-01", Some("2027-01-09"));
+		set_span(&mut book, Some("2026-11-01"), Some(ended)).unwrap();
+		run(&mut book, "2027-01-10");
+		let on = [
+			("2026-11-30", -6_707),
+			("2026-12-31", -6_930),
+			("2027-01-09", -2_012),
+		];
+		assert_eq!(added(&book), rows(&on));
+		pay(&mut book, "2027-01-10", 10_000, 0);
+		assert_eq!(in_balance(&book), 5_649);
+		assert_eq!(form(&book).details.unpaid, Some(cents(5_649)));
+		if let Some(typed) = typed {
+			says_unpaid(&mut book, typed);
+			assert_eq!(in_balance(&book), 5_649);
+			assert_eq!(form(&book).details.unpaid, Some(cents(typed.max(5_649))));
+		}
+		assert_eq!(added(&book), rows(&on));
+		book.today = day("2027-02-10");
+		book
+	};
+	for (typed, february) in [
+		(None, 6_930),
+		(Some(5_649), 6_930),
+		(Some(6_000), 7_281),
+		(Some(9_000), 10_281),
+		(Some(5_000), 6_930),
+	] {
+		assert_eq!(unpaid(&paid(typed)), february, "{typed:?}");
+	}
+	let mut late = paid(Some(6_000));
+	pay(&mut late, "2026-12-15", 2_000, 0);
+	assert_eq!(in_balance(&late), 3_649);
+	assert_eq!(form(&late).details.unpaid, Some(cents(6_000)));
+	assert_eq!(unpaid(&late), 9_281);
+}
+
+/// INT-11.1, examples G and H: a row across the payment has only its days
+/// before it in the figure, and takes none of the rest.
+#[test]
+fn a_typed_unpaid_figure_passes_over_the_row_it_falls_in() {
+	for (skipped, already, january) in [(false, 5_060, 7_370), (true, 1_707, 10_723)] {
+		let mut book = unpaid_since_november("2027-01-05");
+		pay(&mut book, "2026-12-16", 5_000, 0);
+		if skipped {
+			let december = &book.data().interest_periods[&(loan(), day("2026-12-31"))];
+			let row = Transaction {
+				tombstone: true,
+				..book.data().interest_row(december).unwrap().clone()
+			};
+			book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+				.unwrap();
+		}
+		assert_eq!(in_balance(&book), already);
+		says_unpaid(&mut book, 5_500);
+		run(&mut book, "2027-02-01");
+		let mut expected = vec![("2026-11-30", -6_707)];
+		expected.extend((!skipped).then_some(("2026-12-31", -6_930)));
+		expected.push(("2027-01-31", -january));
+		assert_eq!(added(&book), rows(&expected));
+	}
+}
+
+/// INT-11.1, example I.
+#[test]
+fn a_typed_unpaid_figure_goes_to_a_months_next_row() {
+	let since = (1, "2027-01-02", "2027-03-11");
+	let mut book = unpaid_mortgage(30_000_000, 4_625_000, since);
+	let mut expected = vec![("2027-02-01", -115_625), ("2027-03-01", -115_625)];
+	assert_eq!(added(&book), rows(&expected));
+	pay(&mut book, "2027-03-10", 200_000, 0);
+	assert_eq!(in_balance(&book), 31_250);
+	says_unpaid(&mut book, 40_000);
+	run(&mut book, "2027-04-02");
+	expected.push(("2027-04-01", -124_375));
+	assert_eq!(added(&book), rows(&expected));
+}
+
+/// INT-11.1: what the form showed was about the last payment it opened with.
+/// Another date for it owes nothing the balance has again.
+#[test]
+fn a_new_last_payment_owes_nothing_in_the_balance_again() {
+	let mut book = unpaid_since_november("2027-01-05");
+	assert_eq!(in_balance(&book), 0);
+	save_with_due(&mut book, |details| {
+		details.last_payment = Some(day("2027-01-04"));
+	});
+	assert_eq!(in_balance(&book), 6_707 + 6_930);
+	save_with_due(&mut book, |details| {
+		details.last_payment = Some(day("2026-12-01"));
+	});
+	assert_eq!(in_balance(&book), 6_707);
+	assert_eq!(form(&book).details.unpaid, Some(cents(6_707)));
+}
+
 /// INT-6.15, examples B and D.
 #[test]
 fn a_mistaken_stretch_gives_a_later_row_its_days_back() {

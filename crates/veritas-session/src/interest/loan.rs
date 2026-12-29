@@ -6,7 +6,7 @@ use veritas_domain::{
 	InterestSpan, LoanMethod, LoanTerms, Money, PeriodStatus, RateBasis, Row, SpanReason,
 	day_after, day_before, interest_day_from, interest_day_until,
 };
-use veritas_rules::{LinkedRows, LoanBill, LoanFacts, month_rated_on};
+use veritas_rules::{LeftUnpaid, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
 use super::redo::{Reworked, Setups, Stays, is_ours, ours};
 use super::spans::{
@@ -35,7 +35,8 @@ pub struct LoanDetails {
 	pub last_payment: Option<CivilDate>,
 	/// When a monthly loan nothing was paid to yet has its first payment due.
 	pub first_due: Option<CivilDate>,
-	/// Interest unpaid when the last payment was made.
+	/// Interest unpaid just after the last payment, with what is in the balance
+	/// already.
 	pub unpaid: Option<Money>,
 	/// The balance it was added with has its unpaid interest in it.
 	pub balance_includes: bool,
@@ -86,6 +87,16 @@ pub struct LoanForm {
 	pub bill: Option<LoanBill>,
 	/// What Not right now starts with.
 	pub since: CivilDate,
+	pub in_balance: InBalance,
+}
+
+/// The part of `LoanDetails::unpaid` that is in the balance already.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InBalance {
+	pub interest: Money,
+	/// The day `unpaid` is about on a loan never paid, instead of its last
+	/// payment.
+	pub never_paid: Option<CivilDate>,
 }
 
 /// What saving the form writes and what it does to interest already added.
@@ -254,11 +265,11 @@ impl<'a> Current<'a> {
 		interest_day_from(start, day)
 	}
 
-	fn unpaid(&self) -> Result<Option<Money>, CoreError> {
-		Ok(match self.facts.left_owing()? {
-			Some(left) => Some(left).filter(|left| *left > Money::ZERO),
-			None => self.settings.and_then(|settings| settings.unpaid_at_start),
-		})
+	fn unpaid(&self) -> Result<LeftUnpaid, CoreError> {
+		match self.facts.left_unpaid()? {
+			Some(left) => Ok(left),
+			None => self.facts.unpaid_at_start(),
+		}
 	}
 
 	fn since(&self) -> Result<CivilDate, CoreError> {
@@ -301,7 +312,7 @@ impl<'a> Current<'a> {
 				.map_or(Some(12), |settings| settings.rate_check_months),
 			last_payment,
 			first_due,
-			unpaid: self.unpaid()?,
+			unpaid: Some(self.unpaid()?.all).filter(|left| *left > Money::ZERO),
 			balance_includes: self
 				.settings
 				.is_some_and(|settings| settings.included_through.is_some()),
@@ -322,10 +333,28 @@ pub fn loan_form(
 		tracked: current.settings.is_some(),
 		paid_in_register: details.last_payment.is_some()
 			&& details.last_payment == current.facts.last_paid(),
-		details,
 		since: current.since()?,
+		in_balance: InBalance {
+			interest: current.unpaid()?.added,
+			never_paid: match (details.last_payment, current.settings) {
+				(None, Some(settings)) => Some(settings.counts_from()?),
+				_ => None,
+			},
+		},
+		details,
 		bill: current.facts.bill,
 	})
+}
+
+/// [`LoanForm::in_balance`] once a save writes its rows.
+pub fn in_balance_after(
+	data: &BudgetData,
+	account: &AccountId,
+	rows: &[Row],
+	today: CivilDate,
+) -> Result<InBalance, CoreError> {
+	let after = crate::writes::applied(data, rows);
+	Ok(loan_form(&after, account, today)?.in_balance)
 }
 
 /// What saving the form would do. The command writes `rows`.
@@ -337,7 +366,33 @@ pub fn save_loan(
 ) -> Result<LoanChange, CoreError> {
 	let current = Current::new(data, account, today)?;
 	let before = current.details()?;
-	saved(&current, &before, wanted)
+	saved(
+		&current,
+		&before,
+		&about_new_payment(&current, &before, wanted)?,
+	)
+}
+
+/// What the form showed as unpaid was about the last payment it opened with.
+/// Under another one it says only what wasn't in the balance.
+fn about_new_payment(
+	current: &Current,
+	before: &LoanDetails,
+	wanted: &LoanDetails,
+) -> Result<LoanDetails, CoreError> {
+	let mut wanted = wanted.clone();
+	let untouched = wanted.unpaid == before.unpaid && current.settings.is_some();
+	if untouched && new_dates(before, &wanted) {
+		let left = current.unpaid()?;
+		let owing = left.all.checked_sub(left.added)?;
+		wanted.unpaid = None;
+		if owing > Money::ZERO {
+			let added = wanted.last_payment.map(|paid| current.facts.added_by(paid));
+			let added = added.transpose()?.unwrap_or(Money::ZERO);
+			wanted.unpaid = Some(added.checked_add(owing)?);
+		}
+	}
+	Ok(wanted)
 }
 
 /// [`save_loan`] with the details as they are but for what `change` does.
@@ -351,6 +406,7 @@ pub(crate) fn change_loan(
 	let before = current.details()?;
 	let mut wanted = before.clone();
 	change(&mut wanted);
+	let wanted = about_new_payment(&current, &before, &wanted)?;
 	saved(&current, &before, &wanted)
 }
 
@@ -962,7 +1018,7 @@ fn settings(
 			}
 		}
 		if wanted.unpaid != before.unpaid {
-			match (current.facts.left_owing()?, current.facts.last_paid()) {
+			match (current.facts.left_unpaid()?, current.facts.last_paid()) {
 				(Some(_), Some(paid)) => {
 					after.left_unpaid = Some((paid, unpaid.unwrap_or(Money::ZERO)));
 				}
@@ -975,6 +1031,8 @@ fn settings(
 	if after.included_through.is_some() && after.included_through >= after.last_paid {
 		after.unpaid_at_start = None;
 	}
+	let included = after.included_through;
+	after.left_unpaid = after.left_unpaid.filter(|(day, _)| Some(*day) > included);
 	if rates_changed {
 		after.rate_confirmed_on = Some(current.today);
 		after.remind_on = None;

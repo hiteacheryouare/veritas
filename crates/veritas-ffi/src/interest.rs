@@ -837,7 +837,9 @@ pub struct LoanDetails {
 	pub last_payment: Option<String>,
 	/// When a monthly loan nothing was paid to yet has its first payment due.
 	pub first_due: Option<String>,
-	/// Unpaid interest so far.
+	/// All the interest unpaid just after the last payment, or on the day its
+	/// interest counts from when it was never paid. What is in the balance
+	/// already is part of it.
 	pub unpaid: Option<i64>,
 	/// The balance the loan was added with already has its unpaid interest, so
 	/// none is added for that day or before it.
@@ -948,10 +950,35 @@ pub struct LoanDetailsForm {
 	pub bill: Option<LoanDetailsBill>,
 	/// What Not right now starts with.
 	pub since: String,
+	/// v89.
+	pub in_balance: LoanUnpaidInBalance,
+}
+
+/// v89. What the balance says about `LoanDetails.unpaid`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LoanUnpaidInBalance {
+	/// The unpaid interest in the balance already. 0 when there is none.
+	pub interest: i64,
+	/// How much more that is than `LoanDetails.unpaid`. `nil` when it isn't.
+	/// Saving won't lower it.
+	pub more: Option<i64>,
+	/// The day `LoanDetails.unpaid` is about on a loan never paid, instead of
+	/// its last payment.
+	pub never_paid: Option<String>,
+}
+
+fn in_balance(has: core::InBalance, unpaid: Option<Money>) -> LoanUnpaidInBalance {
+	let has_more = unpaid.map(|unpaid| has.interest.minor() - unpaid.minor());
+	LoanUnpaidInBalance {
+		interest: has.interest.minor(),
+		more: has_more.filter(|more| *more > 0),
+		never_paid: day(has.never_paid),
+	}
 }
 
 fn loan_form(data: &BudgetData, form: core::LoanForm) -> LoanDetailsForm {
 	LoanDetailsForm {
+		in_balance: in_balance(form.in_balance, form.details.unpaid),
 		details: form.details.into(),
 		is_on: form.tracked,
 		has_payment: form.paid_in_register,
@@ -1082,6 +1109,8 @@ pub struct LoanDetailsPreview {
 	/// What to show before saving, and to give back in `Command.interest`.
 	/// `nil` when saving changes nothing already on the loan.
 	pub changes: Option<InterestChanges>,
+	/// v89.
+	pub in_balance: LoanUnpaidInBalance,
 }
 
 /// A payment that already has interest for days a stretch covers.
@@ -1855,11 +1884,14 @@ impl Session {
 		self.core.call(|session| {
 			let (data, account) = (session.data()?, account_of(&account_id));
 			let today = civil_date(&today)?;
-			let change = core::save_loan(data, &account, &details.core()?, today)?;
+			let details = details.core()?;
+			let change = core::save_loan(data, &account, &details, today)?;
 			let answers = (change.stays, change.removed.payments);
 			let when = (today, now_ms());
-			let (_, changes) = core::with_changes(data, &account, change.rows, answers, when)?;
+			let (rows, changes) = core::with_changes(data, &account, change.rows, answers, when)?;
+			let after = core::in_balance_after(data, &account, &rows, today)?;
 			Ok(LoanDetailsPreview {
+				in_balance: in_balance(after, details.unpaid),
 				adds: changes.adds()?.map(|adds| LoanInterestToAdd {
 					first: adds.first.to_string(),
 					last: adds.last.to_string(),

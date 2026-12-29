@@ -506,6 +506,11 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - Adding interest can be undone from the toast. Accounts shows how many accounts have interest waiting. "Update all values" has no Skip. "Are you paying again?" is asked once.
   - No captions that explain or reassure, and no notes at the foot of a page, beyond the one already there and the unpaid interest line.
 - **Ryan, 2026-12-27:** a row a bill's own rule links clears only the dates its amount covers, oldest first, instead of every missed date. With one date waiting nothing changes. The rule is loans.md LN-5.10. It replaces this record's earlier line that such a row still cleared them all.
+- **Ryan, 2026-12-29:** the unpaid interest in Loan details means everything unpaid just after the last payment, including interest we've already added. We show how much of it is already in the balance.
+- **Ryan, 2026-12-29:** saving a loan's setup redoes our own estimates for past months, amounts and dates, even in a past year. Cleared entries and figures the person typed stay as they are.
+- **Ryan, 2026-12-29:** the person sees each entry's old and new amount and date before saving, and nothing changes until they confirm.
+- **Ryan, 2026-12-29:** Loan details opens by itself after someone adds a loan with a rate, once. It doesn't after an import, or when a rate is added to a loan that was already there.
+- **Ryan, 2026-12-29:** a notice about something the person just did shows ahead of the bill reminder.
 - **What it changes in bills that already work** (follows from the specs. Ryan had these described to him in plain words on 2026-12-27 and raised no objection. He has not confirmed them):
   - One Mark Paid pays the dates its amount covers, oldest first. It no longer clears every missed date.
   - Post Today and Post for a date leave older missed dates waiting.

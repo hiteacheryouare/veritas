@@ -6,7 +6,7 @@ use veritas_domain::{
 };
 
 use super::{LoanBook, facts, first_after, month_end, more, paying_lines, pays_out, times_a_year};
-use crate::interest::{BillDate, LoanInterest};
+use crate::interest::{BillDate, LeftUnpaid, LoanInterest};
 use crate::lines::BillLine;
 use crate::linked::LinkedRows;
 use crate::posting::is_one_time;
@@ -154,13 +154,30 @@ impl LoanFacts {
 
 	/// Interest still unpaid when the last payment was made. `None` when that is
 	/// the payment its interest starts from.
-	pub fn left_owing(&self) -> Result<Option<Money>, CoreError> {
+	pub fn left_unpaid(&self) -> Result<Option<LeftUnpaid>, CoreError> {
 		let tracked = self.book.tracked.as_ref();
 		tracked
 			.zip(self.last_paid())
 			.filter(|(tracked, paid)| tracked.comes_off(*paid))
-			.map(|(tracked, paid)| tracked.left_owing(paid))
+			.map(|(tracked, paid)| tracked.left_unpaid(paid, self.today))
 			.transpose()
+	}
+
+	/// Interest unpaid when its interest starts.
+	pub fn unpaid_at_start(&self) -> Result<LeftUnpaid, CoreError> {
+		let tracked = self.book.tracked.as_ref();
+		tracked.map_or(Ok(LeftUnpaid::default()), |tracked| {
+			tracked.unpaid_at_start(self.today)
+		})
+	}
+
+	/// What of the interest unpaid just after a payment on `paid` is in the
+	/// balance already, or waiting.
+	pub fn added_by(&self, paid: CivilDate) -> Result<Money, CoreError> {
+		let tracked = self.book.tracked.as_ref();
+		tracked.map_or(Ok(Money::ZERO), |tracked| {
+			Ok(tracked.left_unpaid(paid, self.today)?.added)
+		})
 	}
 
 	/// Added interest nobody answered yet that began before a day, with the
