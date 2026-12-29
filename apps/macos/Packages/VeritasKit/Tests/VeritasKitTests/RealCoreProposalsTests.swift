@@ -167,7 +167,7 @@ struct RealCoreProposalsTests {
 
 			let other = (try await budget.proposalText()).replacingOccurrences(of: "\"budgetId\": \"", with: "\"budgetId\": \"not-")
 			await model.importText(other, source: .paste)
-			#expect(model.problem == "This suggestion was made for a different budget.")
+			#expect(model.problem == "These suggestions were made for a different budget.")
 			#expect(model.summaries.isEmpty)
 		}
 	}

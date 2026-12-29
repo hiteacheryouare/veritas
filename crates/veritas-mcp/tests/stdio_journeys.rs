@@ -620,7 +620,7 @@ fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 				{ "id": "g1", "op": "goal.create", "name": "Trip", "target": "1.00", "reason": "r" }
 			])) })
 		),
-		"This suggestion was made for a different budget."
+		"These suggestions were made for a different budget."
 	);
 	let big = "x".repeat(300 * 1024);
 	let refused = helper.refusal(
@@ -673,7 +673,7 @@ fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 				{ "id": "g1", "op": "goal.create", "name": "One more", "target": "1.00", "reason": "r" }
 			])) })
 		),
-		"20 suggestions from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
+		"20 sets of suggestions from AI apps are already waiting, which is as many as we hold. Ask the person to approve or dismiss some in Veritas, then send this one again."
 	);
 	assert_eq!(files(), 20);
 }

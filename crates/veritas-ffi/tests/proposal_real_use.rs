@@ -939,13 +939,13 @@ fn hand_written_files_in_the_inbox_land_in_refused_and_never_show_as_proposals()
 		std::fs::read_to_string(refused.join("other-budget.json.reason"))
 			.unwrap()
 			.trim(),
-		"This suggestion was made for a different budget."
+		"These suggestions were made for a different budget."
 	);
 	assert_eq!(
 		std::fs::read_to_string(refused.join("newer.json.reason"))
 			.unwrap()
 			.trim(),
-		"This suggestion was made for a newer Veritas."
+		"These suggestions were written for a newer version of Veritas."
 	);
 }
 
