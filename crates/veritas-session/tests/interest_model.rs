@@ -338,6 +338,23 @@ fn pick<T: Clone>(from: &[T], nth: usize) -> Option<T> {
 }
 
 /// The rows we added or the person marked, on every account.
+fn paid_on(book: &Book, loan: &str, on: CivilDate) -> bool {
+	let mut paid = payments(book.data()).into_iter().map(|row| book.row(&row));
+	paid.any(|row| row.account == id(loan) && row.date == on)
+}
+
+/// Whether the payment a loan counts from was deleted or moved, and the one it
+/// was set up with wasn't.
+fn counts_from_a_payment_gone(book: &Book, loan: &str) -> bool {
+	let settings = &book.data().account_interest[&id(loan)];
+	settings
+		.last_paid
+		.is_some_and(|on| !paid_on(book, loan, on))
+		&& settings
+			.set_up_paid
+			.is_some_and(|on| paid_on(book, loan, on))
+}
+
 fn interest_rows(data: &BudgetData) -> Vec<TransactionId> {
 	let periods = data.interest_periods.values();
 	periods
@@ -1063,6 +1080,29 @@ fn periods(book: &Book, loan: &str) -> Vec<(CivilDate, CivilDate, i64)> {
 
 /// INT-4.1a: a payment recorded before the stretch that set the start back
 /// once left its days out until the method changed.
+fn copy(book: &Book) -> Book {
+	Book::with(&book.today.to_string(), |data| data.clone_from(book.data()))
+}
+
+fn assert_same_interest_for_a_year(now: &Book, then: &Book, loan: &str) {
+	let interest = |book: &Book| {
+		let rows = book.data().transactions.values();
+		let mut rows: Vec<_> = rows
+			.filter(|row| row.account == id(loan) && !row.tombstone)
+			.map(|row| (row.date, row.amount))
+			.collect();
+		rows.sort();
+		(interest_so_far(book, loan), periods(book, loan), rows)
+	};
+	assert_eq!(interest(now), interest(then), "{loan} at once");
+	let (mut now, mut then) = (copy(now), copy(then));
+	for days in [0, 1, 25, 60, 300] {
+		wait(&mut now, days);
+		wait(&mut then, days);
+		assert_eq!(interest(&now), interest(&then), "{loan} on {}", now.today);
+	}
+}
+
 #[test]
 fn a_payment_recorded_before_a_stretch_moves_its_start_at_once() {
 	let mut book = household();
@@ -1211,10 +1251,8 @@ proptest! {
 				now.method = details.method;
 			};
 			let set_up = was.set_up_paid.filter(|_| was.unpaid_at_start.is_none() && was.left_unpaid.is_none());
-			let gone = set_up.is_some_and(|on| {
-				let mut paid = payments(book.data()).into_iter().map(|row| book.row(&row));
-				!paid.any(|row| row.account == id(loan) && row.date == on)
-			});
+			let gone = set_up.is_some_and(|on| !paid_on(&book, loan, on));
+			let stale = counts_from_a_payment_gone(&book, loan).then(|| copy(&book));
 			let there = start_over(&mut book, loan, another);
 			// Known fault: once the payment it was set up with is gone, nothing
 			// says where the start was, so changing back can start it late.
@@ -1228,6 +1266,10 @@ proptest! {
 				let cleared = interest_rows(book.data()).iter().any(|row| book.row(row).cleared);
 				prop_assert!(cleared, "{done:?}");
 				return Ok(());
+			}
+			if let Some(was) = stale {
+				assert_same_interest_for_a_year(&book, &was, loan);
+				continue;
 			}
 			if records(&book) == recorded {
 				prop_assert_eq!(interest_so_far(&book, loan), before);
@@ -1322,7 +1364,7 @@ proptest! {
 		for step in &steps {
 			let _ = take(&mut book, step);
 		}
-		let mut fresh = Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
+		let mut fresh = copy(&book);
 		let name = id(LOANS[loan]);
 		let was = book.data().account_interest[&name].clone();
 		let first = book.data().spans_of(&name).map(|span| span.from).min();
@@ -1829,6 +1871,34 @@ fn a_loan_changed_to_monthly_and_back_starts_where_it_did() {
 	}
 	assert_eq!(interest_so_far(&book, "car"), 14_699);
 	assert_eq!(book.data().account_interest[&id("car")], was);
+}
+
+/// The start may differ after: it stayed on the deleted payment's while added
+/// interest began before the new one (INT-4.1a), and going to daily takes that
+/// interest out.
+#[test]
+fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_to_the_same() {
+	let mut book = household();
+	for step in [
+		Step::Whole(1, 20_000),
+		Step::Pay(1, 16, 5_000, Interest::Suggested),
+		Step::Wait(10),
+		Step::NotPaying(1, 10),
+		Step::DeletePayment(20),
+	] {
+		take(&mut book, &step).unwrap();
+	}
+	assert!(counts_from_a_payment_gone(&book, "home"));
+	let was = copy(&book);
+	for (method, day) in [(LoanMethod::Daily365, 2), (LoanMethod::Monthly, 1)] {
+		details(&mut book, "home", |details| {
+			details.method = method;
+			details.payment_day = Some(day);
+		})
+		.unwrap();
+	}
+	assert_eq!(interest_so_far(&book, "home"), 153_639);
+	assert_same_interest_for_a_year(&book, &was, "home");
 }
 
 /// A loan added, last paid and not being paid since the same day, with that
