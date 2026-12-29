@@ -56,7 +56,7 @@ export const screenshots: Shot[] = [
   { name: "dashboard", screen: "Reports, Dashboard tab", state: "The five Veritas cards (Where your money went, Net profit, Debt paydown, Bills this month, Goals progress) then Net worth, Money flow by envelope and Balance with bills, with Your reports and All reports below", appearances: ["light", "dark"] },
   { name: "card-gallery", screen: "Reports, Add Card gallery", state: "Suggested chosen, previews of Where your money went, Net profit, Debt paydown, Bills this month and Goals progress, Customize… and Add Card", appearances: ["light"] },
   { name: "register-graph", screen: "Checking register, Balance over time card", state: "This year in the date menu, the change since January 1 at the top right, the pointer resting on one day with its balance callout", appearances: ["light", "dark"] },
-  { name: "net-profit", screen: "Reports, Net Profit", state: "June to November 2026, Income, Expenses, Net Profit, Debt paydown, Savings and Net cash flow", appearances: ["light", "dark"] },
+  { name: "net-profit", screen: "Reports, Net profit", state: "June to November 2026, Income, Expenses, Net profit, Debt paydown, Savings and Net cash flow", appearances: ["light", "dark"] },
   { name: "sankey", screen: "Reports, Money flow", state: "Last full month, income on the left flowing to groups, envelopes, Debt paydown, Savings and Unallocated", appearances: ["light", "dark"] },
   { name: "custom-report", screen: "Reports, Custom reports", state: "Spending by envelope, bar chart and table, Last 6 months", appearances: ["light", "dark"] },
   { name: "forecast", screen: "Forecast", state: "12-month horizon with its likely range, Compare at 12 months and the Goals ETAs", appearances: ["light", "dark"] },
