@@ -232,6 +232,11 @@ impl LoanPayment {
 			let this_month = entered_ahead(Some(month)..counted)?;
 			outstanding = outstanding.saturating_sub(this_month.minor()).max(0);
 			let is_paid_off_ahead = outstanding == 0;
+			let later = so_far
+				.iter()
+				.filter(|paid| paid.is_ahead && Some(paid.month) >= counted)
+				.map(|paid| paid.principal);
+			let later = Money::checked_sum(later)?;
 			let escrow = if is_paid_off_ahead {
 				Money::ZERO
 			} else {
@@ -244,7 +249,7 @@ impl LoanPayment {
 				if outstanding == 0 && !is_paid_off_ahead {
 					break;
 				}
-				let owed = Money::from_minor(outstanding);
+				let owed = less(Money::from_minor(outstanding), later);
 				let due = if is_paid_off_ahead {
 					Some((*payment, escrow))
 				} else {
@@ -410,10 +415,12 @@ fn in_their_months(so_far: &[MonthSoFar], regular: &[RegularPayment]) -> Vec<Mon
 	let mut months = so_far.to_vec();
 	for paid in regular {
 		let paid_in = paid.date.year_month();
-		if paid.month == paid_in {
+		let has_principal = paid.principal > Money::ZERO;
+		if paid.month == paid_in && has_principal {
 			continue;
 		}
-		for month in months.iter_mut().filter(|of| of.month == paid_in) {
+		let counted = |of: &&mut MonthSoFar| has_principal && of.month == paid_in;
+		for month in months.iter_mut().filter(counted) {
 			month.interest = less(month.interest, paid.interest);
 			if !month.is_ahead {
 				month.principal = less(month.principal, paid.principal);

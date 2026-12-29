@@ -2437,6 +2437,14 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 		}))
 	}
 
+	/// What a loan still owes after everything entered ahead or counted so far.
+	pub fn owed_at_end(&mut self, loan: &AccountId) -> Result<Money, CoreError> {
+		let end = self.loans.through;
+		self.loans
+			.book(loan, self.loans.today)?
+			.owed_with_added(end)
+	}
+
 	/// Counts a payment [`Self::owing`] was asked about.
 	pub fn paid(
 		&mut self,
