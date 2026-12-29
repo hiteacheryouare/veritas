@@ -884,7 +884,7 @@ impl<'a> Walk<'a> {
 				Covered::Months {
 					next, after: None, ..
 				},
-			) if next != was => day_before(self.due_before(next)?)?,
+			) if next != was || self.due_before(next)? == end => day_before(self.due_before(next)?)?,
 			_ => end,
 		};
 		let from = self.counts_from()?;
@@ -1433,17 +1433,18 @@ impl<'a> Walk<'a> {
 						break;
 					}
 					let last = day_before(due)?;
-					let days = (held.max(first), through.min(last));
-					let from_the_start = held <= after.map_or(first, |after| after.max(first));
+					let begins = after.map_or(first, |after| after.max(first));
+					let from_the_start = held <= begins;
+					let days = (held.max(begins), through.min(last));
 					let figure = self.month(&self.balances, due)?;
-					let share = if held > last {
+					let share = if days.0 > days.1 {
 						Money::ZERO
 					} else {
 						self.share_from(figure, due, days)?
 					};
 					if through < last || !from_the_start && through == last {
 						if from_the_start {
-							after = Some(day_after(through)?);
+							after = Some(begins.max(day_after(through)?));
 						}
 						taken = more(taken, share);
 						break;

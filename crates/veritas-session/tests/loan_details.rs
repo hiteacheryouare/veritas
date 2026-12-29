@@ -16,8 +16,8 @@ mod support;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate,
-	CoreError, HeldDays, InterestPeriod, InterestPeriodRow, LoanMethod, PayeeId, PeriodStatus,
-	RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId,
+	CoreError, HeldDays, InterestPeriod, InterestPeriodRow, LoanMethod, Money, PayeeId,
+	PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId,
 };
 use veritas_rules::{
 	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, Sides, WholePayment,
@@ -4923,6 +4923,74 @@ fn a_loan_never_paid_has_its_figure_in_its_first_row_once() {
 		assert_eq!(in_balance(&book), 3_477);
 		run(&mut book, "2027-03-01");
 		assert_eq!(added(&book).pop(), rows(&[("2027-02-28", -6_260)]).pop());
+	}
+}
+
+/// INT-4.2: a row of only what a payment left short, dated a due date it
+/// covered, has no day of the month after it.
+#[test]
+fn a_row_of_only_what_was_left_short_holds_no_day_of_the_next_month() {
+	let mut book = owing("2027-01-22", AccountLabel::Mortgage, 30_000_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.payment_day = Some(1);
+	});
+	pay(&mut book, "2027-01-21", 100_000, 100_000);
+	book.today = day("2027-01-23");
+	save(&mut book, |details| {
+		details.paying = not_since("2027-01-23")
+	});
+	run(&mut book, "2027-02-02");
+	clear(&mut book, "2027-02-01");
+	run(&mut book, "2027-03-02");
+	assert_eq!(
+		added(&book),
+		rows(&[("2027-02-01", -15_625), ("2027-03-01", -115_625)])
+	);
+}
+
+/// INT-4.2: days a cleared row holds stay out of the month once, whatever holds
+/// the days beside them.
+#[test]
+fn days_two_rows_of_a_month_hold_are_taken_off_once() {
+	let mut book = unpaid_mortgage(24_000_000, 5_125_000, (1, "2026-11-06", "2026-11-06"));
+	set_span(
+		&mut book,
+		Some("2026-11-06"),
+		Some(stretch("2026-11-06", Some("2026-12-02"))),
+	)
+	.unwrap();
+	run(&mut book, "2026-12-10");
+	clear(&mut book, "2026-12-01");
+	save(&mut book, |details| details.payment_day = Some(6));
+	let before = unpaid(&book) + owed(&book);
+	clear(&mut book, "2026-12-02");
+	assert_eq!(unpaid(&book) + owed(&book), before);
+}
+
+/// INT-4.1a: a last payment inside a stretch starts the loan from that payment
+/// again, even one saved in place of it and then put back.
+#[test]
+fn a_last_payment_put_back_starts_the_loan_from_it() {
+	for (monthly, start) in [(false, "2027-02-05"), (true, "2027-02-02")] {
+		let mut book = owing("2027-01-20", AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since("2027-01-20");
+			if monthly {
+				by_month(details);
+			}
+		});
+		run(&mut book, "2027-02-10");
+		pay(&mut book, "2027-02-05", 1_000, 1_000);
+		for last in ["2027-02-08", "2027-02-05"] {
+			save_with_due(&mut book, |details| {
+				details.last_payment = Some(day(last));
+				details.unpaid = Some(Money::ZERO);
+			});
+		}
+		assert_eq!(starts(&book), day(start), "monthly {monthly}");
 	}
 }
 
