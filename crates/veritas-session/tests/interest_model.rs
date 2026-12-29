@@ -2103,3 +2103,41 @@ fn a_loan_unpaid_since_the_day_it_was_paid_adds_a_month_once() {
 	});
 	assert_eq!(later, at_once);
 }
+
+/// A payment on the day a row is dated covers that row. Working the row out
+/// again once left it in the balance it is worked out from, so typing what is
+/// unpaid moved 3 cents of the payment.
+#[test]
+fn a_row_is_never_part_of_the_balance_it_is_worked_out_from() {
+	let steps = [
+		Step::Wait(19),
+		Step::Wait(11),
+		Step::Whole(0, 20_000),
+		Step::NotPaying(0, 0),
+	];
+	let set_up = || {
+		let mut book = household();
+		for step in &steps {
+			take(&mut book, step).unwrap();
+		}
+		book
+	};
+	let mut typed = set_up();
+	take(&mut typed, &Step::Unpaid(0, 0)).unwrap();
+	typed.today = days_after(typed.today, 1);
+	let before = interest_so_far(&typed, "car");
+	start_over(&mut typed, "car", |details| {
+		let unpaid = details.unpaid.unwrap_or(Money::ZERO);
+		details.unpaid = Some(cents(unpaid.minor() + 1));
+	})
+	.unwrap();
+	assert_eq!((before, interest_so_far(&typed, "car")), (12_708, 12_709));
+
+	let mut untyped = set_up();
+	wait(&mut untyped, 1);
+	assert_eq!(
+		rows(&untyped, "car")[1],
+		(day("2027-01-31"), cents(-12_708))
+	);
+	assert_eq!(offered(&untyped, &id("car")), None);
+}

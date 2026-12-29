@@ -1047,12 +1047,13 @@ impl<'a> Walk<'a> {
 		let (interest, covered) = match own {
 			// Counted before the loan's settings started over.
 			_ if end < self.loan.accrue_from => (kept.unwrap_or(Money::ZERO), self.covered),
-			Some(own) if self.loan.added == AddedInterest::Capitalizing => {
+			// INT-3.6: a row is never in the balance it is worked out from.
+			Some(own) => {
 				let others = self.rows.iter().filter(|row| row.id.as_ref() != Some(own));
 				let without = Balances::new(others, self.loan.added, &self.capitalizes)?;
 				self.period(&without, end)?
 			}
-			_ => self.period(&self.balances, end)?,
+			None => self.period(&self.balances, end)?,
 		};
 		let interest = kept.unwrap_or(interest);
 		self.covered = covered;
