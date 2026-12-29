@@ -1268,6 +1268,8 @@ pub enum InterestCommand {
 		account_id: String,
 		from: Option<String>,
 	},
+	/// It adds the interest its preview says it does, in the same step. So does
+	/// any other change that makes some due.
 	SaveLoanDetails {
 		account_id: String,
 		details: LoanDetails,
@@ -1365,8 +1367,33 @@ impl InterestCommand {
 		}
 	}
 
+	/// The account whose interest this changes, which can make some due.
+	fn changes(&self) -> Option<&str> {
+		match self {
+			InterestCommand::AlwaysAdd { account_id }
+			| InterestCommand::SaveSavings { account_id, .. }
+			| InterestCommand::SetRate { account_id, .. }
+			| InterestCommand::ReplaceRate { account_id, .. }
+			| InterestCommand::DeleteRate { account_id, .. }
+			| InterestCommand::SaveLoanDetails { account_id, .. }
+			| InterestCommand::SetStretch { account_id, .. }
+			| InterestCommand::JustThisOnce { account_id }
+			| InterestCommand::StillPaying { account_id }
+			| InterestCommand::UseFoundRate { account_id, .. } => Some(account_id),
+			_ => None,
+		}
+	}
+
 	pub(crate) fn plan(&self, data: &BudgetData, today: &str) -> Result<Vec<Row>, CoreError> {
 		let today = civil_date(today)?;
+		let rows = self.answered(data, today)?;
+		match self.changes() {
+			Some(account) => core::with_due(data, &account_of(account), rows, today, now_ms()),
+			None => Ok(rows),
+		}
+	}
+
+	fn answered(&self, data: &BudgetData, today: CivilDate) -> Result<Vec<Row>, CoreError> {
 		match self {
 			InterestCommand::Add { account_id, end } => core::add(
 				data,

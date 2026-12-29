@@ -1,4 +1,6 @@
-use veritas_domain::{BudgetData, CivilDate, CoreError, InterestPeriod, PeriodStatus, Row};
+use veritas_domain::{
+	AccountId, BudgetData, CivilDate, CoreError, InterestPeriod, PeriodStatus, Row,
+};
 use veritas_rules::{InterestBook, LinkedRows};
 
 use super::entries::{booked, ours, push_once};
@@ -18,6 +20,30 @@ pub struct Daily {
 /// nobody pays it, and a savings account's when the person chose Add it
 /// (INT-6.1).
 pub fn daily(data: &BudgetData, today: CivilDate, now_ms: f64) -> Result<Daily, CoreError> {
+	run(data, |_| true, today, now_ms)
+}
+
+/// `rows`, and the interest they make due on the account that needn't be asked
+/// about, so one undo takes back both.
+pub fn with_due(
+	data: &BudgetData,
+	account: &AccountId,
+	mut rows: Vec<Row>,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Vec<Row>, CoreError> {
+	let after = crate::writes::applied(data, &rows);
+	let due = run(&after, |found| found == account, today, now_ms)?;
+	rows.extend(due.booked);
+	Ok(rows)
+}
+
+fn run(
+	data: &BudgetData,
+	looks_at: impl Fn(&AccountId) -> bool,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Daily, CoreError> {
 	let mut run = Daily::default();
 	if !data
 		.account_interest
@@ -29,7 +55,7 @@ pub fn daily(data: &BudgetData, today: CivilDate, now_ms: f64) -> Result<Daily, 
 	let linked = LinkedRows::new(data);
 	let book = InterestBook::new(&linked, today)?;
 	let mut payee_made = false;
-	for account in book.accounts() {
+	for account in book.accounts().filter(|account| looks_at(account)) {
 		// One account that can't be worked out never stops the others.
 		let Ok(due) = book.to_book(account) else {
 			continue;

@@ -619,8 +619,113 @@ fn a_balance_that_includes_its_interest_gets_none_added() {
 	assert!(form.details.balance_includes_interest);
 
 	save(&books, false);
-	assert_eq!(books.on(&opened).unwrap().entries, 2);
 	assert_eq!(books.balance(), -1_200_000 - lacks.total);
+	assert_eq!(books.on(&opened), None, "saving added it");
+	assert_eq!(books.undo_name(), "Edit Loan Details");
+	books.session.undo().unwrap();
+	assert_eq!(books.balance(), -1_200_000);
+	assert_eq!(books.on(&opened), None, "undo took back what made it due");
+	books.session.redo().unwrap();
+	assert_eq!(books.balance(), -1_200_000 - lacks.total);
+}
+
+/// INT-6.1: a change that makes interest due adds it in its own step.
+#[test]
+fn a_change_that_makes_interest_due_adds_it_in_the_same_step() {
+	let check = |books: &mut Books, command: InterestCommand, amount: i64| {
+		let (before, today) = (books.balance(), books.today.clone());
+		let case = format!("{command:?}");
+		assert_eq!(books.on(&today), None, "{case}");
+		books.tell(command);
+		assert_eq!(books.balance() - before, amount, "{case}");
+		assert_eq!(books.on(&today), None, "{case}");
+		books.session.undo().unwrap();
+		assert_eq!(books.balance(), before, "{case}");
+		assert_eq!(books.on(&today), None, "{case}");
+		books.session.redo().unwrap();
+		assert_eq!(books.balance() - before, amount, "{case}");
+	};
+	let not_paying = |rate: i64, is_building: bool| {
+		let books = Books::with(NewAccountKind::Loan, 1_200_000);
+		let form = books
+			.session
+			.loan_details(books.account.clone(), books.today.clone())
+			.unwrap();
+		let details = LoanDetails {
+			rate_e8: Some(rate),
+			paying: LoanPaying::No {
+				since: "2026-11-01".to_owned(),
+				is_building,
+				starts_again: None,
+				charged_on_added: LoanChargedOnAdded::NotYet,
+			},
+			..form.details
+		};
+		(books, details)
+	};
+	let save = |books: &Books, details: LoanDetails| InterestCommand::SaveLoanDetails {
+		account_id: books.account.clone(),
+		details,
+	};
+
+	let (mut books, details) = not_paying(0, true);
+	books.tell(save(&books, details));
+	let rate = InterestCommand::SetRate {
+		account_id: books.account.clone(),
+		rate: InterestRateDraft {
+			from: Some("2026-11-01".to_owned()),
+			basis: InterestBasis::InterestRate,
+			..apy(6_800_000)
+		},
+	};
+	check(&mut books, rate, -6_707);
+
+	let (mut books, details) = not_paying(6_800_000, false);
+	books.tell(save(&books, details));
+	let (_, building) = not_paying(6_800_000, true);
+	let building = save(&books, building);
+	check(&mut books, building, -6_707);
+
+	let mut books = Books::with(NewAccountKind::Loan, 1_200_000);
+	let form = books
+		.session
+		.loan_details(books.account.clone(), books.today.clone())
+		.unwrap();
+	let paid = LoanDetails {
+		rate_e8: Some(6_800_000),
+		..form.details
+	};
+	books.tell(save(&books, paid));
+	books.on("2027-03-10");
+	let stretch = |old: Option<&str>, from: &str| InterestCommand::SetStretch {
+		account_id: books.account.clone(),
+		old: old.map(str::to_owned),
+		stretch: Some(LoanStretch {
+			from: from.to_owned(),
+			until: None,
+			reason: LoanStretchReason::NotPaying,
+			charged_from: None,
+			added: 0,
+		}),
+		to_principal: None,
+	};
+	let (added, moved) = (
+		stretch(None, "2027-02-01"),
+		stretch(Some("2027-02-01"), "2027-01-15"),
+	);
+	check(&mut books, added, -13_414);
+	check(&mut books, moved, 0);
+
+	let mut books = bank(InterestPosting::AskMe);
+	books.on("2027-03-10");
+	let by_itself = InterestCommand::SaveSavings {
+		account_id: books.account.clone(),
+		interest: SavingsInterest {
+			last_arrived: Some("2027-01-31".to_owned()),
+			..savings(InterestPosting::AddIt)
+		},
+	};
+	check(&mut books, by_itself, 3_309);
 }
 
 /// A row says it is an estimate until the bank confirms it.

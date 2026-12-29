@@ -23,7 +23,7 @@ use veritas_domain::{
 };
 use veritas_rules::{InterestBook, LinkedRows};
 
-pub use daily::{Daily, daily};
+pub use daily::{Daily, daily, with_due};
 pub use elsewhere::{CountedElsewhere, counted_elsewhere};
 pub(crate) use entries::refuse_waiting;
 pub use entries::{
