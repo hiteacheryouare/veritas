@@ -1188,6 +1188,18 @@ impl<'a> Walk<'a> {
 		figure.map(Money::checked_neg).transpose()
 	}
 
+	/// The days a fixed row that doesn't say holds. A month doesn't charge its
+	/// own due date (INT-4.2), so one that ended on a day that isn't due now, and
+	/// not with a stretch, charged through the day before.
+	fn silently_holds(&self, end: CivilDate) -> Result<Option<HeldDays>, CoreError> {
+		let ends = || self.loan.spans.iter().any(|span| span.until == Some(end));
+		if ends() || interest_day_until(end, self.loan.day)? == end {
+			return Ok(None);
+		}
+		let (from, through) = (self.counts_from()?, day_before(end)?);
+		Ok((from <= through).then_some(HeldDays { from, through }))
+	}
+
 	fn add(&mut self, (start, end, state): Stretch) -> Result<(), CoreError> {
 		let record = self.loan.periods.iter().find(|period| period.end == end);
 		let own: Option<&TransactionId> = record.and_then(|period| period.transaction.as_ref());
@@ -1225,7 +1237,13 @@ impl<'a> Walk<'a> {
 			None => self.period(&self.balances, end)?,
 		};
 		let says = record.and_then(|period| period.holds);
-		let fixed = says.filter(|_| self.loan.fixed.contains(&end));
+		let fixed = if !self.loan.fixed.contains(&end) {
+			None
+		} else if says.is_none() && end >= self.loan.accrue_from {
+			self.silently_holds(end)?
+		} else {
+			says
+		};
 		let holds = if kept.is_some() || end < self.loan.accrue_from {
 			says
 		} else {

@@ -450,7 +450,7 @@ fn started(
 		accrue_from,
 		periods_from: accrue_from,
 		last_paid,
-		set_up_paid: set_up_paid.filter(|paid| Some(*paid) != last_paid),
+		set_up_paid,
 		..settings.clone()
 	};
 	Some(moved).filter(|moved| moved != settings)
@@ -462,8 +462,9 @@ fn in_a_figure(settings: &AccountInterest, paid: CivilDate) -> bool {
 	settings.unpaid_at_start.is_some() || settings.included_through >= Some(paid)
 }
 
-/// The payment it was set up with, when a stretch moved its start before that
-/// one and the person said nothing since of what was unpaid.
+/// The payment it was set up with, once a stretch moved its start by that one,
+/// when the person said nothing since of what was unpaid. It is still
+/// `last_paid` when the way its interest builds now leaves the start alone.
 fn set_up_before(settings: &AccountInterest) -> Option<CivilDate> {
 	let paid = settings.set_up_paid;
 	paid.filter(|_| settings.unpaid_at_start.is_none())
@@ -497,7 +498,10 @@ fn put_back(
 	};
 	let from = now.into_iter().find(moves);
 	let Some(from) = from else {
-		return set_up_again(settings, facts, (builds, spans), set_up);
+		let another = starts(spans)
+			.iter()
+			.any(|from| since(from) || !was.contains(from));
+		return set_up_again(settings, facts, (builds, spans), (set_up, another));
 	};
 	if moved_for == Some(from) {
 		return Ok(None);
@@ -510,8 +514,8 @@ fn put_back(
 /// was over when the loan was set up.
 fn since_moved(settings: &AccountInterest, from: CivilDate) -> bool {
 	match settings.last_paid {
-		Some(paid) => from > paid,
-		None => from >= settings.accrue_from,
+		Some(paid) if settings.set_up_paid != Some(paid) => from > paid,
+		_ => from >= settings.accrue_from,
 	}
 }
 
@@ -519,10 +523,10 @@ fn set_up_again(
 	settings: &AccountInterest,
 	facts: &LoanFacts,
 	(builds, spans): ((LoanMethod, u8), &[InterestSpan]),
-	set_up: CivilDate,
+	(set_up, remembers): (CivilDate, bool),
 ) -> Result<Option<AccountInterest>, CoreError> {
 	let own = start_after(facts, set_up, builds, spans)?;
-	let back = started(settings, (own, Some(set_up)), None);
+	let back = started(settings, (own, Some(set_up)), remembers.then_some(set_up));
 	Ok(back.map(|back| match back.left_unpaid {
 		Some((on, left)) if on == set_up => AccountInterest {
 			unpaid_at_start: Some(left).filter(|left| *left > Money::ZERO),
@@ -561,7 +565,7 @@ pub(super) fn rebuilt(
 			started(settings, start, Some(set_up))
 		}
 		None if moved_past.is_none() => return Ok(None),
-		None => set_up_again(settings, facts, (builds, spans), set_up)?,
+		None => set_up_again(settings, facts, (builds, spans), (set_up, true))?,
 	};
 	Ok(Some(moved.unwrap_or_else(|| settings.clone())))
 }

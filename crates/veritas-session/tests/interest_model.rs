@@ -1365,17 +1365,9 @@ proptest! {
 				now.payment_day = details.payment_day;
 				now.method = details.method;
 			};
-			let set_up = was.set_up_paid.filter(|_| was.unpaid_at_start.is_none() && was.left_unpaid.is_none());
-			let gone = set_up.is_some_and(|on| !paid_on(&book, loan, on));
 			let start_moves = start_is_known_to_move(&book, loan);
 			let held = counts_from_a_payment_gone(&book, loan).then(|| copy(&book));
 			let there = start_over(&mut book, loan, another);
-			// Known fault: once the payment it was set up with is gone, nothing
-			// says where the start was, so changing back can start it late.
-			// a_loan_changed_to_monthly_and_back_starts_where_it_did has a case.
-			if there.is_ok() && gone && book.data().account_interest[&id(loan)].set_up_paid.is_none() {
-				continue;
-			}
 			// Refused while a row it takes out is cleared.
 			let done = there.and_then(|()| start_over(&mut book, loan, back));
 			if done.is_err() {
@@ -1980,7 +1972,6 @@ fn a_mistaken_stretch_after_a_corrected_last_payment_leaves_nothing() {
 /// A stretch set this loan's start back, and the payment it was set up with was
 /// deleted since.
 #[test]
-#[ignore = "known fault: it starts from the deleted payment's day (issue #293)"]
 fn a_loan_changed_to_monthly_and_back_starts_where_it_did() {
 	let mut book = household();
 	for step in [

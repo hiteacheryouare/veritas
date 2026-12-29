@@ -16,8 +16,8 @@ mod support;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate,
-	CoreError, LoanMethod, PayeeId, PeriodStatus, RateBasis, Row, ScheduleId, SpanReason,
-	Transaction, TransactionId,
+	CoreError, InterestPeriod, InterestPeriodRow, LoanMethod, PayeeId, PeriodStatus, RateBasis,
+	Row, ScheduleId, SpanReason, Transaction, TransactionId,
 };
 use veritas_rules::{
 	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, Sides, WholePayment,
@@ -3999,6 +3999,90 @@ fn a_cleared_row_stays_and_its_month_owes_the_rest() {
 	assert_eq!(
 		added(&book),
 		rows(&[("2026-12-31", -3_801), ("2027-01-01", -111_895)])
+	);
+}
+
+/// INT-4.2, examples T, U and W: a new payment day or method charges the days
+/// a cleared row didn't, with or without a record of which those were.
+#[test]
+fn a_new_payment_day_or_method_loses_no_day() {
+	let small = (1_190_000, 6_800_000);
+	let large = (30_000_000, 4_625_000);
+	for (loan, (day_was, since, row, today), new_day, expected) in [
+		(
+			small,
+			(10, "2026-12-05", "2027-01-10", "2027-01-25"),
+			Some(20),
+			("2027-01-20", -2_175),
+		),
+		(
+			small,
+			(20, "2027-01-05", "2027-01-20", "2027-02-12"),
+			Some(10),
+			("2027-02-10", -4_568),
+		),
+		(
+			large,
+			(1, "2026-11-15", "2027-01-01", "2027-01-31"),
+			None,
+			("2027-01-31", -117_842),
+		),
+	] {
+		for says in [true, false] {
+			let mut book = unpaid_mortgage(loan.0, loan.1, (day_was, since, today));
+			clear(&mut book, row);
+			if !says {
+				book.act(|data, _, _| {
+					let period = data.interest_periods[&(self::loan(), day(row))].clone();
+					let silent = InterestPeriod {
+						holds: None,
+						..period
+					};
+					Ok(vec![Row::InterestPeriod(InterestPeriodRow::from(silent))])
+				})
+				.unwrap();
+			}
+			book.today = day(today);
+			save_with_due(&mut book, |details| match new_day {
+				Some(day) => details.payment_day = Some(day),
+				None => daily(details),
+			});
+			run(&mut book, "2027-02-19");
+			let rows = added(&book);
+			assert!(rows.iter().any(|found| found.0 == row), "{rows:?}");
+			let next = rows.iter().find(|found| found.0 == expected.0);
+			// The new day makes December 10 to 19 due too, which only a row that
+			// says what it holds leaves out.
+			let more = if says && new_day == Some(10) {
+				-2_175
+			} else {
+				0
+			};
+			assert_eq!(
+				next.map(|found| found.1),
+				Some(expected.1 + more),
+				"{says}: {rows:?}"
+			);
+		}
+	}
+}
+
+/// INT-4.2, example V: a stretch's last row charged its own last day.
+#[test]
+fn a_longer_stretch_goes_on_after_its_cleared_last_row() {
+	let mut book = unpaid_mortgage(1_190_000, 6_800_000, (20, "2026-12-21", "2027-01-05"));
+	let set = |book: &mut Book, until: Option<&str>| {
+		set_span(book, Some("2026-12-21"), Some(stretch("2026-12-21", until))).unwrap();
+	};
+	set(&mut book, Some("2027-01-10"));
+	run(&mut book, "2027-01-12");
+	assert_eq!(added(&book), rows(&[("2027-01-10", -4_785)]));
+	clear(&mut book, "2027-01-10");
+	set(&mut book, None);
+	run(&mut book, "2027-01-21");
+	assert_eq!(
+		added(&book),
+		rows(&[("2027-01-10", -4_785), ("2027-01-20", -1_958)])
 	);
 }
 
