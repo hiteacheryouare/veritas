@@ -271,6 +271,21 @@ struct FailedReadTests {
 		#expect(session.billPreviews == 4)
 	}
 
+	@Test func onlyTheLoanWithAddedInterestIsWarnedAboutWhenTwoShareAName() async {
+		let bills = BillsModel(workspace: await workspace())
+		await bills.load()
+		let line = { (loan: String) in
+			BillPaymentLine(amount: -4_500, payeeId: "to-\(loan)", categoryId: "interest", notes: nil, loanAccountId: loan, part: .interest)
+		}
+		session.billPreview = BillPaymentPreview(
+			pays: [], short: nil, lines: [line("carloan"), line("other")], restLine: nil, funding: [], asks: [], problem: nil, alreadyAdding: ["other"]
+		)
+		let pay = BillPayModel(card: billCard(), model: bills)
+		await pay.refresh()
+		let warned = pay.sections.filter { !pay.warnings(for: $0).isEmpty }
+		#expect(pay.sections.count == 2 && warned.map(\.loanAccountID) == ["other"])
+	}
+
 	@Test(arguments: faults + [.Invalid(message: "That date has moved on.")]) func markPaidWritesNothingWithoutAPreview(_ fault: FfiError) async {
 		let bills = BillsModel(workspace: await workspace())
 		await bills.load()

@@ -139,9 +139,11 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		)]
 	}
 	@Guarded var billPreviews = 0
+	@Guarded var billPreview: BillPaymentPreview?
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview {
 		billPreviews += 1
 		try read("billPayment")
+		if let billPreview { return billPreview }
 		return BillPaymentPreview(pays: [BillPaidDate(date: "2026-12-24", amount: payment.amount)], short: nil, lines: [], restLine: nil, funding: [], asks: [], problem: nil)
 	}
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws { payments.append(payment) }

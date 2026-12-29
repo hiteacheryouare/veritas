@@ -478,7 +478,7 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		bill_rows(&snapshot.bills, shown),
 	);
 
-	let _ = writeln!(out, "## Net Profit, last 6 months\n");
+	let _ = writeln!(out, "## Net profit, last 6 months\n");
 	let mut profit_headers = vec!["Month"];
 	if !percent {
 		profit_headers.push("Income");
@@ -492,7 +492,7 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		profit_headers.push("Interest added to loans (in Expenses, no money moved)");
 	}
 	profit_headers.extend([
-		"Net Profit",
+		"Net profit",
 		"Debt paydown (not spending)",
 		"Savings (not spending)",
 		"Net cash flow",

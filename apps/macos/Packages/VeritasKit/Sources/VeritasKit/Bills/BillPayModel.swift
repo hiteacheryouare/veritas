@@ -130,7 +130,7 @@ public final class BillPayModel: Identifiable {
 	/// What a loan's own group warns about.
 	public func warnings(for section: Section) -> [String] {
 		guard let loan = section.loanAccountID else { return [] }
-		let isAdding = names.account(loan).map { preview?.alreadyAdding.contains($0) == true } ?? false
+		let isAdding = preview?.alreadyAdding.contains(loan) == true
 		let twice = countedTwice.first { $0.loanAccountId == loan }
 		return [isAdding ? InterestWords.alreadyAdding : nil, twice.map { interestWords.countedTwice($0.twice, of: $0.interest) }].compactMap(\.self)
 	}

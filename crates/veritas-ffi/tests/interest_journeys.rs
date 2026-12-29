@@ -1133,7 +1133,7 @@ fn a_bill_paid_while_its_loans_interest_is_added_is_warned_about() {
 	books.on("2027-03-01");
 	let on = ("2027-02-15", 10_000);
 	let (_, typed) = paid_with(&books, &bill, on, &[3_000]);
-	assert_eq!(typed.already_adding, ["Rainy day"]);
+	assert_eq!(typed.already_adding, [books.account.clone()]);
 	assert!(typed.counted_twice.is_empty() && typed.lines_without.is_none());
 	let (_, untyped) = paid_with(&books, &bill, on, &[]);
 	assert!(untyped.already_adding.is_empty());
