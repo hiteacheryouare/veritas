@@ -548,6 +548,21 @@ mod dates {
 		assert_eq!(unpaid(&book), 8_983);
 	}
 
+	/// The figure is what was unpaid in all, so an earlier row that comes to more
+	/// leaves less for the entry. A row that is only cleared changes nothing.
+	#[test]
+	fn an_earlier_row_typed_over_offers_what_it_leaves() {
+		let mut book = base("2027-01-05");
+		clear(&mut book, "2026-11-30");
+		assert_eq!(offers(&book), []);
+		retype(&mut book, "2026-11-30", 7_000);
+		assert_eq!(typed(&book), [on("2026-12-16", 940)]);
+		assert_eq!(offers(&book), [("2026-12-16".to_owned(), -647)]);
+		use_first(&mut book);
+		assert_eq!(typed(&book), [on("2026-12-16", 647)]);
+		assert_eq!((says(&book), offers(&book)), (9_000, vec![]));
+	}
+
 	#[test]
 	fn a_moved_payment_dates_its_entry_and_offers_the_amount() {
 		let mut book = base("2027-01-05");
