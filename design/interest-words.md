@@ -61,7 +61,10 @@ Every field that takes a rate.
 |---|---|
 | Not a number | We can't read {what was typed} as a rate. Enter a percent, such as 6.25. |
 | Nothing typed | Enter a percent, such as 6.25. |
-| Below 0 or above 100 | Enter a rate from 0% to 100%. |
+| Savings, below 0 or above 100 | Enter a rate from 0% to 100%. |
+| Loan, below 0 or above 1,000 | Enter a rate from 0% to 1,000%. |
+| Loan, above 100, the first time it's saved, before the next Save goes ahead | {rate}% is more than 100% a year. If that's the rate on your statement, save again. |
+| VoiceOver, the same on Update values | {loan}: and then the same line |
 | More than 5 decimal places | Round the rate to 5 decimal places. |
 
 ## All rates
@@ -447,7 +450,8 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Its rows | Balance on {date}, Recorded since then, Balance on {date}, Missing |
 | No interest in the dates | No interest showed up between these dates. |
 | No interest paid yet | No interest has arrived since {date}. Try again after {date}. |
-| Over 100% | That would be more than 100% a year. Check both balances. |
+| Savings, over 100% | That would be more than 100% a year. Check both balances. |
+| Loan, over 1,000% | That would be more than 1,000% a year. Check both balances. |
 | Two payments, no one rate | These two payments don't fit one rate, so it may have changed. This is the rate from the newer one. |
 | No rate, buttons | Show the Register, Change the Numbers |
 

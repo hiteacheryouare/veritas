@@ -605,6 +605,40 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	@Test func aHighRateAndALowerFigureTakeOneMoreSaveTogether() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.notCharged)
+			let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			await model.load()
+			model.isPaying = true
+			model.rateText = "425"
+			model.unpaid.type("50.00")
+			#expect(!(await model.save()) && model.rateWarning != nil && model.unpaidLower == 649, "both show at once")
+			#expect(model.review == nil, "nothing goes on until they're read")
+			#expect(!(await model.save()) && model.review != nil, "the next Save goes on to what it changes: \(model.problem ?? "")")
+		}
+	}
+
+	@Test func aFoundRateAboveAHundredIsAskedAboutBeforeItIsUsed() async throws {
+		try await InterestScreens.on {
+			for (isLoan, asks) in [(true, true), (false, false)] {
+				let workspace = try await InterestScreens.workspace(.balanceDue)
+				_ = await workspace.report { session in
+					let store = (session as? StubSession)?.interestStore
+					store?.found = FoundInterestRate(rateE8: 142_500_000, basis: .interestRate, method: nil, isHigh: true)
+					store?.listed = nil
+				}
+				let finding = await InterestScreens.page(workspace, "savings").interest?.finding
+				let model = FindRateModel(workspace: workspace, accountID: isLoan ? "carloan" : "savings", accountName: "Account", isLoan: isLoan, balance: 842_000, finding: finding)
+				model.balance.type("8,451.23")
+				await model.workOut()
+				#expect(model.rateWarning == nil)
+				if asks { #expect(!(await model.use()) && model.rateWarning?.hasPrefix("142.50% is more than 100% a year.") == true) }
+				#expect(await model.use(), "\(model.problem ?? "")")
+			}
+		}
+	}
+
 	// MARK: Reconciling and closing
 
 	@Test func returnClosesNothingWhileInterestWaits() async throws {

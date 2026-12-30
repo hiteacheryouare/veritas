@@ -73,6 +73,7 @@ struct RatePopover: View {
 	let close: () -> Void
 	@State private var date: Date?
 	@State private var showsMore = false
+	@State private var opening = OpeningPress()
 	@FocusState private var isRateFocused: Bool
 
 	init(model: RateEditorModel, allRates: (() -> Void)? = nil, close: @escaping () -> Void) {
@@ -115,6 +116,10 @@ struct RatePopover: View {
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 			}
+			if let warning = model.rateWarning {
+				WarningLine(warning)
+					.accessibilityIdentifier("rate.warning")
+			}
 			if model.canForgive == true {
 				MoreOptions(identifier: "rate.more", isExpanded: $showsMore) {
 					Toggle(InterestWords.forgives, isOn: $model.forgives)
@@ -140,13 +145,19 @@ struct RatePopover: View {
 		.font(.text(.body))
 		.padding(Spacing.s4)
 		.frame(width: Size.popover)
+		.motion(.settle, value: model.rateWarning != nil)
 		.onChange(of: date) { _, chosen in model.from = chosen ?? today }
+		.onChange(of: model.rateWarning) { _, warning in
+			guard let warning else { return }
+			opening.shownAgain()
+			AccessibilityNotification.Announcement(warning).post()
+		}
 		.focusOnAppear($isRateFocused)
 		.containerIdentifier("popover.rate")
 	}
 
 	private func save() {
-		guard !NSEvent.isRepeatClick() else { return }
+		guard !NSEvent.isRepeatClick(), !opening.isStillArriving() else { return }
 		Task { if await model.save() { close() } }
 	}
 }

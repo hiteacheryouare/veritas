@@ -71,6 +71,34 @@ struct InterestTypingTests {
 		}
 	}
 
+	@Test func returnAsksOnceAboutALoansRateAboveAHundred() async throws {
+		try await InterestScreens.on {
+			try await PinnedClock.hold { clock in
+				let workspace = try await InterestScreens.workspace(.plain)
+				let editor = await InterestScreens.page(workspace, "carloan").rateEditor()
+				let seen = Seen()
+				let window = TakeoverWindow(size: CGSize(width: 500, height: 500)) { RatePopover(model: editor, allRates: {}) { seen.isDone = true } }
+				defer { window.close() }
+				try await window.waitForTextFocus()
+				try await window.selectAllAndType("425")
+				await clock.press(.return, in: window)
+				_ = try await Press.find("rate.warning", in: window)
+				await clock.pressAgain(.return, in: window)
+				#expect(!seen.isDone, "nobody has read the question yet")
+
+				clock.moveOn()
+				try await window.selectAllAndType("430")
+				#expect(await window.until { Press.element("rate.warning", in: window.host) == nil }, "it was about the rate typed before")
+				await clock.press(.return, in: window)
+				_ = try await Press.find("rate.warning", in: window)
+				#expect(!seen.isDone, "another rate is asked about again")
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				#expect(await window.until { seen.isDone }, "\(editor.problem ?? "")")
+			}
+		}
+	}
+
 	@Test func theRowsRateOpensWhereItIs() async throws {
 		try await InterestScreens.on {
 			let model = await InterestScreens.page(try await InterestScreens.workspace(.waiting), "savings")

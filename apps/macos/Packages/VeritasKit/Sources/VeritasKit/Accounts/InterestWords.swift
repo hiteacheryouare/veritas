@@ -197,14 +197,18 @@ public struct InterestWords: Equatable, Sendable {
 		"The payment on \(day(overlap.date)) has \(amount(overlap.interest)) of interest, but only \(amount(overlap.built)) built up after this stretch, so \(amount(overlap.countedTwice)) of it would be counted twice."
 	}
 
-	public static func problem(_ read: InterestRateText, typed: String) -> String? {
+	public static func problem(_ read: InterestRateText, typed: String, isLoan: Bool) -> String? {
 		let typed = typed.trimmingCharacters(in: .whitespaces)
 		return switch read {
 		case .rate: nil
 		case .notANumber: (typed.isEmpty ? "" : "We can't read \(typed) as a rate. ") + "Enter a percent, such as 6.25."
-		case .outOfRange: "Enter a rate from 0% to 100%."
+		case .outOfRange: "Enter a rate from 0% to \(isLoan ? "1,000" : "100")%."
 		case .tooManyDecimals: "Round the rate to 5 decimal places."
 		}
+	}
+
+	public func aboveAHundred(_ rateE8: Int64) -> String {
+		"\(percent(rateE8)) is more than 100% a year. If that's the rate on your statement, save again."
 	}
 
 	// MARK: Interest on a savings account
@@ -611,7 +615,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let recordedSince = "Recorded since then"
 	public static let missing = "Missing"
 	public static let noInterest = "No interest showed up between these dates."
-	public static let overAHundred = "That would be more than 100% a year. Check both balances."
+	public static func overTheLimit(isLoan: Bool) -> String { "That would be more than \(isLoan ? "1,000" : "100")% a year. Check both balances." }
 	public static let newerPayment = "These two payments don't fit one rate, so it may have changed. This is the rate from the newer one."
 	public static let showRegister = "Show the Register"
 

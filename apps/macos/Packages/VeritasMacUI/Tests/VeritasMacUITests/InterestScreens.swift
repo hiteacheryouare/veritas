@@ -97,6 +97,13 @@ enum InterestScreens {
 		}
 	}
 
+	private static func askedAboutARate(on page: AccountInterestModel) async throws -> RateEditorModel {
+		let editor = page.rateEditor()
+		editor.rateText = "425"
+		try #require(await !editor.save() && editor.rateWarning != nil)
+		return editor
+	}
+
 	static func updateValues(_ workspace: WorkspaceModel) async -> UpdateAllValuesModel {
 		let model = UpdateAllValuesModel(workspace: workspace)
 		await model.load()
@@ -353,6 +360,30 @@ enum InterestScreens {
 		await short.settleUnpaid()
 		try #require(short.unpaidShort?.amount == 1_200 && short.unpaidLower == nil)
 		dialogs.append(("loan-details-unpaid-short-open", small, AnyView(LoanDetailsSheet(model: short) {})))
+
+		dialogs.append(("rate-popover-loan-asks", Size.popover, AnyView(RatePopover(model: try await askedAboutARate(on: loanPage), allRates: {}) {})))
+		let asksTwice = LoanDetailsModel(workspace: try await workspace(.notCharged), accountID: "carloan", accountName: loan.name)
+		await asksTwice.load()
+		asksTwice.isPaying = true
+		asksTwice.rateText = "425"
+		asksTwice.unpaid.type("50.00")
+		try #require(await !asksTwice.save() && asksTwice.rateWarning != nil && asksTwice.unpaidLower == 649)
+		dialogs.append(("loan-details-rate-asks-open", small, AnyView(LoanDetailsSheet(model: asksTwice) {})))
+		let terms = LoanTermsModel(workspace: waiting)
+		terms.rateText = "425"
+		try #require(await terms.terms() == nil && terms.rateWarning != nil)
+		dialogs.append(("new-account-loan-rate-asks", small, AnyView(LoanTermsRows(terms: terms).padding(Spacing.s4))))
+		let asking = await updateValues(waiting)
+		try #require(asking.rates.first).text = "425"
+		try #require(await !asking.save() && !asking.rateWarnings.isEmpty)
+		dialogs.append(("update-values-rate-asks", medium, AnyView(UpdateAllValuesSheet(model: asking))))
+		let highest = try await workspace(.balanceDue)
+		_ = await highest.report { ($0 as? StubSession)?.interestStore.found = FoundInterestRate(rateE8: 142_500_000, basis: .interestRate, method: .daily, isHigh: true) }
+		let above = FindRateModel(workspace: highest, accountID: "carloan", accountName: loan.name, isLoan: true, balance: 900_000, finding: await self.page(highest, "savings").interest?.finding)
+		above.balance.type("9,940.00")
+		await above.workOut()
+		try #require(await !above.use() && above.rateWarning != nil, "\(above.problem ?? "")")
+		dialogs.append(("find-rate-answer-asks", small, AnyView(FindRateSheet(model: above, chooseEnvelope: { _ in }) {})))
 
 		for (name, way, changes) in reviews {
 			let review = InterestReview(workspace: waiting, command: .stillPaying(accountId: "carloan"), way: way, accountName: loan.name, changes: changes)

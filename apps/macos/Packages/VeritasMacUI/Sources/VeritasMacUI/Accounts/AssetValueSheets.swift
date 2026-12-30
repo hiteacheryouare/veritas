@@ -264,6 +264,7 @@ struct ValueBadge: View {
 /// "Update values": every account past its update date in one sheet (VAL-12.4).
 struct UpdateAllValuesSheet: View {
 	let model: UpdateAllValuesModel
+	@State private var opening = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -286,10 +287,20 @@ struct UpdateAllValuesSheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Save") { Task { if await model.save() { dismiss() } } }
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.accessibilityIdentifier("updateValues.save")
+			Button("Save") {
+				guard !opening.isStillArriving() else { return }
+				Task { if await model.save() { dismiss() } }
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.accessibilityIdentifier("updateValues.save")
+		}
+		.motion(.settle, value: model.rateWarnings)
+		.onChange(of: model.rateWarnings) { old, warnings in
+			let new = warnings.filter { !old.contains($0) }
+			guard !new.isEmpty else { return }
+			opening.shownAgain()
+			AccessibilityNotification.Announcement(new.joined(separator: " ")).post()
 		}
 		.task { if !model.hasLoaded { await model.load() } }
 		.tracksUnsavedEdits(model.rows.map(\.field.text) + model.rates.map { "\($0.text) \($0.isSame) \($0.stopsAsking)" }, isReady: model.hasLoaded)
@@ -339,6 +350,21 @@ private struct RateCheckRow: View {
 	private var caption: String? { row.stopsAsking ? InterestWords.wontAsk : row.check.lastChecked.map(words.lastChecked) }
 
 	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			fields
+			if let warning = row.rateWarning(words) {
+				WarningLine(warning)
+					.accessibilityIdentifier("updateValues.rateWarning.\(row.id)")
+					.revealsInDialog("updateValues.rateWarning.\(row.id)")
+			}
+		}
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, Spacing.s2)
+		.accessibilityElement(children: .contain)
+		.accessibilityIdentifier("updateValues.row.\(row.id)")
+	}
+
+	private var fields: some View {
 		HStack(spacing: Spacing.s3) {
 			VStack(alignment: .leading, spacing: Spacing.s0) {
 				Text(row.name).font(.text(.body, weight: .medium))
@@ -364,10 +390,6 @@ private struct RateCheckRow: View {
 			}
 			.labelStyle(.iconOnly)
 		}
-		.padding(.horizontal, Spacing.s4)
-		.padding(.vertical, Spacing.s2)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("updateValues.row.\(row.id)")
 	}
 }
 

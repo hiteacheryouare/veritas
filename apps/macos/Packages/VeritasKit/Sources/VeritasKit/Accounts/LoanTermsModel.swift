@@ -7,17 +7,21 @@ import VeritasCore
 @Observable
 public final class LoanTermsModel: Identifiable {
 	public let id = UUID()
-	public var rateText: String
+	public var rateText: String {
+		didSet { if rateText != oldValue { question.typedAnother() } }
+	}
 	public let payment: AmountFieldModel
 	public var paymentDay: UInt8?
 	public var lender: String
 	public private(set) var problem: String?
+	private var question: LoanRateQuestion
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 
 	public init(workspace: WorkspaceModel, terms: LoanTerms? = nil, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
 		let style = workspace.numberStyle
+		question = LoanRateQuestion(known: terms?.rateE8)
 		rateText = terms?.rateE8.map { interestRateText(rateE8: $0, style: style) } ?? ""
 		payment = AmountFieldModel(amount: terms?.payment ?? 0, style: style, reader: reader)
 		if terms?.payment == nil { payment.type("") }
@@ -25,14 +29,17 @@ public final class LoanTermsModel: Identifiable {
 		lender = terms?.lender ?? ""
 	}
 
-	/// What's typed as terms, or `nil` with `problem` set when a field can't be read.
+	/// A rate above 100%, once they have tried to save it.
+	public var rateWarning: String? { question.asked.map(InterestWords(workspace).aboveAHundred) }
+
+	/// What's typed as terms, or `nil` with `problem` set when a field can't be read, or with `rateWarning` when it's new.
 	public func terms() async -> LoanTerms? {
 		var terms = LoanTerms(rateE8: nil, payment: nil, paymentDay: nil, lender: nil)
 		let rate = rateText.trimmingCharacters(in: .whitespaces)
 		if !rate.isEmpty {
-			let read = readInterestRate(text: rate)
+			let read = readLoanRate(text: rate)
 			guard case .rate(let rateE8) = read else {
-				problem = InterestWords.problem(read, typed: rate)
+				problem = InterestWords.problem(read, typed: rate, isLoan: true)
 				return nil
 			}
 			terms.rateE8 = rateE8
@@ -48,6 +55,7 @@ public final class LoanTermsModel: Identifiable {
 		let name = lender.trimmingCharacters(in: .whitespaces)
 		terms.lender = name.isEmpty ? nil : name
 		problem = nil
+		if let rate = terms.rateE8, question.asks(about: rate) { return nil }
 		return terms
 	}
 

@@ -241,14 +241,23 @@ public final class UpdateAllValuesModel: Identifiable {
 		public var isSame = false
 		public var stopsAsking = false
 		public var text = "" {
-			didSet { if text != oldValue, !isBlank { isSame = false } }
+			didSet {
+				guard text != oldValue else { return }
+				question.typedAnother()
+				if !isBlank { isSame = false }
+			}
 		}
+		fileprivate var question: LoanRateQuestion
 
 		init(id: String, name: String, check: LoanRateCheck) {
 			self.id = id
 			self.name = name
 			self.check = check
+			question = LoanRateQuestion(known: check.rateE8)
 		}
+
+		/// A new rate above 100%, once they have tried to save it.
+		public func rateWarning(_ words: InterestWords) -> String? { isSame || stopsAsking ? nil : question.asked.map(words.aboveAHundred) }
 
 		var isBlank: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
 	}
@@ -283,6 +292,9 @@ public final class UpdateAllValuesModel: Identifiable {
 		hasLoaded = true
 	}
 
+	/// Each loan's warning with its name, for VoiceOver.
+	public var rateWarnings: [String] { rates.compactMap { row in row.rateWarning(words).map { "\(row.name): \($0)" } } }
+
 	/// "{value} on {date}", the row's last stated value.
 	public func lastLine(_ row: Row) -> String? {
 		guard let value = row.status.latestValue, let date = row.status.latestDate else { return nil }
@@ -299,22 +311,24 @@ public final class UpdateAllValuesModel: Identifiable {
 			}
 			values.append(AccountValue(accountId: row.status.accountId, value: value))
 		}
-		var answers: [AccountRateAnswer] = []
+		var answers: [AccountRateAnswer] = [], asks = false
 		for row in rates {
 			if row.stopsAsking {
 				answers.append(AccountRateAnswer(accountId: row.id, answer: .neverAsk))
 			} else if row.isSame {
 				answers.append(AccountRateAnswer(accountId: row.id, answer: .still))
 			} else if !row.isBlank {
-				let read = readInterestRate(text: row.text)
+				let read = readLoanRate(text: row.text)
 				guard case .rate(let rateE8) = read else {
-					problem = InterestWords.problem(read, typed: row.text).map { "\(row.name): \($0)" }
+					problem = InterestWords.problem(read, typed: row.text, isLoan: true).map { "\(row.name): \($0)" }
 					return false
 				}
+				if row.question.asks(about: rateE8) { asks = true }
 				answers.append(AccountRateAnswer(accountId: row.id, answer: .new(rateE8: rateE8)))
 			}
 		}
 		problem = nil
+		guard !asks else { return false }
 		guard !values.isEmpty || !answers.isEmpty else { return true }
 		return await workspace.perform(.updateAssetValues(values: values, today: today, rates: answers), inline: { problem = $0 })
 	}

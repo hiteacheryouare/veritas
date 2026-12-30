@@ -169,6 +169,11 @@ struct LoanDetailsSheet: View {
 							opening.shown()
 						}
 						if model.canFindRate, model.showsRate, model.rateText.isEmpty { UnknownRateLink(action: findRate) }
+						if let warning = model.rateWarning {
+							WarningLine(warning)
+								.accessibilityIdentifier("loan.rateWarning")
+								.revealsInDialog("loan.rateWarning")
+						}
 					}
 					MoreOptions(identifier: "loan.more", isExpanded: $showsMore) { assumed }
 					if let warning = model.unpaidWarning {
@@ -191,7 +196,7 @@ struct LoanDetailsSheet: View {
 						.revealsInDialog("loan.problem")
 				}
 			}
-			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest, model.unpaidWarning != nil])
+			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest, model.rateWarning != nil, model.unpaidWarning != nil])
 		} footer: {
 			Button("Cancel", role: .cancel, action: cancel)
 				.buttonStyle(.secondary)
@@ -210,12 +215,13 @@ struct LoanDetailsSheet: View {
 			try? await Task.sleep(for: .milliseconds(500))
 			if !Task.isCancelled { await model.settleUnpaid() }
 		}
-		.onChange(of: [model.unpaidLower != nil, model.unpaidShort != nil], initial: true) {
-			guard let warning = model.unpaidWarning else { return }
-			showsMore = true
+		.onChange(of: [model.rateWarning != nil, model.unpaidLower != nil, model.unpaidShort != nil], initial: true) { old, new in
+			let isNew = zip(old, new).map { $1 && (!$0 || old == new) }
+			guard isNew.contains(true) else { return }
+			if model.unpaidWarning != nil { showsMore = true }
 			opening.shownAgain()
 			// The line under it can be new as well, and its own announcement would cut this one off.
-			AccessibilityNotification.Announcement([warning, model.note].compactMap(\.self).joined(separator: " ")).post()
+			AccessibilityNotification.Announcement([isNew[0] ? model.rateWarning : nil, model.unpaidWarning, model.note].compactMap(\.self).joined(separator: " ")).post()
 		}
 		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
 			InterestChangesSheet(review: review) { dismiss() }
@@ -229,11 +235,11 @@ struct LoanDetailsSheet: View {
 	}
 
 	private func save() async {
-		let note = model.note, warned = model.unpaidWarning, wasLower = model.unpaidLower != nil
+		let note = model.note, warned = model.unpaidWarning, wasLower = model.unpaidLower != nil, asked = model.rateWarning
 		if await model.save() { return dismiss() }
 		opening.shownAgain()
 		// A warning that has just come up is announced as it does.
-		guard model.review == nil, model.unpaidWarning == nil || warned != nil && wasLower == (model.unpaidLower != nil) else { return }
+		guard model.review == nil, model.rateWarning == nil || model.rateWarning == asked, model.unpaidWarning == nil || warned != nil && wasLower == (model.unpaidLower != nil) else { return }
 		let warning = model.unpaidWarning == warned ? nil : model.unpaidWarning
 		guard warning != nil || model.note != note else { return }
 		let news = [warning, model.note].compactMap(\.self).joined(separator: " ")
@@ -436,6 +442,11 @@ struct FindRateSheet: View {
 				case .second: second
 				case .answer(let answer):
 					self.answer(answer)
+					if let warning = model.rateWarning {
+						WarningLine(warning)
+							.accessibilityIdentifier("find.rateWarning")
+							.revealsInDialog("find.rateWarning")
+					}
 					if let adds = model.adds {
 						Text(words.usingRateAdds(adds))
 							.foregroundStyle(.textSecondary)
@@ -526,7 +537,7 @@ struct FindRateSheet: View {
 		case .notYet(let since, let after):
 			Text(words.notYet(since: since, after: after)).fixedSize(horizontal: false, vertical: true)
 		case .overAHundred:
-			Text(InterestWords.overAHundred).fixedSize(horizontal: false, vertical: true)
+			Text(InterestWords.overTheLimit(isLoan: model.isLoan)).fixedSize(horizontal: false, vertical: true)
 		}
 	}
 
@@ -631,10 +642,11 @@ struct FindRateSheet: View {
 
 	private func use(_ found: FoundInterestRate) async {
 		if model.needsEnvelope { return chooseEnvelope(found) }
-		let said = model.adds
+		let said = model.adds, asked = model.rateWarning
 		if await model.use() { return dismiss() }
 		opening.shownAgain()
-		if let adds = model.adds, adds != said { AccessibilityNotification.Announcement(words.usingRateAdds(adds)).post() }
+		let news = [model.rateWarning == asked ? nil : model.rateWarning, model.adds == said ? nil : model.adds.map(words.usingRateAdds)].compactMap(\.self)
+		if !news.isEmpty { AccessibilityNotification.Announcement(news.joined(separator: " ")).post() }
 	}
 
 	private func amount(_ field: AmountFieldModel, focus: Bool, id: String) -> some View {

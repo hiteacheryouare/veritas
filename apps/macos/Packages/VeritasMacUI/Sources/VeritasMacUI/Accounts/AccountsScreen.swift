@@ -388,6 +388,7 @@ struct NewAccountSheet: View {
 	@State private var savings: NewSavingsRateModel
 	@State private var isAdding = false
 	@State private var isClosed = false
+	@State private var opening = OpeningPress()
 	@FocusState private var isNameFocused: Bool
 	@FocusState private var isRateFocused: Bool
 
@@ -442,7 +443,7 @@ struct NewAccountSheet: View {
 			Button("Cancel", role: .cancel) { close() }
 				.buttonStyle(.secondary)
 			Button("Add Account") {
-				guard !isAdding else { return }
+				guard !isAdding, !opening.isStillArriving() else { return }
 				isAdding = true
 				Task {
 					let isAdded = await add()
@@ -455,6 +456,11 @@ struct NewAccountSheet: View {
 			.accessibilityIdentifier("newAccount.add")
 		}
 		.task { loan = model.loanTermsEditor() }
+		.onChange(of: loan?.rateWarning) { _, warning in
+			guard let warning else { return }
+			opening.shownAgain()
+			AccessibilityNotification.Announcement(warning).post()
+		}
 		.focusOnAppear($isNameFocused)
 		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender, savings.rateText, savings.basis])
 		.containerIdentifier("sheet.newAccount")

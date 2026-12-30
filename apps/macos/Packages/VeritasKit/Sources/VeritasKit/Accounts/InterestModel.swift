@@ -360,11 +360,14 @@ public final class RateEditorModel: Identifiable {
 	/// Only a loan whose interest builds every day can have it forgiven (INT-4.11). `nil` when that couldn't be read.
 	public let canForgive: Bool?
 	public let basis: InterestBasis
-	public var rateText: String
+	public var rateText: String {
+		didSet { if rateText != oldValue { question.typedAnother() } }
+	}
 	public var from: Date
 	public var forgives: Bool
 	public private(set) var problem: String?
 	public private(set) var isSaving = false
+	private var question: LoanRateQuestion
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 
@@ -375,6 +378,7 @@ public final class RateEditorModel: Identifiable {
 		self.isLoan = isLoan
 		self.canForgive = canForgive
 		let opened = editing ?? current
+		question = LoanRateQuestion(known: opened?.rateE8)
 		basis = isLoan ? .interestRate : opened?.basis ?? .apy
 		rateText = opened.map { interestRateText(rateE8: $0.rateE8, style: workspace.numberStyle) } ?? ""
 		forgives = opened?.forgivesUnpaid ?? false
@@ -382,18 +386,21 @@ public final class RateEditorModel: Identifiable {
 	}
 
 	public var words: InterestWords { InterestWords(workspace) }
+	/// A loan's rate above 100%, once they have tried to save it.
+	public var rateWarning: String? { question.asked.map(words.aboveAHundred) }
 	/// The first rate covers every day before the next, so it has no date to change.
 	public var hasDate: Bool { editing == nil || editing?.from != nil }
 	public var startsToday: Bool { CivilDate.text(from) == WorkspaceModel.today() }
 
 	public func save() async -> Bool {
 		guard !isSaving else { return false }
-		let read = readInterestRate(text: rateText)
+		let read = isLoan ? readLoanRate(text: rateText) : readInterestRate(text: rateText)
 		guard case .rate(let rateE8) = read else {
-			problem = InterestWords.problem(read, typed: rateText)
+			problem = InterestWords.problem(read, typed: rateText, isLoan: isLoan)
 			return false
 		}
 		problem = nil
+		if isLoan, question.asks(about: rateE8) { return false }
 		isSaving = true
 		defer { isSaving = false }
 		let draft = InterestRateDraft(from: hasDate ? CivilDate.text(from) : nil, rateE8: rateE8, basis: basis, forgivesUnpaid: canForgive != false && forgives)

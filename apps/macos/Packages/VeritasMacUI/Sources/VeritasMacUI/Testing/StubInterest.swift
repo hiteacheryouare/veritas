@@ -45,6 +45,8 @@ final class StubInterest: @unchecked Sendable {
 	var overlap: LoanStretchOverlap?
 	/// Why nothing can be saved.
 	var refusal: String?
+	/// What Find the rate works out.
+	var found = FoundInterestRate(rateE8: 4_380_000, basis: .apy, method: nil, isHigh: false)
 
 	var scene: Scene {
 		get { lock.withLock { shown } }
@@ -252,7 +254,7 @@ final class StubInterest: @unchecked Sendable {
 
 	/// What a second balance says, for Find the rate.
 	func answer(_ reading: InterestReading) -> InterestAnswer {
-		.rate(interest: reading.interest ?? 3_123, rate: FoundInterestRate(rateE8: 4_380_000, basis: .apy, method: nil, isHigh: false))
+		.rate(interest: reading.interest ?? 3_123, rate: found)
 	}
 
 	static let months: [(start: String, end: String, amount: Int64)] = [

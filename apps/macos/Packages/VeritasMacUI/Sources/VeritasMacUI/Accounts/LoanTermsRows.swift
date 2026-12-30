@@ -21,6 +21,11 @@ struct LoanTermsRows: View {
 						.accessibilityIdentifier("loan.payment")
 				}
 			}
+			if let warning = terms.rateWarning {
+				WarningLine(warning)
+					.accessibilityIdentifier("loan.rateWarning")
+					.revealsInDialog("loan.rateWarning")
+			}
 			MoreOptions(identifier: "loan.more", isExpanded: $showsMore) {
 				GroupedRows {
 					LabeledRow("Payment day") {
@@ -43,6 +48,7 @@ struct LoanTermsRows: View {
 				}
 			}
 		}
+		.motion(.settle, value: terms.rateWarning != nil)
 		.containerIdentifier("loan.terms")
 	}
 }

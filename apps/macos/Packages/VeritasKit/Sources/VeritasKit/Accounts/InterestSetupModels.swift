@@ -78,7 +78,7 @@ public final class SavingsInterestModel: Identifiable {
 		if !hasRate {
 			let read = readInterestRate(text: rateText)
 			guard case .rate(let rateE8) = read else {
-				problem = InterestWords.problem(read, typed: rateText)
+				problem = InterestWords.problem(read, typed: rateText, isLoan: false)
 				return false
 			}
 			rate = InterestRateDraft(from: nil, rateE8: rateE8, basis: basis)
@@ -121,7 +121,7 @@ public final class NewSavingsRateModel {
 	/// The typed rate, or `nil` with `problem` set when it can't be read.
 	public func draft() -> InterestRateDraft? {
 		let read = readInterestRate(text: rateText)
-		problem = InterestWords.problem(read, typed: rateText)
+		problem = InterestWords.problem(read, typed: rateText, isLoan: false)
 		guard case .rate(let rateE8) = read else { return nil }
 		return InterestRateDraft(from: nil, rateE8: rateE8, basis: basis)
 	}
@@ -144,7 +144,9 @@ public final class LoanDetailsModel: Identifiable {
 	public let accountID: String
 	public let accountName: String
 	public private(set) var form: LoanDetailsForm?
-	public var rateText = ""
+	public var rateText = "" {
+		didSet { if rateText != oldValue { question.typedAnother() } }
+	}
 	public var isPaying = true {
 		didSet {
 			guard isPaying != oldValue else { return }
@@ -185,6 +187,9 @@ public final class LoanDetailsModel: Identifiable {
 	public private(set) var unpaidShort: LoanUnpaidShort?
 	/// It can't be both lower and higher than what the loan has.
 	public var unpaidWarning: String? { unpaidLower.map(words.unpaidLower) ?? unpaidShort.map(words.unpaidShort) }
+	/// A rate above 100%, once they have tried to save it.
+	public var rateWarning: String? { showsRate ? question.asked.map(words.aboveAHundred) : nil }
+	private var question = LoanRateQuestion()
 	/// What saving does to interest already on the loan, waiting for a yes.
 	public var review: InterestReview?
 	/// Why what's on screen now can't be saved, such as a change that would take out a cleared row.
@@ -259,6 +264,7 @@ public final class LoanDetailsModel: Identifiable {
 
 	private func open(_ found: LoanDetailsForm) {
 		let details = found.details, style = workspace.numberStyle
+		question.known = details.rateE8
 		rateText = details.rateE8.map { interestRateText(rateE8: $0, style: style) } ?? ""
 		if let amount = details.payment { payment.type(reader.editText(amount, style: style)) }
 		if let amount = details.unpaid { unpaid.type(reader.editText(amount, style: style)) }
@@ -389,9 +395,9 @@ public final class LoanDetailsModel: Identifiable {
 		} else if typed.isEmpty {
 			details.rateE8 = nil
 		} else {
-			let read = readInterestRate(text: typed)
+			let read = readLoanRate(text: typed)
 			guard case .rate(let rateE8) = read else {
-				if reporting { problem = InterestWords.problem(read, typed: typed) }
+				if reporting { problem = InterestWords.problem(read, typed: typed, isLoan: true) }
 				return nil
 			}
 			details.rateE8 = rateE8
@@ -432,6 +438,11 @@ public final class LoanDetailsModel: Identifiable {
 		return details
 	}
 
+	private func asksAboutRate() -> Bool {
+		guard showsRate, case .rate(let rateE8) = readLoanRate(text: rateText) else { return false }
+		return question.asks(about: rateE8)
+	}
+
 	/// `false` keeps the sheet open: it couldn't be saved, a warning or the line under the card is new, or `review` has what to read first.
 	public func save() async -> Bool {
 		guard !isSaving else { return false }
@@ -441,6 +452,8 @@ public final class LoanDetailsModel: Identifiable {
 		let warned = unpaidWarning, shown = said ?? Said()
 		await settleUnpaid()
 		if previewedKey != key { await refreshPreview() }
+		// Asked before the other warning is looked at, so both show at once and one more Save answers them.
+		guard !asksAboutRate() else { return false }
 		guard unpaidWarning == nil || unpaidWarning == warned else { return false }
 		guard said == nil || said == shown else { return false }
 		guard let details = await details(reporting: true) else { return false }
@@ -486,6 +499,7 @@ public final class FindRateModel: Identifiable {
 	public private(set) var adds: LoanInterestToAdd?
 	public private(set) var problem: String?
 	public private(set) var isWorking = false
+	private var question = LoanRateQuestion()
 	/// What a loan's new rate does to interest already on it, waiting for a yes.
 	public var review: InterestReview?
 	/// The savings sheet has to choose an envelope before a rate can be used.
@@ -586,6 +600,7 @@ public final class FindRateModel: Identifiable {
 		case .success(let answer)?:
 			picksSecond = false
 			adds = nil
+			question.typedAnother()
 			step = .answer(answer)
 			await refreshAdds()
 		case .failure(let error)?:
@@ -610,6 +625,9 @@ public final class FindRateModel: Identifiable {
 		}
 	}
 
+	/// A loan's rate above 100%, once they have tried to use it.
+	public var rateWarning: String? { question.asked.flatMap { $0 == found?.rateE8 ? words.aboveAHundred($0) : nil } }
+
 	/// Without an envelope the rate goes to the savings sheet, which saves it.
 	public func refreshAdds() async {
 		guard let rate = found, !needsEnvelope else {
@@ -625,6 +643,7 @@ public final class FindRateModel: Identifiable {
 		isWorking = true
 		defer { isWorking = false }
 		problem = nil
+		if isLoan, question.asks(about: found.rateE8) { return false }
 		switch await workspace.start(.useFoundRate(accountId: accountID, rate: found), as: .useRate(found.rateE8), on: accountName, saying: adds, inline: { problem = $0 }) {
 		case .saved: return true
 		case .adds(let now):
