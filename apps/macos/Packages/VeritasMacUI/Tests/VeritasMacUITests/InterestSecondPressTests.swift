@@ -108,9 +108,18 @@ struct InterestSecondPressTests {
 				let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
 				defer { window.close() }
 				_ = try await Press.enabled("loan.save", in: window)
-				await window.settle(0.6)
+				// The sheet settles the figure itself half a second after typing stops, which a slow read can outlast.
+				for _ in 0..<20 {
+					model.unpaid.type("56.49")
+					await model.settleUnpaid()
+					await window.settle(0.6)
+					model.unpaid.type("50.00")
+					await model.refreshPreview()
+					if model.unpaidLower == nil { break }
+				}
+				try #require(model.unpaidLower == nil)
 				clock.moveOn()
-				model.unpaid.type("50.00")
+				// It's read already, so nothing is drawn between this and the press.
 				await model.settleUnpaid()
 				try #require(model.unpaidLower != nil)
 				try #require(window.keyDown(.return, at: clock.now))

@@ -208,6 +208,7 @@ public final class LoanDetailsModel: Identifiable {
 	/// How often the rate was checked before a 0% stretch changed it, until the person chooses.
 	@ObservationIgnored private var checkBefore: UInt8??
 	@ObservationIgnored private var reads = 0
+	@ObservationIgnored private var reading: Task<Void, Never>?
 	@ObservationIgnored private var openedKey: [AnyHashable] = []
 	/// The unpaid figure they stopped at, and the one the preview read.
 	@ObservationIgnored private var settledUnpaid = ""
@@ -327,17 +328,29 @@ public final class LoanDetailsModel: Identifiable {
 		]
 	}
 
+	/// Returns once the newest read has its answer, which may be one that began after this and took its place.
 	public func refreshPreview() async {
 		reads += 1
-		let mine = reads, typed = unpaid.text, asked = key
+		let mine = reads
+		reading = Task { await read(mine) }
+		var last: Task<Void, Never>?
+		while let newest = reading, newest != last {
+			await newest.value
+			last = newest
+		}
+	}
+
+	private func read(_ mine: Int) async {
+		let typed = unpaid.text, asked = key
 		guard let details = await details(reporting: false) else {
+			guard mine == reads else { return }
 			preview = nil
 			refuse(nil)
 			return
 		}
 		let id = accountID, today = WorkspaceModel.today()
 		let found = await workspace.attempt { try await $0.loanDetailsPreview(id, details: details, today: today) }
-		guard mine == reads, !Task.isCancelled else { return }
+		guard mine == reads else { return }
 		preview = if case .success(let shown)? = found { shown } else { nil }
 		previewedKey = asked
 		inBalance = preview?.inBalance ?? inBalance
@@ -346,7 +359,7 @@ public final class LoanDetailsModel: Identifiable {
 		let isUntouched = key == openedKey || (showsRate && rateText.trimmingCharacters(in: .whitespaces).isEmpty)
 		if case .failure(let error)? = found, !isUntouched, case .inline(let message) = ErrorPresentation(error) {
 			let isLastPayment = await isFromLastPayment(message, in: details)
-			guard mine == reads, !Task.isCancelled else { return }
+			guard mine == reads else { return }
 			refuse(message, isLastPayment: isLastPayment)
 		} else {
 			refuse(nil)
