@@ -709,10 +709,7 @@ impl Planner<'_, '_> {
 				})
 			})
 			.collect();
-		while let Some(at) = (0..bills.len())
-			.filter(|at| turns[*at].is_some())
-			.min_by_key(|at| turns[*at].as_ref().and_then(|turn| turn.next))
-		{
+		while let Some(at) = self.first_turn(bills, &turns) {
 			let (facts, ledger) = &bills[at];
 			let Some(mut turn) = turns[at].take() else {
 				break;
@@ -727,6 +724,21 @@ impl Planner<'_, '_> {
 			}
 		}
 		true
+	}
+
+	/// The turn with the oldest date. Of bills that pay one loan that day, the one
+	/// that pays it the most goes first (INT-4.2).
+	fn first_turn(&mut self, bills: &[(Facts, Ledger)], turns: &[Option<Turn>]) -> Option<usize> {
+		let next = |at: &usize| turns[*at].as_ref().and_then(|turn| turn.next);
+		let waiting = || (0..bills.len()).filter(|at| turns[*at].is_some());
+		let first = waiting().min_by_key(next)?;
+		let same_day: Vec<usize> = waiting().filter(|at| next(at) == next(&first)).collect();
+		let Some(date) = next(&first).filter(|_| same_day.len() > 1) else {
+			return Some(first);
+		};
+		let bills = same_day.iter().map(|at| &bills[*at].0.schedule.id);
+		let at = self.loans.first_of(bills, date);
+		Some(same_day[at])
 	}
 
 	/// Whether the daily run may post this bill, and to a loan.

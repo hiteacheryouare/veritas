@@ -23,6 +23,6 @@ pub(crate) use loan::Figure;
 pub use loan::{
 	Before, LaterInterest, LeftUnpaid, NoPrefill, Unpaid, adds_interest, day_share, month_rated_on,
 };
-pub(crate) use loan::{BillDate, LoanInterest, LoanPayment};
+pub(crate) use loan::{BillDate, LoanInterest, LoanPayment, StillAdded};
 pub use periods::{Tile, TileState};
 pub(crate) use savings::SavingsInterest;

@@ -14,23 +14,24 @@
 mod book;
 mod support;
 
-use book::{Book, cents, day};
+use book::{Book, bill, cents, day, exact, monthly};
 use support::TempDir;
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CategoryKind, CategoryMeta, CategoryMetaRow, CivilDate,
 	CoreError, HeldDays, InterestPeriod, LoanMethod, NewAccount, NewAccountKind, NewBudget,
-	NumberFormat, NumberStyle, RateBasis, Row, SpanReason, Transaction, TransactionId,
+	NumberFormat, NumberStyle, RateBasis, Row, ScheduleId, SpanReason, SplitRole, Transaction,
+	TransactionId,
 };
 use veritas_providers::{
 	ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions, ImportProvider,
 	JsonExport, JsonImport, PlanContent,
 };
-use veritas_rules::{RuleBook, Sides};
+use veritas_rules::{Bill, RuleBook, Sides};
 use veritas_session::interest::{
 	self, ChargedOnAdded, InterestChanges, LoanDetails, Paying, RateEntry, SpanEntry, StillBuilding,
 };
 use veritas_session::loans::{self, Parts, PaymentDraft};
-use veritas_session::{Session, SessionOptions, transactions};
+use veritas_session::{Session, SessionOptions, bills, transactions};
 use veritas_store::WorkingCopy;
 
 type NativeSession = Session<WorkingCopy>;
@@ -138,7 +139,7 @@ fn entries(data: &BudgetData) -> Vec<(String, String, Option<i64>, i64)> {
 /// 1200000 at 6.8% last paid on December 16 with a typed 9000 unpaid.
 /// December's entry is cut to the days from December 11, January's has a figure
 /// of the person's own, and February's took over the days of the one before it.
-fn deferred(root: &TempDir) -> NativeSession {
+fn started(root: &TempDir, today: &str, owed: i64) -> NativeSession {
 	let budget = NewBudget {
 		name: "Household".to_owned(),
 		format: NumberFormat {
@@ -152,7 +153,7 @@ fn deferred(root: &TempDir) -> NativeSession {
 		hsa: false,
 		accounts: [
 			("Checking", NewAccountKind::Checking, 500_000),
-			("Car Loan", NewAccountKind::Loan, 1_200_000),
+			("Car Loan", NewAccountKind::Loan, owed),
 		]
 		.map(|(name, kind, balance)| NewAccount {
 			name: name.to_owned(),
@@ -163,23 +164,14 @@ fn deferred(root: &TempDir) -> NativeSession {
 		.to_vec(),
 	};
 	let options = SessionOptions {
-		today: Some(day("2026-11-01")),
+		today: Some(day(today)),
 		..SessionOptions::default()
 	};
-	let mut session =
-		NativeSession::create_budget(&root.path().join("made"), &budget, options).unwrap();
-	put(&mut session, |data, today| {
-		with_details(data, today, |details| {
-			details.rate_e8 = Some(6_800_000);
-			details.paying = Paying::No {
-				since: day("2026-11-01"),
-				interest: StillBuilding::Yes,
-				added: ChargedOnAdded::NotYet,
-			};
-		})
-	});
-	run(&mut session, "2027-01-05");
-	put(&mut session, |data, _| {
+	NativeSession::create_budget(&root.path().join("made"), &budget, options).unwrap()
+}
+
+fn pay_debt_from_envelope(session: &mut NativeSession) {
+	put(session, |data, _| {
 		let paydown = CategoryMetaRow {
 			category: envelope(data),
 			meta: CategoryMeta {
@@ -191,6 +183,22 @@ fn deferred(root: &TempDir) -> NativeSession {
 		let rows = vec![Row::CategoryMeta(paydown)];
 		Ok((rows, InterestChanges::default()))
 	});
+}
+
+fn deferred(root: &TempDir) -> NativeSession {
+	let mut session = started(root, "2026-11-01", 1_200_000);
+	put(&mut session, |data, today| {
+		with_details(data, today, |details| {
+			details.rate_e8 = Some(6_800_000);
+			details.paying = Paying::No {
+				since: day("2026-11-01"),
+				interest: StillBuilding::Yes,
+				added: ChargedOnAdded::NotYet,
+			};
+		})
+	});
+	run(&mut session, "2027-01-05");
+	pay_debt_from_envelope(&mut session);
 	put(&mut session, |data, today| {
 		let rules = RuleBook::new(data);
 		let paid = payment(data, "2026-12-16", 2_000);
@@ -432,4 +440,105 @@ fn a_setup_change_does_the_same_after_a_trip_through_json() {
 	let back = from_json(&json);
 	assert_eq!(back, *original);
 	assert_changes_alike(original, &back);
+}
+
+/// The interest recorded on `on`, by the size of the payment it is in.
+fn posted(data: &BudgetData, on: &str) -> Vec<(i64, i64)> {
+	let of_day = data.bill_payments.keys().map(|id| &data.transactions[id]);
+	let of_day = of_day.filter(|row| row.date == day(on));
+	let interest = |row: &Transaction| {
+		let lines = data.transactions.values().filter(|line| {
+			let of_row = matches!(&line.split, SplitRole::Child { parent } if *parent == row.id);
+			of_row && line.transfer.is_none()
+		});
+		lines.map(|line| -line.amount.minor()).sum()
+	};
+	let mut found: Vec<_> = of_day
+		.map(|row| (-row.amount.minor(), interest(row)))
+		.collect();
+	found.sort_unstable();
+	found
+}
+
+/// INT-4.2: payments posted together keep their order through Actual's format
+/// and JSON, so the next month's come to the same.
+#[test]
+fn payments_posted_together_keep_their_order_through_every_format() {
+	let first = "2027-01-01";
+	for time in 0..6 {
+		let root = TempDir::new("interest-posted-together");
+		let mut session = started(&root, "2026-12-02", 30_046_500);
+		pay_debt_from_envelope(&mut session);
+		put(&mut session, |data, today| {
+			let mut paid = payment(data, "2026-12-01", 159_000);
+			paid.parts.interest = cents(112_500);
+			let mut others = data.categories.keys();
+			let spending = |id: &&CategoryId| data.category_kind(id) == CategoryKind::Expense;
+			paid.interest_category = others.find(spending).cloned();
+			let (rows, _) = loans::record_payment(data, &paid, &RuleBook::new(data), today, 1.0)?;
+			Ok((rows, InterestChanges::default()))
+		});
+		put(&mut session, |data, today| {
+			with_details(data, today, |details| {
+				details.rate_e8 = Some(4_500_000);
+				details.method = LoanMethod::Monthly;
+				details.payment_day = Some(1);
+				details.last_payment = Some(day("2026-12-01"));
+			})
+		});
+		put(&mut session, |data, today| {
+			let to_loan = data
+				.payees
+				.values()
+				.find(|payee| payee.transfer_account == Some(loan(data)));
+			let of = |name: &str, amount: i64| Bill {
+				name: Some(name.to_owned()),
+				payee: to_loan.map(|payee| payee.id.clone()),
+				account: data
+					.accounts
+					.values()
+					.find(|row| row.name == "Checking")
+					.map(|row| row.id.clone()),
+				category: Some(envelope(data)),
+				posts_transaction: true,
+				..bill(exact(-amount), monthly(first))
+			};
+			let mut rows =
+				bills::create_bill(data, &ScheduleId::new("a"), &of("Smaller", 60_000), today)?;
+			rows.extend(bills::create_bill(
+				data,
+				&ScheduleId::new("b"),
+				&of("Bigger", 80_000),
+				today,
+			)?);
+			Ok((rows, InterestChanges::default()))
+		});
+		session.run_schedules(day(first)).unwrap();
+		assert_eq!(
+			posted(session.data().unwrap(), first),
+			[(60_000, 32_500), (80_000, 80_000)]
+		);
+		let zip = root.path().join("out.zip");
+		session.export_actual_zip(&zip).unwrap();
+		let options = SessionOptions::default();
+		let back =
+			NativeSession::import_actual_zip(&zip, &root.path().join("back"), options).unwrap();
+		let original = session.data().unwrap();
+		let (scope, options) = (ExportScope::default(), ExportOptions::default());
+		let json = JsonExport.export(original, &scope, &options).unwrap().bytes;
+		for (format, data) in [
+			("none", original.clone()),
+			("Actual", back.data().unwrap().clone()),
+			("JSON", from_json(&json)),
+		] {
+			let mut book = Book::with(first, |empty| *empty = data);
+			book.run("2027-02-01");
+			let found = posted(book.data(), "2027-02-01");
+			assert_eq!(
+				found,
+				[(60_000, 32_397), (80_000, 80_000)],
+				"{format}, {time}"
+			);
+		}
+	}
 }

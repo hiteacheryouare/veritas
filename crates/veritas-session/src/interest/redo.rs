@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, HeldDays, InterestPeriod, Money, PeriodStatus,
-	Row, SplitRole, Transaction, UnpaidFigure, UnpaidFigureId, days_between, interest_day_from,
+	AccountId, BudgetData, CivilDate, CoreError, HeldDays, InterestKind, InterestPeriod,
+	LoanMethod, Money, PeriodStatus, Row, SplitRole, Transaction, UnpaidFigure, UnpaidFigureId,
+	days_between, interest_day_from,
 };
 use veritas_rules::{Before, Entry, InterestBook, LinkedRows, TileState, day_share};
 
@@ -25,6 +26,13 @@ pub struct Figure {
 pub struct Reworked {
 	pub was: Figure,
 	pub now: Figure,
+}
+
+impl Reworked {
+	/// Oldest first, and a period's before what the person typed.
+	pub(super) fn order(&self) -> (CivilDate, CivilDate, bool) {
+		(self.was.on, self.now.on, self.was.is_unpaid)
+	}
 }
 
 /// Why a row stays as it is.
@@ -298,7 +306,8 @@ impl<'a> Setups<'a> {
 	}
 
 	/// What the rows in `aside` came to, by the dates they have now, without the
-	/// days no stretch adds interest for any more.
+	/// days nothing adds interest for any more. The first row of a monthly loan's
+	/// stretch has its whole month.
 	fn moved(
 		&self,
 		before: &Before,
@@ -306,22 +315,36 @@ impl<'a> Setups<'a> {
 		(entries, after): (&[Entry], &BudgetData),
 	) -> Result<BTreeMap<CivilDate, Money>, CoreError> {
 		let takes = pairs(self.data, &aside.periods, entries);
+		let settings = after.tracked_interest(self.account);
+		let by_month = settings.is_some_and(|settings| {
+			matches!(
+				settings.kind,
+				InterestKind::Loan {
+					method: LoanMethod::Monthly,
+					..
+				}
+			)
+		});
+		let months = entries.iter().filter(|_| by_month);
+		let months: Vec<HeldDays> = months.filter_map(|entry| entry.holds).collect();
 		let mut moved = BTreeMap::new();
 		for period in &aside.periods {
 			let Some(amount) = before.periods.get(&period.end) else {
 				continue;
 			};
 			let days = period.days();
-			let outside = |data: &BudgetData| {
+			let outside = |data: &BudgetData, months: &[HeldDays]| {
 				let spans = data.spans_of(self.account);
 				let spans = spans.map(|span| HeldDays {
 					from: span.from,
 					through: span.until.unwrap_or(days.through).max(span.from),
 				});
-				days.without(&spans.collect::<Vec<_>>())
+				let months = months.iter().copied();
+				days.without(&spans.chain(months).collect::<Vec<_>>())
 			};
 			let whole = days.without(&[])?;
-			let lost = (outside(after)? - outside(self.data)?).clamp(0, whole);
+			let lost = outside(after, &months)? - outside(self.data, &[])?;
+			let lost = lost.clamp(0, whole);
 			let unit = self.data.format.smallest_unit();
 			let left = day_share(*amount, whole - lost, whole.max(1), unit)?;
 			if left > Money::ZERO {
@@ -418,7 +441,7 @@ impl<'a> Setups<'a> {
 			}
 		}
 		self.write(&mut redone, (&out, &waiting), (changed, typed))?;
-		redone.reworked.sort_by_key(|one| (one.was.on, one.now.on));
+		redone.reworked.sort_by_key(Reworked::order);
 		redone.removed.dates.sort_unstable();
 		Ok(redone)
 	}

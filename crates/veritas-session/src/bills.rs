@@ -71,6 +71,19 @@ fn new_payee_rows(created: &[(PayeeId, String)]) -> Vec<Row> {
 		.collect()
 }
 
+/// How far apart in milliseconds a plan's payments are, so that all of them come
+/// before anything entered later.
+const PLACE: f64 = 1.0 / 1024.0;
+
+/// Where a plan's first payment goes among the rows added in this millisecond.
+fn first_place(data: &BudgetData, now_ms: f64) -> f64 {
+	let places = data.transactions.values().map(|row| row.sort_order);
+	places
+		.filter(|place| (now_ms..now_ms + 1.0).contains(place))
+		.max_by(f64::total_cmp)
+		.map_or(now_ms, |last| last + PLACE)
+}
+
 /// The rows a plan writes, in its order: the payees its rules made, each
 /// post with its transfer leg, then the schedule writes. `lastScheduleRun`
 /// changes come back apart, since they live outside SQLite.
@@ -89,9 +102,10 @@ pub fn plan_rows(
 		created_payees = crate::writes::applied(data, &rows);
 		&created_payees
 	};
+	let mut place = first_place(data, now_ms);
 	for posting in &plan.posts {
-		let mut posted =
-			crate::transactions::post(with_payees, &posting.transaction, book, now_ms)?;
+		let mut posted = crate::transactions::post(with_payees, &posting.transaction, book, place)?;
+		place += PLACE;
 		crate::loans::join_rows(data, &mut posted.rows, &posting.joins);
 		rows.extend(crate::loans::posted_parts(&posted, &posting.lines));
 		rows.extend(posted.rows);

@@ -456,7 +456,15 @@ impl Forecaster<'_> {
 			}
 		}
 		dues.sort_unstable();
-		for (date, at, due) in dues {
+		while let Some(&(date, ..)) = dues.first() {
+			let same_day = dues.partition_point(|due| due.0 == date);
+			let first = if same_day > 1 {
+				let same_day = dues[..same_day].iter();
+				coming.first_of(same_day.map(|(_, at, _)| &bills[*at].schedule), date)
+			} else {
+				0
+			};
+			let (_, at, due) = dues.remove(first);
 			let bill = &bills[at];
 			let due = &bill.dues[due];
 			let size = |amount: Money| Money::from_minor(amount.minor().saturating_abs());

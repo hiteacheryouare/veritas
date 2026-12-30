@@ -1,4 +1,8 @@
-use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, PeriodStatus, Row};
+use std::collections::BTreeSet;
+
+use veritas_domain::{
+	AccountId, BudgetData, CivilDate, CoreError, PeriodStatus, Row, Transaction, UnpaidFigureId,
+};
 use veritas_rules::{Entry, InterestBook, LinkedRows};
 
 use super::entries::{booked, ours, push_once, recorded};
@@ -73,7 +77,9 @@ pub fn with_due(
 }
 
 /// The same for the entries of what the person typed as unpaid alone, which a
-/// change to the register can bring back from nothing (INT-11.1).
+/// change to the register can bring back from nothing (INT-11.1). One that only
+/// a row marked cleared or reconciled, or no longer so, makes due waits for the
+/// person.
 pub(super) fn with_unpaid_due(
 	data: &BudgetData,
 	account: &AccountId,
@@ -82,10 +88,49 @@ pub(super) fn with_unpaid_due(
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let after = crate::writes::applied(data, &rows);
-	let typed = |entry: &Entry| entry.unpaid.is_some();
-	let due = run(&after, (|found| found == account, typed), today, now_ms)?;
-	rows.extend(due.booked);
+	let due = |data: &BudgetData, books_it: &dyn Fn(&UnpaidFigureId) -> bool| {
+		let typed = |entry: &Entry| entry.unpaid.as_ref().is_some_and(books_it);
+		run(data, (|found| found == account, typed), today, now_ms)
+	};
+	let all = due(&after, &|_| true)?;
+	let unmarked = without_marks(data, &rows);
+	if all.held.is_empty() || unmarked == rows {
+		rows.extend(all.booked);
+		return Ok(rows);
+	}
+	let without = due(&crate::writes::applied(data, &unmarked), &|_| true)?;
+	let without: BTreeSet<_> = without.held.iter().filter_map(figure_of).collect();
+	rows.extend(due(&after, &|id| !without.contains(id))?.held);
+	let is_as_it_was = |row: &Row| matches!(row, Row::Transaction(row) if data.transactions.get(&row.id) == Some(row));
+	if !unmarked.iter().all(is_as_it_was) {
+		rows.extend(due(&after, &|id| without.contains(id))?.booked);
+	}
 	Ok(rows)
+}
+
+fn figure_of(row: &Row) -> Option<UnpaidFigureId> {
+	match row {
+		Row::UnpaidFigure(figure) => Some(figure.id.clone()),
+		_ => None,
+	}
+}
+
+/// `rows` with every row already in the budget cleared and reconciled as it was.
+fn without_marks(data: &BudgetData, rows: &[Row]) -> Vec<Row> {
+	let unmarked = |row: &Row| {
+		let Row::Transaction(after) = row else {
+			return row.clone();
+		};
+		let Some(before) = data.transactions.get(&after.id) else {
+			return row.clone();
+		};
+		Row::Transaction(Transaction {
+			cleared: before.cleared,
+			reconciled: before.reconciled,
+			..after.clone()
+		})
+	};
+	rows.iter().map(unmarked).collect()
 }
 
 fn run(

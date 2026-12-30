@@ -559,6 +559,24 @@ fn a_daily_loans_bill_pays_the_days_since_the_last_payment() {
 	);
 }
 
+/// INT-4.2: extra principal entered on the day a bill posts leaves the bill its
+/// interest.
+#[test]
+fn a_bill_has_its_interest_beside_extra_principal_that_day() {
+	let mut book = home_due(204_000, monthly("2027-01-01"));
+	record(&mut book, "home", "2027-01-01", 500_000, 0, 0);
+	book.run("2027-01-01");
+	let january = posted(&book, "home", "2027-01-01");
+	assert_eq!(book.lines(&january), split(115_625, 45_000, 43_375));
+
+	let mut book = car();
+	book.add("car", &to("car", 45_000, monthly("2027-02-10")));
+	record(&mut book, "car", "2027-02-10", 50_000, 0, 0);
+	book.run("2027-02-10");
+	let february = posted(&book, "car", "2027-02-10");
+	assert_eq!(book.lines(&february), split(12_315, 0, 32_685));
+}
+
 /// INT-11: a payment with no principal line is still a payment to the loan.
 #[test]
 fn an_interest_only_payment_is_the_last_payment() {

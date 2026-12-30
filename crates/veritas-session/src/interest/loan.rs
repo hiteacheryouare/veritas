@@ -13,7 +13,7 @@ use super::redo::{Reworked, Setups, Stays, Typed, is_ours, ours};
 use super::spans::{
 	Removed, begin_before, covers_first_due, first_due_after, from_first_due, inside, let_go,
 	moved_start, never_paid_start, paid_none, rebuilt, removed_ends, spans_after, start_after,
-	start_inside, without_interest,
+	start_included, start_inside, without_interest,
 };
 use super::unpaid::Figures;
 use super::{
@@ -511,11 +511,13 @@ fn saved(
 				included_through: included(current, wanted),
 				..settings.clone()
 			};
+			let put_back = start_included(&with, &current.facts, &spans)?;
+			let with = put_back.clone().unwrap_or(with);
 			match moved_start(current.data, &with, &current.facts, &spans)? {
 				None if settings.included_through > with.included_through => {
 					start_inside(&with, &current.facts, &spans)?
 				}
-				moved => moved,
+				moved => moved.or(put_back),
 			}
 		}
 		None => None,
@@ -1237,6 +1239,7 @@ fn paid_before(
 	};
 	let builds = (wanted.method, interest_day(current, wanted));
 	if last < since
+		|| included(current, wanted) >= paid
 		|| paid != current.facts.last_paid()
 		|| !paid_none(&current.facts, last)
 		|| covers_first_due(last, since, builds)?
