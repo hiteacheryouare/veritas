@@ -199,8 +199,6 @@ struct GoalsScreen: View {
 	}
 }
 
-/// The selected goal's actions, published for the window so the Goal menu
-/// reaches them from the keyboard. A `nil` action is disabled.
 extension GoalsScreen {
 	/// An open goal's card and an archived goal's row, as VoiceOver reads them.
 	static func spoken(_ goal: GoalSummary, format: MoneyFormat) -> String {
@@ -210,6 +208,8 @@ extension GoalsScreen {
 	}
 }
 
+/// The selected goal's actions, published for the window so the Goal menu
+/// reaches them from the keyboard. A `nil` action is disabled.
 struct GoalActions {
 	let close: (() -> Void)?
 	let changeTarget: (() -> Void)?
