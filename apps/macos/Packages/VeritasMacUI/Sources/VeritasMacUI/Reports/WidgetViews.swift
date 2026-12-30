@@ -221,13 +221,18 @@ func indexAxis(_ labels: [String]) -> some AxisContent {
 	}
 }
 
-/// A tick for each month heading, thinned so none is cut on a long range.
-func monthAxis(_ headings: [String]) -> some AxisContent {
-	let every = max(1, (headings.count + 12) / 13)
-	return AxisMarks(values: headings.enumerated().filter { $0.offset % every == 0 }.map(\.element)) { value in
-		AxisValueLabel {
-			if let heading = value.as(String.self) {
+/// Every heading, or every second, fifth, tenth and so on from the first: at most 12 short headings
+/// such as "Jun", or six with a year. Charts marks every category whatever values it's given, so a
+/// heading without a label draws nothing.
+@MainActor func monthAxis(_ headings: [String]) -> some AxisContent {
+	let most = headings.allSatisfy { $0.count <= 4 } ? 12 : 6
+	let every = [1, 2, 5, 10, 20, 50, 100].first { headings.count <= $0 * most } ?? headings.count / most + 1
+	let shown = Set(headings.enumerated().filter { $0.offset % every == 0 }.map(\.element))
+	return AxisMarks(values: headings) { value in
+		if let heading = value.as(String.self), shown.contains(heading) {
+			AxisValueLabel {
 				Text(heading).font(.text(.caption)).foregroundStyle(.textTertiary).fixedSize()
+					.reportsFrame("month.\(heading)")
 			}
 		}
 	}
