@@ -71,6 +71,7 @@ struct SavePress {
 		_ press: Binding<SavePress>, _ button: String, isNamed: @escaping @MainActor () -> Bool, lines: @escaping @MainActor () -> LinesToRead, why: @escaping @MainActor () -> String?,
 		by write: @escaping @MainActor (LinesToRead) async -> Bool, then saved: @escaping @MainActor (_ awaited: String?) -> Void
 	) {
+		DateTyping.handOver()
 		guard !NSEvent.isRepeatClick(), let read = press.wrappedValue.began(lines()), let being = read.press else { return }
 		let run = press.wrappedValue.run
 		Task {

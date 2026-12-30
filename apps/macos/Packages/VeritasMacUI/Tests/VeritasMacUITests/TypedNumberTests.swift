@@ -129,6 +129,37 @@ struct TypedNumberTests {
 		}
 	}
 
+	private func picker(in window: TakeoverWindow) throws -> NSDatePicker {
+		try #require(TakeoverWindow.views(in: window.host, of: NSDatePicker.self).first, "a date field")
+	}
+
+	/// The first digit of a month is January until a second one makes it October. The field already shows it.
+	@Test func aDateTypedOneDigitAtATime() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			for way in Way.allCases {
+				try await PinnedClock.hold { clock in
+					let before = Set(model.bills.map(\.id))
+					let editing = try await bill(in: model) { ($0.repeats, $0.firstDate) = (false, "2027-11-15") }
+					let form = Form(field: "", typed: "1", save: "billEditor.save", view: AnyView(BillEditor(model: model, editing: editing)))
+					let window = TakeoverWindow(size: CGSize(width: 1100, height: 900)) { PresentedOnce(size: .medium) { form.view.environment(\.locale, Locale(identifier: "en_US")) } }
+					defer { window.close() }
+					await window.settle(0.6)
+					let picker = try picker(in: window)
+					try #require(window.window.makeFirstResponder(picker))
+					window.typeKey(form.typed)
+					try await press(way, form, in: window, clock)
+					// Return finishes the date, and the next one saves.
+					if way == .returnKey { await clock.press(.return, in: window) }
+					#expect(await window.until(20) { model.editing == nil }, "\(way.rawValue)")
+					let saved = try #require(model.bills.first { !before.contains($0.id) })
+					#expect(saved.draft?.date == .once(date: "2027-01-15"), "\(way.rawValue): \(String(describing: saved.draft?.date))")
+				}
+			}
+		}
+	}
+
 	// MARK: Rules
 
 	private func savedDraft(in model: RulesModel, since before: Set<String>) throws -> RuleDraft {
@@ -259,6 +290,114 @@ struct TypedNumberTests {
 			let middle = try await window.middle(of: "billEditor.amountKind")
 			#expect(await ShownMenu.choose("Exactly", in: window) { window.click(middle) })
 			#expect(await window.until(10) { Press.element("billEditor.amountHigh", in: window.host) == nil && Press.element("billEditor.problem", in: window.host) == nil })
+		}
+	}
+
+	/// A click as the app gets it, so what watches for clicks sees it.
+	private func click(_ identifier: String, in window: TakeoverWindow) async throws {
+		let point = try await window.middle(of: identifier)
+		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+			NSApp.sendEvent(try #require(NSEvent.mouseEvent(
+				with: type, location: CGPoint(x: point.x, y: window.host.bounds.height - point.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+				windowNumber: window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+			)))
+		}
+	}
+
+	@MainActor
+	@Observable
+	fileprivate final class Dates {
+		var first = CivilDate.date("2027-11-15") ?? .distantPast
+		var second = CivilDate.date("2027-11-15") ?? .distantPast
+		var name = ""
+		let amount = AmountFieldModel(amount: 1_100, style: .commaDot, reader: CoreAmountReader())
+		var pressed: [String] = []
+		var shown: [String] { [first, second].map { CivilDate.text($0) } }
+	}
+
+	private struct DatesForm: View {
+		@Bindable var dates: Dates
+
+		var body: some View {
+			VStack {
+				DatePicker("First", selection: $dates.first, displayedComponents: .date)
+					.veritasDatePicker()
+					.accessibilityIdentifier("dates.first")
+				DatePicker("Second", selection: $dates.second, displayedComponents: .date)
+					.veritasDatePicker()
+					.accessibilityIdentifier("dates.second")
+				TextField("Name", text: $dates.name)
+					.accessibilityIdentifier("dates.name")
+				AmountTextField(field: dates.amount, takesFocus: false)
+					.accessibilityIdentifier("dates.amount")
+				Picker("Kind", selection: .constant(1)) { Text("One").tag(1) }
+					.accessibilityIdentifier("dates.menu")
+				Button("Add") { dates.pressed = dates.shown }
+					.accessibilityIdentifier("dates.add")
+			}
+			.environment(\.locale, Locale(identifier: "en_US"))
+			.frame(width: 300)
+		}
+	}
+
+	/// Whatever is clicked, the field hands over what it shows and the keys go where the click puts them.
+	@Test func aClickAnywhereElseFinishesATypedDate() async throws {
+		for place in ["add", "name", "amount", "second", "menu"] {
+			let dates = Dates()
+			let window = TakeoverWindow { DatesForm(dates: dates) }
+			defer { window.close() }
+			await window.settle(0.6)
+			let pickers = TakeoverWindow.views(in: window.host, of: NSDatePicker.self)
+			let first = try #require(pickers.max { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY })
+			let second = try #require(pickers.first { $0 !== first })
+			try #require(window.window.makeFirstResponder(first))
+			window.typeKey("1")
+			#expect(dates.shown == ["2027-11-15", "2027-11-15"], "the field still waits for a second digit")
+			if place == "menu" {
+				let middle = try await window.middle(of: "dates.menu")
+				let down = NSEvent.mouseEvent(
+					with: .leftMouseDown, location: CGPoint(x: middle.x, y: window.host.bounds.height - middle.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+					windowNumber: window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+				)
+				#expect(await ShownMenu.choose("One", in: window) { down.map(NSApp.sendEvent) }, "the menu opens")
+			} else {
+				try await click("dates.\(place)", in: window)
+			}
+			await window.settle()
+			#expect(dates.shown == ["2027-01-15", "2027-11-15"], "\(place)")
+			let keys = window.window.firstResponder
+			switch place {
+			case "add": #expect(dates.pressed == dates.shown && keys === first)
+			case "name": #expect((keys as? NSTextView)?.delegate is NSTextField, "\(String(describing: keys))")
+			case "amount": #expect((keys as? NSTextView)?.delegate is FocusingTextField, "\(String(describing: keys))")
+			case "second": #expect(keys === second, "\(String(describing: keys))")
+			default: #expect(!(keys === second))
+			}
+		}
+		#expect(await window(closes: { DateTyping.isWatchingClicks == false }))
+	}
+
+	private func window(closes check: @escaping () -> Bool) async -> Bool {
+		for _ in 0..<100 where !check() { try? await Task.sleep(for: .milliseconds(50)) }
+		return check()
+	}
+
+	/// Leaving with half a date typed saves nothing and asks nothing.
+	@Test(arguments: [true, false]) func leavingWithHalfADateTyped(_ byClick: Bool) async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			let editing = try await bill(in: model) { ($0.repeats, $0.firstDate) = (false, "2027-11-15") }
+			let window = TakeoverWindow(size: CGSize(width: 1100, height: 900)) { PresentedOnce(size: .medium) { BillEditor(model: model, editing: editing).environment(\.locale, Locale(identifier: "en_US")) } }
+			defer { window.close() }
+			_ = try await Press.enabled("billEditor.cancel", in: window)
+			await window.settle(0.6)
+			try #require(window.window.makeFirstResponder(try picker(in: window)))
+			window.typeKey("1")
+			let steps = workspace.stepCount
+			if byClick { try await click("billEditor.cancel", in: window) } else { await window.press(.escape) }
+			#expect(await window.until(10) { window.center.entries.isEmpty })
+			#expect(workspace.stepCount == steps && workspace.alert == nil)
 		}
 	}
 }
