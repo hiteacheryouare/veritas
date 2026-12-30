@@ -302,13 +302,18 @@ final class ReportsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testACardOpensFromItsMoreMenuWithoutThePointer() {
+	func testACardOpensFromItsMoreMenu() {
 		let app = openReport("dashboard")
 		let worth = app.descendants(matching: .any)["widget.worth"]
 		XCTAssertTrue(present(worth, in: app))
-		app.menuButtons["widget.worth.more"].click()
+		let more = app.menuButtons["widget.worth.more"]
+		XCTAssertFalse(more.exists, "the ⋯ menu draws only on hover or keyboard focus")
+		// Tab would reach it only with Keyboard navigation on, which this Mac's setting decides, so the pointer shows it.
+		worth.hover()
+		XCTAssertTrue(more.waitForExistence(timeout: 5), "hovering a card shows its ⋯ menu")
+		more.click()
 		app.menuItems["Open"].click()
-		XCTAssertTrue(present(app.screen("cardDetail"), in: app), "Tab reaches the ⋯ menu, so Open there is the keyboard's way into a card")
+		XCTAssertTrue(present(app.screen("cardDetail"), in: app), "Open in a card's ⋯ menu opens it full size")
 	}
 
 	@MainActor
