@@ -61,6 +61,26 @@ struct CustomReportCardRoomTests {
 		var legend: CGRect? { all["customReport.legend"] }
 		var entries: CGRect? { all["customReport.legend.entries"] }
 		var names: [CGRect] { all.filter { $0.key.hasPrefix("customReport.name.") }.map(\.value) }
+		func entry(_ name: String) -> CGRect? { all["customReport.legend.entry.\(name.lowercased())"] }
+	}
+
+	/// A legend entry's width as SwiftUI sets it with nothing cut.
+	static func wholeWidth(_ name: String) -> CGFloat {
+		NSHostingView(rootView: HStack(spacing: Spacing.s2) {
+			Circle().frame(width: 10, height: 10)
+			Text(name).lineLimit(1)
+		}.font(.text(.caption)).fixedSize()).fittingSize.width
+	}
+
+	private func expectEveryEntryWhole(_ frames: Frames, names: [String], _ label: String) {
+		guard frames.legend != nil else { return }
+		for name in names {
+			guard let entry = frames.entry(name) else {
+				Issue.record("\(label): \(name) is missing from the legend")
+				continue
+			}
+			#expect(entry.width >= Self.wholeWidth(name) - 0.5, "\(label): \(name) shows whole, \(entry.width) of \(Self.wholeWidth(name)) pt")
+		}
 	}
 
 	nonisolated static let cases: [(Graph, Int64, Int64, Page)] = Graph.allCases.flatMap { graph in
@@ -88,6 +108,7 @@ struct CustomReportCardRoomTests {
 		#expect(off.legend == nil && off.names.isEmpty, "\(label): nothing extra with the setting off")
 
 		let card = CGRect(origin: .zero, size: size)
+		expectEveryEntryWhole(on, names: Self.names, label)
 		if let legend = on.legend, let entries = on.entries {
 			#expect(entries.height <= legend.height + 0.5, "\(label): every legend row shows: \(entries) in \(legend)")
 			#expect(legend.maxY <= card.maxY - Spacing.s4 + 0.5, "\(label): the legend stays inside the card: \(legend)")
@@ -105,7 +126,7 @@ struct CustomReportCardRoomTests {
 		#expect(min(ring.width, ring.height) >= 88 - 0.5, "the ring keeps 88: \(ring)")
 		let long = try #require(frames.all["customReport.name.0"], "the long name still shows")
 		#expect(long.width <= DonutLabels.mostNameWidth + 0.5, "and truncates at 72 pt: \(long)")
-		#expect(frames.names.count >= 3, "the names stay: \(frames.names.count)")
+		#expect(frames.names.count == 4, "Gas moves up to face its slice: \(frames.names.count) names")
 	}
 
 	@Test func aLegendRowIsAsTallAsItsText() {
@@ -114,6 +135,23 @@ struct CustomReportCardRoomTests {
 			Text("Groceries").lineLimit(1)
 		}.font(.text(.caption)).fixedSize())
 		#expect(row.fittingSize.height == CardChartRoom.legendRow, "\(row.fittingSize.height) pt")
+	}
+
+	@Test(arguments: [(Graph.donut, Int64(4)), (.line, 4), (.donut, 6), (.line, 6)])
+	func oneLongLegendNameWidensEveryColumnOrLeavesTheLegendOut(graph: Graph, columns: Int64) async throws {
+		let names = Array(Self.names.dropLast()) + ["Streaming services and memberships"]
+		let size = CGSize(width: CGFloat(columns) * Page.usual.column + CGFloat(columns - 1) * DashboardGrid.gap, height: DashboardGrid.height(3))
+		let frames = try await draw(graph, size: size, withoutColor: true, names: names)
+		let label = "\(graph) \(columns)x3"
+		let chart = graph == .donut ? frames.ring.map { min($0.width, $0.height) } ?? 0 : frames.chart?.height ?? 0
+		#expect(chart >= 88 - 0.5, "\(label): the chart keeps 88, not \(chart)")
+		expectEveryEntryWhole(frames, names: names, label)
+		if columns == 4 {
+			#expect(frames.legend == nil, "\(label): one column of ten doesn't fit, so no legend")
+		} else {
+			let legend = try #require(frames.legend, "\(label): two wide columns still fit")
+			#expect(legend.height <= 5 * CardChartRoom.legendRow + 4 * CardChartRoom.legendRowGap + 0.5)
+		}
 	}
 
 	@Test func aDonutWithFourLargeGroupsHasNoLegend() async throws {

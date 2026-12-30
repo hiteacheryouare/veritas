@@ -134,11 +134,11 @@ struct CustomReportCard: View {
 				} else if withoutColor, CustomReportChart.colorsGroups(view.settings) {
 					GeometryReader { proxy in
 						let legend = CustomReportChart.legend(data, settings: view.settings, withoutColor: true)
-						let plan = CardChartRoom.plan(room: proxy.size, graph: ReportGraph(view.settings.graphType), groups: ReportSeries.all(data, balance: view.settings.balanceType), legend: legend.count)
+						let plan = CardChartRoom.plan(room: proxy.size, graph: ReportGraph(view.settings.graphType), groups: ReportSeries.all(data, balance: view.settings.balanceType), legend: legend.map(\.name))
 						VStack(alignment: .leading, spacing: CardChartRoom.legendGap) {
 							CustomReportChart(data: data, settings: view.settings, format: format, nameMargin: plan.nameMargin)
 							if let columns = plan.legendColumns {
-								ReportLegend(series: legend, columns: columns)
+								ReportLegend(series: legend, columns: columns, columnWidth: plan.legendColumnWidth)
 									.frame(height: plan.legendHeight, alignment: .top)
 							}
 						}
@@ -330,10 +330,17 @@ enum CardChartRoom {
 	struct Plan: Equatable {
 		var nameMargin: CGFloat?
 		var legendColumns: Int?
+		var legendColumnWidth: CGFloat = legendColumn
 		var legendHeight: CGFloat = 0
 	}
 
-	@MainActor static func plan(room: CGSize, graph: ReportGraph, groups: [ReportSeries], legend count: Int) -> Plan {
+	/// A legend entry's whole width: its 10 pt dot, the 8 pt gap and its name.
+	static func entryWidth(_ name: String) -> CGFloat {
+		let font = NSFont.systemFont(ofSize: TextSize.caption.rawValue)
+		return 10 + Spacing.s2 + ceil((name as NSString).size(withAttributes: [.font: font]).width) + 1
+	}
+
+	@MainActor static func plan(room: CGSize, graph: ReportGraph, groups: [ReportSeries], legend names: [String]) -> Plan {
 		var plan = Plan()
 		let isDonut = graph == .donut
 		let sizes = groups.map { abs(Double($0.total)) }
@@ -343,10 +350,11 @@ enum CardChartRoom {
 			let placed = DonutLabels.place(sizes, center: CGPoint(x: room.width / 2, y: room.height / 2), radius: ring / 2, within: 0...room.height, margin: margin)
 			if placed.count == sizes.filter({ $0 > 0 }).count { return plan }
 		}
-		guard count > 0 else { return plan }
-		let fit = max(1, Int((room.width + legendColumnGap) / (legendColumn + legendColumnGap)))
-		let columns = min(fit, count)
-		let rows = (count + columns - 1) / columns
+		guard let widest = names.map(entryWidth).max() else { return plan }
+		let column = max(legendColumn, widest)
+		guard column <= room.width else { return plan }
+		let columns = min(Int((room.width + legendColumnGap) / (column + legendColumnGap)), names.count)
+		let rows = (names.count + columns - 1) / columns
 		let height = CGFloat(rows) * legendRow + CGFloat(rows - 1) * legendRowGap
 		let chart = room.height - height - legendGap
 		let kept = if isDonut, let margin = plan.nameMargin {
@@ -358,6 +366,7 @@ enum CardChartRoom {
 		}
 		if kept >= leastChart - slack {
 			plan.legendColumns = columns
+			plan.legendColumnWidth = column
 			plan.legendHeight = height
 		}
 		return plan
@@ -379,8 +388,8 @@ enum CardChartRoom {
 
 /// Names beside a donut's slices, with Differentiate Without Color on. A slice whose outer arc is
 /// shorter than a line gets none and keeps its name in the legend. Each name sits level with its
-/// slice's middle, 4 pt off the ring, placed largest first; one that would overlap or leave the
-/// chart moves by the least that works, 8 pt at most, and is left out if it would stop facing its slice.
+/// slice's middle, 4 pt off the ring, placed largest first. One that would overlap, leave the chart
+/// or stop facing its slice moves by the least that fixes all three, 8 pt at most, or is left out.
 enum DonutLabels {
 	/// The page's margin each side. A card's fits its widest name.
 	static let width: CGFloat = 112
@@ -455,15 +464,21 @@ enum DonutLabels {
 				guard y >= top - 0.001, y <= bottom + 0.001 else { return false }
 				return taken.allSatisfy { other in abs(other - y) >= lineHeight - 0.001 }
 			}
+			func label(at y: CGFloat) -> Placed {
+				let nearestRise = max(0, abs(y - center.y) - lineHeight / 2)
+				let out = nearestRise < reach ? (reach * reach - nearestRise * nearestRise).squareRoot() : 0
+				return Placed(index: index, point: CGPoint(x: center.x + (right ? out : -out), y: y), isRight: right)
+			}
 			var candidates: [CGFloat] = [wanted, top, bottom]
 			for other in taken { candidates += [other - lineHeight, other + lineHeight] }
-			let nearest = candidates.filter(fits).min { abs($0 - wanted) < abs($1 - wanted) }
-			guard let y = nearest, abs(y - wanted) <= mostShift + 0.001 else { continue }
-			let nearestRise = max(0, abs(y - center.y) - lineHeight / 2)
-			let out = nearestRise < reach ? (reach * reach - nearestRise * nearestRise).squareRoot() : 0
-			let label = Placed(index: index, point: CGPoint(x: center.x + (right ? out : -out), y: y), isRight: right)
-			guard faces(label, span: span, center: center, margin: margin) else { continue }
-			placed.append(label)
+			for step in 1...Int(mostShift * 2) {
+				let shift = CGFloat(step) / 2
+				candidates += [wanted - shift, wanted + shift]
+			}
+			let open: [CGFloat] = candidates.filter { abs($0 - wanted) <= mostShift + 0.001 && fits($0) }
+			let facing: [Placed] = open.map(label(at:)).filter { faces($0, span: span, center: center, margin: margin) }
+			guard let chosen = facing.min(by: { abs($0.point.y - wanted) < abs($1.point.y - wanted) }) else { continue }
+			placed.append(chosen)
 		}
 		return placed
 	}
@@ -496,10 +511,12 @@ struct ReportLegend: View {
 
 	let series: [Entry]
 	var columns: Int?
+	var columnWidth = CardChartRoom.legendColumn
 
-	init(series: [ReportSeries], columns: Int? = nil) {
+	init(series: [ReportSeries], columns: Int? = nil, columnWidth: CGFloat = CardChartRoom.legendColumn) {
 		self.series = series.map { Entry(id: $0.id, name: $0.name, color: $0.color) }
 		self.columns = columns
+		self.columnWidth = columnWidth
 	}
 
 	init(accounts: [NetWorthCardSeries]) {
@@ -510,7 +527,7 @@ struct ReportLegend: View {
 		Group {
 			if let columns {
 				LazyVGrid(
-					columns: Array(repeating: GridItem(.flexible(minimum: CardChartRoom.legendColumn), spacing: CardChartRoom.legendColumnGap, alignment: .leading), count: columns),
+					columns: Array(repeating: GridItem(.flexible(minimum: columnWidth), spacing: CardChartRoom.legendColumnGap, alignment: .leading), count: columns),
 					alignment: .leading, spacing: CardChartRoom.legendRowGap
 				) {
 					entries
@@ -540,6 +557,7 @@ struct ReportLegend: View {
 			}
 			.frame(height: columns == nil ? nil : CardChartRoom.legendRow)
 			.font(.text(.caption))
+			.reportsFrame("customReport.legend.entry.\(group.id)")
 			.help(group.name)
 		}
 	}

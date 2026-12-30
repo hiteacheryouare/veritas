@@ -39,9 +39,9 @@ pub struct NetWorthStack {
 	pub name: String,
 	/// The account's balance at each period.
 	pub balances: Vec<Money>,
-	/// The account's place in the stack. Actual wraps it at its nine colours
-	/// (`chartQual1` to `chartQual9`); Veritas never wraps, so no two accounts
-	/// share a colour, and the app draws every place past the sixth graphite.
+	/// The account's slot: its place in the stack. Actual wraps it at its nine
+	/// colours (`chartQual1` to `chartQual9`); Veritas never wraps, so no two
+	/// accounts share a slot, and every slot past the sixth draws graphite.
 	pub color: u8,
 }
 
