@@ -291,7 +291,11 @@ fn what_the_form_refuses() {
 	no(&book, |details| details.paying = not_since("2027-01-01"));
 	save(&mut book, |details| details.rate_e8 = Some(RATE));
 	no(&book, |details| details.rate_e8 = None);
-	no(&book, |details| details.rate_e8 = Some(100_000_001));
+	let above = plan(&book, |details| details.rate_e8 = Some(1_000_000_010));
+	assert_eq!(
+		above.unwrap_err().to_string(),
+		CoreError::Invalid("Enter a rate from 0% to 1,000%.".to_owned()).to_string()
+	);
 	no(&book, |details| {
 		details.last_payment = Some(day("2027-01-11"))
 	});
@@ -308,6 +312,44 @@ fn what_the_form_refuses() {
 		};
 	});
 	no(&book, |details| details.paying = paying_from("2027-01-05"));
+}
+
+/// INT-2.1.
+#[test]
+fn a_loan_grows_by_hundreds_of_percent() {
+	for (rate_e8, method, expected) in [
+		(400_000_000, LoanMethod::Daily365, [-407_671, -368_219]),
+		(1_000_000_000, LoanMethod::Daily365, [-1_019_178, -920_548]),
+		(400_000_000, LoanMethod::Monthly, [-400_000, -400_000]),
+		(1_000_000_000, LoanMethod::Monthly, [-1_000_000, -1_000_000]),
+	] {
+		let mut book = owing("2027-01-01", AccountLabel::PersonalLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(rate_e8);
+			details.method = method;
+			details.payment_day = Some(1);
+			details.paying = not_since("2027-01-01");
+		});
+		run(&mut book, "2027-03-01");
+		let amounts: Vec<i64> = added(&book).iter().map(|(_, amount)| *amount).collect();
+		assert_eq!(amounts, expected, "{rate_e8} {method:?}");
+	}
+}
+
+/// Interest on interest at 1,000% passes what an account can hold in 4 years.
+#[test]
+fn a_loan_that_outgrows_what_we_can_hold_is_refused_whole() {
+	let book = owing("2027-01-01", AccountLabel::PersonalLoan, 1_200_000);
+	let saved = plan(&book, |details| {
+		details.rate_e8 = Some(1_000_000_000);
+		details.method = LoanMethod::Daily365;
+		details.paying = Paying::No {
+			since: day("2020-01-01"),
+			interest: StillBuilding::Yes,
+			added: ChargedOnAdded::From(day("2020-01-01")),
+		};
+	});
+	assert_eq!(saved.unwrap_err(), CoreError::Overflow);
 }
 
 /// INT-4.6's rows, through the form and the daily run.

@@ -1,4 +1,4 @@
-use super::{day_after, days_between};
+use super::{MAX_LOAN_RATE_E8, MAX_SAVINGS_RATE_E8, day_after, days_between};
 use crate::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, SplitRole, Transaction,
 	TransactionId, UnpaidFigure, UnpaidFigureId,
@@ -437,6 +437,15 @@ impl BudgetData {
 			.range((account.clone(), None)..)
 			.take_while(move |((of, _), _)| *of == account)
 			.map(|(_, rate)| rate)
+	}
+
+	/// The highest rate an account can have (INT-2.1). One with no settings is
+	/// a loan whose interest nobody has turned on.
+	pub fn max_rate_of(&self, account: &AccountId) -> i64 {
+		match self.account_interest.get(account) {
+			Some(settings) if !settings.is_loan() => MAX_SAVINGS_RATE_E8,
+			_ => MAX_LOAN_RATE_E8,
+		}
 	}
 
 	/// The entry in effect on a day, in the basis it was typed.

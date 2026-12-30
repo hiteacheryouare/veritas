@@ -19,7 +19,7 @@ use support::TempDir;
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CategoryKind, CategoryMeta, CategoryMetaRow, CivilDate,
 	CoreError, HeldDays, InterestPeriod, LoanMethod, NewAccount, NewAccountKind, NewBudget,
-	NumberFormat, NumberStyle, Row, SpanReason, Transaction, TransactionId,
+	NumberFormat, NumberStyle, RateBasis, Row, SpanReason, Transaction, TransactionId,
 };
 use veritas_providers::{
 	ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions, ImportProvider,
@@ -27,7 +27,7 @@ use veritas_providers::{
 };
 use veritas_rules::{RuleBook, Sides};
 use veritas_session::interest::{
-	self, ChargedOnAdded, InterestChanges, LoanDetails, Paying, SpanEntry, StillBuilding,
+	self, ChargedOnAdded, InterestChanges, LoanDetails, Paying, RateEntry, SpanEntry, StillBuilding,
 };
 use veritas_session::loans::{self, Parts, PaymentDraft};
 use veritas_session::{Session, SessionOptions, transactions};
@@ -361,6 +361,41 @@ fn a_typed_figure_adds_no_days_to_the_entry_that_takes_it() {
 	.unwrap();
 	assert_eq!(entry(&rows, "2026-12-31"), cents(-4_826));
 	assert_eq!(entry(&rows, "2027-01-31"), cents(-7_000));
+}
+
+/// INT-2.1.
+#[test]
+fn a_rate_of_400_percent_comes_back_from_every_format() {
+	let root = TempDir::new("interest-high-rate");
+	let mut session = deferred(&root);
+	put(&mut session, |data, today| {
+		let entry = RateEntry {
+			from: Some(today),
+			rate_e8: 400_000_000,
+			basis: RateBasis::Nominal,
+			waives_unpaid: false,
+		};
+		let rows = interest::set_rate(data, &loan(data), &entry, today)?;
+		Ok((rows, InterestChanges::default()))
+	});
+	let original = session.data().unwrap().clone();
+	let of = |data: &BudgetData| data.rate_on(&loan(data), day("2027-03-20"));
+	assert_eq!(of(&original), Some(400_000_000));
+	let zip = root.path().join("out.zip");
+	session.export_actual_zip(&zip).unwrap();
+	let options = SessionOptions::default();
+	let back = NativeSession::import_actual_zip(&zip, &root.path().join("back"), options).unwrap();
+	assert_eq!(back.data().unwrap().account_rates, original.account_rates);
+	let (scope, options) = (ExportScope::default(), ExportOptions::default());
+	let json = JsonExport
+		.export(&original, &scope, &options)
+		.unwrap()
+		.bytes;
+	assert_eq!(from_json(&json).account_rates, original.account_rates);
+	drop(session);
+	let made = root.path().join("made");
+	let again = NativeSession::open(&made, SessionOptions::default()).unwrap();
+	assert_eq!(again.data().unwrap().account_rates, original.account_rates);
 }
 
 #[test]

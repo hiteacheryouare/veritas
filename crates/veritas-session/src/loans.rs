@@ -8,7 +8,7 @@ use chrono::Days;
 use veritas_domain::{
 	AccountId, AccountKind, AccountMeta, AccountMetaRow, AccountRate, AccountRateRow, BudgetData,
 	CategoryId, CategoryKind, CivilDate, CoreError, LoanPart, LoanPaymentPart, LoanPaymentPartId,
-	LoanTerms, MAX_RATE_E8, Money, RateBasis, Row, ScheduleId, SplitRole, Transaction,
+	LoanTerms, MAX_LOAN_RATE_E8, Money, RateBasis, Row, ScheduleId, SplitRole, Transaction,
 	TransactionId, month_interest,
 };
 use veritas_engine::{BudgetEditor, EnvelopeSheet, currency_text};
@@ -28,10 +28,10 @@ use crate::transfers::{TransferPurpose, only_envelope};
 pub fn checked_terms(terms: &LoanTerms) -> Result<LoanTerms, CoreError> {
 	if terms
 		.rate_e8
-		.is_some_and(|rate| !(0..=MAX_RATE_E8).contains(&rate))
+		.is_some_and(|rate| !(0..=MAX_LOAN_RATE_E8).contains(&rate))
 	{
 		return Err(CoreError::Invalid(
-			"Enter a rate from 0% to 100%.".to_owned(),
+			crate::interest::words::LOAN_RATE_RANGE.to_owned(),
 		));
 	}
 	if let Some(payment) = terms.payment {

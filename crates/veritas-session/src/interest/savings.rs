@@ -1,7 +1,7 @@
 use chrono::{Datelike, Weekday};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountKind, BudgetData, CategoryId, CategoryKind, CivilDate,
-	CoreError, InterestKind, PaidEvery, PeriodStatus, Posting, RateBasis, Row, SavingsCompounding,
+	CoreError, InterestKind, MAX_SAVINGS_RATE_E8, PaidEvery, PeriodStatus, Posting, RateBasis, Row, SavingsCompounding,
 	Transaction, day_after, interest_day_until,
 };
 
@@ -294,9 +294,15 @@ pub fn save_savings(
 			basis,
 			waives_unpaid: false,
 		};
-		rows.extend(put_new(data, account, &entry, None, today)?);
+		let most = MAX_SAVINGS_RATE_E8;
+		rows.extend(put_new(data, account, &entry, None, most, today)?);
 	} else if data.rates_of(account).next().is_none() {
 		return Err(invalid(words::RATE_FIRST));
+	} else if data
+		.rates_of(account)
+		.any(|rate| rate.rate_e8 > MAX_SAVINGS_RATE_E8)
+	{
+		return Err(invalid(words::SAVINGS_RATE_RANGE));
 	}
 	rows.extend(pinned(data, account, AccountKind::Asset));
 	match current.filter(|settings| settings.active && !settings.is_loan()) {
@@ -323,7 +329,7 @@ pub fn start_savings(
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	check_savings(data, account, today)?;
-	let mut rows = put_new(data, account, rate, None, today)?;
+	let mut rows = put_new(data, account, rate, None, MAX_SAVINGS_RATE_E8, today)?;
 	rows.extend(pinned(data, account, AccountKind::Asset));
 	let kind = super::finding::unset(data, account, false, today).kind;
 	rows.extend(started(data, account, kind, None, today)?);

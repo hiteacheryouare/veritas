@@ -4,24 +4,32 @@ use crate::{AccountId, AccountRate, BudgetData, CivilDate, CoreError};
 
 use super::{RateBasis, rate_from_apy};
 
-pub const MAX_RATE_E8: i64 = 100_000_000;
+pub const MAX_SAVINGS_RATE_E8: i64 = 100_000_000;
+pub const MAX_LOAN_RATE_E8: i64 = 1_000_000_000;
+/// Above this a loan's rate is asked about once before it is saved.
+const HIGH_LOAN_RATE_E8: i64 = 100_000_000;
 /// One percent.
 const PERCENT: i64 = 1_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RateProblem {
 	NotANumber,
-	/// Below 0 or above 100.
+	/// Below 0, or above the most asked for.
 	OutOfRange,
 	TooManyDecimals,
 }
 
-/// A percentage as a person types it, with up to 5 decimals (INT-2.1).
-pub fn parse_rate(text: &str) -> Result<i64, RateProblem> {
+pub fn is_high_loan_rate(rate_e8: i64) -> bool {
+	rate_e8 > HIGH_LOAN_RATE_E8
+}
+
+/// A percentage as a person types it, with up to 5 decimals and no more than
+/// `most` (INT-2.1).
+pub fn parse_rate(text: &str, most: i64) -> Result<i64, RateProblem> {
 	let text = text.trim();
 	let text = text.strip_suffix('%').map_or(text, str::trim_end);
 	if let Some(rest) = text.strip_prefix(['-', '\u{2212}']) {
-		return Err(match parse_rate(rest) {
+		return Err(match parse_rate(rest, most) {
 			Err(RateProblem::NotANumber) => RateProblem::NotANumber,
 			_ => RateProblem::OutOfRange,
 		});
@@ -36,12 +44,12 @@ pub fn parse_rate(text: &str) -> Result<i64, RateProblem> {
 		return Err(RateProblem::TooManyDecimals);
 	}
 	let whole = whole.trim_start_matches('0');
-	if whole.len() > 3 {
+	if whole.len() > 4 {
 		return Err(RateProblem::OutOfRange);
 	}
 	let number = |part: &str| part.parse::<i64>().unwrap_or(0);
 	let rate = number(whole) * PERCENT + number(&format!("{decimals:0<6}"));
-	if rate > MAX_RATE_E8 {
+	if rate > most {
 		return Err(RateProblem::OutOfRange);
 	}
 	Ok(rate)
@@ -167,7 +175,7 @@ mod tests {
 			("6.12345", 6_123_450),
 			("6.123450", 6_123_450),
 		] {
-			assert_eq!(parse_rate(text), Ok(rate), "{text}");
+			assert_eq!(parse_rate(text, MAX_SAVINGS_RATE_E8), Ok(rate), "{text}");
 		}
 		for (text, problem) in [
 			("", RateProblem::NotANumber),
@@ -176,11 +184,35 @@ mod tests {
 			("4.4.4", RateProblem::NotANumber),
 			("-1", RateProblem::OutOfRange),
 			("100.00001", RateProblem::OutOfRange),
+			("400", RateProblem::OutOfRange),
 			("99999999999999999999", RateProblem::OutOfRange),
 			("4.123456", RateProblem::TooManyDecimals),
 		] {
-			assert_eq!(parse_rate(text), Err(problem), "{text}");
+			assert_eq!(
+				parse_rate(text, MAX_SAVINGS_RATE_E8),
+				Err(problem),
+				"{text}"
+			);
 		}
+	}
+
+	#[test]
+	fn a_loan_can_charge_up_to_1000_percent() {
+		let read = |text| parse_rate(text, MAX_LOAN_RATE_E8);
+		assert_eq!(read("400"), Ok(400_000_000));
+		assert_eq!(read("0999.99999"), Ok(999_999_990));
+		assert_eq!(read("1000"), Ok(1_000_000_000));
+		for text in ["1000.00001", "1000.01", "1001", "10000", "-400"] {
+			assert_eq!(read(text), Err(RateProblem::OutOfRange), "{text}");
+		}
+		assert_eq!(read("1,000"), Ok(1_000_000));
+		assert_eq!(rate_text(1_000_000_000, '.'), "1000.00");
+	}
+
+	#[test]
+	fn only_a_loan_rate_above_100_percent_is_asked_about() {
+		assert!(!is_high_loan_rate(100_000_000));
+		assert!(is_high_loan_rate(100_000_010));
 	}
 
 	#[test]

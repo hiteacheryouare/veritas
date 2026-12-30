@@ -38,7 +38,7 @@ Not tracked in this version: credit cards, valued accounts, tiered rates, minimu
 
 ## INT-2 Rates and their history
 
-- **INT-2.1 Entry.** A person types a percentage with up to 5 decimals, from 0 to 100. It is stored exactly as `rate_e8`, with its basis. Negative values and more decimals are refused.
+- **INT-2.1 Entry.** A person types a percentage with up to 5 decimals, from 0 to 100 for savings and from 0 to 1,000 for a loan. It is stored exactly as `rate_e8`, with its basis. A loan rate above 100 is asked about once before it is saved. Negative values and more decimals are refused. 1,000% on 1200000 is 1000000 a month, or 986301 for 30 days of 365.
 - **INT-2.2 A basis point is not fine enough.** Mortgage rates move in eighths of a percent. At 4.625% on 30000000, one month is 30000000 x 4625000 / 1200000000 = **115625**. Stored as 462 basis points it is 115500, and as 463 it is 115750. Both are wrong by 125 every month.
 - **INT-2.3 The old field.** `loan_rate_bps = n` becomes the first entry: `rate_e8 = n x 10000`, `basis = nominal`, `effective_from` empty. An empty date means "from the beginning" and only one entry per account may have it. The account's kind is set to Liability if unset. A rate entry is **not** a loan detail for ST-9.1 rule 2, or every savings account with a rate would turn into a debt. Example: 625 becomes 6250000. DEBT-4 and FC-2 read the history, not the old field.
 - **INT-2.4 Which rate a day uses.** The entry with the latest `effective_from` on or before that day. The effective day itself earns at the new rate. A day before the first dated entry, with no undated entry, has no rate. It accrues nothing and the screen says so. No rate is not 0%.
@@ -445,7 +445,7 @@ We offer no rate, and say why, when:
 |---|---|
 | Interest below 0 | The balance grew less than the money recorded, so something may be missing |
 | Interest of 0 | No interest showed up between these dates |
-| Rate above 100% | It would be over 100% a year, so both balances need checking |
+| Rate above 100%, or 1,000% for a loan | It would be over that a year, so both balances need checking |
 | Two payments no single rate fits | The two don't point to one rate, which may have changed. We offer the newest alone |
 
 A savings rate above 15% or a loan rate above 40% is offered with the fact that it is unusually high and the balances are worth checking. These two limits are our own sanity checks, not market facts.

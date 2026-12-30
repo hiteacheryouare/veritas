@@ -762,6 +762,26 @@ fn a_year_of_added_interest_is_forecast_as_it_will_be_added() {
 	}
 }
 
+#[test]
+fn a_year_at_1000_percent_is_forecast_as_it_will_be_added() {
+	for added in [AddedInterest::Simple, AddedInterest::Capitalizing] {
+		for method in [LoanMethod::Daily365, LoanMethod::Monthly] {
+			let mut book = car_with(|data| {
+				for rate in data.account_rates.values_mut() {
+					rate.rate_e8 = 1_000_000_000;
+				}
+				let settings = data.account_interest.get_mut(&AccountId::new("car"));
+				settings.unwrap().kind = InterestKind::Loan { method, added };
+				let deferred = SpanReason::NotPaying;
+				put_span(data, span("2027-01-11", None, deferred, None));
+			});
+			let expected = year_end(&book, "car");
+			assert!(expected.1 > 10_000_000, "{expected:?}");
+			assert_eq!(live(&mut book, "car"), expected, "{method:?} {added:?}");
+		}
+	}
+}
+
 /// A bill or a payment of its own that clears a loan and what a stretch added
 /// to it pays nothing more after that.
 #[test]

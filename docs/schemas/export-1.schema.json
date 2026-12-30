@@ -2391,7 +2391,7 @@
               "rate_e8": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 100000000
+                "maximum": 1000000000
               },
               "basis": {
                 "type": "string",

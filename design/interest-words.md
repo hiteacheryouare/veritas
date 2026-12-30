@@ -61,7 +61,8 @@ Every field that takes a rate.
 |---|---|
 | Not a number | We can't read {what was typed} as a rate. Enter a percent, such as 6.25. |
 | Nothing typed | Enter a percent, such as 6.25. |
-| Below 0 or above 100 | Enter a rate from 0% to 100%. |
+| Below 0 or above 100, on savings | Enter a rate from 0% to 100%. |
+| Below 0 or above 1,000, on a loan | Enter a rate from 0% to 1,000%. |
 | More than 5 decimal places | Round the rate to 5 decimal places. |
 
 ## All rates

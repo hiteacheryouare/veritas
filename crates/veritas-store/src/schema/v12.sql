@@ -63,7 +63,7 @@ CREATE TABLE account_interest (
 CREATE TABLE account_rates (
 	account_id TEXT NOT NULL,
 	effective_from INTEGER NOT NULL,
-	rate_e8 INTEGER NOT NULL CHECK (rate_e8 BETWEEN 0 AND 100000000),
+	rate_e8 INTEGER NOT NULL CHECK (rate_e8 BETWEEN 0 AND 1000000000),
 	basis TEXT NOT NULL CHECK (basis IN ('nominal', 'apy')),
 	waives_unpaid INTEGER NOT NULL DEFAULT 0 CHECK (waives_unpaid IN (0, 1)),
 	PRIMARY KEY (account_id, effective_from)

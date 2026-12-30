@@ -17,7 +17,7 @@ use veritas_domain::{
 };
 use veritas_domain::{
 	AccountInterest, AccountRate, HeldDays, InterestColumns, InterestPeriod, InterestSpan,
-	MAX_RATE_E8, PeriodStatus, RateBasis, SpanReason, UnpaidFigure, UnpaidFigureId,
+	PeriodStatus, RateBasis, SpanReason, UnpaidFigure, UnpaidFigureId,
 };
 use veritas_domain::{
 	AssetValuation, BillOccurrence, BillPayment, ValuationCadence, ValuationId, ValuationSource,
@@ -811,12 +811,14 @@ fn read_interest(
 			skipped,
 			|row| {
 				let from = integer(at(row, 1)?)?.ok_or("a date is missing")?;
+				let account = AccountId::new(id(row, 0)?);
+				let most = data.max_rate_of(&account);
 				let rate = AccountRate {
-					account: AccountId::new(id(row, 0)?),
+					account,
 					from: (from != 0).then(|| date_from_int(from)).transpose()?,
 					rate_e8: integer(at(row, 2)?)?
-						.filter(|rate| (0..=MAX_RATE_E8).contains(rate))
-						.ok_or("a rate isn't 0 to 100%")?,
+						.filter(|rate| (0..=most).contains(rate))
+						.ok_or("a rate is out of range")?,
 					basis: RateBasis::from_stored(&id(row, 3)?).ok_or("unknown rate basis")?,
 					waives_unpaid: flag(at(row, 4)?),
 				};
