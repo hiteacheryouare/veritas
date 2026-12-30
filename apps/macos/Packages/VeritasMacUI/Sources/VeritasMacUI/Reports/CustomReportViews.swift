@@ -227,15 +227,27 @@ struct CustomReportChart: View {
 			switch graph {
 			case .donut:
 				Chart(series) { group in
+					SectorMark(angle: .value("Amount", abs(Double(group.total))), innerRadius: .ratio(0.6), angularInset: 1)
+						.foregroundStyle(by: .value("Group", group.id))
+				}
+				.chartPlotStyle { plot in plot.padding(.horizontal, withoutColor ? DonutLabels.width : 0) }
+				.chartOverlay { proxy in
 					if withoutColor {
-						SectorMark(angle: .value("Amount", abs(Double(group.total))), innerRadius: .ratio(0.6), angularInset: 1)
-							.foregroundStyle(by: .value("Group", group.id))
-							.annotation(position: .overlay) {
-								Text(group.name).font(.text(.caption, weight: .medium)).lineLimit(1).foregroundStyle(.textPrimary)
+						GeometryReader { geometry in
+							if let plot = proxy.plotFrame {
+								let rect = geometry[plot]
+								let placed = DonutLabels.place(series.map { abs(Double($0.total)) }, center: CGPoint(x: rect.midX, y: rect.midY), radius: min(rect.width, rect.height) / 2)
+								ForEach(placed, id: \.index) { label in
+									Text(series[label.index].name)
+										.font(.text(.caption, weight: .medium))
+										.foregroundStyle(.textPrimary)
+										.lineLimit(1)
+										.frame(width: DonutLabels.width - Spacing.s2, alignment: label.isRight ? .leading : .trailing)
+										.position(x: label.point.x + (label.isRight ? 1 : -1) * (DonutLabels.width - Spacing.s2) / 2, y: label.point.y)
+								}
 							}
-					} else {
-						SectorMark(angle: .value("Amount", abs(Double(group.total))), innerRadius: .ratio(0.6), angularInset: 1)
-							.foregroundStyle(by: .value("Group", group.id))
+						}
+						.accessibilityHidden(true)
 					}
 				}
 			case .table:
@@ -277,8 +289,41 @@ struct CustomReportChart: View {
 	}
 }
 
-/// Actual's legend beside the graph: every group with its color, scrolling
-/// when there are more than fit.
+/// Names beside a donut's slices, with Differentiate Without Color on: each at its slice's middle
+/// just outside the ring, on the slice's side, pushed apart so small slices' names never overlap.
+enum DonutLabels {
+	static let width: CGFloat = 112
+	static let lineHeight: CGFloat = 16
+
+	struct Placed {
+		let index: Int
+		let point: CGPoint
+		let isRight: Bool
+	}
+
+	/// Slices start at the top and run clockwise, as SectorMark draws them.
+	static func place(_ sizes: [Double], center: CGPoint, radius: CGFloat) -> [Placed] {
+		let whole = sizes.reduce(0, +)
+		guard whole > 0 else { return [] }
+		var before = 0.0
+		let wanted = sizes.enumerated().compactMap { index, size -> Placed? in
+			defer { before += size }
+			guard size > 0 else { return nil }
+			let angle = -Double.pi / 2 + 2 * Double.pi * (before + size / 2) / whole
+			let point = CGPoint(x: center.x + CGFloat(cos(angle)) * (radius + Spacing.s1), y: center.y + CGFloat(sin(angle)) * (radius + Spacing.s1))
+			return Placed(index: index, point: point, isRight: cos(angle) >= 0)
+		}
+		return [true, false].flatMap { right in
+			var placed: [Placed] = []
+			for label in wanted.filter({ $0.isRight == right }).sorted(by: { $0.point.y < $1.point.y }) {
+				let y = max(label.point.y, (placed.last?.point.y ?? -.infinity) + lineHeight)
+				placed.append(Placed(index: label.index, point: CGPoint(x: label.point.x, y: y), isRight: right))
+			}
+			return placed
+		}
+	}
+}
+
 /// A stacked segment less half a point top and bottom, so neighbours show a 1 pt gap.
 struct StackGap: Shape {
 	func path(in rect: CGRect) -> Path {
@@ -286,6 +331,8 @@ struct StackGap: Shape {
 	}
 }
 
+/// Actual's legend beside the graph: every group with its color, scrolling
+/// when there are more than fit.
 struct ReportLegend: View {
 	struct Entry: Identifiable {
 		let id: String

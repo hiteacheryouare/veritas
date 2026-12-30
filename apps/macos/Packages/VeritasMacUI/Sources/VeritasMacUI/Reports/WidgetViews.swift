@@ -289,10 +289,16 @@ private struct NetWorthChart: View {
 		} else {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				chart
-				ChartLegendRow(entries: series.map { .init(title: $0.name, color: CardPalette.mark($0.color), isBar: true) })
+					.frame(minHeight: Self.leastChartHeight)
+					.reportsFrame("widget.netWorth.chart")
+				ChartLegendRow(entries: series.map { .init(title: $0.name, color: CardPalette.mark($0.color), isBar: true) }, scrollsPast: Self.legendHeight)
 			}
 		}
 	}
+
+	/// On a small stacked card the chart keeps this much, and a legend of many accounts scrolls in the rest.
+	static let leastChartHeight: CGFloat = 64
+	static let legendHeight: CGFloat = 44
 
 	private var chart: some View {
 		let domain = ZeroSplit.domain(values, includesZero: false)
@@ -466,17 +472,31 @@ struct ChartLegendRow: View {
 	}
 
 	let entries: [Entry]
+	/// When the names don't fit on one row, the column scrolls past this height, as ReportLegend does.
+	var scrollsPast: CGFloat?
 
 	var body: some View {
 		ViewThatFits(in: .horizontal) {
 			HStack(spacing: Spacing.s4) { swatches }
 			HStack(spacing: Spacing.s2) { swatches }
-			VStack(alignment: .leading, spacing: Spacing.s0) { swatches }
+			column
 		}
 		.font(.text(.caption))
 		.lineLimit(1)
 		.accessibilityElement(children: .combine)
 		.accessibilityIdentifier("widget.legend")
+	}
+
+	@ViewBuilder private var column: some View {
+		if let scrollsPast {
+			ScrollView {
+				VStack(alignment: .leading, spacing: Spacing.s0) { swatches }
+					.frame(maxWidth: .infinity, alignment: .leading)
+			}
+			.frame(maxHeight: scrollsPast)
+		} else {
+			VStack(alignment: .leading, spacing: Spacing.s0) { swatches }
+		}
 	}
 
 	private var swatches: some View {
