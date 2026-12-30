@@ -1414,8 +1414,8 @@ pub enum InterestCommand {
 		#[uniffi(default = None)]
 		unpaid_id: Option<String>,
 	},
-	/// Every account's, or one's. It stops at an entry that asks something
-	/// other than an amount.
+	/// Every account's, or one's. It stops at an entry with a `candidate`,
+	/// `reconciled_past` or `may_be_paid`.
 	AddAll {
 		account_id: Option<String>,
 	},
