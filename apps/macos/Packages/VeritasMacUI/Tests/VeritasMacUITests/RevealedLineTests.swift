@@ -161,6 +161,8 @@ struct RevealedLineTests {
 				let scroll = try body(of: window)
 				await window.settle(0.6)
 				let stop = try #require(frame(of: "save.stopped", in: window)), save = try #require(frame(of: "moveMoney.useOurs", in: window))
+				let line = try #require(frame(of: "moveMoney.countedTwice", in: window))
+				#expect(line.minY - scroll.convert(scroll.bounds, to: nil).minY >= Spacing.s3 - 1, "there's room under the line")
 				#expect(stop.maxY <= scroll.convert(scroll.bounds, to: nil).minY + 1, "it's outside the part that scrolls")
 				#expect(stop.minY >= save.maxY, "and over the buttons")
 				#expect(workspace.stepCount == steps && window.center.entries.count == 1)

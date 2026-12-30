@@ -83,7 +83,7 @@ struct DialogPicturesTests {
 	}
 
 	@Test func aBusySave() async throws {
-		let window = shown(BusySheet(), .small, height: 420)
+		let window = shown(BusySheet().environment(\.appearsActive, true).environment(\.controlActiveState, .key), .small, height: 420)
 		defer { window.close() }
 		_ = try await Press.enabled("busy.save", in: window)
 		await window.settle(0.6)
