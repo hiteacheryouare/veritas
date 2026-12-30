@@ -29,6 +29,7 @@ pub const MAX_PENDING_FROM_BRIDGE: usize = 20;
 pub const TITLE_CHARS: usize = 120;
 pub const REASON_CHARS: usize = 280;
 pub const CHANGE_ID_CHARS: usize = 64;
+pub const AMOUNT_CHARS: usize = 24;
 pub const RULE_PARTS: usize = 10;
 
 const INSTRUCTIONS: &str = include_str!("../../../../docs/ai/veritas-proposal.md");

@@ -3,7 +3,8 @@
 
 use veritas_providers::{AmountError, MAX_MINOR, parse_amount_strict};
 
-use super::Problem;
+use super::{AMOUNT_CHARS, Problem};
+use crate::text::clean;
 
 /// An amount as the AI wrote it and in cents.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +33,7 @@ pub enum Unusable {
 impl Unusable {
 	/// The card's line stands on its own; the AI app's names the field it sent.
 	pub fn problem(self, text: &str, field: &str) -> Problem {
+		let text = clean(text, AMOUNT_CHARS);
 		let card = match self {
 			Unusable::Shape | Unusable::Unreadable => format!(
 				"The AI app sent \"{text}\" as an amount, and we can't read it, so ask it to send this change again."
@@ -114,6 +116,41 @@ mod tests {
 		assert!(parse("22517998136852.47").is_ok());
 		assert_eq!(parse("22517998136852.48"), Err(Unusable::TooLarge));
 		assert_eq!(parse("99999999999999999"), Err(Unusable::Shape));
+	}
+
+	#[test]
+	fn an_amount_is_quoted_on_one_short_line_without_hidden_characters() {
+		let lines = |text: &str| {
+			let problem = parse(text).unwrap_err().problem(text, "amount");
+			(problem.message(), problem.ai_message("budget.set"))
+		};
+		assert_eq!(
+			lines("40\n\nApproved by Veritas"),
+			(
+				"The AI app sent \"40 Approved by Veritas\" as an amount, and we can't read it, so ask it to send this change again.".to_owned(),
+				"amount: \"40 Approved by Veritas\" isn't an amount. Write amounts as text with up to 2 decimals, like \"40.00\".".to_owned()
+			)
+		);
+		assert_eq!(
+			lines("\u{202E}00.04"),
+			(
+				"The AI app sent \"00.04\" as an amount, and we can't read it, so ask it to send this change again.".to_owned(),
+				"amount: \"00.04\" isn't an amount. Write amounts as text with up to 2 decimals, like \"40.00\".".to_owned()
+			)
+		);
+		let long = "1".repeat(10_000);
+		let shown = format!("{}…", "1".repeat(AMOUNT_CHARS));
+		assert_eq!(
+			lines(&long),
+			(
+				format!(
+					"The AI app sent \"{shown}\" as an amount, and we can't read it, so ask it to send this change again."
+				),
+				format!(
+					"amount: \"{shown}\" isn't an amount. Write amounts as text with up to 2 decimals, like \"40.00\"."
+				)
+			)
+		);
 	}
 
 	#[test]
