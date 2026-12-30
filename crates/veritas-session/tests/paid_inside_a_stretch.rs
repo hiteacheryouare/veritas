@@ -1681,6 +1681,24 @@ fn known_limit_a_late_payoff_and_a_moved_stretch_offer_a_daily_row_too_little() 
 	}
 }
 
+/// The same with a typed figure and a later payoff: the loan is at 0, so the row
+/// should be offered nothing.
+#[test]
+fn known_limit_a_late_payoff_offers_a_daily_row_at_0_on_a_settled_loan() {
+	let mut book = nobody_pays(false, "2027-02-04");
+	let first = stretch("2026-11-05", Some("2026-12-29"));
+	set_span(&mut book, Some("2026-11-01"), Some(first)).unwrap();
+	run(&mut book, "2027-02-04");
+	pays(&mut book, "2026-12-30", 1, 0);
+	says_unpaid(&mut book, 402);
+	pays(&mut book, "2026-11-01", 1_205_811, 1);
+	pays(&mut book, "2026-12-31", 6_484, 400);
+	assert_eq!((row(&book, "2026-12-29"), owed(&book)), (Some(6_483), 0));
+	assert_eq!(offers(&book), [on("2026-12-29", 0)]);
+	clear(&mut book, "2026-11-30");
+	assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+}
+
 /// INT-4.1h: 439 is right, 2 of 31 days. Clearing the row recorded as holding only
 /// Dec 31 opens the other 30 days again, which interest already paid.
 #[test]
@@ -1852,7 +1870,7 @@ fn a_figure_typed_again_after_a_payment_adds_what_is_not_unpaid_already() {
 			set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
 			run(&mut book, "2027-02-04");
 		}
-		let entry = |on_day: &str, amount: i64| Some(on(on_day, amount)).filter(|_| amount > 0);
+		let entry = |on_day: &str, amount: i64| (amount > 0).then(|| on(on_day, amount));
 		let mut entries: Vec<_> = entry("2026-12-18", first).into_iter().collect();
 		assert_eq!(typed(&book), entries);
 		assert_eq!(says(&book), shown);
