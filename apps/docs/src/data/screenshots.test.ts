@@ -23,32 +23,42 @@ for (const { file, text } of articles) {
 }
 
 const awaitingFiles = new Set([
-  "automations",
-  "bill-editor-split",
-  "bill-loan-pay",
-  "bill-pay-part",
-  "bills-calendar",
-  "card-gallery",
-  "close-envelope",
-  "home-card-editor",
-  "import-bill-offer",
-  "import-interest",
-  "loan-details",
-  "loan-not-paying",
-  "loan-pay-extra",
-  "loan-payment",
-  "loan-rate-popover",
-  "loan-whole-payment",
-  "magic-money-consent",
-  "magic-money-snapshot",
-  "move-money-incoming",
-  "refinance-split",
-  "register-graph",
-  "sale-split",
-  "savings-interest-setup",
-  "savings-interest-waiting",
-  "wallet",
-  "wallet-add-card",
+  "automations-dark",
+  "automations-light",
+  "bill-editor-split-light",
+  "bill-loan-pay-light",
+  "bill-pay-part-light",
+  "bills-calendar-dark",
+  "bills-calendar-light",
+  "card-gallery-light",
+  "close-envelope-light",
+  "home-card-editor-light",
+  "import-bill-offer-light",
+  "import-interest-dark",
+  "import-interest-light",
+  "loan-details-dark",
+  "loan-not-paying-dark",
+  "loan-not-paying-light",
+  "loan-pay-extra-light",
+  "loan-payment-dark",
+  "loan-rate-popover-dark",
+  "loan-rate-popover-light",
+  "loan-whole-payment-dark",
+  "loan-whole-payment-light",
+  "magic-money-consent-light",
+  "magic-money-snapshot-light",
+  "move-money-incoming-light",
+  "refinance-split-light",
+  "register-graph-dark",
+  "register-graph-light",
+  "sale-split-light",
+  "savings-interest-setup-dark",
+  "savings-interest-setup-light",
+  "savings-interest-waiting-dark",
+  "savings-interest-waiting-light",
+  "wallet-add-card-light",
+  "wallet-dark",
+  "wallet-light",
 ]);
 
 const components = readdirSync(new URL("../", import.meta.url), { recursive: true, encoding: "utf8" })
@@ -61,15 +71,15 @@ const used = new Set(
 );
 const missingFiles = screenshots
   .filter((shot) => used.has(shot.name))
-  .filter((shot) => shot.appearances.some((a) => !existsSync(new URL(`${shot.name}-${a}.png`, assets))))
-  .map((shot) => shot.name);
+  .flatMap((shot) => shot.appearances.map((a) => `${shot.name}-${a}`))
+  .filter((file) => !existsSync(new URL(`${file}.png`, assets)));
 
 test("every screenshot a page uses has a file for each appearance", () => {
-  assert.deepEqual(missingFiles.filter((name) => !awaitingFiles.has(name)), []);
+  assert.deepEqual(missingFiles.filter((file) => !awaitingFiles.has(file)), []);
 });
 
 test("shots awaiting files are still missing one", () => {
-  assert.deepEqual([...awaitingFiles].filter((name) => !missingFiles.includes(name)), []);
+  assert.deepEqual([...awaitingFiles].filter((file) => !missingFiles.includes(file)), []);
 });
 
 test("every screenshot file belongs to a listed shot and appearance", () => {
