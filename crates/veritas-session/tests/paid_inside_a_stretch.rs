@@ -19,8 +19,9 @@ mod support;
 use book::{Book, cents, day};
 use debt::*;
 use veritas_domain::{AccountLabel, CivilDate, Row, Transaction, UnpaidFigureId};
-use veritas_rules::{InterestBook, LinkedRows};
+use veritas_rules::{InterestBook, LinkedRows, RuleBook};
 use veritas_session::interest;
+use veritas_session::loans::{self, PaymentDraft};
 use veritas_session::transactions;
 
 fn on(date: &str, amount: i64) -> (String, i64) {
@@ -549,6 +550,68 @@ mod payoffs {
 			),
 			(Some(4_248), None, -2_000)
 		);
+	}
+
+	/// December's 4248 is still owed after principal alone, and the next payment
+	/// has all of it, most of it as principal.
+	#[test]
+	fn a_payment_after_it_gives_back_the_interest_still_owed() {
+		let mut book = whole();
+		pays(&mut book, "2026-12-20", 1_204_707, 0);
+		pays(&mut book, "2026-12-28", 4_148, 100);
+		uses_all(&mut book);
+		assert_eq!((row(&book, "2026-12-31"), owed(&book)), (Some(4_148), 0));
+	}
+
+	/// The days it takes out were paid as principal. Splitting the payment
+	/// records the interest built before it, and the rest was for later days.
+	#[test]
+	fn a_stretch_that_ends_earlier_takes_out_what_it_paid() {
+		let started = "2026-11-01";
+		for (until, left, below, interest, overpaid) in [
+			(Some("2026-11-20"), Some(4_471), 9_166, 6_483, 2_683),
+			(None, None, 13_637, 10_955, 2_682),
+		] {
+			let mut book = added_on(started, AccountLabel::AutoLoan, 1_200_000);
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.paying = not_since(started);
+			});
+			run(&mut book, "2027-01-05");
+			let unpaid = [on("2026-11-30", 6_707), on("2026-12-31", 6_930)];
+			assert_eq!(added(&book), unpaid);
+			pays(&mut book, "2026-12-20", 1_213_637, 0);
+			assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+			let ends = until.map(|until| stretch(started, Some(until)));
+			let from = Some(day(started));
+			let change = interest::set_span(book.data(), &loan(), from, ends, book.today).unwrap();
+			let payments = change.removed.payments.iter();
+			let payments: Vec<_> = payments
+				.map(|paid| (paid.on.to_string(), paid.amount.minor()))
+				.collect();
+			assert_eq!(payments, [("2026-12-20".to_owned(), 1_213_637)]);
+			book.act(|_, _, _| Ok(change.rows.clone())).unwrap();
+			let rows: Vec<_> = left
+				.map(|left| on("2026-11-20", left))
+				.into_iter()
+				.collect();
+			assert_eq!((added(&book), owed(&book)), (rows.clone(), -below));
+
+			let split = |interest| PaymentDraft {
+				id: Some(paid_on(&book, "2026-12-20")),
+				..draft("2026-12-20", 1_213_637, interest)
+			};
+			let preview = loans::payment_preview(book.data(), &split(0), book.today).unwrap();
+			assert_eq!(preview.due.unwrap().interest, Some(cents(interest)));
+			let split = split(interest);
+			book.act(|data, today, clock| {
+				let rules = RuleBook::new(data);
+				loans::record_payment(data, &split, &rules, today, clock).map(|(rows, _)| rows)
+			})
+			.unwrap();
+			assert_eq!((added(&book), owed(&book)), (rows, -overpaid));
+			assert_eq!(offers(&book), vec![]);
+		}
 	}
 
 	#[test]

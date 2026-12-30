@@ -4,7 +4,7 @@ use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, HeldDays, InterestPeriod, Money, PeriodStatus,
 	Row, SplitRole, Transaction, UnpaidFigure, UnpaidFigureId, days_between, interest_day_from,
 };
-use veritas_rules::{Before, Entry, InterestBook, LinkedRows, TileState};
+use veritas_rules::{Before, Entry, InterestBook, LinkedRows, TileState, day_share};
 
 use super::spans::Removed;
 use super::unpaid::{deleted, put_unpaid, without_entry};
@@ -287,7 +287,7 @@ impl<'a> Setups<'a> {
 		};
 		let before = self.before(aside)?;
 		let owed = worked_out(before.clone())?;
-		let moved = self.moved(&before, aside, &owed.periods);
+		let moved = self.moved(&before, aside, (&owed.periods, &after))?;
 		if moved == before.periods {
 			return Ok(owed);
 		}
@@ -297,19 +297,39 @@ impl<'a> Setups<'a> {
 		})
 	}
 
-	/// What the rows in `aside` came to, by the dates they have now.
+	/// What the rows in `aside` came to, by the dates they have now, without the
+	/// days no stretch adds interest for any more.
 	fn moved(
 		&self,
 		before: &Before,
 		aside: &Aside,
-		entries: &[Entry],
-	) -> BTreeMap<CivilDate, Money> {
+		(entries, after): (&[Entry], &BudgetData),
+	) -> Result<BTreeMap<CivilDate, Money>, CoreError> {
 		let takes = pairs(self.data, &aside.periods, entries);
-		let moved = before.periods.iter().map(|(end, amount)| {
-			let now = takes.get(end).map_or(*end, |at| entries[*at].end);
-			(now, *amount)
-		});
-		moved.collect()
+		let mut moved = BTreeMap::new();
+		for period in &aside.periods {
+			let Some(amount) = before.periods.get(&period.end) else {
+				continue;
+			};
+			let days = period.days();
+			let outside = |data: &BudgetData| {
+				let spans = data.spans_of(self.account);
+				let spans = spans.map(|span| HeldDays {
+					from: span.from,
+					through: span.until.unwrap_or(days.through).max(span.from),
+				});
+				days.without(&spans.collect::<Vec<_>>())
+			};
+			let whole = days.without(&[])?;
+			let lost = (outside(after)? - outside(self.data)?).clamp(0, whole);
+			let unit = self.data.format.smallest_unit();
+			let left = day_share(*amount, whole - lost, whole.max(1), unit)?;
+			if left > Money::ZERO {
+				let at = takes.get(&period.end).map(|at| entries[*at].end);
+				moved.insert(at.unwrap_or(period.end), left);
+			}
+		}
+		Ok(moved)
 	}
 
 	/// Whether the new setup still charges every day a row the person answered
