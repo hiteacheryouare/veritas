@@ -905,9 +905,9 @@ fn savings_earn_no_more_than_100_percent() {
 		basis: RateBasis::Nominal,
 		waives_unpaid: false,
 	};
-	let refused = CoreError::Invalid("Enter a rate from 0% to 100%.".to_owned());
+	let refused = "Enter a rate from 0% to 100%.";
 	let set = interest::set_rate(book.data(), &savings(), &entry(101_000_000), book.today);
-	assert_eq!(set.unwrap_err(), refused);
+	assert_eq!(set.unwrap_err().to_string(), refused);
 	let from = Some(day("2027-02-01"));
 	let edited = interest::replace_rate(
 		book.data(),
@@ -916,12 +916,12 @@ fn savings_earn_no_more_than_100_percent() {
 		&entry(101_000_000),
 		book.today,
 	);
-	assert_eq!(edited.unwrap_err(), refused);
+	assert_eq!(edited.unwrap_err().to_string(), refused);
 	let typed = SavingsSettings {
 		rate: Some((101_000_000, RateBasis::Apy)),
 		..settings(Posting::Ask)
 	};
-	assert_eq!(save(&mut book, &typed).unwrap_err(), refused);
+	assert_eq!(save(&mut book, &typed).unwrap_err().to_string(), refused);
 }
 
 #[test]

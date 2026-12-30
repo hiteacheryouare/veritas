@@ -33,7 +33,7 @@ use veritas_ffi::{
 	LoanStretchReason, Month, NewAccount, NewAccountKind, NumberStyle, RegisterFilter,
 	RegisterScope, RegisterSort, RegisterSortKey, SavingsInterest, Session, SplitLineDraft,
 	TransactionDraft, ai_snapshot_defaults, change_bill_line, interest_rate_apy,
-	interest_rate_text, read_interest_rate,
+	interest_rate_text, loan_rate_needs_confirming, read_interest_rate, read_loan_rate,
 };
 
 struct Unpark(Thread);
@@ -973,7 +973,7 @@ fn a_save_that_only_adds_interest_is_held_to_what_it_said() {
 	books.deposit(&books.account, "2026-11-20", 200_000);
 	let before = books.balance();
 	let refused = save(&books, read.clone()).unwrap_err().to_string();
-	assert!(refused.contains("Check what Save adds now"), "{refused}");
+	assert!(refused.contains("Check what saving adds now"), "{refused}");
 	assert_eq!(books.balance(), before);
 	let now = preview(&books);
 	let total = |read: &LoanDetailsPreview| read.adds.as_ref().unwrap().total;
