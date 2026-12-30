@@ -438,7 +438,10 @@ impl Writer<'_> {
 						format!("Change the target date for {goal} to {}.", self.day(*date))
 					}
 					(None, DateChange::Clear | DateChange::Keep) => {
-						format!("Remove the target date from {goal}.")
+						format!(
+							"Remove the target date from {}",
+							veritas_domain::end_with_period(&goal)
+						)
 					}
 				}
 			}

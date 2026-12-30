@@ -69,6 +69,17 @@ struct JoinedSentenceWordsTests {
 		#expect(UpgradeWords.kindChange(purchase, format: MoneyFormat(), reverting: true) == "1 purchase will no longer be flagged as misfiled.")
 	}
 
+	@Test func aNameThatEndsASentenceKeepsItsOwnMark() {
+		#expect(endWithPeriod("Checking") == "Checking.")
+		#expect(endWithPeriod("Acme Inc.") == "Acme Inc.")
+		#expect(endWithPeriod("Why not?") == "Why not?")
+		#expect(endWithPeriod("Go!") == "Go!")
+		#expect(endWithPeriod("And so on…") == "And so on…")
+		#expect(OnboardingWords.BankFile.added(2, into: "Joint acct.") == "Added 2 transactions to Joint acct.")
+		#expect(OnboardingWords.BankFile.added(1, into: "Checking") == "Added 1 transaction to Checking.")
+		#expect(InterestWords.deleteLastBody("Car loan (old)") == "This turns off interest for Car loan (old).")
+	}
+
 	@Test func aRevertWhoseEntriesAreAllGoneSaysNothingChanges() {
 		let none = MigrationKindChange(rows: 0, transfers: 0, amount: 0, purchases: 0, kind: .debtPrincipal)
 		#expect(UpgradeWords.kindChange(none, format: MoneyFormat(), reverting: true) == "No entries will change.")

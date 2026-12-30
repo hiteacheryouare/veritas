@@ -292,7 +292,8 @@ pub(super) fn revert_goal(
 					.map_or_else(|| "it was in".to_owned(), |group| group.name.clone());
 				return Ok(RevertPlan::ChooseGroup {
 					message: format!(
-						"The group {group_name} no longer exists. Choose a group for {name}."
+						"The group {group_name} no longer exists. Choose a group for {}",
+						veritas_domain::end_with_period(&name)
 					),
 				});
 			}

@@ -103,8 +103,8 @@ pub use sha256::{sha256, sha256_hex};
 pub use store::{Store, StoreTransaction};
 pub use tax_bucket::{TAX_BUCKETS, tax_bucket_name};
 pub use text::{
-	MAX_EMOJI_BYTES, MAX_SYMBOL_CHARS, count_characters, is_currency_symbol, is_goal_icon,
-	is_js_whitespace, is_single_emoji, is_symbol_name,
+	MAX_EMOJI_BYTES, MAX_SYMBOL_CHARS, count_characters, end_with_period, is_currency_symbol,
+	is_goal_icon, is_js_whitespace, is_single_emoji, is_symbol_name,
 };
 pub use valuation::{
 	AssetValuation, DerivedRow, RealRow, VALUE_UPDATE_IS_DERIVED, VALUE_UPDATE_NOTE,

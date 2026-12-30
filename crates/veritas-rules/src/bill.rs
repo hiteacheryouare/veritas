@@ -888,7 +888,10 @@ pub fn schedule_name(
 		!other.tombstone && other.name.as_deref() == Some(name) && Some(&other.id) != schedule
 	});
 	if taken {
-		return Err(invalid(format!("Another bill is already called {name}.")));
+		return Err(invalid(format!(
+			"Another bill is already called {}",
+			veritas_domain::end_with_period(name)
+		)));
 	}
 	Ok(Some(name.to_owned()))
 }
@@ -1326,6 +1329,18 @@ mod tests {
 				.as_deref(),
 			Some("Rent")
 		);
+		assert!(matches!(
+			schedule_name(Some("Rent"), None, &budget),
+			Err(CoreError::Invalid(message)) if message == "Another bill is already called Rent."
+		));
+		let mut acme = budget.schedules[&ScheduleId::new("s")].clone();
+		acme.id = ScheduleId::new("acme");
+		acme.name = Some("Acme Inc.".to_owned());
+		budget.schedules.insert(acme.id.clone(), acme);
+		assert!(matches!(
+			schedule_name(Some("Acme Inc."), None, &budget),
+			Err(CoreError::Invalid(message)) if message == "Another bill is already called Acme Inc."
+		));
 	}
 
 	#[test]

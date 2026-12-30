@@ -109,7 +109,8 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			suggestion.signals.push(signal(
 				"no_name",
 				format!(
-					"It has no name in Actual, so Bills shows its payee, {payee}. We suggest calling it {name}."
+					"It has no name in Actual, so Bills shows its payee, {payee}. We suggest calling it {}",
+					veritas_domain::end_with_period(name)
 				),
 				Vec::new(),
 			));

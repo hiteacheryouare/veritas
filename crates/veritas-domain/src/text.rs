@@ -12,6 +12,16 @@ pub fn is_js_whitespace(c: char) -> bool {
 	)
 }
 
+/// `text` at the end of a sentence: with a closing period, unless it already ends in its own mark,
+/// as "Acme Inc." or "Why not?" does.
+pub fn end_with_period(text: &str) -> String {
+	if text.ends_with(['.', '?', '!', '…']) {
+		text.to_owned()
+	} else {
+		format!("{text}.")
+	}
+}
+
 /// Unicode 17 General Category Sc, the set Node 26 (ICU 78) uses.
 pub fn is_currency_symbol(c: char) -> bool {
 	matches!(
@@ -168,7 +178,8 @@ fn is_attached_mark(c: char) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::{
-		count_characters, is_goal_icon, is_js_whitespace, is_single_emoji, is_symbol_name,
+		count_characters, end_with_period, is_goal_icon, is_js_whitespace, is_single_emoji,
+		is_symbol_name,
 	};
 
 	const FAMILY_OF_THREE: &str = "👨‍👩‍👧";
@@ -298,5 +309,16 @@ mod tests {
 			.collect();
 		assert_eq!(differing, ['\u{85}', '\u{FEFF}']);
 		assert!(is_js_whitespace('\u{FEFF}') && !is_js_whitespace('\u{85}'));
+	}
+
+	#[test]
+	fn a_name_that_ends_a_sentence_keeps_its_own_mark() {
+		assert_eq!(end_with_period("Rent"), "Rent.");
+		assert_eq!(end_with_period("Acme Inc."), "Acme Inc.");
+		assert_eq!(end_with_period("Why not?"), "Why not?");
+		assert_eq!(end_with_period("Go!"), "Go!");
+		assert_eq!(end_with_period("And so on…"), "And so on…");
+		assert_eq!(end_with_period("Rent (May)"), "Rent (May).");
+		assert_eq!(end_with_period(""), ".");
 	}
 }

@@ -260,7 +260,10 @@ pub fn prepare(
 				.accounts
 				.get(target)
 				.map_or(String::new(), |a| a.name.clone());
-			let line = format!("Two accounts in the file go into {name}.");
+			let line = format!(
+				"Two accounts in the file go into {}",
+				veritas_domain::end_with_period(&name)
+			);
 			if !out_warnings.contains(&line) {
 				out_warnings.push(line);
 			}
