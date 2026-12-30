@@ -22,7 +22,9 @@ use veritas_domain::{
 	PayeeId, Row, ScheduleId, SplitRole, TransactionId,
 };
 use veritas_rules::Rest::{self, StillDue, ThatsAll};
-use veritas_rules::{Bill, BillLine, Frequency, PaidLine, PayRequest, RuleBook, Sides, Wait};
+use veritas_rules::{
+	Bill, BillLine, Frequency, LinkedRows, LoanFacts, PaidLine, PayRequest, RuleBook, Sides, Wait,
+};
 use veritas_session::interest;
 use veritas_session::loans::{self, Parts, PaymentDraft};
 
@@ -428,46 +430,143 @@ fn a_second_bill_the_same_day_takes_the_interest_the_other_leaves() {
 	}
 }
 
-/// INT-4.2: January is 112500. The first bill has all it can of it, and with the
-/// second bill first, the other has the rest and starts on February.
+/// INT-4.2, with 50000 of extra principal entered first. The bigger bill first
+/// has January's month and no more.
 #[test]
 fn two_bills_on_one_day_share_its_months() {
-	let bills = [("home", 204_000), ("second", 100_000)];
-	for (order, interest) in [([0, 1], [112_500, 0]), ([1, 0], [100_000, 125_000])] {
-		let mut book = two_bills(
-			(204_000, "2027-01-05"),
-			(100_000, "2027-01-05"),
-			LoanMethod::Monthly,
-		);
-		book.today = day("2027-01-05");
-		for (which, interest) in order.into_iter().zip(interest) {
-			let before = interest_since(&book);
-			let (id, amount) = bills[which];
-			book.pay(id, -amount, "2027-01-05", StillDue);
-			assert_eq!(interest_since(&book) - before, interest, "{order:?} {id}");
+	let mut book = two_on_one_day(&["home", "second"], [112_500, 0]);
+	for (on, interest) in [("2027-02-05", 112_500), ("2027-03-05", 111_594)] {
+		assert_eq!(home_fills(&mut book, on), interest, "{on}");
+	}
+}
+
+/// The known limit under INT-4.2's "One bill looks ahead": with the smaller bill
+/// first, 125000 is filled in where 112500 is due, and February is already paid.
+#[test]
+fn known_limit_a_smaller_bill_entered_first_leaves_the_bigger_two_months() {
+	let mut book = two_on_one_day(&["second", "home"], [100_000, 125_000]);
+	assert_eq!(home_fills(&mut book, "2027-02-05"), 112_016);
+}
+
+fn two_on_one_day(order: &[&str; 2], interest: [i64; 2]) -> Book {
+	let on = "2027-01-05";
+	let mut book = two_bills((204_000, on), (100_000, on), LoanMethod::Monthly);
+	book.today = day(on);
+	record(&mut book, "home", on, [0, 0, 50_000]);
+	for (id, interest) in order.iter().zip(interest) {
+		let before = interest_since(&book);
+		let amount = if *id == "home" { 204_000 } else { 100_000 };
+		book.pay(id, -amount, on, StillDue);
+		assert_eq!(interest_since(&book) - before, interest, "{order:?} {id}");
+	}
+	book
+}
+
+fn home_fills(book: &mut Book, on: &str) -> i64 {
+	let before = interest_since(book);
+	book.today = day(on);
+	book.pay("home", -204_000, on, StillDue);
+	interest_since(book) - before
+}
+
+/// INT-4.2: a bill that looks ahead is filled in with what is still owed and the
+/// month due next.
+#[test]
+fn one_bill_looks_ahead_with_what_is_still_owed() {
+	let book = with_bill(
+		personal(Some(450), FAR_FROM_PAID),
+		&paying(204_000, "2027-01-28"),
+	);
+	let mut book = tracked(book, Some(LoanMethod::Monthly));
+	book.today = day("2027-01-01");
+	record(&mut book, "home", "2027-01-01", [112_490, 0, 0]);
+	assert_eq!(home_fills(&mut book, "2027-01-28"), 112_510);
+}
+
+/// The payments with no interest part we ask about.
+fn asked_about(book: &Book) -> usize {
+	let linked = LinkedRows::new(book.data());
+	let facts = LoanFacts::new(&linked, &AccountId::new("home"), book.today).unwrap();
+	facts.missing_interest(|_| true).unwrap().len()
+}
+
+/// INT-4.2: extra principal with no bill only lowers the balance, wherever it is
+/// entered among a day's bills. February's month was already worked out on Jan 1,
+/// so only a daily loan has less of it, 12 days at 4.5% on the 20000.
+#[test]
+fn extra_principal_takes_no_interest_from_a_days_bills() {
+	const EXTRA: (&str, i64) = ("extra", 20_000);
+	let second = ("second", 20_000);
+	let (whole, first, rest) = (("home", 204_000), ("home", 60_000), ("home", 144_000));
+	for (method, january, february) in [
+		(LoanMethod::Monthly, 112_500, [112_500, 112_500]),
+		(LoanMethod::Daily365, 179_000, [50_316, 50_286]),
+	] {
+		for day_of in [
+			vec![second, whole],
+			vec![whole, second],
+			vec![first, second, rest],
+			vec![second, first, rest],
+			vec![first, rest, second],
+		] {
+			let fill = |payments: &[(&str, i64)]| {
+				let meta = mortgage(FAR_FROM_PAID);
+				let mut book = with_bill(meta, &paying(204_000, "2027-01-01"));
+				let of = Bill {
+					name: Some("Second".to_owned()),
+					..paying(20_000, "2027-01-01")
+				};
+				book.add("second", &of);
+				let mut book = tracked(book, Some(method));
+				let mut each = Vec::new();
+				let on = "2027-01-20";
+				book.today = day(on);
+				for (id, amount) in payments {
+					let before = interest_since(&book);
+					if *id == "extra" {
+						record(&mut book, "home", on, [0, 0, *amount]);
+					} else {
+						book.pay(id, -amount, on, StillDue);
+						each.push(interest_since(&book) - before);
+					}
+				}
+				assert_eq!(asked_about(&book), 0, "{payments:?}");
+				assert_eq!(interest_since(&book), january, "{payments:?}");
+				book.today = day("2027-02-01");
+				book.pay("home", -204_000, "2027-02-01", StillDue);
+				(each, interest_since(&book) - january)
+			};
+			let (each, next) = fill(&day_of);
+			assert_eq!(next, february[0], "{day_of:?}");
+			for at in 0..=day_of.len() {
+				let mut payments = day_of.clone();
+				payments.insert(at, EXTRA);
+				let expected = (each.clone(), february[1]);
+				assert_eq!(fill(&payments), expected, "{payments:?}");
+			}
 		}
 	}
 }
 
-/// INT-4.2: extra principal entered before both bills still leaves January its
-/// interest once a second one pays. February's 111969 is a month at 4.5% on
-/// 30000000 less the 50000 and the 91500 of principal.
+/// INT-4.2: with the second bill entered first, the later-dated one, January is
+/// paid in full and February has its own month.
 #[test]
-fn a_second_bill_never_has_extra_principal_settle_the_month() {
+fn a_second_bill_entered_first_leaves_the_next_month_its_interest() {
 	let mut book = two_bills(
-		(204_000, "2027-01-05"),
-		(100_000, "2027-01-05"),
+		(204_000, "2027-01-01"),
+		(20_000, "2027-01-20"),
 		LoanMethod::Monthly,
 	);
-	book.today = day("2027-01-05");
-	record(&mut book, "home", "2027-01-05", [0, 0, 50_000]);
-	book.pay("second", -100_000, "2027-01-05", StillDue);
-	book.pay("home", -204_000, "2027-01-05", StillDue);
-	let january = interest_since(&book);
-	assert_eq!(january, 212_500);
-	book.today = day("2027-02-05");
-	book.pay("home", -204_000, "2027-02-05", StillDue);
-	assert_eq!(interest_since(&book) - january, 111_969);
+	for (id, amount, on, interest) in [
+		("second", 20_000, "2027-01-25", 20_000),
+		("home", 204_000, "2027-01-25", 92_500),
+		("home", 204_000, "2027-02-01", 112_500),
+	] {
+		let before = interest_since(&book);
+		book.today = day(on);
+		book.pay(id, -amount, on, StillDue);
+		assert_eq!(interest_since(&book) - before, interest, "{id} {on}");
+	}
 }
 
 #[test]

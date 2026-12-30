@@ -207,7 +207,6 @@ fn ahead_of(on: CivilDate) -> CivilDate {
 }
 
 impl LoanPayment {
-	/// The last day whose due dates it covers when it has no interest part.
 	/// Counts another payment of the same day in this one.
 	fn add(&mut self, other: &LoanPayment) -> Result<(), CoreError> {
 		self.order = self.order.min(other.order);
@@ -220,6 +219,14 @@ impl LoanPayment {
 		Ok(())
 	}
 
+	/// Whether it is principal alone beside a payment for a different bill. No
+	/// bill counts as different from any.
+	fn is_extra_to(&self, other: &LoanPayment) -> bool {
+		let is_principal = self.interest <= Money::ZERO && self.principal > Money::ZERO;
+		is_principal && other.bill.is_some() && other.bill != self.bill
+	}
+
+	/// The last day whose due dates it covers when it has no interest part.
 	fn settles_to(&self) -> CivilDate {
 		let dates = self.dates.iter().map(|of| of.date);
 		dates.fold(self.on, CivilDate::max)
@@ -363,10 +370,18 @@ impl LoanInterest {
 		let others = others.filter(|other| other.on == payment.on && !is_it(other));
 		let mut day: Vec<&LoanPayment> = others.chain([payment]).collect();
 		day.sort_by(|a, b| a.order.total_cmp(&b.order));
-		let as_one = Self::before_another_bill(&day);
-		if as_one < day.len() && !self.pays_off(payment.on)? {
-			let apart = day.split_off(as_one);
-			if apart.iter().any(|one| std::ptr::eq(*one, payment)) {
+		let is_it = |other: &LoanPayment| std::ptr::eq(other, payment);
+		let is_extra = |other: &LoanPayment| {
+			!is_it(other) && (other.is_extra_to(payment) || Self::only_lowers(other, &day))
+		};
+		let (mut extra, rest): (Vec<_>, Vec<_>) = day.iter().partition(|other| is_extra(other));
+		let some_apart = !extra.is_empty() || Self::before_another_bill(&day) < day.len();
+		if !some_apart || self.pays_off(payment.on)? {
+			extra.clear();
+		} else {
+			day = rest;
+			let apart = day.split_off(Self::before_another_bill(&day));
+			if apart.iter().any(|one| is_it(one)) {
 				day = vec![payment];
 			}
 		}
@@ -377,7 +392,8 @@ impl LoanInterest {
 		let with = day
 			.iter()
 			.copied()
-			.filter(|other| !std::ptr::eq(*other, payment) && group(other) == own)
+			.filter(|other| !is_it(other) && group(other) == own)
+			.chain(extra)
 			.collect();
 		let as_one = own.map_or(payment, |at| &groups[at].0);
 		Ok(Beside {
@@ -385,6 +401,13 @@ impl LoanInterest {
 			bill: as_one.bill.clone(),
 			dates: as_one.dates.clone(),
 		})
+	}
+
+	/// Whether a payment of a day only lowers the balance, since one for a
+	/// different bill has interest (INT-4.2).
+	fn only_lowers(paid: &LoanPayment, day: &[&LoanPayment]) -> bool {
+		let mut others = day.iter();
+		others.any(|other| other.interest > Money::ZERO && paid.is_extra_to(other))
 	}
 
 	/// How many of a day's payments, in the order they were made, come before the
@@ -630,10 +653,13 @@ impl LoanInterest {
 		for paid in &self.payments {
 			let whole = paid.interest == Money::ZERO && paid.principal > Money::ZERO;
 			let has_some = |with: &&LoanPayment| with.interest > Money::ZERO;
+			let day = self.payments.iter().filter(|other| other.on == paid.on);
+			let day: Vec<_> = day.collect();
 			if whole
 				&& paid.on <= today
 				&& asked(paid.on)
 				&& self.counts(paid)
+				&& !Self::only_lowers(paid, &day)
 				&& !self.counted_with(paid)?.with.iter().any(has_some)
 			{
 				let before = self.before(paid);

@@ -33,11 +33,13 @@ impl<'a> Walk<'a> {
 		let pays_off = self.left_after(on)? - self.lowered_before(on) <= 0;
 		let interest = Money::checked_sum(paid.iter().map(|paid| paid.interest))?;
 		self.settles_all = pays_off && !is_over && interest > Money::ZERO;
-		let as_one = if pays_off {
-			paid.len()
-		} else {
-			LoanInterest::before_another_bill(paid)
-		};
+		let mut paid = paid.to_vec();
+		let mut as_one = paid.len();
+		if !pays_off {
+			let all = paid.clone();
+			paid.retain(|one| !LoanInterest::only_lowers(one, &all));
+			as_one = LoanInterest::before_another_bill(&paid);
+		}
 		let (as_one, apart) = paid.split_at(as_one);
 		let mut paid = self.loan.as_one(as_one)?;
 		for alone in apart.chunks(1) {
