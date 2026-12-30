@@ -668,14 +668,16 @@ impl Forecaster<'_> {
 				.rows()
 				.iter()
 				.filter(|row| {
-					row.parent.as_ref() == Some(parent) && row.kind() == TransactionKind::Expense
+					row.parent.as_ref() == Some(parent)
+						&& row.kind() == TransactionKind::Expense
+						&& !self.shared_splits.is_anothers(&row.id, loan)
 				})
 				.collect(),
 			None => Vec::new(),
 		};
 		let mapped = last
 			.split
-			.map(|parent| self.budget.loan_payment_parts_of(parent))
+			.map(|parent| self.parts_for(parent, loan))
 			.unwrap_or_default();
 		// FC-2: a payment with no expense lines has nothing to identify, so
 		// its split is known like a mapped one.
@@ -919,6 +921,7 @@ impl Forecaster<'_> {
 					row.kind() == TransactionKind::Expense
 						&& row.category.as_ref() == interest_category
 						&& row.parent.is_some()
+						&& !self.shared_splits.is_anothers(&row.id, loan)
 						&& payments.iter().any(|payment| payment.parent == row.parent)
 				})
 				.map(|row| row.amount),
@@ -930,6 +933,17 @@ impl Forecaster<'_> {
 			principal,
 			is_ahead,
 		}))
+	}
+
+	/// The recorded parts of a payment that are for one loan (D76).
+	fn parts_for(
+		&self,
+		payment: &TransactionId,
+		loan: &AccountId,
+	) -> Vec<(LoanPart, &Transaction)> {
+		let mut parts = self.budget.loan_payment_parts_for(payment, loan);
+		parts.retain(|(_, line)| !self.shared_splits.is_anothers(&line.id, loan));
+		parts
 	}
 
 	/// Every payment to a loan in the register, future ones too, oldest first.
@@ -964,6 +978,7 @@ impl Forecaster<'_> {
 		for row in rows {
 			if let Some(paid) = row.parent.as_ref().and_then(|id| found.get_mut(id))
 				&& row.kind() == TransactionKind::Expense
+				&& !self.shared_splits.is_anothers(&row.id, loan)
 			{
 				paid.lines.push(LoanLine {
 					row: &row.id,
@@ -974,7 +989,7 @@ impl Forecaster<'_> {
 			}
 		}
 		for (id, paid) in &mut found {
-			let mapped = self.budget.loan_payment_parts_for(id, loan);
+			let mapped = self.parts_for(id, loan);
 			if !mapped.is_empty() {
 				let lines = mapped.into_iter();
 				paid.lines = lines

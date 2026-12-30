@@ -438,6 +438,16 @@ fn kind_of(data: &BudgetData, row: &Transaction) -> Option<CategoryKind> {
 		.map(|c| data.category_kind(&c.id))
 }
 
+/// Whether a line is recorded as part of what a payment pays another loan.
+fn is_anothers(data: &BudgetData, line: &Transaction, loan: &AccountId) -> bool {
+	let mut parts = data.loan_payment_parts.values();
+	parts.any(|part| {
+		part.line == line.id
+			&& part.loan.as_ref().is_some_and(|of| of != loan)
+			&& data.loan_part_line(part).is_some()
+	})
+}
+
 fn last_payment<'a>(data: &'a BudgetData, loan: &AccountId) -> Option<LastPayment<'a>> {
 	let mut legs: Vec<&Transaction> = data
 		.transactions
@@ -508,7 +518,7 @@ pub(crate) fn defaults_with(
 	let offered = |category: &Option<CategoryId>| category.clone().filter(|id| data.can_choose(id));
 	let mut defaults = match last_payment(data, loan) {
 		Some(last) => {
-			let parts = data.loan_payment_parts_of(&last.parent.id);
+			let parts = data.loan_payment_parts_for(&last.parent.id, loan);
 			let line = |wanted: LoanPart| {
 				parts
 					.iter()
@@ -526,6 +536,7 @@ pub(crate) fn defaults_with(
 			let expense_lines = children(data, &last.parent.id)
 				.into_iter()
 				.filter(|line| line.id != last.principal.id && line.transfer.is_none())
+				.filter(|line| !is_anothers(data, line, loan))
 				.any(|line| kind_of(data, line) == Some(CategoryKind::Expense));
 			if !expense_lines {
 				PaymentDefaults {
