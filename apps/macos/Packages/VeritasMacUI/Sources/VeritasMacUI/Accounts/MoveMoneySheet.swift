@@ -70,7 +70,7 @@ struct MoveMoneySheet: View {
 	private var saveTitle: String { model.splitting != nil ? InterestWords.splitPayment : model.isNew ? "Move Money" : "Save" }
 
 	private func save(_ button: String, isNamed: Bool = true, by write: @escaping @MainActor (LinesToRead) async -> Bool) {
-		$press.save(button, isNamed: isNamed, lines: { model.linesToRead }, why: { model.problem }, by: write) { _ in dismiss() }
+		$press.save(button, isNamed: isNamed && model.interestToUse == nil, lines: { model.linesToRead }, why: { model.problem }, by: write) { _ in dismiss() }
 	}
 
 	private var content: some View {

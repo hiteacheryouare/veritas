@@ -227,7 +227,7 @@ struct BillPaySheet: View {
 	private var problem: String? { pay.amount.problem ?? model.problem(for: card.billId) ?? pay.linesProblem }
 
 	private func markPaid(_ button: String, isNamed: Bool = true, usingNewInterest: Bool = false) {
-		$press.save(button, isNamed: isNamed, lines: { pay.linesToRead }, why: { problem }) {
+		$press.save(button, isNamed: isNamed && pay.countedTwice.isEmpty, lines: { pay.linesToRead }, why: { problem }) {
 			await model.payOfferingUndo(pay, having: $0, usingNewInterest: usingNewInterest, toasts: toasts)
 		} then: { _ in dismiss() }
 	}

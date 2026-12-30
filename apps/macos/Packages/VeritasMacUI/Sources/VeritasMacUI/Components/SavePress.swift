@@ -68,7 +68,7 @@ struct SavePress {
 	}
 
 	fileprivate static func save(
-		_ press: Binding<SavePress>, _ button: String, isNamed: Bool, lines: @escaping @MainActor () -> LinesToRead, why: @escaping @MainActor () -> String?,
+		_ press: Binding<SavePress>, _ button: String, isNamed: @escaping @MainActor () -> Bool, lines: @escaping @MainActor () -> LinesToRead, why: @escaping @MainActor () -> String?,
 		by write: @escaping @MainActor (LinesToRead) async -> Bool, then saved: @escaping @MainActor (_ awaited: String?) -> Void
 	) {
 		guard !NSEvent.isRepeatClick(), let read = press.wrappedValue.began(lines()), let being = read.press else { return }
@@ -88,7 +88,7 @@ struct SavePress {
 			guard state != .takenBack else { return }
 			let now = lines(), read = being.following ?? read
 			let stop = if case .stopped(let why) = state { why } else { now.stop(since: read) }
-			_ = press.wrappedValue.held(by: now, since: read, for: stop, on: isNamed ? button : nil, why: why())
+			_ = press.wrappedValue.held(by: now, since: read, for: stop, on: isNamed() ? button : nil, why: why())
 		}
 	}
 }
@@ -111,11 +111,11 @@ private final class SaveRun {
 
 extension Binding where Value == SavePress {
 	/// Runs `write` for the lines that were on screen. A press while one is going does nothing, and closing the dialog takes
-	/// it back until it writes. `write` returns `false` when nothing was saved. `isNamed: false` for a button named after a
-	/// figure. `why` is as for `held`. `saved` gets the line the save waited for.
+	/// it back until it writes. `write` returns `false` when nothing was saved. `isNamed` is `false` for a button named after a
+	/// figure, or one that isn't there any more. `why` is as for `held`. `saved` gets the line the save waited for.
 	@MainActor
 	func save(
-		_ button: String, isNamed: Bool = true, lines: @escaping @MainActor () -> LinesToRead, why: @escaping @MainActor () -> String? = { nil },
+		_ button: String, isNamed: @escaping @autoclosure @MainActor () -> Bool = true, lines: @escaping @MainActor () -> LinesToRead, why: @escaping @MainActor () -> String? = { nil },
 		by write: @escaping @MainActor (LinesToRead) async -> Bool, then saved: @escaping @MainActor (_ awaited: String?) -> Void
 	) {
 		SavePress.save(self, button, isNamed: isNamed, lines: lines, why: why, by: write, then: saved)

@@ -156,7 +156,8 @@ struct RevealedLineTests {
 					pay.interest.type("100.00")
 					try #require(window.keyDown(.return, at: clock.now))
 				}
-				_ = try await Press.find("save.stopped", in: window)
+				let why = Press.spoken(in: try await Press.find("save.stopped", in: window)).joined()
+				#expect(why.contains(SaveWords.stopped(.unread, on: nil)), "the button it was pressed on is gone: \(why)")
 				let scroll = try body(of: window)
 				await window.settle(0.6)
 				let stop = try #require(frame(of: "save.stopped", in: window)), save = try #require(frame(of: "moveMoney.useOurs", in: window))
