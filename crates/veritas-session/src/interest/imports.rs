@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CivilDate, CoreError, ImportSource, InterestPeriod, Money,
-	PeriodStatus, Row, SplitRole, Transaction, day_after,
+	AccountId, AddedRow, BudgetData, CategoryId, CivilDate, CoreError, ImportSource,
+	InterestPeriod, Money, PeriodStatus, Row, SplitRole, Transaction, UnpaidFigure, UnpaidFigureId,
+	day_after,
 };
 use veritas_providers::{
 	InterestFigure, InterestRow, Review, RowStatus, StagedTransaction, StagedTransactions,
@@ -15,6 +16,7 @@ use veritas_rules::{Entry, InterestBook, Likeness, Line, RuleBook, can_be_intere
 
 use super::entries::held_by;
 use super::put_period;
+use super::unpaid::put_unpaid;
 use crate::import::{CHANGED, Writer, apply_rows};
 
 /// How far from an entered row's own date the bank's can be (INT-7.4).
@@ -22,8 +24,11 @@ const NEAR_DAYS: i64 = 3;
 
 /// The names the account's interest has come under.
 fn known_names(data: &BudgetData, account: &AccountId) -> BTreeSet<String> {
+	let typed = data.unpaid_of(account).into_iter();
+	let typed = typed.filter_map(|figure| data.unpaid_row(figure));
 	data.periods_of(account)
 		.filter_map(|period| data.interest_row(period))
+		.chain(typed)
 		.flat_map(|row| {
 			let payee = row.payee.as_ref();
 			let payee = payee.map(|id| data.resolve_payee(id).unwrap_or(id));
@@ -36,8 +41,8 @@ fn known_names(data: &BudgetData, account: &AccountId) -> BTreeSet<String> {
 		.collect()
 }
 
-fn figure(data: &BudgetData, period: Option<&InterestPeriod>, bank: Money) -> InterestFigure {
-	let Some((period, row)) = period.and_then(|of| Some((of, data.interest_row(of)?))) else {
+fn figure(data: &BudgetData, record: Option<Record>, bank: Money) -> InterestFigure {
+	let Some(AddedRow { row, computed }) = record.and_then(|record| record.added(data)) else {
 		return InterestFigure::Missing;
 	};
 	let id = row.id.clone();
@@ -46,7 +51,7 @@ fn figure(data: &BudgetData, period: Option<&InterestPeriod>, bank: Money) -> In
 		InterestFigure::Banks(Some(id))
 	} else if row.reconciled || row.split == SplitRole::Parent {
 		InterestFigure::Locked(id)
-	} else if !row.cleared && period.computed == Some(row.amount) {
+	} else if !row.cleared && computed == Some(row.amount) {
 		InterestFigure::Estimate(id)
 	} else {
 		InterestFigure::Own {
@@ -56,17 +61,74 @@ fn figure(data: &BudgetData, period: Option<&InterestPeriod>, bank: Money) -> In
 	}
 }
 
+/// What says an entry was added: its period's record, or the figure's a person
+/// typed as unpaid.
+#[derive(Clone, Copy)]
+enum Record<'a> {
+	Period(&'a InterestPeriod),
+	Unpaid(&'a UnpaidFigure),
+}
+
+impl<'a> Record<'a> {
+	fn of(
+		data: &'a BudgetData,
+		account: &AccountId,
+		end: CivilDate,
+		unpaid: Option<&UnpaidFigureId>,
+	) -> Option<Self> {
+		if let Some(id) = unpaid {
+			let figure = data.unpaid_figures.get(&(account.clone(), id.clone()));
+			return figure.map(Record::Unpaid);
+		}
+		let mut periods = data.periods_of(account);
+		periods.find(|of| of.end == end).map(Record::Period)
+	}
+
+	fn added(self, data: &'a BudgetData) -> Option<AddedRow<'a>> {
+		Some(match self {
+			Record::Period(period) => AddedRow {
+				row: data.interest_row(period)?,
+				computed: period.computed,
+			},
+			Record::Unpaid(figure) => AddedRow {
+				row: data.unpaid_row(figure)?,
+				computed: figure.computed,
+			},
+		})
+	}
+
+	fn computed(self) -> Option<Money> {
+		match self {
+			Record::Period(period) => period.computed,
+			Record::Unpaid(figure) => figure.computed,
+		}
+	}
+
+	fn put(self, computed: Option<Money>) -> Row {
+		match self {
+			Record::Period(period) => put_period(InterestPeriod {
+				computed,
+				..period.clone()
+			}),
+			Record::Unpaid(figure) => put_unpaid(UnpaidFigure {
+				computed,
+				..figure.clone()
+			}),
+		}
+	}
+}
+
 struct Found {
 	at: usize,
-	period: usize,
+	entry: usize,
 	now: InterestFigure,
 	sure: bool,
 }
 
-/// How well a file's row fits a period, better first.
+/// How well a file's row fits an entry, better first.
 type Fit = (bool, bool, i64, i64);
 
-/// One file row as a period could take it.
+/// One file row as an entry could take it.
 fn fit(
 	data: &BudgetData,
 	entry: &Entry,
@@ -99,8 +161,8 @@ fn fit(
 	Some(((!sure, taken, apart(end), off), sure))
 }
 
-/// Marks the rows of a review that are the interest of a period (INT-7.1 to
-/// INT-7.7), each period's with the row that fits it best.
+/// Marks the rows of a review that are interest we work out (INT-7.1 to
+/// INT-7.7), each entry's with the row that fits it best.
 pub(crate) fn match_interest<'a>(
 	book: &InterestBook,
 	account: &AccountId,
@@ -125,7 +187,7 @@ pub(crate) fn match_interest<'a>(
 		};
 		let ours = |status: &RowStatus| match status {
 			RowStatus::New => true,
-			RowStatus::Matched { existing, .. } => data.interest_period_of(existing).is_some(),
+			RowStatus::Matched { existing, .. } => data.is_added_interest(existing),
 			_ => false,
 		};
 		let marked = row
@@ -162,13 +224,17 @@ pub(crate) fn match_interest<'a>(
 	let entries = book.entries_through(account, through.max(today))?;
 	let mut pairs: Vec<(Fit, usize, Found)> = Vec::new();
 	for (at, line) in &lines {
-		for (period, entry) in entries.iter().enumerate() {
-			let record = data.periods_of(account).find(|of| of.end == entry.end);
+		for (which, entry) in entries.iter().enumerate() {
+			let record = Record::of(data, account, entry.end, entry.unpaid.as_ref());
 			let now = figure(data, record, line.amount);
+			let is_owed = entry.unpaid.is_none() || entry.amount != Money::ZERO;
+			if !is_owed && now == InterestFigure::Missing {
+				continue;
+			}
 			if let Some((fit, sure)) = fit(data, entry, &now, line, category) {
 				let found = Found {
 					at: *at,
-					period,
+					entry: which,
 					now,
 					sure,
 				};
@@ -176,46 +242,30 @@ pub(crate) fn match_interest<'a>(
 			}
 		}
 	}
-	pairs.sort_by_key(|(fit, at, found)| (*fit, *at, found.period));
-	let (mut rows, mut periods) = (BTreeSet::new(), BTreeSet::new());
+	pairs.sort_by_key(|(fit, at, found)| (*fit, *at, found.entry));
+	let (mut rows, mut taken) = (BTreeSet::new(), BTreeSet::new());
 	let mut more = Vec::new();
 	for (.., found) in pairs {
 		if rows.contains(&found.at) {
 			continue;
 		}
-		if matches!(found.now, InterestFigure::Banks(_)) || periods.contains(&found.period) {
+		if matches!(found.now, InterestFigure::Banks(_)) || taken.contains(&found.entry) {
 			more.push(found);
 			continue;
 		}
 		rows.insert(found.at);
-		periods.insert(found.period);
-		let entry = &entries[found.period];
-		review.rows[found.at].status = RowStatus::Interest(InterestRow {
-			start: entry.start,
-			end: entry.end,
-			holds: entry.holds,
-			took_unpaid: entry.took_unpaid,
-			now: found.now,
-			ours: entry.amount,
-			asks: !found.sure,
-		});
+		taken.insert(found.entry);
+		let entry = &entries[found.entry];
+		review.rows[found.at].status = matched(entry, found.now, !found.sure);
 	}
 	for found in more {
 		if found.sure && rows.insert(found.at) {
-			let entry = &entries[found.period];
 			let row = match found.now {
 				InterestFigure::Banks(row) => row,
 				_ => None,
 			};
-			review.rows[found.at].status = RowStatus::Interest(InterestRow {
-				start: entry.start,
-				end: entry.end,
-				holds: entry.holds,
-				took_unpaid: entry.took_unpaid,
-				now: InterestFigure::Banks(row),
-				ours: entry.amount,
-				asks: false,
-			});
+			let entry = &entries[found.entry];
+			review.rows[found.at].status = matched(entry, InterestFigure::Banks(row), false);
 		}
 	}
 	for (at, line) in &lines {
@@ -230,12 +280,24 @@ pub(crate) fn match_interest<'a>(
 	Ok(())
 }
 
+fn matched(entry: &Entry, now: InterestFigure, asks: bool) -> RowStatus {
+	RowStatus::Interest(InterestRow {
+		start: entry.start,
+		end: entry.end,
+		holds: entry.holds,
+		unpaid: entry.unpaid.clone(),
+		now,
+		ours: entry.amount,
+		asks,
+	})
+}
+
 fn record<'a>(
 	work: &'a BudgetData,
 	account: &AccountId,
 	found: &InterestRow,
-) -> Option<&'a InterestPeriod> {
-	work.periods_of(account).find(|of| of.end == found.end)
+) -> Option<Record<'a>> {
+	Record::of(work, account, found.end, found.unpaid.as_ref())
 }
 
 fn put(work: &mut BudgetData, rows: &mut Vec<Row>, made: Vec<Row>) {
@@ -243,8 +305,8 @@ fn put(work: &mut BudgetData, rows: &mut Vec<Row>, made: Vec<Row>) {
 	rows.extend(made);
 }
 
-/// The bank's figure is the period's interest: it takes over the row we have,
-/// or is added with a record of the period (INT-7.3, INT-7.5).
+/// The bank's figure is the entry's interest: it takes over the row we have, or
+/// is added with a record of it (INT-7.3, INT-7.5).
 #[expect(
 	clippy::too_many_arguments,
 	reason = "each is one thing the import knows about the row"
@@ -270,7 +332,8 @@ pub(crate) fn as_interest(
 			..row.clone()
 		});
 		// The bank's figure isn't the person's, so the record keeps ours.
-		let kept = record(work, account, found).cloned().map(put_period);
+		let kept = record(work, account, found);
+		let kept = kept.map(|record| record.put(record.computed()));
 		put(work, rows, std::iter::once(taken).chain(kept).collect());
 		return cleared(writer).attach(work, existing, staged, source, rows);
 	}
@@ -279,17 +342,26 @@ pub(crate) fn as_interest(
 	)?;
 	let row = work.transactions.get(&id);
 	if let Some(row) = row.filter(|row| can_be_interest(work, row)) {
-		let period = InterestPeriod {
-			account: account.clone(),
-			start: found.start,
-			end: found.end,
-			status: PeriodStatus::Booked,
-			transaction: Some(row.id.clone()),
-			computed: None,
-			holds: found.holds,
-			took_unpaid: found.took_unpaid,
+		let transaction = Some(row.id.clone());
+		let record = match record(work, account, found) {
+			Some(Record::Unpaid(figure)) => put_unpaid(UnpaidFigure {
+				status: PeriodStatus::Booked,
+				transaction,
+				computed: None,
+				..figure.clone()
+			}),
+			_ if found.unpaid.is_some() => return Err(CoreError::Invalid(CHANGED.to_owned())),
+			_ => put_period(InterestPeriod {
+				account: account.clone(),
+				start: found.start,
+				end: found.end,
+				status: PeriodStatus::Booked,
+				transaction,
+				computed: None,
+				holds: found.holds,
+			}),
 		};
-		let made = held_by(work, period, row);
+		let made = held_by(work, account, record, row);
 		put(work, rows, made);
 	}
 	Ok(())
@@ -318,13 +390,10 @@ pub(crate) fn link(
 	let existing = existing.ok_or_else(|| CoreError::Invalid(CHANGED.to_owned()))?;
 	cleared(writer).attach(work, existing, staged, source, rows)?;
 	if matches!(found.now, InterestFigure::Estimate(_))
-		&& let Some(period) = record(work, account, found)
-		&& period.status == PeriodStatus::Booked
+		&& let Some(record) = record(work, account, found)
+		&& record.added(work).is_some()
 	{
-		let kept = put_period(InterestPeriod {
-			computed: None,
-			..period.clone()
-		});
+		let kept = record.put(None);
 		put(work, rows, vec![kept]);
 	}
 	Ok(())

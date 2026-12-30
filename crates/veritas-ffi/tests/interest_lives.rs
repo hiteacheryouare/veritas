@@ -876,6 +876,10 @@ const CAR: &str = "Car loan";
 fn a_car_with_the_wrong_date(home: &mut Home, paying: LoanPaying) {
 	home.account(CAR, NewAccountKind::AutoLoan, 1_486_000);
 	home.on("2027-03-02");
+	// While nobody pays, what was unpaid is on the balance from the first day.
+	if matches!(paying, LoanPaying::No { .. }) {
+		home.grows(CAR, "2027-03-01", 1_800);
+	}
 	let shown = home.save_details(CAR, |details| {
 		assert_eq!(details.method, LoanInterestMethod::Daily);
 		details.rate_e8 = Some(6_490_000);
@@ -944,7 +948,7 @@ fn a_paused_car_loan_from_the_wrong_date(code: &str) {
 	home.agrees("set up");
 	home.on("2027-05-09");
 	// 8 days of February come with March.
-	let was = by_day(&home, 8 + 31, 1_486_000, 1_800);
+	let was = by_day(&home, 8 + 31, 1_486_000, 0);
 	home.grows(CAR, "2027-03-31", was);
 	let april = by_day(&home, 30, 1_486_000, 0);
 	home.grows(CAR, "2027-04-30", april);
@@ -956,7 +960,7 @@ fn a_paused_car_loan_from_the_wrong_date(code: &str) {
 			details.last_payment = Some("2027-02-12".to_owned());
 		})
 		.unwrap();
-	let now = by_day(&home, 17 + 31, 1_486_000, 1_800);
+	let now = by_day(&home, 17 + 31, 1_486_000, 0);
 	home.recorded(CAR, "2027-03-31").amount = -now;
 	assert_eq!(
 		shown
@@ -986,7 +990,7 @@ fn a_paused_car_loan_from_the_wrong_date(code: &str) {
 	home.agrees("the first payment covers what was added");
 
 	// It paid all the added interest, and the rest came off what is charged.
-	let charged = 1_486_000 - (38_900 - (now + april + may + june));
+	let charged = 1_486_000 - (38_900 - (1_800 + now + april + may + june));
 	assert!(charged < 1_486_000);
 	assert_eq!(-home.balance(CAR, "2027-06-20"), charged);
 	home.on("2027-07-20");
@@ -1001,15 +1005,14 @@ fn a_paused_car_loan_with_a_checked_month(code: &str) {
 	let mut home = Home::new(code, "2027-02-28");
 	a_car_with_the_wrong_date(&mut home, not_paying("2027-03-01"));
 	home.on("2027-05-09");
-	let by_day =
-		|home: &Home, days, before| home.by_the_day(6.49, 365.0, &[(days, 1_486_000)], before);
-	let march = by_day(&home, 8 + 31, 1_800);
+	let by_day = |home: &Home, days| home.by_the_day(6.49, 365.0, &[(days, 1_486_000)], 0);
+	let march = by_day(&home, 8 + 31);
 	home.grows(CAR, "2027-03-31", march);
 	home.clear(&home.interest_row(CAR, "2027-03-31"), true);
 	home.save_details(CAR, |details| {
 		details.last_payment = Some("2027-02-12".to_owned());
 	});
-	let april = by_day(&home, 9 + 30, 0);
+	let april = by_day(&home, 9 + 30);
 	home.grows(CAR, "2027-04-30", april);
 	home.agrees("the checked month stays");
 	assert_eq!(home.details(CAR).unpaid, Some(1_800));
@@ -1024,11 +1027,10 @@ fn a_paused_car_loan_paid_later_than_typed(code: &str) {
 	home.save_details(CAR, |details| {
 		details.last_payment = Some("2027-02-25".to_owned());
 	});
-	let by_day =
-		|home: &Home, days, before| home.by_the_day(6.49, 365.0, &[(days, 1_486_000)], before);
-	let march = by_day(&home, 4 + 31, 1_800);
+	let by_day = |home: &Home, days| home.by_the_day(6.49, 365.0, &[(days, 1_486_000)], 0);
+	let march = by_day(&home, 4 + 31);
 	home.grows(CAR, "2027-03-31", march);
-	let april = by_day(&home, 30, 0);
+	let april = by_day(&home, 30);
 	home.grows(CAR, "2027-04-30", april);
 	assert_eq!(home.details(CAR).unpaid, Some(1_800));
 	home.agrees("from the later date");
@@ -1688,7 +1690,6 @@ fn a_checked_month_stays_when_an_earlier_last_payment_is_given() {
 }
 
 #[test]
-#[ignore = "bug: a later last payment drops the typed unpaid interest from a daily loan's first entry"]
 fn typed_unpaid_interest_stays_when_a_later_last_payment_is_given() {
 	a_paused_car_loan_paid_later_than_typed("USD");
 	a_paused_car_loan_paid_later_than_typed("JPY");

@@ -473,7 +473,6 @@ impl Wire for AccountInterest {
 			("interest_day", self.interest_day.put()?),
 			("accrue_from", self.accrue_from.put()?),
 			("periods_from", self.periods_from.put()?),
-			("unpaid_at_start", self.unpaid_at_start.put()?),
 			("unpaid_asked_on", self.unpaid_asked_on.put()?),
 			("rate_check_months", self.rate_check_months.put()?),
 			("rate_confirmed_on", self.rate_confirmed_on.put()?),
@@ -494,11 +493,6 @@ impl Wire for AccountInterest {
 				"earlier_balance_on",
 				self.earlier_balance.map(|(on, _)| on).put()?,
 			),
-			(
-				"left_unpaid",
-				self.left_unpaid.map(|(_, amount)| amount).put()?,
-			),
-			("left_unpaid_on", self.left_unpaid.map(|(on, _)| on).put()?),
 			("last_paid_on", self.last_paid.put()?),
 			("first_due_on", self.first_due.put()?),
 			("interest_included_through", self.included_through.put()?),
@@ -512,13 +506,12 @@ impl Wire for AccountInterest {
 	}
 
 	fn get(value: &Value, path: &str) -> Get<Self> {
-		const SHARED: [&str; 20] = [
+		const SHARED: [&str; 17] = [
 			"account",
 			"active",
 			"interest_day",
 			"accrue_from",
 			"periods_from",
-			"unpaid_at_start",
 			"unpaid_asked_on",
 			"rate_check_months",
 			"rate_confirmed_on",
@@ -527,8 +520,6 @@ impl Wire for AccountInterest {
 			"known_balance_on",
 			"earlier_balance",
 			"earlier_balance_on",
-			"left_unpaid",
-			"left_unpaid_on",
 			"last_paid_on",
 			"first_due_on",
 			"interest_included_through",
@@ -559,7 +550,6 @@ impl Wire for AccountInterest {
 			interest_day: field(o, "interest_day", path)?,
 			accrue_from: field(o, "accrue_from", path)?,
 			periods_from: field(o, "periods_from", path)?,
-			unpaid_at_start: field(o, "unpaid_at_start", path)?,
 			unpaid_asked_on: field(o, "unpaid_asked_on", path)?,
 			rate_check_months: field(o, "rate_check_months", path)?,
 			rate_confirmed_on: field(o, "rate_confirmed_on", path)?,
@@ -570,7 +560,6 @@ impl Wire for AccountInterest {
 			first_due: field(o, "first_due_on", path)?,
 			included_through: field(o, "interest_included_through", path)?,
 			set_up_paid: field(o, "set_up_paid_on", path)?,
-			left_unpaid: balance_get(o, "left_unpaid", path)?,
 		};
 		match settings.problem() {
 			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
@@ -631,7 +620,6 @@ impl Wire for InterestPeriod {
 			("computed", self.computed.put()?),
 			("holds_from", self.holds.map(|days| days.from).put()?),
 			("holds_through", self.holds.map(|days| days.through).put()?),
-			("took_unpaid", self.took_unpaid.put()?),
 		]))
 	}
 
@@ -648,7 +636,6 @@ impl Wire for InterestPeriod {
 				"computed",
 				"holds_from",
 				"holds_through",
-				"took_unpaid",
 			],
 			path,
 		)?;
@@ -670,7 +657,6 @@ impl Wire for InterestPeriod {
 					return Err(ImportError::Malformed(format!("{path}: {half}.")));
 				}
 			},
-			took_unpaid: field(o, "took_unpaid", path)?,
 		};
 		match period.problem() {
 			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),

@@ -1,8 +1,39 @@
 use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, PeriodStatus, Row};
-use veritas_rules::{InterestBook, LinkedRows};
+use veritas_rules::{Entry, InterestBook, LinkedRows};
 
-use super::entries::{booked, ours, push_once};
-use super::put_period;
+use super::entries::{booked, ours, push_once, recorded};
+
+/// The entries a run adds, oldest first in each account.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Added {
+	/// The last day of each period.
+	pub ends: Vec<CivilDate>,
+	/// The date of each entry for unpaid interest the person typed.
+	pub unpaid: Vec<CivilDate>,
+}
+
+impl Added {
+	pub fn is_empty(&self) -> bool {
+		self.entries() == 0
+	}
+
+	pub fn entries(&self) -> usize {
+		self.ends.len() + self.unpaid.len()
+	}
+
+	pub fn push(&mut self, end: CivilDate, is_unpaid: bool) {
+		if is_unpaid {
+			self.unpaid.push(end);
+		} else {
+			self.ends.push(end);
+		}
+	}
+
+	pub fn extend(&mut self, more: Added) {
+		self.ends.extend(more.ends);
+		self.unpaid.extend(more.unpaid);
+	}
+}
 
 /// What the daily run writes. `held` comes first and outside undo, so undoing
 /// the run leaves its interest waiting (INT-6.9).
@@ -10,8 +41,10 @@ use super::put_period;
 pub struct Daily {
 	pub held: Vec<Row>,
 	pub booked: Vec<Row>,
-	/// The last day of each period it adds.
-	pub added: Vec<CivilDate>,
+	pub added: Added,
+	/// Those of `held` for what the person typed as unpaid that can't be added
+	/// without asking.
+	unpaid_waits: Vec<Row>,
 	/// The accounts whose interest can't be worked out, in their own order.
 	pub skipped: Vec<AccountId>,
 }
@@ -20,7 +53,7 @@ pub struct Daily {
 /// nobody pays it, and a savings account's when the person chose Add it
 /// (INT-6.1).
 pub fn daily(data: &BudgetData, today: CivilDate, now_ms: f64) -> Result<Daily, CoreError> {
-	run(data, |_| true, today, now_ms)
+	run(data, (|_| true, |_| true), today, now_ms)
 }
 
 /// `rows`, and the interest they make due on the account that needn't be asked
@@ -33,14 +66,31 @@ pub fn with_due(
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let after = crate::writes::applied(data, &rows);
-	let due = run(&after, |found| found == account, today, now_ms)?;
+	let due = run(&after, (|found| found == account, |_| true), today, now_ms)?;
+	rows.extend(due.unpaid_waits);
+	rows.extend(due.booked);
+	Ok(rows)
+}
+
+/// The same for the entries of what the person typed as unpaid alone, which a
+/// change to the register can bring back from nothing (INT-11.1).
+pub(super) fn with_unpaid_due(
+	data: &BudgetData,
+	account: &AccountId,
+	mut rows: Vec<Row>,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Vec<Row>, CoreError> {
+	let after = crate::writes::applied(data, &rows);
+	let typed = |entry: &Entry| entry.unpaid.is_some();
+	let due = run(&after, (|found| found == account, typed), today, now_ms)?;
 	rows.extend(due.booked);
 	Ok(rows)
 }
 
 fn run(
 	data: &BudgetData,
-	looks_at: impl Fn(&AccountId) -> bool,
+	(looks_at, books_it): (impl Fn(&AccountId) -> bool, impl Fn(&Entry) -> bool),
 	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Daily, CoreError> {
@@ -61,16 +111,19 @@ fn run(
 			run.skipped.push(account.clone());
 			continue;
 		};
-		for (entry, books) in due {
-			run.held
-				.push(put_period(entry.record(PeriodStatus::Held, None, None)));
+		for (entry, books) in due.into_iter().filter(|(entry, _)| books_it(entry)) {
+			let held = recorded(data, &entry, PeriodStatus::Held, None, None)?;
+			if entry.unpaid.is_some() && !books {
+				run.unpaid_waits.push(held.clone());
+			}
+			run.held.push(held);
 			if books {
 				// With no income envelope left to file it in, it waits.
 				let Ok(rows) = booked(data, &entry, ours(&entry), now_ms) else {
 					break;
 				};
 				push_once(&mut run.booked, rows, &mut payee_made);
-				run.added.push(entry.end);
+				run.added.push(entry.end, entry.unpaid.is_some());
 			}
 		}
 	}

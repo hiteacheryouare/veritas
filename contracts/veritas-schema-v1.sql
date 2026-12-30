@@ -286,7 +286,6 @@ CREATE TABLE IF NOT EXISTS veritas_account_interest (
 	category_id TEXT,
 	accrue_from INTEGER NOT NULL,
 	periods_from INTEGER NOT NULL,
-	unpaid_at_start INTEGER,
 	unpaid_asked_on INTEGER,
 	rate_check_months INTEGER,
 	rate_confirmed_on INTEGER,
@@ -295,8 +294,6 @@ CREATE TABLE IF NOT EXISTS veritas_account_interest (
 	known_balance_on INTEGER,
 	earlier_balance INTEGER,
 	earlier_balance_on INTEGER,
-	left_unpaid INTEGER,
-	left_unpaid_on INTEGER,
 	last_paid_on INTEGER,
 	first_due_on INTEGER,
 	interest_included_through INTEGER,
@@ -326,8 +323,7 @@ CREATE TABLE IF NOT EXISTS veritas_interest_span (
 
 -- INT-6.3: what became of each period's interest. computed is Veritas's own figure,
 -- NULL when the person entered or kept theirs. holds_from and holds_through are the
--- first and last day a loan's figure holds. took_unpaid is how much of what the
--- person typed as unpaid went into it, NULL when nothing did.
+-- first and last day a loan's figure holds.
 CREATE TABLE IF NOT EXISTS veritas_interest_period (
 	account_id TEXT NOT NULL,
 	period_end INTEGER NOT NULL,
@@ -337,7 +333,6 @@ CREATE TABLE IF NOT EXISTS veritas_interest_period (
 	computed INTEGER,
 	holds_from INTEGER,
 	holds_through INTEGER,
-	took_unpaid INTEGER,
 	PRIMARY KEY (account_id, period_end)
 );
 

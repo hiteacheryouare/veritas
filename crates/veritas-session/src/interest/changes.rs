@@ -1,12 +1,11 @@
 use std::collections::BTreeMap;
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Money, PeriodStatus, Row, Transaction,
-	TransactionId,
+	AccountId, BudgetData, CivilDate, CoreError, Money, PeriodStatus, Row, TransactionId,
 };
 use veritas_rules::{InterestBook, LinkedRows};
 
-use super::redo::{Figure, Reworked, Stays, magnitude};
+use super::redo::{Figure, Reworked, Stays, magnitude, unpaid};
 use super::spans::RemovedPayment;
 use super::with_due;
 
@@ -69,29 +68,25 @@ pub fn with_changes(
 	let after = crate::writes::applied(data, &rows);
 	// Interest too large to hold is only found by working it out.
 	InterestBook::of_account(&LinkedRows::new(&after), today, account)?.entries(account)?;
-	let mut now = booked(&after, account);
+	let mut now = booked(&after, account)?;
 	let mut changes = InterestChanges {
 		stays,
 		payments,
 		..InterestChanges::default()
 	};
-	let figure = |row: &Transaction| magnitude(row.date, row.amount);
-	for (id, row) in booked(data, account) {
-		let was = figure(row)?;
-		let Some(kept) = now.remove(id) else {
+	for (id, was) in booked(data, account)? {
+		let Some(now) = now.remove(&id) else {
 			changes.net = changes.net.checked_sub(was.amount)?;
 			changes.removed.push(was);
 			continue;
 		};
-		let now = figure(kept)?;
 		if now != was {
 			let more = now.amount.checked_sub(was.amount)?;
 			changes.net = changes.net.checked_add(more)?;
 			changes.changed.push(Reworked { was, now });
 		}
 	}
-	for row in now.into_values() {
-		let new = figure(row)?;
+	for new in now.into_values() {
 		changes.net = changes.net.checked_add(new.amount)?;
 		changes.added.push(new);
 	}
@@ -102,14 +97,16 @@ pub fn with_changes(
 	Ok((rows, changes))
 }
 
-fn booked<'a>(
-	data: &'a BudgetData,
+fn booked(
+	data: &BudgetData,
 	account: &AccountId,
-) -> BTreeMap<&'a TransactionId, &'a Transaction> {
+) -> Result<BTreeMap<TransactionId, Figure>, CoreError> {
 	let periods = data.periods_of(account);
 	let periods = periods.filter(|period| period.status == PeriodStatus::Booked);
-	periods
-		.filter_map(|period| data.interest_row(period))
-		.map(|row| (&row.id, row))
-		.collect()
+	let periods = periods.filter_map(|period| data.interest_row(period));
+	let periods = periods.map(|row| Ok((row.id.clone(), magnitude(row.date, row.amount)?)));
+	let typed = data.unpaid_of(account).into_iter();
+	let typed = typed.filter_map(|figure| data.unpaid_row(figure));
+	let typed = typed.map(|row| Ok((row.id.clone(), unpaid(row.date, row.amount)?)));
+	periods.chain(typed).collect()
 }

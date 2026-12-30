@@ -4,7 +4,7 @@
 //! an untouched file changes nothing.
 
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_actual::ExportMarks;
 use veritas_domain::{
@@ -14,7 +14,7 @@ use veritas_domain::{
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_engine::goals as engine;
-use veritas_rules::LinkedRows;
+use veritas_rules::{InterestBook, LinkedRows};
 
 use crate::filing::filing;
 use crate::wallet::CardRowEdit;
@@ -96,14 +96,28 @@ pub fn apply_actual_edits(
 	archived(data, &mut rows, &mut edits);
 	bills(data, marks, today, &mut rows, &mut edits)?;
 	tags(data, marks, &mut rows, &mut edits);
-	interest(data, &mut rows);
+	interest(data, today, &mut rows)?;
 	Ok((rows, edits))
 }
 
 /// Interest deleted in Actual, or moved to another account, is a skipped
 /// period, so it isn't added again. One changed or split there is the person's
 /// own figure (docs/finance/interest.md INT-13).
-fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
+fn interest(data: &BudgetData, today: CivilDate, rows: &mut Vec<Row>) -> Result<(), CoreError> {
+	let loans: BTreeSet<_> = data
+		.unpaid_figures
+		.values()
+		.map(|figure| &figure.account)
+		.collect();
+	let linked = LinkedRows::new(data);
+	let (book, _) = InterestBook::read(&linked, today, |account| loans.contains(account));
+	let mut dates = BTreeMap::new();
+	for loan in book.accounts() {
+		// One that can't be worked out keeps the entries it has.
+		for entry in book.entries(loan).unwrap_or_default() {
+			dates.extend(entry.unpaid.map(|id| (id, entry.end)));
+		}
+	}
 	for figure in data.unpaid_figures.values() {
 		if figure.transaction.is_none() {
 			continue;
@@ -116,7 +130,9 @@ fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
 				..figure.clone()
 			},
 			Some(row) => {
-				let ours = figure.computed == Some(row.amount) && row.split != SplitRole::Parent;
+				let is_dated = dates.get(&figure.id).is_none_or(|on| *on == row.date);
+				let ours = figure.computed == Some(row.amount)
+					&& is_dated && row.split != SplitRole::Parent;
 				if figure.computed.is_none() || row.cleared || ours {
 					continue;
 				}
@@ -160,6 +176,7 @@ fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
 			.into(),
 		)
 	}));
+	Ok(())
 }
 
 fn goals(

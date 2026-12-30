@@ -1,0 +1,673 @@
+//! docs/finance/interest.md INT-4.1h: a payment with interest in it while a
+//! loan's interest is being added to its balance, and one that pays it off.
+
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+#[path = "support/book.rs"]
+#[allow(dead_code, reason = "each test file uses its own part of the harness")]
+mod book;
+#[path = "support/debt.rs"]
+#[allow(dead_code, reason = "each test file uses its own part of the harness")]
+mod debt;
+mod support;
+
+use book::{Book, cents, day};
+use debt::*;
+use veritas_domain::{AccountLabel, CivilDate, Row, Transaction, UnpaidFigureId};
+use veritas_rules::{InterestBook, LinkedRows};
+use veritas_session::interest;
+use veritas_session::transactions;
+
+fn on(date: &str, amount: i64) -> (String, i64) {
+	(date.to_owned(), -amount)
+}
+
+/// The row of a period, as a magnitude.
+fn row(book: &Book, end: &str) -> Option<i64> {
+	let period = book.data().interest_periods.get(&(loan(), day(end)))?;
+	Some(-book.data().interest_row(period)?.amount.minor())
+}
+
+fn pays(book: &mut Book, date: &str, principal: i64, interest: i64) {
+	pay(book, date, principal + interest, interest);
+}
+
+/// The base case with its 940 entry, before December is added.
+fn with_entry() -> Book {
+	let mut book = partly_paid("2026-12-20");
+	says_unpaid(&mut book, 9_000);
+	assert_eq!(
+		(typed(&book), owed(&book)),
+		(vec![on("2026-12-16", 940)], 1_205_647)
+	);
+	book
+}
+
+/// November waiting, on a loan not paid since.
+fn november_waits(today: &str) -> Book {
+	let mut book = unpaid_since_november(today);
+	book.undo();
+	assert_eq!(
+		(waiting(&book)[0].clone(), owed(&book)),
+		(on("2026-11-30", 6_707), 1_200_000)
+	);
+	book
+}
+
+fn adds_first(book: &mut Book) {
+	let (end, unpaid) = first_waiting(book).unwrap();
+	book.act(|data, today, now| {
+		let key = interest::EntryKey {
+			end,
+			unpaid: unpaid.as_ref(),
+		};
+		Ok(interest::add(data, &loan(), key, today, now)?.rows)
+	})
+	.unwrap();
+}
+
+fn first_waiting(book: &Book) -> Option<(CivilDate, Option<UnpaidFigureId>)> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let waiting = interest.waiting(&loan()).unwrap().into_iter();
+	waiting.map(|entry| (entry.end, entry.unpaid)).next()
+}
+
+fn use_first(book: &mut Book) {
+	let found = {
+		let linked = LinkedRows::new(book.data());
+		let interest = InterestBook::new(&linked, book.today).unwrap();
+		interest.revised(&loan()).unwrap().remove(0)
+	};
+	book.act(|data, today, _| {
+		let key = interest::EntryKey {
+			end: found.end,
+			unpaid: found.unpaid(),
+		};
+		interest::use_new(data, &loan(), key, today)
+	})
+	.unwrap();
+}
+
+fn uses_all(book: &mut Book) {
+	for _ in 0..100 {
+		if offers(book).is_empty() {
+			return;
+		}
+		use_first(book);
+	}
+	panic!("still offered: {:?}", offers(book));
+}
+
+/// The first table of 6.2.
+#[test]
+fn a_payment_beside_a_typed_entry() {
+	for (principal, interest, warned, december, balance, shown) in [
+		(1_205_647, 4_248, None, None, 0, 0),
+		(1_205_647, 4_247, None, None, 0, 0),
+		(0, 1_000, None, Some(5_930), 1_211_577, 8_895),
+		(
+			0,
+			6_000,
+			Some((1_752, 4_248)),
+			Some(2_683),
+			1_208_330,
+			5_647,
+		),
+		(1_752, 4_248, None, Some(2_683), 1_206_578, 3_895),
+	] {
+		let case = format!("{principal} and {interest}");
+		let mut book = with_entry();
+		let date = "2026-12-20";
+		assert_eq!(twice(&book, date, principal, interest), warned, "{case}");
+		pays(&mut book, date, principal, interest);
+		assert_eq!(says(&book), shown, "{case}");
+		run(&mut book, "2027-01-01");
+		assert_eq!(row(&book, "2026-12-31"), december, "{case}");
+		assert_eq!((owed(&book), says(&book)), (balance, shown), "{case}");
+		assert_eq!(offers(&book), [], "{case}");
+	}
+
+	let mut late = with_entry();
+	run(&mut late, "2027-01-05");
+	pays(&mut late, "2026-12-20", 1_205_647, 4_248);
+	assert_eq!(offers(&late), [("2026-12-31".to_owned(), 0)]);
+}
+
+#[test]
+fn interest_beyond_what_had_built_pays_no_later_day() {
+	let mut book = with_entry();
+	pays(&mut book, "2026-12-10", 0, 3_000);
+	pays(&mut book, "2026-12-20", 0, 1_000);
+	run(&mut book, "2027-01-01");
+	assert_eq!(row(&book, "2026-12-31"), Some(3_918));
+}
+
+/// 4248 is what nineteen days of December come to, whether or not its row is in
+/// the books.
+#[test]
+fn days_built_before_a_payment_are_shown_alike_before_and_after_the_row() {
+	let mut book = unpaid_since_november("2026-12-20");
+	pays(&mut book, "2026-12-16", 2_000, 0);
+	pays(&mut book, "2026-12-20", 4_707, 0);
+	assert_eq!(owed(&book), 1_200_000);
+	assert_eq!(says(&book), 4_248);
+	run(&mut book, "2027-01-02");
+	assert_eq!(says(&book), 4_248);
+}
+
+/// A payment entered after its row was added is no more counted twice than one
+/// entered before.
+#[test]
+fn a_payment_entered_late_is_not_said_to_count_twice() {
+	for run_first in [false, true] {
+		let mut book = with_entry();
+		if run_first {
+			run(&mut book, "2027-01-05");
+		}
+		assert_eq!(twice(&book, "2026-12-20", 0, 1_000), None);
+		assert_eq!(twice(&book, "2026-12-20", 0, 6_000), Some((1_752, 4_248)));
+	}
+}
+
+#[test]
+fn a_payment_beside_an_entry_that_waits() {
+	let mut book = november_waits("2026-12-20");
+	pays(&mut book, "2026-12-20", 0, 1_000);
+	assert_eq!(may_be_paid(&book), [("2026-11-30".to_owned(), 6_707, None)]);
+	run(&mut book, "2027-01-01");
+	adds_first(&mut book);
+	while first_waiting(&book).is_some() {
+		adds_first(&mut book);
+	}
+	run(&mut book, "2027-01-02");
+	let added: i64 = added(&book).iter().map(|row| -row.1).sum();
+	assert_eq!(added + 1_000, 13_637);
+
+	// Added first, so the payment pays it again.
+	let mut book = november_waits("2026-12-20");
+	adds_first(&mut book);
+	let warned = twice(&book, "2026-12-20", 1_200_000, 10_955);
+	assert_eq!(warned, Some((6_707, 4_248)));
+	pays(&mut book, "2026-12-20", 1_206_707, 4_248);
+	assert_eq!(owed(&book), 0);
+}
+
+#[test]
+fn a_payoff_leaves_what_its_principal_paid_waiting() {
+	for (principal, waits) in [(1_206_707, 6_707), (1_203_000, 3_000)] {
+		let mut book = november_waits("2026-12-20");
+		pays(&mut book, "2026-12-20", principal, 4_248);
+		assert_eq!(waiting(&book), [on("2026-11-30", waits)], "{principal}");
+		adds_first(&mut book);
+		assert_eq!((owed(&book), offers(&book)), (0, vec![]), "{principal}");
+		run(&mut book, "2027-01-02");
+		assert_eq!(added(&book), [on("2026-11-30", waits)], "{principal}");
+		if waits == 3_000 {
+			drop_payment(&mut book, "2026-12-20");
+			assert_eq!(offers(&book)[0], ("2026-11-30".to_owned(), -6_707));
+		}
+	}
+}
+
+#[test]
+fn a_monthly_payment_pays_the_month_under_way() {
+	let mut book = unpaid_monthly("2026-12-20");
+	pays(&mut book, "2026-12-20", 0, 1_000);
+	assert_eq!(says(&book), 0);
+	run(&mut book, "2027-01-02");
+	assert_eq!(row(&book, "2027-01-01"), Some(5_800));
+
+	let mut book = unpaid_monthly("2027-01-01");
+	pays(&mut book, "2027-01-01", 0, 6_800);
+	run(&mut book, "2027-01-02");
+	assert_eq!(added(&book), []);
+
+	let mut book = unpaid_monthly("2026-12-20");
+	pays(&mut book, "2026-12-20", 1_200_000, 4_168);
+	run(&mut book, "2027-02-02");
+	assert_eq!((owed(&book), added(&book)), (0, vec![]));
+}
+
+/// The monthly table of rows the person answered.
+mod monthly_rows_that_stay {
+	use super::*;
+
+	fn next(book: &mut Book, ends: &[&str]) {
+		for (today, end) in [("2027-02-02", "2027-02-01"), ("2027-03-02", "2027-03-01")] {
+			run(book, today);
+			assert_eq!(
+				row(book, end),
+				ends.contains(&end).then_some(6_800),
+				"{end}"
+			);
+		}
+	}
+
+	#[test]
+	fn one_net_of_a_payment_leaves_every_later_month_alone() {
+		for keeps in [false, true] {
+			let mut book = unpaid_monthly("2026-12-20");
+			pays(&mut book, "2026-12-20", 0, 1_000);
+			run(&mut book, "2027-01-02");
+			if keeps {
+				drop_payment(&mut book, "2026-12-20");
+				self::keeps(&mut book, "2027-01-01");
+				book.undo();
+				book.undo();
+				retype(&mut book, "2027-01-01", 5_800);
+				retype(&mut book, "2027-01-01", 5_801);
+				retype(&mut book, "2027-01-01", 5_800);
+			} else {
+				clear(&mut book, "2027-01-01");
+			}
+			drop_payment(&mut book, "2026-12-20");
+			assert_eq!(twice(&book, "2026-12-20", 0, 1_000), None, "entered again");
+			pays(&mut book, "2026-12-20", 0, 1_000);
+			next(&mut book, &["2027-02-01", "2027-03-01"]);
+			assert_eq!(row(&book, "2027-01-01"), Some(5_800));
+		}
+	}
+
+	#[test]
+	fn a_whole_one_leaves_a_payment_nothing_to_pay() {
+		let mut book = unpaid_monthly("2027-01-02");
+		clear(&mut book, "2027-01-01");
+		assert_eq!(twice(&book, "2026-12-20", 0, 1_000), Some((1_000, 0)));
+		assert_eq!(twice(&book, "2027-01-01", 0, 6_800), Some((6_800, 0)));
+		pays(&mut book, "2026-12-20", 0, 1_000);
+		next(&mut book, &["2027-02-01", "2027-03-01"]);
+	}
+
+	fn ended() -> Book {
+		let mut book = unpaid_monthly("2026-12-20");
+		let until = stretch("2026-12-02", Some("2026-12-25"));
+		set_span(&mut book, Some("2026-12-02"), Some(until)).unwrap();
+		run(&mut book, "2026-12-26");
+		assert_eq!(row(&book, "2026-12-25"), Some(5_484));
+		book
+	}
+
+	/// What a payment on the due date would still pay.
+	fn still_due(book: &Book) -> i64 {
+		unpaid(&Book::with("2027-01-01", |data| {
+			data.clone_from(book.data())
+		}))
+	}
+
+	#[test]
+	fn a_stretch_that_ends_inside_the_month_leaves_the_rest_due() {
+		assert_eq!(still_due(&ended()), 1_316);
+
+		let mut book = unpaid_monthly("2026-12-20");
+		pays(&mut book, "2026-12-20", 0, 1_000);
+		let until = stretch("2026-12-02", Some("2026-12-25"));
+		set_span(&mut book, Some("2026-12-02"), Some(until)).unwrap();
+		run(&mut book, "2026-12-26");
+		assert_eq!(
+			(row(&book, "2026-12-25"), still_due(&book)),
+			(Some(4_484), 1_316)
+		);
+		clear(&mut book, "2026-12-25");
+		assert_eq!((offers(&book), still_due(&book)), (vec![], 1_316));
+
+		let mut book = ended();
+		clear(&mut book, "2026-12-25");
+		assert_eq!(twice(&book, "2026-12-20", 0, 1_000), None);
+		assert_eq!(twice(&book, "2026-12-20", 0, 2_000), Some((684, 1_316)));
+		let mut more = Book::with("2026-12-26", |data| data.clone_from(book.data()));
+		pays(&mut book, "2026-12-20", 0, 1_000);
+		assert_eq!(still_due(&book), 316);
+		pays(&mut more, "2026-12-20", 0, 2_000);
+		assert_eq!(still_due(&more), 0);
+	}
+}
+
+/// The daily list.
+mod daily_rows_that_stay {
+	use super::*;
+
+	#[test]
+	fn a_cleared_one_leaves_a_payment_nothing_to_pay() {
+		let mut book = partly_paid("2027-01-05");
+		assert_eq!(owed(&book), 1_211_637);
+		clear(&mut book, "2026-12-31");
+		assert_eq!(twice(&book, "2026-12-20", 0, 1_000), Some((1_000, 0)));
+	}
+
+	#[test]
+	fn a_lower_one_has_the_payment_in_it() {
+		let mut book = partly_paid("2027-01-05");
+		retype(&mut book, "2026-12-31", 5_000);
+		assert_eq!(twice(&book, "2026-12-20", 0, 1_000), None);
+		pays(&mut book, "2026-12-20", 0, 1_000);
+		run(&mut book, "2027-02-01");
+		assert_eq!(
+			(row(&book, "2027-01-31"), offers(&book)),
+			(Some(6_930), vec![])
+		);
+	}
+
+	#[test]
+	fn one_lowered_by_principal_has_no_interest_in_it() {
+		let mut book = unpaid_since_november("2026-12-20");
+		pays(&mut book, "2026-12-10", 606_707, 0);
+		run(&mut book, "2027-01-05");
+		assert_eq!(row(&book, "2026-12-31"), Some(4_471));
+		clear(&mut book, "2026-12-31");
+		assert_eq!(twice(&book, "2026-12-20", 0, 1_000), Some((1_000, 0)));
+	}
+
+	#[test]
+	fn a_payoff_beside_a_cleared_one_is_not_a_payoff() {
+		let mut book = partly_paid("2027-01-05");
+		clear(&mut book, "2026-12-31");
+		let warned = twice(&book, "2026-12-20", 1_204_707, 4_248);
+		assert_eq!(warned, Some((4_248, 0)));
+		pays(&mut book, "2026-12-20", 1_208_955, 0);
+		assert_eq!(owed(&book), 2_682);
+	}
+
+	/// Its row holds December 11 to 31, and an earlier last payment leaves the
+	/// ten days before in no row.
+	#[test]
+	fn days_beside_a_cleared_one_are_still_paid() {
+		let mut book = owing("2026-12-11", AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.last_payment = Some(day("2026-12-11"));
+			details.paying = not_since("2026-12-11");
+		});
+		run(&mut book, "2027-01-05");
+		assert_eq!(row(&book, "2026-12-31"), Some(4_695));
+		clear(&mut book, "2026-12-31");
+		save_with_due(&mut book, |details| {
+			details.last_payment = Some(day("2026-12-01"));
+		});
+		assert_eq!(row(&book, "2026-12-31"), Some(4_695));
+		assert_eq!(twice(&book, "2026-12-20", 0, 1_000), None);
+		pays(&mut book, "2026-12-20", 0, 1_000);
+		run(&mut book, "2027-02-01");
+		assert_eq!(row(&book, "2027-01-31"), Some(8_166));
+	}
+}
+
+mod payoffs {
+	use super::*;
+
+	/// Balance 1211637 with December's 6930 in it.
+	fn whole() -> Book {
+		let book = partly_paid("2027-01-05");
+		assert_eq!(owed(&book), 1_211_637);
+		book
+	}
+
+	#[test]
+	fn a_row_its_principal_paid_stays() {
+		for (date, interest) in [
+			("2026-12-31", 1),
+			("2026-12-31", 0),
+			("2026-12-20", 0),
+			("2026-12-20", 1),
+		] {
+			let mut book = whole();
+			pays(&mut book, date, 1_211_637, interest);
+			let case = format!("{date} with {interest}");
+			assert_eq!(row(&book, "2026-12-31"), Some(6_930), "{case}");
+			assert_eq!((offers(&book), owed(&book)), (vec![], 0), "{case}");
+			run(&mut book, "2027-03-05");
+			assert_eq!((offers(&book), owed(&book)), (vec![], 0), "{case}");
+			drop_payment(&mut book, date);
+			uses_all(&mut book);
+			let mut without = whole();
+			run(&mut without, "2027-03-05");
+			run(&mut book, "2027-03-05");
+			assert_eq!(added(&book), added(&without), "{case}");
+		}
+	}
+
+	#[test]
+	fn a_waiting_typed_entry_is_dropped() {
+		let mut book = whole();
+		reconcile(&mut book, "2026-12-30");
+		says_unpaid(&mut book, 9_000);
+		assert_eq!(typed(&book), []);
+		run(&mut book, "2027-01-06");
+		assert_eq!(waiting(&book), [on("2026-12-16", 940)]);
+		pays(&mut book, "2026-12-31", 1_211_637, 1);
+		assert_eq!((waiting(&book), offers(&book)), (vec![], vec![]));
+		assert_eq!((row(&book, "2026-12-31"), owed(&book)), (Some(6_930), 0));
+		drop_payment(&mut book, "2026-12-31");
+		assert_eq!(waiting(&book), [on("2026-12-16", 940)]);
+	}
+
+	fn reconcile(book: &mut Book, date: &str) {
+		let mut account = book.data().accounts[&loan()].clone();
+		let noon = day(date).naive().and_hms_opt(12, 0, 0).unwrap();
+		account.last_reconciled = Some(noon.and_utc().timestamp_millis().to_string());
+		book.act(|_, _, _| Ok(vec![Row::Account(account.clone())]))
+			.unwrap();
+	}
+
+	#[test]
+	fn two_rows_after_it_stay_when_its_principal_paid_both() {
+		let mut book = whole();
+		run(&mut book, "2027-02-01");
+		assert_eq!(owed(&book), 1_218_567);
+		pays(&mut book, "2026-12-20", 1_218_567, 1);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+	}
+
+	#[test]
+	fn a_row_not_added_yet_takes_only_what_would_be_left() {
+		for (principal, interest, december, balance) in [
+			(1_205_207, 4_248, None, -500),
+			(1_208_954, 1, Some(4_247), 0),
+			(1_211_637, 1, Some(4_247), -2_683),
+		] {
+			let mut book = partly_paid("2026-12-20");
+			pays(&mut book, "2026-12-20", principal, interest);
+			run(&mut book, "2027-01-02");
+			assert_eq!(row(&book, "2026-12-31"), december, "{principal}");
+			assert_eq!(
+				(owed(&book), offers(&book)),
+				(balance, vec![]),
+				"{principal}"
+			);
+		}
+
+		let mut book = partly_paid("2026-12-20");
+		pays(&mut book, "2026-12-10", 0, 2_012);
+		pays(&mut book, "2026-12-20", 1_205_207, 2_236);
+		run(&mut book, "2027-01-02");
+		assert_eq!((row(&book, "2026-12-31"), owed(&book)), (None, -500));
+	}
+
+	#[test]
+	fn a_monthly_row_keeps_what_its_principal_paid() {
+		for (principal, offered, balance) in [
+			(1_206_800, None, 0),
+			(1_203_000, Some(-3_000), 0),
+			(1_200_000, Some(0), 0),
+		] {
+			let mut book = unpaid_monthly("2027-01-02");
+			assert_eq!(owed(&book), 1_206_800);
+			pays(&mut book, "2026-12-20", principal, 100);
+			let expected = offered.map(|now| ("2027-01-01".to_owned(), now));
+			assert_eq!(offers(&book), Vec::from_iter(expected), "{principal}");
+			uses_all(&mut book);
+			assert_eq!(owed(&book), balance, "{principal}");
+		}
+	}
+
+	#[test]
+	fn money_borrowed_after_it_never_undoes_it() {
+		let mut book = partly_paid("2026-12-20");
+		pays(&mut book, "2026-12-20", 1_204_707, 4_248);
+		borrow(&mut book, "2026-12-26", 100_000);
+		run(&mut book, "2027-01-02");
+		assert_eq!(row(&book, "2026-12-31"), Some(112));
+		clear(&mut book, "2026-12-31");
+		assert_eq!((offers(&book), waiting(&book)), (vec![], vec![]));
+		assert_eq!(
+			added(&book),
+			[on("2026-11-30", 6_707), on("2026-12-31", 112)]
+		);
+
+		let mut book = unpaid_monthly("2026-12-20");
+		pays(&mut book, "2026-12-20", 1_200_000, 4_168);
+		borrow(&mut book, "2026-12-26", 100_000);
+		run(&mut book, "2027-02-02");
+		assert_eq!(added(&book), [on("2027-02-01", 567)]);
+	}
+
+	#[test]
+	fn a_save_after_it_leaves_its_row() {
+		let mut book = whole();
+		pays(&mut book, "2026-12-31", 1_211_637, 1);
+		save_with_due(&mut book, |details| details.payment = Some(cents(20_000)));
+		assert_eq!((row(&book, "2026-12-31"), owed(&book)), (Some(6_930), 0));
+		save_with_due(&mut book, |details| {
+			details.method = veritas_domain::LoanMethod::Daily36525;
+		});
+		// November, from before the payoff, comes to 5 less that way.
+		assert_eq!((offers(&book), owed(&book)), (vec![], -5));
+	}
+}
+
+fn date_after(start: &str, days: i64) -> String {
+	let start = day(start).naive();
+	CivilDate::from(start + chrono::Days::new(days.unsigned_abs())).to_string()
+}
+
+fn payment_row(book: &Book, before: &[Transaction]) -> Transaction {
+	let new = book.data().transactions.values().filter(|row| {
+		row.account == loan()
+			&& row.transfer.is_some()
+			&& !before.iter().any(|old| old.id == row.id)
+	});
+	new.max_by_key(|row| row.date).unwrap().clone()
+}
+
+proptest::proptest! {
+	/// Using every offer never leaves the loan overpaid unless the person paid
+	/// more than there was, and a payoff taken back brings back what was there.
+	#[test]
+	fn a_payoff_never_overpays_and_can_be_taken_back(
+		monthly: bool,
+		paid in proptest::collection::vec((0..60i64, 0..5_000i64, 0..5_000i64), 0..3),
+		(at, interest, today) in (1..90i64, 0..12_000i64, 0..60i64),
+		cleared in proptest::option::of(0..4usize),
+		waits: bool,
+	) {
+		let start = "2026-11-02";
+		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since(start);
+			if monthly {
+				by_month(details);
+			}
+		});
+		let mut paid = paid;
+		paid.sort_unstable();
+		let latest = paid.last().map_or(0, |paid| paid.0).max(at + today);
+		// What was paid after a payoff is an overpayment.
+		let after = paid.iter().filter(|paid| paid.0 > at);
+		let over: i64 = after.map(|paid| paid.1 + paid.2).sum();
+		for (on, principal, interest) in paid {
+			let on = date_after(start, on);
+			run(&mut book, &on);
+			if principal + interest > 0 {
+				pays(&mut book, &on, principal, interest);
+			}
+		}
+		uses_all(&mut book);
+		run(&mut book, &date_after(start, latest));
+		if waits && !added(&book).is_empty() {
+			let last = added(&book).pop().unwrap();
+			if last.0 > date_after(start, 60) {
+				book.undo();
+			}
+		}
+		uses_all(&mut book);
+		if let Some(nth) = cleared {
+			let ends: Vec<_> = added(&book).into_iter().map(|row| row.0).collect();
+			if !ends.is_empty() {
+				clear(&mut book, &ends[nth % ends.len()]);
+			}
+		}
+		let state = |book: &Book| (added(book), offers(book), waiting(book), says(book));
+		let before = state(&book);
+		let whole = owed(&book);
+		let known: Vec<Transaction> = book.data().transactions.values().cloned().collect();
+		let on = date_after(start, at);
+		pays(&mut book, &on, whole, interest);
+		let payoff = payment_row(&book, &known);
+
+		let mut used = Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
+		uses_all(&mut used);
+		proptest::prop_assert!(owed(&used) >= -over, "{} owed", owed(&used));
+		let later = date_after(start, latest + 70);
+		run(&mut used, &later);
+		uses_all(&mut used);
+		while first_waiting(&used).is_some() {
+			adds_first(&mut used);
+		}
+		proptest::prop_assert!(owed(&used) >= -over, "{} owed later", owed(&used));
+
+		book.undo();
+		proptest::prop_assert_eq!(state(&book), before.clone());
+		book.bus.redo().unwrap();
+		book.act(|data, _, _| transactions::delete(data, &payoff.id)).unwrap();
+		proptest::prop_assert_eq!(state(&book), before);
+	}
+
+	/// Payments come to the same whichever is entered first.
+	#[test]
+	fn payments_entered_in_any_order_come_to_the_same(
+		monthly: bool,
+		paid in proptest::collection::vec((1..90i64, 0..9_000i64, 0..9_000i64), 1..5),
+		order in 0..120usize,
+	) {
+		let start = "2026-11-02";
+		let set_up = || {
+			let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.payment_day = Some(1);
+				details.paying = not_since(start);
+				if monthly {
+					by_month(details);
+				}
+			});
+			run(&mut book, &date_after(start, 95));
+			book
+		};
+		let paid: Vec<_> = paid.into_iter().filter(|(_, principal, interest)| principal + interest > 0).collect();
+		let mut first = set_up();
+		for (on, principal, interest) in &paid {
+			pays(&mut first, &date_after(start, *on), *principal, *interest);
+		}
+		uses_all(&mut first);
+		let mut other = set_up();
+		let (mut left, mut nth) = (paid, order);
+		while !left.is_empty() {
+			let (on, principal, interest) = left.remove(nth % left.len());
+			nth /= left.len() + 1;
+			pays(&mut other, &date_after(start, on), principal, interest);
+			if order % 2 == 0 {
+				uses_all(&mut other);
+			}
+		}
+		uses_all(&mut other);
+		proptest::prop_assert_eq!(added(&first), added(&other));
+		proptest::prop_assert_eq!(says(&first), says(&other));
+	}
+}

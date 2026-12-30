@@ -9,7 +9,8 @@ use veritas_rules::{InterestBook, LinkedRows, LoanFacts, Overlap};
 
 use super::cut::{Cut, Cuts, cut};
 use super::loan::check_loan;
-use super::redo::{Redone, Reworked, Setups, Stays, ours};
+use super::redo::{Redone, Reworked, Setups, Stays, Typed, ours};
+use super::unpaid::Figures;
 use super::{
 	invalid, put_settings, put_span, remove_period, remove_span, settings_of, stranded, words,
 };
@@ -204,9 +205,6 @@ pub fn set_span(
 		change.rows.extend(moved.clone().map(put_settings));
 	}
 	let start = moved.as_ref().unwrap_or(settings).counts_from()?;
-	let took = span
-		.as_ref()
-		.map(|span| took_before(data, &facts, old, span, start));
 	let kept = |period: &InterestPeriod| {
 		new.is_some_and(|new| {
 			old.is_some_and(|old| new.from <= old.from || period.start >= new.from)
@@ -245,11 +243,13 @@ pub fn set_span(
 		change.rows.extend(taken.rows.clone());
 		change.removed.join(taken)?;
 		let gone = removed_ends(&change.rows);
-		let redone = Setups::new(data, account, today, &change.rows).redo(
-			&gone,
-			&ours,
-			&took.unwrap_or_default(),
-		)?;
+		let mut figures = Figures::of(data, account);
+		if let (Some(old), Some(new)) = (old, new) {
+			figures.follow_stretch(old, new.from)?;
+		}
+		change.rows.extend(figures.rows().0);
+		let setups = Setups::new(data, account, today, &change.rows);
+		let redone = setups.redo(&gone, &ours, &Typed::default())?;
 		change.join(redone)?;
 	}
 	change.removed.payments = without_interest(data, account, &change.rows, today, |_| true)?;
@@ -260,42 +260,6 @@ pub fn set_span(
 			InterestBook::of_account(&linked, today, account)?.overlap(account, until)?;
 	}
 	Ok(change)
-}
-
-/// The first row of a stretch holds what was unpaid when it began. These are
-/// the last days of the periods whose figure is the person's own and goes with
-/// that: the stretch's first when its start moves earlier, and the next
-/// stretch's first when the days before it are added and no payment came
-/// between. A row that begins before the loan's `start` once these changes are
-/// made is never worked out again.
-pub(super) fn took_before(
-	data: &BudgetData,
-	facts: &LoanFacts,
-	old: Option<&InterestSpan>,
-	new: &InterestSpan,
-	start: CivilDate,
-) -> BTreeSet<CivilDate> {
-	let recorded = || {
-		data.periods_of(&new.account)
-			.filter(|period| period.status != PeriodStatus::Rejected)
-	};
-	let first = old.filter(|old| new.from < old.from).and_then(|old| {
-		let first = recorded().find(|period| data.is_added_in(period, old));
-		first.filter(|period| !period.is_settled(start))
-	});
-	let longer =
-		|until: &CivilDate| old.is_none_or(|old| old.until.is_some_and(|before| before < *until));
-	let next = new.until.filter(longer).and_then(|until| {
-		let next = recorded().find(|period| period.start > until)?;
-		let before = day_before(next.start).ok()?;
-		let paid = facts.paid_by(before).is_some_and(|paid| paid > until);
-		(!paid && !next.is_settled(start)).then_some(next)
-	});
-	let taken = first.into_iter().chain(next).filter(|period| {
-		let row = data.interest_row(period);
-		row.is_some_and(|row| !row.cleared && !row.reconciled)
-	});
-	taken.map(|period| period.end).collect()
 }
 
 /// A loan's stretches once these changes are made.
@@ -399,7 +363,7 @@ pub(super) fn never_paid_start(
 		Some(first) if facts.paid_by(day_before(first)?) >= Some(start) => Ok(start),
 		Some(first) => Ok(first),
 		// What the person said was unpaid has every day before it.
-		None if settings.unpaid_at_start.is_some() => Ok(start),
+		None if facts.has_unpaid_at_start() => Ok(start),
 		None => from_lent(lent, method, day),
 	}
 }
@@ -443,7 +407,7 @@ pub(super) fn moved_start(
 	};
 	let builds = (method, settings.interest_day);
 	let before: Vec<InterestSpan> = data.spans_of(&settings.account).cloned().collect();
-	if let Some(paid) = set_up_before(settings) {
+	if let Some(paid) = settings.set_up_paid {
 		return put_back(settings, facts, (&before, spans), paid);
 	}
 	let start = settings.accrue_from;
@@ -462,7 +426,8 @@ pub(super) fn moved_start(
 	let recorded = facts.paid_by(last) == Some(last);
 	// Days a stretch held already were never taken as paid.
 	let new = new.filter(|from| recorded || !inside(&before, *from));
-	let earlier = new.filter(|from| *from < start && *from <= last && !in_a_figure(settings, last));
+	let has_it = is_included(settings, last) || !recorded && facts.has_unpaid_after(last);
+	let earlier = new.filter(|from| *from < start && *from <= last && !has_it);
 	if let Some(from) = earlier
 		&& !covers_first_due(last, from, builds)?
 	{
@@ -500,18 +465,9 @@ pub(super) fn paid_none(facts: &LoanFacts, on: CivilDate) -> bool {
 	facts.paid_by(on) == Some(on) && facts.interest_paid_in(on, Some(on)).is_none()
 }
 
-/// Whether what the person said was unpaid when a payment was made has every
-/// day before it, as a balance that includes it does.
-fn in_a_figure(settings: &AccountInterest, paid: CivilDate) -> bool {
-	settings.unpaid_at_start.is_some() || settings.included_through >= Some(paid)
-}
-
-/// The payment it was set up with, once a stretch moved its start by that one,
-/// when the person said nothing since of what was unpaid. It is still
-/// `last_paid` when the way its interest builds now leaves the start alone.
-fn set_up_before(settings: &AccountInterest) -> Option<CivilDate> {
-	let paid = settings.set_up_paid;
-	paid.filter(|_| settings.unpaid_at_start.is_none())
+/// Whether the balance it was added with has every day before a payment.
+fn is_included(settings: &AccountInterest, paid: CivilDate) -> bool {
+	settings.included_through >= Some(paid)
 }
 
 /// Counts from the payment a loan was set up with again once no stretch starts
@@ -572,15 +528,8 @@ fn set_up_again(
 	(set_up, remembers): (CivilDate, bool),
 ) -> Result<Option<AccountInterest>, CoreError> {
 	let own = start_after(facts, set_up, builds, spans)?;
-	let back = started(settings, (own, Some(set_up)), remembers.then_some(set_up));
-	Ok(back.map(|back| match back.left_unpaid {
-		Some((on, left)) if on == set_up => AccountInterest {
-			unpaid_at_start: Some(left).filter(|left| *left > Money::ZERO),
-			left_unpaid: None,
-			..back
-		},
-		_ => back,
-	}))
+	let remembered = remembers.then_some(set_up);
+	Ok(started(settings, (own, Some(set_up)), remembered))
 }
 
 /// The settings with a start worked out for a new method or payment day, as if
@@ -595,8 +544,8 @@ pub(super) fn rebuilt(
 	let with_interest = |paid: &CivilDate| {
 		settings.last_paid == Some(*paid) && facts.interest_paid_in(*paid, Some(*paid)).is_some()
 	};
-	let moved_past = set_up_before(settings).filter(|paid| !with_interest(paid));
-	let known = |paid: &CivilDate| paid_none(facts, *paid) && !in_a_figure(settings, *paid);
+	let moved_past = settings.set_up_paid.filter(|paid| !with_interest(paid));
+	let known = |paid: &CivilDate| paid_none(facts, *paid) && !is_included(settings, *paid);
 	let Some(set_up) = moved_past.or(settings.last_paid.filter(known)) else {
 		return Ok(None);
 	};
@@ -631,7 +580,7 @@ pub(super) fn start_can_move(data: &BudgetData, settings: &AccountInterest) -> b
 		return settings.set_up_paid.is_some();
 	};
 	let mut spans = data.spans_of(&settings.account);
-	!in_a_figure(settings, paid) && spans.any(|span| span.from <= paid)
+	!is_included(settings, paid) && spans.any(|span| span.from <= paid)
 }
 
 /// The settings once the payments in `data` are the loan's, when a stretch sets
@@ -646,9 +595,6 @@ pub(super) fn start_by_payments(
 	let Some(method) = settings.loan_method() else {
 		return Ok(None);
 	};
-	if settings.set_up_paid.is_some() && set_up_before(settings).is_none() {
-		return Ok(None);
-	}
 	let account = &settings.account;
 	let linked = LinkedRows::new(data);
 	let facts = LoanFacts::new(&linked, account, today)?;
@@ -727,7 +673,7 @@ pub(super) fn start_inside(
 		return Ok(None);
 	};
 	let span = spans.iter().find(|span| span.covers(last));
-	let known = paid_none(facts, last) && settings.unpaid_at_start.is_none();
+	let known = paid_none(facts, last);
 	let builds = (method, settings.interest_day);
 	let own = start_after(facts, last, builds, &[])?;
 	let Some(span) = span.filter(|span| known && span.from < own) else {

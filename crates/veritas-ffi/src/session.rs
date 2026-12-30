@@ -484,8 +484,9 @@ impl<B: Backend> Core<B> {
 			change.interest_added = match &before {
 				Some(before) => before.added(data),
 				None => {
-					let ends = starts.added(data);
-					(!ends.is_empty()).then(|| crate::interest::interest_added(&ends))
+					change.unpaid_moved_to = starts.moved_to(data).map(|on| on.to_string());
+					let added = starts.added(data);
+					(!added.is_empty()).then(|| crate::interest::interest_added(&added))
 				}
 			};
 			if let (Some(before), None) = (&before, &change.interest_added) {
@@ -590,13 +591,14 @@ impl<B: Backend> Core<B> {
 			session.snapshot_if_due()?;
 			let starts = LoanStarts::of(session.data()?);
 			let mut posted = session.run_schedules(today).unwrap_or_default();
-			let mut ends = starts.added(session.data()?);
+			let mut added = starts.added(session.data()?);
 			let (interest, due) = session.run_interest(today).unwrap_or_default();
-			ends.extend(due);
+			added.extend(due);
 			posted.entities.extend(interest.entities);
 			Ok(Maintained {
 				change: Change::from(&flipped.unwrap_or(posted)),
-				interest_added: (!ends.is_empty()).then(|| crate::interest::interest_added(&ends)),
+				interest_added: (!added.is_empty())
+					.then(|| crate::interest::interest_added(&added)),
 			})
 		})
 	}

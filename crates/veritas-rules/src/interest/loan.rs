@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, AddedInterest, BudgetData, CivilDate, CoreError, HeldDays, InterestKind,
@@ -7,12 +7,17 @@ use veritas_domain::{
 	interest_day_until,
 };
 
-use self::walk::{Covered, Through, Walk};
+use self::walk::Walk;
 use super::periods::{Stretch, Tile, tile};
-use super::{Balances, LoanRow};
+use super::{Adds, Balances, LoanRow};
 use crate::split::{less, more};
 
+mod inside;
+mod typed;
 mod walk;
+
+pub(crate) use typed::Figure;
+pub use typed::{Before, LeftUnpaid};
 
 /// How far ahead a payment with no later bill date looks (INT-4.2).
 const LOOKS_AHEAD: u64 = 15;
@@ -64,13 +69,11 @@ pub(crate) struct LoanInterest {
 	pub(crate) included: Option<CivilDate>,
 	/// The payment the start was worked out from.
 	pub(crate) last_paid: Option<CivilDate>,
-	/// The first due date of a loan never paid, or the day it was lent. `None`
-	/// when it was set up as not being paid.
-	pub(crate) first_due: Option<CivilDate>,
-	/// What that payment left unpaid.
-	pub(crate) unpaid_at_start: Money,
-	/// What the payments through a day left unpaid, by the person's count.
-	pub(crate) left_unpaid: Option<(CivilDate, Money)>,
+	/// The last payment typed in Loan details, when a stretch moved the start
+	/// from it.
+	pub(crate) set_up_paid: Option<CivilDate>,
+	/// What the person typed as unpaid, oldest day first.
+	pub(crate) figures: Vec<Figure>,
 	pub(crate) rates: RateHistory,
 	pub(crate) unit: SmallestUnit,
 	/// The payment stored on the loan.
@@ -84,9 +87,11 @@ pub(crate) struct LoanInterest {
 	pub(crate) periods: Vec<InterestPeriod>,
 	/// The last days of those that hold the days they say and no others.
 	pub(crate) fixed: BTreeSet<CivilDate>,
-	/// The booked period being worked out again as if it had taken nothing of a
-	/// figure the person typed, with what it took.
-	pub(crate) again: Option<(CivilDate, Money)>,
+	/// Those of them that still come to what they say, so the days before a
+	/// payment inside one are known to the cent.
+	pub(crate) workable: BTreeSet<CivilDate>,
+	/// What the rows a save works out again came to before it.
+	pub(crate) before: Before,
 	pub(crate) rows: Vec<LoanRow>,
 	pub(crate) payments: Vec<LoanPayment>,
 }
@@ -106,14 +111,6 @@ pub struct Unpaid {
 	pub interest: Money,
 	/// Due dates through that day with a month nothing has covered.
 	pub months: u32,
-}
-
-/// Interest unpaid just after a payment, or when a loan never paid starts.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct LeftUnpaid {
-	pub all: Money,
-	/// What of it is interest already added to the balance, or waiting.
-	pub added: Money,
 }
 
 /// The day whose rate a monthly loan's month has: its first, unless that has no
@@ -153,6 +150,13 @@ pub fn day_share(
 	} else {
 		Ok(share)
 	}
+}
+
+/// Whether a loan's stretch adds interest, which one at no rate doesn't
+/// (INT-11.1).
+pub fn adds_interest(budget: &BudgetData, span: &InterestSpan) -> Result<bool, CoreError> {
+	let loan = LoanInterest::of(budget, &span.account)?;
+	Ok(loan.is_some_and(|loan| loan.adds_interest(span)))
 }
 
 fn plus_days(date: CivilDate, days: u64) -> CivilDate {
@@ -209,12 +213,12 @@ impl LoanInterest {
 			day: settings.interest_day,
 			accrue_from,
 			fixed: fixed.map(|period| period.end).collect(),
-			again: None,
+			workable: BTreeSet::new(),
+			before: Before::default(),
 			included: settings.included_through,
 			last_paid: settings.last_paid,
-			first_due: settings.first_due,
-			unpaid_at_start: settings.unpaid_at_start.unwrap_or(Money::ZERO),
-			left_unpaid: settings.left_unpaid,
+			set_up_paid: settings.set_up_paid,
+			figures: Figure::of(budget, loan)?,
 			rates: RateHistory::of(budget, loan, 12)?,
 			unit: budget.format.smallest_unit(),
 			stored: budget
@@ -229,12 +233,21 @@ impl LoanInterest {
 		}))
 	}
 
-	/// The rows that added interest to the balance.
-	pub(crate) fn booked(&self) -> BTreeSet<TransactionId> {
-		self.periods
-			.iter()
-			.filter_map(|period| period.transaction.clone())
-			.collect()
+	/// The rows that added interest to the balance, with what each is for.
+	pub(crate) fn booked(&self) -> BTreeMap<TransactionId, Adds> {
+		let periods = self.periods.iter().filter_map(|period| {
+			let row = period.transaction.clone()?;
+			Some((row, Adds::Period(period.end)))
+		});
+		let typed = self.figures.iter().filter_map(|figure| {
+			let row = figure.transaction.clone()?;
+			let after = figure
+				.entry
+				.is_some_and(|(date, _)| figure.follows_payments(date));
+			let figure = figure.id.clone();
+			Some((row, Adds::Unpaid { figure, after }))
+		});
+		periods.chain(typed).collect()
 	}
 
 	/// Whether a payment is large enough to settle a month still ahead of it
@@ -272,16 +285,19 @@ impl LoanInterest {
 		self.spans.iter().find(|span| span.covers(date))
 	}
 
-	/// The payments that count, in the order they were made. One before the
-	/// start is covered by it.
-	fn payments_through(&self, on: CivilDate) -> Vec<&LoanPayment> {
-		let mut found: Vec<&LoanPayment> = self
-			.payments
-			.iter()
-			.filter(|paid| paid.on <= on && (self.counts(paid) || self.pays_inside(paid)))
-			.collect();
-		found.sort_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)));
-		found
+	/// The days with payments from the one it starts from through `on`, with each
+	/// day's in the order they were made.
+	fn payments_through(&self, on: CivilDate) -> Vec<Vec<&LoanPayment>> {
+		let mut found: BTreeMap<CivilDate, Vec<&LoanPayment>> = BTreeMap::new();
+		let since = |paid: &&LoanPayment| paid.on <= on && Some(paid.on) >= self.last_paid;
+		for paid in self.payments.iter().filter(since) {
+			found.entry(paid.on).or_default().push(paid);
+		}
+		let days = found.into_values().map(|mut day| {
+			day.sort_by(|a, b| a.order.total_cmp(&b.order));
+			day
+		});
+		days.collect()
 	}
 
 	/// Whether a payment made that day comes after the one it starts from.
@@ -291,41 +307,6 @@ impl LoanInterest {
 			LoanMethod::Daily365 | LoanMethod::Daily36525 => on > self.accrue_from,
 		};
 		started && Some(on) > self.last_paid
-	}
-
-	/// Whether a payment made that day comes off what the person said was
-	/// unpaid. A start they gave has every payment before it in that.
-	pub(crate) fn comes_off(&self, on: CivilDate) -> bool {
-		let worked_out = self.last_paid.or(self.first_due).is_some();
-		Some(on) > self.last_paid.max(self.included) && (worked_out || self.after_start(on))
-	}
-
-	/// What of the interest unpaid when its interest starts isn't added yet,
-	/// after the payments made since the one it starts from.
-	fn owing_at_start(
-		&self,
-		walk: &Walk,
-		left: Option<(CivilDate, Money)>,
-	) -> Result<Money, CoreError> {
-		let mut between: Vec<&LoanPayment> = self
-			.payments
-			.iter()
-			.filter(|paid| self.comes_off(paid.on) && !self.after_start(paid.on))
-			.collect();
-		between.sort_by(|a, b| a.on.cmp(&b.on).then(a.order.total_cmp(&b.order)));
-		let start = if self.included.is_some() && self.included >= self.last_paid {
-			Money::ZERO
-		} else {
-			less(self.unpaid_at_start, walk.added_by_start()?)
-		};
-		between.iter().try_fold(start, |owing, paid| {
-			Ok(match left.filter(|(day, _)| *day == paid.on) {
-				Some((day, left)) => less(left, walk.added_by(day)?),
-				None if self.span_on(paid.on).is_some() => less(owing, paid.interest),
-				None if paid.principal > Money::ZERO => Money::ZERO,
-				None => less(owing, paid.interest),
-			})
-		})
 	}
 
 	fn counts(&self, paid: &LoanPayment) -> bool {
@@ -345,18 +326,10 @@ impl LoanInterest {
 		inside && self.after_start(paid.on)
 	}
 
-	/// Whether nothing is owed once a payment is made. Interest we would work
-	/// out again after it isn't owed yet.
+	/// Whether nothing is owed once the payments of a day are made. Interest we
+	/// would work out again after them isn't owed yet.
 	pub(crate) fn pays_off(&self, on: CivilDate) -> Result<bool, CoreError> {
-		let later = self.periods.iter().filter(|period| period.end >= on);
-		let again: BTreeSet<&TransactionId> = later
-			.filter(|period| !self.fixed.contains(&period.end))
-			.filter_map(|period| period.transaction.as_ref())
-			.collect();
-		let rows = self.rows.iter();
-		let rows = rows.filter(|row| row.id.as_ref().is_none_or(|id| !again.contains(id)));
-		let balances = Balances::new(rows, self.added, &BTreeSet::new())?;
-		Ok(balances.owed(on) == Money::ZERO)
+		Ok(self.walk(on)?.past_zero(on)?.is_some())
 	}
 
 	/// How much interest a payment inside a stretch can pay, and the payments
@@ -485,99 +458,11 @@ impl LoanInterest {
 		self.walk_through(today, today)?.unpaid(today)
 	}
 
-	/// What the payments through `paid`, the day of the last one, left unpaid.
-	pub(crate) fn left_unpaid(
-		&self,
-		paid: CivilDate,
-		today: CivilDate,
-	) -> Result<LeftUnpaid, CoreError> {
-		let left = self.left_unpaid.filter(|(day, _)| *day <= paid);
-		let closed = today.max(day_after(paid)?);
-		let walk = self.steps(paid, closed, left, Through::Payment)?;
-		let owing = match walk.covered {
-			Covered::Days { from, carried } => {
-				walk.built_with(carried, &walk.balances, from, paid)?
-			}
-			Covered::Months {
-				next, taken, owing, ..
-			} => {
-				let months = walk.months(&walk.balances, next, taken, paid)?;
-				let left = months.iter().fold(owing, |all, (_, left)| more(all, *left));
-				self.unit.round(left)
-			}
-		};
-		let owing = less(owing, walk.ahead);
-		let added = walk.added_by(paid)?;
-		Ok(LeftUnpaid {
-			all: more(added, owing),
-			added,
-		})
-	}
-
-	/// What was unpaid when its interest starts.
-	pub(crate) fn unpaid_at_start(&self, today: CivilDate) -> Result<LeftUnpaid, CoreError> {
-		if self.included.is_some() && self.included >= self.last_paid {
-			return Ok(LeftUnpaid::default());
-		}
-		let walk = self.steps(self.starts_from(), today, None, Through::Payment)?;
-		let added = walk.added_by_start()?;
-		// A payment that day covers what the row dated it holds.
-		let paid = match self.paid_on_start() {
-			Some(paid) => self.taken_after(paid, Some(paid))?,
-			None => Money::ZERO,
-		};
-		Ok(LeftUnpaid {
-			all: less(self.unpaid_at_start, paid).max(added),
-			added,
-		})
-	}
-
-	/// The day a daily loan's interest starts from, when a payment was made that
-	/// day and it has no other last payment.
-	fn paid_on_start(&self) -> Option<CivilDate> {
-		let daily = self.method != LoanMethod::Monthly && self.last_paid.is_none();
-		Some(self.accrue_from).filter(|start| daily && self.paid_on(*start))
-	}
-
-	fn paid_on(&self, day: CivilDate) -> bool {
-		self.payments.iter().any(|paid| paid.on == day)
-	}
-
-	/// The day the person's figure for what was unpaid at the start is about.
-	fn starts_from(&self) -> CivilDate {
-		self.last_paid.unwrap_or(self.accrue_from)
-	}
-
-	/// The periods of every span that ended before `today`, oldest first. Later
-	/// ones are worked out as if the earlier were added.
+	/// The periods of every span that ended before `today` and what the person
+	/// typed as unpaid by then, oldest first. Later ones are worked out as if the
+	/// earlier were added.
 	pub(crate) fn tiles(&self, today: CivilDate) -> Result<Vec<Tile>, CoreError> {
-		let mut tiles = self.walk(today)?.tiles;
-		for tile in &mut tiles {
-			if self.fixed.contains(&tile.end) {
-				continue;
-			}
-			let Some(took) = self.booked_took(tile.end) else {
-				continue;
-			};
-			let again = LoanInterest {
-				again: Some((tile.end, took)),
-				..self.clone()
-			};
-			let found = again.walk(today)?.tiles;
-			if let Some(found) = found.into_iter().find(|found| found.end == tile.end) {
-				*tile = found;
-			}
-		}
-		Ok(tiles)
-	}
-
-	/// What a booked period's record says it took of a figure the person typed.
-	fn booked_took(&self, end: CivilDate) -> Option<Money> {
-		let mut periods = self.periods.iter();
-		let period = periods.find(|period| period.end == end)?;
-		(period.status == PeriodStatus::Booked)
-			.then_some(period.took_unpaid)
-			.flatten()
+		Ok(self.walk_through(today, today)?.tiles)
 	}
 
 	pub(crate) fn owed(&self, on: CivilDate) -> Result<Money, CoreError> {
@@ -633,9 +518,58 @@ impl LoanInterest {
 		Ok((paid.interest > built).then_some((paid, built)))
 	}
 
-	/// Added interest nothing has covered yet (INT-4.1e).
+	/// Added interest nothing has covered yet (INT-4.1e). Inside a stretch a row
+	/// that stays as it is counts whatever its date.
 	pub(crate) fn uncovered(&self, on: CivilDate) -> Result<Money, CoreError> {
-		Ok(self.walk(on)?.balances.uncovered(on))
+		let after_payments = |row: &LoanRow| {
+			row.date == on && matches!(row.adds, Some(Adds::Unpaid { after: true, .. }))
+		};
+		let rows = self.rows.iter().filter(|row| !after_payments(row));
+		let balances = Balances::new(rows, self.added, &BTreeSet::new())?;
+		let later = self.kept_after(on).map(|row| row.amount.checked_abs());
+		let later = later.collect::<Result<Vec<_>, _>>()?.into_iter();
+		Ok(later.fold(balances.uncovered(on), more))
+	}
+
+	/// The rows that stay as they are, dated after a payment inside a stretch.
+	pub(crate) fn kept_after(&self, on: CivilDate) -> impl Iterator<Item = &LoanRow> {
+		let kept = self.kept_rows();
+		let inside = self.span_on(on).is_some();
+		let rows = self.rows.iter().filter(move |row| inside && row.date > on);
+		rows.filter(move |row| row.id.as_ref().is_some_and(|id| kept.contains(id)))
+	}
+
+	/// The added rows that are the person's now, by their figure or their word.
+	fn kept_rows(&self) -> BTreeSet<TransactionId> {
+		let periods = self.periods.iter();
+		let periods = periods.filter(|period| self.fixed.contains(&period.end));
+		let periods = periods.filter_map(|period| period.transaction.clone());
+		let typed = self.figures.iter().filter(|figure| figure.fixed);
+		let typed = typed.filter_map(|figure| figure.transaction.clone());
+		periods.chain(typed).collect()
+	}
+
+	/// How many payments with interest the period a payment on `on` is in has,
+	/// that one included. Each can be off by the smallest unit.
+	pub(crate) fn paid_beside(&self, on: CivilDate) -> Result<i64, CoreError> {
+		let Some(period) = self.kept_period(on)? else {
+			return Ok(1);
+		};
+		let inside = |paid: &&LoanPayment| {
+			paid.on >= period.start && paid.on <= period.end && paid.interest > Money::ZERO
+		};
+		let count = self.payments.iter().filter(inside).count();
+		Ok(i64::try_from(count).unwrap_or(i64::MAX).saturating_add(1))
+	}
+
+	/// The period a day's payments are in, when it stays as it is.
+	fn kept_period(&self, on: CivilDate) -> Result<Option<&InterestPeriod>, CoreError> {
+		let next = self.periods.iter().find(|period| period.end >= on);
+		let Some(period) = next.filter(|period| self.fixed.contains(&period.end)) else {
+			return Ok(None);
+		};
+		let has_it = period.start <= on || interest_day_from(on, self.day)? >= period.end;
+		Ok(has_it.then_some(period))
 	}
 
 	/// The span periods that ended before `before`, whatever became of them.
@@ -679,102 +613,18 @@ impl LoanInterest {
 		}
 	}
 
-	/// How much of what the person said was unpaid after a payment on `day` is
-	/// in the periods after it (INT-11.1), or only in those a walk through a later
-	/// payment on `until` has. One still waiting is worked out again.
-	fn taken_after(&self, day: CivilDate, until: Option<CivilDate>) -> Result<Money, CoreError> {
-		let mut taken = Money::ZERO;
-		for period in &self.periods {
-			let Some(took) = period.took_unpaid else {
-				continue;
-			};
-			let before = |day| self.is_before(period.end, period.holds, period.days().from, day);
-			let stays = self.again.is_none_or(|(again, _)| again != period.end)
-				&& (period.status == PeriodStatus::Booked
-					|| self.fixed.contains(&period.end)
-					|| period.is_settled(self.accrue_from));
-			let after = !self.has_days_before(period.end, period.holds, period.days().from, day);
-			if stays && after && until.is_none_or(before) {
-				taken = taken.checked_add(took)?;
-			}
-		}
-		Ok(taken)
-	}
-
-	/// How much of what was unpaid after the last payment the periods between it
-	/// and one on `paid` took.
-	pub(crate) fn taken_by(
-		&self,
-		(last, paid): (Option<CivilDate>, CivilDate),
-		today: CivilDate,
-	) -> Result<Money, CoreError> {
-		let last = last.filter(|last| self.comes_off(*last));
-		let since = last.unwrap_or(self.starts_from());
-		let mut taken = Money::ZERO;
-		for tile in self.tiles(today)? {
-			let from = tile.holds.map_or(tile.from, |days| days.from);
-			let before = |day| self.is_before(tile.end, tile.holds, from, day);
-			let after = !self.has_days_before(tile.end, tile.holds, from, since);
-			if before(paid) && after {
-				let took = self.took_in(&tile);
-				taken = taken.checked_add(took)?;
-			}
-		}
-		Ok(taken)
-	}
-
-	/// What a period took: its record says for one in the books.
-	fn took_in(&self, tile: &Tile) -> Money {
-		let booked = |period: &&InterestPeriod| {
-			period.end == tile.end && period.status == PeriodStatus::Booked
-		};
-		let booked = self.periods.iter().find(booked);
-		booked.map_or(tile.took, |period| {
-			period.took_unpaid.unwrap_or(Money::ZERO)
-		})
-	}
-
-	/// Whether a period ended by `day` or has days before it.
-	fn is_before(
-		&self,
-		end: CivilDate,
-		holds: Option<HeldDays>,
-		from: CivilDate,
-		day: CivilDate,
-	) -> bool {
-		end <= day || self.has_days_before(end, holds, from, day)
-	}
-
-	/// The same without one for `day` alone on a loan never paid, which has what
-	/// was unpaid then.
-	fn has_days_before(
-		&self,
-		end: CivilDate,
-		holds: Option<HeldDays>,
-		from: CivilDate,
-		day: CivilDate,
-	) -> bool {
-		if self.counts_days(end, holds) {
-			from < day
-		} else if self.last_paid.is_none() && day == self.accrue_from && !self.paid_on(day) {
-			end < day
-		} else {
-			end <= day
-		}
-	}
-
 	/// Every period that ended before `on` and every payment through it, in the
 	/// order they happened, with nothing the person said about `on` itself.
 	fn walk(&self, on: CivilDate) -> Result<Walk<'_>, CoreError> {
-		let left = self.left_unpaid.filter(|(day, _)| *day < on);
-		self.steps(on, on, left, Through::Today)
+		self.steps((on, on), |figure| {
+			figure.day < on || figure.never_paid && figure.day == on
+		})
 	}
 
 	/// The same with what they said about `on`, and the periods that ended
 	/// before `closed`.
 	fn walk_through(&self, on: CivilDate, closed: CivilDate) -> Result<Walk<'_>, CoreError> {
-		let left = self.left_unpaid.filter(|(day, _)| *day <= on);
-		self.steps(on, closed, left, Through::Today)
+		self.steps((on, closed), |figure| figure.day <= on)
 	}
 
 	/// Whether days of the month after `end` are left to its due date: a span

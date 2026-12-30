@@ -489,6 +489,8 @@ impl LoanBook {
 				bills.sort_by_key(|bill| (!bill.repeats, -bill.yearly));
 				let bills = bills.into_iter();
 				tracked.bills = bills.map(|bill| (bill.id.clone(), bill.least)).collect();
+				let days: Vec<_> = tracked.figures.iter().map(|figure| figure.day).collect();
+				tracked.workable = tracked.workable_across(&days)?;
 			}
 		}
 		Ok(book)
@@ -534,14 +536,18 @@ impl LoanBook {
 				continue;
 			}
 			let unjoined = unjoined(budget, row);
-			let own = row.ids().find(|id| added.contains(*id));
+			let own = row.ids().find_map(|id| added.get_key_value(id));
 			let entry = LoanRow {
-				id: own.or(row.ids().last().filter(|_| unjoined)).cloned(),
+				id: own
+					.map(|(id, _)| id)
+					.or(row.ids().last().filter(|_| unjoined))
+					.cloned(),
 				date: row.date,
 				amount: row.amount,
-				added: own.is_some(),
+				adds: own.map(|(_, adds)| adds.clone()),
 				paid: row.amount > Money::ZERO
 					&& (row.transfer.is_some() || unjoined && !is_adjustment(budget, row)),
+				waits: false,
 			};
 			if unjoined {
 				self.unjoined.insert(row.id.clone(), entry.clone());
@@ -2347,8 +2353,9 @@ fn of_post(date: CivilDate, amount: Money) -> LoanRow {
 		id: None,
 		date,
 		amount,
-		added: false,
+		adds: None,
 		paid: amount > Money::ZERO,
+		waits: false,
 	}
 }
 

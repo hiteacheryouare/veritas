@@ -853,7 +853,7 @@ impl<B: Backend> Session<B> {
 	pub fn run_interest(
 		&mut self,
 		today: CivilDate,
-	) -> Result<(ChangeSet, Vec<CivilDate>), CoreError> {
+	) -> Result<(ChangeSet, crate::interest::Added), CoreError> {
 		self.interest_problem = None;
 		let ran = self.add_due_interest(today);
 		if let Err(error) = &ran {
@@ -865,17 +865,17 @@ impl<B: Backend> Session<B> {
 	fn add_due_interest(
 		&mut self,
 		today: CivilDate,
-	) -> Result<(ChangeSet, Vec<CivilDate>), CoreError> {
+	) -> Result<(ChangeSet, crate::interest::Added), CoreError> {
 		self.poll();
 		if self.read_only().is_some() {
-			return Ok((ChangeSet::default(), Vec::new()));
+			return Ok(Default::default());
 		}
 		let now_ms = self.now().timestamp_millis() as f64;
 		let run = crate::interest::daily(self.data()?, today, now_ms)?;
 		let skipped = run.skipped.into_iter().next();
 		self.interest_problem = skipped.map(InterestProblem::Skipped);
 		if run.held.is_empty() {
-			return Ok((ChangeSet::default(), Vec::new()));
+			return Ok(Default::default());
 		}
 		let held = run.held;
 		let mut changed = self.perform_as(

@@ -380,7 +380,6 @@ fn started(
 		interest_day,
 		accrue_from: from,
 		periods_from: from,
-		unpaid_at_start: None,
 		unpaid_asked_on: None,
 		rate_check_months: None,
 		rate_confirmed_on: None,
@@ -391,7 +390,6 @@ fn started(
 		first_due: None,
 		included_through: None,
 		set_up_paid: None,
-		left_unpaid: None,
 	}));
 	Ok(rows)
 }

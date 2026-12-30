@@ -32,7 +32,6 @@ pub fn interest_rows(
 		interest_day: 31,
 		accrue_from: day(1, 1),
 		periods_from: day(2, 1),
-		unpaid_at_start: None,
 		unpaid_asked_on: None,
 		rate_check_months: None,
 		rate_confirmed_on: None,
@@ -43,7 +42,6 @@ pub fn interest_rows(
 		first_due: None,
 		included_through: None,
 		set_up_paid: None,
-		left_unpaid: None,
 	};
 	let borrowed = AccountInterest {
 		account: loan.clone(),
@@ -53,7 +51,6 @@ pub fn interest_rows(
 			added: AddedInterest::Capitalizing,
 		},
 		interest_day: 15,
-		unpaid_at_start: Some(cents(2_315)),
 		unpaid_asked_on: Some(day(4, 11)),
 		rate_check_months: Some(12),
 		rate_confirmed_on: Some(day(1, 2)),
@@ -64,7 +61,6 @@ pub fn interest_rows(
 		first_due: Some(day(2, 1)),
 		included_through: Some(day(1, 25)),
 		set_up_paid: Some(day(1, 20)),
-		left_unpaid: Some((day(4, 10), cents(1_250))),
 		..settings.clone()
 	};
 	let rates = [
@@ -92,7 +88,6 @@ pub fn interest_rows(
 		transaction: None,
 		computed: None,
 		holds: None,
-		took_unpaid: None,
 	};
 	let answered = InterestPeriod {
 		start: day(1, 1),
@@ -104,7 +99,6 @@ pub fn interest_rows(
 			from: day(1, 1),
 			through: day(1, 31),
 		}),
-		took_unpaid: Some(cents(940)),
 		..waiting.clone()
 	};
 	let typed = UnpaidFigure {

@@ -133,8 +133,8 @@ impl<'a> SavingsInterest<'a> {
 				interest,
 				state,
 				holds: None,
-				took: Money::ZERO,
 				paid: Money::ZERO,
+				unpaid: None,
 			});
 		}
 		Ok(tiles)

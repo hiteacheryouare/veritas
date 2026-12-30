@@ -363,7 +363,6 @@ fn account_interest_columns(row: &AccountInterest) -> Columns {
 	let kind = InterestColumns::of(&row.kind);
 	let (known, known_on) = row.known_balance.map(|(on, amount)| (amount, on)).unzip();
 	let (earlier, earlier_on) = row.earlier_balance.map(|(on, amount)| (amount, on)).unzip();
-	let (left, left_on) = row.left_unpaid.map(|(on, amount)| (amount, on)).unzip();
 	vec![
 		("active", flag(row.active)),
 		("posting", owned(kind.posting)),
@@ -374,7 +373,6 @@ fn account_interest_columns(row: &AccountInterest) -> Columns {
 		("category_id", text(kind.category)),
 		("accrue_from", date(Some(row.accrue_from))),
 		("periods_from", date(Some(row.periods_from))),
-		("unpaid_at_start", money(row.unpaid_at_start)),
 		("unpaid_asked_on", date(row.unpaid_asked_on)),
 		(
 			"rate_check_months",
@@ -387,8 +385,6 @@ fn account_interest_columns(row: &AccountInterest) -> Columns {
 		("known_balance_on", date(known_on)),
 		("earlier_balance", money(earlier)),
 		("earlier_balance_on", date(earlier_on)),
-		("left_unpaid", money(left)),
-		("left_unpaid_on", date(left_on)),
 		("last_paid_on", date(row.last_paid)),
 		("first_due_on", date(row.first_due)),
 		("interest_included_through", date(row.included_through)),
@@ -424,7 +420,6 @@ fn interest_period_columns(row: &InterestPeriod) -> Columns {
 		("computed", money(row.computed)),
 		("holds_from", date(row.holds.map(|days| days.from))),
 		("holds_through", date(row.holds.map(|days| days.through))),
-		("took_unpaid", money(row.took_unpaid)),
 	]
 }
 

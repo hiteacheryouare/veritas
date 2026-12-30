@@ -151,7 +151,7 @@ fn run(book: &mut Book, today: &str) -> usize {
 	if !daily.added.is_empty() {
 		book.act(|_, _, _| Ok(daily.booked.clone())).unwrap();
 	}
-	daily.added.len()
+	daily.added.entries()
 }
 
 fn interest_rows(book: &Book) -> Vec<(String, i64)> {
@@ -748,7 +748,6 @@ fn closing_never_counts_a_month_the_bank_already_paid() {
 			transaction: Some(paid.id.clone()),
 			computed: None,
 			holds: None,
-			took_unpaid: None,
 		};
 		Ok(vec![
 			Row::Transaction(paid),

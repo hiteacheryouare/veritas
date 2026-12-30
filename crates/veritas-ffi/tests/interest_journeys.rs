@@ -2243,3 +2243,232 @@ fn a_budget_that_tracks_no_interest_says_nothing_about_it() {
 	assert!(overview.accounts.is_empty());
 	assert_eq!(books.session.lost_loan_interest().unwrap(), 0);
 }
+
+/// INT-11.1, the example: 1200000 at 6.8% nobody pays from November 1, with
+/// 2000 of principal paid on December 16.
+struct TypedUnpaid {
+	books: Books,
+	payment: LoanPaymentDraft,
+}
+
+impl TypedUnpaid {
+	fn new() -> Self {
+		let mut books = Books::with(NewAccountKind::Loan, 1);
+		let (checking, principal, interest) = pays_loans(&books, 1);
+		books.today = "2026-11-01".to_owned();
+		books.account = books.new_account("Car", NewAccountKind::AutoLoan, 1_200_000);
+		let form = books.details();
+		books.tell(InterestCommand::SaveLoanDetails {
+			account_id: books.account.clone(),
+			details: LoanDetails {
+				rate_e8: Some(6_800_000),
+				method: LoanInterestMethod::Daily,
+				paying: LoanPaying::No {
+					since: "2026-11-01".to_owned(),
+					is_building: true,
+					starts_again: None,
+					charged_on_added: LoanChargedOnAdded::NotYet,
+				},
+				..form.details
+			},
+		});
+		books.on("2026-12-16");
+		let mut payment = LoanPaymentDraft {
+			id: None,
+			from_account_id: checking,
+			loan_account_id: books.account.clone(),
+			date: "2026-12-16".to_owned(),
+			total: 2_000,
+			interest: 0,
+			escrow: 0,
+			fees: 0,
+			principal_category_id: principal,
+			interest_category_id: Some(interest),
+			escrow_category_id: None,
+			fees_category_id: None,
+			notes: None,
+			cleared: false,
+			fund_principal: false,
+			sides: Vec::new(),
+		};
+		let recorded = Command::RecordLoanPayment {
+			payment: payment.clone(),
+		};
+		books.session.perform(recorded).unwrap();
+		books.on("2027-01-05");
+		let paid = books.rows().into_iter().find(|row| row.amount == 2_000);
+		let paid = paid.unwrap();
+		payment.id = paid.counterpart_parent_id.or(paid.counterpart_id);
+		TypedUnpaid { books, payment }
+	}
+
+	fn typing(&self, unpaid: i64) -> LoanDetails {
+		LoanDetails {
+			unpaid: Some(unpaid),
+			..self.books.details().details
+		}
+	}
+
+	fn preview(&self, unpaid: i64) -> LoanDetailsPreview {
+		let (account, today) = (self.books.account.clone(), self.books.today.clone());
+		let preview = self
+			.books
+			.session
+			.loan_details_preview(account, self.typing(unpaid), today);
+		preview.unwrap()
+	}
+
+	fn save(&self, unpaid: i64) -> Option<veritas_ffi::InterestAdded> {
+		self.books.adds(InterestCommand::SaveLoanDetails {
+			account_id: self.books.account.clone(),
+			details: self.typing(unpaid),
+		})
+	}
+}
+
+impl Books {
+	fn details(&self) -> veritas_ffi::LoanDetailsForm {
+		let details = self
+			.session
+			.loan_details(self.account.clone(), self.today.clone());
+		details.unwrap()
+	}
+
+	fn rows(&self) -> Vec<veritas_ffi::RegisterRow> {
+		let scope = RegisterScope::Account {
+			account_id: self.account.clone(),
+		};
+		let sort = RegisterSort {
+			key: RegisterSortKey::Date,
+			ascending: true,
+		};
+		let page = self
+			.session
+			.register(scope, RegisterFilter::default(), sort, 0, 100);
+		page.unwrap().rows
+	}
+}
+
+/// The rest of a figure typed as unpaid is an entry of its own, which says so
+/// everywhere it is added, and is compared only while it is typed.
+#[test]
+fn typed_unpaid_interest_is_added_as_an_entry_of_its_own() {
+	let typed = TypedUnpaid::new();
+	let books = &typed.books;
+	let opened = books.details();
+	assert_eq!(opened.details.unpaid, Some(8_060));
+	assert_eq!(opened.in_balance.about.as_deref(), Some("2026-12-16"));
+	let compared = |has: &veritas_ffi::LoanUnpaidInBalance| (has.more, has.short.is_some());
+	assert_eq!(compared(&opened.in_balance), (None, false));
+	assert_eq!(
+		compared(&typed.preview(8_000).in_balance),
+		(Some(60), false)
+	);
+	let back = typed.preview(8_060);
+	assert_eq!(
+		(compared(&back.in_balance), back.adds),
+		((None, false), None)
+	);
+
+	let before = books.balance();
+	let adds = typed.preview(9_000).adds.unwrap();
+	assert_eq!((adds.first.as_str(), adds.total), ("2026-12-16", 940));
+	let added = typed.save(9_000).unwrap();
+	assert_eq!((added.entries, added.months, added.month), (1, 0, None));
+	assert_eq!(added.unpaid_on, ["2026-12-16"]);
+	assert_eq!(books.balance(), before - 940);
+	let now = books.details();
+	assert_eq!(now.details.unpaid, Some(9_000));
+	assert_eq!(compared(&now.in_balance), (None, false));
+	let row = books.rows().into_iter().find(|row| row.amount == -940);
+	let row = row.unwrap();
+	assert!(row.is_interest);
+	assert_eq!(
+		row.notes.as_deref(),
+		Some("Unpaid interest to match Loan details")
+	);
+}
+
+/// A payment moved takes its figure along. The entry's date follows at once,
+/// and its amount is offered under its own id.
+#[test]
+fn typed_unpaid_interest_follows_its_payment() {
+	let typed = TypedUnpaid::new();
+	typed.save(9_000);
+	let books = &typed.books;
+	let moved = books.session.perform(Command::RecordLoanPayment {
+		payment: LoanPaymentDraft {
+			date: "2026-12-18".to_owned(),
+			..typed.payment.clone()
+		},
+	});
+	assert_eq!(
+		moved.unwrap().unpaid_moved_to.as_deref(),
+		Some("2026-12-18")
+	);
+	let mut revised = books.shows().revised;
+	let offer = revised.remove(0);
+	assert_eq!(revised, []);
+	assert_eq!(
+		(offer.end.as_str(), offer.recorded, offer.now),
+		("2026-12-18", 940, 492)
+	);
+	let use_new = |unpaid_id: Option<String>| InterestCommand::UseNew {
+		account_id: books.account.clone(),
+		end: offer.end.clone(),
+		unpaid_id,
+	};
+	assert!(offer.unpaid_id.is_some());
+	assert!(books.try_tell(use_new(None)).is_err());
+	assert!(books.try_tell(use_new(Some("another".to_owned()))).is_err());
+	books.tell(use_new(offer.unpaid_id.clone()));
+	assert_eq!(books.shows().revised, []);
+	assert_eq!(books.details().details.unpaid, Some(9_000));
+}
+
+/// An entry for days already reconciled waits, and is answered by its id.
+#[test]
+fn typed_unpaid_interest_from_reconciled_days_waits() {
+	let typed = TypedUnpaid::new();
+	let books = &typed.books;
+	let rows = books.rows().into_iter().map(|row| row.id);
+	let cleared = Command::SetCleared {
+		transaction_ids: rows.collect(),
+		cleared: true,
+	};
+	books.session.perform(cleared).unwrap();
+	let finished = Command::FinishReconcile {
+		account_id: books.account.clone(),
+		statement_balance: books.balance(),
+	};
+	books.session.perform(finished).unwrap();
+	assert_eq!(typed.save(9_000), None);
+	let mut waiting = books.shows().waiting;
+	let entry = waiting.remove(0);
+	assert_eq!(waiting, []);
+	assert_eq!(
+		(entry.start.as_str(), entry.end.as_str()),
+		("2026-12-16", "2026-12-16")
+	);
+	assert_eq!(
+		(entry.amount, entry.rates.len(), entry.no_rate),
+		(940, 0, None)
+	);
+	assert!(entry.reconciled_past.is_some());
+
+	let add = |end: &str, unpaid_id: Option<String>| InterestCommand::Add {
+		account_id: books.account.clone(),
+		end: end.to_owned(),
+		unpaid_id,
+	};
+	let id = entry.unpaid_id.clone();
+	assert!(id.is_some());
+	assert!(books.try_tell(add("2026-12-16", None)).is_err());
+	assert!(books.try_tell(add("2026-12-17", id.clone())).is_err());
+	let before = books.balance();
+	books.tell(add("2026-12-16", id));
+	assert_eq!(
+		(books.balance(), books.shows().waiting),
+		(before - 940, vec![])
+	);
+}

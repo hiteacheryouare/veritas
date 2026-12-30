@@ -2,12 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, HeldDays, InterestPeriod, Money, PeriodStatus,
-	Row, SplitRole, Transaction, days_between, interest_day_from,
+	Row, SplitRole, Transaction, UnpaidFigure, UnpaidFigureId, days_between, interest_day_from,
 };
-use veritas_rules::{Entry, InterestBook, LinkedRows, TileState};
+use veritas_rules::{Before, Entry, InterestBook, LinkedRows, TileState};
 
 use super::spans::Removed;
-use super::{put_period, remove_period};
+use super::unpaid::{deleted, put_unpaid, without_entry};
+use super::{invalid, put_period, remove_period, words};
 use crate::transactions::{children, storable};
 
 /// An interest row's date and amount, as a magnitude.
@@ -15,6 +16,8 @@ use crate::transactions::{children, storable};
 pub struct Figure {
 	pub on: CivilDate,
 	pub amount: Money,
+	/// It is unpaid interest the person typed, not a period's (INT-11.1).
+	pub is_unpaid: bool,
 }
 
 /// An interest row a change dates or figures again.
@@ -94,7 +97,7 @@ pub(super) fn ours(
 	// Once one is found it stays on the loan, since the days it holds decide
 	// which days the rows after it do.
 	loop {
-		let entries = setup.entries(was, &ours)?;
+		let entries = setup.entries(was, &ours.as_slice().into())?.periods;
 		let strays = |period: &&InterestPeriod| {
 			period.status != PeriodStatus::Held && !gives(&entries, period)
 		};
@@ -150,7 +153,57 @@ pub(super) fn magnitude(on: CivilDate, amount: Money) -> Result<Figure, CoreErro
 	Ok(Figure {
 		on,
 		amount: amount.checked_abs()?,
+		is_unpaid: false,
 	})
+}
+
+pub(super) fn unpaid(on: CivilDate, amount: Money) -> Result<Figure, CoreError> {
+	Ok(Figure {
+		is_unpaid: true,
+		..magnitude(on, amount)?
+	})
+}
+
+/// What a setup asks for, without what is answered already.
+struct Owed {
+	periods: Vec<Entry>,
+	/// The entries of what the person typed as unpaid.
+	unpaid: Vec<Entry>,
+}
+
+impl Owed {
+	/// The date and amount a figure's entry has. `None` when it has none.
+	fn unpaid(&self, id: &UnpaidFigureId) -> Option<(CivilDate, Money)> {
+		let mut entries = self.unpaid.iter();
+		let entry = entries.find(|entry| entry.unpaid.as_ref() == Some(id))?;
+		let has_any = entry.amount != Money::ZERO;
+		has_any.then_some((entry.end, entry.amount))
+	}
+}
+
+/// Interest taken off a loan while it is worked out again.
+#[derive(Clone, Debug, Default)]
+struct Aside<'p> {
+	periods: Vec<&'p InterestPeriod>,
+	unpaid: BTreeSet<UnpaidFigureId>,
+}
+
+impl<'p> From<&[&'p InterestPeriod]> for Aside<'p> {
+	fn from(periods: &[&'p InterestPeriod]) -> Self {
+		Aside {
+			periods: periods.to_vec(),
+			unpaid: BTreeSet::new(),
+		}
+	}
+}
+
+/// What the person typed with a change.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Typed {
+	/// The figures they typed as unpaid.
+	pub(super) said: BTreeSet<UnpaidFigureId>,
+	/// A cleared entry it would change refuses it.
+	pub(super) refuses: bool,
 }
 
 impl<'a> Setups<'a> {
@@ -169,27 +222,67 @@ impl<'a> Setups<'a> {
 		}
 	}
 
-	fn after(&self, changes: &[Row], aside: &[&InterestPeriod]) -> BudgetData {
+	fn after(&self, changes: &[Row], aside: &Aside) -> BudgetData {
 		let mut rows = changes.to_vec();
-		for period in aside {
+		for period in &aside.periods {
 			rows.push(remove_period(period));
 			rows.extend(self.data.interest_row(period).map(|row| gone(row.clone())));
+		}
+		if !aside.unpaid.is_empty() {
+			let changed = crate::writes::applied(self.data, changes);
+			for figure in changed.unpaid_of(self.account) {
+				if aside.unpaid.contains(&figure.id) {
+					rows.push(put_unpaid(without_entry(figure)));
+				}
+			}
+			rows.extend(self.typed_rows(aside).map(|(_, row)| gone(row.clone())));
 		}
 		crate::writes::applied(self.data, &rows)
 	}
 
+	/// The rows of the figures in `aside`.
+	fn typed_rows<'s>(
+		&'s self,
+		aside: &'s Aside,
+	) -> impl Iterator<Item = (&'a UnpaidFigure, &'a Transaction)> + use<'s, 'a> {
+		let figures = self.data.unpaid_of(self.account).into_iter();
+		let figures = figures.filter(|figure| aside.unpaid.contains(&figure.id));
+		figures.filter_map(|figure| Some((figure, self.data.unpaid_row(figure)?)))
+	}
+
+	/// What the rows in `aside` came to.
+	fn before(&self, aside: &Aside) -> Result<Before, CoreError> {
+		let mut before = Before::default();
+		for period in &aside.periods {
+			if let Some(row) = self.data.interest_row(period) {
+				before.periods.insert(period.end, row.amount.checked_abs()?);
+			}
+		}
+		for (figure, row) in self.typed_rows(aside) {
+			let amount = row.amount.checked_abs()?;
+			before.unpaid.insert(figure.id.clone(), (row.date, amount));
+		}
+		Ok(before)
+	}
+
 	/// What the loan owes interest for, once `aside` is set aside, through the
 	/// month under way.
-	fn entries(&self, changes: &[Row], aside: &[&InterestPeriod]) -> Result<Vec<Entry>, CoreError> {
+	fn entries(&self, changes: &[Row], aside: &Aside) -> Result<Owed, CoreError> {
 		let after = self.after(changes, aside);
 		let Some(settings) = after.tracked_interest(self.account) else {
-			return Ok(Vec::new());
+			return Ok(Owed {
+				periods: Vec::new(),
+				unpaid: Vec::new(),
+			});
 		};
 		let through = interest_day_from(self.today, settings.interest_day)?;
 		let linked = LinkedRows::new(&after);
 		let book = InterestBook::of_account(&linked, self.today, self.account)?;
+		let book = book.as_before(self.account, self.before(aside)?);
 		let entries = book.entries_through(self.account, through)?.into_iter();
-		Ok(entries.filter(|entry| entry.state.open()).collect())
+		let open = entries.filter(|entry| entry.state.open());
+		let (unpaid, periods) = open.partition(|entry| entry.unpaid.is_some());
+		Ok(Owed { periods, unpaid })
 	}
 
 	/// Whether the new setup still charges every day a row the person answered
@@ -198,7 +291,7 @@ impl<'a> Setups<'a> {
 		&self,
 	) -> Result<impl Fn(&InterestPeriod) -> bool + use<>, CoreError> {
 		let all = self.recorded();
-		let entries = self.entries(self.will, &all)?;
+		let entries = self.entries(self.will, &all.as_slice().into())?.periods;
 		Ok(move |period: &InterestPeriod| {
 			let Some(days) = period.holds else {
 				return false;
@@ -216,14 +309,14 @@ impl<'a> Setups<'a> {
 			.collect()
 	}
 
-	/// Works the rows of `redoes` out again wherever the two setups differ.
-	/// `replaces` are those of the person's own figure that go with them. The
-	/// rows of `gone` are already taken out by the change.
+	/// Works the rows of `redoes` out again wherever the two setups differ, with
+	/// our entries for what the person typed as unpaid. The rows of `gone` are
+	/// already taken out by the change.
 	pub(super) fn redo(
 		&self,
 		gone: &BTreeSet<CivilDate>,
 		redoes: &BTreeSet<CivilDate>,
-		replaces: &BTreeSet<CivilDate>,
+		typed: &Typed,
 	) -> Result<Redone, CoreError> {
 		let recorded = self.recorded();
 		let left = || {
@@ -232,45 +325,54 @@ impl<'a> Setups<'a> {
 				.copied()
 				.filter(|period| !gone.contains(&period.end))
 		};
-		let redoes = |period: &InterestPeriod| {
-			redoes.contains(&period.end) || replaces.contains(&period.end)
+		let periods: Vec<_> = left()
+			.filter(|period| redoes.contains(&period.end))
+			.collect();
+		let aside = Aside {
+			periods,
+			unpaid: self.typed_ours(),
 		};
-		let aside: Vec<_> = left().filter(|period| redoes(period)).collect();
-		if left().next().is_none() {
+		let mut figures = self.data.unpaid_of(self.account).into_iter();
+		let has_typed = figures.any(|figure| self.data.unpaid_row(figure).is_some());
+		if left().next().is_none() && !has_typed {
 			return Ok(Redone::default());
 		}
 		let was = self.entries(self.was, &aside)?;
 		let will = self.entries(self.will, &aside)?;
 		let mut redone = Redone {
-			stays: self.stays(left().filter(|period| !is_ours(self.data, period)))?,
+			stays: self.stays(left().filter(|period| !is_ours(self.data, period)), typed)?,
 			..Redone::default()
 		};
 		let (mut out, mut waiting) = (Vec::new(), Vec::new());
-		for period in aside {
+		let changed = aside
+			.unpaid
+			.iter()
+			.filter(|id| typed.said.contains(*id) || was.unpaid(id) != will.unpaid(id));
+		let changed: BTreeSet<UnpaidFigureId> = changed.cloned().collect();
+		let (was, will) = (was.periods, will.periods);
+		for period in aside.periods {
 			if period.status == PeriodStatus::Held {
 				waiting.push(period);
 				continue;
 			}
 			let (before, after) = (in_place(&was, period), in_place(&will, period));
 			let figure = |entry: Option<&Entry>| entry.map(|entry| (entry.end, entry.amount));
-			if replaces.contains(&period.end) || figure(before) != figure(after) {
+			if figure(before) != figure(after) {
 				out.push(period);
 			} else if let Some(now) = after.filter(|now| {
 				now.end == period.end
-					&& before.is_some_and(|was| {
-						(was.start, was.holds, was.took_unpaid)
-							!= (now.start, now.holds, now.took_unpaid)
-					})
+					&& before.is_some_and(|was| (was.start, was.holds) != (now.start, now.holds))
 			}) {
 				redone.rows.push(put_period(InterestPeriod {
 					start: now.start,
 					holds: now.holds,
-					took_unpaid: now.took_unpaid,
 					..period.clone()
 				}));
 			}
 		}
-		self.write(&mut redone, &out, &waiting)?;
+		self.write(&mut redone, (&out, &waiting), (changed, typed))?;
+		redone.reworked.sort_by_key(|one| (one.was.on, one.now.on));
+		redone.removed.dates.sort_unstable();
 		Ok(redone)
 	}
 
@@ -278,15 +380,20 @@ impl<'a> Setups<'a> {
 	fn write(
 		&self,
 		redone: &mut Redone,
-		out: &[&InterestPeriod],
-		waiting: &[&InterestPeriod],
+		(out, waiting): (&[&InterestPeriod], &[&InterestPeriod]),
+		(unpaid, typed): (BTreeSet<UnpaidFigureId>, &Typed),
 	) -> Result<(), CoreError> {
-		let aside: Vec<_> = out.iter().chain(waiting).copied().collect();
-		if aside.is_empty() {
+		let aside = Aside {
+			periods: out.iter().chain(waiting).copied().collect(),
+			unpaid,
+		};
+		if aside.periods.is_empty() && aside.unpaid.is_empty() {
 			return Ok(());
 		}
 		let with_dates = [self.will, &redone.rows].concat();
-		let mut owed = self.entries(&with_dates, &aside)?;
+		let owed = self.entries(&with_dates, &aside)?;
+		self.write_unpaid(redone, (&aside, typed), &owed)?;
+		let mut owed = owed.periods;
 		let (mut held, mut puts) = (Vec::new(), Vec::new());
 		let days_in = |entry: &Entry, periods: &[&InterestPeriod]| -> i64 {
 			periods.iter().map(|period| shares(period, entry)).sum()
@@ -296,7 +403,7 @@ impl<'a> Setups<'a> {
 			let same = |entry: &Entry| {
 				(entry.start, entry.end) == (period.start, period.end) && waits(entry)
 			};
-			if owed.iter().any(same) {
+			if period.computed.is_none() && owed.iter().any(same) {
 				held.push(period.end);
 			} else {
 				redone.rows.push(remove_period(period));
@@ -356,10 +463,137 @@ impl<'a> Setups<'a> {
 		Ok(())
 	}
 
+	/// The figures whose entry is ours once the change is made.
+	fn typed_ours(&self) -> BTreeSet<UnpaidFigureId> {
+		let changed = crate::writes::applied(self.data, self.will);
+		let figures = changed.unpaid_of(self.account).into_iter();
+		let ours = figures.filter(|figure| changed.unpaid_estimate(figure).is_some());
+		ours.map(|figure| figure.id.clone()).collect()
+	}
+
+	/// Dates and figures our entries for what the person typed as unpaid again.
+	/// One moved into days that are reconciled waits (INT-6.5).
+	fn write_unpaid(
+		&self,
+		redone: &mut Redone,
+		(aside, typed): (&Aside, &Typed),
+		owed: &Owed,
+	) -> Result<(), CoreError> {
+		let changed = crate::writes::applied(self.data, self.will);
+		for (old, row) in self.typed_rows(aside) {
+			let key = (self.account.clone(), old.id.clone());
+			let Some(figure) = changed.unpaid_figures.get(&key) else {
+				continue;
+			};
+			let was = unpaid(row.date, row.amount)?;
+			let now = owed.unpaid(&old.id).filter(|(on, _)| *on <= self.today);
+			let mut entries = owed.unpaid.iter();
+			let is_reconciled = entries.any(|entry| {
+				entry.unpaid.as_ref() == Some(&old.id)
+					&& entry.reconciled.is_some()
+					&& entry.end != row.date
+			});
+			let Some((on, amount)) = now.filter(|_| !is_reconciled) else {
+				redone.rows.extend(deleted(self.data, row));
+				redone.removed.dates.push(was.on);
+				redone.removed.total = redone.removed.total.checked_add(was.amount)?;
+				let (status, computed) = if now.is_some() {
+					(PeriodStatus::Held, None)
+				} else {
+					(PeriodStatus::Booked, Some(Money::ZERO))
+				};
+				redone.rows.push(put_unpaid(UnpaidFigure {
+					status,
+					computed,
+					..without_entry(figure)
+				}));
+				continue;
+			};
+			let now = unpaid(on, amount)?;
+			// What a row holds of the days before a payment can be off by that much.
+			let unit = self.data.format.smallest_unit();
+			let near = unit.times(1).minor().unsigned_abs();
+			let apart = now.amount.minor().abs_diff(unit.round(was.amount).minor());
+			let is_said = typed.said.contains(&old.id);
+			let same = now.on == was.on && (apart == 0 || !is_said && apart <= near);
+			if !same {
+				redone.reworked.push(Reworked { was, now });
+				redone.rows.push(Row::Transaction(Transaction {
+					date: on,
+					amount: storable(amount)?,
+					..row.clone()
+				}));
+			}
+			redone.rows.push(put_unpaid(UnpaidFigure {
+				computed: Some(if same { row.amount } else { amount }),
+				..figure.clone()
+			}));
+		}
+		Ok(())
+	}
+
+	/// The entries for what the person typed as unpaid that are theirs by now,
+	/// and would have another date or amount if they were ours. A cleared one
+	/// refuses what they typed (INT-11.1).
+	fn unpaid_stays(
+		&self,
+		typed: &Typed,
+		was: &Owed,
+		will: &Owed,
+	) -> Result<Vec<Stays>, CoreError> {
+		let ours = self.typed_ours();
+		let mut stays = Vec::new();
+		for figure in self.data.unpaid_of(self.account) {
+			let row = self.data.unpaid_row(figure);
+			let Some(row) = row.filter(|_| !ours.contains(&figure.id)) else {
+				continue;
+			};
+			let is_said = typed.said.contains(&figure.id);
+			let has = (row.date, row.amount);
+			let before = if is_said {
+				Some(has)
+			} else {
+				was.unpaid(&figure.id)
+			};
+			let after = will.unpaid(&figure.id);
+			let near = |one: Money, other: Money| {
+				let unit = self.data.format.smallest_unit().times(1).minor();
+				is_said && one.minor().abs_diff(other.minor()) <= unit.unsigned_abs()
+			};
+			let same = match (before, after) {
+				(Some((was, one)), Some((now, other))) => {
+					was == now && (one == other || near(one, other))
+				}
+				(Some((_, one)), None) => near(one, Money::ZERO),
+				(None, None) => true,
+				(None, Some(_)) => false,
+			};
+			if same {
+				continue;
+			}
+			if typed.refuses && (row.cleared || row.reconciled) {
+				let is_moved = before.zip(after).is_some_and(|(was, now)| was.0 != now.0);
+				return Err(invalid(if row.reconciled {
+					words::unpaid_reconciled(row.date)
+				} else if is_moved {
+					words::unpaid_stays_put(row.date)
+				} else {
+					words::unpaid_cleared(row.date)
+				}));
+			}
+			stays.push(Stays {
+				row: unpaid(row.date, row.amount)?,
+				why: fixed(row),
+			});
+		}
+		Ok(stays)
+	}
+
 	/// The rows that would have another date or amount if they were ours.
 	fn stays<'p>(
 		&self,
 		fixed: impl Iterator<Item = &'p InterestPeriod>,
+		typed: &Typed,
 	) -> Result<Vec<Stays>, CoreError> {
 		let start = self.data.account_interest.get(self.account);
 		let start = start.map(|settings| settings.counts_from()).transpose()?;
@@ -367,33 +601,44 @@ impl<'a> Setups<'a> {
 			.filter(|period| start.is_some_and(|start| !period.is_settled(start)))
 			.filter_map(|period| Some((period, self.data.interest_row(period)?)))
 			.collect();
-		if fixed.is_empty() {
+		let figures = self.data.unpaid_of(self.account).into_iter();
+		let figures = figures.filter(|figure| self.data.unpaid_row(figure).is_some());
+		let unpaid: BTreeSet<_> = figures.map(|figure| figure.id.clone()).collect();
+		if fixed.is_empty() && unpaid.is_empty() {
 			return Ok(Vec::new());
 		}
-		let all = self.recorded();
+		let all = Aside {
+			periods: self.recorded(),
+			unpaid,
+		};
 		let (was, will) = (
 			self.entries(self.was, &all)?,
 			self.entries(self.will, &all)?,
 		);
+		let mut stays = self.unpaid_stays(typed, &was, &will)?;
+		let (was, will) = (was.periods, will.periods);
 		let differs = |period: &InterestPeriod| {
 			let figure = |entry: Option<&Entry>| entry.map(|entry| (entry.end, entry.amount));
 			figure(in_place(&was, period)) != figure(in_place(&will, period))
 		};
 		let fixed = fixed.into_iter().filter(|(period, _)| differs(period));
-		fixed
-			.map(|(_, row)| {
-				Ok(Stays {
-					row: magnitude(row.date, row.amount)?,
-					why: if row.reconciled {
-						Fixed::Reconciled
-					} else if row.cleared {
-						Fixed::Cleared
-					} else {
-						Fixed::OwnFigure
-					},
-				})
-			})
-			.collect()
+		for (_, row) in fixed {
+			stays.push(Stays {
+				row: magnitude(row.date, row.amount)?,
+				why: self::fixed(row),
+			});
+		}
+		Ok(stays)
+	}
+}
+
+fn fixed(row: &Transaction) -> Fixed {
+	if row.reconciled {
+		Fixed::Reconciled
+	} else if row.cleared {
+		Fixed::Cleared
+	} else {
+		Fixed::OwnFigure
 	}
 }
 

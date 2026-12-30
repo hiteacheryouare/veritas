@@ -9,7 +9,7 @@ const SHOWN: usize = 3;
 /// The waiting entries a shortened list leaves out (INT-6.14).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HiddenEntries {
-	/// What names each, oldest first.
+	/// The last day of each, oldest first.
 	pub ends: Vec<CivilDate>,
 	/// Above 0 for savings, below 0 for a loan.
 	pub total: Money,
@@ -42,7 +42,7 @@ fn apart<T>(all: &[T], stays: impl Fn(&T) -> bool) -> (Vec<&T>, Vec<&T>) {
 
 pub fn hidden_entries(waiting: &[Entry]) -> Result<Option<HiddenEntries>, CoreError> {
 	let (shown, hidden) = apart(waiting, |entry| {
-		entry.is_answered_alone() || entry.unrated.is_some()
+		entry.is_answered_alone() || entry.unrated.is_some() || entry.unpaid.is_some()
 	});
 	if hidden.is_empty() {
 		return Ok(None);
@@ -70,12 +70,12 @@ pub fn hidden_entries(waiting: &[Entry]) -> Result<Option<HiddenEntries>, CoreEr
 }
 
 pub fn hidden_revisions(revised: &[Revised]) -> Result<Option<HiddenRevisions>, CoreError> {
-	let (_, hidden) = apart(revised, |_| false);
+	let (_, hidden) = apart(revised, |one| one.unpaid().is_some());
 	if hidden.is_empty() {
 		return Ok(None);
 	}
 	Ok(Some(HiddenRevisions {
-		ends: hidden.iter().map(|one| one.period.end).collect(),
+		ends: hidden.iter().map(|one| one.end).collect(),
 		recorded: Money::checked_sum(hidden.iter().map(|one| one.recorded))?,
 		now: Money::checked_sum(hidden.iter().map(|one| one.now))?,
 	}))
