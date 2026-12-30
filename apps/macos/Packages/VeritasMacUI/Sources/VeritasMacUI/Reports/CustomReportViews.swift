@@ -133,7 +133,7 @@ struct CustomReportCard: View {
 				} else if withoutColor, CustomReportChart.colorsGroups(view.settings) {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
 						CustomReportChart(data: data, settings: view.settings, format: format)
-						ReportLegend(series: CustomReportChart.legend(data, settings: view.settings, withoutColor: true))
+						ReportLegend(series: CustomReportChart.legend(data, settings: view.settings, withoutColor: true), isGrid: ReportGraph(view.settings.graphType) == .donut)
 							.frame(height: 72)
 					}
 				} else {
@@ -226,11 +226,14 @@ struct CustomReportChart: View {
 		if settings.totalMode || graph.drawsTotals {
 			switch graph {
 			case .donut:
-				Chart(series) { group in
-					SectorMark(angle: .value("Amount", abs(Double(group.total))), innerRadius: .ratio(0.6), angularInset: 1)
+				let whole = series.reduce(0) { $0 + abs(Double($1.total)) }
+				Chart(series.filter { $0.total != 0 }) { group in
+					SectorMark(angle: .value("Amount", abs(Double(group.total))), innerRadius: .ratio(0.6), angularInset: DonutLabels.inset(abs(Double(group.total)), of: whole))
 						.foregroundStyle(by: .value("Group", group.id))
 				}
-				.chartPlotStyle { plot in plot.padding(.horizontal, withoutColor ? DonutLabels.width : 0) }
+				.chartPlotStyle { plot in
+					plot.padding(.horizontal, withoutColor ? DonutLabels.width : 0).padding(.vertical, withoutColor ? Spacing.s2 : 0)
+				}
 				.chartOverlay { proxy in
 					if withoutColor {
 						GeometryReader { geometry in
@@ -292,12 +295,15 @@ struct CustomReportChart: View {
 	}
 }
 
-/// Names beside a donut's slices, with Differentiate Without Color on: each beside its slice's middle
-/// just outside the ring, on the slice's side, pushed apart so small slices' names never overlap.
-/// When a side has more names than lines, its smallest slices go unnamed and keep their name in the legend.
+/// Names beside a donut's slices, with Differentiate Without Color on. A slice whose outer arc is
+/// shorter than a line gets none and keeps its name in the legend. Each name sits level with its
+/// slice's middle, 4 pt off the ring, placed largest first; one that would overlap or leave the
+/// chart moves by the least that works, 8 pt at most, and is left out if it would stop facing its slice.
 enum DonutLabels {
 	static let width: CGFloat = 112
 	static let lineHeight: CGFloat = 16
+	static let leastArc: CGFloat = 16
+	static let mostShift: CGFloat = Spacing.s2
 
 	struct Placed {
 		let index: Int
@@ -305,33 +311,79 @@ enum DonutLabels {
 		let isRight: Bool
 	}
 
-	/// Slices start at the top and run clockwise, as SectorMark draws them. `within` is the height names may use.
-	static func place(_ sizes: [Double], center: CGPoint, radius: CGFloat, within height: ClosedRange<CGFloat>) -> [Placed] {
+	/// Slices under 2% of the whole lose the gap between slices, so they stay visible.
+	static func inset(_ size: Double, of whole: Double) -> CGFloat {
+		whole > 0 && size / whole < 0.02 ? 0 : 1
+	}
+
+	/// Where a slice starts and ends, as fractions of the ring from the top, clockwise, as SectorMark draws them.
+	static func spans(_ sizes: [Double]) -> [ClosedRange<Double>?] {
 		let whole = sizes.reduce(0, +)
-		guard whole > 0 else { return [] }
-		let reach = radius + Spacing.s1
+		guard whole > 0 else { return sizes.map { _ in nil } }
 		var before = 0.0
-		let wanted = sizes.enumerated().compactMap { index, size -> (index: Int, y: CGFloat, size: Double, isRight: Bool)? in
-			defer { before += size }
-			guard size > 0 else { return nil }
-			let angle = -Double.pi / 2 + 2 * Double.pi * (before + size / 2) / whole
-			return (index, center.y + CGFloat(sin(angle)) * reach, size, cos(angle) >= 0)
+		return sizes.map { size in
+			defer { before += max(size, 0) }
+			return size > 0 ? (before / whole)...((before + size) / whole) : nil
 		}
+	}
+
+	/// The fraction of the ring a point lies at, seen from the center.
+	static func fraction(of point: CGPoint, around center: CGPoint) -> Double? {
+		let (dx, dy) = (Double(point.x - center.x), Double(point.y - center.y))
+		guard dx != 0 || dy != 0 else { return nil }
+		let turn = (atan2(dy, dx) + Double.pi / 2) / (2 * Double.pi)
+		return turn - turn.rounded(.down)
+	}
+
+	/// The name's line box as drawn: starting at `point` and running away from the ring.
+	static func box(_ label: Placed) -> CGRect {
+		let length = width - Spacing.s2
+		return CGRect(x: label.isRight ? label.point.x : label.point.x - length, y: label.point.y - lineHeight / 2, width: length, height: lineHeight)
+	}
+
+	/// `within` is the height names may use.
+	static func place(_ sizes: [Double], center: CGPoint, radius: CGFloat, within height: ClosedRange<CGFloat>) -> [Placed] {
+		let reach = radius + Spacing.s1
 		let top = height.lowerBound + lineHeight / 2
 		let bottom = height.upperBound - lineHeight / 2
-		guard bottom >= top else { return [] }
-		let lines = Int(((bottom - top) / lineHeight).rounded(.down)) + 1
-		return [true, false].flatMap { right in
-			let named = wanted.filter { $0.isRight == right }.sorted { $0.size > $1.size }.prefix(lines).sorted { $0.y < $1.y }
-			var ys = named.map(\.y)
-			for i in ys.indices { ys[i] = max(ys[i], i == 0 ? top : ys[i - 1] + lineHeight) }
-			for i in ys.indices.reversed() { ys[i] = min(ys[i], i == ys.count - 1 ? bottom : ys[i + 1] - lineHeight) }
-			return zip(named, ys).map { label, y in
-				let nearest = max(0, abs(y - center.y) - lineHeight / 2)
-				let out = nearest < reach ? (reach * reach - nearest * nearest).squareRoot() : 0
-				return Placed(index: label.index, point: CGPoint(x: center.x + (right ? out : -out), y: y), isRight: right)
-			}
+		var named: [(index: Int, span: ClosedRange<Double>)] = []
+		for (index, span) in spans(sizes).enumerated() {
+			guard let span else { continue }
+			let arc = CGFloat(span.upperBound - span.lowerBound) * 2 * CGFloat.pi * radius
+			if arc >= leastArc { named.append((index, span)) }
 		}
+		named.sort { first, second in
+			sizes[first.index] == sizes[second.index] ? first.index < second.index : sizes[first.index] > sizes[second.index]
+		}
+		var placed: [Placed] = []
+		for (index, span) in named {
+			let middle = 2 * Double.pi * (span.lowerBound + span.upperBound) / 2 - Double.pi / 2
+			let right = cos(middle) >= 0
+			let wanted = center.y + CGFloat(sin(middle)) * reach
+			let taken: [CGFloat] = placed.filter { $0.isRight == right }.map(\.point.y)
+			func fits(_ y: CGFloat) -> Bool {
+				guard y >= top - 0.001, y <= bottom + 0.001 else { return false }
+				return taken.allSatisfy { other in abs(other - y) >= lineHeight - 0.001 }
+			}
+			var candidates: [CGFloat] = [wanted, top, bottom]
+			for other in taken { candidates += [other - lineHeight, other + lineHeight] }
+			let nearest = candidates.filter(fits).min { abs($0 - wanted) < abs($1 - wanted) }
+			guard let y = nearest, abs(y - wanted) <= mostShift + 0.001 else { continue }
+			let nearestRise = max(0, abs(y - center.y) - lineHeight / 2)
+			let out = nearestRise < reach ? (reach * reach - nearestRise * nearestRise).squareRoot() : 0
+			let label = Placed(index: index, point: CGPoint(x: center.x + (right ? out : -out), y: y), isRight: right)
+			guard faces(label, span: span, center: center) else { continue }
+			placed.append(label)
+		}
+		return placed
+	}
+
+	/// The point of the name's box nearest the ring's center lies within its slice's angle.
+	static func faces(_ label: Placed, span: ClosedRange<Double>, center: CGPoint) -> Bool {
+		let line = box(label)
+		let nearest = CGPoint(x: min(max(center.x, line.minX), line.maxX), y: min(max(center.y, line.minY), line.maxY))
+		guard let at = fraction(of: nearest, around: center) else { return false }
+		return span.contains(at) || span.contains(at + 1)
 	}
 }
 
@@ -352,9 +404,12 @@ struct ReportLegend: View {
 	}
 
 	let series: [Entry]
+	/// A donut card's names read across in ring order, in as many columns as fit.
+	var isGrid = false
 
-	init(series: [ReportSeries]) {
+	init(series: [ReportSeries], isGrid: Bool = false) {
 		self.series = series.map { Entry(id: $0.id, name: $0.name, color: $0.color) }
+		self.isGrid = isGrid
 	}
 
 	init(accounts: [NetWorthCardSeries]) {
@@ -363,16 +418,13 @@ struct ReportLegend: View {
 
 	var body: some View {
 		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				ForEach(series) { group in
-					HStack(spacing: Spacing.s2) {
-						Circle().fill(CardPalette.color(group.color))
-							.overlay { Circle().strokeBorder(CardPalette.edge(group.color), lineWidth: 1) }
-							.frame(width: 10, height: 10)
-						Text(group.name).lineLimit(1).truncationMode(.tail)
+			Group {
+				if isGrid {
+					LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Spacing.s4, alignment: .leading)], alignment: .leading, spacing: Spacing.s2) {
+						entries
 					}
-					.font(.text(.caption))
-					.help(group.name)
+				} else {
+					VStack(alignment: .leading, spacing: Spacing.s2) { entries }
 				}
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
@@ -380,6 +432,19 @@ struct ReportLegend: View {
 		.scrollIndicators(.automatic)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("customReport.legend")
+	}
+
+	private var entries: some View {
+		ForEach(series) { group in
+			HStack(spacing: Spacing.s2) {
+				Circle().fill(CardPalette.color(group.color))
+					.overlay { Circle().strokeBorder(CardPalette.edge(group.color), lineWidth: 1) }
+					.frame(width: 10, height: 10)
+				Text(group.name).lineLimit(1).truncationMode(.tail)
+			}
+			.font(.text(.caption))
+			.help(group.name)
+		}
 	}
 }
 

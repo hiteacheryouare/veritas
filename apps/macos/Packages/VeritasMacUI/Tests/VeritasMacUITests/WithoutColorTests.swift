@@ -32,7 +32,12 @@ struct WithoutColorTests {
 		#expect(try changed(pixels(row.selectionOutline(false).environment(\.withoutColorOverride, true)), pixels(row)) < 40)
 	}
 
-	private func expectClearOfTheRing(_ placed: [DonutLabels.Placed], center: CGPoint, radius: CGFloat, within height: ClosedRange<CGFloat>) {
+	static let tenSlices: [Double] = [600_000, 150_000, 120_000, 90_000, 4_000, 3_000, 2_000, 1_500, 1_000, 500]
+
+	/// Checks every rule a placed name must meet, worked out here rather than read back from `DonutLabels`.
+	private func expectNamesFollowTheRules(_ placed: [DonutLabels.Placed], sizes: [Double], center: CGPoint, radius: CGFloat, within height: ClosedRange<CGFloat>, mostShift: CGFloat = 8) {
+		let whole = sizes.reduce(0, +)
+		let half = DonutLabels.lineHeight / 2
 		for side in [true, false] {
 			let ys = placed.filter { $0.isRight == side }.map(\.point.y).sorted()
 			for (upper, lower) in zip(ys, ys.dropFirst()) {
@@ -40,12 +45,25 @@ struct WithoutColorTests {
 			}
 		}
 		for label in placed {
-			let half = DonutLabels.lineHeight / 2
-			#expect(label.isRight ? label.point.x >= center.x : label.point.x <= center.x, "beside its own side of the ring")
-			#expect(hypot(label.point.x - center.x, label.point.y - center.y) >= radius, "\(label.index) starts outside the ring")
-			let nearest = CGPoint(x: label.point.x, y: min(max(center.y, label.point.y - half), label.point.y + half))
-			#expect(hypot(nearest.x - center.x, nearest.y - center.y) >= radius - 0.001, "no part of \(label.index)'s line covers the ring")
-			#expect(label.point.y - half >= height.lowerBound - 0.001 && label.point.y + half <= height.upperBound + 0.001, "inside the card")
+			let start = sizes[..<label.index].reduce(0, +) / whole
+			let end = start + sizes[label.index] / whole
+			let middle = 2 * Double.pi * (start + end) / 2 - Double.pi / 2
+			#expect(label.isRight == (cos(middle) >= 0), "\(label.index) is on its slice's side")
+			let wanted = center.y + CGFloat(sin(middle)) * (radius + 4)
+			#expect(abs(label.point.y - wanted) <= mostShift + 0.001, "\(label.index) moved \(abs(label.point.y - wanted)) pt")
+			let (lineTop, lineBottom): (CGFloat, CGFloat) = (label.point.y - half, label.point.y + half)
+			#expect(lineTop >= height.lowerBound - 0.001, "inside the chart")
+			#expect(lineBottom <= height.upperBound + 0.001, "inside the chart")
+			let length: CGFloat = DonutLabels.width - 8
+			let left: CGFloat = label.isRight ? label.point.x : label.point.x - length
+			let nearestX: CGFloat = min(max(center.x, left), left + length)
+			let nearestY: CGFloat = min(max(center.y, lineTop), lineBottom)
+			let (dx, dy) = (Double(nearestX - center.x), Double(nearestY - center.y))
+			#expect((dx * dx + dy * dy).squareRoot() >= Double(radius) - 0.001, "no part of \(label.index)'s line covers the ring")
+			var turn: Double = (atan2(dy, dx) + Double.pi / 2) / (2 * Double.pi)
+			turn -= turn.rounded(.down)
+			#expect((start...end).contains(turn) || (start...end).contains(turn + 1), "\(label.index)'s line faces its own slice, \(start)...\(end), not \(turn)")
+			#expect(CGFloat(end - start) * 2 * .pi * radius >= 16, "\(label.index)'s arc is long enough for a name")
 		}
 	}
 
@@ -53,22 +71,40 @@ struct WithoutColorTests {
 		let sizes: [Double] = [6_000, 1_500, 1_200, 900, 40, 30, 20, 15, 10, 5]
 		let center = CGPoint(x: 200, y: 120)
 		let placed = DonutLabels.place(sizes, center: center, radius: 80, within: 0...240)
-		#expect(Set(placed.map(\.index)) == Set(sizes.indices), "every slice is named")
-		expectClearOfTheRing(placed, center: center, radius: 80, within: 0...240)
+		#expect(Set(placed.map(\.index)) == [0, 1, 2, 3], "only slices with room for a name get one")
+		expectNamesFollowTheRules(placed, sizes: sizes, center: center, radius: 80, within: 0...240)
 		#expect(DonutLabels.place([0, 0], center: center, radius: 80, within: 0...240).isEmpty)
+	}
+
+	/// The card at 520 by 320 and at 520 by 240: a 192 and a 112 pt plot.
+	@Test(arguments: [(CGFloat(96), CGFloat(208)), (56, 128)])
+	func theSameFourNamesAtBothSizesWithNoneMoved(radius: CGFloat, height: CGFloat) {
+		let center = CGPoint(x: 260, y: height / 2)
+		let placed = DonutLabels.place(Self.tenSlices, center: center, radius: radius, within: 0...height)
+		#expect(placed.map(\.index) == [0, 1, 2, 3], "Rent, Groceries, Dining out and Gas, largest first")
+		expectNamesFollowTheRules(placed, sizes: Self.tenSlices, center: center, radius: radius, within: 0...height, mostShift: 0)
 	}
 
 	@Test func aLongRunOfNamesStaysInsideAShortCardAndTheSmallestGoUnnamed() {
 		let sizes: [Double] = [6_000] + (1...29).map { Double(30 - $0) }
 		let center = CGPoint(x: 200, y: 60)
 		let placed = DonutLabels.place(sizes, center: center, radius: 50, within: 0...120)
-		expectClearOfTheRing(placed, center: center, radius: 50, within: 0...120)
-		#expect(placed.contains { $0.index == 0 }, "the biggest slice keeps its name")
-		let unnamed = Set(sizes.indices).subtracting(placed.map(\.index))
-		#expect(!unnamed.isEmpty, "seven lines a side can't hold thirty names")
-		let leftNamed = placed.filter { !$0.isRight }.map { sizes[$0.index] }
-		#expect(leftNamed.count == 7, "the small slices all sit on the left, and fill its lines")
-		#expect(unnamed.allSatisfy { sizes[$0] <= leftNamed.min()! }, "only the smallest go unnamed")
+		#expect(placed.map(\.index) == [0], "only the biggest slice has room for a name")
+		expectNamesFollowTheRules(placed, sizes: sizes, center: center, radius: 50, within: 0...120)
+	}
+
+	@Test func aCrowdedSideMovesANameAtMostEightPointsOrLeavesItOut() {
+		let sizes: [Double] = [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]
+		let center = CGPoint(x: 200, y: 60)
+		let placed = DonutLabels.place(sizes, center: center, radius: 40, within: 0...120)
+		#expect(!placed.isEmpty)
+		expectNamesFollowTheRules(placed, sizes: sizes, center: center, radius: 40, within: 0...120)
+	}
+
+	@Test func slicesUnderTwoPercentLoseTheirGap() {
+		#expect(DonutLabels.inset(1.99, of: 100) == 0)
+		#expect(DonutLabels.inset(2, of: 100) == 1)
+		#expect(Self.tenSlices.map { DonutLabels.inset($0, of: Self.tenSlices.reduce(0, +)) } == [1, 1, 1, 1, 0, 0, 0, 0, 0, 0])
 	}
 
 	@MainActor private final class Frames {

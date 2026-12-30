@@ -581,7 +581,9 @@ How much plain-English help shows depends on the experience answer from onboardi
 
 `ChartLegendRow` names a chart's lines and bars on one row when they fit, and in a column when they don't. Each `LegendSwatch` is a 10 pt bar or a 16 pt stroke. A stroke takes the dash pattern of the line it names, from the same constant the chart draws with (`ChartDash`, or `ForecastColors.dash` on Forecast), so the two can't drift apart. Two lines on one chart never differ by colour alone: one of them gets a dash.
 
-`ReportLegend` is the column beside the chart on a full page: a custom report's groups, or a stacked Net worth card's accounts, each with its colour dot.
+`ReportLegend` is the column beside the chart on a full page: a custom report's groups, or a stacked Net worth card's accounts, each with its colour dot. On a donut card it's a grid read across in ring order, with columns at least 104 pt wide, 16 pt between columns and 8 pt between rows, scrolling only when the card is too narrow to fit it. Stacks and Net worth keep the single column.
+
+A donut slice under 2% of the total draws with no gap between slices (`angularInset` 0), and every other slice keeps 1 pt. A tiny slice is never widened, and a group at zero draws nothing.
 
 ### With Differentiate Without Color on
 
@@ -589,7 +591,8 @@ Views read the setting through `@WithoutColor`, which a test or screenshot overr
 
 - Bars that sit side by side take a `BarFill`: expenses are `chartExpenseSoft` inside a `chartEdge` outline, and Overspending is the `DrainBar` hatch inside an edge. The legend's `BarSwatch` draws the same fill.
 - Stacked bars get a 1 pt gap between segments (`StackGap`), stacked areas a 1 pt line, and the legend lists them top of the stack first.
-- A custom report card shows its `ReportLegend`, lines take `ForecastLineStyle.dash`, and donut slices are named.
+- A custom report card shows its `ReportLegend`, and lines take `ForecastLineStyle.dash`.
+- Donut slices are named by `DonutLabels`. The plot is padded 112 pt each side and 8 pt top and bottom. Only a slice whose outer arc is at least 16 pt gets a name. The name's middle sits level with its slice's middle, on that slice's side, 4 pt off the ring. Names are placed largest first, ties in legend order. One that would overlap a placed name or leave the chart moves by the least that works, 8 pt at most, or is left out, and a placed name never moves. Last, the point of the name's line box nearest the ring's center must fall within its slice's angle, or the name is left out. A slice without a name keeps it in the legend.
 - A balance or net worth chart that crosses zero draws the zero line.
 - A selected or highlighted row gets the goal card's 2 pt `focusRing` outline (`selectionOutline`).
 

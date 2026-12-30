@@ -6,7 +6,7 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// A ten-slice donut card with Differentiate Without Color on, light and dark,
+/// A ten-slice donut card with Differentiate Without Color on, and once off, light and dark,
 /// into target/screenshots/without-color.
 @MainActor
 @Suite(.processGlobals)
@@ -28,11 +28,14 @@ struct DonutScreenshotTests {
 		let total = -sizes.reduce(0, +)
 		let data = CustomReportData(start: "2026-11-01", end: "2026-11-30", groups: groups, intervals: [], total: total, totals: balances(total))
 		let settings = StubReports.settings(id: "donut", name: "Spending by envelope", groupBy: .category, totalMode: true, graph: "DonutGraph")
-		let card = CustomReportCard(view: CustomReportView(settings: settings, data: data, problem: nil), format: MoneyFormat(currencySymbol: "$"))
-			.padding(Spacing.s4)
-			.environment(\.withoutColorOverride, true)
-		try render(card, named: "donut-card", size: CGSize(width: 520, height: 320))
-		try render(card, named: "donut-card-short", size: CGSize(width: 520, height: 240))
+		let card = { (withoutColor: Bool) in
+			CustomReportCard(view: CustomReportView(settings: settings, data: data, problem: nil), format: MoneyFormat(currencySymbol: "$"))
+				.padding(Spacing.s4)
+				.environment(\.withoutColorOverride, withoutColor)
+		}
+		try render(card(true), named: "donut-card", size: CGSize(width: 520, height: 320))
+		try render(card(true), named: "donut-card-short", size: CGSize(width: 520, height: 240))
+		try render(card(false), named: "donut-card-setting-off", size: CGSize(width: 520, height: 320))
 	}
 
 	private func render(_ view: some View, named name: String, size: CGSize) throws {
