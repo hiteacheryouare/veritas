@@ -1040,8 +1040,11 @@ fn assert_no_day_is_counted_twice(book: &Book) {
 		let account = id(name);
 		let entries = interest.entries(&account).unwrap().into_iter();
 		let entries: Vec<_> = entries.filter(|entry| entry.unpaid.is_none()).collect();
+		// A row can be dated after the last day it holds, and hold interest left
+		// unpaid from before its own days (INT-11).
 		for pair in entries.windows(2) {
-			assert!(pair[0].end < pair[1].start, "{name}: {pair:?}");
+			let last = pair[0].holds.map_or(pair[0].end, |held| held.through);
+			assert!(last < pair[1].start, "{name}: {pair:?}");
 		}
 		for entry in &entries {
 			assert!(entry.start <= entry.end && entry.end < book.today);
@@ -1729,7 +1732,8 @@ proptest! {
 			let linked = LinkedRows::new(book.data());
 			let interest = InterestBook::new(&linked, book.today).unwrap();
 			let waiting = interest.waiting(&name).unwrap().into_iter();
-			waiting.map(|entry| (entry.end, entry.amount)).collect()
+			let months = waiting.filter(|entry| entry.unpaid.is_none());
+			months.map(|entry| (entry.end, entry.amount)).collect()
 		};
 		let waited = came_to(&book);
 		if details(&mut book, loan, says).is_err() {
