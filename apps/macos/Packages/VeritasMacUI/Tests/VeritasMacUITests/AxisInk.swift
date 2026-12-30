@@ -73,10 +73,11 @@ struct AxisInk {
 		return (host.bounds.width - 8, (CGFloat(first) / drawn.scale - 4)...(CGFloat(last + 1) / drawn.scale - 4))
 	}
 
-	/// What differs between the labels the plan picks and the ink under the plot, line by line.
-	/// A label's place may fall anywhere inside a pixel and the ink's edge may round either way, so
-	/// its ink may sit up to a pixel and a half from where the same text drawn alone puts it.
-	func faults(plot: CGRect, count: Int, labels: [Label]) throws -> [String] {
+	/// What differs between the labels the plan picks and the ink under the plot, line by line, read
+	/// `reach` points past each side of the plot. A label's place may fall anywhere inside a pixel and
+	/// the ink's edge may round either way, so its ink may sit up to a pixel and a half from where the
+	/// same text drawn alone puts it.
+	func faults(plot: CGRect, count: Int, labels: [Label], reach: CGFloat = 0) throws -> [String] {
 		guard let lineCount = labels.first?.lines.count else { return ["the plan picks no label"] }
 		let tolerance = 1.5 / scale
 		let band = plot.width / CGFloat(count)
@@ -93,7 +94,8 @@ struct AxisInk {
 				break
 			}
 			let rows = top..<min(top + lineHeight, bitmap.pixelsHigh)
-			let ink = inkColumns(rows: rows, columns: columns, on: background).map { CGFloat($0) / scale }
+			let read = max(0, Int(floor((plot.minX - reach) * scale)))..<min(bitmap.pixelsWide, Int(ceil((plot.maxX + reach) * scale)))
+			let ink = inkColumns(rows: rows, columns: read, on: background).map { CGFloat($0) / scale }
 			var explained: [ClosedRange<CGFloat>] = []
 			for label in labels {
 				let alone = try Self.alone(label.lines[line], on: background)

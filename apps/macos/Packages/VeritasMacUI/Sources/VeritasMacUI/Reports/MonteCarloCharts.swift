@@ -13,7 +13,6 @@ import VeritasKit
 			AxisValueLabel {
 				Text(label).font(.figures(.caption)).foregroundStyle(.textTertiary)
 					.fixedSize()
-					.reportsFrame("age.\(label)")
 			}
 		}
 	}
