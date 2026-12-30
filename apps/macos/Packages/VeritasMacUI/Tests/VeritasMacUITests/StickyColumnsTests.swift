@@ -57,7 +57,7 @@ struct StickyColumnsTests {
 		let scroll = BudgetScroll()
 		scroll.set(true)
 		for width in [1100.0, 626.0] {
-			let drawn = try DrawnText.texts(in: StickyColumns(scroll: scroll, sheet: sheet, screen: screen) {}, size: CGSize(width: width, height: 32))
+			let drawn = try DrawnText.texts(in: StickyColumns(scroll: scroll, sheet: sheet, screen: screen) {}, size: CGSize(width: width, height: 32)).joined(separator: " ")
 			#expect(drawn.contains("Envelope"), "\(width): \(drawn)")
 			#expect(drawn.contains(MoneyFormat().amount(sheet.toBudget)), "\(width): \(drawn)")
 		}
