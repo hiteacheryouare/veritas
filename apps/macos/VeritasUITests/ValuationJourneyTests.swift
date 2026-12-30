@@ -128,8 +128,8 @@ final class ValuationJourneyTests: XCTestCase {
 		XCTAssertTrue(waitUntil(timeout: 15) { saving.exists }, "the move is previewed and asks what it's for")
 		sheet.buttons["moveMoney.save"].click()
 		let stopped = app.descendants(matching: .any)["save.stopped"]
-		XCTAssertTrue(stopped.waitForExistence(timeout: 10), "money coming into the budget asks for an envelope")
-		XCTAssertTrue(app.text(of: stopped).contains("Choose an envelope."))
+		XCTAssertTrue(stopped.waitForExistence(timeout: 10), "money coming into the budget asks where it's from")
+		XCTAssertTrue(app.text(of: stopped).contains("Choose where this money is from."))
 		saving.click()
 		sheet.popUpButtons["purpose.envelope"].click()
 		app.menuItems["Investments"].click()
