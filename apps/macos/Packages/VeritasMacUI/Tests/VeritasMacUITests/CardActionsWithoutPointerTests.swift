@@ -34,6 +34,30 @@ struct CardActionsWithoutPointerTests {
 	}
 }
 
+/// An envelope group's ⋯ draws only on hover, so VoiceOver opens the same menu on the group's head.
+@MainActor
+@Suite(.serialized, .processGlobals)
+struct GroupMenuWithoutPointerTests {
+	@Test func voiceOverOpensAGroupsMenuWithoutTheMoreButton() async throws {
+		try await AppClock.$override.withValue(AppClock(day: "2026-11-15")) {
+			let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+			workspace.chooseMonthCount(1)
+			await workspace.reopen(document: StubLaunch.budgetDocument)
+			let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
+			await screen.load()
+			let window = TakeoverWindow(size: CGSize(width: 1200, height: 900)) { BudgetScreen(workspace: workspace, screen: screen) }
+			defer { window.close() }
+			let group = try await ConfirmButtonPressTests.find("group.everyday", in: window)
+			#expect(ConfirmButtonPressTests.element("group.everyday.more", in: window.host) == nil, "the ⋯ is out of reach without the pointer")
+			let menu = ShownMenu.titles(showing: group)
+			#expect(menu.shown, "VO-Shift-M opens the group's menu")
+			for title in ["Rename Group…", "Hide Group", "Add Note…"] {
+				#expect(menu.titles.contains(title), "the menu has \(title), as the ⋯ does: \(menu.titles)")
+			}
+		}
+	}
+}
+
 /// Asks an element for its menu the way VO-Shift-M does and reads the menu AppKit is handed,
 /// without drawing it: NSMenu's pop-up methods are swapped for ones that only record it.
 @MainActor
