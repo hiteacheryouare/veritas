@@ -64,6 +64,23 @@ struct GroupMenuWithoutPointerTests {
 enum ShownMenu {
 	nonisolated(unsafe) fileprivate static var titles: [String]?
 
+	/// Picks `title` from the menu that `open` opens, and closes it. `false` when no menu holds it.
+	static func choose(_ title: String, in window: TakeoverWindow, _ open: () -> Void) async -> Bool {
+		nonisolated(unsafe) var isChosen = false
+		let watch = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
+			nonisolated(unsafe) let opened = note.object as? NSMenu
+			MainActor.assumeIsolated {
+				guard let menu = opened else { return }
+				let index = menu.indexOfItem(withTitle: title)
+				if index >= 0 { menu.performActionForItem(at: index); isChosen = true }
+				menu.cancelTracking()
+			}
+		}
+		defer { NotificationCenter.default.removeObserver(watch) }
+		open()
+		return await window.until(5) { isChosen }
+	}
+
 	static func titles(showing node: NSObject) -> (shown: Bool, titles: [String]) {
 		titles = nil
 		let swaps: [(AnyClass, Selector, Selector)] = [

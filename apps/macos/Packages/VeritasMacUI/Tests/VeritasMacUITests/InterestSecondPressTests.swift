@@ -38,6 +38,19 @@ final class PinnedClock {
 		}
 	}
 
+	/// A key on one button of the window, whichever one Return is for.
+	func press(on identifier: String, in window: TakeoverWindow) async throws {
+		let button = try await ConfirmButtonPressTests.enabled(identifier, in: window)
+		let key = NSEvent.keyEvent(
+			with: .keyDown, location: .zero, modifierFlags: [], timestamp: now, windowNumber: window.window.windowNumber, context: nil,
+			characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+		)
+		NSApp.setValue(key, forKey: "currentEvent")
+		_ = button.perform(NSSelectorFromString("accessibilityPerformPress"))
+		NSApp.setValue(nil, forKey: "currentEvent")
+		await window.settle()
+	}
+
 	/// A key on a popover's button. A popover is a window of its own, so the press is made there with the key as the current event.
 	func press(_ pressed: TakeoverWindow.Key = .return, on identifier: String, inPopoverOf window: TakeoverWindow) async throws {
 		var button: NSObject?

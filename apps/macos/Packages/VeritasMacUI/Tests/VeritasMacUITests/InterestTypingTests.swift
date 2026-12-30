@@ -365,31 +365,40 @@ struct InterestTypingTests {
 		}
 	}
 
-	@Test func closingNewAccountWhileALoanIsAddedOpensNothingAfterIt() async throws {
+	@Test func newAccountStaysWhileItsLoanIsAddedAndOpensNothingWhenSomeoneTriedToLeave() async throws {
 		try await InterestScreens.on {
-			for isSlow in [false, true] {
+			let (window, model, before) = try await addingALoan(rate: "6.5")
+			defer { window.close() }
+			let (finish, finishes) = AsyncStream.makeStream(of: Void.self)
+			_ = await model.workspace.report { ($0 as? StubSession)?.beforeAccountAdded = { for await _ in finish { break } } }
+			_ = try await Press.enabled("newAccount.add", in: window)
+			try #require(window.keyDown(.return))
+			await window.settle(0.6)
+			window.keyDown(.escape)
+			await window.settle(0.6)
+			#expect(window.center.entries.count == 1 && Press.element("newAccount.add", in: window.host) != nil, "it stays while the loan is being added")
+
+			finishes.yield()
+			#expect(await window.until { window.center.entries.isEmpty }, "and closes once it's there")
+			#expect(await !window.until(1) { !window.center.entries.isEmpty }, "nothing opens after it")
+			#expect(try await added(to: before, model).map(\.name) == ["Boat loan"])
+		}
+	}
+
+	/// The press is still being checked, so leaving takes it back.
+	@Test func leavingNewAccountBeforeItStartsAddingAddsNothing() async throws {
+		try await InterestScreens.on {
+			for leave in ["escape", "closeTop"] {
 				let (window, model, before) = try await addingALoan(rate: "6.5")
 				defer { window.close() }
-				let (finish, finishes) = AsyncStream.makeStream(of: Void.self)
-				if isSlow {
-					_ = await model.workspace.report { ($0 as? StubSession)?.beforeAccountAdded = { for await _ in finish { break } } }
-				}
+				let steps = model.workspace.stepCount
 				_ = try await Press.enabled("newAccount.add", in: window)
 				try #require(window.keyDown(.return))
-				if isSlow { await window.settle(0.3) }
-				try #require(window.keyDown(.escape))
-				if isSlow {
-					#expect(await window.until { window.center.entries.isEmpty })
-					await window.settle(0.6)
-					finishes.yield()
-				}
-				var loans: [AccountDetail] = []
-				for _ in 0..<300 where loans.isEmpty {
-					await window.settle(0.1)
-					loans = try await added(to: before, model)
-				}
-				#expect(loans.map(\.name) == ["Boat loan"], "the loan is still added")
-				#expect(await !window.until(1) { !window.center.entries.isEmpty }, "nothing opens after New Account is closed")
+				if leave == "escape" { try #require(window.keyDown(.escape)) } else { window.center.closeTop() }
+				#expect(await window.until { window.center.entries.isEmpty }, "\(leave) closes it")
+				#expect(await !window.until(1) { !window.center.entries.isEmpty })
+				#expect(model.workspace.stepCount == steps, "\(leave) adds nothing")
+				#expect(try await added(to: before, model).isEmpty)
 			}
 		}
 	}

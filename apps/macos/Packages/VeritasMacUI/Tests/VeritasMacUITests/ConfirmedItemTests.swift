@@ -62,14 +62,16 @@ struct ConfirmedItemTests {
 		#expect(await window.until { model.mappings.isEmpty }, "the mapping is gone")
 	}
 
-	static func reply(for workspace: WorkspaceModel) async throws -> String {
+	/// `budgeted` is what the AI app says each month has now.
+	static func reply(for workspace: WorkspaceModel, expecting budgeted: String? = nil) async throws -> String {
+		let expect = budgeted.map { "\"expect\": { \"budgeted\": \"\($0)\" }, " } ?? ""
 		let asOf = Date().ISO8601Format()
 		let export = try #require(try await workspace.quietly { try await $0.aiSnapshot(aiSnapshotDefaults(), today: WorkspaceModel.today(), asOf: asOf) })
 		let snapshot = try #require(try JSONSerialization.jsonObject(with: Data(export.json.utf8)) as? [String: Any])
 		let budgetId = try #require(snapshot["budgetId"] as? String)
 		let changes = ["321.00", "322.00"].enumerated().map { index, amount in
 			"""
-			{ "id": "c\(index)", "op": "budget.set", "month": "2026-1\(index + 1)", "category": { "categoryId": "\(TakeoverJourneyTests.groceries)" }, "amount": "\(amount)", "reason": "A little more for groceries." }
+			{ "id": "c\(index)", "op": "budget.set", "month": "2026-1\(index + 1)", "category": { "categoryId": "\(TakeoverJourneyTests.groceries)" }, "amount": "\(amount)", \(expect)"reason": "A little more for groceries." }
 			"""
 		}
 		return """

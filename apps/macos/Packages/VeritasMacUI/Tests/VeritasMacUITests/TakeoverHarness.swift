@@ -62,7 +62,7 @@ final class TakeoverWindow {
 	}
 
 	enum Key {
-		case escape, `return`, space, down, right, pageDown, home, end
+		case escape, `return`, space, down, right, pageDown, home, end, tab, backtab
 
 		var characters: String {
 			switch self {
@@ -74,6 +74,8 @@ final class TakeoverWindow {
 			case .pageDown: "\u{F72D}"
 			case .home: "\u{F729}"
 			case .end: "\u{F72B}"
+			case .tab: "\t"
+			case .backtab: "\u{19}"
 			}
 		}
 
@@ -87,6 +89,7 @@ final class TakeoverWindow {
 			case .pageDown: 121
 			case .home: 115
 			case .end: 119
+			case .tab, .backtab: 48
 			}
 		}
 	}
@@ -125,7 +128,7 @@ final class TakeoverWindow {
 			} else {
 				await pressNow(key)
 			}
-		case .space, .down, .right, .pageDown, .home, .end: await pressNow(key)
+		case .space, .down, .right, .pageDown, .home, .end, .tab, .backtab: await pressNow(key)
 		}
 	}
 
@@ -144,6 +147,27 @@ final class TakeoverWindow {
 		await settle()
 	}
 
+	/// Presses a key in the field being typed in, as the app's own queue sends it: straight to the window, as its current event.
+	func pressInField(_ key: Key, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) async {
+		let down = event(.keyDown, key, at: time)
+		NSApp.setValue(down, forKey: "currentEvent")
+		window.sendEvent(down)
+		NSApp.setValue(nil, forKey: "currentEvent")
+		window.sendEvent(event(.keyUp, key, at: time))
+		await settle()
+	}
+
+	/// Types one character on whatever has the keys, for a control that isn't a text field.
+	func typeKey(_ character: String) {
+		for type in [NSEvent.EventType.keyDown, .keyUp] {
+			let event = NSEvent.keyEvent(
+				with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+				context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 0
+			)!
+			window.sendEvent(event)
+		}
+	}
+
 	/// One key down, there and then, as the app's own queue would send it. `isRepeat` is for a key still held.
 	@discardableResult
 	func keyDown(_ key: Key, isRepeat: Bool = false, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
@@ -155,7 +179,7 @@ final class TakeoverWindow {
 
 	private func event(_ type: NSEvent.EventType, _ key: Key, isRepeat: Bool = false, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> NSEvent {
 		NSEvent.keyEvent(
-			with: type, location: .zero, modifierFlags: [], timestamp: time,
+			with: type, location: .zero, modifierFlags: key == .backtab ? .shift : [], timestamp: time,
 			windowNumber: window.windowNumber, context: nil, characters: key.characters,
 			charactersIgnoringModifiers: key.characters, isARepeat: isRepeat, keyCode: key.code
 		)!

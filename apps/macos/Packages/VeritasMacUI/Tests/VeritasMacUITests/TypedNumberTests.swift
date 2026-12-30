@@ -1,0 +1,264 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasCore
+@testable import VeritasDesign
+@testable import VeritasKit
+@testable import VeritasMacUI
+
+/// A percent, a count or a word saved with the cursor still in its field is saved as it's on screen. One nobody can read
+/// keeps the dialog open and says why.
+@MainActor
+@Suite(.serialized, .processGlobals)
+struct TypedNumberTests {
+	private typealias Press = ConfirmButtonPressTests
+	private typealias J = TakeoverJourneyTests
+
+	private enum Way: String, CaseIterable { case returnKey = "Return", click = "a click on Save" }
+
+	/// One field in a dialog that has just opened.
+	private struct Form {
+		let field: String
+		var refused: (typed: String, says: String)?
+		let typed: String
+		let save: String
+		var problem = ""
+		var size = TakeoverSize.medium
+		var before: (TakeoverWindow) async throws -> Void = { _ in }
+		var isDone: (() -> Bool)?
+		var ways = Way.allCases
+		let view: AnyView
+	}
+
+	private func press(_ way: Way, _ form: Form, in window: TakeoverWindow, _ clock: PinnedClock) async throws {
+		clock.moveOn()
+		switch way {
+		case .returnKey: await window.pressInField(.return, at: clock.now)
+		case .click:
+			window.click(try await window.middle(of: form.save))
+			await window.settle()
+		}
+	}
+
+	private func saves(_ open: () async throws -> Form, _ check: (Way) async throws -> Void) async throws {
+		for way in Way.allCases {
+			try await PinnedClock.hold { clock in
+				let form = try await open()
+				guard form.ways.contains(way) else { return }
+				let window = TakeoverWindow(size: CGSize(width: 1100, height: 900)) { PresentedOnce(size: form.size) { form.view } }
+				defer { window.close() }
+				await window.settle(0.6)
+				try await form.before(window)
+				try await window.focusField(form.field)
+				if let refused = form.refused {
+					try await window.selectAllAndType(refused.typed)
+					try await press(way, form, in: window, clock)
+					let problem = try await Press.find(form.problem, in: window)
+					#expect(Press.spoken(in: problem).joined().contains(refused.says), "\(refused.typed), \(way.rawValue)")
+					#expect(!window.center.entries.isEmpty)
+				}
+				try await window.focusField(form.refused?.typed ?? form.field)
+				try #require(window.window.firstResponder as? NSTextView).selectAll(nil)
+				try #require(window.window.firstResponder as? NSTextView).insertText(form.typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+				try await press(way, form, in: window, clock)
+				let isDone = form.isDone ?? { window.center.entries.isEmpty }
+				#expect(await window.until(20, isDone), "\(form.typed), \(way.rawValue): \(Press.element(form.problem, in: window.host).map(Press.spoken(in:)) ?? [])")
+				try await check(way)
+			}
+		}
+	}
+
+	// MARK: Bills
+
+	private func bill(in model: BillsModel, _ change: (inout BillEditing) -> Void) async throws -> BillEditing {
+		await model.startNew(.bill)
+		model.editing?.draft.name = "Amber lamp \(model.bills.count)"
+		model.editing?.draft.accountId = J.checking
+		model.editing?.draft.amount = .exact(amount: 1_100)
+		model.editing?.repeats = true
+		var editing = try #require(model.editing)
+		change(&editing)
+		model.editing = editing
+		return editing
+	}
+
+	private func savedRule(in model: BillsModel, since before: Set<String>) throws -> BillRepeat {
+		let bill = try #require(model.bills.first { !before.contains($0.id) })
+		guard case .repeat(let rule)? = bill.draft?.date else { throw FfiError.Invalid(message: "a repeating bill") }
+		return rule
+	}
+
+	@Test func howOftenABillRepeats() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			var before: Set<String> = []
+			try await saves {
+				before = Set(model.bills.map(\.id))
+				let editing = try await bill(in: model) {
+					$0.rule?.frequency = .weekly
+					$0.rule?.interval = 2
+				}
+				return Form(
+					field: "2", refused: ("1.5", "Enter a whole number of weeks, such as 1 or 3."), typed: "13", save: "billEditor.save", problem: "billEditor.problem",
+					isDone: { model.editing == nil }, view: AnyView(BillEditor(model: model, editing: editing))
+				)
+			} _: { way in
+				let saved = try savedRule(in: model, since: before)
+				#expect(saved.interval == 13, "\(way.rawValue)")
+			}
+		}
+	}
+
+	@Test func howManyTimesABillRepeats() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			var before: Set<String> = []
+			try await saves {
+				before = Set(model.bills.map(\.id))
+				let editing = try await bill(in: model) { $0.rule?.end = .afterOccurrences(count: 12) }
+				return Form(
+					field: "12", refused: ("12abc", "Enter a whole number of times, such as 12."), typed: "30", save: "billEditor.save", problem: "billEditor.problem",
+					isDone: { model.editing == nil }, view: AnyView(BillEditor(model: model, editing: editing))
+				)
+			} _: { way in
+				let saved = try savedRule(in: model, since: before)
+				#expect(saved.end == .afterOccurrences(count: 30), "\(way.rawValue)")
+			}
+		}
+	}
+
+	// MARK: Rules
+
+	private func savedDraft(in model: RulesModel, since before: Set<String>) throws -> RuleDraft {
+		model.edit(try #require(model.rules.first { !before.contains($0.id) }))
+		defer { model.cancelEditing() }
+		return try #require(model.editing).draft
+	}
+
+	@Test func aSplitsPercent() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = RulesModel(workspace: workspace)
+			await model.load()
+			var before: Set<String> = []
+			try await saves {
+				before = Set(model.rules.map(\.id))
+				model.startNew()
+				var editing = try #require(model.editing)
+				editing.draft.conditions = [RuleCondition(field: .notes, op: .contains, value: .text(text: "Trattoria"))]
+				editing.draft.actions = []
+				editing.addSplitLine()
+				editing.setAllocation(.percent, line: 1)
+				editing.draft.actions[0].value = .percent(percent: 40)
+				editing.addSplitLine()
+				model.editing = editing
+				return Form(
+					field: "40", refused: ("12abc", "Enter a percent, such as 10 or 2.5."), typed: "33.333", save: "ruleEditor.save", problem: "ruleEditor.problem", size: .large,
+					isDone: { model.editing == nil }, view: AnyView(RuleEditorSheet(model: model))
+				)
+			} _: { way in
+				let saved = try savedDraft(in: model, since: before)
+				#expect(saved.actions.first?.value == .percent(percent: 33.333), "\(way.rawValue)")
+			}
+		}
+	}
+
+	/// Return in the field adds the word, so only a click leaves it there.
+	@Test func aWordStillInItsAddField() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = RulesModel(workspace: workspace)
+			await model.load()
+			for (typed, says) in [("Osteria", ["Trattoria", "Osteria"]), (" Trattoria ", ["Trattoria"])] {
+				var before: Set<String> = []
+				try await saves {
+					before = Set(model.rules.map(\.id))
+					model.startNew()
+					model.editing?.draft.conditions = [RuleCondition(field: .importedPayee, op: .oneOf, value: .texts(texts: ["Trattoria"]))]
+					model.editing?.draft.actions = [RuleAction(op: .set, field: .category, value: .id(id: J.groceries), splitIndex: 0)]
+					return Form(field: "Add", typed: typed, save: "ruleEditor.save", size: .large, isDone: { model.editing == nil }, ways: [.click], view: AnyView(RuleEditorSheet(model: model)))
+				} _: { way in
+					let saved = try savedDraft(in: model, since: before)
+					#expect(saved.conditions.first?.value == .texts(texts: says), "\(way.rawValue)")
+				}
+			}
+		}
+	}
+
+	// MARK: Reports
+
+	private func stub() async -> WorkspaceModel {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		return workspace
+	}
+
+	@Test func howOftenAWhatIfRepeats() async throws {
+		let model = WhatIfsModel(workspace: await stub(), today: { "2026-11-26" })
+		await model.load()
+		let idea = NewWhatIf(model: model)
+		idea.name = "Lessons"
+		let id = try #require(await idea.save(.recurring(start: "2027-01-10", endMonth: nil, cadence: .everyWeeks(count: 2), accountId: "checking", categoryId: nil, amount: -4_000)))
+		try await saves {
+			let old = try #require(model.scenarios.first { $0.id == id }?.events.first)
+			_ = await model.edit(old.id, in: id, to: .recurring(start: "2027-01-10", endMonth: nil, cadence: .everyWeeks(count: 2), accountId: "checking", categoryId: nil, amount: -4_000)) { _ in }
+			let scenario = try #require(model.scenarios.first { $0.id == id }), event = try #require(scenario.events.first)
+			let editing = EventEditing(scenario: scenario, event: event)
+			return Form(
+				field: "2", refused: ("1.5", "Enter a whole number of weeks, such as 1 or 3."), typed: "6", save: "whatIf.save", problem: "whatIf.problem",
+				view: AnyView(EventSheet(model: model, editing: editing))
+			)
+		} _: { way in
+			guard case .recurring(_, _, let cadence, _, _, _)? = model.scenarios.first(where: { $0.id == id })?.events.first?.change else {
+				Issue.record("a repeating event")
+				return
+			}
+			#expect(cadence == .everyWeeks(count: 6), "\(way.rawValue)")
+		}
+	}
+
+	@Test func aOneOffWithdrawalsTax() async throws {
+		let workspace = await stub(), dashboard = DashboardModel(workspace: workspace)
+		await dashboard.load()
+		let card = try #require(dashboard.sheets.flatMap(\.cards).first { $0.kind == .monteCarlo })
+		var added: WidgetConfig?
+		try await saves {
+			added = nil
+			let editor = CardEditorModel(workspace: workspace, card: card, kind: .monteCarlo, target: .new)
+			await editor.load()
+			var plan = try #require(editor.config.monteCarlo)
+			plan.lumpSums = [plan.newLumpSum]
+			(plan.lumpSums[0].amount, plan.lumpSums[0].taxRate) = (5_000, 0.11)
+			editor.config.monteCarlo = plan
+			return Form(
+				field: "11%", refused: ("12abc", "Enter a percent, such as 10 or 2.5."), typed: "17.5", save: "editor.save", problem: "editor.amountProblem", size: .large,
+				before: { try await Press.press("widgetConfig.lumpSum.more.0", in: $0) },
+				view: AnyView(CardEditor(model: editor, reports: []) { added = $0; return true })
+			)
+		} _: { way in
+			#expect(added?.monteCarlo?.lumpSums.first?.taxRate == 0.175, "\(way.rawValue)")
+		}
+	}
+
+	/// The highest amount is asked about only while the bill is between two.
+	@Test func aHighestAmountThatWentWithItsRow() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			await bills.startNew(.bill)
+			bills.editing?.draft.name = "Water"
+			bills.editing?.draft.amount = .between(low: -4_000, high: -6_000)
+			let editing = try #require(bills.editing)
+			let window = TakeoverWindow(size: CGSize(width: 1100, height: 1000)) { PresentedOnce(size: .medium) { BillEditor(model: bills, editing: editing) } }
+			defer { window.close() }
+			await window.settle(0.6)
+			try await window.focusField("60.00")
+			try await window.selectAllAndType("4+")
+			window.click(try await window.middle(of: "billEditor.save"))
+			_ = try await Press.find("billEditor.problem", in: window)
+			let middle = try await window.middle(of: "billEditor.amountKind")
+			#expect(await ShownMenu.choose("Exactly", in: window) { window.click(middle) })
+			#expect(await window.until(10) { Press.element("billEditor.amountHigh", in: window.host) == nil && Press.element("billEditor.problem", in: window.host) == nil })
+		}
+	}
+}

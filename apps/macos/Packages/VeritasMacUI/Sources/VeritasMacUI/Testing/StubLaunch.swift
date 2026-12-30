@@ -284,7 +284,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	var otherMac: StubOtherMac?
 	private var hasOtherMacsSave = false
 	var troubles = StubTroubles()
-	private let budget = StubBudget()
+	let budget = StubBudget()
 	private let reports = StubReports()
 	fileprivate let accountStore = StubAccounts()
 	private lazy var valueStore = StubValuations { [accountStore] id in accountStore.accounts.first { $0.id == id }?.name }
@@ -569,6 +569,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		budget.toBudgetActions(month)
+	}
+
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
+		budget.holdPreview(month, amount: amount)
 	}
 
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer? {
