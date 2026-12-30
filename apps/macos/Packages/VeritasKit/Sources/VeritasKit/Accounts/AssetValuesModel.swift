@@ -294,7 +294,9 @@ public final class UpdateAllValuesModel: Identifiable {
 	}
 
 	/// Each loan's warning with its name, for VoiceOver.
-	public var rateWarnings: [String] { rates.compactMap { row in row.rateWarning(words).map { "\(row.name): \($0)" } } }
+	public var rateWarnings: [String] { rates.compactMap(namedWarning) }
+
+	private func namedWarning(_ row: RateRow) -> String? { row.rateWarning(words).map { "\(row.name): \($0)" } }
 
 	/// "{value} on {date}", the row's last stated value.
 	public func lastLine(_ row: Row) -> String? {
@@ -302,7 +304,7 @@ public final class UpdateAllValuesModel: Identifiable {
 		return "\(format.currency(value)) on \(RegisterDates.full(date))"
 	}
 
-	public var linesToRead: LinesToRead { LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rates.map { ($0.id, $0.rateWarning(words)) })) }
+	public var linesToRead: LinesToRead { LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rates.map { ($0.id, namedWarning($0)) })) }
 
 	@discardableResult
 	public func save(having read: LinesToRead) async -> Bool {

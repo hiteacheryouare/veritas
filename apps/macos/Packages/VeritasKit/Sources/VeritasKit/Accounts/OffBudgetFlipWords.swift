@@ -23,7 +23,7 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 
 	public var linesToRead: LinesToRead {
 		let lines = [summary].compactMap(\.self) + changes + [envelopeLine, effectsHeading].compactMap(\.self) + effects
-		return LinesToRead(warnings: ["flip": lines.isEmpty ? nil : lines.joined(separator: " ")], notes: ["move": self])
+		return LinesToRead(warnings: ["flip": lines.isEmpty ? nil : lines.joined(separator: " ")], notes: ["move": .init(self, says: title)])
 	}
 
 	/// The move while interest waits on the account.

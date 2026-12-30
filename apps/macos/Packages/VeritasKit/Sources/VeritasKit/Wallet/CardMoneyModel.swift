@@ -52,8 +52,6 @@ public final class CardMoneyModel: Identifiable {
 	/// The last answer, which stays through the pause after a change.
 	public private(set) var sentence: CardSentence?
 	private var answeredKey: PreviewKey?
-	/// What the core was asked for the last answer.
-	@ObservationIgnored private var checked: WalletCommand?
 	@ObservationIgnored private let newestRead = NewestRead()
 	/// Whether the core has answered for what the dialog says now.
 	public var isAnswered: Bool { answeredKey == previewKey }
@@ -221,7 +219,6 @@ public final class CardMoneyModel: Identifiable {
 			asked = nil
 		}
 		guard !isOvertaken() else { return }
-		checked = asked
 		guard let command = asked else {
 			answer(nil, for: key)
 			return
@@ -350,7 +347,12 @@ public final class CardMoneyModel: Identifiable {
 
 	// MARK: Saving
 
-	public var linesToRead: LinesToRead { LinesToRead(warnings: ["short": shortText, "toBudget": refusal == nil ? sentence?.warning : nil]) }
+	public var linesToRead: LinesToRead {
+		LinesToRead(
+			warnings: ["short": shortText, "toBudget": refusal == nil ? sentence?.warning : nil],
+			notes: ["balance": action == .updateBalance ? .init(balance, says: WalletFormWords.balanceChanged) : nil]
+		)
+	}
 
 	/// Whether it was written. A second press while it's saving writes nothing, and neither does one from before
 	/// what `read` leaves out was on screen.
@@ -359,11 +361,9 @@ public final class CardMoneyModel: Identifiable {
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
-		if !isAnswered { await newestRead { await self.read(after: .zero, isOvertaken: $0) } }
-		guard !linesToRead.hasNew(since: read) else { return false }
 		let asked: WalletCommand?
 		do {
-			asked = try await command(.saved)
+			asked = try await workspace.checked({ try await command(.saved) }) { await readNow() }
 		} catch is CancellationError {
 			return false
 		} catch {
@@ -371,16 +371,21 @@ public final class CardMoneyModel: Identifiable {
 			return false
 		}
 		guard let command = asked else {
+			// A balance that's already what was typed has nothing to save, and reading it again says so.
+			await readNow()
 			refusesFee = false
 			problem = amount.problem ?? source.fee.problem ?? (action == .updateBalance ? nil : WalletFormWords.amountNeeded)
 			return false
 		}
-		// Typed since it was checked, so nobody has read what it does.
-		guard command == checked else { return false }
+		let news = linesToRead.newLines(since: read)
+		if news.contains(WalletFormWords.balanceChanged) { problem = WalletFormWords.balanceChanged }
+		guard news.isEmpty else { return false }
 		refusesFee = Self.hasRefusedFee(command)
 		isSaved = await workspace.perform(.wallet(command: command, today: WorkspaceModel.today()), inline: { problem = $0 })
 		return isSaved
 	}
+
+	private func readNow() async { await newestRead { await self.read(after: .zero, isOvertaken: $0) } }
 
 	/// What the dialog says as the core takes it. `nil` while an amount is missing or can't be read.
 	private func command(_ reading: AmountReading) async throws -> WalletCommand? {

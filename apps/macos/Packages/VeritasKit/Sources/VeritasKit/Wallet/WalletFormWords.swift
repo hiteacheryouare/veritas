@@ -214,6 +214,8 @@ public enum WalletFormWords {
 	public static let addMoneyTitle = "Add money"
 	public static let reloadTitle = "Reload"
 	public static let updateBalanceTitle = "Update balance"
+	/// The core's own words when the balance moved after the dialog opened.
+	static let balanceChanged = "The card's balance changed after you opened this. Check the new balance and try again."
 	public static let amount = "Amount"
 	public static let date = "Date"
 	public static let payee = "Payee"

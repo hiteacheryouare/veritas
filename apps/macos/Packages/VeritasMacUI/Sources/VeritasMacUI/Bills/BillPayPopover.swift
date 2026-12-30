@@ -109,7 +109,9 @@ struct BillPayPopover: View {
 		guard !isPaying, !hasMovedOn, !NSEvent.isRepeatClick(), let read = press.lines() else { return }
 		isPaying = true
 		Task {
-			if await model.payOfferingUndo(pay, having: read, toasts: toasts) { close() } else { isPaying = false }
+			if await model.payOfferingUndo(pay, having: read, toasts: toasts) { return close() }
+			isPaying = false
+			press.held(by: pay.linesToRead, since: read)
 		}
 	}
 }

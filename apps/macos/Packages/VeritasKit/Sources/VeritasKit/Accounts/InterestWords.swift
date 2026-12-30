@@ -83,6 +83,9 @@ public struct InterestWords: Equatable, Sendable {
 	// MARK: An account's summary
 
 	public static let about = "about"
+	public static let interest = "Interest"
+	/// The core's own words when a loan isn't as it was when its details opened.
+	static let movedOn = "This loan changed while this was open, so we saved nothing. Check the new figures before you go ahead."
 	public static let interestRate = "Interest rate"
 	public static let addRate = "Add a Rate…"
 	public static let findItNow = "Find It Now…"

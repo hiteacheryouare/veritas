@@ -37,6 +37,13 @@ public final class LoanTermsModel: Identifiable {
 	/// What's typed as terms, or `nil` with `problem` set when a field can't be read, or with `rateWarning` when it's new.
 	public func terms(having read: LinesToRead) async -> LoanTerms? {
 		var terms = LoanTerms(rateE8: nil, payment: nil, paymentDay: nil, lender: nil)
+		if !payment.text.trimmingCharacters(in: .whitespaces).isEmpty {
+			guard let amount = await payment.commit() else {
+				problem = payment.problem
+				return nil
+			}
+			terms.payment = amount
+		}
 		let rate = rateText.trimmingCharacters(in: .whitespaces)
 		if !rate.isEmpty {
 			let read = readLoanRate(text: rate)
@@ -45,13 +52,6 @@ public final class LoanTermsModel: Identifiable {
 				return nil
 			}
 			terms.rateE8 = rateE8
-		}
-		if !payment.text.trimmingCharacters(in: .whitespaces).isEmpty {
-			guard let amount = await payment.commit() else {
-				problem = payment.problem
-				return nil
-			}
-			terms.payment = amount
 		}
 		terms.paymentDay = paymentDay
 		let name = lender.trimmingCharacters(in: .whitespaces)

@@ -281,7 +281,9 @@ struct UpdateAllValuesSheet: View {
 					}
 				}
 				if let problem = model.problem {
-					ProblemNote(text: problem).accessibilityIdentifier("updateValues.problem")
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("updateValues.problem")
+						.revealsInDialog("updateValues.problem")
 				}
 			}
 		} footer: {

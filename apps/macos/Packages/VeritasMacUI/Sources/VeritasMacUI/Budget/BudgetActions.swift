@@ -138,6 +138,8 @@ struct CoverPopover: View {
 struct HoldPopover: View {
 	let screen: BudgetScreenModel
 	@State private var field: AmountFieldModel
+	@State private var press = OpeningPress()
+	@State private var isHolding = false
 	let close: () -> Void
 
 	init(screen: BudgetScreenModel, toBudget: Int64, close: @escaping () -> Void) {
@@ -171,9 +173,7 @@ struct HoldPopover: View {
 				Button("Back") { screen.cancelConfirmation() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
-				Button("Hold") {
-					Task { if await screen.confirmHold() { close() } }
-				}
+				Button("Hold", action: confirm)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("toBudget.confirm")
@@ -181,6 +181,18 @@ struct HoldPopover: View {
 		}
 		.padding(Spacing.s4)
 		.frame(width: 260)
+		.onAppear { press.shownAgain() }
+	}
+
+	private func confirm() {
+		guard !press.isStillArriving(), let shown = screen.holdConfirming?.preview else { return }
+		Task {
+			if await screen.confirmHold() { return close() }
+			press.shownAgain()
+			if let now = screen.holdConfirming?.preview, now != shown {
+				AccessibilityNotification.Announcement(ToBudgetWords.holdPlan(now, format: screen.format).joined(separator: ". ")).post()
+			}
+		}
 	}
 
 	private var entry: some View {
@@ -206,7 +218,10 @@ struct HoldPopover: View {
 	}
 
 	private func hold() {
+		guard !isHolding else { return }
+		isHolding = true
 		Task {
+			defer { isHolding = false }
 			guard let amount = await field.commit() else { return }
 			if await screen.startHold(amount) { close() }
 		}

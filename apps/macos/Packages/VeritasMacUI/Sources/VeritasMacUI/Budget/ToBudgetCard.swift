@@ -325,6 +325,7 @@ private struct ToBudgetConfirm: View {
 	let action: BudgetScreenModel.QuickAction
 	let plan: ToBudgetPlanView
 	let close: () -> Void
+	@State private var press = OpeningPress()
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -356,8 +357,8 @@ private struct ToBudgetConfirm: View {
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
 				Button(action == .assign ? "Assign" : "Fund Goals") {
-					close()
-					Task { await screen.confirmQuickAction() }
+					guard !press.isStillArriving() else { return }
+					Task { if await screen.confirmQuickAction() { close() } }
 				}
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
@@ -366,6 +367,11 @@ private struct ToBudgetConfirm: View {
 		}
 		.padding(Spacing.s4)
 		.frame(width: 360)
+		.onAppear { press.shown() }
+		.onChange(of: plan) { _, plan in
+			press.shownAgain()
+			AccessibilityNotification.Announcement(ToBudgetWords.total(plan, format: screen.format)).post()
+		}
 		.containerIdentifier("popover.toBudget.confirm")
 	}
 }

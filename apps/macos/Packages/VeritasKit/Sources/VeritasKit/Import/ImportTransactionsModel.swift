@@ -44,6 +44,8 @@ public final class ImportTransactionsModel: Identifiable {
 	@ObservationIgnored private let file: Data
 	@ObservationIgnored private let accountID: String
 	@ObservationIgnored private var reads = 0
+	/// The budget's `changeCount` when the review was read.
+	@ObservationIgnored private var reviewedAt = 0
 	@ObservationIgnored private let readToday: () -> String
 
 	public init(workspace: WorkspaceModel, file: Data, fileName: String, accountID: String, accountName: String, today: @autoclosure @escaping () -> String = WorkspaceModel.today()) {
@@ -71,6 +73,7 @@ public final class ImportTransactionsModel: Identifiable {
 		problem = nil
 		defer { if mine == reads { isLoading = false } }
 		let request = request
+		let change = workspace.changeCount
 		do {
 			let answer = try await workspace.quietly { try await $0.importPreview(request) }
 			guard mine == reads else { return }
@@ -80,6 +83,7 @@ public final class ImportTransactionsModel: Identifiable {
 				return
 			}
 			preview = shown
+			reviewedAt = change
 			picked = [:]
 			bills = ImportBillAnswers()
 			value = shown.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today) }
@@ -198,22 +202,45 @@ public final class ImportTransactionsModel: Identifiable {
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }
-		let (request, choices) = (request, choices)
+		guard let command = await workspace.checked({ await importing() }, by: reviewIfChanged), problem == nil else { return false }
+		let writes = writes
+		let applied = await workspace.performImport(command, inline: { problem = $0 })
+		if applied { appliedCount = writes }
+		return applied
+	}
+
+	/// The import as it stands, or `nil` with `problem` set when there's nothing to import.
+	private func importing() async -> Command? {
 		var stated: ImportValue?
 		switch await value?.outcome() ?? .none {
 		case .none: break
 		case .value(let found): stated = found
 		case .problem(let message):
 			problem = message
-			return false
+			return nil
 		}
 		guard stated != nil || writes > 0 else {
-			problem = "Enter the account's value, or choose rows to import."
-			return false
+			problem = problem ?? "Enter the account's value, or choose rows to import."
+			return nil
 		}
-		let command = Command.importTransactions(request: request, choices: choices, markCleared: markCleared, confirmCurrency: confirmedCurrency, value: stated)
-		let applied = await workspace.performImport(command, inline: { problem = $0 })
-		if applied { appliedCount = writes }
-		return applied
+		return .importTransactions(request: request, choices: choices, markCleared: markCleared, confirmCurrency: confirmedCurrency, value: stated)
+	}
+
+	/// The core finds matches as the budget is when it imports, so a review that isn't the one on screen is shown instead.
+	private func reviewIfChanged() async {
+		let change = workspace.changeCount
+		guard change != reviewedAt, let shown = preview else { return }
+		let request = request
+		guard case .success(let now)? = await workspace.attempt({ try await $0.importPreview(request) }) else { return }
+		reviewedAt = change
+		guard now != shown else { return }
+		if now.statementValue != shown.statementValue {
+			value = now.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today) }
+		}
+		preview = now
+		let rows = Dictionary(uniqueKeysWithValues: now.rows.map { ($0.index, $0) })
+		picked = picked.filter { rows[$0.key]?.allowedActions.contains($0.value) == true }
+		bills.keep(now.rows)
+		problem = ImportWords.changedSinceReview
 	}
 }

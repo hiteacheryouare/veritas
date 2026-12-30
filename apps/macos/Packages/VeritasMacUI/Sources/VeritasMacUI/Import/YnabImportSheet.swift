@@ -8,6 +8,7 @@ import VeritasKit
 /// until Create budget, and the result is always a new budget.
 struct YnabImportSheet: View {
 	@Bindable var model: YnabImportModel
+	@State private var press = OpeningPress()
 
 	var body: some View {
 		TakeoverDialog(title, onClose: { model.cancel() }) {
@@ -19,6 +20,7 @@ struct YnabImportSheet: View {
 			footer
 		}
 		.task { await model.load() }
+		.onChange(of: model.step) { press.shownAgain() }
 		.tracksUnsavedEdits(unsavedDraft, isReady: !model.currencies.isEmpty)
 		.containerIdentifier("sheet.ynabImport")
 	}
@@ -70,13 +72,19 @@ struct YnabImportSheet: View {
 					.accessibilityIdentifier("ynab.back")
 			}
 			if model.step == .review {
-				Button(YnabWords.createButton) { Task { await model.create() } }
+				Button(YnabWords.createButton) {
+					guard !press.isStillArriving() else { return }
+					Task { await model.create() }
+				}
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canCreate)
 					.accessibilityIdentifier("ynab.create")
 			} else {
-				Button(YnabWords.continueButton) { model.next() }
+				Button(YnabWords.continueButton) {
+					guard !press.isStillArriving() else { return }
+					model.next()
+				}
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canContinue)

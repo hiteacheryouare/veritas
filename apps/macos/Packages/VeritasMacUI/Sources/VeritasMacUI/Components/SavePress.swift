@@ -20,10 +20,10 @@ struct SavePress {
 	mutating func shown() { opening.shown() }
 	mutating func shownAgain() { opening.shownAgain() }
 
-	/// Save didn't go ahead. The warnings it stopped for are said, because the press did nothing else.
+	/// Save didn't go ahead. The lines it stopped for are said, because the press did nothing else.
 	mutating func held(by now: LinesToRead, since read: LinesToRead) {
 		opening.shownAgain()
-		let news = now.newWarnings(since: read)
+		let news = now.newLines(since: read)
 		if !news.isEmpty { AccessibilityNotification.Announcement(news.joined(separator: " ")).post() }
 	}
 }

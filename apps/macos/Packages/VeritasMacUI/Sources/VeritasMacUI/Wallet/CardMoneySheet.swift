@@ -104,6 +104,7 @@ struct CardMoneySheet: View {
 				.padding(.horizontal, Spacing.s4)
 				.padding(.bottom, Spacing.s2)
 				.accessibilityIdentifier("cardMoney.short")
+				.revealsInDialog("cardMoney.short")
 		}
 		if model.offersRest {
 			Divider()
@@ -178,6 +179,7 @@ struct CardMoneySheet: View {
 			if model.amountRefusal == nil, model.feeRefusal == nil, model.amount.problem == nil, model.source.fee.problem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardMoney.problem")
+					.revealsInDialog("cardMoney.problem")
 			}
 		} else if let sentence = model.sentence {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -191,6 +193,7 @@ struct CardMoneySheet: View {
 				if let warning = sentence.warning {
 					WarningLine(warning)
 						.accessibilityIdentifier("cardMoney.warning")
+						.revealsInDialog("cardMoney.warning")
 				}
 			}
 		}

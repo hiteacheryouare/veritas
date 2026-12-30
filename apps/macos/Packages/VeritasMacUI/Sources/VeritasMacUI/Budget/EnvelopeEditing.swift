@@ -95,6 +95,7 @@ struct DeleteMovingHistorySheet: View {
 			if let warning = model.taxWarning, warning != closedWarning {
 				Notice(.warning, warning) { closedWarning = warning }
 					.accessibilityIdentifier("deleteMoving.taxWarning")
+					.revealsInDialog("deleteMoving.taxWarning")
 			}
 			Toggle("Delete \(envelope.name) for good", isOn: $understood)
 				.toggleStyle(.checkbox).veritasToggle()

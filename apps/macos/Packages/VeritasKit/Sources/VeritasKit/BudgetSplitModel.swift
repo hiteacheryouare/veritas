@@ -42,14 +42,12 @@ public final class BudgetSplitModel: Identifiable {
 	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored private let source: BudgetPlace
 	@ObservationIgnored private var nextID = 0
-	@ObservationIgnored private var generation = 0
+	@ObservationIgnored private let newestRead = NewestRead()
 	private var hasPlaces = false
 	/// The core turned down the choices on screen, and `problem` says why.
 	private var isRefused = false
 	/// The change was made, so the dialog has nothing left to do.
 	public private(set) var isSaved = false
-	/// The edits the figures on screen were worked out from.
-	@ObservationIgnored private var previewed: [String] = []
 
 	public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 
@@ -125,7 +123,8 @@ public final class BudgetSplitModel: Identifiable {
 	}
 
 	public var linesToRead: LinesToRead {
-		LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rows.map { ("row.\($0.id)", warning(for: $0)) })).with(LinesToRead(warnings: ["later": laterWarning]))
+		LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rows.map { ("row.\($0.id)", warning(for: $0)) }))
+			.with(LinesToRead(warnings: ["later": laterWarning], notes: ["balance": split.map { .init($0.balance, says: SplitWords.balanceChanged) }]))
 	}
 
 	public func setPlace(_ place: BudgetPlace, for id: Int) {
@@ -178,9 +177,10 @@ public final class BudgetSplitModel: Identifiable {
 
 	public func refresh() async {
 		guard !isSaving, !isSaved else { return }
-		generation += 1
-		let asked = generation
-		let read = edits
+		await newestRead { await self.read(isOvertaken: $0) }
+	}
+
+	private func read(isOvertaken: () -> Bool) async {
 		var drafts: [SplitDraft] = []
 		for row in rows {
 			let amount: Int64? = if let field = row.field { max(await field.peek() ?? 0, 0) } else { nil }
@@ -196,7 +196,8 @@ public final class BudgetSplitModel: Identifiable {
 			let preview = try await session.closePreview(categoryID, rows: drafts, moveLaterTo: later, today: today)
 			return (preview.split, preview, nil)
 		}
-		guard asked == generation, let answer else { return }
+		// One that was still being read when it saved is of the balance before that.
+		guard !isOvertaken(), !isSaving, !isSaved, let answer else { return }
 		switch answer {
 		case .success(let (split, closing, laterShortfall)):
 			if hasPlaces { failure = nil }
@@ -204,7 +205,6 @@ public final class BudgetSplitModel: Identifiable {
 				isRefused = false
 				problem = nil
 			}
-			previewed = read
 			self.split = split
 			self.closing = closing
 			self.laterShortfall = laterShortfall
@@ -212,7 +212,7 @@ public final class BudgetSplitModel: Identifiable {
 				rows = []
 			} else if rows.isEmpty {
 				rows = [row(place: source, field: nil)]
-				await refresh()
+				await read(isOvertaken: isOvertaken)
 			}
 		case .failure(let error as FfiError) where split != nil && error.isInvalid:
 			isRefused = true
@@ -222,19 +222,18 @@ public final class BudgetSplitModel: Identifiable {
 		}
 	}
 
-	/// Saves the amounts on screen. The core checks them against the balance as
-	/// it is now, so one that moved is refused, read again and said here.
+	/// Saves the amounts on screen. One that isn't of the balance as it is now is read again and said here.
 	///
 	/// `read` is what was on screen when they pressed Save.
 	@discardableResult
 	public func save(having read: LinesToRead) async -> Bool {
 		problem = nil
 		// The preview must be of exactly these rows, or a newer place could take an older amount.
-		for _ in 0..<3 where previewed != edits && failure == nil { await refresh() }
-		guard previewed == edits, canSave, let split, !linesToRead.hasNew(since: read) else { return false }
+		_ = await workspace.checked({ edits }, by: refresh)
+		let news = linesToRead.newLines(since: read)
+		if news.contains(SplitWords.balanceChanged) { problem = problem ?? SplitWords.balanceChanged }
+		guard !isSaved, canSave, let split, news.isEmpty else { return false }
 		isSaving = true
-		// A preview still being read is of the balance before this.
-		generation += 1
 		let lines = zip(rows, split.rows).compactMap { row, line in
 			row.place.flatMap { line.amount > 0 ? SplitRow(place: $0, amount: line.amount) : nil }
 		}

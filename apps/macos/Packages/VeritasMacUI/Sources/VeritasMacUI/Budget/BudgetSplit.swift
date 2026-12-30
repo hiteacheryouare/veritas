@@ -71,7 +71,9 @@ struct BudgetSplit: View {
 		}
 		if model.closing == nil { laterWarning }
 		if let problem = model.problem {
-			ProblemNote(text: problem).accessibilityIdentifier("split.problem")
+			ProblemNote(text: problem)
+				.accessibilityIdentifier("split.problem")
+				.revealsInDialog("split.problem")
 		}
 	}
 
@@ -165,6 +167,7 @@ struct BudgetSplit: View {
 		if let warning = model.laterWarning {
 			SplitWarning(text: warning)
 				.accessibilityIdentifier("split.belowZeroLater")
+				.revealsInDialog("split.belowZeroLater")
 		}
 	}
 
@@ -253,6 +256,7 @@ private struct SplitRowView: View {
 				if let warning = model.warning(for: row) {
 					SplitWarning(text: warning)
 						.accessibilityIdentifier("split.warning.\(position)")
+						.revealsInDialog("split.warning.\(row.id)")
 				}
 			}
 			if let problem = row.field?.problem { ProblemNote(text: problem) }

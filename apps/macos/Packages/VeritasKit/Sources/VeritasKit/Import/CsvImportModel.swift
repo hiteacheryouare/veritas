@@ -70,6 +70,8 @@ public final class CsvImportModel: Identifiable {
 	public private(set) var isApplying = false
 	public private(set) var isFinished = false
 	public private(set) var isStale = false
+	/// The budget's `changeCount` when the review was read.
+	@ObservationIgnored private var reviewedAt = 0
 	public private(set) var savedMappings: [CsvSavedMapping] = []
 	private var startedFromSaved: String?
 	public private(set) var names = BudgetNames.empty
@@ -432,6 +434,7 @@ public final class CsvImportModel: Identifiable {
 		problem = nil
 		defer { if mine == generation { isLoading = false } }
 		let choices = importChoices
+		let change = workspace.changeCount
 		do {
 			guard let shown = try await workspace.quietly({ try await $0.csvImportPreview(request, choices: choices) }) else { return false }
 			guard mine == generation else { return false }
@@ -439,6 +442,7 @@ public final class CsvImportModel: Identifiable {
 				value = shown.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today) }
 			}
 			preview = shown
+			reviewedAt = change
 			adopt(shown)
 			isStale = false
 			return true
@@ -540,30 +544,43 @@ public final class CsvImportModel: Identifiable {
 	/// True when the import was written. The sheet stays on the pairs step when the file has some.
 	@discardableResult
 	public func apply() async -> Bool {
-		guard canApply, let request = importRequest else { return false }
+		guard canApply else { return false }
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }
+		batch = "csv-\(UUID().uuidString)"
+		guard let command = await workspace.checked({ await importing() }, by: reviewIfChanged), problem == nil else { return false }
+		guard await workspace.performImport(command, inline: { problem = $0 }) else { return false }
+		wroteImport = true
+		await rememberMapping()
+		if case .importCsv(let request, _, _, _, _) = command { await loadPairs(request) }
+		if pairs.isEmpty { isFinished = true } else { step = .pairs }
+		return true
+	}
+
+	/// The import as it stands, or `nil` with `problem` set when there's nothing to import.
+	private func importing() async -> Command? {
 		var stated: ImportValue?
 		switch await value?.outcome() ?? .none {
 		case .none: break
 		case .value(let found): stated = found
 		case .problem(let message):
 			problem = message
-			return false
+			return nil
 		}
 		guard stated != nil || added + linked > 0 else {
-			problem = "Enter the account's value, or choose rows to import."
-			return false
+			problem = problem ?? "Enter the account's value, or choose rows to import."
+			return nil
 		}
-		batch = "csv-\(UUID().uuidString)"
-		let command = Command.importCsv(request: request, choices: importChoices, markCleared: markCleared, batch: batch, value: stated)
-		guard await workspace.performImport(command, inline: { problem = $0 }) else { return false }
-		wroteImport = true
-		await rememberMapping()
-		await loadPairs(request)
-		if pairs.isEmpty { isFinished = true } else { step = .pairs }
-		return true
+		return importRequest.map { .importCsv(request: $0, choices: importChoices, markCleared: markCleared, batch: batch, value: stated) }
+	}
+
+	/// The core finds matches as the budget is when it imports, so a review that isn't the one on screen is shown instead.
+	private func reviewIfChanged() async {
+		guard isStale || workspace.changeCount != reviewedAt else { return }
+		let shown = preview
+		guard await refreshPreview(), preview != shown else { return }
+		problem = ImportWords.changedSinceReview
 	}
 
 	private func rememberMapping() async {

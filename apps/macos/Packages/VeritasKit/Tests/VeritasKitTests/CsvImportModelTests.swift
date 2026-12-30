@@ -18,6 +18,10 @@ final class HeldPreviewSession: BudgetSession, @unchecked Sendable {
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview { throw FfiError.Cancelled }
+	@Guarded var commands: [Command] = []
+	func perform(_ command: Command) async throws { commands.append(command) }
+	/// The bank's row is one that's already there.
+	@Guarded var isMatched = false
 
 	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView {
 		let mapping = CsvMapping(
@@ -40,7 +44,7 @@ final class HeldPreviewSession: BudgetSession, @unchecked Sendable {
 		}
 		let row = ImportPreviewRow(
 			index: 0, date: "2026-11-26", amount: -450, payee: "Corner Cafe", notes: nil, splitLines: 0, status: .new,
-			defaultAction: .add, allowedActions: [.skip, .add]
+			defaultAction: isMatched ? .skip : .add, allowedActions: [.skip, .add]
 		)
 		return CsvImportPreview(
 			provider: "csv",
@@ -66,6 +70,32 @@ final class HeldPreviewLibrary: BudgetLibrary, @unchecked Sendable {
 
 @MainActor
 struct CsvImportModelTests {
+	/// The core decides again about every row nobody chose for, so a review that has changed is read before it imports.
+	@Test func aReviewThatChangedMeanwhileIsShownBeforeItImports() async throws {
+		let library = HeldPreviewLibrary()
+		let workspace = WorkspaceModel(library: library, format: MoneyFormat())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		func review() async -> CsvImportModel {
+			let model = CsvImportModel(
+				workspace: workspace, file: Data("Date,Description,Amount\n".utf8), fileName: "bank.csv",
+				source: .bank(accountID: "checking", accountName: "Checking"), today: "2026-12-01", debounce: .seconds(60)
+			)
+			await model.load()
+			await model.continueFromMapper()
+			return model
+		}
+		let change = Command.renameCategory(categoryId: "dining", name: "Eating out")
+		var model = await review()
+		await workspace.perform(change)
+		#expect(await model.apply() && library.session.commands.count == 2, "the review is still the same: \(model.problem ?? "")")
+
+		model = await review()
+		library.session.isMatched = true
+		await workspace.perform(change)
+		#expect(await !model.apply() && library.session.commands.count == 3)
+		#expect(model.problem == ImportWords.changedSinceReview && model.preview?.rows.first?.row.defaultAction == .skip)
+	}
+
 	@Test func aPreviewThatLandsAfterANewerChangeStaysStale() async throws {
 		let library = HeldPreviewLibrary()
 		let workspace = WorkspaceModel(library: library, format: MoneyFormat())

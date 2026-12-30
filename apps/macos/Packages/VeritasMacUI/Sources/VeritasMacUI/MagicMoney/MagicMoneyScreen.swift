@@ -22,8 +22,12 @@ struct MagicMoneyScreen: View {
 	@Environment(\.experienceLevel) private var level
 
 	init(workspace: WorkspaceModel, pasteboard: any TextPasteboard = SystemPasteboard()) {
+		self.init(workspace: workspace, model: ProposalsModel(workspace: workspace, pasteboard: pasteboard))
+	}
+
+	init(workspace: WorkspaceModel, model: ProposalsModel) {
 		self.workspace = workspace
-		_model = State(initialValue: ProposalsModel(workspace: workspace, pasteboard: pasteboard))
+		_model = State(initialValue: model)
 	}
 
 	var body: some View {
@@ -217,8 +221,9 @@ struct MagicMoneyScreen: View {
 		guard !NSEvent.isRepeatClick(), model.canApprove(suggestion), let read = press.lines() else { return }
 		let document = workspace.overview?.document
 		Task {
-			let isDone = await model.approve(suggestion, having: read) { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }
-			if !isDone, let problem = model.cardProblems[suggestion.id] { AccessibilityNotification.Announcement(problem).post() }
+			if await model.approve(suggestion, having: read, decided: { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }) { return }
+			press.held(by: model.linesToRead(on: [suggestion.id]), since: read)
+			if let problem = model.cardProblems[suggestion.id] { AccessibilityNotification.Announcement(problem).post() }
 		}
 	}
 

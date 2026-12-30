@@ -37,7 +37,7 @@ public final class ProposalsModel {
 	public private(set) var picks: [String: [ProposalPick]] = [:]
 	private var asked: [Suggestion.ID: [ProposalUnresolved]] = [:]
 	/// Cards whose out-of-date lines were shown: the next Approve applies anyway.
-	public private(set) var confirming: Set<Suggestion.ID> = []
+	public internal(set) var confirming: Set<Suggestion.ID> = []
 	/// Why a card was refreshed under the person's finger.
 	public private(set) var changedNotices: [Suggestion.ID: String] = [:]
 	public private(set) var working: Set<Suggestion.ID> = []
@@ -332,11 +332,17 @@ public final class ProposalsModel {
 	/// Everything the cards say about approving them.
 	public var linesToRead: LinesToRead { linesToRead(on: waiting.flatMap(\.suggestions).map(\.id)) }
 
-	private func linesToRead(on ids: [Suggestion.ID]) -> LinesToRead {
+	public func linesToRead(on ids: [Suggestion.ID]) -> LinesToRead {
 		let cards = waiting.flatMap(\.suggestions).filter { ids.contains($0.id) }
-		return LinesToRead(notes: Dictionary(uniqueKeysWithValues: cards.map { card in
-			("\(card.id.proposalId).\(card.id.changeId)", [card.card.fingerprint, approveTitle(card), changedNotices[card.id] ?? ""] as AnyHashable?)
-		}))
+		return LinesToRead(notes: Dictionary(uniqueKeysWithValues: cards.map { ("\($0.id.proposalId).\($0.id.changeId)", note(on: $0)) }))
+	}
+
+	private func note(on suggestion: Suggestion) -> LinesToRead.Note {
+		let (card, notice) = (suggestion.card, changedNotices[suggestion.id])
+		let anyway = confirming.contains(suggestion.id) ? [approveTitle(suggestion)] : []
+		return LinesToRead.Note(
+			[card.fingerprint, approveTitle(suggestion), notice ?? ""], says: ([notice ?? card.summary] + card.stale + card.warnings + anyway).joined(separator: " ")
+		)
 	}
 
 	public func approveTitle(_ suggestion: Suggestion) -> String {

@@ -20,12 +20,6 @@ public final class MoveMoneyModel: Identifiable {
 		let date: Date
 	}
 
-	private struct Checked: Equatable {
-		let from: String, to: String, date: String
-		let total: Int64
-		let parts: [Int64]
-	}
-
 	public let id = UUID()
 	public let editing: RegisterRow?
 	public var fromID: String
@@ -54,8 +48,6 @@ public final class MoveMoneyModel: Identifiable {
 	public private(set) var previewedInterest: Int64 = 0
 	private var previewedEscrow: Int64 = 0
 	private var previewedFees: Int64 = 0
-	/// The loan payment `loan` is the answer for.
-	@ObservationIgnored private var checked: Checked?
 	@ObservationIgnored private let newestRead = NewestRead()
 	public private(set) var problem: String?
 	@ObservationIgnored private var isSaving = false
@@ -142,8 +134,26 @@ public final class MoveMoneyModel: Identifiable {
 	public var interestToUse: Int64? { countedTwice?.newInterest }
 
 	public var linesToRead: LinesToRead {
-		let own = LinesToRead(warnings: ["countedTwice": countedTwice.map { words.countedTwice($0, of: previewedInterest) }], notes: ["loan": dividesPayment ? loan?.problem : nil])
+		let own = LinesToRead(warnings: ["countedTwice": countedTwice.map { words.countedTwice($0, of: previewedInterest) }], notes: [
+			"loan": dividesPayment ? loan?.problem.map { .init($0, says: loanProblem($0)) } : nil,
+			"interest": interestIsEstimate ? filled(interest.text) : nil
+		])
 		return asksPurpose ? own.with(purpose.linesToRead) : own
+	}
+
+	/// Our figure for the interest, which another date or balance changes.
+	private func filled(_ text: String) -> LinesToRead.Note { .init(text, says: "\(InterestWords.interest) \(words.about(previewedInterest))") }
+
+	public func loanProblem(_ problem: LoanPaymentProblem) -> String {
+		switch problem {
+		case .paymentTooSmall(let shortBy): Self.shortText(shortBy, format: format)
+		case .paysOff(let credit): "This pays off the loan and leaves a credit of \(format.currency(credit))."
+		}
+	}
+
+	/// DEBT-2.2: `shortBy` is interest + escrow + fees − total. Rounded up while fractions are hidden (#74), so a shortfall never reads as 0.
+	public nonisolated static func shortText(_ shortBy: Int64, format: MoneyFormat) -> String {
+		"This payment is \(format.currencyMagnitudeRoundedUp(shortBy)) less than its interest, escrow and fees."
 	}
 
 	/// Records only the interest that wasn't added yet.
@@ -152,9 +162,10 @@ public final class MoveMoneyModel: Identifiable {
 		let used = reader.editText(ours, style: workspace.numberStyle)
 		interest.type(used)
 		await refreshPreview()
-		// The date or amount changed since, so there's a new warning or a new figure to read.
-		guard countedTwice == nil, interest.text == used else { return false }
-		return await save(having: read)
+		// The date or amount changed since, so there's a new warning to read.
+		guard countedTwice == nil else { return false }
+		// The button named this amount. Ours for another date hasn't been read.
+		return await save(having: read.with(LinesToRead(notes: ["interest": filled(used)])))
 	}
 
 	/// A new loan payment is divided instead. One already recorded is a single transfer, filed like any other.
@@ -315,7 +326,6 @@ public final class MoveMoneyModel: Identifiable {
 		}
 		(previewedInterest, previewedEscrow, previewedFees) = (interestPart, escrowPart, feesPart)
 		loan = split
-		checked = Checked(from: fromID, to: toID, date: day, total: total, parts: [interestPart, escrowPart, feesPart])
 	}
 
 	/// The payment as it stands. The core reads an interest envelope only for interest above 0.
@@ -359,19 +369,41 @@ public final class MoveMoneyModel: Identifiable {
 	}
 
 	private func write(having read: LinesToRead) async -> Bool {
-		guard let toID, canSave || (canPlan && !isPreviewed) else { return false }
+		guard toID != nil, canSave || (canPlan && !isPreviewed) else { return false }
+		problem = nil
+		if canPlan, !isPreviewed { await refreshPreview() }
+		let ready = await workspace.checked({ await saving() }) {
+			await refreshPreview()
+			await purpose.refreshChoices()
+		}
+		guard let ready, canSave, !linesToRead.hasNew(since: read) else { return false }
+		switch ready {
+		case .payment(let payment):
+			var step = 0
+			let effect = await workspace.change(inline: { problem = $0 }, recorded: { step = $0 }) { try await $0.recordLoanPayment(payment) }
+			if case .some(.some(let effect)) = effect { workspace.noteInterest(effect, step: step) }
+			return effect != nil
+		case .move(let command):
+			return await workspace.perform(command)
+		}
+	}
+
+	private enum Saving: Equatable {
+		case payment(LoanPaymentDraft)
+		case move(Command)
+	}
+
+	/// The move as it stands, or `nil` with `problem` set when it can't be read.
+	private func saving() async -> Saving? {
 		guard let moved = await amount.commit() else {
 			problem = amount.problem
-			return false
+			return nil
 		}
 		guard moved > 0 else {
 			problem = "Enter an amount to move."
-			return false
+			return nil
 		}
-		problem = nil
-		await refreshPreview()
-		guard canSave, self.toID == toID, !linesToRead.hasNew(since: read) else { return false }
-		let fromID = fromID
+		guard let toID else { return nil }
 		let day = TransactionEditorModel.civilDate(date)
 		let text = notes.trimmingCharacters(in: .whitespaces)
 		let note = text.isEmpty ? nil : text
@@ -385,18 +417,11 @@ public final class MoveMoneyModel: Identifiable {
 				}
 				guard let part = await field.commit() else {
 					problem = field.problem
-					return false
+					return nil
 				}
 				parts.append(part)
 			}
-			// Typed since it was checked, so nobody has read what it does.
-			guard checked == Checked(from: self.fromID, to: toID, date: day, total: moved, parts: parts.map { max($0, 0) }) else { return false }
-			guard hasEnvelopes(interest: parts[0], escrow: parts[1], fees: parts[2]) else { return false }
-			let payment = loanPayment(from: fromID, to: toID, date: day, total: moved, interest: parts[0], escrow: parts[1], fees: parts[2], notes: note)
-			var step = 0
-			let effect = await workspace.change(inline: { problem = $0 }, recorded: { step = $0 }) { try await $0.recordLoanPayment(payment) }
-			if case .some(.some(let effect)) = effect { workspace.noteInterest(effect, step: step) }
-			return effect != nil
+			return .payment(loanPayment(from: fromID, to: toID, date: day, total: moved, interest: parts[0], escrow: parts[1], fees: parts[2], notes: note))
 		}
 		// The budget's side takes the envelope, which is `to` for money coming in. A
 		// one-sided transfer (edge case 4) is written from the side it has.
@@ -406,8 +431,8 @@ public final class MoveMoneyModel: Identifiable {
 		let account = ownSide ? toID : fromID
 		let other = ownSide ? fromID : toID
 		guard let payee = payees.first(where: { $0.transferAccountId == other }) else {
-			problem = "We couldn't move money to \(self.account(other)?.name ?? "that account"), so nothing was saved. Reopen the budget and try again."
-			return false
+			problem = Self.missingPayee(self.account(other)?.name)
+			return nil
 		}
 		let rowID = (row ?? editing)?.id
 		let draft = TransactionDraft(
@@ -422,6 +447,10 @@ public final class MoveMoneyModel: Identifiable {
 		} else {
 			.addTransaction(transaction: draft)
 		}
-		return await workspace.perform(command)
+		return .move(command)
+	}
+
+	static func missingPayee(_ account: String?) -> String {
+		"We couldn't move money to \(account ?? "that account"), so nothing was saved. Reopen the budget and try again."
 	}
 }

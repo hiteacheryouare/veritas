@@ -63,6 +63,7 @@ public final class BudgetScreenModel {
 	public private(set) var confirming: QuickAction?
 	/// The amount Hold is asking to confirm and what the core says it writes (TB-2.7).
 	public private(set) var holdConfirming: (amount: Int64, preview: HoldPreview)?
+	@ObservationIgnored private var isConfirming = false
 
 	public enum QuickAction: Hashable, Sendable {
 		case assign
@@ -597,10 +598,22 @@ public final class BudgetScreenModel {
 		}
 	}
 
-	public func confirmQuickAction() async {
-		guard let action = confirming else { return }
+	/// `false` keeps the plan open: it's another one by now, which has to be read first.
+	@discardableResult
+	public func confirmQuickAction() async -> Bool {
+		guard let action = confirming, !isConfirming else { return false }
+		isConfirming = true
+		defer { isConfirming = false }
+		let shown = plan(of: action)
+		await reloadToBudgetActions()
+		guard confirming == action, plan(of: action) == shown else { return false }
 		confirming = nil
 		await run(action)
+		return true
+	}
+
+	private func plan(of action: QuickAction) -> ToBudgetPlanView? {
+		action == .assign ? toBudgetActions?.assign : toBudgetActions?.fundGoals
 	}
 
 	/// Hold's click: `true` when it wrote. With `requiresConfirm` it only
@@ -614,8 +627,17 @@ public final class BudgetScreenModel {
 		return await holdForNextMonth(amount)
 	}
 
+	/// `false` keeps the plan open when it's another one by now, which has to be read first.
 	public func confirmHold() async -> Bool {
-		guard let amount = holdConfirming?.amount else { return false }
+		guard let (amount, shown) = holdConfirming, !isConfirming else { return false }
+		isConfirming = true
+		defer { isConfirming = false }
+		let now = await workspace.holdPreview(month, amount: amount)
+		guard holdConfirming?.amount == amount else { return false }
+		if let now, now != shown {
+			holdConfirming = (amount, now)
+			return false
+		}
 		holdConfirming = nil
 		return await holdForNextMonth(amount)
 	}

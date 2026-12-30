@@ -8,6 +8,7 @@ import VeritasKit
 /// steps, the review and the transfer pairs. Nothing is written until Import.
 struct CsvImportSheet: View {
 	@Bindable var model: CsvImportModel
+	@State private var press = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -20,6 +21,7 @@ struct CsvImportSheet: View {
 			footer
 		}
 		.task { await model.load() }
+		.onChange(of: model.step) { press.shownAgain() }
 		.onChange(of: model.isFinished) { _, finished in
 			if finished { dismiss() }
 		}
@@ -55,7 +57,9 @@ struct CsvImportSheet: View {
 
 	@ViewBuilder private var content: some View {
 		if let problem = model.problem {
-			ProblemNote(text: problem).accessibilityIdentifier("csv.problem")
+			ProblemNote(text: problem)
+				.accessibilityIdentifier("csv.problem")
+				.revealsInDialog("csv.problem")
 		}
 		switch model.step {
 		case .mapper: CsvMapperStep(model: model)
@@ -67,6 +71,18 @@ struct CsvImportSheet: View {
 		if model.isLoading && model.preview == nil && model.mapper == nil {
 			ScreenState(kind: .loading).frame(height: 240)
 		}
+	}
+
+	/// Every step has its own default button in the same place, so the press that brought a step up mustn't answer it too.
+	private func unlessArriving(_ action: @escaping @MainActor () async -> Void) {
+		guard !press.isStillArriving() else { return }
+		Task { await action() }
+	}
+
+	private func importReviewed() async {
+		guard await !model.apply() else { return }
+		press.shownAgain()
+		if let problem = model.problem { AccessibilityNotification.Announcement(problem).post() }
 	}
 
 	@ViewBuilder private var footer: some View {
@@ -82,7 +98,7 @@ struct CsvImportSheet: View {
 				Button(CsvWords.cancelButton) { dismiss() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.cancel")
-				Button(CsvWords.continueButton) { Task { await model.continueFromMapper() } }
+				Button(CsvWords.continueButton) { unlessArriving { await model.continueFromMapper() } }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canContinueFromMapper)
@@ -94,7 +110,7 @@ struct CsvImportSheet: View {
 				Button(CsvWords.backButton) { model.back() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.back")
-				Button(CsvWords.continueButton) { model.next() }
+				Button(CsvWords.continueButton) { unlessArriving { model.next() } }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canGoNext)
@@ -106,7 +122,7 @@ struct CsvImportSheet: View {
 				Button(CsvWords.cancelButton) { dismiss() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.cancel")
-				Button(CsvWords.importButton(adding: model.added)) { Task { await model.apply() } }
+				Button(CsvWords.importButton(adding: model.added)) { unlessArriving(importReviewed) }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canApply)
@@ -115,7 +131,7 @@ struct CsvImportSheet: View {
 				Button(CsvWords.leaveAsTheyAre) { model.finish() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.pairs.leave")
-				Button(CsvWords.makeSelected) { Task { await model.makeSelectedTransfers() } }
+				Button(CsvWords.makeSelected) { unlessArriving { await model.makeSelectedTransfers() } }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canMakeTransfers)

@@ -33,10 +33,16 @@ public final class LinkMoneyModel: Identifiable {
 	}
 
 	public func save(having read: LinesToRead) async -> Bool {
-		guard canSave, !purpose.linesToRead.hasNew(since: read) else { return false }
+		guard canSave else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
-		return await workspace.perform(purpose.linking([from.id, to.id])) { problem = $0 }
+		let ids = [from.id, to.id]
+		let command = await workspace.checked({ purpose.isAnswered ? purpose.linking(ids) : nil }) {
+			await purpose.refreshChoices()
+			if let now = await workspace.report({ try await $0.linkingQuestion(ids) }) ?? nil { purpose.ask(now) }
+		}
+		guard let command, !purpose.linesToRead.hasNew(since: read) else { return false }
+		return await workspace.perform(command) { problem = $0 }
 	}
 }

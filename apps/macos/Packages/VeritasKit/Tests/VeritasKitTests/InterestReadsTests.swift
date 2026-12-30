@@ -14,22 +14,26 @@ struct InterestReadsTests {
 		await workspace.openDocument(session.file)
 	}
 
-	/// The warning is about the dates it was asked for, and neither shows nor saves for others.
-	@Test func otherDatesDropWhatWasReadForTheLastOnes() async throws {
+	/// Dates changed while they're being checked are checked again, so what's shown and saved is about the ones on screen.
+	@Test func datesChangedDuringTheCheckAreCheckedAgain() async throws {
 		try #require(workspace.phase == .open)
 		let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
-		session.holdsOverlap = true
-		for overlap in [LoanStretchOverlap(transactionId: "p", date: "2026-05-16", interest: 5_000, built: 2_000, countedTwice: 3_000), nil] {
+		let later = LoanStretchOverlap(transactionId: "p", date: "2026-05-16", interest: 5_000, built: 2_000, countedTwice: 3_000)
+		for overlap in [later, nil] {
 			session.overlap = overlap
+			session.holdsNextOverlap = true
 			let editor = rates.edit(LoanStretch(from: "2026-02-01", until: "2026-04-30", chargedFrom: nil, reason: .notPaying))
 			let saving = Task { await rates.save(editor) }
 			await eventually { session.isReadingOverlap }
 			editor.until = try #require(CivilDate.date("2026-03-31"))
 			editor.datesChanged()
 			session.isReadingOverlap = false
-			#expect(!(await saving.value))
-			#expect(editor.overlap == nil && session.performed == 0)
+			let saved = await saving.value
+			#expect(session.overlapsAsked.suffix(2) == ["2026-04-30", "2026-03-31"])
+			#expect(saved == (overlap == nil) && editor.overlap == overlap)
+			#expect(session.performed == (overlap == nil ? 1 : 0))
 		}
+		#expect(session.commands.last?.contains("2026-03-31") == true)
 		await workspace.closeBudget()
 	}
 
@@ -169,6 +173,76 @@ struct InterestReadsTests {
 		await workspace.closeBudget()
 	}
 
+	private func saves<Dialog>(
+		_ changes: KeyValuePairs<String, @MainActor @Sendable (Dialog) async throws -> Void>, open: @MainActor () async throws -> Dialog,
+		lines: @MainActor (Dialog) -> LinesToRead, save: @MainActor (Dialog, LinesToRead) async -> Bool
+	) async throws {
+		try await savesEachChange(changes, open: open, lines: lines, save: save) { session.commands }
+	}
+
+	@Test func aRateIsSavedWithEveryChangeMadeAfterItWasAskedAbout() async throws {
+		try await saves([
+			"rate": { $0.rateText = "430" }, "from": { $0.from = try day("2026-02-01") }, "forgiven interest": { $0.forgives = true }
+		], open: {
+			let editor = RateEditorModel(workspace: workspace, accountID: "carloan", current: nil, isLoan: true, canForgive: true)
+			editor.rateText = "425"
+			_ = await editor.save(having: editor.linesToRead)
+			try #require(editor.rateWarning != nil)
+			return editor
+		}, lines: { $0.linesToRead }, save: { await $0.save(having: $1) })
+
+		func rate(_ rateE8: Int64) -> FoundInterestRate { FoundInterestRate(rateE8: rateE8, basis: .interestRate, method: .daily, isHigh: true) }
+		session.answer = .either(interest: 4_000, first: rate(6_500_000), second: rate(151_000_000))
+		try await saves(["the other rate": { $0.picksSecond = true }], open: {
+			let find = FindRateModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, balance: 900_000, finding: nil)
+			await find.workOut()
+			return find
+		}, lines: { $0.linesToRead }, save: { await $0.use(having: $1) })
+		await workspace.closeBudget()
+	}
+
+	@Test func aStretchIsSavedWithEveryChange() async throws {
+		let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
+		session.adds = LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 4_000)
+		try await saves([
+			"from": { $0.from = try day("2026-01-01"); $0.datesChanged() }, "until": { $0.until = try day("2026-03-31"); $0.datesChanged() },
+			"still going": { $0.isStillGoing = true; $0.datesChanged() }
+		], open: {
+			let editor = rates.edit(LoanStretch(from: "2026-02-01", until: "2026-04-30", chargedFrom: nil, reason: .notPaying))
+			await rates.refreshAdds(editor)
+			return editor
+		}, lines: { $0.linesToRead }, save: { await rates.save($0, having: $1) })
+		await workspace.closeBudget()
+	}
+
+	@Test func updateValuesSavesEveryChangeAndSaysWhichLoanIsAskedAbout() async throws {
+		session.rateCheck = LoanRateCheck(lastChecked: "2026-01-12", rateE8: 7_250_000)
+		session.overdue = [
+			AssetValueStatus(accountId: "car", accountName: "Car", eligible: true, cadence: .monthly, latestValue: 4_200_000, latestDate: "2026-01-31", dueDate: "2026-02-28", overdue: true, badge: nil)
+		]
+		await workspace.refresh()
+		func opened() async throws -> UpdateAllValuesModel {
+			let values = UpdateAllValuesModel(workspace: workspace, reader: FakeAmounts.reader)
+			await values.load()
+			try #require(values.rows.first).field.type("41000.00")
+			try #require(values.rates.first).text = "425"
+			return values
+		}
+		let values = try await opened(), unread = values.linesToRead
+		#expect(await !values.save(having: unread))
+		let said = values.linesToRead.newWarnings(since: unread)
+		#expect(said == values.rateWarnings && said.count == 1 && said[0].hasPrefix("Car loan: "))
+		try await saves([
+			"value": { $0.rows[0].field.type("40000.00") }, "rate": { $0.rates[0].text = "430" }, "the same rate": { $0.rates[0].isSame = true },
+			"never ask": { $0.rates[0].stopsAsking = true }
+		], open: {
+			let values = try await opened()
+			_ = await values.save(having: values.linesToRead)
+			return values
+		}, lines: { $0.linesToRead }, save: { await $0.save(having: $1) })
+		await workspace.closeBudget()
+	}
+
 	/// The list of changes names every entry, so the line under the rate would say it twice.
 	@Test func aFoundRateThatChangesEntriesOpensTheListInstead() async throws {
 		session.adds = LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 4_000)
@@ -189,7 +263,9 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 	@Guarded var changes: InterestChanges?
 	@Guarded var overlap: LoanStretchOverlap?
 	@Guarded var isReadingOverlap = false
-	@Guarded var holdsOverlap = false
+	@Guarded var holdsNextOverlap = false
+	@Guarded var overlapsAsked: [String?] = []
+	@Guarded var commands: [String] = []
 	@Guarded var performed = 0
 	@Guarded var movesAsItSaves = false
 	@Guarded var answer = InterestAnswer.rate(interest: 4_000, rate: FoundInterestRate(rateE8: 6_800_000, basis: .interestRate, method: .daily, isHigh: false))
@@ -220,14 +296,16 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 		}
 		if case .interest(_, _, _, .adds(let said)?) = command, said != adds { throw FfiError.Invalid(message: "This loan changed.") }
 		performed += 1
+		commands.append("\(command)")
 	}
 
 	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer { answer }
 	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? { changes }
 	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? { adds }
 	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? {
-		guard holdsOverlap else { return overlap }
-		isReadingOverlap = true
+		overlapsAsked.append(stretch?.until)
+		guard holdsNextOverlap else { return overlap }
+		(holdsNextOverlap, isReadingOverlap) = (false, true)
 		await eventually { !isReadingOverlap }
 		return overlap
 	}

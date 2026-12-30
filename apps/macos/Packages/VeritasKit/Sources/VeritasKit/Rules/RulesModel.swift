@@ -72,6 +72,9 @@ public final class RulesModel {
 	public var query = ""
 	public var editing: RuleEditing?
 	public var applying: RuleApplying?
+	/// The budget's `changeCount` when `applying` was read.
+	@ObservationIgnored private var previewedAt = 0
+	@ObservationIgnored private var isApplying = false
 	/// Set while a preview is being found.
 	public private(set) var isPreviewing = false
 
@@ -176,11 +179,13 @@ public final class RulesModel {
 	public func preview(_ source: RuleSource) async {
 		isPreviewing = true
 		defer { isPreviewing = false }
+		let change = workspace.changeCount
 		guard let result = await workspace.attempt({ session in
 			try await session.rulePreview(source).map(RulePreviewRow.init)
 		}) else { return }
 		switch result {
 		case .success(let rows):
+			previewedAt = change
 			applying = RuleApplying(source: source, rows: rows, selected: Set(rows.filter { !$0.reconciled }.map(\.id)))
 		case .failure(let error):
 			if case .draft = source {
@@ -199,12 +204,38 @@ public final class RulesModel {
 
 	@discardableResult
 	public func apply() async -> Bool {
-		guard let applying, !applying.selected.isEmpty else { return false }
-		let ids = applying.rows.map(\.id).filter(applying.selected.contains)
+		guard let applying, !applying.selected.isEmpty, !isApplying else { return false }
+		isApplying = true
+		defer { isApplying = false }
 		self.applying?.problem = nil
-		let applied = await workspace.perform(.applyRule(source: applying.source, transactionIds: ids)) { self.applying?.problem = $0 }
+		let command = await workspace.checked({ applyCommand }, by: rereadIfChanged)
+		guard let command, self.applying?.problem == nil else { return false }
+		let applied = await workspace.perform(command) { self.applying?.problem = $0 }
 		if applied { self.applying = nil }
 		return applied
+	}
+
+	private var applyCommand: Command? {
+		applying.map { applying in .applyRule(source: applying.source, transactionIds: applying.rows.map(\.id).filter(applying.selected.contains)) }
+	}
+
+	/// The rule changes the rows as they are when it's applied, so a list that isn't the one on screen is shown instead.
+	private func rereadIfChanged() async {
+		let change = workspace.changeCount
+		guard change != previewedAt, let shown = applying else { return }
+		switch await workspace.attempt({ try await $0.rulePreview(shown.source).map(RulePreviewRow.init) }) {
+		case .success(let rows)?:
+			previewedAt = change
+			guard rows != shown.rows else { return }
+			let known = Dictionary(uniqueKeysWithValues: shown.rows.map { ($0.id, $0) })
+			let ticked = rows.filter { row in
+				guard let before = known[row.id], before.reconciled == row.reconciled else { return !row.reconciled }
+				return applying?.selected.contains(row.id) == true
+			}
+			applying = RuleApplying(source: shown.source, rows: rows, selected: Set(ticked.map(\.id)), problem: RuleWords.changedWhileOpen(isEmpty: rows.isEmpty))
+		case .failure(let error)?: applying?.problem = ErrorPresentation.coreMessage(error)
+		case nil: break
+		}
 	}
 
 	/// A bill's rule is edited through its bill.

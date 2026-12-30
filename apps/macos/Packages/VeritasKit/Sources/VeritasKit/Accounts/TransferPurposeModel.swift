@@ -90,6 +90,9 @@ public final class TransferPurposeModel {
 	/// What the core asks about these two accounts.
 	public private(set) var question: TransferQuestion?
 	@ObservationIgnored private var preselected: Answer?
+	@ObservationIgnored private var preselectedCategory: String?
+	/// The budget's `changeCount` when the envelopes were read.
+	@ObservationIgnored private var loadedAt = 0
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 
@@ -138,9 +141,12 @@ public final class TransferPurposeModel {
 	/// Opens on the core's answer, and keeps one the person gave while the money still goes the same way.
 	public func ask(_ question: TransferQuestion) {
 		let turned = self.question.map { $0.incoming != question.incoming } ?? false
+		let isSameAccount = self.question?.outsideAccountId == question.outsideAccountId
 		self.question = question
 		let opens = question.answer.map(Answer.init)
 		guard turned || answer == nil || answer == preselected else { return }
+		// The same answer with another envelope is the person's.
+		if !turned, isSameAccount, answer != nil, answer == opens, categoryID != preselectedCategory { return }
 		preselected = opens
 		guard let opens else {
 			if turned { answer = nil }
@@ -148,6 +154,7 @@ public final class TransferPurposeModel {
 		}
 		answer = opens
 		if let category = question.categoryId { select(category) }
+		preselectedCategory = categoryID
 	}
 
 	private func isIncome(_ categoryID: String?) -> Bool {
@@ -175,6 +182,16 @@ public final class TransferPurposeModel {
 		load(PurposeChoices(envelopes: envelopes, debt: debt, savings: savings))
 	}
 
+	/// Reads the envelopes again when the budget has changed since, so what's shown again or restored is asked about as it is now.
+	func refreshChoices() async {
+		let now = workspace.changeCount
+		guard isLoaded, loadedAt != now, let month = Month(date: WorkspaceModel.today()), let budget = await workspace.budgetMonth(month) else { return }
+		await load(envelopes: budget.groups.filter { !$0.hidden })
+		loadedAt = now
+		guard createsEnvelope, let kind = answer?.kind, let found = await workspace.report({ try await $0.kindCategoryPlan(kind) }) else { return }
+		plan = found
+	}
+
 	func load(_ choices: PurposeChoices) {
 		envelopes = choices.envelopes
 		debt = choices.debt
@@ -185,6 +202,8 @@ public final class TransferPurposeModel {
 		} else if !isLoaded, answer != nil, !createsEnvelope {
 			if let categoryID { select(categoryID) } else { selectOnly() }
 		}
+		revival = revivals.first { $0.categoryId == categoryID }
+		if !isLoaded { loadedAt = workspace.changeCount }
 		isLoaded = true
 	}
 
@@ -307,7 +326,7 @@ public final class TransferPurposeModel {
 	}
 
 	/// What to read, or agree to, before the answer is saved.
-	public var linesToRead: LinesToRead { LinesToRead(warnings: ["purpose.leaves": leavesWarning], notes: ["purpose.confirmation": confirmation]) }
+	public var linesToRead: LinesToRead { LinesToRead(warnings: ["purpose.leaves": leavesWarning], notes: ["purpose.confirmation": confirmation.map { .init($0, says: [$0.title, $0.message].compactMap(\.self).joined(separator: " ")) }]) }
 
 	public func name(of categoryID: String) -> String? {
 		all.first { $0.id == categoryID }?.name

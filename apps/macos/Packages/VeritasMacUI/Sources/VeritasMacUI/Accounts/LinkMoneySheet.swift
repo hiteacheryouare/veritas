@@ -33,6 +33,7 @@ struct LinkMoneySheet: View {
 				if let problem = model.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("linkMoney.problem")
+						.revealsInDialog("linkMoney.problem")
 				}
 			}
 		} footer: {

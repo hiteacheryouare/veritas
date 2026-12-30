@@ -188,6 +188,7 @@ struct LoanDetailsSheet: View {
 							.foregroundStyle(.textSecondary)
 							.fixedSize(horizontal: false, vertical: true)
 							.accessibilityIdentifier("loan.note")
+							.revealsInDialog("loan.note")
 					}
 				}
 				if let problem {
@@ -246,7 +247,7 @@ struct LoanDetailsSheet: View {
 		guard model.review == nil, model.rateWarning == nil || model.rateWarning == asked, model.unpaidWarning == nil || warned != nil && wasLower == (model.unpaidLower != nil) else { return }
 		let warning = model.unpaidWarning == warned ? nil : model.unpaidWarning
 		guard warning != nil || model.note != note else { return }
-		let news = [warning, model.note].compactMap(\.self).joined(separator: " ")
+		let news = [model.problem, warning, model.note].compactMap(\.self).joined(separator: " ")
 		if !news.isEmpty { AccessibilityNotification.Announcement(news).post() }
 	}
 
@@ -477,11 +478,13 @@ struct FindRateSheet: View {
 							.foregroundStyle(.textSecondary)
 							.fixedSize(horizontal: false, vertical: true)
 							.accessibilityIdentifier("find.adds")
+							.revealsInDialog("find.adds")
 					}
 				}
 				if let problem = model.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("find.problem")
+						.revealsInDialog("find.problem")
 				}
 			}
 			.font(.text(.body))

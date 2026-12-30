@@ -212,9 +212,8 @@ public final class LoanDetailsModel: Identifiable {
 	/// The unpaid figure they stopped at, and the one the preview read.
 	@ObservationIgnored private var settledUnpaid = ""
 	@ObservationIgnored private var previewedUnpaid = ""
-	/// What the preview was read for.
-	@ObservationIgnored private var previewedKey: [AnyHashable] = []
-	@ObservationIgnored private var previewedDetails: LoanDetails?
+	/// The budget the preview was read from, as `changeCount`.
+	@ObservationIgnored private var previewedAt = 0
 
 	public init(workspace: WorkspaceModel, accountID: String, accountName: String, opening: Opening = .asIs, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
@@ -334,7 +333,7 @@ public final class LoanDetailsModel: Identifiable {
 	}
 
 	private func read(isOvertaken: () -> Bool) async {
-		let typed = unpaid.text, asked = key
+		let typed = unpaid.text, change = workspace.changeCount
 		guard let details = await details(reporting: false) else {
 			guard !isOvertaken() else { return }
 			preview = nil
@@ -345,7 +344,7 @@ public final class LoanDetailsModel: Identifiable {
 		let found = await workspace.attempt { try await $0.loanDetailsPreview(id, details: details, today: today) }
 		guard !isOvertaken() else { return }
 		preview = if case .success(let shown)? = found { shown } else { nil }
-		(previewedKey, previewedDetails) = (asked, details)
+		previewedAt = change
 		inBalance = preview?.inBalance ?? inBalance
 		previewedUnpaid = typed
 		compareUnpaid()
@@ -402,7 +401,7 @@ public final class LoanDetailsModel: Identifiable {
 		return Said(adds: preview.adds, payments: preview.payments)
 	}
 
-	public var linesToRead: LinesToRead { LinesToRead(warnings: ["rate": rateWarning, "unpaid": unpaidWarning], notes: ["said": said]) }
+	public var linesToRead: LinesToRead { LinesToRead(warnings: ["rate": rateWarning, "unpaid": unpaidWarning], notes: ["said": said.map { .init($0, says: note ?? "") }]) }
 
 	private struct Said: Hashable {
 		let adds: LoanInterestToAdd?
@@ -483,12 +482,17 @@ public final class LoanDetailsModel: Identifiable {
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
-		await settleUnpaid()
-		if previewedKey != key { await refreshPreview() }
-		// Asked before the other warning is looked at, so both show at once and one more Save answers them.
-		askAboutRate()
-		guard !linesToRead.hasNew(since: read) else { return false }
-		guard let details = await details(reporting: true), preview == nil || details == previewedDetails else { return false }
+		let shownAt = previewedAt
+		let checked = await workspace.checked({ await details(reporting: true) }) {
+			settledUnpaid = unpaid.text
+			await refreshPreview()
+			askAboutRate()
+		}
+		guard let details = checked else { return false }
+		guard !linesToRead.hasNew(since: read) else {
+			if previewedAt != shownAt { problem = InterestWords.movedOn }
+			return false
+		}
 		let command = InterestCommand.saveLoanDetails(accountId: accountID, details: details)
 		switch await workspace.start(command, as: .save, on: accountName, previewed: preview.map { .loanDetails(preview: $0) }, inline: { problem = $0 }) {
 		case .saved: return true
@@ -671,7 +675,9 @@ public final class FindRateModel: Identifiable {
 		if found == rate { adds = read }
 	}
 
-	public var linesToRead: LinesToRead { LinesToRead(warnings: ["rate": rateWarning], notes: ["rate": found, "adds": adds]) }
+	public var linesToRead: LinesToRead { LinesToRead(warnings: ["rate": rateWarning], notes: [
+		"rate": found.map { .init($0, says: words.spokenRate($0.rateE8, $0.basis)) }, "adds": adds.map { .init($0, says: words.usingRateAdds($0)) }
+	]) }
 
 	public func use(having read: LinesToRead) async -> Bool {
 		guard let found, !isWorking else { return false }

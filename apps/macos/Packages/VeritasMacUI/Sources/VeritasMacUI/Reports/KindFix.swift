@@ -217,7 +217,10 @@ struct PaymentFixSheet: View {
 			} else {
 				ScreenState(kind: .loading).frame(minHeight: 100)
 			}
-			if let problem = model.problem { ProblemNote(text: problem) }
+			if let problem = model.problem {
+				ProblemNote(text: problem)
+					.revealsInDialog("paymentFix.problem")
+			}
 		}
 		.font(.text(.body))
 	}

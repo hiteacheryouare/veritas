@@ -249,12 +249,13 @@ private struct LoanSplit: View {
 			if let loan = model.loan {
 				switch loan.problem {
 				case .paymentTooSmall(let shortBy)?:
-					ProblemNote(text: MoveMoneySheet.shortText(shortBy, format: model.format))
+					ProblemNote(text: model.loanProblem(.paymentTooSmall(shortBy: shortBy)))
 						.accessibilityIdentifier("moveMoney.loanProblem")
 						.revealsInDialog("moveMoney.loanProblem")
 				case .paysOff(let credit)?:
-					Text("This pays off the loan and leaves a credit of \(model.format.currency(credit)).")
+					Text(model.loanProblem(.paysOff(credit: credit)))
 						.accessibilityIdentifier("moveMoney.loanProblem")
+						.revealsInDialog("moveMoney.loanProblem")
 				case nil:
 					if let estimate = loan.estimate, let rate = loan.rateE8 {
 						Text("About \(model.format.currency(estimate)) is probably interest at \(interestRateText(rateE8: rate, style: model.numberStyle))% a year.")
@@ -322,6 +323,7 @@ struct TransferPurposeSection: View {
 			if let warning = purpose.leavesWarning {
 				WarningLine(warning)
 					.accessibilityIdentifier("purpose.leaves")
+					.revealsInDialog("purpose.leaves")
 			}
 		}
 		.containerIdentifier("purpose")
@@ -402,15 +404,6 @@ struct PurposeEnvelopeRows: View {
 		purpose.choices.reduce(into: []) { names, choice in
 			if names.last != choice.group { names.append(choice.group) }
 		}
-	}
-}
-
-extension MoveMoneySheet {
-	/// DEBT-2.2: `shortBy` is interest + escrow + fees − total. With fractions
-	/// hidden it rounds up to the next whole unit for display (#74), so a
-	/// shortfall never reads as 0. Replaced by the core's message after #72.
-	static func shortText(_ shortBy: Int64, format: MoneyFormat) -> String {
-		"This payment is \(format.currencyMagnitudeRoundedUp(shortBy)) less than its interest, escrow and fees."
 	}
 }
 

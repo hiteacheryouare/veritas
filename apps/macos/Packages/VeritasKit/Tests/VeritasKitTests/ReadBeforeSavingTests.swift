@@ -32,12 +32,13 @@ struct ReadBeforeSavingTests {
 	}
 
 	@Test func aLineIsNewWhenItWasntThereOrSaysSomethingElse() {
-		let read = LinesToRead(warnings: ["rate": "425.00% is a lot", "unpaid": nil], notes: ["adds": 4_000])
+		let read = LinesToRead(warnings: ["rate": "425.00% is a lot", "unpaid": nil], notes: ["adds": .init(4_000, says: "Adds 40.00")])
 		#expect(!read.hasNew(since: read))
 		#expect(!LinesToRead().hasNew(since: read), "one that went away has nothing to read")
 		#expect(LinesToRead(warnings: ["rate": "430.00% is a lot"]).newWarnings(since: read) == ["430.00% is a lot"])
 		#expect(LinesToRead(warnings: ["unpaid": "It's lower"]).hasNew(since: read))
-		let more = LinesToRead(notes: ["adds": 4_100])
+		let more = LinesToRead(notes: ["adds": .init(4_100, says: "Adds 41.00")])
+		#expect(more.newLines(since: read) == ["Adds 41.00"])
 		#expect(more.hasNew(since: read) && more.newWarnings(since: read).isEmpty)
 	}
 
@@ -99,6 +100,16 @@ struct ReadBeforeSavingTests {
 		#expect(try await !overtaken(pay.save(having:), having: read, by: pay.refreshPreview))
 		#expect(pay.countedTwice?.amount == 5_020 && written == 0)
 		#expect(await pay.save(having: pay.linesToRead))
+	}
+
+	/// It isn't a warning, and it still stops the first press, so it's read out too.
+	@Test func moveMoneyReadsOutThatItPaysOffTheLoan() async throws {
+		let pay = await payment(), read = pay.linesToRead
+		session.paysOff = 500
+		#expect(await !pay.save(having: read) && written == 0)
+		#expect(pay.linesToRead.newWarnings(since: read).isEmpty)
+		#expect(pay.linesToRead.newLines(since: read) == ["This pays off the loan and leaves a credit of $5.00."])
+		#expect(await pay.save(having: pay.linesToRead) && written == 1)
 	}
 
 	/// What's written is what was checked, whatever is typed while the check runs.
@@ -177,6 +188,36 @@ struct ReadBeforeSavingTests {
 		#expect(pay.countedTwice.map(\.twice.amount) == [5_020])
 		#expect(await !pay.save(having: read) && written == 0, "it's known, and still not on screen")
 		#expect(await !pay.saveUsingNewInterest(having: read) && written == 0)
+		#expect(await pay.save(having: pay.linesToRead) && written == 1)
+	}
+
+	/// Opening a budget adds interest by itself, so nothing in the dialog has to change for a figure to be counted twice.
+	@Test func interestAddedWhileADialogIsOpenIsWarnedAboutFirst() async throws {
+		let pay = try await bill(interest: "20.00"), read = pay.linesToRead
+		session.newInterest = 500
+		#expect(await !pay.save(having: read) && written == 0)
+		#expect(pay.countedTwice.map(\.twice.amount) == [1_500])
+		#expect(await pay.save(having: pay.linesToRead) && written == 1)
+
+		let move = await payment(), before = move.linesToRead
+		session.newInterest = 500
+		#expect(await !move.save(having: before) && move.countedTwice?.amount == 1_500 && session.payments.isEmpty)
+
+		let editor = await charge("20.00")
+		await editor.refreshCounted()
+		let shown = editor.linesToRead
+		#expect(editor.countedElsewhere == nil)
+		session.newInterest = 500
+		#expect(await !editor.save(having: shown) && editor.countedElsewhere != nil && written == 1)
+	}
+
+	/// Our own figure isn't a warning, and another one has to be seen too.
+	@Test func markPaidNeverSavesAnotherFigureOfOurs() async throws {
+		let pay = try await bill(interest: "20.00"), read = pay.linesToRead
+		session.billPreview?.lines[1].amount = -2_100
+		session.billPreview?.lines[0].amount = -87_900
+		#expect(await !pay.save(having: read) && written == 0)
+		#expect(pay.linesToRead.newLines(since: read) == ["Interest about 21.00"])
 		#expect(await pay.save(having: pay.linesToRead) && written == 1)
 	}
 

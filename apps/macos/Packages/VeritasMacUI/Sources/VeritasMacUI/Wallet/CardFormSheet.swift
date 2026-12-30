@@ -112,6 +112,7 @@ struct CardFormSheet: View {
 			if let problem = model.generalProblem, model.balance.problem == nil, model.source.fee.problem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardForm.problem")
+					.revealsInDialog("cardForm.problem")
 				if model.offersRename, let renameAccount, case .makeCard(let id, _) = model.purpose {
 					Button(WalletFormWords.renameAccount) {
 						dismiss()
@@ -199,6 +200,7 @@ struct CardFormSheet: View {
 			if let change = model.envelopeChange {
 				RowCaption(change)
 					.accessibilityIdentifier("cardForm.envelopeChange")
+					.revealsInDialog("cardForm.envelopeChange")
 			}
 		}
 	}

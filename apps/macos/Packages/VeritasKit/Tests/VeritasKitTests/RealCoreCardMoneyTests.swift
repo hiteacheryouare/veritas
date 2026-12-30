@@ -599,13 +599,16 @@ struct CardMoneyPreviewTests {
 		}
 
 		func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview {
-			guard case .recordPurchase(_, let purchase) = command else { throw CancellationError() }
+			guard case .recordPurchase(_, let purchase) = command else {
+				return CardPreview(effects: CardEffects(setAsides: [], broughtBack: [], removedFaces: []), written: [], month: Month(date: today)!, toBudget: 0, toBudgetShort: nil)
+			}
 			try Self.check(previewTrouble)
 			asked.append(purchase.amount)
 			if holds.contains(purchase.amount) { await withCheckedContinuation { held[purchase.amount] = $0 } }
 			return CardPreview(effects: CardEffects(setAsides: [], broughtBack: [], removedFaces: []), written: written(purchase), month: Month(date: today)!, toBudget: 0, toBudgetShort: nil)
 		}
-		func wallet(today: String) async throws -> WalletPage { WalletPage(leftOnGiftCards: nil, onTransitCards: nil, owedOnCreditCards: nil, cards: [Self.card]) }
+		func wallet(today: String) async throws -> WalletPage { WalletPage(leftOnGiftCards: nil, onTransitCards: nil, owedOnCreditCards: nil, cards: [card]) }
+		@Guarded var card = SlowCards.card
 		func accounts() async throws -> AccountList { AccountList(accounts: [
 			AccountDetail(id: "checking", name: "Checking", offBudget: false, closed: false, groupId: nil, cleared: 100, uncleared: 0, total: 100, note: nil, lastReconciled: nil)
 		], groups: []) }
@@ -637,12 +640,138 @@ struct CardMoneyPreviewTests {
 		func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 	}
 
-	private func dialog(_ session: SlowCards, pause: Duration = .zero) async -> CardMoneyModel {
+	private func workspace(_ session: SlowCards) async -> WorkspaceModel {
 		let workspace = WorkspaceModel(library: Library(session: session), format: MoneyFormat())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
-		let model = CardMoneyModel(workspace: workspace, card: SlowCards.card, action: .spend, reader: FakeAmounts.reader, pause: pause)
+		return workspace
+	}
+
+	private func dialog(_ session: SlowCards, _ action: CardMoneyModel.Action = .spend, pause: Duration = .zero) async -> CardMoneyModel {
+		let model = CardMoneyModel(workspace: await workspace(session), card: SlowCards.card, action: action, reader: FakeAmounts.reader, pause: pause)
 		await model.load()
 		return model
+	}
+
+	private func saves(_ changes: KeyValuePairs<String, @MainActor @Sendable (CardMoneyModel) async throws -> Void>, in session: SlowCards, open: @MainActor () async throws -> CardMoneyModel) async throws {
+		try await savesEachChange(changes, open: open, lines: { $0.linesToRead }, save: { await $0.save(having: $1) }) { session.saved.map { "\($0)" } }
+	}
+
+	@Test func everyFieldOfAPurchaseIsSavedAfterTheCheck() async throws {
+		let session = SlowCards()
+		let cafe = PayeeDetail(id: "cafe", name: "Harbor Cafe", transferAccountId: nil, favorite: false, learnCategories: false, transactions: 1)
+		try await saves([
+			"amount": { $0.amount.type("6.00") }, "short": { $0.amount.type("1060.00") }, "date": { $0.date = try day("2026-10-02") }, "envelope": { $0.categoryID = "savings-a" },
+			"notes": { $0.notes = "Lunch" }, "payee": { $0.payee.type("Harbor Market") }, "a payee typed in full, then picked": { await $0.choose(cafe) },
+			"what another account pays": { $0.amount.type("1060.00"); $0.restAccountID = "checking" }
+		], in: session) {
+			let model = await dialog(session)
+			model.amount.type("5.00")
+			model.payee.type("Harbor Cafe")
+			await model.refreshPreview()
+			return model
+		}
+	}
+
+	@Test func everyFieldOfALoadIsSavedAfterTheCheck() async throws {
+		let session = SlowCards()
+		try await saves([
+			"amount": { $0.amount.type("21.00") }, "date": { $0.date = try day("2026-10-02") }, "paid from": { $0.source.paidFromID = "savings" },
+			"fee": { $0.source.fee.type("2.00") }, "its envelope": { $0.source.feeEnvelopeID = "savings-b" }, "the budget": { $0.source.chosenBudget = BudgetPlace(categoryId: "savings-a") },
+			"a gift": { $0.source.kind = .gift; $0.source.incomeEnvelopeID = "salary" }, "a refund": { $0.source.kind = .refund; $0.source.refundEnvelopeID = "savings-a" },
+			"rewards": { $0.source.kind = .rewards; $0.source.rewardsEnvelopeID = "savings-a" }
+		], in: session) {
+			let model = await dialog(session, .load)
+			model.amount.type("20.00")
+			model.source.kind = .bought
+			model.source.paidFromID = "checking"
+			model.source.fee.type("1.00")
+			model.source.feeEnvelopeID = "savings-a"
+			await model.refreshPreview()
+			return model
+		}
+	}
+
+	private func updating(_ session: SlowCards) async -> CardMoneyModel {
+		let model = await dialog(session, .updateBalance)
+		model.amount.type("900.00")
+		model.categoryID = "savings-a"
+		await model.refreshPreview()
+		return model
+	}
+
+	@Test func everyFieldOfABalanceIsSavedAfterTheCheck() async throws {
+		let session = SlowCards()
+		try await saves(["amount": { $0.amount.type("800.00") }, "envelope": { $0.categoryID = "savings-b" }], in: session) { await updating(session) }
+	}
+
+	/// The card's balance is part of what's saved, and a sync can change it while the dialog is open.
+	@Test func aBalanceIsComparedWithWhatIsOnTheCardNow() async throws {
+		let session = SlowCards()
+		let model = await updating(session)
+		session.card.account?.balance = 95_000
+		await model.workspace.perform(.renameCategory(categoryId: "savings-a", name: "Trips"))
+		#expect(await model.save(having: model.linesToRead), "\(model.problem ?? "nothing said")")
+		guard case .wallet(.updateBalance(_, _, let says, let seen, _), _) = session.saved.last else { Issue.record("nothing saved"); return }
+		#expect(says == 90_000 && seen == 95_000)
+
+		session.card.account?.balance = 100_000
+		let unread = await updating(session), read = unread.linesToRead, written = session.saved.count
+		session.card.account?.balance = 95_000
+		await unread.workspace.perform(.renameCategory(categoryId: "savings-a", name: "Tours"))
+		#expect(await !unread.save(having: read) && session.saved.count == written + 1 && unread.problem == WalletFormWords.balanceChanged)
+		#expect(await unread.save(having: unread.linesToRead) && session.saved.count == written + 2)
+
+		session.card.account?.balance = 100_000
+		let same = await updating(session), count = session.saved.count
+		session.card.account?.balance = 90_000
+		await same.workspace.perform(.renameCategory(categoryId: "savings-a", name: "Travel"))
+		#expect(await !same.save(having: same.linesToRead) && session.saved.count == count + 1)
+		#expect(same.difference == 0 && !same.canSave, "it says there's nothing left to change")
+	}
+
+	private func form(_ session: SlowCards, _ purpose: CardFormModel.Purpose, kind: CardKind = .gift) async -> CardFormModel {
+		let form = CardFormModel(workspace: await workspace(session), purpose: purpose, kind: kind, reader: FakeAmounts.reader) { kind, _ in "\(kind)-a" }
+		await form.load()
+		await form.refreshBudget()
+		return form
+	}
+
+	private func saves(_ changes: KeyValuePairs<String, @MainActor @Sendable (CardFormModel) async throws -> Void>, in session: SlowCards, open: @MainActor () async throws -> CardFormModel) async throws {
+		try await savesEachChange(changes, open: open, lines: { $0.linesToRead }, save: { await $0.save(having: $1) != nil }) { session.saved.map { "\($0)" } }
+	}
+
+	@Test func everyFieldOfACardIsSavedAfterTheCheck() async throws {
+		let session = SlowCards()
+		let shared: KeyValuePairs<String, @MainActor @Sendable (CardFormModel) async throws -> Void> = [
+			"name": { $0.name = "Harbor Cafe" }, "look": { $0.pick(CardLook(design: "waves", colorway: 1, picture: nil)) }, "picture": { $0.pick(CardLook(design: "waves", colorway: 0, picture: Data([1]))) },
+			"expiry": { $0.expiryKind = .month; $0.expires.month = 4; $0.expires.year = 2028 }, "envelope": { $0.envelope = .existing(categoryId: "savings-a") }, "following purchases": { $0.followsPurchases = false }
+		]
+		try await saves(shared, in: session) { await form(session, .edit(SlowCards.card)) }
+		func adding() async -> CardFormModel {
+			let form = await form(session, .add)
+			form.name = "Corner Coffee"
+			form.balance.type("20.00")
+			form.source.kind = .bought
+			form.source.paidFromID = "checking"
+			form.source.chosenBudget = BudgetPlace(categoryId: "savings-a")
+			await form.refreshBudget()
+			return form
+		}
+		try await saves(shared, in: session) { await adding() }
+		try await saves([
+			"balance": { $0.balance.type("21.00") }, "source": { $0.source.kind = .alreadyHad }, "paid from": { $0.source.paidFromID = "savings" },
+			"the budget": { $0.source.chosenBudget = BudgetPlace(categoryId: "savings-b") }, "fee": { $0.source.fee.type("2.00"); $0.source.feeEnvelopeID = "savings-b" }
+		], in: session) { await adding() }
+		let accounts = ["checking", "savings"].map { CardFormModel.Account(id: $0, name: $0, refusal: nil, balance: 0) }
+		try await saves([
+			"last four": { $0.typeLastFour("4242") }, "name on the card": { $0.nameOnCard = "A. Household" }, "account": { $0.choose(account: accounts[1]) }
+		], in: session) {
+			let form = await form(session, .add, kind: .debit)
+			form.name = "Everyday"
+			form.choose(account: accounts[0])
+			await form.refreshBudget()
+			return form
+		}
 	}
 
 	@Test func aMonthThatCannotBeReadIsSaidInTheDialog() async throws {

@@ -62,6 +62,9 @@ public enum ImportWords {
 		return sentence + "."
 	}
 
+	/// The core's own words when an import doesn't match its review.
+	static let changedSinceReview = "The file or your transactions changed since the review. Review the import again."
+
 	public static func importButton(adding: Int, linking: Int) -> String {
 		switch adding {
 		case 0: "Import"

@@ -334,6 +334,7 @@ struct RealCoreInterestOnceTests {
 				let details = try await Interest.loanDetails(workspace)
 				#expect(!details.showsRate)
 				details.rateText = "9"
+				await details.refreshPreview()
 				details.lender = "Harbor Credit Union"
 				#expect(await details.save(), "\(details.problem ?? "")")
 				let page = await Interest.page(workspace, Interest.loan)

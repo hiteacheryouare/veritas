@@ -172,6 +172,7 @@ struct TransactionSheet: View {
 			}
 			if let problem = model.problem, model.amount.problem == nil {
 				ProblemNote(text: problem)
+					.revealsInDialog("transaction.problem")
 			}
 		}
 	}

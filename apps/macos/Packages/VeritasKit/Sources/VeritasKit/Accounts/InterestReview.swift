@@ -35,7 +35,7 @@ public final class InterestReview: Identifiable {
 
 	public var words: InterestWords { InterestWords(workspace) }
 
-	public var linesToRead: LinesToRead { LinesToRead(notes: ["changes": changes]) }
+	public var linesToRead: LinesToRead { LinesToRead(notes: ["changes": changes.map { .init($0, says: words.spokenNet($0.net)) }]) }
 
 	/// Saves what the list shows. If anything else would happen by now, nothing is saved and the list is read again.
 	public func save(having read: LinesToRead) async -> Bool {

@@ -62,8 +62,8 @@ public final class TransactionEditorModel: Identifiable {
 	public private(set) var problem: String?
 	/// Saving it would count a loan's interest twice, and how. It still saves.
 	public private(set) var countedElsewhere: InterestCountedElsewhere?
-	/// The row `countedElsewhere` is the answer for.
-	@ObservationIgnored private var checked: TransactionDraft?
+	/// One id for however many times it's saved, so the core refuses to add the row twice.
+	@ObservationIgnored private let newID = UUID().uuidString.lowercased()
 	@ObservationIgnored private let newestRead = NewestRead()
 	public private(set) var isSaving = false
 	@ObservationIgnored private var isSaved = false
@@ -219,27 +219,36 @@ public final class TransactionEditorModel: Identifiable {
 	/// Whether the core has said if these two accounts need an answer. One that couldn't be read is asked for again.
 	private func knowsTransfer() async -> Bool {
 		guard choseTransfer, !isSplit, workspace.canPlanTransfers else { return true }
-		if transferRead != transferKey { await refreshTransfer() }
-		return transferRead == transferKey
+		while transferRead != transferKey {
+			let key = transferKey
+			await refreshTransfer()
+			if transferRead != key, transferKey == key { return false }
+		}
+		return true
 	}
 
+	/// The transfer's answer goes on the row, instead of the envelope the row had.
+	private var savesAnswer: Bool { transferAsks && choseTransfer && !isSplit }
+
 	/// Written from the on-budget side, so the envelope lands on it (CLS-1, primary leg).
-	private func saveAskedTransfer(magnitude: Int64, having read: LinesToRead) async -> Bool {
+	private func askedTransfer(magnitude: Int64) -> Command? {
+		guard let ends = transferEnds else { return nil }
 		guard transferPurpose.isAnswered else {
 			problem = transferPurpose.incoming ? BillWords.chooseEnvelope : "Choose what this money is for."
-			return false
+			return nil
 		}
-		guard let ends = transferEnds, !linesToRead.hasNew(since: read) else { return false }
 		let incoming = transferPurpose.incoming
 		let (own, other) = incoming ? (ends.to, ends.from) : (ends.from, ends.to)
-		guard let payee = payees.first(where: { $0.transferAccountId == other }) else { return false }
+		guard let payee = payees.first(where: { $0.transferAccountId == other }) else {
+			problem = MoveMoneyModel.missingPayee(accounts.first { $0.id == other }?.name)
+			return nil
+		}
 		let typed = notes.trimmingCharacters(in: .whitespaces)
 		let draft = TransactionDraft(
-			id: isNew ? UUID().uuidString.lowercased() : nil, accountId: own, date: Self.civilDate(date), amount: incoming ? magnitude : -magnitude,
+			id: isNew ? newID : nil, accountId: own, date: Self.civilDate(date), amount: incoming ? magnitude : -magnitude,
 			payeeId: payee.id, payeeName: nil, categoryId: nil, notes: typed.isEmpty ? nil : typed, cleared: cleared, splits: []
 		)
-		problem = nil
-		return await workspace.perform(transferPurpose.command(saving: draft, editing: editing?.id))
+		return transferPurpose.command(saving: draft, editing: editing?.id)
 	}
 
 	public func unlock() async {
@@ -286,11 +295,13 @@ public final class TransactionEditorModel: Identifiable {
 	/// False when the core couldn't say, which leaves the line waiting.
 	@discardableResult
 	private func suggestEnvelope(for line: SplitLineEditor) async -> Bool {
-		guard let ends = line.awaiting else { return true }
-		let found = await workspace.suggestedEnvelope(ends)
-		guard line.awaiting == ends else { return line.awaiting == nil }
-		guard let found else { return false }
-		line.categoryID = found.id
+		while let ends = line.awaiting {
+			let found = await workspace.suggestedEnvelope(ends)
+			// Another account was chosen meanwhile, which is asked about instead.
+			guard line.awaiting == ends else { continue }
+			guard let found else { return false }
+			line.categoryID = found.id
+		}
 		return true
 	}
 
@@ -316,17 +327,17 @@ public final class TransactionEditorModel: Identifiable {
 		var counted: InterestCountedElsewhere?
 		if let draft, case .success(let found)? = await workspace.attempt({ try await $0.interestCountedElsewhere(draft, editing: id) }) { counted = found }
 		guard !isOvertaken(), key == draftKey else { return }
-		(countedElsewhere, checked) = (counted, draft)
+		countedElsewhere = counted
 	}
 
 	public var linesToRead: LinesToRead {
 		let own = LinesToRead(warnings: ["counted": countedElsewhere.map(interestWords.counted)])
-		return transferAsks && choseTransfer && !isSplit ? own.with(transferPurpose.linesToRead) : own
+		return savesAnswer ? own.with(transferPurpose.linesToRead) : own
 	}
 
 	/// The row as it stands, or `nil` while an amount can't be read.
 	private func peekDraft() async -> TransactionDraft? {
-		guard !(transferAsks && choseTransfer && !isSplit), let magnitude = await amount.peek() else { return nil }
+		guard !savesAnswer, let magnitude = await amount.peek() else { return nil }
 		var amounts: [Int64] = []
 		for line in splits {
 			guard let value = await line.amount.peek() else { return nil }
@@ -342,7 +353,7 @@ public final class TransactionEditorModel: Identifiable {
 		}
 		let typed = payeeText.trimmingCharacters(in: .whitespaces)
 		return TransactionDraft(
-			id: isNew ? UUID().uuidString.lowercased() : nil,
+			id: isNew ? newID : nil,
 			accountId: accountID,
 			date: Self.civilDate(date),
 			amount: sign * magnitude,
@@ -366,38 +377,42 @@ public final class TransactionEditorModel: Identifiable {
 	}
 
 	private func write(having read: LinesToRead) async -> Bool {
+		problem = nil
+		let ready = await workspace.checked({ await saving() }) {
+			// The accounts can ask something else once the budget has changed.
+			transferRead = nil
+			guard await knowsTransfer() else { return }
+			await transferPurpose.refreshChoices()
+			await refreshCounted()
+		}
+		// One that couldn't be read has said so.
+		guard let command = ready, await knowsTransfer(), !linesToRead.hasNew(since: read) else { return false }
+		let (account, isPlain, isSplit) = (accountID, !savesAnswer, isSplit)
+		let done = await workspace.perform(command)
+		if done, isPlain { workspace.noteUsed(account: account) }
+		if done, isPlain, isNew, isSplit { await workspace.offerWithholding(forAddedTransaction: newID) }
+		return done
+	}
+
+	/// The row as it's saved, or `nil` with `problem` set when an amount or an answer is missing.
+	private func saving() async -> Command? {
 		guard let magnitude = await amount.commit() else {
 			problem = amount.problem
-			return false
+			return nil
 		}
-		guard await knowsTransfer() else { return false }
-		if transferAsks, choseTransfer, !isSplit { return await saveAskedTransfer(magnitude: magnitude, having: read) }
+		guard await knowsTransfer() else { return nil }
+		if savesAnswer { return askedTransfer(magnitude: magnitude) }
 		var amounts: [Int64] = []
 		for line in splits {
 			guard let value = await line.amount.commit() else {
 				problem = line.amount.problem
-				return false
+				return nil
 			}
-			guard await suggestEnvelope(for: line) else { return false }
+			guard await suggestEnvelope(for: line) else { return nil }
 			amounts.append(value)
 		}
-		await refreshCounted()
-		guard !linesToRead.hasNew(since: read) else { return false }
 		let draft = draft(magnitude: magnitude, lines: amounts)
-		// Typed since it was checked, so nobody has read what it does.
-		guard var checked else { return false }
-		(checked.id, checked.cleared) = (draft.id, draft.cleared)
-		guard checked == draft else { return false }
-		let command: Command = if let editing {
-			.editTransaction(transactionId: editing.id, transaction: draft)
-		} else {
-			.addTransaction(transaction: draft)
-		}
-		problem = nil
-		let done = await workspace.perform(command)
-		if done { workspace.noteUsed(account: accountID) }
-		if done, isNew, !draft.splits.isEmpty, let id = draft.id { await workspace.offerWithholding(forAddedTransaction: id) }
-		return done
+		return editing.map { .editTransaction(transactionId: $0.id, transaction: draft) } ?? .addTransaction(transaction: draft)
 	}
 
 	nonisolated static func date(_ text: String) -> Date? {

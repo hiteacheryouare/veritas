@@ -578,29 +578,38 @@ public final class CardFormModel: Identifiable {
 		guard canSave, !isSaved else { return nil }
 		isSaving = true
 		defer { isSaving = false }
-		(problem, refusedAmount) = (nil, nil)
-		if isEnvelopeUnread {
-			await refreshBudget()
-			guard !isEnvelopeUnread else { return nil }
-		}
-		guard isSwitching || !linesToRead.hasNew(since: read) else { return nil }
-		guard let command = await command() else { return nil }
-		isSaved = await write(command)
+		guard let command = await write(having: read) else { return nil }
 		if problem == WalletFormWords.amountNeeded, case .addCard(_, _, _, .storedValue(_, _, let load?, _, _)) = command { noteRefusal(ofFee: load.hasRefusedFee) }
 		return isSaved ? name.trimmingCharacters(in: .whitespaces) : nil
 	}
 
+	/// The card as it stands, or `nil` when it can't be read or something on the form is new since `read`.
+	private func ready(having read: LinesToRead) async -> WalletCommand? {
+		let command = await workspace.checked({ await command() }, by: refreshBudget)
+		// What the envelope moves couldn't be read, which has been said.
+		guard let command, !isEnvelopeUnread, isSwitching || !linesToRead.hasNew(since: read) else { return nil }
+		return command
+	}
+
+	/// Returns what it tried to write, once `isSaved` or `problem` says how that went.
+	///
 	/// With a number or PIN to save, asks for the card password first. Closing that keeps the form as it was typed.
-	private func write(_ command: WalletCommand) async -> Bool {
+	private func write(having read: LinesToRead) async -> WalletCommand? {
+		(problem, refusedAmount) = (nil, nil)
 		let today = WorkspaceModel.today()
-		let (number, pin) = isFace || isSwitching ? (CardDetailEdit.keep, .keep) : (number.edit, pin.edit)
-		guard number != .keep || pin != .keep else {
-			return await workspace.perform(.wallet(command: command, today: today), inline: { problem = $0 })
-		}
-		let needsPassword = [number, pin].contains { if case .save = $0 { true } else { false } }
 		while true {
-			if needsPassword, await !workspace.cardSecrets.unlock(toSave: true) { return false }
-			let saved = await workspace.change(inline: { problem = $0 }, wrote: { $0 }) { session in
+			guard var command = await ready(having: read) else { return nil }
+			let (number, pin) = isFace || isSwitching ? (CardDetailEdit.keep, .keep) : (number.edit, pin.edit)
+			guard number != .keep || pin != .keep else {
+				isSaved = await workspace.perform(.wallet(command: command, today: today), inline: { problem = $0 })
+				return command
+			}
+			let needsPassword = [number, pin].contains { if case .save = $0 { true } else { false } }
+			if needsPassword {
+				guard await workspace.cardSecrets.unlock(toSave: true), let now = await ready(having: read) else { return nil }
+				command = now
+			}
+			let saved = await workspace.change(inline: { problem = $0 }, wrote: { $0 }) { [command] session in
 				do {
 					_ = try await session.perform(command, number: number, pin: pin, today: today)
 					return true
@@ -611,7 +620,8 @@ public final class CardFormModel: Identifiable {
 			// They locked between the password and the save, so ask again.
 			if saved == false, needsPassword { continue }
 			if saved == true, case .edit(let card) = purpose { workspace.cardSecrets.mended(cardID: card.id) }
-			return saved ?? false
+			isSaved = saved ?? false
+			return command
 		}
 	}
 
@@ -645,7 +655,7 @@ public final class CardFormModel: Identifiable {
 		if let card, isSwitching { return await switching(card) }
 		if let card {
 			if isMissingPicture {
-				guard let picture = await workspace.report({ try await $0.walletPicture(card.id) }), let picture else { return nil }
+				guard let picture = await workspace.report({ try await $0.walletPicture(card.id) }) else { return nil }
 				look.picture = picture
 				isMissingPicture = false
 			}

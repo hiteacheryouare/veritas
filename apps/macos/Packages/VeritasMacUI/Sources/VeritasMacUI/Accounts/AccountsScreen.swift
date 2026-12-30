@@ -395,10 +395,11 @@ struct NewAccountSheet: View {
 	private var isLoan: Bool { model.canSetLoanTerms && kind.isLoan }
 	@Environment(\.dismissTakeover) private var dismiss
 
-	init(model: AccountsModel, kind: NewAccountKind = .checking, addedLoanWithRate: @escaping (String, String) -> Void = { _, _ in }) {
+	init(model: AccountsModel, kind: NewAccountKind = .checking, loan: LoanTermsModel? = nil, addedLoanWithRate: @escaping (String, String) -> Void = { _, _ in }) {
 		self.model = model
 		self.addedLoanWithRate = addedLoanWithRate
 		_kind = State(initialValue: kind)
+		_loan = State(initialValue: loan)
 		_savings = State(initialValue: NewSavingsRateModel(workspace: model.workspace))
 	}
 
@@ -437,6 +438,7 @@ struct NewAccountSheet: View {
 				if let problem = isLoan ? loan?.problem : kind == .savings ? savings.problem : nil {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("newAccount.problem")
+						.revealsInDialog("newAccount.problem")
 				}
 			}
 		} footer: {
@@ -456,7 +458,7 @@ struct NewAccountSheet: View {
 			.disabled(typedName.isEmpty || isAdding)
 			.accessibilityIdentifier("newAccount.add")
 		}
-		.task { loan = model.loanTermsEditor() }
+		.task { loan = loan ?? model.loanTermsEditor() }
 		.readsBeforeSaving(loan?.linesToRead ?? LinesToRead(), $press)
 		.focusOnAppear($isNameFocused)
 		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender, savings.rateText, savings.basis])
@@ -695,6 +697,7 @@ struct OffBudgetFlipSheet: View {
 				if let problem = model.flipProblem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("flip.problem")
+						.revealsInDialog("flip.problem")
 				}
 			}
 			.task(id: waiting == nil) { if waiting == nil { await model.refreshFlip() } }

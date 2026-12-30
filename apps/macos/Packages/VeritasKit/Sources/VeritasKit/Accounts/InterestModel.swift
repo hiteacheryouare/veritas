@@ -438,15 +438,20 @@ public final class InterestRatesModel: Identifiable {
 		/// What saving these dates adds, when that is all it does to the interest there.
 		public fileprivate(set) var adds: LoanInterestToAdd?
 
-		init(_ stretch: LoanStretch) {
+		fileprivate let words: InterestWords
+
+		init(_ stretch: LoanStretch, words: InterestWords) {
 			self.stretch = stretch
+			self.words = words
 			from = CivilDate.date(stretch.from) ?? AppClock.shared.now
 			until = stretch.until.flatMap { CivilDate.date($0) } ?? CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now
 			isStillGoing = stretch.until == nil
 		}
 
 		public nonisolated var id: String { stretch.from }
-		public var linesToRead: LinesToRead { LinesToRead(notes: ["overlap": overlap, "adds": adds]) }
+		public var linesToRead: LinesToRead { LinesToRead(notes: [
+			"overlap": overlap.map { .init($0, says: words.overlaps($0)) }, "adds": adds.map { .init($0, says: words.savingAdds($0)) }
+		]) }
 
 		/// Other dates ask again.
 		public func datesChanged() {
@@ -501,7 +506,7 @@ public final class InterestRatesModel: Identifiable {
 		await perform(.deleteRate(accountId: accountID, from: rate.from))
 	}
 
-	public func edit(_ stretch: LoanStretch) -> StretchEditor { StretchEditor(stretch) }
+	public func edit(_ stretch: LoanStretch) -> StretchEditor { StretchEditor(stretch, words: words) }
 
 	/// The view reads what saving would add whenever the dates change.
 	public func refreshAdds(_ editor: StretchEditor) async {
@@ -512,23 +517,29 @@ public final class InterestRatesModel: Identifiable {
 
 	/// Saves at once, or shows what changes first when that touches interest already there. `false` keeps the editor open.
 	public func save(_ editor: StretchEditor, having read: LinesToRead) async -> Bool {
+		guard let new = await checked(editor), editor.overlap == nil, !editor.linesToRead.hasNew(since: read) else { return false }
+		return await change(editor.stretch, to: new, from: editor, saying: editor.adds) { editor.problem = $0 }
+	}
+
+	/// The dates to save, once the core has said what they overlap and add. `nil` when it refused, with `problem` or an alert saying why.
+	private func checked(_ editor: StretchEditor) async -> LoanStretch? {
+		let id = accountID, old = editor.stretch.from, today = WorkspaceModel.today()
+		var found: Result<LoanStretchOverlap?, any Error>?
+		let new = await workspace.checked({ editor.changed }) {
+			let asked = editor.changed
+			found = await workspace.attempt { try await $0.loanStretchOverlap(id, old: old, stretch: asked, today: today) }
+			await refreshAdds(editor)
+		}
 		editor.problem = nil
-		let id = accountID, old = editor.stretch.from, new = editor.changed, said = editor.adds, today = WorkspaceModel.today()
-		let found = await workspace.attempt { try await $0.loanStretchOverlap(id, old: old, stretch: new, today: today) }
-		// The answer is about dates that have changed since.
-		guard editor.changed == new else { return false }
 		switch found {
-		case .success(let overlap?)?:
-			(editor.overlap, editor.overlapping) = (overlap, new)
-			return false
-		case .success(nil)?:
-			guard !editor.linesToRead.hasNew(since: read) else { return false }
-			return await change(editor.stretch, to: new, from: editor, saying: said) { editor.problem = $0 }
+		case .success(let overlap)?:
+			(editor.overlap, editor.overlapping) = (overlap, overlap == nil ? nil : new)
+			return new
 		case .failure(let error)?:
 			if case .inline(let message) = ErrorPresentation(error) { editor.problem = message } else { workspace.present(error) }
-			return false
+			return nil
 		case nil:
-			return false
+			return nil
 		}
 	}
 
@@ -536,12 +547,11 @@ public final class InterestRatesModel: Identifiable {
 	public func save(_ editor: StretchEditor, usingBuilt: Bool, having read: LinesToRead) async -> Bool {
 		// Other dates ask again.
 		guard editor.overlapping == editor.changed else { return await save(editor, having: read) }
-		guard !editor.linesToRead.hasNew(since: read) else { return false }
-		editor.problem = nil
+		guard let new = await checked(editor), !editor.linesToRead.hasNew(since: read) else { return false }
 		let moved = editor.overlap.flatMap { overlap in
 			overlap.transactionId.map { InterestToPrincipal(transactionId: $0, amount: overlap.countedTwice) }
 		}
-		return await change(editor.stretch, to: editor.changed, toPrincipal: usingBuilt ? moved : nil, from: editor, saying: editor.adds) { editor.problem = $0 }
+		return await change(editor.stretch, to: new, toPrincipal: usingBuilt ? moved : nil, from: editor, saying: editor.adds) { editor.problem = $0 }
 	}
 
 	public func delete(_ stretch: LoanStretch) async {

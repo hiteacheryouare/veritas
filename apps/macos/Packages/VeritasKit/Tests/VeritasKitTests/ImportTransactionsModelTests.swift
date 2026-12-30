@@ -99,6 +99,33 @@ private let leavesBelowZero = "This leaves Brokerage below 0. Enter its value af
 
 @MainActor
 struct ImportTransactionsModelTests {
+	/// The core decides again about every row nobody chose for, so a review that has changed is read before it imports.
+	@Test func aReviewThatChangedMeanwhileIsShownBeforeItImports() async throws {
+		let new = [row(0, .new), row(1, .new, payee: "Harbor Cafe"), row(2, .new, payee: "Corner Cafe")]
+		let (model, session, workspace) = await model(preview(new))
+		model.choose(.skip, for: new[1])
+		let change = Command.renameCategory(categoryId: "dining", name: "Eating out")
+		await workspace.perform(change)
+		session.preview = preview([row(0, .matched(existing: existing, others: 0)), new[1], new[2]])
+		#expect(await !model.apply() && session.commands == [change])
+		#expect(model.problem == ImportWords.changedSinceReview)
+		#expect(model.addCount == 1 && model.choices == [ImportChoice(row: 1, action: .skip)], "what they chose stays")
+		#expect(await model.apply() && session.commands.count == 2, "\(model.problem ?? "")")
+	}
+
+	@Test func anImportIsWrittenWithWhatWasChosenLast() async throws {
+		let rows = [row(0, .new), row(1, .new)]
+		let changes: [@MainActor @Sendable (ImportTransactionsModel) -> Void] = [{ $0.choose(.skip, for: rows[1]) }, { $0.markCleared.toggle() }]
+		for change in changes {
+			let (model, session, workspace) = await model(preview(rows))
+			await workspace.perform(.renameCategory(categoryId: "dining", name: "Eating out"))
+			change(model)
+			#expect(await model.apply())
+			guard case .importTransactions(_, let choices, let markCleared, _, _) = session.commands.last else { Issue.record("nothing imported"); return }
+			#expect(choices == model.choices && markCleared == model.markCleared)
+		}
+	}
+
 	func model(_ shown: ImportPreview) async -> (ImportTransactionsModel, ImportFakeSession, WorkspaceModel) {
 		let session = ImportFakeSession(preview: shown)
 		let workspace = WorkspaceModel(library: ImportFakeLibrary(session: session), format: MoneyFormat())

@@ -145,7 +145,12 @@ public final class BillPayModel: Identifiable {
 	}
 
 	public var linesToRead: LinesToRead {
-		LinesToRead(warnings: Dictionary(uniqueKeysWithValues: countedTwice.map { ($0.loanAccountId, interestWords.countedTwice($0.twice, of: $0.interest)) }))
+		LinesToRead(
+			warnings: Dictionary(uniqueKeysWithValues: countedTwice.map { ($0.loanAccountId, interestWords.countedTwice($0.twice, of: $0.interest)) }),
+			notes: Dictionary(uniqueKeysWithValues: lines.filter(isEstimate).map { line in
+				("interest.\(line.id)", .init(line.value.amount, says: "\(InterestWords.interest) \(interestWords.about(abs(line.value.amount)))"))
+			})
+		)
 	}
 
 	/// The principal the checkbox budgets. While interest is counted twice the two answers can put different
@@ -225,21 +230,25 @@ public final class BillPayModel: Identifiable {
 	/// Pays what's on screen, once the core has said what that does. A refusal lands in the bill's problem.
 	/// Interest counted twice is saved only once the person has seen it, so `read` is what was on screen when they pressed it.
 	public func save(having read: LinesToRead, saved: @escaping BillsModel.SavedStep = { _ in }) async -> Bool {
-		guard let typed = await amount.commit() else { return false }
-		// One figure can move another, which the next read is about.
-		for _ in 0..<3 where answered == nil || answered != key {
-			await refresh()
-			if refusal != nil { break }
-		}
+		// One figure can move another, which is checked again as well.
+		guard await model.workspace.checked({ await typed() }, by: refresh) != nil else { return false }
 		if let refusal {
 			await model.refuse(card.billId, refusal)
 			return false
 		}
-		guard answered == key, !linesToRead.hasNew(since: read) else { return false }
+		guard !linesToRead.hasNew(since: read) else { return false }
 		// The popover has nowhere to show why it can't be saved, so the core says it.
 		guard canSave || (!card.divides && isCurrent) else { return false }
-		total = model.signed(abs(typed), for: card)
 		return await model.pay(payment(lines: lines.isEmpty ? nil : lines.map(\.value)), for: card, saved: saved)
+	}
+
+	/// Everything the payment is made from, or `nil` with a problem at the field that can't be read. One left blank waits for its figure.
+	private func typed() async -> [AnyHashable]? {
+		guard await amount.commit() != nil else { return nil }
+		for field in lines.compactMap(\.field) + shares.values where !field.text.trimmingCharacters(in: .whitespaces).isEmpty {
+			guard await field.commit() != nil else { return nil }
+		}
+		return key + [payment(lines: lines.map(\.value))]
 	}
 
 	/// What the principal got in its envelopes, when the person asked for that and To Budget had less (DEBT-6 A.6).
