@@ -1116,7 +1116,7 @@ fn fc_2_one_payment_to_two_loans_gives_each_its_own_lines() {
 	let principal = ("B".to_owned(), -20_000, Some(cat("Loan principal")));
 	assert_eq!(
 		march(&one_payment_to_two_loans(0, None)),
-		[interest.clone()]
+		std::slice::from_ref(&interest)
 	);
 	assert_eq!(
 		march(&one_payment_to_two_loans(20_000, None)),
