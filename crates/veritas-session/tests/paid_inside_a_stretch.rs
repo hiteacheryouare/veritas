@@ -1697,10 +1697,10 @@ fn known_limit_a_late_payoff_offers_a_daily_row_at_0_on_a_settled_loan() {
 	assert_eq!((offers(&book), owed(&book)), (vec![], 0));
 }
 
-/// INT-4.1h: 439 is right, 2 of 31 days. Clearing the row recorded as holding only
-/// Dec 31 opens the other 30 days again, which interest already paid.
+/// INT-4.1h: 439 is 2 of 31 days. The row for December holds all of a month that
+/// interest already paid, so clearing it makes none of those days due again.
 #[test]
-fn known_limit_a_cleared_row_for_one_day_offers_paid_days_after_a_typed_figure() {
+fn a_cleared_row_for_a_paid_month_offers_none_of_its_days_after_a_typed_figure() {
 	for cleared in [false, true] {
 		let mut book = nobody_pays(true, "2027-02-04");
 		pays(&mut book, "2026-12-21", 1, 5_860);
@@ -1712,18 +1712,18 @@ fn known_limit_a_cleared_row_for_one_day_offers_paid_days_after_a_typed_figure()
 		let moved = stretch("2026-11-18", Some("2027-01-02"));
 		set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
 		run(&mut book, "2027-02-04");
-		assert_eq!(row(&book, "2027-01-02"), Some(439));
 		if cleared {
 			clear(&mut book, "2027-01-01");
 		}
-		let offered = offers(&book).contains(&on("2027-01-02", 6_581));
-		assert_eq!(offered, cleared);
+		assert_eq!(row(&book, "2027-01-02"), Some(439));
+		let mut offers = offers(&book).into_iter();
+		assert_eq!(offers.find(|one| one.0 == "2027-01-02"), None, "{cleared}");
 	}
 }
 
-/// INT-4.1h: the same after a payoff entered late, where 4826 is right.
+/// INT-4.1h: the same after a payoff entered late, with 22 of 31 days, 4826.
 #[test]
-fn known_limit_a_cleared_row_for_one_day_offers_paid_days_after_a_late_payoff() {
+fn a_cleared_row_for_a_paid_month_offers_none_of_its_days_after_a_late_payoff() {
 	let mut book = nobody_pays(true, "2027-02-04");
 	pays(&mut book, "2026-12-03", 1, 5_246);
 	pays(&mut book, "2026-12-04", 0, 1_554);
@@ -1733,10 +1733,45 @@ fn known_limit_a_cleared_row_for_one_day_offers_paid_days_after_a_late_payoff() 
 	let moved = stretch("2026-11-24", Some("2027-01-22"));
 	set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
 	run(&mut book, "2027-02-04");
-	assert_eq!(row(&book, "2027-01-22"), Some(4_826));
-	assert_eq!(offers(&book), []);
-	clear(&mut book, "2027-01-01");
-	assert_eq!(offers(&book), [on("2027-01-22", 6_581)]);
+	for cleared in [false, true] {
+		if cleared {
+			clear(&mut book, "2027-01-01");
+		}
+		assert_eq!(row(&book, "2027-01-22"), Some(4_826));
+		assert_eq!(offers(&book), []);
+	}
+}
+
+/// INT-4.1h: a monthly row for a month a payment already covered holds all of
+/// it, so clearing the row makes none of its days due again. The first is paid off
+/// by 6800 more than was owed, and the second has its stretch moved.
+#[test]
+fn a_row_for_a_month_already_paid_holds_all_of_it() {
+	for (first, over, payoff, moved) in [
+		("2027-01-14", 6_800, "2027-01-03", None),
+		("2027-01-08", 0, "2027-01-02", Some("2026-12-02")),
+	] {
+		for cleared in [false, true] {
+			let mut book = nobody_pays(true, "2027-02-04");
+			pays(&mut book, first, 0, 6_800);
+			uses_all(&mut book);
+			let whole = owed(&book);
+			pays(&mut book, payoff, whole + over, 0);
+			if let Some(from) = moved {
+				let moved = stretch(from, None);
+				set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
+			}
+			run(&mut book, "2027-02-04");
+			let left = owed(&book);
+			if cleared {
+				clear(&mut book, "2027-02-01");
+			}
+			for today in ["2027-03-02", "2027-04-02"] {
+				run(&mut book, today);
+				assert_eq!(owed(&book), left, "{first}, cleared {cleared}, {today}");
+			}
+		}
+	}
 }
 
 /// The entry of the figure typed can be offered another amount too. It should
@@ -1766,8 +1801,9 @@ fn known_limit_a_moved_stretch_offers_a_typed_entry_at_0_with_a_cleared_row() {
 }
 
 /// A payoff of principal alone beside a figure typed for its loan can change with
-/// a cleared row too. In the last case nothing should be offered. For the others
-/// the spec doesn't say which is right.
+/// a cleared row too. For the first two cases the spec doesn't say which is right.
+/// In the last, 6004 is wrong whether the row is cleared or not: nothing should be
+/// offered, and Keep is the right answer.
 #[test]
 fn known_limit_a_payoff_of_principal_beside_a_typed_figure_changes_with_a_cleared_row() {
 	for (cleared, left) in [(false, 1_291), (true, 1_293)] {
@@ -1797,7 +1833,7 @@ fn known_limit_a_payoff_of_principal_beside_a_typed_figure_changes_with_a_cleare
 		}
 		assert_eq!(offers(&book), [on("2027-01-11", entry)], "{cleared}");
 	}
-	for (cleared, offered) in [(false, vec![on("2027-02-01", 6_004)]), (true, vec![])] {
+	for cleared in [false, true] {
 		let mut book = nobody_pays(true, "2027-02-04");
 		pays(&mut book, "2026-11-17", 0, 2_930);
 		pays(&mut book, "2026-11-05", 796, 3_870);
@@ -1808,7 +1844,7 @@ fn known_limit_a_payoff_of_principal_beside_a_typed_figure_changes_with_a_cleare
 		if cleared {
 			clear(&mut book, "2026-12-01");
 		}
-		assert_eq!(offers(&book), offered, "{cleared}");
+		assert_eq!(offers(&book), [on("2027-02-01", 6_004)], "{cleared}");
 	}
 }
 
@@ -2395,15 +2431,12 @@ fn histories() -> impl Strategy<Value = History> {
 impl History {
 	const START: &str = "2026-11-01";
 
-	/// Every payment with some principal and every payoff with some interest.
-	fn with_both_parts(&self, all: bool) -> Self {
+	/// Every payoff with some interest.
+	fn with_interest_in_payoffs(&self, all: bool) -> Self {
 		let least = i64::from(all);
-		let paid = self.paid.iter();
-		let paid = paid.map(|(at, principal, interest)| (*at, (*principal).max(least), *interest));
 		let off = self.off.iter();
 		let off = off.map(|(at, interest, beside)| (*at, (*interest).max(least), *beside));
 		History {
-			paid: paid.collect(),
 			off: off.collect(),
 			..self.clone()
 		}
@@ -2606,8 +2639,8 @@ proptest::proptest! {
 	/// isn't for the whole balance, pays the loan off, and what a payoff has left
 	/// for the rest of a month a stretch ended in. Those are left out, and so is a
 	/// stretch moved after a payoff entered late (`known_limit_*_late_payoff*`). With
-	/// a figure typed, every payment here has both parts
-	/// (`known_limit_*_after_a_typed_figure`, `known_limit_a_payoff_of_principal_*`).
+	/// a figure typed, every payoff here has an interest part
+	/// (`known_limit_a_payoff_of_principal_*`).
 	#[test]
 	fn an_answered_row_moves_no_other(
 		history in histories(),
@@ -2627,7 +2660,7 @@ proptest::proptest! {
 		let ends_early = history.moved.is_some_and(|(_, long)| long.is_some());
 		let whole: Vec<_> = off.iter().filter(|_| ends_early).map(|one| one.0).collect();
 		let near: Vec<_> = off.iter().filter(|one| one.2 != 0).map(|one| one.0).collect();
-		let mut book = history.with_both_parts(is_typed).book();
+		let mut book = history.with_interest_in_payoffs(is_typed).book();
 		let rows: Vec<Transaction> = book.data().added_interest_rows().map(|one| one.row.clone()).collect();
 		if rows.is_empty() {
 			return Ok(());
@@ -2691,7 +2724,8 @@ proptest::proptest! {
 	}
 
 	/// INT-11.1: marking any row cleared or reconciled, and taking that back,
-	/// changes no interest and no balance, then or with what is recorded next.
+	/// changes no interest and no balance, then, with what is recorded next or
+	/// once two more months end.
 	#[test]
 	fn a_cleared_row_changes_nothing_by_itself(
 		history in histories(),
@@ -2707,6 +2741,16 @@ proptest::proptest! {
 		}
 		let own = rows[nth % rows.len()].clone();
 		let before = (added(&book), owed(&book));
+		let months_on = |book: &Book| {
+			let mut later = Book::with(&today, |data| data.clone_from(book.data()));
+			[31, 62].map(|days| {
+				run(&mut later, &date_after(&today, days));
+				(added(&later), owed(&later))
+			})
+		};
+		// Clearing a row with an offer is also an answer to it.
+		let is_answered = offers(&book).is_empty();
+		let later = months_on(&book);
 		for cleared in [true, false] {
 			let row = Transaction {
 				cleared,
@@ -2722,6 +2766,9 @@ proptest::proptest! {
 			book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())])).unwrap();
 			run(&mut book, &today);
 			proptest::prop_assert_eq!(&(added(&book), owed(&book)), &before, "after cleared {}", cleared);
+			if is_answered {
+				proptest::prop_assert_eq!(&months_on(&book), &later, "months after cleared {}", cleared);
+			}
 		}
 	}
 

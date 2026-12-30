@@ -338,9 +338,26 @@ impl<'a> Walk<'a> {
 		};
 		let from = self.counts_from()?;
 		let from = self.short_since.map_or(from, |since| since.min(from));
-		let from = from.min(through);
+		let from = if from > through {
+			self.first_of_month(through)?
+		} else {
+			from
+		};
 		let through = self.until_held(HeldDays { from, through }, end)?;
 		Ok(HeldDays { from, through })
+	}
+
+	/// The first day of the month a day is in that no row before it holds. A row
+	/// for a month a payment covered already is still for all of it.
+	fn first_of_month(&self, day: CivilDate) -> Result<CivilDate, CoreError> {
+		if self.loan.method != LoanMethod::Monthly {
+			return Ok(day);
+		}
+		let first = self.due_before(interest_day_from(day_after(day)?, self.loan.day)?)?;
+		let held = self.tiles.iter().filter_map(|tile| tile.holds);
+		let held = held.map(|days| days.through).filter(|last| *last < day);
+		let next = held.max().map(day_after).transpose()?;
+		Ok(next.map_or(first, |next| next.max(first)))
 	}
 
 	/// The last of some days before those that rows ending after `end` hold to
