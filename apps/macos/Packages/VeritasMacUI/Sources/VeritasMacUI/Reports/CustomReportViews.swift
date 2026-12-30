@@ -236,7 +236,10 @@ struct CustomReportChart: View {
 						GeometryReader { geometry in
 							if let plot = proxy.plotFrame {
 								let rect = geometry[plot]
-								let placed = DonutLabels.place(series.map { abs(Double($0.total)) }, center: CGPoint(x: rect.midX, y: rect.midY), radius: min(rect.width, rect.height) / 2)
+								let placed = DonutLabels.place(
+									series.map { abs(Double($0.total)) }, center: CGPoint(x: rect.midX, y: rect.midY),
+									radius: min(rect.width, rect.height) / 2, within: 0...geometry.size.height
+								)
 								ForEach(placed, id: \.index) { label in
 									Text(series[label.index].name)
 										.font(.text(.caption, weight: .medium))
@@ -289,8 +292,9 @@ struct CustomReportChart: View {
 	}
 }
 
-/// Names beside a donut's slices, with Differentiate Without Color on: each at its slice's middle
+/// Names beside a donut's slices, with Differentiate Without Color on: each beside its slice's middle
 /// just outside the ring, on the slice's side, pushed apart so small slices' names never overlap.
+/// When a side has more names than lines, its smallest slices go unnamed and keep their name in the legend.
 enum DonutLabels {
 	static let width: CGFloat = 112
 	static let lineHeight: CGFloat = 16
@@ -301,25 +305,32 @@ enum DonutLabels {
 		let isRight: Bool
 	}
 
-	/// Slices start at the top and run clockwise, as SectorMark draws them.
-	static func place(_ sizes: [Double], center: CGPoint, radius: CGFloat) -> [Placed] {
+	/// Slices start at the top and run clockwise, as SectorMark draws them. `within` is the height names may use.
+	static func place(_ sizes: [Double], center: CGPoint, radius: CGFloat, within height: ClosedRange<CGFloat>) -> [Placed] {
 		let whole = sizes.reduce(0, +)
 		guard whole > 0 else { return [] }
+		let reach = radius + Spacing.s1
 		var before = 0.0
-		let wanted = sizes.enumerated().compactMap { index, size -> Placed? in
+		let wanted = sizes.enumerated().compactMap { index, size -> (index: Int, y: CGFloat, size: Double, isRight: Bool)? in
 			defer { before += size }
 			guard size > 0 else { return nil }
 			let angle = -Double.pi / 2 + 2 * Double.pi * (before + size / 2) / whole
-			let point = CGPoint(x: center.x + CGFloat(cos(angle)) * (radius + Spacing.s1), y: center.y + CGFloat(sin(angle)) * (radius + Spacing.s1))
-			return Placed(index: index, point: point, isRight: cos(angle) >= 0)
+			return (index, center.y + CGFloat(sin(angle)) * reach, size, cos(angle) >= 0)
 		}
+		let top = height.lowerBound + lineHeight / 2
+		let bottom = height.upperBound - lineHeight / 2
+		guard bottom >= top else { return [] }
+		let lines = Int(((bottom - top) / lineHeight).rounded(.down)) + 1
 		return [true, false].flatMap { right in
-			var placed: [Placed] = []
-			for label in wanted.filter({ $0.isRight == right }).sorted(by: { $0.point.y < $1.point.y }) {
-				let y = max(label.point.y, (placed.last?.point.y ?? -.infinity) + lineHeight)
-				placed.append(Placed(index: label.index, point: CGPoint(x: label.point.x, y: y), isRight: right))
+			let named = wanted.filter { $0.isRight == right }.sorted { $0.size > $1.size }.prefix(lines).sorted { $0.y < $1.y }
+			var ys = named.map(\.y)
+			for i in ys.indices { ys[i] = max(ys[i], i == 0 ? top : ys[i - 1] + lineHeight) }
+			for i in ys.indices.reversed() { ys[i] = min(ys[i], i == ys.count - 1 ? bottom : ys[i + 1] - lineHeight) }
+			return zip(named, ys).map { label, y in
+				let nearest = max(0, abs(y - center.y) - lineHeight / 2)
+				let out = nearest < reach ? (reach * reach - nearest * nearest).squareRoot() : 0
+				return Placed(index: label.index, point: CGPoint(x: center.x + (right ? out : -out), y: y), isRight: right)
 			}
-			return placed
 		}
 	}
 }
