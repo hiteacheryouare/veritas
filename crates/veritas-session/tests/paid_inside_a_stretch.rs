@@ -18,6 +18,8 @@ mod support;
 
 use book::{Book, cents, day};
 use debt::*;
+use proptest::prelude::{Just, Strategy, any, prop_oneof};
+use proptest::{collection, option};
 use veritas_domain::{AccountLabel, CivilDate, Row, Transaction, UnpaidFigureId};
 use veritas_rules::{InterestBook, LinkedRows, RuleBook};
 use veritas_session::interest;
@@ -1525,6 +1527,76 @@ fn a_payoff_pays_the_month_in_progress_before_an_earlier_entry() {
 	}
 }
 
+/// INT-11.1: marking a row cleared adds nothing by itself. An entry it makes due
+/// waits until it is added or skipped.
+#[test]
+fn an_entry_a_cleared_row_makes_due_waits_for_an_answer() {
+	let marks = |book: &mut Book, cleared: bool, reconciled: bool| {
+		let mut rows = book.data().added_interest_rows().map(|one| one.row);
+		let row = rows.find(|row| row.date == day("2027-01-22")).unwrap();
+		let row = Transaction {
+			cleared,
+			reconciled,
+			..row.clone()
+		};
+		drop(rows);
+		book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+			.unwrap();
+	};
+	let imports = |book: &mut Book| {
+		let mut file = book.bank_file(&[("2027-01-22", -4_918, "Interest")]);
+		file.account = loan();
+		book.import(&file).unwrap();
+	};
+	let clears = |book: &mut Book| marks(book, true, false);
+	let reconciles = |book: &mut Book| marks(book, true, true);
+	let answers: [&dyn Fn(&mut Book); 3] = [&clears, &reconciles, &imports];
+	for answer in answers {
+		let mut book = nobody_pays(false, "2027-02-04");
+		pays(&mut book, "2026-12-01", 101, 0);
+		says_unpaid(&mut book, 101);
+		let whole = owed(&book);
+		pays(&mut book, "2026-11-01", whole - 7_600, 0);
+		let whole = owed(&book);
+		pays(&mut book, "2027-01-23", whole, 1);
+		let moved = stretch("2026-11-26", Some("2027-01-22"));
+		set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
+		run(&mut book, "2027-02-04");
+		let before = (added(&book), owed(&book));
+		assert_eq!((typed(&book), before.1), (vec![], -7_601));
+
+		answer(&mut book);
+		let mut rows = book.data().added_interest_rows().map(|one| one.row);
+		assert!(rows.any(|row| row.date == day("2027-01-22") && row.cleared));
+		drop(rows);
+		assert_eq!((added(&book), owed(&book)), before);
+		assert_eq!(waiting(&book), [on("2026-12-01", 100)]);
+		pays(&mut book, "2027-02-04", 1, 0);
+		run(&mut book, "2027-03-04");
+		assert_eq!((typed(&book), owed(&book)), (vec![], -7_602));
+		assert_eq!(waiting(&book), [on("2026-12-01", 100)]);
+
+		let (end, unpaid) = first_waiting(&book).unwrap();
+		let mut skipped = Book::with("2027-03-04", |data| data.clone_from(book.data()));
+		skipped
+			.act(|data, today, _| {
+				let key = interest::EntryKey {
+					end,
+					unpaid: unpaid.as_ref(),
+				};
+				interest::skip(data, &loan(), key, today)
+			})
+			.unwrap();
+		run(&mut skipped, "2027-04-04");
+		assert_eq!((waiting(&skipped), typed(&skipped)), (vec![], vec![]));
+		adds_first(&mut book);
+		assert_eq!(typed(&book), [on("2026-12-01", 100)]);
+
+		marks(&mut book, false, false);
+		assert_eq!(typed(&book), [on("2026-12-01", 100)]);
+	}
+}
+
 /// INT-4.1h: a payoff's principal pays the rest of a month its stretch ended in
 /// before a row gets any back, so a row cleared at more than it comes to leaves
 /// less for it.
@@ -2162,6 +2234,116 @@ fn payment_row(book: &Book, before: &[Transaction]) -> Transaction {
 	new.max_by_key(|row| row.date).unwrap().clone()
 }
 
+type Moved = Option<(i64, Option<i64>)>;
+
+/// A loan nobody pays from November 1, with what is recorded and changed on it
+/// afterwards. Days count from then.
+#[derive(Clone, Debug)]
+struct History {
+	monthly: bool,
+	/// Principal and interest on a day.
+	paid: Vec<(i64, i64, i64)>,
+	/// Interest on a day, and principal beside the whole balance.
+	off: Vec<(i64, i64, i64)>,
+	figure: Option<i64>,
+	figure_after: Option<i64>,
+	moved: Moved,
+	settled: bool,
+	moves_first: bool,
+}
+
+fn histories() -> impl Strategy<Value = History> {
+	let or_none = |most: i64| prop_oneof![Just(0i64), 0..most];
+	let paid = collection::vec((0..90i64, or_none(5_000), 0..8_000i64), 0..4);
+	let beside = prop_oneof![Just(0i64), -9_000..9_000i64];
+	let off = collection::vec((0..90i64, or_none(9_000), beside), 0..3);
+	let figures = (option::of(0..20_000i64), option::of(0..20_000i64));
+	let moved = option::of((0..60i64, option::of(5..60i64)));
+	let flags = any::<(bool, bool, bool)>();
+	let all = (paid, off, figures, moved, flags);
+	all.prop_map(|(paid, off, figures, moved, flags)| History {
+		monthly: flags.0,
+		paid,
+		off,
+		figure: figures.0,
+		figure_after: figures.1,
+		moved,
+		settled: flags.1,
+		moves_first: flags.2,
+	})
+}
+
+impl History {
+	const START: &str = "2026-11-01";
+
+	/// Every payment with some principal and every payoff with some interest.
+	fn with_both_parts(&self, all: bool) -> Self {
+		let least = i64::from(all);
+		let paid = self.paid.iter();
+		let paid = paid.map(|(at, principal, interest)| (*at, (*principal).max(least), *interest));
+		let off = self.off.iter();
+		let off = off.map(|(at, interest, beside)| (*at, (*interest).max(least), *beside));
+		History {
+			paid: paid.collect(),
+			off: off.collect(),
+			..self.clone()
+		}
+	}
+
+	fn book(&self) -> Book {
+		let start = Self::START;
+		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since(start);
+			if self.monthly {
+				by_month(details);
+			}
+		});
+		run(&mut book, &date_after(start, 95));
+		self.moves(&mut book, self.moves_first);
+		for (at, principal, interest) in &self.paid {
+			if principal + interest > 0 {
+				pays(&mut book, &date_after(start, *at), *principal, *interest);
+			}
+		}
+		types(&mut book, self.figure);
+		if self.settled {
+			uses_all(&mut book);
+		}
+		for (at, interest, beside) in &self.off {
+			let principal = owed(&book) + beside;
+			if principal > 0 {
+				pays(&mut book, &date_after(start, *at), principal, *interest);
+			}
+		}
+		types(&mut book, self.figure_after);
+		self.moves(&mut book, !self.moves_first);
+		book
+	}
+
+	fn moves(&self, book: &mut Book, now: bool) {
+		let Some((at, long)) = self.moved.filter(|_| now) else {
+			return;
+		};
+		let until = long.map(|long| date_after(Self::START, at + long));
+		let new = stretch(&date_after(Self::START, at), until.as_deref());
+		if set_span(book, Some(Self::START), Some(new)).is_ok() {
+			run(book, &date_after(Self::START, 95));
+		}
+	}
+}
+
+fn types(book: &mut Book, figure: Option<i64>) {
+	let Some(figure) = figure else {
+		return;
+	};
+	if plan(book, |details| details.unpaid = Some(cents(figure))).is_ok() {
+		says_unpaid(book, figure);
+	}
+}
+
 proptest::proptest! {
 	/// Using every offer never leaves the loan overpaid unless the person paid
 	/// more than there was, and a payoff taken back brings back what was there.
@@ -2307,75 +2489,24 @@ proptest::proptest! {
 	/// interest (`known_limit_a_payoff_of_principal_*`).
 	#[test]
 	fn an_answered_row_moves_no_other(
-		monthly: bool,
-		paid in proptest::collection::vec((0..90i64, proptest::prop_oneof![proptest::strategy::Just(0i64), 0..5_000i64], 0..8_000i64), 0..4),
-		off in proptest::collection::vec((0..90i64, proptest::prop_oneof![proptest::strategy::Just(0i64), 0..9_000i64], proptest::prop_oneof![proptest::strategy::Just(0i64), -9_000..9_000i64]), 0..3),
-		(figure, figure_after) in (proptest::option::of(0..20_000i64), proptest::option::of(0..20_000i64)),
+		history in histories(),
 		nth in 0..9usize,
-		moved in proptest::option::of((0..60i64, proptest::option::of(5..60i64))),
-		(retypes, settled, moves_first) in proptest::prelude::any::<(bool, bool, bool)>(),
+		retypes: bool,
 	) {
-		let start = "2026-11-01";
-		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
-		save(&mut book, |details| {
-			details.rate_e8 = Some(RATE);
-			details.payment_day = Some(1);
-			details.paying = not_since(start);
-			if monthly {
-				by_month(details);
-			}
-		});
-		run(&mut book, &date_after(start, 95));
-		let moves = |book: &mut Book, now: bool| {
-			let Some((at, long)) = moved.filter(|_| now) else {
-				return;
-			};
-			let until = long.map(|long| date_after(start, at + long));
-			let new = stretch(&date_after(start, at), until.as_deref());
-			if set_span(book, Some(start), Some(new)).is_ok() {
-				run(book, &date_after(start, 95));
-			}
-		};
-		moves(&mut book, moves_first);
-		let paid_on_days: Vec<i64> = paid.iter().map(|one| one.0).collect();
-		let is_typed = figure.or(figure_after).is_some();
-		for (at, principal, interest) in paid {
-			let principal = principal.max(i64::from(is_typed));
-			if principal + interest > 0 {
-				pays(&mut book, &date_after(start, at), principal, interest);
-			}
-		}
-		let types = |book: &mut Book, figure: Option<i64>| {
-			let Some(figure) = figure else {
-				return;
-			};
-			if plan(book, |details| details.unpaid = Some(cents(figure))).is_ok() {
-				says_unpaid(book, figure);
-			}
-		};
-		types(&mut book, figure);
-		if settled {
-			uses_all(&mut book);
-		}
-		let first_off = off.iter().map(|one| one.0).min();
-		let days = paid_on_days.into_iter().chain(off.iter().map(|one| one.0));
-		let later: Vec<_> = days.filter(|day| first_off.is_some_and(|first| *day > first)).collect();
-		let is_known_limit = moved.is_some() && !moves_first && is_typed && !off.is_empty();
-		if is_known_limit {
+		let History { paid, off, .. } = &history;
+		let start = History::START;
+		let is_typed = history.figure.or(history.figure_after).is_some();
+		let is_moved_last = history.moved.is_some() && !history.moves_first;
+		if is_moved_last && is_typed && !off.is_empty() {
 			return Ok(());
 		}
-		let ends_early = moved.is_some_and(|(_, long)| long.is_some());
+		let first_off = off.iter().map(|one| one.0).min();
+		let days = paid.iter().chain(off).map(|one| one.0);
+		let later: Vec<_> = days.filter(|day| first_off.is_some_and(|first| *day > first)).collect();
+		let ends_early = history.moved.is_some_and(|(_, long)| long.is_some());
 		let whole: Vec<_> = off.iter().filter(|_| ends_early).map(|one| one.0).collect();
 		let near: Vec<_> = off.iter().filter(|one| one.2 != 0).map(|one| one.0).collect();
-		for (at, interest, beside) in off {
-			let principal = owed(&book) + beside;
-			let interest = interest.max(i64::from(is_typed));
-			if principal > 0 {
-				pays(&mut book, &date_after(start, at), principal, interest);
-			}
-		}
-		types(&mut book, figure_after);
-		moves(&mut book, !moves_first);
+		let mut book = history.with_both_parts(is_typed).book();
 		let rows: Vec<Transaction> = book.data().added_interest_rows().map(|one| one.row.clone()).collect();
 		if rows.is_empty() {
 			return Ok(());
@@ -2435,6 +2566,41 @@ proptest::proptest! {
 				let (was, now) = (comes_to(&book), comes_to(&answered));
 				proptest::prop_assert!(are_near(&was, &now), "{:?} used: {:?} then {:?}", own.date, was, now);
 			}
+		}
+	}
+
+	/// INT-11.1: marking any row cleared or reconciled, and taking that back,
+	/// changes no interest and no balance, then or with what is recorded next.
+	#[test]
+	fn a_cleared_row_changes_nothing_by_itself(
+		history in histories(),
+		nth in 0..9usize,
+		reconciled: bool,
+	) {
+		let mut book = history.book();
+		let today = book.today.to_string();
+		run(&mut book, &today);
+		let rows: Vec<_> = book.data().added_interest_rows().map(|one| one.row.id.clone()).collect();
+		if rows.is_empty() {
+			return Ok(());
+		}
+		let own = rows[nth % rows.len()].clone();
+		let before = (added(&book), owed(&book));
+		for cleared in [true, false] {
+			let row = Transaction {
+				cleared,
+				reconciled: cleared && reconciled,
+				..book.data().transactions[&own].clone()
+			};
+			book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())])).unwrap();
+			proptest::prop_assert_eq!(&(added(&book), owed(&book)), &before, "cleared {}", cleared);
+			let row = Transaction {
+				notes: Some(format!("cleared {cleared}")),
+				..row
+			};
+			book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())])).unwrap();
+			run(&mut book, &today);
+			proptest::prop_assert_eq!(&(added(&book), owed(&book)), &before, "after cleared {}", cleared);
 		}
 	}
 

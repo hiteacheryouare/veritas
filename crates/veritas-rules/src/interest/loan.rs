@@ -559,7 +559,7 @@ impl LoanInterest {
 			return self.walk(payment.on)?.due(payment).map(Ok);
 		}
 		let others = self.payments.iter();
-		let others = others.filter(|other| !beside.with.iter().any(|with| *with == *other));
+		let others = others.filter(|other| !beside.with.contains(other));
 		let without = LoanInterest {
 			payments: others.cloned().collect(),
 			..self.clone()
