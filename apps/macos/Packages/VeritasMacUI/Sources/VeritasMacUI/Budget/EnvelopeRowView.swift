@@ -59,10 +59,9 @@ struct EnvelopeRowView: View {
 				.onTapGesture { screen.selection = envelope.id }
 				.contextMenu { menu(in: isMultiMonth ? screen.month : nil) }
 		)
-		.accessibilityElement(children: .contain)
+		.containerIdentifier("envelope.\(envelope.id)")
 		.accessibilityLabel(isMultiMonth ? envelope.name : Self.spoken(envelope, isIncome: isIncome, format: screen.format))
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
-		.containerIdentifier("envelope.\(envelope.id)")
 	}
 
 	private var name: some View {
