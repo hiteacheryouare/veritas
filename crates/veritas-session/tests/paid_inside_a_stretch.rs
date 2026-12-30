@@ -1247,6 +1247,21 @@ fn two_months_unpaid(not_paid: bool) -> Book {
 	book
 }
 
+/// 1200000 at 6.8% nobody pays from November 1, by the day or due the 1st.
+fn nobody_pays(monthly: bool, today: &str) -> Book {
+	let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.payment_day = Some(1);
+		details.paying = not_since("2026-11-01");
+		if monthly {
+			by_month(details);
+		}
+	});
+	run(&mut book, today);
+	book
+}
+
 /// INT-4.2: a payoff with interest settles every month through the one in
 /// progress, however small its interest is.
 #[test]
@@ -1332,6 +1347,37 @@ fn a_payoff_on_the_last_paid_day_pays_the_days_before_a_cleared_row() {
 				(rows.to_vec(), 0),
 				"{left} {cleared:?}"
 			);
+		}
+	}
+}
+
+/// INT-4.1h: what a payoff's principal paid of the interest under way stays paid
+/// when interest recorded later settles the rest, also before that is in a row.
+#[test]
+fn what_a_payoff_paid_of_the_days_under_way_is_kept() {
+	for (monthly, over, later, comes_to) in [
+		(true, 2_000, (500, 1_000), 2_500),
+		(true, 2_000, (0, 1_000), 2_000),
+		(true, 2_000, (9_000, 1), 6_799),
+		(true, 2_000, (500, 0), 6_800),
+		(false, 2_000, (500, 1_000), 2_000),
+		(false, 2_000, (500, 1), 2_011),
+		(false, 300, (500, 1_000), 800),
+	] {
+		for late in [false, true] {
+			let mut book = nobody_pays(monthly, "2026-12-15");
+			let whole = owed(&book);
+			if late {
+				run(&mut book, "2027-01-02");
+			}
+			pays(&mut book, "2026-12-10", whole + over, 0);
+			pays(&mut book, "2026-12-12", later.0, later.1);
+			run(&mut book, "2027-01-02");
+			uses_all(&mut book);
+			let end = if monthly { "2027-01-01" } else { "2026-12-31" };
+			let case = format!("{monthly} {over} {later:?} {late}");
+			assert_eq!(row(&book, end), Some(comes_to), "{case}");
+			assert_eq!(owed(&book), comes_to - over - later.0, "{case}");
 		}
 	}
 }
@@ -1755,6 +1801,52 @@ proptest::proptest! {
 		book.bus.redo().unwrap();
 		book.act(|data, _, _| transactions::delete(data, &payoff.id)).unwrap();
 		proptest::prop_assert_eq!(state(&book), before);
+	}
+
+	/// A payoff of principal alone, up to the interest built since the last row,
+	/// comes to the same whether that is in a row yet or not, whatever is paid
+	/// after it or borrowed of what it left over.
+	#[test]
+	fn a_payoff_of_principal_comes_to_the_same_before_its_row(
+		monthly: bool,
+		at in 1..29i64,
+		of_unpaid in 0..101i64,
+		lent in proptest::option::of((0..5i64, 1..101i64)),
+		later in proptest::collection::vec((0..9i64, 0..9_000i64, 0..9_000i64), 0..3),
+	) {
+		let start = "2026-12-01";
+		let mut early = nobody_pays(monthly, &date_after(start, at));
+		let whole = owed(&early);
+		let over = unpaid(&early) * of_unpaid / 100;
+		let mut late = nobody_pays(monthly, "2027-01-15");
+		for (book, is_early) in [(&mut early, true), (&mut late, false)] {
+			let on = |days: i64| date_after(start, (at + days).min(30));
+			pays(book, &on(0), whole + over, 0);
+			if let Some((days, of_over)) = lent.filter(|_| over > 0) {
+				if is_early {
+					run(book, &on(days));
+				}
+				borrow(book, &on(days), (over * of_over / 100).max(1));
+			}
+			let mut later = later.clone();
+			later.sort_unstable();
+			for (days, principal, interest) in later {
+				if principal + interest > 0 {
+					let on = on(days + 5);
+					if is_early {
+						run(book, &on);
+					}
+					pays(book, &on, principal, interest);
+				}
+			}
+			run(book, "2027-01-15");
+			while first_waiting(book).is_some() {
+				adds_first(book);
+			}
+			uses_all(book);
+		}
+		proptest::prop_assert_eq!(added(&early), added(&late));
+		proptest::prop_assert_eq!((owed(&early), unpaid(&early)), (owed(&late), unpaid(&late)));
 	}
 
 	/// Clearing a row, or typing its own amount over it, moves no other row and

@@ -199,8 +199,14 @@ impl<'a> Walk<'a> {
 		if !was_off {
 			self.still_below(on, below);
 		}
+		// With no row yet, what earlier payoffs paid of it is only in theirs.
+		let paid = if settles && !(inside && self.has_row_across(on)?) {
+			unpaid.min(less(has_paid, self.prepaid))
+		} else {
+			Money::ZERO
+		};
 		let settled = if settles {
-			less(unpaid, interest)
+			less(less(unpaid, paid), interest)
 		} else {
 			Money::ZERO
 		};
@@ -228,7 +234,8 @@ impl<'a> Walk<'a> {
 		if !settles {
 			return Ok(());
 		}
-		let left = self.settle_open(rest)?;
+		self.spend_back(paid);
+		let left = self.settle_open(more(rest, paid))?;
 		if inside {
 			self.put_back = Some(left.min(open));
 			self.cover_to(on)?;
@@ -265,6 +272,16 @@ impl<'a> Walk<'a> {
 		}
 		back.retain(|one| one.left > Money::ZERO);
 		self.back = back;
+	}
+
+	/// Takes money off what payoffs still give back, the oldest first.
+	fn spend_back(&mut self, amount: Money) {
+		let mut amount = amount;
+		for back in &mut self.back {
+			let spent = back.left.min(amount);
+			back.left = less(back.left, spent);
+			amount = less(amount, spent);
+		}
 	}
 
 	/// Whether the period a day is in has a row in the balance.
