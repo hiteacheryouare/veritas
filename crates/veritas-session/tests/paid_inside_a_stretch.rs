@@ -801,14 +801,14 @@ mod payoffs {
 			let whole = owed(&book);
 			pays(&mut book, "2026-12-24", whole, 0);
 			starts_later(&mut book);
-			answer(&mut book, 6_581);
+			answer(&mut book, 6_800);
 			let rows = [
 				on("2026-12-02", 1),
-				on("2027-01-01", 6_581),
+				on("2027-01-01", 6_800),
 				on("2027-02-01", 6_800),
 			];
 			assert_eq!((added(&book), offers(&book)), (rows.to_vec(), vec![]));
-			assert_eq!(owed(&book), -13_819);
+			assert_eq!(owed(&book), -13_600);
 		}
 	}
 
@@ -1257,6 +1257,37 @@ fn payments_of_one_day_pay_off_as_one() {
 			}
 			run(&mut book, "2026-12-05");
 			assert_eq!((owed(&book), unpaid(&book)), (0, 0), "{paid:?}");
+		}
+	}
+}
+
+/// INT-4.1: a stretch that starts inside a month still adds all of it, whatever
+/// interest the payoff after it has.
+#[test]
+fn a_stretch_moved_into_a_paid_off_month_keeps_its_row() {
+	for interest in [0, 1] {
+		for cleared in [false, true] {
+			let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.payment_day = Some(1);
+				details.paying = not_since("2026-11-01");
+				by_month(details);
+			});
+			run(&mut book, "2027-02-04");
+			pays(&mut book, "2027-01-01", 0, 1);
+			says_unpaid(&mut book, 3_510);
+			uses_all(&mut book);
+			let whole = owed(&book);
+			pays(&mut book, "2027-01-02", whole, interest);
+			let later = stretch("2026-12-16", None);
+			set_span(&mut book, Some("2026-11-01"), Some(later)).unwrap();
+			run(&mut book, "2027-02-04");
+			if cleared {
+				clear(&mut book, "2027-01-01");
+			}
+			let rows = [on("2027-01-01", 6_799), on("2027-02-01", 6_800)];
+			assert_eq!((added(&book), offers(&book)), (rows.to_vec(), vec![]));
 		}
 	}
 }
