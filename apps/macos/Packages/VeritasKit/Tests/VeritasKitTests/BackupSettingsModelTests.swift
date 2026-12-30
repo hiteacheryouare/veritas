@@ -192,53 +192,24 @@ struct BackupSettingsModelTests {
 		NoticeDismissals(kept: kept.value) { kept.value = $0 }
 	}
 
-	@Test func oneCloseIsEnoughAndTheReminderComesBackOnlyWhenABackupCouldntRun() async throws {
+	@Test func oneCloseEndsTheFolderReminderForGood() async throws {
 		let kept = Kept()
 		let settings = model()
 		await settings.connectBackupFolder()
 		await settings.startDailyBackups()
 		await settings.daily.fire()?.value
-		#expect(settings.missedBackup == "2026-12-14")
 
 		let ask = try #require(settings.folderReminder(opened(kept)))
-		#expect(ask.id == BackupFolderReminder.askID)
 		#expect(ask.message == BackupWords.folderBanner)
 		ask.close()
-
-		session.saved?()
-		await settings.daily.fire()?.value
-		#expect(settings.folderReminder(opened(kept)) == nil, "the same day's backup was the one already asked about")
-		#expect(settings.folderReminder(opened(kept)) == nil, "and opening the budget again doesn't ask again")
-
-		day.set("2026-12-15")
-		#expect(settings.folderReminder(opened(kept)) == nil, "a new day, but no backup has come due yet")
-		await settings.daily.fire()?.value
-		let missed = try #require(settings.folderReminder(opened(kept)))
-		#expect(missed.id == BackupFolderReminder.missedID)
-		#expect(missed.message == BackupWords.folderMissed)
-		missed.close()
 		#expect(settings.folderReminder(opened(kept)) == nil)
 
-		day.set("2026-12-16")
-		await settings.daily.fire()?.value
-		#expect(settings.folderReminder(opened(kept))?.id == BackupFolderReminder.missedID, "each day's missed backup is its own")
-	}
-
-	@Test func aWeeklyBackupMissedComesBackOnceAWeek() async throws {
-		let kept = Kept()
-		let settings = model()
-		settings.setSchedule(.weekly)
-		await settings.connectBackupFolder()
-		await settings.daily.fire()?.value
-		try #require(settings.folderReminder(opened(kept))).close()
-
-		day.set("2026-12-20")
-		await settings.daily.fire()?.value
-		#expect(settings.folderReminder(opened(kept)) == nil, "Sunday is still the week of the 14th")
-
-		day.set("2026-12-21")
-		await settings.daily.fire()?.value
-		#expect(settings.folderReminder(opened(kept))?.id == BackupFolderReminder.missedID)
+		for next in ["2026-12-15", "2026-12-21", "2027-01-04"] {
+			day.set(next)
+			session.saved?()
+			await settings.daily.fire()?.value
+			#expect(settings.folderReminder(opened(kept)) == nil, "\(next): no folder means no backup to fail, so the person's no stands")
+		}
 	}
 
 	@Test func choosingAFolderFromTheReminderRunsTheBackupThatsDueAtOnce() async throws {

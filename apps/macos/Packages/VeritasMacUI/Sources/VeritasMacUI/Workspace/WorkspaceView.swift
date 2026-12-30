@@ -100,9 +100,7 @@ struct WorkspaceView: View {
 				if let card = cardFlight.left(for: destination, arrival: model.arrival, in: model) { model.pendingCardID = card }
 			}
 			.onChange(of: model.settings?.folderState.url) { _, folder in
-				guard folder != nil else { return }
-				model.dismissals.restore(BackupFolderReminder.askID)
-				model.dismissals.restore(BackupFolderReminder.missedID)
+				if folder != nil { model.dismissals.restore(BackupFolderReminder.id) }
 			}
 			.onChange(of: model.stepCount) { _, step in
 				toasts?.clear(unlessTagged: step)
@@ -195,7 +193,7 @@ struct WorkspaceView: View {
 			}
 		}
 		if let reminder = model.settings?.folderReminder(model.dismissals) {
-			items.append(NoticeItem(id: reminder.id, kind: .warning, message: reminder.message, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderBannerAction", run: chooseBackupFolder), dismiss: reminder.close))
+			items.append(NoticeItem(id: BackupFolderReminder.id, kind: .warning, message: reminder.message, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderBannerAction", run: chooseBackupFolder), dismiss: reminder.close))
 		}
 		if model.settings?.folderIsUnavailable == true {
 			add(NoticeDismissals.backupFolderUnavailable, .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)

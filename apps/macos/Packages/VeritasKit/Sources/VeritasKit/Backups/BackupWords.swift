@@ -1,7 +1,6 @@
 /// What the window says about backups and the working copies on this Mac.
 public enum BackupWords {
 	public static let folderBanner = "Backups can't run until you choose a folder for them."
-	public static let folderMissed = "We couldn't back up this budget because it has no backup folder. Choose one, and the next backup runs then."
 	public static let folderBannerAction = "Choose Folder"
 	public static let folderUnavailable = "We can't reach the backup folder. If it's on a drive that isn't connected, connect it, or choose another folder."
 	public static let defaultFolderName = "Veritas Backups"
