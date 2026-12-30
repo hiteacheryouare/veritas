@@ -1065,12 +1065,7 @@ pub fn written(
 pub fn actual_loads(rule: &Rule) -> Result<(), CoreError> {
 	match ParsedRule::parse(rule).support() {
 		RuleSupport::Full | RuleSupport::ReadOnly(_) => Ok(()),
-		RuleSupport::IgnoredByActual(reason) if reason.is_empty() => {
-			invalid("Actual wouldn't accept this rule.")
-		}
-		RuleSupport::IgnoredByActual(reason) => {
-			invalid(format!("Actual wouldn't accept this rule: {reason}."))
-		}
+		RuleSupport::IgnoredByActual(_) => invalid("Actual wouldn't accept this rule."),
 	}
 }
 
@@ -1919,6 +1914,22 @@ mod tests {
 			},
 		);
 		budget
+	}
+
+	#[test]
+	fn a_rule_actual_would_drop_is_refused_in_one_plain_sentence() {
+		let set_notes = json!([{"op": "set", "field": "notes", "value": "x", "type": "string"}]);
+		for conditions in [
+			json!([{"op": "oneOf", "field": "notes", "value": "lunch", "type": "string"}]),
+			json!({"op": "is"}),
+		] {
+			let refused = actual_loads(&stored("dropped", conditions.clone(), set_notes.clone()));
+			assert!(
+				matches!(&refused, Err(CoreError::Invalid(message)) if message == "Actual wouldn't accept this rule."),
+				"{conditions}: {refused:?}"
+			);
+		}
+		assert!(actual_loads(&stored("kept", json!([]), set_notes)).is_ok());
 	}
 
 	fn stored(id: &str, conditions: Json, actions: Json) -> Rule {

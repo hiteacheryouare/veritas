@@ -15,8 +15,8 @@ use veritas_domain::{
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_rules::{
-	BudgetPayees, DateValue, JsPattern, Op, RuleBook, RuleTransaction, next_date,
-	paid_window_start, parse_date_value, schedule_slots, scheduled_amount,
+	BudgetPayees, DateValue, JsPattern, Op, RuleBook, RuleTransaction, RunOutcome, next_date,
+	paid_window_start, parse_date_value, reasons_in_parentheses, schedule_slots, scheduled_amount,
 };
 
 use crate::filter::{FilterObject, Named, ObjectAccount, ObjectCategory, TransactionFilter};
@@ -433,13 +433,10 @@ impl Simulator<'_> {
 		let outcome =
 			self.book
 				.run_on_account(transaction, self.budget, &mut self.payees, off_budget);
-		outcome.transaction.ok_or_else(|| {
-			let reasons: Vec<&str> = outcome.reasons.values().map(String::as_str).collect();
-			unsupported(format!(
-				"a bill run through a rule with {}",
-				reasons.join(", ")
-			))
-		})
+		match outcome.transaction {
+			Some(transaction) => Ok(transaction),
+			None => Err(rules_we_cant_run(&outcome)),
+		}
 	}
 
 	/// The live payee `v_payees` gives, named after its account for a
@@ -971,9 +968,77 @@ pub fn generate_forecast(
 	})
 }
 
+/// A bill a rule we can't run may change: the rule's outcome is unknown, not refused.
+fn rules_we_cant_run(outcome: &RunOutcome) -> CoreError {
+	let why = reasons_in_parentheses(
+		outcome
+			.undetermined
+			.iter()
+			.filter_map(|rule| outcome.reasons.get(rule).map(String::as_str)),
+	);
+	CoreError::Invalid(format!(
+		"We can't show this report yet, because a rule we can't run may apply to one of its bills{why}."
+	))
+}
+
 #[cfg(test)]
 mod tests {
+	use std::collections::BTreeMap;
+
+	use veritas_domain::RuleId;
+
 	use super::*;
+
+	#[test]
+	fn a_bill_a_rule_we_cant_run_may_change_says_each_reason_once() {
+		let entered = RuleTransaction {
+			account: AccountId::new("checking"),
+			date: CivilDate::new(2026, 11, 9).unwrap(),
+			amount: Money::from_minor(-1250),
+			payee: None,
+			category: None,
+			notes: None,
+			imported_payee: None,
+			cleared: Some(false),
+			reconciled: None,
+			schedule: None,
+			deleted: false,
+			splits: Vec::new(),
+			is_child: false,
+		};
+		let said = |reasons: &[(&str, &str)]| {
+			let outcome = RunOutcome {
+				transaction: None,
+				partial: entered.clone(),
+				applied: Vec::new(),
+				undetermined: reasons.iter().map(|(rule, _)| RuleId::new(*rule)).collect(),
+				reasons: reasons
+					.iter()
+					.map(|(rule, reason)| (RuleId::new(*rule), (*reason).to_owned()))
+					.collect::<BTreeMap<_, _>>(),
+			};
+			match rules_we_cant_run(&outcome) {
+				CoreError::Invalid(message) => message,
+				other => panic!("{other:?}"),
+			}
+		};
+		let plain = "We can't show this report yet, because a rule we can't run may apply to one of its bills.";
+		assert_eq!(said(&[("a", "")]), plain);
+		assert_eq!(said(&[("a", ""), ("b", "")]), plain);
+		assert_eq!(
+			said(&[("a", "a split that works out its amount with a formula")]),
+			"We can't show this report yet, because a rule we can't run may apply to one of its bills (a split that works out its amount with a formula)."
+		);
+		assert_eq!(
+			said(&[
+				("a", "a template action"),
+				("b", ""),
+				("c", "a payee name two payees share"),
+				("d", "a template action")
+			]),
+			"We can't show this report yet, because a rule we can't run may apply to one of its bills (a template action; a payee name two payees share)."
+		);
+	}
 
 	#[test]
 	fn a_past_range_counts_bills_from_its_start() {
