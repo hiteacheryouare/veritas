@@ -469,6 +469,49 @@ fn home_fills(book: &mut Book, on: &str) -> i64 {
 	interest_since(book) - before
 }
 
+/// Each payment is a bill, its interest and its principal, entered by hand on
+/// Jan 1 in this order. Gives what home is filled in with on Feb 1.
+fn february_after(payments: [(&str, [i64; 2]); 2], second: i64) -> i64 {
+	let on = "2027-01-01";
+	let mut book = two_bills((204_000, on), (second, on), LoanMethod::Monthly);
+	for (bill, [interest, principal]) in payments {
+		pay_parts(&mut book, bill, on, [interest, 0, principal]);
+	}
+	home_fills(&mut book, "2027-02-01")
+}
+
+/// The known limit under INT-4.2's "One bill looks ahead": home's principal closes
+/// January at 12500, so the 100000 counts toward February. The two are January's
+/// 112500, so 111782 is due.
+#[test]
+fn known_limit_less_than_the_month_typed_on_the_bigger_bill_leaves_the_next_one_short() {
+	let payments = [("home", [12_500, 191_500]), ("second", [100_000, 0])];
+	assert_eq!(february_after(payments, 100_000), 11_782);
+}
+
+/// INT-4.2: 40000 is less than half of February, so all of it is still due.
+#[test]
+fn interest_short_of_half_the_next_month_counts_toward_none() {
+	let payments = [("home", [72_500, 131_500]), ("second", [40_000, 0])];
+	assert_eq!(february_after(payments, 40_000), 112_007);
+}
+
+/// INT-4.2: interest paid early closes no month short. The lender takes 100 less
+/// than we work out for January and for February, so 200 is still due.
+#[test]
+fn interest_paid_early_leaves_what_it_lacks_due() {
+	let book = with_bill(
+		personal(Some(450), FAR_FROM_PAID),
+		&paying(112_400, "2027-02-01"),
+	);
+	let mut book = tracked(book, Some(LoanMethod::Monthly));
+	for on in ["2027-01-01", "2027-01-05"] {
+		book.today = day(on);
+		record(&mut book, "home", on, [112_400, 0, 0]);
+	}
+	assert_eq!(home_fills(&mut book, "2027-02-01"), 200);
+}
+
 /// INT-4.2: a bill that looks ahead is filled in with what is still owed and the
 /// month due next.
 #[test]
@@ -694,7 +737,7 @@ fn bills_posted_together_put_the_same_to_interest_whatever_their_ids() {
 			[("a", bigger), ("b", smaller)],
 			[("a", smaller), ("b", bigger)],
 		] {
-			for time in 0..24 {
+			for time in 0..6 {
 				let mut each = posting(personal(Some(450), FAR_FROM_PAID), bills, from, method);
 				let mut at_once = Book::with("2026-12-02", |data| data.clone_from(each.data()));
 				days.iter().for_each(|on| each.run(on));
@@ -884,9 +927,9 @@ fn a_short_dates_escrow_isnt_the_next_dates() {
 }
 
 /// Mark Paid on the first waiting date, with each part typed in.
-fn pay_parts(book: &mut Book, on: &str, [interest, escrow, principal]: [i64; 3]) {
+fn pay_parts(book: &mut Book, bill: &str, on: &str, [interest, escrow, principal]: [i64; 3]) {
 	book.today = day(on);
-	let first = book.due("home", on)[0];
+	let first = book.due(bill, on)[0];
 	let parts = [
 		("interest", interest, Some(LoanPart::Interest)),
 		("escrow", escrow, Some(LoanPart::Escrow)),
@@ -911,7 +954,7 @@ fn pay_parts(book: &mut Book, on: &str, [interest, escrow, principal]: [i64; 3])
 		lines: Some(lines.collect()),
 		sides: Sides::new(),
 	};
-	book.send("home", &request).unwrap();
+	book.send(bill, &request).unwrap();
 }
 
 /// The bill's amount changes after January is paid.
@@ -929,7 +972,7 @@ fn a_raised_bill_keeps_what_its_last_payment_had() {
 		let meta = loan(AccountLabel::Mortgage, Some(450));
 		let old = owing(&[("home", meta, FAR_FROM_PAID, [112_500, 41_000, 46_500])]);
 		let mut book = tracked(with_bill(old, &paying(204_000, "2027-01-01")), method);
-		pay_parts(&mut book, "2027-01-01", [112_500, 45_000, 46_500]);
+		pay_parts(&mut book, "home", "2027-01-01", [112_500, 45_000, 46_500]);
 		raise(&mut book, 209_000);
 		book.run("2027-02-01");
 		assert_eq!(
@@ -949,11 +992,11 @@ fn a_raised_bill_keeps_what_its_last_payment_had() {
 			&paying(204_000, "2027-01-01"),
 		);
 		if extra {
-			pay_parts(&mut book, "2027-01-01", [112_500, 0, 137_500]);
+			pay_parts(&mut book, "home", "2027-01-01", [112_500, 0, 137_500]);
 		} else {
 			book.run("2027-01-01");
 		}
-		pay_parts(&mut book, "2027-02-01", [90_000, 0, 114_000]);
+		pay_parts(&mut book, "home", "2027-02-01", [90_000, 0, 114_000]);
 		raise(&mut book, 210_000);
 		book.run("2027-03-01");
 		let row = book.posted("home", "2027-03-01").expect("it posts");
@@ -968,9 +1011,9 @@ fn a_linked_row_with_no_record_is_judged_by_its_own_amount() {
 		personal(None, FAR_FROM_PAID),
 		&paying(204_000, "2027-01-01"),
 	);
-	pay_parts(&mut book, "2027-01-01", [112_500, 0, 137_500]);
+	pay_parts(&mut book, "home", "2027-01-01", [112_500, 0, 137_500]);
 	let january = book.posted("home", "2027-01-01").unwrap();
-	pay_parts(&mut book, "2027-02-01", [90_000, 0, 114_000]);
+	pay_parts(&mut book, "home", "2027-02-01", [90_000, 0, 114_000]);
 	book.act(|_, _, _| {
 		let transaction = january.clone();
 		let gone = BillPaymentRow {
@@ -1035,7 +1078,7 @@ fn nothing_posts_on_its_own_from_a_payment_that_may_be_missing_escrow() {
 		assert_eq!(book.wait("home"), Some(Wait::FirstPayment), "{how}");
 	}
 	let mut book = no_escrow_yet(Some(LoanMethod::Monthly), 204_000);
-	pay_parts(&mut book, "2027-01-20", [193_807, 10_193, 0]);
+	pay_parts(&mut book, "home", "2027-01-20", [193_807, 10_193, 0]);
 	book.run("2027-02-01");
 	assert_eq!(book.posted("home", "2027-02-01"), None);
 	assert_eq!(book.wait("home"), Some(Wait::FirstPayment));

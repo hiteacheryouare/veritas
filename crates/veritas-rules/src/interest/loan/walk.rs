@@ -783,6 +783,9 @@ impl<'a> Walk<'a> {
 			if needs == Money::ZERO || !half_of(left, needs) {
 				break;
 			}
+			if principal <= Money::ZERO {
+				starts = less(needs, left);
+			}
 			left = less(left, needs);
 			covered = self.due_after(covered)?;
 		}
@@ -793,7 +796,7 @@ impl<'a> Walk<'a> {
 			owing: if principal > Money::ZERO {
 				starts
 			} else {
-				less(due, interest)
+				more(starts, less(due, interest))
 			},
 			after: after.filter(|_| same),
 		};
