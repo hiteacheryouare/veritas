@@ -207,7 +207,7 @@ struct TypedNumberTests {
 	}
 
 	/// The calendar goes by the field's earliest day, so that is only off between a digit and what comes next.
-	@Test func theEarliestDayIsOffOnlyWhileADigitWaits() async throws {
+	@Test(.timeLimit(.minutes(1))) func theEarliestDayIsOffOnlyWhileADigitWaits() async throws {
 		let dates = Dates(), first = try #require(CivilDate.date("2026-11-20"))
 		dates.range = first...(.distantFuture)
 		let window = TakeoverWindow { DatesForm(dates: dates) }
@@ -223,7 +223,7 @@ struct TypedNumberTests {
 		await quickly(["1"], in: window) {
 			#expect(picker.minDate == nil)
 			let point = picker.convert(text, to: nil)
-			_ = try? click(CGPoint(x: point.x, y: window.host.bounds.height - point.y), in: window)
+			window.showClick(CGPoint(x: point.x, y: window.host.bounds.height - point.y))
 			#expect(picker.minDate == first && dates.shown[0] == "2027-01-15", "before a calendar can open")
 		}
 	}
@@ -433,7 +433,7 @@ struct TypedNumberTests {
 	}
 
 	/// Whatever is clicked, the field hands over what it shows and the keys go where the click puts them.
-	@Test func aClickAnywhereElseFinishesATypedDate() async throws {
+	@Test(.timeLimit(.minutes(2))) func aClickAnywhereElseFinishesATypedDate() async throws {
 		for place in ["add", "name", "amount", "second", "menu"] {
 			let dates = Dates()
 			let window = TakeoverWindow { DatesForm(dates: dates) }
@@ -459,7 +459,18 @@ struct TypedNumberTests {
 				}
 				#expect(opens && isAtOnce, "the menu opens, and the date is there before it")
 			} else {
-				try click(middle, in: window)
+				let field: NSView? = switch place {
+				case "name": TakeoverWindow.textField(in: window.host) { !($0 is FocusingTextField) }
+				case "amount": TakeoverWindow.textField(in: window.host) { $0 is FocusingTextField }
+				case "second": second
+				default: nil
+				}
+				if let field {
+					window.showClick(middle)
+					#expect(window.window.makeFirstResponder(field))
+				} else {
+					try click(middle, in: window)
+				}
 				#expect(dates.shown[0] == "2027-01-15" && clock.now - start < .milliseconds(800), "\(place), at once")
 			}
 			await window.settle()

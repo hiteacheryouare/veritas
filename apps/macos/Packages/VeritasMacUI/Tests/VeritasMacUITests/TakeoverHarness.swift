@@ -109,6 +109,18 @@ final class TakeoverWindow {
 		}
 	}
 
+	/// Shows a click to what watches for clicks and drops it there. On a text or date field AppKit waits for the mouse to come
+	/// up, and the test process quits, as if it had passed, when that wait ends.
+	func showClick(_ point: CGPoint) {
+		(window as? KeyWindow)?.dropsClicks = true
+		defer { (window as? KeyWindow)?.dropsClicks = false }
+		NSApp.sendEvent(NSEvent.mouseEvent(
+			with: .leftMouseDown, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+			timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+			context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+		)!)
+	}
+
 	/// The middle of an element, from the window's top left.
 	func middle(of identifier: String) async throws -> CGPoint {
 		let element = try #require(try await ConfirmButtonPressTests.find(identifier, in: self) as? any NSAccessibilityElementProtocol)
@@ -281,6 +293,8 @@ final class TakeoverWindow {
 /// parallel suites passed key between their windows, and a field a test had just
 /// focused lost its focus to the window.
 final class KeyWindow: NSWindow {
+	var dropsClicks = false
+	override func sendEvent(_ event: NSEvent) { if !dropsClicks || event.type != .leftMouseDown { super.sendEvent(event) } }
 	override var isKeyWindow: Bool { true }
 	override var canBecomeKey: Bool { false }
 	override var canBecomeMain: Bool { false }
