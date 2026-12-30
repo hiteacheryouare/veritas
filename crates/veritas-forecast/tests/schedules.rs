@@ -796,7 +796,7 @@ fn fc_2_fl_5b_interest_and_escrow_can_share_a_category() {
 	assert!(result.not_repeated.is_empty());
 	assert_eq!(
 		result.escrow_sources[0].text(&book.budget),
-		"Escrow taken from Mortgage $500.00, the same category as the interest"
+		"Escrow taken from Mortgage $500.00, the same envelope as the interest"
 	);
 }
 
@@ -817,7 +817,7 @@ fn fc_2_fl_5c_a_lone_fee_is_taken_as_escrow_and_shown() {
 	);
 	assert_eq!(
 		result.escrow_sources[0].text(&book.budget),
-		"Escrow taken from Loan interest $35.00, the same category as the interest"
+		"Escrow taken from Loan interest $35.00, the same envelope as the interest"
 	);
 	assert_eq!(
 		result.estimated_splits,
@@ -1219,6 +1219,6 @@ fn fc_2_a_mapped_payment_with_no_interest_line_and_no_rate_is_flagged() {
 	assert_eq!(result.interest_assumed_zero, [acct("LOAN")]);
 	assert_eq!(
 		NO_INTEREST_LINE,
-		"No interest line on the last payment, interest taken as 0"
+		"No interest recorded on its last payment, so its interest counts as 0"
 	);
 }

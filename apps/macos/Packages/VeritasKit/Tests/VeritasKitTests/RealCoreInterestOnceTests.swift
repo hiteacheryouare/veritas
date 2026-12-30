@@ -260,7 +260,7 @@ struct RealCoreInterestOnceTests {
 				#expect(!(await elsewhere.save()))
 				#expect(await elsewhere.review?.save() == true)
 				#expect(!(await left.save()))
-				#expect(left.changes == nil && left.problem == "This loan changed while this was open, so we saved nothing. Saving now won't change any interest already on it.")
+				#expect(left.changes == nil && left.problem == "This loan changed while the list was open, so we saved nothing. Saving now won't change any interest already on it.")
 				let steps = workspace.stepCount
 				#expect(await left.save())
 				for _ in 0...(workspace.stepCount - steps) { try await workspace.quietly { try await $0.undo() } }
@@ -367,7 +367,7 @@ struct RealCoreInterestOnceTests {
 				try #require(await editor.save())
 				let paid = try await Interest.balance(workspace, boat)
 				#expect(!(await details.save()), "Save would add another total than the one beside it")
-				#expect(details.problem == "This loan changed while this was open, so we saved nothing. Check what Save adds now, then save again.")
+				#expect(details.problem == "This loan changed while Loan details was open, so we saved nothing. Check what saving adds now, then save again.")
 				#expect(try await Interest.balance(workspace, boat) == paid)
 				#expect(details.preview?.adds != nil && details.preview?.adds != said, "it says the new one by now")
 				try await workspace.quietly { try await $0.undo() }

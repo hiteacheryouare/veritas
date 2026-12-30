@@ -49,8 +49,8 @@ pub struct ScheduledFlows {
 	/// "Estimated from the amounts".
 	pub estimated_splits: Vec<AccountId>,
 	/// Loans with a known split, no interest line and no rate, so interest is
-	/// taken as 0 (FC-2): "No interest line on the last payment, interest
-	/// taken as 0". The flag is the core's, so the screen never infers it.
+	/// taken as 0 (FC-2): "No interest recorded on its last payment, so
+	/// its interest counts as 0". The flag is the core's, so the screen never infers it.
 	pub interest_assumed_zero: Vec<AccountId>,
 	/// Every loan whose payment the forecast splits into flows (FC-2), with
 	/// or without a note.
@@ -70,7 +70,7 @@ impl<'a> From<&'a ScheduledFlows> for Known<'a> {
 }
 
 /// FC-2's label for a loan in `interest_assumed_zero`.
-pub const NO_INTEREST_LINE: &str = "No interest line on the last payment, interest taken as 0";
+pub const NO_INTEREST_LINE: &str = "No interest recorded on its last payment, so its interest counts as 0";
 
 /// FC-2's label for a loan in `estimated_splits`.
 pub const ESTIMATED_SPLIT: &str = "Estimated from the amounts";
@@ -84,7 +84,7 @@ pub struct EscrowSource {
 }
 
 impl EscrowSource {
-	/// "Escrow taken from {category} {amount}", plus ", the same category as
+	/// "Escrow taken from {category} {amount}", plus ", the same envelope as
 	/// the interest" when the two share one.
 	pub fn text(&self, budget: &BudgetData) -> String {
 		let name = self
@@ -93,7 +93,7 @@ impl EscrowSource {
 			.and_then(|id| budget.categories.get(id))
 			.map_or("Uncategorized", |category| category.name.as_str());
 		let shared = if self.same_category_as_interest {
-			", the same category as the interest"
+			", the same envelope as the interest"
 		} else {
 			""
 		};

@@ -179,8 +179,8 @@ pub struct LoanForecast {
 	pub estimated_from_amounts: bool,
 	/// A known split with no interest line and no rate: interest is 0.
 	pub interest_assumed_zero: bool,
-	/// In order: "Estimated from the amounts", "No interest line on the last
-	/// payment, interest taken as 0", "Escrow taken from {category} {amount}"
+	/// In order: "Estimated from the amounts", "No interest recorded on its last
+	/// payment, so its interest counts as 0", "Escrow taken from {category} {amount}"
 	/// and one "Not repeated: {category} {amount}" per part not repeated.
 	pub notes: Vec<String>,
 }

@@ -52,8 +52,8 @@ pub const NO_PRINCIPAL: &str =
 	"This payment has no principal to move the interest to, so edit it instead.";
 
 pub const REMOVES_INTEREST: &str = "This payment day would change or remove interest we already added, so set it in Loan details, which shows you the changes before you save.";
-pub const CHANGES_GONE: &str = "This loan changed while this was open, so we saved nothing. Saving now won't change any interest already on it.";
-pub const ADDS_MOVED_ON: &str = "This loan changed while this was open, so we saved nothing. Check what Save adds now, then save again.";
+pub const CHANGES_GONE: &str = "This loan changed while the list was open, so we saved nothing. Saving now won't change any interest already on it.";
+pub const ADDS_MOVED_ON: &str = "This loan changed while Loan details was open, so we saved nothing. Check what saving adds now, then save again.";
 pub const CHANGES_MOVED_ON: &str = "This loan changed while the list was open, so we saved nothing. The list now shows what happens if you go ahead.";
 
 /// Under a loan behind on payments, on the balance sheet (INT-10.2).
