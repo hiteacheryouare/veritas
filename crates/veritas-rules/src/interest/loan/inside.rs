@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	CivilDate, CoreError, HeldDays, InterestPeriod, LoanMethod, Money, PeriodStatus, TransactionId,
-	day_after, day_before, interest_day_from,
+	CivilDate, CoreError, HeldDays, InterestPeriod, LoanMethod, Money, PeriodStatus, day_after,
+	day_before, interest_day_from,
 };
 
 use super::LoanPayment;
@@ -45,34 +45,13 @@ impl<'a> Walk<'a> {
 	}
 
 	/// What is left of the balance once a day's payments are made, below 0 when
-	/// they are more than it. Rows of ours dated from then on, and those that
-	/// aren't in the balance yet, don't count. A row that stays as it is does,
-	/// unless more was borrowed before it.
+	/// they are more than it. No interest dated from then on counts, whether or
+	/// not its row can change, and none that isn't in the balance yet.
 	pub(super) fn left_after(&self, on: CivilDate) -> Result<i128, CoreError> {
-		self.left_beside(on, |id| self.kept.contains(id))
-	}
-
-	/// The same with only the rows `stays` picks counted from then on.
-	fn left_beside(
-		&self,
-		on: CivilDate,
-		stays: impl Fn(&TransactionId) -> bool,
-	) -> Result<i128, CoreError> {
 		let mut left = i128::from(self.balances.balance(on));
-		let borrowed = self
-			.rows
-			.iter()
-			.filter(|row| row.adds.is_none() && row.amount.is_negative() && row.date > on);
-		let borrowed = borrowed.map(|row| row.date).min();
 		for row in self.rows.iter().filter(|row| row.adds.is_some()) {
-			let size = i128::from(row.amount.checked_neg()?.minor());
-			let stays = row.id.as_ref().is_some_and(&stays);
-			if row.date > on {
-				if stays && borrowed.is_none_or(|borrowed| borrowed > row.date) {
-					left += size;
-				}
-			} else if row.waits || row.date == on && !stays {
-				left -= size;
+			if row.date == on || row.date < on && row.waits {
+				left -= i128::from(row.amount.checked_neg()?.minor());
 			}
 		}
 		Ok(left)
@@ -154,7 +133,7 @@ impl<'a> Walk<'a> {
 		if settles {
 			self.cap_added()?;
 		}
-		let left = self.left_beside(on, |_| false)? - self.lowered_before(on);
+		let left = self.left_after(on)? - self.lowered_before(on);
 		let has_paid = self.back;
 		let was_off = left + self.paid_on(on) <= 0;
 		if was_off && unpaid == Money::ZERO {

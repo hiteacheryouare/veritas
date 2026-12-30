@@ -365,7 +365,7 @@ mod daily_rows_that_stay {
 	}
 
 	#[test]
-	fn a_payoff_beside_a_cleared_one_is_not_a_payoff() {
+	fn a_payoff_beside_a_cleared_one_leaves_its_row() {
 		let mut book = partly_paid("2027-01-05");
 		clear(&mut book, "2026-12-31");
 		let warned = twice(&book, "2026-12-20", 1_204_707, 4_248);
@@ -586,6 +586,23 @@ mod payoffs {
 				assert_eq!((row(&book, "2026-12-31"), owed(&book)), (Some(6_930), 0));
 			}
 		}
+	}
+
+	/// Clearing a later row leaves a payoff one (INT-4.1h).
+	#[test]
+	fn a_cleared_row_after_it_leaves_it_a_payoff() {
+		let mut book = unpaid_since_november("2027-02-04");
+		pays(&mut book, "2026-12-20", 2_684, 4_247);
+		uses_all(&mut book);
+		assert_eq!(
+			(row(&book, "2026-12-31"), owed(&book)),
+			(Some(2_683), 1_213_636)
+		);
+		pays(&mut book, "2026-12-01", 1_213_636, 0);
+		assert_eq!(offers(&book), [on("2027-01-31", 4_246)]);
+		clear(&mut book, "2027-01-31");
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		assert_eq!(row(&book, "2026-12-31"), Some(2_683));
 	}
 
 	/// Interest paid once nothing is owed settles nothing (INT-4.1h).
@@ -875,6 +892,91 @@ proptest::proptest! {
 		book.bus.redo().unwrap();
 		book.act(|data, _, _| transactions::delete(data, &payoff.id)).unwrap();
 		proptest::prop_assert_eq!(state(&book), before);
+	}
+
+	/// Clearing a row, or typing its own amount over it, moves no other row and
+	/// no other offer. One offered another figure leaves the loan owing something
+	/// else, which a payment after both it and a payoff can then pay off.
+	#[test]
+	fn an_answered_row_moves_no_other(
+		monthly: bool,
+		paid in proptest::collection::vec((0..90i64, 0..5_000i64, 0..5_000i64), 0..4),
+		off in proptest::collection::vec((0..90i64, 0..9_000i64), 0..3),
+		figure in proptest::option::of(0..20_000i64),
+		nth in 0..9usize,
+		retypes: bool,
+		settled: bool,
+	) {
+		let start = "2026-11-01";
+		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since(start);
+			if monthly {
+				by_month(details);
+			}
+		});
+		run(&mut book, &date_after(start, 95));
+		let paid_on_days: Vec<i64> = paid.iter().map(|one| one.0).collect();
+		for (at, principal, interest) in paid {
+			if principal + interest > 0 {
+				pays(&mut book, &date_after(start, at), principal, interest);
+			}
+		}
+		if let Some(figure) = figure {
+			let planned = plan(&book, |details| details.unpaid = Some(cents(figure)));
+			if planned.is_ok() {
+				says_unpaid(&mut book, figure);
+			}
+		}
+		if settled {
+			uses_all(&mut book);
+		}
+		let first_off = off.iter().map(|one| one.0).min();
+		let days = paid_on_days.into_iter().chain(off.iter().map(|one| one.0));
+		let later: Vec<_> = days.filter(|day| first_off.is_some_and(|first| *day > first)).collect();
+		for (at, interest) in off {
+			let whole = owed(&book);
+			if whole > 0 {
+				pays(&mut book, &date_after(start, at), whole, interest);
+			}
+		}
+		let rows: Vec<Transaction> = book.data().added_interest_rows().map(|one| one.row.clone()).collect();
+		if rows.is_empty() {
+			return Ok(());
+		}
+		let own = rows[nth % rows.len()].clone();
+		let mut answered = Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
+		let mut writes = |row: Transaction| answered.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())])).unwrap();
+		if retypes {
+			writes(Transaction { amount: cents(own.amount.minor() - 1), ..own.clone() });
+			writes(own.clone());
+		} else {
+			writes(Transaction { cleared: true, ..own.clone() });
+		}
+		let day_of = |at: i64| day(&date_after(start, at));
+		let is_offered = {
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let revised = interest.revised(&loan()).unwrap();
+			revised.iter().any(|found| found.row == own.id)
+		};
+		if is_offered && later.iter().any(|day| day_of(*day) > own.date) {
+			return Ok(());
+		}
+		let offered = |book: &Book| -> Vec<_> {
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let revised = interest.revised(&loan()).unwrap().into_iter();
+			let others = revised.filter(|found| found.row != own.id);
+			// What a row is off by is shared over its days, so one cleared while it is
+			// offered another figure moves a figure typed for a day inside it.
+			let others = others.filter(|found| !is_offered || found.unpaid().is_none());
+			others.map(|found| (found.end, found.unpaid().cloned(), found.now.minor())).collect()
+		};
+		let (was, now) = (offered(&book), offered(&answered));
+		proptest::prop_assert_eq!(was, now, "{:?} of {:?}", own.date, added(&book));
 	}
 
 	/// A payment that finds nothing owed changes no row, also while the rows
