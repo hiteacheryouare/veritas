@@ -58,14 +58,17 @@ public final class CardMoneySource {
 		chosenBudget == nil ? .filled(suggestedBudget, WalletFormWords.budgetFrom, suggestedBudget.map(name)) : nil
 	}
 
-	/// Whether everything the answer needs is there.
-	func isAnswered(asksBudget: Bool) -> Bool {
+	/// The first thing the answer still needs, in the order of its rows.
+	func missing(asksBudget: Bool) -> LinesToRead.Missing? {
 		switch kind {
-		case nil: false
-		case .alreadyHad, .rewards: true
-		case .gift, .employer, .promotion: incomeEnvelopeID != nil
-		case .refund: refundEnvelopeID != nil
-		case .bought: paidFromID != nil && (!asksBudget || budget != nil) && (feeEnvelopeID != nil || !hasFee)
+		case nil: return .init(WalletFormWords.chooseWhereItCameFrom)
+		case .alreadyHad, .rewards: return nil
+		case .gift, .employer, .promotion: return incomeEnvelopeID == nil ? .init(BillWords.chooseEnvelope) : nil
+		case .refund: return refundEnvelopeID == nil ? .init(BillWords.chooseEnvelope) : nil
+		case .bought:
+			if paidFromID == nil { return .init(WalletFormWords.choosePaidFrom) }
+			if hasFee, feeEnvelopeID == nil { return .init(BillWords.chooseEnvelope) }
+			return asksBudget && budget == nil ? .init(WalletFormWords.chooseBudgetFrom) : nil
 		}
 	}
 

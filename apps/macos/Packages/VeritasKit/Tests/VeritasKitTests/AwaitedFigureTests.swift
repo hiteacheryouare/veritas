@@ -177,6 +177,60 @@ struct AwaitedFigureTests {
 		#expect(try await stops(comingIn) { $0.typeAmount("40.00") } == .missing(Missing("Choose an envelope.")))
 	}
 
+	@Test func moveMoneyAsksForEachThingInTheOrderOfItsRows() async throws {
+		let move = MoveMoneyModel(workspace: await workspace(), fromID: "checking", reader: FakeAmounts.reader)
+		expectNothingMissing(move, canSave: false)
+		session.question = TransferFakeSession.leaving
+		await move.load()
+		await expectAsks(move, "Choose an account to move the money to.")
+		move.toID = "checking"
+		await move.refreshPreview()
+		await expectAsks(move, "Choose a different account to move the money to.")
+		move.toID = "brokerage"
+		await move.refreshPreview()
+		await expectAsks(move, "Enter an amount to move.")
+		move.typeAmount("20.00")
+		await move.refreshPreview()
+		await expectAsks(move, "Choose what this money is for.")
+		move.purpose.answer = .saving
+		await expectAsks(move, "Choose an envelope.")
+		await move.purpose.chooseNewEnvelope()
+		expectNothingMissing(move, canSave: true)
+		move.purpose.newEnvelopeName = " "
+		await expectAsks(move, "Enter a name for the new envelope.")
+		await move.purpose.choose("savings-a")
+		expectNothingMissing(move, canSave: true)
+		#expect(written == 0)
+	}
+
+	@Test func aLoanPaymentKeepsSaveOnUntilItSaysWhy() async throws {
+		let pay = await payment()
+		expectNothingMissing(pay, canSave: true)
+		pay.interestCategoryID = nil
+		await expectAsks(pay, "Choose an envelope for the interest.")
+		pay.interestCategoryID = "interest"
+		session.asks = Self.side
+		await pay.refreshPreview()
+		await expectAsks(pay, "Choose a transaction in Car loan, or add a new one.")
+		session.asks = nil
+		pay.interest.type("500.00")
+		await pay.refreshPreview()
+		expectNothingMissing(pay, canSave: false)
+		#expect(pay.linesToRead.missing?.isShown == true && written == 0, "the line under the loan already says it")
+	}
+
+	/// "Use 30.00" changes the interest typed, so it can't do that and then ask for something.
+	@Test func usingOurInterestAsksBeforeItChangesAnything() async throws {
+		let pay = await payment()
+		pay.interest.type("80.20")
+		await pay.refreshPreview()
+		pay.principalCategoryID = nil
+		#expect(pay.countedTwice != nil && !pay.canUseOurInterest && pay.linesToRead.asksForMissing)
+		let read = pay.linesToRead.pressed(pay.linesToRead)
+		#expect(await !pay.saveUsingOurInterest(having: read) && pay.interest.text == "80.20" && written == 0)
+		#expect(read.press?.state == .stopped(.missing(Missing("Choose an envelope for the principal."))))
+	}
+
 	@Test func aReadThatIsOvertakenGivesUpItsPlace() async throws {
 		let reads = NewestRead(await workspace())
 		var first: ReadTurn?
@@ -224,15 +278,17 @@ struct AwaitedFigureTests {
 	private func opening() async throws -> BillPayModel {
 		let bills = BillsModel(workspace: await workspace())
 		await bills.load()
-		let pay = BillPayModel(card: BillCard(
-			billId: "rent", name: "Car", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out, filing: .bill, allowedFilings: [.bill], inLeftToPay: true,
-			amount: BillFigure(low: 90_000, high: 90_000, about: false, noAmountCount: 0), date: "2026-12-24", status: .upcoming,
-			missedCount: 0, dueToday: true, laterDates: [], autoPost: false, postsAmount: -90_000, canSkip: true, divides: true
-		), model: bills)
+		let pay = BillPayModel(card: Self.card, model: bills)
 		await pay.refresh()
 		try #require(pay.canSave && pay.card.divides)
 		return pay
 	}
+
+	private static let card = BillCard(
+		billId: "rent", name: "Car", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out, filing: .bill, allowedFilings: [.bill], inLeftToPay: true,
+		amount: BillFigure(low: 90_000, high: 90_000, about: false, noAmountCount: 0), date: "2026-12-24", status: .upcoming,
+		missedCount: 0, dueToday: true, laterDates: [], autoPost: false, postsAmount: -90_000, canSkip: true, divides: true
+	)
 
 	@Test func markPaidWaitsForTheRestLine() async throws {
 		let (isSaved, press) = try await paying(preview(rest: -93_000))
@@ -259,6 +315,46 @@ struct AwaitedFigureTests {
 		let blank = try await paying(preview(rest: -88_000)) { try #require($0.lines[1].field).type("") }
 		#expect(blank.press.state == .stopped(.missing(Missing("Enter an amount."))))
 		#expect(written == 0 && ![over.isSaved, blank.isSaved].contains(true))
+	}
+
+	@Test func markPaidStaysOnToSayWhatItNeeds() async throws {
+		session.billPreview = preview(rest: -88_000)
+		let pay = try await opening()
+		#expect(pay.takesPress)
+		pay.lines[1].field?.type("11+")
+		await pay.refresh()
+		#expect(!pay.isCurrent && !pay.canSave && pay.takesPress && pay.linesToRead.missing == nil, "a press says it can't be read")
+		pay.lines[1].field?.type("")
+		await expectAsks(pay, "Enter an amount.")
+		#expect(pay.takesPress)
+		pay.lines[1].field?.type("20.00")
+		await pay.refresh()
+		#expect(pay.canSave && pay.linesToRead.missing == nil)
+
+		session.billPreview?.asks = [Self.side]
+		pay.amount.type("950.00")
+		await pay.refresh()
+		await expectAsks(pay, "Choose a transaction in Car loan, or add a new one.")
+		pay.sides[Self.side] = .addNew
+		#expect(pay.canSave && pay.linesToRead.missing == nil)
+		session.billPreview?.asks = []
+		session.billPreview?.problem = "The core says why."
+		pay.amount.type("960.00")
+		await pay.refresh()
+		#expect(pay.linesToRead.missing?.isShown == pay.hasOwnLines && pay.takesPress == !pay.hasOwnLines, "off only once the line is on screen")
+		#expect(written == 0)
+	}
+
+	@Test func aFirstEscrowIsAskedForInItsOwnRow() async throws {
+		var first = preview(rest: -88_000)
+		first.lines.append(BillPaymentLine(amount: 0, payeeId: "to-carloan", categoryId: nil, notes: nil, loanAccountId: "carloan", part: .escrow))
+		session.billPreview = first
+		let bills = BillsModel(workspace: await workspace())
+		await bills.load()
+		let pay = BillPayModel(card: Self.card, model: bills)
+		#expect(!pay.takesPress, "nothing has been read yet")
+		await pay.refresh()
+		#expect(!pay.takesPress && pay.linesToRead.missing == Missing(BillWords.firstEscrow, isShown: true))
 	}
 
 	@Test func markPaidAsksForAShareLeftBlank() async throws {
@@ -361,6 +457,28 @@ struct AwaitedRestTests {
 			split.rows[2].field?.type("5.00")
 		} == missing("Choose an envelope."), "the first row has To Budget")
 		#expect(try await stops { split.setPlace(BudgetPlace(categoryId: "dining"), for: split.rows[0].id) } == missing("Choose an envelope or To Budget on each row."))
+	}
+
+	@Test func closingAsksForEachThingInTheOrderOfItsRows() async throws {
+		let split = try await closing()
+		expectNothingMissing(split, canSave: true)
+		split.addRow()
+		await split.refresh()
+		await expectAsks(split, "Choose an envelope.")
+		split.setPlace(BudgetPlace(categoryId: "dining"), for: split.rows[2].id)
+		await split.refresh()
+		await expectAsks(split, "Enter an amount.")
+		split.rows[2].field?.type("0")
+		await split.refresh()
+		await expectAsks(split, "Enter an amount above 0.")
+		split.rows[2].field?.type("90.00")
+		await split.refresh()
+		expectNothingMissing(split, canSave: false)
+		#expect(split.linesToRead.missing?.isShown == true, "the line under the rows says they come to more")
+		split.rows[2].field?.type("5.00")
+		await split.refresh()
+		expectNothingMissing(split, canSave: true)
+		#expect(session.commands.isEmpty)
 	}
 
 	@Test func laterMonthsThatAreNewStopIt() async throws {

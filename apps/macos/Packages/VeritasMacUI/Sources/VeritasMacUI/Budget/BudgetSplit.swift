@@ -38,7 +38,7 @@ struct BudgetSplit: View {
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.focused($isConfirmFocused)
-				.disabled(!model.canSave)
+				.disabled(!model.canSave && !model.linesToRead.asksForMissing)
 				.accessibilityIdentifier("split.confirm")
 		}
 		.focusOnAppear($isConfirmFocused)
@@ -117,6 +117,7 @@ struct BudgetSplit: View {
 			if let split = model.split, split.unassigned < 0 {
 				ProblemNote(text: SplitWords.over(model.format.currency(-split.unassigned), isShort: model.isShort))
 					.accessibilityIdentifier("split.over")
+					.revealsInDialog("split.over")
 			}
 			Button(action: addRow) {
 				Label(SplitWords.addRow, systemImage: "plus")

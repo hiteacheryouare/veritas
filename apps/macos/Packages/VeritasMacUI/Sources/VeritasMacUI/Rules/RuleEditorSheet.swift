@@ -263,6 +263,9 @@ final class AmountSlots {
 	/// Words typed into a list and not added to it yet.
 	@ObservationIgnored private var unadded: [String: () -> Void] = [:]
 	private var unreadable: AmountFieldModel?
+	/// What holds text the draft may not have yet, such as an amount that can't be read.
+	private var typed: Set<String> = []
+	var isTyped: Bool { !typed.isEmpty }
 	/// Goes up when every field that keeps itself should show what's in the draft again.
 	private(set) var openings = 0
 
@@ -289,7 +292,12 @@ final class AmountSlots {
 		unadded[key] = add
 	}
 
+	func type(_ key: String, _ isTyped: Bool) {
+		if isTyped { typed.insert(key) } else { typed.remove(key) }
+	}
+
 	func drop(_ key: String) {
+		type(key, false)
 		if let field = fields.removeValue(forKey: key), field === unreadable { unreadable = nil }
 		writers[key] = nil
 		unadded[key] = nil
@@ -546,6 +554,7 @@ struct TextList: View {
 		}
 		.onDisappear { slots?.drop(key) }
 		.onChange(of: slots?.openings) { typed = "" }
+		.onChange(of: typed.allSatisfy(\.isWhitespace)) { slots?.type(key, !$1) }
 	}
 
 	private func add() {

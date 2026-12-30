@@ -155,9 +155,17 @@ public final class BillPayModel: Identifiable {
 
 	public var canSave: Bool { canSave(preview) }
 	public var canUseNewInterest: Bool { canSave(previewWithout) }
+	/// A press of Mark Paid does something: it pays, or says why it can't.
+	public var takesPress: Bool {
+		guard model.workspace.readOnly == nil else { return false }
+		if canSave || isRefused { return true }
+		if let missing { return !missing.isShown }
+		return preview != nil && !isCurrent
+	}
 
 	private func canSave(_ preview: BillPaymentPreview?) -> Bool {
-		guard isCurrent, let preview, preview.problem == nil, sides.answers(preview.asks) else { return false }
+		guard model.workspace.readOnly == nil, isCurrent, let preview, preview.problem == nil, sides.answers(preview.asks) else { return false }
+		if card.divides, typedFields.contains(where: \.isBlank) { return false }
 		return over(preview) == nil
 	}
 
@@ -181,7 +189,7 @@ public final class BillPayModel: Identifiable {
 
 	/// The first thing that keeps a payment with lines from being saved. The core says it for one without.
 	private var missing: LinesToRead.Missing? {
-		guard card.divides, let preview else { return nil }
+		guard card.divides, let preview, model.workspace.readOnly == nil else { return nil }
 		if let blank = lines.first(where: { $0.field?.isBlank == true }), needsStatement(blank) { return .init(BillWords.firstEscrow, isShown: true) }
 		if typedFields.contains(where: \.isBlank) { return .init(AmountFieldModel.blank) }
 		if let problem = preview.problem { return .init(problem, isShown: hasOwnLines) }
@@ -294,7 +302,14 @@ public final class BillPayModel: Identifiable {
 
 	/// Pays with only the interest that is new, and the rest of it under principal.
 	public func saveUsingNewInterest(having read: LinesToRead, saved: @escaping BillsModel.SavedStep = { _ in }) async -> Bool {
-		guard canUseNewInterest, let new = preview?.linesWithout, !linesToRead.hasNew(since: read) else { return false }
+		if !canUseNewInterest {
+			guard await model.workspace.checked({ await typed() }, by: refresh) != nil else { return false }
+			guard canUseNewInterest else {
+				if missing != nil { linesToRead.stops(read) }
+				return false
+			}
+		}
+		guard let new = preview?.linesWithout, !linesToRead.hasNew(since: read) else { return false }
 		hasOwnLines = true
 		take(new)
 		// The button named what is new, and the rest of the payment follows from it.

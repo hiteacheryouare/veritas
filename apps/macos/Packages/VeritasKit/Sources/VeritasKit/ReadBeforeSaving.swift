@@ -32,8 +32,10 @@ public struct LinesToRead: Equatable {
 	var form: AnyHashable?
 	/// The budget's `changeCount` when the figures here were read.
 	var readAt: Int?
-	/// What the form still needs, which keeps Save off.
+	/// What the form still needs before it can be saved. Only for something the dialog has a row for.
 	var missing: Missing?
+	/// Save stays on for a press to say what's missing, unless the dialog already does.
+	public var asksForMissing: Bool { missing.map { !$0.isShown } ?? false }
 	/// The press these were on screen for.
 	public var press: SaveBeingChecked?
 

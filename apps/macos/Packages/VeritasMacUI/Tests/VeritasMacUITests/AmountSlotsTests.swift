@@ -54,6 +54,17 @@ struct AmountSlotsTests {
 		#expect(slots.problem == nil && slots.openings == 1)
 	}
 
+	/// Text the draft doesn't have is a change too, so Save is on for it and Cancel asks before it goes.
+	@Test func typedTextCountsUntilItIsTakenBackOrItsFieldGoes() {
+		let slots = AmountSlots()
+		#expect(!slots.isTyped)
+		for key in ["percent", "word"] { slots.type(key, true) }
+		slots.type("percent", false)
+		#expect(slots.isTyped)
+		slots.drop("word")
+		#expect(!slots.isTyped)
+	}
+
 	/// The rule editor forgets its amounts as a row is added or removed. A percent or a list keeps itself.
 	@Test func whatKeepsItselfOutlivesAReset() async {
 		let slots = AmountSlots()

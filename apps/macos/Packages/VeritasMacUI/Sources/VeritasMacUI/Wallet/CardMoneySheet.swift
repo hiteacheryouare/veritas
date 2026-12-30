@@ -28,7 +28,7 @@ struct CardMoneySheet: View {
 			SaveButton(WalletFormWords.saveButton, press: press, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canSave)
+				.disabled(!model.canSave && !model.linesToRead.asksForMissing)
 				.accessibilityIdentifier("cardMoney.save")
 		}
 		.task {

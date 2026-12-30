@@ -34,6 +34,7 @@ struct ReadAsTyped<Value: Equatable, Field: View>: View {
 				guard !field.isUntouched || written != nil, let read = await field.peek(), !Task.isCancelled else { return }
 				save(read)
 			}
+			.onChange(of: field.isUntouched) { slots?.type(key, !$1) }
 			.onDisappear { slots?.drop(key) }
 			.onChange(of: unreadable) { field.unreadable = unreadable }
 			.onChange(of: value) {

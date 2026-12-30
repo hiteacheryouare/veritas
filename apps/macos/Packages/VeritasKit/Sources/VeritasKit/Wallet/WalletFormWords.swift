@@ -302,6 +302,12 @@ public enum WalletFormWords {
 	}
 	public static let amountNeeded = "Enter an amount above 0."
 	static let sameBalance = "That's already the card's balance, so there's nothing to update."
+	static let enterCardName = "Enter a name for the card. The one shown is only an example."
+	static let chooseCardAccount = "Choose an account for the card."
+	static let chooseWhereItCameFrom = "Choose an answer for Where it came from."
+	static let choosePaidFrom = "Choose the account it was paid from."
+	/// "Choose the day and year the card expires, or choose No date."
+	static func finishExpiry(_ parts: [String]) -> String { "Choose the \(parts.joined(separator: " and ")) the card expires, or choose No date." }
 	static let chooseBudgetFrom = "Choose where the budget comes from: an envelope or To Budget."
 	public static func countedReloadSummary(_ amount: String, from account: String, envelopes: [String?], moved: [Move], month: String?) -> String {
 		if envelopes == [nil] { return saving(["records \(amount) from \(account) as \(EnvelopeWords.uncategorized)"], moved, month: month) }

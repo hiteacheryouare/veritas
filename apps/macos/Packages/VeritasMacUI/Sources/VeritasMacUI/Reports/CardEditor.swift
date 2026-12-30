@@ -8,10 +8,13 @@ import VeritasKit
 struct EditorShell<Controls: View, Preview: View>: View {
 	let title: String
 	let saveTitle: String
+	let isNew: Bool
 	let hasChanges: Bool
-	let canSave: Bool
+	/// Something else on screen has to be put right first.
+	let isStopped: Bool
 	let canReset: Bool
 	let reset: () -> Void
+	/// `true` once there's nothing left to save.
 	let save: () async -> Bool
 	@ViewBuilder let controls: Controls
 	@ViewBuilder let preview: Preview
@@ -66,19 +69,21 @@ struct EditorShell<Controls: View, Preview: View>: View {
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(!canSave || isSaving)
+			.disabled(isStopped || !(isNew || hasEdits) || isSaving)
 			.accessibilityIdentifier("editor.save")
 		}
 		.environment(\.amountSlots, amounts)
 		.environment(\.takeoverNote, amounts.problem.map { AnyView(ProblemNote(text: $0).accessibilityIdentifier("editor.amountProblem")) })
-		.takeoverHasUnsavedEdits(hasChanges)
+		.takeoverHasUnsavedEdits(hasEdits)
 		.takeoverConfirm(ReportCardWords.discardTitle, isPresented: $isAsking, cancelTitle: ReportCardWords.keepEditing) {
 			ConfirmButton(ReportCardWords.discard, role: .destructive) { dismiss() }
 		}
 	}
 
+	private var hasEdits: Bool { hasChanges || amounts.isTyped }
+
 	private func close() {
-		if hasChanges { isAsking = true } else { dismiss() }
+		if hasEdits { isAsking = true } else { dismiss() }
 	}
 }
 
@@ -187,11 +192,12 @@ struct CardEditor: View {
 		EditorShell(
 			title: model.isNew ? ReportCardWords.adding(model.savedName) : ReportCardWords.editing(model.savedName),
 			saveTitle: model.isNew ? ReportCardWords.addCard : ReportCardWords.save,
+			isNew: model.isNew,
 			hasChanges: model.hasChanges,
-			canSave: model.canSave,
+			isStopped: model.problem != nil,
 			canReset: model.canReset,
 			reset: { model.reset(); lineRows = RowIdentities(count: 0) },
-			save: { model.isNew ? await add(model.config) : await model.save() }
+			save: { model.isNew ? await add(model.config) : model.hasChanges ? await model.save() : true }
 		) {
 			controls
 		} preview: {

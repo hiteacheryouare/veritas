@@ -172,11 +172,16 @@ final class AccountsJourneyTests: XCTestCase {
 		// Each lookup in this sheet takes about two seconds, so five seconds allowed only two tries.
 		let after = sheet.staticTexts["moveMoney.to.after"]
 		XCTAssertTrue(waitUntil(timeout: 15) { "\(after.label) \(after.value as? String ?? "")".contains("32,300.00") }, "the To account shows its balance after the move")
-		XCTAssertFalse(sheet.buttons["moveMoney.save"].isEnabled, "money leaving the budget waits for an answer")
+		let stopped = app.descendants(matching: .any)["save.stopped"]
+		XCTAssertFalse(stopped.exists)
+		sheet.buttons["moveMoney.save"].click()
+		XCTAssertTrue(stopped.waitForExistence(timeout: 10), "money leaving the budget asks what it's for")
+		XCTAssertTrue(app.text(of: stopped).contains("Choose what this money is for."))
 		sheet.radioButtons["Saving or investing"].click()
+		XCTAssertTrue(stopped.waitForNonExistence(timeout: 5))
 		sheet.popUpButtons["purpose.envelope"].click()
 		app.menuItems["Investments"].click()
-		XCTAssertTrue(sheet.buttons["moveMoney.save"].isEnabled)
+		XCTAssertTrue(waitUntil(timeout: 15) { sheet.popUpButtons["purpose.envelope"].value as? String == "Investments" && sheet.buttons["moveMoney.save"].isEnabled })
 		attachScreenshot(of: app, named: "move-money-purpose")
 		sheet.buttons["moveMoney.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())

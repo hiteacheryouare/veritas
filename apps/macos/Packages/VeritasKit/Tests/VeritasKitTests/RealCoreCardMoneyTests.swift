@@ -616,7 +616,8 @@ struct CardMoneyPreviewTests {
 			[WrittenRow(transactionId: purchase.id, accountId: "card-account", amount: -purchase.amount, categoryIds: [purchase.categoryId], filedCategoryIds: [purchase.categoryId], filedAmount: -purchase.amount, movedTo: [])]
 		}
 
-		func cardChoices() async throws -> CardChoices { CardChoices(giftCards: .missing, envelopeIds: ["savings-a", "savings-b"], canBecomeCard: [], canHaveCredit: [], canHaveDebit: []) }
+		func cardChoices() async throws -> CardChoices { CardChoices(giftCards: .missing, envelopeIds: ["savings-a", "savings-b"], canBecomeCard: [], canHaveCredit: [], canHaveDebit: canHaveDebit) }
+		@Guarded var canHaveDebit: [String] = []
 		@Guarded var memory: PayeeMemory?
 		func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { memory }
 		@Guarded var budgetFrom: BudgetPlace?
@@ -643,8 +644,9 @@ struct CardMoneyPreviewTests {
 			return TransferFakeSession().month
 		}
 		func overview() async throws -> BudgetOverview {
-			BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+			BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
 		}
+		@Guarded var readOnly: ReadOnlyKind?
 		func undo() async throws {}
 		func redo() async throws {}
 		func maintain() async throws {}
@@ -997,7 +999,8 @@ struct CardMoneyPreviewTests {
 		update.amount.type("1000.00")
 		let same = drawn.pressed(update.linesToRead)
 		#expect(await !update.save(having: same) && !update.canSave && update.problem == nil)
-		#expect(update.linesToRead.stop(since: same) == .missing(.init("That's already the card's balance, so there's nothing to update.")))
+		#expect(same.press?.state == .stopped(.missing(.init("That's already the card's balance, so there's nothing to update."))))
+		expectNothingMissing(update, canSave: false)
 
 		let form = await form(session, .add)
 		form.name = "Harbor Books"
@@ -1023,6 +1026,146 @@ struct CardMoneyPreviewTests {
 		#expect(load.canSave && load.linesToRead.missing == nil)
 		load.amount.type("0")
 		#expect(await !load.save(having: load.linesToRead) && load.amountRefusal == "Enter an amount above 0." && load.linesToRead.missing == nil)
+	}
+
+	private static let envelope = "Choose an envelope.", paidFrom = "Choose the account it was paid from.", above0 = "Enter an amount above 0."
+
+	@Test func addMoneyAsksForEachThingInTheOrderOfItsRows() async throws {
+		let session = SlowCards()
+		(session.card.envelopeId, session.card.envelopeWorks) = ("savings-a", true)
+		let load = CardMoneyModel(workspace: await workspace(session), card: session.card, action: .load, reader: FakeAmounts.reader)
+		expectNothingMissing(load, canSave: false)
+		await load.load()
+		await expectAsks(load, Self.above0)
+		load.amount.type("11+")
+		await expectAsks(load, "We can't read 11+ as an amount.")
+		load.amount.type("20.00")
+		await load.refreshPreview()
+		await expectAsks(load, "Choose an answer for Where it came from.")
+		for kind in [CardMoneySource.Kind.gift, .employer, .promotion, .refund] {
+			load.source.kind = kind
+			await expectAsks(load, Self.envelope)
+		}
+		(load.source.incomeEnvelopeID, load.source.refundEnvelopeID) = ("salary", "savings-a")
+		for kind in [CardMoneySource.Kind.gift, .employer, .promotion, .refund, .rewards] {
+			load.source.kind = kind
+			expectNothingMissing(load, canSave: true)
+		}
+		load.source.kind = .bought
+		await expectAsks(load, Self.paidFrom)
+		load.source.paidFromID = "checking"
+		load.source.fee.type("1.00")
+		await expectAsks(load, Self.envelope)
+		load.source.feeEnvelopeID = "savings-b"
+		await load.refreshPreview()
+		await expectAsks(load, "Choose where the budget comes from: an envelope or To Budget.")
+		load.source.chosenBudget = BudgetPlace(categoryId: nil)
+		expectNothingMissing(load, canSave: true)
+		#expect(session.saved.isEmpty)
+		#expect(await load.save(having: load.linesToRead) && session.saved.count == 1)
+	}
+
+	@Test func aCountedReloadAsksForItsAccountAndEnvelope() async throws {
+		let session = SlowCards()
+		(session.card.kind, session.card.account) = (.transit, nil)
+		let reload = CardMoneyModel(workspace: await workspace(session), card: session.card, action: .load, reader: FakeAmounts.reader)
+		await reload.load()
+		await expectAsks(reload, Self.above0)
+		reload.amount.type("20.00")
+		await expectAsks(reload, Self.paidFrom)
+		reload.source.paidFromID = "checking"
+		await expectAsks(reload, Self.envelope)
+		reload.categoryID = "savings-a"
+		expectNothingMissing(reload, canSave: true)
+	}
+
+	/// The balance on the card is in the row above what's typed, so Save is off without a word while they're the same.
+	@Test func updateBalanceIsOffWhileThereIsNothingToUpdate() async throws {
+		let update = await dialog(SlowCards(), .updateBalance)
+		expectNothingMissing(update, canSave: false)
+		update.amount.type("900.00")
+		await update.refreshPreview()
+		await expectAsks(update, Self.envelope)
+		update.categoryID = "savings-a"
+		expectNothingMissing(update, canSave: true)
+	}
+
+	@Test func aNewCardAsksForEachThingInTheOrderOfItsRows() async throws {
+		let session = SlowCards()
+		let loading = CardFormModel(workspace: await workspace(session), purpose: .add, kind: .gift, reader: FakeAmounts.reader) { kind, _ in "\(kind)-a" }
+		expectNothingMissing(loading, canSave: false)
+		let editing = CardFormModel(workspace: await workspace(session), purpose: .edit(SlowCards.card), kind: .gift, reader: FakeAmounts.reader) { kind, _ in "\(kind)-a" }
+		editing.name = ""
+		expectNothingMissing(editing, canSave: false)
+		let gift = await form(session, .add), name = "Enter a name for the card. The one shown is only an example."
+		await expectAsks(gift, name)
+		gift.balance.type("11+")
+		await expectAsks(gift, name)
+		gift.name = "Harbor Books"
+		expectNothingMissing(gift, canSave: true)
+		#expect(await gift.save(having: gift.linesToRead) == nil && gift.problem == "We can't read 11+ as an amount." && session.saved.isEmpty)
+	}
+
+	@Test func aCardAsksForTheRestOfItsDate() async throws {
+		let session = SlowCards()
+		for purpose in [CardFormModel.Purpose.add, .edit(SlowCards.card), .makeCard(accountID: "checking", name: "Everyday")] {
+			let form = await form(session, purpose)
+			if purpose == .add { form.name = "Harbor Books" }
+			form.expiryKind = .month
+			expectNothingMissing(form, canSave: true)
+			form.expires.month = 4
+			await expectAsks(form, "Choose the year the card expires, or choose No date.")
+			(form.expires.month, form.expires.year) = (nil, 2028)
+			await expectAsks(form, "Choose the month the card expires, or choose No date.")
+			form.expiryKind = .day
+			await expectAsks(form, "Choose the month and day the card expires, or choose No date.")
+			(form.expires.month, form.expires.year) = (4, nil)
+			await expectAsks(form, "Choose the day and year the card expires, or choose No date.")
+			form.expires.year = 2028
+			await expectAsks(form, "Choose the day the card expires, or choose No date.")
+			form.expiryKind = .none
+			expectNothingMissing(form, canSave: true)
+		}
+		#expect(session.saved.isEmpty)
+	}
+
+	@Test func aCardAsksForItsAccountEnvelopeAndWhoPaid() async throws {
+		let session = SlowCards()
+		session.canHaveDebit = ["checking"]
+		let debit = await form(session, .add, kind: .debit)
+		await expectAsks(debit, "Choose an account for the card.")
+		debit.choose(account: CardFormModel.Account(id: "checking", name: "Checking", refusal: nil, balance: 0))
+		expectNothingMissing(debit, canSave: true)
+		debit.name = " "
+		await expectAsks(debit, "Enter a name for the card. The one shown is only an example.")
+
+		let gift = await form(session, .add)
+		gift.name = "Harbor Books"
+		gift.source.kind = .bought
+		await expectAsks(gift, Self.above0)
+		gift.balance.type("20.00")
+		await gift.refreshBudget()
+		await expectAsks(gift, Self.paidFrom)
+		gift.source.kind = .alreadyHad
+		expectNothingMissing(gift, canSave: true)
+		gift.envelope = nil
+		await expectAsks(gift, Self.envelope)
+
+		session.card.kind = .transit
+		let ride = await form(session, .edit(session.card))
+		ride.count(.whenLoaded)
+		await expectAsks(ride, Self.envelope)
+		ride.switchEnvelopeID = "savings-a"
+		expectNothingMissing(ride, canSave: true)
+		#expect(session.saved.isEmpty)
+	}
+
+	@Test func aReadOnlyBudgetAsksForNothing() async throws {
+		let session = SlowCards()
+		session.readOnly = .openElsewhere
+		session.canHaveDebit = ["checking"]
+		for action in [CardMoneyModel.Action.spend, .load, .updateBalance] { expectNothingMissing(await dialog(session, action), canSave: false) }
+		for kind in [CardKind.gift, .transit, .debit] { expectNothingMissing(await form(session, .add, kind: kind), canSave: false) }
 	}
 
 	/// Changes that never stop end the check, and it isn't mistaken for an amount that's missing.

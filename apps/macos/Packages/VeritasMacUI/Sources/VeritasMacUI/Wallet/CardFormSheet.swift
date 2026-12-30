@@ -51,7 +51,7 @@ struct CardFormSheet: View {
 			SaveButton(model.saveTitle, press: press, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canSave)
+				.disabled(!model.canSave && !model.linesToRead.asksForMissing)
 				.accessibilityIdentifier("cardForm.save")
 		}
 		.task(id: model.kind) { await model.load() }
@@ -80,7 +80,7 @@ struct CardFormSheet: View {
 	}
 
 	private func save() {
-		$press.save(model.saveTitle, lines: { model.linesToRead }, why: { model.problem ?? (model.isSwitching ? "" : nil) }) { read in
+		$press.save(model.saveTitle, lines: { model.linesToRead }, why: { model.problem ?? (model.isSwitching && !model.linesToRead.asksForMissing ? "" : nil) }) { read in
 			guard let name = await model.save(having: read) else { return false }
 			toasts?.offerUndo(model.isEditing ? WalletFormWords.saved(name) : WalletFormWords.added(name), in: model.workspace)
 			return true

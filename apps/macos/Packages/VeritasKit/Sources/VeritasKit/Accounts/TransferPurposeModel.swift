@@ -333,8 +333,11 @@ public final class TransferPurposeModel {
 		return unhidePrompt.map { Confirmation(title: $0, message: nil, action: "Show Group and Add") }
 	}
 
-	/// Asks for the answer that isn't there.
-	var missingAnswer: String { incoming ? BillWords.chooseEnvelope : "Choose what this money is for." }
+	/// Asks for the part of the answer that isn't there.
+	var missingAnswer: String {
+		if createsEnvelope { return "Enter a name for the new envelope." }
+		return incoming || answer != nil ? BillWords.chooseEnvelope : "Choose what this money is for."
+	}
 
 	/// What to read, or agree to, before the answer is saved.
 	public var linesToRead: LinesToRead {

@@ -31,16 +31,16 @@ struct MoveMoneySheet: View {
 				let keep = words.keep(model.previewedInterest), use = words.use(ours)
 				SaveButton(keep, press: press) { save(keep, isNamed: false) { await model.save(having: $0) } }
 					.buttonStyle(.secondary)
-					.disabled(!model.canSave)
+					.disabled(!model.canSave && !model.linesToRead.asksForMissing)
 					.accessibilityIdentifier("moveMoney.keepTyped")
 				SaveButton(use, press: press) { save(use, isNamed: false) { await model.saveUsingOurInterest(having: $0) } }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
-					.disabled(!model.canUseOurInterest)
+					.disabled(!model.canUseOurInterest && !model.linesToRead.asksForMissing)
 					.accessibilityIdentifier("moveMoney.useOurs")
 			} else {
 				SaveButton(saveTitle, press: press) {
-					if model.asksPurpose, model.purpose.confirmation != nil {
+					if model.canSave, model.asksPurpose, model.purpose.confirmation != nil {
 						if !NSEvent.isRepeatClick(NSApp.currentEvent), !press.isBusy { isConfirmingPurpose = true }
 					} else {
 						save(saveTitle) { await model.save(having: $0) }
@@ -48,7 +48,7 @@ struct MoveMoneySheet: View {
 				}
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canSave)
+				.disabled(!model.canSave && !model.linesToRead.asksForMissing)
 				.accessibilityIdentifier("moveMoney.save")
 			}
 		}
@@ -208,7 +208,7 @@ private struct LoanSplit: View {
 					AmountTextField(field: model.interest, takesFocus: false, label: "Interest")
 						.frame(width: 120)
 						.accessibilityIdentifier("moveMoney.interest")
-					EnvelopeMenu(groups: model.envelopes, selection: $model.interestCategoryID)
+					EnvelopeMenu(groups: model.envelopes, selection: $model.interestCategoryID, none: EnvelopeWords.choose)
 						.accessibilityIdentifier("moveMoney.interestEnvelope")
 				}
 				.padding(.horizontal, Spacing.s4)
@@ -223,7 +223,7 @@ private struct LoanSplit: View {
 						.padding(.trailing, Spacing.s1)
 						.frame(width: 120, alignment: .trailing)
 						.accessibilityIdentifier("moveMoney.principal")
-					EnvelopeMenu(groups: model.envelopes, selection: $model.principalCategoryID)
+					EnvelopeMenu(groups: model.envelopes, selection: $model.principalCategoryID, none: EnvelopeWords.choose)
 						.accessibilityIdentifier("moveMoney.principalEnvelope")
 				}
 				.padding(.horizontal, Spacing.s4)
@@ -288,7 +288,7 @@ private struct LoanSplit: View {
 			AmountTextField(field: field, takesFocus: false, label: title)
 				.frame(width: 120)
 				.accessibilityIdentifier(id)
-			EnvelopeMenu(groups: model.envelopes, selection: envelope)
+			EnvelopeMenu(groups: model.envelopes, selection: envelope, none: EnvelopeWords.choose)
 				.accessibilityIdentifier("\(id)Envelope")
 		}
 		.padding(.horizontal, Spacing.s4)

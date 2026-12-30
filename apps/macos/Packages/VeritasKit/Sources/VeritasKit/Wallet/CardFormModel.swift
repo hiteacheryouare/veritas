@@ -74,10 +74,11 @@ public final class CardFormModel: Identifiable {
 			}
 		}
 
-		/// Some of it is chosen and some isn't, so it isn't a date yet.
-		fileprivate func isHalfChosen(_ kind: ExpiryKind) -> Bool {
-			guard kind != .none, text(kind) == nil else { return false }
-			return month != nil || year != nil || (kind == .day && day != nil)
+		/// The parts that aren't chosen, in the order of their menus, once some are. It isn't a date yet.
+		fileprivate func unchosen(_ kind: ExpiryKind) -> [String] {
+			let parts = [("month", month)] + (kind == .day ? [("day", day)] : []) + [("year", year)]
+			let unchosen = parts.filter { $0.1 == nil }.map(\.0)
+			return kind == .none || unchosen.count == parts.count ? [] : unchosen
 		}
 	}
 
@@ -332,11 +333,25 @@ public final class CardFormModel: Identifiable {
 
 	public var canSave: Bool {
 		guard workspace.readOnly == nil, !isSaving, envelope != nil || isFace else { return false }
-		if !isMakingCard, showsExampleName { return false }
-		if !isSwitching, expires.isHalfChosen(expiryKind) { return false }
 		if isFace, accountID == nil { return false }
-		if isSwitching { return switchEnvelopeID != nil || switchAmount == 0 }
-		return !isNew || !holdsMoney || source.isAnswered(asksBudget: asksBudgetSource && typedBalance > 0)
+		return firstNeeded == nil
+	}
+
+	private var missing: LinesToRead.Missing? { workspace.readOnly == nil && isLoaded ? firstNeeded : nil }
+
+	/// The first thing it still needs, from the top of the form.
+	private var firstNeeded: LinesToRead.Missing? {
+		if isSwitching { return switchEnvelopeID == nil && switchAmount != 0 ? .init(BillWords.chooseEnvelope) : nil }
+		if let missing = missingAboveBalance { return missing }
+		if isNew, holdsMoney, let missing = source.missing(asksBudget: asksBudgetSource && typedBalance > 0) { return missing }
+		if envelope == nil, !isFace { return .init(BillWords.chooseEnvelope) }
+		let parts = expires.unchosen(expiryKind)
+		return parts.isEmpty ? nil : .init(WalletFormWords.finishExpiry(parts))
+	}
+
+	private var missingAboveBalance: LinesToRead.Missing? {
+		if isNew, isFace, accountID == nil { return .init(WalletFormWords.chooseCardAccount) }
+		return !isMakingCard && showsExampleName ? .init(WalletFormWords.enterCardName) : nil
 	}
 
 	/// Why it can't be saved, when that isn't said under an amount.
@@ -577,13 +592,13 @@ public final class CardFormModel: Identifiable {
 			warnings: ["envelopeChange": envelopeChange],
 			notes: ["budgetFrom": isNew && holdsMoney && asksBudgetSource ? source.budgetNote { envelopeName($0.categoryId) } : nil]
 		)
-		if isNew, holdsMoney, asksBudgetSource, typedBalance > 0, source.budget == nil { all.missing = .init(WalletFormWords.chooseBudgetFrom) }
+		all.missing = missing
 		return all
 	}
 
 	/// The card's name once it's saved. `read` is what was on screen when they pressed Save.
 	public func save(having read: LinesToRead) async -> String? {
-		guard canSave, !isSaved else { return nil }
+		guard canSave || missing != nil, !isSaving, !isSaved else { return nil }
 		isSaving = true
 		defer { isSaving = false }
 		guard let command = await write(having: read) else { return nil }
@@ -604,6 +619,10 @@ public final class CardFormModel: Identifiable {
 	/// With a number or PIN to save, asks for the card password first. Closing that keeps the form as it was typed.
 	private func write(having read: LinesToRead) async -> WalletCommand? {
 		(problem, refusedAmount) = (nil, nil)
+		if !isSwitching, missingAboveBalance != nil {
+			linesToRead.stops(read)
+			return nil
+		}
 		let today = WorkspaceModel.today()
 		while true {
 			guard var command = await ready(having: read) else { return nil }
@@ -699,13 +718,13 @@ public final class CardFormModel: Identifiable {
 			}
 			// Save can be pressed before the core has said where the budget comes from.
 			if asksBudgetSource, source.budget == nil { await refreshBudget() }
-			guard source.isAnswered(asksBudget: asksBudgetSource) else { return nil }
+		}
+		let answer = await source.answer(.saved)
+		guard let answer, source.missing(asksBudget: asksBudgetSource && amount > 0) == nil else {
+			problem = source.fee.problem
+			return nil
 		}
 		if amount != 0 {
-			guard let answer = await source.answer(.saved) else {
-				problem = source.fee.problem
-				return nil
-			}
 			load = CardLoad(amount: amount, date: WorkspaceModel.today(), source: answer, payee: nil, notes: nil)
 		}
 		return .storedValue(kind: kind, name: name, load: load, envelope: envelope ?? .none, followsPurchases: followsPurchases)

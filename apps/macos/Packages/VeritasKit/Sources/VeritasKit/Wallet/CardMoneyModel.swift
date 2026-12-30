@@ -126,12 +126,10 @@ public final class CardMoneyModel: Identifiable {
 
 	public var canSave: Bool {
 		guard workspace.readOnly == nil, !isSaving, isLoaded else { return false }
-		return switch action {
-		case .spend: true
-		case .load: isCounted ? source.paidFromID != nil && categoryID != nil : source.isAnswered(asksBudget: needsBudget)
-		case .updateBalance: difference != 0 && (!asksEnvelope || categoryID != nil)
-		}
+		return missing == nil && !isSameBalance
 	}
+
+	private var isSameBalance: Bool { action == .updateBalance && difference == 0 }
 
 	/// Nothing has to come from anywhere until there's an amount.
 	private var needsBudget: Bool { asksBudgetSource && (typedAmount ?? 0) > 0 }
@@ -407,14 +405,21 @@ public final class CardMoneyModel: Identifiable {
 		return all
 	}
 
+	/// The first thing it still needs under the amount, which says so itself.
 	private var missing: LinesToRead.Missing? {
+		guard workspace.readOnly == nil, isLoaded else { return nil }
 		switch action {
-		case .spend: nil
+		case .spend: return nil
+		case .load where isCounted:
+			return source.paidFromID == nil ? .init(WalletFormWords.choosePaidFrom) : categoryID == nil ? .init(BillWords.chooseEnvelope) : nil
 		case .load:
+			if let missing = source.missing(asksBudget: false) { return missing }
 			// The core says why too, once it has been asked.
-			needsBudget && source.budget == nil ? sentence?.refusal.map { .init($0, isShown: true) } ?? .init(WalletFormWords.chooseBudgetFrom) : nil
+			return needsBudget && source.budget == nil ? sentence?.refusal.map { .init($0, isShown: true) } ?? .init(WalletFormWords.chooseBudgetFrom) : nil
 		case .updateBalance:
-			difference == 0 ? .init(WalletFormWords.sameBalance) : asksEnvelope && categoryID == nil ? .init(BillWords.chooseEnvelope) : nil
+			// Save is off for a figure that's already recorded, so this is for one that became the same during the press.
+			if isSameBalance { return isSaving ? .init(WalletFormWords.sameBalance) : nil }
+			return asksEnvelope && categoryID == nil ? .init(BillWords.chooseEnvelope) : nil
 		}
 	}
 
@@ -435,7 +440,7 @@ public final class CardMoneyModel: Identifiable {
 	/// Whether it was written. A second press while it's saving writes nothing, and neither does one from before
 	/// what `read` leaves out was on screen.
 	public func save(having read: LinesToRead) async -> Bool {
-		guard canSave, !isSaved else { return false }
+		guard canSave || missing != nil, !isSaving, !isSaved else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		(problem, restChanged) = (nil, nil)
@@ -458,7 +463,9 @@ public final class CardMoneyModel: Identifiable {
 			// A balance that's already what was typed has nothing to save, and reading it again says so.
 			await readNow()
 			refusesFee = false
-			problem = amount.problem ?? source.fee.problem ?? (missing == nil ? WalletFormWords.amountNeeded : nil)
+			let isNothing = action != .updateBalance && (typedAmount ?? 0) <= 0
+			problem = amount.problem ?? (isNothing ? WalletFormWords.amountNeeded : nil) ?? source.fee.problem ?? (missing == nil ? WalletFormWords.amountNeeded : nil)
+			if problem == nil { linesToRead.stops(read) }
 			return false
 		}
 		let news = linesToRead.newLines(since: read)

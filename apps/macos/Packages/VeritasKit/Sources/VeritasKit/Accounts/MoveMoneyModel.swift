@@ -150,12 +150,20 @@ public final class MoveMoneyModel: Identifiable {
 
 	/// The first thing the person still has to give, or change, before it can be saved.
 	private var missing: LinesToRead.Missing? {
+		guard workspace.readOnly == nil, hasLoaded, !isMissingSide else { return nil }
+		if let account = missingAccount { return account }
+		guard !canPlan || isPreviewed else { return nil }
 		if asksPurpose { return keepsNoEnvelope ? nil : purpose.linesToRead.missing }
-		guard isLoanPayment, dividesPayment, let loan else { return nil }
+		guard isLoanPayment, dividesPayment, let loan, defaultsFor == toID else { return nil }
 		if case .paymentTooSmall? = loan.problem, let problem = loan.problem { return .init(loanProblem(problem), isShown: true) }
 		let parts = partsWithoutEnvelope(interest: previewedInterest, escrow: previewedEscrow, fees: previewedFees)
 		if !parts.isEmpty { return .init(BillWords.chooseEnvelopes(for: parts)) }
 		return loan.asks.flatMap { loanSides[$0] == nil ? .init(BillWords.chooseTransaction(in: $0.loanName)) : nil }
+	}
+
+	private var missingAccount: LinesToRead.Missing? {
+		guard let toID else { return accounts.isEmpty ? nil : .init("Choose an account to move the money to.") }
+		return toID == fromID ? .init("Choose a different account to move the money to.") : nil
 	}
 
 	/// What the person typed or picked. What we filled in is among the lines instead, because we can change it.
@@ -212,6 +220,10 @@ public final class MoveMoneyModel: Identifiable {
 	/// Records only the interest that wasn't added yet.
 	public func saveUsingOurInterest(having read: LinesToRead) async -> Bool {
 		guard let ours = interestToUse, !linesToRead.hasNew(since: read) else { return false }
+		guard canUseOurInterest else {
+			if missing != nil { linesToRead.stops(read) }
+			return false
+		}
 		let used = reader.editText(ours, style: workspace.numberStyle)
 		interest.type(used)
 		let others = formWithoutInterest
@@ -292,8 +304,8 @@ public final class MoveMoneyModel: Identifiable {
 			arriving = await otherSide(counterpart)
 		}
 		if canPlan { await purpose.load(envelopes: envelopes) }
-		hasLoaded = true
 		await startFromLoan()
+		hasLoaded = true
 		if !isNew { await refreshPreview() }
 	}
 
@@ -439,8 +451,12 @@ public final class MoveMoneyModel: Identifiable {
 	}
 
 	private func write(having read: LinesToRead) async -> Bool {
-		guard toID != nil, canSave || (canPlan && !isPreviewed) else { return false }
 		problem = nil
+		guard let toID, toID != fromID else {
+			if missing != nil { linesToRead.stops(read) }
+			return false
+		}
+		guard canSave || missing != nil || (canPlan && !isPreviewed) else { return false }
 		if canPlan, !isPreviewed { await refreshPreview() }
 		let ready = await workspace.checked({ await saving() }) {
 			await refreshPreview()

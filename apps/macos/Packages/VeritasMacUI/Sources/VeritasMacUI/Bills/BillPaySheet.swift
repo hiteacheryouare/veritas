@@ -53,19 +53,19 @@ struct BillPaySheet: View {
 				let use = loans == 1 ? pay.interestWords.use(twice.twice.newInterest) : InterestWords.useNewInterest(loans: loans)
 				SaveButton(keep, press: press) { markPaid(keep, isNamed: false) }
 					.buttonStyle(.secondary)
-					.disabled(!pay.canSave)
+					.disabled(!pay.takesPress)
 					.accessibilityIdentifier("\(id).keepTyped")
 				SaveButton(use, press: press) { markPaid(use, isNamed: false, usingNewInterest: true) }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
-					.disabled(!pay.canUseNewInterest)
+					.disabled(!pay.canUseNewInterest && (pay.canSave || !pay.takesPress))
 					.accessibilityIdentifier("\(id).useNew")
 			} else {
 				let title = BillWords.markPaid(isIncome: card.receives)
 				SaveButton(title, press: press) { markPaid(title) }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
-					.disabled(!(pay.canSave || pay.isRefused))
+					.disabled(!pay.takesPress)
 					.accessibilityIdentifier("\(id).confirm")
 			}
 		}

@@ -76,7 +76,7 @@ public final class BudgetSplitModel: Identifiable {
 
 	/// Closing can go ahead: it adds up, every row has a place, and every amount reads.
 	public var canSave: Bool {
-		guard isReady, let split, split.ready, !isSaving, !isRefused, failure == nil else { return false }
+		guard workspace.readOnly == nil, isReady, let split, split.ready, missing == nil, !isSaving, !isRefused, failure == nil else { return false }
 		return rows.allSatisfy { row in row.field.map { $0.problem == nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty } ?? true }
 			&& zip(rows, split.rows).allSatisfy { $0.field == nil || $1.amount > 0 }
 	}
@@ -135,14 +135,16 @@ public final class BudgetSplitModel: Identifiable {
 		return all
 	}
 
-	/// The first thing a row still needs. The one that takes the rest needs only a place.
+	/// The first thing a row still needs, from the top. The one that takes the rest needs only a place.
 	private var missing: LinesToRead.Missing? {
-		guard let split, split.rows.count == rows.count else { return nil }
-		let fields = rows.compactMap(\.field)
-		if let problem = fields.lazy.compactMap(\.problem).first { return .init(problem, isShown: true) }
-		if fields.contains(where: \.isBlank) { return .init(AmountFieldModel.blank) }
-		if rows.contains(where: { $0.place == nil }) { return .init(SplitWords.choosePlaces(isToBudgetTaken: rows.contains { $0.place == BudgetPlace(categoryId: nil) })) }
-		if zip(rows, split.rows).contains(where: { $0.field != nil && $1.amount <= 0 }) { return .init(WalletFormWords.amountNeeded) }
+		guard workspace.readOnly == nil, isReady, let split, split.rows.count == rows.count else { return nil }
+		for (row, line) in zip(rows, split.rows) {
+			if row.place == nil { return .init(SplitWords.choosePlaces(isToBudgetTaken: rows.contains { $0.place == BudgetPlace(categoryId: nil) })) }
+			guard let field = row.field else { continue }
+			if let problem = field.problem { return .init(problem, isShown: true) }
+			if field.isBlank { return .init(AmountFieldModel.blank) }
+			if line.amount <= 0 { return .init(WalletFormWords.amountNeeded) }
+		}
 		return split.unassigned < 0 ? .init(SplitWords.over(format.currency(-split.unassigned), isShort: isShort), isShown: true) : nil
 	}
 
@@ -263,8 +265,7 @@ public final class BudgetSplitModel: Identifiable {
 		let news = linesToRead.newLines(since: read)
 		if news.contains(SplitWords.balanceChanged) { problem = problem ?? SplitWords.balanceChanged }
 		let isReady = canSave
-		// A field that can't be read says so under its row.
-		if !isReady { for field in rows.compactMap(\.field) { _ = await field.commit() } }
+		if !isReady { await sayWhichCannotBeRead() }
 		guard !isSaved, !linesToRead.stops(read), isReady, let split else { return false }
 		isSaving = true
 		let lines = zip(rows, split.rows).compactMap { row, line in
@@ -283,6 +284,14 @@ public final class BudgetSplitModel: Identifiable {
 		await refresh()
 		problem = refusal ?? problem
 		return false
+	}
+
+	/// The first field that can't be read says so under its row, unless a row above needs a place first.
+	private func sayWhichCannotBeRead() async {
+		for row in rows {
+			guard row.place != nil else { return }
+			if let field = row.field, await field.commit() == nil { return }
+		}
 	}
 
 	private var coverMonth: Month? {
