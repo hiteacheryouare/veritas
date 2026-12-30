@@ -758,7 +758,12 @@ impl<'a> Walk<'a> {
 	}
 
 	/// The days of a month a row for part of it covers, over all of them.
-	fn share(&self, figure: Money, due: CivilDate, through: CivilDate) -> Result<Money, CoreError> {
+	pub(super) fn share(
+		&self,
+		figure: Money,
+		due: CivilDate,
+		through: CivilDate,
+	) -> Result<Money, CoreError> {
 		self.share_from(figure, due, (self.due_before(due)?, through))
 	}
 

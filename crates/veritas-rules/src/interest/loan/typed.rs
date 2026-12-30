@@ -930,12 +930,34 @@ impl<'a> Walk<'a> {
 			Covered::Days { .. } => self.period(&self.balances, day_before(day)?)?.0,
 			Covered::Months { .. } => {
 				let last = if never { day_before(day)? } else { day };
-				self.open_months(day, last, |_| true)?
+				let open = self.open_months(day, last, |_| true)?;
+				if never {
+					open
+				} else {
+					more(open, self.part_ending(day)?)
+				}
 			}
 		};
 		let paid = running.and_then(|end| self.paid_kept.get(&end).copied());
 		let paid = more(self.paid_ahead(), paid.unwrap_or(Money::ZERO));
 		Ok(less(open, paid))
+	}
+
+	/// What a stretch adds of a month for its last days when it ends on `day`,
+	/// before the month is due, unless a row that stays as it is holds them.
+	fn part_ending(&self, day: CivilDate) -> Result<Money, CoreError> {
+		let due = interest_day_from(day, self.loan.day)?;
+		let Covered::Months { next, taken, .. } = self.covered else {
+			return Ok(Money::ZERO);
+		};
+		let periods = self.loan.periods_before(day_after(day)?)?;
+		let ends = periods.iter().any(|(_, end, _)| *end == day);
+		if !ends || due == day || due < next || self.loan.fixed.contains(&day) {
+			return Ok(Money::ZERO);
+		}
+		let taken = if due == next { taken } else { Money::ZERO };
+		let share = self.share(self.month(&self.balances, due)?, due, day)?;
+		Ok(less(share, taken))
 	}
 
 	/// What is unpaid just after `on`, and what of it rows in the balance hold.

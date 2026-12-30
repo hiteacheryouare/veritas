@@ -1369,6 +1369,78 @@ fn an_entry_counts_another_moved_to_its_day() {
 	}
 }
 
+/// A part month that ends on a figure's day is interest already added, whether
+/// or not its row can change (INT-11.1).
+#[test]
+fn a_part_month_that_ends_that_day_is_in_the_books() {
+	for (answers, holds, entry) in [
+		("", 5_922, 0),
+		("clears", 5_922, 0),
+		("retypes", 5_922, 0),
+		("retypes", 5_900, 22),
+		("retypes", 6_000, 0),
+	] {
+		for typed_first in [false, true] {
+			for figure in [6_802, 12_722] {
+				let mut book = owing("2026-12-01", AccountLabel::AutoLoan, 1_200_000);
+				saves(&mut book, |details| {
+					details.rate_e8 = Some(RATE);
+					details.payment_day = Some(1);
+					details.last_payment = Some(day("2026-12-01"));
+					by_month(details);
+				});
+				book.today = day("2027-02-04");
+				let ended = stretch("2026-12-22", Some("2027-01-27"));
+				set_span(&mut book, None, Some(ended)).unwrap();
+				run(&mut book, "2027-02-04");
+				pay(&mut book, "2027-01-27", 1, 1);
+				uses_all(&mut book);
+				let types = |book: &mut Book| {
+					let (more, short) = compared(book, figure);
+					let beyond = says(book) - figure;
+					assert_eq!((more, short), ((beyond > 0).then_some(beyond), None));
+					says_unpaid(book, figure);
+				};
+				if typed_first {
+					types(&mut book);
+				}
+				match answers {
+					"clears" => clear(&mut book, "2027-01-27"),
+					"retypes" => {
+						retype(&mut book, "2027-01-27", 5_923);
+						retype(&mut book, "2027-01-27", holds);
+					}
+					_ => {}
+				}
+				if !typed_first {
+					types(&mut book);
+				}
+				run(&mut book, "2027-02-04");
+				uses_all(&mut book);
+				// Typing what is already there keeps no figure.
+				let entry = if figure == 12_722 && !typed_first {
+					entry
+				} else {
+					0
+				};
+				let mut rows = vec![on("2027-01-01", 6_800), on("2027-01-27", holds)];
+				rows.extend((entry > 0).then(|| on("2027-01-27", entry)));
+				let mut shown = added(&book);
+				shown.sort();
+				rows.sort();
+				let case = format!("{answers} {holds} {typed_first} {figure}");
+				assert_eq!(shown, rows, "{case}");
+				let whole = 6_800 + holds + entry;
+				assert_eq!(
+					(says(&book), owed(&book)),
+					(whole, 1_200_000 + whole),
+					"{case}"
+				);
+			}
+		}
+	}
+}
+
 /// Whether an entry is cleared decides nothing about the rows after it.
 #[test]
 fn a_cleared_entry_moves_no_row() {
