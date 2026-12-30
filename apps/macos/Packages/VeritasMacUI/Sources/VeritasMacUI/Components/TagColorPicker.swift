@@ -44,15 +44,19 @@ struct TagColorPicker: View {
 		.padding(Spacing.s4)
 		.frame(width: 300)
 		.background {
-			Button("Close") {
-				model.cancel()
-				close()
-			}
-			.keyboardShortcut(.cancelAction)
-			.opacity(0)
-			.accessibilityHidden(true)
+			Button("Close", action: cancel)
+				.keyboardShortcut(.cancelAction)
+				.opacity(0)
+				.accessibilityHidden(true)
 		}
+		// With the keys in the field, macOS closes the popover on Esc before the button above hears it.
+		.onExitCommand(perform: cancel)
 		.containerIdentifier("tagColor.picker")
+	}
+
+	private func cancel() {
+		model.cancel()
+		close()
 	}
 
 	private func pick(_ color: String?) {
