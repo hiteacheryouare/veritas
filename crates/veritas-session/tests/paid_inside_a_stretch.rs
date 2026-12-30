@@ -825,11 +825,12 @@ mod payoffs {
 		assert_eq!(added(&book), january);
 	}
 
-	/// Nothing we store says a row was charged on money borrowed since a payoff.
+	/// A known limit (INT-4.1h). Nothing we store says a row was charged on money
+	/// borrowed since a payoff.
 	/// One that holds more than that money charges now keeps its share, so the
 	/// balance can read high by what was overpaid.
 	#[test]
-	fn a_row_that_holds_more_than_new_money_charges_keeps_its_share() {
+	fn known_limit_a_row_that_holds_more_than_new_money_charges_stays_too_high() {
 		for (over, offered) in [
 			(
 				0,
