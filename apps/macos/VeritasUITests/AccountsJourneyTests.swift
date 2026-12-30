@@ -285,6 +285,11 @@ final class AccountsJourneyTests: XCTestCase {
 		app.menuItems["Checking"].click()
 		sheet.buttons["closeAccount.close"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
+		XCTAssertTrue(waitUntil { !savings.exists }, "a closed account leaves the open lanes")
+		let closed = app.descendants(matching: .any)["accounts.closed"].reveal(in: app.screen("accounts"))
+		XCTAssertEqual(closed.label, "Closed, 1")
+		closed.click()
+		XCTAssertTrue(savings.reveal(in: app.screen("accounts")).exists, "and is listed under Closed")
 		XCTAssertTrue(waitUntil { savings.label.contains("balance 0.00") }, savings.label)
 		attachScreenshot(of: app, named: "accounts-after-close")
 	}
