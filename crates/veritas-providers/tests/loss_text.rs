@@ -219,11 +219,11 @@ fn l7_rows_dated_before_the_starting_balance() {
 	for (n, expected) in [
 		(
 			1,
-			"1 row is dated before this account's starting balance on 2026-01-10. The starting balance may already include it. It's not selected.",
+			"1 row is dated before this account's starting balance on 2026-01-10, which may already include it, so it isn't selected.",
 		),
 		(
 			2,
-			"2 rows are dated before this account's starting balance on 2026-01-10. The starting balance may already include them. They're not selected.",
+			"2 rows are dated before this account's starting balance on 2026-01-10, which may already include them, so they aren't selected.",
 		),
 	] {
 		let rows = (1..=n as u32).map(|d| row(d, |_| {})).collect();
@@ -353,13 +353,14 @@ fn l17_investment_and_loan_statements() {
 			.unwrap()
 			.losses
 	};
-	let tail = "Veritas imports bank, credit-card and investment statements only.";
-	for (loans, what) in [(1, "1 loan statement was"), (2, "2 loan statements were")] {
+	for (loans, what) in [(1, "1 loan statement"), (2, "2 loan statements")] {
 		for investments in [0, 2] {
 			assert_line(
 				LossKind::RefusedStatements,
 				loans,
-				&format!("{what} left out. {tail}"),
+				&format!(
+					"We left out {what}, because we import only bank, credit card and investment statements."
+				),
 				&lines_of(&parse(file(investments, loans))),
 			);
 		}

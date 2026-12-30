@@ -331,10 +331,16 @@ fn summary_content(meta: Option<&Json>) -> Option<Json> {
 pub fn parse_meta(meta: Option<&str>) -> Result<Option<Json>, CoreError> {
 	match meta {
 		None | Some("null") => Ok(None),
-		Some(text) => Json::parse(text)
-			.map(Some)
-			.map_err(|reason| CoreError::Invalid(format!("a widget's settings: {reason}"))),
+		Some(text) => Json::parse(text).map(Some).map_err(|_| unreadable_card()),
 	}
+}
+
+/// Removing a card always works, so that's the one fix the message offers.
+pub(crate) fn unreadable_card() -> CoreError {
+	CoreError::Invalid(
+		"We can't read this card's saved settings, so we can't show it. Remove the card and add it again."
+			.to_owned(),
+	)
 }
 
 pub fn read_settings(kind: Option<WidgetType>, meta: Option<&Json>) -> WidgetSettings {

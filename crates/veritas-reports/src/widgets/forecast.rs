@@ -353,7 +353,7 @@ fn read_bill<'a>(
 		Value::String(text) => BillDate::Once(parse_date(text)),
 		recurring => BillDate::Repeats(
 			parse_date_value(Op::Is, Some(recurring))
-				.map_err(|_| can_not_read_bill(schedule, "a date Veritas can't read"))?,
+				.map_err(|_| can_not_read_bill(schedule, "a date we can't read"))?,
 		),
 	};
 	let date_op_is = conditions
@@ -388,7 +388,7 @@ fn occurrence_dates(bill: &Bill, end: NaiveDate) -> Result<Vec<NaiveDate>, CoreE
 	while day <= end && iterations < MAX_ITERATIONS {
 		iterations += 1;
 		let next = next_date(value, day.into())
-			.map_err(|_| can_not_read_bill(bill.schedule, "a repeat Veritas can't expand"))?
+			.map_err(|_| can_not_read_bill(bill.schedule, "a repeat we can't work out"))?
 			.map(CivilDate::naive);
 		let Some(next) = next.filter(|next| *next <= end) else {
 			break;

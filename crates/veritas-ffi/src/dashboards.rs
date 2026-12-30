@@ -1631,7 +1631,10 @@ fn problem(result: Result<WidgetView, CoreError>) -> Result<WidgetView, CoreErro
 			};
 			format!("We couldn't show this card: {gone}.")
 		}
-		Err(error) => format!("We couldn't show this card: {}.", error.plain()),
+		Err(CoreError::Storage(_) | CoreError::Io(_)) => {
+			"We couldn't show this card, because we couldn't read this budget's file.".to_owned()
+		}
+		Err(_) => "We couldn't show this card, because something went wrong on our side. If it keeps happening, report it from Help › Report a Problem…".to_owned(),
 	};
 	Ok(WidgetView::Problem { message })
 }
@@ -2758,6 +2761,25 @@ mod tests {
 				message: "We couldn't show this card: one of its accounts was deleted.".to_owned()
 			})
 		);
+		let said = |error: CoreError| match problem(Err(error)) {
+			Ok(WidgetView::Problem { message }) => message,
+			other => panic!("{other:?}"),
+		};
+		let unreadable = "We couldn't show this card, because we couldn't read this budget's file.";
+		assert_eq!(
+			said(CoreError::Storage("disk I/O error".to_owned())),
+			unreadable
+		);
+		assert_eq!(
+			said(CoreError::Io("permission denied".to_owned())),
+			unreadable
+		);
+		let ours = "We couldn't show this card, because something went wrong on our side. If it keeps happening, report it from Help › Report a Problem…";
+		assert_eq!(
+			said(CoreError::Internal("index out of range".to_owned())),
+			ours
+		);
+		assert_eq!(said(CoreError::AuditFailed { violations: 2 }), ours);
 	}
 
 	#[test]

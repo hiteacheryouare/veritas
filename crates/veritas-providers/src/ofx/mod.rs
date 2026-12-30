@@ -116,8 +116,8 @@ impl Refused {
 			LossKind::RefusedStatements,
 			self.loan,
 			format!(
-				"{} left out. Veritas imports bank, credit-card and investment statements only.",
-				plural(self.loan, "loan statement was", "loan statements were")
+				"We left out {}, because we import only bank, credit card and investment statements.",
+				plural(self.loan, "loan statement", "loan statements")
 			),
 		)]
 	}

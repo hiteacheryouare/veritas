@@ -498,7 +498,7 @@ fn date(text: &str) -> Result<veritas_domain::CivilDate, Problem> {
 }
 
 fn amount(wire: &AmountWire, field: &str) -> Result<Amount, Problem> {
-	amount::parse(&wire.0).map_err(|reason| Problem::Invalid(format!("{field}: {reason}")))
+	amount::parse(&wire.0).map_err(|unusable| unusable.problem(&wire.0, field))
 }
 
 fn optional_amount(wire: Option<&AmountWire>, field: &str) -> Result<Option<Amount>, Problem> {

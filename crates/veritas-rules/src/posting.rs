@@ -248,8 +248,8 @@ pub(crate) fn facts<'a>(schedule: &'a Schedule, budget: &BudgetData) -> Option<F
 		amount: {
 			let raw = value(slots.amount);
 			scheduled_amount(raw.as_ref()).ok_or(match raw {
-				Some(Value::Number(_)) => "a bill amount that isn't whole cents",
-				_ => "a bill amount Veritas can't read",
+				Some(Value::Number(_)) => "an amount that isn't whole cents",
+				_ => "an amount we can't read",
 			})
 		},
 		raw_date,
@@ -1408,10 +1408,7 @@ impl Planner<'_, '_> {
 						by: self.by,
 						partial: posting.transaction,
 						undetermined: vec![rule.clone()],
-						reasons: BTreeMap::from([(
-							rule,
-							"a bill date Veritas can't read".to_owned(),
-						)]),
+						reasons: BTreeMap::from([(rule, "a date we can't read".to_owned())]),
 					});
 				}
 			}
@@ -2746,7 +2743,7 @@ mod tests {
 			] {
 				left.by = by;
 				let note = left.note();
-				assert!(note.contains("a bill amount"), "{note}");
+				assert!(note.contains("(an amount"), "{note}");
 				assert!(
 					!note.to_lowercase().contains("rule"),
 					"{amount}, {by:?}: {note}"
@@ -2771,7 +2768,7 @@ mod tests {
 		);
 		assert_eq!(
 			plan.left[0].reasons[&RuleId::new("rule")],
-			"a bill amount Veritas can't read"
+			"an amount we can't read"
 		);
 	}
 
@@ -2792,7 +2789,7 @@ mod tests {
 		assert!(plan.posts.is_empty());
 		assert_eq!(
 			plan.left[0].reasons[&RuleId::new("rule")],
-			"a bill amount that isn't whole cents"
+			"an amount that isn't whole cents"
 		);
 	}
 

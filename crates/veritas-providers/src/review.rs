@@ -721,10 +721,14 @@ fn losses(
 			LossKind::BeforeStartingBalance,
 			before_start,
 			format!(
-				"{} dated before this account's starting balance on {date}. The starting balance may already include {}. {} not selected.",
+				"{} dated before this account's starting balance on {date}, which may already include {}, so {} selected.",
 				plural(before_start, "row is", "rows are"),
 				if before_start == 1 { "it" } else { "them" },
-				if before_start == 1 { "It's" } else { "They're" }
+				if before_start == 1 {
+					"it isn't"
+				} else {
+					"they aren't"
+				}
 			),
 		);
 	}

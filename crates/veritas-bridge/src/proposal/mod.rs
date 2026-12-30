@@ -127,6 +127,12 @@ pub enum Problem {
 		card: &'static str,
 		ai: &'static str,
 	},
+	/// What the AI app sent, in a card line that stands on its own and tells
+	/// the person what to ask, and in the AI app's own line.
+	Sent {
+		card: String,
+		ai: String,
+	},
 }
 
 impl Problem {
@@ -136,6 +142,7 @@ impl Problem {
 			Problem::Unsupported => "We can't make this kind of change.".to_owned(),
 			Problem::Invalid(reason) => reason.clone(),
 			Problem::Worded { card, .. } => (*card).to_owned(),
+			Problem::Sent { card, .. } => card.clone(),
 		}
 	}
 
@@ -145,6 +152,7 @@ impl Problem {
 			Problem::Unsupported => format!("We can't make this kind of change ({op})."),
 			Problem::Invalid(reason) => reason.clone(),
 			Problem::Worded { ai, .. } => (*ai).to_owned(),
+			Problem::Sent { ai, .. } => ai.clone(),
 		}
 	}
 }

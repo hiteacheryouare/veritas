@@ -399,7 +399,8 @@ fn read_record(
 	})
 }
 
-const TOO_BIG: &str = "The amounts in this file add up to more than Veritas can store.";
+const TOO_BIG: &str =
+	"The amounts in this file add up to more than we can hold, so we can't import it.";
 
 pub fn analyze(
 	file: &CsvFile,
