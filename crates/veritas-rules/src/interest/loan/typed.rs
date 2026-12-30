@@ -730,22 +730,30 @@ impl<'a> Walk<'a> {
 	}
 
 	/// What a row holds of the days before `day`. One with the person's own
-	/// figure has what we count to that day, and what the figure is above or
-	/// below ours. Otherwise it is the row less the days since.
+	/// figure has what we count to that day, and a share by days of what the
+	/// figure is above or below ours. Otherwise it is the row less the days since.
 	fn part_before(
 		&self,
 		(day, never): About,
 		period: &InterestPeriod,
 		figure: Money,
 	) -> Result<Money, CoreError> {
-		let split = self.loan.workable.own.get(&(period.end, (day, never)));
-		if let Some((worked_out, built)) = split {
-			let running = less(*built, self.open_now(day, never, None)?);
-			return Ok(less(more(running, figure), *worked_out).min(figure));
-		}
 		let days = self.days_of(period)?;
 		let earlier = self.loan.periods.iter().filter(|one| one.end < period.end);
 		let earlier: Vec<HeldDays> = earlier.map(InterestPeriod::days).collect();
+		let until = HeldDays {
+			through: day_before(day)?,
+			..days
+		};
+		let (before, whole) = (until.without(&earlier)?, days.without(&earlier)?.max(1));
+		let share = |amount| day_share(amount, before, whole, self.loan.unit);
+		let split = self.loan.workable.own.get(&(period.end, (day, never)));
+		if let Some((worked_out, built)) = split {
+			let running = less(*built, self.open_now(day, never, None)?);
+			let differs = share(figure.checked_sub(*worked_out)?)?;
+			let before = running.checked_add(differs)?;
+			return Ok(before.max(Money::ZERO).min(figure));
+		}
 		let since = HeldDays { from: day, ..days };
 		if since.without(&earlier)? == since.without(&[])? {
 			let own = period.transaction.as_ref();
@@ -756,12 +764,7 @@ impl<'a> Walk<'a> {
 				return Ok(less(figure, since));
 			}
 		}
-		let until = HeldDays {
-			through: day_before(day)?,
-			..days
-		};
-		let whole = days.without(&earlier)?.max(1);
-		day_share(figure, until.without(&earlier)?, whole, self.loan.unit)
+		share(figure)
 	}
 
 	/// What had built by a day and is in no row before it, less what was paid of

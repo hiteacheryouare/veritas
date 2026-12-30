@@ -1119,11 +1119,19 @@ fn date_after(start: &str, days: i64) -> String {
 /// A row someone typed over splits at the figure's day as ours does.
 #[test]
 fn a_row_typed_over_has_what_had_built_before_the_figure() {
-	for (retyped, entry, shown) in [
-		(vec![], 2, 447),
-		(vec![6_706, 6_705], 2, 447),
-		(vec![6_706], 1, 447),
-		(vec![6_805], 0, 545),
+	for (retyped, figure, entry, shown) in [
+		(vec![], 447, 2, 447),
+		(vec![6_706, 6_705], 447, 2, 447),
+		(vec![6_706], 447, 2, 447),
+		(vec![6_805], 447, 0, 452),
+		(vec![5_000], 447, 116, 447),
+		(vec![9_000], 447, 0, 598),
+		(vec![], 3_000, 2_555, 3_000),
+		(vec![6_706, 6_705], 3_000, 2_555, 3_000),
+		(vec![6_706], 3_000, 2_555, 3_000),
+		(vec![6_805], 3_000, 2_548, 3_000),
+		(vec![5_000], 3_000, 2_669, 3_000),
+		(vec![9_000], 3_000, 2_402, 3_000),
 	] {
 		let mut book = unpaid_since_november("2026-11-03");
 		pay(&mut book, "2026-11-03", 2, 2);
@@ -1132,9 +1140,13 @@ fn a_row_typed_over_has_what_had_built_before_the_figure() {
 		for amount in &retyped {
 			retype(&mut book, "2026-11-30", *amount);
 		}
-		says_unpaid(&mut book, 447);
+		says_unpaid(&mut book, figure);
 		let entries: i64 = typed(&book).iter().map(|row| -row.1).sum();
-		assert_eq!((entries, says(&book)), (entry, shown), "{retyped:?}");
+		assert_eq!(
+			(entries, says(&book)),
+			(entry, shown),
+			"{retyped:?} {figure}"
+		);
 		assert_eq!(offers(&book), vec![], "{retyped:?}");
 	}
 }
