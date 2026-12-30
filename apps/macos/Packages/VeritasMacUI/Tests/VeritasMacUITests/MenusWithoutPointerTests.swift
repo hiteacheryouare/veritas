@@ -32,7 +32,7 @@ struct MenusWithoutPointerTests {
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let card = try #require(bills.cards.first)
-			let stopped = try #require(bills.bills.first { $0.draft != nil })
+			let stopped = try #require(bills.bills.first { $0.draft != nil && $0.id != card.billId }, "a second bill, so its id isn't the bill card's")
 			let paid = try #require(bills.overview?.paidCards.first, "the budget has a paid bill")
 			let calendar = BillCalendarModel(workspace: workspace)
 			await calendar.load()
