@@ -57,6 +57,12 @@ impl Entry {
 		self.maybe.is_some() || self.reconciled.is_some()
 	}
 
+	/// Whether Add All leaves it to the person: it asks something, or a payment
+	/// may have paid some of it.
+	pub fn is_answered_alone(&self) -> bool {
+		self.asks() || self.may_be_paid.is_some()
+	}
+
 	/// The record of what became of it.
 	pub fn record(
 		&self,

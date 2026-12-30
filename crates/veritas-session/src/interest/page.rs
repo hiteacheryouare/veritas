@@ -357,10 +357,10 @@ pub fn savings_postings(
 	Ok(found)
 }
 
-/// How many entries Add All adds: each account's, up to the first that asks
-/// something other than an amount.
+/// How many of an account's entries Add All adds.
 pub fn can_add(waiting: &[Entry]) -> usize {
-	waiting.iter().take_while(|entry| !entry.asks()).count()
+	let adds = |entry: &&Entry| !entry.is_answered_alone();
+	waiting.iter().take_while(adds).count()
 }
 
 /// One rate and the days it covers.

@@ -5104,6 +5104,50 @@ fn a_payment_after_an_entry_that_waits_says_what_it_may_have_paid() {
 	}
 }
 
+/// INT-6.2 and INT-6.14: Add All stops before an entry a payment may have paid,
+/// and a shortened list still shows it.
+#[test]
+fn an_entry_that_may_be_paid_is_answered_by_itself() {
+	for (today, ends) in [
+		("2027-01-02", &["2026-11-30", "2026-12-31"][..]),
+		(
+			"2027-05-02",
+			&[
+				"2026-11-30",
+				"2026-12-31",
+				"2027-01-31",
+				"2027-02-28",
+				"2027-03-31",
+				"2027-04-30",
+			],
+		),
+	] {
+		let mut book = unpaid_since_november(today);
+		book.undo();
+		let first = &today[..8];
+		pay(&mut book, &format!("{first}01"), 5_000, 5_000);
+		let entries = waiting(&book);
+		assert!(entries.iter().map(|entry| entry.0.as_str()).eq(ends.iter().copied()));
+		let paid = may_be_paid(&book).into_iter().map(|entry| entry.2);
+		let last = ends.len() - 1;
+		assert!(paid.eq((0..=last).map(|at| (at == last).then_some(5_000))), "{today}");
+
+		let page = interest::account_today(book.data(), &loan(), book.today).unwrap();
+		assert_eq!(interest::can_add(&page.waiting), last);
+		let hidden = interest::hidden_entries(&page.waiting).unwrap();
+		let hidden = hidden.map_or(Vec::new(), |rest| rest.ends);
+		let expected = if last < 4 { &[][..] } else { &ends[3..last] };
+		assert!(hidden.iter().map(ToString::to_string).eq(expected.iter().copied()));
+
+		let answered = interest::add_all(book.data(), None, book.today, 1.0).unwrap();
+		assert_eq!(answered.added, last);
+		book.act(|_, _, _| Ok(answered.rows.clone())).unwrap();
+		assert_eq!(waiting(&book).len(), 1);
+		let answered = interest::add_all(book.data(), None, book.today, 1.0).unwrap();
+		assert_eq!(answered.added, 0);
+	}
+}
+
 /// INT-4.1h: a payment on a due date pays the month due that day.
 #[test]
 fn interest_paid_on_a_due_date_is_for_the_month_due_then() {
