@@ -75,10 +75,18 @@ private struct TooltipRow: View {
 	}
 }
 
+/// A legend swatch, drawn the way its bars are.
+struct LegendKey {
+	let label: String
+	let color: Color
+	var bar: BarFill = .solid
+	var opacity: Double = 1
+}
+
 /// A legend section: a heading over its swatches.
 private struct LegendGroup: View {
 	let heading: String
-	let entries: [(label: String, color: Color)]
+	let entries: [LegendKey]
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
@@ -88,7 +96,7 @@ private struct LegendGroup: View {
 	}
 
 	private struct FlowRow: View {
-		let entries: [(label: String, color: Color)]
+		let entries: [LegendKey]
 
 		var body: some View {
 			ViewThatFits(in: .horizontal) {
@@ -100,17 +108,18 @@ private struct LegendGroup: View {
 		@ViewBuilder private var items: some View {
 			ForEach(entries.indices, id: \.self) { index in
 				HStack(spacing: Spacing.s1) {
-					RoundedRectangle(cornerRadius: Radius.bar).fill(entries[index].color).frame(width: 12, height: 12)
+					BarSwatch(color: entries[index].color, bar: entries[index].bar).opacity(entries[index].opacity).frame(width: 12, height: 12)
 					Text(entries[index].label).font(.text(.caption))
 				}
+				.reportsFrame("monteCarlo.key.\(entries[index].label)")
 			}
 		}
 	}
 }
 
 /// `MonteCarloCashflowGraph`: one run's yearly cashflow as stacked bars,
-/// money in above zero and money out below, with the years after the plan
-/// ran out dimmed.
+/// money in above zero and money out below. Spending in the years after the
+/// money ran out is dimmed, or hatched with Differentiate Without Color on.
 struct CashflowChart: View {
 	let run: MonteCarloRun
 	let format: MoneyFormat
@@ -128,17 +137,17 @@ struct CashflowChart: View {
 					let point = cashflow.points[pointIndex]
 					ForEach(series.indices, id: \.self) { seriesIndex in
 						let entry = series[seriesIndex]
-						let dims = point.afterDepletion && (entry.kind == .phase || entry.kind == .lumpSum)
-						let bar = BarMark(
+						let unfunded = point.afterDepletion && entry.isSpending
+						let mark = BarMark(
 							x: .value("Age", labels[pointIndex]),
 							y: .value("Amount", format.chartValue(point.amounts[seriesIndex]))
 						)
-						.foregroundStyle(seriesColor(entry.color))
-						.opacity(dims ? 0.45 : 1)
-						if withoutColor {
-							bar.clipShape(StackGap())
+						if unfunded, withoutColor {
+							mark.foregroundStyle(ChartHatch.paint(seriesColor(entry.color))).clipShape(StackGap())
+						} else if withoutColor {
+							mark.foregroundStyle(seriesColor(entry.color)).clipShape(StackGap())
 						} else {
-							bar
+							mark.foregroundStyle(seriesColor(entry.color)).opacity(unfunded ? 0.45 : 1)
 						}
 					}
 				}
@@ -173,16 +182,26 @@ struct CashflowChart: View {
 	}
 
 	@ViewBuilder private var legend: some View {
-		let moneyIn = cashflow.inflow.map { (label: MonteCarloReportWords.label($0, pots: run.pots), color: seriesColor($0.color)) }
+		let moneyIn = cashflow.inflow.map { LegendKey(label: MonteCarloReportWords.label($0, pots: run.pots), color: seriesColor($0.color)) }
 		LegendGroup(heading: MonteCarloReportWords.moneyIn, entries: withoutColor ? moneyIn.reversed() : moneyIn)
-		LegendGroup(heading: MonteCarloReportWords.moneyOut, entries: cashflow.outflow.map { (MonteCarloReportWords.label($0, pots: run.pots), seriesColor($0.color)) })
+		LegendGroup(heading: MonteCarloReportWords.moneyOut, entries: moneyOut)
+	}
+
+	private var moneyOut: [LegendKey] {
+		let keys = cashflow.outflow.map { LegendKey(label: MonteCarloReportWords.label($0, pots: run.pots), color: seriesColor($0.color)) }
+		guard let first = cashflow.firstUnfunded else { return keys }
+		let color = seriesColor(series[first].color)
+		let unfunded = withoutColor
+			? LegendKey(label: MonteCarloReportWords.afterRanOut, color: color, bar: .hatched(edge: color))
+			: LegendKey(label: MonteCarloReportWords.afterRanOut, color: color, opacity: 0.45)
+		return keys + [unfunded]
 	}
 
 	private func tooltip(_ point: MonteCarloCashflowPoint) -> some View {
 		ChartTooltip {
 			Text(MonteCarloReportWords.age(point.age)).fontWeight(.semibold)
-			if point.afterDepletion {
-				Text(MonteCarloReportWords.unfundedNote).foregroundStyle(Color.moneyOverspent)
+			if let note = MonteCarloReportWords.unfundedNote(point, series: series) {
+				Text(note).foregroundStyle(Color.moneyOverspent).fixedSize(horizontal: false, vertical: true)
 			}
 			if point.unspentIncome > 0 {
 				Text(MonteCarloReportWords.unspentIncome(money(format, point.unspentIncome)))
@@ -276,7 +295,7 @@ struct PotBalancesChart: View {
 			}
 			.frame(height: 300)
 			.accessibilityIdentifier("cardDetail.monteCarlo.pots")
-			let pots = run.pots.indices.map { (label: CardWords.potLabel(run.pots, index: $0), color: potColor($0)) }
+			let pots = run.pots.indices.map { LegendKey(label: CardWords.potLabel(run.pots, index: $0), color: potColor($0)) }
 			LegendGroup(heading: MonteCarloReportWords.potsLegend, entries: withoutColor ? pots.reversed() : pots)
 		}
 	}
@@ -284,8 +303,8 @@ struct PotBalancesChart: View {
 	private func tooltip(_ point: MonteCarloPotBalancesPoint) -> some View {
 		ChartTooltip {
 			Text(MonteCarloReportWords.age(point.age)).fontWeight(.semibold)
-			if point.afterDepletion {
-				Text(MonteCarloReportWords.potsRanOutNote).foregroundStyle(Color.moneyOverspent)
+			if let note = MonteCarloReportWords.potsRanOutNote(point) {
+				Text(note).foregroundStyle(Color.moneyOverspent).fixedSize(horizontal: false, vertical: true)
 			}
 			TooltipRow(label: MonteCarloReportWords.total, amount: money(format, point.total), bold: true)
 			ForEach(run.pots.indices, id: \.self) { pot in

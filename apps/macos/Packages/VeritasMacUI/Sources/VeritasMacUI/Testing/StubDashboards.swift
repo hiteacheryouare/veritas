@@ -68,6 +68,7 @@ final class StubDashboards: @unchecked Sendable {
 			}
 			let spent = fromBrokerage + fromPension
 			let isShort = spent < withdrawal - 1
+			let ranOutBefore = ranOut
 			if isShort { ranOut = true }
 			let startBrokerage = brokerage
 			let startPension = pension
@@ -86,7 +87,7 @@ final class StubDashboards: @unchecked Sendable {
 				lumpSumWithdrawal: lumpSum.rounded(), lumpSumTax: lumpTax.rounded(), lumpSumAmounts: [age == 52 ? 6_000_000 : 0, age == 70 ? 1_500_000 : 0],
 				potLumpSums: [0, lumpSum.rounded(), 0], feesPaid: 0, potFees: [0, 0, 0],
 				potReturns: [nil, rate, rate], ruleExplanation: nil, minimumApplied: false,
-				inaccessibleBalance: nil, afterDepletion: ranOut, allocations: [], isFailure: ranOut, growthRate: rate,
+				inaccessibleBalance: nil, afterDepletion: ranOutBefore, allocations: [], isFailure: isShort && !ranOutBefore, growthRate: rate,
 				funding: isShort ? .short(spent: spent, planned: withdrawal, locked: nil) : .fromPots(spent: spent),
 				lumpSumOutcome: age == 52 ? MonteCarloLumpSumOutcome(requested: 6_000_000, received: 6_000_000, short: false) : nil,
 				spentVersusPlan: isShort ? .short(by: withdrawal - spent) : .asPlanned, netIncome: 0, netWithdrawal: spent,

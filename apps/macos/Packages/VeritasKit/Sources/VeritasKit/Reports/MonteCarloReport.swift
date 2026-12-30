@@ -165,8 +165,23 @@ public enum MonteCarloReportWords {
 	public static let moneyIn = "Money in"
 	public static let moneyOut = "Money out"
 	public static let potsLegend = "Pots"
-	public static let unfundedNote = "The pots had already run out, so this spending went unfunded."
-	public static let potsRanOutNote = "The pots had run out by this year."
+	public static let afterRanOut = "After the money ran out"
+
+	/// The cash flow hover's line for a year after the money ran out, `nil` before it.
+	public static func unfundedNote(_ point: MonteCarloCashflowPoint, series: [MonteCarloSeries]) -> String? {
+		guard point.afterDepletion else { return nil }
+		let withdrawsOnce = series.indices.contains { series[$0].kind == .lumpSum && point.amounts[$0] != 0 }
+		return withdrawsOnce
+			? "The money ran out in an earlier year, so nothing came out of the pots. Income could go only toward spending, not one-off withdrawals."
+			: "The money ran out in an earlier year, so nothing came out of the pots, and only income could go toward spending."
+	}
+
+	/// The pots hover's line for a year after the money ran out, `nil` before it.
+	public static func potsRanOutNote(_ point: MonteCarloPotBalancesPoint) -> String? {
+		point.afterDepletion
+			? "The money ran out in an earlier year, so this run stops following every pot, even a locked one that may still hold money."
+			: nil
+	}
 	public static let total = "Total"
 
 	/// A series' label (`buildMonteCarloCashflowChart`).
@@ -291,5 +306,21 @@ public enum MonteCarloReportWords {
 
 	public static func bar(_ bin: MonteCarloDepletionBin, total: UInt32) -> String {
 		"Money ran out at age \(CardWords.number(bin.age)) in \(count(Int(bin.count))) of \(count(Int(total))) runs"
+	}
+}
+
+extension MonteCarloSeries {
+	/// Planned spending or a one-off withdrawal: the bars a year after the money ran out leaves unfunded.
+	public var isSpending: Bool { kind == .phase || kind == .lumpSum }
+}
+
+extension MonteCarloCashflow {
+	/// The first spending bar drawn in a year after the money ran out, by its place in money in and
+	/// then money out, or `nil` when the run never ran out or spent nothing after it did.
+	public var firstUnfunded: Int? {
+		let series = inflow + outflow
+		return series.indices.first { index in
+			series[index].isSpending && points.contains { $0.afterDepletion && $0.amounts[index] != 0 }
+		}
 	}
 }
