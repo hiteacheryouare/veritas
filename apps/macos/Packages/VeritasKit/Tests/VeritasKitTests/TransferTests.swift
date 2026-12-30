@@ -50,6 +50,8 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var newInterest: Int64?
 	/// What happens while a closing preview or what a rule changes is read.
 	@Guarded var meanwhile: (@Sendable () async -> Void)?
+	/// Which transaction in the loan a payment's other side is.
+	@Guarded var asks: LoanSideQuestion?
 	/// The credit a loan is left with.
 	@Guarded var paysOff: Int64?
 	func twice(_ interest: Int64) -> LoanInterestTwice? {
@@ -154,7 +156,7 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		try read("loanPreview")
 		await held.arrive()
 		let principal = payment.total - payment.interest - payment.escrow - payment.fees
-		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, due: newInterest == nil ? nil : LoanPaymentDue(interest: nil, blank: nil, countedTwice: twice(payment.interest)), rateE8: 9_800_000, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : paysOff.map { .paysOff(credit: $0) }, principalFunding: 0, principalFundingAsked: 0, asks: nil)
+		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, due: newInterest == nil ? nil : LoanPaymentDue(interest: nil, blank: nil, countedTwice: twice(payment.interest)), rateE8: 9_800_000, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : paysOff.map { .paysOff(credit: $0) }, principalFunding: 0, principalFundingAsked: 0, asks: asks)
 	}
 	@Guarded var billLoan: BillLoan?
 	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? {

@@ -109,6 +109,27 @@ struct SavePressTests {
 		}
 	}
 
+	@Test func somethingMissingIsSaidUntilItIsThereAndOnlyOnceOnScreen() async throws {
+		try await listening { dialog in
+			var needs = Self.news
+			needs.missing = .init("Choose an envelope.")
+			dialog.found = needs
+			dialog.pressSave()
+			try await until { !dialog.press.isBusy }
+			#expect(dialog.writes == 0 && dialog.press.stopLine == "Choose an envelope." && dialog.said == ["A new warning. Choose an envelope."])
+			dialog.press.drew(needs)
+			#expect(dialog.press.stopLine != nil)
+			dialog.press.drew(Self.news)
+			#expect(dialog.press.stopLine == nil)
+
+			needs.missing = .init("The amounts come to too much.", isShown: true)
+			dialog.found = needs
+			dialog.pressSave()
+			try await until { !dialog.press.isBusy }
+			#expect(dialog.writes == 0 && dialog.press.stopLine == nil && dialog.said.last == "The amounts come to too much.")
+		}
+	}
+
 	/// A button that fills in our figure changes the form itself, which isn't the person's edit.
 	@Test func aStopIsComparedWithWhatThePressItselfFilledIn() async throws {
 		try await listening { dialog in

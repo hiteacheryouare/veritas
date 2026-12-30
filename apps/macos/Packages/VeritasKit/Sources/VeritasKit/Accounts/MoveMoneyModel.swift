@@ -144,8 +144,18 @@ public final class MoveMoneyModel: Identifiable {
 			"loan": dividesPayment ? loan?.problem.map { .init($0, says: loanProblem($0)) } : nil
 		]).with(LinesToRead(notes: isLoanPayment && dividesPayment ? filledParts : [:]))
 		var all = asksPurpose ? own.with(purpose.linesToRead) : own
-		(all.form, all.readAt) = (form, previewedAt)
+		(all.form, all.readAt, all.missing) = (form, previewedAt, missing)
 		return all
+	}
+
+	/// The first thing the person still has to give, or change, before it can be saved.
+	private var missing: LinesToRead.Missing? {
+		if asksPurpose { return keepsNoEnvelope ? nil : purpose.linesToRead.missing }
+		guard isLoanPayment, dividesPayment, let loan else { return nil }
+		if case .paymentTooSmall? = loan.problem, let problem = loan.problem { return .init(loanProblem(problem), isShown: true) }
+		let parts = partsWithoutEnvelope(interest: previewedInterest, escrow: previewedEscrow, fees: previewedFees)
+		if !parts.isEmpty { return .init(BillWords.chooseEnvelopes(for: parts)) }
+		return loan.asks.flatMap { loanSides[$0] == nil ? .init(BillWords.chooseTransaction(in: $0.loanName)) : nil }
 	}
 
 	/// What the person typed or picked. What we filled in is among the lines instead, because we can change it.
@@ -255,14 +265,17 @@ public final class MoveMoneyModel: Identifiable {
 			guard let loan, defaultsFor == toID else { return false }
 			if case .paymentTooSmall? = loan.problem { return false }
 			if let question = loan.asks, loanSides[question] == nil { return false }
-			if !hasEnvelopes(interest: interest, escrow: previewedEscrow, fees: previewedFees) { return false }
+			if !partsWithoutEnvelope(interest: interest, escrow: previewedEscrow, fees: previewedFees).isEmpty { return false }
 		}
 		return true
 	}
 
-	private func hasEnvelopes(interest: Int64, escrow: Int64, fees: Int64) -> Bool {
-		let parts = [(interest, interestCategoryID), (escrow, escrowCategoryID), (fees, feesCategoryID)]
-		return principalCategoryID != nil && parts.allSatisfy { $0 == 0 || $1 != nil }
+	/// In the order the rows are in. Principal always needs one.
+	private func partsWithoutEnvelope(interest: Int64, escrow: Int64, fees: Int64) -> [LoanPaymentPart?] {
+		let parts: [(LoanPaymentPart?, Bool, String?)] = [
+			(.interest, interest != 0, interestCategoryID), (nil, true, principalCategoryID), (.escrow, escrow != 0, escrowCategoryID), (.fees, fees != 0, feesCategoryID)
+		]
+		return parts.filter { $1 && $2 == nil }.map(\.0)
 	}
 
 	private var isPreviewed: Bool { preview?.from.accountId == fromID && preview?.to.accountId == toID }

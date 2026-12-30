@@ -420,6 +420,18 @@ public enum BillWords {
 	public static let chooseTransaction = "Choose a transaction"
 	public static let noneOfThese = "None of these, add a new one"
 
+	/// A payment that can't be saved until its other side is chosen.
+	public static func chooseTransaction(in loan: String) -> String { "Choose a transaction in \(loan), or add a new one." }
+
+	/// "Choose an envelope for the interest.", or "Choose envelopes for the interest, the escrow and the fees."
+	static func chooseEnvelopes(for parts: [LoanPaymentPart?]) -> String {
+		"Choose \(parts.count == 1 ? "an envelope" : "envelopes") for \(listed(parts.map { "the \(part($0).lowercased())" }))."
+	}
+
+	static func linesComeToMore(_ amount: String, isIncome: Bool) -> String {
+		"The lines come to \(amount) more than the amount \(isIncome ? "received" : "paid"), so change the amount or the lines."
+	}
+
 	/// The toast when To Budget couldn't give the principal all of it.
 	public static func markedPaid(_ name: String, short funding: [PrincipalFunding], format: MoneyFormat) -> String {
 		guard funding.contains(where: { $0.budgeted != 0 }) else {

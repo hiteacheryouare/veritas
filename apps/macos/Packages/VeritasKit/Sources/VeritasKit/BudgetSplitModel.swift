@@ -131,8 +131,19 @@ public final class BudgetSplitModel: Identifiable {
 				"balance": split.map { .init($0.balance, says: SplitWords.balanceChanged) }, "rest": rest.map { .init($0, says: SplitWords.spokenRest(format.currency($0)), isLeftOver: true) },
 				"later": laterNote
 			]))
-		(all.form, all.readAt) = (edits, readAt)
+		(all.form, all.readAt, all.missing) = (edits, readAt, missing)
 		return all
+	}
+
+	/// The first thing a row still needs. The one that takes the rest needs only a place.
+	private var missing: LinesToRead.Missing? {
+		guard let split, split.rows.count == rows.count else { return nil }
+		let fields = rows.compactMap(\.field)
+		if let problem = fields.lazy.compactMap(\.problem).first { return .init(problem, isShown: true) }
+		if fields.contains(where: \.isBlank) { return .init(AmountFieldModel.blank) }
+		if rows.contains(where: { $0.place == nil }) { return .init(SplitWords.choosePlaces(isToBudgetTaken: rows.contains { $0.place == BudgetPlace(categoryId: nil) })) }
+		if zip(rows, split.rows).contains(where: { $0.field != nil && $1.amount <= 0 }) { return .init(WalletFormWords.amountNeeded) }
+		return split.unassigned < 0 ? .init(SplitWords.over(format.currency(-split.unassigned), isShort: isShort), isShown: true) : nil
 	}
 
 	/// The first row's amount, which is what the others leave.
@@ -251,7 +262,10 @@ public final class BudgetSplitModel: Identifiable {
 		guard await workspace.checked({ edits }, by: refresh) != nil else { return false }
 		let news = linesToRead.newLines(since: read)
 		if news.contains(SplitWords.balanceChanged) { problem = problem ?? SplitWords.balanceChanged }
-		guard !isSaved, !linesToRead.stops(read), canSave, let split else { return false }
+		let isReady = canSave
+		// A field that can't be read says so under its row.
+		if !isReady { for field in rows.compactMap(\.field) { _ = await field.commit() } }
+		guard !isSaved, !linesToRead.stops(read), isReady, let split else { return false }
 		isSaving = true
 		let lines = zip(rows, split.rows).compactMap { row, line in
 			row.place.flatMap { line.amount > 0 ? SplitRow(place: $0, amount: line.amount) : nil }

@@ -75,6 +75,9 @@ public final class AmountFieldModel {
 		text = originalText
 	}
 
+	static let blank = "Enter an amount."
+	var isBlank: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
+
 	/// Whether the text is still the value the field opened on.
 	public var isUntouched: Bool { text == originalText }
 
@@ -99,7 +102,7 @@ public final class AmountFieldModel {
 		} catch FfiError.Overflow {
 			problem = "That amount is too large."
 		} catch where text.trimmingCharacters(in: .whitespaces).isEmpty {
-			problem = "Enter an amount."
+			problem = Self.blank
 		} catch {
 			let why = reader.formatHint(text, style: style).map { " \($0)" } ?? ""
 			problem = "We can't read \(text) as an amount.\(why)"

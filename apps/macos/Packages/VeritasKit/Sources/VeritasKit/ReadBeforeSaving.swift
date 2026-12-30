@@ -2,6 +2,14 @@ import Foundation
 
 /// What has to have been on screen when Save was pressed: its warnings, and the lines that say what it does.
 public struct LinesToRead: Equatable {
+	/// Why there's nothing to save yet. `isShown` when the dialog already says it.
+	public struct Missing: Equatable, Sendable {
+		let says: String
+		let isShown: Bool
+
+		init(_ says: String, isShown: Bool = false) { (self.says, self.isShown) = (says, isShown) }
+	}
+
 	/// A line that isn't a warning. It's new when what it's about is, and `says` is read out when it stops a Save.
 	public struct Note: Equatable {
 		let about: AnyHashable
@@ -24,6 +32,8 @@ public struct LinesToRead: Equatable {
 	var form: AnyHashable?
 	/// The budget's `changeCount` when the figures here were read.
 	var readAt: Int?
+	/// What the form still needs, which keeps Save off.
+	var missing: Missing?
 	/// The press these were on screen for.
 	public var press: SaveBeingChecked?
 
@@ -46,13 +56,13 @@ public struct LinesToRead: Equatable {
 	@MainActor public func stops(_ read: LinesToRead) -> Bool {
 		if read.press?.state == .takenBack { return true }
 		let stop = stop(since: read)
-		read.press?.settle(stop, awaited: awaited(since: read))
+		read.press?.settle(stop, awaited: stop == nil ? awaited(since: read) : nil)
 		return stop != nil
 	}
 
 	/// Why a save for `read` can't go ahead from here, or `nil` when it can.
 	public func stop(since read: LinesToRead) -> SaveBeingChecked.Stop? {
-		isEdited(since: read) ? .edited : hasNew(since: read) ? .unread : nil
+		isEdited(since: read) ? .edited : missing.map(SaveBeingChecked.Stop.missing) ?? (hasNew(since: read) ? .unread : nil)
 	}
 
 	/// These lines with everything typed or picked, for a dialog that keeps it itself.
@@ -64,7 +74,7 @@ public struct LinesToRead: Equatable {
 
 	/// The same lines and the same form, whenever they were read.
 	public func saysTheSame(as other: LinesToRead) -> Bool {
-		warnings == other.warnings && notes == other.notes && form == other.form
+		warnings == other.warnings && notes == other.notes && form == other.form && missing == other.missing
 	}
 
 	/// These lines for a press of Save with the form as it is in `now`, which can be a key ahead of what's drawn.
@@ -108,11 +118,18 @@ public struct LinesToRead: Equatable {
 /// One press of Save, while it's checked and written. Leaving the dialog takes it back until it writes.
 @MainActor
 public final class SaveBeingChecked {
-	public enum Stop: Sendable {
+	public enum Stop: Equatable, Sendable {
 		/// Something it would write wasn't on screen.
 		case unread
 		/// The form changed after the press.
 		case edited
+		/// It can't be saved as it stands, however often it's pressed.
+		case missing(LinesToRead.Missing)
+
+		/// Why, when the dialog already says it.
+		public var shown: String? {
+			if case .missing(let missing) = self, missing.isShown { missing.says } else { nil }
+		}
 	}
 
 	public enum State: Equatable {

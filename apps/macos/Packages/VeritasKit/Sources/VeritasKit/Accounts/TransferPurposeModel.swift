@@ -333,12 +333,17 @@ public final class TransferPurposeModel {
 		return unhidePrompt.map { Confirmation(title: $0, message: nil, action: "Show Group and Add") }
 	}
 
+	/// Asks for the answer that isn't there.
+	var missingAnswer: String { incoming ? BillWords.chooseEnvelope : "Choose what this money is for." }
+
 	/// What to read, or agree to, before the answer is saved.
 	public var linesToRead: LinesToRead {
-		LinesToRead(warnings: ["purpose.leaves": leavesWarning], notes: [
+		var all = LinesToRead(warnings: ["purpose.leaves": leavesWarning], notes: [
 			"purpose.confirmation": confirmation.map { .init($0, says: [$0.title, $0.message].compactMap(\.self).joined(separator: " ")) },
 			"purpose.envelope": answer == nil || createsEnvelope || revival != nil ? nil : .filled(categoryID, WalletFormWords.envelope, categoryID.flatMap(name(of:)))
 		])
+		if isLoaded, asking == nil, !isAnswered { all.missing = .init(missingAnswer) }
+		return all
 	}
 
 	public func name(of categoryID: String) -> String? {

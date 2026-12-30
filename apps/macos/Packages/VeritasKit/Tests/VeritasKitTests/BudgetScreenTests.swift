@@ -792,8 +792,9 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var laterBudget: [MonthAmount] = []
 	private func split(_ balance: Int64, _ rows: [SplitDraft]) -> SplitPreview {
 		let typed = rows.dropFirst().map { $0.amount ?? 0 }
-		let amounts = rows.isEmpty ? [] : [abs(balance) - typed.reduce(0, +)] + typed
-		return SplitPreview(balance: balance, unassigned: 0, rows: amounts.map { SplitRowPreview(amount: $0, change: nil) }, ready: rows.allSatisfy { $0.place != nil } && amounts.allSatisfy { $0 > 0 })
+		let rest = abs(balance) - typed.reduce(0, +)
+		let amounts = rows.isEmpty ? [] : [max(rest, 0)] + typed
+		return SplitPreview(balance: balance, unassigned: rows.isEmpty ? 0 : min(rest, 0), rows: amounts.map { SplitRowPreview(amount: $0, change: nil) }, ready: rows.allSatisfy { $0.place != nil } && amounts.allSatisfy { $0 > 0 })
 	}
 	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
 		ClosePreview(split: split(categoryID == "groceries" ? 9_338 : 0, rows), laterBudget: laterBudget, laterTotal: 5_000, laterDefault: BudgetPlace(categoryId: nil), belowZero: belowZero, schedules: [], rules: [], holdsNothing: false)

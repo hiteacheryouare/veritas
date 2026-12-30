@@ -158,9 +158,7 @@ public final class BillPayModel: Identifiable {
 
 	private func canSave(_ preview: BillPaymentPreview?) -> Bool {
 		guard isCurrent, let preview, preview.problem == nil, sides.answers(preview.asks) else { return false }
-		guard let rest = preview.restLine.map(Int.init), preview.lines.indices.contains(rest) else { return true }
-		let amount = preview.lines[rest].amount
-		return amount == 0 || amount.signum() == total.signum()
+		return over(preview) == nil
 	}
 
 	/// The loans whose interest was already counted when we added it. The answer is the footer, as in Move money (design/layouts.md §23).
@@ -177,8 +175,24 @@ public final class BillPayModel: Identifiable {
 			warnings: Dictionary(uniqueKeysWithValues: countedTwice.map { ($0.loanAccountId, interestWords.countedTwice($0.twice, of: $0.interest)) }),
 			notes: filled
 		)
-		(all.form, all.readAt) = (form, previewedAt)
+		(all.form, all.readAt, all.missing) = (form, previewedAt, missing)
 		return all
+	}
+
+	/// The first thing that keeps a payment with lines from being saved. The core says it for one without.
+	private var missing: LinesToRead.Missing? {
+		guard card.divides, let preview else { return nil }
+		if let blank = lines.first(where: { $0.field?.isBlank == true }) { return needsStatement(blank) ? .init(BillWords.firstEscrow, isShown: true) : .init(AmountFieldModel.blank) }
+		if let problem = preview.problem { return .init(problem, isShown: hasOwnLines) }
+		if let question = preview.asks.first(where: { sides[$0] == nil }) { return .init(BillWords.chooseTransaction(in: question.loanName)) }
+		return over(preview).map { .init(BillWords.linesComeToMore(format.currencyMagnitudeRoundedUp($0), isIncome: card.receives)) }
+	}
+
+	/// The rest, when the other lines come to more than the payment.
+	private func over(_ preview: BillPaymentPreview) -> Int64? {
+		guard let rest = preview.restLine.map(Int.init), preview.lines.indices.contains(rest) else { return nil }
+		let amount = preview.lines[rest].amount
+		return amount == 0 || amount.signum() == total.signum() ? nil : amount
 	}
 
 	/// Every amount and envelope the person didn't type or choose, which another change to the budget can move.
@@ -226,8 +240,10 @@ public final class BillPayModel: Identifiable {
 	/// The core refused what's typed. Saving it says why.
 	public var isRefused: Bool { refusal != nil }
 
-	/// Why the lines can't be saved, once the person has changed one.
-	public var linesProblem: String? { hasOwnLines ? preview?.problem : nil }
+	/// Why the lines can't be saved, once the person has changed one or tried to save one that can't be read.
+	public var linesProblem: String? { typedFields.lazy.compactMap(\.problem).first ?? (hasOwnLines ? preview?.problem : nil) }
+
+	private var typedFields: [AmountFieldModel] { lines.compactMap(\.field) + sections.compactMap(\.share) }
 
 	public func choose(envelope: String?, for line: Line) {
 		line.value.categoryId = envelope
@@ -310,7 +326,7 @@ public final class BillPayModel: Identifiable {
 	/// Everything the payment is made from, or `nil` with a problem at the field that can't be read. One left blank waits for its figure.
 	private func typed() async -> [AnyHashable]? {
 		guard await amount.commit() != nil else { return nil }
-		for field in lines.compactMap(\.field) + shares.values where !field.text.trimmingCharacters(in: .whitespaces).isEmpty {
+		for field in typedFields where !field.isBlank {
 			guard await field.commit() != nil else { return nil }
 		}
 		return key + [payment(lines: lines.map(\.value))]

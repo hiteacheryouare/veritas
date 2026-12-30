@@ -573,10 +573,12 @@ public final class CardFormModel: Identifiable {
 	// MARK: Saving
 
 	public var linesToRead: LinesToRead {
-		LinesToRead(
+		var all = LinesToRead(
 			warnings: ["envelopeChange": envelopeChange],
 			notes: ["budgetFrom": isNew && holdsMoney && asksBudgetSource ? source.budgetNote { envelopeName($0.categoryId) } : nil]
 		)
+		if isNew, holdsMoney, asksBudgetSource, typedBalance > 0, source.budget == nil { all.missing = .init(WalletFormWords.chooseBudgetFrom) }
+		return all
 	}
 
 	/// The card's name once it's saved. `read` is what was on screen when they pressed Save.

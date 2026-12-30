@@ -48,6 +48,7 @@ struct SavePress {
 
 	private mutating func held(by now: LinesToRead, since read: LinesToRead, for stop: SaveBeingChecked.Stop?, on button: String?, why: String?) -> String? {
 		opening.shownAgain()
+		let why = why ?? stop?.shown
 		guard why != "" else { return nil }
 		if why == nil { stopLine = stop.map { SaveWords.stopped($0, on: button) } }
 		stoppedAt = now

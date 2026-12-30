@@ -301,6 +301,8 @@ public enum WalletFormWords {
 		return "That leaves To Budget at \(amount) in \(month)."
 	}
 	public static let amountNeeded = "Enter an amount above 0."
+	static let sameBalance = "That's already the card's balance, so there's nothing to update."
+	static let chooseBudgetFrom = "Choose where the budget comes from: an envelope or To Budget."
 	public static func countedReloadSummary(_ amount: String, from account: String, envelopes: [String?], moved: [Move], month: String?) -> String {
 		if envelopes == [nil] { return saving(["records \(amount) from \(account) as \(EnvelopeWords.uncategorized)"], moved, month: month) }
 		return saving(["counts \(amount) from \(account) as spent\(envelopes.count > 1 ? "," : "") \(filed(envelopes))"], moved, month: month)

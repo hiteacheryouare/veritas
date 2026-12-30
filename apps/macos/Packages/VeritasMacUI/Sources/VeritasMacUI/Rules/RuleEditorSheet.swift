@@ -28,7 +28,7 @@ struct RuleEditorSheet: View {
 				MoreOptions(identifier: "ruleEditor.more", isExpanded: $showsMore) {
 					advanced
 				}
-				if let problem = editing.problem {
+				if let problem = editing.problem ?? amounts.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("ruleEditor.problem")
 				}

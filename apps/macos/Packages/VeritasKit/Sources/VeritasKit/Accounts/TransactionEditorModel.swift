@@ -249,7 +249,7 @@ public final class TransactionEditorModel: Identifiable {
 	private func askedTransfer(magnitude: Int64) -> Command? {
 		guard let ends = transferEnds else { return nil }
 		guard transferPurpose.isAnswered else {
-			problem = transferPurpose.incoming ? BillWords.chooseEnvelope : "Choose what this money is for."
+			problem = transferPurpose.missingAnswer
 			return nil
 		}
 		let incoming = transferPurpose.incoming

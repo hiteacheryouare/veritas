@@ -61,6 +61,9 @@ public enum SplitWords {
 		toBudget ? "This leaves you overbudgeted by \(amount)." : "This leaves \(place) overspent by \(amount)."
 	}
 
+	/// Only one row can use To Budget, so once one does the others can't.
+	static func choosePlaces(isToBudgetTaken: Bool) -> String { isToBudgetTaken ? BillWords.chooseEnvelope : "Choose an envelope or To Budget on each row." }
+
 	/// The rows come to more than there is.
 	public static func over(_ amount: String, isShort: Bool) -> String {
 		isShort ? "The amounts come to \(amount) more than it needs." : "The amounts come to \(amount) more than what's left."

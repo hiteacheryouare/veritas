@@ -40,6 +40,22 @@ struct RealCoreCardMoneyTests {
 		try #require(await budget.workspace.budgetMonth(AllFeatures.november)).row(envelope).budgeted
 	}
 
+	@Test func aLoadToBudgetCannotCoverSaysSoBeforeItsPressed() async throws {
+		try await with { budget in
+			let card = try await gift(2_450, in: budget)
+			let model = await dialog(.load, card, in: budget)
+			model.amount.type("90000000")
+			model.source.kind = .bought
+			model.source.paidFromID = AllFeatures.checking
+			await model.refreshPreview()
+			let says = "To Budget doesn't have this much, so choose where the budget for it comes from."
+			#expect(!model.canSave && model.refusal == says && model.linesToRead.missing == .init(says, isShown: true))
+			model.source.chosenBudget = BudgetPlace(categoryId: nil)
+			await model.refreshPreview()
+			#expect(model.canSave && model.linesToRead.missing == nil, "\(model.refusal ?? "")")
+		}
+	}
+
 	@Test func aPurchaseSaysWhatItWritesAndThenWritesThat() async throws {
 		try await with { budget in
 			let card = try await gift(2_450, in: budget)
@@ -957,6 +973,35 @@ struct CardMoneyPreviewTests {
 		#expect(await form.save(having: shown) == nil && session.saved.count == 1)
 		#expect(form.linesToRead.newLines(since: shown) == ["Budget from, To Budget"])
 		#expect(await form.save(having: form.linesToRead) != nil && session.saved.count == 2)
+	}
+
+	@Test func aCardSaysWhatItNeedsBeforeItCanBeSaved() async throws {
+		let session = SlowCards()
+		let update = await updating(session), drawn = update.linesToRead
+		update.amount.type("1000.00")
+		let same = drawn.pressed(update.linesToRead)
+		#expect(await !update.save(having: same) && !update.canSave && update.problem == nil)
+		#expect(update.linesToRead.stop(since: same) == .missing(.init("That's already the card's balance, so there's nothing to update.")))
+
+		let form = await form(session, .add)
+		form.name = "Harbor Books"
+		(form.source.kind, form.source.paidFromID) = (.bought, "checking")
+		await form.refreshBudget()
+		let read = form.linesToRead.pressed(form.linesToRead)
+		form.balance.type("20.00")
+		#expect(await form.save(having: read) == nil && !form.canSave && form.problem == nil)
+		#expect(form.linesToRead.stop(since: read) == .missing(.init("Choose where the budget comes from: an envelope or To Budget.")))
+		form.source.chosenBudget = BudgetPlace(categoryId: nil)
+		#expect(form.linesToRead.missing == nil)
+
+		(session.card.envelopeId, session.card.envelopeWorks) = ("savings-a", true)
+		let load = CardMoneyModel(workspace: await workspace(session), card: session.card, action: .load, reader: FakeAmounts.reader)
+		await load.load()
+		load.amount.type("20.00")
+		(load.source.kind, load.source.paidFromID) = (.bought, "checking")
+		await load.refreshPreview()
+		#expect(!load.canSave && load.linesToRead.missing == .init("Choose where the budget comes from: an envelope or To Budget."))
+		#expect(await !load.save(having: load.linesToRead) && load.refusal == nil && session.saved.isEmpty)
 	}
 
 	/// Changes that never stop end the check, and it isn't mistaken for an amount that's missing.

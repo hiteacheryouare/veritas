@@ -397,8 +397,19 @@ public final class CardMoneyModel: Identifiable {
 				"sentence": decided.isEmpty ? nil : sentence?.text.map { .init(decided, says: $0) }
 			]
 		)
-		all.form = form
+		(all.form, all.missing) = (form, missing)
 		return all
+	}
+
+	private var missing: LinesToRead.Missing? {
+		switch action {
+		case .spend: nil
+		case .load:
+			// The core says why too, once it has been asked.
+			asksBudgetSource && source.budget == nil ? sentence?.refusal.map { .init($0, isShown: true) } ?? .init(WalletFormWords.chooseBudgetFrom) : nil
+		case .updateBalance:
+			difference == 0 ? .init(WalletFormWords.sameBalance) : asksEnvelope && categoryID == nil ? .init(BillWords.chooseEnvelope) : nil
+		}
 	}
 
 	/// What the person typed or picked. What the payee brought is among the lines instead, because it can land while Save waits.
@@ -441,7 +452,7 @@ public final class CardMoneyModel: Identifiable {
 			// A balance that's already what was typed has nothing to save, and reading it again says so.
 			await readNow()
 			refusesFee = false
-			problem = amount.problem ?? source.fee.problem ?? (action == .updateBalance ? nil : WalletFormWords.amountNeeded)
+			problem = amount.problem ?? source.fee.problem ?? (missing == nil ? WalletFormWords.amountNeeded : nil)
 			return false
 		}
 		let news = linesToRead.newLines(since: read)

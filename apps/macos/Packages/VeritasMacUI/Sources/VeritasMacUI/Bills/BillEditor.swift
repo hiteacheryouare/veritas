@@ -732,7 +732,7 @@ struct BillEditor: View {
 	}
 
 	private var saveTitle: String { editing.isNew ? "Create" : "Save" }
-	private var problem: String? { model.editing?.problem ?? low.problem ?? high.problem ?? split.problem ?? principalProblem }
+	private var problem: String? { model.editing?.problem ?? low.problem ?? high.problem ?? split.problem ?? extraAmounts.problem ?? principalProblem }
 
 	private func save() {
 		guard !press.isBusy, !NSEvent.isRepeatClick(), press.lines() != nil else { return }
