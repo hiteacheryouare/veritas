@@ -350,6 +350,9 @@ public struct InterestWords: Equatable, Sendable {
 		}
 	}
 
+	/// "Cleared", or for what someone typed, "Unpaid interest, cleared".
+	public static func kept(_ kept: InterestKept) -> String { kept.entry.isUnpaid ? "\(unpaidInterest), \(spokenKept(kept.reason))" : Self.kept(kept.reason) }
+
 	public func spoken(_ change: InterestChange) -> String {
 		let was = spoken(change.was), date = DatePreferences.long(civil: change.now.date), figure = amount(change.now.amount)
 		if change.was.date == change.now.date { return "\(was), changes to \(figure)" }

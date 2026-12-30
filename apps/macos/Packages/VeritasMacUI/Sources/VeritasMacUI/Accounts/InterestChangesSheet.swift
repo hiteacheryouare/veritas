@@ -108,7 +108,7 @@ struct InterestChangesSheet: View {
 		section(InterestWords.addedEntries, changes.added, id: "added") { entry(for: $0) }
 		section(InterestWords.removedEntries, changes.removed, id: "removed") { entry(for: $0) }
 		section(InterestWords.keptEntries, changes.kept, id: "kept") { kept in
-			row(BeforeAfter(words.full(kept.entry.date), isDate: true), BeforeAfter(words.amount(kept.entry.amount)), reason: InterestWords.kept(kept.reason), spoken: words.spoken(kept))
+			row(BeforeAfter(words.full(kept.entry.date), isDate: true), BeforeAfter(words.amount(kept.entry.amount)), reason: InterestWords.kept(kept), spoken: words.spoken(kept))
 		}
 	}
 

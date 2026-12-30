@@ -189,6 +189,7 @@ Every field that takes a rate.
 | The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
 | Sections, in this order | Changed, Added, Removed, Kept as they are |
 | Why one is kept | Cleared, Reconciled, or Amount you entered |
+| The same, for unpaid interest typed in Loan details | Unpaid interest, cleared, or Unpaid interest, reconciled, or Unpaid interest, amount you entered |
 | In the same place on a row that changes, is added or is removed, for unpaid interest typed in Loan details | Unpaid interest |
 | Buttons, from Loan details or an edited stretch | Back, Save |
 | Buttons, deleting a stretch | Cancel, Delete Stretch |

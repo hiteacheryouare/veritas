@@ -244,7 +244,9 @@ enum InterestScreens {
 					InterestChange(was: unpaid("2026-10-12", 9_000), now: unpaid("2026-10-12", 8_500)),
 					InterestChange(was: figure("2026-10-31", 6_707), now: figure("2026-10-31", 4_471))
 				],
-				added: [unpaid("2026-08-12", 4_000)], removed: [unpaid("2026-09-12", 1_200)], kept: [InterestKept(entry: unpaid("2026-07-12", 2_000), reason: .cleared)],
+				added: [unpaid("2026-08-12", 4_000)], removed: [unpaid("2026-09-12", 1_200)], kept: [
+					InterestKept(entry: unpaid("2026-07-12", 2_000), reason: .cleared), InterestKept(entry: unpaid("2026-06-12", 1_500), reason: .ownAmount)
+				],
 				net: 64, payments: []
 			))
 		]

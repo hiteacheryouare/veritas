@@ -48,6 +48,15 @@ struct UnpaidInterestEntryTests {
 		#expect(words.spoken(InterestChange(was: figure("2026-03-20", 9_000), now: figure("2026-03-22", 9_000))) == "March 20, 2026, unpaid interest, 90.00, moves to March 22, 2026")
 	}
 
+	@Test func aKeptRowSaysWhatItIsAndWhyItStays() {
+		func kept(_ isUnpaid: Bool, _ reason: InterestKeptReason) -> InterestKept {
+			InterestKept(entry: InterestFigure(date: "2026-03-20", amount: 9_000, isUnpaid: isUnpaid), reason: reason)
+		}
+		#expect([.cleared, .reconciled, .ownAmount].map { InterestWords.kept(kept(true, $0)) } == ["Unpaid interest, cleared", "Unpaid interest, reconciled", "Unpaid interest, amount you entered"])
+		#expect([.cleared, .reconciled, .ownAmount].map { InterestWords.kept(kept(false, $0)) } == ["Cleared", "Reconciled", "Amount you entered"])
+		#expect(words.spoken(kept(true, .cleared)) == "March 20, 2026, unpaid interest, 90.00, cleared")
+	}
+
 	@Test func loanDetailsSaysWhichDayAndHowMuchIsMissing() {
 		func caption(_ interest: Int64, about: String?, neverPaid: String? = nil) -> String {
 			words.unpaidCaption(LoanUnpaidInBalance(interest: interest, more: nil, neverPaid: neverPaid, about: about))
