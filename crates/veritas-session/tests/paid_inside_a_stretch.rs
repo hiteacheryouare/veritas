@@ -1745,7 +1745,8 @@ fn a_cleared_row_for_a_paid_month_offers_none_of_its_days_after_a_late_payoff() 
 
 /// INT-4.1h: a monthly row for a month a payment already covered holds all of
 /// it, so clearing the row makes none of its days due again. The first is paid off
-/// by 6800 more than was owed, and the second has its stretch moved.
+/// by 6800 more than was owed, and the second has its stretch moved. Neither
+/// February row should be here (`known_limit_interest_after_an_overpaid_payoff_*`).
 #[test]
 fn a_row_for_a_month_already_paid_holds_all_of_it() {
 	for (first, over, payoff, moved) in [
@@ -1773,6 +1774,100 @@ fn a_row_for_a_month_already_paid_holds_all_of_it() {
 			}
 		}
 	}
+}
+
+/// INT-4.1h: the interest on Jan 14 doesn't come off the row it is for. `right` is
+/// what that row should be. Typing it over the row, or deleting the row when there
+/// should be none, stays.
+#[test]
+fn known_limit_interest_after_an_overpaid_payoff_leaves_its_row_too_high() {
+	for (monthly, over, interest, has, right) in [
+		(true, 6_800, 6_800, 6_800, None),
+		(true, 6_800, 3_000, 6_800, Some(3_800)),
+		(true, 2_000, 6_000, 2_000, Some(800)),
+		(false, 100, 6_800, 100, None),
+	] {
+		let end = if monthly { "2027-02-01" } else { "2027-01-31" };
+		let whole = owed(&nobody_pays(monthly, "2027-01-20"));
+		for (entered, interest_first, uses) in [
+			("2027-01-20", false, true),
+			("2027-01-20", true, true),
+			("2027-02-04", false, true),
+			("2027-02-04", false, false),
+		] {
+			let mut book = nobody_pays(monthly, entered);
+			if interest_first {
+				pays(&mut book, "2027-01-14", 0, interest);
+			}
+			pays(&mut book, "2027-01-03", whole + over, 0);
+			if !interest_first {
+				pays(&mut book, "2027-01-14", 0, interest);
+			}
+			let case = format!("{monthly} {over} {interest}, {entered} {interest_first} {uses}");
+			// A row booked before the payoff is offered what is too high here first.
+			if uses {
+				uses_all(&mut book);
+				stays_too_high(&mut book, end, (has, has - over), &case);
+			}
+			corrected(&mut book, end, (right, right.unwrap_or(0) - over), &case);
+		}
+	}
+}
+
+/// The same once moving the stretch takes 13600 of rows out: the interest on Jan 8
+/// is January's, so -13600 with no February row is right.
+#[test]
+fn known_limit_interest_after_a_payoff_a_moved_stretch_overpays_leaves_its_row() {
+	for interest_first in [false, true] {
+		let mut book = nobody_pays(true, "2027-01-20");
+		let whole = owed(&book);
+		if interest_first {
+			pays(&mut book, "2027-01-08", 0, 6_800);
+		}
+		pays(&mut book, "2027-01-02", whole, 0);
+		if !interest_first {
+			pays(&mut book, "2027-01-08", 0, 6_800);
+		}
+		let moved = stretch("2026-12-02", None);
+		set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
+		let case = format!("{interest_first}");
+		stays_too_high(&mut book, "2027-02-01", (6_800, -6_800), &case);
+		corrected(&mut book, "2027-02-01", (None, -13_600), &case);
+	}
+}
+
+fn stays_too_high(book: &mut Book, end: &str, (has, left): (i64, i64), case: &str) {
+	for today in ["2027-02-04", "2027-03-02", "2027-04-02"] {
+		run(book, today);
+		assert_eq!((row(book, end), owed(book)), (Some(has), left), "{case}");
+		assert_eq!(offers(book), [], "{case}");
+	}
+	book.today = day("2027-02-04");
+}
+
+fn corrected(book: &mut Book, end: &str, (right, left): (Option<i64>, i64), case: &str) {
+	match right {
+		Some(amount) => retype(book, end, amount),
+		None => {
+			let period = &book.data().interest_periods[&(loan(), day(end))];
+			let row = book.data().interest_row(period).unwrap().id.clone();
+			book.act(|data, _, _| transactions::delete(data, &row))
+				.unwrap();
+		}
+	}
+	let rows = added(book);
+	for today in [
+		"2027-02-04",
+		"2027-02-05",
+		"2027-03-02",
+		"2027-04-02",
+		"2027-05-02",
+	] {
+		run(book, today);
+		assert_eq!((added(book), owed(book)), (rows.clone(), left), "{case}");
+		assert_eq!(offers(book), [], "{case}");
+	}
+	assert_eq!(row(book, end), right, "{case}");
 }
 
 /// The entry of the figure typed can be offered another amount too. It should
