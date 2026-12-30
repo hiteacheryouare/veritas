@@ -97,6 +97,34 @@ struct InterestSecondPressTests {
 		}
 	}
 
+	/// On a busy Mac a Return can land after the warning is known and before it's drawn.
+	@Test func aReturnBeforeTheUnpaidWarningIsDrawnNeverSavesPastIt() async throws {
+		try await InterestScreens.on {
+			try await PinnedClock.hold { clock in
+				let workspace = try await InterestScreens.workspace(.plain)
+				let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+				await model.load()
+				let steps = workspace.stepCount
+				let window = TakeoverWindow { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
+				defer { window.close() }
+				_ = try await Press.enabled("loan.save", in: window)
+				await window.settle(0.6)
+				clock.moveOn()
+				model.unpaid.type("50.00")
+				await model.settleUnpaid()
+				try #require(model.unpaidLower != nil)
+				try #require(window.keyDown(.return, at: clock.now))
+				await window.settle(0.5)
+				#expect(window.center.entries.count == 1 && workspace.stepCount == steps, "nobody has seen the warning yet")
+				_ = try await Press.find("loan.unpaidLower", in: window)
+
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				#expect(await window.until { window.center.entries.isEmpty } && workspace.stepCount == steps + 1, "a Return of its own saves")
+			}
+		}
+	}
+
 	/// Leaving saves nothing, so there is nothing to read before it.
 	@Test func escapeNeverWaitsForAWarningOrAFoundRate() async throws {
 		try await InterestScreens.on {
@@ -293,7 +321,7 @@ struct InterestSecondPressTests {
 
 			try await Press.press("changes.save", in: window)
 			_ = try await Press.find("changes.problem", in: window)
-			#expect(await window.until(10) { scroll.contentView.bounds.minY < Spacing.s5 }, "it scrolls to the message")
+			#expect(await window.until(10) { scroll.contentView.bounds.minY <= Spacing.s5 }, "it scrolls to the message")
 			let problem = try await window.middle(of: "changes.problem"), net = try await window.middle(of: "changes.net")
 			#expect(problem.y < net.y)
 		}

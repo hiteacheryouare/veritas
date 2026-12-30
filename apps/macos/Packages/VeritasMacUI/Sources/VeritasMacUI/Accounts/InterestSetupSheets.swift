@@ -152,6 +152,8 @@ struct LoanDetailsSheet: View {
 	let findRate: () -> Void
 	@State private var showsMore = false
 	@State private var hasOpened = false
+	/// The lines Save is about, as last drawn. A press can land after one is known and before it's on screen.
+	@State private var drawn: [String?] = []
 	@State private var opening = OpeningPress()
 	@State private var back = OpeningPress()
 	@FocusState private var isRateFocused: Bool
@@ -201,7 +203,7 @@ struct LoanDetailsSheet: View {
 			Button("Cancel", role: .cancel, action: cancel)
 				.buttonStyle(.secondary)
 			Button(model.hasChanges ? InterestWords.reviewChanges : "Save") {
-				guard !opening.isStillArriving() else { return }
+				guard !opening.isStillArriving(), drawn == toRead else { return }
 				Task { await save() }
 			}
 			.buttonStyle(.primary)
@@ -209,6 +211,7 @@ struct LoanDetailsSheet: View {
 			.disabled(model.form == nil || model.isSaving || model.refusal != nil)
 			.accessibilityIdentifier("loan.save")
 		}
+		.onChange(of: toRead, initial: true) { drawn = toRead }
 		.task { await model.load() }
 		.task(id: model.key) { await model.refreshPreview() }
 		.task(id: model.unpaid.text) {
@@ -236,6 +239,8 @@ struct LoanDetailsSheet: View {
 		], isReady: model.form != nil)
 		.containerIdentifier("sheet.loanDetails")
 	}
+
+	private var toRead: [String?] { [model.unpaidWarning, model.note] }
 
 	private func save() async {
 		let note = model.note, warned = model.unpaidWarning, wasLower = model.unpaidLower != nil, asked = model.rateWarning
