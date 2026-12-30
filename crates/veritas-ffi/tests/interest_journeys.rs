@@ -2108,6 +2108,16 @@ fn rates_are_read_and_written_as_the_budget_writes_numbers() {
 	assert_eq!(read("101"), InterestRateText::OutOfRange);
 	assert_eq!(read("4.123456"), InterestRateText::TooManyDecimals);
 	assert_eq!(read("about 4"), InterestRateText::NotANumber);
+	let loan = |text: &str| read_loan_rate(text.to_owned());
+	assert_eq!(
+		loan("400"),
+		InterestRateText::Rate {
+			rate_e8: 400_000_000
+		}
+	);
+	assert_eq!(loan("1000.01"), InterestRateText::OutOfRange);
+	assert!(!loan_rate_needs_confirming(100_000_000));
+	assert!(loan_rate_needs_confirming(100_000_010));
 	assert_eq!(interest_rate_text(4_400_000, NumberStyle::CommaDot), "4.40");
 	assert_eq!(
 		interest_rate_text(4_625_000, NumberStyle::DotComma),

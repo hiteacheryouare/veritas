@@ -78,7 +78,8 @@ pub enum Finding {
 		since: CivilDate,
 		after: CivilDate,
 	},
-	OverAYear,
+	/// More than an account like it can have.
+	TooHigh,
 }
 
 /// The interest between two balances and what it was charged or paid on.
@@ -412,7 +413,7 @@ pub fn work_out(
 					high: rate_e8 > HIGH_SAVINGS_E8,
 				},
 			},
-			None => Finding::OverAYear,
+			None => Finding::TooHigh,
 		});
 	};
 	let usual = method_of(data, account);
@@ -459,7 +460,7 @@ pub fn work_out(
 				};
 				match own.or(daily).or(monthly) {
 					Some(rate) => Finding::Newer { interest, rate },
-					None => Finding::OverAYear,
+					None => Finding::TooHigh,
 				}
 			}
 		});
@@ -471,7 +472,7 @@ pub fn work_out(
 			monthly,
 		},
 		[Some(rate), None] | [None, Some(rate)] => Finding::Rate { interest, rate },
-		[None, None] => Finding::OverAYear,
+		[None, None] => Finding::TooHigh,
 	})
 }
 

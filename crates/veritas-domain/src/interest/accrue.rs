@@ -133,6 +133,41 @@ mod tests {
 	}
 
 	#[test]
+	fn a_loan_at_hundreds_of_percent() {
+		let base = cents(1_200_000);
+		let days = |rate, year, days| {
+			let day = Built::day(base, Built::ZERO, rate, year).unwrap();
+			cent(day.times(days).unwrap()).unwrap().minor()
+		};
+		for (rate, month, thirty, thirty_one) in [
+			(400_000_000, 400_000, 394_521, 407_671),
+			(1_000_000_000, 1_000_000, 986_301, 1_019_178),
+		] {
+			let due = month_interest(base, rate, SmallestUnit::CENT).unwrap();
+			assert_eq!(due, cents(month));
+			assert_eq!(days(rate, DaysInYear::D365, 30), thirty);
+			assert_eq!(days(rate, DaysInYear::D365, 31), thirty_one);
+		}
+	}
+
+	#[test]
+	fn the_largest_amount_we_store_holds_a_year_at_the_highest_rate() {
+		let largest = cents((1 << 51) - 1);
+		let most = crate::MAX_LOAN_RATE_E8;
+		assert_eq!(
+			month_interest(largest, most, SmallestUnit::CENT).unwrap(),
+			cents(1_876_499_844_737_706)
+		);
+		let day = Built::day(largest, Built::ZERO, most, DaysInYear::D365).unwrap();
+		assert_eq!(
+			day.times(365).and_then(cent).unwrap(),
+			cents(22_517_998_136_852_470)
+		);
+		assert!(month_interest(cents(i64::MAX), most, SmallestUnit::CENT).is_ok());
+		assert!(Built::day(cents(i64::MAX), Built::ZERO, most, DaysInYear::D365).is_ok());
+	}
+
+	#[test]
 	fn a_figure_too_large_to_hold_is_an_error() {
 		let largest = cents(i64::MAX);
 		let day = Built::day(largest, Built::ZERO, 100_000_000, DaysInYear::D365).unwrap();

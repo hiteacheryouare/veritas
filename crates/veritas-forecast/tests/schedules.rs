@@ -796,7 +796,7 @@ fn fc_2_fl_5b_interest_and_escrow_can_share_a_category() {
 	assert!(result.not_repeated.is_empty());
 	assert_eq!(
 		result.escrow_sources[0].text(&book.budget),
-		"Escrow taken from Mortgage $500.00, the same category as the interest"
+		"Escrow taken from Mortgage $500.00, the same envelope as the interest"
 	);
 }
 
@@ -817,7 +817,7 @@ fn fc_2_fl_5c_a_lone_fee_is_taken_as_escrow_and_shown() {
 	);
 	assert_eq!(
 		result.escrow_sources[0].text(&book.budget),
-		"Escrow taken from Loan interest $35.00, the same category as the interest"
+		"Escrow taken from Loan interest $35.00, the same envelope as the interest"
 	);
 	assert_eq!(
 		result.estimated_splits,
@@ -1056,6 +1056,86 @@ fn fc_2_a_payment_with_no_principal_sets_the_account_the_loan_is_paid_from() {
 	);
 }
 
+/// One payment from B on Feb 1 to a car loan and to LOAN, which has no rate.
+/// `fee` is a line no part names.
+fn one_payment_to_two_loans(principal: i64, fee: Option<i64>) -> Book {
+	use veritas_domain::{LoanPart, LoanPaymentPart, LoanPaymentPartId, TransactionId};
+	let mut book = mortgage_due(principal + 100_000);
+	book.budget.account_rates.clear();
+	book.account("CAR", true)
+		.category("Car interest", "Bills")
+		.category("Car escrow", "Bills");
+	book.opening("CAR", "2026-11-30", -900_000);
+	let car = AccountMeta {
+		kind: Some(AccountKind::Liability),
+		loan_payment: Some(cents(57_000)),
+		loan_payment_day: Some(1),
+		..Default::default()
+	};
+	book.budget.account_meta.insert(acct("CAR"), car);
+	let total = 157_000 + principal + fee.unwrap_or(0);
+	book.row_with_id("both", "B", "2027-02-01", -total).split = SplitRole::Parent;
+	if principal > 0 {
+		book.transfer("B", "LOAN", "2027-02-01", -principal)
+			.in_category("Loan principal")
+			.child_of("both");
+	}
+	for (category, amount, part) in [
+		("Car interest", 12_000, Some((LoanPart::Interest, "CAR"))),
+		("Car escrow", 45_000, Some((LoanPart::Escrow, "CAR"))),
+		(
+			"Loan interest",
+			100_000,
+			Some((LoanPart::Interest, "LOAN")),
+		),
+		("Electric", fee.unwrap_or(0), None),
+	] {
+		if amount == 0 {
+			continue;
+		}
+		let line = book.row("B", "2027-02-01", -amount);
+		line.category = Some(cat(category));
+		let line = line.child_of("both").id.clone();
+		let Some((part, loan)) = part else {
+			continue;
+		};
+		let id = LoanPaymentPartId::new(format!("part-{line}"));
+		let part = LoanPaymentPart {
+			id: id.clone(),
+			payment: TransactionId::new("both"),
+			line,
+			part,
+			loan: Some(acct(loan)),
+			computed: None,
+			tombstone: false,
+		};
+		book.budget.loan_payment_parts.insert(id, part);
+	}
+	book
+}
+
+#[test]
+fn fc_2_one_payment_to_two_loans_gives_each_its_own_lines() {
+	let interest = ("B".to_owned(), -100_000, Some(cat("Loan interest")));
+	let principal = ("B".to_owned(), -20_000, Some(cat("Loan principal")));
+	assert_eq!(march(&one_payment_to_two_loans(0, None)), [interest.clone()]);
+	assert_eq!(
+		march(&one_payment_to_two_loans(20_000, None)),
+		[interest, principal]
+	);
+
+	let book = one_payment_to_two_loans(20_000, Some(1_500));
+	let today = date("2027-02-10");
+	let through = Forecaster::horizon_end(today).unwrap();
+	let forecaster = Forecaster::new(&book.budget).unwrap();
+	let result = forecaster.scheduled_flows(today, through).unwrap();
+	let not_repeated = result.not_repeated.iter();
+	let not_repeated: Vec<_> = not_repeated
+		.map(|row| (row.loan.as_str(), row.amount.minor()))
+		.collect();
+	assert_eq!(not_repeated, [("CAR", 1_500)], "a fee is listed once");
+}
+
 #[test]
 fn fc_2_the_principals_envelope_comes_from_the_latest_regular_payment_that_has_any() {
 	let mut book = paid_from_two_accounts();
@@ -1139,6 +1219,6 @@ fn fc_2_a_mapped_payment_with_no_interest_line_and_no_rate_is_flagged() {
 	assert_eq!(result.interest_assumed_zero, [acct("LOAN")]);
 	assert_eq!(
 		NO_INTEREST_LINE,
-		"No interest line on the last payment, interest taken as 0"
+		"No interest recorded on its last payment, so its interest counts as 0"
 	);
 }

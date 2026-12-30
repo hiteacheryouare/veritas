@@ -41,7 +41,9 @@ fn apart<T>(all: &[T], stays: impl Fn(&T) -> bool) -> (Vec<&T>, Vec<&T>) {
 }
 
 pub fn hidden_entries(waiting: &[Entry]) -> Result<Option<HiddenEntries>, CoreError> {
-	let (shown, hidden) = apart(waiting, |entry| entry.asks() || entry.unrated.is_some());
+	let (shown, hidden) = apart(waiting, |entry| {
+		entry.is_answered_alone() || entry.unrated.is_some()
+	});
 	if hidden.is_empty() {
 		return Ok(None);
 	}

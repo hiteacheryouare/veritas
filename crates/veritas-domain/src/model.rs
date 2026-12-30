@@ -694,41 +694,14 @@ impl BudgetData {
 	/// counts only when it is live, the payment is live, and its line is a
 	/// live child of that payment in a live expense category (through the
 	/// category mapping). The first row for a part wins. DEBT-3's pre-fill
-	/// and FC-2's forecast both read parts only through this.
-	pub fn loan_payment_parts_of(&self, payment: &TransactionId) -> Vec<(LoanPart, &Transaction)> {
-		self.parts_where(payment, |_| true)
-	}
-
-	/// The parts of a payment that belong to one loan.
+	/// and FC-2's forecast both read parts only through this. One payment can
+	/// pay several loans, and a part that names another isn't this one's.
 	pub fn loan_payment_parts_for(
 		&self,
 		payment: &TransactionId,
 		loan: &AccountId,
 	) -> Vec<(LoanPart, &Transaction)> {
-		self.parts_where(payment, |part| {
-			part.loan.as_ref().is_none_or(|of| of == loan)
-		})
-	}
-
-	/// The line a part names, when the part still counts (D76).
-	pub fn loan_part_line(&self, part: &LoanPaymentPart) -> Option<&Transaction> {
-		let line = self.transactions.get(&part.line)?;
-		let child = matches!(&line.split, SplitRole::Child { parent } if *parent == part.payment);
-		let expense = line
-			.category
-			.as_ref()
-			.and_then(|category| self.resolve_category(category))
-			.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
-			.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense);
-		(!part.tombstone && !line.tombstone && child && line.transfer.is_none() && expense)
-			.then_some(line)
-	}
-
-	fn parts_where(
-		&self,
-		payment: &TransactionId,
-		wanted: impl Fn(&LoanPaymentPart) -> bool,
-	) -> Vec<(LoanPart, &Transaction)> {
+		let is_for = |part: &LoanPaymentPart| part.loan.as_ref().is_none_or(|of| of == loan);
 		if self
 			.transactions
 			.get(payment)
@@ -740,7 +713,7 @@ impl BudgetData {
 		for row in self
 			.loan_payment_parts
 			.values()
-			.filter(|row| &row.payment == payment && wanted(row))
+			.filter(|row| &row.payment == payment && is_for(row))
 		{
 			let Some(line) = self.loan_part_line(row) else {
 				continue;
@@ -756,6 +729,20 @@ impl BudgetData {
 				.then_with(|| a.id.cmp(&b.id))
 		});
 		found
+	}
+
+	/// The line a part names, when the part still counts (D76).
+	pub fn loan_part_line(&self, part: &LoanPaymentPart) -> Option<&Transaction> {
+		let line = self.transactions.get(&part.line)?;
+		let child = matches!(&line.split, SplitRole::Child { parent } if *parent == part.payment);
+		let expense = line
+			.category
+			.as_ref()
+			.and_then(|category| self.resolve_category(category))
+			.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
+			.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense);
+		(!part.tombstone && !line.tombstone && child && line.transfer.is_none() && expense)
+			.then_some(line)
 	}
 }
 

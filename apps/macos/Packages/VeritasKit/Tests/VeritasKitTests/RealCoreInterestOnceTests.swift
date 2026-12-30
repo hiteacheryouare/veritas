@@ -279,7 +279,7 @@ struct RealCoreInterestOnceTests {
 				#expect(!(await elsewhere.save()))
 				#expect(await elsewhere.review?.save() == true)
 				#expect(!(await left.save()))
-				#expect(left.changes == nil && left.problem == "This loan changed while this was open, so we saved nothing. Saving now won't change any interest already on it.")
+				#expect(left.changes == nil && left.problem == "This loan changed while the list was open, so we saved nothing. Saving now won't change any interest already on it.")
 				let steps = workspace.stepCount
 				#expect(await left.save())
 				for _ in 0...(workspace.stepCount - steps) { try await workspace.quietly { try await $0.undo() } }

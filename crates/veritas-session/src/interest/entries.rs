@@ -145,7 +145,7 @@ pub fn add_own(
 }
 
 /// Add All: every account's waiting interest, or one account's, oldest first.
-/// It stops at one that asks something other than an amount.
+/// In each it stops at the first the person has to answer by itself.
 pub fn add_all(
 	data: &BudgetData,
 	account: Option<&AccountId>,
@@ -161,7 +161,7 @@ pub fn add_all(
 			continue;
 		}
 		for entry in book.waiting(id)? {
-			if entry.asks() {
+			if entry.is_answered_alone() {
 				break;
 			}
 			let rows = booked(data, &entry, ours(&entry), now_ms)?;

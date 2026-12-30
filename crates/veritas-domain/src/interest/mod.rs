@@ -14,7 +14,10 @@ mod unpaid;
 pub use accrue::{Built, DaysInYear, month_interest};
 pub use apy::{apy_from_rate, inferred_apy, inferred_rate, rate_from_apy};
 pub use days::{day_after, day_before, days_between, interest_day_from, interest_day_until};
-pub use rate::{MAX_RATE_E8, RateHistory, RateProblem, parse_rate, rate_text};
+pub use rate::{
+	MAX_LOAN_RATE_E8, MAX_SAVINGS_RATE_E8, RateHistory, RateProblem, is_high_loan_rate, parse_rate,
+	rate_text,
+};
 pub use record::{
 	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest, HeldDays,
 	InterestColumns, InterestKind, InterestPeriod, InterestPeriodRow, InterestSpan,

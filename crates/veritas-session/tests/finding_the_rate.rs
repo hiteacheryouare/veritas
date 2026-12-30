@@ -261,7 +261,7 @@ fn results_that_make_no_sense_say_why() {
 	);
 	assert_eq!(
 		read(&mut book, "savings", next(1_900_000, "2027-02-01")),
-		Finding::OverAYear
+		Finding::TooHigh
 	);
 	let high = read(&mut book, "savings", next(1_520_000, "2027-02-01"));
 	assert!(
@@ -375,6 +375,21 @@ fn one_loan_payment_fits_two_rates_and_the_next_decides() {
 			Finding::Newer { rate, .. } if rate.method == Some(LoanMethod::Daily365)
 		));
 	}
+}
+
+/// INT-2.1.
+#[test]
+fn a_loans_rate_is_found_up_to_1000_percent() {
+	let mut book = car();
+	start(&mut book, "car", 2_000_000, "2027-01-10");
+	pay(&mut book, "2027-02-10", 0);
+	let found = read(&mut book, "car", next(2_634_452, "2027-02-12"));
+	assert!(
+		matches!(found, Finding::Either { daily, .. } if daily.rate_e8 == 400_000_000 && daily.high),
+		"{found:?}"
+	);
+	let found = read(&mut book, "car", next(3_823_493, "2027-02-12"));
+	assert_eq!(found, Finding::TooHigh);
 }
 
 #[test]

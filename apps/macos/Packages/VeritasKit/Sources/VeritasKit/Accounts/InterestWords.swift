@@ -184,12 +184,13 @@ public struct InterestWords: Equatable, Sendable {
 
 	public static func title(_ reason: LoanStretchReason) -> String { reason == .notPaying ? notBeingPaid : keptWhole }
 
-	public func unsplit(_ payments: [InterestPayment], withYear: Bool) -> String? {
+	public func unsplit(_ payments: [InterestPayment], withYear: Bool, saving: Bool = false) -> String? {
 		let days = payments.map { withYear ? full($0.date) : day($0.date) }
+		let once = saving ? "once you save," : "after this"
 		return switch days.count {
 		case 0: nil
-		case 1: "The payment on \(days[0]) has no interest recorded, so after this the balance will be too low by the interest in it."
-		default: "The payments on \(Self.listed(days)) have no interest recorded, so after this the balance will be too low by the interest in them."
+		case 1: "The payment on \(days[0]) has no interest recorded, so \(once) the balance will be too low by the interest in it."
+		default: "The payments on \(Self.listed(days)) have no interest recorded, so \(once) the balance will be too low by the interest in them."
 		}
 	}
 
@@ -356,7 +357,15 @@ public struct InterestWords: Equatable, Sendable {
 	public func spoken(_ entry: InterestFigure) -> String {
 		[DatePreferences.long(civil: entry.date), entry.isUnpaid ? Self.unpaidInterest.lowercased() : nil, amount(entry.amount)].compactMap(\.self).joined(separator: ", ")
 	}
-	public func spoken(_ kept: InterestKept) -> String { "\(spoken(kept.entry)), \(Self.kept(kept.reason).lowercased())" }
+	public func spoken(_ kept: InterestKept) -> String { "\(spoken(kept.entry)), \(Self.spokenKept(kept.reason))" }
+
+	private static func spokenKept(_ reason: InterestKeptReason) -> String {
+		switch reason {
+		case .cleared: "cleared"
+		case .reconciled: "reconciled"
+		case .ownAmount: "amount you entered"
+		}
+	}
 
 	// MARK: Interest day
 

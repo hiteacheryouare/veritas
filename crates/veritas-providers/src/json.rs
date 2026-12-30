@@ -22,7 +22,7 @@ use veritas_domain::{
 
 use veritas_domain::{
 	AccountId, AccountInterest, AccountRate, AddedInterest, CivilDate, HeldDays, InterestKind,
-	InterestPeriod, InterestSpan, LoanMethod, LocalTime, MAX_RATE_E8, PaidEvery, PeriodStatus,
+	InterestPeriod, InterestSpan, LoanMethod, LocalTime, MAX_LOAN_RATE_E8, PaidEvery, PeriodStatus,
 	Posting, RateBasis, SavingsCompounding, SpanReason, UnpaidFigure,
 };
 
@@ -427,8 +427,8 @@ impl Wire for AccountRate {
 			path,
 		)?;
 		let rate_e8: i64 = field(o, "rate_e8", path)?;
-		if !(0..=MAX_RATE_E8).contains(&rate_e8) {
-			return Err(bad(&format!("{path}.rate_e8"), "0 to 100000000"));
+		if !(0..=MAX_LOAN_RATE_E8).contains(&rate_e8) {
+			return Err(bad(&format!("{path}.rate_e8"), "0 to 1000000000"));
 		}
 		Ok(AccountRate {
 			account: field(o, "account", path)?,
@@ -1519,7 +1519,7 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			.entry((account.clone(), None))
 			.or_insert_with(|| AccountRate::first(account, bps * 10_000));
 	}
-	Ok(BudgetData {
+	let data = BudgetData {
 		budget_type: field(o, "budget_type", path)?,
 		accounts: values_get(
 			at("accounts")?,
@@ -1738,7 +1738,15 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			)?,
 			None => BTreeMap::new(),
 		},
-	})
+	};
+	let mut rates = data.account_rates.values();
+	if rates.any(|rate| rate.rate_e8 > data.max_rate_of(&rate.account)) {
+		return Err(bad(
+			&here("account_rates"),
+			"rates up to 100000000 for savings",
+		));
+	}
+	Ok(data)
 }
 
 impl ExportProvider for JsonExport {

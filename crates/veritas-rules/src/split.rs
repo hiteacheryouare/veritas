@@ -31,7 +31,7 @@ use crate::sides::{Joins, Sides, nearness, principal_line, unjoined};
 pub use facts::{LoanBill, LoanDay, LoanFacts, WholePayment};
 pub use prefill::{CountedTwice, Prefill, PrefillFor};
 
-/// No balance at a rate up to 100% is too large to hold.
+/// No balance at a rate up to 1,000% is too large to hold.
 fn one_month(base: Money, rate_e8: i64, unit: SmallestUnit) -> Money {
 	month_interest(base, rate_e8, unit).unwrap_or(Money::from_minor(i64::MAX))
 }

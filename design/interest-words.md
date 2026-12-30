@@ -150,8 +150,8 @@ Every field that takes a rate.
 | Under the card, starting to pay again | We'll add interest one last time, through {date}. |
 | Under the card, not paying and interest is charged, interest builds every day | We'll add this loan's interest to the balance on the last day of each month. |
 | The same, interest builds by the month | We'll add this loan's interest to the balance each month. |
-| Under the card, when payments in days that stop being covered have no interest recorded and nothing else changes | The payments on {dates} have no interest recorded, so after this the balance will be too low by the interest in them. |
-| The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
+| Under the card, when payments in days that stop being covered have no interest recorded and nothing else changes | The payments on {dates} have no interest recorded, so once you save, the balance will be too low by the interest in them. |
+| The same, one payment | The payment on {date} has no interest recorded, so once you save, the balance will be too low by the interest in it. |
 | Under the card, what saving adds when it changes nothing already there, one entry, before the sentence about each month | Saving adds an interest entry of {amount} on {date}. |
 | The same, several entries | Saving adds interest entries from {first} to {last}, {amount} in all. |
 | Disclosure | More Options |
@@ -195,7 +195,7 @@ Every field that takes a rate.
 | Buttons, keeping payments whole | Cancel, Keep Payments Whole |
 | Buttons, a found rate | Back, Use {rate}% |
 | Not saved, because the loan changed meanwhile | This loan changed while the list was open, so we saved nothing. The list now shows what happens if you go ahead. |
-| The same, and nothing already on it would change now | This loan changed while this was open, so we saved nothing. Saving now won't change any interest already on it. |
+| The same, and nothing already on it would change now | This loan changed while the list was open, so we saved nothing. Saving now won't change any interest already on it. |
 | Not saved, because what the press adds is different now | This loan changed while this was open, so we saved nothing. Check the new figures before you go ahead. |
 | VoiceOver, another amount | {date}, {amount}, changes to {amount} |
 | VoiceOver, another date | {date}, {amount}, moves to {date} |

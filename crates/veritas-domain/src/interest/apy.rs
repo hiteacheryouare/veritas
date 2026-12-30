@@ -118,7 +118,7 @@ pub fn inferred_apy(
 }
 
 /// `interest x per_year / base`, for the rate a loan charged. `None` when it
-/// would be more than 100% a year. `base` is a sum over days, or one balance.
+/// would be more than a loan can have. `base` is a sum over days, or one balance.
 pub fn inferred_rate(
 	interest: Money,
 	base: i128,
@@ -141,7 +141,7 @@ pub fn inferred_rate(
 	let (Ok(low), Ok(high)) = (i64::try_from(low), i64::try_from(high)) else {
 		return Ok(None);
 	};
-	if low > super::MAX_RATE_E8 {
+	if low > super::MAX_LOAN_RATE_E8 {
 		return Ok(None);
 	}
 	Ok(Some(

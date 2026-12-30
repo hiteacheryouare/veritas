@@ -49,8 +49,8 @@ pub struct ScheduledFlows {
 	/// "Estimated from the amounts".
 	pub estimated_splits: Vec<AccountId>,
 	/// Loans with a known split, no interest line and no rate, so interest is
-	/// taken as 0 (FC-2): "No interest line on the last payment, interest
-	/// taken as 0". The flag is the core's, so the screen never infers it.
+	/// taken as 0 (FC-2): "No interest recorded on its last payment, so
+	/// its interest counts as 0". The flag is the core's, so the screen never infers it.
 	pub interest_assumed_zero: Vec<AccountId>,
 	/// Every loan whose payment the forecast splits into flows (FC-2), with
 	/// or without a note.
@@ -70,7 +70,7 @@ impl<'a> From<&'a ScheduledFlows> for Known<'a> {
 }
 
 /// FC-2's label for a loan in `interest_assumed_zero`.
-pub const NO_INTEREST_LINE: &str = "No interest line on the last payment, interest taken as 0";
+pub const NO_INTEREST_LINE: &str = "No interest recorded on its last payment, so its interest counts as 0";
 
 /// FC-2's label for a loan in `estimated_splits`.
 pub const ESTIMATED_SPLIT: &str = "Estimated from the amounts";
@@ -84,7 +84,7 @@ pub struct EscrowSource {
 }
 
 impl EscrowSource {
-	/// "Escrow taken from {category} {amount}", plus ", the same category as
+	/// "Escrow taken from {category} {amount}", plus ", the same envelope as
 	/// the interest" when the two share one.
 	pub fn text(&self, budget: &BudgetData) -> String {
 		let name = self
@@ -93,7 +93,7 @@ impl EscrowSource {
 			.and_then(|id| budget.categories.get(id))
 			.map_or("Uncategorized", |category| category.name.as_str());
 		let shared = if self.same_category_as_interest {
-			", the same category as the interest"
+			", the same envelope as the interest"
 		} else {
 			""
 		};
@@ -668,14 +668,16 @@ impl Forecaster<'_> {
 				.rows()
 				.iter()
 				.filter(|row| {
-					row.parent.as_ref() == Some(parent) && row.kind() == TransactionKind::Expense
+					row.parent.as_ref() == Some(parent)
+						&& row.kind() == TransactionKind::Expense
+						&& !self.shared_splits.is_anothers(&row.id, loan)
 				})
 				.collect(),
 			None => Vec::new(),
 		};
 		let mapped = last
 			.split
-			.map(|parent| self.budget.loan_payment_parts_of(parent))
+			.map(|parent| self.parts_for(parent, loan))
 			.unwrap_or_default();
 		// FC-2: a payment with no expense lines has nothing to identify, so
 		// its split is known like a mapped one.
@@ -919,6 +921,7 @@ impl Forecaster<'_> {
 					row.kind() == TransactionKind::Expense
 						&& row.category.as_ref() == interest_category
 						&& row.parent.is_some()
+						&& !self.shared_splits.is_anothers(&row.id, loan)
 						&& payments.iter().any(|payment| payment.parent == row.parent)
 				})
 				.map(|row| row.amount),
@@ -930,6 +933,17 @@ impl Forecaster<'_> {
 			principal,
 			is_ahead,
 		}))
+	}
+
+	/// The recorded parts of a payment that are for one loan (D76).
+	fn parts_for(
+		&self,
+		payment: &TransactionId,
+		loan: &AccountId,
+	) -> Vec<(LoanPart, &Transaction)> {
+		let mut parts = self.budget.loan_payment_parts_for(payment, loan);
+		parts.retain(|(_, line)| !self.shared_splits.is_anothers(&line.id, loan));
+		parts
 	}
 
 	/// Every payment to a loan in the register, future ones too, oldest first.
@@ -964,6 +978,7 @@ impl Forecaster<'_> {
 		for row in rows {
 			if let Some(paid) = row.parent.as_ref().and_then(|id| found.get_mut(id))
 				&& row.kind() == TransactionKind::Expense
+				&& !self.shared_splits.is_anothers(&row.id, loan)
 			{
 				paid.lines.push(LoanLine {
 					row: &row.id,
@@ -974,7 +989,7 @@ impl Forecaster<'_> {
 			}
 		}
 		for (id, paid) in &mut found {
-			let mapped = self.budget.loan_payment_parts_for(id, loan);
+			let mapped = self.parts_for(id, loan);
 			if !mapped.is_empty() {
 				let lines = mapped.into_iter();
 				paid.lines = lines

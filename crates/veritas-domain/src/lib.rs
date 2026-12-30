@@ -77,10 +77,11 @@ pub use import_source::{ImportSource, ImportSourceRow};
 pub use interest::{
 	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest, AddedRow,
 	Built, DaysInYear, HeldDays, InterestColumns, InterestKind, InterestPeriod, InterestPeriodRow,
-	InterestSpan, InterestSpanRow, LOAN_INTEREST_NOTE, LoanMethod, MAX_RATE_E8, PaidEvery,
-	PeriodStatus, Posting, RateBasis, RateHistory, RateProblem, SavingsCompounding, SmallestUnit,
+	InterestSpan, InterestSpanRow, LOAN_INTEREST_NOTE, LoanMethod, MAX_LOAN_RATE_E8,
+	MAX_SAVINGS_RATE_E8, PaidEvery, PeriodStatus, Posting, RateBasis, RateHistory, RateProblem, SavingsCompounding, SmallestUnit,
 	SpanReason, UnpaidFigure, UnpaidFigureRow, apy_from_rate, day_after, day_before, days_between,
-	inferred_apy, inferred_rate, interest_day_from, interest_day_until, month_interest, parse_rate,
+	inferred_apy, inferred_rate, interest_day_from, interest_day_until, is_high_loan_rate,
+	month_interest, parse_rate,
 	rate_from_apy, rate_text,
 };
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};

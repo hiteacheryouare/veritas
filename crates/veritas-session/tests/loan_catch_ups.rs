@@ -196,6 +196,24 @@ fn two_loans(home: i64, car: i64, lines: &[BillLine]) -> Book {
 	with_lines(book, 254_000, lines)
 }
 
+#[test]
+fn the_next_payment_opens_with_the_loans_own_lines() {
+	let lines = [to("home", None), to("car", Some(60_000))];
+	let mut book = two_loans(FAR_FROM_PAID, 5_000_000, &lines);
+	book.run("2027-01-01");
+	for (loan, total, interest) in [("home", 194_000, 112_500), ("car", 60_000, 25_000)] {
+		let loan = AccountId::new(loan);
+		let parts = book.data().loan_payment_parts.values();
+		let recorded = parts
+			.filter(|part| part.loan.as_ref() == Some(&loan) && part.part == LoanPart::Interest)
+			.filter_map(|part| book.data().transactions.get(&part.line))
+			.max_by_key(|line| line.date);
+		assert_eq!(recorded.unwrap().amount, cents(-interest));
+		let opens = loans::payment_defaults(book.data(), &loan, day("2027-02-01")).unwrap();
+		assert_eq!(opens.total, Some(cents(total)), "{loan}");
+	}
+}
+
 /// How each loan's interest is worked out, by name.
 type Method = (&'static str, Option<LoanMethod>);
 

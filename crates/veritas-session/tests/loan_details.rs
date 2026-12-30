@@ -291,7 +291,11 @@ fn what_the_form_refuses() {
 	no(&book, |details| details.paying = not_since("2027-01-01"));
 	save(&mut book, |details| details.rate_e8 = Some(RATE));
 	no(&book, |details| details.rate_e8 = None);
-	no(&book, |details| details.rate_e8 = Some(100_000_001));
+	let above = plan(&book, |details| details.rate_e8 = Some(1_000_000_010));
+	assert_eq!(
+		above.unwrap_err().to_string(),
+		CoreError::Invalid("Enter a rate from 0% to 1,000%.".to_owned()).to_string()
+	);
 	no(&book, |details| {
 		details.last_payment = Some(day("2027-01-11"))
 	});
@@ -308,6 +312,44 @@ fn what_the_form_refuses() {
 		};
 	});
 	no(&book, |details| details.paying = paying_from("2027-01-05"));
+}
+
+/// INT-2.1.
+#[test]
+fn a_loan_grows_by_hundreds_of_percent() {
+	for (rate_e8, method, expected) in [
+		(400_000_000, LoanMethod::Daily365, [-407_671, -368_219]),
+		(1_000_000_000, LoanMethod::Daily365, [-1_019_178, -920_548]),
+		(400_000_000, LoanMethod::Monthly, [-400_000, -400_000]),
+		(1_000_000_000, LoanMethod::Monthly, [-1_000_000, -1_000_000]),
+	] {
+		let mut book = owing("2027-01-01", AccountLabel::PersonalLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(rate_e8);
+			details.method = method;
+			details.payment_day = Some(1);
+			details.paying = not_since("2027-01-01");
+		});
+		run(&mut book, "2027-03-01");
+		let amounts: Vec<i64> = added(&book).iter().map(|(_, amount)| *amount).collect();
+		assert_eq!(amounts, expected, "{rate_e8} {method:?}");
+	}
+}
+
+/// Interest on interest at 1,000% passes what an account can hold in 4 years.
+#[test]
+fn a_loan_that_outgrows_what_we_can_hold_is_refused_whole() {
+	let book = owing("2027-01-01", AccountLabel::PersonalLoan, 1_200_000);
+	let saved = plan(&book, |details| {
+		details.rate_e8 = Some(1_000_000_000);
+		details.method = LoanMethod::Daily365;
+		details.paying = Paying::No {
+			since: day("2020-01-01"),
+			interest: StillBuilding::Yes,
+			added: ChargedOnAdded::From(day("2020-01-01")),
+		};
+	});
+	assert_eq!(saved.unwrap_err(), CoreError::Overflow);
 }
 
 /// INT-4.6's rows, through the form and the daily run.
@@ -5101,6 +5143,50 @@ fn a_payment_after_an_entry_that_waits_says_what_it_may_have_paid() {
 			drop_payment(&mut book, date);
 			assert_eq!(may_be_paid(&book)[0], (november.clone(), 6_707, None));
 		}
+	}
+}
+
+/// INT-6.2 and INT-6.14: Add All stops before an entry a payment may have paid,
+/// and a shortened list still shows it.
+#[test]
+fn an_entry_that_may_be_paid_is_answered_by_itself() {
+	for (today, ends) in [
+		("2027-01-02", &["2026-11-30", "2026-12-31"][..]),
+		(
+			"2027-05-02",
+			&[
+				"2026-11-30",
+				"2026-12-31",
+				"2027-01-31",
+				"2027-02-28",
+				"2027-03-31",
+				"2027-04-30",
+			],
+		),
+	] {
+		let mut book = unpaid_since_november(today);
+		book.undo();
+		let first = &today[..8];
+		pay(&mut book, &format!("{first}01"), 5_000, 5_000);
+		let entries = waiting(&book);
+		assert!(entries.iter().map(|entry| entry.0.as_str()).eq(ends.iter().copied()));
+		let paid = may_be_paid(&book).into_iter().map(|entry| entry.2);
+		let last = ends.len() - 1;
+		assert!(paid.eq((0..=last).map(|at| (at == last).then_some(5_000))), "{today}");
+
+		let page = interest::account_today(book.data(), &loan(), book.today).unwrap();
+		assert_eq!(interest::can_add(&page.waiting), last);
+		let hidden = interest::hidden_entries(&page.waiting).unwrap();
+		let hidden = hidden.map_or(Vec::new(), |rest| rest.ends);
+		let expected = if last < 4 { &[][..] } else { &ends[3..last] };
+		assert!(hidden.iter().map(ToString::to_string).eq(expected.iter().copied()));
+
+		let answered = interest::add_all(book.data(), None, book.today, 1.0).unwrap();
+		assert_eq!(answered.added, last);
+		book.act(|_, _, _| Ok(answered.rows.clone())).unwrap();
+		assert_eq!(waiting(&book).len(), 1);
+		let answered = interest::add_all(book.data(), None, book.today, 1.0).unwrap();
+		assert_eq!(answered.added, 0);
 	}
 }
 

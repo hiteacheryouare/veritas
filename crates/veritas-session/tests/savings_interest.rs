@@ -894,6 +894,36 @@ fn on_again_inside_an_added_month_offers_nothing_for_it() {
 	assert_eq!(interest_rows(&book), added);
 }
 
+/// INT-2.1.
+#[test]
+fn savings_earn_no_more_than_100_percent() {
+	let mut book = bank(Posting::Ask);
+	set_rate(&mut book, "2027-02-01", 100_000_000);
+	let entry = |rate_e8| RateEntry {
+		from: Some(day("2027-02-01")),
+		rate_e8,
+		basis: RateBasis::Nominal,
+		waives_unpaid: false,
+	};
+	let refused = CoreError::Invalid("Enter a rate from 0% to 100%.".to_owned());
+	let set = interest::set_rate(book.data(), &savings(), &entry(101_000_000), book.today);
+	assert_eq!(set.unwrap_err(), refused);
+	let from = Some(day("2027-02-01"));
+	let edited = interest::replace_rate(
+		book.data(),
+		&savings(),
+		from,
+		&entry(101_000_000),
+		book.today,
+	);
+	assert_eq!(edited.unwrap_err(), refused);
+	let typed = SavingsSettings {
+		rate: Some((101_000_000, RateBasis::Apy)),
+		..settings(Posting::Ask)
+	};
+	assert_eq!(save(&mut book, &typed).unwrap_err(), refused);
+}
+
 #[test]
 fn the_only_rate_deleted_turns_it_off() {
 	let mut book = bank(Posting::Ask);

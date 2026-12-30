@@ -380,7 +380,7 @@ public final class LoanDetailsModel: Identifiable {
 	public var note: String? {
 		var lines: [String?] = []
 		if isStartingToPay { lines.append(preview?.addsThrough.flatMap { $0 == preview?.adds?.last ? nil : words.addsThrough($0) }) }
-		if let preview, !hasChanges { lines += [words.unsplit(preview.payments, withYear: false), preview.adds.map(words.savingAdds)] }
+		if let preview, !hasChanges { lines += [words.unsplit(preview.payments, withYear: false, saving: true), preview.adds.map(words.savingAdds)] }
 		if !isPaying, isBuilding { lines.append(InterestWords.addsInterest(method)) }
 		let shown = lines.compactMap(\.self)
 		return shown.isEmpty ? nil : shown.joined(separator: " ")

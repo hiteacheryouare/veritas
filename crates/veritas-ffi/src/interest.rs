@@ -710,10 +710,14 @@ fn interest_rates(data: &BudgetData, account: &AccountId) -> Result<InterestRate
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct InterestAdded {
 	pub entries: u32,
-	/// Different months among them.
+	/// Different months among the periods' entries.
 	pub months: u32,
 	/// The last day of the one entry's month, when it is one month.
 	pub month: Option<String>,
+	/// The dates of the entries for unpaid interest the person typed, oldest
+	/// first. They are in no month.
+	#[uniffi(default = [])]
+	pub unpaid_on: Vec<String>,
 }
 
 pub(crate) fn interest_added(ends: &[CivilDate]) -> InterestAdded {
@@ -724,6 +728,7 @@ pub(crate) fn interest_added(ends: &[CivilDate]) -> InterestAdded {
 		entries: count(ends.len()),
 		months: count(months.len()),
 		month: day(ends.first().copied().filter(|_| months.len() == 1)),
+		unpaid_on: Vec::new(),
 	}
 }
 
@@ -1301,6 +1306,7 @@ pub enum InterestAnswer {
 		since: String,
 		after: String,
 	},
+	/// More than 100% a year, or 1,000% for a loan.
 	OverAHundred,
 }
 
@@ -1346,7 +1352,7 @@ fn answer(found: core::Finding, usual: veritas_domain::LoanMethod) -> InterestAn
 			since: since.to_string(),
 			after: after.to_string(),
 		},
-		core::Finding::OverAYear => InterestAnswer::OverAHundred,
+		core::Finding::TooHigh => InterestAnswer::OverAHundred,
 	}
 }
 
@@ -2003,17 +2009,34 @@ pub enum InterestRateText {
 		rate_e8: i64,
 	},
 	NotANumber,
-	/// Below 0 or above 100.
+	/// Below 0 or above 100, or above 1,000 for a loan.
 	OutOfRange,
 	/// More than 5.
 	TooManyDecimals,
 }
 
-/// v87. Reads a typed percentage: `4.4`, `4,4` and `4.40%` are 4400000.
+/// v87. Reads a savings account's typed percentage: `4.4`, `4,4` and `4.40%`
+/// are 4400000.
 #[uniffi::export]
 pub fn read_interest_rate(text: String) -> InterestRateText {
+	read_rate(&text, veritas_domain::MAX_SAVINGS_RATE_E8)
+}
+
+/// v89. [`read_interest_rate`] for a loan, which can charge up to 1,000%.
+#[uniffi::export]
+pub fn read_loan_rate(text: String) -> InterestRateText {
+	read_rate(&text, veritas_domain::MAX_LOAN_RATE_E8)
+}
+
+/// v89. Whether a loan's rate is high enough to ask about before saving it.
+#[uniffi::export]
+pub fn loan_rate_needs_confirming(rate_e8: i64) -> bool {
+	veritas_domain::is_high_loan_rate(rate_e8)
+}
+
+fn read_rate(text: &str, most: i64) -> InterestRateText {
 	use veritas_domain::RateProblem;
-	match veritas_domain::parse_rate(&text) {
+	match veritas_domain::parse_rate(text, most) {
 		Ok(rate_e8) => InterestRateText::Rate { rate_e8 },
 		Err(RateProblem::NotANumber) => InterestRateText::NotANumber,
 		Err(RateProblem::OutOfRange) => InterestRateText::OutOfRange,
