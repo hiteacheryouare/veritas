@@ -1157,6 +1157,32 @@ fn a_row_typed_over_has_what_had_built_before_the_figure() {
 	}
 }
 
+/// Nor when it is beside a cleared row whose days a payoff paid.
+#[test]
+fn an_entry_moved_beside_a_cleared_row_is_settled_once() {
+	for (figure, from, paid_off, to, entry) in [
+		(3_000, "2026-12-17", "2026-11-29", "2026-11-14", 3_000),
+		(17_480, "2026-12-17", "2026-11-22", "2026-11-21", 12_533),
+		(17_480, "2026-12-06", "2026-11-15", "2026-11-14", 14_492),
+	] {
+		let mut book = unpaid_since_november("2026-12-31");
+		clear(&mut book, "2026-11-30");
+		pay(&mut book, from, 2_567, 2_567);
+		uses_all(&mut book);
+		let whole = owed(&book);
+		pay(&mut book, paid_off, whole, 0);
+		uses_all(&mut book);
+		saves(&mut book, |details| details.unpaid = Some(cents(figure)));
+		move_payment(&mut book, from, to);
+		if let Some(at) = offers(&book).iter().position(|one| one.0 == to) {
+			let found = any_offer(&book, at).unwrap();
+			uses(&mut book, &found);
+		}
+		assert!(offers(&book).iter().all(|one| one.0 != to), "{figure} {to}");
+		assert!(added(&book).contains(&on(to, entry)), "{:?}", added(&book));
+	}
+}
+
 /// What an entry has now never decides what it comes to, so Use settles it.
 #[test]
 fn an_entry_between_two_payoffs_is_settled_once() {
@@ -1823,6 +1849,9 @@ proptest::proptest! {
 			let row = &book.data().transactions[&found.row];
 			let holds = if row.tombstone { Money::ZERO } else { row.amount };
 			proptest::prop_assert_eq!(holds, found.now, "{:?}", found);
+			let again = (0..offers(&book).len()).filter_map(|nth| any_offer(&book, nth));
+			let again: Vec<_> = again.filter(|one| one.row == found.row).collect();
+			proptest::prop_assert!(again.is_empty(), "{:?} again: {:?}", found, again);
 			used += 1;
 			proptest::prop_assert!(used < 40, "never settles: {:?}", offers(&book));
 		}

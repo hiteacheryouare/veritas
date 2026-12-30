@@ -51,6 +51,8 @@ pub(crate) struct Workable {
 	/// For the others, what we would work each out to be and what of that is from
 	/// before the day.
 	pub(super) own: BTreeMap<(CivilDate, About), (Money, Money)>,
+	/// Our typed entries count at what they come to instead of what they hold.
+	uses_entries: bool,
 }
 
 /// Interest unpaid just after the latest payment, or when a loan never paid
@@ -236,7 +238,10 @@ impl LoanInterest {
 	/// How the rows that stay as they are across one of `days` split there.
 	pub(crate) fn workable_across(&self, days: &[About]) -> Result<Workable, CoreError> {
 		let mut trial = LoanInterest {
-			workable: Workable::default(),
+			workable: Workable {
+				uses_entries: true,
+				..Workable::default()
+			},
 			..self.clone()
 		};
 		for period in &self.periods {
@@ -274,7 +279,10 @@ impl LoanInterest {
 				trial.workable.ours.insert(period.end);
 			}
 		}
-		Ok(trial.workable)
+		Ok(Workable {
+			uses_entries: false,
+			..trial.workable
+		})
 	}
 
 	pub(super) fn is_near(&self, one: Money, other: Money) -> bool {
@@ -363,6 +371,16 @@ impl<'a> Walk<'a> {
 			paid: Money::ZERO,
 			unpaid: Some(figure.id.clone()),
 		};
+		if self.loan.workable.uses_entries && !figure.fixed {
+			let its = |row: &&mut LoanRow| match &row.adds {
+				Some(Adds::Unpaid { figure: id, .. }) => row.id.is_some() && *id == figure.id,
+				_ => false,
+			};
+			if let Some(row) = self.rows.iter_mut().find(its) {
+				row.amount = tile.interest.checked_neg()?;
+				self.count_rows()?;
+			}
+		}
 		self.push(tile)
 	}
 
