@@ -15,10 +15,14 @@ extension View {
 /// button doesn't take them, so the field is made to hand over what it shows.
 @MainActor
 enum DateTyping {
-	/// The click goes on to whatever is under it, so the keys end up there when it takes them.
-	fileprivate static func clicked(_ event: NSEvent) {
-		guard let picker = event.window?.firstResponder as? NSDatePicker, !picker.bounds.contains(picker.convert(event.locationInWindow, from: nil)) else { return }
-		handOver(picker)
+	/// A click goes on to whatever is under it, so the keys end up there when it takes them.
+	fileprivate static func saw(_ event: NSEvent) {
+		guard let picker = event.window?.firstResponder as? NSDatePicker else { return }
+		if event.type == .keyDown {
+			DateYears.shared.types(in: picker)
+		} else if !picker.bounds.contains(picker.convert(event.locationInWindow, from: nil)) {
+			handOver(picker)
+		}
 	}
 
 	/// For a press with no click, such as VoiceOver's.
@@ -32,7 +36,33 @@ enum DateTyping {
 	}
 }
 
-/// Watches for clicks while any date field is in a window. All of them share one watch, and only the field with the keys reacts.
+/// Reads a year typed as "26" as 2026. AppKit takes it for the year 26, and in a field with an earliest day it hands over that
+/// day instead, so the earliest day is off while someone types and kept to here.
+@MainActor
+private final class DateYears: NSObject, NSDatePickerCellDelegate {
+	static let shared = DateYears()
+	private let earliest = NSMapTable<NSDatePickerCell, NSDate>.weakToStrongObjects()
+
+	func types(in picker: NSDatePicker) {
+		picker.delegate = self
+		guard let cell = picker.cell as? NSDatePickerCell, let first = cell.minDate else { return }
+		earliest.setObject(first as NSDate, forKey: cell)
+		cell.minDate = nil
+	}
+
+	func datePickerCell(_ cell: NSDatePickerCell, validateProposedDateValue proposed: AutoreleasingUnsafeMutablePointer<NSDate>, timeInterval: UnsafeMutablePointer<TimeInterval>?) {
+		var date = DateTyping.withWholeYear(proposed.pointee as Date)
+		if let first = earliest.object(forKey: cell) {
+			earliest.removeObject(forKey: cell)
+			if cell.minDate == nil { cell.minDate = first as Date }
+		}
+		if let first = cell.minDate { date = max(date, first) }
+		if let last = cell.maxDate { date = min(date, last) }
+		proposed.pointee = date as NSDate
+	}
+}
+
+/// Watches for clicks and keys while any date field is in a window. All of them share one watch, and only the field with the keys reacts.
 private struct DateClicks: NSViewRepresentable {
 	func makeNSView(context: Context) -> Watcher { Watcher() }
 	func updateNSView(_ view: Watcher, context: Context) {}
@@ -51,8 +81,8 @@ private struct DateClicks: NSViewRepresentable {
 					NSEvent.removeMonitor(clicks)
 					Self.clicks = nil
 				} else if Self.watching > 0, Self.clicks == nil {
-					Self.clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-						MainActor.assumeIsolated { DateTyping.clicked(event) }
+					Self.clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { event in
+						MainActor.assumeIsolated { DateTyping.saw(event) }
 						return event
 					}
 				}
@@ -65,6 +95,14 @@ private struct DateClicks: NSViewRepresentable {
 }
 
 extension DateTyping {
+	static func withWholeYear(_ date: Date) -> Date {
+		let calendar = Calendar(identifier: .gregorian)
+		var parts = calendar.dateComponents([.era, .year, .month, .day, .hour, .minute, .second], from: date)
+		guard parts.era == 1, let year = parts.year, year < 100 else { return date }
+		parts.year = year + 2_000
+		return calendar.date(from: parts) ?? date
+	}
+
 	static var isWatchingClicks: Bool { DateClicks.Watcher.isWatched }
 }
 

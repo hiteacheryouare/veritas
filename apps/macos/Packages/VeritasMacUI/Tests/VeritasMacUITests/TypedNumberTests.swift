@@ -133,31 +133,81 @@ struct TypedNumberTests {
 		try #require(TakeoverWindow.views(in: window.host, of: NSDatePicker.self).first, "a date field")
 	}
 
-	/// The first digit of a month is January until a second one makes it October. The field already shows it.
-	@Test func aDateTypedOneDigitAtATime() async throws {
+	/// Presses while the field still waits for a second digit. It hands its date over by itself after about a second, and a
+	/// press later than that would pass whatever Save does.
+	private func quickly(_ typed: [String], in window: TakeoverWindow, _ press: () async throws -> Void) async rethrows {
+		let clock = ContinuousClock(), start = clock.now
+		for key in typed { window.typeKey(key, code: key == "\t" ? 48 : 0) }
+		try await press()
+		#expect(clock.now - start < .milliseconds(800), "too late to show anything")
+	}
+
+	private enum DatePress: String, CaseIterable { case returnKey = "Return", click = "a click on Save", voiceOver = "a VoiceOver press on Save" }
+
+	/// The first digit of a month is January until a second one makes it October, and a year of two digits is one of this
+	/// century. The field already shows it.
+	@Test(arguments: [(["1"], "2027-01-15"), (["\t", "\t", "2", "6"], "2026-11-15")]) func aDateTypedJustBeforeSave(_ typed: [String], _ saves: String) async throws {
 		try await withAllFeaturesBudget { workspace in
 			let model = BillsModel(workspace: workspace)
 			await model.load()
-			for way in Way.allCases {
+			for way in DatePress.allCases {
 				try await PinnedClock.hold { clock in
 					let before = Set(model.bills.map(\.id))
 					let editing = try await bill(in: model) { ($0.repeats, $0.firstDate) = (false, "2027-11-15") }
-					let form = Form(field: "", typed: "1", save: "billEditor.save", view: AnyView(BillEditor(model: model, editing: editing)))
-					let window = TakeoverWindow(size: CGSize(width: 1100, height: 900)) { PresentedOnce(size: .medium) { form.view.environment(\.locale, Locale(identifier: "en_US")) } }
+					let window = TakeoverWindow(size: CGSize(width: 1100, height: 900)) { PresentedOnce(size: .medium) { BillEditor(model: model, editing: editing).environment(\.locale, Locale(identifier: "en_US")) } }
 					defer { window.close() }
+					let save = try await Press.enabled("billEditor.save", in: window)
 					await window.settle(0.6)
-					let picker = try picker(in: window)
-					try #require(window.window.makeFirstResponder(picker))
-					window.typeKey(form.typed)
-					try await press(way, form, in: window, clock)
+					let middle = try await window.middle(of: "billEditor.save")
+					try #require(window.window.makeFirstResponder(try picker(in: window)))
+					clock.moveOn()
+					await quickly(typed, in: window) {
+						switch way {
+						case .returnKey: await window.pressInField(.return, at: clock.now)
+						case .click: window.click(middle)
+						case .voiceOver: _ = save.perform(NSSelectorFromString("accessibilityPerformPress"))
+						}
+					}
 					// Return finishes the date, and the next one saves.
-					if way == .returnKey { await clock.press(.return, in: window) }
+					if way == .returnKey {
+						clock.moveOn()
+						await clock.press(.return, in: window)
+					}
 					#expect(await window.until(20) { model.editing == nil }, "\(way.rawValue)")
 					let saved = try #require(model.bills.first { !before.contains($0.id) })
-					#expect(saved.draft?.date == .once(date: "2027-01-15"), "\(way.rawValue): \(String(describing: saved.draft?.date))")
+					#expect(saved.draft?.date == .once(date: saves), "\(way.rawValue): \(String(describing: saved.draft?.date))")
 				}
 			}
 		}
+	}
+
+	/// The field hands a date over by itself after a pause, in the middle of a year too.
+	@Test func aYearTypedWithPauses() async throws {
+		let year = ["\t", "\t"], day = { (text: String) in try #require(CivilDate.date(text)) }
+		let limits = try day("2026-11-20")...day("2029-06-30")
+		for (typed, range, says) in [
+			([year + ["2", "6"]], nil, "2026-11-15"), ([year + ["2", "0"], ["2", "6"]], nil, "2026-11-15"), ([year + ["2", "0"], ["2", "0", "2", "6"]], nil, "2026-11-15"),
+			([year + ["1", "2", "6"]], nil, "0126-11-15"),
+			([year + ["2", "8"]], limits, "2028-11-15"), ([year + ["2", "6"]], limits, "2026-11-20"), ([year + ["3", "0"]], limits, "2029-06-30"),
+			([year + ["2", "0", "2", "8"]], limits, "2028-11-15")
+		] as [([[String]], ClosedRange<Date>?, String)] {
+			let dates = Dates()
+			dates.range = range
+			let window = TakeoverWindow { DatesForm(dates: dates) }
+			defer { window.close() }
+			await window.settle(0.6)
+			let first = try firstPicker(in: window)
+			try #require(window.window.makeFirstResponder(first))
+			for keys in typed {
+				for key in keys { window.typeKey(key, code: key == "\t" ? 48 : 0) }
+				await window.settle(1.5)
+			}
+			#expect(dates.shown[0] == says && CivilDate.text(first.dateValue) == says, "\(typed) \(dates.shown[0])")
+		}
+	}
+
+	private func firstPicker(in window: TakeoverWindow) throws -> NSDatePicker {
+		try #require(TakeoverWindow.views(in: window.host, of: NSDatePicker.self).max { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY })
 	}
 
 	// MARK: Rules
@@ -294,8 +344,7 @@ struct TypedNumberTests {
 	}
 
 	/// A click as the app gets it, so what watches for clicks sees it.
-	private func click(_ identifier: String, in window: TakeoverWindow) async throws {
-		let point = try await window.middle(of: identifier)
+	private func click(_ point: CGPoint, in window: TakeoverWindow) throws {
 		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
 			NSApp.sendEvent(try #require(NSEvent.mouseEvent(
 				with: type, location: CGPoint(x: point.x, y: window.host.bounds.height - point.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -308,6 +357,7 @@ struct TypedNumberTests {
 	@Observable
 	fileprivate final class Dates {
 		var first = CivilDate.date("2027-11-15") ?? .distantPast
+		var range: ClosedRange<Date>?
 		var second = CivilDate.date("2027-11-15") ?? .distantPast
 		var name = ""
 		let amount = AmountFieldModel(amount: 1_100, style: .commaDot, reader: CoreAmountReader())
@@ -320,7 +370,7 @@ struct TypedNumberTests {
 
 		var body: some View {
 			VStack {
-				DatePicker("First", selection: $dates.first, displayedComponents: .date)
+				DatePicker("First", selection: $dates.first, in: dates.range ?? Date.distantPast...Date.distantFuture, displayedComponents: .date)
 					.veritasDatePicker()
 					.accessibilityIdentifier("dates.first")
 				DatePicker("Second", selection: $dates.second, displayedComponents: .date)
@@ -348,20 +398,27 @@ struct TypedNumberTests {
 			defer { window.close() }
 			await window.settle(0.6)
 			let pickers = TakeoverWindow.views(in: window.host, of: NSDatePicker.self)
-			let first = try #require(pickers.max { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY })
+			let first = try firstPicker(in: window)
 			let second = try #require(pickers.first { $0 !== first })
+			let middle = try await window.middle(of: "dates.\(place)")
 			try #require(window.window.makeFirstResponder(first))
+			let clock = ContinuousClock(), start = clock.now
 			window.typeKey("1")
 			#expect(dates.shown == ["2027-11-15", "2027-11-15"], "the field still waits for a second digit")
 			if place == "menu" {
-				let middle = try await window.middle(of: "dates.menu")
 				let down = NSEvent.mouseEvent(
 					with: .leftMouseDown, location: CGPoint(x: middle.x, y: window.host.bounds.height - middle.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
 					windowNumber: window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
 				)
-				#expect(await ShownMenu.choose("One", in: window) { down.map(NSApp.sendEvent) }, "the menu opens")
+				var isAtOnce = false
+				let opens = await ShownMenu.choose("One", in: window) {
+					down.map(NSApp.sendEvent)
+					isAtOnce = dates.shown[0] == "2027-01-15" && clock.now - start < .milliseconds(800)
+				}
+				#expect(opens && isAtOnce, "the menu opens, and the date is there before it")
 			} else {
-				try await click("dates.\(place)", in: window)
+				try click(middle, in: window)
+				#expect(dates.shown[0] == "2027-01-15" && clock.now - start < .milliseconds(800), "\(place), at once")
 			}
 			await window.settle()
 			#expect(dates.shown == ["2027-01-15", "2027-11-15"], "\(place)")
@@ -392,10 +449,11 @@ struct TypedNumberTests {
 			defer { window.close() }
 			_ = try await Press.enabled("billEditor.cancel", in: window)
 			await window.settle(0.6)
+			let cancel = try await window.middle(of: "billEditor.cancel"), steps = workspace.stepCount
 			try #require(window.window.makeFirstResponder(try picker(in: window)))
-			window.typeKey("1")
-			let steps = workspace.stepCount
-			if byClick { try await click("billEditor.cancel", in: window) } else { await window.press(.escape) }
+			try await quickly(["1"], in: window) {
+				if byClick { try click(cancel, in: window) } else { await window.press(.escape) }
+			}
 			#expect(await window.until(10) { window.center.entries.isEmpty })
 			#expect(workspace.stepCount == steps && workspace.alert == nil)
 		}

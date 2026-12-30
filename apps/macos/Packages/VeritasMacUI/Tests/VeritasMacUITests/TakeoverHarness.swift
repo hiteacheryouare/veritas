@@ -157,13 +157,15 @@ final class TakeoverWindow {
 		await settle()
 	}
 
-	/// Types one character on whatever has the keys, for a control that isn't a text field.
-	func typeKey(_ character: String) {
+	/// Types one character on whatever has the keys, for a control that isn't a text field. The app has no window with the keys
+	/// in a test, so it only shows the event to what watches for keys, and the window gets it after.
+	func typeKey(_ character: String, code: UInt16 = 0) {
 		for type in [NSEvent.EventType.keyDown, .keyUp] {
 			let event = NSEvent.keyEvent(
 				with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-				context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 0
+				context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code
 			)!
+			if NSApp.keyWindow == nil { NSApp.sendEvent(event) }
 			window.sendEvent(event)
 		}
 	}
