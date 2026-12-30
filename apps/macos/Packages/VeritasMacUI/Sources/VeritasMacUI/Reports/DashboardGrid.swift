@@ -170,6 +170,8 @@ private struct WidgetCard: View {
 			.gesture(model.isEditing && canMove ? moveGesture(.local) : nil)
 			.onHover { isHovering = $0 }
 			.onChange(of: DropHold.Check(slot: slot, isLoading: model.isLoading, hold: hold)) { endHoldIfOver() }
+			.accessibilityElement(children: .contain)
+			// After the element is made, or VO-Shift-M can't open it.
 			.contextMenu {
 				if opens { Button("Open") { actions.open(card) } }
 				menu
@@ -177,7 +179,6 @@ private struct WidgetCard: View {
 				PinMenuButton(model: model.workspace, pin: .report(.pinned(card: card)))
 				if canMove { placement }
 			}
-			.accessibilityElement(children: .contain)
 			.accessibilityLabel(card.spoken(format: model.format))
 			.accessibilityAction(named: "Open") { if opens { actions.open(card) } }
 			.accessibilityIdentifier("widget.\(card.id)")
