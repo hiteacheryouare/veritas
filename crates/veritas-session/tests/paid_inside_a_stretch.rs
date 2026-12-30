@@ -1476,6 +1476,55 @@ fn a_cleared_row_a_later_payoff_keeps_up_counts_the_same() {
 	}
 }
 
+/// INT-11.1: a row a payoff keeps down is in the books at the 6800 it shows, so
+/// the typed figure is owed what it has beyond that.
+#[test]
+fn a_typed_figure_counts_a_row_a_payoff_keeps_down_at_what_it_shows() {
+	for (figure, from, entry) in [(6_803, "2026-12-02", 3), (6_900, "2026-12-26", 100)] {
+		for clears in [false, true] {
+			let mut book = nobody_pays(true, "2027-02-04");
+			pays(&mut book, "2026-11-01", 0, 1);
+			pays(&mut book, "2027-01-01", 0, 1);
+			says_unpaid(&mut book, figure);
+			let whole = owed(&book);
+			pays(&mut book, "2027-01-02", whole, 1);
+			let moved = stretch(from, None);
+			set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
+			run(&mut book, "2027-02-04");
+			assert_eq!(typed(&book), vec![on("2027-01-01", entry)]);
+			if clears {
+				clear(&mut book, "2027-01-01");
+			}
+			uses_all(&mut book);
+			assert_eq!(typed(&book), vec![on("2027-01-01", entry)], "{clears}");
+		}
+	}
+}
+
+/// INT-4.1h: a payoff's interest goes to the month in progress before an entry
+/// from before it, also when that month has a row. Of 8758, 1958 is left for the
+/// 3674, and principal paid the rest.
+#[test]
+fn a_payoff_pays_the_month_in_progress_before_an_earlier_entry() {
+	for clears in [false, true] {
+		let mut book = nobody_pays(true, "2027-02-04");
+		pays(&mut book, "2027-01-01", 0, 1_209);
+		pays(&mut book, "2026-12-06", 0, 2_785);
+		says_unpaid(&mut book, 6_480);
+		uses_all(&mut book);
+		let whole = owed(&book);
+		pays(&mut book, "2027-01-06", whole - 4_873, 8_758);
+		let moved = stretch("2026-12-18", None);
+		set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
+		run(&mut book, "2027-02-04");
+		if clears {
+			clear(&mut book, "2027-01-01");
+		}
+		assert_eq!(typed(&book), vec![on("2027-01-01", 1_716)], "{clears}");
+		assert_eq!((offers(&book), owed(&book)), (vec![], -7_011), "{clears}");
+	}
+}
+
 /// INT-4.1h: a payoff's principal pays the rest of a month its stretch ended in
 /// before a row gets any back, so a row cleared at more than it comes to leaves
 /// less for it.
@@ -1549,26 +1598,9 @@ fn known_limit_a_moved_stretch_of_a_monthly_loan_changes_with_a_cleared_row() {
 	}
 }
 
-/// The entry of the figure typed can stay or go too.
+/// The entry of the figure typed can be offered another amount too.
 #[test]
-fn known_limit_a_moved_stretch_keeps_a_typed_entry_with_a_cleared_row() {
-	for (cleared, entry) in [(false, &[][..]), (true, &[("2027-01-01", 3)])] {
-		let mut book = nobody_pays(true, "2027-02-04");
-		pays(&mut book, "2026-11-01", 0, 1);
-		pays(&mut book, "2027-01-01", 0, 1);
-		says_unpaid(&mut book, 6_803);
-		let whole = owed(&book);
-		pays(&mut book, "2027-01-02", whole, 1);
-		let moved = stretch("2026-12-02", None);
-		set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
-		run(&mut book, "2027-02-04");
-		if cleared {
-			clear(&mut book, "2027-01-01");
-		}
-		uses_all(&mut book);
-		let entry: Vec<_> = entry.iter().map(|(end, amount)| on(end, *amount)).collect();
-		assert_eq!(typed(&book), entry, "{cleared}");
-	}
+fn known_limit_a_moved_stretch_offers_a_typed_entry_at_0_with_a_cleared_row() {
 	for (cleared, comes_to) in [(false, None), (true, Some(0))] {
 		let mut book = nobody_pays(true, "2027-02-04");
 		pays(&mut book, "2026-11-16", 0, 1);

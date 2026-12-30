@@ -424,6 +424,7 @@ impl<'a> Walk<'a> {
 		let (day, never) = (largest.day, largest.never_paid);
 		let (before, across, running) = self.across(day, never)?;
 		let (held, open) = self.open_beside((day, never), running)?;
+		let open = less(open, self.kept_down_before((day, never))?);
 		// Owed whatever is left of the balance, as when its row isn't there.
 		let open = more(more(across, held), open);
 		let counts = |figure: &Figure| Self::is_earlier(figure, (day, never), figures);
@@ -947,6 +948,26 @@ impl<'a> Walk<'a> {
 			}
 		}
 		Ok((before, across, running))
+	}
+
+	/// What of the days before `day` a payoff keeps out of our rows, since none
+	/// before it comes to more than it did.
+	fn kept_down_before(&self, (day, never): About) -> Result<Money, CoreError> {
+		let mut all = Money::ZERO;
+		for period in &self.loan.periods {
+			let Some(below) = self.by_payoffs.below.get(&period.end) else {
+				continue;
+			};
+			let part = if self.loan.splits_at(period, (day, never)) {
+				self.share_before(day, period, *below)?
+			} else if period.end == day && !never {
+				*below
+			} else {
+				continue;
+			};
+			all = more(all, part);
+		}
+		Ok(all)
 	}
 
 	/// How far a row is above what its days charge before any payment. Interest a

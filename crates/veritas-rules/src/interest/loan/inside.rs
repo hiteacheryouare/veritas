@@ -324,7 +324,13 @@ impl<'a> Walk<'a> {
 		for at in 0..self.tiles.len() {
 			let tile = &self.tiles[at];
 			if let Some(was) = self.was(tile) {
-				self.tiles[at].interest = tile.interest.min(self.loan.unit.round(was));
+				let keeps = tile.interest.min(self.loan.unit.round(was));
+				let loses = less(tile.interest, keeps);
+				if loses > Money::ZERO && tile.unpaid.is_none() {
+					let below = self.so_far.below.entry(tile.end).or_default();
+					*below = more(*below, loses);
+				}
+				self.tiles[at].interest = keeps;
 			}
 		}
 		self.count_open()

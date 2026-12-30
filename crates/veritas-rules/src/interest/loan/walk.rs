@@ -88,6 +88,8 @@ pub(super) struct Walk<'a> {
 /// What payoffs do to rows, by the last day of each (INT-11.1).
 #[derive(Clone, Debug, Default)]
 pub(super) struct ByPayoffs {
+	/// How far they keep a row of ours below what it works out to.
+	pub(super) below: BTreeMap<CivilDate, Money>,
 	/// How far they keep a row of ours above what it works out to.
 	pub(super) above: BTreeMap<CivilDate, Money>,
 	/// What their principal paid of a row that stays as it is, and it doesn't
@@ -147,7 +149,7 @@ impl LoanInterest {
 	) -> Result<Walk<'_>, CoreError> {
 		let days = (on, closed);
 		let (walk, found) = self.steps_with(days, &said, stops, &ByPayoffs::default())?;
-		if found.above.is_empty() && found.in_place.is_empty() {
+		if found.above.is_empty() && found.below.is_empty() && found.in_place.is_empty() {
 			return Ok(walk);
 		}
 		Ok(self.steps_with(days, &said, stops, &found)?.0)
