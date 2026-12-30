@@ -19,6 +19,7 @@ struct BillEditor: View {
 	@State private var picksIcon = false
 	@State private var isSaving = false
 	@State private var triedToSave = false
+	@State private var press = SavePress()
 	/// Where another choice in the editor moved it, until it's back or the person files it themselves.
 	@State private var turnedInto: BillFiling?
 	@State private var chosenFiling: BillFiling
@@ -122,6 +123,7 @@ struct BillEditor: View {
 		.task(id: editing.draft.payeeId) { await loans.read(payee: editing.draft.payeeId, envelope: editing.draft.categoryId) }
 		.task(id: [split.key, amountKind, low.text] as [AnyHashable]) { await divide() }
 		.purposeConfirmation(principal.confirmation, isPresented: $isConfirmingPrincipal) { save() }
+		.readsBeforeSaving(linesToRead, $press)
 		.onChange(of: suggestionParts) { suggestIcon() }
 		.takeover(isPresented: $picksIcon, size: .medium) {
 			IconPicker(name: editing.draft.name ?? "", icon: editing.shownIcon) { choice in
@@ -135,6 +137,14 @@ struct BillEditor: View {
 		.focusOnAppear($isNameFocused, when: editing.isNew)
 		.tracksUnsavedEdits(unsavedDraft)
 		.containerIdentifier("sheet.billEditor")
+	}
+
+	private var linesToRead: LinesToRead { linesToRead(for: editing, amountKind) }
+
+	private func linesToRead(for bill: BillEditing, _ kind: BillAmountKind) -> LinesToRead {
+		var warnings = ["estimate": bill.draft.autoPost ? BillWords.estimate(kind) : nil]
+		for index in bill.extras?.draft.conditions.indices ?? 0..<0 { warnings["extra\(index)"] = bill.warning(forExtraCondition: index) }
+		return LinesToRead(warnings: warnings)
 	}
 
 	private var unsavedDraft: [AnyHashable] {
@@ -220,7 +230,7 @@ struct BillEditor: View {
 						RuleConditionRow(
 							editing: extrasBinding, index: index, context: model, amounts: extraAmounts,
 							fields: RuleMenus.billExtraConditionFields, prefix: "billEditor.extra",
-							warning: editing.warning(forExtraCondition: index)
+							warning: linesToRead.warnings["extra\(index)"]
 						)
 					}
 					ForEach(actions, id: \.self) { index in
@@ -498,7 +508,7 @@ struct BillEditor: View {
 				.segmentedChoice()
 				.accessibilityIdentifier("billEditor.posting")
 			}
-			if editing.draft.autoPost, let estimate = BillWords.estimate(amountKind) {
+			if let estimate = linesToRead.warnings["estimate"] {
 				divider
 				WarningLine(estimate)
 					.padding(.horizontal, Spacing.s4)
@@ -723,7 +733,7 @@ struct BillEditor: View {
 	}
 
 	private func save() {
-		guard !isSaving, !NSEvent.isRepeatClick() else { return }
+		guard !isSaving, !NSEvent.isRepeatClick(), let read = press.lines() else { return }
 		triedToSave = true
 		guard !paysLoan || principal.isAnswered else { return }
 		isSaving = true
@@ -738,9 +748,15 @@ struct BillEditor: View {
 				highAmount = amount
 			}
 			var saving = editing
+			let kind = amountKind
 			guard await split.write(to: &saving.draft) else { return }
 			if paysLoan { saving.draft.categoryId = principal.categoryID }
-			saving.draft.amount = BillAmount(kind: amountKind, low: lowAmount, high: highAmount)
+			saving.draft.amount = BillAmount(kind: kind, low: lowAmount, high: highAmount)
+			let lines = linesToRead(for: saving, kind)
+			guard !lines.hasNew(since: read) else {
+				await trackTypedAmount()
+				return press.held(by: lines, since: read)
+			}
 			if let choices = await model.filingChoices(for: saving) { saving.filingChoices = choices }
 			let before = saving.id.flatMap(model.bill)
 			if await model.save(saving, principal: paysLoan ? principal : nil), let before, before.filing.page != saving.filing.page {
