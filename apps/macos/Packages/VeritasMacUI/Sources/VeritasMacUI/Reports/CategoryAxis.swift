@@ -116,7 +116,6 @@ enum AxisLabelWidth {
 		if let heading = value.as(String.self), shown.contains(heading) {
 			AxisValueLabel {
 				Text(heading).font(.text(.caption)).foregroundStyle(.textTertiary).fixedSize()
-					.reportsFrame("month.\(heading)")
 			}
 		}
 	}

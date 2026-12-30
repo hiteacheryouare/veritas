@@ -163,27 +163,29 @@ struct MonthAxisTests {
 
 	@MainActor final class Frames {
 		var all: [String: CGRect] = [:]
+		var picture: AxisInk?
 	}
 
 	typealias Page = CustomReportCardRoomTests.Page
 
-	/// The labels the plan picks at the plot width the chart reported, as they were drawn: each one
-	/// inside the plot, no wider than the plan measured it, and 8 pt or more from the next.
-	static func expectDrawnApart(
-		_ frames: Frames, plot key: String, labels prefix: String, headings: [String], widths: [CGFloat], rhythm: AxisRhythm, _ label: String,
+	/// A month axis label as `monthAxis` draws it.
+	static func caption(_ heading: String) -> AnyView {
+		AnyView(Text(heading).font(.text(.caption)).foregroundStyle(.textTertiary).fixedSize())
+	}
+
+	/// The labels the plan picks at the plot width the chart reported, drawn as planned: each one's
+	/// ink where the same text drawn alone puts it, centred under its category, and no other ink
+	/// under the plot. The plan's own tests cover that those places are inside the plot and apart.
+	static func expectDrawnAsPlanned(
+		_ frames: Frames, plot key: String, headings: [String], widths: [CGFloat], rhythm: AxisRhythm, lines: (Int) -> [AnyView], _ label: String,
 		sourceLocation: SourceLocation = #_sourceLocation
 	) throws {
 		let plot = try #require(frames.all[key], "\(label): the plot reported its frame", sourceLocation: sourceLocation)
 		let picks = AxisLabelPlan.shown(headings, widths: widths, rhythm: rhythm, plot: plot.width)
-		#expect(!picks.isEmpty, "\(label): a \(Int(plot.width)) pt plot labels something", sourceLocation: sourceLocation)
-		let drawn = try picks.map { try #require(frames.all[prefix + headings[$0]], "\(label): \(headings[$0]) is drawn", sourceLocation: sourceLocation) }
-		for (pick, rect) in zip(picks, drawn) {
-			#expect(rect.width <= widths[pick] + 0.5, "\(label): \(headings[pick]) draws \(rect.width) pt, measured \(widths[pick])", sourceLocation: sourceLocation)
-			#expect(rect.minX >= plot.minX - 0.5 && rect.maxX <= plot.maxX + 0.5, "\(label): \(headings[pick]) at \(rect.minX)...\(rect.maxX) leaves the plot \(plot.minX)...\(plot.maxX)", sourceLocation: sourceLocation)
-		}
-		for ((left, right), (a, b)) in zip(zip(drawn, drawn.dropFirst()), zip(picks, picks.dropFirst())) {
-			#expect(right.minX - left.maxX >= AxisLabelPlan.gap - 0.5, "\(label): \(headings[a]) and \(headings[b]) are \(right.minX - left.maxX) pt apart", sourceLocation: sourceLocation)
-		}
+		try #require(!picks.isEmpty, "\(label): a \(Int(plot.width)) pt plot labels something", sourceLocation: sourceLocation)
+		let picture = try #require(frames.picture, sourceLocation: sourceLocation)
+		let faults = try picture.faults(plot: plot, count: headings.count, labels: picks.map { AxisInk.Label(index: $0, width: widths[$0], lines: lines($0)) })
+		#expect(faults.isEmpty, "\(label): \(faults)", sourceLocation: sourceLocation)
 	}
 
 	static func draw(_ view: some View, size: CGSize, until key: String) async throws -> Frames {
@@ -195,6 +197,7 @@ struct MonthAxisTests {
 		host.frame.size = size
 		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
 		window.isReleasedWhenClosed = false
+		window.appearance = NSAppearance(named: .aqua)
 		window.contentView = host
 		defer { window.close() }
 		for _ in 0..<100 where frames.all[key] == nil {
@@ -206,6 +209,7 @@ struct MonthAxisTests {
 			try await Task.sleep(for: .milliseconds(40))
 		}
 		try #require(frames.all[key] != nil, "the chart draws at \(size)")
+		frames.picture = AxisInk(try AxisInk.picture(host), width: size.width)
 		return frames
 	}
 
@@ -252,9 +256,10 @@ struct MonthAxisTests {
 	static func expectCard(_ keys: [String], unit: ReportIntervalUnit, columns: Int64, page: Page, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let frames = try await card(keys, unit: unit, columns: columns, page: page)
 		let headings = ReportPeriod.intervals(keys, unit: unit)
-		try expectDrawnApart(
-			frames, plot: "customReport.plot", labels: "month.", headings: headings, widths: headings.map(AxisLabelWidth.caption),
-			rhythm: AxisRhythm(unit: unit, intervals: keys), "\(keys.count) \(unit) on \(columns) columns, \(page) page", sourceLocation: sourceLocation
+		try expectDrawnAsPlanned(
+			frames, plot: "customReport.plot", headings: headings, widths: headings.map(AxisLabelWidth.caption),
+			rhythm: AxisRhythm(unit: unit, intervals: keys), lines: { [caption(headings[$0])] },
+			"\(keys.count) \(unit) on \(columns) columns, \(page) page", sourceLocation: sourceLocation
 		)
 	}
 
@@ -295,9 +300,9 @@ struct MonthAxisTests {
 		)
 		let headings = ReportPeriod.intervals(keys, unit: unit)
 		#expect(headings.first == DatePreferences.text(civil: first), "\(name): the headings carry the year")
-		try Self.expectDrawnApart(
-			frames, plot: "customReport.plot", labels: "month.", headings: headings, widths: headings.map(AxisLabelWidth.caption),
-			rhythm: AxisRhythm(unit: unit, intervals: keys), "\(name) at 378 pt"
+		try Self.expectDrawnAsPlanned(
+			frames, plot: "customReport.plot", headings: headings, widths: headings.map(AxisLabelWidth.caption),
+			rhythm: AxisRhythm(unit: unit, intervals: keys), lines: { [Self.caption(headings[$0])] }, "\(name) at 378 pt"
 		)
 	}
 
@@ -308,9 +313,9 @@ struct MonthAxisTests {
 		let months = Self.months(from: Month(year: 2025, month: 7), count: count)
 		let headings = ReportPeriod.headings(months)
 		let frames = try await Self.draw(AxisProbe(headings: headings, months: months), size: CGSize(width: width, height: 260), until: "probe.plot")
-		try Self.expectDrawnApart(
-			frames, plot: "probe.plot", labels: "month.", headings: headings, widths: headings.map(AxisLabelWidth.caption),
-			rhythm: .months(months), "\(count) months at \(Int(width)) pt"
+		try Self.expectDrawnAsPlanned(
+			frames, plot: "probe.plot", headings: headings, widths: headings.map(AxisLabelWidth.caption),
+			rhythm: .months(months), lines: { [Self.caption(headings[$0])] }, "\(count) months at \(Int(width)) pt"
 		)
 	}
 
@@ -344,10 +349,19 @@ struct MonthAxisTests {
 		let width = narrow ? ReportLayoutTests.narrowest : ReportLayoutTests.fullScreen
 		let frames = try await Self.draw(NetProfitChart(model: model), size: CGSize(width: width - 2 * Spacing.s5, height: 280), until: "netProfit.plot")
 		let headings = columns.map(model.heading)
-		try Self.expectDrawnApart(
-			frames, plot: "netProfit.plot", labels: "netProfit.month.", headings: headings,
+		try Self.expectDrawnAsPlanned(
+			frames, plot: "netProfit.plot", headings: headings,
 			widths: columns.map { NetProfitChart.labelWidth(model.heading($0), net: $0.netProfit.total, format: model.format) },
-			rhythm: AxisRhythm(columns.map(\.month)), "net profit, \(count) months at \(Int(width)) pt"
+			rhythm: AxisRhythm(columns.map(\.month)),
+			lines: { index in
+				let net = columns[index].netProfit.total
+				return [
+					AnyView(Text(headings[index]).font(.text(.caption)).foregroundStyle(.textSecondary).fixedSize()),
+					AnyView(Text(NetProfitChart.net(net, format: model.format)).font(.figures(.caption, weight: .semibold))
+						.foregroundStyle(net < 0 ? Color.moneyOverspent : Color.textSecondary).fixedSize()),
+				]
+			},
+			"net profit, \(count) months at \(Int(width)) pt"
 		)
 	}
 }

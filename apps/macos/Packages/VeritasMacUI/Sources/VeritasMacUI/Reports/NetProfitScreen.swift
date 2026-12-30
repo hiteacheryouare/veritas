@@ -205,7 +205,6 @@ struct NetProfitChart: View {
 									.foregroundStyle(column.netProfit.total < 0 ? Color.moneyOverspent : Color.textSecondary)
 							}
 							.fixedSize()
-							.reportsFrame("netProfit.month.\(month)")
 						}
 					}
 				}
