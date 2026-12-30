@@ -848,6 +848,79 @@ mod payoffs {
 	}
 }
 
+/// 1200000 at 6.8%, monthly, due the 1st, last paid Nov 1. With `not_paid`,
+/// December's and January's months are in the balance: a stretch of not paying
+/// that ended on Jan 1 added them.
+fn two_months_unpaid(not_paid: bool) -> Book {
+	let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+	book.today = day("2027-01-10");
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.payment_day = Some(1);
+		details.last_payment = Some(day("2026-11-01"));
+		by_month(details);
+	});
+	if not_paid {
+		let ended = stretch("2026-11-02", Some("2027-01-01"));
+		set_span(&mut book, None, Some(ended)).unwrap();
+	}
+	run(&mut book, "2027-01-10");
+	book
+}
+
+/// INT-4.2: a payoff with interest settles every month through the one in
+/// progress, however small its interest is.
+#[test]
+fn a_payoff_settles_every_month_before_it() {
+	for (principal, interest, balance) in [
+		(1_213_600, 1, -13_600),
+		(1_200_000, 1, 0),
+		(1_200_000, 13_600, 0),
+	] {
+		let mut book = two_months_unpaid(false);
+		assert_eq!((added(&book), owed(&book)), (vec![], 1_200_000));
+		pays(&mut book, "2027-01-10", principal, interest);
+		for today in ["2027-01-10", "2027-02-01", "2027-02-10", "2027-03-10"] {
+			run(&mut book, today);
+			let case = format!("{principal} {interest} {today}");
+			assert_eq!((added(&book), offers(&book)), (vec![], vec![]), "{case}");
+			assert_eq!((owed(&book), unpaid(&book)), (balance, 0), "{case}");
+		}
+	}
+}
+
+/// The same with both months in the balance. Interest pays nothing off, so only
+/// principal for all of it is a payoff.
+#[test]
+fn a_payoff_of_months_in_the_balance_takes_the_next_one_too() {
+	for (principal, interest, balance, due, warned) in [
+		(1_213_600, 1, 0, Some(0), None),
+		(1_200_000, 1, 13_600, Some(6_800), None),
+		(1_200_000, 13_600, 13_600, None, Some((13_600, 0))),
+	] {
+		let mut book = two_months_unpaid(true);
+		let rows = [on("2026-12-01", 6_800), on("2027-01-01", 6_800)];
+		assert_eq!((added(&book), owed(&book)), (rows.to_vec(), 1_213_600));
+		let case = format!("{principal} {interest}");
+		assert_eq!(
+			twice(&book, "2027-01-10", principal, interest),
+			warned,
+			"{case}"
+		);
+		pays(&mut book, "2027-01-10", principal, interest);
+		assert_eq!((offers(&book), owed(&book)), (vec![], balance), "{case}");
+		run(&mut book, "2027-02-01");
+		assert_eq!(
+			(added(&book), offers(&book)),
+			(rows.to_vec(), vec![]),
+			"{case}"
+		);
+		if let Some(due) = due {
+			assert_eq!(unpaid(&book), due, "{case}");
+		}
+	}
+}
+
 /// Whole months in a cleared or retyped row that are due by a figure's day are
 /// still unpaid, as they are in one of ours.
 #[test]
@@ -862,9 +935,9 @@ fn a_row_of_two_months_splits_at_a_figure_between_them() {
 			by_month(details);
 		});
 		run(&mut book, "2027-02-04");
-		let whole = owed(&book);
-		pays(&mut book, "2026-12-01", whole, 1);
 		says_unpaid(&mut book, 6_801);
+		let whole = owed(&book);
+		pays(&mut book, "2026-11-02", whole, 0);
 		set_span(&mut book, Some(start), Some(stretch("2026-12-02", None))).unwrap();
 		let rows = [
 			on("2026-12-02", 1),

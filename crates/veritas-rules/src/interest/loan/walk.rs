@@ -61,8 +61,11 @@ pub(super) struct Walk<'a> {
 	pub(super) rests: BTreeMap<CivilDate, Money>,
 	/// The payoffs that settled something, and how much of it can come back.
 	pub(super) settled: Vec<Back>,
-	/// The same of the period it was made in, when that isn't added yet.
+	/// What a payoff can give back to the period it was made in, when that isn't
+	/// added yet.
 	pub(super) put_back: Option<Money>,
+	/// The day being counted has interest paid and leaves nothing owed.
+	pub(super) settles_all: bool,
 	/// A payment left nothing owed.
 	pub(super) is_paid_off: bool,
 	/// What payments made inside a stretch paid of the interest that is in no
@@ -175,6 +178,7 @@ impl LoanInterest {
 			back: Vec::new(),
 			rests: rests.clone(),
 			settled: Vec::new(),
+			settles_all: false,
 			is_paid_off: false,
 			put_back: None,
 			ahead: Money::ZERO,
@@ -389,6 +393,16 @@ impl<'a> Walk<'a> {
 		Ok(found)
 	}
 
+	/// What is owing before a payment takes a month. A figure still owing doesn't
+	/// stop a payoff taking one (INT-11.1).
+	fn owing_for_months(&self, owing: Money) -> Money {
+		if self.settles_all {
+			less(owing, self.typed.unwrap_or_else(|| self.typed_due()))
+		} else {
+			owing
+		}
+	}
+
 	/// The last due date a payment looks at, when it looks at any (INT-4.2).
 	fn looks_to(
 		&self,
@@ -399,6 +413,7 @@ impl<'a> Walk<'a> {
 		let mut last = None;
 		let mut next = next;
 		if payment.dates.is_empty() {
+			let owing = self.owing_for_months(owing);
 			let looks = owing == Money::ZERO && next < ahead_of(payment.on);
 			if next > payment.on && looks {
 				return Ok(Some(next));
@@ -423,7 +438,13 @@ impl<'a> Walk<'a> {
 				}
 			}
 		}
-		while next <= payment.on {
+		// A payoff takes the month in progress, however far off its due date is.
+		let through = if self.settles_all {
+			interest_day_from(payment.on, self.loan.day)?
+		} else {
+			payment.on
+		};
+		while next <= through {
 			last = Some(next);
 			next = self.due_after(next)?;
 		}
@@ -573,6 +594,11 @@ impl<'a> Walk<'a> {
 		}
 	}
 
+	/// Whether a payment that day clears what is unpaid, whatever it pays.
+	pub(super) fn forgives(&self, on: CivilDate) -> bool {
+		matches!(self.covered, Covered::Days { .. }) && self.loan.rates.waives_unpaid(on)
+	}
+
 	/// `part` is what of `whole` is on some of its dates, and `further` when
 	/// earlier ones came before it.
 	fn pay_dates(
@@ -649,12 +675,12 @@ impl<'a> Walk<'a> {
 			}
 		} else if principal > Money::ZERO {
 			left = less(left, owing);
-			let mut oldest = owing == Money::ZERO && !further;
+			let mut oldest = self.owing_for_months(owing) == Money::ZERO && !further;
 			for (due, needs) in match looks_to {
 				Some(last) => self.months(&self.balances, next, taken, last)?,
 				None => Vec::new(),
 			} {
-				if !oldest && !half_of(left, needs) {
+				if !oldest && !self.settles_all && !half_of(left, needs) {
 					break;
 				}
 				oldest = false;

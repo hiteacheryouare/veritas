@@ -26,6 +26,8 @@ impl<'a> Walk<'a> {
 		let inside = self.loan.span_on(on).is_some();
 		let is_over = self.owed_before(on)? <= 0;
 		let pays_off = self.left_after(on)? - self.lowered_before(on) <= 0;
+		let interest = Money::checked_sum(paid.iter().map(|paid| paid.interest))?;
+		self.settles_all = pays_off && !is_over && interest > Money::ZERO;
 		if pays_off {
 			self.pay_off(on, paid)?;
 		}
@@ -40,14 +42,19 @@ impl<'a> Walk<'a> {
 				} else {
 					payment.principal
 				};
-				self.pay_turns(payment.interest, principal);
-				match self.loan.counts(payment) {
-					true if is_over => self.pay_over(payment)?,
-					true => self.pay(payment)?,
-					false => self.pay_only_typed(payment.interest, principal),
+				let counts = self.loan.counts(payment);
+				let forgives = counts && self.forgives(on);
+				self.pay_turns(payment.interest, principal, forgives);
+				if !counts {
+					self.pay_only_typed(payment.interest, principal);
+				} else if is_over && !forgives {
+					self.pay_over(payment)?;
+				} else {
+					self.pay(payment)?;
 				}
 			}
 		}
+		self.settles_all = false;
 		Ok(())
 	}
 

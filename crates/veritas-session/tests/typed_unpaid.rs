@@ -1270,6 +1270,79 @@ fn an_entry_used_before_an_earlier_row_follows_it() {
 	}
 }
 
+/// Monthly, due the 1st, last paid Jan 5, February in the books at 6800 and
+/// `typed` as unpaid.
+fn january_payoff(typed: Option<i64>, since: Option<&str>) -> Book {
+	let mut book = owing("2027-01-05", AccountLabel::AutoLoan, 1_200_000);
+	book.today = day("2027-02-04");
+	saves(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.payment_day = Some(1);
+		details.last_payment = Some(day("2027-01-05"));
+		if let Some(since) = since {
+			details.paying = not_since(since);
+		}
+		by_month(details);
+	});
+	if let Some(figure) = typed {
+		saves(&mut book, |details| details.unpaid = Some(cents(figure)));
+	}
+	run(&mut book, "2027-02-04");
+	book
+}
+
+/// INT-4.2 and INT-11.1: a payoff with interest takes the month in progress,
+/// principal alone takes none, and only what interest left of a figure comes
+/// back to its entry.
+#[test]
+fn a_monthly_payoff_before_the_stretch_ends_at_what_is_owed() {
+	let (near, far) = ("2027-01-23", "2027-01-10");
+	for (paid, typed, principal, interest, entry, february, balance) in [
+		(near, 500, 1_206_800, 300, 200, 6_600, 0),
+		(near, 500, 1_206_800, 500, 0, 6_800, 0),
+		(near, 3_000, 1_205_800, 0, 3_000, 6_800, 4_000),
+		(near, 0, 1_205_800, 0, 0, 6_800, 1_000),
+		(near, 3_000, 1_205_799, 1, 3_000, 2_799, 0),
+		(near, 3_000, 1_200_000, 5_800, 0, 0, 0),
+		(far, 3_000, 1_205_800, 0, 3_000, 6_800, 4_000),
+		(far, 3_000, 1_205_799, 1, 3_000, 2_799, 0),
+		(far, 0, 1_205_799, 1, 0, 5_799, 0),
+	] {
+		for clears in [None, Some(false), Some(true)] {
+			if clears.is_some() && entry != typed || typed == 0 && clears.is_some() {
+				continue;
+			}
+			let mut book = january_payoff((typed > 0).then_some(typed), Some("2027-01-30"));
+			let rows = |entry: i64, february: i64| -> Vec<(String, i64)> {
+				let rows = [("2027-01-30", entry), ("2027-02-01", february)];
+				let rows = rows.into_iter().filter(|row| row.1 > 0);
+				rows.map(|(date, amount)| on(date, amount)).collect()
+			};
+			assert_eq!(added(&book), rows(typed, 6_800));
+			if clears == Some(false) {
+				clear_entry(&mut book, "2027-01-30");
+			}
+			pay(&mut book, paid, principal + interest, interest);
+			if clears == Some(true) {
+				clear_entry(&mut book, "2027-01-30");
+			}
+			let case = format!("{paid} {typed} {principal} {interest} {clears:?}");
+			let changed = [
+				(entry != typed).then(|| on("2027-01-30", entry)),
+				(february != 6_800).then(|| on("2027-02-01", february)),
+			];
+			let changed: Vec<_> = changed.into_iter().flatten().collect();
+			assert_eq!(offers(&book), changed, "{case}");
+			uses_all(&mut book);
+			assert_eq!(
+				(added(&book), owed(&book)),
+				(rows(entry, february), balance),
+				"{case}"
+			);
+		}
+	}
+}
+
 /// An earlier figure's entry counts from the day it is dated, cleared or not.
 #[test]
 fn an_entry_counts_another_moved_to_its_day() {
@@ -1620,6 +1693,8 @@ proptest::proptest! {
 			let today = book.today.to_string();
 			run(&mut book, &today);
 		}
+		let mut oldest_first = Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
+		uses_all(&mut oldest_first);
 		let mut settled = Vec::new();
 		let mut order = order.into_iter().cycle();
 		while let Some(found) = any_offer(&book, order.next().unwrap()) {
@@ -1639,6 +1714,8 @@ proptest::proptest! {
 			settled.push(key);
 			proptest::prop_assert!(settled.len() < 40);
 		}
+		let ends = |book: &Book| (added(book), says(book), owed(book), unpaid(book));
+		proptest::prop_assert_eq!(ends(&book), ends(&oldest_first));
 		run(&mut book, &date_after(start, 95));
 		uses_all(&mut book);
 		let loan_rows = book.data().transactions.values().filter(|row| {
@@ -1655,6 +1732,41 @@ proptest::proptest! {
 			let unpaid = figure.figure.minor().min(says(&book));
 			let holds = unpaid == 0 || owed(&book) >= unpaid;
 			proptest::prop_assert!(holds, "{} beside {}", owed(&book), unpaid);
+		}
+	}
+
+	/// A monthly payoff with interest takes the month in progress once, on any
+	/// day of it, with or without a stretch or a figure (INT-4.2).
+	#[test]
+	fn a_monthly_payoff_takes_the_month_in_progress_once(
+		at in 1..27i64,
+		since in proptest::option::of(1..27i64),
+		typed in proptest::option::of(1..6_000i64),
+		(over, interest) in (0..14_000i64, 1..9_000i64),
+	) {
+		let last = "2027-01-05";
+		let paid = date_after(last, at);
+		let since = since.filter(|since| at + since < 27);
+		let since = since.map(|since| date_after(last, at + since));
+		let mut book = january_payoff(typed, since.as_deref());
+		pay(&mut book, &paid, 1_200_000 + over + interest, interest);
+		uses_all(&mut book);
+		let (entry, february) = if since.is_some() {
+			let left = (typed.unwrap_or(0) - interest).max(0);
+			let entry = left.min(over);
+			(entry, (over - entry).min(6_800))
+		} else {
+			(0, 0)
+		};
+		// An entry a cent off stays as it is.
+		let apart = (owed(&book) - (entry + february - over)).abs();
+		proptest::prop_assert!(apart <= 1, "{} against {}", owed(&book), entry + february - over);
+		for later in ["2027-02-04", "2027-02-20", "2027-03-20"] {
+			run(&mut book, later);
+			proptest::prop_assert!(offers(&book).is_empty());
+			if since.is_none() {
+				proptest::prop_assert_eq!(unpaid(&book), 0, "{}", later);
+			}
 		}
 	}
 
