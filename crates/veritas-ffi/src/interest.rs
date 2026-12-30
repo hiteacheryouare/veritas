@@ -714,6 +714,10 @@ pub struct InterestAdded {
 	pub months: u32,
 	/// The last day of the one entry's month, when it is one month.
 	pub month: Option<String>,
+	/// The dates of the entries for unpaid interest the person typed, oldest
+	/// first. They are in no month.
+	#[uniffi(default = [])]
+	pub unpaid_on: Vec<String>,
 }
 
 pub(crate) fn interest_added(ends: &[CivilDate]) -> InterestAdded {
@@ -724,6 +728,7 @@ pub(crate) fn interest_added(ends: &[CivilDate]) -> InterestAdded {
 		entries: count(ends.len()),
 		months: count(months.len()),
 		month: day(ends.first().copied().filter(|_| months.len() == 1)),
+		unpaid_on: Vec::new(),
 	}
 }
 
