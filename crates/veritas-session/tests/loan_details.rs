@@ -1104,6 +1104,127 @@ fn a_new_payment_day_keeps_the_payment_a_stretch_moved_past() {
 	}
 }
 
+/// 30000000 at 4.625% with 180000 of principal paid on February 1, on a loan
+/// set up as last paid that day.
+fn paid_february_first() -> Book {
+	let mut book = owing("2027-01-01", AccountLabel::Mortgage, 30_000_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.payment_day = Some(1);
+		details.last_payment = Some(day("2027-01-01"));
+	});
+	run(&mut book, "2027-02-02");
+	save_with_due(&mut book, |details| {
+		details.last_payment = Some(day("2027-02-01"));
+	});
+	pay(&mut book, "2027-02-01", 180_000, 0);
+	book
+}
+
+/// `earlier` is recorded before the loan is said not to be paid from January 31.
+fn unpaid_since_an_earlier_payment(earlier: &str, interest: i64) -> Book {
+	let mut book = paid_february_first();
+	pay(&mut book, earlier, 180_000, interest);
+	save_with_due(&mut book, |details| {
+		details.paying = not_since("2027-01-31");
+	});
+	book
+}
+
+fn on_the_second(details: &mut LoanDetails) {
+	details.payment_day = Some(2);
+}
+
+fn on_the_first(details: &mut LoanDetails) {
+	details.payment_day = Some(1);
+}
+
+type Change = fn(&mut LoanDetails);
+
+/// The known limit under INT-4.1a's `accrue_from`: the loan counts from January
+/// 30's payment, which is taken as January's though it has no interest in it.
+/// January's 115625 belongs on the loan, which makes the balance 29755625.
+#[test]
+fn known_limit_a_payment_before_a_stretch_leaves_its_month_out() {
+	let january = ("2027-02-01", -115_625);
+	let without = (29_640_000, vec![]);
+	let right = (29_755_625, rows(&[january]));
+	let state = |book: &Book| (owed(book), added(book));
+	let correct = |book: &mut Book| {
+		drop_payment(book, "2027-01-30");
+		pay(book, "2027-01-30", 180_000, 0);
+	};
+	let changes: [(Change, Change); 2] = [(daily, by_month), (on_the_second, on_the_first)];
+	let change_and_back = |book: &mut Book, (there, back): (Change, Change)| {
+		let planned = save_with_due(book, there);
+		let changed = planned.reworked.iter().map(|one| one.was.on);
+		let named: Vec<_> = planned
+			.removed
+			.dates
+			.iter()
+			.copied()
+			.chain(changed)
+			.collect();
+		assert_eq!(named, [day("2027-02-01")], "the confirm lists it");
+		save_with_due(book, back);
+	};
+
+	let mut left_out = vec![unpaid_since_an_earlier_payment("2027-01-30", 0)];
+	for change in changes {
+		let mut book = paid_february_first();
+		save_with_due(&mut book, |details| {
+			details.paying = not_since("2027-01-31");
+		});
+		pay(&mut book, "2027-01-30", 180_000, 0);
+		assert_eq!(state(&book), right);
+		change_and_back(&mut book, change);
+		left_out.push(book);
+	}
+
+	for mut book in left_out {
+		assert_eq!(state(&book), without);
+
+		let mut late = Book::with("2027-02-02", |data| data.clone_from(book.data()));
+		run(&mut late, "2027-03-02");
+		assert_eq!(added(&late), rows(&[("2027-03-01", -114_238)]));
+		correct(&mut late);
+		assert_eq!(offers(&late), rows(&[("2027-03-01", -114_683)]));
+		uses(&mut late, "2027-03-01");
+		let both = rows(&[january, ("2027-03-01", -114_683)]);
+		for on in ["2027-03-02", "2027-03-03", "2027-03-04"] {
+			run(&mut late, on);
+			assert_eq!(state(&late), (29_870_308, both.clone()), "{on}");
+			assert_eq!(offers(&late), []);
+		}
+
+		correct(&mut book);
+		for on in ["2027-02-02", "2027-02-03", "2027-02-04"] {
+			run(&mut book, on);
+			assert_eq!(state(&book), right, "{on}");
+			assert_eq!(offers(&book), []);
+		}
+		for change in changes {
+			change_and_back(&mut book, change);
+			assert_eq!(state(&book), without, "it has to be repeated");
+			correct(&mut book);
+			assert_eq!(state(&book), right);
+		}
+	}
+}
+
+/// INT-4.1a, beside the known limit: a payment more than 15 days before a due
+/// date leaves that month to be added, and one that has interest and reaches
+/// principal pays it.
+#[test]
+fn a_payment_before_a_stretch_pays_the_month_it_is_for() {
+	let state = |book: &Book| (owed(book), added(book));
+	let sixteen_days = unpaid_since_an_earlier_payment("2027-01-16", 0);
+	let january = rows(&[("2027-02-01", -115_625)]);
+	assert_eq!(state(&sixteen_days), (29_755_625, january));
+	let with_interest = unpaid_since_an_earlier_payment("2027-01-30", 1_000);
+	assert_eq!(state(&with_interest), (29_641_000, vec![]));
+}
+
 #[test]
 fn a_balance_that_stops_including_its_interest_gives_a_stretch_back() {
 	let payments = ["2026-11-14", "2026-12-14"];
@@ -1984,6 +2105,67 @@ fn set_rate(book: &mut Book, from: &str, rate_e8: i64) {
 	};
 	book.act(|data, today, _| interest::set_rate(data, &loan(), &entry, today))
 		.unwrap();
+}
+
+/// The known limit under INT-4.2's `daily_simple`: interest from Jan 1 to 15,
+/// 3353, is left out, so 6781 is right where 3428 is filled in.
+#[test]
+fn known_limit_principal_alone_drops_the_interest_built_before_it() {
+	let after_extra = || {
+		let mut book = owing("2027-01-01", AccountLabel::AutoLoan, 1_240_000);
+		pay(&mut book, "2027-01-01", 45_000, 5_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.last_payment = Some(day("2027-01-01"));
+		});
+		run(&mut book, "2027-01-16");
+		assert_eq!(unpaid(&book), 3_353);
+		pay(&mut book, "2027-01-16", 50_000, 0);
+		assert_eq!(unpaid(&book), 0);
+		book
+	};
+	let holds = |mut book: Book| {
+		assert_eq!((owed(&book), unpaid(&book)), (1_111_781, 0));
+		for (on, built) in [("2027-02-02", 207), ("2027-02-03", 414)] {
+			run(&mut book, on);
+			assert_eq!((owed(&book), unpaid(&book)), (1_111_781, built));
+		}
+	};
+
+	let mut typed = after_extra();
+	run(&mut typed, "2027-02-01");
+	assert_eq!(unpaid(&typed), 3_428);
+	assert_eq!(offers_on(&typed, "2027-02-01"), Some(3_428));
+	pay(&mut typed, "2027-02-01", 45_000, 6_781);
+	holds(typed);
+
+	let mut posted = after_extra();
+	posted.add(
+		"debt",
+		&Bill {
+			posts_transaction: true,
+			..loan_bill("2027-02-01", 45_000)
+		},
+	);
+	posted.run("2027-02-01");
+	let payment = posted.posted("debt", "2027-02-01").unwrap();
+	let interest = |book: &Book| {
+		let mut lines = book.lines(&payment).into_iter();
+		lines.find(|(category, _)| category == "interest")
+	};
+	assert_eq!(interest(&posted), Some(("interest".to_owned(), 3_428)));
+	let corrected = PaymentDraft {
+		id: Some(payment.clone()),
+		..draft("2027-02-01", 45_000, 6_781)
+	};
+	posted
+		.act(|data, today, clock| {
+			let rules = RuleBook::new(data);
+			loans::record_payment(data, &corrected, &rules, today, clock).map(|(rows, _)| rows)
+		})
+		.unwrap();
+	assert_eq!(interest(&posted), Some(("interest".to_owned(), 6_781)));
+	holds(posted);
 }
 
 /// INT-4.2: a due date whose month's figure is 0 is not a month due, so the next
