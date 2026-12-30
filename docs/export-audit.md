@@ -510,7 +510,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_account_identity`: `emoji`, `logo` → comes back. Not shown in Actual. List only
 - `veritas_account_identity`: `image` → comes back. Not shown in Actual. List says pictures are in the file
 - `veritas_account_interest`: `account_id` → key
-- `veritas_account_interest`: `active`, `posting`, `interest_day`, `paid_every`, `compounding`, `loan_method`, `category_id`, `accrue_from`, `periods_from`, `unpaid_at_start`, `unpaid_asked_on`, `rate_check_months`, `rate_confirmed_on`, `remind_on`, `known_balance`, `known_balance_on`, `earlier_balance`, `earlier_balance_on`, `left_unpaid`, `left_unpaid_on`, `last_paid_on`, `first_due_on`, `interest_included_through`, `set_up_paid_on` → comes back. Not shown in Actual. List says so (INT-13)
+- `veritas_account_interest`: `active`, `posting`, `interest_day`, `paid_every`, `compounding`, `loan_method`, `category_id`, `accrue_from`, `periods_from`, `unpaid_asked_on`, `rate_check_months`, `rate_confirmed_on`, `remind_on`, `known_balance`, `known_balance_on`, `earlier_balance`, `earlier_balance_on`, `last_paid_on`, `first_due_on`, `interest_included_through`, `set_up_paid_on` → comes back. Not shown in Actual. List says so (INT-13)
 - `veritas_account_meta`: `account_id` → key
 - `veritas_account_meta`: `kind`, `label` → comes back. Not shown in Actual. List only
 - `veritas_account_meta`: `loan_rate_bps` → written at export for loans, today's rate in basis points, only for reading. Read on import when `veritas_account_rate` has nothing for the account (INT-2.3)
@@ -548,7 +548,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_import_source`: `external_id` → comes back. Also goes to `transactions.financial_id` when empty (7.2)
 - `veritas_import_source`: `transaction_id`, `provider`, `account_id`, `fingerprint`, `batch_id` → comes back. Not shown in Actual. No line needed
 - `veritas_interest_period`: `account_id`, `period_end` → key
-- `veritas_interest_period`: `period_start`, `status`, `transaction_id`, `computed`, `holds_from`, `holds_through`, `took_unpaid` → comes back. Actual shows the row. No line needed
+- `veritas_interest_period`: `period_start`, `status`, `transaction_id`, `computed`, `holds_from`, `holds_through` → comes back. Actual shows the row. No line needed
 - `veritas_interest_span`: `account_id`, `starts` → key
 - `veritas_interest_span`: `until`, `capitalizes_on`, `reason`, `asked_paying` → comes back. Actual shows the interest rows. No line needed
 - `veritas_unpaid_figure`: `id`, `account_id`, `never_paid`, `day`, `figure`, `status`, `computed`, `transaction_id` → comes back. Actual shows the entry. No line needed
@@ -582,7 +582,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 
 - `account_groups`: `id`, `name`, `sort_order`, `tombstone` → Actual's `account_groups`
 - `account_identities`: `account_id`, `emoji`, `logo`, `image` → `veritas_account_identity`
-- `account_interest`: `account_id`, `active`, `posting`, `interest_day`, `paid_every`, `compounding`, `loan_method`, `category_id`, `accrue_from`, `periods_from`, `unpaid_at_start`, `unpaid_asked_on`, `rate_check_months`, `rate_confirmed_on`, `remind_on`, `known_balance`, `known_balance_on`, `earlier_balance`, `earlier_balance_on`, `left_unpaid`, `left_unpaid_on`, `last_paid_on`, `first_due_on`, `interest_included_through`, `set_up_paid_on` → `veritas_account_interest`
+- `account_interest`: `account_id`, `active`, `posting`, `interest_day`, `paid_every`, `compounding`, `loan_method`, `category_id`, `accrue_from`, `periods_from`, `unpaid_asked_on`, `rate_check_months`, `rate_confirmed_on`, `remind_on`, `known_balance`, `known_balance_on`, `earlier_balance`, `earlier_balance_on`, `last_paid_on`, `first_due_on`, `interest_included_through`, `set_up_paid_on` → `veritas_account_interest`
 - `account_rates`: `account_id`, `effective_from`, `rate_e8`, `basis`, `waives_unpaid` → `veritas_account_rate`
 - `account_treatment`: `account_id`, `kind`, `label`, `valuation_cadence` → `veritas_account_meta`
 - `accounts`: `id`, `name`, `off_budget`, `closed`, `group_id`, `sort_order`, `tombstone`, `last_reconciled` → Actual's `accounts`
@@ -615,7 +615,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `budget_pins`: `pin`, `position` → `veritas_pin`
 - `holds`: `month`, `amount` → Actual's `zero_budget_months`
 - `import_sources`: `transaction_id`, `provider`, `account_id`, `external_id`, `fingerprint`, `batch_id` → `veritas_import_source`
-- `interest_periods`: `account_id`, `period_end`, `period_start`, `status`, `transaction_id`, `computed`, `holds_from`, `holds_through`, `took_unpaid` → `veritas_interest_period`
+- `interest_periods`: `account_id`, `period_end`, `period_start`, `status`, `transaction_id`, `computed`, `holds_from`, `holds_through` → `veritas_interest_period`
 - `interest_spans`: `account_id`, `starts`, `until`, `capitalizes_on`, `reason`, `asked_paying` → `veritas_interest_span`
 - `loan_payment_parts`: `id`, `payment_id`, `line_id`, `part`, `tombstone`, `loan_id`, `computed` → `veritas_loan_payment_part`
 - `loan_terms`: `account_id`, `payment`, `payment_day`, `lender` → `veritas_account_meta`

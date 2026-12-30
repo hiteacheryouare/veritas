@@ -43,16 +43,6 @@ impl Cuts {
 			Cuts::InBalance(through) => Ok((Some(day_after(through)?), None)),
 		}
 	}
-
-	/// Whether the balance has what a row through `last` took of a typed unpaid
-	/// figure, as it does unless that was about a payment since.
-	fn has_taken(self, settings: &AccountInterest, last: CivilDate) -> bool {
-		let Cuts::InBalance(through) = self else {
-			return false;
-		};
-		let since = |(day, _)| day > through && day <= last;
-		!settings.left_unpaid.is_some_and(since)
-	}
 }
 
 /// Cuts each row `picks` that has days before `start`, the day interest counts
@@ -116,20 +106,7 @@ pub(super) fn cut(
 			}
 		}
 		let all = days.without(&earlier)?.max(left).max(1);
-		// What it took of a typed figure is for no days.
-		let took = period.took_unpaid;
-		let keeps = took.filter(|_| !cuts.has_taken(settings, period.end));
-		let share = |figure: Money| -> Result<Money, CoreError> {
-			let size = figure.checked_abs()?;
-			let took = took.map_or(Money::ZERO, |took| took.min(size));
-			let built = day_share(size.checked_sub(took)?, left, all, unit)?;
-			let size = built.checked_add(keeps.map_or(Money::ZERO, |_| took))?;
-			if figure.is_negative() {
-				size.checked_neg()
-			} else {
-				Ok(size)
-			}
-		};
+		let share = |figure: Money| day_share(figure, left, all, unit);
 		let figure = period.computed.map(share).transpose()?;
 		if comes_out || figure == Some(Money::ZERO) {
 			let nothing_left = let_go(data, &settings.account, |other| other == period)?;
@@ -151,7 +128,6 @@ pub(super) fn cut(
 			end: named,
 			computed: figure,
 			holds: Some(kept),
-			took_unpaid: keeps,
 			..period.clone()
 		}));
 		if let (Some(row), Some(figure)) = (row, figure) {

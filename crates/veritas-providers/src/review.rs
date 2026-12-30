@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use veritas_domain::{
 	AccountId, BudgetData, CivilDate, HeldDays, ImportSource, MATCH_WINDOW_DAYS, Money, SplitRole,
-	TransactionId,
+	TransactionId, UnpaidFigureId,
 };
 
 use crate::plan::{CorrectionAction, plural};
@@ -54,17 +54,17 @@ pub enum RowStatus {
 	InterestInPayments,
 }
 
-/// The period a file row is the interest of, and what it has now.
+/// The entry a file row is the interest of, and what it has now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InterestRow {
 	pub start: CivilDate,
 	pub end: CivilDate,
 	/// The days of a loan its figure is for.
 	pub holds: Option<HeldDays>,
-	/// How much of it the person typed as unpaid.
-	pub took_unpaid: Option<Money>,
+	/// The unpaid interest a person typed that it is, instead of a period's.
+	pub unpaid: Option<UnpaidFigureId>,
 	pub now: InterestFigure,
-	/// What we work out for the period, signed as its row would be.
+	/// What we work out for it, signed as its row would be.
 	pub ours: Money,
 	/// Only the amounts are close, so the person has to say.
 	pub asks: bool,

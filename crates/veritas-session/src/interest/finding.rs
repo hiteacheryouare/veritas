@@ -197,7 +197,6 @@ pub(super) fn unset(
 		interest_day: 31,
 		accrue_from: today,
 		periods_from: today,
-		unpaid_at_start: None,
 		unpaid_asked_on: None,
 		rate_check_months: None,
 		rate_confirmed_on: None,
@@ -208,7 +207,6 @@ pub(super) fn unset(
 		first_due: None,
 		included_through: None,
 		set_up_paid: None,
-		left_unpaid: None,
 	}
 }
 

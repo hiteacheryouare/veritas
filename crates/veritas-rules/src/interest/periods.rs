@@ -1,5 +1,6 @@
 use veritas_domain::{
-	CivilDate, CoreError, HeldDays, InterestPeriod, Money, PeriodStatus, day_after, day_before,
+	CivilDate, CoreError, HeldDays, InterestPeriod, Money, PeriodStatus, UnpaidFigureId, day_after,
+	day_before,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,10 +44,10 @@ pub struct Tile {
 	pub state: TileState,
 	/// The days whose interest `interest` is. `None` for savings.
 	pub holds: Option<HeldDays>,
-	/// How much of what the person typed as unpaid is in `interest`.
-	pub took: Money,
 	/// How much of it later payments may have paid while it waits (INT-4.1h).
 	pub paid: Money,
+	/// The unpaid interest a person typed that it is, instead of a period's.
+	pub unpaid: Option<UnpaidFigureId>,
 }
 
 pub(crate) type Stretch = (CivilDate, CivilDate, TileState);

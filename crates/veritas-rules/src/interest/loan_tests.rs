@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use veritas_domain::{
 	AccountId, AccountRate, AddedInterest, CivilDate, InterestPeriod, InterestSpan, LoanMethod,
 	Money, PeriodStatus, RateBasis, RateHistory, ScheduleId, SmallestUnit, SpanReason,
-	TransactionId,
+	TransactionId, UnpaidFigureId,
 };
 
 use super::*;
@@ -37,10 +37,9 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		day: due,
 		accrue_from: day(accrue_from),
 		last_paid: None,
-		first_due: None,
 		included: None,
-		unpaid_at_start: Money::ZERO,
-		left_unpaid: None,
+		set_up_paid: None,
+		figures: Vec::new(),
 		rates: rates(&[(None, rate_e8)]),
 		unit: SmallestUnit::CENT,
 		stored: None,
@@ -48,13 +47,15 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		spans: Vec::new(),
 		periods: Vec::new(),
 		fixed: BTreeSet::new(),
-		again: None,
+		workable: BTreeSet::new(),
+		before: Before::default(),
 		rows: vec![LoanRow {
 			id: None,
 			date: day("2020-01-01"),
 			amount: cents(-owed),
-			added: false,
+			adds: None,
 			paid: false,
+			waits: false,
 		}],
 		payments: Vec::new(),
 	}
@@ -90,6 +91,20 @@ fn span(from: &str, until: Option<&str>, capitalizes_on: Option<&str>) -> Intere
 	}
 }
 
+/// What was unpaid when a loan never paid was set up.
+fn unpaid(on: &str, all: i64) -> Figure {
+	Figure {
+		id: UnpaidFigureId::new("typed"),
+		day: day(on),
+		never_paid: true,
+		all: cents(all),
+		status: PeriodStatus::Booked,
+		transaction: None,
+		entry: None,
+		fixed: false,
+	}
+}
+
 fn payment(on: &str, interest: i64, principal: i64) -> LoanPayment {
 	LoanPayment {
 		row: None,
@@ -118,8 +133,9 @@ impl LoanInterest {
 			id: None,
 			date: payment.on,
 			amount: payment.principal,
-			added: false,
+			adds: None,
 			paid: true,
+			waits: false,
 		});
 		self.payments.push(LoanPayment {
 			order: self.payments.len() as f64,
@@ -169,15 +185,33 @@ impl LoanInterest {
 	}
 
 	fn answer(&mut self, tile: &Tile, status: PeriodStatus, interest: i64) {
-		let id = TransactionId::new(tile.end.to_string());
+		let typed = tile.unpaid.as_ref();
+		let id = typed.map_or_else(|| tile.end.to_string(), ToString::to_string);
+		let id = TransactionId::new(id);
 		if status == PeriodStatus::Booked {
 			self.rows.push(LoanRow {
 				id: Some(id.clone()),
 				date: tile.end,
 				amount: cents(-interest),
-				added: true,
+				adds: Some(match typed {
+					Some(figure) => Adds::Unpaid {
+						figure: figure.clone(),
+						after: false,
+					},
+					None => Adds::Period(tile.end),
+				}),
 				paid: false,
+				waits: false,
 			});
+		}
+		if let Some(typed) = typed {
+			let mut figures = self.figures.iter_mut();
+			let figure = figures.find(|figure| &figure.id == typed).unwrap();
+			figure.status = status;
+			if status == PeriodStatus::Booked {
+				(figure.transaction, figure.entry) = (Some(id), Some((tile.end, cents(interest))));
+			}
+			return;
 		}
 		self.periods.push(InterestPeriod {
 			account: AccountId::new("loan"),
@@ -187,7 +221,6 @@ impl LoanInterest {
 			transaction: (status == PeriodStatus::Booked).then_some(id),
 			computed: Some(cents(-tile.interest.minor())),
 			holds: tile.holds,
-			took_unpaid: Some(tile.took).filter(|took| *took > Money::ZERO),
 		});
 	}
 }
@@ -221,7 +254,7 @@ fn a_row_knows_which_days_its_figure_holds() {
 			"2027-02-17 to 2027-02-28",
 		]
 	);
-	monthly.unpaid_at_start = cents(5_000);
+	monthly.figures = vec![unpaid("2027-01-02", 5_000)];
 	assert_eq!(
 		held(monthly, "2027-02-02"),
 		["2027-01-01 to 2027-01-31"],
@@ -391,8 +424,9 @@ fn every_two_weeks_pays_each_month_once() {
 		id: None,
 		date: day("2027-01-01"),
 		amount: cents(79_500),
-		added: false,
+		adds: None,
 		paid: true,
+		waits: false,
 	});
 	table.extend([
 		("2027-01-15", 0, 29_841_000),
@@ -566,8 +600,9 @@ fn forgiven_added_interest_leaves_the_base() {
 		id: None,
 		date: day("2027-07-01"),
 		amount: cents(40_437),
-		added: false,
+		adds: None,
 		paid: false,
+		waits: false,
 	});
 	assert_eq!(forgiven.prefill("2027-08-01"), 6_926);
 	assert_eq!(forgiven.uncovered(day("2027-07-01")).unwrap(), Money::ZERO);
@@ -711,10 +746,10 @@ fn nothing_is_suggested_inside_a_span_or_before_a_payment_with_interest() {
 #[test]
 fn unpaid_interest_from_a_statement_is_due_first() {
 	let mut behind = mortgage();
-	behind.unpaid_at_start = cents(50_000);
+	behind.figures = vec![unpaid("2027-01-02", 50_000)];
 	assert_eq!(behind.prefill("2027-02-01"), 165_625);
 	let mut behind = auto_loan();
-	behind.unpaid_at_start = cents(1_000);
+	behind.figures = vec![unpaid("2027-01-10", 1_000)];
 	assert_eq!(behind.prefill("2027-02-10"), 13_315);
 }
 

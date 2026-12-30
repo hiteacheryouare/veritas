@@ -29,7 +29,7 @@ use veritas_domain::{
 use veritas_reports::{
 	Period, balance_sheet, cash_flow, classify, income_statement, net_profit, owners_equity,
 };
-use veritas_rules::{Entry, InterestBook, LinkedRows, RuleBook, Sides, TileState};
+use veritas_rules::{Answered, Entry, InterestBook, LinkedRows, RuleBook, Sides, TileState};
 use veritas_session::import::{Source, TransactionImport, preview};
 use veritas_session::interest::{self, Paying, RateEntry, SavingsSettings, SpanEntry};
 use veritas_session::loans::{self, Parts, PaymentDraft};
@@ -180,7 +180,7 @@ fn wait(book: &mut Book, days: i64) {
 		book.act(|_, _, _| Ok(daily.booked.clone())).unwrap();
 	}
 	let again = interest::daily(book.data(), book.today, 1.0).unwrap();
-	assert_eq!(again.added, [], "running twice adds nothing");
+	assert!(again.added.is_empty(), "running twice adds nothing");
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -584,7 +584,9 @@ fn start_over(
 	// A month's days before a daily start aren't owed.
 	let monthly =
 		book.data().account_interest[&id(loan)].loan_method() == Some(LoanMethod::Monthly);
-	let waited = |was: &&Entry| was.state == TileState::Held && was.amount != Money::ZERO;
+	let waited = |was: &&Entry| {
+		was.unpaid.is_none() && was.state == TileState::Held && was.amount != Money::ZERO
+	};
 	for was in before.iter().filter(waited) {
 		let days = was.holds.unwrap();
 		let account = id(loan);
@@ -629,7 +631,7 @@ fn all_offered(book: &Book, account: &AccountId) -> BTreeSet<CivilDate> {
 	let linked = LinkedRows::new(book.data());
 	let interest = InterestBook::new(&linked, book.today).unwrap();
 	let revised = interest.revised(account).unwrap();
-	revised.iter().map(|found| found.period.end).collect()
+	revised.iter().map(|found| found.end).collect()
 }
 
 fn offered(book: &Book, account: &AccountId) -> Option<CivilDate> {
@@ -913,8 +915,11 @@ fn take(book: &mut Book, step: &Step) -> Result<(), CoreError> {
 				let interest = InterestBook::new(&linked, today)?;
 				let all = SAVINGS.iter().chain(&LOANS);
 				let all = all.flat_map(|account| interest.revised(&id(account)).unwrap());
-				all.map(|found| (found.period.account, found.period.end))
-					.collect()
+				all.map(|found| {
+					let account = &book.data().transactions[&found.row].account;
+					(account.clone(), found.end)
+				})
+				.collect()
 			};
 			if let Some((account, end)) = pick(&changed, nth) {
 				book.act(|data, today, _| {
@@ -1025,7 +1030,8 @@ fn assert_no_day_is_counted_twice(book: &Book) {
 	let mut rows = BTreeSet::new();
 	for name in [&SAVINGS[..], &LOANS[..]].concat() {
 		let account = id(name);
-		let entries = interest.entries(&account).unwrap();
+		let entries = interest.entries(&account).unwrap().into_iter();
+		let entries: Vec<_> = entries.filter(|entry| entry.unpaid.is_none()).collect();
 		for pair in entries.windows(2) {
 			assert!(pair[0].end < pair[1].start, "{name}: {pair:?}");
 		}
@@ -1220,6 +1226,7 @@ fn periods(book: &Book, loan: &str) -> Vec<(CivilDate, CivilDate, i64)> {
 	let interest = InterestBook::new(&linked, book.today).unwrap();
 	let entries = interest.entries(&id(loan)).unwrap().into_iter();
 	entries
+		.filter(|entry| entry.unpaid.is_none())
 		.map(|entry| (entry.start, entry.end, entry.amount.minor()))
 		.collect()
 }
@@ -1685,7 +1692,8 @@ proptest! {
 			let linked = LinkedRows::new(book.data());
 			let interest = InterestBook::new(&linked, book.today).unwrap();
 			let revised = interest.revised(&name).unwrap().into_iter();
-			revised.map(|one| one.period.end).collect()
+			let months = revised.filter(|one| matches!(one.of, Answered::Period(_)));
+			months.map(|one| one.end).collect()
 		};
 		for end in offered(&book) {
 			prop_assert!(!settled(&book, &end), "{end} can't be worked out again");
@@ -1757,12 +1765,19 @@ proptest! {
 		let before = interest_so_far(&book, loan);
 		let settings = &book.data().account_interest[&id(loan)];
 		let compounds = book.data().spans_of(&id(loan)).any(|span| span.capitalizes_on.is_some());
-		// Only the last correction is kept.
 		let last = interest::loan_form(book.data(), &id(loan), book.today).unwrap().details.last_payment;
-		let replaces = settings.left_unpaid.is_none_or(|(day, _)| Some(day) == last);
 		// A balance that includes it has nothing else unpaid from then.
 		let included = settings.included_through.is_some() && settings.included_through >= last;
-		if !settings.active || compounds || !replaces || included {
+		// Typing a figure answers what we offer for the one before.
+		let offers = {
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let revised = interest.revised(&id(loan)).unwrap();
+			revised.iter().any(|one| matches!(one.of, Answered::Unpaid(_)))
+		};
+		// A loan never paid can count from a day still ahead, and so does the figure.
+		let ahead = settings.counts_from().unwrap() >= book.today;
+		if !settings.active || compounds || included || ahead || offers {
 			return Ok(());
 		}
 		let form = interest::loan_form(book.data(), &id(loan), book.today).unwrap();
@@ -1771,25 +1786,9 @@ proptest! {
 			details.unpaid = Some(cents(unpaid.minor() + more));
 		}).unwrap();
 		let after = interest_so_far(&book, loan);
-		// A row that stays has what it took of an earlier figure already. On a
-		// daily loan, one that begins before the payment is in that figure.
-		let data = book.data();
-		let account = id(loan);
-		let since = last.unwrap_or(data.account_interest[&account].accrue_from);
-		let kept = data.periods_of(&account).filter(|period| {
-			let stays = match period.status {
-				PeriodStatus::Held => false,
-				PeriodStatus::Booked => data.estimate_row(period).is_none(),
-				PeriodStatus::Rejected => true,
-			};
-			let across = data.account_interest[&account].loan_method() != Some(LoanMethod::Monthly)
-				&& period.days().from < since;
-			stays && period.end > since && !across
-		});
-		let kept: i64 = kept.filter_map(|period| period.took_unpaid).map(Money::minor).sum();
-		let said = form.details.unpaid.unwrap_or(Money::ZERO).minor();
-		let beyond = |said: i64| (said - form.in_balance.interest.minor()).max(kept);
-		let more = beyond(said + more) - beyond(said);
+		let said = form.details.unpaid.unwrap_or(Money::ZERO).minor() + more;
+		let shown = interest::loan_form(book.data(), &id(loan), book.today).unwrap().details.unpaid;
+		prop_assert_eq!(shown, Some(cents(said)));
 		// Its days are added up in two parts now.
 		prop_assert!((after - before - more).abs() <= 1, "{before} became {after}, not {more} more");
 	}
@@ -1823,12 +1822,13 @@ proptest! {
 		if details(&mut book, "car", |details| details.last_payment = Some(last)).is_err() {
 			return Ok(());
 		}
-		// A skipped record can end on any day of a longer one.
+		let start = book.data().account_interest[&name].counts_from().unwrap();
+		// A skipped record can end on any day of a longer one that is settled.
 		if let Some((after, days)) = skips {
 			let end = days_after(stopped, after);
 			let from = days_after(end, -days);
 			let across = book.data().periods_of(&name).find(|period| {
-				period.end > end && period.days().from <= from && period.status == PeriodStatus::Booked
+				period.end > end && period.days().from <= from && period.status == PeriodStatus::Booked && period.is_settled(start)
 			});
 			let taken = book.data().interest_periods.contains_key(&(name.clone(), end));
 			if let Some(across) = across.filter(|_| !taken).cloned() {
@@ -1888,7 +1888,7 @@ proptest! {
 	}
 
 	/// INT-11.1: whatever becomes of the rows after it, what the person says is
-	/// unpaid beyond the balance is added once: never twice, and never lost.
+	/// unpaid beyond the loan is one entry, and no other row knows of it.
 	#[test]
 	fn a_typed_unpaid_figure_is_added_once(
 		(method, payment_day) in builds(),
@@ -1906,28 +1906,33 @@ proptest! {
 			loans::record_payment(data, &payment, &rules, today, clock).map(|(rows, _)| rows)
 		})
 		.unwrap();
-		if details(&mut book, "car", |details| details.last_payment = Some(paid)).is_err() {
-			return Ok(());
-		}
 		wait(&mut book, 40);
-		// The same loan with nothing unpaid beyond its balance.
+		// The same loan with nothing typed.
 		let mut plain = copy(&book);
-		let typed = |book: &Book| interest::loan_form(book.data(), &name, book.today).unwrap();
-		let after = |period: &&InterestPeriod| match method {
-			LoanMethod::Monthly => period.end > paid,
-			_ => period.days().from >= paid,
+		let shown = |book: &Book| {
+			let form = interest::loan_form(book.data(), &name, book.today).unwrap();
+			form.details.unpaid.unwrap_or(Money::ZERO).minor()
 		};
-		let stays = |data: &BudgetData, period: &InterestPeriod| {
-			period.status == PeriodStatus::Rejected || data.estimate_row(period).is_none()
+		let entry = |book: &Book| {
+			let figures = book.data().unpaid_of(&name).into_iter();
+			let mut rows = figures.filter_map(|figure| book.data().unpaid_row(figure));
+			rows.next().map(|row| (row.date, -row.amount.minor()))
 		};
+		let mut typed = 0;
 		for (kind, nth, figure) in events {
+			let after = |period: &&InterestPeriod| period.days().from >= paid;
 			let ends: Vec<_> = book.data().periods_of(&name).filter(after).map(|one| one.end).collect();
 			match (kind, pick(&ends, nth)) {
-				(0, _) => wait(&mut book, 31),
-				(1 | 2, _) => details(&mut book, "car", |details| {
-					details.unpaid = Some(cents(figure));
-				}).unwrap(),
-				(_, Some(end)) => {
+				(0, _) => {
+					wait(&mut book, 31);
+					wait(&mut plain, 31);
+				}
+				(1 | 2, _) if figure != shown(&book) => {
+					details(&mut book, "car", |details| details.unpaid = Some(cents(figure))).unwrap();
+					typed = (figure - shown(&plain)).max(0);
+					prop_assert_eq!(shown(&book), figure.max(shown(&plain)));
+				}
+				(3.., Some(end)) => {
 					for book in [&mut book, &mut plain] {
 						let Some(period) = book.data().interest_periods.get(&(name.clone(), end)) else { continue };
 						let Some(row) = book.data().interest_row(period).cloned() else { continue };
@@ -1942,33 +1947,14 @@ proptest! {
 				}
 				_ => {}
 			}
-			if kind == 0 {
-				wait(&mut plain, 31);
-			}
-			let (data, without) = (book.data(), plain.data());
-			let mut taken = Money::ZERO;
-			let mut kept = Money::ZERO;
-			for period in data.periods_of(&name).filter(after) {
-				let took = period.took_unpaid.unwrap_or(Money::ZERO);
-				taken = taken.checked_add(took).unwrap();
-				if stays(data, period) {
-					kept = kept.checked_add(took).unwrap();
-				} else {
-					let other = &without.interest_periods[&(name.clone(), period.end)];
-					let more = other.computed.unwrap().minor() - period.computed.unwrap().minor();
-					prop_assert_eq!(more, took.minor(), "{}", period.end);
-				}
-			}
-			let left = [&book, &plain].map(|book| {
-				let linked = LinkedRows::new(book.data());
-				let interest = InterestBook::new(&linked, book.today).unwrap();
-				interest.unpaid(&name, book.today).unwrap().unwrap().interest.minor()
-			});
-			let form = typed(&book);
-			let said = form.details.unpaid.unwrap_or(Money::ZERO).minor();
-			let beyond = (said - form.in_balance.interest.minor()).max(0);
-			let all = taken.minor() + left[0] - left[1];
-			prop_assert_eq!(all, beyond.max(kept.minor()), "said {}, on {}", said, book.today);
+			prop_assert_eq!(entry(&book), (typed > 0).then_some((paid, typed)));
+			prop_assert_eq!(all_offered(&book, &name), all_offered(&plain, &name));
+			let figures = |book: &Book| -> Vec<_> {
+				let rows = recorded_rows(book, "car").into_iter();
+				rows.map(|(period, row)| (period.end, period.status, period.holds, row.amount)).collect()
+			};
+			prop_assert_eq!(figures(&book), figures(&plain));
+			prop_assert_eq!(shown(&book), shown(&plain) + typed);
 		}
 	}
 
@@ -2052,19 +2038,13 @@ proptest! {
 			.into_iter()
 			.map(|(from, end, figure)| (from, end, in_register(end).unwrap_or(figure).abs()))
 			.collect();
-		let share = |(from, end, figure): (CivilDate, CivilDate, i64)| {
-			let (before, days) = (days_between(from, last), days_between(from, end) + 1);
-			(figure * before * 2 + days) / (days * 2)
-		};
-		let across = |row: &(CivilDate, CivilDate, i64)| !monthly && row.0 < last && row.1 >= last;
-		let mut already = 0;
-		for row in on_loan.iter().filter(|row| row.1 <= last) {
-			// A payment on its date covers all of it, and only its days before
-			// then are in the figure.
-			already -= if across(row) { row.2 - share(*row) } else { 0 };
+		// A month isn't owed before its due date.
+		let across = |row: &(CivilDate, CivilDate, i64)| row.0 < last && (recorded && row.1 == last || !monthly && row.1 >= last);
+		for row in on_loan.iter().filter(|row| row.0 < last && row.1 <= last) {
 			events.push((row.1, false, row.2));
 		}
 		events.sort_unstable();
+		let mut bases = vec![(start, OWED)];
 		let (mut uncovered, mut base, mut due_from) = (0, OWED, OWED);
 		let month = CivilDate::new(last.year(), last.month(), 1).unwrap();
 		for (on, pays, amount) in events {
@@ -2072,6 +2052,7 @@ proptest! {
 				let covers = uncovered.min(amount);
 				uncovered -= covers;
 				base -= amount - covers;
+				bases.push((on, base));
 			} else {
 				uncovered += amount;
 			}
@@ -2079,13 +2060,28 @@ proptest! {
 				due_from = base;
 			}
 		}
-		already = (already + uncovered).max(0);
-		already += on_loan.iter().filter(|row| across(row) && row.1 > last).map(|row| share(*row)).sum::<i64>();
-		let owing = (typed - already).max(0);
 		let rounded = |base: i64, days: i64, year: i128| -> i64 {
 			let (top, under) = (i128::from(base) * i128::from(rate_e8) * i128::from(days), year * 100_000_000);
 			i64::try_from((top * 2 + under) / (under * 2)).unwrap()
 		};
+		// What the days of a row before the figure come to.
+		let running = |from: CivilDate| -> i64 {
+			let owed_on = |on: CivilDate| bases.iter().rfind(|(since, _)| *since <= on).unwrap().1;
+			if monthly {
+				return rounded(owed_on(days_after(from, -1).max(start)), 1, 12);
+			}
+			let days = (0..days_between(from, last)).map(|nth| days_after(from, nth));
+			let owed = days.map(owed_on);
+			let (top, under) = (owed.map(i128::from).sum::<i128>() * i128::from(rate_e8), 36_500_000_000);
+			i64::try_from((top * 2 + under) / (under * 2)).unwrap()
+		};
+		// A payment on a row's date covers all of it, and only its days before
+		// then are in the figure.
+		type Rows<'a> = Vec<&'a (CivilDate, CivilDate, i64)>;
+		let (dated, later): (Rows, Rows) = on_loan.iter().filter(|row| across(row)).partition(|row| row.1 <= last);
+		let beyond: i64 = dated.iter().map(|row| row.2 - running(row.0)).sum();
+		let already = (uncovered - beyond).max(0) + later.iter().map(|row| running(row.0)).sum::<i64>();
+		let owing = (typed - already).max(0);
 		if until.is_some() {
 			let days = days_between(last, book.today);
 			let linked = LinkedRows::new(book.data());
@@ -2095,15 +2091,21 @@ proptest! {
 			return Ok(());
 		}
 		wait(&mut book, 62);
+		let figures = book.data().unpaid_of(&id("added")).into_iter();
+		let entry: Vec<_> = figures
+			.filter_map(|figure| book.data().unpaid_row(figure))
+			.map(|row| (row.date, -row.amount.minor()))
+			.collect();
+		let expected = (owing > 0).then_some((last, owing));
+		prop_assert_eq!(entry, expected.into_iter().collect::<Vec<_>>());
 		let after = |row: &(CivilDate, CivilDate, i64)| if monthly { row.1 > last } else { row.0 >= last };
 		let (from, end, figure) = periods(&book, "added").into_iter().find(after).unwrap();
-		let figure = figure.abs();
 		let own = if monthly {
 			rounded(due_from, 1, 12)
 		} else {
 			rounded(base, days_between(from, end) + 1, 365)
 		};
-		prop_assert_eq!(figure, owing + own, "{} owing of {}, {} in it", owing, typed, already);
+		prop_assert_eq!(figure.abs(), own, "{} owing of {}, {} in it", owing, typed, already);
 	}
 
 	/// Moving a stretch adds what setting it there first would have.
@@ -2358,10 +2360,10 @@ proptest! {
 	}
 }
 
-/// Interest added before the day the person says the last payment was made is
-/// never worked out again, so an earlier stretch leaves it on the loan.
+/// INT-4.1a: a last payment the person gave may have covered the days before it,
+/// so a stretch that starts before it is refused and changes nothing.
 #[test]
-fn a_mistaken_stretch_after_a_corrected_last_payment_leaves_nothing() {
+fn a_stretch_from_before_a_corrected_last_payment_is_refused() {
 	let mut book = household();
 	for step in [
 		Step::NotPaying(2, 0),
@@ -2381,13 +2383,11 @@ fn a_mistaken_stretch_after_a_corrected_last_payment_leaves_nothing() {
 		capitalizes_on: None,
 		reason: SpanReason::NotPaying,
 	};
-	for (old, new) in [(None, Some(entry)), (Some(from), None)] {
-		save(&mut book, &name, |data, today| {
-			interest::set_span(data, &name, old, new, today).map(|change| change.rows)
-		})
-		.unwrap();
-		assert_eq!(interest_so_far(&book, "lent"), before);
-	}
+	let refused = save(&mut book, &name, |data, today| {
+		interest::set_span(data, &name, None, Some(entry), today).map(|change| change.rows)
+	});
+	assert!(refused.is_err());
+	assert_eq!(interest_so_far(&book, "lent"), before);
 	assert_eq!(book.data().account_interest[&name], was);
 }
 
@@ -2631,10 +2631,10 @@ fn a_row_is_never_part_of_the_balance_it_is_worked_out_from() {
 	assert_eq!(offered(&untyped, &id("car")), None);
 }
 
-/// A figure of their own in part of a yen is worked out again in whole yen,
-/// though it rounds to the same one.
+/// INT-11.1: a figure of their own stays when the stretch it begins starts
+/// earlier, in part of a yen too.
 #[test]
-fn a_changed_figure_in_part_of_a_yen_goes_back_to_whole_yen() {
+fn a_changed_figure_stays_when_its_stretch_starts_earlier() {
 	let mut book = household_in("JPY");
 	for step in [
 		Step::Wait(12),
@@ -2654,6 +2654,35 @@ fn a_changed_figure_in_part_of_a_yen_goes_back_to_whole_yen() {
 		.unwrap();
 	assert_eq!(computed(&book), None);
 	take(&mut book, &Step::MoveStretch(2, 0, 14, None)).unwrap();
-	assert_eq!(computed(&book), Some(cents(-5_700)));
-	assert_eq!(recorded_rows(&book, "lent")[0].1.amount, cents(-5_700));
+	assert_eq!(computed(&book), None);
+	assert_eq!(recorded_rows(&book, "lent")[0].1.amount, cents(-5_650));
+}
+/// INT-6.6: a month from before a new interest day that comes to nothing without
+/// its rate is offered again once the rate is back.
+#[test]
+fn a_month_that_came_to_nothing_is_offered_once_it_has_a_rate_again() {
+	let mut book = household();
+	for step in [
+		Step::Wait(55),
+		Step::Wait(19),
+		Step::InterestDay(1, 1),
+		Step::ReplaceRate(1, 0, Some(0), 0),
+	] {
+		take(&mut book, &step).unwrap();
+	}
+	let hys = id("hys");
+	let january = day("2027-01-31");
+	let waiting = |book: &Book| -> Vec<CivilDate> {
+		let linked = LinkedRows::new(book.data());
+		let interest = InterestBook::new(&linked, book.today).unwrap();
+		let waiting = interest.waiting(&hys).unwrap().into_iter();
+		waiting.map(|entry| entry.end).collect()
+	};
+	book.act(|data, today, _| interest::use_new(data, &hys, january, today))
+		.unwrap();
+	assert_eq!(waiting(&book), []);
+	take(&mut book, &Step::ReplaceRate(1, 0, None, 4_400_000)).unwrap();
+	assert_eq!(rate_days(&book, &hys).len(), 1);
+	take(&mut book, &Step::ReplaceRate(1, 0, Some(-74), 4_400_000)).unwrap();
+	assert_eq!(waiting(&book), [january]);
 }

@@ -2194,16 +2194,6 @@
               "periods_from": {
                 "$ref": "#/$defs/date"
               },
-              "unpaid_at_start": {
-                "oneOf": [
-                  {
-                    "$ref": "#/$defs/money"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "unpaid_asked_on": {
                 "oneOf": [
                   {
@@ -2284,26 +2274,6 @@
                   }
                 ]
               },
-              "left_unpaid": {
-                "oneOf": [
-                  {
-                    "$ref": "#/$defs/money"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "left_unpaid_on": {
-                "oneOf": [
-                  {
-                    "$ref": "#/$defs/date"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "last_paid_on": {
                 "oneOf": [
                   {
@@ -2351,7 +2321,6 @@
               "interest_day",
               "accrue_from",
               "periods_from",
-              "unpaid_at_start",
               "unpaid_asked_on",
               "rate_check_months",
               "rate_confirmed_on",
@@ -2360,8 +2329,6 @@
               "known_balance_on",
               "earlier_balance",
               "earlier_balance_on",
-              "left_unpaid",
-              "left_unpaid_on",
               "last_paid_on",
               "first_due_on",
               "interest_included_through",
@@ -2528,16 +2495,6 @@
                     "type": "null"
                   }
                 ]
-              },
-              "took_unpaid": {
-                "oneOf": [
-                  {
-                    "$ref": "#/$defs/money"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
               }
             },
             "required": [
@@ -2548,8 +2505,7 @@
               "transaction",
               "computed",
               "holds_from",
-              "holds_through",
-              "took_unpaid"
+              "holds_through"
             ],
             "additionalProperties": false
           }

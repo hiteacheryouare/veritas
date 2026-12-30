@@ -248,9 +248,15 @@ fn deferred(root: &TempDir) -> NativeSession {
 		]
 	);
 	assert_eq!(period(data, "2027-02-28").start, day("2027-02-15"));
-	assert!(period(data, "2027-01-31").took_unpaid.is_some());
-	let left = data.account_interest[&loan(data)].left_unpaid;
-	assert_eq!(left, Some((day("2026-12-16"), cents(9_000))));
+	let figures = data.unpaid_of(&loan(data)).into_iter();
+	let figures: Vec<_> = figures
+		.map(|figure| (figure.day, figure.figure, figure.computed))
+		.collect();
+	// Five days of it, 1118, are in December's entry.
+	assert_eq!(
+		figures,
+		[(day("2026-12-16"), cents(9_000), Some(cents(-7_882)))]
+	);
 	session
 }
 
@@ -337,10 +343,9 @@ fn assert_changes_alike(original: &BudgetData, back: &BudgetData) {
 	}
 }
 
-/// INT-11: a typed unpaid figure adds no days to the entry that takes it, and
-/// that entry answers for it under any setup.
+/// INT-11.1: a typed unpaid figure is in no month's entry under any setup.
 #[test]
-fn a_typed_figure_adds_no_days_to_the_entry_that_takes_it() {
+fn a_typed_figure_is_in_no_months_entry() {
 	let root = TempDir::new("interest-typed-days");
 	let session = deferred(&root);
 	let original = session.data().unwrap();
@@ -411,6 +416,8 @@ fn a_setup_change_does_the_same_after_a_trip_through_actual() {
 	let back = back.data().unwrap();
 	assert_eq!(back.interest_periods, original.interest_periods);
 	assert_eq!(back.account_interest, original.account_interest);
+	assert!(!original.unpaid_figures.is_empty());
+	assert_eq!(back.unpaid_figures, original.unpaid_figures);
 	assert_eq!(back.interest_spans, original.interest_spans);
 	assert_changes_alike(&original, back);
 }

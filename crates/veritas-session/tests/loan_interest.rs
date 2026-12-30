@@ -60,7 +60,6 @@ fn track(data: &mut BudgetData, loan: &str, method: LoanMethod, due: u8, from: &
 			interest_day: due,
 			accrue_from: day(from),
 			periods_from: day(from),
-			unpaid_at_start: None,
 			unpaid_asked_on: None,
 			rate_check_months: None,
 			rate_confirmed_on: None,
@@ -71,7 +70,6 @@ fn track(data: &mut BudgetData, loan: &str, method: LoanMethod, due: u8, from: &
 			first_due: None,
 			included_through: None,
 			set_up_paid: None,
-			left_unpaid: None,
 		},
 	);
 }
@@ -183,7 +181,7 @@ fn a_payments_interest_is_warned_about_only_for_the_loan_it_is_for() {
 			.insert(merged, CategoryId::new("interest"));
 	});
 	let february = interest::daily(book.data(), day("2027-02-15"), 1.0).unwrap();
-	assert_eq!(february.added, [day("2027-02-10")]);
+	assert_eq!(february.added.ends, [day("2027-02-10")]);
 	book.act(|_, _, _| Ok(february.booked.clone())).unwrap();
 	let mut paid = |loan: &str, date: &str, total, interest, escrow| {
 		let before: Vec<_> = book.data().transactions.keys().cloned().collect();
@@ -2178,7 +2176,6 @@ fn a_rebuilt_record_never_takes_the_days_of_one_that_was_skipped_or_waits() {
 					transaction,
 					computed: None,
 					holds: None,
-					took_unpaid: None,
 				};
 				data.interest_periods
 					.insert((period.account.clone(), period.end), period);
@@ -2206,7 +2203,6 @@ fn a_rebuilt_record_starts_after_the_added_interest_that_kept_its_own() {
 				transaction: Some(row.id.clone()),
 				computed: None,
 				holds: None,
-				took_unpaid: None,
 			};
 			data.transactions.insert(row.id.clone(), row);
 			data.interest_periods

@@ -221,7 +221,6 @@ pub struct AccountInterest {
 	pub accrue_from: CivilDate,
 	/// Where a savings account's periods are counted from (INT-5.7).
 	pub periods_from: CivilDate,
-	pub unpaid_at_start: Option<Money>,
 	/// When we last asked whether the loan is still being paid (INT-4.1c).
 	pub unpaid_asked_on: Option<CivilDate>,
 	/// 1, 3, 6 or 12. `None` never asks.
@@ -242,8 +241,6 @@ pub struct AccountInterest {
 	pub first_due: Option<CivilDate>,
 	/// The balance the loan was added with has its interest through this day.
 	pub included_through: Option<CivilDate>,
-	/// What the payments through a day left unpaid, by the person's count.
-	pub left_unpaid: Option<(CivilDate, Money)>,
 }
 
 impl AccountInterest {
@@ -255,12 +252,6 @@ impl AccountInterest {
 			.is_some_and(|months| ![1, 3, 6, 12].contains(&months))
 		{
 			Some("how often its rate is checked isn't 1, 3, 6 or 12 months")
-		} else if [self.unpaid_at_start, self.left_unpaid.map(|(_, left)| left)]
-			.into_iter()
-			.flatten()
-			.any(Money::is_negative)
-		{
-			Some("its unpaid interest is below 0")
 		} else {
 			None
 		}
@@ -369,9 +360,6 @@ pub struct InterestPeriod {
 	/// `None` for savings, whose figure is for the period's own days, and when
 	/// nothing says.
 	pub holds: Option<HeldDays>,
-	/// How much of what the person typed as unpaid went into its figure, above
-	/// 0. `None` when nothing did (INT-11.1).
-	pub took_unpaid: Option<Money>,
 }
 
 impl InterestPeriod {
@@ -382,8 +370,6 @@ impl InterestPeriod {
 			Some("only a booked period has a transaction")
 		} else if self.holds.is_some_and(|days| days.through < days.from) {
 			Some("the days it holds end before they start")
-		} else if self.took_unpaid.is_some_and(|took| took <= Money::ZERO) {
-			Some("what it took of the unpaid interest isn't above 0")
 		} else {
 			None
 		}

@@ -729,7 +729,6 @@ fn with_loan_interest(session: &mut NativeSession) -> AccountId {
 				interest_day: 31,
 				accrue_from: day(2026, 9, 1),
 				periods_from: day(2026, 9, 1),
-				unpaid_at_start: None,
 				unpaid_asked_on: None,
 				rate_check_months: Some(12),
 				rate_confirmed_on: None,
@@ -740,7 +739,6 @@ fn with_loan_interest(session: &mut NativeSession) -> AccountId {
 				first_due: None,
 				included_through: None,
 				set_up_paid: None,
-				left_unpaid: None,
 			}
 			.into(),
 		),
@@ -787,7 +785,6 @@ fn with_loan_interest(session: &mut NativeSession) -> AccountId {
 				transaction: Some(id),
 				computed: (month != 10).then_some(Money::from_minor(-amount)),
 				holds: None,
-				took_unpaid: None,
 			}
 			.into(),
 		));

@@ -71,5 +71,31 @@ pub fn cleared(date: CivilDate) -> String {
 	)
 }
 
+/// Loan details would change a cleared entry of unpaid interest the person
+/// typed (INT-11.1).
+pub fn unpaid_cleared(date: CivilDate) -> String {
+	format!(
+		"The unpaid interest entry on {} is cleared, so this figure can't change it. Mark it uncleared in the register first.",
+		crate::valuations::date_text(date)
+	)
+}
+
+pub fn unpaid_reconciled(date: CivilDate) -> String {
+	format!(
+		"The unpaid interest entry on {} is reconciled, so this figure can't change it.",
+		crate::valuations::date_text(date)
+	)
+}
+
+/// The same when it would only get another date.
+pub fn unpaid_stays_put(date: CivilDate) -> String {
+	format!(
+		"The unpaid interest entry on {} is cleared, so it can't move. Mark it uncleared in the register first.",
+		crate::valuations::date_text(date)
+	)
+}
+
+/// The note on the row for unpaid interest the person typed.
+pub const UNPAID_NOTE: &str = "Unpaid interest to match Loan details";
 /// The name of the payee on every row we add.
 pub const PAYEE: &str = "Interest";

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, InterestPeriod, Money, PeriodStatus, ScheduleId,
-	TransactionId, day_after, interest_day_from, interest_day_until,
+	TransactionId, UnpaidFigureId, day_after, interest_day_from, interest_day_until,
 };
 
 use super::{LoanBook, facts, first_after, month_end, more, paying_lines, pays_out, times_a_year};
@@ -139,7 +139,7 @@ impl LoanFacts {
 	/// What its register says happened after one day through another, by day.
 	pub fn moved(&self, after: CivilDate, through: CivilDate) -> BTreeMap<CivilDate, LoanDay> {
 		let mut days: BTreeMap<CivilDate, LoanDay> = BTreeMap::new();
-		for row in self.book.rows.iter().filter(|row| !row.added) {
+		for row in self.book.rows.iter().filter(|row| row.adds.is_none()) {
 			let day = days.entry(row.date).or_default();
 			day.lowered = more(day.lowered, row.amount);
 		}
@@ -152,44 +152,18 @@ impl LoanFacts {
 		days
 	}
 
-	/// Interest still unpaid when the last payment was made. `None` when that is
-	/// the payment its interest starts from.
-	pub fn left_unpaid(&self) -> Result<Option<LeftUnpaid>, CoreError> {
+	/// Interest unpaid just after `last_payment`, or when a loan never paid
+	/// starts. `None` when its interest isn't being kept track of.
+	pub fn left_unpaid(
+		&self,
+		last_payment: Option<CivilDate>,
+	) -> Result<Option<LeftUnpaid>, CoreError> {
 		let tracked = self.book.tracked.as_ref();
-		tracked
-			.zip(self.last_paid())
-			.filter(|(tracked, paid)| tracked.comes_off(*paid))
-			.map(|(tracked, paid)| tracked.left_unpaid(paid, self.today))
-			.transpose()
+		let stood = tracked.map(|tracked| tracked.stood(last_payment, self.today));
+		stood.transpose()
 	}
 
-	/// Interest unpaid when its interest starts.
-	pub fn unpaid_at_start(&self) -> Result<LeftUnpaid, CoreError> {
-		let tracked = self.book.tracked.as_ref();
-		tracked.map_or(Ok(LeftUnpaid::default()), |tracked| {
-			tracked.unpaid_at_start(self.today)
-		})
-	}
-
-	/// What of the interest unpaid just after a payment on `paid` is in the
-	/// balance already, or waiting.
-	pub fn added_by(&self, paid: CivilDate) -> Result<Money, CoreError> {
-		let tracked = self.book.tracked.as_ref();
-		tracked.map_or(Ok(Money::ZERO), |tracked| {
-			Ok(tracked.left_unpaid(paid, self.today)?.added)
-		})
-	}
-
-	/// How much of what was unpaid after the last payment is in rows added or
-	/// waiting before one on `paid`.
-	pub fn taken_by(&self, paid: CivilDate) -> Result<Money, CoreError> {
-		let tracked = self.book.tracked.as_ref();
-		tracked.map_or(Ok(Money::ZERO), |tracked| {
-			tracked.taken_by((self.last_paid(), paid), self.today)
-		})
-	}
-
-	/// Added interest nobody answered yet that began before a day, with the
+	/// Added interest nobody answered yet that ended before a day, with the
 	/// figure each came to.
 	pub fn waiting_before(
 		&self,
@@ -201,7 +175,7 @@ impl LoanFacts {
 		};
 		let tiles = tracked.tiles(self.today)?.into_iter();
 		tiles
-			.filter(|tile| tile.start < before)
+			.filter(|tile| tile.end < before && tile.unpaid.is_none())
 			.filter(|tile| tile.state.open() && tile.interest != Money::ZERO)
 			.map(|tile| {
 				Ok(InterestPeriod {
@@ -212,16 +186,55 @@ impl LoanFacts {
 					transaction: None,
 					computed: Some(tile.interest.checked_neg()?),
 					holds: tile.holds,
-					took_unpaid: Some(tile.took).filter(|took| *took > Money::ZERO),
 				})
 			})
 			.collect()
+	}
+
+	/// What a person typed as unpaid that nobody answered yet and is dated by a
+	/// day, with what each entry came to.
+	pub fn unpaid_waiting(
+		&self,
+		through: CivilDate,
+	) -> Result<Vec<(UnpaidFigureId, Money)>, CoreError> {
+		let Some(tracked) = &self.book.tracked else {
+			return Ok(Vec::new());
+		};
+		let tiles = tracked.tiles(self.today)?.into_iter();
+		let open = tiles.filter(|tile| tile.state.open() && tile.end <= through);
+		let waiting = open.filter_map(|tile| Some((tile.unpaid?, tile.interest)));
+		Ok(waiting.filter(|(_, left)| *left != Money::ZERO).collect())
 	}
 
 	/// The last payment made on or before a day.
 	pub fn paid_by(&self, on: CivilDate) -> Option<CivilDate> {
 		let dates = self.book.payments.iter().map(|paid| paid.on);
 		dates.filter(|paid| *paid <= on).max()
+	}
+
+	/// The day of each payment made to it, by its row.
+	pub fn payments(&self) -> impl Iterator<Item = (Option<&TransactionId>, CivilDate)> {
+		let payments = self.book.payments.iter();
+		payments.map(|paid| (paid.row.as_ref(), paid.on))
+	}
+
+	/// Whether the person typed what was unpaid just after a payment on `on`.
+	pub fn has_unpaid_after(&self, on: CivilDate) -> bool {
+		self.has_unpaid(|day, never_paid| day == on && !never_paid)
+	}
+
+	/// The same for a loan never paid.
+	pub fn has_unpaid_at_start(&self) -> bool {
+		self.has_unpaid(|_, never_paid| never_paid)
+	}
+
+	fn has_unpaid(&self, about: impl Fn(CivilDate, bool) -> bool) -> bool {
+		let mut figures = self
+			.book
+			.tracked
+			.iter()
+			.flat_map(|tracked| &tracked.figures);
+		figures.any(|figure| figure.is_live() && about(figure.day, figure.never_paid))
 	}
 
 	/// The first payment with an interest part from `from` through `until`.

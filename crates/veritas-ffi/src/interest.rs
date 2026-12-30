@@ -6,7 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, Money, Row, TransactionId,
+	AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, Money, Row,
+	TransactionId, UnpaidFigureId,
 };
 use veritas_rules::Entry;
 use veritas_session::UndoName;
@@ -253,7 +254,7 @@ fn entry(data: &BudgetData, entry: Entry) -> Result<InterestEntry, CoreError> {
 	});
 	Ok(InterestEntry {
 		may_be_paid,
-		unpaid_id: None,
+		unpaid_id: entry.unpaid.map(|id| id.to_string()),
 		account_id: entry.account.to_string(),
 		start: entry.start.to_string(),
 		end: entry.end.to_string(),
@@ -575,7 +576,6 @@ fn account_interest(
 		.then(|| core::savings_form(data, account, today))
 		.transpose()?;
 	let adds = now.waiting.iter().take(core::can_add(&now.waiting));
-	let adds: Vec<CivilDate> = adds.map(|entry| entry.end).collect();
 	Ok(AccountInterest {
 		home: now.home.into(),
 		is_on: now.tracked,
@@ -586,7 +586,7 @@ fn account_interest(
 			ask_on: ask_on.to_string(),
 			is_due: ask_on <= today,
 		}),
-		can_add: interest_added(&adds),
+		can_add: interest_added(&of_entries(adds)),
 		hidden: hidden(&now.waiting)?,
 		hidden_revised: core::hidden_revisions(&now.revised)?
 			.map(|rest| {
@@ -604,10 +604,10 @@ fn account_interest(
 			.iter()
 			.map(|revised| {
 				Ok::<_, CoreError>(InterestRevision {
-					end: revised.period.end.to_string(),
+					end: revised.end.to_string(),
 					recorded: magnitude(revised.recorded)?,
 					now: magnitude(revised.now)?,
-					unpaid_id: None,
+					unpaid_id: revised.unpaid().map(ToString::to_string),
 				})
 			})
 			.collect::<Result<_, _>>()?,
@@ -720,16 +720,27 @@ pub struct InterestAdded {
 	pub unpaid_on: Vec<String>,
 }
 
-pub(crate) fn interest_added(ends: &[CivilDate]) -> InterestAdded {
+pub(crate) fn interest_added(added: &core::Added) -> InterestAdded {
+	let ends = &added.ends;
 	let mut months: Vec<_> = ends.iter().map(|end| end.year_month()).collect();
 	months.sort_unstable();
 	months.dedup();
+	let mut unpaid = added.unpaid.clone();
+	unpaid.sort_unstable();
 	InterestAdded {
-		entries: count(ends.len()),
+		entries: count(added.entries()),
 		months: count(months.len()),
 		month: day(ends.first().copied().filter(|_| months.len() == 1)),
-		unpaid_on: Vec::new(),
+		unpaid_on: unpaid.iter().map(ToString::to_string).collect(),
 	}
+}
+
+fn of_entries<'a>(entries: impl Iterator<Item = &'a Entry>) -> core::Added {
+	let mut added = core::Added::default();
+	for entry in entries {
+		added.push(entry.end, entry.unpaid.is_some());
+	}
+	added
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -806,12 +817,12 @@ impl From<core::CountedElsewhere> for InterestCountedElsewhere {
 
 fn overview(data: &BudgetData, today: CivilDate) -> Result<InterestOverview, CoreError> {
 	let mut waiting = 0;
-	let mut can_add = Vec::new();
+	let mut can_add = core::Added::default();
 	let mut accounts = Vec::new();
 	for row in core::overview(data, today)? {
 		waiting += row.waiting.len();
 		let adds = row.waiting.iter().take(core::can_add(&row.waiting));
-		can_add.extend(adds.map(|entry| entry.end));
+		can_add.extend(of_entries(adds));
 		accounts.push(AccountInterestWaiting {
 			rate_check: row.check_rate.map(|last_checked| LoanRateCheck {
 				last_checked: day(last_checked),
@@ -998,8 +1009,9 @@ pub struct LoanDetailsForm {
 pub struct LoanUnpaidInBalance {
 	/// The unpaid interest in the balance already. 0 when there is none.
 	pub interest: i64,
-	/// How much more that is than `LoanDetails.unpaid`. `nil` when it isn't.
-	/// Saving won't lower it.
+	/// How much more the loan holds than a figure the person is typing. Saving
+	/// won't lower it. `nil` when it isn't, and while `LoanDetails.unpaid` is
+	/// what the form opened with.
 	pub more: Option<i64>,
 	/// The day `LoanDetails.unpaid` is about on a loan never paid, instead of
 	/// its last payment.
@@ -1009,7 +1021,7 @@ pub struct LoanUnpaidInBalance {
 	#[uniffi(default = None)]
 	pub about: Option<String>,
 	/// How much more the person's figure is than the loan holds, because its
-	/// entry has another amount that we don't change. `nil` when it isn't.
+	/// entry has another amount that we don't change. `nil` as `more` is.
 	#[uniffi(default = None)]
 	pub short: Option<LoanUnpaidShort>,
 }
@@ -1022,20 +1034,24 @@ pub struct LoanUnpaidShort {
 	pub entry_date: String,
 }
 
-fn in_balance(has: core::InBalance, unpaid: Option<Money>) -> LoanUnpaidInBalance {
-	let has_more = unpaid.map(|unpaid| has.interest.minor() - unpaid.minor());
-	LoanUnpaidInBalance {
-		interest: has.interest.minor(),
-		more: has_more.filter(|more| *more > 0),
-		about: day(has.about),
-		never_paid: day(has.never_paid),
-		short: None,
+impl From<core::InBalance> for LoanUnpaidInBalance {
+	fn from(has: core::InBalance) -> Self {
+		LoanUnpaidInBalance {
+			interest: has.interest.minor(),
+			more: has.more.map(Money::minor),
+			about: day(has.about),
+			never_paid: day(has.never_paid),
+			short: has.short.map(|(amount, on)| LoanUnpaidShort {
+				amount: amount.minor(),
+				entry_date: on.to_string(),
+			}),
+		}
 	}
 }
 
 fn loan_form(data: &BudgetData, form: core::LoanForm) -> LoanDetailsForm {
 	LoanDetailsForm {
-		in_balance: in_balance(form.in_balance, form.details.unpaid),
+		in_balance: form.in_balance.into(),
 		details: form.details.into(),
 		is_on: form.tracked,
 		has_payment: form.paid_in_register,
@@ -1081,7 +1097,7 @@ impl From<core::Figure> for InterestFigure {
 		InterestFigure {
 			date: figure.on.to_string(),
 			amount: figure.amount.minor(),
-			is_unpaid: false,
+			is_unpaid: figure.is_unpaid,
 		}
 	}
 }
@@ -1185,9 +1201,9 @@ fn details_preview(
 	let answers = (change.stays, change.removed.payments);
 	let when = (today, now_ms());
 	let (rows, changes) = core::with_changes(data, &account, change.rows, answers, when)?;
-	let after = core::in_balance_after(data, &account, &rows, today)?;
+	let after = core::in_balance_after(data, &account, &rows, change.said_unpaid, today)?;
 	Ok(LoanDetailsPreview {
-		in_balance: in_balance(after, change.said_unpaid),
+		in_balance: after.into(),
 		adds: changes.adds()?.map(|adds| LoanInterestToAdd {
 			first: adds.first.to_string(),
 			last: adds.last.to_string(),
@@ -1515,27 +1531,56 @@ pub(crate) struct Before {
 	entries: BTreeMap<TransactionId, Booked>,
 }
 
-/// An entry of interest: its period's last day, then its date and amount.
-type Booked = (CivilDate, CivilDate, Money);
+/// An entry of interest, as the toast names it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Booked {
+	/// The last day of its period, or its date for unpaid interest the person
+	/// typed.
+	end: CivilDate,
+	is_unpaid: bool,
+	date: CivilDate,
+	amount: Money,
+}
 
 fn entries_on<'a>(
 	data: &'a BudgetData,
 	account: &'a AccountId,
 ) -> impl Iterator<Item = (TransactionId, Booked)> + 'a {
-	data.periods_of(account).filter_map(|period| {
-		let row = data.transactions.get(period.transaction.as_ref()?)?;
-		Some((row.id.clone(), (period.end, row.date, row.amount)))
+	let row = |id: &Option<TransactionId>| data.transactions.get(id.as_ref()?);
+	let periods = data.periods_of(account).filter_map(move |period| {
+		let row = row(&period.transaction)?;
+		Some((row, period.end, false))
+	});
+	let typed = data
+		.unpaid_of(account)
+		.into_iter()
+		.filter_map(move |figure| {
+			let row = row(&figure.transaction)?;
+			Some((row, row.date, true))
+		});
+	periods.chain(typed).map(|(row, end, is_unpaid)| {
+		let booked = Booked {
+			end,
+			is_unpaid,
+			date: row.date,
+			amount: row.amount,
+		};
+		(row.id.clone(), booked)
 	})
+}
+
+fn named(entries: impl Iterator<Item = Booked>) -> Option<InterestAdded> {
+	let mut added = core::Added::default();
+	for entry in entries {
+		added.push(entry.end, entry.is_unpaid);
+	}
+	(!added.is_empty()).then(|| interest_added(&added))
 }
 
 impl Before {
 	pub(crate) fn added(&self, data: &BudgetData) -> Option<InterestAdded> {
-		let new = data.periods_of(&self.account).filter(|period| {
-			let row = period.transaction.as_ref();
-			row.is_some_and(|row| !self.rows.contains(row))
-		});
-		let ends: Vec<CivilDate> = new.map(|period| period.end).collect();
-		(!ends.is_empty()).then(|| interest_added(&ends))
+		let new = entries_on(data, &self.account).filter(|(row, _)| !self.rows.contains(row));
+		named(new.map(|(_, entry)| entry))
 	}
 
 	/// The entries it moved, refigured or took out.
@@ -1543,36 +1588,72 @@ impl Before {
 		let now: BTreeMap<_, _> = entries_on(data, &self.account).collect();
 		let changed = self.entries.iter().filter_map(|(row, was)| {
 			let is = now.get(row).unwrap_or(was);
-			(now.get(row) != Some(was)).then_some(is.0)
+			(now.get(row) != Some(was)).then_some(*is)
 		});
-		let ends: Vec<CivilDate> = changed.collect();
-		(!ends.is_empty()).then(|| interest_added(&ends))
+		named(changed)
 	}
 }
 
-/// Where each loan's interest counts from, and the periods in its register.
-pub(crate) struct LoanStarts(BTreeMap<AccountId, (CivilDate, BTreeSet<CivilDate>)>);
+/// The interest on each loan before something that isn't about its interest.
+pub(crate) struct LoanStarts(BTreeMap<AccountId, Start>);
+
+struct Start {
+	/// The day its interest counts from.
+	from: CivilDate,
+	/// The last days of the periods added.
+	added: BTreeSet<CivilDate>,
+	unpaid: BTreeMap<UnpaidFigureId, Typed>,
+}
+
+/// Where unpaid interest the person typed stands.
+struct Typed {
+	day: CivilDate,
+	/// Its entry's date.
+	entry: Option<CivilDate>,
+}
 
 impl LoanStarts {
 	pub(crate) fn of(data: &BudgetData) -> LoanStarts {
 		let loans = data.account_interest.values().filter(|loan| loan.active);
 		let starts = loans.map(|loan| {
-			let added = added_periods(data, &loan.account).collect();
-			(loan.account.clone(), (loan.accrue_from, added))
+			let start = Start {
+				from: loan.accrue_from,
+				added: added_periods(data, &loan.account).collect(),
+				unpaid: typed_on(data, &loan.account).collect(),
+			};
+			(loan.account.clone(), start)
 		});
 		LoanStarts(starts.collect())
 	}
 
-	/// The months a payment added by moving a loan's start earlier (INT-4.1a).
-	pub(crate) fn added(&self, data: &BudgetData) -> Vec<CivilDate> {
-		let moved = self.0.iter().filter(|(account, (start, _))| {
-			let now = data.account_interest.get(*account);
-			now.is_some_and(|now| now.accrue_from < *start)
-		});
-		let new = moved.flat_map(|(account, (_, before))| {
-			added_periods(data, account).filter(|end| !before.contains(end))
-		});
-		new.collect()
+	/// The months a payment added by moving a loan's start earlier (INT-4.1a),
+	/// and the unpaid interest it brought back (INT-11.1).
+	pub(crate) fn added(&self, data: &BudgetData) -> core::Added {
+		let mut new = core::Added::default();
+		for (account, was) in &self.0 {
+			let now = data.account_interest.get(account);
+			if now.is_some_and(|now| now.accrue_from < was.from) {
+				let ends = added_periods(data, account);
+				new.ends.extend(ends.filter(|end| !was.added.contains(end)));
+			}
+			let typed = typed_on(data, account).filter(|(id, _)| {
+				let before = was.unpaid.get(id);
+				before.is_none_or(|before| before.entry.is_none())
+			});
+			new.unpaid.extend(typed.filter_map(|(_, now)| now.entry));
+		}
+		new
+	}
+
+	/// The date an entry of unpaid interest moved to with its payment.
+	pub(crate) fn moved_to(&self, data: &BudgetData) -> Option<CivilDate> {
+		self.0.iter().find_map(|(account, was)| {
+			typed_on(data, account).find_map(|(id, now)| {
+				let was = was.unpaid.get(&id)?;
+				let is_moved = was.day != now.day && was.entry? != now.entry?;
+				is_moved.then_some(now.entry?)
+			})
+		})
 	}
 }
 
@@ -1583,6 +1664,19 @@ fn added_periods<'a>(
 	let periods = data.periods_of(account);
 	let added = periods.filter(|period| period.transaction.is_some());
 	added.map(|period| period.end)
+}
+
+fn typed_on<'a>(
+	data: &'a BudgetData,
+	account: &AccountId,
+) -> impl Iterator<Item = (UnpaidFigureId, Typed)> + 'a {
+	data.unpaid_of(account).into_iter().map(|figure| {
+		let typed = Typed {
+			day: figure.day,
+			entry: data.unpaid_row(figure).map(|row| row.date),
+		};
+		(figure.id.clone(), typed)
+	})
 }
 
 impl InterestCommand {
@@ -1758,7 +1852,7 @@ impl InterestCommand {
 			} => core::add(
 				data,
 				&account_of(account_id),
-				period(end, unpaid_id)?,
+				&Named::new(end, unpaid_id)?,
 				today,
 				now_ms(),
 			)
@@ -1772,7 +1866,7 @@ impl InterestCommand {
 			} => core::add_own(
 				data,
 				&account_of(account_id),
-				period(end, unpaid_id)?,
+				&Named::new(end, unpaid_id)?,
 				civil_date(date)?,
 				money(*amount),
 				today,
@@ -1790,7 +1884,7 @@ impl InterestCommand {
 			} => core::skip(
 				data,
 				&account_of(account_id),
-				period(end, unpaid_id)?,
+				&Named::new(end, unpaid_id)?,
 				today,
 			),
 			InterestCommand::Confirm {
@@ -1801,7 +1895,7 @@ impl InterestCommand {
 			} => core::confirm(
 				data,
 				&account_of(account_id),
-				period(end, unpaid_id)?,
+				&Named::new(end, unpaid_id)?,
 				&TransactionId::new(transaction_id.as_str()),
 				today,
 			),
@@ -1815,7 +1909,7 @@ impl InterestCommand {
 			} => core::keep(
 				data,
 				&account_of(account_id),
-				period(end, unpaid_id)?,
+				&Named::new(end, unpaid_id)?,
 				today,
 			),
 			InterestCommand::UseNew {
@@ -1825,7 +1919,7 @@ impl InterestCommand {
 			} => core::use_new(
 				data,
 				&account_of(account_id),
-				period(end, unpaid_id)?,
+				&Named::new(end, unpaid_id)?,
 				today,
 			),
 			InterestCommand::AlwaysAdd { account_id } => {
@@ -1889,14 +1983,27 @@ impl InterestCommand {
 	}
 }
 
-/// The period an entry is for.
-fn period(end: &str, unpaid_id: &Option<String>) -> Result<CivilDate, CoreError> {
-	match unpaid_id {
-		Some(id) => Err(CoreError::NotFound {
-			entity: "unpaid interest",
-			id: id.clone(),
-		}),
-		None => civil_date(end),
+/// Which entry a command answers.
+struct Named {
+	end: CivilDate,
+	unpaid: Option<UnpaidFigureId>,
+}
+
+impl Named {
+	fn new(end: &str, unpaid_id: &Option<String>) -> Result<Named, CoreError> {
+		Ok(Named {
+			end: civil_date(end)?,
+			unpaid: unpaid_id.as_deref().map(UnpaidFigureId::new),
+		})
+	}
+}
+
+impl<'a> From<&'a Named> for core::EntryKey<'a> {
+	fn from(named: &'a Named) -> Self {
+		core::EntryKey {
+			end: named.end,
+			unpaid: named.unpaid.as_ref(),
+		}
 	}
 }
 

@@ -17,6 +17,7 @@ mod redo;
 mod savings;
 mod short_list;
 mod spans;
+mod unpaid;
 pub mod words;
 
 use veritas_domain::{
@@ -27,11 +28,11 @@ use veritas_domain::{
 use veritas_rules::{InterestBook, LinkedRows};
 
 pub use changes::{Adds, InterestChanges, with_changes};
-pub use daily::{Daily, daily, with_due};
+pub use daily::{Added, Daily, daily, with_due};
 pub use elsewhere::{CountedElsewhere, counted_elsewhere};
 pub(crate) use entries::refuse_waiting;
 pub use entries::{
-	Answered, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
+	Answered, EntryKey, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
 };
 pub use finding::{
 	Finding, FoundRate, Look, Reading, ask_on, can_find_rate, finding_due, method_of,
@@ -117,11 +118,16 @@ fn settings_of<'a>(
 		.ok_or_else(|| invalid(words::NOT_TRACKED))
 }
 
-/// The records of periods still waiting, which end with the tracking.
+/// The records of periods still waiting, which end with the tracking. What the
+/// person typed as unpaid stays, but its entry waits no more.
 fn without_held(data: &BudgetData, account: &AccountId) -> Vec<Row> {
+	let typed = data.unpaid_of(account).into_iter();
+	let typed = typed.filter(|figure| figure.status == PeriodStatus::Held);
+	let typed = typed.map(|figure| unpaid::put_unpaid(unpaid::without_entry(figure)));
 	data.periods_of(account)
 		.filter(|period| period.status == PeriodStatus::Held)
 		.map(remove_period)
+		.chain(typed)
 		.collect()
 }
 

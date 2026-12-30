@@ -750,9 +750,9 @@ fn read_interest(
 			"veritas_account_interest",
 			&format!(
 				"SELECT account_id, active, posting, interest_day, paid_every, compounding, loan_method, category_id, \
-			 accrue_from, periods_from, unpaid_at_start, unpaid_asked_on, rate_check_months, rate_confirmed_on, \
+			 accrue_from, periods_from, unpaid_asked_on, rate_check_months, rate_confirmed_on, \
 			 remind_on, known_balance, known_balance_on, earlier_balance, earlier_balance_on, \
-			 left_unpaid, left_unpaid_on, last_paid_on, first_due_on, \
+			 last_paid_on, first_due_on, \
 			 interest_included_through, {set_up_paid} \
 			 FROM veritas_account_interest"
 			),
@@ -780,18 +780,16 @@ fn read_interest(
 					interest_day: small(3)?.ok_or("an interest day is missing")?,
 					accrue_from: date(at(row, 8)?)?.ok_or("a date is missing")?,
 					periods_from: date(at(row, 9)?)?.ok_or("a date is missing")?,
-					unpaid_at_start: money(at(row, 10)?)?,
-					unpaid_asked_on: date(at(row, 11)?)?,
-					rate_check_months: small(12)?,
-					rate_confirmed_on: date(at(row, 13)?)?,
-					remind_on: date(at(row, 14)?)?,
-					known_balance: balance(15)?,
-					earlier_balance: balance(17)?,
-					last_paid: date(at(row, 21)?)?,
-					first_due: date(at(row, 22)?)?,
-					included_through: date(at(row, 23)?)?,
-					set_up_paid: date(at(row, 24)?)?,
-					left_unpaid: balance(19)?,
+					unpaid_asked_on: date(at(row, 10)?)?,
+					rate_check_months: small(11)?,
+					rate_confirmed_on: date(at(row, 12)?)?,
+					remind_on: date(at(row, 13)?)?,
+					known_balance: balance(14)?,
+					earlier_balance: balance(16)?,
+					last_paid: date(at(row, 18)?)?,
+					first_due: date(at(row, 19)?)?,
+					included_through: date(at(row, 20)?)?,
+					set_up_paid: date(at(row, 21)?)?,
 				};
 				if let Some(problem) = settings.problem() {
 					return Err(problem);
@@ -857,13 +855,12 @@ fn read_interest(
 	if table_exists(conn, "veritas_interest_period")? {
 		let holds_from = column_or_null(conn, "veritas_interest_period", "holds_from")?;
 		let holds_through = column_or_null(conn, "veritas_interest_period", "holds_through")?;
-		let took_unpaid = column_or_null(conn, "veritas_interest_period", "took_unpaid")?;
 		each_row(
 			conn,
 			"veritas_interest_period",
 			&format!(
 				"SELECT account_id, period_end, period_start, status, transaction_id, computed, \
-			 {holds_from}, {holds_through}, {took_unpaid} FROM veritas_interest_period"
+			 {holds_from}, {holds_through} FROM veritas_interest_period"
 			),
 			skipped,
 			|row| {
@@ -878,7 +875,6 @@ fn read_interest(
 						(Some(from), Some(through)) => Some(HeldDays { from, through }),
 						_ => None,
 					},
-					took_unpaid: money(at(row, 8)?)?,
 				};
 				if let Some(problem) = period.problem() {
 					return Err(problem);

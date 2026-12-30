@@ -1,0 +1,731 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use veritas_domain::{
+	AccountId, BudgetData, CivilDate, CoreError, HeldDays, InterestPeriod, InterestSpan, Money,
+	PeriodStatus, TransactionId, UnpaidFigureId, day_after, day_before, interest_day_from,
+};
+
+use super::walk::{Covered, Walk};
+use super::{LoanInterest, day_share};
+use crate::interest::periods::{Tile, TileState};
+use crate::interest::{Adds, Balances, LoanRow};
+use crate::split::{less, more};
+
+/// What a person typed as unpaid just after a day (INT-11.1), as magnitudes.
+#[derive(Clone, Debug)]
+pub(crate) struct Figure {
+	pub(crate) id: UnpaidFigureId,
+	pub(crate) day: CivilDate,
+	pub(crate) never_paid: bool,
+	pub(crate) all: Money,
+	pub(crate) status: PeriodStatus,
+	pub(crate) transaction: Option<TransactionId>,
+	/// The date and amount of its entry, or the amount one that waits is kept
+	/// at.
+	pub(crate) entry: Option<(CivilDate, Money)>,
+	/// That entry is the person's by now, so we never change it.
+	pub(crate) fixed: bool,
+}
+
+/// What rows that a save works out again came to before it, as magnitudes
+/// (INT-4.1h).
+#[derive(Clone, Debug, Default)]
+pub struct Before {
+	/// By the last day of each period.
+	pub periods: BTreeMap<CivilDate, Money>,
+	pub unpaid: BTreeMap<UnpaidFigureId, (CivilDate, Money)>,
+}
+
+/// Interest unpaid just after the latest payment, or when a loan never paid
+/// starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LeftUnpaid {
+	/// The day it is about.
+	pub on: CivilDate,
+	pub all: Money,
+	/// What of it is interest already added to the balance, or waiting.
+	pub added: Money,
+	/// What the person typed for that day.
+	pub typed: Option<Money>,
+	/// The date of the entry that keeps it below what they typed.
+	pub kept: Option<CivilDate>,
+}
+
+/// A figure whose entry isn't reached yet.
+pub(super) struct Pending<'a> {
+	figure: &'a Figure,
+	/// The first day of the next stretch that adds interest.
+	date: Option<CivilDate>,
+	/// What of it no payment paid. For an entry that is the person's, only what
+	/// it leaves out.
+	left: Money,
+	/// The next payment is asked for it.
+	is_due: bool,
+}
+
+impl Figure {
+	pub(crate) fn of(budget: &BudgetData, loan: &AccountId) -> Result<Vec<Figure>, CoreError> {
+		let figures = budget.unpaid_of(loan).into_iter().map(|figure| {
+			let row = budget.unpaid_row(figure);
+			let waits = figure.status == PeriodStatus::Held;
+			let entry = match (row, figure.computed.filter(|_| waits)) {
+				(Some(row), _) => Some((row.date, row.amount.checked_abs()?)),
+				(None, Some(kept)) => Some((figure.day, kept.checked_abs()?)),
+				(None, None) => None,
+			};
+			let is_estimate = budget.unpaid_estimate(figure).is_some();
+			Ok(Figure {
+				id: figure.id.clone(),
+				day: figure.day,
+				never_paid: figure.never_paid,
+				all: figure.figure,
+				status: figure.status,
+				transaction: row.map(|row| row.id.clone()),
+				fixed: entry.is_some() && !is_estimate,
+				entry,
+			})
+		});
+		figures.collect()
+	}
+
+	pub(crate) fn is_live(&self) -> bool {
+		self.status != PeriodStatus::Rejected
+	}
+
+	/// Whether its entry is dated its own day, after that day's payments.
+	pub(super) fn follows_payments(&self, date: CivilDate) -> bool {
+		!self.never_paid && date == self.day
+	}
+}
+
+/// A figure with what stays of it. `None` is still to be worked out.
+type Settled<'a> = (&'a Figure, Option<Money>);
+
+impl LoanInterest {
+	/// The last payment the person typed in Loan details.
+	fn typed_payment(&self) -> Option<CivilDate> {
+		self.set_up_paid.or(self.last_paid)
+	}
+
+	fn figure(&self, id: &UnpaidFigureId) -> Option<&Figure> {
+		self.figures.iter().find(|figure| &figure.id == id)
+	}
+
+	/// Whether a stretch adds interest, which one at no rate doesn't.
+	pub(crate) fn adds_interest(&self, span: &InterestSpan) -> bool {
+		let mut day = Some(span.from);
+		while let Some(on) = day.filter(|on| span.until.is_none_or(|until| *on <= until)) {
+			if self.rates.on(on).is_some_and(|rate| rate > 0) {
+				return true;
+			}
+			day = self.rates.next_change(on);
+		}
+		false
+	}
+
+	/// The first days of the stretches that add interest, through `closed`.
+	pub(super) fn adding_since(&self, closed: CivilDate) -> impl Iterator<Item = CivilDate> {
+		let spans = self.spans.iter().filter(move |span| span.from <= closed);
+		spans
+			.filter(|span| self.adds_interest(span))
+			.map(|span| span.from)
+	}
+
+	fn is_adding(&self, on: CivilDate) -> bool {
+		self.span_on(on)
+			.is_some_and(|span| self.adds_interest(span))
+	}
+
+	fn next_adding(&self, after: CivilDate) -> Option<CivilDate> {
+		let spans = self.spans.iter().filter(|span| span.from > after);
+		spans
+			.filter(|span| self.adds_interest(span))
+			.map(|span| span.from)
+			.min()
+	}
+
+	/// The date of a figure's entry: its own day in a stretch that adds
+	/// interest, and otherwise the day the next one begins.
+	fn entry_date(&self, figure: &Figure) -> Option<CivilDate> {
+		if self.is_adding(figure.day) {
+			Some(figure.day)
+		} else {
+			self.next_adding(figure.day)
+		}
+	}
+
+	/// The figures `wanted` picks that are said on their day, and those that are
+	/// from before the start or in the balance it was added with.
+	pub(super) fn figures_said(
+		&self,
+		wanted: impl Fn(&Figure) -> bool,
+	) -> (Vec<Vec<&Figure>>, Vec<Settled<'_>>) {
+		let mut said: BTreeMap<(CivilDate, bool), Vec<&Figure>> = BTreeMap::new();
+		let mut settled = Vec::new();
+		for figure in self
+			.figures
+			.iter()
+			.filter(|figure| figure.is_live() && wanted(figure))
+		{
+			let day = Some(figure.day);
+			if self.included >= day {
+				settled.push((figure, Some(Money::ZERO)));
+			} else if day < self.last_paid {
+				settled.push((figure, self.stays_before_start(figure)));
+			} else {
+				let key = (figure.day, !figure.never_paid);
+				said.entry(key).or_default().push(figure);
+			}
+		}
+		(said.into_values().collect(), settled)
+	}
+
+	/// What the entry of a figure from before a later last payment comes to. One
+	/// dated by that payment stays as it was, and none is dated after it. `None`
+	/// when its stretch gives it a date it didn't have.
+	fn stays_before_start(&self, figure: &Figure) -> Option<Money> {
+		let date = self.entry_date(figure);
+		if date.is_none() || date > self.typed_payment() {
+			return Some(Money::ZERO);
+		}
+		let waits = figure.status == PeriodStatus::Held;
+		let was = self.before.unpaid.get(&figure.id).copied();
+		let was = was.or(figure.entry);
+		match was.filter(|(on, _)| waits || Some(*on) == date) {
+			Some((_, amount)) => Some(amount),
+			None if date == Some(figure.day) => Some(Money::ZERO),
+			None => None,
+		}
+	}
+
+	/// The rows that stay as they are across one of `days` and still come to
+	/// what they say when worked out again, so what had built by that day is
+	/// known to the cent.
+	pub(crate) fn workable_across(
+		&self,
+		days: &[CivilDate],
+	) -> Result<BTreeSet<CivilDate>, CoreError> {
+		let mut trial = LoanInterest {
+			workable: BTreeSet::new(),
+			..self.clone()
+		};
+		for period in &self.periods {
+			let held = period.days();
+			let across = |day: &CivilDate| held.from < *day && *day <= period.end;
+			if !self.fixed.contains(&period.end)
+				|| period.status == PeriodStatus::Rejected
+				|| period.is_settled(self.accrue_from)
+				|| !self.counts_days(period.end, period.holds)
+				|| !days.iter().any(across)
+			{
+				continue;
+			}
+			let Some(ours) = self.kept_figure(period)?.filter(|(_, ours)| *ours) else {
+				continue;
+			};
+			trial.fixed.remove(&period.end);
+			let tiles = trial.tiles(day_after(period.end)?)?;
+			let mut same = tiles.iter().filter(|tile| tile.unpaid.is_none());
+			let now = same.find(|tile| tile.end == period.end);
+			let near = now.is_some_and(|now| self.is_near(now.interest, ours.0));
+			trial.fixed.insert(period.end);
+			if near {
+				trial.workable.insert(period.end);
+			}
+		}
+		Ok(trial.workable)
+	}
+
+	pub(super) fn is_near(&self, one: Money, other: Money) -> bool {
+		more(less(one, other), less(other, one)) <= self.unit.times(1)
+	}
+
+	/// What a recorded period came to, and whether that is our figure.
+	pub(super) fn kept_figure(
+		&self,
+		period: &InterestPeriod,
+	) -> Result<Option<(Money, bool)>, CoreError> {
+		let own = period.transaction.as_ref();
+		let mut rows = self.rows.iter();
+		let row = own.and_then(|own| rows.find(|row| row.id.as_ref() == Some(own)));
+		let waits = period.status == PeriodStatus::Held;
+		let Some(figure) = row
+			.map(|row| row.amount)
+			.or(period.computed.filter(|_| waits))
+		else {
+			return Ok(None);
+		};
+		Ok(Some((
+			figure.checked_neg()?,
+			period.computed == Some(figure),
+		)))
+	}
+
+	/// What is unpaid just after `last_payment`, or after the latest day the
+	/// person typed a figure for (INT-11.1).
+	pub(crate) fn stood(
+		&self,
+		last_payment: Option<CivilDate>,
+		today: CivilDate,
+	) -> Result<LeftUnpaid, CoreError> {
+		let live = self.figures.iter().filter(|figure| figure.is_live());
+		let live = live.filter(|figure| Some(figure.day) > self.included);
+		let days = live.clone().map(|figure| (figure.day, !figure.never_paid));
+		let days = days.chain(last_payment.map(|day| (day, true)));
+		let (on, paid) = days.max().unwrap_or((self.accrue_from, false));
+		let about = live.filter(|figure| (figure.day, !figure.never_paid) == (on, paid));
+		let about = about.max_by_key(|figure| figure.all);
+		let mut said: Vec<CivilDate> = self.figures.iter().map(|figure| figure.day).collect();
+		said.push(on);
+		let known = LoanInterest {
+			workable: self.workable_across(&said)?,
+			..self.clone()
+		};
+		let closed = today.max(day_after(on)?);
+		let (all, added) = known.stand(on, closed)?.stands(on, !paid)?;
+		let short = about.filter(|figure| figure.fixed && self.unit.round(figure.all) > all);
+		Ok(LeftUnpaid {
+			on,
+			all,
+			added,
+			typed: about.map(|figure| figure.all),
+			kept: short.and_then(|figure| figure.entry).map(|(date, _)| date),
+		})
+	}
+}
+
+impl<'a> Walk<'a> {
+	/// Puts a typed entry on the loan, at what we work out or what is the
+	/// person's.
+	pub(super) fn place(&mut self, figure: &Figure, amount: Money) -> Result<(), CoreError> {
+		let date = self.loan.entry_date(figure);
+		let date = date
+			.or(figure.entry.map(|(date, _)| date))
+			.unwrap_or(figure.day);
+		let state = match figure.status {
+			PeriodStatus::Booked if figure.transaction.is_none() => TileState::Due,
+			status => status.into(),
+		};
+		let kept = figure
+			.entry
+			.filter(|_| figure.fixed)
+			.map(|(_, amount)| amount);
+		let tile = Tile {
+			from: date,
+			short: false,
+			start: date,
+			end: date,
+			interest: kept.unwrap_or(amount),
+			state,
+			holds: None,
+			paid: Money::ZERO,
+			unpaid: Some(figure.id.clone()),
+		};
+		self.push(tile)
+	}
+
+	/// Counts what the person said was unpaid on a day, once its payments are
+	/// (INT-11.1). Of several figures for one day only the largest counts, less
+	/// what is entered for the others.
+	pub(super) fn say(&mut self, figures: &[&'a Figure]) -> Result<(), CoreError> {
+		let largest = figures.iter().copied().max_by(|a, b| {
+			let size = |figure: &Figure| (figure.all, figure.transaction.is_some());
+			size(a).cmp(&size(b)).then(b.id.cmp(&a.id))
+		});
+		let Some(largest) = largest else {
+			return Ok(());
+		};
+		let mut all = largest.all;
+		for other in figures.iter().filter(|other| other.id != largest.id) {
+			if let Some((_, amount)) = other.entry.filter(|_| other.fixed) {
+				all = less(all, amount);
+			}
+			self.place(other, Money::ZERO)?;
+		}
+		let (day, never) = (largest.day, largest.never_paid);
+		let (before, running) = self.across(day, never)?;
+		let books = self.in_books((day, never), figures)?;
+		let open = self.open_by(day, never, running)?;
+		let counts = |figure: &Figure| Self::is_earlier(figure, (day, never), figures);
+		let (before, open) = self.left_of_own_row((day, never), counts, (before, open))?;
+		let books = more(books, before);
+		let ours = self.pending.iter().filter(|pending| !pending.figure.fixed);
+		let earlier = ours.fold(Money::ZERO, |sum, pending| more(sum, pending.left));
+		let left = less(all, more(more(books, open), earlier));
+		if self.loan.is_adding(day) {
+			return self.place(largest, self.loan.unit.round(left));
+		}
+		let next = self.loan.next_adding(day);
+		let typed_payment = self.loan.typed_payment();
+		let paid_since = typed_payment > Some(day);
+		if paid_since && next.is_none_or(|next| Some(next) > typed_payment) {
+			return self.place(largest, Money::ZERO);
+		}
+		let paid_before = |next: CivilDate| {
+			let mut paid = self.loan.payments.iter();
+			paid.any(|paid| paid.on > day && paid.on < next)
+		};
+		let has_begun = next.is_some_and(|next| next <= self.closed && !paid_before(next));
+		if !has_begun {
+			self.restate((day, never), less(all, books), open)?;
+		}
+		let entered = largest.entry.filter(|_| largest.fixed);
+		self.pending.push(Pending {
+			figure: largest,
+			date: next,
+			left: entered.map_or(left, |(_, amount)| less(left, amount)),
+			is_due: !paid_since && largest.transaction.is_none() && !largest.fixed,
+		});
+		Ok(())
+	}
+
+	/// While a loan is being paid, `all` is what is unpaid beyond the balance
+	/// just after a day, whatever had built by then.
+	fn restate(
+		&mut self,
+		(day, never): (CivilDate, bool),
+		all: Money,
+		open: Money,
+	) -> Result<(), CoreError> {
+		let mut left = all;
+		for pending in &mut self.pending {
+			if pending.figure.fixed {
+				pending.left = Money::ZERO;
+			} else {
+				pending.left = pending.left.min(left);
+				left = less(left, pending.left);
+			}
+		}
+		let open = open.min(left);
+		let (was, from) = (self.short_since, self.counts_from()?);
+		let last = if never { day_before(day)? } else { day };
+		self.covered = match self.covered {
+			Covered::Days { from, .. } => Covered::Days {
+				from: from.max(day),
+				carried: open,
+			},
+			Covered::Months {
+				next, taken, after, ..
+			} if next > last => Covered::Months {
+				next,
+				taken,
+				owing: open,
+				after,
+			},
+			Covered::Months { .. } => Covered::Months {
+				next: interest_day_from(day_after(last)?, self.loan.day)?,
+				taken: Money::ZERO,
+				owing: open,
+				after: None,
+			},
+		};
+		self.ahead = Money::ZERO;
+		self.keep_short_since(was, from);
+		Ok(())
+	}
+
+	/// Enters the figures whose stretch begins on a day, before its payments.
+	pub(super) fn begin(&mut self, on: CivilDate) -> Result<(), CoreError> {
+		let pending = std::mem::take(&mut self.pending);
+		let (begun, later) = pending.into_iter().partition(|one| one.date == Some(on));
+		self.pending = later;
+		let begun: Vec<Pending> = begun;
+		for one in begun {
+			let amount = self.loan.unit.round(one.left);
+			let amount = self.give_back(self.was_typed(one.figure), amount);
+			self.place(one.figure, amount)?;
+		}
+		Ok(())
+	}
+
+	/// An entry on the loan that nothing asks for now comes to nothing.
+	pub(super) fn place_unreached(&mut self) -> Result<(), CoreError> {
+		let pending = self.pending.iter().map(|pending| pending.figure);
+		let entered: Vec<&Figure> = pending
+			.filter(|figure| figure.transaction.is_some())
+			.collect();
+		for figure in entered {
+			self.place(figure, Money::ZERO)?;
+		}
+		Ok(())
+	}
+
+	/// What our own typed entry comes to in the balance now.
+	pub(super) fn was_typed(&self, figure: &Figure) -> Option<Money> {
+		let entry = figure
+			.entry
+			.filter(|_| !figure.fixed && figure.transaction.is_some());
+		let entry = entry.map(|(_, amount)| amount);
+		let before = self.loan.before.unpaid.get(&figure.id);
+		entry.or(before.map(|(_, amount)| *amount))
+	}
+
+	/// What our own entries still to come had in the balance.
+	pub(super) fn was_pending(&self) -> Money {
+		let pending = self.pending.iter();
+		let was = pending.filter_map(|pending| self.was_typed(pending.figure));
+		was.fold(Money::ZERO, more)
+	}
+
+	/// What figures typed for earlier days ask of the next payment.
+	pub(super) fn typed_due(&self) -> Money {
+		if self.typed.is_some() {
+			return Money::ZERO;
+		}
+		let due = self.pending.iter().filter(|pending| pending.is_due);
+		due.fold(Money::ZERO, |sum, pending| more(sum, pending.left))
+	}
+
+	/// Carries what a payment can pay of the figures while it is counted.
+	pub(super) fn carry_typed(&mut self) {
+		let pending = self.pending.iter();
+		let all = pending.fold(Money::ZERO, |sum, pending| more(sum, pending.left));
+		let left = self.left_short();
+		*left = more(*left, all);
+		self.typed = Some(all);
+	}
+
+	/// Gives the figures back what the payment left of them.
+	pub(super) fn leave_typed(&mut self) {
+		let left = self.typed.take().unwrap_or(Money::ZERO);
+		let carried = self.left_short();
+		*carried = less(*carried, left);
+		self.pay_typed(left);
+	}
+
+	/// Leaves `left` of the figures, the oldest paid first.
+	fn pay_typed(&mut self, left: Money) {
+		let all = self.pending.iter();
+		let all = all.fold(Money::ZERO, |sum, pending| more(sum, pending.left));
+		let mut paid = less(all, left);
+		for pending in &mut self.pending {
+			let pays = pending.left.min(paid);
+			pending.left = less(pending.left, pays);
+			paid = less(paid, pays);
+		}
+	}
+
+	/// Counts a payment from before the first day that is charged, which only
+	/// pays what the person typed.
+	pub(super) fn pay_only_typed(&mut self, interest: Money, principal: Money) {
+		let all = self.pending.iter();
+		let all = all.fold(Money::ZERO, |sum, pending| more(sum, pending.left));
+		let left = if principal > Money::ZERO {
+			Money::ZERO
+		} else {
+			less(all, interest)
+		};
+		self.pay_typed(left);
+	}
+
+	/// The added interest nothing covers by a day, of periods that ended before
+	/// it and of figures from before it, whatever date theirs have.
+	fn in_books(
+		&self,
+		(day, never): (CivilDate, bool),
+		without: &[&Figure],
+	) -> Result<Money, CoreError> {
+		let counts = |figure: &Figure| Self::is_earlier(figure, (day, never), without);
+		let entered = |figure: &Figure| figure.fixed;
+		self.uncovered_in((day, never), counts, entered, None)
+	}
+
+	fn is_earlier(figure: &Figure, (day, never): (CivilDate, bool), without: &[&Figure]) -> bool {
+		let earlier = figure.day < day || figure.day == day && figure.never_paid && !never;
+		earlier && without.iter().all(|other| other.id != figure.id)
+	}
+
+	/// What a day's payments leave of the days before it when the row for them
+	/// is dated that day, since they are made after it. `open` is what isn't in
+	/// a row that stays, and `before` what is.
+	fn left_of_own_row(
+		&self,
+		(day, never): (CivilDate, bool),
+		counts: impl Fn(&Figure) -> bool,
+		(before, open): (Money, Money),
+	) -> Result<(Money, Money), CoreError> {
+		let periods = self.loan.periods_before(day_after(day)?)?;
+		if never || periods.iter().all(|(_, end, _)| *end != day) {
+			return Ok((before, open));
+		}
+		let own = LoanRow {
+			id: None,
+			date: day,
+			amount: more(before, open).checked_neg()?,
+			adds: Some(Adds::Period(day)),
+			paid: false,
+			waits: true,
+		};
+		let none = |_: &Figure| false;
+		let without = self.uncovered_in((day, never), &counts, none, None)?;
+		let with = self.uncovered_in((day, never), &counts, none, Some(&own))?;
+		let paid = less(more(before, open), less(with, without));
+		Ok((less(before, less(paid, open)), less(open, paid)))
+	}
+
+	/// What a figure from before the start comes to on a day its entry didn't
+	/// have: what no row has of it, less what payments before that day paid.
+	pub(super) fn redated(&self, figure: &Figure) -> Result<Money, CoreError> {
+		let about = (figure.day, figure.never_paid);
+		let larger = self.loan.figures.iter().any(|other| {
+			(other.day, other.never_paid) == about
+				&& other.is_live()
+				&& (other.all, &other.id) > (figure.all, &figure.id)
+		});
+		let Some(date) = self.loan.entry_date(figure).filter(|_| !larger) else {
+			return Ok(Money::ZERO);
+		};
+		let (before, _) = self.across(figure.day, figure.never_paid)?;
+		let books = more(self.in_books(about, &[figure])?, before);
+		let mut left = less(figure.all, books);
+		let since = self.loan.payments.iter();
+		for paid in since.filter(|paid| paid.on > figure.day && paid.on < date) {
+			left = if paid.principal > Money::ZERO {
+				Money::ZERO
+			} else {
+				less(left, paid.interest)
+			};
+		}
+		Ok(self.loan.unit.round(left))
+	}
+
+	/// `later` picks the figures whose entries count from after that day too, and
+	/// `own` is counted as the row that ends on it.
+	fn uncovered_in(
+		&self,
+		(day, never): (CivilDate, bool),
+		counts: impl Fn(&Figure) -> bool,
+		later: impl Fn(&Figure) -> bool,
+		own: Option<&LoanRow>,
+	) -> Result<Money, CoreError> {
+		let on = if never { day_before(day)? } else { day };
+		let typed = |id: &UnpaidFigureId, picks: &dyn Fn(&Figure) -> bool| {
+			self.loan.figure(id).is_some_and(picks)
+		};
+		let rows = self.rows.iter().filter(|row| match &row.adds {
+			None => true,
+			Some(Adds::Period(end)) => *end < day,
+			Some(Adds::Unpaid { figure, .. }) => typed(figure, &counts),
+		});
+		let rows: Vec<&LoanRow> = rows.chain(own).collect();
+		let balances = Balances::new(rows.iter().copied(), self.loan.added, &self.capitalizes)?;
+		let after = rows.iter().filter(|row| row.date > on);
+		let after = after.filter(|row| match &row.adds {
+			None => false,
+			Some(Adds::Period(_)) => true,
+			Some(Adds::Unpaid { figure, .. }) => typed(figure, &later),
+		});
+		let mut all = balances.uncovered(on);
+		for row in after {
+			all = more(all, row.amount.checked_abs()?);
+		}
+		Ok(all)
+	}
+
+	/// The interest from before `day` in a row that stays as it is and runs
+	/// across it, or that row's last day when the running figure has it.
+	fn across(&self, day: CivilDate, never: bool) -> Result<(Money, Option<CivilDate>), CoreError> {
+		let (mut before, mut running) = (Money::ZERO, None);
+		for period in self.kept_from(day) {
+			let kept = self.loan.kept_figure(period)?;
+			let Some((figure, ours)) = kept.filter(|_| period.status != PeriodStatus::Rejected)
+			else {
+				continue;
+			};
+			let days = self.days_of(period)?;
+			if !self.loan.counts_days(period.end, period.holds) {
+				if period.end == day && !never {
+					before = more(before, figure);
+				}
+				continue;
+			}
+			if days.from < day && self.loan.workable.contains(&period.end) {
+				running = Some(period.end);
+			} else if days.from < day {
+				before = more(before, self.part_before(day, period, (figure, ours))?);
+			}
+		}
+		Ok((before, running))
+	}
+
+	/// What a row holds of the days before `day`: ours less the days since, and
+	/// the person's own by its days.
+	fn part_before(
+		&self,
+		day: CivilDate,
+		period: &InterestPeriod,
+		(figure, ours): (Money, bool),
+	) -> Result<Money, CoreError> {
+		let days = self.days_of(period)?;
+		let earlier = self.loan.periods.iter().filter(|one| one.end < period.end);
+		let earlier: Vec<HeldDays> = earlier.map(InterestPeriod::days).collect();
+		let since = HeldDays { from: day, ..days };
+		if ours && since.without(&earlier)? == since.without(&[])? {
+			let own = period.transaction.as_ref();
+			let others = self.rows.iter();
+			let others = others.filter(|row| own.is_none() || row.id.as_ref() != own);
+			let balances = Balances::new(others, self.loan.added, &self.capitalizes)?;
+			if let Some(since) = self.charged(&balances, since)? {
+				return Ok(less(figure, since));
+			}
+		}
+		let until = HeldDays {
+			through: day_before(day)?,
+			..days
+		};
+		let whole = days.without(&earlier)?.max(1);
+		day_share(figure, until.without(&earlier)?, whole, self.loan.unit)
+	}
+
+	/// What had built by a day and is in no row before it, less what was paid of
+	/// it. `running` is a row across it that is counted as if it weren't there.
+	fn open_by(
+		&mut self,
+		day: CivilDate,
+		never: bool,
+		running: Option<CivilDate>,
+	) -> Result<Money, CoreError> {
+		self.ignored = running;
+		let open = match self.covered {
+			Covered::Days { .. } => self.period(&self.balances, day_before(day)?)?.0,
+			Covered::Months { .. } => {
+				let last = if never { day_before(day)? } else { day };
+				self.open_months(day, last)?
+			}
+		};
+		self.ignored = None;
+		let paid = running.and_then(|end| self.paid_kept.get(&end).copied());
+		let paid = more(self.ahead, paid.unwrap_or(Money::ZERO));
+		Ok(less(open, paid))
+	}
+
+	/// What is unpaid just after `on`, and what of it was added or waits.
+	fn stands(&mut self, on: CivilDate, never: bool) -> Result<(Money, Money), CoreError> {
+		let (before, running) = self.across(on, never)?;
+		let books = self.uncovered_in((on, never), |_| true, |_| true, None)?;
+		let open = self.open_by(on, never, running)?;
+		let (before, open) = self.left_of_own_row((on, never), |_| true, (before, open))?;
+		let (mut added, mut later) = (more(books, before), Money::ZERO);
+		for pending in &self.pending {
+			if pending.figure.transaction.is_some() {
+				continue;
+			}
+			let kept = pending.figure.entry.filter(|_| pending.figure.fixed);
+			let left = kept.map_or(pending.left, |(_, amount)| amount);
+			if pending.date.is_some_and(|date| date <= self.closed) {
+				added = more(added, left);
+			} else {
+				later = more(later, left);
+			}
+		}
+		let periods = self.loan.periods_before(self.closed)?;
+		let has_it = |end: CivilDate| !self.loan.fixed.contains(&end) || running == Some(end);
+		if periods.iter().any(|(_, end, _)| *end >= on && has_it(*end)) {
+			added = more(added, open);
+		} else {
+			later = more(later, open);
+		}
+		let unit = self.loan.unit;
+		Ok((unit.round(more(added, later)), unit.round(added)))
+	}
+}

@@ -2362,7 +2362,6 @@ pub(crate) const ACCOUNT_INTEREST: Table = Table {
 		"category_id",
 		"accrue_from",
 		"periods_from",
-		"unpaid_at_start",
 		"unpaid_asked_on",
 		"rate_check_months",
 		"rate_confirmed_on",
@@ -2371,8 +2370,6 @@ pub(crate) const ACCOUNT_INTEREST: Table = Table {
 		"known_balance_on",
 		"earlier_balance",
 		"earlier_balance_on",
-		"left_unpaid",
-		"left_unpaid_on",
 		"last_paid_on",
 		"first_due_on",
 		"interest_included_through",
@@ -2393,7 +2390,6 @@ pub(crate) fn put_account_interest(
 	let kind = InterestColumns::of(&row.kind);
 	let (known, known_on) = split_balance(row.known_balance);
 	let (earlier, earlier_on) = split_balance(row.earlier_balance);
-	let (left, left_on) = split_balance(row.left_unpaid);
 	ACCOUNT_INTEREST.upsert(
 		conn,
 		params![
@@ -2407,7 +2403,6 @@ pub(crate) fn put_account_interest(
 			kind.category,
 			codec::date(row.accrue_from),
 			codec::date(row.periods_from),
-			money_value(row.unpaid_at_start),
 			row.unpaid_asked_on.map(codec::date),
 			row.rate_check_months,
 			row.rate_confirmed_on.map(codec::date),
@@ -2416,8 +2411,6 @@ pub(crate) fn put_account_interest(
 			known_on,
 			earlier,
 			earlier_on,
-			left,
-			left_on,
 			row.last_paid.map(codec::date),
 			row.first_due.map(codec::date),
 			row.included_through.map(codec::date),
@@ -2458,18 +2451,16 @@ fn read_account_interest(
 			interest_day: col(row, 3)?,
 			accrue_from: codec::date_of(col(row, 8)?)?,
 			periods_from: codec::date_of(col(row, 9)?)?,
-			unpaid_at_start: opt_money(row, 10)?,
-			unpaid_asked_on: day(11)?,
-			rate_check_months: col(row, 12)?,
-			rate_confirmed_on: day(13)?,
-			remind_on: day(14)?,
-			known_balance: balance(15)?,
-			earlier_balance: balance(17)?,
-			last_paid: day(21)?,
-			first_due: day(22)?,
-			included_through: day(23)?,
-			set_up_paid: day(24)?,
-			left_unpaid: balance(19)?,
+			unpaid_asked_on: day(10)?,
+			rate_check_months: col(row, 11)?,
+			rate_confirmed_on: day(12)?,
+			remind_on: day(13)?,
+			known_balance: balance(14)?,
+			earlier_balance: balance(16)?,
+			last_paid: day(18)?,
+			first_due: day(19)?,
+			included_through: day(20)?,
+			set_up_paid: day(21)?,
 		};
 		if let Some(problem) = settings.problem() {
 			return Err(problem.to_owned());
@@ -2578,7 +2569,6 @@ pub(crate) const INTEREST_PERIODS: Table = Table {
 		"computed",
 		"holds_from",
 		"holds_through",
-		"took_unpaid",
 	],
 };
 
@@ -2603,7 +2593,6 @@ pub(crate) fn put_interest_period(
 			money_value(row.computed),
 			row.holds.map(|days| codec::date(days.from)),
 			row.holds.map(|days| codec::date(days.through)),
-			money_value(row.took_unpaid),
 		],
 	)
 }
@@ -2624,7 +2613,6 @@ fn read_interest_periods(
 				(Some(from), Some(through)) => Some(HeldDays { from, through }),
 				_ => None,
 			},
-			took_unpaid: opt_money(row, 8)?,
 		};
 		if let Some(problem) = period.problem() {
 			return Err(problem.to_owned());

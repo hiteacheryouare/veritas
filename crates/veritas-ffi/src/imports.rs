@@ -165,7 +165,7 @@ pub enum ImportRowStatus {
 	InterestInPayments,
 }
 
-/// v87. The period a file row is the interest of.
+/// v87. The entry a file row is the interest of.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ImportInterest {
 	/// `YYYY-MM-DD`.
@@ -412,7 +412,7 @@ fn status_of(data: &BudgetData, status: &RowStatus) -> Option<ImportRowStatus> {
 				estimate: (row.now == InterestFigure::Missing).then(|| row.ours.minor()),
 				existing: row.now.row().and_then(|id| existing_row(data, id)),
 				asks: row.asks,
-				unpaid_id: None,
+				unpaid_id: row.unpaid.as_ref().map(ToString::to_string),
 			},
 		},
 	})
