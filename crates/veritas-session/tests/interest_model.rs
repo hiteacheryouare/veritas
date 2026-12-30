@@ -2601,6 +2601,72 @@ fn a_balance_said_later_to_include_a_payment_starts_where_saying_it_first_would(
 	}
 }
 
+/// INT-11: a stretch's last row holds no day a retyped row after it does, so it
+/// is dated after the last day it holds, and working it out again skips February.
+#[test]
+fn a_last_row_beside_a_retyped_one_holds_only_the_days_it_charges() {
+	let (january, february) = (day("2027-02-27"), day("2027-02-28"));
+	let daily = day("2026-12-31");
+	for deletes in [false, true] {
+		for (method, from, figure) in [
+			(LoanMethod::Daily365, daily, 12_712),
+			(LoanMethod::Daily36525, daily, 12_704),
+			(LoanMethod::Monthly, day("2027-01-01"), 12_083),
+		] {
+			let mut book = household();
+			for step in [Step::Wait(19), Step::NotPaying(0, 0), Step::Wait(67)] {
+				take(&mut book, &step).unwrap();
+			}
+			let record = (id("car"), february);
+			let row = book.data().interest_periods[&record]
+				.transaction
+				.clone()
+				.unwrap();
+			book.act(|data, _, clock| {
+				let mut draft = transactions::draft_of(data, &row)?;
+				draft.amount = cents(-5_000);
+				transactions::edit(data, &row, &draft, None, clock)
+			})
+			.unwrap();
+			for step in [Step::MoveStretch(0, 0, 39, None), Step::PayingAgain(0, 28)] {
+				take(&mut book, &step).unwrap();
+			}
+			let holds = |book: &Book| -> Vec<_> {
+				let car = id("car");
+				let periods = book.data().periods_of(&car);
+				let days = periods.map(|period| (period.end, period.days()));
+				days.map(|(end, days)| (end, days.from, days.through))
+					.collect()
+			};
+			let retyped = (february, day("2027-02-01"), february);
+			let through = day("2027-01-31");
+			assert_eq!(holds(&book), [(january, daily, through), retyped]);
+			if deletes {
+				book.act(|data, _, _| transactions::delete(data, &row))
+					.unwrap();
+			}
+			details(&mut book, "car", |details| {
+				details.method = method;
+				details.payment_day = Some(1);
+			})
+			.unwrap();
+			wait(&mut book, 0);
+			assert_eq!(
+				holds(&book),
+				[(january, from, through), retyped],
+				"{method:?}"
+			);
+			let added = book.data().added_interest_rows();
+			let added = added.filter(|added| added.row.account == id("car"));
+			let mut added: Vec<_> = added.map(|one| (one.row.date, one.row.amount)).collect();
+			added.sort();
+			let mut left = vec![(january, cents(-figure))];
+			left.extend((!deletes).then_some((february, cents(-5_000))));
+			assert_eq!(added, left, "{method:?} {deletes}");
+		}
+	}
+}
+
 /// INT-11.1: a retyped row across a new last payment stays whole, also when the
 /// stretch starts on another day in the same save.
 #[test]

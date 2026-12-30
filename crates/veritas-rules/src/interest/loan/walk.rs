@@ -232,10 +232,26 @@ impl<'a> Walk<'a> {
 		};
 		let from = self.counts_from()?;
 		let from = self.short_since.map_or(from, |since| since.min(from));
-		Ok(HeldDays {
-			from: from.min(through),
-			through,
-		})
+		let from = from.min(through);
+		let through = self.until_held(HeldDays { from, through }, end)?;
+		Ok(HeldDays { from, through })
+	}
+
+	/// The last of some days before those that rows ending after `end` hold to
+	/// their end, or their own last day when that leaves none.
+	fn until_held(&self, days: HeldDays, end: CivilDate) -> Result<CivilDate, CoreError> {
+		let later: Vec<HeldDays> = self.fixed_after(end).collect();
+		let mut through = days.through;
+		while let Some(held) = later
+			.iter()
+			.find(|held| held.from <= through && through <= held.through)
+		{
+			if held.from <= days.from {
+				return Ok(days.through);
+			}
+			through = day_before(held.from)?;
+		}
+		Ok(through)
 	}
 
 	/// The interest of the days from `from`, included, to `to`, excluded, each at
@@ -657,11 +673,20 @@ impl<'a> Walk<'a> {
 	/// The first day after `from` that a fixed row ending after `end` holds, so
 	/// nothing through `end` charges it.
 	fn held_later(&self, end: CivilDate) -> Option<CivilDate> {
-		let later = self.loan.periods.iter().filter(|period| period.end > end);
+		self.fixed_after(end).map(|days| days.from).min()
+	}
+
+	/// The days that fixed rows ending after `end` hold.
+	fn fixed_after(&self, end: CivilDate) -> impl Iterator<Item = HeldDays> {
+		let later = self
+			.loan
+			.periods
+			.iter()
+			.filter(move |period| period.end > end);
 		let fixed = later.filter(|period| {
 			self.loan.fixed.contains(&period.end) && Some(period.end) != self.ignored
 		});
-		fixed.filter_map(|period| Some(period.holds?.from)).min()
+		fixed.filter_map(|period| period.holds)
 	}
 
 	/// Whether a row that holds days from `held` has what an earlier payment left

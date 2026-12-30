@@ -629,7 +629,7 @@ All native tables, each with an Actual twin (INT-13).
 
 Every part carries its `loan_id`, so a payment with no principal line is still a payment to that loan: last-payment dates, the 90-day question and daily interest read parts by loan. Daily, 2000000 at 7.25%, last paid Jan 10: 10000 on Feb 10 is all interest, and 35000 on Feb 20 takes **6288** (2315 carried and 10 days), not 16288. A part counts only while its line is live and the payment has no principal line to another account.
 
-`holds_from` and `holds_through` are the first and last day whose interest a loan's figure holds, both included. Savings leave them empty.
+`holds_from` and `holds_through` are the first and last day whose interest a loan's figure holds, both included. `holds_through` is not the row's date: when another record holds every day from some day on, `holds_through` is the day before it, so a stretch's last row can be dated after its `holds_through`. Savings leave them empty.
 
 - A **monthly** row for a whole month runs from the previous due date through the day before its own due date (the days INT-4.2 shares a month over).
 - A **stretch's last** monthly row runs from the previous due date through `until`.
