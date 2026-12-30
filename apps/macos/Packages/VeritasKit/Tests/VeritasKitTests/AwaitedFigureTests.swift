@@ -261,20 +261,30 @@ struct AwaitedFigureTests {
 		#expect(written == 0 && ![over.isSaved, blank.isSaved].contains(true))
 	}
 
+	@Test func markPaidAsksForAShareLeftBlank() async throws {
+		var two = preview(rest: -68_000)
+		two.lines.append(BillPaymentLine(amount: -20_000, payeeId: "to-savings", categoryId: "savings-a", notes: nil, loanAccountId: "boat", part: nil))
+		session.billPreview = two
+		let (isSaved, press) = try await payingAtOnce { try #require($0.sections.compactMap(\.share).first).type("") }
+		#expect(!isSaved && written == 0 && press.state == .stopped(.missing(Missing("Enter an amount."))), "\(press.state)")
+	}
+
 	@Test func markPaidSaysWhichLineItCannotRead() async throws {
 		var read: BillPayModel?
 		session.billPreview = preview(rest: -88_000)
-		let (isSaved, press) = try await payingUnread(typing: "11+") { read = $0 }
+		let (isSaved, press) = try await payingAtOnce {
+			read = $0
+			try #require($0.lines[1].field).type("11+")
+		}
 		#expect(!isSaved && written == 0 && press.state == .checking)
 		#expect(read?.linesProblem?.contains("11+") == true, "\(read?.linesProblem ?? "nothing said")")
 	}
 
-	/// A line that can't be read stops before anything is asked, so there's no check to hold.
-	private func payingUnread(typing text: String, _ opened: (BillPayModel) -> Void) async throws -> (isSaved: Bool, press: SaveBeingChecked) {
+	/// A figure that can't be read stops before anything is asked, so there's no check to hold.
+	private func payingAtOnce(_ typing: (BillPayModel) throws -> Void) async throws -> (isSaved: Bool, press: SaveBeingChecked) {
 		let pay = try await opening()
-		opened(pay)
 		let drawn = pay.linesToRead
-		try #require(pay.lines[1].field).type(text)
+		try typing(pay)
 		let read = drawn.pressed(pay.linesToRead), press = try #require(read.press)
 		return (await pay.save(having: read), press)
 	}

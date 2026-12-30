@@ -12,6 +12,7 @@ struct ConditionsEditor: View {
 	var style: NumberStyle = .commaDot
 	/// The fields a card can filter by, when it can't take them all.
 	var fields: [RuleField]?
+	@Environment(\.amountSlots) private var slots
 
 	private var choices: [FilterChoice] {
 		FilterChoices.all.filter { fields?.contains($0.field) ?? true }
@@ -91,7 +92,9 @@ struct ConditionsEditor: View {
 
 	private func removeButton(_ index: Int) -> some View {
 		Button {
-			if conditions.indices.contains(index), !NSEvent.isRepeatClick() { conditions.remove(at: index) }
+			guard conditions.indices.contains(index), !NSEvent.isRepeatClick() else { return }
+			conditions.remove(at: index)
+			slots?.reopen()
 		} label: {
 			Image(systemName: "minus.circle")
 		}

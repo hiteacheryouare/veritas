@@ -37,10 +37,12 @@ struct ReadAsTyped<Value: Equatable, Field: View>: View {
 			.onDisappear { slots?.drop(key) }
 			.onChange(of: unreadable) { field.unreadable = unreadable }
 			.onChange(of: value) {
-				guard value != written else { return }
-				(field, opened, written) = (open(value), value, nil)
+				if value != written { reopen() }
 			}
+			.onChange(of: slots?.openings) { reopen() }
 	}
+
+	private func reopen() { (field, opened, written) = (open(value), value, nil) }
 
 	/// The text a field opens with can be shorter than its value, so untouched text means the value itself.
 	private func save(_ read: Int64) {

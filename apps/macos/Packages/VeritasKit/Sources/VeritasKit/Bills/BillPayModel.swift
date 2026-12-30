@@ -182,7 +182,8 @@ public final class BillPayModel: Identifiable {
 	/// The first thing that keeps a payment with lines from being saved. The core says it for one without.
 	private var missing: LinesToRead.Missing? {
 		guard card.divides, let preview else { return nil }
-		if let blank = lines.first(where: { $0.field?.isBlank == true }) { return needsStatement(blank) ? .init(BillWords.firstEscrow, isShown: true) : .init(AmountFieldModel.blank) }
+		if let blank = lines.first(where: { $0.field?.isBlank == true }), needsStatement(blank) { return .init(BillWords.firstEscrow, isShown: true) }
+		if typedFields.contains(where: \.isBlank) { return .init(AmountFieldModel.blank) }
 		if let problem = preview.problem { return .init(problem, isShown: hasOwnLines) }
 		if let question = preview.asks.first(where: { sides[$0] == nil }) { return .init(BillWords.chooseTransaction(in: question.loanName)) }
 		return over(preview).map { .init(BillWords.linesComeToMore(format.currencyMagnitudeRoundedUp($0), isIncome: card.receives)) }

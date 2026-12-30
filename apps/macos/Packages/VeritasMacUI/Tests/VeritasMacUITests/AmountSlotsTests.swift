@@ -38,6 +38,22 @@ struct AmountSlotsTests {
 		#expect(await slots.commitAll())
 	}
 
+	/// Reset, or removing the filter above, puts another field where the one nobody could read was.
+	@Test func whatItSaysGoesWithTheFieldItWasAbout() async {
+		let slots = AmountSlots(), typing = field("250+")
+		slots.hold(typing, as: "amount") { _ in }
+		#expect(await !slots.commitAll() && slots.problem != nil)
+		slots.hold(typing, as: "amount") { _ in }
+		#expect(slots.problem != nil, "the same field, drawn again")
+		slots.hold(field("100"), as: "amount") { _ in }
+		#expect(slots.problem == nil)
+
+		slots.hold(typing, as: "amount") { _ in }
+		#expect(await !slots.commitAll())
+		slots.reopen()
+		#expect(slots.problem == nil && slots.openings == 1)
+	}
+
 	/// The rule editor forgets its amounts as a row is added or removed. A percent or a list keeps itself.
 	@Test func whatKeepsItselfOutlivesAReset() async {
 		let slots = AmountSlots()

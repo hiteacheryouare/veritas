@@ -263,6 +263,8 @@ final class AmountSlots {
 	/// Words typed into a list and not added to it yet.
 	@ObservationIgnored private var unadded: [String: () -> Void] = [:]
 	private var unreadable: AmountFieldModel?
+	/// Goes up when every field that keeps itself should show what's in the draft again.
+	private(set) var openings = 0
 
 	/// Why the last `commitAll` stopped, until that field is typed in again or goes away.
 	var problem: String? { unreadable?.problem }
@@ -277,6 +279,7 @@ final class AmountSlots {
 
 	/// A field that keeps itself, for as long as it's on screen.
 	func hold(_ field: AmountFieldModel, as key: String, write: @escaping (Int64) -> Void) {
+		if let old = fields[key], old !== field, old === unreadable { unreadable = nil }
 		(fields[key], writers[key]) = (field, write)
 		held.insert(key)
 	}
@@ -291,6 +294,11 @@ final class AmountSlots {
 		writers[key] = nil
 		unadded[key] = nil
 		held.remove(key)
+	}
+
+	func reopen() {
+		openings += 1
+		unreadable = nil
 	}
 
 	func reset() {
@@ -537,6 +545,7 @@ struct TextList: View {
 				.accessibilityIdentifier(identifier)
 		}
 		.onDisappear { slots?.drop(key) }
+		.onChange(of: slots?.openings) { typed = "" }
 	}
 
 	private func add() {

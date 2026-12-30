@@ -44,7 +44,10 @@ struct EditorShell<Controls: View, Preview: View>: View {
 			.overlay(alignment: .bottom) { Divider() }
 			.padding(-Spacing.s5)
 		} footer: {
-			Button(ReportCardWords.reset, action: reset)
+			Button(ReportCardWords.reset) {
+				reset()
+				amounts.reopen()
+			}
 				.buttonStyle(.ghost)
 				.disabled(!canReset)
 				.accessibilityIdentifier("editor.reset")

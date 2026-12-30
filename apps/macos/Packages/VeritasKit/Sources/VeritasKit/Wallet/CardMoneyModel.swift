@@ -77,6 +77,8 @@ public final class CardMoneyModel: Identifiable {
 	@ObservationIgnored private var names: [String: String] = [:]
 	@ObservationIgnored private var accountNames: [String: String] = [:]
 	@ObservationIgnored private var isSaved = false
+	/// The amount when it was last read.
+	private var typedAmount: Int64?
 
 	public init(workspace: WorkspaceModel, card: WalletCard, action: Action, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
@@ -108,7 +110,7 @@ public final class CardMoneyModel: Identifiable {
 		}
 	}
 
-	public var asksBudgetSource: Bool { source.kind == .bought && card.envelopeId != nil && card.envelopeWorks && !source.isPaidByCardWithEnvelope(workspace.cards) }
+	public var asksBudgetSource: Bool { !isCounted && source.kind == .bought && card.envelopeId != nil && card.envelopeWorks && !source.isPaidByCardWithEnvelope(workspace.cards) }
 	/// GC-4.6: the difference is filed in the card's envelope, or in one the person picks when it has none.
 	public var asksEnvelope: Bool { card.envelopeId == nil || !card.envelopeWorks }
 	/// GC-4.5: another account can pay the rest only when the card pays some of it.
@@ -126,10 +128,13 @@ public final class CardMoneyModel: Identifiable {
 		guard workspace.readOnly == nil, !isSaving, isLoaded else { return false }
 		return switch action {
 		case .spend: true
-		case .load: isCounted ? source.paidFromID != nil && categoryID != nil : source.isAnswered(asksBudget: asksBudgetSource)
+		case .load: isCounted ? source.paidFromID != nil && categoryID != nil : source.isAnswered(asksBudget: needsBudget)
 		case .updateBalance: difference != 0 && (!asksEnvelope || categoryID != nil)
 		}
 	}
+
+	/// Nothing has to come from anywhere until there's an amount.
+	private var needsBudget: Bool { asksBudgetSource && (typedAmount ?? 0) > 0 }
 
 	public var previewKey: PreviewKey {
 		PreviewKey(
@@ -209,6 +214,7 @@ public final class CardMoneyModel: Identifiable {
 		let typed = await amount.peek()
 		let fee = source.kind == .bought && source.hasFee ? await source.fee.peek() : 0
 		guard !isOvertaken() else { return }
+		typedAmount = typed
 		if action == .updateBalance {
 			difference = typed.map { $0 - balance }
 			if difference == 0 {
@@ -406,7 +412,7 @@ public final class CardMoneyModel: Identifiable {
 		case .spend: nil
 		case .load:
 			// The core says why too, once it has been asked.
-			asksBudgetSource && source.budget == nil ? sentence?.refusal.map { .init($0, isShown: true) } ?? .init(WalletFormWords.chooseBudgetFrom) : nil
+			needsBudget && source.budget == nil ? sentence?.refusal.map { .init($0, isShown: true) } ?? .init(WalletFormWords.chooseBudgetFrom) : nil
 		case .updateBalance:
 			difference == 0 ? .init(WalletFormWords.sameBalance) : asksEnvelope && categoryID == nil ? .init(BillWords.chooseEnvelope) : nil
 		}

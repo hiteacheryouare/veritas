@@ -313,6 +313,22 @@ struct RealCoreCardMoneyTests {
 		}
 	}
 
+	/// It's spending from its envelope, so there's no row to say where the budget comes from and nothing asks.
+	@Test func aCountedReloadLargerThanToBudgetIsNeverAskedWhereItsBudgetComesFrom() async throws {
+		try await with { budget in
+			let card = try await add(.counted(name: "Ferry Pass", envelope: .existing(categoryId: AllFeatures.diningOut)), to: budget)
+			let left = max(try #require(await budget.workspace.budgetMonth(AllFeatures.november)).toBudget, 0)
+			for amount in [2_000, left + 9_000_000, left + 90_000_000] {
+				let model = await dialog(.load, card, in: budget), steps = steps(budget)
+				model.source.paidFromID = AllFeatures.checking
+				model.amount.type(CoreAmountReader().editText(amount, style: budget.workspace.numberStyle))
+				await model.refreshPreview()
+				#expect(!model.asksBudgetSource && model.canSave && model.linesToRead.missing == nil)
+				#expect(await model.save() && self.steps(budget) == steps + 1, "\(amount): \(model.problem ?? "")")
+			}
+		}
+	}
+
 	/// GC-2.4: the reload is a purchase on the gift card that pays, so its budget moves too.
 	@Test func aCountedReloadPaidByAGiftCardSaysWhereItsBudgetGoes() async throws {
 		try await with { budget in
@@ -1002,6 +1018,11 @@ struct CardMoneyPreviewTests {
 		await load.refreshPreview()
 		#expect(!load.canSave && load.linesToRead.missing == .init("Choose where the budget comes from: an envelope or To Budget."))
 		#expect(await !load.save(having: load.linesToRead) && load.refusal == nil && session.saved.isEmpty)
+		session.budgetFrom = BudgetPlace(categoryId: nil)
+		await load.refreshPreview()
+		#expect(load.canSave && load.linesToRead.missing == nil)
+		load.amount.type("0")
+		#expect(await !load.save(having: load.linesToRead) && load.amountRefusal == "Enter an amount above 0." && load.linesToRead.missing == nil)
 	}
 
 	/// Changes that never stop end the check, and it isn't mistaken for an amount that's missing.
