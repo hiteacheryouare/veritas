@@ -34,35 +34,44 @@ struct CardActionsWithoutPointerTests {
 	}
 }
 
-/// Opens an element's menu the way VO-Shift-M does and reads it, closing it at once so the test isn't held in its tracking loop.
+/// Asks an element for its menu the way VO-Shift-M does and reads the menu AppKit is handed,
+/// without drawing it: NSMenu's pop-up methods are swapped for ones that only record it.
 @MainActor
 enum ShownMenu {
-	private final class Seen: @unchecked Sendable {
-		var menu: NSMenu?
-		var titles: [String] = []
-	}
+	nonisolated(unsafe) fileprivate static var titles: [String]?
 
 	static func titles(showing node: NSObject) -> (shown: Bool, titles: [String]) {
-		let seen = Seen()
-		let watch = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
-			guard let menu = note.object as? NSMenu else { return }
-			seen.menu = menu
-			seen.titles = menu.items.map(\.title).filter { !$0.isEmpty }
-		}
-		defer { NotificationCenter.default.removeObserver(watch) }
-		let started = Date()
-		let closer = Timer(timeInterval: 0.1, repeats: true) { _ in
-			if let menu = seen.menu {
-				menu.cancelTracking()
-			} else if Date().timeIntervalSince(started) > 3, let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
-				NSApp.postEvent(escape, atStart: true)
-			}
-		}
-		RunLoop.main.add(closer, forMode: .common)
-		defer { closer.invalidate() }
+		titles = nil
+		let swaps: [(AnyClass, Selector, Selector)] = [
+			(NSMenu.self, #selector(NSMenu.popUp(positioning:at:in:)), #selector(NSMenu.recordPopUp(positioning:at:in:))),
+			(object_getClass(NSMenu.self)!, #selector(NSMenu.popUpContextMenu(_:with:for:)), #selector(NSMenu.recordContextMenu(_:with:for:))),
+			(object_getClass(NSMenu.self)!, #selector(NSMenu.popUpContextMenu(_:with:for:with:)), #selector(NSMenu.recordContextMenu(_:with:for:with:)))
+		]
+		let swap = { for (owner, original, recorder) in swaps { method_exchangeImplementations(class_getInstanceMethod(owner, original)!, class_getInstanceMethod(owner, recorder)!) } }
+		swap()
+		defer { swap() }
 		let selector = NSSelectorFromString("accessibilityPerformShowMenu")
 		let showMenu = unsafeBitCast(node.method(for: selector), to: (@convention(c) (AnyObject, Selector) -> Bool).self)
 		let shown = showMenu(node, selector)
-		return (shown, seen.titles)
+		return (shown && titles != nil, titles ?? [])
+	}
+}
+
+extension NSMenu {
+	fileprivate func record() {
+		ShownMenu.titles = items.map(\.title).filter { !$0.isEmpty }
+	}
+
+	@objc fileprivate func recordPopUp(positioning item: NSMenuItem?, at location: NSPoint, in view: NSView?) -> Bool {
+		record()
+		return true
+	}
+
+	@objc fileprivate class func recordContextMenu(_ menu: NSMenu, with event: NSEvent, for view: NSView) {
+		menu.record()
+	}
+
+	@objc fileprivate class func recordContextMenu(_ menu: NSMenu, with event: NSEvent, for view: NSView, with font: NSFont?) {
+		menu.record()
 	}
 }
