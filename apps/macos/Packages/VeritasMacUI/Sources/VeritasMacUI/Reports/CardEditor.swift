@@ -109,10 +109,12 @@ struct EditorField<Control: View>: View {
 /// A switch with its name beside it.
 struct EditorToggle: View {
 	let title: String
+	let identifier: String
 	@Binding var isOn: Bool
 
-	init(_ title: String, isOn: Binding<Bool>) {
+	init(_ title: String, identifier: String = "", isOn: Binding<Bool>) {
 		self.title = title
+		self.identifier = identifier
 		_isOn = isOn
 	}
 
@@ -122,7 +124,9 @@ struct EditorToggle: View {
 				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityHidden(true)
 			Spacer(minLength: 0)
-			Toggle(title, isOn: $isOn).labelsHidden()
+			Toggle(title, isOn: $isOn)
+				.labelsHidden()
+				.accessibilityIdentifier(identifier)
 		}
 	}
 }
@@ -277,8 +281,7 @@ struct CardEditor: View {
 		if kind == .markdown { text }
 		if model.controls?.range == true { range }
 		if kind == .budgetAnalysis {
-			EditorToggle(ReportCardWords.showBalance, isOn: Binding(get: { model.config.showBalance ?? true }, set: { model.config.showBalance = $0 }))
-				.accessibilityIdentifier("cardEditor.showBalance")
+			EditorToggle(ReportCardWords.showBalance, identifier: "cardEditor.showBalance", isOn: Binding(get: { model.config.showBalance ?? true }, set: { model.config.showBalance = $0 }))
 		}
 		if kind == .monteCarlo, let settings = model.config.monteCarlo {
 			LumpSumsEditor(settings: Binding(get: { model.config.monteCarlo ?? settings }, set: { model.config.monteCarlo = $0 }), style: model.numberStyle)
