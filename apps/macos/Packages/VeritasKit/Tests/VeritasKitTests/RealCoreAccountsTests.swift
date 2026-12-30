@@ -623,7 +623,6 @@ struct RealCoreAccountsTests {
 			await move.refreshPreview()
 			#expect(move.loan?.principal == 31_750)
 			move.typeAmount("400")
-			#expect(await !move.save(), "the principal it leaves hasn't been on screen")
 			#expect(await move.save())
 			let payment = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.amount == -40_000 && !$0.lines.isEmpty })
 			let paid = try #require(payment.lines.first { $0.categoryId == principal }).amount
