@@ -439,6 +439,36 @@ struct OnboardingFlowTests {
 		#expect(assign.rows.first { $0.id == "groceries" }?.problem == "We can't read lots as an amount.")
 	}
 
+	/// The button that opens the budget, pressed with an amount still in its field.
+	@Test func anAmountStillInItsFieldIsAssignedBeforeTheBudgetOpens() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .assign)
+		let assign = try #require(flow.assign)
+		assign.edit("rent", text: "1,500")
+		assign.edit("groceries", text: "lots")
+		await flow.advance()
+		#expect(flow.step == .assign && workspace.onboarding != nil, "it waits for the one nobody can read")
+		#expect(assign.rows.first { $0.id == "groceries" }?.problem == "We can't read lots as an amount.")
+
+		assign.edit("groceries", text: "200")
+		async let left: Void = { await assign.commit("groceries") }()
+		await flow.advance()
+		await left
+		#expect(workspace.onboarding == nil)
+		let written = library.session.commands.filter { if case .setBudget = $0 { true } else { false } }
+		let month = BudgetScreenModel.currentMonth()
+		#expect(written == [.setBudget(month: month, categoryId: "rent", amount: 150_000), .setBudget(month: month, categoryId: "groceries", amount: 20_000)], "once each")
+	}
+
+	@Test func theRestIsWhatIsLeftAfterWhatWasTyped() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .assign)
+		let assign = try #require(flow.assign)
+		assign.edit("rent", text: "1,500")
+		await assign.putRest(into: try #require(assign.restTarget).id)
+		#expect(assign.isAllAssigned && !assign.isOver)
+	}
+
 	@Test func skippingTheAssignmentLeavesTheOfferOnTheBudgetScreen() async throws {
 		let flow = try await startFlow()
 		await walk(flow, to: .assign)

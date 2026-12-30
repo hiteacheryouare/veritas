@@ -50,6 +50,7 @@ struct RuleEditorSheet: View {
 		.takeover(isPresented: Binding(get: { model.applying != nil }, set: { if !$0 { model.applying = nil } }), size: .large) {
 			RuleApplySheet(model: model)
 		}
+		.environment(\.amountSlots, amounts)
 		.tracksUnsavedEdits([editing.draft])
 		.containerIdentifier("sheet.ruleEditor")
 	}
@@ -257,6 +258,10 @@ extension Array {
 final class AmountSlots {
 	@ObservationIgnored private var fields: [String: AmountFieldModel] = [:]
 	@ObservationIgnored private var writers: [String: (Int64) -> Void] = [:]
+	/// The fields that keep themselves.
+	@ObservationIgnored private var held: Set<String> = []
+	/// Words typed into a list and not added to it yet.
+	@ObservationIgnored private var unadded: [String: () -> Void] = [:]
 	private var unreadable: AmountFieldModel?
 
 	/// Why the last `commitAll` stopped, until that field is typed in again or goes away.
@@ -273,16 +278,24 @@ final class AmountSlots {
 	/// A field that keeps itself, for as long as it's on screen.
 	func hold(_ field: AmountFieldModel, as key: String, write: @escaping (Int64) -> Void) {
 		(fields[key], writers[key]) = (field, write)
+		held.insert(key)
+	}
+
+	/// A list whose Add field may still hold a word when they save.
+	func holdList(as key: String, add: @escaping () -> Void) {
+		unadded[key] = add
 	}
 
 	func drop(_ key: String) {
 		if let field = fields.removeValue(forKey: key), field === unreadable { unreadable = nil }
 		writers[key] = nil
+		unadded[key] = nil
+		held.remove(key)
 	}
 
 	func reset() {
-		fields = [:]
-		writers = [:]
+		fields = fields.filter { held.contains($0.key) }
+		writers = writers.filter { held.contains($0.key) }
 		unreadable = nil
 	}
 
@@ -290,6 +303,7 @@ final class AmountSlots {
 	func commitAll() async -> Bool {
 		var readable = true
 		unreadable = nil
+		unadded.values.forEach { $0() }
 		for (key, field) in fields.sorted(by: { $0.key < $1.key }) {
 			if let amount = await field.commit() {
 				writers[key]?(amount)
@@ -326,7 +340,7 @@ struct RuleValueEditor: View {
 				.veritasField()
 				.labelsHidden()
 		case .texts(let texts):
-			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }))
+			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }), identifier: "ruleEditor.addValue")
 		case .amount(let amount):
 			AmountValueField(slots: amounts, key: key, amount: amount, model: model) { value = .amount(amount: $0) }
 		case .amountRange(let low, let high):
@@ -364,10 +378,7 @@ struct RuleValueEditor: View {
 			.fixedSize()
 		case .percent(let percent):
 			HStack(spacing: Spacing.s1) {
-				TextField("Percent", value: Binding(get: { percent }, set: { value = .percent(percent: $0) }), format: .number)
-					.veritasField()
-					.labelsHidden()
-					.multilineTextAlignment(.trailing)
+				NumberField("Percent", percent: percent, style: model.numberStyle) { value = .percent(percent: $0) }
 					.frame(width: 70)
 				Text("%").foregroundStyle(.textSecondary)
 			}
@@ -506,11 +517,15 @@ private struct IdList: View {
 }
 
 /// `one of` on text: each entry stays whole, commas included.
-private struct TextList: View {
+struct TextList: View {
 	@Binding var texts: [String]
+	let identifier: String
 	@State private var typed = ""
+	@State private var key = UUID().uuidString
+	@Environment(\.amountSlots) private var slots
 
 	var body: some View {
+		let _ = slots?.holdList(as: key, add: add)
 		FlowTokens(items: texts.map { ($0, $0) }) { text in
 			texts.removeAll { $0 == text }
 		} adder: {
@@ -518,13 +533,16 @@ private struct TextList: View {
 				.veritasField()
 				.labelsHidden()
 				.frame(width: 110)
-				.onSubmit {
-					let entry = typed.trimmingCharacters(in: .whitespaces)
-					if !entry.isEmpty, !texts.contains(entry) { texts.append(entry) }
-					typed = ""
-				}
-				.accessibilityIdentifier("ruleEditor.addValue")
+				.onSubmit(add)
+				.accessibilityIdentifier(identifier)
 		}
+		.onDisappear { slots?.drop(key) }
+	}
+
+	private func add() {
+		let entry = typed.trimmingCharacters(in: .whitespaces)
+		if !entry.isEmpty, !texts.contains(entry) { texts.append(entry) }
+		typed = ""
 	}
 }
 

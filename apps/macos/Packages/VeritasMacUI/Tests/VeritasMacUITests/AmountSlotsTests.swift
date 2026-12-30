@@ -37,4 +37,19 @@ struct AmountSlotsTests {
 		#expect(slots.problem == nil, "its field is gone")
 		#expect(await slots.commitAll())
 	}
+
+	/// The rule editor forgets its amounts as a row is added or removed. A percent or a list keeps itself.
+	@Test func whatKeepsItselfOutlivesAReset() async {
+		let slots = AmountSlots()
+		var written: [String] = []
+		slots.hold(field("7"), as: "percent") { _ in written.append("percent") }
+		slots.holdList(as: "names") { written.append("names") }
+		_ = slots.field("amount", amount: 100, model: RulesModel(workspace: WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat()))) { _ in written.append("amount") }
+		slots.reset()
+		#expect(await slots.commitAll())
+		#expect(written == ["names", "percent"])
+		slots.drop("names")
+		slots.drop("percent")
+		#expect(await slots.commitAll() && written.count == 2)
+	}
 }

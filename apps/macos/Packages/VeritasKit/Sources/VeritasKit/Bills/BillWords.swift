@@ -203,6 +203,12 @@ public enum BillWords {
 		}
 	}
 
+	public static func enterInterval(_ frequency: BillFrequency) -> String {
+		"Enter a whole number of \(unit(frequency, count: 2)), such as 1 or 3."
+	}
+
+	public static let enterTimes = "Enter a whole number of times, such as 12."
+
 	public static func state(_ state: BillState) -> String {
 		switch state {
 		case .active: "Active"

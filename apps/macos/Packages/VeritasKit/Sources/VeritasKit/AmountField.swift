@@ -61,13 +61,18 @@ public final class AmountFieldModel {
 	public private(set) var preview: Int64?
 	public private(set) var problem: String?
 	public let original: Int64
+	/// What to say about text it can't read, for a field that holds something other than an amount.
+	public var unreadable: String? {
+		didSet { if let oldValue, problem == oldValue { problem = unreadable } }
+	}
 
 	@ObservationIgnored private let originalText: String
 	@ObservationIgnored private let reader: any AmountReader
 	@ObservationIgnored private let style: NumberStyle
 	@ObservationIgnored private var previewTask: Task<Void, Never>?
 
-	public init(amount: Int64, style: NumberStyle, reader: any AmountReader) {
+	public init(amount: Int64, style: NumberStyle, reader: any AmountReader, unreadable: String? = nil) {
+		self.unreadable = unreadable
 		self.original = amount
 		self.style = style
 		self.reader = reader
@@ -99,6 +104,8 @@ public final class AmountFieldModel {
 			let amount = try await reader.evaluate(text, style: style)
 			problem = nil
 			return amount
+		} catch where unreadable != nil {
+			problem = unreadable
 		} catch FfiError.Overflow {
 			problem = "That amount is too large."
 		} catch where text.trimmingCharacters(in: .whitespaces).isEmpty {

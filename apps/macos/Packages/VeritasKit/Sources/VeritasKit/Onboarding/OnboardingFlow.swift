@@ -275,6 +275,7 @@ public final class OnboardingFlow: Identifiable {
 			guard requireOwnBudget() else { return }
 			moveOn()
 		case .assign:
+			guard await assign?.commitAll() != false else { return }
 			finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
 		case .ready:
 			finish(.landed)

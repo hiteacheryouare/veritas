@@ -120,7 +120,7 @@ private struct FilterValueEditor: View {
 				.frame(maxWidth: .infinity)
 				.accessibilityIdentifier("filters.value")
 		case .texts(let texts):
-			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }))
+			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }), identifier: "filters.addValue")
 		case .amount(let amount):
 			CoreAmountField(amount: amount, style: style) { value = .amount(amount: $0) }
 		case .date, .month, .year:
@@ -142,40 +142,13 @@ private struct FilterValueEditor: View {
 struct CoreAmountField: View {
 	let amount: Int64
 	let style: NumberStyle
-	@State private var field: AmountFieldModel
-	/// What this field last wrote, so its own write doesn't reset it.
-	@State private var written: Int64?
-	@State private var key = UUID().uuidString
-	@Environment(\.amountSlots) private var slots
 	let write: (Int64) -> Void
 
-	init(amount: Int64, style: NumberStyle, write: @escaping (Int64) -> Void) {
-		self.amount = amount
-		self.style = style
-		_field = State(initialValue: AmountFieldModel(amount: amount, style: style, reader: CoreAmountReader()))
-		self.write = write
-	}
-
 	var body: some View {
-		let _ = slots?.hold(field, as: key) { save($0) }
-		AmountTextField(field: field, takesFocus: false)
-			.frame(width: 130)
-			.task(id: field.text) {
-				guard !field.isUntouched || written != nil, let amount = await field.peek(), !Task.isCancelled else { return }
-				save(amount)
-			}
-			.onDisappear { slots?.drop(key) }
-			.onChange(of: amount) {
-				// The amount changed from outside the field: show it.
-				guard amount != written else { return }
-				field = AmountFieldModel(amount: amount, style: style, reader: CoreAmountReader())
-				written = nil
-			}
-	}
-
-	private func save(_ amount: Int64) {
-		written = amount
-		write(amount)
+		ReadAsTyped(value: amount, open: { AmountFieldModel(amount: $0, style: style, reader: CoreAmountReader()) }, convert: { $0 }, write: write) { field in
+			AmountTextField(field: field, takesFocus: false)
+				.frame(width: 130)
+		}
 	}
 }
 
@@ -307,29 +280,6 @@ private struct IdList: View {
 			}
 			.fixedSize()
 			.accessibilityIdentifier("filters.addValue")
-		}
-	}
-}
-
-/// `is one of` on text: each entry stays whole, commas included.
-private struct TextList: View {
-	@Binding var texts: [String]
-	@State private var typed = ""
-
-	var body: some View {
-		FlowTokens(items: texts.map { ($0, $0) }) { text in
-			texts.removeAll { $0 == text }
-		} adder: {
-			TextField("Add", text: $typed)
-				.veritasField()
-				.labelsHidden()
-				.frame(width: 110)
-				.onSubmit {
-					let entry = typed.trimmingCharacters(in: .whitespaces)
-					if !entry.isEmpty, !texts.contains(entry) { texts.append(entry) }
-					typed = ""
-				}
-				.accessibilityIdentifier("filters.addValue")
 		}
 	}
 }

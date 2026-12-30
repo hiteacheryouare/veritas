@@ -16,6 +16,7 @@ struct BillEditor: View {
 	@State private var showsMore: Bool
 	@State private var showsExtras: Bool
 	@State private var extraAmounts = AmountSlots()
+	@State private var counts = AmountSlots()
 	@State private var picksIcon = false
 	@State private var triedToSave = false
 	@State private var press = SavePress()
@@ -136,6 +137,7 @@ struct BillEditor: View {
 		}
 		.defaultFocus($isNameFocused, editing.isNew)
 		.focusOnAppear($isNameFocused, when: editing.isNew)
+		.environment(\.amountSlots, counts)
 		.tracksUnsavedEdits(unsavedDraft)
 		.containerIdentifier("sheet.billEditor")
 	}
@@ -586,7 +588,7 @@ struct BillEditor: View {
 				divider
 				LabeledRow("Every") {
 					HStack(spacing: Spacing.s2) {
-						countField(Binding(get: { rule.interval }, set: { editing.rule?.interval = $0 }), identifier: "billEditor.interval")
+						countField(Binding(get: { rule.interval }, set: { editing.rule?.interval = $0 }), unreadable: BillWords.enterInterval(rule.frequency), identifier: "billEditor.interval")
 						Picker("Every", selection: Binding(get: { rule.frequency }, set: { setFrequency($0) })) {
 							ForEach([BillFrequency.daily, .weekly, .monthly, .yearly], id: \.self) { frequency in
 								Text(BillWords.unit(frequency, count: rule.interval)).tag(frequency)
@@ -659,7 +661,7 @@ struct BillEditor: View {
 			.accessibilityIdentifier("billEditor.end")
 			switch rule.end {
 			case .afterOccurrences(let count):
-				countField(Binding(get: { count }, set: { editing.rule?.end = .afterOccurrences(count: $0) }), identifier: "billEditor.endCount")
+				countField(Binding(get: { count }, set: { editing.rule?.end = .afterOccurrences(count: $0) }), unreadable: BillWords.enterTimes, identifier: "billEditor.endCount")
 				Text(count == 1 ? "time" : "times").foregroundStyle(.textSecondary)
 			case .onDate(let date):
 				datePicker(Binding(get: { date }, set: { editing.rule?.end = .onDate(date: $0) }), in: Self.dueDates, identifier: "billEditor.endDate")
@@ -707,12 +709,9 @@ struct BillEditor: View {
 		.accessibilityIdentifier(identifier)
 	}
 
-	private func countField(_ value: Binding<UInt32>, identifier: String) -> some View {
+	private func countField(_ value: Binding<UInt32>, unreadable: String, identifier: String) -> some View {
 		HStack(spacing: Spacing.s0) {
-			TextField("Count", value: value, format: .number)
-				.veritasField()
-				.multilineTextAlignment(.trailing)
-				.labelsHidden()
+			NumberField("Count", count: value.wrappedValue, unreadable: unreadable) { value.wrappedValue = $0 }
 				.frame(width: 48)
 				.accessibilityIdentifier(identifier)
 			Stepper("Count", value: value, in: 1...999)
@@ -732,7 +731,7 @@ struct BillEditor: View {
 	}
 
 	private var saveTitle: String { editing.isNew ? "Create" : "Save" }
-	private var problem: String? { model.editing?.problem ?? low.problem ?? high.problem ?? split.problem ?? extraAmounts.problem ?? principalProblem }
+	private var problem: String? { model.editing?.problem ?? low.problem ?? high.problem ?? split.problem ?? counts.problem ?? extraAmounts.problem ?? principalProblem }
 
 	private func save() {
 		guard !press.isBusy, !NSEvent.isRepeatClick(), press.lines() != nil else { return }
@@ -743,7 +742,8 @@ struct BillEditor: View {
 
 	private func write(having read: LinesToRead) async -> Bool {
 		guard await knowsLoan() else { return false }
-		guard await extraAmounts.commitAll() else { return false }
+		let isRead = [await counts.commitAll(), await extraAmounts.commitAll()]
+		guard isRead.allSatisfy(\.self) else { return false }
 		guard let lowAmount = await low.commit() else { return false }
 		var highAmount = lowAmount
 		if amountKind == .between {

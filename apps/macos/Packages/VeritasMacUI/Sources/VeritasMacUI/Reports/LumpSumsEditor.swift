@@ -98,9 +98,9 @@ private struct LumpSumRows: View {
 				}
 				ConfigDivider()
 				if settings.usesTaxBands {
-					PercentField(title: "Taxable portion", value: $lumpSum.taxableFraction, limit: 1)
+					PercentField(title: "Taxable portion", value: $lumpSum.taxableFraction, style: style)
 				} else {
-					PercentField(title: "Tax", value: $lumpSum.taxRate, limit: settings.maxTaxRate)
+					PercentField(title: "Tax", value: $lumpSum.taxRate, style: style)
 				}
 				ConfigDivider()
 				LabeledRow("Adjust for inflation") {
@@ -130,18 +130,15 @@ private struct LumpSumRows: View {
 	}
 }
 
-/// A share from 0 to `limit`, typed and shown as a percent.
+/// A share, typed and shown as a percent. The core says when it's more than the plan allows.
 private struct PercentField: View {
 	let title: String
 	@Binding var value: Double
-	let limit: Double
+	let style: NumberStyle
 
 	var body: some View {
 		LabeledRow(title) {
-			TextField(title, value: Binding(get: { value }, set: { value = min(limit, max(0, $0)) }), format: .percent.precision(.fractionLength(0...2)))
-				.veritasField()
-				.labelsHidden()
-				.multilineTextAlignment(.trailing)
+			NumberField(title, fraction: value, style: style) { value = $0 }
 				.frame(width: 90)
 		}
 	}
