@@ -53,8 +53,8 @@ struct MonthAxisScreenshotTests {
 		let days = { (first: String, count: Int) in MonthAxisTests.dayKeys(from: first, count: count, every: 1) }
 		try await chart(days("2025-12-10", 31), unit: .daily, plot: 440, named: "31-days-plot-440")
 		try await chart(days("2025-12-10", 31), unit: .daily, plot: 442, named: "31-days-plot-442")
-		try await chart(days("2025-12-25", 14), unit: .daily, plot: 993, named: "14-days-plot-993")
-		try await chart(days("2025-12-25", 14), unit: .daily, plot: 995, named: "14-days-plot-995")
+		try await chart(days("2025-12-25", 14), unit: .daily, plot: 867, named: "14-days-plot-867")
+		try await chart(days("2025-12-25", 14), unit: .daily, plot: 869, named: "14-days-plot-869")
 		try await chart(days("2025-12-10", 60), unit: .daily, plot: 203, named: "60-days-plot-203")
 	}
 }
