@@ -137,10 +137,14 @@ fn rejected_or_error(gap: Gap) -> Result<Option<Condition>, CoreError> {
 			"One of this report's filters has no value, so we can't show the report. Edit the report and choose a value for that filter, or remove it."
 				.to_owned(),
 		)),
-		Gap::Unsupported(reason) => Err(CoreError::Invalid(format!(
-			"One of this report's filters uses {reason}. Change or remove that filter to show the report."
-		))),
+		Gap::Unsupported(reason) => Err(filter_uses(&reason)),
 	}
+}
+
+pub(crate) fn filter_uses(what: &str) -> CoreError {
+	CoreError::Invalid(format!(
+		"One of this report's filters uses {what}. Change or remove that filter to show the report."
+	))
 }
 
 fn recur_days(recurrence: &Recurrence) -> Result<Vec<NaiveDate>, CoreError> {

@@ -56,8 +56,7 @@ impl JsPattern {
 		}
 		// The crate's own diagnostic is for developers, so it stays out of the
 		// text people see.
-		let regex = Regex::new(&translated)
-			.map_err(|_| "a regex Veritas can't compile the way JavaScript reads it".to_owned())?;
+		let regex = Regex::new(&translated).map_err(|_| UNSURE.to_owned())?;
 		Ok(JsPattern {
 			source: source.to_owned(),
 			regex,
@@ -91,7 +90,7 @@ fn literal(c: char) -> String {
 /// and a pathological one shouldn't stall loading the rules.
 const MAX_SOURCE_CHARS: usize = 10_000;
 const MAX_TRANSLATED_BYTES: usize = 50_000;
-pub(crate) const UNSURE: &str = "a regex we can't be sure we read the way Actual does";
+pub const UNSURE: &str = "a regex we can't be sure we read the way Actual does";
 
 fn hex(chars: &[char], at: usize, len: usize) -> Option<char> {
 	let digits: String = chars.get(at..at + len)?.iter().collect();

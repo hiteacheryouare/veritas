@@ -256,7 +256,7 @@ pub fn merge_manual_entry(
 pub fn may_need_actual(outcome: &RunOutcome) -> Option<String> {
 	let (rules, why) = missing_rules(outcome)?;
 	Some(format!(
-		"We didn't save this, because {rules} couldn't run in Veritas{why}. Add it in Actual instead."
+		"We didn't save this, because we couldn't run {rules}{why}. Add it in Actual instead."
 	))
 }
 
@@ -310,7 +310,7 @@ pub fn manual_entry(
 			ManualEntry {
 				transaction: entered.clone(),
 				note: Some(format!(
-					"We saved this as you typed it, because {rules} couldn't run in Veritas{why}. To apply {them}, select the transaction in Actual and choose Run Rules."
+					"We saved this as you typed it, because we couldn't run {rules}{why}. To apply {them}, select the transaction in Actual and choose Run Rules."
 				)),
 			}
 		}
@@ -585,7 +585,7 @@ mod tests {
 		assert_eq!(
 			saved.note.as_deref(),
 			Some(
-				"We saved this as you typed it, because 1 rule couldn't run in Veritas (a template action). To apply it, select the transaction in Actual and choose Run Rules."
+				"We saved this as you typed it, because we couldn't run 1 rule (a template action). To apply it, select the transaction in Actual and choose Run Rules."
 			)
 		);
 
@@ -612,12 +612,12 @@ mod tests {
 		outcome.undetermined = vec![RuleId::new("a"), RuleId::new("b")];
 		assert_eq!(
 			may_need_actual(&outcome).unwrap(),
-			"We didn't save this, because 2 rules couldn't run in Veritas. Add it in Actual instead."
+			"We didn't save this, because we couldn't run 2 rules. Add it in Actual instead."
 		);
 		outcome.reasons.insert(RuleId::new("a"), String::new());
 		assert_eq!(
 			may_need_actual(&outcome).unwrap(),
-			"We didn't save this, because 2 rules couldn't run in Veritas. Add it in Actual instead.",
+			"We didn't save this, because we couldn't run 2 rules. Add it in Actual instead.",
 			"a reason we don't show leaves no empty parentheses"
 		);
 		outcome.reasons.clear();
@@ -627,7 +627,7 @@ mod tests {
 			.insert(RuleId::new("a"), "a template action".into());
 		assert_eq!(
 			may_need_actual(&outcome).unwrap(),
-			"We didn't save this, because 1 rule couldn't run in Veritas (a template action). Add it in Actual instead."
+			"We didn't save this, because we couldn't run 1 rule (a template action). Add it in Actual instead."
 		);
 		outcome.undetermined = vec![RuleId::new("a"), RuleId::new("b"), RuleId::new("c")];
 		outcome.reasons.insert(
@@ -639,7 +639,7 @@ mod tests {
 			.insert(RuleId::new("c"), "a template action".into());
 		assert_eq!(
 			may_need_actual(&outcome).unwrap(),
-			"We didn't save this, because 3 rules couldn't run in Veritas (a template action; a regex we can't read the way Actual does). Add it in Actual instead.",
+			"We didn't save this, because we couldn't run 3 rules (a template action; a regex we can't read the way Actual does). Add it in Actual instead.",
 			"each reason once, however many rules give it"
 		);
 	}
