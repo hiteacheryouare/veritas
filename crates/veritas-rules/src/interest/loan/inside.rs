@@ -202,6 +202,7 @@ impl<'a> Walk<'a> {
 		let short = less(past, charged);
 		let short = if was_off { short.min(settled) } else { short };
 		let short = self.raise_before(on, short)?;
+		self.pay_in_place(on, short);
 		let settled = short.min(settled);
 		let mut rest = Money::ZERO;
 		if settled > Money::ZERO {
@@ -278,7 +279,7 @@ impl<'a> Walk<'a> {
 			if tile.end < on {
 				let back = self.fell(tile).min(short);
 				if back > Money::ZERO && tile.unpaid.is_none() {
-					let raised = self.raised.entry(tile.end).or_default();
+					let raised = self.so_far.above.entry(tile.end).or_default();
 					*raised = more(*raised, back);
 				}
 				self.tiles[at].interest = more(tile.interest, back);
@@ -289,6 +290,27 @@ impl<'a> Walk<'a> {
 		self.is_paid_off = true;
 		self.count_open()?;
 		Ok(short)
+	}
+
+	/// Finds what a payoff paid, of what it paid `over`, of the rows from before
+	/// it that stay as they are below what they work out to.
+	fn pay_in_place(&mut self, on: CivilDate, over: Money) {
+		let mut over = over;
+		let own = &self.loan.workable.own;
+		for tile in &self.tiles {
+			let is_kept = tile.unpaid.is_none() && self.loan.fixed.contains(&tile.end);
+			let mut splits = own.iter().filter(|((end, _), _)| *end == tile.end);
+			let Some((_, (comes_to, _))) = splits.next().filter(|_| is_kept && tile.end < on)
+			else {
+				continue;
+			};
+			let shows = self.has_period(tile.end).unwrap_or(tile.interest);
+			let paid = self.so_far.in_place.entry(tile.end).or_default();
+			let lacks = less(*comes_to, more(shows, *paid));
+			*paid = more(*paid, lacks.min(over));
+			over = less(over, lacks);
+		}
+		self.so_far.in_place.retain(|_, paid| *paid > Money::ZERO);
 	}
 
 	/// Whether an entry isn't in the balance yet.

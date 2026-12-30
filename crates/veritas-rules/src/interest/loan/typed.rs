@@ -50,7 +50,7 @@ pub(crate) struct Workable {
 	ours: BTreeSet<CivilDate>,
 	/// For the others, what we would work each out to be and what of that is from
 	/// before the day.
-	own: BTreeMap<(CivilDate, About), (Money, Money)>,
+	pub(super) own: BTreeMap<(CivilDate, About), (Money, Money)>,
 }
 
 /// Interest unpaid just after the latest payment, or when a loan never paid
@@ -387,11 +387,16 @@ impl<'a> Walk<'a> {
 		let (day, never) = (largest.day, largest.never_paid);
 		let (before, across, running) = self.across(day, never)?;
 		let (held, open) = self.open_beside((day, never), running)?;
-		let (before, open) = self.months_open(running, (before, held), more(across, open));
+		// Owed whatever is left of the balance, as when its row isn't there.
+		let open = more(more(across, held), open);
 		let counts = |figure: &Figure| Self::is_earlier(figure, (day, never), figures);
-		let books = self.in_books((day, never), figures)?;
+		let ours = self.in_books((day, never), figures, |_| false)?;
+		let all_books = self.in_books((day, never), figures, |figure| figure.fixed)?;
 		let (before, open) = self.left_of_own_row((day, never), counts, (before, open))?;
-		let books = more(books, before).min(self.owes((day, never), counts)?);
+		let owes = self.owes((day, never), counts)?;
+		let ours = more(ours, before).min(owes);
+		let of_kept = less(more(all_books, before).min(owes), ours);
+		let books = more(ours, of_kept.max(self.kept_carry()));
 		let ours = self.pending.iter().filter(|pending| !pending.figure.fixed);
 		let earlier = ours.fold(Money::ZERO, |sum, pending| more(sum, pending.left));
 		let left = less(all, more(more(books, open), earlier));
@@ -620,19 +625,31 @@ impl<'a> Walk<'a> {
 		self.pay_typed(left);
 	}
 
+	/// What the entries that are the person's and dated later carry of the
+	/// figures they are for, also when a payoff's principal paid it.
+	fn kept_carry(&self) -> Money {
+		let kept = self.pending.iter().filter(|pending| pending.figure.fixed);
+		kept.fold(Money::ZERO, |sum, pending| {
+			let has = pending.figure.entry.map_or(Money::ZERO, |(_, has)| has);
+			more(sum, has.min(pending.charges))
+		})
+	}
+
 	/// The added interest nothing covers by a day, of periods that ended before
-	/// it and of figures from before it, whatever date theirs have.
+	/// it and of figures from before it, whatever date theirs have. Of those
+	/// whose entries are dated later, only what `kept` picks counts.
 	fn in_books(
 		&self,
 		(day, never): (CivilDate, bool),
 		without: &[&Figure],
+		kept: impl Fn(&Figure) -> bool,
 	) -> Result<Money, CoreError> {
 		let counts = |figure: &Figure| Self::is_earlier(figure, (day, never), without);
 		let waits = |figure: &Figure| {
 			let mut pending = self.pending.iter();
 			pending.any(|pending| pending.figure.id == figure.id)
 		};
-		let entered = |figure: &Figure| figure.fixed || !waits(figure);
+		let entered = |figure: &Figure| kept(figure) || !waits(figure);
 		self.uncovered_in((day, never), counts, entered, None)
 	}
 
@@ -698,7 +715,7 @@ impl<'a> Walk<'a> {
 		}
 		let (before, across, _) = self.across(figure.day, figure.never_paid)?;
 		let before = more(before, across);
-		let books = more(self.in_books(about, &[figure])?, before);
+		let books = more(self.in_books(about, &[figure], |one| one.fixed)?, before);
 		let books = books.min(self.owes(about, |other| Self::is_earlier(other, about, &[figure]))?);
 		let mut left = less(figure.all, books);
 		let mut unpaid = left;
@@ -821,6 +838,11 @@ impl<'a> Walk<'a> {
 				if period.end == day && !never {
 					let paid = self.back.iter().map(|back| back.left);
 					before = more(before, less(figure, paid.fold(Money::ZERO, more)));
+				} else if let Covered::Months { owing, .. } = self.covered {
+					// `open_months` leaves what an earlier payment left short to the first.
+					if across == Money::ZERO && self.short_is_held(Some(days.from)) {
+						across = owing.min(figure);
+					}
 				}
 				continue;
 			}
@@ -838,7 +860,7 @@ impl<'a> Walk<'a> {
 		let ours = self.loan.periods.iter();
 		let ours = ours.filter(|period| period.end >= day && picks(period));
 		for period in ours.filter(|period| !self.loan.fixed.contains(&period.end)) {
-			let Some(above) = self.kept_up.get(&period.end) else {
+			let Some(above) = self.by_payoffs.above.get(&period.end) else {
 				continue;
 			};
 			let part = if self.loan.splits_at(period, (day, never)) {
@@ -900,9 +922,12 @@ impl<'a> Walk<'a> {
 		let split = self.loan.workable.own.get(&(period.end, (day, never)));
 		if let Some((worked_out, built)) = split {
 			let running = less(*built, self.open_now(day, never, None)?);
-			let differs = share(figure.checked_sub(*worked_out)?)?;
+			let in_place = self.by_payoffs.in_place.get(&period.end).copied();
+			let most = more(figure, in_place.unwrap_or(Money::ZERO));
+			let has = figure.max(most.min(*worked_out));
+			let differs = share(has.checked_sub(*worked_out)?)?;
 			let before = running.checked_add(differs)?;
-			return Ok(before.max(Money::ZERO).min(figure));
+			return Ok(before.max(Money::ZERO).min(most));
 		}
 		let since = HeldDays { from: day, ..days };
 		if since.without(&earlier)? == since.without(&[])? {
@@ -915,23 +940,6 @@ impl<'a> Walk<'a> {
 			}
 		}
 		share(figure)
-	}
-
-	/// Counts what the `running` row holds of whole months as still open, since a
-	/// month due is owed whatever is left of the balance.
-	fn months_open(
-		&self,
-		running: Option<CivilDate>,
-		(before, held): (Money, Money),
-		open: Money,
-	) -> (Money, Money) {
-		let mut periods = self.loan.periods.iter();
-		let row = periods.find(|period| Some(period.end) == running);
-		if row.is_none_or(|row| self.loan.counts_days(row.end, row.holds)) {
-			(more(before, held), open)
-		} else {
-			(before, more(open, held))
-		}
 	}
 
 	/// What is unpaid of the days before `day` in the `running` row across it,
@@ -1010,7 +1018,7 @@ impl<'a> Walk<'a> {
 		let (before, across, running) = self.across(on, never)?;
 		let books = self.uncovered_in(day, |_| true, |_| true, None)?;
 		let (held, open) = self.open_beside(day, running)?;
-		let (before, open) = self.months_open(running, (before, held), more(across, open));
+		let open = more(more(across, held), open);
 		let (before, left) = self.left_of_own_row(day, |_| true, (before, open))?;
 		let owes = self.owes(day, |_| true)?;
 		let mut all = more(more(books, before).min(owes), left);

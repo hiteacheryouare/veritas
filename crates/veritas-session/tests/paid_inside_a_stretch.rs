@@ -705,6 +705,113 @@ mod payoffs {
 		}
 	}
 
+	/// The same for the entry of an earlier figure, and for a row that comes to
+	/// what it says beside a balance of 0.
+	#[test]
+	fn a_typed_figure_counts_a_cleared_row_a_payoff_paid() {
+		for cleared in [false, true] {
+			let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.payment_day = Some(1);
+				details.paying = not_since("2026-11-01");
+			});
+			run(&mut book, "2027-02-04");
+			let later = stretch("2026-12-02", None);
+			set_span(&mut book, Some("2026-11-01"), Some(later)).unwrap();
+			run(&mut book, "2027-02-04");
+			pays(&mut book, "2026-11-30", 0, 1);
+			says_unpaid(&mut book, 8_577);
+			for (on, short) in [("2026-11-01", 85), ("2026-12-01", 0)] {
+				let whole = owed(&book);
+				pays(&mut book, on, whole - short, 0);
+			}
+			says_unpaid(&mut book, 1);
+			if cleared {
+				clear_typed(&mut book);
+			}
+			let rows = [
+				on("2026-12-02", 8_577),
+				on("2026-12-31", 6_707),
+				on("2027-01-31", 6_930),
+			];
+			assert_eq!((added(&book), offers(&book)), (rows.to_vec(), vec![]));
+
+			let mut book = unpaid_since_november("2027-02-04");
+			pays(&mut book, "2026-11-03", 0, 297);
+			for (on, short) in [("2026-12-31", 8_272), ("2027-01-15", 0)] {
+				let whole = owed(&book);
+				pays(&mut book, on, whole - short, 0);
+			}
+			says_unpaid(&mut book, 3);
+			if cleared {
+				clear(&mut book, "2027-01-31");
+			}
+			assert!(added(&book).contains(&on("2027-01-15", 1)));
+			assert_eq!(offers(&book), vec![]);
+		}
+	}
+
+	/// A typed figure counts what a row dated after it carries from before it,
+	/// and what a payoff paid in the row's place, whoever's the row is
+	/// (INT-11.1).
+	#[test]
+	fn a_typed_figure_counts_what_a_later_row_carries() {
+		let answers: [fn(&mut Book, i64); 3] = [
+			|_, _| (),
+			|book, _| clear(book, "2027-01-01"),
+			|book, is| {
+				retype(book, "2027-01-01", is - 1);
+				retype(book, "2027-01-01", is);
+			},
+		];
+		let starts_later = |book: &mut Book| {
+			let later = stretch("2026-12-02", None);
+			set_span(book, Some("2026-11-01"), Some(later)).unwrap();
+			run(book, "2027-02-04");
+		};
+		let set_up = || {
+			let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.payment_day = Some(1);
+				details.paying = not_since("2026-11-01");
+				by_month(details);
+			});
+			run(&mut book, "2027-02-04");
+			book
+		};
+		for answer in answers {
+			let mut book = set_up();
+			pays(&mut book, "2026-11-16", 0, 5_586);
+			pays(&mut book, "2026-11-01", 0, 6_800);
+			says_unpaid(&mut book, 1_215);
+			starts_later(&mut book);
+			answer(&mut book, 8_014);
+			let rows = [
+				on("2026-12-02", 1),
+				on("2027-01-01", 8_014),
+				on("2027-02-01", 6_800),
+			];
+			assert_eq!((added(&book), offers(&book)), (rows.to_vec(), vec![]));
+
+			let mut book = set_up();
+			pays(&mut book, "2026-12-01", 0, 1);
+			says_unpaid(&mut book, 13_600);
+			let whole = owed(&book);
+			pays(&mut book, "2026-12-24", whole, 0);
+			starts_later(&mut book);
+			answer(&mut book, 6_581);
+			let rows = [
+				on("2026-12-02", 1),
+				on("2027-01-01", 6_581),
+				on("2027-02-01", 6_800),
+			];
+			assert_eq!((added(&book), offers(&book)), (rows.to_vec(), vec![]));
+			assert_eq!(owed(&book), -13_819);
+		}
+	}
+
 	/// A second payoff keeps a row it paid, though the first one overpaid as
 	/// much.
 	#[test]
