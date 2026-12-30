@@ -266,6 +266,7 @@ public final class UpdateAllValuesModel: Identifiable {
 	public private(set) var rows: [Row] = []
 	public private(set) var rates: [RateRow] = []
 	public private(set) var hasLoaded = false
+	public private(set) var isSaving = false
 	public private(set) var problem: String?
 
 	@ObservationIgnored private let workspace: WorkspaceModel
@@ -303,6 +304,9 @@ public final class UpdateAllValuesModel: Identifiable {
 
 	@discardableResult
 	public func save() async -> Bool {
+		guard !isSaving else { return false }
+		isSaving = true
+		defer { isSaving = false }
 		var values: [AccountValue] = []
 		for row in rows where !row.isBlank {
 			guard let value = await row.field.commit() else {

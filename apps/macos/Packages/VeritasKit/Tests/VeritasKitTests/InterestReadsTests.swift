@@ -67,6 +67,54 @@ struct InterestReadsTests {
 		await workspace.closeBudget()
 	}
 
+	@Test func findTheRateAsksAboutEachRateOnceWhileItIsOpen() async throws {
+		func rate(_ rateE8: Int64) -> FoundInterestRate { FoundInterestRate(rateE8: rateE8, basis: .interestRate, method: .daily, isHigh: true) }
+		func find(known: Int64? = nil) async -> FindRateModel {
+			let find = FindRateModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, balance: 900_000, finding: nil, known: known)
+			await find.workOut()
+			return find
+		}
+		session.answer = .either(interest: 4_000, first: rate(142_500_000), second: rate(151_000_000))
+		let both = await find()
+		#expect(both.rateWarning == nil)
+		#expect(!(await both.use()) && both.rateWarning != nil)
+		both.picksSecond = true
+		#expect(both.rateWarning == nil)
+		#expect(!(await both.use()) && both.rateWarning != nil, "the other rate is a new question")
+		both.picksSecond = false
+		#expect(both.rateWarning != nil, "the line is back with the rate it was about")
+		await both.workOut()
+		#expect(await both.use() && session.performed == 1, "\(both.problem ?? "")")
+
+		session.answer = .rate(interest: 4_000, rate: rate(142_500_000))
+		#expect(await find(known: 142_500_000).use() && session.performed == 2, "the loan has it already")
+		#expect(!(await find(known: 7_250_000).use()) && session.performed == 2)
+		await workspace.closeBudget()
+	}
+
+	/// A second Return can come while the first is still reading the values, before the question shows.
+	@Test func aSecondSaveNeverAnswersTheRateQuestion() async throws {
+		session.rateCheck = LoanRateCheck(lastChecked: "2026-01-12", rateE8: 7_250_000)
+		session.overdue = [
+			AssetValueStatus(accountId: "car", accountName: "Car", eligible: true, cadence: .monthly, latestValue: 4_200_000, latestDate: "2026-01-31", dueDate: "2026-02-28", overdue: true, badge: nil)
+		]
+		await workspace.refresh()
+		let reader = HeldReader()
+		let model = UpdateAllValuesModel(workspace: workspace, reader: reader)
+		await model.load()
+		try #require(model.rows.first).field.type("41000.00")
+		try #require(model.rates.first).text = "425"
+
+		let first = Task { await model.save() }
+		await eventually { reader.reads == 1 }
+		#expect(!(await model.save()))
+		reader.isHeld = false
+		#expect(!(await first.value) && session.performed == 0, "nobody has seen the question yet")
+		#expect(model.rateWarnings.count == 1 && !model.isSaving)
+		#expect(await model.save() && session.performed == 1, "\(model.problem ?? "")")
+		await workspace.closeBudget()
+	}
+
 	/// The list of changes names every entry, so the line under the rate would say it twice.
 	@Test func aFoundRateThatChangesEntriesOpensTheListInstead() async throws {
 		session.adds = LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 4_000)
@@ -89,8 +137,21 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 	@Guarded var isReadingOverlap = false
 	@Guarded var performed = 0
 	@Guarded var movesAsItSaves = false
+	@Guarded var answer = InterestAnswer.rate(interest: 4_000, rate: FoundInterestRate(rateE8: 6_800_000, basis: .interestRate, method: .daily, isHigh: false))
+	@Guarded var rateCheck: LoanRateCheck?
+	@Guarded var overdue: [AssetValueStatus] = []
 
-	func overview() async throws -> BudgetOverview { BudgetOverview(name: "Household", document: file, readOnly: nil, accountGroups: []) }
+	func overview() async throws -> BudgetOverview {
+		let loans = SidebarGroup(name: "Loans", accounts: [SidebarAccount(id: "carloan", name: "Car loan", balance: -900_000)], isLiability: true, isLoans: true)
+		return BudgetOverview(name: "Household", document: file, readOnly: nil, accountGroups: [loans])
+	}
+	func overdueAssetValues(today: String) async throws -> [AssetValueStatus] { overdue }
+	func interestOverview(today: String) async throws -> InterestOverview {
+		InterestOverview(
+			accounts: rateCheck.map { [AccountInterestWaiting(accountId: "carloan", waiting: [], question: nil, balanceDue: nil, rateCheck: $0)] } ?? [], waiting: 0,
+			canAdd: InterestAdded(entries: 0, months: 0, month: nil), savings: []
+		)
+	}
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
@@ -106,15 +167,27 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 		performed += 1
 	}
 
-	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer {
-		.rate(interest: 4_000, rate: FoundInterestRate(rateE8: 6_800_000, basis: .interestRate, method: .daily, isHigh: false))
-	}
+	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer { answer }
 	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? { changes }
 	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? { adds }
 	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? {
 		isReadingOverlap = true
 		await eventually { !isReadingOverlap }
 		return overlap
+	}
+}
+
+/// The first amount it reads takes until `isHeld` is off.
+private final class HeldReader: AmountReader, @unchecked Sendable {
+	@Guarded var reads = 0
+	@Guarded var isHeld = true
+
+	func editText(_ amount: Int64, style: NumberStyle) -> String { FakeAmounts.reader.editText(amount, style: style) }
+	func fieldText(original: String, typed: String) -> String { typed }
+	func evaluate(_ text: String, style: NumberStyle) async throws -> Int64 {
+		reads += 1
+		if reads == 1 { await eventually { !isHeld } }
+		return try FakeAmounts.evaluate(text)
 	}
 }
 

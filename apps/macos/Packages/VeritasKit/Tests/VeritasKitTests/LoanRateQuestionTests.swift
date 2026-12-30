@@ -15,6 +15,7 @@ struct LoanRateQuestionTests {
 		#expect(!question.asks(about: 100_000_000) && !question.asks(about: 200_000_000) && question.asked == nil, "one it has already, or one that isn't above 100%")
 		#expect(question.asks(about: 100_001_000) && !question.asks(about: 100_001_000))
 		#expect(question.asks(about: 425_000_000) && question.asked == 425_000_000)
+		#expect(!question.asks(about: 100_001_000) && question.asked == 425_000_000, "one they went back to was asked about already")
 		question.typedAnother()
 		#expect(question.asked == nil && question.asks(about: 425_000_000))
 	}

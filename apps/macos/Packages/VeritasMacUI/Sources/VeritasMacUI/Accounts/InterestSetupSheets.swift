@@ -692,7 +692,7 @@ enum InterestSheet {
 		guard let interest = await workspace.report({ try await $0.accountInterest(id, today: today) }) else { return nil }
 		return .findRate(FindRateModel(
 			workspace: workspace, accountID: id, accountName: account.name, isLoan: interest.loan != nil,
-			balance: interest.loan?.owed ?? account.total, finding: interest.finding,
+			balance: interest.loan?.owed ?? account.total, finding: interest.finding, known: interest.rate?.rateE8,
 			needsEnvelope: !account.offBudget && interest.savings?.interest.categoryId == nil
 		))
 	}

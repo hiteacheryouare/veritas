@@ -499,7 +499,8 @@ public final class FindRateModel: Identifiable {
 	public private(set) var adds: LoanInterestToAdd?
 	public private(set) var problem: String?
 	public private(set) var isWorking = false
-	private var question = LoanRateQuestion()
+	/// It remembers every rate asked about while this is open, so going back to one doesn't ask again.
+	private var question: LoanRateQuestion
 	/// What a loan's new rate does to interest already on it, waiting for a yes.
 	public var review: InterestReview?
 	/// The savings sheet has to choose an envelope before a rate can be used.
@@ -512,13 +513,14 @@ public final class FindRateModel: Identifiable {
 	@ObservationIgnored private var filledAskOn: Date
 	@ObservationIgnored private var reads = 0
 
-	public init(workspace: WorkspaceModel, accountID: String, accountName: String, isLoan: Bool, balance now: Int64, finding: InterestFinding?, needsEnvelope: Bool = false, reader: any AmountReader = CoreAmountReader()) {
+	public init(workspace: WorkspaceModel, accountID: String, accountName: String, isLoan: Bool, balance now: Int64, finding: InterestFinding?, known: Int64? = nil, needsEnvelope: Bool = false, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
 		self.accountID = accountID
 		self.accountName = accountName
 		self.isLoan = isLoan
 		self.needsEnvelope = needsEnvelope
 		self.reader = reader
+		question = LoanRateQuestion(known: known)
 		before = finding?.last
 		step = finding == nil ? .first : .second
 		balance = AmountFieldModel(amount: now, style: workspace.numberStyle, reader: reader)
@@ -600,7 +602,6 @@ public final class FindRateModel: Identifiable {
 		case .success(let answer)?:
 			picksSecond = false
 			adds = nil
-			question.typedAnother()
 			step = .answer(answer)
 			await refreshAdds()
 		case .failure(let error)?:
@@ -626,7 +627,7 @@ public final class FindRateModel: Identifiable {
 	}
 
 	/// A loan's rate above 100%, once they have tried to use it.
-	public var rateWarning: String? { question.asked.flatMap { $0 == found?.rateE8 ? words.foundAboveAHundred($0) : nil } }
+	public var rateWarning: String? { found.flatMap { question.hasAsked(about: $0.rateE8) ? words.foundAboveAHundred($0.rateE8) : nil } }
 
 	/// Without an envelope the rate goes to the savings sheet, which saves it.
 	public func refreshAdds() async {
