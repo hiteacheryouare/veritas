@@ -72,6 +72,8 @@ pub(super) struct Walk<'a> {
 	pub(super) put_back: Option<Money>,
 	/// The day being counted has interest paid and leaves nothing owed.
 	pub(super) settles_all: bool,
+	/// One of the payments being counted as one is interest alone.
+	pub(super) has_interest_alone: bool,
 	/// A payment left nothing owed.
 	pub(super) is_paid_off: bool,
 	/// What payments made inside a stretch paid of the interest that is in no
@@ -228,6 +230,7 @@ impl LoanInterest {
 			so_far: ByPayoffs::default(),
 			settled: Vec::new(),
 			settles_all: false,
+			has_interest_alone: false,
 			is_paid_off: false,
 			since_payoffs: Vec::new(),
 			put_back: None,
@@ -750,9 +753,18 @@ impl<'a> Walk<'a> {
 			covered == next && looks_to.is_none() && self.in_first_month(payment)?;
 		let ahead = all_covered && !before_the_first && left > Money::ZERO;
 		let prepays = ahead && self.loan.prepays(payment)?;
-		if prepays {
+		let starts_next = ahead && self.has_interest_alone && !self.settles_all;
+		if prepays || starts_next {
 			let added = self.added_before(whole)?;
 			left = less(left, added.counted_twice(left, whole.principal));
+		}
+		let mut starts = Money::ZERO;
+		if starts_next && covered < ahead_of(payment.on) && left > Money::ZERO {
+			let taken = if covered == next { taken } else { Money::ZERO };
+			let needs = less(self.month(&self.balances, covered)?, taken);
+			starts = less(needs, left);
+			left = less(left, needs);
+			covered = self.due_after(covered)?;
 		}
 		while prepays && left > Money::ZERO {
 			let taken = if covered == next { taken } else { Money::ZERO };
@@ -768,7 +780,7 @@ impl<'a> Walk<'a> {
 			next: covered,
 			taken: if same { taken } else { Money::ZERO },
 			owing: if principal > Money::ZERO {
-				Money::ZERO
+				starts
 			} else {
 				less(due, interest)
 			},

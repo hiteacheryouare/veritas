@@ -1260,6 +1260,68 @@ fn payments_of_one_day_pay_off_as_one() {
 	}
 }
 
+/// INT-4.2: on a monthly loan they are one payment on any other day too, and
+/// what one of interest alone leaves counts toward the next month.
+#[test]
+fn payments_of_one_day_pay_their_months_as_one() {
+	for (paid_through, on, payments, left, due_on, due) in [
+		(
+			"2026-11-01",
+			"2027-01-10",
+			&[(1_000, 6_800)][..],
+			8_812,
+			"2027-02-01",
+			13_600,
+		),
+		(
+			"2026-11-01",
+			"2027-01-10",
+			&[(1_000, 0), (0, 6_800)],
+			8_812,
+			"2027-02-01",
+			13_600,
+		),
+		(
+			"2026-11-01",
+			"2027-01-10",
+			&[(1_000, 3_400), (0, 3_400)],
+			8_812,
+			"2027-02-01",
+			13_600,
+		),
+		(
+			"2026-12-01",
+			"2027-01-20",
+			&[(1_000, 6_800), (0, 1_000)],
+			5_800,
+			"2027-02-01",
+			5_800,
+		),
+	] {
+		for reversed in [false, true] {
+			let mut book = owing(paid_through, AccountLabel::AutoLoan, 1_200_000);
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.payment_day = Some(1);
+				details.last_payment = Some(day(paid_through));
+				by_month(details);
+			});
+			run(&mut book, on);
+			let mut payments = payments.to_vec();
+			if reversed {
+				payments.reverse();
+			}
+			for (principal, interest) in &payments {
+				pays(&mut book, on, *principal, *interest);
+			}
+			let case = format!("{on} {payments:?}");
+			assert_eq!((owed(&book), unpaid(&book)), (1_199_000, left), "{case}");
+			run(&mut book, due_on);
+			assert_eq!(unpaid(&book), due, "{case}");
+		}
+	}
+}
+
 /// The same with both months in the balance. Interest pays nothing off, so only
 /// principal for all of it is a payoff, and interest that is in the balance
 /// already is for no later month.
@@ -1736,8 +1798,9 @@ proptest::proptest! {
 	}
 
 	/// A payment comes to the same entered as its principal and its interest, in
-	/// either order, or as two with some of each. On a monthly loan that is being
-	/// paid, only one that pays it off does: any other pays its months in turn.
+	/// either order, or as two with some of each. Interest entered alone on an
+	/// ordinary day can count toward a monthly loan's next month (INT-4.2), so
+	/// then only the order makes no difference.
 	#[test]
 	fn a_payment_split_on_its_day_comes_to_the_same(
 		(monthly, not_paid) in proptest::prelude::any::<(bool, bool)>(),
@@ -1763,7 +1826,7 @@ proptest::proptest! {
 			run(&mut book, &date_after(start, 95));
 			book
 		};
-		let (mut whole, mut split) = (set_up(), set_up());
+		let (mut whole, mut split, mut turned) = (set_up(), set_up(), set_up());
 		let mut principals: Vec<(i64, i64)> = Vec::new();
 		for ((at, principal), interest, (first, some)) in paid {
 			let principal = principal.unwrap_or_else(|| owed(&whole).max(0));
@@ -1771,26 +1834,35 @@ proptest::proptest! {
 			if principal + interest == 0 {
 				continue;
 			}
-			pays(&mut whole, &on, principal, interest);
-			principals.push((at, principal));
-			let paid = principals.iter().filter(|one| one.0 <= at).map(|one| one.1);
-			if monthly && !not_paid && paid.sum::<i64>() < 1_200_000 {
-				pays(&mut split, &on, principal, interest);
-				continue;
-			}
 			let part = some.map_or((principal, 0), |some| (principal * some / 100, interest * some / 100));
 			let mut parts = [part, (principal - part.0, interest - part.1)];
 			if first {
 				parts.reverse();
 			}
-			for (principal, interest) in parts.into_iter().filter(|part| part.0 + part.1 > 0) {
-				pays(&mut split, &on, principal, interest);
+			principals.push((at, principal));
+			let paid = principals.iter().filter(|one| one.0 <= at).map(|one| one.1);
+			let is_ordinary = monthly && !not_paid && paid.sum::<i64>() < 1_200_000;
+			let has_interest_alone = parts.iter().any(|part| part.0 == 0 && part.1 > 0);
+			let enters = |book: &mut Book, parts: &[(i64, i64)]| {
+				for (principal, interest) in parts.iter().filter(|part| part.0 + part.1 > 0) {
+					pays(book, &on, *principal, *interest);
+				}
+			};
+			enters(&mut split, &parts);
+			if is_ordinary && has_interest_alone {
+				enters(&mut whole, &parts);
+			} else {
+				enters(&mut whole, &[(principal, interest)]);
 			}
+			parts.reverse();
+			enters(&mut turned, &parts);
 			let came_to = |book: &Book| (added(book), offers(book), owed(book), unpaid(book));
 			proptest::prop_assert_eq!(came_to(&split), came_to(&whole));
+			proptest::prop_assert_eq!(came_to(&split), came_to(&turned));
 			if uses {
 				uses_all(&mut whole);
 				uses_all(&mut split);
+				uses_all(&mut turned);
 			}
 		}
 		if let Some(figure) = figure {
@@ -1799,10 +1871,12 @@ proptest::proptest! {
 			if can {
 				says_unpaid(&mut whole, figure);
 				says_unpaid(&mut split, figure);
+				says_unpaid(&mut turned, figure);
 			}
 		}
 		let ends = |book: &Book| (added(book), offers(book), owed(book), unpaid(book), says(book));
 		proptest::prop_assert_eq!(ends(&split), ends(&whole));
+		proptest::prop_assert_eq!(ends(&split), ends(&turned));
 	}
 
 	/// Payments come to the same whichever is entered first.

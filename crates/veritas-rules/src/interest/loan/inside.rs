@@ -33,17 +33,12 @@ impl<'a> Walk<'a> {
 		let pays_off = self.left_after(on)? - self.lowered_before(on) <= 0;
 		let interest = Money::checked_sum(paid.iter().map(|paid| paid.interest))?;
 		self.settles_all = pays_off && !is_over && interest > Money::ZERO;
-		let whole = if pays_off {
-			self.loan.as_one(paid)?
-		} else {
-			Vec::new()
-		};
-		let whole: Vec<&LoanPayment> = whole.iter().collect();
-		let paid = if pays_off { &whole[..] } else { paid };
+		let paid = self.loan.as_one(paid)?;
 		if pays_off {
-			self.pay_off(on, paid)?;
+			self.pay_off(on, &paid[0].0, interest)?;
 		}
-		for payment in paid {
+		for (payment, has_interest_alone) in &paid {
+			self.has_interest_alone = *has_interest_alone;
 			if inside {
 				if !pays_off && self.loan.pays_inside(payment) {
 					self.pay_inside(payment)?;
@@ -157,16 +152,20 @@ impl<'a> Walk<'a> {
 	/// is takes its turn, so whether it does never moves another. One that finds
 	/// the balance at 0 can have paid only the interest it settles, and nothing
 	/// when nothing is owed.
-	fn pay_off(&mut self, on: CivilDate, paid: &[&LoanPayment]) -> Result<(), CoreError> {
+	fn pay_off(
+		&mut self,
+		on: CivilDate,
+		first: &LoanPayment,
+		interest: Money,
+	) -> Result<(), CoreError> {
 		let inside = self.loan.span_on(on).is_some();
-		let interest = Money::checked_sum(paid.iter().map(|paid| paid.interest))?;
 		let settles = interest > Money::ZERO;
 		let open = if inside {
 			let kept = self.loan.kept_period(on)?.map(|period| period.end);
 			let paid = kept.map_or(Money::ZERO, |end| self.paid_of_kept(end));
 			less(self.built_before(on, |_| false)?, paid)
 		} else {
-			self.due(paid[0])?
+			self.due(first)?
 		};
 		let charged = if inside && !settles && self.has_row_across(on)? {
 			open

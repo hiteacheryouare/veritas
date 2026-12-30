@@ -339,9 +339,10 @@ impl LoanInterest {
 		days.collect()
 	}
 
-	/// The payments of a day that pays the loan off as one, whichever was made
-	/// first. Those for other dates of a bill stay apart, the oldest date first.
-	fn as_one(&self, day: &[&LoanPayment]) -> Result<Vec<LoanPayment>, CoreError> {
+	/// The payments of a day as one, whichever was made first, and whether one of
+	/// them is interest alone. Those for other dates of a bill stay apart, the
+	/// oldest date first.
+	fn as_one(&self, day: &[&LoanPayment]) -> Result<Vec<(LoanPayment, bool)>, CoreError> {
 		let mut day = day.to_vec();
 		let first = |paid: &LoanPayment| paid.dates.first().map(|of| of.date);
 		day.sort_by(|a, b| {
@@ -349,16 +350,20 @@ impl LoanInterest {
 			let by_date = dated.then(first(a).cmp(&first(b)));
 			by_date.then(a.order.total_cmp(&b.order))
 		});
-		let mut found: Vec<LoanPayment> = Vec::new();
+		let mut found: Vec<(LoanPayment, bool)> = Vec::new();
 		for paid in day {
-			let same = |one: &&mut LoanPayment| {
+			let same = |one: &LoanPayment| {
 				let dates =
 					paid.dates.is_empty() || (&one.bill, &one.dates) == (&paid.bill, &paid.dates);
 				dates && self.counts(one) == self.counts(paid)
 			};
-			match found.iter_mut().find(same) {
-				Some(one) => one.add(paid)?,
-				None => found.push(paid.clone()),
+			let alone = paid.interest > Money::ZERO && paid.principal <= Money::ZERO;
+			match found.iter_mut().find(|(one, _)| same(one)) {
+				Some((one, any)) => {
+					one.add(paid)?;
+					*any |= alone;
+				}
+				None => found.push((paid.clone(), alone)),
 			}
 		}
 		Ok(found)
