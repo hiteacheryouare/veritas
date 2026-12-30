@@ -357,7 +357,7 @@ struct CardEditor: View {
 	@ViewBuilder private var spendingMonths: some View {
 		let settings = spending
 		let mode = model.config.mode ?? kind.modes[0].id
-		EditorToggle(ReportCardWords.followsMonth, isOn: Binding(get: { settings.live }, set: { live in
+		EditorToggle(ReportCardWords.followsMonth, identifier: "cardEditor.live", isOn: Binding(get: { settings.live }, set: { live in
 			let drawn = drawnMonths
 			setSpending {
 				$0.live = live
@@ -367,7 +367,6 @@ struct CardEditor: View {
 				}
 			}
 		}))
-		.accessibilityIdentifier("cardEditor.live")
 		if !settings.live {
 			EditorMonth(title: ReportCardWords.month, month: Binding(get: { settings.compare ?? drawnMonths.compare }, set: { month in setSpending { $0.compare = month } }), through: thisMonth, identifier: "cardEditor.month")
 			if mode == kind.modes[0].id {
