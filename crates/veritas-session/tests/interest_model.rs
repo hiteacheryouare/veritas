@@ -1130,6 +1130,39 @@ fn added_loans() -> impl Strategy<Value = AddedLoan> {
 	)
 }
 
+/// A loan with rows the person answered for in a stretch that then moves or
+/// ends, which steps in any order seldom come to.
+fn answered_in_a_moved_stretch() -> impl Strategy<Value = (Vec<Step>, usize)> {
+	(0..4usize).prop_flat_map(|loan| {
+		let begins = (1..30i64, 0..20i64, 20..70i64).prop_map(move |(first, back, then)| {
+			vec![
+				Step::Wait(first),
+				Step::NotPaying(loan, back),
+				Step::Wait(then),
+			]
+		});
+		let answer = prop_oneof![
+			(0..8usize, 1..9_000i64).prop_map(|(nth, amount)| Step::Edit(nth, amount)),
+			(0..8usize).prop_map(Step::Split),
+			(0..8usize).prop_map(Step::Clear),
+		];
+		let moves = prop_oneof![
+			(0..90i64, proptest::option::of(0..60i64))
+				.prop_map(move |(back, length)| Step::MoveStretch(loan, 0, back, length)),
+			(0..40i64).prop_map(move |back| Step::PayingAgain(loan, back)),
+		];
+		let all = (
+			begins,
+			proptest::collection::vec(answer, 1..3),
+			proptest::collection::vec(moves, 1..3),
+			proptest::collection::vec(steps(), 0..4),
+		);
+		all.prop_map(move |(begins, answers, moves, then)| {
+			([begins, answers, moves, then].concat(), loan)
+		})
+	})
+}
+
 fn after_adding() -> impl Strategy<Value = AfterAdding> {
 	let interest = prop_oneof![Just(0), 1..9_000i64];
 	prop_oneof![
@@ -1657,8 +1690,10 @@ proptest! {
 	/// and no other figure is offered for one.
 	#[test]
 	fn an_earlier_stretch_changes_no_row_from_before_the_start(
-		steps in proptest::collection::vec(steps(), 1..25),
-		loan in 0..4usize,
+		(steps, loan) in prop_oneof![
+			(proptest::collection::vec(steps(), 1..25), 0..4usize),
+			answered_in_a_moved_stretch(),
+		],
 		(paid, unpaid) in (0..90i64, proptest::option::of(1..5_000i64)),
 		(nth, days) in (0..6usize, 1..60i64),
 		before in proptest::option::of(0..20i64),
@@ -2521,6 +2556,46 @@ fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_t
 	);
 	assert_eq!(interest_so_far(&book, "home"), 41_790);
 	assert_same_interest_for_a_year(&book, &was, "home");
+}
+
+/// INT-11.1: a retyped row across a new last payment stays whole, also when the
+/// stretch starts on another day in the same save.
+#[test]
+fn a_retyped_row_across_a_new_last_payment_stays_when_the_stretch_moves_with_it() {
+	for since in [2, 3] {
+		let mut book = household();
+		for step in [Step::Wait(16), Step::NotPaying(0, 0), Step::Wait(44)] {
+			take(&mut book, &step).unwrap();
+		}
+		let february = day("2027-02-28");
+		let of_car = |book: &Book| -> Vec<Transaction> {
+			let rows =
+				book.data().transactions.values().filter(|row| {
+					row.account == id("car") && !row.tombstone && row.date >= february
+				});
+			rows.cloned().collect()
+		};
+		let row = of_car(&book).remove(0).id;
+		book.act(|data, _, clock| {
+			let mut draft = transactions::draft_of(data, &row)?;
+			draft.amount = cents(-5_000);
+			transactions::edit(data, &row, &draft, None, clock)
+		})
+		.unwrap();
+		take(&mut book, &Step::MoveStretch(0, 0, 2, None)).unwrap();
+		details(&mut book, "car", |details| {
+			details.last_payment = Some(february);
+			details.paying = Paying::No {
+				since: days_after(day("2027-03-02"), -since),
+				interest: interest::StillBuilding::Yes,
+				added: interest::ChargedOnAdded::NotYet,
+			};
+		})
+		.unwrap();
+		let left = of_car(&book);
+		let left: Vec<_> = left.iter().map(|row| (row.date, row.amount)).collect();
+		assert_eq!(left, [(february, cents(-5_000))], "{since}");
+	}
 }
 
 /// INT-6.15: a retyped row stays whole while its stretch still has any of its

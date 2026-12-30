@@ -544,8 +544,12 @@ fn saved(
 		}
 		let charged = Setups::new(current.data, current.account, current.today, &change.rows)
 			.still_charges()?;
-		// A new last payment leaves what ended before it.
-		let is_before = |period: &InterestPeriod| new_dates(before, wanted) && period.end < start;
+		// A new last payment leaves what ended before it, and a person's own row
+		// across it.
+		let is_before = |period: &InterestPeriod| {
+			let is_theirs = period.is_settled(start) && has_own_figure(current.data, period);
+			new_dates(before, wanted) && (period.end < start || is_theirs)
+		};
 		let taken = let_go(current.data, current.account, |period| {
 			current.data.is_added_in(period, old)
 				&& period.start < new.from
