@@ -38,7 +38,9 @@ public struct InterestWords: Equatable, Sendable {
 	}
 
 	/// "Feb 1", with its year once the day alone could be mistaken for another year's.
-	public func day(_ date: String) -> String {
+	public func day(_ date: String) -> String { Self.day(date, today: today) }
+
+	static func day(_ date: String, today: String) -> String {
 		guard let day = CivilDate.date(date), let now = CivilDate.date(today) else { return date }
 		let calendar = Calendar.current.civil
 		let months = abs(calendar.dateComponents([.month], from: now, to: day).month ?? 0)
@@ -461,6 +463,9 @@ public struct InterestWords: Equatable, Sendable {
 		changed.month.map { "Changed \(month($0))'s interest" } ?? "Changed interest for \(changed.months) months"
 	}
 
+	/// It follows the payment it is about.
+	public static func movedUnpaid(to date: String, today: String) -> String { "Moved the unpaid interest to \(day(date, today: today))" }
+
 	public func spokenAdded(_ message: String, balance: Int64?) -> String {
 		balance.map { "\(message), balance \(amount($0))" } ?? message
 	}
@@ -719,6 +724,8 @@ public enum InterestEffect: Equatable, Sendable {
 	case added(InterestAdded)
 	/// It added none, only changed or took out what was there.
 	case changed(InterestAdded)
+	/// The payment that the typed unpaid interest is about moved, and its entry with it.
+	case movedUnpaid(to: String)
 }
 
 /// What the daily run or a change did by itself, and the step that takes it back.
@@ -730,6 +737,7 @@ public struct InterestNews: Equatable, Sendable {
 		switch effect {
 		case .added(let months): InterestWords.added(months)
 		case .changed(let months): InterestWords.changed(months)
+		case .movedUnpaid(let date): InterestWords.movedUnpaid(to: date, today: WorkspaceModel.today())
 		}
 	}
 }

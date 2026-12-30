@@ -61,6 +61,13 @@ struct UnpaidInterestEntryTests {
 		)
 	}
 
+	@Test func movingItsPaymentSaysWhereItWent() {
+		AppClock.$override.withValue(AppClock(day: "2026-04-10")) {
+			#expect(InterestNews(step: 1, effect: .movedUnpaid(to: "2026-03-22")).message == "Moved the unpaid interest to Mar 22")
+			#expect(InterestNews(step: 1, effect: .movedUnpaid(to: "2024-12-31")).message == "Moved the unpaid interest to \(DatePreferences.text(civil: "2024-12-31"))")
+		}
+	}
+
 	/// Two rows with one identity would swap focus and buttons.
 	@Test func entriesOnOneDateAreToldApart() {
 		var other = typed

@@ -1225,7 +1225,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func performAddingInterest(_ command: Command) async throws -> InterestEffect? {
 		let session = session
 		let change = try await gated { try session.perform(command: command) }
-		return change.interestAdded.map(InterestEffect.added) ?? change.interestChanged.map(InterestEffect.changed)
+		return change.interestAdded.map(InterestEffect.added) ?? change.unpaidMovedTo.map(InterestEffect.movedUnpaid) ?? change.interestChanged.map(InterestEffect.changed)
 	}
 
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {
