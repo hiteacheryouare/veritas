@@ -610,6 +610,59 @@ mod payoffs {
 	}
 
 	/// Interest paid once nothing is owed settles nothing (INT-4.1h).
+	/// The row the payoff's day is in takes its turn too, for its days before the
+	/// payoff and after them.
+	#[test]
+	fn a_cleared_row_a_payoff_falls_in_takes_its_turn() {
+		for (principal, january) in [(1_215_567, 1_930), (1_220_067, 6_430)] {
+			for clears in [None, Some(true), Some(false)] {
+				let mut book = unpaid_since_november("2027-02-04");
+				if clears == Some(true) {
+					clear(&mut book, "2026-12-31");
+				}
+				pays(&mut book, "2026-12-20", principal, 0);
+				if clears == Some(false) {
+					clear(&mut book, "2026-12-31");
+				}
+				let case = format!("{principal} {clears:?}");
+				assert_eq!(offers(&book), [on("2027-01-31", january)], "{case}");
+				uses_all(&mut book);
+				assert_eq!((offers(&book), owed(&book)), (vec![], 0), "{case}");
+				assert_eq!(row(&book, "2026-12-31"), Some(6_930), "{case}");
+			}
+		}
+	}
+
+	/// A row a second payoff gives back to counts for a figure typed after it, the
+	/// same whether or not it is cleared.
+	#[test]
+	fn a_row_given_back_twice_is_in_the_books_whole() {
+		for clears in [false, true] {
+			let mut book = unpaid_since_november("2027-02-04");
+			pays(&mut book, "2026-12-31", 3_603, 1_347);
+			says_unpaid(&mut book, 3_604);
+			uses_all(&mut book);
+			let whole = owed(&book);
+			pays(&mut book, "2026-11-30", whole - 4_374, 0);
+			let whole = owed(&book);
+			pays(&mut book, "2027-01-01", whole - 2_396, 0);
+			if clears {
+				let rows = book.data().transactions.values();
+				let mut rows = rows.filter(|row| row.amount == cents(-5_583) && !row.tombstone);
+				let own = rows.next().unwrap().clone();
+				let own = Transaction {
+					cleared: true,
+					..own
+				};
+				book.act(|_, _, _| Ok(vec![Row::Transaction(own.clone())]))
+					.unwrap();
+			}
+			says_unpaid(&mut book, 3_000);
+			assert!(added(&book).contains(&on("2027-01-01", 2_998)), "{clears}");
+			assert_eq!(offers(&book), [on("2027-01-31", 4_534)], "{clears}");
+		}
+	}
+
 	#[test]
 	fn interest_paid_after_it_changes_nothing() {
 		let rows = [
@@ -900,12 +953,13 @@ proptest::proptest! {
 
 	/// Clearing a row, or typing its own amount over it, moves no other row and
 	/// no other offer. One offered another figure leaves the loan owing something
-	/// else, which a payment after both it and a payoff can then pay off.
+	/// else, which decides whether a later payment after a payoff, or one that
+	/// isn't for the whole balance, pays the loan off.
 	#[test]
 	fn an_answered_row_moves_no_other(
 		monthly: bool,
 		paid in proptest::collection::vec((0..90i64, 0..5_000i64, 0..5_000i64), 0..4),
-		off in proptest::collection::vec((0..90i64, 0..9_000i64), 0..3),
+		off in proptest::collection::vec((0..90i64, 0..9_000i64, proptest::prop_oneof![proptest::strategy::Just(0i64), -9_000..9_000i64]), 0..3),
 		(figure, figure_after) in (proptest::option::of(0..20_000i64), proptest::option::of(0..20_000i64)),
 		nth in 0..9usize,
 		retypes: bool,
@@ -943,10 +997,11 @@ proptest::proptest! {
 		let first_off = off.iter().map(|one| one.0).min();
 		let days = paid_on_days.into_iter().chain(off.iter().map(|one| one.0));
 		let later: Vec<_> = days.filter(|day| first_off.is_some_and(|first| *day > first)).collect();
-		for (at, interest) in off {
-			let whole = owed(&book);
-			if whole > 0 {
-				pays(&mut book, &date_after(start, at), whole, interest);
+		let near: Vec<_> = off.iter().filter(|one| one.2 != 0).map(|one| one.0).collect();
+		for (at, interest, beside) in off {
+			let principal = owed(&book) + beside;
+			if principal > 0 {
+				pays(&mut book, &date_after(start, at), principal, interest);
 			}
 		}
 		types(&mut book, figure_after);
@@ -970,7 +1025,7 @@ proptest::proptest! {
 			let revised = interest.revised(&loan()).unwrap();
 			revised.iter().any(|found| found.row == own.id)
 		};
-		if is_offered && later.iter().any(|day| day_of(*day) > own.date) {
+		if is_offered && later.iter().chain(&near).any(|day| day_of(*day) > own.date) {
 			return Ok(());
 		}
 		let offered = |book: &Book| -> Vec<_> {

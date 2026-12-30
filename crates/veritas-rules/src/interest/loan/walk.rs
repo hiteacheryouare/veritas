@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	Built, CivilDate, CoreError, DaysInYear, HeldDays, LoanMethod, Money, RateHistory, ScheduleId,
-	TransactionId, day_after, day_before, days_between, interest_day_from, interest_day_until,
-	month_interest,
+	Built, CivilDate, CoreError, DaysInYear, HeldDays, InterestPeriod, LoanMethod, Money,
+	RateHistory, ScheduleId, TransactionId, day_after, day_before, days_between, interest_day_from,
+	interest_day_until, month_interest,
 };
 
 use super::typed::{Figure, Pending};
@@ -240,7 +240,7 @@ impl<'a> Walk<'a> {
 	/// The last of some days before those that rows ending after `end` hold to
 	/// their end, or their own last day when that leaves none.
 	fn until_held(&self, days: HeldDays, end: CivilDate) -> Result<CivilDate, CoreError> {
-		let later: Vec<HeldDays> = self.fixed_after(end).collect();
+		let later: Vec<HeldDays> = self.fixed_after(end, |_| true).collect();
 		let mut through = days.through;
 		while let Some(held) = later
 			.iter()
@@ -673,11 +673,16 @@ impl<'a> Walk<'a> {
 	/// The first day after `from` that a fixed row ending after `end` holds, so
 	/// nothing through `end` charges it.
 	fn held_later(&self, end: CivilDate) -> Option<CivilDate> {
-		self.fixed_after(end).map(|days| days.from).min()
+		self.fixed_after(end, |_| true).map(|days| days.from).min()
 	}
 
-	/// The days that fixed rows ending after `end` hold.
-	fn fixed_after(&self, end: CivilDate) -> impl Iterator<Item = HeldDays> {
+	/// The days that the fixed rows `picks` picks of those ending after `end`
+	/// hold.
+	pub(super) fn fixed_after(
+		&self,
+		end: CivilDate,
+		picks: impl Fn(&InterestPeriod) -> bool,
+	) -> impl Iterator<Item = HeldDays> {
 		let later = self
 			.loan
 			.periods
@@ -686,6 +691,7 @@ impl<'a> Walk<'a> {
 		let fixed = later.filter(|period| {
 			self.loan.fixed.contains(&period.end) && Some(period.end) != self.ignored
 		});
+		let fixed = fixed.filter(move |period| picks(period));
 		fixed.filter_map(|period| period.holds)
 	}
 
@@ -694,6 +700,24 @@ impl<'a> Walk<'a> {
 	pub(super) fn short_is_held(&self, held: Option<CivilDate>) -> bool {
 		held.zip(self.short_since)
 			.is_some_and(|(held, since)| held <= since)
+	}
+
+	/// The interest of a daily loan's days from `from`, included, to `next`,
+	/// excluded, or to the first one a row `held`, with what was `carried`.
+	pub(super) fn built_until(
+		&self,
+		balances: &Balances,
+		(from, carried): (CivilDate, Money),
+		next: CivilDate,
+		held: Option<CivilDate>,
+	) -> Result<Money, CoreError> {
+		let to = held.map_or(next, |held| held.min(next));
+		let carried = if self.short_is_held(held) {
+			Money::ZERO
+		} else {
+			carried
+		};
+		self.built_with(carried, balances, from, to)
 	}
 
 	/// What a span's period through `end` comes to, and what is covered then.
@@ -706,14 +730,8 @@ impl<'a> Walk<'a> {
 			Covered::Days { from, carried } => {
 				let next = day_after(end)?;
 				let held = self.held_later(end);
-				let to = held.map_or(next, |held| held.min(next));
-				let carried = if self.short_is_held(held) {
-					Money::ZERO
-				} else {
-					carried
-				};
 				Ok((
-					self.built_with(carried, balances, from, to)?,
+					self.built_until(balances, (from, carried), next, held)?,
 					Covered::Days {
 						from: next.max(from),
 						carried: Money::ZERO,
@@ -945,7 +963,7 @@ impl<'a> Walk<'a> {
 		}
 		self.tiles.push(tile);
 		if self.is_paid_off {
-			self.lower_row(self.tiles.len() - 1)?;
+			self.use_lower(self.tiles.len() - 1)?;
 		}
 		Ok(())
 	}

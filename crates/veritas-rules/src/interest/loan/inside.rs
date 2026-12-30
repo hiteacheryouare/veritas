@@ -82,17 +82,22 @@ impl<'a> Walk<'a> {
 	}
 
 	/// Once a loan is paid off, goes on as if the lower figure of our own row
-	/// were used, since what is left of the old one isn't owed.
-	pub(super) fn lower_row(&mut self, at: usize) -> Result<(), CoreError> {
+	/// were used, since what is left of the old one isn't owed. What a payoff
+	/// gives back to it since is owed again.
+	pub(super) fn use_lower(&mut self, at: usize) -> Result<(), CoreError> {
 		let tile = &self.tiles[at];
-		let Some(row) = self.rows.iter().position(|row| {
-			row.id.is_some()
-				&& row.amount.minor() < -tile.interest.minor()
-				&& self.is_row_of(row, tile)
-		}) else {
+		let Some(was) = self.was(tile) else {
 			return Ok(());
 		};
-		self.rows[row].amount = tile.interest.checked_neg()?;
+		let amount = tile.interest.min(was).checked_neg()?;
+		let its = |row: &LoanRow| row.id.is_some() && self.is_row_of(row, tile);
+		let Some(row) = self.rows.iter().position(its) else {
+			return Ok(());
+		};
+		if self.rows[row].amount == amount {
+			return Ok(());
+		}
+		self.rows[row].amount = amount;
 		self.count_rows()
 	}
 
@@ -197,7 +202,7 @@ impl<'a> Walk<'a> {
 				let back = self.fell(tile).min(short);
 				self.tiles[at].interest = more(tile.interest, back);
 				short = less(short, back);
-				self.lower_row(at)?;
+				self.use_lower(at)?;
 			}
 		}
 		self.is_paid_off = true;
@@ -314,7 +319,7 @@ impl<'a> Walk<'a> {
 		self.built_before(on, |_| true)
 	}
 
-	/// The same with the months of the rows that stay as they are, but for those
+	/// The same with the days of the rows that stay as they are, but for those
 	/// `leaves_out` picks.
 	fn built_before(
 		&self,
@@ -322,7 +327,11 @@ impl<'a> Walk<'a> {
 		leaves_out: impl Fn(&InterestPeriod) -> bool,
 	) -> Result<Money, CoreError> {
 		let built = match self.covered {
-			Covered::Days { .. } => self.period(&self.balances, day_before(on)?)?.0,
+			Covered::Days { from, carried } => {
+				let held = self.fixed_after(day_before(on)?, leaves_out);
+				let held = held.map(|days| days.from).min();
+				self.built_until(&self.balances, (from, carried), on, held)?
+			}
 			Covered::Months { .. } => {
 				let due = interest_day_from(on, self.loan.day)?;
 				self.open_months(on, due, leaves_out)?
