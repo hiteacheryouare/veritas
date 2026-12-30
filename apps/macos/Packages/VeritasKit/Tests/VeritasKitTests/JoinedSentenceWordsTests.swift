@@ -69,6 +69,11 @@ struct JoinedSentenceWordsTests {
 		#expect(UpgradeWords.kindChange(purchase, format: MoneyFormat(), reverting: true) == "1 purchase will no longer be flagged as misfiled.")
 	}
 
+	@Test func aRevertWhoseEntriesAreAllGoneSaysNothingChanges() {
+		let none = MigrationKindChange(rows: 0, transfers: 0, amount: 0, purchases: 0, kind: .debtPrincipal)
+		#expect(UpgradeWords.kindChange(none, format: MoneyFormat(), reverting: true) == "No entries will change.")
+	}
+
 	@Test func aGoalsLinesCoverEachMixOfPaceAndReachedMonth() {
 		let format = MoneyFormat()
 		let paced = UpgradeWords.goalLines(MigrationGoalPreview(reachedMonth: nil, monthly: 5_000, monthsLeft: 1), format: format)

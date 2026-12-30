@@ -55,7 +55,7 @@ public enum UpgradeWords {
 			let entries = change.rows == 1 ? "1 entry will change" : "\(change.rows) entries will change"
 			sentence = sentence.isEmpty ? entries : "\(entries): \(sentence)"
 		}
-		return sentence + "."
+		return sentence.isEmpty ? "No entries will change." : sentence + "."
 	}
 
 	/// "Expenses, October 2026: 1,585.50 → 1,200.00".
