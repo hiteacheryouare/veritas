@@ -60,6 +60,15 @@ struct SettingsSearchFocusTests {
 		case payees = "Search payees"
 		case banks = "Search banks"
 		case settings = "Search settings"
+
+		var identifier: String {
+			switch self {
+			case .register: "register.search"
+			case .payees: "payees.search"
+			case .banks: "identity.logo.search"
+			case .settings: "settings.search"
+			}
+		}
 	}
 
 	/// The list filters as the person types; the field they're typing in keeps its focus and its ring.
@@ -93,6 +102,7 @@ struct SettingsSearchFocusTests {
 
 		for letter in ["a", "r"] {
 			try await window.type(letter)
+			if withAssistiveApp { #expect(ConfirmButtonPressTests.element(screen.identifier, in: window.host) != nil, "the accessibility tree is built") }
 			let field = pixels(at: box, in: window)
 			#expect(!field.isEmpty)
 			var most = 0
