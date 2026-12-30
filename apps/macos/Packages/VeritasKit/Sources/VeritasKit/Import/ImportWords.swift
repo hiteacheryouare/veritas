@@ -12,6 +12,11 @@ public enum ImportWords {
 	public static let addAsNew = "Add as new"
 	public static let leaveOut = "Leave out"
 
+	public static func bankFileDetail(into account: String?) -> String {
+		guard let account else { return "An OFX, QFX, QIF or CSV file, into whichever account you have open, so open one first." }
+		return "An OFX, QFX, QIF or CSV file, into \(endWithPeriod(account))"
+	}
+
 	public static func useAmount(_ amount: String) -> String {
 		"Use \(amount)"
 	}

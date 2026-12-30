@@ -331,7 +331,12 @@ pub(super) fn goal_rows(
 				.target
 				.or(suggestion.proposed.target)
 				.filter(|target| *target > Money::ZERO)
-				.ok_or_else(|| refuse(format!("Enter a target for {}.", original.name)))?;
+				.ok_or_else(|| {
+					refuse(format!(
+						"Enter a target for {}",
+						veritas_domain::end_with_period(&original.name)
+					))
+				})?;
 			let target_date = edits.target_date.or(suggestion.proposed.target_date);
 			let mut rows = if original.group == group {
 				Vec::new()

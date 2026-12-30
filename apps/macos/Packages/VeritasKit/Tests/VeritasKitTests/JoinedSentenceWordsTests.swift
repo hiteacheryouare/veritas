@@ -78,6 +78,11 @@ struct JoinedSentenceWordsTests {
 		#expect(OnboardingWords.BankFile.added(2, into: "Joint acct.") == "Added 2 transactions to Joint acct.")
 		#expect(OnboardingWords.BankFile.added(1, into: "Checking") == "Added 1 transaction to Checking.")
 		#expect(InterestWords.deleteLastBody("Car loan (old)") == "This turns off interest for Car loan (old).")
+		#expect(ProposalWords.closest(["Corner Co."]) == "The closest name is Corner Co.")
+		#expect(ProposalWords.closest(["Rent", "Why not?"]) == "The closest names are Rent and Why not?")
+		#expect(ProposalWords.closest(["Rent"]) == "The closest name is Rent.")
+		#expect(ImportWords.bankFileDetail(into: "Joint acct.") == "An OFX, QFX, QIF or CSV file, into Joint acct.")
+		#expect(ImportWords.bankFileDetail(into: "Checking") == "An OFX, QFX, QIF or CSV file, into Checking.")
 	}
 
 	@Test func aRevertWhoseEntriesAreAllGoneSaysNothingChanges() {

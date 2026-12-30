@@ -580,6 +580,25 @@ fn example_7_a_steady_accumulation_alone_is_shown_with_no_target() {
 }
 
 #[test]
+fn a_goal_with_no_target_asks_for_one_by_name_and_keeps_the_names_own_mark() {
+	let mut budget = goal_budget();
+	budget.category("trip", "Trip?", "everyday", 4.0);
+	for at in ["2026-05", "2026-06", "2026-08", "2026-09", "2026-10"] {
+		budget.budget("vacation", at, 5_000);
+		budget.budget("trip", at, 5_000);
+	}
+	for (key, message) in [
+		("goal:vacation", "Enter a target for Vacation."),
+		("goal:trip", "Enter a target for Trip?"),
+	] {
+		match budget.apply(TODAY, &tick(&[key])) {
+			Err(CoreError::Invalid(refused)) => assert_eq!(refused, message),
+			other => panic!("{key}: {other:?}"),
+		}
+	}
+}
+
+#[test]
 fn example_8_a_name_alone_or_regular_spending_is_never_shown() {
 	let mut budget = goal_budget();
 	budget.category("stuff", "Savings stuff", "everyday", 4.0);
