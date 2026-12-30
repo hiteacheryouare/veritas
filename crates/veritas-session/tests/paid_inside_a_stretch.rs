@@ -14,6 +14,8 @@ mod book;
 #[path = "support/debt.rs"]
 #[allow(dead_code, reason = "each test file uses its own part of the harness")]
 mod debt;
+#[path = "support/random.rs"]
+mod random;
 mod support;
 
 use book::{Book, cents, day};
@@ -95,6 +97,38 @@ fn use_first(book: &mut Book) {
 		interest::use_new(data, &loan(), key, today)
 	})
 	.unwrap();
+}
+
+fn keeps_all(book: &mut Book) -> usize {
+	let mut taken = 0;
+	while !offers(book).is_empty() {
+		let found = {
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			interest.revised(&loan()).unwrap().remove(0)
+		};
+		book.act(|data, today, _| {
+			let key = interest::EntryKey {
+				end: found.end,
+				unpaid: found.unpaid(),
+			};
+			interest::keep(data, &loan(), key, today)
+		})
+		.unwrap();
+		taken += 1;
+		assert!(taken < 10);
+	}
+	taken
+}
+
+fn uses_each(book: &mut Book) -> usize {
+	let mut taken = 0;
+	while !offers(book).is_empty() {
+		use_first(book);
+		taken += 1;
+		assert!(taken < 200);
+	}
+	taken
 }
 
 fn uses_all(book: &mut Book) {
@@ -1619,11 +1653,11 @@ fn a_payoff_pays_the_rest_of_a_month_before_it_gives_back() {
 	}
 }
 
-/// Clearing a row can move another by more than 1 when a stretch was moved after
-/// a figure was typed and a payoff made. Which of the two is right isn't known,
-/// so both are kept as they are today.
+/// INT-4.1h: 3503 is right. November shows 6483, so 670 was owed on Dec 12 and
+/// that payment's principal paid 2609 of December. Until November is cleared, the
+/// late payoff looks as if it had left nothing owed.
 #[test]
-fn known_limit_a_moved_stretch_of_a_daily_loan_changes_with_a_cleared_row() {
+fn known_limit_a_late_payoff_and_a_moved_stretch_offer_a_daily_row_too_little() {
 	for (cleared, december) in [(false, 224), (true, 3_503)] {
 		let mut book = nobody_pays(false, "2027-02-04");
 		pays(&mut book, "2026-12-12", 3_279, 2_459);
@@ -1647,9 +1681,10 @@ fn known_limit_a_moved_stretch_of_a_daily_loan_changes_with_a_cleared_row() {
 	}
 }
 
-/// The same on a monthly loan.
+/// INT-4.1h: 439 is right, 2 of 31 days. Clearing the row recorded as holding only
+/// Dec 31 opens the other 30 days again, which interest already paid.
 #[test]
-fn known_limit_a_moved_stretch_of_a_monthly_loan_changes_with_a_cleared_row() {
+fn known_limit_a_cleared_row_for_one_day_offers_paid_days_after_a_typed_figure() {
 	for cleared in [false, true] {
 		let mut book = nobody_pays(true, "2027-02-04");
 		pays(&mut book, "2026-12-21", 1, 5_860);
@@ -1668,6 +1703,24 @@ fn known_limit_a_moved_stretch_of_a_monthly_loan_changes_with_a_cleared_row() {
 		let offered = offers(&book).contains(&on("2027-01-02", 6_581));
 		assert_eq!(offered, cleared);
 	}
+}
+
+/// INT-4.1h: the same after a payoff entered late, where 4826 is right.
+#[test]
+fn known_limit_a_cleared_row_for_one_day_offers_paid_days_after_a_late_payoff() {
+	let mut book = nobody_pays(true, "2027-02-04");
+	pays(&mut book, "2026-12-03", 1, 5_246);
+	pays(&mut book, "2026-12-04", 0, 1_554);
+	uses_all(&mut book);
+	let whole = owed(&book);
+	pays(&mut book, "2026-12-02", whole, 0);
+	let moved = stretch("2026-11-24", Some("2027-01-22"));
+	set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
+	run(&mut book, "2027-02-04");
+	assert_eq!(row(&book, "2027-01-22"), Some(4_826));
+	assert_eq!(offers(&book), []);
+	clear(&mut book, "2027-01-01");
+	assert_eq!(offers(&book), [on("2027-01-22", 6_581)]);
 }
 
 /// The entry of the figure typed can be offered another amount too.
@@ -1741,11 +1794,22 @@ fn known_limit_a_payoff_of_principal_beside_a_typed_figure_changes_with_a_cleare
 	}
 }
 
-/// Beside such a payoff, using what is offered can move a little at a time between
-/// a row and a typed figure's entry. It does end, at what was typed.
+/// INT-4.1h: Use can move a little at a time between a row and a typed figure's
+/// entry, when payments are entered after the rows they lower. It ends, and so
+/// does Keep, with one press for each offer.
 #[test]
-fn known_limit_use_takes_many_steps_beside_a_payoff_of_principal() {
-	for (cleared, steps, ends_at) in [(false, 100, [4_740, 2_061]), (true, 0, [6_800, 1])] {
+fn known_limit_use_takes_many_steps_beside_payments_entered_late() {
+	let two_payoffs = || {
+		let mut book = nobody_pays(true, "2027-02-04");
+		pays(&mut book, "2026-12-02", 0, 1);
+		says_unpaid(&mut book, 13_593);
+		let whole = owed(&book);
+		pays(&mut book, "2027-01-02", whole - 10, 0);
+		let whole = owed(&book);
+		pays(&mut book, "2026-11-02", whole, 40);
+		book
+	};
+	let one_payoff = || {
 		let mut book = nobody_pays(true, "2027-02-04");
 		let first = stretch("2026-11-05", Some("2026-12-18"));
 		set_span(&mut book, Some("2026-11-01"), Some(first)).unwrap();
@@ -1755,19 +1819,56 @@ fn known_limit_use_takes_many_steps_beside_a_payoff_of_principal() {
 		says_unpaid(&mut book, 6_801);
 		let whole = owed(&book);
 		pays(&mut book, "2026-12-03", whole, 0);
-		says_unpaid(&mut book, 1);
-		if cleared {
-			clear(&mut book, "2026-12-01");
+		book
+	};
+	let mut book = two_payoffs();
+	assert_eq!((uses_each(&mut book), owed(&book)), (41, 2));
+	let mut book = two_payoffs();
+	assert_eq!((keeps_all(&mut book), owed(&book)), (2, 3));
+
+	let mut book = one_payoff();
+	assert_eq!((uses_each(&mut book), owed(&book)), (100, 0));
+	let mut book = one_payoff();
+	assert_eq!((keeps_all(&mut book), owed(&book)), (1, 0));
+}
+
+/// INT-11.1: a figure typed again after a later payment is a new one for that
+/// day. What is still unpaid of the first counts toward it.
+#[test]
+fn a_figure_typed_again_after_a_payment_adds_what_is_not_unpaid_already() {
+	for (moves, principal, first, shown, second, balance) in [
+		(false, Err(6_846), 0, 0, 6_447, 13_293),
+		(true, Err(6_846), 4_643, 0, 6_447, 7_875),
+		(true, Ok(10_000), 4_643, 2_914, 3_533, 1_208_683),
+	] {
+		let mut book = nobody_pays(false, "2027-02-04");
+		pays(&mut book, "2026-12-18", 0, 3_338);
+		says_unpaid(&mut book, 6_447);
+		let all_but = |left: i64| owed(&book) - left;
+		let principal = principal.unwrap_or_else(all_but);
+		pays(&mut book, "2027-01-01", principal, 0);
+		if moves {
+			let moved = stretch("2026-11-25", Some("2027-01-10"));
+			set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
+			run(&mut book, "2027-02-04");
 		}
-		let mut taken = 0;
-		while !offers(&book).is_empty() {
-			use_first(&mut book);
-			taken += 1;
-			assert!(taken <= steps, "{cleared}");
-		}
-		assert_eq!(taken, steps, "{cleared}");
-		let ends = [row(&book, "2026-12-01").unwrap(), -typed(&book)[0].1];
-		assert_eq!(ends, ends_at, "{cleared}");
+		let entry = |on_day: &str, amount: i64| Some(on(on_day, amount)).filter(|_| amount > 0);
+		let mut entries: Vec<_> = entry("2026-12-18", first).into_iter().collect();
+		assert_eq!(typed(&book), entries);
+		assert_eq!(says(&book), shown);
+
+		let planned = plan(&book, |details| details.unpaid = Some(cents(6_447))).unwrap();
+		let (_, changes) = with_changes(&book, &planned);
+		let named: Vec<_> = changes
+			.added
+			.iter()
+			.map(|one| (one.on, one.amount))
+			.collect();
+		assert_eq!(named, [(day("2027-01-01"), cents(second))]);
+		says_unpaid(&mut book, 6_447);
+		entries.extend(entry("2027-01-01", second));
+		assert_eq!(typed(&book), entries);
+		assert_eq!(owed(&book), balance);
 	}
 }
 
@@ -2345,6 +2446,8 @@ fn types(book: &mut Book, figure: Option<i64>) {
 }
 
 proptest::proptest! {
+	#![proptest_config(random::same_cases())]
+
 	/// Using every offer never leaves the loan overpaid unless the person paid
 	/// more than there was, and a payoff taken back brings back what was there.
 	/// Once nothing is owed, a payment lowers the balance by its principal and
@@ -2484,9 +2587,9 @@ proptest::proptest! {
 	/// else, which decides whether a later payment after a payoff, or one that
 	/// isn't for the whole balance, pays the loan off, and what a payoff has left
 	/// for the rest of a month a stretch ended in. Those are left out, and so is a
-	/// stretch moved after a figure was typed and a payoff made
-	/// (`known_limit_a_moved_stretch_*`). With a figure typed, every payoff here has
-	/// interest (`known_limit_a_payoff_of_principal_*`).
+	/// stretch moved after a payoff entered late (`known_limit_*_late_payoff*`). With
+	/// a figure typed, every payment here has both parts
+	/// (`known_limit_*_after_a_typed_figure`, `known_limit_a_payoff_of_principal_*`).
 	#[test]
 	fn an_answered_row_moves_no_other(
 		history in histories(),
@@ -2497,12 +2600,12 @@ proptest::proptest! {
 		let start = History::START;
 		let is_typed = history.figure.or(history.figure_after).is_some();
 		let is_moved_last = history.moved.is_some() && !history.moves_first;
-		if is_moved_last && is_typed && !off.is_empty() {
-			return Ok(());
-		}
 		let first_off = off.iter().map(|one| one.0).min();
 		let days = paid.iter().chain(off).map(|one| one.0);
 		let later: Vec<_> = days.filter(|day| first_off.is_some_and(|first| *day > first)).collect();
+		if is_moved_last && !later.is_empty() {
+			return Ok(());
+		}
 		let ends_early = history.moved.is_some_and(|(_, long)| long.is_some());
 		let whole: Vec<_> = off.iter().filter(|_| ends_early).map(|one| one.0).collect();
 		let near: Vec<_> = off.iter().filter(|one| one.2 != 0).map(|one| one.0).collect();
