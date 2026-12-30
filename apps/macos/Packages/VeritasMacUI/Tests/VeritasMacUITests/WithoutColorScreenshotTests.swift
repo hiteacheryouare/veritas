@@ -23,6 +23,14 @@ struct WithoutColorScreenshotTests {
 		}
 	}
 
+	/// The stub plan with smaller pots, so it runs out at 79 and the years after are short.
+	@Test func monteCarloCashflowThatRunsOut() throws {
+		let chart = CashflowChart(run: try StubDashboards.run("montecarlo", percentile: 0.5, runsOut: true), format: MoneyFormat(currencySymbol: "$"))
+			.frame(width: 760, height: 360)
+			.padding(Spacing.s4)
+		try both(chart, named: "monte-carlo-cashflow-runs-out", size: CGSize(width: 792, height: 392))
+	}
+
 	@Test func dashboard() async throws {
 		let workspace = await workspace()
 		let model = DashboardModel(workspace: workspace)
