@@ -190,7 +190,7 @@ fn scan(input: &str, builder: &mut Builder, xml: bool) -> Result<(), ImportError
 		} else if tag.starts_with("<!") {
 			if xml {
 				return Err(ImportError::Malformed(
-					"The file declares a DTD, which Veritas doesn't read.".to_owned(),
+					"The file declares a DTD, which we don't read.".to_owned(),
 				));
 			}
 			let end = tag.find('>').ok_or_else(truncated)?;

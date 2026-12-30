@@ -13,7 +13,8 @@ pub use resolve::{
 	AccountEntry, CategoryEntry, Check, FROM_TO_BUDGET_EXPECT, GoalEntry, INCOME_MOVE, INCOME_SET,
 	Kind, MonthFigures, OUTSIDE_BUDGET, PayeeEntry, Pick, Resolution, ResolvedAction,
 	ResolvedCondition, ResolvedOp, ResolvedRuleValue, SPLIT_PARENT, Slot, Stale,
-	TO_TO_BUDGET_EXPECT, TransactionEntry, Unresolved, Vocabulary, category_refusal, resolve,
+	TO_BUDGET_EXPECT_CARD, TO_TO_BUDGET_EXPECT, TransactionEntry, Unresolved, Vocabulary,
+	category_refusal, resolve,
 };
 
 use veritas_domain::{CivilDate, YearMonth};
@@ -68,7 +69,7 @@ impl Refusal {
 					.to_owned()
 			}
 			Refusal::SeveralProposals(count) => {
-				format!("The text holds {count} sets of suggestions. Paste them one at a time.")
+				format!("This holds {count} sets of suggestions, so paste them one at a time.")
 			}
 			Refusal::NotJson(reason) => format!("We can't read the code in this reply because it isn't valid JSON ({reason}). Ask the AI app to send it again."),
 			Refusal::NotAProposal => {
@@ -120,13 +121,30 @@ pub enum Problem {
 	/// An op this Veritas doesn't know, perhaps from a newer one.
 	Unsupported,
 	Invalid(String),
+	/// Worded plainly for the person's card, and with the wire's names for
+	/// the AI app.
+	Worded {
+		card: &'static str,
+		ai: &'static str,
+	},
 }
 
 impl Problem {
-	pub fn message(&self, op: &str) -> String {
+	/// What the person's suggestion card says.
+	pub fn message(&self) -> String {
+		match self {
+			Problem::Unsupported => "We can't make this kind of change.".to_owned(),
+			Problem::Invalid(reason) => reason.clone(),
+			Problem::Worded { card, .. } => (*card).to_owned(),
+		}
+	}
+
+	/// What the AI app reads, with the op and field names it sent.
+	pub fn ai_message(&self, op: &str) -> String {
 		match self {
 			Problem::Unsupported => format!("We can't make this kind of change ({op})."),
 			Problem::Invalid(reason) => reason.clone(),
+			Problem::Worded { ai, .. } => (*ai).to_owned(),
 		}
 	}
 }

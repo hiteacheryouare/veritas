@@ -281,7 +281,7 @@ impl ExportProvider for OfxExport {
 		losses.push(Loss::new(
 			LossKind::ExportCannotCarry,
 			1,
-			"Categories, splits and budgets can't go into an OFX file. Reconciled and cleared state and transfer links can't either.",
+			"Envelopes, splits, budgets, cleared and reconciled marks and transfer links can't go into an OFX file.",
 		));
 		losses.extend(left_out_of_ofx(data, &options.filings));
 		losses.extend(interest_left_out(data, options.waiting_interest));

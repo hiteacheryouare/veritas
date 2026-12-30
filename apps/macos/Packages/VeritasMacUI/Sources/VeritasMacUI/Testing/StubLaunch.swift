@@ -496,7 +496,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		ExportedFile(
 			fileName: "veritas-ynab.zip",
 			bytes: Data(),
-			losses: ["Categories, splits, budgets, flags and cleared state can't go into YNAB by file. Only date, payee, memo and amount do."]
+			losses: ["Only each transaction's date, payee, memo and amount can go into YNAB by file, so envelopes, splits, budgets, flags and cleared marks stay out."]
 		)
 	}
 
@@ -504,7 +504,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		ExportedFile(
 			fileName: "Checking.ofx",
 			bytes: Data("<?xml version=\"1.0\"?>".utf8),
-			losses: ["Categories, splits and budgets can't go into an OFX file. Reconciled and cleared state and transfer links can't either."]
+			losses: ["Envelopes, splits, budgets, cleared and reconciled marks and transfer links can't go into an OFX file."]
 		)
 	}
 

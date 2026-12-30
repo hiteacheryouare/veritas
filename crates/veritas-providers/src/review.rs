@@ -800,7 +800,7 @@ fn losses(
 		LossKind::ExtraFields,
 		extra,
 		format!(
-			"{} bank fields (merchant codes, payee addresses) that Veritas doesn't keep.",
+			"{} bank fields (merchant codes, payee addresses) that we don't keep.",
 			plural(extra, "row has", "rows have")
 		),
 	);
@@ -832,8 +832,12 @@ fn losses(
 			LossKind::ShortPositions,
 			value.shorts,
 			format!(
-				"{} subtracted from the value.",
-				plural(value.shorts, "short position is", "short positions are")
+				"{} against the value.",
+				plural(
+					value.shorts,
+					"short position counts",
+					"short positions count"
+				)
 			),
 		);
 	}

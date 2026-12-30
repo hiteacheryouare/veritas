@@ -46,7 +46,7 @@ final class StubIdentity: @unchecked Sendable {
 			case .emoji(let emoji) where emoji.isEmpty:
 				throw FfiError.Invalid(message: "Choose one emoji.")
 			case .logo(let logo) where !((try? searchBankLogosByName(query: "")) ?? []).contains(where: { $0.id == logo }):
-				throw FfiError.Invalid(message: "That logo isn't one Veritas has.")
+				throw FfiError.Invalid(message: "We don't have that logo.")
 			default: break
 			}
 			lock.withLock { accountPicks[id] = pick }

@@ -286,7 +286,7 @@ fn yex_e1_the_csv_for_chk_is_exact_and_closes_against_the_balance() {
 	);
 	assert_eq!(
 		message(&artifact, LossKind::ExportCannotCarry),
-		"Categories, splits, budgets, flags and cleared state can't go into YNAB by file. Only date, payee, memo and amount do."
+		"Only each transaction's date, payee, memo and amount can go into YNAB by file, so envelopes, splits, budgets, flags and cleared marks stay out."
 	);
 }
 
@@ -445,7 +445,7 @@ fn the_plan_file_has_expense_groups_only_with_kinds_hidden_and_archived() {
 	);
 	assert_eq!(
 		message(&artifact, LossKind::PlanFileScope),
-		"The plan file has the categories of expense groups only, which means every group that isn't an income group. Income and To Budget aren't in it, and YNAB can't import it."
+		"The plan file holds only the envelopes outside your income groups, so income and To Budget aren't in it. YNAB can't import a plan file."
 	);
 	assert!(text(&files, "README.txt").contains("Veritas Plan.csv"));
 }
@@ -559,7 +559,7 @@ fn oex_e1_ofx_for_chk_is_exact() {
 	assert_eq!(String::from_utf8(artifact.bytes.clone()).unwrap(), expected);
 	assert_eq!(
 		message(&artifact, LossKind::ExportCannotCarry),
-		"Categories, splits and budgets can't go into an OFX file. Reconciled and cleared state and transfer links can't either."
+		"Envelopes, splits, budgets, cleared and reconciled marks and transfer links can't go into an OFX file."
 	);
 	let second = ofx(&example(), &through_january());
 	assert_eq!(

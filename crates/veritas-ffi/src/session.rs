@@ -1347,11 +1347,9 @@ pub(crate) mod tests {
 			.unwrap()
 		};
 		let (notice, finding) = as_yen(&core);
-		assert!(
-			notice
-				.unwrap()
-				.starts_with("Amounts in this budget are read at 2 decimals")
-		);
+		assert!(notice.unwrap().starts_with(
+			"Some budget amounts, holds or goals in this budget may show 100 times too small"
+		));
 		let finding = finding.unwrap();
 		assert_eq!(finding.check, crate::AuditCheck::OldScaleAmounts);
 		assert!(finding.detail.unwrap().contains("budget amounts"));

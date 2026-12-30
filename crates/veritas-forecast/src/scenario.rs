@@ -67,7 +67,7 @@ pub fn validate_new(change: &ScenarioChange, today: CivilDate) -> Result<(), Cor
 	check(change).map_err(CoreError::Invalid)?;
 	if in_the_past(change, today)? {
 		return Err(CoreError::Invalid(
-			"a what-if can't be dated before today".to_owned(),
+			"Choose today or a later date.".to_owned(),
 		));
 	}
 	Ok(())
@@ -110,10 +110,10 @@ fn check(change: &ScenarioChange) -> Result<(), String> {
 			from, to, amount, ..
 		} => {
 			if from == to {
-				return invalid("a transfer needs two different accounts");
+				return invalid("Choose two different accounts to move money between.");
 			}
 			if *amount <= Money::ZERO {
-				return invalid("a transfer moves a positive amount");
+				return invalid("Enter an amount above 0.");
 			}
 			return Ok(());
 		}
@@ -145,7 +145,7 @@ fn check(change: &ScenarioChange) -> Result<(), String> {
 		} => (*start_month, *end_month),
 	};
 	if end.is_some_and(|end| end < start) {
-		return invalid("a change ends before it starts");
+		return invalid("Choose an end date after the start date.");
 	}
 	Ok(())
 }

@@ -47,7 +47,7 @@ pub fn checked_terms(terms: &LoanTerms) -> Result<LoanTerms, CoreError> {
 		.is_some_and(|day| !(1..=31).contains(&day))
 	{
 		return Err(CoreError::Invalid(
-			"The payment day is a day of the month, 1 to 31.".to_owned(),
+			"Choose a payment day from 1 to 31.".to_owned(),
 		));
 	}
 	Ok(LoanTerms {
@@ -353,7 +353,7 @@ fn interest_due(
 fn loan_account(data: &BudgetData, loan: &AccountId, date: CivilDate) -> Result<(), CoreError> {
 	if !in_loans(data, loan, date)? {
 		return Err(CoreError::Invalid(
-			"That account isn't a loan. Pick an off-budget account that is owed.".to_owned(),
+			"That account isn't a loan, so choose an off-budget account you owe on.".to_owned(),
 		));
 	}
 	Ok(())
@@ -721,7 +721,7 @@ pub fn record_payment(
 ) -> Result<(Vec<Row>, TransactionId), CoreError> {
 	if draft.fund_principal && replaces(data, draft).is_some() {
 		return Err(CoreError::Invalid(
-			"Budget the principal when you record a payment, not when you edit one. Move the budget by hand instead.".to_owned(),
+			"The principal can be budgeted only when you record a payment, so move the budget by hand for this one.".to_owned(),
 		));
 	}
 	let (mut rows, id) = written(data, draft, book, today, now_ms)?;

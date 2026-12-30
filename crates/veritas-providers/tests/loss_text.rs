@@ -500,11 +500,11 @@ fn l15_bank_fields_that_are_not_kept() {
 		[
 			(
 				1,
-				"1 row has bank fields (merchant codes, payee addresses) that Veritas doesn't keep.",
+				"1 row has bank fields (merchant codes, payee addresses) that we don't keep.",
 			),
 			(
 				2,
-				"2 rows have bank fields (merchant codes, payee addresses) that Veritas doesn't keep.",
+				"2 rows have bank fields (merchant codes, payee addresses) that we don't keep.",
 			),
 		],
 	);

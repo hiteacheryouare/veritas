@@ -115,7 +115,7 @@ impl BudgetArchive {
 
 		let folder = shared_folder(names.iter().map(String::as_str)).ok_or_else(|| {
 			not_a_budget(
-				"This zip doesn't hold an Actual budget. In Actual, choose Settings › Export data and import the zip it saves",
+				"In Actual, choose Settings › Export data, then import the zip it saves here",
 			)
 		})?;
 		let index_of = |file: &str| {
@@ -129,7 +129,7 @@ impl BudgetArchive {
 				metadata_index,
 			}),
 			_ => Err(not_a_budget(
-				"This zip doesn't hold an Actual budget. In Actual, choose Settings › Export data and import the zip it saves",
+				"In Actual, choose Settings › Export data, then import the zip it saves here",
 			)),
 		}
 	}

@@ -288,7 +288,7 @@ pub struct AssetStatementValue {
 	pub replaces_line: Option<String>,
 	/// The account already has this statement's value on that date.
 	pub unchanged: bool,
-	/// VAL-10.8's "{n} short positions are subtracted from the value."
+	/// VAL-10.8's "{n} short positions count against the value."
 	#[uniffi(default = None)]
 	pub short_line: Option<String>,
 	/// v65, VAL-10.1's "This statement's value is {amount}, which is below 0,
@@ -300,10 +300,8 @@ pub struct AssetStatementValue {
 fn short_line(shorts: usize) -> Option<String> {
 	match shorts {
 		0 => None,
-		1 => Some("1 short position is subtracted from the value.".to_owned()),
-		n => Some(format!(
-			"{n} short positions are subtracted from the value."
-		)),
+		1 => Some("1 short position counts against the value.".to_owned()),
+		n => Some(format!("{n} short positions count against the value.")),
 	}
 }
 
@@ -364,8 +362,8 @@ impl Session {
 
 	/// v63, VAL-8.4: after a row is added or edited, the valued accounts it
 	/// leaves below 0, source account first. Each gets the prompt "This
-	/// leaves {account} below 0. Enter its value after this transfer? (0 if
-	/// it is gone.)" with Update value… (dated `date`) and Continue.
+	/// leaves {account} below 0. What is it worth after this move? Enter 0
+	/// if it's gone." with Update value… (dated `date`) and Continue.
 	pub fn value_below_zero(
 		&self,
 		transaction_id: String,

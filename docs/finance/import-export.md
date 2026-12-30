@@ -77,7 +77,7 @@ Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and t
   | Target | Warning, exact wording | Why |
   |---|---|---|
   | Off-budget account (savings, brokerage, property, loan) | "Rows imported into an off-budget account count as changes in its value, not as income or spending." | CLS-4 row 11 (`adjustment`); interest earned inside an off-budget account is an adjustment (CLS-4, "Row 11") |
-  | A loan (an off-budget account that ST-9.1 places as a liability, DEBT-1) | "This account is a loan. Payments you made from another account already show here as principal. Importing the lender's rows can count a payment twice, and the loan's interest is not recorded in this account." | DEBT-6 writes the principal as a transfer leg in the loan, and DEBT-2.6 says accrued interest is not booked. The warning replaces "no warning". See IMP-E9 |
+  | A loan (an off-budget account that ST-9.1 places as a liability, DEBT-1) | "This account is a loan, and payments you made from another account already show here as principal. Importing the lender's rows can count a payment or its interest twice." | DEBT-6 writes the principal as a transfer leg in the loan, and DEBT-2.6 says interest is counted when paid, or added to the balance (INT-4.1). The warning replaces "no warning". See IMP-E9 |
   | A valued account (VAL-1) | "This account has a value history. The next value update absorbs rows added before its date." | VAL-3.3 and VAL-4.4: rows stay real rows and the balance on a valuation date stays the valued figure |
 
   An account's type never decides any row's kind (CLS-3.5): the warnings are about what `classify` will do with the rows, and the importer sets no kind.
@@ -102,12 +102,12 @@ Counts, shown before anything is written. A line with a count of 0 is not shown.
 | L12 | "{n} other statements in this file weren't imported." ("1 other statement in this file wasn't imported.") | IMP-8.2 |
 | L13 | "{n} rows carry an original currency. They weren't converted." ("1 row carries an original currency. It wasn't converted.") | IMP-8.3 |
 | L14 | "{n} rows had a transaction type (such as interest, fee or transfer) that was not kept." ("1 row had a transaction type ...") Counts rows whose `TRNTYPE` is anything other than `DEBIT` or `CREDIT`. The type is never used to decide a sign or a category (IMP-2.1, CLS-3.4). | IMP-2.2 |
-| L15 | "{n} rows have bank fields (merchant codes, payee addresses) that Veritas doesn't keep." ("1 row has ...") Counts rows with `SIC` or a `PAYEE` aggregate. | IMP-3.7 |
+| L15 | "{n} rows have bank fields (merchant codes, payee addresses) that we don't keep." ("1 row has ...") Counts rows with `SIC` or a `PAYEE` aggregate. | IMP-3.7 |
 | L16 | "{n} memorized transactions were left out." ("1 memorized transaction was left out.") QIF only. | IMP-8.1 |
 | L17 | "{n} loan statements were left out. Veritas imports bank, credit-card and investment statements only." ("1 loan statement was left out. ..."). | IMP-8.1 |
 | L18 | "{n} entries inside the account were not imported." ("1 entry inside the account was not imported.") An investment statement's entries other than its cash legs, except transfers of securities. | VAL-10.5 |
 | L19 | "{n} transfers of securities are not recorded. The change in value includes them." ("1 transfer of securities is not recorded. The change in value includes it.") | VAL-10.5 |
-| L20 | "{n} short positions are subtracted from the value." ("1 short position is subtracted from the value.") | VAL-10.8 |
+| L20 | "{n} short positions count against the value." ("1 short position counts against the value.") | VAL-10.8 |
 
 Already-imported rows and matched rows are reported as their own counts, not as losses. The review sheet says "{n} rows were imported before and are left out." and "{n} rows match entries you made and are left out." ("1 row was imported before and is left out." and "1 row matches an entry you made and is left out."), so a false match cannot hide.
 

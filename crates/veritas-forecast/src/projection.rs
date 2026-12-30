@@ -90,8 +90,12 @@ impl Projection {
 		let total = whole_text(self.asset_purchase_total, prefs);
 		match self.asset_purchases {
 			0 => None,
-			1 => Some(format!("1 asset purchase excluded: {total}")),
-			n => Some(format!("{n} asset purchases excluded: {total}")),
+			1 => Some(format!(
+				"We left out 1 asset purchase of {total} from the past months this forecast is based on."
+			)),
+			n => Some(format!(
+				"We left out {n} asset purchases, {total} in all, from the past months this forecast is based on."
+			)),
 		}
 	}
 

@@ -261,7 +261,7 @@
     - `RegisterRow.valueUpdate` and `assetValueId` (VAL-3.9): label the row "Value update", keep it read-only, and open the value to edit it.
     - `SheetAccount.updatedCaption` (VAL-5.3): "Updated {date}", printed in the PDF too.
     - `WrappedReport.changesInAssetValue` (E5, never in redacted mode) and `assetsPastUpdateAtEnd` (VAL-13.1).
-    - `AssetStatementValue.shortLine` (VAL-10.8): "{n} short positions are subtracted from the value.", or nil.
+    - `AssetStatementValue.shortLine` (VAL-10.8): "{n} short positions count against the value.", or nil.
     - `ReportTransaction.valueUpdate` (VAL-5.4): a derived row, whose payee reads "Value update" and whose notes are nil.
   - **Statement imports with cash (VAL-10.5) and value columns (CSV-4.12).**
     - An OFX or QFX investment statement is no longer refused by `importPreview`. Into a valued account it stages its boundary cash legs (DEP, XFER, DIRECTDEP, DIRECTDEBIT, CHECK, PAYMENT, ATM, POS, CASH, REPEATPMT, CREDIT, DEBIT) through IMP-6 like a bank statement, and `ImportPreview.statementValue` carries the value. Into a budget account it is refused with VAL-2's budget-account text. New loss lines: entries inside the account, transfers of securities, short positions.

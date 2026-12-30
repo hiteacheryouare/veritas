@@ -95,7 +95,7 @@ private func stated(date: String? = "2027-03-31", value: Int64? = 1_100_000, unc
 private let rowsImported = "This file is already imported. Every row in it is in the budget."
 private let rowsAndValueImported = "This file is already imported. Its rows and its value are in the budget."
 private let belowZero = "This statement's value is -200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
-private let leavesBelowZero = "This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"
+private let leavesBelowZero = "This leaves Brokerage below 0. What is it worth after this move? Enter 0 if it's gone."
 
 @MainActor
 struct ImportTransactionsModelTests {
@@ -359,7 +359,7 @@ struct ImportTransactionsModelTests {
 
 	@Test func aRefusedFileShowsTheCoresMessageAndNoRows() async {
 		let session = ImportFakeSession(preview: preview([]))
-		session.failure = .Invalid(message: "The file uses the 932 text encoding, which Veritas can't read. Save it as UTF-8 or Windows-1252 and try again.")
+		session.failure = .Invalid(message: "The file uses the 932 text encoding, which we can't read, so save it as UTF-8 or Windows-1252 and try again.")
 		let workspace = WorkspaceModel(library: ImportFakeLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = ImportTransactionsModel(workspace: workspace, file: Data(), fileName: "x.ofx", accountID: "checking", accountName: "Checking")

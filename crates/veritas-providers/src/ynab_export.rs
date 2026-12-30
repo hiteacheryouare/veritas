@@ -288,7 +288,7 @@ impl ExportProvider for YnabCsvExport {
 		let fixed = |kind, text: &str| Loss::new(kind, 1, text);
 		let mut losses: Vec<Loss> = vec![fixed(
 			LossKind::ExportCannotCarry,
-			"Categories, splits, budgets, flags and cleared state can't go into YNAB by file. Only date, payee, memo and amount do.",
+			"Only each transaction's date, payee, memo and amount can go into YNAB by file, so envelopes, splits, budgets, flags and cleared marks stay out.",
 		)];
 		losses.extend(left_out_of_ynab(data, &options.filings));
 		losses.extend(interest_left_out(data, options.waiting_interest));
@@ -311,7 +311,7 @@ impl ExportProvider for YnabCsvExport {
 		if self.plan.is_some() {
 			losses.push(fixed(
 				LossKind::PlanFileScope,
-				"The plan file has the categories of expense groups only, which means every group that isn't an income group. Income and To Budget aren't in it, and YNAB can't import it.",
+				"The plan file holds only the envelopes outside your income groups, so income and To Budget aren't in it. YNAB can't import a plan file.",
 			));
 		}
 		losses.extend(xl10);

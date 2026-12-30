@@ -816,7 +816,8 @@ pub fn generate_forecast(
 	if request.source == ForecastSource::TrackingBudget {
 		if budget.budget_type != BudgetType::Tracking {
 			return Err(CoreError::Invalid(
-				"Tracking budget forecasts require a Tracking Budget file.".to_owned(),
+				"This budget isn't a tracking budget, so this card can't use one as its source."
+					.to_owned(),
 			));
 		}
 		return tracking_forecast(budget, sheet, &days);

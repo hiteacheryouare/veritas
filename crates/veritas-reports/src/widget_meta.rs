@@ -417,7 +417,7 @@ fn write_lines(
 ) -> Result<(), CoreError> {
 	let Ok(old_lines) = forecast_lines(old) else {
 		return Err(CoreError::Invalid(
-			"This card's lines can't be read here, so change them in Actual.".to_owned(),
+			"We can't read this card's lines, so change them in Actual.".to_owned(),
 		));
 	};
 	let Some(lines) = lines.filter(|lines| !lines.is_empty()) else {
@@ -533,7 +533,7 @@ pub fn condition(
 	options: Option<Json>,
 ) -> Result<Json, CoreError> {
 	let kind = field_type(field)
-		.ok_or_else(|| CoreError::Invalid(format!("Veritas can't filter by {field}.")))?;
+		.ok_or_else(|| CoreError::Invalid(format!("We can't filter by {field}.")))?;
 	let mut entries = vec![
 		("field".to_owned(), Json::String(field.to_owned())),
 		("op".to_owned(), Json::String(op.to_owned())),
@@ -556,7 +556,7 @@ fn check_spending(dates: &SpendingDates) -> Result<(), CoreError> {
 	for month in [&dates.compare, &dates.compare_to].into_iter().flatten() {
 		YearMonth::parse(month).map_err(|_| {
 			CoreError::Invalid(format!(
-				"\"{month}\" isn't a month we can read. Pick another one."
+				"\"{month}\" isn't a month we can read, so choose another one."
 			))
 		})?;
 	}
@@ -580,7 +580,7 @@ pub fn write_settings(
 		}),
 		(Some(new), None) if !new.lump_sums.is_empty() => {
 			return Err(CoreError::Invalid(
-				"This card's settings can't be read here, so edit its one-off withdrawals in Actual."
+				"We can't read this card's settings, so edit its one-off withdrawals in Actual."
 					.to_owned(),
 			));
 		}

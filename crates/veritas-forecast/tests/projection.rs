@@ -383,7 +383,9 @@ fn fc_3_ap_1_an_asset_purchase_is_not_spending() {
 		projection
 			.asset_purchase_note(&book.budget.format)
 			.as_deref(),
-		Some("1 asset purchase excluded: $500")
+		Some(
+			"We left out 1 asset purchase of $500 from the past months this forecast is based on."
+		)
 	);
 	assert_eq!(projection.not_forecast_note(&book.budget.format), None);
 }
@@ -1217,7 +1219,9 @@ fn fc_3_notes_round_half_up_without_overflow() {
 		projection
 			.asset_purchase_note(&book.budget.format)
 			.as_deref(),
-		Some("2 asset purchases excluded: −$2"),
+		Some(
+			"We left out 2 asset purchases, −$2 in all, from the past months this forecast is based on."
+		),
 		"half up, not away"
 	);
 	projection.asset_purchase_total = cents(250);
@@ -1225,7 +1229,9 @@ fn fc_3_notes_round_half_up_without_overflow() {
 		projection
 			.asset_purchase_note(&book.budget.format)
 			.as_deref(),
-		Some("2 asset purchases excluded: $3")
+		Some(
+			"We left out 2 asset purchases, $3 in all, from the past months this forecast is based on."
+		)
 	);
 }
 

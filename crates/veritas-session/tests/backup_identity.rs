@@ -258,7 +258,7 @@ fn a_folder_moved_to_a_new_backup_folder_is_left_alone_and_a_new_one_carries_on(
 	assert_eq!(
 		first.note.as_deref(),
 		Some(
-			"Veritas can't tell whether Household in New Backups is the folder it last backed up into or a copy of it, so this backup went into a new folder, Household 2. Veritas won't change or delete anything in Household. Delete it yourself when you no longer need it."
+			"We put this backup in a new folder, Household 2, because we can't tell whether Household in New Backups is the folder we last backed up into or a copy of it. We won't change or delete anything in Household, so delete it yourself when you no longer need it."
 		)
 	);
 
@@ -332,7 +332,7 @@ fn two_folders_holding_the_last_backup_are_left_alone_and_a_new_one_carries_on()
 	assert_eq!(
 		first.note.as_deref(),
 		Some(
-			"Veritas can't tell whether any of the 2 folders in New Backups that hold this budget's backups is the folder it last backed up into, so this backup went into a new folder, Household 2. Veritas won't change or delete anything in them. Delete them yourself when you no longer need them."
+			"We put this backup in a new folder, Household 2, because we can't tell which of the 2 folders in New Backups with this budget's backups is the one we last backed up into. We won't change or delete anything in them, so delete them yourself when you no longer need them."
 		)
 	);
 
@@ -405,7 +405,7 @@ fn without_a_volume_id_nothing_is_ever_pruned_or_recorded() {
 	assert_eq!(
 		last.note.as_deref(),
 		Some(
-			"Veritas can't tell which disk Backups is on, so it doesn't delete old backups there. This backup went into Household."
+			"We put this backup in Household. We can't tell which disk Backups is on, so we don't delete old backups there."
 		)
 	);
 	let documents = entries(&backups.join("Household"))
@@ -574,7 +574,7 @@ fn a_budget_whose_name_holds_root_keeps_its_folder_record() {
 	assert_unchanged(&copy, &archive);
 }
 
-const NOT_STEADY: &str = "Veritas doesn't delete old backups automatically on the disk Backups is on. This backup went into Household archive. Delete old backups there yourself when you no longer need them.";
+const NOT_STEADY: &str = "We put this backup in Household archive. We don't delete old backups on the disk Backups is on, so delete them yourself when you no longer need them.";
 
 fn move_tree(from: &Path, to: &Path) {
 	std::fs::create_dir_all(to).unwrap();
@@ -703,7 +703,7 @@ fn without_word_of_persistent_ids_nothing_is_ever_pruned_or_recorded() {
 	back_up_days(&mut session, "2026-11-02", "2026-12-10");
 	let last = back_up(&mut session, "2026-12-11");
 
-	let note = "Veritas doesn't delete old backups automatically on the disk Backups is on. This backup went into Household. Delete old backups there yourself when you no longer need them.";
+	let note = "We put this backup in Household. We don't delete old backups on the disk Backups is on, so delete them yourself when you no longer need them.";
 	let documents = entries(&backups.join("Household"))
 		.into_iter()
 		.filter(|file| file.ends_with(".veritas"))

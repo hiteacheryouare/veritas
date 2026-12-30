@@ -670,7 +670,7 @@ fn rates_read_as_basis_points() {
 	let unread = evaluate_rate("lots".to_owned(), NumberStyle::CommaDot).unwrap_err();
 	assert_eq!(
 		unread.to_string(),
-		"That isn't a rate. Enter a percent, such as 6.25."
+		"We can't read that as a rate. Enter a percent, such as 6.25."
 	);
 }
 

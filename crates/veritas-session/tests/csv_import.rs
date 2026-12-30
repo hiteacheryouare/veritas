@@ -659,7 +659,7 @@ fn csv_e9_starting_balances_is_never_a_target_and_never_created() {
 	.expect("refused");
 	assert_eq!(
 		refused.to_string(),
-		"That name is used for opening balances."
+		"That name is kept for starting balances, so choose another one."
 	);
 
 	let mut mapped = open_world(&[("CHK", NewAccountKind::Checking)]);
@@ -2418,7 +2418,7 @@ fn l7_counts_the_rows_of_every_account_and_names_the_date_only_for_one() {
 	let texts = loss_texts(&world.prepared(&both, &spec));
 	assert!(
 		texts.contains(
-			&"2 rows are dated before their account's starting balance. The starting balance may already include them. They're not selected."
+			&"2 rows are dated before their account's starting balance, which may already include them, so they aren't selected."
 				.to_owned()
 		),
 		"{texts:#?}"
@@ -2745,7 +2745,7 @@ fn csv_d7_a_positive_balance_is_not_offered_for_a_card_and_cl20_says_why() {
 	let card = world.prepared(&file, &balance_spec(world.account("Visa")));
 	assert_eq!(offered(&card), None);
 	assert!(
-		loss_texts(&card).contains(&"The balance column shows $7.99 as a positive balance on Visa, which owes money, so it isn't offered as the statement balance.".to_owned()),
+		loss_texts(&card).contains(&"The balance column shows $7.99 as a positive balance on Visa, which owes money, so we don't offer it as the statement balance.".to_owned()),
 		"{:#?}",
 		loss_texts(&card)
 	);
@@ -2787,7 +2787,7 @@ fn csv_d7_a_card_really_in_credit_gets_no_prefill_and_cl20_is_the_accepted_cost(
 	let prepared = world.prepared(&file, &balance_spec(world.account("Visa")));
 	assert_eq!(offered(&prepared), None);
 	assert!(
-		loss_texts(&prepared).contains(&"The balance column shows $70.00 as a positive balance on Visa, which owes money, so it isn't offered as the statement balance.".to_owned()),
+		loss_texts(&prepared).contains(&"The balance column shows $70.00 as a positive balance on Visa, which owes money, so we don't offer it as the statement balance.".to_owned()),
 		"{:#?}",
 		loss_texts(&prepared)
 	);
@@ -2868,7 +2868,7 @@ fn csv_d7_the_off_budget_loan_warning_follows_the_balance_as_of_today() {
 		prepared
 			.warnings
 			.iter()
-			.any(|line| line.starts_with("This account is a loan."))
+			.any(|line| line.starts_with("This account is a loan,"))
 	};
 	let prepared = world.prepared(&file, &balance_spec(world.account("Boat")));
 	assert!(

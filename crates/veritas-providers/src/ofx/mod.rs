@@ -79,7 +79,7 @@ impl ImportProvider for OfxImport {
 		if staged.accounts.is_empty() {
 			return Err(if refused.loan > 0 {
 				ImportError::Unsupported(
-					"This file holds a loan statement (LOANSTMTRS). Veritas imports bank and credit-card statements only.".to_owned(),
+					"This file holds a loan statement, and from OFX we import bank, credit card and investment statements.".to_owned(),
 				)
 			} else {
 				ImportError::Malformed(

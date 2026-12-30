@@ -1620,7 +1620,18 @@ fn problem(result: Result<WidgetView, CoreError>) -> Result<WidgetView, CoreErro
 		Err(CoreError::Cancelled) | Ok(_) => return result,
 		Err(CoreError::Invalid(message)) => message,
 		Err(CoreError::Overflow) => "The amounts on this card are too large to add up.".to_owned(),
-		Err(error) => format!("This card can't be drawn: {error}."),
+		Err(CoreError::NotFound { entity, .. }) => {
+			let gone = match entity {
+				"account" => "one of its accounts was deleted",
+				"category" => "one of its envelopes was deleted",
+				"category group" => "one of its envelope groups was deleted",
+				"payee" => "one of its payees was deleted",
+				"tag" => "one of its tags was deleted",
+				_ => "something it uses was deleted",
+			};
+			format!("We couldn't show this card: {gone}.")
+		}
+		Err(error) => format!("We couldn't show this card: {}.", error.plain()),
 	};
 	Ok(WidgetView::Problem { message })
 }
@@ -2744,7 +2755,7 @@ mod tests {
 		assert_eq!(
 			missing.ok(),
 			Some(WidgetView::Problem {
-				message: "This card can't be drawn: account gone doesn't exist.".to_owned()
+				message: "We couldn't show this card: one of its accounts was deleted.".to_owned()
 			})
 		);
 	}

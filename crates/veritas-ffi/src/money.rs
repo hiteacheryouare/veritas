@@ -544,7 +544,7 @@ pub fn evaluate_rate(text: String, style: NumberStyle) -> Result<i64, FfiError> 
 		.trim()
 		.to_owned();
 	let rate = crate::evaluate_amount(number, style).map_err(|_| FfiError::Invalid {
-		message: "That isn't a rate. Enter a percent, such as 6.25.".to_owned(),
+		message: "We can't read that as a rate. Enter a percent, such as 6.25.".to_owned(),
 	})?;
 	if rate < 0 {
 		return Err(FfiError::Invalid {

@@ -1777,7 +1777,7 @@ impl ExportProvider for JsonExport {
 			losses.push(Loss::new(
 				LossKind::ActualOnlyData,
 				1,
-				"Columns and tables only Actual uses (bank-sync fields, sync history, unknown widget and rule types, templates) aren't in this file.",
+				"Things only Actual uses aren't in this file: bank sync details, sync history, templates, and dashboard cards and rules of kinds we don't know.",
 			));
 		}
 		losses.extend(crate::contents::json_review(
@@ -1841,7 +1841,7 @@ impl ImportProvider for JsonImport {
 			})?;
 		if version != EXPORT_VERSION.to_string() {
 			return Err(ImportError::Unsupported(format!(
-				"This export is version {version}. This version of Veritas reads version {EXPORT_VERSION}. Update Veritas and try again."
+				"This export is version {version}, and this copy of Veritas reads version {EXPORT_VERSION}. If it came from a newer Veritas, update this one and try again."
 			)));
 		}
 		check_keys(o, &["schema", "budget", "actual_origin"], "The file")?;

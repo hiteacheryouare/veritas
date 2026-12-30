@@ -442,7 +442,10 @@ fn body(op: &str, raw: &Value) -> Result<Op, Problem> {
 				Some(Some(text)) => DateChange::Set(date(&text)?),
 			};
 			if target.is_none() && target_date == DateChange::Keep {
-				return invalid("A goal update needs a new target, a new targetDate, or both.");
+				return Err(Problem::Worded {
+					card: "A goal change needs a new target, a new date, or both.",
+					ai: "A goal update needs a new target, a new targetDate, or both.",
+				});
 			}
 			let expect = wire.expect.unwrap_or(GoalUpdateExpectWire {
 				target: None,
