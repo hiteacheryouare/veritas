@@ -1270,6 +1270,55 @@ fn an_entry_used_before_an_earlier_row_follows_it() {
 	}
 }
 
+/// INT-6.6: a row used before an earlier entry is offered again once the entry
+/// is, because a payment then lowers what interest is charged on.
+#[test]
+fn a_row_used_before_an_earlier_entry_is_offered_again() {
+	for orders in [
+		vec![0],
+		vec![0, 1, 0],
+		vec![1, 0],
+		vec![1, 1, 0],
+		vec![2, 0],
+		vec![2, 1, 0],
+	] {
+		let start = "2026-11-01";
+		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+		saves(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since(start);
+		});
+		run(&mut book, "2026-12-31");
+		pay(&mut book, "2026-11-13", 10_597, 5_854);
+		set_span(&mut book, Some(start), None).unwrap();
+		let ended = stretch("2026-11-15", Some("2026-12-24"));
+		set_span(&mut book, None, Some(ended)).unwrap();
+		run(&mut book, "2026-12-31");
+		says_unpaid(&mut book, 5_060);
+		pay(&mut book, "2026-11-23", 3_712, 2_888);
+		uses_all(&mut book);
+		drop_payment(&mut book, "2026-11-13");
+		let entry = ("2026-11-15".to_owned(), 0);
+		let first = [entry, on("2026-11-30", 71_782), on("2026-12-24", 5_365)];
+		assert_eq!(offers(&book), first);
+		let mut pressed = 0;
+		for nth in &orders {
+			if let Some(found) = any_offer(&book, *nth) {
+				uses(&mut book, &found);
+				pressed += 1;
+			}
+		}
+		if orders == [1, 1, 0] {
+			let again = [on("2026-11-30", 71_780), on("2026-12-24", 5_362)];
+			assert_eq!((pressed, offers(&book)), (3, again.to_vec()));
+		}
+		uses_all(&mut book);
+		let rows = [on("2026-11-30", 71_780), on("2026-12-24", 5_362)];
+		assert_eq!(added(&book), rows, "{orders:?}");
+	}
+}
+
 /// Monthly, due the 1st, last paid Jan 5, February in the books at 6800 and
 /// `typed` as unpaid.
 fn january_payoff(typed: Option<i64>, since: Option<&str>) -> Book {
@@ -1738,8 +1787,8 @@ proptest::proptest! {
 	}
 
 	/// Whatever was paid, typed, cleared or retyped before, in any order, a row
-	/// holds what was offered once Use is pressed, nothing else is offered for
-	/// it, and the rows are settled in whatever order they are used.
+	/// holds what was offered once Use is pressed, and using every offer ends at
+	/// the same figures in any order (INT-6.6).
 	#[test]
 	fn use_settles_everything_in_the_end(
 		taken in proptest::collection::vec(steps(), 1..12),
@@ -1767,24 +1816,15 @@ proptest::proptest! {
 		}
 		let mut oldest_first = Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
 		uses_all(&mut oldest_first);
-		let mut settled = Vec::new();
+		let mut used = 0;
 		let mut order = order.into_iter().cycle();
 		while let Some(found) = any_offer(&book, order.next().unwrap()) {
-			let key = (found.end, found.unpaid().cloned());
-			// An entry is what a figure leaves over the rows in the balance, so one
-			// used before an earlier row is offered again after it.
-			let last = settled.iter().rposition(|one| *one == key);
-			let since = last.map(|last| &settled[last + 1..]);
-			let is_new = since.is_none_or(|since| {
-				found.unpaid().is_some() && since.iter().any(|(end, _)| *end <= found.end)
-			});
-			proptest::prop_assert!(is_new, "{:?} again: {:?}", key, found);
 			uses(&mut book, &found);
 			let row = &book.data().transactions[&found.row];
 			let holds = if row.tombstone { Money::ZERO } else { row.amount };
-			proptest::prop_assert_eq!(holds, found.now, "{:?}", key);
-			settled.push(key);
-			proptest::prop_assert!(settled.len() < 40);
+			proptest::prop_assert_eq!(holds, found.now, "{:?}", found);
+			used += 1;
+			proptest::prop_assert!(used < 40, "never settles: {:?}", offers(&book));
 		}
 		let ends = |book: &Book| (added(book), says(book), owed(book), unpaid(book));
 		proptest::prop_assert_eq!(ends(&book), ends(&oldest_first));
