@@ -8,7 +8,7 @@ use veritas_domain::{
 };
 use veritas_rules::{LeftUnpaid, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
-use super::cut::{Cut, Cuts, cut};
+use super::cut::{Cut, Cuts, cut, has_own_figure};
 use super::redo::{Reworked, Setups, Stays, Typed, is_ours, ours};
 use super::spans::{
 	Removed, begin_before, covers_first_due, first_due_after, from_first_due, inside, let_go,
@@ -95,7 +95,7 @@ pub struct LoanForm {
 /// What the balance says about `LoanDetails::unpaid`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InBalance {
-	/// The part of it that is in the balance already.
+	/// What the entries in the register still hold of it.
 	pub interest: Money,
 	/// How much more the loan holds than a figure the person typed, which saving
 	/// won't lower.
@@ -391,8 +391,8 @@ fn in_balance(
 	})
 }
 
-/// [`LoanForm::in_balance`] once a save writes its rows. `said` is
-/// [`LoanChange::said_unpaid`].
+/// [`LoanForm::in_balance`] once a save writes its rows, but for what is in the
+/// balance, which is what it has now. `said` is [`LoanChange::said_unpaid`].
 pub fn in_balance_after(
 	data: &BudgetData,
 	account: &AccountId,
@@ -401,7 +401,13 @@ pub fn in_balance_after(
 	today: CivilDate,
 ) -> Result<InBalance, CoreError> {
 	let after = crate::writes::applied(data, rows);
-	Ok(loan_form_with(&after, account, said, today)?.in_balance)
+	let form = loan_form_with(&after, account, said, today)?;
+	let current = Current::new(data, account, today)?;
+	let left = current.facts.left_unpaid(form.details.last_payment)?;
+	Ok(InBalance {
+		interest: left.map_or(Money::ZERO, |left| left.added),
+		..form.in_balance
+	})
 }
 
 /// What saving the form would do. The command writes `rows`.
@@ -478,6 +484,7 @@ fn saved(
 	if asked(wanted.last_payment) {
 		return Err(invalid(words::DATE_AHEAD));
 	}
+	refuse_before_register(current, wanted.last_payment)?;
 	let as_it_was = rates(current, before, rate_e8, None);
 	let corrected = rate_rows(current, &as_it_was);
 	let mut ours = ours(current.data, current.account, current.today, &corrected)?;
@@ -537,9 +544,16 @@ fn saved(
 		}
 		let charged = Setups::new(current.data, current.account, current.today, &change.rows)
 			.still_charges()?;
+		// A new last payment leaves what ended before it, and a person's own row
+		// across it.
+		let is_before = |period: &InterestPeriod| {
+			let is_theirs = period.is_settled(start) && has_own_figure(current.data, period);
+			new_dates(before, wanted) && (period.end < start || is_theirs)
+		};
 		let taken = let_go(current.data, current.account, |period| {
 			current.data.is_added_in(period, old)
 				&& period.start < new.from
+				&& !is_before(period)
 				&& !cut_ends.contains(&period.end)
 				&& !ours.contains(&period.end)
 				&& !charged(period)
@@ -725,6 +739,26 @@ fn set_up_differently(
 	})
 }
 
+/// The register's date counts, so a last payment typed before one it has is
+/// refused, unless the loan's interest is counted from before that one
+/// (INT-11.1).
+fn refuse_before_register(current: &Current, typed: Option<CivilDate>) -> Result<(), CoreError> {
+	let paid = match current.settings {
+		Some(settings) => {
+			let started = settings.set_up_paid.max(settings.last_paid);
+			let from = settings.counts_from()?;
+			current
+				.facts
+				.paid_by(started.map_or(from, |paid| paid.max(from)))
+		}
+		None => current.facts.last_paid(),
+	};
+	match (typed, paid) {
+		(Some(typed), Some(paid)) if typed < paid => Err(invalid(words::paid_since(paid))),
+		_ => Ok(()),
+	}
+}
+
 fn new_dates(before: &LoanDetails, wanted: &LoanDetails) -> bool {
 	wanted.last_payment != before.last_payment || wanted.first_due != before.first_due
 }
@@ -861,10 +895,11 @@ fn payments_start(
 		asked_paying: true,
 		..span.clone()
 	}));
-	let recorded = current
-		.data
-		.periods_of(current.account)
-		.any(|period| period.end == until);
+	let mut periods = current.data.periods_of(current.account);
+	let recorded = periods.any(|period| {
+		let stays = cut_ends.contains(&period.end) && has_own_figure(current.data, period);
+		period.end == until || stays
+	});
 	let rate_on = |day| current.data.rate_on(current.account, day);
 	let rated_on = if monthly {
 		let day = interest_day(current, wanted);

@@ -16,8 +16,8 @@ mod inside;
 mod typed;
 mod walk;
 
-pub(crate) use typed::Figure;
 pub use typed::{Before, LeftUnpaid};
+pub(crate) use typed::{Figure, Workable};
 
 /// How far ahead a payment with no later bill date looks (INT-4.2).
 const LOOKS_AHEAD: u64 = 15;
@@ -87,9 +87,8 @@ pub(crate) struct LoanInterest {
 	pub(crate) periods: Vec<InterestPeriod>,
 	/// The last days of those that hold the days they say and no others.
 	pub(crate) fixed: BTreeSet<CivilDate>,
-	/// Those of them that still come to what they say, so the days before a
-	/// payment inside one are known to the cent.
-	pub(crate) workable: BTreeSet<CivilDate>,
+	/// How those of them that run across a typed figure's day split there.
+	pub(crate) workable: Workable,
 	/// What the rows a save works out again came to before it.
 	pub(crate) before: Before,
 	pub(crate) rows: Vec<LoanRow>,
@@ -213,7 +212,7 @@ impl LoanInterest {
 			day: settings.interest_day,
 			accrue_from,
 			fixed: fixed.map(|period| period.end).collect(),
-			workable: BTreeSet::new(),
+			workable: Workable::default(),
 			before: Before::default(),
 			included: settings.included_through,
 			last_paid: settings.last_paid,
@@ -329,7 +328,7 @@ impl LoanInterest {
 	/// Whether nothing is owed once the payments of a day are made. Interest we
 	/// would work out again after them isn't owed yet.
 	pub(crate) fn pays_off(&self, on: CivilDate) -> Result<bool, CoreError> {
-		Ok(self.walk(on)?.past_zero(on)?.is_some())
+		Ok(self.walk(on)?.left_after(on)? <= 0)
 	}
 
 	/// How much interest a payment inside a stretch can pay, and the payments

@@ -500,9 +500,22 @@ impl BudgetData {
 		self.cut_onto(period).unwrap_or(period.end)
 	}
 
-	/// Whether a stretch is the one a period was added in.
+	/// Whether a stretch is the one a period was added in. A row that stayed whole
+	/// past the end of its stretch is in the last one with any of its days.
 	pub fn is_added_in(&self, period: &InterestPeriod, span: &InterestSpan) -> bool {
-		span.covers(self.last_day(period))
+		let last = self.last_day(period);
+		let mut spans = self.spans_of(&period.account);
+		if span.covers(last) || spans.any(|span| span.covers(last)) {
+			return span.covers(last);
+		}
+		let Some(days) = period.holds.filter(|_| self.interest_row(period).is_some()) else {
+			return false;
+		};
+		let shares = |span: &&InterestSpan| {
+			span.from <= days.through && span.until.is_none_or(|until| until >= days.from)
+		};
+		let holding = self.spans_of(&period.account).filter(shares).last();
+		holding.is_some_and(|holding| holding.from == span.from)
 	}
 
 	/// The row that booked a period while it is still our estimate: nobody

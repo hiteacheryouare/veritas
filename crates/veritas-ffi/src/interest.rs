@@ -1007,7 +1007,8 @@ pub struct LoanDetailsForm {
 /// v89. What the balance says about `LoanDetails.unpaid`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LoanUnpaidInBalance {
-	/// The unpaid interest in the balance already. 0 when there is none.
+	/// What the entries in the register still hold of it, 0 when they hold none.
+	/// It doesn't follow a figure the person is typing.
 	pub interest: i64,
 	/// How much more the loan holds than a figure the person is typing. Saving
 	/// won't lower it. `nil` when it isn't, and while `LoanDetails.unpaid` is

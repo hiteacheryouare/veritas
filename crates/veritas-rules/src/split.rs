@@ -489,7 +489,10 @@ impl LoanBook {
 				bills.sort_by_key(|bill| (!bill.repeats, -bill.yearly));
 				let bills = bills.into_iter();
 				tracked.bills = bills.map(|bill| (bill.id.clone(), bill.least)).collect();
-				let days: Vec<_> = tracked.figures.iter().map(|figure| figure.day).collect();
+				let about = tracked.figures.iter();
+				let days: Vec<_> = about
+					.map(|figure| (figure.day, figure.never_paid))
+					.collect();
 				tracked.workable = tracked.workable_across(&days)?;
 			}
 		}
