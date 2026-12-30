@@ -465,6 +465,16 @@ impl<'a> Walk<'a> {
 	) -> Result<Option<CivilDate>, CoreError> {
 		let mut last = None;
 		let mut next = next;
+		// A payoff takes the month in progress, however far off its due date is,
+		// and none after it.
+		if self.settles_all {
+			let through = interest_day_from(payment.on, self.loan.day)?;
+			while next <= through {
+				last = Some(next);
+				next = self.due_after(next)?;
+			}
+			return Ok(last);
+		}
 		if payment.dates.is_empty() {
 			let owing = self.owing_for_months(owing);
 			let looks = owing == Money::ZERO && next < ahead_of(payment.on);
@@ -492,13 +502,7 @@ impl<'a> Walk<'a> {
 				}
 			}
 		}
-		// A payoff takes the month in progress, however far off its due date is.
-		let through = if self.settles_all {
-			interest_day_from(payment.on, self.loan.day)?
-		} else {
-			payment.on
-		};
-		while next <= through {
+		while next <= payment.on {
 			last = Some(next);
 			next = self.due_after(next)?;
 		}
@@ -752,7 +756,7 @@ impl<'a> Walk<'a> {
 		let before_the_first =
 			covered == next && looks_to.is_none() && self.in_first_month(payment)?;
 		let ahead = all_covered && !before_the_first && left > Money::ZERO;
-		let prepays = ahead && self.loan.prepays(payment)?;
+		let prepays = ahead && !self.settles_all && self.loan.prepays(payment)?;
 		let starts_next = ahead && self.has_interest_alone && !self.settles_all;
 		if prepays || starts_next {
 			let added = self.added_before(whole)?;

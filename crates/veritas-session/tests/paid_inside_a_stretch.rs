@@ -1261,6 +1261,30 @@ fn payments_of_one_day_pay_off_as_one() {
 	}
 }
 
+/// INT-4.2: interest beyond what a payoff settles prepays no month of what is
+/// borrowed after it.
+#[test]
+fn extra_interest_in_a_payoff_prepays_nothing() {
+	let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.payment_day = Some(1);
+		details.last_payment = Some(day("2026-11-01"));
+		by_month(details);
+	});
+	run(&mut book, "2026-11-07");
+	pays(&mut book, "2026-11-04", 1_200_000, 7_233);
+	borrow(&mut book, "2026-11-07", 100_000);
+	for (today, all) in [
+		("2026-12-01", 0),
+		("2027-01-01", 567),
+		("2027-02-01", 1_134),
+	] {
+		run(&mut book, today);
+		assert_eq!((owed(&book), unpaid(&book)), (100_000, all), "{today}");
+	}
+}
+
 /// INT-4.2: a lender can bill the last interest after the balance is paid, and
 /// whatever it is, nothing is unpaid then.
 #[test]
