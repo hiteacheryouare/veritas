@@ -343,24 +343,21 @@ impl Bill {
 		validate_schedule_date(&raw).map_err(invalid)?;
 		match &self.date {
 			BillDate::Once(date) if !in_actuals_years(&date.to_string()) => {
-				return Err(invalid(format!(
-					"This bill's date is {date}. A bill's date must be from 1995-01-01 to 2099-12-31."
-				)));
+				return Err(invalid(
+					"Choose a date from Jan 1, 1995 to Dec 31, 2099.",
+				));
 			}
 			BillDate::Once(_) => {}
 			BillDate::Repeat(repeat) => {
 				if !by_actuals_last_year(&repeat.start.to_string()) {
-					return Err(invalid(format!(
-						"This bill starts on {}. A bill must start on or before 2099-12-31.",
-						repeat.start
-					)));
+					return Err(invalid("Choose a start date on or before Dec 31, 2099."));
 				}
 				if let RepeatEnd::OnDate(end) = &repeat.end
 					&& !in_actuals_years(&end.to_string())
 				{
-					return Err(invalid(format!(
-						"This bill ends on {end}. A bill's end date must be from 1995-01-01 to 2099-12-31."
-					)));
+					return Err(invalid(
+						"Choose an end date from Jan 1, 1995 to Dec 31, 2099.",
+					));
 				}
 			}
 		}
@@ -373,15 +370,15 @@ impl Bill {
 		// (-4000, -4500) (`SchedulesTable.tsx:79-88`).
 		if let BillAmount::Between(low, high) = self.amount {
 			if low == high {
-				return Err(invalid("A range needs two different amounts"));
+				return Err(invalid("A range needs two different amounts."));
 			}
 			if low.minor().unsigned_abs() >= high.minor().unsigned_abs() {
-				return Err(invalid("Put the smaller amount first"));
+				return Err(invalid("Put the smaller amount first."));
 			}
 		}
 		if let BillDate::Repeat(repeat) = &self.date {
 			if repeat.frequency != Frequency::Monthly && !repeat.patterns.is_empty() {
-				return Err(invalid("Only monthly bills can repeat on chosen days"));
+				return Err(invalid("Only monthly bills can repeat on chosen days."));
 			}
 			let mut weekdays = 0;
 			let mut fifth = false;
@@ -394,7 +391,7 @@ impl Bill {
 					}
 					_ => {
 						return Err(invalid(
-							"Choose a day from 1 to 31 or the last day, and a week from 1 to 5 or the last week",
+							"Choose a day from 1 to 31 or the last day, and a week from 1 to 5 or the last week.",
 						));
 					}
 				}
@@ -403,7 +400,7 @@ impl Bill {
 			// the next month and makes Actual skip that month's other weekdays.
 			if fifth && weekdays > 1 {
 				return Err(invalid(
-					"A fifth weekday can't be combined with other weekdays; Actual would skip some of them",
+					"Choose a fifth weekday on its own, because Actual skips some dates when it's combined with other weekdays.",
 				));
 			}
 		}
@@ -413,13 +410,14 @@ impl Bill {
 		// kinds of end included, and the last date once the bill has ended.
 		match next_date_from(&date, today) {
 			Ok(Some(due)) if !in_actuals_years(&due.to_string()) => Err(invalid(format!(
-				"This bill falls due on {due}. A bill must fall due from 1995-01-01 to 2099-12-31."
+				"This bill would fall due on {}, and a bill's dates have to be from Jan 1, 1995 to Dec 31, 2099.",
+				due.naive().format("%b %-d, %Y")
 			))),
 			Ok(Some(_)) => Ok(()),
 			Ok(None) => Err(invalid(
-				"This bill never comes due: its end is before its first date",
+				"This bill never comes due, because it ends before its first date.",
 			)),
-			Err(error) => Err(invalid(format!("This bill never comes due: {error}"))),
+			Err(error) => Err(invalid(format!("This bill never comes due, because {error}."))),
 		}
 	}
 
@@ -439,7 +437,7 @@ impl Bill {
 		today: CivilDate,
 		count: usize,
 	) -> Result<Vec<CivilDate>, CoreError> {
-		let invalid_rule = || invalid("This repeat can't be expanded into dates");
+		let invalid_rule = || invalid("We can't work out this bill's dates from its repeat.");
 		let date = self.date_value().map_err(|_| invalid_rule())?;
 		upcoming_dates(&date, today, count).map_err(|_| invalid_rule())
 	}
@@ -506,7 +504,7 @@ impl Bill {
 	/// Saving this bill over an existing schedule rule.
 	pub fn edit_rule(&self, rule: &Rule, today: CivilDate) -> Result<EditedRule, CoreError> {
 		let unreadable =
-			|| invalid("This bill's settings can't be read here, so edit this bill in Actual");
+			|| invalid("We can't read this bill's settings, so edit it in Actual.");
 		let old: Vec<&str> = array_items(&rule.conditions_json).ok_or_else(unreadable)?;
 		let old_values: Vec<Value> = old
 			.iter()
@@ -891,7 +889,7 @@ pub fn schedule_name(
 		!other.tombstone && other.name.as_deref() == Some(name) && Some(&other.id) != schedule
 	});
 	if taken {
-		return Err(invalid(format!("Another bill is already called {name}")));
+		return Err(invalid(format!("Another bill is already called {name}.")));
 	}
 	Ok(Some(name.to_owned()))
 }
@@ -1132,7 +1130,7 @@ mod tests {
 		assert!(once("2099-12-31").is_ok());
 		for text in ["1990-05-01", "1994-12-31", "2100-01-01"] {
 			assert!(
-				matches!(once(text), Err(CoreError::Invalid(message)) if message == format!("This bill's date is {text}. A bill's date must be from 1995-01-01 to 2099-12-31.")),
+				matches!(once(text), Err(CoreError::Invalid(message)) if message == "Choose a date from Jan 1, 1995 to Dec 31, 2099."),
 				"{text}"
 			);
 		}
@@ -1171,21 +1169,21 @@ mod tests {
 		};
 		let falls_due = |text: &str| {
 			format!(
-				"This bill falls due on {text}. A bill must fall due from 1995-01-01 to 2099-12-31."
+				"This bill would fall due on {text}, and a bill's dates have to be from Jan 1, 1995 to Dec 31, 2099."
 			)
 		};
 		assert!(due("1992-01-15", None, RepeatEnd::Never).is_ok());
 		assert!(matches!(
 			due("1992-01-15", None, RepeatEnd::AfterOccurrences(5)),
-			Err(CoreError::Invalid(message)) if message == falls_due("1992-05-15")
+			Err(CoreError::Invalid(message)) if message == falls_due("May 15, 1992")
 		));
 		assert!(matches!(
 			due("1995-01-01", Some(WeekendMove::Before), RepeatEnd::AfterOccurrences(1)),
-			Err(CoreError::Invalid(message)) if message == falls_due("1994-12-30")
+			Err(CoreError::Invalid(message)) if message == falls_due("Dec 30, 1994")
 		));
 		assert!(matches!(
 			due("1994-11-01", Some(WeekendMove::Before), RepeatEnd::OnDate(day("1995-01-01"))),
-			Err(CoreError::Invalid(message)) if message == falls_due("1994-12-30")
+			Err(CoreError::Invalid(message)) if message == falls_due("Dec 30, 1994")
 		));
 		assert!(
 			due(
@@ -1220,7 +1218,7 @@ mod tests {
 		assert!(range(-100, 100).is_err(), "neither is smaller");
 		assert!(matches!(
 			range(-6_000, -4_000),
-			Err(CoreError::Invalid(message)) if message == "Put the smaller amount first"
+			Err(CoreError::Invalid(message)) if message == "Put the smaller amount first."
 		));
 		assert!(range(-4_000, -4_000).is_err());
 		assert!(with(&|r| r.end = RepeatEnd::AfterOccurrences(0)).is_err());

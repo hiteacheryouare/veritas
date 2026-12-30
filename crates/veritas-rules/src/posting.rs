@@ -143,6 +143,7 @@ impl LeftBill {
 			.undetermined
 			.iter()
 			.filter_map(|rule| self.reasons.get(rule).map(String::as_str))
+			.filter(|reason| !reason.is_empty())
 			.collect();
 		let why = if reasons.is_empty() {
 			String::new()
@@ -154,16 +155,16 @@ impl LeftBill {
 		// due yet, waits for Ryan in Actual.
 		match self.by {
 			LeftBy::Service => format!(
-				"Veritas left this bill for Actual: it has settings only Actual can apply{why}. Actual posts it the next time it opens this budget."
+				"We left this bill for Actual, because it has settings only Actual can apply{why}. Actual posts it the next time it opens this budget."
 			),
 			LeftBy::Paid => format!(
-				"Veritas didn't record this payment: this bill has settings only Actual can apply{why}. Enter the payment in Actual instead."
+				"We didn't record this payment, because this bill has settings only Actual can apply{why}. Enter the payment in Actual instead."
 			),
 			LeftBy::PaidWhileDue => format!(
-				"Veritas didn't record this payment: this bill has settings only Actual can apply{why}. Actual posts this bill at its scheduled amount the next time it opens this budget, so don't enter it there as well. Change the amount on that transaction if you paid a different amount."
+				"We didn't record this payment, because this bill has settings only Actual can apply{why}. Actual posts it at its scheduled amount the next time it opens this budget, so don't enter it there too, and if you paid a different amount, change it on that transaction."
 			),
 			LeftBy::PostNow => format!(
-				"Veritas didn't post this bill: it has settings only Actual can apply{why}. Use Post transaction on it in Actual instead."
+				"We didn't post this bill, because it has settings only Actual can apply{why}. Use Post transaction on it in Actual instead."
 			),
 		}
 	}
@@ -887,7 +888,7 @@ fn schedule_facts<'a>(budget: &'a BudgetData, id: &ScheduleId) -> Result<Facts<'
 		.ok_or_else(not_found)?;
 	facts(schedule, budget).ok_or_else(|| {
 		CoreError::Invalid(
-			"This came from Actual with a rule we can't read, so you'll need to do that in Actual."
+			"This bill came from Actual with a rule we can't read, so make this change in Actual."
 				.into(),
 		)
 	})
@@ -2576,7 +2577,7 @@ mod tests {
 		assert_eq!(left.undetermined, [RuleId::new("template")]);
 		assert_eq!(
 			left.note(),
-			"Veritas left this bill for Actual: it has settings only Actual can apply (a template action). Actual posts it the next time it opens this budget."
+			"We left this bill for Actual, because it has settings only Actual can apply (an action that fills in text from a template). Actual posts it the next time it opens this budget."
 		);
 	}
 
@@ -2662,7 +2663,7 @@ mod tests {
 		assert_eq!(paid.left[0].by, LeftBy::Paid);
 		assert_eq!(
 			paid.left[0].note(),
-			"Veritas didn't record this payment: this bill has settings only Actual can apply (a template action). Enter the payment in Actual instead."
+			"We didn't record this payment, because this bill has settings only Actual can apply (an action that fills in text from a template). Enter the payment in Actual instead."
 		);
 		let posted = post_now(
 			&book,
@@ -2722,7 +2723,7 @@ mod tests {
 		assert_eq!(due.by, LeftBy::PaidWhileDue);
 		assert_eq!(
 			due.note(),
-			"Veritas didn't record this payment: this bill has settings only Actual can apply (a template action). Actual posts this bill at its scheduled amount the next time it opens this budget, so don't enter it there as well. Change the amount on that transaction if you paid a different amount."
+			"We didn't record this payment, because this bill has settings only Actual can apply (an action that fills in text from a template). Actual posts it at its scheduled amount the next time it opens this budget, so don't enter it there too, and if you paid a different amount, change it on that transaction."
 		);
 	}
 

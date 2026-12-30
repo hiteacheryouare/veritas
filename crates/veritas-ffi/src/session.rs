@@ -5715,7 +5715,7 @@ pub(crate) mod tests {
 				monthly("2026-11-20"),
 				false,
 			);
-			assert_eq!(refused(range), "A range needs two different amounts");
+			assert_eq!(refused(range), "A range needs two different amounts.");
 			let mut weekly = rent(
 				&checking,
 				BillAmount::Exact { amount: -100 },
@@ -5728,7 +5728,7 @@ pub(crate) mod tests {
 			}
 			assert_eq!(
 				refused(weekly),
-				"Only monthly bills can repeat on chosen days"
+				"Only monthly bills can repeat on chosen days."
 			);
 
 			let mut paycheck = rent(

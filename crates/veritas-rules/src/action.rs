@@ -111,11 +111,11 @@ fn unsupported<T>(reason: impl Into<String>) -> Result<T, Gap> {
 	Err(Gap::Unsupported(reason.into()))
 }
 
-fn text_or_null(value: Option<&Value>, what: &str) -> Result<Option<String>, Gap> {
+fn text_or_null(value: Option<&Value>) -> Result<Option<String>, Gap> {
 	match value {
 		Some(Value::String(text)) => Ok(Some(text.clone())),
 		Some(Value::Null) => Ok(None),
-		_ => unsupported(format!("a new {what} that isn't text")),
+		_ => unsupported(""),
 	}
 }
 
@@ -131,35 +131,35 @@ impl Action {
 
 		match op {
 			"set" if field.is_none() && field_name != Some("saved") => {
-				return rejected(format!("invalid field for action: {field_name:?}"));
+				return rejected("");
 			}
 			"set" | "set-split-amount" | "link-schedule" | "prepend-notes" | "append-notes"
 			| "delete-transaction" => {}
-			_ => return rejected(format!("invalid action operation {op:?}")),
+			_ => return rejected(""),
 		}
 		if field == Some(Field::Account) && !js::truthy(value) {
-			return rejected("field cannot be empty: account");
+			return rejected("");
 		}
 		let split = match option("splitIndex") {
 			index if !js::truthy(index) => 0,
 			Some(index) => js::integer(index)
 				.and_then(|n| u32::try_from(n).ok())
-				.ok_or_else(|| Gap::Unsupported("a split line number that isn't whole".into()))?,
+				.ok_or_else(|| Gap::Unsupported(String::new()))?,
 			None => 0,
 		};
 		if op == "set-split-amount" {
 			let method = match option("method").and_then(Value::as_str) {
 				Some("fixed-amount") => match value.and_then(js::integer) {
 					Some(amount) => SplitMethod::FixedAmount(Money::from_minor(amount)),
-					None => return unsupported("a fixed split amount that isn't whole cents"),
+					None => return unsupported(""),
 				},
 				Some("fixed-percent") => match value.and_then(Value::as_f64) {
 					Some(percent) => SplitMethod::FixedPercent(percent),
-					None => return unsupported("a split percentage that isn't a number"),
+					None => return unsupported(""),
 				},
 				Some("remainder") => SplitMethod::Remainder,
-				Some("formula") => return unsupported("a formula split amount"),
-				_ => return unsupported("a split amount without a known method"),
+				Some("formula") => return unsupported("a split that works out its amount with a formula"),
+				_ => return unsupported(""),
 			};
 			return Ok(Action::SplitAmount { split, method });
 		}
@@ -179,7 +179,9 @@ impl Action {
 				split,
 				action: Box::new(action),
 			}),
-			_ => unsupported("an action Veritas can't run on a split line"),
+			_ => unsupported(
+				"a split line action that changes something other than the payee, envelope, notes or amount",
+			),
 		}
 	}
 
@@ -193,26 +195,26 @@ impl Action {
 		match op {
 			"set" => {
 				if js::truthy(formula) {
-					return unsupported("a formula action");
+					return unsupported("an action that works out a value with a formula");
 				}
 				if js::truthy(template) {
-					return unsupported("a template action");
+					return unsupported("an action that fills in text from a template");
 				}
 				let Some(field) = field else {
-					return unsupported("a change to the saved field");
+					return unsupported("an action that changes a field we don't know");
 				};
 				if field == Field::PayeeName {
-					return Ok(Action::SetPayeeName(text_or_null(value, "payee name")?));
+					return Ok(Action::SetPayeeName(text_or_null(value)?));
 				}
 				Ok(Action::Set(parse_set(field, value)?))
 			}
 			"link-schedule" => match value {
 				Some(Value::String(id)) => Ok(Action::LinkSchedule(ScheduleId::new(id.clone()))),
-				_ => unsupported("a schedule link that isn't text"),
+				_ => unsupported(""),
 			},
 			"prepend-notes" | "append-notes" => {
 				let Some(Value::String(text)) = value else {
-					return unsupported("notes that aren't text");
+					return unsupported("");
 				};
 				Ok(if op == "prepend-notes" {
 					Action::PrependNotes(text.clone())
@@ -322,27 +324,27 @@ impl Action {
 
 fn parse_set(field: Field, value: Option<&Value>) -> Result<SetField, Gap> {
 	Ok(match field {
-		Field::Payee => SetField::Payee(text_or_null(value, "payee")?.map(PayeeId::new)),
+		Field::Payee => SetField::Payee(text_or_null(value)?.map(PayeeId::new)),
 		Field::Category => {
-			SetField::Category(text_or_null(value, "category")?.map(CategoryId::new))
+			SetField::Category(text_or_null(value)?.map(CategoryId::new))
 		}
 		Field::Account => match value {
 			Some(Value::String(id)) => SetField::Account(AccountId::new(id.clone())),
-			_ => return unsupported("a new account that isn't text"),
+			_ => return unsupported(""),
 		},
-		Field::Notes => SetField::Notes(text_or_null(value, "notes")?),
-		Field::ImportedPayee => SetField::ImportedPayee(text_or_null(value, "imported payee")?),
+		Field::Notes => SetField::Notes(text_or_null(value)?),
+		Field::ImportedPayee => SetField::ImportedPayee(text_or_null(value)?),
 		Field::Amount => match value.and_then(js::integer) {
 			Some(amount) => SetField::Amount(Money::from_minor(amount)),
-			None => return unsupported("a new amount that isn't whole cents"),
+			None => return unsupported(""),
 		},
 		Field::Date => match value.and_then(Value::as_str).and_then(js::strict_date) {
 			Some(date) => SetField::Date(date.into()),
-			None => return unsupported("a new date that isn't YYYY-MM-DD"),
+			None => return unsupported(""),
 		},
 		Field::Cleared | Field::Reconciled => {
 			let Some(Value::Bool(flag)) = value else {
-				return unsupported("a flag set to something other than true or false");
+				return unsupported("");
 			};
 			if field == Field::Cleared {
 				SetField::Cleared(*flag)
@@ -351,7 +353,7 @@ fn parse_set(field: Field, value: Option<&Value>) -> Result<SetField, Gap> {
 			}
 		}
 		Field::PayeeName | Field::CategoryGroup | Field::Transfer | Field::Parent => {
-			return unsupported("a change to a field Veritas doesn't keep on transactions");
+			return unsupported("a change to a field we don't keep on transactions");
 		}
 	})
 }

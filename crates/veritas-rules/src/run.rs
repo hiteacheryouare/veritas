@@ -133,7 +133,7 @@ fn gap_reason(gap: &Gap) -> String {
 fn eval_reason(error: &EvalError) -> String {
 	match error {
 		EvalError::Recurrence(_) => {
-			"a repeating date Veritas can't expand the way Actual does".into()
+			"a repeating date we can't work out the way Actual does".into()
 		}
 		other => other.to_string(),
 	}
@@ -321,7 +321,7 @@ impl RuleBook {
 							// A payee still waiting on its name would be copied into
 							// the new lines unresolved, which Actual then stores.
 							if new_payee {
-								return Err("a split while naming a new payee, which Actual stores wrongly".into());
+								return Err("a split that also names a new payee, which Actual saves wrongly".into());
 							}
 							split(&mut next, &lines).map_err(str::to_owned)?;
 						}
@@ -330,7 +330,7 @@ impl RuleBook {
 							{
 								Some(name) => Some(payees.find_or_create(name).ok_or_else(|| {
 									format!(
-										"a payee name, {name}, that more than one payee shares, so Actual's pick depends on how its database orders them"
+										"the payee name {name}, which more than one payee has, so Actual could pick either; merge or rename them to fix it"
 									)
 								})?),
 								None => None,
@@ -372,8 +372,8 @@ impl RuleBook {
 /// skips ahead).
 pub(crate) fn split(parent: &mut RuleTransaction, actions: &[&Action]) -> Result<(), &'static str> {
 	const PAST_THE_END: &str =
-		"split lines numbered past the end, which make Actual stop with an error";
-	const TOO_LARGE: &str = "split amounts too large to work out exactly";
+		"a split line number that skips ahead, which stops Actual with an error";
+	const TOO_LARGE: &str = "split amounts too large to work out to the cent";
 	let line = |payee: Option<PayeeId>, category: Option<CategoryId>| SplitLine {
 		amount: Money::ZERO,
 		payee,
@@ -753,7 +753,7 @@ mod tests {
 			["skips"]
 		);
 		assert!(outcome.partial.splits.is_empty());
-		assert!(outcome.reasons[&RuleId::new("skips")].contains("past the end"));
+		assert!(outcome.reasons[&RuleId::new("skips")].contains("skips ahead"));
 
 		let mut budget = self::budget();
 		split_rule(
@@ -942,7 +942,7 @@ mod tests {
 		);
 		assert!(
 			outcome.reasons[&RuleId::new("rename")]
-				.starts_with("a payee name, amazon, that more than one payee shares")
+				.starts_with("the payee name amazon, which more than one payee has")
 		);
 	}
 
@@ -977,7 +977,7 @@ mod tests {
 		let templated = run(&budget, &transaction("x"));
 		assert_eq!(
 			templated.reasons[&RuleId::new("template")],
-			"a template action"
+			"an action that fills in text from a template"
 		);
 	}
 

@@ -592,7 +592,7 @@ fn a_bill_left_to_actual_is_finished_by_actual_as_if_veritas_never_ran() {
 	assert_eq!(plan.left.len(), 1);
 	assert_eq!(plan.left[0].schedule, gym);
 	assert!(
-		plan.left[0].note().contains("a template action"),
+		plan.left[0].note().contains("an action that fills in text from a template"),
 		"{}",
 		plan.left[0].note()
 	);
@@ -757,7 +757,7 @@ fn a_typed_row_survives_an_undetermined_rule_untouched() {
 	assert_eq!(saved.transaction, with_tip, "saved exactly as typed");
 	let note = saved.note.unwrap();
 	assert!(
-		note.contains("Run Rules") && note.contains("a template action"),
+		note.contains("Run Rules") && note.contains("an action that fills in text from a template"),
 		"{note}"
 	);
 

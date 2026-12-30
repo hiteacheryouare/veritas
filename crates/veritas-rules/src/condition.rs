@@ -344,24 +344,22 @@ fn parse_date_string(text: &str) -> Result<DateValue, Gap> {
 				.all(|(piece, len)| piece.len() == *len && digits(piece))
 	};
 	let other_form = || {
-		unsupported(format!(
-			"a date written as {text:?}, a form Veritas doesn't read"
-		))
+		unsupported(format!("a date written as \"{text}\", which we can't read"))
 	};
 	match js_length(text) {
 		10 => match js::strict_date(text) {
 			Some(date) => Ok(DateValue::Day(date)),
-			None if shaped(&[4, 2, 2]) => rejected(format!("{text:?} is not a date")),
+			None if shaped(&[4, 2, 2]) => rejected(""),
 			None => other_form(),
 		},
 		7 => match YearMonth::parse(text).ok().filter(|_| shaped(&[4, 2])) {
 			Some(month) => Ok(DateValue::Month(month)),
-			None if shaped(&[4, 2]) => rejected(format!("{text:?} is not a month")),
+			None if shaped(&[4, 2]) => rejected(""),
 			None => other_form(),
 		},
 		4 if digits(text) => text.parse().map(DateValue::Year).or_else(|_| other_form()),
 		4 => other_form(),
-		_ => rejected(format!("{text:?} is not a date")),
+		_ => rejected(""),
 	}
 }
 
@@ -369,9 +367,9 @@ fn parse_date_string(text: &str) -> Result<DateValue, Gap> {
 pub enum EvalError {
 	#[error(transparent)]
 	Recurrence(#[from] RecurError),
-	#[error("text with an emoji or another character Actual's regex reads differently")]
+	#[error("a regex checked against text with an emoji, which Actual reads differently")]
 	AstralText,
-	#[error("a \\B in a regex run on text with accented or other non-ASCII letters")]
+	#[error("a regex we can't be sure we read the way Actual does")]
 	NonBoundary,
 }
 
@@ -384,22 +382,22 @@ fn pattern(source: &str) -> Result<ConditionValue, Gap> {
 
 pub(crate) fn recur_gap(error: RecurError) -> Gap {
 	match error {
-		RecurError::Rejected(reason) => Gap::RejectedByActual(reason),
-		_ => Gap::Unsupported("a repeating date Veritas can't read".into()),
+		RecurError::Rejected(_) => Gap::RejectedByActual(String::new()),
+		_ => Gap::Unsupported("a repeating date we can't read".into()),
 	}
 }
 
 /// Parses a date condition's value the way `CONDITION_TYPES.date.parse` does.
 pub fn parse_date_value(op: Op, value: Option<&Value>) -> Result<DateValue, Gap> {
 	let parsed = match value {
-		None | Some(Value::Null) => return rejected("a date condition can't be empty"),
+		None | Some(Value::Null) => return rejected(""),
 		Some(Value::String(text)) => parse_date_string(text)?,
 		Some(object @ Value::Object(config))
 			if config.get("frequency").is_some_and(|f| !f.is_null()) =>
 		{
 			DateValue::Recur(Box::new(Recurrence::parse(object).map_err(recur_gap)?))
 		}
-		Some(_) => return rejected("invalid date format"),
+		Some(_) => return rejected(""),
 	};
 	let fits = match op {
 		Op::IsApprox => matches!(parsed, DateValue::Day(_) | DateValue::Recur(_)),
@@ -407,7 +405,7 @@ pub fn parse_date_value(op: Op, value: Option<&Value>) -> Result<DateValue, Gap>
 		_ => true,
 	};
 	if !fits {
-		return rejected(format!("invalid date value for {op:?}"));
+		return rejected("");
 	}
 	Ok(parsed)
 }
@@ -419,9 +417,9 @@ fn parse_between_date(value: Option<&Value>) -> Result<ConditionValue, Gap> {
 	let bound = |key: &str| match value.and_then(|value| value.get(key)) {
 		Some(Value::String(text)) if js_length(text) == 10 => match parse_date_string(text)? {
 			DateValue::Day(day) => Ok(day),
-			_ => rejected(format!("{text:?} is not a date")),
+			_ => rejected(""),
 		},
-		_ => rejected("invalid between date value"),
+		_ => rejected(""),
 	};
 	match (bound("num1"), bound("num2")) {
 		(Ok(num1), Ok(num2)) => Ok(ConditionValue::DateBetween(num1, num2)),
@@ -448,13 +446,13 @@ impl Condition {
 			.and_then(Value::as_str)
 			.unwrap_or_default();
 		let Some(field) = Field::from_stored(field_name) else {
-			return rejected(format!("invalid condition field {field_name:?}"));
+			return rejected("");
 		};
 		let op_name = item.get("op").and_then(Value::as_str).unwrap_or_default();
 		let op = Op::from_stored(op_name)
 			.filter(|op| op.valid_for(field))
 			.ok_or_else(|| {
-				Gap::RejectedByActual(format!("invalid condition operator {op_name:?}"))
+				Gap::RejectedByActual(String::new())
 			})?;
 		let value = item.get("value");
 		let kind = field.kind();
@@ -463,7 +461,7 @@ impl Condition {
 			FieldKind::Date | FieldKind::Number | FieldKind::Boolean
 		) && value.is_none_or(Value::is_null)
 		{
-			return rejected("field cannot be empty");
+			return rejected("");
 		}
 		let value = match kind {
 			FieldKind::Text => parse_text(op, value)?,
@@ -473,7 +471,7 @@ impl Condition {
 			FieldKind::Date => ConditionValue::Date(parse_date_value(op, value)?),
 			FieldKind::Boolean => match value {
 				Some(Value::Bool(flag)) => ConditionValue::Bool(*flag),
-				_ => return rejected("value must be a boolean"),
+				_ => return rejected(""),
 			},
 		};
 		Ok(Condition {
@@ -655,26 +653,26 @@ fn strictly_equal(field: &FieldValue, expected: &ConditionValue) -> bool {
 fn parse_text(op: Op, value: Option<&Value>) -> Result<ConditionValue, Gap> {
 	if matches!(op, Op::OneOf | Op::NotOneOf) {
 		let Some(Value::Array(entries)) = value else {
-			return rejected("oneOf must have an array value");
+			return rejected("");
 		};
 		let mut list = Vec::new();
 		for entry in entries.iter().filter(|entry| js::truthy(Some(entry))) {
 			match entry {
 				Value::String(text) => list.push(text.to_lowercase()),
-				_ => return unsupported("a list entry that isn't text"),
+				_ => return unsupported(""),
 			}
 		}
 		return Ok(ConditionValue::TextList(list));
 	}
 	let Some(Value::String(text)) = value else {
-		return rejected("invalid string value");
+		return rejected("");
 	};
 	let needs_text = matches!(
 		op,
 		Op::Contains | Op::Matches | Op::DoesNotContain | Op::HasTags | Op::HasAnyTag
 	);
 	if needs_text && text.is_empty() {
-		return rejected(format!("{op:?} must have non-empty string"));
+		return rejected("");
 	}
 	match op {
 		Op::Matches => pattern(&text.to_lowercase()),
@@ -687,12 +685,12 @@ fn parse_id(op: Op, value: Option<&Value>) -> Result<ConditionValue, Gap> {
 	let id = |value: &Value| match value {
 		Value::String(id) => Ok(Some(id.clone())),
 		Value::Null => Ok(None),
-		_ => unsupported("an id that isn't text"),
+		_ => unsupported(""),
 	};
 	match op {
 		Op::OneOf | Op::NotOneOf | Op::And => {
 			let Some(Value::Array(entries)) = value else {
-				return rejected("oneOf must have an array value");
+				return rejected("");
 			};
 			if op == Op::And {
 				return Ok(ConditionValue::Ignored);
@@ -704,15 +702,15 @@ fn parse_id(op: Op, value: Option<&Value>) -> Result<ConditionValue, Gap> {
 		Op::OnBudget | Op::OffBudget => Ok(ConditionValue::Ignored),
 		Op::Matches => match value {
 			Some(Value::String(source)) => pattern(source),
-			_ => unsupported("a regex that isn't text"),
+			_ => unsupported(""),
 		},
 		Op::Contains | Op::DoesNotContain => match value {
 			Some(Value::String(needle)) => Ok(ConditionValue::Id(Some(needle.clone()))),
-			_ => unsupported("a “contains” value that isn't text"),
+			_ => unsupported(""),
 		},
 		_ => match value {
 			Some(value) => Ok(ConditionValue::Id(id(value)?)),
-			None => unsupported("an id condition without a value"),
+			None => unsupported(""),
 		},
 	}
 }
@@ -730,11 +728,11 @@ fn parse_number(op: Op, value: Option<&Value>) -> Result<ConditionValue, Gap> {
 		_ => None,
 	};
 	match (op, parsed) {
-		(_, None) => rejected("value must be a number or between amount"),
+		(_, None) => rejected(""),
 		(Op::IsBetween, Some(between @ ConditionValue::Between(..))) => Ok(between),
-		(Op::IsBetween, _) => rejected("invalid between value"),
+		(Op::IsBetween, _) => rejected(""),
 		(_, Some(literal @ ConditionValue::Number(_))) => Ok(literal),
-		_ => rejected("invalid number value"),
+		_ => rejected(""),
 	}
 }
 

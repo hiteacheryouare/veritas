@@ -99,9 +99,11 @@ fn as_ruled(data: &BudgetData, row: &Transaction) -> RuleTransaction {
 }
 
 fn cannot_run(reason: &str) -> CoreError {
-	CoreError::Invalid(format!(
-		"We can't run this rule's actions because of {reason}, so apply it in Actual."
-	))
+	CoreError::Invalid(if reason.is_empty() {
+		"We can't run this rule's actions, so apply it in Actual.".to_owned()
+	} else {
+		format!("We can't run this rule's actions because of {reason}, so apply it in Actual.")
+	})
 }
 
 /// `applyActions` on the chosen rows: only the rule's actions, overwriting
@@ -358,9 +360,11 @@ fn changes(
 pub fn preview(data: &BudgetData, source: Source) -> Result<Vec<Match>, CoreError> {
 	let rule = rule_of(data, source)?;
 	let ids = matching(data, &rule).map_err(|reason| {
-		CoreError::Invalid(format!(
-			"We can't find this rule's matches because of {reason}, so use Actual for this one."
-		))
+		CoreError::Invalid(if reason.is_empty() {
+			"We can't find this rule's matches, so use Actual for this one.".to_owned()
+		} else {
+			format!("We can't find this rule's matches because of {reason}, so use Actual for this one.")
+		})
 	})?;
 	let planned = apply_rule(data, &rule, &ids, 0.0)?;
 	let made: Vec<(PayeeId, String)> = planned
