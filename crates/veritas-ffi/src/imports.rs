@@ -179,6 +179,9 @@ pub struct ImportInterest {
 	/// Only the amounts are close. The import is refused until there is a
 	/// choice for the row.
 	pub asks: bool,
+	/// v89. As `InterestEntry.unpaid_id`. `start` and `end` are its date.
+	#[uniffi(default = None)]
+	pub unpaid_id: Option<String>,
 }
 
 /// v87. What the period has before the import.
@@ -409,6 +412,7 @@ fn status_of(data: &BudgetData, status: &RowStatus) -> Option<ImportRowStatus> {
 				estimate: (row.now == InterestFigure::Missing).then(|| row.ours.minor()),
 				existing: row.now.row().and_then(|id| existing_row(data, id)),
 				asks: row.asks,
+				unpaid_id: None,
 			},
 		},
 	})

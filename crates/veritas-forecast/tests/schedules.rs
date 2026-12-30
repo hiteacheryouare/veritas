@@ -1083,11 +1083,7 @@ fn one_payment_to_two_loans(principal: i64, fee: Option<i64>) -> Book {
 	for (category, amount, part) in [
 		("Car interest", 12_000, Some((LoanPart::Interest, "CAR"))),
 		("Car escrow", 45_000, Some((LoanPart::Escrow, "CAR"))),
-		(
-			"Loan interest",
-			100_000,
-			Some((LoanPart::Interest, "LOAN")),
-		),
+		("Loan interest", 100_000, Some((LoanPart::Interest, "LOAN"))),
 		("Electric", fee.unwrap_or(0), None),
 	] {
 		if amount == 0 {
@@ -1118,7 +1114,10 @@ fn one_payment_to_two_loans(principal: i64, fee: Option<i64>) -> Book {
 fn fc_2_one_payment_to_two_loans_gives_each_its_own_lines() {
 	let interest = ("B".to_owned(), -100_000, Some(cat("Loan interest")));
 	let principal = ("B".to_owned(), -20_000, Some(cat("Loan principal")));
-	assert_eq!(march(&one_payment_to_two_loans(0, None)), [interest.clone()]);
+	assert_eq!(
+		march(&one_payment_to_two_loans(0, None)),
+		[interest.clone()]
+	);
 	assert_eq!(
 		march(&one_payment_to_two_loans(20_000, None)),
 		[interest, principal]

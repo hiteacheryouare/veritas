@@ -70,7 +70,8 @@ impl<'a> From<&'a ScheduledFlows> for Known<'a> {
 }
 
 /// FC-2's label for a loan in `interest_assumed_zero`.
-pub const NO_INTEREST_LINE: &str = "No interest recorded on its last payment, so its interest counts as 0";
+pub const NO_INTEREST_LINE: &str =
+	"No interest recorded on its last payment, so its interest counts as 0";
 
 /// FC-2's label for a loan in `estimated_splits`.
 pub const ESTIMATED_SPLIT: &str = "Estimated from the amounts";
