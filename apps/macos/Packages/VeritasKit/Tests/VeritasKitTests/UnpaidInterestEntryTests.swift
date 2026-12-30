@@ -151,6 +151,9 @@ struct UnpaidInterestEntryTests {
 		#expect(words.isWaiting(march) == "March's interest, about 67.07, is waiting.")
 		#expect(words.comesTo(line, -9_000) == "The unpaid interest on Mar 20 comes to 90.00.")
 		#expect(words.addAs(line) == "Add as the Unpaid Interest on Mar 20" && words.name(line) == "Unpaid interest on Mar 20")
+		#expect(words.alreadyFromBank(line) == "The unpaid interest on Mar 20 already has your bank's figure.")
+		let months = ImportInterest(start: "2026-03-01", end: "2026-03-20", figure: .banks, estimate: nil, existing: nil, asks: false)
+		#expect(words.alreadyFromBank(months) == "March already has interest from your bank.")
 	}
 
 	/// The period that ends that day and the typed figure each have their own line.

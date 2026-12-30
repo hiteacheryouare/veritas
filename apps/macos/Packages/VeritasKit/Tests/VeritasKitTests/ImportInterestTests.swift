@@ -44,9 +44,9 @@ struct ImportInterestTests {
 		#expect(InterestWords.lost(4) == "4 entries look like interest we added to a loan, but Net profit isn't counting them.")
 	}
 
-	@Test func theReviewSaysHowManyEstimatesItReplaces() {
-		#expect(ImportWords.summary(adding: 2, linking: 0, interest: 1) == "Adds 2 transactions and replaces 1 interest estimate with your bank's figure.")
-		#expect(ImportWords.summary(adding: 1, linking: 1, interest: 2) == "Adds 1 transaction, links 1 to a transaction you entered and replaces 2 interest estimates with your bank's figures.")
+	@Test func theReviewSaysHowManyEntriesItReplaces() {
+		#expect(ImportWords.summary(adding: 2, linking: 0, interest: 1) == "Adds 2 transactions and replaces 1 interest entry with your bank's figure.")
+		#expect(ImportWords.summary(adding: 1, linking: 1, interest: 2) == "Adds 1 transaction, links 1 to a transaction you entered and replaces 2 interest entries with your bank's figures.")
 		#expect(ImportWords.summary(adding: 0, linking: 0) == "Nothing is selected.")
 	}
 }

@@ -87,11 +87,11 @@ enum InterestScreens {
 	/// The same for a loan's line that may be the unpaid interest someone typed.
 	private static let unpaidImportRows: [(name: String, row: ImportPreviewRow, waits: Bool)] = {
 		let entered = ImportExistingRow(transactionId: "ours", date: "2026-10-12", amount: -7_800, payee: nil, notes: nil, reconciled: false)
-		func row(_ figure: ImportInterestFigure, existing: ImportExistingRow?, _ actions: [ImportRowAction]) -> ImportPreviewRow {
+		func row(_ figure: ImportInterestFigure, existing: ImportExistingRow?, asks: Bool = true, _ actions: [ImportRowAction]) -> ImportPreviewRow {
 			ImportPreviewRow(
 				index: 0, date: "2026-10-14", amount: -9_000, payee: "Interest charge", notes: nil, splitLines: 0,
 				status: .interest(interest: ImportInterest(
-					start: "2026-10-12", end: "2026-10-12", figure: figure, estimate: existing == nil ? -9_000 : nil, existing: existing, asks: true, unpaidId: "unpaid"
+					start: "2026-10-12", end: "2026-10-12", figure: figure, estimate: existing == nil ? -9_000 : nil, existing: existing, asks: asks, unpaidId: "unpaid"
 				)),
 				defaultAction: actions[0], allowedActions: actions
 			)
@@ -99,7 +99,8 @@ enum InterestScreens {
 		return [
 			("unpaid-waiting", row(.missing, existing: nil, [.asInterest, .add, .skip]), true),
 			("unpaid-missing", row(.missing, existing: nil, [.asInterest, .add, .skip]), false),
-			("unpaid-own", row(.own, existing: entered, [.attach, .asInterest, .add, .skip]), false)
+			("unpaid-own", row(.own, existing: entered, [.attach, .asInterest, .add, .skip]), false),
+			("unpaid-banks", row(.banks, existing: entered, asks: false, [.add, .skip]), false)
 		]
 	}()
 

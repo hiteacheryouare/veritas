@@ -502,8 +502,9 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Its choices, either way | Add as the Unpaid Interest on {date}, Add as new |
 | The same, with an entry already in the register, caption | Unpaid interest on {date} |
 | Another line for a month the bank already sent, caption | {Month} already has interest from your bank. |
-| Summary, taking the bank's figure, one | replaces 1 interest estimate with your bank's figure |
-| Summary, taking the bank's figure, several | replaces {n} interest estimates with your bank's figures |
+| The same for unpaid interest typed in Loan details, caption | The unpaid interest on {date} already has your bank's figure. |
+| Summary, taking the bank's figure, one | replaces 1 interest entry with your bank's figure |
+| Summary, taking the bank's figure, several | replaces {n} interest entries with your bank's figures |
 | A loan that's being paid, under its interest line | This loan's interest comes from its payments. |
 | A row equal to what's left on a bill's date, choice | Mark {name} paid for {date}, or Mark {name} received for {date} |
 | A smaller row with the bill's payee and account, choice | Put toward {name} for {date} |

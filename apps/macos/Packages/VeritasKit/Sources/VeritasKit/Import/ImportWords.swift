@@ -49,7 +49,7 @@ public enum ImportWords {
 		if adding > 0 { actions.append(adding == 1 ? "adds 1 transaction" : "adds \(adding) transactions") }
 		if linking > 0 { actions.append(linking == 1 ? "links 1 to a transaction you entered" : "links \(linking) to transactions you entered") }
 		if interest > 0 {
-			actions.append(interest == 1 ? "replaces 1 interest estimate with your bank's figure" : "replaces \(interest) interest estimates with your bank's figures")
+			actions.append(interest == 1 ? "replaces 1 interest entry with your bank's figure" : "replaces \(interest) interest entries with your bank's figures")
 		}
 		guard let last = actions.last else {
 			return matchedLeftOut > 0 ? Self.matchedLeftOut(matchedLeftOut) : "Nothing is selected."

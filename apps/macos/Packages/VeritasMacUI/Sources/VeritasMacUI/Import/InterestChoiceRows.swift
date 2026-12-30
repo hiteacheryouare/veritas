@@ -19,7 +19,7 @@ struct InterestChoiceRows: View {
 		guard let interest = row.interest else { return nil }
 		switch interest.figure {
 		case .missing: return waiting.map(words.isWaiting) ?? interest.estimate.map { words.comesTo(interest, $0) } ?? words.name(interest)
-		case .banks: return interest.unpaidId == nil ? InterestWords.alreadyFromBank(interest.end) : words.name(interest)
+		case .banks: return words.alreadyFromBank(interest)
 		case .estimate, .own, .locked: return row.asksAboutInterest ? words.name(interest) : nil
 		}
 	}

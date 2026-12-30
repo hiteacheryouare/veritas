@@ -689,7 +689,9 @@ public struct InterestWords: Equatable, Sendable {
 	public func addAs(_ line: ImportInterest) -> String {
 		line.unpaidId == nil ? "Add as \(Self.interest(line.end))" : "Add as the Unpaid Interest on \(day(line.end))"
 	}
-	public static func alreadyFromBank(_ end: String) -> String { "\(month(end)) already has interest from your bank." }
+	public func alreadyFromBank(_ line: ImportInterest) -> String {
+		line.unpaidId == nil ? "\(Self.month(line.end)) already has interest from your bank." : "The \(unpaid(on: line.end)) already has your bank's figure."
+	}
 	public static let inPayments = "This loan's interest comes from its payments."
 	public static let estimate = "Estimate"
 	public static let spokenEstimate = "estimate"
