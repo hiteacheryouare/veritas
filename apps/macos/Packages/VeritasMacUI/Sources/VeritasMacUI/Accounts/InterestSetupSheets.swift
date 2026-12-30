@@ -427,8 +427,8 @@ struct LoanDetailsSheet: View {
 			.accessibilityIdentifier(id)
 	}
 
-	private func amount(_ field: AmountFieldModel, id: String, takesFocus: Bool = false, settled: @escaping () -> Void = {}) -> some View {
-		AmountTextField(field: field, takesFocus: takesFocus) { _ in settled() }
+	private func amount(_ field: AmountFieldModel, id: String, takesFocus: Bool = false, settled: (() -> Void)? = nil) -> some View {
+		AmountTextField(field: field, takesFocus: takesFocus, leaving: settled)
 			.frame(width: 120)
 			.accessibilityIdentifier(id)
 	}
@@ -666,7 +666,7 @@ struct FindRateSheet: View {
 	}
 
 	private func amount(_ field: AmountFieldModel, focus: Bool, id: String) -> some View {
-		AmountTextField(field: field, takesFocus: focus) { _ in }
+		AmountTextField(field: field, takesFocus: focus)
 			.frame(width: 140)
 			.accessibilityIdentifier(id)
 	}

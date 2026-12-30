@@ -425,7 +425,7 @@ struct NewAccountSheet: View {
 					}
 					Divider()
 					LabeledRow(kind.isOwed ? "Owed today" : "Balance today") {
-						AmountTextField(field: balance, takesFocus: false) { _ in }
+						AmountTextField(field: balance, takesFocus: false)
 							.frame(width: 120)
 					}
 				}
@@ -601,7 +601,7 @@ struct CloseAccountSheet: View {
 					}
 					Divider()
 					LabeledRow("Value") {
-						AmountTextField(field: closingValue, takesFocus: true) { _ in }
+						AmountTextField(field: closingValue, takesFocus: true)
 							.frame(width: 140)
 							.accessibilityIdentifier("closeAccount.value")
 					}
@@ -610,7 +610,7 @@ struct CloseAccountSheet: View {
 				if interest.interest?.savings != nil, interest.interest?.isOn == true {
 					GroupedRows {
 						LabeledRow(InterestWords.finalInterest) {
-							AmountTextField(field: finalInterest, takesFocus: false) { _ in }
+							AmountTextField(field: finalInterest, takesFocus: false)
 								.frame(width: 140)
 								.accessibilityIdentifier("closeAccount.finalInterest")
 						}

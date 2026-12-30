@@ -412,7 +412,7 @@ private struct AmountValueField: View {
 
 	var body: some View {
 		let field = slots.field(key, amount: amount, model: model, write: write)
-		AmountTextField(field: field, takesFocus: false, label: label) { _ in }
+		AmountTextField(field: field, takesFocus: false, label: label)
 			.frame(width: 110)
 			.task(id: field.text) {
 				guard !field.isUntouched, let read = try? await model.reader.evaluate(field.text, style: model.numberStyle), !Task.isCancelled else { return }

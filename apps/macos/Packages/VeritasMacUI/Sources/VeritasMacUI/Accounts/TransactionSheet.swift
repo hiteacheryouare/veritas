@@ -106,7 +106,7 @@ struct TransactionSheet: View {
 					}
 					.segmentedChoice()
 					.accessibilityIdentifier("transaction.direction")
-					AmountTextField(field: model.amount, takesFocus: false) { _ in }
+					AmountTextField(field: model.amount, takesFocus: false)
 						.frame(width: 120)
 				}
 				if let problem = model.amount.problem {
@@ -233,7 +233,7 @@ private struct TransactionSplitLine: View {
 		) {
 			model.removeSplitLine(line)
 		} amount: {
-			AmountTextField(field: line.amount, takesFocus: false) { _ in }
+			AmountTextField(field: line.amount, takesFocus: false)
 				.frame(width: 110)
 		} notes: {
 			TagNotesField(text: $line.notes, prompt: "Notes", completion: model.tags, alignment: .left, identifier: "transaction.line.notes")

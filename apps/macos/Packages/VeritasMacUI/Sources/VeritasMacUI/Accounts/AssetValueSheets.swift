@@ -53,10 +53,7 @@ struct UpdateValueSheet: View {
 				}
 				Divider()
 				LabeledRow("Value") {
-					AmountTextField(field: model.amount) { exit in
-						if exit == .done { save() }
-						if exit == .cancel { dismiss() }
-					}
+					AmountTextField(field: model.amount)
 					.frame(width: 140)
 					.accessibilityIdentifier("updateValue.amount")
 				}
@@ -326,7 +323,7 @@ private struct UpdateAllValuesRow: View {
 				}
 			}
 			Spacer()
-			AmountTextField(field: row.field, takesFocus: false, label: "\(row.status.accountName), value today") { _ in }
+			AmountTextField(field: row.field, takesFocus: false, label: "\(row.status.accountName), value today")
 				.frame(width: 130)
 		}
 		.padding(.horizontal, Spacing.s4)

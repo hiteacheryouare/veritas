@@ -12,7 +12,6 @@ private struct EventFields: View {
 	@Binding var draft: ScenarioDraft
 	let registerAmount: AmountFieldModel
 	let budgetAmount: AmountFieldModel
-	let cancel: () -> Void
 
 	@State private var showsMore = false
 
@@ -180,9 +179,7 @@ private struct EventFields: View {
 	@ViewBuilder private func amountRow(_ field: AmountFieldModel, caption: String? = nil) -> some View {
 		LabeledRow("Amount") {
 			HStack(spacing: Spacing.s2) {
-				AmountTextField(field: field, takesFocus: false) { exit in
-					if exit == .cancel { cancel() }
-				}
+				AmountTextField(field: field, takesFocus: false)
 				.frame(width: 140)
 				if let caption {
 					Text(caption).foregroundStyle(.textSecondary)
@@ -290,7 +287,7 @@ struct EventSheet: View {
 					Text("This event is in the past, so the forecast leaves it out until you move it to today or later.")
 						.foregroundStyle(.textSecondary)
 				}
-				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount) { dismiss() }
+				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount)
 				if let problem {
 					ProblemNote(text: problem).accessibilityIdentifier("whatIf.problem")
 				}
@@ -359,7 +356,7 @@ struct NewWhatIfSheet: View {
 							.accessibilityIdentifier("whatIf.name")
 					}
 				}
-				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount) { dismiss() }
+				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount)
 				if let problem = newWhatIf.problem {
 					ProblemNote(text: problem).accessibilityIdentifier("whatIf.problem")
 				}

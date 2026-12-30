@@ -196,9 +196,7 @@ struct BillPaySheet: View {
 	}
 
 	private func amount(_ field: AmountFieldModel, focus: Bool = false, id: String, label: String? = nil) -> some View {
-		AmountTextField(field: field, takesFocus: focus, label: label) { exit in
-			if exit == .cancel { dismiss() }
-		}
+		AmountTextField(field: field, takesFocus: focus, label: label)
 		.frame(width: Self.amountWidth)
 		.accessibilityIdentifier(id)
 	}

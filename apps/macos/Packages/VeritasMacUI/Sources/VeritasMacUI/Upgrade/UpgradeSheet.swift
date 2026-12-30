@@ -325,7 +325,7 @@ private struct UpgradeRow: View {
 			if suggestion.conversion == .goal, isTicked, let field = model.targets[suggestion.key] {
 				HStack {
 					Text("Target")
-					AmountTextField(field: field, takesFocus: false, label: "\(suggestion.subjectName), target") { _ in }
+					AmountTextField(field: field, takesFocus: false, label: "\(suggestion.subjectName), target")
 						.frame(width: 140)
 						.accessibilityIdentifier("upgrade.target.\(suggestion.key)")
 					if let date = suggestion.proposal.targetDate {

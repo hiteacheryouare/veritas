@@ -16,7 +16,7 @@ struct LoanTermsRows: View {
 				}
 				Divider()
 				LabeledRow("Payment") {
-					AmountTextField(field: terms.payment, takesFocus: false) { _ in }
+					AmountTextField(field: terms.payment, takesFocus: false)
 						.frame(width: 120)
 						.accessibilityIdentifier("loan.payment")
 				}

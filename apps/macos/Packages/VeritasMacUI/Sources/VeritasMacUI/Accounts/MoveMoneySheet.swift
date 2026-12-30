@@ -88,7 +88,7 @@ struct MoveMoneySheet: View {
 			.disabled(model.splitting != nil)
 			GroupedRows {
 				LabeledRow("Amount") {
-					AmountTextField(field: model.amount, takesFocus: model.isNew) { _ in }
+					AmountTextField(field: model.amount, takesFocus: model.isNew)
 						.frame(width: 140)
 						.accessibilityIdentifier("moveMoney.amount")
 				}
@@ -205,7 +205,7 @@ private struct LoanSplit: View {
 							.foregroundStyle(.textSecondary)
 							.accessibilityIdentifier("moveMoney.about")
 					}
-					AmountTextField(field: model.interest, takesFocus: false, label: "Interest") { _ in }
+					AmountTextField(field: model.interest, takesFocus: false, label: "Interest")
 						.frame(width: 120)
 						.accessibilityIdentifier("moveMoney.interest")
 					EnvelopeMenu(groups: model.envelopes, selection: $model.interestCategoryID)
@@ -285,7 +285,7 @@ private struct LoanSplit: View {
 		HStack(spacing: Spacing.s3) {
 			Text(title)
 			Spacer()
-			AmountTextField(field: field, takesFocus: false, label: title) { _ in }
+			AmountTextField(field: field, takesFocus: false, label: title)
 				.frame(width: 120)
 				.accessibilityIdentifier(id)
 			EnvelopeMenu(groups: model.envelopes, selection: envelope)

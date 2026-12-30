@@ -39,9 +39,7 @@ struct NewGoalSheet: View {
 				}
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Target") {
-					AmountTextField(field: target, takesFocus: false) { exit in
-						if exit == .cancel { dismiss() }
-					}
+					AmountTextField(field: target, takesFocus: false)
 					.frame(width: 140)
 				}
 				Divider().padding(.leading, Spacing.s4)
