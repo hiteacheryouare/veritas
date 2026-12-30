@@ -21,7 +21,7 @@ use veritas_domain::{
 	AccountLabel, CivilDate, CoreError, LoanMethod, Money, PeriodStatus, Row, SplitRole,
 	Transaction, TransactionId, UnpaidFigure,
 };
-use veritas_rules::{InterestBook, LinkedRows};
+use veritas_rules::{InterestBook, LinkedRows, Revised};
 use veritas_session::interest::{self, SpanEntry};
 use veritas_session::{settings, transactions};
 
@@ -79,13 +79,15 @@ fn about(book: &Book) -> Vec<String> {
 	figures.map(|figure| figure.day.to_string()).collect()
 }
 
+fn first_offer(book: &Book) -> Option<Revised> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	interest.revised(&loan()).unwrap().into_iter().next()
+}
+
 /// Use, on the first entry offered another figure, whichever kind it is.
 fn use_first(book: &mut Book) {
-	let found = {
-		let linked = LinkedRows::new(book.data());
-		let interest = InterestBook::new(&linked, book.today).unwrap();
-		interest.revised(&loan()).unwrap().remove(0)
-	};
+	let found = first_offer(book).unwrap();
 	book.act(|data, today, _| {
 		let key = interest::EntryKey {
 			end: found.end,
@@ -1199,6 +1201,8 @@ fn steps() -> impl proptest::strategy::Strategy<Value = Step> {
 	proptest::prop_oneof![
 		(0..60i64, 0..9_000i64, 1..9_000i64).prop_map(|(at, one, two)| Step::Pay(at, one, two)),
 		(0..60i64, 0..9_000i64).prop_map(|(at, interest)| Step::PayOff(at, interest)),
+		(0..60i64).prop_map(|at| Step::PayOff(at, 0)),
+		(0..60i64, 1..9_000i64).prop_map(|(at, interest)| Step::Pay(at, 0, interest)),
 		(0..5usize).prop_map(Step::Drop),
 		(0..5usize, 0..60i64).prop_map(|(nth, at)| Step::Move(nth, at)),
 		(0..20_000i64).prop_map(Step::Says),
@@ -1412,7 +1416,9 @@ proptest::proptest! {
 		}
 	}
 
-	/// Whatever was paid, typed, cleared or retyped before, Use comes to an end.
+	/// Whatever was paid, typed, cleared or retyped before, in any order, a row
+	/// holds what was offered once Use is pressed, nothing else is offered for
+	/// it, and one pass over the rows settles them all.
 	#[test]
 	fn use_settles_everything_in_the_end(
 		taken in proptest::collection::vec(steps(), 1..12),
@@ -1434,7 +1440,16 @@ proptest::proptest! {
 			let today = book.today.to_string();
 			run(&mut book, &today);
 		}
-		uses_all(&mut book);
+		let mut settled = Vec::new();
+		while let Some(found) = first_offer(&book) {
+			let key = (found.end, found.unpaid().cloned());
+			proptest::prop_assert!(!settled.contains(&key), "{:?} again: {:?}", key, found);
+			use_first(&mut book);
+			let row = &book.data().transactions[&found.row];
+			let holds = if row.tombstone { Money::ZERO } else { row.amount };
+			proptest::prop_assert_eq!(holds, found.now, "{:?}", key);
+			settled.push(key);
+		}
 	}
 
 	/// Adding a stretch and deleting it, or moving the last payment and putting

@@ -527,6 +527,112 @@ mod payoffs {
 		assert_eq!(added(&book), [on("2027-02-01", 567)]);
 	}
 
+	/// A row that can't change takes its turn by its date, so it moves no other
+	/// (INT-4.1h).
+	#[test]
+	fn a_row_that_stays_takes_its_turn() {
+		let january = "2027-01-31";
+		let set_up = |principal| {
+			let mut book = unpaid_since_november("2027-02-04");
+			if let Some((on, before)) = principal {
+				pays(&mut book, on, before, 0);
+			}
+			let rows = [6_707, 6_930, 6_930];
+			let ends = ["2026-11-30", "2026-12-31", january];
+			let rows: Vec<_> = ends.iter().zip(rows).map(|(end, is)| on(end, is)).collect();
+			assert_eq!(added(&book), rows);
+			book
+		};
+		let answers: [fn(&mut Book); 2] = [
+			|book| clear(book, "2027-01-31"),
+			|book| {
+				retype(book, "2027-01-31", 6_931);
+				retype(book, "2027-01-31", 6_930);
+			},
+		];
+		for answer in answers {
+			for answered_first in [false, true] {
+				let mut book = set_up(Some(("2027-01-01", 1)));
+				let whole = owed(&book);
+				let mut answered = set_up(Some(("2027-01-01", 1)));
+				if answered_first {
+					answer(&mut answered);
+				}
+				pays(&mut answered, "2026-12-11", whole, 0);
+				if !answered_first {
+					answer(&mut answered);
+				}
+				assert_eq!((offers(&answered), owed(&answered)), (vec![], 0));
+				assert_eq!(row(&answered, "2026-12-31"), Some(6_930));
+				pays(&mut book, "2026-12-11", whole, 0);
+				uses_all(&mut book);
+				let after = (row(&book, "2026-12-31"), row(&book, january), owed(&book));
+				assert_eq!(after, (Some(6_930), Some(6_929), -1));
+
+				let mut book = set_up(None);
+				pays(&mut book, "2026-12-20", 1_213_637, 0);
+				assert_eq!(offers(&book), [(january.to_owned(), 0)]);
+				let mut answered = set_up(None);
+				if answered_first {
+					answer(&mut answered);
+				}
+				pays(&mut answered, "2026-12-20", 1_213_637, 0);
+				if !answered_first {
+					answer(&mut answered);
+				}
+				assert_eq!((offers(&answered), owed(&answered)), (vec![], 6_930));
+				assert_eq!(row(&answered, "2026-12-31"), Some(6_930));
+				uses_all(&mut book);
+				assert_eq!((row(&book, "2026-12-31"), owed(&book)), (Some(6_930), 0));
+			}
+		}
+	}
+
+	/// Interest paid once nothing is owed settles nothing (INT-4.1h).
+	#[test]
+	fn interest_paid_after_it_changes_nothing() {
+		let rows = [
+			("2026-11-30", 6_707),
+			("2026-12-31", 6_930),
+			("2027-01-31", 6_930),
+		];
+		let rows = rows.map(|(end, is)| on(end, is));
+		let mut book = unpaid_since_november("2027-02-04");
+		pays(&mut book, "2026-12-08", 1_220_567, 0);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		pays(&mut book, "2026-12-20", 0, 50);
+		assert_eq!(
+			(added(&book), offers(&book), owed(&book)),
+			(rows.to_vec(), vec![], 0)
+		);
+	}
+
+	/// What is typed after each of two payoffs is still unpaid, so neither paid
+	/// it (INT-11.1).
+	#[test]
+	fn figures_typed_after_two_leave_every_row_alone() {
+		let mut book = unpaid_since_november("2027-02-04");
+		pays(&mut book, "2026-12-08", 1_220_567, 1_603);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		says_unpaid(&mut book, 18_368);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 18_368));
+		pays(&mut book, "2027-01-01", 18_368, 3_683);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		says_unpaid(&mut book, 500);
+		let rows = [
+			on("2026-11-30", 6_707),
+			on("2026-12-08", 18_368),
+			on("2026-12-31", 6_930),
+			on("2027-01-01", 500),
+			on("2027-01-31", 6_930),
+		];
+		assert_eq!(
+			(added(&book), offers(&book), owed(&book)),
+			(rows.to_vec(), vec![], 500)
+		);
+		assert_eq!(says(&book), 500);
+	}
+
 	/// What finds the loan at 0 is an overpayment and gives no row anything.
 	#[test]
 	fn a_payment_after_it_gives_nothing_back() {
