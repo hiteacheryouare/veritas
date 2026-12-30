@@ -97,8 +97,8 @@ struct InterestSecondPressTests {
 		}
 	}
 
-	/// On a busy Mac a Return can land after the warning is known and before it's drawn.
-	@Test func aReturnBeforeTheUnpaidWarningIsDrawnNeverSavesPastIt() async throws {
+	/// On a busy Mac a Return can land just after the warning is known or just before, and it isn't drawn either way.
+	@Test(arguments: [true, false]) func aReturnBeforeTheUnpaidWarningIsDrawnNeverSavesPastIt(isKnown: Bool) async throws {
 		try await InterestScreens.on {
 			try await PinnedClock.hold { clock in
 				let workspace = try await InterestScreens.workspace(.plain)
@@ -119,10 +119,12 @@ struct InterestSecondPressTests {
 				}
 				try #require(model.unpaidLower == nil)
 				clock.moveOn()
-				// It's read already, so nothing is drawn between this and the press.
-				await model.settleUnpaid()
-				try #require(model.unpaidLower != nil)
+				// It's read already, so nothing is drawn or saved between these.
+				if isKnown { await model.settleUnpaid() }
+				try #require((model.unpaidLower != nil) == isKnown)
 				try #require(window.keyDown(.return, at: clock.now))
+				if !isKnown { await model.settleUnpaid() }
+				try #require(model.unpaidLower != nil)
 				await window.settle(0.5)
 				#expect(window.center.entries.count == 1 && workspace.stepCount == steps, "nobody has seen the warning yet")
 				_ = try await Press.find("loan.unpaidLower", in: window)

@@ -152,8 +152,8 @@ struct LoanDetailsSheet: View {
 	let findRate: () -> Void
 	@State private var showsMore = false
 	@State private var hasOpened = false
-	/// The lines Save is about, as last drawn. A press can land after one is known and before it's on screen.
-	@State private var drawn: [String?] = []
+	/// What Save has to have been read for. A line can be known before it's on screen.
+	@State private var drawn: LoanDetailsModel.Lines?
 	@State private var opening = OpeningPress()
 	@State private var back = OpeningPress()
 	@FocusState private var isRateFocused: Bool
@@ -203,15 +203,16 @@ struct LoanDetailsSheet: View {
 			Button("Cancel", role: .cancel, action: cancel)
 				.buttonStyle(.secondary)
 			Button(model.hasChanges ? InterestWords.reviewChanges : "Save") {
-				guard !opening.isStillArriving(), drawn == toRead else { return }
-				Task { await save() }
+				guard !opening.isStillArriving() else { return }
+				let read = drawn
+				Task { await save(having: read) }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
 			.disabled(model.form == nil || model.isSaving || model.refusal != nil)
 			.accessibilityIdentifier("loan.save")
 		}
-		.onChange(of: toRead, initial: true) { drawn = toRead }
+		.onChange(of: model.lines, initial: true) { drawn = $1 }
 		.task { await model.load() }
 		.task(id: model.key) { await model.refreshPreview() }
 		.task(id: model.unpaid.text) {
@@ -240,11 +241,9 @@ struct LoanDetailsSheet: View {
 		.containerIdentifier("sheet.loanDetails")
 	}
 
-	private var toRead: [String?] { [model.unpaidWarning, model.note] }
-
-	private func save() async {
+	private func save(having read: LoanDetailsModel.Lines?) async {
 		let note = model.note, warned = model.unpaidWarning, wasLower = model.unpaidLower != nil, asked = model.rateWarning
-		if await model.save() { return dismiss() }
+		if await model.save(having: read) { return dismiss() }
 		opening.shownAgain()
 		// A warning that has just come up is announced as it does.
 		guard model.review == nil, model.rateWarning == nil || model.rateWarning == asked, model.unpaidWarning == nil || warned != nil && wasLower == (model.unpaidLower != nil) else { return }

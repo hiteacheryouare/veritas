@@ -409,7 +409,15 @@ public final class LoanDetailsModel: Identifiable {
 		return Said(adds: preview.adds, payments: preview.payments)
 	}
 
-	private struct Said: Equatable {
+	/// The lines that have to be read before Save goes ahead.
+	public struct Lines: Equatable, Sendable {
+		fileprivate var warning: String?
+		fileprivate var said: Said?
+	}
+
+	public var lines: Lines { Lines(warning: unpaidWarning, said: said) }
+
+	fileprivate struct Said: Equatable, Sendable {
 		var adds: LoanInterestToAdd?
 		var payments: [InterestPayment] = []
 	}
@@ -482,18 +490,19 @@ public final class LoanDetailsModel: Identifiable {
 	}
 
 	/// `false` keeps the sheet open: it couldn't be saved, a warning or the line under the card is new, or `review` has what to read first.
-	public func save() async -> Bool {
+	/// `drawn` is what was on screen when they pressed Save, because a line can come up before this starts.
+	public func save(having drawn: Lines? = nil) async -> Bool {
 		guard !isSaving else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
-		let warned = unpaidWarning, shown = said ?? Said()
+		let read = drawn ?? lines
 		await settleUnpaid()
 		if previewedKey != key { await refreshPreview() }
 		// Asked before the other warning is looked at, so both show at once and one more Save answers them.
 		guard !asksAboutRate() else { return false }
-		guard unpaidWarning == nil || unpaidWarning == warned else { return false }
-		guard said == nil || said == shown else { return false }
+		guard unpaidWarning == nil || unpaidWarning == read.warning else { return false }
+		guard said == nil || said == read.said ?? Said() else { return false }
 		guard let details = await details(reporting: true) else { return false }
 		let command = InterestCommand.saveLoanDetails(accountId: accountID, details: details)
 		switch await workspace.start(command, as: .save, on: accountName, previewed: preview.map { .loanDetails(preview: $0) }, inline: { problem = $0 }) {
