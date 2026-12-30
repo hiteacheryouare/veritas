@@ -2327,6 +2327,38 @@ fn a_deleted_part_month_keeps_its_days() {
 	assert_eq!(added(&book), rows(&months));
 }
 
+/// A row with the person's own figure has its days, so a stretch that starts
+/// earlier adds nothing for them (INT-4.1h).
+#[test]
+fn a_row_typed_over_stays_when_its_stretch_starts_earlier() {
+	let set_up = || {
+		let mut book = owing("2027-01-10", AccountLabel::StudentLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.last_payment = Some(day("2026-12-10"));
+			details.paying = not_since("2027-01-10");
+		});
+		run(&mut book, "2027-02-01");
+		assert_eq!(added(&book), rows(&[("2027-01-31", -11_841)]));
+		retype(&mut book, "2027-01-31", 10_000);
+		book
+	};
+	let mut by_details = set_up();
+	save_with_due(&mut by_details, |details| {
+		details.paying = not_since("2026-12-11");
+	});
+	let mut by_register = set_up();
+	let earlier = stretch("2026-12-11", None);
+	set_span(&mut by_register, Some("2027-01-10"), Some(earlier)).unwrap();
+	for mut book in [by_details, by_register] {
+		for today in ["2027-02-01", "2027-02-02"] {
+			run(&mut book, today);
+			assert_eq!(added(&book), rows(&[("2027-01-31", -10_000)]));
+			assert_eq!((offers(&book), waiting(&book)), (vec![], vec![]));
+		}
+	}
+}
+
 /// A month that starts after what a balance includes is no part of it.
 #[test]
 fn a_month_after_what_a_balance_includes_stays() {
