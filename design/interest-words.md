@@ -226,8 +226,8 @@ Every field that takes a rate.
 | Part of a period, title | {Month}'s interest, from {date} |
 | Part of a period, line | There's no rate for {start} to {end}. |
 | Reconciled past the date, line | You've reconciled past {date}, so this may already be in your balance. |
-| Later payments may have paid part of it, line | Later payments may already have paid {amount} of this, leaving {amount} to add. |
-| Later payments may have paid all of it, line | Later payments may already have paid all of this, leaving nothing to add. |
+| Later payments may have paid part of it, line | Later payments may already include {amount} of this as interest, leaving {amount} to record. |
+| Later payments may have paid all of it, line | Later payments may already include all of this as interest, leaving nothing to record. |
 | A row that may be the interest, title | Is this {month}'s interest? |
 | Unpaid interest typed in Loan details, its row's title and the heading of its Edit… | Unpaid interest on {date} |
 | Its line, when none of the lines above applies | Brings the loan's unpaid interest up to what you entered |

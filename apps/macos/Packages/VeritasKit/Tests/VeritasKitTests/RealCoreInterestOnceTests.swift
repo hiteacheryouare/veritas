@@ -500,10 +500,10 @@ struct InterestSentenceTests {
 			rates: [InterestRateDays(rateE8: 6_800_000, basis: .interestRate, start: "2026-10-01", end: "2026-10-31")], noRate: nil, candidate: nil, reconciledPast: nil,
 			mayBePaid: InterestMayBePaid(paid: 2_459, left: 4_248)
 		)
-		let part = "Later payments may already have paid 24.59 of this, leaving 42.48 to add."
+		let part = "Later payments may already include 24.59 of this as interest, leaving 42.48 to record."
 		#expect(words.line(entry) == part && words.spoken(entry, after: nil) == "October's interest, about 67.07, \(part)")
 		entry.mayBePaid = InterestMayBePaid(paid: 6_707, left: 0)
-		#expect(words.line(entry) == "Later payments may already have paid all of this, leaving nothing to add.")
+		#expect(words.line(entry) == "Later payments may already include all of this as interest, leaving nothing to record.")
 		entry.reconciledPast = "2026-11-04"
 		#expect(words.line(entry).hasPrefix("You've reconciled past Nov 4"), "the first that applies")
 		entry.reconciledPast = nil

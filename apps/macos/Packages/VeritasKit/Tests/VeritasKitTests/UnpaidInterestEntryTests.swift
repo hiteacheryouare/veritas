@@ -36,7 +36,7 @@ struct UnpaidInterestEntryTests {
 	@Test func whatThereIsToKnowFirstReplacesItsLine() {
 		var entry = typed
 		entry.mayBePaid = InterestMayBePaid(paid: 2_000, left: 7_000)
-		#expect(words.line(entry) == "Later payments may already have paid 20.00 of this, leaving 70.00 to add.")
+		#expect(words.line(entry) == "Later payments may already include 20.00 of this as interest, leaving 70.00 to record.")
 		entry.reconciledPast = "2026-04-02"
 		#expect(words.line(entry) == "You've reconciled past Apr 2, so this may already be in your balance.")
 		entry.candidate = InterestCandidate(transactionId: "t", payee: "Harbor Credit Union", amount: 9_000, date: "2026-03-21")

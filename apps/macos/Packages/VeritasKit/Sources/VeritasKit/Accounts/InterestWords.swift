@@ -413,8 +413,8 @@ public struct InterestWords: Equatable, Sendable {
 		if let missing = entry.noRate { return "There's no rate for \(days(missing.start, missing.end))." }
 		if let later = entry.mayBePaid {
 			return later.left == 0
-				? "Later payments may already have paid all of this, leaving nothing to add."
-				: "Later payments may already have paid \(amount(later.paid)) of this, leaving \(amount(later.left)) to add."
+				? "Later payments may already include all of this as interest, leaving nothing to record."
+				: "Later payments may already include \(amount(later.paid)) of this as interest, leaving \(amount(later.left)) to record."
 		}
 		return entry.unpaidId == nil ? rates(entry, spoken: false) : Self.bringsUp
 	}
