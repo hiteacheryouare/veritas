@@ -758,21 +758,23 @@ impl<'a> Walk<'a> {
 		let ahead = all_covered && !before_the_first && left > Money::ZERO;
 		let prepays = ahead && !self.settles_all && self.loan.prepays(payment)?;
 		let starts_next = ahead && self.has_interest_alone && !self.settles_all;
-		if prepays || starts_next {
-			let added = self.added_before(whole)?;
-			left = less(left, added.counted_twice(left, whole.principal));
+		let starts_next = starts_next && covered < ahead_of(payment.on);
+		if (prepays || starts_next) && self.has_added_by(payment.on) {
+			let needs = self.needs(covered)?;
+			if starts_next || needs > Money::ZERO && half_of(left, needs) {
+				let added = self.added_before(whole)?;
+				left = less(left, added.counted_twice(left, whole.principal));
+			}
 		}
 		let mut starts = Money::ZERO;
-		if starts_next && covered < ahead_of(payment.on) && left > Money::ZERO {
-			let taken = if covered == next { taken } else { Money::ZERO };
-			let needs = less(self.month(&self.balances, covered)?, taken);
+		if starts_next && left > Money::ZERO {
+			let needs = self.needs(covered)?;
 			starts = less(needs, left);
 			left = less(left, needs);
 			covered = self.due_after(covered)?;
 		}
 		while prepays && left > Money::ZERO {
-			let taken = if covered == next { taken } else { Money::ZERO };
-			let needs = less(self.month(&self.balances, covered)?, taken);
+			let needs = self.needs(covered)?;
 			if needs == Money::ZERO || !half_of(left, needs) {
 				break;
 			}
@@ -791,6 +793,20 @@ impl<'a> Walk<'a> {
 			after: after.filter(|_| same),
 		};
 		Ok(())
+	}
+
+	/// What a month from the next one on still needs.
+	fn needs(&self, due: CivilDate) -> Result<Money, CoreError> {
+		let taken = match self.covered {
+			Covered::Months { next, taken, .. } if due == next => taken,
+			_ => Money::ZERO,
+		};
+		Ok(less(self.month(&self.balances, due)?, taken))
+	}
+
+	fn has_added_by(&self, on: CivilDate) -> bool {
+		let mut rows = self.rows.iter();
+		rows.any(|row| row.adds.is_some() && row.date <= on)
 	}
 
 	/// The added interest a payment finds that nothing has covered.
