@@ -8,7 +8,7 @@ use veritas_domain::{
 };
 use veritas_rules::{LeftUnpaid, LinkedRows, LoanBill, LoanFacts, month_rated_on};
 
-use super::cut::{Cut, Cuts, cut};
+use super::cut::{Cut, Cuts, cut, has_own_figure};
 use super::redo::{Reworked, Setups, Stays, Typed, is_ours, ours};
 use super::spans::{
 	Removed, begin_before, covers_first_due, first_due_after, from_first_due, inside, let_go,
@@ -95,7 +95,7 @@ pub struct LoanForm {
 /// What the balance says about `LoanDetails::unpaid`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InBalance {
-	/// The part of it that is in the balance already.
+	/// What the entries in the register still hold of it.
 	pub interest: Money,
 	/// How much more the loan holds than a figure the person typed, which saving
 	/// won't lower.
@@ -391,8 +391,8 @@ fn in_balance(
 	})
 }
 
-/// [`LoanForm::in_balance`] once a save writes its rows. `said` is
-/// [`LoanChange::said_unpaid`].
+/// [`LoanForm::in_balance`] once a save writes its rows, but for what is in the
+/// balance, which is what it has now. `said` is [`LoanChange::said_unpaid`].
 pub fn in_balance_after(
 	data: &BudgetData,
 	account: &AccountId,
@@ -401,7 +401,13 @@ pub fn in_balance_after(
 	today: CivilDate,
 ) -> Result<InBalance, CoreError> {
 	let after = crate::writes::applied(data, rows);
-	Ok(loan_form_with(&after, account, said, today)?.in_balance)
+	let form = loan_form_with(&after, account, said, today)?;
+	let current = Current::new(data, account, today)?;
+	let left = current.facts.left_unpaid(form.details.last_payment)?;
+	Ok(InBalance {
+		interest: left.map_or(Money::ZERO, |left| left.added),
+		..form.in_balance
+	})
 }
 
 /// What saving the form would do. The command writes `rows`.
@@ -882,10 +888,11 @@ fn payments_start(
 		asked_paying: true,
 		..span.clone()
 	}));
-	let recorded = current
-		.data
-		.periods_of(current.account)
-		.any(|period| period.end == until);
+	let mut periods = current.data.periods_of(current.account);
+	let recorded = periods.any(|period| {
+		let stays = cut_ends.contains(&period.end) && has_own_figure(current.data, period);
+		period.end == until || stays
+	});
 	let rate_on = |day| current.data.rate_on(current.account, day);
 	let rated_on = if monthly {
 		let day = interest_day(current, wanted);

@@ -43,7 +43,7 @@ pub struct LeftUnpaid {
 	/// The day it is about.
 	pub on: CivilDate,
 	pub all: Money,
-	/// What of it is interest already added to the balance, or waiting.
+	/// What rows already in the balance still hold of it.
 	pub added: Money,
 	/// What the person typed for that day.
 	pub typed: Option<Money>,
@@ -625,8 +625,16 @@ impl<'a> Walk<'a> {
 	/// The interest from before `day` in a row that stays as it is and runs
 	/// across it, or that row's last day when the running figure has it.
 	fn across(&self, day: CivilDate, never: bool) -> Result<(Money, Option<CivilDate>), CoreError> {
+		self.across_of((day, never), |_| true)
+	}
+
+	fn across_of(
+		&self,
+		(day, never): (CivilDate, bool),
+		picks: impl Fn(&InterestPeriod) -> bool,
+	) -> Result<(Money, Option<CivilDate>), CoreError> {
 		let (mut before, mut running) = (Money::ZERO, None);
-		for period in self.kept_from(day) {
+		for period in self.kept_from(day).filter(|period| picks(period)) {
 			let kept = self.loan.kept_figure(period)?;
 			let Some((figure, ours)) = kept.filter(|_| period.status != PeriodStatus::Rejected)
 			else {
@@ -699,33 +707,39 @@ impl<'a> Walk<'a> {
 		Ok(less(open, paid))
 	}
 
-	/// What is unpaid just after `on`, and what of it was added or waits.
-	fn stands(&mut self, on: CivilDate, never: bool) -> Result<(Money, Money), CoreError> {
+	/// What is unpaid just after `on`, and what of it rows in the balance hold.
+	fn stands(mut self, on: CivilDate, never: bool) -> Result<(Money, Money), CoreError> {
+		let day = (on, never);
 		let (before, running) = self.across(on, never)?;
-		let books = self.uncovered_in((on, never), |_| true, |_| true, None)?;
+		let books = self.uncovered_in(day, |_| true, |_| true, None)?;
 		let open = self.open_by(on, never, running)?;
-		let (before, open) = self.left_of_own_row((on, never), |_| true, (before, open))?;
-		let (mut added, mut later) = (more(books, before), Money::ZERO);
+		let (before, left) = self.left_of_own_row(day, |_| true, (before, open))?;
+		let mut all = more(more(books, before), left);
 		for pending in &self.pending {
-			if pending.figure.transaction.is_some() {
-				continue;
-			}
-			let kept = pending.figure.entry.filter(|_| pending.figure.fixed);
-			let left = kept.map_or(pending.left, |(_, amount)| amount);
-			if pending.date.is_some_and(|date| date <= self.closed) {
-				added = more(added, left);
-			} else {
-				later = more(later, left);
+			if pending.figure.transaction.is_none() {
+				let kept = pending.figure.entry.filter(|_| pending.figure.fixed);
+				all = more(all, kept.map_or(pending.left, |(_, amount)| amount));
 			}
 		}
-		let periods = self.loan.periods_before(self.closed)?;
+		self.rows.clone_from(&self.loan.rows);
+		let (before, _) = self.across_of(day, |period| period.transaction.is_some())?;
+		let books = self.uncovered_in(day, |_| true, |_| true, None)?;
 		let has_it = |end: CivilDate| !self.loan.fixed.contains(&end) || running == Some(end);
-		if periods.iter().any(|(_, end, _)| *end >= on && has_it(*end)) {
-			added = more(added, open);
+		let periods = self.loan.periods_before(self.closed)?.into_iter();
+		let mut ends = periods.map(|(_, end, _)| end);
+		let holds = ends.find(|end| *end >= on && has_it(*end));
+		let is_booked = |end| {
+			let adds = Some(Adds::Period(end));
+			self.rows.iter().any(|row| row.adds == adds)
+		};
+		let open = if holds.is_some_and(is_booked) {
+			open
 		} else {
-			later = more(later, open);
-		}
+			Money::ZERO
+		};
+		let (before, open) = self.left_of_own_row(day, |_| true, (before, open))?;
 		let unit = self.loan.unit;
-		Ok((unit.round(more(added, later)), unit.round(added)))
+		let added = more(more(books, before), open);
+		Ok((unit.round(all), unit.round(added)))
 	}
 }

@@ -21,7 +21,7 @@ use debt::*;
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate,
 	CoreError, HeldDays, InterestPeriod, InterestPeriodRow, LoanMethod, Money, PayeeId,
-	PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId,
+	PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId, day_after,
 };
 use veritas_rules::{
 	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, WholePayment,
@@ -2325,6 +2325,64 @@ fn a_deleted_part_month_keeps_its_days() {
 		("2027-01-25", -5_589),
 	];
 	assert_eq!(added(&book), rows(&months));
+}
+
+/// A row with the person's own figure keeps all its days while a stretch that
+/// ends earlier still charges any of them (INT-6.15).
+#[test]
+fn a_row_typed_over_stays_whole_when_its_stretch_ends_earlier() {
+	let set_up = |amount: Option<i64>| {
+		let mut book = owing("2026-12-23", AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.last_payment = Some(day("2026-12-23"));
+			details.paying = not_since("2026-12-23");
+		});
+		run(&mut book, "2027-01-05");
+		assert_eq!(added(&book), rows(&[("2026-12-31", -2_012)]));
+		match amount {
+			Some(amount) => retype(&mut book, "2026-12-31", amount),
+			None => clear(&mut book, "2026-12-31"),
+		}
+		book
+	};
+	let started = "2026-12-23";
+	for last in ["2026-12-23", "2026-12-24", "2026-12-30"] {
+		let mut by_details = set_up(Some(1));
+		let first = day_after(day(last)).unwrap().to_string();
+		let change = save_with_due(&mut by_details, |details| {
+			details.paying = paying_from(&first);
+		});
+		assert_eq!(change.adds_through, None, "{last}");
+		assert_eq!(change.stays.len(), 1, "{last}");
+		let mut by_register = set_up(Some(1));
+		let ends = stretch(started, Some(last));
+		set_span(&mut by_register, Some(started), Some(ends)).unwrap();
+		for mut book in [by_details, by_register] {
+			run(&mut book, "2027-01-10");
+			assert_eq!(added(&book), rows(&[("2026-12-31", -1)]), "{last}");
+			assert_eq!((offers(&book), waiting(&book)), (vec![], vec![]), "{last}");
+			// January 1 to 9, and not December 31 again.
+			assert_eq!(unpaid(&book), 2_012, "{last}");
+		}
+	}
+
+	let cleared = set_up(None);
+	let first = |details: &mut LoanDetails| details.paying = paying_from("2026-12-31");
+	assert!(matches!(plan(&cleared, first), Err(CoreError::Invalid(_))));
+}
+
+/// None of the days such a row holds are charged once its stretch ends before
+/// them, so it comes out.
+#[test]
+fn a_row_typed_over_goes_with_all_its_days() {
+	let mut book = unpaid_since_november("2027-01-05");
+	retype(&mut book, "2026-12-31", 1);
+	let ends = stretch("2026-11-01", Some("2026-11-30"));
+	set_span(&mut book, Some("2026-11-01"), Some(ends)).unwrap();
+	assert_eq!(added(&book), rows(&[("2026-11-30", -6_707)]));
+	book.today = day("2027-01-10");
+	assert_eq!(unpaid(&book), 8_942);
 }
 
 /// A row with the person's own figure has its days, so a stretch that starts
