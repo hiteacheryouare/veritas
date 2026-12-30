@@ -8,7 +8,7 @@ struct InterestChoiceRows: View {
 	let row: ImportPreviewRow
 	let title: String
 	let words: InterestWords
-	/// The month's own interest, while it waits.
+	/// The entry it's the interest of, while it waits.
 	let waiting: InterestEntry?
 	let chosen: ImportRowAction?
 	let choose: (ImportRowAction) -> Void
@@ -18,9 +18,9 @@ struct InterestChoiceRows: View {
 		if row.status == .interestInPayments { return InterestWords.inPayments }
 		guard let interest = row.interest else { return nil }
 		switch interest.figure {
-		case .missing: return waiting.map(words.isWaiting) ?? interest.estimate.map { words.comesTo(interest.end, about: $0) } ?? InterestWords.interest(interest.end)
-		case .banks: return InterestWords.alreadyFromBank(interest.end)
-		case .estimate, .own, .locked: return row.asksAboutInterest ? InterestWords.interest(interest.end) : nil
+		case .missing: return waiting.map(words.isWaiting) ?? interest.estimate.map { words.comesTo(interest, $0) } ?? words.name(interest)
+		case .banks: return interest.unpaidId == nil ? InterestWords.alreadyFromBank(interest.end) : words.name(interest)
+		case .estimate, .own, .locked: return row.asksAboutInterest ? words.name(interest) : nil
 		}
 	}
 
@@ -47,7 +47,7 @@ struct InterestChoiceRows: View {
 	private func label(_ action: ImportRowAction) -> String {
 		guard let interest = row.interest else { return "" }
 		switch action {
-		case .asInterest: return interest.figure == .missing ? InterestWords.addAs(interest.end) : words.use(row.amount)
+		case .asInterest: return interest.figure == .missing ? words.addAs(interest) : words.use(row.amount)
 		case .attach: return words.keep(interest.existing?.amount ?? row.amount)
 		case .add: return interest.figure == .missing ? ImportWords.addAsNew : InterestWords.addBoth
 		case .skip: return ImportWords.leaveOut

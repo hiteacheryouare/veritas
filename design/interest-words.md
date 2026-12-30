@@ -495,6 +495,10 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Its choices | Add as {month}'s interest, Add as new |
 | A possible match for a month with no entry and none waiting, caption | {Month}'s interest comes to about {amount}. |
 | Its choices | Add as {month}'s interest, Add as new |
+| A possible match for unpaid interest typed in Loan details, waiting, caption | The unpaid interest on {date}, {amount}, is waiting. |
+| The same, with no entry and none waiting, caption | The unpaid interest on {date} comes to {amount}. |
+| Its choices, either way | Add as the Unpaid Interest on {date}, Add as new |
+| The same, with an entry already in the register, caption | Unpaid interest on {date} |
 | Another line for a month the bank already sent, caption | {Month} already has interest from your bank. |
 | Summary, taking the bank's figure, one | replaces 1 interest estimate with your bank's figure |
 | Summary, taking the bank's figure, several | replaces {n} interest estimates with your bank's figures |

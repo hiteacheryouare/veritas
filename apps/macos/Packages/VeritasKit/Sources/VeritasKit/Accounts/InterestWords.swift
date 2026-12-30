@@ -387,7 +387,10 @@ public struct InterestWords: Equatable, Sendable {
 	private static func unpaid(on date: String, today: String) -> String { "unpaid interest on \(day(date, today: today))" }
 
 	/// "January's interest", or for what the person typed, "Unpaid interest on Jan 20".
-	public func name(_ entry: InterestEntry) -> String { entry.unpaidId == nil ? Self.interest(entry.end) : "\(Self.unpaidInterest) on \(day(entry.end))" }
+	public func name(_ entry: InterestEntry) -> String { name(entry.end, unpaidId: entry.unpaidId) }
+	public func name(_ line: ImportInterest) -> String { name(line.end, unpaidId: line.unpaidId) }
+	private func name(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "\(Self.unpaidInterest) on \(day(end))" }
+	private func openingSentence(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "The \(unpaid(on: end))" }
 	private func inSentence(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "the \(unpaid(on: end))" }
 	public static func addAll(_ count: UInt32) -> String { "Add All \(count)" }
 
@@ -425,8 +428,7 @@ public struct InterestWords: Equatable, Sendable {
 
 	public func noAdd(_ entry: InterestEntry) -> String { "No, Add \(amount(entry.amount))" }
 	public func revised(_ revision: InterestRevision) -> String {
-		let name = revision.unpaidId == nil ? Self.interest(revision.end) : "The \(unpaid(on: revision.end))"
-		return "\(name) now comes to \(amount(revision.now))"
+		"\(openingSentence(revision.end, unpaidId: revision.unpaidId)) now comes to \(amount(revision.now))"
 	}
 	public func keep(_ amount: Int64) -> String { "Keep \(self.amount(amount))" }
 	public func use(_ amount: Int64) -> String { "Use \(self.amount(amount))" }
@@ -671,9 +673,17 @@ public struct InterestWords: Equatable, Sendable {
 
 	public static let isThisTheInterest = "Is this the interest?"
 	public static let addBoth = "Add both"
-	public func isWaiting(_ entry: InterestEntry) -> String { "\(Self.interest(entry.end)), about \(amount(entry.amount)), is waiting." }
-	public func comesTo(_ end: String, about amount: Int64) -> String { "\(Self.interest(end)) comes to about \(self.amount(amount))." }
-	public static func addAs(_ end: String) -> String { "Add as \(interest(end))" }
+	public func isWaiting(_ entry: InterestEntry) -> String {
+		"\(openingSentence(entry.end, unpaidId: entry.unpaidId)), \(entry.unpaidId == nil ? about(entry.amount) : amount(entry.amount)), is waiting."
+	}
+	/// `estimate` is signed as the file's line is, and a loan's interest takes its balance down.
+	public func comesTo(_ line: ImportInterest, _ estimate: Int64) -> String {
+		let figure = abs(estimate)
+		return "\(openingSentence(line.end, unpaidId: line.unpaidId)) comes to \(line.unpaidId == nil ? about(figure) : amount(figure))."
+	}
+	public func addAs(_ line: ImportInterest) -> String {
+		line.unpaidId == nil ? "Add as \(Self.interest(line.end))" : "Add as the Unpaid Interest on \(day(line.end))"
+	}
 	public static func alreadyFromBank(_ end: String) -> String { "\(month(end)) already has interest from your bank." }
 	public static let inPayments = "This loan's interest comes from its payments."
 	public static let estimate = "Estimate"

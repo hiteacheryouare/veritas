@@ -129,7 +129,7 @@ public final class ImportTransactionsModel: Identifiable {
 
 	public var interestWords: InterestWords { InterestWords(workspace) }
 
-	public func waitingInterest(for row: ImportPreviewRow) -> InterestEntry? { workspace.waitingInterest(accountID, ending: row.interest?.end) }
+	public func waitingInterest(for row: ImportPreviewRow) -> InterestEntry? { workspace.waitingInterest(accountID, for: row.interest) }
 
 	/// What "Is this the interest?" is set to. A possible match starts on nothing.
 	public func interestChoice(for row: ImportPreviewRow) -> ImportRowAction? {

@@ -581,6 +581,9 @@ struct InterestSentenceTests {
 	}
 
 	@Test func aMonthTheBankSendsFirstNamesOurFigure() {
-		#expect(words.comesTo("2026-10-31", about: 3_123) == "October's interest comes to about 31.23.")
+		let october = ImportInterest(start: "2026-10-01", end: "2026-10-31", figure: .missing, estimate: 3_123, existing: nil, asks: true)
+		#expect(words.comesTo(october, 3_123) == "October's interest comes to about 31.23.")
+		#expect(words.comesTo(october, -6_707) == "October's interest comes to about 67.07.", "a loan's line is below zero in the file")
+		#expect(words.addAs(october) == "Add as October's interest")
 	}
 }

@@ -486,7 +486,7 @@ public final class CsvImportModel: Identifiable {
 
 	public func waitingInterest(for row: ImportPreviewRow) -> InterestEntry? {
 		guard case .bank(let accountID, _) = source else { return nil }
-		return workspace.waitingInterest(accountID, ending: row.interest?.end)
+		return workspace.waitingInterest(accountID, for: row.interest)
 	}
 
 	/// What "Is this the interest?" is set to. A possible match starts on nothing.

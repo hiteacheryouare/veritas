@@ -136,14 +136,27 @@ struct UnpaidInterestEntryTests {
 		await workspace.closeBudget()
 	}
 
-	/// A bank's line is about the period that ends that day.
-	@Test func aBanksLineNeverTakesItForThePeriodThatEndsThatDay() async throws {
+	@Test func aBanksLineNamesItByItsDate() {
+		let line = ImportInterest(start: "2026-03-20", end: "2026-03-20", figure: .missing, estimate: -9_000, existing: nil, asks: true, unpaidId: "u1")
+		#expect(words.isWaiting(typed) == "The unpaid interest on Mar 20, 90.00, is waiting.")
+		#expect(words.isWaiting(march) == "March's interest, about 67.07, is waiting.")
+		#expect(words.comesTo(line, -9_000) == "The unpaid interest on Mar 20 comes to 90.00.")
+		#expect(words.addAs(line) == "Add as the Unpaid Interest on Mar 20" && words.name(line) == "Unpaid interest on Mar 20")
+	}
+
+	/// The period that ends that day and the typed figure each have their own line.
+	@Test func aBanksLineFindsTheEntryItIsAbout() async throws {
 		let session = UnpaidEntrySession()
 		session.waiting = [typed, march]
 		let workspace = WorkspaceModel(library: UnpaidEntryLibrary(session: session), format: MoneyFormat())
 		await workspace.openDocument(session.file)
 		await workspace.refresh()
-		#expect(workspace.waitingInterest("carloan", ending: "2026-03-20") == march)
+		func line(_ unpaidID: String?) -> ImportInterest {
+			ImportInterest(start: "2026-03-01", end: "2026-03-20", figure: .missing, estimate: nil, existing: nil, asks: true, unpaidId: unpaidID)
+		}
+		#expect(workspace.waitingInterest("carloan", for: line(nil)) == march)
+		#expect(workspace.waitingInterest("carloan", for: line("u1")) == typed)
+		#expect(workspace.waitingInterest("carloan", for: line("u2")) == nil && workspace.waitingInterest("carloan", for: nil) == nil)
 		await workspace.closeBudget()
 	}
 }

@@ -84,13 +84,33 @@ enum InterestScreens {
 		]
 	}()
 
+	/// The same for a loan's line that may be the unpaid interest someone typed.
+	private static let unpaidImportRows: [(name: String, row: ImportPreviewRow, waits: Bool)] = {
+		let entered = ImportExistingRow(transactionId: "ours", date: "2026-10-12", amount: -7_800, payee: nil, notes: nil, reconciled: false)
+		func row(_ figure: ImportInterestFigure, existing: ImportExistingRow?, _ actions: [ImportRowAction]) -> ImportPreviewRow {
+			ImportPreviewRow(
+				index: 0, date: "2026-10-14", amount: -9_000, payee: "Interest charge", notes: nil, splitLines: 0,
+				status: .interest(interest: ImportInterest(
+					start: "2026-10-12", end: "2026-10-12", figure: figure, estimate: existing == nil ? -9_000 : nil, existing: existing, asks: true, unpaidId: "unpaid"
+				)),
+				defaultAction: actions[0], allowedActions: actions
+			)
+		}
+		return [
+			("unpaid-waiting", row(.missing, existing: nil, [.asInterest, .add, .skip]), true),
+			("unpaid-missing", row(.missing, existing: nil, [.asInterest, .add, .skip]), false),
+			("unpaid-own", row(.own, existing: entered, [.attach, .asInterest, .add, .skip]), false)
+		]
+	}()
+
 	static func importChoices(_ workspace: WorkspaceModel) async throws -> some View {
 		let waiting = await page(workspace, "savings").waiting.last
+		let typed = await page(try await self.workspace(.unpaidWaiting), "carloan").waiting.first { $0.unpaidId != nil }
 		let words = InterestWords(workspace)
 		return VStack(alignment: .leading, spacing: Spacing.s4) {
-			ForEach(importRows, id: \.name) { shown in
+			ForEach(importRows + unpaidImportRows, id: \.name) { shown in
 				InterestChoiceRows(
-					row: shown.row, title: "Interest payment", words: words, waiting: shown.waits ? waiting : nil, chosen: shown.row.defaultAction, choose: { _ in },
+					row: shown.row, title: "Interest payment", words: words, waiting: shown.waits ? shown.row.interest?.unpaidId == nil ? waiting : typed : nil, chosen: shown.row.defaultAction, choose: { _ in },
 					identifier: "import.interest.\(shown.name)"
 				)
 			}
