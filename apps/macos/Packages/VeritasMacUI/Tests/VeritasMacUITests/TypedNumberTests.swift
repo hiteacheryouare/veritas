@@ -146,7 +146,7 @@ struct TypedNumberTests {
 
 	/// The first digit of a month is January until a second one makes it October, and a year of two digits is one of this
 	/// century. The field already shows it.
-	@Test(arguments: [(["1"], "2027-01-15"), (["\t", "\t", "2", "6"], "2026-11-15")]) func aDateTypedJustBeforeSave(_ typed: [String], _ saves: String) async throws {
+	@Test(arguments: [(["1"], "2027-01-15"), (["\t", "\t", "2", "6"], "2026-11-15"), (["\t", "\t", "2", "8"], "2028-11-15")]) func aDateTypedJustBeforeSave(_ typed: [String], _ saves: String) async throws {
 		try await withAllFeaturesBudget { workspace in
 			let model = BillsModel(workspace: workspace)
 			await model.load()
@@ -184,12 +184,12 @@ struct TypedNumberTests {
 	/// The field hands a date over by itself after a pause, in the middle of a year too.
 	@Test func aYearTypedWithPauses() async throws {
 		let year = ["\t", "\t"], day = { (text: String) in try #require(CivilDate.date(text)) }
-		let limits = try day("2026-11-20")...day("2029-06-30")
+		let limits = try day("2026-11-20")...day("2029-06-30"), past = try day("1950-01-01")...day("2027-12-30")
 		for (typed, range, says) in [
 			([year + ["2", "6"]], nil, "2026-11-15"), ([year + ["2", "0"], ["2", "6"]], nil, "2026-11-15"), ([year + ["2", "0"], ["2", "0", "2", "6"]], nil, "2026-11-15"),
 			([year + ["1", "2", "6"]], nil, "0126-11-15"),
 			([year + ["2", "8"]], limits, "2028-11-15"), ([year + ["2", "6"]], limits, "2026-11-20"), ([year + ["3", "0"]], limits, "2029-06-30"),
-			([year + ["2", "0", "2", "8"]], limits, "2028-11-15")
+			([year + ["2", "0", "2", "8"]], limits, "2028-11-15"), ([year + ["9", "8"]], past, "1998-11-15"), ([year + ["9", "8"]], limits, "2029-06-30")
 		] as [([[String]], ClosedRange<Date>?, String)] {
 			let dates = Dates()
 			dates.range = range
@@ -203,6 +203,48 @@ struct TypedNumberTests {
 				await window.settle(1.5)
 			}
 			#expect(dates.shown[0] == says && CivilDate.text(first.dateValue) == says, "\(typed) \(dates.shown[0])")
+		}
+	}
+
+	/// The calendar goes by the field's earliest day, so that is only off between a digit and what comes next.
+	@Test func theEarliestDayIsOffOnlyWhileADigitWaits() async throws {
+		let dates = Dates(), first = try #require(CivilDate.date("2026-11-20"))
+		dates.range = first...(.distantFuture)
+		let window = TakeoverWindow { DatesForm(dates: dates) }
+		defer { window.close() }
+		await window.settle(0.6)
+		let picker = try firstPicker(in: window), text = CGPoint(x: 10, y: picker.bounds.midY)
+		try #require(window.window.makeFirstResponder(picker))
+		for (key, code) in [("\u{F703}", 124), ("\t", 48), ("", 63)] as [(String, UInt16)] {
+			window.typeKey(key, code: code)
+			#expect(picker.minDate == first, "\(code)")
+		}
+		try #require(window.window.makeFirstResponder(nil) && window.window.makeFirstResponder(picker))
+		await quickly(["1"], in: window) {
+			#expect(picker.minDate == nil)
+			let point = picker.convert(text, to: nil)
+			_ = try? click(CGPoint(x: point.x, y: window.host.bounds.height - point.y), in: window)
+			#expect(picker.minDate == first && dates.shown[0] == "2027-01-15", "before a calendar can open")
+		}
+	}
+
+	@Test func aGoalsYearOfTwoDigits() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let goals = GoalsScreenModel(workspace: workspace)
+			await goals.load()
+			for year in ["26", "28"] {
+				let window = TakeoverWindow(size: CGSize(width: 1100, height: 900)) { PresentedOnce(size: .medium) { NewGoalSheet(goals: goals).environment(\.locale, Locale(identifier: "en_US")) } }
+				defer { window.close() }
+				try await window.waitForTextFocus()
+				try await window.type("Canoe \(year)")
+				_ = try await Press.enabled("newGoal.create", in: window)
+				let create = try await window.middle(of: "newGoal.create"), picker = try picker(in: window)
+				let first = CivilDate.text(try #require(picker.minDate)), typed = "20\(year)" + CivilDate.text(picker.dateValue).dropFirst(4)
+				try #require(window.window.makeFirstResponder(picker))
+				try await quickly(["\t", "\t"] + year.map(String.init), in: window) { try click(create, in: window) }
+				#expect(await window.until(20) { window.center.entries.isEmpty })
+				#expect(goals.goals.first { $0.name == "Canoe \(year)" }?.targetDate == max(first, typed))
+			}
 		}
 	}
 

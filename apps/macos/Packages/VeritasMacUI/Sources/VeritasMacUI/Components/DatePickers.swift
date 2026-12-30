@@ -19,10 +19,13 @@ enum DateTyping {
 	fileprivate static func saw(_ event: NSEvent) {
 		guard let picker = event.window?.firstResponder as? NSDatePicker else { return }
 		if event.type == .keyDown {
-			DateYears.shared.types(in: picker)
-		} else if !picker.bounds.contains(picker.convert(event.locationInWindow, from: nil)) {
-			handOver(picker)
+			if let typed = event.characters, !typed.isEmpty, typed.allSatisfy(\.isNumber) { DateYears.shared.types(in: picker) }
+			return
 		}
+		let point = picker.convert(event.locationInWindow, from: nil)
+		// The stepper changes the part being typed, which handing over would forget.
+		let opensCalendar = DateYears.shared.isTyping(in: picker) && !picker.subviews.contains { $0.frame.contains(point) }
+		if !picker.bounds.contains(point) || opensCalendar { handOver(picker) }
 	}
 
 	/// For a press with no click, such as VoiceOver's.
@@ -36,12 +39,14 @@ enum DateTyping {
 	}
 }
 
-/// Reads a year typed as "26" as 2026. AppKit takes it for the year 26, and in a field with an earliest day it hands over that
-/// day instead, so the earliest day is off while someone types and kept to here.
+/// Reads a year typed as "26" as 2026, and "98" as 1998 where 2098 is too late. AppKit takes it for the year 26, and in a
+/// field with an earliest day it hands over that day instead, so the earliest day is off while someone types and kept to here.
 @MainActor
 private final class DateYears: NSObject, NSDatePickerCellDelegate {
 	static let shared = DateYears()
 	private let earliest = NSMapTable<NSDatePickerCell, NSDate>.weakToStrongObjects()
+
+	func isTyping(in picker: NSDatePicker) -> Bool { (picker.cell as? NSDatePickerCell).map { earliest.object(forKey: $0) != nil } ?? false }
 
 	func types(in picker: NSDatePicker) {
 		picker.delegate = self
@@ -51,11 +56,11 @@ private final class DateYears: NSObject, NSDatePickerCellDelegate {
 	}
 
 	func datePickerCell(_ cell: NSDatePickerCell, validateProposedDateValue proposed: AutoreleasingUnsafeMutablePointer<NSDate>, timeInterval: UnsafeMutablePointer<TimeInterval>?) {
-		var date = DateTyping.withWholeYear(proposed.pointee as Date)
 		if let first = earliest.object(forKey: cell) {
 			earliest.removeObject(forKey: cell)
 			if cell.minDate == nil { cell.minDate = first as Date }
 		}
+		var date = DateTyping.withWholeYear(proposed.pointee as Date, from: cell.minDate, to: cell.maxDate)
 		if let first = cell.minDate { date = max(date, first) }
 		if let last = cell.maxDate { date = min(date, last) }
 		proposed.pointee = date as NSDate
@@ -95,10 +100,14 @@ private struct DateClicks: NSViewRepresentable {
 }
 
 extension DateTyping {
-	static func withWholeYear(_ date: Date) -> Date {
+	nonisolated static func withWholeYear(_ date: Date, from first: Date? = nil, to last: Date? = nil) -> Date {
 		let calendar = Calendar(identifier: .gregorian)
 		var parts = calendar.dateComponents([.era, .year, .month, .day, .hour, .minute, .second], from: date)
 		guard parts.era == 1, let year = parts.year, year < 100 else { return date }
+		if let last, year + 2_000 > calendar.component(.year, from: last) {
+			parts.year = year + 1_900
+			if let earlier = calendar.date(from: parts), earlier <= last, first.map({ earlier >= $0 }) ?? true { return earlier }
+		}
 		parts.year = year + 2_000
 		return calendar.date(from: parts) ?? date
 	}
