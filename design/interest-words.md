@@ -230,9 +230,9 @@ Every field that takes a rate.
 | Later payments may have paid all of it, line | Later payments may already have paid all of this, leaving nothing to add. |
 | A row that may be the interest, title | Is this {month}'s interest? |
 | Unpaid interest typed in Loan details, its row's title and the heading of its Edit… | Unpaid interest on {date} |
-| Its line, when none of the lines above applies | From your statement |
+| Its line, when none of the lines above applies | Brings the loan's unpaid interest up to what you entered |
 | Its row when another may be it, title | Is this the unpaid interest on {date}? |
-| Its booked figure that would now be different, title | The unpaid interest on {date} now comes to {amount} |
+| Its booked figure that would now be different, title | The unpaid interest entry on {date} is now {amount} |
 | Its line | {payee}, {amount} on {date} |
 | Its buttons | No, Add {amount}, Yes, That's It |
 | A booked figure that would now be different, title | {Month}'s interest now comes to {amount} |
@@ -497,12 +497,12 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Its choices | Add as {month}'s interest, Add as new |
 | A possible match for a month with no entry and none waiting, caption | {Month}'s interest comes to about {amount}. |
 | Its choices | Add as {month}'s interest, Add as new |
-| A possible match for unpaid interest typed in Loan details, waiting, caption | The unpaid interest on {date}, {amount}, is waiting. |
-| The same, with no entry and none waiting, caption | The unpaid interest on {date} comes to {amount}. |
+| A possible match for unpaid interest typed in Loan details, waiting, caption | The unpaid interest entry on {date}, {amount}, is waiting. |
+| The same, with no entry and none waiting, caption | The unpaid interest entry on {date} is {amount}. |
 | Its choices, either way | Add as the Unpaid Interest on {date}, Add as new |
 | The same, with an entry already in the register, caption | Unpaid interest on {date} |
 | Another line for a month the bank already sent, caption | {Month} already has interest from your bank. |
-| The same for unpaid interest typed in Loan details, caption | The unpaid interest on {date} already has your bank's figure. |
+| The same for unpaid interest typed in Loan details, caption | The unpaid interest entry on {date} already has your bank's figure. |
 | Summary, taking the bank's figure, one | replaces 1 interest entry with your bank's figure |
 | Summary, taking the bank's figure, several | replaces {n} interest entries with your bank's figures |
 | A loan that's being paid, under its interest line | This loan's interest comes from its payments. |

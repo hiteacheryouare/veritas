@@ -28,6 +28,7 @@ struct NeedsRow<Actions: View>: View {
 	let identifier: String
 	var tile: AnyView?
 	var amount: String?
+	var isEstimate = true
 	var spoken: String?
 	var problem: String?
 	var insets = true
@@ -60,7 +61,15 @@ struct NeedsRow<Actions: View>: View {
 					}
 				}
 				.frame(maxWidth: .infinity, alignment: .leading)
-				if let amount { EstimateFigure(text: amount) }
+				if let amount {
+					if isEstimate {
+						EstimateFigure(text: amount)
+					} else {
+						Text(amount)
+							.font(.figures(.heading, weight: .semibold))
+							.fixedSize()
+					}
+				}
 			}
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel([spoken ?? [title, line].filter { !$0.isEmpty }.joined(separator: ", "), problem].compactMap(\.self).joined(separator: ", "))
@@ -147,7 +156,7 @@ struct InterestEntryRow: View {
 
 	var body: some View {
 		NeedsRow(
-			title: title, line: line, identifier: id, tile: tile, amount: answers.workspace.format.amount(entry.amount),
+			title: title, line: line, identifier: id, tile: tile, amount: answers.workspace.format.amount(entry.amount), isEstimate: entry.isEstimate,
 			spoken: spoken, problem: isOldest && !isEditing ? answers.problems[entry.accountId] : nil, insets: cancel == nil,
 			endsInMenu: cancel == nil && endsInMenu, answersWidth: answersWidth, hasAnswers: isOldest,
 			spokenActions: isOldest && answers.canAnswer ? AnyView(spokenActions) : nil

@@ -395,7 +395,7 @@ public struct InterestWords: Equatable, Sendable {
 	public func name(_ entry: InterestEntry) -> String { name(entry.end, unpaidId: entry.unpaidId) }
 	public func name(_ line: ImportInterest) -> String { name(line.end, unpaidId: line.unpaidId) }
 	private func name(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "\(Self.unpaidInterest) on \(day(end))" }
-	private func openingSentence(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "The \(unpaid(on: end))" }
+	private func openingSentence(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "The unpaid interest entry on \(day(end))" }
 	private func inSentence(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "the \(unpaid(on: end))" }
 	public static func addAll(_ count: UInt32) -> String { "Add All \(count)" }
 
@@ -416,10 +416,10 @@ public struct InterestWords: Equatable, Sendable {
 				? "Later payments may already have paid all of this, leaving nothing to add."
 				: "Later payments may already have paid \(amount(later.paid)) of this, leaving \(amount(later.left)) to add."
 		}
-		return entry.unpaidId == nil ? rates(entry, spoken: false) : Self.fromStatement
+		return entry.unpaidId == nil ? rates(entry, spoken: false) : Self.bringsUp
 	}
 
-	private static let fromStatement = "From your statement"
+	private static let bringsUp = "Brings the loan's unpaid interest up to what you entered"
 
 	func rates(_ entry: InterestEntry, spoken: Bool) -> String {
 		func text(_ days: InterestRateDays) -> String { spoken ? spokenRate(days.rateE8, days.basis) : rate(days.rateE8, days.basis) }
@@ -433,10 +433,20 @@ public struct InterestWords: Equatable, Sendable {
 
 	public func noAdd(_ entry: InterestEntry) -> String { "No, Add \(amount(entry.amount))" }
 	public func revised(_ revision: InterestRevision) -> String {
-		"\(openingSentence(revision.end, unpaidId: revision.unpaidId)) now comes to \(amount(revision.now))"
+		"\(openingSentence(revision.end, unpaidId: revision.unpaidId)) \(revision.unpaidId == nil ? "now comes to" : "is now") \(amount(revision.now))"
 	}
 	public func keep(_ amount: Int64) -> String { "Keep \(self.amount(amount))" }
 	public func use(_ amount: Int64) -> String { "Use \(self.amount(amount))" }
+	/// A loan's interest is below zero in a file, and nobody chooses between two minus signs.
+	public func choice(_ action: ImportRowAction, for row: ImportPreviewRow) -> String {
+		guard let interest = row.interest else { return "" }
+		return switch action {
+		case .asInterest: interest.figure == .missing ? addAs(interest) : use(abs(row.amount))
+		case .attach: keep(abs(interest.existing?.amount ?? row.amount))
+		case .add: interest.figure == .missing ? ImportWords.addAsNew : Self.addBoth
+		case .skip: ImportWords.leaveOut
+		}
+	}
 
 	// MARK: Months left out
 
@@ -462,12 +472,11 @@ public struct InterestWords: Equatable, Sendable {
 		[Self.title(hidden), about(hidden.total), rates(hidden, spoken: true)].compactMap(\.self).joined(separator: ", ")
 	}
 
-	/// `after` is the one before it that hasn't been answered. A figure from their statement isn't "about" anything.
+	/// `after` is the one before it that hasn't been answered.
 	public func spoken(_ entry: InterestEntry, after earlier: InterestEntry?) -> String {
-		let isUnpaid = entry.unpaidId != nil
-		let facts = entry.candidate == nil && !entry.hasNote && !isUnpaid ? rates(entry, spoken: true) : line(entry)
+		let facts = entry.candidate == nil && !entry.hasNote && entry.isEstimate ? rates(entry, spoken: true) : line(entry)
 		let after = earlier.map { $0.unpaidId == nil ? "after \(Self.month($0.end))'s" : "after the \(unpaid(on: $0.end))" }
-		return [title(entry), isUnpaid ? amount(entry.amount) : about(entry.amount), facts, after].compactMap(\.self).joined(separator: ", ")
+		return [title(entry), entry.isEstimate ? about(entry.amount) : amount(entry.amount), facts, after].compactMap(\.self).joined(separator: ", ")
 	}
 
 	// MARK: Toasts
@@ -679,18 +688,18 @@ public struct InterestWords: Equatable, Sendable {
 	public static let isThisTheInterest = "Is this the interest?"
 	public static let addBoth = "Add both"
 	public func isWaiting(_ entry: InterestEntry) -> String {
-		"\(openingSentence(entry.end, unpaidId: entry.unpaidId)), \(entry.unpaidId == nil ? about(entry.amount) : amount(entry.amount)), is waiting."
+		"\(openingSentence(entry.end, unpaidId: entry.unpaidId)), \(entry.isEstimate ? about(entry.amount) : amount(entry.amount)), is waiting."
 	}
 	/// `estimate` is signed as the file's line is, and a loan's interest takes its balance down.
 	public func comesTo(_ line: ImportInterest, _ estimate: Int64) -> String {
 		let figure = abs(estimate)
-		return "\(openingSentence(line.end, unpaidId: line.unpaidId)) comes to \(line.unpaidId == nil ? about(figure) : amount(figure))."
+		return "\(openingSentence(line.end, unpaidId: line.unpaidId)) \(line.unpaidId == nil ? "comes to \(about(figure))" : "is \(amount(figure))")."
 	}
 	public func addAs(_ line: ImportInterest) -> String {
 		line.unpaidId == nil ? "Add as \(Self.interest(line.end))" : "Add as the Unpaid Interest on \(day(line.end))"
 	}
 	public func alreadyFromBank(_ line: ImportInterest) -> String {
-		line.unpaidId == nil ? "\(Self.month(line.end)) already has interest from your bank." : "The \(unpaid(on: line.end)) already has your bank's figure."
+		line.unpaidId == nil ? "\(Self.month(line.end)) already has interest from your bank." : "\(openingSentence(line.end, unpaidId: line.unpaidId)) already has your bank's figure."
 	}
 	public static let inPayments = "This loan's interest comes from its payments."
 	public static let estimate = "Estimate"

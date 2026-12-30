@@ -1647,7 +1647,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **Later payments may have paid it:** the line says how much of the interest they may have paid and what is left to add. One line shows, the first that applies: a match, reconciled past, no rate, then this.
 - **It may already be there:** when a row in the register looks like this interest, the row asks "Is this January's interest?" and names it, with "No, Add 36.64" and "Yes, That's It". Neither is the default.
 - **Something changed later:** "January's interest now comes to 34.95", with Keep and Use naming both figures.
-- **Unpaid interest typed in Loan details** has a row of its own, named by its date and never by a month: "Unpaid interest on Mar 20", with "From your statement" where a month has its rates and days. It takes its turn by date like the others, has the same answers, and is never left out of a long list. A match, reconciled past or later payments replace its line as they do a month's.
+- **Unpaid interest typed in Loan details** has a row of its own, named by its date and never by a month: "Unpaid interest on Mar 20", with "Brings the loan's unpaid interest up to what you entered" where a month has its rates and days. Its amount is exact, so it has no "about" and is in `text-primary`. It takes its turn by date like the others, has the same answers, and is never left out of a long list. A match, reconciled past or later payments replace its line as they do a month's.
 - **A row typed by hand** in a savings account has "Mark as Interest" in its context menu.
 - **No rate for some of the days:** the title says where it starts and the line says why.
 

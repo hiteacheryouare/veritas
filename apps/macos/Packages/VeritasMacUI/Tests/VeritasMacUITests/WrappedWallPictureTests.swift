@@ -83,7 +83,7 @@ struct WrappedWallPictureTests {
 		try lines(in: try #require(WrappedExport.png(card)))
 	}
 
-	private static func lines(in png: Data) throws -> [String] {
+	static func lines(in png: Data) throws -> [String] {
 		let image = try #require(NSBitmapImageRep(data: png)?.cgImage)
 		let request = VNRecognizeTextRequest()
 		request.recognitionLevel = .accurate

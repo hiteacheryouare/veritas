@@ -35,22 +35,12 @@ struct InterestChoiceRows: View {
 				}
 				if row.asksAboutInterest {
 					Picker("\(InterestWords.isThisTheInterest) \(title)", selection: Binding(get: { chosen }, set: { if let action = $0 { choose(action) } })) {
-						ForEach(row.interestChoices, id: \.self) { Text(label($0)).tag(ImportRowAction?.some($0)) }
+						ForEach(row.interestChoices, id: \.self) { Text(words.choice($0, for: row)).tag(ImportRowAction?.some($0)) }
 					}
 					.segmentedChoice()
 					.accessibilityIdentifier(identifier)
 				}
 			}
-		}
-	}
-
-	private func label(_ action: ImportRowAction) -> String {
-		guard let interest = row.interest else { return "" }
-		switch action {
-		case .asInterest: return interest.figure == .missing ? words.addAs(interest) : words.use(row.amount)
-		case .attach: return words.keep(interest.existing?.amount ?? row.amount)
-		case .add: return interest.figure == .missing ? ImportWords.addAsNew : InterestWords.addBoth
-		case .skip: return ImportWords.leaveOut
 		}
 	}
 }

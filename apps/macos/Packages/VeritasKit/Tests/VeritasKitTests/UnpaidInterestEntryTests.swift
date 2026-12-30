@@ -19,14 +19,16 @@ struct UnpaidInterestEntryTests {
 		#expect(words.title(typed) == "Unpaid interest on Mar 20" && words.name(typed) == "Unpaid interest on Mar 20")
 		#expect(words.first(typed, of: 3) == "Unpaid interest on Mar 20, the first of 3" && words.first(typed, of: 1) == "Unpaid interest on Mar 20")
 		#expect(words.firstInterest(typed) == "First, the unpaid interest on Mar 20")
-		#expect(words.line(typed) == "From your statement")
-		#expect(words.revised(InterestRevision(end: "2026-03-20", recorded: 9_000, now: 8_500, unpaidId: "u1")) == "The unpaid interest on Mar 20 now comes to 85.00")
+		#expect(words.line(typed) == "Brings the loan's unpaid interest up to what you entered")
+		#expect(words.revised(InterestRevision(end: "2026-03-20", recorded: 9_000, now: 8_500, unpaidId: "u1")) == "The unpaid interest entry on Mar 20 is now 85.00")
+		#expect(words.revised(InterestRevision(end: "2026-03-20", recorded: 9_000, now: 8_500)) == "March's interest now comes to 85.00")
 		#expect(words.added(typed, on: "2026-03-22") == "Added the unpaid interest on Mar 22", "the day they chose for it")
 		#expect(words.added(march, on: "2026-03-22") == "Added March's interest")
 	}
 
-	@Test func itReadsAsTheStatementsFigureAndNotAsOurs() {
-		#expect(words.spoken(typed, after: nil) == "Unpaid interest on Mar 20, 90.00, From your statement")
+	@Test func itReadsAsAnExactFigureAndNotAsOurEstimate() {
+		#expect(!typed.isEstimate && march.isEstimate, "what the row draws \"about\" before")
+		#expect(words.spoken(typed, after: nil) == "Unpaid interest on Mar 20, 90.00, Brings the loan's unpaid interest up to what you entered")
 		#expect(words.spoken(march, after: typed).hasSuffix(", after the unpaid interest on Mar 20"))
 		#expect(words.spoken(typed, after: march).hasSuffix(", after March's"))
 	}
@@ -147,13 +149,32 @@ struct UnpaidInterestEntryTests {
 
 	@Test func aBanksLineNamesItByItsDate() {
 		let line = ImportInterest(start: "2026-03-20", end: "2026-03-20", figure: .missing, estimate: -9_000, existing: nil, asks: true, unpaidId: "u1")
-		#expect(words.isWaiting(typed) == "The unpaid interest on Mar 20, 90.00, is waiting.")
+		#expect(words.isWaiting(typed) == "The unpaid interest entry on Mar 20, 90.00, is waiting.")
 		#expect(words.isWaiting(march) == "March's interest, about 67.07, is waiting.")
-		#expect(words.comesTo(line, -9_000) == "The unpaid interest on Mar 20 comes to 90.00.")
+		#expect(words.comesTo(line, -9_000) == "The unpaid interest entry on Mar 20 is 90.00.")
 		#expect(words.addAs(line) == "Add as the Unpaid Interest on Mar 20" && words.name(line) == "Unpaid interest on Mar 20")
-		#expect(words.alreadyFromBank(line) == "The unpaid interest on Mar 20 already has your bank's figure.")
+		#expect(words.alreadyFromBank(line) == "The unpaid interest entry on Mar 20 already has your bank's figure.")
 		let months = ImportInterest(start: "2026-03-01", end: "2026-03-20", figure: .banks, estimate: nil, existing: nil, asks: false)
 		#expect(words.alreadyFromBank(months) == "March already has interest from your bank.")
+	}
+
+	/// A file has a loan's interest below zero.
+	@Test func theChoicesNameAmountsWithoutASign() {
+		func choices(_ figure: ImportInterestFigure, sign: Int64, unpaidID: String?) -> [String] {
+			let entered = ImportExistingRow(transactionId: "ours", date: "2026-03-20", amount: sign * 7_800, payee: nil, notes: nil, reconciled: false)
+			let row = ImportPreviewRow(
+				index: 0, date: "2026-03-21", amount: sign * 9_000, payee: nil, notes: nil, splitLines: 0,
+				status: .interest(interest: ImportInterest(start: "2026-03-01", end: "2026-03-20", figure: figure, estimate: nil, existing: entered, asks: true, unpaidId: unpaidID)),
+				defaultAction: .skip, allowedActions: [.skip, .add, .attach, .asInterest]
+			)
+			return row.interestChoices.map { words.choice($0, for: row) }
+		}
+		for unpaidID in [nil, "u1"] {
+			for sign: Int64 in [-1, 1] {
+				#expect(choices(.estimate, sign: sign, unpaidID: unpaidID) == ["Use 90.00", "Keep 78.00", "Add both"])
+				#expect(choices(.own, sign: sign, unpaidID: unpaidID) == ["Keep 78.00", "Use 90.00", "Add both"])
+			}
+		}
 	}
 
 	/// The period that ends that day and the typed figure each have their own line.

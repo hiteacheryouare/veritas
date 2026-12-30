@@ -7,6 +7,8 @@ extension InterestEntry: Identifiable {
 	public var id: String { [accountId, end, unpaidId].compactMap(\.self).joined(separator: ".") }
 	/// Something to know before adding it, in place of its rates.
 	public var hasNote: Bool { reconciledPast != nil || noRate != nil || mayBePaid != nil }
+	/// Unpaid interest the person typed isn't: it is exactly what brings the loan to their figure.
+	public var isEstimate: Bool { unpaidId == nil }
 }
 
 extension InterestRevision: Identifiable {
