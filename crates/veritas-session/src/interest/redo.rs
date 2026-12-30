@@ -27,6 +27,13 @@ pub struct Reworked {
 	pub now: Figure,
 }
 
+impl Reworked {
+	/// Oldest first, and a period's before what the person typed.
+	pub(super) fn order(&self) -> (CivilDate, CivilDate, bool) {
+		(self.was.on, self.now.on, self.was.is_unpaid)
+	}
+}
+
 /// Why a row stays as it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fixed {
@@ -418,7 +425,7 @@ impl<'a> Setups<'a> {
 			}
 		}
 		self.write(&mut redone, (&out, &waiting), (changed, typed))?;
-		redone.reworked.sort_by_key(|one| (one.was.on, one.now.on));
+		redone.reworked.sort_by_key(Reworked::order);
 		redone.removed.dates.sort_unstable();
 		Ok(redone)
 	}

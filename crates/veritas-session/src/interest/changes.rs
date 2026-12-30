@@ -90,9 +90,9 @@ pub fn with_changes(
 		changes.net = changes.net.checked_add(new.amount)?;
 		changes.added.push(new);
 	}
-	changes.changed.sort_by_key(|one| (one.was.on, one.now.on));
-	changes.added.sort_by_key(|one| one.on);
-	changes.removed.sort_by_key(|one| one.on);
+	changes.changed.sort_by_key(Reworked::order);
+	changes.added.sort_by_key(|one| (one.on, one.is_unpaid));
+	changes.removed.sort_by_key(|one| (one.on, one.is_unpaid));
 	changes.stays.sort_by_key(|one| one.row.on);
 	Ok((rows, changes))
 }
