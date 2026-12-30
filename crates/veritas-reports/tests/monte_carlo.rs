@@ -1697,7 +1697,18 @@ fn series_label(config: &MonteCarloConfig, series: &CashflowSeries) -> String {
 	}
 }
 
-fn series_json(config: &MonteCarloConfig, series: &CashflowSeries) -> Value {
+/// Actual's scale step for our colour: it wraps at its nine steps and money
+/// out counts down from the last, where we keep a place and reverse only the
+/// six slots.
+fn actual_step(place: usize, money_out: bool) -> usize {
+	if !money_out {
+		return place % 9;
+	}
+	let order = if place < 6 { 5 - place } else { place };
+	8 - order % 9
+}
+
+fn series_json(config: &MonteCarloConfig, series: &CashflowSeries, money_out: bool) -> Value {
 	let kind = match series.kind {
 		CashflowSeriesKind::Pot => "pot",
 		CashflowSeriesKind::Income => "income",
@@ -1708,7 +1719,12 @@ fn series_json(config: &MonteCarloConfig, series: &CashflowSeries) -> Value {
 		CashflowSeriesKind::LumpSum => "lumpSum",
 	};
 	let color = match series.color {
-		SeriesColor::Palette(index) => format!("var(--color-chartQual{})", index + 1),
+		SeriesColor::Palette(place) => {
+			format!(
+				"var(--color-chartQual{})",
+				actual_step(place, money_out) + 1
+			)
+		}
 		SeriesColor::Negative => "var(--color-reportsNumberNegative)".to_owned(),
 	};
 	json!({"kind": kind, "label": series_label(config, series), "color": color})
@@ -1871,18 +1887,18 @@ fn d73_monte_carlo_report_page_matches_actual() {
 					)
 					.collect()
 			};
-			let ours_series = |list: &[CashflowSeries]| -> Vec<Value> {
+			let ours_series = |list: &[CashflowSeries], money_out: bool| -> Vec<Value> {
 				list.iter()
-					.map(|series| series_json(&detail.config, series))
+					.map(|series| series_json(&detail.config, series, money_out))
 					.collect()
 			};
 			assert_eq!(
-				ours_series(&chart.inflow),
+				ours_series(&chart.inflow, false),
 				series_of("inflowSeries"),
 				"{label}: money in"
 			);
 			assert_eq!(
-				ours_series(&chart.outflow),
+				ours_series(&chart.outflow, true),
 				series_of("outflowSeries"),
 				"{label}: money out"
 			);

@@ -1,3 +1,4 @@
+import AppKit
 import Charts
 import SwiftUI
 import VeritasCore
@@ -80,7 +81,7 @@ struct CustomReportPage: View {
 	}
 
 	@ViewBuilder private func graph(_ data: CustomReportData) -> some View {
-		let chart = CustomReportChart(data: data, settings: view.settings, format: format, expanded: true)
+		let chart = CustomReportChart(data: data, settings: view.settings, format: format, expanded: true, nameMargin: withoutColor ? DonutLabels.width : nil)
 		if CustomReportChart.colorsGroups(view.settings) {
 			let legend = ReportLegend(series: CustomReportChart.legend(data, settings: view.settings, withoutColor: withoutColor))
 			ViewThatFits(in: .horizontal) {
@@ -131,10 +132,16 @@ struct CustomReportCard: View {
 						}
 					}
 				} else if withoutColor, CustomReportChart.colorsGroups(view.settings) {
-					VStack(alignment: .leading, spacing: Spacing.s2) {
-						CustomReportChart(data: data, settings: view.settings, format: format)
-						ReportLegend(series: CustomReportChart.legend(data, settings: view.settings, withoutColor: true), isGrid: ReportGraph(view.settings.graphType) == .donut)
-							.frame(height: 72)
+					GeometryReader { proxy in
+						let legend = CustomReportChart.legend(data, settings: view.settings, withoutColor: true)
+						let plan = CardChartRoom.plan(room: proxy.size, graph: ReportGraph(view.settings.graphType), groups: ReportSeries.all(data, balance: view.settings.balanceType), legend: legend.count)
+						VStack(alignment: .leading, spacing: CardChartRoom.legendGap) {
+							CustomReportChart(data: data, settings: view.settings, format: format, nameMargin: plan.nameMargin)
+							if let columns = plan.legendColumns {
+								ReportLegend(series: legend, columns: columns)
+									.frame(height: plan.legendHeight, alignment: .top)
+							}
+						}
 					}
 				} else {
 					CustomReportChart(data: data, settings: view.settings, format: format)
@@ -158,6 +165,8 @@ struct CustomReportChart: View {
 	let settings: CustomReportSettings
 	let format: MoneyFormat
 	var expanded = false
+	/// Each side's room for a donut's names; `nil` draws none and pads nothing.
+	var nameMargin: CGFloat?
 	@WithoutColor private var withoutColor
 
 	/// The legend's groups, top to bottom as a stack draws them when Differentiate Without Color is on.
@@ -220,6 +229,7 @@ struct CustomReportChart: View {
 				}
 			}
 			.accessibilityIdentifier("customReport.chart")
+			.reportsFrame("customReport.chart")
 	}
 
 	@ViewBuilder private var chart: some View {
@@ -232,29 +242,37 @@ struct CustomReportChart: View {
 						.foregroundStyle(by: .value("Group", group.id))
 				}
 				.chartPlotStyle { plot in
-					plot.padding(.horizontal, withoutColor ? DonutLabels.width : 0).padding(.vertical, withoutColor ? Spacing.s2 : 0)
+					plot.padding(.horizontal, nameMargin ?? 0).padding(.vertical, nameMargin == nil ? 0 : Spacing.s2)
 				}
 				.chartOverlay { proxy in
-					if withoutColor {
-						GeometryReader { geometry in
-							if let plot = proxy.plotFrame {
-								let rect = geometry[plot]
+					GeometryReader { geometry in
+						if let plot = proxy.plotFrame {
+							let rect = geometry[plot]
+							let side = min(rect.width, rect.height)
+							Color.clear
+								.frame(width: side, height: side)
+								.reportsFrame("customReport.ring")
+								.position(x: rect.midX, y: rect.midY)
+							if let margin = nameMargin {
+								let length = margin - Spacing.s2
 								let placed = DonutLabels.place(
 									series.map { abs(Double($0.total)) }, center: CGPoint(x: rect.midX, y: rect.midY),
-									radius: min(rect.width, rect.height) / 2, within: 0...geometry.size.height
+									radius: side / 2, within: 0...geometry.size.height, margin: margin
 								)
 								ForEach(placed, id: \.index) { label in
 									Text(series[label.index].name)
 										.font(.text(.caption, weight: .medium))
 										.foregroundStyle(.textPrimary)
 										.lineLimit(1)
-										.frame(width: DonutLabels.width - Spacing.s2, alignment: label.isRight ? .leading : .trailing)
-										.position(x: label.point.x + (label.isRight ? 1 : -1) * (DonutLabels.width - Spacing.s2) / 2, y: label.point.y)
+										.truncationMode(.tail)
+										.frame(width: length, alignment: label.isRight ? .leading : .trailing)
+										.reportsFrame("customReport.name.\(label.index)")
+										.position(x: label.point.x + (label.isRight ? 1 : -1) * length / 2, y: label.point.y)
 								}
 							}
 						}
-						.accessibilityHidden(true)
 					}
+					.accessibilityHidden(true)
 				}
 			case .table:
 				EmptyView()
@@ -295,15 +313,87 @@ struct CustomReportChart: View {
 	}
 }
 
+/// How a custom report card spends its room with Differentiate Without Color on. The chart keeps
+/// 88 pt first: a donut's ring, or any other chart's whole height. Donut names come next, all or
+/// none, then the legend, whole or not at all. With room for neither, the card draws as it does
+/// with the setting off.
+enum CardChartRoom {
+	static let leastChart: CGFloat = 88
+	static let legendColumn: CGFloat = 88
+	static let legendColumnGap = Spacing.s4
+	static let legendRowGap = Spacing.s2
+	static let legendGap = Spacing.s2
+	/// A caption line as SwiftUI sets it, measured once, so a row never clips its name.
+	@MainActor static let legendRow: CGFloat = max(10, ceil(NSHostingView(rootView: Text(verbatim: "Ag").font(.text(.caption)).fixedSize()).fittingSize.height))
+	private static let slack: CGFloat = 0.5
+
+	struct Plan: Equatable {
+		var nameMargin: CGFloat?
+		var legendColumns: Int?
+		var legendHeight: CGFloat = 0
+	}
+
+	@MainActor static func plan(room: CGSize, graph: ReportGraph, groups: [ReportSeries], legend count: Int) -> Plan {
+		var plan = Plan()
+		let isDonut = graph == .donut
+		let sizes = groups.map { abs(Double($0.total)) }
+		if isDonut, let margin = nameMargin(room: room, names: groups.map(\.name), sizes: sizes) {
+			plan.nameMargin = margin
+			let ring = min(room.height - 2 * Spacing.s2, room.width - 2 * margin)
+			let placed = DonutLabels.place(sizes, center: CGPoint(x: room.width / 2, y: room.height / 2), radius: ring / 2, within: 0...room.height, margin: margin)
+			if placed.count == sizes.filter({ $0 > 0 }).count { return plan }
+		}
+		guard count > 0 else { return plan }
+		let fit = max(1, Int((room.width + legendColumnGap) / (legendColumn + legendColumnGap)))
+		let columns = min(fit, count)
+		let rows = (count + columns - 1) / columns
+		let height = CGFloat(rows) * legendRow + CGFloat(rows - 1) * legendRowGap
+		let chart = room.height - height - legendGap
+		let kept = if isDonut, let margin = plan.nameMargin {
+			min(chart - 2 * Spacing.s2, room.width - 2 * margin)
+		} else if isDonut {
+			min(chart, room.width)
+		} else {
+			chart
+		}
+		if kept >= leastChart - slack {
+			plan.legendColumns = columns
+			plan.legendHeight = height
+		}
+		return plan
+	}
+
+	/// Each side's margin for the names of slices whose outer arc reaches 16 pt on the largest ring
+	/// the room allows: the widest name and 8 pt, or `nil` when the ring would be under 88 pt.
+	static func nameMargin(room: CGSize, names: [String], sizes: [Double]) -> CGFloat? {
+		let largest = min(room.height - 2 * Spacing.s2, room.width)
+		let named = zip(DonutLabels.spans(sizes), names).compactMap { span, name -> String? in
+			guard let span else { return nil }
+			return CGFloat(span.upperBound - span.lowerBound) * .pi * largest >= DonutLabels.leastArc ? name : nil
+		}
+		guard let widest = named.map(DonutLabels.nameWidth).max() else { return nil }
+		let margin = widest + Spacing.s2
+		return min(room.height - 2 * Spacing.s2, room.width - 2 * margin) >= leastChart - slack ? margin : nil
+	}
+}
+
 /// Names beside a donut's slices, with Differentiate Without Color on. A slice whose outer arc is
 /// shorter than a line gets none and keeps its name in the legend. Each name sits level with its
 /// slice's middle, 4 pt off the ring, placed largest first; one that would overlap or leave the
 /// chart moves by the least that works, 8 pt at most, and is left out if it would stop facing its slice.
 enum DonutLabels {
+	/// The page's margin each side. A card's fits its widest name.
 	static let width: CGFloat = 112
 	static let lineHeight: CGFloat = 16
 	static let leastArc: CGFloat = 16
 	static let mostShift: CGFloat = Spacing.s2
+	/// On a card a longer name truncates.
+	static let mostNameWidth: CGFloat = 72
+
+	static func nameWidth(_ name: String) -> CGFloat {
+		let font = NSFont.systemFont(ofSize: TextSize.caption.rawValue, weight: .medium)
+		return min(ceil((name as NSString).size(withAttributes: [.font: font]).width) + 1, mostNameWidth)
+	}
 
 	struct Placed {
 		let index: Int
@@ -336,13 +426,13 @@ enum DonutLabels {
 	}
 
 	/// The name's line box as drawn: starting at `point` and running away from the ring.
-	static func box(_ label: Placed) -> CGRect {
-		let length = width - Spacing.s2
+	static func box(_ label: Placed, margin: CGFloat = width) -> CGRect {
+		let length = margin - Spacing.s2
 		return CGRect(x: label.isRight ? label.point.x : label.point.x - length, y: label.point.y - lineHeight / 2, width: length, height: lineHeight)
 	}
 
 	/// `within` is the height names may use.
-	static func place(_ sizes: [Double], center: CGPoint, radius: CGFloat, within height: ClosedRange<CGFloat>) -> [Placed] {
+	static func place(_ sizes: [Double], center: CGPoint, radius: CGFloat, within height: ClosedRange<CGFloat>, margin: CGFloat = width) -> [Placed] {
 		let reach = radius + Spacing.s1
 		let top = height.lowerBound + lineHeight / 2
 		let bottom = height.upperBound - lineHeight / 2
@@ -372,15 +462,15 @@ enum DonutLabels {
 			let nearestRise = max(0, abs(y - center.y) - lineHeight / 2)
 			let out = nearestRise < reach ? (reach * reach - nearestRise * nearestRise).squareRoot() : 0
 			let label = Placed(index: index, point: CGPoint(x: center.x + (right ? out : -out), y: y), isRight: right)
-			guard faces(label, span: span, center: center) else { continue }
+			guard faces(label, span: span, center: center, margin: margin) else { continue }
 			placed.append(label)
 		}
 		return placed
 	}
 
 	/// The point of the name's box nearest the ring's center lies within its slice's angle.
-	static func faces(_ label: Placed, span: ClosedRange<Double>, center: CGPoint) -> Bool {
-		let line = box(label)
+	static func faces(_ label: Placed, span: ClosedRange<Double>, center: CGPoint, margin: CGFloat = width) -> Bool {
+		let line = box(label, margin: margin)
 		let nearest = CGPoint(x: min(max(center.x, line.minX), line.maxX), y: min(max(center.y, line.minY), line.maxY))
 		guard let at = fraction(of: nearest, around: center) else { return false }
 		return span.contains(at) || span.contains(at + 1)
@@ -395,7 +485,8 @@ struct StackGap: Shape {
 }
 
 /// Actual's legend beside the graph: every group with its color, scrolling
-/// when there are more than fit.
+/// when there are more than fit. On a card it's a grid read across that
+/// never scrolls, as the card only draws it when every group fits.
 struct ReportLegend: View {
 	struct Entry: Identifiable {
 		let id: String
@@ -404,12 +495,11 @@ struct ReportLegend: View {
 	}
 
 	let series: [Entry]
-	/// A donut card's names read across in ring order, in as many columns as fit.
-	var isGrid = false
+	var columns: Int?
 
-	init(series: [ReportSeries], isGrid: Bool = false) {
+	init(series: [ReportSeries], columns: Int? = nil) {
 		self.series = series.map { Entry(id: $0.id, name: $0.name, color: $0.color) }
-		self.isGrid = isGrid
+		self.columns = columns
 	}
 
 	init(accounts: [NetWorthCardSeries]) {
@@ -417,21 +507,27 @@ struct ReportLegend: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			Group {
-				if isGrid {
-					LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Spacing.s4, alignment: .leading)], alignment: .leading, spacing: Spacing.s2) {
-						entries
-					}
-				} else {
-					VStack(alignment: .leading, spacing: Spacing.s2) { entries }
+		Group {
+			if let columns {
+				LazyVGrid(
+					columns: Array(repeating: GridItem(.flexible(minimum: CardChartRoom.legendColumn), spacing: CardChartRoom.legendColumnGap, alignment: .leading), count: columns),
+					alignment: .leading, spacing: CardChartRoom.legendRowGap
+				) {
+					entries
 				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.reportsFrame("customReport.legend.entries")
+			} else {
+				ScrollView {
+					VStack(alignment: .leading, spacing: Spacing.s2) { entries }
+						.frame(maxWidth: .infinity, alignment: .leading)
+				}
+				.scrollIndicators(.automatic)
 			}
-			.frame(maxWidth: .infinity, alignment: .leading)
 		}
-		.scrollIndicators(.automatic)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("customReport.legend")
+		.reportsFrame("customReport.legend")
 	}
 
 	private var entries: some View {
@@ -442,6 +538,7 @@ struct ReportLegend: View {
 					.frame(width: 10, height: 10)
 				Text(group.name).lineLimit(1).truncationMode(.tail)
 			}
+			.frame(height: columns == nil ? nil : CardChartRoom.legendRow)
 			.font(.text(.caption))
 			.help(group.name)
 		}

@@ -39,7 +39,9 @@ pub struct NetWorthStack {
 	pub name: String,
 	/// The account's balance at each period.
 	pub balances: Vec<Money>,
-	/// `chartQual1` to `chartQual9`, as 0 to 8.
+	/// The account's place in the stack. Actual wraps it at its nine colours
+	/// (`chartQual1` to `chartQual9`); Veritas never wraps, so no two accounts
+	/// share a colour, and the app draws every place past the sixth graphite.
 	pub color: u8,
 }
 
@@ -64,9 +66,6 @@ pub struct NetWorthCard {
 	/// summed over the periods, smallest first, ties in account order.
 	pub stacked: Vec<NetWorthStack>,
 }
-
-/// `getColorScale('qualitative')`'s length.
-const PALETTE: u8 = 9;
 
 struct AccountBalances {
 	starting: Money,
@@ -335,12 +334,12 @@ pub fn net_worth_card(
 	stacked.sort_by_key(|(sum, ..)| *sum);
 	let stacked = stacked
 		.into_iter()
-		.zip((0..PALETTE).cycle())
-		.map(|((_, account, name, balances), color)| NetWorthStack {
+		.enumerate()
+		.map(|(place, (_, account, name, balances))| NetWorthStack {
 			account,
 			name,
 			balances,
-			color,
+			color: u8::try_from(place).unwrap_or(u8::MAX),
 		})
 		.collect();
 	let first = periods

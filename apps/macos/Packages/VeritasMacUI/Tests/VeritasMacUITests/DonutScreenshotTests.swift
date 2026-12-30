@@ -6,8 +6,8 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// A ten-slice donut card with Differentiate Without Color on, and once off, light and dark,
-/// into target/screenshots/without-color.
+/// A ten-slice donut card with Differentiate Without Color on, and once off, then custom report
+/// cards at their dashboard sizes, light and dark, into target/screenshots/without-color.
 @MainActor
 @Suite(.processGlobals)
 struct DonutScreenshotTests {
@@ -36,6 +36,31 @@ struct DonutScreenshotTests {
 		try render(card(true), named: "donut-card", size: CGSize(width: 520, height: 320))
 		try render(card(true), named: "donut-card-short", size: CGSize(width: 520, height: 240))
 		try render(card(false), named: "donut-card-setting-off", size: CGSize(width: 520, height: 320))
+	}
+
+	/// Custom report cards at the sizes a dashboard gives them, with the setting on.
+	@Test func cardsAtTheirDashboardSizes() throws {
+		typealias Room = CustomReportCardRoomTests
+		let shots: [(String, Room.Graph, Int64, Int64, Room.Page, [String], [Int64])] = [
+			("2x2", .donut, 2, 2, .usual, Room.names, Room.sizes),
+			("3x2", .donut, 3, 2, .usual, Room.names, Room.sizes),
+			("4x2", .donut, 4, 2, .usual, Room.names, Room.sizes),
+			("4x3", .donut, 4, 3, .usual, Room.names, Room.sizes),
+			("6x2", .donut, 6, 2, .usual, Room.names, Room.sizes),
+			("stack-4x2", .stack, 4, 2, .usual, Array(Room.names.prefix(6)), Array(Room.sizes.prefix(6))),
+			("4x2-long-name-narrowest", .donut, 4, 2, .narrowest, ["Rent and every utility the flat has"] + Room.names.dropFirst(), Room.sizes),
+		]
+		for (name, graph, columns, rows, page, names, sizes) in shots {
+			let size = CGSize(width: CGFloat(columns) * page.column + CGFloat(columns - 1) * DashboardGrid.gap, height: DashboardGrid.height(rows))
+			let card = DashboardCard(id: name, kind: .customReport, rawKind: "custom-report", x: 0, y: 0, width: columns, height: rows, config: .empty, content: .customReport(report: Room.card(graph, names: names, sizes: sizes)))
+			let face = DashboardCardFace(card: card, format: MoneyFormat(currencySymbol: "$"))
+				.frame(width: size.width, height: size.height)
+				.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
+				.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+				.padding(Spacing.s4)
+				.environment(\.withoutColorOverride, true)
+			try render(face, named: "card-\(name)", size: CGSize(width: size.width + 2 * Spacing.s4, height: size.height + 2 * Spacing.s4))
+		}
 	}
 
 	private func render(_ view: some View, named name: String, size: CGSize) throws {
