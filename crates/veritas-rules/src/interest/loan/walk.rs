@@ -61,6 +61,8 @@ pub(super) struct Walk<'a> {
 	pub(super) rests: BTreeMap<CivilDate, Money>,
 	/// The payoffs that settled something, and how much of it can come back.
 	pub(super) settled: Vec<Back>,
+	/// Where each payoff left what is covered.
+	pub(super) since_payoffs: Vec<SincePayoff>,
 	/// What a payoff can give back to the period it was made in, when that isn't
 	/// added yet.
 	pub(super) put_back: Option<Money>,
@@ -82,6 +84,17 @@ pub(super) struct Walk<'a> {
 pub(super) struct Back {
 	pub(super) on: CivilDate,
 	pub(super) left: Money,
+	/// The last payoff that left the balance below 0 by it.
+	pub(super) since: CivilDate,
+}
+
+/// What is covered since a payoff, as if no payment inside a stretch had come
+/// after it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct SincePayoff {
+	pub(super) on: CivilDate,
+	pub(super) covered: Covered,
+	pub(super) short_since: Option<CivilDate>,
 }
 
 /// What happens on a day, in the order it is counted.
@@ -180,6 +193,7 @@ impl LoanInterest {
 			settled: Vec::new(),
 			settles_all: false,
 			is_paid_off: false,
+			since_payoffs: Vec::new(),
 			put_back: None,
 			ahead: Money::ZERO,
 			prepaid: Money::ZERO,
@@ -896,7 +910,7 @@ impl<'a> Walk<'a> {
 
 	/// What is covered after a row that holds only `holds`. Days before those
 	/// that nothing else holds are still owed (INT-4.2).
-	fn holding(&self, holds: HeldDays) -> Result<Covered, CoreError> {
+	pub(super) fn holding(&self, holds: HeldDays) -> Result<Covered, CoreError> {
 		let HeldDays {
 			from: held,
 			through,
@@ -995,17 +1009,19 @@ impl<'a> Walk<'a> {
 				left > Money::ZERO
 			}
 		};
-		let (mut interest, covered) = match own {
+		// INT-3.6: a row is never in the balance it is worked out from.
+		let others = self.rows.iter();
+		let others = others.filter(|row| own.is_none() || row.id.as_ref() != own);
+		let (mut interest, covered) = if end < self.loan.accrue_from {
 			// Counted before the loan's settings started over.
-			_ if end < self.loan.accrue_from => (kept.unwrap_or(Money::ZERO), self.covered),
-			// INT-3.6: a row is never in the balance it is worked out from.
-			Some(own) => {
-				let others = self.rows.iter().filter(|row| row.id.as_ref() != Some(own));
-				let without = Balances::new(others, self.loan.added, &self.capitalizes)?;
-				self.period(&without, end)?
-			}
-			None => self.period(&self.balances, end)?,
+			(kept.unwrap_or(Money::ZERO), self.covered)
+		} else if own.is_some() {
+			let without = Balances::new(others, self.loan.added, &self.capitalizes)?;
+			self.period(&without, end)?
+		} else {
+			self.period(&self.balances, end)?
 		};
+		let charges = less(interest, self.paid_ahead());
 		let says = record.and_then(|period| period.holds);
 		let fixed = if !self.loan.fixed.contains(&end) {
 			None
@@ -1013,6 +1029,15 @@ impl<'a> Walk<'a> {
 			self.silently_holds(end)?
 		} else {
 			says
+		};
+		let owes = if end < self.loan.accrue_from {
+			Vec::new()
+		} else {
+			let owes = self.owes_from_before(end, charges, own)?;
+			let is_new = self.is_for_new_money(end, own, fixed)?;
+			let owes = owes.into_iter().zip(is_new);
+			owes.map(|(owes, is_new)| (!is_new).then_some(owes))
+				.collect()
 		};
 		let holds = if kept.is_some() || end < self.loan.accrue_from {
 			says
@@ -1025,8 +1050,7 @@ impl<'a> Walk<'a> {
 		let since = self.counts_from()?;
 		match fixed.filter(|_| end >= self.loan.accrue_from) {
 			Some(days) => {
-				let charges = less(interest, self.paid_ahead());
-				self.give_back(self.has_period(end), charges, None);
+				self.give_back(self.has_period(end), charges, owes);
 				self.prepaid = less(self.prepaid, interest);
 				self.covered = self.holding(days)?;
 				interest = less(interest, *self.left_short());
@@ -1039,7 +1063,7 @@ impl<'a> Walk<'a> {
 				self.prepaid = less(self.prepaid, less(built, self.ahead));
 				self.ahead = less(self.ahead, built);
 				self.covered = covered;
-				interest = self.give_period(end, state, interest);
+				interest = self.give_period(end, state, interest, owes);
 				self.keep_short_since(self.short_since, end);
 			}
 			None => {}

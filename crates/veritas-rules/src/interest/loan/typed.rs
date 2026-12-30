@@ -466,6 +466,7 @@ impl<'a> Walk<'a> {
 		};
 		self.take_ahead();
 		self.keep_short_since(was, from);
+		self.move_since_payoff();
 		Ok(())
 	}
 
@@ -497,7 +498,9 @@ impl<'a> Walk<'a> {
 			} else {
 				one.figure.day
 			};
-			let amount = self.give_back(has, charges, Some(since));
+			let after = self.back.iter().map(|back| back.on > since);
+			let owes = after.map(|after| after.then_some(charges)).collect();
+			let amount = self.give_back(has, charges, owes);
 			self.place(one.figure, amount)?;
 		}
 		Ok(())

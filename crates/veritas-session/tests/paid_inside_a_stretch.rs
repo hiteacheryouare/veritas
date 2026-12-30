@@ -531,6 +531,181 @@ mod payoffs {
 		assert_eq!(added(&book), [on("2027-02-01", 567)]);
 	}
 
+	/// What a payoff paid of the rows after it is for those rows. A payment on
+	/// money borrowed since lowers its own rows whether it is entered on time or
+	/// late (INT-4.1h).
+	#[test]
+	fn a_payment_entered_late_on_money_borrowed_since_lowers_its_rows() {
+		let daily = [
+			on("2026-11-30", 6_707),
+			on("2026-12-31", 6_930),
+			on("2027-01-31", 6_930),
+		];
+		let monthly = ["2026-12-01", "2027-01-01", "2027-02-01"].map(|end| on(end, 6_800));
+		let after_two = [
+			("2027-03-31", 3_186),
+			("2027-04-30", 3_353),
+			("2027-05-31", 3_465),
+		];
+		let after_one = [
+			("2027-03-31", 3_157),
+			("2027-04-30", 3_353),
+			("2027-05-31", 3_465),
+		];
+		let by_months = [("2027-05-01", 3_400), ("2027-06-01", 3_400)];
+		for (by_day, twice, over, later, balance) in [
+			(true, true, 0, &after_two[..], 610_004),
+			(true, false, 0, &after_one[..], 609_975),
+			(true, false, 50_000, &after_one[..], 609_975),
+			(false, true, 0, &by_months[..], 606_800),
+			(false, false, 0, &by_months[..], 606_800),
+			(false, false, 50_000, &by_months[..], 606_800),
+		] {
+			for late in [false, true] {
+				let mut book = if by_day {
+					unpaid_since_november("2027-02-04")
+				} else {
+					let mut book = owing("2026-11-02", AccountLabel::AutoLoan, 1_200_000);
+					save(&mut book, |details| {
+						details.rate_e8 = Some(RATE);
+						details.payment_day = Some(1);
+						details.paying = not_since("2026-11-02");
+						by_month(details);
+					});
+					run(&mut book, "2027-02-04");
+					book
+				};
+				let whole = owed(&book);
+				pays(&mut book, "2026-12-02", whole + over, 0);
+				if twice {
+					borrow(&mut book, "2026-12-06", 900_000);
+					pays(&mut book, "2027-02-04", 900_000, 1);
+				}
+				run(&mut book, "2027-03-09");
+				borrow(&mut book, "2027-03-09", 900_000 + over);
+				if !late {
+					run(&mut book, "2027-03-20");
+					pays(&mut book, "2027-03-20", 300_000, 0);
+				}
+				run(&mut book, "2027-06-20");
+				if late {
+					pays(&mut book, "2027-03-20", 300_000, 0);
+				}
+				uses_all(&mut book);
+				let mut rows = if by_day {
+					daily.to_vec()
+				} else {
+					monthly.to_vec()
+				};
+				rows.extend(later.iter().map(|(end, figure)| on(end, *figure)));
+				let case = format!("{by_day} {twice} {over} {late}");
+				assert_eq!((added(&book), owed(&book)), (rows, balance), "{case}");
+			}
+		}
+	}
+
+	/// A row that holds no more than money borrowed since a payoff charges it has
+	/// no share of what the payoff paid, whichever is entered first (INT-4.1h).
+	#[test]
+	fn a_row_for_no_more_than_new_money_has_no_share() {
+		let january = "2027-01-31";
+		let enters: [fn(&mut Book); 3] = [
+			|book| pays(book, "2027-01-01", 1_206_930, 0),
+			|book| borrow(book, "2027-01-02", 1_300_000),
+			|book| pays(book, "2027-01-17", 500_000, 0),
+		];
+		for order in [
+			[0, 1, 2],
+			[0, 2, 1],
+			[1, 0, 2],
+			[1, 2, 0],
+			[2, 0, 1],
+			[2, 1, 0],
+		] {
+			let payoff_first = order.iter().position(|which| *which == 0)
+				< order.iter().position(|which| *which == 1);
+			for uses_each in [false, true] {
+				if uses_each && !payoff_first {
+					continue;
+				}
+				let mut book = unpaid_since_january();
+				for which in order {
+					enters[which](&mut book);
+					if uses_each {
+						uses_all(&mut book);
+					}
+				}
+				let case = format!("{order:?} {uses_each}");
+				if !uses_each {
+					assert_eq!(offers(&book), vec![on(january, 5_830)], "{case}");
+				}
+				uses_all(&mut book);
+				assert_eq!(added(&book), vec![on(january, 5_830)], "{case}");
+				assert_eq!(owed(&book), 798_900, "{case}");
+			}
+		}
+	}
+
+	/// A second payoff keeps a row it paid, though the first one overpaid as
+	/// much.
+	#[test]
+	fn a_second_one_keeps_the_row_it_paid() {
+		let january = vec![on("2027-01-31", 6_930)];
+		let mut book = unpaid_since_january();
+		pays(&mut book, "2027-01-01", 1_206_930, 0);
+		borrow(&mut book, "2027-01-02", 1_300_000);
+		pays(&mut book, "2027-01-17", 1_300_000, 0);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		assert_eq!(added(&book), january);
+	}
+
+	/// Nothing we store says a row was charged on money borrowed since a payoff.
+	/// One that holds more than that money charges now keeps its share, so the
+	/// balance can read high by what was overpaid.
+	#[test]
+	fn a_row_that_holds_more_than_new_money_charges_keeps_its_share() {
+		for (over, offered) in [
+			(
+				0,
+				vec![
+					on("2027-03-31", 3_350),
+					on("2027-04-30", 4_370),
+					on("2027-05-31", 4_516),
+				],
+			),
+			(50_000, vec![]),
+		] {
+			let mut book = unpaid_since_november("2027-02-04");
+			let whole = owed(&book);
+			pays(&mut book, "2026-12-02", whole + over, 0);
+			run(&mut book, "2027-03-09");
+			borrow(&mut book, "2027-03-09", 900_000 + over);
+			run(&mut book, "2027-06-20");
+			save(&mut book, |details| details.rate_e8 = Some(6_000_000));
+			assert_eq!((offers(&book), owed(&book)), (offered, 913_868));
+		}
+		let mut book = unpaid_since_january();
+		borrow(&mut book, "2027-01-02", 1_300_000);
+		uses_all(&mut book);
+		pays(&mut book, "2027-01-01", 1_206_930, 0);
+		pays(&mut book, "2027-01-17", 500_000, 0);
+		uses_all(&mut book);
+		assert_eq!(added(&book), vec![on("2027-01-31", 12_760)]);
+		assert_eq!(owed(&book), 805_830);
+	}
+
+	fn unpaid_since_january() -> Book {
+		let mut book = owing("2027-01-01", AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.paying = not_since("2027-01-01");
+			daily(details);
+		});
+		run(&mut book, "2027-02-04");
+		assert_eq!(added(&book), vec![on("2027-01-31", 6_930)]);
+		book
+	}
+
 	/// A row that can't change takes its turn by its date, so it moves no other
 	/// (INT-4.1h).
 	#[test]
@@ -1285,6 +1460,72 @@ proptest::proptest! {
 				proptest::prop_assert!(owed(&book) >= 0, "{} owed once used", owed(&book));
 			}
 		}
+	}
+
+	/// A payment on money borrowed after a payoff comes to the same entered on
+	/// time or late, whatever the payoff paid of the rows after it.
+	#[test]
+	fn a_payment_after_new_borrowing_comes_to_the_same_entered_late(
+		monthly: bool,
+		(at, interest) in (1..95i64, proptest::prop_oneof![proptest::strategy::Just(0i64), 1..9_000i64]),
+		between in proptest::option::of((1..60i64, 20_000..900_000i64)),
+		cleared in proptest::option::of(0..4usize),
+		(days, borrowed) in (1..40i64, 100_000..900_000i64),
+		over in proptest::prop_oneof![proptest::strategy::Just(0i64), 1..60_000i64],
+		(after, principal, part) in (0..50i64, 0..90_000i64, 0..9_000i64),
+	) {
+		let start = "2026-11-02";
+		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since(start);
+			if monthly {
+				by_month(details);
+			}
+		});
+		run(&mut book, &date_after(start, 95));
+		if let Some(nth) = cleared {
+			let ends: Vec<_> = added(&book).into_iter().map(|row| row.0).collect();
+			clear(&mut book, &ends[nth % ends.len()]);
+		}
+		let whole = owed(&book);
+		pays(&mut book, &date_after(start, at), whole + over, interest);
+		uses_all(&mut book);
+		if let Some((later, amount)) = between {
+			let on = date_after(start, (at + later).min(95));
+			borrow(&mut book, &on, amount);
+			uses_all(&mut book);
+		}
+		let left = owed(&book);
+		if left > 0 {
+			pays(&mut book, &date_after(start, 95), left, 1);
+			uses_all(&mut book);
+		}
+		run(&mut book, &date_after(start, 126));
+		uses_all(&mut book);
+		if owed(&book) > 0 || !waiting(&book).is_empty() || principal + part == 0 {
+			return Ok(());
+		}
+		let lent = date_after(start, 126 + days);
+		run(&mut book, &lent);
+		borrow(&mut book, &lent, borrowed);
+		let paid_on = date_after(start, 126 + days + after);
+		let end = date_after(start, 250);
+		let mut on_time = Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
+		run(&mut on_time, &paid_on);
+		pays(&mut on_time, &paid_on, principal, part);
+		// A payoff keeps the rows it paid more than was owed for.
+		if owed(&on_time) < 0 {
+			return Ok(());
+		}
+		run(&mut on_time, &end);
+		uses_all(&mut on_time);
+		run(&mut book, &end);
+		pays(&mut book, &paid_on, principal, part);
+		uses_all(&mut book);
+		proptest::prop_assert_eq!(added(&book), added(&on_time));
+		proptest::prop_assert_eq!((owed(&book), says(&book)), (owed(&on_time), says(&on_time)));
 	}
 
 	/// Payments come to the same whichever is entered first.

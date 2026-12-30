@@ -327,7 +327,7 @@ pub fn borrow(book: &mut Book, date: &str, amount: i64) {
 	let opened = book.data().transactions.values();
 	let opened = opened.filter(|row| row.account == loan() && row.amount.is_negative());
 	let row = Transaction {
-		id: TransactionId::new("borrowed"),
+		id: TransactionId::new(format!("borrowed-{date}")),
 		date: day(date),
 		amount: cents(-amount),
 		transfer: None,
