@@ -386,8 +386,6 @@ struct NewAccountSheet: View {
 	@State private var balance = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
 	@State private var loan: LoanTermsModel?
 	@State private var savings: NewSavingsRateModel
-	@State private var isAdding = false
-	@State private var isClosed = false
 	@State private var press = SavePress()
 	@FocusState private var isNameFocused: Bool
 	@FocusState private var isRateFocused: Bool
@@ -404,7 +402,7 @@ struct NewAccountSheet: View {
 	}
 
 	var body: some View {
-		TakeoverDialog("New account", onClose: close) {
+		TakeoverDialog("New account") {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				GroupedRows {
 					LabeledRow("Name") {
@@ -435,51 +433,47 @@ struct NewAccountSheet: View {
 				if kind == .savings {
 					GroupedRows { SavingsRateRow(rateText: $savings.rateText, basis: $savings.basis, caption: savings.apyCaption, isFocused: $isRateFocused) }
 				}
-				if let problem = isLoan ? loan?.problem : kind == .savings ? savings.problem : nil {
+				if let problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("newAccount.problem")
 						.revealsInDialog("newAccount.problem")
 				}
 			}
 		} footer: {
-			Button("Cancel", role: .cancel) { close() }
+			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Add Account") {
-				guard !isAdding, let read = press.lines() else { return }
-				isAdding = true
-				Task {
-					if await add(having: read), !isClosed { return dismiss() }
-					isAdding = false
-					if let loan { press.held(by: loan.linesToRead, since: read, on: "Add Account", why: loan.problem) }
-				}
+			SaveButton("Add Account", press: press) {
+				$press.save("Add Account", lines: { linesToRead }, why: { problem }, by: add) { _ in dismiss() }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(typedName.isEmpty || isAdding)
+			.disabled(typedName.isEmpty)
 			.accessibilityIdentifier("newAccount.add")
 		}
 		.task { loan = loan ?? model.loanTermsEditor() }
-		.readsBeforeSaving(loan?.linesToRead ?? LinesToRead(), $press)
+		.readsBeforeSaving(linesToRead, $press)
 		.focusOnAppear($isNameFocused)
-		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender, savings.rateText, savings.basis])
+		.tracksUnsavedEdits(form)
 		.containerIdentifier("sheet.newAccount")
 	}
 
 	private var typedName: String { name.trimmingCharacters(in: .whitespaces) }
 
-	/// What's being added still is, and nothing opens after it.
-	private func close() {
-		isClosed = true
-		dismiss()
+	private var form: [AnyHashable?] {
+		[name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender, savings.rateText, savings.basis]
 	}
+
+	private var linesToRead: LinesToRead { (isLoan ? loan?.linesToRead ?? LinesToRead() : LinesToRead()).typed(form) }
+
+	private var problem: String? { balance.problem ?? (isLoan ? loan?.problem : kind == .savings ? savings.problem : nil) }
 
 	private func add(having read: LinesToRead) async -> Bool {
 		let name = typedName, kind = kind
 		guard let amount = await balance.commit() else { return false }
 		if isLoan, let loan {
-			guard let terms = await loan.terms(having: read),
+			guard let terms = await loan.typedTerms(), !linesToRead.stops(read),
 				let id = await model.createLoan(NewAccount(name: name, kind: kind, startingBalance: amount), terms: terms) else { return false }
-			if terms.rateE8 != nil, !isClosed { addedLoanWithRate(id, name) }
+			if terms.rateE8 != nil, !press.triedToLeave { addedLoanWithRate(id, name) }
 			return true
 		}
 		var rate: InterestRateDraft?
@@ -487,6 +481,7 @@ struct NewAccountSheet: View {
 			guard let typed = savings.draft() else { return false }
 			rate = typed
 		}
+		guard !linesToRead.stops(read) else { return false }
 		return await model.create(name: name, kind: kind, startingBalance: amount, savingsRate: rate)
 	}
 }

@@ -50,15 +50,9 @@ struct BillPayPopover: View {
 					Text("Amount")
 						.foregroundStyle(.textSecondary)
 						.frame(width: Self.labelWidth, alignment: .leading)
-					AmountTextField(field: pay.amount) { exit in
-						switch exit {
-						case .next, .done: markPaid()
-						case .cancel: cancel()
-						case .previous: break
-						}
-					}
-					.frame(height: Size.controlSmall)
-					.frame(maxWidth: .infinity)
+					AmountTextField(field: pay.amount)
+						.frame(height: Size.controlSmall)
+						.frame(maxWidth: .infinity)
 				}
 			}
 			if !hasMovedOn {
@@ -163,15 +157,9 @@ struct BillAmountPopover: View {
 				Text("Amount")
 					.foregroundStyle(.textSecondary)
 					.frame(width: BillPayPopover.labelWidth, alignment: .leading)
-				AmountTextField(field: field) { exit in
-					switch exit {
-					case .next, .done: save()
-					case .cancel: close()
-					case .previous: break
-					}
-				}
-				.frame(height: Size.controlSmall)
-				.frame(maxWidth: .infinity)
+				AmountTextField(field: field)
+					.frame(height: Size.controlSmall)
+					.frame(maxWidth: .infinity)
 			}
 			if let problem = field.problem ?? model.problem(for: amending.billId) {
 				ProblemNote(text: problem)

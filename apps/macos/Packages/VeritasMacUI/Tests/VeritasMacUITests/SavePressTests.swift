@@ -28,12 +28,13 @@ struct SavePressTests {
 
 		var binding: Binding<SavePress> { Binding(get: { self.press }, set: { self.press = $0 }) }
 
-		func pressSave(waits: Bool = false) {
+		func pressSave(waits: Bool = false, whileWriting: Bool = false) {
 			binding.save("Save", lines: { self.lines }, why: { self.why }) { read in
 				if waits { await withCheckedContinuation { self.gate = $0 } }
 				if let found = self.found { self.lines = found }
 				guard !self.lines.stops(read) else { return false }
 				self.writes += 1
+				if whileWriting { await withCheckedContinuation { self.gate = $0 } }
 				return true
 			} then: { self.saved.append($0) }
 		}
@@ -118,6 +119,39 @@ struct SavePressTests {
 			try await until { !dialog.press.isBusy }
 			#expect(dialog.writes == 0 && dialog.saved.isEmpty && dialog.said.isEmpty && dialog.press.stopLine == nil)
 		}
+	}
+
+	@Test func leavingWhileItWritesIsRefusedAndRemembered() async throws {
+		try await listening { dialog in
+			dialog.pressSave(waits: true)
+			try await until { dialog.gate != nil }
+			#expect(dialog.press.mayLeave() && !dialog.press.triedToLeave, "nothing is written yet")
+			dialog.open()
+			try await until { !dialog.press.isBusy }
+
+			dialog.pressSave(whileWriting: true)
+			try await until { dialog.gate != nil }
+			#expect(!dialog.press.triedToLeave)
+			#expect(!dialog.press.mayLeave() && dialog.press.triedToLeave)
+			dialog.open()
+			try await until { dialog.saved.count == 1 }
+			#expect(dialog.writes == 1 && dialog.press.triedToLeave && dialog.press.mayLeave(), "it closes once it's written")
+		}
+	}
+
+	/// Tab is AppKit's in a form and the budget's own in a budget cell.
+	@Test func tabInAFormOnlyLeavesTheField() {
+		_ = NSApplication.shared
+		let field = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader()), control = NSTextField()
+		field.type("12.50")
+		var left = 0, exits: [AmountTextField.Exit] = []
+		let form = AmountTextField.Coordinator(parent: AmountTextField(field: field, leaving: { left += 1 }))
+		let cell = AmountTextField.Coordinator(parent: AmountTextField(field: field) { exits.append($0) })
+		for tab in [#selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:))] {
+			#expect(!form.control(control, textView: NSTextView(), doCommandBy: tab))
+			#expect(cell.control(control, textView: NSTextView(), doCommandBy: tab))
+		}
+		#expect(left == 2 && exits == [.next, .previous] && field.text == "12.50")
 	}
 
 	@Test func aDialogAsksBeforeEveryWayOut() {

@@ -43,7 +43,7 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 4. **Expressions.** `+ - * / ^`, parentheses and a leading minus are allowed. Grouping separators and a currency symbol inside a number are ignored. Grammar: `reference/actual/packages/loot-core/src/shared/arithmetic.ts`.
 5. **Preview.** While the text is an expression, the row shows the result beside the field ("Comes to 452.00").
 6. **Return** commits. In the budget it also moves to the next envelope's Budgeted field, and **Shift-Return** to the previous one (`reference/actual/packages/desktop-client/src/components/budget/BudgetTable.tsx:205-213`). In a sheet or form it presses the default button, as it does from any other field.
-7. **Tab** commits too. In the budget it does the same as Return, as in Actual. In sheets and forms it moves to the next field, and **Shift-Tab** to the previous one.
+7. **Tab** commits too. In the budget it does the same as Return, as in Actual. In sheets, forms and popovers it moves to the next field, and **Shift-Tab** to the previous one. There it never saves.
 8. **Esc** puts back the value from before editing and leaves the field. Nothing is written. In a sheet or form it closes the sheet.
 9. **Invalid input** does not commit. The field gets a red outline and the note "We can't read 412.00+ as an amount." The text stays as typed.
 10. **Negative amounts.** Because a lone `-` appends, typing `-50` over a selected value gives `value-50`. To enter a negative number, delete the value first, then type `-50`.

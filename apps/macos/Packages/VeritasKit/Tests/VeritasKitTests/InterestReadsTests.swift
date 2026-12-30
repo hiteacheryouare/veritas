@@ -129,6 +129,12 @@ struct InterestReadsTests {
 		#expect(await terms.terms(having: unread) == nil)
 		#expect(await terms.terms(having: terms.linesToRead)?.rateE8 == 425_000_000)
 
+		let drawn = terms.linesToRead.typed("Boat loan"), read = drawn.pressed(drawn)
+		#expect(await terms.typedTerms()?.rateE8 == 425_000_000)
+		#expect(!terms.linesToRead.typed("Boat loan").stops(read) && terms.linesToRead.typed("Boat").stop(since: read) == .edited, "a dialog's own fields count too")
+		terms.rateText = "430"
+		#expect(await terms.typedTerms() != nil && terms.linesToRead.typed("Boat loan").stop(since: read) == .unread)
+
 		let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
 		let editor = rates.editor()
 		editor.rateText = "425"

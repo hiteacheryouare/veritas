@@ -55,6 +55,13 @@ public struct LinesToRead: Equatable {
 		isEdited(since: read) ? .edited : hasNew(since: read) ? .unread : nil
 	}
 
+	/// These lines with everything typed or picked, for a dialog that keeps it itself.
+	public func typed(_ form: AnyHashable) -> LinesToRead {
+		var all = self
+		all.form = form
+		return all
+	}
+
 	/// The same lines and the same form, whenever they were read.
 	public func saysTheSame(as other: LinesToRead) -> Bool {
 		warnings == other.warnings && notes == other.notes && form == other.form

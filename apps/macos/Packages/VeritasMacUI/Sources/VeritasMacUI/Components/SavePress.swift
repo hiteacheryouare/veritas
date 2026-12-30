@@ -24,6 +24,8 @@ struct SavePress {
 
 	/// Ask before closing: it takes back a press that's still being checked. `false` while it writes.
 	func mayLeave() -> Bool { run.mayLeave() }
+	/// They tried to close the dialog while it wrote, so nothing opens after it.
+	var triedToLeave: Bool { run.triedToLeave }
 
 	/// What had been read when it was pressed, or `nil` for a press from before there was time to.
 	func lines() -> LinesToRead? { opening.isStillArriving() ? nil : drawn }
@@ -59,7 +61,7 @@ struct SavePress {
 	private mutating func began(_ now: LinesToRead) -> LinesToRead? {
 		guard !run.isBusy, let lines = lines() else { return nil }
 		let read = lines.pressed(now)
-		run.current = read.press
+		(run.current, run.triedToLeave) = (read.press, false)
 		forgetStop()
 		return read
 	}
@@ -97,8 +99,13 @@ private final class SaveRun {
 	/// The dialog is closing, so another press has nothing to do.
 	var isSaved = false
 	var isBusy: Bool { isSaved || current != nil }
+	var triedToLeave = false
 
-	func mayLeave() -> Bool { current?.takeBack() ?? true }
+	func mayLeave() -> Bool {
+		let mayLeave = current?.takeBack() ?? true
+		if !mayLeave { triedToLeave = true }
+		return mayLeave
+	}
 }
 
 extension Binding where Value == SavePress {

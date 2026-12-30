@@ -29,13 +29,8 @@ struct MoveBudgetSheet: View {
 				LabeledRow("To") { EnvelopePicker(title: "To", selection: $to, envelopes: screen.spendingEnvelopes, format: screen.format) }
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Amount") {
-					AmountTextField(field: field) { exit in
-						switch exit {
-						case .cancel: dismiss()
-						default: move()
-						}
-					}
-					.frame(width: 140)
+					AmountTextField(field: field)
+						.frame(width: 140)
 				}
 			}
 			if let problem = field.problem ?? sameEnvelope {

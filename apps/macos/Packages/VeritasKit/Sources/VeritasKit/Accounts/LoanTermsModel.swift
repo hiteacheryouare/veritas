@@ -34,8 +34,14 @@ public final class LoanTermsModel: Identifiable {
 
 	public var linesToRead: LinesToRead { LinesToRead(warnings: ["rate": rateWarning]) }
 
-	/// What's typed as terms, or `nil` with `problem` set when a field can't be read, or with `rateWarning` when it's new.
+	/// `typedTerms()`, or `nil` when `rateWarning` is new.
 	public func terms(having read: LinesToRead) async -> LoanTerms? {
+		guard let terms = await typedTerms() else { return nil }
+		return linesToRead.stops(read) ? nil : terms
+	}
+
+	/// What's typed as terms, with `rateWarning` set for a rate above 100%, or `nil` with `problem` set when a field can't be read.
+	public func typedTerms() async -> LoanTerms? {
 		var terms = LoanTerms(rateE8: nil, payment: nil, paymentDay: nil, lender: nil)
 		if !payment.text.trimmingCharacters(in: .whitespaces).isEmpty {
 			guard let amount = await payment.commit() else {
@@ -58,7 +64,7 @@ public final class LoanTermsModel: Identifiable {
 		terms.lender = name.isEmpty ? nil : name
 		problem = nil
 		if let rate = terms.rateE8 { question.ask(about: rate) }
-		return linesToRead.stops(read) ? nil : terms
+		return terms
 	}
 
 	@discardableResult
