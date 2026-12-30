@@ -1653,11 +1653,10 @@ fn a_payoff_pays_the_rest_of_a_month_before_it_gives_back() {
 	}
 }
 
-/// INT-4.1h: 3503 is right. November shows 6483, so 670 was owed on Dec 12 and
-/// that payment's principal paid 2609 of December. Until November is cleared, the
-/// late payoff looks as if it had left nothing owed.
+/// INT-4.1h: clearing November changes what December is offered after a payoff
+/// entered late. The spec doesn't say which of the two is right.
 #[test]
-fn known_limit_a_late_payoff_and_a_moved_stretch_offer_a_daily_row_too_little() {
+fn known_limit_a_late_payoff_and_a_moved_stretch_change_with_a_cleared_row() {
 	for (cleared, december) in [(false, 224), (true, 3_503)] {
 		let mut book = nobody_pays(false, "2027-02-04");
 		pays(&mut book, "2026-12-12", 3_279, 2_459);
@@ -1681,8 +1680,7 @@ fn known_limit_a_late_payoff_and_a_moved_stretch_offer_a_daily_row_too_little() 
 	}
 }
 
-/// The same with a typed figure and a later payoff: the loan is at 0, so the row
-/// should be offered nothing.
+/// INT-4.1h: the 6483 is right, since the loan is at 0, so Keep is.
 #[test]
 fn known_limit_a_late_payoff_offers_a_daily_row_at_0_on_a_settled_loan() {
 	let mut book = nobody_pays(false, "2027-02-04");
@@ -1741,7 +1739,8 @@ fn known_limit_a_cleared_row_for_one_day_offers_paid_days_after_a_late_payoff() 
 	assert_eq!(offers(&book), [on("2027-01-22", 6_581)]);
 }
 
-/// The entry of the figure typed can be offered another amount too.
+/// The entry of the figure typed can be offered another amount too. It should
+/// stay at 2.
 #[test]
 fn known_limit_a_moved_stretch_offers_a_typed_entry_at_0_with_a_cleared_row() {
 	for (cleared, comes_to) in [(false, None), (true, Some(0))] {
@@ -1767,7 +1766,8 @@ fn known_limit_a_moved_stretch_offers_a_typed_entry_at_0_with_a_cleared_row() {
 }
 
 /// A payoff of principal alone beside a figure typed for its loan can change with
-/// a cleared row too. Which of the two is right isn't known either.
+/// a cleared row too. In the last case nothing should be offered. For the others
+/// the spec doesn't say which is right.
 #[test]
 fn known_limit_a_payoff_of_principal_beside_a_typed_figure_changes_with_a_cleared_row() {
 	for (cleared, left) in [(false, 1_291), (true, 1_293)] {
