@@ -223,7 +223,7 @@ enum LaunchEnvironment {
 			let folder = RealCoreLaunch.documentsDirectory
 			let panels = ScratchPanels(folder: folder, toOpen: UserDefaults.standard.string(forKey: "VeritasOpenOther").map { folder.appending(path: $0) })
 			if UserDefaults.standard.bool(forKey: "VeritasStubWrongFolder") {
-				panels.foldersToWatch = [URL(filePath: "/stub/Elsewhere", directoryHint: .isDirectory)]
+				panels.foldersToWatch = [URL(filePath: "/Users/Shared/Budgets/Elsewhere", directoryHint: .isDirectory)]
 			}
 			return panels
 		}

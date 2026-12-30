@@ -219,7 +219,7 @@ struct EnvelopeRowView: View {
 	}
 
 	private func amountField(_ field: AmountFieldModel) -> some View {
-		AmountTextField(field: field) { exit in
+		AmountTextField(field: field, label: "Budgeted") { exit in
 			switch exit {
 			case .next: Task { await screen.commitEditing(thenMove: 1) }
 			case .previous: Task { await screen.commitEditing(thenMove: -1) }
@@ -474,9 +474,21 @@ struct EnvelopeRowView: View {
 }
 
 /// "Comes to 452.00" while the field holds an expression.
-private struct EditPreview: View {
+struct EditPreview: View {
 	let field: AmountFieldModel
 	let format: MoneyFormat
+	/// How long typing must stop before VoiceOver hears what the field comes to.
+	static let pause: Duration = .milliseconds(700)
+	static var wait: (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+
+	private struct Typed: Equatable {
+		let text: String
+		let preview: Int64?
+	}
+
+	static func spoken(_ preview: Int64, format: MoneyFormat) -> String {
+		"Comes to \(format.amount(preview))"
+	}
 
 	var body: some View {
 		Group {
@@ -496,5 +508,11 @@ private struct EditPreview: View {
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .trailing)
+		.task(id: Typed(text: field.text, preview: field.preview)) {
+			guard let preview = field.preview else { return }
+			await Self.wait(Self.pause)
+			guard !Task.isCancelled else { return }
+			SelectionSpeech.say(Self.spoken(preview, format: format))
+		}
 	}
 }

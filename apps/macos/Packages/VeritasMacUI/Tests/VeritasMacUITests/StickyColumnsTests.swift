@@ -47,6 +47,58 @@ struct StickyColumnsTests {
 		#expect(abs(frames.columns.minY - rest.minY) <= 1, "and are where they were")
 	}
 
+	/// Ryan wants every column's name in view while scrolling, "Envelope" included, so To Budget joins it.
+	@Test func stuckTheNamesKeepEnvelopeBesideToBudget() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
+		await screen.load()
+		let sheet = try #require(screen.sheets.first)
+		let scroll = BudgetScroll()
+		scroll.set(true)
+		for width in [1100.0, 626.0] {
+			let drawn = try DrawnText.texts(in: StickyColumns(scroll: scroll, sheet: sheet, screen: screen) {}, size: CGSize(width: width, height: 32))
+			#expect(drawn.contains("Envelope"), "\(width): \(drawn)")
+			#expect(drawn.contains(MoneyFormat().amount(sheet.toBudget)), "\(width): \(drawn)")
+		}
+	}
+
+	/// The names are one header for VoiceOver, and To Budget beside them stays a button it can press.
+	@Test func stuckToBudgetKeepsItsLabelHintAndPressForVoiceOver() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
+		await screen.load()
+		let sheet = try #require(screen.sheets.first)
+		let scroll = BudgetScroll()
+		scroll.set(true)
+		let window = TakeoverWindow(size: CGSize(width: 1100, height: 120)) {
+			StickyColumns(scroll: scroll, sheet: sheet, screen: screen) {}
+		}
+		defer { window.close() }
+		let button = try await ConfirmButtonPressTests.find("budget.columns.toBudget", in: window)
+		#expect((button.value(forKey: "accessibilityLabel") as? String)?.contains(screen.format.currency(sheet.toBudget)) == true)
+		#expect(button.value(forKey: "accessibilityHelp") as? String == "Shows what you can do with it")
+		try await ConfirmButtonPressTests.press("budget.columns.toBudget", in: window)
+		let header = try #require(ConfirmButtonPressTests.element("budget.columns", in: window.host))
+		#expect((header.value(forKey: "accessibilityLabel") as? String)?.hasPrefix("Envelope, Budgeted") == true, "the names stay one header")
+	}
+
+	@Test func theColumnNamesAreAHeaderWhileToBudgetIsntBesideThem() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
+		await screen.load()
+		let sheet = try #require(screen.sheets.first)
+		let window = TakeoverWindow(size: CGSize(width: 1100, height: 120)) {
+			StickyColumns(scroll: BudgetScroll(), sheet: sheet, screen: screen) {}
+		}
+		defer { window.close() }
+		let header = try await ConfirmButtonPressTests.find("budget.columns", in: window)
+		#expect((header.value(forKey: "accessibilityLabel") as? String)?.hasPrefix("Envelope, Budgeted") == true)
+		#expect(ConfirmButtonPressTests.element("budget.columns.toBudget", in: window.host) == nil, "To Budget shows only once the header sticks")
+	}
+
 	private func move(_ scroll: NSScrollView, to y: CGFloat, in window: TakeoverWindow) async {
 		scroll.contentView.scroll(to: CGPoint(x: 0, y: y))
 		scroll.reflectScrolledClipView(scroll.contentView)

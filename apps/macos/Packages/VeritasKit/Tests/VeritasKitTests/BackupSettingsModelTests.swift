@@ -183,4 +183,47 @@ struct BackupSettingsModelTests {
 		await settings.daily.fire()?.value
 		#expect(session.backups == 2)
 	}
+
+	private final class Kept {
+		var value: [String: String] = [:]
+	}
+
+	private func opened(_ kept: Kept) -> NoticeDismissals {
+		NoticeDismissals(kept: kept.value) { kept.value = $0 }
+	}
+
+	@Test func oneCloseEndsTheFolderReminderForGood() async throws {
+		let kept = Kept()
+		let settings = model()
+		await settings.connectBackupFolder()
+		await settings.startDailyBackups()
+		await settings.daily.fire()?.value
+
+		let ask = try #require(settings.folderReminder(opened(kept)))
+		#expect(ask.message == BackupWords.folderBanner)
+		ask.close()
+		#expect(settings.folderReminder(opened(kept)) == nil)
+
+		for next in ["2026-12-15", "2026-12-21", "2027-01-04"] {
+			day.set(next)
+			session.saved?()
+			await settings.daily.fire()?.value
+			#expect(settings.folderReminder(opened(kept)) == nil, "\(next): no folder means no backup to fail, so the person's no stands")
+		}
+	}
+
+	@Test func choosingAFolderFromTheReminderRunsTheBackupThatsDueAtOnce() async throws {
+		let kept = Kept()
+		let settings = model()
+		await settings.connectBackupFolder()
+		await settings.startDailyBackups()
+		await settings.daily.fire()?.value
+		#expect(session.backups == 0)
+
+		await settings.chooseFolderFromBanner(URL(filePath: "/backups"))
+		await waitForBackups(1)
+		#expect(session.backedUpDays == ["2026-12-14"])
+		#expect(local.backupFolder()?.path(percentEncoded: false) == "/backups", "with no folder of its own, the budget uses the Mac's default")
+		#expect(settings.folderReminder(opened(kept)) == nil)
+	}
 }

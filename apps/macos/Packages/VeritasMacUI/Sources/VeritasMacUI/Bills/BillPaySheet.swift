@@ -109,7 +109,7 @@ struct BillPaySheet: View {
 					LabeledRow(BillWords.itsShare) {
 						HStack(spacing: Spacing.s3) {
 							if let share = section.share {
-								amount(share, id: "\(id).share.\(section.id)")
+								amount(share, id: "\(id).share.\(section.id)", label: "\(title(section)), \(BillWords.itsShare)")
 							} else {
 								figure(section.total, before: section.takesRest ? BillWords.theRest : nil)
 							}
@@ -147,7 +147,7 @@ struct BillPaySheet: View {
 			Spacer(minLength: Spacing.s2)
 			if let field = line.field {
 				if pay.isEstimate(line) { quiet(BillWords.about) }
-				amount(field, focus: asksForStatement && line.id == statementLine, id: "\(id).line.\(line.id)")
+				amount(field, focus: asksForStatement && line.id == statementLine, id: "\(id).line.\(line.id)", label: name(line))
 			} else if line.isPrincipal {
 				figure(pay.isWaiting(section) ? nil : line.value.amount, before: nil)
 			} else {
@@ -191,8 +191,8 @@ struct BillPaySheet: View {
 		return nil
 	}
 
-	private func amount(_ field: AmountFieldModel, focus: Bool = false, id: String) -> some View {
-		AmountTextField(field: field, takesFocus: focus) { exit in
+	private func amount(_ field: AmountFieldModel, focus: Bool = false, id: String, label: String? = nil) -> some View {
+		AmountTextField(field: field, takesFocus: focus, label: label) { exit in
 			if exit == .cancel { dismiss() }
 		}
 		.frame(width: Self.amountWidth)

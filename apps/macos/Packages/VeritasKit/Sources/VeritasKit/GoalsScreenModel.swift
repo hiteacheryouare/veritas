@@ -16,6 +16,9 @@ public final class GoalsScreenModel {
 	public private(set) var oldScaleNotice: String?
 	/// The goal the arrow keys and the Goal menu act on.
 	public var selection: String?
+	/// The archive starts folded (design/layouts.md, Goals). It opens when the person opens it,
+	/// when a goal they just closed lands in it, or when an archived goal is chosen from elsewhere.
+	public private(set) var isArchiveShown = false
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 
@@ -50,11 +53,26 @@ public final class GoalsScreenModel {
 		if case .failure(let error)? = answer { failure = LoadFailure(error, loading: .goals, after: failure) }
 		guard case .success(let loaded)? = answer else { return }
 		failure = nil
+		let wasOpen = Set(open.map(\.id))
 		goals = loaded.goals
+		if archive.contains(where: { wasOpen.contains($0.id) }) { isArchiveShown = true }
 		oldScaleNotice = loaded.oldScaleNotice
 		if let selection, !goals.contains(where: { $0.id == selection }) {
 			self.selection = nil
 		}
+	}
+
+	/// Folding the archive takes the selection off any goal in it.
+	public func showArchive(_ shown: Bool) {
+		isArchiveShown = shown
+		if !shown, let selection, archive.contains(where: { $0.id == selection }) { self.selection = nil }
+	}
+
+	/// Selects a goal reached from somewhere else, such as a pin, opening the archive if it's there.
+	public func focus(_ id: String) {
+		guard goals.contains(where: { $0.id == id }) else { return }
+		if archive.contains(where: { $0.id == id }) { isArchiveShown = true }
+		selection = id
 	}
 
 	public enum Move: Hashable, Sendable {
@@ -62,10 +80,10 @@ public final class GoalsScreenModel {
 	}
 
 	/// Arrow keys on the Goals screen: open goals sit in a grid of `columns`,
-	/// then the archive is a list below it.
+	/// then the archive is a list below it, reached only while it's open.
 	public func moveSelection(_ move: Move, columns: Int) {
 		let open = self.open.map(\.id)
-		let all = open + archive.map(\.id)
+		let all = open + (isArchiveShown ? archive.map(\.id) : [])
 		guard !all.isEmpty else { return }
 		guard let current = selection.flatMap(all.firstIndex) else {
 			selection = move == .left || move == .up ? all.last : all.first

@@ -101,8 +101,8 @@ public enum SplitWords {
 	}
 
 	public static func restoring(_ job: BudgetSplitModel.Job) -> String {
-		if case .closeGoal = job { return "If you reopen the goal later, the budget you moved stays where it went. Undo right after closing puts it back." }
-		return "If you show the envelope again later, the budget you moved stays where it went. Undo right after closing puts it back."
+		if case .closeGoal = job { return "Reopening the goal later won't bring back the budget you moved, but Undo right after closing does." }
+		return "Showing the envelope again later won't bring back the budget you moved, but Undo right after closing does."
 	}
 
 	public static func done(_ job: BudgetSplitModel.Job, name: String) -> String {
@@ -115,8 +115,8 @@ public enum SplitWords {
 	/// VoiceOver's sentence for a row.
 	public static func spoken(isShort: Bool, place: String, amount: String, before: String, after: String) -> String {
 		isShort
-			? "\(place) gives \(amount), going from \(before) to \(after)"
-			: "\(place) gets \(amount), going from \(before) to \(after)"
+			? "\(place) gives \(amount), from \(before) to \(after)"
+			: "\(place) gets \(amount), from \(before) to \(after)"
 	}
 
 	public static func spokenRest(_ amount: String) -> String {

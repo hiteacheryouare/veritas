@@ -16,9 +16,9 @@ import VeritasKit
 /// the UI tests independent of fixtures, file panels and the sandbox.
 /// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
-	static let budgetDocument = URL(filePath: "/stub/Household.veritas")
-	static let zip = URL(filePath: "/stub/Budget.zip")
-	static let backupFolder = URL(filePath: "/stub/Backups", directoryHint: .isDirectory)
+	static let budgetDocument = URL(filePath: "/Users/Shared/Budgets/Household.veritas")
+	static let zip = URL(filePath: "/Users/Shared/Budgets/Budget.zip")
+	static let backupFolder = URL(filePath: "/Users/Shared/Budgets/Backups", directoryHint: .isDirectory)
 
 	static let current: StubLaunch? = launch(defaults: .standard, arguments: ProcessInfo.processInfo.arguments, pin: AppClock.pin)
 
@@ -67,7 +67,7 @@ struct StubLaunch {
 		case "upgradeInActualFirst": .UpgradeInActualFirst(required: "26.12.0")
 		case "notAnActualBudget": .NotAnActualBudget(message: "The zip has no db.sqlite.")
 		case "storage": .Storage(message: "disk I/O error")
-		case "io": .Io(message: "Can't read /stub/Budget.zip. Check that the file still exists.")
+		case "io": .Io(message: "Can't read /Users/Shared/Budgets/Budget.zip. Check that the file still exists.")
 		case "internal": .Internal(message: "stub bug")
 		case "auditFailed": .AuditFailed(violations: 2)
 		default: nil
@@ -79,11 +79,11 @@ struct StubLaunch {
 final class StubStorage: @unchecked Sendable {
 	private let lock = NSLock()
 	private var list = [
-		StoredBudget(id: "stub-cabin", name: "Cabin", documentPath: "/stub/Cabin.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_790_000_000), bytes: 2_400_000, isOpen: false),
+		StoredBudget(id: "stub-cabin", name: "Cabin", documentPath: "/Users/Shared/Budgets/Cabin.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_790_000_000), bytes: 2_400_000, isOpen: false),
 		StoredBudget(id: "stub-archive", name: "Archive", documentPath: "/Volumes/Backup Drive/Archive.veritas", fileExists: false, lastSaved: Date(timeIntervalSince1970: 1_780_000_000), bytes: 18_000_000, isOpen: false),
 		StoredBudget(id: "stub-boat", name: "Boat", documentPath: "/Volumes/Backup Drive/Boat.veritas", fileExists: false, lastSaved: Date(timeIntervalSince1970: 1_785_000_000), bytes: 3_100_000, isOpen: false, hasUnsavedWork: true),
-		StoredBudget(id: "stub-lake", name: "Lake", documentPath: "/stub/Lake.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_786_000_000), bytes: 1_200_000, isOpen: false, hasUnsavedWork: true),
-		StoredBudget(id: "stub-garden", name: "Garden", documentPath: "/stub/Garden.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_787_000_000), bytes: 900_000, isOpen: true)
+		StoredBudget(id: "stub-lake", name: "Lake", documentPath: "/Users/Shared/Budgets/Lake.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_786_000_000), bytes: 1_200_000, isOpen: false, hasUnsavedWork: true),
+		StoredBudget(id: "stub-garden", name: "Garden", documentPath: "/Users/Shared/Budgets/Garden.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_787_000_000), bytes: 900_000, isOpen: true)
 	]
 
 	var budgets: [StoredBudget] { lock.withLock { list } }
@@ -244,6 +244,8 @@ private struct StubFormatChoices {
 final class StubSession: BudgetSession, @unchecked Sendable {
 	let readOnly: ReadOnlyKind?
 	let name: String
+	/// The sample household, as against a budget a test created or imported, which keeps its own accounts.
+	let isSample: Bool
 	let accountGroups: [SidebarGroup]
 	let hasFindings: Bool
 	let backupFails: Bool
@@ -304,16 +306,18 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		self.hasFindings = hasFindings
 		self.backupFails = backupFails
 		self.hidesDecimals = hidesDecimals
-		name = "Stub"
+		name = "Household"
+		isSample = true
 		accountGroups = [
 			SidebarGroup(name: "Cash", accounts: [SidebarAccount(id: "checking", name: "Checking", balance: 0)]),
-			SidebarGroup(name: "Credit", accounts: [SidebarAccount(id: "visa", name: "Visa", balance: 0)], isLiability: true)
+			SidebarGroup(name: "Credit", accounts: [SidebarAccount(id: "visa", name: "Credit card", balance: 0)], isLiability: true)
 		]
 	}
 
 	init(readOnly: ReadOnlyKind?, name: String, groups: [SidebarGroup]) {
 		self.readOnly = readOnly
 		self.name = name
+		isSample = false
 		accountGroups = groups
 		hasFindings = false
 		backupFails = false
@@ -387,7 +391,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			return BudgetOverview(
 				name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
-				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
+				accountGroups: isSample ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
 				currencyCode: currency.code.isEmpty ? nil : currency.code,
 				numberStyle: format.style, scheduleProblem: troubles.scheduleProblem, interestProblem: troubles.interestProblem, snapshotProblem: troubles.snapshotProblem
@@ -396,7 +400,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		return BudgetOverview(
 			name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
-			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
+			accountGroups: isSample ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
 			currencyCode: Self.dollar.code, scheduleProblem: troubles.scheduleProblem, interestProblem: troubles.interestProblem, snapshotProblem: troubles.snapshotProblem
 		)
@@ -522,11 +526,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			backup = BackupStatus(
 				folder: backup.folder,
 				lastAt: AppClock.shared.now,
-				lastFile: fails ? nil : "2026-11-11-Stub.zip",
-				lastProblem: fails ? "Can't write to /stub/Backups. Check that the folder exists." : nil
+				lastFile: fails ? nil : "2026-11-11-Household.zip",
+				lastProblem: fails ? "Can't write to /Users/Shared/Budgets/Backups. Check that the folder exists." : nil
 			)
 		}
-		if fails { throw FfiError.Storage(message: "Can't write to /stub/Backups. Check that the folder exists.") }
+		if fails { throw FfiError.Storage(message: "Can't write to /Users/Shared/Budgets/Backups. Check that the folder exists.") }
 	}
 
 	func backUpIfDue(today: String, weekly: Bool) async throws -> BackupOutcome { .notDue }

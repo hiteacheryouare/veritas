@@ -43,6 +43,7 @@ struct ConditionsEditor: View {
 							names: names,
 							style: style
 						)
+						.environment(\.amountFieldLabel, "\(FilterWords.field(condition.field)) \(FilterWords.op(condition.op, on: condition.field))")
 						.id("\(index).\(condition.field).\(condition.op)")
 					}
 					.frame(maxWidth: .infinity, alignment: .leading)

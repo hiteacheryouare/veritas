@@ -24,7 +24,7 @@ struct TaxPDFTests {
 		let pdf = try #require(PDFDocument(data: TaxPDF.data(document)))
 		let text = try #require(pdf.string).split(whereSeparator: \.isWhitespace).joined(separator: " ")
 		for expected in [
-			"Stub", "Tax summary", "Tax year 2026, in USD", "Summary", "Charitable giving", "130.00",
+			"Household", "Tax summary", "Tax year 2026, in USD", "Summary", "Charitable giving", "130.00",
 			"Business expenses", "\u{2212}15.00", "Refunds and reversals add up to more than what was counted.",
 			"Needs a decision", "No total counts these, and each amount is shown as it was recorded.", "Tags name Medical and Education", "Known limits"
 		] + TaxDocument.limits {
@@ -38,9 +38,9 @@ struct TaxPDFTests {
 		for (index, page) in pdf.reportPages.enumerated() {
 			let text = try #require(page.string)
 			#expect(!text.contains(TaxDocument.footer), "page \(index + 1) leaves the footer to the back page")
-			#expect(text.contains("Stub") && text.contains("Tax summary"), "page \(index + 1) has the header")
+			#expect(text.contains("Household") && text.contains("Tax summary"), "page \(index + 1) has the header")
 		}
-		#expect(pdf.cover.contains("Tax summary") && pdf.cover.contains("Tax year 2026, in USD") && pdf.cover.contains("Stub"))
+		#expect(pdf.cover.contains("Tax summary") && pdf.cover.contains("Tax year 2026, in USD") && pdf.cover.contains("Household"))
 		#expect(pdf.back.contains(TaxDocument.footer) && pdf.back.contains("Prepared with Veritas"))
 		for banned in ["deductible", "taxable", "owed"] {
 			#expect(!text.localizedCaseInsensitiveContains(banned))

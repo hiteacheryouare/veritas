@@ -534,6 +534,7 @@ struct BalanceGraph: View {
 	var marked: Set<String> = []
 	/// VAL-6.2: an overdue account's flat stretch after this day is drawn muted.
 	var mutedAfter: String?
+	@WithoutColor private var withoutColor
 	/// Read only by the layer over the chart: years of days take too long to draw again for every one the pointer crosses.
 	@State var hover = Hover()
 
@@ -577,6 +578,10 @@ struct BalanceGraph: View {
 								.foregroundStyle(Color.textTertiary)
 								.lineStyle(StrokeStyle(lineWidth: 1.5))
 						}
+					}
+					if withoutColor, domain.contains(0), values.contains(where: { $0 < 0 }) {
+						RuleMark(y: .value("Zero", 0))
+							.foregroundStyle(Color.textTertiary)
 					}
 					ForEach(plot.days.filter { marked.contains($0.point.date) }, id: \.point.date) { day in
 						PointMark(x: .value("Day", day.x), y: .value("Balance", day.y))

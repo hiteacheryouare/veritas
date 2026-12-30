@@ -428,7 +428,7 @@ pub struct NetWorthCardSeries {
 	pub name: String,
 	/// The account's balance at each of the view's `points`.
 	pub points: Vec<i64>,
-	/// `chartQual1` to `chartQual9`, as 0 to 8.
+	/// The account's slot, its place in the stack, never wrapped; past the sixth it draws graphite.
 	pub color: u8,
 }
 

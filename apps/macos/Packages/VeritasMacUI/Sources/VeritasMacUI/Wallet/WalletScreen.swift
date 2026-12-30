@@ -255,6 +255,7 @@ struct WalletScreen: View {
 		let moves: [KeyEquivalent: WalletModel.Move] = [.leftArrow: .left, .rightArrow: .right, .upArrow: .up, .downArrow: .down]
 		guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = moves[press.key] else { return .ignored }
 		wallet.moveSelection(move, columns: columns)
+		SelectionSpeech.say(wallet.selectedCard.map { wallet.words($0).spoken })
 		return .handled
 	}
 }

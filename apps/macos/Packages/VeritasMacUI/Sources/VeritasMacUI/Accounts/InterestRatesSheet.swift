@@ -56,6 +56,7 @@ struct CaptionedRow<Control: View>: View {
 			.fixedSize(horizontal: false, vertical: true)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			control
+				.environment(\.amountFieldLabel, title)
 				.accessibilityHint(caption ?? "")
 		}
 		.font(.text(.body))

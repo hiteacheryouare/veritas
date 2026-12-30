@@ -24,7 +24,7 @@ final class StubBills: @unchecked Sendable {
 		PayeeDetail(id: "gym", name: "Gym", transferAccountId: nil, favorite: false, learnCategories: true, transactions: 4),
 		PayeeDetail(id: "tire-shop", name: "Tire shop", transferAccountId: nil, favorite: false, learnCategories: true, transactions: 1),
 		PayeeDetail(id: "to-savings", name: "Savings", transferAccountId: "savings", favorite: false, learnCategories: false, transactions: 12),
-		PayeeDetail(id: "amazon", name: "Amazon", transferAccountId: nil, favorite: false, learnCategories: true, transactions: 31)
+		PayeeDetail(id: "amazon", name: "Greenleaf Market", transferAccountId: nil, favorite: false, learnCategories: true, transactions: 31)
 	]
 
 	static func accountName(_ id: String?) -> String? {
@@ -73,7 +73,7 @@ final class StubBills: @unchecked Sendable {
 				date: monthly("2026-01-13"), autoPost: false, next: "2026-11-13", status: .missed, filing: .scheduled),
 			bill("gym-fee", "Gym joining fee", payee: "gym", account: "visa", category: "hobbies", amount: .exact(amount: -4_000), scheduled: -4_000,
 				date: .once(date: "2026-02-10"), autoPost: true, next: nil, state: .ended, status: .completed, isEnded: true),
-			bill("amazon-order", "Amazon order", payee: "amazon", account: "visa", category: "hobbies", amount: .exact(amount: -2_500), scheduled: -2_500,
+			bill("amazon-order", "Online order", payee: "amazon", account: "visa", category: "hobbies", amount: .exact(amount: -2_500), scheduled: -2_500,
 				date: .once(date: "2026-10-03"), autoPost: true, next: nil, state: .ended, status: .completed, isEnded: true)
 		]
 	}

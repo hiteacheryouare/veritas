@@ -238,6 +238,51 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+## rusqlite, zip, chrono and serde
+
+The core is built on these crates:
+
+- rusqlite 0.41.1, with libsqlite3-sys 0.39.1: https://github.com/rusqlite/rusqlite, which reads and writes the budget's SQLite database. It builds SQLite itself into the core, and SQLite is in the public domain (https://sqlite.org/copyright.html).
+- zip 9.5.0: https://github.com/zip-rs/zip2, which reads and writes Actual's export files and Veritas's backups.
+- chrono 0.4.45: https://github.com/chronotope/chrono, for dates.
+- serde 1.0.229: https://github.com/serde-rs/serde, for the data the core reads and writes.
+
+chrono and serde are offered under MIT or Apache-2.0 and are used under the MIT license. rusqlite, libsqlite3-sys and zip are offered under MIT. serde's license file has no copyright line.
+
+```
+Copyright (c) 2014 The rusqlite developers (rusqlite, libsqlite3-sys)
+Copyright (c) 2014 Mathijs van de Nes (zip)
+Copyright (c) 2014, Kang Seonghoon (chrono)
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+## UniFFI
+
+Source: https://github.com/mozilla/uniffi-rs, version 0.32.2 (`uniffi` and the `uniffi_*` crates). It connects the Rust core to the Swift app, and the Swift file it generates (`VeritasCore.swift`) is built into the app. Veritas uses it unmodified. UniFFI is distributed under the Mozilla Public License, version 2.0, whose text is at https://mozilla.org/MPL/2.0/, and its source is available at the address above.
+
 ## rmcp
 
 Source: https://github.com/modelcontextprotocol/rust-sdk, version 3.12.1, linked into the `veritas-mcp` helper only (`Veritas.app/Contents/MacOS/veritas-mcp`, D87). It brings `tokio`, `futures`, `schemars`, `tracing`, `jiff` and smaller crates into that binary, each under MIT, Apache-2.0, Zlib or the Unlicense, all permissive (`cargo tree -p rmcp -e normal -f '{p} {l}'` lists them). rmcp is distributed under the following license.

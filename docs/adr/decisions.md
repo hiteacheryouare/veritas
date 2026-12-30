@@ -512,11 +512,11 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 - **Ryan, 2026-12-29:** the person sees each entry's old and new amount and date before saving, and nothing changes until they confirm.
 - **Ryan, 2026-12-29:** Loan details opens by itself after someone adds a loan with a rate, once. It doesn't after an import, or when a rate is added to a loan that was already there.
 - **Ryan, 2026-12-29:** a notice about something the person just did shows ahead of the bill reminder.
-- **What it changes in bills that already work** (follows from the specs. Ryan had these described to him in plain words on 2026-12-27 and raised no objection. He has not confirmed them):
-  - One Mark Paid pays the dates its amount covers, oldest first. It no longer clears every missed date.
-  - Post Today and Post for a date leave older missed dates waiting.
+- **What it changes in bills that already work** (follows from the specs. Ryan had these described to him in plain words on 2026-12-27 and raised no objection. On 2026-12-29 he confirmed the three marked confirmed. He has not confirmed the others):
+  - One Mark Paid pays the dates its amount covers, oldest first. It no longer clears every missed date. Confirmed by Ryan, 2026-12-29.
+  - Post Today and Post for a date leave older missed dates waiting. Confirmed by Ryan, 2026-12-29.
   - A short Mark Paid on money going out starts on "still due".
-  - Deleting a payment brings its date back.
+  - Deleting a payment brings its date back. Confirmed by Ryan, 2026-12-29.
   - A late payment dated inside the next date's window moves that date and goes without the schedule id. The payment record links it instead.
   - A loan bill that has only ever posted as one transfer waits for its first Mark Paid.
   - Money from a loan can't be newly filed as income.

@@ -69,7 +69,7 @@ final class StatementsJourneyTests: XCTestCase {
 		export("All Four Statements…", in: app)
 		let panel = assertSavePanel(named: "export-all-panel", in: app, keepOpen: true)
 		let field = panel.textFields["saveAsNameTextField"]
-		XCTAssertTrue((field.value as? String)?.hasPrefix("Stub Statements ") == true, String(describing: field.value))
+		XCTAssertTrue((field.value as? String)?.hasPrefix("Household Statements ") == true, String(describing: field.value))
 		panel.buttons["Cancel"].click()
 		XCTAssertTrue(panel.waitForDisappearance())
 	}

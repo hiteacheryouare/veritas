@@ -147,7 +147,7 @@ final class StubForecast: @unchecked Sendable {
 	private static func accounts(growth: Int64) -> [ForecastAccount] {
 		[
 			ForecastAccount(accountId: "checking", name: "Checking", offBudget: false, balance: 412_000 + growth),
-			ForecastAccount(accountId: "visa", name: "Visa", offBudget: false, balance: -61_340),
+			ForecastAccount(accountId: "visa", name: "Credit card", offBudget: false, balance: -61_340),
 			ForecastAccount(accountId: "savings", name: "Savings", offBudget: false, balance: 3_271_340),
 			ForecastAccount(accountId: "carloan", name: "Car loan", offBudget: true, balance: -1_204_000)
 		]

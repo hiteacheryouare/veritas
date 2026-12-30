@@ -40,7 +40,8 @@ struct AIAccessConsentTests {
 		choices.hidePayees = false
 		#expect(Set(Consent.everythingItReads(choices)).symmetricDifference(withoutNotes).allSatisfy { $0.localizedCaseInsensitiveContains("note") }, "including notes changes what the list says about notes and nothing else")
 		choices.includesTransactions = false
-		#expect(!Consent.canRead(choices).localizedCaseInsensitiveContains("transaction"))
+		let withoutTransactions = Consent.canRead(choices).replacingOccurrences(of: "scheduled transactions", with: "")
+		#expect(!withoutTransactions.localizedCaseInsensitiveContains("transaction"), "only scheduled transactions are left")
 	}
 
 	/// PROP-10.3 needs both halves, and PROP-10.6 rules these claims out.

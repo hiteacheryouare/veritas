@@ -114,9 +114,9 @@ public struct ForecastWords: Sendable {
 	/// FC-4.3: a range drawn from the budget's lowest and highest months isn't a measure of past misses.
 	public static func explainer(_ method: ForecastBandMethod) -> String? {
 		switch method {
-		case .residuals: "The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band shows how far off that could be. One month ahead, it's sized so that 8 in 10 past forecasts of what your envelopes take in and spend would have landed inside it, and further out it's widened by estimate."
+		case .residuals: "The line is where your net worth heads if your income, bills and spending carry on as they have. One month ahead, 8 in 10 past forecasts of what your envelopes take in and spend would have landed inside the shaded band. Further out, we widen it by estimate."
 		case .noHistory: nil
-		case .range: "The line is where your net worth heads if your income, bills and spending carry on as they have. There aren't enough past months to check it against yet, so the shaded band starts from how far your lowest and highest months sat from your median month, and widens further out. It's a rough guide, not a statistical range."
+		case .range: "The line is where your net worth heads if your income, bills and spending carry on as they have. There aren't enough past months to check it against yet, so the shaded band is only a rough guide, taken from your lowest and highest months, and it widens the further out it goes."
 		}
 	}
 	/// FC-4.3: only a range measured from past misses is a likely one.

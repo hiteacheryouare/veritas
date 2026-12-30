@@ -31,7 +31,7 @@ struct SplitLineRow<Amount: View, Notes: View>: View {
 				destination(width: hasNotes && !asksEnvelope ? 180 : Self.menuWidth)
 				if !asksEnvelope { notes }
 				Spacer(minLength: 0)
-				amount
+				amount.environment(\.amountFieldLabel, name)
 				MoreMenu("More for \(name)", identifier: "\(identifier).more") { actions }
 			}
 			if asksEnvelope {

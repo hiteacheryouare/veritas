@@ -54,6 +54,7 @@ struct RuleConditionRow: View {
 			.frame(width: 160, alignment: .leading)
 			.accessibilityIdentifier("\(prefix).condition.\(index).op")
 			RuleValueEditor(value: value, field: condition.field, model: context, amounts: amounts, key: "\(prefix).condition.\(index)")
+				.environment(\.amountFieldLabel, "\(RuleWords.field(condition.field)) \(RuleWords.op(condition.op, on: condition.field))")
 				.frame(maxWidth: .infinity, alignment: .leading)
 				.accessibilityIdentifier("\(prefix).condition.\(index).value")
 			RuleRows.removeButton("\(prefix).condition.\(index).remove") { change { $0.removeCondition(at: index) } }
@@ -107,6 +108,7 @@ struct RuleActionRow: View {
 			.frame(width: 318, alignment: .leading)
 			.accessibilityIdentifier("\(prefix).action.\(index).kind")
 			RuleValueEditor(value: value, field: action.op == .set ? action.field : .notes, model: context, amounts: amounts, key: "\(prefix).action.\(index)")
+				.environment(\.amountFieldLabel, kind.map(RuleWords.action))
 				.frame(maxWidth: .infinity, alignment: .leading)
 				.accessibilityIdentifier("\(prefix).action.\(index).value")
 			RuleRows.removeButton("\(prefix).action.\(index).remove") { change { $0.removeAction(at: index) } }

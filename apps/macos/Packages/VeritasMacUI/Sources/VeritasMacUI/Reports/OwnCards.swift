@@ -614,12 +614,13 @@ private struct NextBillRow: View {
 	}
 }
 
-private struct GoalMark: View {
+struct GoalMark: View {
 	let goal: GoalSummary
 	let format: MoneyFormat
 	let action: (() -> Void)?
 
 	var body: some View {
+		let words = GoalWords(goal, format: format)
 		FigureLink(action: action) {
 			HStack(spacing: Spacing.s3) {
 				GoalRing(goal: goal, tone: goal.tone.design, size: Size.ring - 5, lineWidth: 5)
@@ -630,21 +631,30 @@ private struct GoalMark: View {
 					}
 				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(goal.name).font(.text(.body, weight: .medium)).lineLimit(1).truncationMode(.tail)
-					Text(ReportCardWords.goalAmount(goal, format: format))
-						.font(.figures(.caption, weight: .regular))
-						.foregroundStyle(.textSecondary)
-						.lineLimit(2)
-						.fixedSize(horizontal: false, vertical: true)
+					Label {
+						Text(ReportCardWords.goalAmount(goal, format: format))
+							.foregroundStyle(.textSecondary)
+					} icon: {
+						Image(systemName: words.tone.symbol ?? "circle")
+							.imageScale(.small)
+							.foregroundStyle(Color(words.tone.text))
+					}
+					.font(.figures(.caption, weight: .regular))
+					.lineLimit(2)
+					.fixedSize(horizontal: false, vertical: true)
 				}
 				Spacer(minLength: 0)
 			}
 			.contentShape(.rect)
 		}
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(goal.name), \(goal.progressPercent)%, \(ReportCardWords.goalAmount(goal, format: format))")
+		.accessibilityLabel(Self.spoken(goal, format: format))
 		.accessibilityAddTraits(action == nil ? [] : .isButton)
 		.accessibilityAction { action?() }
 		.accessibilityIdentifier("ownCard.goal.\(goal.id)")
+	}
+	static func spoken(_ goal: GoalSummary, format: MoneyFormat) -> String {
+		"\(goal.name), \(goal.progressPercent)%, \(ReportCardWords.goalAmount(goal, format: format)), \(GoalWords(goal, format: format).note)"
 	}
 }
 
