@@ -194,6 +194,9 @@ public final class LoanDetailsModel: Identifiable {
 	public var review: InterestReview?
 	/// Why what's on screen now can't be saved, such as a change that would take out a cleared row.
 	public private(set) var refusal: String?
+	/// The same, when it's the last payment they chose that can't be saved.
+	public var lastPaymentProblem: String? { isLastPaymentRefused ? refusal : nil }
+	private var isLastPaymentRefused = false
 	public private(set) var problem: String?
 	public private(set) var isSaving = false
 	public private(set) var canFindRate = false
@@ -341,7 +344,28 @@ public final class LoanDetailsModel: Identifiable {
 		previewedUnpaid = typed
 		compareUnpaid()
 		let isUntouched = key == openedKey || (showsRate && rateText.trimmingCharacters(in: .whitespaces).isEmpty)
-		if case .failure(let error)? = found, !isUntouched, case .inline(let message) = ErrorPresentation(error) { refuse(message) } else { refuse(nil) }
+		if case .failure(let error)? = found, !isUntouched, case .inline(let message) = ErrorPresentation(error) {
+			let isLastPayment = await isFromLastPayment(message, in: details)
+			guard mine == reads, !Task.isCancelled else { return }
+			refuse(message, isLastPayment: isLastPayment)
+		} else {
+			refuse(nil)
+		}
+	}
+
+	/// The core gives a reason and not the field it's about, so we ask again with the last payment it opened with.
+	private func isFromLastPayment(_ reason: String, in details: LoanDetails) async -> Bool {
+		guard let opened = form?.details, details.lastPayment != opened.lastPayment else { return false }
+		var before = details
+		(before.lastPayment, before.firstDue) = (opened.lastPayment, opened.firstDue)
+		let id = accountID, today = WorkspaceModel.today()
+		switch await workspace.attempt({ [before] in try await $0.loanDetailsPreview(id, details: before, today: today) }) {
+		case .success?: return true
+		case .failure(let error)?:
+			guard case .inline(let other) = ErrorPresentation(error) else { return false }
+			return other != reason
+		case nil: return false
+		}
 	}
 
 	/// They stopped typing the unpaid figure, so it can be compared: every figure starts out too low.
@@ -357,9 +381,10 @@ public final class LoanDetailsModel: Identifiable {
 	}
 
 	/// Saving says the same thing, so that goes with the change that caused it.
-	private func refuse(_ reason: String?) {
+	private func refuse(_ reason: String?, isLastPayment: Bool = false) {
 		if problem == refusal { problem = nil }
 		refusal = reason
+		isLastPaymentRefused = isLastPayment
 	}
 
 	/// Saving opens the list of what changes, which says all of it.

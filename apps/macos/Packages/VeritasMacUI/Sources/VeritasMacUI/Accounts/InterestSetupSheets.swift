@@ -190,13 +190,13 @@ struct LoanDetailsSheet: View {
 							.accessibilityIdentifier("loan.note")
 					}
 				}
-				if let problem = model.refusal ?? model.problem {
+				if let problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("loan.problem")
 						.revealsInDialog("loan.problem")
 				}
 			}
-			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest, model.rateWarning != nil, model.unpaidWarning != nil])
+			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest, model.rateWarning != nil, model.unpaidWarning != nil, model.lastPaymentProblem != nil])
 		} footer: {
 			Button("Cancel", role: .cancel, action: cancel)
 				.buttonStyle(.secondary)
@@ -222,6 +222,9 @@ struct LoanDetailsSheet: View {
 			opening.shownAgain()
 			// The line under it can be new as well, and its own announcement would cut this one off.
 			AccessibilityNotification.Announcement([isNew[0] ? model.rateWarning : nil, model.unpaidWarning, model.note].compactMap(\.self).joined(separator: " ")).post()
+		}
+		.onChange(of: model.lastPaymentProblem != nil, initial: true) { _, isRefused in
+			if isRefused, assumesLastPayment { showsMore = true }
 		}
 		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
 			InterestChangesSheet(review: review) { dismiss() }
@@ -308,9 +311,9 @@ struct LoanDetailsSheet: View {
 		}
 		Divider()
 		LabeledRow(InterestWords.payment) { amount(model.payment, id: "loan.payment", takesFocus: !model.showsRate && !hasOpened) }
-		if model.form?.hasPayment == false, model.method == .monthly {
+		if !assumesLastPayment {
 			Divider()
-			LabeledRow(InterestWords.lastPayment) { lastPayment }
+			lastPayment
 			if model.asksFirstDue {
 				Divider()
 				LabeledRow(InterestWords.firstDue) {
@@ -348,9 +351,9 @@ struct LoanDetailsSheet: View {
 				.accessibilityIdentifier("loan.builds")
 			}
 			if model.isPaying {
-				if model.form?.hasPayment == true || model.method != .monthly {
+				if assumesLastPayment {
 					Divider()
-					LabeledRow(InterestWords.lastPayment) { lastPayment }
+					lastPayment
 				}
 				if model.asksUnpaid {
 					Divider()
@@ -385,8 +388,29 @@ struct LoanDetailsSheet: View {
 		}
 	}
 
+	/// Last payment is under More Options, except on a monthly loan with no payment yet.
+	private var assumesLastPayment: Bool { model.form?.hasPayment != false || model.method != .monthly }
+
+	/// Why it can't be saved, unless the Last payment row on screen says so.
+	private var problem: String? {
+		let shown = model.refusal ?? model.problem
+		let showsLastPayment = model.isPaying && (showsMore || !assumesLastPayment)
+		return showsLastPayment && shown == model.lastPaymentProblem ? nil : shown
+	}
+
 	private var lastPayment: some View {
-		DateChoice(title: InterestWords.lastPayment, other: InterestWords.noneYet, date: $model.lastPayment, start: model.latest, latest: model.latest, identifier: "loan.lastPayment")
+		VStack(alignment: .leading, spacing: 0) {
+			LabeledRow(InterestWords.lastPayment) {
+				DateChoice(title: InterestWords.lastPayment, other: InterestWords.noneYet, date: $model.lastPayment, start: model.latest, latest: model.latest, identifier: "loan.lastPayment")
+			}
+			if let problem = model.lastPaymentProblem {
+				ProblemNote(text: problem)
+					.accessibilityIdentifier("loan.lastPayment.problem")
+					.padding(.horizontal, Spacing.s4)
+					.padding(.bottom, Spacing.s2)
+					.revealsInDialog("loan.lastPayment.problem")
+			}
+		}
 	}
 
 	private var charging: some View {

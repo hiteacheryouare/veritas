@@ -370,6 +370,13 @@ enum InterestScreens {
 			dialogs.append(("loan-details-\(isCleared ? "refused" : "changes")", small, AnyView(LoanDetailsSheet(model: model) {})))
 		}
 
+		let early = LoanDetailsModel(workspace: waiting, accountID: "carloan", accountName: loan.name)
+		await early.load()
+		early.lastPayment = CivilDate.date("2026-09-30")
+		await early.refreshPreview()
+		try #require(early.lastPaymentProblem != nil)
+		dialogs.append(("loan-details-last-payment-refused", small, AnyView(LoanDetailsSheet(model: early) {})))
+
 		let lower = LoanDetailsModel(workspace: waiting, accountID: "carloan", accountName: loan.name)
 		await lower.load()
 		lower.unpaid.type("50.00")

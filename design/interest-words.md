@@ -160,6 +160,7 @@ Every field that takes a rate.
 | More Options, paying | Last payment |
 | Last payment, a new monthly loan with no payment yet | None yet |
 | Last payment, its other choice, with a date picker beside it | A date |
+| Under it, a date before a payment the register has | The register has a payment on {date}, so choose that date or a later one, or change or delete that payment first. |
 | Under it, the same loan | First payment due |
 | More Options, paying | Unpaid interest |
 | Its caption, {date} being the latest payment's | From your statement, after the payment on {date}. {amount} is already in the balance. |

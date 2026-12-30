@@ -461,6 +461,28 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	/// The reason goes under the date it's about, and stays readable when its row is closed again.
+	@Test func aRefusedLastPaymentSaysWhyUnderIt() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.plain)
+			let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			await model.load()
+			let window = TakeoverWindow(size: WorkspaceWindow.minimumSize) { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
+			defer { window.close() }
+			try #require(try await Press.isEnabled(Press.enabled("loan.save", in: window)))
+			let shows = { (id: String) in Press.element(id, in: window.host) != nil }
+			let opened = model.lastPayment
+			model.lastPayment = CivilDate.date("2026-09-30")
+			#expect(try await comesIntoView("loan.lastPayment.problem", in: window), "More Options opens for it")
+			#expect(!shows("loan.problem"), "it's said once")
+			#expect(await window.until { Press.element("loan.save", in: window.host).map(Press.isEnabled) == false })
+			try await Press.press("loan.more", in: window)
+			#expect(await window.until { shows("loan.problem") && !shows("loan.lastPayment.problem") })
+			model.lastPayment = opened
+			#expect(await window.until { !shows("loan.problem") && Press.element("loan.save", in: window.host).map(Press.isEnabled) == true })
+		}
+	}
+
 	@Test func taxDetailsSayWhatIsEstimatedOffBudget() async throws {
 		try await InterestScreens.on {
 			for (scene, isEstimated) in [(StubInterest.Scene.several, true), (.waiting, false)] {

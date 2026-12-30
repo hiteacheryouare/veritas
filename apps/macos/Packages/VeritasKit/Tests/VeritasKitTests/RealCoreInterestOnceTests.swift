@@ -295,6 +295,7 @@ struct RealCoreInterestOnceTests {
 				let refused = try await changed(to: 25)
 				let reason = "The interest added on Oct 31, 2026 is cleared, so this change can't leave it out."
 				#expect(refused.preview == nil && refused.refusal == reason, "it's said before they try to save: \(refused.refusal ?? "")")
+				#expect(refused.lastPaymentProblem == nil, "they changed the payment day")
 				#expect(!(await refused.save()))
 				#expect(refused.problem == reason)
 				let paying = try await Interest.loanDetails(workspace, .payingAgain(date: "2026-10-31"))

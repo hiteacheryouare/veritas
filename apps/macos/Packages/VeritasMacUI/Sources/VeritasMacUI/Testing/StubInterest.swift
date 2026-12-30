@@ -241,6 +241,10 @@ final class StubInterest: @unchecked Sendable {
 	}
 
 	func preview(of details: LoanDetails) throws -> LoanDetailsPreview {
+		if let typed = details.lastPayment, typed < scene.laterPayment ?? Self.unpaidDate {
+			let paid = scene.laterPayment == nil ? "Oct 12, 2026" : "Nov 5, 2026"
+			throw FfiError.Invalid(message: "The register has a payment on \(paid), so choose that date or a later one, or change or delete that payment first.")
+		}
 		if scene == .unpaidBooked, ![Self.typedUnpaid, scene.unpaidFigure].contains(details.unpaid) {
 			throw FfiError.Invalid(message: "The unpaid interest entry on Oct 12, 2026 is cleared, so this figure can't change it. Mark it uncleared in the register first.")
 		}

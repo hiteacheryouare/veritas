@@ -17,6 +17,16 @@ struct RealCoreUnpaidInterestTests {
 		static let bankCharge = "bank-charge"
 
 		static func open(_ workspace: WorkspaceModel) async throws -> CarLoan {
+			let loan = try await add(workspace, isSetUp: true)
+			try await Interest.on("2026-10-12") {
+				try await loan.pay(41_200, interest: 0, on: "2026-10-12")
+				try await loan.stretch(until: "2026-10-31")
+				try await loan.pay(41_200, interest: 5_905, on: "2026-10-12")
+			}
+			return loan
+		}
+
+		static func add(_ workspace: WorkspaceModel, isSetUp: Bool) async throws -> CarLoan {
 			let (everyday, id) = try await Interest.on("2026-09-12") {
 				await workspace.createBudget(NewBudget(name: "Household", currencyCode: "USD", numberStyle: .commaDot, accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false))
 				try #require(workspace.phase == .open, "\(String(describing: workspace.alert))")
@@ -26,23 +36,19 @@ struct RealCoreUnpaidInterestTests {
 				try #require(await accounts.create(name: "Car loan", kind: .autoLoan, startingBalance: 990_895))
 				let all = try await RealCoreAccountsTests.accounts(workspace).values
 				let id = try #require(all.first { $0.name == "Car loan" }).id
-				let details = LoanDetailsModel(workspace: workspace, accountID: id, accountName: "Car loan")
-				await details.load()
-				details.rateText = "7.25"
-				details.lastPayment = CivilDate.date("2026-09-12")
-				try #require(await details.save(), "\(details.problem ?? "")")
+				if isSetUp {
+					let details = LoanDetailsModel(workspace: workspace, accountID: id, accountName: "Car loan")
+					await details.load()
+					details.rateText = "7.25"
+					details.lastPayment = CivilDate.date("2026-09-12")
+					try #require(await details.save(), "\(details.problem ?? "")")
+				}
 				return (try #require(all.first { $0.name == "Everyday" }).id, id)
 			}
 			guard case .one(let principal) = try #require(await workspace.report { try await $0.kindTarget(.debtPrincipal) }) else { throw CancellationError() }
 			let month = try #require(await workspace.budgetMonth(Month(year: 2026, month: 10)))
 			let interest = try #require(month.groups.filter { !$0.isIncome && !$0.hidden }.flatMap(\.envelopes).first { $0.kind == .expense }).id
-			let loan = CarLoan(workspace: workspace, everyday: everyday, id: id, principal: principal, interest: interest)
-			try await Interest.on("2026-10-12") {
-				try await loan.pay(41_200, interest: 0, on: "2026-10-12")
-				try await loan.stretch(until: "2026-10-31")
-				try await loan.pay(41_200, interest: 5_905, on: "2026-10-12")
-			}
-			return loan
+			return CarLoan(workspace: workspace, everyday: everyday, id: id, principal: principal, interest: interest)
 		}
 
 		func pay(_ total: Int64, interest part: Int64, on date: String) async throws {
@@ -195,6 +201,34 @@ struct RealCoreUnpaidInterestTests {
 			#expect(revised.map(\.recorded) == [9_000] && revised.map(\.now) == [8_500] && revised.first?.unpaidId != nil)
 			let details = await loan.details()
 			#expect(details.unpaid.text == "95.00" && details.inBalance?.interest == 9_000 && details.unpaidWarning == nil)
+		}
+	}
+
+	/// The reason belongs under Last payment, the first time Loan details opens and after it's saved.
+	@Test func aLastPaymentBeforeTheRegistersIsRefusedUnderItsOwnRow() async throws {
+		try await RealBudget.with { budget in
+			let loan = try await CarLoan.add(budget.workspace, isSetUp: false)
+			try await Interest.on("2026-11-10") {
+				try await loan.pay(41_200, interest: 0, on: "2026-10-12")
+				try await loan.pay(41_200, interest: 0, on: "2026-11-05")
+				let reason = "The register has a payment on Nov 5, 2026, so choose that date or a later one, or change or delete that payment first."
+				for isSetUp in [false, true] {
+					let details = await loan.details()
+					if !isSetUp { details.rateText = "7.25" }
+					await details.refreshPreview()
+					try #require(details.refusal == nil && details.form?.hasPayment == true, "\(details.refusal ?? "")")
+					let opened = details.lastPayment
+					#expect(opened == CivilDate.date("2026-11-05"))
+					details.lastPayment = CivilDate.date("2026-10-20")
+					await details.refreshPreview()
+					#expect(details.refusal == reason && details.lastPaymentProblem == reason, "\(details.refusal ?? "")")
+					#expect(!(await details.save()) && details.problem == reason)
+					details.lastPayment = opened
+					await details.refreshPreview()
+					#expect(details.refusal == nil && details.lastPaymentProblem == nil && details.problem == nil)
+					if !isSetUp { try #require(await details.save(), "\(details.problem ?? "")") }
+				}
+			}
 		}
 	}
 
