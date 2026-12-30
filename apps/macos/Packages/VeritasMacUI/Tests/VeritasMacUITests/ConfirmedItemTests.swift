@@ -62,7 +62,7 @@ struct ConfirmedItemTests {
 		#expect(await window.until { model.mappings.isEmpty }, "the mapping is gone")
 	}
 
-	private static func reply(for workspace: WorkspaceModel) async throws -> String {
+	static func reply(for workspace: WorkspaceModel) async throws -> String {
 		let asOf = Date().ISO8601Format()
 		let export = try #require(try await workspace.quietly { try await $0.aiSnapshot(aiSnapshotDefaults(), today: WorkspaceModel.today(), asOf: asOf) })
 		let snapshot = try #require(try JSONSerialization.jsonObject(with: Data(export.json.utf8)) as? [String: Any])

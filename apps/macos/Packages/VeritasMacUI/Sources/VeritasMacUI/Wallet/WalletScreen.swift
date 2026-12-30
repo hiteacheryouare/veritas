@@ -66,8 +66,8 @@ struct WalletScreen: View {
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
-		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], action: arrow)
-		.onKeyPress(keys: [.return]) { press in
+		.pageKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], action: arrow)
+		.pageKeyPress(keys: [.return]) { press in
 			guard let card = wallet.selectedCard else { return .ignored }
 			switch press.modifiers.intersection(BudgetKeys.chordKeys) {
 			case []: open(card)
