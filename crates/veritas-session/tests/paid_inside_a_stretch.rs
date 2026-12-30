@@ -752,6 +752,43 @@ mod payoffs {
 		}
 	}
 
+	/// An entry a payoff keeps counts at what it shows, up to what is owed, so the
+	/// next figure's entry leaves no more owed than was typed (INT-11.1).
+	#[test]
+	fn a_typed_figure_counts_an_earlier_entry_a_payoff_keeps() {
+		for retyped in [false, true] {
+			let mut book = unpaid_since_november("2027-02-04");
+			let later = stretch("2026-12-05", Some("2027-01-23"));
+			set_span(&mut book, Some("2026-11-01"), Some(later)).unwrap();
+			run(&mut book, "2027-02-04");
+			pays(&mut book, "2026-11-19", 4_119, 5_547);
+			pays(&mut book, "2026-11-09", 3_210, 5_963);
+			says_unpaid(&mut book, 14_794);
+			uses_all(&mut book);
+			let whole = owed(&book);
+			pays(&mut book, "2026-12-02", whole - 111, 0);
+			if retyped {
+				let first = book.data().unpaid_of(&loan())[0].clone();
+				let row = book.data().unpaid_row(&first).unwrap().clone();
+				let amount = cents(row.amount.minor() - 1);
+				for row in [
+					Transaction {
+						amount,
+						..row.clone()
+					},
+					row,
+				] {
+					book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+						.unwrap();
+				}
+			}
+			says_unpaid(&mut book, 19_250);
+			let entries = [on("2026-12-05", 14_794), on("2026-12-05", 19_139)];
+			assert_eq!(typed(&book), entries, "{retyped}");
+			assert_eq!(owed(&book), 19_250);
+		}
+	}
+
 	/// A typed figure counts what a row dated after it carries from before it,
 	/// and what a payoff paid in the row's place, whoever's the row is
 	/// (INT-11.1).

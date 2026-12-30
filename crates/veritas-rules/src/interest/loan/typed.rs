@@ -116,6 +116,15 @@ impl Figure {
 		self.status != PeriodStatus::Rejected
 	}
 
+	/// The last day whose payoffs were made without it.
+	fn last_before(&self) -> Result<CivilDate, CoreError> {
+		if self.never_paid {
+			day_before(self.day)
+		} else {
+			Ok(self.day)
+		}
+	}
+
 	/// Whether its entry is dated its own day, after that day's payments.
 	pub(super) fn follows_payments(&self, date: CivilDate) -> bool {
 		!self.never_paid && date == self.day
@@ -417,6 +426,8 @@ impl<'a> Walk<'a> {
 		let books = more(ours, of_kept.max(self.kept_carry()));
 		let ours = self.pending.iter().filter(|pending| !pending.figure.fixed);
 		let earlier = ours.fold(Money::ZERO, |sum, pending| more(sum, pending.left));
+		let shown = more(more(all_books, before), self.entries_shown()?).min(owes);
+		let books = more(books, less(shown, more(books, earlier)));
 		let left = less(all, more(more(books, open), earlier));
 		if self.loan.is_adding(day) {
 			return self.place(largest, self.loan.unit.round(left));
@@ -515,12 +526,7 @@ impl<'a> Walk<'a> {
 			} else {
 				amount
 			};
-			// A payoff on its own day or before it was made without it.
-			let since = if one.figure.never_paid {
-				day_before(one.figure.day)?
-			} else {
-				one.figure.day
-			};
+			let since = one.figure.last_before()?;
 			let after = self.back.iter().map(|back| back.on > since);
 			let owes = after.map(|after| after.then_some(charges)).collect();
 			let amount = self.give_back(has, charges, owes);
@@ -659,6 +665,22 @@ impl<'a> Walk<'a> {
 			let has = pending.figure.entry.map_or(Money::ZERO, |(_, has)| has);
 			more(sum, has.min(pending.charges))
 		})
+	}
+
+	/// What our own entries dated later stay at, with what a payoff gives back to
+	/// them.
+	fn entries_shown(&self) -> Result<Money, CoreError> {
+		let mut all = Money::ZERO;
+		for one in self.pending.iter().filter(|one| !one.figure.fixed) {
+			let Some(has) = self.has_typed(one.figure) else {
+				continue;
+			};
+			let since = one.figure.last_before()?;
+			let given = self.back.iter().filter(|back| back.on > since);
+			let given = given.fold(Money::ZERO, |sum, back| more(sum, back.left));
+			all = more(all, more(one.left, less(has, one.left).min(given)));
+		}
+		Ok(all)
 	}
 
 	/// The added interest nothing covers by a day, of periods that ended before
