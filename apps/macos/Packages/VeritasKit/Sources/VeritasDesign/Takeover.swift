@@ -875,8 +875,8 @@ struct TakeoverConfirm<Actions: View>: View {
 
 	private var actionAnswer: TakeoverAnswer {
 		guard ignoresOpeningPress else { return answer }
-		let (answer, opening) = (answer, opening)
-		return TakeoverAnswer(isTaken: { answer.isTaken() || opening.isStillArriving() }, take: answer.take)
+		let (answer, opening) = (answer, $opening)
+		return TakeoverAnswer(isTaken: { answer.isTaken() || opening.wrappedValue.isStillArriving() }, take: answer.take)
 	}
 
 	private var messageRoom: CGFloat {
