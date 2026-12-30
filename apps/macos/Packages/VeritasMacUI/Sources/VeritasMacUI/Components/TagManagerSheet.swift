@@ -31,7 +31,7 @@ struct TagManagerSheet: View {
 		.containerIdentifier("sheet.manageTags")
 	}
 
-	/// The picker went away without its own keys or buttons, such as by a click outside it.
+	/// The picker went away without its own keys or buttons, such as by a click outside it or on another tag.
 	private func leave() {
 		guard let color = choosing else { return }
 		choosing = nil
@@ -40,7 +40,10 @@ struct TagManagerSheet: View {
 
 	private func row(_ tag: TagSummary) -> some View {
 		HStack(spacing: Spacing.s3) {
-			Button { choosing = TagColorModel(workspace: workspace, tag: tag.name) } label: {
+			Button {
+				leave()
+				choosing = TagColorModel(workspace: workspace, tag: tag.name)
+			} label: {
 				TagChip(name: tag.name, color: tag.color, hidden: tag.hidden)
 			}
 			.buttonStyle(.plain)

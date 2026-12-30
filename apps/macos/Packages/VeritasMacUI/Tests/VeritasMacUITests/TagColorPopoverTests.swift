@@ -37,6 +37,35 @@ struct TagColorPopoverTests {
 		}
 	}
 
+	/// The first tag's popover is still closing when the second one asks for its own.
+	@Test func aTypedColorWhenAnotherTagIsPressed() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let tags = workspace.tagDirectory.tags.map(\.name)
+			try #require(tags.count > 1)
+			for tag in tags.prefix(2) { #expect(await TagColorModel(workspace: workspace, tag: tag).save(Self.old)) }
+			let window = TakeoverWindow(size: CGSize(width: 900, height: 900)) { PresentedOnce(size: .medium) { TagManagerSheet(workspace: workspace) } }
+			defer { window.close() }
+			await window.settle(0.6)
+			let second = try await window.middle(of: "tag.\(tags[1])")
+			window.click(try await window.middle(of: "tag.\(tags[0])"))
+			try #require(await window.until(10) { Press.inPopover("tagColor.hex", of: window) != nil }, "the popover is open")
+			let popover = try #require(Press.popovers(of: window).first)
+			let field = try #require(popover.contentView.flatMap { TakeoverWindow.textField(in: $0) { _ in true } })
+			popover.makeKey()
+			#expect(popover.makeFirstResponder(field))
+			let editor = try #require(popover.firstResponder as? NSTextView)
+			editor.selectAll(nil)
+			editor.insertText("#1A2B3C", replacementRange: NSRange(location: NSNotFound, length: 0))
+			await window.settle()
+			let steps = workspace.stepCount
+			window.click(second)
+			#expect(await window.until(10) { workspace.tagDirectory.color(of: tags[0]) == "#1A2B3C" })
+			await window.settle(0.6)
+			#expect(workspace.stepCount == steps + 1 && workspace.tagDirectory.color(of: tags[1]) == Self.old && workspace.alert == nil)
+			#expect(Press.inPopover("tagColor.hex", of: window) != nil, "the second one's popover opens")
+		}
+	}
+
 	@Test(arguments: Place.allCases, ["#1A2B3C", "#12"]) private func aTypedColor(_ place: Place, _ typed: String) async throws {
 		for way in Way.allCases {
 			try await withAllFeaturesBudget { workspace in
