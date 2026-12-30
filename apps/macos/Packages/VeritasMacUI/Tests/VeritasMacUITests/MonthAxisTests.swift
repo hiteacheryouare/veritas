@@ -13,7 +13,7 @@ import VeritasKit
 @MainActor
 @Suite(.serialized, .processGlobals)
 struct MonthAxisTests {
-	static func months(from first: Month, count: Int, every step: Int = 1) -> [Month] {
+	nonisolated static func months(from first: Month, count: Int, every step: Int = 1) -> [Month] {
 		(0..<count).map { first.adding(months: $0 * step) }
 	}
 
@@ -27,11 +27,11 @@ struct MonthAxisTests {
 		return AxisLabelPlan.shown(headings, widths: headings.map(AxisLabelWidth.caption), rhythm: AxisRhythm(unit: unit, intervals: keys), plot: plot).map { headings[$0] }
 	}
 
-	static func monthKeys(_ months: [Month]) -> [String] {
+	nonisolated static func monthKeys(_ months: [Month]) -> [String] {
 		months.map { String(format: "%04d-%02d", $0.year, $0.month) }
 	}
 
-	static func dayKeys(from first: String, count: Int, every step: Int) -> [String] {
+	nonisolated static func dayKeys(from first: String, count: Int, every step: Int) -> [String] {
 		var calendar = Calendar(identifier: .gregorian)
 		calendar.timeZone = TimeZone(identifier: "UTC")!
 		let formatter = DateFormatter()
@@ -42,7 +42,7 @@ struct MonthAxisTests {
 		return (0..<count).map { formatter.string(from: calendar.date(byAdding: .day, value: $0 * step, to: start)!) }
 	}
 
-	static func yearKeys(from first: Int, count: Int) -> [String] {
+	nonisolated static func yearKeys(from first: Int, count: Int) -> [String] {
 		(0..<count).map { String(first + $0) }
 	}
 
@@ -118,6 +118,37 @@ struct MonthAxisTests {
 		}
 		for (left, right) in zip(edges, edges.dropFirst()) {
 			#expect(right.0 - left.1 >= AxisLabelPlan.gap, "\(keys.count) at \(Int(plot)) pt", sourceLocation: sourceLocation)
+		}
+	}
+
+	// MARK: Never a blank axis
+
+	nonisolated static let blankDays: [(CGFloat, [Int])] = [
+		(203, [6] + Array(52...61)),
+		(175, [6] + Array(51...63)),
+		(121, [2, 7] + Array(58...69)),
+	]
+
+	@Test(arguments: blankDays)
+	func daysWithAYearThatOnceLeftTheAxisBlank(plot: CGFloat, counts: [Int]) {
+		for count in counts {
+			Self.expectApart(Self.dayKeys(from: "2025-12-10", count: count, every: 1), unit: .daily, plot: plot)
+		}
+	}
+
+	@Test func shortDaysAndWeeksThatOnceLeftTheAxisBlank() {
+		let weeks = Self.dayKeys(from: "2026-06-10", count: 6, every: 7)
+		#expect(ReportPeriod.intervals(weeks, unit: .weekly).allSatisfy { !$0.contains("2026") }, "short labels without the year")
+		Self.expectApart(weeks, unit: .weekly, plot: 102)
+		for count in 50...61 {
+			Self.expectApart(Self.dayKeys(from: "2026-06-10", count: count, every: 1), unit: .daily, plot: 102)
+		}
+	}
+
+	@Test func sixtyMonthsFromJanuaryThatOnceLeftTheAxisBlank() {
+		let keys = Self.monthKeys(Self.months(from: Month(year: 2026, month: 1), count: 60))
+		for plot in 123...147 {
+			Self.expectApart(keys, unit: .monthly, plot: CGFloat(plot))
 		}
 	}
 
@@ -318,5 +349,59 @@ struct MonthAxisTests {
 			widths: columns.map { NetProfitChart.labelWidth(model.heading($0), net: $0.netProfit.total, format: model.format) },
 			rhythm: AxisRhythm(columns.map(\.month)), "net profit, \(count) months at \(Int(width)) pt"
 		)
+	}
+}
+
+/// Every count up to 400 at plot widths from 80 to 900 pt: when any one label fits, at least one
+/// shows, each inside the plot and 8 pt from the next.
+struct AxisLabelSweepTests {
+	static let sweeps: [(String, String, ReportIntervalUnit)] = [
+		("days with a year", "2025-12-10", .daily),
+		("days in one year first", "2026-01-01", .daily),
+		("weeks", "2026-01-06", .weekly),
+		("months from January", "2026-01", .monthly),
+		("months from July", "2025-07", .monthly),
+		("quarters", "2026-01", .quarterly),
+		("years", "1700", .yearly),
+	]
+
+	static let plots = Set(stride(from: CGFloat(80), through: 900, by: 11)).union([102, 121, 123, 135, 147, 175, 203]).sorted()
+
+	@Test(arguments: sweeps)
+	func everyCountAndWidthLabelsWhatFits(name: String, first: String, unit: ReportIntervalUnit) {
+		var measured: [String: CGFloat] = [:]
+		var failures: [String] = []
+		for count in 1...400 {
+			let keys = Self.keys(from: first, count: count, unit: unit)
+			let headings = ReportPeriod.intervals(keys, unit: unit)
+			let widths = headings.map { heading in
+				if let width = measured[heading] { return width }
+				let width = AxisLabelWidth.caption(heading)
+				measured[heading] = width
+				return width
+			}
+			let rhythm = AxisRhythm(unit: unit, intervals: keys)
+			for plot in Self.plots {
+				let band = plot / CGFloat(count)
+				let edges = (0..<count).map { ((CGFloat($0) + 0.5) * band - widths[$0] / 2, (CGFloat($0) + 0.5) * band + widths[$0] / 2) }
+				let picks = AxisLabelPlan.shown(headings, widths: widths, rhythm: rhythm, plot: plot)
+				if picks.isEmpty, edges.contains(where: { $0.0 >= 0 && $0.1 <= plot }) { failures.append("\(count) at \(plot) pt: blank") }
+				if picks.contains(where: { edges[$0].0 < 0 || edges[$0].1 > plot }) { failures.append("\(count) at \(plot) pt: outside") }
+				for (left, right) in zip(picks, picks.dropFirst()) where edges[right].0 - edges[left].1 < AxisLabelPlan.gap - 0.001 {
+					failures.append("\(count) at \(plot) pt: \(edges[right].0 - edges[left].1) pt apart")
+				}
+			}
+		}
+		#expect(failures.isEmpty, "\(name): \(failures.count) faults, first \(failures.prefix(8))")
+	}
+
+	static func keys(from first: String, count: Int, unit: ReportIntervalUnit) -> [String] {
+		switch unit {
+		case .daily: MonthAxisTests.dayKeys(from: first, count: count, every: 1)
+		case .weekly: MonthAxisTests.dayKeys(from: first, count: count, every: 7)
+		case .monthly, .quarterly:
+			MonthAxisTests.monthKeys(MonthAxisTests.months(from: Month(date: first)!, count: count, every: unit == .quarterly ? 3 : 1))
+		default: MonthAxisTests.yearKeys(from: Int(first)!, count: count)
+		}
 	}
 }

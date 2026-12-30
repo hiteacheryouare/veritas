@@ -11,7 +11,8 @@ enum AxisRhythm: Equatable {
 	case months([Month])
 	/// A quarter each, by its first month, on the same round months.
 	case quarters([Month])
-	/// Weeks, days and years: every 1, 2, 5, 10, 20, 50 and so on, counted from the first.
+	/// Weeks, days and years: every 1, 2, 5, 10, 20, 50 and so on, counted from the first label that
+	/// fits inside the plot.
 	case plain
 
 	init(_ months: [Month?]) {
@@ -44,19 +45,20 @@ enum AxisRhythm: Equatable {
 		}
 	}
 
-	fileprivate func landings(_ step: Int, count: Int) -> [Int] {
+	fileprivate func landings(_ step: Int, from first: Int, count: Int) -> [Int] {
 		switch self {
 		case .months(let months), .quarters(let months):
 			months.indices.filter { (Int(months[$0].year) * 12 + Int(months[$0].month) - 1) % step == 0 }
 		case .plain:
-			Array(stride(from: 0, to: count, by: step))
+			Array(stride(from: first, to: count, by: step))
 		}
 	}
 }
 
 /// Which labels a category axis draws: at most 12 short ones such as "Jun" or six longer ones, and
 /// once the plot's width is known, every label inside the plot and at least 8 pt from the next.
-/// Each category is an equal band of the plot with its label centred under it.
+/// Each category is an equal band of the plot with its label centred under it. When no step's
+/// labels fit, the one nearest the middle does alone.
 enum AxisLabelPlan {
 	static let gap: CGFloat = 8
 
@@ -76,11 +78,14 @@ enum AxisLabelPlan {
 				center(right) - center(left) - (widths[left] + widths[right]) / 2 >= gap
 			}
 		}
+		let fitting = (0..<count).filter(inside)
+		guard let first = fitting.first else { return [] }
 		for step in rhythm.steps(count) {
-			let picks = rhythm.landings(step, count: count).filter(inside)
-			if picks.count <= most, spaced(picks) { return picks }
+			let picks = rhythm.landings(step, from: first, count: count).filter(inside)
+			if !picks.isEmpty, picks.count <= most, spaced(picks) { return picks }
 		}
-		return []
+		let middle = CGFloat(count) / 2
+		return [fitting.min { abs(CGFloat($0) + 0.5 - middle) < abs(CGFloat($1) + 0.5 - middle) } ?? first]
 	}
 }
 
