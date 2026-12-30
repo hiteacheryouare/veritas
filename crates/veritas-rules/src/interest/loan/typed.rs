@@ -618,6 +618,14 @@ impl<'a> Walk<'a> {
 		Ok(())
 	}
 
+	/// Settles the figures that have no entry in the balance.
+	pub(super) fn settle_unpaid(&mut self) {
+		let pending = self.pending.iter_mut();
+		for one in pending.filter(|one| one.figure.transaction.is_none()) {
+			(one.left, one.charges, one.unpaid) = (Money::ZERO, Money::ZERO, Money::ZERO);
+		}
+	}
+
 	/// Leaves `left` of the figures, the oldest paid first.
 	fn pay_typed(&mut self, left: Money) {
 		let all = self.pending.iter();

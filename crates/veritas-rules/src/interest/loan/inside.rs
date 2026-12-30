@@ -54,6 +54,9 @@ impl<'a> Walk<'a> {
 				self.pay_turns(payment.interest, principal, forgives);
 				if !counts {
 					self.pay_only_typed(payment.interest, principal);
+				} else if is_over && payment.interest > Money::ZERO {
+					self.settle_unpaid();
+					self.cover_to(on)?;
 				} else if is_over && !forgives {
 					self.pay_over(payment)?;
 				} else {

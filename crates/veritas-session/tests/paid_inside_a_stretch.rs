@@ -1232,17 +1232,17 @@ fn a_payoff_settles_every_month_before_it() {
 }
 
 /// Payments of one day are one payment, whichever is entered first (INT-4.1h).
-/// Interest paid the day after a payoff finds nothing owed, so it pays nothing.
+/// Interest paid the day after one settles as much (INT-4.2).
 #[test]
 fn payments_of_one_day_pay_off_as_one() {
 	let first = "2026-11-10";
 	for interest in [1, 3_000, 6_800] {
-		for (paid, left) in [
-			(&[(first, 1_200_000, interest)][..], 0),
-			(&[(first, 1_200_000, 0), (first, 0, interest)], 0),
-			(&[(first, 0, interest), (first, 1_200_000, 0)], 0),
-			(&[(first, 1_199_000, 0), (first, 1_000, interest)], 0),
-			(&[(first, 1_200_000, 0), ("2026-11-11", 0, interest)], 6_800),
+		for paid in [
+			&[(first, 1_200_000, interest)][..],
+			&[(first, 1_200_000, 0), (first, 0, interest)],
+			&[(first, 0, interest), (first, 1_200_000, 0)],
+			&[(first, 1_199_000, 0), (first, 1_000, interest)],
+			&[(first, 1_200_000, 0), ("2026-11-11", 0, interest)],
 		] {
 			let mut book = owing("2026-11-10", AccountLabel::AutoLoan, 1_200_000);
 			save(&mut book, |details| {
@@ -1256,7 +1256,47 @@ fn payments_of_one_day_pay_off_as_one() {
 				pays(&mut book, on, *principal, *interest);
 			}
 			run(&mut book, "2026-12-05");
-			assert_eq!((owed(&book), unpaid(&book)), (0, left), "{paid:?}");
+			assert_eq!((owed(&book), unpaid(&book)), (0, 0), "{paid:?}");
+		}
+	}
+}
+
+/// INT-4.2: a lender can bill the last interest after the balance is paid, and
+/// whatever it is, nothing is unpaid then.
+#[test]
+fn interest_recorded_once_nothing_is_owed_settles_everything() {
+	let paid_off = |typed: Option<i64>| {
+		let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.last_payment = Some(day("2026-11-01"));
+			details.unpaid = typed.map(cents);
+			by_month(details);
+		});
+		run(&mut book, "2026-11-10");
+		pays(&mut book, "2026-11-10", 1_200_000, 0);
+		book
+	};
+	let mut book = paid_off(None);
+	run(&mut book, "2026-12-01");
+	assert_eq!((owed(&book), unpaid(&book)), (0, 6_800));
+	for typed in [None, Some(3_000)] {
+		for (on, interest) in [
+			("2026-11-11", 6_800),
+			("2026-12-11", 6_800),
+			("2026-11-11", 2_236),
+			("2026-11-11", 10_000),
+		] {
+			let mut book = paid_off(typed);
+			run(&mut book, on);
+			pays(&mut book, on, 0, interest);
+			for today in ["2026-12-11", "2027-01-01", "2027-03-20"] {
+				run(&mut book, today);
+				let case = format!("{typed:?} {interest} on {on}, {today}");
+				assert_eq!((owed(&book), unpaid(&book)), (0, 0), "{case}");
+				assert_eq!(added(&book), [], "{case}");
+			}
 		}
 	}
 }
