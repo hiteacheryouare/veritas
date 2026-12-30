@@ -1768,6 +1768,30 @@ impl<'a, 'r> Loans<'a, 'r> {
 				.is_some_and(|lines| self.pays_any(&lines).unwrap_or(false))
 	}
 
+	/// What a bill's date pays each loan, its usual escrow left out.
+	pub(crate) fn pays_each(
+		&mut self,
+		id: &ScheduleId,
+		date: CivilDate,
+	) -> Result<BTreeMap<AccountId, Money>, CoreError> {
+		let (budget, linked) = (self.budget, self.linked);
+		let lines = paying_lines(budget, linked, id, self.today)?;
+		let mut loans = BTreeSet::new();
+		for line in lines.iter().flatten() {
+			loans.extend(self.loan_line(line)?);
+		}
+		let mut found = BTreeMap::new();
+		for loan in loans {
+			let book = self.book(&loan, date)?;
+			if let Some(paying) = book.bills.iter().find(|paying| paying.id == *id) {
+				let whole = *paying.own.get(&date).unwrap_or(&paying.each);
+				let escrow = book.usual_escrow(budget, linked, id, date);
+				found.insert(loan, less(whole, escrow));
+			}
+		}
+		Ok(found)
+	}
+
 	/// How many posts the plan has counted, to go [`back_to`](Self::back_to).
 	pub(crate) fn mark(&self) -> usize {
 		self.posted.len()

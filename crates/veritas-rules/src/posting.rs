@@ -714,10 +714,7 @@ impl Planner<'_, '_> {
 				})
 			})
 			.collect();
-		while let Some(at) = (0..bills.len())
-			.filter(|at| turns[*at].is_some())
-			.min_by_key(|at| turns[*at].as_ref().and_then(|turn| turn.next))
-		{
+		while let Some(at) = self.first_turn(bills, &turns) {
 			let (facts, ledger) = &bills[at];
 			let Some(mut turn) = turns[at].take() else {
 				break;
@@ -732,6 +729,37 @@ impl Planner<'_, '_> {
 			}
 		}
 		true
+	}
+
+	/// The turn with the oldest date. Of bills that pay one loan that day, the one
+	/// that pays it the most goes first (INT-4.2).
+	fn first_turn(&mut self, bills: &[(Facts, Ledger)], turns: &[Option<Turn>]) -> Option<usize> {
+		let next = |at: &usize| turns[*at].as_ref().and_then(|turn| turn.next);
+		let waiting = || (0..bills.len()).filter(|at| turns[*at].is_some());
+		let first = waiting().min_by_key(next)?;
+		let same_day: Vec<usize> = waiting().filter(|at| next(at) == next(&first)).collect();
+		let Some(date) = next(&first).filter(|_| same_day.len() > 1) else {
+			return Some(first);
+		};
+		// One that can't be read is left out here, and its own turn says why.
+		let pays: Vec<BTreeMap<AccountId, Money>> = same_day
+			.iter()
+			.map(|at| self.loans.pays_each(&bills[*at].0.schedule.id, date))
+			.map(Result::unwrap_or_default)
+			.collect();
+		let more = |other: &BTreeMap<AccountId, Money>, than: &BTreeMap<AccountId, Money>| {
+			let mut loans = other.iter();
+			loans.any(|(loan, paid)| than.get(loan).is_some_and(|than| paid > than))
+		};
+		let mut at = 0;
+		// Bills that each pay two loans can each pay one of them the most.
+		for _ in &same_day {
+			match pays.iter().position(|other| more(other, &pays[at])) {
+				Some(bigger) => at = bigger,
+				None => break,
+			}
+		}
+		Some(same_day[at])
 	}
 
 	/// Whether the daily run may post this bill, and to a loan.

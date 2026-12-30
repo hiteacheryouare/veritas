@@ -19,14 +19,14 @@ mod support;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, line, monthly, repeating};
 use veritas_domain::{
 	AccountId, AccountLabel, AccountMeta, BillPaymentRow, CategoryId, LoanMethod, LoanPart,
-	PayeeId, Row, ScheduleId, SplitRole, TransactionId,
+	PayeeId, Row, ScheduleId, SplitRole, Transaction, TransactionId,
 };
 use veritas_rules::Rest::{self, StillDue, ThatsAll};
 use veritas_rules::{
 	Bill, BillLine, Frequency, LinkedRows, LoanFacts, PaidLine, PayRequest, RuleBook, Sides, Wait,
 };
-use veritas_session::interest;
 use veritas_session::loans::{self, Parts, PaymentDraft};
+use veritas_session::{bills, interest};
 
 const FAR_FROM_PAID: i64 = 30_000_000;
 
@@ -566,6 +566,233 @@ fn a_second_bill_entered_first_leaves_the_next_month_its_interest() {
 		book.today = day(on);
 		book.pay(id, -amount, on, StillDue);
 		assert_eq!(interest_since(&book) - before, interest, "{id} {on}");
+	}
+}
+
+/// Two bills on one loan, made with the first one's id the lower.
+fn posting(meta: Book, bills: [(&str, i64); 2], from: &str, method: LoanMethod) -> Book {
+	let mut book = meta;
+	for (id, amount) in bills {
+		let of = Bill {
+			name: Some(id.to_owned()),
+			..paying(amount, from)
+		};
+		book.add(id, &of);
+	}
+	tracked(book, Some(method))
+}
+
+/// The interest dated each of `days`, every payment of the day in the order it
+/// was posted.
+fn interest_on(book: &Book, days: &[String]) -> Vec<Vec<i64>> {
+	let data = book.data();
+	let of_day = |on: &String| {
+		let mut rows: Vec<_> = data.bill_payments.keys().map(|id| book.row(id)).collect();
+		rows.retain(|row| row.date == day(on));
+		rows.sort_by(|a, b| a.sort_order.total_cmp(&b.sort_order));
+		let places: Vec<f64> = rows.iter().map(|row| row.sort_order).collect();
+		assert!(places.is_sorted_by(|a, b| a < b), "{places:?}");
+		let interest = |row: &&Transaction| lines_of(book, &row.id).get("interest").copied();
+		rows.iter()
+			.map(|row| interest(row).unwrap_or_default())
+			.collect()
+	};
+	days.iter().map(of_day).collect()
+}
+
+fn first_months(from: &str) -> [String; 4] {
+	["01", "02", "03", "04"].map(|month| from.replace("-01-", &format!("-{month}-")))
+}
+
+/// INT-4.2: which bill was made first, and the ids their payments get, change
+/// nothing about what the daily run records.
+#[test]
+fn bills_posted_together_put_the_same_to_interest_whatever_their_ids() {
+	type Months = [[i64; 2]; 4];
+	let monthly = LoanMethod::Monthly;
+	let cases: [(i64, i64, &str, LoanMethod, Months); 8] = [
+		(
+			204_000,
+			100_000,
+			"2027-01-01",
+			monthly,
+			[[112_500, 0], [111_782, 0], [111_061, 0], [110_338, 0]],
+		),
+		(
+			204_000,
+			100_000,
+			"2027-01-05",
+			monthly,
+			[[112_500, 0], [112_500, 0], [111_782, 0], [111_064, 0]],
+		),
+		(
+			80_000,
+			60_000,
+			"2027-01-01",
+			monthly,
+			[
+				[80_000, 32_500],
+				[80_000, 32_397],
+				[80_000, 32_293],
+				[80_000, 32_189],
+			],
+		),
+		(
+			80_000,
+			60_000,
+			"2027-01-05",
+			monthly,
+			[
+				[80_000, 32_500],
+				[80_000, 32_500],
+				[80_000, 32_397],
+				[80_000, 32_294],
+			],
+		),
+		(
+			100_000,
+			100_000,
+			"2027-01-01",
+			monthly,
+			[
+				[100_000, 12_500],
+				[100_000, 12_172],
+				[100_000, 11_843],
+				[100_000, 11_512],
+			],
+		),
+		(
+			204_000,
+			20_000,
+			"2027-01-01",
+			monthly,
+			[[112_500, 0], [112_082, 0], [111_662, 0], [111_241, 0]],
+		),
+		(
+			204_000,
+			100_000,
+			"2027-01-01",
+			LoanMethod::Daily365,
+			[[114_658, 0], [113_934, 0], [102_252, 0], [112_436, 0]],
+		),
+		(
+			80_000,
+			60_000,
+			"2027-01-01",
+			LoanMethod::Daily365,
+			[
+				[80_000, 34_658],
+				[80_000, 34_561],
+				[80_000, 23_386],
+				[80_000, 34_324],
+			],
+		),
+	];
+	for (bigger, smaller, from, method, expected) in cases {
+		let days = first_months(from);
+		for bills in [
+			[("a", bigger), ("b", smaller)],
+			[("a", smaller), ("b", bigger)],
+		] {
+			for time in 0..24 {
+				let mut each = posting(personal(Some(450), FAR_FROM_PAID), bills, from, method);
+				let mut at_once = Book::with("2026-12-02", |data| data.clone_from(each.data()));
+				days.iter().for_each(|on| each.run(on));
+				at_once.run(&days[3]);
+				for (how, book) in [("each month", &each), ("all at once", &at_once)] {
+					let found = interest_on(book, &days);
+					assert_eq!(
+						found, expected,
+						"{bills:?} {from} {method:?}, {how}, {time}"
+					);
+				}
+			}
+		}
+	}
+}
+
+/// INT-4.2: the most is what the loan itself gets. Home's 120000 has 45000 of
+/// escrow in it, so the bill of 100000 posts first.
+#[test]
+fn escrow_is_left_out_of_which_bill_pays_the_most() {
+	let from = "2027-01-01";
+	let meta = loan(AccountLabel::Mortgage, Some(450));
+	for bills in [
+		[("a", 120_000), ("b", 100_000)],
+		[("a", 100_000), ("b", 120_000)],
+	] {
+		let paid = [70_000, 45_000, 5_000];
+		let home = owing(&[("home", meta.clone(), FAR_FROM_PAID, paid)]);
+		let mut book = posting(home, bills, from, LoanMethod::Monthly);
+		book.run(from);
+		let found = interest_on(&book, &[from.to_owned()]);
+		assert_eq!(found, [[100_000, 12_500]], "{bills:?}");
+	}
+}
+
+/// Bills on different loans keep the order they had.
+#[test]
+fn only_bills_on_one_loan_post_the_bigger_first() {
+	let meta = loan(AccountLabel::PersonalLoan, Some(450));
+	let owed = |id| (id, meta.clone(), FAR_FROM_PAID, [112_500, 0, 46_500]);
+	let mut book = owing(&[owed("home"), owed("car")]);
+	for (id, loan, amount) in [("a", "car", 90_000), ("b", "home", 204_000)] {
+		let of = Bill {
+			payee: Some(PayeeId::new(format!("to-{loan}"))),
+			..paying(amount, "2027-01-01")
+		};
+		book.add(id, &of);
+	}
+	book.run("2027-01-01");
+	let paid = book.data().bill_payments.iter();
+	let mut paid: Vec<_> = paid
+		.map(|(id, paid)| (book.row(id).sort_order, paid.bill.as_str().to_owned()))
+		.collect();
+	paid.sort_by(|a, b| a.0.total_cmp(&b.0));
+	let order: Vec<&str> = paid.iter().map(|(_, bill)| bill.as_str()).collect();
+	assert_eq!(order, ["a", "b"]);
+}
+
+/// A run's payments come one after the other, each with the two sides of its
+/// transfer together, after what was added in the same millisecond and before
+/// what is entered in the next.
+#[test]
+fn payments_posted_together_keep_their_order() {
+	let bills = [("a", 80_000), ("b", 60_000)];
+	let from = "2027-01-01";
+	let home = personal(Some(450), FAR_FROM_PAID);
+	let mut book = posting(home, bills, from, LoanMethod::Monthly);
+	let places = |book: &Book| -> Vec<f64> {
+		let ids = book.data().bill_payments.keys();
+		let mut found: Vec<f64> = ids.map(|id| book.row(id).sort_order).collect();
+		found.sort_by(f64::total_cmp);
+		found
+	};
+	let now = 1_800_000_000_000.0;
+	let run = |book: &mut Book, on: &str| {
+		book.act(|data, _, _| bills::advance(data, day(on), now).map(|planned| planned.rows))
+			.unwrap();
+		places(book)
+	};
+	let first = run(&mut book, "2027-04-01");
+	let both = run(&mut book, "2027-06-01");
+	assert_eq!((first.len(), both.len()), (8, 12));
+	assert_eq!(both[..8], first);
+	assert!(both.is_sorted_by(|a, b| a < b), "{both:?}");
+	assert!(both.iter().all(|place| (now..now + 1.0).contains(place)));
+	let data = book.data();
+	for row in data.transactions.values() {
+		if let Some(other) = &row.transfer
+			&& let Some(other) = data.transactions.get(other)
+			&& matches!(
+				(&row.split, &other.split),
+				(SplitRole::None, SplitRole::None)
+			) {
+			assert_eq!(row.sort_order, other.sort_order);
+		}
+		if let SplitRole::Child { .. } = row.split {
+			assert!([-1.0, -2.0].contains(&row.sort_order));
+		}
 	}
 }
 
