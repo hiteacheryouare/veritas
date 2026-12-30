@@ -612,6 +612,19 @@ impl LoanInterest {
 		}
 	}
 
+	/// Whether a figure about a day can be about some of what a row holds: the
+	/// days before it, or on a monthly loan the months due by then too.
+	fn splits_at(&self, period: &InterestPeriod, (day, never): (CivilDate, bool)) -> bool {
+		if self.counts_days(period.end, period.holds) {
+			return true;
+		}
+		let Some(days) = period.holds.filter(|_| period.end > day) else {
+			return false;
+		};
+		let first = day_after(days.from).and_then(|from| interest_day_from(from, self.day));
+		first.is_ok_and(|first| first < day || first == day && !never)
+	}
+
 	/// Every period that ended before `on` and every payment through it, in the
 	/// order they happened, with nothing the person said about `on` itself.
 	fn walk(&self, on: CivilDate) -> Result<Walk<'_>, CoreError> {

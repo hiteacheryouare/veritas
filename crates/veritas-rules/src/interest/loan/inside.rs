@@ -1,12 +1,10 @@
-use std::collections::BTreeSet;
-
 use veritas_domain::{
 	CivilDate, CoreError, HeldDays, InterestPeriod, LoanMethod, Money, PeriodStatus, day_after,
 	day_before, interest_day_from,
 };
 
 use super::LoanPayment;
-use super::walk::{Covered, Walk};
+use super::walk::{Back, Covered, Walk};
 use crate::interest::periods::{Tile, TileState};
 use crate::interest::{Adds, Balances, LoanRow};
 use crate::split::{less, more};
@@ -26,6 +24,7 @@ impl<'a> Walk<'a> {
 			return Ok(());
 		};
 		let inside = self.loan.span_on(on).is_some();
+		let is_over = self.owed_before(on)? <= 0;
 		let pays_off = self.left_after(on)? - self.lowered_before(on) <= 0;
 		if pays_off {
 			self.pay_off(on, paid)?;
@@ -35,10 +34,18 @@ impl<'a> Walk<'a> {
 				if !pays_off && self.loan.pays_inside(payment) {
 					self.pay_inside(payment)?;
 				}
-			} else if self.loan.counts(payment) {
-				self.pay(payment)?;
 			} else {
-				self.pay_only_typed(payment.interest, payment.principal);
+				let principal = if is_over {
+					Money::ZERO
+				} else {
+					payment.principal
+				};
+				self.pay_turns(payment.interest, principal);
+				match self.loan.counts(payment) {
+					true if is_over => self.pay_over(payment)?,
+					true => self.pay(payment)?,
+					false => self.pay_only_typed(payment.interest, principal),
+				}
 			}
 		}
 		Ok(())
@@ -55,6 +62,11 @@ impl<'a> Walk<'a> {
 			}
 		}
 		Ok(left)
+	}
+
+	/// What is left of the balance before a day's payments.
+	pub(super) fn owed_before(&self, on: CivilDate) -> Result<i128, CoreError> {
+		Ok(self.left_after(on)? - self.lowered_before(on) + self.paid_on(on))
 	}
 
 	/// How much less our rows from before a day come to now than the balance has
@@ -139,12 +151,16 @@ impl<'a> Walk<'a> {
 			self.cap_added()?;
 		}
 		let left = self.left_after(on)? - self.lowered_before(on);
-		let has_paid = self.back;
+		let has_paid = self.back.iter();
+		let has_paid = has_paid.fold(Money::ZERO, |sum, back| more(sum, back.left));
 		let was_off = left + self.paid_on(on) <= 0;
 		if was_off && unpaid == Money::ZERO {
 			return Ok(());
 		}
-		let past = less(magnitude(-left)?, has_paid);
+		let entered = self.tiles.iter().filter(|tile| tile.end == on);
+		let entered = entered.map(|tile| less(tile.interest, tile.paid));
+		let entered = entered.fold(Money::ZERO, more);
+		let past = less(less(magnitude(-left)?, entered), has_paid);
 		let settled = if settles {
 			less(unpaid, interest)
 		} else {
@@ -153,15 +169,21 @@ impl<'a> Walk<'a> {
 		let short = less(past, charged);
 		let short = if was_off { short.min(settled) } else { short };
 		let short = self.raise_before(on, short)?;
-		let given = short.min(less(self.room_from(on, charged)?, has_paid));
+		let settled = short.min(settled);
+		let mut rest = Money::ZERO;
+		if settled > Money::ZERO {
+			let left = settled;
+			self.settled.push(Back { on, left });
+			rest = self.rests.get(&on).copied().unwrap_or(rest).min(settled);
+		}
 		let of_days = past.min(charged);
 		self.prepaid = more(self.prepaid, of_days);
-		self.back = more(has_paid, more(given, of_days));
+		let left = more(less(short, rest), of_days);
+		self.back.push(Back { on, left });
 		if !settles {
 			return Ok(());
 		}
-		let rest = less(short, given);
-		let left = self.settle_open(rest.min(settled))?;
+		let left = self.settle_open(rest)?;
 		if inside {
 			self.put_back = Some(left.min(open));
 			self.cover_to(on)?;
@@ -242,25 +264,6 @@ impl<'a> Walk<'a> {
 		booked.or(self.loan.before.periods.get(&end).copied())
 	}
 
-	/// How much the rows dated from a day on can be given back, up to what each
-	/// comes to in the balance now. The first of them still has `charged`.
-	fn room_from(&self, on: CivilDate, charged: Money) -> Result<Money, CoreError> {
-		let recorded = self.loan.periods.iter().map(|period| period.end);
-		let aside = self.loan.before.periods.keys().copied();
-		let ends: BTreeSet<CivilDate> = recorded.chain(aside).filter(|end| *end >= on).collect();
-		let mut charged = charged;
-		let mut room = self.has_pending();
-		for end in ends {
-			let is_next = interest_day_from(on, self.loan.day)? >= end;
-			let charges = std::mem::replace(&mut charged, Money::ZERO);
-			if let Some(was) = self.has_period(end) {
-				let has = if is_next { charges } else { Money::ZERO };
-				room = more(room, less(was, has));
-			}
-		}
-		Ok(room)
-	}
-
 	/// Leaves out the entries before a payoff that aren't in the balance yet, but
 	/// for `back`, the oldest first. Returns what is left of that.
 	fn settle_open(&mut self, back: Money) -> Result<Money, CoreError> {
@@ -288,13 +291,26 @@ impl<'a> Walk<'a> {
 		self.count_rows()
 	}
 
-	/// What a row of ours comes to once a payoff before it gives it back what the
-	/// principal paid.
-	pub(super) fn give_back(&mut self, was: Option<Money>, amount: Money) -> Money {
-		let room = was.map_or(Money::ZERO, |was| less(was, amount));
-		let back = self.back.min(room);
-		self.back = less(self.back, back);
-		more(amount, back)
+	/// What a row comes to once the payoffs before it, and after `since`, give it
+	/// back what their principal paid, up to what it `has`.
+	pub(super) fn give_back(
+		&mut self,
+		has: Option<Money>,
+		amount: Money,
+		since: Option<CivilDate>,
+	) -> Money {
+		let mut amount = amount;
+		let Some(has) = has else {
+			return amount;
+		};
+		for back in &mut self.back {
+			if since.is_none_or(|since| back.on > since) {
+				let gives = back.left.min(less(has, amount));
+				back.left = less(back.left, gives);
+				amount = more(amount, gives);
+			}
+		}
+		amount
 	}
 
 	/// The same for a period, which can also have what is left of one a payoff
@@ -303,7 +319,7 @@ impl<'a> Walk<'a> {
 		let settled = self.put_back.take().unwrap_or(Money::ZERO);
 		match self.was_period(end) {
 			None if state.open() => more(amount, settled),
-			was => self.give_back(was, amount),
+			was => self.give_back(was, amount, None),
 		}
 	}
 

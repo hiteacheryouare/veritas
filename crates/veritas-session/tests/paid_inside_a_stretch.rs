@@ -848,6 +848,47 @@ mod payoffs {
 	}
 }
 
+/// Whole months in a cleared or retyped row that are due by a figure's day are
+/// still unpaid, as they are in one of ours.
+#[test]
+fn a_row_of_two_months_splits_at_a_figure_between_them() {
+	let start = "2026-11-01";
+	for answers in ["", "clears", "retypes"] {
+		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since(start);
+			by_month(details);
+		});
+		run(&mut book, "2027-02-04");
+		let whole = owed(&book);
+		pays(&mut book, "2026-12-01", whole, 1);
+		says_unpaid(&mut book, 6_801);
+		set_span(&mut book, Some(start), Some(stretch("2026-12-02", None))).unwrap();
+		let rows = [
+			on("2026-12-02", 1),
+			on("2027-01-01", 6_800),
+			on("2027-02-01", 6_800),
+		];
+		assert_eq!((added(&book), says(&book)), (rows.to_vec(), 6_800));
+		match answers {
+			"clears" => clear(&mut book, "2027-01-01"),
+			"retypes" => {
+				retype(&mut book, "2027-01-01", 6_799);
+				retype(&mut book, "2027-01-01", 6_800);
+			}
+			_ => {}
+		}
+		assert_eq!(
+			(added(&book), says(&book)),
+			(rows.to_vec(), 6_800),
+			"{answers}"
+		);
+		assert_eq!(offers(&book), vec![], "{answers}");
+	}
+}
+
 fn date_after(start: &str, days: i64) -> String {
 	let start = day(start).naive();
 	CivilDate::from(start + chrono::Days::new(days.unsigned_abs())).to_string()
@@ -962,8 +1003,8 @@ proptest::proptest! {
 		off in proptest::collection::vec((0..90i64, 0..9_000i64, proptest::prop_oneof![proptest::strategy::Just(0i64), -9_000..9_000i64]), 0..3),
 		(figure, figure_after) in (proptest::option::of(0..20_000i64), proptest::option::of(0..20_000i64)),
 		nth in 0..9usize,
-		retypes: bool,
-		settled: bool,
+		moved in proptest::option::of((0..60i64, proptest::option::of(5..60i64))),
+		(retypes, settled, moves_first) in proptest::prelude::any::<(bool, bool, bool)>(),
 	) {
 		let start = "2026-11-01";
 		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
@@ -976,6 +1017,17 @@ proptest::proptest! {
 			}
 		});
 		run(&mut book, &date_after(start, 95));
+		let moves = |book: &mut Book, now: bool| {
+			let Some((at, long)) = moved.filter(|_| now) else {
+				return;
+			};
+			let until = long.map(|long| date_after(start, at + long));
+			let new = stretch(&date_after(start, at), until.as_deref());
+			if set_span(book, Some(start), Some(new)).is_ok() {
+				run(book, &date_after(start, 95));
+			}
+		};
+		moves(&mut book, moves_first);
 		let paid_on_days: Vec<i64> = paid.iter().map(|one| one.0).collect();
 		for (at, principal, interest) in paid {
 			if principal + interest > 0 {
@@ -1005,6 +1057,7 @@ proptest::proptest! {
 			}
 		}
 		types(&mut book, figure_after);
+		moves(&mut book, !moves_first);
 		let rows: Vec<Transaction> = book.data().added_interest_rows().map(|one| one.row.clone()).collect();
 		if rows.is_empty() {
 			return Ok(());
@@ -1025,7 +1078,7 @@ proptest::proptest! {
 			let revised = interest.revised(&loan()).unwrap();
 			revised.iter().any(|found| found.row == own.id)
 		};
-		if is_offered && later.iter().chain(&near).any(|day| day_of(*day) > own.date) {
+		if is_offered && later.iter().chain(&near).any(|day| day_of(*day) >= own.date) {
 			return Ok(());
 		}
 		let offered = |book: &Book| -> Vec<_> {

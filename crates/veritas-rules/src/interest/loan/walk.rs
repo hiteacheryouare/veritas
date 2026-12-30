@@ -53,8 +53,14 @@ pub(super) struct Walk<'a> {
 	pub(super) ignored: Option<CivilDate>,
 	/// What payments paid of the days such a row holds, by its last day.
 	pub(super) paid_kept: BTreeMap<CivilDate, Money>,
-	/// What a payoff's principal already paid of our own rows after it.
-	pub(super) back: Money,
+	/// What each payoff's principal already paid of the rows after it, oldest
+	/// first.
+	pub(super) back: Vec<Back>,
+	/// What of that the rows after a payoff leave for what it settled, by its
+	/// day, once every one has had its turn.
+	pub(super) rests: BTreeMap<CivilDate, Money>,
+	/// The payoffs that settled something, and how much of it can come back.
+	pub(super) settled: Vec<Back>,
 	/// The same of the period it was made in, when that isn't added yet.
 	pub(super) put_back: Option<Money>,
 	/// A payment left nothing owed.
@@ -66,6 +72,13 @@ pub(super) struct Walk<'a> {
 	pub(super) prepaid: Money,
 	paid: BTreeSet<(&'a ScheduleId, CivilDate)>,
 	pub(super) tiles: Vec<Tile>,
+}
+
+/// Money the payoff made on a day gives back.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Back {
+	pub(super) on: CivilDate,
+	pub(super) left: Money,
 }
 
 /// What happens on a day, in the order it is counted.
@@ -100,6 +113,36 @@ impl LoanInterest {
 		said: impl Fn(&Figure) -> bool,
 		stops: Option<CivilDate>,
 	) -> Result<Walk<'_>, CoreError> {
+		let mut rests = BTreeMap::new();
+		let last_row = self.periods.iter().map(|period| period.end).max();
+		let last_row = last_row.map(day_after).transpose()?;
+		let through = last_row.map_or(closed, |last| last.max(closed));
+		let last_paid = self.payments.iter().map(|paid| paid.on).max();
+		let last_paid = last_paid.map_or(on, |last| last.max(on));
+		loop {
+			let walk = self.walk_with((on, closed), &said, stops, &rests)?;
+			if walk.settled.iter().all(|one| rests.contains_key(&one.on)) {
+				return Ok(walk);
+			}
+			// Only the rows after a payoff say what they leave of it.
+			let whole = self.walk_with((last_paid, through), |_| true, None, &rests)?;
+			let mut settled = whole.settled.iter();
+			let Some(next) = settled.find(|one| !rests.contains_key(&one.on)) else {
+				return Ok(walk);
+			};
+			let left = whole.back.iter().filter(|back| back.on == next.on);
+			let left = left.fold(Money::ZERO, |sum, back| more(sum, back.left));
+			rests.insert(next.on, left.min(next.left));
+		}
+	}
+
+	fn walk_with(
+		&self,
+		(on, closed): (CivilDate, CivilDate),
+		said: impl Fn(&Figure) -> bool,
+		stops: Option<CivilDate>,
+		rests: &BTreeMap<CivilDate, Money>,
+	) -> Result<Walk<'_>, CoreError> {
 		let capitalizes: BTreeSet<CivilDate> = self
 			.spans
 			.iter()
@@ -129,7 +172,9 @@ impl LoanInterest {
 			kept: self.kept_rows(),
 			ignored: None,
 			paid_kept: BTreeMap::new(),
-			back: Money::ZERO,
+			back: Vec::new(),
+			rests: rests.clone(),
+			settled: Vec::new(),
 			is_paid_off: false,
 			put_back: None,
 			ahead: Money::ZERO,
@@ -140,8 +185,10 @@ impl LoanInterest {
 		walk.leave_out_included()?;
 		let (said, settled) = self.figures_said(said);
 		for (figure, amount) in settled {
-			let amount = amount.map_or_else(|| walk.redated(figure), Ok)?;
-			walk.place(figure, amount)?;
+			match amount {
+				Some(amount) => walk.place(figure, amount)?,
+				None => walk.redate(figure)?,
+			}
 		}
 		let begins = self.adding_since(closed);
 		let begins = begins.map(|day| (day, 0, Event::Begins(day)));
@@ -918,7 +965,7 @@ impl<'a> Walk<'a> {
 		match fixed.filter(|_| end >= self.loan.accrue_from) {
 			Some(days) => {
 				let charges = less(interest, self.paid_ahead());
-				self.give_back(self.has_period(end), charges);
+				self.give_back(self.has_period(end), charges, None);
 				self.prepaid = less(self.prepaid, interest);
 				self.covered = self.holding(days)?;
 				interest = less(interest, *self.left_short());
