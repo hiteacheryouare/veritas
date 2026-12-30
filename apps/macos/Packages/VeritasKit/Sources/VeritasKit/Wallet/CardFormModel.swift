@@ -721,7 +721,7 @@ public final class CardFormModel: Identifiable {
 		}
 		let answer = await source.answer(.saved)
 		guard let answer, source.missing(asksBudget: asksBudgetSource && amount > 0) == nil else {
-			problem = source.fee.problem
+			problem = source.feeProblem
 			return nil
 		}
 		if amount != 0 {

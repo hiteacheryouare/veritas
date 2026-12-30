@@ -62,15 +62,9 @@ public final class PaymentFixModel: Identifiable {
 		guard let payment else { return }
 		let id = payment.parentId ?? payment.id
 		let asksPurpose = !needsTransaction
-		let today = WorkspaceModel.today()
-		let month = Month(date: today) ?? Month(year: 2026, month: 1)
 		let answer = await workspace.attempt { session in
 			let row = try await session.registerRow(id)
-			guard asksPurpose else { return (row, PurposeChoices?.none) }
-			return (row, PurposeChoices(
-				envelopes: try await session.budgetMonth(month, today: today).groups.filter { !$0.hidden },
-				debt: try await session.kindTarget(.debtPrincipal), savings: try await session.kindTarget(.savings)
-			))
+			return (row, asksPurpose ? try await PurposeChoices.read(session) : nil)
 		}
 		guard self.payment == payment else { return }
 		switch answer {

@@ -128,7 +128,7 @@ struct OnboardingFlowTests {
 		again.choose(experience: .experienced)
 		await walk(again, to: .assign)
 		#expect(hints.experienceLevel == before)
-		again.skipAssignment()
+		await again.skipAssignment()
 		#expect(hints.experienceLevel == ExperienceLevel(OnboardingFlow.Experience.experienced))
 	}
 
@@ -472,12 +472,36 @@ struct OnboardingFlowTests {
 	@Test func skippingTheAssignmentLeavesTheOfferOnTheBudgetScreen() async throws {
 		let flow = try await startFlow()
 		await walk(flow, to: .assign)
-		flow.skipAssignment()
+		await flow.skipAssignment()
 		#expect(workspace.onboarding == nil)
 		#expect(workspace.isSetupPending)
 		#expect(workspace.destination == .screen(.budget))
 		let directory = try #require(workspace.overview?.document)
 		#expect(settings.isSetupPending(for: directory))
+	}
+
+	@Test func anAmountStillInItsFieldIsAssignedWhenTheRestIsLeftForLater() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .assign)
+		let assign = try #require(flow.assign)
+		assign.edit("groceries", text: "lots")
+		assign.edit("rent", text: "1,500")
+		async let left: Void = { await assign.commit("rent") }()
+		async let again: Void = flow.skipAssignment()
+		await flow.skipAssignment()
+		_ = await (left, again)
+		#expect(workspace.onboarding == nil, "the one nobody can read doesn't keep them here")
+		#expect(workspace.isSetupPending && workspace.alert == nil)
+		let written = library.session.commands.filter { if case .setBudget = $0 { true } else { false } }
+		#expect(written == [.setBudget(month: BudgetScreenModel.currentMonth(), categoryId: "rent", amount: 150_000)], "once")
+	}
+
+	@Test func leavingForLaterWithEveryDollarTypedLeavesNothingToFinish() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .assign)
+		try #require(flow.assign).edit("rent", text: "\(OnboardingSession.income / 100)")
+		await flow.skipAssignment()
+		#expect(workspace.onboarding == nil && !workspace.isSetupPending)
 	}
 
 	@Test func continuingWithMoneyLeftCountsAsSkipping() async throws {
@@ -490,7 +514,7 @@ struct OnboardingFlowTests {
 	@Test func theBudgetScreenOfferResumesAtTheAssignmentAndClearsWhenDone() async throws {
 		let first = try await startFlow()
 		await walk(first, to: .assign)
-		first.skipAssignment()
+		await first.skipAssignment()
 
 		await workspace.startFinishingSetup()
 		let resumed = try #require(workspace.onboarding)

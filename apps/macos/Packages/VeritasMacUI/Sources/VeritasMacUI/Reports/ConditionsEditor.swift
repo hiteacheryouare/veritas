@@ -9,10 +9,15 @@ struct ConditionsEditor: View {
 	@Binding var conditions: [RuleCondition]
 	@Binding var matchAny: Bool
 	let names: BudgetNames
-	var style: NumberStyle = .commaDot
+	let style: NumberStyle
 	/// The fields a card can filter by, when it can't take them all.
-	var fields: [RuleField]?
-	@Environment(\.amountSlots) private var slots
+	let fields: [RuleField]?
+	@State private var rows: RowIdentities
+
+	init(conditions: Binding<[RuleCondition]>, matchAny: Binding<Bool>, names: BudgetNames, style: NumberStyle = .commaDot, fields: [RuleField]? = nil) {
+		(_conditions, _matchAny, self.names, self.style, self.fields) = (conditions, matchAny, names, style, fields)
+		_rows = State(initialValue: RowIdentities(count: conditions.wrappedValue.count))
+	}
 
 	private var choices: [FilterChoice] {
 		FilterChoices.all.filter { fields?.contains($0.field) ?? true }
@@ -27,8 +32,8 @@ struct ConditionsEditor: View {
 			.segmentedChoice()
 			.accessibilityIdentifier("filters.match")
 		}
-		ForEach(Array(conditions.indices), id: \.self) { index in
-			let condition = conditions[index]
+		ForEach(rows.rows.filter { conditions.indices.contains($0.index) }) { row in
+			let index = row.index, condition = conditions[index]
 			if FilterChoices.isEditable(condition) {
 				// Remove trails the whole filter at its bottom, so Tab reaches it after the value.
 				HStack(alignment: .bottom, spacing: Spacing.s2) {
@@ -38,14 +43,14 @@ struct ConditionsEditor: View {
 						fieldPicker(index, condition)
 						opPicker(index, condition)
 						FilterValueEditor(
-							value: Binding(get: { conditions[safe: index]?.value ?? .nothing }, set: { value in if conditions.indices.contains(index) { conditions[index].value = value } }),
+							value: value(of: row.id),
 							field: condition.field,
 							kind: FilterChoices.choice(for: condition.field)?.valueKind(for: condition.op),
 							names: names,
 							style: style
 						)
 						.environment(\.amountFieldLabel, "\(FilterWords.field(condition.field)) \(FilterWords.op(condition.op, on: condition.field))")
-						.id("\(index).\(condition.field).\(condition.op)")
+						.id("\(condition.field).\(condition.op)")
 					}
 					.frame(maxWidth: .infinity, alignment: .leading)
 					removeButton(index)
@@ -61,12 +66,21 @@ struct ConditionsEditor: View {
 			}
 		}
 		Button {
+			rows.append()
 			conditions.append(fields?.first.map { FilterChoices.setting($0, of: FilterChoices.starter, today: WorkspaceModel.today()) } ?? FilterChoices.starter)
 		} label: {
 			Label("Add Filter", systemImage: "plus")
 		}
 		.buttonStyle(.ghost)
 		.accessibilityIdentifier("filters.add")
+		.onChange(of: conditions.count) { rows.match(count: conditions.count) }
+	}
+
+	private func value(of id: UUID) -> Binding<RuleValue> {
+		Binding(
+			get: { rows.index(of: id).flatMap { conditions[safe: $0]?.value } ?? .nothing },
+			set: { value in if let index = rows.index(of: id), conditions.indices.contains(index) { conditions[index].value = value } }
+		)
 	}
 
 	private func set(_ index: Int, _ condition: RuleCondition) {
@@ -93,8 +107,8 @@ struct ConditionsEditor: View {
 	private func removeButton(_ index: Int) -> some View {
 		Button {
 			guard conditions.indices.contains(index), !NSEvent.isRepeatClick() else { return }
+			rows.remove(at: index)
 			conditions.remove(at: index)
-			slots?.reopen()
 		} label: {
 			Image(systemName: "minus.circle")
 		}

@@ -22,8 +22,8 @@ struct RuleEditorSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				conditions
 				actions
-				ForEach(editing.splitLines, id: \.self) { line in
-					splitLine(line)
+				ForEach(editing.splitRows) { row in
+					splitLine(row.line)
 				}
 				MoreOptions(identifier: "ruleEditor.more", isExpanded: $showsMore) {
 					advanced
@@ -71,10 +71,10 @@ struct RuleEditorSheet: View {
 				.accessibilityIdentifier("ruleEditor.conditionsOp")
 			}
 			GroupedRows {
-				ForEach(Array(editing.draft.conditions.enumerated()), id: \.offset) { index, _ in
-					if index > 0 { Divider().padding(.leading, Spacing.s4) }
+				ForEach(editing.conditionRows.rows) { row in
+					if row.index > 0 { Divider().padding(.leading, Spacing.s4) }
 					RuleConditionRow(
-						editing: editingBinding, index: index, context: model, amounts: amounts,
+						editing: editingBinding, id: row.id, context: model,
 						fields: RuleMenus.conditionFields, prefix: "ruleEditor", canRemove: editing.draft.conditions.count > 1
 					)
 				}
@@ -95,12 +95,12 @@ struct RuleEditorSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Text("Then")
 				.font(.text(.heading, weight: .semibold))
-			let indices = editing.actionIndices(line: 0)
-			if !indices.isEmpty {
+			let rows = editing.actionRows(line: 0)
+			if !rows.isEmpty {
 				GroupedRows {
-					ForEach(indices, id: \.self) { index in
-						if index != indices.first { Divider().padding(.leading, Spacing.s4) }
-						actionRow(index, choices: RuleMenus.actions)
+					ForEach(rows) { row in
+						if row != rows.first { Divider().padding(.leading, Spacing.s4) }
+						actionRow(row.id, choices: RuleMenus.actions)
 					}
 				}
 			}
@@ -116,8 +116,8 @@ struct RuleEditorSheet: View {
 		}
 	}
 
-	private func actionRow(_ index: Int, choices: [RuleMenus.ActionKind]) -> some View {
-		RuleActionRow(editing: editingBinding, index: index, context: model, amounts: amounts, choices: choices, prefix: "ruleEditor")
+	private func actionRow(_ id: UUID, choices: [RuleMenus.ActionKind]) -> some View {
+		RuleActionRow(editing: editingBinding, id: id, context: model, choices: choices, prefix: "ruleEditor")
 	}
 
 	// MARK: Advanced
@@ -153,8 +153,8 @@ struct RuleEditorSheet: View {
 	// MARK: Split lines
 
 	private func splitLine(_ line: UInt32) -> some View {
-		let indices = editing.actionIndices(line: line)
-		let allocation = indices.first.map { editing.draft.actions[$0] }
+		let rows = editing.actionRows(line: line)
+		let allocation = rows.first.map { editing.draft.actions[$0.index] }
 		return VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack {
 				Text("Split \(line)")
@@ -165,7 +165,7 @@ struct RuleEditorSheet: View {
 					.accessibilityIdentifier("ruleEditor.split.\(line).remove")
 			}
 			GroupedRows {
-				if let first = indices.first, let allocation, allocation.op == .setSplitAmount {
+				if let first = rows.first, let allocation, allocation.op == .setSplitAmount {
 					HStack(spacing: Spacing.s2) {
 						Text(RuleWords.action(RuleActionOp.setSplitAmount))
 						Picker("Allocation", selection: Binding(
@@ -179,7 +179,7 @@ struct RuleEditorSheet: View {
 						.labelsHidden()
 						.fixedSize()
 						.accessibilityIdentifier("ruleEditor.split.\(line).allocation")
-						RuleValueEditor(value: actionValue(first), field: .amount, model: model, amounts: amounts, key: "action.\(first)")
+						RuleValueEditor(value: actionValue(first.id), field: .amount, model: model)
 							.environment(\.amountFieldLabel, "Split \(line)")
 							.accessibilityIdentifier("ruleEditor.split.\(line).share")
 						Spacer(minLength: 0)
@@ -187,9 +187,9 @@ struct RuleEditorSheet: View {
 					.padding(.horizontal, Spacing.s4)
 					.frame(minHeight: Size.row)
 				}
-				ForEach(indices.dropFirst(), id: \.self) { index in
+				ForEach(rows.dropFirst()) { row in
 					Divider().padding(.leading, Spacing.s4)
-					actionRow(index, choices: RuleMenus.splitLineActions)
+					actionRow(row.id, choices: RuleMenus.splitLineActions)
 				}
 			}
 			Button {
@@ -205,12 +205,9 @@ struct RuleEditorSheet: View {
 
 	// MARK: Plumbing
 
-	/// A change that adds, removes or retypes a row: amount fields are rebuilt
-	/// from the draft, which they already hold.
 	private func change(_ edit: (inout RuleEditing) -> Void) {
 		guard var editing = model.editing else { return }
 		edit(&editing)
-		amounts.reset()
 		model.editing = editing
 	}
 
@@ -222,10 +219,10 @@ struct RuleEditorSheet: View {
 		Binding(get: { editing.draft[keyPath: path] }, set: { model.editing?.draft[keyPath: path] = $0 })
 	}
 
-	private func actionValue(_ index: Int) -> Binding<RuleValue> {
+	private func actionValue(_ id: UUID) -> Binding<RuleValue> {
 		Binding(
-			get: { model.editing?.draft.actions[safe: index]?.value ?? .nothing },
-			set: { value in if model.editing?.draft.actions.indices.contains(index) == true { model.editing?.draft.actions[index].value = value } }
+			get: { editing.actionRows.index(of: id).flatMap { editing.draft.actions[safe: $0]?.value } ?? .nothing },
+			set: { value in if let index = editing.actionRows.index(of: id) { model.editing?.draft.actions[index].value = value } }
 		)
 	}
 
@@ -250,16 +247,15 @@ extension Array {
 	}
 }
 
-/// The editor's amount fields, kept across renders so typing isn't lost.
-/// Each writes its amount into the draft as it reads, and Save reads them all
-/// through the core first.
+/// The amounts and words typed in an editor. Each field keeps itself while it's on screen,
+/// and Save reads them all into the draft first.
 @MainActor
 @Observable
 final class AmountSlots {
 	@ObservationIgnored private var fields: [String: AmountFieldModel] = [:]
 	@ObservationIgnored private var writers: [String: (Int64) -> Void] = [:]
-	/// The fields that keep themselves.
-	@ObservationIgnored private var held: Set<String> = []
+	/// The fields' keys, first on screen first.
+	@ObservationIgnored private var order: [String] = []
 	/// Words typed into a list and not added to it yet.
 	@ObservationIgnored private var unadded: [String: () -> Void] = [:]
 	private var unreadable: AmountFieldModel?
@@ -272,19 +268,10 @@ final class AmountSlots {
 	/// Why the last `commitAll` stopped, until that field is typed in again or goes away.
 	var problem: String? { unreadable?.problem }
 
-	func field(_ key: String, amount: Int64, model: any RuleValueContext, write: @escaping (Int64) -> Void) -> AmountFieldModel {
-		writers[key] = write
-		if let field = fields[key] { return field }
-		let field = AmountFieldModel(amount: amount, style: model.numberStyle, reader: model.reader)
-		fields[key] = field
-		return field
-	}
-
-	/// A field that keeps itself, for as long as it's on screen.
 	func hold(_ field: AmountFieldModel, as key: String, write: @escaping (Int64) -> Void) {
 		if let old = fields[key], old !== field, old === unreadable { unreadable = nil }
+		if fields[key] == nil { order.append(key) }
 		(fields[key], writers[key]) = (field, write)
-		held.insert(key)
 	}
 
 	/// A list whose Add field may still hold a word when they save.
@@ -301,17 +288,11 @@ final class AmountSlots {
 		if let field = fields.removeValue(forKey: key), field === unreadable { unreadable = nil }
 		writers[key] = nil
 		unadded[key] = nil
-		held.remove(key)
+		order.removeAll { $0 == key }
 	}
 
 	func reopen() {
 		openings += 1
-		unreadable = nil
-	}
-
-	func reset() {
-		fields = fields.filter { held.contains($0.key) }
-		writers = writers.filter { held.contains($0.key) }
 		unreadable = nil
 	}
 
@@ -320,7 +301,8 @@ final class AmountSlots {
 		var readable = true
 		unreadable = nil
 		unadded.values.forEach { $0() }
-		for (key, field) in fields.sorted(by: { $0.key < $1.key }) {
+		for key in order {
+			guard let field = fields[key] else { continue }
 			if let amount = await field.commit() {
 				writers[key]?(amount)
 			} else {
@@ -342,8 +324,6 @@ struct RuleValueEditor: View {
 	@Binding var value: RuleValue
 	let field: RuleField?
 	let model: any RuleValueContext
-	let amounts: AmountSlots
-	let key: String
 
 	var body: some View {
 		switch value {
@@ -358,14 +338,14 @@ struct RuleValueEditor: View {
 		case .texts(let texts):
 			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }), identifier: "ruleEditor.addValue")
 		case .amount(let amount):
-			AmountValueField(slots: amounts, key: key, amount: amount, model: model) { value = .amount(amount: $0) }
+			AmountValueField(amount: amount, model: model) { value = .amount(amount: $0) }
 		case .amountRange(let low, let high):
 			HStack(spacing: Spacing.s2) {
-				AmountValueField(slots: amounts, key: "\(key).low", amount: low, model: model, label: "Lowest amount") { new in
+				AmountValueField(amount: low, model: model, label: "Lowest amount") { new in
 					if case .amountRange(_, let high) = value { value = .amountRange(num1: new, num2: high) }
 				}
 				Text("and").foregroundStyle(.textSecondary).fixedSize()
-				AmountValueField(slots: amounts, key: "\(key).high", amount: high, model: model, label: "Highest amount") { new in
+				AmountValueField(amount: high, model: model, label: "Highest amount") { new in
 					if case .amountRange(let low, _) = value { value = .amountRange(num1: low, num2: new) }
 				}
 			}
@@ -452,21 +432,16 @@ private struct ActualRunsField: View {
 }
 
 private struct AmountValueField: View {
-	let slots: AmountSlots
-	let key: String
 	let amount: Int64
 	let model: any RuleValueContext
 	var label: String?
 	let write: (Int64) -> Void
 
 	var body: some View {
-		let field = slots.field(key, amount: amount, model: model, write: write)
-		AmountTextField(field: field, takesFocus: false, label: label)
-			.frame(width: 110)
-			.task(id: field.text) {
-				guard !field.isUntouched, let read = try? await model.reader.evaluate(field.text, style: model.numberStyle), !Task.isCancelled else { return }
-				write(read)
-			}
+		ReadAsTyped(value: amount, open: { AmountFieldModel(amount: $0, style: model.numberStyle, reader: model.reader) }, convert: { $0 }, write: write) { field in
+			AmountTextField(field: field, takesFocus: false, label: label)
+				.frame(width: 110)
+		}
 	}
 }
 

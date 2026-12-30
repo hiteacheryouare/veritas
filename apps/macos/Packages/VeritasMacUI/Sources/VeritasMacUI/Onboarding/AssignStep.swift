@@ -53,7 +53,7 @@ private struct AssignContent: View {
 			}
 		} actions: {
 			if flow.entry != .finishSetup, !assign.isAllAssigned {
-				Button(OnboardingWords.Assign.later) { flow.skipAssignment() }
+				Button(OnboardingWords.Assign.later) { Task { await flow.skipAssignment() } }
 					.secondaryAction()
 					.accessibilityIdentifier("onboarding.later")
 			}

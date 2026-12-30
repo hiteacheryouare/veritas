@@ -306,9 +306,13 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	/// "I'll do this later": ends with the budget made and the first assignment left for the Budget screen.
-	public func skipAssignment() {
-		guard step == .assign else { return }
-		finish(.setUpLater)
+	/// An amount still in its field is saved, and one that can't be read doesn't keep the person here.
+	public func skipAssignment() async {
+		guard step == .assign, !isAdvancing else { return }
+		isAdvancing = true
+		defer { isAdvancing = false }
+		_ = await assign?.commitAll()
+		finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
 	}
 
 	public func goBack() async {

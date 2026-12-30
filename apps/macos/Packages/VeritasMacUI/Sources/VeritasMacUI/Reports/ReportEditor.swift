@@ -40,7 +40,7 @@ struct ReportEditor: View {
 			saveTitle: model.isCreating ? ReportCardWords.createReport : ReportCardWords.save,
 			isNew: model.isCreating,
 			hasChanges: draft != opened,
-			isStopped: draft.settings.name.trimmingCharacters(in: .whitespaces).isEmpty,
+			missing: draft.settings.name.trimmingCharacters(in: .whitespaces).isEmpty ? ReportCardWords.enterReportName : nil,
 			canReset: draft != opened,
 			reset: startAgain,
 			save: {

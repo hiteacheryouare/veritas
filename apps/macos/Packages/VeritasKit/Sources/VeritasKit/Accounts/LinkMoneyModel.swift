@@ -10,6 +10,7 @@ public final class LinkMoneyModel: Identifiable {
 	public let from: RegisterRow
 	public let to: RegisterRow
 	public let purpose: TransferPurposeModel
+	public private(set) var failure: LoadFailure?
 	public private(set) var problem: String?
 	private var isSaving = false
 	@ObservationIgnored private let question: TransferQuestion
@@ -27,9 +28,16 @@ public final class LinkMoneyModel: Identifiable {
 	public var canSave: Bool { purpose.isAnswered && !isSaving && workspace.readOnly == nil }
 
 	public func load() async {
-		let month = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)
-		await purpose.load(envelopes: await workspace.budgetMonth(month)?.groups.filter { !$0.hidden } ?? [])
-		purpose.ask(question)
+		switch await workspace.attempt({ try await PurposeChoices.read($0) }) {
+		case .success(let choices)?:
+			failure = nil
+			purpose.load(choices)
+			purpose.ask(question)
+		case .failure(let error)?:
+			failure = LoadFailure(error, loading: .options, after: failure)
+		case nil:
+			break
+		}
 	}
 
 	public func save(having read: LinesToRead) async -> Bool {

@@ -15,7 +15,6 @@ struct BillEditor: View {
 	@State private var high: AmountFieldModel
 	@State private var showsMore: Bool
 	@State private var showsExtras: Bool
-	@State private var extraAmounts = AmountSlots()
 	@State private var counts = AmountSlots()
 	@State private var picksIcon = false
 	@State private var triedToSave = false
@@ -224,22 +223,22 @@ struct BillEditor: View {
 	/// with the bill's rule. The bill's own fields aren't offered here.
 	private var extras: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			let conditions = editing.extras?.draft.conditions.indices.map { $0 } ?? []
-			let actions = editing.extras?.draft.actions.indices.filter { editing.extras?.draft.actions[$0].splitIndex == 0 } ?? []
+			let conditions = editing.extras?.conditionRows.rows ?? []
+			let actions = editing.extras?.actionRows(line: 0) ?? []
 			if !conditions.isEmpty || !actions.isEmpty {
 				GroupedRows {
-					ForEach(conditions, id: \.self) { index in
-						if index > 0 { divider }
+					ForEach(conditions) { row in
+						if row.index > 0 { divider }
 						RuleConditionRow(
-							editing: extrasBinding, index: index, context: model, amounts: extraAmounts,
+							editing: extrasBinding, id: row.id, context: model,
 							fields: RuleMenus.billExtraConditionFields, prefix: "billEditor.extra",
-							warning: linesToRead.warnings["extra\(index)"]
+							warning: linesToRead.warnings["extra\(row.index)"]
 						)
 					}
-					ForEach(actions, id: \.self) { index in
-						if index > 0 || !conditions.isEmpty { divider }
+					ForEach(actions) { row in
+						if row != actions.first || !conditions.isEmpty { divider }
 						RuleActionRow(
-							editing: extrasBinding, index: index, context: model, amounts: extraAmounts,
+							editing: extrasBinding, id: row.id, context: model,
 							choices: RuleMenus.billExtraActions, prefix: "billEditor.extra"
 						)
 					}
@@ -247,14 +246,12 @@ struct BillEditor: View {
 			}
 			HStack(spacing: Spacing.s4) {
 				Button {
-					extraAmounts.reset()
 					editing.extras?.addBillExtraCondition()
 				} label: {
 					Label("Add Condition", systemImage: "plus")
 				}
 				.accessibilityIdentifier("billEditor.extra.addCondition")
 				Button {
-					extraAmounts.reset()
 					editing.extras?.addAction(line: 0, today: WorkspaceModel.today(), choices: RuleMenus.billExtraActions)
 				} label: {
 					Label("Add Action", systemImage: "plus")
@@ -731,7 +728,7 @@ struct BillEditor: View {
 	}
 
 	private var saveTitle: String { editing.isNew ? "Create" : "Save" }
-	private var problem: String? { model.editing?.problem ?? low.problem ?? high.problem ?? split.problem ?? counts.problem ?? extraAmounts.problem ?? principalProblem }
+	private var problem: String? { model.editing?.problem ?? low.problem ?? (amountKind == .between ? high.problem : nil) ?? split.problem ?? counts.problem ?? principalProblem }
 
 	private func save() {
 		guard !press.isBusy, !NSEvent.isRepeatClick(), press.lines() != nil else { return }
@@ -742,8 +739,7 @@ struct BillEditor: View {
 
 	private func write(having read: LinesToRead) async -> Bool {
 		guard await knowsLoan() else { return false }
-		let isRead = [await counts.commitAll(), await extraAmounts.commitAll()]
-		guard isRead.allSatisfy(\.self) else { return false }
+		guard await counts.commitAll() else { return false }
 		guard let lowAmount = await low.commit() else { return false }
 		var highAmount = lowAmount
 		if amountKind == .between {

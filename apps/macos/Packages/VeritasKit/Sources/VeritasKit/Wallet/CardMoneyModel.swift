@@ -464,7 +464,7 @@ public final class CardMoneyModel: Identifiable {
 			await readNow()
 			refusesFee = false
 			let isNothing = action != .updateBalance && (typedAmount ?? 0) <= 0
-			problem = amount.problem ?? (isNothing ? WalletFormWords.amountNeeded : nil) ?? source.fee.problem ?? (missing == nil ? WalletFormWords.amountNeeded : nil)
+			problem = amount.problem ?? (isNothing ? WalletFormWords.amountNeeded : nil) ?? source.feeProblem ?? (missing == nil ? WalletFormWords.amountNeeded : nil)
 			if problem == nil { linesToRead.stops(read) }
 			return false
 		}

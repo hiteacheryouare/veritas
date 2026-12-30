@@ -174,7 +174,7 @@ struct AwaitedFigureTests {
 		#expect(try await stops(move()) { $0.typeAmount("30.00") } == .missing(Missing("Choose what this money is for.")))
 		let comingIn = try await move()
 		session.question?.incoming = true
-		#expect(try await stops(comingIn) { $0.typeAmount("40.00") } == .missing(Missing("Choose an envelope.")))
+		#expect(try await stops(comingIn) { $0.typeAmount("40.00") } == .missing(Missing("Choose where this money is from.")))
 	}
 
 	@Test func moveMoneyAsksForEachThingInTheOrderOfItsRows() async throws {

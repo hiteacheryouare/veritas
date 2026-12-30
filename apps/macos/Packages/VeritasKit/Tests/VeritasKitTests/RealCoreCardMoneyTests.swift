@@ -1065,6 +1065,30 @@ struct CardMoneyPreviewTests {
 		#expect(await load.save(having: load.linesToRead) && session.saved.count == 1)
 	}
 
+	/// The fee's row goes when the money wasn't bought, and what was wrong with it goes too.
+	@Test func aFeeNobodyCanReadIsOnlyWrongWhileItsOnScreen() async throws {
+		let session = SlowCards(), wrong = "We can't read 4+ as an amount."
+		(session.card.envelopeId, session.card.envelopeWorks) = ("savings-a", true)
+		let load = CardMoneyModel(workspace: await workspace(session), card: session.card, action: .load, reader: FakeAmounts.reader)
+		await load.load()
+		load.amount.type("20.00")
+		let gift = await form(session, .add)
+		gift.name = "Harbor Books"
+		gift.balance.type("20.00")
+		for (dialog, source) in [(load as any AsksForMissing, load.source), (gift, gift.source)] {
+			(source.kind, source.paidFromID, source.feeEnvelopeID, source.chosenBudget) = (.bought, "checking", "savings-b", BudgetPlace(categoryId: nil))
+			source.fee.type("4+")
+			#expect(await !dialog.press(having: dialog.linesToRead))
+			#expect(source.feeProblem == wrong && dialog.said == wrong)
+			(source.kind, source.refundEnvelopeID) = (.refund, nil)
+			#expect(source.feeProblem == nil)
+			await expectAsks(dialog, Self.envelope)
+			source.kind = .bought
+			#expect(source.feeProblem == wrong, "it's on screen again")
+		}
+		#expect(session.saved.isEmpty)
+	}
+
 	@Test func aCountedReloadAsksForItsAccountAndEnvelope() async throws {
 		let session = SlowCards()
 		(session.card.kind, session.card.account) = (.transit, nil)

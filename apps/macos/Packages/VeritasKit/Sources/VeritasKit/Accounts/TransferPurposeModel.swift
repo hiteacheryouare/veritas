@@ -7,6 +7,13 @@ struct PurposeChoices: Sendable {
 	let envelopes: [EnvelopeGroup]
 	let debt: KindTarget
 	let savings: KindTarget
+
+	static func read(_ session: any BudgetSession, today: String = WorkspaceModel.today()) async throws -> PurposeChoices {
+		PurposeChoices(
+			envelopes: try await session.budgetMonth(Month(date: today) ?? Month(year: 2026, month: 1), today: today).groups.filter { !$0.hidden },
+			debt: try await session.kindTarget(.debtPrincipal), savings: try await session.kindTarget(.savings)
+		)
+	}
 }
 
 /// R-XFER-4's question for money leaving the budget and LN-17's for money
@@ -336,7 +343,8 @@ public final class TransferPurposeModel {
 	/// Asks for the part of the answer that isn't there.
 	var missingAnswer: String {
 		if createsEnvelope { return "Enter a name for the new envelope." }
-		return incoming || answer != nil ? BillWords.chooseEnvelope : "Choose what this money is for."
+		guard answer == nil else { return BillWords.chooseEnvelope }
+		return incoming ? "Choose where this money is from." : "Choose what this money is for."
 	}
 
 	/// What to read, or agree to, before the answer is saved.

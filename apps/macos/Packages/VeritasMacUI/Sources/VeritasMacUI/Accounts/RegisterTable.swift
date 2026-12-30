@@ -873,7 +873,7 @@ final class RegisterCell: NSTableCellView {
 			guard let self else { return }
 			let rect = NSRect(x: self.label.frame.minX + chip.span.lowerBound, y: 0, width: chip.span.upperBound - chip.span.lowerBound, height: self.bounds.height)
 			MainActor.assumeIsolated {
-				TagColorPopover.show(tag: chip.name, current: current, relativeTo: rect, of: self) { context.setTagColor(chip.name, $0) }
+				if let color = context.tagColor(chip.name) { TagColorPopover.show(color, relativeTo: rect, of: self) }
 			}
 		}
 		change.isEnabled = !context.isReadOnly

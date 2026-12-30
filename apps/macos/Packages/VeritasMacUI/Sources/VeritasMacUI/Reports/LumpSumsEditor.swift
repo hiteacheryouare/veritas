@@ -18,14 +18,14 @@ struct LumpSumsEditor: View {
 	}
 
 	var body: some View {
-		ForEach(Array(settings.lumpSums.indices), id: \.self) { index in
+		ForEach(rows.rows.filter { settings.lumpSums.indices.contains($0.index) }) { row in
+			let index = row.index
 			ConfigSection(CardWords.lumpSumName(settings.lumpSums[index], index: index)) {
-				LumpSumRows(lumpSum: binding(at: index), index: index, settings: settings, style: style) {
+				LumpSumRows(lumpSum: binding(for: row.id), index: index, settings: settings, style: style) {
 					settings.lumpSums.remove(at: index)
 					rows.remove(at: index)
 				}
 			}
-			.id(rows.id(at: index))
 		}
 		SectionHeader("One-off withdrawals")
 			.onChange(of: settings.lumpSums.count) { rows.match(count: settings.lumpSums.count) }
@@ -41,11 +41,11 @@ struct LumpSumsEditor: View {
 			.fixedSize(horizontal: false, vertical: true)
 	}
 
-	private func binding(at index: Int) -> Binding<MonteCarloLumpSum> {
+	private func binding(for id: UUID) -> Binding<MonteCarloLumpSum> {
 		Binding {
-			settings.lumpSums.indices.contains(index) ? settings.lumpSums[index] : settings.newLumpSum
+			rows.index(of: id).flatMap { settings.lumpSums[safe: $0] } ?? settings.newLumpSum
 		} set: { edited in
-			guard settings.lumpSums.indices.contains(index) else { return }
+			guard let index = rows.index(of: id), settings.lumpSums.indices.contains(index) else { return }
 			settings.lumpSums[index] = edited
 		}
 	}

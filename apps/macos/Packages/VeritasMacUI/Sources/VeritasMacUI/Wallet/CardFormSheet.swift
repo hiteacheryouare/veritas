@@ -108,7 +108,7 @@ struct CardFormSheet: View {
 				more
 			}
 			if let failure = model.failure { ProblemNote(text: failure.message) }
-			if let problem = model.generalProblem, model.balance.problem == nil, model.source.fee.problem == nil {
+			if let problem = model.generalProblem, model.balance.problem == nil, model.source.feeProblem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardForm.problem")
 					.revealsInDialog("cardForm.problem")

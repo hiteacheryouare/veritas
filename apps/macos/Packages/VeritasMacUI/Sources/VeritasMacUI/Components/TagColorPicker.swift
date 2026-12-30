@@ -4,28 +4,23 @@ import VeritasKit
 
 /// Picks a tag's chip color: Actual's swatches, a typed hex, or the theme's own.
 struct TagColorPicker: View {
-	let tag: String
-	let current: String?
-	let pick: (String?) -> Void
-	@State private var hex: String
-
-	init(tag: String, current: String?, pick: @escaping (String?) -> Void) {
-		self.tag = tag
-		self.current = current
-		self.pick = pick
-		_hex = State(initialValue: current ?? "")
-	}
+	@Bindable var model: TagColorModel
+	let close: () -> Void
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			HStack {
-				TagChip(name: tag, color: TagColor.components(hex) == nil ? current : hex)
+				TagChip(name: model.tag, color: model.shown)
 				Spacer()
-				TextField("Hex color", text: $hex, prompt: Text("#RRGGBB"))
+				TextField("Hex color", text: $model.hex, prompt: Text("#RRGGBB"))
 					.veritasField()
 					.frame(width: 96)
-					.onSubmit { pick(hex) }
+					.onSubmit { pick(model.hex) }
 					.accessibilityIdentifier("tagColor.hex")
+			}
+			if let problem = model.problem {
+				ProblemNote(text: problem)
+					.accessibilityIdentifier("tagColor.problem")
 			}
 			LazyVGrid(columns: Array(repeating: GridItem(.fixed(22), spacing: Spacing.s2), count: 10), spacing: Spacing.s2) {
 				ForEach(TagColor.swatches, id: \.self) { swatch in
@@ -34,21 +29,35 @@ struct TagColorPicker: View {
 							.fill(Color(nsColor: TagChipPaint(color: swatch).background))
 							.frame(width: 18, height: 18)
 							.overlay { Circle().strokeBorder(Color.edgeControl) }
-							.overlay { if swatch == current?.uppercased() { Circle().strokeBorder(Color.textPrimary, lineWidth: 2).padding(-3) } }
+							.overlay { if swatch == model.current?.uppercased() { Circle().strokeBorder(Color.textPrimary, lineWidth: 2).padding(-3) } }
 					}
 					.buttonStyle(.plain)
 					.accessibilityLabel(swatch)
-					.accessibilityAddTraits(swatch == current?.uppercased() ? .isSelected : [])
+					.accessibilityAddTraits(swatch == model.current?.uppercased() ? .isSelected : [])
 				}
 			}
 			Button("Use Theme Color") { pick(nil) }
 				.buttonStyle(.secondary)
-				.disabled(current == nil)
+				.disabled(model.current == nil)
 				.accessibilityIdentifier("tagColor.theme")
 		}
 		.padding(Spacing.s4)
 		.frame(width: 300)
+		.background {
+			Button("Close") {
+				model.cancel()
+				close()
+			}
+			.keyboardShortcut(.cancelAction)
+			.opacity(0)
+			.accessibilityHidden(true)
+		}
+		.onDisappear { Task { await model.leave() } }
 		.containerIdentifier("tagColor.picker")
+	}
+
+	private func pick(_ color: String?) {
+		Task { if await model.save(color) { close() } }
 	}
 }
 

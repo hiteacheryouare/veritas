@@ -6,7 +6,15 @@ import VeritasCore
 public struct RuleEditing: Hashable, Sendable {
 	/// Nil for a new rule.
 	public let id: String?
-	public var draft: RuleDraft
+	public var draft: RuleDraft {
+		didSet {
+			conditionRows.match(count: draft.conditions.count)
+			actionRows.match(count: draft.actions.count)
+		}
+	}
+	/// Which row is which while rows come and go, so what's typed in one stays with it.
+	public private(set) var conditionRows: RowIdentities
+	public private(set) var actionRows: RowIdentities
 	/// The core's `Invalid` message, shown beside the sentence.
 	public var problem: String?
 
@@ -14,6 +22,55 @@ public struct RuleEditing: Hashable, Sendable {
 		self.id = id
 		self.draft = draft
 		self.problem = problem
+		conditionRows = RowIdentities(count: draft.conditions.count)
+		actionRows = RowIdentities(count: draft.actions.count)
+	}
+
+	public static func == (one: RuleEditing, other: RuleEditing) -> Bool {
+		one.id == other.id && one.draft == other.draft && one.problem == other.problem
+	}
+
+	public func hash(into hasher: inout Hasher) {
+		hasher.combine(id)
+		hasher.combine(draft)
+		hasher.combine(problem)
+	}
+
+	/// Line `line`'s actions, its allocation first.
+	public func actionRows(line: UInt32) -> [RowIdentities.Row] {
+		actionIndices(line: line).map { actionRows.rows[$0] }
+	}
+
+	/// Each split line, by its first action.
+	public var splitRows: [SplitRow] {
+		splitLines.compactMap { line in actionRows(line: line).first.map { SplitRow(id: $0.id, line: line) } }
+	}
+
+	public struct SplitRow: Identifiable, Hashable, Sendable {
+		public let id: UUID
+		public let line: UInt32
+	}
+
+	public mutating func removeCondition(at index: Int) {
+		guard draft.conditions.indices.contains(index) else { return }
+		conditionRows.remove(at: index)
+		draft.conditions.remove(at: index)
+	}
+
+	mutating func insertAction(_ action: RuleAction, at index: Int) {
+		actionRows.insert(at: index)
+		draft.actions.insert(action, at: index)
+	}
+
+	mutating func removeActions(where isRemoved: (RuleAction) -> Bool) {
+		for index in draft.actions.indices.reversed() where isRemoved(draft.actions[index]) { actionRows.remove(at: index) }
+		draft.actions.removeAll(where: isRemoved)
+	}
+
+	public mutating func removeAction(at index: Int) {
+		guard draft.actions.indices.contains(index), draft.actions[index].op != .setSplitAmount else { return }
+		actionRows.remove(at: index)
+		draft.actions.remove(at: index)
 	}
 
 	public var isNew: Bool { id == nil }

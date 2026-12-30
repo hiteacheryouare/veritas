@@ -162,6 +162,32 @@ struct FailedReadTests {
 		#expect(session.commands.isEmpty && register.linking != nil, "it asks where the money is from")
 	}
 
+	@Test func markAsMoveMoneySaysItCantShowTheEnvelopesUntilItCan() async throws {
+		session.question = TransferQuestion(outsideAccountId: "brokerage", outsideName: "Brokerage", incoming: true, answer: nil, categoryId: nil, incomeOffered: true, leaves: nil, borrowed: false)
+		session.rows["a"] = TransferFakeSession.transfer("a", account: "brokerage", other: "checking", amount: -5_000, counterpart: nil)
+		session.rows["b"] = TransferFakeSession.transfer("b", account: "checking", other: "brokerage", amount: 5_000, counterpart: nil)
+		let workspace = await workspace()
+		let register = RegisterModel(workspace: workspace, scope: .all)
+		register.selection = ["a", "b"]
+		await register.refreshMakeTransfer()
+		_ = await register.makeTransfer()
+		let linking = try #require(register.linking)
+
+		session.faults["target"] = .Storage(message: "disk")
+		await linking.load()
+		#expect(linking.failure?.attempts == 1 && !linking.canSave)
+		#expect(workspace.alert == nil, "the sheet says so itself")
+		await linking.load()
+		#expect(linking.failure?.attempts == 2)
+
+		session.faults = [:]
+		await linking.load()
+		#expect(linking.failure == nil)
+		linking.purpose.answer = .other
+		await linking.purpose.choose("savings-a")
+		#expect(linking.canSave)
+	}
+
 	// MARK: The envelope a kind of money goes in
 
 	@Test(arguments: faults) func anEnvelopeIsntPickedUntilWhatItChangesIsKnown(_ fault: FfiError) async {

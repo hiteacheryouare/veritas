@@ -180,7 +180,7 @@ struct CardMoneySheet: View {
 				.revealsInDialog("cardMoney.restChanged")
 		}
 		if let problem = model.refusal {
-			if model.amountRefusal == nil, model.feeRefusal == nil, model.amount.problem == nil, model.source.fee.problem == nil {
+			if model.amountRefusal == nil, model.feeRefusal == nil, model.amount.problem == nil, model.source.feeProblem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardMoney.problem")
 					.revealsInDialog("cardMoney.problem")

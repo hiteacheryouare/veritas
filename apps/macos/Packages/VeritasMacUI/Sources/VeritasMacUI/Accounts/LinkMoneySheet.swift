@@ -29,7 +29,11 @@ struct LinkMoneySheet: View {
 						.accessibilityElement(children: .combine)
 					}
 				}
-				TransferPurposeSection(purpose: model.purpose)
+				if let failure = model.failure {
+					LoadFailureView(failure: failure, place: .card, identifier: "linkMoney.failure") { await model.load() }
+				} else {
+					TransferPurposeSection(purpose: model.purpose)
+				}
 				if let problem = model.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("linkMoney.problem")

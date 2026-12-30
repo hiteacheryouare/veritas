@@ -14,15 +14,41 @@ struct SaveAsksForWhatIsThereTests {
 
 	/// Draws the dialog without a window, and finds an element in it.
 	@MainActor
-	private final class Drawn {
+	final class Drawn {
 		/// AppKit's own field, for a row that gives it no name.
 		static let amount = "amount"
-		private let host: NSView
+		let host: NSView
 
 		init(_ view: some View) {
 			host = NSHostingView(rootView: view.frame(width: 640, height: 1_400))
 			host.frame = CGRect(x: 0, y: 0, width: 640, height: 1_400)
 		}
+
+		/// What's there already, with no waiting for it.
+		func now(_ identifier: String) -> NSObject? { Press.element(identifier, in: host) }
+
+		func elementNow(_ identifier: String) async throws -> NSObject? {
+			_ = try await element(Self.nothing)
+			return now(identifier)
+		}
+
+		func press(_ element: NSObject) { _ = element.perform(NSSelectorFromString("accessibilityPerformPress")) }
+
+		/// The text fields holding or hinting at `text`, from the top.
+		func fields(_ text: String) -> [NSTextField] {
+			TakeoverWindow.views(in: host, of: NSTextField.self)
+				.filter { $0.isEditable && ($0.stringValue == text || $0.placeholderString == text) }
+				.sorted { host.convert($0.bounds, from: $0).minY < host.convert($1.bounds, from: $1).minY }
+		}
+
+		func type(_ text: String, in field: NSTextField) async throws {
+			field.stringValue = text
+			field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+			try await Task.sleep(for: .milliseconds(300))
+			host.layoutSubtreeIfNeeded()
+		}
+
+		private static let nothing = "nothing has this name"
 
 		var amountField: NSTextField? { TakeoverWindow.textField(in: host) { $0 is FocusingTextField } }
 
@@ -210,6 +236,54 @@ struct SaveAsksForWhatIsThereTests {
 		}
 	}
 
+	/// The envelope's row comes with the answer, so the answer is asked for first.
+	@Test func moneyComingIn() async throws {
+		try await InterestScreens.on {
+			let move = MoveMoneyModel(workspace: try await InterestScreens.workspace(.plain), fromID: "brokerage")
+			await move.load()
+			move.toID = "checking"
+			move.typeAmount("20.00")
+			await move.refreshPreview()
+			try #require(move.purpose.incoming && move.purpose.answer == nil)
+			try await expect("purpose.answer", "Choose where this money is from.", move.canSave, move.linesToRead, save: "moveMoney.save", in: MoveMoneySheet(model: move))
+			#expect(try await Drawn(MoveMoneySheet(model: move)).elementNow("purpose.envelope") == nil)
+			move.purpose.answer = .other
+			try await expect("purpose.envelope", BillWords.chooseEnvelope, move.canSave, move.linesToRead, save: "moveMoney.save", in: MoveMoneySheet(model: move))
+		}
+	}
+
+	/// Which amount is wrong is said under it, and only while its row is there.
+	@Test func aFeeThatWentWithItsRow() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let load = CardMoneyModel(workspace: workspace, card: try await Self.giftCard(in: workspace), action: .load)
+			await load.load()
+			load.amount.type("20.00")
+			(load.source.kind, load.source.paidFromID) = (.bought, J.checking)
+			load.source.fee.type("4+")
+			_ = await load.source.fee.commit()
+			(load.source.kind, load.source.refundEnvelopeID) = (.refund, nil)
+			try await expect("cardMoney.refundEnvelope", BillWords.chooseEnvelope, load.canSave, load.linesToRead, save: "cardMoney.save", in: CardMoneySheet(model: load))
+			#expect(await !load.save(having: load.linesToRead) && load.problem == nil)
+		}
+	}
+
+	@Test func aReportsName() async throws {
+		let workspace = try await InterestScreens.workspace(.plain), reports = CustomReportsModel(workspace: workspace)
+		await reports.startNew()
+		reports.draft?.settings.name = "  "
+		let drawn = Drawn(ReportEditor(model: reports))
+		let save = try #require(try await drawn.element("editor.save"))
+		#expect(Press.isEnabled(save) && drawn.now("editor.missing") == nil)
+		drawn.press(save)
+		let line = try #require(try await drawn.element("editor.missing"))
+		#expect(Press.spoken(in: line).joined().contains("Enter a name for the report."))
+		#expect(reports.isCreating && reports.draft != nil, "nothing is saved")
+
+		let name = try #require(drawn.fields("  ").first)
+		try await drawn.type("Groceries by month", in: name)
+		#expect(drawn.now("editor.missing") == nil)
+	}
+
 	@Test func sharingAnEnvelopesMoney() async throws {
 		try await InterestScreens.on {
 			let screen = BudgetScreenModel(workspace: try await InterestScreens.workspace(.plain), month: StubBudget.month)
@@ -253,6 +327,43 @@ struct SaveAsksForWhatIsThereTests {
 		#expect(try await isOn() && !editor.hasChanges, "a press says it can't be read")
 		try await type("50.00")
 		#expect(try await !isOn() && !editor.hasChanges)
+	}
+
+	/// Without the envelopes there's nothing to answer with, so the sheet says so where the question goes.
+	@Test func markingAsMoveMoneyWithoutTheEnvelopes() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let filter = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
+			let rows = try #require(await workspace.report {
+				try await $0.register(.all, filter: filter, sort: RegisterSort(key: .date, ascending: false), offset: 0, limit: 2)
+			}).rows
+			try #require(rows.count == 2)
+			let question = TransferQuestion(outsideAccountId: rows[0].accountId, outsideName: "Brokerage", incoming: true, answer: nil, categoryId: nil, incomeOffered: true, leaves: nil, borrowed: false)
+			let model = LinkMoneyModel(workspace: workspace, from: rows[0], to: rows[1], question: question)
+			workspace.sampleReadFailure = .Storage(message: "disk")
+			let drawn = Drawn(LinkMoneySheet(model: model))
+			#expect(try await drawn.element("linkMoney.failure") != nil)
+			#expect(Press.element("purpose.answer", in: drawn.host) == nil && workspace.alert == nil)
+
+			workspace.sampleReadFailure = nil
+			await model.load()
+			#expect(try await drawn.element("purpose.answer") != nil)
+			#expect(Press.element("linkMoney.failure", in: drawn.host) == nil)
+		}
+	}
+
+	@Test func aTagColorNobodyCanRead() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let tag = try #require(workspace.tagDirectory.tags.first).name
+			let model = TagColorModel(workspace: workspace, tag: tag)
+			var isClosed = false
+			let drawn = Drawn(TagColorPicker(model: model) { isClosed = true })
+			#expect(try await drawn.element("tagColor.hex") != nil)
+			#expect(Press.element("tagColor.problem", in: drawn.host) == nil)
+			model.hex = "#12"
+			#expect(await !model.save(model.hex) && !isClosed)
+			let problem = try #require(try await drawn.element("tagColor.problem"))
+			#expect(Press.spoken(in: problem).joined().contains("A tag color is #RRGGBB, such as #23169C."))
+		}
 	}
 
 	@Test func markingABillPaid() async throws {

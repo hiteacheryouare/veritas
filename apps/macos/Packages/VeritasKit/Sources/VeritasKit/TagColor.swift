@@ -18,7 +18,7 @@ public enum TagColor {
 	}
 
 	public static func components(_ hex: String) -> (red: Double, green: Double, blue: Double)? {
-		guard hex.count == 7, hex.hasPrefix("#"), let value = Int(hex.dropFirst(), radix: 16) else { return nil }
+		guard hex.count == 7, hex.hasPrefix("#"), hex.dropFirst().allSatisfy(\.isHexDigit), let value = Int(hex.dropFirst(), radix: 16) else { return nil }
 		return (Double((value >> 16) & 0xFF), Double((value >> 8) & 0xFF), Double(value & 0xFF))
 	}
 }

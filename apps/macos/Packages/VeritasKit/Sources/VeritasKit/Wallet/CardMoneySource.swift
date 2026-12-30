@@ -46,6 +46,8 @@ public final class CardMoneySource {
 	}
 
 	public var budget: BudgetPlace? { chosenBudget ?? suggestedBudget }
+	/// Why the fee can't be used, while the money was bought and the fee is on screen.
+	public var feeProblem: String? { kind == .bought ? fee.problem : nil }
 	public var hasFee: Bool { !fee.isUntouched && !fee.text.trimmingCharacters(in: .whitespaces).isEmpty }
 
 	/// GC-2.4a: the budget then comes from that card's envelope, so there's nothing to ask.

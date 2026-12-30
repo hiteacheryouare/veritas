@@ -10,6 +10,8 @@ struct RegisterNotesContext {
 	var tags = TagDirectory.empty
 	var edit: (RegisterRow) -> Void = { _ in }
 	var setTagColor: (String, String?) -> Void = { _, _ in }
+	/// What the "Change Color…" popover edits.
+	var tagColor: (String) -> TagColorModel? = { _ in nil }
 	var manageTags: () -> Void = {}
 	var isReadOnly = false
 }
@@ -157,12 +159,9 @@ final class NoteMarkView: NSImageView {
 /// The popover behind "Change Color…" on a chip.
 @MainActor
 enum TagColorPopover {
-	static func show(tag: String, current: String?, relativeTo rect: NSRect, of view: NSView, pick: @escaping (String?) -> Void) {
+	static func show(_ model: TagColorModel, relativeTo rect: NSRect, of view: NSView) {
 		let popover = NSPopover.raised { popover in
-			TagColorPicker(tag: tag, current: current) { [weak popover] color in
-				pick(color)
-				popover?.close()
-			}
+			TagColorPicker(model: model) { [weak popover] in popover?.close() }
 		}
 		popover.behavior = .transient
 		popover.animates = false

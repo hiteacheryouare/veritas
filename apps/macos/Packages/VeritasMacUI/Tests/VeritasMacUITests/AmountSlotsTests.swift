@@ -65,18 +65,12 @@ struct AmountSlotsTests {
 		#expect(!slots.isTyped)
 	}
 
-	/// The rule editor forgets its amounts as a row is added or removed. A percent or a list keeps itself.
-	@Test func whatKeepsItselfOutlivesAReset() async {
+	/// The first problem from the top is the one that's said, whatever the fields' own keys are.
+	@Test func theFirstOneOnScreenIsTheOneSaid() async {
 		let slots = AmountSlots()
-		var written: [String] = []
-		slots.hold(field("7"), as: "percent") { _ in written.append("percent") }
-		slots.holdList(as: "names") { written.append("names") }
-		_ = slots.field("amount", amount: 100, model: RulesModel(workspace: WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat()))) { _ in written.append("amount") }
-		slots.reset()
-		#expect(await slots.commitAll())
-		#expect(written == ["names", "percent"])
-		slots.drop("names")
-		slots.drop("percent")
-		#expect(await slots.commitAll() && written.count == 2)
+		for (key, typed) in [("z", "1+"), ("a", "2+"), ("m", "3+")] { slots.hold(field(typed), as: key) { _ in } }
+		#expect(await !slots.commitAll() && slots.problem?.contains("1+") == true)
+		slots.drop("z")
+		#expect(await !slots.commitAll() && slots.problem?.contains("2+") == true)
 	}
 }
