@@ -61,8 +61,9 @@ final class ShellJourneyTests: XCTestCase {
 
 		app.buttons["toolbar.goToAnything"].click()
 		app.paletteFieldTakingKeys()
-		app.typeText("visa")
-		XCTAssertEqual(field.value as? String, "visa", "Go to Anything takes the keys as it opens")
+		// 24e863847 renamed the stub's Visa account to Credit card.
+		app.typeText("credit")
+		XCTAssertEqual(field.value as? String, "credit", "Go to Anything takes the keys as it opens")
 		attachScreenshot(of: app, named: "palette")
 		app.typeKey(.downArrow, modifierFlags: [])
 		app.typeKey(.upArrow, modifierFlags: [])
