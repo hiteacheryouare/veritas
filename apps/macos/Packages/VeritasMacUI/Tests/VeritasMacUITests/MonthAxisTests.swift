@@ -155,8 +155,23 @@ struct MonthAxisTests {
 	static func labels(_ keys: [String], unit: ReportIntervalUnit, plot: CGFloat) -> [String] {
 		AxisLabelPlan.labels(
 			ReportPeriod.intervals(keys, unit: unit), yearless: keys.map { ReportPeriod.interval($0, unit: unit) },
-			rhythm: AxisRhythm(unit: unit, intervals: keys), plot: plot, width: AxisLabelWidth.caption
+			starts: AxisLabelPlan.starts(keys), rhythm: AxisRhythm(unit: unit, intervals: keys), plot: plot, width: AxisLabelWidth.caption
 		).map(\.text)
+	}
+
+	/// The reviewer's rows: without the year these read as dates days or months apart, a year or more apart.
+	@Test func longRangesOnNarrowCardsKeepTheYearOnOneLabel() {
+		let rows: [(keys: [String], unit: ReportIntervalUnit, plot: CGFloat)] = [
+			(Self.dayKeys(from: "2025-03-31", count: 104, every: 7), .weekly, 121),
+			(Self.dayKeys(from: "2024-12-30", count: 135, every: 7), .weekly, 203),
+			(Self.dayKeys(from: "2025-06-02", count: 260, every: 7), .weekly, 175),
+			(Self.dayKeys(from: "2025-03-01", count: 692, every: 1), .daily, 121),
+		]
+		for row in rows {
+			let shown = Self.labels(row.keys, unit: row.unit, plot: row.plot)
+			let headings = ReportPeriod.intervals(row.keys, unit: row.unit)
+			#expect(shown.count == 1 && headings.contains(shown[0]) && shown[0].contains(", 20"), "\(row.keys.count) \(row.unit) at \(Int(row.plot)) pt: \(shown)")
+		}
 	}
 
 	@Test func sixtyDaysOnA203PointPlotLeaveTheYearOff() {
@@ -215,11 +230,11 @@ struct MonthAxisTests {
 	/// with or without the year. Returns the text it drew.
 	@discardableResult
 	static func expectMonthAxisDrawn(
-		_ frames: Frames, plot key: String, headings: [String], yearless: [String], rhythm: AxisRhythm, _ label: String,
+		_ frames: Frames, plot key: String, headings: [String], yearless: [String], starts: [Date?], rhythm: AxisRhythm, _ label: String,
 		sourceLocation: SourceLocation = #_sourceLocation
 	) throws -> [String] {
 		let plot = try #require(frames.all[key], "\(label): the plot reported its frame", sourceLocation: sourceLocation)
-		let planned = AxisLabelPlan.labels(headings, yearless: yearless, rhythm: rhythm, plot: plot.width, width: AxisLabelWidth.caption)
+		let planned = AxisLabelPlan.labels(headings, yearless: yearless, starts: starts, rhythm: rhythm, plot: plot.width, width: AxisLabelWidth.caption)
 		try #require(!planned.isEmpty, "\(label): a \(Int(plot.width)) pt plot labels something", sourceLocation: sourceLocation)
 		let picture = try #require(frames.picture, sourceLocation: sourceLocation)
 		let labels = planned.map { AxisInk.Label(index: $0.index, width: AxisLabelWidth.caption($0.text), lines: [caption($0.text)]) }
@@ -300,6 +315,7 @@ struct MonthAxisTests {
 		let frames = try await card(keys, unit: unit, columns: columns, page: page)
 		return try expectMonthAxisDrawn(
 			frames, plot: "customReport.plot", headings: ReportPeriod.intervals(keys, unit: unit), yearless: keys.map { ReportPeriod.interval($0, unit: unit) },
+			starts: AxisLabelPlan.starts(keys),
 			rhythm: AxisRhythm(unit: unit, intervals: keys), "\(keys.count) \(unit) on \(columns) columns, \(page) page", sourceLocation: sourceLocation
 		)
 	}
@@ -353,7 +369,7 @@ struct MonthAxisTests {
 		let headings = ReportPeriod.intervals(keys, unit: unit)
 		#expect(headings.first == DatePreferences.text(civil: first), "\(name): the headings carry the year")
 		try Self.expectMonthAxisDrawn(
-			frames, plot: "customReport.plot", headings: headings, yearless: keys.map { ReportPeriod.interval($0, unit: unit) },
+			frames, plot: "customReport.plot", headings: headings, yearless: keys.map { ReportPeriod.interval($0, unit: unit) }, starts: AxisLabelPlan.starts(keys),
 			rhythm: AxisRhythm(unit: unit, intervals: keys), "\(name) at 378 pt"
 		)
 	}
@@ -366,7 +382,7 @@ struct MonthAxisTests {
 		let headings = ReportPeriod.headings(months)
 		let frames = try await Self.draw(AxisProbe(headings: headings, months: months), size: CGSize(width: width, height: 260), until: "probe.plot")
 		try Self.expectMonthAxisDrawn(
-			frames, plot: "probe.plot", headings: headings, yearless: months.map(ReportPeriod.shortMonth),
+			frames, plot: "probe.plot", headings: headings, yearless: months.map(ReportPeriod.shortMonth), starts: months.map { $0.date() },
 			rhythm: .months(months), "\(count) months at \(Int(width)) pt"
 		)
 	}
@@ -381,7 +397,9 @@ struct MonthAxisTests {
 				Chart(headings.indices, id: \.self) { index in
 					LineMark(x: .value("Month", headings[index]), y: .value("Net worth", Double(index) * 1_000_000))
 				}
-				.chartXAxis { monthAxis(headings, yearless: months.map(ReportPeriod.shortMonth), rhythm: .months(months), plot: plot) }
+				.chartXAxis {
+					monthAxis(headings, yearless: months.map(ReportPeriod.shortMonth), starts: months.map { $0.date() }, rhythm: .months(months), plot: plot)
+				}
 				.chartYAxis { moneyAxis(MoneyFormat()) }
 				.plotWidth($plot, reportedAs: "probe.plot")
 				.frame(height: 220)
@@ -420,22 +438,23 @@ struct MonthAxisTests {
 
 /// Every count up to 400 at plot widths from 80 to 900 pt: when any one label fits, at least one
 /// shows, each inside the plot and 8 pt from the next. Labels without the year show only when two or
-/// more fit, never more than 12, and months and quarters without it never all read the same.
+/// more fit, never more than 12, each within six months of the next, and months and quarters without
+/// it never all read the same. Days go to 700 and weeks to 320, long enough to reach a year apart.
 struct AxisLabelSweepTests {
-	static let sweeps: [(String, String, ReportIntervalUnit)] = [
-		("days with a year", "2025-12-10", .daily),
-		("days in one year first", "2026-01-01", .daily),
-		("weeks", "2026-01-06", .weekly),
-		("months from January", "2026-01", .monthly),
-		("months from July", "2025-07", .monthly),
-		("quarters", "2026-01", .quarterly),
-		("years", "1700", .yearly),
+	static let sweeps: [(String, String, ReportIntervalUnit, Int)] = [
+		("days with a year", "2025-12-10", .daily, 700),
+		("days in one year first", "2026-01-01", .daily, 700),
+		("weeks", "2026-01-06", .weekly, 320),
+		("months from January", "2026-01", .monthly, 400),
+		("months from July", "2025-07", .monthly, 400),
+		("quarters", "2026-01", .quarterly, 400),
+		("years", "1700", .yearly, 400),
 	]
 
 	static let plots = Set(stride(from: CGFloat(80), through: 900, by: 11)).union([102, 121, 123, 135, 147, 175, 203]).sorted()
 
 	@Test(arguments: sweeps)
-	func everyCountAndWidthLabelsWhatFits(name: String, first: String, unit: ReportIntervalUnit) {
+	func everyCountAndWidthLabelsWhatFits(name: String, first: String, unit: ReportIntervalUnit, most: Int) {
 		var measured: [String: CGFloat] = [:]
 		var failures: [String] = []
 		let width = { (text: String) in
@@ -444,8 +463,11 @@ struct AxisLabelSweepTests {
 			measured[text] = width
 			return width
 		}
-		for count in 1...400 {
-			let keys = Self.keys(from: first, count: count, unit: unit)
+		let allKeys = Self.keys(from: first, count: most, unit: unit)
+		let allStarts = AxisLabelPlan.starts(allKeys)
+		for count in 1...most {
+			let keys = Array(allKeys.prefix(count))
+			let starts = Array(allStarts.prefix(count))
 			let headings = ReportPeriod.intervals(keys, unit: unit)
 			let yearless = keys.map { ReportPeriod.interval($0, unit: unit) }
 			let widths = headings.map(width)
@@ -455,7 +477,7 @@ struct AxisLabelSweepTests {
 				let edges = { (index: Int, text: String) in
 					((CGFloat(index) + 0.5) * band - width(text) / 2, (CGFloat(index) + 0.5) * band + width(text) / 2)
 				}
-				let labels = AxisLabelPlan.labels(headings, yearless: yearless, rhythm: rhythm, plot: plot, width: width)
+				let labels = AxisLabelPlan.labels(headings, yearless: yearless, starts: starts, rhythm: rhythm, plot: plot, width: width)
 				let drawn = labels.map { edges($0.index, $0.text) }
 				let place = "\(count) at \(plot) pt"
 				if labels.isEmpty, headings.indices.contains(where: { edges($0, headings[$0]).0 >= 0 && edges($0, headings[$0]).1 <= plot }) {
@@ -470,6 +492,11 @@ struct AxisLabelSweepTests {
 					if texts.count < 2 || texts.count > 12 { failures.append("\(place): \(texts.count) labels without the year") }
 					if [.monthly, .quarterly].contains(unit), Set(texts).count < 2 { failures.append("\(place): every label reads \(texts[0])") }
 					if labels.contains(where: { $0.text != yearless[$0.index] }) { failures.append("\(place): mixes labels with and without the year") }
+					for (left, right) in zip(labels, labels.dropFirst()) {
+						guard let from = starts[left.index], let to = starts[right.index] else { failures.append("\(place): a label without a date"); continue }
+						let days = (to.timeIntervalSince(from) / 86_400).rounded()
+						if days > Double(AxisLabelPlan.yearlessDays) { failures.append("\(place): \(left.text) and \(right.text) are \(Int(days)) days apart") }
+					}
 				} else if labels.map(\.index) != AxisLabelPlan.shown(headings, widths: widths, rhythm: rhythm, plot: plot) {
 					failures.append("\(place): labels with the year differ from the first plan")
 				}

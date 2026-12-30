@@ -30,11 +30,10 @@ enum AxisRhythm: Equatable {
 		}
 	}
 
-	/// Without the year, months and quarters step by less than a year, or every label would read "Jan".
-	fileprivate func steps(_ count: Int, yearless: Bool) -> [Int] {
+	fileprivate func steps(_ count: Int) -> [Int] {
 		switch self {
-		case .months: return [1, 2, 3, 6, 12, 24, 60, 120].filter { !yearless || $0 < 12 }
-		case .quarters: return [3, 6, 12, 24, 60, 120].filter { !yearless || $0 < 12 }
+		case .months: return [1, 2, 3, 6, 12, 24, 60, 120]
+		case .quarters: return [3, 6, 12, 24, 60, 120]
 		case .plain:
 			var steps: [Int] = []
 			var scale = 1
@@ -81,7 +80,7 @@ enum AxisLabelPlan {
 		}
 		let fitting = (0..<count).filter(inside)
 		guard let first = fitting.first else { return [] }
-		for step in rhythm.steps(count, yearless: yearless) {
+		for step in rhythm.steps(count) {
 			let picks = rhythm.landings(step, from: first, count: count).filter(inside)
 			if !picks.isEmpty, picks.count <= most, spaced(picks) { return picks }
 		}
@@ -89,16 +88,32 @@ enum AxisLabelPlan {
 		return [fitting.min { abs(CGFloat($0) + 0.5 - middle) < abs(CGFloat($1) + 0.5 - middle) } ?? first]
 	}
 
+	/// The most days between two labels without the year: six months, so "Jan, Jul" still reads
+	/// right and "Apr 7, Mar 23" a year apart never shows.
+	static let yearlessDays = 184
+
 	/// The labels to draw and their text: each heading with its year, unless fewer than two fit with
-	/// it and two or more fit as `yearless` gives them ("Jul", "Dec 15", "Q1").
+	/// it and two or more fit as `yearless` gives them ("Jul", "Dec 15", "Q1"), each starting within
+	/// `yearlessDays` of the next by `starts`.
 	static func labels(
-		_ headings: [String], yearless: [String], rhythm: AxisRhythm, plot: CGFloat?, width: (String) -> CGFloat
+		_ headings: [String], yearless: [String], starts: [Date?], rhythm: AxisRhythm, plot: CGFloat?, width: (String) -> CGFloat
 	) -> [(index: Int, text: String)] {
 		let picks = shown(headings, widths: headings.map(width), rhythm: rhythm, plot: plot)
 		let withYear = picks.map { (index: $0, text: headings[$0]) }
-		guard picks.count < 2, headings.count > 1, yearless.count == headings.count, yearless != headings else { return withYear }
+		guard picks.count < 2, headings.count > 1, yearless.count == headings.count, starts.count == headings.count, yearless != headings else {
+			return withYear
+		}
 		let short = shown(yearless, widths: yearless.map(width), rhythm: rhythm, plot: plot, yearless: true)
-		return short.count >= 2 ? short.map { (index: $0, text: yearless[$0]) } : withYear
+		let close = zip(short, short.dropFirst()).allSatisfy { left, right in
+			guard let from = starts[left], let to = starts[right] else { return false }
+			return (to.timeIntervalSince(from) / 86_400).rounded() <= Double(yearlessDays)
+		}
+		return short.count >= 2 && close ? short.map { (index: $0, text: yearless[$0]) } : withYear
+	}
+
+	/// When each period starts, from keys such as `2026-06-15` or `2026-06`.
+	static func starts(_ keys: [String]) -> [Date?] {
+		keys.map { CivilDate.date($0) ?? Month(date: $0)?.date() }
 	}
 }
 
@@ -123,9 +138,12 @@ enum AxisLabelWidth {
 /// A category axis of months, quarters, weeks, days or years. Charts marks every category whatever
 /// values it's given, so a heading without a label draws nothing. The values keep the year when a
 /// label leaves it off, so two Januaries stay apart and VoiceOver reads the whole date.
-@MainActor func monthAxis(_ headings: [String], yearless: [String], rhythm: AxisRhythm, plot: CGFloat?) -> some AxisContent {
+@MainActor func monthAxis(
+	_ headings: [String], yearless: [String], starts: [Date?], rhythm: AxisRhythm, plot: CGFloat?
+) -> some AxisContent {
 	let drawn = Dictionary(
-		AxisLabelPlan.labels(headings, yearless: yearless, rhythm: rhythm, plot: plot, width: AxisLabelWidth.caption).map { (headings[$0.index], $0.text) },
+		AxisLabelPlan.labels(headings, yearless: yearless, starts: starts, rhythm: rhythm, plot: plot, width: AxisLabelWidth.caption)
+			.map { (headings[$0.index], $0.text) },
 		uniquingKeysWith: { first, _ in first }
 	)
 	return AxisMarks(values: headings) { value in

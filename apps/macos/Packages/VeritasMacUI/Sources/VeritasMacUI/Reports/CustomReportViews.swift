@@ -217,7 +217,7 @@ struct CustomReportChart: View {
 					let keys = data.intervals.map(\.interval.interval)
 					monthAxis(
 						ReportPeriod.intervals(keys, unit: settings.interval), yearless: keys.map { ReportPeriod.interval($0, unit: settings.interval) },
-						rhythm: AxisRhythm(unit: settings.interval, intervals: keys), plot: plot
+						starts: AxisLabelPlan.starts(keys), rhythm: AxisRhythm(unit: settings.interval, intervals: keys), plot: plot
 					)
 				}
 			}

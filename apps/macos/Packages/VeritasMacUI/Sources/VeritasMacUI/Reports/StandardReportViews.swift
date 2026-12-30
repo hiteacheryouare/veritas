@@ -88,7 +88,12 @@ struct StandardReportView: View {
 							.foregroundStyle(Color.textTertiary)
 					}
 				}
-				.chartXAxis { monthAxis(model.headings, yearless: model.period.months.map(ReportPeriod.shortMonth), rhythm: .months(model.period.months), plot: netWorthPlot) }
+				.chartXAxis {
+					monthAxis(
+						model.headings, yearless: model.period.months.map(ReportPeriod.shortMonth), starts: model.period.months.map { $0.date() },
+						rhythm: .months(model.period.months), plot: netWorthPlot
+					)
+				}
 				.chartYAxis { thousandsAxis }
 				.plotWidth($netWorthPlot, reportedAs: "standard.netWorth.plot")
 				.frame(height: 220)
@@ -118,7 +123,12 @@ struct StandardReportView: View {
 							.foregroundStyle(Color.chartExpense)
 					}
 				}
-				.chartXAxis { monthAxis(model.headings, yearless: model.period.months.map(ReportPeriod.shortMonth), rhythm: .months(model.period.months), plot: incomePlot) }
+				.chartXAxis {
+					monthAxis(
+						model.headings, yearless: model.period.months.map(ReportPeriod.shortMonth), starts: model.period.months.map { $0.date() },
+						rhythm: .months(model.period.months), plot: incomePlot
+					)
+				}
 				.chartYAxis { thousandsAxis }
 				.plotWidth($incomePlot, reportedAs: "standard.incomeVsExpense.plot")
 				.frame(height: 220)
