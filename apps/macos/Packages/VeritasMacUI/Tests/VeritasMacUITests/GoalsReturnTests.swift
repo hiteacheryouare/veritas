@@ -81,7 +81,8 @@ extension GoalsReturnTests {
 	}
 }
 
-private struct CoveredWorkspace: View {
+/// The workspace as its window shows it: covered, so disabled, while a dialog is up.
+struct CoveredWorkspace: View {
 	let model: WorkspaceModel
 	let tour: GuidedTour
 	@Environment(TakeoverCenter.self) private var center
