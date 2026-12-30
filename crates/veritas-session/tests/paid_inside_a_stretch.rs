@@ -646,6 +646,36 @@ mod payoffs {
 		}
 	}
 
+	/// A row holds only the days no payment had paid when it was added. One that
+	/// stays as it is leaves what a payoff paid of the others where it was.
+	#[test]
+	fn one_cleared_beside_days_paid_since_moves_no_other() {
+		for (principal, offered) in [(1_209_084, 1_930), (1_213_584, 6_430)] {
+			for cleared in [None, Some(true), Some(false)] {
+				let mut book = unpaid_since_november("2027-02-04");
+				pays(&mut book, "2026-11-30", 0, 6_483);
+				uses_all(&mut book);
+				let whole = [
+					on("2026-11-30", 224),
+					on("2026-12-31", 6_930),
+					on("2027-01-31", 6_930),
+				];
+				assert_eq!((added(&book), owed(&book)), (whole.to_vec(), 1_214_084));
+				if cleared == Some(true) {
+					clear(&mut book, "2026-11-30");
+				}
+				pays(&mut book, "2026-11-20", principal, 0);
+				if cleared == Some(false) {
+					clear(&mut book, "2026-11-30");
+				}
+				let case = format!("{principal} {cleared:?}");
+				assert_eq!(offers(&book), [on("2027-01-31", offered)], "{case}");
+				uses_all(&mut book);
+				assert_eq!(owed(&book), 0, "{case}");
+			}
+		}
+	}
+
 	/// A second payoff keeps a row it paid, though the first one overpaid as
 	/// much.
 	#[test]
@@ -1284,8 +1314,8 @@ proptest::proptest! {
 	#[test]
 	fn an_answered_row_moves_no_other(
 		monthly: bool,
-		paid in proptest::collection::vec((0..90i64, 0..5_000i64, 0..5_000i64), 0..4),
-		off in proptest::collection::vec((0..90i64, 0..9_000i64, proptest::prop_oneof![proptest::strategy::Just(0i64), -9_000..9_000i64]), 0..3),
+		paid in proptest::collection::vec((0..90i64, proptest::prop_oneof![proptest::strategy::Just(0i64), 0..5_000i64], 0..8_000i64), 0..4),
+		off in proptest::collection::vec((0..90i64, proptest::prop_oneof![proptest::strategy::Just(0i64), 0..9_000i64], proptest::prop_oneof![proptest::strategy::Just(0i64), -9_000..9_000i64]), 0..3),
 		(figure, figure_after) in (proptest::option::of(0..20_000i64), proptest::option::of(0..20_000i64)),
 		nth in 0..9usize,
 		moved in proptest::option::of((0..60i64, proptest::option::of(5..60i64))),
@@ -1314,7 +1344,9 @@ proptest::proptest! {
 		};
 		moves(&mut book, moves_first);
 		let paid_on_days: Vec<i64> = paid.iter().map(|one| one.0).collect();
+		let is_typed = figure.or(figure_after).is_some();
 		for (at, principal, interest) in paid {
+			let principal = principal.max(i64::from(is_typed));
 			if principal + interest > 0 {
 				pays(&mut book, &date_after(start, at), principal, interest);
 			}
@@ -1337,6 +1369,7 @@ proptest::proptest! {
 		let near: Vec<_> = off.iter().filter(|one| one.2 != 0).map(|one| one.0).collect();
 		for (at, interest, beside) in off {
 			let principal = owed(&book) + beside;
+			let interest = interest.max(i64::from(is_typed));
 			if principal > 0 {
 				pays(&mut book, &date_after(start, at), principal, interest);
 			}
@@ -1378,6 +1411,14 @@ proptest::proptest! {
 		};
 		let (was, now) = (offered(&book), offered(&answered));
 		proptest::prop_assert_eq!(was, now, "{:?} of {:?}", own.date, added(&book));
+		if !is_offered && !is_typed {
+			uses_all(&mut book);
+			uses_all(&mut answered);
+			if book.data().transactions[&own.id].amount == own.amount {
+				proptest::prop_assert_eq!(added(&answered), added(&book));
+				proptest::prop_assert_eq!(owed(&answered), owed(&book));
+			}
+		}
 	}
 
 	/// A payment that finds nothing owed changes no row, also while the rows

@@ -155,7 +155,9 @@ impl<'a> Walk<'a> {
 		let interest = Money::checked_sum(paid.iter().map(|paid| paid.interest))?;
 		let settles = interest > Money::ZERO;
 		let open = if inside {
-			self.built_before(on, |_| false)?
+			let kept = self.loan.kept_period(on)?.map(|period| period.end);
+			let paid = kept.map_or(Money::ZERO, |end| self.paid_of_kept(end));
+			less(self.built_before(on, |_| false)?, paid)
 		} else {
 			self.due(paid[0])?
 		};
@@ -631,10 +633,14 @@ impl<'a> Walk<'a> {
 		let (kept, out) = self.left_out_before(payment.on)?;
 		let mut left = payment.interest;
 		if let Some(end) = kept {
-			let pays = left.min(out);
+			let all = less(
+				self.built_before(payment.on, |_| false)?,
+				self.paid_of_kept(end),
+			);
+			left = less(left, out);
+			let pays = less(payment.interest.min(all), left.min(open));
 			let paid = self.paid_kept.entry(end).or_default();
 			*paid = more(*paid, pays);
-			left = less(left, pays);
 		}
 		self.may_be_paid(payment, less(left, open));
 		let monthly = matches!(self.covered, Covered::Months { .. });
@@ -643,6 +649,11 @@ impl<'a> Walk<'a> {
 			return Ok(());
 		}
 		self.cover_to(payment.on)
+	}
+
+	/// What payments paid of the days of a row that stays as it is.
+	pub(super) fn paid_of_kept(&self, end: CivilDate) -> Money {
+		self.paid_kept.get(&end).copied().unwrap_or(Money::ZERO)
 	}
 
 	/// What of the interest in no row yet was paid already.

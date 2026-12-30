@@ -1021,7 +1021,7 @@ impl<'a> Walk<'a> {
 		} else {
 			self.period(&self.balances, end)?
 		};
-		let charges = less(interest, self.paid_ahead());
+		let charges = less(interest, more(self.paid_ahead(), self.paid_of_kept(end)));
 		let says = record.and_then(|period| period.holds);
 		let fixed = if !self.loan.fixed.contains(&end) {
 			None
@@ -1051,9 +1051,9 @@ impl<'a> Walk<'a> {
 		match fixed.filter(|_| end >= self.loan.accrue_from) {
 			Some(days) => {
 				self.give_back(self.has_period(end), charges, owes);
-				self.prepaid = less(self.prepaid, interest);
 				self.covered = self.holding(days)?;
 				interest = less(interest, *self.left_short());
+				self.prepaid = less(self.prepaid, less(interest, self.paid_of_kept(end)));
 				self.put_back = None;
 				self.keep_short_since(self.short_since, since);
 			}
