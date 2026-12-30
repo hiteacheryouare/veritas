@@ -41,6 +41,26 @@ struct UnpaidInterestEntryTests {
 		#expect(words.title(entry) == "Is this the unpaid interest on Mar 20?" && words.line(entry).hasPrefix("Harbor Credit Union, "))
 	}
 
+	@Test func aListOfChangesSaysWhichRowItIs() {
+		func figure(_ date: String, _ amount: Int64) -> InterestFigure { InterestFigure(date: date, amount: amount, isUnpaid: true) }
+		#expect(words.spoken(figure("2026-03-20", 9_000)) == "March 20, 2026, unpaid interest, 90.00")
+		#expect(words.spoken(InterestChange(was: figure("2026-03-20", 9_000), now: figure("2026-03-20", 8_500))) == "March 20, 2026, unpaid interest, 90.00, changes to 85.00")
+		#expect(words.spoken(InterestChange(was: figure("2026-03-20", 9_000), now: figure("2026-03-22", 9_000))) == "March 20, 2026, unpaid interest, 90.00, moves to March 22, 2026")
+	}
+
+	@Test func loanDetailsSaysWhichDayAndHowMuchIsMissing() {
+		func caption(_ interest: Int64, about: String?, neverPaid: String? = nil) -> String {
+			words.unpaidCaption(LoanUnpaidInBalance(interest: interest, more: nil, neverPaid: neverPaid, about: about))
+		}
+		#expect(caption(5_649, about: "2026-03-20") == "From your statement, after the payment on Mar 20. 56.49 is already in the balance.")
+		#expect(caption(0, about: "2026-03-20") == "From your statement, after the payment on Mar 20.")
+		#expect(caption(5_649, about: "2026-03-20", neverPaid: "2026-03-20") == "From your statement, on Mar 20. 56.49 is already in the balance.")
+		#expect(
+			words.unpaidShort(LoanUnpaidShort(amount: 1_200, entryDate: "2026-03-20"))
+				== "Your figure is 12.00 more than this loan holds. To add the difference, change the unpaid interest entry on Mar 20 in the register."
+		)
+	}
+
 	/// Two rows with one identity would swap focus and buttons.
 	@Test func entriesOnOneDateAreToldApart() {
 		var other = typed

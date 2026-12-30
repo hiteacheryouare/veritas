@@ -246,7 +246,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let unpaidInterest = "Unpaid interest"
 
 	public func unpaidCaption(_ balance: LoanUnpaidInBalance) -> String {
-		let when = balance.neverPaid.map { "on \(day($0))" } ?? "after the last payment"
+		let when = balance.neverPaid.map { "on \(day($0))" } ?? balance.about.map { "after the payment on \(day($0))" } ?? "after the last payment"
 		let already = balance.interest > 0 ? " \(amount(balance.interest)) is already in the balance." : ""
 		return "From your statement, \(when).\(already)"
 	}
@@ -254,6 +254,11 @@ public struct InterestWords: Equatable, Sendable {
 	public func unpaidLower(_ more: Int64) -> String {
 		"The balance has \(amount(more)) more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry."
 	}
+
+	public func unpaidShort(_ short: LoanUnpaidShort) -> String {
+		"Your figure is \(amount(short.amount)) more than this loan holds. To add the difference, change the unpaid interest entry on \(day(short.entryDate)) in the register."
+	}
+
 	public static let paymentDay = "Payment day"
 	public static let notPayingSince = "Not paying since"
 	public static let lender = "Lender"
@@ -342,7 +347,9 @@ public struct InterestWords: Equatable, Sendable {
 		return change.was.amount == change.now.amount ? "\(was), moves to \(date)" : "\(was), changes to \(figure) on \(date)"
 	}
 
-	public func spoken(_ entry: InterestFigure) -> String { "\(DatePreferences.long(civil: entry.date)), \(amount(entry.amount))" }
+	public func spoken(_ entry: InterestFigure) -> String {
+		[DatePreferences.long(civil: entry.date), entry.isUnpaid ? Self.unpaidInterest.lowercased() : nil, amount(entry.amount)].compactMap(\.self).joined(separator: ", ")
+	}
 	public func spoken(_ kept: InterestKept) -> String { "\(spoken(kept.entry)), \(Self.kept(kept.reason).lowercased())" }
 
 	// MARK: Interest day

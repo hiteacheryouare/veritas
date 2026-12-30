@@ -102,7 +102,7 @@ struct InterestChangesSheet: View {
 		section(InterestWords.changedEntries, changes.changed, id: "changed") { change in
 			row(
 				BeforeAfter(words.full(change.was.date), words.full(change.now.date), isDate: true),
-				BeforeAfter(words.amount(change.was.amount), words.amount(change.now.amount)), spoken: words.spoken(change)
+				BeforeAfter(words.amount(change.was.amount), words.amount(change.now.amount)), reason: kind(change.was), spoken: words.spoken(change)
 			)
 		}
 		section(InterestWords.addedEntries, changes.added, id: "added") { entry(for: $0) }
@@ -127,8 +127,10 @@ struct InterestChangesSheet: View {
 	}
 
 	private func entry(for entry: InterestFigure) -> some View {
-		row(BeforeAfter(words.full(entry.date), isDate: true), BeforeAfter(words.amount(entry.amount)), spoken: words.spoken(entry))
+		row(BeforeAfter(words.full(entry.date), isDate: true), BeforeAfter(words.amount(entry.amount)), reason: kind(entry), spoken: words.spoken(entry))
 	}
+
+	private func kind(_ entry: InterestFigure) -> String? { entry.isUnpaid ? InterestWords.unpaidInterest : nil }
 
 	private func row(_ dates: BeforeAfter, _ amounts: BeforeAfter, reason: String? = nil, spoken: String) -> some View {
 		let days = HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {

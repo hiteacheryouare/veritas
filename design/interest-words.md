@@ -159,10 +159,11 @@ Every field that takes a rate.
 | Last payment, its other choice, with a date picker beside it | A date |
 | Under it, the same loan | First payment due |
 | More Options, paying | Unpaid interest |
-| Its caption | From your statement, after the last payment. {amount} is already in the balance. |
+| Its caption, {date} being the latest payment's | From your statement, after the payment on {date}. {amount} is already in the balance. |
 | Its caption, a loan never paid | From your statement, on {date}. {amount} is already in the balance. |
 | Either caption, no unpaid interest in the balance | The first sentence only |
 | Under More Options, a figure lower than what the balance has | The balance has {amount} more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry. |
+| Under More Options, a figure higher than what the loan holds, because its entry has an amount we don't change | Your figure is {amount} more than this loan holds. To add the difference, change the unpaid interest entry on {date} in the register. |
 | Its button, instead of Save, when saving changes interest already there | Review Changes… |
 | More Options | Payment day |
 | More Options, not paying | Not paying since |
@@ -185,6 +186,7 @@ Every field that takes a rate.
 | The same, one payment | The payment on {date} has no interest recorded, so after this the balance will be too low by the interest in it. |
 | Sections, in this order | Changed, Added, Removed, Kept as they are |
 | Why one is kept | Cleared, Reconciled, or Amount you entered |
+| In the same place on a row that changes, is added or is removed, for unpaid interest typed in Loan details | Unpaid interest |
 | Buttons, from Loan details or an edited stretch | Back, Save |
 | Buttons, deleting a stretch | Cancel, Delete Stretch |
 | Buttons, keeping payments whole | Cancel, Keep Payments Whole |
@@ -196,6 +198,7 @@ Every field that takes a rate.
 | VoiceOver, another date | {date}, {amount}, moves to {date} |
 | VoiceOver, both | {date}, {amount}, changes to {amount} on {date} |
 | VoiceOver, added or removed | {date}, {amount} |
+| VoiceOver, any of them for unpaid interest typed in Loan details | {date}, unpaid interest, {amount}, then the rest |
 | VoiceOver, kept | {date}, {amount}, cleared, or reconciled, or amount you entered |
 | VoiceOver, hint on the main button | Interest goes down, {amount} |
 

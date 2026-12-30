@@ -181,6 +181,10 @@ public final class LoanDetailsModel: Identifiable {
 	public private(set) var inBalance: LoanUnpaidInBalance?
 	/// How much more unpaid interest the balance has than the figure typed, once they've stopped typing it.
 	public private(set) var unpaidLower: Int64?
+	/// The same the other way: how much of it the loan hasn't got, because its entry has another amount that we leave alone.
+	public private(set) var unpaidShort: LoanUnpaidShort?
+	/// It can't be both lower and higher than what the loan has.
+	public var unpaidWarning: String? { unpaidLower.map(words.unpaidLower) ?? unpaidShort.map(words.unpaidShort) }
 	/// What saving does to interest already on the loan, waiting for a yes.
 	public var review: InterestReview?
 	/// Why what's on screen now can't be saved, such as a change that would take out a cleared row.
@@ -343,6 +347,7 @@ public final class LoanDetailsModel: Identifiable {
 	private func compareUnpaid() {
 		guard unpaid.text == settledUnpaid, previewedUnpaid == settledUnpaid else { return }
 		unpaidLower = isPaying ? preview?.inBalance.more : nil
+		unpaidShort = isPaying ? preview?.inBalance.short : nil
 	}
 
 	/// Saving says the same thing, so that goes with the change that caused it.
@@ -433,10 +438,10 @@ public final class LoanDetailsModel: Identifiable {
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
-		let warned = unpaidLower, shown = said ?? Said()
+		let warned = unpaidWarning, shown = said ?? Said()
 		await settleUnpaid()
 		if previewedKey != key { await refreshPreview() }
-		guard unpaidLower == nil || unpaidLower == warned else { return false }
+		guard unpaidWarning == nil || unpaidWarning == warned else { return false }
 		guard said == nil || said == shown else { return false }
 		guard let details = await details(reporting: true) else { return false }
 		let command = InterestCommand.saveLoanDetails(accountId: accountID, details: details)
