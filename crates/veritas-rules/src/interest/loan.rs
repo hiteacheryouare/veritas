@@ -112,6 +112,34 @@ pub struct Unpaid {
 	pub months: u32,
 }
 
+/// Added interest that nothing had covered before a payment (INT-4.1e).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StillAdded {
+	uncovered: Money,
+	/// What is owed without the payment.
+	owed: Money,
+	/// How far off rounding can make it.
+	allowance: Money,
+}
+
+impl StillAdded {
+	/// What the payment leaves owed.
+	pub(crate) fn left(&self, principal: Money) -> Money {
+		less(self.owed, principal)
+	}
+
+	/// How much of the interest `above` what is new was counted when it was
+	/// added. A payment that leaves nothing owed counted nothing twice.
+	pub(crate) fn counted_twice(&self, above: Money, principal: Money) -> Money {
+		let amount = above.min(self.uncovered).min(self.left(principal));
+		if amount > self.allowance {
+			amount
+		} else {
+			Money::ZERO
+		}
+	}
+}
+
 /// The day whose rate a monthly loan's month has: its first, unless that has no
 /// rate or its interest stopped partway because nobody is paying (INT-4.10).
 pub fn month_rated_on<'a>(
@@ -528,6 +556,41 @@ impl LoanInterest {
 		let later = self.kept_after(on).map(|row| row.amount.checked_abs());
 		let later = later.collect::<Result<Vec<_>, _>>()?.into_iter();
 		Ok(later.fold(balances.uncovered(on), more))
+	}
+
+	/// The rows `uncovered` counts, newest first.
+	pub(crate) fn added_by(&self, on: CivilDate) -> Vec<&LoanRow> {
+		let rows = self.rows.iter();
+		let rows = rows.filter(|row| row.adds.is_some() && row.date <= on);
+		let mut rows: Vec<_> = rows.chain(self.kept_after(on)).collect();
+		rows.sort_by_key(|row| std::cmp::Reverse(row.date));
+		rows
+	}
+
+	/// What a payment on a day finds of it, with `owed` in the balance then. Each
+	/// row that still holds some, or each payment that shares the days it is in
+	/// when those are more, can be off by the smallest unit.
+	pub(crate) fn still_added(
+		&self,
+		on: CivilDate,
+		mut owed: Money,
+	) -> Result<StillAdded, CoreError> {
+		for row in self.kept_after(on) {
+			owed = more(owed, row.amount.checked_abs()?);
+		}
+		let uncovered = self.uncovered(on)?;
+		let (mut rows, mut left) = (0, uncovered);
+		for row in self.added_by(on) {
+			if left > Money::ZERO {
+				rows += 1;
+				left = less(left, row.amount.checked_abs()?);
+			}
+		}
+		Ok(StillAdded {
+			uncovered,
+			owed,
+			allowance: self.unit.times(self.paid_beside(on)?.max(rows)),
+		})
 	}
 
 	/// The rows that stay as they are, dated after a payment inside a stretch.

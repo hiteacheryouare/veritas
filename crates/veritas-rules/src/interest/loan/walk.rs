@@ -7,7 +7,7 @@ use veritas_domain::{
 };
 
 use super::typed::{Figure, Pending};
-use super::{LoanInterest, LoanPayment, Unpaid, ahead_of, day_share, month_rated_on};
+use super::{LoanInterest, LoanPayment, StillAdded, Unpaid, ahead_of, day_share, month_rated_on};
 use crate::interest::periods::{Stretch, Tile};
 use crate::interest::{Adds, Balances, LoanRow};
 use crate::split::{less, more};
@@ -629,7 +629,7 @@ impl<'a> Walk<'a> {
 				self.typed = Some(typed);
 			}
 			Covered::Months { .. } if !nothing && !(further && interest <= Money::ZERO) => {
-				self.settle(payment, due, further)?;
+				self.settle(whole, payment, due, further)?;
 				let typed = if principal > Money::ZERO {
 					Money::ZERO
 				} else {
@@ -652,6 +652,7 @@ impl<'a> Walk<'a> {
 	/// Works out which months a payment covers (INT-4.2).
 	fn settle(
 		&mut self,
+		whole: &LoanPayment,
 		payment: &LoanPayment,
 		due: Money,
 		further: bool,
@@ -698,6 +699,10 @@ impl<'a> Walk<'a> {
 			covered == next && looks_to.is_none() && self.in_first_month(payment)?;
 		let ahead = all_covered && !before_the_first && left > Money::ZERO;
 		let prepays = ahead && self.loan.prepays(payment)?;
+		if prepays {
+			let added = self.added_before(whole)?;
+			left = less(left, added.counted_twice(left, whole.principal));
+		}
 		while prepays && left > Money::ZERO {
 			let taken = if covered == next { taken } else { Money::ZERO };
 			let needs = less(self.month(&self.balances, covered)?, taken);
@@ -719,6 +724,31 @@ impl<'a> Walk<'a> {
 			after: after.filter(|_| same),
 		};
 		Ok(())
+	}
+
+	/// The added interest a payment finds that nothing has covered.
+	fn added_before(&self, payment: &LoanPayment) -> Result<StillAdded, CoreError> {
+		let on = payment.on;
+		let its = |row: &LoanRow| row.paid && row.date == on;
+		let that_day = self.rows.iter().filter(|row| its(row));
+		let paid = Money::checked_sum(that_day.map(|row| row.amount))?;
+		let from_it = self.loan.payments.iter();
+		let from_it = from_it.filter(|paid| paid.on == on && paid.order >= payment.order);
+		let from_it = Money::checked_sum(from_it.map(|paid| paid.principal))?;
+		let rows = self.rows.iter().filter(|row| !its(row)).cloned();
+		let before = LoanRow {
+			id: None,
+			date: on,
+			amount: less(paid, from_it),
+			adds: None,
+			paid: true,
+			waits: false,
+		};
+		let loan = LoanInterest {
+			rows: rows.chain([before]).collect(),
+			..self.loan.before(payment)
+		};
+		loan.still_added(on, loan.owed(on)?)
 	}
 
 	/// A payment in the first month that takes nothing is the one tracking

@@ -890,13 +890,21 @@ fn a_payoff_settles_every_month_before_it() {
 }
 
 /// The same with both months in the balance. Interest pays nothing off, so only
-/// principal for all of it is a payoff.
+/// principal for all of it is a payoff, and interest that is in the balance
+/// already is for no later month.
 #[test]
 fn a_payoff_of_months_in_the_balance_takes_the_next_one_too() {
 	for (principal, interest, balance, due, warned) in [
-		(1_213_600, 1, 0, Some(0), None),
-		(1_200_000, 1, 13_600, Some(6_800), None),
-		(1_200_000, 13_600, 13_600, None, Some((13_600, 0))),
+		(1_213_600, 1, 0, [0, 0, 0], None),
+		(1_213_600, 0, 0, [6_800, 6_800, 6_800], None),
+		(1_200_000, 1, 13_600, [6_800, 6_877, 6_954], None),
+		(
+			1_200_000,
+			13_600,
+			13_600,
+			[6_800, 6_877, 6_954],
+			Some((13_600, 0)),
+		),
 	] {
 		let mut book = two_months_unpaid(true);
 		let rows = [on("2026-12-01", 6_800), on("2027-01-01", 6_800)];
@@ -909,15 +917,44 @@ fn a_payoff_of_months_in_the_balance_takes_the_next_one_too() {
 		);
 		pays(&mut book, "2027-01-10", principal, interest);
 		assert_eq!((offers(&book), owed(&book)), (vec![], balance), "{case}");
-		run(&mut book, "2027-02-01");
-		assert_eq!(
-			(added(&book), offers(&book)),
-			(rows.to_vec(), vec![]),
-			"{case}"
-		);
-		if let Some(due) = due {
-			assert_eq!(unpaid(&book), due, "{case}");
+		for (today, due) in ["2027-02-01", "2027-03-01", "2027-04-01"]
+			.into_iter()
+			.zip(due)
+		{
+			run(&mut book, today);
+			let entries = (added(&book), offers(&book));
+			assert_eq!(entries, (rows.to_vec(), vec![]), "{case} {today}");
+			assert_eq!(unpaid(&book), due, "{case} {today}");
 		}
+	}
+}
+
+/// INT-4.2: a second installment paid with the first settles the next month,
+/// unless interest in the balance is still unpaid. Then it is counted twice.
+#[test]
+fn two_installments_at_once_beside_interest_in_the_balance() {
+	for (not_paid, first, interest, warned, due) in [
+		(false, 0, 13_600, None, 0),
+		(true, 13_600, 13_600, None, 0),
+		(true, 0, 13_600, Some((6_800, 6_800)), 6_727),
+		(true, 0, 6_800, None, 6_689),
+	] {
+		let principal = 40_000 - interest;
+		let mut book = two_months_unpaid(not_paid);
+		if first > 0 {
+			pays(&mut book, "2027-01-10", first, 0);
+		} else if !not_paid {
+			pays(&mut book, "2027-01-10", 0, 13_600);
+		}
+		run(&mut book, "2027-02-01");
+		let case = format!("{not_paid} {first} {interest}");
+		assert_eq!(unpaid(&book), 6_800, "{case}");
+		let found = twice(&book, "2027-02-01", principal, interest);
+		assert_eq!(found, warned, "{case}");
+		pays(&mut book, "2027-02-01", principal, interest);
+		assert_eq!(unpaid(&book), 0, "{case}");
+		run(&mut book, "2027-03-01");
+		assert_eq!((unpaid(&book), offers(&book)), (due, vec![]), "{case}");
 	}
 }
 
