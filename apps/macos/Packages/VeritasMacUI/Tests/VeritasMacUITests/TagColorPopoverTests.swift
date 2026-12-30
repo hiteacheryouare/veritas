@@ -11,7 +11,7 @@ import VeritasCore
 struct TagColorPopoverTests {
 	private typealias Press = ConfirmButtonPressTests
 
-	private enum Way: String, CaseIterable { case escape = "Esc", returnKey = "Return", outside = "a click outside" }
+	private enum Way: String, CaseIterable { case escape = "Esc", voiceOver = "VoiceOver's escape", returnKey = "Return", outside = "a click outside" }
 	private enum Place: CaseIterable { case manageTags, register }
 
 	private static let old = "#0288D1"
@@ -100,9 +100,13 @@ struct TagColorPopoverTests {
 				// What AppKit does with a popover when a click lands outside it.
 				case .outside: if let shown { shown.performClose(nil) } else { clickOutside(window) }
 				case .escape: press("\u{1B}", 53, in: popover)
+				case .voiceOver:
+					let picker = try #require(Press.inPopover("tagColor.picker", of: window)), leave = NSSelectorFromString("accessibilityPerformCancel")
+					try #require(picker.responds(to: leave))
+					_ = picker.perform(leave)
 				}
 
-				let isColor = typed.count == 7, saves = isColor && way != .escape, comment = Comment(rawValue: "\(typed), \(way.rawValue), \(place)")
+				let isColor = typed.count == 7, saves = isColor && way != .escape && way != .voiceOver, comment = Comment(rawValue: "\(typed), \(way.rawValue), \(place)")
 				if way == .returnKey, !isColor {
 					#expect(await window.until(10) { Press.inPopover("tagColor.problem", of: window) != nil }, comment)
 				} else {
@@ -111,6 +115,7 @@ struct TagColorPopoverTests {
 				#expect(await window.until(saves ? 10 : 1) { workspace.stepCount > steps } == saves, comment)
 				#expect(workspace.tagDirectory.color(of: tag) == (saves ? typed : Self.old), comment)
 				#expect(workspace.alert == nil, comment)
+				if way == .escape || way == .voiceOver { #expect(!window.center.entries.isEmpty, comment) }
 			}
 		}
 	}

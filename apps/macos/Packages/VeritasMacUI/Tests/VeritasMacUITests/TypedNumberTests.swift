@@ -434,7 +434,8 @@ struct TypedNumberTests {
 		}
 	}
 
-	/// Whatever is clicked, the field hands over what it shows and the keys go where the click puts them.
+	/// Whatever is clicked, the field hands over what it shows at once. A test can't let a click reach a text or date field, so it
+	/// gives those the keys itself and only shows that they stay there.
 	@Test(.timeLimit(.minutes(2))) func aClickAnywhereElseFinishesATypedDate() async throws {
 		for place in ["add", "name", "amount", "second", "menu"] {
 			let dates = Dates()
@@ -469,6 +470,7 @@ struct TypedNumberTests {
 				}
 				if let field {
 					window.showClick(middle)
+					#expect(dates.shown[0] == "2027-01-15", "\(place), before it has the keys")
 					#expect(window.window.makeFirstResponder(field))
 				} else {
 					try click(middle, in: window)

@@ -44,7 +44,7 @@ struct TypedInItsRowTests {
 			#expect(drawn.fields("Add").map(\.stringValue) == ["", "lamp"], "the first row's word goes with it, and the last row's stays")
 
 			drawn.press(try #require(try await drawn.element("ruleEditor.save")))
-			for _ in 0..<200 where rules.editing != nil { try await Task.sleep(for: .milliseconds(25)) }
+			for _ in 0..<200 where rules.editing != nil || rules.rules.allSatisfy({ known.contains($0.id) }) { try await Task.sleep(for: .milliseconds(25)) }
 			let saved = try #require(rules.rules.first { !known.contains($0.id) }, "\(rules.editing?.problem ?? "")")
 			#expect(saved.conditions.map(\.value) == [.texts(texts: ["market"]), .texts(texts: ["harbor", "lamp"])])
 		}
