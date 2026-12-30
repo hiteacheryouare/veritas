@@ -23,7 +23,7 @@ use debt::*;
 use proptest::prelude::{Just, Strategy, any, prop_oneof};
 use proptest::{collection, option};
 use veritas_domain::{AccountLabel, CivilDate, Row, Transaction, UnpaidFigureId};
-use veritas_rules::{InterestBook, LinkedRows, RuleBook};
+use veritas_rules::{InterestBook, LinkedRows, Revised, RuleBook};
 use veritas_session::interest;
 use veritas_session::loans::{self, PaymentDraft};
 use veritas_session::transactions;
@@ -84,37 +84,38 @@ fn first_waiting(book: &Book) -> Option<(CivilDate, Option<UnpaidFigureId>)> {
 }
 
 fn use_first(book: &mut Book) {
-	let found = {
-		let linked = LinkedRows::new(book.data());
-		let interest = InterestBook::new(&linked, book.today).unwrap();
-		interest.revised(&loan()).unwrap().remove(0)
-	};
-	book.act(|data, today, _| {
-		let key = interest::EntryKey {
-			end: found.end,
-			unpaid: found.unpaid(),
-		};
-		interest::use_new(data, &loan(), key, today)
-	})
-	.unwrap();
+	use_one(book, 0);
+}
+
+fn use_one(book: &mut Book, at: usize) {
+	let found = offered(book, at);
+	book.act(|data, today, _| interest::use_new(data, &loan(), key_of(&found), today))
+		.unwrap();
+}
+
+fn keep_one(book: &mut Book, at: usize) {
+	let found = offered(book, at);
+	book.act(|data, today, _| interest::keep(data, &loan(), key_of(&found), today))
+		.unwrap();
+}
+
+fn offered(book: &Book, at: usize) -> Revised {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	interest.revised(&loan()).unwrap().remove(at)
+}
+
+fn key_of(found: &Revised) -> interest::EntryKey<'_> {
+	interest::EntryKey {
+		end: found.end,
+		unpaid: found.unpaid(),
+	}
 }
 
 fn keeps_all(book: &mut Book) -> usize {
 	let mut taken = 0;
 	while !offers(book).is_empty() {
-		let found = {
-			let linked = LinkedRows::new(book.data());
-			let interest = InterestBook::new(&linked, book.today).unwrap();
-			interest.revised(&loan()).unwrap().remove(0)
-		};
-		book.act(|data, today, _| {
-			let key = interest::EntryKey {
-				end: found.end,
-				unpaid: found.unpaid(),
-			};
-			interest::keep(data, &loan(), key, today)
-		})
-		.unwrap();
+		keep_one(book, 0);
 		taken += 1;
 		assert!(taken < 10);
 	}
@@ -1884,6 +1885,53 @@ fn known_limit_use_takes_many_steps_beside_payments_entered_late() {
 	assert_eq!((uses_each(&mut book), owed(&book)), (100, 0));
 	let mut book = one_payoff();
 	assert_eq!((keeps_all(&mut book), owed(&book)), (1, 0));
+}
+
+/// None of these should be offered. Use on the typed entry changes nothing, Use on
+/// a row leaves the loan below 0, and Keep on any one of them ends them all.
+#[test]
+fn known_limit_use_can_change_nothing_after_a_retyped_and_reconciled_row() {
+	let typed_late = || {
+		let mut book = nobody_pays(false, "2027-02-04");
+		let whole = owed(&book);
+		pays(&mut book, "2026-12-28", whole - 2_755, 1);
+		retype(&mut book, "2026-11-30", 11_631);
+		let row = book.data().added_interest_rows().map(|one| one.row);
+		let row = row.min_by_key(|row| row.date).unwrap().clone();
+		let row = Transaction {
+			cleared: true,
+			reconciled: true,
+			..row
+		};
+		book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+			.unwrap();
+		says_unpaid(&mut book, 2);
+		let whole = owed(&book);
+		pays(&mut book, "2027-02-04", whole, 0);
+		book
+	};
+	let (entry, december, january) = (
+		on("2026-12-28", 0),
+		on("2026-12-31", 6_181),
+		on("2027-01-31", 0),
+	);
+	let all = vec![entry.clone(), december.clone(), january];
+	assert_eq!(offers(&typed_late()), all);
+	for (at, left, still) in [
+		(0, 0, all),
+		(1, -749, vec![]),
+		(2, -6_930, vec![entry, december]),
+	] {
+		let mut used = typed_late();
+		let before = added(&used);
+		use_one(&mut used, at);
+		assert_eq!((owed(&used), offers(&used)), (left, still), "{at}");
+		assert_eq!(added(&used) == before, at == 0);
+		let mut kept = typed_late();
+		keep_one(&mut kept, at);
+		assert_eq!((owed(&kept), offers(&kept)), (0, vec![]), "{at}");
+		assert_eq!(added(&kept), before);
+	}
 }
 
 /// INT-11.1: a figure typed again after a later payment is a new one for that
