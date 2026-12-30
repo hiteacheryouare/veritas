@@ -1396,6 +1396,25 @@ fn a_month_used_down_to_nothing_takes_nothing_of_a_payoff() {
 	assert_eq!((owed(&book), unpaid(&book)), (-1_253, 0));
 }
 
+/// What a payoff gives back can't have paid interest on money borrowed after it.
+#[test]
+fn a_payoff_pays_none_of_what_later_borrowing_charges() {
+	for interest in [1, 3] {
+		let mut book = nobody_pays(false, "2027-02-04");
+		let whole = owed(&book);
+		pays(&mut book, "2027-01-22", whole, 0);
+		let rows = book.data().added_interest_rows().map(|one| one.row);
+		let first = rows.min_by_key(|row| row.date).unwrap().id.clone();
+		book.delete(&first);
+		borrow(&mut book, "2027-02-03", 50_000);
+		assert_eq!((owed(&book), unpaid(&book)), (43_293, 7));
+		pays(&mut book, "2027-02-04", 43_293, interest);
+		run(&mut book, "2027-03-08");
+		assert_eq!(row(&book, "2027-02-28"), None);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+	}
+}
+
 /// INT-4.1h: a payoff's principal pays the rest of a month its stretch ended in
 /// before a row gets any back, so a row cleared at more than it comes to leaves
 /// less for it.

@@ -163,13 +163,7 @@ impl<'a> Walk<'a> {
 	) -> Result<(), CoreError> {
 		let inside = self.loan.span_on(on).is_some();
 		let settles = interest > Money::ZERO;
-		let open = if inside {
-			let kept = self.loan.kept_period(on)?.map(|period| period.end);
-			let paid = kept.map_or(Money::ZERO, |end| self.paid_of_kept(end));
-			less(self.built_before(on, |_| false)?, paid)
-		} else {
-			self.due(first)?
-		};
+		let open = self.open_at(first)?;
 		let charges = inside && !settles && self.has_row_across(on)?;
 		let apart = self.apart_from_kept(on)?.filter(|_| charges);
 		let of_apart = apart.map_or(Money::ZERO, |at| self.tiles[at].interest);
@@ -201,7 +195,8 @@ impl<'a> Walk<'a> {
 		}
 		// With no row after them, what earlier payoffs paid of it is only in theirs.
 		let paid = if settles && !self.has_row_in(on, None) {
-			unpaid.min(less(has_paid, self.prepaid))
+			let since = less(open, self.open_without_borrowed(first)?);
+			less(unpaid, since).min(less(has_paid, self.prepaid))
 		} else {
 			Money::ZERO
 		};
@@ -241,6 +236,31 @@ impl<'a> Walk<'a> {
 			self.cover_to(on)?;
 		}
 		Ok(())
+	}
+
+	/// The interest in no row that a payoff finds unpaid.
+	fn open_at(&self, payoff: &LoanPayment) -> Result<Money, CoreError> {
+		let on = payoff.on;
+		if self.loan.span_on(on).is_none() {
+			return self.due(payoff);
+		}
+		let kept = self.loan.kept_period(on)?.map(|period| period.end);
+		let paid = kept.map_or(Money::ZERO, |end| self.paid_of_kept(end));
+		Ok(less(self.built_before(on, |_| false)?, paid))
+	}
+
+	/// The same without what money borrowed since an earlier payoff charges, which
+	/// that one can't have paid.
+	fn open_without_borrowed(&mut self, payoff: &LoanPayment) -> Result<Money, CoreError> {
+		let gives = self.back.iter().filter(|back| back.left > Money::ZERO);
+		let Some(first) = gives.map(|back| back.on).min() else {
+			return self.open_at(payoff);
+		};
+		let before = self.balances_of(None, |row| !is_borrowed(row, first))?;
+		let all = std::mem::replace(&mut self.balances, before);
+		let open = self.open_at(payoff);
+		self.balances = all;
+		open
 	}
 
 	/// The entry for the days before those that a row which stays as it is holds
