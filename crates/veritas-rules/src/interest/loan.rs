@@ -50,6 +50,13 @@ pub(crate) struct LoanPayment {
 	pub(crate) total: Money,
 }
 
+/// The other payments of a day that count as one with a payment.
+struct Beside<'a> {
+	with: Vec<&'a LoanPayment>,
+	bill: Option<ScheduleId>,
+	dates: Vec<BillDate>,
+}
+
 /// The interest on a payment recorded for a later day.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LaterInterest {
@@ -339,6 +346,38 @@ impl LoanInterest {
 		days.collect()
 	}
 
+	/// Whether a payment counts as one with another of its day that comes before
+	/// it in [`Self::as_one`].
+	fn goes_with(&self, paid: &LoanPayment, one: &LoanPayment) -> bool {
+		let dates = paid.dates.is_empty() || (&one.bill, &one.dates) == (&paid.bill, &paid.dates);
+		dates && self.counts(one) == self.counts(paid)
+	}
+
+	/// The other payments of its day that count as one with a payment, and the
+	/// bill's dates they are for.
+	fn counted_with(&self, payment: &LoanPayment) -> Result<Beside<'_>, CoreError> {
+		let is_it = |other: &LoanPayment| other.row.is_some() && other.row == payment.row;
+		let others = self.payments.iter();
+		let others: Vec<&LoanPayment> = others
+			.filter(|other| other.on == payment.on && !is_it(other))
+			.collect();
+		let day: Vec<&LoanPayment> = others.iter().copied().chain([payment]).collect();
+		let groups = self.as_one(&day)?;
+		let group =
+			|paid: &LoanPayment| groups.iter().position(|(one, _)| self.goes_with(paid, one));
+		let own = group(payment);
+		let with = others
+			.into_iter()
+			.filter(|other| group(other) == own)
+			.collect();
+		let as_one = own.map_or(payment, |at| &groups[at].0);
+		Ok(Beside {
+			with,
+			bill: as_one.bill.clone(),
+			dates: as_one.dates.clone(),
+		})
+	}
+
 	/// The payments of a day as one, whichever was made first, and whether one of
 	/// them is interest alone. Those for other dates of a bill stay apart, the
 	/// oldest date first.
@@ -352,13 +391,8 @@ impl LoanInterest {
 		});
 		let mut found: Vec<(LoanPayment, bool)> = Vec::new();
 		for paid in day {
-			let same = |one: &LoanPayment| {
-				let dates =
-					paid.dates.is_empty() || (&one.bill, &one.dates) == (&paid.bill, &paid.dates);
-				dates && self.counts(one) == self.counts(paid)
-			};
 			let alone = paid.interest > Money::ZERO && paid.principal <= Money::ZERO;
-			match found.iter_mut().find(|(one, _)| same(one)) {
+			match found.iter_mut().find(|(one, _)| self.goes_with(paid, one)) {
 				Some((one, any)) => {
 					one.add(paid)?;
 					*any |= alone;
@@ -519,7 +553,25 @@ impl LoanInterest {
 		if !self.counts(payment) {
 			return Ok(Ok(Money::ZERO));
 		}
-		self.walk(payment.on)?.due(payment).map(Ok)
+		// Its day's payments are one payment, so it has what the others leave of it.
+		let beside = self.counted_with(payment)?;
+		if beside.with.is_empty() {
+			return self.walk(payment.on)?.due(payment).map(Ok);
+		}
+		let others = self.payments.iter();
+		let others = others.filter(|other| !beside.with.iter().any(|with| *with == *other));
+		let without = LoanInterest {
+			payments: others.cloned().collect(),
+			..self.clone()
+		};
+		let as_one = LoanPayment {
+			bill: beside.bill,
+			dates: beside.dates,
+			..payment.clone()
+		};
+		let due = without.walk(payment.on)?.due(&as_one)?;
+		let theirs = Money::checked_sum(beside.with.iter().map(|with| with.interest))?;
+		Ok(Ok(less(due, theirs)))
 	}
 
 	/// What no payment has covered at the end of the day before `today`.
@@ -557,7 +609,13 @@ impl LoanInterest {
 		let mut found = Vec::new();
 		for paid in &self.payments {
 			let whole = paid.interest == Money::ZERO && paid.principal > Money::ZERO;
-			if whole && paid.on <= today && asked(paid.on) && self.counts(paid) {
+			let has_some = |with: &&LoanPayment| with.interest > Money::ZERO;
+			if whole
+				&& paid.on <= today
+				&& asked(paid.on)
+				&& self.counts(paid)
+				&& !self.counted_with(paid)?.with.iter().any(has_some)
+			{
 				let before = self.before(paid);
 				if before.walk(paid.on)?.passed_over(paid)? > Money::ZERO {
 					found.push(paid);

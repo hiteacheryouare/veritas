@@ -1261,6 +1261,57 @@ fn payments_of_one_day_pay_off_as_one() {
 	}
 }
 
+/// INT-4.2: a payment is asked for what its day's payments come to as one, less
+/// the interest the others have, so extra principal entered first hides nothing.
+#[test]
+fn a_second_payment_of_a_day_is_asked_for_what_the_first_left() {
+	for (monthly, last, on, first, fills) in [
+		(true, "2026-12-01", "2027-01-01", (10_000, 0), Some(6_800)),
+		(
+			true,
+			"2026-12-01",
+			"2027-01-01",
+			(10_000, 1_000),
+			Some(5_800),
+		),
+		(true, "2026-12-01", "2027-01-01", (10_000, 6_800), None),
+		(false, "2026-12-10", "2027-01-10", (10_000, 0), Some(6_930)),
+		(
+			false,
+			"2026-12-10",
+			"2027-01-10",
+			(10_000, 1_000),
+			Some(5_930),
+		),
+		(false, "2026-12-10", "2027-01-10", (0, 1_000), Some(5_930)),
+	] {
+		let mut book = owing(last, AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.last_payment = Some(day(last));
+			if monthly {
+				by_month(details);
+			}
+		});
+		run(&mut book, on);
+		let filled = |book: &Book| preview(book, on, 45_000, 0).interest.map(|of| of.minor());
+		let missing = |book: &Book| {
+			let linked = LinkedRows::new(book.data());
+			let facts = veritas_rules::LoanFacts::new(&linked, &loan(), book.today).unwrap();
+			facts.missing_interest(|_| true).unwrap().len()
+		};
+		pays(&mut book, on, first.0, first.1);
+		assert_eq!(filled(&book), fills, "{monthly} {first:?}");
+		assert_eq!(missing(&book), usize::from(first.1 == 0));
+		if let Some(fills) = fills {
+			pays(&mut book, on, 45_000 - fills, fills);
+			assert_eq!((filled(&book), missing(&book)), (None, 0));
+			assert_eq!(unpaid(&book), 0);
+		}
+	}
+}
+
 /// INT-4.2: on a monthly loan they are one payment on any other day too, and
 /// what one of interest alone leaves counts toward the next month.
 #[test]
