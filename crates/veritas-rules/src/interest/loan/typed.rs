@@ -835,7 +835,48 @@ impl<'a> Walk<'a> {
 				}
 			}
 		}
+		let ours = self.loan.periods.iter();
+		let ours = ours.filter(|period| period.end >= day && picks(period));
+		for period in ours.filter(|period| !self.loan.fixed.contains(&period.end)) {
+			let Some(above) = self.kept_up.get(&period.end) else {
+				continue;
+			};
+			let part = if self.loan.splits_at(period, (day, never)) {
+				self.share_before(day, period, *above)?
+			} else if period.end == day && !never {
+				*above
+			} else {
+				continue;
+			};
+			if self.loan.counts_days(period.end, period.holds) {
+				before = more(before, part);
+			} else {
+				across = more(across, part);
+			}
+		}
 		Ok((before, across, running))
+	}
+
+	/// The part of an amount of a row's that is for its days before `day`, when
+	/// each has the same.
+	fn share_before(
+		&self,
+		day: CivilDate,
+		period: &InterestPeriod,
+		amount: Money,
+	) -> Result<Money, CoreError> {
+		let days = self.days_of(period)?;
+		if day <= days.from {
+			return Ok(Money::ZERO);
+		}
+		let earlier = self.loan.periods.iter().filter(|one| one.end < period.end);
+		let earlier: Vec<HeldDays> = earlier.map(InterestPeriod::days).collect();
+		let until = HeldDays {
+			through: day_before(day)?.min(days.through),
+			..days
+		};
+		let (before, whole) = (until.without(&earlier)?, days.without(&earlier)?.max(1));
+		day_share(amount, before, whole, self.loan.unit)
 	}
 
 	/// What a row holds of the days before `day`: what we count to that day, and

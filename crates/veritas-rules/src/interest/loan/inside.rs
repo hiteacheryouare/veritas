@@ -277,6 +277,10 @@ impl<'a> Walk<'a> {
 			let tile = &self.tiles[at];
 			if tile.end < on {
 				let back = self.fell(tile).min(short);
+				if back > Money::ZERO && tile.unpaid.is_none() {
+					let raised = self.raised.entry(tile.end).or_default();
+					*raised = more(*raised, back);
+				}
 				self.tiles[at].interest = more(tile.interest, back);
 				short = less(short, back);
 				self.use_lower(at)?;

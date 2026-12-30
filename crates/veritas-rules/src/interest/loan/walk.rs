@@ -59,6 +59,11 @@ pub(super) struct Walk<'a> {
 	/// What of that the rows after a payoff leave for what it settled, by its
 	/// day, once every one has had its turn.
 	pub(super) rests: BTreeMap<CivilDate, Money>,
+	/// How far the payoffs after a row keep it above what it works out to, by its
+	/// last day, once every one has been counted.
+	pub(super) kept_up: BTreeMap<CivilDate, Money>,
+	/// The same as counted so far.
+	pub(super) raised: BTreeMap<CivilDate, Money>,
 	/// The payoffs that settled something, and how much of it can come back.
 	pub(super) settled: Vec<Back>,
 	/// Where each payoff left what is covered.
@@ -129,6 +134,22 @@ impl LoanInterest {
 		said: impl Fn(&Figure) -> bool,
 		stops: Option<CivilDate>,
 	) -> Result<Walk<'_>, CoreError> {
+		let (walk, raised) = self.steps_with((on, closed), &said, stops, &BTreeMap::new())?;
+		if raised.is_empty() || !self.figures.iter().any(Figure::is_live) {
+			return Ok(walk);
+		}
+		Ok(self.steps_with((on, closed), &said, stops, &raised)?.0)
+	}
+
+	/// The same with the rows that payoffs after them keep up by `kept_up`, and
+	/// what those payoffs do keep them up by.
+	fn steps_with(
+		&self,
+		(on, closed): (CivilDate, CivilDate),
+		said: &impl Fn(&Figure) -> bool,
+		stops: Option<CivilDate>,
+		kept_up: &BTreeMap<CivilDate, Money>,
+	) -> Result<(Walk<'_>, BTreeMap<CivilDate, Money>), CoreError> {
 		let mut rests = BTreeMap::new();
 		let last_row = self.periods.iter().map(|period| period.end).max();
 		let last_row = last_row.map(day_after).transpose()?;
@@ -136,15 +157,18 @@ impl LoanInterest {
 		let last_paid = self.payments.iter().map(|paid| paid.on).max();
 		let last_paid = last_paid.map_or(on, |last| last.max(on));
 		loop {
-			let walk = self.walk_with((on, closed), &said, stops, &rests)?;
-			if walk.settled.iter().all(|one| rests.contains_key(&one.on)) {
-				return Ok(walk);
+			let walk = self.walk_with((on, closed), said, stops, (&rests, kept_up))?;
+			let is_known = |one: &Back| rests.contains_key(&one.on);
+			let any_figure = self.figures.iter().any(Figure::is_live);
+			if walk.settled.iter().all(is_known) && !any_figure {
+				return Ok((walk, BTreeMap::new()));
 			}
 			// Only the rows after a payoff say what they leave of it.
-			let whole = self.walk_with((last_paid, through), |_| true, None, &rests)?;
+			let all = |_: &Figure| true;
+			let whole = self.walk_with((last_paid, through), all, None, (&rests, kept_up))?;
 			let mut settled = whole.settled.iter();
 			let Some(next) = settled.find(|one| !rests.contains_key(&one.on)) else {
-				return Ok(walk);
+				return Ok((walk, whole.raised));
 			};
 			let left = whole.back.iter().filter(|back| back.on == next.on);
 			let left = left.fold(Money::ZERO, |sum, back| more(sum, back.left));
@@ -157,7 +181,7 @@ impl LoanInterest {
 		(on, closed): (CivilDate, CivilDate),
 		said: impl Fn(&Figure) -> bool,
 		stops: Option<CivilDate>,
-		rests: &BTreeMap<CivilDate, Money>,
+		(rests, kept_up): (&BTreeMap<CivilDate, Money>, &BTreeMap<CivilDate, Money>),
 	) -> Result<Walk<'_>, CoreError> {
 		let capitalizes: BTreeSet<CivilDate> = self
 			.spans
@@ -190,6 +214,8 @@ impl LoanInterest {
 			paid_kept: BTreeMap::new(),
 			back: Vec::new(),
 			rests: rests.clone(),
+			kept_up: kept_up.clone(),
+			raised: BTreeMap::new(),
 			settled: Vec::new(),
 			settles_all: false,
 			is_paid_off: false,

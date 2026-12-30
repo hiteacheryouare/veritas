@@ -676,6 +676,35 @@ mod payoffs {
 		}
 	}
 
+	/// A typed figure counts a row that a payoff keeps up at what it shows, so
+	/// clearing the row moves nothing (INT-11.1).
+	#[test]
+	fn a_typed_figure_counts_a_row_it_keeps_up_at_what_it_shows() {
+		for cleared in [false, true] {
+			for late in [200_000, 209_000] {
+				let mut book = unpaid_since_november("2027-02-04");
+				pays(&mut book, "2026-11-11", 1, 0);
+				says_unpaid(&mut book, 3_000);
+				uses_all(&mut book);
+				let rows = [
+					on("2026-11-11", 764),
+					on("2026-11-30", 6_707),
+					on("2026-12-31", 6_930),
+					on("2027-01-31", 6_930),
+				];
+				assert_eq!(added(&book), rows);
+				let whole = owed(&book);
+				pays(&mut book, "2026-12-10", whole, 0);
+				if cleared {
+					clear(&mut book, "2026-11-30");
+				}
+				pays(&mut book, "2026-11-01", late, 0);
+				assert_eq!((offers(&book), owed(&book)), (vec![], -late), "{cleared}");
+				assert_eq!(added(&book), rows);
+			}
+		}
+	}
+
 	/// A second payoff keeps a row it paid, though the first one overpaid as
 	/// much.
 	#[test]
