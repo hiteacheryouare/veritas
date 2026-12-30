@@ -633,7 +633,7 @@ struct InterestKeysAndSpeechTests {
 				model.balance.type("8,451.23")
 				await model.workOut()
 				#expect(model.rateWarning == nil)
-				if asks { #expect(!(await model.use()) && model.rateWarning?.hasPrefix("142.50% is more than 100% a year.") == true) }
+				if asks { #expect(!(await model.use()) && model.rateWarning == "142.50% is more than 100% a year. Check both balances, and if they're right, go ahead.") }
 				#expect(await model.use(), "\(model.problem ?? "")")
 			}
 		}

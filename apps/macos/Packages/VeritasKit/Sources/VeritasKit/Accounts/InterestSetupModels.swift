@@ -626,7 +626,7 @@ public final class FindRateModel: Identifiable {
 	}
 
 	/// A loan's rate above 100%, once they have tried to use it.
-	public var rateWarning: String? { question.asked.flatMap { $0 == found?.rateE8 ? words.aboveAHundred($0) : nil } }
+	public var rateWarning: String? { question.asked.flatMap { $0 == found?.rateE8 ? words.foundAboveAHundred($0) : nil } }
 
 	/// Without an envelope the rate goes to the savings sheet, which saves it.
 	public func refreshAdds() async {

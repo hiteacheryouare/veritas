@@ -7,7 +7,7 @@ import VeritasCore
 @MainActor
 struct LoanRateQuestionTests {
 	typealias Interest = RealCoreInterestTests
-	private static let line = "425.00% is more than 100% a year. If that's the rate on your statement, save again."
+	private static let line = "425.00% is more than 100% a year. If that's the loan's rate, go ahead."
 	private static let limit = "Enter a rate from 0% to 1,000%."
 
 	@Test func onlyAnotherRateIsAskedAboutAgain() {

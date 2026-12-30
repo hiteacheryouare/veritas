@@ -208,8 +208,10 @@ public struct InterestWords: Equatable, Sendable {
 		}
 	}
 
-	public func aboveAHundred(_ rateE8: Int64) -> String {
-		"\(percent(rateE8)) is more than 100% a year. If that's the rate on your statement, save again."
+	public func aboveAHundred(_ rateE8: Int64) -> String { "\(percent(rateE8)) is more than 100% a year. If that's the loan's rate, go ahead." }
+	/// The same for a rate worked out from two balances.
+	public func foundAboveAHundred(_ rateE8: Int64) -> String {
+		"\(percent(rateE8)) is more than 100% a year. Check both balances, and if they're right, go ahead."
 	}
 
 	// MARK: Interest on a savings account
