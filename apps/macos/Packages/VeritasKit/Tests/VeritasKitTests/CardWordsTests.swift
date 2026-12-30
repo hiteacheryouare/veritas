@@ -142,7 +142,7 @@ struct CardWordsTests {
 	}
 
 	@Test func openedMonthlySpendingSaysHowFarTheComparisonCounts() {
-		#expect(CardWords.spendingComparisonNote == "Before the 28th, the comparison counts only through the same day of the month, with a budget spread evenly over its days. From the 28th on, it counts in full.")
+		#expect(CardWords.spendingComparisonNote == "When the card shows this month and it's before the 28th, the comparison counts only through the same day of the month, with a budget spread evenly over its days. Otherwise it counts in full.")
 		#expect(CardWords.caption(.spending)?.contains("28th") == false, "the dashboard card stays as it was")
 	}
 

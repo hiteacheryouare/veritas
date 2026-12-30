@@ -73,7 +73,7 @@ public enum CardWords {
 	}
 
 	/// Under Monthly spending opened full size: how far the comparison counts (ST-10.12).
-	public static let spendingComparisonNote = "Before the 28th, the comparison counts only through the same day of the month, with a budget spread evenly over its days. From the 28th on, it counts in full."
+	public static let spendingComparisonNote = "When the card shows this month and it's before the 28th, the comparison counts only through the same day of the month, with a budget spread evenly over its days. Otherwise it counts in full."
 
 	/// Under Net worth opened full size: when a transfer with two dates counts (ST-10.10).
 	public static let transferDateNote = "When the two sides of a transfer have different dates, both count on the later one."
