@@ -48,7 +48,7 @@ public final class MoveMoneyModel: Identifiable {
 	public private(set) var previewedInterest: Int64 = 0
 	private var previewedEscrow: Int64 = 0
 	private var previewedFees: Int64 = 0
-	@ObservationIgnored private let newestRead = NewestRead()
+	@ObservationIgnored private let newestRead: NewestRead
 	public private(set) var problem: String?
 	@ObservationIgnored private var isSaving = false
 	@ObservationIgnored private var isSaved = false
@@ -76,9 +76,12 @@ public final class MoveMoneyModel: Identifiable {
 	public let splitting: LoanWholePayment?
 	/// The interest we filled in, for as long as the person leaves it alone.
 	private var filledInterest: String?
+	private var filledAmount: String?
+	private var filledEscrow: String?
 
 	public init(workspace: WorkspaceModel, fromID: String, editing: RegisterRow? = nil, splitting: LoanWholePayment? = nil, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
+		newestRead = NewestRead(workspace)
 		self.splitting = splitting
 		tags = TagCompletionModel(workspace: workspace)
 		self.reader = reader
@@ -135,10 +138,27 @@ public final class MoveMoneyModel: Identifiable {
 
 	public var linesToRead: LinesToRead {
 		let own = LinesToRead(warnings: ["countedTwice": countedTwice.map { words.countedTwice($0, of: previewedInterest) }], notes: [
-			"loan": dividesPayment ? loan?.problem.map { .init($0, says: loanProblem($0)) } : nil,
-			"interest": interestIsEstimate ? filled(interest.text) : nil
-		])
+			"loan": dividesPayment ? loan?.problem.map { .init($0, says: loanProblem($0)) } : nil
+		]).with(LinesToRead(notes: isLoanPayment && dividesPayment ? filledParts : [:]))
 		return asksPurpose ? own.with(purpose.linesToRead) : own
+	}
+
+	/// The rest of what a loan payment was filled in with. Principal is ours too: it's what the other parts leave.
+	private var filledParts: [String: LinesToRead.Note?] {
+		let envelopes = [
+			(BillWords.principal, principalCategoryID), (BillWords.part(.interest), interestCategoryID), (BillWords.part(.escrow), escrowCategoryID), (BillWords.part(.fees), feesCategoryID)
+		].map { row, id in ("envelope.\(row)", LinesToRead.Note.filled(id, row, id.flatMap(envelopeName))) }
+		return Dictionary(uniqueKeysWithValues: envelopes).merging([
+			"amount": amount.text == filledAmount ? .filled(filledAmount, WalletFormWords.amount, amount.text) : nil,
+			"interest": filledInterestNote,
+			"escrow": escrow.text == filledEscrow ? .filled(filledEscrow, BillWords.part(.escrow), escrow.text) : nil,
+			"principal": .filled(loan?.principal, BillWords.principal, loan.map { format.amount($0.principal) })
+		]) { $1 }
+	}
+
+	private var filledInterestNote: LinesToRead.Note? {
+		guard !interest.text.isEmpty, interest.text == filledInterest else { return nil }
+		return interestIsEstimate ? filled(interest.text) : .filled(interest.text, InterestWords.interest, interest.text)
 	}
 
 	/// Our figure for the interest, which another date or balance changes.
@@ -164,8 +184,8 @@ public final class MoveMoneyModel: Identifiable {
 		await refreshPreview()
 		// The date or amount changed since, so there's a new warning to read.
 		guard countedTwice == nil else { return false }
-		// The button named this amount. Ours for another date hasn't been read.
-		return await save(having: read.with(LinesToRead(notes: ["interest": filled(used)])))
+		// The button named this amount, and principal follows from it. Ours for another date hasn't been read.
+		return await save(having: read.with(LinesToRead(notes: ["interest": filled(used), "principal": filledParts["principal"] ?? nil])))
 	}
 
 	/// A new loan payment is divided instead. One already recorded is a single transfer, filed like any other.
@@ -343,13 +363,17 @@ public final class MoveMoneyModel: Identifiable {
 		guard dividesPayment else { return true }
 		guard let defaults = await workspace.report({ try await $0.loanPaymentDefaults(loanID, today: WorkspaceModel.today()) }), !isOvertaken() else { return false }
 		let style = workspace.numberStyle
-		if !amountTouched, let total = defaults.total { amount.type(reader.editText(total, style: style)) }
+		if !amountTouched, let total = defaults.total {
+			amount.type(reader.editText(total, style: style))
+			filledAmount = amount.text
+		}
 		if let part = defaults.interest {
 			interest.type(reader.editText(part, style: style))
 			filledInterest = interest.text
 		}
 		if let part = defaults.escrow, part != 0, splitting == nil {
 			escrow.type(reader.editText(part, style: style))
+			filledEscrow = escrow.text
 			showsEscrowAndFees = true
 		}
 		escrowCategoryID = escrowCategoryID ?? defaults.escrowCategoryId

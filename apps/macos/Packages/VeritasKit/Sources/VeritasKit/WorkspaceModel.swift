@@ -2471,6 +2471,10 @@ public final class WorkspaceModel {
 		}
 	}
 
+	func sayItKeepsChanging() {
+		(retry, isReadAlert, alert) = (nil, false, ErrorPresentation.keepsChanging)
+	}
+
 	/// Every open screen reads its figures again, though nothing changed.
 	func readAgain() async {
 		changeCount += 1

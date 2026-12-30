@@ -15,6 +15,8 @@ public final class SplitLineEditor: Identifiable {
 	}
 	/// The accounts whose suggested envelope hasn't been read, unless the person picks one first.
 	@ObservationIgnored fileprivate var awaiting: LineEnds?
+	/// The envelope we suggested for them.
+	fileprivate var filledCategoryID: String?
 	public var notes: String
 	/// A line with its own payee keeps it, so a loan payment's principal stays a transfer.
 	public fileprivate(set) var payeeID: String?
@@ -64,12 +66,19 @@ public final class TransactionEditorModel: Identifiable {
 	public private(set) var countedElsewhere: InterestCountedElsewhere?
 	/// One id for however many times it's saved, so the core refuses to add the row twice.
 	@ObservationIgnored private let newID = UUID().uuidString.lowercased()
-	@ObservationIgnored private let newestRead = NewestRead()
+	@ObservationIgnored private let newestRead: NewestRead
 	public private(set) var isSaving = false
 	@ObservationIgnored private var isSaved = false
 	public var interestWords: InterestWords { InterestWords(workspace) }
 	/// Filled from the payee's last transaction.
 	public private(set) var remembered = false
+	/// What we filled in, which is ours for as long as the person leaves it.
+	private var filled = Filled()
+	private struct Filled {
+		var accountID: String?
+		var categoryID: String?
+		var amount: String?
+	}
 	/// A reconciled row keeps its cleared mark until it's unlocked, as in Actual.
 	public private(set) var isLocked: Bool
 	/// R-XFER-4: a new transfer leaving the budget says what it's for.
@@ -88,6 +97,7 @@ public final class TransactionEditorModel: Identifiable {
 	/// starts on the last account used, or the first on-budget one.
 	public init(workspace: WorkspaceModel, accountID: String?, editing: RegisterRow? = nil, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
+		newestRead = NewestRead(workspace)
 		tags = TagCompletionModel(workspace: workspace)
 		self.reader = reader
 		self.editing = editing
@@ -125,6 +135,7 @@ public final class TransactionEditorModel: Identifiable {
 		accounts = all.filter { !$0.closed || $0.id == editing?.accountId }
 		if isNew, !accounts.contains(where: { $0.id == accountID }) {
 			accountID = accounts.first { !$0.offBudget }?.id ?? accounts.first?.id ?? accountID
+			filled.accountID = accountID
 		}
 		let month = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)
 		envelopes = await workspace.budgetMonth(month)?.groups.filter { !$0.hidden } ?? []
@@ -163,10 +174,14 @@ public final class TransactionEditorModel: Identifiable {
 		guard isNew, payee.transferAccountId == nil else { return }
 		let id = payee.id
 		guard let memory = await workspace.report({ try await $0.payeeMemory(id) }) ?? nil else { return }
-		if categoryID == nil { categoryID = memory.categoryId }
+		if categoryID == nil {
+			categoryID = memory.categoryId
+			filled.categoryID = categoryID
+		}
 		if !amountTouched, amount.text == reader.editText(0, style: workspace.numberStyle) {
 			amount.type(reader.editText(abs(memory.amount), style: workspace.numberStyle))
 			isDeposit = memory.amount > 0
+			filled.amount = amount.text
 		}
 		remembered = true
 	}
@@ -301,6 +316,7 @@ public final class TransactionEditorModel: Identifiable {
 			guard line.awaiting == ends else { continue }
 			guard let found else { return false }
 			line.categoryID = found.id
+			line.filledCategoryID = found.id
 		}
 		return true
 	}
@@ -331,8 +347,25 @@ public final class TransactionEditorModel: Identifiable {
 	}
 
 	public var linesToRead: LinesToRead {
-		let own = LinesToRead(warnings: ["counted": countedElsewhere.map(interestWords.counted)])
+		let own = LinesToRead(warnings: ["counted": countedElsewhere.map(interestWords.counted)], notes: filledRows)
 		return savesAnswer ? own.with(transferPurpose.linesToRead) : own
+	}
+
+	private var filledRows: [String: LinesToRead.Note?] {
+		var notes: [String: LinesToRead.Note?] = [
+			"account": accountID == filled.accountID ? .filled(accountID, WalletFormWords.account, accounts.first { $0.id == accountID }?.name) : nil,
+			"amount": amount.text == filled.amount ? .filled([amount.text, isDeposit] as [AnyHashable], WalletFormWords.amount, amount.text) : nil
+		]
+		if isSplit {
+			for line in splits where line.categoryID == line.filledCategoryID { notes["line.\(line.id)"] = envelopeNote(line.categoryID) }
+		} else if !choseTransfer, categoryID == filled.categoryID {
+			notes["envelope"] = envelopeNote(categoryID)
+		}
+		return notes
+	}
+
+	private func envelopeNote(_ id: String?) -> LinesToRead.Note? {
+		.filled(id, WalletFormWords.envelope, id.flatMap { id in envelopes.lazy.flatMap(\.envelopes).first { $0.id == id }?.name })
 	}
 
 	/// The row as it stands, or `nil` while an amount can't be read.

@@ -224,6 +224,10 @@ public enum WalletFormWords {
 
 	public static func short(_ amount: String) -> String { "The card is \(amount) short for this." }
 	public static func payTheRest(_ amount: String) -> String { "Pay the other \(amount) with" }
+	static func restChanged(_ amount: String, account: String) -> String {
+		"The part \(account) pays is now \(amount), so we saved nothing. Press Save again to go ahead."
+	}
+	static func restGone(_ account: String) -> String { "\(account) no longer pays any of this, so we saved nothing. Press Save again to go ahead." }
 
 	public typealias Move = (amount: String, from: String, to: String)
 

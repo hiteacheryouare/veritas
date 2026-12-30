@@ -9,6 +9,11 @@ public struct LinesToRead: Equatable {
 
 		public init(_ about: AnyHashable, says: String) { (self.about, self.says) = (about, says) }
 		public init(_ says: String) { self.init(says, says: says) }
+
+		/// Something we filled in that the save writes, by its row. `nil` when the row holds what the person typed or nothing.
+		static func filled(_ about: AnyHashable?, _ row: String, _ shown: String?) -> Note? {
+			about.map { Note($0, says: [row, shown].compactMap(\.self).joined(separator: ", ")) }
+		}
 	}
 
 	public private(set) var warnings: [String: String]
@@ -43,23 +48,35 @@ public struct LinesToRead: Equatable {
 
 extension WorkspaceModel {
 	/// What to save, or `nil` once `draft` has said why there's nothing to. It has always just been checked: when the draft
-	/// or the budget changed meanwhile, it's checked again. The caller compares its lines and saves without waiting on anything else.
+	/// or the budget changed meanwhile, it's checked again, and an alert says so when that never stops. The caller compares
+	/// its lines and saves without waiting on anything else.
 	func checked<Draft: Equatable>(_ draft: () async throws -> Draft?, by check: () async -> Void) async rethrows -> Draft? {
-		while true {
+		for _ in 1...ChecksBeforeSaving.limit {
 			let change = changeCount
 			guard let asked = try await draft() else { return nil }
 			await check()
 			if try await draft() == asked, changeCount == change { return asked }
 		}
+		sayItKeepsChanging()
+		return nil
 	}
 }
 
+enum ChecksBeforeSaving {
+	/// How many can be overtaken in a row before Save gives up.
+	static let limit = 5
+}
+
 /// Reads of what's typed, where a later one takes an earlier one's place. Each returns once the newest has its
-/// answer, so Save never goes on with none because the screen began another read after it.
+/// answer, so Save never goes on with none because the screen began another read after it. A budget that keeps changing
+/// ends the wait without one, and `checked` never takes that for an answer, because the budget changed.
 @MainActor
 final class NewestRead {
 	private var count = 0
 	private var newest: Task<Void, Never>?
+	private let workspace: WorkspaceModel
+
+	init(_ workspace: WorkspaceModel) { self.workspace = workspace }
 
 	/// `read` changes nothing once `isOvertaken`.
 	func callAsFunction(_ read: @escaping @MainActor (_ isOvertaken: @escaping @MainActor () -> Bool) async -> Void) async {
@@ -67,7 +84,8 @@ final class NewestRead {
 		let mine = count
 		newest = Task { await read { self.count != mine } }
 		var last: Task<Void, Never>?
-		while let newest, newest != last {
+		let change = workspace.changeCount
+		while let newest, newest != last, workspace.changeCount < change + ChecksBeforeSaving.limit {
 			await newest.value
 			last = newest
 		}

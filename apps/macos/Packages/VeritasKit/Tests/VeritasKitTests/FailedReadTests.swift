@@ -196,6 +196,7 @@ struct FailedReadTests {
 		#expect(session.commands.isEmpty)
 
 		session.faults = [:]
+		#expect(await !editor.save() && editor.splits[0].categoryID == "carloan-cat", "it's filled in now, and hasn't been on screen")
 		#expect(await editor.save())
 		guard case .addTransaction(let draft) = session.commands.last else { Issue.record("no add"); return }
 		#expect(draft.splits.first?.categoryId == "carloan-cat")

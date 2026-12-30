@@ -51,11 +51,18 @@ public final class CardMoneyModel: Identifiable {
 	public private(set) var payingAccounts: [AccountDetail] = []
 	/// The last answer, which stays through the pause after a change.
 	public private(set) var sentence: CardSentence?
+	/// What `sentence` says that the rows above it don't: a row a rule moves, and budget that moves with it.
+	private var decided: [AnyHashable: Int] = [:]
+	/// What the payee brought, which is ours for as long as the person leaves it.
+	private var filledCategoryID: String?
+	private var filledAmount: String?
 	private var answeredKey: PreviewKey?
-	@ObservationIgnored private let newestRead = NewestRead()
+	@ObservationIgnored private let newestRead: NewestRead
 	/// Whether the core has answered for what the dialog says now.
 	public var isAnswered: Bool { answeredKey == previewKey }
 	public private(set) var problem: String?
+	/// What another account pays, when that changed as Save was pressed. It isn't a refusal, so what saving does stays under it.
+	public private(set) var restChanged: String?
 	public private(set) var failure: LoadFailure?
 	public private(set) var isSaving = false
 	public private(set) var isLoaded = false
@@ -75,6 +82,7 @@ public final class CardMoneyModel: Identifiable {
 	/// `pause` is how long the typing stops before the core is asked.
 	public init(workspace: WorkspaceModel, card: WalletCard, action: Action, reader: any AmountReader = CoreAmountReader(), pause: Duration = .milliseconds(250)) {
 		self.workspace = workspace
+		newestRead = NewestRead(workspace)
 		self.card = card
 		self.action = action
 		self.reader = reader
@@ -168,8 +176,14 @@ public final class CardMoneyModel: Identifiable {
 		payee.choose(chosen)
 		let id = chosen.id
 		guard let memory = await workspace.report({ try await $0.payeeMemory(id) }) ?? nil, payee.chosen?.id == id else { return }
-		if categoryID == nil, let last = memory.categoryId, envelopes.contains(where: { $0.envelopes.contains { $0.id == last } }) { categoryID = last }
-		if amount.isUntouched, memory.amount < 0 { amount.type(reader.editText(-memory.amount, style: workspace.numberStyle)) }
+		if categoryID == nil, let last = memory.categoryId, envelopes.contains(where: { $0.envelopes.contains { $0.id == last } }) {
+			categoryID = last
+			filledCategoryID = last
+		}
+		if amount.isUntouched, memory.amount < 0 {
+			amount.type(reader.editText(-memory.amount, style: workspace.numberStyle))
+			filledAmount = amount.text
+		}
 	}
 
 	/// Why it can't be saved. `amountRefusal` when that's the amount, which says so under its own field.
@@ -191,7 +205,7 @@ public final class CardMoneyModel: Identifiable {
 
 	private func read(after pause: Duration, isOvertaken: () -> Bool) async {
 		let key = previewKey
-		problem = nil
+		(problem, restChanged) = (nil, nil)
 		let typed = await amount.peek()
 		let fee = source.kind == .bought && source.hasFee ? await source.fee.peek() : 0
 		guard !isOvertaken() else { return }
@@ -227,7 +241,9 @@ public final class CardMoneyModel: Identifiable {
 		let planned = await workspace.attempt { try await $0.cardPreview(command, today: today) }
 		guard !isOvertaken() else { return }
 		switch planned {
-		case .success(let preview): answer(CardSentence(text: text(for: command, preview), warning: warning(preview)), for: key)
+		case .success(let preview):
+			decided = decisions(command, preview, typed: typed)
+			answer(CardSentence(text: text(for: command, preview), warning: warning(preview)), for: key)
 		case .failure(let error):
 			refusesFee = Self.hasRefusedFee(command)
 			if case .inline(let message) = ErrorPresentation(error) { answer(CardSentence(refusal: message), for: key) } else { answer(nil, for: key) }
@@ -279,6 +295,31 @@ public final class CardMoneyModel: Identifiable {
 	}
 
 	private static func canSplit(_ amount: Int64, short: Int64) -> Bool { short > 0 && short < amount }
+
+	/// Amounts that follow from what's typed say nothing new, so only another one counts.
+	private func decisions(_ command: WalletCommand, _ preview: CardPreview, typed: Int64?) -> [AnyHashable: Int] {
+		var said = [typed, shortBy, typed.map { $0 - shortBy }, difference].compactMap { $0?.magnitude }
+		if case .addMoney(_, _, let load) = command, case .bought(_, let fee?, _) = load.source { said += [fee.amount.magnitude, (load.amount + fee.amount).magnitude] }
+		func other(_ amount: Int64) -> Int64? { said.contains(amount.magnitude) ? nil : amount }
+		var asked: [WrittenRow] = preview.written
+		switch command {
+		case .recordPurchase(_, let purchase), .recordRide(_, let purchase):
+			let accounts = [purchase.id: card.account?.id, purchase.rest?.id: purchase.rest?.accountId]
+			asked = asked.filter { $0.accountId != accounts[$0.transactionId] || $0.categoryIds != [purchase.categoryId] || other($0.amount) != nil }
+		case .reload(_, let reload):
+			asked = asked.filter { $0.accountId != reload.paidFrom || $0.categoryIds != [reload.categoryId] || other($0.amount) != nil }
+		default: break
+		}
+		let rows = asked.map { row in
+			let moved = row.movedTo.map { [$0.accountId, other($0.amount)] as [AnyHashable] }
+			return [row.accountId, inAnyOrder(row.categoryIds), other(row.amount), other(row.filedAmount), inAnyOrder(moved)] as [AnyHashable]
+		}
+		let moves = preview.effects.setAsides.filter { $0.moved.amount != 0 }.map { [$0.moved.from, $0.moved.to, other($0.moved.amount)] as [AnyHashable] }
+		return inAnyOrder(rows + moves)
+	}
+
+	/// The core lists a split's parts in any order.
+	private func inAnyOrder(_ parts: [some Hashable]) -> [AnyHashable: Int] { Dictionary(parts.map { ($0, 1) }, uniquingKeysWith: +) }
 
 	// MARK: In words
 
@@ -350,8 +391,22 @@ public final class CardMoneyModel: Identifiable {
 	public var linesToRead: LinesToRead {
 		LinesToRead(
 			warnings: ["short": shortText, "toBudget": refusal == nil ? sentence?.warning : nil],
-			notes: ["balance": action == .updateBalance ? .init(balance, says: WalletFormWords.balanceChanged) : nil]
+			notes: [
+				"balance": action == .updateBalance ? .init(balance, says: WalletFormWords.balanceChanged) : nil, "rest": restNote,
+				"envelope": categoryID == filledCategoryID ? .filled(categoryID, WalletFormWords.envelope, categoryID.map(envelopeName)) : nil,
+				"amount": amount.text == filledAmount ? .filled(filledAmount, WalletFormWords.amount, amount.text) : nil,
+				"budgetFrom": action == .load && asksBudgetSource ? source.budgetNote(place) : nil,
+				"sentence": decided.isEmpty ? nil : sentence?.text.map { .init(decided, says: $0) }
+			]
 		)
+	}
+
+	/// Nothing is an amount too, for a purchase the card has come to cover.
+	private var restNote: LinesToRead.Note? {
+		guard action == .spend, let restAccountID else { return nil }
+		let pays = offersRest ? shortBy : 0
+		let account = accountName(restAccountID)
+		return .init(pays, says: pays == 0 ? WalletFormWords.restGone(account) : WalletFormWords.restChanged(format.amount(pays), account: account))
 	}
 
 	/// Whether it was written. A second press while it's saving writes nothing, and neither does one from before
@@ -360,10 +415,15 @@ public final class CardMoneyModel: Identifiable {
 		guard canSave, !isSaved else { return false }
 		isSaving = true
 		defer { isSaving = false }
-		problem = nil
+		(problem, restChanged) = (nil, nil)
 		let asked: WalletCommand?
+		var isMissing = false
 		do {
-			asked = try await workspace.checked({ try await command(.saved) }) { await readNow() }
+			asked = try await workspace.checked({
+				let command = try await command(.saved)
+				isMissing = command == nil
+				return command
+			}, by: readNow)
 		} catch is CancellationError {
 			return false
 		} catch {
@@ -371,6 +431,7 @@ public final class CardMoneyModel: Identifiable {
 			return false
 		}
 		guard let command = asked else {
+			guard isMissing else { return false }
 			// A balance that's already what was typed has nothing to save, and reading it again says so.
 			await readNow()
 			refusesFee = false
@@ -379,6 +440,7 @@ public final class CardMoneyModel: Identifiable {
 		}
 		let news = linesToRead.newLines(since: read)
 		if news.contains(WalletFormWords.balanceChanged) { problem = WalletFormWords.balanceChanged }
+		restChanged = restNote.map(\.says).flatMap { news.contains($0) ? $0 : nil }
 		guard news.isEmpty else { return false }
 		refusesFee = Self.hasRefusedFee(command)
 		isSaved = await workspace.perform(.wallet(command: command, today: WorkspaceModel.today()), inline: { problem = $0 })

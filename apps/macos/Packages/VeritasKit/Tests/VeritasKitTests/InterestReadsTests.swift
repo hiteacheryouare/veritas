@@ -155,6 +155,18 @@ struct InterestReadsTests {
 		await workspace.closeBudget()
 	}
 
+	/// The last check's question is about a budget that has changed since, so it isn't asked either.
+	@Test func aStretchSavesNothingWhenItCannotFinishChecking() async throws {
+		session.overlap = LoanStretchOverlap(transactionId: "p", date: "2026-05-16", interest: 5_000, built: 2_000, countedTwice: 3_000)
+		let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
+		let editor = rates.edit(LoanStretch(from: "2026-02-01", until: "2026-04-30", chargedFrom: nil, reason: .notPaying))
+		session.meanwhile = { [workspace] in await workspace.perform(.renameCategory(categoryId: "savings-a", name: "Trips")) }
+		#expect(await !rates.save(editor, having: editor.linesToRead))
+		#expect(session.overlapsAsked.count == ChecksBeforeSaving.limit && !session.commands.contains { $0.contains("carloan") })
+		#expect(workspace.alert == ErrorPresentation.keepsChanging && editor.problem == nil && editor.overlap == nil)
+		await workspace.closeBudget()
+	}
+
 	@Test func aStretchAndItsListAreSavedOnlyAsTheyWereRead() async throws {
 		session.overlap = LoanStretchOverlap(transactionId: "p", date: "2026-05-16", interest: 5_000, built: 2_000, countedTwice: 3_000)
 		let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
@@ -265,6 +277,8 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 	@Guarded var isReadingOverlap = false
 	@Guarded var holdsNextOverlap = false
 	@Guarded var overlapsAsked: [String?] = []
+	/// What happens to the budget while an overlap is read.
+	@Guarded var meanwhile: (@Sendable () async -> Void)?
 	@Guarded var commands: [String] = []
 	@Guarded var performed = 0
 	@Guarded var movesAsItSaves = false
@@ -304,6 +318,7 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? { adds }
 	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? {
 		overlapsAsked.append(stretch?.until)
+		await meanwhile?()
 		guard holdsNextOverlap else { return overlap }
 		(holdsNextOverlap, isReadingOverlap) = (false, true)
 		await eventually { !isReadingOverlap }

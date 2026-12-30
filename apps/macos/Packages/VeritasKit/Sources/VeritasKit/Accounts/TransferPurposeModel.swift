@@ -202,6 +202,8 @@ public final class TransferPurposeModel {
 		} else if !isLoaded, answer != nil, !createsEnvelope {
 			if let categoryID { select(categoryID) } else { selectOnly() }
 		}
+		// It's shown as the only envelope there is, so it's the one that's saved.
+		if isLoaded, !createsEnvelope, case .one(let only)? = target, categoryID != only { select(only) }
 		revival = revivals.first { $0.categoryId == categoryID }
 		if !isLoaded { loadedAt = workspace.changeCount }
 		isLoaded = true
@@ -326,7 +328,12 @@ public final class TransferPurposeModel {
 	}
 
 	/// What to read, or agree to, before the answer is saved.
-	public var linesToRead: LinesToRead { LinesToRead(warnings: ["purpose.leaves": leavesWarning], notes: ["purpose.confirmation": confirmation.map { .init($0, says: [$0.title, $0.message].compactMap(\.self).joined(separator: " ")) }]) }
+	public var linesToRead: LinesToRead {
+		LinesToRead(warnings: ["purpose.leaves": leavesWarning], notes: [
+			"purpose.confirmation": confirmation.map { .init($0, says: [$0.title, $0.message].compactMap(\.self).joined(separator: " ")) },
+			"purpose.envelope": answer == nil || createsEnvelope || revival != nil ? nil : .filled(categoryID, WalletFormWords.envelope, categoryID.flatMap(name(of:)))
+		])
+	}
 
 	public func name(of categoryID: String) -> String? {
 		all.first { $0.id == categoryID }?.name

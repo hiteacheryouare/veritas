@@ -43,7 +43,9 @@ public struct RulePreviewRow: Hashable, Identifiable, Sendable {
 }
 
 /// "Apply to existing": the preview, the rows ticked, and the result.
-public struct RuleApplying: Hashable, Sendable {
+public struct RuleApplying: Hashable, Identifiable, Sendable {
+	/// The same for as long as it's open, whatever it lists.
+	public var id = UUID()
 	public let source: RuleSource
 	public let rows: [RulePreviewRow]
 	public var selected: Set<String>
@@ -208,10 +210,10 @@ public final class RulesModel {
 		isApplying = true
 		defer { isApplying = false }
 		self.applying?.problem = nil
-		let command = await workspace.checked({ applyCommand }, by: rereadIfChanged)
+		let command = await workspace.checked({ self.applying?.id == applying.id ? applyCommand : nil }, by: rereadIfChanged)
 		guard let command, self.applying?.problem == nil else { return false }
 		let applied = await workspace.perform(command) { self.applying?.problem = $0 }
-		if applied { self.applying = nil }
+		if applied, self.applying?.id == applying.id { self.applying = nil }
 		return applied
 	}
 
@@ -223,7 +225,10 @@ public final class RulesModel {
 	private func rereadIfChanged() async {
 		let change = workspace.changeCount
 		guard change != previewedAt, let shown = applying else { return }
-		switch await workspace.attempt({ try await $0.rulePreview(shown.source).map(RulePreviewRow.init) }) {
+		let read = await workspace.attempt { try await $0.rulePreview(shown.source).map(RulePreviewRow.init) }
+		// Closed meanwhile, or open on something else.
+		guard applying?.id == shown.id else { return }
+		switch read {
 		case .success(let rows)?:
 			previewedAt = change
 			guard rows != shown.rows else { return }
@@ -232,7 +237,7 @@ public final class RulesModel {
 				guard let before = known[row.id], before.reconciled == row.reconciled else { return !row.reconciled }
 				return applying?.selected.contains(row.id) == true
 			}
-			applying = RuleApplying(source: shown.source, rows: rows, selected: Set(ticked.map(\.id)), problem: RuleWords.changedWhileOpen(isEmpty: rows.isEmpty))
+			applying = RuleApplying(id: shown.id, source: shown.source, rows: rows, selected: Set(ticked.map(\.id)), problem: RuleWords.changedWhileOpen(isEmpty: rows.isEmpty))
 		case .failure(let error)?: applying?.problem = ErrorPresentation.coreMessage(error)
 		case nil: break
 		}

@@ -64,6 +64,7 @@ public final class BudgetScreenModel {
 	/// The amount Hold is asking to confirm and what the core says it writes (TB-2.7).
 	public private(set) var holdConfirming: (amount: Int64, preview: HoldPreview)?
 	@ObservationIgnored private var isConfirming = false
+	private var runningPlan: ToBudgetPlanView?
 
 	public enum QuickAction: Hashable, Sendable {
 		case assign
@@ -607,10 +608,16 @@ public final class BudgetScreenModel {
 		let shown = plan(of: action)
 		await reloadToBudgetActions()
 		guard confirming == action, plan(of: action) == shown else { return false }
-		confirming = nil
+		// The popover still shows the plan while it's written, and the plan there is after that is an empty one.
+		runningPlan = shown
 		await run(action)
+		runningPlan = nil
+		if confirming == action { confirming = nil }
 		return true
 	}
+
+	/// The plan `confirming` asks about.
+	public var planToConfirm: ToBudgetPlanView? { runningPlan ?? confirming.flatMap(plan) }
 
 	private func plan(of action: QuickAction) -> ToBudgetPlanView? {
 		action == .assign ? toBudgetActions?.assign : toBudgetActions?.fundGoals
@@ -638,8 +645,9 @@ public final class BudgetScreenModel {
 			holdConfirming = (amount, now)
 			return false
 		}
+		guard await holdForNextMonth(amount) else { return false }
 		holdConfirming = nil
-		return await holdForNextMonth(amount)
+		return true
 	}
 
 	public func cancelConfirmation() {

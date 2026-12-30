@@ -113,6 +113,33 @@ struct ImportTransactionsModelTests {
 		#expect(await model.apply() && session.commands.count == 2, "\(model.problem ?? "")")
 	}
 
+	/// Only the file's own value is read again. What the person corrected it to is theirs, whatever else the section says by then.
+	@Test func aCorrectedValueStaysWhenTheReviewIsReadAgain() async throws {
+		let (model, session, workspace) = await model(preview([row(0, .new)], value: stated()))
+		let field = try #require(model.value)
+		field.amount.type("9000")
+		field.date = CivilDate.date("2027-03-30")
+		var moved = stated()
+		moved.movedLine = "Money in minus money out is 150.00 on the statement, and 70.00 for the transfers already recorded in this account on those dates."
+		session.preview = preview([row(0, .new)], value: moved)
+		let change = Command.renameCategory(categoryId: "dining", name: "Eating out")
+		await workspace.perform(change)
+		#expect(await !model.apply() && session.commands == [change] && model.problem == ImportWords.changedSinceReview)
+		#expect(model.value?.movedLine == moved.movedLine && model.value?.amount.text == "9000" && model.value?.isAsFiled == false)
+		#expect(await model.apply(), "\(model.problem ?? "")")
+		guard case .importTransactions(_, _, _, _, let value) = session.commands.last else { Issue.record("nothing imported"); return }
+		#expect(value == ImportValue(date: "2027-03-30", value: 900_000))
+	}
+
+	@Test func aReviewThatCannotBeReadAgainImportsNothing() async throws {
+		let (model, session, workspace) = await model(preview([row(0, .new)]))
+		await workspace.perform(.renameCategory(categoryId: "dining", name: "Eating out"))
+		session.failure = .Io(message: "The disk is full.")
+		#expect(await !model.apply() && model.problem != nil && session.commands.count == 1)
+		session.failure = nil
+		#expect(await model.apply() && session.commands.count == 2)
+	}
+
 	@Test func anImportIsWrittenWithWhatWasChosenLast() async throws {
 		let rows = [row(0, .new), row(1, .new)]
 		let changes: [@MainActor @Sendable (ImportTransactionsModel) -> Void] = [{ $0.choose(.skip, for: rows[1]) }, { $0.markCleared.toggle() }]

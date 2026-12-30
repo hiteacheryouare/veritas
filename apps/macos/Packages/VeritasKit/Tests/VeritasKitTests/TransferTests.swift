@@ -48,6 +48,8 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	let held = HeldReads()
 	/// Interest up to here is new, and the rest was added already.
 	@Guarded var newInterest: Int64?
+	/// What happens while a closing preview or what a rule changes is read.
+	@Guarded var meanwhile: (@Sendable () async -> Void)?
 	/// The credit a loan is left with.
 	@Guarded var paysOff: Int64?
 	func twice(_ interest: Int64) -> LoanInterestTwice? {
@@ -80,6 +82,20 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	func perform(_ command: Command) async throws { commands.append(command) }
 	func accounts() async throws -> AccountList { list }
 	func payees() async throws -> [PayeeDetail] { payeeList }
+	@Guarded var memory: PayeeMemory?
+	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { memory }
+	@Guarded var ruleMatches: [RuleMatch] = []
+	func rulePreview(_ source: RuleSource) async throws -> [RuleMatch] {
+		await meanwhile?()
+		return ruleMatches
+	}
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
+		await meanwhile?()
+		return ClosePreview(
+			split: SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true), laterBudget: [], laterTotal: 0,
+			laterDefault: BudgetPlace(categoryId: nil), belowZero: nil, schedules: [], rules: [], holdsNothing: true
+		)
+	}
 	func registerRow(_ id: String) async throws -> RegisterRow {
 		try read("row")
 		guard let row = rows[id] else { throw FfiError.NotFound(entity: "transaction", id: id) }

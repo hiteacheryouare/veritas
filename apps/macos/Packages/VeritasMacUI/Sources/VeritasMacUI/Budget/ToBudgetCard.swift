@@ -226,8 +226,8 @@ struct ToBudgetActionsPopover: View {
 		// New Budget's steps, so no button slides under the pointer.
 		ZStack(alignment: .topLeading) {
 			Group {
-				if let action = screen.confirming, let actions = screen.toBudgetActions {
-					ToBudgetConfirm(screen: screen, action: action, plan: action == .assign ? actions.assign : actions.fundGoals, close: close)
+				if let action = screen.confirming, let plan = screen.planToConfirm {
+					ToBudgetConfirm(screen: screen, action: action, plan: plan, close: close)
 				} else if isHolding, let actions = screen.toBudgetActions {
 					HoldPopover(screen: screen, toBudget: actions.hold.defaultAmount, close: close)
 				} else {

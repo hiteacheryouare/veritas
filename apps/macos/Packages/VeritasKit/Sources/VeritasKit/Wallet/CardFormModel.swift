@@ -148,7 +148,7 @@ public final class CardFormModel: Identifiable {
 	/// The core hasn't said what the chosen envelope moves.
 	private var isEnvelopeUnread: Bool { card?.account != nil && !isSwitching && readEnvelope != .some(envelope) }
 	@ObservationIgnored private var readEnvelope: WalletEnvelope??
-	@ObservationIgnored private let newestRead = NewestRead()
+	@ObservationIgnored private let newestRead: NewestRead
 	/// The card a new credit account came with, which this one becomes (WAL-1.4).
 	private var cardOfNewAccount: WalletCard?
 	public private(set) var problem: String?
@@ -177,6 +177,7 @@ public final class CardFormModel: Identifiable {
 		reader: any AmountReader = CoreAmountReader(), suggestDesign: @escaping (CardKind, Set<String>) -> String
 	) {
 		self.workspace = workspace
+		newestRead = NewestRead(workspace)
 		self.purpose = purpose
 		self.reader = reader
 		self.suggestDesign = suggestDesign
@@ -571,7 +572,12 @@ public final class CardFormModel: Identifiable {
 
 	// MARK: Saving
 
-	public var linesToRead: LinesToRead { LinesToRead(warnings: ["envelopeChange": envelopeChange]) }
+	public var linesToRead: LinesToRead {
+		LinesToRead(
+			warnings: ["envelopeChange": envelopeChange],
+			notes: ["budgetFrom": isNew && holdsMoney && asksBudgetSource ? source.budgetNote { envelopeName($0.categoryId) } : nil]
+		)
+	}
 
 	/// The card's name once it's saved. `read` is what was on screen when they pressed Save.
 	public func save(having read: LinesToRead) async -> String? {

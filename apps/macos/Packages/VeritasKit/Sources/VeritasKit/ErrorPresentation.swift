@@ -126,6 +126,11 @@ public enum ErrorPresentation: Hashable, Sendable {
 		if case .alert(let alert) = self { .alert(ErrorAlert(title: alert.title, message: alert.message)) } else { self }
 	}
 
+	static let keepsChanging = ErrorAlert(
+		title: "We couldn't finish checking this",
+		message: "The budget or what you entered changed each time we checked, so we stopped without changing anything. Try again in a moment."
+	)
+
 	private static func storage(during operation: Operation) -> ErrorAlert {
 		switch operation {
 		case .change:

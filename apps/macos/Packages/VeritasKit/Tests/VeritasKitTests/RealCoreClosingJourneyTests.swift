@@ -220,6 +220,7 @@ struct RealCoreClosingJourneyTests {
 			let row = try #require(closer.addRow())
 			closer.setPlace(place(F.groceries), for: row)
 			closer.rows[1].field?.type("40")
+			await closer.refresh()
 			let steps = budget.workspace.stepCount
 			async let first = closer.save()
 			async let second = closer.save()
@@ -240,6 +241,7 @@ struct RealCoreClosingJourneyTests {
 			let row = try #require(cover.addRow())
 			cover.setPlace(place(F.groceries), for: row)
 			cover.rows[1].field?.type("4")
+			await cover.refresh()
 			let steps = budget.workspace.stepCount
 			async let first = cover.save()
 			async let second = cover.save()

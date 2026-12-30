@@ -42,7 +42,7 @@ public final class BudgetSplitModel: Identifiable {
 	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored private let source: BudgetPlace
 	@ObservationIgnored private var nextID = 0
-	@ObservationIgnored private let newestRead = NewestRead()
+	@ObservationIgnored private let newestRead: NewestRead
 	private var hasPlaces = false
 	/// The core turned down the choices on screen, and `problem` says why.
 	private var isRefused = false
@@ -53,6 +53,7 @@ public final class BudgetSplitModel: Identifiable {
 
 	public init(workspace: WorkspaceModel, job: Job, categoryID: String, name: String, goal: GoalSummary? = nil, source: String? = nil) {
 		self.workspace = workspace
+		newestRead = NewestRead(workspace)
 		self.job = job
 		self.categoryID = categoryID
 		self.name = name
@@ -124,7 +125,20 @@ public final class BudgetSplitModel: Identifiable {
 
 	public var linesToRead: LinesToRead {
 		LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rows.map { ("row.\($0.id)", warning(for: $0)) }))
-			.with(LinesToRead(warnings: ["later": laterWarning], notes: ["balance": split.map { .init($0.balance, says: SplitWords.balanceChanged) }]))
+			.with(LinesToRead(warnings: ["later": laterWarning], notes: [
+				"balance": split.map { .init($0.balance, says: SplitWords.balanceChanged) }, "rest": rest.map { .init($0, says: SplitWords.spokenRest(format.currency($0))) },
+				"later": laterNote
+			]))
+	}
+
+	/// The first row's amount, which is what the others leave.
+	private var rest: Int64? { rows.count > 1 ? split?.rows.first?.amount : nil }
+
+	/// The budget in later months that moves too, and where to unless the person picked it.
+	private var laterNote: LinesToRead.Note? {
+		guard movesLater, let closing, !closing.laterBudget.isEmpty else { return nil }
+		let moves = SplitWords.later(format.currency(closing.laterTotal), months: closing.laterBudget.count, moving: true)
+		return .init([closing.laterBudget, laterPlace] as [AnyHashable], says: "\(moves) \(SplitWords.moveLater) \(name(of: laterPlace))")
 	}
 
 	public func setPlace(_ place: BudgetPlace, for id: Int) {
@@ -229,7 +243,7 @@ public final class BudgetSplitModel: Identifiable {
 	public func save(having read: LinesToRead) async -> Bool {
 		problem = nil
 		// The preview must be of exactly these rows, or a newer place could take an older amount.
-		_ = await workspace.checked({ edits }, by: refresh)
+		guard await workspace.checked({ edits }, by: refresh) != nil else { return false }
 		let news = linesToRead.newLines(since: read)
 		if news.contains(SplitWords.balanceChanged) { problem = problem ?? SplitWords.balanceChanged }
 		guard !isSaved, canSave, let split, news.isEmpty else { return false }
@@ -267,7 +281,7 @@ public final class BudgetSplitModel: Identifiable {
 	}
 }
 
-private extension FfiError {
+extension FfiError {
 	var isInvalid: Bool {
 		if case .Invalid = self { true } else { false }
 	}

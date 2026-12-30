@@ -26,6 +26,8 @@ public final class BillPayModel: Identifiable {
 		public let field: AmountFieldModel?
 		/// The core's figure, which the person hasn't touched.
 		public fileprivate(set) var isOurs = true
+		/// The figure the person typed, for as long as the line has it.
+		fileprivate var typed: Int64?
 
 		fileprivate init(id: Int, value: BillPaymentLine, field: AmountFieldModel?) {
 			self.id = id
@@ -69,12 +71,15 @@ public final class BillPayModel: Identifiable {
 	@ObservationIgnored private var answered: [AnyHashable]?
 	/// Why the core wouldn't say what this pays, such as a date that has moved on.
 	private var refusal: (any Error)?
-	@ObservationIgnored private let newestRead = NewestRead()
+	@ObservationIgnored private let newestRead: NewestRead
+	/// It's being written or has been, so the budget's own change isn't one to read.
+	@ObservationIgnored private var isWriting = false
 	@ObservationIgnored private let model: BillsModel
 
 	public init(card: BillCard, model: BillsModel) {
 		self.card = card
 		self.model = model
+		newestRead = NewestRead(model.workspace)
 		amount = AmountFieldModel(amount: abs(card.postsAmount ?? 0), style: model.numberStyle, reader: model.reader)
 		date = CivilDate.date(model.today) ?? AppClock.shared.now
 		rest = card.receives ? .thatsAll : .stillDue
@@ -86,7 +91,10 @@ public final class BillPayModel: Identifiable {
 
 	/// The view reads the payment again whenever this changes.
 	public var key: [AnyHashable] {
-		[amount.text, date, rest, sides, lines.map(\.value.categoryId), lines.map { $0.field?.text }, shares.mapValues(\.text)]
+		[
+			amount.text, date, rest, sides, budgetsPrincipal, lines.map(\.value.categoryId), lines.map { $0.field?.text }, shares.mapValues(\.text),
+			model.workspace.changeCount
+		]
 	}
 
 	public var sections: [Section] {
@@ -147,25 +155,50 @@ public final class BillPayModel: Identifiable {
 	public var linesToRead: LinesToRead {
 		LinesToRead(
 			warnings: Dictionary(uniqueKeysWithValues: countedTwice.map { ($0.loanAccountId, interestWords.countedTwice($0.twice, of: $0.interest)) }),
-			notes: Dictionary(uniqueKeysWithValues: lines.filter(isEstimate).map { line in
-				("interest.\(line.id)", .init(line.value.amount, says: "\(InterestWords.interest) \(interestWords.about(abs(line.value.amount)))"))
-			})
+			notes: filled
 		)
+	}
+
+	/// Every amount and envelope the person didn't type or choose, which another change to the budget can move.
+	private var filled: [String: LinesToRead.Note?] {
+		var notes: [String: LinesToRead.Note?] = ["budget": budgetNote(principalToBudget)]
+		for line in lines {
+			let (value, row) = (line.value, name(of: line)), amount = magnitude(value.amount)
+			if line.typed != amount {
+				notes["amount.\(line.id)"] = isEstimate(line)
+					? .init(value.amount, says: "\(row) \(interestWords.about(abs(value.amount)))") : .filled(value.amount, row, format.amount(amount))
+			}
+			notes["envelope.\(line.id)"] = .filled([value.categoryId, value.payeeId, value.notes], row, names.category(value.categoryId))
+		}
+		return notes
+	}
+
+	private func budgetNote(_ budgeted: [PrincipalToBudget]) -> LinesToRead.Note? {
+		budgetsPrincipal && !budgeted.isEmpty ? .init(BillWords.budget(budgeted, format: format)) : nil
+	}
+
+	private func name(of line: Line) -> String {
+		let value = line.value
+		if value.loanAccountId != nil { return BillWords.part(value.part) }
+		return names.payees.first { $0.id == value.payeeId && $0.transferAccountId != nil }?.name ?? value.notes ?? BillWords.split
 	}
 
 	/// The principal the checkbox budgets. While interest is counted twice the two answers can put different
 	/// amounts in an envelope, and then neither is named.
 	public var principalToBudget: [PrincipalToBudget] {
-		func asked(_ preview: BillPaymentPreview) -> [PrincipalFunding] { preview.funding.filter { $0.asked > 0 } }
 		guard let preview else { return [] }
-		let typed = asked(preview)
-		guard let previewWithout else { return typed.map { PrincipalToBudget(envelope: $0.categoryName, amount: $0.asked) } }
-		let without = asked(previewWithout)
+		guard let previewWithout else { return budgeted(by: preview) }
+		let (typed, without) = (asked(preview), asked(previewWithout))
 		let all = without + typed.filter { one in !without.contains { $0.categoryId == one.categoryId } }
 		return all.map { one in
 			let isSame = [typed, without].allSatisfy { $0.contains { $0.categoryId == one.categoryId && $0.asked == one.asked } }
 			return PrincipalToBudget(envelope: one.categoryName, amount: isSame ? one.asked : nil)
 		}
+	}
+
+	private func asked(_ preview: BillPaymentPreview) -> [PrincipalFunding] { preview.funding.filter { $0.asked > 0 } }
+	private func budgeted(by preview: BillPaymentPreview) -> [PrincipalToBudget] {
+		asked(preview).map { PrincipalToBudget(envelope: $0.categoryName, amount: $0.asked) }
 	}
 
 	/// The core refused what's typed. Saving it says why.
@@ -181,7 +214,7 @@ public final class BillPayModel: Identifiable {
 
 	/// Asks again when anything differs from what the figures on screen already answer.
 	public func follow() async {
-		guard !isCurrent || answered != key else { return }
+		guard !isWriting, !isCurrent || answered != key else { return }
 		await refresh()
 	}
 
@@ -224,7 +257,9 @@ public final class BillPayModel: Identifiable {
 		guard canUseNewInterest, let new = preview?.linesWithout, !linesToRead.hasNew(since: read) else { return false }
 		hasOwnLines = true
 		take(new)
-		return await save(having: read, saved: saved)
+		// The button named what is new, and the rest of the payment follows from it.
+		let follows = filled.merging(["budget": budgetNote(previewWithout.map(budgeted) ?? [])]) { $1 }
+		return await save(having: read.with(LinesToRead(notes: follows)), saved: saved)
 	}
 
 	/// Pays what's on screen, once the core has said what that does. A refusal lands in the bill's problem.
@@ -239,7 +274,12 @@ public final class BillPayModel: Identifiable {
 		guard !linesToRead.hasNew(since: read) else { return false }
 		// The popover has nowhere to show why it can't be saved, so the core says it.
 		guard canSave || (!card.divides && isCurrent) else { return false }
-		return await model.pay(payment(lines: lines.isEmpty ? nil : lines.map(\.value)), for: card, saved: saved)
+		isWriting = true
+		let isPaid = await model.pay(payment(lines: lines.isEmpty ? nil : lines.map(\.value)), for: card, saved: saved)
+		guard !isPaid else { return true }
+		isWriting = false
+		await follow()
+		return false
 	}
 
 	/// Everything the payment is made from, or `nil` with a problem at the field that can't be read. One left blank waits for its figure.
@@ -320,6 +360,7 @@ public final class BillPayModel: Identifiable {
 			guard typed != magnitude(line.value.amount) else { continue }
 			line.isOurs = false
 			guard await change(.line(at: UInt32(line.id), amount: typed), typing: field, isOvertaken: isOvertaken) else { return false }
+			line.typed = typed
 		}
 		for section in sections {
 			guard let loan = section.loanAccountID, let field = section.share else { continue }

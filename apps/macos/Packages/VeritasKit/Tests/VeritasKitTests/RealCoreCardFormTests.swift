@@ -387,11 +387,13 @@ struct RealCoreCardFormTests {
 			#expect(form.balanceRefusal == nil, "typing again takes the note away")
 			form.source.fee.type("-4")
 			form.source.feeEnvelopeID = AllFeatures.diningOut
+			await form.refreshBudget()
 			#expect(await form.save() == nil)
 			#expect(form.feeRefusal == WalletFormWords.amountNeeded && form.balanceRefusal == nil && form.generalProblem == nil)
 
 			form.source.fee.type("4")
 			#expect(form.feeRefusal == nil)
+			await form.refreshBudget()
 			#expect(await form.save() == "Corner Coffee", "\(form.problem ?? "")")
 			let added = try card("Corner Coffee", in: budget)
 			#expect(added.account?.balance == 2_500)

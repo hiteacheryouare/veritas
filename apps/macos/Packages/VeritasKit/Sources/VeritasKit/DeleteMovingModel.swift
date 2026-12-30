@@ -10,11 +10,12 @@ public final class DeleteMovingModel {
 	public var destination: String?
 	private var read: (id: String, bucket: String?)?
 	@ObservationIgnored private let screen: BudgetScreenModel
-	@ObservationIgnored private let newestRead = NewestRead()
+	@ObservationIgnored private let newestRead: NewestRead
 	@ObservationIgnored private var isDeleting = false
 
 	public init(screen: BudgetScreenModel, envelope: EnvelopeRow, taxBucket: String?) {
 		self.screen = screen
+		newestRead = NewestRead(screen.workspace)
 		self.envelope = envelope
 		self.taxBucket = taxBucket
 	}

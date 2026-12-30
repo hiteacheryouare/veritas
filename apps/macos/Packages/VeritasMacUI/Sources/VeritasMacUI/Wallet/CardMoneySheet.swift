@@ -175,6 +175,11 @@ struct CardMoneySheet: View {
 	// MARK: What saving does
 
 	@ViewBuilder private var summary: some View {
+		if let changed = model.restChanged {
+			ProblemNote(text: changed)
+				.accessibilityIdentifier("cardMoney.restChanged")
+				.revealsInDialog("cardMoney.restChanged")
+		}
 		if let problem = model.refusal {
 			if model.amountRefusal == nil, model.feeRefusal == nil, model.amount.problem == nil, model.source.fee.problem == nil {
 				ProblemNote(text: problem)

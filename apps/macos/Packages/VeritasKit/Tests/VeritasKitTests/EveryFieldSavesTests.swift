@@ -251,6 +251,29 @@ struct EveryBudgetFieldSavesTests {
 		#expect(await split.save(having: split.linesToRead) && session.commands.count == 1)
 	}
 
+	/// The first row takes what the others leave, which is ours to say and not typed.
+	@Test func whatTheFirstRowTakesIsReadFirst() async throws {
+		let split = try await splitting { $0.closer(for: "groceries", name: "Groceries") }, read = split.linesToRead
+		split.rows[1].field?.type("30.00")
+		#expect(await !split.save(having: read) && session.commands.isEmpty)
+		#expect(split.linesToRead.newLines(since: read) == [SplitWords.spokenRest(split.format.currency(6_338))])
+		#expect(await !split.save(having: read) && session.commands.isEmpty, "it's known, and still not on screen")
+		#expect(await split.save(having: split.linesToRead) && session.commands.count == 1)
+	}
+
+	/// Another Mac can budget more in a later month while that budget is about to move too.
+	@Test func whatMovesOutOfLaterMonthsIsReadFirst() async throws {
+		session.laterBudget = [MonthAmount(month: BudgetFakeSession.month, amount: 5_000)]
+		let split = try await splitting { $0.closer(for: "groceries", name: "Groceries") }
+		split.movesLater = true
+		await split.refresh()
+		let read = split.linesToRead
+		session.laterBudget[0].amount = 6_000
+		#expect(await !split.save(having: read) && session.commands.isEmpty)
+		#expect(split.linesToRead.newLines(since: read).count == 1)
+		#expect(await split.save(having: split.linesToRead) && session.commands.count == 1)
+	}
+
 	@Test func movingAnEnvelopesHistory() async throws {
 		try await savesEachChange(["where it goes": { $0.destination = "rent" }], open: { () async throws -> DeleteMovingModel in
 			let screen = await self.screen()

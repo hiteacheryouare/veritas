@@ -207,7 +207,7 @@ public final class LoanDetailsModel: Identifiable {
 	@ObservationIgnored private var openedBuilding = true
 	/// How often the rate was checked before a 0% stretch changed it, until the person chooses.
 	@ObservationIgnored private var checkBefore: UInt8??
-	@ObservationIgnored private let newestRead = NewestRead()
+	@ObservationIgnored private let newestRead: NewestRead
 	@ObservationIgnored private var openedKey: [AnyHashable] = []
 	/// The unpaid figure they stopped at, and the one the preview read.
 	@ObservationIgnored private var settledUnpaid = ""
@@ -217,6 +217,7 @@ public final class LoanDetailsModel: Identifiable {
 
 	public init(workspace: WorkspaceModel, accountID: String, accountName: String, opening: Opening = .asIs, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
+		newestRead = NewestRead(workspace)
 		self.accountID = accountID
 		self.accountName = accountName
 		self.opening = opening

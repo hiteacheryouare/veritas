@@ -53,6 +53,11 @@ public final class CardMoneySource {
 		paidFromID.flatMap(cards.card(forAccount:)).map { $0.envelopeId != nil && $0.envelopeWorks } ?? false
 	}
 
+	/// Where the budget comes from when the core picked it.
+	func budgetNote(_ name: (BudgetPlace) -> String) -> LinesToRead.Note? {
+		chosenBudget == nil ? .filled(suggestedBudget, WalletFormWords.budgetFrom, suggestedBudget.map(name)) : nil
+	}
+
 	/// Whether everything the answer needs is there.
 	func isAnswered(asksBudget: Bool) -> Bool {
 		switch kind {

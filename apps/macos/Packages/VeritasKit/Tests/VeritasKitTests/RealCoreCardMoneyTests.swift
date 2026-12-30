@@ -492,6 +492,7 @@ struct RealCoreCardMoneyTests {
 			first.payee.type("Night Market")
 			first.amount.type("4")
 			first.categoryID = AllFeatures.diningOut
+			await first.refreshPreview()
 			try #require(await first.save(), "\(first.problem ?? "")")
 
 			let second = await dialog(.spend, card, in: budget)
@@ -577,6 +578,8 @@ struct CardMoneyPreviewTests {
 		@Guarded var monthFails = false
 		enum Trouble { case calledOff, broken }
 		@Guarded var previewTrouble: Trouble?
+		/// What happens to the budget while each preview is read.
+		@Guarded var meanwhile: (@Sendable () async -> Void)?
 		/// What happens to each read of the shortfall, first to last.
 		@Guarded var shortfallTroubles: [Trouble?] = []
 		@Guarded var saved: [Command] = []
@@ -591,12 +594,18 @@ struct CardMoneyPreviewTests {
 
 		func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64 {
 			try Self.check(shortfallTroubles.isEmpty ? nil : shortfallTroubles.removeFirst())
-			return max(amount - 100_000, 0)
+			return max(amount - (card.account?.balance ?? 0), 0)
 		}
 		/// What the rules make of a purchase. As it was typed unless a test says otherwise.
 		@Guarded var written: @Sendable (CardPurchase) -> [WrittenRow] = { purchase in
 			[WrittenRow(transactionId: purchase.id, accountId: "card-account", amount: -purchase.amount, categoryIds: [purchase.categoryId], filedCategoryIds: [purchase.categoryId], filedAmount: -purchase.amount, movedTo: [])]
 		}
+
+		func cardChoices() async throws -> CardChoices { CardChoices(giftCards: .missing, envelopeIds: ["savings-a", "savings-b"], canBecomeCard: [], canHaveCredit: [], canHaveDebit: []) }
+		@Guarded var memory: PayeeMemory?
+		func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { memory }
+		@Guarded var budgetFrom: BudgetPlace?
+		func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace? { budgetFrom }
 
 		func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview {
 			guard case .recordPurchase(_, let purchase) = command else {
@@ -604,6 +613,7 @@ struct CardMoneyPreviewTests {
 			}
 			try Self.check(previewTrouble)
 			asked.append(purchase.amount)
+			await meanwhile?()
 			if holds.contains(purchase.amount) { await withCheckedContinuation { held[purchase.amount] = $0 } }
 			return CardPreview(effects: CardEffects(setAsides: [], broughtBack: [], removedFaces: []), written: written(purchase), month: Month(date: today)!, toBudget: 0, toBudgetShort: nil)
 		}
@@ -848,6 +858,112 @@ struct CardMoneyPreviewTests {
 		#expect(await !model.save(having: read) && model.shortText != nil, "it was typed since the last check")
 		#expect(await !model.save(having: read) && session.saved.isEmpty, "it's known, and still not on screen")
 		#expect(await model.save(having: model.linesToRead) && session.saved.count == 1)
+	}
+
+	/// What Checking pays is a figure on screen, so another one is shown before it's saved.
+	@Test(arguments: [
+		("what's typed", "1080.00", 100_000, 8_000, "The part Checking pays is now 80.00, so we saved nothing. Press Save again to go ahead."),
+		("the balance", "1060.00", 95_000, 11_000, "The part Checking pays is now 110.00, so we saved nothing. Press Save again to go ahead."),
+		("the card covers it", "1060.00", 200_000, nil, "Checking no longer pays any of this, so we saved nothing. Press Save again to go ahead.")
+	] as [(String, String, Int64, Int64?, String)])
+	func whatAnotherAccountPaysIsSavedOnlyOnceItWasRead(_ moved: String, amount: String, balance: Int64, pays: Int64?, says: String) async throws {
+		let session = SlowCards()
+		let model = await split(session)
+		await model.refreshPreview()
+		let read = model.linesToRead
+		#expect(model.shortBy == 6_000 && model.restChanged == nil)
+		model.amount.type(amount)
+		session.card.account?.balance = balance
+		await model.workspace.perform(.renameCategory(categoryId: "savings-a", name: "Trips"))
+		#expect(await !model.save(having: read) && session.saved.count == 1, "\(moved): only the rename is saved")
+		#expect(model.restChanged == says && model.linesToRead.newLines(since: read) == [says])
+		#expect(model.refusal == nil && model.sentence?.text != nil, "what saving does stays on screen")
+		#expect(model.shortBy == pays ?? 0)
+		#expect(await !model.save(having: read) && session.saved.count == 1, "it's known, and still not on screen")
+		#expect(await model.save(having: model.linesToRead) && session.saved.count == 2)
+		#expect(rest(session.saved.last) == pays && model.restChanged == nil)
+	}
+
+	/// A rule can file it somewhere else while the dialog is open, and only the sentence says so.
+	@Test func whatARuleMakesOfAPurchaseIsReadFirst() async throws {
+		let session = SlowCards()
+		let model = await dialog(session)
+		model.amount.type("5.00")
+		model.categoryID = "savings-a"
+		await model.refreshPreview()
+		let read = model.linesToRead
+		func files(_ envelope: String, moving amounts: [Int64], turned isTurned: Bool = false) {
+			session.written = { purchase in
+				let moved = zip(["checking", "savings"], amounts).map { MovedTo(accountId: $0, amount: $1) }
+				return [WrittenRow(
+					transactionId: purchase.id, accountId: "card-account", amount: -purchase.amount, categoryIds: isTurned ? [envelope, nil] : [nil, envelope], filedCategoryIds: [envelope],
+					filedAmount: amounts.reduce(-purchase.amount, +), movedTo: isTurned ? moved : moved.reversed()
+				)]
+			}
+		}
+		files("savings-b", moving: [100, 200])
+		#expect(await !model.save(having: read) && session.saved.isEmpty)
+		#expect(model.linesToRead.newLines(since: read) == [try #require(model.sentence?.text)])
+		let filed = model.linesToRead
+		files("savings-b", moving: [100, 200], turned: true)
+		await model.refreshPreview()
+		#expect(!model.linesToRead.hasNew(since: filed), "the core lists the parts in any order")
+		files("savings-b", moving: [100, 250])
+		#expect(await !model.save(having: filed) && session.saved.isEmpty, "another account gets more")
+		#expect(await model.save(having: model.linesToRead) && session.saved.count == 1)
+	}
+
+	@Test func whatAPayeeBringsToAPurchaseIsReadFirst() async throws {
+		let session = SlowCards()
+		session.memory = PayeeMemory(categoryId: "savings-a", amount: -400, date: "2026-11-02")
+		let model = await dialog(session), read = model.linesToRead
+		await model.choose(PayeeDetail(id: "cafe", name: "Harbor Cafe", transferAccountId: nil, favorite: false, learnCategories: false, transactions: 1))
+		#expect(await !model.save(having: read) && session.saved.isEmpty)
+		#expect(model.linesToRead.newLines(since: read) == ["Amount, 4.00", "Envelope, Savings"])
+		#expect(await model.save(having: model.linesToRead) && session.saved.count == 1)
+	}
+
+	/// Where the budget comes from is ours until the person picks it, on a card there is and on a new one.
+	@Test func whereTheBudgetComesFromIsReadFirst() async throws {
+		let session = SlowCards()
+		(session.card.envelopeId, session.card.envelopeWorks) = ("savings-a", true)
+		session.budgetFrom = BudgetPlace(categoryId: "interest")
+		let load = CardMoneyModel(workspace: await workspace(session), card: session.card, action: .load, reader: FakeAmounts.reader, pause: .zero)
+		await load.load()
+		load.amount.type("20.00")
+		(load.source.kind, load.source.paidFromID) = (.bought, "checking")
+		await load.refreshPreview()
+		let read = load.linesToRead
+		session.budgetFrom = BudgetPlace(categoryId: "savings-b")
+		#expect(await !load.save(having: read) && session.saved.isEmpty)
+		#expect(load.linesToRead.newLines(since: read) == ["Budget from, Investments"])
+		#expect(await load.save(having: load.linesToRead) && session.saved.count == 1)
+
+		let form = await form(session, .add)
+		form.name = "Harbor Books"
+		form.balance.type("20.00")
+		(form.source.kind, form.source.paidFromID) = (.bought, "checking")
+		await form.refreshBudget()
+		let shown = form.linesToRead
+		session.budgetFrom = BudgetPlace(categoryId: nil)
+		#expect(await form.save(having: shown) == nil && session.saved.count == 1)
+		#expect(form.linesToRead.newLines(since: shown) == ["Budget from, To Budget"])
+		#expect(await form.save(having: form.linesToRead) != nil && session.saved.count == 2)
+	}
+
+	/// Changes that never stop end the check, and it isn't mistaken for an amount that's missing.
+	@Test func aPurchaseStopsBeingCheckedWhenTheBudgetKeepsChanging() async throws {
+		let session = SlowCards()
+		let model = await split(session), workspace = model.workspace
+		await model.refreshPreview()
+		let asked = session.asked.count
+		session.meanwhile = { await workspace.perform(.renameCategory(categoryId: "savings-a", name: "Trips")) }
+		#expect(await !model.save(having: model.linesToRead))
+		#expect(session.saved.allSatisfy { rest($0) == nil } && session.asked.count == asked + ChecksBeforeSaving.limit)
+		#expect(workspace.alert == ErrorPresentation.keepsChanging && model.problem == nil && model.canSave)
+		session.meanwhile = nil
+		workspace.alert = nil
+		#expect(await model.save(having: model.linesToRead) && rest(session.saved.last) == 6_000 && workspace.alert == nil)
 	}
 
 	/// A purchase saved without the part Checking pays would be wrong in both accounts.

@@ -22,6 +22,7 @@ final class HeldPreviewSession: BudgetSession, @unchecked Sendable {
 	func perform(_ command: Command) async throws { commands.append(command) }
 	/// The bank's row is one that's already there.
 	@Guarded var isMatched = false
+	@Guarded var statementValue: ImportStatementValue?
 
 	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView {
 		let mapping = CsvMapping(
@@ -46,7 +47,7 @@ final class HeldPreviewSession: BudgetSession, @unchecked Sendable {
 			index: 0, date: "2026-11-26", amount: -450, payee: "Corner Cafe", notes: nil, splitLines: 0, status: .new,
 			defaultAction: isMatched ? .skip : .add, allowedActions: [.skip, .add]
 		)
-		return CsvImportPreview(
+		var preview = CsvImportPreview(
 			provider: "csv",
 			summary: CsvSummary(
 				rowsInFile: 1, added: 1, importedBefore: 0, repeatedIds: 0, matchedLeftOut: 0, linked: 0, notSelected: 0, notImported: 0,
@@ -55,6 +56,8 @@ final class HeldPreviewSession: BudgetSession, @unchecked Sendable {
 			losses: [], warnings: [], accounts: [], categories: [], rows: [CsvPreviewRow(account: 0, row: row)], ledgerBalance: nil,
 			categoriesNote: nil
 		)
+		preview.statementValue = statementValue
+		return preview
 	}
 }
 
@@ -94,6 +97,30 @@ struct CsvImportModelTests {
 		await workspace.perform(change)
 		#expect(await !model.apply() && library.session.commands.count == 3)
 		#expect(model.problem == ImportWords.changedSinceReview && model.preview?.rows.first?.row.defaultAction == .skip)
+	}
+
+	@Test func aCorrectedValueStaysWhenTheReviewIsReadAgain() async throws {
+		let library = HeldPreviewLibrary()
+		func stated(moved: String) -> ImportStatementValue {
+			ImportStatementValue(date: "2026-11-30", value: 1_100_000, replacesLine: nil, unchanged: false, movedLine: moved, summedRows: nil, belowZeroLine: nil)
+		}
+		library.session.statementValue = stated(moved: "Before the transfer.")
+		let workspace = WorkspaceModel(library: library, format: MoneyFormat())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let model = CsvImportModel(
+			workspace: workspace, file: Data("Date,Description,Amount\n".utf8), fileName: "bank.csv",
+			source: .bank(accountID: "checking", accountName: "Checking"), today: "2026-12-01", debounce: .seconds(60)
+		)
+		await model.load()
+		await model.continueFromMapper()
+		try #require(model.value).amount.type("9000")
+		library.session.statementValue = stated(moved: "After the transfer.")
+		await workspace.perform(.renameCategory(categoryId: "dining", name: "Eating out"))
+		#expect(await !model.apply() && library.session.commands.count == 1 && model.problem == ImportWords.changedSinceReview)
+		#expect(model.value?.movedLine == "After the transfer." && model.value?.amount.text == "9000")
+		#expect(await model.apply(), "\(model.problem ?? "")")
+		guard case .importCsv(_, _, _, _, let value) = library.session.commands.last else { Issue.record("nothing imported"); return }
+		#expect(value == ImportValue(date: "2026-11-30", value: 900_000))
 	}
 
 	@Test func aPreviewThatLandsAfterANewerChangeStaysStale() async throws {

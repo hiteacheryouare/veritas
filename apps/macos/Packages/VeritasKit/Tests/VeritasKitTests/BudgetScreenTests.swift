@@ -676,6 +676,25 @@ struct BudgetScreenTests {
 		#expect(await screen.confirmHold() && session.commands.count == 1)
 	}
 
+	/// The popover shows what it asks about until that's written, so its buttons never come back first.
+	@Test(arguments: [BudgetScreenModel.QuickAction.assign, .fundGoals])
+	func tb_2_7_aPlanStaysOnScreenWhileItIsWritten(_ action: BudgetScreenModel.QuickAction) async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		await screen.startQuickAction(action)
+		session.performGate = { @MainActor in #expect(screen.confirming == action && screen.planToConfirm?.total == 3_475) }
+		#expect(await screen.confirmQuickAction() && session.commands.count == 1)
+		#expect(screen.confirming == nil && screen.planToConfirm == nil)
+	}
+
+	@Test func tb_2_7_aHoldStaysOnScreenWhileItIsWritten() async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		_ = await screen.startHold(10_000)
+		session.performGate = { @MainActor in #expect(screen.holdConfirming?.amount == 10_000) }
+		#expect(await screen.confirmHold() && session.commands.count == 1 && screen.holdConfirming == nil)
+	}
+
 	@Test func tb_2_7_holdWithoutRequiresConfirmWritesAtOnce() async {
 		let screen = await openScreen()
 		#expect(await screen.startHold(10_000))
@@ -770,13 +789,14 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	}
 
 	@Guarded var belowZero: MonthAmount?
+	@Guarded var laterBudget: [MonthAmount] = []
 	private func split(_ balance: Int64, _ rows: [SplitDraft]) -> SplitPreview {
 		let typed = rows.dropFirst().map { $0.amount ?? 0 }
 		let amounts = rows.isEmpty ? [] : [abs(balance) - typed.reduce(0, +)] + typed
 		return SplitPreview(balance: balance, unassigned: 0, rows: amounts.map { SplitRowPreview(amount: $0, change: nil) }, ready: rows.allSatisfy { $0.place != nil } && amounts.allSatisfy { $0 > 0 })
 	}
 	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
-		ClosePreview(split: split(categoryID == "groceries" ? 9_338 : 0, rows), laterBudget: [], laterTotal: 5_000, laterDefault: BudgetPlace(categoryId: nil), belowZero: belowZero, schedules: [], rules: [], holdsNothing: false)
+		ClosePreview(split: split(categoryID == "groceries" ? 9_338 : 0, rows), laterBudget: laterBudget, laterTotal: 5_000, laterDefault: BudgetPlace(categoryId: nil), belowZero: belowZero, schedules: [], rules: [], holdsNothing: false)
 	}
 	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
 		CoverPreview(split: split(-3_475, rows), laterShortfall: nil)

@@ -531,6 +531,7 @@ public final class InterestRatesModel: Identifiable {
 			await refreshAdds(editor)
 		}
 		editor.problem = nil
+		guard let new else { return nil }
 		switch found {
 		case .success(let overlap)?:
 			(editor.overlap, editor.overlapping) = (overlap, overlap == nil ? nil : new)

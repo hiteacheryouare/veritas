@@ -92,12 +92,13 @@ public final class ImportTransactionsModel: Identifiable {
 			guard mine == reads else { return }
 			preview = nil
 			value = nil
-			if case .inline(let message) = ErrorPresentation(error) {
-				problem = message
-			} else {
-				problem = "We couldn't read this file. Download it from your bank again, or choose another one."
-			}
+			problem = message(for: error)
 		}
+	}
+
+	private func message(for error: any Error) -> String {
+		if case .inline(let message) = ErrorPresentation(error) { return message }
+		return "We couldn't read this file. Download it from your bank again, or choose another one."
 	}
 
 	public func chooseStatement(_ index: UInt32) async {
@@ -202,7 +203,7 @@ public final class ImportTransactionsModel: Identifiable {
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }
-		guard let command = await workspace.checked({ await importing() }, by: reviewIfChanged), problem == nil else { return false }
+		guard let command = await workspace.checked({ await importing() }, by: reviewIfChanged), problem == nil, reviewedAt == workspace.changeCount else { return false }
 		let writes = writes
 		let applied = await workspace.performImport(command, inline: { problem = $0 })
 		if applied { appliedCount = writes }
@@ -231,11 +232,19 @@ public final class ImportTransactionsModel: Identifiable {
 		let change = workspace.changeCount
 		guard change != reviewedAt, let shown = preview else { return }
 		let request = request
-		guard case .success(let now)? = await workspace.attempt({ try await $0.importPreview(request) }) else { return }
+		let now: ImportPreview
+		switch await workspace.attempt({ try await $0.importPreview(request) }) {
+		case .success(let read)?: now = read
+		case .failure(let error)?:
+			problem = message(for: error)
+			return
+		case nil: return
+		}
 		reviewedAt = change
 		guard now != shown else { return }
 		if now.statementValue != shown.statementValue {
-			value = now.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today) }
+			let last = value
+			value = now.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today).keepingTyped(from: last) }
 		}
 		preview = now
 		let rows = Dictionary(uniqueKeysWithValues: now.rows.map { ($0.index, $0) })

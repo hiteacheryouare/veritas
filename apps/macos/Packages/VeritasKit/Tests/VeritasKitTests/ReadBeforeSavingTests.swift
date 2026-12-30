@@ -43,7 +43,7 @@ struct ReadBeforeSavingTests {
 	}
 
 	@Test func anOvertakenReadReturnsOnlyOnceTheNewestHasItsAnswer() async throws {
-		let reading = NewestRead(), held = HeldReads()
+		let reading = NewestRead(await workspace()), held = HeldReads()
 		held.isHolding = true
 		var answers: [Int] = []
 		func read(_ number: Int) -> Task<[Int], Never> {
@@ -64,6 +64,60 @@ struct ReadBeforeSavingTests {
 		await held.releaseFirst()
 		#expect(await first.value == [2])
 		#expect(await second.value == [2])
+	}
+
+	// MARK: A budget that keeps changing
+
+	private static let rename = Command.renameCategory(categoryId: "savings-a", name: "Trips")
+
+	/// The last try still counts, and one more than that is never made.
+	@Test func aCheckEndsWhenTheBudgetKeepsChanging() async {
+		let workspace = await workspace(), limit = ChecksBeforeSaving.limit
+		for changes in [limit - 1, limit, .max] {
+			var checks = 0
+			let draft = await workspace.checked({ "as typed" }) {
+				checks += 1
+				if checks <= changes { await workspace.perform(Self.rename) }
+			}
+			#expect(checks == limit)
+			#expect(draft == (changes < limit ? "as typed" : nil))
+			#expect(workspace.alert == (changes < limit ? nil : ErrorPresentation.keepsChanging))
+			workspace.alert = nil
+		}
+	}
+
+	@Test func aCheckEndsWhenWhatIsTypedKeepsChanging() async {
+		let workspace = await workspace()
+		var typed = 0
+		#expect(await workspace.checked({ typed }) { typed += 1 } == nil)
+		#expect(typed == ChecksBeforeSaving.limit && workspace.alert == ErrorPresentation.keepsChanging)
+	}
+
+	/// The screen begins a read for every change, and each one takes the last one's place.
+	@Test(.timeLimit(.minutes(1))) func waitingForTheNewestReadEndsWhenTheBudgetKeepsChanging() async {
+		let workspace = await workspace(), reading = NewestRead(workspace)
+		var isChanging = true, reads = 0
+		@MainActor func read() async {
+			await reading { _ in
+				reads += 1
+				await workspace.perform(Self.rename)
+				guard isChanging else { return }
+				Task { await read() }
+				await Task.yield()
+			}
+		}
+		let draft = await workspace.checked({ "as typed" }, by: read)
+		isChanging = false
+		#expect(draft == nil && workspace.alert == ErrorPresentation.keepsChanging && reads >= ChecksBeforeSaving.limit)
+	}
+
+	@Test func closingAnEnvelopeSavesNothingWhenItCannotFinishChecking() async {
+		let workspace = await workspace()
+		let split = BudgetSplitModel(workspace: workspace, job: .close, categoryID: "savings-a", name: "Savings")
+		session.meanwhile = { await workspace.perform(Self.rename) }
+		#expect(await !split.save(having: split.linesToRead))
+		#expect(workspace.alert == ErrorPresentation.keepsChanging && split.problem == nil && !split.isSaved)
+		#expect(session.commands.allSatisfy { $0 == Self.rename })
 	}
 
 	// MARK: Moving money
@@ -157,7 +211,7 @@ struct ReadBeforeSavingTests {
 
 	// MARK: Marking a bill paid
 
-	private func bill(interest: String) async throws -> BillPayModel {
+	private func bill(interest: String, escrow: Int64? = nil, in workspace: WorkspaceModel? = nil) async throws -> BillPayModel {
 		let line = { (amount: Int64, part: LoanPaymentPart) in
 			BillPaymentLine(amount: amount, payeeId: "to-carloan", categoryId: "interest", notes: nil, loanAccountId: "carloan", part: part)
 		}
@@ -165,7 +219,12 @@ struct ReadBeforeSavingTests {
 		session.billPreview = BillPaymentPreview(
 			pays: [BillPaidDate(date: "2026-12-24", amount: -90_000)], short: nil, lines: [BillPaymentLine(amount: -88_000, payeeId: "to-carloan", categoryId: "interest", notes: nil, loanAccountId: "carloan", part: nil), line(-2_000, .interest)], restLine: 0, funding: [], asks: [], problem: nil
 		)
-		let bills = BillsModel(workspace: await workspace())
+		if let escrow {
+			session.billPreview?.lines[0].amount += escrow
+			session.billPreview?.lines.append(line(-escrow, .escrow))
+		}
+		let opened = if let workspace { workspace } else { await self.workspace() }
+		let bills = BillsModel(workspace: opened)
 		await bills.load()
 		let pay = BillPayModel(card: BillCard(
 			billId: "rent", name: "Car", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out, filing: .bill, allowedFilings: [.bill], inLeftToPay: true,
@@ -217,8 +276,65 @@ struct ReadBeforeSavingTests {
 		session.billPreview?.lines[1].amount = -2_100
 		session.billPreview?.lines[0].amount = -87_900
 		#expect(await !pay.save(having: read) && written == 0)
-		#expect(pay.linesToRead.newLines(since: read) == ["Interest about 21.00"])
+		#expect(pay.linesToRead.newLines(since: read) == ["Principal, 879.00", "Interest about 21.00"])
 		#expect(await pay.save(having: pay.linesToRead) && written == 1)
+	}
+
+	private enum Filled: CaseIterable { case amount, envelope, principalToBudget }
+
+	/// A payment from another Mac can bring another escrow or envelope while Mark Paid is open.
+	@Test(arguments: Filled.allCases) private func markPaidNeverSavesWhatItFilledInBeforeItWasRead(_ changed: Filled) async throws {
+		let pay = try await bill(interest: "20.00", escrow: 2_000)
+		func funding(_ asked: Int64) -> [PrincipalFunding] { [PrincipalFunding(categoryId: "carloan-cat", categoryName: "Car Loan", asked: asked, budgeted: asked)] }
+		session.billPreview?.funding = funding(86_000)
+		pay.budgetsPrincipal = true
+		await pay.refresh()
+		let read = pay.linesToRead
+		let says: [String]
+		switch changed {
+		case .amount:
+			session.billPreview?.lines[2].amount = -9_000
+			session.billPreview?.lines[0].amount = -79_000
+			says = ["Principal, 790.00", "Escrow, 90.00"]
+		case .envelope:
+			session.billPreview?.lines[2].categoryId = "savings-a"
+			says = ["Escrow"]
+		case .principalToBudget:
+			session.billPreview?.funding = funding(79_000)
+			says = [BillWords.budget([PrincipalToBudget(envelope: "Car Loan", amount: 79_000)], format: MoneyFormat())]
+		}
+		#expect(await !pay.save(having: read) && written == 0)
+		let news = pay.linesToRead.newLines(since: read)
+		#expect(news.count == says.count && zip(news, says).allSatisfy { $0.hasPrefix($1) }, "\(news)")
+		#expect(await !pay.save(having: read) && written == 0, "it's known, and still not on screen")
+		#expect(await pay.save(having: pay.linesToRead) && written == 1)
+	}
+
+	/// The dialog reads the payment again as soon as the budget changes, so one press is enough, and a figure that was typed stays.
+	@Test func markPaidFollowsTheBudgetWhileItsOpen() async throws {
+		let workspace = await workspace()
+		let pay = try await bill(interest: "20.00", escrow: 2_000, in: workspace)
+		await pay.follow()
+		let reads = session.billPreviews
+		session.billPreview?.lines[2].amount = -9_000
+		session.billPreview?.lines[0].amount = -79_000
+		await pay.follow()
+		#expect(session.billPreviews == reads, "nothing says it changed")
+		await workspace.perform(Self.rename)
+		await pay.follow()
+		#expect(pay.lines.map(\.value.amount) == [-79_000, -2_000, -9_000] && pay.lines[2].field?.text == "90.00")
+
+		try #require(pay.lines[2].field).type("30.00")
+		await pay.follow()
+		session.billPreview?.lines[2].amount = -4_000
+		await workspace.perform(Self.rename)
+		await pay.follow()
+		#expect(pay.lines.map(\.value.amount) == [-85_000, -2_000, -3_000] && pay.lines[2].field?.text == "30.00")
+		#expect(await pay.save(having: pay.linesToRead))
+		let after = session.billPreviews
+		await workspace.perform(Self.rename)
+		await pay.follow()
+		#expect(session.billPreviews == after, "what it paid isn't read as another payment while it closes")
 	}
 
 	@Test func markPaidWaitsForTheNewestCheck() async throws {
@@ -249,6 +365,123 @@ struct ReadBeforeSavingTests {
 		#expect(await !linking.save(having: read) && written == 0)
 		#expect(await linking.save(having: linking.purpose.linesToRead), "\(linking.problem ?? "")")
 		#expect(written == 1)
+	}
+
+	/// The core's answer comes with an envelope, and another one can take its place while the dialog is open.
+	private func filedUnder(_ envelope: String) -> TransferQuestion {
+		var question = Self.deposit(outOf: nil)
+		(question.answer, question.categoryId) = (.savings, envelope)
+		return question
+	}
+
+	private func savesOnlyTheEnvelopeRead(_ lines: () -> LinesToRead, save: Save) async {
+		let read = lines()
+		#expect(read.newLines(since: LinesToRead()).contains("Envelope, Savings"))
+		session.question = filedUnder("savings-b")
+		#expect(await !save(read) && written == 0)
+		#expect(lines().newLines(since: read) == ["Envelope, Investments"])
+		#expect(await !save(read) && written == 0, "it's known, and still not on screen")
+		#expect(await save(lines()) && written == 1)
+		#expect("\(String(describing: session.commands.last))".contains("savings-b"))
+	}
+
+	@Test func anEnvelopeFilledInForMoneyMovingInIsReadFirst() async throws {
+		session.savings = .several(categoryIds: ["savings-a", "savings-b"])
+		session.question = filedUnder("savings-a")
+		let move = MoveMoneyModel(workspace: await workspace(), fromID: "brokerage", reader: FakeAmounts.reader)
+		await move.load()
+		move.toID = "checking"
+		move.typeAmount("50.00")
+		await move.refreshPreview()
+		await savesOnlyTheEnvelopeRead({ move.linesToRead }, save: move.save(having:))
+	}
+
+	@Test func anEnvelopeFilledInForATransactionThatMovesMoneyIsReadFirst() async throws {
+		session.savings = .several(categoryIds: ["savings-a", "savings-b"])
+		session.question = filedUnder("savings-a")
+		let editor = TransactionEditorModel(workspace: await workspace(), accountID: "checking", reader: FakeAmounts.reader)
+		await editor.load()
+		await editor.choose(try #require(session.payeeList.first { $0.id == "to-brokerage" }))
+		editor.isDeposit = true
+		editor.typeAmount("50.00")
+		await editor.refreshTransfer()
+		await savesOnlyTheEnvelopeRead({ editor.linesToRead }, save: editor.save(having:))
+	}
+
+	@Test func anEnvelopeFilledInForMarkAsMoveMoneyIsReadFirst() async throws {
+		session.savings = .several(categoryIds: ["savings-a", "savings-b"])
+		session.question = filedUnder("savings-a")
+		let from = TransferFakeSession.transfer("a", account: "brokerage", other: "checking", amount: -5_000, counterpart: nil)
+		let to = TransferFakeSession.transfer("b", account: "checking", other: "brokerage", amount: 5_000, counterpart: nil)
+		let linking = LinkMoneyModel(workspace: await workspace(), from: from, to: to, question: filedUnder("savings-a"))
+		await linking.load()
+		await savesOnlyTheEnvelopeRead({ linking.purpose.linesToRead }, save: linking.save(having:))
+	}
+
+	/// With one envelope of the kind, the dialog names it, so that's the one it saves.
+	@Test func theOnlyEnvelopeOfAKindIsTheOneThatsSaved() async throws {
+		session.savings = .several(categoryIds: ["savings-a", "savings-b"])
+		session.question = filedUnder("savings-a")
+		let move = MoveMoneyModel(workspace: await workspace(), fromID: "brokerage", reader: FakeAmounts.reader)
+		await move.load()
+		move.toID = "checking"
+		move.typeAmount("50.00")
+		await move.refreshPreview()
+		let read = move.linesToRead
+		session.savings = .one(categoryId: "savings-b")
+		await move.workspace.perform(Self.rename)
+		#expect(await !move.save(having: read) && written == 1 && move.purpose.fixedEnvelope?.id == "savings-b")
+		#expect(await move.save(having: move.linesToRead))
+		#expect("\(String(describing: session.commands.last))".contains("savings-b"))
+	}
+
+	// MARK: What we fill in
+
+	@Test func aLoanPaymentIsReadBeforeItIsSaved() async throws {
+		session.toLoan = true
+		session.defaults = .filled(total: 41_200, interest: 2_000, escrow: 1_500, principalCategoryId: "carloan-cat", interestCategoryId: "interest", escrowCategoryId: "savings-a")
+		let pay = MoveMoneyModel(workspace: await workspace(), fromID: "checking", reader: FakeAmounts.reader)
+		await pay.load()
+		pay.toID = "carloan"
+		let read = pay.linesToRead
+		#expect(await !pay.save(having: read) && written == 0)
+		#expect(Set(pay.linesToRead.newLines(since: read)) == [
+			"Amount, 412.00", "Interest, 20.00", "Escrow, 15.00", "Principal, 377.00", "Principal, Car Loan", "Interest, Loan interest", "Escrow, Savings"
+		])
+		#expect(await pay.save(having: pay.linesToRead) && session.payments.map(\.escrow) == [1_500])
+	}
+
+	@Test func whatAPayeeBringsToATransactionIsReadBeforeItIsSaved() async throws {
+		session.memory = PayeeMemory(categoryId: "savings-a", amount: -4_000, date: "2026-11-02")
+		let editor = TransactionEditorModel(workspace: await workspace(), accountID: nil, reader: FakeAmounts.reader)
+		let before = editor.linesToRead
+		await editor.load()
+		#expect(editor.linesToRead.newLines(since: before) == ["Account, Checking"])
+		let read = editor.linesToRead
+		await editor.choose(PayeeDetail(id: "cafe", name: "Harbor Cafe", transferAccountId: nil, favorite: false, learnCategories: false, transactions: 1))
+		#expect(await !editor.save(having: read) && written == 0)
+		#expect(editor.linesToRead.newLines(since: read) == ["Amount, 40.00", "Envelope, Savings"])
+		#expect(await editor.save(having: editor.linesToRead) && written == 1)
+	}
+
+	// MARK: Applying a rule
+
+	/// Cancel closes it for good, even while the list is being read again.
+	@Test func aRuleClosedWhileItsListIsReadStaysClosedAndChangesNothing() async throws {
+		let match = { (amount: Int64) in
+			RuleMatch(
+				transactionId: "row", parentId: nil, date: "2026-11-10", accountId: "checking", amount: amount, payeeId: nil, categoryId: nil, notes: nil,
+				changes: [], splitLines: [], reconciled: false, mayNeedActual: false
+			)
+		}
+		let workspace = await workspace(), rules = RulesModel(workspace: workspace)
+		session.ruleMatches = [match(-1_000)]
+		await rules.preview(.saved(ruleId: "rule"))
+		try #require(rules.applying?.selected == ["row"])
+		await workspace.perform(Self.rename)
+		session.ruleMatches = [match(-2_000)]
+		session.meanwhile = { @MainActor in rules.applying = nil }
+		#expect(await !rules.apply() && rules.applying == nil && written == 1, "only the rename is written")
 	}
 
 	@Test func movingMoneyInNeverSavesPastWhatTheDepositLeaves() async throws {
