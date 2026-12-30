@@ -1123,6 +1123,13 @@ fn a_balance_that_stops_including_its_interest_gives_a_stretch_back() {
 	let before = (settings(&book), added(&book), unpaid(&book));
 	assert!(!before.1.is_empty());
 	save(&mut book, includes);
+	// The stretch was over before the last payment, so the start stays (INT-4.1g).
+	let said = settings(&book);
+	assert_eq!(said.accrue_from, day("2026-11-16"));
+	assert_eq!(
+		(said.last_paid, said.set_up_paid),
+		(before.0.last_paid, before.0.set_up_paid)
+	);
 	run(&mut book, "2027-01-20");
 	assert!(added(&book).is_empty());
 	save(&mut book, lacks);
