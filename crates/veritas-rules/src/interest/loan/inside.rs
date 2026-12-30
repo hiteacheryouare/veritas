@@ -650,7 +650,7 @@ impl<'a> Walk<'a> {
 	}
 
 	/// What of a month's figure is for some days.
-	fn month_part(
+	pub(super) fn month_part(
 		&self,
 		figure: Money,
 		due: CivilDate,

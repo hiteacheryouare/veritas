@@ -1415,6 +1415,38 @@ fn a_payoff_pays_none_of_what_later_borrowing_charges() {
 	}
 }
 
+/// INT-11.1: interest a payment paid isn't in the books as well when a payoff
+/// keeps its row up. With interest from Nov 25, 1804 is left of the days before
+/// Dec 18, and of 1500 typed for Dec 5, 1400 is.
+#[test]
+fn a_row_a_payoff_keeps_up_has_none_of_what_interest_paid() {
+	for (paid_on, paid, figure, short, entry) in [
+		("2026-12-18", 3_338, 6_447, 6_846, 4_643),
+		("2026-12-05", 835, 1_500, 0, 100),
+	] {
+		for clears in [None, Some(false), Some(true)] {
+			let mut book = nobody_pays(false, "2027-02-04");
+			pays(&mut book, paid_on, 0, paid);
+			says_unpaid(&mut book, figure);
+			let whole = owed(&book);
+			pays(&mut book, "2027-01-01", whole - short, 0);
+			if clears == Some(false) {
+				clear(&mut book, "2026-12-31");
+			}
+			let moved = stretch("2026-11-25", Some("2027-01-10"));
+			set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
+			run(&mut book, "2027-02-04");
+			assert_eq!(typed(&book), vec![on(paid_on, entry)], "{clears:?}");
+			let before = (added(&book), offers(&book), owed(&book));
+			if clears == Some(true) {
+				clear(&mut book, "2026-12-31");
+			}
+			let after = (added(&book), offers(&book), owed(&book));
+			assert_eq!(before, after, "{clears:?}");
+		}
+	}
+}
+
 /// INT-4.1h: a payoff's principal pays the rest of a month its stretch ended in
 /// before a row gets any back, so a row cleared at more than it comes to leaves
 /// less for it.

@@ -911,10 +911,11 @@ impl<'a> Walk<'a> {
 			let Some(above) = self.by_payoffs.above.get(&period.end) else {
 				continue;
 			};
+			let above = (*above).min(self.beyond_charges(period)?);
 			let part = if self.loan.splits_at(period, (day, never)) {
-				self.share_before(day, period, *above)?
+				self.share_before(day, period, above)?
 			} else if period.end == day && !never {
-				*above
+				above
 			} else {
 				continue;
 			};
@@ -925,6 +926,28 @@ impl<'a> Walk<'a> {
 			}
 		}
 		Ok((before, across, running))
+	}
+
+	/// How far a row is above what its days charge before any payment. Interest a
+	/// payment paid of them isn't in the row as well when a payoff keeps it up.
+	fn beyond_charges(&self, period: &InterestPeriod) -> Result<Money, CoreError> {
+		let has = self.has_period(period.end).unwrap_or(Money::ZERO);
+		let own = period.transaction.as_ref();
+		let others = self.rows.iter();
+		let others = others.filter(|row| own.is_none() || row.id.as_ref() != own);
+		let balances = Balances::new(others, self.loan.added, &self.capitalizes)?;
+		let days = self.days_of(period)?;
+		if let Some(charges) = self.charged(&balances, days)? {
+			return Ok(less(has, charges));
+		}
+		let mut charges = Money::ZERO;
+		let mut due = interest_day_from(day_after(days.from)?, self.loan.day)?;
+		while self.due_before(due)? <= days.through {
+			let figure = self.month(&balances, due)?;
+			charges = more(charges, self.month_part(figure, due, days)?);
+			due = self.due_after(due)?;
+		}
+		Ok(less(has, charges))
 	}
 
 	/// The part of an amount of a row's that is for its days before `day`, when
