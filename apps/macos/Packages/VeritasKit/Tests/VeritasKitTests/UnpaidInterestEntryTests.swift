@@ -61,6 +61,26 @@ struct UnpaidInterestEntryTests {
 		)
 	}
 
+	@Test func aToastNeverCountsItAsAMonth() {
+		func says(_ effect: InterestEffect) -> String { AppClock.$override.withValue(AppClock(day: "2026-04-10")) { InterestNews(step: 1, effect: effect).message } }
+		let alone = InterestAdded(entries: 1, months: 0, month: nil, unpaidOn: ["2026-03-20"])
+		#expect(says(.added(alone)) == "Added the unpaid interest on Mar 20" && says(.changed(alone)) == "Changed the unpaid interest on Mar 20")
+		let withOneMonth = InterestAdded(entries: 2, months: 1, month: "2026-03-31", unpaidOn: ["2026-03-20"])
+		#expect(says(.added(withOneMonth)) == "Added 2 interest entries", "the month isn't all it added")
+		let twoOfThem = InterestAdded(entries: 4, months: 2, month: nil, unpaidOn: ["2026-02-20", "2026-03-20"])
+		#expect(says(.added(twoOfThem)) == "Added 4 interest entries" && says(.changed(twoOfThem)) == "Changed 4 interest entries")
+	}
+
+	@Test func addingThemAllSaysHowManyEntriesThereWere() async throws {
+		let session = UnpaidEntrySession()
+		let workspace = WorkspaceModel(library: UnpaidEntryLibrary(session: session), format: MoneyFormat())
+		await workspace.openDocument(session.file)
+		try #require(workspace.phase == .open)
+		let added = await InterestAnswers(workspace: workspace).addAll(in: "carloan", count: InterestAdded(entries: 2, months: 1, month: "2026-03-31", unpaidOn: ["2026-03-20"]))
+		#expect(added?.message == "Added 2 interest entries")
+		await workspace.closeBudget()
+	}
+
 	@Test func movingItsPaymentSaysWhereItWent() {
 		AppClock.$override.withValue(AppClock(day: "2026-04-10")) {
 			#expect(InterestNews(step: 1, effect: .movedUnpaid(to: "2026-03-22")).message == "Moved the unpaid interest to Mar 22")

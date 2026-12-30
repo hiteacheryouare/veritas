@@ -370,7 +370,8 @@ public struct InterestWords: Equatable, Sendable {
 	public static let skipInstead = "If there was no interest, skip it instead."
 
 	public static func interest(_ end: String) -> String { "\(month(end))'s interest" }
-	private func unpaid(on date: String) -> String { "unpaid interest on \(day(date))" }
+	private func unpaid(on date: String) -> String { Self.unpaid(on: date, today: today) }
+	private static func unpaid(on date: String, today: String) -> String { "unpaid interest on \(day(date, today: today))" }
 
 	/// "January's interest", or for what the person typed, "Unpaid interest on Jan 20".
 	public func name(_ entry: InterestEntry) -> String { entry.unpaidId == nil ? Self.interest(entry.end) : "\(Self.unpaidInterest) on \(day(entry.end))" }
@@ -455,12 +456,13 @@ public struct InterestWords: Equatable, Sendable {
 	public static func added(_ end: String) -> String { "Added \(month(end))'s interest" }
 	/// `date` is where it went, which they can choose.
 	public func added(_ entry: InterestEntry, on date: String) -> String { entry.unpaidId == nil ? Self.added(entry.end) : "Added the \(unpaid(on: date))" }
-	public static func added(_ added: InterestAdded) -> String {
-		added.month.map { Self.added($0) } ?? "Added interest for \(added.months) months"
-	}
+	public static func added(_ added: InterestAdded, today: String) -> String { "Added \(entries(added, today: today))" }
+	public static func changed(_ changed: InterestAdded, today: String) -> String { "Changed \(entries(changed, today: today))" }
 
-	public static func changed(_ changed: InterestAdded) -> String {
-		changed.month.map { "Changed \(month($0))'s interest" } ?? "Changed interest for \(changed.months) months"
+	/// Unpaid interest someone typed is no month's, so with one of those among them they are counted as entries.
+	private static func entries(_ entries: InterestAdded, today: String) -> String {
+		if let typed = entries.unpaidOn.first { return entries.entries == 1 ? "the \(unpaid(on: typed, today: today))" : "\(entries.entries) interest entries" }
+		return entries.month.map(interest) ?? "interest for \(entries.months) months"
 	}
 
 	/// It follows the payment it is about.
@@ -734,10 +736,11 @@ public struct InterestNews: Equatable, Sendable {
 	public let effect: InterestEffect
 
 	public var message: String {
-		switch effect {
-		case .added(let months): InterestWords.added(months)
-		case .changed(let months): InterestWords.changed(months)
-		case .movedUnpaid(let date): InterestWords.movedUnpaid(to: date, today: WorkspaceModel.today())
+		let today = WorkspaceModel.today()
+		return switch effect {
+		case .added(let entries): InterestWords.added(entries, today: today)
+		case .changed(let entries): InterestWords.changed(entries, today: today)
+		case .movedUnpaid(let date): InterestWords.movedUnpaid(to: date, today: today)
 		}
 	}
 }

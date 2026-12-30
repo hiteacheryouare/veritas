@@ -109,7 +109,7 @@ public final class InterestAnswers {
 	/// Every account's, or one's.
 	public func addAll(in accountID: String?, count: InterestAdded) async -> Added? {
 		guard count.entries > 0 else { return nil }
-		return await adding(.addAll(accountId: accountID), to: accountID, saying: InterestWords.added(count))
+		return await adding(.addAll(accountId: accountID), to: accountID, saying: InterestWords.added(count, today: words.today))
 	}
 
 	@discardableResult

@@ -258,6 +258,8 @@ Every field that takes a rate.
 | After several months at once | Added interest for {n} months |
 | After a change to a loan's setup that adds none, one month | Changed {month}'s interest |
 | The same, several months | Changed interest for {n} months |
+| Either, for only unpaid interest typed in Loan details | Added the unpaid interest on {date}, or Changed the unpaid interest on {date} |
+| Either, for several entries with any of those among them | Added {n} interest entries, or Changed {n} interest entries |
 | After the payment that unpaid interest typed in Loan details is about moves, and the entry with it | Moved the unpaid interest to {date} |
 | Toast button | Undo |
 | VoiceOver, after adding | Added {month}'s interest, balance {balance} |

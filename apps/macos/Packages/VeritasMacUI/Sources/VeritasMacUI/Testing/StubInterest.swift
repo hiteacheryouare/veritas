@@ -364,7 +364,9 @@ final class StubInterest: @unchecked Sendable {
 			loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 24_618, chargedOnAdded: .notYet)
 		case .unpaidWaiting:
 			found.waiting = open([Self.unpaidEntry, Self.loansOctober])
-			if !found.waiting.isEmpty { found.canAdd = InterestAdded(entries: UInt32(found.waiting.count), months: 1, month: "2026-10-31") }
+			if !found.waiting.isEmpty {
+				found.canAdd = InterestAdded(entries: UInt32(found.waiting.count), months: 1, month: "2026-10-31", unpaidOn: found.waiting.filter { $0.unpaidId != nil }.map(\.end))
+			}
 		case .unpaidMayBeThere, .unpaidReconciledPast, .unpaidPartlyPaid:
 			var typed = Self.unpaidEntry
 			switch scene {
