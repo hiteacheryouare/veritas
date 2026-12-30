@@ -87,7 +87,8 @@ final class PinsJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		second.rightClick()
 		app.menuItems["Move Up"].click()
-		XCTAssertTrue(waitUntil { second.reveal(in: list).frame.minY < first.frame.minY }, "Move Up puts Visa above Checking")
+		second.reveal(in: list)
+		XCTAssertTrue(waitUntil { second.frame.minY < first.frame.minY }, "Move Up puts Visa above Checking")
 		attachScreenshot(of: app, named: "pins-reordered")
 	}
 
