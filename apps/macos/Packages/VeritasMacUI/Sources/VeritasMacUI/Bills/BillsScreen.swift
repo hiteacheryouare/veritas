@@ -315,8 +315,7 @@ struct BillLane<Item, Card: View, Accessory: View>: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier(id)
+		.outerContainerIdentifier(id)
 	}
 }
 
