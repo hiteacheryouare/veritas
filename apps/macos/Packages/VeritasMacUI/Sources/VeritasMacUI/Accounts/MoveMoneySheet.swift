@@ -188,30 +188,31 @@ private struct LoanSplit: View {
 				.font(.text(.heading, weight: .semibold))
 			Explainer("Interest is what the lender charges, and principal is the part that lowers what you owe.")
 			GroupedRows {
-				HStack(spacing: Spacing.s3) {
-					VStack(alignment: .leading, spacing: Spacing.s0) {
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					HStack(spacing: Spacing.s3) {
 						Text("Interest")
-						if let blank {
-							Text(blank)
-								.font(.text(.caption))
+						Spacer()
+						if model.interestIsEstimate {
+							Text(InterestWords.about)
 								.foregroundStyle(.textSecondary)
-								.fixedSize(horizontal: false, vertical: true)
-								.accessibilityIdentifier("moveMoney.blank")
+								.accessibilityIdentifier("moveMoney.about")
 						}
+						AmountTextField(field: model.interest, takesFocus: false, label: "Interest")
+							.frame(width: 120)
+							.accessibilityIdentifier("moveMoney.interest")
+						EnvelopeMenu(groups: model.envelopes, selection: $model.interestCategoryID, none: EnvelopeWords.choose)
+							.accessibilityIdentifier("moveMoney.interestEnvelope")
 					}
-					Spacer()
-					if model.interestIsEstimate {
-						Text(InterestWords.about)
+					if let blank {
+						Text(blank)
+							.font(.text(.caption))
 							.foregroundStyle(.textSecondary)
-							.accessibilityIdentifier("moveMoney.about")
+							.fixedSize(horizontal: false, vertical: true)
+							.accessibilityIdentifier("moveMoney.blank")
 					}
-					AmountTextField(field: model.interest, takesFocus: false, label: "Interest")
-						.frame(width: 120)
-						.accessibilityIdentifier("moveMoney.interest")
-					EnvelopeMenu(groups: model.envelopes, selection: $model.interestCategoryID, none: EnvelopeWords.choose)
-						.accessibilityIdentifier("moveMoney.interestEnvelope")
 				}
 				.padding(.horizontal, Spacing.s4)
+				.padding(.vertical, Spacing.s2)
 				.frame(minHeight: Size.row)
 				Divider()
 				HStack(spacing: Spacing.s3) {

@@ -49,15 +49,83 @@ struct DialogPicturesTests {
 		}
 	}
 
+	/// The dialog's content in a window that is never put on screen.
+	private func drawn(_ pay: MoveMoneyModel) async throws -> NSWindow {
+		let size = CGSize(width: Size.dialogMedium, height: 900)
+		let host = NSHostingView(rootView: MoveMoneySheet(model: pay).tint(Color.accentFill).frame(width: size.width, height: size.height).background(.surfaceWindow))
+		host.frame = CGRect(origin: .zero, size: size)
+		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.contentView = host
+		for _ in 0..<40 {
+			host.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(25))
+		}
+		return window
+	}
+
+	private func picture(_ name: String, _ window: NSWindow) async throws {
+		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
+		let host = try #require(window.contentView)
+		var pictures: Set<Data> = []
+		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+			window.appearance = NSAppearance(named: appearance)
+			for _ in 0..<20 {
+				host.layoutSubtreeIfNeeded()
+				try await Task.sleep(for: .milliseconds(25))
+			}
+			let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+			host.cacheDisplay(in: host.bounds, to: bitmap)
+			let picture = try #require(bitmap.representation(using: .png, properties: [:]))
+			try picture.write(to: Self.output.appending(path: "\(name)-\(suffix).png"))
+			pictures.insert(picture)
+		}
+		#expect(pictures.count == 2, "\(name) is drawn, and in the dark too")
+	}
+
+	private func aboutFigure() async throws -> MoveMoneyModel {
+		let pay = MoveMoneyModel(workspace: try await InterestScreens.workspace(.whole), fromID: "checking")
+		await pay.load()
+		pay.toID = "carloan"
+		pay.typeAmount("100.00")
+		await pay.refreshPreview()
+		try #require(pay.interestIsEstimate)
+		return pay
+	}
+
 	@Test func theInterestRowWithNoEnvelope() async throws {
 		try await InterestScreens.on {
-			let (_, typed) = try await InterestScreens.moveCountedTwice()
-			for (name, pay) in [("interest-choose-envelope", typed), ("interest-about", try await InterestScreens.moveWhileAdding(typing: ""))] {
+			for (name, pay) in [
+				("interest-choose-envelope", try await InterestScreens.moveCountedTwice().1),
+				("interest-empty", try await InterestScreens.moveWhileAdding(typing: "")),
+				("interest-about", try await aboutFigure()),
+			] {
 				pay.interestCategoryID = nil
-				let window = shown(MoveMoneySheet(model: pay))
-				defer { window.close() }
-				await window.settle(1)
-				try await picture(name, window)
+				try await picture(name, try await drawn(pay))
+			}
+		}
+	}
+
+	/// The note sits under the line, so the field keeps the place it has in the rows below, and a row without one stays a row high.
+	@Test func theInterestNoteLeavesItsFieldInLine() async throws {
+		try await InterestScreens.on {
+			@MainActor func interestAndEscrow(_ pay: MoveMoneyModel) async throws -> (interest: CGRect, escrow: CGRect) {
+				pay.showsEscrowAndFees = true
+				let host = try #require(try await drawn(pay).contentView)
+				let fields = TakeoverWindow.views(in: host, of: FocusingTextField.self).map { host.convert($0.bounds, from: $0) }.sorted { $0.minY < $1.minY }
+				try #require(fields.count == 4, "the amount, interest, escrow and fees")
+				return (fields[1], fields[2])
+			}
+			for envelope in [nil, "interest"] {
+				let empty = try await InterestScreens.moveWhileAdding(typing: "")
+				let filled = try await aboutFigure()
+				(empty.interestCategoryID, filled.interestCategoryID) = (envelope, envelope)
+				let noted = try await interestAndEscrow(empty)
+				let plain = try await interestAndEscrow(filled)
+				#expect(noted.interest.minX == plain.interest.minX && noted.interest.maxX == plain.interest.maxX)
+				let rows = plain.escrow.midY - plain.interest.midY
+				#expect(abs(rows - 2 * (Size.row + 1)) <= 1, "Interest and Principal are \(rows) pt")
+				#expect(noted.escrow.midY - noted.interest.midY > rows + Spacing.s2)
 			}
 		}
 	}
