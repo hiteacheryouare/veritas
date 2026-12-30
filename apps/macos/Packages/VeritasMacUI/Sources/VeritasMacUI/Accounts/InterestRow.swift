@@ -302,6 +302,8 @@ struct InterestAmountPopover: View {
 	@State private var date: Date
 	@State private var amount: AmountFieldModel
 	@State private var typed: Int64?
+	/// What `typed` was read from, so a zero on the way to an amount doesn't turn Return away.
+	@State private var readText: String?
 	@State private var isAdding = false
 
 	init(entry: InterestEntry, answers: InterestAnswers, close: @escaping () -> Void, added: @escaping (InterestAnswers.Added) -> Void) {
@@ -336,15 +338,9 @@ struct InterestAmountPopover: View {
 				}
 				GridRow {
 					PopoverLabel(InterestWords.amountLabel)
-					AmountTextField(field: amount) { exit in
-						switch exit {
-						case .next, .done: add()
-						case .cancel: close()
-						case .previous: break
-						}
-					}
-					.frame(height: Size.controlSmall)
-					.frame(maxWidth: .infinity)
+					AmountTextField(field: amount)
+						.frame(height: Size.controlSmall)
+						.frame(maxWidth: .infinity)
 				}
 			}
 			if typed == 0 {
@@ -357,12 +353,16 @@ struct InterestAmountPopover: View {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("\(id).problem")
 			}
-			PopoverButtons(InterestWords.add, identifier: id, isDisabled: typed == 0 || !answers.canAnswer, cancel: close, run: add)
+			PopoverButtons(InterestWords.add, identifier: id, isDisabled: (typed == 0 && readText == amount.text) || !answers.canAnswer, cancel: close, run: add)
 		}
 		.font(.text(.body))
 		.padding(Spacing.s4)
 		.frame(width: Size.popover)
-		.task(id: amount.text) { typed = await amount.peek() }
+		.task(id: amount.text) {
+			let text = amount.text
+			let figure = await amount.peek()
+			if !Task.isCancelled { (typed, readText) = (figure, text) }
+		}
 		.containerIdentifier("popover.interestAmount")
 	}
 

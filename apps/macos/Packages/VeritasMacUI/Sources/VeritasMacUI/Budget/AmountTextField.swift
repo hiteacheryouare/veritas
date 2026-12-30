@@ -26,6 +26,8 @@ struct AmountTextField: NSViewRepresentable {
 	var exit: ((Exit) -> Void)?
 	/// Runs before Return, Tab or Esc does what it does in the rest of the dialog.
 	var leaving: (() -> Void)?
+	/// What Esc does where no button answers to it.
+	var cancel: (() -> Void)?
 
 	func makeNSView(context: Context) -> FocusingTextField {
 		let view = FocusingTextField()
@@ -97,7 +99,11 @@ struct AmountTextField: NSViewRepresentable {
 			}
 			parent.leaving?()
 			let isTab = selector == #selector(NSResponder.insertTab(_:)) || selector == #selector(NSResponder.insertBacktab(_:))
-			return !isTab && pressesButton(in: control.window)
+			guard !isTab else { return false }
+			if pressesButton(in: control.window) { return true }
+			guard key == .cancel, let cancel = parent.cancel else { return false }
+			cancel()
+			return true
 		}
 
 		/// The dialog's default or cancel button, which answers to the key and not to the field's command.

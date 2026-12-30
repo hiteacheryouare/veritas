@@ -154,6 +154,17 @@ struct SavePressTests {
 		#expect(left == 2 && exits == [.next, .previous] && field.text == "12.50")
 	}
 
+	@Test func escCancelsAFormWithNoCancelButtonAndReturnNeverDoes() {
+		_ = NSApplication.shared
+		let field = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader()), control = NSTextField()
+		var cancelled = 0
+		let form = AmountTextField.Coordinator(parent: AmountTextField(field: field, cancel: { cancelled += 1 }))
+		for key in [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:))] {
+			#expect(!form.control(control, textView: NSTextView(), doCommandBy: key) && cancelled == 0)
+		}
+		#expect(form.control(control, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:))) && cancelled == 1)
+	}
+
 	@Test func aDialogAsksBeforeEveryWayOut() {
 		let center = TakeoverCenter(), id = UUID(), owner = NSObject()
 		var isWriting = true, asked = 0, closed = 0

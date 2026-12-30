@@ -194,10 +194,8 @@ struct HoldPopover: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			Text("Hold for next month")
 				.font(.text(.heading, weight: .semibold))
-			AmountTextField(field: field) { exit in
-				if exit == .cancel { close() } else { hold() }
-			}
-			.frame(width: 160)
+			AmountTextField(field: field, cancel: close)
+				.frame(width: 160)
 			if let problem = field.problem {
 				ProblemNote(text: problem)
 			}
