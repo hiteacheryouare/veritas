@@ -145,6 +145,8 @@ struct CoreAmountField: View {
 	@State private var field: AmountFieldModel
 	/// What this field last wrote, so its own write doesn't reset it.
 	@State private var written: Int64?
+	@State private var key = UUID().uuidString
+	@Environment(\.amountSlots) private var slots
 	let write: (Int64) -> Void
 
 	init(amount: Int64, style: NumberStyle, write: @escaping (Int64) -> Void) {
@@ -155,19 +157,25 @@ struct CoreAmountField: View {
 	}
 
 	var body: some View {
+		let _ = slots?.hold(field, as: key) { save($0) }
 		AmountTextField(field: field, takesFocus: false)
 			.frame(width: 130)
 			.task(id: field.text) {
-				guard !field.isUntouched, let amount = await field.commit(), !Task.isCancelled else { return }
-				written = amount
-				write(amount)
+				guard !field.isUntouched || written != nil, let amount = await field.peek(), !Task.isCancelled else { return }
+				save(amount)
 			}
+			.onDisappear { slots?.drop(key) }
 			.onChange(of: amount) {
 				// The amount changed from outside the field: show it.
 				guard amount != written else { return }
 				field = AmountFieldModel(amount: amount, style: style, reader: CoreAmountReader())
 				written = nil
 			}
+	}
+
+	private func save(_ amount: Int64) {
+		written = amount
+		write(amount)
 	}
 }
 

@@ -17,6 +17,7 @@ struct EditorShell<Controls: View, Preview: View>: View {
 	@ViewBuilder let preview: Preview
 	@State private var isAsking = false
 	@State private var isSaving = false
+	@State private var amounts = AmountSlots()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	static var controlsWidth: CGFloat { 344 }
@@ -55,7 +56,9 @@ struct EditorShell<Controls: View, Preview: View>: View {
 				guard !isSaving else { return }
 				isSaving = true
 				Task {
-					if await save() { dismiss() } else { isSaving = false }
+					if await amounts.commitAll(), await save() { return dismiss() }
+					isSaving = false
+					SelectionSpeech.say(amounts.problem)
 				}
 			}
 			.buttonStyle(.primary)
@@ -63,6 +66,8 @@ struct EditorShell<Controls: View, Preview: View>: View {
 			.disabled(!canSave || isSaving)
 			.accessibilityIdentifier("editor.save")
 		}
+		.environment(\.amountSlots, amounts)
+		.environment(\.takeoverNote, amounts.problem.map { AnyView(ProblemNote(text: $0).accessibilityIdentifier("editor.amountProblem")) })
 		.takeoverHasUnsavedEdits(hasChanges)
 		.takeoverConfirm(ReportCardWords.discardTitle, isPresented: $isAsking, cancelTitle: ReportCardWords.keepEditing) {
 			ConfirmButton(ReportCardWords.discard, role: .destructive) { dismiss() }

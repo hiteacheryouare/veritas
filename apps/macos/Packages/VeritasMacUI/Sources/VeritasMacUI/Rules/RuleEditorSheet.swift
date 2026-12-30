@@ -257,6 +257,10 @@ extension Array {
 final class AmountSlots {
 	@ObservationIgnored private var fields: [String: AmountFieldModel] = [:]
 	@ObservationIgnored private var writers: [String: (Int64) -> Void] = [:]
+	private var unreadable: AmountFieldModel?
+
+	/// Why the last `commitAll` stopped, until that field is typed in again or goes away.
+	var problem: String? { unreadable?.problem }
 
 	func field(_ key: String, amount: Int64, model: any RuleValueContext, write: @escaping (Int64) -> Void) -> AmountFieldModel {
 		writers[key] = write
@@ -266,23 +270,41 @@ final class AmountSlots {
 		return field
 	}
 
+	/// A field that keeps itself, for as long as it's on screen.
+	func hold(_ field: AmountFieldModel, as key: String, write: @escaping (Int64) -> Void) {
+		(fields[key], writers[key]) = (field, write)
+	}
+
+	func drop(_ key: String) {
+		if let field = fields.removeValue(forKey: key), field === unreadable { unreadable = nil }
+		writers[key] = nil
+	}
+
 	func reset() {
 		fields = [:]
 		writers = [:]
+		unreadable = nil
 	}
 
-	/// False when a field can't be read; that field shows why.
+	/// False when a field can't be read, and then `problem` says why.
 	func commitAll() async -> Bool {
 		var readable = true
+		unreadable = nil
 		for (key, field) in fields.sorted(by: { $0.key < $1.key }) {
 			if let amount = await field.commit() {
 				writers[key]?(amount)
 			} else {
 				readable = false
+				if fields[key] === field { unreadable = unreadable ?? field }
 			}
 		}
 		return readable
 	}
+}
+
+extension EnvironmentValues {
+	/// The amounts an editor reads before it saves.
+	@Entry var amountSlots: AmountSlots?
 }
 
 /// The value part of a When or Then row, chosen by the value's kind.
