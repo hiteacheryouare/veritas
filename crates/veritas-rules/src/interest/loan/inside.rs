@@ -199,8 +199,8 @@ impl<'a> Walk<'a> {
 		if !was_off {
 			self.still_below(on, below);
 		}
-		// With no row yet, what earlier payoffs paid of it is only in theirs.
-		let paid = if settles && !(inside && self.has_row_across(on)?) {
+		// With no row after them, what earlier payoffs paid of it is only in theirs.
+		let paid = if settles && !self.has_row_in(on, None) {
 			unpaid.min(less(has_paid, self.prepaid))
 		} else {
 			Money::ZERO
@@ -286,13 +286,17 @@ impl<'a> Walk<'a> {
 
 	/// Whether the period a day is in has a row in the balance.
 	fn has_row_across(&self, on: CivilDate) -> Result<bool, CoreError> {
-		let last = interest_day_from(on, self.loan.day)?;
-		let aside = self.loan.before.periods.range(on..=last).next();
+		Ok(self.has_row_in(on, Some(interest_day_from(on, self.loan.day)?)))
+	}
+
+	/// Whether a period that ends from a day on, and by `last`, has one.
+	fn has_row_in(&self, on: CivilDate, last: Option<CivilDate>) -> bool {
+		let is_in = |end: &CivilDate| *end >= on && last.is_none_or(|last| *end <= last);
 		let booked = |row: &LoanRow| {
-			let ends = matches!(row.adds, Some(Adds::Period(end)) if end >= on && end <= last);
+			let ends = matches!(&row.adds, Some(Adds::Period(end)) if is_in(end));
 			row.id.is_some() && ends
 		};
-		Ok(aside.is_some() || self.loan.rows.iter().any(booked))
+		self.loan.before.periods.keys().any(is_in) || self.loan.rows.iter().any(booked)
 	}
 
 	/// Keeps our rows so far from coming to more than they did.

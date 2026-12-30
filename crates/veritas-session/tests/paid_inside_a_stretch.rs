@@ -1382,6 +1382,20 @@ fn what_a_payoff_paid_of_the_days_under_way_is_kept() {
 	}
 }
 
+/// INT-4.1h: a row a payoff's principal paid stays, also when the interest of a
+/// payment after it covers an earlier month whose row was used down to nothing.
+#[test]
+fn a_month_used_down_to_nothing_takes_nothing_of_a_payoff() {
+	let mut book = nobody_pays(true, "2027-02-04");
+	pays(&mut book, "2026-12-04", 1_253, 6_800);
+	uses_all(&mut book);
+	let rows = ["2026-11-01", "2026-12-01", "2027-02-01"].map(|end| on(end, 6_800));
+	assert_eq!((added(&book), owed(&book)), (rows.to_vec(), 1_219_147));
+	pays(&mut book, "2026-12-02", 1_220_400, 0);
+	assert_eq!((added(&book), offers(&book)), (rows.to_vec(), vec![]));
+	assert_eq!((owed(&book), unpaid(&book)), (-1_253, 0));
+}
+
 /// INT-4.1h: with no row for them yet, the days before a payoff of principal
 /// alone stay unpaid, since what it paid of them shows in the balance.
 #[test]
