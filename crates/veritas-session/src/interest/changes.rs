@@ -4,6 +4,7 @@ use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, Money, PeriodStatus, Row, Transaction,
 	TransactionId,
 };
+use veritas_rules::{InterestBook, LinkedRows};
 
 use super::redo::{Figure, Reworked, Stays, magnitude};
 use super::spans::RemovedPayment;
@@ -66,6 +67,8 @@ pub fn with_changes(
 ) -> Result<(Vec<Row>, InterestChanges), CoreError> {
 	let rows = with_due(data, account, rows, today, now_ms)?;
 	let after = crate::writes::applied(data, &rows);
+	// Interest too large to hold is only found by working it out.
+	InterestBook::of_account(&LinkedRows::new(&after), today, account)?.entries(account)?;
 	let mut now = booked(&after, account);
 	let mut changes = InterestChanges {
 		stays,

@@ -340,16 +340,20 @@ fn a_loan_grows_by_hundreds_of_percent() {
 #[test]
 fn a_loan_that_outgrows_what_we_can_hold_is_refused_whole() {
 	let book = owing("2027-01-01", AccountLabel::PersonalLoan, 1_200_000);
-	let saved = plan(&book, |details| {
+	let planned = plan(&book, |details| {
 		details.rate_e8 = Some(1_000_000_000);
 		details.method = LoanMethod::Daily365;
 		details.paying = Paying::No {
 			since: day("2020-01-01"),
 			interest: StillBuilding::Yes,
-			added: ChargedOnAdded::From(day("2020-01-01")),
+			added: ChargedOnAdded::AsAdded,
 		};
-	});
-	assert_eq!(saved.unwrap_err(), CoreError::Overflow);
+	})
+	.unwrap();
+	let answers = (planned.stays, planned.removed.payments);
+	let when = (book.today, 0.0);
+	let saved = interest::with_changes(book.data(), &loan(), planned.rows, answers, when);
+	assert!(matches!(saved, Err(CoreError::Overflow)), "{saved:?}");
 }
 
 /// INT-4.6's rows, through the form and the daily run.
