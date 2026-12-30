@@ -501,7 +501,9 @@ private struct UpgradeAccountRow: View {
 				.accessibilityIdentifier("upgrade.accountType.\(row.detected.accountId)")
 				Spacer()
 			}
-			Text(row.chosen.title).font(.text(.body, weight: .semibold))
+			if row.chosen.title != row.chosen.headline {
+				Text(row.chosen.title).font(.text(.body, weight: .semibold))
+			}
 			Text(row.chosen.sentence).fixedSize(horizontal: false, vertical: true)
 			Text(row.chosen.reason).foregroundStyle(.textSecondary)
 			if let line = row.chosen.onBudgetLoanLine {

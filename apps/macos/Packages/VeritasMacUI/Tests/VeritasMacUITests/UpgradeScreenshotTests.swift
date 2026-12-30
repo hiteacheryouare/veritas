@@ -49,6 +49,19 @@ struct UpgradeScreenshotTests {
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "confirm", size: CGSize(width: 560, height: 520))
 	}
 
+	@Test func eachAccountNamesItsTypeOnce() async throws {
+		let (workspace, model) = await loaded()
+		model.step = .accounts
+		let carLoan = try #require(model.accountRows.first { $0.detected.accountId == "carloan" })
+		await model.choose(try #require(carLoan.chosen.choices.first { $0.code == "vehicle" }), for: carLoan)
+		try #require(model.accountRows.contains { $0.chosen.label != nil }, "the car loan has a type picked")
+		let texts = try DrawnText.texts(in: UpgradeSheet(model: model, format: workspace.format), size: CGSize(width: 560, height: 2000))
+		for row in model.accountRows {
+			let shown = texts.drop { !$0.hasPrefix(row.chosen.name) }.dropFirst().prefix { !$0.hasSuffix("budget") }
+			#expect(shown.filter { $0 == row.chosen.headline }.count == 1, "\(row.chosen.name) names \(row.chosen.headline) once: \(Array(shown))")
+		}
+	}
+
 	@Test func anAccountTypeChosenOnTheAccountsStepIsConfirmedAndApplied() async throws {
 		let (_, model) = await loaded()
 		let row = try #require(model.accountRows.first { $0.detected.accountId == "carloan" })
