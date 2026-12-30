@@ -142,8 +142,7 @@ private struct FailureNotice: View {
 					.onAppear { AccessibilityNotification.Announcement(message).post() }
 			}
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("importFrom.failure")
+		.containerIdentifier("importFrom.failure")
 	}
 
 	private var action: Notice.Action? {

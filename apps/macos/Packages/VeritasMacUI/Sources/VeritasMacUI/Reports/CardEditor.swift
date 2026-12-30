@@ -545,8 +545,7 @@ struct CardEditor: View {
 				ConditionsEditor(conditions: line(index).conditions, matchAny: line(index).conditionsOr, names: model.names, style: model.numberStyle)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
-			.accessibilityElement(children: .contain)
-			.accessibilityIdentifier("cardEditor.line.\(index)")
+			.containerIdentifier("cardEditor.line.\(index)")
 			.id(lineRows.id(at: index))
 			Divider().overlay(Color.separator)
 		}

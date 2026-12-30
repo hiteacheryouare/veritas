@@ -42,8 +42,7 @@ struct WrappedWall: View {
 			.padding(.top, WrappedWallGeometry.top)
 			.padding(.bottom, WrappedWallGeometry.bottom)
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("wrapped.wall")
+		.containerIdentifier("wrapped.wall")
 	}
 }
 

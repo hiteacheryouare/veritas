@@ -64,7 +64,6 @@ private struct AccountLine: View {
 		}
 		.padding(Spacing.s4)
 		.cardSurface()
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("ynab.account.line.\(index)")
+		.containerIdentifier("ynab.account.line.\(index)")
 	}
 }

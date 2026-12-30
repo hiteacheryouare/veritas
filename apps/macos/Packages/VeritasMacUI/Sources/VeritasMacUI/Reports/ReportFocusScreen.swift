@@ -47,7 +47,7 @@ struct ReportFocusScreen: View {
 			.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 			.reportEditor(model)
 			.task(id: workspace.changeCount) { await model.load() }
-			.outerContainerIdentifier("screen.reportFocus")
+			.containerIdentifier("screen.reportFocus")
 	}
 }
 

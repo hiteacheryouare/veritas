@@ -542,8 +542,7 @@ struct ReportLegend: View {
 				.scrollIndicators(.automatic)
 			}
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("customReport.legend")
+		.containerIdentifier("customReport.legend")
 		.reportsFrame("customReport.legend")
 	}
 
@@ -578,8 +577,7 @@ private struct CustomReportTable: View {
 		let total = line(id: "total", title: "Total", height: 36, rule: .strong, weight: .bold, headings: headings,
 			amounts: (settings.totalMode ? [] : data.intervals.map(\.interval.amount)) + [data.total])
 		PinnedTable(leadingHeading: settings.groupBy.title, headings: headings, lines: groups + [total])
-			.accessibilityElement(children: .contain)
-			.accessibilityIdentifier("customReport.table")
+			.containerIdentifier("customReport.table")
 	}
 
 	/// The last amount is the line's total, set heavier than the intervals.

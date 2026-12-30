@@ -105,8 +105,7 @@ private struct StoredBudgetRow: View {
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s3)
 		.frame(minHeight: Size.row)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("settings.storage.row.\(budget.id)")
+		.containerIdentifier("settings.storage.row.\(budget.id)")
 	}
 
 	private var detail: String {

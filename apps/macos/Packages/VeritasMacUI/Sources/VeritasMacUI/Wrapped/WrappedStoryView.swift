@@ -94,8 +94,7 @@ struct WrappedStoryView: View {
 		.task(id: workspace.changeCount) { await model.load() }
 		.toolbar(.hidden, for: .windowToolbar)
 		.environment(\.colorScheme, .dark)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("wrapped.story")
+		.containerIdentifier("wrapped.story")
 	}
 
 	private func close() {

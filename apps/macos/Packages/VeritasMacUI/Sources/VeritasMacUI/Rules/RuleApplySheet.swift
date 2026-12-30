@@ -103,8 +103,7 @@ private struct ApplyRow: View {
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
 		.background(row.movesReconciledBalance ? AnyShapeStyle(Color.moneyLow.opacity(0.08)) : AnyShapeStyle(.clear))
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("applyRule.row.\(row.id)")
+		.containerIdentifier("applyRule.row.\(row.id)")
 	}
 
 	private func changeLine(_ change: RuleFieldChange) -> some View {

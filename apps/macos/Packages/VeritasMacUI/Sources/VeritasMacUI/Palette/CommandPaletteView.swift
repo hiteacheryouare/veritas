@@ -41,8 +41,7 @@ struct CommandPaletteView: View {
 				.accessibilityHidden(true)
 		}
 		.onChange(of: query) { highlighted = results.first?.id }
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("palette")
+		.containerIdentifier("palette")
 	}
 
 	private var field: some View {

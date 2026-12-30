@@ -109,7 +109,7 @@ struct MagicMoneyScreen: View {
 			await takeReply { await model.paste() }
 		}
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
-		.outerContainerIdentifier("screen.magicMoney")
+		.containerIdentifier("screen.magicMoney")
 	}
 
 	@ViewBuilder private var parts: some View {

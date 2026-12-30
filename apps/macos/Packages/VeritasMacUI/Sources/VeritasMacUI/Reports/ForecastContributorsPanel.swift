@@ -42,8 +42,7 @@ struct ForecastContributorsPanel: View {
 		}
 		.padding(Spacing.s4)
 		.cardSurface()
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("forecast.contributors")
+		.containerIdentifier("forecast.contributors")
 	}
 
 	@ViewBuilder private var tables: some View {
