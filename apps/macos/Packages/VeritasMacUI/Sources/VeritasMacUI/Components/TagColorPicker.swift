@@ -52,6 +52,7 @@ struct TagColorPicker: View {
 		// With the keys in the field, macOS closes the popover on Esc before the button above hears it.
 		.onExitCommand(perform: cancel)
 		.containerIdentifier("tagColor.picker")
+		.accessibilityAction(.escape, cancel)
 	}
 
 	private func cancel() {
