@@ -253,6 +253,10 @@ struct InterestSecondPressTests {
 			defer { window.close() }
 			try await Press.press("changes.back", in: window)
 			#expect(await window.until(10) { Press.inPopover("popover.stretch", of: window) != nil }, "the stretch is open again")
+			let opened = try #require(Press.popovers(of: window).first).frame
+			await window.settle(0.6)
+			let stays = try #require(Press.popovers(of: window).first).frame
+			#expect(abs(opened.minX - stays.minX) <= 1 && abs(opened.minY - stays.minY) <= 1, "it opens where it stays: \(opened) \(stays)")
 			#expect(model.review == nil && window.center.entries.count == 1)
 			let dates = Press.popovers(of: window).compactMap(\.contentView).flatMap { TakeoverWindow.views(in: $0, of: NSDatePicker.self) }.map { CivilDate.text($0.dateValue) }
 			#expect(dates.contains("2026-03-01"), "\(dates)")

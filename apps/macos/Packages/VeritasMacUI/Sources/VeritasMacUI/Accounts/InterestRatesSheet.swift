@@ -241,7 +241,7 @@ struct InterestRatesSheet: View {
 		opening.shownAgain()
 		guard let reviewed = model.takeReviewed() else { return }
 		Task {
-			// A popover can't open from a dialog that is still coming back.
+			// A popover opened while the dialog is still coming back slides after it.
 			try? await Task.sleep(for: .seconds(Motion.Duration.overlay))
 			if stretch == nil { stretch = reviewed }
 		}
