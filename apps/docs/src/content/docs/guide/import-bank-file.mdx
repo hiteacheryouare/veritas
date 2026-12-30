@@ -24,7 +24,7 @@ related:
   - guide/savings-interest
 ---
 
-Typing every transaction by hand works, but most banks will give you a file of your recent activity, and importing it is faster and catches the purchases you forgot. A bank file adds transactions to one account in a budget you already have. Veritas shows you every row before anything is written, sorts out the ones you've already typed, and adds nothing until you press Import.
+Typing every transaction by hand works, but most banks will give you a file of your recent activity, and importing it is faster and catches the purchases you forgot. A bank file adds transactions to one account in a budget you already have. Veritas shows you every row before anything is written, sorts out the ones already in the account, whether you typed them or an earlier file brought them in, and adds nothing until you press Import.
 
 ## Start from the account
 
@@ -40,15 +40,21 @@ Rows arrive with no envelope, and your [rules](../automations/#rules) run on the
 
 <Screenshot name="import-bank-file" alt="The Import transactions sheet for january.qif into Checking, with two new rows ticked, Fernwood Market linked to the transaction you entered, the opening balance not selected, and Import 2 Transactions." />
 
-### Rows you already entered
+### Rows already in the account
 
 Veritas sorts the file's rows into groups before you import:
 
 - **New** rows are ticked and will be added.
-- **These look like transactions you entered**: a transaction in the account has the same amount and a date within four days. Each one offers **Link to your entry**, **Add as new** or **Leave out**, and starts on Leave out so a purchase you typed isn't counted twice. Linking keeps your date, amount and envelope.
+- **These look like transactions already in this account**: a transaction there has the same amount and a date within four days. The heading says "you entered" or "from earlier imports" instead when every match is one kind. The line under each row shows the transaction Veritas found, starting "Yours:" for one you typed and "From an earlier import:" for one another file brought in, and when its payee now is different from how that earlier file wrote it, the line says so, as in "The earlier file called it “CARD PURCHASE FERNWOOD”." Each one offers **Link to your entry** or **Link to the imported one**, **Add as new** or **Leave out**. A match to something you typed starts on Leave out, so it isn't counted twice. A match to an earlier import starts on Leave out when the transaction already in the account is dated within this file's first and last dates, and on Add as new when it's dated outside them, because a purchase from before the file starts is more likely a different one. Linking keeps your date, amount and envelope.
 - **Not selected** rows are dated before the account's starting balance, or are a QIF row that transfers to this same account, which is how QIF writes an opening balance. Tick them if you want them.
 
-Rows from an earlier import of the same file are left out without asking. A QIF followed by an OFX for the same dates will add the overlap again, because the two formats don't share the identifiers Veritas uses to recognize a row.
+Rows from an earlier import are left out without asking when the bank gave them the same id, or, with no id, the same date, amount and payee. Rows the two files record differently are offered as matches instead, as when an OFX follows a CSV for the same dates, or a CSV's bank has reworded a payee since. A few rare cases get past that:
+
+- A row whose amount changed between files, like a tip that posted after the pending amount, comes in twice. So does one dated more than four days from the earlier copy, or one the bank sent again under a new id.
+- A row you deleted here, or whose amount you changed, comes in again if the new file words it differently or gives it a bank id.
+- Two files for the same account and days that don't both have ids from the same bank, such as a CSV for each card on a shared account, can leave out a new purchase by default when it has the same amount as one in the other file within four days.
+
+Read what's left out before you press Import.
 
 The line at the bottom sums it up, as in "Adds 23 transactions and links 2 to transactions you entered.", and the Import button names the count. When the bank's interest takes the place of ours, the line ends with "replaces 1 interest estimate with your bank's figure". The sheet also lists anything it couldn't use. It never adds a row to make your balance agree with the file's.
 
