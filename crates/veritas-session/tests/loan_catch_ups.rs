@@ -39,8 +39,12 @@ fn loan(label: AccountLabel, rate_bps: Option<i64>) -> Lent {
 	Lent { meta, rate_bps }
 }
 
-fn record(book: &mut Book, loan: &str, date: &str, [interest, escrow, principal]: [i64; 3]) {
-	let draft = PaymentDraft {
+fn record(book: &mut Book, loan: &str, date: &str, parts: [i64; 3]) {
+	save_payment(book, &payment(loan, date, parts));
+}
+
+fn payment(loan: &str, date: &str, [interest, escrow, principal]: [i64; 3]) -> PaymentDraft {
+	PaymentDraft {
 		id: None,
 		from: AccountId::new("checking"),
 		loan: AccountId::new(loan),
@@ -59,10 +63,13 @@ fn record(book: &mut Book, loan: &str, date: &str, [interest, escrow, principal]
 		cleared: true,
 		fund_principal: false,
 		sides: Sides::new(),
-	};
+	}
+}
+
+fn save_payment(book: &mut Book, draft: &PaymentDraft) {
 	book.act(|data, _, clock| {
 		let book = RuleBook::new(data);
-		loans::record_payment(data, &draft, &book, day("2027-12-31"), clock).map(|(rows, _)| rows)
+		loans::record_payment(data, draft, &book, day("2027-12-31"), clock).map(|(rows, _)| rows)
 	})
 	.unwrap();
 }
@@ -449,6 +456,22 @@ fn known_limit_a_smaller_bill_entered_first_leaves_the_bigger_two_months() {
 	assert_eq!(home_fills(&mut book, "2027-02-05"), 112_016);
 }
 
+/// Correcting the limit above: what is left of January typed over the bigger
+/// bill's interest gives the months after what they have with the bigger first.
+#[test]
+fn what_is_left_of_the_month_typed_on_the_bigger_bill_corrects_the_ones_after() {
+	let mut book = two_on_one_day(&["second", "home"], [100_000, 125_000]);
+	let left = PaymentDraft {
+		id: book.posted("home", "2027-01-05"),
+		..payment("home", "2027-01-05", [12_500, 0, 191_500])
+	};
+	assert!(left.id.is_some());
+	save_payment(&mut book, &left);
+	for (on, interest) in [("2027-02-05", 112_500), ("2027-03-05", 111_594)] {
+		assert_eq!(home_fills(&mut book, on), interest, "{on}");
+	}
+}
+
 fn two_on_one_day(order: &[&str; 2], interest: [i64; 2]) -> Book {
 	let on = "2027-01-05";
 	let mut book = two_bills((204_000, on), (100_000, on), LoanMethod::Monthly);
@@ -488,6 +511,44 @@ fn february_after(payments: [(&str, [i64; 2]); 2], second: i64) -> i64 {
 fn known_limit_less_than_the_month_typed_on_the_bigger_bill_leaves_the_next_one_short() {
 	let payments = [("home", [12_500, 191_500]), ("second", [100_000, 0])];
 	assert_eq!(february_after(payments, 100_000), 11_782);
+}
+
+/// Correcting the limit above: February typed at the right 111782 leaves March at
+/// 0, where 111436 is right. January's whole 112500 on the bigger bill's payment
+/// puts every later month right.
+#[test]
+fn a_months_interest_put_on_the_bigger_bill_corrects_the_ones_after() {
+	let on = "2027-01-01";
+	let january = || {
+		let mut book = two_bills((204_000, on), (100_000, on), LoanMethod::Monthly);
+		pay_parts(&mut book, "home", on, [12_500, 0, 191_500]);
+		pay_parts(&mut book, "second", on, [100_000, 0, 0]);
+		book
+	};
+
+	let mut typed = january();
+	pay_parts(&mut typed, "home", "2027-02-01", [111_782, 0, 92_218]);
+	assert_eq!(home_fills(&mut typed, "2027-03-01"), 0);
+
+	let mut edited = january();
+	let paid = paid_to(&edited);
+	edited.today = day("2027-01-20");
+	for (bill, parts) in [("home", [112_500, 0, 91_500]), ("second", [0, 0, 100_000])] {
+		let draft = PaymentDraft {
+			id: edited.posted(bill, on),
+			..payment("home", on, parts)
+		};
+		assert!(draft.id.is_some(), "{bill}");
+		save_payment(&mut edited, &draft);
+	}
+	assert_eq!(paid_to(&edited), paid, "the day's totals stay");
+	for (month, interest) in [
+		("2027-02-01", 111_782),
+		("2027-03-01", 111_436),
+		("2027-04-01", 111_089),
+	] {
+		assert_eq!(home_fills(&mut edited, month), interest, "{month}");
+	}
 }
 
 /// INT-4.2: 40000 is less than half of February, so all of it is still due.
