@@ -53,6 +53,8 @@ pub(crate) struct Workable {
 	pub(super) own: BTreeMap<(CivilDate, About), (Money, Money)>,
 	/// Our typed entries count at what they come to instead of what they hold.
 	uses_entries: bool,
+	/// How far a payoff keeps one of them above what it works out to.
+	pub(super) kept_up: BTreeMap<CivilDate, Money>,
 }
 
 /// Interest unpaid just after the latest payment, or when a loan never paid
@@ -253,6 +255,7 @@ impl LoanInterest {
 			},
 			..self.clone()
 		};
+		let last_paid = self.payments.iter().map(|paid| paid.on).max();
 		for period in &self.periods {
 			let held = period.days();
 			let across = |(day, _): &&About| held.from < *day && *day <= period.end;
@@ -270,7 +273,11 @@ impl LoanInterest {
 			};
 			trial.fixed.remove(&period.end);
 			let closed = day_after(period.end)?;
-			let tiles = trial.tiles(closed)?;
+			// A payoff made after the row can keep it up too.
+			let through = last_paid.map_or(closed, |last| last.max(closed));
+			let walk = trial.walk_through(through, through)?;
+			let kept_up = walk.by_payoffs.above.get(&period.end).copied();
+			let tiles = walk.tiles;
 			let mut same = tiles.iter().filter(|tile| tile.unpaid.is_none());
 			let now = same.find(|tile| tile.end == period.end);
 			let comes_to_it = is_ours && now.is_some_and(|now| self.is_near(now.interest, figure));
@@ -283,6 +290,9 @@ impl LoanInterest {
 				}
 			}
 			trial.fixed.insert(period.end);
+			if let Some(kept_up) = kept_up {
+				trial.workable.kept_up.insert(period.end, kept_up);
+			}
 			trial.workable.own.extend(splits);
 			if comes_to_it {
 				trial.workable.ours.insert(period.end);
@@ -882,6 +892,17 @@ impl<'a> Walk<'a> {
 				continue;
 			};
 			let days = self.days_of(period)?;
+			if let Some(kept_up) = self.loan.workable.kept_up.get(&period.end)
+				&& self.loan.splits_at(period, (day, never))
+			{
+				let above = (*kept_up).min(self.beyond_charges(period)?);
+				let part = self.share_before(day, period, above)?;
+				if self.loan.counts_days(period.end, period.holds) {
+					before = more(before, part);
+				} else {
+					across = more(across, part);
+				}
+			}
 			if !self.loan.splits_at(period, (day, never)) {
 				if period.end == day && !never {
 					let paid = self.back.iter().map(|back| back.left);

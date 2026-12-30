@@ -1447,6 +1447,35 @@ fn a_row_a_payoff_keeps_up_has_none_of_what_interest_paid() {
 	}
 }
 
+/// INT-11.1: a row that is cleared or retyped counts the same, also when the payoff
+/// came after it ended. Of 17776, the rows from before Dec 19 still have 1968 and
+/// 2084 is left of the days since.
+#[test]
+fn a_cleared_row_a_later_payoff_keeps_up_counts_the_same() {
+	let answers: [fn(&mut Book); 3] = [
+		|_| (),
+		|book| clear(book, "2026-12-31"),
+		|book| {
+			retype(book, "2026-12-31", 6_931);
+			retype(book, "2026-12-31", 6_930);
+		},
+	];
+	for answer in answers {
+		let mut book = nobody_pays(false, "2027-02-04");
+		pays(&mut book, "2026-11-27", 0, 2_303);
+		pays(&mut book, "2026-12-19", 1_765, 1_940);
+		pays(&mut book, "2026-11-04", 0, 1_326);
+		says_unpaid(&mut book, 17_776);
+		let whole = owed(&book);
+		pays(&mut book, "2027-01-04", whole + 8_954, 0);
+		let moved = stretch("2026-11-24", None);
+		set_span(&mut book, Some("2026-11-01"), Some(moved)).unwrap();
+		run(&mut book, "2027-02-04");
+		answer(&mut book);
+		assert_eq!(offers(&book), vec![on("2026-12-19", 13_724)]);
+	}
+}
+
 /// INT-4.1h: a payoff's principal pays the rest of a month its stretch ended in
 /// before a row gets any back, so a row cleared at more than it comes to leaves
 /// less for it.
