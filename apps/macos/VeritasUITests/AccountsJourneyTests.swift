@@ -17,7 +17,7 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testHoveringTheBalanceGraphShowsThatDaysBalance() {
+	func testHoveringTheBalanceGraphShowsThatDaysBalance() throws {
 		let app = openChecking()
 		let graph = app.descendants(matching: .any)["register.graph"]
 		XCTAssertTrue(graph.waitForExistence(timeout: 5))
@@ -26,9 +26,22 @@ final class AccountsJourneyTests: XCTestCase {
 		graph.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).hover()
 		XCTAssertTrue(callout.waitForExistence(timeout: 5), "hovering the line shows the day and its balance")
 		let shown = text(callout)
-		XCTAssertNotNil(shown.range(of: #"(Oct|Nov) \d{1,2}, 2026"#, options: .regularExpression), "the day: \(shown)")
+		let day = try XCTUnwrap(shownDay(shown), "the day: \(shown)")
 		XCTAssertNotNil(shown.range(of: #"\d{1,3}(,\d{3})*\.\d{2}"#, options: .regularExpression), "the balance: \(shown)")
+		// ST-9.8 (0126a5030): All dates runs from the stub's first row, Oct 1, 2023, to the pinned today.
+		let range = try XCTUnwrap(shownDay("Oct 1, 2023"))...XCTUnwrap(shownDay("Nov 15, 2026"))
+		XCTAssertTrue(range.contains(day), "a day inside the graph: \(shown)")
+		graph.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).hover()
+		XCTAssertTrue(waitUntil { self.shownDay(self.text(callout)).map { $0 < day } ?? false }, "the callout follows the pointer to an earlier day: \(text(callout))")
 		attachScreenshot(of: app, named: "register-graph-hover")
+	}
+
+	private func shownDay(_ text: String) -> Date? {
+		guard let range = text.range(of: #"[A-Z][a-z]{2} \d{1,2}, \d{4}"#, options: .regularExpression) else { return nil }
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.dateFormat = "MMM d, yyyy"
+		return formatter.date(from: String(text[range]))
 	}
 
 	@MainActor
