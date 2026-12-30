@@ -44,6 +44,22 @@ pub struct RunOutcome {
 	pub reasons: BTreeMap<RuleId, String>,
 }
 
+/// Why rules couldn't run, as " (a; b)": each reason once, in order, and none that is blank.
+/// Nothing at all when no reason has words.
+pub fn reasons_in_parentheses<'a>(reasons: impl IntoIterator<Item = &'a str>) -> String {
+	let mut said: Vec<&str> = Vec::new();
+	for reason in reasons {
+		if !reason.is_empty() && !said.contains(&reason) {
+			said.push(reason);
+		}
+	}
+	if said.is_empty() {
+		String::new()
+	} else {
+		format!(" ({})", said.join("; "))
+	}
+}
+
 /// Where `set payee_name` finds or makes its payee. `None` when more than
 /// one live payee has the name: Actual's `getPayeeByName` has no `ORDER BY`,
 /// so which one it takes depends on SQLite's row order, and the rule is
@@ -1434,5 +1450,39 @@ mod tests {
 				);
 			}
 		}
+	}
+
+	#[test]
+	fn a_bills_note_says_each_reason_once_and_none_that_are_blank() {
+		let note = |reasons: &[(&str, &str)]| {
+			LeftBill {
+				schedule: ScheduleId::new("rent"),
+				by: LeftBy::Service,
+				partial: transaction("Rent"),
+				undetermined: reasons.iter().map(|(rule, _)| RuleId::new(*rule)).collect(),
+				reasons: reasons
+					.iter()
+					.map(|(rule, reason)| (RuleId::new(*rule), (*reason).to_owned()))
+					.collect(),
+			}
+			.note()
+		};
+		let plain = "We left this bill for Actual, because it has settings only Actual can apply. Actual posts it the next time it opens this budget.";
+		assert_eq!(note(&[]), plain);
+		assert_eq!(note(&[("a", "")]), plain);
+		assert_eq!(note(&[("a", ""), ("b", "")]), plain);
+		assert_eq!(
+			note(&[("a", "a template action")]),
+			"We left this bill for Actual, because it has settings only Actual can apply (a template action). Actual posts it the next time it opens this budget."
+		);
+		assert_eq!(
+			note(&[
+				("a", "a template action"),
+				("b", ""),
+				("c", "a payee name two payees share"),
+				("d", "a template action"),
+			]),
+			"We left this bill for Actual, because it has settings only Actual can apply (a template action; a payee name two payees share). Actual posts it the next time it opens this budget."
+		);
 	}
 }

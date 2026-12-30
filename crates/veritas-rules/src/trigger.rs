@@ -263,17 +263,12 @@ pub fn may_need_actual(outcome: &RunOutcome) -> Option<String> {
 /// "1 rule" or "N rules", and the reasons in parentheses; `None` when every
 /// rule ran.
 fn missing_rules(outcome: &RunOutcome) -> Option<(String, String)> {
-	let reasons: Vec<&str> = outcome
-		.undetermined
-		.iter()
-		.filter_map(|rule| outcome.reasons.get(rule).map(String::as_str))
-		.filter(|reason| !reason.is_empty())
-		.collect();
-	let why = if reasons.is_empty() {
-		String::new()
-	} else {
-		format!(" ({})", reasons.join("; "))
-	};
+	let why = crate::run::reasons_in_parentheses(
+		outcome
+			.undetermined
+			.iter()
+			.filter_map(|rule| outcome.reasons.get(rule).map(String::as_str)),
+	);
 	let rules = match outcome.undetermined.len() {
 		0 => return None,
 		1 => "1 rule".to_owned(),
@@ -633,6 +628,19 @@ mod tests {
 		assert_eq!(
 			may_need_actual(&outcome).unwrap(),
 			"We didn't save this, because 1 rule couldn't run in Veritas (a template action). Add it in Actual instead."
+		);
+		outcome.undetermined = vec![RuleId::new("a"), RuleId::new("b"), RuleId::new("c")];
+		outcome.reasons.insert(
+			RuleId::new("b"),
+			"a regex we can't read the way Actual does".into(),
+		);
+		outcome
+			.reasons
+			.insert(RuleId::new("c"), "a template action".into());
+		assert_eq!(
+			may_need_actual(&outcome).unwrap(),
+			"We didn't save this, because 3 rules couldn't run in Veritas (a template action; a regex we can't read the way Actual does). Add it in Actual instead.",
+			"each reason once, however many rules give it"
 		);
 	}
 }

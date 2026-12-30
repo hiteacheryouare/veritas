@@ -139,17 +139,11 @@ pub struct LeftBill {
 impl LeftBill {
 	/// What the bill screen says about it.
 	pub fn note(&self) -> String {
-		let reasons: Vec<&str> = self
-			.undetermined
-			.iter()
-			.filter_map(|rule| self.reasons.get(rule).map(String::as_str))
-			.filter(|reason| !reason.is_empty())
-			.collect();
-		let why = if reasons.is_empty() {
-			String::new()
-		} else {
-			format!(" ({})", reasons.join("; "))
-		};
+		let why = crate::run::reasons_in_parentheses(
+			self.undetermined
+				.iter()
+				.filter_map(|rule| self.reasons.get(rule).map(String::as_str)),
+		);
 		// Only the service's own case gets posted by Actual without a hand:
 		// a Paid or a Post now on any bill, or on an auto-post bill that isn't
 		// due yet, waits for Ryan in Actual.

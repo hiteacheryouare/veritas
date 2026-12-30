@@ -443,7 +443,7 @@ Builds on ST-9 and CLS-4. Amounts are integer cents, examples are made up. The w
     | `student_loan` | Student loan | Loan | "Money you borrowed to pay for school." |
     | `mortgage` | Mortgage | Loan | "A loan you took to buy a home." |
     | `auto_loan` | Auto loan | Loan | "A loan you took to buy a vehicle." |
-    | `personal_loan` | Personal loan | Loan | "A loan from a bank or lender that was not for one specific purchase." |
+    | `personal_loan` | Personal loan | Loan | "A loan from a bank or lender that wasn't for one specific purchase." |
     | `other_loan` | Other loan | Loan | "Any other debt you keep outside your budget." |
 
     Fred added Line of credit to Ryan's list, because a line of credit is one of the fifteen `NewAccountKind` values (ST-11.10.7) and has no other home. If Ryan declines it, delete its row, and a new line-of-credit account stores no label. An off-budget savings account has no Savings label by design (Savings is Cash only, as Ryan listed it, so a label never changes with the budget flag): it takes Other asset, whose type sentence already says what its transfers are. A label's code and meaning never change once shipped. House, Vehicle and Other asset are the names D88's asset valuation must use, and D88 cites this table and does not define its own.
