@@ -61,9 +61,7 @@ struct EnvelopeGroupView: View {
 				}
 				return true
 			}
-			.accessibilityElement(children: .contain)
-			// After the element is made, or VO-Shift-M can't open it.
-			.contextMenu { groupMenu }
+			.containerMenu { groupMenu }
 			.accessibilityLabel(spokenHead)
 			.accessibilityAddTraits([.isHeader, .isButton])
 			.accessibilityValue((isCollapsed ? "Collapsed" : "Expanded") + (group.note.map { ". Note: " + $0 } ?? ""))

@@ -90,12 +90,7 @@ struct PageKeysUnderDialogTests {
 
 	@Test func wallet() async throws {
 		try await withAllFeaturesBudget { workspace in
-			for name in ["Plum Bakery", "Cedar Books"] {
-				let today = WorkspaceModel.today()
-				let card = NewCard.storedValue(kind: .gift, name: name, load: CardLoad(amount: 2_500, date: today, source: .alreadyHad, payee: nil, notes: nil), envelope: .giftCards, followsPurchases: true)
-				let add = WalletCommand.addCard(cardId: UUID().uuidString.lowercased(), look: CardLook(design: "coffee", colorway: 0, picture: nil), expiry: nil, card: card)
-				try #require(await workspace.perform(.wallet(command: add, today: today)))
-			}
+			try await Self.addGiftCards(to: workspace)
 			let wallet = WalletModel(workspace: workspace)
 			let dialog = TestDialog()
 			let window = TakeoverWindow(size: CGSize(width: 1200, height: 1000)) { WalletScreen(workspace: workspace, wallet: wallet).under(dialog) }
@@ -128,6 +123,15 @@ struct PageKeysUnderDialogTests {
 			await window.pressNow(.down)
 			#expect(await window.until(5) { Self.isSelected("suggestion.card.c1", in: window) }, "the arrows move on from the same suggestion")
 			#expect(!Self.isSelected("suggestion.card.c0", in: window))
+		}
+	}
+
+	static func addGiftCards(to workspace: WorkspaceModel) async throws {
+		for name in ["Plum Bakery", "Cedar Books"] {
+			let today = WorkspaceModel.today()
+			let card = NewCard.storedValue(kind: .gift, name: name, load: CardLoad(amount: 2_500, date: today, source: .alreadyHad, payee: nil, notes: nil), envelope: .giftCards, followsPurchases: true)
+			let add = WalletCommand.addCard(cardId: UUID().uuidString.lowercased(), look: CardLook(design: "coffee", colorway: 0, picture: nil), expiry: nil, card: card)
+			try #require(await workspace.perform(.wallet(command: add, today: today)))
 		}
 	}
 

@@ -362,8 +362,7 @@ struct BillCardView: View {
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
 		.onTapGesture { if canEdit, let bill { Task { await model.edit(bill) } } }
-		.contextMenu { menu }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu }
 		.accessibilityLabel(accessibilityText)
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier(id)
@@ -484,8 +483,7 @@ struct PaidCardView: View {
 		.reportsFrame("\(id).card")
 		.contentShape(.rect)
 		.onTapGesture { if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } } }
-		.contextMenu { menu }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu }
 		.accessibilityLabel([card.shownName, "\(model.format.amount(card.amount)) \(look.word ?? "")", BillWords.paidDate(card, today: model.today), BillWords.paidFoot(card, today: model.today, format: model.format)].compactMap(\.self).joined(separator: ", "))
 		.accessibilityIdentifier(id)
 	}
@@ -552,8 +550,7 @@ struct StoppedBillCard: View {
 		.reportsFrame("\(id).card")
 		.contentShape(.rect)
 		.onTapGesture { if canEdit { Task { await model.edit(bill) } } }
-		.contextMenu { menu }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu }
 		.accessibilityLabel(accessibilityText)
 		.accessibilityAddTraits(canEdit ? .isButton : [])
 		.accessibilityIdentifier(id)

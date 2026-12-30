@@ -10,4 +10,14 @@ extension View {
 			.accessibilityElement(children: .contain)
 			.accessibilityIdentifier(identifier)
 	}
+
+	/// The same, with a context menu. VoiceOver opens a menu with VO-Shift-M only when it is set on the element itself.
+	func containerIdentifier(_ identifier: String, @ViewBuilder menu: () -> some View) -> some View {
+		containerIdentifier(identifier).contextMenu(menuItems: menu)
+	}
+
+	/// A container element with a context menu VoiceOver can open with VO-Shift-M. Put labels and traits after it.
+	func containerMenu(@ViewBuilder _ menu: () -> some View) -> some View {
+		accessibilityElement(children: .contain).contextMenu(menuItems: menu)
+	}
 }

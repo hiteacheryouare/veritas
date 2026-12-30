@@ -474,8 +474,7 @@ struct CalendarEntryCard: View {
 			paying = payable
 			return .handled
 		}
-		.contextMenu { menu }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu }
 		.accessibilityLabel(BillWords.calendarEntry(entry, format: model.format))
 		.accessibilityIdentifier(id)
 	}

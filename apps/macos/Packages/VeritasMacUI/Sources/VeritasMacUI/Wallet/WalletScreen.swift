@@ -142,11 +142,10 @@ struct WalletScreen: View {
 			}
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 			.contentShape(.rect)
-			.contextMenu {
+			.reportsFrame("wallet.\(section.kind)")
+			.containerIdentifier("wallet.\(section.kind)") {
 				Button(WalletWords.addCard) { form = .add(section.kind) }.disabled(wallet.isReadOnly)
 			}
-			.reportsFrame("wallet.\(section.kind)")
-			.containerIdentifier("wallet.\(section.kind)")
 		}
 		if !wallet.usedUp.isEmpty {
 			CollapsedLane(title: WalletWords.usedUp, count: wallet.usedUp.count, identifier: "wallet.usedUp", isShown: $wallet.showsUsedUp) {
