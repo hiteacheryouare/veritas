@@ -585,7 +585,7 @@ impl<'a> Walk<'a> {
 
 	/// Counts a payment made once nothing is owed, which pays no interest with
 	/// its principal.
-	pub(super) fn pay_over(&mut self, payment: &'a LoanPayment) -> Result<(), CoreError> {
+	pub(super) fn pay_over(&mut self, payment: &LoanPayment) -> Result<(), CoreError> {
 		let was: Vec<Money> = self.pending.iter().map(|pending| pending.left).collect();
 		self.pay(payment)?;
 		for (pending, was) in self.pending.iter_mut().zip(was) {

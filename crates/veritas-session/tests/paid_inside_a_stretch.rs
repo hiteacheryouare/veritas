@@ -1094,6 +1094,36 @@ fn a_payoff_settles_every_month_before_it() {
 	}
 }
 
+/// Payments of one day are one payment, whichever is entered first (INT-4.1h).
+/// Interest paid the day after a payoff finds nothing owed, so it pays nothing.
+#[test]
+fn payments_of_one_day_pay_off_as_one() {
+	let first = "2026-11-10";
+	for interest in [1, 3_000, 6_800] {
+		for (paid, left) in [
+			(&[(first, 1_200_000, interest)][..], 0),
+			(&[(first, 1_200_000, 0), (first, 0, interest)], 0),
+			(&[(first, 0, interest), (first, 1_200_000, 0)], 0),
+			(&[(first, 1_199_000, 0), (first, 1_000, interest)], 0),
+			(&[(first, 1_200_000, 0), ("2026-11-11", 0, interest)], 6_800),
+		] {
+			let mut book = owing("2026-11-10", AccountLabel::AutoLoan, 1_200_000);
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.payment_day = Some(1);
+				details.paying = paying_from("2026-12-01");
+				by_month(details);
+			});
+			for (on, principal, interest) in paid {
+				run(&mut book, on);
+				pays(&mut book, on, *principal, *interest);
+			}
+			run(&mut book, "2026-12-05");
+			assert_eq!((owed(&book), unpaid(&book)), (0, left), "{paid:?}");
+		}
+	}
+}
+
 /// The same with both months in the balance. Interest pays nothing off, so only
 /// principal for all of it is a payoff, and interest that is in the balance
 /// already is for no later month.
@@ -1567,6 +1597,76 @@ proptest::proptest! {
 		uses_all(&mut book);
 		proptest::prop_assert_eq!(added(&book), added(&on_time));
 		proptest::prop_assert_eq!((owed(&book), says(&book)), (owed(&on_time), says(&on_time)));
+	}
+
+	/// A payment comes to the same entered as its principal and its interest, in
+	/// either order, or as two with some of each. On a monthly loan that is being
+	/// paid, only one that pays it off does: any other pays its months in turn.
+	#[test]
+	fn a_payment_split_on_its_day_comes_to_the_same(
+		(monthly, not_paid) in proptest::prelude::any::<(bool, bool)>(),
+		paid in proptest::collection::vec((
+			(1..90i64, proptest::option::of(proptest::prop_oneof![proptest::strategy::Just(0i64), 0..9_000i64])),
+			proptest::prop_oneof![proptest::strategy::Just(0i64), 0..9_000i64],
+			(proptest::prelude::any::<bool>(), proptest::option::of(0..100i64)),
+		), 1..5),
+		figure in proptest::option::of(0..20_000i64),
+		uses: bool,
+	) {
+		let start = "2026-11-02";
+		let set_up = || {
+			let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+			save(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.payment_day = Some(1);
+				details.paying = if not_paid { not_since(start) } else { paying_from("2026-12-01") };
+				if monthly {
+					by_month(details);
+				}
+			});
+			run(&mut book, &date_after(start, 95));
+			book
+		};
+		let (mut whole, mut split) = (set_up(), set_up());
+		let mut principals: Vec<(i64, i64)> = Vec::new();
+		for ((at, principal), interest, (first, some)) in paid {
+			let principal = principal.unwrap_or_else(|| owed(&whole).max(0));
+			let on = date_after(start, at);
+			if principal + interest == 0 {
+				continue;
+			}
+			pays(&mut whole, &on, principal, interest);
+			principals.push((at, principal));
+			let paid = principals.iter().filter(|one| one.0 <= at).map(|one| one.1);
+			if monthly && !not_paid && paid.sum::<i64>() < 1_200_000 {
+				pays(&mut split, &on, principal, interest);
+				continue;
+			}
+			let part = some.map_or((principal, 0), |some| (principal * some / 100, interest * some / 100));
+			let mut parts = [part, (principal - part.0, interest - part.1)];
+			if first {
+				parts.reverse();
+			}
+			for (principal, interest) in parts.into_iter().filter(|part| part.0 + part.1 > 0) {
+				pays(&mut split, &on, principal, interest);
+			}
+			let came_to = |book: &Book| (added(book), offers(book), owed(book), unpaid(book));
+			proptest::prop_assert_eq!(came_to(&split), came_to(&whole));
+			if uses {
+				uses_all(&mut whole);
+				uses_all(&mut split);
+			}
+		}
+		if let Some(figure) = figure {
+			let can = plan(&whole, |details| details.unpaid = Some(cents(figure))).is_ok();
+			proptest::prop_assert_eq!(plan(&split, |details| details.unpaid = Some(cents(figure))).is_ok(), can);
+			if can {
+				says_unpaid(&mut whole, figure);
+				says_unpaid(&mut split, figure);
+			}
+		}
+		let ends = |book: &Book| (added(book), offers(book), owed(book), unpaid(book), says(book));
+		proptest::prop_assert_eq!(ends(&split), ends(&whole));
 	}
 
 	/// Payments come to the same whichever is entered first.

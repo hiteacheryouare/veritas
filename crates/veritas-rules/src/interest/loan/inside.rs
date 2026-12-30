@@ -24,7 +24,7 @@ fn is_borrowed(row: &LoanRow, payoff: CivilDate) -> bool {
 /// a loan off (INT-4.1h).
 impl<'a> Walk<'a> {
 	/// Counts the payments of one day.
-	pub(super) fn pay_day(&mut self, paid: &[&'a LoanPayment]) -> Result<(), CoreError> {
+	pub(super) fn pay_day(&mut self, paid: &[&LoanPayment]) -> Result<(), CoreError> {
 		let Some(on) = paid.first().map(|paid| paid.on) else {
 			return Ok(());
 		};
@@ -33,6 +33,13 @@ impl<'a> Walk<'a> {
 		let pays_off = self.left_after(on)? - self.lowered_before(on) <= 0;
 		let interest = Money::checked_sum(paid.iter().map(|paid| paid.interest))?;
 		self.settles_all = pays_off && !is_over && interest > Money::ZERO;
+		let whole = if pays_off {
+			self.loan.as_one(paid)?
+		} else {
+			Vec::new()
+		};
+		let whole: Vec<&LoanPayment> = whole.iter().collect();
+		let paid = if pays_off { &whole[..] } else { paid };
 		if pays_off {
 			self.pay_off(on, paid)?;
 		}
@@ -150,7 +157,7 @@ impl<'a> Walk<'a> {
 	/// is takes its turn, so whether it does never moves another. One that finds
 	/// the balance at 0 can have paid only the interest it settles, and nothing
 	/// when nothing is owed.
-	fn pay_off(&mut self, on: CivilDate, paid: &[&'a LoanPayment]) -> Result<(), CoreError> {
+	fn pay_off(&mut self, on: CivilDate, paid: &[&LoanPayment]) -> Result<(), CoreError> {
 		let inside = self.loan.span_on(on).is_some();
 		let interest = Money::checked_sum(paid.iter().map(|paid| paid.interest))?;
 		let settles = interest > Money::ZERO;

@@ -199,6 +199,18 @@ fn ahead_of(on: CivilDate) -> CivilDate {
 
 impl LoanPayment {
 	/// The last day whose due dates it covers when it has no interest part.
+	/// Counts another payment of the same day in this one.
+	fn add(&mut self, other: &LoanPayment) -> Result<(), CoreError> {
+		self.order = self.order.min(other.order);
+		self.interest = self.interest.checked_add(other.interest)?;
+		self.principal = self.principal.checked_add(other.principal)?;
+		self.total = self.total.checked_add(other.total)?;
+		for (each, more) in self.on_each.iter_mut().zip(&other.on_each) {
+			*each = each.checked_add(*more)?;
+		}
+		Ok(())
+	}
+
 	fn settles_to(&self) -> CivilDate {
 		let dates = self.dates.iter().map(|of| of.date);
 		dates.fold(self.on, CivilDate::max)
@@ -325,6 +337,31 @@ impl LoanInterest {
 			day
 		});
 		days.collect()
+	}
+
+	/// The payments of a day that pays the loan off as one, whichever was made
+	/// first. Those for other dates of a bill stay apart, the oldest date first.
+	fn as_one(&self, day: &[&LoanPayment]) -> Result<Vec<LoanPayment>, CoreError> {
+		let mut day = day.to_vec();
+		let first = |paid: &LoanPayment| paid.dates.first().map(|of| of.date);
+		day.sort_by(|a, b| {
+			let dated = first(a).is_none().cmp(&first(b).is_none());
+			let by_date = dated.then(first(a).cmp(&first(b)));
+			by_date.then(a.order.total_cmp(&b.order))
+		});
+		let mut found: Vec<LoanPayment> = Vec::new();
+		for paid in day {
+			let same = |one: &&mut LoanPayment| {
+				let dates =
+					paid.dates.is_empty() || (&one.bill, &one.dates) == (&paid.bill, &paid.dates);
+				dates && self.counts(one) == self.counts(paid)
+			};
+			match found.iter_mut().find(same) {
+				Some(one) => one.add(paid)?,
+				None => found.push(paid.clone()),
+			}
+		}
+		Ok(found)
 	}
 
 	/// Whether a payment made that day comes after the one it starts from.

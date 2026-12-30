@@ -75,7 +75,7 @@ pub(super) struct Walk<'a> {
 	pub(super) ahead: Money,
 	/// What the principal of a payoff paid of it, which its row gets back.
 	pub(super) prepaid: Money,
-	paid: BTreeSet<(&'a ScheduleId, CivilDate)>,
+	paid: BTreeMap<ScheduleId, BTreeSet<CivilDate>>,
 	pub(super) tiles: Vec<Tile>,
 }
 
@@ -197,7 +197,7 @@ impl LoanInterest {
 			put_back: None,
 			ahead: Money::ZERO,
 			prepaid: Money::ZERO,
-			paid: BTreeSet::new(),
+			paid: BTreeMap::new(),
 			tiles: Vec::new(),
 		};
 		walk.leave_out_included()?;
@@ -439,7 +439,8 @@ impl<'a> Walk<'a> {
 				let first = payment
 					.bill
 					.as_ref()
-					.is_none_or(|bill| !self.paid.contains(&(bill, date.date)));
+					.and_then(|bill| self.paid.get(bill))
+					.is_none_or(|paid| !paid.contains(&date.date));
 				reach = date.ahead.filter(|_| first);
 			}
 			let Some(reach) = reach else { continue };
@@ -538,7 +539,7 @@ impl<'a> Walk<'a> {
 
 	/// A date that takes a month still ahead of the payment is paid as a payment
 	/// of its own, so part of one counts toward its month.
-	pub(super) fn pay(&mut self, payment: &'a LoanPayment) -> Result<(), CoreError> {
+	pub(super) fn pay(&mut self, payment: &LoanPayment) -> Result<(), CoreError> {
 		self.count_ahead();
 		self.carry_typed();
 		self.pay_parts(payment)?;
@@ -546,7 +547,7 @@ impl<'a> Walk<'a> {
 		Ok(())
 	}
 
-	fn pay_parts(&mut self, payment: &'a LoanPayment) -> Result<(), CoreError> {
+	fn pay_parts(&mut self, payment: &LoanPayment) -> Result<(), CoreError> {
 		let count = payment.dates.len();
 		let known = count > 1 && payment.on_each.len() == count;
 		let monthly = matches!(self.covered, Covered::Months { .. });
@@ -617,7 +618,7 @@ impl<'a> Walk<'a> {
 	/// earlier ones came before it.
 	fn pay_dates(
 		&mut self,
-		whole: &'a LoanPayment,
+		whole: &LoanPayment,
 		part: &LoanPayment,
 		further: bool,
 	) -> Result<(), CoreError> {
@@ -657,8 +658,8 @@ impl<'a> Walk<'a> {
 			self.keep_short_since(was, from);
 		}
 		if let Some(bill) = &whole.bill {
-			self.paid
-				.extend(payment.dates.iter().map(|of| (bill, of.date)));
+			let paid = self.paid.entry(bill.clone()).or_default();
+			paid.extend(payment.dates.iter().map(|of| of.date));
 		}
 		Ok(())
 	}
