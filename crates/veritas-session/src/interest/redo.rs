@@ -4,7 +4,7 @@ use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, HeldDays, InterestPeriod, Money, PeriodStatus,
 	Row, SplitRole, Transaction, UnpaidFigure, UnpaidFigureId, days_between, interest_day_from,
 };
-use veritas_rules::{Before, Entry, InterestBook, LinkedRows, TileState};
+use veritas_rules::{Before, Entry, InterestBook, LinkedRows, TileState, day_share};
 
 use super::spans::Removed;
 use super::unpaid::{deleted, put_unpaid, without_entry};
@@ -277,12 +277,59 @@ impl<'a> Setups<'a> {
 		};
 		let through = interest_day_from(self.today, settings.interest_day)?;
 		let linked = LinkedRows::new(&after);
-		let book = InterestBook::of_account(&linked, self.today, self.account)?;
-		let book = book.as_before(self.account, self.before(aside)?);
-		let entries = book.entries_through(self.account, through)?.into_iter();
-		let open = entries.filter(|entry| entry.state.open());
-		let (unpaid, periods) = open.partition(|entry| entry.unpaid.is_some());
-		Ok(Owed { periods, unpaid })
+		let worked_out = |before: Before| -> Result<Owed, CoreError> {
+			let book = InterestBook::of_account(&linked, self.today, self.account)?;
+			let book = book.as_before(self.account, before);
+			let entries = book.entries_through(self.account, through)?.into_iter();
+			let open = entries.filter(|entry| entry.state.open());
+			let (unpaid, periods) = open.partition(|entry| entry.unpaid.is_some());
+			Ok(Owed { periods, unpaid })
+		};
+		let before = self.before(aside)?;
+		let owed = worked_out(before.clone())?;
+		let moved = self.moved(&before, aside, (&owed.periods, &after))?;
+		if moved == before.periods {
+			return Ok(owed);
+		}
+		worked_out(Before {
+			periods: moved,
+			..before
+		})
+	}
+
+	/// What the rows in `aside` came to, by the dates they have now, without the
+	/// days no stretch adds interest for any more.
+	fn moved(
+		&self,
+		before: &Before,
+		aside: &Aside,
+		(entries, after): (&[Entry], &BudgetData),
+	) -> Result<BTreeMap<CivilDate, Money>, CoreError> {
+		let takes = pairs(self.data, &aside.periods, entries);
+		let mut moved = BTreeMap::new();
+		for period in &aside.periods {
+			let Some(amount) = before.periods.get(&period.end) else {
+				continue;
+			};
+			let days = period.days();
+			let outside = |data: &BudgetData| {
+				let spans = data.spans_of(self.account);
+				let spans = spans.map(|span| HeldDays {
+					from: span.from,
+					through: span.until.unwrap_or(days.through).max(span.from),
+				});
+				days.without(&spans.collect::<Vec<_>>())
+			};
+			let whole = days.without(&[])?;
+			let lost = (outside(after)? - outside(self.data)?).clamp(0, whole);
+			let unit = self.data.format.smallest_unit();
+			let left = day_share(*amount, whole - lost, whole.max(1), unit)?;
+			if left > Money::ZERO {
+				let at = takes.get(&period.end).map(|at| entries[*at].end);
+				moved.insert(at.unwrap_or(period.end), left);
+			}
+		}
+		Ok(moved)
 	}
 
 	/// Whether the new setup still charges every day a row the person answered

@@ -2389,6 +2389,57 @@ fn typed_unpaid_interest_is_added_as_an_entry_of_its_own() {
 	);
 }
 
+/// The caption says what the register's entries hold now, whatever is typed and
+/// whatever waits.
+#[test]
+fn what_is_in_the_balance_is_only_what_the_register_has() {
+	let typed = TypedUnpaid::new();
+	let books = &typed.books;
+	assert_eq!(books.details().in_balance.interest, 8_060);
+	for unpaid in [0, 8_000, 9_000, 9_500, 20_000] {
+		assert_eq!(typed.preview(unpaid).in_balance.interest, 8_060, "{unpaid}");
+	}
+	typed.save(9_000).unwrap();
+	assert_eq!(books.details().in_balance.interest, 9_000);
+	assert_eq!(typed.preview(9_500).in_balance.interest, 9_000);
+
+	let mut waits = Books::with(NewAccountKind::Loan, 1);
+	waits.today = "2026-12-31".to_owned();
+	waits.account = waits.new_account("Car", NewAccountKind::AutoLoan, 1_200_000);
+	let reconcile = Command::FinishReconcile {
+		account_id: waits.account.clone(),
+		statement_balance: waits.balance(),
+	};
+	waits.session.perform(reconcile).unwrap();
+	let details = |unpaid: i64| LoanDetails {
+		rate_e8: Some(6_800_000),
+		method: LoanInterestMethod::Daily,
+		last_payment: Some("2026-12-16".to_owned()),
+		unpaid: Some(unpaid),
+		paying: LoanPaying::No {
+			since: "2026-12-16".to_owned(),
+			is_building: true,
+			starts_again: None,
+			charged_on_added: LoanChargedOnAdded::NotYet,
+		},
+		..waits.details().details
+	};
+	waits.tell(InterestCommand::SaveLoanDetails {
+		account_id: waits.account.clone(),
+		details: details(9_000),
+	});
+	assert_eq!(waits.shows().waiting[0].amount, 9_000);
+	assert!(waits.rows().iter().all(|row| !row.is_interest));
+	assert_eq!(waits.details().details.unpaid, Some(9_000));
+	assert_eq!(waits.details().in_balance.interest, 0);
+	let preview = waits.session.loan_details_preview(
+		waits.account.clone(),
+		details(9_500),
+		waits.today.clone(),
+	);
+	assert_eq!(preview.unwrap().in_balance.interest, 0);
+}
+
 /// A payment moved takes its figure along. The entry's date follows at once,
 /// and its amount is offered under its own id.
 #[test]

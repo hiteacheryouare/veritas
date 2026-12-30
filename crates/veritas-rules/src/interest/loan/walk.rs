@@ -57,6 +57,8 @@ pub(super) struct Walk<'a> {
 	pub(super) back: Money,
 	/// The same of the period it was made in, when that isn't added yet.
 	pub(super) put_back: Option<Money>,
+	/// A payment left nothing owed.
+	pub(super) is_paid_off: bool,
 	/// What payments made inside a stretch paid of the interest that is in no
 	/// row yet (INT-4.1h). The next rows are that much less.
 	pub(super) ahead: Money,
@@ -90,7 +92,7 @@ impl LoanInterest {
 		self.steps_until((on, closed), |figure| figure.day <= on, Some(on))
 	}
 
-	fn steps_until(
+	pub(super) fn steps_until(
 		&self,
 		(on, closed): (CivilDate, CivilDate),
 		said: impl Fn(&Figure) -> bool,
@@ -126,6 +128,7 @@ impl LoanInterest {
 			ignored: None,
 			paid_kept: BTreeMap::new(),
 			back: Money::ZERO,
+			is_paid_off: false,
 			put_back: None,
 			ahead: Money::ZERO,
 			paid: BTreeSet::new(),
@@ -909,6 +912,9 @@ impl<'a> Walk<'a> {
 			self.count_rows()?;
 		}
 		self.tiles.push(tile);
+		if self.is_paid_off {
+			self.lower_row(self.tiles.len() - 1)?;
+		}
 		Ok(())
 	}
 

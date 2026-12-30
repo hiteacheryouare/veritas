@@ -24,7 +24,7 @@ use veritas_domain::{
 	Account, AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId,
 	CivilDate, CoreError, HeldDays, InterestPeriod, LoanMethod, Money, PaidEvery, PeriodStatus,
 	Posting, RateBasis, Row, SavingsCompounding, SpanReason, SplitRole, Transaction, TransactionId,
-	days_between, interest_day_from, interest_day_until,
+	UnpaidFigureId, days_between, interest_day_from, interest_day_until,
 };
 use veritas_reports::{
 	Period, balance_sheet, cash_flow, classify, income_statement, net_profit, owners_equity,
@@ -634,8 +634,12 @@ fn all_offered(book: &Book, account: &AccountId) -> BTreeSet<CivilDate> {
 	revised.iter().map(|found| found.end).collect()
 }
 
-fn offered(book: &Book, account: &AccountId) -> Option<CivilDate> {
-	all_offered(book, account).pop_first()
+fn offered(book: &Book, account: &AccountId) -> Option<(CivilDate, Option<UnpaidFigureId>)> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let revised = interest.revised(account).unwrap().into_iter();
+	let first = revised.min_by_key(|found| found.end)?;
+	Some((first.end, first.unpaid().cloned()))
 }
 
 /// The interest on a loan, with its records.
@@ -651,10 +655,14 @@ fn recorded_rows(book: &Book, loan: &str) -> Vec<(InterestPeriod, Transaction)> 
 /// can settle the next.
 fn update_all(book: &mut Book, account: &AccountId) {
 	for _ in 0..200 {
-		let Some(end) = offered(book, account) else {
+		let Some((end, unpaid)) = offered(book, account) else {
 			return;
 		};
-		book.act(|data, today, _| interest::use_new(data, account, end, today))
+		let key = interest::EntryKey {
+			end,
+			unpaid: unpaid.as_ref(),
+		};
+		book.act(|data, today, _| interest::use_new(data, account, key, today))
 			.unwrap();
 	}
 	panic!("{account}: 200 answers of Update, and a row is still offered");

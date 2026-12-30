@@ -47,7 +47,9 @@ impl Cuts {
 
 /// Cuts each row `picks` that has days before `start`, the day interest counts
 /// from, and is only partly in the days `cuts` leaves. Days another record
-/// holds stay with that one, and so does its date.
+/// holds stay with that one, and so does its date. A row since then with the
+/// person's own figure stays whole while an earlier end leaves it any of its
+/// days (INT-6.15).
 pub(super) fn cut(
 	data: &BudgetData,
 	settings: &AccountInterest,
@@ -58,6 +60,20 @@ pub(super) fn cut(
 	let (from, until) = cuts.days()?;
 	let mut cut = Cut::default();
 	let unit = data.format.smallest_unit();
+	if let Cuts::Stretch {
+		from: None,
+		until: Some(until),
+	} = cuts
+	{
+		let later = data.periods_of(&settings.account).filter(|period| {
+			!period.is_settled(start) && period.end > until && has_own_figure(data, period)
+		});
+		for period in later.filter(|period| picks(period)) {
+			if covers(settings, period)?.from <= until {
+				cut.ends.insert(period.end);
+			}
+		}
+	}
 	// The days left are all charged from the start.
 	if from >= Some(start) {
 		return Ok(cut);
@@ -145,6 +161,12 @@ pub(super) fn cut(
 		}
 	}
 	Ok(cut)
+}
+
+/// Whether its row has a figure of the person's own, and isn't cleared.
+pub(super) fn has_own_figure(data: &BudgetData, period: &InterestPeriod) -> bool {
+	let row = data.interest_row(period);
+	row.is_some_and(|row| !row.cleared && !row.reconciled) && data.estimate_row(period).is_none()
 }
 
 /// The days a period's figure is for. A monthly one that doesn't say has those
