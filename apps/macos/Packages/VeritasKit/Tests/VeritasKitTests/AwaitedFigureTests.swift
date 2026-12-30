@@ -84,6 +84,27 @@ struct AwaitedFigureTests {
 		#expect(!isSaved && written == before && press.state == .stopped(.unread), "\(press.state)")
 	}
 
+	/// Our figure goes into the form when the button is pressed. Another date can make it count twice again, which is new and not an edit.
+	@Test func usingOurInterestIsNeverCalledAnEdit() async throws {
+		let pay = await payment()
+		pay.interest.type("80.20")
+		await pay.refreshPreview()
+		let read = pay.linesToRead.pressed(pay.linesToRead), press = try #require(read.press)
+		session.newInterest = 1_000
+		#expect(await !pay.saveUsingOurInterest(having: read) && written == 0)
+		#expect(pay.interest.text == "30.00" && press.state == .stopped(.unread), "\(press.state)")
+		#expect(pay.linesToRead.stop(since: try #require(press.following)) == .unread)
+
+		let next = pay.linesToRead.pressed(pay.linesToRead), again = try #require(next.press)
+		session.held.isHolding = true
+		let saving = Task { await pay.saveUsingOurInterest(having: next) }
+		try await session.held.wait(for: 1)
+		pay.notes = "Extra"
+		session.held.isHolding = false
+		while await session.held.releaseFirst() {}
+		#expect(await !saving.value && written == 0 && again.state == .stopped(.edited), "\(again.state)")
+	}
+
 	@Test func leavingDuringTheWaitSavesNothing() async throws {
 		let (isSaved, press) = try await saves(await payment()) { #expect($1.takeBack()) }
 		#expect(!isSaved && written == 0 && press.state == .takenBack)

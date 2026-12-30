@@ -131,14 +131,15 @@ public final class CardMoneyModel: Identifiable {
 		}
 	}
 
-	public var previewKey: PreviewKey { key(at: workspace.changeCount) }
-
-	private func key(at change: Int) -> PreviewKey {
+	public var previewKey: PreviewKey {
 		PreviewKey(
 			amount: amount.text, date: date, categoryID: categoryID, payee: payee.text, notes: notes, rest: restAccountID,
-			source: [source.kind, source.incomeEnvelopeID, source.paidFromID, source.fee.text, source.feeEnvelopeID, source.refundEnvelopeID, source.rewardsEnvelopeID, source.chosenBudget],
-			change: change
+			source: sourceKey, change: workspace.changeCount
 		)
+	}
+
+	private var sourceKey: [AnyHashable?] {
+		[source.kind, source.incomeEnvelopeID, source.paidFromID, source.fee.text, source.feeEnvelopeID, source.refundEnvelopeID, source.rewardsEnvelopeID, source.chosenBudget]
 	}
 
 	// MARK: Reading
@@ -396,8 +397,14 @@ public final class CardMoneyModel: Identifiable {
 				"sentence": decided.isEmpty ? nil : sentence?.text.map { .init(decided, says: $0) }
 			]
 		)
-		all.form = key(at: 0)
+		all.form = form
 		return all
+	}
+
+	/// What the person typed or picked. What the payee brought is among the lines instead, because it can land while Save waits.
+	private var form: [AnyHashable?] {
+		let isOurAmount = amount.isUntouched || amount.text == filledAmount
+		return [isOurAmount ? nil : amount.text, date, categoryID == filledCategoryID ? nil : categoryID ?? "", payee.text, notes, restAccountID] + sourceKey
 	}
 
 	/// Nothing is an amount too, for a purchase the card has come to cover.

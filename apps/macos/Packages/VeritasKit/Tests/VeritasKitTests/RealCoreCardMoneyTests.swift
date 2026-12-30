@@ -902,8 +902,33 @@ struct CardMoneyPreviewTests {
 		let model = await dialog(session), read = model.linesToRead
 		await model.choose(PayeeDetail(id: "cafe", name: "Harbor Cafe", transferAccountId: nil, favorite: false, learnCategories: false, transactions: 1))
 		#expect(await !model.save(having: read) && session.saved.isEmpty)
-		#expect(model.linesToRead.newLines(since: read) == ["Amount, 4.00", "Envelope, Savings"])
+		#expect(model.linesToRead.newLines(since: read) == ["Amount, 4.00", "Envelope, Savings"] && model.linesToRead.stop(since: read) == .edited, "they picked the payee")
+		var picked = read
+		picked.form = model.linesToRead.form
+		#expect(model.linesToRead.stop(since: picked) == .unread)
 		#expect(await model.save(having: model.linesToRead) && session.saved.count == 1)
+	}
+
+	/// A payee picked just before Save can bring them while it's still checking.
+	@Test func whatAPayeeBringsDuringTheCheckIsNewAndNotAnEdit() async throws {
+		let cafe = PayeeDetail(id: "cafe", name: "Harbor Cafe", transferAccountId: nil, favorite: false, learnCategories: false, transactions: 1)
+		func stopped(by change: @escaping @MainActor @Sendable (CardMoneyModel) async -> Void) async throws -> SaveBeingChecked.State {
+			let session = SlowCards(), model = await dialog(session)
+			model.payee.choose(cafe)
+			model.amount.type("5.00")
+			await model.refreshPreview()
+			let read = model.linesToRead.pressed(model.linesToRead), press = try #require(read.press)
+			session.memory = PayeeMemory(categoryId: "savings-a", amount: -400, date: "2026-11-02")
+			session.meanwhile = { [session] in
+				session.meanwhile = nil
+				await change(model)
+			}
+			#expect(await !model.save(having: read) && session.saved.isEmpty)
+			return press.state
+		}
+		#expect(try await stopped { await $0.choose(cafe) } == .stopped(.unread))
+		#expect(try await stopped { $0.categoryID = "savings-b" } == .stopped(.edited))
+		#expect(try await stopped { $0.amount.type("6.00") } == .stopped(.edited))
 	}
 
 	/// Where the budget comes from is ours until the person picks it, on a card there is and on a new one.

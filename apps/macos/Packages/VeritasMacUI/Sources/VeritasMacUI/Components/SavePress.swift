@@ -85,7 +85,7 @@ struct SavePress {
 			guard !isSaved else { return saved(being.awaited) }
 			press.wrappedValue.waitingButton = nil
 			guard state != .takenBack else { return }
-			let now = lines()
+			let now = lines(), read = being.following ?? read
 			let stop = if case .stopped(let why) = state { why } else { now.stop(since: read) }
 			_ = press.wrappedValue.held(by: now, since: read, for: stop, on: isNamed ? button : nil, why: why())
 		}

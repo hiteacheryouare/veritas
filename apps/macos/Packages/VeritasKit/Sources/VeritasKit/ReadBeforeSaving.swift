@@ -126,12 +126,19 @@ public final class SaveBeingChecked {
 	public private(set) var state = State.checking
 	/// The line it waited for, which nobody had time to read.
 	public private(set) var awaited: String?
+	/// What to compare with instead, once the press itself has changed the form.
+	public private(set) var following: LinesToRead?
 
 	public init() {}
 
 	fileprivate func settle(_ stop: Stop?, awaited: String?) {
 		state = stop.map(State.stopped) ?? .writing
 		self.awaited = awaited
+	}
+
+	func follow(_ lines: LinesToRead) {
+		following = lines
+		following?.press = nil
 	}
 
 	/// `false` while it writes, which leaving can't undo.

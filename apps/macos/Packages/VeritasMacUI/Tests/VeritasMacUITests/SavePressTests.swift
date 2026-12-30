@@ -109,6 +109,21 @@ struct SavePressTests {
 		}
 	}
 
+	/// A button that fills in our figure changes the form itself, which isn't the person's edit.
+	@Test func aStopIsComparedWithWhatThePressItselfFilledIn() async throws {
+		try await listening { dialog in
+			dialog.lines = Self.news.typed("80.20")
+			dialog.press.drew(dialog.lines)
+			dialog.binding.save("Save", lines: { dialog.lines }) { read in
+				dialog.lines = Self.news.typed("30.00")
+				read.press?.follow(dialog.lines)
+				return false
+			} then: { dialog.saved.append($0) }
+			try await until { !dialog.press.isBusy }
+			#expect(dialog.press.stopLine == nil && dialog.said.allSatisfy(\.isEmpty), "\(dialog.press.stopLine ?? "")")
+		}
+	}
+
 	@Test func leavingDuringTheWaitSavesNothingAndSaysNothing() async throws {
 		try await listening { dialog in
 			dialog.found = Self.news

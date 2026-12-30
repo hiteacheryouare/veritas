@@ -284,6 +284,7 @@ public final class BillPayModel: Identifiable {
 		let follows = filled.merging(["budget": budgetNote(previewWithout.map(budgeted) ?? [])]) { $1 }
 		var following = read.with(LinesToRead(notes: follows))
 		following.form = form
+		read.press?.follow(following)
 		return await save(having: following, saved: saved)
 	}
 

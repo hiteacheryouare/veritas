@@ -206,13 +206,17 @@ public final class MoveMoneyModel: Identifiable {
 		interest.type(used)
 		let others = formWithoutInterest
 		await refreshPreview()
-		// The date or amount changed since, so there's a new warning to read.
-		guard countedTwice == nil else { return false }
 		// The button named this amount, and principal follows from it. Ours for another date hasn't been read.
 		var following = read.with(LinesToRead(notes: ["interest": filled(used), "principal": filledParts["principal"] ?? nil]))
 		// Ours can be filled in again as it's read. Anything else that's different by now is an edit.
 		let isOurs = interest.text == used || interest.text == filledInterest
 		following.form = isOurs && formWithoutInterest == others ? form : others
+		read.press?.follow(following)
+		// The date or amount changed since, so there's a new warning to read.
+		guard countedTwice == nil else {
+			linesToRead.stops(following)
+			return false
+		}
 		return await save(having: following)
 	}
 
