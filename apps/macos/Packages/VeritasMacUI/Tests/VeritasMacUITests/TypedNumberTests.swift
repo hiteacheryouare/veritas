@@ -173,7 +173,7 @@ struct TypedNumberTests {
 						clock.moveOn()
 						await clock.press(.return, in: window)
 					}
-					#expect(await window.until(20) { model.editing == nil }, "\(way.rawValue)")
+					#expect(await window.until(20) { model.editing == nil && model.bills.contains { !before.contains($0.id) } }, "\(way.rawValue)")
 					let saved = try #require(model.bills.first { !before.contains($0.id) })
 					#expect(saved.draft?.date == .once(date: saves), "\(way.rawValue): \(String(describing: saved.draft?.date))")
 				}
@@ -215,16 +215,15 @@ struct TypedNumberTests {
 		await window.settle(0.6)
 		let picker = try firstPicker(in: window), text = CGPoint(x: 10, y: picker.bounds.midY)
 		try #require(window.window.makeFirstResponder(picker))
-		for (key, code) in [("\u{F703}", 124), ("\t", 48), ("", 63)] as [(String, UInt16)] {
-			window.typeKey(key, code: code)
-			#expect(picker.minDate == first, "\(code)")
-		}
-		try #require(window.window.makeFirstResponder(nil) && window.window.makeFirstResponder(picker))
 		await quickly(["1"], in: window) {
 			#expect(picker.minDate == nil)
 			let point = picker.convert(text, to: nil)
 			window.showClick(CGPoint(x: point.x, y: window.host.bounds.height - point.y))
-			#expect(picker.minDate == first && dates.shown[0] == "2027-01-15", "before a calendar can open")
+			#expect(picker.minDate == first && dates.shown[0] == "2027-01-15", "before a calendar can open: \(dates.shown[0])")
+		}
+		for (key, code) in [("\u{F703}", 124), ("\t", 48), ("", 63)] as [(String, UInt16)] {
+			window.typeKey(key, code: code)
+			#expect(picker.minDate == first, "\(code)")
 		}
 	}
 
@@ -237,6 +236,9 @@ struct TypedNumberTests {
 				defer { window.close() }
 				try await window.waitForTextFocus()
 				try await window.type("Canoe \(year)")
+				let target = try #require(TakeoverWindow.textField(in: window.host) { $0 is FocusingTextField })
+				try #require(window.window.makeFirstResponder(target))
+				try #require(window.window.firstResponder as? NSTextView).insertText("500", replacementRange: NSRange(location: NSNotFound, length: 0))
 				_ = try await Press.enabled("newGoal.create", in: window)
 				let create = try await window.middle(of: "newGoal.create"), picker = try picker(in: window)
 				let first = CivilDate.text(try #require(picker.minDate)), typed = "20\(year)" + CivilDate.text(picker.dateValue).dropFirst(4)

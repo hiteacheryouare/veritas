@@ -37,6 +37,7 @@ final class TakeoverWindow {
 
 	func close() {
 		window.orderOut(nil)
+		window.contentView = nil
 		window.close()
 	}
 
