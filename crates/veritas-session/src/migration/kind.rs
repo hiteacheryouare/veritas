@@ -14,8 +14,8 @@ use veritas_reports::{
 };
 
 use super::{
-	Confidence, Conversion, Effect, Inputs, KindChange, Suggestion, figure, last_complete_month,
-	signal,
+	Confidence, Conversion, Effect, Inputs, KindChange, Suggestion, and_list, figure,
+	last_complete_month, signal,
 };
 
 /// MIG-5.1's window: the 12 calendar months ending with today's.
@@ -151,20 +151,23 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			continue;
 		};
 		let mut suggestion = Suggestion::new(Conversion::Kind, id.as_str(), &category.name);
-		let names: Vec<&str> = counterparties
+		let names: Vec<String> = counterparties
 			.iter()
 			.filter_map(|account| data.accounts.get(*account))
-			.map(|account| account.name.as_str())
+			.map(|account| account.name.clone())
 			.collect();
-		let what = match kind {
-			CategoryKind::DebtPrincipal => "a debt",
-			_ => "an off-budget asset",
+		let what = match (kind, names.len() > 1) {
+			(CategoryKind::DebtPrincipal, false) => "a debt",
+			(CategoryKind::DebtPrincipal, true) => "debts",
+			(_, false) => "an off-budget asset",
+			(_, true) => "off-budget assets",
 		};
+		let moves = if t == 1 { "move" } else { "moves" };
 		suggestion.signals.push(signal(
 			"transfers",
 			format!(
-				"{t} transfers to {} ({what}) in {} of the last 12 months, {}% of this category's rows",
-				names.join(", "),
+				"{t} {moves} to {} ({what}) in {} of the last 12 months, which is {}% of this envelope's entries.",
+				and_list(&names),
 				months.len(),
 				t * 100 / n.max(1),
 			),
@@ -184,7 +187,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			suggestion.confidence = Confidence::Shown;
 			suggestion
 				.conflicts
-				.push(format!("You already use {other} as {}.", kind_words(kind)));
+				.push(format!("You already count {other} as {}.", kind_words(kind)));
 		}
 		suggestion.kind_change = Some(change.0);
 		suggestion.effects = change.1;

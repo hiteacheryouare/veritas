@@ -77,7 +77,7 @@ fn refusal(data: &BudgetData, id: &CategoryId) -> Result<Option<String>, CoreErr
 	};
 	if let Some(kind) = kind {
 		return Ok(Some(format!(
-			"{} is set to {kind}, and only a spending envelope can be a goal.",
+			"{} counts as {kind}, and only a spending envelope can be a goal.",
 			category.name
 		)));
 	}
@@ -85,7 +85,13 @@ fn refusal(data: &BudgetData, id: &CategoryId) -> Result<Option<String>, CoreErr
 		.category_meta
 		.get(id)
 		.is_some_and(|meta| meta.archived_on.is_some());
-	if category.hidden || archived {
+	if archived {
+		return Ok(Some(format!(
+			"{} is archived, so bring it back before turning it into a goal.",
+			category.name
+		)));
+	}
+	if category.hidden {
 		return Ok(Some(format!(
 			"Show {} before turning it into a goal.",
 			category.name

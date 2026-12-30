@@ -216,7 +216,8 @@ Rules:
     |---|---|
     | An income category (`is_income`, or in an income group) | "An income category can't be a goal." |
     | Effective kind `debt_principal` or `savings` (an open goal's category must be `expense`, CLS-3.3) | "A goal's envelope has to be an expense envelope. {name} is set to {kind}." with {kind} `debt principal` or `savings` |
-    | Hidden or archived (an open goal's category is never hidden, because only Close Goal hides one, GOAL-1) | "Show {name} before turning it into a goal." |
+    | Hidden (an open goal's category is never hidden, because only Close Goal hides one, GOAL-1) | "Show {name} before turning it into a goal." |
+    | Archived | "{name} is archived, so bring it back before turning it into a goal." |
     | The Goals group holds a live category of the same name by MIG-4.1's predicate, and this envelope would have to move | "Rename one of them first." |
 
     An envelope that already has a `veritas_goal` row, of any status, is not offered the item. A closed goal is reopened first (DEBT-8.2). An envelope already in the Goals group has no name clash with itself.

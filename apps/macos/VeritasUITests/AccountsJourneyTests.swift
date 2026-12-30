@@ -321,9 +321,9 @@ final class AccountsJourneyTests: XCTestCase {
 		func shows(_ words: String) -> Bool {
 			sheet.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch.exists
 		}
-		XCTAssertTrue(shows("entries will count differently:"))
+		XCTAssertTrue(shows("This changes how "))
 		XCTAssertTrue(shows("become Unreviewed transfers"))
-		XCTAssertTrue(shows("Net profit screen, "))
+		XCTAssertTrue(shows("On Net profit for "))
 		attachScreenshot(of: app, named: "off-budget-flip-confirm")
 		XCTAssertEqual(sheet.buttons["flip.confirm"].label, "Move Off Budget")
 		sheet.buttons["flip.cancel"].click()

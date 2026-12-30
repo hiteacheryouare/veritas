@@ -15,7 +15,7 @@ public enum UpgradeWords {
 			let stamp = signal.figures.first(where: { $0.name == "available_end_month" })
 		else { return signal.text }
 		let month = ReportPeriod.monthYear(Month(year: Int32(stamp.value / 100), month: UInt32(stamp.value % 100)))
-		return "\(signal.text) Held \(format.currency(held.value)) at the end of \(month)."
+		return "\(signal.text) It held \(format.currency(held.value)) at the end of \(month)."
 	}
 
 	/// MIG-4.4 and GOAL-11.2: the envelope's available for the current month,
@@ -33,20 +33,27 @@ public enum UpgradeWords {
 		}
 	}
 
-	/// "3 rows will change: 3 moves between accounts totaling 1,156.50 will
-	/// count as debt paydown instead of spending, and 1 purchase will be
-	/// flagged as misfiled." Reverting reads it the other way.
+	/// "2 moves between accounts, 771.00 in all, will count as debt paydown
+	/// instead of spending, and 1 purchase will be flagged as misfiled."
+	/// Reverting reads it the other way.
 	public static func kindChange(_ change: MigrationKindChange, format: MoneyFormat, reverting: Bool) -> String {
-		let rows = change.rows == 1 ? "1 row will change" : "\(change.rows) rows will change"
-		let amount = format.amount(change.amount)
-		let transfers = change.transfers == 1 ? "1 move of \(amount) between accounts" : "\(change.transfers) moves between accounts totaling \(amount)"
-		let kind = kindName(change.kind)
-		let counts = reverting ? "will count as spending again instead of \(kind)" : "will count as \(kind) instead of spending"
-		var sentence = "\(rows): \(transfers) \(counts)"
+		var parts: [String] = []
+		if change.transfers > 0 {
+			let amount = format.amount(change.amount)
+			let moves = change.transfers == 1 ? "1 move of \(amount) between accounts" : "\(change.transfers) moves between accounts, \(amount) in all,"
+			let kind = kindName(change.kind)
+			let counts = reverting ? "will count as spending again instead of \(kind)" : "will count as \(kind) instead of spending"
+			parts.append("\(moves) \(counts)")
+		}
 		if change.purchases > 0 {
 			let purchases = change.purchases == 1 ? "1 purchase" : "\(change.purchases) purchases"
 			let flag = reverting ? "will no longer be flagged as misfiled" : "will be flagged as misfiled"
-			sentence += ", and \(purchases) \(flag)"
+			parts.append("\(purchases) \(flag)")
+		}
+		var sentence = parts.joined(separator: ", and ")
+		if change.rows != change.transfers + change.purchases {
+			let entries = change.rows == 1 ? "1 entry will change" : "\(change.rows) entries will change"
+			sentence = sentence.isEmpty ? entries : "\(entries): \(sentence)"
 		}
 		return sentence + "."
 	}

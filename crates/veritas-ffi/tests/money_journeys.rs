@@ -526,7 +526,7 @@ fn move_money_shows_both_balances_and_asks_only_when_money_leaves_the_budget() {
 fn a_kind_change_is_counted_before_it_reclassifies_history() {
 	// CLS-3.3's example in cents: a -20000 transfer to an off-budget account
 	// and a -5000 purchase, both in one expense category, set to savings:
-	// "2 rows will change". CLS-4.1: kindTarget, then createKindCategory.
+	// "2 entries change". CLS-4.1: kindTarget, then createKindCategory.
 	use NewAccountKind::{Checking, Investment};
 	use veritas_ffi::{CategoryKind, KindTarget};
 	let scratch = Scratch::new("kinds");

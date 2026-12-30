@@ -7,7 +7,7 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 	public let accountID: String
 	public let toOffBudget: Bool
 	public let title: String
-	/// "7 entries will count differently:", absent when only
+	/// "This changes how 7 entries count:", absent when only
 	/// categorized entries are affected.
 	public let summary: String?
 	public let changes: [String]
@@ -40,11 +40,9 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 		envelopeLine = OffBudgetFlipWords.envelope(preview, format: format)
 		interest = preview.interest
 		let month = ReportPeriod.monthYear(preview.month)
-		effectsHeading = "Net profit screen, \(month):"
 		let moved = preview.effects.filter { $0.before != $0.after }
-		effects = moved.isEmpty
-			? ["No figure on the Net profit screen for \(month) changes."]
-			: moved.map { "\(OffBudgetFlipWords.name($0.report)): \(format.amount($0.before)) → \(format.amount($0.after))" }
+		effectsHeading = moved.isEmpty ? "Nothing on Net profit changes for \(month)." : "On Net profit for \(month):"
+		effects = moved.map { "\(OffBudgetFlipWords.name($0.report)): \(format.amount($0.before)) → \(format.amount($0.after))" }
 	}
 }
 
@@ -53,24 +51,25 @@ public enum OffBudgetFlipWords {
 	static func action(toOffBudget: Bool) -> String { toOffBudget ? "Move Off Budget" : "Move On Budget" }
 
 	public static func summary(_ rows: UInt32) -> String {
-		rows == 1 ? "1 entry will count differently:" : "\(rows) entries will count differently:"
+		rows == 1 ? "This changes how 1 entry counts:" : "This changes how \(rows) entries count:"
 	}
 
-	/// "3 moves between accounts (1,156.50) become Unreviewed transfers".
+	/// "3 moves between accounts, 1,156.50 in all, become Unreviewed transfers."
 	public static func change(_ change: OffBudgetFlipChange, format: MoneyFormat) -> String {
 		let one = change.rows == 1
 		let noun = change.transfer ? (one ? "move between accounts" : "moves between accounts") : (one ? "entry" : "entries")
-		return "\(change.rows) \(noun) (\(format.amount(change.amount))) \(one ? "becomes" : "become") \(outcome(change.outcome, singular: one))"
+		let amount = one ? format.amount(change.amount) : "\(format.amount(change.amount)) in all"
+		return "\(change.rows) \(noun), \(amount), \(one ? "becomes" : "become") \(outcome(change.outcome, singular: one))."
 	}
 
-	/// "1 entry with an envelope (90.00) in SL stops counting in its envelope".
+	/// "1 entry in SL, 90.00, stops counting in its envelope."
 	public static func envelope(_ preview: OffBudgetFlipPreview, format: MoneyFormat) -> String? {
 		let count = preview.envelopeEntries
 		guard count > 0 else { return nil }
 		let one = count == 1
-		let noun = one ? "entry with an envelope" : "entries with an envelope"
+		let amount = one ? format.amount(preview.envelopeAmount) : "\(format.amount(preview.envelopeAmount)) in all"
 		let verb = preview.toOffBudget ? (one ? "stops" : "stop") : (one ? "starts" : "start")
-		return "\(count) \(noun) (\(format.amount(preview.envelopeAmount))) in \(preview.accountName) \(verb) counting in \(one ? "its envelope" : "their envelopes")"
+		return "\(count) \(one ? "entry" : "entries") in \(preview.accountName), \(amount), \(verb) counting in \(one ? "its envelope" : "their envelopes")."
 	}
 
 	public static func name(_ report: FlipReport) -> String {

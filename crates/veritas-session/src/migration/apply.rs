@@ -67,7 +67,7 @@ pub fn apply(
 	let mut keys = BTreeSet::new();
 	for item in &selection.items {
 		let suggestion = current.get(&item.key).ok_or_else(|| {
-			refuse("This budget changed since the sheet opened. Close it and open it again.")
+			refuse("This budget changed while this was open, so we didn't upgrade anything. Close this and open it again.")
 		})?;
 		if let Some(reason) = &suggestion.blocked {
 			return Err(refuse(reason.clone()));
@@ -170,9 +170,9 @@ fn report_rows(inputs: &Inputs<'_>, suggestion: &Suggestion) -> Result<Vec<Row>,
 	let widget = data
 		.widgets
 		.get(&id)
-		.ok_or_else(|| refuse("That dashboard card is gone"))?;
+		.ok_or_else(|| refuse("That dashboard card no longer exists."))?;
 	let report =
-		report::widget_report(data, widget).ok_or_else(|| refuse("That report is gone"))?;
+		report::widget_report(data, widget).ok_or_else(|| refuse("That report no longer exists."))?;
 	let value = WidgetOverride {
 		widget: id.clone(),
 		native_type: suggestion
@@ -202,9 +202,9 @@ fn kind_rows(
 	let kind = edits
 		.kind
 		.or(suggestion.proposed.kind)
-		.ok_or_else(|| refuse("Choose debt paydown or savings"))?;
+		.ok_or_else(|| refuse("Choose debt paydown or savings."))?;
 	if !matches!(kind, CategoryKind::DebtPrincipal | CategoryKind::Savings) {
-		return Err(refuse("Choose debt paydown or savings"));
+		return Err(refuse("Choose debt paydown or savings."));
 	}
 	let previous = inputs.data.category_meta.get(&category);
 	let prior = json!({
@@ -284,7 +284,7 @@ pub(super) fn goal_rows(
 		Some(group) if group.hidden => {
 			if !consent_show_goals_group {
 				return Err(refuse(format!(
-					"Your group \"{}\" is hidden. Show it again and add these goals to it?",
+					"Your group \"{}\" is hidden, so turn on \"Show the Goals group again\" to add these goals to it.",
 					group.name
 				)));
 			}
@@ -321,7 +321,7 @@ pub(super) fn goal_rows(
 			let original = data
 				.categories
 				.get(category)
-				.ok_or_else(|| refuse("That category is gone"))?;
+				.ok_or_else(|| refuse("That envelope no longer exists."))?;
 			let neighbour = categories
 				.iter()
 				.skip(position + 1)
@@ -331,7 +331,7 @@ pub(super) fn goal_rows(
 				.target
 				.or(suggestion.proposed.target)
 				.filter(|target| *target > Money::ZERO)
-				.ok_or_else(|| refuse(format!("Enter a target for {}", original.name)))?;
+				.ok_or_else(|| refuse(format!("Enter a target for {}.", original.name)))?;
 			let target_date = edits.target_date.or(suggestion.proposed.target_date);
 			let mut rows = if original.group == group {
 				Vec::new()

@@ -263,7 +263,7 @@ pub(super) fn revert_goal(
 		.get(category)
 		.filter(|category| !category.tombstone)
 		.map(|category| category.name.clone())
-		.ok_or_else(|| refuse("That category is gone"))?;
+		.ok_or_else(|| refuse("That envelope no longer exists."))?;
 	let text = |field: &str| prior.get(field).and_then(Value::as_str).map(str::to_owned);
 	let recorded = text("group").map(CategoryGroupId::new);
 	let live = |group: &CategoryGroupId| {
@@ -277,12 +277,12 @@ pub(super) fn revert_goal(
 		.any(|goal| &goal.category == category && goal.status == veritas_domain::GoalStatus::Closed)
 	{
 		return Err(refuse(format!(
-			"{name} is a closed goal, so its upgrade can't be reverted. Its closing and archive are kept."
+			"{name} is a closed goal, so its upgrade can't be reverted."
 		)));
 	}
 	let group = match chosen {
 		Some(group) if live(group) => group.clone(),
-		Some(_) => return Err(refuse("Choose a group that still exists")),
+		Some(_) => return Err(refuse("Choose a group that still exists.")),
 		None => match recorded.clone().filter(|group| live(group)) {
 			Some(group) => group,
 			None => {
@@ -344,7 +344,7 @@ pub(super) fn revert_goal(
 			}));
 		} else {
 			notes.push(format!(
-				"The note for {name} changed since, so its #goal line was left as it is."
+				"{name}'s note has changed since, so we left its #goal line as it is."
 			));
 		}
 	}
@@ -385,7 +385,7 @@ pub(super) fn revert_goal(
 	}
 	if edited {
 		notes.push(format!(
-			"Some of {name}'s goal figures in Actual changed since, so those months were left as they are."
+			"Some of {name}'s goal figures in Actual have changed since, so we left those months as they are."
 		));
 	}
 	rows.push(forget(key));

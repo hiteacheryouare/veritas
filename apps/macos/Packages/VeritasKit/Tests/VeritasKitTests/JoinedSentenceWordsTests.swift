@@ -51,10 +51,22 @@ struct JoinedSentenceWordsTests {
 	@Test func aKindChangeReadsTheSameForOneMoveOrMany() {
 		let one = MigrationKindChange(rows: 2, transfers: 1, amount: 38_550, purchases: 1, kind: .debtPrincipal)
 		#expect(UpgradeWords.kindChange(one, format: MoneyFormat(), reverting: false)
-			== "2 rows will change: 1 move of 385.50 between accounts will count as debt paydown instead of spending, and 1 purchase will be flagged as misfiled.")
+			== "1 move of 385.50 between accounts will count as debt paydown instead of spending, and 1 purchase will be flagged as misfiled.")
 		let many = MigrationKindChange(rows: 5, transfers: 3, amount: 115_650, purchases: 2, kind: .savings)
 		#expect(UpgradeWords.kindChange(many, format: MoneyFormat(), reverting: true)
-			== "5 rows will change: 3 moves between accounts totaling 1,156.50 will count as spending again instead of savings, and 2 purchases will no longer be flagged as misfiled.")
+			== "3 moves between accounts, 1,156.50 in all, will count as spending again instead of savings, and 2 purchases will no longer be flagged as misfiled.")
+	}
+
+	@Test func aKindChangeCountsEntriesOnlyWhenOthersChangeToo() {
+		let others = MigrationKindChange(rows: 4, transfers: 2, amount: 77_100, purchases: 0, kind: .debtPrincipal)
+		#expect(UpgradeWords.kindChange(others, format: MoneyFormat(), reverting: false)
+			== "4 entries will change: 2 moves between accounts, 771.00 in all, will count as debt paydown instead of spending.")
+		let single = MigrationKindChange(rows: 1, transfers: 0, amount: 0, purchases: 0, kind: .debtPrincipal)
+		#expect(UpgradeWords.kindChange(single, format: MoneyFormat(), reverting: false) == "1 entry will change.")
+		let purchases = MigrationKindChange(rows: 3, transfers: 0, amount: 0, purchases: 3, kind: .savings)
+		#expect(UpgradeWords.kindChange(purchases, format: MoneyFormat(), reverting: false) == "3 purchases will be flagged as misfiled.")
+		let purchase = MigrationKindChange(rows: 1, transfers: 0, amount: 0, purchases: 1, kind: .savings)
+		#expect(UpgradeWords.kindChange(purchase, format: MoneyFormat(), reverting: true) == "1 purchase will no longer be flagged as misfiled.")
 	}
 
 	@Test func aGoalsLinesCoverEachMixOfPaceAndReachedMonth() {

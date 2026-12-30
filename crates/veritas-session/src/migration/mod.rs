@@ -218,6 +218,15 @@ fn signal(code: &str, text: impl Into<String>, figures: Vec<Figure>) -> Signal {
 	}
 }
 
+/// "a", "a and b", "a, b and c".
+fn and_list(items: &[String]) -> String {
+	match items {
+		[] => String::new(),
+		[only] => only.clone(),
+		[rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+	}
+}
+
 fn figure(name: &str, value: i64) -> Figure {
 	Figure {
 		name: name.to_owned(),

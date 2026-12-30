@@ -118,12 +118,12 @@ struct UpgradeModelTests {
 	}
 
 	@Test func s2bsSignalStatesTheEndOfLastMonthAndNeverSaysNow() {
-		let signal = MigrationSignal(code: "s2b_builds", text: "Budgeted in 8 of the last 12 months and spent from in 1.", figures: [
+		let signal = MigrationSignal(code: "s2b_builds", text: "You budgeted for it in 8 of the last 12 months and spent from it in 1.", figures: [
 			MigrationFigure(name: "available_end", value: 38_000),
 			MigrationFigure(name: "available_end_month", value: 202_610)
 		])
 		let text = UpgradeWords.signalText(signal, format: MoneyFormat())
-		#expect(text.hasSuffix("Held $380.00 at the end of October 2026."), "\(text)")
+		#expect(text == "You budgeted for it in 8 of the last 12 months and spent from it in 1. It held $380.00 at the end of October 2026.")
 		#expect(!text.contains("now"))
 		#expect(UpgradeWords.holdsNow(43_000, format: MoneyFormat()) == "Holds $430.00 now.")
 	}
@@ -307,7 +307,7 @@ struct UpgradeModelTests {
 			return
 		}
 		#expect(key == "kind:carloan")
-		#expect(UpgradeWords.kindChange(change, format: MoneyFormat(), reverting: true) == "3 rows will change: 3 moves between accounts totaling 1,156.50 will count as spending again instead of debt paydown.")
+		#expect(UpgradeWords.kindChange(change, format: MoneyFormat(), reverting: true) == "3 moves between accounts, 1,156.50 in all, will count as spending again instead of debt paydown.")
 		#expect(session.reverts.isEmpty, "nothing is written until confirmed")
 		await model.revert(key, confirmed: true)
 		#expect(session.reverts == ["kind:carloan"])

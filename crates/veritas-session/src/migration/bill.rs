@@ -109,7 +109,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			suggestion.signals.push(signal(
 				"no_name",
 				format!(
-					"It has no name in Actual, so Bills shows its payee, {payee}. Proposed: {name}"
+					"It has no name in Actual, so Bills shows its payee, {payee}. We suggest calling it {name}."
 				),
 				Vec::new(),
 			));
@@ -117,19 +117,19 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 		if icon == Some(INCOME_ICON) {
 			suggestion
 				.signals
-				.push(signal("income", "It brings money in", Vec::new()));
+				.push(signal("income", "It brings money in.", Vec::new()));
 		}
 		if let (Some(LOAN_ICON), Some(account)) = (icon, &candidate.loan) {
 			suggestion.signals.push(signal(
 				"loan",
-				format!("It pays {account}, a debt"),
+				format!("It pays {account}, a debt."),
 				Vec::new(),
 			));
 		}
 		if candidate.actual_only {
 			suggestion.signals.push(signal(
 				"actual_only",
-				"Has settings only Actual can apply",
+				"It has settings only Actual can apply.",
 				Vec::new(),
 			));
 		}
@@ -142,7 +142,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 		suggestion.proposed.display_name = candidate.proposed_name.clone();
 		suggestion.proposed.icon = icon.map(str::to_owned);
 		suggestion.confirm_lines.push(
-			"The icon shows only in Veritas. The name shows here too, and an Actual export gives it to the bill when the bill has no name there and the name isn't already in use."
+			"Bills shows the new name and icon. An export to Actual takes the name too, unless the bill already has one there or another bill uses it, and leaves the icon out."
 				.to_owned(),
 		);
 		out.push(suggestion);
