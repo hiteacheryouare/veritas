@@ -10,7 +10,7 @@ import VeritasKit
 /// CI runs this in its own process: another suite's window that opens on a text
 /// field takes the text editor SwiftUI shares between windows.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct SettingsSearchFocusTests {
 	@Test func pickingAGroupLeavesTheSearchFieldAlone() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
