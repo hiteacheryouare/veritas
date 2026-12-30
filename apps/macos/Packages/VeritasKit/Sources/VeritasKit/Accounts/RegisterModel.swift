@@ -76,6 +76,12 @@ public extension RegisterRow {
 	}
 }
 
+/// Which session and edit a register's totals were read at.
+struct RegisterTotalsStamp: Equatable {
+	let session: Int
+	let change: Int
+}
+
 /// A register: one account, the on- or off-budget accounts, or all of them,
 /// fetched a page at a time so scrolling costs only the rows shown (R-PERF-3).
 @MainActor
@@ -178,11 +184,11 @@ public final class RegisterModel {
 	}
 
 	private func loadTotals() async {
-		let (scope, filter, generation, change) = (scope, filter, generation, workspace.changeCount)
+		let (scope, filter, generation, stamp) = (scope, filter, generation, workspace.registerTotalsStamp)
 		let read = await workspace.report { try await $0.registerTotals(scope, filter: filter) }
 		guard generation == self.generation, let read else { return }
 		totals = read
-		if isCombined, filter == Self.unfiltered { workspace.rememberRegisterTotals(read, for: scope, readAt: change) }
+		if isCombined, filter == Self.unfiltered { workspace.rememberRegisterTotals(read, for: scope, readAt: stamp) }
 	}
 
 	private func loadChart() async {

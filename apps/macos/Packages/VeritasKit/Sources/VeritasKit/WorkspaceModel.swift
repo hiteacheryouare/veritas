@@ -413,12 +413,18 @@ public final class WorkspaceModel {
 	/// The path `localSettings` keeps the open budget's settings under. It
 	/// follows the budget's file, never ahead of the settings themselves.
 	@ObservationIgnored private(set) var settingsDocument: URL?
-	/// The core's last unfiltered totals for each combined register, by budget, so one opens with its figures (ST-12).
-	/// Each is good only at the `changeCount` it was read at: after any edit the register shows loading until it reads again.
-	@ObservationIgnored private var registerTotalsSeen: [String: (totals: RegisterTotals, change: Int)] = [:]
+	/// The core's last unfiltered totals for each combined register, so one opens with its figures (ST-12).
+	/// Each is good only for the session and `changeCount` it was read at: after any edit or reopen the register shows loading until it reads again.
+	@ObservationIgnored private var registerTotalsSeen: [String: (totals: RegisterTotals, stamp: RegisterTotalsStamp)] = [:]
+	@ObservationIgnored private var sessionsOpened = 0
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
 	/// Observed: `canEditDashboards` and `canPlanTransfers` read it.
-	private(set) var session: (any BudgetSession)?
+	private(set) var session: (any BudgetSession)? {
+		didSet {
+			sessionsOpened += 1
+			registerTotalsSeen = [:]
+		}
+	}
 	@ObservationIgnored private var retry: (@MainActor () async -> Void)?
 	@ObservationIgnored private var maintenance: Task<Void, Never>?
 	/// Commits the core has announced, counted on the thread that made them,
@@ -2741,28 +2747,32 @@ public final class WorkspaceModel {
 		settingsDocument.map { "\($0.path(percentEncoded: false))|\(scope.settingsKey)" }
 	}
 
+	var registerTotalsStamp: RegisterTotalsStamp {
+		RegisterTotalsStamp(session: sessionsOpened, change: changeCount)
+	}
+
 	public func seenRegisterTotals(_ scope: RegisterScope) -> RegisterTotals? {
 		guard let key = registerTotalsKey(scope), let seen = registerTotalsSeen[key] else { return nil }
-		guard seen.change == changeCount else {
+		guard seen.stamp == registerTotalsStamp else {
 			registerTotalsSeen[key] = nil
 			return nil
 		}
 		return seen.totals
 	}
 
-	/// `change` is the `changeCount` the read began at, so a read an edit overtook is never kept.
-	func rememberRegisterTotals(_ totals: RegisterTotals, for scope: RegisterScope, readAt change: Int) {
-		guard let key = registerTotalsKey(scope), change == changeCount else { return }
-		registerTotalsSeen[key] = (totals, change)
+	/// `stamp` is taken when the read began, so a read an edit or a reopen overtook is never kept.
+	func rememberRegisterTotals(_ totals: RegisterTotals, for scope: RegisterScope, readAt stamp: RegisterTotalsStamp) {
+		guard let key = registerTotalsKey(scope), stamp == registerTotalsStamp else { return }
+		registerTotalsSeen[key] = (totals, stamp)
 	}
 
 	/// Reads a combined register's totals before it's opened, and again after each edit. A failure
 	/// stays quiet and keeps nothing, so the register shows loading and reads them itself.
 	public func preloadRegisterTotals(_ scope: RegisterScope) async {
 		guard seenRegisterTotals(scope) == nil else { return }
-		let change = changeCount
+		let stamp = registerTotalsStamp
 		if case .success(let read)? = await attempt({ try await $0.registerTotals(scope, filter: RegisterModel.unfiltered) }) {
-			rememberRegisterTotals(read, for: scope, readAt: change)
+			rememberRegisterTotals(read, for: scope, readAt: stamp)
 		}
 	}
 

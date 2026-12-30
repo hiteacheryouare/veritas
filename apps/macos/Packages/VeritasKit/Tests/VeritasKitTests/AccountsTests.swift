@@ -87,10 +87,13 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var totalsAsked: [(scope: RegisterScope, filter: RegisterFilter)] = []
 	@Guarded var transferAnswer: @Sendable ([String]) async -> Bool = { _ in false }
 	@Guarded var totalsFailure: FfiError?
+	let totalsGate = HoldGate()
 	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
 		totalsAsked.append((scope, filter))
+		let read = totals
+		await totalsGate.pass()
 		if let totalsFailure { throw totalsFailure }
-		return totals
+		return read
 	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { await transferAnswer(ids) }
 	@Guarded var failingPages: Set<UInt64> = []
@@ -197,6 +200,48 @@ struct AccountsTests {
 		await opened.load()
 		#expect(opened.totals == nil, "loading, never the balance from before the edit")
 		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals == nil)
+	}
+
+	@Test func aBudgetOpenedAgainDropsTheTotalsKeptFromBefore() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		await workspace.preloadRegisterTotals(.all)
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals?.balance == 812_500)
+
+		session.totals = RegisterTotals(balance: 640_000, cleared: 640_000, uncleared: 0, filtered: nil)
+		let changes = workspace.changeCount
+		await workspace.reloadChangedDocument()
+		#expect(workspace.changeCount == changes, "another Mac's edit arrives with no commit here")
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals == nil, "loading, never the balance from before the reload")
+		await workspace.preloadRegisterTotals(.all)
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals?.balance == 640_000)
+
+		await workspace.closeBudget()
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals == nil, "closing the budget clears them")
+	}
+
+	@Test func aReadThatAReopenOvertookIsNeverKept() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		session.totalsGate.close()
+		let late = Task { await workspace.preloadRegisterTotals(.all) }
+		await eventually { session.totalsAsked.count == 1 }
+
+		session.totals = RegisterTotals(balance: 640_000, cleared: 640_000, uncleared: 0, filtered: nil)
+		await workspace.reloadChangedDocument()
+		session.totalsGate.open()
+		await late.value
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals == nil, "the old session's read isn't the new one's")
+
+		session.totalsGate.close()
+		let register = RegisterModel(workspace: workspace, scope: .all)
+		let loading = Task { await register.load() }
+		await eventually { session.totalsAsked.count == 2 }
+		await workspace.reloadChangedDocument()
+		session.totalsGate.open()
+		await loading.value
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals == nil, "nor is a register's own read")
 	}
 
 	@Test func aLaterPageThatFailsKeepsTheRowsAndIsReadAgainOnlyWhenAsked() async {
