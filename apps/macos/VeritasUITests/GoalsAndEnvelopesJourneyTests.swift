@@ -102,6 +102,12 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 	func testReopeningAClosedGoalAndChangingATarget() {
 		let app = openGoals()
 		let vet = app.descendants(matching: .any)["goal.vet"]
+		// c32cb5b89: the archive stays folded until it's opened.
+		let archive = app.descendants(matching: .any)["goals.archive"]
+		XCTAssertTrue(archive.waitForExistence(timeout: 5))
+		XCTAssertEqual(archive.value as? String, "collapsed")
+		XCTAssertFalse(vet.exists, "a folded archive hides its goals")
+		archive.click()
 		XCTAssertTrue(vet.waitForExistence(timeout: 5))
 		vet.rightClick()
 		XCTAssertNil(contextItem(app, "Change Target…"), "a closed goal is reopened first")
