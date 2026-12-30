@@ -59,11 +59,12 @@ struct SettingsSearchFocusTests {
 		case register = "Search payees, envelopes or notes"
 		case payees = "Search payees"
 		case banks = "Search banks"
+		case settings = "Search settings"
 	}
 
 	/// The list filters as the person types; the field they're typing in keeps its focus and its ring.
-	@Test(arguments: Screen.allCases)
-	func filteringLeavesTheSearchFieldAlone(_ screen: Screen) async throws {
+	@Test(arguments: Screen.allCases, [false, true])
+	func filteringLeavesTheSearchFieldAlone(_ screen: Screen, withAssistiveApp: Bool) async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let account = try #require(workspace.overview?.accounts.first)
@@ -72,11 +73,15 @@ struct SettingsSearchFocusTests {
 			case .register: AccountRegisterScreen(workspace: workspace, accountID: account.id)
 			case .payees: PayeesSheet(model: PayeesModel(workspace: workspace))
 			case .banks: AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: account.id), name: account.name)
+			case .settings: PresentedOnce(size: .large) { SettingsPopup(model: workspace) }
 			}
 		}
 		defer { window.close() }
 		let find = { TakeoverWindow.textField(in: window.host) { $0.placeholderString == screen.rawValue } }
 		try #require(await window.until { find() != nil }, "\(screen) has its search field")
+		setAssistiveApp(withAssistiveApp)
+		defer { setAssistiveApp(false) }
+		if withAssistiveApp { _ = window.host.accessibilityHitTest(window.window.convertPoint(toScreen: CGPoint(x: window.host.bounds.midX, y: window.host.bounds.midY))) }
 		await window.settle(0.5)
 		try await window.focusField(screen.rawValue)
 		let box = try #require(find()).convert(try #require(find()).bounds, to: window.host).insetBy(dx: -30, dy: -12)
@@ -101,6 +106,11 @@ struct SettingsSearchFocusTests {
 			#expect(moves == 0, "\(screen): the field kept its focus")
 			#expect(window.window.firstResponder === editor)
 		}
+	}
+
+	/// What VoiceOver and other assistive apps turn on, so SwiftUI keeps its accessibility tree up to date.
+	private func setAssistiveApp(_ isOn: Bool) {
+		(NSApplication.shared as NSObject).perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: isOn as NSNumber, with: "AXEnhancedUserInterface")
 	}
 
 	/// More bytes than a caret changes as it blinks. The flicker changed over 5,000.
