@@ -1768,8 +1768,34 @@ impl<'a, 'r> Loans<'a, 'r> {
 				.is_some_and(|lines| self.pays_any(&lines).unwrap_or(false))
 	}
 
+	/// Which of the bills that pay on a day goes first: of those that pay one loan,
+	/// the one that pays it the most, and otherwise the first given (INT-4.2).
+	pub(crate) fn first_of<'b>(
+		&mut self,
+		bills: impl Iterator<Item = &'b ScheduleId>,
+		date: CivilDate,
+	) -> usize {
+		// One that can't be read is left out here, and its own turn says why.
+		let pays: Vec<BTreeMap<AccountId, Money>> = bills
+			.map(|id| self.pays_each(id, date).unwrap_or_default())
+			.collect();
+		let more = |other: &BTreeMap<AccountId, Money>, than: &BTreeMap<AccountId, Money>| {
+			let mut loans = other.iter();
+			loans.any(|(loan, paid)| than.get(loan).is_some_and(|than| paid > than))
+		};
+		let mut at = 0;
+		// Bills that each pay two loans can each pay one of them the most.
+		for _ in &pays {
+			match pays.iter().position(|other| more(other, &pays[at])) {
+				Some(bigger) => at = bigger,
+				None => break,
+			}
+		}
+		at
+	}
+
 	/// What a bill's date pays each loan, its usual escrow left out.
-	pub(crate) fn pays_each(
+	fn pays_each(
 		&mut self,
 		id: &ScheduleId,
 		date: CivilDate,
@@ -2447,6 +2473,15 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 		loans.through = month_end(through).max(loans.through);
 		loans.projects = true;
 		ComingPayments { loans }
+	}
+
+	/// Which of the bills that pay on a day is posted first.
+	pub fn first_of<'b>(
+		&mut self,
+		bills: impl Iterator<Item = &'b ScheduleId>,
+		date: CivilDate,
+	) -> usize {
+		self.loans.first_of(bills, date)
 	}
 
 	/// What a loan with tracked interest is due on a day it gets a payment.

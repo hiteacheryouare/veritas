@@ -21,6 +21,7 @@ use veritas_domain::{
 	AccountId, AccountLabel, AccountMeta, BillPaymentRow, CategoryId, LoanMethod, LoanPart,
 	PayeeId, Row, ScheduleId, SplitRole, Transaction, TransactionId,
 };
+use veritas_forecast::Forecaster;
 use veritas_rules::Rest::{self, StillDue, ThatsAll};
 use veritas_rules::{
 	Bill, BillLine, Frequency, LinkedRows, LoanFacts, PaidLine, PayRequest, RuleBook, Sides, Wait,
@@ -749,6 +750,40 @@ fn bills_posted_together_put_the_same_to_interest_whatever_their_ids() {
 						"{bills:?} {from} {method:?}, {how}, {time}"
 					);
 				}
+			}
+		}
+	}
+}
+
+/// FC-2: the forecast takes bills on one day in the order the daily run posts them,
+/// whatever their ids.
+#[test]
+fn the_forecast_takes_bills_on_one_day_as_they_post() {
+	let from = "2027-01-05";
+	let days = first_months(from);
+	for (most, least) in [(204_000, 100_000), (204_000, 20_000), (80_000, 60_000)] {
+		for method in [LoanMethod::Monthly, LoanMethod::Daily365] {
+			for ids in [["a", "b"], ["b", "a"]] {
+				let mut bills = [(ids[0], most), (ids[1], least)];
+				bills.sort_unstable();
+				let mut book = posting(personal(Some(450), FAR_FROM_PAID), bills, from, method);
+				let forecast = Forecaster::new(book.data()).unwrap();
+				let flows = forecast.scheduled_flows(book.today, day(&days[3]));
+				let flows = flows.unwrap().flows;
+				let interest = |on: &String, id: &str| -> i64 {
+					let of_it = flows.iter().filter(|flow| {
+						flow.date == day(on)
+							&& flow.schedule == Some(ScheduleId::new(id))
+							&& flow.category == Some(CategoryId::new("interest"))
+					});
+					of_it.map(|flow| -flow.amount.minor()).sum()
+				};
+				let forecast: Vec<Vec<i64>> = days
+					.iter()
+					.map(|on| ids.iter().map(|id| interest(on, id)).collect())
+					.collect();
+				days.iter().for_each(|on| book.run(on));
+				assert_eq!(forecast, interest_on(&book, &days), "{bills:?} {method:?}");
 			}
 		}
 	}

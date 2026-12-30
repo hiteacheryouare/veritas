@@ -741,24 +741,8 @@ impl Planner<'_, '_> {
 		let Some(date) = next(&first).filter(|_| same_day.len() > 1) else {
 			return Some(first);
 		};
-		// One that can't be read is left out here, and its own turn says why.
-		let pays: Vec<BTreeMap<AccountId, Money>> = same_day
-			.iter()
-			.map(|at| self.loans.pays_each(&bills[*at].0.schedule.id, date))
-			.map(Result::unwrap_or_default)
-			.collect();
-		let more = |other: &BTreeMap<AccountId, Money>, than: &BTreeMap<AccountId, Money>| {
-			let mut loans = other.iter();
-			loans.any(|(loan, paid)| than.get(loan).is_some_and(|than| paid > than))
-		};
-		let mut at = 0;
-		// Bills that each pay two loans can each pay one of them the most.
-		for _ in &same_day {
-			match pays.iter().position(|other| more(other, &pays[at])) {
-				Some(bigger) => at = bigger,
-				None => break,
-			}
-		}
+		let bills = same_day.iter().map(|at| &bills[*at].0.schedule.id);
+		let at = self.loans.first_of(bills, date);
 		Some(same_day[at])
 	}
 
