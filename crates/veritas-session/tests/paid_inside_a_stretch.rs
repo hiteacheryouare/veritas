@@ -1298,6 +1298,44 @@ fn payments_of_one_day_pay_off_as_one() {
 	}
 }
 
+/// INT-4.1h: the days before the last payment typed in Loan details are unpaid
+/// again once that payment is entered with no interest. A payoff's principal pays
+/// them the same whether or not the row they would be in is cleared.
+#[test]
+fn a_payoff_on_the_last_paid_day_pays_the_days_before_a_cleared_row() {
+	let all = [
+		("2026-11-30", 671),
+		("2026-12-31", 6_930),
+		("2027-01-31", 6_930),
+	];
+	for (left, january) in [(0, 6_930), (500, 6_430), (5_000, 1_930)] {
+		for cleared in [None, Some(true), Some(false)] {
+			let mut book = unpaid_since_november("2027-02-04");
+			save(&mut book, |details| {
+				details.last_payment = Some(day("2026-11-28"))
+			});
+			uses_all(&mut book);
+			assert_eq!(added(&book), all.map(|(end, amount)| on(end, amount)));
+			if cleared == Some(true) {
+				clear(&mut book, "2026-11-30");
+			}
+			pays(&mut book, "2026-11-28", 1_214_531 - left, 0);
+			if cleared == Some(false) {
+				clear(&mut book, "2026-11-30");
+			}
+			run(&mut book, "2027-02-04");
+			uses_all(&mut book);
+			let rows = [all[0], all[1], ("2027-01-31", january)];
+			let rows = rows.map(|(end, amount)| on(end, amount));
+			assert_eq!(
+				(added(&book), owed(&book)),
+				(rows.to_vec(), 0),
+				"{left} {cleared:?}"
+			);
+		}
+	}
+}
+
 /// INT-4.1: a stretch that starts inside a month still adds all of it, whatever
 /// interest the payoff after it has.
 #[test]

@@ -170,8 +170,11 @@ impl<'a> Walk<'a> {
 		} else {
 			self.due(first)?
 		};
-		let charged = if inside && !settles && self.has_row_across(on)? {
-			open
+		let charges = inside && !settles && self.has_row_across(on)?;
+		let apart = self.apart_from_kept(on)?.filter(|_| charges);
+		let of_apart = apart.map_or(Money::ZERO, |at| self.tiles[at].interest);
+		let charged = if charges {
+			more(open, of_apart)
 		} else {
 			Money::ZERO
 		};
@@ -214,7 +217,11 @@ impl<'a> Walk<'a> {
 			rest = self.rests.get(&on).copied().unwrap_or(rest).min(settled);
 		}
 		let of_days = past.min(charged);
-		self.prepaid = more(self.prepaid, of_days);
+		if let Some(at) = apart {
+			self.tiles[at].interest = less(of_apart, of_days);
+			self.count_open()?;
+		}
+		self.prepaid = more(self.prepaid, less(of_days, of_apart));
 		let left = more(less(short, rest), of_days);
 		let since = on;
 		self.back.push(Back { on, left, since });
@@ -227,6 +234,17 @@ impl<'a> Walk<'a> {
 			self.cover_to(on)?;
 		}
 		Ok(())
+	}
+
+	/// The entry for the days before those that a row which stays as it is holds
+	/// of the period a day is in, when that isn't in the balance yet.
+	fn apart_from_kept(&self, on: CivilDate) -> Result<Option<usize>, CoreError> {
+		let kept = self.loan.kept_period(on)?.and_then(|period| period.holds);
+		let Some(last) = kept.map(|days| day_before(days.from)).transpose()? else {
+			return Ok(None);
+		};
+		let is_its = |tile: &Tile| tile.unpaid.is_none() && tile.end == last && self.is_open(tile);
+		Ok(self.tiles.iter().position(is_its))
 	}
 
 	/// Goes on from a payoff with what is left of the ones before it, up to what
