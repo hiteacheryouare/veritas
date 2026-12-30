@@ -401,7 +401,8 @@ impl<'a> Walk<'a> {
 		let (day, never) = (largest.day, largest.never_paid);
 		let (before, running) = self.across(day, never)?;
 		let books = self.in_books((day, never), figures)?;
-		let open = self.open_by(day, never, running)?;
+		let (held, open) = self.open_beside((day, never), running)?;
+		let before = more(before, held);
 		let counts = |figure: &Figure| Self::is_earlier(figure, (day, never), figures);
 		let (before, open) = self.left_of_own_row((day, never), counts, (before, open))?;
 		let books = more(books, before).min(self.owes((day, never), counts)?);
@@ -809,6 +810,22 @@ impl<'a> Walk<'a> {
 		share(figure)
 	}
 
+	/// What is unpaid of the days before `day` in the `running` row across it,
+	/// when that is in the balance, and what is in no row that stays.
+	fn open_beside(
+		&mut self,
+		(day, never): About,
+		running: Option<CivilDate>,
+	) -> Result<(Money, Money), CoreError> {
+		let open = self.open_by(day, never, running)?;
+		let mut periods = self.loan.periods.iter();
+		if !periods.any(|one| Some(one.end) == running && one.status == PeriodStatus::Booked) {
+			return Ok((Money::ZERO, open));
+		}
+		let beside = self.open_now(day, never, None)?.min(open);
+		Ok((less(open, beside), beside))
+	}
+
 	/// What had built by a day and is in no row before it, less what was paid of
 	/// it. `running` is a row across it that is counted as if it weren't there.
 	fn open_by(
@@ -846,7 +863,8 @@ impl<'a> Walk<'a> {
 		let day = (on, never);
 		let (before, running) = self.across(on, never)?;
 		let books = self.uncovered_in(day, |_| true, |_| true, None)?;
-		let open = self.open_by(on, never, running)?;
+		let (held, open) = self.open_beside(day, running)?;
+		let before = more(before, held);
 		let (before, left) = self.left_of_own_row(day, |_| true, (before, open))?;
 		let owes = self.owes(day, |_| true)?;
 		let mut all = more(more(books, before).min(owes), left);
@@ -858,6 +876,7 @@ impl<'a> Walk<'a> {
 		}
 		self.rows.clone_from(&self.loan.rows);
 		let (before, _) = self.across_of(day, |period| period.transaction.is_some())?;
+		let before = more(before, held);
 		let books = self.uncovered_in(day, |_| true, |_| true, None)?;
 		let has_it = |end: CivilDate| !self.loan.fixed.contains(&end) || running == Some(end);
 		let periods = self.loan.periods_before(self.closed)?.into_iter();

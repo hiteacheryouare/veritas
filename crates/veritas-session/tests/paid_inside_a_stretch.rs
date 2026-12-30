@@ -525,6 +525,10 @@ mod payoffs {
 		borrow(&mut book, "2026-12-26", 100_000);
 		run(&mut book, "2027-02-02");
 		assert_eq!(added(&book), [on("2027-02-01", 567)]);
+		clear(&mut book, "2027-02-01");
+		run(&mut book, "2027-02-02");
+		assert_eq!((offers(&book), waiting(&book)), (vec![], vec![]));
+		assert_eq!(added(&book), [on("2027-02-01", 567)]);
 	}
 
 	/// A row that can't change takes its turn by its date, so it moves no other
@@ -902,7 +906,7 @@ proptest::proptest! {
 		monthly: bool,
 		paid in proptest::collection::vec((0..90i64, 0..5_000i64, 0..5_000i64), 0..4),
 		off in proptest::collection::vec((0..90i64, 0..9_000i64), 0..3),
-		figure in proptest::option::of(0..20_000i64),
+		(figure, figure_after) in (proptest::option::of(0..20_000i64), proptest::option::of(0..20_000i64)),
 		nth in 0..9usize,
 		retypes: bool,
 		settled: bool,
@@ -924,12 +928,15 @@ proptest::proptest! {
 				pays(&mut book, &date_after(start, at), principal, interest);
 			}
 		}
-		if let Some(figure) = figure {
-			let planned = plan(&book, |details| details.unpaid = Some(cents(figure)));
-			if planned.is_ok() {
-				says_unpaid(&mut book, figure);
+		let types = |book: &mut Book, figure: Option<i64>| {
+			let Some(figure) = figure else {
+				return;
+			};
+			if plan(book, |details| details.unpaid = Some(cents(figure))).is_ok() {
+				says_unpaid(book, figure);
 			}
-		}
+		};
+		types(&mut book, figure);
 		if settled {
 			uses_all(&mut book);
 		}
@@ -942,6 +949,7 @@ proptest::proptest! {
 				pays(&mut book, &date_after(start, at), whole, interest);
 			}
 		}
+		types(&mut book, figure_after);
 		let rows: Vec<Transaction> = book.data().added_interest_rows().map(|one| one.row.clone()).collect();
 		if rows.is_empty() {
 			return Ok(());

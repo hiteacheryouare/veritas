@@ -1183,6 +1183,33 @@ fn an_entry_beside_a_paid_off_row_is_settled_once() {
 	assert_eq!((offers(&book), says(&book)), (vec![], 424));
 }
 
+/// INT-11.1: a cleared row across the typed day holds no more of what is unpaid
+/// than the balance does, so clearing it changes nothing.
+#[test]
+fn a_cleared_row_a_payoff_paid_holds_nothing_unpaid() {
+	let start = "2026-11-01";
+	for clears in [false, true] {
+		for figure in [1, 300] {
+			let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+			saves(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.paying = not_since(start);
+			});
+			run(&mut book, "2026-12-31");
+			pay(&mut book, "2026-11-02", 1_206_707, 0);
+			if clears {
+				take(&mut book, start, Step::Clear(0));
+			}
+			assert_eq!((says(&book), owed(&book)), (0, 0), "{clears}");
+			saves(&mut book, |details| details.unpaid = Some(cents(figure)));
+			let rows = [on("2026-11-02", figure), on("2026-11-30", 6_707)];
+			assert_eq!(added(&book), rows, "{clears}");
+			assert_eq!((says(&book), owed(&book)), (figure, figure), "{clears}");
+			assert_eq!(offers(&book), vec![], "{clears}");
+		}
+	}
+}
+
 /// Payments, payoffs, figures typed and rows answered, in any order.
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -1449,6 +1476,23 @@ proptest::proptest! {
 			let holds = if row.tombstone { Money::ZERO } else { row.amount };
 			proptest::prop_assert_eq!(holds, found.now, "{:?}", key);
 			settled.push(key);
+		}
+		run(&mut book, &date_after(start, 95));
+		uses_all(&mut book);
+		let loan_rows = book.data().transactions.values().filter(|row| {
+			row.account == loan() && !row.tombstone && row.transfer.is_some()
+		});
+		let last_paid = loan_rows.map(|row| row.date).max();
+		let last = figures(&book).into_iter().max_by_key(|figure| figure.day);
+		let last = last.filter(|figure| last_paid.is_none_or(|paid| paid <= figure.day));
+		let is_ours = |figure: &UnpaidFigure| {
+			let row = book.data().unpaid_row(figure);
+			row.is_none_or(|row| !row.cleared && figure.computed == Some(row.amount))
+		};
+		if let Some(figure) = last.filter(is_ours) {
+			let unpaid = figure.figure.minor().min(says(&book));
+			let holds = unpaid == 0 || owed(&book) >= unpaid;
+			proptest::prop_assert!(holds, "{} beside {}", owed(&book), unpaid);
 		}
 	}
 
