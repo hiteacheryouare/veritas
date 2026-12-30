@@ -21,7 +21,7 @@ use veritas_domain::{
 	AccountLabel, CivilDate, CoreError, LoanMethod, Money, PeriodStatus, Row, SplitRole,
 	Transaction, TransactionId, UnpaidFigure,
 };
-use veritas_rules::{InterestBook, LinkedRows};
+use veritas_rules::{InterestBook, LinkedRows, Revised};
 use veritas_session::interest::{self, SpanEntry};
 use veritas_session::{settings, transactions};
 
@@ -79,13 +79,15 @@ fn about(book: &Book) -> Vec<String> {
 	figures.map(|figure| figure.day.to_string()).collect()
 }
 
+fn first_offer(book: &Book) -> Option<Revised> {
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	interest.revised(&loan()).unwrap().into_iter().next()
+}
+
 /// Use, on the first entry offered another figure, whichever kind it is.
 fn use_first(book: &mut Book) {
-	let found = {
-		let linked = LinkedRows::new(book.data());
-		let interest = InterestBook::new(&linked, book.today).unwrap();
-		interest.revised(&loan()).unwrap().remove(0)
-	};
+	let found = first_offer(book).unwrap();
 	book.act(|data, today, _| {
 		let key = interest::EntryKey {
 			end: found.end,
@@ -1119,11 +1121,19 @@ fn date_after(start: &str, days: i64) -> String {
 /// A row someone typed over splits at the figure's day as ours does.
 #[test]
 fn a_row_typed_over_has_what_had_built_before_the_figure() {
-	for (retyped, entry, shown) in [
-		(vec![], 2, 447),
-		(vec![6_706, 6_705], 2, 447),
-		(vec![6_706], 1, 447),
-		(vec![6_805], 0, 545),
+	for (retyped, figure, entry, shown) in [
+		(vec![], 447, 2, 447),
+		(vec![6_706, 6_705], 447, 2, 447),
+		(vec![6_706], 447, 2, 447),
+		(vec![6_805], 447, 0, 452),
+		(vec![5_000], 447, 116, 447),
+		(vec![9_000], 447, 0, 598),
+		(vec![], 3_000, 2_555, 3_000),
+		(vec![6_706, 6_705], 3_000, 2_555, 3_000),
+		(vec![6_706], 3_000, 2_555, 3_000),
+		(vec![6_805], 3_000, 2_548, 3_000),
+		(vec![5_000], 3_000, 2_669, 3_000),
+		(vec![9_000], 3_000, 2_402, 3_000),
 	] {
 		let mut book = unpaid_since_november("2026-11-03");
 		pay(&mut book, "2026-11-03", 2, 2);
@@ -1132,9 +1142,13 @@ fn a_row_typed_over_has_what_had_built_before_the_figure() {
 		for amount in &retyped {
 			retype(&mut book, "2026-11-30", *amount);
 		}
-		says_unpaid(&mut book, 447);
+		says_unpaid(&mut book, figure);
 		let entries: i64 = typed(&book).iter().map(|row| -row.1).sum();
-		assert_eq!((entries, says(&book)), (entry, shown), "{retyped:?}");
+		assert_eq!(
+			(entries, says(&book)),
+			(entry, shown),
+			"{retyped:?} {figure}"
+		);
 		assert_eq!(offers(&book), vec![], "{retyped:?}");
 	}
 }
@@ -1169,6 +1183,33 @@ fn an_entry_beside_a_paid_off_row_is_settled_once() {
 	assert_eq!((offers(&book), says(&book)), (vec![], 424));
 }
 
+/// INT-11.1: a cleared row across the typed day holds no more of what is unpaid
+/// than the balance does, so clearing it changes nothing.
+#[test]
+fn a_cleared_row_a_payoff_paid_holds_nothing_unpaid() {
+	let start = "2026-11-01";
+	for clears in [false, true] {
+		for figure in [1, 300] {
+			let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+			saves(&mut book, |details| {
+				details.rate_e8 = Some(RATE);
+				details.paying = not_since(start);
+			});
+			run(&mut book, "2026-12-31");
+			pay(&mut book, "2026-11-02", 1_206_707, 0);
+			if clears {
+				take(&mut book, start, Step::Clear(0));
+			}
+			assert_eq!((says(&book), owed(&book)), (0, 0), "{clears}");
+			saves(&mut book, |details| details.unpaid = Some(cents(figure)));
+			let rows = [on("2026-11-02", figure), on("2026-11-30", 6_707)];
+			assert_eq!(added(&book), rows, "{clears}");
+			assert_eq!((says(&book), owed(&book)), (figure, figure), "{clears}");
+			assert_eq!(offers(&book), vec![], "{clears}");
+		}
+	}
+}
+
 /// Payments, payoffs, figures typed and rows answered, in any order.
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -1187,6 +1228,8 @@ fn steps() -> impl proptest::strategy::Strategy<Value = Step> {
 	proptest::prop_oneof![
 		(0..60i64, 0..9_000i64, 1..9_000i64).prop_map(|(at, one, two)| Step::Pay(at, one, two)),
 		(0..60i64, 0..9_000i64).prop_map(|(at, interest)| Step::PayOff(at, interest)),
+		(0..60i64).prop_map(|at| Step::PayOff(at, 0)),
+		(0..60i64, 1..9_000i64).prop_map(|(at, interest)| Step::Pay(at, 0, interest)),
 		(0..5usize).prop_map(Step::Drop),
 		(0..5usize, 0..60i64).prop_map(|(nth, at)| Step::Move(nth, at)),
 		(0..20_000i64).prop_map(Step::Says),
@@ -1400,7 +1443,9 @@ proptest::proptest! {
 		}
 	}
 
-	/// Whatever was paid, typed, cleared or retyped before, Use comes to an end.
+	/// Whatever was paid, typed, cleared or retyped before, in any order, a row
+	/// holds what was offered once Use is pressed, nothing else is offered for
+	/// it, and one pass over the rows settles them all.
 	#[test]
 	fn use_settles_everything_in_the_end(
 		taken in proptest::collection::vec(steps(), 1..12),
@@ -1422,7 +1467,33 @@ proptest::proptest! {
 			let today = book.today.to_string();
 			run(&mut book, &today);
 		}
+		let mut settled = Vec::new();
+		while let Some(found) = first_offer(&book) {
+			let key = (found.end, found.unpaid().cloned());
+			proptest::prop_assert!(!settled.contains(&key), "{:?} again: {:?}", key, found);
+			use_first(&mut book);
+			let row = &book.data().transactions[&found.row];
+			let holds = if row.tombstone { Money::ZERO } else { row.amount };
+			proptest::prop_assert_eq!(holds, found.now, "{:?}", key);
+			settled.push(key);
+		}
+		run(&mut book, &date_after(start, 95));
 		uses_all(&mut book);
+		let loan_rows = book.data().transactions.values().filter(|row| {
+			row.account == loan() && !row.tombstone && row.transfer.is_some()
+		});
+		let last_paid = loan_rows.map(|row| row.date).max();
+		let last = figures(&book).into_iter().max_by_key(|figure| figure.day);
+		let last = last.filter(|figure| last_paid.is_none_or(|paid| paid <= figure.day));
+		let is_ours = |figure: &UnpaidFigure| {
+			let row = book.data().unpaid_row(figure);
+			row.is_none_or(|row| !row.cleared && figure.computed == Some(row.amount))
+		};
+		if let Some(figure) = last.filter(is_ours) {
+			let unpaid = figure.figure.minor().min(says(&book));
+			let holds = unpaid == 0 || owed(&book) >= unpaid;
+			proptest::prop_assert!(holds, "{} beside {}", owed(&book), unpaid);
+		}
 	}
 
 	/// Adding a stretch and deleting it, or moving the last payment and putting

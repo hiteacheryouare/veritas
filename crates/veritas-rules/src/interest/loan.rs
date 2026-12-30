@@ -89,9 +89,6 @@ pub(crate) struct LoanInterest {
 	pub(crate) fixed: BTreeSet<CivilDate>,
 	/// How those of them that run across a typed figure's day split there.
 	pub(crate) workable: Workable,
-	/// A payoff gives every row of ours all it had, so what a typed figure comes
-	/// to beside them can be read.
-	pub(crate) keeps_rows: bool,
 	/// What the rows a save works out again came to before it.
 	pub(crate) before: Before,
 	pub(crate) rows: Vec<LoanRow>,
@@ -216,7 +213,6 @@ impl LoanInterest {
 			accrue_from,
 			fixed: fixed.map(|period| period.end).collect(),
 			workable: Workable::default(),
-			keeps_rows: false,
 			before: Before::default(),
 			included: settings.included_through,
 			last_paid: settings.last_paid,

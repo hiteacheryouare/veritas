@@ -365,7 +365,7 @@ mod daily_rows_that_stay {
 	}
 
 	#[test]
-	fn a_payoff_beside_a_cleared_one_is_not_a_payoff() {
+	fn a_payoff_beside_a_cleared_one_leaves_its_row() {
 		let mut book = partly_paid("2027-01-05");
 		clear(&mut book, "2026-12-31");
 		let warned = twice(&book, "2026-12-20", 1_204_707, 4_248);
@@ -525,6 +525,133 @@ mod payoffs {
 		borrow(&mut book, "2026-12-26", 100_000);
 		run(&mut book, "2027-02-02");
 		assert_eq!(added(&book), [on("2027-02-01", 567)]);
+		clear(&mut book, "2027-02-01");
+		run(&mut book, "2027-02-02");
+		assert_eq!((offers(&book), waiting(&book)), (vec![], vec![]));
+		assert_eq!(added(&book), [on("2027-02-01", 567)]);
+	}
+
+	/// A row that can't change takes its turn by its date, so it moves no other
+	/// (INT-4.1h).
+	#[test]
+	fn a_row_that_stays_takes_its_turn() {
+		let january = "2027-01-31";
+		let set_up = |principal| {
+			let mut book = unpaid_since_november("2027-02-04");
+			if let Some((on, before)) = principal {
+				pays(&mut book, on, before, 0);
+			}
+			let rows = [6_707, 6_930, 6_930];
+			let ends = ["2026-11-30", "2026-12-31", january];
+			let rows: Vec<_> = ends.iter().zip(rows).map(|(end, is)| on(end, is)).collect();
+			assert_eq!(added(&book), rows);
+			book
+		};
+		let answers: [fn(&mut Book); 2] = [
+			|book| clear(book, "2027-01-31"),
+			|book| {
+				retype(book, "2027-01-31", 6_931);
+				retype(book, "2027-01-31", 6_930);
+			},
+		];
+		for answer in answers {
+			for answered_first in [false, true] {
+				let mut book = set_up(Some(("2027-01-01", 1)));
+				let whole = owed(&book);
+				let mut answered = set_up(Some(("2027-01-01", 1)));
+				if answered_first {
+					answer(&mut answered);
+				}
+				pays(&mut answered, "2026-12-11", whole, 0);
+				if !answered_first {
+					answer(&mut answered);
+				}
+				assert_eq!((offers(&answered), owed(&answered)), (vec![], 0));
+				assert_eq!(row(&answered, "2026-12-31"), Some(6_930));
+				pays(&mut book, "2026-12-11", whole, 0);
+				uses_all(&mut book);
+				let after = (row(&book, "2026-12-31"), row(&book, january), owed(&book));
+				assert_eq!(after, (Some(6_930), Some(6_929), -1));
+
+				let mut book = set_up(None);
+				pays(&mut book, "2026-12-20", 1_213_637, 0);
+				assert_eq!(offers(&book), [(january.to_owned(), 0)]);
+				let mut answered = set_up(None);
+				if answered_first {
+					answer(&mut answered);
+				}
+				pays(&mut answered, "2026-12-20", 1_213_637, 0);
+				if !answered_first {
+					answer(&mut answered);
+				}
+				assert_eq!((offers(&answered), owed(&answered)), (vec![], 6_930));
+				assert_eq!(row(&answered, "2026-12-31"), Some(6_930));
+				uses_all(&mut book);
+				assert_eq!((row(&book, "2026-12-31"), owed(&book)), (Some(6_930), 0));
+			}
+		}
+	}
+
+	/// Clearing a later row leaves a payoff one (INT-4.1h).
+	#[test]
+	fn a_cleared_row_after_it_leaves_it_a_payoff() {
+		let mut book = unpaid_since_november("2027-02-04");
+		pays(&mut book, "2026-12-20", 2_684, 4_247);
+		uses_all(&mut book);
+		assert_eq!(
+			(row(&book, "2026-12-31"), owed(&book)),
+			(Some(2_683), 1_213_636)
+		);
+		pays(&mut book, "2026-12-01", 1_213_636, 0);
+		assert_eq!(offers(&book), [on("2027-01-31", 4_246)]);
+		clear(&mut book, "2027-01-31");
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		assert_eq!(row(&book, "2026-12-31"), Some(2_683));
+	}
+
+	/// Interest paid once nothing is owed settles nothing (INT-4.1h).
+	#[test]
+	fn interest_paid_after_it_changes_nothing() {
+		let rows = [
+			("2026-11-30", 6_707),
+			("2026-12-31", 6_930),
+			("2027-01-31", 6_930),
+		];
+		let rows = rows.map(|(end, is)| on(end, is));
+		let mut book = unpaid_since_november("2027-02-04");
+		pays(&mut book, "2026-12-08", 1_220_567, 0);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		pays(&mut book, "2026-12-20", 0, 50);
+		assert_eq!(
+			(added(&book), offers(&book), owed(&book)),
+			(rows.to_vec(), vec![], 0)
+		);
+	}
+
+	/// What is typed after each of two payoffs is still unpaid, so neither paid
+	/// it (INT-11.1).
+	#[test]
+	fn figures_typed_after_two_leave_every_row_alone() {
+		let mut book = unpaid_since_november("2027-02-04");
+		pays(&mut book, "2026-12-08", 1_220_567, 1_603);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		says_unpaid(&mut book, 18_368);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 18_368));
+		pays(&mut book, "2027-01-01", 18_368, 3_683);
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		says_unpaid(&mut book, 500);
+		let rows = [
+			on("2026-11-30", 6_707),
+			on("2026-12-08", 18_368),
+			on("2026-12-31", 6_930),
+			on("2027-01-01", 500),
+			on("2027-01-31", 6_930),
+		];
+		assert_eq!(
+			(added(&book), offers(&book), owed(&book)),
+			(rows.to_vec(), vec![], 500)
+		);
+		assert_eq!(says(&book), 500);
 	}
 
 	/// What finds the loan at 0 is an overpayment and gives no row anything.
@@ -769,6 +896,95 @@ proptest::proptest! {
 		book.bus.redo().unwrap();
 		book.act(|data, _, _| transactions::delete(data, &payoff.id)).unwrap();
 		proptest::prop_assert_eq!(state(&book), before);
+	}
+
+	/// Clearing a row, or typing its own amount over it, moves no other row and
+	/// no other offer. One offered another figure leaves the loan owing something
+	/// else, which a payment after both it and a payoff can then pay off.
+	#[test]
+	fn an_answered_row_moves_no_other(
+		monthly: bool,
+		paid in proptest::collection::vec((0..90i64, 0..5_000i64, 0..5_000i64), 0..4),
+		off in proptest::collection::vec((0..90i64, 0..9_000i64), 0..3),
+		(figure, figure_after) in (proptest::option::of(0..20_000i64), proptest::option::of(0..20_000i64)),
+		nth in 0..9usize,
+		retypes: bool,
+		settled: bool,
+	) {
+		let start = "2026-11-01";
+		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since(start);
+			if monthly {
+				by_month(details);
+			}
+		});
+		run(&mut book, &date_after(start, 95));
+		let paid_on_days: Vec<i64> = paid.iter().map(|one| one.0).collect();
+		for (at, principal, interest) in paid {
+			if principal + interest > 0 {
+				pays(&mut book, &date_after(start, at), principal, interest);
+			}
+		}
+		let types = |book: &mut Book, figure: Option<i64>| {
+			let Some(figure) = figure else {
+				return;
+			};
+			if plan(book, |details| details.unpaid = Some(cents(figure))).is_ok() {
+				says_unpaid(book, figure);
+			}
+		};
+		types(&mut book, figure);
+		if settled {
+			uses_all(&mut book);
+		}
+		let first_off = off.iter().map(|one| one.0).min();
+		let days = paid_on_days.into_iter().chain(off.iter().map(|one| one.0));
+		let later: Vec<_> = days.filter(|day| first_off.is_some_and(|first| *day > first)).collect();
+		for (at, interest) in off {
+			let whole = owed(&book);
+			if whole > 0 {
+				pays(&mut book, &date_after(start, at), whole, interest);
+			}
+		}
+		types(&mut book, figure_after);
+		let rows: Vec<Transaction> = book.data().added_interest_rows().map(|one| one.row.clone()).collect();
+		if rows.is_empty() {
+			return Ok(());
+		}
+		let own = rows[nth % rows.len()].clone();
+		let mut answered = Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
+		let mut writes = |row: Transaction| answered.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())])).unwrap();
+		if retypes {
+			writes(Transaction { amount: cents(own.amount.minor() - 1), ..own.clone() });
+			writes(own.clone());
+		} else {
+			writes(Transaction { cleared: true, ..own.clone() });
+		}
+		let day_of = |at: i64| day(&date_after(start, at));
+		let is_offered = {
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let revised = interest.revised(&loan()).unwrap();
+			revised.iter().any(|found| found.row == own.id)
+		};
+		if is_offered && later.iter().any(|day| day_of(*day) > own.date) {
+			return Ok(());
+		}
+		let offered = |book: &Book| -> Vec<_> {
+			let linked = LinkedRows::new(book.data());
+			let interest = InterestBook::new(&linked, book.today).unwrap();
+			let revised = interest.revised(&loan()).unwrap().into_iter();
+			let others = revised.filter(|found| found.row != own.id);
+			// What a row is off by is shared over its days, so one cleared while it is
+			// offered another figure moves a figure typed for a day inside it.
+			let others = others.filter(|found| !is_offered || found.unpaid().is_none());
+			others.map(|found| (found.end, found.unpaid().cloned(), found.now.minor())).collect()
+		};
+		let (was, now) = (offered(&book), offered(&answered));
+		proptest::prop_assert_eq!(was, now, "{:?} of {:?}", own.date, added(&book));
 	}
 
 	/// A payment that finds nothing owed changes no row, also while the rows

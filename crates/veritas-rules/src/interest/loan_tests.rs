@@ -49,7 +49,6 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		periods: Vec::new(),
 		fixed: BTreeSet::new(),
 		workable: Workable::default(),
-		keeps_rows: false,
 		before: Before::default(),
 		rows: vec![LoanRow {
 			id: None,
