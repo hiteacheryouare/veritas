@@ -215,7 +215,10 @@ struct CustomReportChart: View {
 					AxisMarks { _ in AxisValueLabel().foregroundStyle(Color.textTertiary) }
 				} else {
 					let keys = data.intervals.map(\.interval.interval)
-					monthAxis(ReportPeriod.intervals(keys, unit: settings.interval), rhythm: AxisRhythm(unit: settings.interval, intervals: keys), plot: plot)
+					monthAxis(
+						ReportPeriod.intervals(keys, unit: settings.interval), yearless: keys.map { ReportPeriod.interval($0, unit: settings.interval) },
+						rhythm: AxisRhythm(unit: settings.interval, intervals: keys), plot: plot
+					)
 				}
 			}
 			.chartYAxis {

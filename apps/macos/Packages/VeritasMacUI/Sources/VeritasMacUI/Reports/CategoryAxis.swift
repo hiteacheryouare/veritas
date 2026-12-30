@@ -30,10 +30,11 @@ enum AxisRhythm: Equatable {
 		}
 	}
 
-	fileprivate func steps(_ count: Int) -> [Int] {
+	/// Without the year, months and quarters step by less than a year, or every label would read "Jan".
+	fileprivate func steps(_ count: Int, yearless: Bool) -> [Int] {
 		switch self {
-		case .months: return [1, 2, 3, 6, 12, 24, 60, 120]
-		case .quarters: return [3, 6, 12, 24, 60, 120]
+		case .months: return [1, 2, 3, 6, 12, 24, 60, 120].filter { !yearless || $0 < 12 }
+		case .quarters: return [3, 6, 12, 24, 60, 120].filter { !yearless || $0 < 12 }
 		case .plain:
 			var steps: [Int] = []
 			var scale = 1
@@ -62,10 +63,10 @@ enum AxisRhythm: Equatable {
 enum AxisLabelPlan {
 	static let gap: CGFloat = 8
 
-	static func shown(_ headings: [String], widths: [CGFloat], rhythm: AxisRhythm, plot: CGFloat?) -> [Int] {
+	static func shown(_ headings: [String], widths: [CGFloat], rhythm: AxisRhythm, plot: CGFloat?, yearless: Bool = false) -> [Int] {
 		let count = headings.count
 		guard count > 0, widths.count == count else { return [] }
-		let most = headings.allSatisfy { $0.count <= 4 } ? 12 : 6
+		let most = yearless || headings.allSatisfy { $0.count <= 4 } ? 12 : 6
 		let band = (plot ?? 0) / CGFloat(count)
 		func center(_ index: Int) -> CGFloat { (CGFloat(index) + 0.5) * band }
 		func inside(_ index: Int) -> Bool {
@@ -80,12 +81,24 @@ enum AxisLabelPlan {
 		}
 		let fitting = (0..<count).filter(inside)
 		guard let first = fitting.first else { return [] }
-		for step in rhythm.steps(count) {
+		for step in rhythm.steps(count, yearless: yearless) {
 			let picks = rhythm.landings(step, from: first, count: count).filter(inside)
 			if !picks.isEmpty, picks.count <= most, spaced(picks) { return picks }
 		}
 		let middle = CGFloat(count) / 2
 		return [fitting.min { abs(CGFloat($0) + 0.5 - middle) < abs(CGFloat($1) + 0.5 - middle) } ?? first]
+	}
+
+	/// The labels to draw and their text: each heading with its year, unless fewer than two fit with
+	/// it and two or more fit as `yearless` gives them ("Jul", "Dec 15", "Q1").
+	static func labels(
+		_ headings: [String], yearless: [String], rhythm: AxisRhythm, plot: CGFloat?, width: (String) -> CGFloat
+	) -> [(index: Int, text: String)] {
+		let picks = shown(headings, widths: headings.map(width), rhythm: rhythm, plot: plot)
+		let withYear = picks.map { (index: $0, text: headings[$0]) }
+		guard picks.count < 2, headings.count > 1, yearless.count == headings.count, yearless != headings else { return withYear }
+		let short = shown(yearless, widths: yearless.map(width), rhythm: rhythm, plot: plot, yearless: true)
+		return short.count >= 2 ? short.map { (index: $0, text: yearless[$0]) } : withYear
 	}
 }
 
@@ -108,14 +121,18 @@ enum AxisLabelWidth {
 }
 
 /// A category axis of months, quarters, weeks, days or years. Charts marks every category whatever
-/// values it's given, so a heading without a label draws nothing.
-@MainActor func monthAxis(_ headings: [String], rhythm: AxisRhythm, plot: CGFloat?) -> some AxisContent {
-	let picks = AxisLabelPlan.shown(headings, widths: headings.map(AxisLabelWidth.caption), rhythm: rhythm, plot: plot)
-	let shown = Set(picks.map { headings[$0] })
+/// values it's given, so a heading without a label draws nothing. The values keep the year when a
+/// label leaves it off, so two Januaries stay apart and VoiceOver reads the whole date.
+@MainActor func monthAxis(_ headings: [String], yearless: [String], rhythm: AxisRhythm, plot: CGFloat?) -> some AxisContent {
+	let drawn = Dictionary(
+		AxisLabelPlan.labels(headings, yearless: yearless, rhythm: rhythm, plot: plot, width: AxisLabelWidth.caption).map { (headings[$0.index], $0.text) },
+		uniquingKeysWith: { first, _ in first }
+	)
 	return AxisMarks(values: headings) { value in
-		if let heading = value.as(String.self), shown.contains(heading) {
+		if let heading = value.as(String.self), let text = drawn[heading] {
 			AxisValueLabel {
-				Text(heading).font(.text(.caption)).foregroundStyle(.textTertiary).fixedSize()
+				Text(text).font(.text(.caption)).foregroundStyle(.textTertiary).fixedSize()
+					.accessibilityLabel(heading)
 			}
 		}
 	}
