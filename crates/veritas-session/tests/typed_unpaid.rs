@@ -1119,6 +1119,36 @@ fn uses_all(book: &mut Book) {
 	panic!("still offered: {:?}", offers(book));
 }
 
+/// INT-11.1: the second offer is a fault we ship, since what an entry comes to
+/// must not depend on what it holds now. How much a later payoff keeps a cleared
+/// row up depends on the balance, which has this typed entry in it. Before
+/// 66b6c59cf only the first figure was offered, and only once.
+#[test]
+fn known_limit_an_entry_moved_into_a_cleared_row_is_offered_again_after_use() {
+	for (paid, to, first, again) in [
+		(100, "2026-11-14", 6_159, 6_179),
+		(2_567, "2026-11-21", 5_385, 5_793),
+	] {
+		let mut book = unpaid_since_november("2027-01-05");
+		clear(&mut book, "2026-11-30");
+		pay(&mut book, "2026-12-06", paid, paid);
+		uses_all(&mut book);
+		let whole = owed(&book);
+		pay(&mut book, "2026-12-04", whole, 0);
+		uses_all(&mut book);
+		says_unpaid(&mut book, 9_000);
+		assert_eq!(typed(&book), vec![("2026-12-06".to_owned(), -9_000)]);
+		move_payment(&mut book, "2026-12-06", to);
+		assert_eq!(typed(&book), vec![(to.to_owned(), -9_000)]);
+		for offered in [first, again] {
+			assert_eq!(offers(&book)[0], (to.to_owned(), -offered));
+			use_first(&mut book);
+		}
+		assert_eq!(offers(&book), [("2026-12-31".to_owned(), -671)]);
+		assert_eq!(typed(&book), vec![(to.to_owned(), -again)]);
+	}
+}
+
 fn date_after(start: &str, days: i64) -> String {
 	let start = day(start).naive();
 	CivilDate::from(start + chrono::Days::new(days.unsigned_abs())).to_string()
