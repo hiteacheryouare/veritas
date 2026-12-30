@@ -148,20 +148,31 @@ impl<'a> Walk<'a> {
 			self.cap_added()?;
 		}
 		let left = self.left_once_used(on)?;
-		let past = i64::try_from(-left).map_err(|_| CoreError::Overflow)?;
-		let mut short = less(Money::from_minor(past), more(charged, self.typed_from(on)));
 		let mut before = Money::ZERO;
-		if left + self.paid_on(on) <= 0 {
-			short = short.min(settled);
-			before = self.back;
-		}
+		let short = if self.loan.keeps_rows {
+			Money::from_minor(i64::MAX)
+		} else {
+			let past = i64::try_from(-left).map_err(|_| CoreError::Overflow)?;
+			let owed = more(charged, self.typed_from(on)?);
+			let short = less(Money::from_minor(past), owed);
+			if left + self.paid_on(on) <= 0 {
+				before = self.back;
+				short.min(settled)
+			} else {
+				short
+			}
+		};
 		let short = self.raise_before(on, short)?;
 		let room = self.room_from(on, charged)?;
 		self.back = more(before, short).min(room);
 		if !settles {
 			return Ok(());
 		}
-		let rest = less(short, less(self.back, before));
+		let rest = if self.loan.keeps_rows {
+			Money::ZERO
+		} else {
+			less(short, less(self.back, before))
+		};
 		let left = self.settle_open(rest.min(settled))?;
 		if inside {
 			self.put_back = Some(left.min(open));
@@ -225,8 +236,9 @@ impl<'a> Walk<'a> {
 		booked.or(self.loan.before.periods.get(&end).copied())
 	}
 
-	/// Our own typed entries dated from a day on that its payments don't change.
-	fn typed_from(&self, on: CivilDate) -> Money {
+	/// Our own typed entries dated from a day on that its payments don't change,
+	/// at what they come to and not at what they have now.
+	fn typed_from(&self, on: CivilDate) -> Result<Money, CoreError> {
 		let entered = self
 			.tiles
 			.iter()
@@ -236,10 +248,11 @@ impl<'a> Walk<'a> {
 			figure.day >= on
 				&& figure.follows_payments(figure.day)
 				&& self.loan.span_on(figure.day).is_some()
+				&& self.was_typed(figure).is_some()
 		};
-		let later = self.loan.figures.iter().filter(later);
-		let later = later.filter_map(|figure| self.was_typed(figure));
-		entered.chain(later).fold(Money::ZERO, more)
+		let later: Vec<&Figure> = self.loan.figures.iter().filter(later).collect();
+		let later = self.loan.entered_beside(&later, self.closed)?;
+		Ok(entered.fold(later, more))
 	}
 
 	/// How much our own rows dated from a day on can be given back, up to what

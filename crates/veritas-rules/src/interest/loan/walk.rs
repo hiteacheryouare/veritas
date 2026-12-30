@@ -92,7 +92,7 @@ impl LoanInterest {
 		self.steps_until((on, closed), |figure| figure.day <= on, Some(on))
 	}
 
-	fn steps_until(
+	pub(super) fn steps_until(
 		&self,
 		(on, closed): (CivilDate, CivilDate),
 		said: impl Fn(&Figure) -> bool,

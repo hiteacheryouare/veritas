@@ -6,6 +6,7 @@ use veritas_domain::{
 	TransactionId, UnpaidFigureId,
 };
 
+use super::loan::Workable;
 use super::*;
 
 fn day(text: &str) -> CivilDate {
@@ -47,7 +48,8 @@ fn loan(method: LoanMethod, due: u8, accrue_from: &str, owed: i64, rate_e8: i64)
 		spans: Vec::new(),
 		periods: Vec::new(),
 		fixed: BTreeSet::new(),
-		workable: BTreeSet::new(),
+		workable: Workable::default(),
+		keeps_rows: false,
 		before: Before::default(),
 		rows: vec![LoanRow {
 			id: None,
