@@ -2558,6 +2558,49 @@ fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_t
 	assert_same_interest_for_a_year(&book, &was, "home");
 }
 
+/// INT-4.1g: saying later that a balance includes the interest puts back the
+/// start a payment it includes had moved. Jan 25 is for Jan 19 to 24, 6 of 31
+/// days.
+#[test]
+fn a_balance_said_later_to_include_a_payment_starts_where_saying_it_first_would() {
+	let setup = AddedLoan {
+		on: 17,
+		monthly: true,
+		payment_day: 25,
+		last_payment: Some(6),
+		unpaid_since: Some(6),
+	};
+	let january = ("2027-01-25", -1_316);
+	let february = ("2027-02-25", -6_687);
+	for (first, later, rows) in [
+		(true, vec![], vec![january, february]),
+		(false, vec![true], vec![january, february]),
+		(true, vec![false, true], vec![january, february]),
+		(false, vec![], vec![february]),
+		(true, vec![false], vec![february]),
+		(false, vec![true, false], vec![february]),
+	] {
+		let mut book = add(&setup, first);
+		for back in [7, 6] {
+			go(&mut book, &AfterAdding::Pay(back, 10_000, 0)).unwrap();
+		}
+		for says in &later {
+			details(&mut book, "added", |details| {
+				details.balance_includes = *says
+			})
+			.unwrap();
+		}
+		wait(&mut book, 50);
+		let listed = periods(&book, "added");
+		let listed: Vec<_> = listed
+			.iter()
+			.map(|row| (row.1.to_string(), row.2))
+			.collect();
+		let rows: Vec<_> = rows.iter().map(|(on, is)| (on.to_string(), *is)).collect();
+		assert_eq!(listed, rows, "{first} {later:?}");
+	}
+}
+
 /// INT-11.1: a retyped row across a new last payment stays whole, also when the
 /// stretch starts on another day in the same save.
 #[test]

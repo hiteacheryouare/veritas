@@ -668,6 +668,26 @@ fn start_before(
 	Ok((start, paid))
 }
 
+/// The settings once a balance is said to include the interest through a payment
+/// that had moved the start: as if that had been said first (INT-4.1g). `None`
+/// when taking the answer back couldn't move the start again.
+pub(super) fn start_included(
+	settings: &AccountInterest,
+	facts: &LoanFacts,
+	spans: &[InterestSpan],
+) -> Result<Option<AccountInterest>, CoreError> {
+	let paid = settings.set_up_paid;
+	let paid = paid.filter(|paid| is_included(settings, *paid));
+	let (Some(method), Some(paid)) = (settings.loan_method(), paid) else {
+		return Ok(None);
+	};
+	let builds = (method, settings.interest_day);
+	let back = set_up_again(settings, facts, (builds, spans), (paid, false))?;
+	let again = back.as_ref().map(|back| start_inside(back, facts, spans));
+	let again = again.transpose()?.flatten();
+	Ok(back.filter(|_| again.as_ref() == Some(settings)))
+}
+
 /// The settings once a balance no longer includes the interest of a stretch
 /// that has the last payment in it, which kept that stretch from moving the
 /// start.
