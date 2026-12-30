@@ -61,7 +61,7 @@ struct InterestScreenshotTests {
 		}
 	}
 
-	@Test(arguments: [StubInterest.Scene.waiting, .several, .many, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain, .partlyPaid, .allPaid])
+	@Test(arguments: [StubInterest.Scene.waiting, .several, .many, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain, .partlyPaid, .allPaid, .unpaidWaiting, .unpaidMayBeThere])
 	func accounts(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
@@ -74,16 +74,16 @@ struct InterestScreenshotTests {
 		}
 	}
 
-	@Test(arguments: [StubInterest.Scene.waiting, .mayBeThere, .reconciledPast])
+	@Test(arguments: [StubInterest.Scene.waiting, .mayBeThere, .reconciledPast, .unpaidWaiting, .unpaidReconciledPast])
 	func reconciling(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
-			let interest = await InterestScreens.page(workspace, "savings")
+			let account = InterestScreens.account(scene), interest = await InterestScreens.page(workspace, account)
 			for width in [1_028.0, 674] {
-				let bar = ReconcileBar(model: ReconcileModel(workspace: workspace, accountID: "savings"), format: MoneyFormat(), updateValue: nil, interest: interest) {}
+				let bar = ReconcileBar(model: ReconcileModel(workspace: workspace, accountID: account), format: MoneyFormat(), updateValue: nil, interest: interest) {}
 				try await render(bar.frame(width: width), named: "reconcile-\(scene.rawValue)-\(Int(width))")
 			}
-			let page = AccountRegisterScreen(workspace: workspace, accountID: "savings", reconcile: ReconcileModel(workspace: workspace, accountID: "savings"))
+			let page = AccountRegisterScreen(workspace: workspace, accountID: account, reconcile: ReconcileModel(workspace: workspace, accountID: account))
 			try await render(page, named: "reconcile-\(scene.rawValue)-page-smallest", size: InterestScreens.smallest, settle: 0.8)
 		}
 	}

@@ -663,6 +663,15 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { loans[account] != nil }
 	}
 
+	/// Unpaid interest typed from the car loan's statement, as the core files it.
+	func addUnpaidInterest(_ amount: Int64, on date: String) {
+		lock.withLock {
+			payees["interest"] = PayeeDetail(id: "interest", name: "Interest", transferAccountId: nil, favorite: false, learnCategories: false, transactions: 0)
+			txns.append(Txn(id: "unpaid-interest", account: "carloan", date: date, amount: -amount, payee: "interest", category: nil, notes: "Unpaid interest from your statement", cleared: false, reconciled: false, transfer: nil, counterpart: nil))
+			recount()
+		}
+	}
+
 	func loanDefaults(_ loan: String) -> LoanPaymentDefaults {
 		lock.withLock {
 			guard let last = txns.filter({ $0.account == loan && $0.transfer != nil && $0.amount > 0 }).max(by: { $0.date < $1.date }) else {

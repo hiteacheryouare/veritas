@@ -1624,6 +1624,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **A new monthly loan** with no payment in its register shows "Last payment: None yet" and, under it, "First payment due". Once a payment is there the row is gone.
 - **Loan details asks for the rate once.** With a rate set there is no rate field, as on the savings sheet: the rate has its popover, which asks from when. The field comes back when the answer stops interest or starts it again, because that sets a rate too.
 - **"Balance includes unpaid interest"** is a switch on the face of Loan details, off to start and always there (INT-4.1g). What saving would add is said under the card, as one entry or as the first and last with their total. With the switch on it covers only the days after the loan was added, and goes when that is nothing. On a loan with no payment yet, the switch also takes "Unpaid interest" away, since that is already in the balance.
+- **"Unpaid interest"** says in its caption which payment the figure is about and how much of it the balance has. Its caption can take three lines. When the figure is lower than what the balance has, or higher because its entry has an amount we don't change, one line under it says by how much. The first Save shows it and the next one saves.
 - **"Check the rate"** is one pop-up: every month, 3 months, 6 months, once a year, or "Never, it's fixed".
 - Opened again, the savings sheet has "Keep track of interest" as a switch at the top and no rate field: the rate has its popover. Off dims the rest. The page then says "Interest is off" under the rate.
 
@@ -1645,6 +1646,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **Later payments may have paid it:** the line says how much of the interest they may have paid and what is left to add. One line shows, the first that applies: a match, reconciled past, no rate, then this.
 - **It may already be there:** when a row in the register looks like this interest, the row asks "Is this January's interest?" and names it, with "No, Add 36.64" and "Yes, That's It". Neither is the default.
 - **Something changed later:** "January's interest now comes to 34.95", with Keep and Use naming both figures.
+- **Unpaid interest typed in Loan details** has a row of its own, named by its date and never by a month: "Unpaid interest on Mar 20", with "From your statement" where a month has its rates and days. It takes its turn by date like the others, has the same answers, and is never left out of a long list. A match, reconciled past or later payments replace its line as they do a month's.
 - **A row typed by hand** in a savings account has "Mark as Interest" in its context menu.
 - **No rate for some of the days:** the title says where it starts and the line says why.
 

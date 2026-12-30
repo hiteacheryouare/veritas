@@ -31,7 +31,12 @@ enum InterestScreens {
 	}
 
 	static func isLoan(_ scene: StubInterest.Scene) -> Bool {
-		[.notPaying, .notCharged, .stopped, .stillPaying, .payingAgain, .whole, .overpaid, .partlyPaid, .allPaid].contains(scene)
+		[.notPaying, .notCharged, .stopped, .stillPaying, .payingAgain, .whole, .overpaid, .partlyPaid, .allPaid].contains(scene) || isUnpaid(scene)
+	}
+
+	/// Unpaid interest someone typed from the loan's statement.
+	static func isUnpaid(_ scene: StubInterest.Scene) -> Bool {
+		[.unpaidWaiting, .unpaidMayBeThere, .unpaidReconciledPast, .unpaidPartlyPaid, .unpaidChanged, .unpaidBooked].contains(scene)
 	}
 
 	static func account(_ scene: StubInterest.Scene) -> String { isLoan(scene) ? "carloan" : "savings" }
@@ -195,6 +200,7 @@ enum InterestScreens {
 
 	static let reviews: [(name: String, way: InterestReview.Way, changes: InterestChanges)] = {
 		func figure(_ date: String, _ amount: Int64) -> InterestFigure { InterestFigure(date: date, amount: amount) }
+		func unpaid(_ date: String, _ amount: Int64) -> InterestFigure { InterestFigure(date: date, amount: amount, isUnpaid: true) }
 		func changed(_ rows: [InterestChange], net: Int64) -> InterestChanges { InterestChanges(changed: rows, added: [], removed: [], kept: [], net: net, payments: []) }
 		let months = (0..<60).map { index -> InterestChange in
 			let date = "\(2021 + index / 12)-\(String(format: "%02d", index % 12 + 1))-28"
@@ -205,7 +211,15 @@ enum InterestScreens {
 			("every-kind", .useRate(6_800_000), StubInterest.everyKind),
 			("many", .save, changed(months, net: -134_160)),
 			("wide", .keepWhole, changed([InterestChange(was: figure("2025-12-31", 123_456_789), now: figure("2026-01-01", 234_567_890))], net: 111_111_101)),
-			("deleting", .deleteStretch, StubInterest.withoutOctober)
+			("deleting", .deleteStretch, StubInterest.withoutOctober),
+			("unpaid", .save, InterestChanges(
+				changed: [
+					InterestChange(was: unpaid("2026-10-12", 9_000), now: unpaid("2026-10-12", 8_500)),
+					InterestChange(was: figure("2026-10-31", 6_707), now: figure("2026-10-31", 4_471))
+				],
+				added: [unpaid("2026-08-12", 4_000)], removed: [unpaid("2026-09-12", 1_200)], kept: [InterestKept(entry: unpaid("2026-07-12", 2_000), reason: .cleared)],
+				net: 64, payments: []
+			))
 		]
 	}()
 
@@ -231,6 +245,9 @@ enum InterestScreens {
 		let savings = try await detail(waiting, "savings"), loan = try await detail(waiting, "carloan")
 		let page = await page(waiting, "savings"), entry = try #require(page.waiting.first)
 		dialogs.append(("amount-popover", Size.popover, AnyView(InterestAmountPopover(entry: entry, answers: page.answers, close: {}) { _ in })))
+		let typed = await self.page(try await workspace(.unpaidWaiting), "carloan")
+		let typedEntry = try #require(typed.waiting.first { $0.unpaidId != nil })
+		dialogs.append(("amount-popover-unpaid", Size.popover, AnyView(InterestAmountPopover(entry: typedEntry, answers: typed.answers, close: {}) { _ in })))
 		let rate = page.rateEditor()
 		dialogs.append(("rate-popover", Size.popover, AnyView(RatePopover(model: rate, allRates: {}) {})))
 		let loanPage = await self.page(waiting, "carloan"), loanRate = loanPage.rateEditor()
@@ -291,13 +308,13 @@ enum InterestScreens {
 		dialogs.append(("flip-waiting", medium, AnyView(OffBudgetFlipSheet(model: accounts, confirm: OffBudgetFlipConfirm(waitingOn: savings)))))
 		dialogs.append(("new-account-savings", small, AnyView(NewAccountSheet(model: accounts, kind: .savings))))
 		dialogs.append(("new-account-loan", small, AnyView(NewAccountSheet(model: accounts, kind: .personalLoan))))
-		let typed = TransactionEditorModel(workspace: waiting, accountID: loan.id)
-		await typed.load()
-		typed.typePayee("Interest charge")
-		typed.typeAmount("42.00")
-		await typed.refreshCounted()
-		try #require(typed.countedElsewhere == .inPayments)
-		dialogs.append(("transaction-counted-twice", TakeoverSize.medium.width, AnyView(TransactionSheet(model: typed))))
+		let charge = TransactionEditorModel(workspace: waiting, accountID: loan.id)
+		await charge.load()
+		charge.typePayee("Interest charge")
+		charge.typeAmount("42.00")
+		await charge.refreshCounted()
+		try #require(charge.countedElsewhere == .inPayments)
+		dialogs.append(("transaction-counted-twice", TakeoverSize.medium.width, AnyView(TransactionSheet(model: charge))))
 		let answered = try await workspace(.changed)
 		let settled = AccountsModel(workspace: answered)
 		await settled.load()
@@ -329,6 +346,13 @@ enum InterestScreens {
 		await lower.settleUnpaid()
 		try #require(lower.unpaidLower == 649)
 		dialogs.append(("loan-details-unpaid-lower-open", small, AnyView(LoanDetailsSheet(model: lower) {})))
+
+		let short = LoanDetailsModel(workspace: try await workspace(.unpaidBooked), accountID: "carloan", accountName: loan.name)
+		await short.load()
+		short.unpaid.type("90.00")
+		await short.settleUnpaid()
+		try #require(short.unpaidShort?.amount == 1_200 && short.unpaidLower == nil)
+		dialogs.append(("loan-details-unpaid-short-open", small, AnyView(LoanDetailsSheet(model: short) {})))
 
 		for (name, way, changes) in reviews {
 			let review = InterestReview(workspace: waiting, command: .stillPaying(accountId: "carloan"), way: way, accountName: loan.name, changes: changes)

@@ -13,6 +13,17 @@ final class StubInterest: @unchecked Sendable {
 		case notPaying, notCharged, stopped, stillPaying, payingAgain, whole, overpaid
 		/// October's interest on the car loan waits, and a later payment may have paid some or all of it.
 		case partlyPaid, allPaid
+		/// Unpaid interest typed from the car loan's statement, about its October payment. `unpaidWaiting` has October's interest waiting after it.
+		case unpaidWaiting, unpaidMayBeThere, unpaidReconciledPast, unpaidPartlyPaid, unpaidChanged, unpaidBooked
+
+		/// What the register has for it.
+		var bookedUnpaid: Int64? {
+			switch self {
+			case .unpaidChanged: 9_000
+			case .unpaidBooked: 7_800
+			default: nil
+			}
+		}
 	}
 
 	private let lock = NSLock()
@@ -45,8 +56,9 @@ final class StubInterest: @unchecked Sendable {
 		if case .adds(let said)? = previewed, try said != adds(command) { throw FfiError.Invalid(message: "This loan changed while this was open, so we saved nothing. Check the new figures before you go ahead.") }
 		lock.withLock {
 			switch command {
-			case .add(_, let end), .addOwn(_, let end, _, _), .skip(_, let end), .confirm(_, let end, _), .keep(_, let end), .useNew(_, let end): _ = answered.insert(end)
-			case .addAll: answered.formUnion(Self.months.map(\.end))
+			case .add(_, let end, let unpaid), .addOwn(_, let end, _, _, let unpaid), .skip(_, let end, let unpaid), .confirm(_, let end, _, let unpaid), .keep(_, let end, let unpaid), .useNew(_, let end, let unpaid):
+				_ = answered.insert(unpaid ?? end)
+			case .addAll: answered.formUnion(Self.months.map(\.end) + [Self.unpaidID])
 			case .stillPaying, .justThisOnce, .setStretch: answered.insert("question")
 			default: break
 			}
@@ -124,7 +136,7 @@ final class StubInterest: @unchecked Sendable {
 
 	func account(_ id: String, owed: Int64, isLoan: Bool) throws -> AccountInterest {
 		let (scene, answered) = lock.withLock { (shown, answered) }
-		if isLoan { return loan(scene, owed: owed, isAnswered: answered.contains("question") || answered.contains("2026-10-31")) }
+		if isLoan { return loan(scene, owed: owed, answered: answered) }
 		guard id == "savings" else { return Self.interest(home: .none) }
 		if scene == .failing { throw FfiError.Invalid(message: "The rate history overlaps.") }
 		return savings(scene, answered: answered)
@@ -137,12 +149,12 @@ final class StubInterest: @unchecked Sendable {
 		let due = scene == .balanceDue ? savings.finding?.last : nil
 		let accounts = [
 			AccountInterestWaiting(accountId: "savings", waiting: savings.waiting, question: nil, balanceDue: due, rateCheck: nil),
-			AccountInterestWaiting(accountId: "carloan", waiting: [], question: loan.loan?.question, balanceDue: nil, rateCheck: scene == .plain ? nil : LoanRateCheck(lastChecked: "2025-10-12", rateE8: 7_250_000))
+			AccountInterestWaiting(accountId: "carloan", waiting: loan.waiting, question: loan.loan?.question, balanceDue: nil, rateCheck: scene == .plain ? nil : LoanRateCheck(lastChecked: "2025-10-12", rateE8: 7_250_000))
 		].filter { !$0.waiting.isEmpty || $0.question != nil || $0.balanceDue != nil || $0.rateCheck != nil }
-		let count = UInt32(savings.waiting.count)
+		let count = UInt32(savings.waiting.count + loan.waiting.count)
 		return InterestOverview(
 			accounts: accounts, waiting: count,
-			canAdd: savings.canAdd, savings: savings.savings.map { [SavingsPosting(accountId: "savings", posting: $0.interest.posting)] } ?? []
+			canAdd: loan.waiting.isEmpty ? savings.canAdd : loan.canAdd, savings: savings.savings.map { [SavingsPosting(accountId: "savings", posting: $0.interest.posting)] } ?? []
 		)
 	}
 
@@ -169,7 +181,7 @@ final class StubInterest: @unchecked Sendable {
 				lastPayment: "2026-10-12", firstDue: nil, unpaid: nil, bill: .leave
 			),
 			isOn: true, hasPayment: true, bill: LoanDetailsBill(billId: "car-loan", isPaused: !isPaying, amount: 41_200, date: "2026-11-12"), since: "2026-10-12",
-			inBalance: Self.inBalance(nil)
+			inBalance: inBalance(nil)
 		)
 	}
 
@@ -191,11 +203,16 @@ final class StubInterest: @unchecked Sendable {
 	}
 
 	private func preview(addsThrough: String? = nil, adds: LoanInterestToAdd? = nil, changes: InterestChanges? = nil, unpaid: Int64?) -> LoanDetailsPreview {
-		LoanDetailsPreview(addsThrough: addsThrough, adds: adds, payments: [], changes: changes, inBalance: Self.inBalance(unpaid))
+		LoanDetailsPreview(addsThrough: addsThrough, adds: adds, payments: [], changes: changes, inBalance: inBalance(unpaid))
 	}
 
-	private static func inBalance(_ unpaid: Int64?) -> LoanUnpaidInBalance {
-		LoanUnpaidInBalance(interest: 5_649, more: unpaid.map { 5_649 - $0 }.flatMap { $0 > 0 ? $0 : nil }, neverPaid: nil)
+	/// Once the register has the typed entry, a higher figure is short by the difference.
+	private func inBalance(_ unpaid: Int64?) -> LoanUnpaidInBalance {
+		let booked = scene.bookedUnpaid, held = booked ?? 5_649, difference = unpaid.map { $0 - held } ?? 0
+		return LoanUnpaidInBalance(
+			interest: held, more: difference < 0 ? -difference : nil, neverPaid: nil, about: Self.unpaidDate,
+			short: booked != nil && difference > 0 ? LoanUnpaidShort(amount: difference, entryDate: Self.unpaidDate) : nil
+		)
 	}
 
 	/// What a change shows before it is saved. Nothing, until that has been agreed to.
@@ -303,7 +320,25 @@ final class StubInterest: @unchecked Sendable {
 		return found
 	}
 
-	private func loan(_ scene: Scene, owed: Int64, isAnswered: Bool) -> AccountInterest {
+	private static let unpaidID = "unpaid"
+	static let unpaidDate = "2026-10-12"
+
+	private static var unpaidEntry: InterestEntry {
+		InterestEntry(
+			accountId: "carloan", start: unpaidDate, end: unpaidDate, isLoan: true, amount: 9_000, rates: [], noRate: nil, candidate: nil, reconciledPast: nil, unpaidId: unpaidID
+		)
+	}
+
+	private static var loansOctober: InterestEntry {
+		var october = entry(months[5])
+		(october.accountId, october.isLoan, october.amount) = ("carloan", true, 6_707)
+		(october.rates[0].rateE8, october.rates[0].basis) = (7_250_000, .interestRate)
+		return october
+	}
+
+	private func loan(_ scene: Scene, owed: Int64, answered: Set<String>) -> AccountInterest {
+		let isAnswered = answered.contains("question")
+		func open(_ entries: [InterestEntry]) -> [InterestEntry] { entries.filter { !answered.contains($0.unpaidId ?? $0.end) } }
 		var found = Self.interest(home: .loan)
 		found.isOn = true
 		found.rate = Self.rate([.notCharged, .stopped].contains(scene) ? 0 : 7_250_000, .interestRate, from: nil)
@@ -322,13 +357,24 @@ final class StubInterest: @unchecked Sendable {
 			loan.question = isAnswered ? nil : .payingAgain(date: "2026-11-05", amount: 41_200)
 		case .whole: loan.wholePayment = isAnswered ? nil : payment.map { LoanWholePayment(transactionId: $0, date: "2026-10-12", amount: 41_200, interest: Self.wholeInterest) }
 		case .partlyPaid, .allPaid:
-			var october = Self.entry(Self.months[5])
+			var october = Self.loansOctober
 			let paid: Int64 = scene == .allPaid ? 6_707 : 2_459
-			(october.accountId, october.isLoan, october.amount) = ("carloan", true, 6_707)
-			(october.rates[0].rateE8, october.rates[0].basis) = (7_250_000, .interestRate)
 			october.mayBePaid = InterestMayBePaid(paid: paid, left: 6_707 - paid)
-			found.waiting = isAnswered ? [] : [october]
+			found.waiting = open([october])
 			loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 24_618, chargedOnAdded: .notYet)
+		case .unpaidWaiting:
+			found.waiting = open([Self.unpaidEntry, Self.loansOctober])
+			if !found.waiting.isEmpty { found.canAdd = InterestAdded(entries: UInt32(found.waiting.count), months: 1, month: "2026-10-31") }
+		case .unpaidMayBeThere, .unpaidReconciledPast, .unpaidPartlyPaid:
+			var typed = Self.unpaidEntry
+			switch scene {
+			case .unpaidMayBeThere: typed.candidate = InterestCandidate(transactionId: "carloan-charge", payee: "Harbor Credit Union", amount: 9_000, date: "2026-10-14")
+			case .unpaidReconciledPast: typed.reconciledPast = "2026-11-04"
+			default: typed.mayBePaid = InterestMayBePaid(paid: 2_000, left: 7_000)
+			}
+			found.waiting = open([typed])
+		case .unpaidChanged:
+			if !answered.contains(Self.unpaidID) { found.revised = [InterestRevision(end: Self.unpaidDate, recorded: 9_000, now: 8_500, unpaidId: Self.unpaidID)] }
 		default: break
 		}
 		found.loan = loan

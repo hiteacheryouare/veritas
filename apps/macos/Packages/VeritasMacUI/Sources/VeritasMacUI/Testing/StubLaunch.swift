@@ -133,6 +133,7 @@ struct StubLibrary: BudgetLibrary {
 		session.troubles = troubles
 		session.interestStore.scene = interest
 		session.interestStore.payment = session.lastLoanPayment
+		if let booked = interest.bookedUnpaid { session.accountStore.addUnpaidInterest(booked, on: StubInterest.unpaidDate) }
 		if hasConflict { session.raiseConflict() }
 		if let otherMac {
 			session.otherMac = otherMac

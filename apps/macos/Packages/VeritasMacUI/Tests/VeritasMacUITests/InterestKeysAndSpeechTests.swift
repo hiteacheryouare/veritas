@@ -83,6 +83,25 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	/// The month after a typed figure can be answered only once the typed figure is, and each by its own name.
+	@Test func unpaidInterestIsAnsweredBeforeTheMonthAfterIt() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.unpaidWaiting)
+			let model = await InterestScreens.page(workspace, "carloan")
+			let window = TakeoverWindow { Needs(model: model) }
+			defer { window.close() }
+			let typed = "interest.carloan.2026-10-12.unpaid", october = "interest.carloan.2026-10-31"
+
+			#expect(try await spoken("\(typed).facts", in: window) == "Unpaid interest on Oct 12, 90.00, From your statement")
+			#expect(try await spoken("\(october).facts", in: window) == "October's interest, about 67.07, 7.25 percent, October 1 to 31, after the unpaid interest on Oct 12")
+			#expect(Press.element("\(october).add", in: window.host) == nil, "only the oldest has answers")
+			try await Press.press("\(typed).add", in: window)
+			#expect(await window.until { model.waiting.map(\.end) == ["2026-10-31"] })
+			try await Press.press("\(october).add", in: window)
+			#expect(await window.until { !model.needsAnswer })
+		}
+	}
+
 	@Test(.enabled("the Mac's keyboard navigation setting is off") { await MainActor.run { NSApplication.shared.isFullKeyboardAccessEnabled } })
 	func theKeysGoToTheNextAddAndThenOn() async throws {
 		try await InterestScreens.on {
@@ -570,6 +589,22 @@ struct InterestKeysAndSpeechTests {
 		}
 	}
 
+	/// The register's entry has the person's own amount, so a higher figure is only pointed out.
+	@Test func aHigherUnpaidFigureIsPointedOutOnceBeforeSaving() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.unpaidBooked)
+			let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			await model.load()
+			model.unpaid.type("90.00")
+			await model.refreshPreview()
+			#expect(model.unpaidWarning == nil, "they may still be typing")
+			#expect(!(await model.save()) && model.unpaidShort == LoanUnpaidShort(amount: 1_200, entryDate: "2026-10-12"))
+			model.unpaid.type("50.00")
+			#expect(!(await model.save()) && model.unpaidShort == nil && model.unpaidLower == 2_800, "the other warning is a new one")
+			#expect(await model.save(), "saving is never blocked: \(model.problem ?? "")")
+		}
+	}
+
 	// MARK: Reconciling and closing
 
 	@Test func returnClosesNothingWhileInterestWaits() async throws {
@@ -716,7 +751,7 @@ struct InterestKeysAndSpeechTests {
 
 	@Test func theSidebarCountsWhatWaits() async throws {
 		try await InterestScreens.on {
-			for (scene, count) in [(.plain, 0), (.waiting, 1), (.several, 3), (.payingAgain, 0)] as [(StubInterest.Scene, UInt32)] {
+			for (scene, count) in [(.plain, 0), (.waiting, 1), (.several, 3), (.payingAgain, 0), (.unpaidWaiting, 2)] as [(StubInterest.Scene, UInt32)] {
 				let workspace = try await InterestScreens.workspace(scene)
 				#expect(workspace.interest?.waiting == count, "\(scene)")
 			}
