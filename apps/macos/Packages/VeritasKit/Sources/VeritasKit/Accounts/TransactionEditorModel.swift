@@ -419,7 +419,7 @@ public final class TransactionEditorModel: Identifiable {
 			await refreshCounted()
 		}
 		// One that couldn't be read has said so.
-		guard let command = ready, await knowsTransfer(), !linesToRead.hasNew(since: read) else { return false }
+		guard let command = ready, await knowsTransfer(), !linesToRead.stops(read) else { return false }
 		let (account, isPlain, isSplit) = (accountID, !savesAnswer, isSplit)
 		let done = await workspace.perform(command)
 		if done, isPlain { workspace.noteUsed(account: account) }

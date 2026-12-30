@@ -177,7 +177,11 @@ public final class AccountsModel {
 	/// already had is dropped. The sheet is checked again after the wait, so a
 	/// second Confirm or a Cancel during it is not overridden.
 	public func confirmFlip(having read: LinesToRead) async {
-		guard let shown = flipConfirm, !shown.linesToRead.hasNew(since: read), !isFlipping, canFlip else { return }
+		guard let shown = flipConfirm, !isFlipping, canFlip else { return }
+		if shown.linesToRead.hasNew(since: read) {
+			shown.linesToRead.stops(read)
+			return
+		}
 		isFlipping = true
 		defer { isFlipping = false }
 		guard let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }
@@ -189,10 +193,12 @@ public final class AccountsModel {
 			let current = OffBudgetFlipConfirm(preview, format: format)
 			if current != shown {
 				flipConfirm = current
+				current.linesToRead.stops(read)
 				return
 			}
 		}
 		flipProblem = nil
+		guard !shown.linesToRead.stops(read) else { return }
 		let command = Command.setAccountOffBudget(accountId: shown.accountID, offBudget: shown.toOffBudget, interestCategoryId: preview.interest == nil ? nil : flipCategoryID)
 		guard await workspace.perform(command, inline: { flipProblem = $0 }) else { return }
 		if flipConfirm?.accountID == shown.accountID { flipConfirm = nil }

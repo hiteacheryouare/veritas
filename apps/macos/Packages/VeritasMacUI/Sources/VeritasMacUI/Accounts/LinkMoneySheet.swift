@@ -39,8 +39,8 @@ struct LinkMoneySheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(VeritasCommands.markAsMoveMoney) {
-				if NSEvent.isRepeatClick() { return }
+			SaveButton(VeritasCommands.markAsMoveMoney, press: press) {
+				if NSEvent.isRepeatClick() || press.isBusy { return }
 				if model.purpose.confirmation != nil { isConfirming = true } else { save() }
 			}
 			.buttonStyle(.primary)
@@ -55,7 +55,6 @@ struct LinkMoneySheet: View {
 	}
 
 	private func save() {
-		guard let read = press.lines() else { return }
-		Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.purpose.linesToRead, since: read) } }
+		$press.save(VeritasCommands.markAsMoveMoney, lines: { model.purpose.linesToRead }, why: { model.problem }, by: { await model.save(having: $0) }) { _ in dismiss() }
 	}
 }

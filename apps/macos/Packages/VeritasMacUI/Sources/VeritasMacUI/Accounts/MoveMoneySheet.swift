@@ -28,21 +28,22 @@ struct MoveMoneySheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 			if let ours = model.interestToUse {
-				Button(words.keep(model.previewedInterest)) { save { await model.save(having: $0) } }
+				let keep = words.keep(model.previewedInterest), use = words.use(ours)
+				SaveButton(keep, press: press) { save(keep, isNamed: false) { await model.save(having: $0) } }
 					.buttonStyle(.secondary)
 					.disabled(!model.canSave)
 					.accessibilityIdentifier("moveMoney.keepTyped")
-				Button(words.use(ours)) { save { await model.saveUsingOurInterest(having: $0) } }
+				SaveButton(use, press: press) { save(use, isNamed: false) { await model.saveUsingOurInterest(having: $0) } }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canUseOurInterest)
 					.accessibilityIdentifier("moveMoney.useOurs")
 			} else {
-				Button(model.splitting != nil ? InterestWords.splitPayment : model.isNew ? "Move Money" : "Save") {
+				SaveButton(saveTitle, press: press) {
 					if model.asksPurpose, model.purpose.confirmation != nil {
-						if !NSEvent.isRepeatClick(NSApp.currentEvent) { isConfirmingPurpose = true }
+						if !NSEvent.isRepeatClick(NSApp.currentEvent), !press.isBusy { isConfirmingPurpose = true }
 					} else {
-						save { await model.save(having: $0) }
+						save(saveTitle) { await model.save(having: $0) }
 					}
 				}
 				.buttonStyle(.primary)
@@ -52,7 +53,7 @@ struct MoveMoneySheet: View {
 			}
 		}
 		.purposeConfirmation(model.purpose.confirmation, isPresented: $isConfirmingPurpose) {
-			save { await model.save(having: $0) }
+			save(saveTitle) { await model.save(having: $0) }
 		}
 		.readsBeforeSaving(model.linesToRead, $press)
 		.task { await model.load() }
@@ -66,9 +67,10 @@ struct MoveMoneySheet: View {
 
 	private var words: InterestWords { model.words }
 
-	private func save(_ run: @escaping @MainActor (LinesToRead) async -> Bool) {
-		guard !NSEvent.isRepeatClick(NSApp.currentEvent), let read = press.lines() else { return }
-		Task { if await run(read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
+	private var saveTitle: String { model.splitting != nil ? InterestWords.splitPayment : model.isNew ? "Move Money" : "Save" }
+
+	private func save(_ button: String, isNamed: Bool = true, by write: @escaping @MainActor (LinesToRead) async -> Bool) {
+		$press.save(button, isNamed: isNamed, lines: { model.linesToRead }, why: { model.problem }, by: write) { _ in dismiss() }
 	}
 
 	private var content: some View {

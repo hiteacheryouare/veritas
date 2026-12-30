@@ -26,6 +26,8 @@ public final class BillPayModel: Identifiable {
 		public let field: AmountFieldModel?
 		/// The core's figure, which the person hasn't touched.
 		public fileprivate(set) var isOurs = true
+		/// The person chose its envelope.
+		fileprivate var isPicked = false
 		/// The figure the person typed, for as long as the line has it.
 		fileprivate var typed: Int64?
 
@@ -66,9 +68,13 @@ public final class BillPayModel: Identifiable {
 	/// The person changed a line, so the lines are theirs and only the rest moves with the amount.
 	public private(set) var hasOwnLines = false
 	private var shares: [String: AmountFieldModel] = [:]
+	/// What the person typed into each, by its loan.
+	private var typedShares: [String: String] = [:]
 	private var total: Int64 = 0
 	/// What `preview` answers, with the lines it filled in.
 	@ObservationIgnored private var answered: [AnyHashable]?
+	/// The budget's `changeCount` when `preview` was read.
+	private var previewedAt = 0
 	/// Why the core wouldn't say what this pays, such as a date that has moved on.
 	private var refusal: (any Error)?
 	@ObservationIgnored private let newestRead: NewestRead
@@ -95,6 +101,20 @@ public final class BillPayModel: Identifiable {
 			amount.text, date, rest, sides, budgetsPrincipal, lines.map(\.value.categoryId), lines.map { $0.field?.text }, shares.mapValues(\.text),
 			model.workspace.changeCount
 		]
+	}
+
+	/// What the person typed or picked. What the core filled in is among the lines instead, because it can change it.
+	private var form: [AnyHashable] {
+		var typed: [Int: String] = [:], picked: [Int: String?] = [:], split: [String: String] = [:]
+		for line in lines {
+			let figure = magnitude(line.value.amount)
+			if let field = line.field, line.typed == figure || field.text != text(line.value.amount) { typed[line.id] = field.text }
+			if line.isPicked { picked[line.id] = line.value.categoryId }
+		}
+		for section in sections {
+			if let loan = section.loanAccountID, let share = section.share, typedShares[loan] == share.text || share.text != text(section.total) { split[loan] = share.text }
+		}
+		return [amount.text, date, rest, sides, budgetsPrincipal, typed, picked, split]
 	}
 
 	public var sections: [Section] {
@@ -153,10 +173,12 @@ public final class BillPayModel: Identifiable {
 	}
 
 	public var linesToRead: LinesToRead {
-		LinesToRead(
+		var all = LinesToRead(
 			warnings: Dictionary(uniqueKeysWithValues: countedTwice.map { ($0.loanAccountId, interestWords.countedTwice($0.twice, of: $0.interest)) }),
 			notes: filled
 		)
+		(all.form, all.readAt) = (form, previewedAt)
+		return all
 	}
 
 	/// Every amount and envelope the person didn't type or choose, which another change to the budget can move.
@@ -166,7 +188,7 @@ public final class BillPayModel: Identifiable {
 			let (value, row) = (line.value, name(of: line)), amount = magnitude(value.amount)
 			if line.typed != amount {
 				notes["amount.\(line.id)"] = isEstimate(line)
-					? .init(value.amount, says: "\(row) \(interestWords.about(abs(value.amount)))") : .filled(value.amount, row, format.amount(amount))
+					? .init(value.amount, says: "\(row) \(interestWords.about(abs(value.amount)))") : .filled(value.amount, row, format.amount(amount), isLeftOver: card.divides && isRest(line))
 			}
 			notes["envelope.\(line.id)"] = .filled([value.categoryId, value.payeeId, value.notes], row, names.category(value.categoryId))
 		}
@@ -209,6 +231,7 @@ public final class BillPayModel: Identifiable {
 
 	public func choose(envelope: String?, for line: Line) {
 		line.value.categoryId = envelope
+		line.isPicked = true
 		hasOwnLines = true
 	}
 
@@ -226,7 +249,7 @@ public final class BillPayModel: Identifiable {
 	}
 
 	private func read(isOvertaken: () -> Bool) async {
-		let asking = key
+		let asking = key, change = model.workspace.changeCount
 		guard let typed = await amount.peek(), !isOvertaken() else { return }
 		let signed = model.signed(abs(typed), for: card)
 		if hasOwnLines, signed != total, !(await rebalance(to: signed, isOvertaken: isOvertaken)) { return }
@@ -245,7 +268,7 @@ public final class BillPayModel: Identifiable {
 			if case .success(let found)? = await model.workspace.attempt({ try await $0.billPaymentPreview(using, today: today) }) { without = found }
 			guard !isOvertaken() else { return }
 		}
-		(preview, previewWithout) = (shown, without)
+		(preview, previewWithout, previewedAt) = (shown, without, change)
 		let isUnchanged = key == asking
 		if !hasOwnLines { adopt(shown) }
 		answered = isUnchanged ? key : nil
@@ -259,7 +282,9 @@ public final class BillPayModel: Identifiable {
 		take(new)
 		// The button named what is new, and the rest of the payment follows from it.
 		let follows = filled.merging(["budget": budgetNote(previewWithout.map(budgeted) ?? [])]) { $1 }
-		return await save(having: read.with(LinesToRead(notes: follows)), saved: saved)
+		var following = read.with(LinesToRead(notes: follows))
+		following.form = form
+		return await save(having: following, saved: saved)
 	}
 
 	/// Pays what's on screen, once the core has said what that does. A refusal lands in the bill's problem.
@@ -271,9 +296,8 @@ public final class BillPayModel: Identifiable {
 			await model.refuse(card.billId, refusal)
 			return false
 		}
-		guard !linesToRead.hasNew(since: read) else { return false }
 		// The popover has nowhere to show why it can't be saved, so the core says it.
-		guard canSave || (!card.divides && isCurrent) else { return false }
+		guard !linesToRead.stops(read), canSave || (!card.divides && isCurrent) else { return false }
 		isWriting = true
 		let isPaid = await model.pay(payment(lines: lines.isEmpty ? nil : lines.map(\.value)), for: card, saved: saved)
 		guard !isPaid else { return true }
@@ -315,7 +339,7 @@ public final class BillPayModel: Identifiable {
 			if needsStatement(line) { line.field?.type("") }
 			return line
 		}
-		shares = [:]
+		(shares, typedShares) = ([:], [:])
 		for section in sections where showsShares && !section.takesRest {
 			if let loan = section.loanAccountID { shares[loan] = field(section.total) }
 		}
@@ -367,6 +391,7 @@ public final class BillPayModel: Identifiable {
 			guard let typed = await field.peek(), !isOvertaken() else { return false }
 			guard typed != magnitude(section.total) else { continue }
 			guard await change(.share(loanAccountId: loan, amount: typed), typing: field, isOvertaken: isOvertaken) else { return false }
+			typedShares[loan] = field.text
 		}
 		return true
 	}

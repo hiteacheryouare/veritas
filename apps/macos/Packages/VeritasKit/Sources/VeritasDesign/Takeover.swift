@@ -43,6 +43,7 @@ public final class TakeoverCenter {
 	@ObservationIgnored private var closeActions: [UUID: () -> Void] = [:]
 	@ObservationIgnored private var withUnsavedEdits: Set<UUID> = []
 	@ObservationIgnored private var answered: Set<UUID> = []
+	@ObservationIgnored private var leaving: [UUID: Leaving] = [:]
 
 	public init() {}
 
@@ -62,6 +63,7 @@ public final class TakeoverCenter {
 		closeActions[id] = nil
 		withUnsavedEdits.remove(id)
 		answered.remove(id)
+		_ = leaving.removeValue(forKey: id)?.isAllowed()
 		entry.onDismiss?()
 	}
 
@@ -71,12 +73,20 @@ public final class TakeoverCenter {
 	}
 
 	func requestClose(_ entry: Entry) {
-		if let action = closeActions[entry.id] { action() } else { entry.close() }
+		if let action = closeActions[entry.id] { action() } else { dismiss(entry.id) }
+	}
+
+	func leaving(_ id: UUID) -> Leaving {
+		if let known = leaving[id] { return known }
+		let new = Leaving()
+		if entries.contains(where: { $0.id == id }) { leaving[id] = new }
+		return new
 	}
 
 	/// A dialog that finishes work after it was closed has nothing left to close, and what's showing by then is another's.
 	func dismiss(_ id: UUID) {
-		entries.first { $0.id == id }?.close()
+		guard let entry = entries.first(where: { $0.id == id }), leaving[id]?.isAllowed() != false else { return }
+		entry.close()
 	}
 
 	func takesAnswer(_ id: UUID) -> Bool {
@@ -114,6 +124,20 @@ public final class TakeoverCenter {
 	}
 }
 
+// MARK: Leaving
+
+/// What a dialog or a popover asks before it closes. A save that's still being checked is taken back,
+/// and one that's writing keeps it open, because closing would look as if it had been undone.
+@MainActor
+public final class Leaving {
+	private var asks: [ObjectIdentifier: () -> Bool] = [:]
+
+	public func ask(_ owner: AnyObject, _ isAllowed: @escaping () -> Bool) { asks[ObjectIdentifier(owner)] = isAllowed }
+	public func forget(_ owner: AnyObject) { asks[ObjectIdentifier(owner)] = nil }
+
+	func isAllowed() -> Bool { asks.values.map { $0() }.allSatisfy(\.self) }
+}
+
 // MARK: Answering
 
 /// A confirm takes one answer. Its buttons stay on screen while it fades out, so a second
@@ -136,6 +160,9 @@ public struct TakeoverDismissAction: Sendable {
 public extension EnvironmentValues {
 	/// Closes the takeover this view sits in. Replaces `\.dismiss`, which only knows about system sheets.
 	@Entry var dismissTakeover = TakeoverDismissAction {}
+	@Entry var leaving: Leaving?
+	/// A line over a dialog's footer, which stays in view while the body scrolls.
+	@Entry var takeoverNote: AnyView?
 	/// The tallest a dialog's card may be in this window.
 	@Entry internal var takeoverMaxHeight: CGFloat = .infinity
 	@Entry internal var isSecondaryConfirmAction = false
@@ -422,6 +449,8 @@ private struct TakeoverLayer: View {
 		let (center, id) = (center, entry.id)
 		values.colorScheme = colorScheme
 		values.dismissTakeover = TakeoverDismissAction { center.dismiss(id) }
+		values.leaving = center.leaving(id)
+		values.takeoverNote = nil
 		values.takeoverAnswer = TakeoverAnswer(isTaken: { !center.takesAnswer(id) }, take: { center.answer(id) })
 		values.isEnabled = isTop
 		values.takeoverMaxHeight = height ?? maxHeight
@@ -478,12 +507,14 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	let footer: Footer
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.takeoverMaxHeight) private var maxHeight
+	@Environment(\.takeoverNote) private var note
 	@Environment(\.rendersOffscreen) private var rendersOffscreen
 	@Environment(\.colorSchemeContrast) private var contrast
 	@State private var bandHeight: CGFloat = 0
 	@State private var bodyHeight: CGFloat?
 	@State private var isOverflowing = false
 	@State private var titleRowHeight = Self.titleHeight
+	@State private var noteHeight: CGFloat = 0
 	@State private var closeID = UUID()
 	@State private var revealed: [Revealed] = []
 	@State private var position = ScrollPosition()
@@ -516,8 +547,23 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 					.padding(Spacing.s5)
 					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 			}
-			if Footer.self != EmptyView.self {
-				footerRow
+			VStack(spacing: 0) {
+				if let note {
+					note
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.padding(.horizontal, Spacing.s5)
+						.padding(.top, Spacing.s3)
+						.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteHeight = $0 }
+				}
+				if Footer.self != EmptyView.self {
+					footerRow
+				}
+			}
+			.overlay(alignment: .top) {
+				Rectangle()
+					.fill(Color.separator)
+					.frame(height: 1)
+					.opacity(isOverflowing && Footer.self != EmptyView.self ? 1 : 0)
 			}
 		}
 		.modifier(ScrollsWithKeys(isOn: scrollsWithKeys, position: $position, reach: reach))
@@ -585,7 +631,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	}
 
 	private var scrollingBody: some View {
-		let chrome = (tone == nil ? titleRowHeight : bandHeight) + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
+		let chrome = (tone == nil ? titleRowHeight : bandHeight) + (Footer.self == EmptyView.self ? 0 : Self.footerHeight) + (note == nil ? 0 : noteHeight)
 		let available: CGFloat? = maxHeight.isFinite ? max(maxHeight - chrome, 0) : nil
 		return ScrollViewReader { scroller in
 			ScrollView {
@@ -632,12 +678,6 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 		.controlSize(.large)
 		.padding(.horizontal, Spacing.s5)
 		.frame(height: Self.footerHeight)
-		.overlay(alignment: .top) {
-			Rectangle()
-				.fill(Color.separator)
-				.frame(height: 1)
-				.opacity(isOverflowing ? 1 : 0)
-		}
 	}
 }
 

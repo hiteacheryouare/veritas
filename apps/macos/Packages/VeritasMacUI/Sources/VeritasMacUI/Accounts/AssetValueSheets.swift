@@ -289,9 +289,8 @@ struct UpdateAllValuesSheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Save") {
-				guard let read = press.lines() else { return }
-				Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
+			SaveButton("Save", press: press) {
+				$press.save("Save", lines: { model.linesToRead }, why: { model.problem }, by: { await model.save(having: $0) }) { _ in dismiss() }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)

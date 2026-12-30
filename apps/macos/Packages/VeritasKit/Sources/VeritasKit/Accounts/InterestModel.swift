@@ -405,7 +405,7 @@ public final class RateEditorModel: Identifiable {
 		}
 		problem = nil
 		if isLoan { question.ask(about: rateE8) }
-		guard !linesToRead.hasNew(since: read) else { return false }
+		guard !linesToRead.stops(read) else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		let draft = InterestRateDraft(from: hasDate ? CivilDate.text(from) : nil, rateE8: rateE8, basis: basis, forgivesUnpaid: canForgive != false && forgives)
@@ -517,7 +517,7 @@ public final class InterestRatesModel: Identifiable {
 
 	/// Saves at once, or shows what changes first when that touches interest already there. `false` keeps the editor open.
 	public func save(_ editor: StretchEditor, having read: LinesToRead) async -> Bool {
-		guard let new = await checked(editor), editor.overlap == nil, !editor.linesToRead.hasNew(since: read) else { return false }
+		guard let new = await checked(editor), editor.overlap == nil, !editor.linesToRead.stops(read) else { return false }
 		return await change(editor.stretch, to: new, from: editor, saying: editor.adds) { editor.problem = $0 }
 	}
 
@@ -548,7 +548,7 @@ public final class InterestRatesModel: Identifiable {
 	public func save(_ editor: StretchEditor, usingBuilt: Bool, having read: LinesToRead) async -> Bool {
 		// Other dates ask again.
 		guard editor.overlapping == editor.changed else { return await save(editor, having: read) }
-		guard let new = await checked(editor), !editor.linesToRead.hasNew(since: read) else { return false }
+		guard let new = await checked(editor), !editor.linesToRead.stops(read) else { return false }
 		let moved = editor.overlap.flatMap { overlap in
 			overlap.transactionId.map { InterestToPrincipal(transactionId: $0, amount: overlap.countedTwice) }
 		}

@@ -1,0 +1,143 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import VeritasDesign
+@testable import VeritasKit
+@testable import VeritasMacUI
+
+/// One press of Save, without a window: what it says, what a second press does, and what leaving does to it.
+@MainActor
+@Suite(.serialized, .processGlobals)
+struct SavePressTests {
+	@MainActor
+	private final class Dialog {
+		var press = SavePress()
+		var lines = LinesToRead(warnings: ["old": "An old warning."])
+		var writes = 0
+		var saved: [String?] = []
+		var why: String?
+		var gate: CheckedContinuation<Void, Never>?
+		var said: [String] = []
+		/// What the check finds.
+		var found: LinesToRead?
+
+		init() {
+			_ = NSApplication.shared
+			press.drew(lines)
+		}
+
+		var binding: Binding<SavePress> { Binding(get: { self.press }, set: { self.press = $0 }) }
+
+		func pressSave(waits: Bool = false) {
+			binding.save("Save", lines: { self.lines }, why: { self.why }) { read in
+				if waits { await withCheckedContinuation { self.gate = $0 } }
+				if let found = self.found { self.lines = found }
+				guard !self.lines.stops(read) else { return false }
+				self.writes += 1
+				return true
+			} then: { self.saved.append($0) }
+		}
+
+		func open() { gate?.resume(); gate = nil }
+	}
+
+	private func listening(_ run: (Dialog) async throws -> Void) async throws {
+		let dialog = Dialog(), post = SelectionSpeech.post
+		SelectionSpeech.post = { dialog.said.append($0) }
+		defer { SelectionSpeech.post = post }
+		try await run(dialog)
+	}
+
+	private func until(_ isDone: () -> Bool) async throws {
+		for _ in 0..<500 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
+		try #require(isDone())
+	}
+
+	private static let news = LinesToRead(warnings: ["old": "An old warning.", "new": "A new warning."])
+
+	@Test func aStopSaysWhatIsNewAndThatNothingWasSaved() async throws {
+		try await listening { dialog in
+			dialog.found = Self.news
+			dialog.pressSave()
+			try await until { !dialog.press.isBusy }
+			let line = SaveWords.stopped(.unread, on: "Save")
+			#expect(dialog.writes == 0 && dialog.press.stopLine == line && dialog.said == ["A new warning. \(line)"])
+			dialog.press.drew(dialog.lines)
+			#expect(dialog.press.stopLine == line, "drawing what stopped it doesn't take the line away")
+			dialog.found = nil
+			dialog.pressSave()
+			try await until { dialog.saved.count == 1 }
+			#expect(dialog.writes == 1 && dialog.press.stopLine == nil && dialog.saved == [nil])
+		}
+	}
+
+	@Test func theLineGoesWhenTheFormChangesAndIsLeftOutWhenTheDialogSaysWhy() async throws {
+		try await listening { dialog in
+			dialog.found = Self.news
+			dialog.pressSave()
+			try await until { !dialog.press.isBusy }
+			dialog.press.drew(LinesToRead())
+			#expect(dialog.press.stopLine == nil)
+			dialog.press.drew(LinesToRead(warnings: ["old": "An old warning."]))
+			dialog.why = "The balance changed."
+			dialog.pressSave()
+			try await until { !dialog.press.isBusy }
+			#expect(dialog.press.stopLine == nil && dialog.said.last == "A new warning. The balance changed.")
+			let count = dialog.said.count
+			dialog.press.drew(LinesToRead())
+			dialog.why = ""
+			dialog.pressSave()
+			try await until { !dialog.press.isBusy }
+			#expect(dialog.press.stopLine == nil && dialog.said.count == count)
+		}
+	}
+
+	@Test func aSecondPressDuringTheWaitDoesNothingAndTheButtonShowsIt() async throws {
+		try await listening { dialog in
+			dialog.pressSave(waits: true)
+			#expect(dialog.press.isBusy && !dialog.press.isWaiting)
+			dialog.pressSave(waits: true)
+			try await until { dialog.press.isWaiting(on: "Save") }
+			dialog.pressSave(waits: true)
+			dialog.open()
+			try await until { !dialog.saved.isEmpty }
+			#expect(dialog.writes == 1 && dialog.saved.count == 1)
+			dialog.pressSave()
+			try await Task.sleep(for: .milliseconds(50))
+			#expect(dialog.writes == 1, "the dialog is closing")
+		}
+	}
+
+	@Test func leavingDuringTheWaitSavesNothingAndSaysNothing() async throws {
+		try await listening { dialog in
+			dialog.found = Self.news
+			dialog.pressSave(waits: true)
+			try await until { dialog.gate != nil }
+			#expect(dialog.press.mayLeave())
+			dialog.open()
+			try await until { !dialog.press.isBusy }
+			#expect(dialog.writes == 0 && dialog.saved.isEmpty && dialog.said.isEmpty && dialog.press.stopLine == nil)
+		}
+	}
+
+	@Test func aDialogAsksBeforeEveryWayOut() {
+		let center = TakeoverCenter(), id = UUID(), owner = NSObject()
+		var isWriting = true, asked = 0, closed = 0
+		func present() {
+			center.present(.init(id: id, size: .small, content: { AnyView(EmptyView()) }, close: { closed += 1 }, onDismiss: nil, environment: EnvironmentValues()))
+			center.leaving(id).ask(owner) {
+				asked += 1
+				return !isWriting
+			}
+		}
+		present()
+		let ways: [() -> Void] = [{ center.dismiss(id) }, { center.closeTop() }, { center.closeFromOutside(center.entries[0]) }]
+		for leave in ways { leave() }
+		#expect(asked == 3 && closed == 0, "it's writing, so it stays")
+		isWriting = false
+		for leave in ways { leave() }
+		#expect(asked == 6 && closed == 3)
+		center.remove(id)
+		#expect(asked == 7, "a dialog its page takes down is left too")
+	}
+}

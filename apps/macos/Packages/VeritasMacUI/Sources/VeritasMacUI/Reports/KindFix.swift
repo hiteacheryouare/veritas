@@ -164,7 +164,7 @@ struct PaymentFixSheet: View {
 				Button(ReportCardWords.cancel, role: .cancel) { dismiss() }
 					.buttonStyle(.secondary)
 			} else {
-				Button(ReportCardWords.skip) { if !NSEvent.isRepeatClick() { Task { await model.advance() } } }
+				Button(ReportCardWords.skip) { if !NSEvent.isRepeatClick(), press.mayLeave() { Task { await model.advance() } } }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("paymentFix.skip")
 			}
@@ -179,8 +179,8 @@ struct PaymentFixSheet: View {
 				.disabled(model.row == nil)
 				.accessibilityIdentifier("paymentFix.open")
 			} else {
-				Button(model.isLast ? ReportCardWords.save : ReportCardWords.saveAndContinue) {
-					guard !NSEvent.isRepeatClick() else { return }
+				SaveButton(saveTitle, press: press) {
+					guard !NSEvent.isRepeatClick(), !press.isBusy else { return }
 					if model.purpose.confirmation != nil { isConfirming = true } else { save() }
 				}
 				.buttonStyle(.primary)
@@ -195,9 +195,11 @@ struct PaymentFixSheet: View {
 		.containerIdentifier("sheet.paymentFix")
 	}
 
+	private var saveTitle: String { model.isLast ? ReportCardWords.save : ReportCardWords.saveAndContinue }
+
 	private func save() {
-		guard let read = press.lines() else { return }
-		Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.purpose.linesToRead, since: read) } }
+		let index = model.index
+		$press.save(saveTitle, lines: { model.purpose.linesToRead }, why: { model.index == index ? model.problem : "" }, by: { await model.save(having: $0) }) { _ in dismiss() }
 	}
 
 	private func question(_ payment: ReportTransaction) -> some View {

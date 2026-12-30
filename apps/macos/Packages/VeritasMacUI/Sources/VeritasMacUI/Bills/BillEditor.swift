@@ -17,7 +17,6 @@ struct BillEditor: View {
 	@State private var showsExtras: Bool
 	@State private var extraAmounts = AmountSlots()
 	@State private var picksIcon = false
-	@State private var isSaving = false
 	@State private var triedToSave = false
 	@State private var press = SavePress()
 	/// Where another choice in the editor moved it, until it's back or the person files it themselves.
@@ -28,6 +27,7 @@ struct BillEditor: View {
 	@State private var isConfirmingPrincipal = false
 	private let toasts: ToastCenter?
 	@FocusState private var isNameFocused: Bool
+	@Environment(\.dismissTakeover) private var dismiss
 
 	static let weekdays: [BillWeekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
 
@@ -92,7 +92,7 @@ struct BillEditor: View {
 				if editing.extras != nil {
 					MoreOptions(BillWords.extraSettings, identifier: "billEditor.moreExtras", isExpanded: $showsExtras) { extras }
 				}
-				if let problem = model.editing?.problem ?? low.problem ?? high.problem ?? split.problem ?? principalProblem {
+				if let problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("billEditor.problem")
 				}
@@ -107,10 +107,11 @@ struct BillEditor: View {
 				.accessibilityIdentifier("billEditor.revertUpgrade")
 			}
 			if editing.id.map(model.hasUpgrade) == true { Spacer() }
-			Button("Cancel", role: .cancel) { model.cancelEditing() }
+			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("billEditor.cancel")
-			Button(editing.isNew ? "Create" : "Save") {
+			SaveButton(saveTitle, press: press) {
+				guard !press.isBusy else { return }
 				if paysLoan, principal.confirmation != nil { isConfirmingPrincipal = true } else { save() }
 			}
 			.buttonStyle(.primary)
@@ -520,7 +521,7 @@ struct BillEditor: View {
 
 	private func amountField(_ field: AmountFieldModel, identifier: String, width: CGFloat = 120, label: String? = nil) -> some View {
 		AmountTextField(field: field, takesFocus: false, label: label) { exit in
-			if exit == .cancel { model.cancelEditing() }
+			if exit == .cancel { dismiss() }
 		}
 		.frame(width: width)
 		.accessibilityIdentifier(identifier)
@@ -732,37 +733,43 @@ struct BillEditor: View {
 		return principal.isAnswered && principal.confirmation == nil
 	}
 
+	private var saveTitle: String { editing.isNew ? "Create" : "Save" }
+	private var problem: String? { model.editing?.problem ?? low.problem ?? high.problem ?? split.problem ?? principalProblem }
+
 	private func save() {
-		guard !isSaving, !NSEvent.isRepeatClick(), let read = press.lines() else { return }
+		guard !press.isBusy, !NSEvent.isRepeatClick(), press.lines() != nil else { return }
 		triedToSave = true
 		guard !paysLoan || principal.isAnswered else { return }
-		isSaving = true
-		Task {
-			defer { isSaving = false }
-			guard await knowsLoan() else { return }
-			guard await extraAmounts.commitAll() else { return }
-			guard let lowAmount = await low.commit() else { return }
-			var highAmount = lowAmount
-			if amountKind == .between {
-				guard let amount = await high.commit() else { return }
-				highAmount = amount
-			}
-			var saving = editing
-			let kind = amountKind
-			guard await split.write(to: &saving.draft) else { return }
-			if paysLoan { saving.draft.categoryId = principal.categoryID }
-			saving.draft.amount = BillAmount(kind: kind, low: lowAmount, high: highAmount)
-			let lines = linesToRead(for: saving, kind)
-			guard !lines.hasNew(since: read) else {
-				await trackTypedAmount()
-				return press.held(by: lines, since: read)
-			}
-			if let choices = await model.filingChoices(for: saving) { saving.filingChoices = choices }
-			let before = saving.id.flatMap(model.bill)
-			if await model.save(saving, principal: paysLoan ? principal : nil), let before, before.filing.page != saving.filing.page {
-				toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), in: model.workspace)
-			}
+		$press.save(saveTitle, lines: { linesToRead }, why: { problem }, by: write) { _ in }
+	}
+
+	private func write(having read: LinesToRead) async -> Bool {
+		guard await knowsLoan() else { return false }
+		guard await extraAmounts.commitAll() else { return false }
+		guard let lowAmount = await low.commit() else { return false }
+		var highAmount = lowAmount
+		if amountKind == .between {
+			guard let amount = await high.commit() else { return false }
+			highAmount = amount
 		}
+		var saving = editing
+		let kind = amountKind
+		guard await split.write(to: &saving.draft) else { return false }
+		if paysLoan { saving.draft.categoryId = principal.categoryID }
+		saving.draft.amount = BillAmount(kind: kind, low: lowAmount, high: highAmount)
+		let lines = linesToRead(for: saving, kind)
+		guard !lines.hasNew(since: read) else {
+			await trackTypedAmount()
+			return false
+		}
+		if let choices = await model.filingChoices(for: saving) { saving.filingChoices = choices }
+		guard !lines.stops(read) else { return false }
+		let before = saving.id.flatMap(model.bill)
+		guard await model.save(saving, principal: paysLoan ? principal : nil) else { return false }
+		if let before, before.filing.page != saving.filing.page {
+			toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), in: model.workspace)
+		}
+		return true
 	}
 }
 

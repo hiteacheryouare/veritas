@@ -48,7 +48,7 @@ public final class DeleteMovingModel {
 		defer { isDeleting = false }
 		let checked = await screen.workspace.checked({ destination }, by: refresh)
 		// One that couldn't be read has said so.
-		guard let destination = checked, self.read?.id == destination, !linesToRead.hasNew(since: read) else { return false }
+		guard let destination = checked, self.read?.id == destination, !linesToRead.stops(read) else { return false }
 		return await screen.delete(envelope.id, movingHistoryTo: destination)
 	}
 }

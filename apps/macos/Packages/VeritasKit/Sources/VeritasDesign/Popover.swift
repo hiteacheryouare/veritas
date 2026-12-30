@@ -66,10 +66,11 @@ struct RaisedPopover<PopoverContent: View>: ViewModifier {
 	let attachmentAnchor: PopoverAttachmentAnchor
 	let arrowEdge: Edge?
 	let popoverContent: () -> PopoverContent
+	@State private var leaving = Leaving()
 
 	func body(content: Content) -> some View {
-		content.popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
-			popoverContent().popoverSurface()
+		content.popover(isPresented: isPresented.leaving(leaving, while: \.self), attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
+			popoverContent().environment(\.leaving, leaving).popoverSurface()
 		}
 	}
 }
@@ -79,10 +80,22 @@ struct RaisedItemPopover<Item: Identifiable, PopoverContent: View>: ViewModifier
 	let attachmentAnchor: PopoverAttachmentAnchor
 	let arrowEdge: Edge?
 	let popoverContent: (Item) -> PopoverContent
+	@State private var leaving = Leaving()
 
 	func body(content: Content) -> some View {
-		content.popover(item: item, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) { item in
-			popoverContent(item).popoverSurface()
+		content.popover(item: item.leaving(leaving) { $0 != nil }, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) { item in
+			popoverContent(item).environment(\.leaving, leaving).popoverSurface()
 		}
+	}
+}
+
+private extension Binding {
+	/// A click outside closes a popover whatever it's doing, so a save still being checked is taken back as it goes.
+	@MainActor
+	func leaving(_ leaving: Leaving, while isShown: @escaping (Value) -> Bool) -> Binding {
+		Binding(get: { wrappedValue }, set: { new in
+			if !isShown(new) { _ = leaving.isAllowed() }
+			wrappedValue = new
+		})
 	}
 }

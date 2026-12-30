@@ -34,7 +34,7 @@ struct BudgetSplit: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(SplitWords.confirm(model.job), action: save)
+			SaveButton(SplitWords.confirm(model.job), press: press, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.focused($isConfirmFocused)
@@ -46,7 +46,7 @@ struct BudgetSplit: View {
 		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: model.signature) { await model.refresh() }
 		.onChange(of: rest) { _, rest in announce(rest) }
-		.onChange(of: model.isSaved) { _, isSaved in if isSaved { finish() } }
+		.onChange(of: model.isSaved) { _, isSaved in if isSaved, !press.isBusy { finish() } }
 		.tracksUnsavedEdits([model.rows.map { $0.place?.categoryId }, model.rows.map { $0.field?.text }, model.movesLater], isReady: model.isReady)
 		.containerIdentifier("sheet.split")
 	}
@@ -186,14 +186,14 @@ struct BudgetSplit: View {
 	}
 
 	private func save() {
-		guard !NSEvent.isRepeatClick(NSApp.currentEvent), let read = press.lines() else { return }
-		Task { if await !model.save(having: read) { press.held(by: model.linesToRead, since: read) } }
+		$press.save(SplitWords.confirm(model.job), lines: { model.linesToRead }, why: { model.problem }, by: { await model.save(having: $0) }, then: finish)
 	}
 
 	/// However it was saved: from here, or by Try Again on the alert over it.
-	private func finish() {
+	private func finish(sayingToo rest: String? = nil) {
 		dismiss()
-		toasts?.offerUndo(SplitWords.done(model.job, name: model.name), in: model.workspace)
+		let done = SplitWords.done(model.job, name: model.name)
+		toasts?.offerUndo(done, in: model.workspace, spoken: rest.map { "\(done). \($0)" })
 	}
 }
 

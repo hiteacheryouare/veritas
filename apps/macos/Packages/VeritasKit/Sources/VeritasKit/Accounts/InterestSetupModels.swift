@@ -490,7 +490,7 @@ public final class LoanDetailsModel: Identifiable {
 			askAboutRate()
 		}
 		guard let details = checked else { return false }
-		guard !linesToRead.hasNew(since: read) else {
+		guard !linesToRead.stops(read) else {
 			if previewedAt != shownAt { problem = InterestWords.movedOn }
 			return false
 		}
@@ -686,7 +686,7 @@ public final class FindRateModel: Identifiable {
 		defer { isWorking = false }
 		problem = nil
 		if isLoan { question.ask(about: found.rateE8) }
-		guard !linesToRead.hasNew(since: read) else { return false }
+		guard !linesToRead.stops(read) else { return false }
 		switch await workspace.start(.useFoundRate(accountId: accountID, rate: found), as: .useRate(found.rateE8), on: accountName, saying: adds, inline: { problem = $0 }) {
 		case .saved: return true
 		case .adds(let now):

@@ -42,7 +42,7 @@ public final class LinkMoneyModel: Identifiable {
 			await purpose.refreshChoices()
 			if let now = await workspace.report({ try await $0.linkingQuestion(ids) }) ?? nil { purpose.ask(now) }
 		}
-		guard let command, !purpose.linesToRead.hasNew(since: read) else { return false }
+		guard let command, !purpose.linesToRead.stops(read) else { return false }
 		return await workspace.perform(command) { problem = $0 }
 	}
 }

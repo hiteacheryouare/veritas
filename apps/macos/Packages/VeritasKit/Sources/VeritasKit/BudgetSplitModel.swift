@@ -44,6 +44,8 @@ public final class BudgetSplitModel: Identifiable {
 	@ObservationIgnored private var nextID = 0
 	@ObservationIgnored private let newestRead: NewestRead
 	private var hasPlaces = false
+	/// The budget's `changeCount` when `split` was read.
+	private var readAt = 0
 	/// The core turned down the choices on screen, and `problem` says why.
 	private var isRefused = false
 	/// The change was made, so the dialog has nothing left to do.
@@ -124,11 +126,13 @@ public final class BudgetSplitModel: Identifiable {
 	}
 
 	public var linesToRead: LinesToRead {
-		LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rows.map { ("row.\($0.id)", warning(for: $0)) }))
+		var all = LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rows.map { ("row.\($0.id)", warning(for: $0)) }))
 			.with(LinesToRead(warnings: ["later": laterWarning], notes: [
-				"balance": split.map { .init($0.balance, says: SplitWords.balanceChanged) }, "rest": rest.map { .init($0, says: SplitWords.spokenRest(format.currency($0))) },
+				"balance": split.map { .init($0.balance, says: SplitWords.balanceChanged) }, "rest": rest.map { .init($0, says: SplitWords.spokenRest(format.currency($0)), isLeftOver: true) },
 				"later": laterNote
 			]))
+		(all.form, all.readAt) = (edits, readAt)
+		return all
 	}
 
 	/// The first row's amount, which is what the others leave.
@@ -195,6 +199,7 @@ public final class BudgetSplitModel: Identifiable {
 	}
 
 	private func read(isOvertaken: () -> Bool) async {
+		let change = workspace.changeCount
 		var drafts: [SplitDraft] = []
 		for row in rows {
 			let amount: Int64? = if let field = row.field { max(await field.peek() ?? 0, 0) } else { nil }
@@ -219,7 +224,7 @@ public final class BudgetSplitModel: Identifiable {
 				isRefused = false
 				problem = nil
 			}
-			self.split = split
+			(self.split, readAt) = (split, change)
 			self.closing = closing
 			self.laterShortfall = laterShortfall
 			if split.balance == 0 {
@@ -246,7 +251,7 @@ public final class BudgetSplitModel: Identifiable {
 		guard await workspace.checked({ edits }, by: refresh) != nil else { return false }
 		let news = linesToRead.newLines(since: read)
 		if news.contains(SplitWords.balanceChanged) { problem = problem ?? SplitWords.balanceChanged }
-		guard !isSaved, canSave, let split, news.isEmpty else { return false }
+		guard !isSaved, !linesToRead.stops(read), canSave, let split else { return false }
 		isSaving = true
 		let lines = zip(rows, split.rows).compactMap { row, line in
 			row.place.flatMap { line.amount > 0 ? SplitRow(place: $0, amount: line.amount) : nil }

@@ -18,6 +18,7 @@ struct MagicMoneyScreen: View {
 	@State private var opened: [Suggestion.ID: Bool] = [:]
 	@FocusState private var hasKeyFocus: Bool
 	@State private var press = SavePress()
+	@State private var stops: [Suggestion.ID: (line: String, at: LinesToRead)] = [:]
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(\.experienceLevel) private var level
 
@@ -166,6 +167,7 @@ struct MagicMoneyScreen: View {
 								suggestion: suggestion,
 								isSelected: hasKeyFocus && selection == suggestion.id,
 								explainsReason: waiting.first(where: \.card.hasReason)?.id == suggestion.id,
+								stopLine: stopLine(on: suggestion.id),
 								showsDetails: Binding(get: { isOpen(suggestion.id) }, set: { open(suggestion.id, $0) }),
 								approve: { approve(suggestion) },
 								dismiss: { dismiss(suggestion) }
@@ -217,13 +219,19 @@ struct MagicMoneyScreen: View {
 		Motion.perform(isOpen(suggestion.id) ? .leave : .settle) { open(suggestion.id, !isOpen(suggestion.id)) }
 	}
 
+	private func stopLine(on id: Suggestion.ID) -> String? {
+		stops[id].flatMap { model.linesToRead(on: [id]).saysTheSame(as: $0.at) ? $0.line : nil }
+	}
+
 	private func approve(_ suggestion: Suggestion) {
 		guard !NSEvent.isRepeatClick(), model.canApprove(suggestion), let read = press.lines() else { return }
-		let document = workspace.overview?.document
+		let document = workspace.overview?.document, id = suggestion.id, title = model.approveTitle(suggestion)
+		stops[id] = nil
 		Task {
 			if await model.approve(suggestion, having: read, decided: { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }) { return }
-			press.held(by: model.linesToRead(on: [suggestion.id]), since: read)
-			if let problem = model.cardProblems[suggestion.id] { AccessibilityNotification.Announcement(problem).post() }
+			let now = model.linesToRead(on: [id])
+			// Approve can be called something else by now.
+			stops[id] = press.held(by: now, since: read, on: model.approveTitle(suggestion) == title ? title : nil, why: model.cardProblems[id] ?? model.changedNotices[id]).map { ($0, now) }
 		}
 	}
 

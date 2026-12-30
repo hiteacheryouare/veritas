@@ -12,7 +12,6 @@ struct BillPayPopover: View {
 	@State private var pay: BillPayModel
 	let model: BillsModel
 	let close: () -> Void
-	@State private var isPaying = false
 	@State private var press = SavePress()
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -28,7 +27,7 @@ struct BillPayPopover: View {
 
 	private var card: BillCard { pay.card }
 	private var id: String { "bill.\(card.billId).pay" }
-	private var hasMovedOn: Bool { !isPaying && model.card(card.billId).map { $0.date != card.date } ?? false }
+	private var hasMovedOn: Bool { !press.isBusy && model.card(card.billId).map { $0.date != card.date } ?? false }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -54,7 +53,7 @@ struct BillPayPopover: View {
 					AmountTextField(field: pay.amount) { exit in
 						switch exit {
 						case .next, .done: markPaid()
-						case .cancel: close()
+						case .cancel: cancel()
 						case .previous: break
 						}
 					}
@@ -77,17 +76,18 @@ struct BillPayPopover: View {
 					}
 				}
 			}
-			if let message = hasMovedOn ? BillWords.payDateMovedOn(card.date, isIncome: card.receives) : pay.amount.problem ?? model.problem(for: card.billId) {
+			if let message = problem {
 				ProblemNote(text: message)
 					.accessibilityIdentifier("\(id).problem")
 			}
+			SaveStopLine(press: press)
 			HStack(spacing: Spacing.s2) {
 				Spacer(minLength: 0)
-				Button("Cancel", role: .cancel, action: close)
+				Button("Cancel", role: .cancel, action: cancel)
 					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("\(id).cancel")
-				Button(BillWords.markPaid(isIncome: card.receives), action: markPaid)
+				SaveButton(BillWords.markPaid(isIncome: card.receives), press: press, action: markPaid)
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(hasMovedOn)
@@ -105,14 +105,19 @@ struct BillPayPopover: View {
 		.containerIdentifier("popover.billPay")
 	}
 
+	private var problem: String? {
+		hasMovedOn ? BillWords.payDateMovedOn(card.date, isIncome: card.receives) : pay.amount.problem ?? model.problem(for: card.billId)
+	}
+
+	private func cancel() {
+		if press.mayLeave() { close() }
+	}
+
 	private func markPaid() {
-		guard !isPaying, !hasMovedOn, !NSEvent.isRepeatClick(), let read = press.lines() else { return }
-		isPaying = true
-		Task {
-			if await model.payOfferingUndo(pay, having: read, toasts: toasts) { return close() }
-			isPaying = false
-			press.held(by: pay.linesToRead, since: read)
-		}
+		guard !hasMovedOn else { return }
+		$press.save(BillWords.markPaid(isIncome: card.receives), lines: { pay.linesToRead }, why: { problem }) {
+			await model.payOfferingUndo(pay, having: $0, toasts: toasts)
+		} then: { _ in close() }
 	}
 }
 

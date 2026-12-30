@@ -6,32 +6,84 @@ public struct LinesToRead: Equatable {
 	public struct Note: Equatable {
 		let about: AnyHashable
 		let says: String
+		/// What the amounts typed leave over. A Save can wait for it, when nothing else is new.
+		let isLeftOver: Bool
 
-		public init(_ about: AnyHashable, says: String) { (self.about, self.says) = (about, says) }
+		public init(_ about: AnyHashable, says: String, isLeftOver: Bool = false) { (self.about, self.says, self.isLeftOver) = (about, says, isLeftOver) }
 		public init(_ says: String) { self.init(says, says: says) }
 
 		/// Something we filled in that the save writes, by its row. `nil` when the row holds what the person typed or nothing.
-		static func filled(_ about: AnyHashable?, _ row: String, _ shown: String?) -> Note? {
-			about.map { Note($0, says: [row, shown].compactMap(\.self).joined(separator: ", ")) }
+		static func filled(_ about: AnyHashable?, _ row: String, _ shown: String?, isLeftOver: Bool = false) -> Note? {
+			about.map { Note($0, says: [row, shown].compactMap(\.self).joined(separator: ", "), isLeftOver: isLeftOver) }
 		}
 	}
 
 	public private(set) var warnings: [String: String]
 	private var notes: [String: Note]
+	/// Everything a save would write from the form as it stands, for a dialog whose Save can wait.
+	var form: AnyHashable?
+	/// The budget's `changeCount` when the figures here were read.
+	var readAt: Int?
+	/// The press these were on screen for.
+	public var press: SaveBeingChecked?
 
 	public init(warnings: [String: String?] = [:], notes: [String: Note?] = [:]) {
 		self.warnings = warnings.compactMapValues(\.self)
 		self.notes = notes.compactMapValues(\.self)
 	}
 
+	public static func == (one: LinesToRead, other: LinesToRead) -> Bool {
+		one.saysTheSame(as: other) && one.readAt == other.readAt
+	}
+
 	/// Whether anything here wasn't there yet in `read`, or says something else now.
 	public func hasNew(since read: LinesToRead) -> Bool {
-		!newLines(since: read).isEmpty
+		isEdited(since: read) || (!newLines(since: read).isEmpty && awaited(since: read) == nil)
+	}
+
+	/// The last check before writing, with nothing to wait on in between. The press keeps the answer.
+	@discardableResult
+	@MainActor public func stops(_ read: LinesToRead) -> Bool {
+		if read.press?.state == .takenBack { return true }
+		let stop = stop(since: read)
+		read.press?.settle(stop, awaited: awaited(since: read))
+		return stop != nil
+	}
+
+	/// Why a save for `read` can't go ahead from here, or `nil` when it can.
+	public func stop(since read: LinesToRead) -> SaveBeingChecked.Stop? {
+		isEdited(since: read) ? .edited : hasNew(since: read) ? .unread : nil
+	}
+
+	/// The same lines and the same form, whenever they were read.
+	public func saysTheSame(as other: LinesToRead) -> Bool {
+		warnings == other.warnings && notes == other.notes && form == other.form
+	}
+
+	/// These lines for a press of Save with the form as it is in `now`, which can be a key ahead of what's drawn.
+	@MainActor public func pressed(_ now: LinesToRead) -> LinesToRead {
+		var read = self
+		(read.form, read.press) = (now.form, SaveBeingChecked())
+		return read
+	}
+
+	private func isEdited(since read: LinesToRead) -> Bool { read.form != nil && read.form != form }
+
+	/// The one line a Save can wait for: what the amounts leave over, when it's the only thing that is new and the
+	/// budget is the one the figures on screen came from.
+	private func awaited(since read: LinesToRead) -> String? {
+		let new = newNotes(since: read)
+		guard newWarnings(since: read).isEmpty, new.count == 1, let only = new.first, only.value.isLeftOver, read.notes[only.key] != nil, readAt == read.readAt else { return nil }
+		return only.value.says
+	}
+
+	private func newNotes(since read: LinesToRead) -> [(key: String, value: Note)] {
+		notes.sorted { $0.key < $1.key }.filter { read.notes[$0.key]?.about != $0.value.about }
 	}
 
 	/// Every line that stopped a Save, warnings first, for reading out.
 	public func newLines(since read: LinesToRead) -> [String] {
-		newWarnings(since: read) + notes.sorted { $0.key < $1.key }.filter { read.notes[$0.key]?.about != $0.value.about }.map(\.value.says)
+		newWarnings(since: read) + newNotes(since: read).map(\.value.says)
 	}
 
 	public func newWarnings(since read: LinesToRead) -> [String] {
@@ -44,6 +96,45 @@ public struct LinesToRead: Equatable {
 		all.notes.merge(others.notes) { $1 }
 		return all
 	}
+}
+
+/// One press of Save, while it's checked and written. Leaving the dialog takes it back until it writes.
+@MainActor
+public final class SaveBeingChecked {
+	public enum Stop: Sendable {
+		/// Something it would write wasn't on screen.
+		case unread
+		/// The form changed after the press.
+		case edited
+	}
+
+	public enum State: Equatable {
+		case checking
+		case stopped(Stop)
+		case writing
+		case takenBack
+		case done
+	}
+
+	public private(set) var state = State.checking
+	/// The line it waited for, which nobody had time to read.
+	public private(set) var awaited: String?
+
+	public init() {}
+
+	fileprivate func settle(_ stop: Stop?, awaited: String?) {
+		state = stop.map(State.stopped) ?? .writing
+		self.awaited = awaited
+	}
+
+	/// `false` while it writes, which leaving can't undo.
+	public func takeBack() -> Bool {
+		guard state != .writing else { return false }
+		if state != .done { state = .takenBack }
+		return true
+	}
+
+	public func finish() { if state != .takenBack { state = .done } }
 }
 
 extension WorkspaceModel {
@@ -74,6 +165,7 @@ enum ChecksBeforeSaving {
 final class NewestRead {
 	private var count = 0
 	private var newest: Task<Void, Never>?
+	private var turn = ReadTurn()
 	private let workspace: WorkspaceModel
 
 	init(_ workspace: WorkspaceModel) { self.workspace = workspace }
@@ -82,7 +174,10 @@ final class NewestRead {
 	func callAsFunction(_ read: @escaping @MainActor (_ isOvertaken: @escaping @MainActor () -> Bool) async -> Void) async {
 		count += 1
 		let mine = count
-		newest = Task { await read { self.count != mine } }
+		turn.isOvertaken.set(true)
+		let turn = ReadTurn()
+		self.turn = turn
+		newest = Task { await ReadTurn.$current.withValue(turn) { await read { self.count != mine } } }
 		var last: Task<Void, Never>?
 		let change = workspace.changeCount
 		while let newest, newest != last, workspace.changeCount < change + ChecksBeforeSaving.limit {
@@ -90,4 +185,10 @@ final class NewestRead {
 			last = newest
 		}
 	}
+}
+
+/// Lets a read that a newer one has overtaken give up its place in the core's queue.
+struct ReadTurn: Sendable {
+	@TaskLocal static var current: ReadTurn?
+	let isOvertaken = Locked(false)
 }

@@ -593,7 +593,7 @@ public final class CardFormModel: Identifiable {
 	private func ready(having read: LinesToRead) async -> WalletCommand? {
 		let command = await workspace.checked({ await command() }, by: refreshBudget)
 		// What the envelope moves couldn't be read, which has been said.
-		guard let command, !isEnvelopeUnread, isSwitching || !linesToRead.hasNew(since: read) else { return nil }
+		guard let command, !isEnvelopeUnread, !linesToRead.stops(isSwitching ? read.with(linesToRead) : read) else { return nil }
 		return command
 	}
 

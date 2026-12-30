@@ -25,7 +25,7 @@ struct CardMoneySheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("cardMoney.cancel")
-			Button(WalletFormWords.saveButton, action: save)
+			SaveButton(WalletFormWords.saveButton, press: press, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(!model.canSave)
@@ -45,8 +45,7 @@ struct CardMoneySheet: View {
 	}
 
 	private func save() {
-		guard !NSEvent.isRepeatClick(NSApp.currentEvent), let read = press.lines() else { return }
-		Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
+		$press.save(WalletFormWords.saveButton, lines: { model.linesToRead }, why: { model.problem ?? model.restChanged }, by: { await model.save(having: $0) }) { _ in dismiss() }
 	}
 
 	private var content: some View {

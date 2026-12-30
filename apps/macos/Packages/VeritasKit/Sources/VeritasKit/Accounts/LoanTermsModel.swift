@@ -58,7 +58,7 @@ public final class LoanTermsModel: Identifiable {
 		terms.lender = name.isEmpty ? nil : name
 		problem = nil
 		if let rate = terms.rateE8 { question.ask(about: rate) }
-		return linesToRead.hasNew(since: read) ? nil : terms
+		return linesToRead.stops(read) ? nil : terms
 	}
 
 	@discardableResult

@@ -613,9 +613,12 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		try gate.enter()
 		defer { gate.leave() }
 		let (session, today, offsets) = (session, WorkspaceModel.today(), TimeZone.current.offsets(through: .now))
+		let turn = ReadTurn.current
 		return try await Core.run {
 			try session.setToday(today: today)
 			try session.setTimeZone(offsets: offsets)
+			// The lines above are where it waited its turn.
+			if turn?.isOvertaken.value == true { throw FfiError.Cancelled }
 			return try call()
 		}
 	}

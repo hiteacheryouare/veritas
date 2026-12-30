@@ -156,7 +156,7 @@ public final class ProposalsModel {
 	public func approve(_ suggestion: Suggestion, having read: LinesToRead, decided: (_ step: Int) -> Void = { _ in }) async -> Bool {
 		let id = suggestion.id
 		if let held = heldUntil[id], .now < held { return false }
-		guard !linesToRead(on: [suggestion.id]).hasNew(since: read) else { return false }
+		guard !linesToRead(on: [suggestion.id]).stops(read) else { return false }
 		guard working.insert(id).inserted else { return false }
 		defer { working.remove(id) }
 		cardProblems[id] = nil

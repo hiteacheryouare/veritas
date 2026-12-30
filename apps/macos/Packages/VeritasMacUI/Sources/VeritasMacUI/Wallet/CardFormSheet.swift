@@ -48,7 +48,7 @@ struct CardFormSheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("cardForm.cancel")
-			Button(model.saveTitle, action: save)
+			SaveButton(model.saveTitle, press: press, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(!model.canSave)
@@ -80,12 +80,11 @@ struct CardFormSheet: View {
 	}
 
 	private func save() {
-		guard !NSEvent.isRepeatClick(NSApp.currentEvent), let read = press.lines() else { return }
-		Task {
-			guard let name = await model.save(having: read) else { return press.held(by: model.linesToRead, since: read) }
+		$press.save(model.saveTitle, lines: { model.linesToRead }, why: { model.problem ?? (model.isSwitching ? "" : nil) }) { read in
+			guard let name = await model.save(having: read) else { return false }
 			toasts?.offerUndo(model.isEditing ? WalletFormWords.saved(name) : WalletFormWords.added(name), in: model.workspace)
-			dismiss()
-		}
+			return true
+		} then: { _ in dismiss() }
 	}
 
 	private var content: some View {

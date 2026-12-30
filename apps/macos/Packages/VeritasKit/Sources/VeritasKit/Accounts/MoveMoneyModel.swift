@@ -48,6 +48,8 @@ public final class MoveMoneyModel: Identifiable {
 	public private(set) var previewedInterest: Int64 = 0
 	private var previewedEscrow: Int64 = 0
 	private var previewedFees: Int64 = 0
+	/// The budget's `changeCount` when the loan's figures were read.
+	private var previewedAt = 0
 	@ObservationIgnored private let newestRead: NewestRead
 	public private(set) var problem: String?
 	@ObservationIgnored private var isSaving = false
@@ -78,6 +80,7 @@ public final class MoveMoneyModel: Identifiable {
 	private var filledInterest: String?
 	private var filledAmount: String?
 	private var filledEscrow: String?
+	private var filledEnvelopes: LoanPaymentDefaults?
 
 	public init(workspace: WorkspaceModel, fromID: String, editing: RegisterRow? = nil, splitting: LoanWholePayment? = nil, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
@@ -140,8 +143,28 @@ public final class MoveMoneyModel: Identifiable {
 		let own = LinesToRead(warnings: ["countedTwice": countedTwice.map { words.countedTwice($0, of: previewedInterest) }], notes: [
 			"loan": dividesPayment ? loan?.problem.map { .init($0, says: loanProblem($0)) } : nil
 		]).with(LinesToRead(notes: isLoanPayment && dividesPayment ? filledParts : [:]))
-		return asksPurpose ? own.with(purpose.linesToRead) : own
+		var all = asksPurpose ? own.with(purpose.linesToRead) : own
+		(all.form, all.readAt) = (form, previewedAt)
+		return all
 	}
+
+	/// What the person typed or picked. What we filled in is among the lines instead, because we can change it.
+	private var form: [AnyHashable?] { formWithoutInterest + [typed(interest, over: filledInterest)] }
+
+	private var formWithoutInterest: [AnyHashable?] {
+		let filled = filledEnvelopes
+		return [
+			fromID, toID, date, notes, loanSides, fees.text, typed(amount, over: filledAmount), typed(escrow, over: filledEscrow),
+			picked(interestCategoryID, over: filled?.interestCategoryId), picked(principalCategoryID, over: filled?.principalCategoryId),
+			picked(escrowCategoryID, over: filled?.escrowCategoryId), picked(feesCategoryID, over: nil)
+		] + purpose.edits
+	}
+
+	private func typed(_ field: AmountFieldModel, over filled: String?) -> String? {
+		(filled.map { $0 == field.text } ?? field.isUntouched) ? nil : field.text
+	}
+
+	private func picked(_ id: String?, over filled: String?) -> String? { id == filled ? nil : id ?? "" }
 
 	/// The rest of what a loan payment was filled in with. Principal is ours too: it's what the other parts leave.
 	private var filledParts: [String: LinesToRead.Note?] {
@@ -152,7 +175,7 @@ public final class MoveMoneyModel: Identifiable {
 			"amount": amount.text == filledAmount ? .filled(filledAmount, WalletFormWords.amount, amount.text) : nil,
 			"interest": filledInterestNote,
 			"escrow": escrow.text == filledEscrow ? .filled(filledEscrow, BillWords.part(.escrow), escrow.text) : nil,
-			"principal": .filled(loan?.principal, BillWords.principal, loan.map { format.amount($0.principal) })
+			"principal": .filled(loan?.principal, BillWords.principal, loan.map { format.amount($0.principal) }, isLeftOver: true)
 		]) { $1 }
 	}
 
@@ -181,11 +204,16 @@ public final class MoveMoneyModel: Identifiable {
 		guard let ours = interestToUse, !linesToRead.hasNew(since: read) else { return false }
 		let used = reader.editText(ours, style: workspace.numberStyle)
 		interest.type(used)
+		let others = formWithoutInterest
 		await refreshPreview()
 		// The date or amount changed since, so there's a new warning to read.
 		guard countedTwice == nil else { return false }
 		// The button named this amount, and principal follows from it. Ours for another date hasn't been read.
-		return await save(having: read.with(LinesToRead(notes: ["interest": filled(used), "principal": filledParts["principal"] ?? nil])))
+		var following = read.with(LinesToRead(notes: ["interest": filled(used), "principal": filledParts["principal"] ?? nil]))
+		// Ours can be filled in again as it's read. Anything else that's different by now is an edit.
+		let isOurs = interest.text == used || interest.text == filledInterest
+		following.form = isOurs && formWithoutInterest == others ? form : others
+		return await save(having: following)
 	}
 
 	/// A new loan payment is divided instead. One already recorded is a single transfer, filed like any other.
@@ -293,7 +321,7 @@ public final class MoveMoneyModel: Identifiable {
 			loan = nil
 			return
 		}
-		let fromID = fromID, day = TransactionEditorModel.civilDate(date)
+		let fromID = fromID, day = TransactionEditorModel.civilDate(date), change = workspace.changeCount
 		func isOvertaken() -> Bool { isNewerRead() || self.fromID != fromID || self.toID != toID }
 		if hasLoaded, !purpose.isLoaded { await purpose.load(envelopes: envelopes) }
 		let moved = max(await amount.peek() ?? 0, 0)
@@ -345,7 +373,7 @@ public final class MoveMoneyModel: Identifiable {
 			}
 		}
 		(previewedInterest, previewedEscrow, previewedFees) = (interestPart, escrowPart, feesPart)
-		loan = split
+		(loan, previewedAt) = (split, change)
 	}
 
 	/// The payment as it stands. The core reads an interest envelope only for interest above 0.
@@ -376,6 +404,7 @@ public final class MoveMoneyModel: Identifiable {
 			filledEscrow = escrow.text
 			showsEscrowAndFees = true
 		}
+		filledEnvelopes = defaults
 		escrowCategoryID = escrowCategoryID ?? defaults.escrowCategoryId
 		interestCategoryID = interestCategoryID ?? defaults.interestCategoryId
 		principalCategoryID = principalCategoryID ?? defaults.principalCategoryId
@@ -400,7 +429,7 @@ public final class MoveMoneyModel: Identifiable {
 			await refreshPreview()
 			await purpose.refreshChoices()
 		}
-		guard let ready, canSave, !linesToRead.hasNew(since: read) else { return false }
+		guard let ready, !linesToRead.stops(read), canSave else { return false }
 		switch ready {
 		case .payment(let payment):
 			var step = 0

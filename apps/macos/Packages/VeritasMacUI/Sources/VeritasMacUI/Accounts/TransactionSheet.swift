@@ -36,9 +36,9 @@ struct TransactionSheet: View {
 			}
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(model.isNew ? "Add Transaction" : "Save") {
+			SaveButton(saveTitle, press: press) {
 				if model.transferAsks, model.choseTransfer, model.transferPurpose.confirmation != nil {
-					isConfirmingPurpose = true
+					if !press.isBusy { isConfirmingPurpose = true }
 				} else {
 					save()
 				}
@@ -65,9 +65,10 @@ struct TransactionSheet: View {
 		.containerIdentifier("sheet.transaction")
 	}
 
+	private var saveTitle: String { model.isNew ? "Add Transaction" : "Save" }
+
 	private func save() {
-		guard let read = press.lines() else { return }
-		Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
+		$press.save(saveTitle, lines: { model.linesToRead }, why: { model.problem }, by: { await model.save(having: $0) }) { _ in dismiss() }
 	}
 
 	private var content: some View {

@@ -6,8 +6,24 @@ import VeritasKit
 /// land in between.
 @MainActor
 struct SavePress {
+	/// How long a save takes before its button shows it.
+	private static let noticeable = Duration.milliseconds(250)
+
 	private var drawn = LinesToRead()
 	private var opening = OpeningPress()
+	private var stoppedAt: LinesToRead?
+	fileprivate let run = SaveRun()
+	/// Why the last press saved nothing, until what it was about changes or it's pressed again.
+	private(set) var stopLine: String?
+	private var waitingButton: String?
+
+	/// Checking or writing, or saved and closing.
+	var isBusy: Bool { run.isBusy }
+	var isWaiting: Bool { waitingButton != nil }
+	func isWaiting(on button: String) -> Bool { waitingButton == button }
+
+	/// Ask before closing: it takes back a press that's still being checked. `false` while it writes.
+	func mayLeave() -> Bool { run.mayLeave() }
 
 	/// What had been read when it was pressed, or `nil` for a press from before there was time to.
 	func lines() -> LinesToRead? { opening.isStillArriving() ? nil : drawn }
@@ -15,21 +31,147 @@ struct SavePress {
 	mutating func drew(_ lines: LinesToRead) {
 		if !lines.newWarnings(since: drawn).isEmpty { opening.shownAgain() }
 		drawn = lines
+		if let stoppedAt, !lines.saysTheSame(as: stoppedAt) { forgetStop() }
 	}
 
 	mutating func shown() { opening.shown() }
 	mutating func shownAgain() { opening.shownAgain() }
 
-	/// Save didn't go ahead. The lines it stopped for are said, because the press did nothing else.
-	mutating func held(by now: LinesToRead, since read: LinesToRead) {
+	/// Save didn't go ahead. The lines it stopped for are said with why, because the press did nothing else.
+	/// `why` is what the dialog already says about it, and empty when nothing stopped, such as a list that opened to read first.
+	@discardableResult
+	mutating func held(by now: LinesToRead, since read: LinesToRead, on button: String?, why: String? = nil) -> String? {
+		held(by: now, since: read, for: now.stop(since: read), on: button, why: why)
+	}
+
+	private mutating func held(by now: LinesToRead, since read: LinesToRead, for stop: SaveBeingChecked.Stop?, on button: String?, why: String?) -> String? {
 		opening.shownAgain()
+		guard why != "" else { return nil }
+		if why == nil { stopLine = stop.map { SaveWords.stopped($0, on: button) } }
+		stoppedAt = now
 		let news = now.newLines(since: read)
-		if !news.isEmpty { AccessibilityNotification.Announcement(news.joined(separator: " ")).post() }
+		SelectionSpeech.say((news + [why, stopLine].compactMap(\.self).filter { !news.contains($0) }).joined(separator: " "))
+		return stopLine
+	}
+
+	private mutating func forgetStop() { (stopLine, stoppedAt) = (nil, nil) }
+
+	private mutating func began(_ now: LinesToRead) -> LinesToRead? {
+		guard !run.isBusy, let lines = lines() else { return nil }
+		let read = lines.pressed(now)
+		run.current = read.press
+		forgetStop()
+		return read
+	}
+
+	fileprivate static func save(
+		_ press: Binding<SavePress>, _ button: String, isNamed: Bool, lines: @escaping @MainActor () -> LinesToRead, why: @escaping @MainActor () -> String?,
+		by write: @escaping @MainActor (LinesToRead) async -> Bool, then saved: @escaping @MainActor (_ awaited: String?) -> Void
+	) {
+		guard !NSEvent.isRepeatClick(), let read = press.wrappedValue.began(lines()), let being = read.press else { return }
+		let run = press.wrappedValue.run
+		Task {
+			let showing = Task {
+				try? await Task.sleep(for: noticeable)
+				if !Task.isCancelled { press.wrappedValue.waitingButton = button }
+			}
+			let isSaved = await write(read)
+			showing.cancel()
+			let state = being.state
+			being.finish()
+			(run.current, run.isSaved) = (nil, isSaved)
+			guard !isSaved else { return saved(being.awaited) }
+			press.wrappedValue.waitingButton = nil
+			guard state != .takenBack else { return }
+			let now = lines()
+			let stop = if case .stopped(let why) = state { why } else { now.stop(since: read) }
+			_ = press.wrappedValue.held(by: now, since: read, for: stop, on: isNamed ? button : nil, why: why())
+		}
+	}
+}
+
+/// The save a dialog has going. Closing the dialog asks it before the view hears of the press.
+@MainActor
+private final class SaveRun {
+	var current: SaveBeingChecked?
+	/// The dialog is closing, so another press has nothing to do.
+	var isSaved = false
+	var isBusy: Bool { isSaved || current != nil }
+
+	func mayLeave() -> Bool { current?.takeBack() ?? true }
+}
+
+extension Binding where Value == SavePress {
+	/// Runs `write` for the lines that were on screen. A press while one is going does nothing, and closing the dialog takes
+	/// it back until it writes. `write` returns `false` when nothing was saved. `isNamed: false` for a button named after a
+	/// figure. `why` is as for `held`. `saved` gets the line the save waited for.
+	@MainActor
+	func save(
+		_ button: String, isNamed: Bool = true, lines: @escaping @MainActor () -> LinesToRead, why: @escaping @MainActor () -> String? = { nil },
+		by write: @escaping @MainActor (LinesToRead) async -> Bool, then saved: @escaping @MainActor (_ awaited: String?) -> Void
+	) {
+		SavePress.save(self, button, isNamed: isNamed, lines: lines, why: why, by: write, then: saved)
+	}
+}
+
+/// A button that saves through a `SavePress`. Once that takes long enough to notice, it shows a spinner where its title was.
+struct SaveButton: View {
+	let title: String
+	var role: ButtonRole?
+	let press: SavePress
+	let action: () -> Void
+
+	init(_ title: String, role: ButtonRole? = nil, press: SavePress, action: @escaping () -> Void) {
+		self.title = title
+		self.role = role
+		self.press = press
+		self.action = action
+	}
+
+	var body: some View {
+		Button(role: role, action: action) { Text(title).opacity(press.isWaiting(on: title) ? 0 : 1) }
+			.accessibilityLabel(title)
+			.disabled(press.isWaiting)
+			.overlay {
+				if press.isWaiting(on: title) { ProgressView().controlSize(.small).accessibilityHidden(true) }
+			}
+	}
+}
+
+/// Why the last press saved nothing, above a popover's buttons. A dialog shows it over its footer by itself.
+struct SaveStopLine: View {
+	let press: SavePress
+
+	var body: some View {
+		if let line = press.stopLine {
+			WarningLine(line).accessibilityIdentifier("save.stopped")
+		}
 	}
 }
 
 extension View {
 	func readsBeforeSaving(_ lines: LinesToRead, _ press: Binding<SavePress>) -> some View {
-		onChange(of: lines, initial: true) { press.wrappedValue.drew($1) }
+		modifier(ReadsBeforeSaving(lines: lines, press: press))
+	}
+}
+
+private struct ReadsBeforeSaving: ViewModifier {
+	let lines: LinesToRead
+	@Binding var press: SavePress
+	@Environment(\.leaving) private var leaving
+
+	func body(content: Content) -> some View {
+		let run = press.run
+		content
+			.environment(\.takeoverNote, press.stopLine == nil ? nil : AnyView(SaveStopLine(press: press)))
+			.onChange(of: lines, initial: true) { press.drew($1) }
+			.onAppear {
+				run.isSaved = false
+				leaving?.ask(run) { run.mayLeave() }
+			}
+			.onDisappear {
+				leaving?.forget(run)
+				_ = run.mayLeave()
+			}
 	}
 }

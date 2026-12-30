@@ -450,7 +450,7 @@ struct NewAccountSheet: View {
 				Task {
 					if await add(having: read), !isClosed { return dismiss() }
 					isAdding = false
-					if let loan { press.held(by: loan.linesToRead, since: read) }
+					if let loan { press.held(by: loan.linesToRead, since: read, on: "Add Account", why: loan.problem) }
 				}
 			}
 			.buttonStyle(.primary)
@@ -706,12 +706,11 @@ struct OffBudgetFlipSheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("flip.cancel")
-			Button(confirm.action) {
-				guard let read = press.lines() else { return }
-				Task {
+			SaveButton(confirm.action, press: press) {
+				$press.save(confirm.action, lines: { model.flipConfirm?.linesToRead ?? confirm.linesToRead }, why: { model.flipProblem }) { read in
 					await model.confirmFlip(having: read)
-					if let now = model.flipConfirm { press.held(by: now.linesToRead, since: read) }
-				}
+					return model.flipConfirm == nil
+				} then: { _ in }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)

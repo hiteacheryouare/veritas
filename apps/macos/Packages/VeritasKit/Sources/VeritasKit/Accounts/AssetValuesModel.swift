@@ -336,7 +336,7 @@ public final class UpdateAllValuesModel: Identifiable {
 			}
 		}
 		problem = nil
-		guard !linesToRead.hasNew(since: read) else { return false }
+		guard !linesToRead.stops(read) else { return false }
 		guard !values.isEmpty || !answers.isEmpty else { return true }
 		return await workspace.perform(.updateAssetValues(values: values, today: today, rates: answers), inline: { problem = $0 })
 	}

@@ -397,14 +397,16 @@ struct PopoverButtons<Leading: View>: View {
 	let title: String
 	let identifier: String
 	let isDisabled: Bool
+	let press: SavePress
 	let cancel: () -> Void
 	let run: () -> Void
 	@ViewBuilder let leading: Leading
 
-	init(_ title: String, identifier: String, isDisabled: Bool = false, cancel: @escaping () -> Void, run: @escaping () -> Void, @ViewBuilder leading: () -> Leading) {
+	init(_ title: String, identifier: String, isDisabled: Bool = false, press: SavePress = SavePress(), cancel: @escaping () -> Void, run: @escaping () -> Void, @ViewBuilder leading: () -> Leading) {
 		self.title = title
 		self.identifier = identifier
 		self.isDisabled = isDisabled
+		self.press = press
 		self.cancel = cancel
 		self.run = run
 		self.leading = leading()
@@ -418,7 +420,7 @@ struct PopoverButtons<Leading: View>: View {
 				.buttonStyle(.secondary)
 				.keyboardShortcut(.cancelAction)
 				.accessibilityIdentifier("\(identifier).cancel")
-			Button(title, action: run)
+			SaveButton(title, press: press, action: run)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(isDisabled)
@@ -428,8 +430,8 @@ struct PopoverButtons<Leading: View>: View {
 }
 
 extension PopoverButtons where Leading == EmptyView {
-	init(_ title: String, identifier: String, isDisabled: Bool = false, cancel: @escaping () -> Void, run: @escaping () -> Void) {
-		self.init(title, identifier: identifier, isDisabled: isDisabled, cancel: cancel, run: run) { EmptyView() }
+	init(_ title: String, identifier: String, isDisabled: Bool = false, press: SavePress = SavePress(), cancel: @escaping () -> Void, run: @escaping () -> Void) {
+		self.init(title, identifier: identifier, isDisabled: isDisabled, press: press, cancel: cancel, run: run) { EmptyView() }
 	}
 }
 

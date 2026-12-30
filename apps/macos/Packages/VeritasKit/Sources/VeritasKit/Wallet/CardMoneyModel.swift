@@ -49,7 +49,7 @@ public final class CardMoneyModel: Identifiable {
 	public private(set) var envelopes: [EnvelopeGroup] = []
 	public private(set) var incomeEnvelopes: [EnvelopeGroup] = []
 	public private(set) var payingAccounts: [AccountDetail] = []
-	/// The last answer, which stays through the pause after a change.
+	/// The last answer, which stays until the next one.
 	public private(set) var sentence: CardSentence?
 	/// What `sentence` says that the rows above it don't: a row a rule moves, and budget that moves with it.
 	private var decided: [AnyHashable: Int] = [:]
@@ -71,7 +71,6 @@ public final class CardMoneyModel: Identifiable {
 	/// The `#tag` list under the notes field.
 	public let tags: TagCompletionModel
 	@ObservationIgnored private let reader: any AmountReader
-	@ObservationIgnored private let pause: Duration
 	/// One id for the row however many times it's saved, so the core refuses to write it twice.
 	@ObservationIgnored private let rowID = UUID().uuidString.lowercased()
 	@ObservationIgnored private let restID = UUID().uuidString.lowercased()
@@ -79,14 +78,12 @@ public final class CardMoneyModel: Identifiable {
 	@ObservationIgnored private var accountNames: [String: String] = [:]
 	@ObservationIgnored private var isSaved = false
 
-	/// `pause` is how long the typing stops before the core is asked.
-	public init(workspace: WorkspaceModel, card: WalletCard, action: Action, reader: any AmountReader = CoreAmountReader(), pause: Duration = .milliseconds(250)) {
+	public init(workspace: WorkspaceModel, card: WalletCard, action: Action, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
 		newestRead = NewestRead(workspace)
 		self.card = card
 		self.action = action
 		self.reader = reader
-		self.pause = pause
 		tags = TagCompletionModel(workspace: workspace)
 		source = CardMoneySource(card.kind == .transit ? .bought : nil, style: workspace.numberStyle, reader: reader)
 		let held = card.account?.balance ?? 0
@@ -134,11 +131,13 @@ public final class CardMoneyModel: Identifiable {
 		}
 	}
 
-	public var previewKey: PreviewKey {
+	public var previewKey: PreviewKey { key(at: workspace.changeCount) }
+
+	private func key(at change: Int) -> PreviewKey {
 		PreviewKey(
 			amount: amount.text, date: date, categoryID: categoryID, payee: payee.text, notes: notes, rest: restAccountID,
 			source: [source.kind, source.incomeEnvelopeID, source.paidFromID, source.fee.text, source.feeEnvelopeID, source.refundEnvelopeID, source.rewardsEnvelopeID, source.chosenBudget],
-			change: workspace.changeCount
+			change: change
 		)
 	}
 
@@ -197,13 +196,13 @@ public final class CardMoneyModel: Identifiable {
 		return load.hasRefusedFee
 	}
 
-	/// Asks the core once the typing stops. A newer question always wins, however late the older answer is.
+	/// A newer question always wins, however late the older answer is.
 	public func refreshPreview() async {
 		guard isLoaded, !isSaving, !isSaved else { return }
-		await newestRead { await self.read(after: self.pause, isOvertaken: $0) }
+		await readNow()
 	}
 
-	private func read(after pause: Duration, isOvertaken: () -> Bool) async {
+	private func read(isOvertaken: () -> Bool) async {
 		let key = previewKey
 		(problem, restChanged) = (nil, nil)
 		let typed = await amount.peek()
@@ -217,8 +216,6 @@ public final class CardMoneyModel: Identifiable {
 			}
 		}
 		if (typed ?? -1) < 0 || (fee ?? -1) < 0 || (typed == 0 && action != .updateBalance) { forget() }
-		try? await Task.sleep(for: pause)
-		guard !isOvertaken() else { return }
 		let asked: WalletCommand?
 		do {
 			try await refreshParts(isOvertaken: isOvertaken)
@@ -389,7 +386,7 @@ public final class CardMoneyModel: Identifiable {
 	// MARK: Saving
 
 	public var linesToRead: LinesToRead {
-		LinesToRead(
+		var all = LinesToRead(
 			warnings: ["short": shortText, "toBudget": refusal == nil ? sentence?.warning : nil],
 			notes: [
 				"balance": action == .updateBalance ? .init(balance, says: WalletFormWords.balanceChanged) : nil, "rest": restNote,
@@ -399,6 +396,8 @@ public final class CardMoneyModel: Identifiable {
 				"sentence": decided.isEmpty ? nil : sentence?.text.map { .init(decided, says: $0) }
 			]
 		)
+		all.form = key(at: 0)
+		return all
 	}
 
 	/// Nothing is an amount too, for a purchase the card has come to cover.
@@ -441,13 +440,13 @@ public final class CardMoneyModel: Identifiable {
 		let news = linesToRead.newLines(since: read)
 		if news.contains(WalletFormWords.balanceChanged) { problem = WalletFormWords.balanceChanged }
 		restChanged = restNote.map(\.says).flatMap { news.contains($0) ? $0 : nil }
-		guard news.isEmpty else { return false }
+		guard !linesToRead.stops(read) else { return false }
 		refusesFee = Self.hasRefusedFee(command)
 		isSaved = await workspace.perform(.wallet(command: command, today: WorkspaceModel.today()), inline: { problem = $0 })
 		return isSaved
 	}
 
-	private func readNow() async { await newestRead { await self.read(after: .zero, isOvertaken: $0) } }
+	private func readNow() async { await newestRead { await self.read(isOvertaken: $0) } }
 
 	/// What the dialog says as the core takes it. `nil` while an amount is missing or can't be read.
 	private func command(_ reading: AmountReading) async throws -> WalletCommand? {

@@ -351,7 +351,7 @@ struct WalletScreenshotTests {
 	}
 
 	private func money(_ action: CardMoneyModel.Action, on card: String, in workspace: WorkspaceModel) async throws -> CardMoneyModel {
-		let model = CardMoneyModel(workspace: workspace, card: try #require(workspace.cards.card(card)), action: action, pause: .zero)
+		let model = CardMoneyModel(workspace: workspace, card: try #require(workspace.cards.card(card)), action: action)
 		await model.load()
 		return model
 	}

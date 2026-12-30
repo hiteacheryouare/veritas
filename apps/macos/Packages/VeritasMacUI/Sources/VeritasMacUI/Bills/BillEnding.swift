@@ -23,7 +23,7 @@ extension BillsModel {
 		let saved = usingNewInterest ? await pay.saveUsingNewInterest(having: read, saved: { step = $0 }) : await pay.save(having: read, saved: { step = $0 })
 		guard saved else { return false }
 		let words = pay.fundingShort.isEmpty ? BillWords.markedPaid(name, isIncome: pay.card.receives) : BillWords.markedPaid(name, short: pay.fundingShort, format: format)
-		toasts?.offerUndo(words, in: workspace, step: step)
+		toasts?.offerUndo(words, in: workspace, step: step, spoken: read.press?.awaited.map { "\(words). \($0)" })
 		return true
 	}
 }

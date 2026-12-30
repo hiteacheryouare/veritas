@@ -133,7 +133,8 @@ struct RatePopover: View {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("rate.problem")
 			}
-			PopoverButtons("Save", identifier: "rate", isDisabled: model.isSaving, cancel: close, run: save) {
+			SaveStopLine(press: press)
+			PopoverButtons("Save", identifier: "rate", press: press, cancel: { if press.mayLeave() { close() } }, run: save) {
 				if let allRates {
 					Button(InterestWords.allRates, action: allRates)
 						.buttonStyle(.ghost)
@@ -154,8 +155,7 @@ struct RatePopover: View {
 	}
 
 	private func save() {
-		guard !NSEvent.isRepeatClick(), let read = press.lines() else { return }
-		Task { if await model.save(having: read) { close() } else { press.held(by: model.linesToRead, since: read) } }
+		$press.save("Save", lines: { model.linesToRead }, why: { model.problem }, by: { await model.save(having: $0) }) { _ in close() }
 	}
 }
 
@@ -322,7 +322,6 @@ struct StretchPopover: View {
 	@Bindable var editor: InterestRatesModel.StretchEditor
 	let model: InterestRatesModel
 	let close: () -> Void
-	@State private var isSaving = false
 	@State private var press = SavePress()
 	/// Only the press that opened it. Escape has nothing to read first.
 	@State private var opened = OpeningPress()
@@ -365,24 +364,25 @@ struct StretchPopover: View {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("stretch.problem")
 			}
+			SaveStopLine(press: press)
 			if let overlap = editor.overlap {
+				let keep = words.keep(overlap.interest), use = words.use(overlap.built)
 				ReflowLines(spacing: Spacing.s2, lineSpacing: Spacing.s2) {
 					Button("Cancel", role: .cancel, action: cancel)
 						.buttonStyle(.secondary)
 						.keyboardShortcut(.cancelAction)
 						.accessibilityIdentifier("stretch.cancel")
-					Button(words.keep(overlap.interest)) { save { await model.save(editor, usingBuilt: false, having: $0) } }
+					SaveButton(keep, press: press) { save(keep) { await model.save(editor, usingBuilt: false, having: $0) } }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("stretch.keep")
-					Button(words.use(overlap.built)) { save { await model.save(editor, usingBuilt: true, having: $0) } }
+					SaveButton(use, press: press) { save(use) { await model.save(editor, usingBuilt: true, having: $0) } }
 						.buttonStyle(.primary)
 						.keyboardShortcut(.defaultAction)
 						.disabled(overlap.transactionId == nil)
 						.accessibilityIdentifier("stretch.use")
 				}
-				.disabled(isSaving)
 			} else {
-				PopoverButtons("Save", identifier: "stretch", isDisabled: isSaving, cancel: cancel) { save { await model.save(editor, having: $0) } }
+				PopoverButtons("Save", identifier: "stretch", press: press, cancel: cancel) { save("Save") { await model.save(editor, having: $0) } }
 			}
 		}
 		.font(.text(.body))
@@ -404,22 +404,12 @@ struct StretchPopover: View {
 	}
 
 	private func cancel() {
-		guard !opened.isStillArriving() else { return }
+		guard !opened.isStillArriving(), press.mayLeave() else { return }
 		close()
 	}
 
-	private func save(_ run: @escaping @MainActor (LinesToRead) async -> Bool) {
-		guard !isSaving, let read = press.lines() else { return }
-		isSaving = true
-		let said = editor.adds
-		Task {
-			if await run(read) {
-				close()
-			} else {
-				press.shownAgain()
-				if let adds = editor.adds, adds != said { AccessibilityNotification.Announcement(words.savingAdds(adds)).post() }
-			}
-			isSaving = false
-		}
+	/// The overlap a stop shows brings other buttons, so the line doesn't name the one that was pressed.
+	private func save(_ button: String, by write: @escaping @MainActor (LinesToRead) async -> Bool) {
+		$press.save(button, isNamed: false, lines: { editor.linesToRead }, why: { editor.problem }, by: write) { _ in close() }
 	}
 }

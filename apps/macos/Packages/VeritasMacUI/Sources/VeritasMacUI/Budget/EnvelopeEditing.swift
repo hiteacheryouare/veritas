@@ -104,9 +104,8 @@ struct DeleteMovingHistorySheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Delete and Move History", role: .destructive) {
-				guard let read = press.lines() else { return }
-				Task { if await model.delete(having: read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
+			SaveButton("Delete and Move History", role: .destructive, press: press) {
+				$press.save("Delete and Move History", lines: { model.linesToRead }, by: { await model.delete(having: $0) }) { _ in dismiss() }
 			}
 			.buttonStyle(.destructiveProminent)
 			.disabled(model.destination == nil || !understood)

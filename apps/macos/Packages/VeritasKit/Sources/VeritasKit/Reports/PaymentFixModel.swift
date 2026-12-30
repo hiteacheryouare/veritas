@@ -96,7 +96,7 @@ public final class PaymentFixModel: Identifiable {
 		defer { isSaving = false }
 		problem = nil
 		let filing = await workspace.checked({ purpose.isAnswered ? purpose.filing(row.id) : nil }, by: purpose.refreshChoices)
-		guard let filing, !purpose.linesToRead.hasNew(since: read), await workspace.perform(filing, inline: { problem = $0 }) else { return false }
+		guard let filing, !purpose.linesToRead.stops(read), await workspace.perform(filing, inline: { problem = $0 }) else { return false }
 		return await !advance()
 	}
 

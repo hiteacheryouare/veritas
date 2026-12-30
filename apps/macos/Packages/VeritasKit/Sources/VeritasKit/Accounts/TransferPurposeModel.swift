@@ -157,6 +157,12 @@ public final class TransferPurposeModel {
 		preselectedCategory = categoryID
 	}
 
+	/// What the person answered. The core's own answer, or an envelope that's the only one there is, isn't theirs.
+	var edits: [AnyHashable?] {
+		let isOurs = answer == nil || (answer == preselected && categoryID == preselectedCategory) || categoryID != nil && categoryID == fixedEnvelope?.id
+		return [answer == preselected ? nil : answer, isOurs ? nil : categoryID ?? "", createsEnvelope ? newEnvelopeName : nil]
+	}
+
 	private func isIncome(_ categoryID: String?) -> Bool {
 		all.contains { $0.id == categoryID && $0.isIncome }
 	}

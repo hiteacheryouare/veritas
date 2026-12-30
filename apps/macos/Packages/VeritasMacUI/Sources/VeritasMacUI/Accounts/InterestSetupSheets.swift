@@ -201,13 +201,12 @@ struct LoanDetailsSheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel, action: cancel)
 				.buttonStyle(.secondary)
-			Button(model.hasChanges ? InterestWords.reviewChanges : "Save") {
-				guard let read = press.lines() else { return }
-				Task { await save(having: read) }
+			SaveButton(saveTitle, press: press) {
+				$press.save(saveTitle, lines: { model.linesToRead }, why: { model.problem ?? (model.review == nil ? nil : "") }, by: { await model.save(having: $0) }) { _ in dismiss() }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(model.form == nil || model.isSaving || model.refusal != nil)
+			.disabled(model.form == nil || model.refusal != nil)
 			.accessibilityIdentifier("loan.save")
 		}
 		.readsBeforeSaving(model.linesToRead, $press)
@@ -222,6 +221,8 @@ struct LoanDetailsSheet: View {
 			guard isNew.contains(true) else { return }
 			if model.unpaidWarning != nil { showsMore = true }
 			press.shownAgain()
+			// What a press of Save found is said with why it stopped.
+			guard !press.isBusy, press.stopLine == nil else { return }
 			// The line under it can be new as well, and its own announcement would cut this one off.
 			AccessibilityNotification.Announcement([isNew[0] ? model.rateWarning : nil, model.unpaidWarning, model.note].compactMap(\.self).joined(separator: " ")).post()
 		}
@@ -239,17 +240,7 @@ struct LoanDetailsSheet: View {
 		.containerIdentifier("sheet.loanDetails")
 	}
 
-	private func save(having read: LinesToRead) async {
-		let note = model.note, warned = model.unpaidWarning, wasLower = model.unpaidLower != nil, asked = model.rateWarning
-		if await model.save(having: read) { return dismiss() }
-		press.shownAgain()
-		// A warning that has just come up is announced as it does.
-		guard model.review == nil, model.rateWarning == nil || model.rateWarning == asked, model.unpaidWarning == nil || warned != nil && wasLower == (model.unpaidLower != nil) else { return }
-		let warning = model.unpaidWarning == warned ? nil : model.unpaidWarning
-		guard warning != nil || model.note != note else { return }
-		let news = [model.problem, warning, model.note].compactMap(\.self).joined(separator: " ")
-		if !news.isEmpty { AccessibilityNotification.Announcement(news).post() }
-	}
+	private var saveTitle: String { model.hasChanges ? InterestWords.reviewChanges : "Save" }
 
 	private func cancel() {
 		guard !back.isStillArriving() else { return }
@@ -606,27 +597,27 @@ struct FindRateSheet: View {
 		switch model.step {
 		case .first:
 			cancel
-			primary(words.askAgainButton(CivilDate.text(model.askOn)), id: "find.start") { _ in if await model.start() { dismiss() } }
+			primary(words.askAgainButton(CivilDate.text(model.askOn)), id: "find.start") { run { if await model.start() { dismiss() } } }
 		case .second:
 			cancel
-			primary(InterestWords.workItOut, id: "find.workOut") { _ in await model.workOut() }
+			primary(InterestWords.workItOut, id: "find.workOut") { run { await model.workOut() } }
 		case .answer(let answer):
 			if let found = model.found {
 				if case .either = answer {
-					Button(InterestWords.waitForNext) { run { _ in if await model.waitForNext() { dismiss() } } }
+					Button(InterestWords.waitForNext) { run { if await model.waitForNext() { dismiss() } } }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("find.wait")
-					primary(words.useRate(found.rateE8), id: "find.use") { await use(found, having: $0) }
+					primary(words.useRate(found.rateE8), id: "find.use") { use(found) }
 				} else if found.isHigh {
-					Button(words.useRate(found.rateE8)) { run { await use(found, having: $0) } }
+					SaveButton(words.useRate(found.rateE8), press: press) { use(found) }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("find.use")
-					primary(InterestWords.changeNumbers, id: "find.change") { _ in model.changeTheNumbers() }
+					primary(InterestWords.changeNumbers, id: "find.change") { run { model.changeTheNumbers() } }
 				} else {
 					Button(InterestWords.changeNumbers) { model.changeTheNumbers() }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("find.change")
-					primary(words.useRate(found.rateE8), id: "find.use") { await use(found, having: $0) }
+					primary(words.useRate(found.rateE8), id: "find.use") { use(found) }
 				}
 			} else {
 				Button(InterestWords.showRegister) {
@@ -635,7 +626,7 @@ struct FindRateSheet: View {
 				}
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("find.register")
-				primary(InterestWords.changeNumbers, id: "find.change") { _ in model.changeTheNumbers() }
+				primary(InterestWords.changeNumbers, id: "find.change") { run { model.changeTheNumbers() } }
 			}
 		}
 	}
@@ -656,26 +647,22 @@ struct FindRateSheet: View {
 		press.shownAgain()
 	}
 
-	private func primary(_ title: String, id: String, _ action: @escaping @MainActor (LinesToRead) async -> Void) -> some View {
-		Button(title) { run(action) }
+	private func primary(_ title: String, id: String, _ action: @escaping () -> Void) -> some View {
+		SaveButton(title, press: press, action: action)
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(model.isWorking)
+			.disabled(model.isWorking && !press.isBusy)
 			.accessibilityIdentifier(id)
 	}
 
-	private func run(_ action: @escaping @MainActor (LinesToRead) async -> Void) {
-		guard let read = press.lines() else { return }
-		Task { await action(read) }
+	private func run(_ action: @escaping @MainActor () async -> Void) {
+		guard !press.isBusy, press.lines() != nil else { return }
+		Task { await action() }
 	}
 
-	private func use(_ found: FoundInterestRate, having read: LinesToRead) async {
-		if model.needsEnvelope { return chooseEnvelope(found) }
-		let said = model.adds, asked = model.rateWarning
-		if await model.use(having: read) { return dismiss() }
-		press.shownAgain()
-		let news = [model.rateWarning == asked ? nil : model.rateWarning, model.adds == said ? nil : model.adds.map(words.usingRateAdds)].compactMap(\.self)
-		if !news.isEmpty { AccessibilityNotification.Announcement(news.joined(separator: " ")).post() }
+	private func use(_ found: FoundInterestRate) {
+		if model.needsEnvelope { return run { chooseEnvelope(found) } }
+		$press.save(words.useRate(found.rateE8), lines: { model.linesToRead }, why: { model.problem ?? (model.review == nil ? nil : "") }, by: { await model.use(having: $0) }) { _ in dismiss() }
 	}
 
 	private func amount(_ field: AmountFieldModel, focus: Bool, id: String) -> some View {

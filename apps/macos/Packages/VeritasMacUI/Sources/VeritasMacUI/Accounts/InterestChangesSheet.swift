@@ -42,13 +42,9 @@ struct InterestChangesSheet: View {
 			}
 			.buttonStyle(.secondary)
 			.accessibilityIdentifier("changes.back")
-			Button(words.mainButton(review.way)) {
-				guard let read = press.lines() else { return }
-				Task { await save(having: read) }
-			}
+			SaveButton(words.mainButton(review.way), press: press, action: save)
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(review.isSaving)
 			.accessibilityHint(review.changes.map { words.spokenNet($0.net) } ?? "")
 			.accessibilityFocused($isMainFocused)
 			.accessibilityIdentifier("changes.save")
@@ -57,14 +53,10 @@ struct InterestChangesSheet: View {
 		.containerIdentifier("sheet.interestChanges")
 	}
 
-	private func save(having read: LinesToRead) async {
-		if await review.save(having: read) {
+	private func save() {
+		$press.save(words.mainButton(review.way), lines: { review.linesToRead }, why: { review.problem }, by: { await review.save(having: $0) }) { _ in
 			saved()
 			dismiss()
-		} else {
-			// The list may be a new one, which a held key mustn't agree to.
-			press.shownAgain()
-			if let problem = review.problem { AccessibilityNotification.Announcement(problem).post() }
 		}
 	}
 

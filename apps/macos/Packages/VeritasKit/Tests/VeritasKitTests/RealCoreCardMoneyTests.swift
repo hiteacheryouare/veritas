@@ -28,7 +28,7 @@ struct RealCoreCardMoneyTests {
 	}
 
 	private func dialog(_ action: CardMoneyModel.Action, _ card: WalletCard, in budget: RealBudget) async -> CardMoneyModel {
-		let model = CardMoneyModel(workspace: budget.workspace, card: card, action: action, pause: .zero)
+		let model = CardMoneyModel(workspace: budget.workspace, card: card, action: action)
 		await model.load()
 		return model
 	}
@@ -334,7 +334,7 @@ struct RealCoreCardMoneyTests {
 	@Test func nothingFalseIsLeftWhileSomeoneTypes() async throws {
 		try await with { budget in
 			let card = try await gift(500, in: budget)
-			let update = CardMoneyModel(workspace: budget.workspace, card: card, action: .updateBalance, pause: .seconds(600))
+			let update = CardMoneyModel(workspace: budget.workspace, card: card, action: .updateBalance)
 			await update.load()
 			#expect(update.isAnswered && update.sentence == nil && !update.canSave, "they match, so there's nothing to say or save")
 			update.amount.type("4.39")
@@ -351,23 +351,6 @@ struct RealCoreCardMoneyTests {
 				await short.refreshPreview()
 				#expect(short.isAnswered && short.sentence?.text == nil && !short.offersRest && short.shortText == nil, "\(refused)")
 			}
-		}
-	}
-
-	@Test func aRefusedAmountDropsWhatWasSaidBeforeThePause() async throws {
-		try await with { budget in
-			let card = try await gift(500, in: budget)
-			let model = CardMoneyModel(workspace: budget.workspace, card: card, action: .spend, pause: .milliseconds(1_500))
-			await model.load()
-			model.amount.type("10.60")
-			await model.refreshPreview()
-			#expect(model.sentence?.text != nil && model.offersRest)
-			model.amount.type("-4")
-			let asking = Task { await model.refreshPreview() }
-			for _ in 0..<100 where model.offersRest { try await Task.sleep(for: .milliseconds(5)) }
-			#expect(model.sentence == nil && !model.offersRest && !model.isAnswered, "both are gone while the core hasn't been asked")
-			await asking.value
-			#expect(model.sentence?.refusal != nil && model.isAnswered)
 		}
 	}
 
@@ -656,8 +639,8 @@ struct CardMoneyPreviewTests {
 		return workspace
 	}
 
-	private func dialog(_ session: SlowCards, _ action: CardMoneyModel.Action = .spend, pause: Duration = .zero) async -> CardMoneyModel {
-		let model = CardMoneyModel(workspace: await workspace(session), card: SlowCards.card, action: action, reader: FakeAmounts.reader, pause: pause)
+	private func dialog(_ session: SlowCards, _ action: CardMoneyModel.Action = .spend) async -> CardMoneyModel {
+		let model = CardMoneyModel(workspace: await workspace(session), card: SlowCards.card, action: action, reader: FakeAmounts.reader)
 		await model.load()
 		return model
 	}
@@ -928,7 +911,7 @@ struct CardMoneyPreviewTests {
 		let session = SlowCards()
 		(session.card.envelopeId, session.card.envelopeWorks) = ("savings-a", true)
 		session.budgetFrom = BudgetPlace(categoryId: "interest")
-		let load = CardMoneyModel(workspace: await workspace(session), card: session.card, action: .load, reader: FakeAmounts.reader, pause: .zero)
+		let load = CardMoneyModel(workspace: await workspace(session), card: session.card, action: .load, reader: FakeAmounts.reader)
 		await load.load()
 		load.amount.type("20.00")
 		(load.source.kind, load.source.paidFromID) = (.bought, "checking")
@@ -1043,17 +1026,32 @@ struct CardMoneyPreviewTests {
 		#expect(WalletFormWords.toBudgetBelowZero("−5.00", month: "November") == "That leaves To Budget at −5.00 in November.")
 	}
 
-	@Test func theCoreIsAskedOnceTheTypingStops() async throws {
+	@Test func aRefusedAmountDropsWhatWasSaidBeforeTheCoreAnswers() async throws {
 		let session = SlowCards()
-		let model = await dialog(session, pause: .milliseconds(200))
+		let model = await dialog(session)
+		model.amount.type("1060.00")
+		await model.refreshPreview()
+		#expect(model.sentence?.text != nil && model.offersRest)
+		session.holds = [-400]
+		model.amount.type("-4.00")
+		let asking = Task { await model.refreshPreview() }
+		while session.held[-400] == nil { await Task.yield() }
+		#expect(model.sentence == nil && !model.offersRest && !model.isAnswered, "both are gone while the core is still being asked")
+		session.held[-400]?.resume()
+		await asking.value
+		#expect(model.isAnswered)
+	}
+
+	@Test func theLastKeyIsTheOneAnswered() async throws {
+		let session = SlowCards()
+		let model = await dialog(session)
 		var asking: [Task<Void, Never>] = []
 		for text in ["1", "12", "12.5", "12.50"] {
 			model.amount.type(text)
 			asking.last?.cancel()
 			asking.append(Task { await model.refreshPreview() })
-			try await Task.sleep(for: .milliseconds(5))
 		}
 		for task in asking { await task.value }
-		#expect(session.asked == [1_250])
+		#expect(session.asked.last == 1_250 && model.isAnswered && model.sentence?.text?.contains("12.50") == true)
 	}
 }

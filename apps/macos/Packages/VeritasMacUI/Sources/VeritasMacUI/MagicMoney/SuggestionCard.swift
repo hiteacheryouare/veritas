@@ -25,6 +25,8 @@ struct SuggestionCard: View {
 	let isSelected: Bool
 	/// The first reason on the page says whose words it is; the rest only carry the label.
 	let explainsReason: Bool
+	/// Why the last Approve saved nothing.
+	var stopLine: String?
 	@Binding var showsDetails: Bool
 	let approve: () -> Void
 	let dismiss: () -> Void
@@ -52,6 +54,9 @@ struct SuggestionCard: View {
 			if let problem = model.cardProblems[suggestion.id] {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("suggestion.problem.\(card.changeId)")
+			} else if let stopLine {
+				WarningLine(stopLine)
+					.accessibilityIdentifier("suggestion.stopped.\(card.changeId)")
 			}
 			Divider().overlay(Color.separator)
 			footer
