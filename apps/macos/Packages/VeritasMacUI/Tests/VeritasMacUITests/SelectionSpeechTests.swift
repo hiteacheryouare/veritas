@@ -40,6 +40,10 @@ struct SelectionSpeechTests {
 		let post = SelectionSpeech.post
 		SelectionSpeech.post = { heard.append($0) }
 		defer { SelectionSpeech.post = post }
+		let pauses = Pauses()
+		let wait = EditPreview.wait
+		EditPreview.wait = { _ in await pauses.wait() }
+		defer { EditPreview.wait = wait }
 		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
 		let format = MoneyFormat(currencySymbol: "")
 		let host = NSHostingView(rootView: EditPreview(field: field, format: format).frame(width: 240, height: 30))
@@ -49,12 +53,45 @@ struct SelectionSpeechTests {
 		window.contentView = host
 		defer { window.close() }
 		for typed in ["140.00+", "140.00+4", "140.00+40"] {
+			let before = pauses.started
 			field.type(typed)
-			try await Task.sleep(for: .milliseconds(150))
+			if field.preview != nil {
+				for _ in 0..<500 where pauses.started == before { try await Task.sleep(for: .milliseconds(10)) }
+				#expect(pauses.started > before, "\(typed) waits for typing to pause")
+			}
 		}
 		#expect(heard.isEmpty, "nothing while the keys are still coming")
-		try await Task.sleep(for: EditPreview.pause + .milliseconds(800))
+		for _ in 0..<500 where heard.isEmpty {
+			pauses.end()
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		let preview = try #require(field.preview)
 		#expect(heard == [EditPreview.spoken(preview, format: format)], "one announcement, of the last value")
+	}
+}
+
+/// Stands in for the pause, so typing "stops" when the test says and not on the wall clock.
+private final class Pauses: @unchecked Sendable {
+	private let lock = NSLock()
+	private var waiting: [CheckedContinuation<Void, Never>] = []
+	private var count = 0
+
+	var started: Int { lock.withLock { count } }
+
+	func wait() async {
+		await withCheckedContinuation { waiter in
+			lock.withLock {
+				count += 1
+				waiting.append(waiter)
+			}
+		}
+	}
+
+	func end() {
+		let ended = lock.withLock {
+			defer { waiting = [] }
+			return waiting
+		}
+		for waiter in ended { waiter.resume() }
 	}
 }

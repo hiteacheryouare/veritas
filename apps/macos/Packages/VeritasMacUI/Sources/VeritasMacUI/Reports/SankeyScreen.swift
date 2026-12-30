@@ -125,7 +125,7 @@ struct SankeyCanvas: View {
 		return .flow(along.flow)
 	}
 
-	/// The pointer wins; without it, the ribbon the arrows chose or the focused node is lit.
+	/// The pointer wins once it moves; an arrow key hands the light back to the ribbon it chose.
 	private var shown: SankeyTarget? { hovered ?? chosen ?? focused }
 
 	var body: some View {
@@ -176,6 +176,10 @@ struct SankeyCanvas: View {
 			}
 			.contentShape(.rect)
 			.onChange(of: focused) { along = nil }
+			.onChange(of: report) {
+				along = nil
+				hovered = nil
+			}
 			.onContinuousHover { phase in
 				switch phase {
 				case .active(let location):
@@ -234,6 +238,7 @@ struct SankeyCanvas: View {
 			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys),
 				let flow = Self.ribbon(after: chosen, from: placed.index, key: press.key, in: layout.ribbons.map(Step.init)) else { return .ignored }
 			along = (placed.index, flow)
+			hovered = nil
 			SelectionSpeech.say(layout.ribbons.first { $0.flow == flow }.map(spoken))
 			return .handled
 		}

@@ -482,10 +482,10 @@ struct BillEditor: View {
 					.labelsHidden()
 					.fixedSize()
 					.accessibilityIdentifier("billEditor.amountKind")
-					amountField(low, identifier: "billEditor.amount", label: amountKind == .between ? "Between" : nil)
+					amountField(low, identifier: "billEditor.amount", label: amountKind == .between ? "Lowest amount" : nil)
 					if amountKind == .between {
 						Text("and").foregroundStyle(.textSecondary)
-						amountField(high, identifier: "billEditor.amountHigh", label: "and")
+						amountField(high, identifier: "billEditor.amountHigh", label: "Highest amount")
 					}
 				}
 			}

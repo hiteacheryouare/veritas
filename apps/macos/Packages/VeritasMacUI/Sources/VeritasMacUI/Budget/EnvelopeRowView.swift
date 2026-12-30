@@ -479,6 +479,7 @@ struct EditPreview: View {
 	let format: MoneyFormat
 	/// How long typing must stop before VoiceOver hears what the field comes to.
 	static let pause: Duration = .milliseconds(700)
+	static var wait: (Duration) async -> Void = { try? await Task.sleep(for: $0) }
 
 	private struct Typed: Equatable {
 		let text: String
@@ -509,7 +510,7 @@ struct EditPreview: View {
 		.frame(maxWidth: .infinity, alignment: .trailing)
 		.task(id: Typed(text: field.text, preview: field.preview)) {
 			guard let preview = field.preview else { return }
-			try? await Task.sleep(for: Self.pause)
+			await Self.wait(Self.pause)
 			guard !Task.isCancelled else { return }
 			SelectionSpeech.say(Self.spoken(preview, format: format))
 		}

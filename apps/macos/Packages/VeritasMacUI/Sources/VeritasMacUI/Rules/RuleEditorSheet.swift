@@ -309,11 +309,11 @@ struct RuleValueEditor: View {
 			AmountValueField(slots: amounts, key: key, amount: amount, model: model) { value = .amount(amount: $0) }
 		case .amountRange(let low, let high):
 			HStack(spacing: Spacing.s2) {
-				AmountValueField(slots: amounts, key: "\(key).low", amount: low, model: model) { new in
+				AmountValueField(slots: amounts, key: "\(key).low", amount: low, model: model, label: "Lowest amount") { new in
 					if case .amountRange(_, let high) = value { value = .amountRange(num1: new, num2: high) }
 				}
 				Text("and").foregroundStyle(.textSecondary).fixedSize()
-				AmountValueField(slots: amounts, key: "\(key).high", amount: high, model: model, label: "and") { new in
+				AmountValueField(slots: amounts, key: "\(key).high", amount: high, model: model, label: "Highest amount") { new in
 					if case .amountRange(let low, _) = value { value = .amountRange(num1: low, num2: new) }
 				}
 			}
