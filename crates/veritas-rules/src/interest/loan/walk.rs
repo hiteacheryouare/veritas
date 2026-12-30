@@ -466,20 +466,25 @@ impl<'a> Walk<'a> {
 			return Ok(last);
 		}
 		if payment.dates.is_empty() {
-			let looks = owing == Money::ZERO && next < ahead_of(payment.on);
-			if next > payment.on && looks {
-				return Ok(Some(next));
+			let first = self.after_empty(next, payment.on)?;
+			let looks = owing == Money::ZERO && first < ahead_of(payment.on);
+			if first > payment.on && looks {
+				return Ok(Some(first));
 			}
 		}
 		for date in &payment.dates {
 			let mut reach = Some(day_after(date.date)?);
-			if next > date.date {
-				let first = payment
+			let first = self.after_empty(next, date.date)?;
+			if first > date.date && (first == next || owing == Money::ZERO) {
+				let is_first = payment
 					.bill
 					.as_ref()
 					.and_then(|bill| self.paid.get(bill))
 					.is_none_or(|paid| !paid.contains(&date.date));
-				reach = date.ahead.filter(|_| first);
+				let ahead = date.ahead.filter(|_| is_first);
+				if first == next || ahead.is_some_and(|ahead| first < ahead) {
+					(next, reach) = (first, ahead);
+				}
 			}
 			let Some(reach) = reach else { continue };
 			let once = next > date.date;
@@ -496,6 +501,15 @@ impl<'a> Walk<'a> {
 			next = self.due_after(next)?;
 		}
 		Ok(last)
+	}
+
+	/// The first due date after `through`, or before it with a figure above 0.
+	fn after_empty(&self, next: CivilDate, through: CivilDate) -> Result<CivilDate, CoreError> {
+		let mut next = next;
+		while next <= through && self.month(&self.balances, next)? == Money::ZERO {
+			next = self.due_after(next)?;
+		}
+		Ok(next)
 	}
 
 	/// Takes what was paid inside a stretch, and is in no row, off what is
@@ -731,7 +745,7 @@ impl<'a> Walk<'a> {
 				if !oldest && !self.settles_all && !half_of(left, needs) {
 					break;
 				}
-				oldest = false;
+				oldest = oldest && self.after_empty(due, due)? > due;
 				left = less(left, needs);
 				covered = self.due_after(due)?;
 			}

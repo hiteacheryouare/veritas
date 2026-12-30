@@ -1948,6 +1948,154 @@ fn an_extra_payment_covers_no_month_ahead() {
 	assert_eq!(dates(&book), ["2027-01-01", "2027-02-01", "2027-03-01"]);
 }
 
+/// `owes` at 6.8%, monthly, due the 1st, last paid on `last`.
+fn paid_through(last: &str, owes: i64) -> Book {
+	let mut book = owing(last, AccountLabel::AutoLoan, owes);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.payment_day = Some(1);
+		details.last_payment = Some(day(last));
+		by_month(details);
+	});
+	book
+}
+
+fn paid_off_then_borrowed(off: &str, again: &str) -> Book {
+	let mut book = paid_through("2026-11-01", 1_200_000);
+	run(&mut book, off);
+	pay(&mut book, off, 1_200_001, 1);
+	run(&mut book, again);
+	borrow(&mut book, again, 100_000);
+	book
+}
+
+fn offers_on(book: &Book, on: &str) -> Option<i64> {
+	preview(book, on, 45_000, 0).interest.map(|of| of.minor())
+}
+
+fn set_rate(book: &mut Book, from: &str, rate_e8: i64) {
+	let entry = RateEntry {
+		from: Some(day(from)),
+		rate_e8,
+		basis: RateBasis::Nominal,
+		waives_unpaid: false,
+	};
+	book.act(|data, today, _| interest::set_rate(data, &loan(), &entry, today))
+		.unwrap();
+}
+
+/// INT-4.2: a due date whose month's figure is 0 is not a month due, so the next
+/// one within 15 days is offered as on a new loan.
+#[test]
+fn a_month_with_nothing_charged_hides_none_ahead() {
+	for (off, again, offers) in [
+		(
+			"2026-12-02",
+			"2027-01-17",
+			&[
+				("2027-02-13", None),
+				("2027-02-14", Some(567)),
+				("2027-02-20", Some(567)),
+				("2027-02-27", Some(567)),
+				("2027-03-01", Some(567)),
+			][..],
+		),
+		(
+			"2026-11-02",
+			"2026-12-10",
+			&[
+				("2027-01-16", None),
+				("2027-01-20", Some(567)),
+				("2027-01-27", Some(567)),
+			],
+		),
+	] {
+		for (on, fills) in offers {
+			let mut book = paid_off_then_borrowed(off, again);
+			run(&mut book, on);
+			assert_eq!(offers_on(&book, on), *fills, "{off} {on}");
+		}
+	}
+	let mut book = paid_off_then_borrowed("2026-12-02", "2027-01-17");
+	run(&mut book, "2027-02-14");
+	pay(&mut book, "2027-02-14", 5_567, 567);
+	run(&mut book, "2027-02-20");
+	assert_eq!(offers_on(&book, "2027-02-20"), None);
+	for (today, all) in [("2027-03-01", 0), ("2027-04-01", 538)] {
+		run(&mut book, today);
+		assert_eq!(unpaid(&book), all, "{today}");
+	}
+}
+
+/// The month at 0% counts as none once it is due, and as the month taken while
+/// it is ahead. Interest below half of the month ahead settles it, as it does the
+/// oldest month of any payment.
+#[test]
+fn a_month_at_no_rate_hides_none_ahead() {
+	let at_nothing = || {
+		let mut book = paid_through("2027-01-01", 100_000);
+		set_rate(&mut book, "2027-01-02", 0);
+		set_rate(&mut book, "2027-02-02", RATE);
+		book
+	};
+	for (on, fills) in [
+		("2027-01-20", None),
+		("2027-02-10", None),
+		("2027-02-14", Some(567)),
+	] {
+		let mut book = at_nothing();
+		run(&mut book, on);
+		assert_eq!(offers_on(&book, on), fills, "{on}");
+	}
+	let mut book = at_nothing();
+	run(&mut book, "2027-02-20");
+	pay(&mut book, "2027-02-20", 5_100, 100);
+	run(&mut book, "2027-03-01");
+	assert_eq!(unpaid(&book), 0);
+}
+
+/// A month settled by a payment, a row or a deleted row stays settled, whatever
+/// it had left, and one with a figure is still the month due.
+#[test]
+fn a_settled_month_is_not_one_with_nothing_charged() {
+	let mut book = paid_through("2027-01-01", 100_000);
+	run(&mut book, "2027-02-10");
+	assert_eq!(offers_on(&book, "2027-02-20"), Some(567));
+	let ended = stretch("2027-01-02", Some("2027-02-01"));
+	set_span(&mut book, None, Some(ended)).unwrap();
+	run(&mut book, "2027-02-10");
+	assert_eq!(added(&book), rows(&[("2027-02-01", -567)]));
+	for deleted in [false, true] {
+		if deleted {
+			let row = book
+				.data()
+				.added_interest_rows()
+				.next()
+				.unwrap()
+				.row
+				.id
+				.clone();
+			book.act(|data, _, _| transactions::delete(data, &row))
+				.unwrap();
+		}
+		assert_eq!(offers_on(&book, "2027-02-10"), None, "{deleted}");
+		assert_eq!(offers_on(&book, "2027-02-14"), Some(567), "{deleted}");
+	}
+}
+
+/// A bill keeps its own limit: it looks no further than it comes round again.
+#[test]
+fn a_bill_looks_past_a_month_with_nothing_charged() {
+	for (due, interest) in [("2027-02-01", 0), ("2027-02-15", 567), ("2027-03-01", 567)] {
+		let mut book = paid_off_then_borrowed("2026-12-02", "2027-01-17");
+		book.add("debt", &loan_bill(due, 20_000));
+		book.today = day(due);
+		let before = owed(&book);
+		book.pay("debt", -20_000, due, Rest::ThatsAll);
+		assert_eq!(before - owed(&book), 20_000 - interest, "{due}");
+	}
+}
+
 /// INT-4.2: a payment settles a month ahead when it is as large as the stored
 /// payment or the bill, whichever is lower.
 #[test]
