@@ -937,6 +937,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
 		try writable()
+		if let refusal = interestStore.refusal { throw FfiError.Invalid(message: refusal) }
 		try accountStore.recordLoanPayment(payment)
 		try record(.recordLoanPayment(payment: payment), before: stepAsNow(named: ""))
 		return nil
