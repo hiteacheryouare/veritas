@@ -28,9 +28,10 @@ final class AccountsJourneyTests: XCTestCase {
 		let shown = text(callout)
 		let day = try XCTUnwrap(shownDay(shown), "the day: \(shown)")
 		XCTAssertNotNil(shown.range(of: #"\d{1,3}(,\d{3})*\.\d{2}"#, options: .regularExpression), "the balance: \(shown)")
-		// ST-9.8 (0126a5030): All dates runs from the stub's first row, Oct 1, 2023, to the pinned today.
-		let range = try XCTUnwrap(shownDay("Oct 1, 2023"))...XCTUnwrap(shownDay("Nov 15, 2026"))
-		XCTAssertTrue(range.contains(day), "a day inside the graph: \(shown)")
+		// ST-9.8 (0126a5030): All dates runs from Checking's first row, Sep 30, 2023, to the pinned Nov 15, 2026,
+		// so 30% across is near September 2024.
+		let range = try XCTUnwrap(shownDay("Jun 1, 2024"))...XCTUnwrap(shownDay("Dec 31, 2024"))
+		XCTAssertTrue(range.contains(day), "30% across the graph is near September 2024: \(shown)")
 		graph.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).hover()
 		XCTAssertTrue(waitUntil { self.shownDay(self.text(callout)).map { $0 < day } ?? false }, "the callout follows the pointer to an earlier day: \(text(callout))")
 		attachScreenshot(of: app, named: "register-graph-hover")
