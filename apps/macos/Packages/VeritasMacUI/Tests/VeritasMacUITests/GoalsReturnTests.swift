@@ -8,6 +8,7 @@ import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// Return in the Close Goal dialog closes the goal, whether Return on the page or the Goal menu opened it.
+/// The page can still hold the keys behind the dialog, so the Return goes to what holds them, not straight to the button.
 @MainActor
 @Suite(.serialized, .processGlobals)
 struct GoalsReturnTests {
@@ -29,7 +30,7 @@ struct GoalsReturnTests {
 			try #require(await window.until(10) { window.center.isActive }, "Return on the page opens the goal")
 			await window.settle(1)
 
-			await window.pressNow(.return)
+			await window.pressHeld(.return)
 			#expect(await window.until(10) { toasts.current != nil }, "one Return in the dialog closes the goal")
 			#expect(await window.until(10) { !window.center.isActive }, "and the dialog goes")
 			await goals.load()
@@ -74,7 +75,7 @@ extension GoalsReturnTests {
 			try #require(await window.until(10) { window.center.isActive }, "Close Goal… opens the dialog")
 			await window.settle(1)
 
-			await window.pressNow(.return)
+			await window.pressHeld(.return)
 			#expect(await window.until(10) { toasts.current != nil }, "one Return in the dialog closes the goal")
 			#expect(await window.until(10) { !window.center.isActive }, "and the dialog goes")
 		}

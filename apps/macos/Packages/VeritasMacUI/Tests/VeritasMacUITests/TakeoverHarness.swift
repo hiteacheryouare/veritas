@@ -137,6 +137,13 @@ final class TakeoverWindow {
 		await settle()
 	}
 
+	/// Presses a key on whatever holds the keys, with no key equivalent tried first, so a view that swallows it is caught.
+	func pressHeld(_ key: Key) async {
+		window.sendEvent(event(.keyDown, key))
+		window.sendEvent(event(.keyUp, key))
+		await settle()
+	}
+
 	/// One key down, there and then, as the app's own queue would send it. `isRepeat` is for a key still held.
 	@discardableResult
 	func keyDown(_ key: Key, isRepeat: Bool = false, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {

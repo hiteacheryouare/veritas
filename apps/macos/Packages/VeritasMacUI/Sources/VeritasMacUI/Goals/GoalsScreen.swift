@@ -18,6 +18,7 @@ struct GoalsScreen: View {
 	@State private var envelopeEditor: (goal: GoalSummary, model: TurnIntoEnvelopeModel)?
 	@State private var focusing: String?
 	@FocusState private var hasKeyFocus: Bool
+	@Environment(TakeoverCenter.self) private var takeovers: TakeoverCenter?
 
 	/// `focusing` is a pinned goal to select once the goals have loaded.
 	init(workspace: WorkspaceModel, goals: GoalsScreenModel? = nil, focusing: String? = nil) {
@@ -47,13 +48,14 @@ struct GoalsScreen: View {
 			.restoresKeyFocus($hasKeyFocus)
 			.defaultFocus($hasKeyFocus, true)
 			.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
-				guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = Self.move(for: press.key) else { return .ignored }
+				guard takeovers?.isActive != true, press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = Self.move(for: press.key) else { return .ignored }
 				goals.moveSelection(move, columns: Self.columns)
 				SelectionSpeech.say(goals.selectedGoal.map { Self.spoken($0, format: goals.format) })
 				return .handled
 			}
+			// The page keeps the keys behind a dialog, so the dialog's own Return must pass it by.
 			.onKeyPress(.return) {
-				guard let goal = goals.selectedGoal, open(goal) else { return .ignored }
+				guard takeovers?.isActive != true, let goal = goals.selectedGoal, open(goal) else { return .ignored }
 				return .handled
 			}
 			.focusedSceneValue(\.goalActions, actions)
