@@ -1029,7 +1029,7 @@ fn net_worth_card_matches_actual(file: &str) {
 				"stacked": ours.stacked.iter().map(|stack| json!({
 					"id": stack.account.to_string(), "name": stack.name,
 					"points": stack.balances.iter().map(|balance| balance.minor()).collect::<Vec<_>>(),
-					"color": format!("var(--color-chartQual{})", stack.color + 1),
+					"color": format!("var(--color-chartQual{})", stack.color % 9 + 1),
 				})).collect::<Vec<_>>(),
 			});
 			assert_eq!(

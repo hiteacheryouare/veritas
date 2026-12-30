@@ -38,11 +38,11 @@ struct ReportSeriesTests {
 		#expect(series.map(\.color) == [0, 1])
 	}
 
-	@Test func colorsCycleThroughActualsNinePlacesAndNetsKeepTheirSign() {
+	@Test func eachGroupKeepsItsOwnPlaceSoNoColorComesRoundAgainAndNetsKeepTheirSign() {
 		let groups = (0..<11).map { group("g\($0)", "Group \($0)", [Int64($0) - 5]) }
 		let data = CustomReportData(start: "", end: "", groups: groups, intervals: [], total: 0, totals: balances)
 		let series = ReportSeries.all(data, balance: .net)
-		#expect(series.map(\.color) == [0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1])
+		#expect(series.map(\.color) == Array(0...10), "the tenth group is graphite like the seventh, never the first group's color")
 		#expect(series[0].total == -5)
 		#expect(ReportSeries.drawnUpward(.netPayment))
 		#expect(!ReportSeries.drawnUpward(.deposit))

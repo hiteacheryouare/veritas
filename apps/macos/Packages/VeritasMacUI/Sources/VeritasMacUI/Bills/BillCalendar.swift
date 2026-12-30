@@ -13,6 +13,7 @@ struct BillCalendar: View {
 	@Binding var paying: BillCard?
 	let scroller: ScrollViewProxy
 	@State private var width: CGFloat = 0
+	@State private var clicks = CalendarClicks()
 	@FocusState private var focus: Stop?
 	@Environment(\.focusRequest) private var focusRequest
 	@Environment(\.colorSchemeContrast) private var contrast
@@ -152,12 +153,13 @@ struct BillCalendar: View {
 			let entries = calendar.day(cell.id)?.entries ?? []
 			let isSelected = calendar.selected == cell.id
 			CalendarDayCell(cell: cell, entries: entries, isToday: cell.id == calendar.today, showsRows: width / 7 >= Self.rowsCell, model: model) { entry in
+				clicks.clickedEntry(on: cell.id)
 				select(cell.id, showing: entry.key)
 			}
 			.background(isSelected ? Color.accentSoft : .clear)
 			.overlay { corners(of: cell).strokeBorder(isSelected ? Color.focusRing : .clear, lineWidth: 2) }
 			.contentShape(.rect)
-			.simultaneousGesture(TapGesture(count: 2).onEnded { if entries.isEmpty { start(on: cell.id) } })
+			.simultaneousGesture(TapGesture(count: 2).onEnded { if clicks.startsBill(on: cell.id) { start(on: cell.id) } })
 			.simultaneousGesture(TapGesture().onEnded { select(cell.id) })
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel(BillWords.calendarDay(cell.id, entries: entries, today: calendar.today))
@@ -524,5 +526,20 @@ private extension View {
 			.fixedSize()
 			.padding(.leading, -Spacing.s2)
 			.frame(minHeight: Size.controlSmall)
+	}
+}
+
+/// design/layouts.md, Bills calendar: double-clicking an empty part of a day starts a new bill due
+/// then, even on a day that has bills. A double-click on one of its bills is that bill's, not a new one's.
+struct CalendarClicks {
+	private var entry: (day: String, at: Date)?
+
+	mutating func clickedEntry(on day: String, at now: Date = .now) {
+		entry = (day, now)
+	}
+
+	func startsBill(on day: String, at now: Date = .now, interval: TimeInterval = NSEvent.doubleClickInterval) -> Bool {
+		guard let entry, entry.day == day else { return true }
+		return now.timeIntervalSince(entry.at) > interval
 	}
 }

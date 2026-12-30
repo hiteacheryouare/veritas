@@ -18,12 +18,10 @@ public struct ReportSeries: Identifiable, Hashable, Sendable {
 	/// Actual's `dataKey`: the group's id, or its name for the Uncategorized entries.
 	public let id: String
 	public let name: String
-	/// 0 to 8, the group's place in the legend, as Actual colors it.
+	/// The group's place in the legend. Past the sixth, `ChartPalette.series` draws it graphite.
 	public let color: UInt8
 	public let total: Int64
 	public let points: [Point]
-
-	public static let palette = 9
 
 	/// Payments are stored negative and drawn upward, as money spent.
 	public static func drawnUpward(_ balance: ReportBalanceKind) -> Bool {
@@ -36,7 +34,7 @@ public struct ReportSeries: Identifiable, Hashable, Sendable {
 			ReportSeries(
 				id: group.id.isEmpty ? group.name : group.id,
 				name: group.name,
-				color: UInt8(index % palette),
+				color: UInt8(min(index, 255)),
 				total: group.amount * sign,
 				points: group.intervals.map { Point(interval: $0.interval, amount: $0.amount * sign) }
 			)

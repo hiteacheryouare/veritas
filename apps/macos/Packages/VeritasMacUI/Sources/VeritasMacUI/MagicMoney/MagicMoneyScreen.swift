@@ -186,13 +186,13 @@ struct MagicMoneyScreen: View {
 	private func moveSelection(by step: Int) -> KeyPress.Result {
 		let ids = waiting.map(\.id)
 		guard !ids.isEmpty else { return .ignored }
-		guard let current = selection.flatMap({ ids.firstIndex(of: $0) }) else {
+		if let current = selection.flatMap({ ids.firstIndex(of: $0) }) {
+			selection = ids[min(max(current + step, 0), ids.count - 1)]
+		} else {
 			selection = step > 0 ? ids.first : ids.last
-			scrollTarget = selection
-			return .handled
 		}
-		selection = ids[min(max(current + step, 0), ids.count - 1)]
 		scrollTarget = selection
+		SelectionSpeech.say(selected?.card.summary)
 		return .handled
 	}
 

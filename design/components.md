@@ -577,6 +577,28 @@ How much plain-English help shows depends on the experience answer from onboardi
 - `WhatsThis("To Budget", "…")`: a small ⓘ (`.icon`) that opens a popover with the term and a sentence or two.
 - Tooltips (`.help`) stay on every control at every level.
 
+## Chart legends
+
+`ChartLegendRow` names a chart's lines and bars on one row when they fit, and in a column when they don't. Each `LegendSwatch` is a 10 pt bar or a 16 pt stroke. A stroke takes the dash pattern of the line it names, from the same constant the chart draws with (`ChartDash`, or `ForecastColors.dash` on Forecast), so the two can't drift apart. Two lines on one chart never differ by colour alone: one of them gets a dash.
+
+`ReportLegend` is the column beside the chart on a full page: a custom report's groups, or a stacked Net worth card's accounts, each with its colour dot. On a custom report card it's a grid read across, in ring order for a donut and top of the stack first for a stack, with every column as wide as the widest name needs, its dot and gap included, and at least 88 pt, 16 pt between columns, 8 pt between rows and each row one caption line tall. The card's grid never scrolls and never cuts a name: it shows whole or not at all, and a name wider than the card leaves it out. The page's column and the stacked Net worth card don't change.
+
+A donut slice under 2% of the total draws with no gap between slices (`angularInset` 0), and every other slice keeps 1 pt. A tiny slice is never widened, and a group at zero draws nothing.
+
+### With Differentiate Without Color on
+
+Views read the setting through `@WithoutColor`, which a test or screenshot overrides with `.environment(\.withoutColorOverride, true)`. With the setting off, nothing changes. With it on:
+
+- Bars that sit side by side take a `BarFill`: expenses are `chartExpenseSoft` inside a `chartEdge` outline, and Overspending is the `DrainBar` hatch inside an edge. The legend's `BarSwatch` draws the same fill.
+- Stacked bars get a 1 pt gap between segments (`StackGap`), stacked areas a 1 pt line, and the legend lists them top of the stack first.
+- Lines take `ForecastLineStyle.dash`.
+- A custom report card spends its room by `CardChartRoom`, decided from the room it really has, not its columns and rows. The chart keeps 88 pt first: a donut's ring, or any other chart's whole height with its axis labels. Donut names come next, then the legend, each only from room beyond that, with half a point of tolerance. With room for neither, the card's size and layout match the setting off, but lines keep their dashes and stacks their gaps.
+- On a card, the room for a donut's names is all or none, though a single slice can still go without a name by the placing rules below. Each side's margin is the widest name plus 8 pt, the same on both sides, measuring only the slices whose outer arc is 16 pt on the largest ring the room allows. A name is at most 72 pt and then truncates, so a margin is at most 80 pt. If those margins and 8 pt above and below would leave a ring under 88 pt, the card draws no names and none of that padding.
+- The card's legend shows only if every group fits and the chart still keeps 88 pt after the legend and its 8 pt gap, with a named donut's 16 pt of padding too. A donut whose slices are all named at its size without a legend gets no legend.
+- Donut slices are named by `DonutLabels`. On the page the plot is padded 112 pt each side and 8 pt top and bottom. Only a slice whose outer arc is at least 16 pt gets a name. The name's middle sits level with its slice's middle, on that slice's side, 4 pt off the ring. Names are placed largest first, ties in legend order. A name faces its slice when the point of its line box nearest the ring's center falls within its slice's angle. One that would overlap a placed name, leave the chart or not face its slice moves by the least that clears all three, trying every half point up to 8 pt either way, nearest first, and the exact heights that clear a neighbour or an edge. If nothing within 8 pt works, the name is left out, and a placed name never moves. A slice without a name keeps it in the legend.
+- A balance or net worth chart that crosses zero draws the zero line.
+- A selected or highlighted row gets the goal card's 2 pt `focusRing` outline (`selectionOutline`).
+
 ## Depth
 
 Screens show what the median person touches day to day. Everything else is one click deeper, never removed, and never only behind a right-click:

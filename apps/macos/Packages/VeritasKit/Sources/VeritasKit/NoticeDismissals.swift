@@ -12,8 +12,6 @@ public final class NoticeDismissals {
 		case thisOpening
 		/// Until the notice has something new to say.
 		case untilItChanges
-		/// Until the budget next opens, and for good once it has been closed this many times.
-		case openings(Int)
 	}
 
 	public static let backup = "backupBanner"
@@ -44,11 +42,6 @@ public final class NoticeDismissals {
 			return
 		case .untilItChanges:
 			kept[id] = fingerprint
-		case .openings(let limit):
-			let times = "\(id).times"
-			let count = (kept[times].flatMap { Int($0) } ?? 0) + 1
-			kept[times] = String(count)
-			if count >= limit { kept[id] = fingerprint }
 		}
 		save(kept)
 	}
@@ -56,9 +49,8 @@ public final class NoticeDismissals {
 	/// Shows a closed notice again, or forgets it once its problem is solved.
 	public func restore(_ id: String) {
 		closedNow[id] = nil
-		guard kept[id] != nil || kept["\(id).times"] != nil else { return }
+		guard kept[id] != nil else { return }
 		kept[id] = nil
-		kept["\(id).times"] = nil
 		save(kept)
 	}
 

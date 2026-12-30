@@ -642,7 +642,7 @@ struct WalletScreenshotTests {
 		_ = NSApplication.shared
 		workspace.go(to: destination)
 		workspace.dismissBillReminder()
-		workspace.dismissals.dismiss("backupFolderBanner", saying: "\(BackupWords.folderBanner)|", lasts: .thisOpening)
+		workspace.dismissals.dismiss(BackupFolderReminder.id, saying: BackupWords.folderBanner, lasts: .thisOpening)
 		let suite = TestDefaults.suite("veritas-wallet-shot")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }

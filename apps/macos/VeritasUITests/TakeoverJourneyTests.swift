@@ -259,7 +259,7 @@ final class TakeoverJourneyTests: XCTestCase {
 		let deleteMenu = file.menuItems["Delete Budget"]
 		XCTAssertTrue(deleteMenu.waitForExistence(timeout: 5))
 		deleteMenu.hover()
-		let item = deleteMenu.menuItems["Stub…"]
+		let item = deleteMenu.menuItems["Household…"]
 		XCTAssertTrue(item.waitForExistence(timeout: 5), "the open budget is first")
 		item.click()
 		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5), "Delete Budget always asks")

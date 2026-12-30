@@ -1,6 +1,6 @@
 /// What the window says about backups and the working copies on this Mac.
 public enum BackupWords {
-	public static let folderBanner = "Backups are off until you choose a folder."
+	public static let folderBanner = "Backups can't run until you choose a folder for them."
 	public static let folderBannerAction = "Choose Folder"
 	public static let folderUnavailable = "We can't reach the backup folder. If it's on a drive that isn't connected, connect it, or choose another folder."
 	public static let defaultFolderName = "Veritas Backups"

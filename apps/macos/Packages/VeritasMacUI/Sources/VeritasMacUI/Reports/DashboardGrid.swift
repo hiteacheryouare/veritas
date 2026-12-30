@@ -201,6 +201,10 @@ private struct WidgetCard: View {
 					.accessibilityHidden(true)
 			}
 			MoreMenu(ReportCardWords.moreAbout(card.title), identifier: "widget.\(card.id).more") {
+				if opens {
+					Button("Open") { actions.open(card) }
+					Divider()
+				}
 				menu
 				if model.isEditing, canMove { placement }
 			}

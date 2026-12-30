@@ -160,6 +160,7 @@ private struct TagSuggestionList: View {
 							.padding(.vertical, Spacing.s1)
 							.frame(maxWidth: .infinity, alignment: .leading)
 							.background(index == model.highlighted ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
+							.selectionOutline(index == model.highlighted)
 							.contentShape(.rect)
 							.onHover { if $0 { model.highlight(index) } }
 							.onTapGesture { choose(index) }

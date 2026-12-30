@@ -200,7 +200,7 @@ private struct LoanSplit: View {
 							.foregroundStyle(.textSecondary)
 							.accessibilityIdentifier("moveMoney.about")
 					}
-					AmountTextField(field: model.interest, takesFocus: false) { _ in }
+					AmountTextField(field: model.interest, takesFocus: false, label: "Interest") { _ in }
 						.frame(width: 120)
 						.accessibilityIdentifier("moveMoney.interest")
 					EnvelopeMenu(groups: model.envelopes, selection: $model.interestCategoryID)
@@ -281,7 +281,7 @@ private struct LoanSplit: View {
 		HStack(spacing: Spacing.s3) {
 			Text(title)
 			Spacer()
-			AmountTextField(field: field, takesFocus: false) { _ in }
+			AmountTextField(field: field, takesFocus: false, label: title) { _ in }
 				.frame(width: 120)
 				.accessibilityIdentifier(id)
 			EnvelopeMenu(groups: model.envelopes, selection: envelope)

@@ -16,6 +16,8 @@ struct SummaryFigure: Identifiable {
 	let id: String
 	let label: String
 	var value: Value
+	/// False when the figure says it all on screen and the label is only for VoiceOver.
+	var showsLabel = true
 	var note: String?
 	var color: Color = .textPrimary
 	/// What VoiceOver reads in place of the figure as drawn.
@@ -176,11 +178,13 @@ private struct SummaryFigureView: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s0) {
 			HStack(spacing: Spacing.s1) {
-				Text(figure.label)
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
-					.fixedSize(horizontal: false, vertical: true)
-					.accessibilityHidden(true)
+				if figure.showsLabel {
+					Text(figure.label)
+						.font(.text(.body))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityHidden(true)
+				}
 				if let help = figure.help {
 					WhatsThis(help.term, help.text)
 						.padding(.vertical, -Spacing.s1)

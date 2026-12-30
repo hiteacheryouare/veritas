@@ -67,7 +67,7 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.downArrow, modifierFlags: [])
 		app.typeKey(.upArrow, modifierFlags: [])
 		app.typeKey(.return, modifierFlags: [])
-		XCTAssertTrue(registerOpens("Visa", in: app))
+		XCTAssertTrue(registerOpens("Credit card", in: app))
 
 		app.typeKey("k", modifierFlags: .command)
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -144,7 +144,7 @@ final class ShellJourneyTests: XCTestCase {
 
 		app.typeKey("o", modifierFlags: .command)
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		XCTAssertTrue(sheet.descendants(matching: .any)["openBudget.Stub"].waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.descendants(matching: .any)["openBudget.Household"].waitForExistence(timeout: 5))
 		XCTAssertFalse(sheet.buttons["openBudget.delete"].exists, "Delete isn't on the sheet itself")
 		sheet.menuButtons["openBudget.more"].click()
 		let delete = app.menuItems["openBudget.delete"]

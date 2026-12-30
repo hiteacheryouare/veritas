@@ -105,9 +105,9 @@ final class StubDashboards: @unchecked Sendable {
 					MonteCarloSeries(kind: .pot, index: 2, name: "", color: .palette(index: 2))
 				],
 				outflow: [
-					MonteCarloSeries(kind: .phase, index: 0, name: "", color: .palette(index: 8)),
+					MonteCarloSeries(kind: .phase, index: 0, name: "", color: .palette(index: 5)),
 					MonteCarloSeries(kind: .tax, index: 0, name: "", color: .negative),
-					MonteCarloSeries(kind: .lumpSum, index: 0, name: "House deposit", color: .palette(index: 6))
+					MonteCarloSeries(kind: .lumpSum, index: 0, name: "House deposit", color: .palette(index: 3))
 				],
 				groups: [
 					MonteCarloCashflowGroup(kind: .withdrawals, series: [0, 1, 2], listMembers: true),
@@ -336,7 +336,7 @@ final class StubDashboards: @unchecked Sendable {
 				)
 			}
 			let series = [
-				NetWorthCardSeries(accountId: "visa", name: "Visa", points: points.map { -$0.debt }, color: 1),
+				NetWorthCardSeries(accountId: "visa", name: "Credit card", points: points.map { -$0.debt }, color: 1),
 				NetWorthCardSeries(accountId: "checking", name: "Checking", points: points.map(\.assets), color: 0)
 			]
 			return .netWorth(

@@ -179,6 +179,7 @@ struct RuleEditorSheet: View {
 						.fixedSize()
 						.accessibilityIdentifier("ruleEditor.split.\(line).allocation")
 						RuleValueEditor(value: actionValue(first), field: .amount, model: model, amounts: amounts, key: "action.\(first)")
+							.environment(\.amountFieldLabel, "Split \(line)")
 							.accessibilityIdentifier("ruleEditor.split.\(line).share")
 						Spacer(minLength: 0)
 					}
@@ -308,11 +309,11 @@ struct RuleValueEditor: View {
 			AmountValueField(slots: amounts, key: key, amount: amount, model: model) { value = .amount(amount: $0) }
 		case .amountRange(let low, let high):
 			HStack(spacing: Spacing.s2) {
-				AmountValueField(slots: amounts, key: "\(key).low", amount: low, model: model) { new in
+				AmountValueField(slots: amounts, key: "\(key).low", amount: low, model: model, label: "Lowest amount") { new in
 					if case .amountRange(_, let high) = value { value = .amountRange(num1: new, num2: high) }
 				}
 				Text("and").foregroundStyle(.textSecondary).fixedSize()
-				AmountValueField(slots: amounts, key: "\(key).high", amount: high, model: model) { new in
+				AmountValueField(slots: amounts, key: "\(key).high", amount: high, model: model, label: "Highest amount") { new in
 					if case .amountRange(let low, _) = value { value = .amountRange(num1: low, num2: new) }
 				}
 			}
@@ -406,11 +407,12 @@ private struct AmountValueField: View {
 	let key: String
 	let amount: Int64
 	let model: any RuleValueContext
+	var label: String?
 	let write: (Int64) -> Void
 
 	var body: some View {
 		let field = slots.field(key, amount: amount, model: model, write: write)
-		AmountTextField(field: field, takesFocus: false) { _ in }
+		AmountTextField(field: field, takesFocus: false, label: label) { _ in }
 			.frame(width: 110)
 			.task(id: field.text) {
 				guard !field.isUntouched, let read = try? await model.reader.evaluate(field.text, style: model.numberStyle), !Task.isCancelled else { return }

@@ -101,7 +101,7 @@ struct StubOwnCards {
 			unsorted: now.unsorted, unsortedEnvelopes: envelopes(now.unsorted), onBudgetLoans: [], spendingByEnvelope: now.spending,
 			debtByAccount: now.debt.count == 0 ? [] : [CardAccount(accountId: "carloan", name: "Car loan", deleted: false, figure: now.debt)],
 			savingsByEnvelope: [CardEnvelope(categoryId: "savingsfund", name: "Savings", openGoal: false, figure: now.savings)],
-			budgetMoves: [CardAccount(accountId: "visa", name: "Visa", deleted: false, figure: CardFigure(amount: 62_410, count: 1))], empty: false, noTransactions: false
+			budgetMoves: [CardAccount(accountId: "visa", name: "Credit card", deleted: false, figure: CardFigure(amount: 62_410, count: 1))], empty: false, noTransactions: false
 		)
 	}
 

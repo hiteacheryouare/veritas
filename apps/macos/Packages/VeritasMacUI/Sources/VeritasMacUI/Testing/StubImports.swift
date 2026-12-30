@@ -24,7 +24,7 @@ enum StubImports {
 			statements: [ImportStatement(index: 0, label: "Checking", rows: 5)],
 			statement: 0,
 			rows: [
-				row(0, "Blue Bottle", -450, .new, allowed: [.skip, .add]),
+				row(0, "Lantern Coffee", -450, .new, allowed: [.skip, .add]),
 				row(1, "ACME Payroll", 250_000, .new, allowed: [.skip, .add]),
 				row(2, "Fernwood Market", -4_599, .matched(existing: yours, others: 0), allowed: [.skip, .add, .attach]),
 				row(3, "Opening Balance", 500_000, .heldBack(reason: .openingBalance), allowed: [.skip, .add]),

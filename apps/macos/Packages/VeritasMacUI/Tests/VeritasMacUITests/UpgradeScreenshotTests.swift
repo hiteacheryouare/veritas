@@ -34,7 +34,7 @@ struct UpgradeScreenshotTests {
 		#expect(!overview.contains("Nothing changes until you confirm."), "Ryan: no reassurance lines")
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "overview")
 		model.step = .accounts
-		#expect(model.accountRows.map(\.chosen.name) == ["Checking", "Savings", "Visa", "Brokerage", "Car loan"], "every open account is listed, closed ones not")
+		#expect(model.accountRows.map(\.chosen.name) == ["Checking", "Savings", "Credit card", "Brokerage", "Car loan"], "every open account is listed, closed ones not")
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "accounts", size: CGSize(width: 560, height: 640))
 		model.step = .review
 		#expect(model.ticked == ["goal:vacation"], "the debt kind needs the user's judgment, so it starts unticked")

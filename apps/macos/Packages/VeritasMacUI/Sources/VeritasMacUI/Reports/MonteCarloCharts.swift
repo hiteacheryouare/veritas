@@ -106,6 +106,7 @@ struct CashflowChart: View {
 	let run: MonteCarloRun
 	let format: MoneyFormat
 	@State private var hovered: String?
+	@WithoutColor private var withoutColor
 
 	private var cashflow: MonteCarloCashflow { run.cashflow }
 	private var series: [MonteCarloSeries] { cashflow.inflow + cashflow.outflow }
@@ -119,12 +120,17 @@ struct CashflowChart: View {
 					ForEach(series.indices, id: \.self) { seriesIndex in
 						let entry = series[seriesIndex]
 						let dims = point.afterDepletion && (entry.kind == .phase || entry.kind == .lumpSum)
-						BarMark(
+						let bar = BarMark(
 							x: .value("Age", labels[pointIndex]),
 							y: .value("Amount", format.chartValue(point.amounts[seriesIndex]))
 						)
 						.foregroundStyle(seriesColor(entry.color))
 						.opacity(dims ? 0.45 : 1)
+						if withoutColor {
+							bar.clipShape(StackGap())
+						} else {
+							bar
+						}
 					}
 				}
 				RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.textSecondary)
@@ -157,7 +163,8 @@ struct CashflowChart: View {
 	}
 
 	@ViewBuilder private var legend: some View {
-		LegendGroup(heading: MonteCarloReportWords.moneyIn, entries: cashflow.inflow.map { (MonteCarloReportWords.label($0, pots: run.pots), seriesColor($0.color)) })
+		let moneyIn = cashflow.inflow.map { (label: MonteCarloReportWords.label($0, pots: run.pots), color: seriesColor($0.color)) }
+		LegendGroup(heading: MonteCarloReportWords.moneyIn, entries: withoutColor ? moneyIn.reversed() : moneyIn)
 		LegendGroup(heading: MonteCarloReportWords.moneyOut, entries: cashflow.outflow.map { (MonteCarloReportWords.label($0, pots: run.pots), seriesColor($0.color)) })
 	}
 
@@ -202,6 +209,7 @@ struct PotBalancesChart: View {
 	let run: MonteCarloRun
 	let format: MoneyFormat
 	@State private var hovered: String?
+	@WithoutColor private var withoutColor
 
 	private var points: [MonteCarloPotBalancesPoint] { run.potBalances }
 	private var labels: [String] { points.map { CardWords.number($0.age) } }
@@ -219,6 +227,20 @@ struct PotBalancesChart: View {
 						.foregroundStyle(by: .value("Pot", pot))
 						.interpolationMethod(.monotone)
 						.opacity(0.6)
+					}
+				}
+				if withoutColor {
+					ForEach(Array(run.pots.indices.dropLast()), id: \.self) { pot in
+						ForEach(points.indices, id: \.self) { pointIndex in
+							LineMark(
+								x: .value("Age", labels[pointIndex]),
+								y: .value("Balance", points[pointIndex].balances[...pot].reduce(0) { $0 + format.chartValue($1) }),
+								series: .value("Gap", pot)
+							)
+							.foregroundStyle(Color.surfaceGrouped)
+							.lineStyle(StrokeStyle(lineWidth: 1))
+							.interpolationMethod(.monotone)
+						}
 					}
 				}
 				if let hovered, let index = labels.firstIndex(of: hovered) {
@@ -244,7 +266,8 @@ struct PotBalancesChart: View {
 			}
 			.frame(height: 300)
 			.accessibilityIdentifier("cardDetail.monteCarlo.pots")
-			LegendGroup(heading: MonteCarloReportWords.potsLegend, entries: run.pots.indices.map { (CardWords.potLabel(run.pots, index: $0), potColor($0)) })
+			let pots = run.pots.indices.map { (label: CardWords.potLabel(run.pots, index: $0), color: potColor($0)) }
+			LegendGroup(heading: MonteCarloReportWords.potsLegend, entries: withoutColor ? pots.reversed() : pots)
 		}
 	}
 
@@ -272,6 +295,7 @@ struct PotBalancesChart: View {
 struct RunsList: View {
 	@Bindable var model: MonteCarloReportModel
 	let report: MonteCarloReport
+	@WithoutColor private var withoutColor
 
 	var body: some View {
 		let rows = model.pageRows
@@ -311,10 +335,21 @@ struct RunsList: View {
 					}
 					.padding(.vertical, Spacing.s1)
 					.background(model.highlightedRank == row.rank ? Color.accent.opacity(0.12) : Color.clear)
+					.anchorPreference(key: HighlightedRow.self, value: .bounds) { model.highlightedRank == row.rank ? [$0] : [] }
 					.contentShape(.rect)
 					.onTapGesture { Task { await model.open(row.run.simulationIndex) } }
 					.accessibilityAddTraits(.isButton)
 					Divider()
+				}
+			}
+			.overlayPreferenceValue(HighlightedRow.self) { cells in
+				if withoutColor, !cells.isEmpty {
+					GeometryReader { proxy in
+						let row = cells.map { proxy[$0] }.reduce(CGRect.null) { $0.union($1) }
+						Rectangle().strokeBorder(Color.focusRing, lineWidth: 2)
+							.frame(width: row.width, height: row.height)
+							.offset(x: row.minX, y: row.minY)
+					}
 				}
 			}
 			.font(.text(.body))
@@ -488,5 +523,13 @@ struct FanChart: View {
 				}
 			}
 		}
+	}
+}
+
+/// The cells of the run the list has jumped to, so one ring can go round the whole row.
+private struct HighlightedRow: PreferenceKey {
+	static let defaultValue: [Anchor<CGRect>] = []
+	static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+		value += nextValue()
 	}
 }
