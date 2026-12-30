@@ -13,6 +13,8 @@
 #[path = "support/book.rs"]
 #[allow(dead_code, reason = "each test file uses its own part of the harness")]
 mod book;
+#[path = "support/random.rs"]
+mod random;
 mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -1405,7 +1407,7 @@ fn started_from(book: &Book) -> (CivilDate, Option<CivilDate>) {
 proptest! {
 	#![proptest_config(ProptestConfig {
 		failure_persistence: None,
-		..ProptestConfig::default()
+		..random::same_cases()
 	})]
 
 	#[test]

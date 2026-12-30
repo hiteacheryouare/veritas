@@ -13,6 +13,8 @@ mod book;
 #[path = "support/debt.rs"]
 #[allow(dead_code, reason = "each test file uses its own part of the harness")]
 mod debt;
+#[path = "support/random.rs"]
+mod random;
 mod support;
 
 use book::{Book, cents, day};
@@ -1686,6 +1688,8 @@ fn take(book: &mut Book, start: &str, step: Step) {
 }
 
 proptest::proptest! {
+	#![proptest_config(random::same_cases())]
+
 	/// Right after a save, the total at the figure's day is what was typed, or
 	/// what was already there if that is more.
 	#[test]

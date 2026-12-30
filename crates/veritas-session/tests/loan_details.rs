@@ -14,6 +14,8 @@ mod book;
 #[path = "support/debt.rs"]
 #[allow(dead_code, reason = "each test file uses its own part of the harness")]
 mod debt;
+#[path = "support/random.rs"]
+mod random;
 mod support;
 
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
@@ -5107,6 +5109,8 @@ fn rows_by_hand(monthly: bool, months: &[(i64, i64)], paid: &[(i64, i64)]) -> Ve
 }
 
 proptest::proptest! {
+	#![proptest_config(random::same_cases())]
+
 	/// INT-4.1h: rows leave out what payments of interest paid, whatever order
 	/// they were recorded in.
 	#[test]
