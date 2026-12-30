@@ -560,8 +560,48 @@ mod payoffs {
 		save_with_due(&mut book, |details| {
 			details.method = veritas_domain::LoanMethod::Daily36525;
 		});
-		// November, from before the payoff, comes to 5 less that way.
-		assert_eq!((offers(&book), owed(&book)), (vec![], -5));
+		assert_eq!(row(&book, "2026-11-30"), Some(6_707));
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+	}
+
+	/// Whichever day it is dated: its principal paid the row as it was.
+	#[test]
+	fn a_save_after_it_never_lowers_a_row_from_before_it() {
+		for (principal, interest, november, balance) in [
+			(1_206_707, 0, 6_707, 0),
+			(1_206_707, 1, 6_707, 0),
+			(1_206_704, 0, 6_704, 0),
+			(1_206_700, 0, 6_702, 2),
+			(1_206_709, 0, 6_707, -2),
+		] {
+			let case = format!("{principal} and {interest}");
+			let mut book = unpaid_since_november("2026-12-20");
+			pays(&mut book, "2026-12-01", principal, interest);
+			save_with_due(&mut book, |details| {
+				details.method = veritas_domain::LoanMethod::Daily36525;
+			});
+			assert_eq!(row(&book, "2026-11-30"), Some(november), "{case}");
+			assert_eq!((offers(&book), owed(&book)), (vec![], balance), "{case}");
+			drop_payment(&mut book, "2026-12-01");
+			let offered = (november != 6_702).then(|| ("2026-11-30".to_owned(), -6_702));
+			assert_eq!(offers(&book), Vec::from_iter(offered), "{case}");
+			uses_all(&mut book);
+			assert_eq!(row(&book, "2026-11-30"), Some(6_702), "{case}");
+		}
+	}
+
+	/// A rate corrected on its own offers a new figure and saves nothing yet.
+	#[test]
+	fn nor_does_an_offer() {
+		let mut book = unpaid_since_november("2026-12-20");
+		pays(&mut book, "2026-12-01", 1_206_707, 0);
+		let mut rate = book.data().rates_of(&loan()).next().unwrap().clone();
+		rate.rate_e8 = RATE - 100_000;
+		book.act(|_, _, _| Ok(vec![Row::AccountRate(rate.clone().into())]))
+			.unwrap();
+		assert_eq!((offers(&book), owed(&book)), (vec![], 0));
+		drop_payment(&mut book, "2026-12-01");
+		assert_eq!(offers(&book), [("2026-11-30".to_owned(), -6_608)]);
 	}
 }
 
@@ -700,6 +740,54 @@ proptest::proptest! {
 		uses_all(&mut again);
 		proptest::prop_assert_eq!(added(&again), added(&used));
 		proptest::prop_assert_eq!(owed(&again), -principal);
+	}
+
+	/// A payoff has paid the rows as they were, so nothing worked out again
+	/// after it leaves less than nothing.
+	#[test]
+	fn a_save_after_a_payoff_never_overpays(
+		monthly: bool,
+		at in 1..150i64,
+		interest in 0..12_000i64,
+		rates in proptest::collection::vec(-300_000..300_000i64, 1..3),
+		other_method: bool,
+		saves: bool,
+	) {
+		let start = "2026-11-02";
+		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since(start);
+			if monthly {
+				by_month(details);
+			}
+		});
+		run(&mut book, &date_after(start, 155));
+		let whole = owed(&book);
+		pays(&mut book, &date_after(start, at), whole, interest);
+		uses_all(&mut book);
+		proptest::prop_assert_eq!(owed(&book), 0);
+		for change in rates {
+			if saves {
+				save_with_due(&mut book, |details| {
+					details.rate_e8 = Some(RATE + change);
+					if other_method {
+						details.method = veritas_domain::LoanMethod::Daily36525;
+					}
+				});
+			} else {
+				let mut rate = book.data().rates_of(&loan()).next().unwrap().clone();
+				rate.rate_e8 = RATE + change;
+				book.act(|_, _, _| Ok(vec![Row::AccountRate(rate.clone().into())]))
+					.unwrap();
+			}
+			proptest::prop_assert!(owed(&book) >= 0, "{} owed", owed(&book));
+			while !offers(&book).is_empty() {
+				use_first(&mut book);
+				proptest::prop_assert!(owed(&book) >= 0, "{} owed once used", owed(&book));
+			}
+		}
 	}
 
 	/// Payments come to the same whichever is entered first.

@@ -21,10 +21,9 @@ impl<'a> Walk<'a> {
 			return Ok(());
 		};
 		let inside = self.loan.span_on(on).is_some();
-		let left = self.left_after(on)?;
-		let pays_off = left <= 0;
+		let pays_off = self.left_once_used(on)? <= 0;
 		if pays_off {
-			self.pay_off(on, left, paid)?;
+			self.pay_off(on, paid)?;
 		}
 		for payment in paid {
 			if inside {
@@ -65,6 +64,56 @@ impl<'a> Walk<'a> {
 		Ok(left)
 	}
 
+	/// The same with the lower figures of our rows from before that day.
+	fn left_once_used(&self, on: CivilDate) -> Result<i128, CoreError> {
+		Ok(self.left_after(on)? - self.lowered_before(on))
+	}
+
+	/// How much less our rows from before a day come to now than the balance has
+	/// of them.
+	fn lowered_before(&self, on: CivilDate) -> i128 {
+		let rows = self.rows.iter().filter(|row| row.id.is_some());
+		let lowered = rows.filter_map(|row| {
+			let mut tiles = self.tiles.iter().filter(|tile| tile.end < on);
+			let tile = tiles.find(|tile| self.is_row_of(row, tile))?;
+			let has = self.loan.unit.round(row.amount.checked_abs().ok()?);
+			Some(i128::from(less(has, tile.interest).minor()))
+		});
+		lowered.sum()
+	}
+
+	/// Whether a row is our own for an entry.
+	fn is_row_of(&self, row: &LoanRow, tile: &Tile) -> bool {
+		let is_its = match (&row.adds, &tile.unpaid) {
+			(Some(Adds::Period(end)), None) => *end == tile.end,
+			(Some(Adds::Unpaid { figure, .. }), Some(id)) => figure == id,
+			_ => false,
+		};
+		let is_kept = row.id.as_ref().is_some_and(|id| self.kept.contains(id));
+		is_its && !is_kept
+	}
+
+	/// Once a loan is paid off, goes on as if the lower figure of our own row
+	/// were used, since what is left of the old one isn't owed.
+	pub(super) fn lower_row(&mut self, at: usize) -> Result<(), CoreError> {
+		let tile = &self.tiles[at];
+		let Some(row) = self.rows.iter().position(|row| {
+			row.id.is_some()
+				&& row.amount.minor() < -tile.interest.minor()
+				&& self.is_row_of(row, tile)
+		}) else {
+			return Ok(());
+		};
+		self.rows[row].amount = tile.interest.checked_neg()?;
+		self.count_rows()
+	}
+
+	/// How much less our own row comes to than it did.
+	fn fell(&self, tile: &Tile) -> Money {
+		let was = self.was(tile).unwrap_or(Money::ZERO);
+		less(self.loan.unit.round(was), tile.interest)
+	}
+
 	/// What the payments of a day take off the balance.
 	fn paid_on(&self, on: CivilDate) -> i128 {
 		let paid = self.rows.iter().filter(|row| row.paid && row.date == on);
@@ -74,12 +123,7 @@ impl<'a> Walk<'a> {
 	/// Settles the interest a payoff has some of, and gives the rows it would
 	/// leave below 0 back what its principal already paid. One that finds the
 	/// balance at 0 can have paid only the interest it settles.
-	fn pay_off(
-		&mut self,
-		on: CivilDate,
-		left: i128,
-		paid: &[&'a LoanPayment],
-	) -> Result<(), CoreError> {
+	fn pay_off(&mut self, on: CivilDate, paid: &[&'a LoanPayment]) -> Result<(), CoreError> {
 		let inside = self.loan.span_on(on).is_some();
 		let interest = Money::checked_sum(paid.iter().map(|paid| paid.interest))?;
 		let settles = interest > Money::ZERO;
@@ -100,6 +144,10 @@ impl<'a> Walk<'a> {
 		} else {
 			Money::ZERO
 		};
+		if settles {
+			self.cap_added()?;
+		}
+		let left = self.left_once_used(on)?;
 		let past = i64::try_from(-left).map_err(|_| CoreError::Overflow)?;
 		let mut short = less(Money::from_minor(past), more(charged, self.typed_from(on)));
 		let mut before = Money::ZERO;
@@ -107,24 +155,49 @@ impl<'a> Walk<'a> {
 			short = short.min(settled);
 			before = self.back;
 		}
+		let short = self.raise_before(on, short)?;
 		let room = self.room_from(on, charged)?;
 		self.back = more(before, short).min(room);
 		if !settles {
 			return Ok(());
 		}
 		let rest = less(short, less(self.back, before));
-		for at in 0..self.tiles.len() {
-			let tile = &self.tiles[at];
-			if let Some(was) = self.was(tile) {
-				self.tiles[at].interest = tile.interest.min(self.loan.unit.round(was));
-			}
-		}
 		let left = self.settle_open(rest.min(settled))?;
 		if inside {
 			self.put_back = Some(left.min(open));
 			self.cover_to(on)?;
 		}
 		Ok(())
+	}
+
+	/// Keeps our rows so far from coming to more than they did.
+	fn cap_added(&mut self) -> Result<(), CoreError> {
+		for at in 0..self.tiles.len() {
+			let tile = &self.tiles[at];
+			if let Some(was) = self.was(tile) {
+				self.tiles[at].interest = tile.interest.min(self.loan.unit.round(was));
+			}
+		}
+		self.count_open()
+	}
+
+	/// Gives the rows from before a payoff that come to less now up to `short`
+	/// back, the oldest first. Returns what is left of that.
+	fn raise_before(&mut self, on: CivilDate, short: Money) -> Result<Money, CoreError> {
+		let mut short = short;
+		self.tiles.sort_by_key(|tile| tile.end);
+		for at in 0..self.tiles.len() {
+			let tile = &self.tiles[at];
+			if tile.end < on {
+				let back = self.fell(tile).min(short);
+				self.tiles[at].interest = more(tile.interest, back);
+				short = less(short, back);
+				self.lower_row(at)?;
+			}
+		}
+		self.is_paid_off = true;
+		self.count_open()?;
+		Ok(short)
 	}
 
 	/// Whether an entry isn't in the balance yet.
@@ -146,7 +219,7 @@ impl<'a> Walk<'a> {
 
 	fn was_period(&self, end: CivilDate) -> Option<Money> {
 		let booked = |row: &&LoanRow| row.id.is_some() && row.adds == Some(Adds::Period(end));
-		let booked = self.rows.iter().find(booked);
+		let booked = self.loan.rows.iter().find(booked);
 		let booked = booked.filter(|_| !self.loan.fixed.contains(&end));
 		let booked = booked.and_then(|row| row.amount.checked_abs().ok());
 		booked.or(self.loan.before.periods.get(&end).copied())
@@ -199,6 +272,12 @@ impl<'a> Walk<'a> {
 				back = less(back, tile.interest);
 			}
 		}
+		self.count_open()?;
+		Ok(back)
+	}
+
+	/// Counts the entries that aren't added yet at what they come to now.
+	fn count_open(&mut self) -> Result<(), CoreError> {
 		self.rows
 			.retain(|row| row.id.is_some() || row.adds.is_none());
 		let open = self.tiles.iter().filter(|tile| tile.state.open());
@@ -206,8 +285,7 @@ impl<'a> Walk<'a> {
 		let open = open.map(|tile| self.row_of(tile));
 		let open = open.collect::<Result<Vec<_>, _>>()?;
 		self.rows.extend(open);
-		self.count_rows()?;
-		Ok(back)
+		self.count_rows()
 	}
 
 	/// What a row of ours comes to once a payoff before it gives it back what the

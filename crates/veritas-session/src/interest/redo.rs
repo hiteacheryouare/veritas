@@ -277,12 +277,39 @@ impl<'a> Setups<'a> {
 		};
 		let through = interest_day_from(self.today, settings.interest_day)?;
 		let linked = LinkedRows::new(&after);
-		let book = InterestBook::of_account(&linked, self.today, self.account)?;
-		let book = book.as_before(self.account, self.before(aside)?);
-		let entries = book.entries_through(self.account, through)?.into_iter();
-		let open = entries.filter(|entry| entry.state.open());
-		let (unpaid, periods) = open.partition(|entry| entry.unpaid.is_some());
-		Ok(Owed { periods, unpaid })
+		let worked_out = |before: Before| -> Result<Owed, CoreError> {
+			let book = InterestBook::of_account(&linked, self.today, self.account)?;
+			let book = book.as_before(self.account, before);
+			let entries = book.entries_through(self.account, through)?.into_iter();
+			let open = entries.filter(|entry| entry.state.open());
+			let (unpaid, periods) = open.partition(|entry| entry.unpaid.is_some());
+			Ok(Owed { periods, unpaid })
+		};
+		let before = self.before(aside)?;
+		let owed = worked_out(before.clone())?;
+		let moved = self.moved(&before, aside, &owed.periods);
+		if moved == before.periods {
+			return Ok(owed);
+		}
+		worked_out(Before {
+			periods: moved,
+			..before
+		})
+	}
+
+	/// What the rows in `aside` came to, by the dates they have now.
+	fn moved(
+		&self,
+		before: &Before,
+		aside: &Aside,
+		entries: &[Entry],
+	) -> BTreeMap<CivilDate, Money> {
+		let takes = pairs(self.data, &aside.periods, entries);
+		let moved = before.periods.iter().map(|(end, amount)| {
+			let now = takes.get(end).map_or(*end, |at| entries[*at].end);
+			(now, *amount)
+		});
+		moved.collect()
 	}
 
 	/// Whether the new setup still charges every day a row the person answered
