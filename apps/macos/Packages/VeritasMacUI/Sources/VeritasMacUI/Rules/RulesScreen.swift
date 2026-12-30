@@ -136,10 +136,9 @@ private struct RuleRow: View {
 		.frame(minHeight: Size.row)
 		.contentShape(.rect)
 		.onTapGesture(count: 2) { open() }
-		.contextMenu {
+		.containerMenu {
 			if case .editable = rule.access { editableMenu }
 		}
-		.accessibilityElement(children: .contain)
 		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete, message: "Transactions it already changed keep those changes.") {
 			ConfirmButton("Delete Rule", role: .destructive) {
 				Task {

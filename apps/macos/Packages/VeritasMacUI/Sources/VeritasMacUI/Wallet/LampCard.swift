@@ -38,7 +38,7 @@ struct LampCard: View {
 			.focusable(interactions: .activate)
 			.focusEffectDisabled()
 			.focused($isFocused)
-			.onKeyPress(keys: [.space], phases: .all) { key in
+			.pageKeyPress(keys: [.space], phases: .all) { key in
 				switch key.phase {
 				case .down: lamp.press(at: nil)
 				case .up: if lamp.release() { changeDesign?() }
@@ -46,7 +46,7 @@ struct LampCard: View {
 				}
 				return .handled
 			}
-			.onKeyPress(.return) {
+			.pageKeyPress(.return) {
 				guard let changeDesign else { return .ignored }
 				changeDesign()
 				return .handled

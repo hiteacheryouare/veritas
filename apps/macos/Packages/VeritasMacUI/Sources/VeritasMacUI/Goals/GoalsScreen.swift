@@ -46,13 +46,13 @@ struct GoalsScreen: View {
 			.focused($hasKeyFocus)
 			.restoresKeyFocus($hasKeyFocus)
 			.defaultFocus($hasKeyFocus, true)
-			.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+			.pageKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
 				guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = Self.move(for: press.key) else { return .ignored }
 				goals.moveSelection(move, columns: Self.columns)
 				SelectionSpeech.say(goals.selectedGoal.map { Self.spoken($0, format: goals.format) })
 				return .handled
 			}
-			.onKeyPress(.return) {
+			.pageKeyPress(.return) {
 				guard let goal = goals.selectedGoal, open(goal) else { return .ignored }
 				return .handled
 			}

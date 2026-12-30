@@ -109,10 +109,12 @@ struct EditorField<Control: View>: View {
 /// A switch with its name beside it.
 struct EditorToggle: View {
 	let title: String
+	let identifier: String
 	@Binding var isOn: Bool
 
-	init(_ title: String, isOn: Binding<Bool>) {
+	init(_ title: String, identifier: String = "", isOn: Binding<Bool>) {
 		self.title = title
+		self.identifier = identifier
 		_isOn = isOn
 	}
 
@@ -122,7 +124,9 @@ struct EditorToggle: View {
 				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityHidden(true)
 			Spacer(minLength: 0)
-			Toggle(title, isOn: $isOn).labelsHidden()
+			Toggle(title, isOn: $isOn)
+				.labelsHidden()
+				.accessibilityIdentifier(identifier)
 		}
 	}
 }
@@ -277,8 +281,7 @@ struct CardEditor: View {
 		if kind == .markdown { text }
 		if model.controls?.range == true { range }
 		if kind == .budgetAnalysis {
-			EditorToggle(ReportCardWords.showBalance, isOn: Binding(get: { model.config.showBalance ?? true }, set: { model.config.showBalance = $0 }))
-				.accessibilityIdentifier("cardEditor.showBalance")
+			EditorToggle(ReportCardWords.showBalance, identifier: "cardEditor.showBalance", isOn: Binding(get: { model.config.showBalance ?? true }, set: { model.config.showBalance = $0 }))
 		}
 		if kind == .monteCarlo, let settings = model.config.monteCarlo {
 			LumpSumsEditor(settings: Binding(get: { model.config.monteCarlo ?? settings }, set: { model.config.monteCarlo = $0 }), style: model.numberStyle)
@@ -354,7 +357,7 @@ struct CardEditor: View {
 	@ViewBuilder private var spendingMonths: some View {
 		let settings = spending
 		let mode = model.config.mode ?? kind.modes[0].id
-		EditorToggle(ReportCardWords.followsMonth, isOn: Binding(get: { settings.live }, set: { live in
+		EditorToggle(ReportCardWords.followsMonth, identifier: "cardEditor.live", isOn: Binding(get: { settings.live }, set: { live in
 			let drawn = drawnMonths
 			setSpending {
 				$0.live = live
@@ -364,7 +367,6 @@ struct CardEditor: View {
 				}
 			}
 		}))
-		.accessibilityIdentifier("cardEditor.live")
 		if !settings.live {
 			EditorMonth(title: ReportCardWords.month, month: Binding(get: { settings.compare ?? drawnMonths.compare }, set: { month in setSpending { $0.compare = month } }), through: thisMonth, identifier: "cardEditor.month")
 			if mode == kind.modes[0].id {
@@ -542,8 +544,7 @@ struct CardEditor: View {
 				ConditionsEditor(conditions: line(index).conditions, matchAny: line(index).conditionsOr, names: model.names, style: model.numberStyle)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
-			.accessibilityElement(children: .contain)
-			.accessibilityIdentifier("cardEditor.line.\(index)")
+			.containerIdentifier("cardEditor.line.\(index)")
 			.id(lineRows.id(at: index))
 			Divider().overlay(Color.separator)
 		}

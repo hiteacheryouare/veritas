@@ -221,7 +221,7 @@ private struct SummaryFigureView: View {
 					}
 					.onHover { isHovering = $0 }
 					.motion(.instant, value: isHovering)
-					.onKeyPress(.return) { action(); return .handled }
+					.pageKeyPress(.return) { action(); return .handled }
 					.modifier(FigurePopover(popover: figure.popover))
 			} else {
 				value

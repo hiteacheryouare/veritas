@@ -513,7 +513,6 @@ private struct UpgradeAccountRow: View {
 		}
 		.padding(Spacing.s3)
 		.cardSurface()
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("upgrade.account.\(row.detected.accountId)")
+		.containerIdentifier("upgrade.account.\(row.detected.accountId)")
 	}
 }

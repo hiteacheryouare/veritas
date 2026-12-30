@@ -335,8 +335,7 @@ private struct UpdateAllValuesRow: View {
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("updateValues.row.\(row.status.accountId)")
+		.containerIdentifier("updateValues.row.\(row.status.accountId)")
 	}
 }
 
@@ -359,8 +358,7 @@ private struct RateCheckRow: View {
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("updateValues.row.\(row.id)")
+		.containerIdentifier("updateValues.row.\(row.id)")
 	}
 
 	private var fields: some View {

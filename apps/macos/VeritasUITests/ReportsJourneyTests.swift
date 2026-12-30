@@ -137,7 +137,9 @@ final class ReportsJourneyTests: XCTestCase {
 		name.click()
 		name.typeKey("a", modifierFlags: .command)
 		name.typeText("Groceries YTD")
-		sheet.buttons["filters.add"].click()
+		XCTAssertFalse(sheet.buttons["filters.add"].exists, "filters start folded under More Options")
+		sheet.buttons["cardEditor.more"].click()
+		sheet.buttons["filters.add"].reveal(in: sheet).click()
 		let value = sheet.textFields["filters.value"]
 		value.click()
 		value.typeText("Groceries")
@@ -231,7 +233,10 @@ final class ReportsJourneyTests: XCTestCase {
 		name.click()
 		name.typeKey("a", modifierFlags: .command)
 		name.typeText("Dining")
-		app.buttons["filters.add"].click()
+		XCTAssertFalse(app.buttons["filters.add"].exists, "filters start folded under More Options")
+		app.buttons["customReport.more"].click()
+		let report = app.descendants(matching: .any)["sheet.reportEditor"]
+		app.buttons["filters.add"].reveal(in: report).click()
 		let value = app.textFields["filters.value"]
 		value.click()
 		value.typeText("Dining out")
@@ -297,13 +302,18 @@ final class ReportsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testACardOpensFromItsMoreMenuWithoutThePointer() {
+	func testACardOpensFromItsMoreMenu() {
 		let app = openReport("dashboard")
 		let worth = app.descendants(matching: .any)["widget.worth"]
 		XCTAssertTrue(present(worth, in: app))
-		app.menuButtons["widget.worth.more"].click()
+		let more = app.menuButtons["widget.worth.more"]
+		XCTAssertFalse(more.exists, "the ⋯ menu draws only on hover or keyboard focus")
+		// Tab would reach it only with Keyboard navigation on, which this Mac's setting decides, so the pointer shows it.
+		worth.hover()
+		XCTAssertTrue(more.waitForExistence(timeout: 5), "hovering a card shows its ⋯ menu")
+		more.click()
 		app.menuItems["Open"].click()
-		XCTAssertTrue(present(app.screen("cardDetail"), in: app), "Tab reaches the ⋯ menu, so Open there is the keyboard's way into a card")
+		XCTAssertTrue(present(app.screen("cardDetail"), in: app), "Open in a card's ⋯ menu opens it full size")
 	}
 
 	@MainActor

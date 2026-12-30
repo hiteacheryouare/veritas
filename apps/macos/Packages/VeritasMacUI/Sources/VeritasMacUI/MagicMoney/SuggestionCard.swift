@@ -248,8 +248,7 @@ private struct SuggestionReason: View {
 		}
 		.font(.text(.body))
 		.fixedSize(horizontal: false, vertical: true)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("suggestion.reason")
+		.containerIdentifier("suggestion.reason")
 	}
 }
 

@@ -251,7 +251,6 @@ private struct EventRow: View {
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
 		.frame(minHeight: 44)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("whatIfs.event.\(event.id)")
+		.containerIdentifier("whatIfs.event.\(event.id)")
 	}
 }

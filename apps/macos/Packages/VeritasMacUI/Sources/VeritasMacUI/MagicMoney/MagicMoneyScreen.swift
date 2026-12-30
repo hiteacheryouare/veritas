@@ -57,16 +57,16 @@ struct MagicMoneyScreen: View {
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
-		.onKeyPress(keys: [.upArrow, .downArrow]) { press in
+		.pageKeyPress(keys: [.upArrow, .downArrow]) { press in
 			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
 			return moveSelection(by: press.key == .upArrow ? -1 : 1)
 		}
-		.onKeyPress(keys: [.space], phases: .down) { _ in
+		.pageKeyPress(keys: [.space], phases: .down) { _ in
 			guard let selected, selected.card.hasDetails else { return .ignored }
 			toggleDetails(of: selected)
 			return .handled
 		}
-		.onKeyPress(keys: [.return, .delete], phases: .down) { press in
+		.pageKeyPress(keys: [.return, .delete], phases: .down) { press in
 			guard press.modifiers.contains(.command), let selected else { return .ignored }
 			if press.key == .delete {
 				dismiss(selected)
@@ -109,7 +109,7 @@ struct MagicMoneyScreen: View {
 			await takeReply { await model.paste() }
 		}
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
-		.outerContainerIdentifier("screen.magicMoney")
+		.containerIdentifier("screen.magicMoney")
 	}
 
 	@ViewBuilder private var parts: some View {

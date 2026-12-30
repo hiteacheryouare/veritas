@@ -64,7 +64,7 @@ struct WrappedStoryView: View {
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
-		.onKeyPress(keys: [.leftArrow, .rightArrow, .space, .escape, .home, .end]) { press in
+		.pageKeyPress(keys: [.leftArrow, .rightArrow, .space, .escape, .home, .end]) { press in
 			switch press.key {
 			case .escape: close()
 			case .leftArrow: step(-1)
@@ -94,8 +94,7 @@ struct WrappedStoryView: View {
 		.task(id: workspace.changeCount) { await model.load() }
 		.toolbar(.hidden, for: .windowToolbar)
 		.environment(\.colorScheme, .dark)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("wrapped.story")
+		.containerIdentifier("wrapped.story")
 	}
 
 	private func close() {

@@ -234,7 +234,7 @@ struct SankeyCanvas: View {
 		}
 		.buttonStyle(.plain)
 		.focused($focused, equals: .node(placed.index))
-		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+		.pageKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
 			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys),
 				let flow = Self.ribbon(after: chosen, from: placed.index, key: press.key, in: layout.ribbons.map(Step.init)) else { return .ignored }
 			along = (placed.index, flow)
@@ -242,7 +242,7 @@ struct SankeyCanvas: View {
 			SelectionSpeech.say(layout.ribbons.first { $0.flow == flow }.map(spoken))
 			return .handled
 		}
-		.onKeyPress(.escape) {
+		.pageKeyPress(.escape) {
 			guard chosen != nil else { return .ignored }
 			along = nil
 			return .handled

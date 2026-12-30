@@ -941,8 +941,7 @@ private struct SankeyCardCanvas: View {
 				}
 			}
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("sankey.card")
+		.containerIdentifier("sankey.card")
 	}
 
 	/// What an Other node, or a flow into one, holds.

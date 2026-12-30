@@ -123,6 +123,13 @@ final class ValuationJourneyTests: XCTestCase {
 		amount.click()
 		amount.typeKey("a", modifierFlags: .command)
 		amount.typeText("40000\t")
+		// LN-17 (03546e968): money coming into the budget from Brokerage asks what it's for first.
+		let saving = sheet.radioButtons["Savings or investments"]
+		XCTAssertTrue(waitUntil(timeout: 15) { saving.exists }, "the move is previewed and asks what it's for")
+		XCTAssertFalse(sheet.buttons["moveMoney.save"].isEnabled, "money coming into the budget waits for an answer")
+		saving.click()
+		sheet.popUpButtons["purpose.envelope"].click()
+		app.menuItems["Investments"].click()
 		XCTAssertTrue(waitUntil(timeout: 15) { sheet.buttons["moveMoney.save"].isEnabled })
 		sheet.buttons["moveMoney.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())

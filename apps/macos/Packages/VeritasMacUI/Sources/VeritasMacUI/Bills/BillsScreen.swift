@@ -43,17 +43,17 @@ struct BillsScreen: View {
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
-		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+		.pageKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
 			guard paying == nil, !showsCalendar, press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
 			moveSelection(press.key)
 			return .handled
 		}
-		.onKeyPress(.return) {
+		.pageKeyPress(.return) {
 			guard paying == nil, !showsCalendar, !model.isReadOnly, let bill = selection.flatMap(model.bill) else { return .ignored }
 			Task { await model.edit(bill) }
 			return .handled
 		}
-		.onKeyPress("p") {
+		.pageKeyPress("p") {
 			guard paying == nil, !showsCalendar, !model.isReadOnly, let card = selection.flatMap(model.card), card.wait != .paidOff else { return .ignored }
 			paying = card
 			return .handled
@@ -315,8 +315,7 @@ struct BillLane<Item, Card: View, Accessory: View>: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier(id)
+		.containerIdentifier(id)
 	}
 }
 

@@ -48,7 +48,7 @@ struct BillCalendar: View {
 				.focusable()
 				.focusEffectDisabled()
 				.focused($focus, equals: .grid)
-				.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+				.pageKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
 					guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
 					let days = switch press.key {
 					case .leftArrow: -1
@@ -59,11 +59,11 @@ struct BillCalendar: View {
 					Task { await calendar.move(byDays: days) }
 					return .handled
 				}
-				.onKeyPress("t") {
+				.pageKeyPress("t") {
 					Task { await calendar.goToToday() }
 					return .handled
 				}
-				.onKeyPress(.return) {
+				.pageKeyPress(.return) {
 					guard let first = entries.first else { return .ignored }
 					focus = .card(first.key)
 					scroller.scrollTo(first.key)
@@ -232,11 +232,11 @@ struct BillCalendar: View {
 						.focused($focus, equals: .card(entry.key))
 						.id(entry.key)
 				}
-				.onKeyPress(.escape) {
+				.pageKeyPress(.escape) {
 					focus = .grid
 					return .handled
 				}
-				.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+				.pageKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
 					guard case .card(let key) = focus else { return .ignored }
 					let columns = BillLane<CalendarEntry, CalendarEntryCard, EmptyView>.columns(in: width)
 					if let next = GridSteps(lanes: [entries.map(\.key)], columns: columns).next(press.key, from: key) {
@@ -464,18 +464,17 @@ struct CalendarEntryCard: View {
 		}
 		.contentShape(.rect)
 		.onTapGesture { edit() }
-		.onKeyPress(.return) {
+		.pageKeyPress(.return) {
 			guard isFocused else { return .ignored }
 			edit()
 			return .handled
 		}
-		.onKeyPress("p") {
+		.pageKeyPress("p") {
 			guard isFocused, let payable, !model.isReadOnly else { return .ignored }
 			paying = payable
 			return .handled
 		}
-		.contextMenu { menu }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu }
 		.accessibilityLabel(BillWords.calendarEntry(entry, format: model.format))
 		.accessibilityIdentifier(id)
 	}
