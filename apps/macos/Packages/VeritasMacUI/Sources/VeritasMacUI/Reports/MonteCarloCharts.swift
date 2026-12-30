@@ -4,15 +4,17 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// The x axis of the single-run charts: one category per year, labelled by
-/// age, thinned so the labels don't collide.
-private func ageAxis(_ labels: [String]) -> some AxisContent {
-	let step = max(1, labels.count / 12)
-	let shown = labels.enumerated().filter { $0.offset % step == 0 }.map(\.element)
-	return AxisMarks(values: shown) { value in
-		AxisValueLabel {
-			if let label = value.as(String.self) {
+/// The x axis of the single-run charts: one category per year, labelled by age.
+/// Charts marks every category whatever values it's given, so an age without a label draws nothing.
+@MainActor private func ageAxis(_ ages: [Double]) -> some AxisContent {
+	let every: Double = ages.count <= 12 ? 1 : ages.count <= 60 ? 5 : 10
+	let shown = Set(ages.filter { $0.truncatingRemainder(dividingBy: every) == 0 }.map { CardWords.number($0) })
+	return AxisMarks(values: ages.map { CardWords.number($0) }) { value in
+		if let label = value.as(String.self), shown.contains(label) {
+			AxisValueLabel {
 				Text(label).font(.figures(.caption)).foregroundStyle(.textTertiary)
+					.fixedSize()
+					.reportsFrame("age.\(label)")
 			}
 		}
 	}
@@ -142,7 +144,8 @@ struct CashflowChart: View {
 						}
 				}
 			}
-			.chartXAxis { ageAxis(labels) }
+			.chartXAxis { ageAxis(cashflow.points.map(\.age)) }
+			.chartPlotStyle { $0.reportsFrame("monteCarlo.cashflow.plot") }
 			.chartYAxis { moneyAxis(format) }
 			.chartOverlay { proxy in
 				Rectangle().fill(.clear).contentShape(.rect)
@@ -253,7 +256,7 @@ struct PotBalancesChart: View {
 			}
 			.chartForegroundStyleScale(domain: Array(run.pots.indices), range: run.pots.indices.map(potColor))
 			.chartLegend(.hidden)
-			.chartXAxis { ageAxis(labels) }
+			.chartXAxis { ageAxis(points.map(\.age)) }
 			.chartYAxis { moneyAxis(format) }
 			.chartOverlay { proxy in
 				Rectangle().fill(.clear).contentShape(.rect)
@@ -409,7 +412,7 @@ struct DepletionHistogram: View {
 							}
 					}
 				}
-				.chartXAxis { ageAxis(labels) }
+				.chartXAxis { ageAxis(report.histogram.map(\.age)) }
 				.chartYAxis {
 					AxisMarks(position: .leading) { value in
 						AxisGridLine().foregroundStyle(Color.chartGrid)
