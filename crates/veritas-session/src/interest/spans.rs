@@ -207,8 +207,12 @@ pub fn set_span(
 	let start = moved.as_ref().unwrap_or(settings).counts_from()?;
 	let kept = |period: &InterestPeriod| {
 		new.is_some_and(|new| {
-			old.is_some_and(|old| new.from <= old.from || period.start >= new.from)
-				&& new.until.is_none_or(|until| data.last_day(period) <= until)
+			old.is_some_and(|old| {
+				let last = data.last_day(period);
+				let last = old.until.map_or(last, |until| last.min(until));
+				(new.from <= old.from || period.start >= new.from)
+					&& new.until.is_none_or(|until| last <= until)
+			})
 		})
 	};
 	if changes {
@@ -217,7 +221,10 @@ pub fn set_span(
 				data,
 				settings,
 				start.min(settings.counts_from()?),
-				|period| data.is_added_in(period, old),
+				|period| {
+					let covered = old.covers(data.last_day(period));
+					data.is_added_in(period, old) && (covered || !kept(period))
+				},
 				Cuts::Stretch {
 					from: Some(new.from).filter(|from| *from > old.from),
 					until: new.until,

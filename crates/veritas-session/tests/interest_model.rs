@@ -22,9 +22,9 @@ use chrono::Days;
 use proptest::prelude::*;
 use veritas_domain::{
 	Account, AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId,
-	CivilDate, CoreError, HeldDays, InterestPeriod, LoanMethod, Money, PaidEvery, PeriodStatus,
-	Posting, RateBasis, Row, SavingsCompounding, SpanReason, SplitRole, Transaction, TransactionId,
-	UnpaidFigureId, days_between, interest_day_from, interest_day_until,
+	CivilDate, CoreError, HeldDays, InterestPeriod, InterestSpan, LoanMethod, Money, PaidEvery,
+	PeriodStatus, Posting, RateBasis, Row, SavingsCompounding, SpanReason, SplitRole, Transaction,
+	TransactionId, UnpaidFigureId, days_between, interest_day_from, interest_day_until,
 };
 use veritas_reports::{
 	Period, balance_sheet, cash_flow, classify, income_statement, net_profit, owners_equity,
@@ -1079,9 +1079,17 @@ fn assert_no_day_is_counted_twice(book: &Book) {
 				.iter()
 				.filter(|entry| entry.state != TileState::Rejected)
 			{
+				let days = entry.holds.unwrap_or(HeldDays {
+					from: entry.start,
+					through: entry.end,
+				});
+				// One the person typed over stays whole while any of its days are.
+				let shares = |span: &InterestSpan| {
+					span.from <= days.through && span.until.is_none_or(|until| until >= days.from)
+				};
 				let inside = data
 					.spans_of(&account)
-					.any(|span| span.covers(entry.start) || span.covers(entry.end));
+					.any(|span| span.covers(entry.start) || span.covers(entry.end) || shares(span));
 				assert!(inside, "{name}: {entry:?} is in no stretch");
 			}
 		}
@@ -2513,6 +2521,44 @@ fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_t
 	);
 	assert_eq!(interest_so_far(&book, "home"), 41_790);
 	assert_same_interest_for_a_year(&book, &was, "home");
+}
+
+/// INT-6.15: a retyped row stays whole while its stretch still has any of its
+/// days, and comes out with the last of them.
+#[test]
+fn a_retyped_row_past_the_end_of_its_stretch_goes_when_the_stretch_does() {
+	let shorter = Step::MoveStretch(2, 0, 31, Some(9));
+	let earlier = Step::MoveStretch(2, 0, 36, Some(34));
+	for (then, left) in [
+		(vec![], true),
+		(vec![shorter.clone()], true),
+		(vec![earlier], true),
+		(vec![Step::DropStretch(2, 0)], false),
+		(vec![shorter, Step::DropStretch(2, 0)], false),
+	] {
+		let mut book = household();
+		for step in [Step::NotPaying(2, 0), Step::Wait(31)] {
+			take(&mut book, &step).unwrap();
+		}
+		let lent = |book: &Book| {
+			let mut rows = interest_rows(book.data());
+			rows.retain(|row| book.data().transactions[row].account == id("lent"));
+			rows
+		};
+		let row = lent(&book).remove(0);
+		book.act(|data, _, clock| {
+			let mut draft = transactions::draft_of(data, &row)?;
+			draft.amount = cents(-5_000);
+			transactions::edit(data, &row, &draft, None, clock)
+		})
+		.unwrap();
+		take(&mut book, &Step::PayingAgain(2, 1)).unwrap();
+		for step in &then {
+			take(&mut book, step).unwrap();
+		}
+		assert_eq!(lent(&book).contains(&row), left, "{then:?}");
+		assert_no_day_is_counted_twice(&book);
+	}
 }
 
 /// A row from before the start the last payment gave holds the day before the
