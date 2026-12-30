@@ -7,8 +7,7 @@ import VeritasKit
 /// The x axis of the single-run charts: one category per year, labelled by age.
 /// Charts marks every category whatever values it's given, so an age without a label draws nothing.
 @MainActor private func ageAxis(_ ages: [Double]) -> some AxisContent {
-	let every: Double = ages.count <= 12 ? 1 : ages.count <= 60 ? 5 : 10
-	let shown = Set(ages.filter { $0.truncatingRemainder(dividingBy: every) == 0 }.map { CardWords.number($0) })
+	let shown = Set(labelledAges(ages).map { CardWords.number($0) })
 	return AxisMarks(values: ages.map { CardWords.number($0) }) { value in
 		if let label = value.as(String.self), shown.contains(label) {
 			AxisValueLabel {
@@ -18,6 +17,14 @@ import VeritasKit
 			}
 		}
 	}
+}
+
+/// Every age, fifth or tenth age by the plan's length, on ages that divide by it, or counted from
+/// the first when none does, as with an imported age of 45.5.
+func labelledAges(_ ages: [Double]) -> [Double] {
+	let every = ages.count <= 12 ? 1 : ages.count <= 60 ? 5 : 10
+	let round = ages.filter { $0.truncatingRemainder(dividingBy: Double(every)) == 0 }
+	return round.isEmpty ? ages.enumerated().filter { $0.offset % every == 0 }.map(\.element) : round
 }
 
 private func seriesColor(_ color: MonteCarloSeriesColor) -> Color {

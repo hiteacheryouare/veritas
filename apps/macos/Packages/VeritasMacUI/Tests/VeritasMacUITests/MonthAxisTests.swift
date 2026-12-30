@@ -7,52 +7,316 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// Month headings with a year are labelled every second, fifth or tenth month, so the labels stay apart.
+/// An axis labels what fits its plot: months and quarters on round months counted from January,
+/// weeks, days and years stepping from the first, every label inside the plot and at least 8 pt
+/// from the next.
 @MainActor
 @Suite(.serialized, .processGlobals)
 struct MonthAxisTests {
-	@MainActor final class Frames {
-		var byID: [String: CGRect] = [:]
+	static func months(from first: Month, count: Int, every step: Int = 1) -> [Month] {
+		(0..<count).map { first.adding(months: $0 * step) }
 	}
 
-	@Test(arguments: [(12, true), (24, false), (24, true), (60, false), (60, true)])
-	func monthLabelsStayApart(months count: Int, atTheNarrowestPage narrow: Bool) throws {
-		let width = narrow ? PageMinimumWidthTests.available - 2 * Spacing.s5 : 900
-		let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-		let headings: [String] = (0..<count).map { (i: Int) -> String in names[(i + 6) % 12] + " " + String(2025 + (i + 6) / 12) }
-		let every = count <= 12 ? 2 : count <= 30 ? 5 : 10
-		let values: [Double] = (0..<count).map { Double($0) * 1_000_000 }
-		let frames = Frames()
-		let chart = Card {
-			Chart(0..<count, id: \.self) { (index: Int) in
-				LineMark(x: .value("Month", headings[index]), y: .value("Net worth", values[index]))
-			}
-			.chartXAxis { monthAxis(headings) }
-			.chartYAxis { moneyAxis(MoneyFormat()) }
-			.chartPlotStyle { $0.reportsFrame("plot") }
-			.frame(height: 220)
+	static func plan(_ months: [Month], plot: CGFloat?) -> [String] {
+		let headings = ReportPeriod.headings(months)
+		return AxisLabelPlan.shown(headings, widths: headings.map(AxisLabelWidth.caption), rhythm: .months(months), plot: plot).map { headings[$0] }
+	}
+
+	static func plan(_ keys: [String], unit: ReportIntervalUnit, plot: CGFloat?) -> [String] {
+		let headings = ReportPeriod.intervals(keys, unit: unit)
+		return AxisLabelPlan.shown(headings, widths: headings.map(AxisLabelWidth.caption), rhythm: AxisRhythm(unit: unit, intervals: keys), plot: plot).map { headings[$0] }
+	}
+
+	static func monthKeys(_ months: [Month]) -> [String] {
+		months.map { String(format: "%04d-%02d", $0.year, $0.month) }
+	}
+
+	static func dayKeys(from first: String, count: Int, every step: Int) -> [String] {
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = TimeZone(identifier: "UTC")!
+		let formatter = DateFormatter()
+		formatter.calendar = calendar
+		formatter.timeZone = calendar.timeZone
+		formatter.dateFormat = "yyyy-MM-dd"
+		let start = formatter.date(from: first)!
+		return (0..<count).map { formatter.string(from: calendar.date(byAdding: .day, value: $0 * step, to: start)!) }
+	}
+
+	static func yearKeys(from first: Int, count: Int) -> [String] {
+		(0..<count).map { String(first + $0) }
+	}
+
+	// MARK: Where labels land with room to spare
+
+	@Test func twelveMonthsInOneYearShowEveryMonth() {
+		let months = Self.months(from: Month(year: 2026, month: 1), count: 12)
+		#expect(Self.plan(months, plot: 2000) == ReportPeriod.headings(months))
+	}
+
+	@Test func twelveMonthsAcrossAYearEndShowEverySecondMonthFromJanuary() {
+		let fromJuly = Self.months(from: Month(year: 2025, month: 7), count: 12)
+		#expect(Self.plan(fromJuly, plot: 2000) == ["Jul 2025", "Sep 2025", "Nov 2025", "Jan 2026", "Mar 2026", "May 2026"])
+		let fromAugust = Self.months(from: Month(year: 2025, month: 8), count: 12)
+		#expect(Self.plan(fromAugust, plot: 2000) == ["Sep 2025", "Nov 2025", "Jan 2026", "Mar 2026", "May 2026", "Jul 2026"], "the first month goes without a label")
+	}
+
+	@Test func twentyFourMonthsShowJanuaryAndJuly() {
+		let months = Self.months(from: Month(year: 2025, month: 7), count: 24)
+		#expect(Self.plan(months, plot: 2000) == ["Jul 2025", "Jan 2026", "Jul 2026", "Jan 2027"])
+		#expect(Self.plan(months, plot: nil) == ["Jul 2025", "Jan 2026", "Jul 2026", "Jan 2027"], "before the plot is measured, the count alone decides")
+	}
+
+	@Test func sixtyMonthsShowEachJanuary() {
+		let months = Self.months(from: Month(year: 2022, month: 3), count: 60)
+		#expect(Self.plan(months, plot: 2000) == ["Jan 2023", "Jan 2024", "Jan 2025", "Jan 2026", "Jan 2027"])
+	}
+
+	@Test func longStepsLandOnYearsThatDivideByTwoOrFive() {
+		let months = Self.months(from: Month(year: 2017, month: 1), count: 120)
+		#expect(Self.plan(months, plot: 340) == ["Jan 2018", "Jan 2020", "Jan 2022", "Jan 2024", "Jan 2026"])
+		#expect(Self.plan(months, plot: 200) == ["Jan 2020", "Jan 2025"])
+	}
+
+	@Test func quartersLandOnRoundMonths() {
+		let keys = Self.monthKeys(Self.months(from: Month(year: 2025, month: 7), count: 8, every: 3))
+		#expect(Self.plan(keys, unit: .quarterly, plot: 2000) == ["Q3 2025", "Q1 2026", "Q3 2026", "Q1 2027"])
+	}
+
+	@Test func weeksStepFromTheFirst() {
+		let keys = Self.dayKeys(from: "2026-01-06", count: 12, every: 7)
+		#expect(AxisRhythm(unit: .weekly, intervals: keys) == .plain)
+		let headings = ReportPeriod.intervals(keys, unit: .weekly)
+		#expect(Self.plan(keys, unit: .weekly, plot: 2000) == stride(from: 0, to: 12, by: 2).map { headings[$0] })
+	}
+
+	@Test func twelveYearsOnANarrowCardLeaveRoomBetween() {
+		let keys = Self.yearKeys(from: 2015, count: 12)
+		#expect(Self.plan(keys, unit: .yearly, plot: 2000) == keys, "with room, every year")
+		let shown = Self.plan(keys, unit: .yearly, plot: 260)
+		#expect(shown.count < 12, "four digits a year don't fit twelve times in 260 pt")
+		Self.expectApart(keys, unit: .yearly, plot: 260)
+	}
+
+	@Test func thirtyOneDaysWithAYearKeepTheLastLabelInside() {
+		let keys = Self.dayKeys(from: "2025-12-10", count: 31, every: 1)
+		#expect(ReportPeriod.intervals(keys, unit: .daily).first == DatePreferences.text(civil: "2025-12-10"), "the headings carry the year")
+		for plot: CGFloat in [180, 260, 378, 600] {
+			Self.expectApart(keys, unit: .daily, plot: plot)
 		}
-		.frame(width: width)
-		.environment(\.frameReported) { id, rect in frames.byID[id] = rect }
-		let host = NSHostingView(rootView: chart.background(.surfaceWindow))
-		host.frame.size = CGSize(width: width, height: 300)
+	}
+
+	/// The plan's own picks at a plot width: inside it, and 8 pt apart by the widths it measured.
+	static func expectApart(_ keys: [String], unit: ReportIntervalUnit, plot: CGFloat, sourceLocation: SourceLocation = #_sourceLocation) {
+		let headings = ReportPeriod.intervals(keys, unit: unit)
+		let widths = headings.map(AxisLabelWidth.caption)
+		let picks = AxisLabelPlan.shown(headings, widths: widths, rhythm: AxisRhythm(unit: unit, intervals: keys), plot: plot)
+		#expect(!picks.isEmpty, "\(keys.count) at \(Int(plot)) pt labels something", sourceLocation: sourceLocation)
+		let band = plot / CGFloat(keys.count)
+		let edges = picks.map { ((CGFloat($0) + 0.5) * band - widths[$0] / 2, (CGFloat($0) + 0.5) * band + widths[$0] / 2) }
+		for (left, right) in edges {
+			#expect(left >= 0 && right <= plot, "\(keys.count) at \(Int(plot)) pt: \(left)...\(right)", sourceLocation: sourceLocation)
+		}
+		for (left, right) in zip(edges, edges.dropFirst()) {
+			#expect(right.0 - left.1 >= AxisLabelPlan.gap, "\(keys.count) at \(Int(plot)) pt", sourceLocation: sourceLocation)
+		}
+	}
+
+	@Test func agesThatNeverDivideCountFromTheFirst() {
+		let whole = (45...74).map(Double.init)
+		#expect(labelledAges(whole) == [45, 50, 55, 60, 65, 70])
+		let halves = whole.map { $0 + 0.5 }
+		#expect(labelledAges(halves) == [45.5, 50.5, 55.5, 60.5, 65.5, 70.5])
+	}
+
+	// MARK: Drawn in a window
+
+	@MainActor final class Frames {
+		var all: [String: CGRect] = [:]
+	}
+
+	typealias Page = CustomReportCardRoomTests.Page
+
+	/// The labels the plan picks at the plot width the chart reported, as they were drawn: each one
+	/// inside the plot, no wider than the plan measured it, and 8 pt or more from the next.
+	static func expectDrawnApart(
+		_ frames: Frames, plot key: String, labels prefix: String, headings: [String], widths: [CGFloat], rhythm: AxisRhythm, _ label: String,
+		sourceLocation: SourceLocation = #_sourceLocation
+	) throws {
+		let plot = try #require(frames.all[key], "\(label): the plot reported its frame", sourceLocation: sourceLocation)
+		let picks = AxisLabelPlan.shown(headings, widths: widths, rhythm: rhythm, plot: plot.width)
+		#expect(!picks.isEmpty, "\(label): a \(Int(plot.width)) pt plot labels something", sourceLocation: sourceLocation)
+		let drawn = try picks.map { try #require(frames.all[prefix + headings[$0]], "\(label): \(headings[$0]) is drawn", sourceLocation: sourceLocation) }
+		for (pick, rect) in zip(picks, drawn) {
+			#expect(rect.width <= widths[pick] + 0.5, "\(label): \(headings[pick]) draws \(rect.width) pt, measured \(widths[pick])", sourceLocation: sourceLocation)
+			#expect(rect.minX >= plot.minX - 0.5 && rect.maxX <= plot.maxX + 0.5, "\(label): \(headings[pick]) at \(rect.minX)...\(rect.maxX) leaves the plot \(plot.minX)...\(plot.maxX)", sourceLocation: sourceLocation)
+		}
+		for ((left, right), (a, b)) in zip(zip(drawn, drawn.dropFirst()), zip(picks, picks.dropFirst())) {
+			#expect(right.minX - left.maxX >= AxisLabelPlan.gap - 0.5, "\(label): \(headings[a]) and \(headings[b]) are \(right.minX - left.maxX) pt apart", sourceLocation: sourceLocation)
+		}
+	}
+
+	static func draw(_ view: some View, size: CGSize, until key: String) async throws -> Frames {
+		let frames = Frames()
+		let host = NSHostingView(rootView: view
+			.frame(width: size.width, height: size.height)
+			.environment(\.frameReported) { id, rect in frames.all[id] = rect }
+			.background(.surfaceWindow))
+		host.frame.size = size
 		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
 		window.isReleasedWhenClosed = false
 		window.contentView = host
 		defer { window.close() }
-		host.layoutSubtreeIfNeeded()
-		RunLoop.main.run(until: .now.addingTimeInterval(0.6))
-		host.layoutSubtreeIfNeeded()
-
-		let plot = try #require(frames.byID["plot"], "the plot reported its frame")
-		let labels = frames.byID.filter { $0.key.hasPrefix("month.") }.map { (heading: String($0.key.dropFirst(6)), width: $0.value.width) }
-			.sorted { headings.firstIndex(of: $0.heading)! < headings.firstIndex(of: $1.heading)! }
-		#expect(labels.map(\.heading) == stride(from: 0, to: count, by: every).map { headings[$0] }, "\(count) months at \(Int(width)) pt: \(labels.map(\.heading))")
-		let band = plot.width / CGFloat(count)
-		func center(_ heading: String) -> CGFloat { plot.minX + (CGFloat(headings.firstIndex(of: heading)!) + 0.5) * band }
-		for (left, right) in zip(labels, labels.dropFirst()) {
-			let gap = center(right.heading) - center(left.heading) - (left.width + right.width) / 2
-			#expect(gap >= 8, "\(left.heading) and \(right.heading) are \(gap) pt apart, \(count) months at \(Int(width)) pt")
+		for _ in 0..<100 where frames.all[key] == nil {
+			host.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(20))
 		}
+		for _ in 0..<5 {
+			host.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(40))
+		}
+		try #require(frames.all[key] != nil, "the chart draws at \(size)")
+		return frames
+	}
+
+	static func report(_ keys: [String], unit: ReportIntervalUnit) -> CustomReportView {
+		let balances = { (amount: Int64) in
+			CustomReportBalances(totalAssets: 0, totalDebts: amount, netAssets: 0, netDebts: amount, totalTotals: amount)
+		}
+		let start = { (key: String) in key.count == 4 ? "\(key)-01-01" : key.count == 7 ? "\(key)-01" : key }
+		let cell = { (key: String, amount: Int64) in
+			CustomReportCell(interval: key, start: start(key), end: start(key), amount: amount, balances: balances(amount), change: 0)
+		}
+		let groups = ["Groceries", "Dining out"].enumerated().map { place, name in
+			let amounts = keys.indices.map { -Int64(20_000 * (place + 1) + 700 * ($0 % 5)) }
+			return CustomReportGroup(
+				id: name.lowercased(), name: name, uncategorized: nil, amount: amounts.reduce(0, +), balances: balances(amounts.reduce(0, +)),
+				intervals: zip(keys, amounts).map { cell($0, $1) }
+			)
+		}
+		let intervals = keys.indices.map { index in
+			CustomReportInterval(
+				interval: cell(keys[index], groups.reduce(0) { $0 + $1.intervals[index].amount }),
+				stacked: groups.map { StackedAmount(key: $0.id, amount: $0.intervals[index].amount) }
+			)
+		}
+		let total = groups.reduce(0) { $0 + $1.amount }
+		var settings = StubReports.settings(id: "axis", name: "Spending by envelope", groupBy: .category, totalMode: false, graph: "LineGraph")
+		settings.interval = unit
+		return CustomReportView(
+			settings: settings,
+			data: CustomReportData(start: start(keys[0]), end: start(keys[keys.count - 1]), groups: groups, intervals: intervals, total: total, totals: balances(total)),
+			problem: nil
+		)
+	}
+
+	static func card(_ keys: [String], unit: ReportIntervalUnit, columns: Int64, page: Page) async throws -> Frames {
+		let card = DashboardCard(
+			id: "axis", kind: .customReport, rawKind: "custom-report", x: 0, y: 0, width: columns, height: 2, config: .empty,
+			content: .customReport(report: report(keys, unit: unit))
+		)
+		let size = CGSize(width: CGFloat(columns) * page.column + CGFloat(columns - 1) * DashboardGrid.gap, height: DashboardGrid.height(2))
+		return try await draw(DashboardCardFace(card: card, format: MoneyFormat(currencySymbol: "$")), size: size, until: "customReport.plot")
+	}
+
+	static func expectCard(_ keys: [String], unit: ReportIntervalUnit, columns: Int64, page: Page, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let frames = try await card(keys, unit: unit, columns: columns, page: page)
+		let headings = ReportPeriod.intervals(keys, unit: unit)
+		try expectDrawnApart(
+			frames, plot: "customReport.plot", labels: "month.", headings: headings, widths: headings.map(AxisLabelWidth.caption),
+			rhythm: AxisRhythm(unit: unit, intervals: keys), "\(keys.count) \(unit) on \(columns) columns, \(page) page", sourceLocation: sourceLocation
+		)
+	}
+
+	@Test(arguments: [6, 12, 24], [Int64(2), 3, 4, 6])
+	func monthsOnACard(count: Int, columns: Int64) async throws {
+		let keys = Self.monthKeys(Self.months(from: Month(year: 2026, month: 12).adding(months: -count), count: count))
+		for page in Page.allCases {
+			try await Self.expectCard(keys, unit: .monthly, columns: columns, page: page)
+		}
+	}
+
+	@Test(arguments: [Int64(2), 3, 4])
+	func twelveYearsOnANarrowCard(columns: Int64) async throws {
+		for page in Page.allCases {
+			try await Self.expectCard(Self.yearKeys(from: 2015, count: 12), unit: .yearly, columns: columns, page: page)
+		}
+	}
+
+	@Test(arguments: [Int64(2), 3, 4, 6])
+	func thirtyOneDaysWithAYearOnACard(columns: Int64) async throws {
+		for page in Page.allCases {
+			try await Self.expectCard(Self.dayKeys(from: "2025-12-10", count: 31, every: 1), unit: .daily, columns: columns, page: page)
+		}
+	}
+
+	/// A custom report's own page beside its legend in the narrowest window leaves the chart about 378 pt.
+	@Test(arguments: [
+		("6 weeks", ReportIntervalUnit.weekly, "2025-12-01", 6, 7), ("12 weeks", .weekly, "2025-11-10", 12, 7),
+		("60 days", .daily, "2025-11-10", 60, 1), ("31 days", .daily, "2025-12-10", 31, 1)
+	])
+	func aReportPageBesideItsLegend(name: String, unit: ReportIntervalUnit, first: String, count: Int, step: Int) async throws {
+		let keys = Self.dayKeys(from: first, count: count, every: step)
+		let view = Self.report(keys, unit: unit)
+		let data = try #require(view.data)
+		let frames = try await Self.draw(
+			CustomReportChart(data: data, settings: view.settings, format: MoneyFormat(currencySymbol: "$"), expanded: true),
+			size: CGSize(width: 378, height: 300), until: "customReport.plot"
+		)
+		let headings = ReportPeriod.intervals(keys, unit: unit)
+		#expect(headings.first == DatePreferences.text(civil: first), "\(name): the headings carry the year")
+		try Self.expectDrawnApart(
+			frames, plot: "customReport.plot", labels: "month.", headings: headings, widths: headings.map(AxisLabelWidth.caption),
+			rhythm: AxisRhythm(unit: unit, intervals: keys), "\(name) at 378 pt"
+		)
+	}
+
+	/// The standard reports' net worth chart, with amounts down the side, on the narrowest page and a wide one.
+	@Test(arguments: [12, 24, 60], [true, false])
+	func aStandardReportsMonths(count: Int, narrow: Bool) async throws {
+		let width = narrow ? PageMinimumWidthTests.available - 2 * Spacing.s5 : 900
+		let months = Self.months(from: Month(year: 2025, month: 7), count: count)
+		let headings = ReportPeriod.headings(months)
+		let frames = try await Self.draw(AxisProbe(headings: headings, months: months), size: CGSize(width: width, height: 260), until: "probe.plot")
+		try Self.expectDrawnApart(
+			frames, plot: "probe.plot", labels: "month.", headings: headings, widths: headings.map(AxisLabelWidth.caption),
+			rhythm: .months(months), "\(count) months at \(Int(width)) pt"
+		)
+	}
+
+	private struct AxisProbe: View {
+		let headings: [String]
+		let months: [Month]
+		@State private var plot: CGFloat?
+
+		var body: some View {
+			Card {
+				Chart(headings.indices, id: \.self) { index in
+					LineMark(x: .value("Month", headings[index]), y: .value("Net worth", Double(index) * 1_000_000))
+				}
+				.chartXAxis { monthAxis(headings, rhythm: .months(months), plot: plot) }
+				.chartYAxis { moneyAxis(MoneyFormat()) }
+				.plotWidth($plot, reportedAs: "probe.plot")
+				.frame(height: 220)
+			}
+		}
+	}
+
+	/// Net profit prints each labelled month's figure under it, so the wider of the two is what must fit.
+	@Test(arguments: [6, 12, 24], [true, false])
+	func netProfitsMonthsAndFigures(count: Int, narrow: Bool) async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let model = NetProfitModel(workspace: workspace, thisMonth: ReportLayoutTests.november)
+		await model.setCustom(first: ReportLayoutTests.november.adding(months: 1 - count), last: ReportLayoutTests.november)
+		let columns = try #require(model.report?.months)
+		#expect(columns.count == count)
+		let width = narrow ? ReportLayoutTests.narrowest : ReportLayoutTests.fullScreen
+		let frames = try await Self.draw(NetProfitChart(model: model), size: CGSize(width: width - 2 * Spacing.s5, height: 280), until: "netProfit.plot")
+		let headings = columns.map(model.heading)
+		try Self.expectDrawnApart(
+			frames, plot: "netProfit.plot", labels: "netProfit.month.", headings: headings,
+			widths: columns.map { NetProfitChart.labelWidth(model.heading($0), net: $0.netProfit.total, format: model.format) },
+			rhythm: AxisRhythm(columns.map(\.month)), "net profit, \(count) months at \(Int(width)) pt"
+		)
 	}
 }
