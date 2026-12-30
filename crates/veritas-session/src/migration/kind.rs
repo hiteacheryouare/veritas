@@ -185,9 +185,10 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 		};
 		if let Some(other) = visible_with(data, kind)? {
 			suggestion.confidence = Confidence::Shown;
-			suggestion
-				.conflicts
-				.push(format!("You already count {other} as {}.", kind_words(kind)));
+			suggestion.conflicts.push(format!(
+				"You already count {other} as {}.",
+				kind_words(kind)
+			));
 		}
 		suggestion.kind_change = Some(change.0);
 		suggestion.effects = change.1;

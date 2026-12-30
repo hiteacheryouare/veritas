@@ -363,7 +363,9 @@ pub fn preview(data: &BudgetData, source: Source) -> Result<Vec<Match>, CoreErro
 		CoreError::Invalid(if reason.is_empty() {
 			"We can't find this rule's matches, so use Actual for this one.".to_owned()
 		} else {
-			format!("We can't find this rule's matches because of {reason}, so use Actual for this one.")
+			format!(
+				"We can't find this rule's matches because of {reason}, so use Actual for this one."
+			)
 		})
 	})?;
 	let planned = apply_rule(data, &rule, &ids, 0.0)?;

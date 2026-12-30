@@ -343,9 +343,7 @@ impl Bill {
 		validate_schedule_date(&raw).map_err(invalid)?;
 		match &self.date {
 			BillDate::Once(date) if !in_actuals_years(&date.to_string()) => {
-				return Err(invalid(
-					"Choose a date from Jan 1, 1995 to Dec 31, 2099.",
-				));
+				return Err(invalid("Choose a date from Jan 1, 1995 to Dec 31, 2099."));
 			}
 			BillDate::Once(_) => {}
 			BillDate::Repeat(repeat) => {
@@ -417,7 +415,9 @@ impl Bill {
 			Ok(None) => Err(invalid(
 				"This bill never comes due, because it ends before its first date.",
 			)),
-			Err(error) => Err(invalid(format!("This bill never comes due, because {error}."))),
+			Err(error) => Err(invalid(format!(
+				"This bill never comes due, because {error}."
+			))),
 		}
 	}
 
@@ -503,8 +503,7 @@ impl Bill {
 
 	/// Saving this bill over an existing schedule rule.
 	pub fn edit_rule(&self, rule: &Rule, today: CivilDate) -> Result<EditedRule, CoreError> {
-		let unreadable =
-			|| invalid("We can't read this bill's settings, so edit it in Actual.");
+		let unreadable = || invalid("We can't read this bill's settings, so edit it in Actual.");
 		let old: Vec<&str> = array_items(&rule.conditions_json).ok_or_else(unreadable)?;
 		let old_values: Vec<Value> = old
 			.iter()

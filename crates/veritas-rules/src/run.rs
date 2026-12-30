@@ -132,9 +132,7 @@ fn gap_reason(gap: &Gap) -> String {
 
 fn eval_reason(error: &EvalError) -> String {
 	match error {
-		EvalError::Recurrence(_) => {
-			"a repeating date we can't work out the way Actual does".into()
-		}
+		EvalError::Recurrence(_) => "a repeating date we can't work out the way Actual does".into(),
 		other => other.to_string(),
 	}
 }

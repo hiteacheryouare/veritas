@@ -238,7 +238,10 @@ fn matches(budget: &BudgetData, condition: &Condition, row: &ViewRow) -> Result<
 			regexp(condition, &row.name(budget, field).unwrap_or_default())?
 		}
 		(FieldKind::Text, _, _) if field == Field::PayeeName => {
-			return Err("a payee name condition, which Actual can't check against past transactions".to_owned());
+			return Err(
+				"a payee name condition, which Actual can't check against past transactions"
+					.to_owned(),
+			);
 		}
 		(FieldKind::Text, Op::Is, V::Text(value)) => {
 			let actual = row.text(field).map(str::to_lowercase);
@@ -300,7 +303,10 @@ fn matches(budget: &BudgetData, condition: &Condition, row: &ViewRow) -> Result<
 			day >= *num1.min(num2) && day <= *num1.max(num2)
 		}
 		(FieldKind::Date, _, V::Date(DateValue::Recur(_))) => {
-			return Err("a repeating date condition, which we can't check against past transactions".to_owned());
+			return Err(
+				"a repeating date condition, which we can't check against past transactions"
+					.to_owned(),
+			);
 		}
 		(FieldKind::Date, op, V::Date(date)) => {
 			let day = t.date.naive();
@@ -454,7 +460,9 @@ impl RuleActions {
 			.collect();
 		if !lines.is_empty() && !transaction.is_child {
 			if name.is_some() {
-				return Err("a split that also names a new payee, which Actual saves wrongly".into());
+				return Err(
+					"a split that also names a new payee, which Actual saves wrongly".into(),
+				);
 			}
 			crate::run::split(transaction, &lines).map_err(str::to_owned)?;
 		}

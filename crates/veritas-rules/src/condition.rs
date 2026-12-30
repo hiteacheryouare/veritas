@@ -343,9 +343,7 @@ fn parse_date_string(text: &str) -> Result<DateValue, Gap> {
 				.zip(parts)
 				.all(|(piece, len)| piece.len() == *len && digits(piece))
 	};
-	let other_form = || {
-		unsupported(format!("a date written as \"{text}\", which we can't read"))
-	};
+	let other_form = || unsupported(format!("a date written as \"{text}\", which we can't read"));
 	match js_length(text) {
 		10 => match js::strict_date(text) {
 			Some(date) => Ok(DateValue::Day(date)),
@@ -451,9 +449,7 @@ impl Condition {
 		let op_name = item.get("op").and_then(Value::as_str).unwrap_or_default();
 		let op = Op::from_stored(op_name)
 			.filter(|op| op.valid_for(field))
-			.ok_or_else(|| {
-				Gap::RejectedByActual(String::new())
-			})?;
+			.ok_or_else(|| Gap::RejectedByActual(String::new()))?;
 		let value = item.get("value");
 		let kind = field.kind();
 		if matches!(

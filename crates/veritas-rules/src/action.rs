@@ -158,7 +158,9 @@ impl Action {
 					None => return unsupported(""),
 				},
 				Some("remainder") => SplitMethod::Remainder,
-				Some("formula") => return unsupported("a split that works out its amount with a formula"),
+				Some("formula") => {
+					return unsupported("a split that works out its amount with a formula");
+				}
 				_ => return unsupported(""),
 			};
 			return Ok(Action::SplitAmount { split, method });
@@ -325,9 +327,7 @@ impl Action {
 fn parse_set(field: Field, value: Option<&Value>) -> Result<SetField, Gap> {
 	Ok(match field {
 		Field::Payee => SetField::Payee(text_or_null(value)?.map(PayeeId::new)),
-		Field::Category => {
-			SetField::Category(text_or_null(value)?.map(CategoryId::new))
-		}
+		Field::Category => SetField::Category(text_or_null(value)?.map(CategoryId::new)),
 		Field::Account => match value {
 			Some(Value::String(id)) => SetField::Account(AccountId::new(id.clone())),
 			_ => return unsupported(""),

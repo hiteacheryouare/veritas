@@ -171,8 +171,8 @@ fn report_rows(inputs: &Inputs<'_>, suggestion: &Suggestion) -> Result<Vec<Row>,
 		.widgets
 		.get(&id)
 		.ok_or_else(|| refuse("That dashboard card no longer exists."))?;
-	let report =
-		report::widget_report(data, widget).ok_or_else(|| refuse("That report no longer exists."))?;
+	let report = report::widget_report(data, widget)
+		.ok_or_else(|| refuse("That report no longer exists."))?;
 	let value = WidgetOverride {
 		widget: id.clone(),
 		native_type: suggestion

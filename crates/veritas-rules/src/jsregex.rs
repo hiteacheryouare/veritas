@@ -50,8 +50,7 @@ impl JsPattern {
 			return Err("a regex longer than 10,000 characters".into());
 		}
 		let mut non_boundary = false;
-		let translated = translate(source, &mut non_boundary)
-			.map_err(|_| UNSURE.to_owned())?;
+		let translated = translate(source, &mut non_boundary).map_err(|_| UNSURE.to_owned())?;
 		if translated.len() > MAX_TRANSLATED_BYTES {
 			return Err(UNSURE.into());
 		}
@@ -228,10 +227,7 @@ fn translate(source: &str, non_boundary: &mut bool) -> Result<String, ()> {
 							i += 2;
 						}
 						(Some('<'), Some(&next)) if next != '=' && next != '!' => {
-							let close = chars[i + 2..]
-								.iter()
-								.position(|c| *c == '>')
-								.ok_or(())?;
+							let close = chars[i + 2..].iter().position(|c| *c == '>').ok_or(())?;
 							let name: String = chars[i + 2..i + 2 + close].iter().collect();
 							if name.is_empty()
 								|| !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -450,10 +446,7 @@ mod tests {
 		let fits = MAX_TRANSLATED_BYTES / per_space;
 		assert!(fits * 2 < MAX_SOURCE_CHARS);
 		assert!(JsPattern::new(&"\\s".repeat(fits)).is_ok());
-		assert_eq!(
-			JsPattern::new(&"\\s".repeat(fits + 1)).unwrap_err(),
-			UNSURE
-		);
+		assert_eq!(JsPattern::new(&"\\s".repeat(fits + 1)).unwrap_err(), UNSURE);
 	}
 
 	#[test]
