@@ -138,4 +138,32 @@ struct RevealedLineTests {
 			}
 		}
 	}
+
+	/// The words no longer say where to look, so the line and the reason are both on screen.
+	@Test func whySaveStoppedIsOverTheButtonsAndTheLineIsInView() async throws {
+		try await InterestScreens.on {
+			try await PinnedClock.hold { clock in
+				let (workspace, pay) = try await InterestScreens.moveCountedTwice()
+				pay.interestCategoryID = "interest"
+				pay.interest.type("0")
+				await pay.refreshPreview()
+				let window = shown(MoveMoneySheet(model: pay), height: WorkspaceWindow.minimumSize.height)
+				defer { window.close() }
+				_ = try await Press.enabled("moveMoney.save", in: window)
+				let steps = workspace.stepCount
+				try await comesIntoView("moveMoney.countedTwice", in: window) {
+					clock.moveOn()
+					pay.interest.type("100.00")
+					try #require(window.keyDown(.return, at: clock.now))
+				}
+				_ = try await Press.find("save.stopped", in: window)
+				let scroll = try body(of: window)
+				await window.settle(0.6)
+				let stop = try #require(frame(of: "save.stopped", in: window)), save = try #require(frame(of: "moveMoney.useOurs", in: window))
+				#expect(stop.maxY <= scroll.convert(scroll.bounds, to: nil).minY + 1, "it's outside the part that scrolls")
+				#expect(stop.minY >= save.maxY, "and over the buttons")
+				#expect(workspace.stepCount == steps && window.center.entries.count == 1)
+			}
+		}
+	}
 }

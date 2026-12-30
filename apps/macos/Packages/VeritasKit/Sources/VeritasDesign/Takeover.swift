@@ -517,6 +517,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	@State private var noteHeight: CGFloat = 0
 	@State private var closeID = UUID()
 	@State private var revealed: [Revealed] = []
+	@State private var lastRevealed: String?
 	@State private var position = ScrollPosition()
 	@State private var typing = DialogTyping()
 	@State private var reach = DialogReach()
@@ -646,7 +647,13 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 			.onPreferenceChange(RevealedKey.self) { [$revealed] in $revealed.wrappedValue = $0 }
 			.onChange(of: revealed.map(\.id)) { old, new in
 				guard let first = new.first(where: { !old.contains($0) }) else { return }
+				lastRevealed = first
 				Task { Motion.perform(.fast) { reveal(first, with: scroller) } }
+			}
+			// The line over the footer takes its room from the body, which can hide what it's about.
+			.onScrollGeometryChange(for: CGFloat.self, of: \.containerSize.height) { before, now in
+				guard note != nil, now < before, let lastRevealed, revealed.contains(where: { $0.id == lastRevealed }) else { return }
+				Task { Motion.perform(.fast) { reveal(lastRevealed, with: scroller) } }
 			}
 		}
 		.scrollBounceBehavior(.basedOnSize)
