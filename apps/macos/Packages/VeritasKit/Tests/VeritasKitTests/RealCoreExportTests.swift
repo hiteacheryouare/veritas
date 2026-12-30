@@ -24,8 +24,8 @@ struct RealCoreExportTests {
 			for name in ["Veritas Plan.csv", "README.txt", "Accounts/"] {
 				#expect(file.bytes.range(of: Data(name.utf8)) != nil, Comment(rawValue: name))
 			}
-			#expect(file.losses.contains { $0.hasPrefix("Categories, splits, budgets, flags and cleared state can't go into YNAB by file") })
-			#expect(file.losses.contains { $0.contains("YNAB can't import it") })
+			#expect(file.losses.contains { $0.hasPrefix("Only each transaction's date, payee, memo and amount can go into YNAB by file") })
+			#expect(file.losses.contains { $0.contains("YNAB can't import a plan file") })
 			#expect(budget.workspace.alert == nil)
 		}
 	}

@@ -88,7 +88,7 @@ fn csv_2_1_encodings() {
 	.unwrap_err();
 	assert_eq!(
 		refused.to_string(),
-		"This file is UTF-16. Save it as CSV UTF-8 and try again."
+		"This file is UTF-16, so save it as CSV UTF-8 and try again."
 	);
 }
 
@@ -118,7 +118,7 @@ fn an_unclosed_quote_refuses_the_file_and_names_the_record() {
 	})
 	.unwrap_err();
 	assert!(matches!(error, ImportError::Malformed(_)));
-	assert!(error.to_string().contains("record 3"), "{error}");
+	assert!(error.to_string().contains("row 3"), "{error}");
 }
 
 #[test]
@@ -334,7 +334,7 @@ fn csv_e5_the_balance_column() {
 		&|m| m.to_string(),
 	);
 	assert!(lines.iter().any(|l| l.message
-		== "The balance column doesn't agree with the amounts on 1 pair of rows, so it isn't offered as the statement balance."));
+		== "The balance column doesn't agree with the amounts on 1 pair of rows, so we don't offer it as the statement balance."));
 
 	let reversed = balance_file(&[
 		("2026-01-02", "25.00", "975.00"),

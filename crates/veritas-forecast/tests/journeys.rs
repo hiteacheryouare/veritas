@@ -228,7 +228,7 @@ fn household_projection_moves_each_account_by_its_own_flows() {
 	);
 	assert_eq!(
 		projection.band.label(),
-		"Based on 6 months of history, not a statistical range"
+		"Rough range from 6 months of history"
 	);
 }
 

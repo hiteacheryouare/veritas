@@ -1347,11 +1347,9 @@ pub(crate) mod tests {
 			.unwrap()
 		};
 		let (notice, finding) = as_yen(&core);
-		assert!(
-			notice
-				.unwrap()
-				.starts_with("Amounts in this budget are read at 2 decimals")
-		);
+		assert!(notice.unwrap().starts_with(
+			"Some budget amounts, holds or goals in this budget may show 100 times too small"
+		));
 		let finding = finding.unwrap();
 		assert_eq!(finding.check, crate::AuditCheck::OldScaleAmounts);
 		assert!(finding.detail.unwrap().contains("budget amounts"));
@@ -5715,7 +5713,7 @@ pub(crate) mod tests {
 				monthly("2026-11-20"),
 				false,
 			);
-			assert_eq!(refused(range), "A range needs two different amounts");
+			assert_eq!(refused(range), "A range needs two different amounts.");
 			let mut weekly = rent(
 				&checking,
 				BillAmount::Exact { amount: -100 },
@@ -5728,7 +5726,7 @@ pub(crate) mod tests {
 			}
 			assert_eq!(
 				refused(weekly),
-				"Only monthly bills can repeat on chosen days"
+				"Only monthly bills can repeat on chosen days."
 			);
 
 			let mut paycheck = rent(

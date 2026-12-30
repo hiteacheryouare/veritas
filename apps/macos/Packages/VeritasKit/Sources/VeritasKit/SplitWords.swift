@@ -77,7 +77,7 @@ public enum SplitWords {
 	}
 
 	/// The core's own words when a split no longer matches its envelope.
-	static let balanceChanged = "This envelope's balance changed while the dialog was open, and the amounts no longer matched it. The figures are up to date now, so check them and try again."
+	static let balanceChanged = "This envelope's balance changed while this was open, so we saved nothing. Check the new figures before you go ahead."
 	public static let moveLater = "Move it to"
 
 	public static func belowZeroLater(_ month: String, amount: String) -> String {

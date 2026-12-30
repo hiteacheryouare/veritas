@@ -44,6 +44,22 @@ pub struct RunOutcome {
 	pub reasons: BTreeMap<RuleId, String>,
 }
 
+/// Why rules couldn't run, as " (a; b)": each reason once, in order, and none that is blank.
+/// Nothing at all when no reason has words.
+pub fn reasons_in_parentheses<'a>(reasons: impl IntoIterator<Item = &'a str>) -> String {
+	let mut said: Vec<&str> = Vec::new();
+	for reason in reasons {
+		if !reason.is_empty() && !said.contains(&reason) {
+			said.push(reason);
+		}
+	}
+	if said.is_empty() {
+		String::new()
+	} else {
+		format!(" ({})", said.join("; "))
+	}
+}
+
 /// Where `set payee_name` finds or makes its payee. `None` when more than
 /// one live payee has the name: Actual's `getPayeeByName` has no `ORDER BY`,
 /// so which one it takes depends on SQLite's row order, and the rule is
@@ -132,9 +148,7 @@ fn gap_reason(gap: &Gap) -> String {
 
 fn eval_reason(error: &EvalError) -> String {
 	match error {
-		EvalError::Recurrence(_) => {
-			"a repeating date Veritas can't expand the way Actual does".into()
-		}
+		EvalError::Recurrence(_) => "a repeating date we can't work out the way Actual does".into(),
 		other => other.to_string(),
 	}
 }
@@ -321,7 +335,7 @@ impl RuleBook {
 							// A payee still waiting on its name would be copied into
 							// the new lines unresolved, which Actual then stores.
 							if new_payee {
-								return Err("a split while naming a new payee, which Actual stores wrongly".into());
+								return Err("a split that also names a new payee, which Actual saves wrongly".into());
 							}
 							split(&mut next, &lines).map_err(str::to_owned)?;
 						}
@@ -330,7 +344,7 @@ impl RuleBook {
 							{
 								Some(name) => Some(payees.find_or_create(name).ok_or_else(|| {
 									format!(
-										"a payee name, {name}, that more than one payee shares, so Actual's pick depends on how its database orders them"
+										"the payee name {name}, which more than one payee has, so Actual could pick either; merge or rename them to fix it"
 									)
 								})?),
 								None => None,
@@ -372,8 +386,8 @@ impl RuleBook {
 /// skips ahead).
 pub(crate) fn split(parent: &mut RuleTransaction, actions: &[&Action]) -> Result<(), &'static str> {
 	const PAST_THE_END: &str =
-		"split lines numbered past the end, which make Actual stop with an error";
-	const TOO_LARGE: &str = "split amounts too large to work out exactly";
+		"a split line number that skips ahead, which stops Actual with an error";
+	const TOO_LARGE: &str = "split amounts too large to work out to the cent";
 	let line = |payee: Option<PayeeId>, category: Option<CategoryId>| SplitLine {
 		amount: Money::ZERO,
 		payee,
@@ -753,7 +767,7 @@ mod tests {
 			["skips"]
 		);
 		assert!(outcome.partial.splits.is_empty());
-		assert!(outcome.reasons[&RuleId::new("skips")].contains("past the end"));
+		assert!(outcome.reasons[&RuleId::new("skips")].contains("skips ahead"));
 
 		let mut budget = self::budget();
 		split_rule(
@@ -942,7 +956,7 @@ mod tests {
 		);
 		assert!(
 			outcome.reasons[&RuleId::new("rename")]
-				.starts_with("a payee name, amazon, that more than one payee shares")
+				.starts_with("the payee name amazon, which more than one payee has")
 		);
 	}
 
@@ -977,7 +991,7 @@ mod tests {
 		let templated = run(&budget, &transaction("x"));
 		assert_eq!(
 			templated.reasons[&RuleId::new("template")],
-			"a template action"
+			"an action that fills in text from a template"
 		);
 	}
 
@@ -1436,5 +1450,39 @@ mod tests {
 				);
 			}
 		}
+	}
+
+	#[test]
+	fn a_bills_note_says_each_reason_once_and_none_that_are_blank() {
+		let note = |reasons: &[(&str, &str)]| {
+			LeftBill {
+				schedule: ScheduleId::new("rent"),
+				by: LeftBy::Service,
+				partial: transaction("Rent"),
+				undetermined: reasons.iter().map(|(rule, _)| RuleId::new(*rule)).collect(),
+				reasons: reasons
+					.iter()
+					.map(|(rule, reason)| (RuleId::new(*rule), (*reason).to_owned()))
+					.collect(),
+			}
+			.note()
+		};
+		let plain = "We left this bill for Actual, because it has settings only Actual can apply. Actual posts it the next time it opens this budget.";
+		assert_eq!(note(&[]), plain);
+		assert_eq!(note(&[("a", "")]), plain);
+		assert_eq!(note(&[("a", ""), ("b", "")]), plain);
+		assert_eq!(
+			note(&[("a", "a template action")]),
+			"We left this bill for Actual, because it has settings only Actual can apply (a template action). Actual posts it the next time it opens this budget."
+		);
+		assert_eq!(
+			note(&[
+				("a", "a template action"),
+				("b", ""),
+				("c", "a payee name two payees share"),
+				("d", "a template action"),
+			]),
+			"We left this bill for Actual, because it has settings only Actual can apply (a template action; a payee name two payees share). Actual posts it the next time it opens this budget."
+		);
 	}
 }

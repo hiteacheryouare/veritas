@@ -46,7 +46,22 @@ struct UpgradeScreenshotTests {
 		let goal = try #require(model.confirming.first { $0.key == "goal:vacation" }?.goalPreview)
 		let lines = UpgradeWords.goalLines(goal, format: workspace.format)
 		#expect(lines.contains { $0.hasPrefix("The Goals screen lists it with a suggested") && $0.contains("8 months") }, "MIG-2.4")
+		let kind = try #require(model.confirming.first { $0.key == "kind:carloan" }?.kindChange)
+		#expect(UpgradeWords.kindChange(kind, format: workspace.format, reverting: false) == "2 moves between accounts, 771.00 in all, will count as debt paydown instead of spending.")
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "confirm", size: CGSize(width: 560, height: 520))
+	}
+
+	@Test func eachAccountNamesItsTypeOnce() async throws {
+		let (workspace, model) = await loaded()
+		model.step = .accounts
+		let carLoan = try #require(model.accountRows.first { $0.detected.accountId == "carloan" })
+		await model.choose(try #require(carLoan.chosen.choices.first { $0.code == "vehicle" }), for: carLoan)
+		try #require(model.accountRows.contains { $0.chosen.label != nil }, "the car loan has a type picked")
+		let texts = try DrawnText.texts(in: UpgradeSheet(model: model, format: workspace.format), size: CGSize(width: 560, height: 2000))
+		for row in model.accountRows {
+			let shown = texts.drop { !$0.hasPrefix(row.chosen.name) }.dropFirst().prefix { !$0.hasSuffix("budget") }
+			#expect(shown.filter { $0 == row.chosen.headline }.count == 1, "\(row.chosen.name) names \(row.chosen.headline) once: \(Array(shown))")
+		}
 	}
 
 	@Test func anAccountTypeChosenOnTheAccountsStepIsConfirmedAndApplied() async throws {

@@ -302,7 +302,7 @@ impl LoanPayment {
 	pub(crate) fn check(&self, dates: &[(CivilDate, Money)]) -> Result<(), CoreError> {
 		if self.escrow.is_negative() || dates.iter().any(|(_, payment)| payment.is_negative()) {
 			return Err(CoreError::Invalid(format!(
-				"{}: a loan payment and its escrow can't be negative",
+				"{}'s payment and escrow can't be below 0.",
 				self.name
 			)));
 		}

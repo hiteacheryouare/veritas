@@ -25,7 +25,7 @@ use crate::snapshot::{SNAPSHOTS_DIR, SnapshotReason, take_snapshot};
 use crate::wallet::card_row_edits;
 
 /// The self-check found the export and the budget different.
-pub(crate) const EXPORT_MISMATCH: &str = "We checked the export against the budget and they didn't match, so nothing was written. Budget › Check Budget for Problems… may find the cause.";
+pub(crate) const EXPORT_MISMATCH: &str = "The export didn't match the budget, so we didn't save the file. Budget › Check Budget for Problems… may find the cause.";
 
 impl Backend for WorkingCopy {
 	fn open(db: &Path, access: StoreAccess) -> Result<Self, CoreError> {

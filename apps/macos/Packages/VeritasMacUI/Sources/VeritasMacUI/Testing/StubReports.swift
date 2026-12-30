@@ -295,7 +295,7 @@ final class StubReports: @unchecked Sendable {
 
 	static func view(_ settings: CustomReportSettings) -> CustomReportView {
 		if settings.balanceType == .budgeted {
-			return CustomReportView(settings: settings, data: nil, problem: "Veritas can't evaluate this report yet: the Budgeted balance type")
+			return CustomReportView(settings: settings, data: nil, problem: "We can't show this report yet: the Budgeted balance type.")
 		}
 		let period = Self.period(settings)
 		let months = period.months

@@ -419,15 +419,15 @@ fn a_line_actuals_card_cant_draw_is_named_in_the_problem() {
 	for (series, message) in [
 		(
 			json!([{"id": "a", "name": "Fine", "conditions": [], "conditionsOp": "and"}, {"id": "b", "conditions": [], "conditionsOp": "and"}]),
-			"Line 2 has no name, so this card can't be drawn.",
+			"Line 2 has no name, so we can't show this card.",
 		),
 		(
 			json!([{"id": "a", "name": "Checking", "accounts": null, "conditions": [], "conditionsOp": "and"}]),
-			"Line 1 (\"Checking\") has its accounts set to null, so this card can't be drawn.",
+			"Line 1 (\"Checking\") has no accounts chosen, so we can't show this card.",
 		),
 		(
 			json!([{"id": "a", "name": "Odd", "accounts": [7], "conditions": [], "conditionsOp": "and"}]),
-			"Line 1 (\"Odd\") lists accounts Veritas can't read, so this card can't be drawn.",
+			"Line 1 (\"Odd\") lists accounts we don't recognize, so we can't show this card.",
 		),
 	] {
 		let text = january_meta(json!({ "series": series })).to_string();

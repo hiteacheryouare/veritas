@@ -171,7 +171,7 @@ fn live_target_category(data: &BudgetData, id: &CategoryId) -> Result<(), CoreEr
 			id: id.to_string(),
 		})?;
 	if category.hidden || category_named_for_opening(&category.name) {
-		return Err(invalid("That category can't be chosen for imported rows."));
+		return Err(invalid("That envelope can't be chosen for imported rows."));
 	}
 	Ok(())
 }
@@ -189,7 +189,9 @@ pub fn prepare(
 ) -> Result<Prepared, CoreError> {
 	let problems = spec.mapping.problems();
 	if !problems.is_empty() {
-		return Err(invalid("The column mapping isn't complete."));
+		return Err(invalid(
+			"Finish matching the file's columns before you import.",
+		));
 	}
 	let file = csv_import::open(bytes, &spec.mapping)?;
 	let analysis = csv_import::analyze(
@@ -258,7 +260,10 @@ pub fn prepare(
 				.accounts
 				.get(target)
 				.map_or(String::new(), |a| a.name.clone());
-			let line = format!("Two accounts in the file go into {name}.");
+			let line = format!(
+				"Two accounts in the file go into {}",
+				veritas_domain::end_with_period(&name)
+			);
 			if !out_warnings.contains(&line) {
 				out_warnings.push(line);
 			}
@@ -315,7 +320,9 @@ pub fn prepare(
 			}
 			CategoryChoice::Create { name, group } => {
 				if category_named_for_opening(name) {
-					return Err(invalid("That name is used for opening balances."));
+					return Err(invalid(
+						"That name is kept for starting balances, so choose another one.",
+					));
 				}
 				if category_rows
 					.get(text)
@@ -790,14 +797,19 @@ fn recount_file_losses(
 fn merged(kind: LossKind, count: usize, sample: &Loss) -> Loss {
 	let message = match kind {
 		LossKind::BeforeStartingBalance => format!(
-			"{} dated before their account's starting balance. The starting balance may already include {}. {} not selected.",
+			"{} dated before {} account's starting balance, which may already include {}, so {} selected.",
 			if count == 1 {
 				"1 row is".to_owned()
 			} else {
 				format!("{count} rows are")
 			},
+			if count == 1 { "its" } else { "their" },
 			if count == 1 { "it" } else { "them" },
-			if count == 1 { "It's" } else { "They're" }
+			if count == 1 {
+				"it isn't"
+			} else {
+				"they aren't"
+			}
 		),
 		LossKind::CategoriesNotImported => loss::categories_not_imported(count).message,
 		LossKind::FutureDated => format!(
@@ -1067,7 +1079,9 @@ pub fn saved_mappings(data: &BudgetData) -> Result<Vec<SavedMapping>, CoreError>
 			.get(&SettingKey::CsvMappings)
 			.map(String::as_str),
 	)
-	.map_err(|_| invalid("The saved mappings couldn't be read, so they aren't changed."))
+	.map_err(|_| {
+		invalid("We couldn't read your saved column mappings, so we left them as they are.")
+	})
 }
 
 /// What the mapper and the list read: a value that can't be read is no

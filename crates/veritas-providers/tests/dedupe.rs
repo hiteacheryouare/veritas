@@ -503,7 +503,7 @@ fn rows_before_the_starting_balance_and_opening_balances_are_held_back_imp_4_3_i
 	};
 	assert_eq!(
 		message(LossKind::BeforeStartingBalance).unwrap(),
-		"1 row is dated before this account's starting balance on 2026-01-10. The starting balance may already include it. It's not selected."
+		"1 row is dated before this account's starting balance on 2026-01-10, which may already include it, so it isn't selected."
 	);
 	assert_eq!(
 		message(LossKind::SameAccountTransfer).unwrap(),

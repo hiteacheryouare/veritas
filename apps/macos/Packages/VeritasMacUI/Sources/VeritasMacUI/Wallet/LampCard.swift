@@ -17,6 +17,7 @@ struct LampCard: View {
 	@State private var size = CGSize.zero
 	@FocusState private var isFocused: Bool
 	@GestureState private var isPressed = false
+	@Environment(\.isEnabled) private var isEnabled
 
 	private static var ring: CGFloat { 2 }
 
@@ -53,6 +54,10 @@ struct LampCard: View {
 			}
 			.onChange(of: isFocused) { _, focused in
 				if !focused { lamp.release() }
+			}
+			.onChange(of: isEnabled) { _, enabled in
+				// A dialog over the card keeps Space's key-up from it.
+				if !enabled { lamp.release() }
 			}
 			.onChange(of: isPressed) { _, pressed in
 				// The system took the press away.

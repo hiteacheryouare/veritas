@@ -428,7 +428,8 @@ fn report_name(
 		.any(|row| !row.tombstone && Some(&row.id) != except && row.name.as_deref() == Some(name));
 	if taken {
 		return Err(CoreError::Invalid(format!(
-			"There's already a report named {name}."
+			"There's already a report named {}",
+			veritas_domain::end_with_period(name)
 		)));
 	}
 	Ok(name.to_owned())

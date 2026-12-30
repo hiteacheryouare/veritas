@@ -417,7 +417,7 @@ pub fn read_all(
 	if symbols.0.len() > 1 {
 		let listed: Vec<&str> = symbols.0.iter().map(String::as_str).collect();
 		return Err(ImportError::Malformed(format!(
-			"This file uses more than one currency symbol ({}). Veritas doesn't convert between currencies, so it can't import this file.",
+			"This file uses more than one currency symbol ({}), and we don't convert between currencies, so we can't import it.",
 			listed.join(", ")
 		)));
 	}
@@ -599,7 +599,7 @@ mod tests {
 		let error = read_all(&opened(&text, None), &marks(), None, today()).unwrap_err();
 		assert_eq!(
 			error.to_string(),
-			"This file uses more than one currency symbol ($, kr). Veritas doesn't convert between currencies, so it can't import this file."
+			"This file uses more than one currency symbol ($, kr), and we don't convert between currencies, so we can't import it."
 		);
 	}
 

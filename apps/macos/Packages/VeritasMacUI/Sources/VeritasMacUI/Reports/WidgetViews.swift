@@ -221,18 +221,6 @@ func indexAxis(_ labels: [String]) -> some AxisContent {
 	}
 }
 
-/// A tick for each month heading, thinned so none is cut on a long range.
-func monthAxis(_ headings: [String]) -> some AxisContent {
-	let every = max(1, (headings.count + 12) / 13)
-	return AxisMarks(values: headings.enumerated().filter { $0.offset % every == 0 }.map(\.element)) { value in
-		AxisValueLabel {
-			if let heading = value.as(String.self) {
-				Text(heading).font(.text(.caption)).foregroundStyle(.textTertiary).fixedSize()
-			}
-		}
-	}
-}
-
 func moneyAxis(_ format: MoneyFormat) -> some AxisContent {
 	AxisMarks(position: .leading) { value in
 		AxisGridLine().foregroundStyle(Color.chartGrid)

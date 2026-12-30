@@ -66,6 +66,7 @@ struct DonutScreenshotTests {
 	/// The stub plan's cashflow, money out taking the six slots from the last.
 	@Test func monteCarloCashflowColours() throws {
 		let chart = try CashflowChart(run: StubDashboards.run("montecarlo", percentile: 0.5), format: MoneyFormat(currencySymbol: "$"))
+			.environment(\.withoutColorOverride, true)
 			.frame(width: 760, height: 360)
 			.padding(Spacing.s4)
 		try render(chart, named: "monte-carlo-cashflow", size: CGSize(width: 792, height: 392))

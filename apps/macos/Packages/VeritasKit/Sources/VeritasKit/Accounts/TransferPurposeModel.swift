@@ -141,8 +141,8 @@ public final class TransferPurposeModel {
 	public var leavesWarning: String? {
 		guard let question, let envelope = question.leaves, !isIncome(categoryID) else { return nil }
 		return question.borrowed
-			? "Borrowed money isn't income, so this deposit moves out of \(envelope)."
-			: "Money from \(question.outsideName) isn't income, so this deposit moves out of \(envelope)."
+			? "Borrowed money isn't income, so this deposit moves out of \(endWithPeriod(envelope))"
+			: "Money from \(question.outsideName) isn't income, so this deposit moves out of \(endWithPeriod(envelope))"
 	}
 
 	/// Opens on the core's answer, and keeps one the person gave while the money still goes the same way.

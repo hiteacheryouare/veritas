@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 import VeritasCore
-import VeritasDesign
+@testable import VeritasDesign
 import VeritasKit
 import VeritasTestSupport
 @testable import VeritasMacUI
@@ -124,6 +124,20 @@ struct PageKeysUnderDialogTests {
 			#expect(await window.until(5) { Self.isSelected("suggestion.card.c1", in: window) }, "the arrows move on from the same suggestion")
 			#expect(!Self.isSelected("suggestion.card.c0", in: window))
 		}
+	}
+
+	@Test func aCardHeldWithSpaceLetsGoWhenADialogCoversIt() async throws {
+		let lamp = CardLamp()
+		let dialog = TestDialog()
+		let window = TakeoverWindow { LampCard(art: .design(id: "coffee", colorway: 0), lamp: lamp, changeDesign: nil).under(dialog) }
+		defer { window.close() }
+		await window.settle(0.5)
+
+		lamp.press(at: nil)
+		try #require(lamp.isDrawn, "Space lights the card")
+		dialog.isShown = true
+		try #require(await window.until(10) { window.center.isActive }, "the dialog is up")
+		#expect(await window.until(5) { !lamp.isDrawn }, "the card let go when the dialog took Space's key-up from it")
 	}
 
 	static func addGiftCards(to workspace: WorkspaceModel) async throws {

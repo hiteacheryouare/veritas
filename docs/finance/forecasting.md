@@ -150,7 +150,7 @@ Projecting every date from `next_date` and leaving out the entered-ahead row wou
 
 ## FC-3 Projection (R-FC-1)
 
-**Asset purchases.** A transfer from an on-budget account into an off-budget asset with an expense category (CLS-4 row 8), and its reversal (row 9), is not spending: money still owned as an asset has not left net worth (ST-4 E2). These rows are excluded from every baseline series (FC-1), so the projection and the band's residuals never forecast them, and buying an asset does not lower projected net worth. Because the baseline cannot predict when such a purchase will happen, the projection shows "N asset purchase(s) excluded: ${total}" ("1 asset purchase", "2 asset purchases") for the baseline window (`WINDOW` complete months), where `N` is the count of excluded rows, `total` is the net of their amounts rounded half up to whole dollars, and the note is omitted when `N` is 0. Cash will really fall on the day of a purchase. A planned purchase belongs in a what-if as a one-time transfer, not in the baseline.
+**Asset purchases.** A transfer from an on-budget account into an off-budget asset with an expense category (CLS-4 row 8), and its reversal (row 9), is not spending: money still owned as an asset has not left net worth (ST-4 E2). These rows are excluded from every baseline series (FC-1), so the projection and the band's residuals never forecast them, and buying an asset does not lower projected net worth. Because the baseline cannot predict when such a purchase will happen, the projection shows "We left out 1 asset purchase of ${total} from the past months this forecast is based on." or "We left out N asset purchases, ${total} in all, from the past months this forecast is based on." for the baseline window (`WINDOW` complete months), where `N` is the count of excluded rows, `total` is the net of their amounts rounded half up to whole dollars, and the note is omitted when `N` is 0. Cash will really fall on the day of a purchase. A planned purchase belongs in a what-if as a one-time transfer, not in the baseline.
 
 **Horizon.** 3, 6, 10 and 12 months mean the end of the 3rd, 6th, 10th and 12th complete month after the current month, plus the remainder of the current month.
 
@@ -190,7 +190,7 @@ Today is 2027-01-15 and checking holds 388800. One exact bill, Rent -165000 on t
 | SN-3 Deltas add, they do not compound | Groceries `forecast+` 43000, active changes +1000 bp and +500 bp | 4300 + 2150 = 6450. Scenario forecast **49450** (not 49665) |
 | SN-4 Negative forecast | A category whose FC-1 forecast is -3000, change +1000 bp | `forecast+` is 0, delta 0, scenario forecast **0** |
 | SN-5 Goal contribution | Scenario adds 25000 a month to a goal from February | Net worth, balances and band offsets are identical to the baseline projection. Only the goal's ETA changes (E-7) |
-| AP-1 Asset purchase | Fuel window of 2 complete months: Jan 20000 of fuel, Feb 20000 of fuel plus a 50000 transfer from CHK to an off-budget CAR asset in category Fuel (row 8) | The 50000 row is excluded: `x` = 20000, 20000, `L` = **20000**. Counting it would give 20000 and 70000, `L` = 45000 and a projected net worth 25000 lower every month. Note: "1 asset purchase excluded: $500" (one purchase, 50000 cents) |
+| AP-1 Asset purchase | Fuel window of 2 complete months: Jan 20000 of fuel, Feb 20000 of fuel plus a 50000 transfer from CHK to an off-budget CAR asset in category Fuel (row 8) | The 50000 row is excluded: `x` = 20000, 20000, `L` = **20000**. Counting it would give 20000 and 70000, `L` = 45000 and a projected net worth 25000 lower every month. Note: "We left out 1 asset purchase of $500 from the past months this forecast is based on." (one purchase, 50000 cents) |
 | SN-6 What-if difference, total | Horizon h = 3. Baseline `NW_3` 1200000, scenario `NW_3` 1245000 | Difference = 1245000 - 1200000 = **+45000**. Positive means the what-if leaves you better off |
 | SN-7 What-if difference, liability account | Horizon h = 3. Loan account balance: baseline -300000, scenario -250000 | Difference = -250000 - (-300000) = **+50000** (better off, less owed). It is not -50000: the sign is the balance's, not the amount owed |
 
@@ -223,7 +223,7 @@ The label reads "8 in 10 one month ahead, from N past months". The detail view s
 
 ### FC-4.3 Fallback and no-history
 
-- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Based on N months of history, not a statistical range". The range is called "Rough range" on the page and in the chart's legend, and "Likely range" is kept for one measured from residuals (FC-4). The lowest and highest are of the baselined net flow, and the range matches them only one month ahead. With one month of history `lo` and `hi` are both 0, so the band has no width: open question, whether to show no band until there are two months.
+- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Rough range from N months of history" ("Rough range from 1 month of history" when N is 1). The range is called "Rough range" on the page and in the chart's legend, and "Likely range" is kept for one measured from residuals (FC-4). The lowest and highest are of the baselined net flow, and the range matches them only one month ahead. With one month of history `lo` and `hi` are both 0, so the band has no width: open question, whether to show no band until there are two months.
 - No complete month of history: no band, "No history yet". A projection with no band is shown only with that sentence.
 
 ### FC-4 Worked example
@@ -234,7 +234,7 @@ Residuals (n = 10), sorted: -8000, -5000, -3000, -2000, -500, 0, 1000, 2500, 400
 - h = 3: `scale` = isqrt(isqrt(27 * 10^16)) = isqrt(519615242) = 22795. `lo` = -8000 * 22795 / 10000 = **-18236**, `hi` = 4000 * 22795 / 10000 = **9118**.
 - h = 4: `scale` = isqrt(isqrt(64 * 10^16)) = isqrt(800000000) = 28284. `lo` = -8000 * 28284 / 10000 = -22627.2, so **-22627**. `hi` = 4000 * 28284 / 10000 = 11313.6, so **11314**. NW projection 1000000 gives [977373, 1011314].
 - h = 12: `scale` = isqrt(isqrt(1728 * 10^16)) = 64474. `lo` = -8000 * 64474 / 10000 = -51579.2, so **-51579**. `hi` = 4000 * 64474 / 10000 = 25789.6, so **25790**.
-- Fallback with only 3 monthly `F` values {-1000, 0, 2000}: median 0, so `lo` = -1000 - 0 = -1000 and `hi` = 2000 - 0 = 2000 (h = 1), labeled "Based on 3 months of history, not a statistical range".
+- Fallback with only 3 monthly `F` values {-1000, 0, 2000}: median 0, so `lo` = -1000 - 0 = -1000 and `hi` = 2000 - 0 = 2000 (h = 1), labeled "Rough range from 3 months of history".
 
 ### FC-4 Worked examples, band at every projected month
 
@@ -244,7 +244,7 @@ Same residuals as above: `P10` = -8000, `P90` = +4000. NW projection at each hor
 |---|---|---|
 | BM-1 h = 1 | `NW_1` = 1000000 | `scale` 10000, `lo` -8000, `hi` +4000. Band **[992000, 1004000]**, the offsets unchanged |
 | BM-2 h = 2 | `NW_2` = 1000000 | `scale` = isqrt(isqrt(8 * 10^16)) = isqrt(282842712) = **16817**. `lo` = -8000 * 16817 / 10000 = -13453.6, `round_half_away` gives **-13454**. `hi` = 4000 * 16817 / 10000 = 6726.8, gives **6727**. Band **[986546, 1006727]** |
-| BM-3 Fallback at h = 2 | Only 3 monthly `F` values {-1000, 0, 2000} (offsets -1000 and +2000), `NW_2` = 1000000 | `lo` = -1000 * 16817 / 10000 = -1681.7, gives **-1682**. `hi` = 2000 * 16817 / 10000 = 3363.4, gives **3363**. Band **[998318, 1003363]**, labeled "Based on 3 months of history, not a statistical range" |
+| BM-3 Fallback at h = 2 | Only 3 monthly `F` values {-1000, 0, 2000} (offsets -1000 and +2000), `NW_2` = 1000000 | `lo` = -1000 * 16817 / 10000 = -1681.7, gives **-1682**. `hi` = 2000 * 16817 / 10000 = 3363.4, gives **3363**. Band **[998318, 1003363]**, labeled "Rough range from 3 months of history" |
 | BM-4 No history | No complete month of history | No band at any `h` from 1 to 12. The projection shows only "No history yet" |
 
 ## FC-5 Next-month suggestions: retired (D93, 2026-12-26)

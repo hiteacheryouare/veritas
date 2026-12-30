@@ -3793,7 +3793,7 @@ fn a_range_bill_takes_its_smaller_amount_first_and_reads_actuals_either_way() {
 		bill: water(-6_000, -4_000),
 	});
 	assert!(
-		matches!(&refused, Err(FfiError::Invalid { message }) if message == "Put the smaller amount first"),
+		matches!(&refused, Err(FfiError::Invalid { message }) if message == "Put the smaller amount first."),
 		"{refused:?}"
 	);
 	let ours = scratch.join("ours.zip");
@@ -4388,7 +4388,7 @@ fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edi
 				actions: vec![set(RuleField::Category, id(UTILITIES))],
 				conditions_op: RuleConditionsOp::And,
 			},
-			"Set the bill's category with the bill's own field.",
+			"Set the bill's envelope with the bill's own field.",
 		),
 		(
 			veritas_ffi::BillExtras {

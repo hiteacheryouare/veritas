@@ -72,7 +72,7 @@ public enum ProposalWords {
 	}
 
 	public static func closest(_ names: [String]) -> String {
-		names.count == 1 ? "The closest name is \(names[0])." : "The closest names are \(names.formatted(.list(type: .and)))."
+		names.count == 1 ? "The closest name is \(endWithPeriod(names[0]))" : "The closest names are \(endWithPeriod(names.formatted(.list(type: .and))))"
 	}
 
 	public static func received(_ summary: ProposalSummary) -> String? {

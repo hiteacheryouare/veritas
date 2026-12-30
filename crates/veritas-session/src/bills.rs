@@ -270,10 +270,10 @@ pub fn edit_bill(
 		.rules
 		.get(&schedule.rule)
 		.filter(|rule| !rule.tombstone)
-		.ok_or_else(|| invalid("This bill's settings are missing, so edit this bill in Actual"))?;
+		.ok_or_else(|| invalid("This bill's settings are missing, so edit it in Actual."))?;
 	if bill_from_schedule(schedule, rule, data).is_none() {
 		return Err(invalid(
-			"This bill uses a schedule shape Veritas can't show, so edit it in Actual",
+			"We can't show this bill's settings, so edit it in Actual.",
 		));
 	}
 	check(data, bill, today)?;
@@ -513,7 +513,7 @@ pub fn resume_bill(
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	if !live_schedule(data, id)?.completed {
-		return Err(invalid("This bill isn't paused or ended"));
+		return Err(invalid("This bill isn't paused or ended."));
 	}
 	let mut rows = plan_rows(
 		data,

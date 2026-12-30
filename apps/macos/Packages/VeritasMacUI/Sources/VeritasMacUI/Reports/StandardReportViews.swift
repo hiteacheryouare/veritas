@@ -7,6 +7,8 @@ import VeritasKit
 /// Net worth, Cash flow, Spending by category and Income vs expense (R-REP-5).
 struct StandardReportView: View {
 	@WithoutColor private var withoutColor
+	@State private var netWorthPlot: CGFloat?
+	@State private var incomePlot: CGFloat?
 	let model: StandardReportModel
 	let open: (DrilldownModel) -> Void
 
@@ -86,8 +88,14 @@ struct StandardReportView: View {
 							.foregroundStyle(Color.textTertiary)
 					}
 				}
-				.chartXAxis { monthAxis(model.headings) }
+				.chartXAxis {
+					monthAxis(
+						model.headings, yearless: model.period.months.map(ReportPeriod.shortMonth), starts: model.period.months.map { $0.date() },
+						rhythm: .months(model.period.months), plot: netWorthPlot
+					)
+				}
 				.chartYAxis { thousandsAxis }
+				.plotWidth($netWorthPlot, reportedAs: "standard.netWorth.plot")
 				.frame(height: 220)
 			}
 			RowsTable(headings: model.headings, rows: model.netWorthRows, format: model.format, id: "standard.netWorth")
@@ -115,8 +123,14 @@ struct StandardReportView: View {
 							.foregroundStyle(Color.chartExpense)
 					}
 				}
-				.chartXAxis { monthAxis(model.headings) }
+				.chartXAxis {
+					monthAxis(
+						model.headings, yearless: model.period.months.map(ReportPeriod.shortMonth), starts: model.period.months.map { $0.date() },
+						rhythm: .months(model.period.months), plot: incomePlot
+					)
+				}
 				.chartYAxis { thousandsAxis }
+				.plotWidth($incomePlot, reportedAs: "standard.incomeVsExpense.plot")
 				.frame(height: 220)
 			}
 			RowsTable(headings: model.headings + [model.rangeHeading], rows: model.incomeVsExpenseRows, format: model.format, id: "standard.incomeVsExpense")

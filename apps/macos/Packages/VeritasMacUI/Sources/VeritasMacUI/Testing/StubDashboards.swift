@@ -46,11 +46,13 @@ final class StubDashboards: @unchecked Sendable {
 	/// The stub plan's run, year by year: 1,200,000.00 across a brokerage
 	/// pot, a pension locked until 57 and the surplus pot, growing 5% a
 	/// year (more for a better percentile), with the house deposit at 52.
-	static func run(_ widgetID: String, percentile: Double) throws -> MonteCarloRun {
+	/// `runsOut` starts with 330,000.00 instead, which runs out at 79.
+	static func run(_ widgetID: String, percentile: Double, runsOut: Bool = false) throws -> MonteCarloRun {
 		guard widgetID == "montecarlo" else { throw FfiError.Invalid(message: "Only a Monte Carlo card has runs.") }
 		let rate = 0.03 + 0.04 * percentile
-		var brokerage = 80_000_000.0
-		var pension = 40_000_000.0
+		var brokerage = runsOut ? 25_000_000.0 : 80_000_000.0
+		var pension = runsOut ? 8_000_000.0 : 40_000_000.0
+		var ranOut = false
 		var years: [MonteCarloYear] = []
 		for year in UInt32(1)...45 {
 			let age = 45 + Double(year) - 1
@@ -58,8 +60,16 @@ final class StubDashboards: @unchecked Sendable {
 			let lumpSum = age == 52 ? 6_000_000 / 0.85 : 0
 			let lumpTax = age == 52 ? lumpSum - 6_000_000 : 0
 			let withdrawal = age >= 60 ? 4_500_000.0 : 0
-			let fromPension = age >= 57 ? min(pension, withdrawal / 2) : 0
-			let fromBrokerage = withdrawal - fromPension
+			var fromPension = age >= 57 ? min(pension, withdrawal / 2) : 0
+			var fromBrokerage = withdrawal - fromPension
+			if runsOut {
+				fromBrokerage = min(max(brokerage - lumpSum, 0), withdrawal - fromPension)
+				if age >= 57 { fromPension += min(pension - fromPension, withdrawal - fromPension - fromBrokerage) }
+			}
+			let spent = fromBrokerage + fromPension
+			let isShort = spent < withdrawal - 1
+			let ranOutBefore = ranOut
+			if isShort { ranOut = true }
 			let startBrokerage = brokerage
 			let startPension = pension
 			brokerage -= lumpSum + fromBrokerage
@@ -69,7 +79,7 @@ final class StubDashboards: @unchecked Sendable {
 			pension *= 1 + rate
 			let end = brokerage + pension
 			years.append(MonteCarloYear(
-				year: year, startBalance: start.rounded(), withdrawal: withdrawal, plannedSpending: withdrawal, spent: withdrawal,
+				year: year, startBalance: start.rounded(), withdrawal: spent, plannedSpending: withdrawal, spent: spent,
 				growth: growth.rounded(), endBalance: end.rounded(), potBalances: [0, brokerage.rounded(), pension.rounded()],
 				potStartBalances: [0, startBrokerage.rounded(), startPension.rounded()], inflation: 0.025, income: 0, incomeAmounts: [],
 				incomeTax: 0, unspentIncome: 0, surplusSaved: 0, contributions: 0, potContributions: [0, 0, 0], contributionAmounts: [],
@@ -77,10 +87,10 @@ final class StubDashboards: @unchecked Sendable {
 				lumpSumWithdrawal: lumpSum.rounded(), lumpSumTax: lumpTax.rounded(), lumpSumAmounts: [age == 52 ? 6_000_000 : 0, age == 70 ? 1_500_000 : 0],
 				potLumpSums: [0, lumpSum.rounded(), 0], feesPaid: 0, potFees: [0, 0, 0],
 				potReturns: [nil, rate, rate], ruleExplanation: nil, minimumApplied: false,
-				inaccessibleBalance: nil, afterDepletion: false, allocations: [], isFailure: false, growthRate: rate,
-				funding: withdrawal > 0 ? .fromPots(spent: withdrawal) : .fromPots(spent: 0),
+				inaccessibleBalance: nil, afterDepletion: ranOutBefore, allocations: [], isFailure: isShort && !ranOutBefore, growthRate: rate,
+				funding: isShort ? .short(spent: spent, planned: withdrawal, locked: nil) : .fromPots(spent: spent),
 				lumpSumOutcome: age == 52 ? MonteCarloLumpSumOutcome(requested: 6_000_000, received: 6_000_000, short: false) : nil,
-				spentVersusPlan: .asPlanned, netIncome: 0, netWithdrawal: withdrawal,
+				spentVersusPlan: isShort ? .short(by: withdrawal - spent) : .asPlanned, netIncome: 0, netWithdrawal: spent,
 				contributed: 0, potContributed: [0, 0, 0]
 			))
 		}
@@ -92,7 +102,7 @@ final class StubDashboards: @unchecked Sendable {
 		return MonteCarloRun(
 			simulationIndex: UInt32((percentile * 4_999).rounded()), simulationCount: 5_000, startAge: 45, years: years,
 			pots: retirementPlan.pots, lumpSumNames: retirementPlan.lumpSums.map(\.name), incomeStreamNames: [],
-			hasContributions: true, rule: rule, survived: true,
+			hasContributions: true, rule: rule, survived: !ranOut,
 			totals: MonteCarloRunTotals(
 				withdrawn: years.reduce(0) { $0 + $1.withdrawal + $1.lumpSumWithdrawal },
 				tax: years.reduce(0) { $0 + $1.lumpSumTax }, fees: 0, income: 0, incomeTax: 0,
@@ -119,14 +129,14 @@ final class StubDashboards: @unchecked Sendable {
 					let withdrawn = year.potWithdrawals
 					let amounts = [0, withdrawn[1] + year.lumpSumWithdrawal, withdrawn[2], -year.plannedSpending, -year.lumpSumTax, -year.lumpSumAmounts[0]]
 					return MonteCarloCashflowPoint(
-						year: year.year, age: 45 + Double(year.year) - 1, afterDepletion: false, unspentIncome: 0, amounts: amounts,
+						year: year.year, age: 45 + Double(year.year) - 1, afterDepletion: year.afterDepletion, unspentIncome: 0, amounts: amounts,
 						groupTotals: [amounts[0] + amounts[1] + amounts[2], amounts[4], amounts[3], amounts[5]]
 					)
 				}
 			),
 			potBalances: years.map { year in
 				MonteCarloPotBalancesPoint(
-					year: year.year, age: 45 + Double(year.year) - 1, afterDepletion: false, balances: year.potBalances,
+					year: year.year, age: 45 + Double(year.year) - 1, afterDepletion: year.afterDepletion, balances: year.potBalances,
 					total: year.endBalance
 				)
 			}

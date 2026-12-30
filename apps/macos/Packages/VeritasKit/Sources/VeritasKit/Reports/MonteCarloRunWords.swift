@@ -145,7 +145,7 @@ extension MonteCarloRunWords {
 		sentences += funding(year)
 		if let lumpSums = lumpSumStory(year) { sentences.append(lumpSums) }
 		if hasSurplusPot, year.surplusSaved > 0 {
-			sentences.append("\(money(year.surplusSaved)) of income beyond the plan was saved into \(surplusPotName).")
+			sentences.append("\(money(year.surplusSaved)) of income beyond the plan was saved into \(endWithPeriod(surplusPotName))")
 		} else if year.unspentIncome > 0 {
 			sentences.append("\(money(year.unspentIncome)) of income beyond the plan went unspent and left the plan.")
 		}

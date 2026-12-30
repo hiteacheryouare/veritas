@@ -88,11 +88,15 @@ Figures are before then after, for month `M` unless said. PROP-9 decides which o
   | `rule.create` | none | |
   | `transaction.categorize` | `categoryId` (`null` means it was uncategorized), `amount` | the transaction's current category id and amount (the line's own amount for a split line) |
 
-- **PROP-4.1.1 `expect` on a To Budget end is refused.** A `budget.move` with `from` `{ "toBudget": true }` that carries `expect.fromAvailable`, or with `to` `{ "toBudget": true }` that carries `expect.toAvailable`, is never skipped silently. The change is refused as a per-change problem (PROP-2.4: the card shows the message, no figures, approve disabled, Dismiss works). The messages are exactly:
+- **PROP-4.1.1 `expect` on a To Budget end is refused.** A `budget.move` with `from` `{ "toBudget": true }` that carries `expect.fromAvailable`, or with `to` `{ "toBudget": true }` that carries `expect.toAvailable`, is never skipped silently. The change is refused as a per-change problem (PROP-2.4: the card shows the message, no figures, approve disabled, Dismiss works). The card reads, for either end:
 
-  `To Budget isn't an envelope, so ask for this change again with toBudget instead of fromAvailable.`
+  `To Budget isn't an envelope, so the AI app has to send this change again with the To Budget figure it saw.`
 
-  `To Budget isn't an envelope, so ask for this change again with toBudget instead of toAvailable.`
+  The AI app reads, for `fromAvailable` and `toAvailable`:
+
+  `To Budget isn't an envelope, so send this change again with toBudget instead of fromAvailable.`
+
+  `To Budget isn't an envelope, so send this change again with toBudget instead of toAvailable.`
 
   When both ends are To Budget the move is refused by its own rule before this one. A change that carries both a refused `expect` key and another problem shows the first problem in this order: unknown reference, PROP-3.7 (for `budget.set`) or PROP-3.8 (for `budget.move`), this rule. For `transaction.categorize` the order is in PROP-3.9.
 - **PROP-4.2 Comparison.** Amounts compare as integers in cents, exactly, after parsing. Ids compare exactly. There is no tolerance. A figure that cannot be read now (the category is gone) is a mismatch.
@@ -133,7 +137,7 @@ Scenario: `today` 2027-02-14 so `C` is 2027-02. The budget's currency is USD, so
 
 - **E-14 Both months go negative.** `today` 2027-02-14, `M` 2027-01. January To Budget 3000, February To Budget 27000 (January's 3000 carries into it). `budget.move` 30000 from To Budget to Dining in January. January To Budget 3000 to -27000, effect -30000. February To Budget 27000 to -3000, effect -30000 (it carries, PROP-2.6). Warnings, in this order: `This leaves To Budget $270.00 below zero in January 2027, so more is budgeted than you have.` then `This leaves To Budget $30.00 below zero in February 2027, so more is budgeted than you have.` Both figures are the reads' (PROP-0), the card derives neither from the other.
 - **E-15 Income category.** `budget.set` on Salary (income group), amount "5000.00": refused, `Income envelopes don't have a budget, so there's nothing to set.`, approve disabled.
-- **E-16 expect on a To Budget end.** `budget.move` from To Budget to Dining with `expect` `{ "fromAvailable": "270.00" }`: refused, `To Budget isn't an envelope, so ask for this change again with toBudget instead of fromAvailable.` The same move with `expect` `{ "toBudget": "270.00" }` and To Budget 27000 is accepted. A move from Fun money to To Budget with `expect` `{ "toAvailable": "0.00" }`: refused, `To Budget isn't an envelope, so ask for this change again with toBudget instead of toAvailable.`
+- **E-16 expect on a To Budget end.** `budget.move` from To Budget to Dining with `expect` `{ "fromAvailable": "270.00" }`: refused, and the card reads `To Budget isn't an envelope, so the AI app has to send this change again with the To Budget figure it saw.` while the AI app reads `To Budget isn't an envelope, so send this change again with toBudget instead of fromAvailable.` The same move with `expect` `{ "toBudget": "270.00" }` and To Budget 27000 is accepted. A move from Fun money to To Budget with `expect` `{ "toAvailable": "0.00" }`: refused, with the same card line, and the AI app reads `To Budget isn't an envelope, so send this change again with toBudget instead of toAvailable.`
 
 - **E-17 Move into an income category.** `budget.move` 2027-02, Fun money to Salary (income group), `amount` "50.00": refused, `Income envelopes don't have a budget, so there's nothing to move.`, approve disabled, Dismiss works, no figures. A move from To Budget to Salary with `expect` `{ "fromAvailable": "270.00" }` is refused with the same message, not with the PROP-4.1.1 message: PROP-3.8 comes first. A move from Salary to Dining is refused the same way.
 - **E-18 Categorize a value-update row.** BRK is an off-budget asset valued 1050000 on 2027-01-31 with a derived row of +30000 on that date (VAL-15, Master). `transaction.categorize` on that row to Dining: refused, `This row is a value update. Change the account's value instead.` Approve is disabled, Dismiss works. The helper's `propose` answers with the same sentence and records nothing.

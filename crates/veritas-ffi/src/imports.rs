@@ -1224,7 +1224,7 @@ mod tests {
 		assert!(
 			file.losses
 				.iter()
-				.any(|l| l.contains("YNAB can't import it"))
+				.any(|l| l.contains("YNAB can't import a plan file"))
 		);
 		let plan = core
 			.call(|session| {

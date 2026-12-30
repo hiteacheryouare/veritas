@@ -131,7 +131,7 @@ pub fn label_sentence(label: AccountLabel) -> &'static str {
 		AccountLabel::Mortgage => "A loan you took to buy a home.",
 		AccountLabel::AutoLoan => "A loan you took to buy a vehicle.",
 		AccountLabel::PersonalLoan => {
-			"A loan from a bank or lender that was not for one specific purchase."
+			"A loan from a bank or lender that wasn't for one specific purchase."
 		}
 		AccountLabel::OtherLoan => "Any other debt you keep outside your budget.",
 	}
@@ -270,9 +270,10 @@ pub fn set_account_label(
 	let account = live_account(data, id)?;
 	crate::wallet::refuse_card(data, id, crate::wallet::NO_TYPE_CHANGE)?;
 	if label.off_budget() != account.off_budget {
-		return Err(CoreError::Invalid(
-			"That type is for the other side of the budget. Move the account first.".to_owned(),
-		));
+		let side = if label.off_budget() { "off" } else { "on" };
+		return Err(CoreError::Invalid(format!(
+			"That type is for accounts {side} budget, so move this account {side} budget first."
+		)));
 	}
 	if label.kind() == AccountKind::Liability && crate::valuations::has_valuations(data, id) {
 		return Err(CoreError::Invalid(

@@ -48,7 +48,7 @@ final class StubValuations: @unchecked Sendable {
 		let latest = history(account).last { $0.date <= date }?.value ?? 0
 		guard latest + amount < 0 else { return nil }
 		let name = names(account) ?? account
-		return ValueBelowZero(accountId: account, date: date, message: "This leaves \(name) below 0. Enter its value after this transfer? (0 if it is gone.)")
+		return ValueBelowZero(accountId: account, date: date, message: "This leaves \(name) below 0. What is it worth after this move? Enter 0 if it's gone.")
 	}
 
 	func overdue(today: String) -> [AssetValueStatus] {

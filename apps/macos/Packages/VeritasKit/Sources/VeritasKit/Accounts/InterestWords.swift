@@ -155,7 +155,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let stillGoing = "Still going"
 
 	public var todayChoice: String { "Today, \(DatePreferences.text(civil: today, withYear: false))" }
-	public static func deleteLastBody(_ account: String) -> String { "This turns off interest for \(account)." }
+	public static func deleteLastBody(_ account: String) -> String { "This turns off interest for \(endWithPeriod(account))" }
 
 	public func covers(_ rate: InterestRate) -> String {
 		switch (rate.from, rate.until) {
