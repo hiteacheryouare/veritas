@@ -7,6 +7,7 @@ import VeritasKit
 /// that says what will be written.
 struct CardMoneySheet: View {
 	@State private var model: CardMoneyModel
+	@State private var press = SavePress()
 	/// Opens Add Money or Reload in this one's place.
 	let load: () -> Void
 	@FocusState private var isPayeeFocused: Bool
@@ -34,6 +35,7 @@ struct CardMoneySheet: View {
 			await model.load()
 			if model.action == .spend { isPayeeFocused = true }
 		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: model.previewKey) { await model.refreshPreview() }
 		.tracksUnsavedEdits([
 			model.amount.text, model.date, model.categoryID, model.payee.text, model.notes, model.restAccountID, model.source.kind, model.source.incomeEnvelopeID,
@@ -43,8 +45,8 @@ struct CardMoneySheet: View {
 	}
 
 	private func save() {
-		if NSEvent.isRepeatClick(NSApp.currentEvent) { return }
-		Task { if await model.save() { dismiss() } }
+		guard !NSEvent.isRepeatClick(NSApp.currentEvent), let read = press.lines() else { return }
+		Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
 	}
 
 	private var content: some View {

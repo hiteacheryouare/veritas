@@ -302,8 +302,10 @@ public final class UpdateAllValuesModel: Identifiable {
 		return "\(format.currency(value)) on \(RegisterDates.full(date))"
 	}
 
+	public var linesToRead: LinesToRead { LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rates.map { ($0.id, $0.rateWarning(words)) })) }
+
 	@discardableResult
-	public func save() async -> Bool {
+	public func save(having read: LinesToRead) async -> Bool {
 		guard !isSaving else { return false }
 		isSaving = true
 		defer { isSaving = false }
@@ -315,24 +317,24 @@ public final class UpdateAllValuesModel: Identifiable {
 			}
 			values.append(AccountValue(accountId: row.status.accountId, value: value))
 		}
-		var answers: [AccountRateAnswer] = [], asks = false
+		var answers: [AccountRateAnswer] = []
 		for row in rates {
 			if row.stopsAsking {
 				answers.append(AccountRateAnswer(accountId: row.id, answer: .neverAsk))
 			} else if row.isSame {
 				answers.append(AccountRateAnswer(accountId: row.id, answer: .still))
 			} else if !row.isBlank {
-				let read = readLoanRate(text: row.text)
-				guard case .rate(let rateE8) = read else {
-					problem = InterestWords.problem(read, typed: row.text, isLoan: true).map { "\(row.name): \($0)" }
+				let typed = readLoanRate(text: row.text)
+				guard case .rate(let rateE8) = typed else {
+					problem = InterestWords.problem(typed, typed: row.text, isLoan: true).map { "\(row.name): \($0)" }
 					return false
 				}
-				if row.question.asks(about: rateE8) { asks = true }
+				row.question.ask(about: rateE8)
 				answers.append(AccountRateAnswer(accountId: row.id, answer: .new(rateE8: rateE8)))
 			}
 		}
 		problem = nil
-		guard !asks else { return false }
+		guard !linesToRead.hasNew(since: read) else { return false }
 		guard !values.isEmpty || !answers.isEmpty else { return true }
 		return await workspace.perform(.updateAssetValues(values: values, today: today, rates: answers), inline: { problem = $0 })
 	}

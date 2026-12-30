@@ -9,6 +9,7 @@ import VeritasKit
 struct TransactionSheet: View {
 	@State private var model: TransactionEditorModel
 	@State private var isConfirmingPurpose = false
+	@State private var press = SavePress()
 	@State private var showsMore = false
 	@FocusState private var payeeFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
@@ -39,7 +40,7 @@ struct TransactionSheet: View {
 				if model.transferAsks, model.choseTransfer, model.transferPurpose.confirmation != nil {
 					isConfirmingPurpose = true
 				} else {
-					Task { if await model.save() { dismiss() } }
+					save()
 				}
 			}
 			.buttonStyle(.primary)
@@ -58,9 +59,15 @@ struct TransactionSheet: View {
 			model.splits.map { [$0.amount.text, $0.target, $0.categoryID, $0.notes] as [AnyHashable] },
 		])
 		.purposeConfirmation(model.transferPurpose.confirmation, isPresented: $isConfirmingPurpose) {
-			Task { if await model.save() { dismiss() } }
+			save()
 		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.containerIdentifier("sheet.transaction")
+	}
+
+	private func save() {
+		guard let read = press.lines() else { return }
+		Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
 	}
 
 	private var content: some View {

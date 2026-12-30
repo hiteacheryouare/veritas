@@ -52,6 +52,9 @@ public final class CardMoneyModel: Identifiable {
 	/// The last answer, which stays through the pause after a change.
 	public private(set) var sentence: CardSentence?
 	private var answeredKey: PreviewKey?
+	/// What the core was asked for the last answer.
+	@ObservationIgnored private var checked: WalletCommand?
+	@ObservationIgnored private let newestRead = NewestRead()
 	/// Whether the core has answered for what the dialog says now.
 	public var isAnswered: Bool { answeredKey == previewKey }
 	public private(set) var problem: String?
@@ -69,7 +72,6 @@ public final class CardMoneyModel: Identifiable {
 	@ObservationIgnored private let restID = UUID().uuidString.lowercased()
 	@ObservationIgnored private var names: [String: String] = [:]
 	@ObservationIgnored private var accountNames: [String: String] = [:]
-	@ObservationIgnored private var generation = 0
 	@ObservationIgnored private var isSaved = false
 
 	/// `pause` is how long the typing stops before the core is asked.
@@ -186,13 +188,15 @@ public final class CardMoneyModel: Identifiable {
 	/// Asks the core once the typing stops. A newer question always wins, however late the older answer is.
 	public func refreshPreview() async {
 		guard isLoaded, !isSaving, !isSaved else { return }
-		generation += 1
-		let generation = generation
+		await newestRead { await self.read(after: self.pause, isOvertaken: $0) }
+	}
+
+	private func read(after pause: Duration, isOvertaken: () -> Bool) async {
 		let key = previewKey
 		problem = nil
 		let typed = await amount.peek()
 		let fee = source.kind == .bought && source.hasFee ? await source.fee.peek() : 0
-		guard isAsking(generation) else { return }
+		guard !isOvertaken() else { return }
 		if action == .updateBalance {
 			difference = typed.map { $0 - balance }
 			if difference == 0 {
@@ -201,29 +205,30 @@ public final class CardMoneyModel: Identifiable {
 			}
 		}
 		if (typed ?? -1) < 0 || (fee ?? -1) < 0 || (typed == 0 && action != .updateBalance) { forget() }
-		if (try? await Task.sleep(for: pause)) == nil { return }
-		guard isAsking(generation) else { return }
+		try? await Task.sleep(for: pause)
+		guard !isOvertaken() else { return }
 		let asked: WalletCommand?
 		do {
-			try await refreshParts(generation)
-			guard isAsking(generation) else { return }
+			try await refreshParts(isOvertaken: isOvertaken)
+			guard !isOvertaken() else { return }
 			asked = try await command(.typed)
 		} catch is CancellationError {
 			return
 		} catch {
-			guard isAsking(generation) else { return }
+			guard !isOvertaken() else { return }
 			workspace.present(error, isRefresh: true)
 			forget()
 			asked = nil
 		}
-		guard isAsking(generation) else { return }
+		guard !isOvertaken() else { return }
+		checked = asked
 		guard let command = asked else {
 			answer(nil, for: key)
 			return
 		}
 		let today = WorkspaceModel.today()
 		let planned = await workspace.attempt { try await $0.cardPreview(command, today: today) }
-		guard isAsking(generation), !isSaving, !isSaved else { return }
+		guard !isOvertaken() else { return }
 		switch planned {
 		case .success(let preview): answer(CardSentence(text: text(for: command, preview), warning: warning(preview)), for: key)
 		case .failure(let error):
@@ -232,10 +237,6 @@ public final class CardMoneyModel: Identifiable {
 		case nil: return
 		}
 	}
-
-	/// Whether this question is still the one to answer. One that was called off has no answer, so the
-	/// next one asks again.
-	private func isAsking(_ generation: Int) -> Bool { generation == self.generation && !Task.isCancelled }
 
 	/// Throws `CancellationError` for a read that was called off, which is never the same as finding nothing.
 	private func read<T: Sendable>(_ read: @Sendable (any BudgetSession) async throws -> T) async throws -> T {
@@ -256,15 +257,15 @@ public final class CardMoneyModel: Identifiable {
 	}
 
 	/// How much the card is short, or where a load's budget would come from.
-	private func refreshParts(_ generation: Int) async throws {
+	private func refreshParts(isOvertaken: () -> Bool) async throws {
 		let typed = max(await amount.peek() ?? 0, 0)
-		guard isAsking(generation) else { return }
+		guard !isOvertaken() else { return }
 		let id = card.id
 		let today = WorkspaceModel.today()
 		switch action {
 		case .spend:
 			let short = typed == 0 ? 0 : try await read { try await $0.cardShortfall(cardID: id, amount: typed, today: today) }
-			guard isAsking(generation) else { return }
+			guard !isOvertaken() else { return }
 			shortBy = short
 			offersRest = Self.canSplit(typed, short: short)
 		case .load:
@@ -274,7 +275,7 @@ public final class CardMoneyModel: Identifiable {
 			}
 			let (kind, envelopeID, date) = (card.kind, card.envelopeId, CivilDate.text(date))
 			let found = try await read { try await $0.cardLoadSource(cardID: id, kind: kind, envelopeID: envelopeID, amount: typed, date: date, today: today) }
-			guard isAsking(generation) else { return }
+			guard !isOvertaken() else { return }
 			source.suggestedBudget = found
 		case .updateBalance: break
 		}
@@ -349,12 +350,17 @@ public final class CardMoneyModel: Identifiable {
 
 	// MARK: Saving
 
-	/// Whether it was written. A second press while it's saving writes nothing.
-	public func save() async -> Bool {
+	public var linesToRead: LinesToRead { LinesToRead(warnings: ["short": shortText, "toBudget": refusal == nil ? sentence?.warning : nil]) }
+
+	/// Whether it was written. A second press while it's saving writes nothing, and neither does one from before
+	/// what `read` leaves out was on screen.
+	public func save(having read: LinesToRead) async -> Bool {
 		guard canSave, !isSaved else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
+		if !isAnswered { await newestRead { await self.read(after: .zero, isOvertaken: $0) } }
+		guard !linesToRead.hasNew(since: read) else { return false }
 		let asked: WalletCommand?
 		do {
 			asked = try await command(.saved)
@@ -369,6 +375,8 @@ public final class CardMoneyModel: Identifiable {
 			problem = amount.problem ?? source.fee.problem ?? (action == .updateBalance ? nil : WalletFormWords.amountNeeded)
 			return false
 		}
+		// Typed since it was checked, so nobody has read what it does.
+		guard command == checked else { return false }
 		refusesFee = Self.hasRefusedFee(command)
 		isSaved = await workspace.perform(.wallet(command: command, today: WorkspaceModel.today()), inline: { problem = $0 })
 		return isSaved

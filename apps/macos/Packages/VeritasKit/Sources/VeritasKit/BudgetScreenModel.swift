@@ -691,10 +691,6 @@ public final class BudgetScreenModel {
 	}
 
 	/// The tax bucket a category's history would count under, for TAX-8.
-	public func taxBucket(of id: String) async -> String? {
-		await workspace.categoryHistory(id)?.taxBucket
-	}
-
 	@discardableResult
 	public func run(_ command: Command) async -> Bool {
 		let done = await workspace.perform(command)

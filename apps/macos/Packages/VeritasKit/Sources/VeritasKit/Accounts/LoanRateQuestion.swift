@@ -7,12 +7,11 @@ struct LoanRateQuestion {
 	private(set) var asked: Int64?
 	private var earlier: Set<Int64> = []
 
-	/// Whether to stop and show the question. The next time for the same rate goes ahead.
-	mutating func asks(about rateE8: Int64) -> Bool {
-		guard rateE8 != known, !hasAsked(about: rateE8), loanRateNeedsConfirming(rateE8: rateE8) else { return false }
+	/// Asks when the rate needs it. Save goes ahead once the question was on screen.
+	mutating func ask(about rateE8: Int64) {
+		guard rateE8 != known, !hasAsked(about: rateE8), loanRateNeedsConfirming(rateE8: rateE8) else { return }
 		asked = rateE8
 		earlier.insert(rateE8)
-		return true
 	}
 
 	func hasAsked(about rateE8: Int64) -> Bool { earlier.contains(rateE8) }

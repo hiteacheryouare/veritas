@@ -135,6 +135,7 @@ struct PaymentFixSheet: View {
 	let model: PaymentFixModel
 	let desk: CardDesk
 	@State private var isConfirming = false
+	@State private var press = SavePress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -189,12 +190,14 @@ struct PaymentFixSheet: View {
 			}
 		}
 		.purposeConfirmation(model.purpose.confirmation, isPresented: $isConfirming) { save() }
+		.readsBeforeSaving(model.purpose.linesToRead, $press)
 		.task { await model.load() }
 		.containerIdentifier("sheet.paymentFix")
 	}
 
 	private func save() {
-		Task { if await model.save() { dismiss() } }
+		guard let read = press.lines() else { return }
+		Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.purpose.linesToRead, since: read) } }
 	}
 
 	private func question(_ payment: ReportTransaction) -> some View {

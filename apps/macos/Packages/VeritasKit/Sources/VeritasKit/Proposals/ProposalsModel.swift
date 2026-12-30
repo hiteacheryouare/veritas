@@ -153,9 +153,10 @@ public final class ProposalsModel {
 
 	/// `decided` gets the step to undo as soon as the change is saved, before every card is read again.
 	@discardableResult
-	public func approve(_ suggestion: Suggestion, decided: (_ step: Int) -> Void = { _ in }) async -> Bool {
+	public func approve(_ suggestion: Suggestion, having read: LinesToRead, decided: (_ step: Int) -> Void = { _ in }) async -> Bool {
 		let id = suggestion.id
 		if let held = heldUntil[id], .now < held { return false }
+		guard !linesToRead(on: [suggestion.id]).hasNew(since: read) else { return false }
 		guard working.insert(id).inserted else { return false }
 		defer { working.remove(id) }
 		cardProblems[id] = nil
@@ -326,6 +327,16 @@ public final class ProposalsModel {
 
 	public func canDismiss(_ suggestion: Suggestion) -> Bool {
 		!isReadOnly && suggestion.card.state == .pending && !working.contains(suggestion.id)
+	}
+
+	/// Everything the cards say about approving them.
+	public var linesToRead: LinesToRead { linesToRead(on: waiting.flatMap(\.suggestions).map(\.id)) }
+
+	private func linesToRead(on ids: [Suggestion.ID]) -> LinesToRead {
+		let cards = waiting.flatMap(\.suggestions).filter { ids.contains($0.id) }
+		return LinesToRead(notes: Dictionary(uniqueKeysWithValues: cards.map { card in
+			("\(card.id.proposalId).\(card.id.changeId)", [card.card.fingerprint, approveTitle(card), changedNotices[card.id] ?? ""] as AnyHashable?)
+		}))
 	}
 
 	public func approveTitle(_ suggestion: Suggestion) -> String {

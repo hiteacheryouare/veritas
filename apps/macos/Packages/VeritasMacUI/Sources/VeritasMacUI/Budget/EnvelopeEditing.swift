@@ -58,16 +58,21 @@ struct NamePrompt: View {
 /// R-BUD-5's explicit confirmation: deleting an envelope with history moves
 /// that history to another envelope, which Actual can't take back.
 struct DeleteMovingHistorySheet: View {
-	let screen: BudgetScreenModel
-	let envelope: EnvelopeRow
+	@State private var model: DeleteMovingModel
 	let transactions: UInt64
 	let budgetedMonths: UInt64
-	let taxBucket: String?
-	@State private var destination: String?
-	@State private var destinationBucket: (id: String, bucket: String?)?
 	@State private var understood = false
 	@State private var closedWarning: String?
+	@State private var press = SavePress()
 	@Environment(\.dismissTakeover) private var dismiss
+
+	init(model: DeleteMovingModel, transactions: UInt64, budgetedMonths: UInt64) {
+		_model = State(initialValue: model)
+		self.transactions = transactions
+		self.budgetedMonths = budgetedMonths
+	}
+
+	private var envelope: EnvelopeRow { model.envelope }
 
 	var body: some View {
 		TakeoverDialog("Delete \(envelope.name) and move its history?") {
@@ -76,18 +81,18 @@ struct DeleteMovingHistorySheet: View {
 				.fixedSize(horizontal: false, vertical: true)
 			GroupedRows {
 				LabeledRow("Move to") {
-					Picker("Move to", selection: $destination) {
+					Picker("Move to", selection: $model.destination) {
 						Text("Choose an envelope").tag(String?.none)
-						ForEach(screen.spendingEnvelopes.filter { $0.id != envelope.id }, id: \.id) { row in
+						ForEach(model.destinations, id: \.id) { row in
 							Text(row.name).tag(String?.some(row.id))
 						}
 					}
 					.formPicker(upTo: 240)
-					.help(screen.spendingEnvelopes.first { $0.id == destination }?.name ?? "")
+					.help(model.destinations.first { $0.id == model.destination }?.name ?? "")
 					.accessibilityIdentifier("deleteMoving.destination")
 				}
 			}
-			if let warning = taxWarning, warning != closedWarning {
+			if let warning = model.taxWarning, warning != closedWarning {
 				Notice(.warning, warning) { closedWarning = warning }
 					.accessibilityIdentifier("deleteMoving.taxWarning")
 			}
@@ -99,28 +104,17 @@ struct DeleteMovingHistorySheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 			Button("Delete and Move History", role: .destructive) {
-				guard let destination else { return }
-				Task {
-					if await screen.delete(envelope.id, movingHistoryTo: destination) { dismiss() }
-				}
+				guard let read = press.lines() else { return }
+				Task { if await model.delete(having: read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
 			}
 			.buttonStyle(.destructiveProminent)
-			.disabled(destination == nil || !understood)
+			.disabled(model.destination == nil || !understood)
 			.accessibilityIdentifier("deleteMoving.delete")
 		}
-		.tracksUnsavedEdits([destination, understood])
+		.tracksUnsavedEdits([model.destination, understood])
 		.containerIdentifier("sheet.deleteMoving")
-		.task(id: destination) {
-			guard let destination else { return }
-			destinationBucket = (destination, await screen.taxBucket(of: destination))
-		}
-	}
-
-	private var taxWarning: String? {
-		guard let destination, let loaded = destinationBucket, loaded.id == destination,
-			let target = screen.spendingEnvelopes.first(where: { $0.id == destination })
-		else { return nil }
-		return TaxBuckets.mergeWarning(source: envelope.name, sourceBucket: taxBucket, target: target.name, targetBucket: loaded.bucket)
+		.readsBeforeSaving(model.linesToRead, $press)
+		.task(id: model.destination) { await model.refresh() }
 	}
 
 	static func count(_ value: UInt64, _ noun: String) -> String {

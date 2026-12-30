@@ -152,9 +152,7 @@ struct LoanDetailsSheet: View {
 	let findRate: () -> Void
 	@State private var showsMore = false
 	@State private var hasOpened = false
-	/// What Save has to have been read for. A line can be known before it's on screen.
-	@State private var drawn: LoanDetailsModel.Lines?
-	@State private var opening = OpeningPress()
+	@State private var press = SavePress()
 	@State private var back = OpeningPress()
 	@FocusState private var isRateFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
@@ -168,7 +166,7 @@ struct LoanDetailsSheet: View {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
 						face.onAppear {
 							hasOpened = true
-							opening.shown()
+							press.shown()
 						}
 						if model.canFindRate, model.showsRate, model.rateText.isEmpty { UnknownRateLink(action: findRate) }
 						if let warning = model.rateWarning {
@@ -203,8 +201,7 @@ struct LoanDetailsSheet: View {
 			Button("Cancel", role: .cancel, action: cancel)
 				.buttonStyle(.secondary)
 			Button(model.hasChanges ? InterestWords.reviewChanges : "Save") {
-				guard !opening.isStillArriving() else { return }
-				let read = drawn
+				guard let read = press.lines() else { return }
 				Task { await save(having: read) }
 			}
 			.buttonStyle(.primary)
@@ -212,7 +209,7 @@ struct LoanDetailsSheet: View {
 			.disabled(model.form == nil || model.isSaving || model.refusal != nil)
 			.accessibilityIdentifier("loan.save")
 		}
-		.onChange(of: model.lines, initial: true) { drawn = $1 }
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task { await model.load() }
 		.task(id: model.key) { await model.refreshPreview() }
 		.task(id: model.unpaid.text) {
@@ -223,7 +220,7 @@ struct LoanDetailsSheet: View {
 			let isNew = zip(old, new).map { $1 && (!$0 || old == new) }
 			guard isNew.contains(true) else { return }
 			if model.unpaidWarning != nil { showsMore = true }
-			opening.shownAgain()
+			press.shownAgain()
 			// The line under it can be new as well, and its own announcement would cut this one off.
 			AccessibilityNotification.Announcement([isNew[0] ? model.rateWarning : nil, model.unpaidWarning, model.note].compactMap(\.self).joined(separator: " ")).post()
 		}
@@ -241,10 +238,10 @@ struct LoanDetailsSheet: View {
 		.containerIdentifier("sheet.loanDetails")
 	}
 
-	private func save(having read: LoanDetailsModel.Lines?) async {
+	private func save(having read: LinesToRead) async {
 		let note = model.note, warned = model.unpaidWarning, wasLower = model.unpaidLower != nil, asked = model.rateWarning
 		if await model.save(having: read) { return dismiss() }
-		opening.shownAgain()
+		press.shownAgain()
 		// A warning that has just come up is announced as it does.
 		guard model.review == nil, model.rateWarning == nil || model.rateWarning == asked, model.unpaidWarning == nil || warned != nil && wasLower == (model.unpaidLower != nil) else { return }
 		let warning = model.unpaidWarning == warned ? nil : model.unpaidWarning
@@ -261,7 +258,7 @@ struct LoanDetailsSheet: View {
 	/// The press that closed the list of changes mustn't press something here too.
 	private func reopened() {
 		back.shownAgain()
-		opening.shownAgain()
+		press.shownAgain()
 	}
 
 	private var face: some View {
@@ -451,7 +448,7 @@ struct FindRateSheet: View {
 	/// Interest on budget needs an envelope first, which the savings sheet asks for.
 	let chooseEnvelope: (FoundInterestRate) -> Void
 	let showRegister: () -> Void
-	@State private var opening = OpeningPress()
+	@State private var press = SavePress()
 	@State private var back = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -494,7 +491,8 @@ struct FindRateSheet: View {
 		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
 			InterestChangesSheet(review: review) { dismiss() }
 		}
-		.onChange(of: model.step) { opening.shownAgain() }
+		.readsBeforeSaving(model.linesToRead, $press)
+		.onChange(of: model.step) { press.shownAgain() }
 		.onChange(of: model.picksSecond) { Task { await model.refreshAdds() } }
 		.task(id: model.on) { if model.step == .first { await model.loadAskDate() } }
 		.task(id: [model.balance.text, CivilDate.text(model.on)]) { await model.fillInterest() }
@@ -605,27 +603,27 @@ struct FindRateSheet: View {
 		switch model.step {
 		case .first:
 			cancel
-			primary(words.askAgainButton(CivilDate.text(model.askOn)), id: "find.start") { if await model.start() { dismiss() } }
+			primary(words.askAgainButton(CivilDate.text(model.askOn)), id: "find.start") { _ in if await model.start() { dismiss() } }
 		case .second:
 			cancel
-			primary(InterestWords.workItOut, id: "find.workOut") { await model.workOut() }
+			primary(InterestWords.workItOut, id: "find.workOut") { _ in await model.workOut() }
 		case .answer(let answer):
 			if let found = model.found {
 				if case .either = answer {
-					Button(InterestWords.waitForNext) { run { if await model.waitForNext() { dismiss() } } }
+					Button(InterestWords.waitForNext) { run { _ in if await model.waitForNext() { dismiss() } } }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("find.wait")
-					primary(words.useRate(found.rateE8), id: "find.use") { await use(found) }
+					primary(words.useRate(found.rateE8), id: "find.use") { await use(found, having: $0) }
 				} else if found.isHigh {
-					Button(words.useRate(found.rateE8)) { run { await use(found) } }
+					Button(words.useRate(found.rateE8)) { run { await use(found, having: $0) } }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("find.use")
-					primary(InterestWords.changeNumbers, id: "find.change") { model.changeTheNumbers() }
+					primary(InterestWords.changeNumbers, id: "find.change") { _ in model.changeTheNumbers() }
 				} else {
 					Button(InterestWords.changeNumbers) { model.changeTheNumbers() }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("find.change")
-					primary(words.useRate(found.rateE8), id: "find.use") { await use(found) }
+					primary(words.useRate(found.rateE8), id: "find.use") { await use(found, having: $0) }
 				}
 			} else {
 				Button(InterestWords.showRegister) {
@@ -634,7 +632,7 @@ struct FindRateSheet: View {
 				}
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("find.register")
-				primary(InterestWords.changeNumbers, id: "find.change") { model.changeTheNumbers() }
+				primary(InterestWords.changeNumbers, id: "find.change") { _ in model.changeTheNumbers() }
 			}
 		}
 	}
@@ -652,10 +650,10 @@ struct FindRateSheet: View {
 	/// The press that closed the list of changes mustn't press something here too.
 	private func reopened() {
 		back.shownAgain()
-		opening.shownAgain()
+		press.shownAgain()
 	}
 
-	private func primary(_ title: String, id: String, _ action: @escaping () async -> Void) -> some View {
+	private func primary(_ title: String, id: String, _ action: @escaping @MainActor (LinesToRead) async -> Void) -> some View {
 		Button(title) { run(action) }
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
@@ -663,16 +661,16 @@ struct FindRateSheet: View {
 			.accessibilityIdentifier(id)
 	}
 
-	private func run(_ action: @escaping () async -> Void) {
-		guard !opening.isStillArriving() else { return }
-		Task { await action() }
+	private func run(_ action: @escaping @MainActor (LinesToRead) async -> Void) {
+		guard let read = press.lines() else { return }
+		Task { await action(read) }
 	}
 
-	private func use(_ found: FoundInterestRate) async {
+	private func use(_ found: FoundInterestRate, having read: LinesToRead) async {
 		if model.needsEnvelope { return chooseEnvelope(found) }
 		let said = model.adds, asked = model.rateWarning
-		if await model.use() { return dismiss() }
-		opening.shownAgain()
+		if await model.use(having: read) { return dismiss() }
+		press.shownAgain()
 		let news = [model.rateWarning == asked ? nil : model.rateWarning, model.adds == said ? nil : model.adds.map(words.usingRateAdds)].compactMap(\.self)
 		if !news.isEmpty { AccessibilityNotification.Announcement(news.joined(separator: " ")).post() }
 	}

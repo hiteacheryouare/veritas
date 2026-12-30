@@ -176,8 +176,8 @@ public final class AccountsModel {
 	/// answer replaces the sheet and writes nothing, and a flip the account has
 	/// already had is dropped. The sheet is checked again after the wait, so a
 	/// second Confirm or a Cancel during it is not overridden.
-	public func confirmFlip() async {
-		guard let shown = flipConfirm, !isFlipping, canFlip else { return }
+	public func confirmFlip(having read: LinesToRead) async {
+		guard let shown = flipConfirm, !shown.linesToRead.hasNew(since: read), !isFlipping, canFlip else { return }
 		isFlipping = true
 		defer { isFlipping = false }
 		guard let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }

@@ -296,6 +296,8 @@ struct RealCoreClosingJourneyTests {
 			#expect(cover.balance == -1_000)
 			#expect(cover.laterShortfall == LaterShortfall(place: place(F.funMoney), month: current, amount: -1_000))
 			#expect(cover.canSave, "it warns and doesn't block")
+			let steps = budget.workspace.stepCount
+			#expect(await !cover.save(having: LinesToRead()) && budget.workspace.stepCount == steps, "the warning isn't on screen yet")
 
 			try await set(F.funMoney, current, availableTo: 1_000)
 			await cover.refresh()

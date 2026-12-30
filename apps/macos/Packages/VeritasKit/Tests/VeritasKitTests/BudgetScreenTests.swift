@@ -320,7 +320,17 @@ struct BudgetScreenTests {
 		#expect(await screen.removal(for: "rent") == .delete)
 		session.history = CategoryHistory(transactions: 12, budgetedMonths: 3, taxBucket: "medical")
 		#expect(await screen.removal(for: "rent") == .archive(transactions: 12, budgetedMonths: 3, taxBucket: "medical"))
-		#expect(await screen.taxBucket(of: "rent") == "medical")
+	}
+
+	@Test func movingAnEnvelopesHistoryWaitsForWhatItDoesToATaxCategory() async throws {
+		let screen = await openScreen()
+		let rows = screen.spendingEnvelopes
+		let moving = DeleteMovingModel(screen: screen, envelope: try #require(rows.first), taxBucket: "medical")
+		moving.destination = try #require(moving.destinations.first).id
+		let read = moving.linesToRead, commands = session.commands.count
+		#expect(await !moving.delete(having: read) && moving.taxWarning != nil, "nothing had read it yet")
+		#expect(await !moving.delete(having: read) && session.commands.count == commands, "it's known, and still not on screen")
+		#expect(await moving.delete(having: moving.linesToRead) && session.commands.count == commands + 1)
 	}
 
 	@Test func movingHistoryAcrossTaxBucketsWarnsAsTax8Says() {

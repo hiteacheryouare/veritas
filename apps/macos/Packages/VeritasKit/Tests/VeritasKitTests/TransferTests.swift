@@ -44,6 +44,18 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		EnvelopeRow(id: id, name: name, hidden: false, budgeted: 0, spent: 0, available: 0, carryover: false, tone: .neutral, fill: 0, note: nil)
 	}
 
+	/// Holds the reads that say what's counted twice.
+	let held = HeldReads()
+	/// Interest up to here is new, and the rest was added already.
+	@Guarded var newInterest: Int64?
+	func twice(_ interest: Int64) -> LoanInterestTwice? {
+		newInterest.flatMap { interest > $0 ? LoanInterestTwice(amount: interest - $0, through: "2027-02-28", newInterest: $0, laterPayments: []) : nil }
+	}
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? {
+		await held.arrive()
+		return twice(abs(draft.amount)).map { .added(interest: abs(draft.amount), twice: $0) }
+	}
+
 	private func read(_ name: String) throws {
 		if let fault = faults[name] { throw fault }
 	}
@@ -122,8 +134,9 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	}
 	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
 		try read("loanPreview")
+		await held.arrive()
 		let principal = payment.total - payment.interest - payment.escrow - payment.fees
-		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, due: nil, rateE8: 9_800_000, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : nil, principalFunding: 0, principalFundingAsked: 0, asks: nil)
+		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, due: newInterest == nil ? nil : LoanPaymentDue(interest: nil, blank: nil, countedTwice: twice(payment.interest)), rateE8: 9_800_000, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : nil, principalFunding: 0, principalFundingAsked: 0, asks: nil)
 	}
 	@Guarded var billLoan: BillLoan?
 	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? {
@@ -143,7 +156,13 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview {
 		billPreviews += 1
 		try read("billPayment")
-		if let billPreview { return billPreview }
+		await held.arrive()
+		if var billPreview {
+			if let lines = payment.lines { billPreview.lines = lines }
+			let interest = abs(billPreview.lines.first { $0.part == .interest }?.amount ?? 0)
+			if let twice = twice(interest) { billPreview.countedTwice = [BillInterestTwice(loanAccountId: "carloan", loanName: "Car loan", interest: interest, twice: twice)] }
+			return billPreview
+		}
 		return BillPaymentPreview(pays: [BillPaidDate(date: "2026-12-24", amount: payment.amount)], short: nil, lines: [], restLine: nil, funding: [], asks: [], problem: nil)
 	}
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {

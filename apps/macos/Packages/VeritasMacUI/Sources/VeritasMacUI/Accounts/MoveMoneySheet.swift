@@ -9,6 +9,7 @@ struct MoveMoneySheet: View {
 	@State private var model: MoveMoneyModel
 	@State private var isConfirmingPurpose = false
 	@State private var showsMore = false
+	@State private var press = SavePress()
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.identities) private var identities
 
@@ -27,11 +28,11 @@ struct MoveMoneySheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 			if let ours = model.interestToUse {
-				Button(words.keep(model.previewedInterest)) { save { await model.save() } }
+				Button(words.keep(model.previewedInterest)) { save { await model.save(having: $0) } }
 					.buttonStyle(.secondary)
 					.disabled(!model.canSave)
 					.accessibilityIdentifier("moveMoney.keepTyped")
-				Button(words.use(ours)) { save { await model.saveUsingOurInterest() } }
+				Button(words.use(ours)) { save { await model.saveUsingOurInterest(having: $0) } }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canUseOurInterest)
@@ -41,7 +42,7 @@ struct MoveMoneySheet: View {
 					if model.asksPurpose, model.purpose.confirmation != nil {
 						if !NSEvent.isRepeatClick(NSApp.currentEvent) { isConfirmingPurpose = true }
 					} else {
-						save { await model.save() }
+						save { await model.save(having: $0) }
 					}
 				}
 				.buttonStyle(.primary)
@@ -51,8 +52,9 @@ struct MoveMoneySheet: View {
 			}
 		}
 		.purposeConfirmation(model.purpose.confirmation, isPresented: $isConfirmingPurpose) {
-			Task { if await model.save() { dismiss() } }
+			save { await model.save(having: $0) }
 		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task { await model.load() }
 		.task(id: model.previewKey) { await model.refreshPreview() }
 		.tracksUnsavedEdits([
@@ -64,9 +66,9 @@ struct MoveMoneySheet: View {
 
 	private var words: InterestWords { model.words }
 
-	private func save(_ run: @escaping () async -> Bool) {
-		if NSEvent.isRepeatClick(NSApp.currentEvent) { return }
-		Task { if await run() { dismiss() } }
+	private func save(_ run: @escaping @MainActor (LinesToRead) async -> Bool) {
+		guard !NSEvent.isRepeatClick(NSApp.currentEvent), let read = press.lines() else { return }
+		Task { if await run(read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
 	}
 
 	private var content: some View {

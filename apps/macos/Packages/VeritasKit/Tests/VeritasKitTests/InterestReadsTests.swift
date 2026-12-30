@@ -18,6 +18,7 @@ struct InterestReadsTests {
 	@Test func otherDatesDropWhatWasReadForTheLastOnes() async throws {
 		try #require(workspace.phase == .open)
 		let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
+		session.holdsOverlap = true
 		for overlap in [LoanStretchOverlap(transactionId: "p", date: "2026-05-16", interest: 5_000, built: 2_000, countedTwice: 3_000), nil] {
 			session.overlap = overlap
 			let editor = rates.edit(LoanStretch(from: "2026-02-01", until: "2026-04-30", chargedFrom: nil, reason: .notPaying))
@@ -115,6 +116,59 @@ struct InterestReadsTests {
 		await workspace.closeBudget()
 	}
 
+	/// The first Save asks. Another that lands before the question is drawn doesn't answer it.
+	@Test func aRateQuestionThatIsntOnScreenYetIsNeverAnswered() async throws {
+		let unread = LinesToRead()
+		let terms = LoanTermsModel(workspace: workspace)
+		terms.rateText = "425"
+		#expect(await terms.terms(having: unread) == nil && terms.rateWarning != nil)
+		#expect(await terms.terms(having: unread) == nil)
+		#expect(await terms.terms(having: terms.linesToRead)?.rateE8 == 425_000_000)
+
+		let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
+		let editor = rates.editor()
+		editor.rateText = "425"
+		#expect(await !editor.save(having: unread) && editor.rateWarning != nil)
+		#expect(await !editor.save(having: unread) && session.performed == 0)
+		#expect(await editor.save(having: editor.linesToRead) && session.performed == 1, "\(editor.problem ?? "")")
+
+		session.answer = .rate(interest: 4_000, rate: FoundInterestRate(rateE8: 142_500_000, basis: .interestRate, method: .daily, isHigh: true))
+		let find = FindRateModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, balance: 900_000, finding: nil)
+		await find.workOut()
+		let found = find.linesToRead
+		#expect(await !find.use(having: found) && find.rateWarning != nil)
+		#expect(await !find.use(having: found) && session.performed == 1)
+		#expect(await find.use(having: find.linesToRead) && session.performed == 2)
+
+		session.rateCheck = LoanRateCheck(lastChecked: "2026-01-12", rateE8: 7_250_000)
+		await workspace.refresh()
+		let values = UpdateAllValuesModel(workspace: workspace, reader: FakeAmounts.reader)
+		await values.load()
+		try #require(values.rates.first).text = "425"
+		#expect(await !values.save(having: unread) && values.rateWarnings.count == 1)
+		#expect(await !values.save(having: unread) && session.performed == 2)
+		#expect(await values.save(having: values.linesToRead) && session.performed == 3)
+		await workspace.closeBudget()
+	}
+
+	@Test func aStretchAndItsListAreSavedOnlyAsTheyWereRead() async throws {
+		session.overlap = LoanStretchOverlap(transactionId: "p", date: "2026-05-16", interest: 5_000, built: 2_000, countedTwice: 3_000)
+		let rates = InterestRatesModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, canForgive: true)
+		let editor = rates.edit(LoanStretch(from: "2026-02-01", until: "2026-04-30", chargedFrom: nil, reason: .notPaying))
+		let read = editor.linesToRead
+		#expect(await !rates.save(editor, having: read) && editor.overlap != nil)
+		#expect(await !rates.save(editor, usingBuilt: true, having: read) && session.performed == 0, "the question isn't on screen yet")
+		let asked = editor.linesToRead
+		editor.until = try #require(CivilDate.date("2026-03-31"))
+		#expect(await !rates.save(editor, usingBuilt: true, having: asked) && session.performed == 0, "the question was about other dates")
+		#expect(await rates.save(editor, usingBuilt: true, having: editor.linesToRead) && session.performed == 1, "\(editor.problem ?? "")")
+
+		let changes = InterestChanges(changed: [], added: [], removed: [InterestFigure(date: "2026-09-30", amount: 1_000)], kept: [], net: -1_000, payments: [])
+		let review = InterestReview(workspace: workspace, command: .stillPaying(accountId: "carloan"), way: .save, accountName: "Car loan", changes: changes)
+		#expect(await !review.save(having: LinesToRead()) && session.performed == 1)
+		await workspace.closeBudget()
+	}
+
 	/// The list of changes names every entry, so the line under the rate would say it twice.
 	@Test func aFoundRateThatChangesEntriesOpensTheListInstead() async throws {
 		session.adds = LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 4_000)
@@ -135,6 +189,7 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 	@Guarded var changes: InterestChanges?
 	@Guarded var overlap: LoanStretchOverlap?
 	@Guarded var isReadingOverlap = false
+	@Guarded var holdsOverlap = false
 	@Guarded var performed = 0
 	@Guarded var movesAsItSaves = false
 	@Guarded var answer = InterestAnswer.rate(interest: 4_000, rate: FoundInterestRate(rateE8: 6_800_000, basis: .interestRate, method: .daily, isHigh: false))
@@ -171,6 +226,7 @@ private final class InterestReadsSession: BudgetSession, @unchecked Sendable {
 	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? { changes }
 	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? { adds }
 	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? {
+		guard holdsOverlap else { return overlap }
 		isReadingOverlap = true
 		await eventually { !isReadingOverlap }
 		return overlap

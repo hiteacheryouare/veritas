@@ -17,6 +17,7 @@ struct MagicMoneyScreen: View {
 	@State private var scrollTarget: Suggestion.ID?
 	@State private var opened: [Suggestion.ID: Bool] = [:]
 	@FocusState private var hasKeyFocus: Bool
+	@State private var press = SavePress()
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(\.experienceLevel) private var level
 
@@ -99,6 +100,7 @@ struct MagicMoneyScreen: View {
 			ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval(of: summary) } }
 				.accessibilityIdentifier("suggestions.remove.confirm")
 		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: workspace.changeCount) {
 			names = await workspace.budgetNames()
 			await model.loadIfChanged()
@@ -212,10 +214,10 @@ struct MagicMoneyScreen: View {
 	}
 
 	private func approve(_ suggestion: Suggestion) {
-		guard !NSEvent.isRepeatClick(), model.canApprove(suggestion) else { return }
+		guard !NSEvent.isRepeatClick(), model.canApprove(suggestion), let read = press.lines() else { return }
 		let document = workspace.overview?.document
 		Task {
-			let isDone = await model.approve(suggestion) { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }
+			let isDone = await model.approve(suggestion, having: read) { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }
 			if !isDone, let problem = model.cardProblems[suggestion.id] { AccessibilityNotification.Announcement(problem).post() }
 		}
 	}

@@ -146,7 +146,9 @@ public final class CardFormModel: Identifiable {
 	}
 	private var refusedAmount: RefusedAmount?
 	/// The core hasn't said what the chosen envelope moves.
-	private var isEnvelopeUnread = false
+	private var isEnvelopeUnread: Bool { card?.account != nil && !isSwitching && readEnvelope != .some(envelope) }
+	@ObservationIgnored private var readEnvelope: WalletEnvelope??
+	@ObservationIgnored private let newestRead = NewestRead()
 	/// The card a new credit account came with, which this one becomes (WAL-1.4).
 	private var cardOfNewAccount: WalletCard?
 	public private(set) var problem: String?
@@ -517,12 +519,15 @@ public final class CardFormModel: Identifiable {
 	public var budgetKey: BudgetKey { BudgetKey(source: source.kind, paidFrom: source.paidFromID, envelope: envelope, amount: balance.text, kind: kind, counting: counting) }
 
 	public func refreshBudget() async {
+		await newestRead { await self.readBudget(isOvertaken: $0) }
+	}
+
+	private func readBudget(isOvertaken: () -> Bool) async {
 		let today = WorkspaceModel.today()
 		let envelopeID = envelopeID
 		if holdsMoney || isSwitching {
 			let typed = await balance.peek() ?? 0
-			// A read that was called off has no answer, and isn't an empty amount.
-			if Task.isCancelled { return }
+			if isOvertaken() { return }
 			typedBalance = typed
 		}
 		if isSwitching, counting == .asYouRide {
@@ -530,7 +535,7 @@ public final class CardFormModel: Identifiable {
 			return
 		}
 		if let card, card.account != nil, !isSwitching {
-			await refreshEnvelopeChange(of: card, to: envelopeID, today: today)
+			await readEnvelopeChange(of: card, to: envelopeID, today: today, isOvertaken: isOvertaken)
 			return
 		}
 		let amount = typedBalance
@@ -541,25 +546,24 @@ public final class CardFormModel: Identifiable {
 		let kind = kind
 		let key = budgetKey
 		let found = await workspace.report { try await $0.cardLoadSource(cardID: nil, kind: kind, envelopeID: envelopeID, amount: amount, date: today, today: today) }
-		guard key == budgetKey, !Task.isCancelled else { return }
+		guard key == budgetKey, !isOvertaken() else { return }
 		source.suggestedBudget = found ?? nil
 	}
 
-	private func refreshEnvelopeChange(of card: WalletCard, to envelopeID: String?, today: String) async {
+	private func readEnvelopeChange(of card: WalletCard, to envelopeID: String?, today: String, isOvertaken: () -> Bool) async {
+		let envelope = envelope
 		// A Gift cards envelope that would be made can't be asked about yet.
 		guard envelopeID != card.envelopeId, envelopeID != nil || envelope == WalletEnvelope.none else {
-			(envelopeChange, isEnvelopeUnread) = (nil, false)
+			(envelopeChange, readEnvelope) = (nil, envelope)
 			return
 		}
-		let key = budgetKey
-		isEnvelopeUnread = true
 		let moved = await workspace.report { try await $0.cardEnvelopeChange(cardID: card.id, envelopeID: envelopeID, today: today) }
-		guard key == budgetKey else { return }
+		guard !isOvertaken(), envelope == self.envelope else { return }
 		guard let moved else {
-			envelopeChange = nil
+			(envelopeChange, readEnvelope) = (nil, .none)
 			return
 		}
-		isEnvelopeUnread = false
+		readEnvelope = envelope
 		envelopeChange = moved.map {
 			WalletFormWords.envelopeMoves(format.amount($0.amount), from: envelopeName($0.from.categoryId), to: envelopeName($0.to.categoryId))
 		}
@@ -567,17 +571,19 @@ public final class CardFormModel: Identifiable {
 
 	// MARK: Saving
 
-	/// The card's name once it's saved.
-	public func save() async -> String? {
+	public var linesToRead: LinesToRead { LinesToRead(warnings: ["envelopeChange": envelopeChange]) }
+
+	/// The card's name once it's saved. `read` is what was on screen when they pressed Save.
+	public func save(having read: LinesToRead) async -> String? {
 		guard canSave, !isSaved else { return nil }
 		isSaving = true
 		defer { isSaving = false }
 		(problem, refusedAmount) = (nil, nil)
-		if isEnvelopeUnread, !isSwitching {
+		if isEnvelopeUnread {
 			await refreshBudget()
-			// A sentence that wasn't there when they pressed Save is for them to read first.
-			guard !isEnvelopeUnread, envelopeChange == nil else { return nil }
+			guard !isEnvelopeUnread else { return nil }
 		}
+		guard isSwitching || !linesToRead.hasNew(since: read) else { return nil }
 		guard let command = await command() else { return nil }
 		isSaved = await write(command)
 		if problem == WalletFormWords.amountNeeded, case .addCard(_, _, _, .storedValue(_, _, let load?, _, _)) = command { noteRefusal(ofFee: load.hasRefusedFee) }

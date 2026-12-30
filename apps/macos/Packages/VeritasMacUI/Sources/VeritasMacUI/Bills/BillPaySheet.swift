@@ -8,6 +8,7 @@ struct BillPaySheet: View {
 	@State private var pay: BillPayModel
 	let model: BillsModel
 	@State private var isPaying = false
+	@State private var press = SavePress()
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -66,6 +67,7 @@ struct BillPaySheet: View {
 					.accessibilityIdentifier("\(id).confirm")
 			}
 		}
+		.readsBeforeSaving(pay.linesToRead, $press)
 		.task(id: pay.key) { await pay.follow() }
 		.tracksUnsavedEdits([pay.date, pay.amount.text, pay.hasOwnLines, pay.budgetsPrincipal])
 		.onDisappear { model.payingEnded(card) }
@@ -223,10 +225,12 @@ struct BillPaySheet: View {
 	private var divider: some View { Divider().padding(.leading, Spacing.s4) }
 
 	private func markPaid(usingNewInterest: Bool = false) {
-		guard !isPaying, !NSEvent.isRepeatClick() else { return }
+		guard !isPaying, !NSEvent.isRepeatClick(), let read = press.lines() else { return }
 		isPaying = true
 		Task {
-			if await model.payOfferingUndo(pay, usingNewInterest: usingNewInterest, toasts: toasts) { dismiss() } else { isPaying = false }
+			if await model.payOfferingUndo(pay, having: read, usingNewInterest: usingNewInterest, toasts: toasts) { return dismiss() }
+			isPaying = false
+			press.held(by: pay.linesToRead, since: read)
 		}
 	}
 }

@@ -272,6 +272,8 @@ struct RealCoreCardMoneyTests {
 			#expect(model.sentence?.warning == WalletFormWords.toBudgetBelowZero(expected, month: nil))
 			#expect(model.sentence?.warning == "That leaves To Budget at \(expected)." && expected.hasPrefix("−"))
 			#expect(model.sentence?.refusal == nil && model.canSave, "it can still be saved")
+			let steps = steps(budget)
+			#expect(await !model.save(having: LinesToRead()) && self.steps(budget) == steps, "the warning isn't on screen yet")
 			model.amount.type("0")
 			await model.refreshPreview()
 			#expect(model.sentence == nil)
@@ -546,6 +548,7 @@ struct RealCoreCardMoneyTests {
 			#expect(wallet.puttingAway(card) == .holdsMoney(WalletFormWords.putAwayLeft("Corner Coffee", amount: "5.00")))
 			let model = await dialog(.spend, card, in: budget)
 			model.amount.type("7.50")
+			#expect(await !model.save() && model.shortText == WalletFormWords.short("2.50"), "the card can't pay for all of it, which hadn't been said yet")
 			try #require(await model.save(), "\(model.problem ?? "")")
 			let short = try #require(budget.workspace.cards.card(card.id))
 			#expect(wallet.puttingAway(short) == .holdsMoney(WalletFormWords.putAwayShort("Corner Coffee", amount: "2.50")))
@@ -694,7 +697,7 @@ struct CardMoneyPreviewTests {
 		}
 	}
 
-	@Test func aQuestionCancelledPartWayIsAskedAgain() async throws {
+	@Test func aQuestionTheScreenStopsWaitingForStillGetsItsAnswer() async throws {
 		let session = SlowCards()
 		let model = await dialog(session)
 		session.holds = [500]
@@ -704,10 +707,18 @@ struct CardMoneyPreviewTests {
 		asking.cancel()
 		try #require(session.held[500]).resume()
 		await asking.value
-		#expect(!model.isAnswered)
-		session.holds = []
-		await model.refreshPreview()
-		#expect(model.isAnswered && model.sentence?.text != nil)
+		#expect(model.isAnswered && model.sentence?.text?.contains("5.00") == true)
+	}
+
+	/// The card has 1,000.00. The dialog's own check takes an older one's place while Save waits for it.
+	@Test func aCardThatIsShortIsNeverSavedBeforeItsSaid() async throws {
+		let session = SlowCards()
+		let model = await dialog(session)
+		let read = model.linesToRead
+		model.amount.type("1060.00")
+		#expect(await !model.save(having: read) && model.shortText != nil, "it was typed since the last check")
+		#expect(await !model.save(having: read) && session.saved.isEmpty, "it's known, and still not on screen")
+		#expect(await model.save(having: model.linesToRead) && session.saved.count == 1)
 	}
 
 	/// A purchase saved without the part Checking pays would be wrong in both accounts.

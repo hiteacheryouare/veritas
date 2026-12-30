@@ -111,6 +111,23 @@ public final class BudgetSplitModel: Identifiable {
 		return envelopes.first { $0.id == id }?.name ?? ""
 	}
 
+	/// The month's spending already dated leaves the envelope below 0 (closing), or a cover leaves a place there later.
+	public var laterWarning: String? {
+		if let below = closing?.belowZero { return SplitWords.belowZeroLater(ReportPeriod.monthYear(below.month), amount: format.currency(-below.amount)) }
+		return laterShortfall.map { below in
+			SplitWords.coverBelowZeroLater(name(of: below.place), toBudget: below.place.categoryId == nil, month: ReportPeriod.monthYear(below.month), amount: format.currency(-below.amount))
+		}
+	}
+
+	public func warning(for row: Row) -> String? {
+		guard let place = row.place, let change = preview(of: row)?.change, change.warns else { return nil }
+		return SplitWords.endsBelowZero(name(of: place), toBudget: place.categoryId == nil, amount: format.currency(-change.after))
+	}
+
+	public var linesToRead: LinesToRead {
+		LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rows.map { ("row.\($0.id)", warning(for: $0)) })).with(LinesToRead(warnings: ["later": laterWarning]))
+	}
+
 	public func setPlace(_ place: BudgetPlace, for id: Int) {
 		guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
 		rows[index].place = place
@@ -207,12 +224,14 @@ public final class BudgetSplitModel: Identifiable {
 
 	/// Saves the amounts on screen. The core checks them against the balance as
 	/// it is now, so one that moved is refused, read again and said here.
+	///
+	/// `read` is what was on screen when they pressed Save.
 	@discardableResult
-	public func save() async -> Bool {
+	public func save(having read: LinesToRead) async -> Bool {
 		problem = nil
 		// The preview must be of exactly these rows, or a newer place could take an older amount.
 		for _ in 0..<3 where previewed != edits && failure == nil { await refresh() }
-		guard previewed == edits, canSave, let split else { return false }
+		guard previewed == edits, canSave, let split, !linesToRead.hasNew(since: read) else { return false }
 		isSaving = true
 		// A preview still being read is of the balance before this.
 		generation += 1
@@ -226,7 +245,7 @@ public final class BudgetSplitModel: Identifiable {
 		case .cover(let month): .coverFromSeveral(month: month, categoryId: categoryID, rows: lines)
 		}
 		var refusal: String?
-		isSaved = await workspace.perform(command, retry: { [weak self] in _ = await self?.save() }, inline: { refusal = $0 })
+		isSaved = await workspace.perform(command, retry: { [weak self] in _ = await self?.save(having: read) }, inline: { refusal = $0 })
 		isSaving = false
 		if isSaved { return true }
 		await refresh()

@@ -544,6 +544,18 @@ struct OffBudgetFlipTests {
 		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
 	}
 
+	@Test func newCountsAreNeverConfirmedBeforeTheyreOnScreen() async throws {
+		let accounts = await model()
+		await accounts.requestFlip("visa")
+		let drawn = try #require(accounts.flipConfirm).linesToRead
+		session.flip = AccountsFakeSession.flipPreview(rows: 3, entries: 1)
+		await accounts.confirmFlip(having: drawn)
+		await accounts.confirmFlip(having: drawn)
+		#expect(session.commands.isEmpty, "the second Return lands before the 3 entries are drawn")
+		await accounts.confirmFlip()
+		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
+	}
+
 	@Test func aFlipTheAccountHasAlreadyHadIsDropped() async throws {
 		let accounts = await model()
 		await accounts.requestFlip("visa")

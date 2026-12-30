@@ -292,6 +292,8 @@ struct RealCoreCardFormTests {
 			let old = form.envelopeName(gift.envelopeId)
 			#expect(form.envelopeChange == WalletFormWords.envelopeMoves("24.50", from: old, to: "Dining Out"))
 			let before = try await available(AllFeatures.diningOut, in: budget)
+			#expect(await form.save(having: LinesToRead()) == nil, "what it moves isn't on screen yet")
+			#expect(try card("Corner Coffee", in: budget).envelopeId == gift.envelopeId)
 			try #require(await form.save() != nil, "\(form.problem ?? "")")
 
 			let after = try card("Corner Coffee Roasters", in: budget)

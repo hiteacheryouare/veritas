@@ -8,7 +8,7 @@ struct InterestChangesSheet: View {
 	let review: InterestReview
 	/// It was saved, and this is about to close.
 	let saved: () -> Void
-	@State private var opening = OpeningPress()
+	@State private var press = SavePress()
 	/// Only the press that opened it. Going back has nothing to read first.
 	@State private var opened = OpeningPress()
 	@AccessibilityFocusState private var isMainFocused: Bool
@@ -31,7 +31,7 @@ struct InterestChangesSheet: View {
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.onAppear {
-				opening.shown()
+				press.shown()
 				opened.shown()
 				Task { isMainFocused = true }
 			}
@@ -43,8 +43,8 @@ struct InterestChangesSheet: View {
 			.buttonStyle(.secondary)
 			.accessibilityIdentifier("changes.back")
 			Button(words.mainButton(review.way)) {
-				guard !opening.isStillArriving() else { return }
-				Task { await save() }
+				guard let read = press.lines() else { return }
+				Task { await save(having: read) }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
@@ -53,16 +53,17 @@ struct InterestChangesSheet: View {
 			.accessibilityFocused($isMainFocused)
 			.accessibilityIdentifier("changes.save")
 		}
+		.readsBeforeSaving(review.linesToRead, $press)
 		.containerIdentifier("sheet.interestChanges")
 	}
 
-	private func save() async {
-		if await review.save() {
+	private func save(having read: LinesToRead) async {
+		if await review.save(having: read) {
 			saved()
 			dismiss()
 		} else {
 			// The list may be a new one, which a held key mustn't agree to.
-			opening.shownAgain()
+			press.shownAgain()
 			if let problem = review.problem { AccessibilityNotification.Announcement(problem).post() }
 		}
 	}

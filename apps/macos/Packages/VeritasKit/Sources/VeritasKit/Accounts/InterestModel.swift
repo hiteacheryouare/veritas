@@ -394,15 +394,18 @@ public final class RateEditorModel: Identifiable {
 	public var hasDate: Bool { editing == nil || editing?.from != nil }
 	public var startsToday: Bool { CivilDate.text(from) == WorkspaceModel.today() }
 
-	public func save() async -> Bool {
+	public var linesToRead: LinesToRead { LinesToRead(warnings: ["rate": rateWarning]) }
+
+	public func save(having read: LinesToRead) async -> Bool {
 		guard !isSaving else { return false }
-		let read = isLoan ? readLoanRate(text: rateText) : readInterestRate(text: rateText)
-		guard case .rate(let rateE8) = read else {
-			problem = InterestWords.problem(read, typed: rateText, isLoan: isLoan)
+		let typed = isLoan ? readLoanRate(text: rateText) : readInterestRate(text: rateText)
+		guard case .rate(let rateE8) = typed else {
+			problem = InterestWords.problem(typed, typed: rateText, isLoan: isLoan)
 			return false
 		}
 		problem = nil
-		if isLoan, question.asks(about: rateE8) { return false }
+		if isLoan { question.ask(about: rateE8) }
+		guard !linesToRead.hasNew(since: read) else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		let draft = InterestRateDraft(from: hasDate ? CivilDate.text(from) : nil, rateE8: rateE8, basis: basis, forgivesUnpaid: canForgive != false && forgives)
@@ -430,6 +433,8 @@ public final class InterestRatesModel: Identifiable {
 		public fileprivate(set) var problem: String?
 		/// A later payment's interest covers some of its days, so saving asks what to do with it.
 		public fileprivate(set) var overlap: LoanStretchOverlap?
+		/// The dates `overlap` is about.
+		@ObservationIgnored fileprivate var overlapping: LoanStretch?
 		/// What saving these dates adds, when that is all it does to the interest there.
 		public fileprivate(set) var adds: LoanInterestToAdd?
 
@@ -441,6 +446,7 @@ public final class InterestRatesModel: Identifiable {
 		}
 
 		public nonisolated var id: String { stretch.from }
+		public var linesToRead: LinesToRead { LinesToRead(notes: ["overlap": overlap, "adds": adds]) }
 
 		/// Other dates ask again.
 		public func datesChanged() {
@@ -505,7 +511,7 @@ public final class InterestRatesModel: Identifiable {
 	}
 
 	/// Saves at once, or shows what changes first when that touches interest already there. `false` keeps the editor open.
-	public func save(_ editor: StretchEditor) async -> Bool {
+	public func save(_ editor: StretchEditor, having read: LinesToRead) async -> Bool {
 		editor.problem = nil
 		let id = accountID, old = editor.stretch.from, new = editor.changed, said = editor.adds, today = WorkspaceModel.today()
 		let found = await workspace.attempt { try await $0.loanStretchOverlap(id, old: old, stretch: new, today: today) }
@@ -513,9 +519,10 @@ public final class InterestRatesModel: Identifiable {
 		guard editor.changed == new else { return false }
 		switch found {
 		case .success(let overlap?)?:
-			editor.overlap = overlap
+			(editor.overlap, editor.overlapping) = (overlap, new)
 			return false
 		case .success(nil)?:
+			guard !editor.linesToRead.hasNew(since: read) else { return false }
 			return await change(editor.stretch, to: new, from: editor, saying: said) { editor.problem = $0 }
 		case .failure(let error)?:
 			if case .inline(let message) = ErrorPresentation(error) { editor.problem = message } else { workspace.present(error) }
@@ -526,7 +533,10 @@ public final class InterestRatesModel: Identifiable {
 	}
 
 	/// Answers the overlap: the payment's interest stays as it is, or only what built up counts.
-	public func save(_ editor: StretchEditor, usingBuilt: Bool) async -> Bool {
+	public func save(_ editor: StretchEditor, usingBuilt: Bool, having read: LinesToRead) async -> Bool {
+		// Other dates ask again.
+		guard editor.overlapping == editor.changed else { return await save(editor, having: read) }
+		guard !editor.linesToRead.hasNew(since: read) else { return false }
 		editor.problem = nil
 		let moved = editor.overlap.flatMap { overlap in
 			overlap.transactionId.map { InterestToPrincipal(transactionId: $0, amount: overlap.countedTwice) }

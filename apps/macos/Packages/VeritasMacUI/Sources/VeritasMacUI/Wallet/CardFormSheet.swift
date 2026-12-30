@@ -6,6 +6,7 @@ import VeritasKit
 /// Add a card, Edit Card, and making an account a card (design/layouts.md §22, Adding a card).
 struct CardFormSheet: View {
 	@State private var model: CardFormModel
+	@State private var press = SavePress()
 	/// Opens the account's rename, for a name with a card number in it.
 	let renameAccount: ((String) -> Void)?
 	@State private var picking: DesignPicking?
@@ -54,6 +55,7 @@ struct CardFormSheet: View {
 				.accessibilityIdentifier("cardForm.save")
 		}
 		.task(id: model.kind) { await model.load() }
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: model.budgetKey) { await model.refreshBudget() }
 		.focusOnAppear($isNameFocused)
 		.takeover(item: $picking, size: .large) { _ in
@@ -78,9 +80,9 @@ struct CardFormSheet: View {
 	}
 
 	private func save() {
-		if NSEvent.isRepeatClick(NSApp.currentEvent) { return }
+		guard !NSEvent.isRepeatClick(NSApp.currentEvent), let read = press.lines() else { return }
 		Task {
-			guard let name = await model.save() else { return }
+			guard let name = await model.save(having: read) else { return press.held(by: model.linesToRead, since: read) }
 			toasts?.offerUndo(model.isEditing ? WalletFormWords.saved(name) : WalletFormWords.added(name), in: model.workspace)
 			dismiss()
 		}

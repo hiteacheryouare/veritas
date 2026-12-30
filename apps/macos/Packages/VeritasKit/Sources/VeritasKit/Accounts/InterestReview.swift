@@ -35,9 +35,11 @@ public final class InterestReview: Identifiable {
 
 	public var words: InterestWords { InterestWords(workspace) }
 
+	public var linesToRead: LinesToRead { LinesToRead(notes: ["changes": changes]) }
+
 	/// Saves what the list shows. If anything else would happen by now, nothing is saved and the list is read again.
-	public func save() async -> Bool {
-		guard !isSaving else { return false }
+	public func save(having read: LinesToRead) async -> Bool {
+		guard !isSaving, !linesToRead.hasNew(since: read) else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil

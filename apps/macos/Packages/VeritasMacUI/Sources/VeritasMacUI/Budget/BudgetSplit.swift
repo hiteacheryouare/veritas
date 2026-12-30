@@ -8,6 +8,7 @@ import VeritasKit
 struct BudgetSplit: View {
 	@State private var model: BudgetSplitModel
 	@State private var showsFilers = false
+	@State private var press = SavePress()
 	/// The added row whose field takes the keys as it appears.
 	@State private var newestRow: Int?
 	@FocusState private var isConfirmFocused: Bool
@@ -42,6 +43,7 @@ struct BudgetSplit: View {
 		}
 		.focusOnAppear($isConfirmFocused)
 		.task { await model.open() }
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: model.signature) { await model.refresh() }
 		.onChange(of: rest) { _, rest in announce(rest) }
 		.onChange(of: model.isSaved) { _, isSaved in if isSaved { finish() } }
@@ -57,10 +59,7 @@ struct BudgetSplit: View {
 		if let closing = model.closing {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				if !closing.laterBudget.isEmpty { later(closing) }
-				if let below = closing.belowZero {
-					warning(SplitWords.belowZeroLater(GoalWords.monthYear(below.month), amount: model.format.currency(-below.amount)))
-						.accessibilityIdentifier("split.belowZeroLater")
-				}
+				if closing.belowZero != nil { laterWarning }
 				if !closing.schedules.isEmpty || !closing.rules.isEmpty { filers(closing) }
 				if model.balance != 0 || (model.movesLater && !closing.laterBudget.isEmpty) {
 					Text(SplitWords.restoring(model.job))
@@ -70,10 +69,7 @@ struct BudgetSplit: View {
 				}
 			}
 		}
-		if let below = model.laterShortfall {
-			warning(SplitWords.coverBelowZeroLater(model.name(of: below.place), toBudget: below.place.categoryId == nil, month: GoalWords.monthYear(below.month), amount: model.format.currency(-below.amount)))
-				.accessibilityIdentifier("split.belowZeroLater")
-		}
+		if model.closing == nil { laterWarning }
 		if let problem = model.problem {
 			ProblemNote(text: problem).accessibilityIdentifier("split.problem")
 		}
@@ -165,8 +161,11 @@ struct BudgetSplit: View {
 		.foregroundStyle(.textSecondary)
 	}
 
-	private func warning(_ text: String) -> some View {
-		SplitWarning(text: text)
+	@ViewBuilder private var laterWarning: some View {
+		if let warning = model.laterWarning {
+			SplitWarning(text: warning)
+				.accessibilityIdentifier("split.belowZeroLater")
+		}
 	}
 
 	/// The first row's amount, which follows the others.
@@ -184,8 +183,8 @@ struct BudgetSplit: View {
 	}
 
 	private func save() {
-		guard !NSEvent.isRepeatClick(NSApp.currentEvent) else { return }
-		Task { await model.save() }
+		guard !NSEvent.isRepeatClick(NSApp.currentEvent), let read = press.lines() else { return }
+		Task { if await !model.save(having: read) { press.held(by: model.linesToRead, since: read) } }
 	}
 
 	/// However it was saved: from here, or by Try Again on the alert over it.
@@ -251,8 +250,8 @@ private struct SplitRowView: View {
 					.foregroundStyle(.textSecondary)
 					.rowFigureChange(change.after)
 					.accessibilityLabel(SplitWords.spoken(isShort: model.isShort, place: model.name(of: place), amount: model.format.currency(preview?.amount ?? 0), before: before, after: after))
-				if change.warns {
-					SplitWarning(text: SplitWords.endsBelowZero(model.name(of: place), toBudget: isToBudget, amount: model.format.currency(-change.after)))
+				if let warning = model.warning(for: row) {
+					SplitWarning(text: warning)
 						.accessibilityIdentifier("split.warning.\(position)")
 				}
 			}

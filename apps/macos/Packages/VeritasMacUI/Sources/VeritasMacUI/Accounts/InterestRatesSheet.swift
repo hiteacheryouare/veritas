@@ -74,7 +74,7 @@ struct RatePopover: View {
 	let close: () -> Void
 	@State private var date: Date?
 	@State private var showsMore = false
-	@State private var opening = OpeningPress()
+	@State private var press = SavePress()
 	@FocusState private var isRateFocused: Bool
 
 	init(model: RateEditorModel, allRates: (() -> Void)? = nil, close: @escaping () -> Void) {
@@ -148,18 +148,14 @@ struct RatePopover: View {
 		.frame(width: Size.popover)
 		.motion(.settle, value: model.rateWarning != nil)
 		.onChange(of: date) { _, chosen in model.from = chosen ?? today }
-		.onChange(of: model.rateWarning) { _, warning in
-			guard let warning else { return }
-			opening.shownAgain()
-			AccessibilityNotification.Announcement(warning).post()
-		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.focusOnAppear($isRateFocused)
 		.containerIdentifier("popover.rate")
 	}
 
 	private func save() {
-		guard !NSEvent.isRepeatClick(), !opening.isStillArriving() else { return }
-		Task { if await model.save() { close() } }
+		guard !NSEvent.isRepeatClick(), let read = press.lines() else { return }
+		Task { if await model.save(having: read) { close() } else { press.held(by: model.linesToRead, since: read) } }
 	}
 }
 
@@ -327,7 +323,7 @@ struct StretchPopover: View {
 	let model: InterestRatesModel
 	let close: () -> Void
 	@State private var isSaving = false
-	@State private var opening = OpeningPress()
+	@State private var press = SavePress()
 	/// Only the press that opened it. Escape has nothing to read first.
 	@State private var opened = OpeningPress()
 
@@ -375,10 +371,10 @@ struct StretchPopover: View {
 						.buttonStyle(.secondary)
 						.keyboardShortcut(.cancelAction)
 						.accessibilityIdentifier("stretch.cancel")
-					Button(words.keep(overlap.interest)) { save { await model.save(editor, usingBuilt: false) } }
+					Button(words.keep(overlap.interest)) { save { await model.save(editor, usingBuilt: false, having: $0) } }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("stretch.keep")
-					Button(words.use(overlap.built)) { save { await model.save(editor, usingBuilt: true) } }
+					Button(words.use(overlap.built)) { save { await model.save(editor, usingBuilt: true, having: $0) } }
 						.buttonStyle(.primary)
 						.keyboardShortcut(.defaultAction)
 						.disabled(overlap.transactionId == nil)
@@ -386,7 +382,7 @@ struct StretchPopover: View {
 				}
 				.disabled(isSaving)
 			} else {
-				PopoverButtons("Save", identifier: "stretch", isDisabled: isSaving, cancel: cancel) { save { await model.save(editor) } }
+				PopoverButtons("Save", identifier: "stretch", isDisabled: isSaving, cancel: cancel) { save { await model.save(editor, having: $0) } }
 			}
 		}
 		.font(.text(.body))
@@ -394,13 +390,14 @@ struct StretchPopover: View {
 		.frame(width: Size.popover)
 		.motion(.settle, value: editor.overlap)
 		.onAppear {
-			opening.shown()
+			press.shown()
 			opened.shown()
 		}
 		.task(id: editor.changed) { await model.refreshAdds(editor) }
 		.onChange(of: editor.overlap) { old, overlap in
-			if old == nil, overlap != nil { opening.shownAgain() }
+			if old == nil, overlap != nil { press.shownAgain() }
 		}
+		.readsBeforeSaving(editor.linesToRead, $press)
 		.onChange(of: [editor.from, editor.until]) { editor.datesChanged() }
 		.onChange(of: editor.isStillGoing) { editor.datesChanged() }
 		.containerIdentifier("popover.stretch")
@@ -411,15 +408,15 @@ struct StretchPopover: View {
 		close()
 	}
 
-	private func save(_ run: @escaping () async -> Bool) {
-		guard !isSaving, !opening.isStillArriving() else { return }
+	private func save(_ run: @escaping @MainActor (LinesToRead) async -> Bool) {
+		guard !isSaving, let read = press.lines() else { return }
 		isSaving = true
 		let said = editor.adds
 		Task {
-			if await run() {
+			if await run(read) {
 				close()
 			} else {
-				opening.shownAgain()
+				press.shownAgain()
 				if let adds = editor.adds, adds != said { AccessibilityNotification.Announcement(words.savingAdds(adds)).post() }
 			}
 			isSaving = false

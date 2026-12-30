@@ -90,8 +90,8 @@ public final class PaymentFixModel: Identifiable {
 	}
 
 	/// `true` once the last payment is filed.
-	public func save() async -> Bool {
-		guard canSave, let row else { return false }
+	public func save(having read: LinesToRead) async -> Bool {
+		guard canSave, let row, !purpose.linesToRead.hasNew(since: read) else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		guard let filing = purpose.filing(row.id), await workspace.perform(filing, inline: { problem = $0 }) else { return false }

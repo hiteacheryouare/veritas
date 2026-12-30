@@ -13,6 +13,7 @@ struct BillPayPopover: View {
 	let model: BillsModel
 	let close: () -> Void
 	@State private var isPaying = false
+	@State private var press = SavePress()
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(card: BillCard, model: BillsModel, close: @escaping () -> Void) {
@@ -98,16 +99,17 @@ struct BillPayPopover: View {
 		.motion(.settle, value: pay.preview?.short == nil)
 		.padding(Spacing.s4)
 		.frame(width: Self.width)
+		.readsBeforeSaving(pay.linesToRead, $press)
 		.task(id: pay.key) { await pay.follow() }
 		.onDisappear { model.payingEnded(card) }
 		.containerIdentifier("popover.billPay")
 	}
 
 	private func markPaid() {
-		guard !isPaying, !hasMovedOn, !NSEvent.isRepeatClick() else { return }
+		guard !isPaying, !hasMovedOn, !NSEvent.isRepeatClick(), let read = press.lines() else { return }
 		isPaying = true
 		Task {
-			if await model.payOfferingUndo(pay, toasts: toasts) { close() } else { isPaying = false }
+			if await model.payOfferingUndo(pay, having: read, toasts: toasts) { close() } else { isPaying = false }
 		}
 	}
 }

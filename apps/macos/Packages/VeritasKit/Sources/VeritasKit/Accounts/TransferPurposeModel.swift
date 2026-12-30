@@ -306,6 +306,9 @@ public final class TransferPurposeModel {
 		return unhidePrompt.map { Confirmation(title: $0, message: nil, action: "Show Group and Add") }
 	}
 
+	/// What to read, or agree to, before the answer is saved.
+	public var linesToRead: LinesToRead { LinesToRead(warnings: ["purpose.leaves": leavesWarning], notes: ["purpose.confirmation": confirmation]) }
+
 	public func name(of categoryID: String) -> String? {
 		all.first { $0.id == categoryID }?.name
 	}

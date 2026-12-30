@@ -62,6 +62,11 @@ public final class TransactionEditorModel: Identifiable {
 	public private(set) var problem: String?
 	/// Saving it would count a loan's interest twice, and how. It still saves.
 	public private(set) var countedElsewhere: InterestCountedElsewhere?
+	/// The row `countedElsewhere` is the answer for.
+	@ObservationIgnored private var checked: TransactionDraft?
+	@ObservationIgnored private let newestRead = NewestRead()
+	public private(set) var isSaving = false
+	@ObservationIgnored private var isSaved = false
 	public var interestWords: InterestWords { InterestWords(workspace) }
 	/// Filled from the payee's last transaction.
 	public private(set) var remembered = false
@@ -219,12 +224,12 @@ public final class TransactionEditorModel: Identifiable {
 	}
 
 	/// Written from the on-budget side, so the envelope lands on it (CLS-1, primary leg).
-	private func saveAskedTransfer(magnitude: Int64) async -> Bool {
+	private func saveAskedTransfer(magnitude: Int64, having read: LinesToRead) async -> Bool {
 		guard transferPurpose.isAnswered else {
 			problem = transferPurpose.incoming ? BillWords.chooseEnvelope : "Choose what this money is for."
 			return false
 		}
-		guard let ends = transferEnds else { return false }
+		guard let ends = transferEnds, !linesToRead.hasNew(since: read) else { return false }
 		let incoming = transferPurpose.incoming
 		let (own, other) = incoming ? (ends.to, ends.from) : (ends.from, ends.to)
 		guard let payee = payees.first(where: { $0.transferAccountId == other }) else { return false }
@@ -302,13 +307,21 @@ public final class TransactionEditorModel: Identifiable {
 	}
 
 	public func refreshCounted() async {
+		await newestRead { await self.readCounted(isOvertaken: $0) }
+	}
+
+	private func readCounted(isOvertaken: () -> Bool) async {
 		let key = draftKey, id = editing?.id
+		let draft = await peekDraft()
 		var counted: InterestCountedElsewhere?
-		if let draft = await peekDraft(), case .success(let found)? = await workspace.attempt({ try await $0.interestCountedElsewhere(draft, editing: id) }) {
-			counted = found
-		}
-		guard !Task.isCancelled, key == draftKey else { return }
-		countedElsewhere = counted
+		if let draft, case .success(let found)? = await workspace.attempt({ try await $0.interestCountedElsewhere(draft, editing: id) }) { counted = found }
+		guard !isOvertaken(), key == draftKey else { return }
+		(countedElsewhere, checked) = (counted, draft)
+	}
+
+	public var linesToRead: LinesToRead {
+		let own = LinesToRead(warnings: ["counted": countedElsewhere.map(interestWords.counted)])
+		return transferAsks && choseTransfer && !isSplit ? own.with(transferPurpose.linesToRead) : own
 	}
 
 	/// The row as it stands, or `nil` while an amount can't be read.
@@ -342,14 +355,23 @@ public final class TransactionEditorModel: Identifiable {
 		)
 	}
 
+	/// `read` is what was on screen when they pressed Save.
 	@discardableResult
-	public func save() async -> Bool {
+	public func save(having read: LinesToRead) async -> Bool {
+		guard !isSaving, !isSaved else { return false }
+		isSaving = true
+		isSaved = await write(having: read)
+		isSaving = false
+		return isSaved
+	}
+
+	private func write(having read: LinesToRead) async -> Bool {
 		guard let magnitude = await amount.commit() else {
 			problem = amount.problem
 			return false
 		}
 		guard await knowsTransfer() else { return false }
-		if transferAsks, choseTransfer, !isSplit { return await saveAskedTransfer(magnitude: magnitude) }
+		if transferAsks, choseTransfer, !isSplit { return await saveAskedTransfer(magnitude: magnitude, having: read) }
 		var amounts: [Int64] = []
 		for line in splits {
 			guard let value = await line.amount.commit() else {
@@ -359,7 +381,13 @@ public final class TransactionEditorModel: Identifiable {
 			guard await suggestEnvelope(for: line) else { return false }
 			amounts.append(value)
 		}
+		await refreshCounted()
+		guard !linesToRead.hasNew(since: read) else { return false }
 		let draft = draft(magnitude: magnitude, lines: amounts)
+		// Typed since it was checked, so nobody has read what it does.
+		guard var checked else { return false }
+		(checked.id, checked.cleared) = (draft.id, draft.cleared)
+		guard checked == draft else { return false }
 		let command: Command = if let editing {
 			.editTransaction(transactionId: editing.id, transaction: draft)
 		} else {

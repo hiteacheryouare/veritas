@@ -264,7 +264,7 @@ struct ValueBadge: View {
 /// "Update values": every account past its update date in one sheet (VAL-12.4).
 struct UpdateAllValuesSheet: View {
 	let model: UpdateAllValuesModel
-	@State private var opening = OpeningPress()
+	@State private var press = SavePress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -288,20 +288,15 @@ struct UpdateAllValuesSheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 			Button("Save") {
-				guard !opening.isStillArriving() else { return }
-				Task { if await model.save() { dismiss() } }
+				guard let read = press.lines() else { return }
+				Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.linesToRead, since: read) } }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
 			.accessibilityIdentifier("updateValues.save")
 		}
 		.motion(.settle, value: model.rateWarnings)
-		.onChange(of: model.rateWarnings) { old, warnings in
-			let new = warnings.filter { !old.contains($0) }
-			guard !new.isEmpty else { return }
-			opening.shownAgain()
-			AccessibilityNotification.Announcement(new.joined(separator: " ")).post()
-		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task { if !model.hasLoaded { await model.load() } }
 		.tracksUnsavedEdits(model.rows.map(\.field.text) + model.rates.map { "\($0.text) \($0.isSame) \($0.stopsAsking)" }, isReady: model.hasLoaded)
 		.containerIdentifier("sheet.updateValues")

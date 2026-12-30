@@ -32,8 +32,8 @@ public final class LinkMoneyModel: Identifiable {
 		purpose.ask(question)
 	}
 
-	public func save() async -> Bool {
-		guard canSave else { return false }
+	public func save(having read: LinesToRead) async -> Bool {
+		guard canSave, !purpose.linesToRead.hasNew(since: read) else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil

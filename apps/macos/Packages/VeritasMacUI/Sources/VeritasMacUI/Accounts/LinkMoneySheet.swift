@@ -7,6 +7,7 @@ import VeritasKit
 struct LinkMoneySheet: View {
 	let model: LinkMoneyModel
 	@State private var isConfirming = false
+	@State private var press = SavePress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -47,11 +48,13 @@ struct LinkMoneySheet: View {
 			.accessibilityIdentifier("linkMoney.save")
 		}
 		.purposeConfirmation(model.purpose.confirmation, isPresented: $isConfirming) { save() }
+		.readsBeforeSaving(model.purpose.linesToRead, $press)
 		.task { await model.load() }
 		.containerIdentifier("sheet.linkMoney")
 	}
 
 	private func save() {
-		Task { if await model.save() { dismiss() } }
+		guard let read = press.lines() else { return }
+		Task { if await model.save(having: read) { dismiss() } else { press.held(by: model.purpose.linesToRead, since: read) } }
 	}
 }
