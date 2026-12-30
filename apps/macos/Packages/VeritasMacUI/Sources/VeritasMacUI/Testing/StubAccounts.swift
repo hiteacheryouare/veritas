@@ -672,11 +672,20 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 
-	/// Unpaid interest typed from the car loan's statement, as the core files it.
-	func addUnpaidInterest(_ amount: Int64, on date: String) {
+	/// Interest we add to the car loan, as the core files it.
+	func addLoanInterest(_ amount: Int64, on date: String, notes: String? = nil, cleared: Bool = false) {
+		addToLoan(amount, id: "loan-interest-\(date)", on: date, payee: ("interest", "Interest"), notes: notes, cleared: cleared)
+	}
+
+	/// A line of the bank's own on the car loan.
+	func addLoanCharge(_ amount: Int64, on date: String) {
+		addToLoan(amount, id: "carloan-charge", on: date, payee: ("harbor-credit", "Harbor Credit Union"), notes: nil, cleared: true)
+	}
+
+	private func addToLoan(_ amount: Int64, id: String, on date: String, payee: (id: String, name: String), notes: String?, cleared: Bool) {
 		lock.withLock {
-			payees["interest"] = PayeeDetail(id: "interest", name: "Interest", transferAccountId: nil, favorite: false, learnCategories: false, transactions: 0)
-			txns.append(Txn(id: "unpaid-interest", account: "carloan", date: date, amount: -amount, payee: "interest", category: nil, notes: "Unpaid interest to match Loan details", cleared: false, reconciled: false, transfer: nil, counterpart: nil))
+			payees[payee.id] = PayeeDetail(id: payee.id, name: payee.name, transferAccountId: nil, favorite: false, learnCategories: false, transactions: 0)
+			txns.append(Txn(id: id, account: "carloan", date: date, amount: -amount, payee: payee.id, category: nil, notes: notes, cleared: cleared, reconciled: false, transfer: nil, counterpart: nil))
 			recount()
 		}
 	}

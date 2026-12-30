@@ -13,7 +13,8 @@ final class StubInterest: @unchecked Sendable {
 		case notPaying, notCharged, stopped, stillPaying, payingAgain, whole, overpaid
 		/// October's interest on the car loan waits, and a later payment may have paid some or all of it.
 		case partlyPaid, allPaid
-		/// Unpaid interest typed from the car loan's statement, about its October payment, which began a stretch without payments that ended on Oct 31.
+		/// Unpaid interest typed from the car loan's statement, about its October payment, which began a stretch without payments that ended on Oct 31, or on Nov 6 with a later payment.
+		/// Their figures are the core's own, from `RealCoreUnpaidInterestTests`.
 		/// `unpaidWaiting` has the stretch's own interest waiting after it.
 		case unpaidWaiting, unpaidMayBeThere, unpaidReconciledPast, unpaidPartlyPaid, unpaidChanged, unpaidBooked
 
@@ -21,7 +22,7 @@ final class StubInterest: @unchecked Sendable {
 		var bookedUnpaid: Int64? {
 			switch self {
 			case .unpaidChanged: 9_000
-			// They typed 90.00 in Loan details and then changed the entry.
+			// They typed 90.00 in Loan details, then changed the entry and cleared it.
 			case .unpaidBooked: 7_800
 			default: nil
 			}
@@ -34,13 +35,36 @@ final class StubInterest: @unchecked Sendable {
 		/// A payment after the typed entry, with more interest than had built since.
 		var laterPayment: String? { self == .unpaidPartlyPaid ? "2026-11-05" : nil }
 
+		/// The bank's own line, which may be the typed entry.
+		var bankCharge: Int64? { self == .unpaidMayBeThere ? 9_000 : nil }
+
+		/// October's interest, once the register has it.
+		var octoberAdded: Int64? {
+			switch self {
+			case .unpaidMayBeThere: 3_828
+			case .unpaidReconciledPast, .unpaidPartlyPaid, .unpaidChanged, .unpaidBooked: 3_796
+			default: nil
+			}
+		}
+
+		/// What has built since, that no entry has.
+		fileprivate var builtSince: Int64 {
+			switch self {
+			case .unpaidMayBeThere: 1_724
+			case .unpaidPartlyPaid: 554
+			default: isUnpaid ? 1_708 : 4_812
+			}
+		}
+
 		fileprivate var unpaidInBalance: Int64 { bookedUnpaid ?? (isUnpaid ? 0 : 5_649) }
 
 		/// What Loan details opens with: what is in the balance, and an entry still waiting.
 		fileprivate var unpaidFigure: Int64 {
 			switch self {
 			case .unpaidWaiting, .unpaidMayBeThere, .unpaidReconciledPast: 9_000
-			case .unpaidPartlyPaid: 7_000
+			case .unpaidPartlyPaid: 0
+			// The 5.00 its payment no longer covers is unpaid too.
+			case .unpaidChanged: 9_500
 			default: unpaidInBalance
 			}
 		}
@@ -188,7 +212,7 @@ final class StubInterest: @unchecked Sendable {
 	func rates(isLoan: Bool) -> InterestRates {
 		let scene = scene
 		let stretch = scene.isUnpaid
-			? LoanStretch(from: Self.unpaidDate, until: "2026-10-31", chargedFrom: nil, reason: .notPaying, added: scene == .unpaidWaiting ? 0 : Self.octoberInStretch.amount)
+			? LoanStretch(from: Self.unpaidDate, until: scene.laterPayment == nil ? "2026-10-31" : "2026-11-06", chargedFrom: nil, reason: .notPaying, added: scene.octoberAdded ?? 0)
 			: LoanStretch(from: "2026-02-01", until: "2026-05-31", chargedFrom: nil, reason: .notPaying, added: 24_618)
 		return InterestRates(
 			rates: [Self.rate(isLoan ? 7_250_000 : 4_400_000, isLoan ? .interestRate : .apy, from: "2026-07-01"), Self.rate(isLoan ? 6_500_000 : 4_000_000, isLoan ? .interestRate : .apy, from: nil, until: "2026-06-30")],
@@ -204,7 +228,7 @@ final class StubInterest: @unchecked Sendable {
 		return LoanDetailsForm(
 			details: LoanDetails(
 				rateE8: 7_250_000, paying: paying, payment: 41_200, paymentDay: 12, lender: "Harbor Credit Union", method: .daily, checkMonths: 12,
-				lastPayment: lastPayment, firstDue: nil, unpaid: scene.unpaidFigure, bill: .leave
+				lastPayment: lastPayment, firstDue: nil, unpaid: scene.unpaidFigure == 0 ? nil : scene.unpaidFigure, bill: .leave
 			),
 			isOn: true, hasPayment: true, bill: LoanDetailsBill(billId: "car-loan", isPaused: !isPaying, amount: 41_200, date: "2026-11-12"), since: lastPayment,
 			inBalance: inBalance(scene.unpaidFigure)
@@ -217,6 +241,9 @@ final class StubInterest: @unchecked Sendable {
 	}
 
 	func preview(of details: LoanDetails) throws -> LoanDetailsPreview {
+		if scene == .unpaidBooked, ![Self.typedUnpaid, scene.unpaidFigure].contains(details.unpaid) {
+			throw FfiError.Invalid(message: "The unpaid interest entry on Oct 12, 2026 is cleared, so this figure can't change it. Mark it uncleared in the register first.")
+		}
 		if details.paymentDay != loanDetails().details.paymentDay {
 			if isOctoberCleared { throw FfiError.Invalid(message: "The interest added on Oct 31 is cleared, so this change can't leave it out.") }
 			return preview(changes: Self.withoutOctober, unpaid: details.unpaid)
@@ -232,12 +259,12 @@ final class StubInterest: @unchecked Sendable {
 		LoanDetailsPreview(addsThrough: addsThrough, adds: adds, payments: [], changes: changes, inBalance: inBalance(unpaid))
 	}
 
-	/// A figure is compared once it differs from what the form opened with. It's short only of an entry the person changed: we'd change our own.
+	/// A figure is compared once it differs from what the form opened with. A typed entry follows the figure, unless it is cleared.
 	private func inBalance(_ unpaid: Int64?) -> LoanUnpaidInBalance {
 		let scene = scene, held = scene.unpaidInBalance
 		let difference = unpaid.map { $0 == scene.unpaidFigure ? 0 : $0 - held } ?? 0
 		return LoanUnpaidInBalance(
-			interest: held, more: difference < 0 ? -difference : nil, neverPaid: nil, about: scene.laterPayment ?? Self.unpaidDate,
+			interest: held, more: !scene.isUnpaid && difference < 0 ? -difference : nil, neverPaid: nil, about: scene.laterPayment ?? Self.unpaidDate,
 			short: scene == .unpaidBooked && difference > 0 ? LoanUnpaidShort(amount: difference, entryDate: Self.unpaidDate) : nil
 		)
 	}
@@ -349,10 +376,11 @@ final class StubInterest: @unchecked Sendable {
 
 	private static let unpaidID = "unpaid"
 	static let unpaidDate = "2026-10-12"
+	private static let typedUnpaid: Int64 = 9_000
 
 	private static var unpaidEntry: InterestEntry {
 		InterestEntry(
-			accountId: "carloan", start: unpaidDate, end: unpaidDate, isLoan: true, amount: 9_000, rates: [], noRate: nil, candidate: nil, reconciledPast: nil, unpaidId: unpaidID
+			accountId: "carloan", start: unpaidDate, end: unpaidDate, isLoan: true, amount: typedUnpaid, rates: [], noRate: nil, candidate: nil, reconciledPast: nil, unpaidId: unpaidID
 		)
 	}
 
@@ -366,7 +394,7 @@ final class StubInterest: @unchecked Sendable {
 	/// The days of October in the stretch the typed entry is in.
 	private static var octoberInStretch: InterestEntry {
 		var october = loansOctober
-		(october.start, october.amount) = (unpaidDate, 4_327)
+		(october.start, october.amount) = (unpaidDate, 3_796)
 		october.rates[0].start = unpaidDate
 		return october
 	}
@@ -377,7 +405,7 @@ final class StubInterest: @unchecked Sendable {
 		var found = Self.interest(home: .loan)
 		found.isOn = true
 		found.rate = Self.rate([.notCharged, .stopped].contains(scene) ? 0 : 7_250_000, .interestRate, from: nil)
-		var loan = LoanInterest(owed: owed, overpaid: nil, withInterest: owed + 4_812, notPaying: nil, question: nil, wholePayment: nil)
+		var loan = LoanInterest(owed: owed, overpaid: nil, withInterest: owed + scene.builtSince, notPaying: nil, question: nil, wholePayment: nil)
 		switch scene {
 		case .overpaid: loan = LoanInterest(owed: 0, overpaid: 5_000, withInterest: nil, notPaying: nil, question: nil, wholePayment: nil)
 		case .notPaying: loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 24_618, chargedOnAdded: .from(date: "2027-06-01"))
@@ -407,7 +435,7 @@ final class StubInterest: @unchecked Sendable {
 			switch scene {
 			case .unpaidMayBeThere: typed.candidate = InterestCandidate(transactionId: "carloan-charge", payee: "Harbor Credit Union", amount: 9_000, date: "2026-10-14")
 			case .unpaidReconciledPast: typed.reconciledPast = "2026-11-04"
-			default: typed.mayBePaid = InterestMayBePaid(paid: 2_000, left: 7_000)
+			default: typed.mayBePaid = InterestMayBePaid(paid: 2_106, left: 6_894)
 			}
 			found.waiting = open([typed])
 		case .unpaidChanged:

@@ -19,7 +19,7 @@ struct InterestDrawnTextTests {
 			window.host.cacheDisplay(in: window.host.bounds, to: bitmap)
 			let png = try #require(bitmap.representation(using: .png, properties: [:]))
 			let drawn = try WrappedWallPictureTests.lines(in: png).joined(separator: " ")
-			#expect(drawn.contains("43.27") && drawn.contains("90.00"), "\(drawn)")
+			#expect(drawn.contains("37.96") && drawn.contains("90.00"), "\(drawn)")
 			#expect(drawn.ranges(of: "about").count == 1, "October's row has it and the typed entry's doesn't: \(drawn)")
 		}
 	}
