@@ -1476,23 +1476,23 @@ fn a_goals_envelope_follows_every_way_interest_reaches_it() {
 
 	// Interest added to a loan nobody pays is an expense in no envelope.
 	home.defer_study();
-	home.on("2027-02-02");
+	home.on("2027-03-01");
 	let study = home.register(STUDY).into_iter();
 	let added: i64 = study
 		.filter(|row| row.date == "2027-02-28")
 		.map(|row| -row.amount)
 		.sum();
-	assert_eq!(added, 0);
+	assert_eq!(added, 6_255);
 	home.goal_is(
 		GoalState::Reached,
 		left,
 		paid - less,
 		"added to the student loan",
 	);
-	home.budget_holds_the_cash(2, "added to the student loan");
+	home.budget_holds_the_cash(3, "added to the student loan");
 
 	// It closes, and what's left is given out.
-	let before = home.budget_of(2);
+	let before = home.budget_of(3);
 	home.act(Command::CloseGoal {
 		goal_id: home.goal().id,
 		balance: left,
@@ -1503,16 +1503,15 @@ fn a_goals_envelope_follows_every_way_interest_reaches_it() {
 		move_later_to: None,
 	});
 	home.goal_is(GoalState::Closed, 0, paid - less, "closed");
-	let after = home.budget_of(2);
+	let after = home.budget_of(3);
 	assert_eq!(after.to_budget, before.to_budget + left - 20_000);
-	home.budget_holds_the_cash(2, "closed");
+	home.budget_holds_the_cash(3, "closed");
 	assert_eq!(home.profit(2), [0, paid + added, -paid - added]);
 
 	assert!(!home.goal().new_activity);
 
 	// The next payment opens with no envelope for its interest, and one
 	// recorded in the closed goal's all the same says it was spent from.
-	home.on("2027-03-01");
 	let next = home
 		.session
 		.loan_payment_defaults(home.id(HOME), home.today.clone())
@@ -1580,7 +1579,7 @@ fn a_year_of_interest_agrees_everywhere_without_decimal_places() {
 		assert!(ours.all(|row| row.amount % 100 == 0), "{code}");
 		let zip = home.export_to_actual("year.zip");
 		let Some(oracle) = oracle() else {
-			return;
+			continue;
 		};
 		let expected = ACCOUNTS.iter().map(|account| {
 			let balance = home.ledger.balance(account, "2027-12-31");
