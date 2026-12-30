@@ -544,9 +544,12 @@ fn saved(
 		}
 		let charged = Setups::new(current.data, current.account, current.today, &change.rows)
 			.still_charges()?;
+		// A new last payment leaves what ended before it.
+		let is_before = |period: &InterestPeriod| new_dates(before, wanted) && period.end < start;
 		let taken = let_go(current.data, current.account, |period| {
 			current.data.is_added_in(period, old)
 				&& period.start < new.from
+				&& !is_before(period)
 				&& !cut_ends.contains(&period.end)
 				&& !ours.contains(&period.end)
 				&& !charged(period)
