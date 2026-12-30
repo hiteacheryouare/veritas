@@ -11,13 +11,14 @@ final class NoticeAndErrorJourneyTests: XCTestCase {
 	func testTheBackupsNoticeClosesAndStaysClosed() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubNoBackupFolder", "YES"])
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		let dismiss = app.buttons["notice.dismiss"].firstMatch
-		XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+		// A bill due on the stub's pinned day has a notice of its own, so the backups notice is found by its name.
+		let notice = app.descendants(matching: .any)["backupFolderBanner"]
+		XCTAssertTrue(notice.waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "notice-backups")
-		dismiss.click()
-		XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
+		notice.buttons["notice.dismiss"].click()
+		XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
 		app.typeKey("4", modifierFlags: .command)
-		XCTAssertFalse(dismiss.waitForExistence(timeout: 2), "it doesn't come back on another page")
+		XCTAssertFalse(notice.waitForExistence(timeout: 2), "it doesn't come back on another page")
 	}
 
 	@MainActor
