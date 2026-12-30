@@ -12,6 +12,8 @@ use super::periods::{Stretch, Tile, tile};
 use super::{Adds, Balances, LoanRow};
 use crate::split::{less, more};
 
+#[cfg(test)]
+mod day_tests;
 mod inside;
 mod typed;
 mod walk;
@@ -355,20 +357,27 @@ impl LoanInterest {
 
 	/// The other payments of its day that count as one with a payment, and the
 	/// bill's dates they are for.
-	fn counted_with(&self, payment: &LoanPayment) -> Result<Beside<'_>, CoreError> {
+	fn counted_with<'a>(&'a self, payment: &'a LoanPayment) -> Result<Beside<'a>, CoreError> {
 		let is_it = |other: &LoanPayment| other.row.is_some() && other.row == payment.row;
 		let others = self.payments.iter();
-		let others: Vec<&LoanPayment> = others
-			.filter(|other| other.on == payment.on && !is_it(other))
-			.collect();
-		let day: Vec<&LoanPayment> = others.iter().copied().chain([payment]).collect();
+		let others = others.filter(|other| other.on == payment.on && !is_it(other));
+		let mut day: Vec<&LoanPayment> = others.chain([payment]).collect();
+		day.sort_by(|a, b| a.order.total_cmp(&b.order));
+		let as_one = Self::before_another_bill(&day);
+		if as_one < day.len() && !self.pays_off(payment.on)? {
+			let apart = day.split_off(as_one);
+			if apart.iter().any(|one| std::ptr::eq(*one, payment)) {
+				day = vec![payment];
+			}
+		}
 		let groups = self.as_one(&day)?;
 		let group =
 			|paid: &LoanPayment| groups.iter().position(|(one, _)| self.goes_with(paid, one));
 		let own = group(payment);
-		let with = others
-			.into_iter()
-			.filter(|other| group(other) == own)
+		let with = day
+			.iter()
+			.copied()
+			.filter(|other| !std::ptr::eq(*other, payment) && group(other) == own)
 			.collect();
 		let as_one = own.map_or(payment, |at| &groups[at].0);
 		Ok(Beside {
@@ -376,6 +385,17 @@ impl LoanInterest {
 			bill: as_one.bill.clone(),
 			dates: as_one.dates.clone(),
 		})
+	}
+
+	/// How many of a day's payments, in the order they were made, come before the
+	/// first for another bill. Unless the day pays the loan off, that one and each
+	/// after it count on their own, so none changes what those before it covered.
+	fn before_another_bill(day: &[&LoanPayment]) -> usize {
+		let mut bills = day.iter().map(|paid| paid.bill.as_ref());
+		let first = bills.clone().flatten().next();
+		bills
+			.position(|bill| bill.is_some() && bill != first)
+			.unwrap_or(day.len())
 	}
 
 	/// The payments of a day as one, whichever was made first, and whether one of

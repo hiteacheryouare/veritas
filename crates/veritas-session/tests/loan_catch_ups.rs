@@ -379,6 +379,97 @@ fn assert_same_either_way(name: &str, seeds: u64, shape: impl Fn(i64, i64) -> Bo
 	together_paid_several
 }
 
+fn two_bills(home: (i64, &str), second: (i64, &str), method: LoanMethod) -> Book {
+	let mut book = with_bill(personal(Some(450), FAR_FROM_PAID), &paying(home.0, home.1));
+	let of = Bill {
+		name: Some("Second".to_owned()),
+		..paying(second.0, second.1)
+	};
+	book.add("second", &of);
+	tracked(book, Some(method))
+}
+
+/// The interest paid since the loan was set up with 112500 of it paid.
+fn interest_since(book: &Book) -> i64 {
+	paid_to(book)["interest"] - 112_500
+}
+
+/// INT-4.2: a second bill's payment on a day another catches up several dates
+/// takes the interest those leave, however they are paid.
+#[test]
+fn a_second_bill_the_same_day_takes_the_interest_the_other_leaves() {
+	for together in [true, false] {
+		let mut book = two_bills(
+			(100_000, "2027-01-05"),
+			(100_000, "2027-01-20"),
+			LoanMethod::Monthly,
+		);
+		for (id, amount, on) in [
+			("second", 70_995, "2027-01-21"),
+			("home", 100_000, "2027-02-04"),
+			("second", 129_005, "2027-03-10"),
+			("second", 15_585, "2027-04-06"),
+			("home", 277_933, "2027-04-06"),
+			("second", 13_234, "2027-04-06"),
+		] {
+			book.today = day(on);
+			if together {
+				book.pay(id, -amount, on, StillDue);
+			} else {
+				pay_apart(&mut book, id, amount, on, StillDue);
+			}
+		}
+		let paid = paid_to(&book);
+		assert_eq!(
+			(paid["interest"], paid["principal"]),
+			(653_667, 112_085),
+			"together: {together}"
+		);
+	}
+}
+
+/// INT-4.2: January is 112500. The first bill has all it can of it, and with the
+/// second bill first, the other has the rest and starts on February.
+#[test]
+fn two_bills_on_one_day_share_its_months() {
+	let bills = [("home", 204_000), ("second", 100_000)];
+	for (order, interest) in [([0, 1], [112_500, 0]), ([1, 0], [100_000, 125_000])] {
+		let mut book = two_bills(
+			(204_000, "2027-01-05"),
+			(100_000, "2027-01-05"),
+			LoanMethod::Monthly,
+		);
+		book.today = day("2027-01-05");
+		for (which, interest) in order.into_iter().zip(interest) {
+			let before = interest_since(&book);
+			let (id, amount) = bills[which];
+			book.pay(id, -amount, "2027-01-05", StillDue);
+			assert_eq!(interest_since(&book) - before, interest, "{order:?} {id}");
+		}
+	}
+}
+
+/// INT-4.2: extra principal entered before both bills still leaves January its
+/// interest once a second one pays. February's 111969 is a month at 4.5% on
+/// 30000000 less the 50000 and the 91500 of principal.
+#[test]
+fn a_second_bill_never_has_extra_principal_settle_the_month() {
+	let mut book = two_bills(
+		(204_000, "2027-01-05"),
+		(100_000, "2027-01-05"),
+		LoanMethod::Monthly,
+	);
+	book.today = day("2027-01-05");
+	record(&mut book, "home", "2027-01-05", [0, 0, 50_000]);
+	book.pay("second", -100_000, "2027-01-05", StillDue);
+	book.pay("home", -204_000, "2027-01-05", StillDue);
+	let january = interest_since(&book);
+	assert_eq!(january, 212_500);
+	book.today = day("2027-02-05");
+	book.pay("home", -204_000, "2027-02-05", StillDue);
+	assert_eq!(interest_since(&book) - january, 111_969);
+}
+
 #[test]
 fn catching_up_never_overpays_a_loan() {
 	for (name, shape) in every_kind() {

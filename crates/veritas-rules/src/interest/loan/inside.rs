@@ -3,8 +3,8 @@ use veritas_domain::{
 	day_after, day_before, interest_day_from,
 };
 
-use super::LoanPayment;
 use super::walk::{Back, Covered, SincePayoff, Walk};
+use super::{LoanInterest, LoanPayment};
 use crate::interest::periods::{Tile, TileState};
 use crate::interest::{Adds, Balances, LoanRow};
 use crate::split::{less, more};
@@ -33,7 +33,16 @@ impl<'a> Walk<'a> {
 		let pays_off = self.left_after(on)? - self.lowered_before(on) <= 0;
 		let interest = Money::checked_sum(paid.iter().map(|paid| paid.interest))?;
 		self.settles_all = pays_off && !is_over && interest > Money::ZERO;
-		let paid = self.loan.as_one(paid)?;
+		let as_one = if pays_off {
+			paid.len()
+		} else {
+			LoanInterest::before_another_bill(paid)
+		};
+		let (as_one, apart) = paid.split_at(as_one);
+		let mut paid = self.loan.as_one(as_one)?;
+		for alone in apart.chunks(1) {
+			paid.extend(self.loan.as_one(alone)?);
+		}
 		if pays_off {
 			self.pay_off(on, &paid[0].0, interest)?;
 		}
