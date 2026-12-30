@@ -13,15 +13,35 @@ final class StubInterest: @unchecked Sendable {
 		case notPaying, notCharged, stopped, stillPaying, payingAgain, whole, overpaid
 		/// October's interest on the car loan waits, and a later payment may have paid some or all of it.
 		case partlyPaid, allPaid
-		/// Unpaid interest typed from the car loan's statement, about its October payment. `unpaidWaiting` has October's interest waiting after it.
+		/// Unpaid interest typed from the car loan's statement, about its October payment, which began a stretch without payments that ended on Oct 31.
+		/// `unpaidWaiting` has the stretch's own interest waiting after it.
 		case unpaidWaiting, unpaidMayBeThere, unpaidReconciledPast, unpaidPartlyPaid, unpaidChanged, unpaidBooked
 
 		/// What the register has for it.
 		var bookedUnpaid: Int64? {
 			switch self {
 			case .unpaidChanged: 9_000
+			// They typed 90.00 in Loan details and then changed the entry.
 			case .unpaidBooked: 7_800
 			default: nil
+			}
+		}
+
+		var isUnpaid: Bool {
+			[.unpaidWaiting, .unpaidMayBeThere, .unpaidReconciledPast, .unpaidPartlyPaid, .unpaidChanged, .unpaidBooked].contains(self)
+		}
+
+		/// A payment after the typed entry, with more interest than had built since.
+		var laterPayment: String? { self == .unpaidPartlyPaid ? "2026-11-05" : nil }
+
+		fileprivate var unpaidInBalance: Int64 { bookedUnpaid ?? (isUnpaid ? 0 : 5_649) }
+
+		/// What Loan details opens with: what is in the balance, and an entry still waiting.
+		fileprivate var unpaidFigure: Int64 {
+			switch self {
+			case .unpaidWaiting, .unpaidMayBeThere, .unpaidReconciledPast: 9_000
+			case .unpaidPartlyPaid: 7_000
+			default: unpaidInBalance
 			}
 		}
 	}
@@ -166,24 +186,28 @@ final class StubInterest: @unchecked Sendable {
 	}
 
 	func rates(isLoan: Bool) -> InterestRates {
-		InterestRates(
+		let scene = scene
+		let stretch = scene.isUnpaid
+			? LoanStretch(from: Self.unpaidDate, until: "2026-10-31", chargedFrom: nil, reason: .notPaying, added: scene == .unpaidWaiting ? 0 : Self.octoberInStretch.amount)
+			: LoanStretch(from: "2026-02-01", until: "2026-05-31", chargedFrom: nil, reason: .notPaying, added: 24_618)
+		return InterestRates(
 			rates: [Self.rate(isLoan ? 7_250_000 : 4_400_000, isLoan ? .interestRate : .apy, from: "2026-07-01"), Self.rate(isLoan ? 6_500_000 : 4_000_000, isLoan ? .interestRate : .apy, from: nil, until: "2026-06-30")],
 			lastChecked: isLoan ? "2025-10-12" : nil, deletingTurnsOff: false,
-			stretches: isLoan ? [LoanStretch(from: "2026-02-01", until: "2026-05-31", chargedFrom: nil, reason: .notPaying, added: 24_618)] : []
+			stretches: isLoan ? [stretch] : []
 		)
 	}
 
 	func loanDetails() -> LoanDetailsForm {
-		let scene = scene
+		let scene = scene, lastPayment = scene.laterPayment ?? Self.unpaidDate
 		let isPaying = ![.notPaying, .notCharged, .stopped, .payingAgain].contains(scene)
 		let paying: LoanPaying = isPaying ? .yes(firstPayment: nil) : .no(since: "2026-06-01", isBuilding: ![.notCharged, .stopped].contains(scene), startsAgain: scene == .notCharged ? "2027-01-01" : nil, chargedOnAdded: .notYet)
 		return LoanDetailsForm(
 			details: LoanDetails(
 				rateE8: 7_250_000, paying: paying, payment: 41_200, paymentDay: 12, lender: "Harbor Credit Union", method: .daily, checkMonths: 12,
-				lastPayment: "2026-10-12", firstDue: nil, unpaid: nil, bill: .leave
+				lastPayment: lastPayment, firstDue: nil, unpaid: scene.unpaidFigure, bill: .leave
 			),
-			isOn: true, hasPayment: true, bill: LoanDetailsBill(billId: "car-loan", isPaused: !isPaying, amount: 41_200, date: "2026-11-12"), since: "2026-10-12",
-			inBalance: inBalance(nil)
+			isOn: true, hasPayment: true, bill: LoanDetailsBill(billId: "car-loan", isPaused: !isPaying, amount: 41_200, date: "2026-11-12"), since: lastPayment,
+			inBalance: inBalance(scene.unpaidFigure)
 		)
 	}
 
@@ -208,12 +232,13 @@ final class StubInterest: @unchecked Sendable {
 		LoanDetailsPreview(addsThrough: addsThrough, adds: adds, payments: [], changes: changes, inBalance: inBalance(unpaid))
 	}
 
-	/// Once the register has the typed entry, a higher figure is short by the difference.
+	/// A figure is compared once it differs from what the form opened with. It's short only of an entry the person changed: we'd change our own.
 	private func inBalance(_ unpaid: Int64?) -> LoanUnpaidInBalance {
-		let booked = scene.bookedUnpaid, held = booked ?? 5_649, difference = unpaid.map { $0 - held } ?? 0
+		let scene = scene, held = scene.unpaidInBalance
+		let difference = unpaid.map { $0 == scene.unpaidFigure ? 0 : $0 - held } ?? 0
 		return LoanUnpaidInBalance(
-			interest: held, more: difference < 0 ? -difference : nil, neverPaid: nil, about: Self.unpaidDate,
-			short: booked != nil && difference > 0 ? LoanUnpaidShort(amount: difference, entryDate: Self.unpaidDate) : nil
+			interest: held, more: difference < 0 ? -difference : nil, neverPaid: nil, about: scene.laterPayment ?? Self.unpaidDate,
+			short: scene == .unpaidBooked && difference > 0 ? LoanUnpaidShort(amount: difference, entryDate: Self.unpaidDate) : nil
 		)
 	}
 
@@ -338,6 +363,14 @@ final class StubInterest: @unchecked Sendable {
 		return october
 	}
 
+	/// The days of October in the stretch the typed entry is in.
+	private static var octoberInStretch: InterestEntry {
+		var october = loansOctober
+		(october.start, october.amount) = (unpaidDate, 4_327)
+		october.rates[0].start = unpaidDate
+		return october
+	}
+
 	private func loan(_ scene: Scene, owed: Int64, answered: Set<String>) -> AccountInterest {
 		let isAnswered = answered.contains("question")
 		func open(_ entries: [InterestEntry]) -> [InterestEntry] { entries.filter { !answered.contains($0.unpaidId ?? $0.end) } }
@@ -365,7 +398,7 @@ final class StubInterest: @unchecked Sendable {
 			found.waiting = open([october])
 			loan.notPaying = LoanNotPaying(since: "2026-06-01", added: 24_618, chargedOnAdded: .notYet)
 		case .unpaidWaiting:
-			found.waiting = open([Self.unpaidEntry, Self.loansOctober])
+			found.waiting = open([Self.unpaidEntry, Self.octoberInStretch])
 			if !found.waiting.isEmpty {
 				found.canAdd = InterestAdded(entries: UInt32(found.waiting.count), months: 1, month: "2026-10-31", unpaidOn: found.waiting.filter { $0.unpaidId != nil }.map(\.end))
 			}

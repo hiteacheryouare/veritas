@@ -92,8 +92,8 @@ struct InterestKeysAndSpeechTests {
 			defer { window.close() }
 			let typed = "interest.carloan.2026-10-12.unpaid", october = "interest.carloan.2026-10-31"
 
-			#expect(try await spoken("\(typed).facts", in: window) == "Unpaid interest on Oct 12, 90.00, From your statement")
-			#expect(try await spoken("\(october).facts", in: window) == "October's interest, about 67.07, 7.25 percent, October 1 to 31, after the unpaid interest on Oct 12")
+			#expect(try await spoken("\(typed).facts", in: window) == "Unpaid interest on Oct 12, 90.00, Brings the loan's unpaid interest up to what you entered")
+			#expect(try await spoken("\(october).facts", in: window) == "October's interest, about 43.27, 7.25 percent, October 12 to 31, after the unpaid interest on Oct 12")
 			#expect(Press.element("\(october).add", in: window.host) == nil, "only the oldest has answers")
 			try await Press.press("\(typed).add", in: window)
 			#expect(await window.until { model.waiting.map(\.end) == ["2026-10-31"] })
@@ -602,6 +602,33 @@ struct InterestKeysAndSpeechTests {
 			model.unpaid.type("50.00")
 			#expect(!(await model.save()) && model.unpaidShort == nil && model.unpaidLower == 2_800, "the other warning is a new one")
 			#expect(await model.save(), "saving is never blocked: \(model.problem ?? "")")
+		}
+	}
+
+	/// It opens on what the loan has, so there is nothing to point out until they type something else.
+	@Test func aReopenedFigureIsPointedOutOnlyWhileItDiffers() async throws {
+		try await InterestScreens.on {
+			for (scene, opened) in [(.plain, "56.49"), (.unpaidWaiting, "90.00"), (.unpaidPartlyPaid, "70.00"), (.unpaidChanged, "90.00"), (.unpaidBooked, "78.00")] as [(StubInterest.Scene, String)] {
+				let workspace = try await InterestScreens.workspace(scene)
+				let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+				await model.load()
+				#expect(model.unpaid.text == opened && model.unpaidWarning == nil, "\(scene) \(model.unpaid.text)")
+				model.unpaid.type("95.00")
+				await model.settleUnpaid()
+				#expect(model.unpaidShort?.amount == (scene == .unpaidBooked ? 1_700 : nil) && model.unpaidLower == nil, "\(scene)")
+				model.unpaid.type("50.00")
+				await model.settleUnpaid()
+				let lower: Int64? = switch scene {
+				case .plain: 649
+				case .unpaidChanged: 4_000
+				case .unpaidBooked: 2_800
+				default: nil
+				}
+				#expect(model.unpaidLower == lower && model.unpaidShort == nil, "\(scene): a waiting entry can still be lower")
+				model.unpaid.type(opened)
+				await model.settleUnpaid()
+				#expect(model.unpaidWarning == nil, "\(scene): it's what the loan has again")
+			}
 		}
 	}
 

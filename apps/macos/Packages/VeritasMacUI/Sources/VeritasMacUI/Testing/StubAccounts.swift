@@ -663,11 +663,20 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { loans[account] != nil }
 	}
 
+	/// A payment on the car loan after the ones it starts with.
+	func addLoanPayment(_ amount: Int64, on date: String, notes: String) {
+		lock.withLock {
+			txns.append(Txn(id: "later-payment", account: "checking", date: date, amount: -amount, payee: "to-carloan", category: "principal", notes: notes, cleared: true, reconciled: false, transfer: "carloan", counterpart: "later-payment-in"))
+			txns.append(Txn(id: "later-payment-in", account: "carloan", date: date, amount: amount, payee: "to-checking", category: nil, notes: notes, cleared: true, reconciled: false, transfer: "checking", counterpart: "later-payment"))
+			recount()
+		}
+	}
+
 	/// Unpaid interest typed from the car loan's statement, as the core files it.
 	func addUnpaidInterest(_ amount: Int64, on date: String) {
 		lock.withLock {
 			payees["interest"] = PayeeDetail(id: "interest", name: "Interest", transferAccountId: nil, favorite: false, learnCategories: false, transactions: 0)
-			txns.append(Txn(id: "unpaid-interest", account: "carloan", date: date, amount: -amount, payee: "interest", category: nil, notes: "Unpaid interest from your statement", cleared: false, reconciled: false, transfer: nil, counterpart: nil))
+			txns.append(Txn(id: "unpaid-interest", account: "carloan", date: date, amount: -amount, payee: "interest", category: nil, notes: "Unpaid interest to match Loan details", cleared: false, reconciled: false, transfer: nil, counterpart: nil))
 			recount()
 		}
 	}
