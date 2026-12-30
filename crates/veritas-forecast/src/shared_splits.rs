@@ -32,7 +32,10 @@ impl SharedSplits {
 		loans.retain(|_, loans| loans.len() > 1);
 		let mut lines = BTreeMap::new();
 		for row in classification.rows() {
-			let shared = row.parent.as_ref().and_then(|parent| loans.get_key_value(parent));
+			let shared = row
+				.parent
+				.as_ref()
+				.and_then(|parent| loans.get_key_value(parent));
 			let Some((parent, loans)) = shared.filter(|_| row.kind() == TransactionKind::Expense)
 			else {
 				continue;

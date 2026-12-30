@@ -5169,17 +5169,30 @@ fn an_entry_that_may_be_paid_is_answered_by_itself() {
 		let first = &today[..8];
 		pay(&mut book, &format!("{first}01"), 5_000, 5_000);
 		let entries = waiting(&book);
-		assert!(entries.iter().map(|entry| entry.0.as_str()).eq(ends.iter().copied()));
+		assert!(
+			entries
+				.iter()
+				.map(|entry| entry.0.as_str())
+				.eq(ends.iter().copied())
+		);
 		let paid = may_be_paid(&book).into_iter().map(|entry| entry.2);
 		let last = ends.len() - 1;
-		assert!(paid.eq((0..=last).map(|at| (at == last).then_some(5_000))), "{today}");
+		assert!(
+			paid.eq((0..=last).map(|at| (at == last).then_some(5_000))),
+			"{today}"
+		);
 
 		let page = interest::account_today(book.data(), &loan(), book.today).unwrap();
 		assert_eq!(interest::can_add(&page.waiting), last);
 		let hidden = interest::hidden_entries(&page.waiting).unwrap();
 		let hidden = hidden.map_or(Vec::new(), |rest| rest.ends);
 		let expected = if last < 4 { &[][..] } else { &ends[3..last] };
-		assert!(hidden.iter().map(ToString::to_string).eq(expected.iter().copied()));
+		assert!(
+			hidden
+				.iter()
+				.map(ToString::to_string)
+				.eq(expected.iter().copied())
+		);
 
 		let answered = interest::add_all(book.data(), None, book.today, 1.0).unwrap();
 		assert_eq!(answered.added, last);
