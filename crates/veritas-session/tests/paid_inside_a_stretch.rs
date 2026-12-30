@@ -1382,6 +1382,125 @@ fn what_a_payoff_paid_of_the_days_under_way_is_kept() {
 	}
 }
 
+/// INT-4.1h: with no row for them yet, the days before a payoff of principal
+/// alone stay unpaid, since what it paid of them shows in the balance.
+#[test]
+fn a_payoff_of_principal_leaves_days_in_no_row_unpaid() {
+	let mut book = nobody_pays(false, "2026-12-15");
+	pays(&mut book, "2026-12-10", 1_208_707, 0);
+	assert_eq!((owed(&book), unpaid(&book)), (-2_000, 2_012));
+	run(&mut book, "2027-01-02");
+	assert_eq!((row(&book, "2026-12-31"), owed(&book)), (Some(2_012), 12));
+}
+
+/// INT-4.1h: a payment made when nothing is owed gives nothing back, and leaves
+/// what a payoff before it did.
+#[test]
+fn a_payment_with_nothing_owed_settles_nothing() {
+	let mut book = nobody_pays(true, "2026-12-15");
+	let whole = owed(&book);
+	pays(&mut book, "2026-12-10", whole + 2_000, 3_000);
+	pays(&mut book, "2026-12-12", 500, 1_000);
+	assert_eq!((owed(&book), unpaid(&book)), (-2_500, 0));
+	run(&mut book, "2027-02-02");
+	let rows = [
+		on("2026-11-01", 6_800),
+		on("2026-12-01", 6_800),
+		on("2027-01-01", 2_000),
+	];
+	assert_eq!((added(&book), owed(&book)), (rows.to_vec(), -500));
+}
+
+/// INT-4.1h: a payment after a payoff gives a row back no more than was still
+/// owed, less its own interest.
+#[test]
+fn a_payment_after_a_payoff_gives_back_what_was_left_less_its_interest() {
+	for (interest, january) in [(1, 6_799), (1_000, 5_800)] {
+		let mut book = nobody_pays(true, "2027-01-10");
+		pays(&mut book, "2026-12-16", 5_000, interest);
+		let whole = owed(&book);
+		pays(&mut book, "2026-12-07", whole, 0);
+		assert_eq!(offers(&book), [on("2027-01-01", january)]);
+		uses_all(&mut book);
+		assert_eq!((offers(&book), owed(&book)), (vec![], -interest));
+	}
+}
+
+/// INT-11.1: what is still owing of a typed figure doesn't stop a payoff taking
+/// the month in progress.
+#[test]
+fn a_payoff_takes_the_month_beside_a_typed_figure() {
+	let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.payment_day = Some(1);
+		details.last_payment = Some(day("2026-11-01"));
+		details.unpaid = Some(cents(500));
+		by_month(details);
+	});
+	run(&mut book, "2026-11-10");
+	pays(&mut book, "2026-11-10", 1_200_000, 1);
+	borrow(&mut book, "2026-12-01", 100_000);
+	for (today, all) in [("2026-12-01", 0), ("2027-01-01", 567)] {
+		run(&mut book, today);
+		assert_eq!((owed(&book), unpaid(&book)), (100_000, all), "{today}");
+	}
+}
+
+/// INT-11.1: a figure typed for a loan never paid is from before its first day's
+/// payments, so a payoff that day gives its entry back what it paid of it.
+#[test]
+fn a_payoff_on_the_first_day_keeps_the_entry_it_paid() {
+	for interest in [0, 1] {
+		let mut book = added_on("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+		});
+		run(&mut book, "2027-01-10");
+		set_span(&mut book, None, Some(stretch("2026-11-20", None))).unwrap();
+		run(&mut book, "2027-01-10");
+		says_unpaid(&mut book, 500);
+		let rows = [
+			on("2026-11-20", 500),
+			on("2026-11-30", 6_707),
+			on("2026-12-31", 6_930),
+		];
+		assert_eq!(added(&book), rows);
+		pays(&mut book, "2026-11-01", 1_214_137, interest);
+		assert_eq!((added(&book), offers(&book)), (rows.to_vec(), vec![]));
+		assert_eq!((owed(&book), unpaid(&book)), (0, 0), "{interest}");
+	}
+}
+
+/// INT-4.1h: a payoff from before a typed figure's day paid none of it, so its
+/// entry falls when a later payment covers it.
+#[test]
+fn a_payoff_before_a_typed_figure_keeps_no_entry_of_it() {
+	for over in [0, 2_000] {
+		let mut book = owing("2026-11-01", AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.last_payment = Some(day("2026-11-01"));
+			by_month(details);
+		});
+		run(&mut book, "2027-01-10");
+		pays(&mut book, "2026-11-20", 1_200_000 + over, 0);
+		borrow(&mut book, "2026-12-01", 100_000);
+		pays(&mut book, "2026-12-10", 500, 0);
+		says_unpaid(&mut book, 3_000);
+		set_span(&mut book, None, Some(stretch("2026-12-20", None))).unwrap();
+		run(&mut book, "2027-01-10");
+		assert_eq!(
+			(typed(&book), offers(&book)),
+			(vec![on("2026-12-20", 3_000)], vec![])
+		);
+		pays(&mut book, "2026-12-15", 1_000, 0);
+		assert_eq!(offers(&book), [on("2026-12-20", 0)], "{over}");
+	}
+}
+
 /// INT-4.1: a stretch that starts inside a month still adds all of it, whatever
 /// interest the payoff after it has.
 #[test]

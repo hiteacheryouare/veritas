@@ -446,16 +446,6 @@ impl<'a> Walk<'a> {
 		Ok(found)
 	}
 
-	/// What is owing before a payment takes a month. A figure still owing doesn't
-	/// stop a payoff taking one (INT-11.1).
-	fn owing_for_months(&self, owing: Money) -> Money {
-		if self.settles_all {
-			less(owing, self.typed.unwrap_or_else(|| self.typed_due()))
-		} else {
-			owing
-		}
-	}
-
 	/// The last due date a payment looks at, when it looks at any (INT-4.2).
 	fn looks_to(
 		&self,
@@ -465,8 +455,8 @@ impl<'a> Walk<'a> {
 	) -> Result<Option<CivilDate>, CoreError> {
 		let mut last = None;
 		let mut next = next;
-		// A payoff takes the month in progress, however far off its due date is,
-		// and none after it.
+		// A payoff takes the month in progress, however far off its due date is
+		// and whatever is still owing, and none after it.
 		if self.settles_all {
 			let through = interest_day_from(payment.on, self.loan.day)?;
 			while next <= through {
@@ -476,7 +466,6 @@ impl<'a> Walk<'a> {
 			return Ok(last);
 		}
 		if payment.dates.is_empty() {
-			let owing = self.owing_for_months(owing);
 			let looks = owing == Money::ZERO && next < ahead_of(payment.on);
 			if next > payment.on && looks {
 				return Ok(Some(next));
@@ -734,7 +723,7 @@ impl<'a> Walk<'a> {
 			}
 		} else if principal > Money::ZERO {
 			left = less(left, owing);
-			let mut oldest = self.owing_for_months(owing) == Money::ZERO && !further;
+			let mut oldest = owing == Money::ZERO && !further;
 			for (due, needs) in match looks_to {
 				Some(last) => self.months(&self.balances, next, taken, last)?,
 				None => Vec::new(),
