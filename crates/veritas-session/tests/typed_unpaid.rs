@@ -18,8 +18,8 @@ mod support;
 use book::{Book, cents, day};
 use debt::*;
 use veritas_domain::{
-	AccountLabel, CivilDate, LoanMethod, Money, PeriodStatus, Row, Transaction, TransactionId,
-	UnpaidFigure,
+	AccountLabel, CivilDate, CoreError, LoanMethod, Money, PeriodStatus, Row, Transaction,
+	TransactionId, UnpaidFigure,
 };
 use veritas_rules::{InterestBook, LinkedRows};
 use veritas_session::interest::{self, SpanEntry};
@@ -654,6 +654,90 @@ mod dates {
 			assert_eq!(about(&book), [day_now], "{moves:?}");
 			assert_eq!(february(&mut book), prefilled, "{moves:?}");
 		}
+	}
+}
+
+/// A last payment typed in Loan details beside those in the register.
+mod last_payments {
+	use super::*;
+
+	fn refused(book: &Book, last: &str) -> Option<String> {
+		let planned = plan(book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.last_payment = Some(day(last));
+		});
+		match planned {
+			Ok(_) => None,
+			Err(CoreError::Invalid(words)) => Some(words),
+			Err(other) => panic!("{other:?}"),
+		}
+	}
+
+	fn paid_in_january(method: LoanMethod) -> Book {
+		let mut book = owing("2027-01-20", AccountLabel::AutoLoan, 1_200_000);
+		for date in ["2026-12-20", "2027-01-10"] {
+			pay(&mut book, date, 1_000, 0);
+		}
+		let set_up = |details: &mut interest::LoanDetails| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.method = method;
+		};
+		assert!(plan(&book, set_up).is_ok());
+		book
+	}
+
+	const JANUARY_10: &str = "The register has a payment on Jan 10, 2027, so choose that date or a later one, or change or delete that payment first.";
+
+	#[test]
+	fn the_register_has_a_later_one() {
+		for method in [LoanMethod::Daily365, LoanMethod::Monthly] {
+			let mut book = paid_in_january(method);
+			for is_set_up in [false, true] {
+				if is_set_up {
+					save(&mut book, |details| {
+						details.rate_e8 = Some(RATE);
+						details.payment_day = Some(1);
+						details.method = method;
+					});
+				}
+				for last in ["2026-12-16", "2026-12-20", "2027-01-09"] {
+					let words = refused(&book, last);
+					assert_eq!(words.as_deref(), Some(JANUARY_10), "{last} {method:?}");
+				}
+				for last in ["2027-01-10", "2027-01-15"] {
+					assert_eq!(refused(&book, last), None, "{last} {method:?}");
+				}
+			}
+			drop_payment(&mut book, "2027-01-10");
+			assert_eq!(refused(&book, "2026-12-20"), None, "{method:?}");
+		}
+	}
+
+	/// The 25 days before January 10 would add 5589 more.
+	#[test]
+	fn an_earlier_one_never_adds_the_days_before_it() {
+		let mut book = owing("2027-01-20", AccountLabel::AutoLoan, 1_201_000);
+		pay(&mut book, "2027-01-10", 1_000, 0);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.paying = not_since("2027-01-11");
+		});
+		run(&mut book, "2027-02-01");
+		assert_eq!(added(&book), [on("2027-01-31", 4_918)]);
+		assert_eq!(refused(&book, "2026-12-16").as_deref(), Some(JANUARY_10));
+	}
+
+	/// The payment of January 10 came after the date typed, and is counted.
+	#[test]
+	fn a_typed_date_can_be_corrected() {
+		let mut book = set_up_with_december(0);
+		book.today = day("2027-01-20");
+		pay(&mut book, "2027-01-10", 1_000, 0);
+		assert_eq!(refused(&book, "2026-12-14"), None);
+		last_paid(&mut book, Some("2026-12-14"));
+		assert_eq!(refused(&book, "2026-12-16"), None);
+		assert_eq!(refused(&book, "2026-12-01"), None);
 	}
 }
 

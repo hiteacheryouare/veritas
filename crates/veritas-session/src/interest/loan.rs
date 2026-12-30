@@ -478,6 +478,7 @@ fn saved(
 	if asked(wanted.last_payment) {
 		return Err(invalid(words::DATE_AHEAD));
 	}
+	refuse_before_register(current, wanted.last_payment)?;
 	let as_it_was = rates(current, before, rate_e8, None);
 	let corrected = rate_rows(current, &as_it_was);
 	let mut ours = ours(current.data, current.account, current.today, &corrected)?;
@@ -723,6 +724,26 @@ fn set_up_differently(
 	let_go(current.data, current.account, |period| {
 		ends.contains(&period.end) && !gone.contains(&period.end) && !is_ours(current.data, period)
 	})
+}
+
+/// The register's date counts, so a last payment typed before one it has is
+/// refused, unless the loan's interest is counted from before that one
+/// (INT-11.1).
+fn refuse_before_register(current: &Current, typed: Option<CivilDate>) -> Result<(), CoreError> {
+	let paid = match current.settings {
+		Some(settings) => {
+			let started = settings.set_up_paid.max(settings.last_paid);
+			let from = settings.counts_from()?;
+			current
+				.facts
+				.paid_by(started.map_or(from, |paid| paid.max(from)))
+		}
+		None => current.facts.last_paid(),
+	};
+	match (typed, paid) {
+		(Some(typed), Some(paid)) if typed < paid => Err(invalid(words::paid_since(paid))),
+		_ => Ok(()),
+	}
 }
 
 fn new_dates(before: &LoanDetails, wanted: &LoanDetails) -> bool {

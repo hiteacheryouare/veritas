@@ -40,6 +40,15 @@ pub const NO_SUCH_STRETCH: &str = "That stretch no longer exists.";
 pub const INTEREST_PAID_INSIDE: &str =
 	"A payment between these dates already has interest, so choose a later date.";
 pub const LAST_PAYMENT_INSIDE: &str = "The last payment in Loan details may have covered interest for these days, so choose a start after it, or record that payment first.";
+
+/// The last payment typed is before one the register has.
+pub fn paid_since(date: CivilDate) -> String {
+	format!(
+		"The register has a payment on {}, so choose that date or a later one, or change or delete that payment first.",
+		crate::valuations::date_text(date)
+	)
+}
+
 pub const CHARGED_FROM_EARLY: &str = "Choose a date after the day you stopped paying.";
 pub const UNPAID_BELOW_ZERO: &str = "Unpaid interest can't be negative.";
 pub const PAID_BELOW_ZERO: &str = "Interest your bank paid can't be negative.";
