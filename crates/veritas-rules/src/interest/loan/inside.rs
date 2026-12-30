@@ -21,13 +21,14 @@ impl<'a> Walk<'a> {
 			return Ok(());
 		};
 		let inside = self.loan.span_on(on).is_some();
-		let past = self.past_zero(on)?;
-		if let Some(past) = past {
-			self.pay_off(on, past, paid)?;
+		let left = self.left_after(on)?;
+		let pays_off = left <= 0;
+		if pays_off {
+			self.pay_off(on, left, paid)?;
 		}
 		for payment in paid {
 			if inside {
-				if past.is_none() && self.loan.pays_inside(payment) {
+				if !pays_off && self.loan.pays_inside(payment) {
 					self.pay_inside(payment)?;
 				}
 			} else if self.loan.counts(payment) {
@@ -39,11 +40,11 @@ impl<'a> Walk<'a> {
 		Ok(())
 	}
 
-	/// How far below 0 the balance is once a day's payments are made. `None`
-	/// while some is owed. Rows of ours dated from then on, and those that aren't
-	/// in the balance yet, don't count. A row that stays as it is does, unless
-	/// more was borrowed before it.
-	pub(super) fn past_zero(&self, on: CivilDate) -> Result<Option<Money>, CoreError> {
+	/// What is left of the balance once a day's payments are made, below 0 when
+	/// they are more than it. Rows of ours dated from then on, and those that
+	/// aren't in the balance yet, don't count. A row that stays as it is does,
+	/// unless more was borrowed before it.
+	pub(super) fn left_after(&self, on: CivilDate) -> Result<i128, CoreError> {
 		let mut left = i128::from(self.balances.balance(on));
 		let borrowed = self
 			.rows
@@ -61,19 +62,22 @@ impl<'a> Walk<'a> {
 				left -= size;
 			}
 		}
-		if left > 0 {
-			return Ok(None);
-		}
-		let past = i64::try_from(-left).map_err(|_| CoreError::Overflow)?;
-		Ok(Some(Money::from_minor(past)))
+		Ok(left)
+	}
+
+	/// What the payments of a day take off the balance.
+	fn paid_on(&self, on: CivilDate) -> i128 {
+		let paid = self.rows.iter().filter(|row| row.paid && row.date == on);
+		paid.map(|row| i128::from(row.amount.minor())).sum()
 	}
 
 	/// Settles the interest a payoff has some of, and gives the rows it would
-	/// leave below 0 back what its principal already paid.
+	/// leave below 0 back what its principal already paid. One that finds the
+	/// balance at 0 can have paid only the interest it settles.
 	fn pay_off(
 		&mut self,
 		on: CivilDate,
-		past: Money,
+		left: i128,
 		paid: &[&'a LoanPayment],
 	) -> Result<(), CoreError> {
 		let inside = self.loan.span_on(on).is_some();
@@ -89,22 +93,33 @@ impl<'a> Walk<'a> {
 		} else {
 			Money::ZERO
 		};
-		let short = less(past, more(charged, self.typed_from(on)));
-		self.back = short.min(self.room_from(on, charged)?);
+		let unpaid = self.tiles.iter().filter(|tile| self.is_open(tile));
+		let unpaid = unpaid.map(|tile| less(tile.interest, tile.paid));
+		let settled = if settles {
+			less(unpaid.fold(open, more), interest)
+		} else {
+			Money::ZERO
+		};
+		let past = i64::try_from(-left).map_err(|_| CoreError::Overflow)?;
+		let mut short = less(Money::from_minor(past), more(charged, self.typed_from(on)));
+		let mut before = Money::ZERO;
+		if left + self.paid_on(on) <= 0 {
+			short = short.min(settled);
+			before = self.back;
+		}
+		let room = self.room_from(on, charged)?;
+		self.back = more(before, short).min(room);
 		if !settles {
 			return Ok(());
 		}
-		let rest = less(short, self.back);
-		let unpaid = self.tiles.iter().filter(|tile| self.is_open(tile));
-		let unpaid = unpaid.map(|tile| less(tile.interest, tile.paid));
-		let unpaid = unpaid.fold(open, more);
+		let rest = less(short, less(self.back, before));
 		for at in 0..self.tiles.len() {
 			let tile = &self.tiles[at];
 			if let Some(was) = self.was(tile) {
 				self.tiles[at].interest = tile.interest.min(self.loan.unit.round(was));
 			}
 		}
-		let left = self.settle_open(rest.min(less(unpaid, interest)))?;
+		let left = self.settle_open(rest.min(settled))?;
 		if inside {
 			self.put_back = Some(left.min(open));
 			self.cover_to(on)?;

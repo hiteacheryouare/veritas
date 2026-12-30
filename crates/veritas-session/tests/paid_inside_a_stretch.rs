@@ -526,6 +526,31 @@ mod payoffs {
 		assert_eq!(added(&book), [on("2027-02-01", 567)]);
 	}
 
+	/// What finds the loan at 0 is an overpayment and gives no row anything.
+	#[test]
+	fn a_payment_after_it_gives_nothing_back() {
+		let mut book = whole();
+		run(&mut book, "2027-02-01");
+		pays(&mut book, "2026-12-20", 1_208_955, 0);
+		assert_eq!(
+			offers(&book),
+			[
+				("2026-12-31".to_owned(), -4_248),
+				("2027-01-31".to_owned(), 0)
+			]
+		);
+		pays(&mut book, "2027-01-10", 2_000, 0);
+		uses_all(&mut book);
+		assert_eq!(
+			(
+				row(&book, "2026-12-31"),
+				row(&book, "2027-01-31"),
+				owed(&book)
+			),
+			(Some(4_248), None, -2_000)
+		);
+	}
+
 	#[test]
 	fn a_save_after_it_leaves_its_row() {
 		let mut book = whole();
@@ -557,6 +582,8 @@ fn payment_row(book: &Book, before: &[Transaction]) -> Transaction {
 proptest::proptest! {
 	/// Using every offer never leaves the loan overpaid unless the person paid
 	/// more than there was, and a payoff taken back brings back what was there.
+	/// Once nothing is owed, a payment lowers the balance by its principal and
+	/// changes no row.
 	#[test]
 	fn a_payoff_never_overpays_and_can_be_taken_back(
 		monthly: bool,
@@ -564,6 +591,7 @@ proptest::proptest! {
 		(at, interest, today) in (1..90i64, 0..12_000i64, 0..60i64),
 		cleared in proptest::option::of(0..4usize),
 		waits: bool,
+		again in (1..60i64, 1..5_000i64, 0..5_000i64),
 	) {
 		let start = "2026-11-02";
 		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
@@ -614,6 +642,9 @@ proptest::proptest! {
 		let mut used = Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
 		uses_all(&mut used);
 		proptest::prop_assert!(owed(&used) >= -over, "{} owed", owed(&used));
+		if over == 0 && interest > 0 {
+			proptest::prop_assert_eq!(owed(&used), 0);
+		}
 		let later = date_after(start, latest + 70);
 		run(&mut used, &later);
 		uses_all(&mut used);
@@ -621,12 +652,54 @@ proptest::proptest! {
 			adds_first(&mut used);
 		}
 		proptest::prop_assert!(owed(&used) >= -over, "{} owed later", owed(&used));
+		let (rows, left) = (added(&used), owed(&used));
+		if left <= 0 {
+			let (days, principal, beside) = again;
+			let beside = if interest > 0 { beside } else { 0 };
+			pays(&mut used, &date_after(start, latest + days), principal, beside);
+			proptest::prop_assert_eq!(offers(&used), vec![]);
+			proptest::prop_assert_eq!((added(&used), owed(&used)), (rows, left - principal));
+		}
 
 		book.undo();
 		proptest::prop_assert_eq!(state(&book), before.clone());
 		book.bus.redo().unwrap();
 		book.act(|data, _, _| transactions::delete(data, &payoff.id)).unwrap();
 		proptest::prop_assert_eq!(state(&book), before);
+	}
+
+	/// A payment that finds nothing owed changes no row, also while the rows
+	/// after the payoff still have what it leaves them to give back.
+	#[test]
+	fn a_payment_after_a_payoff_is_all_overpaid(
+		monthly: bool,
+		at in 1..90i64,
+		(under, interest) in (0..25_000i64, 1..12_000i64),
+		(days, principal, beside) in (1..60i64, 1..9_000i64, 0..5_000i64),
+	) {
+		let start = "2026-11-02";
+		let mut book = owing(start, AccountLabel::AutoLoan, 1_200_000);
+		save(&mut book, |details| {
+			details.rate_e8 = Some(RATE);
+			details.payment_day = Some(1);
+			details.paying = not_since(start);
+			if monthly {
+				by_month(details);
+			}
+		});
+		run(&mut book, &date_after(start, 155));
+		let whole = owed(&book);
+		let on = date_after(start, at);
+		pays(&mut book, &on, whole - under, interest);
+		let copy = || Book::with(&book.today.to_string(), |data| data.clone_from(book.data()));
+		let mut used = copy();
+		uses_all(&mut used);
+		proptest::prop_assume!(owed(&used) == 0);
+		let mut again = copy();
+		pays(&mut again, &date_after(start, at + days), principal, beside);
+		uses_all(&mut again);
+		proptest::prop_assert_eq!(added(&again), added(&used));
+		proptest::prop_assert_eq!(owed(&again), -principal);
 	}
 
 	/// Payments come to the same whichever is entered first.

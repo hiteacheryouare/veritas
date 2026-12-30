@@ -329,7 +329,7 @@ impl LoanInterest {
 	/// Whether nothing is owed once the payments of a day are made. Interest we
 	/// would work out again after them isn't owed yet.
 	pub(crate) fn pays_off(&self, on: CivilDate) -> Result<bool, CoreError> {
-		Ok(self.walk(on)?.past_zero(on)?.is_some())
+		Ok(self.walk(on)?.left_after(on)? <= 0)
 	}
 
 	/// How much interest a payment inside a stretch can pay, and the payments
