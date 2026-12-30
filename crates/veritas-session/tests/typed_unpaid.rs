@@ -1017,6 +1017,29 @@ mod cases {
 		assert_eq!(typed(&book), [on("2027-02-01", 4_000)]);
 	}
 
+	/// The payoff left the loan 500 overpaid, so less is owed on December 16 than
+	/// the interest in its rows.
+	#[test]
+	fn an_entry_that_gets_a_date_later_makes_up_what_was_typed_on_an_overpaid_loan() {
+		let mut book = unpaid_since_november("2026-12-16");
+		clear(&mut book, "2026-11-30");
+		let ended = stretch("2026-11-01", Some("2026-12-01"));
+		set_span(&mut book, Some("2026-11-01"), Some(ended)).unwrap();
+		run(&mut book, "2026-12-16");
+		pay(&mut book, "2026-11-15", 1_200_500, 0);
+		pay(&mut book, "2026-12-16", 100, 0);
+		says_unpaid(&mut book, 9_000);
+		assert_eq!((typed(&book), owed(&book)), (vec![], 6_331));
+
+		book.today = day("2027-01-09");
+		save_with_due(&mut book, |details| {
+			details.last_payment = Some(day("2027-01-08"));
+			details.paying = not_since("2027-01-05");
+		});
+		assert_eq!(typed(&book), [on("2027-01-05", 2_669)]);
+		assert_eq!((says(&book), owed(&book)), (9_000, 9_000));
+	}
+
 	/// 15.
 	#[test]
 	fn an_entry_moved_into_reconciled_days_waits() {
