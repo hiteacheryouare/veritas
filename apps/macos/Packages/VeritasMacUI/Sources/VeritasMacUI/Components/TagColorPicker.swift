@@ -52,7 +52,6 @@ struct TagColorPicker: View {
 			.opacity(0)
 			.accessibilityHidden(true)
 		}
-		.onDisappear { Task { await model.leave() } }
 		.containerIdentifier("tagColor.picker")
 	}
 

@@ -27,7 +27,15 @@ struct TagManagerSheet: View {
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 		}
+		.onDisappear(perform: leave)
 		.containerIdentifier("sheet.manageTags")
+	}
+
+	/// The picker went away without its own keys or buttons, such as by a click outside it.
+	private func leave() {
+		guard let color = choosing else { return }
+		choosing = nil
+		Task { await color.leave() }
 	}
 
 	private func row(_ tag: TagSummary) -> some View {
@@ -39,7 +47,7 @@ struct TagManagerSheet: View {
 			.help("Change color")
 			.accessibilityLabel("#\(tag.name), change color")
 			.accessibilityIdentifier("tag.\(tag.name)")
-			.veritasPopover(item: Binding(get: { choosing?.tag == tag.name ? choosing : nil }, set: { if $0 == nil, choosing?.tag == tag.name { choosing = nil } })) { color in
+			.veritasPopover(item: Binding(get: { choosing?.tag == tag.name ? choosing : nil }, set: { if $0 == nil, choosing?.tag == tag.name { leave() } })) { color in
 				TagColorPicker(model: color) { if choosing === color { choosing = nil } }
 			}
 			Text(tag.count == 1 ? "1 note" : "\(tag.count) notes")

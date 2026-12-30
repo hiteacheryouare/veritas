@@ -165,6 +165,13 @@ enum TagColorPopover {
 		}
 		popover.behavior = .transient
 		popover.animates = false
+		let closing = NotificationCenter.default.notifications(named: NSPopover.didCloseNotification, object: popover).map { _ in }
+		Task {
+			for await _ in closing {
+				await model.leave()
+				break
+			}
+		}
 		popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
 	}
 }
