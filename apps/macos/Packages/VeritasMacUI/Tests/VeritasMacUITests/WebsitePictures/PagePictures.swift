@@ -124,7 +124,7 @@ enum PagePictures {
 					AccountRegisterScreen(workspace: workspace, accountID: checking, reconcile: reconcile)
 				}
 				defer { window.close() }
-				try await Picture.take("reconcile", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 600)))
+				try await Picture.take("reconcile", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 585)))
 			}
 		},
 		WebsitePicture(name: "savings-interest-waiting", appearances: [.light, .dark]) {
