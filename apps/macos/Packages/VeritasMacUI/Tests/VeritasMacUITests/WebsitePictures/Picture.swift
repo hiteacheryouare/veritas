@@ -75,6 +75,7 @@ enum Picture {
 			drawing.appearance = NSAppearance(named: appearance.name)
 			drawing.makeFirstResponder(nil)
 			await window.settle(0.3)
+			if shown != nil { ScreenPicture.pump(for: 0.3) }
 			let rect = try crop.rect(in: window.host)
 			let drawn = try await settled(window.host, in: rect)
 			if case .card = crop {
