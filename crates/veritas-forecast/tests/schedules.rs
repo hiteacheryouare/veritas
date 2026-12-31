@@ -2286,9 +2286,14 @@ fn from_payee(row: &mut Transaction) -> &mut Transaction {
 
 /// A schedule that starts on February 3.
 fn new_bill(book: &mut Book, id: &str, amount: i64, actions: Value) {
+	let when = (monthly_on("2027-02-03"), "2027-02-03");
+	new_bill_on(book, id, when, amount, actions);
+}
+
+fn new_bill_on(book: &mut Book, id: &str, when: (Value, &str), amount: i64, actions: Value) {
 	book.payee(PAYEE);
 	let is = condition("amount", "is", json!(amount));
-	schedule(book, id, monthly_on("2027-02-03"), is, None, "2027-02-03");
+	schedule(book, id, when.0, is, None, when.1);
 	let rule = book
 		.budget
 		.rules
@@ -2331,6 +2336,32 @@ fn fc_1_a_new_bill_takes_the_payments_recorded_before_it() {
 	assert_eq!(paid("01", -7_000), 0);
 	assert_eq!(paid("05", -7_000), 0);
 	assert_eq!(paid("06", -7_000), -7_000);
+}
+
+#[test]
+fn fc_1_a_linked_payment_keeps_to_its_own_date_beside_an_earlier_row() {
+	let left_over = |when: (Value, &str), typed: &str, linked: &str| {
+		let mut book = Book::household();
+		new_bill_on(&mut book, "Bill", when, -7_000, in_envelope("Electric"));
+		electric(&mut book, typed, -7_000);
+		from_payee(book.spend("Electric", linked, -7_000)).bill("Bill");
+		projected(&book).months[1].baselined_net_flow.minor()
+	};
+	let every_3_days = json!({
+		"start": "2026-12-01", "frequency": "daily", "interval": 3, "endMode": "never",
+	});
+	let when = || (every_3_days.clone(), "2027-01-18");
+	assert_eq!(left_over(when(), "2026-12-04", "2026-12-06"), 0);
+	assert_eq!(left_over(when(), "2026-12-07", "2026-12-05"), 0);
+	assert_eq!(left_over(when(), "2026-12-04", "2026-12-05"), -7_000);
+
+	let mut on_two_days = monthly_on("2026-12-16");
+	on_two_days["patterns"] = json!([
+		{"type": "day", "value": 16}, {"type": "day", "value": 17},
+	]);
+	let when = || (on_two_days.clone(), "2027-01-16");
+	assert_eq!(left_over(when(), "2026-12-14", "2026-12-18"), 0);
+	assert_eq!(left_over(when(), "2026-12-19", "2026-12-15"), 0);
 }
 
 #[test]
