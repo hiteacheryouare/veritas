@@ -4,7 +4,7 @@ description: Pay a mortgage, car loan or student loan as a bill, so each payment
 section: guide
 group: plan
 order: 2
-updated: 2026-12-28
+updated: 2026-12-31
 faq:
   - q: Why didn't my mortgage bill post on its own?
     a: A loan bill waits for you whenever posting would mean guessing at the split, such as its first payment, or a payment that isn't what you paid last time on a loan with escrow. Its card shows Mark Paid… where We add it would be, and the sheet asks for the figures from your statement.
@@ -14,6 +14,8 @@ faq:
     a: Yes. Give the bill a split line for each loan, and Mark Paid… shows a section for each one with its share at the top, split into interest and principal on its own.
   - q: What happens to payments I made before the bill pointed at the loan?
     a: They stay as they were. A payment to the lender's name with an ordinary envelope stays spending and never lowered the loan's balance, and the editor tells you when the bill has some.
+  - q: Why does my loan bill take the whole payment off the balance?
+    a: Some bills made in Actual Budget, in the loan account rather than in checking, record each payment as one whole transfer with no interest taken out. Open the bill and press Split Off the Interest… under Pay and From. Once you save, its payments are split from then on, and the ones already recorded stay as they are.
 related:
   - guide/bills
   - guide/loans-and-assets
@@ -47,6 +49,18 @@ That's true however the payment gets recorded: Mark Paid…, the bill posting on
 A plain transfer to the loan that you type or import yourself is different. It stays whole, and all of it comes off the loan's balance with no interest taken out, unless it links to the bill while two or more of the bill's dates are waiting and an earlier payment shows how the split goes. When Veritas keeps track of the loan's interest, the loan's page points out such a payment under Needs you with **Split Payment…**, which splits it where it stands, as [A loan payment recorded as one transfer](../transactions/#a-loan-payment-recorded-as-one-transfer) describes. On a loan without its interest set up, delete the payment instead. If the bill's card then shows that date waiting again, use Mark Paid…, and if the card has already moved on to the next date, record the payment with [Move money](../move-money/#pay-a-loan) instead, dated the day you paid, because Mark Paid… would pay the next date.
 
 A bill that pays a credit card is never split, even when the card is kept off budget. It posts one plain move, because Veritas doesn't work out or add interest on a credit card.
+
+## A bill that takes the whole payment off the loan
+
+Some bills that come from Actual Budget, ones made there in the loan account rather than in checking, record each payment the way Actual does: as one whole transfer, with no interest or escrow taken out, so all of it comes off the loan's balance. The editor still shows **Pay** set to the loan and **From** set to checking, but there's no Envelope row under them, only a line such as "All 320.00 comes off the loan's balance."
+
+Press **Split Off the Interest…** at the end of that line to have the bill split its payments from now on, like any other loan bill. **Principal** appears under From, and you choose its envelope the same way as when you [point a bill at a loan](#point-the-bill-at-the-loan). In place of the line, the editor shows what the next payment will record when it can work that out, as in "Next payment: 74.10 interest and 245.90 principal.", with escrow between the two on a mortgage. When the next payment won't add itself, as with a loan that has no earlier split payment to go by, it also says "Mark Paid will ask for the interest the first time.", even on a bill set to We add it, and that date [waits for you](#when-a-loan-bill-waits-for-you).
+
+The editor's last line is the catch: "Payments already recorded aren't split." Payments the bill already made stay one whole transfer each. Its dates don't change either, so a date that's waiting is still on its card after you save.
+
+**Keep It Whole**, beside that last line, takes the change back before you save. Once you've saved, **Edit › Undo Split Off the Interest** takes it back in one step, and the editor won't offer to keep the bill whole again.
+
+The link is there only while Pay and From are as you found them, on an active bill with no split lines or Extra Conditions and Actions, paying from an open account in your budget toward an open loan that still owes something. A loan whose rate is recorded as 0 and that takes no escrow doesn't get it either, because there's nothing to split off.
 
 ## Mark a loan bill paid
 
