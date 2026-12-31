@@ -608,7 +608,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 		.padding(.leading, Spacing.s5)
 		.padding(.trailing, Spacing.s4)
 		.padding(.vertical, Spacing.s4)
-		.background(Color.tone(tone.tone, .wash))
+		.background { Rectangle().fill(Color.tone(tone.tone, .wash)) }
 		.overlay(alignment: .bottom) {
 			Rectangle()
 				.fill(Color.tone(tone.tone, .edge))
