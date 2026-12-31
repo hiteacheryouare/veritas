@@ -133,7 +133,7 @@ fn count(
 			..row.clone()
 		};
 		undivided = false;
-		rows = crate::bill_offers::divided(data, &whole, &received.lines, &received.joins)?;
+		rows = crate::bill_offers::divided(data, bill, &whole, &received.lines, &received.joins)?;
 		let kept: BTreeSet<TransactionId> = rows
 			.iter()
 			.filter_map(|row| match row {

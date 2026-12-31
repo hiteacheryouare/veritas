@@ -175,6 +175,28 @@ fn lr_4_a_recorded_payment_near_the_stored_one_pays_its_date() {
 }
 
 #[test]
+fn lr_4_a_payment_recorded_for_a_day_ahead_pays_the_date_nearest_it() {
+	let with_one_on = |ahead: Option<&str>| {
+		let mut book = home_loan();
+		old(&mut book, "2026-12-01", 150_000);
+		if let Some(on) = ahead {
+			book.transfer("CHK", "LOAN", on, -150_000);
+		}
+		taken_on(&book, "2026-12-02").len()
+	};
+	assert_eq!(with_one_on(None), 1);
+	assert_eq!(with_one_on(Some("2026-12-04")), 0, "December's, paid late");
+	assert_eq!(with_one_on(Some("2026-12-30")), 1, "January's");
+}
+
+#[test]
+fn lr_1_a_payment_recorded_only_for_a_day_ahead_takes_nothing() {
+	let mut book = with_old_rows(unpaid_loan());
+	book.transfer("CHK", "LOAN", "2027-01-01", -150_000);
+	assert!(taken(&book).is_empty());
+}
+
+#[test]
 fn lr_e6_nothing_is_taken_until_a_payment_is_recorded() {
 	let mut book = with_old_rows(unpaid_loan());
 	old(&mut book, "2026-11-01", 150_000);

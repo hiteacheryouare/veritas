@@ -421,13 +421,16 @@ fn lender_payee(data: &BudgetData, payee: Option<&PayeeId>) -> (Vec<Row>, Option
 
 fn split_rows(
 	data: &BudgetData,
+	bill: &ScheduleId,
 	row: &Transaction,
 	own: Option<&PayeeId>,
 	lines: &[PaidLine],
 	joins: &Joins,
 ) -> Result<Vec<Row>, CoreError> {
 	let book = RuleBook::new(data);
-	let mut split = crate::transactions::with_paid_lines(data, row, own, lines, &book)?;
+	let of_bill = veritas_rules::schedule_parts(data, bill).and_then(|(payee, ..)| payee);
+	let carried = [own, of_bill.as_ref()];
+	let mut split = crate::transactions::with_paid_lines(data, row, carried, lines, &book)?;
 	crate::loans::join_rows(data, &mut split.rows, joins);
 	let mut rows = crate::loans::posted_parts(&split, lines);
 	rows.extend(split.rows);
@@ -437,6 +440,7 @@ fn split_rows(
 /// A row that pays a loan, split into its lines and named for the lender.
 pub(crate) fn divided(
 	data: &BudgetData,
+	bill: &ScheduleId,
 	row: &Transaction,
 	lines: &[PaidLine],
 	joins: &Joins,
@@ -448,7 +452,7 @@ pub(crate) fn divided(
 		..row.clone()
 	};
 	let with_payees = crate::writes::applied(data, &rows);
-	rows.extend(split_rows(&with_payees, &row, own, lines, joins)?);
+	rows.extend(split_rows(&with_payees, bill, &row, own, lines, joins)?);
 	Ok(rows)
 }
 
@@ -539,7 +543,14 @@ pub(crate) fn put_toward(
 			planned.rows.extend(linked);
 		} else {
 			let with_payees = crate::writes::applied(data, &planned.rows);
-			let split = split_rows(&with_payees, &row, own.as_ref(), &lines, &received.joins)?;
+			let split = split_rows(
+				&with_payees,
+				&toward.bill,
+				&row,
+				own.as_ref(),
+				&lines,
+				&received.joins,
+			)?;
 			planned.rows.extend(split);
 		}
 	} else if row.category.is_none() && row.split == SplitRole::None && row.transfer.is_none() {

@@ -17,8 +17,8 @@ use book::{Book, Lent, add_loan, bill, cents, day, exact, line, monthly};
 use support::TempDir;
 use veritas_domain::{
 	AccountId, AccountMeta, AccountMetaRow, BudgetData, CategoryId, CategoryKind, CategoryMeta,
-	CategoryMetaRow, LoanPart, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle,
-	PayeeId, Row, ScheduleId, Transaction, TransactionId,
+	CategoryMetaRow, ConditionsOp, LoanPart, NewAccount, NewAccountKind, NewBudget, NumberFormat,
+	NumberStyle, PayeeId, Row, Rule, RuleId, RuleStage, ScheduleId, Transaction, TransactionId,
 };
 use veritas_providers::RowAction;
 use veritas_rules::Rest::{StillDue, ThatsAll};
@@ -167,9 +167,13 @@ fn paid(book: impl Fn() -> Book, id: &str, amount: i64) -> [(Book, TransactionId
 }
 
 /// January's payment from a bank file, counted toward the bill in its review.
-fn chosen_in_review(mut book: Book, payee: &str) -> (Book, TransactionId) {
+fn chosen_in_review(book: Book, payee: &str) -> (Book, TransactionId) {
+	chosen(book, TOTAL, payee)
+}
+
+fn chosen(mut book: Book, amount: i64, payee: &str) -> (Book, TransactionId) {
 	book.today = day("2027-01-02");
-	let mut file = book.bank_file(&[("2027-01-01", -TOTAL, payee)]);
+	let mut file = book.bank_file(&[("2027-01-01", -amount, payee)]);
 	let offers = book.offers(&file);
 	assert_eq!(offers.len(), 1);
 	file.choices = vec![Choice {
@@ -190,14 +194,18 @@ fn chosen_in_review(mut book: Book, payee: &str) -> (Book, TransactionId) {
 
 /// January's payment as a typed row, with February waiting too (LN-5.10). The
 /// bill's rule links it, or the person does.
-fn linked_later(mut book: Book, payee: Option<&str>) -> (Book, TransactionId) {
+fn linked_later(book: Book, payee: Option<&str>) -> (Book, TransactionId) {
+	linked(book, "home", TOTAL, payee)
+}
+
+fn linked(mut book: Book, bill: &str, amount: i64, payee: Option<&str>) -> (Book, TransactionId) {
 	book.today = day("2027-02-02");
 	let id = TransactionId::new("typed");
 	let draft = Draft {
 		id: Some(id.clone()),
 		account: AccountId::new("checking"),
 		date: day("2027-02-01"),
-		amount: cents(-TOTAL),
+		amount: cents(-amount),
 		payee: payee.map(PayeeId::new),
 		category: None,
 		notes: None,
@@ -213,7 +221,7 @@ fn linked_later(mut book: Book, payee: Option<&str>) -> (Book, TransactionId) {
 	}
 	book.act(|data, _, _| {
 		Ok(vec![Row::Transaction(Transaction {
-			schedule: Some(ScheduleId::new("home")),
+			schedule: Some(ScheduleId::new(bill)),
 			..data.transactions[&id].clone()
 		})])
 	})
@@ -259,6 +267,48 @@ fn a_bill_to_a_loan_with_no_lender_gives_them_no_payee() {
 	}
 }
 
+/// Sends every row in checking to the loan.
+fn add_rule_to_home(book: &mut Book) {
+	let rule = Rule {
+		id: RuleId::new("servicer"),
+		stage: RuleStage::Default,
+		conditions_op: ConditionsOp::And,
+		conditions_json: r#"[{"op":"is","field":"account","value":"checking","type":"id"}]"#
+			.to_owned(),
+		actions_json: r#"[{"op":"set","field":"payee","value":"to-home","type":"id"}]"#.to_owned(),
+		tombstone: false,
+	};
+	book.act(|_, _, _| Ok(vec![Row::Rule(rule.clone())]))
+		.unwrap();
+}
+
+/// A bill to an ordinary payee, whose rows a rule sends to the loan.
+fn sent_to_the_loan_by_a_rule(lender: Option<&str>) -> Book {
+	let mut book = lent(&[("home", lender)]);
+	let to_servicer = Bill {
+		payee: Some(PayeeId::new("payee")),
+		category: Some(CategoryId::new("principal")),
+		posts_transaction: true,
+		..bill(exact(-TOTAL), monthly("2027-01-01"))
+	};
+	book.add("home", &to_servicer);
+	add_rule_to_home(&mut book);
+	book
+}
+
+#[test]
+fn a_bill_a_rule_sends_to_its_loan_still_names_the_bills_own_payee() {
+	for (lender, costs) in [
+		(None, "payee"),
+		(Some("Harbor Home Loans"), "Harbor Home Loans"),
+	] {
+		for (book, id) in paid(|| sent_to_the_loan_by_a_rule(lender), "home", TOTAL) {
+			assert_eq!(payees(book.data(), &id), of("home", costs));
+			assert_eq!(book.lines(&id), amounts());
+		}
+	}
+}
+
 #[test]
 fn a_bank_rows_interest_and_escrow_go_to_the_lender_or_the_rows_own_payee() {
 	let lender = || home(Some("Harbor Home Loans"));
@@ -282,6 +332,38 @@ fn a_bank_rows_interest_and_escrow_go_to_the_lender_or_the_rows_own_payee() {
 	] {
 		assert_eq!(payees(book.data(), &id), of("home", payee));
 		assert_eq!(book.lines(&id), amounts());
+	}
+}
+
+#[test]
+fn a_bank_row_with_no_payee_of_its_own_uses_its_bills() {
+	for (payee, costs, own) in [
+		("", "payee", None),
+		("Servicer", "Servicer", Some("Servicer")),
+	] {
+		let (book, id) = chosen(two(None, None, Some("payee")), 2 * TOTAL, payee);
+		let expected = [of("home", costs), of("car", costs)].concat();
+		assert_eq!(payees(book.data(), &id), expected);
+		assert_eq!(book.lines(&id), [amounts(), amounts()].concat());
+		let kept = book.row(&id).payee.as_ref();
+		let kept = kept.map(|payee| book.data().payees[payee].name.as_str());
+		assert_eq!(kept, own, "the row's own payee stays");
+	}
+	let (book, id) = chosen(two(None, None, Some("to-home")), 2 * TOTAL, "");
+	let none = [of("home", "none"), of("car", "none")].concat();
+	assert_eq!(payees(book.data(), &id), none);
+
+	let ruled = || {
+		let mut book = two(None, None, Some("payee"));
+		add_rule_to_home(&mut book);
+		book
+	};
+	let its_bills = [of("home", "payee"), of("car", "payee")].concat();
+	for (book, id) in [
+		chosen(ruled(), 2 * TOTAL, ""),
+		linked(ruled(), "both", 2 * TOTAL, None),
+	] {
+		assert_eq!(payees(book.data(), &id), its_bills);
 	}
 }
 
@@ -373,8 +455,11 @@ fn paid_in_a_session(root: &TempDir) -> (NativeSession, TransactionId) {
 	};
 	let loan = account("Mortgage");
 	let to_loan = transactions::transfer_payee(&data, &loan);
-	let mut envelopes = data.categories.values().filter(|row| !row.is_income);
-	let [principal, interest] = [(); 2].map(|()| envelopes.next().unwrap().id.clone());
+	let envelope = |name: &str| {
+		let mut envelopes = data.categories.values();
+		envelopes.find(|row| row.name == name).unwrap().id.clone()
+	};
+	let (principal, interest) = (envelope("Miscellaneous"), envelope("Home Maintenance"));
 	let setup = vec![
 		Row::AccountMeta(AccountMetaRow {
 			account: loan.clone(),

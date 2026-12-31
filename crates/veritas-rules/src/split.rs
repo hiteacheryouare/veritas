@@ -2733,12 +2733,13 @@ fn paid_line(
 }
 
 /// The payee a line is written with. A loan's interest, escrow and fees go to
-/// its Lender, or to `own`, the payee its bill or bank row has (DEBT-6 A.8).
-/// They never go to an account, which would make the line a transfer.
+/// its Lender, or to the first payee `carried` by its row, then by its bill
+/// (DEBT-6 A.8). They never go to an account, which would make the line a
+/// transfer.
 pub fn line_payee(
 	budget: &BudgetData,
 	line: &PaidLine,
-	own: Option<&PayeeId>,
+	carried: [Option<&PayeeId>; 2],
 	payees: &mut dyn PayeeDirectory,
 ) -> Option<PayeeId> {
 	if line.part.is_none() {
@@ -2749,13 +2750,15 @@ pub fn line_payee(
 		.as_ref()
 		.and_then(|loan| budget.account_meta.get(loan));
 	let lender = meta.and_then(|meta| meta.lender.as_deref()).map(str::trim);
-	let payee = match lender.filter(|name| !name.is_empty()) {
-		Some(name) => payee_called(budget, name)
-			.cloned()
-			.or_else(|| payees.find_or_create(name)),
-		None => own.cloned(),
+	let is_ordinary = |payee: &PayeeId| transfer_to(budget, Some(payee)).is_none();
+	let Some(name) = lender.filter(|name| !name.is_empty()) else {
+		let mut carried = carried.into_iter().flatten();
+		return carried.find(|payee| is_ordinary(payee)).cloned();
 	};
-	payee.filter(|payee| transfer_to(budget, Some(payee)).is_none())
+	payee_called(budget, name)
+		.cloned()
+		.or_else(|| payees.find_or_create(name))
+		.filter(is_ordinary)
 }
 
 /// The first live payee with this name that isn't an account's.

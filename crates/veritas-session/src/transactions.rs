@@ -341,12 +341,12 @@ pub fn post(
 }
 
 /// A row about to be added, written again as the lines of the bill it pays. It
-/// keeps its id and everything the bank said about it. `own` is the payee it
-/// came with.
+/// keeps its id and everything the bank said about it. `carried` is the payee
+/// it came with, then its bill's.
 pub(crate) fn with_paid_lines(
 	data: &BudgetData,
 	row: &Transaction,
-	own: Option<&PayeeId>,
+	carried: [Option<&PayeeId>; 2],
 	lines: &[PaidLine],
 	book: &RuleBook,
 ) -> Result<Planned, CoreError> {
@@ -374,7 +374,7 @@ pub(crate) fn with_paid_lines(
 			.filter(|_| whole.is_none())
 			.map(|line| SplitLine {
 				amount: line.amount,
-				payee: veritas_rules::line_payee(data, line, own, &mut payees),
+				payee: veritas_rules::line_payee(data, line, carried, &mut payees),
 				category: line.category.clone(),
 				notes: line.notes.clone(),
 				schedule: None,

@@ -603,7 +603,8 @@ impl Planner<'_, '_> {
 			row.category.clone_from(&line.category);
 			return;
 		}
-		let own = row.payee.clone().or_else(|| facts.payee.clone());
+		let own = row.payee.clone();
+		let carried = [own.as_ref(), facts.payee.as_ref()];
 		let lender = transfer_to(self.budget, row.payee.as_ref())
 			.and_then(|loan| self.budget.account_meta.get(loan))
 			.and_then(|meta| meta.lender.clone());
@@ -613,7 +614,7 @@ impl Planner<'_, '_> {
 			.iter()
 			.map(|line| SplitLine {
 				amount: line.amount,
-				payee: line_payee(self.budget, line, own.as_ref(), self.payees),
+				payee: line_payee(self.budget, line, carried, self.payees),
 				category: line.category.clone(),
 				notes: line.notes.clone(),
 				schedule: None,
