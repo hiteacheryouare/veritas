@@ -122,14 +122,30 @@ public struct ForecastWords: Sendable {
 	/// FC-4.3: only a range measured from past misses is a likely one.
 	public static func rangeLabel(_ method: ForecastBandMethod) -> String { method == .residuals ? "Likely range" : "Rough range" }
 	public static let doubleCounts = "May be counted twice"
+	public static let envelopeCountedTwiceCaption = [
+		"Its typical month and a bill, paycheck or scheduled transaction in this envelope are both forecast, and may be the same money.",
+		"If the typical month is other money, there's nothing to change."
+	].joined(separator: " ")
+
+	public static func envelopeCountedTwiceSpoken(_ name: String) -> String {
+		"\(name) may be counted twice. \(envelopeCountedTwiceCaption)"
+	}
 
 	public static func countedTwice(_ twice: LoanCountedTwice) -> String {
 		"\(twice.loanName) and \(billName(twice))"
 	}
 
 	public static func countedTwiceCaption(_ twice: LoanCountedTwice) -> String {
-		let both = "The forecast takes out both the payment in Loan Details and this bill."
-		return twice.canPayLoan ? "\(both) If the bill is this loan's payment, choose \(twice.loanName) for Pay in it." : both
+		let isScheduled = twice.filing == .scheduled
+		let both = "The forecast takes out both the payment in Loan Details and this \(isScheduled ? "scheduled transaction" : "bill")."
+		let cure = if twice.isSplit {
+			"If one of its lines is this loan's payment, open it and set that line to \(twice.loanName)."
+		} else if isScheduled {
+			"If it's this loan's payment, open it, choose Move money and pick \(twice.loanName) under To."
+		} else {
+			"If the bill is this loan's payment, open it and set Pay to \(twice.loanName)."
+		}
+		return "\(both) \(cure)"
 	}
 
 	public static func countedTwiceSpoken(_ twice: LoanCountedTwice) -> String {

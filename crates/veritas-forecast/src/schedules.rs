@@ -49,7 +49,7 @@ impl Unforecast {
 }
 
 /// FC-2: a loan forecast from its stored payment, and a bill that may be the
-/// same payment under the lender's name.
+/// same payment: one linked to it went into the loan, or it pays the lender.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoanCountedTwice {
 	pub loan: AccountId,
@@ -1694,7 +1694,7 @@ impl Forecaster<'_> {
 				&& veritas_rules::splits_payments(self.budget, &self.linked, loan, today)?
 				&& self.linked.balance_on(loan, today)?.is_negative()
 			{
-				let reason = "no repeating bill pays it. If a bill pays its lender, choose this loan for Pay in that bill. If not, add a payment amount and day in Loan Details";
+				let reason = "no repeating bill pays it. If a bill pays its lender, open that bill and set Pay to this loan. If not, add a payment amount and day in Loan Details";
 				result.unforecast.push(Unforecast::loan(loan, reason));
 			}
 		}

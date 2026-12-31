@@ -1453,7 +1453,7 @@ fn fc_2_a_loan_paid_by_hand_is_listed_until_something_says_what_comes_next() {
 		change(&mut book);
 		left_out(&book)
 	};
-	let reason = "no repeating bill pays it. If a bill pays its lender, choose this loan for Pay in that bill. If not, add a payment amount and day in Loan Details.";
+	let reason = "no repeating bill pays it. If a bill pays its lender, open that bill and set Pay to this loan. If not, add a payment amount and day in Loan Details.";
 	let by_hand = [("LOAN".to_owned(), reason.to_owned())];
 	assert_eq!(listed(&|_| ()), by_hand);
 	assert_eq!(
@@ -1988,6 +1988,22 @@ fn fc_2_every_bill_that_may_pay_the_loan_is_named() {
 	let bill = ScheduleId::new("Auto");
 	book.budget.schedules.get_mut(&bill).unwrap().name = None;
 	assert_eq!(twice(&book), [pair("Harbor"), pair("Extra")]);
+}
+
+#[test]
+fn fc_2_a_listed_bill_says_whether_it_has_split_lines() {
+	let mut book = loan_book();
+	lent_by(&mut book, "Harbor");
+	bill_to(&mut book, "Auto", "Harbor");
+	let is_split = |book: &Book| flows(book).counted_twice[0].is_split;
+	assert!(!is_split(&book));
+	let lines = json!([
+		{"op": "set-split-amount", "value": -30_000, "options": {"splitIndex": 1, "method": "fixed-amount"}},
+		{"op": "set-split-amount", "value": null, "options": {"splitIndex": 2, "method": "remainder"}},
+	]);
+	let rule = book.budget.rules.get_mut(&RuleId::new("rule-Auto"));
+	rule.unwrap().actions_json = lines.to_string();
+	assert!(is_split(&book));
 }
 
 #[test]

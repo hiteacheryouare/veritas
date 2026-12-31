@@ -8,6 +8,7 @@ import VeritasDesign
 
 /// Cards measured on their own, without a window.
 @MainActor
+@Suite(.serialized, .processGlobals)
 struct CardLayoutTests {
 	@MainActor final class Frames {
 		var byID: [String: CGRect] = [:]
@@ -71,11 +72,15 @@ struct CardLayoutTests {
 		#expect(payment.value(forKey: "accessibilityHelp") as? String == InterestWords.paymentCaption)
 	}
 
-	@Test func aLoanCountedTwiceReadsWholeAndOpensItsBill() async throws {
-		let twice = LoanCountedTwice(loanAccountId: "car", loanName: "Car Loan", billId: "auto", billName: "Westfield Auto", filing: .bill, canPayLoan: true)
+	@Test func whatIsCountedTwiceReadsWholeAndOpensItsBill() async throws {
+		let twice = LoanCountedTwice(loanAccountId: "car", loanName: "Car Loan", billId: "auto", billName: "Westfield Auto", filing: .bill, isSplit: false)
 		var opened: [String] = []
-		let window = UnshownWindow(size: CGSize(width: 680, height: 200)) { DoubleCountsSection(envelopes: [], loans: [twice]) { opened.append($0) } }
+		let window = UnshownWindow(size: CGSize(width: 680, height: 200)) {
+			DoubleCountsSection(envelopes: [ForecastCategory(categoryId: "internet", name: "Internet")], loans: [twice]) { opened.append($0) }
+		}
 		defer { window.close() }
+		let envelope = try await window.element("forecast.countedTwice.internet")
+		#expect(ConfirmButtonPressTests.attribute("AXTitle", of: envelope) as? String == ForecastWords.envelopeCountedTwiceSpoken("Internet"))
 		let row = try await window.element("forecast.countedTwice.car.auto")
 		#expect(ConfirmButtonPressTests.attribute("AXTitle", of: row) as? String == ForecastWords.countedTwiceSpoken(twice))
 		let button = try await window.element("forecast.countedTwice.car.auto.open")

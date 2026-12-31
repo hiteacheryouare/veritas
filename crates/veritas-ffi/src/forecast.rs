@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use veritas_domain::{
-	AccountId, BudgetData, Cadence, CategoryId, CivilDate, CoreError, Filing, GoalId, IncomeDelta,
-	Money, ScenarioChange as CoreChange, ScenarioId,
+	AccountId, BudgetData, Cadence, CategoryId, CivilDate, CoreError, GoalId, IncomeDelta, Money,
+	ScenarioChange as CoreChange, ScenarioId,
 };
 use veritas_engine::currency_text;
 use veritas_forecast::{
@@ -240,8 +240,8 @@ pub struct LoanCountedTwice {
 	/// Empty for a bill with no name and no payee.
 	pub bill_name: String,
 	pub filing: BillFiling,
-	/// The bill's editor lists the loan under Pay, which makes the two one.
-	pub can_pay_loan: bool,
+	/// Its payees are on its split lines.
+	pub is_split: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -788,6 +788,27 @@ fn loans(data: &BudgetData, view: &ForecastView) -> Vec<LoanForecast> {
 		})
 		.collect()
 }
+fn loans_counted_twice(
+	data: &BudgetData,
+	found: &[veritas_forecast::LoanCountedTwice],
+	today: CivilDate,
+) -> Result<Vec<LoanCountedTwice>, CoreError> {
+	if found.is_empty() {
+		return Ok(Vec::new());
+	}
+	let linked = LinkedRows::new(data);
+	let named = found.iter().map(|twice| {
+		Ok(LoanCountedTwice {
+			loan_account_id: twice.loan.to_string(),
+			loan_name: account_name(data, &twice.loan),
+			bill_id: twice.bill.to_string(),
+			bill_name: twice.bill_name.clone(),
+			filing: filing(data, &linked, &twice.bill, today)?.into(),
+			is_split: twice.is_split,
+		})
+	});
+	named.collect()
+}
 
 fn forecast_screen(
 	data: &BudgetData,
@@ -814,23 +835,7 @@ fn forecast_screen(
 			&differences,
 		));
 	}
-	let linked = LinkedRows::new(data);
-	let loans_counted_twice = view
-		.flows
-		.counted_twice
-		.iter()
-		.map(|twice| {
-			let filing = filing(data, &linked, &twice.bill, today)?;
-			Ok(LoanCountedTwice {
-				loan_account_id: twice.loan.to_string(),
-				loan_name: account_name(data, &twice.loan),
-				bill_id: twice.bill.to_string(),
-				bill_name: twice.bill_name.clone(),
-				can_pay_loan: filing == Filing::Bill && !twice.is_split,
-				filing: filing.into(),
-			})
-		})
-		.collect::<Result<_, CoreError>>()?;
+	let loans_counted_twice = loans_counted_twice(data, &view.flows.counted_twice, today)?;
 	Ok(Forecast {
 		today: today.to_string(),
 		net_worth_today: baseline.net_worth_today.minor(),

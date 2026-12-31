@@ -414,9 +414,17 @@ struct DoubleCountsSection: View {
 		ListSection(title: ForecastWords.doubleCounts, id: "forecast.doubleCounts") {
 			ForEach(Array(envelopes.enumerated()), id: \.element.categoryId) { index, category in
 				if index > 0 { Divider().overlay(Color.separator) }
-				Text(category.name)
-					.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-					.padding(.horizontal, Spacing.s4)
+				VStack(alignment: .leading, spacing: Spacing.s0) {
+					Text(category.name).font(.text(.body, weight: .medium))
+					Text(ForecastWords.envelopeCountedTwiceCaption).font(.text(.caption)).foregroundStyle(.textSecondary)
+				}
+				.fixedSize(horizontal: false, vertical: true)
+				.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+				.padding(.horizontal, Spacing.s4)
+				.padding(.vertical, Spacing.s2)
+				.accessibilityElement(children: .combine)
+				.accessibilityLabel(ForecastWords.envelopeCountedTwiceSpoken(category.name))
+				.accessibilityIdentifier("forecast.countedTwice.\(category.categoryId)")
 			}
 			ForEach(Array(loans.enumerated()), id: \.offset) { index, twice in
 				if index > 0 || !envelopes.isEmpty { Divider().overlay(Color.separator) }
