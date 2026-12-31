@@ -1574,7 +1574,7 @@ impl Forecaster<'_> {
 				&& veritas_rules::splits_payments(self.budget, &self.linked, loan, today)?
 				&& self.linked.balance_on(loan, today)?.is_negative()
 			{
-				let reason = "it has no payment amount and day in Loan Details and no repeating bill. Adding either one puts its payments in the forecast";
+				let reason = "no repeating bill pays it. If a bill pays its lender, choose this loan for Pay in that bill. If not, add a payment amount and day in Loan Details";
 				result.unforecast.push(Unforecast::loan(loan, reason));
 			}
 		}

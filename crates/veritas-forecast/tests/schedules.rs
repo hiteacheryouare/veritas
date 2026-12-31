@@ -1453,7 +1453,7 @@ fn fc_2_a_loan_paid_by_hand_is_listed_until_something_says_what_comes_next() {
 		change(&mut book);
 		left_out(&book)
 	};
-	let reason = "it has no payment amount and day in Loan Details and no repeating bill. Adding either one puts its payments in the forecast.";
+	let reason = "no repeating bill pays it. If a bill pays its lender, choose this loan for Pay in that bill. If not, add a payment amount and day in Loan Details.";
 	let by_hand = [("LOAN".to_owned(), reason.to_owned())];
 	assert_eq!(listed(&|_| ()), by_hand);
 	assert_eq!(
