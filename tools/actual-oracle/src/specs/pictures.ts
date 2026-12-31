@@ -140,7 +140,7 @@ const structure = (): Op[] => [
 	{ op: 'createCategoryGroup', id: groups.giving, name: 'Giving' },
 	...(
 		[
-			[envelope.propertyTax, 'Property Tax & Insurance', groups.home],
+			[envelope.propertyTax, 'Tax & Insurance', groups.home],
 			[envelope.electric, 'Electric', groups.home],
 			[envelope.water, 'Water', groups.home],
 			[envelope.internet, 'Internet', groups.home],

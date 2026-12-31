@@ -18,6 +18,8 @@ struct PictureHouseholdTests {
 			let sankey = SankeyModel(workspace: workspace)
 			await sankey.load()
 			#expect(sankey.report?.nodes.first { $0.key.kind == .shortfall }?.value == 326_024)
+
+			_ = try await PictureHousehold.envelope("Tax & Insurance", in: workspace)
 		}
 	}
 }
