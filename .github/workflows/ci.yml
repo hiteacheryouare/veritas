@@ -190,12 +190,11 @@ jobs:
           "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/kit.log" 1
 
   # The app needs the macOS 27 SDK, which only GitHub's xcode-27 preview image has.
-  # Not a required check while the image is in preview. UI tests may fail: hosted
-  # runners don't enable UI automation, so the runner starts no tests there.
-  app:
-    name: app
+  # UI tests may fail: hosted runners don't enable UI automation, so the runner starts no tests there.
+  app-build:
+    name: app build
     runs-on: xcode-27
-    timeout-minutes: 100
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
 
@@ -211,75 +210,11 @@ jobs:
           sysctl -n hw.ncpu
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: app
 
       - name: Generate the Swift bindings
         run: cargo xtask bindings
-
-      # Uncapped, every test starts at once and starves the main actor past the time limits.
-      - name: Swift tests
-        working-directory: apps/macos/Packages/VeritasKit
-        env:
-          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 6
-        run: |
-          set -o pipefail
-          swift test 2>&1 | tee "$RUNNER_TEMP/kit.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/kit.log" 3
-
-      # The screen package's tests, including the check that every bundled bank logo and icon draws.
-      # The tour card draws no readable text on the hosted image, so its two text checks run locally only.
-      # Most of these tests share the main actor, and uncapped they starved each other's windows past
-      # their timeouts, so four run at once and the checkbox sweep runs on its own after them.
-      # A ViewBridge reply could crash whichever window test ran after the arrow keys sent to the
-      # segment keyboard window, because a test condition off the main thread had made another thread
-      # Carbon's main one. MainEventLoop.m prevents that now; those tests still run in their own process.
-      # SwiftUI has one text editor for the whole process, so any window that opens on a text field
-      # takes it from the Settings search field. That test runs in its own process as well.
-      - name: Mac UI package tests
-        working-directory: apps/macos/Packages/VeritasMacUI
-        env:
-          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 4
-        run: |
-          set -o pipefail
-          swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)' --skip 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill' --skip 'ToolbarSegmentKeyboardTests' --skip 'SettingsSearchFocusTests' --skip 'InterestTypingTests' 2>&1 | tee "$RUNNER_TEMP/mac-ui.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/mac-ui.log" 1
-
-      - name: Toolbar segment keyboard
-        if: ${{ !cancelled() }}
-        working-directory: apps/macos/Packages/VeritasMacUI
-        run: |
-          set -o pipefail
-          swift test --skip-build --filter 'ToolbarSegmentKeyboardTests' 2>&1 | tee "$RUNNER_TEMP/keyboard.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/keyboard.log" 1
-          grep -Eq 'Test whileAnotherControlHasFocusTheArrowsLeaveTheChoiceAlone\(\) started' "$RUNNER_TEMP/keyboard.log"
-
-      - name: Settings search focus
-        if: ${{ !cancelled() }}
-        working-directory: apps/macos/Packages/VeritasMacUI
-        run: |
-          set -o pipefail
-          swift test --skip-build --filter 'SettingsSearchFocusTests' 2>&1 | tee "$RUNNER_TEMP/focus.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/focus.log" 1
-          grep -Eq 'Test pickingAGroupLeavesTheSearchFieldAlone\(\) started' "$RUNNER_TEMP/focus.log"
-
-      # These type into text fields, and the input methods that come up can stop the process.
-      - name: Interest typing
-        if: ${{ !cancelled() }}
-        working-directory: apps/macos/Packages/VeritasMacUI
-        run: |
-          set -o pipefail
-          swift test --skip-build --filter 'InterestTypingTests' 2>&1 | tee "$RUNNER_TEMP/interest-typing.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/interest-typing.log" 1
-          grep -Eq 'Test zeroInTheAmountPopoverPointsToSkip\(\) started' "$RUNNER_TEMP/interest-typing.log"
-
-      # Runs even when the step before failed, and fails if the filter finds no test to run.
-      - name: Checkbox accent sweep
-        if: ${{ !cancelled() }}
-        working-directory: apps/macos/Packages/VeritasMacUI
-        run: |
-          set -o pipefail
-          swift test --skip-build --filter 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill' 2>&1 | tee "$RUNNER_TEMP/sweep.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/sweep.log" 1
-          grep -Eq 'Test everyCheckboxIsDrawnOnTheFill[A-Za-z]*\(.*\) started' "$RUNNER_TEMP/sweep.log"
 
       - name: Build the app
         run: cargo xtask app
@@ -302,9 +237,105 @@ jobs:
             exit 1
           fi
 
+      # Uncapped, every test starts at once and starves the main actor past the time limits.
+      - name: Swift tests
+        if: ${{ !cancelled() }}
+        working-directory: apps/macos/Packages/VeritasKit
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 6
+        run: ../../../../.github/scripts/swiftTests.sh 25 "$RUNNER_TEMP/kit.log" 3
+
       # Without UI automation the runner relaunches the app for each test and no test can pass. Uncapped,
       # the step took 35 minutes and once ran the job past its timeout, so it stops at 10.
       - name: UI tests
         continue-on-error: true
         timeout-minutes: 10
         run: cargo xtask app-test
+
+  # The screen package's tests, including the check that every bundled bank logo and icon draws.
+  # windowTests.sh says which suites each shard runs.
+  # Most of these tests share the main actor, and uncapped they starved each other's windows past
+  # their timeouts, so four run at once and the checkbox sweep runs on its own after them.
+  window-tests:
+    name: window tests (${{ matrix.shard }})
+    runs-on: xcode-27
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b, rest]
+    defaults:
+      run:
+        working-directory: apps/macos/Packages/VeritasMacUI
+    steps:
+      - uses: actions/checkout@v7
+
+      # The newest Xcode 27.x on the image, whichever point release that is.
+      - name: Toolchains
+        working-directory: .
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -t. -k2,2n -k3,3n | tail -1)
+          echo "Using $xcode"
+          sudo xcode-select -s "$xcode"
+          rustup show active-toolchain
+          swift --version
+          sw_vers
+          sysctl -n hw.ncpu
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: app
+
+      - name: Generate the Swift bindings
+        working-directory: .
+        run: cargo xtask bindings
+
+      - name: Mac UI package tests
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 4
+        run: ../../../../.github/scripts/windowTests.sh ${{ matrix.shard }} 45 "$RUNNER_TEMP/mac-ui.log"
+
+      # A ViewBridge reply could crash whichever window test ran after the arrow keys sent to the
+      # segment keyboard window, because a test condition off the main thread had made another thread
+      # Carbon's main one. MainEventLoop.m prevents that now; those tests still run in their own process.
+      - name: Toolbar segment keyboard
+        if: ${{ !cancelled() && matrix.shard == 'a' }}
+        run: |
+          ../../../../.github/scripts/swiftTests.sh 5 "$RUNNER_TEMP/keyboard.log" 1 --skip-build --filter '\.ToolbarSegmentKeyboardTests/'
+          grep -Eq 'Test whileAnotherControlHasFocusTheArrowsLeaveTheChoiceAlone\(\) started' "$RUNNER_TEMP/keyboard.log"
+
+      # SwiftUI has one text editor for the whole process, so any window that opens on a text field
+      # takes it from the Settings search field. That test runs in its own process as well.
+      - name: Settings search focus
+        if: ${{ !cancelled() && matrix.shard == 'a' }}
+        run: |
+          ../../../../.github/scripts/swiftTests.sh 5 "$RUNNER_TEMP/focus.log" 1 --skip-build --filter '\.SettingsSearchFocusTests/'
+          grep -Eq 'Test pickingAGroupLeavesTheSearchFieldAlone\(\) started' "$RUNNER_TEMP/focus.log"
+
+      # These type into text fields, and the input methods that come up can stop the process.
+      - name: Interest typing
+        if: ${{ !cancelled() && matrix.shard == 'a' }}
+        run: |
+          ../../../../.github/scripts/swiftTests.sh 5 "$RUNNER_TEMP/interest-typing.log" 1 --skip-build --filter '\.InterestTypingTests/'
+          grep -Eq 'Test zeroInTheAmountPopoverPointsToSkip\(\) started' "$RUNNER_TEMP/interest-typing.log"
+
+      # Runs even when the step before failed, and fails if the filter finds no test to run.
+      - name: Checkbox accent sweep
+        if: ${{ !cancelled() && matrix.shard == 'a' }}
+        run: |
+          ../../../../.github/scripts/swiftTests.sh 10 "$RUNNER_TEMP/sweep.log" 1 --skip-build --filter '\.AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill'
+          grep -Eq 'Test everyCheckboxIsDrawnOnTheFill[A-Za-z]*\(.*\) started' "$RUNNER_TEMP/sweep.log"
+
+  # One result for all of the above. A shard that timed out or was cancelled counts as a failure.
+  # Not a required check while the image is in preview.
+  app:
+    name: app
+    needs: [app-build, window-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The app builds and every shard passed
+        run: |
+          echo "app build: ${{ needs.app-build.result }}, window tests: ${{ needs.window-tests.result }}"
+          [ "${{ needs.app-build.result }}" = success ] && [ "${{ needs.window-tests.result }}" = success ]

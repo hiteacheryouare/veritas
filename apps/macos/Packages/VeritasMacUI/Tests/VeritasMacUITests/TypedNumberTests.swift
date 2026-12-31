@@ -101,7 +101,7 @@ struct TypedNumberTests {
 				}
 				return Form(
 					field: "2", refused: ("1.5", "Enter a whole number of weeks, such as 1 or 3."), typed: "13", save: "billEditor.save", problem: "billEditor.problem",
-					isDone: { model.editing == nil }, view: AnyView(BillEditor(model: model, editing: editing))
+					isDone: { model.bills.contains { !before.contains($0.id) } }, view: AnyView(BillEditor(model: model, editing: editing))
 				)
 			} _: { way in
 				let saved = try savedRule(in: model, since: before)
@@ -120,7 +120,7 @@ struct TypedNumberTests {
 				let editing = try await bill(in: model) { $0.rule?.end = .afterOccurrences(count: 12) }
 				return Form(
 					field: "12", refused: ("12abc", "Enter a whole number of times, such as 12."), typed: "30", save: "billEditor.save", problem: "billEditor.problem",
-					isDone: { model.editing == nil }, view: AnyView(BillEditor(model: model, editing: editing))
+					isDone: { model.bills.contains { !before.contains($0.id) } }, view: AnyView(BillEditor(model: model, editing: editing))
 				)
 			} _: { way in
 				let saved = try savedRule(in: model, since: before)
@@ -280,7 +280,7 @@ struct TypedNumberTests {
 				model.editing = editing
 				return Form(
 					field: "40", refused: ("12abc", "Enter a percent, such as 10 or 2.5."), typed: "33.333", save: "ruleEditor.save", problem: "ruleEditor.problem", size: .large,
-					isDone: { model.editing == nil }, view: AnyView(RuleEditorSheet(model: model))
+					isDone: { model.rules.contains { !before.contains($0.id) } }, view: AnyView(RuleEditorSheet(model: model))
 				)
 			} _: { way in
 				let saved = try savedDraft(in: model, since: before)
@@ -301,7 +301,7 @@ struct TypedNumberTests {
 					model.startNew()
 					model.editing?.draft.conditions = [RuleCondition(field: .importedPayee, op: .oneOf, value: .texts(texts: ["Trattoria"]))]
 					model.editing?.draft.actions = [RuleAction(op: .set, field: .category, value: .id(id: J.groceries), splitIndex: 0)]
-					return Form(field: "Add", typed: typed, save: "ruleEditor.save", size: .large, isDone: { model.editing == nil }, ways: [.click], view: AnyView(RuleEditorSheet(model: model)))
+					return Form(field: "Add", typed: typed, save: "ruleEditor.save", size: .large, isDone: { model.rules.contains { !before.contains($0.id) } }, ways: [.click], view: AnyView(RuleEditorSheet(model: model)))
 				} _: { way in
 					let saved = try savedDraft(in: model, since: before)
 					#expect(saved.conditions.first?.value == .texts(texts: says), "\(way.rawValue)")
@@ -389,6 +389,8 @@ struct TypedNumberTests {
 
 	/// A click as the app gets it, so what watches for clicks sees it.
 	private func click(_ point: CGPoint, in window: TakeoverWindow) throws {
+		let finishes = window.finishesTracking(at: point)
+		defer { finishes() }
 		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
 			NSApp.sendEvent(try #require(NSEvent.mouseEvent(
 				with: type, location: CGPoint(x: point.x, y: window.host.bounds.height - point.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

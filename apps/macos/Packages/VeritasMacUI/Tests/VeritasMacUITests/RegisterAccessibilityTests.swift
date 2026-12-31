@@ -93,7 +93,9 @@ struct RegisterAccessibilityTests {
 		host.layoutSubtreeIfNeeded()
 		let loaded = model.loadedRows.count
 		_ = model.row(at: RegisterModel.pageSize + 10)
-		while model.loadedRows.count == loaded { try await Task.sleep(for: .milliseconds(10)) }
+		let deadline = ContinuousClock.now + .seconds(60)
+		while model.loadedRows.count == loaded, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+		try #require(model.loadedRows.count > loaded, "the page arrives")
 		host.layoutSubtreeIfNeeded()
 		#expect(table.rows(in: table.visibleRect).contains(200), "the register stays where it was scrolled")
 		#expect(!table.rows(in: table.visibleRect).contains(2), "and doesn't jump back to the selection")

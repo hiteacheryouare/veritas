@@ -28,6 +28,8 @@ struct TagColorPopoverTests {
 
 	/// The dimmed part of the window, which closes the dialog and its popover with it.
 	private func clickOutside(_ window: TakeoverWindow) {
+		let finishes = window.finishesTracking(at: .zero)
+		defer { finishes() }
 		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
 			let event = NSEvent.mouseEvent(
 				with: type, location: CGPoint(x: 8, y: 8), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

@@ -112,14 +112,7 @@ struct GoalsScreen: View {
 	}
 
 	private var actions: GoalActions {
-		let goal = goals.selectedGoal
-		let writable = !goals.isReadOnly
-		return GoalActions(
-			close: goal.flatMap { goal in writable && goal.isOpen ? { closing = goal } : nil },
-			changeTarget: goal.flatMap { goal in writable && goal.canRetarget ? { retargeting = goal } : nil },
-			changeIcon: goal.flatMap { goal in writable ? { choosingIcon = goal } : nil },
-			reopen: goal.flatMap { goal in writable && !goal.isOpen ? { Task { await goals.reopen(goal) } } : nil }
-		)
+		GoalActions(goals, close: { closing = $0 }, changeTarget: { retargeting = $0 }, changeIcon: { choosingIcon = $0 })
 	}
 
 	private var explainer: String? {
@@ -215,6 +208,37 @@ struct GoalActions {
 	let changeTarget: (() -> Void)?
 	let changeIcon: (() -> Void)?
 	let reopen: (() -> Void)?
+}
+
+extension GoalActions {
+	@MainActor
+	init(_ goals: GoalsScreenModel, close: @escaping (GoalSummary) -> Void, changeTarget: @escaping (GoalSummary) -> Void, changeIcon: @escaping (GoalSummary) -> Void) {
+		let goal = goals.isReadOnly ? nil : goals.selectedGoal
+		self.init(
+			close: goal.flatMap { goal in goal.isOpen ? { close(goal) } : nil },
+			changeTarget: goal.flatMap { goal in goal.canRetarget ? { changeTarget(goal) } : nil },
+			changeIcon: goal.map { goal in { changeIcon(goal) } },
+			reopen: goal.flatMap { goal in goal.isOpen ? nil : { Task { await goals.reopen(goal) } } }
+		)
+	}
+}
+
+/// The menu bar's Goal menu.
+struct GoalMenuItems: View {
+	let actions: GoalActions?
+	let isCovered: Bool
+
+	var body: some View {
+		item("Close Goal…", actions?.close)
+		item("Change Target…", actions?.changeTarget)
+		item("Change Icon…", actions?.changeIcon)
+		item("Reopen Goal", actions?.reopen)
+	}
+
+	private func item(_ title: LocalizedStringKey, _ action: (() -> Void)?) -> some View {
+		Button(title) { action?() }
+			.disabled(action == nil || isCovered)
+	}
 }
 
 extension FocusedValues {
