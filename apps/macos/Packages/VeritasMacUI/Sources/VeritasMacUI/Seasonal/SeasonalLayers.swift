@@ -303,8 +303,9 @@ struct SeasonalHeaderLayer: View {
 	}
 
 	/// A preview records in its own slot, so it never uses up the real event.
-	private func isDue(_ layer: SeasonalLayer, shown: String, previewed: String) -> Bool {
-		state.marker(for: layer).map { $0 != (state.isPretend ? previewed : shown) } ?? false
+	private func isDue(_ layer: SeasonalLayer, in season: SeasonalState? = nil, shown: String, previewed: String) -> Bool {
+		let state = season ?? state
+		return state.marker(for: layer).map { $0 != (state.isPretend ? previewed : shown) } ?? false
 	}
 
 	private func due(_ layer: SeasonalLayer, shown: String, previewed: String) -> String? {
@@ -327,14 +328,14 @@ struct SeasonalHeaderLayer: View {
 	var body: some View {
 		let running = running
 		ZStack {
-			if state.layers.contains(.snow) {
+			FadingLayer(.snow, in: state, isStill: reduceMotion) { state in
 				SnowField(isStill: isStill, clearOf: textFrames)
 				SnowSettlingClock(marker: state.marker(for: .snow), isStill: isStill) { depth in
 					SnowDriftView(depth: depth)
 				}
 			}
-			if state.layers.contains(.autumnLeaves) {
-				let hasFallen = !isDue(.autumnLeaves, shown: leavesFell, previewed: leavesPreviewed)
+			FadingLayer(.autumnLeaves, in: state, isStill: reduceMotion) { state in
+				let hasFallen = !isDue(.autumnLeaves, in: state, shown: leavesFell, previewed: leavesPreviewed)
 				TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running || hasFallen || leavesStart == nil)) { timeline in
 					let time = leavesStart.map { timeline.date.timeIntervalSince($0) / Motion.timeScale } ?? 0
 					Canvas { context, size in
@@ -347,14 +348,17 @@ struct SeasonalHeaderLayer: View {
 					}
 				}
 			}
-			if let fireworksStart {
-				FireworksView(start: fireworksStart, lockupY: lockupCenter.y, shells: Fireworks.newYear, running: running, reduceMotion: reduceMotion, clearOf: textFrames)
+			FadingLayer(.newYear, in: state, isStill: reduceMotion) { _ in
+				if let fireworksStart {
+					FireworksView(start: fireworksStart, lockupY: lockupCenter.y, shells: Fireworks.newYear, running: running, reduceMotion: reduceMotion, clearOf: textFrames)
+				}
 			}
-			if let birthdayStart {
-				FireworksView(start: birthdayStart, lockupY: lockupCenter.y, shells: Fireworks.birthday, running: running, reduceMotion: reduceMotion, clearOf: textFrames)
+			FadingLayer(.budgetBirthday, in: state, isStill: reduceMotion) { _ in
+				if let birthdayStart {
+					FireworksView(start: birthdayStart, lockupY: lockupCenter.y, shells: Fireworks.birthday, running: running, reduceMotion: reduceMotion, clearOf: textFrames)
+				}
 			}
 		}
-		.shown(reduceMotion || !state.layers.isEmpty, .sheet)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 		.onAppear { InputIdle.shared.start() }
@@ -395,6 +399,41 @@ struct SeasonalHeaderLayer: View {
 			try? await Task.sleep(for: .seconds(Fireworks.duration(of: Fireworks.birthday) * Motion.timeScale))
 			guard !Task.isCancelled else { return }
 			birthdayStart = nil
+		}
+	}
+}
+
+/// One layer, faded in when its season comes and out when it goes. It's still drawn while it fades out.
+private struct FadingLayer<Content: View>: View {
+	let layer: SeasonalLayer
+	let state: SeasonalState
+	let isStill: Bool
+	let content: (SeasonalState) -> Content
+	@State private var last: SeasonalState?
+
+	init(_ layer: SeasonalLayer, in state: SeasonalState, isStill: Bool, @ViewBuilder content: @escaping (SeasonalState) -> Content) {
+		self.layer = layer
+		self.state = state
+		self.isStill = isStill
+		self.content = content
+	}
+
+	private var isOn: Bool { state.layers.contains(layer) }
+
+	var body: some View {
+		ZStack {
+			if let drawn = isOn ? state : isStill ? nil : last {
+				content(drawn)
+			}
+		}
+		.shown(isStill || isOn, .sheet)
+		.onChange(of: state, initial: true) { _, state in
+			if isOn { last = state }
+		}
+		.task(id: isOn) {
+			guard !isOn, last != nil else { return }
+			try? await Task.sleep(for: .seconds(Motion.sheet.duration * Motion.timeScale))
+			if !Task.isCancelled { last = nil }
 		}
 	}
 }
@@ -470,11 +509,11 @@ struct SeasonalLockupMarks: View {
 
 	var body: some View {
 		ZStack(alignment: .topLeading) {
-			if state.layers.contains(.halloween) {
+			FadingLayer(.halloween, in: state, isStill: reduceMotion) { _ in
 				JackOLanternCoin()
 					.frame(width: coinDiameter, height: coinDiameter)
 			}
-			if state.layers.contains(.snow) {
+			FadingLayer(.snow, in: state, isStill: reduceMotion) { state in
 				SnowSettlingClock(marker: state.marker(for: .snow), isStill: isStill) { depth in
 					SnowCapView(depth: depth)
 				}
@@ -489,7 +528,7 @@ struct SeasonalLockupMarks: View {
 			}
 		}
 		.frame(width: coinDiameter, height: coinDiameter, alignment: .topLeading)
-		.shown(reduceMotion || (!isCovered && !state.layers.isEmpty), .sheet)
+		.shown(reduceMotion || !isCovered, .sheet)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 	}

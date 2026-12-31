@@ -73,6 +73,37 @@ struct SeasonalArrivalTests {
 		}
 	}
 
+	@Test(arguments: [SeasonalLayer.snow, .autumnLeaves], [ColorScheme.light, .dark])
+	func theHeadersLayersFadeOutWhenTheSeasonEnds(layer: SeasonalLayer, scheme: ColorScheme) async throws {
+		try await drawn(Header.init, scheme) { arrival, host in
+			arrival.state = Self.season(layer)
+			await EffectLog.letRun(host)
+			#expect(await fades(host, in: { arrival.state = .none }, out: { arrival.state = Self.season(layer) }), "\(layer) snaps off")
+			#expect(await EffectLog.until(host) { ink(host) == 0 })
+		}
+	}
+
+	@Test(arguments: [SeasonalLayer.snow, .halloween])
+	func theCoinsMarksFadeOutWhenTheSeasonEnds(layer: SeasonalLayer) async throws {
+		try await drawn(Marks.init, .light) { arrival, host in
+			arrival.state = Self.season(layer)
+			await EffectLog.letRun(host)
+			#expect(await fades(host, in: { arrival.state = .none }, out: { arrival.state = Self.season(layer) }), "\(layer) snaps off")
+			#expect(await EffectLog.until(host) { ink(host) == 0 })
+		}
+	}
+
+	/// New Year's Day ends the snow while the New Year is still on.
+	@Test func aLayerFadesOutWhileAnotherStays() async throws {
+		try await drawn(Header.init, .light) { arrival, host in
+			let both = SeasonalState(layers: [.snow, .newYear], budgetAge: nil, newYear: 2027, day: "2026-12-24")
+			AppPreferences.store.set(both.marker(for: .newYear), forKey: "seasonal.fireworksShown")
+			arrival.state = both
+			await EffectLog.letRun(host)
+			#expect(await fades(host, in: { arrival.state = Self.season(.newYear) }, out: { arrival.state = both }))
+		}
+	}
+
 	@Test(arguments: [SeasonalLayer.autumnLeaves, .newYear, .budgetBirthday])
 	func aOneTimeEffectWaitsForTheLogoToLand(layer: SeasonalLayer) async throws {
 		try await drawn(Header.init, .light, planted: false) { arrival, host in
@@ -103,6 +134,8 @@ struct SeasonalArrivalTests {
 			await EffectLog.letRun(host)
 			#expect(await !fades(host, in: { arrival.state = Self.season(layer) }, out: { arrival.state = .none }))
 			#expect(ink(host) > 0)
+			#expect(await !fades(host, in: { arrival.state = .none }, out: { arrival.state = Self.season(layer) }))
+			#expect(ink(host) == 0)
 		}
 	}
 
@@ -140,9 +173,10 @@ struct SeasonalArrivalTests {
 		}
 	}
 
-	/// Whether the view is ever caught part of the way in. A slow Mac can miss a fade that short, so it gets more than one.
+	/// Whether the view is ever caught part of the way in, or out. A slow Mac can miss a fade that short, so it gets more than one.
 	private func fades(_ host: NSView, in arrive: () -> Void, out leave: () -> Void) async -> Bool {
 		for _ in 0..<8 {
+			let before = ink(host)
 			arrive()
 			var looks: [Double] = []
 			for _ in 0..<25 {
@@ -150,7 +184,7 @@ struct SeasonalArrivalTests {
 				looks.append(ink(host))
 				try? await Task.sleep(for: .milliseconds(16))
 			}
-			let full = looks.last ?? 0
+			let full = max(before, looks.last ?? 0)
 			if full > 0, looks.contains(where: { $0 > full * 0.1 && $0 < full * 0.8 }) { return true }
 			leave()
 			await EffectLog.letRun(host)
