@@ -5,6 +5,7 @@ export type Shot = {
   screen: string;
   state: string;
   appearances: Appearance[];
+  dialog?: boolean;
 };
 
 /*
@@ -25,19 +26,19 @@ export const screenshots: Shot[] = [
   { name: "wallet", screen: "Wallet", state: "Summary with Left on gift cards, On transit cards and Owed on credit cards; gift, credit, debit and transit sections; Used up lane collapsed with a count", appearances: ["light", "dark"] },
   { name: "accounts", screen: "Accounts", state: "On budget, Off budget and Closed sections with Cleared, Uncleared and Balance", appearances: ["light", "dark"] },
   { name: "register", screen: "Checking register", state: "Balance chart, filter row, cleared and uncleared rows, transfers, tagged notes and a car loan payment", appearances: ["light", "dark"] },
-  { name: "move-money", screen: "Move money sheet", state: "200.00 from Checking to Savings with Now and After balances", appearances: ["light"] },
+  { name: "move-money", screen: "Move money sheet", state: "200.00 from Checking to Savings with Now and After balances", appearances: ["light"], dialog: true },
   { name: "reconcile", screen: "Register, reconciling", state: "Checking with the Reconcile bar, statement balance 50,927.30, Cleared 50,927.30, Difference 0.00, Finish enabled", appearances: ["light"] },
-  { name: "loan-details", screen: "Loan details sheet", state: "Car loan being paid: Paying it now? Yes, Payment 412.00, Balance includes unpaid interest off, Check the rate Once a year, More Options open with Interest builds, Last payment, Unpaid interest, Payment day, Lender", appearances: ["light", "dark"] },
+  { name: "loan-details", screen: "Loan details sheet", state: "Car loan being paid: Paying it now? Yes, Payment 412.00, Balance includes unpaid interest off, Check the rate Once a year, More Options open with Interest builds, Last payment, Unpaid interest, Payment day, Lender", appearances: ["light", "dark"], dialog: true },
   { name: "savings-interest-waiting", screen: "Savings account page", state: "Six months waiting: Add All 6, three month rows with rate and dates, Skip, Edit… and Add on the first, a row for 3 more months of interest with its total and Show Them", appearances: ["light", "dark"] },
   { name: "bills", screen: "Bills, List", state: "List view; Needs you with one missed and one due today; Coming up with rent, phone, internet, streaming; Paychecks with the paycheck; Paid, Paused and Ended folded", appearances: ["light", "dark"] },
-  { name: "bill-loan-pay", screen: "Bills, Mark Paid sheet for a loan bill", state: "A mortgage: Paid on and Amount, How much is principal, and how much is interest? with Interest marked about, Escrow and Principal, each with its envelope, and the unticked Budget checkbox for Loan Principal", appearances: ["light"] },
-  { name: "refinance-split", screen: "Accounts, Add transaction sheet", state: "A 6,000.00 Deposit to Checking from Closing agent, split: 10,000.00 from New mortgage (← From New mortgage) with Loan Principal in the envelope pop-up under it, and -4,000.00 in Interest and Fees", appearances: ["light"] },
+  { name: "bill-loan-pay", screen: "Bills, Mark Paid sheet for a loan bill", state: "A mortgage: Paid on and Amount, How much is principal, and how much is interest? with Interest marked about, Escrow and Principal, each with its envelope, and the unticked Budget checkbox for Loan Principal", appearances: ["light"], dialog: true },
+  { name: "refinance-split", screen: "Accounts, Add transaction sheet", state: "A 6,000.00 Deposit to Checking from Closing agent, split: 10,000.00 from New mortgage (← From New mortgage) with Loan Principal in the envelope pop-up under it, and -4,000.00 in Interest and Fees", appearances: ["light"], dialog: true },
   { name: "bills-calendar", screen: "Bills, Calendar", state: "This month by day, one missed bill, paid bills, a faded paused bill, one day selected with its cards and To pay total below", appearances: ["light", "dark"] },
   { name: "automations", screen: "Automations, Scheduled", state: "Needs you with one missed one-time payment and Post Today; Coming up with a weekly Checking → Savings move marked counts in Left to pay, new tires once, a tax refund expected; Paused and Finished folded", appearances: ["light", "dark"] },
   { name: "bill-editor", screen: "Bills, bill editor", state: "Internet, Type Bill, Exactly, We add it, 3rd and last day, More Date Options open with Ends after 24 times", appearances: ["light"] },
   { name: "goals", screen: "Goals", state: "New laptop on track, Japan trip behind, Winter tires reached with Close Goal, Vet bill in the Archive", appearances: ["light", "dark"] },
   { name: "goal-reached", screen: "Goals, a goal reaching its target", state: "New laptop's target set to its balance, ring closed with the check and Reached", appearances: ["light"] },
-  { name: "rule-editor", screen: "Rules, rule editor", state: "When imported payee contains GREENLEAF, then set payee to Greenleaf Market and envelope to Groceries", appearances: ["light"] },
+  { name: "rule-editor", screen: "Rules, rule editor", state: "When imported payee contains GREENLEAF, then set payee to Greenleaf Market and envelope to Groceries", appearances: ["light"], dialog: true },
   { name: "dashboard", screen: "Reports, Dashboard tab", state: "The five Veritas cards (Where your money went, Net profit, Debt paydown, Bills this month, Goals progress) then Net worth, Money flow by envelope and Balance with bills, with Your reports and All reports below", appearances: ["light", "dark"] },
   { name: "net-profit", screen: "Reports, Net profit", state: "June to November 2026, Income, Expenses, Net profit, Debt paydown, Savings and Net cash flow", appearances: ["light", "dark"] },
   { name: "sankey", screen: "Reports, Money flow", state: "Last full month, income on the left flowing to groups, envelopes, Debt paydown, Savings and Unallocated", appearances: ["light", "dark"] },
@@ -48,7 +49,7 @@ export const screenshots: Shot[] = [
   { name: "wrapped-story", screen: "Reports, Wrapped story", state: "The biggest-month moment, playing full window", appearances: ["dark"] },
   { name: "wrapped-wall", screen: "Reports, Wrapped whole year", state: "That was 2026. with eight tiles, amounts hidden", appearances: ["dark"] },
   { name: "wrapped-pdf", screen: "Wrapped PDF export", state: "Cover, contents, the ledger and a back page of the annual report PDF", appearances: ["light"] },
-  { name: "magic-money-consent", screen: "Magic Money, consent sheet", state: "Let an AI app read this budget? with the default choices, Everything It Can Read closed, What to share with payees shown, Exact amounts and All shared, Cancel and Allow Access", appearances: ["light"] },
+  { name: "magic-money-consent", screen: "Magic Money, consent sheet", state: "Let an AI app read this budget? with the default choices, Everything It Can Read closed, What to share with payees shown, Exact amounts and All shared, Cancel and Allow Access", appearances: ["light"], dialog: true },
   { name: "magic-money-connect", screen: "Magic Money, Connect", state: "Access for AI apps on, the three setup steps with Copy Setup Prompt, Set It Up by Hand closed, No AI app has read this budget yet, What It Can See closed", appearances: ["light"] },
   { name: "magic-money-suggestions", screen: "Magic Money, Suggestions", state: "A pasted reply with two suggestions waiting, one setting an envelope's budget and one moving budget back to To Budget", appearances: ["light"] },
   { name: "import-actual", screen: "Setup, after importing from Actual", state: "Does this match your old budget?, 7 accounts, 9 envelopes and 6 bills, That Looks Right", appearances: ["light"] },
