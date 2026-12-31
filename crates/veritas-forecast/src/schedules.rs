@@ -159,8 +159,55 @@ struct InLines<'a> {
 	/// What one of its dates usually takes.
 	amount: Money,
 	lines: Vec<BillLine>,
+	/// It is active and repeats.
+	goes_on: bool,
 	dues: Vec<Due>,
 	name: String,
+}
+
+/// What schedules pay loans and cards that may have a stored payment.
+#[derive(Default)]
+struct PaidBySchedule {
+	/// The ones an active, repeating schedule pays.
+	replaced: BTreeSet<AccountId>,
+	/// The loans whose own rows, ahead ones too, set what is paid.
+	counted: BTreeSet<AccountId>,
+	/// What each other schedule pays on a date.
+	once: BTreeMap<(AccountId, CivilDate, ScheduleId), OncePaid>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct OncePaid {
+	amount: Money,
+	interest: Money,
+	escrow: Money,
+	principal: Money,
+}
+
+impl PaidBySchedule {
+	fn add_once(
+		&mut self,
+		(loan, date, schedule): (&AccountId, CivilDate, &ScheduleId),
+		part: Option<LoanPart>,
+		amount: Money,
+	) -> Result<(), CoreError> {
+		let key = (loan.clone(), date, schedule.clone());
+		let paid = self.once.entry(key).or_default();
+		paid.amount = paid.amount.checked_add(amount)?;
+		let of_part = match part {
+			None => &mut paid.principal,
+			Some(LoanPart::Interest) => &mut paid.interest,
+			Some(LoanPart::Escrow) => &mut paid.escrow,
+			Some(LoanPart::Fees) => return Ok(()),
+		};
+		*of_part = of_part.checked_add(amount)?;
+		Ok(())
+	}
+
+	fn once_to(&self, loan: &AccountId) -> Vec<(CivilDate, OncePaid)> {
+		let paid = self.once.iter().filter(|((to, ..), _)| to == loan);
+		paid.map(|((_, date, _), paid)| (*date, *paid)).collect()
+	}
 }
 
 fn cents(value: f64) -> Result<Money, String> {
@@ -236,8 +283,7 @@ impl Forecaster<'_> {
 		today: CivilDate,
 		through: CivilDate,
 	) -> Result<ScheduledFlows, CoreError> {
-		let mut scheduled_loans = BTreeSet::new();
-		let mut counted_loans = BTreeSet::new();
+		let mut paid = PaidBySchedule::default();
 		let mut result = ScheduledFlows {
 			flows: Vec::new(),
 			unforecast: Vec::new(),
@@ -265,7 +311,7 @@ impl Forecaster<'_> {
 				today,
 				through,
 				linked,
-				&mut in_lines,
+				(&mut in_lines, &mut paid),
 				&mut result,
 			)? {
 				result.unforecast.push(Unforecast {
@@ -276,17 +322,10 @@ impl Forecaster<'_> {
 			}
 		}
 		let mut coming = ComingPayments::new(self.budget, linked, today, through);
-		self.line_flows(
-			in_lines,
-			linked,
-			today,
-			&mut coming,
-			(&mut scheduled_loans, &mut counted_loans),
-			&mut result,
-		)?;
-		self.loan_flows(today, through, &scheduled_loans, &mut coming, &mut result)?;
+		self.line_flows(in_lines, linked, today, &mut coming, &mut paid, &mut result)?;
+		self.loan_flows(today, through, &paid, &mut coming, &mut result)?;
 		self.added_interest(today, through, &mut coming, &mut result)?;
-		let ahead = self.entered_ahead(today, through, &counted_loans)?;
+		let ahead = self.entered_ahead(today, through, &paid.counted)?;
 		result.flows.extend(ahead);
 		result
 			.flows
@@ -302,7 +341,7 @@ impl Forecaster<'_> {
 		today: CivilDate,
 		through: CivilDate,
 		linked: &LinkedRows,
-		in_lines: &mut Vec<InLines<'a>>,
+		(in_lines, paid): (&mut Vec<InLines<'a>>, &mut PaidBySchedule),
 		result: &mut ScheduledFlows,
 	) -> Result<Result<(), String>, CoreError> {
 		let Some(rule) = self
@@ -354,6 +393,8 @@ impl Forecaster<'_> {
 		let payee = bill.payee.as_ref().map(|id| PayeeId::new(id.clone()));
 		let (kind, payee_name) = self.kind_of(payee.as_ref(), bill.category.as_ref());
 		let name = schedule.name.clone().or(payee_name).unwrap_or_default();
+		let goes_on = !schedule.completed
+			&& veritas_rules::is_one_time(self.budget, &schedule.id) == Some(false);
 		if let Some(lines) = veritas_rules::paying_lines(self.budget, linked, &schedule.id, today)?
 		{
 			in_lines.push(InLines {
@@ -362,10 +403,26 @@ impl Forecaster<'_> {
 				account: bill.account,
 				amount,
 				lines,
+				goes_on,
 				dues,
 				name,
 			});
 			return Ok(Ok(()));
+		}
+		if let FlowKind::Transfer { counterpart } = &kind {
+			let into = if amount.is_negative() {
+				counterpart
+			} else {
+				&bill.account
+			};
+			if goes_on {
+				paid.replaced.insert(into.clone());
+			} else {
+				for due in &dues {
+					let to = (into, due.date, &schedule.id);
+					paid.add_once(to, None, due.amount.checked_abs()?)?;
+				}
+			}
 		}
 		for due in dues {
 			result.flows.push(KnownFlow {
@@ -392,7 +449,7 @@ impl Forecaster<'_> {
 		linked: &LinkedRows,
 		today: CivilDate,
 		coming: &mut ComingPayments,
-		(scheduled_loans, counted): (&mut BTreeSet<AccountId>, &mut BTreeSet<AccountId>),
+		paid: &mut PaidBySchedule,
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
 		for flow in &result.flows {
@@ -408,10 +465,16 @@ impl Forecaster<'_> {
 		for (at, bill) in bills.iter().enumerate() {
 			let unknown = coming.unknown(&bill.schedule, &bill.ledger, &bill.lines)?;
 			for line in &bill.lines {
+				if bill.goes_on
+					&& bill.amount.is_negative()
+					&& let FlowKind::Transfer { counterpart } =
+						self.kind_of(line.payee.as_ref(), None).0
+				{
+					paid.replaced.insert(counterpart);
+				}
 				let Some(loan) = self.loan_paid(line, bill.amount, linked, today)? else {
 					continue;
 				};
-				scheduled_loans.insert(loan.clone());
 				if bill.dues.is_empty() {
 					continue;
 				}
@@ -423,11 +486,13 @@ impl Forecaster<'_> {
 					&& unknown.contains(&loan)
 					&& bill.lines.len() == 1
 				{
-					self.estimated_loan(bill, found.clone(), coming, result)?;
+					self.estimated_loan(bill, found.clone(), coming, paid, result)?;
 					estimated.insert(at);
 					continue;
 				}
-				counted.insert(loan.clone());
+				if bill.goes_on || self.stored_payment(&loan).is_none() {
+					paid.counted.insert(loan.clone());
+				}
 				match found {
 					Ok((_, not_repeated, _, _, _, zero_interest)) => {
 						if !result.loans.contains(&loan) {
@@ -484,11 +549,20 @@ impl Forecaster<'_> {
 			};
 			for line in split.lines.into_iter().filter(known) {
 				let amount = line.amount.minor() * bill.amount.minor().signum();
+				let kind = self.kind_of(line.payee.as_ref(), line.category.as_ref()).0;
+				let into = match (&line.loan, &kind) {
+					(Some(loan), _) => Some(loan),
+					(None, FlowKind::Transfer { counterpart }) if amount < 0 => Some(counterpart),
+					_ => None,
+				};
+				if let Some(into) = into.filter(|_| !bill.goes_on) {
+					paid.add_once((into, date, &bill.schedule), line.part, line.amount)?;
+				}
 				result.flows.push(KnownFlow {
 					date,
 					account: bill.account.clone(),
 					amount: Money::from_minor(amount),
-					kind: self.kind_of(line.payee.as_ref(), line.category.as_ref()).0,
+					kind,
 					category: line.category,
 					schedule: Some(bill.schedule.clone()),
 					name: bill.name.clone(),
@@ -537,6 +611,7 @@ impl Forecaster<'_> {
 		bill: &InLines,
 		(payment, not_repeated, escrow_source, so_far, known, zero_interest): Inferred,
 		coming: &mut ComingPayments,
+		paid: &mut PaidBySchedule,
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
 		let payment = LoanPayment {
@@ -556,6 +631,11 @@ impl Forecaster<'_> {
 			(&so_far, &[]),
 			coming,
 		)?;
+		if !bill.goes_on {
+			for (date, part, amount) in &split.parts {
+				paid.add_once((&payment.loan, *date, &bill.schedule), *part, *amount)?;
+			}
+		}
 		result.loans.push(payment.loan.clone());
 		result.not_repeated.extend(not_repeated);
 		result.escrow_sources.extend(escrow_source);
@@ -1020,29 +1100,65 @@ impl Forecaster<'_> {
 	}
 
 	/// FC-2, A payment already in the month: the payments into a loan that carry
-	/// its interest or escrow, or are exactly its stored payment. One entered
-	/// ahead is only here when [`Self::entered_ahead`] forecasts it.
+	/// its interest or escrow, or are exactly its stored payment. One a one-time
+	/// schedule makes has to be exactly that. One entered ahead is only here when
+	/// [`Self::entered_ahead`] forecasts it.
 	fn regular_payments(
 		&self,
 		payment: &LoanPayment,
 		payments: &[LoanPaid],
+		once: &[(CivilDate, OncePaid)],
 		day: u8,
 		today: CivilDate,
 	) -> Result<Vec<RegularPayment>, CoreError> {
 		let loan = &payment.loan;
 		let is_tracked = self.budget.tracked_interest(loan).is_some();
-		let mut regular: Vec<RegularPayment> = Vec::new();
-		let mut paid: BTreeMap<YearMonth, Money> = BTreeMap::new();
+		let mut all: Vec<(CivilDate, OncePaid, (bool, bool))> = Vec::new();
 		for found in payments {
-			let date = found.date;
-			let has_bill = found.row.is_some_and(|row| self.bill_rows.has(row));
-			if date > today && !is_tracked && !has_bill {
+			let bill = found.row.and_then(|row| self.bill_rows.bill(row));
+			let bill = bill.or_else(|| self.bill_rows.of(found.split?));
+			if found.date > today && !is_tracked && bill.is_none() {
 				continue;
 			}
-			let amount = found.total(|part| part.is_some())?;
-			let (interest, escrow) = (found.of(LoanPart::Interest)?, found.of(LoanPart::Escrow)?);
-			if !found.carries() && amount != payment.payment {
-				continue;
+			let of = OncePaid {
+				amount: found.total(|part| part.is_some())?,
+				interest: found.of(LoanPart::Interest)?,
+				escrow: found.of(LoanPart::Escrow)?,
+				principal: found.principal,
+			};
+			let is_once = bill
+				.is_some_and(|bill| veritas_rules::is_one_time(self.budget, bill) == Some(true));
+			all.push((found.date, of, (found.carries(), is_once)));
+		}
+		all.extend(once.iter().map(|(date, of)| {
+			let carries = of.interest > Money::ZERO || of.escrow > Money::ZERO;
+			(*date, *of, (carries, true))
+		}));
+		all.sort_by_key(|(date, ..)| *date);
+		let mut regular: Vec<RegularPayment> = Vec::new();
+		let mut paid: BTreeMap<YearMonth, Money> = BTreeMap::new();
+		for (date, of, (carries, is_once)) in all {
+			let OncePaid {
+				amount,
+				interest,
+				escrow,
+				principal,
+			} = of;
+			if amount != payment.payment {
+				if !carries {
+					continue;
+				}
+				if is_once {
+					regular.push(RegularPayment {
+						month: date.year_month(),
+						date,
+						amount: Money::ZERO,
+						interest,
+						escrow,
+						principal,
+					});
+					continue;
+				}
 			}
 			let mut last = date.year_month();
 			if due_in(last, day) > date {
@@ -1066,7 +1182,7 @@ impl Forecaster<'_> {
 				amount,
 				interest,
 				escrow,
-				principal: found.principal,
+				principal,
 			});
 		}
 		Ok(regular)
@@ -1161,18 +1277,24 @@ impl Forecaster<'_> {
 		Ok(flows)
 	}
 
+	fn stored_payment(&self, loan: &AccountId) -> Option<(Money, u8)> {
+		let meta = self.budget.account_meta.get(loan)?;
+		meta.loan_payment.zip(meta.loan_payment_day)
+	}
+
 	/// FC-2 loan payments for loans with a payment amount and day in their
-	/// metadata and no schedule paying them, from the last payment's account.
+	/// metadata and no repeating schedule paying them, from the last payment's
+	/// account.
 	fn loan_flows(
 		&self,
 		today: CivilDate,
 		through: CivilDate,
-		scheduled: &BTreeSet<AccountId>,
+		paid: &PaidBySchedule,
 		coming: &mut ComingPayments,
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
-		for (loan, meta) in &self.budget.account_meta {
-			let (Some(payment), Some(day)) = (meta.loan_payment, meta.loan_payment_day) else {
+		for loan in self.budget.account_meta.keys() {
+			let Some((payment, day)) = self.stored_payment(loan) else {
 				continue;
 			};
 			let off_budget = self
@@ -1182,7 +1304,7 @@ impl Forecaster<'_> {
 				.is_some_and(|account| account.off_budget);
 			if !off_budget
 				|| !veritas_reports::placement(self.budget, loan, Money::ZERO).liability
-				|| scheduled.contains(loan)
+				|| paid.replaced.contains(loan)
 			{
 				continue;
 			}
@@ -1220,18 +1342,26 @@ impl Forecaster<'_> {
 			result
 				.repeated
 				.extend(repeated.map(|line| line.row.clone()));
-			let regular = self.regular_payments(&loan_payment, &payments, day, today)?;
+			let once = paid.once_to(loan);
+			let so_far = with_once(so_far, &once)?;
+			let regular = self.regular_payments(&loan_payment, &payments, &once, day, today)?;
 			let split = loan_split(&loan_payment, None, &dates, (&so_far, &regular), coming)?;
-			result.loans.push(loan_payment.loan.clone());
-			result.not_repeated.extend(not_repeated);
-			result.escrow_sources.extend(escrow_source);
-			if zero_interest {
-				result.interest_assumed_zero.push(loan.clone());
+			if !result.loans.contains(loan) {
+				result.loans.push(loan.clone());
+				result.not_repeated.extend(not_repeated);
+				if zero_interest {
+					result.interest_assumed_zero.push(loan.clone());
+				}
+			}
+			if !result.escrow_sources.iter().any(|of| of.loan == *loan) {
+				result.escrow_sources.extend(escrow_source);
 			}
 			if known {
 				result.flows.extend(split.flows);
 			} else {
-				result.estimated_splits.push(loan.clone());
+				if !result.estimated_splits.contains(loan) {
+					result.estimated_splits.push(loan.clone());
+				}
 				result
 					.flows
 					.extend(split.flows.into_iter().map(|flow| KnownFlow {
@@ -1269,6 +1399,33 @@ impl Forecaster<'_> {
 		}
 		Ok(())
 	}
+}
+
+/// `so_far` with the payments schedules make once. One with no principal is only
+/// counted by [`Forecaster::regular_payments`].
+fn with_once(
+	mut so_far: Vec<MonthSoFar>,
+	once: &[(CivilDate, OncePaid)],
+) -> Result<Vec<MonthSoFar>, CoreError> {
+	for (date, paid) in once {
+		if paid.principal == Money::ZERO {
+			continue;
+		}
+		let month = date.year_month();
+		let ahead = |of: &&mut MonthSoFar| of.is_ahead && of.month == month;
+		if let Some(of) = so_far.iter_mut().find(ahead) {
+			of.interest = of.interest.checked_add(paid.interest)?;
+			of.principal = of.principal.checked_add(paid.principal)?;
+		} else {
+			so_far.push(MonthSoFar {
+				month,
+				interest: paid.interest,
+				principal: paid.principal,
+				is_ahead: true,
+			});
+		}
+	}
+	Ok(so_far)
 }
 
 /// `payments` with the part of each line nothing mapped read from its category,

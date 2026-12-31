@@ -277,7 +277,7 @@ pub(crate) fn staged_review(
 pub struct Choice {
 	pub row: usize,
 	pub action: RowAction,
-	/// For `Attach`: the entered row the user saw. A different match now means
+	/// For `Attach`: the matching row the user saw. A different match now means
 	/// the budget changed under the review.
 	pub existing: Option<TransactionId>,
 	/// For `Add`: the bill date to put the row toward, one the review offered.
@@ -445,16 +445,14 @@ impl Writer {
 				}
 			}
 		}
-		// Only an OFX file's id can take over from the bank id Actual has (IMP-6.9).
-		let keeps_actuals = source.provider != ImportSource::OFX
-			&& work
-				.import_sources
-				.get(existing)
-				.is_some_and(|kept| kept.provider == ImportSource::ACTUAL);
-		if !keeps_actuals {
+		let linked = match work.import_sources.get(existing) {
+			Some(before) => before.linked_to(source),
+			None => Some(source),
+		};
+		if let Some(linked) = linked {
 			rows.push(Row::ImportSource(ImportSourceRow {
 				transaction: existing.clone(),
-				value: Some(source),
+				value: Some(linked),
 			}));
 		}
 		Ok(())
