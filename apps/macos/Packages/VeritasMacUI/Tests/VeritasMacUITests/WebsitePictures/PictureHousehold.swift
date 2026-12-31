@@ -62,7 +62,7 @@ enum PictureHousehold {
 		return try #require(screen.groups.flatMap(\.envelopes).first { $0.name == name }, "the household has \(name)").id
 	}
 
-	/// What only Veritas keeps, set up the way a person would: account types, loan terms, savings
+	/// What only Veritas keeps, set up the way a person would: account types, savings envelopes, loan terms, savings
 	/// interest, goals, Wallet cards, tax categories, a paused bill and cleared transfers. The notices that would cover a page are dismissed.
 	static func prepare(_ workspace: WorkspaceModel) async throws {
 		let accounts = AccountsModel(workspace: workspace)
@@ -73,6 +73,8 @@ enum PictureHousehold {
 		for (name, label) in [("Mortgage", "mortgage"), ("Car Loan", "auto_loan"), ("House", "house"), ("Brokerage", "brokerage"), ("Credit Card", "credit_card")] {
 			try #require(await workspace.perform(.setAccountType(accountId: try account(name), label: label)), "\(name) becomes \(label)")
 		}
+		let investing = try await Self.envelope("Investing", in: workspace)
+		try #require(await workspace.perform(.setCategoryKind(categoryId: investing, kind: .savings)), "Investing counts as savings")
 		for (name, rate, payment, day, lender) in [("Mortgage", "6.125", "1,935.24", UInt8(1), "Ashgrove Home Lending"), ("Car Loan", "6.9", "412.00", UInt8(12), "Tidewater Auto Finance")] {
 			let terms = LoanTermsModel(workspace: workspace)
 			terms.rateText = rate
