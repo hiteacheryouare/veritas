@@ -535,7 +535,7 @@ The File menu drops from 20 flat items to 14 items in five groups, with Import a
 │  ⚖  Off budget       -2,310.00    │
 │     Checking          4,210.12    │
 │     Savings          14,192.04    │
-│  🪄  Magic Money              2    │ system badge
+│  🪄  Magic Money              2    │ a count at the row's trailing edge, inside the current row's fill
 │                                   │
 │  Pinned                           │
 │  📊  Net Profit                   │
@@ -1684,7 +1684,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **Several months:** oldest first. Only the oldest has Skip, Edit… and Add; the others show their amounts, and take their turn as each is answered, so none can be passed over by accident. Their amounts change if an earlier one is skipped. "Add All 3" is `ghost` in the section header.
 - **More than four months:** three show, and one row stands for the others where the first of them would be: how many, "about" their total in the amount column, and their rates when a row on screen doesn't name them. Its answer is "Show Them", which is where the row goes. The core says which months are left out (INT-6.14), and never one that asks something, has no rate or may already be paid. Add All stops before the first that asks something or may already be paid, and its count is only what it adds, whether or not a row for it is showing. The "now comes to" rows shorten the same way, with what the books hold and what the months come to now. Once shown, a list too long for the page scrolls with the summary over the table (§6).
 - **On Accounts,** Needs you is the first section, one row per account with its tile, for that account's oldest month: "November's interest, the first of 3". "Add All Interest" is in the header, and never answers a question that isn't an amount.
-- **Sidebar:** Accounts carries a count of the waiting interest entries (INT-6.13), in the `.badge` style Suggestions uses. Interest day raises no notice.
+- **Sidebar:** Accounts carries a count of the waiting interest entries (INT-6.13), in the same style as Magic Money's count. Interest day raises no notice.
 - **After adding:** the row leaves, the balance cross-fades, and the toast says "Added January's interest" with Undo. Skipping shows none; ⌘Z undoes it.
 - **Automatic:** no row. The interest is in the register with "Estimate" in Notes. Turned on while months wait, those keep their rows until they're answered. The toast still says what was added, with Undo (INT-6.9). Catching up on several months is one toast, "Added interest for 3 months", and one Undo. With unpaid interest typed in Loan details among them, it counts entries instead: "Added 3 interest entries".
 - **Already reconciled past that date:** the row waits even on an automatic account or a loan, and its line says the balance may already include this interest (INT-6.5).
