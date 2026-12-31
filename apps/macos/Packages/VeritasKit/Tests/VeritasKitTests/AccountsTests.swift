@@ -530,6 +530,18 @@ struct OffBudgetFlipTests {
 		#expect(accounts.flipConfirm == nil)
 	}
 
+	@Test func aMoveThatChangesNoFigureCanStillBeConfirmed() async throws {
+		var still = AccountsFakeSession.flipPreview()
+		still.effects = [OffBudgetFlipEffect(report: .expenses, before: 5, after: 5)]
+		session.flip = still
+		let accounts = await model()
+		await accounts.requestFlip("visa")
+		let confirm = try #require(accounts.flipConfirm)
+		#expect(confirm.effectsHeading == nil && accounts.canFlip)
+		await accounts.confirmFlip()
+		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
+	}
+
 	@Test func aSheetMadeStaleByUndoIsRefreshedAndNothingIsWritten() async throws {
 		let accounts = await model()
 		await accounts.requestFlip("visa")
@@ -686,7 +698,7 @@ struct OffBudgetFlipTests {
 		let alone = preview(rows: 0, changes: [], entries: 1, amount: 123_400, toOff: true, effects: [(.expenses, 0, 0), (.netProfit, 0, 0)])
 		#expect(alone.summary == nil)
 		#expect(alone.envelopeLine == "1 entry in Checking, 1,234.00, stops counting in its envelope.")
-		#expect(alone.effectsHeading == "Nothing on Net profit changes for October 2026.")
+		#expect(alone.effectsHeading == nil)
 		#expect(alone.effects.isEmpty)
 		let single = preview(
 			rows: 1, changes: [OffBudgetFlipChange(transfer: false, outcome: .adjustments, rows: 1, amount: 1_234)],
@@ -707,11 +719,11 @@ struct OffBudgetFlipTests {
 		#expect(confirm.envelopeLine == "1 entry in SL, 90.00, starts counting in its envelope.")
 	}
 
-	@Test func whenNoFigureMovesTheMonthIsSaidSo() {
+	@Test func whenNoFigureMovesNothingIsSaidAboutTheMonth() {
 		var preview = AccountsFakeSession.flipPreview()
 		preview.effects = [OffBudgetFlipEffect(report: .expenses, before: 5, after: 5)]
 		let confirm = OffBudgetFlipConfirm(preview, format: MoneyFormat())
-		#expect(confirm.effectsHeading == "Nothing on Net profit changes for October 2026.")
+		#expect(confirm.effectsHeading == nil && confirm.isWorkedOut)
 		#expect(confirm.effects.isEmpty)
 	}
 }

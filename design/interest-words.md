@@ -414,7 +414,6 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Move money, the transaction sheet and a split line, section | Where is this money from? |
 | Its choices | Loan or debt, Savings or investments, Something else |
 | Envelope, nothing chosen | Choose an envelope |
-| Under Envelope, from a loan with Something else chosen | Borrowed money isn't income, so income envelopes aren't listed. |
 | Mark as Move Money, title | Mark as move money |
 | Its labels | From, To, Amount |
 | Warning, a deposit from a loan filed in an income envelope | Borrowed money isn't income, so this deposit moves out of {envelope}. |

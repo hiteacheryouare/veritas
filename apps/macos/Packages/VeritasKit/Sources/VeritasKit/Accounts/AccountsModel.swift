@@ -169,7 +169,7 @@ public final class AccountsModel {
 	/// Interest that becomes income needs an envelope to go to.
 	public var flipNeedsEnvelope: Bool { flipConfirm?.interest != nil && flipCategoryID == nil }
 	/// Whether the confirm says what the move does, which it can't while interest waits.
-	public var canFlip: Bool { flipConfirm.map { $0.effectsHeading != nil && waitingInterest($0.accountID) == nil } == true && !flipNeedsEnvelope }
+	public var canFlip: Bool { flipConfirm.map { $0.isWorkedOut && waitingInterest($0.accountID) == nil } == true && !flipNeedsEnvelope }
 
 	/// Writes what the sheet showed, if the core still says the same. Undo can
 	/// run while the sheet is open, so the preview is asked again. A changed

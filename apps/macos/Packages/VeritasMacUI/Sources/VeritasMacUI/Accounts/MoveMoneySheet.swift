@@ -315,12 +315,6 @@ struct TransferPurposeSection: View {
 			.accessibilityIdentifier("purpose.answer")
 			if purpose.answer != nil {
 				GroupedRows { PurposeEnvelopeRows(purpose: purpose, title: "Envelope") }
-				if let caption = purpose.borrowedCaption {
-					Text(caption)
-						.font(.text(.caption))
-						.foregroundStyle(.textSecondary)
-						.accessibilityIdentifier("purpose.borrowed")
-				}
 				PurposeReclassifies(purpose: purpose)
 			}
 			if let warning = purpose.leavesWarning {

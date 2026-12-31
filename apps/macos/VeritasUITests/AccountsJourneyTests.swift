@@ -327,7 +327,7 @@ final class AccountsJourneyTests: XCTestCase {
 		}
 		XCTAssertTrue(shows("This changes how "))
 		XCTAssertTrue(shows("become Unreviewed transfers"))
-		XCTAssertTrue(shows("Nothing on Net profit changes for October 2026."), "Savings has nothing in October's Net profit (ST-11.6.3)")
+		XCTAssertFalse(shows("On Net profit for"), "Savings has nothing in October's Net profit")
 		attachScreenshot(of: app, named: "off-budget-flip-confirm")
 		XCTAssertEqual(sheet.buttons["flip.confirm"].label, "Move Off Budget")
 		sheet.buttons["flip.cancel"].click()
