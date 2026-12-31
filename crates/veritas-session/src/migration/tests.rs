@@ -303,6 +303,14 @@ fn key_fn(name: &str) -> String {
 
 const TODAY: &str = "2026-11-22";
 
+fn why(suggestion: &Suggestion) -> Vec<String> {
+	suggestion
+		.signals
+		.iter()
+		.map(|signal| signal.text.clone())
+		.collect()
+}
+
 fn find<'a>(all: &'a [Suggestion], wanted: &str) -> Option<&'a Suggestion> {
 	all.iter().find(|suggestion| suggestion.key == wanted)
 }
@@ -420,6 +428,8 @@ fn example_1_an_equivalent_live_net_worth_report_is_pre_ticked() {
 		.find(|signal| signal.code == "equal")
 		.unwrap();
 	assert!(equal.figures.iter().all(|figure| figure.value == 690_000));
+	assert_eq!(report.found_in, "Your report \"Net worth\"");
+	assert!(!report.fixed_dates);
 	let rows = budget.apply(TODAY, &tick(&["report:widget"])).unwrap();
 	assert!(
 		matches!(&rows[0], Row::WidgetOverride(row) if row.value.as_ref().is_some_and(|value| value.native_type == "net-worth-card"))
@@ -452,8 +462,14 @@ fn example_3_a_static_range_is_shown_unticked() {
 	});
 	let all = budget.suggestions(TODAY);
 	assert_eq!(
-		find(&all, "report:widget").map(|s| s.confidence),
-		Some(Confidence::Shown)
+		find(&all, "report:widget").map(|s| (s.confidence, s.fixed_dates)),
+		Some((Confidence::Shown, true))
+	);
+	assert_eq!(
+		find(&all, "report:widget").map(why),
+		Some(vec![
+			"It matches your net worth to the cent, account by account, on 3 dates.".to_owned()
+		])
 	);
 }
 
@@ -548,6 +564,8 @@ fn example_5_a_template_with_a_date_is_pre_ticked() {
 	assert_eq!(goal.confidence, Confidence::PreTicked);
 	assert_eq!(goal.proposed.target, Some(Money::from_minor(300_000)));
 	assert_eq!(goal.proposed.target_date, Some(day("2027-06-30")));
+	assert_eq!(goal.signals[0].date, Some(day("2027-06-30")));
+	assert_eq!(goal.found_in, "The envelope's note in Actual");
 	assert!(!goal.target_in_actual);
 }
 
@@ -572,6 +590,7 @@ fn example_7_a_steady_accumulation_alone_is_shown_with_no_target() {
 	let all = budget.suggestions(TODAY);
 	let goal = find(&all, "goal:vacation").expect("suggested");
 	assert_eq!(goal.confidence, Confidence::Shown);
+	assert_eq!(goal.found_in, "Your budget history");
 	assert_eq!(goal.proposed.target, None);
 	assert!(
 		budget.apply(TODAY, &tick(&["goal:vacation"])).is_err(),
@@ -678,7 +697,16 @@ fn example_22_conflicting_sources_propose_the_first_and_are_shown() {
 	let goal = find(&all, "goal:vacation").unwrap();
 	assert_eq!(goal.proposed.target, Some(Money::from_minor(2_000_000)));
 	assert_eq!(goal.confidence, Confidence::Shown);
-	assert_eq!(goal.conflicts.len(), 2);
+	assert_eq!(
+		goal.conflicts,
+		[
+			"Actual's goal settings and the envelope's note give different targets, so check this one."
+		]
+	);
+	assert_eq!(
+		goal.found_in,
+		"Actual's goal settings and the envelope's note in Actual"
+	);
 	let mut long = goal_budget();
 	long.budget("vacation", "2026-10", 0);
 	if let Some(cell) = long
@@ -795,6 +823,8 @@ fn example_19_no_goals_group_makes_one_and_a_hidden_one_needs_consent() {
 	budget.category("trip", "Trip", "everyday", 4.0);
 	budget.note("vacation", "#goal 1000");
 	budget.note("trip", "#goal 2000");
+	let all = budget.suggestions(TODAY);
+	assert!(find(&all, "goal:trip").is_some_and(|goal| goal.makes_goals_group));
 	let rows = budget
 		.apply(TODAY, &tick(&["goal:vacation", "goal:trip"]))
 		.unwrap();
@@ -832,6 +862,11 @@ fn example_19_no_goals_group_makes_one_and_a_hidden_one_needs_consent() {
 		group.hidden = true;
 	}
 	hidden.note("vacation", "#goal 1000");
+	let all = hidden.suggestions(TODAY);
+	let goal = find(&all, "goal:vacation").unwrap();
+	assert_eq!(goal.confidence, Confidence::Shown);
+	assert_eq!(goal.hidden_goals_group.as_deref(), Some(" goals "));
+	assert!(!goal.makes_goals_group);
 	assert!(hidden.apply(TODAY, &tick(&["goal:vacation"])).is_err());
 	let mut consent = tick(&["goal:vacation"]);
 	consent.consent_show_goals_group = true;
@@ -872,11 +907,12 @@ fn examples_20_and_23_one_name_twice_blocks_the_item() {
 		find(&all, "goal:vacation").and_then(|s| s.blocked_by.clone()),
 		None
 	);
+	let second = find(&all, "goal:vacation2").unwrap();
+	assert_eq!(second.blocked_by.as_deref(), Some("goal:vacation"));
 	assert_eq!(
-		find(&all, "goal:vacation2")
-			.and_then(|s| s.blocked_by.clone())
-			.as_deref(),
-		Some("goal:vacation")
+		second.confidence,
+		Confidence::Shown,
+		"one of the two has to be renamed first"
 	);
 	assert!(
 		twice
@@ -893,23 +929,39 @@ fn example_21_group_totals_move_with_the_category_and_grand_totals_stay() {
 	budget.row("checking", "2026-10-04", -41_200, Some("groceries"), None);
 	budget.row("checking", "2026-10-05", -10_000, Some("gas"), None);
 	budget.row("checking", "2026-10-06", -5_000, Some("vacation"), None);
-	let all = budget.suggestions(TODAY);
-	let goal = find(&all, "goal:vacation").unwrap();
-	let everyday = goal
-		.effects
-		.iter()
-		.find(|effect| effect.report == "Spending in Everyday")
-		.unwrap();
+	let by_group = |budget: &Budget| {
+		let october = [month("2026-10")];
+		let spent = goal::expense_by_month(&classify(&budget.data), &october);
+		let mut groups = std::collections::BTreeMap::new();
+		for (category, amount) in &spent[&october[0]] {
+			let group = &budget.data.categories[category].group;
+			*groups
+				.entry(budget.data.category_groups[group].name.clone())
+				.or_insert(0) += amount.minor();
+		}
+		groups.into_iter().collect::<Vec<_>>()
+	};
+	assert_eq!(by_group(&budget), [("Everyday".to_owned(), 56_200)]);
+	let rows = budget.apply(TODAY, &tick(&["goal:vacation"])).unwrap();
+	budget.commit(&rows);
 	assert_eq!(
-		(everyday.before.minor(), everyday.after.minor()),
-		(56_200, 51_200)
+		by_group(&budget),
+		[("Everyday".to_owned(), 51_200), ("Goals".to_owned(), 5_000)]
 	);
-	let goals = goal
-		.effects
-		.iter()
-		.find(|effect| effect.report == "Spending in Goals")
-		.unwrap();
-	assert_eq!((goals.before.minor(), goals.after.minor()), (0, 5_000));
+}
+
+#[test]
+fn mig_4_6_a_budget_with_old_scale_amounts_starts_its_goals_off() {
+	let mut budget = goal_budget();
+	budget.note("vacation", "#goal 100000");
+	budget.budget("vacation", "2026-10", 5_000);
+	budget.data.format.currency_code = Some("JPY".to_owned());
+	let confidence = |budget: &Budget| {
+		find(&budget.suggestions(TODAY), "goal:vacation").map(|goal| goal.confidence)
+	};
+	assert_eq!(confidence(&budget), Some(Confidence::Shown));
+	budget.commit(&crate::amount_scale::dismiss_notice_rows(&budget.data));
+	assert_eq!(confidence(&budget), Some(Confidence::PreTicked));
 }
 
 #[test]
@@ -1071,10 +1123,15 @@ fn example_10_transfers_to_a_loan_are_pre_ticked_debt_principal() {
 			.find(|effect| effect.report == name)
 			.map(|e| (e.before.minor(), e.after.minor()))
 	};
-	assert_eq!(figure("Expenses"), Some((158_550, 120_000)));
+	assert_eq!(figure("Spending"), Some((158_550, 120_000)));
 	assert_eq!(figure("Debt paydown"), Some((0, 38_550)));
-	let (before, after) = figure("Net cash flow").unwrap();
-	assert_eq!(before, after, "net cash flow is unchanged");
+	assert_eq!(figure("Net profit"), Some((151_450, 190_000)));
+	assert_eq!(kind.effects.len(), 3, "only the figures that differ");
+	assert_eq!(kind.found_in, "Your moves to Car Loan");
+	assert_eq!(
+		why(kind),
+		["All 3 of its entries in the last 12 months are moves to Car Loan, a debt."]
+	);
 
 	let mut older = loan_budget();
 	older.transfer("checking", "loan", "carloan", "2025-06-20", 38_550);
@@ -1085,7 +1142,79 @@ fn example_10_transfers_to_a_loan_are_pre_ticked_debt_principal() {
 	assert_eq!(
 		(change.transfers, change.amount.minor()),
 		(4, 154_200),
-		"the Confirm step counts all history"
+		"the row counts all history"
+	);
+}
+
+#[test]
+fn mig_5_3_debt_starts_on_only_when_nothing_but_its_moves_change() {
+	let confidence = |budget: &Budget| {
+		find(&budget.suggestions(TODAY), "kind:carloan").map(|kind| kind.confidence)
+	};
+	assert_eq!(confidence(&loan_budget()), Some(Confidence::PreTicked));
+
+	let mut bought = loan_budget();
+	bought.row("checking", "2024-03-02", -4_500, Some("carloan"), None);
+	let all = bought.suggestions(TODAY);
+	let kind = find(&all, "kind:carloan").unwrap();
+	assert_eq!(
+		kind.confidence,
+		Confidence::Shown,
+		"an old purchase would be flagged as misfiled"
+	);
+	assert_eq!(kind.kind_change.as_ref().unwrap().purchases, 1);
+
+	let mut weak = loan_budget();
+	weak.data.account_meta.clear();
+	assert_eq!(
+		confidence(&weak),
+		Some(Confidence::Shown),
+		"a balance below zero is all that makes it a debt"
+	);
+}
+
+#[test]
+fn mig_5_4_twelve_moves_change_novembers_spending_by_one_of_them() {
+	let mut budget = loan_budget();
+	budget.category("student", "Student loan payment", "bills", 3.0);
+	for at in [
+		"2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08",
+		"2026-09", "2026-10", "2026-11", "2026-12",
+	] {
+		budget.transfer("checking", "loan", "student", &format!("{at}-03"), 25_000);
+	}
+	budget.row("checking", "2026-11-09", -269_000, Some("food"), None);
+	let all = budget.suggestions("2026-12-14");
+	let kind = find(&all, "kind:student").unwrap();
+	let change = kind.kind_change.as_ref().unwrap();
+	assert_eq!((change.transfers, change.amount.minor()), (12, 300_000));
+	let figures: Vec<(&str, i64, i64)> = kind
+		.effects
+		.iter()
+		.map(|effect| {
+			assert_eq!(effect.month, Some(month("2026-11")));
+			(
+				effect.report.as_str(),
+				effect.before.minor(),
+				effect.after.minor(),
+			)
+		})
+		.collect();
+	assert_eq!(figures[0], ("Spending", 294_000, 269_000));
+	assert_eq!(figures[1], ("Debt paydown", 0, 25_000));
+}
+
+#[test]
+fn a_mixed_envelope_says_how_many_of_its_entries_are_moves() {
+	let mut budget = loan_budget();
+	budget.transfer("checking", "loan", "carloan", "2026-07-20", 38_550);
+	budget.row("checking", "2026-10-21", 500, Some("carloan"), None);
+	let all = budget.suggestions(TODAY);
+	assert_eq!(
+		find(&all, "kind:carloan").map(why),
+		Some(vec![
+			"4 of its 5 entries in the last 12 months are moves to Car Loan, a debt.".to_owned()
+		])
 	);
 }
 
@@ -1261,13 +1390,16 @@ fn example_14_names_come_from_the_payee_and_collisions_get_told_apart() {
 	);
 	let all = budget.suggestions(TODAY);
 	let name = |key: &str| find(&all, key).and_then(|s| s.proposed.display_name.clone());
-	assert_eq!(name("bill:netflix").as_deref(), Some("Netflix"));
-	assert_eq!(
-		find(&all, "bill:netflix").map(|s| s.confidence),
-		Some(Confidence::PreTicked)
+	assert!(
+		find(&all, "bill:netflix").is_none(),
+		"it already shows its payee's name"
 	);
 	assert_eq!(name("bill:g1").as_deref(), Some("Gym (Fitness)"));
 	assert_eq!(name("bill:g2").as_deref(), Some("Gym (Health)"));
+	let gym = find(&all, "bill:g1").unwrap();
+	assert_eq!(gym.confidence, Confidence::PreTicked);
+	assert_eq!(gym.subject_name, "Gym");
+	assert_eq!(why(gym), ["Another bill is also called Gym."]);
 	assert!(
 		find(&all, "bill:rent").is_none(),
 		"a named bill is left alone"
@@ -1288,6 +1420,31 @@ fn example_14_names_come_from_the_payee_and_collisions_get_told_apart() {
 			.and_then(|s| s.proposed.display_name.clone())
 			.as_deref(),
 		Some("Gym 2")
+	);
+}
+
+#[test]
+fn a_bill_that_would_look_the_same_writes_nothing() {
+	let mut budget = bill_budget();
+	schedule(&mut budget, "g1", None, "gym", -4_000, Some("fitness"));
+	schedule(&mut budget, "g2", None, "gym", -4_000, Some("health"));
+	let mut kept = tick(&["bill:g1", "bill:g2"]);
+	kept.items[0].edits.display_name = Some(" Gym ".to_owned());
+	let rows = budget.apply(TODAY, &kept).unwrap();
+	budget.commit(&rows);
+	let items: Vec<(String, Option<String>)> = applied_items(&budget.data)
+		.into_iter()
+		.map(|item| (item.key, item.subject_name))
+		.collect();
+	assert_eq!(
+		items,
+		[("bill:g2".to_owned(), Some("Gym (Health)".to_owned()))]
+	);
+	assert!(
+		!budget
+			.data
+			.schedule_meta
+			.contains_key(&ScheduleId::new("g1"))
 	);
 }
 
@@ -1454,13 +1611,10 @@ fn example_17_one_apply_holds_every_conversion() {
 	let mut budget = loan_budget();
 	budget.category("vacation", "Vacation", "bills", 3.0);
 	budget.note("vacation", "#template 3000 by 2027-06");
-	budget.payee("netflix", "Netflix");
-	schedule(&mut budget, "netflix", None, "netflix", -1_599, None);
+	budget.payee("work", "Work");
+	schedule(&mut budget, "pay", None, "work", 310_000, None);
 	let rows = budget
-		.apply(
-			TODAY,
-			&tick(&["goal:vacation", "kind:carloan", "bill:netflix"]),
-		)
+		.apply(TODAY, &tick(&["goal:vacation", "kind:carloan", "bill:pay"]))
 		.unwrap();
 	let records = rows
 		.iter()
@@ -1472,7 +1626,22 @@ fn example_17_one_apply_holds_every_conversion() {
 		.into_iter()
 		.map(|item| item.key)
 		.collect();
-	assert_eq!(items, ["bill:netflix", "goal:vacation", "kind:carloan"]);
+	assert_eq!(items, ["bill:pay", "goal:vacation", "kind:carloan"]);
+	let named: Vec<(Option<String>, Option<CategoryKind>)> = applied_items(&budget.data)
+		.into_iter()
+		.map(|item| (item.subject_name, item.kind))
+		.collect();
+	assert_eq!(
+		named,
+		[
+			(Some("Work".to_owned()), None),
+			(Some("Vacation".to_owned()), None),
+			(
+				Some("Car Loan".to_owned()),
+				Some(CategoryKind::DebtPrincipal)
+			),
+		]
+	);
 	let all = budget.suggestions(TODAY);
 	assert!(
 		all.iter().all(|s| !items.contains(&s.key)),
@@ -1644,7 +1813,7 @@ fn mig_4_7_a_closed_goal_is_not_reverted_and_shows_as_closed() {
 }
 
 #[test]
-fn mig_2_4_example_5_the_confirm_step_has_the_goal_lines() {
+fn mig_2_4_example_5_a_goal_says_what_it_suggests_each_month() {
 	let mut budget = goal_budget();
 	budget.note("vacation", "#template 3000 by 2027-06");
 	budget.budget("vacation", "2026-10", 120_000);
@@ -1670,7 +1839,26 @@ fn mig_2_4_example_5_the_confirm_step_has_the_goal_lines() {
 }
 
 #[test]
-fn mig_2_4_and_5_4_the_confirm_figures_follow_the_chosen_kind() {
+fn mig_4_4_a_proposed_date_can_be_taken_off() {
+	let mut budget = goal_budget();
+	budget.note("vacation", "#template 3000 by 2027-06");
+	let mut edited = tick(&["goal:vacation"]);
+	edited.items[0].edits.no_target_date = true;
+	let shown = budget.preview(TODAY, &edited);
+	assert_eq!(
+		shown[0].goal_preview.as_ref().and_then(|p| p.months_left),
+		None
+	);
+	let rows = budget.apply(TODAY, &edited).unwrap();
+	let goal = rows.iter().find_map(|row| match row {
+		Row::Goal(goal) => Some(goal),
+		_ => None,
+	});
+	assert_eq!(goal.map(|goal| goal.target_date), Some(None));
+}
+
+#[test]
+fn mig_2_4_and_5_4_the_figures_follow_the_chosen_kind() {
 	let budget = loan_budget();
 	let mut selection = tick(&["kind:carloan"]);
 	selection.items[0].edits.kind = Some(CategoryKind::Savings);

@@ -4,8 +4,8 @@ import VeritasCore
 import VeritasKit
 import VeritasTestSupport
 
-/// docs/finance/migration.md MIG-1.1 and ynab-import-export.md YNAB-6.6: a YNAB import makes the
-/// "Set goals now" offer due, and it waits for the transfer pairs sheet so two sheets never show at once.
+/// docs/finance/migration.md MIG-1.1 and ynab-import-export.md YNAB-6.6: a YNAB import ends
+/// on the upgrade page too, with its transfer pairs answered first.
 @MainActor
 struct YnabOfferTests {
 	let library = OnboardingLibrary()
@@ -34,39 +34,35 @@ struct YnabOfferTests {
 		)
 	}
 
-	@Test func theOfferIsArmedAfterAYnabImportWhenTheCoreSaysItIsDue() async {
+	@Test func aYnabImportEndsOnTheUpgradePageWhenTheCoreSaysItIsDue() async {
 		library.ynabOfferDue = true
-		await workspace.createYnabBudget(name: "From YNAB", request: Self.request)
-		#expect(workspace.upgradeOfferPending)
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.request, skippingUpgrade: false)
+		#expect(workspace.onboarding?.step == .upgrade)
 		#expect(!workspace.isYnabFollowUpPending)
-		await workspace.presentPendingUpgrade()
-		#expect(workspace.upgrade?.step == .offer)
 	}
 
-	@Test func theOfferIsNotArmedWhenNothingLooksLikeAGoal() async {
+	@Test func theImportJustEndsWhenThereIsNothingToSetUp() async {
 		library.ynabOfferDue = false
-		await workspace.createYnabBudget(name: "From YNAB", request: Self.request)
-		#expect(!workspace.upgradeOfferPending)
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.request, skippingUpgrade: false)
+		#expect(workspace.onboarding == nil && !workspace.upgradeOfferPending)
 	}
 
-	@Test func theOfferWaitsForTheTransferPairsSheetToClose() async {
+	@Test func theTransferPairsAreAnsweredBeforeThePage() async throws {
 		library.ynabOfferDue = true
 		library.ynabPairs = [Self.pair]
-		await workspace.createYnabBudget(name: "From YNAB", request: Self.request)
-		#expect(workspace.ynabPairs != nil)
-		#expect(workspace.upgradeOfferPending)
-		#expect(workspace.isYnabFollowUpPending)
-		await workspace.presentPendingUpgrade()
-		#expect(workspace.upgrade == nil, "one sheet at a time")
-		#expect(workspace.upgradeOfferPending, "it stays pending")
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.request, skippingUpgrade: false)
+		let flow = try #require(workspace.onboarding)
+		#expect(workspace.ynabPairs != nil && workspace.isYnabFollowUpPending)
+		#expect(flow.step == .save && flow.isBusy && flow.upgrade == nil, "they change what's on it")
+		flow.close()
+		#expect(workspace.onboarding === flow)
 
 		workspace.ynabPairs = nil
-		#expect(!workspace.isYnabFollowUpPending)
-		await workspace.presentPendingUpgrade()
-		#expect(workspace.upgrade?.step == .offer)
+		await eventually { flow.step == .upgrade }
+		#expect(flow.step == .upgrade && !flow.isBusy && !workspace.isYnabFollowUpPending)
 	}
 
-	@Test func duringOnboardingThePairsWaitForTheBudgetScreenAndThenTheOfferWaitsForThem() async throws {
+	@Test func inOnboardingThePairsShowAfterBackups() async throws {
 		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults), panels: folder.panels)
 		library.ynabOfferDue = true
 		library.ynabPairs = [Self.pair]
@@ -88,30 +84,27 @@ struct YnabOfferTests {
 		await flow.advance()
 
 		#expect(flow.step == .backups)
-		#expect(workspace.ynabPairs == nil, "not over onboarding")
-		#expect(workspace.isYnabFollowUpPending)
-		#expect(workspace.upgradeOfferPending)
-		flow.skipBackupFolder()
+		#expect(workspace.ynabPairs == nil && workspace.isYnabFollowUpPending)
+		await flow.skipBackupFolder()
+		#expect(workspace.ynabPairs != nil && flow.step == .backups)
+		workspace.ynabPairs = nil
+		await eventually { flow.step == .upgrade }
+		#expect(flow.path.suffix(3) == [.save, .backups, .upgrade])
+		flow.skipUpgrade()
 		#expect(workspace.onboarding == nil)
 		#expect(workspace.destination == .screen(.budget))
-		#expect(workspace.ynabPairs != nil, "the pairs show on the Budget screen")
-		await workspace.presentPendingUpgrade()
-		#expect(workspace.upgrade == nil)
-		workspace.ynabPairs = nil
-		await workspace.presentPendingUpgrade()
-		#expect(workspace.upgrade?.step == .offer)
 	}
 
 	@Test func theTransferPairsShowWhenTheImportOnlySucceedsOnTryAgain() async throws {
 		library.ynabPairs = [Self.pair]
 		library.ynabError = .Storage(message: "disk I/O error")
-		await workspace.createYnabBudget(name: "From YNAB", request: Self.request)
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.request, skippingUpgrade: false)
 		#expect(workspace.alert?.offersRetry == true)
 		#expect(workspace.ynabPairs == nil)
 		#expect(!workspace.isYnabFollowUpPending)
 		library.ynabError = nil
 		await workspace.retryFailedAction()
-		await workspace.saveImport()
+		await workspace.saveImport(skippingUpgrade: false)
 		let model = try #require(workspace.ynabPairs, "the retry shows the sheet as the first attempt would have")
 		#expect(model.pairs.count == 1)
 	}
@@ -140,7 +133,7 @@ struct YnabOfferTests {
 
 	@Test func aFailedYnabRetryLeavesNothingPendingAndTheWindowFree() async {
 		library.ynabError = .Storage(message: "disk I/O error")
-		await workspace.createYnabBudget(name: "From YNAB", request: Self.request)
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.request, skippingUpgrade: false)
 		#expect(workspace.alert?.offersRetry == true)
 		await workspace.retryFailedAction()
 		#expect(workspace.alert?.offersRetry == true, "Try again is offered again")
@@ -152,13 +145,13 @@ struct YnabOfferTests {
 	@Test func aFailedYnabCreateLeavesNothingPendingAndNoOffer() async {
 		library.ynabOfferDue = true
 		library.ynabError = .Storage(message: "disk I/O error")
-		await workspace.createYnabBudget(name: "From YNAB", request: Self.request)
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.request, skippingUpgrade: false)
 		#expect(workspace.alert?.offersRetry == true)
 		#expect(!workspace.isYnabFollowUpPending)
-		#expect(!workspace.upgradeOfferPending)
+		#expect(!workspace.upgradeOfferPending && workspace.onboarding == nil)
 		library.ynabError = nil
 		await workspace.retryFailedAction()
-		await workspace.saveImport()
-		#expect(workspace.upgradeOfferPending, "the retry arms it as the first attempt would have")
+		await workspace.saveImport(skippingUpgrade: false)
+		#expect(workspace.onboarding?.step == .upgrade, "the retry ends on it as the first attempt would have")
 	}
 }

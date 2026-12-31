@@ -92,7 +92,7 @@ The conversation replaces the window's content, sidebar and toolbar included. Tw
 
 Copy speaks to the person in the second person or as plain instructions ("Name your budget"). Veritas never says "I".
 
-**The path.** A new budget: hello, source, experience, lesson, name, paycheck, 401(k) and HSA, accounts, save, starter envelopes, bank file, backups, first assignment. An import from Actual or YNAB: hello, source, import file, save, backups. Backups shows only when this Mac has no backup folder. An import that starts from the File menu, a drop or the first screen begins at save. The last step's button opens the budget, and the tour comes after it.
+**The path.** A new budget: hello, source, experience, lesson, name, paycheck, 401(k) and HSA, accounts, save, starter envelopes, bank file, backups, first assignment. An import from Actual or YNAB: hello, source, import file, save, backups, upgrade. Backups shows only when this Mac has no backup folder, and upgrade only when there is something to set up. An import that starts from the File menu, a drop or the first screen begins at save. The last step's button opens the budget, and the tour comes after it.
 
 **Nothing is made before Save.** Until then Back works on every step and ✕ leaves nothing behind. After it there is no Back past it.
 
@@ -148,10 +148,22 @@ What the preview shows per step:
 | Import file | An empty budget, still while the file is read |
 | Save | The budget as it will open: accounts with balances, To Budget, the latest month's envelopes. For an import it fills in once (`motion.md`). For a new budget it is what has been answered so far |
 | Backups | The same |
+| Upgrade | The same. It doesn't change as rows are checked |
 
 ### Save
 
 One card on the left pane: a document symbol at 40 in `accent.ink`, the budget's name in `text-heading` semibold, and under it what an import found in `text-secondary`. The step's line may take three lines. One primary button opens the Mac's save panel with the name and Documents filled in, and Return accepts both. Cancel in the panel stays on the step.
+
+### Upgrade
+
+One list, already chosen, under one primary button. Groups in order: Goals, Debt and savings, Bills, Reports. A row has a check box, a name and what changes. It opens in place for where it came from, why, and what can be edited. What we aren't sure of waits behind one line per group, off. A change to past reports is always in the closed row, never behind a click.
+
+- "What each account is" is the last row of Debt and savings.
+- Bills is one row, and only counts bills that will look different.
+- Skip (`secondary`, large) sits beside the primary. ✕ does the same.
+- The button is never gray for a missing target. Pressing it writes nothing, opens the first goal that needs one and puts the cursor there.
+- File › Upgrade to Veritas Features… shows the same list in a medium takeover, with what is already set up at the end, each with Revert.
+- The list scrolls and the footer never does.
 
 Narrow windows: below 1100 wide the right pane hides and the left pane centers at 560 wide. The lesson then stacks its board above its words (§20).
 

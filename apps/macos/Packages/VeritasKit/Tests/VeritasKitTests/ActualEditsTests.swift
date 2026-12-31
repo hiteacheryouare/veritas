@@ -51,20 +51,18 @@ struct ActualEditsTests {
 		#expect(ActualEditWords.lines([edit], format: MoneyFormat()) == [words])
 	}
 
-	@Test func theUpgradeOfferWaitsUntilTheChangesAreRead() async {
+	@Test func theUpgradePageComesBeforeTheChangesAreRead() async throws {
 		library.importedEdits = [.goalReopened(goal: "Trip")]
 		library.importedOfferDue = true
 		let workspace = makeWorkspace()
-		await workspace.importActualZip(zip)
+		await workspace.importActualZip(zip, skippingUpgrade: false)
 		#expect(workspace.actualEdits == [.goalReopened(goal: "Trip")])
-		#expect(workspace.upgradeOfferPending && workspace.isImportFollowUpPending)
-		await workspace.presentPendingUpgrade()
-		#expect(workspace.upgrade == nil, "one dialog at a time")
-
+		let flow = try #require(workspace.onboarding)
+		#expect(flow.step == .upgrade && workspace.isImportFollowUpPending, "the summary waits for onboarding to end")
+		flow.skipUpgrade()
+		#expect(workspace.onboarding == nil && workspace.isImportFollowUpPending)
 		workspace.dismissActualEdits()
 		#expect(!workspace.isImportFollowUpPending)
-		await workspace.presentPendingUpgrade()
-		#expect(workspace.upgrade?.step == .offer)
 	}
 
 	@Test func anImportThatOnlyWorksOnTryAgainSaysWhatChangedToo() async {

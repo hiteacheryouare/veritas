@@ -300,9 +300,16 @@ public final class WorkspaceModel {
 	public var ynabImport: YnabImportModel?
 	/// The pairs of unlinked rows a YNAB import left in the new budget.
 	public var ynabPairs: YnabPairsModel? {
-		didSet { if oldValue != nil, ynabPairs == nil { openWaitingDocument() } }
+		didSet {
+			guard oldValue != nil, ynabPairs == nil else { return }
+			if let onboarding {
+				Task { await onboarding.pairsAnswered() }
+			} else {
+				openWaitingDocument()
+			}
+		}
 	}
-	/// Pairs found while onboarding covers the window. They show once it ends.
+	/// Pairs a YNAB import found, until onboarding has a place for them: before the upgrade page, or once it ends.
 	private var heldYnabPairs: YnabPairsModel?
 	/// A budget is being imported or created, from the first await until the caller has taken it, a retry from the error alert included.
 	/// The budget is already open for part of that time, so `phase` alone doesn't say the window is still busy.
@@ -313,14 +320,13 @@ public final class WorkspaceModel {
 	public private(set) var actualEdits: [ActualEdit] = []
 	/// Something about the import is still on screen or about to be. The tour and the upgrade offer come after.
 	public var isImportFollowUpPending: Bool { isYnabFollowUpPending || !actualEdits.isEmpty }
-	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
-	/// and opened from the File menu.
+	/// File, "Upgrade to Veritas Features…" (MIG-1). It also opens by itself, once, for an import whose
+	/// page in onboarding never showed, such as after quitting partway.
 	public var upgrade: UpgradeModel?
-	/// MIG-1.1's offer is due after this import. The window shows it once
-	/// the first-launch tour is finished or skipped (D79), or at once when
-	/// there is no tour. Shell state only: whether an offer is due at all is
-	/// the core's `migrationOfferDue(today:)`.
+	/// Whether it opens by itself is the core's `migrationOfferDue(today:)`.
 	public private(set) var upgradeOfferPending = false
+	/// A budget is opening and it isn't known yet whether the list opens by itself, so the tour waits.
+	public private(set) var isCheckingUpgradeOffer = false
 	/// The keys of upgraded items (`goal:<category>`, `kind:<category>`,
 	/// `bill:<schedule>`, `report:<widget>`), so each screen offers Revert
 	/// where the item lives (MIG-1.5).
@@ -532,6 +538,8 @@ public final class WorkspaceModel {
 		let recents = recents
 		if asking { askExperience(whileBringing: DocumentNames.name(of: document)) }
 		recents.hold(document)
+		isCheckingUpgradeOffer = true
+		defer { isCheckingUpgradeOffer = false }
 		let opened = await open(during: .open, copying: document, then: { [weak self] in
 			await self?.armUpgradeOffer()
 			if asking { await self?.endBringing(document, opened: true) }
@@ -1063,13 +1071,32 @@ public final class WorkspaceModel {
 		return .savedOnly
 	}
 
-	/// What an import brings up once it's open: the edits made in Actual, the pairs of a YNAB import and the upgrade offer.
-	/// They wait for onboarding to end. MIG-1.1: the pairs come before the offer (YNAB-7.4).
+	/// What an import brings up once it's open: the edits made in Actual, which wait for onboarding to end, and the pairs
+	/// of a YNAB import.
 	func followUpImport() async {
 		showActualEdits()
-		await armUpgradeOffer()
 		let pairs = (try? await quietly { try await $0.ynabTransferPairs() }) ?? []
 		if !pairs.isEmpty { heldYnabPairs = YnabPairsModel(workspace: self, pairs: pairs) }
+	}
+
+	/// MIG-1.1: the pairs are answered before the upgrade page, because they change what's on it (YNAB-7.4).
+	func showHeldPairs() -> Bool {
+		guard offersUpgradeAfterImport, readOnly == nil, let held = heldYnabPairs else { return false }
+		heldYnabPairs = nil
+		ynabPairs = held
+		return true
+	}
+
+	/// Onboarding's upgrade page, ready to show, and recorded as offered. `nil` when there's nothing to put on it.
+	func upgradePage() async -> UpgradeModel? {
+		await armUpgradeOffer()
+		guard upgradeOfferPending else { return nil }
+		upgradeOfferPending = false
+		let model = UpgradeModel(workspace: self)
+		await model.load()
+		guard model.suggestions?.isEmpty == false else { return nil }
+		await change(outsideUndo: true) { try await $0.markMigrationOffered() }
+		return model
 	}
 
 	/// The experience question, for a budget that comes in from a file: it shows
@@ -1098,8 +1125,8 @@ public final class WorkspaceModel {
 		actualEdits = []
 	}
 
-	/// MIG-1.1 (#128): the core decides whether the offer is due, after an
-	/// import and on a later open alike, such as after quitting mid-tour.
+	/// MIG-1.1 (#128): the core decides whether the list is due, after an
+	/// import and on a later open alike, such as after quitting before its page.
 	private func armUpgradeOffer() async {
 		guard phase == .open, offersUpgradeAfterImport else { return }
 		let today = Self.today()
@@ -1115,7 +1142,7 @@ public final class WorkspaceModel {
 	/// Revert from the screen an upgraded item lives on. A kind change or a
 	/// goal whose group is gone asks first, through `reverting`.
 	public func revertUpgrade(_ key: String) async {
-		let model = UpgradeModel(workspace: self, offering: false)
+		let model = UpgradeModel(workspace: self)
 		reverting = model
 		await model.revert(key)
 		if model.question == nil {
@@ -1303,20 +1330,20 @@ public final class WorkspaceModel {
 	/// File, "Upgrade to Veritas features…", for any budget at any time.
 	public func showUpgrade() {
 		guard phase == .open else { return }
-		upgrade = UpgradeModel(workspace: self, offering: false)
+		upgrade = UpgradeModel(workspace: self)
 	}
 
-	/// MIG-1.1: shows the offer an import left pending, once per file. The
-	/// offer is recorded outside undo (MIG-1.8) as it shows, so it never
-	/// opens by itself again, even after an export and a new import.
-	/// A budget can turn read-only while the offer waits for the tour, such as
-	/// after a failed background check; the core never offers one, so it drops.
+	/// MIG-1.1: opens the list for an import whose page never showed, once per file. It's
+	/// recorded outside undo (MIG-1.8) as it shows, so it never opens by itself again,
+	/// even after an export and a new import.
+	/// A budget can turn read-only first, such as after a failed background check; the
+	/// core never offers one, so it drops.
 	public func presentPendingUpgrade() async {
 		guard upgradeOfferPending, phase == .open, !isImportFollowUpPending else { return }
 		upgradeOfferPending = false
 		guard readOnly == nil else { return }
 		await change(outsideUndo: true) { try await $0.markMigrationOffered() }
-		upgrade = UpgradeModel(workspace: self, offering: true)
+		upgrade = UpgradeModel(workspace: self)
 	}
 
 	/// Every New Budget button: the conversation takes over the window and
@@ -1737,6 +1764,26 @@ public final class WorkspaceModel {
 			return result
 		} catch {
 			present(error, saved: savedNothing(since: before))
+			return nil
+		}
+	}
+
+	/// A write whose page says for itself why nothing was saved. Any other failure still shows as an alert.
+	public func change<T: Sendable>(unsaved: (any Error) -> Void, _ write: @Sendable (any BudgetSession) async throws -> T) async -> T? {
+		guard let session else { return nil }
+		let before = commits.value
+		do {
+			let result = try await write(session)
+			showOwnCommit(since: before)
+			stepCount += 1
+			let effects = await cardEffects(in: session)
+			await refresh()
+			noteCards(effects)
+			return result
+		} catch {
+			let saved = savedNothing(since: before)
+			if saved == false, ErrorPresentation(error) != .nothing { unsaved(error) } else { present(error, saved: saved) }
+			if case .readOnly(let kind) = ErrorPresentation(error) { readOnly = kind }
 			return nil
 		}
 	}

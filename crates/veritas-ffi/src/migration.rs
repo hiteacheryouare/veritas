@@ -51,12 +51,14 @@ pub struct MigrationFigure {
 	pub value: i64,
 }
 
-/// One "Why we suggest this" line.
+/// One "Why" line.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MigrationSignal {
 	pub code: String,
 	pub text: String,
 	pub figures: Vec<MigrationFigure>,
+	/// v92. `YYYY-MM-DD`, for a target in Actual that is due by a date.
+	pub date: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -81,8 +83,8 @@ pub struct MigrationEffect {
 	pub after: i64,
 }
 
-/// MIG-5.4's counts over all history: "{transfers} moves between accounts,
-/// {amount} in all, will count as …, and {purchases} purchases …".
+/// MIG-5.4's counts over all history: "{transfers} past moves ({amount}) will
+/// count as …" and "{purchases} purchases will be flagged as misfiled."
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MigrationKindChange {
 	pub rows: u32,
@@ -92,7 +94,7 @@ pub struct MigrationKindChange {
 	pub kind: CategoryKind,
 }
 
-/// MIG-2.4's goal lines for the Confirm step.
+/// MIG-2.4: what the Goals screen will say once the goal is set up.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MigrationGoalPreview {
 	/// GOAL-9's backfill when the envelope already holds the target; Wrapped
@@ -111,16 +113,17 @@ pub struct MigrationSuggestion {
 	pub subject_id: String,
 	pub subject_name: String,
 	pub confidence: MigrationConfidence,
+	/// v92. Where it came from, such as "Actual's goal settings".
+	pub found_in: String,
 	pub signals: Vec<MigrationSignal>,
 	pub proposal: MigrationProposal,
-	/// The sources whose figures differ, which the user picks between.
+	/// What the user has to judge, each a sentence.
 	pub conflicts: Vec<String>,
 	/// Why it can't be ticked, such as "Rename one of them first."
 	pub blocked: Option<String>,
 	/// It can't be ticked while this other key is ticked.
 	pub blocked_by: Option<String>,
-	/// What the Confirm step says it writes.
-	pub confirm_lines: Vec<String>,
+	/// (c) The report figures that change in the last complete month.
 	pub effects: Vec<MigrationEffect>,
 	pub kind_change: Option<MigrationKindChange>,
 	/// (b) The goal lines, for the proposed target or, from
@@ -129,11 +132,16 @@ pub struct MigrationSuggestion {
 	/// (b) MIG-4.4's `H`: what the envelope holds for the current month, beside
 	/// the target field. Never tested by a signal.
 	pub available_now: Option<i64>,
-	/// (b) Actual already shows the target, so there's no "Also show this
-	/// target in Actual" box.
+	/// (b) Actual already shows the target, so there's no "Put this target in
+	/// exports to Actual" box.
 	pub target_in_actual: bool,
-	/// (b) The Goals group is hidden; Apply needs `consent_show_goals_group`.
-	pub asks_to_show_goals_group: bool,
+	/// v92 (b). There's no Goals group yet, so applying makes one.
+	pub makes_goals_group: bool,
+	/// v92 (b). The Goals group's name while it's hidden; Apply needs
+	/// `consent_show_goals_group`.
+	pub hidden_goals_group: Option<String>,
+	/// v92 (a). The report's dates are fixed, and the card runs up to today.
+	pub fixed_dates: bool,
 	/// "Don't suggest again" was chosen; shown only with "Show dismissed".
 	pub dismissed: bool,
 }
@@ -188,6 +196,7 @@ pub struct EnvelopeOffer {
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct MigrationEdits {
 	pub target: Option<i64>,
+	/// `YYYY-MM-DD`. v92: empty takes the proposed date off.
 	pub target_date: Option<String>,
 	pub write_note_in_actual: bool,
 	pub kind: Option<CategoryKind>,
@@ -214,8 +223,12 @@ pub struct AppliedMigration {
 	pub key: String,
 	pub conversion: MigrationConversion,
 	pub subject_id: String,
-	/// MIG-4.7: a goal closed since, which Revert no longer offers; the
-	/// Upgraded list marks it "Closed".
+	/// v92. What the item is called now. `None` once it's gone.
+	pub subject_name: Option<String>,
+	/// v92 (c). The kind the upgrade gave the envelope.
+	pub kind: Option<CategoryKind>,
+	/// MIG-4.7: a goal closed since, which Revert no longer offers; the list
+	/// marks it "Closed".
 	pub closed: bool,
 }
 
@@ -270,6 +283,7 @@ impl From<&core::Suggestion> for MigrationSuggestion {
 				core::Confidence::PreTicked => MigrationConfidence::PreTicked,
 				core::Confidence::Shown => MigrationConfidence::Shown,
 			},
+			found_in: suggestion.found_in.clone(),
 			signals: suggestion
 				.signals
 				.iter()
@@ -284,6 +298,7 @@ impl From<&core::Suggestion> for MigrationSuggestion {
 							value: figure.value,
 						})
 						.collect(),
+					date: signal.date.map(|date| date.to_string()),
 				})
 				.collect(),
 			proposal: MigrationProposal {
@@ -298,7 +313,6 @@ impl From<&core::Suggestion> for MigrationSuggestion {
 			conflicts: suggestion.conflicts.clone(),
 			blocked: suggestion.blocked.clone(),
 			blocked_by: suggestion.blocked_by.clone(),
-			confirm_lines: suggestion.confirm_lines.clone(),
 			effects: suggestion.effects.iter().map(effect).collect(),
 			kind_change: suggestion.kind_change.as_ref().map(kind_change),
 			goal_preview: suggestion
@@ -311,14 +325,15 @@ impl From<&core::Suggestion> for MigrationSuggestion {
 				}),
 			available_now: suggestion.available_now.map(|amount| amount.minor()),
 			target_in_actual: suggestion.target_in_actual,
-			asks_to_show_goals_group: suggestion.asks_to_show_goals_group,
+			makes_goals_group: suggestion.makes_goals_group,
+			hidden_goals_group: suggestion.hidden_goals_group.clone(),
+			fixed_dates: suggestion.fixed_dates,
 			dismissed: suggestion.dismissed,
 		}
 	}
 }
 
 fn selection(selection: &MigrationSelection) -> Result<core::Selection, CoreError> {
-	let date = |text: &Option<String>| text.as_deref().map(civil_date).transpose();
 	let items = selection
 		.items
 		.iter()
@@ -327,7 +342,14 @@ fn selection(selection: &MigrationSelection) -> Result<core::Selection, CoreErro
 				key: item.key.clone(),
 				edits: core::Edits {
 					target: item.edits.target.map(Money::from_minor),
-					target_date: date(&item.edits.target_date)?,
+					target_date: item
+						.edits
+						.target_date
+						.as_deref()
+						.filter(|date| !date.is_empty())
+						.map(civil_date)
+						.transpose()?,
+					no_target_date: item.edits.target_date.as_deref() == Some(""),
 					write_note_in_actual: item.edits.write_note_in_actual,
 					kind: item.edits.kind.map(Into::into),
 					display_name: item.edits.display_name.clone(),
@@ -394,9 +416,9 @@ impl Session {
 		})
 	}
 
-	/// MIG-2.4: the ticked suggestions with the Confirm step's figures
-	/// recomputed for the user's edits: a goal's lines for its edited target
-	/// and date, a kind's counts and report figures for the chosen kind.
+	/// MIG-2.4: the given suggestions with their figures recomputed for the
+	/// user's edits: a goal's pace for its edited target and date, and a
+	/// kind's counts, report figures and conflict for the chosen kind.
 	/// Writes nothing.
 	pub fn migration_preview(
 		&self,
@@ -646,6 +668,8 @@ impl Session {
 					key: item.key,
 					conversion: item.conversion.into(),
 					subject_id: item.subject_id,
+					subject_name: item.subject_name,
+					kind: item.kind.map(Into::into),
 					closed: item.closed,
 				})
 				.collect())

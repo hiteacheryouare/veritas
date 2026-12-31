@@ -6,7 +6,7 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// "Upgrade to Veritas features" on the stub budget, every step, light and
+/// What an import can set up, on the stub budget: onboarding's page and the File menu's dialog, light and
 /// dark, into target/screenshots/upgrade.
 @MainActor
 @Suite(.processGlobals)
@@ -16,80 +16,101 @@ struct UpgradeScreenshotTests {
 		.appending(path: "../../../../../../target/screenshots/upgrade")
 		.standardizedFileURL
 
-	private func loaded(offering: Bool = false) async -> (WorkspaceModel, UpgradeModel) {
+	private func loaded() async -> (WorkspaceModel, UpgradeModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
-		let model = UpgradeModel(workspace: workspace, offering: offering, today: "2026-11-22")
+		let model = UpgradeModel(workspace: workspace, today: "2026-11-22")
 		await model.load()
 		return (workspace, model)
 	}
 
-	@Test func everyStep() async throws {
-		let (workspace, model) = await loaded(offering: true)
-		try render(UpgradeSheet(model: model, format: workspace.format), named: "offer")
-		model.step = .overview
-		let overview = try DrawnText.texts(in: UpgradeSheet(model: model, format: workspace.format), size: CGSize(width: 560, height: 320))
-		#expect(overview.contains("1 envelope that looks like a goal"))
-		#expect(overview.contains("1 envelope marked as debt or savings"))
-		#expect(!overview.contains("Nothing changes until you confirm."), "Ryan: no reassurance lines")
-		try render(UpgradeSheet(model: model, format: workspace.format), named: "overview")
-		model.step = .accounts
-		#expect(model.accountRows.map(\.chosen.name) == ["Checking", "Savings", "Credit card", "Brokerage", "Car loan"], "every open account is listed, closed ones not")
-		try render(UpgradeSheet(model: model, format: workspace.format), named: "accounts", size: CGSize(width: 560, height: 640))
-		model.step = .review
-		#expect(model.ticked == ["goal:vacation"], "the debt kind needs the user's judgment, so it starts unticked")
-		try render(UpgradeSheet(model: model, format: workspace.format), named: "review", size: CGSize(width: 560, height: 640))
-		model.toggle(try #require(model.visible.first { $0.key == "kind:carloan" }))
-		await model.continueToConfirm()
-		#expect(model.step == .confirm)
-		// The Confirm step scrolls, and a scroll view draws nothing for DrawnText, so its words are read from the model.
-		let goal = try #require(model.confirming.first { $0.key == "goal:vacation" }?.goalPreview)
-		let lines = UpgradeWords.goalLines(goal, format: workspace.format)
-		#expect(lines.contains { $0.hasPrefix("The Goals screen lists it with a suggested") && $0.contains("8 months") }, "MIG-2.4")
-		let kind = try #require(model.confirming.first { $0.key == "kind:carloan" }?.kindChange)
-		#expect(UpgradeWords.kindChange(kind, format: workspace.format, reverting: false) == "2 moves between accounts, 771.00 in all, will count as debt paydown instead of spending.")
-		try render(UpgradeSheet(model: model, format: workspace.format), named: "confirm", size: CGSize(width: 560, height: 520))
+	private func page() async throws -> OnboardingFlow {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.importActualZip(StubLaunch.zip, skippingUpgrade: false)
+		let flow = try #require(workspace.onboarding)
+		try #require(flow.step == .upgrade)
+		return flow
 	}
 
-	@Test func eachAccountNamesItsTypeOnce() async throws {
-		let (workspace, model) = await loaded()
-		model.step = .accounts
-		let carLoan = try #require(model.accountRows.first { $0.detected.accountId == "carloan" })
-		await model.choose(try #require(carLoan.chosen.choices.first { $0.code == "vehicle" }), for: carLoan)
-		try #require(model.accountRows.contains { $0.chosen.label != nil }, "the car loan has a type picked")
-		let texts = try DrawnText.texts(in: UpgradeSheet(model: model, format: workspace.format), size: CGSize(width: 560, height: 2000))
-		for row in model.accountRows {
-			let shown = texts.drop { !$0.hasPrefix(row.chosen.name) }.dropFirst().prefix { !$0.hasSuffix("budget") }
-			#expect(shown.filter { $0 == row.chosen.headline }.count == 1, "\(row.chosen.name) names \(row.chosen.headline) once: \(Array(shown))")
+	private func shoot(_ flow: OnboardingFlow, named name: String) throws {
+		for size in [CGSize(width: 1280, height: 800), CGSize(width: 927, height: 560)] {
+			try render(OnboardingView(flow: flow, chooseZip: {}).frame(width: size.width, height: size.height), named: "\(name)-\(Int(size.width))", size: size)
 		}
 	}
 
-	@Test func anAccountTypeChosenOnTheAccountsStepIsConfirmedAndApplied() async throws {
-		let (_, model) = await loaded()
-		let row = try #require(model.accountRows.first { $0.detected.accountId == "carloan" })
-		#expect(row.detected.accountType == .loan)
-		let vehicle = try #require(row.chosen.choices.first { $0.code == "vehicle" })
-		await model.choose(vehicle, for: row)
-		#expect(model.accountChangeLines == ["Car loan changes from Loan to Investment or other asset and is listed under Investments & other assets."])
-		let sameType = try #require(row.chosen.choices.first { $0.code == "auto_loan" })
-		await model.choose(sameType, for: model.accountRows.first { $0.detected.accountId == "carloan" } ?? row)
-		#expect(model.accountChangeLines == ["Car loan is labeled Auto loan and stays under Loans."], "MIG-11.4: only the label changes")
-		await model.choose(vehicle, for: model.accountRows.first { $0.detected.accountId == "carloan" } ?? row)
-		await model.continueToConfirm()
-		#expect(model.step == .confirm)
-		#expect(await model.apply())
-		#expect(model.pending.isEmpty)
+	@Test func thePage() async throws {
+		let flow = try await page()
+		try shoot(flow, named: "page")
+		let model = try #require(flow.upgrade)
+		model.opened = ["goal:vacation"]
+		try shoot(flow, named: "page-goal")
 	}
 
-	@Test func applyThenRevertTheKindAsksFirst() async throws {
+	@Test func eachRowOpened() async throws {
+		let (workspace, model) = await loaded()
+		let list = UpgradeList(model: model, format: workspace.format).frame(width: 424).padding(24)
+		for row in ["goal:vacation", "kind:carloan", UpgradeModel.accountsRow, UpgradeModel.billsRow, "report:networth"] {
+			model.opened = [row]
+			try render(list, named: "row-\(row.replacingOccurrences(of: ":", with: "-"))")
+		}
+	}
+
+	@Test func theDialog() async throws {
+		let (workspace, model) = await loaded()
+		try render(UpgradeDialog(model: model, format: workspace.format), named: "dialog", size: CGSize(width: 560, height: 760))
+		await model.setDismissed(try #require(model.visible.first { $0.key == "goal:home" }), true)
+		model.showsDismissed = true
+		#expect(await model.setUp())
+		await model.load()
+		try render(UpgradeDialog(model: model, format: workspace.format), named: "dialog-set-up", size: CGSize(width: 560, height: 760))
+		#expect(model.applied.map(UpgradeWords.label) == ["Goal", "Debt paydown", "Bill name and icon", "Bill name and icon"])
+	}
+
+	/// MIG-2.4 and MIG-5.4: every change to a figure is there with nothing opened, and what's unsure waits behind a line.
+	@Test func theClosedListSaysEveryChangeToAFigure() async throws {
+		let (workspace, model) = await loaded()
+		let texts = try DrawnText.texts(in: UpgradeList(model: model, format: workspace.format), size: CGSize(width: 560, height: 1000))
+		let all = texts.joined(separator: " ")
+		#expect(all.contains("These envelopes move into Goals, so reports by group change, in past months too."), "\(all)")
+		#expect(all.contains("12 past moves ($3,000.00) will count as debt paydown instead of spending, in past reports too."), "\(all)")
+		#expect(all.contains("1 more to check") && !all.contains("Home repairs"), "\(all)")
+		#expect(all.contains("2 bills get an icon or a clearer name"), "\(all)")
+		#expect(all.contains("Net worth 2026"), "Reports has only an unsure one, so it's listed: \(all)")
+		#expect(texts.filter { ["Goals", "Debt and savings", "Bills", "Reports"].contains($0) } == ["Goals", "Debt and savings", "Bills", "Reports"])
+	}
+
+	@Test func aGoalThatNeedsATargetOpensWhereItIs() async throws {
+		let (workspace, model) = await loaded()
+		model.check(try #require(model.visible.first { $0.key == "goal:home" }), true)
+		#expect(await model.setUp() == false)
+		try render(UpgradeList(model: model, format: workspace.format).frame(width: 424).padding(24), named: "missing-target")
+		let all = try DrawnText.texts(in: UpgradeList(model: model, format: workspace.format), size: CGSize(width: 560, height: 1200)).joined(separator: " ")
+		#expect(all.contains("Home repairs") && all.contains("Needs a target") && all.contains("Give it a target, or uncheck it."), "\(all)")
+	}
+
+	@Test func everyOpenAccountIsListedWithItsTypeOnceAndClosedOnesArent() async throws {
+		let (workspace, model) = await loaded()
+		#expect(model.accountRows.map(\.chosen.name) == ["Checking", "Savings", "Credit card", "Brokerage", "Car loan"])
+		let carLoan = try #require(model.accountRows.first { $0.detected.accountId == "carloan" })
+		let vehicle = try #require(carLoan.chosen.choices.first { $0.code == "vehicle" })
+		await model.choose(vehicle, for: carLoan)
+		#expect(model.pending == [PendingAccountType(accountId: "carloan", label: "vehicle")])
+		model.opened = [UpgradeModel.accountsRow]
+		let texts = try DrawnText.texts(in: UpgradeList(model: model, format: workspace.format), size: CGSize(width: 560, height: 1200))
+		#expect(texts.contains("5 accounts"))
+		for row in model.accountRows { #expect(texts.contains { $0.hasPrefix(row.chosen.name) }, "\(texts)") }
+		#expect(await model.setUp())
+	}
+
+	@Test func setUpThenRevertTheKindAsksFirst() async throws {
 		let (_, model) = await loaded()
-		model.toggle(try #require(model.visible.first { $0.key == "kind:carloan" }))
-		#expect(await model.apply())
-		#expect(model.applied.map(\.key).sorted() == ["goal:vacation", "kind:carloan"])
+		#expect(await model.setUp())
+		await model.load()
+		#expect(model.applied.map(\.key).sorted() == ["bill:gym", "bill:paycheck", "goal:vacation", "kind:carloan"])
 		await model.revert("kind:carloan")
 		#expect(model.question?.id == "kind:carloan")
 		await model.revert("kind:carloan", confirmed: true)
-		#expect(model.applied.map(\.key) == ["goal:vacation"])
+		#expect(!model.applied.map(\.key).contains("kind:carloan"))
 	}
 
 	func render(_ view: some View, named name: String, size: CGSize? = nil, settle: TimeInterval = 0.4) throws {

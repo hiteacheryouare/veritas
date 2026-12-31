@@ -213,7 +213,7 @@ struct ExperienceQuestionTests {
 		await flow.advance()
 		#expect(flow.step == .backups)
 		await workspace.openDocument(try #require(workspace.overview?.document))
-		flow.skipBackupFolder()
+		await flow.skipBackupFolder()
 		#expect(workspace.ynabPairs != nil)
 		workspace.ynabPairs = nil
 		try await Task.sleep(for: .milliseconds(100))

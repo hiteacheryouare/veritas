@@ -16,16 +16,20 @@ pub struct AppliedItem {
 	pub key: String,
 	pub conversion: Conversion,
 	pub subject_id: String,
+	/// What the item is called now. `None` once it's gone.
+	pub subject_name: Option<String>,
+	/// (c) The kind the upgrade gave the envelope.
+	pub kind: Option<CategoryKind>,
 	/// MIG-4.7: the goal was closed since, so Revert isn't offered and the
-	/// Upgraded list marks it "Closed".
+	/// list marks it "Closed".
 	pub closed: bool,
 }
 
 /// Every converted item that can still be reverted.
 pub fn applied_items(data: &veritas_domain::BudgetData) -> Vec<AppliedItem> {
 	data.migration_applied
-		.keys()
-		.filter_map(|key| {
+		.iter()
+		.filter_map(|(key, record)| {
 			let (conversion, subject) = Conversion::parse_key(key)?;
 			let closed = conversion == Conversion::Goal
 				&& data.goals.values().any(|goal| {
@@ -36,10 +40,34 @@ pub fn applied_items(data: &veritas_domain::BudgetData) -> Vec<AppliedItem> {
 				key: key.clone(),
 				conversion,
 				subject_id: subject.to_owned(),
+				subject_name: subject_name(data, conversion, subject),
+				kind: (conversion == Conversion::Kind)
+					.then(|| serde_json::from_str::<Value>(&record.prior).ok())
+					.flatten()
+					.and_then(|prior| parse_kind(prior.get("kind")?.as_str()?)),
 				closed,
 			})
 		})
 		.collect()
+}
+
+fn subject_name(
+	data: &veritas_domain::BudgetData,
+	conversion: Conversion,
+	subject: &str,
+) -> Option<String> {
+	match conversion {
+		Conversion::Goal | Conversion::Kind => data
+			.categories
+			.get(&CategoryId::new(subject))
+			.map(|category| category.name.clone()),
+		Conversion::Bill => super::bill::current_name(data, &ScheduleId::new(subject)),
+		Conversion::Report => data
+			.widgets
+			.get(&WidgetId::new(subject))
+			.and_then(|widget| super::report::widget_report(data, widget))
+			.and_then(|report| report.name.clone()),
+	}
 }
 
 /// Whether Revert is offered for anything.

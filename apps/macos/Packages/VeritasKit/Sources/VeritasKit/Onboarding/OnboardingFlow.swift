@@ -72,6 +72,8 @@ public final class OnboardingFlow: Identifiable {
 		case bankFile
 		/// Where backups go. Skipping it leaves a banner asking until a folder is set.
 		case backups
+		/// What an import can set up. It's there only when there's something to put on it.
+		case upgrade
 		case assign
 	}
 
@@ -101,6 +103,8 @@ public final class OnboardingFlow: Identifiable {
 	public let lesson = BudgetLesson()
 	public let picks = EnvelopePicks()
 	public private(set) var assign: AssignModel?
+	/// The upgrade page's list, once the budget is saved and there's something on it (MIG-1.1).
+	public private(set) var upgrade: UpgradeModel?
 	public private(set) var step: Step
 	public var source = Source.fresh
 	public var experience = Experience.new
@@ -130,9 +134,11 @@ public final class OnboardingFlow: Identifiable {
 	public let bringing: String?
 	/// The experience question is answered and the budget is still coming in.
 	public private(set) var isWaitingForBudget = false
+	/// The transfer pairs of a YNAB import are showing over the step, before the upgrade page.
+	private var isWaitingForPairs = false
 
 	/// The flow is working, or the workspace is opening a budget for it, such as a retry from the error alert.
-	public var isBusy: Bool { isWorking || workspace.phase == .working || workspace.isImportingBudget }
+	public var isBusy: Bool { isWorking || isWaitingForPairs || upgrade?.isApplying == true || workspace.phase == .working || workspace.isImportingBudget }
 	public private(set) var problem: String?
 	/// A budget exists, so the steps that made it can't be walked back through.
 	public private(set) var hasBudget = false
@@ -246,9 +252,10 @@ public final class OnboardingFlow: Identifiable {
 		if entry == .finishSetup { return [.assign] }
 		if entry == .bringing { return [.experience] }
 		let backups: [Step] = asksForBackupFolder ? [.backups] : []
-		if entry == .importing { return [.save] + backups }
+		let upgrades: [Step] = upgrade == nil ? [] : [.upgrade]
+		if entry == .importing { return [.save] + backups + upgrades }
 		var path: [Step] = [.hello, .source]
-		if isImport { return path + [.importFile, .save] + backups }
+		if isImport { return path + [.importFile, .save] + backups + upgrades }
 		path.append(.experience)
 		if experience != .experienced { path.append(.lesson) }
 		path += [.basics, .income, .paycheckSavings, .accounts, .save, .envelopes]
@@ -318,6 +325,11 @@ public final class OnboardingFlow: Identifiable {
 		case .assign:
 			guard await assign?.commitAll() != false else { return }
 			finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
+		case .backups:
+			await moveToUpgrade()
+		case .upgrade:
+			guard requireOwnBudget(), await upgrade?.setUp() != false else { return }
+			finishImport()
 		case .source where source.opensFilePanel:
 			finish(.dismissed)
 			workspace.start(from: source)
@@ -339,9 +351,39 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	/// "Skip for now": the budget is made without a backup folder.
-	public func skipBackupFolder() {
-		guard step == .backups, !isBusy else { return }
+	public func skipBackupFolder() async {
+		guard step == .backups, !isBusy, !isAdvancing else { return }
+		isAdvancing = true
+		defer { isAdvancing = false }
+		await moveToUpgrade()
+	}
+
+	/// "Skip" on the upgrade page: nothing on it is set up, and File › Upgrade to Veritas Features… still has it.
+	public func skipUpgrade() {
+		guard step == .upgrade, !isBusy else { return }
+		finishImport()
+	}
+
+	/// An import ends on the upgrade page, with its transfer pairs answered first. The step before it stays up until
+	/// the list is ready. Every other budget, and an import with nothing to set up, just moves on.
+	private func moveToUpgrade() async {
+		if isImport, upgrade == nil, ownsOpenBudget {
+			guard !workspace.showHeldPairs() else {
+				isWaitingForPairs = true
+				return
+			}
+			isWorking = true
+			defer { isWorking = false }
+			upgrade = await workspace.upgradePage()
+		}
 		moveOn()
+	}
+
+	/// The transfer pairs sheet closed.
+	func pairsAnswered() async {
+		guard isWaitingForPairs else { return }
+		isWaitingForPairs = false
+		await moveToUpgrade()
 	}
 
 	/// "I'll do this later": ends with the budget made and the first assignment left for the Budget screen.
@@ -558,7 +600,7 @@ public final class OnboardingFlow: Identifiable {
 		} else {
 			await finishCreating(depositing: deposit)
 		}
-		moveOn()
+		if asksForBackupFolder || !isImport { moveOn() } else { await moveToUpgrade() }
 	}
 
 	private func show(saveError error: any Error) {

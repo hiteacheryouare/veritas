@@ -1,46 +1,56 @@
 import XCTest
 
-/// "Upgrade to Veritas features" after an import (MIG-1.1): the tour comes
-/// first, then the offer shows once, and Not Now dismisses it. Every other
-/// journey launches with the offer off.
+/// What an import can set up is the last page before the budget opens (MIG-1.1), and the tour comes after it.
+/// Every other journey launches with the page off.
 final class UpgradeJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
 	}
 
 	@MainActor
-	func testTheOfferWaitsForTheTourThenNotNowDismissesIt() {
+	func testAnImportEndsOnThePageAndTheTourComesAfterSkip() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasTour", "YES", "-VeritasUpgradeOffer", "YES"])
 		app.startBudget(from: "importFromActual")
 		app.saveNewBudget()
 
+		let skip = app.buttons["upgrade.skip"]
+		XCTAssertTrue(skip.waitForExistence(timeout: 10), "the page shows once the budget is saved")
+		XCTAssertTrue(app.buttons["upgrade.apply"].exists)
 		let card = app.groups["tour.card"]
-		XCTAssertTrue(card.waitForExistence(timeout: 10), "the tour starts first")
-		let showMe = app.buttons["upgrade.showMe"]
-		XCTAssertFalse(showMe.exists, "the offer waits while the tour runs")
-		attachScreenshot(of: app, named: "upgrade-tour-first")
+		XCTAssertFalse(card.exists, "the tour waits for the page")
+		attachScreenshot(of: app, named: "upgrade-page")
 
+		skip.click()
+		XCTAssertTrue(skip.waitForDisappearance(), "Skip leaves the page")
+		XCTAssertTrue(card.waitForExistence(timeout: 10), "the tour comes after it")
 		app.buttons["tour.skip"].click()
 		XCTAssertTrue(card.waitForDisappearance())
-		XCTAssertTrue(showMe.waitForExistence(timeout: 10), "the offer shows once the tour is skipped")
-		attachScreenshot(of: app, named: "upgrade-offer")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10), "and the window is usable")
+		XCTAssertFalse(app.buttons["upgrade.apply"].exists, "nothing asks again")
+	}
 
-		let notNow = app.buttons["upgrade.notNow"]
-		XCTAssertTrue(notNow.exists)
-		notNow.click()
-		XCTAssertTrue(showMe.waitForDisappearance(), "Not Now dismisses it")
-		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10), "and the window is usable again")
+	@MainActor
+	func testSettingUpOpensTheBudget() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasUpgradeOffer", "YES"])
+		app.startBudget(from: "importFromActual")
+		app.saveNewBudget()
+
+		let setUp = app.buttons["upgrade.apply"]
+		XCTAssertTrue(setUp.waitForExistence(timeout: 10), "the page")
+		setUp.click()
+		XCTAssertTrue(setUp.waitForDisappearance())
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 	}
 
 	/// The core never offers the upgrade on a read-only budget, and File's
-	/// item is disabled there, so the sheet can't open at all.
+	/// item is disabled there, so the list can't open at all.
 	@MainActor
 	func testAReadOnlyImportGetsNoOffer() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasUpgradeOffer", "YES", "-VeritasStubReadOnly", "trackingBudget"])
 		app.startBudget(from: "importFromActual")
 		app.saveNewBudget()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		XCTAssertFalse(app.buttons["upgrade.showMe"].waitForExistence(timeout: 3), "no offer on a read-only budget")
+		XCTAssertFalse(app.buttons["upgrade.skip"].exists, "no page on a read-only budget")
 		app.menuBars.menuBarItems["Budget"].click()
 		XCTAssertFalse(app.menuBars.menuItems["Upgrade to Veritas Features…"].isEnabled)
 		app.typeKey(.escape, modifierFlags: [])

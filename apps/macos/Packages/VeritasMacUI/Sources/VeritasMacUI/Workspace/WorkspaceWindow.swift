@@ -182,7 +182,7 @@ struct WorkspaceWindow: View {
 			CsvMappingsSheet(model: csvMappings)
 		}
 		.takeover(item: $model.upgrade, size: .medium) { upgrade in
-			UpgradeSheet(model: upgrade, format: model.format)
+			UpgradeDialog(model: upgrade, format: model.format)
 		}
 		.takeover(item: Binding(get: { model.reverting?.question }, set: { question in
 			if question == nil { model.reverting = nil }
@@ -220,32 +220,9 @@ struct WorkspaceWindow: View {
 		}
 		.onChange(of: model.overview?.document) { _, document in
 			storedBudgetDocument = document?.path(percentEncoded: false) ?? ""
-			if document == nil {
-				tour.stop()
-			} else if model.onboarding == nil, !model.isImportFollowUpPending {
-				Task { tour.offer(await model.tourBudget()) }
-			}
+			if document == nil { tour.stop() }
 		}
-		// The coach marks and the upgrade offer wait for onboarding to end.
-		.onChange(of: model.onboarding?.id) { _, id in
-			guard id == nil else { return }
-			offerTourThenUpgrade()
-		}
-		// Ryan: the tour first, then the upgrade offer once it's finished or skipped.
-		.onChange(of: model.upgradeOfferPending) { _, pending in
-			guard pending else { return }
-			offerTourThenUpgrade()
-		}
-		// Both wait for what an import has to show first: the transfer pairs, or what changed in Actual.
-		.onChange(of: model.isImportFollowUpPending) { _, pending in
-			guard !pending else { return }
-			offerTourThenUpgrade()
-		}
-		.onChange(of: tour.index) { _, index in
-			if index == nil, model.upgradeOfferPending {
-				Task { await model.presentPendingUpgrade() }
-			}
-		}
+		.offersUpgradeThenTour(model, tour: tour)
 		.reloadsWaitForEditors(model)
 		.background(WindowReader(window: ownWindow))
 		.task {
@@ -345,16 +322,6 @@ struct WorkspaceWindow: View {
 		}
 	}
 
-	private func offerTourThenUpgrade() {
-		guard model.phase == .open, model.onboarding == nil, !model.isImportFollowUpPending else { return }
-		Task {
-			tour.offer(await model.tourBudget())
-			if tour.current == nil {
-				await model.presentPendingUpgrade()
-			}
-		}
-	}
-
 	private func readAppCsv(_ file: URL) {
 		let scoped = file.startAccessingSecurityScopedResource()
 		defer { if scoped { file.stopAccessingSecurityScopedResource() } }
@@ -415,5 +382,41 @@ private struct CopyPrompt: View {
 			}
 			.accessibilityIdentifier("copyPrompt.accept")
 		}
+	}
+}
+
+/// The tour waits for onboarding to end, for what an import has to show first, and for the upgrade list when
+/// onboarding was left before its page.
+private struct UpgradeThenTour: ViewModifier {
+	let model: WorkspaceModel
+	let tour: GuidedTour
+
+	private struct Moment: Equatable {
+		let document: URL?
+		let isWaiting: Bool
+	}
+
+	private var moment: Moment {
+		Moment(
+			document: model.overview?.document,
+			isWaiting: model.onboarding != nil || model.isImportFollowUpPending || model.isCheckingUpgradeOffer || model.upgrade != nil
+		)
+	}
+
+	func body(content: Content) -> some View {
+		content.onChange(of: moment) { _, moment in
+			guard moment.document != nil, !moment.isWaiting else { return }
+			Task {
+				await model.presentPendingUpgrade()
+				guard model.upgrade == nil else { return }
+				tour.offer(await model.tourBudget())
+			}
+		}
+	}
+}
+
+private extension View {
+	func offersUpgradeThenTour(_ model: WorkspaceModel, tour: GuidedTour) -> some View {
+		modifier(UpgradeThenTour(model: model, tour: tour))
 	}
 }

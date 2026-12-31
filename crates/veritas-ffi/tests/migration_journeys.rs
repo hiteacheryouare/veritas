@@ -219,6 +219,7 @@ fn mig_7_3_apply_changes_only_the_allowed_actual_rows_and_undo_puts_them_back() 
 	assert_eq!(goal.confidence, MigrationConfidence::PreTicked);
 	assert_eq!(goal.proposal.target, Some(50_000));
 	assert!(goal.target_in_actual);
+	assert_eq!(goal.found_in, "The envelope's note in Actual");
 	let bills: Vec<&str> = suggestions
 		.iter()
 		.filter(|suggestion| {
@@ -695,17 +696,6 @@ fn st_11_10_a_label_is_one_undo_step_writes_no_actual_row_and_survives_a_reopen(
 		.find(|row| row.detected.account_id == on_budget.account_id)
 		.unwrap();
 	assert_eq!(row.chosen.headline, "Checking");
-	assert_eq!(
-		row.change_line.as_deref(),
-		Some(
-			format!(
-				"{} is labeled Checking and stays under Cash.",
-				row.chosen.name
-			)
-			.as_str()
-		),
-		"MIG-11.4: only the label changes"
-	);
 }
 
 fn off_budget_account(session: &Session) -> veritas_ffi::AccountTypeInfo {

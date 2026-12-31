@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use veritas_domain::{CategoryId, CoreError, Money, ScheduleId, ScheduleMeta};
+use veritas_domain::{BudgetData, CategoryId, CoreError, Money, ScheduleId, ScheduleMeta};
 use veritas_rules::{BillAmount, read_bill};
 
 use super::{Confidence, Conversion, Inputs, Suggestion, signal};
@@ -20,19 +20,51 @@ struct Candidate {
 	actual_only: bool,
 	icon: Option<&'static str>,
 	loan: Option<String>,
+	/// Only for a bill that would otherwise read the same as another.
 	proposed_name: Option<String>,
 }
 
 impl Candidate {
-	/// The name Bills shows now, or would show with the proposal (MIG-6.2).
+	/// The name Bills shows now (MIG-6.2).
 	fn name(&self) -> Option<&str> {
-		self.meta
-			.display_name
-			.as_deref()
-			.or(self.own_name.as_deref())
-			.or(self.proposed_name.as_deref())
-			.or(self.payee.as_deref())
+		shown_name(
+			self.meta.display_name.as_deref(),
+			self.own_name.as_deref(),
+			self.payee.as_deref(),
+		)
 	}
+
+	/// Whether Bills falls back on its payee's name.
+	fn is_unnamed(&self) -> bool {
+		self.meta.display_name.is_none() && self.own_name.is_none() && self.payee.is_some()
+	}
+}
+
+fn shown_name<'a>(
+	display: Option<&'a str>,
+	own: Option<&'a str>,
+	payee: Option<&'a str>,
+) -> Option<&'a str> {
+	display.or(own).or(payee)
+}
+
+fn named(text: Option<&str>) -> Option<&str> {
+	text.map(str::trim).filter(|name| !name.is_empty())
+}
+
+/// The name Bills shows for `id` now, for a bill that is live or ended.
+pub(super) fn current_name(data: &BudgetData, id: &ScheduleId) -> Option<String> {
+	let schedule = data.schedules.get(id)?;
+	let payee = read_bill(schedule, data.rules.get(&schedule.rule), data)
+		.ok()
+		.and_then(|view| view.bill.payee)
+		.and_then(|payee| data.payees.get(&payee))
+		.and_then(|payee| named(Some(&payee.name)));
+	let display = data
+		.schedule_meta
+		.get(id)
+		.and_then(|meta| meta.display_name.as_deref());
+	shown_name(display, named(schedule.name.as_deref()), payee).map(str::to_owned)
 }
 
 pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreError> {
@@ -64,18 +96,10 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			.get(&schedule.id)
 			.cloned()
 			.unwrap_or_default();
-		let own_name = schedule
-			.name
-			.as_deref()
-			.map(str::trim)
-			.filter(|name| !name.is_empty())
-			.map(str::to_owned);
+		let own_name = named(schedule.name.as_deref()).map(str::to_owned);
 		let payee_name = payee
 			.map(|payee| payee.name.clone())
 			.filter(|name| !name.trim().is_empty());
-		let proposed_name = (meta.display_name.is_none() && own_name.is_none())
-			.then(|| payee_name.clone())
-			.flatten();
 		candidates.push(Candidate {
 			id: schedule.id.clone(),
 			meta,
@@ -91,7 +115,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 				None
 			},
 			loan,
-			proposed_name,
+			proposed_name: None,
 		});
 	}
 	disambiguate(inputs, &mut candidates);
@@ -105,12 +129,12 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 		}
 		let shown = candidate.name().unwrap_or("Bill").to_owned();
 		let mut suggestion = Suggestion::new(Conversion::Bill, candidate.id.as_str(), &shown);
-		if let (Some(name), Some(payee)) = (&candidate.proposed_name, &candidate.payee) {
+		if candidate.proposed_name.is_some() {
 			suggestion.signals.push(signal(
-				"no_name",
+				"same_name",
 				format!(
-					"It has no name in Actual, so Bills shows its payee, {payee}. We suggest calling it {}",
-					veritas_domain::end_with_period(name)
+					"Another bill is also called {}",
+					veritas_domain::end_with_period(&shown)
 				),
 				Vec::new(),
 			));
@@ -142,19 +166,15 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 		};
 		suggestion.proposed.display_name = candidate.proposed_name.clone();
 		suggestion.proposed.icon = icon.map(str::to_owned);
-		suggestion.confirm_lines.push(
-			"Bills shows the new name and icon. An export to Actual takes the name too, unless the bill already has one there or another bill uses it, and leaves the icon out."
-				.to_owned(),
-		);
 		out.push(suggestion);
 	}
 	Ok(out)
 }
 
 /// MIG-6.2: when two or more bills would show one name (by CLS-13.1's key),
-/// each proposed name gets its category, `<name> (<category>)`, or, when
-/// the category is shared or missing, a number, `<name> <n>`, by ascending
-/// schedule id.
+/// each one without a name of its own gets its category, `<name>
+/// (<category>)`, or, when the category is shared or missing, a number,
+/// `<name> <n>`, by ascending schedule id.
 fn disambiguate(inputs: &Inputs<'_>, candidates: &mut [Candidate]) {
 	let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
 	for (index, candidate) in candidates.iter().enumerate() {
@@ -169,7 +189,7 @@ fn disambiguate(inputs: &Inputs<'_>, candidates: &mut [Candidate]) {
 		let mut proposed: Vec<usize> = members
 			.iter()
 			.copied()
-			.filter(|index| candidates[*index].proposed_name.is_some())
+			.filter(|index| candidates[*index].is_unnamed())
 			.collect();
 		proposed.sort_by(|a, b| candidates[*a].id.cmp(&candidates[*b].id));
 		let category_name = |index: usize| {
@@ -190,7 +210,7 @@ fn disambiguate(inputs: &Inputs<'_>, candidates: &mut [Candidate]) {
 		let mut renamed = Vec::new();
 		let mut number = 0;
 		for &index in &proposed {
-			let Some(base) = candidates[index].proposed_name.clone() else {
+			let Some(base) = candidates[index].payee.clone() else {
 				continue;
 			};
 			let name = match (distinct(index), category_name(index)) {

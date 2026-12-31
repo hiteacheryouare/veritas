@@ -140,6 +140,9 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 		)
 	}
 	func migrationOfferDue(today: String) async throws -> Bool { offerDue }
+	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] {
+		offerDue ? [suggestion("goal:trip", .goal, name: "Trip", confidence: .preTicked, target: 100_000)] : []
+	}
 	func ynabTransferPairs() async throws -> [CsvTransferPair] { ynabPairs }
 	func undo() async throws { undone += 1 }
 	func redo() async throws { redone += 1 }
