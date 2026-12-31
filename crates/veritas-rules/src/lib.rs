@@ -57,7 +57,7 @@ pub use ledger::{
 };
 pub use lines::{BillLine, LinesProblem, bill_lines, line_actions, lines_problem, rule_lines};
 pub use linked::LinkedRows;
-pub use parties::{EnvelopeChoice, Happens, NextDate, Parties, Party, Placed};
+pub use parties::{EnvelopeChoice, Happens, NextDate, Parties, Party, Placed, uses_envelope};
 pub use posting::{
 	Counted, LeftBill, LeftBy, NextDateWrite, PayPreview, PayRequest, PostRequest, Posting,
 	Realigned, Receipt, Received, SchedulePlan, ScheduleWrite, advance_schedules, bill_dates,

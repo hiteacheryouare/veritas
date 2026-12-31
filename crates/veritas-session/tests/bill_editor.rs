@@ -653,6 +653,17 @@ fn the_split_follows_the_amount_and_goes_when_the_accounts_change() {
 }
 
 #[test]
+fn nothing_is_worked_out_about_the_split_until_there_is_an_amount() {
+	let book = student();
+	let split = Open::on(&book, "s").amount(exact(0)).form(&book).split;
+	let split = split.expect("it's still a payment on the loan's side");
+	assert_eq!(
+		(split.whole, split.next, split.asks),
+		(cents(0), None, false)
+	);
+}
+
+#[test]
 fn the_split_can_change_the_amount_and_the_date_with_it() {
 	let mut book = student();
 	let mut open = Open::on(&book, "s")

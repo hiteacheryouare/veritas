@@ -80,7 +80,8 @@ pub struct BillForm {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BillSplitOffer {
-	/// All of the payment, which comes off the loan's balance today.
+	/// All of the payment, which comes off the loan's balance today. 0 until
+	/// an amount is entered.
 	pub whole: i64,
 	/// The next payment's parts. `nil` when nothing says what they are.
 	pub next: Option<BillNextSplit>,

@@ -331,6 +331,10 @@ pub struct BillSummary {
 	pub account_id: Option<String>,
 	pub account_name: Option<String>,
 	pub category_id: Option<String>,
+	/// v91, BL-9 rule 4. False when this side of the money has no envelope,
+	/// so `category_id` is only kept.
+	#[uniffi(default = true)]
+	pub uses_envelope: bool,
 	/// What a post writes, minor units; negative for a bill, positive for income.
 	pub scheduled_amount: Option<i64>,
 	/// v75: `flow == .in` (BL-6 rule 3), so a move between accounts is never income.
@@ -822,6 +826,9 @@ pub(crate) fn summary(
 			.as_ref()
 			.and_then(|view| view.bill.category.as_ref())
 			.map(ToString::to_string),
+		uses_envelope: view
+			.as_ref()
+			.is_none_or(|view| view.bill.uses_envelope(data)),
 		scheduled_amount: amount,
 		is_income: flow == BillFlow::In,
 		flow,
@@ -989,6 +996,7 @@ pub(crate) fn upcoming(
 				category_name: bill
 					.category_id
 					.as_ref()
+					.filter(|_| bill.uses_envelope)
 					.and_then(|id| data.categories.get(&CategoryId::new(id.as_str())))
 					.filter(|category| !category.tombstone)
 					.map(|category| category.name.clone()),

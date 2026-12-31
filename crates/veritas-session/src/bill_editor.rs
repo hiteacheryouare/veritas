@@ -48,13 +48,19 @@ pub struct Form {
 /// Rule 13: what the form says before the split is saved.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SplitPreview {
-	/// All of the payment, as a magnitude.
+	/// All of the payment, as a magnitude. 0 until an amount is entered.
 	pub whole: Money,
 	/// The next payment's parts, when they can be worked out.
 	pub next: Option<NextParts>,
 	/// The next payment won't add itself.
 	pub asks: bool,
 }
+
+const NO_AMOUNT_YET: SplitPreview = SplitPreview {
+	whole: Money::ZERO,
+	next: None,
+	asks: false,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NextParts {
@@ -163,7 +169,11 @@ pub fn form(data: &BudgetData, editing: Editing<'_>, today: CivilDate) -> Result
 	};
 	let unchanged = before.filter(|(_, before)| **before == parties);
 	let split = match (editing.id, unchanged) {
-		(Some(id), Some(_)) => split_preview(data, &linked, id, &placed.bill, today)?,
+		(Some(id), Some(_)) => {
+			let split = split_preview(data, &linked, id, &placed.bill, today)?;
+			let is_empty = editing.bill.amount.posted() == Money::ZERO;
+			split.map(|split| if is_empty { NO_AMOUNT_YET } else { split })
+		}
 		_ => None,
 	};
 	Ok(Form {

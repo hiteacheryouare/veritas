@@ -674,6 +674,7 @@ fn a_payment_kept_on_its_loan_splits_off_the_interest_with_a_new_envelope_in_one
 	assert_eq!(opened.envelopes, BillEnvelopes::Hidden);
 	assert_eq!(opened.loan, None, "it's kept on the loan's side");
 	assert!(opened.receives);
+	assert!(!before.uses_envelope);
 	let offer = opened.split.clone().unwrap();
 	assert_eq!((offer.whole, offer.next, offer.asks), (20_000, None, true));
 
@@ -720,6 +721,50 @@ fn a_payment_kept_on_its_loan_splits_off_the_interest_with_a_new_envelope_in_one
 	);
 	book.session.undo().unwrap();
 	assert_eq!(saved(), before);
+}
+
+// BL-9 rule 4.
+#[test]
+fn an_envelope_no_side_of_a_bill_uses_is_kept_and_named_nowhere() {
+	let book = Book::new();
+	let savings = book.account("Rainy day", NewAccountKind::Savings, 100_000);
+	let december = Month {
+		year: 2026,
+		month: 12,
+	};
+	let groups = book.session.budget_month(december, TODAY.to_owned());
+	let mut groups = groups.unwrap().groups.into_iter();
+	let envelope = groups.find(|group| !group.is_income).unwrap().envelopes[0]
+		.id
+		.clone();
+	let someone = book.bill(BillDraft {
+		category_id: Some(envelope.clone()),
+		..book.draft("Piano lessons", -9_000)
+	});
+	let between = book.bill(BillDraft {
+		category_id: Some(envelope.clone()),
+		payee_id: Some(book.transfer_payee(&savings)),
+		..book.draft("Set some aside", -4_000)
+	});
+	let bills = book.session.bills(TODAY.to_owned()).unwrap();
+	let upcoming = book.session.upcoming(40, TODAY.to_owned()).unwrap();
+	let forecast = book
+		.session
+		.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new());
+	let forecast = block_on(forecast).unwrap();
+	for (id, uses) in [(someone, true), (between, false)] {
+		let bill = bills.iter().find(|bill| bill.id == id).unwrap();
+		assert_eq!(bill.category_id.as_ref(), Some(&envelope));
+		assert_eq!(bill.uses_envelope, uses);
+		let due = upcoming.iter().find(|due| due.bill_id == id).unwrap();
+		assert_eq!(due.category_name.is_some(), uses);
+		let flows = &forecast.known_flows;
+		let flow = flows
+			.iter()
+			.find(|flow| flow.bill_id.as_ref() == Some(&id))
+			.unwrap();
+		assert_eq!(flow.category_name.is_some(), uses);
+	}
 }
 
 // BL-9 rules 7 and 8.

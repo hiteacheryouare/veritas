@@ -114,6 +114,16 @@ impl BillAmount {
 	}
 }
 
+/// Only the budget's own side of one transfer holds an envelope. `other` is
+/// the account the money moves to or from, if it is a transfer.
+pub fn uses_envelope(
+	budget: &BudgetData,
+	own: Option<&AccountId>,
+	other: Option<&AccountId>,
+) -> bool {
+	on_budget(budget, own) && !(other.is_some() && on_budget(budget, other))
+}
+
 impl Bill {
 	/// BL-6 rule 3's payer is the bill's own account.
 	fn gives(&self) -> bool {
@@ -144,19 +154,24 @@ impl Bill {
 		Parties { happens, from, to }
 	}
 
-	/// The envelopes to list for this bill. Only the budget's own side of one
-	/// transfer holds an envelope.
+	/// BL-9 rule 4. False when this side of the money has no envelope, so a
+	/// stored one is only kept.
+	pub fn uses_envelope(&self, budget: &BudgetData) -> bool {
+		let other = match self.other(budget) {
+			Some(Party::Account(other)) => Some(other),
+			_ => None,
+		};
+		uses_envelope(budget, self.account.as_ref(), other.as_ref())
+	}
+
+	/// The envelopes to list for this bill.
 	pub fn envelope_choice(
 		&self,
 		happens: Happens,
 		from_loan: bool,
 		budget: &BudgetData,
 	) -> EnvelopeChoice {
-		let inside = match self.other(budget) {
-			Some(Party::Account(other)) => on_budget(budget, Some(&other)),
-			_ => false,
-		};
-		if inside || !on_budget(budget, self.account.as_ref()) {
+		if !self.uses_envelope(budget) {
 			EnvelopeChoice::Hidden
 		} else if happens == Happens::MoveMoney && (self.gives() || from_loan) {
 			EnvelopeChoice::NoIncome
