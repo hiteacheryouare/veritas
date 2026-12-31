@@ -621,6 +621,8 @@ public final class WorkspaceModel {
 		if let trouble, !trouble.isCleared, !trouble.isDeleted, phase == .open {
 			// The Trash may have been emptied since the window last looked.
 			await retrySave(quietly: true)
+			// The window may have closed meanwhile, and nobody is left to ask.
+			if agreedToReplace { return true }
 		}
 		guard trouble?.isDeleted == true else { return true }
 		answerReplacingDeleted(false)

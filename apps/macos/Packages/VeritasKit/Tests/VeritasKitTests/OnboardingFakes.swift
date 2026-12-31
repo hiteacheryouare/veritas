@@ -30,6 +30,12 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	@Guarded var closedAccounts: Set<String> = []
 	@Guarded var billRows: [BillSummary] = []
 	@Guarded private(set) var isClosed = false
+	/// What's wrong with the budget's file, and what the next try at saving finds once its gate opens.
+	@Guarded var notice: DocumentNotice?
+	@Guarded var noticeAfterRetry: DocumentNotice?
+	@Guarded var retryGate: ImportGate?
+	/// Holds the next list of accounts until it's let go.
+	@Guarded var accountsGate: ImportGate?
 	@Guarded private(set) var commands: [Command] = []
 	/// MIG-1.1: whether the core would say the upgrade offer is due.
 	@Guarded var offerDue = false
@@ -75,11 +81,22 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 
 	func overview() async throws -> BudgetOverview {
 		let accounts = accountRows.map { SidebarAccount(id: $0.id, name: $0.name, balance: 0, isInactive: closedAccounts.contains($0.id)) }
-		return BudgetOverview(name: name, document: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, canUndo: canUndo, canRedo: canUndo, accountGroups: [SidebarGroup(name: "Cash", accounts: accounts)])
+		return BudgetOverview(name: name, document: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, documentNotice: notice, canUndo: canUndo, canRedo: canUndo, accountGroups: [SidebarGroup(name: "Cash", accounts: accounts)])
+	}
+
+	func retrySave() async {
+		guard let gate = retryGate else { return }
+		retryGate = nil
+		await gate.wait()
+		notice = noticeAfterRetry
 	}
 
 	func accounts() async throws -> AccountList {
-		AccountList(accounts: accountRows.map {
+		if let gate = accountsGate {
+			accountsGate = nil
+			await gate.wait()
+		}
+		return AccountList(accounts: accountRows.map {
 			AccountDetail(id: $0.id, name: $0.name, offBudget: false, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil)
 		}, groups: [])
 	}
@@ -232,6 +249,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		created.append(budget)
 		session = OnboardingSession(name: budget.name)
 		if let accountRows { session.accountRows = accountRows }
+		prepare?(session)
 		return session
 	}
 

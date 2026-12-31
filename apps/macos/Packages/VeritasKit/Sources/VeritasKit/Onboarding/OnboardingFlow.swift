@@ -532,7 +532,7 @@ public final class OnboardingFlow: Identifiable {
 		reading = nil
 		isReading = false
 		isArriving = false
-		// A save under way finishes first: the copy it's writing from is the draft.
+		// A save under way finishes first, with the paycheck a new budget gets: the copy it's writing from is the draft.
 		switch await saving?.value {
 		case .opened, .savedOnly: draft = nil
 		case .declined, .failed, nil: break
@@ -589,13 +589,16 @@ public final class OnboardingFlow: Identifiable {
 		defer { isWorking = false }
 		saveFailure = nil
 		saveLocation = document
-		let deposit = await paycheckAmount()
 		let task = Task { [workspace, draft, newBudget, library] in
-			await workspace.firstSave {
+			let deposit = await paycheckAmount()
+			let outcome = await workspace.firstSave {
 				if let draft { return try await draft.save(to: document) }
 				guard let newBudget else { throw CancellationError() }
 				return try await library.createBudget(newBudget, saveAs: document)
 			}
+			// A window that closes now waits for the rest of what was typed too.
+			if case .opened = outcome { await finishSaving(depositing: deposit) }
+			return outcome
 		}
 		saving = task
 		let outcome = await task.value
@@ -606,6 +609,10 @@ public final class OnboardingFlow: Identifiable {
 		case .savedOnly: return finish(.dismissed)
 		case .opened: break
 		}
+		if asksForBackupFolder || !isImport { moveOn() } else { await moveToUpgrade() }
+	}
+
+	private func finishSaving(depositing deposit: Int64?) async {
 		draft = nil
 		ownedDocument = workspace.overview?.document
 		hasBudget = true
@@ -615,7 +622,6 @@ public final class OnboardingFlow: Identifiable {
 		} else {
 			await finishCreating(depositing: deposit)
 		}
-		if asksForBackupFolder || !isImport { moveOn() } else { await moveToUpgrade() }
 	}
 
 	private func show(saveError error: any Error) {
