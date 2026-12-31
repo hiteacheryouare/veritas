@@ -17,12 +17,12 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
 use veritas_ffi::{
-	BillAmount, BillCard, BillDate, BillDraft, BillExtras, BillFigure, BillFrequency, BillLine,
-	BillLineChange, BillPayment, BillRepeat, BillRepeatEnd, BillRest, BillStatus, BillWait,
-	BillsOverview, CalendarState, CancelToken, CategoryKind, Change, Command, EntityKind,
-	EnvelopeChange, FfiError, ImportChoice, ImportRequest, ImportRowAction, KindTarget,
-	LoanPaymentPart, MoneyPurpose, Month, NewAccount, NewAccountKind, Session, TowardBill,
-	TransactionDraft, change_bill_line,
+	BillAmount, BillCard, BillDate, BillDraft, BillEnvelopes, BillExtras, BillFigure, BillFiling,
+	BillFrequency, BillHappens, BillLine, BillLineChange, BillParties, BillParty, BillPayment,
+	BillRepeat, BillRepeatEnd, BillRest, BillStatus, BillWait, BillsOverview, CalendarState,
+	CancelToken, CategoryKind, Change, Command, EntityKind, EnvelopeChange, FfiError, ImportChoice,
+	ImportRequest, ImportRowAction, KindTarget, LoanPaymentPart, MoneyPurpose, Month, NewAccount,
+	NewAccountKind, Session, TowardBill, TransactionDraft, change_bill_line, switch_bill,
 };
 
 const TODAY: &str = "2026-12-01";
@@ -138,6 +138,7 @@ impl Book {
 			filed_as: None,
 			icon: None,
 			lines: None,
+			parties: None,
 		}
 	}
 
@@ -405,8 +406,16 @@ fn a_loans_bill_asks_for_its_first_payment_and_leaves_once_it_is_paid_off() {
 	let payee = book.transfer_payee(&loan);
 	let found = book
 		.session
-		.bill_loan(None, payee.clone(), TODAY.to_owned())
+		.bill_form(
+			None,
+			BillDraft {
+				payee_id: Some(payee.clone()),
+				..book.draft("Car loan", -20_000)
+			},
+			TODAY.to_owned(),
+		)
 		.unwrap()
+		.loan
 		.unwrap();
 	assert_eq!(
 		(found.name.as_str(), found.has_payments_outside),
@@ -624,4 +633,186 @@ fn joining_two_rows_can_make_the_envelope_the_money_goes_in_as_one_step() {
 	book.session.undo().unwrap();
 	assert_eq!(envelope(), None);
 	assert!(book.session.can_make_transfer(pair).unwrap());
+}
+
+// BL-9 rules 1, 3, 10 and 11.
+#[test]
+fn a_payment_kept_on_its_loan_splits_off_the_interest_with_a_new_envelope_in_one_step() {
+	let book = Book::new();
+	let loan = book.account("Car loan", NewAccountKind::AutoLoan, 500_000);
+	let kept = book.bill(BillDraft {
+		account_id: Some(loan.clone()),
+		payee_id: Some(book.transfer_payee(&book.checking)),
+		..book.draft("Car loan", 20_000)
+	});
+	let saved = || {
+		let mut bills = book.session.bills(TODAY.to_owned()).unwrap().into_iter();
+		bills.find(|bill| bill.id == kept).unwrap()
+	};
+	let before = saved();
+	let draft = before.draft.clone().unwrap();
+	let form = |draft: &BillDraft| {
+		book.session
+			.bill_form(Some(kept.clone()), draft.clone(), TODAY.to_owned())
+			.unwrap()
+	};
+	let opened = form(&draft);
+	let account = |id: &str| {
+		Some(BillParty::Account {
+			account_id: id.to_owned(),
+		})
+	};
+	assert_eq!(
+		opened.parties,
+		BillParties {
+			happens: BillHappens::PaySomeone,
+			from: account(&book.checking),
+			to: account(&loan),
+			splits_interest: false,
+		}
+	);
+	assert_eq!(opened.envelopes, BillEnvelopes::Hidden);
+	assert_eq!(opened.loan, None, "it's kept on the loan's side");
+	assert!(opened.receives);
+	assert!(!before.uses_envelope);
+	let offer = opened.split.clone().unwrap();
+	assert_eq!((offer.whole, offer.next, offer.asks), (20_000, None, true));
+
+	let splitting = BillDraft {
+		amount: BillAmount::Exact { amount: 20_000 },
+		parties: Some(BillParties {
+			splits_interest: true,
+			..opened.parties
+		}),
+		..draft
+	};
+	assert!(form(&splitting).parties.splits_interest);
+	let refused = book.session.perform(Command::EditBill {
+		bill_id: kept.clone(),
+		bill: splitting.clone(),
+	});
+	assert!(
+		matches!(refused, Err(FfiError::Invalid { .. })),
+		"{refused:?}"
+	);
+	assert_eq!(saved(), before);
+	let made = book.act(Command::SaveBillWithEnvelope {
+		envelope: EnvelopeChange::CreateKind {
+			kind: CategoryKind::DebtPrincipal,
+			name: "Car loan payment".to_owned(),
+			unhide_group: false,
+		},
+		bill_id: Some(kept.clone()),
+		bill: splitting,
+	});
+	let split = saved();
+	assert_eq!(
+		(split.account_id, split.scheduled_amount, split.category_id),
+		(
+			Some(book.checking.clone()),
+			Some(-20_000),
+			Some(created(&made, EntityKind::Category))
+		)
+	);
+	assert_eq!(split.next_date, before.next_date);
+	assert_eq!(
+		book.session.state().unwrap().undo_name.as_deref(),
+		Some("Split Off the Interest")
+	);
+	book.session.undo().unwrap();
+	assert_eq!(saved(), before);
+}
+
+// BL-9 rule 4.
+#[test]
+fn an_envelope_no_side_of_a_bill_uses_is_kept_and_named_nowhere() {
+	let book = Book::new();
+	let savings = book.account("Rainy day", NewAccountKind::Savings, 100_000);
+	let december = Month {
+		year: 2026,
+		month: 12,
+	};
+	let groups = book.session.budget_month(december, TODAY.to_owned());
+	let mut groups = groups.unwrap().groups.into_iter();
+	let envelope = groups.find(|group| !group.is_income).unwrap().envelopes[0]
+		.id
+		.clone();
+	let someone = book.bill(BillDraft {
+		category_id: Some(envelope.clone()),
+		..book.draft("Piano lessons", -9_000)
+	});
+	let between = book.bill(BillDraft {
+		category_id: Some(envelope.clone()),
+		payee_id: Some(book.transfer_payee(&savings)),
+		..book.draft("Set some aside", -4_000)
+	});
+	let bills = book.session.bills(TODAY.to_owned()).unwrap();
+	let upcoming = book.session.upcoming(40, TODAY.to_owned()).unwrap();
+	let forecast = book
+		.session
+		.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new());
+	let forecast = block_on(forecast).unwrap();
+	for (id, uses) in [(someone, true), (between, false)] {
+		let bill = bills.iter().find(|bill| bill.id == id).unwrap();
+		assert_eq!(bill.category_id.as_ref(), Some(&envelope));
+		assert_eq!(bill.uses_envelope, uses);
+		let due = upcoming.iter().find(|due| due.bill_id == id).unwrap();
+		assert_eq!(due.category_name.is_some(), uses);
+		let flows = &forecast.known_flows;
+		let flow = flows
+			.iter()
+			.find(|flow| flow.bill_id.as_ref() == Some(&id))
+			.unwrap();
+		assert_eq!(flow.category_name.is_some(), uses);
+	}
+}
+
+// BL-9 rules 7 and 8.
+#[test]
+fn what_happens_saves_a_scheduled_transaction_the_other_way() {
+	let book = Book::new();
+	let someone = {
+		let mut payees = book.session.payees().unwrap().into_iter();
+		payees
+			.find(|payee| payee.transfer_account_id.is_none())
+			.unwrap()
+	};
+	let parties = BillParties {
+		happens: BillHappens::PaySomeone,
+		from: Some(BillParty::Account {
+			account_id: book.checking.clone(),
+		}),
+		to: Some(BillParty::Payee {
+			payee_id: someone.id.clone(),
+		}),
+		splits_interest: false,
+	};
+	let draft = BillDraft {
+		account_id: None,
+		filed_as: Some(BillFiling::Scheduled),
+		parties: Some(parties.clone()),
+		..book.draft("Roof", 50_000)
+	};
+	let roof = book.bill(draft.clone());
+	let saved = || {
+		let mut bills = book.session.bills(TODAY.to_owned()).unwrap().into_iter();
+		let bill = bills.find(|bill| bill.id == roof).unwrap();
+		(bill.account_id, bill.payee_id, bill.scheduled_amount)
+	};
+	let sides = |amount| {
+		(
+			Some(book.checking.clone()),
+			Some(someone.id.clone()),
+			Some(amount),
+		)
+	};
+	assert_eq!(saved(), sides(-50_000));
+	book.act(Command::EditBill {
+		bill_id: roof.clone(),
+		bill: BillDraft {
+			parties: Some(switch_bill(parties, BillHappens::GetPaid)),
+			..draft
+		},
+	});
+	assert_eq!(saved(), sides(50_000));
 }

@@ -11,9 +11,9 @@ use veritas_domain::{
 	ScheduleId, ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Transaction, TransactionId,
 };
 use veritas_rules::{
-	Bill, BillLine, BudgetPayees, CountedTwice, Ledger, LinesProblem, LinkedRows, NextDateWrite,
-	OtherSide, PaidLine, PayRequest, PostRequest, Prefill, PrefillFor, RuleBook, SchedulePlan,
-	ScheduleWrite, bill_from_schedule, schedule_name,
+	Bill, BillLine, BudgetPayees, CountedTwice, Ledger, LinesProblem, LinkedRows, NextDate,
+	NextDateWrite, OtherSide, PaidLine, PayRequest, PostRequest, Prefill, PrefillFor, RuleBook,
+	SchedulePlan, ScheduleWrite, bill_from_schedule, schedule_name,
 };
 
 /// What `metadata.json`'s `lastScheduleRun` should become once a write commits.
@@ -279,20 +279,36 @@ pub fn edit_bill(
 	bill: &Bill,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
+	edit_bill_from(data, id, bill, NextDate::ByWhatIsStored, today)
+}
+
+/// `edit_bill`, with what BL-9 says about the next date.
+pub(crate) fn edit_bill_from(
+	data: &BudgetData,
+	id: &ScheduleId,
+	bill: &Bill,
+	next_date: NextDate,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
 	let schedule = live_schedule(data, id)?;
 	let rule = data
 		.rules
 		.get(&schedule.rule)
 		.filter(|rule| !rule.tombstone)
 		.ok_or_else(|| invalid("This bill's settings are missing, so edit it in Actual."))?;
-	if bill_from_schedule(schedule, rule, data).is_none() {
+	let Some(before) = bill_from_schedule(schedule, rule, data) else {
 		return Err(invalid(
 			"We can't show this bill's settings, so edit it in Actual.",
 		));
-	}
+	};
 	check(data, bill, today)?;
 	let name = schedule_name(bill.name.as_deref(), Some(id), data)?;
 	let mut edited = bill.edit_rule(rule, today)?;
+	match next_date {
+		NextDate::Keep if before.bill.date == bill.date => edited.reset_next_date = None,
+		NextDate::Reset => edited.reset_next_date = Some(bill.next_date(today)?),
+		NextDate::Keep | NextDate::ByWhatIsStored => {}
+	}
 	let (old_payee, old_account, _) = veritas_rules::schedule_parts(data, id).unwrap_or_default();
 	let replaces_other = old_payee != bill.payee
 		&& veritas_rules::other_account_problem(old_payee.as_ref(), data).is_some();

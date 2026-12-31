@@ -55,6 +55,26 @@ final class SuggestionsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testOneButtonApprovesTheCheckedChangesOfAGroup() {
+		let app = openSuggestions(pasting: "proposal, together")
+		app.buttons["shareWithAI.pasteReply"].click()
+
+		let approve = app.buttons["suggestion.approveGroup.c1"]
+		XCTAssertTrue(approve.waitForExistence(timeout: 5))
+		XCTAssertEqual(approve.label, "Approve 2 changes")
+		XCTAssertFalse(app.buttons["suggestion.approve.c1"].exists, "one button covers both")
+		attachScreenshot(of: app, named: "suggestions-group")
+		app.checkBoxes["suggestion.check.c2"].click()
+		let one = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "suggestion.approveGroup.c1", "Approve 1 change")).firstMatch
+		XCTAssertTrue(one.waitForExistence(timeout: 5))
+		one.click()
+
+		XCTAssertTrue(app.buttons["suggestion.approve.c2"].waitForExistence(timeout: 5), "the one that wasn't checked waits on a card of its own")
+		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5))
+		assertEarlier(app, "c1", says: "Approved")
+	}
+
+	@MainActor
 	func testDismissingEverythingInAReplyAsksFirstAndUndoes() {
 		let app = openSuggestions(pasting: "proposal")
 		app.buttons["shareWithAI.pasteReply"].click()

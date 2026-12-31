@@ -41,9 +41,10 @@ pub struct Flow {
 	pub value: Money,
 }
 
-/// Income sources flow into one Income node, which flows out to spending by
-/// category group, savings, debt paydown and whatever is left. `flows` index
-/// into `nodes`. Zero-value nodes and flows are left out.
+/// Every source flows into one middle node, which is their total and not an
+/// income figure. It flows out to spending by category group, savings, debt
+/// paydown and whatever is left. `flows` index into `nodes`.
+/// Zero-value nodes and flows are left out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sankey {
 	pub period: Period,
@@ -184,8 +185,8 @@ pub fn sankey(
 	if shortfall != Money::ZERO {
 		sources.push(plain(NodeKind::Shortfall, shortfall, &[]));
 	}
-	let income_total = received.checked_add(shortfall)?;
-	let unallocated = income_total.checked_sub(spent)?;
+	let total = received.checked_add(shortfall)?;
+	let unallocated = total.checked_sub(spent)?;
 	sort_rows(classification, &mut income_rows);
 	outflows.push((
 		plain(NodeKind::Unallocated, unallocated, &income_rows),
@@ -193,17 +194,23 @@ pub fn sankey(
 	));
 
 	let mut graph = Graph::default();
-	let mut middle_rows: Vec<TransactionId> = sources
+	let rows_add_up = sources
 		.iter()
-		.filter(|node| node.kind != NodeKind::AddedToLoans)
-		.flat_map(|node| node.rows.iter().cloned())
-		.collect();
+		.all(|node| !matches!(node.kind, NodeKind::Shortfall | NodeKind::AddedToLoans));
+	let mut middle_rows: Vec<TransactionId> = if rows_add_up {
+		sources
+			.iter()
+			.flat_map(|node| node.rows.iter().cloned())
+			.collect()
+	} else {
+		Vec::new()
+	};
 	sort_rows(classification, &mut middle_rows);
 	let sources: Vec<_> = sources
 		.into_iter()
 		.map(|source| (source.value, graph.add(source)))
 		.collect();
-	let middle = graph.add(plain(NodeKind::Income, income_total, &middle_rows));
+	let middle = graph.add(plain(NodeKind::Income, total, &middle_rows));
 	for (value, source) in sources {
 		graph.flow(source, middle, value);
 	}

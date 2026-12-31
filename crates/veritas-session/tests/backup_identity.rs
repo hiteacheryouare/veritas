@@ -53,6 +53,10 @@ fn back_up_days(session: &mut NativeSession, from: &str, to: &str) {
 
 fn finder_copy(from: &Path, to: &Path) {
 	std::fs::create_dir(to).unwrap();
+	copy_files(from, to);
+}
+
+fn copy_files(from: &Path, to: &Path) {
 	for name in entries(from) {
 		std::fs::copy(from.join(&name), to.join(&name)).unwrap();
 	}
@@ -576,14 +580,12 @@ fn a_budget_whose_name_holds_root_keeps_its_folder_record() {
 
 const NOT_STEADY: &str = "We put this backup in Household archive. We don't delete old backups on the disk Backups is on, so delete them yourself when you no longer need them.";
 
-fn move_tree(from: &Path, to: &Path) {
-	std::fs::create_dir_all(to).unwrap();
-	for name in support::entries(from) {
-		std::fs::copy(from.join(&name), to.join(&name)).unwrap();
+/// Deleting a file on exFAT takes the `._` file beside it too.
+fn empty(folder: &Path) {
+	for name in entries(folder) {
+		let _ = std::fs::remove_file(folder.join(name));
 	}
-	// Finder's ._ files on exFAT can make the first pass find it not empty.
-	let gone = (0..10).any(|_| std::fs::remove_dir_all(from).is_ok() || !from.exists());
-	assert!(gone, "{from:?} is still there");
+	assert!(entries(folder).is_empty(), "{folder:?} still holds files");
 }
 
 fn inode(path: &Path) -> u64 {
@@ -615,8 +617,8 @@ fn assert_kept(folder: &Path, before: &BTreeMap<String, Vec<u8>>, day: &str) {
 
 #[test]
 fn an_archive_put_back_on_an_exfat_stick_is_never_taken_for_the_folder_moved_off_it() {
-	// exFAT numbers a folder by where its entry sits in the directory, so a
-	// folder made where a deleted one was gets the deleted one's inode. The
+	// exFAT numbers a folder by its first cluster, so a folder made where a
+	// deleted one was can get the deleted one's inode. The
 	// person moves the budget's folder off the stick, ejects it, and later
 	// puts an archive copy of the backups back on it. exFAT doesn't support
 	// persistent IDs, so nothing on it is ever recorded or pruned.
@@ -643,29 +645,21 @@ fn an_archive_put_back_on_an_exfat_stick_is_never_taken_for_the_folder_moved_off
 			&backups.join("Household"),
 			&on_the_mac.join("Household archive"),
 		);
-		moved = inode(&backups.join("Household"));
-		move_tree(&backups.join("Household"), &on_the_mac.join("Household"));
+		let folder = backups.join("Household");
+		moved = inode(&folder);
+		finder_copy(&folder, &on_the_mac.join("Household"));
+		empty(&folder);
 	}
 	assert!(!root.path().join("budget/backup-folder-id").exists());
-	// Whether the archive lands in the freed entry depends on whether a
-	// Finder ._ file got there first, so the person may plug it in again.
+	// Which cluster a new folder gets also depends on what macOS has written to
+	// the stick. A renamed folder keeps its own, so the archive takes over the
+	// emptied one.
+	let _stick = plug(&stick, &volume);
 	let archive = backups.join("Household archive");
-	let mut plugged = None;
-	for _ in 0..8 {
-		let stick = plug(&stick, &volume);
-		if archive.exists() {
-			std::fs::remove_dir_all(&archive).unwrap();
-		}
-		finder_copy(&on_the_mac.join("Household archive"), &archive);
-		if inode(&archive) == moved {
-			plugged = Some(stick);
-			break;
-		}
-	}
-	assert!(
-		plugged.is_some(),
-		"the archive never took the moved folder's entry"
-	);
+	std::fs::rename(backups.join("Household"), &archive).unwrap();
+	copy_files(&on_the_mac.join("Household archive"), &archive);
+	assert_eq!(inode(&archive), moved);
+	assert!(!backups.join("Household").exists());
 	let before = contents(&archive);
 
 	let last = back_up(&mut session, "2026-12-11");

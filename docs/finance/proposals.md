@@ -12,9 +12,9 @@ Status: decided. Ryan decided PROP-8 items 1 to 4 on 2026-12-17. Revised 2026-12
 
 ## PROP-1 The inbox in brief
 
-- **PROP-1.1** Each change is its own card with its own approve and dismiss. (The command keeps the older name, `reject_proposal_change`, and is undone as "Dismiss Suggestion".) There is no "approve all" (D87, Ryan 2026-12-05). The order is the user's.
+- **PROP-1.1** Each change is its own card with its own approve and dismiss. (The command keeps the older name, `reject_proposal_change`, and is undone as "Dismiss Suggestion".) Clean budget changes for one month share a card, and one button approves the ones that are checked (PROP-11, D96). Nothing approves a whole inbox or a whole reply without the rows in front of the person. The order is the user's.
 - **PROP-1.2** An approved change runs through the normal command path: the same validation as a click, one undo step (R-REL-5). A `BulkEdit` snapshot is taken before the first apply from a proposal (D87).
-- **PROP-1.3** A change that depends on another (two moves out of the same envelope, a budget.set after a move) is not ordered by the importer. Each card is recomputed after every other change in the proposal is applied or undone (PROP-2.5), so its before figures are the real ones, and its `expect` is judged against the real figures too (PROP-4.3).
+- **PROP-1.3** A change that depends on another (two moves out of the same envelope, a budget.set after a move) is not ordered by the importer. Each card is recomputed after every other change in the proposal is applied or undone (PROP-2.5), so its before figures are the real ones, and its `expect` is judged against the real figures too (PROP-4.3). The changes of a group are read together (PROP-11).
 
 ## PROP-2 How a card is computed
 
@@ -180,8 +180,8 @@ This section decides the layout of every card. Where PROP-2 to PROP-5 say "the c
   2. A refusal (PROP-2.4, 3.7, 3.8, 3.9, 4.1.1). The sentence then only restates what was asked for and carries no before or after figure.
   3. Figures that moved: `These figures changed after you opened this card, so we haven't approved it yet. If they still look right, approve it again.` (PROP-2.5) and the mismatch line with both figures (PROP-4.3).
   4. Every PROP-3.4 warning, each with its name, amount and month.
-  5. The before and after figures of the PROP-3 table, with To Budget for each month whose To Budget changes (PROP-2.6). A month that doesn't change has no line here. This is how a change to an old month can't quietly lower this month's To Budget. `goal.create` has only after figures, and `rule.create` has none.
-  6. The AI's `reason`, as we read it and up to 280 characters, shown as the AI app's words and not ours. Reading it removes invisible characters and turns line breaks and runs of spaces into one space. A longer reason is cut at 280 characters and ends with `…`. The words are never rewritten. When there is none, nothing is shown. A refused card keeps it.
+  5. The before and after figures of the PROP-3 table, with To Budget for each month whose To Budget changes (PROP-2.6). Each change's figures are in its own row, and To Budget's lines come after every change. A month that doesn't change has no line here. This is how a change to an old month can't quietly lower this month's To Budget. `goal.create` has only after figures, and `rule.create` has none.
+  6. The AI's `reason`, inside its own change and before To Budget: under the envelope's or goal's name, or across the card under the figures for a rule, a refused change, or a name column too narrow to hold it. It is in quotes and `text-secondary`, never in a figure column, and shown as we read it and up to 280 characters. Reading it removes invisible characters and turns line breaks and runs of spaces into one space. A longer reason is cut at 280 characters and ends with `…`. The words are never rewritten and never clipped by the layout. A card with any reason says once that the quoted line in each change is the AI app's. VoiceOver says "The AI says" before every reason. With no reason, nothing is shown for that change. A refused card keeps it.
 - **PROP-9.5 Under Details.** In this order:
   1. For a categorize, the transaction itself (date, payee, account, amount), and how it counted before when that changes (PROP-9.6).
   2. `To Budget stays the same.` and its variants (PROP-2.8), `This changes a month that's already over.` (PROP-2.7) and `Later months build on this one, so their figures can change too.` (PROP-2.6).
@@ -201,7 +201,7 @@ This section decides the layout of every card. Where PROP-2 to PROP-5 say "the c
   | `internal_transfer`, row 10 (a transfer out of the budget with no envelope) | not counted in spending, debt paydown or savings until it has an envelope |
 
   The card gives this only when a categorize changes it (PROP-5.4). It gives the new way the transaction counts, and Details gives the old one too. The other `internal_transfer` rows take no envelope or don't change kind when they get one, so no words are needed for them. If a card ever reaches one, it says "a transfer between your own accounts".
-- **PROP-9.7 The AI's reason is the AI's.** A figure in `reason` isn't checked. That is why it sits apart from ours and is attributed. `docs/ai/veritas-proposal.md` should ask for one or two plain sentences, with no field names, no ISO dates, no ids and no accounting words the person hasn't used.
+- **PROP-9.7 The AI's reason is the AI's.** A figure in `reason` isn't checked. That is why it is quoted, gray, attributed to the AI app, spoken as "The AI says", and kept out of the figure columns. The attribution names the quoted line in each change, not every quoted word on the card: our own lines also quote notes, rule text and names the AI app asked for. `docs/ai/veritas-proposal.md` should ask for one or two plain sentences, with no field names, no ISO dates, no ids and no accounting words the person hasn't used.
 
 ### PROP-9 examples (cents, scenario of PROP-6 unless said)
 
@@ -236,8 +236,46 @@ This section decides the layout of every card. Where PROP-2 to PROP-5 say "the c
 - **PROP-10.6 What may not be claimed.** Not "private", "secure", "anonymous" or "stays on your Mac" about anything an AI app reads. Not that the AI's suggestions are advice, or are right. Not that only one named app can read the budget, unless the code enforces it. Not what any AI company does with data.
 - **PROP-10.7 The sheet follows the code.** The lists in PROP-10.2 and PROP-10.5 describe `crates/veritas-mcp/src/tools.rs` and the snapshot defaults as of this revision. A change that lets an AI app read more changes this section and the sheet in the same pull request.
 
+## PROP-11 Approving several changes at once (Fred, 2026-12-30; Ryan approved the screen)
+
+Replaces "There is no approve all" in PROP-1.1. There is still no control that approves a whole inbox or a whole reply without the rows in front of the person.
+
+1. **Who may be in a group.** Changes of one reply that are all `budget.set` or `budget.move`, for one month `M`, still waiting. A change joins only when its own card, computed alone against the budget as it is, has: no refusal, no name to choose, no PROP-3.4 warning, no moved figure (PROP-4.3), no large-change line (PROP-5) and can be approved.
+2. **One change per envelope.** Taken in the reply's order, a change whose envelope is already in the group stays a card of its own. So each envelope row belongs to exactly one change, and its box, figures and reason go with it.
+3. **Two or more.** A group has at least two members. Each month has its own group.
+4. **What each row shows.** The envelope's Budgeted and Available, before and after, as that change makes them. A move's two rows share one box. Unticking does not alter any row's figures, because no other member touches that envelope.
+5. **To Budget** is the core's read with the **ticked** changes applied, in the reply's order, to a scratch copy (PROP-2.1). The core computes it again for every change of the ticks. Swift never adds or subtracts. It is shown for `M`, and for this month too when `M` is earlier (PROP-2.6), only when it differs from before. When it does not, "To Budget stays the same." is under Details.
+6. **Warnings for the set.** Members are clean alone, but together can take To Budget below zero. Then this line is shown above the buttons, once for each month it is true of: `The checked changes leave To Budget {amount} below zero in {month}, so more is budgeted than you have.` It does not block.
+7. **Details** holds, once for the group: the past-month and later-months lines, and for each change without an amount `expect`, PROP-4.5's line with its envelopes named: `The AI app didn't say which amounts it saw for {names}, so we couldn't check whether they've changed since.` Each change's sentence comes first.
+8. **Title.** "{n} budget changes for {month}", written by the core; `n` counts members. The button names the number ticked. A move counts as one.
+9. **The reason** sits in its change's own row, shown as the AI app's words and not ours (PROP-9.4.6, 9.7), and never in a figure column.
+10. **Approving.** The click sends the ticked change ids and the group's fingerprint. The core rebuilds the group first. If a ticked change is no longer a member, or any figure, warning or To Budget differs, **nothing is applied**, the group refreshes and says: `These figures changed after you opened this card, so we didn't approve any of them. If they still look right, approve them again.` There is no "Approve Anyway" for a group: a change whose figures moved leaves the group and becomes its own card.
+11. **All or nothing.** The ticked changes run in order through the normal commands, each planned on the result of the one before, and are written in one transaction. If any fails, none is written and no decision is recorded.
+12. **One undo step,** "Approve Suggestions", or "Approve Suggestion" when only one is ticked. Undo puts every figure back to what it was before the group and every change back to waiting. The D87 snapshot is taken before the first apply from the reply, as now.
+13. **Unticked changes keep waiting,** with no decision recorded. Cards are recomputed afterwards (PROP-2.5). One left alone is a single card. One may now show a moved figure.
+14. **Dismiss** on a group dismisses the ticked changes, in one undo step. With nothing ticked, both buttons are off.
+15. **Ticks** start on, are not stored in the file, and survive a refresh while the screen stays open.
+
+**What makes this consent (with PROP-10.4).** Every change the button applies is on screen with its envelope and its before and after, without opening anything. The button says how many. The title says the month. A move reads as one box over its two envelopes. PROP-9.1's sentence for each change is its row's accessibility description and is under Details. PROP-10.4 still holds: the AI app cannot change the budget, and nothing changes until the person approves.
+
+### Examples (cents, `M` = this month, To Budget 31200, budgetIncome 500000, so large from 25000)
+
+Changes: A set Groceries 40000 → 45000. B move 4000 Dining → Fun money. C set Gifts 5000 → 11000.
+
+| # | Case | Expected |
+|---|---|---|
+| G-1 | all ticked | To Budget 31200 → **20200**, "Approve 3" |
+| G-2 | C unticked | To Budget 31200 → **26200**. C's row still shows 5000 → 11000. After approving, C is a single card with To Budget 26200 → 20200 |
+| G-3 | only B ticked | no To Budget row |
+| G-4 | a fourth change sets Groceries to 47000 | it stays a card of its own |
+| G-5 | a change of 25000 | own card (large) |
+| G-6 | To Budget 10000, two sets that each add 6000 | each is clean alone and both join. Together To Budget 10000 → **-2000**, with rule 6's line, button on |
+| G-7 | Gifts budgeted by hand before the click | nothing applied, group refreshed |
+| G-8 | Undo after G-1 | the three cells are 40000, Dining and Fun as before, 5000; To Budget 31200; all three waiting |
+
 ## PROP-7 What the code owes
 
+- Groups, the checked set's To Budget and the all-or-nothing approve of PROP-11, pinned by tests (G-1 to G-8).
 - Schema and Rust types for the `expect` keys of PROP-4.1, and `{ "toBudget": true }` for a move end (PROP-3.3).
 - The fixed strings of PROP-2 to PROP-5, pinned by tests, one per id.
 - One sentence per change from the card read (PROP-9.1), pinned by SC-1 to SC-14, and the visible and Details parts returned as separate fields so Swift doesn't sort them.

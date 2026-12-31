@@ -19,7 +19,7 @@ struct BillAndRuleWordsTests {
 	@Test func aBillWithMoreThanTheEditorShowsNeverSaysRule() {
 		// PLAN §10: Ryan never sees the word "rule" while creating or editing a bill.
 		#expect(BillWords.customParts == "Some settings can't be edited here.")
-		let words = [BillWords.customParts] + [BillAmountKind.about, .between].compactMap(BillWords.estimate)
+		let words = [BillWords.customParts] + [BillAmountKind.about, .between].compactMap { BillWords.estimate($0, adds: "40.00", isBill: true) }
 		#expect(!words.contains { $0.localizedCaseInsensitiveContains("rule") })
 	}
 
@@ -57,9 +57,19 @@ struct BillAndRuleWordsTests {
 	}
 
 	@Test func theEstimateLineFollowsTheAmountKind() {
-		#expect(BillWords.estimate(.exact) == nil)
-		#expect(BillWords.estimate(.about) == "Auto-post adds a transaction for this amount.")
-		#expect(BillWords.estimate(.between) == "Auto-post adds a transaction for the middle of the range.")
+		#expect(BillWords.estimate(.exact, adds: "90.00", isBill: true) == nil)
+		#expect(BillWords.estimate(.about, adds: "90.00", isBill: true) == "We add 90.00, and you correct it when the bill comes.")
+		#expect(BillWords.estimate(.between, adds: "2,500.00", isBill: false) == "We add 2,500.00, the middle of the range, and you correct it once you know the real amount.")
+	}
+
+	@Test func theSplitSaysTheNextPaymentsPartsAndWhatStaysAsItIs() {
+		let offer = { (escrow: Int64, asks: Bool) in BillSplitOffer(whole: 32_000, next: BillNextSplit(interest: 7_410, escrow: escrow, principal: 24_590 - escrow), asks: asks) }
+		let recorded = "Payments already recorded aren't split."
+		#expect(BillWords.splitLines(offer(0, false), format: format) == ["Next payment: 74.10 interest and 245.90 principal.", recorded])
+		#expect(BillWords.splitLines(offer(5_000, true), format: format) == [
+			"Next payment: 74.10 interest, 50.00 escrow and 195.90 principal.", "Mark Paid will ask for the interest the first time.", recorded
+		])
+		#expect(BillWords.splitLines(BillSplitOffer(whole: 32_000, next: nil, asks: true), format: format).count == 2, "no parts to show without a rate")
 	}
 
 	@Test func anEmptyPayeeOrCategoryReadsByName() {

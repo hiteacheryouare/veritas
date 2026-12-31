@@ -3,7 +3,8 @@ use super::card::{
 	NOT_IN_BUDGET, OVERBUDGETED, OVERSPENT, PAST_MONTH, RULE_MATCHES, RULE_MATCHES_NONE,
 	RULE_MATCHES_ONE, STALE, UNCHECKED,
 };
-use super::commands::{FIGURES_CHANGED, SPLIT_PARENT};
+use super::commands::{FIGURES_CHANGED, GROUP_CHANGED, SPLIT_PARENT};
+use super::group::{CHECKED_OVERBUDGETED, UNCHECKED_FOR};
 
 const SPEC: &str = include_str!("../../../../docs/finance/proposals.md");
 
@@ -24,6 +25,9 @@ fn the_card_strings_are_the_specs() {
 		("PROP-5.3", LARGE_NO_INCOME),
 		("PROP-5.4", LARGE_KIND),
 		("PROP-5.5", LARGE_SHARE),
+		("PROP-11.6", CHECKED_OVERBUDGETED),
+		("PROP-11.7", UNCHECKED_FOR),
+		("PROP-11.10", GROUP_CHANGED),
 	] {
 		assert!(
 			SPEC.contains(&format!("`{line}`")) || SPEC.contains(&format!("\"{line}\"")),

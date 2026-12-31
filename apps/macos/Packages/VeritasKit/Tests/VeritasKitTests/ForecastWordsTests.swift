@@ -69,12 +69,13 @@ struct ForecastWordsTests {
 
 	@Test func aFlowReadsFromItsAccountAndIncomeReadsTheOtherWay() {
 		let accounts = [ForecastAccount(accountId: "loan", name: "Car loan", offBudget: true, balance: 0)]
-		func flow(_ kind: ForecastFlowKind, category: String?, counterpart: String? = nil) -> ForecastFlow {
-			ForecastFlow(date: "2026-12-01", dueNow: false, accountId: "checking", accountName: "Checking", amount: 0, kind: kind, counterpartAccountId: counterpart, categoryId: nil, categoryName: category, billId: nil, name: "", certainty: .known)
+		func flow(_ kind: ForecastFlowKind, category: String?, counterpart: String? = nil, amount: Int64 = 0) -> ForecastFlow {
+			ForecastFlow(date: "2026-12-01", dueNow: false, accountId: "checking", accountName: "Checking", amount: amount, kind: kind, counterpartAccountId: counterpart, categoryId: nil, categoryName: category, billId: nil, name: "", certainty: .known)
 		}
 		#expect(words.route(flow(.expense, category: "Rent"), accounts: accounts) == "Checking → Rent")
 		#expect(words.route(flow(.income, category: "Salary"), accounts: accounts) == "Salary → Checking")
 		#expect(words.route(flow(.transfer, category: nil, counterpart: "loan"), accounts: accounts) == "Checking → Car loan")
+		#expect(words.route(flow(.transfer, category: nil, counterpart: "loan", amount: 5_000), accounts: accounts) == "Car loan → Checking")
 		#expect(words.route(flow(.transfer, category: nil), accounts: accounts) == "Checking")
 	}
 

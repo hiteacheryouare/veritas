@@ -22,7 +22,7 @@ struct BillsDoubleClickTests {
 		let before = Set(model.bills.map(\.id))
 		await model.startNew(filing)
 		model.editing?.draft.name = name
-		model.editing?.draft.accountId = J.checking
+		model.editing?.own = .account(accountId: J.checking)
 		model.editing?.draft.amount = .exact(amount: amount)
 		try #require(await model.save(), "\(model.editing?.problem ?? "")")
 		return try #require(model.cards.first { !before.contains($0.billId) })
@@ -248,7 +248,7 @@ struct BillsDoubleClickTests {
 			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: model)) }
 			defer { window.close() }
 			await model.startNew(.bill)
-			model.editing?.draft.accountId = J.checking
+			model.editing?.own = .account(accountId: J.checking)
 			model.editing?.draft.amount = .exact(amount: 1_100)
 			try #require(await window.until { window.center.isActive })
 			await window.settle(0.5)
@@ -307,8 +307,8 @@ struct BillsDoubleClickTests {
 			let otherAccount = try #require(other.transferAccountId)
 			await model.startNew(.bill)
 			model.editing?.draft.name = "Amber lamp"
-			model.editing?.draft.accountId = J.checking
-			model.editing?.draft.payeeId = other.id
+			model.editing?.own = .account(accountId: J.checking)
+			model.editing?.other = model.names.party(other.id)
 			model.editing?.draft.amount = .exact(amount: 1_100)
 			model.editing?.draft.autoPost = true
 			model.editing?.firstDate = "2099-01-15"

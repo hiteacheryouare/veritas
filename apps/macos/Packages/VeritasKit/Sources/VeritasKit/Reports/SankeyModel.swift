@@ -162,7 +162,7 @@ public final class SankeyModel {
 		await load()
 	}
 
-	/// What clicking a node opens, or `nil` for Shortfall, which has no rows.
+	/// What clicking a node opens, or `nil` for Shortfall and for a Total whose rows don't add up to it.
 	public func drilldown(_ node: SankeyNode) -> DrilldownModel? {
 		guard let report, ReportWords.drillAction(for: node) != nil else { return nil }
 		let caption = node.key.kind == .unallocated ? ReportWords.unallocatedCaption : nil

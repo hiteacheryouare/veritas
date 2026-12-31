@@ -4,17 +4,17 @@ import VeritasCore
 /// How a bill's schedule reads: "Monthly on the 1st", "Every 2 weeks".
 public enum BillWords {
 	/// docs/finance/bills.md BL-5 rule 13: a typed deposit links only when it matches the schedule's
-	/// payee, account, date and amount, and auto-posted rows always carry the link.
+	/// payee, account, date and amount, and the ones we add always carry the link.
 	public static func countedTwice(_ bill: BillSummary) -> String {
 		let paycheck = bill.filing == .paycheck
 		let noun = paycheck ? "paycheck" : "deposit"
 		switch bill.accountProblem {
 		case .notChosen:
-			return "This \(noun) has no account. Until you choose one, the forecast leaves it out, and we can't add it or record it as received."
+			return "This \(noun) has no account to go into. Until you choose one for Into, the forecast leaves it out, and we can't add it or record it as received."
 		case let problem? where problem == .otherClosed || problem == .otherDeleted:
-			return "This \(noun) comes from an account that \(problem == .otherClosed ? "is closed" : "was deleted"), so we won't add it or record it as received until you choose an open one under Payee. The forecast still expects the \(noun), so end it if it's stopped coming."
+			return "This \(noun) comes from an account that\(problem == .otherClosed ? "'s closed" : " was deleted"), so we won't add it or record it as received until you choose an open one for From. The forecast still expects the \(noun), so end it if it's stopped coming."
 		case let problem?:
-			return "This \(noun)'s account \(problem == .closed ? "is closed" : "was deleted"), so we can't add it or record it as received until you choose an open one below. The forecast still expects the \(noun), so one you type into another account is counted twice until you choose that account here."
+			return "This \(noun)'s account \(problem == .closed ? "is closed" : "was deleted"), so we can't add it or record it as received until you choose an open one for Into. The forecast still expects the \(noun), so one you type into another account is counted twice until you choose that account here."
 		case nil:
 			break
 		}
@@ -22,25 +22,27 @@ public enum BillWords {
 			return "We add \(paycheck ? "this paycheck" : "this deposit") on its date at the scheduled amount, so typing it in yourself makes two. If a different amount arrives, correct the one we added."
 		}
 		let (money, its) = paycheck ? ("this paycheck", "this paycheck's") : ("this money", "this one's")
-		return "Use Mark Received when \(money) arrives. If you type the deposit in yourself, the forecast counts it twice unless its payee, account, date and amount match \(its)."
+		return "Use Mark Received when \(money) arrives. If you type the deposit in yourself, the forecast counts it twice unless its payer, account, date and amount all match \(its)."
 	}
 
-	/// docs/finance/bills.md BL-6 rule 11: what saving `draft` does to the dates that passed while a
-	/// closed or deleted account stopped the bill. Nil when `draft` doesn't replace that account.
-	public static func replacesShutAccount(_ bill: BillSummary, with draft: BillDraft) -> String? {
-		guard bill.state == .active, bill.status == .missed, let saved = bill.draft, draft.date == saved.date else { return nil }
-		let repeats = if case .repeat = draft.date { true } else { false }
+	/// docs/finance/bills.md BL-6 rule 11: what saving `editing` does to the dates that passed while a
+	/// closed or deleted account stopped the bill. Nil when it doesn't replace that account.
+	public static func replacesShutAccount(_ bill: BillSummary, with editing: BillEditing) -> String? {
+		let date = editing.draft.date
+		guard bill.state == .active, bill.status == .missed, date == bill.draft?.date else { return nil }
+		let repeats = if case .repeat = date { true } else { false }
+		let receives = BillsModel.receives(bill.scheduledAmount)
+		let isFrom: Bool
 		switch bill.accountProblem {
-		case .otherClosed, .otherDeleted:
-			guard draft.payeeId != saved.payeeId else { return nil }
-		case .closed, .deleted:
-			guard draft.accountId != saved.accountId else { return nil }
-		case .notChosen, nil:
-			return nil
+		case .otherClosed, .otherDeleted: isFrom = receives
+		case .closed, .deleted: isFrom = !receives
+		case .notChosen, nil: return nil
 		}
+		let shut: KeyPath<BillParties, BillParty?> = isFrom ? \.from : \.to
+		guard editing.parties[keyPath: shut] != editing.opened[keyPath: shut] else { return nil }
 		guard repeats else {
-			let waits = bill.isIncome ? "waits until you use Mark Received" : "waits, unpaid, until you use Mark Paid"
-			return "Its date has already passed, so we won't add it on our own: saving sets Posting to Confirm first, and it \(waits)."
+			let choice = "\u{201C}\(youMark(bill.isIncome ? .getPaid : .paySomeone))\u{201D}"
+			return "Its date has already passed, so we won't add it ourselves. When you save, it switches to \(choice) and waits\(bill.isIncome ? "" : ", unpaid,") until you do."
 		}
 		let moves = "When you save, the next date moves to the first one from today, or to the last date if none are left, and we won't add the missed dates before it"
 		switch bill.flow {
@@ -241,13 +243,62 @@ public enum BillWords {
 	/// editor shows (`BillSummary.customRule`). Saving keeps those parts.
 	public static let customParts = "Some settings can't be edited here."
 
-	/// The editor's line under Auto-post for an estimated amount. Nil for an exact one.
-	public static func estimate(_ kind: BillAmountKind) -> String? {
-		switch kind {
+	/// Under We add it, what an estimated amount adds. Nil for an exact one.
+	public static func estimate(_ kind: BillAmountKind, adds: String, isBill: Bool) -> String? {
+		let correct = isBill ? "when the bill comes" : "once you know the real amount"
+		return switch kind {
 		case .exact: nil
-		case .about: "Auto-post adds a transaction for this amount."
-		case .between: "Auto-post adds a transaction for the middle of the range."
+		case .about: "We add \(adds), and you correct it \(correct)."
+		case .between: "We add \(adds), the middle of the range, and you correct it \(correct)."
 		}
+	}
+
+	// MARK: The editor's rows (docs/finance/bills.md BL-9)
+
+	public static let whatHappens = "What happens"
+	public static let pay = "Pay"
+	public static let from = "From"
+	public static let into = "Into"
+	public static let to = "To"
+	public static let yourAccounts = "Your accounts"
+	public static let everyoneElse = "Everyone else"
+
+	public static func happens(_ happens: BillHappens) -> String {
+		switch happens {
+		case .paySomeone: "Pay someone"
+		case .getPaid: "Get paid"
+		case .moveMoney: "Move money"
+		}
+	}
+
+	/// The row that says who adds the transaction.
+	public static func whenDue(_ filing: BillFiling, _ happens: BillHappens) -> String {
+		if filing == .paycheck { return "On payday" }
+		return happens == .getPaid ? "When it arrives" : "When it's due"
+	}
+
+	/// An upcoming card's foot says it too, in place of Mark Paid….
+	public static let addsItself = "We add it"
+
+	public static func youMark(_ happens: BillHappens) -> String {
+		happens == .getPaid ? "You mark it received" : "You mark it paid"
+	}
+
+	public static let splitInterest = "Split Off the Interest…"
+	public static let keepWhole = "Keep It Whole"
+
+	public static func comesOffTheLoan(_ whole: String) -> String {
+		"All \(whole) comes off the loan's balance."
+	}
+
+	/// What the form says before the interest is split off, one line each (BL-9 rule 13).
+	public static func splitLines(_ split: BillSplitOffer, format: MoneyFormat) -> [String] {
+		let next = split.next.map { next in
+			let interest = "\(format.amount(next.interest)) interest", principal = "\(format.amount(next.principal)) principal"
+			let parts = next.escrow == 0 ? "\(interest) and \(principal)" : "\(interest), \(format.amount(next.escrow)) escrow and \(principal)"
+			return "Next payment: \(parts)."
+		}
+		return [next, split.asks ? "Mark Paid will ask for the interest the first time." : nil, "Payments already recorded aren't split."].compactMap(\.self)
 	}
 
 	// MARK: The Bills page (BL-6)
@@ -454,8 +505,8 @@ public enum BillWords {
 	public static func splitLine(_ parts: [String?]) -> String { parts.compactMap(\.self).joined(separator: ", ") }
 
 	/// The word beside an active card's amount (BL-6 rule 7). A card holding
-	/// missed dates and today's says "due", which is true of all of it. An
-	/// auto-post bill says "due" too: its foot says it auto-posts.
+	/// missed dates and today's says "due", which is true of all of it. A
+	/// bill we add says "due" too: its foot says we add it.
 	public static func cardWord(_ card: BillCard) -> String {
 		if card.wait == .paidOff { return "owed" }
 		if card.partPaid != nil, card.status != .missed { return card.receives ? "still coming" : "still due" }
@@ -609,25 +660,12 @@ public enum BillWords {
 		"Moved \(name) to \(filing.page.title)"
 	}
 
-	/// Under the editor's Type row when a change below it changed what it is: the
-	/// direction, how often, or where a move goes (BL-7 rules 1 and 6).
-	public static func isNow(_ filing: BillFiling) -> String {
-		switch filing {
-		case .bill: "Your changes below make this a bill."
-		case .paycheck: "Your changes below make this a paycheck."
-		case .scheduled: "Your changes below make this a scheduled transaction, so it'll be on Automations."
-		}
-	}
-
 	/// The editor's "Next" row. Each date's own spaces don't break, so a line ends only between dates.
 	public static func nextDates(_ dates: [String]) -> String {
 		dates.map { day($0).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: "\u{00A0}· ")
 	}
 
 	public static let extraSettings = "Extra Conditions and Actions"
-	public static let direction = "Direction"
-	public static let moneyOut = "Money out"
-	public static let moneyIn = "Money in"
 
 	/// On the card of a move filed as a bill (BL-7 rule 4).
 	public static let notInLeftToPay = "Not in Left to pay"
@@ -787,8 +825,6 @@ public enum BillWords {
 		}
 	}
 
-	/// An upcoming auto-post card's foot, in place of Mark Paid….
-	public static let addsItself = "Auto-posts"
 
 	public static func status(_ status: BillStatus, isIncome: Bool) -> String {
 		switch status {

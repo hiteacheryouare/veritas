@@ -159,9 +159,9 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, due: newInterest == nil ? nil : LoanPaymentDue(interest: nil, blank: nil, countedTwice: twice(payment.interest)), rateE8: 9_800_000, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : paysOff.map { .paysOff(credit: $0) }, principalFunding: 0, principalFundingAsked: 0, asks: asks)
 	}
 	@Guarded var billLoan: BillLoan?
-	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? {
-		try read("billLoan")
-		return billLoan
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm {
+		try read("billForm")
+		return BillForm.quiet(for: bill, loan: billLoan)
 	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { true }
 	func bills(today: String) async throws -> [BillSummary] {

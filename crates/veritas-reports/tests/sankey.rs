@@ -37,7 +37,7 @@ fn income_index(graph: &Sankey) -> Option<usize> {
 		.position(|node| node.kind == NodeKind::Income)
 }
 
-/// Every (node, value) flowing into Income, then every one flowing out of it.
+/// Every (node, value) flowing into Total, then every one flowing out of it.
 type Named = Vec<(String, i64)>;
 
 fn sides(graph: &Sankey) -> (Named, Named) {
@@ -200,6 +200,41 @@ fn st8_x3_shortfall_when_spending_exceeds_income() {
 		named(&[("Housing", 90_000), ("Eating out", 40_000)])
 	);
 	assert_eq!(value(&graph, NodeKind::Unallocated), 0);
+}
+
+#[test]
+fn st8_rule_6_the_total_opens_its_rows_only_when_they_add_up_to_it() {
+	let mut book = book();
+	book.row("Pay", "CHK", "2027-05-01", 520_000)
+		.in_category("Paycheck");
+	book.row("Rent", "CHK", "2027-05-02", -180_000)
+		.in_category("Rent");
+	book.row("Food", "CHK", "2027-05-03", -62_000)
+		.in_category("Groceries");
+	book.transfer("Saved", "CHK", "SAV", "2027-05-04", -40_000)
+		.in_category("Savings");
+	book.row("Low pay", "CHK", "2027-06-01", 210_000)
+		.in_category("Paycheck");
+	book.row("June rent", "CHK", "2027-06-02", -180_000)
+		.in_category("Rent");
+	book.row("June food", "CHK", "2027-06-03", -65_000)
+		.in_category("Groceries");
+	book.transfer("Loan", "CHK", "LOAN", "2027-06-04", -30_000)
+		.in_category("Loan principal");
+
+	let (surplus, _) = graph(&book, month("2027-05"));
+	let total = surplus.node(&NodeKind::Income).unwrap();
+	assert_eq!(total.value, Money::from_minor(520_000));
+	assert_eq!(total.rows, ids(&["Pay"]));
+	assert_eq!(value(&surplus, NodeKind::Unallocated), 238_000);
+
+	let (short, _) = graph(&book, month("2027-06"));
+	let total = short.node(&NodeKind::Income).unwrap();
+	assert_eq!(value(&short, NodeKind::Shortfall), 65_000);
+	assert_eq!(total.value, Money::from_minor(275_000));
+	assert!(total.rows.is_empty(), "the paycheck alone isn't 275,000");
+	assert_eq!(value(&short, NodeKind::DebtPaydown), 30_000);
+	assert_eq!(value(&short, NodeKind::Unallocated), 0);
 }
 
 #[test]

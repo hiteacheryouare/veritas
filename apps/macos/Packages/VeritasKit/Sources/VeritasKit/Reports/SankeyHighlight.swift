@@ -160,7 +160,7 @@ extension SankeyReport {
 	}
 
 	/// The node whose transactions a click opens. A flow opens the end that
-	/// isn't Income: a source's flow into Income opens the source, and every
+	/// isn't Total: a source's flow into Total opens the source, and every
 	/// other flow opens the node it reaches, whose rows are the flow's rows.
 	public func drillNode(_ target: SankeyTarget) -> SankeyNode? {
 		switch target {

@@ -3,6 +3,7 @@
 mod account_type;
 mod accounts;
 mod ai_snapshot;
+mod bill_editor;
 mod bill_tools;
 mod bills;
 mod bills_calendar;
@@ -68,6 +69,10 @@ pub use ai_snapshot::{
 	AiSnapshotAmounts, AiSnapshotExport, AiSnapshotOptions, MAX_TRANSACTION_MONTHS,
 	MAX_TRANSACTIONS, ai_snapshot_defaults,
 };
+pub use bill_editor::{
+	BillEnvelopes, BillForm, BillHappens, BillNextSplit, BillParties, BillParty, BillSplitOffer,
+	switch_bill,
+};
 pub use bill_tools::{
 	BillInterestTwice, BillLine, BillLineChange, BillLoan, BillPaidDate, BillPayment,
 	BillPaymentLine, BillPaymentPreview, BillRest, BillWait, ImportBillOffer, LoanPaymentPart,
@@ -75,10 +80,9 @@ pub use bill_tools::{
 };
 pub use bills::{
 	BillAccountProblem, BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail,
-	BillDraft, BillExtras, BillFiling, BillFilingChoices, BillFinish, BillFrequency, BillIconPick,
-	BillPicture, BillReadOnlyReason, BillRepeat, BillRepeatEnd, BillRepeatPattern, BillState,
-	BillStatus, BillSummary, BillWeekday, BillWeekend, UpcomingBill, bill_extra_warning,
-	preview_bill_dates,
+	BillDraft, BillExtras, BillFiling, BillFinish, BillFrequency, BillIconPick, BillPicture,
+	BillReadOnlyReason, BillRepeat, BillRepeatEnd, BillRepeatPattern, BillState, BillStatus,
+	BillSummary, BillWeekday, BillWeekend, UpcomingBill, bill_extra_warning, preview_bill_dates,
 };
 pub use bills_calendar::{BillsCalendar, CalendarDay, CalendarEntry, CalendarState};
 pub use bills_page::{
@@ -197,9 +201,10 @@ pub use packets::StatementPacketText;
 pub use paycheck_bill::{DepositCadence, PaycheckDates, paycheck_dates};
 pub use proposals::{
 	BridgeIngest, ProposalApproval, ProposalCard, ProposalCardStatus, ProposalChangeState,
-	ProposalChoice, ProposalDetail, ProposalFigure, ProposalImported, ProposalPick,
-	ProposalRefKind, ProposalSource, ProposalSummary, ProposalToBudget, ProposalTransaction,
-	ProposalUnresolved, ProposalValue, proposal_instructions,
+	ProposalChoice, ProposalDetail, ProposalFigure, ProposalGroup, ProposalGroupApproval,
+	ProposalImported, ProposalPick, ProposalRefKind, ProposalSource, ProposalSummary,
+	ProposalToBudget, ProposalTransaction, ProposalUnresolved, ProposalValue,
+	proposal_instructions,
 };
 pub use records::{
 	AccountGroup, AccountGroupSummary, AccountSummary, AuditCheck, AuditFinding, BackupInfo,

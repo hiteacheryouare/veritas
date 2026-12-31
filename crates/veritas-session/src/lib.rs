@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod amount_scale;
 mod background;
 mod backup;
+pub mod bill_editor;
 pub mod bill_offers;
 pub mod bills;
 pub mod budget_age;
@@ -76,6 +77,7 @@ pub use session::{
 	Backend, Clock, DB_FILE, InterestProblem, METADATA_FILE, Session, SessionOptions,
 };
 pub use shared::SharedSession;
+pub use sheet::Trial;
 pub use snapshot::{
 	SNAPSHOTS_DIR, Snapshot, SnapshotReason, list_snapshots, prune_snapshots, restore_snapshot,
 	take_snapshot,

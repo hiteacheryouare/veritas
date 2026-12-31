@@ -896,6 +896,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 				filed_as: None,
 				icon: None,
 				lines: None,
+				parties: None,
 			},
 		},
 	);

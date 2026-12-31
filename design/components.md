@@ -380,7 +380,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 ## Sidebar rows
 
 - System sidebar list; symbol in `text-secondary`, label in `text-primary`; the current row on neutral `surface-selected`.
-- A count is the system `.badge(n)`, only when something waits on the person.
+- A count sits at the row's trailing edge, inside the current row's fill, only when something waits on the person.
 - Section rows drag to reorder (`.onMove`), with a context menu: Move Up, Move Down, Hide from Sidebar. See `layouts.md` §8.
 - The budget switcher's context menu starts with Rename…, which edits the name in place.
 
