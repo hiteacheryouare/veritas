@@ -1,6 +1,7 @@
 //! FC-1, Payments recorded before the schedule: past rows nothing links that a
-//! schedule's own dates and terms fit. They leave the monthly series and help say
-//! what the schedule feeds. Nothing is linked, and nothing else reads them.
+//! schedule's own dates and terms fit. They leave the monthly series and the Not
+//! forecast note, and help say what the schedule feeds. Nothing is linked, and
+//! nothing else reads them.
 
 use std::collections::{BTreeMap, BTreeSet};
 

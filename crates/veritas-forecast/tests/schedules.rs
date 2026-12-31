@@ -2395,6 +2395,18 @@ fn fc_1_an_ended_bill_takes_no_earlier_row_and_two_bills_never_share_one() {
 }
 
 #[test]
+fn fc_1_earlier_payments_with_no_envelope_are_forecast() {
+	let mut book = Book::household();
+	for month in HALF_YEAR {
+		from_payee(book.row("CHK", &format!("{month}-03"), -150_000));
+	}
+	assert_eq!(projected(&book).not_forecast, cents(150_000));
+	new_bill(&mut book, "Rent", -150_000, json!([]));
+	assert_eq!(projected(&book).not_forecast, cents(0));
+	assert_eq!(next_month(&book), -150_000);
+}
+
+#[test]
 fn fc_1_a_new_paycheck_takes_the_deposits_recorded_before_it() {
 	let paid = |amount: i64| {
 		let mut book = Book::household();

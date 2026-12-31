@@ -741,7 +741,8 @@ impl<'a> Forecaster<'a> {
 						row.decision,
 						Decision::MisfiledTransferCategory | Decision::AddedInterest
 					);
-				let is_known = self.bill_rows.has(row) || known.repeats(&row.id);
+				let is_known =
+					self.bill_rows.has(row) || self.earlier.has(row) || known.repeats(&row.id);
 				if row.is_primary() && spending && !covered && !is_known {
 					total = total
 						.checked_sub(row.amount.minor())
