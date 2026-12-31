@@ -279,7 +279,7 @@ fn benches(c: &mut Criterion) {
 	drop(session);
 
 	// R-PERF-2 with a loan: its rate and the unpaid interest typed for it
-	// (INT-11.1) are followed on every command.
+	// (INT-11.1) are followed on every command that writes a transaction.
 	let owing = root.join("owing");
 	veritas_actual::import_actual_zip(&fixture(), &owing).unwrap();
 	let mut session = BenchSession::open(&owing, SessionOptions::default()).unwrap();
