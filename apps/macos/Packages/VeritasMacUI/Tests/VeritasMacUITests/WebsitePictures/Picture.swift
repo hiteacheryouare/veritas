@@ -67,7 +67,7 @@ enum Picture {
 
 	/// Draws what `window` shows in each appearance and writes it, cropped, to the website's folder.
 	static func take(_ name: String, _ appearances: [Appearance], in window: TakeoverWindow, crop: Crop = .whole) async throws {
-		let shown = onScreen ? show(window.host) : nil
+		let shown = onScreen ? try await show(window.host) : nil
 		defer { shown?.contentView = nil; shown?.close() }
 		if shown != nil { await window.settle(1) }
 		let drawing = shown ?? window.window
@@ -87,16 +87,14 @@ enum Picture {
 
 	/// Moves `host` into a borderless window on screen and makes it key in the active app.
 	/// Borderless, so a view taller than the screen keeps its size.
-	static func show(_ host: NSView) -> NSWindow {
+	static func show(_ host: NSView) async throws -> NSWindow {
 		host.window?.contentView = nil
 		let shown = Shown(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
 		shown.animationBehavior = .none
 		shown.isReleasedWhenClosed = false
 		shown.contentView = host
 		shown.center()
-		NSApp.setActivationPolicy(.regular)
-		NSApp.activate()
-		shown.makeKeyAndOrderFront(nil)
+		try await ScreenPicture.bringForward(shown)
 		return shown
 	}
 

@@ -17,8 +17,6 @@ struct WebsiteWindowPictureTests {
 		let name: String
 		let screen: Screen
 		var appearances: [Picture.Appearance] = [.light, .dark]
-		/// In the window's points, top-left origin. Nil keeps the whole window.
-		var crop: CGRect? = nil
 		var prepare: @MainActor @Sendable (ScreenPicture.Stage) async throws -> Void = { _ in }
 
 		var testDescription: String { name }
@@ -31,24 +29,19 @@ struct WebsiteWindowPictureTests {
 		Window(name: "bills", screen: .bills),
 		Window(name: "bills-calendar", screen: .bills) { stage in
 			try await stage.choose(segment: 1, of: "bills.view")
+			_ = try await stage.element("bills.calendar")
 		},
 		Window(name: "automations", screen: .automations),
 		Window(name: "dashboard", screen: .reports),
 		Window(name: "net-profit", screen: .netProfit),
 		Window(name: "sankey", screen: .sankey),
-		Window(name: "palette", screen: .budget, appearances: [.light], crop: paletteArea) { stage in
+		Window(name: "palette", screen: .budget, appearances: [.light]) { stage in
 			stage.workspace.isPaletteShown = true
 			try await stage.settle()
 			let field = try #require(stage.window.firstResponder as? NSTextView, "the palette's field has the keys")
 			field.insertText("sav", replacementRange: field.selectedRange())
 		}
 	]
-
-	/// The palette sits a fifth of the way down the window, centered.
-	nonisolated static let paletteArea = CGRect(
-		x: (ScreenPicture.size.width - Size.palette) / 2 - 24, y: ScreenPicture.size.height * 0.2 - 24,
-		width: Size.palette + 48, height: 400
-	)
 
 	/// One window at a time; about ten seconds each, from the trial runs of the views and a margin for the app's own.
 	static func plan() -> (windows: Int, minutes: Int) {
@@ -83,11 +76,13 @@ struct WebsiteWindowPictureTests {
 				workspace.go(to: .screen(window.screen))
 				let stage = ScreenPicture.Stage(workspace, appearance: appearance, defaults: defaults)
 				defer { stage.close() }
+				try await ScreenPicture.bringForward(stage.window)
 				try await stage.settle()
 				try await window.prepare(stage)
 				try await stage.settle()
-				let whole = try await ScreenPicture.capture(stage.window)
-				try Picture.write(try window.crop.map { try ScreenPicture.crop(whole, to: $0) } ?? whole, named: window.name, appearance)
+				ScreenPicture.overlayScrollers(in: stage.window.contentView)
+				try await stage.settle()
+				try Picture.write(try await ScreenPicture.capture(stage.window), named: window.name, appearance)
 			}
 		}
 	}
@@ -102,18 +97,26 @@ extension ScreenPicture.Stage {
 
 	/// Presses segment `index` of the segmented control `identifier`, as VoiceOver would.
 	func choose(segment index: Int, of identifier: String) async throws {
+		let found = try await element(identifier)
+		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
+		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
+		let segments = ConfirmButtonPressTests.attribute("AXChildren", of: found) as? [NSObject] ?? []
+		try #require(segments.indices.contains(index), "\(identifier) has a segment \(index)")
+		_ = segments[index].perform(NSSelectorFromString("accessibilityPerformPress"))
+	}
+
+	/// The element with accessibility identifier `identifier`, waiting up to five seconds for it to appear.
+	func element(_ identifier: String) async throws -> NSObject {
 		let frame = try #require(window.contentView?.superview)
 		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
 		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
 		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
-		var control: NSObject?
-		for _ in 0..<100 where control == nil {
-			control = ConfirmButtonPressTests.element(identifier, in: frame)
-			if control == nil { try await Task.sleep(for: .milliseconds(50)) }
+		var found: NSObject?
+		for _ in 0..<100 where found == nil {
+			found = ConfirmButtonPressTests.element(identifier, in: frame)
+			if found == nil { try await Task.sleep(for: .milliseconds(50)) }
 		}
-		let found = try #require(control, "\(identifier) is in the window")
-		let segments = ConfirmButtonPressTests.attribute("AXChildren", of: found) as? [NSObject] ?? []
-		try #require(segments.indices.contains(index), "\(identifier) has a segment \(index)")
-		_ = segments[index].perform(NSSelectorFromString("accessibilityPerformPress"))
+		return try #require(found, "\(identifier) is in the window")
 	}
 }

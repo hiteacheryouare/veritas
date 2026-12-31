@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import SwiftUI
 import Testing
 import VeritasDesign
@@ -34,15 +35,52 @@ enum ScreenPicture {
 			window.contentViewController = hosting
 			window.setContentSize(size)
 			window.center()
-			NSApp.setActivationPolicy(.regular)
-			NSApp.activate()
-			window.makeKeyAndOrderFront(nil)
 		}
 
 		func close() {
 			window.orderOut(nil)
 			window.close()
 		}
+	}
+
+	/// Makes this process the active app and `window` its key and main window, so controls and the
+	/// window's buttons draw as they do in use. The window ignores the pointer, so nothing under it hovers.
+	static func bringForward(_ window: NSWindow) async throws {
+		useOverlayScrollers()
+		window.ignoresMouseEvents = true
+		window.acceptsMouseMovedEvents = false
+		NSApp.setActivationPolicy(.regular)
+		window.makeKeyAndOrderFront(nil)
+		window.makeMain()
+		NSApp.activate()
+		if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+		if !NSApp.isActive {
+			let pid = getpid()
+			await Task.detached {
+				let app = AXUIElementCreateApplication(pid)
+				AXUIElementSetMessagingTimeout(app, 2)
+				_ = AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+			}.value
+		}
+		for _ in 0..<60 where !(NSApp.isActive && window.isKeyWindow && window.isMainWindow) {
+			try await Task.sleep(for: .milliseconds(50))
+			if NSApp.isActive, !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+		}
+		try #require(NSApp.isActive, "the test process is the active app")
+		try #require(window.isKeyWindow && window.isMainWindow, "the picture's window is key and main")
+		overlayScrollers(in: window.contentView)
+	}
+
+	/// Overlay scroll bars for this process only, the way a trackpad Mac shows them. The Mac's own setting is untouched.
+	static func useOverlayScrollers() {
+		UserDefaults.standard.setVolatileDomain(["AppleShowScrollBars": "WhenScrolling"], forName: UserDefaults.argumentDomain)
+		NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
+	}
+
+	static func overlayScrollers(in view: NSView?) {
+		guard let view else { return }
+		if let scroll = view as? NSScrollView { scroll.scrollerStyle = .overlay }
+		view.subviews.forEach(overlayScrollers)
 	}
 
 	/// What the window server shows of `window`, at the display's scale, without its shadow.
