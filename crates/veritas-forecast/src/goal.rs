@@ -79,6 +79,9 @@ impl GoalEta {
 				optimistic,
 				pessimistic,
 			} => match pessimistic {
+				Reach::At(pessimistic) if pessimistic == optimistic => {
+					format!("Around {}", month_name(month))
+				}
 				Reach::At(pessimistic) => format!(
 					"Around {}, somewhere between {} and {}",
 					month_name(month),
