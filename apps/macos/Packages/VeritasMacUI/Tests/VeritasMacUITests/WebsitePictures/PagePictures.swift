@@ -157,7 +157,7 @@ enum PagePictures {
 					ForecastScreen(workspace: workspace, model: forecast)
 				}
 				defer { window.close() }
-				try await Picture.take("what-ifs", [.light], in: window)
+				try await Picture.take("what-ifs", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 740)))
 			}
 		},
 		WebsitePicture(name: "magic-money-connect", appearances: [.light]) {
