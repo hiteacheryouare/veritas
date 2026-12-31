@@ -279,10 +279,10 @@ enum PagePictures {
 		  "format": "veritas.proposal",
 		  "version": 1,
 		  "basedOn": { "budgetId": "\(budget)", "asOf": "\(asOf)" },
-		  "title": "December tune-up",
+		  "title": "Groceries and Home Repairs",
 		  "changes": [
-		    { "id": "c1", "op": "budget.set", "month": "2026-12", "category": { "categoryId": "\(groceries)", "name": "Groceries" }, "amount": "600.00", "expect": { "budgeted": "560.00" }, "reason": "Holiday meals usually cost more, so this gives you a little extra room for the rest of December." },
-		    { "id": "c2", "op": "budget.move", "month": "2026-12", "from": { "categoryId": "\(repairs)", "name": "Home Repairs" }, "to": { "toBudget": true }, "amount": "100.00", "expect": { "fromAvailable": "1500.00" }, "reason": "Home Repairs has $1,500.00 waiting, so $100.00 of it can be free for something closer." }
+		    { "id": "c1", "op": "budget.set", "month": "2026-12", "category": { "categoryId": "\(groceries)", "name": "Groceries" }, "amount": "600.00", "expect": { "budgeted": "560.00" }, "reason": "Holiday meals usually push grocery costs up over the rest of December." },
+		    { "id": "c2", "op": "budget.move", "month": "2026-12", "from": { "categoryId": "\(repairs)", "name": "Home Repairs" }, "to": { "toBudget": true }, "amount": "100.00", "expect": { "fromAvailable": "1500.00" }, "reason": "Home Repairs already has $1,500.00 set aside, so it can spare $100.00 this month." }
 		  ]
 		}
 		```
