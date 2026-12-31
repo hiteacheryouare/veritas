@@ -135,6 +135,7 @@ struct PaymentFixSheet: View {
 	let model: PaymentFixModel
 	let desk: CardDesk
 	@State private var isConfirming = false
+	@State private var press = SavePress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -163,7 +164,7 @@ struct PaymentFixSheet: View {
 				Button(ReportCardWords.cancel, role: .cancel) { dismiss() }
 					.buttonStyle(.secondary)
 			} else {
-				Button(ReportCardWords.skip) { if !NSEvent.isRepeatClick() { Task { await model.advance() } } }
+				Button(ReportCardWords.skip) { if !NSEvent.isRepeatClick(), press.mayLeave() { Task { await model.advance() } } }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("paymentFix.skip")
 			}
@@ -178,8 +179,8 @@ struct PaymentFixSheet: View {
 				.disabled(model.row == nil)
 				.accessibilityIdentifier("paymentFix.open")
 			} else {
-				Button(model.isLast ? ReportCardWords.save : ReportCardWords.saveAndContinue) {
-					guard !NSEvent.isRepeatClick() else { return }
+				SaveButton(saveTitle, press: press) {
+					guard !NSEvent.isRepeatClick(), !press.isBusy else { return }
 					if model.purpose.confirmation != nil { isConfirming = true } else { save() }
 				}
 				.buttonStyle(.primary)
@@ -189,12 +190,16 @@ struct PaymentFixSheet: View {
 			}
 		}
 		.purposeConfirmation(model.purpose.confirmation, isPresented: $isConfirming) { save() }
+		.readsBeforeSaving(model.purpose.linesToRead, $press)
 		.task { await model.load() }
 		.containerIdentifier("sheet.paymentFix")
 	}
 
+	private var saveTitle: String { model.isLast ? ReportCardWords.save : ReportCardWords.saveAndContinue }
+
 	private func save() {
-		Task { if await model.save() { dismiss() } }
+		let index = model.index
+		$press.save(saveTitle, lines: { model.purpose.linesToRead }, why: { model.index == index ? model.problem : "" }, by: { await model.save(having: $0) }) { _ in dismiss() }
 	}
 
 	private func question(_ payment: ReportTransaction) -> some View {
@@ -214,7 +219,10 @@ struct PaymentFixSheet: View {
 			} else {
 				ScreenState(kind: .loading).frame(minHeight: 100)
 			}
-			if let problem = model.problem { ProblemNote(text: problem) }
+			if let problem = model.problem {
+				ProblemNote(text: problem)
+					.revealsInDialog("paymentFix.problem")
+			}
 		}
 		.font(.text(.body))
 	}

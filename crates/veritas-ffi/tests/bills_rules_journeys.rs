@@ -27,12 +27,14 @@ use serde_json::{Value, json};
 use veritas_ffi::{
 	BillAccountProblem, BillAmount, BillDate, BillDraft, BillFiling, BillFrequency, BillIconPick,
 	BillRepeat, BillRepeatEnd, BillState, BillStatus, BillWeekend, CancelToken, Change, Command,
-	EntityKind, FfiError, RuleAccess, RuleAction, RuleActionOp, RuleCondition, RuleConditionOp,
-	RuleConditionsOp, RuleDraft, RuleField, RuleSource, RuleStage, RuleValue, Session,
-	TransactionDraft,
+	EntityKind, FfiError, InterestArrives, InterestBasis, InterestCommand, InterestCompounds,
+	InterestPosting, InterestProblem, InterestRateDraft, RuleAccess, RuleAction, RuleActionOp,
+	RuleCondition, RuleConditionOp, RuleConditionsOp, RuleDraft, RuleField, RuleSource, RuleStage,
+	RuleValue, SavingsInterest, Session, TransactionDraft,
 };
 
 const CHECKING: &str = "79664b3b-072e-442d-9082-0c1e02c242c0";
+const SAVINGS: &str = "91c4a470-079c-4d7c-ab80-575788e5dc9d";
 const SAVINGS_TRANSFER: &str = "6f3425f0-a50b-4997-a827-f445037e53f9";
 const LANDLORD: &str = "8adebb90-d2c2-481b-8403-3d35ae4fa1b9";
 const CITY_POWER: &str = "91c8df64-c2b7-4d28-a462-f481a46e1cc2";
@@ -1152,6 +1154,65 @@ fn pausing_resuming_skipping_editing_and_ending_bills_matches_actual_over_a_mont
 		"November's transfer and its leg, none after the end"
 	);
 	assert_eq!(count(&ours, "rent"), 1, "December skipped");
+}
+
+#[test]
+fn interest_that_cant_be_added_is_kept_as_a_problem_and_never_stops_the_bills() {
+	let scratch = Scratch::new("failed-interest");
+	let base = household_base(&scratch);
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-10-31");
+	perform(
+		&session,
+		Command::Interest {
+			command: InterestCommand::SaveSavings {
+				account_id: SAVINGS.to_owned(),
+				interest: SavingsInterest {
+					is_on: true,
+					posting: InterestPosting::AddIt,
+					arrives: InterestArrives::EveryMonth,
+					compounds: InterestCompounds::EveryDay,
+					last_arrived: Some("2026-09-30".to_owned()),
+					category_id: Some(INCOME.to_owned()),
+					rate: Some(InterestRateDraft {
+						from: None,
+						rate_e8: 4_400_000,
+						basis: InterestBasis::Apy,
+						forgives_unpaid: false,
+					}),
+				},
+			},
+			today: "2026-10-31".to_owned(),
+			shown: None,
+			previewed: None,
+		},
+	);
+	session.close().unwrap();
+	let veto = "ALTER TABLE interest_periods ADD COLUMN cowboy_veto INTEGER \
+		CONSTRAINT \"the disk said no\" CHECK (period_end = 0)";
+	sqlite(&scratch, "veritas").execute_batch(veto).unwrap();
+
+	let session = reopen(&scratch, "veritas");
+	see(&session, "2026-11-02");
+	let ran = session.maintain("2026-11-02".to_owned()).unwrap();
+	assert_eq!(ran.interest_added, None);
+	let state = session.state().unwrap();
+	assert_eq!(state.schedule_problem, None);
+	let Some(InterestProblem::Failed { message }) = state.interest_problem else {
+		panic!("{:?}", state.interest_problem);
+	};
+	assert!(message.contains("the disk said no"), "{message}");
+	assert_eq!(
+		bill_on(&session, "rent", "2026-11-02").status,
+		BillStatus::Paid,
+		"the bills still post"
+	);
+
+	disk_says_yes(&scratch, "veritas", "interest_periods");
+	let ran = session.maintain("2026-11-02".to_owned()).unwrap();
+	assert_eq!(ran.interest_added.unwrap().entries, 1);
+	assert_eq!(session.state().unwrap().interest_problem, None);
+	session.close().unwrap();
 }
 
 #[test]
@@ -3732,7 +3793,7 @@ fn a_range_bill_takes_its_smaller_amount_first_and_reads_actuals_either_way() {
 		bill: water(-6_000, -4_000),
 	});
 	assert!(
-		matches!(&refused, Err(FfiError::Invalid { message }) if message == "Put the smaller amount first"),
+		matches!(&refused, Err(FfiError::Invalid { message }) if message == "Put the smaller amount first."),
 		"{refused:?}"
 	);
 	let ours = scratch.join("ours.zip");
@@ -4327,7 +4388,7 @@ fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edi
 				actions: vec![set(RuleField::Category, id(UTILITIES))],
 				conditions_op: RuleConditionsOp::And,
 			},
-			"Set the bill's category with the bill's own field.",
+			"Set the bill's envelope with the bill's own field.",
 		),
 		(
 			veritas_ffi::BillExtras {

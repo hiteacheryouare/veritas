@@ -201,6 +201,9 @@ public final class WorkspaceModel {
 	@ObservationIgnored public var isEditingElsewhere: @MainActor () -> Bool = { false }
 	/// A conflict choice is being carried out.
 	public private(set) var isResolvingConflict = false
+	private var heldFailure: (error: any Error, session: any BudgetSession, operation: Operation)?
+	/// How checks have failed. One that keeps failing the same way alerts once, until one works or the budget is opened again.
+	private var saidNotAdded: Set<ErrorPresentation> = []
 	/// The budget a Delete is waiting on the user's word for.
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
@@ -211,7 +214,7 @@ public final class WorkspaceModel {
 	public private(set) var interest: InterestOverview?
 	/// The last read of it failed, so there is no list rather than an old one.
 	public private(set) var interestFailed = false
-	/// Interest the daily run added by itself, for the toast that can take it back.
+	/// Interest the daily run or a change added, changed or took out by itself, for the toast that can take it back.
 	public private(set) var interestNews: InterestNews?
 	/// Rows that look like interest we added to a loan, which a file from Actual came back without (INT-13).
 	public private(set) var lostLoanInterest: UInt32 = 0
@@ -413,9 +416,18 @@ public final class WorkspaceModel {
 	/// The path `localSettings` keeps the open budget's settings under. It
 	/// follows the budget's file, never ahead of the settings themselves.
 	@ObservationIgnored private(set) var settingsDocument: URL?
+	/// The core's last unfiltered totals for each combined register, so one opens with its figures (ST-12).
+	/// Each is good only for the session and `changeCount` it was read at: after any edit or reopen the register shows loading until it reads again.
+	@ObservationIgnored private var registerTotalsSeen: [String: (totals: RegisterTotals, stamp: RegisterTotalsStamp)] = [:]
+	@ObservationIgnored private var sessionsOpened = 0
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
 	/// Observed: `canEditDashboards` and `canPlanTransfers` read it.
-	private(set) var session: (any BudgetSession)?
+	private(set) var session: (any BudgetSession)? {
+		didSet {
+			sessionsOpened += 1
+			registerTotalsSeen = [:]
+		}
+	}
 	@ObservationIgnored private var retry: (@MainActor () async -> Void)?
 	@ObservationIgnored private var maintenance: Task<Void, Never>?
 	/// Commits the core has announced, counted on the thread that made them,
@@ -698,6 +710,7 @@ public final class WorkspaceModel {
 			destination = chosen
 		}
 		isResolvingConflict = true
+		defer { presentHeldFailure() }
 		let resolution: ConflictResolution
 		do {
 			resolution = try await library.resolveConflict(in: session, keeping: side, setAsideAt: destination)
@@ -1269,7 +1282,7 @@ public final class WorkspaceModel {
 			let file = try await make(session)
 			return self.session === session ? file : nil
 		} catch {
-			if isShowing(session) { present(error, during: .export) }
+			presentHoldingForConflict(error, about: session, during: .export)
 			return nil
 		}
 	}
@@ -1540,7 +1553,7 @@ public final class WorkspaceModel {
 			let review = try await session.actualExportReview(hasStatementPages: hasPages)
 			return self.session === session ? ActualExport(session: session, review: review) : nil
 		} catch {
-			if isShowing(session) { present(error, during: .export) }
+			presentHoldingForConflict(error, about: session, during: .export)
 			return nil
 		}
 	}
@@ -2007,12 +2020,12 @@ public final class WorkspaceModel {
 				throw failure
 			}
 			#endif
-			let added = try await performed(command, in: session)
+			let effect = try await performed(command, in: session)
 			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
 			recorded(stepCount)
-			if let added { interestNews = InterestNews(step: stepCount, added: added) }
+			if let effect { interestNews = InterestNews(step: stepCount, effect: effect) }
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			let effects = await cardEffects(in: session)
 			await refresh(rereadsPictures: CardShelf.mayChangePicture(command))
@@ -2291,7 +2304,7 @@ public final class WorkspaceModel {
 	}
 
 	@discardableResult
-	private func performed(_ command: Command, in session: any BudgetSession) async throws -> InterestAdded? {
+	private func performed(_ command: Command, in session: any BudgetSession) async throws -> InterestEffect? {
 		let isSafe = !CardShelf.mayChangePicture(command)
 		if isSafe { pictureSafeCommands += 1 }
 		defer { if isSafe { pictureSafeCommands -= 1 } }
@@ -2400,7 +2413,7 @@ public final class WorkspaceModel {
 			if let notice = overview.documentNotice { await session.noticeShown(notice) }
 			// Solved, so the next one is news even when it reads the same. Until it has been
 			// tried since opening, no problem says nothing.
-			if hasMaintained, overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
+			if hasMaintained, overview.unaddedEntries == nil { dismissals.restore(NoticeDismissals.schedules) }
 			if !overview.isChecking, overview.snapshotProblem == nil { dismissals.restore(NoticeDismissals.snapshots) }
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			await refreshInterest(from: session)
@@ -2416,7 +2429,8 @@ public final class WorkspaceModel {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
 		} catch {
-			guard isShowing(session) else { return }
+			// A conflict's choice ends with a refresh of its own.
+			guard self.session === session, !isResolvingConflict else { return }
 			present(error, isRefresh: true)
 		}
 	}
@@ -2455,6 +2469,10 @@ public final class WorkspaceModel {
 			isReadAlert = operation == .read
 			alert = self.retry == nil ? content.withoutRetry : content
 		}
+	}
+
+	func sayItKeepsChanging() {
+		(retry, isReadAlert, alert) = (nil, false, ErrorPresentation.keepsChanging)
 	}
 
 	/// Every open screen reads its figures again, though nothing changed.
@@ -2734,6 +2752,39 @@ public final class WorkspaceModel {
 		return localSettings.registerColumnWidths(for: document, register: scope.settingsKey)
 	}
 
+	private func registerTotalsKey(_ scope: RegisterScope) -> String? {
+		settingsDocument.map { "\($0.path(percentEncoded: false))|\(scope.settingsKey)" }
+	}
+
+	var registerTotalsStamp: RegisterTotalsStamp {
+		RegisterTotalsStamp(session: sessionsOpened, change: changeCount)
+	}
+
+	public func seenRegisterTotals(_ scope: RegisterScope) -> RegisterTotals? {
+		guard let key = registerTotalsKey(scope), let seen = registerTotalsSeen[key] else { return nil }
+		guard seen.stamp == registerTotalsStamp else {
+			registerTotalsSeen[key] = nil
+			return nil
+		}
+		return seen.totals
+	}
+
+	/// `stamp` is taken when the read began, so a read an edit or a reopen overtook is never kept.
+	func rememberRegisterTotals(_ totals: RegisterTotals, for scope: RegisterScope, readAt stamp: RegisterTotalsStamp) {
+		guard let key = registerTotalsKey(scope), stamp == registerTotalsStamp else { return }
+		registerTotalsSeen[key] = (totals, stamp)
+	}
+
+	/// Reads a combined register's totals before it's opened, and again after each edit. A failure
+	/// stays quiet and keeps nothing, so the register shows loading and reads them itself.
+	public func preloadRegisterTotals(_ scope: RegisterScope) async {
+		guard seenRegisterTotals(scope) == nil else { return }
+		let stamp = registerTotalsStamp
+		if case .success(let read)? = await attempt({ try await $0.registerTotals(scope, filter: RegisterModel.unfiltered) }) {
+			rememberRegisterTotals(read, for: scope, readAt: stamp)
+		}
+	}
+
 	public func rememberRegisterColumnWidths(_ widths: RegisterColumnWidths, for scope: RegisterScope) {
 		guard let document = settingsDocument else { return }
 		localSettings.setRegisterColumnWidths(widths, for: document, register: scope.settingsKey)
@@ -2856,8 +2907,8 @@ public final class WorkspaceModel {
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
 			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: kept) { [weak self, weak opened] error in
-				guard let self, let opened, self.isShowing(opened) else { return }
-				present(error)
+				guard let self, let opened else { return }
+				presentHoldingForConflict(error, about: opened)
 			}
 			settings.onBackupRead = { [weak self, weak settings] backup in
 				if backup.lastAt != nil, backup.lastProblem == nil, backup.lastNote == nil { self?.dismissals.restore(NoticeDismissals.backup) }
@@ -2867,12 +2918,13 @@ public final class WorkspaceModel {
 			startBridge(for: opened)
 			// A reload can run inside the write this would wait for.
 			if !Self.isReloadingFromElsewhere { await movePacketsAndPinsIntoFile() }
-			hasMaintained = false
+			(hasMaintained, saidNotAdded) = (false, [])
 			do {
 				noteInterest(try await opened.maintainAddingInterest())
 				hasMaintained = true
 			} catch {
-				present(error)
+				present(error, during: .maintaining)
+				saidNotAdded.insert(Self.notAdded(error))
 			}
 			// maintain() may have changed state(): a failed schedule run or snapshot shows its banner now.
 			await refresh()
@@ -2926,12 +2978,30 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// Whether a failure in the background is about the budget the window
-	/// shows. Keeping a conflict's other version closes this session before
-	/// the window has the new one.
-	private func isShowing(_ session: any BudgetSession) -> Bool {
-		self.session === session && !isResolvingConflict
+	/// Keeping a conflict's other version closes this session, which can fail
+	/// a call that was running. So a failure meanwhile waits to see whether
+	/// the window still shows this budget. What the person asked for comes
+	/// before a check, which runs again.
+	private func presentHoldingForConflict(_ error: any Error, about session: any BudgetSession, during operation: Operation = .change) {
+		guard self.session === session else { return }
+		if isResolvingConflict {
+			if heldFailure == nil || heldFailure?.operation == .maintaining { heldFailure = (error, session, operation) }
+		} else {
+			present(error, during: operation)
+			if operation == .maintaining { saidNotAdded.insert(Self.notAdded(error)) }
+		}
 	}
+
+	/// An alert about the choice itself comes first. The next check reports again what still fails.
+	private func presentHeldFailure() {
+		guard let held = heldFailure else { return }
+		heldFailure = nil
+		guard session === held.session, alert == nil else { return }
+		present(held.error, during: held.operation)
+		if held.operation == .maintaining { saidNotAdded.insert(Self.notAdded(held.error)) }
+	}
+
+	private static func notAdded(_ error: any Error) -> ErrorPresentation { ErrorPresentation(error, during: .maintaining).kind }
 
 	private func startMaintenance(of session: any BudgetSession) {
 		maintenance?.cancel()
@@ -2945,11 +3015,13 @@ public final class WorkspaceModel {
 					do {
 						let added = try await session.maintainAddingInterest()
 						guard !Task.isCancelled, self.session === session else { return }
+						self.saidNotAdded = []
+						if self.heldFailure?.operation == .maintaining { self.heldFailure = nil }
 						self.noteInterest(added)
 						await self.refresh()
 					} catch {
-						// Closing, reopening or resolving a conflict can cut a call short, and that isn't worth an alert.
-						if !Task.isCancelled, self.isShowing(session) { self.present(error) }
+						// Closing or reopening can cut a call short, and that isn't worth an alert.
+						if !Task.isCancelled, !self.saidNotAdded.contains(Self.notAdded(error)) { self.presentHoldingForConflict(error, about: session, during: .maintaining) }
 					}
 				}
 			}
@@ -2959,7 +3031,11 @@ public final class WorkspaceModel {
 	private func noteInterest(_ added: InterestAdded?) {
 		guard let added, added.entries > 0 else { return }
 		stepCount += 1
-		interestNews = InterestNews(step: stepCount, added: added)
+		noteInterest(.added(added), step: stepCount)
+	}
+
+	func noteInterest(_ effect: InterestEffect, step: Int) {
+		interestNews = InterestNews(step: step, effect: effect)
 	}
 
 	private func refreshTags(of session: any BudgetSession) async {

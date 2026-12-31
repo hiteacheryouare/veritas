@@ -620,7 +620,7 @@ fn series_lines(
 		.map(|(index, line)| {
 			let refuse = |problem: &str| {
 				CoreError::Invalid(format!(
-					"{} {problem}, so this card can't be drawn.",
+					"{} {problem}, so we can't show this card.",
 					line_label(index, line)
 				))
 			};
@@ -636,9 +636,9 @@ fn series_lines(
 				.trim();
 			let accounts = match line.get("accounts") {
 				None => None,
-				Some(Json::Null) => return Err(refuse("has its accounts set to null")),
+				Some(Json::Null) => return Err(refuse("has no accounts chosen")),
 				value => account_list(value, "line accounts")
-					.map_err(|_| refuse("lists accounts Veritas can't read"))?,
+					.map_err(|_| refuse("lists accounts we don't recognize"))?,
 			};
 			Ok(SeriesLine {
 				id,

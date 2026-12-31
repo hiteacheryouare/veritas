@@ -71,6 +71,75 @@ struct InterestTypingTests {
 		}
 	}
 
+	@Test func returnAsksOnceAboutALoansRateAboveAHundred() async throws {
+		try await InterestScreens.on {
+			try await PinnedClock.hold { clock in
+				let workspace = try await InterestScreens.workspace(.plain)
+				let editor = await InterestScreens.page(workspace, "carloan").rateEditor()
+				let seen = Seen()
+				let window = TakeoverWindow(size: CGSize(width: 500, height: 500)) { RatePopover(model: editor, allRates: {}) { seen.isDone = true } }
+				defer { window.close() }
+				try await window.waitForTextFocus()
+				try await window.selectAllAndType("425")
+				await clock.press(.return, in: window)
+				_ = try await Press.find("rate.warning", in: window)
+				await clock.pressAgain(.return, in: window)
+				#expect(!seen.isDone, "nobody has read the question yet")
+
+				clock.moveOn()
+				try await window.selectAllAndType("430")
+				#expect(await window.until { Press.element("rate.warning", in: window.host) == nil }, "it was about the rate typed before")
+				await clock.press(.return, in: window)
+				_ = try await Press.find("rate.warning", in: window)
+				#expect(!seen.isDone, "another rate is asked about again")
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				#expect(await window.until { seen.isDone }, "\(editor.problem ?? "")")
+			}
+		}
+	}
+
+	/// A refusal can come and go with each figure typed, and what's typed has to stay in sight.
+	@Test func aRefusalNeverScrollsTheFieldBeingTypedInOutOfView() async throws {
+		try await InterestScreens.on {
+			let workspace = try await InterestScreens.workspace(.notCharged)
+			_ = await workspace.report { ($0 as? StubSession)?.interestStore.isOctoberCleared = true }
+			let model = LoanDetailsModel(workspace: workspace, accountID: "carloan", accountName: "Car loan")
+			await model.load()
+			let window = TakeoverWindow(size: WorkspaceWindow.minimumSize) { PresentedOnce(size: .small) { LoanDetailsSheet(model: model) {} } }
+			defer { window.close() }
+			try await Press.press("loan.more", in: window)
+			_ = try await Press.find("loan.day", in: window)
+			let scroll = try #require(window.scrollViews().max { $0.frame.height < $1.frame.height })
+			try #require(await window.until(10) { (scroll.documentView?.frame.height ?? 0) > scroll.contentSize.height + 1 }, "the smallest window can't show all of it")
+			await window.settle(0.5)
+			// The rate is at the top of the form, and the refusal comes in under all of it.
+			let field = try #require(TakeoverWindow.textField(in: scroll) { $0.stringValue == model.rateText })
+			let isSeen = { scroll.convert(scroll.bounds, to: nil).insetBy(dx: -1, dy: -1).contains(field.convert(field.bounds, to: nil)) }
+			let isTypedIn = { (window.window.firstResponder as? NSTextView)?.delegate === field }
+			try await window.focusField(model.rateText)
+			scroll.contentView.scroll(to: .zero)
+			scroll.reflectScrolledClipView(scroll.contentView)
+			try await window.type("1")
+			try #require(isSeen(), "the field starts in view")
+
+			for day: UInt8 in [20, 12, 20] {
+				model.paymentDay = day
+				let isRefused = day == 20
+				#expect(await window.until { (Press.element("loan.problem", in: window.host) != nil) == isRefused })
+				await window.settle(0.8)
+				if isRefused {
+					let document = try #require(scroll.documentView)
+					let refusalEnd = document.frame.height - Spacing.s5
+					try #require(refusalEnd - field.convert(field.bounds, to: document).minY > scroll.contentSize.height, "the field and the refusal can't both be in view")
+				}
+				try #require(isTypedIn(), "another window took the keys, so nothing here is being typed in")
+				#expect(isSeen(), "the field stays in view on day \(day)")
+			}
+			#expect(scroll.contentView.bounds.minY > 0, "it still scrolls towards the refusal")
+		}
+	}
+
 	@Test func theRowsRateOpensWhereItIs() async throws {
 		try await InterestScreens.on {
 			let model = await InterestScreens.page(try await InterestScreens.workspace(.waiting), "savings")
@@ -146,6 +215,190 @@ struct InterestTypingTests {
 						#expect(await window.until(10) { window.center.entries.isEmpty }, "\(dialog.name) closes")
 					}
 				}
+			}
+		}
+	}
+
+	// MARK: Adding a loan
+
+	private struct Adding: View {
+		let model: AccountsModel
+		@State private var isAdding = true
+
+		var body: some View {
+			Color.clear.newAccountSheet(isPresented: $isAdding, model: model, kind: .personalLoan)
+		}
+	}
+
+	/// New Account with a loan typed into it, and the ids of the accounts there were.
+	private func addingALoan(rate: String?) async throws -> (window: TakeoverWindow, model: AccountsModel, before: Set<String>) {
+		let model = AccountsModel(workspace: try await InterestScreens.workspace(.plain))
+		await model.load()
+		let window = TakeoverWindow { Adding(model: model) }
+		_ = try await Press.find("newAccount.add", in: window)
+		try await window.waitForTextFocus()
+		try await window.type("Boat loan")
+		if let rate {
+			_ = try await Press.find("loan.rate", in: window)
+			// The rate is the first field with nothing in it.
+			try await window.focusField("")
+			try await window.type(rate)
+		}
+		return (window, model, Set(model.open.map(\.id)))
+	}
+
+	private func added(to before: Set<String>, _ model: AccountsModel) async throws -> [AccountDetail] {
+		await model.load()
+		return model.open.filter { !before.contains($0.id) }
+	}
+
+	@Test func aLoanAddedWithARateOpensLoanDetailsOnce() async throws {
+		try await InterestScreens.on {
+			for key in [TakeoverWindow.Key.escape, .return] {
+				let (window, model, before) = try await addingALoan(rate: "6.5")
+				defer { window.close() }
+				_ = try await Press.enabled("newAccount.add", in: window)
+				await window.press(.return)
+				_ = try await Press.enabled("loan.save", in: window)
+				#expect(await window.until { Press.element("newAccount.add", in: window.host) == nil })
+				#expect(window.center.entries.count == 1, "Loan details took New Account's place")
+				#expect(await window.until { (window.window.firstResponder as? NSTextView)?.delegate is FocusingTextField }, "the payment has the keys: \(String(describing: window.window.firstResponder))")
+				let loans = try await added(to: before, model)
+				#expect(loans.map(\.name) == ["Boat loan"])
+
+				await window.press(key)
+
+				#expect(await window.until { window.center.entries.isEmpty }, "\(key) reaches Loan details")
+				#expect(await !window.until(1) { !window.center.entries.isEmpty }, "it opens only once")
+				#expect(try await added(to: before, model).map(\.id) == loans.map(\.id), "\(key) leaves the loan there")
+			}
+		}
+	}
+
+	@Test func aLoanAddedWithoutARateOpensNothing() async throws {
+		try await InterestScreens.on {
+			let (window, model, before) = try await addingALoan(rate: nil)
+			defer { window.close() }
+			_ = try await Press.enabled("newAccount.add", in: window)
+			await window.press(.return)
+			#expect(await window.until { window.center.entries.isEmpty })
+			#expect(await !window.until(1) { !window.center.entries.isEmpty })
+			#expect(try await added(to: before, model).count == 1)
+		}
+	}
+
+	/// Return still reaches New Account while it fades out.
+	@Test func pressingAddTwiceAddsOneLoan() async throws {
+		try await InterestScreens.on {
+			let (window, model, before) = try await addingALoan(rate: "6.5")
+			defer { window.close() }
+			try await Press.press("newAccount.add", times: 2, in: window)
+			_ = try await Press.enabled("loan.save", in: window)
+			#expect(try await added(to: before, model).count == 1)
+		}
+	}
+
+	/// Return as it reaches Loan details: pressed again, or still held.
+	@Test func theReturnThatAddsALoanNeverSavesItsDetails() async throws {
+		try await InterestScreens.on {
+			let clock = OpeningPress.clock, start = ProcessInfo.processInfo.systemUptime
+			defer { OpeningPress.clock = clock }
+			for isHeld in [false, true] {
+				OpeningPress.clock = { start }
+				let (window, _, _) = try await addingALoan(rate: "6.5")
+				defer { window.close() }
+				_ = try await Press.enabled("newAccount.add", in: window)
+				try #require(window.keyDown(.return, at: start))
+				#expect(await window.until {
+					window.keyDown(.return, isRepeat: isHeld, at: start)
+					return Press.element("loan.save", in: window.host).map(Press.isEnabled) == true
+				})
+				let later = isHeld ? start + 5 : start
+				OpeningPress.clock = { later }
+				for _ in 0..<5 {
+					window.keyDown(.return, isRepeat: isHeld, at: later)
+					await window.settle(0.1)
+				}
+				#expect(window.center.entries.count == 1, "\(isHeld ? "a held" : "a second") Return leaves Loan details open")
+
+				OpeningPress.clock = { start + 10 }
+				window.keyDown(.return, at: start + 10)
+				#expect(await window.until { window.center.entries.isEmpty }, "a Return of its own saves")
+			}
+		}
+	}
+
+	@Observable final class Opened {
+		var isAdding = true
+	}
+
+	private struct Reopening: View {
+		let model: AccountsModel
+		@Bindable var opened: Opened
+
+		var body: some View {
+			Color.clear.newAccountSheet(isPresented: $opened.isAdding, model: model)
+		}
+	}
+
+	/// The last one is still fading out, with its name in it and Add turned off.
+	@Test func newAccountOpenedAgainRightAfterAddingStartsOver() async throws {
+		try await InterestScreens.on {
+			let model = AccountsModel(workspace: try await InterestScreens.workspace(.plain)), opened = Opened()
+			await model.load()
+			let before = Set(model.open.map(\.id))
+			let window = TakeoverWindow { Reopening(model: model, opened: opened) }
+			defer { window.close() }
+			for name in ["Rainy day", "Travel"] {
+				try await window.waitForTextFocus()
+				try await window.type(name)
+				_ = try await Press.enabled("newAccount.add", in: window)
+				try #require(window.keyDown(.return))
+				try #require(await window.until { !opened.isAdding }, "\(name) is added")
+				guard name == "Rainy day" else { break }
+				opened.isAdding = true
+				await window.settle(0.8)
+				#expect(window.center.entries.count == 1)
+				#expect(TakeoverWindow.textField(in: window.host) { $0.stringValue == name } == nil, "it opens empty")
+			}
+			#expect(try await added(to: before, model).map(\.name).sorted() == ["Rainy day", "Travel"])
+		}
+	}
+
+	@Test func newAccountStaysWhileItsLoanIsAddedAndOpensNothingWhenSomeoneTriedToLeave() async throws {
+		try await InterestScreens.on {
+			let (window, model, before) = try await addingALoan(rate: "6.5")
+			defer { window.close() }
+			let (finish, finishes) = AsyncStream.makeStream(of: Void.self)
+			_ = await model.workspace.report { ($0 as? StubSession)?.beforeAccountAdded = { for await _ in finish { break } } }
+			_ = try await Press.enabled("newAccount.add", in: window)
+			try #require(window.keyDown(.return))
+			await window.settle(0.6)
+			window.keyDown(.escape)
+			await window.settle(0.6)
+			#expect(window.center.entries.count == 1 && Press.element("newAccount.add", in: window.host) != nil, "it stays while the loan is being added")
+
+			finishes.yield()
+			#expect(await window.until { window.center.entries.isEmpty }, "and closes once it's there")
+			#expect(await !window.until(1) { !window.center.entries.isEmpty }, "nothing opens after it")
+			#expect(try await added(to: before, model).map(\.name) == ["Boat loan"])
+		}
+	}
+
+	/// The press is still being checked, so leaving takes it back.
+	@Test func leavingNewAccountBeforeItStartsAddingAddsNothing() async throws {
+		try await InterestScreens.on {
+			for leave in ["escape", "closeTop"] {
+				let (window, model, before) = try await addingALoan(rate: "6.5")
+				defer { window.close() }
+				let steps = model.workspace.stepCount
+				_ = try await Press.enabled("newAccount.add", in: window)
+				try #require(window.keyDown(.return))
+				if leave == "escape" { try #require(window.keyDown(.escape)) } else { window.center.closeTop() }
+				#expect(await window.until { window.center.entries.isEmpty }, "\(leave) closes it")
+				#expect(await !window.until(1) { !window.center.entries.isEmpty })
+				#expect(model.workspace.stepCount == steps, "\(leave) adds nothing")
+				#expect(try await added(to: before, model).isEmpty)
 			}
 		}
 	}

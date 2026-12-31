@@ -96,25 +96,29 @@ struct BudgetScreen: View {
 			next: { Task { await screen.nextMonth() } }
 		) : nil)
 		.focusedSceneValue(\.budgetMenu, menuActions)
-		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+		.pageKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
 			guard screen.editing == nil, !isTypingInAField, let action = BudgetKeys.action(for: press.key, modifiers: press.modifiers) else {
 				return .ignored
 			}
 			switch action {
-			case .moveSelection(let step): screen.moveSelection(by: step)
-			case .moveToGroup(let step): screen.moveSelectionToGroup(by: step)
+			case .moveSelection(let step):
+				screen.moveSelection(by: step)
+				SelectionSpeech.say(Self.spokenSelection(screen))
+			case .moveToGroup(let step):
+				screen.moveSelectionToGroup(by: step)
+				SelectionSpeech.say(Self.spokenSelection(screen))
 			case .moveMonth(let step):
 				guard isMultiMonth else { return .ignored }
 				Task { await screen.moveFocus(by: step) }
 			}
 			return .handled
 		}
-		.onKeyPress(.return) {
+		.pageKeyPress(.return) {
 			guard screen.editing == nil, !isTypingInAField, let selection = screen.selection else { return .ignored }
 			screen.beginEditing(selection)
 			return .handled
 		}
-		.onKeyPress(characters: CharacterSet(charactersIn: "0123456789.,+-*/^(")) { press in
+		.pageKeyPress(characters: CharacterSet(charactersIn: "0123456789.,+-*/^(")) { press in
 			guard screen.editing == nil, !isTypingInAField, let selection = screen.selection else { return .ignored }
 			screen.beginEditing(selection)
 			screen.editing?.type(press.characters)
@@ -504,5 +508,13 @@ struct OldScaleNotice: View {
 	var body: some View {
 		Notice(.info, text) { Task { await dismiss() } }
 			.accessibilityIdentifier("oldScaleNotice")
+	}
+}
+
+extension BudgetScreen {
+	/// The selected envelope as its row reads.
+	static func spokenSelection(_ screen: BudgetScreenModel) -> String? {
+		guard let id = screen.selection, let envelope = screen.envelope(id) else { return nil }
+		return EnvelopeRowView.spoken(envelope, isIncome: screen.group(of: id)?.isIncome == true, format: screen.format)
 	}
 }

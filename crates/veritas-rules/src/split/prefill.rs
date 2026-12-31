@@ -1,7 +1,7 @@
 use veritas_domain::{AccountId, CivilDate, CoreError, Money, ScheduleId, TransactionId};
 
 use super::{LoanBook, less, month_end};
-use crate::interest::{LaterInterest, LoanPayment, NoPrefill};
+use crate::interest::{Adds, LaterInterest, LoanPayment, NoPrefill, StillAdded};
 use crate::linked::LinkedRows;
 
 /// The interest a payment to a tracked loan is due to carry (INT-4.2), before
@@ -9,12 +9,12 @@ use crate::linked::LinkedRows;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prefill {
 	pub due: Result<Money, NoPrefill>,
-	/// How much interest would be new, which is more than nothing when a later
-	/// payment only keeps the field blank.
-	new: Option<Money>,
+	/// How much interest would be new, which can be more than nothing when the
+	/// field stays blank.
+	new: Money,
 	later: Vec<LaterInterest>,
-	/// Interest added to the balance that nothing has covered yet.
-	added: Money,
+	added: StillAdded,
+	/// The last day the rows dated by then hold.
 	added_through: Option<CivilDate>,
 }
 
@@ -24,7 +24,8 @@ pub struct CountedTwice {
 	pub through: CivilDate,
 	/// How much of the payment's interest.
 	pub amount: Money,
-	/// The most of it that is new, 0 when none is.
+	/// What to fill in instead: what is new, or more where less would pay the
+	/// loan past what is owed.
 	pub new: Money,
 	/// The later payments that have interest already, oldest first.
 	pub later: Vec<LaterInterest>,
@@ -76,24 +77,29 @@ impl Prefill {
 		};
 		let due = tracked.due_with(&payment)?;
 		let (new, mut later) = match due {
-			Ok(due) => (Some(due), Vec::new()),
-			Err(NoPrefill::LaterPayment(_)) => {
-				let (new, later) = tracked.new_beside_later(&payment)?;
-				(Some(new), later)
-			}
-			Err(_) => (None, Vec::new()),
+			Ok(due) => (due, Vec::new()),
+			Err(NoPrefill::LaterPayment(_)) => tracked.new_beside_later(&payment)?,
+			Err(NoPrefill::Added) => tracked.new_inside(&payment)?,
 		};
 		later.sort_by_key(|paid| paid.on);
-		let rows = tracked.rows.iter();
+		let rows = tracked.added_by(on);
+		let booked = rows.iter().filter_map(|row| row.id.as_ref());
+		let booked: Vec<&TransactionId> = booked.collect();
+		let held = tracked.periods.iter().filter(|period| {
+			let row = period.transaction.as_ref();
+			row.is_some_and(|row| booked.contains(&row))
+		});
+		let typed = rows
+			.iter()
+			.filter(|row| matches!(row.adds, Some(Adds::Unpaid { .. })));
+		let typed = typed.map(|row| row.date);
+		let added_through = held.map(|period| period.days().through).chain(typed).max();
 		Ok(Some(Prefill {
 			due,
 			new,
 			later,
-			added: tracked.uncovered(on)?,
-			added_through: rows
-				.filter(|row| row.added && row.date <= on)
-				.map(|row| row.date)
-				.max(),
+			added: tracked.still_added(on, book.owed(on))?,
+			added_through,
 		}))
 	}
 
@@ -104,14 +110,14 @@ impl Prefill {
 		(due > Money::ZERO).then_some(due)
 	}
 
-	pub fn counted_twice(&self, interest: Money) -> Option<CountedTwice> {
-		let new = self.new?;
-		let amount = less(interest, new).min(self.added);
+	pub fn counted_twice(&self, interest: Money, principal: Money) -> Option<CountedTwice> {
+		let above = less(interest, self.new);
+		let amount = self.added.counted_twice(above, principal);
 		let through = self.added_through?;
 		(amount > Money::ZERO).then_some(CountedTwice {
 			through,
 			amount,
-			new,
+			new: self.new.max(less(interest, self.added.left(principal))),
 			later: self.later.clone(),
 		})
 	}

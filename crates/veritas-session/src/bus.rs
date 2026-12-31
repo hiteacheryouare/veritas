@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use veritas_domain::{
-	BudgetData, Change, CivilDate, CoreError, EntityRef, ReadOnlyReason, Row, SecretChange, Store,
-	StoreTransaction, TransactionId, ValueUpdates,
+	BudgetData, Change, CivilDate, CoreError, EntityRef, LocalTime, ReadOnlyReason, Row,
+	SecretChange, Store, StoreTransaction, TransactionId, ValueUpdates,
 };
 
 use crate::lock::WriterLock;
@@ -266,6 +266,10 @@ impl<S: Store> CommandBus<S> {
 	/// is set, each row counts as of its own date.
 	pub fn set_today(&mut self, today: CivilDate) {
 		self.today = Some(today);
+	}
+
+	pub fn set_local_time(&mut self, time: LocalTime) {
+		self.data.local_time = time;
 	}
 
 	/// Closes the store and hands back the subscribers.

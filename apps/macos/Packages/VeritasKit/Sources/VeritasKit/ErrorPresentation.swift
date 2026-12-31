@@ -27,6 +27,8 @@ public enum Operation: Hashable, Sendable {
 	case creating
 	case importing
 	case export
+	/// The check that adds auto-posted transactions and interest.
+	case maintaining
 }
 
 /// What the app does with each error, as contracts/errors.md lays it out.
@@ -119,6 +121,16 @@ public enum ErrorPresentation: Hashable, Sendable {
 		return self
 	}
 
+	/// The same for one problem each time it happens, whatever its details say.
+	var kind: ErrorPresentation {
+		if case .alert(let alert) = self { .alert(ErrorAlert(title: alert.title, message: alert.message)) } else { self }
+	}
+
+	static let keepsChanging = ErrorAlert(
+		title: "We couldn't finish checking this",
+		message: "The budget or what you entered changed each time we checked, so we stopped without changing anything. Try again in a moment."
+	)
+
 	private static func storage(during operation: Operation) -> ErrorAlert {
 		switch operation {
 		case .change:
@@ -133,6 +145,11 @@ public enum ErrorPresentation: Hashable, Sendable {
 			ErrorAlert(title: "We couldn't import that budget", offersRetry: true)
 		case .export:
 			ErrorAlert(title: "We couldn't export this budget", offersRetry: true)
+		case .maintaining:
+			ErrorAlert(
+				title: "We couldn't add auto-posted transactions or interest",
+				message: "Your balances may be missing some of them. We'll try again every few minutes while this budget is open, and add them as soon as we can."
+			)
 		}
 	}
 

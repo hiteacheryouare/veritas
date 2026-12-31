@@ -7,6 +7,13 @@ struct PurposeChoices: Sendable {
 	let envelopes: [EnvelopeGroup]
 	let debt: KindTarget
 	let savings: KindTarget
+
+	static func read(_ session: any BudgetSession, today: String = WorkspaceModel.today()) async throws -> PurposeChoices {
+		PurposeChoices(
+			envelopes: try await session.budgetMonth(Month(date: today) ?? Month(year: 2026, month: 1), today: today).groups.filter { !$0.hidden },
+			debt: try await session.kindTarget(.debtPrincipal), savings: try await session.kindTarget(.savings)
+		)
+	}
 }
 
 /// R-XFER-4's question for money leaving the budget and LN-17's for money
@@ -90,6 +97,9 @@ public final class TransferPurposeModel {
 	/// What the core asks about these two accounts.
 	public private(set) var question: TransferQuestion?
 	@ObservationIgnored private var preselected: Answer?
+	@ObservationIgnored private var preselectedCategory: String?
+	/// The budget's `changeCount` when the envelopes were read.
+	@ObservationIgnored private var loadedAt = 0
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 
@@ -131,16 +141,19 @@ public final class TransferPurposeModel {
 	public var leavesWarning: String? {
 		guard let question, let envelope = question.leaves, !isIncome(categoryID) else { return nil }
 		return question.borrowed
-			? "Borrowed money isn't income, so this deposit moves out of \(envelope)."
-			: "Money from \(question.outsideName) isn't income, so this deposit moves out of \(envelope)."
+			? "Borrowed money isn't income, so this deposit moves out of \(endWithPeriod(envelope))"
+			: "Money from \(question.outsideName) isn't income, so this deposit moves out of \(endWithPeriod(envelope))"
 	}
 
 	/// Opens on the core's answer, and keeps one the person gave while the money still goes the same way.
 	public func ask(_ question: TransferQuestion) {
 		let turned = self.question.map { $0.incoming != question.incoming } ?? false
+		let isSameAccount = self.question?.outsideAccountId == question.outsideAccountId
 		self.question = question
 		let opens = question.answer.map(Answer.init)
 		guard turned || answer == nil || answer == preselected else { return }
+		// The same answer with another envelope is the person's.
+		if !turned, isSameAccount, answer != nil, answer == opens, categoryID != preselectedCategory { return }
 		preselected = opens
 		guard let opens else {
 			if turned { answer = nil }
@@ -148,6 +161,13 @@ public final class TransferPurposeModel {
 		}
 		answer = opens
 		if let category = question.categoryId { select(category) }
+		preselectedCategory = categoryID
+	}
+
+	/// What the person answered. The core's own answer, or an envelope that's the only one there is, isn't theirs.
+	var edits: [AnyHashable?] {
+		let isOurs = answer == nil || (answer == preselected && categoryID == preselectedCategory) || categoryID != nil && categoryID == fixedEnvelope?.id
+		return [answer == preselected ? nil : answer, isOurs ? nil : categoryID ?? "", createsEnvelope ? newEnvelopeName : nil]
 	}
 
 	private func isIncome(_ categoryID: String?) -> Bool {
@@ -175,6 +195,16 @@ public final class TransferPurposeModel {
 		load(PurposeChoices(envelopes: envelopes, debt: debt, savings: savings))
 	}
 
+	/// Reads the envelopes again when the budget has changed since, so what's shown again or restored is asked about as it is now.
+	func refreshChoices() async {
+		let now = workspace.changeCount
+		guard isLoaded, loadedAt != now, let month = Month(date: WorkspaceModel.today()), let budget = await workspace.budgetMonth(month) else { return }
+		await load(envelopes: budget.groups.filter { !$0.hidden })
+		loadedAt = now
+		guard createsEnvelope, let kind = answer?.kind, let found = await workspace.report({ try await $0.kindCategoryPlan(kind) }) else { return }
+		plan = found
+	}
+
 	func load(_ choices: PurposeChoices) {
 		envelopes = choices.envelopes
 		debt = choices.debt
@@ -185,6 +215,10 @@ public final class TransferPurposeModel {
 		} else if !isLoaded, answer != nil, !createsEnvelope {
 			if let categoryID { select(categoryID) } else { selectOnly() }
 		}
+		// It's shown as the only envelope there is, so it's the one that's saved.
+		if isLoaded, !createsEnvelope, case .one(let only)? = target, categoryID != only { select(only) }
+		revival = revivals.first { $0.categoryId == categoryID }
+		if !isLoaded { loadedAt = workspace.changeCount }
 		isLoaded = true
 	}
 
@@ -200,10 +234,6 @@ public final class TransferPurposeModel {
 	public var fixedEnvelope: Choice? {
 		guard case .one(let id) = target else { return nil }
 		return all.first { $0.id == id }?.choice
-	}
-
-	public var fixedDebtEnvelope: String? {
-		if case .one(let id) = debt { id } else { nil }
 	}
 
 	/// What the envelope menu offers for the answer, besides `revivals`.
@@ -308,6 +338,23 @@ public final class TransferPurposeModel {
 			return Confirmation(title: title, message: message, action: revival.archived ? "Restore and Use" : "Show and Use")
 		}
 		return unhidePrompt.map { Confirmation(title: $0, message: nil, action: "Show Group and Add") }
+	}
+
+	/// Asks for the part of the answer that isn't there.
+	var missingAnswer: String {
+		if createsEnvelope { return "Enter a name for the new envelope." }
+		guard answer == nil else { return BillWords.chooseEnvelope }
+		return incoming ? "Choose where this money is from." : "Choose what this money is for."
+	}
+
+	/// What to read, or agree to, before the answer is saved.
+	public var linesToRead: LinesToRead {
+		var all = LinesToRead(warnings: ["purpose.leaves": leavesWarning], notes: [
+			"purpose.confirmation": confirmation.map { .init($0, says: [$0.title, $0.message].compactMap(\.self).joined(separator: " ")) },
+			"purpose.envelope": answer == nil || createsEnvelope || revival != nil ? nil : .filled(categoryID, WalletFormWords.envelope, categoryID.flatMap(name(of:)))
+		])
+		if isLoaded, asking == nil, !isAnswered { all.missing = .init(missingAnswer) }
+		return all
 	}
 
 	public func name(of categoryID: String) -> String? {

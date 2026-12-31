@@ -128,9 +128,7 @@ impl CardDates {
 }
 
 fn not_yet() -> CoreError {
-	CoreError::Invalid(
-		"That period hasn't started yet, so there's nothing to show. Pick one that has.".to_owned(),
-	)
+	CoreError::Invalid("That period hasn't started yet, so choose one that has.".to_owned())
 }
 
 /// The `count` complete months before `month`.

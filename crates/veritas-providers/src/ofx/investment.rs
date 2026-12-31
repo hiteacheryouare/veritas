@@ -68,7 +68,7 @@ pub fn investment_value(
 		}
 		_ => {
 			return Err(ImportError::Unsupported(
-				"This file holds more than one investment statement. Export one account at a time."
+				"This file holds more than one investment statement, so export one account at a time."
 					.to_owned(),
 			));
 		}
@@ -98,11 +98,11 @@ pub fn budget_currency_check(
 	let budget = budget.to_ascii_uppercase();
 	match statement {
 		None => Err(ImportError::Unsupported(format!(
-			"This statement doesn't say its currency. The budget is in {budget}. Nothing was imported."
+			"We didn't import this statement because it doesn't say its currency, so we can't tell whether it's in {budget} like the budget."
 		))),
 		Some(code) if !code.eq_ignore_ascii_case(&budget) => {
 			Err(ImportError::Unsupported(format!(
-				"This statement is in {}. The budget is in {budget}. Nothing was imported.",
+				"We didn't import this statement because it's in {} and the budget is in {budget}.",
 				code.to_ascii_uppercase()
 			)))
 		}
@@ -125,7 +125,7 @@ fn holdings(statement: &Node) -> Result<Holdings, ImportError> {
 	let mut note = |code: String| -> Result<(), ImportError> {
 		match seen.first() {
 			Some(first) if *first != code => Err(ImportError::Unsupported(format!(
-				"This statement has amounts in more than one currency ({first} and {code}). Nothing was imported."
+				"We didn't import this statement because it has amounts in more than one currency, {first} and {code}."
 			))),
 			Some(_) => Ok(()),
 			None => {
@@ -440,7 +440,8 @@ mod tests {
 		assert_eq!(
 			error.to_string(),
 			ImportError::Unsupported(
-				"This statement is in USD. The budget is in EUR. Nothing was imported.".to_owned()
+				"We didn't import this statement because it's in USD and the budget is in EUR."
+					.to_owned()
 			)
 			.to_string()
 		);
@@ -514,7 +515,7 @@ mod tests {
 				.unwrap_err()
 				.to_string(),
 			ImportError::Unsupported(
-				"This statement doesn't say its currency. The budget is in USD. Nothing was imported."
+				"We didn't import this statement because it doesn't say its currency, so we can't tell whether it's in USD like the budget."
 					.to_owned()
 			)
 			.to_string()
@@ -530,7 +531,7 @@ mod tests {
 			position("1.00", "LONG", Some("CAD"))
 		);
 		let expected = ImportError::Unsupported(
-			"This statement has amounts in more than one currency (USD and CAD). Nothing was imported."
+			"We didn't import this statement because it has amounts in more than one currency, USD and CAD."
 				.to_owned(),
 		)
 		.to_string();

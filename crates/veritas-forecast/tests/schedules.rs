@@ -9,8 +9,8 @@ mod support;
 use serde_json::{Value, json};
 use support::*;
 use veritas_domain::{
-	AccountKind, AccountMeta, ConditionsOp, Rule, RuleId, RuleStage, Schedule, ScheduleId,
-	SplitRole,
+	AccountKind, AccountMeta, CategoryKind, ConditionsOp, Rule, RuleId, RuleStage, Schedule,
+	ScheduleId, SplitRole,
 };
 use veritas_forecast::{
 	Certainty, ESTIMATED_SPLIT, FlowKind, Forecaster, NO_INTEREST_LINE, ScheduledFlows,
@@ -796,7 +796,7 @@ fn fc_2_fl_5b_interest_and_escrow_can_share_a_category() {
 	assert!(result.not_repeated.is_empty());
 	assert_eq!(
 		result.escrow_sources[0].text(&book.budget),
-		"Escrow taken from Mortgage $500.00, the same category as the interest"
+		"Escrow taken from Mortgage $500.00, the same envelope as the interest"
 	);
 }
 
@@ -817,7 +817,7 @@ fn fc_2_fl_5c_a_lone_fee_is_taken_as_escrow_and_shown() {
 	);
 	assert_eq!(
 		result.escrow_sources[0].text(&book.budget),
-		"Escrow taken from Loan interest $35.00, the same category as the interest"
+		"Escrow taken from Loan interest $35.00, the same envelope as the interest"
 	);
 	assert_eq!(
 		result.estimated_splits,
@@ -937,6 +937,272 @@ fn fc_2_a_principal_only_payment_is_known_and_flags_zero_interest() {
 	);
 }
 
+/// A payment to the loan as the wizard writes it, with each line's part recorded.
+fn recorded(book: &mut Book, account: &str, on: &str, principal: i64, parts: &[(&str, i64)]) {
+	let id = format!("paid-{on}");
+	let total = principal + parts.iter().map(|(_, amount)| amount).sum::<i64>();
+	book.row_with_id(&id, account, on, -total).split = SplitRole::Parent;
+	if principal > 0 {
+		book.transfer(account, "LOAN", on, -principal)
+			.in_category("Loan principal")
+			.child_of(&id);
+	}
+	for (category, amount) in parts {
+		let line = book.row(account, on, -amount);
+		line.category = Some(cat(category));
+		let line = line.child_of(&id).id.clone();
+		let part = veritas_domain::LoanPaymentPart {
+			id: veritas_domain::LoanPaymentPartId::new(format!("part-{line}")),
+			payment: veritas_domain::TransactionId::new(id.clone()),
+			line,
+			part: match *category {
+				"Loan interest" => veritas_domain::LoanPart::Interest,
+				_ => veritas_domain::LoanPart::Escrow,
+			},
+			loan: Some(acct("LOAN")),
+			computed: None,
+			tombstone: false,
+		};
+		book.budget.loan_payment_parts.insert(part.id.clone(), part);
+	}
+}
+
+/// 30000000 at 4.625%, with 204000 due on the 1st, paid from A in January and
+/// with no principal from B in February.
+fn paid_from_two_accounts() -> Book {
+	let mut book = mortgage_due(204_000);
+	let lines = [("Loan interest", 115_625), ("Electric", 45_000)];
+	recorded(&mut book, "A", "2027-01-01", 43_375, &lines);
+	recorded(&mut book, "B", "2027-02-01", 0, &lines);
+	book
+}
+
+fn mortgage_due(payment: i64) -> Book {
+	let mut book = Book::household();
+	book.account("A", false)
+		.account("B", false)
+		.account("C", false);
+	for account in ["A", "B", "C"] {
+		book.opening(account, "2026-11-30", 2_000_000);
+	}
+	book.opening("LOAN", "2026-11-30", -30_000_000);
+	book.set_rate("LOAN", 0);
+	for rate in book.budget.account_rates.values_mut() {
+		rate.rate_e8 = 4_625_000;
+	}
+	book.budget.account_meta.insert(
+		acct("LOAN"),
+		AccountMeta {
+			kind: Some(AccountKind::Liability),
+			loan_payment: Some(cents(payment)),
+			loan_payment_day: Some(1),
+			..Default::default()
+		},
+	);
+	book
+}
+
+type Paid = (String, i64, Option<veritas_domain::CategoryId>);
+
+fn march(book: &Book) -> Vec<Paid> {
+	let today = date("2027-02-10");
+	let through = Forecaster::horizon_end(today).unwrap();
+	let forecaster = Forecaster::new(&book.budget).unwrap();
+	let result = forecaster.scheduled_flows(today, through).unwrap();
+	assert!(result.unforecast.is_empty(), "{:?}", result.unforecast);
+	of(&result, "LOAN")
+		.into_iter()
+		.filter(|flow| flow.date == date("2027-03-01"))
+		.map(|flow| {
+			let from = flow.account.to_string();
+			(from, flow.amount.minor(), flow.category.clone())
+		})
+		.collect()
+}
+
+fn from(account: &str, amounts: [i64; 3]) -> Vec<Paid> {
+	["Loan interest", "Electric", "Loan principal"]
+		.into_iter()
+		.zip(amounts)
+		.map(|(category, amount)| (account.to_owned(), -amount, Some(cat(category))))
+		.collect()
+}
+
+#[test]
+fn fc_2_a_payment_with_no_principal_sets_the_account_the_loan_is_paid_from() {
+	let as_paid = [115_458, 45_000, 43_542];
+	let mut book = paid_from_two_accounts();
+	assert_eq!(march(&book), from("B", as_paid));
+
+	recorded(
+		&mut book,
+		"C",
+		"2027-02-20",
+		0,
+		&[("Loan interest", 115_458)],
+	);
+	assert_eq!(
+		march(&book),
+		from("B", as_paid),
+		"one entered ahead isn't the latest"
+	);
+
+	let mut book = paid_from_two_accounts();
+	recorded(&mut book, "C", "2027-02-05", 20_000, &[]);
+	assert_eq!(
+		march(&book),
+		from("B", [115_381, 45_000, 43_619]),
+		"extra principal changes neither"
+	);
+}
+
+/// One payment from B on Feb 1 to a car loan and to LOAN, which has no rate.
+/// `fee` is a line no part names.
+fn one_payment_to_two_loans(principal: i64, fee: Option<i64>) -> Book {
+	use veritas_domain::{LoanPart, LoanPaymentPart, LoanPaymentPartId, TransactionId};
+	let mut book = mortgage_due(principal + 100_000);
+	book.budget.account_rates.clear();
+	book.account("CAR", true)
+		.category("Car interest", "Bills")
+		.category("Car escrow", "Bills");
+	book.opening("CAR", "2026-11-30", -900_000);
+	let car = AccountMeta {
+		kind: Some(AccountKind::Liability),
+		loan_payment: Some(cents(57_000)),
+		loan_payment_day: Some(1),
+		..Default::default()
+	};
+	book.budget.account_meta.insert(acct("CAR"), car);
+	let total = 157_000 + principal + fee.unwrap_or(0);
+	book.row_with_id("both", "B", "2027-02-01", -total).split = SplitRole::Parent;
+	if principal > 0 {
+		book.transfer("B", "LOAN", "2027-02-01", -principal)
+			.in_category("Loan principal")
+			.child_of("both");
+	}
+	for (category, amount, part) in [
+		("Car interest", 12_000, Some((LoanPart::Interest, "CAR"))),
+		("Car escrow", 45_000, Some((LoanPart::Escrow, "CAR"))),
+		("Loan interest", 100_000, Some((LoanPart::Interest, "LOAN"))),
+		("Electric", fee.unwrap_or(0), None),
+	] {
+		if amount == 0 {
+			continue;
+		}
+		let line = book.row("B", "2027-02-01", -amount);
+		line.category = Some(cat(category));
+		let line = line.child_of("both").id.clone();
+		let Some((part, loan)) = part else {
+			continue;
+		};
+		let id = LoanPaymentPartId::new(format!("part-{line}"));
+		let part = LoanPaymentPart {
+			id: id.clone(),
+			payment: TransactionId::new("both"),
+			line,
+			part,
+			loan: Some(acct(loan)),
+			computed: None,
+			tombstone: false,
+		};
+		book.budget.loan_payment_parts.insert(id, part);
+	}
+	book
+}
+
+#[test]
+fn fc_2_one_payment_to_two_loans_gives_each_its_own_lines() {
+	let interest = ("B".to_owned(), -100_000, Some(cat("Loan interest")));
+	let principal = ("B".to_owned(), -20_000, Some(cat("Loan principal")));
+	assert_eq!(
+		march(&one_payment_to_two_loans(0, None)),
+		std::slice::from_ref(&interest)
+	);
+	assert_eq!(
+		march(&one_payment_to_two_loans(20_000, None)),
+		[interest, principal]
+	);
+
+	let book = one_payment_to_two_loans(20_000, Some(1_500));
+	let today = date("2027-02-10");
+	let through = Forecaster::horizon_end(today).unwrap();
+	let forecaster = Forecaster::new(&book.budget).unwrap();
+	let result = forecaster.scheduled_flows(today, through).unwrap();
+	let not_repeated = result.not_repeated.iter();
+	let not_repeated: Vec<_> = not_repeated
+		.map(|row| (row.loan.as_str(), row.amount.minor()))
+		.collect();
+	assert_eq!(not_repeated, [("CAR", 1_500)], "a fee is listed once");
+}
+
+#[test]
+fn fc_2_the_principals_envelope_comes_from_the_latest_regular_payment_that_has_any() {
+	let mut book = paid_from_two_accounts();
+	book.category("Extra", "Debt")
+		.kind("Extra", CategoryKind::DebtPrincipal);
+	book.transfer("C", "LOAN", "2027-02-05", -20_000)
+		.in_category("Extra");
+	assert_eq!(march(&book), from("B", [115_381, 45_000, 43_619]));
+
+	let january = veritas_domain::TransactionId::new("paid-2027-01-01");
+	for row in book.budget.transactions.values_mut() {
+		let child = matches!(&row.split, SplitRole::Child { parent } if *parent == january);
+		if child || row.id == january {
+			row.tombstone = true;
+		}
+	}
+	let envelopes: Vec<_> = march(&book)
+		.into_iter()
+		.map(|(from, _, envelope)| (from, envelope))
+		.collect();
+	assert_eq!(
+		envelopes.last().unwrap(),
+		&("B".to_owned(), Some(cat("Extra"))),
+		"no regular payment has any, so the latest principal does"
+	);
+}
+
+#[test]
+fn fc_2_a_loan_only_ever_paid_interest_is_forecast_from_those_payments() {
+	let paid = |payment: i64| {
+		let mut book = mortgage_due(payment);
+		for on in ["2027-01-01", "2027-02-01"] {
+			recorded(&mut book, "B", on, 0, &[("Loan interest", 115_625)]);
+		}
+		march(&book)
+	};
+	let interest = || ("B".to_owned(), -115_625, Some(cat("Loan interest")));
+	assert_eq!(paid(115_625), [interest()]);
+	assert_eq!(
+		paid(204_000),
+		[interest(), ("B".to_owned(), -88_375, None)],
+		"no payment says which envelope principal comes from"
+	);
+}
+
+#[test]
+fn fc_2_escrow_repeats_from_a_full_payment_that_reached_no_principal() {
+	let mut book = mortgage_due(160_000);
+	book.budget.account_rates.clear();
+	let lines = |interest, escrow| [("Loan interest", interest), ("Electric", escrow)];
+	recorded(
+		&mut book,
+		"A",
+		"2027-01-01",
+		15_000,
+		&lines(100_000, 45_000),
+	);
+	recorded(&mut book, "A", "2027-02-01", 0, &lines(112_000, 48_000));
+	assert_eq!(march(&book), from("A", [112_000, 48_000, 0])[..2]);
+
+	recorded(&mut book, "A", "2027-02-05", 0, &lines(0, 5_000)[1..]);
+	assert_eq!(
+		march(&book),
+		from("A", [112_000, 43_000, 0])[..2],
+		"part of a payment never sets the escrow, and comes off the one it is for"
+	);
+}
+
 #[test]
 fn fc_2_a_mapped_payment_with_no_interest_line_and_no_rate_is_flagged() {
 	use veritas_domain::LoanPart::Escrow;
@@ -952,6 +1218,6 @@ fn fc_2_a_mapped_payment_with_no_interest_line_and_no_rate_is_flagged() {
 	assert_eq!(result.interest_assumed_zero, [acct("LOAN")]);
 	assert_eq!(
 		NO_INTEREST_LINE,
-		"No interest line on the last payment, interest taken as 0"
+		"No interest recorded on its last payment, so its interest counts as 0"
 	);
 }

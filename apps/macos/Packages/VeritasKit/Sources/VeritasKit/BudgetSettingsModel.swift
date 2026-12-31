@@ -189,6 +189,15 @@ public final class BudgetSettingsModel {
 		return outcome
 	}
 
+	/// The notice asking for a backup folder. One close ends it: with no folder there is no backup
+	/// to fail. A backup that can't run once a folder is chosen has notices of its own.
+	public func folderReminder(_ dismissals: NoticeDismissals) -> BackupFolderReminder? {
+		guard needsBackupFolder, !dismissals.hides(BackupFolderReminder.id, saying: BackupWords.folderBanner) else { return nil }
+		return BackupFolderReminder(message: BackupWords.folderBanner) {
+			dismissals.dismiss(BackupFolderReminder.id, saying: BackupWords.folderBanner, lasts: .untilItChanges)
+		}
+	}
+
 	public func restoreSnapshot(id: String) async {
 		guard !isRestoring else { return }
 		isRestoring = true
@@ -410,4 +419,12 @@ public extension Dictionary {
 		}
 		return result
 	}
+}
+
+/// What the window shows while backups are on and have no folder.
+public struct BackupFolderReminder {
+	public static let id = "backupFolderBanner"
+
+	public let message: String
+	public let close: () -> Void
 }

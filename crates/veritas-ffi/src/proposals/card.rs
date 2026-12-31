@@ -386,7 +386,10 @@ pub(super) fn build<B: Backend>(
 	let op = match &change.body {
 		Ok(op) => op.clone(),
 		Err(Problem::Invalid(reason)) => return Ok(refused(card, format!("{MISWRITTEN}{reason}"))),
-		Err(problem) => return Ok(refused(card, problem.message(&change.op))),
+		Err(Problem::Worded { card: plain, .. }) => {
+			return Ok(refused(card, format!("{MISWRITTEN}{plain}")));
+		}
+		Err(problem) => return Ok(refused(card, problem.message())),
 	};
 	let words = session.with_sheet_and_classification(today, |data, sheet, classification| {
 		vocabulary(data, sheet, classification, &parsed)
@@ -412,6 +415,7 @@ pub(super) fn build<B: Backend>(
 	let (resolved, stale) = match resolve(&op, &words, &picks, &()) {
 		Check::Ready { op, stale } => (op, stale),
 		Check::Invalid(message) => return Ok(refused(card, message)),
+		Check::Worded { card: plain, .. } => return Ok(refused(card, plain.to_owned())),
 		Check::Unresolved(list) => {
 			let writer = Writer {
 				data: session.data()?,

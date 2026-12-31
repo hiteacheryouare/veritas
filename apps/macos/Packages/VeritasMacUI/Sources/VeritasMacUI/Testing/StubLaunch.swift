@@ -16,9 +16,9 @@ import VeritasKit
 /// the UI tests independent of fixtures, file panels and the sandbox.
 /// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
-	static let budgetDocument = URL(filePath: "/stub/Household.veritas")
-	static let zip = URL(filePath: "/stub/Budget.zip")
-	static let backupFolder = URL(filePath: "/stub/Backups", directoryHint: .isDirectory)
+	static let budgetDocument = URL(filePath: "/Users/Shared/Budgets/Household.veritas")
+	static let zip = URL(filePath: "/Users/Shared/Budgets/Budget.zip")
+	static let backupFolder = URL(filePath: "/Users/Shared/Budgets/Backups", directoryHint: .isDirectory)
 
 	static let current: StubLaunch? = launch(defaults: .standard, arguments: ProcessInfo.processInfo.arguments, pin: AppClock.pin)
 
@@ -67,7 +67,7 @@ struct StubLaunch {
 		case "upgradeInActualFirst": .UpgradeInActualFirst(required: "26.12.0")
 		case "notAnActualBudget": .NotAnActualBudget(message: "The zip has no db.sqlite.")
 		case "storage": .Storage(message: "disk I/O error")
-		case "io": .Io(message: "Can't read /stub/Budget.zip. Check that the file still exists.")
+		case "io": .Io(message: "Can't read /Users/Shared/Budgets/Budget.zip. Check that the file still exists.")
 		case "internal": .Internal(message: "stub bug")
 		case "auditFailed": .AuditFailed(violations: 2)
 		default: nil
@@ -79,11 +79,11 @@ struct StubLaunch {
 final class StubStorage: @unchecked Sendable {
 	private let lock = NSLock()
 	private var list = [
-		StoredBudget(id: "stub-cabin", name: "Cabin", documentPath: "/stub/Cabin.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_790_000_000), bytes: 2_400_000, isOpen: false),
+		StoredBudget(id: "stub-cabin", name: "Cabin", documentPath: "/Users/Shared/Budgets/Cabin.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_790_000_000), bytes: 2_400_000, isOpen: false),
 		StoredBudget(id: "stub-archive", name: "Archive", documentPath: "/Volumes/Backup Drive/Archive.veritas", fileExists: false, lastSaved: Date(timeIntervalSince1970: 1_780_000_000), bytes: 18_000_000, isOpen: false),
 		StoredBudget(id: "stub-boat", name: "Boat", documentPath: "/Volumes/Backup Drive/Boat.veritas", fileExists: false, lastSaved: Date(timeIntervalSince1970: 1_785_000_000), bytes: 3_100_000, isOpen: false, hasUnsavedWork: true),
-		StoredBudget(id: "stub-lake", name: "Lake", documentPath: "/stub/Lake.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_786_000_000), bytes: 1_200_000, isOpen: false, hasUnsavedWork: true),
-		StoredBudget(id: "stub-garden", name: "Garden", documentPath: "/stub/Garden.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_787_000_000), bytes: 900_000, isOpen: true)
+		StoredBudget(id: "stub-lake", name: "Lake", documentPath: "/Users/Shared/Budgets/Lake.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_786_000_000), bytes: 1_200_000, isOpen: false, hasUnsavedWork: true),
+		StoredBudget(id: "stub-garden", name: "Garden", documentPath: "/Users/Shared/Budgets/Garden.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_787_000_000), bytes: 900_000, isOpen: true)
 	]
 
 	var budgets: [StoredBudget] { lock.withLock { list } }
@@ -133,6 +133,10 @@ struct StubLibrary: BudgetLibrary {
 		session.troubles = troubles
 		session.interestStore.scene = interest
 		session.interestStore.payment = session.lastLoanPayment
+		if let booked = interest.bookedUnpaid { session.accountStore.addLoanInterest(booked, on: StubInterest.unpaidDate, notes: "Unpaid interest to match Loan details", cleared: interest == .unpaidBooked) }
+		if let charge = interest.bankCharge { session.accountStore.addLoanCharge(charge, on: "2026-10-14") }
+		if let october = interest.octoberAdded { session.accountStore.addLoanInterest(october, on: "2026-10-31") }
+		if let later = interest.laterPayment { session.accountStore.addLoanPayment(41_200, on: later, notes: "Debt paydown 383.35, interest 28.65") }
 		if hasConflict { session.raiseConflict() }
 		if let otherMac {
 			session.otherMac = otherMac
@@ -242,10 +246,14 @@ private struct StubFormatChoices {
 final class StubSession: BudgetSession, @unchecked Sendable {
 	let readOnly: ReadOnlyKind?
 	let name: String
+	/// The sample household, as against a budget a test created or imported, which keeps its own accounts.
+	let isSample: Bool
 	let accountGroups: [SidebarGroup]
 	let hasFindings: Bool
 	let backupFails: Bool
 	let hidesDecimals: Bool
+	/// What an account waits for before it's added, for a test that holds one open.
+	var beforeAccountAdded: (@Sendable () async -> Void)?
 	private let lock = NSLock()
 	private var renamedTo: String?
 	private var backup = BackupStatus.none
@@ -276,9 +284,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	var otherMac: StubOtherMac?
 	private var hasOtherMacsSave = false
 	var troubles = StubTroubles()
-	private let budget = StubBudget()
+	let budget = StubBudget()
 	private let reports = StubReports()
-	private let accountStore = StubAccounts()
+	fileprivate let accountStore = StubAccounts()
 	private lazy var valueStore = StubValuations { [accountStore] id in accountStore.accounts.first { $0.id == id }?.name }
 	private lazy var dashboardStore = StubDashboards(reports: reports, own: StubOwnCards(
 		kind: { [accountStore] in accountStore.storedKind(of: $0) }, bills: { [billStore] in billStore.overview() },
@@ -300,16 +308,18 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		self.hasFindings = hasFindings
 		self.backupFails = backupFails
 		self.hidesDecimals = hidesDecimals
-		name = "Stub"
+		name = "Household"
+		isSample = true
 		accountGroups = [
 			SidebarGroup(name: "Cash", accounts: [SidebarAccount(id: "checking", name: "Checking", balance: 0)]),
-			SidebarGroup(name: "Credit", accounts: [SidebarAccount(id: "visa", name: "Visa", balance: 0)], isLiability: true)
+			SidebarGroup(name: "Credit", accounts: [SidebarAccount(id: "visa", name: "Credit card", balance: 0)], isLiability: true)
 		]
 	}
 
 	init(readOnly: ReadOnlyKind?, name: String, groups: [SidebarGroup]) {
 		self.readOnly = readOnly
 		self.name = name
+		isSample = false
 		accountGroups = groups
 		hasFindings = false
 		backupFails = false
@@ -383,18 +393,18 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			return BudgetOverview(
 				name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
-				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
+				accountGroups: isSample ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
 				currencyCode: currency.code.isEmpty ? nil : currency.code,
-				numberStyle: format.style, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
+				numberStyle: format.style, scheduleProblem: troubles.scheduleProblem, interestProblem: troubles.interestProblem, snapshotProblem: troubles.snapshotProblem
 			)
 		}
 		return BudgetOverview(
 			name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
-			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
+			accountGroups: isSample ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
-			currencyCode: Self.dollar.code, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
+			currencyCode: Self.dollar.code, scheduleProblem: troubles.scheduleProblem, interestProblem: troubles.interestProblem, snapshotProblem: troubles.snapshotProblem
 		)
 	}
 
@@ -486,7 +496,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		ExportedFile(
 			fileName: "veritas-ynab.zip",
 			bytes: Data(),
-			losses: ["Categories, splits, budgets, flags and cleared state can't go into YNAB by file. Only date, payee, memo and amount do."]
+			losses: ["Only each transaction's date, payee, memo and amount can go into YNAB by file, so envelopes, splits, budgets, flags and cleared marks stay out."]
 		)
 	}
 
@@ -494,7 +504,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		ExportedFile(
 			fileName: "Checking.ofx",
 			bytes: Data("<?xml version=\"1.0\"?>".utf8),
-			losses: ["Categories, splits and budgets can't go into an OFX file. Reconciled and cleared state and transfer links can't either."]
+			losses: ["Envelopes, splits, budgets, cleared and reconciled marks and transfer links can't go into an OFX file."]
 		)
 	}
 
@@ -518,11 +528,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			backup = BackupStatus(
 				folder: backup.folder,
 				lastAt: AppClock.shared.now,
-				lastFile: fails ? nil : "2026-11-11-Stub.zip",
-				lastProblem: fails ? "Can't write to /stub/Backups. Check that the folder exists." : nil
+				lastFile: fails ? nil : "2026-11-11-Household.zip",
+				lastProblem: fails ? "Can't write to /Users/Shared/Budgets/Backups. Check that the folder exists." : nil
 			)
 		}
-		if fails { throw FfiError.Storage(message: "Can't write to /stub/Backups. Check that the folder exists.") }
+		if fails { throw FfiError.Storage(message: "Can't write to /Users/Shared/Budgets/Backups. Check that the folder exists.") }
 	}
 
 	func backUpIfDue(today: String, weekly: Bool) async throws -> BackupOutcome { .notDue }
@@ -559,6 +569,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		budget.toBudgetActions(month)
+	}
+
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
+		budget.holdPreview(month, amount: amount)
 	}
 
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer? {
@@ -736,6 +750,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	private func apply(_ command: Command) async throws {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
+		if let refusal = interestStore.refusal { throw FfiError.Invalid(message: refusal) }
 		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) || valueStore.perform(command) || taxSetupStore.perform(command) || interestStore.perform(command) { return }
 		if case .closeValuedAccount(let account, let date, let value, let today) = command {
 			_ = try valueStore.perform(.setAssetValue(accountId: account, date: date, value: value, note: nil, today: today))
@@ -824,6 +839,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func interestRates(_ accountID: String) async throws -> InterestRates { interestStore.rates(isLoan: accountStore.isLoan(accountID)) }
 	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { interestStore.loanDetails() }
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { try interestStore.preview(of: details) }
+	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? { try interestStore.changes(command) }
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? { try interestStore.adds(command) }
+	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? { interestStore.overlap }
 	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { interestStore.countedElsewhere(draft) }
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { true }
 	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { "2026-12-01" }
@@ -904,20 +922,29 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String {
 		try writable()
+		await beforeAccountAdded?()
 		let before = Set(accountStore.list().accounts.map(\.id))
 		_ = try accountStore.perform(.createAccount(account: account))
 		guard let id = accountStore.list().accounts.map(\.id).first(where: { !before.contains($0) }) else { return "" }
 		if let loan { accountStore.setLoanTerms(id, loan) }
 		return id
 	}
+	/// A mortgage and its envelope, paid by the same bill as the car loan.
+	func addSecondLoan() async throws {
+		let name = "Mortgage"
+		let loan = try await createAccount(NewAccount(name: name, kind: .mortgage, startingBalance: 18_400_000), loan: LoanTerms(rateE8: 6_100_000, payment: nil, paymentDay: nil, lender: nil))
+		interestStore.secondLoan = (loan, try await createKindCategory(kind: .debtPrincipal, name: name, unhideGroup: false), name)
+	}
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults { accountStore.loanDefaults(loanAccountID) }
 	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
 		interestStore.due(accountStore.loanPreview(payment.loanAccountId, total: payment.total, interest: payment.interest, escrow: payment.escrow, fees: payment.fees), interest: payment.interest)
 	}
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
 		try writable()
+		if let refusal = interestStore.refusal { throw FfiError.Invalid(message: refusal) }
 		try accountStore.recordLoanPayment(payment)
 		try record(.recordLoanPayment(payment: payment), before: stepAsNow(named: ""))
+		return nil
 	}
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
 		let digits = text.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)

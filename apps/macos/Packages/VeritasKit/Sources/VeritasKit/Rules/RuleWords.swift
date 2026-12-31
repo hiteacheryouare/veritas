@@ -6,6 +6,13 @@ import VeritasCore
 /// The words of a rule sentence, as Actual's rules page reads them
 /// (desktop-client/src/util/rule.ts).
 public enum RuleWords {
+	/// Under the list "Apply to existing" shows once the rows aren't the ones someone was about to apply.
+	static func changedWhileOpen(isEmpty: Bool) -> String {
+		isEmpty
+			? "Your transactions changed while this was open, and this rule no longer matches any of them, so we haven't applied anything."
+			: "Your transactions changed while this was open, so we haven't applied anything. Look over the updated list above before you apply again."
+	}
+
 	public static func field(_ field: RuleField) -> String {
 		switch field {
 		case .importedPayee: "imported payee"

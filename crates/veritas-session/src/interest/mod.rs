@@ -1,6 +1,8 @@
 //! docs/finance/interest.md: rates, turning interest on for a savings account
 //! or a loan, and what happens to each period's interest.
 
+mod changes;
+mod cut;
 mod daily;
 mod elsewhere;
 mod entries;
@@ -11,9 +13,11 @@ mod loan;
 mod lost;
 mod page;
 mod rates;
+mod redo;
 mod savings;
 mod short_list;
 mod spans;
+mod unpaid;
 pub mod words;
 
 use veritas_domain::{
@@ -23,11 +27,12 @@ use veritas_domain::{
 };
 use veritas_rules::{InterestBook, LinkedRows};
 
-pub use daily::{Daily, daily, with_due};
+pub use changes::{Adds, InterestChanges, with_changes};
+pub use daily::{Added, Daily, daily, with_due};
 pub use elsewhere::{CountedElsewhere, counted_elsewhere};
 pub(crate) use entries::refuse_waiting;
 pub use entries::{
-	Answered, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
+	Answered, EntryKey, add, add_all, add_own, confirm, final_interest, keep, mark, skip, use_new,
 };
 pub use finding::{
 	Finding, FoundRate, Look, Reading, ask_on, can_find_rate, finding_due, method_of,
@@ -37,8 +42,8 @@ pub(crate) use followed::add_followed;
 pub(crate) use imports::{as_interest, link, match_interest};
 pub(crate) use loan::change_loan;
 pub use loan::{
-	Adds, BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, LoanForm, Paying, StillBuilding,
-	adds_after, loan_form, save_loan,
+	BillSwitch, ChargedOnAdded, InBalance, LoanChange, LoanDetails, LoanForm, Paying,
+	StillBuilding, in_balance_after, loan_form, save_loan,
 };
 pub use lost::{count_lost_interest, lost_loan_interest};
 pub use page::{
@@ -49,6 +54,7 @@ pub use rates::{
 	RateAnswer, RateEntry, answer_rate, check_due, confirm_rate, delete_rate, replace_rate,
 	set_rate,
 };
+pub use redo::{Figure, Fixed, Reworked, Stays};
 pub use savings::{
 	SavingsForm, SavingsSettings, always_add, interest_category, save_savings, savings_form,
 	start_savings,
@@ -112,11 +118,16 @@ fn settings_of<'a>(
 		.ok_or_else(|| invalid(words::NOT_TRACKED))
 }
 
-/// The records of periods still waiting, which end with the tracking.
+/// The records of periods still waiting, which end with the tracking. What the
+/// person typed as unpaid stays, but its entry waits no more.
 fn without_held(data: &BudgetData, account: &AccountId) -> Vec<Row> {
+	let typed = data.unpaid_of(account).into_iter();
+	let typed = typed.filter(|figure| figure.status == PeriodStatus::Held);
+	let typed = typed.map(|figure| unpaid::put_unpaid(unpaid::without_entry(figure)));
 	data.periods_of(account)
 		.filter(|period| period.status == PeriodStatus::Held)
 		.map(remove_period)
+		.chain(typed)
 		.collect()
 }
 
@@ -157,17 +168,10 @@ fn hold_waiting(
 	today: CivilDate,
 ) -> Result<Vec<InterestPeriod>, CoreError> {
 	let linked = LinkedRows::new(data);
-	let book = InterestBook::new(&linked, today)?;
+	let book = InterestBook::of_account(&linked, today, account)?;
 	let open = book.entries(account)?.into_iter();
 	Ok(open
 		.filter(|entry| entry.state.open())
-		.map(|entry| InterestPeriod {
-			account: entry.account,
-			start: entry.start,
-			end: entry.end,
-			status: PeriodStatus::Held,
-			transaction: None,
-			computed: None,
-		})
+		.map(|entry| entry.record(PeriodStatus::Held, None, None))
 		.collect())
 }

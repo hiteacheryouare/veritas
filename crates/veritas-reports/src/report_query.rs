@@ -34,7 +34,7 @@ pub struct QueryRow {
 }
 
 pub(crate) fn unsupported(what: String) -> CoreError {
-	CoreError::Invalid(format!("Veritas can't evaluate this report yet: {what}"))
+	CoreError::Invalid(format!("We can't show this report yet: {what}."))
 }
 
 pub(crate) fn parse_date(text: &str) -> Option<NaiveDate> {

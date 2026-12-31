@@ -98,7 +98,7 @@ public struct SystemDocumentFiles: DocumentFiles {
 			return try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
 		}
 		var coordinationError: NSError?
-		var result: Result<Data, any Error> = .failure(DocumentError.io("We couldn't read \(url.lastPathComponent)."))
+		var result: Result<Data, any Error> = .failure(DocumentError.io("We couldn't read \(endWithPeriod(url.lastPathComponent))"))
 		NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
 			result = Result { try readable.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) }
 		}
@@ -155,7 +155,7 @@ public struct SystemDocumentFiles: DocumentFiles {
 
 	public func readHeader(at url: URL) throws -> DocumentCheck {
 		var coordinationError: NSError?
-		var result: Result<DocumentCheck, any Error> = .failure(DocumentError.io("We couldn't read \(url.lastPathComponent)."))
+		var result: Result<DocumentCheck, any Error> = .failure(DocumentError.io("We couldn't read \(endWithPeriod(url.lastPathComponent))"))
 		NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
 			result = Result { try uncoordinatedHeader(at: readable) }
 		}

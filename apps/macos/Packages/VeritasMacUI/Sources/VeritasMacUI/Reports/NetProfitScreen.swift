@@ -134,7 +134,9 @@ struct SpanPicker<Span: Hashable>: View {
 	}
 }
 
-private struct NetProfitChart: View {
+struct NetProfitChart: View {
+	@WithoutColor private var withoutColor
+	@State private var plot: CGFloat?
 	let model: NetProfitModel
 
 	private struct Bar: Identifiable {
@@ -160,19 +162,23 @@ private struct NetProfitChart: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(spacing: Spacing.s4) {
 				legend("Income", .chartMark(.moneyIncomeFill))
-				legend("Expenses", .chartExpense)
+				legend("Expenses", expenses.color, bar: expenses.fill)
 			}
 			.font(.text(.caption))
 			.foregroundStyle(.textSecondary)
 			Chart(bars) { bar in
-				BarMark(
-					x: .value("Month", bar.month),
-					y: .value("Amount", model.format.chartValue(bar.amount)),
-					width: .fixed(26)
-				)
-				.position(by: .value("Series", bar.series))
-				.foregroundStyle(bar.series == "Income" ? Color.chartMark(.moneyIncomeFill) : Color.chartExpense)
-				.clipShape(.rect(cornerRadius: Radius.bar))
+				if withoutColor, bar.series == "Expenses" {
+					StyledBar(month: bar.month, amount: model.format.chartValue(bar.amount), series: bar.series, color: expenses.color, fill: expenses.fill, width: .fixed(26))
+				} else {
+					BarMark(
+						x: .value("Month", bar.month),
+						y: .value("Amount", model.format.chartValue(bar.amount)),
+						width: .fixed(26)
+					)
+					.position(by: .value("Series", bar.series))
+					.foregroundStyle(bar.series == "Income" ? Color.chartMark(.moneyIncomeFill) : Color.chartExpense)
+					.clipShape(.rect(cornerRadius: Radius.bar))
+				}
 			}
 			.chartLegend(.hidden)
 			.chartYAxis {
@@ -186,31 +192,41 @@ private struct NetProfitChart: View {
 				}
 			}
 			.chartXAxis {
-				AxisMarks { value in
-					AxisValueLabel {
-						if let month = value.as(String.self) {
+				let headings = months.map(model.heading)
+				let widths = months.map { Self.labelWidth(model.heading($0), net: $0.netProfit.total, format: model.format) }
+				let shown = Set(AxisLabelPlan.shown(headings, widths: widths, rhythm: AxisRhythm(months.map(\.month)), plot: plot).map { headings[$0] })
+				AxisMarks(values: headings) { value in
+					if let month = value.as(String.self), shown.contains(month), let column = months.first(where: { model.heading($0) == month }) {
+						AxisValueLabel {
 							VStack(spacing: Spacing.s0) {
-								Text(month).foregroundStyle(.textSecondary)
-								if let column = months.first(where: { model.heading($0) == month }) {
-									Text(Self.net(column.netProfit.total, format: model.format))
-										.font(.figures(.caption, weight: .semibold))
-										.foregroundStyle(column.netProfit.total < 0 ? Color.moneyOverspent : Color.textSecondary)
-								}
+								Text(month).font(.text(.caption)).foregroundStyle(.textSecondary)
+								Text(Self.net(column.netProfit.total, format: model.format))
+									.font(.figures(.caption, weight: .semibold))
+									.foregroundStyle(column.netProfit.total < 0 ? Color.moneyOverspent : Color.textSecondary)
 							}
+							.fixedSize()
 						}
 					}
 				}
 			}
+			.plotWidth($plot, reportedAs: "netProfit.plot")
 			.frame(height: 230)
 			.accessibilityLabel("Income and expenses by month, \(model.period.title)")
 		}
 	}
 
-	private func legend(_ title: String, _ color: Color) -> some View {
+	private var expenses: (color: Color, fill: BarFill) { BarFill.expenses(withoutColor: withoutColor) }
+
+	private func legend(_ title: String, _ color: Color, bar: BarFill = .solid) -> some View {
 		HStack(spacing: Spacing.s2) {
-			RoundedRectangle(cornerRadius: Radius.bar).fill(color).frame(width: 12, height: 10)
+			BarSwatch(color: color, bar: bar).frame(width: 12, height: 10)
 			Text(title)
 		}
+	}
+
+	/// A month's label is its name over its net figure, which can be the wider of the two.
+	static func labelWidth(_ heading: String, net amount: Int64, format: MoneyFormat) -> CGFloat {
+		max(AxisLabelWidth.caption(heading), AxisLabelWidth.figures(net(amount, format: format), weight: .semibold))
 	}
 
 	/// The mockup's chart shorthand: whole units with a sign, "+1,024", "−414".

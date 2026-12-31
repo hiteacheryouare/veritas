@@ -38,8 +38,8 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 
-		// Reports opens the dashboard, and ⌘7 opens Forecast.
-		let digits = ["1": "budget", "2": "accounts", "3": "bills", "4": "automations", "5": "goals", "6": "dashboard", "7": "forecast"]
+		// The Wallet is second since 51e21d72e. Reports opens the dashboard, and ⌘8 opens Forecast.
+		let digits = ["1": "budget", "2": "wallet", "3": "accounts", "4": "bills", "5": "automations", "6": "goals", "7": "dashboard", "8": "forecast", "9": "magicMoney"]
 		for (digit, screen) in digits.sorted(by: { $0.key < $1.key }) {
 			app.typeKey(digit, modifierFlags: .command)
 			XCTAssertTrue(app.screen(screen).waitForExistence(timeout: 5), "⌘\(digit) → \(screen)")
@@ -61,13 +61,14 @@ final class ShellJourneyTests: XCTestCase {
 
 		app.buttons["toolbar.goToAnything"].click()
 		app.paletteFieldTakingKeys()
-		app.typeText("visa")
-		XCTAssertEqual(field.value as? String, "visa", "Go to Anything takes the keys as it opens")
+		// 24e863847 renamed the stub's Visa account to Credit card.
+		app.typeText("credit")
+		XCTAssertEqual(field.value as? String, "credit", "Go to Anything takes the keys as it opens")
 		attachScreenshot(of: app, named: "palette")
 		app.typeKey(.downArrow, modifierFlags: [])
 		app.typeKey(.upArrow, modifierFlags: [])
 		app.typeKey(.return, modifierFlags: [])
-		XCTAssertTrue(registerOpens("Visa", in: app))
+		XCTAssertTrue(registerOpens("Credit card", in: app))
 
 		app.typeKey("k", modifierFlags: .command)
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -144,7 +145,7 @@ final class ShellJourneyTests: XCTestCase {
 
 		app.typeKey("o", modifierFlags: .command)
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		XCTAssertTrue(sheet.descendants(matching: .any)["openBudget.Stub"].waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.descendants(matching: .any)["openBudget.Household"].waitForExistence(timeout: 5))
 		XCTAssertFalse(sheet.buttons["openBudget.delete"].exists, "Delete isn't on the sheet itself")
 		sheet.menuButtons["openBudget.more"].click()
 		let delete = app.menuItems["openBudget.delete"]

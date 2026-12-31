@@ -10,9 +10,10 @@ use veritas_domain::{
 use veritas_reports::Classification;
 
 use super::{
-	Confidence, Conversion, Effect, GoalPreview, Inputs, Suggestion, figure, kind,
+	Confidence, Conversion, Effect, GoalPreview, Inputs, Suggestion, and_list, figure, kind,
 	last_complete_month, signal,
 };
+use crate::valuations::date_text;
 
 pub(super) const GOALS: &str = "Goals";
 pub(super) const RENAME_FIRST: &str = "Rename one of them first.";
@@ -68,7 +69,7 @@ impl Source {
 	pub(super) fn words(self) -> &'static str {
 		match self {
 			Source::Settings => "Actual's goal settings",
-			Source::Note | Source::Template => "the category's note",
+			Source::Note | Source::Template => "the envelope's note",
 			Source::LongGoal => "Actual's long-term goal",
 		}
 	}
@@ -111,11 +112,11 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			for target in &targets {
 				let by = target
 					.date
-					.map(|date| format!(", by {date}"))
+					.map(|date| format!(", due {}", date_text(date)))
 					.unwrap_or_default();
 				suggestion.signals.push(signal(
 					target.source.code(),
-					format!("A target in {}{by}", target.source.words()),
+					format!("There's a target in {}{by}.", target.source.words()),
 					vec![figure("target", target.amount.minor())],
 				));
 			}
@@ -128,7 +129,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			if let Some(words) = s3(inputs, &category.name) {
 				suggestion.signals.push(signal(
 					"s3_name",
-					format!("Its name mentions {words}"),
+					format!("Its name mentions {words}."),
 					Vec::new(),
 				));
 			}
@@ -176,7 +177,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			match goals {
 				None => suggestion
 					.confirm_lines
-					.push("A new group, \"Goals\", is made after your other groups.".to_owned()),
+					.push("We'll add a group called Goals after your other groups.".to_owned()),
 				Some(goals) if goals.hidden => {
 					suggestion.asks_to_show_goals_group = true;
 					suggestion.confirm_lines.push(format!(
@@ -528,10 +529,17 @@ fn s2(
 	}
 	Some(signal(
 		"s2_steady",
-		format!(
-			"Budgeted in {} of the last 6 months with almost no spending, and it holds its money",
-			budgeted.len()
-		),
+		if spending_months == 0 {
+			format!(
+				"You budgeted for it in {} of the last 6 months, never spent from it, and it still holds money.",
+				budgeted.len()
+			)
+		} else {
+			format!(
+				"You budgeted for it in {} of the last 6 months, spent from it in only 1, and it still holds money.",
+				budgeted.len()
+			)
+		},
 		vec![
 			figure("available_end", available.minor()),
 			figure("budgeted_months", budgeted.len() as i64),
@@ -607,10 +615,17 @@ fn s2b(
 	}
 	Some(signal(
 		"s2b_builds",
-		format!(
-			"Budgeted in {b} of the last {} months and spent from in {spending_months}.",
-			months.len()
-		),
+		if spending_months == 0 {
+			format!(
+				"You budgeted for it in {b} of the last {} months and never spent from it.",
+				months.len()
+			)
+		} else {
+			format!(
+				"You budgeted for it in {b} of the last {} months and spent from it in {spending_months}.",
+				months.len()
+			)
+		},
 		vec![
 			figure("budgeted_months", b as i64),
 			figure("months", months.len() as i64),
@@ -644,7 +659,8 @@ fn s3(inputs: &Inputs<'_>, name: &str) -> Option<String> {
 					.any(|window| window == wanted.as_slice())
 		})
 		.collect();
-	(!found.is_empty()).then(|| found.join(", "))
+	let quoted: Vec<String> = found.iter().map(|word| format!("\"{word}\"")).collect();
+	(!quoted.is_empty()).then(|| and_list(&quoted))
 }
 
 /// CLS-6 `expense_total` per category for each of `months`: expense rows,

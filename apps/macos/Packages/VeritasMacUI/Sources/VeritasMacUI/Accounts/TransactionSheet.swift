@@ -9,6 +9,7 @@ import VeritasKit
 struct TransactionSheet: View {
 	@State private var model: TransactionEditorModel
 	@State private var isConfirmingPurpose = false
+	@State private var press = SavePress()
 	@State private var showsMore = false
 	@FocusState private var payeeFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
@@ -35,11 +36,11 @@ struct TransactionSheet: View {
 			}
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(model.isNew ? "Add Transaction" : "Save") {
+			SaveButton(saveTitle, press: press) {
 				if model.transferAsks, model.choseTransfer, model.transferPurpose.confirmation != nil {
-					isConfirmingPurpose = true
+					if !press.isBusy { isConfirmingPurpose = true }
 				} else {
-					Task { if await model.save() { dismiss() } }
+					save()
 				}
 			}
 			.buttonStyle(.primary)
@@ -58,9 +59,16 @@ struct TransactionSheet: View {
 			model.splits.map { [$0.amount.text, $0.target, $0.categoryID, $0.notes] as [AnyHashable] },
 		])
 		.purposeConfirmation(model.transferPurpose.confirmation, isPresented: $isConfirmingPurpose) {
-			Task { if await model.save() { dismiss() } }
+			save()
 		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.containerIdentifier("sheet.transaction")
+	}
+
+	private var saveTitle: String { model.isNew ? "Add Transaction" : "Save" }
+
+	private func save() {
+		$press.save(saveTitle, lines: { model.linesToRead }, why: { model.problem }, by: { await model.save(having: $0) }) { _ in dismiss() }
 	}
 
 	private var content: some View {
@@ -98,7 +106,7 @@ struct TransactionSheet: View {
 					}
 					.segmentedChoice()
 					.accessibilityIdentifier("transaction.direction")
-					AmountTextField(field: model.amount, takesFocus: false) { _ in }
+					AmountTextField(field: model.amount, takesFocus: false)
 						.frame(width: 120)
 				}
 				if let problem = model.amount.problem {
@@ -159,11 +167,13 @@ struct TransactionSheet: View {
 				TransferPurposeSection(purpose: model.transferPurpose)
 			}
 			if let counted = model.countedElsewhere {
-				WarningLine(InterestWords.counted(counted))
+				WarningLine(model.interestWords.counted(counted))
 					.accessibilityIdentifier("transaction.countedElsewhere")
+					.revealsInDialog("transaction.countedElsewhere")
 			}
 			if let problem = model.problem, model.amount.problem == nil {
 				ProblemNote(text: problem)
+					.revealsInDialog("transaction.problem")
 			}
 		}
 	}
@@ -223,7 +233,7 @@ private struct TransactionSplitLine: View {
 		) {
 			model.removeSplitLine(line)
 		} amount: {
-			AmountTextField(field: line.amount, takesFocus: false) { _ in }
+			AmountTextField(field: line.amount, takesFocus: false)
 				.frame(width: 110)
 		} notes: {
 			TagNotesField(text: $line.notes, prompt: "Notes", completion: model.tags, alignment: .left, identifier: "transaction.line.notes")

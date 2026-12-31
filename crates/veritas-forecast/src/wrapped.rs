@@ -441,7 +441,7 @@ fn totals(
 fn period_of(year: i32, today: CivilDate) -> Result<Period, CoreError> {
 	if year > today.year() {
 		return Err(CoreError::Invalid(format!(
-			"{year} hasn't started yet, so there's nothing to wrap"
+			"{year} hasn't started yet, so there's nothing to wrap."
 		)));
 	}
 	let last = if year == today.year() {

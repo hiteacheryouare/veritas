@@ -264,6 +264,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			currencyCode: currency.flatMap { $0.code.isEmpty ? nil : $0.code },
 			numberStyle: overview.numberFormat?.style ?? .commaDot,
 			scheduleProblem: state.scheduleProblem,
+			interestProblem: state.interestProblem,
 			snapshotProblem: state.snapshotProblem,
 			snapshotProblemIsImport: state.snapshotProblemIsImport
 		)
@@ -386,9 +387,19 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.loanDetailsPreview(accountId: accountID, details: details, today: today) }
 	}
 
-	func loanStretchPreview(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchPreview {
+	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? {
 		let session = session
-		return try await gated { try session.loanStretchPreview(accountId: accountID, old: old, stretch: stretch, today: today) }
+		return try await gated { try session.interestChanges(command: command, today: today) }
+	}
+
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? {
+		let session = session
+		return try await gated { try session.interestToAdd(command: command, today: today) }
+	}
+
+	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? {
+		let session = session
+		return try await gated { try session.loanStretchOverlap(accountId: accountID, old: old, stretch: stretch, today: today) }
 	}
 
 	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? {
@@ -601,9 +612,13 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	private func gated<T: Sendable>(_ call: @escaping @Sendable () throws -> T) async throws -> T {
 		try gate.enter()
 		defer { gate.leave() }
-		let (session, today) = (session, WorkspaceModel.today())
+		let (session, today, offsets) = (session, WorkspaceModel.today(), TimeZone.current.offsets(through: .now))
+		let turn = ReadTurn.current
 		return try await Core.run {
 			try session.setToday(today: today)
+			try session.setTimeZone(offsets: offsets)
+			// The lines above are where it waited its turn.
+			if turn?.isOvertaken.value == true { throw FfiError.Cancelled }
 			return try call()
 		}
 	}
@@ -950,8 +965,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.billLoan(billId: billID, payeeId: payeeID, today: today) }
 	}
 
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
-		try await perform(.recordLoanPayment(payment: payment))
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
+		try await performAddingInterest(.recordLoanPayment(payment: payment))
 	}
 
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
@@ -1210,9 +1225,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func perform(_ command: Command) async throws { _ = try await performAddingInterest(command) }
 
-	func performAddingInterest(_ command: Command) async throws -> InterestAdded? {
+	func performAddingInterest(_ command: Command) async throws -> InterestEffect? {
 		let session = session
-		return try await gated { try session.perform(command: command).interestAdded }
+		let change = try await gated { try session.perform(command: command) }
+		return change.interestAdded.map(InterestEffect.added) ?? change.unpaidMovedTo.map(InterestEffect.movedUnpaid) ?? change.interestChanged.map(InterestEffect.changed)
 	}
 
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {

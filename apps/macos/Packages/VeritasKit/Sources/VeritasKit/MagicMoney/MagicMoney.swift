@@ -64,13 +64,13 @@ public enum MagicMoneyWords {
 	/// What someone is told before an AI app can read their budget (docs/finance/proposals.md PROP-10).
 	public enum Consent {
 		public static let title = "Let an AI app read this budget?"
-		public static let line = "Turning this on shares this budget, including sensitive financial information, with any AI app you connect. Only connect one you trust."
+		public static let line = "Any AI app you connect can read this budget, so connect only ones you trust."
 		public static func canRead(_ choices: SnapshotChoices) -> String {
-			let transactions = choices.includesTransactions ? (choices.hidePayees ? " and your transactions without payee names" : ", your transactions and the payee on each one") : ""
-			return "It can read your account balances\(transactions), along with your envelopes, goals, bills, paychecks and anything else you've scheduled."
+			let reads = !choices.includesTransactions ? "your balances" : choices.hidePayees ? "your balances and transactions, without payee names" : "your balances, transactions and payees"
+			return "It can read \(reads), along with your envelopes, goals, bills, paychecks and scheduled transactions."
 		}
-		public static let company = "What it reads may leave this Mac and go to the company that runs the app. What happens to it then is up to that company's terms, and we can't take it back. Veritas itself sends nothing over the internet."
-		public static let approval = "It can't change your budget. Anything it suggests waits for you to approve or dismiss it."
+		public static let company = "What it reads may leave this Mac for the company that runs the app, whose terms decide what happens to it, and we can't take it back. Veritas itself sends nothing over the internet."
+		public static let approval = "It can't change your budget, only suggest changes for you to approve or dismiss."
 		public static let everything = "Everything It Can Read"
 		public static func everythingItReads(_ choices: SnapshotChoices) -> [String] {
 			var lines = [
@@ -106,7 +106,7 @@ public enum MagicMoneyWords {
 		static func range(_ months: UInt32) -> String {
 			months == 1 ? "this month" : "the last \(months) months"
 		}
-		public static let turnedOff = "Turning access off later stops AI apps from reading anything new, but it doesn't take back what they've already read."
+		public static let turnedOff = "Turning access off later stops any new reading, but it can't take back what's already been read."
 		public static let allow = "Allow Access"
 	}
 

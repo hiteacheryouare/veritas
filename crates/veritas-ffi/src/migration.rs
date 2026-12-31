@@ -81,8 +81,8 @@ pub struct MigrationEffect {
 	pub after: i64,
 }
 
-/// MIG-5.4's counts over all history: "{rows} rows will change: {transfers}
-/// transfers of {amount} move …, and {purchases} purchases …".
+/// MIG-5.4's counts over all history: "{transfers} moves between accounts,
+/// {amount} in all, will count as …, and {purchases} purchases …".
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MigrationKindChange {
 	pub rows: u32,

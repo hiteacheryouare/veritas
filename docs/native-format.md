@@ -40,7 +40,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 9 | Adds `report_cards` (D93) |
 | 10 | Adds the Wallet: `cards`, `card_moves`, `card_secrets` and `card_vault` (D94) |
 | 11 | Adds `statement_packets` and `budget_pins`, which each Mac used to keep for itself |
-| 12 | Adds `bill_occurrences` and `bill_payments`, `loan_id` and `computed` to `loan_payment_parts`, and `account_interest`, `account_rates`, `interest_spans` and `interest_periods`. A loan's `rate_bps` moves from `loan_terms` to its first `account_rates` row (D95) |
+| 12 | Adds `bill_occurrences` and `bill_payments`, `loan_id` and `computed` to `loan_payment_parts`, and `account_interest`, `account_rates`, `interest_spans`, `interest_periods` and `account_unpaid_figures`. A loan's `rate_bps` moves from `loan_terms` to its first `account_rates` row (D95) |
 
 ## The document record
 
@@ -288,7 +288,7 @@ At most one row: how to check the budget's card password. The password itself is
 
 ### `account_interest`
 
-How an account's interest is worked out (docs/finance/interest.md INT-11), one row per account it was ever turned on for. `account_id` (TEXT, key), `active` (0 or 1), `posting` (`ask` or `auto`), `interest_day` (1 to 31, a short month uses its last day), `paid_every` (`monthly` or `quarterly`), `compounding` (`daily` or `when_paid` for savings, `simple` or `capitalizing` for a loan), `loan_method` (`monthly`, `daily_365` or `daily_36525`; NULL is a savings account), `category_id` (where on-budget interest is filed), `accrue_from`, `periods_from`, `unpaid_at_start` (INTEGER), `unpaid_asked_on`, `rate_check_months` (1, 3, 6 or 12; NULL never asks), `rate_confirmed_on`, `remind_on`, `known_balance` with `known_balance_on`, `earlier_balance` with `earlier_balance_on`, `left_unpaid` with `left_unpaid_on` (what a loan's payments through a day left unpaid, by the person's count), `last_paid_on` (a loan's last payment before `accrue_from`; NULL for one never paid), `first_due_on` (the first due date a loan never paid was set up with, or the day it was lent; NULL when it was set up as not being paid), `interest_included_through` (the balance the loan was added with has its interest through this day; NULL when it doesn't) and `set_up_paid_on` (the last payment the loan was set up with, while a stretch has its start at an earlier one; otherwise NULL). Interest that has only built up is stored nowhere.
+How an account's interest is worked out (docs/finance/interest.md INT-11), one row per account it was ever turned on for. `account_id` (TEXT, key), `active` (0 or 1), `posting` (`ask` or `auto`), `interest_day` (1 to 31, a short month uses its last day), `paid_every` (`monthly` or `quarterly`), `compounding` (`daily` or `when_paid` for savings, `simple` or `capitalizing` for a loan), `loan_method` (`monthly`, `daily_365` or `daily_36525`; NULL is a savings account), `category_id` (where on-budget interest is filed), `accrue_from`, `periods_from`, `unpaid_asked_on`, `rate_check_months` (1, 3, 6 or 12; NULL never asks), `rate_confirmed_on`, `remind_on`, `known_balance` with `known_balance_on`, `earlier_balance` with `earlier_balance_on`, `last_paid_on` (a loan's last payment before `accrue_from`; NULL for one never paid), `first_due_on` (the first due date a loan never paid was set up with, or the day it was lent; NULL when it was set up as not being paid), `interest_included_through` (the balance the loan was added with has its interest through this day; NULL when it doesn't) and `set_up_paid_on` (the last payment the loan was set up with, while a stretch has its start at an earlier one; otherwise NULL). Interest that has only built up is stored nowhere.
 
 ### `account_rates`
 
@@ -300,7 +300,11 @@ The days a loan's interest is added to its balance, both ends included. `account
 
 ### `interest_periods`
 
-What became of each period's interest. `account_id` with `period_end` is the key. `period_start`, `status` (`booked`, `rejected` or `held`), `transaction_id` (the row, only when booked), `computed` (INTEGER: Veritas's own figure, signed as the row is; NULL once the person entered or kept one). A period with no row here is still due.
+What became of each period's interest. `account_id` with `period_end` is the key. `period_start`, `status` (`booked`, `rejected` or `held`), `transaction_id` (the row, only when booked), `computed` (INTEGER: Veritas's own figure, signed as the row is; NULL once the person entered or kept one), and `holds_from` and `holds_through` (the first and last day a loan's figure holds, both or neither; NULL for savings). A period with no row here is still due.
+
+### `account_unpaid_figures`
+
+All the interest a person says was unpaid on a loan just after a day (docs/finance/interest.md INT-11.1), one row per figure. `id` (TEXT, key), `account_id`, `never_paid` (0 or 1: the loan had no payment when it was typed), `day`, `figure` (INTEGER, 0 or above), `status` (`booked`, `rejected` or `held`), `computed` (INTEGER, 0 or below: Veritas's own amount for its entry; NULL once the person entered or kept one) and `transaction_id` (the entry; NULL while there is none). Two can be about one day.
 
 ### `bill_occurrences`
 

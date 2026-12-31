@@ -848,7 +848,7 @@ fn preview_of(
 			.filter(|account| account.off_budget)
 			.map(|account| {
 				format!(
-					"{} is off budget and doesn't use categories. Any category you choose will be left off.",
+					"{} is off budget, so it doesn't use envelopes, and any envelope you choose here is left off.",
 					account.name
 				)
 			})

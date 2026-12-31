@@ -8,6 +8,7 @@ import VeritasKit
 struct ImportTransactionsSheet: View {
 	static let size = TakeoverSize.medium
 	@Bindable var model: ImportTransactionsModel
+	@State private var press = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -29,13 +30,16 @@ struct ImportTransactionsSheet: View {
 			footer
 		}
 		.task { await model.load() }
+		.onChange(of: model.preview, initial: true) { if $1 != nil { press.shownAgain() } }
 		.tracksUnsavedEdits([model.picked, model.bills, model.markCleared, model.confirmedCurrency, model.statement, model.dateOrder], isReady: model.preview != nil)
 		.containerIdentifier("sheet.import")
 	}
 
 	@ViewBuilder private var content: some View {
 		if let problem = model.problem {
-			ProblemNote(text: problem).accessibilityIdentifier("import.problem")
+			ProblemNote(text: problem)
+				.accessibilityIdentifier("import.problem")
+				.revealsInDialog("import.problem")
 		}
 		if let preview = model.preview {
 			ForEach(preview.warnings, id: \.self) { Text($0).foregroundStyle(.textSecondary) }
@@ -115,7 +119,12 @@ struct ImportTransactionsSheet: View {
 			.buttonStyle(.secondary)
 			.accessibilityIdentifier("import.cancel")
 		Button(ImportWords.importButton(adding: model.addCount, linking: model.linkCount)) {
-			Task { if await model.apply() { dismiss() } }
+			guard !press.isStillArriving() else { return }
+			Task {
+				if await model.apply() { return dismiss() }
+				press.shownAgain()
+				if let problem = model.problem { AccessibilityNotification.Announcement(problem).post() }
+			}
 		}
 		.buttonStyle(.primary)
 		.keyboardShortcut(.defaultAction)

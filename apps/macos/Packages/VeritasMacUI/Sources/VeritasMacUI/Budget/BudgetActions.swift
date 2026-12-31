@@ -29,13 +29,8 @@ struct MoveBudgetSheet: View {
 				LabeledRow("To") { EnvelopePicker(title: "To", selection: $to, envelopes: screen.spendingEnvelopes, format: screen.format) }
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Amount") {
-					AmountTextField(field: field) { exit in
-						switch exit {
-						case .cancel: dismiss()
-						default: move()
-						}
-					}
-					.frame(width: 140)
+					AmountTextField(field: field)
+						.frame(width: 140)
 				}
 			}
 			if let problem = field.problem ?? sameEnvelope {
@@ -138,6 +133,8 @@ struct CoverPopover: View {
 struct HoldPopover: View {
 	let screen: BudgetScreenModel
 	@State private var field: AmountFieldModel
+	@State private var press = OpeningPress()
+	@State private var isHolding = false
 	let close: () -> Void
 
 	init(screen: BudgetScreenModel, toBudget: Int64, close: @escaping () -> Void) {
@@ -171,9 +168,7 @@ struct HoldPopover: View {
 				Button("Back") { screen.cancelConfirmation() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
-				Button("Hold") {
-					Task { if await screen.confirmHold() { close() } }
-				}
+				Button("Hold", action: confirm)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("toBudget.confirm")
@@ -181,16 +176,26 @@ struct HoldPopover: View {
 		}
 		.padding(Spacing.s4)
 		.frame(width: 260)
+		.onAppear { press.shownAgain() }
+	}
+
+	private func confirm() {
+		guard !press.isStillArriving(), let shown = screen.holdConfirming?.preview else { return }
+		Task {
+			if await screen.confirmHold() { return close() }
+			press.shownAgain()
+			if let now = screen.holdConfirming?.preview, now != shown {
+				AccessibilityNotification.Announcement(ToBudgetWords.holdPlan(now, format: screen.format).joined(separator: ". ")).post()
+			}
+		}
 	}
 
 	private var entry: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			Text("Hold for next month")
 				.font(.text(.heading, weight: .semibold))
-			AmountTextField(field: field) { exit in
-				if exit == .cancel { close() } else { hold() }
-			}
-			.frame(width: 160)
+			AmountTextField(field: field, cancel: close)
+				.frame(width: 160)
 			if let problem = field.problem {
 				ProblemNote(text: problem)
 			}
@@ -206,7 +211,10 @@ struct HoldPopover: View {
 	}
 
 	private func hold() {
+		guard !isHolding else { return }
+		isHolding = true
 		Task {
+			defer { isHolding = false }
 			guard let amount = await field.commit() else { return }
 			if await screen.startHold(amount) { close() }
 		}

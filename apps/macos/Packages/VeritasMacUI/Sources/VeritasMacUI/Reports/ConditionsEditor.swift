@@ -9,9 +9,15 @@ struct ConditionsEditor: View {
 	@Binding var conditions: [RuleCondition]
 	@Binding var matchAny: Bool
 	let names: BudgetNames
-	var style: NumberStyle = .commaDot
+	let style: NumberStyle
 	/// The fields a card can filter by, when it can't take them all.
-	var fields: [RuleField]?
+	let fields: [RuleField]?
+	@State private var rows: RowIdentities
+
+	init(conditions: Binding<[RuleCondition]>, matchAny: Binding<Bool>, names: BudgetNames, style: NumberStyle = .commaDot, fields: [RuleField]? = nil) {
+		(_conditions, _matchAny, self.names, self.style, self.fields) = (conditions, matchAny, names, style, fields)
+		_rows = State(initialValue: RowIdentities(count: conditions.wrappedValue.count))
+	}
 
 	private var choices: [FilterChoice] {
 		FilterChoices.all.filter { fields?.contains($0.field) ?? true }
@@ -26,8 +32,8 @@ struct ConditionsEditor: View {
 			.segmentedChoice()
 			.accessibilityIdentifier("filters.match")
 		}
-		ForEach(Array(conditions.indices), id: \.self) { index in
-			let condition = conditions[index]
+		ForEach(rows.rows.filter { conditions.indices.contains($0.index) }) { row in
+			let index = row.index, condition = conditions[index]
 			if FilterChoices.isEditable(condition) {
 				// Remove trails the whole filter at its bottom, so Tab reaches it after the value.
 				HStack(alignment: .bottom, spacing: Spacing.s2) {
@@ -37,13 +43,14 @@ struct ConditionsEditor: View {
 						fieldPicker(index, condition)
 						opPicker(index, condition)
 						FilterValueEditor(
-							value: Binding(get: { conditions[safe: index]?.value ?? .nothing }, set: { value in if conditions.indices.contains(index) { conditions[index].value = value } }),
+							value: value(of: row.id),
 							field: condition.field,
 							kind: FilterChoices.choice(for: condition.field)?.valueKind(for: condition.op),
 							names: names,
 							style: style
 						)
-						.id("\(index).\(condition.field).\(condition.op)")
+						.environment(\.amountFieldLabel, "\(FilterWords.field(condition.field)) \(FilterWords.op(condition.op, on: condition.field))")
+						.id("\(condition.field).\(condition.op)")
 					}
 					.frame(maxWidth: .infinity, alignment: .leading)
 					removeButton(index)
@@ -59,12 +66,21 @@ struct ConditionsEditor: View {
 			}
 		}
 		Button {
+			rows.append()
 			conditions.append(fields?.first.map { FilterChoices.setting($0, of: FilterChoices.starter, today: WorkspaceModel.today()) } ?? FilterChoices.starter)
 		} label: {
 			Label("Add Filter", systemImage: "plus")
 		}
 		.buttonStyle(.ghost)
 		.accessibilityIdentifier("filters.add")
+		.onChange(of: conditions.count) { rows.match(count: conditions.count) }
+	}
+
+	private func value(of id: UUID) -> Binding<RuleValue> {
+		Binding(
+			get: { rows.index(of: id).flatMap { conditions[safe: $0]?.value } ?? .nothing },
+			set: { value in if let index = rows.index(of: id), conditions.indices.contains(index) { conditions[index].value = value } }
+		)
 	}
 
 	private func set(_ index: Int, _ condition: RuleCondition) {
@@ -90,7 +106,9 @@ struct ConditionsEditor: View {
 
 	private func removeButton(_ index: Int) -> some View {
 		Button {
-			if conditions.indices.contains(index), !NSEvent.isRepeatClick() { conditions.remove(at: index) }
+			guard conditions.indices.contains(index), !NSEvent.isRepeatClick() else { return }
+			rows.remove(at: index)
+			conditions.remove(at: index)
 		} label: {
 			Image(systemName: "minus.circle")
 		}
@@ -119,7 +137,7 @@ private struct FilterValueEditor: View {
 				.frame(maxWidth: .infinity)
 				.accessibilityIdentifier("filters.value")
 		case .texts(let texts):
-			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }))
+			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }), identifier: "filters.addValue")
 		case .amount(let amount):
 			CoreAmountField(amount: amount, style: style) { value = .amount(amount: $0) }
 		case .date, .month, .year:
@@ -141,32 +159,13 @@ private struct FilterValueEditor: View {
 struct CoreAmountField: View {
 	let amount: Int64
 	let style: NumberStyle
-	@State private var field: AmountFieldModel
-	/// What this field last wrote, so its own write doesn't reset it.
-	@State private var written: Int64?
 	let write: (Int64) -> Void
 
-	init(amount: Int64, style: NumberStyle, write: @escaping (Int64) -> Void) {
-		self.amount = amount
-		self.style = style
-		_field = State(initialValue: AmountFieldModel(amount: amount, style: style, reader: CoreAmountReader()))
-		self.write = write
-	}
-
 	var body: some View {
-		AmountTextField(field: field, takesFocus: false) { _ in }
-			.frame(width: 130)
-			.task(id: field.text) {
-				guard !field.isUntouched, let amount = await field.commit(), !Task.isCancelled else { return }
-				written = amount
-				write(amount)
-			}
-			.onChange(of: amount) {
-				// The amount changed from outside the field: show it.
-				guard amount != written else { return }
-				field = AmountFieldModel(amount: amount, style: style, reader: CoreAmountReader())
-				written = nil
-			}
+		ReadAsTyped(value: amount, open: { AmountFieldModel(amount: $0, style: style, reader: CoreAmountReader()) }, convert: { $0 }, write: write) { field in
+			AmountTextField(field: field, takesFocus: false)
+				.frame(width: 130)
+		}
 	}
 }
 
@@ -298,29 +297,6 @@ private struct IdList: View {
 			}
 			.fixedSize()
 			.accessibilityIdentifier("filters.addValue")
-		}
-	}
-}
-
-/// `is one of` on text: each entry stays whole, commas included.
-private struct TextList: View {
-	@Binding var texts: [String]
-	@State private var typed = ""
-
-	var body: some View {
-		FlowTokens(items: texts.map { ($0, $0) }) { text in
-			texts.removeAll { $0 == text }
-		} adder: {
-			TextField("Add", text: $typed)
-				.veritasField()
-				.labelsHidden()
-				.frame(width: 110)
-				.onSubmit {
-					let entry = typed.trimmingCharacters(in: .whitespaces)
-					if !entry.isEmpty, !texts.contains(entry) { texts.append(entry) }
-					typed = ""
-				}
-				.accessibilityIdentifier("filters.addValue")
 		}
 	}
 }

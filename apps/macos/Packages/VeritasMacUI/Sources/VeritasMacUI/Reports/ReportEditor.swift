@@ -38,11 +38,13 @@ struct ReportEditor: View {
 		EditorShell(
 			title: model.isCreating ? ReportCardWords.newReportTitle : ReportCardWords.editing(opened.settings.name),
 			saveTitle: model.isCreating ? ReportCardWords.createReport : ReportCardWords.save,
+			isNew: model.isCreating,
 			hasChanges: draft != opened,
-			canSave: (model.isCreating || draft != opened) && !draft.settings.name.trimmingCharacters(in: .whitespaces).isEmpty,
+			missing: draft.settings.name.trimmingCharacters(in: .whitespaces).isEmpty ? ReportCardWords.enterReportName : nil,
 			canReset: draft != opened,
 			reset: startAgain,
 			save: {
+				if !model.isCreating, draft == opened { return true }
 				model.draft = draft
 				return await model.save()
 			}

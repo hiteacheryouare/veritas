@@ -845,6 +845,7 @@ fn assert_same_veritas_rows(before: &BudgetData, after: &BudgetData) {
 		account_rates,
 		interest_spans,
 		interest_periods,
+		unpaid_figures,
 		tax_tags,
 		settings,
 		schedule_meta,

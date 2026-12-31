@@ -7,6 +7,7 @@ import VeritasKit
 /// would change. Reconciled rows start unticked and stay pickable.
 struct RuleApplySheet: View {
 	@Bindable var model: RulesModel
+	@State private var press = OpeningPress()
 
 	var body: some View {
 		let applying = model.applying
@@ -38,7 +39,12 @@ struct RuleApplySheet: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("applyRule.cancel")
 			Button("Apply to \(count)") {
-				Task { await model.apply() }
+				guard !press.isStillArriving() else { return }
+				Task {
+					guard await !model.apply() else { return }
+					press.shownAgain()
+					if let problem = model.applying?.problem { AccessibilityNotification.Announcement(problem).post() }
+				}
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
@@ -46,6 +52,7 @@ struct RuleApplySheet: View {
 			.accessibilityIdentifier("applyRule.apply")
 		}
 		.tracksUnsavedEdits([applying?.selected], isReady: applying != nil)
+		.onAppear { press.shown() }
 		.containerIdentifier("sheet.applyRule")
 	}
 }
@@ -103,8 +110,7 @@ private struct ApplyRow: View {
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
 		.background(row.movesReconciledBalance ? AnyShapeStyle(Color.moneyLow.opacity(0.08)) : AnyShapeStyle(.clear))
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("applyRule.row.\(row.id)")
+		.containerIdentifier("applyRule.row.\(row.id)")
 	}
 
 	private func changeLine(_ change: RuleFieldChange) -> some View {

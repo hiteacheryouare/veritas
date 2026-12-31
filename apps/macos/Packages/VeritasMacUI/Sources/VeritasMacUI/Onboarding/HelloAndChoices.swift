@@ -119,22 +119,10 @@ struct BankFileStep: View {
 		StepScroll {
 			StepHeading(title: OnboardingWords.BankFile.title, line: OnboardingWords.BankFile.line)
 			if flow.bankFileAccounts.count > 1 {
-				HStack(spacing: Spacing.s3) {
-					Text(OnboardingWords.BankFile.account)
-						.font(.text(.body))
-						.foregroundStyle(.textSecondary)
-					Picker(OnboardingWords.BankFile.account, selection: Binding(
-						get: { flow.bankFileTarget?.id ?? "" },
-						set: { flow.bankFileAccountID = $0 }
-					)) {
-						ForEach(flow.bankFileAccounts, id: \.id) { account in
-							Text(account.name).tag(account.id)
-						}
-					}
-					.labelsHidden()
-					.fixedSize()
-					.accessibilityIdentifier("onboarding.bankFile.account")
-				}
+				BankFileAccountMenu(accounts: flow.bankFileAccounts, selection: Binding(
+					get: { flow.bankFileTarget?.id ?? "" },
+					set: { flow.bankFileAccountID = $0 }
+				))
 			}
 			if let result = flow.bankFileResult {
 				Text(result)
@@ -149,5 +137,36 @@ struct BankFileStep: View {
 				.primaryAction()
 				.accessibilityIdentifier("onboarding.continue")
 		}
+	}
+}
+
+/// Which account a bank file goes into. The menu keeps its natural width until a long
+/// account name would push it past the step, then shrinks and cuts the name short.
+struct BankFileAccountMenu: View {
+	let accounts: [(id: String, name: String)]
+	@Binding var selection: String
+
+	var body: some View {
+		HStack(spacing: Spacing.s3) {
+			Text(OnboardingWords.BankFile.account)
+				.font(.text(.body))
+				.foregroundStyle(.textSecondary)
+				.fixedSize()
+			ViewThatFits(in: .horizontal) {
+				menu.fixedSize()
+				menu
+			}
+			.reportsFrame("onboarding.bankFile.account")
+		}
+	}
+
+	private var menu: some View {
+		Picker(OnboardingWords.BankFile.account, selection: $selection) {
+			ForEach(accounts, id: \.id) { account in
+				Text(account.name).tag(account.id)
+			}
+		}
+		.labelsHidden()
+		.accessibilityIdentifier("onboarding.bankFile.account")
 	}
 }

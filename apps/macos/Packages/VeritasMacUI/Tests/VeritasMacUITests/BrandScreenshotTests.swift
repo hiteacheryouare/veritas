@@ -109,7 +109,7 @@ struct BrandScreenshotTests {
 
 	@Test func about() throws {
 		let icon = NSImage(contentsOf: Self.output.appending(path: "../../../design/brand/app-icon/png/icon_128x128@2x.png").standardizedFileURL) ?? NSImage()
-		try render(AboutView(icon: icon, version: "0.1.0", build: "1"), named: "about")
+		try render(AboutView(icon: icon, version: "1.0.0-alpha-4", build: "4"), named: "about")
 	}
 
 	/// Each lockup as VeritasDesign draws it over the SVG the website uses, black on light and white on dark.

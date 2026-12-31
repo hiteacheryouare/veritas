@@ -182,6 +182,16 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 				),
 			}
 		}
+		Change::UnpaidFigure(delta) => {
+			match kept("unpaid interest", delta, |row| {
+				(row.account.clone(), row.id.clone())
+			})?
+			.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_unpaid_figure(conn, value),
+				None => rows::UNPAID_FIGURES.delete(conn, params![delta.key.1.as_str()]),
+			}
+		}
 		Change::ScheduleMeta(delta) => {
 			match kept("schedule meta", delta, |row| row.schedule.clone())? {
 				Some(row) => rows::put_schedule_meta(conn, &delta.key, &row.meta),

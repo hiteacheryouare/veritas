@@ -34,7 +34,7 @@ public enum YnabWords {
 	public static let chooseIncome = "Choose a category"
 	public static let incomeNote = "Any YNAB category you don't pick becomes a spending envelope, so money coming into it reduces spending."
 	public static let incomeGroupLabel = "Income group"
-	public static let incomeCategoryLabel = "Income category"
+	public static let incomeCategoryLabel = "Income envelope"
 
 	public static let paymentHeading = "Card payment categories"
 	public static let paymentIntro = "We don't give card payments an envelope, because a card purchase comes out of its own envelope and paying the card moves money between accounts."

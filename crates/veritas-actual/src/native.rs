@@ -205,6 +205,9 @@ fn describe(entity: &EntityRef) -> String {
 		EntityRef::InterestPeriod(id, end) => {
 			format!("the interest of account {id} through {end}")
 		}
+		EntityRef::UnpaidFigure(id, figure) => {
+			format!("the unpaid interest {figure} of account {id}")
+		}
 		EntityRef::LoanPaymentPart(id) => format!("loan payment part {id}"),
 		EntityRef::TaxTag(tag) => format!("the tax bucket of tag {tag}"),
 		EntityRef::Setting(key) => format!("setting {}", key.id()),

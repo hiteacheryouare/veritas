@@ -384,6 +384,46 @@ struct RealCoreAccountsTests {
 		}
 	}
 
+	/// The next payment starts with the envelopes of the last one, except any put away since. Save is off until each part has one.
+	@Test func aPaymentNeverStartsInAnEnvelopePutAwayAndEveryPartNeedsOne() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let principal = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			let last = MoveMoneyModel(workspace: workspace, fromID: Self.carLoan)
+			await last.load()
+			last.typeAmount("380")
+			last.interest.type("62.50")
+			await last.refreshPreview()
+			#expect(last.principalCategoryID == principal, "the only debt paydown envelope there is")
+			last.interestCategoryID = Self.carLoanInterest
+			#expect(last.canSave)
+			last.escrow.type("40")
+			await last.refreshPreview()
+			#expect(!last.canSave, "the escrow has no envelope")
+			last.escrowCategoryID = AllFeatures.household
+			#expect(last.canSave)
+			last.fees.type("5")
+			await last.refreshPreview()
+			#expect(!last.canSave, "the fees have no envelope")
+			last.feesCategoryID = AllFeatures.household
+			#expect(last.canSave)
+			try #require(await last.save(), "\(last.problem ?? "")")
+
+			for envelope in [principal, Self.carLoanInterest] {
+				#expect(await workspace.perform(.setCategoryHidden(categoryId: envelope, hidden: true)))
+			}
+			_ = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Another loan", unhideGroup: false) })
+			let next = MoveMoneyModel(workspace: workspace, fromID: Self.carLoan)
+			await next.load()
+			await next.refreshPreview()
+			next.interest.type("62.50")
+			await next.refreshPreview()
+			#expect(next.escrowCategoryID == AllFeatures.household)
+			#expect(next.principalCategoryID == nil && next.interestCategoryID == nil, "no other envelope takes their place")
+			#expect(!next.canSave)
+		}
+	}
+
 	/// A payment to a loan that isn't divided is one transfer, and editing it from either side keeps its envelope.
 	@Test(arguments: ["principal", AllFeatures.household, nil] as [String?], [true, false]) func editingATransferToALoanKeepsItsEnvelope(_ filed: String?, fromTheLoan: Bool) async throws {
 		try await RealBudget.with { budget in

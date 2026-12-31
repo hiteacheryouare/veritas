@@ -43,17 +43,17 @@ struct BillsScreen: View {
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
-		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+		.pageKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
 			guard paying == nil, !showsCalendar, press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
 			moveSelection(press.key)
 			return .handled
 		}
-		.onKeyPress(.return) {
+		.pageKeyPress(.return) {
 			guard paying == nil, !showsCalendar, !model.isReadOnly, let bill = selection.flatMap(model.bill) else { return .ignored }
 			Task { await model.edit(bill) }
 			return .handled
 		}
-		.onKeyPress("p") {
+		.pageKeyPress("p") {
 			guard paying == nil, !showsCalendar, !model.isReadOnly, let card = selection.flatMap(model.card), card.wait != .paidOff else { return .ignored }
 			paying = card
 			return .handled
@@ -222,7 +222,10 @@ struct BillsScreen: View {
 			lanes: [overview.needsYou, overview.comingUp, overview.paychecks].map { $0.map(\.billId) },
 			columns: BillLane<BillCard, BillCardView, EmptyView>.columns(in: width)
 		)
-		if let next = steps.next(key, from: selection) { selection = next }
+		guard let next = steps.next(key, from: selection) else { return }
+		selection = next
+		let cards = overview.needsYou + overview.comingUp + overview.paychecks
+		SelectionSpeech.say(cards.first { $0.billId == next }.map { BillCardView.spoken($0, model: model) })
 	}
 }
 
@@ -312,8 +315,7 @@ struct BillLane<Item, Card: View, Accessory: View>: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier(id)
+		.containerIdentifier(id)
 	}
 }
 

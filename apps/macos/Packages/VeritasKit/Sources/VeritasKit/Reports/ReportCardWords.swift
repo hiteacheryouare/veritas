@@ -371,6 +371,7 @@ public enum ReportCardWords {
 	// MARK: Report editor
 
 	public static let newReportTitle = "New report"
+	public static let enterReportName = "Enter a name for the report."
 	public static let createReport = "Create Report"
 	public static let totals = "Totals"
 	public static let overTime = "Over time"

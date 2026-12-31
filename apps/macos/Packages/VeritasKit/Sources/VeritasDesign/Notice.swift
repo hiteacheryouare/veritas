@@ -34,6 +34,17 @@ public struct Notice: View {
 		public static func < (lhs: Kind, rhs: Kind) -> Bool { lhs.rawValue < rhs.rawValue }
 	}
 
+	/// A notice's place in a `NoticeStack`: by tone, except that what the person just did follows the warnings.
+	enum Rank: Comparable {
+		case problem(Kind)
+		case justDone
+		case news(Kind)
+
+		init(_ kind: Kind, isJustDone: Bool = false) {
+			self = kind <= .warning ? .problem(kind) : isJustDone ? .justDone : .news(kind)
+		}
+	}
+
 	public struct Action {
 		let title: String
 		let identifier: String?
@@ -115,14 +126,18 @@ public struct Notice: View {
 public struct NoticeItem: Identifiable {
 	public let id: String
 	let kind: Notice.Kind
+	let isJustDone: Bool
 	let message: String
 	let action: Notice.Action?
 	let dismiss: () -> Void
 
+	var rank: Notice.Rank { Notice.Rank(kind, isJustDone: isJustDone) }
+
 	/// `id` is also the notice's accessibility identifier.
-	public init(id: String, kind: Notice.Kind, message: String, action: Notice.Action? = nil, dismiss: @escaping () -> Void) {
+	public init(id: String, kind: Notice.Kind, isJustDone: Bool = false, message: String, action: Notice.Action? = nil, dismiss: @escaping () -> Void) {
 		self.id = id
 		self.kind = kind
+		self.isJustDone = isJustDone
 		self.message = message
 		self.action = action
 		self.dismiss = dismiss
@@ -130,11 +145,11 @@ public struct NoticeItem: Identifiable {
 }
 
 /// At most two notices under the toolbar, highest tone first: danger, warning,
-/// action, info, success. A third waits until one goes.
+/// what the person just did, action, info, success. A third waits until one goes.
 public struct NoticeStack: View {
 	let items: [NoticeItem]
 	/// What the page under a window's stack is saying.
-	var below: [Notice.Kind] = []
+	var below: [Notice.Rank] = []
 	@Environment(\.noticesAbove) private var above
 	public static let limit = 2
 
@@ -142,14 +157,14 @@ public struct NoticeStack: View {
 		self.items = items
 	}
 
-	init(_ items: [NoticeItem], below: [Notice.Kind]) {
+	init(_ items: [NoticeItem], below: [Notice.Rank]) {
 		self.items = items
 		self.below = below
 	}
 
 	/// The items among the two that matter most, counting the ones the stack above and the one below hold.
-	public static func shown(_ items: [NoticeItem], above: [Notice.Kind] = [], below: [Notice.Kind] = []) -> [NoticeItem] {
-		let all = above.map { ($0, NoticeItem?.none) } + items.map { ($0.kind, $0) } + below.map { ($0, nil) }
+	static func shown(_ items: [NoticeItem], above: [Notice.Rank] = [], below: [Notice.Rank] = []) -> [NoticeItem] {
+		let all = above.map { ($0, NoticeItem?.none) } + items.map { ($0.rank, $0) } + below.map { ($0, nil) }
 		return all.enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.prefix(limit).compactMap(\.element.1)
 	}
 
@@ -166,29 +181,29 @@ public struct NoticeStack: View {
 		.padding(.top, shown.isEmpty ? 0 : Spacing.s3)
 		.padding(.bottom, shown.isEmpty ? 0 : Spacing.s2)
 		.motion(.settle, value: shown.map(\.id))
-		.preference(key: NoticesBelow.self, value: items.map(\.kind))
+		.preference(key: NoticesBelow.self, value: items.map(\.rank))
 	}
 }
 
 private struct NoticesBelow: PreferenceKey {
-	static let defaultValue: [Notice.Kind] = []
+	static let defaultValue: [Notice.Rank] = []
 
-	static func reduce(value: inout [Notice.Kind], nextValue: () -> [Notice.Kind]) {
+	static func reduce(value: inout [Notice.Rank], nextValue: () -> [Notice.Rank]) {
 		value += nextValue()
 	}
 }
 
 extension EnvironmentValues {
-	@Entry var noticesAbove: [Notice.Kind] = []
+	@Entry var noticesAbove: [Notice.Rank] = []
 }
 
 private struct SharesNotices: ViewModifier {
 	let items: [NoticeItem]
-	@State private var below: [Notice.Kind] = []
+	@State private var below: [Notice.Rank] = []
 
 	func body(content: Content) -> some View {
 		content
-			.environment(\.noticesAbove, items.map(\.kind))
+			.environment(\.noticesAbove, items.map(\.rank))
 			.onPreferenceChange(NoticesBelow.self) { [$below] in $below.wrappedValue = $0 }
 			.safeAreaInset(edge: .top, spacing: 0) {
 				VStack(spacing: 0) { NoticeStack(items, below: below) }

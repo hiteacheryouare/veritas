@@ -7,18 +7,20 @@ pub enum ImportError {
 	#[error("The file is empty.")]
 	Empty,
 
-	#[error("The file is larger than Veritas will read ({megabytes} MB).")]
+	#[error("The file is {megabytes} MB, which is more than we can read.")]
 	TooLarge { megabytes: u64 },
 
 	#[error("The file isn't text.")]
 	NotText,
 
 	#[error(
-		"The file uses the {0} text encoding, which Veritas can't read. Save it as UTF-8 or Windows-1252 and try again."
+		"The file uses the {0} text encoding, which we can't read, so save it as UTF-8 or Windows-1252 and try again."
 	)]
 	UnsupportedEncoding(String),
 
-	#[error("The file says it is UTF-8, but it contains bytes that aren't valid UTF-8.")]
+	#[error(
+		"The file says it's UTF-8, but some of its text isn't, so save it as UTF-8 again and try once more."
+	)]
 	InvalidUtf8,
 
 	#[error("The file isn't {expected}.")]

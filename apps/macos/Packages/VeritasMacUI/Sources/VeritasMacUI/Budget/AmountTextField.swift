@@ -5,7 +5,7 @@ import VeritasKit
 
 /// The amount field every screen uses (R-BUD-3). It opens with the value
 /// selected, or with the caret after what was typed to open it, shapes each keystroke through the core, and reports Return, Tab
-/// and Esc. It's an NSTextField because it must take focus the moment it
+/// and Esc to `exit`. Without one those keys do what they do in the rest of the dialog. It's an NSTextField because it must take focus the moment it
 /// appears, which a SwiftUI field inserted mid-update can't.
 struct AmountTextField: NSViewRepresentable {
 	enum Exit {
@@ -21,7 +21,13 @@ struct AmountTextField: NSViewRepresentable {
 	var takesFocus = true
 	/// Wrong for a reason the field can't know, such as rows that come to too much.
 	var hasProblem = false
-	let exit: (Exit) -> Void
+	/// What VoiceOver calls the field. Without one it takes its LabeledRow's title.
+	var label: String?
+	var exit: ((Exit) -> Void)?
+	/// Runs before Return, Tab or Esc does what it does in the rest of the dialog.
+	var leaving: (() -> Void)?
+	/// What Esc does where no button answers to it.
+	var cancel: (() -> Void)?
 
 	func makeNSView(context: Context) -> FocusingTextField {
 		let view = FocusingTextField()
@@ -53,6 +59,7 @@ struct AmountTextField: NSViewRepresentable {
 				view.currentEditor()?.selectedRange = NSRange(location: field.text.utf16.count, length: 0)
 			}
 		}
+		view.setAccessibilityLabel(label ?? context.environment.amountFieldLabel ?? "Amount")
 		view.hasProblem = hasProblem || field.problem != nil
 		view.increasesContrast = context.environment.colorSchemeContrast == .increased
 		view.isLarge = context.environment.controlSize == .large
@@ -78,19 +85,31 @@ struct AmountTextField: NSViewRepresentable {
 
 		func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
 			let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
+			let key: Exit
 			switch selector {
-			case #selector(NSResponder.insertNewline(_:)):
-				parent.exit(shift ? .previous : .next)
-			case #selector(NSResponder.insertTab(_:)):
-				parent.exit(.next)
-			case #selector(NSResponder.insertBacktab(_:)):
-				parent.exit(.previous)
-			case #selector(NSResponder.cancelOperation(_:)):
-				parent.exit(.cancel)
-			default:
-				return false
+			case #selector(NSResponder.insertNewline(_:)): key = shift ? .previous : .next
+			case #selector(NSResponder.insertTab(_:)): key = .next
+			case #selector(NSResponder.insertBacktab(_:)): key = .previous
+			case #selector(NSResponder.cancelOperation(_:)): key = .cancel
+			default: return false
 			}
+			if let exit = parent.exit {
+				exit(key)
+				return true
+			}
+			parent.leaving?()
+			let isTab = selector == #selector(NSResponder.insertTab(_:)) || selector == #selector(NSResponder.insertBacktab(_:))
+			guard !isTab else { return false }
+			if pressesButton(in: control.window) { return true }
+			guard key == .cancel, let cancel = parent.cancel else { return false }
+			cancel()
 			return true
+		}
+
+		/// The dialog's default or cancel button, which answers to the key and not to the field's command.
+		private func pressesButton(in window: NSWindow?) -> Bool {
+			guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+			return window?.performKeyEquivalent(with: event) == true
 		}
 	}
 }
@@ -224,4 +243,8 @@ private extension NSFont {
 	func withDesign(_ design: NSFontDescriptor.SystemDesign) -> NSFont {
 		fontDescriptor.withDesign(design).flatMap { NSFont(descriptor: $0, size: pointSize) } ?? self
 	}
+}
+
+extension EnvironmentValues {
+	@Entry var amountFieldLabel: String?
 }

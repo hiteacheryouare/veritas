@@ -29,14 +29,9 @@ struct NoticeDismissalsTests {
 		#expect(!later.hides("schedule", saying: "The disk is full.|2026-11-10"), "another notice saying the same is its own")
 	}
 
-	@Test func theThirdCloseIsForGoodAndSolvingItStartsOver() {
+	@Test func solvingTheProblemForgetsTheClose() {
 		let store = Store()
-		for opening in 1...3 {
-			let dismissals = opened(store)
-			#expect(!dismissals.hides("folder", saying: "Choose a folder."), "opening \(opening)")
-			dismissals.dismiss("folder", saying: "Choose a folder.", lasts: .openings(3))
-			#expect(dismissals.hides("folder", saying: "Choose a folder."))
-		}
+		opened(store).dismiss("folder", saying: "Choose a folder.", lasts: .untilItChanges)
 		#expect(opened(store).hides("folder", saying: "Choose a folder."))
 		opened(store).restore("folder")
 		#expect(!opened(store).hides("folder", saying: "Choose a folder."))

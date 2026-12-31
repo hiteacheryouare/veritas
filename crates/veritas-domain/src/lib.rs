@@ -21,6 +21,7 @@ mod import_source;
 mod interest;
 mod kinds;
 mod live_rows;
+mod local_time;
 mod matching;
 mod model;
 mod money;
@@ -74,15 +75,17 @@ pub use identity::{
 pub use ids::*;
 pub use import_source::{ImportSource, ImportSourceRow};
 pub use interest::{
-	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest, Built,
-	DaysInYear, InterestColumns, InterestKind, InterestPeriod, InterestPeriodRow, InterestSpan,
-	InterestSpanRow, LOAN_INTEREST_NOTE, LoanMethod, MAX_RATE_E8, PaidEvery, PeriodStatus, Posting,
-	RateBasis, RateHistory, RateProblem, SavingsCompounding, SpanReason, apy_from_rate, day_after,
-	day_before, days_between, inferred_apy, inferred_rate, interest_day_from, interest_day_until,
-	month_interest, parse_rate, rate_from_apy, rate_text,
+	AccountInterest, AccountInterestRow, AccountRate, AccountRateRow, AddedInterest, AddedRow,
+	Built, DaysInYear, HeldDays, InterestColumns, InterestKind, InterestPeriod, InterestPeriodRow,
+	InterestSpan, InterestSpanRow, LOAN_INTEREST_NOTE, LoanMethod, MAX_LOAN_RATE_E8,
+	MAX_SAVINGS_RATE_E8, PaidEvery, PeriodStatus, Posting, RateBasis, RateHistory, RateProblem,
+	SavingsCompounding, SmallestUnit, SpanReason, UnpaidFigure, UnpaidFigureRow, apy_from_rate,
+	day_after, day_before, days_between, inferred_apy, inferred_rate, interest_day_from,
+	interest_day_until, is_high_loan_rate, month_interest, parse_rate, rate_from_apy, rate_text,
 };
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};
 pub use live_rows::{LiveRow, LiveRows};
+pub use local_time::{LocalTime, ZoneOffset};
 pub use matching::MATCH_WINDOW_DAYS;
 pub use model::*;
 pub use money::Money;
@@ -100,8 +103,8 @@ pub use sha256::{sha256, sha256_hex};
 pub use store::{Store, StoreTransaction};
 pub use tax_bucket::{TAX_BUCKETS, tax_bucket_name};
 pub use text::{
-	MAX_EMOJI_BYTES, MAX_SYMBOL_CHARS, count_characters, is_currency_symbol, is_goal_icon,
-	is_js_whitespace, is_single_emoji, is_symbol_name,
+	MAX_EMOJI_BYTES, MAX_SYMBOL_CHARS, count_characters, end_with_period, is_currency_symbol,
+	is_goal_icon, is_js_whitespace, is_single_emoji, is_symbol_name,
 };
 pub use valuation::{
 	AssetValuation, DerivedRow, RealRow, VALUE_UPDATE_IS_DERIVED, VALUE_UPDATE_NOTE,

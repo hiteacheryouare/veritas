@@ -222,7 +222,8 @@ pub enum LoanInterestBlank {
 pub struct LoanInterestTwice {
 	pub amount: i64,
 	pub through: String,
-	/// v88. The most of the payment's interest that is new, 0 when none is.
+	/// v88. What to fill in instead: the interest that is new, or more where
+	/// less would pay the loan past what is owed. 0 when none is.
 	pub new_interest: i64,
 	/// v88. The later payments that already have interest for these days, oldest
 	/// first.
@@ -490,7 +491,13 @@ pub(crate) fn set_loan_terms(
 	terms: &LoanTerms,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	loans::set_loan_terms(data, &AccountId::new(account_id), &terms.into(), today)
+	loans::set_loan_terms(
+		data,
+		&AccountId::new(account_id),
+		&terms.into(),
+		today,
+		crate::commands::now_ms(),
+	)
 }
 
 pub(crate) fn record_loan_payment(
@@ -537,7 +544,7 @@ pub fn evaluate_rate(text: String, style: NumberStyle) -> Result<i64, FfiError> 
 		.trim()
 		.to_owned();
 	let rate = crate::evaluate_amount(number, style).map_err(|_| FfiError::Invalid {
-		message: "That isn't a rate. Enter a percent, such as 6.25.".to_owned(),
+		message: "We can't read that as a rate. Enter a percent, such as 6.25.".to_owned(),
 	})?;
 	if rate < 0 {
 		return Err(FfiError::Invalid {

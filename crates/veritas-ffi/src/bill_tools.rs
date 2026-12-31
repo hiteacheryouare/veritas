@@ -251,9 +251,6 @@ pub struct BillPaymentPreview {
 	/// principal. `nil` when none was counted twice.
 	#[uniffi(default = None)]
 	pub lines_without: Option<Vec<BillPaymentLine>>,
-	/// v88. The names of the loans with interest typed for a day we add it.
-	#[uniffi(default = [])]
-	pub already_adding: Vec<String>,
 }
 
 /// v88. A payment's interest on one loan.
@@ -645,7 +642,6 @@ pub(crate) fn preview(
 				twice: found.twice.into(),
 			})
 			.collect(),
-		already_adding: found.already_adding.iter().map(loan_name).collect(),
 		pays: found
 			.payment
 			.dates

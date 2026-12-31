@@ -6,7 +6,7 @@ import VeritasKit
 /// The proposal inbox of a stub budget. Whatever text is imported becomes one
 /// proposal with two changes; text containing "stale" makes the first change out of date.
 final class StubProposals: @unchecked Sendable {
-	static let budgetId = "stub-budget-id"
+	static let budgetId = "8c1d4e2a-6f3b-4a97-b5e0-3d9a7c2f1b64"
 	static let month = Month(year: 2026, month: 11)
 
 	private struct Entry {

@@ -7,6 +7,7 @@ import VeritasKit
 struct LinkMoneySheet: View {
 	let model: LinkMoneyModel
 	@State private var isConfirming = false
+	@State private var press = SavePress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -28,17 +29,22 @@ struct LinkMoneySheet: View {
 						.accessibilityElement(children: .combine)
 					}
 				}
-				TransferPurposeSection(purpose: model.purpose)
+				if let failure = model.failure {
+					LoadFailureView(failure: failure, place: .card, identifier: "linkMoney.failure") { await model.load() }
+				} else {
+					TransferPurposeSection(purpose: model.purpose)
+				}
 				if let problem = model.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("linkMoney.problem")
+						.revealsInDialog("linkMoney.problem")
 				}
 			}
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(VeritasCommands.markAsMoveMoney) {
-				if NSEvent.isRepeatClick() { return }
+			SaveButton(VeritasCommands.markAsMoveMoney, press: press) {
+				if NSEvent.isRepeatClick() || press.isBusy { return }
 				if model.purpose.confirmation != nil { isConfirming = true } else { save() }
 			}
 			.buttonStyle(.primary)
@@ -47,11 +53,12 @@ struct LinkMoneySheet: View {
 			.accessibilityIdentifier("linkMoney.save")
 		}
 		.purposeConfirmation(model.purpose.confirmation, isPresented: $isConfirming) { save() }
+		.readsBeforeSaving(model.purpose.linesToRead, $press)
 		.task { await model.load() }
 		.containerIdentifier("sheet.linkMoney")
 	}
 
 	private func save() {
-		Task { if await model.save() { dismiss() } }
+		$press.save(VeritasCommands.markAsMoveMoney, lines: { model.purpose.linesToRead }, why: { model.problem }, by: { await model.save(having: $0) }) { _ in dismiss() }
 	}
 }

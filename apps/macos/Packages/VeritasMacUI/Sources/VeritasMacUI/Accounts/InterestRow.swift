@@ -28,6 +28,7 @@ struct NeedsRow<Actions: View>: View {
 	let identifier: String
 	var tile: AnyView?
 	var amount: String?
+	var isEstimate = true
 	var spoken: String?
 	var problem: String?
 	var insets = true
@@ -60,7 +61,15 @@ struct NeedsRow<Actions: View>: View {
 					}
 				}
 				.frame(maxWidth: .infinity, alignment: .leading)
-				if let amount { EstimateFigure(text: amount) }
+				if let amount {
+					if isEstimate {
+						EstimateFigure(text: amount)
+					} else {
+						Text(amount)
+							.font(.figures(.heading, weight: .semibold))
+							.fixedSize()
+					}
+				}
 			}
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel([spoken ?? [title, line].filter { !$0.isEmpty }.joined(separator: ", "), problem].compactMap(\.self).joined(separator: ", "))
@@ -136,18 +145,18 @@ struct InterestEntryRow: View {
 	private var line: String {
 		guard case .accounts(_, _, let count, _) = place else { return words.line(entry) }
 		if entry.candidate != nil { return "\(words.title(entry)) \(words.line(entry))" }
-		let first = InterestWords.first(entry, of: count)
-		return entry.reconciledPast == nil && entry.noRate == nil ? first : "\(first). \(words.line(entry))"
+		let first = words.first(entry, of: count)
+		return !entry.hasNote ? first : "\(first). \(words.line(entry))"
 	}
 
 	private var spoken: String {
 		guard case .accounts(_, let name, let count, _) = place else { return words.spoken(entry, after: earlier) }
-		return [name, words.spoken(entry, after: nil), count > 1 ? InterestWords.first(entry, of: count) : nil].compactMap(\.self).joined(separator: ", ")
+		return [name, words.spoken(entry, after: nil), count > 1 ? words.first(entry, of: count) : nil].compactMap(\.self).joined(separator: ", ")
 	}
 
 	var body: some View {
 		NeedsRow(
-			title: title, line: line, identifier: id, tile: tile, amount: answers.workspace.format.amount(entry.amount),
+			title: title, line: line, identifier: id, tile: tile, amount: answers.workspace.format.amount(entry.amount), isEstimate: entry.isEstimate,
 			spoken: spoken, problem: isOldest && !isEditing ? answers.problems[entry.accountId] : nil, insets: cancel == nil,
 			endsInMenu: cancel == nil && endsInMenu, answersWidth: answersWidth, hasAnswers: isOldest,
 			spokenActions: isOldest && answers.canAnswer ? AnyView(spokenActions) : nil
@@ -293,6 +302,8 @@ struct InterestAmountPopover: View {
 	@State private var date: Date
 	@State private var amount: AmountFieldModel
 	@State private var typed: Int64?
+	/// What `typed` was read from, so a zero on the way to an amount doesn't turn Return away.
+	@State private var readText: String?
 	@State private var isAdding = false
 
 	init(entry: InterestEntry, answers: InterestAnswers, close: @escaping () -> Void, added: @escaping (InterestAnswers.Added) -> Void) {
@@ -314,7 +325,7 @@ struct InterestAmountPopover: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text(InterestWords.interest(entry.end))
+			Text(answers.words.name(entry))
 				.font(.text(.heading, weight: .semibold))
 			Grid(alignment: .leading, horizontalSpacing: Spacing.s2, verticalSpacing: Spacing.s2) {
 				GridRow {
@@ -327,15 +338,9 @@ struct InterestAmountPopover: View {
 				}
 				GridRow {
 					PopoverLabel(InterestWords.amountLabel)
-					AmountTextField(field: amount) { exit in
-						switch exit {
-						case .next, .done: add()
-						case .cancel: close()
-						case .previous: break
-						}
-					}
-					.frame(height: Size.controlSmall)
-					.frame(maxWidth: .infinity)
+					AmountTextField(field: amount)
+						.frame(height: Size.controlSmall)
+						.frame(maxWidth: .infinity)
 				}
 			}
 			if typed == 0 {
@@ -348,12 +353,16 @@ struct InterestAmountPopover: View {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("\(id).problem")
 			}
-			PopoverButtons(InterestWords.add, identifier: id, isDisabled: typed == 0 || !answers.canAnswer, cancel: close, run: add)
+			PopoverButtons(InterestWords.add, identifier: id, isDisabled: (typed == 0 && readText == amount.text) || !answers.canAnswer, cancel: close, run: add)
 		}
 		.font(.text(.body))
 		.padding(Spacing.s4)
 		.frame(width: Size.popover)
-		.task(id: amount.text) { typed = await amount.peek() }
+		.task(id: amount.text) {
+			let text = amount.text
+			let figure = await amount.peek()
+			if !Task.isCancelled { (typed, readText) = (figure, text) }
+		}
 		.containerIdentifier("popover.interestAmount")
 	}
 
@@ -388,14 +397,16 @@ struct PopoverButtons<Leading: View>: View {
 	let title: String
 	let identifier: String
 	let isDisabled: Bool
+	let press: SavePress
 	let cancel: () -> Void
 	let run: () -> Void
 	@ViewBuilder let leading: Leading
 
-	init(_ title: String, identifier: String, isDisabled: Bool = false, cancel: @escaping () -> Void, run: @escaping () -> Void, @ViewBuilder leading: () -> Leading) {
+	init(_ title: String, identifier: String, isDisabled: Bool = false, press: SavePress = SavePress(), cancel: @escaping () -> Void, run: @escaping () -> Void, @ViewBuilder leading: () -> Leading) {
 		self.title = title
 		self.identifier = identifier
 		self.isDisabled = isDisabled
+		self.press = press
 		self.cancel = cancel
 		self.run = run
 		self.leading = leading()
@@ -409,7 +420,7 @@ struct PopoverButtons<Leading: View>: View {
 				.buttonStyle(.secondary)
 				.keyboardShortcut(.cancelAction)
 				.accessibilityIdentifier("\(identifier).cancel")
-			Button(title, action: run)
+			SaveButton(title, press: press, action: run)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(isDisabled)
@@ -419,8 +430,8 @@ struct PopoverButtons<Leading: View>: View {
 }
 
 extension PopoverButtons where Leading == EmptyView {
-	init(_ title: String, identifier: String, isDisabled: Bool = false, cancel: @escaping () -> Void, run: @escaping () -> Void) {
-		self.init(title, identifier: identifier, isDisabled: isDisabled, cancel: cancel, run: run) { EmptyView() }
+	init(_ title: String, identifier: String, isDisabled: Bool = false, press: SavePress = SavePress(), cancel: @escaping () -> Void, run: @escaping () -> Void) {
+		self.init(title, identifier: identifier, isDisabled: isDisabled, press: press, cancel: cancel, run: run) { EmptyView() }
 	}
 }
 

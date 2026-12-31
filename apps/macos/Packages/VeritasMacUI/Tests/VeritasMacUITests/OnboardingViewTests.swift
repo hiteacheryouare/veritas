@@ -49,3 +49,36 @@ struct OnboardingViewTests {
 		#expect(entries.map(\.title).contains("Reset All Hints"))
 	}
 }
+
+@MainActor
+@Suite(.serialized, .processGlobals)
+struct BankFileAccountMenuTests {
+	@MainActor private final class Frames {
+		var menu = CGRect.null
+	}
+
+	/// A long account name used to hold the menu at its full width, past the edge of the step.
+	@Test func theBankFileAccountMenuShrinksToFitTheStep() async throws {
+		let accounts = [(id: "a", name: "Checking"), (id: "b", name: "Joint household checking account at the credit union downtown")]
+		let frames = Frames()
+		let width: CGFloat = 320
+		let window = TakeoverWindow(size: CGSize(width: width, height: 120)) {
+			BankFileAccountMenu(accounts: accounts, selection: .constant("b"))
+				.frame(width: width, alignment: .leading)
+				.environment(\.frameReported) { id, frame in if id == "onboarding.bankFile.account" { frames.menu = frame } }
+		}
+		defer { window.close() }
+		try #require(await window.until { !frames.menu.isNull })
+		#expect(frames.menu.maxX <= width + 0.5, "the menu ends at \(frames.menu.maxX), past the \(width) wide step")
+
+		frames.menu = .null
+		let roomy = TakeoverWindow(size: CGSize(width: 800, height: 120)) {
+			BankFileAccountMenu(accounts: accounts, selection: .constant("a"))
+				.frame(width: 800, alignment: .leading)
+				.environment(\.frameReported) { id, frame in if id == "onboarding.bankFile.account" { frames.menu = frame } }
+		}
+		defer { roomy.close() }
+		try #require(await roomy.until { !frames.menu.isNull })
+		#expect(frames.menu.maxX < 800, "with room, it keeps its own width and doesn't stretch to the edge")
+	}
+}

@@ -151,7 +151,7 @@ struct CloseUndoToastTests {
 		}
 	}
 
-	/// Cancel while the first bill saves, then open a second: the first one's save goes through and the second stays open.
+	/// Cancel while the first bill is still being checked, then open a second: the first isn't paid and the second stays open.
 	@Test func aSaveThatEndsLateLeavesTheNextBillsDialogOpen() async throws {
 		try await withAllFeaturesBudget { workspace in
 			let reader = HeldReader()
@@ -183,7 +183,7 @@ struct CloseUndoToastTests {
 
 			reader.holdNext()
 			try await ConfirmButtonPressTests.press("bill.\(first.billId).pay.confirm", in: window)
-			try #require(await window.until { reader.isHolding }, "the first bill is saving")
+			try #require(await window.until { reader.isHolding }, "the first bill is being checked")
 			try await ConfirmButtonPressTests.press("bill.\(first.billId).pay.cancel", in: window)
 			try #require(await window.until { !window.center.isActive })
 			paying.card = second
@@ -192,8 +192,7 @@ struct CloseUndoToastTests {
 			let open = window.center.entries.map(\.id)
 
 			reader.release()
-			#expect(await window.until { bills.card(first.billId)?.date != first.date }, "the first one is still paid")
-			await window.settle(0.5)
+			#expect(await !window.until(1) { bills.card(first.billId)?.date != first.date }, "Cancel took the press back")
 			#expect(paying.card == second)
 			#expect(window.center.entries.map(\.id) == open, "the same dialog, with what was typed in it")
 			try await ConfirmButtonPressTests.press("bill.\(second.billId).pay.cancel", in: window)

@@ -1,6 +1,7 @@
-use super::day_after;
+use super::{MAX_LOAN_RATE_E8, MAX_SAVINGS_RATE_E8, day_after, days_between};
 use crate::{
-	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, Transaction, TransactionId,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, SplitRole, Transaction,
+	TransactionId, UnpaidFigure, UnpaidFigureId,
 };
 
 macro_rules! stored {
@@ -220,7 +221,6 @@ pub struct AccountInterest {
 	pub accrue_from: CivilDate,
 	/// Where a savings account's periods are counted from (INT-5.7).
 	pub periods_from: CivilDate,
-	pub unpaid_at_start: Option<Money>,
 	/// When we last asked whether the loan is still being paid (INT-4.1c).
 	pub unpaid_asked_on: Option<CivilDate>,
 	/// 1, 3, 6 or 12. `None` never asks.
@@ -241,8 +241,6 @@ pub struct AccountInterest {
 	pub first_due: Option<CivilDate>,
 	/// The balance the loan was added with has its interest through this day.
 	pub included_through: Option<CivilDate>,
-	/// What the payments through a day left unpaid, by the person's count.
-	pub left_unpaid: Option<(CivilDate, Money)>,
 }
 
 impl AccountInterest {
@@ -254,12 +252,6 @@ impl AccountInterest {
 			.is_some_and(|months| ![1, 3, 6, 12].contains(&months))
 		{
 			Some("how often its rate is checked isn't 1, 3, 6 or 12 months")
-		} else if [self.unpaid_at_start, self.left_unpaid.map(|(_, left)| left)]
-			.into_iter()
-			.flatten()
-			.any(Money::is_negative)
-		{
-			Some("its unpaid interest is below 0")
 		} else {
 			None
 		}
@@ -329,6 +321,31 @@ pub enum PeriodStatus {
 
 stored!(PeriodStatus { Booked => "booked", Rejected => "rejected", Held => "held" });
 
+/// The first and last day whose interest a figure holds. Together they say
+/// which days are answered for when a loan's setup changes (INT-6.15).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldDays {
+	pub from: CivilDate,
+	pub through: CivilDate,
+}
+
+impl HeldDays {
+	/// How many of these days none of `others` holds.
+	pub fn without(self, others: &[HeldDays]) -> Result<i64, CoreError> {
+		let mut others = others.to_vec();
+		others.sort_unstable_by_key(|other| other.from);
+		let (mut from, mut days) = (self.from, 0);
+		for other in others {
+			if other.through < from || other.from > self.through {
+				continue;
+			}
+			days += days_between(from, other.from);
+			from = day_after(other.through)?;
+		}
+		Ok(days + days_between(from, day_after(self.through)?))
+	}
+}
+
 /// What became of one period's interest (INT-6.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InterestPeriod {
@@ -340,6 +357,9 @@ pub struct InterestPeriod {
 	/// Our figure, signed as its row is. `None` once the figure is the
 	/// person's own (INT-3.6).
 	pub computed: Option<Money>,
+	/// `None` for savings, whose figure is for the period's own days, and when
+	/// nothing says.
+	pub holds: Option<HeldDays>,
 }
 
 impl InterestPeriod {
@@ -348,9 +368,19 @@ impl InterestPeriod {
 			Some("it ends before it starts")
 		} else if (self.status == PeriodStatus::Booked) != self.transaction.is_some() {
 			Some("only a booked period has a transaction")
+		} else if self.holds.is_some_and(|days| days.through < days.from) {
+			Some("the days it holds end before they start")
 		} else {
 			None
 		}
+	}
+
+	/// The days its figure is for, as far as the record says.
+	pub fn days(&self) -> HeldDays {
+		self.holds.unwrap_or(HeldDays {
+			from: self.start,
+			through: self.end,
+		})
 	}
 
 	/// Whether it holds days from before `start`, the day interest counts from.
@@ -383,6 +413,7 @@ entry!(AccountInterestRow of AccountInterest by { account: AccountId });
 entry!(AccountRateRow of AccountRate by { account: AccountId, from: Option<CivilDate> });
 entry!(InterestSpanRow of InterestSpan by { account: AccountId, from: CivilDate });
 entry!(InterestPeriodRow of InterestPeriod by { account: AccountId, end: CivilDate });
+entry!(UnpaidFigureRow of UnpaidFigure by { account: AccountId, id: UnpaidFigureId });
 
 impl BudgetData {
 	/// An account's rates, the one from the beginning first.
@@ -392,6 +423,15 @@ impl BudgetData {
 			.range((account.clone(), None)..)
 			.take_while(move |((of, _), _)| *of == account)
 			.map(|(_, rate)| rate)
+	}
+
+	/// The highest rate an account can have (INT-2.1). One with no settings is
+	/// a loan whose interest nobody has turned on.
+	pub fn max_rate_of(&self, account: &AccountId) -> i64 {
+		match self.account_interest.get(account) {
+			Some(settings) if !settings.is_loan() => MAX_SAVINGS_RATE_E8,
+			_ => MAX_LOAN_RATE_E8,
+		}
 	}
 
 	/// The entry in effect on a day, in the basis it was typed.
@@ -443,6 +483,50 @@ impl BudgetData {
 		self.transactions
 			.get(period.transaction.as_ref()?)
 			.filter(|row| !row.tombstone && row.account == period.account)
+	}
+
+	/// The last day of a stretch another record already had when this one was
+	/// cut to it. It kept its own `end`, and only its row has that date
+	/// (INT-4.1a).
+	fn cut_onto(&self, period: &InterestPeriod) -> Option<CivilDate> {
+		let through = period.holds?.through;
+		let row = self.interest_row(period)?;
+		let taken = || (self.interest_periods).contains_key(&(period.account.clone(), through));
+		(through < period.end && row.date == through && taken()).then_some(through)
+	}
+
+	/// The day a period's row is dated when it's added.
+	pub fn last_day(&self, period: &InterestPeriod) -> CivilDate {
+		self.cut_onto(period).unwrap_or(period.end)
+	}
+
+	/// Whether a stretch is the one a period was added in. A row that stayed whole
+	/// past the end of its stretch is in the last one with any of its days.
+	pub fn is_added_in(&self, period: &InterestPeriod, span: &InterestSpan) -> bool {
+		let last = self.last_day(period);
+		let mut spans = self.spans_of(&period.account);
+		if span.covers(last) || spans.any(|span| span.covers(last)) {
+			return span.covers(last);
+		}
+		let Some(days) = period.holds.filter(|_| self.interest_row(period).is_some()) else {
+			return false;
+		};
+		let shares = |span: &&InterestSpan| {
+			span.from <= days.through && span.until.is_none_or(|until| until >= days.from)
+		};
+		let holding = self.spans_of(&period.account).filter(shares).last();
+		holding.is_some_and(|holding| holding.from == span.from)
+	}
+
+	/// The row that booked a period while it is still our estimate: nobody
+	/// cleared it, split it or changed its figure.
+	pub fn estimate_row(&self, period: &InterestPeriod) -> Option<&Transaction> {
+		self.interest_row(period).filter(|row| {
+			!row.cleared
+				&& !row.reconciled
+				&& row.split == SplitRole::None
+				&& period.computed == Some(row.amount)
+		})
 	}
 
 	/// The period a row booked.

@@ -556,13 +556,13 @@ fn unsure_note(root: &Path, of: usize, chosen: &Path, volume: &Volume) -> String
 	let (root, chosen) = (display_name(root), display_name(chosen));
 	match volume {
 		Volume::Steady(_) => format!(
-			"{of} folders in {root} hold this budget's backups, so this backup went into {chosen} and no old backups were deleted. Move the ones you don't need out of {root}."
+			"{of} folders in {root} hold this budget's backups, so we put this backup in {chosen} and didn't delete any old ones. Move the folders you don't need out of {root}."
 		),
 		Volume::Unnamed => format!(
-			"Veritas can't tell which disk {root} is on, so it doesn't delete old backups there. This backup went into {chosen}."
+			"We put this backup in {chosen}. We can't tell which disk {root} is on, so we don't delete old backups there."
 		),
 		Volume::Unsteady => format!(
-			"Veritas doesn't delete old backups automatically on the disk {root} is on. This backup went into {chosen}. Delete old backups there yourself when you no longer need them."
+			"We put this backup in {chosen}. We don't delete old backups on the disk {root} is on, so delete them yourself when you no longer need them."
 		),
 	}
 }
@@ -574,11 +574,11 @@ fn beside_note(root: &Path, others: &[PathBuf], made: &Path) -> String {
 		[other] => {
 			let other = display_name(other);
 			format!(
-				"Veritas can't tell whether {other} in {root} is the folder it last backed up into or a copy of it, so this backup went into a new folder, {made}. Veritas won't change or delete anything in {other}. Delete it yourself when you no longer need it."
+				"We put this backup in a new folder, {made}, because we can't tell whether {other} in {root} is the folder we last backed up into or a copy of it. We won't change or delete anything in {other}, so delete it yourself when you no longer need it."
 			)
 		}
 		_ => format!(
-			"Veritas can't tell whether any of the {} folders in {root} that hold this budget's backups is the folder it last backed up into, so this backup went into a new folder, {made}. Veritas won't change or delete anything in them. Delete them yourself when you no longer need them.",
+			"We put this backup in a new folder, {made}, because we can't tell which of the {} folders in {root} with this budget's backups is the one we last backed up into. We won't change or delete anything in them, so delete them yourself when you no longer need them.",
 			others.len()
 		),
 	}

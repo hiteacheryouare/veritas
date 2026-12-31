@@ -15,8 +15,9 @@ mod support;
 
 use book::{Book, Lent, add_loan, bill, cents, day, exact, line, monthly};
 use veritas_domain::{
-	AccountId, AccountKind, AccountLabel, AccountMeta, BudgetData, CategoryId, LoanPart, Money,
-	PayeeId, Row, ScheduleId, SplitRole, Transaction, TransactionId,
+	AccountId, AccountKind, AccountLabel, AccountMeta, BudgetData, CategoryGroupId, CategoryId,
+	CategoryMeta, CategoryMetaRow, LoanPart, Money, PayeeId, Row, ScheduleId, SmallestUnit,
+	SplitRole, Transaction, TransactionId,
 };
 use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
@@ -29,7 +30,7 @@ use veritas_session::transactions::{self, Draft, Line};
 const OWED: i64 = 30_000_000;
 
 fn month_interest(owed: Money, rate_e8: i64) -> Money {
-	veritas_domain::month_interest(owed, rate_e8).unwrap()
+	veritas_domain::month_interest(owed, rate_e8, SmallestUnit::CENT).unwrap()
 }
 
 fn mortgage(rate_bps: Option<i64>) -> Lent {
@@ -52,10 +53,14 @@ fn to_home(amount: i64, start: &str) -> Bill {
 
 /// A payment written with the loan's own Record payment.
 fn record(book: &mut Book, date: &str, total: i64, interest: i64, escrow: i64) {
+	record_to(book, "home", date, [total, interest, escrow]);
+}
+
+fn record_to(book: &mut Book, loan: &str, date: &str, [total, interest, escrow]: [i64; 3]) {
 	let draft = PaymentDraft {
 		id: None,
 		from: AccountId::new("checking"),
-		loan: AccountId::new("home"),
+		loan: AccountId::new(loan),
 		date: day(date),
 		parts: Parts {
 			total: cents(total),
@@ -445,6 +450,156 @@ fn principal_needs_a_debt_paydown_envelope() {
 		book.try_pay("home", -204_000, "2027-01-01", ThatsAll)
 			.is_err()
 	);
+}
+
+fn hide(book: &mut Book, envelope: &str, hidden: bool) {
+	book.act(|data, _, _| {
+		let mut category = data.categories[&CategoryId::new(envelope)].clone();
+		category.hidden = hidden;
+		Ok(vec![Row::Category(category)])
+	})
+	.unwrap();
+}
+
+/// Closing or archiving an envelope puts it out of the menus.
+fn archive(book: &mut Book, envelope: &str) {
+	book.act(|data, today, _| {
+		let id = CategoryId::new(envelope);
+		let meta = CategoryMeta {
+			kind: data.category_meta.get(&id).and_then(|meta| meta.kind),
+			tax_bucket: None,
+			archived_on: Some(today),
+		};
+		Ok(vec![Row::CategoryMeta(CategoryMetaRow {
+			category: id,
+			meta,
+		})])
+	})
+	.unwrap();
+}
+
+/// Moves an envelope to a group of its own and hides the group.
+fn hide_group_of(book: &mut Book, envelope: &str) {
+	book.act(|data, _, _| {
+		let mut category = data.categories[&CategoryId::new(envelope)].clone();
+		let mut group = data.category_groups[&category.group].clone();
+		group.id = CategoryGroupId::new("put-away");
+		group.name = "Put away".to_owned();
+		group.hidden = true;
+		category.group = group.id.clone();
+		Ok(vec![Row::CategoryGroup(group), Row::Category(category)])
+	})
+	.unwrap();
+}
+
+fn envelopes(book: &Book) -> [Option<String>; 3] {
+	let known = loans::payment_defaults(book.data(), &AccountId::new("home"), book.today).unwrap();
+	[
+		known.interest_category,
+		known.escrow_category,
+		known.principal_category,
+	]
+	.map(|envelope| envelope.map(|id| id.to_string()))
+}
+
+#[test]
+fn an_envelope_put_away_is_never_a_payments_starting_choice() {
+	let all = ["interest", "escrow", "principal"];
+	for (at, name) in all.into_iter().enumerate() {
+		for put_away in [
+			|book: &mut Book, name: &str| hide(book, name, true),
+			archive,
+			hide_group_of,
+		] {
+			let mut book = home();
+			let paid = book.data().transactions.clone();
+			assert_eq!(envelopes(&book), all.map(|name| Some(name.to_owned())));
+			put_away(&mut book, name);
+			let mut left = all.map(|name| Some(name.to_owned()));
+			left[at] = None;
+			assert_eq!(envelopes(&book), left, "{name}");
+			assert_eq!(book.data().transactions, paid, "{name}: history stays");
+		}
+	}
+}
+
+#[test]
+fn the_only_debt_envelope_starts_a_loans_first_payment_and_never_replaces_one_put_away() {
+	let another = |data: &mut BudgetData| {
+		let mut category = data.categories[&CategoryId::new("principal")].clone();
+		category.id = CategoryId::new("other-principal");
+		category.name = "Other principal".to_owned();
+		let meta = data.category_meta[&CategoryId::new("principal")].clone();
+		data.category_mapping
+			.insert(category.id.clone(), category.id.clone());
+		data.category_meta.insert(category.id.clone(), meta);
+		data.categories.insert(category.id.clone(), category);
+	};
+	let first = Book::with("2027-01-01", |data| {
+		add_loan(data, "home", OWED, mortgage(Some(450)));
+	});
+	assert_eq!(
+		envelopes(&first),
+		[None, None, Some("principal".to_owned())]
+	);
+
+	let mut book = home_at(Some(450), another);
+	hide(&mut book, "principal", true);
+	let kept = [Some("interest".to_owned()), Some("escrow".to_owned()), None];
+	assert_eq!(envelopes(&book), kept);
+}
+
+#[test]
+fn a_bill_never_posts_into_an_envelope_put_away() {
+	for name in ["interest", "escrow", "principal"] {
+		let mut book = home();
+		hide(&mut book, name, true);
+		book.run("2027-01-01");
+		assert_eq!(book.posted("home", "2027-01-01"), None, "{name}");
+		assert!(book.wait("home").is_some(), "{name}");
+		assert!(
+			book.try_pay("home", -204_000, "2027-01-01", ThatsAll)
+				.is_err(),
+			"{name} has to be chosen"
+		);
+
+		let expected: Vec<_> = split(112_500, 45_000, 46_500)
+			.into_iter()
+			.map(|(envelope, amount)| ((envelope != name).then_some(envelope), amount))
+			.collect();
+		let lines: Vec<_> = preview_lines(&book, "home", 204_000, "2027-01-01")
+			.into_iter()
+			.map(|line| {
+				let envelope = line.category.map(|id| id.to_string());
+				(envelope, line.amount.minor().abs())
+			})
+			.collect();
+		assert_eq!(lines, expected, "{name}");
+
+		hide(&mut book, name, false);
+		book.run("2027-01-02");
+		let january = book.posted("home", "2027-01-01").unwrap();
+		assert_eq!(book.lines(&january), split(112_500, 45_000, 46_500));
+	}
+}
+
+#[test]
+fn a_line_at_nothing_offers_no_envelope_put_away_either() {
+	let mut book = home();
+	for name in ["interest", "escrow", "principal"] {
+		hide(&mut book, name, true);
+	}
+	let linked = veritas_rules::LinkedRows::new(book.data());
+	let shown = veritas_session::payment_lines::shown(
+		book.data(),
+		&linked,
+		&ScheduleId::new("home"),
+		&[],
+		book.today,
+	)
+	.unwrap();
+	assert_eq!(shown.lines.len(), 3);
+	assert!(shown.lines.iter().all(|line| line.category.is_none()));
 }
 
 #[test]
@@ -1011,6 +1166,16 @@ fn to_car(amount: i64, start: &str) -> Bill {
 }
 
 fn preview(book: &Book, id: &str, amount: i64, date: &str) -> Vec<(String, i64)> {
+	preview_lines(book, id, amount, date)
+		.iter()
+		.map(|line| {
+			let part = line.part.map_or("principal", |part| part.stored());
+			(part.to_owned(), line.amount.minor().abs())
+		})
+		.collect()
+}
+
+fn preview_lines(book: &Book, id: &str, amount: i64, date: &str) -> Vec<PaidLine> {
 	let first = book.due(id, date)[0];
 	let request = PayRequest {
 		occurrence: first.date,
@@ -1031,12 +1196,6 @@ fn preview(book: &Book, id: &str, amount: i64, date: &str) -> Vec<(String, i64)>
 	)
 	.unwrap()
 	.lines
-	.iter()
-	.map(|line| {
-		let part = line.part.map_or("principal", |part| part.stored());
-		(part.to_owned(), line.amount.minor().abs())
-	})
-	.collect()
 }
 
 #[test]
@@ -1538,6 +1697,43 @@ fn an_extra_bill_never_hides_the_main_bills_escrow_or_takes_its_interest() {
 			last: cents(204_000),
 			now: cents(209_000)
 		})
+	);
+}
+
+/// loans.md LN-3's pattern, on a loan that isn't a mortgage and has a rate.
+#[test]
+fn extra_principal_never_takes_a_new_bills_escrow_from_it() {
+	let car = |recorded: &[(&str, [i64; 3])]| {
+		let mut book = Book::with("2026-12-22", |data| {
+			let meta = borrowed(AccountLabel::AutoLoan, Some(725));
+			add_loan(data, "car", 2_000_000, meta);
+		});
+		for (date, parts) in recorded {
+			record_to(&mut book, "car", date, *parts);
+		}
+		book.add("car", &to_car(45_000, "2027-01-01"));
+		book
+	};
+	let regular = ("2026-12-01", [45_000, 12_315, 2_500]);
+	let extra = ("2026-12-20", [20_000, 0, 0]);
+	let shown = |book: &Book| preview(book, "car", 45_000, "2027-01-01");
+
+	let mut book = car(&[regular, extra]);
+	assert_eq!(shown(&book), split(11_780, 2_500, 30_720));
+	book.run("2027-01-01");
+	let january = book.posted("car", "2027-01-01").expect("it posts");
+	assert_eq!(book.lines(&january), split(11_780, 2_500, 30_720));
+
+	let later = ("2026-12-21", [5_000, 0, 0]);
+	assert_eq!(
+		shown(&car(&[regular, extra, later])),
+		split(11_750, 2_500, 30_750),
+		"however many there are"
+	);
+	assert_eq!(
+		shown(&car(&[extra, later])),
+		split(11_932, 0, 33_068),
+		"a loan that only ever had principal payments has no escrow"
 	);
 }
 

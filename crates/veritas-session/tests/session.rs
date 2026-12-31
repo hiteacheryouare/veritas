@@ -19,8 +19,8 @@ use rusqlite::Connection;
 use support::{TempDir, entries};
 use veritas_actual::Loaded;
 use veritas_domain::{
-	AccountId, BudgetData, Change, CivilDate, CoreError, Money, ReadOnlyReason, Row, Store,
-	StoreTransaction,
+	AccountId, BudgetData, Change, CivilDate, CoreError, LocalTime, Money, ReadOnlyReason, Row,
+	Store, StoreTransaction, ZoneOffset,
 };
 use veritas_session::{
 	Access, ActualExportChoices, Backend, ChangeListener, ChangeSet, Command, RetentionPolicy,
@@ -630,8 +630,15 @@ fn restore_brings_back_a_snapshot_and_tells_every_view_to_refetch() {
 		&dir,
 		&format!("UPDATE accounts SET name = 'Changed on disk' WHERE id = '{id}';"),
 	);
+	let kathmandu = LocalTime::new(vec![ZoneOffset {
+		from_ms: 0,
+		seconds: 20_700,
+	}])
+	.unwrap();
+	session.set_local_time(kathmandu.clone());
 	session.reload().unwrap();
 	assert_eq!(account_name(&session, &id), "Changed on disk");
+	assert_eq!(session.data().unwrap().local_time, kathmandu);
 
 	session.perform(&rename("Edited")).unwrap();
 	clock.advance(TimeDelta::minutes(10));

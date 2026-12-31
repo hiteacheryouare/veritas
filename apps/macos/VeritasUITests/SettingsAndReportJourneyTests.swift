@@ -22,7 +22,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 		app.typeKey("o", modifierFlags: .command)
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		let row = sheet.descendants(matching: .any)["openBudget.Stub"]
+		let row = sheet.descendants(matching: .any)["openBudget.Household"]
 		XCTAssertTrue(row.waitForExistence(timeout: 5), "the file is in the recent list now, under the stub budget's name")
 		attachScreenshot(of: app, named: "open-budget-recent")
 	}
@@ -35,7 +35,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertEqual(lastBackup.value as? String, "Never")
 		XCTAssertFalse(app.buttons["settings.backUpNow"].isEnabled)
 		app.buttons["settings.chooseBackupFolder"].click()
-		XCTAssertTrue(app.staticTexts["/stub/Backups"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["/Users/Shared/Budgets/Backups"].waitForExistence(timeout: 5))
 		app.buttons["settings.backUpNow"].click()
 		XCTAssertTrue(waitUntil { (lastBackup.value as? String) != "Never" })
 		attachScreenshot(of: app, named: "settings-backups")
@@ -82,8 +82,8 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		let app = openSettings(group: "backups")
 		let folder = app.staticTexts["settings.backupFolder"]
 		XCTAssertTrue(folder.waitForExistence(timeout: 5))
-		XCTAssertEqual(app.text(of: folder), "/stub/Backups")
-		XCTAssertEqual(app.text(of: app.staticTexts["settings.defaultBackupFolder"]), "/stub/Backups")
+		XCTAssertEqual(app.text(of: folder), "/Users/Shared/Budgets/Backups")
+		XCTAssertEqual(app.text(of: app.staticTexts["settings.defaultBackupFolder"]), "/Users/Shared/Budgets/Backups")
 		XCTAssertFalse(app.buttons["settings.useDefaultBackupFolder"].exists, "it already uses the default")
 		app.buttons["settings.chooseBackupFolder"].click()
 		let useDefault = app.buttons["settings.useDefaultBackupFolder"]
@@ -99,7 +99,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(folder.waitForExistence(timeout: 5))
 		XCTAssertEqual(app.text(of: folder), "None")
 		app.buttons["settings.chooseDefaultBackupFolder"].click()
-		XCTAssertTrue(waitUntil { app.text(of: folder) == "/stub/Backups" })
+		XCTAssertTrue(waitUntil { app.text(of: folder) == "/Users/Shared/Budgets/Backups" })
 		XCTAssertTrue(app.buttons["settings.backUpNow"].isEnabled)
 	}
 
@@ -108,7 +108,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		let app = openBudgetsOnThisMac()
 		let cabin = app.descendants(matching: .any)["settings.storage.row.stub-cabin"]
 		XCTAssertTrue(cabin.waitForExistence(timeout: 5))
-		XCTAssertEqual(app.text(of: app.staticTexts["settings.storage.path.stub-cabin"]), "/stub/Cabin.veritas")
+		XCTAssertEqual(app.text(of: app.staticTexts["settings.storage.path.stub-cabin"]), "/Users/Shared/Budgets/Cabin.veritas")
 		XCTAssertTrue(app.staticTexts["settings.storage.detail.stub-cabin"].exists, "last saved and size")
 		XCTAssertTrue(app.buttons["settings.storage.show.stub-cabin"].exists, "the file is there, so Finder can show it")
 		attachScreenshot(of: app, named: "settings-storage")

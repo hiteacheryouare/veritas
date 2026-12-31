@@ -123,13 +123,23 @@ final class ValuationJourneyTests: XCTestCase {
 		amount.click()
 		amount.typeKey("a", modifierFlags: .command)
 		amount.typeText("40000\t")
-		XCTAssertTrue(waitUntil(timeout: 15) { sheet.buttons["moveMoney.save"].isEnabled })
+		// LN-17 (03546e968): money coming into the budget from Brokerage asks what it's for first.
+		let saving = sheet.radioButtons["Savings or investments"]
+		XCTAssertTrue(waitUntil(timeout: 15) { saving.exists }, "the move is previewed and asks what it's for")
+		sheet.buttons["moveMoney.save"].click()
+		let stopped = app.descendants(matching: .any)["save.stopped"]
+		XCTAssertTrue(stopped.waitForExistence(timeout: 10), "money coming into the budget asks where it's from")
+		XCTAssertTrue(app.text(of: stopped).contains("Choose where this money is from."))
+		saving.click()
+		sheet.popUpButtons["purpose.envelope"].click()
+		app.menuItems["Investments"].click()
+		XCTAssertTrue(waitUntil(timeout: 15) { sheet.popUpButtons["purpose.envelope"].value as? String == "Investments" && sheet.buttons["moveMoney.save"].isEnabled })
 		sheet.buttons["moveMoney.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 
 		let prompt = app.takeoverConfirm
 		XCTAssertTrue(prompt.waitForExistence(timeout: 5))
-		XCTAssertTrue(prompt.staticTexts["This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"].exists)
+		XCTAssertTrue(prompt.staticTexts["This leaves Brokerage below 0. What is it worth after this move? Enter 0 if it's gone."].exists)
 		XCTAssertEqual(prompt.buttons["valueBelowZero.update"].label, "Update Value…")
 		XCTAssertEqual(prompt.buttons["valueBelowZero.continue"].label, "Continue")
 		attachScreenshot(of: app, named: "value-below-zero")

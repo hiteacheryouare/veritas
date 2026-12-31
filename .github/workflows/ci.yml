@@ -229,8 +229,9 @@ jobs:
       # The tour card draws no readable text on the hosted image, so its two text checks run locally only.
       # Most of these tests share the main actor, and uncapped they starved each other's windows past
       # their timeouts, so four run at once and the checkbox sweep runs on its own after them.
-      # Arrow keys sent to the segment keyboard window leave a ViewBridge reply that can crash
-      # whichever window test runs next, so those run in their own process too.
+      # A ViewBridge reply could crash whichever window test ran after the arrow keys sent to the
+      # segment keyboard window, because a test condition off the main thread had made another thread
+      # Carbon's main one. MainEventLoop.m prevents that now; those tests still run in their own process.
       # SwiftUI has one text editor for the whole process, so any window that opens on a text field
       # takes it from the Settings search field. That test runs in its own process as well.
       - name: Mac UI package tests

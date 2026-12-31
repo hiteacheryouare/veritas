@@ -8,15 +8,22 @@ import VeritasKit
 struct EditorShell<Controls: View, Preview: View>: View {
 	let title: String
 	let saveTitle: String
+	let isNew: Bool
 	let hasChanges: Bool
-	let canSave: Bool
+	/// Something else on screen has to be put right first.
+	var isStopped = false
+	/// What a press of Save asks for before anything can be saved.
+	var missing: String?
 	let canReset: Bool
 	let reset: () -> Void
+	/// `true` once there's nothing left to save.
 	let save: () async -> Bool
 	@ViewBuilder let controls: Controls
 	@ViewBuilder let preview: Preview
 	@State private var isAsking = false
 	@State private var isSaving = false
+	@State private var asksForMissing = false
+	@State private var amounts = AmountSlots()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	static var controlsWidth: CGFloat { 344 }
@@ -43,7 +50,10 @@ struct EditorShell<Controls: View, Preview: View>: View {
 			.overlay(alignment: .bottom) { Divider() }
 			.padding(-Spacing.s5)
 		} footer: {
-			Button(ReportCardWords.reset, action: reset)
+			Button(ReportCardWords.reset) {
+				reset()
+				amounts.reopen()
+			}
 				.buttonStyle(.ghost)
 				.disabled(!canReset)
 				.accessibilityIdentifier("editor.reset")
@@ -53,24 +63,38 @@ struct EditorShell<Controls: View, Preview: View>: View {
 				.accessibilityIdentifier("editor.cancel")
 			Button(saveTitle) {
 				guard !isSaving else { return }
+				asksForMissing = missing != nil
+				if let missing { return SelectionSpeech.say(missing) }
 				isSaving = true
 				Task {
-					if await save() { dismiss() } else { isSaving = false }
+					if await amounts.commitAll(), await save() { return dismiss() }
+					isSaving = false
+					SelectionSpeech.say(amounts.problem)
 				}
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(!canSave || isSaving)
+			.disabled(isStopped || !(isNew || hasEdits) || isSaving)
 			.accessibilityIdentifier("editor.save")
 		}
-		.takeoverHasUnsavedEdits(hasChanges)
+		.environment(\.amountSlots, amounts)
+		.environment(\.takeoverNote, note)
+		.onChange(of: missing) { asksForMissing = false }
+		.takeoverHasUnsavedEdits(hasEdits)
 		.takeoverConfirm(ReportCardWords.discardTitle, isPresented: $isAsking, cancelTitle: ReportCardWords.keepEditing) {
 			ConfirmButton(ReportCardWords.discard, role: .destructive) { dismiss() }
 		}
 	}
 
+	private var note: AnyView? {
+		if asksForMissing, let missing { return AnyView(ProblemNote(text: missing).accessibilityIdentifier("editor.missing")) }
+		return amounts.problem.map { AnyView(ProblemNote(text: $0).accessibilityIdentifier("editor.amountProblem")) }
+	}
+
+	private var hasEdits: Bool { hasChanges || amounts.isTyped }
+
 	private func close() {
-		if hasChanges { isAsking = true } else { dismiss() }
+		if hasEdits { isAsking = true } else { dismiss() }
 	}
 }
 
@@ -109,10 +133,12 @@ struct EditorField<Control: View>: View {
 /// A switch with its name beside it.
 struct EditorToggle: View {
 	let title: String
+	let identifier: String
 	@Binding var isOn: Bool
 
-	init(_ title: String, isOn: Binding<Bool>) {
+	init(_ title: String, identifier: String = "", isOn: Binding<Bool>) {
 		self.title = title
+		self.identifier = identifier
 		_isOn = isOn
 	}
 
@@ -122,7 +148,9 @@ struct EditorToggle: View {
 				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityHidden(true)
 			Spacer(minLength: 0)
-			Toggle(title, isOn: $isOn).labelsHidden()
+			Toggle(title, isOn: $isOn)
+				.labelsHidden()
+				.accessibilityIdentifier(identifier)
 		}
 	}
 }
@@ -175,11 +203,12 @@ struct CardEditor: View {
 		EditorShell(
 			title: model.isNew ? ReportCardWords.adding(model.savedName) : ReportCardWords.editing(model.savedName),
 			saveTitle: model.isNew ? ReportCardWords.addCard : ReportCardWords.save,
+			isNew: model.isNew,
 			hasChanges: model.hasChanges,
-			canSave: model.canSave,
+			isStopped: model.problem != nil,
 			canReset: model.canReset,
 			reset: { model.reset(); lineRows = RowIdentities(count: 0) },
-			save: { model.isNew ? await add(model.config) : await model.save() }
+			save: { model.isNew ? await add(model.config) : model.hasChanges ? await model.save() : true }
 		) {
 			controls
 		} preview: {
@@ -277,8 +306,7 @@ struct CardEditor: View {
 		if kind == .markdown { text }
 		if model.controls?.range == true { range }
 		if kind == .budgetAnalysis {
-			EditorToggle(ReportCardWords.showBalance, isOn: Binding(get: { model.config.showBalance ?? true }, set: { model.config.showBalance = $0 }))
-				.accessibilityIdentifier("cardEditor.showBalance")
+			EditorToggle(ReportCardWords.showBalance, identifier: "cardEditor.showBalance", isOn: Binding(get: { model.config.showBalance ?? true }, set: { model.config.showBalance = $0 }))
 		}
 		if kind == .monteCarlo, let settings = model.config.monteCarlo {
 			LumpSumsEditor(settings: Binding(get: { model.config.monteCarlo ?? settings }, set: { model.config.monteCarlo = $0 }), style: model.numberStyle)
@@ -354,7 +382,7 @@ struct CardEditor: View {
 	@ViewBuilder private var spendingMonths: some View {
 		let settings = spending
 		let mode = model.config.mode ?? kind.modes[0].id
-		EditorToggle(ReportCardWords.followsMonth, isOn: Binding(get: { settings.live }, set: { live in
+		EditorToggle(ReportCardWords.followsMonth, identifier: "cardEditor.live", isOn: Binding(get: { settings.live }, set: { live in
 			let drawn = drawnMonths
 			setSpending {
 				$0.live = live
@@ -364,7 +392,6 @@ struct CardEditor: View {
 				}
 			}
 		}))
-		.accessibilityIdentifier("cardEditor.live")
 		if !settings.live {
 			EditorMonth(title: ReportCardWords.month, month: Binding(get: { settings.compare ?? drawnMonths.compare }, set: { month in setSpending { $0.compare = month } }), through: thisMonth, identifier: "cardEditor.month")
 			if mode == kind.modes[0].id {
@@ -487,11 +514,11 @@ struct CardEditor: View {
 		lineRows = RowIdentities(count: 1)
 	}
 
-	private func line(_ index: Int) -> Binding<ForecastLineConfig> {
+	private func line(_ id: UUID) -> Binding<ForecastLineConfig> {
 		Binding(
-			get: { lines[safe: index] ?? ForecastLineConfig(id: "", name: "", accounts: nil, accountNames: [], conditions: [], conditionsOr: false) },
+			get: { lineRows.index(of: id).flatMap { lines[safe: $0] } ?? ForecastLineConfig(id: "", name: "", accounts: nil, accountNames: [], conditions: [], conditionsOr: false) },
 			set: { line in
-				guard lines.indices.contains(index) else { return }
+				guard let index = lineRows.index(of: id), lines.indices.contains(index) else { return }
 				model.config.forecastLines?[index] = line
 			}
 		)
@@ -501,14 +528,14 @@ struct CardEditor: View {
 	/// line. Saved accounts show read only and can only be cleared.
 	@ViewBuilder private var linesSection: some View {
 		SectionHeader(CardWords.linesSection)
-		ForEach(Array(lines.indices), id: \.self) { index in
-			let shown = lines[index]
+		ForEach(lineRows.rows.filter { lines.indices.contains($0.index) }) { row in
+			let index = row.index, shown = lines[index], line = line(row.id)
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				HStack(spacing: Spacing.s2) {
 					ForecastLineKey(index: index)
 					TextField(
 						CardWords.line(index + 1),
-						text: Binding(get: { shown.name }, set: { line(index).wrappedValue.name = String($0.prefix(80)) })
+						text: Binding(get: { shown.name }, set: { line.wrappedValue.name = String($0.prefix(80)) })
 					)
 					.veritasField()
 					.labelsHidden()
@@ -530,8 +557,8 @@ struct CardEditor: View {
 						.foregroundStyle(.textSecondary)
 						.fixedSize(horizontal: false, vertical: true)
 					Button(CardWords.clearAccountLimit) {
-						line(index).wrappedValue.accounts = nil
-						line(index).wrappedValue.accountNames = []
+						line.wrappedValue.accounts = nil
+						line.wrappedValue.accountNames = []
 					}
 					.buttonStyle(.ghost)
 				}
@@ -539,12 +566,10 @@ struct CardEditor: View {
 					Text(CardWords.noTransactionFilters)
 						.foregroundStyle(.textSecondary)
 				}
-				ConditionsEditor(conditions: line(index).conditions, matchAny: line(index).conditionsOr, names: model.names, style: model.numberStyle)
+				ConditionsEditor(conditions: line.conditions, matchAny: line.conditionsOr, names: model.names, style: model.numberStyle)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
-			.accessibilityElement(children: .contain)
-			.accessibilityIdentifier("cardEditor.line.\(index)")
-			.id(lineRows.id(at: index))
+			.containerIdentifier("cardEditor.line.\(index)")
 			Divider().overlay(Color.separator)
 		}
 		Button(CardWords.addLine) {

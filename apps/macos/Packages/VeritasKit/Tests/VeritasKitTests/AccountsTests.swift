@@ -86,9 +86,14 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var totals = RegisterTotals(balance: 0, cleared: 0, uncleared: 0, filtered: nil)
 	@Guarded var totalsAsked: [(scope: RegisterScope, filter: RegisterFilter)] = []
 	@Guarded var transferAnswer: @Sendable ([String]) async -> Bool = { _ in false }
+	@Guarded var totalsFailure: FfiError?
+	let totalsGate = HoldGate()
 	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
 		totalsAsked.append((scope, filter))
-		return totals
+		let read = totals
+		await totalsGate.pass()
+		if let totalsFailure { throw totalsFailure }
+		return read
 	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { await transferAnswer(ids) }
 	@Guarded var failingPages: Set<UInt64> = []
@@ -132,6 +137,111 @@ struct AccountsTests {
 		let workspace = WorkspaceModel(library: AccountsFakeLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		return workspace
+	}
+
+	@Test func aCombinedRegisterOpensWithItsTotalsInsteadOfBlinkingThemIn() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals == nil, "nothing read yet")
+
+		await workspace.preloadRegisterTotals(.onBudget)
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals?.balance == 812_500, "the sidebar read them ahead")
+		#expect(RegisterModel(workspace: workspace, scope: .offBudget).totals == nil, "each register keeps its own")
+		await workspace.preloadRegisterTotals(.onBudget)
+		#expect(session.totalsAsked.count == 1, "read once, then kept fresh by the register itself")
+
+		session.totals = RegisterTotals(balance: 790_000, cleared: 790_000, uncleared: 0, filtered: nil)
+		let register = RegisterModel(workspace: workspace, scope: .onBudget)
+		await register.load()
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals?.balance == 790_000, "a load updates what the next opening shows")
+
+		register.filter.search = "rent"
+		session.totals = RegisterTotals(balance: 790_000, cleared: 790_000, uncleared: 0, filtered: 120_000)
+		await register.load()
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals?.filtered == nil, "a filtered read isn't what the register opens with")
+		#expect(RegisterModel(workspace: workspace, scope: .account(accountId: "checking")).totals == nil, "an account's register opens with the sidebar's balance instead")
+	}
+
+	@Test func aTransactionAddedInCheckingIsInAllAccountsTheNextTimeItOpens() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		await workspace.preloadRegisterTotals(.all)
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals?.balance == 812_500)
+
+		let editor = TransactionEditorModel(workspace: workspace, accountID: "checking", reader: FakeAmounts.reader)
+		await editor.load()
+		editor.typePayee("Lakeside Pharmacy")
+		editor.typeAmount("36.40")
+		editor.categoryID = "household"
+		#expect(await editor.save())
+		session.totals = RegisterTotals(balance: 808_860, cleared: 800_000, uncleared: 8_860, filtered: nil)
+
+		let opened = RegisterModel(workspace: workspace, scope: .all)
+		#expect(opened.totals == nil, "the edit makes the kept balance old, so it shows loading instead")
+		await opened.load()
+		#expect(opened.totals?.balance == 808_860)
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals?.balance == 808_860, "and the new one is kept")
+	}
+
+	@Test func aFailedReadAfterAnEditNeverBringsBackTheOldTotals() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		await workspace.preloadRegisterTotals(.onBudget)
+		let editor = TransactionEditorModel(workspace: workspace, accountID: "checking", reader: FakeAmounts.reader)
+		await editor.load()
+		editor.typePayee("Lakeside Pharmacy")
+		editor.typeAmount("36.40")
+		editor.categoryID = "household"
+		#expect(await editor.save())
+
+		session.totalsFailure = .Storage(message: "disk I/O error")
+		await workspace.preloadRegisterTotals(.onBudget)
+		let opened = RegisterModel(workspace: workspace, scope: .onBudget)
+		await opened.load()
+		#expect(opened.totals == nil, "loading, never the balance from before the edit")
+		#expect(RegisterModel(workspace: workspace, scope: .onBudget).totals == nil)
+	}
+
+	@Test func aBudgetOpenedAgainDropsTheTotalsKeptFromBefore() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		await workspace.preloadRegisterTotals(.all)
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals?.balance == 812_500)
+
+		session.totals = RegisterTotals(balance: 640_000, cleared: 640_000, uncleared: 0, filtered: nil)
+		let changes = workspace.changeCount
+		await workspace.reloadChangedDocument()
+		#expect(workspace.changeCount == changes, "another Mac's edit arrives with no commit here")
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals == nil, "loading, never the balance from before the reload")
+		await workspace.preloadRegisterTotals(.all)
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals?.balance == 640_000)
+
+		await workspace.closeBudget()
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals == nil, "closing the budget clears them")
+	}
+
+	@Test func aReadThatAReopenOvertookIsNeverKept() async {
+		session.totals = RegisterTotals(balance: 812_500, cleared: 800_000, uncleared: 12_500, filtered: nil)
+		let workspace = await workspace()
+		session.totalsGate.close()
+		let late = Task { await workspace.preloadRegisterTotals(.all) }
+		await eventually { session.totalsAsked.count == 1 }
+
+		session.totals = RegisterTotals(balance: 640_000, cleared: 640_000, uncleared: 0, filtered: nil)
+		await workspace.reloadChangedDocument()
+		session.totalsGate.open()
+		await late.value
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals == nil, "the old session's read isn't the new one's")
+
+		session.totalsGate.close()
+		let register = RegisterModel(workspace: workspace, scope: .all)
+		let loading = Task { await register.load() }
+		await eventually { session.totalsAsked.count == 2 }
+		await workspace.reloadChangedDocument()
+		session.totalsGate.open()
+		await loading.value
+		#expect(RegisterModel(workspace: workspace, scope: .all).totals == nil, "nor is a register's own read")
 	}
 
 	@Test func aLaterPageThatFailsKeepsTheRowsAndIsReadAgainOnlyWhenAsked() async {
@@ -428,8 +538,20 @@ struct OffBudgetFlipTests {
 		await accounts.confirmFlip()
 		let refreshed = try #require(accounts.flipConfirm, "the sheet stays up with the new counts")
 		#expect(refreshed != stale)
-		#expect(refreshed.summary == "3 entries will count differently:")
+		#expect(refreshed.summary == "This changes how 3 entries count:")
 		#expect(session.commands.isEmpty)
+		await accounts.confirmFlip()
+		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
+	}
+
+	@Test func newCountsAreNeverConfirmedBeforeTheyreOnScreen() async throws {
+		let accounts = await model()
+		await accounts.requestFlip("visa")
+		let drawn = try #require(accounts.flipConfirm).linesToRead
+		session.flip = AccountsFakeSession.flipPreview(rows: 3, entries: 1)
+		await accounts.confirmFlip(having: drawn)
+		await accounts.confirmFlip(having: drawn)
+		#expect(session.commands.isEmpty, "the second Return lands before the 3 entries are drawn")
 		await accounts.confirmFlip()
 		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
 	}
@@ -506,19 +628,19 @@ struct OffBudgetFlipTests {
 		await accounts.requestFlip("visa")
 		let confirm = try #require(accounts.flipConfirm)
 		#expect(confirm.summary == nil)
-		#expect(confirm.envelopeLine == "2 entries with an envelope (90.00) in SL stop counting in their envelopes")
+		#expect(confirm.envelopeLine == "2 entries in SL, 90.00 in all, stop counting in their envelopes.")
 		#expect(session.commands.isEmpty)
 	}
 
 	@Test func theLinesReadAsTheWorkedExampleDoes() throws {
 		let confirm = OffBudgetFlipConfirm(AccountsFakeSession.flipPreview(), format: MoneyFormat())
-		#expect(confirm.summary == "7 entries will count differently:")
+		#expect(confirm.summary == "This changes how 7 entries count:")
 		#expect(confirm.changes == [
-			"3 moves between accounts (1,156.50) become Unreviewed transfers",
-			"1 entry (90.00) becomes an adjustment"
+			"3 moves between accounts, 1,156.50 in all, become Unreviewed transfers.",
+			"1 entry, 90.00, becomes an adjustment."
 		])
-		#expect(confirm.envelopeLine == "1 entry with an envelope (90.00) in SL stops counting in its envelope")
-		#expect(confirm.effectsHeading == "Net profit screen, October 2026:")
+		#expect(confirm.envelopeLine == "1 entry in SL, 90.00, stops counting in its envelope.")
+		#expect(confirm.effectsHeading == "On Net profit for October 2026:")
 		#expect(confirm.effects == ["Unreviewed transfers: 0.00 → 385.50"], "only the figures that move")
 	}
 
@@ -539,9 +661,9 @@ struct OffBudgetFlipTests {
 			entries: 4, amount: 174_000, toOff: true,
 			effects: [(.income, 100_000, 0), (.expenses, 20_000, 0), (.netProfit, 80_000, 0), (.debtPaydown, 0, 0), (.savings, 50_000, 0), (.netCashFlow, 30_000, 0), (.unreviewedTransfers, 30_000, 0)]
 		)
-		#expect(off.summary == "7 entries will count differently:")
-		#expect(off.changes == ["2 moves between accounts (800.00) become transfers outside the budget", "3 entries (1,240.00) become adjustments"])
-		#expect(off.envelopeLine == "4 entries with an envelope (1,740.00) in Checking stop counting in their envelopes")
+		#expect(off.summary == "This changes how 7 entries count:")
+		#expect(off.changes == ["2 moves between accounts, 800.00 in all, become transfers outside the budget.", "3 entries, 1,240.00 in all, become adjustments."])
+		#expect(off.envelopeLine == "4 entries in Checking, 1,740.00 in all, stop counting in their envelopes.")
 		#expect(off.effects == [
 			"Income: 1,000.00 → 0.00", "Expenses: 200.00 → 0.00", "Net profit: 800.00 → 0.00", "Savings: 500.00 → 0.00",
 			"Net cash flow: 300.00 → 0.00", "Unreviewed transfers: 300.00 → 0.00"
@@ -557,21 +679,22 @@ struct OffBudgetFlipTests {
 			entries: 4, amount: 174_000, toOff: false, effects: []
 		)
 		#expect(back.changes == [
-			"1 entry (1,000.00) becomes Income", "2 entries (240.00) become Expenses",
-			"1 move between accounts (500.00) becomes Savings", "1 move between accounts (300.00) becomes Unreviewed transfers"
+			"1 entry, 1,000.00, becomes Income.", "2 entries, 240.00 in all, become Expenses.",
+			"1 move between accounts, 500.00, becomes Savings.", "1 move between accounts, 300.00, becomes Unreviewed transfers."
 		])
-		#expect(back.envelopeLine == "4 entries with an envelope (1,740.00) in Checking start counting in their envelopes")
+		#expect(back.envelopeLine == "4 entries in Checking, 1,740.00 in all, start counting in their envelopes.")
 		let alone = preview(rows: 0, changes: [], entries: 1, amount: 123_400, toOff: true, effects: [(.expenses, 0, 0), (.netProfit, 0, 0)])
 		#expect(alone.summary == nil)
-		#expect(alone.envelopeLine == "1 entry with an envelope (1,234.00) in Checking stops counting in its envelope")
-		#expect(alone.effects == ["No figure on the Net profit screen for October 2026 changes."])
+		#expect(alone.envelopeLine == "1 entry in Checking, 1,234.00, stops counting in its envelope.")
+		#expect(alone.effectsHeading == "Nothing on Net profit changes for October 2026.")
+		#expect(alone.effects.isEmpty)
 		let single = preview(
 			rows: 1, changes: [OffBudgetFlipChange(transfer: false, outcome: .adjustments, rows: 1, amount: 1_234)],
 			entries: 1, amount: 1_234, toOff: true, effects: [(.expenses, 1_234, 0), (.netProfit, -1_234, 0), (.netCashFlow, -1_234, 0)]
 		)
-		#expect(single.summary == "1 entry will count differently:")
-		#expect(single.changes == ["1 entry (12.34) becomes an adjustment"])
-		#expect(single.envelopeLine == "1 entry with an envelope (12.34) in Checking stops counting in its envelope")
+		#expect(single.summary == "This changes how 1 entry counts:")
+		#expect(single.changes == ["1 entry, 12.34, becomes an adjustment."])
+		#expect(single.envelopeLine == "1 entry in Checking, 12.34, stops counting in its envelope.")
 		#expect(single.effects == ["Expenses: 12.34 → 0.00", "Net profit: −12.34 → 0.00", "Net cash flow: −12.34 → 0.00"])
 	}
 
@@ -581,12 +704,14 @@ struct OffBudgetFlipTests {
 		let confirm = OffBudgetFlipConfirm(preview, format: MoneyFormat())
 		#expect(confirm.action == "Move On Budget")
 		#expect(confirm.title == "Move SL on budget?")
-		#expect(confirm.envelopeLine == "1 entry with an envelope (90.00) in SL starts counting in its envelope")
+		#expect(confirm.envelopeLine == "1 entry in SL, 90.00, starts counting in its envelope.")
 	}
 
 	@Test func whenNoFigureMovesTheMonthIsSaidSo() {
 		var preview = AccountsFakeSession.flipPreview()
 		preview.effects = [OffBudgetFlipEffect(report: .expenses, before: 5, after: 5)]
-		#expect(OffBudgetFlipConfirm(preview, format: MoneyFormat()).effects == ["No figure on the Net profit screen for October 2026 changes."])
+		let confirm = OffBudgetFlipConfirm(preview, format: MoneyFormat())
+		#expect(confirm.effectsHeading == "Nothing on Net profit changes for October 2026.")
+		#expect(confirm.effects.isEmpty)
 	}
 }

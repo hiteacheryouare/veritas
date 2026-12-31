@@ -57,6 +57,8 @@ final class StubBudget: @unchecked Sendable {
 		])
 	]
 	private var held: Int64 = 0
+	/// Shows a plan before To Budget's quick actions, as a budget with amounts from another currency does. Fund Goals then has one too.
+	var asksFirst = false
 	private var oldGym: Int64 = -1_250
 	/// What Set Budget wrote in months other than November, which otherwise show November's figures.
 	private var otherMonths: [Month: [String: Int64]] = [:]
@@ -159,17 +161,22 @@ final class StubBudget: @unchecked Sendable {
 			total: empty == nil ? fills.reduce(0) { $0 + $1.amount } : 0,
 			hiddenLeftOut: 0,
 			skipped: [],
-			requiresConfirm: false
+			requiresConfirm: asksFirst
 		)
-		let goals = ToBudgetPlanView(block: empty ?? .noGoalNeedsFunding, fills: [], envelopes: 0, total: 0, hiddenLeftOut: 0, skipped: [], requiresConfirm: false)
+		let goals = asksFirst ? assign : ToBudgetPlanView(block: empty ?? .noGoalNeedsFunding, fills: [], envelopes: 0, total: 0, hiddenLeftOut: 0, skipped: [], requiresConfirm: false)
 		return ToBudgetActions(
 			month: sheet.month,
 			toBudget: sheet.toBudget,
 			state: sheet.toBudget < 0 ? .overbudgeted : sheet.toBudget == 0 ? .zero : .positive,
 			assign: assign,
 			fundGoals: goals,
-			hold: ToBudgetHold(offered: true, block: empty, defaultAmount: max(sheet.toBudget, 0), held: sheet.forNextMonth, autoHeld: 0, canReset: sheet.forNextMonth != 0, requiresConfirm: false)
+			hold: ToBudgetHold(offered: true, block: empty, defaultAmount: max(sheet.toBudget, 0), held: sheet.forNextMonth, autoHeld: 0, canReset: sheet.forNextMonth != 0, requiresConfirm: asksFirst)
 		)
+	}
+
+	func holdPreview(_ month: Month, amount: Int64) -> HoldPreview? {
+		let sheet = self.month(month)
+		return asksFirst ? HoldPreview(change: amount, heldAfter: sheet.forNextMonth + amount, toBudgetAfter: sheet.toBudget - amount) : nil
 	}
 
 	/// Overspent expense envelopes in screen order, each covered from what To
@@ -252,7 +259,7 @@ final class StubBudget: @unchecked Sendable {
 	func perform(_ command: Command, kinds: (String) -> CategoryKind = { _ in .expense }) throws {
 		try lock.withLock {
 			switch command {
-			case .assignToUnderfunded:
+			case .assignToUnderfunded, .fundGoalsMonthly where asksFirst:
 				let income = groups.filter(\.isIncome).flatMap(\.envelopes).reduce(0) { $0 + $1.spent }
 				let budgeted = groups.filter { !$0.isIncome }.flatMap(\.envelopes).reduce(0) { $0 + $1.budgeted }
 				let fills = overspentFills(toBudget: income - budgeted - held)

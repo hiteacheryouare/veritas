@@ -138,7 +138,7 @@ pub fn check_seen(seen: Money, balance: Money) -> Result<(), CoreError> {
 
 fn balance_moved() -> CoreError {
 	CoreError::Invalid(
-		"This envelope's balance changed while the dialog was open, and the amounts no longer matched it. The figures are up to date now, so check them and try again."
+		"This envelope's balance changed while this was open, so we saved nothing. Check the new figures before you go ahead."
 			.to_owned(),
 	)
 }

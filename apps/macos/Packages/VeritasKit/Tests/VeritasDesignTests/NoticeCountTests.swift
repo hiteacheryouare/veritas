@@ -4,13 +4,13 @@ import Testing
 /// The window's notices and its page's share one count of two (design/components.md, Notices).
 @MainActor
 struct NoticeCountTests {
-	private func item(_ id: String, _ kind: Notice.Kind) -> NoticeItem {
-		NoticeItem(id: id, kind: kind, message: id) {}
+	private func item(_ id: String, _ kind: Notice.Kind, isJustDone: Bool = false) -> NoticeItem {
+		NoticeItem(id: id, kind: kind, isJustDone: isJustDone, message: id) {}
 	}
 
 	/// What each stack shows, as the window and its page each work it out.
 	private func shown(window: [NoticeItem], page: [NoticeItem]) -> (window: [String], page: [String]) {
-		(NoticeStack.shown(window, below: page.map(\.kind)).map(\.id), NoticeStack.shown(page, above: window.map(\.kind)).map(\.id))
+		(NoticeStack.shown(window, below: page.map(\.rank)).map(\.id), NoticeStack.shown(page, above: window.map(\.rank)).map(\.id))
 	}
 
 	@Test func aPageWithTwoNoticesUnderAWindowWithTwoStillShowsTwo() {
@@ -32,6 +32,16 @@ struct NoticeCountTests {
 	@Test func aStackAloneShowsItsOwnTwoWorstFirst() {
 		let alone = shown(window: [item("a", .success), item("b", .warning), item("c", .error)], page: [])
 		#expect(alone.window == ["c", "b"] && alone.page.isEmpty)
+	}
+
+	@Test func whatWasJustDoneComesAfterTheProblemsAndAheadOfTheRest() {
+		let done = item("done", .success, isJustDone: true)
+		let news = [item("setup", .action), item("bill", .info)]
+		#expect(shown(window: news + [done], page: []).window == ["done", "setup"])
+		#expect(shown(window: [item("bill", .info), done], page: [item("bad", .warning)]).window == ["done"])
+		#expect(shown(window: [item("bill", .info)], page: [done]).page == ["done"])
+		#expect(shown(window: news, page: []).window == ["setup", "bill"], "the reminder is back once it's gone")
+		#expect(shown(window: [item("backup", .error), item("unadded", .warning), done], page: []).window == ["backup", "unadded"])
 	}
 
 	@Test(arguments: 0..<64) func neverMoreThanTwoAndNeverFewerThanThereIsRoomFor(pattern: Int) {

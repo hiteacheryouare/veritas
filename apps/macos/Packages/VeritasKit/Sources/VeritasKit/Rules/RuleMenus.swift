@@ -154,11 +154,6 @@ public extension RuleEditing {
 		draft.conditions.append(RuleCondition(field: .importedPayee, op: .contains, value: .text(text: "")))
 	}
 
-	mutating func removeCondition(at index: Int) {
-		guard draft.conditions.indices.contains(index) else { return }
-		draft.conditions.remove(at: index)
-	}
-
 	mutating func setField(_ field: RuleField, ofCondition index: Int, today: String) {
 		guard draft.conditions.indices.contains(index), draft.conditions[index].field != field else { return }
 		let ops = RuleMenus.ops(for: field)
@@ -194,15 +189,10 @@ public extension RuleEditing {
 		let kind = choices.first { !used.contains($0) } ?? .set(.category)
 		let action = RuleMenus.blank(kind, line: line, today: today)
 		if let last = actionIndices(line: line).last {
-			draft.actions.insert(action, at: last + 1)
+			insertAction(action, at: last + 1)
 		} else {
 			draft.actions.append(action)
 		}
-	}
-
-	mutating func removeAction(at index: Int) {
-		guard draft.actions.indices.contains(index), draft.actions[index].op != .setSplitAmount else { return }
-		draft.actions.remove(at: index)
 	}
 
 	mutating func setKind(_ kind: RuleMenus.ActionKind, ofAction index: Int, today: String) {
@@ -219,7 +209,7 @@ public extension RuleEditing {
 	/// Removes the line and numbers the ones after it down, so there are no gaps.
 	mutating func removeSplitLine(_ line: UInt32) {
 		guard line > 0 else { return }
-		draft.actions.removeAll { $0.splitIndex == line }
+		removeActions { $0.splitIndex == line }
 		for index in draft.actions.indices where draft.actions[index].splitIndex > line {
 			draft.actions[index].splitIndex -= 1
 		}

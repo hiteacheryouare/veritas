@@ -70,7 +70,7 @@ final class TaxJourneyTests: XCTestCase {
 	func testThePDFExportOpensASavePanel() {
 		let app = openTax()
 		export("PDF…", in: app)
-		assertSavePanel(named: "Stub Tax summary 2026.pdf", in: app)
+		assertSavePanel(named: "Household Tax summary 2026.pdf", in: app)
 	}
 
 	/// TAX-9, TAX-10: the dialog lists envelopes and tags with their saved buckets,

@@ -15,10 +15,10 @@ struct BillEditor: View {
 	@State private var high: AmountFieldModel
 	@State private var showsMore: Bool
 	@State private var showsExtras: Bool
-	@State private var extraAmounts = AmountSlots()
+	@State private var counts = AmountSlots()
 	@State private var picksIcon = false
-	@State private var isSaving = false
 	@State private var triedToSave = false
+	@State private var press = SavePress()
 	/// Where another choice in the editor moved it, until it's back or the person files it themselves.
 	@State private var turnedInto: BillFiling?
 	@State private var chosenFiling: BillFiling
@@ -27,6 +27,7 @@ struct BillEditor: View {
 	@State private var isConfirmingPrincipal = false
 	private let toasts: ToastCenter?
 	@FocusState private var isNameFocused: Bool
+	@Environment(\.dismissTakeover) private var dismiss
 
 	static let weekdays: [BillWeekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
 
@@ -91,7 +92,7 @@ struct BillEditor: View {
 				if editing.extras != nil {
 					MoreOptions(BillWords.extraSettings, identifier: "billEditor.moreExtras", isExpanded: $showsExtras) { extras }
 				}
-				if let problem = model.editing?.problem ?? low.problem ?? high.problem ?? split.problem ?? principalProblem {
+				if let problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("billEditor.problem")
 				}
@@ -106,10 +107,11 @@ struct BillEditor: View {
 				.accessibilityIdentifier("billEditor.revertUpgrade")
 			}
 			if editing.id.map(model.hasUpgrade) == true { Spacer() }
-			Button("Cancel", role: .cancel) { model.cancelEditing() }
+			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("billEditor.cancel")
-			Button(editing.isNew ? "Create" : "Save") {
+			SaveButton(saveTitle, press: press) {
+				guard !press.isBusy else { return }
 				if paysLoan, principal.confirmation != nil { isConfirmingPrincipal = true } else { save() }
 			}
 			.buttonStyle(.primary)
@@ -122,6 +124,7 @@ struct BillEditor: View {
 		.task(id: editing.draft.payeeId) { await loans.read(payee: editing.draft.payeeId, envelope: editing.draft.categoryId) }
 		.task(id: [split.key, amountKind, low.text] as [AnyHashable]) { await divide() }
 		.purposeConfirmation(principal.confirmation, isPresented: $isConfirmingPrincipal) { save() }
+		.readsBeforeSaving(linesToRead, $press)
 		.onChange(of: suggestionParts) { suggestIcon() }
 		.takeover(isPresented: $picksIcon, size: .medium) {
 			IconPicker(name: editing.draft.name ?? "", icon: editing.shownIcon) { choice in
@@ -133,8 +136,17 @@ struct BillEditor: View {
 		}
 		.defaultFocus($isNameFocused, editing.isNew)
 		.focusOnAppear($isNameFocused, when: editing.isNew)
+		.environment(\.amountSlots, counts)
 		.tracksUnsavedEdits(unsavedDraft)
 		.containerIdentifier("sheet.billEditor")
+	}
+
+	private var linesToRead: LinesToRead { linesToRead(for: editing, amountKind) }
+
+	private func linesToRead(for bill: BillEditing, _ kind: BillAmountKind) -> LinesToRead {
+		var warnings = ["estimate": bill.draft.autoPost ? BillWords.estimate(kind) : nil]
+		for index in bill.extras?.draft.conditions.indices ?? 0..<0 { warnings["extra\(index)"] = bill.warning(forExtraCondition: index) }
+		return LinesToRead(warnings: warnings)
 	}
 
 	private var unsavedDraft: [AnyHashable] {
@@ -211,22 +223,22 @@ struct BillEditor: View {
 	/// with the bill's rule. The bill's own fields aren't offered here.
 	private var extras: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			let conditions = editing.extras?.draft.conditions.indices.map { $0 } ?? []
-			let actions = editing.extras?.draft.actions.indices.filter { editing.extras?.draft.actions[$0].splitIndex == 0 } ?? []
+			let conditions = editing.extras?.conditionRows.rows ?? []
+			let actions = editing.extras?.actionRows(line: 0) ?? []
 			if !conditions.isEmpty || !actions.isEmpty {
 				GroupedRows {
-					ForEach(conditions, id: \.self) { index in
-						if index > 0 { divider }
+					ForEach(conditions) { row in
+						if row.index > 0 { divider }
 						RuleConditionRow(
-							editing: extrasBinding, index: index, context: model, amounts: extraAmounts,
+							editing: extrasBinding, id: row.id, context: model,
 							fields: RuleMenus.billExtraConditionFields, prefix: "billEditor.extra",
-							warning: editing.warning(forExtraCondition: index)
+							warning: linesToRead.warnings["extra\(row.index)"]
 						)
 					}
-					ForEach(actions, id: \.self) { index in
-						if index > 0 || !conditions.isEmpty { divider }
+					ForEach(actions) { row in
+						if row != actions.first || !conditions.isEmpty { divider }
 						RuleActionRow(
-							editing: extrasBinding, index: index, context: model, amounts: extraAmounts,
+							editing: extrasBinding, id: row.id, context: model,
 							choices: RuleMenus.billExtraActions, prefix: "billEditor.extra"
 						)
 					}
@@ -234,14 +246,12 @@ struct BillEditor: View {
 			}
 			HStack(spacing: Spacing.s4) {
 				Button {
-					extraAmounts.reset()
 					editing.extras?.addBillExtraCondition()
 				} label: {
 					Label("Add Condition", systemImage: "plus")
 				}
 				.accessibilityIdentifier("billEditor.extra.addCondition")
 				Button {
-					extraAmounts.reset()
 					editing.extras?.addAction(line: 0, today: WorkspaceModel.today(), choices: RuleMenus.billExtraActions)
 				} label: {
 					Label("Add Action", systemImage: "plus")
@@ -482,10 +492,10 @@ struct BillEditor: View {
 					.labelsHidden()
 					.fixedSize()
 					.accessibilityIdentifier("billEditor.amountKind")
-					amountField(low, identifier: "billEditor.amount")
+					amountField(low, identifier: "billEditor.amount", label: amountKind == .between ? "Lowest amount" : nil)
 					if amountKind == .between {
 						Text("and").foregroundStyle(.textSecondary)
-						amountField(high, identifier: "billEditor.amountHigh")
+						amountField(high, identifier: "billEditor.amountHigh", label: "Highest amount")
 					}
 				}
 			}
@@ -498,7 +508,7 @@ struct BillEditor: View {
 				.segmentedChoice()
 				.accessibilityIdentifier("billEditor.posting")
 			}
-			if editing.draft.autoPost, let estimate = BillWords.estimate(amountKind) {
+			if let estimate = linesToRead.warnings["estimate"] {
 				divider
 				WarningLine(estimate)
 					.padding(.horizontal, Spacing.s4)
@@ -508,10 +518,8 @@ struct BillEditor: View {
 		}
 	}
 
-	private func amountField(_ field: AmountFieldModel, identifier: String, width: CGFloat = 120) -> some View {
-		AmountTextField(field: field, takesFocus: false) { exit in
-			if exit == .cancel { model.cancelEditing() }
-		}
+	private func amountField(_ field: AmountFieldModel, identifier: String, width: CGFloat = 120, label: String? = nil) -> some View {
+		AmountTextField(field: field, takesFocus: false, label: label)
 		.frame(width: width)
 		.accessibilityIdentifier(identifier)
 	}
@@ -577,7 +585,7 @@ struct BillEditor: View {
 				divider
 				LabeledRow("Every") {
 					HStack(spacing: Spacing.s2) {
-						countField(Binding(get: { rule.interval }, set: { editing.rule?.interval = $0 }), identifier: "billEditor.interval")
+						countField(Binding(get: { rule.interval }, set: { editing.rule?.interval = $0 }), unreadable: BillWords.enterInterval(rule.frequency), identifier: "billEditor.interval")
 						Picker("Every", selection: Binding(get: { rule.frequency }, set: { setFrequency($0) })) {
 							ForEach([BillFrequency.daily, .weekly, .monthly, .yearly], id: \.self) { frequency in
 								Text(BillWords.unit(frequency, count: rule.interval)).tag(frequency)
@@ -650,7 +658,7 @@ struct BillEditor: View {
 			.accessibilityIdentifier("billEditor.end")
 			switch rule.end {
 			case .afterOccurrences(let count):
-				countField(Binding(get: { count }, set: { editing.rule?.end = .afterOccurrences(count: $0) }), identifier: "billEditor.endCount")
+				countField(Binding(get: { count }, set: { editing.rule?.end = .afterOccurrences(count: $0) }), unreadable: BillWords.enterTimes, identifier: "billEditor.endCount")
 				Text(count == 1 ? "time" : "times").foregroundStyle(.textSecondary)
 			case .onDate(let date):
 				datePicker(Binding(get: { date }, set: { editing.rule?.end = .onDate(date: $0) }), in: Self.dueDates, identifier: "billEditor.endDate")
@@ -698,12 +706,9 @@ struct BillEditor: View {
 		.accessibilityIdentifier(identifier)
 	}
 
-	private func countField(_ value: Binding<UInt32>, identifier: String) -> some View {
+	private func countField(_ value: Binding<UInt32>, unreadable: String, identifier: String) -> some View {
 		HStack(spacing: Spacing.s0) {
-			TextField("Count", value: value, format: .number)
-				.veritasField()
-				.multilineTextAlignment(.trailing)
-				.labelsHidden()
+			NumberField("Count", count: value.wrappedValue, unreadable: unreadable) { value.wrappedValue = $0 }
 				.frame(width: 48)
 				.accessibilityIdentifier(identifier)
 			Stepper("Count", value: value, in: 1...999)
@@ -722,31 +727,43 @@ struct BillEditor: View {
 		return principal.isAnswered && principal.confirmation == nil
 	}
 
+	private var saveTitle: String { editing.isNew ? "Create" : "Save" }
+	private var problem: String? { model.editing?.problem ?? low.problem ?? (amountKind == .between ? high.problem : nil) ?? split.problem ?? counts.problem ?? principalProblem }
+
 	private func save() {
-		guard !isSaving, !NSEvent.isRepeatClick() else { return }
+		guard !press.isBusy, !NSEvent.isRepeatClick(), press.lines() != nil else { return }
 		triedToSave = true
 		guard !paysLoan || principal.isAnswered else { return }
-		isSaving = true
-		Task {
-			defer { isSaving = false }
-			guard await knowsLoan() else { return }
-			guard await extraAmounts.commitAll() else { return }
-			guard let lowAmount = await low.commit() else { return }
-			var highAmount = lowAmount
-			if amountKind == .between {
-				guard let amount = await high.commit() else { return }
-				highAmount = amount
-			}
-			var saving = editing
-			guard await split.write(to: &saving.draft) else { return }
-			if paysLoan { saving.draft.categoryId = principal.categoryID }
-			saving.draft.amount = BillAmount(kind: amountKind, low: lowAmount, high: highAmount)
-			if let choices = await model.filingChoices(for: saving) { saving.filingChoices = choices }
-			let before = saving.id.flatMap(model.bill)
-			if await model.save(saving, principal: paysLoan ? principal : nil), let before, before.filing.page != saving.filing.page {
-				toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), in: model.workspace)
-			}
+		$press.save(saveTitle, lines: { linesToRead }, why: { problem }, by: write) { _ in }
+	}
+
+	private func write(having read: LinesToRead) async -> Bool {
+		guard await knowsLoan() else { return false }
+		guard await counts.commitAll() else { return false }
+		guard let lowAmount = await low.commit() else { return false }
+		var highAmount = lowAmount
+		if amountKind == .between {
+			guard let amount = await high.commit() else { return false }
+			highAmount = amount
 		}
+		var saving = editing
+		let kind = amountKind
+		guard await split.write(to: &saving.draft) else { return false }
+		if paysLoan { saving.draft.categoryId = principal.categoryID }
+		saving.draft.amount = BillAmount(kind: kind, low: lowAmount, high: highAmount)
+		let lines = linesToRead(for: saving, kind)
+		guard !lines.hasNew(since: read) else {
+			await trackTypedAmount()
+			return false
+		}
+		if let choices = await model.filingChoices(for: saving) { saving.filingChoices = choices }
+		guard !lines.stops(read) else { return false }
+		let before = saving.id.flatMap(model.bill)
+		guard await model.save(saving, principal: paysLoan ? principal : nil) else { return false }
+		if let before, before.filing.page != saving.filing.page {
+			toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), in: model.workspace)
+		}
+		return true
 	}
 }
 

@@ -20,6 +20,8 @@ struct AccountNeedsYou: View {
 	@State private var answersWidth: CGFloat = 0
 	@State private var showsAllWaiting = false
 	@State private var showsAllRevised = false
+	/// Whether the keys were here when what's being asked was chosen. A dialog over the page takes them.
+	@State private var hadKeys = false
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var words: InterestWords { model.words }
@@ -27,6 +29,26 @@ struct AccountNeedsYou: View {
 	private var problem: String? { answers.problems[model.accountID] }
 
 	var body: some View {
+		content
+			.takeover(item: Binding(get: { answers.review }, set: { answers.review = $0 }), size: .medium) { review in
+				InterestChangesSheet(review: review) {
+					Task {
+						await answers.reviewed()
+						if hadKeys { moveOn() }
+					}
+				}
+			}
+			.takeoverConfirm(
+				item: Binding(get: { answers.keeping }, set: { answers.keeping = $0 }), title: words.asksToKeepWhole, message: words.keepingWhole, ignoresOpeningPress: true
+			) { asked in
+				ConfirmButton(InterestWords.addInterest) {
+					Task { if await answers.keepWhole(asked), hadKeys { moveOn() } }
+				}
+				.accessibilityIdentifier("interest.keepWhole.confirm")
+			}
+	}
+
+	@ViewBuilder private var content: some View {
 		if model.hasFailed {
 			GroupedRows {
 				NeedsRow(title: InterestWords.failed(model.failure), line: "", identifier: "interest.failed", tile: .failed) {
@@ -128,13 +150,13 @@ struct AccountNeedsYou: View {
 	}
 
 	private func revised(_ revision: InterestRevision) -> some View {
-		NeedsRow(title: words.revised(revision), line: "", identifier: "interest.revised.\(revision.end)", problem: interestProblem) {
+		NeedsRow(title: words.revised(revision), line: "", identifier: "interest.\(revision.id)", problem: interestProblem) {
 			Group {
 				Button(words.keep(revision.recorded)) { run { await answers.keep(revision, in: model.accountID) } }
-					.focused($focused, equals: "revised.\(revision.end)")
+					.focused($focused, equals: revision.id)
 					.accessibilityIdentifier("interest.revised.keep")
 				Button(words.use(revision.now)) { run { await answers.useNew(revision, in: model.accountID) } }
-					.focused($focused, equals: "revised.\(revision.end).use")
+					.focused($focused, equals: "\(revision.id).use")
 					.accessibilityIdentifier("interest.revised.use")
 			}
 			.disabled(!answers.canAnswer)
@@ -173,10 +195,14 @@ struct AccountNeedsYou: View {
 				.disabled(!answers.canAnswer)
 				.accessibilityIdentifier("interest.split")
 			MoreMenu("More for \(words.title(whole))", identifier: "interest.whole.more") {
-				Button(words.addFrom(whole)) { run { await answers.keepWhole(whole, in: model.accountID) } }
-					.disabled(!answers.canAnswer)
+				Button(words.addFrom(whole)) {
+					hadKeys = focused != nil
+					Task { await answers.askToKeepWhole(whole, in: model.accountID) }
+				}
+				.disabled(!answers.canAnswer)
 			}
 			.labelStyle(.iconOnly)
+			.focused($focused, equals: "whole.more")
 		}
 	}
 
@@ -193,7 +219,7 @@ struct AccountNeedsYou: View {
 	/// The keys go to the first answer left, or on to the table.
 	private func moveOn() {
 		guard model.needsAnswer, let interest = model.interest else { return finished() }
-		focused = interest.waiting.first?.id ?? interest.revised.first.map { "revised.\($0.end)" }
+		focused = interest.waiting.first?.id ?? interest.revised.first?.id
 			?? (interest.finding?.isDue == true ? "finding" : interest.loan?.question != nil ? "question" : "whole")
 	}
 

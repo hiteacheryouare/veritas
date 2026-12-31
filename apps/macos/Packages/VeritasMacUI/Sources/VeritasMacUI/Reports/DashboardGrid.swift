@@ -170,14 +170,13 @@ private struct WidgetCard: View {
 			.gesture(model.isEditing && canMove ? moveGesture(.local) : nil)
 			.onHover { isHovering = $0 }
 			.onChange(of: DropHold.Check(slot: slot, isLoading: model.isLoading, hold: hold)) { endHoldIfOver() }
-			.contextMenu {
+			.containerMenu {
 				if opens { Button("Open") { actions.open(card) } }
 				menu
 				Divider()
 				PinMenuButton(model: model.workspace, pin: .report(.pinned(card: card)))
 				if canMove { placement }
 			}
-			.accessibilityElement(children: .contain)
 			.accessibilityLabel(card.spoken(format: model.format))
 			.accessibilityAction(named: "Open") { if opens { actions.open(card) } }
 			.accessibilityIdentifier("widget.\(card.id)")
@@ -201,6 +200,10 @@ private struct WidgetCard: View {
 					.accessibilityHidden(true)
 			}
 			MoreMenu(ReportCardWords.moreAbout(card.title), identifier: "widget.\(card.id).more") {
+				if opens {
+					Button("Open") { actions.open(card) }
+					Divider()
+				}
 				menu
 				if model.isEditing, canMove { placement }
 			}

@@ -66,8 +66,8 @@ struct WalletScreen: View {
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
-		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], action: arrow)
-		.onKeyPress(keys: [.return]) { press in
+		.pageKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], action: arrow)
+		.pageKeyPress(keys: [.return]) { press in
 			guard let card = wallet.selectedCard else { return .ignored }
 			switch press.modifiers.intersection(BudgetKeys.chordKeys) {
 			case []: open(card)
@@ -142,11 +142,10 @@ struct WalletScreen: View {
 			}
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 			.contentShape(.rect)
-			.contextMenu {
+			.reportsFrame("wallet.\(section.kind)")
+			.containerIdentifier("wallet.\(section.kind)") {
 				Button(WalletWords.addCard) { form = .add(section.kind) }.disabled(wallet.isReadOnly)
 			}
-			.reportsFrame("wallet.\(section.kind)")
-			.containerIdentifier("wallet.\(section.kind)")
 		}
 		if !wallet.usedUp.isEmpty {
 			CollapsedLane(title: WalletWords.usedUp, count: wallet.usedUp.count, identifier: "wallet.usedUp", isShown: $wallet.showsUsedUp) {
@@ -255,6 +254,7 @@ struct WalletScreen: View {
 		let moves: [KeyEquivalent: WalletModel.Move] = [.leftArrow: .left, .rightArrow: .right, .upArrow: .up, .downArrow: .down]
 		guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = moves[press.key] else { return .ignored }
 		wallet.moveSelection(move, columns: columns)
+		SelectionSpeech.say(wallet.selectedCard.map { wallet.words($0).spoken })
 		return .handled
 	}
 }

@@ -1,10 +1,15 @@
 use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, InterestKind, InterestPeriod, Money, PeriodStatus,
-	Row, SplitRole, Transaction, TransactionId, interest_day_from, interest_day_until,
+	Row, SplitRole, Transaction, TransactionId, UnpaidFigure, UnpaidFigureId, interest_day_from,
+	interest_day_until,
 };
-use veritas_rules::{Entry, InterestBook, LinkedRows, TileState, can_be_interest, in_window};
+use veritas_rules::Answered as Record;
+use veritas_rules::{
+	Entry, InterestBook, LinkedRows, Revised, TileState, can_be_interest, in_window,
+};
 
 use super::savings::filed;
+use super::unpaid::{put_unpaid, without_entry};
 use super::{invalid, put_period, remove_period, settings_of, words};
 use crate::accounts::live_account;
 use crate::transactions::{payee_named, storable};
@@ -16,25 +21,63 @@ pub struct Answered {
 	pub added: usize,
 }
 
-fn oldest(
+/// What names an entry: the last day it covers, and which figure it is when the
+/// person typed it as unpaid, since two can share a date.
+#[derive(Clone, Copy, Debug)]
+pub struct EntryKey<'a> {
+	pub end: CivilDate,
+	pub unpaid: Option<&'a UnpaidFigureId>,
+}
+
+impl From<CivilDate> for EntryKey<'_> {
+	fn from(end: CivilDate) -> Self {
+		EntryKey { end, unpaid: None }
+	}
+}
+
+fn oldest<'k>(
 	data: &BudgetData,
 	account: &AccountId,
-	end: CivilDate,
+	key: impl Into<EntryKey<'k>>,
 	today: CivilDate,
 ) -> Result<Entry, CoreError> {
+	let key = key.into();
+	let is_it = |entry: &Entry| entry.is_of(key.unpaid, key.end);
 	settings_of(data, account)?;
 	let linked = LinkedRows::new(data);
-	let waiting = InterestBook::new(&linked, today)?.waiting(account)?;
+	let waiting = InterestBook::of_account(&linked, today, account)?.waiting(account)?;
 	match waiting.first() {
-		Some(first) if first.end == end => Ok(first.clone()),
-		Some(_) if waiting.iter().any(|entry| entry.end == end) => {
-			Err(invalid(words::OLDEST_FIRST))
-		}
+		Some(first) if is_it(first) => Ok(first.clone()),
+		Some(_) if waiting.iter().any(is_it) => Err(invalid(words::OLDEST_FIRST)),
 		_ => Err(invalid(words::NOT_WAITING)),
 	}
 }
 
-/// How one period's row is written.
+/// The record of what became of an entry: its period's, or that of the figure
+/// the person typed.
+pub(super) fn recorded(
+	data: &BudgetData,
+	entry: &Entry,
+	status: PeriodStatus,
+	transaction: Option<TransactionId>,
+	computed: Option<Money>,
+) -> Result<Row, CoreError> {
+	let Some(id) = &entry.unpaid else {
+		return Ok(put_period(entry.record(status, transaction, computed)));
+	};
+	let figure = data
+		.unpaid_figures
+		.get(&(entry.account.clone(), id.clone()))
+		.ok_or_else(|| invalid(words::NOT_WAITING))?;
+	Ok(put_unpaid(UnpaidFigure {
+		status,
+		transaction,
+		computed,
+		..figure.clone()
+	}))
+}
+
+/// How one entry's row is written.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Booking {
 	pub(super) date: CivilDate,
@@ -44,7 +87,7 @@ pub(super) struct Booking {
 	pub(super) computed: Option<Money>,
 }
 
-/// A row for a period's interest, and the record that it holds it.
+/// A row for an entry's interest, and the record that it holds it.
 pub(super) fn booked(
 	data: &BudgetData,
 	entry: &Entry,
@@ -68,7 +111,7 @@ pub(super) fn booked(
 		amount: storable(booking.amount)?,
 		payee: Some(payee),
 		category,
-		notes: None,
+		notes: entry.unpaid.as_ref().map(|_| words::UNPAID_NOTE.to_owned()),
 		cleared: false,
 		reconciled: false,
 		split: SplitRole::None,
@@ -80,14 +123,13 @@ pub(super) fn booked(
 		tombstone: false,
 		split_error: None,
 	}));
-	rows.push(put_period(InterestPeriod {
-		account: entry.account.clone(),
-		start: entry.start,
-		end: entry.end,
-		status: PeriodStatus::Booked,
-		transaction: Some(id),
-		computed: booking.computed,
-	}));
+	rows.push(recorded(
+		data,
+		entry,
+		PeriodStatus::Booked,
+		Some(id),
+		booking.computed,
+	)?);
 	Ok(rows)
 }
 
@@ -100,14 +142,14 @@ pub(super) fn ours(entry: &Entry) -> Booking {
 }
 
 /// Add: the figure we worked out, on the interest day.
-pub fn add(
+pub fn add<'k>(
 	data: &BudgetData,
 	account: &AccountId,
-	end: CivilDate,
+	key: impl Into<EntryKey<'k>>,
 	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Answered, CoreError> {
-	let entry = oldest(data, account, end, today)?;
+	let entry = oldest(data, account, key, today)?;
 	Ok(Answered {
 		rows: booked(data, &entry, ours(&entry), now_ms)?,
 		added: 1,
@@ -116,16 +158,16 @@ pub fn add(
 
 /// Edit: the person's own amount, above 0, on a day from the first the
 /// interest covers through today (INT-3.6).
-pub fn add_own(
+pub fn add_own<'k>(
 	data: &BudgetData,
 	account: &AccountId,
-	end: CivilDate,
+	key: impl Into<EntryKey<'k>>,
 	date: CivilDate,
 	amount: Money,
 	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Answered, CoreError> {
-	let entry = oldest(data, account, end, today)?;
+	let entry = oldest(data, account, key, today)?;
 	if amount <= Money::ZERO {
 		return Err(invalid(words::NOT_ABOVE_ZERO));
 	}
@@ -148,7 +190,7 @@ pub fn add_own(
 }
 
 /// Add All: every account's waiting interest, or one account's, oldest first.
-/// It stops at one that asks something other than an amount.
+/// In each it stops at the first the person has to answer by itself.
 pub fn add_all(
 	data: &BudgetData,
 	account: Option<&AccountId>,
@@ -164,7 +206,7 @@ pub fn add_all(
 			continue;
 		}
 		for entry in book.waiting(id)? {
-			if entry.asks() {
+			if entry.is_answered_alone() {
 				break;
 			}
 			let rows = booked(data, &entry, ours(&entry), now_ms)?;
@@ -195,35 +237,36 @@ pub(super) fn push_once(rows: &mut Vec<Row>, more: Vec<Row>, made: &mut bool) {
 }
 
 /// Skip: no row, and it isn't offered again (INT-3.4).
-pub fn skip(
+pub fn skip<'k>(
 	data: &BudgetData,
 	account: &AccountId,
-	end: CivilDate,
+	key: impl Into<EntryKey<'k>>,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	let entry = oldest(data, account, end, today)?;
-	Ok(vec![put_period(InterestPeriod {
-		account: entry.account,
-		start: entry.start,
-		end: entry.end,
-		status: PeriodStatus::Rejected,
-		transaction: None,
-		computed: None,
-	})])
+	let entry = oldest(data, account, key, today)?;
+	Ok(vec![recorded(
+		data,
+		&entry,
+		PeriodStatus::Rejected,
+		None,
+		None,
+	)?])
 }
 
 /// "Yes, That's It": a row already in the register is the period's interest
 /// (INT-6.8).
-pub fn confirm(
+pub fn confirm<'k>(
 	data: &BudgetData,
 	account: &AccountId,
-	end: CivilDate,
+	key: impl Into<EntryKey<'k>>,
 	row: &TransactionId,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	let entry = oldest(data, account, end, today)?;
+	let entry = oldest(data, account, key, today)?;
 	let row = interest_like(data, account, row, entry.loan)?;
-	Ok(held_by(data, account, (entry.start, entry.end), row))
+	let held = Some(row.id.clone());
+	let record = recorded(data, &entry, PeriodStatus::Booked, held, None)?;
+	Ok(held_by(data, account, record, row))
 }
 
 fn interest_like<'a>(
@@ -236,17 +279,17 @@ fn interest_like<'a>(
 		.get(row)
 		.filter(|row| crate::transactions::alive(data, row))
 		.filter(|row| row.account == *account && row.split != SplitRole::Parent)
-		.filter(|row| can_be_interest(data, row) && data.interest_period_of(&row.id).is_none())
+		.filter(|row| can_be_interest(data, row) && !data.is_added_interest(&row.id))
 		.filter(|row| row.amount != Money::ZERO && row.amount.is_negative() == loan)
 		.ok_or_else(|| invalid(words::NOT_INTEREST))
 }
 
-/// The record that `row` is a period's interest. On budget it is filed with
+/// `record`, which says `row` is an entry's interest. On budget it is filed with
 /// the rest of the account's (INT-7.5).
 pub(crate) fn held_by(
 	data: &BudgetData,
 	account: &AccountId,
-	(start, end): (CivilDate, CivilDate),
+	record: Row,
 	row: &Transaction,
 ) -> Vec<Row> {
 	let category = data
@@ -257,14 +300,7 @@ pub(crate) fn held_by(
 			InterestKind::Loan { .. } => None,
 		})
 		.filter(|_| !crate::transactions::off_budget(data, account));
-	let mut rows = vec![put_period(InterestPeriod {
-		account: account.clone(),
-		start,
-		end,
-		status: PeriodStatus::Booked,
-		transaction: Some(row.id.clone()),
-		computed: None,
-	})];
+	let mut rows = vec![record];
 	if category.is_some() && row.category != category {
 		rows.push(Row::Transaction(Transaction {
 			category,
@@ -291,29 +327,32 @@ pub fn mark(
 	if loan && !data.spans_of(&account).any(|span| span.covers(row.date)) {
 		return Err(invalid(words::NOT_IN_STRETCH));
 	}
-	let days = period_for(data, &account, row.date, today)?;
-	let days = days.ok_or_else(|| invalid(words::NOT_INTEREST))?;
-	Ok(held_by(data, &account, days, row))
+	let period = period_for(data, &account, row, today)?;
+	let period = period.ok_or_else(|| invalid(words::NOT_INTEREST))?;
+	Ok(held_by(data, &account, put_period(period), row))
 }
 
-/// The open period a row dated `on` is for, or one from before interest was
-/// tracked.
+/// The record of the open period a row is for, or of one from before interest
+/// was tracked.
 fn period_for(
 	data: &BudgetData,
 	account: &AccountId,
-	on: CivilDate,
+	row: &Transaction,
 	today: CivilDate,
-) -> Result<Option<(CivilDate, CivilDate)>, CoreError> {
+) -> Result<Option<InterestPeriod>, CoreError> {
+	let on = row.date;
+	let held = || Some(row.id.clone());
 	let settings = settings_of(data, account)?;
 	let linked = LinkedRows::new(data);
-	let book = InterestBook::new(&linked, today)?;
+	let book = InterestBook::of_account(&linked, today, account)?;
 	let apart = |end: CivilDate| (end.naive() - on.naive()).num_days().abs();
 	let open = book
 		.entries(account)?
 		.into_iter()
+		.filter(|entry| entry.unpaid.is_none())
 		.filter(|entry| entry.state != TileState::Booked && in_window(on, entry.end))
 		.min_by_key(|entry| apart(entry.end))
-		.map(|entry| (entry.start, entry.end));
+		.map(|entry| entry.record(PeriodStatus::Booked, held(), None));
 	if open.is_some() || settings.is_loan() {
 		return Ok(open);
 	}
@@ -328,64 +367,95 @@ fn period_for(
 		.min_by_key(|end| apart(*end));
 	end.map(|end| {
 		let before = interest_day_until(veritas_domain::day_before(end)?, settings.interest_day)?;
-		Ok((veritas_domain::day_after(before)?, end))
+		Ok(InterestPeriod {
+			account: account.clone(),
+			start: veritas_domain::day_after(before)?,
+			end,
+			status: PeriodStatus::Booked,
+			transaction: held(),
+			computed: None,
+			holds: None,
+		})
 	})
 	.transpose()
 }
 
-fn revised<'a>(
+fn revised<'a, 'k>(
 	data: &'a BudgetData,
 	account: &AccountId,
-	end: CivilDate,
+	key: impl Into<EntryKey<'k>>,
 	today: CivilDate,
-) -> Result<(veritas_rules::Revised, &'a Transaction), CoreError> {
+) -> Result<(Revised, &'a Transaction), CoreError> {
+	let key = key.into();
 	let linked = LinkedRows::new(data);
-	let found = InterestBook::new(&linked, today)?
+	let found = InterestBook::of_account(&linked, today, account)?
 		.revised(account)?
 		.into_iter()
-		.find(|revised| revised.period.end == end)
+		.find(|revised| revised.unpaid() == key.unpaid && revised.end == key.end)
 		.ok_or_else(|| invalid(words::NO_CHANGE))?;
-	let row = data
-		.interest_row(&found.period)
-		.ok_or_else(|| invalid(words::NO_CHANGE))?;
+	let row = data.transactions.get(&found.row);
+	let row = row.ok_or_else(|| invalid(words::NO_CHANGE))?;
 	Ok((found, row))
 }
 
 /// Keep: the recorded figure is the person's own from now on (INT-6.6).
-pub fn keep(
+pub fn keep<'k>(
 	data: &BudgetData,
 	account: &AccountId,
-	end: CivilDate,
+	key: impl Into<EntryKey<'k>>,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	let (found, _) = revised(data, account, end, today)?;
-	Ok(vec![put_period(InterestPeriod {
-		computed: None,
-		..found.period
-	})])
+	let (found, _) = revised(data, account, key, today)?;
+	Ok(vec![match found.of {
+		Record::Period(period) => put_period(InterestPeriod {
+			computed: None,
+			..period
+		}),
+		Record::Unpaid(figure) => put_unpaid(UnpaidFigure {
+			computed: None,
+			..figure
+		}),
+	}])
 }
 
-/// Use: what the period comes to now. One that comes to nothing loses its row.
-pub fn use_new(
+/// Use: what the entry comes to now. One that comes to nothing loses its row.
+pub fn use_new<'k>(
 	data: &BudgetData,
 	account: &AccountId,
-	end: CivilDate,
+	key: impl Into<EntryKey<'k>>,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	let (found, row) = revised(data, account, end, today)?;
+	let (found, row) = revised(data, account, key, today)?;
 	let gone = found.now == Money::ZERO;
 	let row = Row::Transaction(Transaction {
 		amount: if gone { row.amount } else { found.now },
 		tombstone: gone,
 		..row.clone()
 	});
-	let record = if gone {
-		remove_period(&found.period)
-	} else {
-		put_period(InterestPeriod {
+	// Nothing works out a period from before the first one we count again, so it
+	// waits to come to something.
+	let before = settings_of(data, account)?.periods_from;
+	let record = match found.of {
+		Record::Period(period) if gone && period.end < before => put_period(InterestPeriod {
+			status: PeriodStatus::Held,
+			transaction: None,
+			computed: None,
+			..period
+		}),
+		Record::Period(period) if gone => remove_period(&period),
+		Record::Period(period) => put_period(InterestPeriod {
 			computed: Some(found.now),
-			..found.period
-		})
+			holds: found.holds,
+			..period
+		}),
+		Record::Unpaid(figure) if gone => put_unpaid(UnpaidFigure {
+			computed: Some(Money::ZERO),
+			..without_entry(&figure)
+		}),
+		Record::Unpaid(figure) => put_unpaid(UnpaidFigure {
+			computed: Some(found.now),
+			..figure
+		}),
 	};
 	Ok(vec![row, record])
 }
@@ -401,7 +471,7 @@ pub(crate) fn refuse_waiting(
 		return Ok(());
 	}
 	let linked = LinkedRows::new(data);
-	let waiting = InterestBook::new(&linked, today)?.waiting(account)?;
+	let waiting = InterestBook::of_account(&linked, today, account)?.waiting(account)?;
 	if waiting.is_empty() {
 		Ok(())
 	} else {
@@ -424,7 +494,7 @@ pub fn final_interest(
 	}
 	refuse_waiting(data, account, today)?;
 	let linked = LinkedRows::new(data);
-	let book = InterestBook::new(&linked, today)?;
+	let book = InterestBook::of_account(&linked, today, account)?;
 	let entry = book
 		.closing(account, today)?
 		.ok_or_else(|| invalid(words::NOT_WAITING))?;

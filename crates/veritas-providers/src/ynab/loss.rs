@@ -77,8 +77,8 @@ pub fn overspent(n: usize) -> Loss {
 		n,
 		pick(
 			n,
-			"1 category month was overspent. Veritas takes overspending out of next month's To Budget, whether it was spent in cash or on a card.".to_owned(),
-			format!("{n} category months were overspent. Veritas takes overspending out of next month's To Budget, whether it was spent in cash or on a card."),
+			"1 category month was overspent. We take overspending out of next month's To Budget, whether it was spent in cash or on a card.".to_owned(),
+			format!("{n} category months were overspent. We take overspending out of next month's To Budget, whether it was spent in cash or on a card."),
 		),
 	)
 }
@@ -158,8 +158,11 @@ pub fn accounts_open(n: usize) -> Loss {
 		n,
 		pick(
 			n,
-			"Which accounts YNAB had closed isn't in the file. The account is open.".to_owned(),
-			format!("Which accounts YNAB had closed isn't in the file. All {n} accounts are open."),
+			"The file doesn't say which accounts YNAB had closed, so the account is open."
+				.to_owned(),
+			format!(
+				"The file doesn't say which accounts YNAB had closed, so all {n} accounts are open."
+			),
 		),
 	)
 }
@@ -341,11 +344,11 @@ pub fn income_assigned(amount: &str, category: &str, m: usize) -> Loss {
 pub fn plan_refused(reason: &PlanRefusal) -> Loss {
 	let message = match reason {
 		PlanRefusal::MissingColumns(names) => format!(
-			"The plan file was refused: a required column is missing ({}). No assigned amounts were imported.",
+			"We couldn't use the plan file because it's missing a column it needs ({}), so no assigned amounts were imported.",
 			names.join(", ")
 		),
 		PlanRefusal::NoMonths => {
-			"The plan file was refused: none of its months could be read. No assigned amounts were imported."
+			"We couldn't read any month in the plan file, so no assigned amounts were imported."
 				.to_owned()
 		}
 	};
@@ -376,7 +379,7 @@ mod tests {
 		);
 		assert_eq!(
 			overspent(1).message,
-			"1 category month was overspent. Veritas takes overspending out of next month's To Budget, whether it was spent in cash or on a card."
+			"1 category month was overspent. We take overspending out of next month's To Budget, whether it was spent in cash or on a card."
 		);
 		assert_eq!(
 			split_parts(2).message,
@@ -388,7 +391,7 @@ mod tests {
 		);
 		assert_eq!(
 			plan_refused(&PlanRefusal::MissingColumns(vec!["available".to_owned()])).message,
-			"The plan file was refused: a required column is missing (available). No assigned amounts were imported."
+			"We couldn't use the plan file because it's missing a column it needs (available), so no assigned amounts were imported."
 		);
 		assert_eq!(
 			rows_reduce_spending(1, "Side jobs").message,
@@ -396,7 +399,7 @@ mod tests {
 		);
 		assert_eq!(
 			accounts_open(1).message,
-			"Which accounts YNAB had closed isn't in the file. The account is open."
+			"The file doesn't say which accounts YNAB had closed, so the account is open."
 		);
 	}
 }

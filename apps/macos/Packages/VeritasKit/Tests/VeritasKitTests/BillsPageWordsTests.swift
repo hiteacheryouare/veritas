@@ -242,6 +242,23 @@ struct BillsPageWordsTests {
 		#expect(BillWords.markedPaid("Loans", short: [car, home], format: format) == "Marked Loans paid and budgeted all To Budget had: \(format.amount(20_000)) of \(format.amount(35_000)) in Car and none of \(format.amount(12_000)) in Home")
 	}
 
+	@Test func thePrincipalToBudgetIsNamedByItsAmountWhenThereIsOne() {
+		func words(_ principal: (String, Int64?)...) -> String {
+			BillWords.budget(principal.map { PrincipalToBudget(envelope: $0.0, amount: $0.1) }, format: format)
+		}
+		#expect(words(("Car loan payment", 35_000)) == "Budget \(format.amount(35_000)) in Car loan payment")
+		#expect(words(("Car loan payment", nil)) == "Budget the principal in Car loan payment")
+		#expect(words(("Car loan payment", nil), ("Mortgage", nil)) == "Budget each loan's principal in Car loan payment and Mortgage")
+		#expect(words(("Car loan payment", nil), ("Mortgage", nil), ("Student loan", nil)) == "Budget each loan's principal in Car loan payment, Mortgage and Student loan")
+		#expect(words(("Car loan payment", nil), ("Mortgage", 19_000), ("Student loan", nil)) == "Budget the principal in Car loan payment, \(format.amount(19_000)) in Mortgage and the principal in Student loan")
+		#expect(words(("Mortgage", 20_000), ("Car loan payment", nil)) == "Budget \(format.amount(20_000)) in Mortgage and the principal in Car loan payment")
+	}
+
+	@Test func theButtonsSayHowManyLoansTheyAnswerFor() {
+		#expect([2, 3, 4].map(InterestWords.keepAsTyped) == ["Keep Both as Typed", "Keep All as Typed", "Keep All as Typed"])
+		#expect([2, 3, 4].map(InterestWords.useNewInterest) == ["Use New Interest for Both", "Use New Interest for All", "Use New Interest for All"])
+	}
+
 	@Test func aPaidCardCountsPaymentsOrDepositsAndSaysWhatBecameOfTheBill() {
 		let last = BillWords.day("2026-12-17", today: today)
 		#expect(BillWords.paidDate(paid(count: 1), today: today) == last)

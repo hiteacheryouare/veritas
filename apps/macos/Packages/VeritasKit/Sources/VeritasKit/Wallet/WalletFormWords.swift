@@ -214,6 +214,8 @@ public enum WalletFormWords {
 	public static let addMoneyTitle = "Add money"
 	public static let reloadTitle = "Reload"
 	public static let updateBalanceTitle = "Update balance"
+	/// The core's own words when the balance moved after the dialog opened.
+	static let balanceChanged = "The card's balance changed after you opened this. Check the new balance and try again."
 	public static let amount = "Amount"
 	public static let date = "Date"
 	public static let payee = "Payee"
@@ -222,6 +224,10 @@ public enum WalletFormWords {
 
 	public static func short(_ amount: String) -> String { "The card is \(amount) short for this." }
 	public static func payTheRest(_ amount: String) -> String { "Pay the other \(amount) with" }
+	static func restChanged(_ amount: String, account: String) -> String {
+		"The part \(account) pays is now \(amount), so we saved nothing. Press Save again to go ahead."
+	}
+	static func restGone(_ account: String) -> String { "\(account) no longer pays any of this, so we saved nothing. Press Save again to go ahead." }
 
 	public typealias Move = (amount: String, from: String, to: String)
 
@@ -295,6 +301,14 @@ public enum WalletFormWords {
 		return "That leaves To Budget at \(amount) in \(month)."
 	}
 	public static let amountNeeded = "Enter an amount above 0."
+	static let sameBalance = "That's already the card's balance, so there's nothing to update."
+	static let enterCardName = "Enter a name for the card. The one shown is only an example."
+	static let chooseCardAccount = "Choose an account for the card."
+	static let chooseWhereItCameFrom = "Choose an answer for Where it came from."
+	static let choosePaidFrom = "Choose the account it was paid from."
+	/// "Choose the day and year the card expires, or choose No date."
+	static func finishExpiry(_ parts: [String]) -> String { "Choose the \(parts.joined(separator: " and ")) the card expires, or choose No date." }
+	static let chooseBudgetFrom = "Choose where the budget comes from: an envelope or To Budget."
 	public static func countedReloadSummary(_ amount: String, from account: String, envelopes: [String?], moved: [Move], month: String?) -> String {
 		if envelopes == [nil] { return saving(["records \(amount) from \(account) as \(EnvelopeWords.uncategorized)"], moved, month: month) }
 		return saving(["counts \(amount) from \(account) as spent\(envelopes.count > 1 ? "," : "") \(filed(envelopes))"], moved, month: month)

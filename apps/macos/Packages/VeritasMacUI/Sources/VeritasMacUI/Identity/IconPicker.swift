@@ -243,8 +243,7 @@ struct IconPicker: View {
 			model.takeImage(from: providers)
 			return !providers.isEmpty
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("iconPicker.drop")
+		.containerIdentifier("iconPicker.drop")
 	}
 
 	private func keep() async {

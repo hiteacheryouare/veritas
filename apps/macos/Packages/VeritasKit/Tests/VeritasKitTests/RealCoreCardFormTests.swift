@@ -292,6 +292,8 @@ struct RealCoreCardFormTests {
 			let old = form.envelopeName(gift.envelopeId)
 			#expect(form.envelopeChange == WalletFormWords.envelopeMoves("24.50", from: old, to: "Dining Out"))
 			let before = try await available(AllFeatures.diningOut, in: budget)
+			#expect(await form.save(having: LinesToRead()) == nil, "what it moves isn't on screen yet")
+			#expect(try card("Corner Coffee", in: budget).envelopeId == gift.envelopeId)
 			try #require(await form.save() != nil, "\(form.problem ?? "")")
 
 			let after = try card("Corner Coffee Roasters", in: budget)
@@ -385,11 +387,13 @@ struct RealCoreCardFormTests {
 			#expect(form.balanceRefusal == nil, "typing again takes the note away")
 			form.source.fee.type("-4")
 			form.source.feeEnvelopeID = AllFeatures.diningOut
+			await form.refreshBudget()
 			#expect(await form.save() == nil)
 			#expect(form.feeRefusal == WalletFormWords.amountNeeded && form.balanceRefusal == nil && form.generalProblem == nil)
 
 			form.source.fee.type("4")
 			#expect(form.feeRefusal == nil)
+			await form.refreshBudget()
 			#expect(await form.save() == "Corner Coffee", "\(form.problem ?? "")")
 			let added = try card("Corner Coffee", in: budget)
 			#expect(added.account?.balance == 2_500)

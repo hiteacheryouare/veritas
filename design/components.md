@@ -183,6 +183,15 @@ One line of a split, in the transaction sheet and the bill editor.
 - An amount is in the parent's direction. A typed minus reverses the line.
 - VoiceOver: one group, "Grad loan, Loan principal, the rest, 300 dollars", with the ⋯ items as actions.
 
+### `BeforeAfter`
+
+`BeforeAfter("67.07", "44.71")` is a figure and what it becomes, with `ChangeArrow` between them. `isDate: true` is for a date, which takes the text font instead of `figures`.
+
+- What it was is in `text-secondary`, and what it becomes is semibold in `text-primary`.
+- The same value twice shows once, without the arrow.
+- Neither side ever shortens or wraps. A row that can't fit its dates and amounts on one line stacks them, dates first.
+- It has no words for VoiceOver, so its row reads the change as a sentence.
+
 ### `TransferPurposeSection`
 
 The question Move money, the transaction sheet and Mark as Move Money ask when one side of a transfer is outside the budget: a `heading`, three radio rows, and a card with Envelope. `direction` picks the question, what a loan or debt means, and which envelopes are listed. `layouts.md` §24 has the rules for money in.
@@ -257,7 +266,7 @@ A `medium` takeover, titled for the thing it belongs to.
 
 - `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` under the toolbar, padding 12 by 8, min height 36.
 - Symbol in the tone's `ink`, message in `text-primary` body, at most two lines; one `small` `.secondary` action; a `small` `.icon` × on every notice. `dismiss` is a required argument, so a notice that can't be dismissed doesn't compile. `NoticeDismissals` keeps what was hidden, by notice id and message (`layouts.md` §9).
-- `NoticeStack` shows at most two, ordered danger, warning, action, info, success. The window's notices and its page's share that count: `sharesNotices(_:)` puts the window's above the page and tells each stack about the other.
+- `NoticeStack` shows at most two, ordered danger, warning, what the person just did (`isJustDone`), action, info, success. The window's notices and its page's share that count: `sharesNotices(_:)` puts the window's above the page and tells each stack about the other.
 - Folds in with `settle`, content fading in over the second half; folds out with `exit`. Announced once to VoiceOver.
 - Increase Contrast: `edge` border in `ink`, symbol in `ink-strong`.
 - Mode bars (reconcile, find) are not notices. They keep a full-width strip on `accent.soft` with a hairline under it.
@@ -282,6 +291,17 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 - Footer 64: buttons trailing, `space-3` apart, Cancel before the primary, `large` size. Its top hairline shows only while the body scrolls under it.
 - Motion: `overlay` for scrim, blur and card; the card rises 8 pt. Reduce Motion: a 150 ms fade.
 - Keys: Esc closes, Return triggers the primary, focus starts on the first field and returns to the page on close. The page is disabled and hidden from VoiceOver while covered.
+- A warning or a refusal can be below what a small window shows. `.revealsInDialog("moveMoney.countedTwice")` scrolls to it when it first appears, over `fast`, leaves `space-3` below it, and doesn't scroll again when its words change. While someone types, it goes only as far as leaves their field in view.
+- A long list with nothing in it to focus takes `scrollsWithKeys: true`. The arrows, Page Up, Page Down, Home and End scroll it, and its scroll bar shows as it opens.
+- The press that opens a dialog never answers it. A default button that saves something people should read first asks `OpeningPress` before it acts, so a held or second Return, or a double-click's second click, does nothing. The same goes for a warning or an answer that appears in a dialog that's already open: `shownAgain()` when it does. A confirm that can open again with new figures takes `ignoresOpeningPress: true`.
+- Save goes ahead only for the lines that were on screen when it was pressed. A dialog that warns has a model with `linesToRead`, reads it with `.readsBeforeSaving(model.linesToRead, $press)`, and passes `press.lines()` to the save. The save goes through `workspace.checked`, which checks what's typed as Save is pressed, and again when the draft or the budget changed during the check, so it never stops without a reason. When that finds something the person hasn't read, nothing is saved, the line shows, and VoiceOver says it. That goes for a line that isn't a warning too, such as "This pays off the loan". Give every one of these lines `.revealsInDialog`, because one below the fold hasn't been read.
+- Anything we filled in that the save writes has to have been on screen too, whether it's an amount, an envelope, an account or a date. The model gives it to `linesToRead` as a note, for as long as the person leaves it. What they typed or picked needs none, and a list or a plan is compared whole. Compare what the core keeps in no order without its order. Reading again never replaces what the person typed.
+- The check ends after five tries that were overtaken. Then nothing is saved, and an alert says so.
+- Save waits for one kind of line: what the amounts typed leave over, such as a loan's principal or what a split's other rows leave (`isLeftOver` on the note). It goes ahead when that's the only thing that is new and the budget is the one the figures on screen came from. A model that has one gives `linesToRead` its `form`, which is everything the person typed or picked. A `form` that changes during the wait stops the save. What we filled in is never part of it.
+- Save is gray only when the reason is already on screen, when there's nothing to save, or when nobody can save yet: a read-only budget, a form still loading, a save in progress. Otherwise it stays on, and a press names the first thing missing, from the top of the form (`LinesToRead.missing`). Nothing is said before that press, so a dialog that just opened asks for nothing. A menu that must be answered starts on "Choose an envelope", never on "Uncategorized", which is an answer.
+- A press that saves nothing says so. The dialog shows `SaveWords.stopped` as a `WarningLine` over its footer, outside the part that scrolls, and VoiceOver says it after what's new. A popover puts `SaveStopLine` over its buttons. The line goes when what's on the form changes or Save is pressed again, and it isn't shown when the dialog already says why. When the form still needs something, `LinesToRead.missing` says what in place of asking for another press.
+- Save with `$press.save(…)` and a `SaveButton`. A second press during the save does nothing. After 250 ms the button is disabled and shows a small spinner where its title was.
+- Leaving takes the press back until it writes: Cancel, ×, Esc, a click outside and `closeTop`. While it writes the dialog stays, and then closes by itself. If they tried to leave meanwhile (`press.triedToLeave`), nothing opens after it. A popover asks `press.mayLeave()` in its Cancel.
 - Stacking: a dialog opened from a dialog replaces it. A confirm stacks over its dialog with a second scrim, no second blur.
 - A loading dialog opens at its final minimum size with `ScreenState` centered, so its height never jumps.
 
@@ -576,6 +596,28 @@ How much plain-English help shows depends on the experience answer from onboardi
 - `Explainer("…")`: a caption line with a lightbulb in `accent.ink`, under the part of a screen it explains. One sentence, plain words, no reassurance.
 - `WhatsThis("To Budget", "…")`: a small ⓘ (`.icon`) that opens a popover with the term and a sentence or two.
 - Tooltips (`.help`) stay on every control at every level.
+
+## Chart legends
+
+`ChartLegendRow` names a chart's lines and bars on one row when they fit, and in a column when they don't. Each `LegendSwatch` is a 10 pt bar or a 16 pt stroke. A stroke takes the dash pattern of the line it names, from the same constant the chart draws with (`ChartDash`, or `ForecastColors.dash` on Forecast), so the two can't drift apart. Two lines on one chart never differ by colour alone: one of them gets a dash.
+
+`ReportLegend` is the column beside the chart on a full page: a custom report's groups, or a stacked Net worth card's accounts, each with its colour dot. On a custom report card it's a grid read across, in ring order for a donut and top of the stack first for a stack, with every column as wide as the widest name needs, its dot and gap included, and at least 88 pt, 16 pt between columns, 8 pt between rows and each row one caption line tall. The card's grid never scrolls and never cuts a name: it shows whole or not at all, and a name wider than the card leaves it out. The page's column and the stacked Net worth card don't change.
+
+A donut slice under 2% of the total draws with no gap between slices (`angularInset` 0), and every other slice keeps 1 pt. A tiny slice is never widened, and a group at zero draws nothing.
+
+### With Differentiate Without Color on
+
+Views read the setting through `@WithoutColor`, which a test or screenshot overrides with `.environment(\.withoutColorOverride, true)`. With the setting off, nothing changes. With it on:
+
+- Bars that sit side by side take a `BarFill`: expenses are `chartExpenseSoft` inside a `chartEdge` outline, and Overspending is the `DrainBar` hatch inside an edge. The legend's `BarSwatch` draws the same fill.
+- Stacked bars get a 1 pt gap between segments (`StackGap`), stacked areas a 1 pt line, and the legend lists them top of the stack first.
+- Lines take `ForecastLineStyle.dash`.
+- A custom report card spends its room by `CardChartRoom`, decided from the room it really has, not its columns and rows. The chart keeps 88 pt first: a donut's ring, or any other chart's whole height with its axis labels. Donut names come next, then the legend, each only from room beyond that, with half a point of tolerance. With room for neither, the card's size and layout match the setting off, but lines keep their dashes and stacks their gaps.
+- On a card, the room for a donut's names is all or none, though a single slice can still go without a name by the placing rules below. Each side's margin is the widest name plus 8 pt, the same on both sides, measuring only the slices whose outer arc is 16 pt on the largest ring the room allows. A name is at most 72 pt and then truncates, so a margin is at most 80 pt. If those margins and 8 pt above and below would leave a ring under 88 pt, the card draws no names and none of that padding.
+- The card's legend shows only if every group fits and the chart still keeps 88 pt after the legend and its 8 pt gap, with a named donut's 16 pt of padding too. A donut whose slices are all named at its size without a legend gets no legend.
+- Donut slices are named by `DonutLabels`. On the page the plot is padded 112 pt each side and 8 pt top and bottom. Only a slice whose outer arc is at least 16 pt gets a name. The name's middle sits level with its slice's middle, on that slice's side, 4 pt off the ring. Names are placed largest first, ties in legend order. A name faces its slice when the point of its line box nearest the ring's center falls within its slice's angle. One that would overlap a placed name, leave the chart or not face its slice moves by the least that clears all three, trying every half point up to 8 pt either way, nearest first, and the exact heights that clear a neighbour or an edge. If nothing within 8 pt works, the name is left out, and a placed name never moves. A slice without a name keeps it in the legend.
+- A balance or net worth chart that crosses zero draws the zero line.
+- A selected or highlighted row gets the goal card's 2 pt `focusRing` outline (`selectionOutline`).
 
 ## Depth
 

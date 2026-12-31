@@ -580,6 +580,25 @@ fn example_7_a_steady_accumulation_alone_is_shown_with_no_target() {
 }
 
 #[test]
+fn a_goal_with_no_target_asks_for_one_by_name_and_keeps_the_names_own_mark() {
+	let mut budget = goal_budget();
+	budget.category("trip", "Trip?", "everyday", 4.0);
+	for at in ["2026-05", "2026-06", "2026-08", "2026-09", "2026-10"] {
+		budget.budget("vacation", at, 5_000);
+		budget.budget("trip", at, 5_000);
+	}
+	for (key, message) in [
+		("goal:vacation", "Enter a target for Vacation."),
+		("goal:trip", "Enter a target for Trip?"),
+	] {
+		match budget.apply(TODAY, &tick(&[key])) {
+			Err(CoreError::Invalid(refused)) => assert_eq!(refused, message),
+			other => panic!("{key}: {other:?}"),
+		}
+	}
+}
+
+#[test]
 fn example_8_a_name_alone_or_regular_spending_is_never_shown() {
 	let mut budget = goal_budget();
 	budget.category("stuff", "Savings stuff", "everyday", 4.0);
@@ -1569,7 +1588,7 @@ fn mig_6_3_an_overdrawn_checking_account_never_gets_the_loan_icon() {
 	assert!(
 		car.signals
 			.iter()
-			.any(|signal| signal.text == "It pays Car Loan, a debt")
+			.any(|signal| signal.text == "It pays Car Loan, a debt.")
 	);
 }
 
@@ -2155,7 +2174,7 @@ fn income_and_kind_envelopes_are_refused_with_the_rulings_words() {
 	budget.commit(&rows);
 	assert_eq!(
 		offer(&budget, "gas").refusal.as_deref(),
-		Some("Gas is set to savings, and only a spending envelope can be a goal.")
+		Some("Gas counts as savings, and only a spending envelope can be a goal.")
 	);
 	budget
 		.data
@@ -2166,6 +2185,19 @@ fn income_and_kind_envelopes_are_refused_with_the_rulings_words() {
 	assert_eq!(
 		offer(&budget, "groceries").refusal.as_deref(),
 		Some("Show Groceries before turning it into a goal.")
+	);
+	budget.data.category_meta.insert(
+		CategoryId::new("groceries"),
+		veritas_domain::CategoryMeta {
+			kind: None,
+			tax_bucket: None,
+			archived_on: Some(day(TODAY)),
+		},
+	);
+	assert_eq!(
+		offer(&budget, "groceries").refusal.as_deref(),
+		Some("Groceries is archived, so bring it back before turning it into a goal."),
+		"an archived envelope is brought back, not shown"
 	);
 }
 
@@ -2197,7 +2229,7 @@ fn r_20_each_refusal_names_the_envelope_the_sheet_and_the_command_agree() {
 		("paycheck", "An income envelope can't be a goal."),
 		(
 			"principal",
-			"Loan principal is set to debt paydown, and only a spending envelope can be a goal.",
+			"Loan principal counts as debt paydown, and only a spending envelope can be a goal.",
 		),
 		("gym", "Show Old gym before turning it into a goal."),
 		(

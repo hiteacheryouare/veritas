@@ -7,6 +7,7 @@ import VeritasKit
 /// that says what will be written.
 struct CardMoneySheet: View {
 	@State private var model: CardMoneyModel
+	@State private var press = SavePress()
 	/// Opens Add Money or Reload in this one's place.
 	let load: () -> Void
 	@FocusState private var isPayeeFocused: Bool
@@ -24,16 +25,17 @@ struct CardMoneySheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("cardMoney.cancel")
-			Button(WalletFormWords.saveButton, action: save)
+			SaveButton(WalletFormWords.saveButton, press: press, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canSave)
+				.disabled(!model.canSave && !model.linesToRead.asksForMissing)
 				.accessibilityIdentifier("cardMoney.save")
 		}
 		.task {
 			await model.load()
 			if model.action == .spend { isPayeeFocused = true }
 		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: model.previewKey) { await model.refreshPreview() }
 		.tracksUnsavedEdits([
 			model.amount.text, model.date, model.categoryID, model.payee.text, model.notes, model.restAccountID, model.source.kind, model.source.incomeEnvelopeID,
@@ -43,8 +45,7 @@ struct CardMoneySheet: View {
 	}
 
 	private func save() {
-		if NSEvent.isRepeatClick(NSApp.currentEvent) { return }
-		Task { if await model.save() { dismiss() } }
+		$press.save(WalletFormWords.saveButton, lines: { model.linesToRead }, why: { model.problem ?? model.restChanged }, by: { await model.save(having: $0) }) { _ in dismiss() }
 	}
 
 	private var content: some View {
@@ -102,6 +103,7 @@ struct CardMoneySheet: View {
 				.padding(.horizontal, Spacing.s4)
 				.padding(.bottom, Spacing.s2)
 				.accessibilityIdentifier("cardMoney.short")
+				.revealsInDialog("cardMoney.short")
 		}
 		if model.offersRest {
 			Divider()
@@ -172,10 +174,16 @@ struct CardMoneySheet: View {
 	// MARK: What saving does
 
 	@ViewBuilder private var summary: some View {
+		if let changed = model.restChanged {
+			ProblemNote(text: changed)
+				.accessibilityIdentifier("cardMoney.restChanged")
+				.revealsInDialog("cardMoney.restChanged")
+		}
 		if let problem = model.refusal {
-			if model.amountRefusal == nil, model.feeRefusal == nil, model.amount.problem == nil, model.source.fee.problem == nil {
+			if model.amountRefusal == nil, model.feeRefusal == nil, model.amount.problem == nil, model.source.feeProblem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardMoney.problem")
+					.revealsInDialog("cardMoney.problem")
 			}
 		} else if let sentence = model.sentence {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -189,6 +197,7 @@ struct CardMoneySheet: View {
 				if let warning = sentence.warning {
 					WarningLine(warning)
 						.accessibilityIdentifier("cardMoney.warning")
+						.revealsInDialog("cardMoney.warning")
 				}
 			}
 		}

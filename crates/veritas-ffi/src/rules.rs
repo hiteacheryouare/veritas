@@ -186,7 +186,7 @@ pub enum RuleAccess {
 		schedule_id: String,
 	},
 	/// Shown read only and kept byte for byte: "Edit in Actual". `reasons`
-	/// are noun phrases, such as "a template action".
+	/// are noun phrases, such as "an action that fills in text from a template".
 	EditInActual {
 		reasons: Vec<String>,
 	},

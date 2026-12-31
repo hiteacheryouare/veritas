@@ -7,8 +7,10 @@ use super::config::{MonteCarloConfig, MonteCarloSpendingPhase};
 use super::detail::RunDetailRow;
 use super::js::stable_sort;
 
-/// The chart's qualitative scale (`getColorScale('qualitative')`).
-const PALETTE: usize = 9;
+/// Veritas's coloured series slots (design/tokens.md, Chart palette). Past
+/// them a series is graphite, so a colour never comes round again as Actual's
+/// nine-step `getColorScale('qualitative')` does.
+const SLOTS: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CashflowSeriesKind {
@@ -21,8 +23,9 @@ pub enum CashflowSeriesKind {
 	LumpSum,
 }
 
-/// A series' colour: a step of the qualitative scale, or the reports'
-/// negative colour, which tax takes.
+/// A series' colour: a series slot, or the reports' negative colour, which
+/// tax takes. Money in takes the slots in order and money out takes them from
+/// the last, as Actual's scale does, and a place past the slots is graphite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeriesColor {
 	Palette(usize),
@@ -121,11 +124,16 @@ pub struct CashflowChart {
 }
 
 fn inflow_color(index: usize) -> SeriesColor {
-	SeriesColor::Palette(index % PALETTE)
+	SeriesColor::Palette(index)
 }
 
 fn outflow_color(index: usize) -> SeriesColor {
-	SeriesColor::Palette(PALETTE - 1 - index % PALETTE)
+	let place = if index < SLOTS {
+		SLOTS - 1 - index
+	} else {
+		index
+	};
+	SeriesColor::Palette(place)
 }
 
 fn at(list: &[f64], index: usize) -> f64 {
@@ -188,7 +196,7 @@ pub fn cashflow_chart(config: &MonteCarloConfig, rows: &[RunDetailRow]) -> Cashf
 			kind: CashflowSeriesKind::Pot,
 			index,
 			name: pot.name.clone(),
-			color: SeriesColor::Palette(index % PALETTE),
+			color: inflow_color(index),
 		})
 		.collect();
 	for (index, stream) in config.income_streams.iter().enumerate() {

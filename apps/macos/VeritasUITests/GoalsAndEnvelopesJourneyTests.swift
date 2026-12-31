@@ -102,6 +102,12 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 	func testReopeningAClosedGoalAndChangingATarget() {
 		let app = openGoals()
 		let vet = app.descendants(matching: .any)["goal.vet"]
+		// c32cb5b89: the archive stays folded until it's opened.
+		let archive = app.descendants(matching: .any)["goals.archive"]
+		XCTAssertTrue(archive.waitForExistence(timeout: 5))
+		XCTAssertEqual(archive.value as? String, "collapsed")
+		XCTAssertFalse(vet.exists, "a folded archive hides its goals")
+		archive.click()
 		XCTAssertTrue(vet.waitForExistence(timeout: 5))
 		vet.rightClick()
 		XCTAssertNil(contextItem(app, "Change Target…"), "a closed goal is reopened first")
@@ -195,6 +201,7 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		}
 		XCTAssertTrue(row.isSelected, "↓ highlights \(item)")
 		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(results.waitForNonExistence(timeout: 5), "Return runs \(item) and the menu closes")
 	}
 
 	@MainActor
@@ -280,7 +287,12 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		XCTAssertEqual(app.text(of: sheet.staticTexts["split.rest"]), "62.01")
 		XCTAssertTrue(sheet.buttons["split.confirm"].isEnabled, "it opens ready to close")
 		sheet.buttons["split.add"].click()
-		XCTAssertFalse(sheet.buttons["split.confirm"].isEnabled, "a new row has no place yet")
+		sheet.buttons["split.confirm"].click()
+		let stopped = app.descendants(matching: .any)["save.stopped"]
+		XCTAssertTrue(stopped.waitForExistence(timeout: 10), "a new row has no place yet")
+		XCTAssertTrue(app.text(of: stopped).contains("Choose an envelope."))
+		XCTAssertTrue(sheet.exists)
+		sheet.textFields["amountField"].click()
 		sheet.textFields["amountField"].typeText("20")
 		sheet.popUpButtons["split.place.1"].click()
 		app.menuItems["Groceries"].click()

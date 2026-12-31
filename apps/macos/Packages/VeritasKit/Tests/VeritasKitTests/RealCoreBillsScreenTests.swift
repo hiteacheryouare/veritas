@@ -114,7 +114,7 @@ struct RealCoreBillsScreenTests {
 			await model.edit(try #require(model.bill(salary.id)))
 			model.editing?.draft.amount = .between(low: 260_000, high: 245_000)
 			#expect(await model.save() == false)
-			#expect(model.editing?.problem == "Put the smaller amount first")
+			#expect(model.editing?.problem == "Put the smaller amount first.")
 			model.editing = nil
 
 			let power = try await create(model, "Power", amount: .about(amount: 9_000), start: today)

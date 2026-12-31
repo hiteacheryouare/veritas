@@ -25,7 +25,8 @@ pub const ADDED_STAYS_OFF: &str = "This loan has interest we added to it, so it 
 pub const NOT_SAVINGS: &str = "This account is a loan, so set its interest rate in Loan details.";
 pub const OWES: &str = "This account has no type and owes money, so it's listed under Credit, which doesn't keep track of interest. Set its type with Account Type…, or turn on interest once its balance is above 0.";
 pub const NOT_LOAN: &str = "This account isn't a loan.";
-pub const RATE_RANGE: &str = "Enter a rate from 0% to 100%.";
+pub const SAVINGS_RATE_RANGE: &str = "Enter a rate from 0% to 100%.";
+pub const LOAN_RATE_RANGE: &str = "Enter a rate from 0% to 1,000%.";
 pub const RATE_FIRST: &str = "Enter a rate first.";
 pub const NO_SUCH_RATE: &str = "That rate no longer exists.";
 pub const INCOME_ENVELOPE: &str = "Choose an income envelope for the interest.";
@@ -39,6 +40,15 @@ pub const NO_SUCH_STRETCH: &str = "That stretch no longer exists.";
 pub const INTEREST_PAID_INSIDE: &str =
 	"A payment between these dates already has interest, so choose a later date.";
 pub const LAST_PAYMENT_INSIDE: &str = "The last payment in Loan details may have covered interest for these days, so choose a start after it, or record that payment first.";
+
+/// The last payment typed is before one the register has.
+pub fn paid_since(date: CivilDate) -> String {
+	format!(
+		"The register has a payment on {}, so choose that date or a later one, or change or delete that payment first.",
+		crate::valuations::date_text(date)
+	)
+}
+
 pub const CHARGED_FROM_EARLY: &str = "Choose a date after the day you stopped paying.";
 pub const UNPAID_BELOW_ZERO: &str = "Unpaid interest can't be negative.";
 pub const PAID_BELOW_ZERO: &str = "Interest your bank paid can't be negative.";
@@ -50,7 +60,10 @@ pub const NOTHING_LOST: &str = "Net profit already counts the interest added to 
 pub const NO_PRINCIPAL: &str =
 	"This payment has no principal to move the interest to, so edit it instead.";
 
-pub const REMOVES_INTEREST: &str = "This payment day would remove interest we already added, so change it in Loan details, which shows what comes out before you save.";
+pub const REMOVES_INTEREST: &str = "This payment day would change or remove interest we already added, so set it in Loan details, which shows you the changes before you save.";
+pub const CHANGES_GONE: &str = "This loan changed while the list was open, so we saved nothing. Saving now won't change any interest already on it.";
+pub const ADDS_MOVED_ON: &str = "This loan changed while this was open, so we saved nothing. Check the new figures before you go ahead.";
+pub const CHANGES_MOVED_ON: &str = "This loan changed while the list was open, so we saved nothing. The list now shows what happens if you go ahead.";
 
 /// Under a loan behind on payments, on the balance sheet (INT-10.2).
 pub fn unpaid_caption(amount: Money, prefs: &FormatPrefs) -> String {
@@ -67,5 +80,31 @@ pub fn cleared(date: CivilDate) -> String {
 	)
 }
 
+/// Loan details would change a cleared entry of unpaid interest the person
+/// typed (INT-11.1).
+pub fn unpaid_cleared(date: CivilDate) -> String {
+	format!(
+		"The unpaid interest entry on {} is cleared, so this figure can't change it. Mark it uncleared in the register first.",
+		crate::valuations::date_text(date)
+	)
+}
+
+pub fn unpaid_reconciled(date: CivilDate) -> String {
+	format!(
+		"The unpaid interest entry on {} is reconciled, so this figure can't change it.",
+		crate::valuations::date_text(date)
+	)
+}
+
+/// The same when it would only get another date.
+pub fn unpaid_stays_put(date: CivilDate) -> String {
+	format!(
+		"The unpaid interest entry on {} is cleared, so it can't move. Mark it uncleared in the register first.",
+		crate::valuations::date_text(date)
+	)
+}
+
+/// The note on the row for unpaid interest the person typed.
+pub const UNPAID_NOTE: &str = "Unpaid interest to match Loan details";
 /// The name of the payee on every row we add.
 pub const PAYEE: &str = "Interest";

@@ -46,6 +46,8 @@ public final class CardMoneySource {
 	}
 
 	public var budget: BudgetPlace? { chosenBudget ?? suggestedBudget }
+	/// Why the fee can't be used, while the money was bought and the fee is on screen.
+	public var feeProblem: String? { kind == .bought ? fee.problem : nil }
 	public var hasFee: Bool { !fee.isUntouched && !fee.text.trimmingCharacters(in: .whitespaces).isEmpty }
 
 	/// GC-2.4a: the budget then comes from that card's envelope, so there's nothing to ask.
@@ -53,14 +55,22 @@ public final class CardMoneySource {
 		paidFromID.flatMap(cards.card(forAccount:)).map { $0.envelopeId != nil && $0.envelopeWorks } ?? false
 	}
 
-	/// Whether everything the answer needs is there.
-	func isAnswered(asksBudget: Bool) -> Bool {
+	/// Where the budget comes from when the core picked it.
+	func budgetNote(_ name: (BudgetPlace) -> String) -> LinesToRead.Note? {
+		chosenBudget == nil ? .filled(suggestedBudget, WalletFormWords.budgetFrom, suggestedBudget.map(name)) : nil
+	}
+
+	/// The first thing the answer still needs, in the order of its rows.
+	func missing(asksBudget: Bool) -> LinesToRead.Missing? {
 		switch kind {
-		case nil: false
-		case .alreadyHad, .rewards: true
-		case .gift, .employer, .promotion: incomeEnvelopeID != nil
-		case .refund: refundEnvelopeID != nil
-		case .bought: paidFromID != nil && (!asksBudget || budget != nil) && (feeEnvelopeID != nil || !hasFee)
+		case nil: return .init(WalletFormWords.chooseWhereItCameFrom)
+		case .alreadyHad, .rewards: return nil
+		case .gift, .employer, .promotion: return incomeEnvelopeID == nil ? .init(BillWords.chooseEnvelope) : nil
+		case .refund: return refundEnvelopeID == nil ? .init(BillWords.chooseEnvelope) : nil
+		case .bought:
+			if paidFromID == nil { return .init(WalletFormWords.choosePaidFrom) }
+			if hasFee, feeEnvelopeID == nil { return .init(BillWords.chooseEnvelope) }
+			return asksBudget && budget == nil ? .init(WalletFormWords.chooseBudgetFrom) : nil
 		}
 	}
 

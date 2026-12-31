@@ -265,7 +265,7 @@ fn a_failed_self_check_writes_no_zip_but_still_writes_the_document_copy() {
 	let problem = result.problem.unwrap();
 	assert_eq!(
 		problem,
-		"We checked the export against the budget and they didn't match, so nothing was written. Budget › Check Budget for Problems… may find the cause."
+		"The export didn't match the budget, so we didn't save the file. Budget › Check Budget for Problems… may find the cause."
 	);
 	assert_eq!(
 		entries(&backups.join("Household")),

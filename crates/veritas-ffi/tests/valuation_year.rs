@@ -1006,7 +1006,7 @@ fn a_statement_currency_matches_the_budget_whatever_its_case() {
 	match session.asset_statement_value(brokerage, dollars, TODAY.to_owned()) {
 		Err(FfiError::Invalid { message }) => assert_eq!(
 			message,
-			"This statement is in USD. The budget is in EUR. Nothing was imported."
+			"We didn't import this statement because it's in USD and the budget is in EUR."
 		),
 		other => panic!("expected a refusal, got {other:?}"),
 	}

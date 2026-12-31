@@ -187,7 +187,7 @@ public enum OnboardingWords {
 		public static let csvElsewhere = "Setup takes OFX, QFX and QIF files. Once you're set up, you can bring in a CSV from File › Import › Bank File (OFX, QFX, QIF, CSV)… while its account is open."
 
 		public static func added(_ count: Int, into account: String) -> String {
-			count == 1 ? "Added 1 transaction to \(account)." : "Added \(count) transactions to \(account)."
+			count == 1 ? "Added 1 transaction to \(endWithPeriod(account))" : "Added \(count) transactions to \(endWithPeriod(account))"
 		}
 	}
 
@@ -200,7 +200,7 @@ public enum OnboardingWords {
 		public static let panelPrompt = "Use as Backup Folder"
 		public static let panelMessage = "Choose a folder for backups, like Veritas Backups in your Documents folder."
 
-		public static func chosen(_ path: String) -> String { "Backups go to \(path)." }
+		public static func chosen(_ path: String) -> String { "Backups go to \(endWithPeriod(path))" }
 	}
 
 	public enum Accounts {

@@ -34,7 +34,7 @@ pub fn set_account_identity(
 		}
 		AccountIdentityChoice::Logo(logo) => {
 			if bank_logo(logo).is_none() {
-				return Err(invalid("That logo isn't one Veritas has."));
+				return Err(invalid("We don't have that logo."));
 			}
 			Some(AccountIdentity {
 				logo: Some(logo.clone()),

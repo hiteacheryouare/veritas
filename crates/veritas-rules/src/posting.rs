@@ -139,31 +139,26 @@ pub struct LeftBill {
 impl LeftBill {
 	/// What the bill screen says about it.
 	pub fn note(&self) -> String {
-		let reasons: Vec<&str> = self
-			.undetermined
-			.iter()
-			.filter_map(|rule| self.reasons.get(rule).map(String::as_str))
-			.collect();
-		let why = if reasons.is_empty() {
-			String::new()
-		} else {
-			format!(" ({})", reasons.join("; "))
-		};
+		let why = crate::run::reasons_in_parentheses(
+			self.undetermined
+				.iter()
+				.filter_map(|rule| self.reasons.get(rule).map(String::as_str)),
+		);
 		// Only the service's own case gets posted by Actual without a hand:
 		// a Paid or a Post now on any bill, or on an auto-post bill that isn't
 		// due yet, waits for Ryan in Actual.
 		match self.by {
 			LeftBy::Service => format!(
-				"Veritas left this bill for Actual: it has settings only Actual can apply{why}. Actual posts it the next time it opens this budget."
+				"We left this bill for Actual, because it has settings only Actual can apply{why}. Actual posts it the next time it opens this budget."
 			),
 			LeftBy::Paid => format!(
-				"Veritas didn't record this payment: this bill has settings only Actual can apply{why}. Enter the payment in Actual instead."
+				"We didn't record this payment, because this bill has settings only Actual can apply{why}. Enter the payment in Actual instead."
 			),
 			LeftBy::PaidWhileDue => format!(
-				"Veritas didn't record this payment: this bill has settings only Actual can apply{why}. Actual posts this bill at its scheduled amount the next time it opens this budget, so don't enter it there as well. Change the amount on that transaction if you paid a different amount."
+				"We didn't record this payment, because this bill has settings only Actual can apply{why}. Actual posts it at its scheduled amount the next time it opens this budget, so don't enter it there too, and if you paid a different amount, change it on that transaction."
 			),
 			LeftBy::PostNow => format!(
-				"Veritas didn't post this bill: it has settings only Actual can apply{why}. Use Post transaction on it in Actual instead."
+				"We didn't post this bill, because it has settings only Actual can apply{why}. Use Post transaction on it in Actual instead."
 			),
 		}
 	}
@@ -253,8 +248,8 @@ pub(crate) fn facts<'a>(schedule: &'a Schedule, budget: &BudgetData) -> Option<F
 		amount: {
 			let raw = value(slots.amount);
 			scheduled_amount(raw.as_ref()).ok_or(match raw {
-				Some(Value::Number(_)) => "a bill amount that isn't whole cents",
-				_ => "a bill amount Veritas can't read",
+				Some(Value::Number(_)) => "an amount that isn't whole cents",
+				_ => "an amount we can't read",
 			})
 		},
 		raw_date,
@@ -714,10 +709,7 @@ impl Planner<'_, '_> {
 				})
 			})
 			.collect();
-		while let Some(at) = (0..bills.len())
-			.filter(|at| turns[*at].is_some())
-			.min_by_key(|at| turns[*at].as_ref().and_then(|turn| turn.next))
-		{
+		while let Some(at) = self.first_turn(bills, &turns) {
 			let (facts, ledger) = &bills[at];
 			let Some(mut turn) = turns[at].take() else {
 				break;
@@ -732,6 +724,21 @@ impl Planner<'_, '_> {
 			}
 		}
 		true
+	}
+
+	/// The turn with the oldest date. Of bills that pay one loan that day, the one
+	/// that pays it the most goes first (INT-4.2).
+	fn first_turn(&mut self, bills: &[(Facts, Ledger)], turns: &[Option<Turn>]) -> Option<usize> {
+		let next = |at: &usize| turns[*at].as_ref().and_then(|turn| turn.next);
+		let waiting = || (0..bills.len()).filter(|at| turns[*at].is_some());
+		let first = waiting().min_by_key(next)?;
+		let same_day: Vec<usize> = waiting().filter(|at| next(at) == next(&first)).collect();
+		let Some(date) = next(&first).filter(|_| same_day.len() > 1) else {
+			return Some(first);
+		};
+		let bills = same_day.iter().map(|at| &bills[*at].0.schedule.id);
+		let at = self.loans.first_of(bills, date);
+		Some(same_day[at])
 	}
 
 	/// Whether the daily run may post this bill, and to a loan.
@@ -887,7 +894,7 @@ fn schedule_facts<'a>(budget: &'a BudgetData, id: &ScheduleId) -> Result<Facts<'
 		.ok_or_else(not_found)?;
 	facts(schedule, budget).ok_or_else(|| {
 		CoreError::Invalid(
-			"This came from Actual with a rule we can't read, so you'll need to do that in Actual."
+			"This bill came from Actual with a rule we can't read, so make this change in Actual."
 				.into(),
 		)
 	})
@@ -1413,10 +1420,7 @@ impl Planner<'_, '_> {
 						by: self.by,
 						partial: posting.transaction,
 						undetermined: vec![rule.clone()],
-						reasons: BTreeMap::from([(
-							rule,
-							"a bill date Veritas can't read".to_owned(),
-						)]),
+						reasons: BTreeMap::from([(rule, "a date we can't read".to_owned())]),
 					});
 				}
 			}
@@ -2576,7 +2580,7 @@ mod tests {
 		assert_eq!(left.undetermined, [RuleId::new("template")]);
 		assert_eq!(
 			left.note(),
-			"Veritas left this bill for Actual: it has settings only Actual can apply (a template action). Actual posts it the next time it opens this budget."
+			"We left this bill for Actual, because it has settings only Actual can apply (an action that fills in text from a template). Actual posts it the next time it opens this budget."
 		);
 	}
 
@@ -2662,7 +2666,7 @@ mod tests {
 		assert_eq!(paid.left[0].by, LeftBy::Paid);
 		assert_eq!(
 			paid.left[0].note(),
-			"Veritas didn't record this payment: this bill has settings only Actual can apply (a template action). Enter the payment in Actual instead."
+			"We didn't record this payment, because this bill has settings only Actual can apply (an action that fills in text from a template). Enter the payment in Actual instead."
 		);
 		let posted = post_now(
 			&book,
@@ -2722,7 +2726,7 @@ mod tests {
 		assert_eq!(due.by, LeftBy::PaidWhileDue);
 		assert_eq!(
 			due.note(),
-			"Veritas didn't record this payment: this bill has settings only Actual can apply (a template action). Actual posts this bill at its scheduled amount the next time it opens this budget, so don't enter it there as well. Change the amount on that transaction if you paid a different amount."
+			"We didn't record this payment, because this bill has settings only Actual can apply (an action that fills in text from a template). Actual posts it at its scheduled amount the next time it opens this budget, so don't enter it there too, and if you paid a different amount, change it on that transaction."
 		);
 	}
 
@@ -2751,7 +2755,7 @@ mod tests {
 			] {
 				left.by = by;
 				let note = left.note();
-				assert!(note.contains("a bill amount"), "{note}");
+				assert!(note.contains("(an amount"), "{note}");
 				assert!(
 					!note.to_lowercase().contains("rule"),
 					"{amount}, {by:?}: {note}"
@@ -2776,7 +2780,7 @@ mod tests {
 		);
 		assert_eq!(
 			plan.left[0].reasons[&RuleId::new("rule")],
-			"a bill amount Veritas can't read"
+			"an amount we can't read"
 		);
 	}
 
@@ -2797,7 +2801,7 @@ mod tests {
 		assert!(plan.posts.is_empty());
 		assert_eq!(
 			plan.left[0].reasons[&RuleId::new("rule")],
-			"a bill amount that isn't whole cents"
+			"an amount that isn't whole cents"
 		);
 	}
 

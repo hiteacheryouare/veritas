@@ -11,14 +11,14 @@ use veritas_domain::{
 	BillPayment, BudgetCell, BudgetData, BudgetType, Cadence, Card, CardExpiry, CardId, CardMove,
 	Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta,
 	CategoryTemplates, CivilDate, CoreError, CustomReportId, CustomReportRow, DashboardPage,
-	DashboardPageId, Filing, FormatPrefs, Goal, GoalId, ImportSource, IncomeDelta, InterestColumns,
-	InterestPeriod, InterestSpan, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money,
-	Payee, PayeeId, PeriodStatus, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource,
-	RateBasis, ReportCard, ReportCardId, ReportCardKind, Rule, RuleId, Scenario, ScenarioChange,
-	ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
-	ScheduleMeta, SettingKey, SpanReason, SplitRole, Tag, TagId, Transaction, TransactionId,
-	TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget, WidgetId,
-	WidgetOverride, YearMonth,
+	DashboardPageId, Filing, FormatPrefs, Goal, GoalId, HeldDays, ImportSource, IncomeDelta,
+	InterestColumns, InterestPeriod, InterestSpan, LoanPaymentPart, LoanPaymentPartId,
+	MigrationApplied, Money, Payee, PayeeId, PeriodStatus, ProposalChangeKey, ProposalDecision,
+	ProposalId, ProposalSource, RateBasis, ReportCard, ReportCardId, ReportCardKind, Rule, RuleId,
+	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
+	ScheduleJsonPaths, ScheduleMeta, SettingKey, SpanReason, SplitRole, Tag, TagId, Transaction,
+	TransactionId, TransactionMeta, UnpaidFigure, UnpaidFigureId, ValuationCadence, ValuationId,
+	ValuationSource, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};
@@ -2362,7 +2362,6 @@ pub(crate) const ACCOUNT_INTEREST: Table = Table {
 		"category_id",
 		"accrue_from",
 		"periods_from",
-		"unpaid_at_start",
 		"unpaid_asked_on",
 		"rate_check_months",
 		"rate_confirmed_on",
@@ -2371,8 +2370,6 @@ pub(crate) const ACCOUNT_INTEREST: Table = Table {
 		"known_balance_on",
 		"earlier_balance",
 		"earlier_balance_on",
-		"left_unpaid",
-		"left_unpaid_on",
 		"last_paid_on",
 		"first_due_on",
 		"interest_included_through",
@@ -2393,7 +2390,6 @@ pub(crate) fn put_account_interest(
 	let kind = InterestColumns::of(&row.kind);
 	let (known, known_on) = split_balance(row.known_balance);
 	let (earlier, earlier_on) = split_balance(row.earlier_balance);
-	let (left, left_on) = split_balance(row.left_unpaid);
 	ACCOUNT_INTEREST.upsert(
 		conn,
 		params![
@@ -2407,7 +2403,6 @@ pub(crate) fn put_account_interest(
 			kind.category,
 			codec::date(row.accrue_from),
 			codec::date(row.periods_from),
-			money_value(row.unpaid_at_start),
 			row.unpaid_asked_on.map(codec::date),
 			row.rate_check_months,
 			row.rate_confirmed_on.map(codec::date),
@@ -2416,8 +2411,6 @@ pub(crate) fn put_account_interest(
 			known_on,
 			earlier,
 			earlier_on,
-			left,
-			left_on,
 			row.last_paid.map(codec::date),
 			row.first_due.map(codec::date),
 			row.included_through.map(codec::date),
@@ -2458,18 +2451,16 @@ fn read_account_interest(
 			interest_day: col(row, 3)?,
 			accrue_from: codec::date_of(col(row, 8)?)?,
 			periods_from: codec::date_of(col(row, 9)?)?,
-			unpaid_at_start: opt_money(row, 10)?,
-			unpaid_asked_on: day(11)?,
-			rate_check_months: col(row, 12)?,
-			rate_confirmed_on: day(13)?,
-			remind_on: day(14)?,
-			known_balance: balance(15)?,
-			earlier_balance: balance(17)?,
-			last_paid: day(21)?,
-			first_due: day(22)?,
-			included_through: day(23)?,
-			set_up_paid: day(24)?,
-			left_unpaid: balance(19)?,
+			unpaid_asked_on: day(10)?,
+			rate_check_months: col(row, 11)?,
+			rate_confirmed_on: day(12)?,
+			remind_on: day(13)?,
+			known_balance: balance(14)?,
+			earlier_balance: balance(16)?,
+			last_paid: day(18)?,
+			first_due: day(19)?,
+			included_through: day(20)?,
+			set_up_paid: day(21)?,
 		};
 		if let Some(problem) = settings.problem() {
 			return Err(problem.to_owned());
@@ -2571,7 +2562,14 @@ fn read_interest_spans(
 pub(crate) const INTEREST_PERIODS: Table = Table {
 	name: "interest_periods",
 	key: &["account_id", "period_end"],
-	columns: &["period_start", "status", "transaction_id", "computed"],
+	columns: &[
+		"period_start",
+		"status",
+		"transaction_id",
+		"computed",
+		"holds_from",
+		"holds_through",
+	],
 };
 
 pub(crate) fn put_interest_period(
@@ -2593,6 +2591,8 @@ pub(crate) fn put_interest_period(
 			row.status.stored(),
 			row.transaction.as_ref().map(TransactionId::as_str),
 			money_value(row.computed),
+			row.holds.map(|days| codec::date(days.from)),
+			row.holds.map(|days| codec::date(days.through)),
 		],
 	)
 }
@@ -2609,11 +2609,76 @@ fn read_interest_periods(
 			status: PeriodStatus::from_stored(&col::<String>(row, 3)?).ok_or("unknown status")?,
 			transaction: col::<Option<String>>(row, 4)?.map(TransactionId::new),
 			computed: opt_money(row, 5)?,
+			holds: match (opt_date(row, 6)?, opt_date(row, 7)?) {
+				(Some(from), Some(through)) => Some(HeldDays { from, through }),
+				_ => None,
+			},
 		};
 		if let Some(problem) = period.problem() {
 			return Err(problem.to_owned());
 		}
 		periods.insert((period.account.clone(), period.end), period);
+		Ok(())
+	})
+}
+
+// ---- account_unpaid_figures ----
+
+pub(crate) const UNPAID_FIGURES: Table = Table {
+	name: "account_unpaid_figures",
+	key: &["id"],
+	columns: &[
+		"account_id",
+		"never_paid",
+		"day",
+		"figure",
+		"status",
+		"computed",
+		"transaction_id",
+	],
+};
+
+pub(crate) fn put_unpaid_figure(conn: &Connection, row: &UnpaidFigure) -> Result<(), CoreError> {
+	if let Some(problem) = row.problem() {
+		return Err(CoreError::Internal(format!(
+			"unpaid interest {} on {}: {problem}",
+			row.id, row.account
+		)));
+	}
+	UNPAID_FIGURES.upsert(
+		conn,
+		params![
+			row.id.as_str(),
+			row.account.as_str(),
+			row.never_paid,
+			codec::date(row.day),
+			money_value(Some(row.figure)),
+			row.status.stored(),
+			money_value(row.computed),
+			row.transaction.as_ref().map(TransactionId::as_str),
+		],
+	)
+}
+
+fn read_unpaid_figures(
+	conn: &Connection,
+	figures: &mut BTreeMap<(AccountId, UnpaidFigureId), UnpaidFigure>,
+) -> Result<(), CoreError> {
+	UNPAID_FIGURES.read(conn, |row| {
+		let figure = UnpaidFigure {
+			id: UnpaidFigureId::new(col::<String>(row, 0)?),
+			account: AccountId::new(col::<String>(row, 1)?),
+			never_paid: flag(row, 2)?,
+			day: codec::date_of(col(row, 3)?)?,
+			figure: opt_money(row, 4)?.ok_or("an amount is missing")?,
+			status: PeriodStatus::from_stored(&col::<String>(row, 5)?).ok_or("unknown status")?,
+			computed: opt_money(row, 6)?,
+			transaction: col::<Option<String>>(row, 7)?.map(TransactionId::new),
+		};
+		if let Some(problem) = figure.problem() {
+			return Err(problem.to_owned());
+		}
+		figures.insert((figure.account.clone(), figure.id.clone()), figure);
 		Ok(())
 	})
 }
@@ -2781,6 +2846,7 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		account_rates,
 		interest_spans,
 		interest_periods,
+		unpaid_figures,
 		tax_tags,
 		settings,
 		schedule_json_paths,
@@ -2803,6 +2869,7 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		statement_packets,
 		pins,
 		value_updates,
+		local_time: _,
 		ai_proposals,
 		ai_decisions,
 		cards,
@@ -2852,6 +2919,7 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		account_rates => |_key, row| put_account_rate(conn, row),
 		interest_spans => |_key, row| put_interest_span(conn, row),
 		interest_periods => |_key, row| put_interest_period(conn, row),
+		unpaid_figures => |_key, row| put_unpaid_figure(conn, row),
 		goals => |key, row: &Goal| { same_key("goal", key, &row.id)?; put_goal(conn, row) },
 		custom_reports => |key, row: &CustomReportRow| { same_key("custom report", key, &row.id)?; put_custom_report(conn, row) },
 		dashboard_pages => |key, row: &DashboardPage| { same_key("dashboard page", key, &row.id)?; put_dashboard_page(conn, row) },
@@ -2907,6 +2975,7 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 		account_rates,
 		interest_spans,
 		interest_periods,
+		unpaid_figures,
 		tax_tags,
 		settings,
 		schedule_json_paths,
@@ -2929,6 +2998,7 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 		statement_packets,
 		pins,
 		value_updates: _,
+		local_time: _,
 		ai_proposals,
 		ai_decisions,
 		cards,
@@ -2962,6 +3032,7 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 	read_account_rates(conn, account_rates)?;
 	read_interest_spans(conn, interest_spans)?;
 	read_interest_periods(conn, interest_periods)?;
+	read_unpaid_figures(conn, unpaid_figures)?;
 	read_goals(conn, goals)?;
 	read_custom_reports(conn, custom_reports)?;
 	read_dashboard_pages(conn, dashboard_pages)?;

@@ -72,7 +72,7 @@ struct ReconcileBar: View {
 					.font(.text(.body, weight: .medium))
 				WhatsThis("Reconciling", "Match this register to your bank statement: check off what the statement shows until the difference is zero.")
 			}
-			AmountTextField(field: statement, takesFocus: true) { exit in
+			AmountTextField(field: statement, takesFocus: true, label: "Statement balance") { exit in
 				if exit == .done || exit == .next { check() }
 				if exit == .cancel { done() }
 			}
@@ -87,8 +87,8 @@ struct ReconcileBar: View {
 
 	private func figures(_ result: Reconciliation) -> some View {
 		HStack(spacing: Spacing.s4) {
-			LabeledFigure(title: "Cleared", value: format.amount(result.cleared))
-			LabeledFigure(title: "Difference", value: format.amount(result.difference))
+			LabeledFigure(title: "Cleared", value: format.reconciling(result.cleared))
+			LabeledFigure(title: "Difference", value: format.reconciling(result.difference))
 				.foregroundStyle(result.difference == 0 ? Color.moneyAvailable : Color.moneyOverspent)
 				.accessibilityIdentifier("reconcile.difference")
 		}

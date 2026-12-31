@@ -5,10 +5,11 @@
 //! card's budget line and a custom report's rows use it.
 
 use veritas_domain::{BudgetData, CoreError};
-use veritas_rules::JsPattern;
+use veritas_rules::{JsPattern, UNSURE};
 
+use crate::filter::filter_uses;
 use crate::json::Json;
-use crate::report_query::{like, normalise, unsupported};
+use crate::report_query::{like, normalise};
 
 /// One category to test. Actual tests the "no category" row with `id` and
 /// `group` both `None`.
@@ -83,10 +84,9 @@ fn rule(condition: &Json) -> Result<Option<Rule>, CoreError> {
 		}
 		Some("matches") => match text {
 			Some(source) if source.encode_utf16().count() > 256 => Test::Everything,
-			Some(source) => Test::Matches(
-				JsPattern::new(source)
-					.map_err(|reason| unsupported(format!("{reason} in a category filter")))?,
-			),
+			Some(source) => {
+				Test::Matches(JsPattern::new(source).map_err(|reason| filter_uses(&reason))?)
+			}
 			None => return Ok(None),
 		},
 		_ => return Ok(None),
@@ -176,7 +176,43 @@ fn evaluate(rule: &Rule, budget: &BudgetData, candidate: Candidate<'_>) -> Resul
 		Test::DoesNotContain(needle) => text.is_none() || !contains(needle),
 		Test::Matches(pattern) => pattern
 			.test(text.as_deref().unwrap_or_default())
-			.map_err(|_| unsupported("a category filter regex on this name".to_owned()))?,
+			.map_err(|_| filter_uses(UNSURE))?,
 		Test::Everything => true,
 	})
+}
+
+#[cfg(test)]
+mod tests {
+	use veritas_domain::BudgetType;
+
+	use super::*;
+
+	const UNSURE_FILTER: &str = "One of this report's filters uses a regex we can't be sure we read the way Actual does. Change or remove that filter to show the report.";
+
+	fn matching(pattern: &str) -> Result<CategoryFilter, CoreError> {
+		let condition = serde_json::json!({"field": "category", "op": "matches", "value": pattern});
+		CategoryFilter::new(&[Json::parse(&condition.to_string()).unwrap()], false)
+	}
+
+	fn message<T>(result: Result<T, CoreError>) -> String {
+		match result {
+			Err(CoreError::Invalid(message)) => message,
+			Ok(_) => panic!("expected a refusal"),
+			Err(other) => panic!("{other:?}"),
+		}
+	}
+
+	#[test]
+	fn a_category_regex_we_cant_read_is_refused_in_the_same_words_as_any_filter() {
+		assert_eq!(message(matching("(a)\\1")), UNSURE_FILTER);
+
+		let filter = matching("x").unwrap();
+		let budget = BudgetData::empty(BudgetType::Envelope);
+		let candidate = Candidate {
+			id: Some("treats"),
+			name: "Treats \u{1F600}",
+			group: None,
+		};
+		assert_eq!(message(filter.passes(&budget, candidate)), UNSURE_FILTER);
+	}
 }

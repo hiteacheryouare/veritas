@@ -61,7 +61,6 @@ impl Bank {
 				interest_day: 31,
 				accrue_from: day("2027-01-01"),
 				periods_from: day("2027-01-01"),
-				unpaid_at_start: None,
 				unpaid_asked_on: None,
 				rate_check_months: None,
 				rate_confirmed_on: None,
@@ -72,7 +71,6 @@ impl Bank {
 				first_due: None,
 				included_through: None,
 				set_up_paid: None,
-				left_unpaid: None,
 			},
 			rows: Vec::new(),
 		};
@@ -109,6 +107,7 @@ impl Bank {
 			status,
 			transaction: row.map(TransactionId::new),
 			computed: None,
+			holds: None,
 		};
 		self.budget
 			.interest_periods

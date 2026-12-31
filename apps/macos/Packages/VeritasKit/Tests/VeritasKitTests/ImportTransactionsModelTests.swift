@@ -95,10 +95,64 @@ private func stated(date: String? = "2027-03-31", value: Int64? = 1_100_000, unc
 private let rowsImported = "This file is already imported. Every row in it is in the budget."
 private let rowsAndValueImported = "This file is already imported. Its rows and its value are in the budget."
 private let belowZero = "This statement's value is -200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
-private let leavesBelowZero = "This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"
+private let leavesBelowZero = "This leaves Brokerage below 0. What is it worth after this move? Enter 0 if it's gone."
 
 @MainActor
 struct ImportTransactionsModelTests {
+	/// The core decides again about every row nobody chose for, so a review that has changed is read before it imports.
+	@Test func aReviewThatChangedMeanwhileIsShownBeforeItImports() async throws {
+		let new = [row(0, .new), row(1, .new, payee: "Harbor Cafe"), row(2, .new, payee: "Corner Cafe")]
+		let (model, session, workspace) = await model(preview(new))
+		model.choose(.skip, for: new[1])
+		let change = Command.renameCategory(categoryId: "dining", name: "Eating out")
+		await workspace.perform(change)
+		session.preview = preview([row(0, .matched(existing: existing, others: 0)), new[1], new[2]])
+		#expect(await !model.apply() && session.commands == [change])
+		#expect(model.problem == ImportWords.changedSinceReview)
+		#expect(model.addCount == 1 && model.choices == [ImportChoice(row: 1, action: .skip)], "what they chose stays")
+		#expect(await model.apply() && session.commands.count == 2, "\(model.problem ?? "")")
+	}
+
+	/// Only the file's own value is read again. What the person corrected it to is theirs, whatever else the section says by then.
+	@Test func aCorrectedValueStaysWhenTheReviewIsReadAgain() async throws {
+		let (model, session, workspace) = await model(preview([row(0, .new)], value: stated()))
+		let field = try #require(model.value)
+		field.amount.type("9000")
+		field.date = CivilDate.date("2027-03-30")
+		var moved = stated()
+		moved.movedLine = "Money in minus money out is 150.00 on the statement, and 70.00 for the transfers already recorded in this account on those dates."
+		session.preview = preview([row(0, .new)], value: moved)
+		let change = Command.renameCategory(categoryId: "dining", name: "Eating out")
+		await workspace.perform(change)
+		#expect(await !model.apply() && session.commands == [change] && model.problem == ImportWords.changedSinceReview)
+		#expect(model.value?.movedLine == moved.movedLine && model.value?.amount.text == "9000" && model.value?.isAsFiled == false)
+		#expect(await model.apply(), "\(model.problem ?? "")")
+		guard case .importTransactions(_, _, _, _, let value) = session.commands.last else { Issue.record("nothing imported"); return }
+		#expect(value == ImportValue(date: "2027-03-30", value: 900_000))
+	}
+
+	@Test func aReviewThatCannotBeReadAgainImportsNothing() async throws {
+		let (model, session, workspace) = await model(preview([row(0, .new)]))
+		await workspace.perform(.renameCategory(categoryId: "dining", name: "Eating out"))
+		session.failure = .Io(message: "The disk is full.")
+		#expect(await !model.apply() && model.problem != nil && session.commands.count == 1)
+		session.failure = nil
+		#expect(await model.apply() && session.commands.count == 2)
+	}
+
+	@Test func anImportIsWrittenWithWhatWasChosenLast() async throws {
+		let rows = [row(0, .new), row(1, .new)]
+		let changes: [@MainActor @Sendable (ImportTransactionsModel) -> Void] = [{ $0.choose(.skip, for: rows[1]) }, { $0.markCleared.toggle() }]
+		for change in changes {
+			let (model, session, workspace) = await model(preview(rows))
+			await workspace.perform(.renameCategory(categoryId: "dining", name: "Eating out"))
+			change(model)
+			#expect(await model.apply())
+			guard case .importTransactions(_, let choices, let markCleared, _, _) = session.commands.last else { Issue.record("nothing imported"); return }
+			#expect(choices == model.choices && markCleared == model.markCleared)
+		}
+	}
+
 	func model(_ shown: ImportPreview) async -> (ImportTransactionsModel, ImportFakeSession, WorkspaceModel) {
 		let session = ImportFakeSession(preview: shown)
 		let workspace = WorkspaceModel(library: ImportFakeLibrary(session: session), format: MoneyFormat())
@@ -359,7 +413,7 @@ struct ImportTransactionsModelTests {
 
 	@Test func aRefusedFileShowsTheCoresMessageAndNoRows() async {
 		let session = ImportFakeSession(preview: preview([]))
-		session.failure = .Invalid(message: "The file uses the 932 text encoding, which Veritas can't read. Save it as UTF-8 or Windows-1252 and try again.")
+		session.failure = .Invalid(message: "The file uses the 932 text encoding, which we can't read, so save it as UTF-8 or Windows-1252 and try again.")
 		let workspace = WorkspaceModel(library: ImportFakeLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = ImportTransactionsModel(workspace: workspace, file: Data(), fileName: "x.ofx", accountID: "checking", accountName: "Checking")

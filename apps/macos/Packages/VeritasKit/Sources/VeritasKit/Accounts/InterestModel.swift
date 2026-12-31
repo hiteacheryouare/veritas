@@ -3,7 +3,16 @@ import Observation
 import VeritasCore
 
 extension InterestEntry: Identifiable {
-	public var id: String { "\(accountId).\(end)" }
+	/// Unpaid interest the person typed can have the same date as a month's, or as another of its kind.
+	public var id: String { [accountId, end, unpaidId].compactMap(\.self).joined(separator: ".") }
+	/// Something to know before adding it, in place of its rates.
+	public var hasNote: Bool { reconciledPast != nil || noRate != nil || mayBePaid != nil }
+	/// Unpaid interest the person typed isn't: it is exactly what brings the loan to their figure.
+	public var isEstimate: Bool { unpaidId == nil }
+}
+
+extension InterestRevision: Identifiable {
+	public var id: String { ["revised", end, unpaidId].compactMap(\.self).joined(separator: ".") }
 }
 
 /// A row in Needs you: one of the entries, or what stands for the ones left out.
@@ -19,26 +28,25 @@ extension ShortenedRow where Entry == InterestEntry {
 }
 
 extension ShortenedRow where Entry == InterestRevision {
-	public var id: String { if case .entry(let revision) = self { "revised.\(revision.end)" } else { "revised.rest" } }
+	public var id: String { if case .entry(let revision) = self { revision.id } else { "revised.rest" } }
 }
 
 extension AccountInterest {
 	/// What waits, oldest first. The core says which entries can be left out (INT-6.14).
 	public func waitingRows(all: Bool) -> [ShortenedRow<InterestEntry, InterestHidden>] {
-		Self.shortened(waiting, leavingOut: all ? nil : hidden, ends: hidden?.ends, end: \.end)
+		Self.shortened(waiting, leavingOut: all ? nil : hidden) { $0.unpaidId == nil && $1.ends.contains($0.end) }
 	}
 
 	public func revisedRows(all: Bool) -> [ShortenedRow<InterestRevision, InterestHiddenRevisions>] {
-		Self.shortened(revised, leavingOut: all ? nil : hiddenRevised, ends: hiddenRevised?.ends, end: \.end)
+		Self.shortened(revised, leavingOut: all ? nil : hiddenRevised) { $0.unpaidId == nil && $1.ends.contains($0.end) }
 	}
 
 	/// The rest stands where the first one left out would be.
-	private static func shortened<Entry, Rest>(_ entries: [Entry], leavingOut rest: Rest?, ends: [String]?, end: KeyPath<Entry, String>) -> [ShortenedRow<Entry, Rest>] {
-		guard let rest, let ends else { return entries.map { .entry($0) } }
-		let isOut = Set(ends)
+	private static func shortened<Entry, Rest>(_ entries: [Entry], leavingOut rest: Rest?, isOut: (Entry, Rest) -> Bool) -> [ShortenedRow<Entry, Rest>] {
+		guard let rest else { return entries.map { .entry($0) } }
 		var rows: [ShortenedRow<Entry, Rest>] = [], isPlaced = false
 		for entry in entries {
-			if !isOut.contains(entry[keyPath: end]) {
+			if !isOut(entry, rest) {
 				rows.append(.entry(entry))
 			} else if !isPlaced {
 				rows.append(.rest(rest))
@@ -63,6 +71,19 @@ public final class InterestAnswers {
 	public private(set) var isBusy = false
 	/// Why an account's last answer wasn't taken.
 	public private(set) var problems: [String: String] = [:]
+	/// What an answer does to interest already on a loan, waiting for a yes.
+	public var review: InterestReview?
+	/// Payments kept whole from this one on, waiting for a yes to what that adds.
+	public var keeping: KeepingWhole?
+
+	public struct KeepingWhole: Equatable, Sendable {
+		public let accountID: String
+		public let payment: LoanWholePayment
+		public let method: LoanInterestMethod
+		public let adds: LoanInterestToAdd?
+		/// It adds something else than when they were last asked.
+		public let hasChanged: Bool
+	}
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 	/// Reads the page again before another answer is taken, so none lands on the month after it.
@@ -79,29 +100,29 @@ public final class InterestAnswers {
 	public var canAnswer: Bool { !isBusy && workspace.readOnly == nil }
 
 	public func add(_ entry: InterestEntry) async -> Added? {
-		await adding(.add(accountId: entry.accountId, end: entry.end), to: entry.accountId, saying: InterestWords.added(entry.end))
+		await adding(.add(accountId: entry.accountId, end: entry.end, unpaidId: entry.unpaidId), to: entry.accountId, saying: words.added(entry, on: entry.end))
 	}
 
 	/// The figure and date the person knows.
 	public func add(_ entry: InterestEntry, amount: Int64, on date: String) async -> Added? {
-		await adding(.addOwn(accountId: entry.accountId, end: entry.end, date: date, amount: amount), to: entry.accountId, saying: InterestWords.added(entry.end))
+		await adding(.addOwn(accountId: entry.accountId, end: entry.end, date: date, amount: amount, unpaidId: entry.unpaidId), to: entry.accountId, saying: words.added(entry, on: date))
 	}
 
 	/// Every account's, or one's.
 	public func addAll(in accountID: String?, count: InterestAdded) async -> Added? {
 		guard count.entries > 0 else { return nil }
-		return await adding(.addAll(accountId: accountID), to: accountID, saying: InterestWords.added(count))
+		return await adding(.addAll(accountId: accountID), to: accountID, saying: InterestWords.added(count, today: words.today))
 	}
 
 	@discardableResult
 	public func skip(_ entry: InterestEntry) async -> Bool {
-		await answer(.skip(accountId: entry.accountId, end: entry.end), about: entry.accountId)
+		await answer(.skip(accountId: entry.accountId, end: entry.end, unpaidId: entry.unpaidId), about: entry.accountId)
 	}
 
 	@discardableResult
 	public func confirm(_ entry: InterestEntry) async -> Bool {
 		guard let candidate = entry.candidate else { return false }
-		return await answer(.confirm(accountId: entry.accountId, end: entry.end, transactionId: candidate.transactionId), about: entry.accountId)
+		return await answer(.confirm(accountId: entry.accountId, end: entry.end, transactionId: candidate.transactionId, unpaidId: entry.unpaidId), about: entry.accountId)
 	}
 
 	@discardableResult
@@ -111,12 +132,12 @@ public final class InterestAnswers {
 
 	@discardableResult
 	public func keep(_ revision: InterestRevision, in accountID: String) async -> Bool {
-		await answer(.keep(accountId: accountID, end: revision.end), about: accountID)
+		await answer(.keep(accountId: accountID, end: revision.end, unpaidId: revision.unpaidId), about: accountID)
 	}
 
 	@discardableResult
 	public func useNew(_ revision: InterestRevision, in accountID: String) async -> Bool {
-		await answer(.useNew(accountId: accountID, end: revision.end), about: accountID)
+		await answer(.useNew(accountId: accountID, end: revision.end, unpaidId: revision.unpaidId), about: accountID)
 	}
 
 	@discardableResult
@@ -134,12 +155,66 @@ public final class InterestAnswers {
 		await answer(.stillPaying(accountId: accountID), about: accountID)
 	}
 
-	/// Payments stay whole from this one on, so their interest is added to the balance (INT-4.1d).
-	@discardableResult
-	public func keepWhole(_ payment: LoanWholePayment, in accountID: String) async -> Bool {
-		let stretch = LoanStretch(from: payment.date, until: nil, chargedFrom: nil, reason: .wholePayments)
-		return await answer(.setStretch(accountId: accountID, old: nil, stretch: stretch, toPrincipal: nil), about: accountID)
+	/// Payments stay whole from this one on, so their interest is added to the balance (INT-4.1d). It goes on from then, so
+	/// it always asks first: with `review` when interest already there changes, and with `keeping` when it doesn't.
+	public func askToKeepWhole(_ payment: LoanWholePayment, in accountID: String) async {
+		guard canAnswer else { return }
+		isBusy = true
+		defer { isBusy = false }
+		problems[accountID] = nil
+		let today = WorkspaceModel.today()
+		guard let method = await method(of: accountID, today: today) else { return }
+		switch await workspace.changes(Self.keepWhole(payment, in: accountID), as: .keepWhole, on: name(of: accountID), today: today, inline: { problems[accountID] = $0 }) {
+		case .asks(let changes): review = changes
+		case .adds(let adds): keeping = KeepingWhole(accountID: accountID, payment: payment, method: method, adds: adds, hasChanged: false)
+		case .saved, .refused: await reload()
+		}
 	}
+
+	private static func keepWhole(_ payment: LoanWholePayment, in accountID: String) -> InterestCommand {
+		let stretch = LoanStretch(from: payment.date, until: nil, chargedFrom: nil, reason: .wholePayments)
+		return .setStretch(accountId: accountID, old: nil, stretch: stretch, toPrincipal: nil)
+	}
+
+	private func method(of accountID: String, today: String = WorkspaceModel.today()) async -> LoanInterestMethod? {
+		await workspace.report { try await $0.loanDetails(accountID, today: today) }?.details.method
+	}
+
+	/// The page no longer offers the payment they are being asked about.
+	fileprivate func dropKeeping(unless payment: LoanWholePayment?) {
+		if let asked = keeping?.payment, (asked.transactionId, asked.date) != (payment?.transactionId, payment?.date) { keeping = nil }
+	}
+
+	private func name(of accountID: String) -> String { workspace.overview?.accounts.first { $0.id == accountID }?.name ?? "" }
+
+	/// They said yes to `asked`. When it adds something else by now, nothing is saved and they are asked again.
+	@discardableResult
+	public func keepWhole(_ asked: KeepingWhole) async -> Bool {
+		guard canAnswer else { return false }
+		let accountID = asked.accountID
+		isBusy = true
+		defer { isBusy = false }
+		problems[accountID] = nil
+		let command = Self.keepWhole(asked.payment, in: accountID)
+		switch await workspace.start(command, as: .keepWhole, on: name(of: accountID), saying: asked.adds, inline: { problems[accountID] = $0 }) {
+		case .saved:
+			await reload()
+			return true
+		case .refused:
+			await reload()
+			return false
+		case .asks(let changes):
+			review = changes
+			return false
+		case .adds(let now):
+			guard let method = await method(of: accountID) else { return false }
+			keeping = KeepingWhole(accountID: accountID, payment: asked.payment, method: method, adds: now, hasChanged: true)
+			return false
+		}
+	}
+
+	/// What `review` showed was saved.
+	public func reviewed() async { await reload() }
 
 	/// Today's rate, to change from a row that waits on it.
 	public func rateEditor(for accountID: String) async -> RateEditorModel? {
@@ -198,12 +273,14 @@ public final class AccountInterestModel {
 		case .success(let found)?:
 			interest = found
 			answers.day = today
+			answers.dropKeeping(unless: found.loan?.wholePayment)
 			(hasFailed, failure) = (false, nil)
 			if found.loan != nil, let details = await workspace.report({ try await $0.loanDetails(id, today: today) }) {
 				canForgive = details.details.method != .monthly
 			}
 		case .failure(let error)?:
 			interest = nil
+			answers.dropKeeping(unless: nil)
 			hasFailed = true
 			failure = if case .inline(let message) = ErrorPresentation(error) { message } else { nil }
 		case nil:
@@ -285,11 +362,14 @@ public final class RateEditorModel: Identifiable {
 	/// Only a loan whose interest builds every day can have it forgiven (INT-4.11). `nil` when that couldn't be read.
 	public let canForgive: Bool?
 	public let basis: InterestBasis
-	public var rateText: String
+	public var rateText: String {
+		didSet { if rateText != oldValue { question.typedAnother() } }
+	}
 	public var from: Date
 	public var forgives: Bool
 	public private(set) var problem: String?
 	public private(set) var isSaving = false
+	private var question: LoanRateQuestion
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 
@@ -300,6 +380,7 @@ public final class RateEditorModel: Identifiable {
 		self.isLoan = isLoan
 		self.canForgive = canForgive
 		let opened = editing ?? current
+		question = LoanRateQuestion(known: opened?.rateE8)
 		basis = isLoan ? .interestRate : opened?.basis ?? .apy
 		rateText = opened.map { interestRateText(rateE8: $0.rateE8, style: workspace.numberStyle) } ?? ""
 		forgives = opened?.forgivesUnpaid ?? false
@@ -307,18 +388,24 @@ public final class RateEditorModel: Identifiable {
 	}
 
 	public var words: InterestWords { InterestWords(workspace) }
+	/// A loan's rate above 100%, once they have tried to save it.
+	public var rateWarning: String? { question.asked.map(words.aboveAHundred) }
 	/// The first rate covers every day before the next, so it has no date to change.
 	public var hasDate: Bool { editing == nil || editing?.from != nil }
 	public var startsToday: Bool { CivilDate.text(from) == WorkspaceModel.today() }
 
-	public func save() async -> Bool {
+	public var linesToRead: LinesToRead { LinesToRead(warnings: ["rate": rateWarning]) }
+
+	public func save(having read: LinesToRead) async -> Bool {
 		guard !isSaving else { return false }
-		let read = readInterestRate(text: rateText)
-		guard case .rate(let rateE8) = read else {
-			problem = InterestWords.problem(read, typed: rateText)
+		let typed = isLoan ? readLoanRate(text: rateText) : readInterestRate(text: rateText)
+		guard case .rate(let rateE8) = typed else {
+			problem = InterestWords.problem(typed, typed: rateText, isLoan: isLoan)
 			return false
 		}
 		problem = nil
+		if isLoan { question.ask(about: rateE8) }
+		guard !linesToRead.stops(read) else { return false }
 		isSaving = true
 		defer { isSaving = false }
 		let draft = InterestRateDraft(from: hasDate ? CivilDate.text(from) : nil, rateE8: rateE8, basis: basis, forgivesUnpaid: canForgive != false && forgives)
@@ -346,15 +433,25 @@ public final class InterestRatesModel: Identifiable {
 		public fileprivate(set) var problem: String?
 		/// A later payment's interest covers some of its days, so saving asks what to do with it.
 		public fileprivate(set) var overlap: LoanStretchOverlap?
+		/// The dates `overlap` is about.
+		@ObservationIgnored fileprivate var overlapping: LoanStretch?
+		/// What saving these dates adds, when that is all it does to the interest there.
+		public fileprivate(set) var adds: LoanInterestToAdd?
 
-		init(_ stretch: LoanStretch) {
+		fileprivate let words: InterestWords
+
+		init(_ stretch: LoanStretch, words: InterestWords) {
 			self.stretch = stretch
+			self.words = words
 			from = CivilDate.date(stretch.from) ?? AppClock.shared.now
 			until = stretch.until.flatMap { CivilDate.date($0) } ?? CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now
 			isStillGoing = stretch.until == nil
 		}
 
 		public nonisolated var id: String { stretch.from }
+		public var linesToRead: LinesToRead { LinesToRead(notes: [
+			"overlap": overlap.map { .init($0, says: words.overlaps($0)) }, "adds": adds.map { .init($0, says: words.savingAdds($0)) }
+		]) }
 
 		/// Other dates ask again.
 		public func datesChanged() {
@@ -362,22 +459,12 @@ public final class InterestRatesModel: Identifiable {
 			problem = nil
 		}
 
-		var changed: LoanStretch {
+		public var changed: LoanStretch {
 			var new = stretch
 			new.from = CivilDate.text(from)
 			new.until = isStillGoing ? nil : CivilDate.text(until)
 			return new
 		}
-	}
-
-	/// A change to a stretch that takes interest out, waiting for a yes.
-	public struct Removal: Identifiable, Equatable {
-		public let old: String
-		public let stretch: LoanStretch?
-		let toPrincipal: InterestToPrincipal?
-		public let title: String
-		public let message: String
-		public var id: String { old }
 	}
 
 	public nonisolated let id = UUID()
@@ -387,7 +474,10 @@ public final class InterestRatesModel: Identifiable {
 	public let canForgive: Bool?
 	public private(set) var rates: InterestRates?
 	public private(set) var problem: String?
-	public var removal: Removal?
+	/// What a change to a stretch does to interest already on the loan, waiting for a yes.
+	public var review: InterestReview?
+	/// The stretch as it was being changed when `review` took its place.
+	@ObservationIgnored private var reviewed: StretchEditor?
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 
@@ -416,57 +506,89 @@ public final class InterestRatesModel: Identifiable {
 		await perform(.deleteRate(accountId: accountID, from: rate.from))
 	}
 
-	public func edit(_ stretch: LoanStretch) -> StretchEditor { StretchEditor(stretch) }
+	public func edit(_ stretch: LoanStretch) -> StretchEditor { StretchEditor(stretch, words: words) }
 
-	/// Saves at once, or asks first when it takes interest out. `false` keeps the editor open.
-	public func save(_ editor: StretchEditor) async -> Bool {
+	/// The view reads what saving would add whenever the dates change.
+	public func refreshAdds(_ editor: StretchEditor) async {
+		let new = editor.changed
+		let adds = await workspace.onlyAdds(.setStretch(accountId: accountID, old: editor.stretch.from, stretch: new, toPrincipal: nil))
+		if editor.changed == new, !Task.isCancelled { editor.adds = adds }
+	}
+
+	/// Saves at once, or shows what changes first when that touches interest already there. `false` keeps the editor open.
+	public func save(_ editor: StretchEditor, having read: LinesToRead) async -> Bool {
+		guard let new = await checked(editor), editor.overlap == nil, !editor.linesToRead.stops(read) else { return false }
+		return await change(editor.stretch, to: new, from: editor, saying: editor.adds) { editor.problem = $0 }
+	}
+
+	/// The dates to save, once the core has said what they overlap and add. `nil` when it refused, with `problem` or an alert saying why.
+	private func checked(_ editor: StretchEditor) async -> LoanStretch? {
+		let id = accountID, old = editor.stretch.from, today = WorkspaceModel.today()
+		var found: Result<LoanStretchOverlap?, any Error>?
+		let new = await workspace.checked({ editor.changed }) {
+			let asked = editor.changed
+			found = await workspace.attempt { try await $0.loanStretchOverlap(id, old: old, stretch: asked, today: today) }
+			await refreshAdds(editor)
+		}
 		editor.problem = nil
-		return await change(editor.stretch, to: editor.changed, overlaps: { editor.overlap = $0 }) { editor.problem = $0 }
+		guard let new else { return nil }
+		switch found {
+		case .success(let overlap)?:
+			(editor.overlap, editor.overlapping) = (overlap, overlap == nil ? nil : new)
+			return new
+		case .failure(let error)?:
+			if case .inline(let message) = ErrorPresentation(error) { editor.problem = message } else { workspace.present(error) }
+			return nil
+		case nil:
+			return nil
+		}
 	}
 
 	/// Answers the overlap: the payment's interest stays as it is, or only what built up counts.
-	public func save(_ editor: StretchEditor, usingBuilt: Bool) async -> Bool {
-		editor.problem = nil
+	public func save(_ editor: StretchEditor, usingBuilt: Bool, having read: LinesToRead) async -> Bool {
+		// Other dates ask again.
+		guard editor.overlapping == editor.changed else { return await save(editor, having: read) }
+		guard let new = await checked(editor), !editor.linesToRead.stops(read) else { return false }
 		let moved = editor.overlap.flatMap { overlap in
 			overlap.transactionId.map { InterestToPrincipal(transactionId: $0, amount: overlap.countedTwice) }
 		}
-		return await change(editor.stretch, to: editor.changed, toPrincipal: usingBuilt ? moved : nil) { editor.problem = $0 }
+		return await change(editor.stretch, to: new, toPrincipal: usingBuilt ? moved : nil, from: editor, saying: editor.adds) { editor.problem = $0 }
 	}
 
 	public func delete(_ stretch: LoanStretch) async {
 		problem = nil
-		_ = await change(stretch, to: nil) { problem = $0 }
+		if await change(stretch, to: nil, refused: { problem = $0 }) { await load() }
 	}
 
 	private func change(
-		_ old: LoanStretch, to new: LoanStretch?, toPrincipal: InterestToPrincipal? = nil,
-		overlaps: ((LoanStretchOverlap) -> Void)? = nil, refused: (String) -> Void
+		_ old: LoanStretch, to new: LoanStretch?, toPrincipal: InterestToPrincipal? = nil, from editor: StretchEditor? = nil, saying said: LoanInterestToAdd? = nil, refused: (String) -> Void
 	) async -> Bool {
-		let id = accountID, today = WorkspaceModel.today()
-		switch await workspace.attempt({ try await $0.loanStretchPreview(id, old: old.from, stretch: new, today: today) }) {
-		case .success(let preview)?:
-			if let overlap = preview.overlap, let overlaps {
-				overlaps(overlap)
-				return false
-			}
-			let removes = preview.removes.flatMap { removed in
-				[words.removes(removed, also: true), words.unsplit(removed)].compactMap(\.self).joined(separator: " ")
-			}
-			if let removes, !removes.isEmpty {
-				removal = Removal(old: old.from, stretch: new, toPrincipal: toPrincipal, title: InterestWords.changeStretchTitle(deletes: new == nil), message: removes)
-				return true
-			}
-			return await workspace.perform(.interest(command: .setStretch(accountId: id, old: old.from, stretch: new, toPrincipal: toPrincipal), today: today), inline: refused)
-		case .failure(let error)?:
-			if case .inline(let message) = ErrorPresentation(error) { refused(message) } else { workspace.present(error) }
+		let command = InterestCommand.setStretch(accountId: accountID, old: old.from, stretch: new, toPrincipal: toPrincipal)
+		let start = if editor != nil {
+			await workspace.start(command, as: .save, on: accountName, saying: said, inline: refused)
+		} else {
+			await workspace.start(command, as: .deleteStretch, on: accountName, inline: refused)
+		}
+		switch start {
+		case .saved: return true
+		case .refused: return false
+		case .adds(let now):
+			editor?.adds = now
 			return false
-		case nil:
-			return false
+		case .asks(let changes):
+			reviewed = editor
+			review = changes
+			return true
 		}
 	}
 
-	public func confirm(_ removal: Removal) async {
-		await perform(.setStretch(accountId: accountID, old: removal.old, stretch: removal.stretch, toPrincipal: removal.toPrincipal))
+	/// What `review` showed was saved, so there is no stretch to go back to.
+	public func forgetReviewed() { reviewed = nil }
+
+	/// The stretch to go on changing after Back, with the dates typed into it.
+	public func takeReviewed() -> StretchEditor? {
+		defer { reviewed = nil }
+		return reviewed
 	}
 
 	@discardableResult

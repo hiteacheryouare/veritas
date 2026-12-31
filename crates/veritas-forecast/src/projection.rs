@@ -18,6 +18,7 @@ use crate::flows::{FlowKind, Known, KnownFlow};
 use crate::history::{BillRows, History, Series, Side, asset_purchase, balances};
 use crate::math::{median, round_half_away, to_money};
 use crate::scenario::{MAX_COMPARED, Overlay, in_the_past, validate};
+use crate::shared_splits::SharedSplits;
 
 /// FC-3's horizons, in complete months after the current month.
 pub const HORIZONS: [u32; 4] = [3, 6, 10, 12];
@@ -89,8 +90,12 @@ impl Projection {
 		let total = whole_text(self.asset_purchase_total, prefs);
 		match self.asset_purchases {
 			0 => None,
-			1 => Some(format!("1 asset purchase excluded: {total}")),
-			n => Some(format!("{n} asset purchases excluded: {total}")),
+			1 => Some(format!(
+				"We left out 1 asset purchase of {total} from the past months this forecast is based on."
+			)),
+			n => Some(format!(
+				"We left out {n} asset purchases, {total} in all, from the past months this forecast is based on."
+			)),
 		}
 	}
 
@@ -204,6 +209,7 @@ pub struct Forecaster<'a> {
 	pub(crate) budget: &'a BudgetData,
 	pub(crate) linked: LinkedRows<'a>,
 	pub(crate) bill_rows: BillRows<'a>,
+	pub(crate) shared_splits: SharedSplits,
 	pub(crate) classification: Classification,
 	pub(crate) history: History,
 	pub(crate) season_min: i32,
@@ -216,12 +222,14 @@ impl<'a> Forecaster<'a> {
 		let classification = classify(budget);
 		let linked = LinkedRows::new(budget);
 		let bill_rows = BillRows::new(&linked);
+		let shared_splits = SharedSplits::new(budget, &classification);
 		let history = History::new(budget, &classification, &bill_rows)?;
 		let schedule_categories = schedule_categories(&classification, &bill_rows);
 		Ok(Forecaster {
 			budget,
 			linked,
 			bill_rows,
+			shared_splits,
 			classification,
 			history,
 			season_min: SEASON_MIN,

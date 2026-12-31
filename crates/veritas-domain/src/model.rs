@@ -573,6 +573,8 @@ pub struct BudgetData {
 	pub interest_spans: BTreeMap<(AccountId, CivilDate), crate::InterestSpan>,
 	/// What became of each period's interest, by its last day (INT-6.3).
 	pub interest_periods: BTreeMap<(AccountId, CivilDate), crate::InterestPeriod>,
+	/// The unpaid interest a person typed for each loan (INT-11.1).
+	pub unpaid_figures: BTreeMap<(AccountId, crate::UnpaidFigureId), crate::UnpaidFigure>,
 	/// The rows of `transactions` derived from valuations (VAL-3), by the
 	/// valuation each comes from. Empty in the native store's form, which
 	/// holds no derived row; filled once they are materialized.
@@ -581,6 +583,8 @@ pub struct BudgetData {
 	pub cards: BTreeMap<CardId, Card>,
 	/// `veritas_card_move`: the budget that moved with each card row (GC-2.6).
 	pub card_moves: BTreeMap<TransactionId, CardMove>,
+	/// The person's time zone while the budget is open. No file holds it.
+	pub local_time: crate::LocalTime,
 }
 
 impl BudgetData {
@@ -634,9 +638,11 @@ impl BudgetData {
 			account_rates: BTreeMap::new(),
 			interest_spans: BTreeMap::new(),
 			interest_periods: BTreeMap::new(),
+			unpaid_figures: BTreeMap::new(),
 			value_updates: BTreeMap::new(),
 			cards: BTreeMap::new(),
 			card_moves: BTreeMap::new(),
+			local_time: crate::LocalTime::default(),
 		}
 	}
 
@@ -645,6 +651,23 @@ impl BudgetData {
 	/// resolves to nothing, so its transactions count nowhere.
 	pub fn resolve_category(&self, id: &CategoryId) -> Option<&CategoryId> {
 		self.category_mapping.get(id)
+	}
+
+	/// Whether the menus offer this envelope now: there, not hidden, not
+	/// archived and not in a hidden group.
+	pub fn can_choose(&self, id: &CategoryId) -> bool {
+		let id = self.resolve_category(id).unwrap_or(id);
+		let archived = self
+			.category_meta
+			.get(id)
+			.is_some_and(|meta| meta.archived_on.is_some());
+		!archived
+			&& self
+				.categories
+				.get(id)
+				.filter(|category| !category.tombstone && !category.hidden)
+				.and_then(|category| self.category_groups.get(&category.group))
+				.is_some_and(|group| !group.tombstone && !group.hidden)
 	}
 
 	/// The kind a category acts as (CLS-3.1), from its `is_income` flag and
@@ -671,41 +694,14 @@ impl BudgetData {
 	/// counts only when it is live, the payment is live, and its line is a
 	/// live child of that payment in a live expense category (through the
 	/// category mapping). The first row for a part wins. DEBT-3's pre-fill
-	/// and FC-2's forecast both read parts only through this.
-	pub fn loan_payment_parts_of(&self, payment: &TransactionId) -> Vec<(LoanPart, &Transaction)> {
-		self.parts_where(payment, |_| true)
-	}
-
-	/// The parts of a payment that belong to one loan.
+	/// and FC-2's forecast both read parts only through this. One payment can
+	/// pay several loans, and a part that names another isn't this one's.
 	pub fn loan_payment_parts_for(
 		&self,
 		payment: &TransactionId,
 		loan: &AccountId,
 	) -> Vec<(LoanPart, &Transaction)> {
-		self.parts_where(payment, |part| {
-			part.loan.as_ref().is_none_or(|of| of == loan)
-		})
-	}
-
-	/// The line a part names, when the part still counts (D76).
-	pub fn loan_part_line(&self, part: &LoanPaymentPart) -> Option<&Transaction> {
-		let line = self.transactions.get(&part.line)?;
-		let child = matches!(&line.split, SplitRole::Child { parent } if *parent == part.payment);
-		let expense = line
-			.category
-			.as_ref()
-			.and_then(|category| self.resolve_category(category))
-			.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
-			.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense);
-		(!part.tombstone && !line.tombstone && child && line.transfer.is_none() && expense)
-			.then_some(line)
-	}
-
-	fn parts_where(
-		&self,
-		payment: &TransactionId,
-		wanted: impl Fn(&LoanPaymentPart) -> bool,
-	) -> Vec<(LoanPart, &Transaction)> {
+		let is_for = |part: &LoanPaymentPart| part.loan.as_ref().is_none_or(|of| of == loan);
 		if self
 			.transactions
 			.get(payment)
@@ -717,7 +713,7 @@ impl BudgetData {
 		for row in self
 			.loan_payment_parts
 			.values()
-			.filter(|row| &row.payment == payment && wanted(row))
+			.filter(|row| &row.payment == payment && is_for(row))
 		{
 			let Some(line) = self.loan_part_line(row) else {
 				continue;
@@ -733,6 +729,20 @@ impl BudgetData {
 				.then_with(|| a.id.cmp(&b.id))
 		});
 		found
+	}
+
+	/// The line a part names, when the part still counts (D76).
+	pub fn loan_part_line(&self, part: &LoanPaymentPart) -> Option<&Transaction> {
+		let line = self.transactions.get(&part.line)?;
+		let child = matches!(&line.split, SplitRole::Child { parent } if *parent == part.payment);
+		let expense = line
+			.category
+			.as_ref()
+			.and_then(|category| self.resolve_category(category))
+			.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
+			.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense);
+		(!part.tombstone && !line.tombstone && child && line.transfer.is_none() && expense)
+			.then_some(line)
 	}
 }
 

@@ -8,7 +8,7 @@ use chrono::Days;
 use veritas_domain::{
 	AccountId, AccountKind, AccountMeta, AccountMetaRow, AccountRate, AccountRateRow, BudgetData,
 	CategoryId, CategoryKind, CivilDate, CoreError, LoanPart, LoanPaymentPart, LoanPaymentPartId,
-	LoanTerms, MAX_RATE_E8, Money, RateBasis, Row, ScheduleId, SplitRole, Transaction,
+	LoanTerms, MAX_LOAN_RATE_E8, Money, RateBasis, Row, ScheduleId, SplitRole, Transaction,
 	TransactionId, month_interest,
 };
 use veritas_engine::{BudgetEditor, EnvelopeSheet, currency_text};
@@ -22,15 +22,16 @@ use crate::transactions::{
 	self, Draft, Line, Planned, alive, children, payee_named, register_order, storable,
 	transfer_payee,
 };
+use crate::transfers::{TransferPurpose, only_envelope};
 
 /// Terms as stored: amounts storable, the day 1 to 31, a blank lender none.
 pub fn checked_terms(terms: &LoanTerms) -> Result<LoanTerms, CoreError> {
 	if terms
 		.rate_e8
-		.is_some_and(|rate| !(0..=MAX_RATE_E8).contains(&rate))
+		.is_some_and(|rate| !(0..=MAX_LOAN_RATE_E8).contains(&rate))
 	{
 		return Err(CoreError::Invalid(
-			"Enter a rate from 0% to 100%.".to_owned(),
+			crate::interest::words::LOAN_RATE_RANGE.to_owned(),
 		));
 	}
 	if let Some(payment) = terms.payment {
@@ -46,7 +47,7 @@ pub fn checked_terms(terms: &LoanTerms) -> Result<LoanTerms, CoreError> {
 		.is_some_and(|day| !(1..=31).contains(&day))
 	{
 		return Err(CoreError::Invalid(
-			"The payment day is a day of the month, 1 to 31.".to_owned(),
+			"Choose a payment day from 1 to 31.".to_owned(),
 		));
 	}
 	Ok(LoanTerms {
@@ -143,13 +144,14 @@ pub fn loan_terms(
 }
 
 /// Replaces the loan's terms; a `None` field clears it. A changed rate
-/// corrects the one in effect today. An on-budget account, or one pinned as an
-/// asset, takes no terms.
+/// corrects the one in effect today, and adds the interest that makes due. An
+/// on-budget account, or one pinned as an asset, takes no terms.
 pub fn set_loan_terms(
 	data: &BudgetData,
 	account: &AccountId,
 	terms: &LoanTerms,
 	today: CivilDate,
+	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let found = live_account(data, account)?;
 	crate::wallet::refuse_card(data, account, crate::wallet::NO_LOAN_DETAILS)?;
@@ -170,11 +172,11 @@ pub fn set_loan_terms(
 			details.payment_day = terms.payment_day;
 			details.lender = terms.lender;
 		})?;
-		if !change.removed.dates.is_empty() {
+		if !change.removed.dates.is_empty() || !change.reworked.is_empty() {
 			let refusal = crate::interest::words::REMOVES_INTEREST;
 			return Err(CoreError::Invalid(refusal.to_owned()));
 		}
-		return Ok(change.rows);
+		return crate::interest::with_due(data, account, change.rows, today, now_ms);
 	}
 	let from = in_effect.and_then(|rate| rate.from);
 	let put = |from, value| {
@@ -340,17 +342,18 @@ fn interest_due(
 		today,
 	)?;
 	let room = draft.parts.room()?;
+	let principal = draft.parts.principal()?;
 	Ok(found.map(|found| InterestDue {
 		interest: found.interest(room),
 		why_blank: found.due.err(),
-		counted_twice: found.counted_twice(draft.parts.interest),
+		counted_twice: found.counted_twice(draft.parts.interest, principal),
 	}))
 }
 
 fn loan_account(data: &BudgetData, loan: &AccountId, date: CivilDate) -> Result<(), CoreError> {
 	if !in_loans(data, loan, date)? {
 		return Err(CoreError::Invalid(
-			"That account isn't a loan. Pick an off-budget account that is owed.".to_owned(),
+			"That account isn't a loan, so choose an off-budget account you owe on.".to_owned(),
 		));
 	}
 	Ok(())
@@ -381,7 +384,7 @@ pub fn payment_preview(
 	let due = interest_due(data, draft, today)?;
 	let estimate = rate_e8
 		.filter(|_| due.is_none())
-		.map(|rate| month_interest(outstanding, rate))
+		.map(|rate| month_interest(outstanding, rate, data.format.smallest_unit()))
 		.transpose()?;
 	let problem = if principal.is_negative() {
 		Some(PaymentProblem::PaymentTooSmall {
@@ -433,6 +436,16 @@ fn kind_of(data: &BudgetData, row: &Transaction) -> Option<CategoryKind> {
 		.get(category)
 		.filter(|c| !c.tombstone)
 		.map(|c| data.category_kind(&c.id))
+}
+
+/// Whether a line is recorded as part of what a payment pays another loan.
+fn is_anothers(data: &BudgetData, line: &Transaction, loan: &AccountId) -> bool {
+	let mut parts = data.loan_payment_parts.values();
+	parts.any(|part| {
+		part.line == line.id
+			&& part.loan.as_ref().is_some_and(|of| of != loan)
+			&& data.loan_part_line(part).is_some()
+	})
 }
 
 fn last_payment<'a>(data: &'a BudgetData, loan: &AccountId) -> Option<LastPayment<'a>> {
@@ -499,11 +512,13 @@ pub(crate) fn defaults_with(
 	let from_terms = PaymentDefaults {
 		total: usual,
 		escrow: usual.map(|_| Money::ZERO),
+		principal_category: only_envelope(data, TransferPurpose::Debt)?,
 		..PaymentDefaults::default()
 	};
+	let offered = |category: &Option<CategoryId>| category.clone().filter(|id| data.can_choose(id));
 	let mut defaults = match last_payment(data, loan) {
 		Some(last) => {
-			let parts = data.loan_payment_parts_of(&last.parent.id);
+			let parts = data.loan_payment_parts_for(&last.parent.id, loan);
 			let line = |wanted: LoanPart| {
 				parts
 					.iter()
@@ -512,12 +527,16 @@ pub(crate) fn defaults_with(
 			};
 			let known = PaymentDefaults {
 				from: Some(last.parent.account.clone()),
-				principal_category: last.principal.category.clone(),
+				principal_category: match &last.principal.category {
+					Some(_) => offered(&last.principal.category),
+					None => from_terms.principal_category.clone(),
+				},
 				..PaymentDefaults::default()
 			};
 			let expense_lines = children(data, &last.parent.id)
 				.into_iter()
 				.filter(|line| line.id != last.principal.id && line.transfer.is_none())
+				.filter(|line| !is_anothers(data, line, loan))
 				.any(|line| kind_of(data, line) == Some(CategoryKind::Expense));
 			if !expense_lines {
 				PaymentDefaults {
@@ -548,8 +567,8 @@ pub(crate) fn defaults_with(
 					),
 					interest,
 					escrow: Some(escrow),
-					interest_category: line(LoanPart::Interest).and_then(|l| l.category.clone()),
-					escrow_category: line(LoanPart::Escrow).and_then(|l| l.category.clone()),
+					interest_category: line(LoanPart::Interest).and_then(|l| offered(&l.category)),
+					escrow_category: line(LoanPart::Escrow).and_then(|l| offered(&l.category)),
 					..known
 				}
 			}
@@ -702,7 +721,7 @@ pub fn record_payment(
 ) -> Result<(Vec<Row>, TransactionId), CoreError> {
 	if draft.fund_principal && replaces(data, draft).is_some() {
 		return Err(CoreError::Invalid(
-			"Budget the principal when you record a payment, not when you edit one. Move the budget by hand instead.".to_owned(),
+			"The principal can be budgeted only when you record a payment, so move the budget by hand for this one.".to_owned(),
 		));
 	}
 	let (mut rows, id) = written(data, draft, book, today, now_ms)?;
@@ -1197,12 +1216,14 @@ fn fund_principal(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use veritas_domain::SmallestUnit;
 
 	/// DEBT-5 L-2 and L-3: the estimate rounds half up and is exact when it can be.
 	#[test]
 	fn the_interest_hint_rounds_half_up() {
-		let estimate =
-			|owed, rate: i64| month_interest(Money::from_minor(owed), rate * 10_000).unwrap();
+		let estimate = |owed, rate: i64| {
+			month_interest(Money::from_minor(owed), rate * 10_000, SmallestUnit::CENT).unwrap()
+		};
 		assert_eq!(estimate(980_000, 980), Money::from_minor(8_003));
 		assert_eq!(estimate(948_000, 980), Money::from_minor(7_742));
 		assert_eq!(estimate(60_000, 1), Money::from_minor(1), "0.5 rounds up");

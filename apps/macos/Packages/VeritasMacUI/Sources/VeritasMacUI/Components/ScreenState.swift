@@ -43,8 +43,7 @@ struct ScreenState: View {
 		}
 		.padding(Spacing.s6)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier(identifier)
+		.containerIdentifier(identifier)
 	}
 
 	@ViewBuilder private var actionButton: some View {

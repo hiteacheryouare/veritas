@@ -340,10 +340,7 @@ fn a_mixed_proposal_keeps_every_figure_exact_through_approve_reject_undo_and_red
 			TODAY.to_owned(),
 		)
 		.unwrap_err();
-	assert_eq!(
-		message(refused),
-		"We can't make this kind of change (account.close)."
-	);
+	assert_eq!(message(refused), "We can't make this kind of change.");
 	session
 		.reject_proposal_change(id.clone(), "close".to_owned())
 		.unwrap();

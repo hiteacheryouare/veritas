@@ -87,6 +87,8 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let numberStyle: NumberStyle
 	/// Why the last daily bill run failed, until one works.
 	public let scheduleProblem: String?
+	/// What kept the last check from adding interest, until one adds it all.
+	public let interestProblem: InterestProblem?
 	/// Why the last snapshot failed.
 	public let snapshotProblem: String?
 	/// The problem is the import snapshot's, which stays for the session.
@@ -110,6 +112,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		currencyCode: String? = nil,
 		numberStyle: NumberStyle = .commaDot,
 		scheduleProblem: String? = nil,
+		interestProblem: InterestProblem? = nil,
 		snapshotProblem: String? = nil,
 		snapshotProblemIsImport: Bool = false
 	) {
@@ -130,6 +133,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.currencyCode = currencyCode
 		self.numberStyle = numberStyle
 		self.scheduleProblem = scheduleProblem
+		self.interestProblem = interestProblem
 		self.snapshotProblem = snapshotProblem
 		self.snapshotProblemIsImport = snapshotProblemIsImport
 	}
@@ -201,7 +205,12 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm
 	/// What saving Loan details would add and remove. Writes nothing.
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview
-	func loanStretchPreview(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchPreview
+	/// What a change to a loan's setup does to interest already on it, or `nil` when there's nothing to show first. Writes nothing.
+	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges?
+	/// The interest a change to a loan's setup would add, or `nil` for none. Writes nothing.
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd?
+	/// A payment whose interest a stretch would count twice. Writes nothing.
+	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap?
 	/// Whether saving the draft would count a loan's interest a second time (INT-4.1b). Writes nothing.
 	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere?
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool
@@ -295,8 +304,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
-	/// The interest a change to an account's interest added in the same step, for the toast.
-	func performAddingInterest(_ command: Command) async throws -> InterestAdded?
+	/// `perform(_:)`, saying what the change did to an account's interest in the same step, for the toast.
+	func performAddingInterest(_ command: Command) async throws -> InterestEffect?
 	/// Every card in the Wallet and what its figures are today (docs/finance/wallet.md, WAL-2).
 	func wallet(today: String) async throws -> WalletPage
 	/// A card's own picture, apart so the page never carries them.
@@ -403,7 +412,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview
 	/// LN-2: the loan a bill's payee is, `nil` when it isn't one.
 	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan?
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws
+	@discardableResult
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect?
 	/// Basis points: "9.80%" is 980.
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64
 	/// End-of-day balances for the register's chart, and the change over the range.
@@ -728,7 +738,7 @@ public extension BudgetSession {
 		return nil
 	}
 
-	func performAddingInterest(_ command: Command) async throws -> InterestAdded? {
+	func performAddingInterest(_ command: Command) async throws -> InterestEffect? {
 		try await perform(command)
 		return nil
 	}
@@ -745,7 +755,9 @@ public extension BudgetSession {
 	func interestRates(_ accountID: String) async throws -> InterestRates { throw FfiError.Cancelled }
 	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { throw FfiError.Cancelled }
 	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { throw FfiError.Cancelled }
-	func loanStretchPreview(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchPreview { throw FfiError.Cancelled }
+	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? { nil }
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? { nil }
+	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? { nil }
 	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { nil }
 	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { false }
 	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { throw FfiError.Cancelled }

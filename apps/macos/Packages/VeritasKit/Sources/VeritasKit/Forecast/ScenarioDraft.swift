@@ -139,6 +139,8 @@ public struct ScenarioDraft: Hashable, Sendable {
 	}
 
 	public static let percentMissing = "Enter a percent, such as 10 or 2.5."
+	/// What the repeat's box says about anything but a whole number. The core has its own sentence for 0.
+	public var cadenceMissing: String { BillWords.enterInterval(cadenceUnit == .weeks ? .weekly : .monthly) }
 
 	/// The change to send, with `magnitude` when the kind takes
 	/// an amount, and `percent` in basis points, as the core read the percent

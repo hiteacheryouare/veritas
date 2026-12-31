@@ -428,7 +428,7 @@ pub struct NetWorthCardSeries {
 	pub name: String,
 	/// The account's balance at each of the view's `points`.
 	pub points: Vec<i64>,
-	/// `chartQual1` to `chartQual9`, as 0 to 8.
+	/// The account's slot, its place in the stack, never wrapped; past the sixth it draws graphite.
 	pub color: u8,
 }
 
@@ -1620,7 +1620,21 @@ fn problem(result: Result<WidgetView, CoreError>) -> Result<WidgetView, CoreErro
 		Err(CoreError::Cancelled) | Ok(_) => return result,
 		Err(CoreError::Invalid(message)) => message,
 		Err(CoreError::Overflow) => "The amounts on this card are too large to add up.".to_owned(),
-		Err(error) => format!("This card can't be drawn: {error}."),
+		Err(CoreError::NotFound { entity, .. }) => {
+			let gone = match entity {
+				"account" => "one of its accounts was deleted",
+				"category" => "one of its envelopes was deleted",
+				"category group" => "one of its envelope groups was deleted",
+				"payee" => "one of its payees was deleted",
+				"tag" => "one of its tags was deleted",
+				_ => "something it uses was deleted",
+			};
+			format!("We couldn't show this card: {gone}.")
+		}
+		Err(CoreError::Storage(_) | CoreError::Io(_)) => {
+			"We couldn't show this card, because we couldn't read this budget's file.".to_owned()
+		}
+		Err(_) => "We couldn't show this card, because something went wrong on our side. If it keeps happening, report it from Help › Report a Problem…".to_owned(),
 	};
 	Ok(WidgetView::Problem { message })
 }
@@ -2744,9 +2758,28 @@ mod tests {
 		assert_eq!(
 			missing.ok(),
 			Some(WidgetView::Problem {
-				message: "This card can't be drawn: account gone doesn't exist.".to_owned()
+				message: "We couldn't show this card: one of its accounts was deleted.".to_owned()
 			})
 		);
+		let said = |error: CoreError| match problem(Err(error)) {
+			Ok(WidgetView::Problem { message }) => message,
+			other => panic!("{other:?}"),
+		};
+		let unreadable = "We couldn't show this card, because we couldn't read this budget's file.";
+		assert_eq!(
+			said(CoreError::Storage("disk I/O error".to_owned())),
+			unreadable
+		);
+		assert_eq!(
+			said(CoreError::Io("permission denied".to_owned())),
+			unreadable
+		);
+		let ours = "We couldn't show this card, because something went wrong on our side. If it keeps happening, report it from Help › Report a Problem…";
+		assert_eq!(
+			said(CoreError::Internal("index out of range".to_owned())),
+			ours
+		);
+		assert_eq!(said(CoreError::AuditFailed { violations: 2 }), ours);
 	}
 
 	#[test]

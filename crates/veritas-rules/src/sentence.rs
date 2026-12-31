@@ -126,7 +126,8 @@ pub struct BillExtras {
 }
 
 /// Fred's wording, 2026-12-17, for a rule or bill that keeps parts Veritas can't edit.
-pub const CANT_EDIT: &str = "Has settings Veritas can't edit. Kept in the export.";
+pub const CANT_EDIT: &str =
+	"Some of its settings can only be changed in Actual, and the export keeps them.";
 const SPLIT_SHAPE: &str = "split lines the sentence editor can't build";
 const UNSHOWN: &str = "a value the sentence editor can't show";
 
@@ -455,8 +456,8 @@ fn field_label(field: Field) -> &'static str {
 		Field::Payee => "payee",
 		Field::PayeeName => "payee name",
 		Field::Account => "account",
-		Field::Category => "category",
-		Field::CategoryGroup => "category group",
+		Field::Category => "envelope",
+		Field::CategoryGroup => "envelope group",
 		Field::Notes => "notes",
 		Field::Amount => "amount",
 		Field::Date => "date",
@@ -595,7 +596,7 @@ fn check_condition(budget: &BudgetData, condition: &SentenceCondition) -> Result
 
 fn check_action(budget: &BudgetData, action: &SentenceAction) -> Result<(), CoreError> {
 	if action.op == ActionOp::LinkSchedule {
-		return invalid("Only a bill links its own rule. Edit the bill instead.");
+		return invalid("Only a bill can link its own rule, so edit the bill instead.");
 	}
 	if action.split > 0 {
 		return check_split_action(budget, action);
@@ -661,13 +662,13 @@ fn check_split_action(budget: &BudgetData, action: &SentenceAction) -> Result<()
 	match (action.op, action.field, &action.value) {
 		(ActionOp::SetSplitAmount, None, Value::Amount(_) | Value::Nothing) => Ok(()),
 		(ActionOp::SetSplitAmount, None, Value::Formula(_)) => invalid(
-			"Veritas saves a split line's amount only as a fixed amount, a percentage or the remainder. Edit this formula in Actual.",
+			"We save a split line's amount only as a fixed amount, a percentage or the remainder, so edit this formula in Actual.",
 		),
 		(ActionOp::SetSplitAmount, None, Value::Percent(percent)) => {
 			if percent.is_finite() && *percent > 0.0 && *percent <= 100.0 {
 				Ok(())
 			} else {
-				invalid("A split percentage is more than 0 and at most 100.")
+				invalid("Enter a split percentage above 0 and up to 100.")
 			}
 		}
 		(ActionOp::SetSplitAmount, ..) => {
@@ -682,7 +683,7 @@ fn check_split_action(budget: &BudgetData, action: &SentenceAction) -> Result<()
 		(ActionOp::Set, Some(Field::Notes), Value::Text(_)) => Ok(()),
 		(ActionOp::Set, Some(Field::Notes), Value::Template(text)) => check_template(text),
 		(ActionOp::Set, Some(Field::Notes), Value::Formula(text)) => check_formula(text),
-		_ => invalid("A split line can set only its amount, payee, category or notes."),
+		_ => invalid("A split line can set only its amount, payee, envelope or notes."),
 	}
 }
 
@@ -1064,9 +1065,7 @@ pub fn written(
 pub fn actual_loads(rule: &Rule) -> Result<(), CoreError> {
 	match ParsedRule::parse(rule).support() {
 		RuleSupport::Full | RuleSupport::ReadOnly(_) => Ok(()),
-		RuleSupport::IgnoredByActual(reason) => {
-			invalid(format!("Actual wouldn't accept this rule: {reason}."))
-		}
+		RuleSupport::IgnoredByActual(_) => invalid("Actual wouldn't accept this rule."),
 	}
 }
 
@@ -1080,7 +1079,7 @@ pub(crate) fn in_actuals_range(text: &str) -> Result<(), CoreError> {
 	if in_actuals_years(text) {
 		Ok(())
 	} else {
-		invalid("Veritas takes dates from 1995-01-01 to 2099-12-31.")
+		invalid("Choose a date from Jan 1, 1995 to Dec 31, 2099.")
 	}
 }
 
@@ -1110,7 +1109,7 @@ fn computed_on(field: Field) -> Result<(), CoreError> {
 		Ok(())
 	} else {
 		invalid(
-			"Veritas saves a template or formula only on notes, imported payee or payee name. Edit this one in Actual.",
+			"We save a template or formula only on notes, imported payee or payee name, so edit this one in Actual.",
 		)
 	}
 }
@@ -1183,7 +1182,7 @@ fn helper_takes(helper: &str) -> Option<&'static [Takes]> {
 	})
 }
 
-const TEMPLATE_PROBLEM: &str = "Veritas can check only templates made of {{field}} and Actual's helpers, such as {{concat imported_payee \" \" notes}}.";
+const TEMPLATE_PROBLEM: &str = "We can check only templates made of {{field}} and Actual's helpers, such as {{concat imported_payee \" \" notes}}.";
 
 /// `new Action` compiles the template and runs it on an empty transaction,
 /// and Actual drops a rule whose template throws (`action.ts:67-77`); then
@@ -1705,7 +1704,7 @@ pub fn bill_extras(budget: &BudgetData, rule: &Rule) -> Option<BillExtras> {
 }
 
 /// Fred's BL-2 rule 4 warning. Saving still goes ahead.
-pub const NEVER_LINKS: &str = "No payment can match both the bill's amount and this condition, so Actual will not link payments to this bill.";
+pub const NEVER_LINKS: &str = "No payment can match both the bill's amount and this condition, so Actual won't link payments to this bill.";
 
 /// BL-2 rule 4: the extra amount condition and the bill's own amount share no
 /// value, in integer cents, so Actual never links a payment to the bill.
@@ -1795,7 +1794,7 @@ pub fn with_bill_extras(
 	{
 		match (action.field, &action.value) {
 			(Some(Field::Category), Value::Id(_)) => {
-				return invalid("Set the bill's category with the bill's own field.");
+				return invalid("Set the bill's envelope with the bill's own field.");
 			}
 			(Some(Field::Amount), Value::Amount(_)) => {
 				return invalid("Set the bill's amount with the bill's own field.");
@@ -1915,6 +1914,22 @@ mod tests {
 			},
 		);
 		budget
+	}
+
+	#[test]
+	fn a_rule_actual_would_drop_is_refused_in_one_plain_sentence() {
+		let set_notes = json!([{"op": "set", "field": "notes", "value": "x", "type": "string"}]);
+		for conditions in [
+			json!([{"op": "oneOf", "field": "notes", "value": "lunch", "type": "string"}]),
+			json!({"op": "is"}),
+		] {
+			let refused = actual_loads(&stored("dropped", conditions.clone(), set_notes.clone()));
+			assert!(
+				matches!(&refused, Err(CoreError::Invalid(message)) if message == "Actual wouldn't accept this rule."),
+				"{conditions}: {refused:?}"
+			);
+		}
+		assert!(actual_loads(&stored("kept", json!([]), set_notes)).is_ok());
 	}
 
 	fn stored(id: &str, conditions: Json, actions: Json) -> Rule {
@@ -2214,7 +2229,7 @@ mod tests {
 		);
 		assert_eq!(
 			ParsedRule::parse(&saved).support(),
-			RuleSupport::ReadOnly(vec!["a template action".into()])
+			RuleSupport::ReadOnly(vec!["an action that fills in text from a template".into()])
 		);
 
 		for refused in [

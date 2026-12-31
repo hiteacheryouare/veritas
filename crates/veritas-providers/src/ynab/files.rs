@@ -266,7 +266,7 @@ struct Owned {
 
 fn unzip(file: &InputFile<'_>, limit: usize, spent: &mut usize) -> Result<Vec<Owned>, ImportError> {
 	let unreadable =
-		|| ImportError::Malformed(format!("Veritas couldn't read {} as a zip.", file.name));
+		|| ImportError::Malformed(format!("We couldn't read {} as a zip file.", file.name));
 	let mut archive = zip::ZipArchive::new(Cursor::new(file.bytes)).map_err(|_| unreadable())?;
 	if archive.len() > MAX_ZIP_ENTRIES {
 		return Err(ImportError::Malformed(format!(
@@ -306,7 +306,7 @@ fn unzip(file: &InputFile<'_>, limit: usize, spent: &mut usize) -> Result<Vec<Ow
 fn expand(files: &[InputFile<'_>], limit: usize) -> Result<Vec<Owned>, ImportError> {
 	if files.len() > MAX_ZIP_ENTRIES {
 		return Err(ImportError::Malformed(format!(
-			"Choose at most {MAX_ZIP_ENTRIES} files. A YNAB export is a zip, or the register and plan files."
+			"Choose {MAX_ZIP_ENTRIES} files at most: a YNAB export is one zip, or its register and plan files."
 		)));
 	}
 	let mut out = Vec::new();
@@ -334,7 +334,7 @@ fn table_of(owned: &Owned) -> Result<(Delimiter, CsvFile), ImportError> {
 	let text = decode_csv(&owned.bytes)?.text;
 	let delimiter = propose_delimiter(&text).ok_or_else(|| {
 		ImportError::Malformed(format!(
-			"Veritas couldn't tell how the cells in {} are separated.",
+			"We couldn't tell how the cells in {} are separated.",
 			owned.name
 		))
 	})?;
@@ -352,11 +352,12 @@ fn table_of(owned: &Owned) -> Result<(Delimiter, CsvFile), ImportError> {
 
 fn refusal_for(name: &str, named: Option<Kind>, looks: Looks) -> Option<String> {
 	match (named, looks) {
-		(_, Looks::YnabFour) => {
-			Some("This looks like a YNAB 4 export. Veritas reads YNAB's current export.".to_owned())
-		}
+		(_, Looks::YnabFour) => Some(
+			"This looks like a YNAB 4 export, and we read only the export from today's YNAB."
+				.to_owned(),
+		),
 		(_, Looks::Bank) => Some(format!("{name} looks like a bank file, not a YNAB export.")),
-		(_, Looks::Unknown) => Some(format!("Veritas doesn't recognize {name} as a YNAB file.")),
+		(_, Looks::Unknown) => Some(format!("{name} doesn't look like a YNAB file.")),
 		(Some(Kind::Register), Looks::Plan) | (Some(Kind::Plan), Looks::Register) => {
 			let (named, looks) = match named {
 				Some(kind) => (
@@ -403,7 +404,7 @@ pub fn open_up_to(files: &[InputFile<'_>], limit: usize) -> Result<Opened, Impor
 			Looks::Register => {
 				if register.is_some() {
 					return Err(ImportError::Malformed(
-						"More than one register file was chosen. Choose one.".to_owned(),
+						"Choose only one register file.".to_owned(),
 					));
 				}
 				let columns = register_columns(&csv)?;
@@ -417,7 +418,7 @@ pub fn open_up_to(files: &[InputFile<'_>], limit: usize) -> Result<Opened, Impor
 			Looks::Plan => {
 				if plan.is_some() {
 					return Err(ImportError::Malformed(
-						"More than one plan file was chosen. Choose one.".to_owned(),
+						"Choose only one plan file.".to_owned(),
 					));
 				}
 				plan = Some(match plan_columns(&csv) {
@@ -505,7 +506,7 @@ mod tests {
 		let error = open(&[file("Register.csv", text)]).unwrap_err();
 		assert_eq!(
 			error.to_string(),
-			"This looks like a YNAB 4 export. Veritas reads YNAB's current export."
+			"This looks like a YNAB 4 export, and we read only the export from today's YNAB."
 		);
 	}
 

@@ -18,7 +18,7 @@ extension StubAccounts {
 		("student_loan", "Student loan", .loan, "Money you borrowed to pay for school."),
 		("mortgage", "Mortgage", .loan, "A loan you took to buy a home."),
 		("auto_loan", "Auto loan", .loan, "A loan you took to buy a vehicle."),
-		("personal_loan", "Personal loan", .loan, "A loan from a bank or lender that was not for one specific purchase."),
+		("personal_loan", "Personal loan", .loan, "A loan from a bank or lender that wasn't for one specific purchase."),
 		("other_loan", "Other loan", .loan, "Any other debt you keep outside your budget.")
 	]
 

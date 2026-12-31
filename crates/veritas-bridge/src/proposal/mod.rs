@@ -13,7 +13,8 @@ pub use resolve::{
 	AccountEntry, CategoryEntry, Check, FROM_TO_BUDGET_EXPECT, GoalEntry, INCOME_MOVE, INCOME_SET,
 	Kind, MonthFigures, OUTSIDE_BUDGET, PayeeEntry, Pick, Resolution, ResolvedAction,
 	ResolvedCondition, ResolvedOp, ResolvedRuleValue, SPLIT_PARENT, Slot, Stale,
-	TO_TO_BUDGET_EXPECT, TransactionEntry, Unresolved, Vocabulary, category_refusal, resolve,
+	TO_BUDGET_EXPECT_CARD, TO_TO_BUDGET_EXPECT, TransactionEntry, Unresolved, Vocabulary,
+	category_refusal, resolve,
 };
 
 use veritas_domain::{CivilDate, YearMonth};
@@ -28,6 +29,7 @@ pub const MAX_PENDING_FROM_BRIDGE: usize = 20;
 pub const TITLE_CHARS: usize = 120;
 pub const REASON_CHARS: usize = 280;
 pub const CHANGE_ID_CHARS: usize = 64;
+pub const AMOUNT_CHARS: usize = 24;
 pub const RULE_PARTS: usize = 10;
 
 const INSTRUCTIONS: &str = include_str!("../../../../docs/ai/veritas-proposal.md");
@@ -68,7 +70,7 @@ impl Refusal {
 					.to_owned()
 			}
 			Refusal::SeveralProposals(count) => {
-				format!("The text holds {count} sets of suggestions. Paste them one at a time.")
+				format!("This holds {count} sets of suggestions, so paste them one at a time.")
 			}
 			Refusal::NotJson(reason) => format!("We can't read the code in this reply because it isn't valid JSON ({reason}). Ask the AI app to send it again."),
 			Refusal::NotAProposal => {
@@ -120,13 +122,38 @@ pub enum Problem {
 	/// An op this Veritas doesn't know, perhaps from a newer one.
 	Unsupported,
 	Invalid(String),
+	/// Worded plainly for the person's card, and with the wire's names for
+	/// the AI app.
+	Worded {
+		card: &'static str,
+		ai: &'static str,
+	},
+	/// What the AI app sent, in a card line that stands on its own and tells
+	/// the person what to ask, and in the AI app's own line.
+	Sent {
+		card: String,
+		ai: String,
+	},
 }
 
 impl Problem {
-	pub fn message(&self, op: &str) -> String {
+	/// What the person's suggestion card says.
+	pub fn message(&self) -> String {
+		match self {
+			Problem::Unsupported => "We can't make this kind of change.".to_owned(),
+			Problem::Invalid(reason) => reason.clone(),
+			Problem::Worded { card, .. } => (*card).to_owned(),
+			Problem::Sent { card, .. } => card.clone(),
+		}
+	}
+
+	/// What the AI app reads, with the op and field names it sent.
+	pub fn ai_message(&self, op: &str) -> String {
 		match self {
 			Problem::Unsupported => format!("We can't make this kind of change ({op})."),
 			Problem::Invalid(reason) => reason.clone(),
+			Problem::Worded { ai, .. } => (*ai).to_owned(),
+			Problem::Sent { ai, .. } => ai.clone(),
 		}
 	}
 }

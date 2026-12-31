@@ -26,14 +26,14 @@ use std::thread::Thread;
 use serde_json::Value;
 use veritas_ffi::{
 	ActualExportOptions, BillAmount, BillDate, BillDraft, BillFrequency, BillPayment, BillRepeat,
-	BillRepeatEnd, BillRest, CancelToken, CategoryKind, Change, Command, CsvImportRequest,
-	CsvMapperRequest, EntityKind, ImportChoice, ImportInterestFigure, ImportRequest,
-	ImportRowAction, ImportRowStatus, InterestArrives, InterestBasis, InterestCommand,
-	InterestCompounds, InterestPosting, InterestRateDraft, KindTarget, LoanBillSwitch,
-	LoanChargedOnAdded, LoanDetails, LoanInterestMethod, LoanPaying, LoanPaymentDraft, LoanStretch,
-	Month, NewAccount, NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle, RegisterFilter,
-	RegisterRow, RegisterScope, RegisterSort, RegisterSortKey, SavingsInterest, Session, TaxBucket,
-	TransactionDraft,
+	BillRepeatEnd, BillRest, BudgetMonth, BudgetPlace, CancelToken, CategoryKind, Change, Command,
+	CsvImportRequest, CsvMapperRequest, EntityKind, GoalState, GoalSummary, ImportChoice,
+	ImportInterestFigure, ImportRequest, ImportRowAction, ImportRowStatus, InterestArrives,
+	InterestBasis, InterestCommand, InterestCompounds, InterestPosting, InterestRateDraft,
+	KindTarget, LoanBillSwitch, LoanChargedOnAdded, LoanDetails, LoanInterestMethod, LoanPaying,
+	LoanPaymentDraft, LoanStretch, Month, NewAccount, NewAccountKind, NewBudgetOptions,
+	NumberFormat, NumberStyle, RegisterFilter, RegisterRow, RegisterScope, RegisterSort,
+	RegisterSortKey, SavingsInterest, Session, SplitRow, TaxBucket, TransactionDraft,
 };
 
 struct Unpark(Thread);
@@ -146,11 +146,15 @@ const ON_BUDGET: [&str; 2] = [CHECKING, SAVINGS];
 
 /// The household's money as the bank and the lenders would work it out.
 #[derive(Debug, Clone, Default)]
-struct Ledger(Vec<Entry>);
+struct Ledger {
+	entries: Vec<Entry>,
+	/// What a figure of ours is rounded to: 1 for a cent, 100 for a yen.
+	unit: i64,
+}
 
 impl Ledger {
 	fn put(&mut self, date: &str, account: &'static str, amount: i64, what: What) {
-		self.0.push(Entry {
+		self.entries.push(Entry {
 			date: date.to_owned(),
 			account,
 			amount,
@@ -159,14 +163,14 @@ impl Ledger {
 	}
 
 	fn balance(&self, account: &str, on: &str) -> i64 {
-		let rows = self.0.iter();
+		let rows = self.entries.iter();
 		rows.filter(|row| row.account == account && row.date.as_str() <= on)
 			.map(|row| row.amount)
 			.sum()
 	}
 
 	fn sum(&self, what: &[What], from: &str, to: &str) -> i64 {
-		let rows = self.0.iter().filter(|row| what.contains(&row.what));
+		let rows = self.entries.iter().filter(|row| what.contains(&row.what));
 		rows.filter(|row| (from..=to).contains(&row.date.as_str()))
 			.map(|row| row.amount)
 			.sum()
@@ -179,26 +183,30 @@ impl Ledger {
 			let day_factor = (1.0 + apy(&on)).powf(1.0 / 365.0) - 1.0;
 			built += (self.balance(account, &on) as f64 + built) * day_factor;
 		}
-		built.round() as i64
+		self.rounded(built)
+	}
+
+	fn rounded(&self, built: f64) -> i64 {
+		(built / self.unit as f64).round() as i64 * self.unit
 	}
 
 	/// A mortgage's month, on what it owed on the due date before.
 	fn mortgage_month(&self, due_before: &str) -> i64 {
-		(-self.balance(HOME, due_before) as f64 * 0.04625 / 12.0).round() as i64
+		self.rounded(-self.balance(HOME, due_before) as f64 * 0.04625 / 12.0)
 	}
 
 	/// The student loan's days from `from` through `to`.
 	fn study_days(&self, from: &str, to: &str) -> i64 {
 		let mut built = 0.0_f64;
 		for on in days(from, to) {
-			let rows = self.0.iter().filter(|row| row.account == STUDY);
+			let rows = self.entries.iter().filter(|row| row.account == STUDY);
 			let charged = charged(
 				rows.filter(|row| row.date <= on)
 					.map(|row| (row.amount, row.what == What::Principal)),
 			);
 			built += charged as f64 * 0.068 / 365.25;
 		}
-		built.round() as i64
+		self.rounded(built)
 	}
 }
 
@@ -264,15 +272,19 @@ fn new_category(session: &Session, name: &str, income: bool) -> String {
 impl Household {
 	/// December 31, 2026: everything is set up and nothing has happened yet.
 	fn new() -> Self {
+		Self::in_currency("USD")
+	}
+
+	fn in_currency(code: &str) -> Self {
 		let scratch = Scratch::new();
 		let today = "2026-12-31".to_owned();
 		let session = block_on(Session::create_budget(
 			"Household".to_owned(),
 			scratch.join("budget"),
 			NumberFormat {
-				currency: Some("USD".to_owned()),
+				currency: Some(code.to_owned()),
 				style: NumberStyle::CommaDot,
-				hide_decimals: false,
+				hide_decimals: code != "USD",
 				symbol_first: None,
 				symbol_space: None,
 			},
@@ -286,7 +298,10 @@ impl Household {
 		))
 		.unwrap();
 		let mut ids = BTreeMap::new();
-		let mut ledger = Ledger::default();
+		let mut ledger = Ledger {
+			unit: if code == "USD" { 1 } else { 100 },
+			..Ledger::default()
+		};
 		for (name, kind, starting) in [
 			(CHECKING, NewAccountKind::Checking, 2_500_000),
 			(SAVINGS, NewAccountKind::Savings, 1_000_000),
@@ -418,10 +433,21 @@ impl Household {
 	}
 
 	fn tell(&self, command: InterestCommand) {
-		self.act(Command::Interest {
+		self.act(self.agreed(command));
+	}
+
+	/// The command once the person agreed to what it changes.
+	fn agreed(&self, command: InterestCommand) -> Command {
+		let today = self.today.clone();
+		let shown = self
+			.session
+			.interest_changes(command.clone(), today.clone());
+		Command::Interest {
 			command,
-			today: self.today.clone(),
-		});
+			today,
+			shown: shown.ok().flatten(),
+			previewed: None,
+		}
 	}
 
 	fn loan_details(&self, loan: &str) -> LoanDetails {
@@ -653,7 +679,12 @@ impl Household {
 			let expenses = -paid_out - added;
 			let principal: i64 = [HOME, STUDY]
 				.iter()
-				.flat_map(|loan| ledger.0.iter().filter(move |row| row.account == *loan))
+				.flat_map(|loan| {
+					ledger
+						.entries
+						.iter()
+						.filter(move |row| row.account == *loan)
+				})
 				.filter(|row| row.what == What::Principal)
 				.filter(|row| (first.as_str()..=last.as_str()).contains(&row.date.as_str()))
 				.map(|row| row.amount)
@@ -967,6 +998,7 @@ impl Household {
 		self.tell(InterestCommand::Add {
 			account_id: self.id(SAVINGS),
 			end: end.to_owned(),
+			unpaid_id: None,
 		});
 		self.ledger.put(end, SAVINGS, figure, What::SavingsInterest);
 	}
@@ -982,8 +1014,8 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 	home.on("2027-01-01");
 	home.defer_study();
 	let interest = home.record_payment(HOME, "2027-01-01", 204_000, 45_000);
-	assert_eq!(interest, 115_625);
-	home.paid("2027-01-01", HOME, [115_625, 45_000, 43_375]);
+	assert_eq!(interest, home.ledger.rounded(115_625.0));
+	home.paid("2027-01-01", HOME, [interest, 45_000, 159_000 - interest]);
 	home.live(1);
 	home.on("2027-01-31");
 	assert!(home.waiting().is_empty(), "the day isn't over");
@@ -1020,6 +1052,7 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 					end,
 					date: "2027-03-01".to_owned(),
 					amount: 3_330,
+					unpaid_id: None,
 				});
 				home.ledger
 					.put("2027-03-01", SAVINGS, 3_330, What::SavingsInterest);
@@ -1038,6 +1071,7 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 				home.tell(InterestCommand::Skip {
 					account_id: home.id(SAVINGS),
 					end,
+					unpaid_id: None,
 				});
 				assert!(home.waiting().is_empty());
 			}
@@ -1055,8 +1089,9 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 				home.tell(InterestCommand::UseNew {
 					account_id: home.id(SAVINGS),
 					end: end.clone(),
+					unpaid_id: None,
 				});
-				home.ledger.0.pop();
+				home.ledger.entries.pop();
 				assert_ne!(figure, old);
 				home.ledger
 					.put(&end, SAVINGS, figure, What::SavingsInterest);
@@ -1083,7 +1118,7 @@ fn a_year(home: &mut Household, mut partway: impl FnMut(&mut Household, u32)) {
 				home.agrees("October as an estimate");
 				let found = home.import_interest("2027-11-01", figure - 5);
 				assert_eq!(found, ImportInterestFigure::Estimate);
-				home.ledger.0.pop();
+				home.ledger.entries.pop();
 				home.ledger
 					.put("2027-11-01", SAVINGS, figure - 5, What::SavingsInterest);
 			}
@@ -1159,7 +1194,7 @@ fn a_households_year_of_interest_agrees_everywhere() {
 	assert!(home.session.accounts().unwrap().accounts.is_empty());
 	assert_eq!(home.redo_everything(), steps);
 	home.agrees("everything undone and done again");
-	assert_eq!(home.ledger.0.len(), first.0.len());
+	assert_eq!(home.ledger.entries.len(), first.entries.len());
 }
 
 #[test]
@@ -1198,6 +1233,366 @@ fn a_year_of_interest_survives_trips_through_actual_partway() {
 	assert_eq!(balances_in_actual(&oracle, &zip), expected);
 }
 
+impl Household {
+	fn budget_of(&self, month: u32) -> BudgetMonth {
+		let month = Month { year: 2027, month };
+		self.session
+			.budget_month(month, self.today.clone())
+			.unwrap()
+	}
+
+	/// Every envelope and To Budget hold exactly what the accounts do.
+	fn budget_holds_the_cash(&self, month: u32, when: &str) {
+		let sheet = self.budget_of(month);
+		let spending = sheet.groups.iter().filter(|group| !group.is_income);
+		let held: i64 = spending
+			.flat_map(|group| &group.envelopes)
+			.map(|envelope| envelope.available)
+			.sum();
+		let accounts = self.session.accounts().unwrap().accounts.into_iter();
+		let cash = accounts.filter(|account| !account.off_budget);
+		let cash: i64 = cash.map(|account| account.total).sum();
+		assert_eq!(held + sheet.to_budget, cash, "{when}");
+	}
+
+	fn goal(&self) -> GoalSummary {
+		let goals = self.session.goals(self.today.clone()).unwrap().goals;
+		goals
+			.into_iter()
+			.find(|goal| goal.name == "New roof")
+			.unwrap()
+	}
+
+	fn goal_is(&self, state: GoalState, available: i64, spent: i64, when: &str) {
+		let goal = self.goal();
+		assert_eq!(
+			(goal.state, goal.available, goal.spent),
+			(state, available, spent),
+			"{when}"
+		);
+	}
+
+	/// Income, expenses and Net profit for one month.
+	fn profit(&self, month: u32) -> [i64; 3] {
+		let month = Month { year: 2027, month };
+		let report = block_on(self.session.net_profit(month, month, CancelToken::new()));
+		let total = report.unwrap().total;
+		[
+			total.income.total,
+			total.expenses.total,
+			total.net_profit.total,
+		]
+	}
+
+	fn file(&self, row: &RegisterRow, category: &str) {
+		self.act(Command::EditTransaction {
+			transaction_id: row.id.clone(),
+			transaction: TransactionDraft {
+				id: None,
+				account_id: row.account_id.clone(),
+				date: row.date.clone(),
+				amount: row.amount,
+				payee_id: row.payee_id.clone(),
+				payee_name: None,
+				category_id: Some(category.to_owned()),
+				notes: row.notes.clone(),
+				cleared: row.cleared,
+				splits: Vec::new(),
+			},
+		});
+	}
+}
+
+fn split(rows: &[(Option<&str>, i64)]) -> Vec<SplitRow> {
+	let rows = rows.iter().map(|(category, amount)| SplitRow {
+		place: BudgetPlace {
+			category_id: category.map(str::to_owned),
+		},
+		amount: *amount,
+	});
+	rows.collect()
+}
+
+/// A goal through interest coming in, going out and paying a loan's interest,
+/// then closing with money left.
+#[test]
+fn a_goals_envelope_follows_every_way_interest_reaches_it() {
+	let mut home = Household::new();
+	home.on("2027-01-01");
+	home.live(1);
+	home.act(Command::CreateGoal {
+		name: "New roof".to_owned(),
+		target: 50_000,
+		target_date: None,
+		icon: None,
+		color: None,
+	});
+	let envelope = home.goal().category_id;
+	let budget = |home: &Household, month, amount| {
+		home.act(Command::SetBudget {
+			month: Month { year: 2027, month },
+			category_id: envelope.clone(),
+			amount,
+		});
+	};
+	budget(&home, 1, 46_500);
+	home.goal_is(GoalState::Active, 46_500, 0, "set aside");
+
+	// A goal isn't somewhere interest can be sent.
+	let shows = home
+		.session
+		.account_interest(home.id(SAVINGS), home.today.clone());
+	let mut interest = shows.unwrap().savings.unwrap().interest;
+	interest.category_id = Some(envelope.clone());
+	let refused = home.session.perform(Command::Interest {
+		command: InterestCommand::SaveSavings {
+			account_id: home.id(SAVINGS),
+			interest,
+		},
+		today: home.today.clone(),
+		shown: None,
+		previewed: None,
+	});
+	assert!(refused.is_err(), "{refused:?}");
+
+	// January's interest arrives. It's money to budget, and the goal is untouched.
+	home.on("2027-02-02");
+	let (end, earned) = home.waiting()[0].clone();
+	assert_eq!(
+		earned,
+		home.ledger
+			.earns(SAVINGS, "2027-01-01", "2027-01-31", |_| 0.044)
+	);
+	let to_budget = home.budget_of(1).to_budget;
+	home.tell(InterestCommand::Add {
+		account_id: home.id(SAVINGS),
+		end: end.clone(),
+		unpaid_id: None,
+	});
+	assert_eq!(home.budget_of(1).to_budget, to_budget + earned);
+	home.goal_is(GoalState::Active, 46_500, 0, "interest is to budget");
+	home.budget_holds_the_cash(1, "January's interest");
+	let food = 61_717;
+	assert_eq!(
+		home.profit(1),
+		[700_000 + earned, food, 700_000 + earned - food]
+	);
+
+	// They file it in the goal's envelope by hand, which reaches the target.
+	let row = home.register(SAVINGS).pop().unwrap();
+	assert_eq!((row.date.as_str(), row.amount), (end.as_str(), earned));
+	home.file(&row, &envelope);
+	home.goal_is(
+		GoalState::Reached,
+		46_500 + earned,
+		-earned,
+		"filed in the goal",
+	);
+	assert_eq!(home.budget_of(1).to_budget, to_budget);
+	home.budget_holds_the_cash(1, "filed in the goal");
+	assert_eq!(
+		home.profit(1),
+		[700_000, food - earned, 700_000 + earned - food]
+	);
+	assert!(home.waiting().is_empty(), "January isn't asked about again");
+
+	// A lower rate from January 11 offers less, and Update takes it from the goal.
+	// A goal once reached stays so (DEBT-8.2).
+	home.tell(InterestCommand::SetRate {
+		account_id: home.id(SAVINGS),
+		rate: apy(Some("2027-01-11"), 2_000_000),
+	});
+	let rate = |on: &str| if on < "2027-01-11" { 0.044 } else { 0.02 };
+	let less = home.ledger.earns(SAVINGS, "2027-01-01", "2027-01-31", rate);
+	let revised = home
+		.session
+		.account_interest(home.id(SAVINGS), home.today.clone())
+		.unwrap()
+		.revised;
+	assert_eq!((revised[0].recorded, revised[0].now), (earned, less));
+	home.tell(InterestCommand::UseNew {
+		account_id: home.id(SAVINGS),
+		end,
+		unpaid_id: None,
+	});
+	home.goal_is(
+		GoalState::ReachedSpent,
+		46_500 + less,
+		-less,
+		"Update took it below the target",
+	);
+	home.budget_holds_the_cash(1, "after Update");
+	home.session.undo().unwrap();
+	home.goal_is(
+		GoalState::Reached,
+		46_500 + earned,
+		-earned,
+		"Update undone",
+	);
+	home.session.redo().unwrap();
+
+	// The mortgage's interest is paid from the goal.
+	let mut draft = LoanPaymentDraft {
+		id: None,
+		from_account_id: home.id(CHECKING),
+		loan_account_id: home.id(HOME),
+		date: "2027-02-01".to_owned(),
+		total: 408_000,
+		interest: 0,
+		escrow: 0,
+		fees: 0,
+		principal_category_id: home.categories.principal.clone(),
+		interest_category_id: Some(envelope.clone()),
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: false,
+		fund_principal: false,
+		sides: Vec::new(),
+	};
+	let due = home.session.loan_payment_preview(draft.clone()).unwrap();
+	draft.interest = due.due.unwrap().interest.unwrap();
+	let paid = draft.interest;
+	assert_eq!(paid, 2 * 115_625, "January and February");
+	budget(&home, 2, paid + 10_000);
+	home.goal_is(
+		GoalState::Reached,
+		56_500 + less + paid,
+		-less,
+		"budgeted for the interest",
+	);
+	home.act(Command::RecordLoanPayment {
+		payment: draft.clone(),
+	});
+	let left = 56_500 + less;
+	home.goal_is(
+		GoalState::Reached,
+		left,
+		paid - less,
+		"the loan's interest is spending",
+	);
+	home.budget_holds_the_cash(2, "the loan's interest");
+	assert_eq!(home.profit(2), [0, paid, -paid]);
+
+	// Interest added to a loan nobody pays is an expense in no envelope.
+	home.defer_study();
+	home.on("2027-03-01");
+	let study = home.register(STUDY).into_iter();
+	let added: i64 = study
+		.filter(|row| row.date == "2027-02-28")
+		.map(|row| -row.amount)
+		.sum();
+	assert_eq!(added, 6_255);
+	home.goal_is(
+		GoalState::Reached,
+		left,
+		paid - less,
+		"added to the student loan",
+	);
+	home.budget_holds_the_cash(3, "added to the student loan");
+
+	// It closes, and what's left is given out.
+	let before = home.budget_of(3);
+	home.act(Command::CloseGoal {
+		goal_id: home.goal().id,
+		balance: left,
+		rows: split(&[
+			(Some(&home.categories.groceries), 20_000),
+			(None, left - 20_000),
+		]),
+		move_later_to: None,
+	});
+	home.goal_is(GoalState::Closed, 0, paid - less, "closed");
+	let after = home.budget_of(3);
+	assert_eq!(after.to_budget, before.to_budget + left - 20_000);
+	home.budget_holds_the_cash(3, "closed");
+	assert_eq!(home.profit(2), [0, paid + added, -paid - added]);
+
+	assert!(!home.goal().new_activity);
+
+	// The next payment opens with no envelope for its interest, and one
+	// recorded in the closed goal's all the same says it was spent from.
+	let next = home
+		.session
+		.loan_payment_defaults(home.id(HOME), home.today.clone())
+		.unwrap();
+	assert_eq!(next.interest_category_id, None);
+	assert_eq!(
+		next.principal_category_id,
+		Some(home.categories.principal.clone())
+	);
+	draft.date = "2027-03-01".to_owned();
+	draft.interest = next.interest.unwrap();
+	home.ledger
+		.put("2027-02-01", HOME, 408_000 - paid, What::Principal);
+	assert_eq!(draft.interest, home.ledger.mortgage_month("2027-02-01"));
+	home.act(Command::RecordLoanPayment {
+		payment: draft.clone(),
+	});
+	let goal = home.goal();
+	assert!(goal.new_activity);
+	assert_eq!(
+		(goal.state, goal.available),
+		(GoalState::Closed, -draft.interest)
+	);
+	home.budget_holds_the_cash(3, "a payment from the closed goal");
+	home.session.undo().unwrap();
+	assert!(!home.goal().new_activity);
+
+	let sheets = [1, 2, 3].map(|month| home.budget_of(month));
+	let goal = home.goal();
+	home.quit_and_reopen("reopened");
+	assert_eq!([1, 2, 3].map(|month| home.budget_of(month)), sheets);
+	assert_eq!(home.goal(), goal);
+	home.go_through_actual("back");
+	let money = |sheets: &[BudgetMonth; 3]| {
+		sheets
+			.each_ref()
+			.map(|sheet| (sheet.to_budget, sheet.available, sheet.spent, sheet.income))
+	};
+	let back = [1, 2, 3].map(|month| home.budget_of(month));
+	assert_eq!(money(&back), money(&sheets));
+}
+
+/// INT-9.2: a yen is stored as hundredths like a dollar, and every figure of
+/// ours is a whole one.
+#[test]
+fn a_year_of_interest_agrees_everywhere_without_decimal_places() {
+	for code in ["JPY", "KRW"] {
+		let mut home = Household::in_currency(code);
+		a_year(&mut home, |home, month| match month {
+			4 | 10 => home.quit_and_reopen(&format!("reopened-{month}")),
+			2 | 7 => home.go_through_actual(&format!("back-{month}")),
+			_ => {}
+		});
+		let format = home.session.overview(home.today.clone()).unwrap();
+		assert_eq!(
+			format.number_format.unwrap().currency,
+			Some(code.to_owned())
+		);
+		let ours = [What::OffBudgetInterest, What::LoanInterestAdded];
+		let mut ours = home
+			.ledger
+			.entries
+			.iter()
+			.filter(|row| ours.contains(&row.what));
+		assert!(ours.all(|row| row.amount % 100 == 0), "{code}");
+		let zip = home.export_to_actual("year.zip");
+		let Some(oracle) = oracle() else {
+			continue;
+		};
+		let expected = ACCOUNTS.iter().map(|account| {
+			let balance = home.ledger.balance(account, "2027-12-31");
+			((*account).to_owned(), balance)
+		});
+		assert_eq!(
+			balances_in_actual(&oracle, &zip),
+			expected.collect::<BTreeMap<_, _>>(),
+			"{code}"
+		);
+	}
+}
+
 /// Savings with January an estimate, February the person's own figure and
 /// March and April waiting, then the bank's lines for all four in one file.
 fn four_months_and_the_banks_file() -> (Household, Vec<(&'static str, i64, &'static str)>) {
@@ -1209,6 +1604,7 @@ fn four_months_and_the_banks_file() -> (Household, Vec<(&'static str, i64, &'sta
 		end: "2027-02-28".to_owned(),
 		date: "2027-03-01".to_owned(),
 		amount: 3_330,
+		unpaid_id: None,
 	});
 	home.on("2027-05-02");
 	assert_eq!(home.waiting().len(), 2);
@@ -1747,10 +2143,7 @@ impl Storm {
 	}
 
 	fn tell(&mut self, what: &str, command: InterestCommand) -> bool {
-		let said = self.home.session.perform(Command::Interest {
-			command,
-			today: self.home.today.clone(),
-		});
+		let said = self.home.session.perform(self.home.agreed(command));
 		let result = said
 			.as_ref()
 			.map_or_else(ToString::to_string, |_| "ok".to_owned());
@@ -2072,16 +2465,19 @@ impl Storm {
 			0 | 1 => InterestCommand::Add {
 				account_id: id,
 				end,
+				unpaid_id: None,
 			},
 			2 => InterestCommand::Skip {
 				account_id: id,
 				end,
+				unpaid_id: None,
 			},
 			3 => InterestCommand::AddOwn {
 				account_id: id,
 				end,
 				date: self.home.today.clone(),
 				amount: figure + 1 + self.dice.roll(40),
+				unpaid_id: None,
 			},
 			_ => InterestCommand::AddAll { account_id: None },
 		};
@@ -2161,9 +2557,23 @@ impl Storm {
 		};
 		let end = first.end.clone();
 		if self.dice.roll(3) == 0 {
-			self.tell("Keep", InterestCommand::Keep { account_id, end });
+			self.tell(
+				"Keep",
+				InterestCommand::Keep {
+					account_id,
+					end,
+					unpaid_id: None,
+				},
+			);
 		} else {
-			self.tell("Update", InterestCommand::UseNew { account_id, end });
+			self.tell(
+				"Update",
+				InterestCommand::UseNew {
+					account_id,
+					end,
+					unpaid_id: None,
+				},
+			);
 		}
 	}
 

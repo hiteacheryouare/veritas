@@ -6,11 +6,11 @@ import VeritasCore
 /// without breaking a budget.
 public enum ErrorSample: String, CaseIterable, Sendable {
 	case pages, saveFailed, inTrash, deleted, missing, replaced, savingWorksAgain
-	case change, open, creating, importing, export
+	case change, open, creating, importing, export, maintaining
 	case olderActual, notActual, file, bug, refused, damagedImport
 
 	public static let troubles: [ErrorSample] = [.saveFailed, .inTrash, .deleted, .missing, .replaced, .savingWorksAgain]
-	public static let alerts: [ErrorSample] = [.change, .open, .creating, .importing, .export, .olderActual, .notActual, .file, .bug, .refused, .damagedImport]
+	public static let alerts: [ErrorSample] = [.change, .open, .creating, .importing, .export, .maintaining, .olderActual, .notActual, .file, .bug, .refused, .damagedImport]
 
 	public var title: String {
 		switch self {
@@ -26,6 +26,7 @@ public enum ErrorSample: String, CaseIterable, Sendable {
 		case .creating: "Budget Not Created"
 		case .importing: "Budget Not Imported"
 		case .export: "Budget Not Exported"
+		case .maintaining: "Entries Not Added"
 		case .olderActual: "Older Actual File"
 		case .notActual: "Not an Actual File"
 		case .file: "File Not Readable"
@@ -60,6 +61,7 @@ extension WorkspaceModel {
 		case .creating: present(storage, during: .creating, retry: retry)
 		case .importing: present(storage, during: .importing, retry: retry)
 		case .export: present(storage, during: .export, retry: retry)
+		case .maintaining: present(storage, during: .maintaining)
 		case .olderActual: present(FfiError.UpgradeInActualFirst(required: "26.12.0"), during: .importing)
 		case .notActual: present(FfiError.NotAnActualBudget(message: "The zip has no db.sqlite."), during: .importing)
 		case .file: present(FfiError.Io(message: "Can't read Household.zip. Check that the file still exists."))

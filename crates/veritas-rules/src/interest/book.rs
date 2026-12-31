@@ -1,14 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	Account, AccountId, AccountRate, BudgetData, CategoryId, CivilDate, CoreError, InterestPeriod,
-	LoanMethod, Money, PayeeId, Posting, SpanReason, SplitRole, Transaction, TransactionId,
-	day_after, day_before, days_between, interest_day_from,
+	AccountId, AccountInterest, AccountRate, BudgetData, CategoryId, CivilDate, CoreError,
+	HeldDays, InterestPeriod, LoanMethod, Money, PayeeId, PeriodStatus, Posting, SpanReason,
+	SplitRole, Transaction, TransactionId, UnpaidFigure, UnpaidFigureId, day_after, day_before,
+	days_between, interest_day_from,
 };
 
 use super::{
-	Line, LoanInterest, LoanPayment, SavingsInterest, Tile, TileState, Unpaid, is_adjustment,
-	month_rated_on,
+	Before, Line, LoanInterest, LoanPayment, SavingsInterest, Tile, TileState, Unpaid,
+	is_adjustment, month_rated_on,
 };
 use crate::bills_page::live;
 use crate::linked::LinkedRows;
@@ -43,12 +44,48 @@ pub struct Entry {
 	pub maybe: Option<TransactionId>,
 	/// The day the account was reconciled, when that is past its end (INT-6.5).
 	pub reconciled: Option<CivilDate>,
+	pub holds: Option<HeldDays>,
+	/// The unpaid interest a person typed that it is, instead of a period's
+	/// (INT-11.1).
+	pub unpaid: Option<UnpaidFigureId>,
+	/// How much of it later payments may have paid, above 0, while it waits
+	/// (INT-4.1h).
+	pub may_be_paid: Option<Money>,
 }
 
 impl Entry {
 	/// Whether it asks something other than how much it is.
 	pub fn asks(&self) -> bool {
 		self.maybe.is_some() || self.reconciled.is_some()
+	}
+
+	/// Whether Add All leaves it to the person: it asks something, or a payment
+	/// may have paid some of it.
+	pub fn is_answered_alone(&self) -> bool {
+		self.asks() || self.may_be_paid.is_some()
+	}
+
+	/// Whether it is the entry of a period or of a figure.
+	pub fn is_of(&self, unpaid: Option<&UnpaidFigureId>, end: CivilDate) -> bool {
+		self.unpaid.as_ref() == unpaid && self.end == end
+	}
+
+	/// The record of what became of a period.
+	pub fn record(
+		&self,
+		status: PeriodStatus,
+		transaction: Option<TransactionId>,
+		computed: Option<Money>,
+	) -> InterestPeriod {
+		InterestPeriod {
+			account: self.account.clone(),
+			start: self.start,
+			end: self.end,
+			status,
+			transaction,
+			computed,
+			holds: self.holds,
+		}
 	}
 }
 
@@ -66,9 +103,30 @@ type Rated<'a> = (Option<&'a AccountRate>, CivilDate, CivilDate);
 /// A booked estimate that would come to something else now (INT-6.6).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Revised {
-	pub period: InterestPeriod,
+	pub of: Answered,
+	pub row: TransactionId,
+	pub start: CivilDate,
+	pub end: CivilDate,
 	pub recorded: Money,
 	pub now: Money,
+	/// The days `now` is for.
+	pub holds: Option<HeldDays>,
+}
+
+/// The record a booked estimate was added with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answered {
+	Period(InterestPeriod),
+	Unpaid(UnpaidFigure),
+}
+
+impl Revised {
+	pub fn unpaid(&self) -> Option<&UnpaidFigureId> {
+		match &self.of {
+			Answered::Period(_) => None,
+			Answered::Unpaid(figure) => Some(&figure.id),
+		}
+	}
 }
 
 /// What we ask about a loan, once each (INT-4.1c, INT-4.1f).
@@ -102,19 +160,50 @@ pub struct Overlap {
 	pub counted_twice: Money,
 }
 
-/// The day the account was last reconciled.
-fn reconciled_on(account: &Account) -> Option<CivilDate> {
+/// The person's own day when they last reconciled the account.
+fn reconciled_on(budget: &BudgetData, account: &AccountId) -> Option<CivilDate> {
+	let account = budget.accounts.get(account)?;
 	let at: i64 = account.last_reconciled.as_deref()?.trim().parse().ok()?;
-	chrono::DateTime::from_timestamp_millis(at).map(|at| at.date_naive().into())
+	budget.local_time.day_of(at)
 }
 
 impl<'a> InterestBook<'a> {
 	pub fn new(linked: &LinkedRows<'a>, today: CivilDate) -> Result<Self, CoreError> {
+		let (book, mut failed) = Self::read(linked, today, |_| true);
+		failed.pop_first().map_or(Ok(book), |(_, error)| Err(error))
+	}
+
+	/// The same for one account, which another account's amounts can't stop.
+	pub fn of_account(
+		linked: &LinkedRows<'a>,
+		today: CivilDate,
+		account: &AccountId,
+	) -> Result<Self, CoreError> {
+		let (book, mut failed) = Self::read(linked, today, |found| found == account);
+		failed.pop_first().map_or(Ok(book), |(_, error)| Err(error))
+	}
+
+	/// Works an account's interest out as if the rows a save takes out to work
+	/// them out again still came to what they did (INT-4.1h).
+	pub fn as_before(mut self, account: &AccountId, before: Before) -> Self {
+		if let Some(loan) = self.loans.get_mut(account) {
+			loan.before = before;
+		}
+		self
+	}
+
+	/// The accounts of `wanted` that can be worked out, and why each of the
+	/// others can't.
+	pub fn read(
+		linked: &LinkedRows<'a>,
+		today: CivilDate,
+		wanted: impl Fn(&AccountId) -> bool,
+	) -> (Self, BTreeMap<&'a AccountId, CoreError>) {
 		let budget = linked.budget();
 		let tracked: Vec<_> = budget
 			.account_interest
 			.values()
-			.filter(|settings| settings.active)
+			.filter(|settings| settings.active && wanted(&settings.account))
 			.filter(|settings| {
 				let account = budget.accounts.get(&settings.account);
 				account.is_some_and(|account| !account.closed && !account.tombstone)
@@ -127,25 +216,37 @@ impl<'a> InterestBook<'a> {
 			loans: BTreeMap::new(),
 			rows: BTreeMap::new(),
 		};
+		let mut failed = BTreeMap::new();
 		if tracked.is_empty() {
-			return Ok(book);
+			return (book, failed);
 		}
 		let accounts = tracked.iter().map(|settings| &settings.account).collect();
 		book.rows = linked.rows_of(&accounts);
 		for settings in tracked {
-			let account = &settings.account;
-			if settings.is_loan() {
-				if let Some(loan) = loan_interest(budget, linked, account, today, None)? {
-					book.loans.insert(account, loan);
-				}
-				continue;
-			}
-			let rows = book.rows.get(account).cloned().unwrap_or_default();
-			if let Some(savings) = SavingsInterest::of(budget, settings, rows)? {
-				book.savings.insert(account, savings);
+			if let Err(error) = book.track(linked, settings) {
+				failed.insert(&settings.account, error);
 			}
 		}
-		Ok(book)
+		(book, failed)
+	}
+
+	fn track(
+		&mut self,
+		linked: &LinkedRows<'a>,
+		settings: &'a AccountInterest,
+	) -> Result<(), CoreError> {
+		let account = &settings.account;
+		if settings.is_loan() {
+			if let Some(loan) = loan_interest(self.budget, linked, account, self.today, None)? {
+				self.loans.insert(account, loan);
+			}
+			return Ok(());
+		}
+		let rows = self.rows.get(account).cloned().unwrap_or_default();
+		if let Some(savings) = SavingsInterest::of(self.budget, settings, rows)? {
+			self.savings.insert(account, savings);
+		}
+		Ok(())
 	}
 
 	pub fn budget(&self) -> &'a BudgetData {
@@ -177,11 +278,13 @@ impl<'a> InterestBook<'a> {
 			let inside = |paid: &&LoanPayment| {
 				asks && paid.on <= today && span.covers(paid.on) && paid.principal > Money::ZERO
 			};
-			let first = loan
-				.payments
-				.iter()
-				.filter(inside)
-				.min_by_key(|paid| paid.on);
+			let mut first: Option<&LoanPayment> = None;
+			for paid in loan.payments.iter().filter(inside) {
+				let sooner = first.is_none_or(|first| paid.on < first.on);
+				if sooner && !loan.pays_off(paid.on)? {
+					first = Some(paid);
+				}
+			}
 			return Ok(first.map(|paid| LoanQuestion::PayingAgain {
 				payment: paid.row.clone(),
 				date: paid.on,
@@ -268,7 +371,8 @@ impl<'a> InterestBook<'a> {
 		};
 		let mut from = BTreeMap::new();
 		let mut since = found.accrue_from;
-		for tile in found.tiles(self.today)? {
+		let tiles = found.tiles(self.today)?.into_iter();
+		for tile in tiles.filter(|tile| tile.unpaid.is_none()) {
 			let stored = found.periods.iter().find(|period| period.end == tile.end);
 			let is_old = stored
 				.and_then(|period| period.computed)
@@ -286,7 +390,8 @@ impl<'a> InterestBook<'a> {
 		Ok(from)
 	}
 
-	/// Every period that ended before today, oldest first.
+	/// Every period that ended before today and every entry of what a person
+	/// typed as unpaid, oldest first.
 	pub fn entries(&self, account: &AccountId) -> Result<Vec<Entry>, CoreError> {
 		self.entries_as_of(account, self.today)
 	}
@@ -395,25 +500,47 @@ impl<'a> InterestBook<'a> {
 			if entry.state != TileState::Booked {
 				continue;
 			}
-			let period = self
-				.budget
-				.periods_of(account)
-				.find(|period| period.end == entry.end);
-			let Some((period, row)) = period
-				.and_then(|period| Some((period, self.budget.interest_row(period)?)))
-				.filter(|(period, row)| !row.cleared && period.computed == Some(row.amount))
-			else {
+			let Some((of, row)) = self.estimate(account, &entry) else {
 				continue;
 			};
-			if entry.amount != row.amount {
+			// What was added before in finer units isn't wrong for that.
+			let unit = self.budget.format.smallest_unit();
+			let recorded = unit.round(row.amount);
+			let apart = entry.amount.minor().abs_diff(recorded.minor());
+			// A row holds the days before a typed figure to that much.
+			let near = match of {
+				Answered::Unpaid(_) => unit.times(1).minor().unsigned_abs(),
+				Answered::Period(_) => 0,
+			};
+			if apart > near {
 				found.push(Revised {
-					period: period.clone(),
+					of,
+					row: row.id.clone(),
+					start: entry.start,
+					end: entry.end,
 					recorded: row.amount,
 					now: entry.amount,
+					holds: entry.holds,
 				});
 			}
 		}
 		Ok(found)
+	}
+
+	/// The record and row of an entry nobody cleared or gave a figure of their
+	/// own.
+	fn estimate(&self, account: &AccountId, entry: &Entry) -> Option<(Answered, &'a Transaction)> {
+		let budget = self.budget;
+		if let Some(id) = &entry.unpaid {
+			let figure = budget.unpaid_figures.get(&(account.clone(), id.clone()))?;
+			let row = budget.unpaid_estimate(figure)?;
+			return Some((Answered::Unpaid(figure.clone()), row));
+		}
+		let mut periods = budget.periods_of(account);
+		let period = periods.find(|period| period.end == entry.end)?;
+		let row = budget.interest_row(period)?;
+		let is_ours = !row.cleared && period.computed == Some(row.amount);
+		is_ours.then(|| (Answered::Period(period.clone()), row))
 	}
 
 	fn entry(&self, account: &AccountId, tile: Tile) -> Result<Entry, CoreError> {
@@ -423,13 +550,16 @@ impl<'a> InterestBook<'a> {
 		} else {
 			tile.interest
 		};
-		let last_reconciled = self.budget.accounts.get(account).and_then(reconciled_on);
+		let last_reconciled = reconciled_on(self.budget, account);
 		let maybe = tile
 			.state
 			.open()
 			.then(|| self.like(account, tile.end, amount))
 			.flatten();
-		let used = self.rates_used(account, tile.start, tile.end)?;
+		let used = match tile.unpaid {
+			Some(_) => Vec::new(),
+			None => self.rates_used(account, tile.start, tile.end)?,
+		};
 		Ok(Entry {
 			account: account.clone(),
 			loan,
@@ -453,6 +583,10 @@ impl<'a> InterestBook<'a> {
 				.map(|(_, start, end)| (*start, *end)),
 			maybe,
 			reconciled: last_reconciled.filter(|on| *on >= tile.end),
+			holds: tile.holds,
+			unpaid: tile.unpaid,
+			may_be_paid: Some(tile.paid)
+				.filter(|paid| *paid > self.budget.format.smallest_unit().times(1)),
 		})
 	}
 
@@ -499,9 +633,14 @@ impl<'a> InterestBook<'a> {
 
 	/// The payees of the account's booked interest.
 	pub fn payees(&self, account: &AccountId) -> BTreeSet<&'a PayeeId> {
-		self.budget
-			.periods_of(account)
-			.filter_map(|period| self.budget.interest_row(period)?.payee.as_ref())
+		let budget = self.budget;
+		let periods = budget.periods_of(account);
+		let periods = periods.filter_map(|period| budget.interest_row(period));
+		let typed = budget.unpaid_of(account).into_iter();
+		let typed = typed.filter_map(|figure| budget.unpaid_row(figure));
+		periods
+			.chain(typed)
+			.filter_map(|row| row.payee.as_ref())
 			.collect()
 	}
 
@@ -514,9 +653,12 @@ impl<'a> InterestBook<'a> {
 	/// and that no period holds.
 	fn like(&self, account: &AccountId, end: CivilDate, ours: Money) -> Option<TransactionId> {
 		let budget = self.budget;
+		let unpaid = budget.unpaid_of(account).into_iter();
+		let unpaid = unpaid.filter_map(|figure| figure.transaction.as_ref());
 		let held: BTreeSet<&TransactionId> = budget
 			.periods_of(account)
 			.filter_map(|period| period.transaction.as_ref())
+			.chain(unpaid)
 			.collect();
 		let payees = self.payees(account);
 		let category = self.category(account);
@@ -538,7 +680,8 @@ impl<'a> InterestBook<'a> {
 					category: row.category.as_ref(),
 					typed: false,
 				};
-				let likeness = line.likeness(end, ours, &payees, category)?;
+				let likeness =
+					line.likeness(end, ours, &payees, category, budget.format.smallest_unit())?;
 				let apart = (row.amount.minor().saturating_sub(ours.minor())).saturating_abs();
 				Some((std::cmp::Reverse(likeness), apart, row.date, &row.id))
 			})
@@ -572,10 +715,9 @@ pub fn paid_added_interest(budget: &BudgetData, from: CivilDate, until: CivilDat
 		settings.is_some_and(|settings| settings.is_loan())
 	};
 	let added: BTreeSet<&TransactionId> = budget
-		.interest_periods
-		.values()
-		.filter(|period| is_loan(&period.account))
-		.filter_map(|period| Some(&budget.interest_row(period)?.id))
+		.added_interest_rows()
+		.filter(|entry| is_loan(&entry.row.account))
+		.map(|entry| &entry.row.id)
 		.collect();
 	let loans: BTreeSet<&AccountId> = added
 		.iter()

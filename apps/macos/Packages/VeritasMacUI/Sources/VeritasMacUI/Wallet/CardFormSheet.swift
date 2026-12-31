@@ -6,6 +6,7 @@ import VeritasKit
 /// Add a card, Edit Card, and making an account a card (design/layouts.md §22, Adding a card).
 struct CardFormSheet: View {
 	@State private var model: CardFormModel
+	@State private var press = SavePress()
 	/// Opens the account's rename, for a name with a card number in it.
 	let renameAccount: ((String) -> Void)?
 	@State private var picking: DesignPicking?
@@ -47,20 +48,21 @@ struct CardFormSheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("cardForm.cancel")
-			Button(model.saveTitle, action: save)
+			SaveButton(model.saveTitle, press: press, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canSave)
+				.disabled(!model.canSave && !model.linesToRead.asksForMissing)
 				.accessibilityIdentifier("cardForm.save")
 		}
 		.task(id: model.kind) { await model.load() }
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: model.budgetKey) { await model.refreshBudget() }
 		.focusOnAppear($isNameFocused)
 		.takeover(item: $picking, size: .large) { _ in
 			CardDesignPicker(kind: model.kind, words: strip, look: model.look) { model.pick($0) }
 		}
-		.takeover(isPresented: $isAddingAccount, size: .small, onDismiss: { Task { await model.pickNewAccount() } }) {
-			NewAccountSheet(model: accounts, kind: model.kind == .credit ? .creditCard : .checking)
+		.newAccountSheet(isPresented: $isAddingAccount, model: accounts, kind: model.kind == .credit ? .creditCard : .checking) {
+			Task { await model.pickNewAccount() }
 		}
 		.tracksUnsavedEdits([
 			model.kind, model.name, model.look, model.counting, model.balance.text, model.source.kind, model.source.paidFromID, model.source.fee.text, model.envelope,
@@ -78,12 +80,11 @@ struct CardFormSheet: View {
 	}
 
 	private func save() {
-		if NSEvent.isRepeatClick(NSApp.currentEvent) { return }
-		Task {
-			guard let name = await model.save() else { return }
+		$press.save(model.saveTitle, lines: { model.linesToRead }, why: { model.problem ?? (model.isSwitching && !model.linesToRead.asksForMissing ? "" : nil) }) { read in
+			guard let name = await model.save(having: read) else { return false }
 			toasts?.offerUndo(model.isEditing ? WalletFormWords.saved(name) : WalletFormWords.added(name), in: model.workspace)
-			dismiss()
-		}
+			return true
+		} then: { _ in dismiss() }
 	}
 
 	private var content: some View {
@@ -107,9 +108,10 @@ struct CardFormSheet: View {
 				more
 			}
 			if let failure = model.failure { ProblemNote(text: failure.message) }
-			if let problem = model.generalProblem, model.balance.problem == nil, model.source.fee.problem == nil {
+			if let problem = model.generalProblem, model.balance.problem == nil, model.source.feeProblem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardForm.problem")
+					.revealsInDialog("cardForm.problem")
 				if model.offersRename, let renameAccount, case .makeCard(let id, _) = model.purpose {
 					Button(WalletFormWords.renameAccount) {
 						dismiss()
@@ -197,6 +199,7 @@ struct CardFormSheet: View {
 			if let change = model.envelopeChange {
 				RowCaption(change)
 					.accessibilityIdentifier("cardForm.envelopeChange")
+					.revealsInDialog("cardForm.envelopeChange")
 			}
 		}
 	}

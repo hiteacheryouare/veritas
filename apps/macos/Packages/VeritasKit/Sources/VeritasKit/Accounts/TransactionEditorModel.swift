@@ -15,6 +15,8 @@ public final class SplitLineEditor: Identifiable {
 	}
 	/// The accounts whose suggested envelope hasn't been read, unless the person picks one first.
 	@ObservationIgnored fileprivate var awaiting: LineEnds?
+	/// The envelope we suggested for them.
+	fileprivate var filledCategoryID: String?
 	public var notes: String
 	/// A line with its own payee keeps it, so a loan payment's principal stays a transfer.
 	public fileprivate(set) var payeeID: String?
@@ -62,8 +64,21 @@ public final class TransactionEditorModel: Identifiable {
 	public private(set) var problem: String?
 	/// Saving it would count a loan's interest twice, and how. It still saves.
 	public private(set) var countedElsewhere: InterestCountedElsewhere?
+	/// One id for however many times it's saved, so the core refuses to add the row twice.
+	@ObservationIgnored private let newID = UUID().uuidString.lowercased()
+	@ObservationIgnored private let newestRead: NewestRead
+	public private(set) var isSaving = false
+	@ObservationIgnored private var isSaved = false
+	public var interestWords: InterestWords { InterestWords(workspace) }
 	/// Filled from the payee's last transaction.
 	public private(set) var remembered = false
+	/// What we filled in, which is ours for as long as the person leaves it.
+	private var filled = Filled()
+	private struct Filled {
+		var accountID: String?
+		var categoryID: String?
+		var amount: String?
+	}
 	/// A reconciled row keeps its cleared mark until it's unlocked, as in Actual.
 	public private(set) var isLocked: Bool
 	/// R-XFER-4: a new transfer leaving the budget says what it's for.
@@ -82,6 +97,7 @@ public final class TransactionEditorModel: Identifiable {
 	/// starts on the last account used, or the first on-budget one.
 	public init(workspace: WorkspaceModel, accountID: String?, editing: RegisterRow? = nil, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
+		newestRead = NewestRead(workspace)
 		tags = TagCompletionModel(workspace: workspace)
 		self.reader = reader
 		self.editing = editing
@@ -119,6 +135,7 @@ public final class TransactionEditorModel: Identifiable {
 		accounts = all.filter { !$0.closed || $0.id == editing?.accountId }
 		if isNew, !accounts.contains(where: { $0.id == accountID }) {
 			accountID = accounts.first { !$0.offBudget }?.id ?? accounts.first?.id ?? accountID
+			filled.accountID = accountID
 		}
 		let month = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)
 		envelopes = await workspace.budgetMonth(month)?.groups.filter { !$0.hidden } ?? []
@@ -157,10 +174,14 @@ public final class TransactionEditorModel: Identifiable {
 		guard isNew, payee.transferAccountId == nil else { return }
 		let id = payee.id
 		guard let memory = await workspace.report({ try await $0.payeeMemory(id) }) ?? nil else { return }
-		if categoryID == nil { categoryID = memory.categoryId }
+		if categoryID == nil {
+			categoryID = memory.categoryId
+			filled.categoryID = categoryID
+		}
 		if !amountTouched, amount.text == reader.editText(0, style: workspace.numberStyle) {
 			amount.type(reader.editText(abs(memory.amount), style: workspace.numberStyle))
 			isDeposit = memory.amount > 0
+			filled.amount = amount.text
 		}
 		remembered = true
 	}
@@ -213,27 +234,36 @@ public final class TransactionEditorModel: Identifiable {
 	/// Whether the core has said if these two accounts need an answer. One that couldn't be read is asked for again.
 	private func knowsTransfer() async -> Bool {
 		guard choseTransfer, !isSplit, workspace.canPlanTransfers else { return true }
-		if transferRead != transferKey { await refreshTransfer() }
-		return transferRead == transferKey
+		while transferRead != transferKey {
+			let key = transferKey
+			await refreshTransfer()
+			if transferRead != key, transferKey == key { return false }
+		}
+		return true
 	}
 
+	/// The transfer's answer goes on the row, instead of the envelope the row had.
+	private var savesAnswer: Bool { transferAsks && choseTransfer && !isSplit }
+
 	/// Written from the on-budget side, so the envelope lands on it (CLS-1, primary leg).
-	private func saveAskedTransfer(magnitude: Int64) async -> Bool {
+	private func askedTransfer(magnitude: Int64) -> Command? {
+		guard let ends = transferEnds else { return nil }
 		guard transferPurpose.isAnswered else {
-			problem = transferPurpose.incoming ? BillWords.chooseEnvelope : "Choose what this money is for."
-			return false
+			problem = transferPurpose.missingAnswer
+			return nil
 		}
-		guard let ends = transferEnds else { return false }
 		let incoming = transferPurpose.incoming
 		let (own, other) = incoming ? (ends.to, ends.from) : (ends.from, ends.to)
-		guard let payee = payees.first(where: { $0.transferAccountId == other }) else { return false }
+		guard let payee = payees.first(where: { $0.transferAccountId == other }) else {
+			problem = MoveMoneyModel.missingPayee(accounts.first { $0.id == other }?.name)
+			return nil
+		}
 		let typed = notes.trimmingCharacters(in: .whitespaces)
 		let draft = TransactionDraft(
-			id: isNew ? UUID().uuidString.lowercased() : nil, accountId: own, date: Self.civilDate(date), amount: incoming ? magnitude : -magnitude,
+			id: isNew ? newID : nil, accountId: own, date: Self.civilDate(date), amount: incoming ? magnitude : -magnitude,
 			payeeId: payee.id, payeeName: nil, categoryId: nil, notes: typed.isEmpty ? nil : typed, cleared: cleared, splits: []
 		)
-		problem = nil
-		return await workspace.perform(transferPurpose.command(saving: draft, editing: editing?.id))
+		return transferPurpose.command(saving: draft, editing: editing?.id)
 	}
 
 	public func unlock() async {
@@ -280,11 +310,14 @@ public final class TransactionEditorModel: Identifiable {
 	/// False when the core couldn't say, which leaves the line waiting.
 	@discardableResult
 	private func suggestEnvelope(for line: SplitLineEditor) async -> Bool {
-		guard let ends = line.awaiting else { return true }
-		let found = await workspace.suggestedEnvelope(ends)
-		guard line.awaiting == ends else { return line.awaiting == nil }
-		guard let found else { return false }
-		line.categoryID = found.id
+		while let ends = line.awaiting {
+			let found = await workspace.suggestedEnvelope(ends)
+			// Another account was chosen meanwhile, which is asked about instead.
+			guard line.awaiting == ends else { continue }
+			guard let found else { return false }
+			line.categoryID = found.id
+			line.filledCategoryID = found.id
+		}
 		return true
 	}
 
@@ -301,18 +334,43 @@ public final class TransactionEditorModel: Identifiable {
 	}
 
 	public func refreshCounted() async {
+		await newestRead { await self.readCounted(isOvertaken: $0) }
+	}
+
+	private func readCounted(isOvertaken: () -> Bool) async {
 		let key = draftKey, id = editing?.id
+		let draft = await peekDraft()
 		var counted: InterestCountedElsewhere?
-		if let draft = await peekDraft(), case .success(let found)? = await workspace.attempt({ try await $0.interestCountedElsewhere(draft, editing: id) }) {
-			counted = found
-		}
-		guard !Task.isCancelled, key == draftKey else { return }
+		if let draft, case .success(let found)? = await workspace.attempt({ try await $0.interestCountedElsewhere(draft, editing: id) }) { counted = found }
+		guard !isOvertaken(), key == draftKey else { return }
 		countedElsewhere = counted
+	}
+
+	public var linesToRead: LinesToRead {
+		let own = LinesToRead(warnings: ["counted": countedElsewhere.map(interestWords.counted)], notes: filledRows)
+		return savesAnswer ? own.with(transferPurpose.linesToRead) : own
+	}
+
+	private var filledRows: [String: LinesToRead.Note?] {
+		var notes: [String: LinesToRead.Note?] = [
+			"account": accountID == filled.accountID ? .filled(accountID, WalletFormWords.account, accounts.first { $0.id == accountID }?.name) : nil,
+			"amount": amount.text == filled.amount ? .filled([amount.text, isDeposit] as [AnyHashable], WalletFormWords.amount, amount.text) : nil
+		]
+		if isSplit {
+			for line in splits where line.categoryID == line.filledCategoryID { notes["line.\(line.id)"] = envelopeNote(line.categoryID) }
+		} else if !choseTransfer, categoryID == filled.categoryID {
+			notes["envelope"] = envelopeNote(categoryID)
+		}
+		return notes
+	}
+
+	private func envelopeNote(_ id: String?) -> LinesToRead.Note? {
+		.filled(id, WalletFormWords.envelope, id.flatMap { id in envelopes.lazy.flatMap(\.envelopes).first { $0.id == id }?.name })
 	}
 
 	/// The row as it stands, or `nil` while an amount can't be read.
 	private func peekDraft() async -> TransactionDraft? {
-		guard !(transferAsks && choseTransfer && !isSplit), let magnitude = await amount.peek() else { return nil }
+		guard !savesAnswer, let magnitude = await amount.peek() else { return nil }
 		var amounts: [Int64] = []
 		for line in splits {
 			guard let value = await line.amount.peek() else { return nil }
@@ -328,7 +386,7 @@ public final class TransactionEditorModel: Identifiable {
 		}
 		let typed = payeeText.trimmingCharacters(in: .whitespaces)
 		return TransactionDraft(
-			id: isNew ? UUID().uuidString.lowercased() : nil,
+			id: isNew ? newID : nil,
 			accountId: accountID,
 			date: Self.civilDate(date),
 			amount: sign * magnitude,
@@ -341,34 +399,53 @@ public final class TransactionEditorModel: Identifiable {
 		)
 	}
 
+	/// `read` is what was on screen when they pressed Save.
 	@discardableResult
-	public func save() async -> Bool {
+	public func save(having read: LinesToRead) async -> Bool {
+		guard !isSaving, !isSaved else { return false }
+		isSaving = true
+		isSaved = await write(having: read)
+		isSaving = false
+		return isSaved
+	}
+
+	private func write(having read: LinesToRead) async -> Bool {
+		problem = nil
+		let ready = await workspace.checked({ await saving() }) {
+			// The accounts can ask something else once the budget has changed.
+			transferRead = nil
+			guard await knowsTransfer() else { return }
+			await transferPurpose.refreshChoices()
+			await refreshCounted()
+		}
+		// One that couldn't be read has said so.
+		guard let command = ready, await knowsTransfer(), !linesToRead.stops(read) else { return false }
+		let (account, isPlain, isSplit) = (accountID, !savesAnswer, isSplit)
+		let done = await workspace.perform(command)
+		if done, isPlain { workspace.noteUsed(account: account) }
+		if done, isPlain, isNew, isSplit { await workspace.offerWithholding(forAddedTransaction: newID) }
+		return done
+	}
+
+	/// The row as it's saved, or `nil` with `problem` set when an amount or an answer is missing.
+	private func saving() async -> Command? {
 		guard let magnitude = await amount.commit() else {
 			problem = amount.problem
-			return false
+			return nil
 		}
-		guard await knowsTransfer() else { return false }
-		if transferAsks, choseTransfer, !isSplit { return await saveAskedTransfer(magnitude: magnitude) }
+		guard await knowsTransfer() else { return nil }
+		if savesAnswer { return askedTransfer(magnitude: magnitude) }
 		var amounts: [Int64] = []
 		for line in splits {
 			guard let value = await line.amount.commit() else {
 				problem = line.amount.problem
-				return false
+				return nil
 			}
-			guard await suggestEnvelope(for: line) else { return false }
+			guard await suggestEnvelope(for: line) else { return nil }
 			amounts.append(value)
 		}
 		let draft = draft(magnitude: magnitude, lines: amounts)
-		let command: Command = if let editing {
-			.editTransaction(transactionId: editing.id, transaction: draft)
-		} else {
-			.addTransaction(transaction: draft)
-		}
-		problem = nil
-		let done = await workspace.perform(command)
-		if done { workspace.noteUsed(account: accountID) }
-		if done, isNew, !draft.splits.isEmpty, let id = draft.id { await workspace.offerWithholding(forAddedTransaction: id) }
-		return done
+		return editing.map { .editTransaction(transactionId: $0.id, transaction: draft) } ?? .addTransaction(transaction: draft)
 	}
 
 	nonisolated static func date(_ text: String) -> Date? {

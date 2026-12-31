@@ -90,8 +90,7 @@ struct WrappedScreen: View {
 		.frame(maxWidth: .infinity, minHeight: Self.bandHeight, alignment: .leading)
 		.background(RoundedRectangle(cornerRadius: Radius.section).fill(theme.background))
 		.environment(\.colorScheme, .dark)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("wrapped.current")
+		.containerIdentifier("wrapped.current")
 	}
 
 	private func pastYear(_ year: Int32) -> some View {
@@ -121,8 +120,7 @@ struct WrappedScreen: View {
 				.padding(Spacing.s2)
 				.environment(\.colorScheme, .dark)
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("wrapped.year.\(year)")
+		.containerIdentifier("wrapped.year.\(year)")
 	}
 
 	private func pdfButton(_ year: Int32) -> some View {

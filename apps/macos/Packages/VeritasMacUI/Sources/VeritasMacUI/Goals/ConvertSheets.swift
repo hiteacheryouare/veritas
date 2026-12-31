@@ -44,7 +44,7 @@ struct TurnIntoGoalSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			GroupedRows {
 				LabeledRow("Target") {
-					AmountTextField(field: model.target, takesFocus: true) { _ in }
+					AmountTextField(field: model.target, takesFocus: true)
 						.frame(width: 140)
 						.accessibilityIdentifier("turnIntoGoal.target")
 				}

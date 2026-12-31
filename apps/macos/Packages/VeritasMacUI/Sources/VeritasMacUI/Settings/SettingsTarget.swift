@@ -32,6 +32,7 @@ private struct SettingsTarget: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.background(Color.accentSoft.opacity(highlighted == id ? 1 : 0), in: .rect(cornerRadius: Radius.control))
+			.selectionOutline(highlighted == id, cornerRadius: Radius.control)
 			.motion(.fast, value: highlighted == id)
 			.id(id)
 	}

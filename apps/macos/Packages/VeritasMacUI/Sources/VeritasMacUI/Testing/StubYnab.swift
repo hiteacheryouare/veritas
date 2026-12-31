@@ -10,9 +10,9 @@ enum StubYnab {
 	static let fileNames = ["Budget - Register.csv", "Budget - Plan.csv"]
 	static var files: [YnabFile] { fileNames.map { YnabFile(name: $0, bytes: Data("stub".utf8)) } }
 
-	private static let accounts = ["Checking", "VISA"]
+	private static let accounts = ["Checking", "Credit Card"]
 	private static let paycheck = YnabSource(group: "Everyday", category: "Paycheck")
-	private static let visa = YnabSource(group: "Credit Card Payments", category: "VISA")
+	private static let visa = YnabSource(group: "Credit Card Payments", category: "Credit Card")
 
 	static func preview(_ request: YnabRequest) -> YnabPreview {
 		let kinds = Dictionary(uniqueKeysWithValues: request.accountTypes.map { ($0.account, $0.kind) })
@@ -67,9 +67,9 @@ enum StubYnab {
 			symbol: "$",
 			findings: [],
 			findingCount: 0,
-			paymentReview: [YnabPaymentReview(category: "VISA", months: [YnabMonthAmount(month: Month(year: 2026, month: 11), amount: 51_450)], total: 51_450)],
+			paymentReview: [YnabPaymentReview(category: "Credit Card", months: [YnabMonthAmount(month: Month(year: 2026, month: 11), amount: 51_450)], total: 51_450)],
 			paymentTotal: 51_450,
-			paymentText: "You assigned $514.50 to card payment categories. Veritas has no such envelope.",
+			paymentText: "You assigned $514.50 to card payment categories in YNAB. We don't have an envelope like that: a card purchase already comes out of its own envelope, and overspending on a card comes out of next month's To Budget.",
 			refused: []
 		)
 	}

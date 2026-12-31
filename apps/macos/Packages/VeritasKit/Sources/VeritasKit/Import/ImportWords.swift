@@ -12,6 +12,11 @@ public enum ImportWords {
 	public static let addAsNew = "Add as new"
 	public static let leaveOut = "Leave out"
 
+	public static func bankFileDetail(into account: String?) -> String {
+		guard let account else { return "An OFX, QFX, QIF or CSV file, into whichever account you have open, so open one first." }
+		return "An OFX, QFX, QIF or CSV file, into \(endWithPeriod(account))"
+	}
+
 	public static func useAmount(_ amount: String) -> String {
 		"Use \(amount)"
 	}
@@ -49,7 +54,7 @@ public enum ImportWords {
 		if adding > 0 { actions.append(adding == 1 ? "adds 1 transaction" : "adds \(adding) transactions") }
 		if linking > 0 { actions.append(linking == 1 ? "links 1 to a transaction you entered" : "links \(linking) to transactions you entered") }
 		if interest > 0 {
-			actions.append(interest == 1 ? "replaces 1 interest estimate with your bank's figure" : "replaces \(interest) interest estimates with your bank's figures")
+			actions.append(interest == 1 ? "replaces 1 interest entry with your bank's figure" : "replaces \(interest) interest entries with your bank's figures")
 		}
 		guard let last = actions.last else {
 			return matchedLeftOut > 0 ? Self.matchedLeftOut(matchedLeftOut) : "Nothing is selected."
@@ -61,6 +66,9 @@ public enum ImportWords {
 		}
 		return sentence + "."
 	}
+
+	/// The core's own words when an import doesn't match its review.
+	static let changedSinceReview = "The file or your transactions changed since you reviewed the import, so review it again."
 
 	public static func importButton(adding: Int, linking: Int) -> String {
 		switch adding {

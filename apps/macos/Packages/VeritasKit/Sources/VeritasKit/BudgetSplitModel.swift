@@ -42,19 +42,20 @@ public final class BudgetSplitModel: Identifiable {
 	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored private let source: BudgetPlace
 	@ObservationIgnored private var nextID = 0
-	@ObservationIgnored private var generation = 0
+	@ObservationIgnored private let newestRead: NewestRead
 	private var hasPlaces = false
+	/// The budget's `changeCount` when `split` was read.
+	private var readAt = 0
 	/// The core turned down the choices on screen, and `problem` says why.
 	private var isRefused = false
 	/// The change was made, so the dialog has nothing left to do.
 	public private(set) var isSaved = false
-	/// The edits the figures on screen were worked out from.
-	@ObservationIgnored private var previewed: [String] = []
 
 	public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 
 	public init(workspace: WorkspaceModel, job: Job, categoryID: String, name: String, goal: GoalSummary? = nil, source: String? = nil) {
 		self.workspace = workspace
+		newestRead = NewestRead(workspace)
 		self.job = job
 		self.categoryID = categoryID
 		self.name = name
@@ -75,7 +76,7 @@ public final class BudgetSplitModel: Identifiable {
 
 	/// Closing can go ahead: it adds up, every row has a place, and every amount reads.
 	public var canSave: Bool {
-		guard isReady, let split, split.ready, !isSaving, !isRefused, failure == nil else { return false }
+		guard workspace.readOnly == nil, isReady, let split, split.ready, missing == nil, !isSaving, !isRefused, failure == nil else { return false }
 		return rows.allSatisfy { row in row.field.map { $0.problem == nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty } ?? true }
 			&& zip(rows, split.rows).allSatisfy { $0.field == nil || $1.amount > 0 }
 	}
@@ -109,6 +110,52 @@ public final class BudgetSplitModel: Identifiable {
 	public func name(of place: BudgetPlace) -> String {
 		guard let id = place.categoryId else { return SplitWords.toBudget }
 		return envelopes.first { $0.id == id }?.name ?? ""
+	}
+
+	/// The month's spending already dated leaves the envelope below 0 (closing), or a cover leaves a place there later.
+	public var laterWarning: String? {
+		if let below = closing?.belowZero { return SplitWords.belowZeroLater(ReportPeriod.monthYear(below.month), amount: format.currency(-below.amount)) }
+		return laterShortfall.map { below in
+			SplitWords.coverBelowZeroLater(name(of: below.place), toBudget: below.place.categoryId == nil, month: ReportPeriod.monthYear(below.month), amount: format.currency(-below.amount))
+		}
+	}
+
+	public func warning(for row: Row) -> String? {
+		guard let place = row.place, let change = preview(of: row)?.change, change.warns else { return nil }
+		return SplitWords.endsBelowZero(name(of: place), toBudget: place.categoryId == nil, amount: format.currency(-change.after))
+	}
+
+	public var linesToRead: LinesToRead {
+		var all = LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rows.map { ("row.\($0.id)", warning(for: $0)) }))
+			.with(LinesToRead(warnings: ["later": laterWarning], notes: [
+				"balance": split.map { .init($0.balance, says: SplitWords.balanceChanged) }, "rest": rest.map { .init($0, says: SplitWords.spokenRest(format.currency($0)), isLeftOver: true) },
+				"later": laterNote
+			]))
+		(all.form, all.readAt, all.missing) = (edits, readAt, missing)
+		return all
+	}
+
+	/// The first thing a row still needs, from the top. The one that takes the rest needs only a place.
+	private var missing: LinesToRead.Missing? {
+		guard workspace.readOnly == nil, isReady, let split, split.rows.count == rows.count else { return nil }
+		for (row, line) in zip(rows, split.rows) {
+			if row.place == nil { return .init(SplitWords.choosePlaces(isToBudgetTaken: rows.contains { $0.place == BudgetPlace(categoryId: nil) })) }
+			guard let field = row.field else { continue }
+			if let problem = field.problem { return .init(problem, isShown: true) }
+			if field.isBlank { return .init(AmountFieldModel.blank) }
+			if line.amount <= 0 { return .init(WalletFormWords.amountNeeded) }
+		}
+		return split.unassigned < 0 ? .init(SplitWords.over(format.currency(-split.unassigned), isShort: isShort), isShown: true) : nil
+	}
+
+	/// The first row's amount, which is what the others leave.
+	private var rest: Int64? { rows.count > 1 ? split?.rows.first?.amount : nil }
+
+	/// The budget in later months that moves too, and where to unless the person picked it.
+	private var laterNote: LinesToRead.Note? {
+		guard movesLater, let closing, !closing.laterBudget.isEmpty else { return nil }
+		let moves = SplitWords.later(format.currency(closing.laterTotal), months: closing.laterBudget.count, moving: true)
+		return .init([closing.laterBudget, laterPlace] as [AnyHashable], says: "\(moves) \(SplitWords.moveLater) \(name(of: laterPlace))")
 	}
 
 	public func setPlace(_ place: BudgetPlace, for id: Int) {
@@ -161,9 +208,11 @@ public final class BudgetSplitModel: Identifiable {
 
 	public func refresh() async {
 		guard !isSaving, !isSaved else { return }
-		generation += 1
-		let asked = generation
-		let read = edits
+		await newestRead { await self.read(isOvertaken: $0) }
+	}
+
+	private func read(isOvertaken: () -> Bool) async {
+		let change = workspace.changeCount
 		var drafts: [SplitDraft] = []
 		for row in rows {
 			let amount: Int64? = if let field = row.field { max(await field.peek() ?? 0, 0) } else { nil }
@@ -179,7 +228,8 @@ public final class BudgetSplitModel: Identifiable {
 			let preview = try await session.closePreview(categoryID, rows: drafts, moveLaterTo: later, today: today)
 			return (preview.split, preview, nil)
 		}
-		guard asked == generation, let answer else { return }
+		// One that was still being read when it saved is of the balance before that.
+		guard !isOvertaken(), !isSaving, !isSaved, let answer else { return }
 		switch answer {
 		case .success(let (split, closing, laterShortfall)):
 			if hasPlaces { failure = nil }
@@ -187,15 +237,14 @@ public final class BudgetSplitModel: Identifiable {
 				isRefused = false
 				problem = nil
 			}
-			previewed = read
-			self.split = split
+			(self.split, readAt) = (split, change)
 			self.closing = closing
 			self.laterShortfall = laterShortfall
 			if split.balance == 0 {
 				rows = []
 			} else if rows.isEmpty {
 				rows = [row(place: source, field: nil)]
-				await refresh()
+				await read(isOvertaken: isOvertaken)
 			}
 		case .failure(let error as FfiError) where split != nil && error.isInvalid:
 			isRefused = true
@@ -205,17 +254,20 @@ public final class BudgetSplitModel: Identifiable {
 		}
 	}
 
-	/// Saves the amounts on screen. The core checks them against the balance as
-	/// it is now, so one that moved is refused, read again and said here.
+	/// Saves the amounts on screen. One that isn't of the balance as it is now is read again and said here.
+	///
+	/// `read` is what was on screen when they pressed Save.
 	@discardableResult
-	public func save() async -> Bool {
+	public func save(having read: LinesToRead) async -> Bool {
 		problem = nil
 		// The preview must be of exactly these rows, or a newer place could take an older amount.
-		for _ in 0..<3 where previewed != edits && failure == nil { await refresh() }
-		guard previewed == edits, canSave, let split else { return false }
+		guard await workspace.checked({ edits }, by: refresh) != nil else { return false }
+		let news = linesToRead.newLines(since: read)
+		if news.contains(SplitWords.balanceChanged) { problem = problem ?? SplitWords.balanceChanged }
+		let isReady = canSave
+		if !isReady { await sayWhichCannotBeRead() }
+		guard !isSaved, !linesToRead.stops(read), isReady, let split else { return false }
 		isSaving = true
-		// A preview still being read is of the balance before this.
-		generation += 1
 		let lines = zip(rows, split.rows).compactMap { row, line in
 			row.place.flatMap { line.amount > 0 ? SplitRow(place: $0, amount: line.amount) : nil }
 		}
@@ -226,12 +278,20 @@ public final class BudgetSplitModel: Identifiable {
 		case .cover(let month): .coverFromSeveral(month: month, categoryId: categoryID, rows: lines)
 		}
 		var refusal: String?
-		isSaved = await workspace.perform(command, retry: { [weak self] in _ = await self?.save() }, inline: { refusal = $0 })
+		isSaved = await workspace.perform(command, retry: { [weak self] in _ = await self?.save(having: read) }, inline: { refusal = $0 })
 		isSaving = false
 		if isSaved { return true }
 		await refresh()
 		problem = refusal ?? problem
 		return false
+	}
+
+	/// The first field that can't be read says so under its row, unless a row above needs a place first.
+	private func sayWhichCannotBeRead() async {
+		for row in rows {
+			guard row.place != nil else { return }
+			if let field = row.field, await field.commit() == nil { return }
+		}
 	}
 
 	private var coverMonth: Month? {
@@ -249,7 +309,7 @@ public final class BudgetSplitModel: Identifiable {
 	}
 }
 
-private extension FfiError {
+extension FfiError {
 	var isInvalid: Bool {
 		if case .Invalid = self { true } else { false }
 	}

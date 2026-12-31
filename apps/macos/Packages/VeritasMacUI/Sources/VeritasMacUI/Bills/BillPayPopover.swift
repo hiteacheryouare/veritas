@@ -12,7 +12,7 @@ struct BillPayPopover: View {
 	@State private var pay: BillPayModel
 	let model: BillsModel
 	let close: () -> Void
-	@State private var isPaying = false
+	@State private var press = SavePress()
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(card: BillCard, model: BillsModel, close: @escaping () -> Void) {
@@ -27,7 +27,7 @@ struct BillPayPopover: View {
 
 	private var card: BillCard { pay.card }
 	private var id: String { "bill.\(card.billId).pay" }
-	private var hasMovedOn: Bool { !isPaying && model.card(card.billId).map { $0.date != card.date } ?? false }
+	private var hasMovedOn: Bool { !press.isBusy && model.card(card.billId).map { $0.date != card.date } ?? false }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -50,15 +50,9 @@ struct BillPayPopover: View {
 					Text("Amount")
 						.foregroundStyle(.textSecondary)
 						.frame(width: Self.labelWidth, alignment: .leading)
-					AmountTextField(field: pay.amount) { exit in
-						switch exit {
-						case .next, .done: markPaid()
-						case .cancel: close()
-						case .previous: break
-						}
-					}
-					.frame(height: Size.controlSmall)
-					.frame(maxWidth: .infinity)
+					AmountTextField(field: pay.amount)
+						.frame(height: Size.controlSmall)
+						.frame(maxWidth: .infinity)
 				}
 			}
 			if !hasMovedOn {
@@ -76,17 +70,18 @@ struct BillPayPopover: View {
 					}
 				}
 			}
-			if let message = hasMovedOn ? BillWords.payDateMovedOn(card.date, isIncome: card.receives) : pay.amount.problem ?? model.problem(for: card.billId) {
+			if let message = problem {
 				ProblemNote(text: message)
 					.accessibilityIdentifier("\(id).problem")
 			}
+			SaveStopLine(press: press)
 			HStack(spacing: Spacing.s2) {
 				Spacer(minLength: 0)
-				Button("Cancel", role: .cancel, action: close)
+				Button("Cancel", role: .cancel, action: cancel)
 					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("\(id).cancel")
-				Button(BillWords.markPaid(isIncome: card.receives), action: markPaid)
+				SaveButton(BillWords.markPaid(isIncome: card.receives), press: press, action: markPaid)
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(hasMovedOn)
@@ -98,17 +93,25 @@ struct BillPayPopover: View {
 		.motion(.settle, value: pay.preview?.short == nil)
 		.padding(Spacing.s4)
 		.frame(width: Self.width)
+		.readsBeforeSaving(pay.linesToRead, $press)
 		.task(id: pay.key) { await pay.follow() }
 		.onDisappear { model.payingEnded(card) }
 		.containerIdentifier("popover.billPay")
 	}
 
+	private var problem: String? {
+		hasMovedOn ? BillWords.payDateMovedOn(card.date, isIncome: card.receives) : pay.amount.problem ?? model.problem(for: card.billId)
+	}
+
+	private func cancel() {
+		if press.mayLeave() { close() }
+	}
+
 	private func markPaid() {
-		guard !isPaying, !hasMovedOn, !NSEvent.isRepeatClick() else { return }
-		isPaying = true
-		Task {
-			if await model.payOfferingUndo(pay, toasts: toasts) { close() } else { isPaying = false }
-		}
+		guard !hasMovedOn else { return }
+		$press.save(BillWords.markPaid(isIncome: card.receives), lines: { pay.linesToRead }, why: { problem }) {
+			await model.payOfferingUndo(pay, having: $0, toasts: toasts)
+		} then: { _ in close() }
 	}
 }
 
@@ -154,15 +157,9 @@ struct BillAmountPopover: View {
 				Text("Amount")
 					.foregroundStyle(.textSecondary)
 					.frame(width: BillPayPopover.labelWidth, alignment: .leading)
-				AmountTextField(field: field) { exit in
-					switch exit {
-					case .next, .done: save()
-					case .cancel: close()
-					case .previous: break
-					}
-				}
-				.frame(height: Size.controlSmall)
-				.frame(maxWidth: .infinity)
+				AmountTextField(field: field)
+					.frame(height: Size.controlSmall)
+					.frame(maxWidth: .infinity)
 			}
 			if let problem = field.problem ?? model.problem(for: amending.billId) {
 				ProblemNote(text: problem)

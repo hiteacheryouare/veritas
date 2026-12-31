@@ -195,7 +195,7 @@ impl Blocker {
 				"This file's amounts use {file} and this budget is in {budget}. Amounts are imported as written, without conversion."
 			),
 			Blocker::AccountTypes { .. } => "Choose a type for every account.".to_owned(),
-			Blocker::Income => "Choose which category holds your income.".to_owned(),
+			Blocker::Income => "Choose which of the file's categories holds your income.".to_owned(),
 			Blocker::Names { problems } => problems.join(" "),
 		}
 	}
@@ -294,7 +294,7 @@ fn name_problems(analysis: &Analysis, layout: &Layout) -> Vec<String> {
 		problems.push("Name the income group.".to_owned());
 	}
 	if layout.income_category.as_deref() == Some("") {
-		problems.push("Name the income category.".to_owned());
+		problems.push("Name the income envelope.".to_owned());
 	}
 	let group_names = layout
 		.groups
@@ -413,7 +413,7 @@ pub fn prepare(
 	let analysis = analyze::analyze(read, spec, today, cancel)?;
 	if analysis.counts.overflow {
 		return Err(invalid(
-			"The amounts in these files add up to more than Veritas can hold, so they can't be imported.",
+			"The amounts in these files add up to more than we can hold, so we can't import them.",
 		));
 	}
 	let layout = layout_of(&analysis, spec);
@@ -462,7 +462,7 @@ pub fn prepare(
 		.count();
 	let payment_text = (!analysis.payment_review.is_empty()).then(|| {
 		format!(
-			"You assigned {} to card payment categories. Veritas has no such envelope: card purchases already reduce their own categories, and overspending on a card is taken out of next month's To Budget.",
+			"You assigned {} to card payment categories in YNAB. We don't have an envelope like that: a card purchase already comes out of its own envelope, and overspending on a card comes out of next month's To Budget.",
 			basics.money(payment_total)
 		)
 	});

@@ -351,7 +351,7 @@ struct WalletScreenshotTests {
 	}
 
 	private func money(_ action: CardMoneyModel.Action, on card: String, in workspace: WorkspaceModel) async throws -> CardMoneyModel {
-		let model = CardMoneyModel(workspace: workspace, card: try #require(workspace.cards.card(card)), action: action, pause: .zero)
+		let model = CardMoneyModel(workspace: workspace, card: try #require(workspace.cards.card(card)), action: action)
 		await model.load()
 		return model
 	}
@@ -642,7 +642,7 @@ struct WalletScreenshotTests {
 		_ = NSApplication.shared
 		workspace.go(to: destination)
 		workspace.dismissBillReminder()
-		workspace.dismissals.dismiss("backupFolderBanner", saying: "\(BackupWords.folderBanner)|", lasts: .thisOpening)
+		workspace.dismissals.dismiss(BackupFolderReminder.id, saying: BackupWords.folderBanner, lasts: .thisOpening)
 		let suite = TestDefaults.suite("veritas-wallet-shot")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }

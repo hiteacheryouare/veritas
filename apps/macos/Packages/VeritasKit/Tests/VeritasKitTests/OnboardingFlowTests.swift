@@ -128,7 +128,7 @@ struct OnboardingFlowTests {
 		again.choose(experience: .experienced)
 		await walk(again, to: .assign)
 		#expect(hints.experienceLevel == before)
-		again.skipAssignment()
+		await again.skipAssignment()
 		#expect(hints.experienceLevel == ExperienceLevel(OnboardingFlow.Experience.experienced))
 	}
 
@@ -439,15 +439,69 @@ struct OnboardingFlowTests {
 		#expect(assign.rows.first { $0.id == "groceries" }?.problem == "We can't read lots as an amount.")
 	}
 
+	/// The button that opens the budget, pressed with an amount still in its field.
+	@Test func anAmountStillInItsFieldIsAssignedBeforeTheBudgetOpens() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .assign)
+		let assign = try #require(flow.assign)
+		assign.edit("rent", text: "1,500")
+		assign.edit("groceries", text: "lots")
+		await flow.advance()
+		#expect(flow.step == .assign && workspace.onboarding != nil, "it waits for the one nobody can read")
+		#expect(assign.rows.first { $0.id == "groceries" }?.problem == "We can't read lots as an amount.")
+
+		assign.edit("groceries", text: "200")
+		async let left: Void = { await assign.commit("groceries") }()
+		await flow.advance()
+		await left
+		#expect(workspace.onboarding == nil)
+		let written = library.session.commands.filter { if case .setBudget = $0 { true } else { false } }
+		let month = BudgetScreenModel.currentMonth()
+		#expect(written == [.setBudget(month: month, categoryId: "rent", amount: 150_000), .setBudget(month: month, categoryId: "groceries", amount: 20_000)], "once each")
+	}
+
+	@Test func theRestIsWhatIsLeftAfterWhatWasTyped() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .assign)
+		let assign = try #require(flow.assign)
+		assign.edit("rent", text: "1,500")
+		await assign.putRest(into: try #require(assign.restTarget).id)
+		#expect(assign.isAllAssigned && !assign.isOver)
+	}
+
 	@Test func skippingTheAssignmentLeavesTheOfferOnTheBudgetScreen() async throws {
 		let flow = try await startFlow()
 		await walk(flow, to: .assign)
-		flow.skipAssignment()
+		await flow.skipAssignment()
 		#expect(workspace.onboarding == nil)
 		#expect(workspace.isSetupPending)
 		#expect(workspace.destination == .screen(.budget))
 		let directory = try #require(workspace.overview?.document)
 		#expect(settings.isSetupPending(for: directory))
+	}
+
+	@Test func anAmountStillInItsFieldIsAssignedWhenTheRestIsLeftForLater() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .assign)
+		let assign = try #require(flow.assign)
+		assign.edit("groceries", text: "lots")
+		assign.edit("rent", text: "1,500")
+		async let left: Void = { await assign.commit("rent") }()
+		async let again: Void = flow.skipAssignment()
+		await flow.skipAssignment()
+		_ = await (left, again)
+		#expect(workspace.onboarding == nil, "the one nobody can read doesn't keep them here")
+		#expect(workspace.isSetupPending && workspace.alert == nil)
+		let written = library.session.commands.filter { if case .setBudget = $0 { true } else { false } }
+		#expect(written == [.setBudget(month: BudgetScreenModel.currentMonth(), categoryId: "rent", amount: 150_000)], "once")
+	}
+
+	@Test func leavingForLaterWithEveryDollarTypedLeavesNothingToFinish() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .assign)
+		try #require(flow.assign).edit("rent", text: "\(OnboardingSession.income / 100)")
+		await flow.skipAssignment()
+		#expect(workspace.onboarding == nil && !workspace.isSetupPending)
 	}
 
 	@Test func continuingWithMoneyLeftCountsAsSkipping() async throws {
@@ -460,7 +514,7 @@ struct OnboardingFlowTests {
 	@Test func theBudgetScreenOfferResumesAtTheAssignmentAndClearsWhenDone() async throws {
 		let first = try await startFlow()
 		await walk(first, to: .assign)
-		first.skipAssignment()
+		await first.skipAssignment()
 
 		await workspace.startFinishingSetup()
 		let resumed = try #require(workspace.onboarding)

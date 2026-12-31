@@ -34,7 +34,7 @@ struct StatementsScreenshotTests {
 	func statement(_ kind: StatementKind) async throws {
 		let (workspace, model) = await model(kind)
 		let document = try #require(model.document)
-		#expect(document.entity == "Stub")
+		#expect(document.entity == "Household")
 		#expect(document.basis == (kind.isDated ? "As of November 9, 2026, in USD" : "July to September 2026, in USD"))
 		try render(StatementsScreen(workspace: workspace, model: model), named: "statement-\(kind.rawValue)", size: CGSize(width: 1000, height: kind == .incomeStatement ? 1120 : 820))
 		try render(StatementsScreen(workspace: workspace, model: model), named: "statement-\(kind.rawValue)-1440", size: CGSize(width: 1440, height: kind == .incomeStatement ? 1120 : 820))
@@ -45,7 +45,7 @@ struct StatementsScreenshotTests {
 		let lines = try #require(model.document).lines
 		#expect(lines.map(\.title) == [
 			"Assets", "Cash", "Checking", "Savings", "Old savings (closed)", "Total cash", "Investments", "Brokerage", "Total assets",
-			"Liabilities", "Credit", "Visa", "Loans", "Car loan", "Total liabilities", "Net worth"
+			"Liabilities", "Credit", "Credit card", "Loans", "Car loan", "Total liabilities", "Net worth"
 		])
 	}
 
@@ -108,7 +108,7 @@ struct StatementsScreenshotTests {
 			#expect(pdf.reportPages.count == StatementPDF.paginate(document, format: model.format).count, "\(kind)")
 			#expect(pdf.reportPages.count == (kind == .incomeStatement ? 2 : 1), "\(kind)")
 			let text = try #require(pdf.string)
-			for expected in ["Stub", document.title + StatementDocument.footnoteMark, document.basis] {
+			for expected in ["Household", document.title + StatementDocument.footnoteMark, document.basis] {
 				#expect(text.contains(expected), "\(kind): \(expected)")
 			}
 			for line in document.lines {

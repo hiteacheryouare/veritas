@@ -6,7 +6,7 @@ import VeritasKit
 struct TagManagerSheet: View {
 	let workspace: WorkspaceModel
 	@Environment(\.dismissTakeover) private var dismiss
-	@State private var choosing: String?
+	@State private var choosing: TagColorModel?
 
 	private var tags: [TagSummary] { workspace.tagDirectory.tags }
 
@@ -27,23 +27,31 @@ struct TagManagerSheet: View {
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 		}
+		.onDisappear(perform: leave)
 		.containerIdentifier("sheet.manageTags")
+	}
+
+	/// The picker went away without its own keys or buttons, such as by a click outside it or on another tag.
+	private func leave() {
+		guard let color = choosing else { return }
+		choosing = nil
+		Task { await color.leave() }
 	}
 
 	private func row(_ tag: TagSummary) -> some View {
 		HStack(spacing: Spacing.s3) {
-			Button { choosing = tag.name } label: {
+			Button {
+				leave()
+				choosing = TagColorModel(workspace: workspace, tag: tag.name)
+			} label: {
 				TagChip(name: tag.name, color: tag.color, hidden: tag.hidden)
 			}
 			.buttonStyle(.plain)
 			.help("Change color")
 			.accessibilityLabel("#\(tag.name), change color")
 			.accessibilityIdentifier("tag.\(tag.name)")
-			.veritasPopover(isPresented: Binding(get: { choosing == tag.name }, set: { if !$0 { choosing = nil } })) {
-				TagColorPicker(tag: tag.name, current: tag.color) { color in
-					Task { await workspace.setTagColor(tag.name, color) }
-					choosing = nil
-				}
+			.veritasPopover(item: Binding(get: { choosing?.tag == tag.name ? choosing : nil }, set: { if $0 == nil, choosing?.tag == tag.name { leave() } })) { color in
+				TagColorPicker(model: color) { if choosing === color { choosing = nil } }
 			}
 			Text(tag.count == 1 ? "1 note" : "\(tag.count) notes")
 				.font(.text(.caption))

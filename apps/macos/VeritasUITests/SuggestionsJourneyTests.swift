@@ -63,7 +63,13 @@ final class SuggestionsJourneyTests: XCTestCase {
 		dismissAll.click()
 		let confirm = app.buttons["suggestions.dismissAll.confirm"]
 		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-		XCTAssertTrue(app.buttons["suggestion.approve.c1"].exists, "asking dismisses nothing")
+		// The page behind a dialog is hidden from accessibility, so it's read again once the dialog is cancelled.
+		app.buttons["takeover.cancel"].click()
+		XCTAssertTrue(confirm.waitForDisappearance())
+		XCTAssertTrue(app.buttons["suggestion.approve.c1"].waitForExistence(timeout: 5), "asking dismisses nothing")
+		XCTAssertTrue(app.buttons["suggestion.approve.c2"].exists, "asking dismisses nothing")
+		dismissAll.click()
+		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
 		confirm.click()
 		XCTAssertTrue(app.buttons["suggestion.approve.c1"].waitForNonExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5))

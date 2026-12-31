@@ -320,7 +320,17 @@ struct BudgetScreenTests {
 		#expect(await screen.removal(for: "rent") == .delete)
 		session.history = CategoryHistory(transactions: 12, budgetedMonths: 3, taxBucket: "medical")
 		#expect(await screen.removal(for: "rent") == .archive(transactions: 12, budgetedMonths: 3, taxBucket: "medical"))
-		#expect(await screen.taxBucket(of: "rent") == "medical")
+	}
+
+	@Test func movingAnEnvelopesHistoryWaitsForWhatItDoesToATaxCategory() async throws {
+		let screen = await openScreen()
+		let rows = screen.spendingEnvelopes
+		let moving = DeleteMovingModel(screen: screen, envelope: try #require(rows.first), taxBucket: "medical")
+		moving.destination = try #require(moving.destinations.first).id
+		let read = moving.linesToRead, commands = session.commands.count
+		#expect(await !moving.delete(having: read) && moving.taxWarning != nil, "nothing had read it yet")
+		#expect(await !moving.delete(having: read) && session.commands.count == commands, "it's known, and still not on screen")
+		#expect(await moving.delete(having: moving.linesToRead) && session.commands.count == commands + 1)
 	}
 
 	@Test func movingHistoryAcrossTaxBucketsWarnsAsTax8Says() {
@@ -464,6 +474,7 @@ struct BudgetScreenTests {
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
+		goals.showArchive(true)
 		var visited: [String?] = []
 		for move: GoalsScreenModel.Move in [.down, .right, .down, .down, .up, .left, .up, .right, .down, .down, .down, .down] {
 			goals.moveSelection(move, columns: 4)
@@ -477,6 +488,50 @@ struct BudgetScreenTests {
 		goals.moveSelection(.down, columns: 4)
 		#expect(goals.selection == "open6", "down from a row above a short last row lands on its last card")
 		#expect(goals.selectedGoal?.id == "open6")
+	}
+
+	@Test func theArchiveStartsFoldedAndTheArrowKeysStayOutOfIt() async {
+		session.goals = [
+			Self.goal("laptop", state: .active, available: 0, target: 100),
+			Self.goal("vet", state: .closed, available: 0, target: 100)
+		]
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let goals = GoalsScreenModel(workspace: workspace)
+		await goals.load()
+		#expect(!goals.isArchiveShown)
+		goals.moveSelection(.down, columns: 4)
+		goals.moveSelection(.down, columns: 4)
+		#expect(goals.selection == "laptop", "the folded archive's goals can't be reached")
+
+		goals.showArchive(true)
+		goals.moveSelection(.down, columns: 4)
+		#expect(goals.selection == "vet")
+		goals.showArchive(false)
+		#expect(goals.selection == nil, "folding it takes the selection off a goal that's no longer shown")
+	}
+
+	@Test func aGoalJustClosedOrChosenFromElsewhereOpensTheArchive() async {
+		session.goals = [
+			Self.goal("laptop", state: .active, available: 0, target: 100),
+			Self.goal("tires", state: .reachedSpent, available: 0, target: 100),
+			Self.goal("vet", state: .closed, available: 0, target: 100)
+		]
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let goals = GoalsScreenModel(workspace: workspace)
+		await goals.load()
+		await goals.load()
+		#expect(!goals.isArchiveShown, "goals closed before the screen opened stay folded away")
+
+		session.goals[1] = Self.goal("tires", state: .closed, available: 0, target: 100)
+		await goals.load()
+		#expect(goals.isArchiveShown, "so the goal just closed is seen landing there")
+
+		goals.showArchive(false)
+		goals.focus("vet")
+		#expect(goals.isArchiveShown)
+		#expect(goals.selection == "vet")
 	}
 
 	@Test func aYenBudgetCellShowsWholeYenAndStoresHundredths() async throws {
@@ -598,6 +653,48 @@ struct BudgetScreenTests {
 		#expect(session.commands == [.holdForNextMonth(month: BudgetFakeSession.month, amount: 10_000)])
 	}
 
+	/// The budget can change while the question is up, and then it's another plan.
+	@Test(arguments: [BudgetScreenModel.QuickAction.assign, .fundGoals])
+	func tb_2_7_aPlanThatChangedIsShownAgainBeforeItWrites(_ action: BudgetScreenModel.QuickAction) async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		await screen.startQuickAction(action)
+		session.planned = 5_000
+		#expect(await !screen.confirmQuickAction() && session.commands.isEmpty && screen.confirming == action)
+		#expect((action == .assign ? screen.toBudgetActions?.assign : screen.toBudgetActions?.fundGoals)?.total == 5_000)
+		#expect(await screen.confirmQuickAction() && session.commands.count == 1)
+	}
+
+	@Test func tb_2_7_aHoldThatWouldDoSomethingElseIsShownAgainBeforeItWrites() async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		_ = await screen.startHold(10_000)
+		let less = HoldPreview(change: 6_000, heldAfter: 6_000, toBudgetAfter: 0)
+		session.holdPreviewAnswer = less
+		#expect(await !screen.confirmHold() && session.commands.isEmpty)
+		#expect(screen.holdConfirming?.amount == 10_000 && screen.holdConfirming?.preview == less)
+		#expect(await screen.confirmHold() && session.commands.count == 1)
+	}
+
+	/// The popover shows what it asks about until that's written, so its buttons never come back first.
+	@Test(arguments: [BudgetScreenModel.QuickAction.assign, .fundGoals])
+	func tb_2_7_aPlanStaysOnScreenWhileItIsWritten(_ action: BudgetScreenModel.QuickAction) async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		await screen.startQuickAction(action)
+		session.performGate = { @MainActor in #expect(screen.confirming == action && screen.planToConfirm?.total == 3_475) }
+		#expect(await screen.confirmQuickAction() && session.commands.count == 1)
+		#expect(screen.confirming == nil && screen.planToConfirm == nil)
+	}
+
+	@Test func tb_2_7_aHoldStaysOnScreenWhileItIsWritten() async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		_ = await screen.startHold(10_000)
+		session.performGate = { @MainActor in #expect(screen.holdConfirming?.amount == 10_000) }
+		#expect(await screen.confirmHold() && session.commands.count == 1 && screen.holdConfirming == nil)
+	}
+
 	@Test func tb_2_7_holdWithoutRequiresConfirmWritesAtOnce() async {
 		let screen = await openScreen()
 		#expect(await screen.startHold(10_000))
@@ -639,6 +736,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var slowMonth: Month?
 	/// What the To Budget read answers for `requiresConfirm` (TB-2.7).
 	@Guarded var requiresConfirm = false
+	@Guarded var planned: Int64 = 3_475
 	@Guarded var holdPreviewAnswer: HoldPreview? = HoldPreview(change: 10_000, heldAfter: 10_000, toBudgetAfter: 21_240)
 	@Guarded var holdPreviews: [Int64] = []
 	@Guarded var upcomingBills: [UpcomingBill] = []
@@ -653,8 +751,8 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		let plan = ToBudgetPlanView(
 			block: nil,
-			fills: [ToBudgetFill(categoryId: "dining", name: "Dining", reason: .overspent, goalId: nil, need: 3_475, amount: 3_475)],
-			envelopes: 1, total: 3_475, hiddenLeftOut: 0, skipped: [], requiresConfirm: requiresConfirm
+			fills: [ToBudgetFill(categoryId: "dining", name: "Dining", reason: .overspent, goalId: nil, need: planned, amount: planned)],
+			envelopes: 1, total: planned, hiddenLeftOut: 0, skipped: [], requiresConfirm: requiresConfirm
 		)
 		return ToBudgetActions(
 			month: month, toBudget: 31_240, state: .positive, assign: plan, fundGoals: plan,
@@ -684,8 +782,25 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 		heldGoals.removeFirst().resume()
 	}
 
+	/// Each envelope's own, where a test gives it one.
+	@Guarded var histories: [String: CategoryHistory] = [:]
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {
-		history
+		histories[categoryID] ?? history
+	}
+
+	@Guarded var belowZero: MonthAmount?
+	@Guarded var laterBudget: [MonthAmount] = []
+	private func split(_ balance: Int64, _ rows: [SplitDraft]) -> SplitPreview {
+		let typed = rows.dropFirst().map { $0.amount ?? 0 }
+		let rest = abs(balance) - typed.reduce(0, +)
+		let amounts = rows.isEmpty ? [] : [max(rest, 0)] + typed
+		return SplitPreview(balance: balance, unassigned: rows.isEmpty ? 0 : min(rest, 0), rows: amounts.map { SplitRowPreview(amount: $0, change: nil) }, ready: rows.allSatisfy { $0.place != nil } && amounts.allSatisfy { $0 > 0 })
+	}
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
+		ClosePreview(split: split(categoryID == "groceries" ? 9_338 : 0, rows), laterBudget: laterBudget, laterTotal: 5_000, laterDefault: BudgetPlace(categoryId: nil), belowZero: belowZero, schedules: [], rules: [], holdsNothing: false)
+	}
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
+		CoverPreview(split: split(-3_475, rows), laterShortfall: nil)
 	}
 
 	func overview() async throws -> BudgetOverview {

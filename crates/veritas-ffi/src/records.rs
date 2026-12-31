@@ -45,6 +45,14 @@ pub struct Change {
 	/// added in the same step, for the toast. `nil` when it added none.
 	#[uniffi(default = None)]
 	pub interest_added: Option<crate::interest::InterestAdded>,
+	/// v89. The interest already there that the change moved, refigured or took
+	/// out, when it added none.
+	#[uniffi(default = None)]
+	pub interest_changed: Option<crate::interest::InterestAdded>,
+	/// v89. The date the unpaid interest entry moved to, because the payment it
+	/// is about moved.
+	#[uniffi(default = None)]
+	pub unpaid_moved_to: Option<String>,
 }
 
 /// The step an undo or a redo took, named in the same call that took it.
@@ -138,7 +146,8 @@ impl From<&CoreEntity> for EntityRef {
 			| CoreEntity::AccountInterest(id)
 			| CoreEntity::AccountRate(id, _)
 			| CoreEntity::InterestSpan(id, _)
-			| CoreEntity::InterestPeriod(id, _) => row(EntityKind::Account, id),
+			| CoreEntity::InterestPeriod(id, _)
+			| CoreEntity::UnpaidFigure(id, _) => row(EntityKind::Account, id),
 			CoreEntity::AccountGroup(id) => row(EntityKind::AccountGroup, id),
 			CoreEntity::CategoryGroup(id) => row(EntityKind::CategoryGroup, id),
 			CoreEntity::Category(id) => row(EntityKind::Category, id),
@@ -203,6 +212,8 @@ impl From<&ChangeSet> for Change {
 			entities: changes.entities.iter().map(EntityRef::from).collect(),
 			everything: changes.everything,
 			interest_added: None,
+			interest_changed: None,
+			unpaid_moved_to: None,
 		}
 	}
 }
@@ -235,6 +246,10 @@ pub struct SessionState {
 	/// Why the last daily schedule service run failed, until one works. It
 	/// never fails `maintain`; the service tries again on the next call.
 	pub schedule_problem: Option<String>,
+	/// v89. What the last daily interest run couldn't add, until one adds it
+	/// all.
+	#[uniffi(default = None)]
+	pub interest_problem: Option<InterestProblem>,
 	/// Rows the loader couldn't represent. They stay in the file untouched.
 	pub skipped_rows: u64,
 	/// What the invariant audit found, once the background check is done.
@@ -242,6 +257,19 @@ pub struct SessionState {
 	pub audit_findings: Option<u64>,
 	pub backup_folder: Option<String>,
 	pub last_backup: Option<BackupInfo>,
+}
+
+/// v89. Interest that is due and wasn't added.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum InterestProblem {
+	/// The run failed, so none was. It tries again on the next `maintain`.
+	Failed { message: String },
+	/// An amount in the account is too large for its interest to be worked
+	/// out. The other accounts' interest is added.
+	Skipped {
+		account_id: String,
+		account_name: String,
+	},
 }
 
 /// UTC as `"YYYY-MM-DDTHH:MM:SSZ"`.

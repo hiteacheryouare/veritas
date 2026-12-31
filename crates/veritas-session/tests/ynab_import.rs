@@ -1046,7 +1046,7 @@ Jan 2026,Usual,Dining,1.00,0.00
 	let prepared = world.prepared(&files, &spec);
 	assert_eq!(
 		message(&prepared, LossKind::YnabPlanRefused),
-		"The plan file was refused: a required column is missing (available). No assigned amounts were imported."
+		"We couldn't use the plan file because it's missing a column it needs (available), so no assigned amounts were imported."
 	);
 	assert!(has(&prepared.losses, LossKind::YnabNoPlanFile).is_none());
 	assert!(has(&prepared.losses, LossKind::YnabPlanRecordsUnreadable).is_none());
@@ -1410,7 +1410,7 @@ fn totals_across_accounts_are_checked_too() {
 	);
 	match refused {
 		Err(CoreError::Invalid(text)) => {
-			assert!(text.contains("more than Veritas can hold"), "{text}")
+			assert!(text.contains("more than we can hold"), "{text}")
 		}
 		other => panic!("{:?}", other.map(|prepared| prepared.summary)),
 	}
@@ -1672,7 +1672,7 @@ fn amounts_that_add_past_what_an_integer_holds_are_refused() {
 	);
 	match refused {
 		Err(CoreError::Invalid(text)) => {
-			assert!(text.contains("more than Veritas can hold"), "{text}")
+			assert!(text.contains("more than we can hold"), "{text}")
 		}
 		other => panic!("{:?}", other.map(|prepared| prepared.summary)),
 	}

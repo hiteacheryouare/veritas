@@ -362,8 +362,7 @@ struct BillCardView: View {
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
 		.onTapGesture { if canEdit, let bill { Task { await model.edit(bill) } } }
-		.contextMenu { menu }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu }
 		.accessibilityLabel(accessibilityText)
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier(id)
@@ -411,7 +410,9 @@ struct BillCardView: View {
 		BillActiveMenu(card: card, model: model, source: id, paying: $paying)
 	}
 
-	private var accessibilityText: String {
+	private var accessibilityText: String { Self.spoken(card, model: model) }
+
+	static func spoken(_ card: BillCard, model: BillsModel) -> String {
 		let money = BillWords.cardSpoken(card.amount, state: BillWords.cardWord(card), format: model.format)
 		let postsItself = card.postsItself ? BillWords.addsItself : nil
 		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), BillWords.note(card, today: model.today, format: model.format), card.flow == .move ? BillWords.notInLeftToPay : nil, postsItself]
@@ -482,8 +483,7 @@ struct PaidCardView: View {
 		.reportsFrame("\(id).card")
 		.contentShape(.rect)
 		.onTapGesture { if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } } }
-		.contextMenu { menu }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu }
 		.accessibilityLabel([card.shownName, "\(model.format.amount(card.amount)) \(look.word ?? "")", BillWords.paidDate(card, today: model.today), BillWords.paidFoot(card, today: model.today, format: model.format)].compactMap(\.self).joined(separator: ", "))
 		.accessibilityIdentifier(id)
 	}
@@ -550,8 +550,7 @@ struct StoppedBillCard: View {
 		.reportsFrame("\(id).card")
 		.contentShape(.rect)
 		.onTapGesture { if canEdit { Task { await model.edit(bill) } } }
-		.contextMenu { menu }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu }
 		.accessibilityLabel(accessibilityText)
 		.accessibilityAddTraits(canEdit ? .isButton : [])
 		.accessibilityIdentifier(id)

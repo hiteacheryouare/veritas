@@ -16,10 +16,15 @@ struct LoanTermsRows: View {
 				}
 				Divider()
 				LabeledRow("Payment") {
-					AmountTextField(field: terms.payment, takesFocus: false) { _ in }
+					AmountTextField(field: terms.payment, takesFocus: false)
 						.frame(width: 120)
 						.accessibilityIdentifier("loan.payment")
 				}
+			}
+			if let warning = terms.rateWarning {
+				WarningLine(warning)
+					.accessibilityIdentifier("loan.rateWarning")
+					.revealsInDialog("loan.rateWarning")
 			}
 			MoreOptions(identifier: "loan.more", isExpanded: $showsMore) {
 				GroupedRows {
@@ -43,6 +48,7 @@ struct LoanTermsRows: View {
 				}
 			}
 		}
+		.motion(.settle, value: terms.rateWarning != nil)
 		.containerIdentifier("loan.terms")
 	}
 }

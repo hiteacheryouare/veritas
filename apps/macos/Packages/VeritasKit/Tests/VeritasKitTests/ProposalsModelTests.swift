@@ -91,6 +91,9 @@ struct ProposalsModelTests {
 		#expect(model.canApprove(shown) && !model.canApproveWithKeyboard(shown), "PROP-4.3: a held or repeated ⌘Return never gives the second answer")
 		#expect(session.approvals.map(\.applyAnyway) == [false])
 
+		await model.approve(shown, having: LinesToRead())
+		#expect(session.approvals.map(\.applyAnyway) == [false], "what it asks isn't on screen yet")
+
 		session.fingerprint = "b"
 		await model.load()
 		let reloaded = try #require(model.waiting.first?.suggestions.first)

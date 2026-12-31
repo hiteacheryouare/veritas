@@ -198,11 +198,11 @@ final class StubReports: @unchecked Sendable {
 	}
 
 	static let payees: [String: [String]] = [
-		"groceries": ["Trader Joe's", "Safeway", "Farmers market"],
-		"dining": ["Blue Bottle", "Tacos El Gordo", "Pho 99", "Pizza Night"],
-		"gas": ["Shell", "Chevron"],
+		"groceries": ["Fernwood Market", "Greenleaf Market", "Farmers market"],
+		"dining": ["Lantern Coffee", "Taco Window", "Pho Corner", "Pizza Night"],
+		"gas": ["Roadside Fuel", "Ridgeline Gas"],
 		"rent": ["Parkside Apartments"],
-		"gifts": ["Bookshop", "Florist", "Etsy"],
+		"gifts": ["Bookshop", "Florist", "Craft fair"],
 		"paycheck": ["Acme Corp payroll"]
 	]
 
@@ -295,7 +295,7 @@ final class StubReports: @unchecked Sendable {
 
 	static func view(_ settings: CustomReportSettings) -> CustomReportView {
 		if settings.balanceType == .budgeted {
-			return CustomReportView(settings: settings, data: nil, problem: "Veritas can't evaluate this report yet: the Budgeted balance type")
+			return CustomReportView(settings: settings, data: nil, problem: "We can't show this report yet: the Budgeted balance type.")
 		}
 		let period = Self.period(settings)
 		let months = period.months

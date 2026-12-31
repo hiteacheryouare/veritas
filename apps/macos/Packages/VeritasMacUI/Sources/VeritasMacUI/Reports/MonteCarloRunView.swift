@@ -257,7 +257,21 @@ private struct YearRow: View {
 			if words.hasIncome { amount(year.netIncome) }
 			amount(year.withdrawal)
 			if words.hasLumpSums { amount(year.lumpSumWithdrawal) }
-			amount(year.spent, color: year.isShortOfPlan ? .moneyOverspent : nil)
+			if year.isShortOfPlan {
+				Label {
+					Text(words.money(year.spent))
+				} icon: {
+					Image(systemName: MoneyTone.overspent.symbol ?? "exclamationmark.triangle").imageScale(.small)
+				}
+				.labelStyle(.titleAndIcon)
+				.font(.figures(.body))
+				.foregroundStyle(Color.moneyOverspent)
+				.frame(width: Column.amount, alignment: .trailing)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(words.spentWorking(year))
+			} else {
+				amount(year.spent)
+			}
 			Text(words.isFailure(year) ? "" : words.money(year.growth))
 				.font(.figures(.body))
 				.foregroundStyle(year.growth >= 0 ? Color.moneyAvailable : Color.moneyOverspent)
@@ -278,10 +292,10 @@ private struct YearRow: View {
 		.onTapGesture(perform: toggle)
 	}
 
-	private func amount(_ value: Double, color: Color? = nil) -> some View {
+	private func amount(_ value: Double) -> some View {
 		Text(words.money(value))
 			.font(.figures(.body))
-			.foregroundStyle(color ?? .textPrimary)
+			.foregroundStyle(.textPrimary)
 			.frame(width: Column.amount, alignment: .trailing)
 	}
 }

@@ -162,6 +162,32 @@ struct FailedReadTests {
 		#expect(session.commands.isEmpty && register.linking != nil, "it asks where the money is from")
 	}
 
+	@Test func markAsMoveMoneySaysItCantShowTheEnvelopesUntilItCan() async throws {
+		session.question = TransferQuestion(outsideAccountId: "brokerage", outsideName: "Brokerage", incoming: true, answer: nil, categoryId: nil, incomeOffered: true, leaves: nil, borrowed: false)
+		session.rows["a"] = TransferFakeSession.transfer("a", account: "brokerage", other: "checking", amount: -5_000, counterpart: nil)
+		session.rows["b"] = TransferFakeSession.transfer("b", account: "checking", other: "brokerage", amount: 5_000, counterpart: nil)
+		let workspace = await workspace()
+		let register = RegisterModel(workspace: workspace, scope: .all)
+		register.selection = ["a", "b"]
+		await register.refreshMakeTransfer()
+		_ = await register.makeTransfer()
+		let linking = try #require(register.linking)
+
+		session.faults["target"] = .Storage(message: "disk")
+		await linking.load()
+		#expect(linking.failure?.attempts == 1 && !linking.canSave)
+		#expect(workspace.alert == nil, "the sheet says so itself")
+		await linking.load()
+		#expect(linking.failure?.attempts == 2)
+
+		session.faults = [:]
+		await linking.load()
+		#expect(linking.failure == nil)
+		linking.purpose.answer = .other
+		await linking.purpose.choose("savings-a")
+		#expect(linking.canSave)
+	}
+
 	// MARK: The envelope a kind of money goes in
 
 	@Test(arguments: faults) func anEnvelopeIsntPickedUntilWhatItChangesIsKnown(_ fault: FfiError) async {
@@ -196,6 +222,7 @@ struct FailedReadTests {
 		#expect(session.commands.isEmpty)
 
 		session.faults = [:]
+		#expect(await !editor.save() && editor.splits[0].categoryID == "carloan-cat", "it's filled in now, and hasn't been on screen")
 		#expect(await editor.save())
 		guard case .addTransaction(let draft) = session.commands.last else { Issue.record("no add"); return }
 		#expect(draft.splits.first?.categoryId == "carloan-cat")
@@ -269,6 +296,25 @@ struct FailedReadTests {
 		pay.date = pay.date.addingTimeInterval(86_400)
 		await pay.follow()
 		#expect(session.billPreviews == 4)
+	}
+
+	@Test func onlyTheLoanWithAddedInterestIsWarnedAboutWhenTwoShareAName() async {
+		let bills = BillsModel(workspace: await workspace())
+		await bills.load()
+		let line = { (loan: String) in
+			BillPaymentLine(amount: -4_500, payeeId: "to-\(loan)", categoryId: "interest", notes: nil, loanAccountId: loan, part: .interest)
+		}
+		let twice = BillInterestTwice(
+			loanAccountId: "other", loanName: "Car", interest: 4_500,
+			twice: LoanInterestTwice(amount: 1_000, through: "2027-02-28", newInterest: 3_500, laterPayments: [])
+		)
+		session.billPreview = BillPaymentPreview(
+			pays: [], short: nil, lines: [line("carloan"), line("other")], restLine: nil, funding: [], asks: [], problem: nil, countedTwice: [twice]
+		)
+		let pay = BillPayModel(card: billCard(), model: bills)
+		await pay.refresh()
+		let warned = pay.sections.filter { pay.warning(for: $0) != nil }
+		#expect(pay.sections.count == 2 && warned.map(\.loanAccountID) == ["other"])
 	}
 
 	@Test(arguments: faults + [.Invalid(message: "That date has moved on.")]) func markPaidWritesNothingWithoutAPreview(_ fault: FfiError) async {
