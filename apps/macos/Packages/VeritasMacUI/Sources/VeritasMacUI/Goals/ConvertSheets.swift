@@ -85,9 +85,6 @@ struct TurnIntoGoalSheet: View {
 				}
 			}
 			.fixedSize(horizontal: false, vertical: true)
-			if offer.makesGoalsGroup {
-				Text("We'll add a Goals group after your other groups.").foregroundStyle(.textSecondary)
-			}
 			if offer.hiddenGoalsGroup != nil {
 				Toggle("Show the Goals group again", isOn: $model.consentShowGoalsGroup)
 					.toggleStyle(.checkbox).veritasToggle()

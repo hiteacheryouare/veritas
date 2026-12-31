@@ -173,7 +173,7 @@ struct EnvelopeRowView: View {
 					await screen.renameEnvelope(envelope.id, to: name)
 				}
 			}
-			.takeoverConfirm("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } }), message: "It has no transactions or budget.") {
+			.takeoverConfirm("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } })) {
 				ConfirmButton("Delete Envelope", role: .destructive) {
 					Task {
 						if await screen.delete(envelope.id) {

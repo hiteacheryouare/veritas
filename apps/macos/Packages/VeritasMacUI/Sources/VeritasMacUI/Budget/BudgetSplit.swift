@@ -56,17 +56,11 @@ struct BudgetSplit: View {
 			.fixedSize(horizontal: false, vertical: true)
 		balance
 		if !model.rows.isEmpty { places }
-		if let closing = model.closing {
+		if let closing = model.closing, !closing.laterBudget.isEmpty || closing.belowZero != nil || !closing.schedules.isEmpty || !closing.rules.isEmpty {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				if !closing.laterBudget.isEmpty { later(closing) }
 				if closing.belowZero != nil { laterWarning }
 				if !closing.schedules.isEmpty || !closing.rules.isEmpty { filers(closing) }
-				if model.balance != 0 || (model.movesLater && !closing.laterBudget.isEmpty) {
-					Text(SplitWords.restoring(model.job))
-						.font(.text(.caption))
-						.foregroundStyle(.textSecondary)
-						.fixedSize(horizontal: false, vertical: true)
-				}
 			}
 		}
 		if model.closing == nil { laterWarning }

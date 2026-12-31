@@ -33,12 +33,12 @@ public enum SplitWords {
 	/// One sentence on what closing does, for each way the balance points.
 	public static func explanation(_ job: BudgetSplitModel.Job, balance: Int64) -> String {
 		switch job {
-		case .close where balance > 0: "Its leftover budget goes where you choose below, and the envelope is archived, which hides it and keeps its history."
-		case .close where balance < 0: "What it's short comes from where you choose below, and the envelope is archived, which hides it and keeps its history."
-		case .close: "There's nothing to move this month, so closing archives the envelope, which hides it and keeps its history."
-		case .closeGoal where balance > 0: "Its leftover budget goes where you choose below, and the goal closes, which archives its envelope and keeps its history."
-		case .closeGoal where balance < 0: "What it's short comes from where you choose below, and the goal closes, which archives its envelope and keeps its history."
-		case .closeGoal: "There's nothing to move this month, so closing the goal archives its envelope and keeps its history."
+		case .close where balance > 0: "Its leftover budget goes where you choose below, and the envelope is archived."
+		case .close where balance < 0: "What it's short comes from where you choose below, and the envelope is archived."
+		case .close: "There's nothing to move this month, so closing archives the envelope."
+		case .closeGoal where balance > 0: "Its leftover budget goes where you choose below, and the goal closes and its envelope is archived."
+		case .closeGoal where balance < 0: "What it's short comes from where you choose below, and the goal closes and its envelope is archived."
+		case .closeGoal: "There's nothing to move this month, so closing the goal archives its envelope."
 		case .cover: "Budget moves from where you choose below to bring this envelope back to zero."
 		}
 	}
@@ -105,11 +105,6 @@ public enum SplitWords {
 		count == 1 ? "1 rule, on the Rules page" : "\(count) rules, on the Rules page"
 	}
 
-	public static func restoring(_ job: BudgetSplitModel.Job) -> String {
-		if case .closeGoal = job { return "Reopening the goal later won't bring back the budget you moved, but Undo right after closing does." }
-		return "Showing the envelope again later won't bring back the budget you moved, but Undo right after closing does."
-	}
-
 	public static func done(_ job: BudgetSplitModel.Job, name: String) -> String {
 		switch job {
 		case .close, .closeGoal: "Closed \(name)"
@@ -130,7 +125,7 @@ public enum SplitWords {
 
 	/// Over the archived envelopes whose balance isn't zero.
 	public static let archivedTitle = "Archived envelopes that aren't at zero"
-	public static let archivedNote = "These still hold money or are overspent, from a balance they had when they were archived or a transaction added since. Closing one moves budget to bring it to zero."
+	public static let archivedNote = "These still hold money or are overspent. Closing one moves budget to bring it to zero."
 
 	/// Deleting an envelope that has history.
 	public static func hasHistoryTitle(_ name: String) -> String { "Close \(name) instead?" }
