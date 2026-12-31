@@ -70,7 +70,7 @@ enum PictureHousehold {
 		func account(_ name: String) throws -> String {
 			try #require(accounts.list?.accounts.first { $0.name == name }, "the household has \(name)").id
 		}
-		for (name, label) in [("Mortgage", "mortgage"), ("Car Loan", "auto_loan"), ("House", "house"), ("Brokerage", "brokerage"), ("Credit Card", "credit_card")] {
+		for (name, label) in [("Mortgage", "mortgage"), ("Car Loan", "auto_loan"), ("House", "house"), ("Brokerage", "brokerage"), ("Credit Card", "credit_card"), ("Travel Card", "credit_card")] {
 			try #require(await workspace.perform(.setAccountType(accountId: try account(name), label: label)), "\(name) becomes \(label)")
 		}
 		let investing = try await Self.envelope("Investing", in: workspace)
@@ -122,15 +122,32 @@ enum PictureHousehold {
 			try #require(await closer.save(having: closer.linesToRead), "the vet bill's goal closes: \(closer.problem ?? "no reason given")")
 		}
 
-		func card(_ card: NewCard, design: String) async throws {
+		func wallet(_ command: WalletCommand, on day: String = today) async throws {
+			try #require(await workspace.perform(.wallet(command: command, today: day)), "\(String(describing: workspace.alert))")
+		}
+		@discardableResult
+		func card(_ card: NewCard, design: String) async throws -> String {
+			let id = UUID().uuidString.lowercased()
 			let look = CardLook(design: design, colorway: 0, picture: nil)
-			try #require(await workspace.perform(.wallet(command: .addCard(cardId: UUID().uuidString.lowercased(), look: look, expiry: nil, card: card), today: today)), "\(String(describing: workspace.alert))")
+			try await wallet(.addCard(cardId: id, look: look, expiry: nil, card: card))
+			return id
 		}
 		let bought = CardLoad(amount: 5_000, date: "2026-11-28", source: .alreadyHad, payee: nil, notes: nil)
 		try await card(.storedValue(kind: .gift, name: "Paper Lantern Books", load: bought, envelope: .giftCards, followsPurchases: true), design: "books")
 		let loaded = CardLoad(amount: 2_360, date: "2026-12-01", source: .alreadyHad, payee: nil, notes: nil)
 		try await card(.storedValue(kind: .transit, name: "Metro Card", load: loaded, envelope: .none, followsPurchases: false), design: "crossing")
 		try await card(.face(kind: .debit, name: "Everyday Debit", accountId: try account("Checking"), print: CardPrint(lastFour: "0077", nameOnCard: nil)), design: "kingfisher")
+		let movies = CardLoad(amount: 2_500, date: "2026-11-20", source: .alreadyHad, payee: nil, notes: nil)
+		try await card(.storedValue(kind: .gift, name: "Starlight Cinema", load: movies, envelope: .giftCards, followsPurchases: true), design: "movies")
+		let coffee = CardLoad(amount: 2_000, date: "2026-10-09", source: .alreadyHad, payee: nil, notes: nil)
+		let cafe = try await card(.storedValue(kind: .gift, name: "Bean There Cafe", load: coffee, envelope: .giftCards, followsPurchases: true), design: "coffee")
+		let spent = CardPurchase(id: UUID().uuidString.lowercased(), amount: 2_000, date: "2026-11-24", payee: .named(name: "Bean There Cafe"), categoryId: try envelope("Dining Out"), notes: nil, rest: nil)
+		try await wallet(.recordPurchase(cardId: cafe, purchase: spent))
+		try await wallet(.putAway(cardId: cafe), on: "2026-11-24")
+		await workspace.refreshCards()
+		let travel = try account("Travel Card")
+		let face = try #require(workspace.cards.face(forAccount: travel), "the travel card has a face")
+		try await wallet(.changeDesign(cardId: face.id, look: CardLook(design: "night-flight", colorway: 0, picture: nil)))
 
 		for (name, bucket) in [("Charity", TaxBucket.charitable), ("Medical", .medical), ("Income", .w2Income)] {
 			try #require(await workspace.perform(.setCategoryTaxBucket(categoryId: try envelope(name), bucket: bucket)), "\(name) counts toward \(bucket)")

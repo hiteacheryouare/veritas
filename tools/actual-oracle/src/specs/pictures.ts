@@ -16,6 +16,7 @@ const accounts = {
 	checking: id('account', 'checking'),
 	savings: id('account', 'savings'),
 	card: id('account', 'card'),
+	travelCard: id('account', 'travel-card'),
 	cash: id('account', 'cash'),
 	brokerage: id('account', 'brokerage'),
 	house: id('account', 'house'),
@@ -122,6 +123,7 @@ const structure = (): Op[] => [
 	{ op: 'createAccount', id: accounts.checking, name: 'Checking' },
 	{ op: 'createAccount', id: accounts.savings, name: 'Savings' },
 	{ op: 'createAccount', id: accounts.card, name: 'Credit Card' },
+	{ op: 'createAccount', id: accounts.travelCard, name: 'Travel Card' },
 	{ op: 'createAccount', id: accounts.cash, name: 'Cash' },
 	{ op: 'createAccount', id: accounts.brokerage, name: 'Brokerage', offBudget: true },
 	{ op: 'createAccount', id: accounts.house, name: 'House', offBudget: true },
@@ -134,6 +136,7 @@ const structure = (): Op[] => [
 		[accounts.savings, 'savings'],
 		[accounts.brokerage, 'savings'],
 		[accounts.card, 'credit'],
+		[accounts.travelCard, 'credit'],
 		[accounts.house, 'property'],
 		[accounts.mortgage, 'property'],
 		[accounts.carLoan, 'property']
@@ -435,6 +438,15 @@ const build = (): Op[] => {
 		transactions: [{ id: id('txn', 'tax-refund'), date: '2025-03-14', amount: 118_000, payee_name: 'State Tax Refund', category: INCOME_CATEGORY }]
 	});
 	income.set('2025-03', (income.get('2025-03') ?? 0) + 118_000);
+
+	ops.push({
+		op: 'addTransactions',
+		account: accounts.travelCard,
+		transactions: [
+			{ id: id('txn', 'travel-records'), date: '2026-11-21', amount: -2_740, payee: payees.records, category: envelope.fun },
+			{ id: id('txn', 'travel-movies'), date: '2026-11-28', amount: -3_100, payee: payees.cinema, category: envelope.fun }
+		]
+	});
 
 	ops.push(...budgeting(months, spent, income), ...schedules(), ...notes());
 	return ops;
