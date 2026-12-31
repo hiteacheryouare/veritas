@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use veritas_domain::{BudgetData, CategoryId, CoreError, Money, ScheduleId, ScheduleMeta};
-use veritas_rules::{BillAmount, read_bill};
+use veritas_domain::{BudgetData, CategoryId, CoreError, Filing, Money, ScheduleId, ScheduleMeta};
+use veritas_rules::{BillAmount, LinkedRows, read_bill};
 
 use super::{Confidence, Conversion, Inputs, Suggestion, signal};
 
@@ -13,6 +13,7 @@ pub(super) const LOAN_ICON: &str = "banknote";
 
 struct Candidate {
 	id: ScheduleId,
+	filing: Filing,
 	meta: ScheduleMeta,
 	own_name: Option<String>,
 	payee: Option<String>,
@@ -22,6 +23,8 @@ struct Candidate {
 	loan: Option<String>,
 	/// Only for a bill that would otherwise read the same as another.
 	proposed_name: Option<String>,
+	/// What the other one with this name is filed as.
+	same_name: Option<Filing>,
 }
 
 impl Candidate {
@@ -48,6 +51,14 @@ fn shown_name<'a>(
 	display.or(own).or(payee)
 }
 
+fn noun(filing: Filing) -> &'static str {
+	match filing {
+		Filing::Bill => "bill",
+		Filing::Paycheck => "paycheck",
+		Filing::Scheduled => "scheduled transaction",
+	}
+}
+
 fn named(text: Option<&str>) -> Option<&str> {
 	text.map(str::trim).filter(|name| !name.is_empty())
 }
@@ -69,6 +80,7 @@ pub(super) fn current_name(data: &BudgetData, id: &ScheduleId) -> Option<String>
 
 pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreError> {
 	let data = inputs.data;
+	let linked = LinkedRows::new(data);
 	let mut candidates = Vec::new();
 	for schedule in data
 		.schedules
@@ -102,6 +114,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			.filter(|name| !name.trim().is_empty());
 		candidates.push(Candidate {
 			id: schedule.id.clone(),
+			filing: crate::filing::filing(data, &linked, &schedule.id, inputs.today)?,
 			meta,
 			own_name,
 			payee: payee_name,
@@ -116,6 +129,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			},
 			loan,
 			proposed_name: None,
+			same_name: None,
 		});
 	}
 	disambiguate(inputs, &mut candidates);
@@ -127,13 +141,15 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 		if candidate.proposed_name.is_none() && icon.is_none() {
 			continue;
 		}
-		let shown = candidate.name().unwrap_or("Bill").to_owned();
+		let shown = candidate.name().unwrap_or_default().to_owned();
 		let mut suggestion = Suggestion::new(Conversion::Bill, candidate.id.as_str(), &shown);
-		if candidate.proposed_name.is_some() {
+		suggestion.filing = Some(candidate.filing);
+		if let Some(other) = candidate.same_name {
 			suggestion.signals.push(signal(
 				"same_name",
 				format!(
-					"Another bill is also called {}",
+					"Another {} is also called {}",
+					noun(other),
 					veritas_domain::end_with_period(&shown)
 				),
 				Vec::new(),
@@ -223,6 +239,10 @@ fn disambiguate(inputs: &Inputs<'_>, candidates: &mut [Candidate]) {
 			renamed.push((index, name));
 		}
 		for (index, name) in renamed {
+			candidates[index].same_name = members
+				.iter()
+				.find(|other| **other != index)
+				.map(|other| candidates[*other].filing);
 			candidates[index].proposed_name = Some(name);
 		}
 	}

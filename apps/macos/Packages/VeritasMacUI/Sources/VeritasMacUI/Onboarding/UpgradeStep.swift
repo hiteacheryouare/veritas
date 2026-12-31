@@ -11,7 +11,7 @@ struct UpgradeStep: View {
 
 	var body: some View {
 		StepScroll {
-			StepHeading(title: UpgradeWords.title, line: UpgradeWords.line)
+			StepHeading(title: UpgradeWords.title, line: model.startsWithSome ? UpgradeWords.line : UpgradeWords.lineWithNoneSelected)
 			if let failure = model.failure {
 				LoadFailureView(failure: failure, place: .card, identifier: "upgrade.failure") { await model.load() }
 			} else {

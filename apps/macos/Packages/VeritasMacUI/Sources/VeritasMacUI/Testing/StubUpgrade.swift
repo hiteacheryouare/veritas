@@ -8,6 +8,42 @@ final class StubUpgrade: @unchecked Sendable {
 	private var applied: [(key: String, kind: CategoryKind?)] = []
 	private var dismissed: Set<String> = []
 	private var offered = false
+	/// Long names and seven-figure amounts, for pictures of what the rows do with them.
+	var hasLongNames = false
+
+	private var all: [MigrationSuggestion] {
+		guard hasLongNames else { return Self.all }
+		return Self.all.map { suggestion in
+			var long = suggestion
+			switch suggestion.key {
+			case "goal:vacation":
+				long.subjectName = "Summer trip to visit both sides of the family"
+				long.proposal.target = 123_456_700
+				long.signals[0].figures = [MigrationFigure(name: "target", value: 123_456_700)]
+				long.availableNow = 104_250_000
+				long.goalPreview = MigrationGoalPreview(reachedMonth: nil, monthly: 2_400_838, monthsLeft: 8)
+			case "kind:carloan":
+				long.subjectName = "Loan on the car we share with my parents"
+				long.kindChange?.amount = 123_456_700
+				long.effects = suggestion.effects.enumerated().map { index, effect in
+					var large = effect
+					(large.before, large.after) = [(294_000_000, 170_543_300), (0, 123_456_700), (4_100_000, 127_556_700)][index]
+					return large
+				}
+			case "bill:paycheck":
+				long.subjectName = "Riverside County School District payroll office"
+			default: break
+			}
+			return long
+		}
+	}
+
+	func lengthening(_ accounts: [MigrationAccount]) -> [MigrationAccount] {
+		guard hasLongNames, var last = accounts.last else { return accounts }
+		last.chosen.name = "Riverside Credit Union loan on the car we share"
+		last.chosen.balance = -123_456_700
+		return accounts.dropLast() + [last]
+	}
 
 	private static let all: [MigrationSuggestion] = [
 		suggestion(
@@ -28,11 +64,11 @@ final class StubUpgrade: @unchecked Sendable {
 		),
 		suggestion(
 			"bill:paycheck", .bill, "Paycheck", .preTicked, signals: [signal("income", "It brings money in.")],
-			proposal: MigrationProposal(target: nil, targetDate: nil, kind: nil, displayName: nil, icon: "arrow.down.circle", nativeType: nil, nativeMeta: nil)
+			proposal: MigrationProposal(target: nil, targetDate: nil, kind: nil, displayName: nil, icon: "arrow.down.circle", nativeType: nil, nativeMeta: nil), filing: .paycheck
 		),
 		suggestion(
 			"bill:gym", .bill, "Gym", .preTicked, signals: [signal("same_name", "Another bill is also called Gym.")],
-			proposal: MigrationProposal(target: nil, targetDate: nil, kind: nil, displayName: "Gym (Health)", icon: nil, nativeType: nil, nativeMeta: nil)
+			proposal: MigrationProposal(target: nil, targetDate: nil, kind: nil, displayName: "Gym (Health)", icon: nil, nativeType: nil, nativeMeta: nil), filing: .bill
 		),
 		suggestion(
 			"report:networth", .report, "Net worth 2026", .shown, foundIn: "Your report \"Net worth 2026\"",
@@ -47,10 +83,10 @@ final class StubUpgrade: @unchecked Sendable {
 	private static func suggestion(
 		_ key: String, _ conversion: MigrationConversion, _ name: String, _ confidence: MigrationConfidence, foundIn: String = "", signals: [MigrationSignal],
 		proposal: MigrationProposal = MigrationProposal(target: nil, targetDate: nil, kind: nil, displayName: nil, icon: nil, nativeType: nil, nativeMeta: nil),
-		kind: CategoryKind? = nil, goalPreview: MigrationGoalPreview? = nil, availableNow: Int64? = nil, fixedDates: Bool = false
+		filing: BillFiling? = nil, kind: CategoryKind? = nil, goalPreview: MigrationGoalPreview? = nil, availableNow: Int64? = nil, fixedDates: Bool = false
 	) -> MigrationSuggestion {
 		MigrationSuggestion(
-			key: key, conversion: conversion, subjectId: String(key.split(separator: ":")[1]), subjectName: name, confidence: confidence, foundIn: foundIn, signals: signals,
+			key: key, conversion: conversion, subjectId: String(key.split(separator: ":")[1]), subjectName: name, filing: filing, confidence: confidence, foundIn: foundIn, signals: signals,
 			proposal: proposal, conflicts: [], blocked: nil, blockedBy: nil, effects: kind.map(effects) ?? [], kindChange: kind.map(change), goalPreview: goalPreview,
 			availableNow: availableNow, targetInActual: false, makesGoalsGroup: false, hiddenGoalsGroup: nil, fixedDates: fixedDates, dismissed: false
 		)
@@ -87,7 +123,7 @@ final class StubUpgrade: @unchecked Sendable {
 
 	func suggestions() -> [MigrationSuggestion] {
 		lock.withLock {
-			Self.all
+			all
 				.filter { suggestion in !applied.contains { $0.key == suggestion.key } }
 				.map { suggestion in
 					var copy = suggestion
@@ -117,8 +153,8 @@ final class StubUpgrade: @unchecked Sendable {
 	func appliedItems() -> [AppliedMigration] {
 		lock.withLock {
 			applied.compactMap { item in
-				Self.all.first { $0.key == item.key }.map {
-					AppliedMigration(key: item.key, conversion: $0.conversion, subjectId: $0.subjectId, subjectName: $0.subjectName, kind: item.kind, closed: false)
+				all.first { $0.key == item.key }.map {
+					AppliedMigration(key: item.key, conversion: $0.conversion, subjectId: $0.subjectId, subjectName: $0.subjectName, kind: item.kind, filing: $0.filing, closed: false)
 				}
 			}
 		}

@@ -3,7 +3,7 @@ import Observation
 import VeritasCore
 
 /// What an import can set up (docs/finance/migration.md MIG-1): one list, already chosen, and one button.
-/// Onboarding ends on it, and File, "Upgrade to Veritas Features…" opens it for any budget.
+/// Onboarding ends on it, and Budget › Upgrade to Veritas Features… opens it for any budget.
 @MainActor
 @Observable
 public final class UpgradeModel: Identifiable {
@@ -91,6 +91,8 @@ public final class UpgradeModel: Identifiable {
 	@ObservationIgnored private var edited: Set<String> = []
 	@ObservationIgnored private var typing: [String: Task<Void, Never>] = [:]
 	@ObservationIgnored private var loads = 0
+	/// The last load that finished, which trails `loads` while one runs.
+	@ObservationIgnored private var loaded = 0
 	@ObservationIgnored private var presses = 0
 
 	public init(workspace: WorkspaceModel, today: String = WorkspaceModel.today()) {
@@ -133,6 +135,14 @@ public final class UpgradeModel: Identifiable {
 		visible.filter { Group($0.conversion) == group }
 	}
 
+	/// The kinds the Bills group holds (BL-7).
+	public var billFilings: Set<BillFiling> { Set(rows(in: .bills).map { $0.filing ?? .bill }) }
+
+	/// Whether the page came with anything selected, whatever the person has unchecked since.
+	public var startsWithSome: Bool {
+		visible.contains { $0.confidence == .preTicked && !$0.dismissed && $0.blocked == nil }
+	}
+
 	private var inOrder: [MigrationSuggestion] {
 		Group.allCases.flatMap { rows(in: $0) + unsure(in: $0) }
 	}
@@ -152,6 +162,7 @@ public final class UpgradeModel: Identifiable {
 			return (suggestions, try await session.migrationAccounts(today: today, pending: pending), try await session.appliedMigrations(), tiles)
 		}
 		guard turn == loads else { return }
+		defer { if turn == loads { loaded = turn } }
 		let found: [MigrationSuggestion]
 		switch read {
 		case .success(let options): (found, accountRows, applied, tiles) = options
@@ -299,15 +310,25 @@ public final class UpgradeModel: Identifiable {
 		if case .icon(let icon) = icon { icons[suggestion.key] = icon } else { icons[suggestion.key] = "" }
 	}
 
-	/// How many of the checked bills get an icon, and how many a name. With none checked it's all of them.
-	public var billCounts: (all: Int, icons: Int, names: Int) {
+	/// How many of the checked ones still get an icon or a new name, by kind. With none checked it's all of them.
+	public var billCounts: (kinds: [BillFiling: Int], icons: Int, names: Int) {
 		let all = rows(in: .bills), checked = all.filter { ticked.contains($0.key) }
-		let bills = checked.isEmpty ? all : checked
+		let changes = (checked.isEmpty ? all : checked).map { (filing: $0.filing ?? .bill, icon: getsIcon($0), name: getsName($0)) }
 		return (
-			bills.count,
-			bills.filter { (icons[$0.key] ?? $0.proposal.icon)?.isEmpty == false }.count,
-			bills.filter { displayName(for: $0) != $0.subjectName }.count
+			Dictionary(changes.filter { $0.icon || $0.name }.map { ($0.filing, 1) }, uniquingKeysWith: +),
+			changes.filter(\.icon).count,
+			changes.filter(\.name).count
 		)
+	}
+
+	private func getsIcon(_ bill: MigrationSuggestion) -> Bool {
+		guard let icon = icons[bill.key] ?? bill.proposal.icon, !icon.isEmpty else { return false }
+		return tiles[bill.subjectId] != .icon(icon)
+	}
+
+	private func getsName(_ bill: MigrationSuggestion) -> Bool {
+		let name = displayName(for: bill).trimmingCharacters(in: .whitespaces)
+		return !name.isEmpty && name != bill.subjectName
 	}
 
 	/// Whether to say, under a goal, that it still needs a target.
@@ -376,6 +397,11 @@ public final class UpgradeModel: Identifiable {
 		}
 		isApplying = true
 		defer { isApplying = false }
+		// A type changed just before the press is still being read, and the rows here are from before it.
+		while loaded != loads {
+			await load()
+			guard suggestions != nil, failure == nil else { return false }
+		}
 		problem = nil
 		missing = nil
 		typing.values.forEach { $0.cancel() }
@@ -427,4 +453,13 @@ public final class UpgradeModel: Identifiable {
 			question = .kind(key: key, change: change, effects: effects, replaces: replaces)
 		}
 	}
+}
+
+public extension MigrationSuggestion {
+	/// A schedule with no name and no payee reads as it does on Bills.
+	var shownName: String { subjectName.isEmpty ? filing.map(BillWords.unnamed) ?? "" : subjectName }
+}
+
+public extension AppliedMigration {
+	var shownName: String? { subjectName ?? filing.map(BillWords.unnamed) }
 }

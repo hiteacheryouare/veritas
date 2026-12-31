@@ -319,7 +319,7 @@ public final class WorkspaceModel {
 	public private(set) var actualEdits: [ActualEdit] = []
 	/// Something about the import is still on screen or about to be. The tour and the upgrade offer come after.
 	public var isImportFollowUpPending: Bool { isYnabFollowUpPending || !actualEdits.isEmpty }
-	/// File, "Upgrade to Veritas Features…" (MIG-1). It also opens by itself, once, for an import whose
+	/// Budget › Upgrade to Veritas Features… (MIG-1). It also opens by itself, once, for an import whose
 	/// page in onboarding never showed, such as after quitting partway.
 	public var upgrade: UpgradeModel?
 	/// Whether it opens by itself is the core's `migrationOfferDue(today:)`.
@@ -403,6 +403,8 @@ public final class WorkspaceModel {
 	@ObservationIgnored let panels: any DocumentPanels
 	/// A file from Finder that came while onboarding or the lesson covered the window.
 	@ObservationIgnored private var documentWaiting: URL?
+	/// A CSV was chosen, and its budget isn't ready to import into yet.
+	@ObservationIgnored private var isStartingFromCsv = false
 	@ObservationIgnored let localSettings: any LocalBudgetSettings
 	/// The path `localSettings` keeps the open budget's settings under. It
 	/// follows the budget's file, never ahead of the settings themselves.
@@ -574,9 +576,9 @@ public final class WorkspaceModel {
 
 	/// A `.veritas` file from Finder, the Dock or Open Other…: this window
 	/// closes its own budget first, as switching does.
-	/// While onboarding or the lesson covers the window, the file waits for it to end.
+	/// While onboarding, the lesson or a CSV on its way to a new budget has the window, the file waits for it to end.
 	public func openDocument(_ document: URL) async {
-		guard !isOnboardingActive else {
+		guard !isOnboardingActive, !isStartingFromCsv, csvDraft == nil else {
 			documentWaiting = document
 			return
 		}
@@ -1199,8 +1201,11 @@ public final class WorkspaceModel {
 	func startBudget(fromAppCsv file: Data, named fileName: String, expecting preset: CsvPreset?) async {
 		guard phase != .working, !isImportingBudget, onboarding == nil, csvDraft == nil else { return }
 		dropFailure()
-		isImportingBudget = true
-		defer { isImportingBudget = false }
+		(isImportingBudget, isStartingFromCsv) = (true, true)
+		defer {
+			(isImportingBudget, isStartingFromCsv) = (false, false)
+			if csvDraft == nil { openWaitingDocument() }
+		}
 		let stem = (fileName as NSString).deletingPathExtension.trimmingCharacters(in: .whitespaces)
 		let currencies = (try? await library.currencies()) ?? []
 		let preferred = Locale.current.currency?.identifier ?? "USD"
@@ -1242,6 +1247,12 @@ public final class WorkspaceModel {
 		return desk
 	}
 
+	/// The sheet is done with the draft, and nothing else has the window.
+	private func finishCsvDraft() {
+		guard let csvDraft, csvImport == nil, onboarding == nil else { return }
+		Task { if csvDraft.review.wroteImport { await saveCsvDraft(csvDraft) } else { await giveUp(csvDraft) } }
+	}
+
 	/// The import is in the unsaved budget, so it goes on to the save step, where leaving still makes nothing.
 	private func saveCsvDraft(_ made: CsvDraft) async {
 		await startImport(from: .appCsv, file: made.file, named: made.name, reading: { made.budget })
@@ -1251,6 +1262,7 @@ public final class WorkspaceModel {
 	private func giveUp(_ made: CsvDraft) async {
 		csvDraft = nil
 		await made.budget.discard()
+		openWaitingDocument()
 	}
 
 	/// CSV-9.7: closes the CSV sheet. The window calls `csvSheetDismissed()` once it is off the screen.
@@ -1262,9 +1274,7 @@ public final class WorkspaceModel {
 
 	/// Runs after the CSV sheet has gone, so the file panel doesn't race the sheet off the window.
 	public func csvSheetDismissed() {
-		if let csvDraft, onboarding == nil {
-			Task { if csvDraft.review.wroteImport { await saveCsvDraft(csvDraft) } else { await giveUp(csvDraft) } }
-		}
+		finishCsvDraft()
 		guard opensYnabPickerAfterCsv else { return }
 		opensYnabPickerAfterCsv = false
 		isYnabPickerShown = true
@@ -1353,7 +1363,7 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// File, "Upgrade to Veritas features…", for any budget at any time.
+	/// Budget › Upgrade to Veritas Features…, for any budget at any time.
 	public func showUpgrade() {
 		guard phase == .open else { return }
 		upgrade = UpgradeModel(workspace: self)
@@ -1517,8 +1527,9 @@ public final class WorkspaceModel {
 	}
 
 	private func finishOnboarding(_ outcome: OnboardingFlow.Outcome) {
+		if onboarding?.source == .appCsv { csvDraft = nil }
 		onboarding = nil
-		csvDraft = nil
+		finishCsvDraft()
 		if let document = documentWaiting, isOpen(document) { documentWaiting = nil }
 		// The pairs are only ever offered now, so a waiting file opens after them.
 		defer { if ynabPairs == nil { openWaitingDocument() } }
@@ -2234,6 +2245,9 @@ public final class WorkspaceModel {
 	/// first, and the window's model can go with the window.
 	public func closeWindow() async {
 		documentWaiting = nil
+		// Nobody is left to answer, and a save under way is waited for.
+		answerReplacingDeleted(false)
+		agreedToReplace = true
 		await onboarding?.abandon()
 		if let csvDraft { await giveUp(csvDraft) }
 		await closeBudget()

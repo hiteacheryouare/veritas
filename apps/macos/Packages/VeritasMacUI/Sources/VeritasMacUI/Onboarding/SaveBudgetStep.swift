@@ -40,7 +40,7 @@ struct SaveBudgetStep: View {
 
 	private var found: String? {
 		guard let found = flow.found else { return OnboardingWords.Save.found(accounts: flow.accountCount) }
-		return OnboardingWords.Save.found(accounts: found.accounts, envelopes: found.envelopes, bills: flow.source == .ynab ? 0 : found.bills)
+		return OnboardingWords.Save.found(accounts: found.accounts, envelopes: found.envelopes, bills: found.bills, paychecks: found.paychecks)
 	}
 }
 

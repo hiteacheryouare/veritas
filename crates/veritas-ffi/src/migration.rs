@@ -8,6 +8,7 @@ use veritas_reports::Classification;
 use veritas_session::migration::{self as core, Inputs};
 use veritas_session::{PlannedRows, UndoName};
 
+use crate::bills::BillFiling;
 use crate::budget::civil_date;
 use crate::money::CategoryKind;
 use crate::records::Change;
@@ -111,7 +112,10 @@ pub struct MigrationSuggestion {
 	pub key: String,
 	pub conversion: MigrationConversion,
 	pub subject_id: String,
+	/// v92. Empty for a schedule with no name and no payee.
 	pub subject_name: String,
+	/// v92 (d). Where the schedule is listed (BL-7).
+	pub filing: Option<BillFiling>,
 	pub confidence: MigrationConfidence,
 	/// v92. Where it came from, such as "Actual's goal settings".
 	pub found_in: String,
@@ -227,6 +231,8 @@ pub struct AppliedMigration {
 	pub subject_name: Option<String>,
 	/// v92 (c). The kind the upgrade gave the envelope.
 	pub kind: Option<CategoryKind>,
+	/// v92 (d). Where the schedule is listed now (BL-7).
+	pub filing: Option<BillFiling>,
 	/// MIG-4.7: a goal closed since, which Revert no longer offers; the list
 	/// marks it "Closed".
 	pub closed: bool,
@@ -279,6 +285,7 @@ impl From<&core::Suggestion> for MigrationSuggestion {
 			conversion: suggestion.conversion.into(),
 			subject_id: suggestion.subject_id.clone(),
 			subject_name: suggestion.subject_name.clone(),
+			filing: suggestion.filing.map(Into::into),
 			confidence: match suggestion.confidence {
 				core::Confidence::PreTicked => MigrationConfidence::PreTicked,
 				core::Confidence::Shown => MigrationConfidence::Shown,
@@ -662,7 +669,7 @@ impl Session {
 	/// The converted items a Revert can still undo, after a reopen too.
 	pub fn applied_migrations(&self) -> Result<Vec<AppliedMigration>, FfiError> {
 		self.core.call(|session| {
-			Ok(core::applied_items(session.data()?)
+			Ok(core::applied_items(session.data()?, session.today())?
 				.into_iter()
 				.map(|item| AppliedMigration {
 					key: item.key,
@@ -670,6 +677,7 @@ impl Session {
 					subject_id: item.subject_id,
 					subject_name: item.subject_name,
 					kind: item.kind.map(Into::into),
+					filing: item.filing.map(Into::into),
 					closed: item.closed,
 				})
 				.collect())

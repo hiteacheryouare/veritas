@@ -4,7 +4,7 @@ import VeritasDesign
 import VeritasKit
 
 /// Everything an import can set up, already chosen (docs/finance/migration.md MIG-1.3). It's the last page of
-/// onboarding, and File › Upgrade to Veritas Features… shows it in a dialog.
+/// onboarding, and Budget › Upgrade to Veritas Features… shows it in a dialog.
 struct UpgradeList: View {
 	@Bindable var model: UpgradeModel
 	let format: MoneyFormat
@@ -22,7 +22,7 @@ struct UpgradeList: View {
 					.accessibilityIdentifier("upgrade.nothing")
 			}
 			ForEach(model.groups) { group in
-				UpgradeSection(title: UpgradeWords.group(group), line: line(group), notice: group == .goals ? model.oldScaleNotice : nil) {
+				UpgradeSection(title: UpgradeWords.group(group, filings: model.billFilings), line: line(group), notice: group == .goals ? model.oldScaleNotice : nil) {
 					UpgradeCard(rows: rows(group)) { row($0, in: group) }
 				}
 			}
@@ -44,7 +44,7 @@ struct UpgradeList: View {
 		.disabled(model.isApplying)
 		.takeover(isPresented: Binding(get: { pickingIcon != nil }, set: { if !$0 { pickingIcon = nil } }), size: .medium) {
 			if let bill = model.visible.first(where: { $0.key == pickingIcon }) {
-				IconPicker(name: model.displayName(for: bill), icon: model.icon(for: bill), takesPictures: false) { icon in
+				IconPicker(name: tileName(bill, in: model), icon: model.icon(for: bill), takesPictures: false) { icon in
 					model.pick(icon, for: bill)
 					return nil
 				}
@@ -107,6 +107,7 @@ struct UpgradeList: View {
 			UpgradeLine(title: UpgradeWords.accounts, detail: UpgradeWords.accountCount(model.accountRows.count), identifier: "upgrade.accounts", isOpen: isOpen)
 			if isOpen.wrappedValue {
 				ForEach(model.accountRows, id: \.detected.accountId) { UpgradeAccountRow(model: model, row: $0, format: format) }
+				Color.clear.frame(height: Spacing.s1)
 			}
 		}
 	}
@@ -114,7 +115,7 @@ struct UpgradeList: View {
 	private func applied(_ item: AppliedMigration) -> some View {
 		HStack(spacing: Spacing.s3) {
 			VStack(alignment: .leading, spacing: Spacing.s0) {
-				if let name = item.subjectName { Text(name).font(.text(.body, weight: .semibold)) }
+				if let name = item.shownName { Text(name).font(.text(.body, weight: .semibold)) }
 				Text(UpgradeWords.label(item)).foregroundStyle(.textSecondary)
 			}
 			.fixedSize(horizontal: false, vertical: true)
@@ -125,7 +126,8 @@ struct UpgradeList: View {
 			} else {
 				Button(UpgradeWords.revert) { Task { await model.revert(item.key) } }
 					.buttonStyle(.ghost)
-					.accessibilityLabel("\(UpgradeWords.revert) \(item.subjectName ?? UpgradeWords.label(item))")
+					.padding(.trailing, -Spacing.s2)
+					.accessibilityLabel("\(UpgradeWords.revert) \(item.shownName ?? UpgradeWords.label(item))")
 					.accessibilityIdentifier("upgrade.revert.\(item.key)")
 			}
 		}
@@ -192,7 +194,7 @@ private struct UpgradeCard<Row: Identifiable, Content: View>: View {
 				VStack(alignment: .leading, spacing: 0) { content(row) }
 					.overlay(alignment: .top) {
 						if row.id != rows.first?.id {
-							Rectangle().fill(Color.separator).frame(height: 1).accessibilityHidden(true)
+							Rectangle().fill(Color.separator).frame(height: 1).padding(.horizontal, 1).accessibilityHidden(true)
 						}
 					}
 					.motionTransition(.fade)
@@ -327,6 +329,12 @@ private struct UpgradeDismissButton: View {
 	}
 }
 
+/// What a schedule's tile is for, which is never blank.
+@MainActor private func tileName(_ bill: MigrationSuggestion, in model: UpgradeModel) -> String {
+	let name = model.displayName(for: bill)
+	return name.isEmpty ? bill.shownName : name
+}
+
 @MainActor private func isChecked(_ suggestion: MigrationSuggestion, in model: UpgradeModel) -> Binding<Bool> {
 	Binding(get: { model.ticked.contains(suggestion.key) }, set: { model.check(suggestion, $0) })
 }
@@ -376,15 +384,9 @@ private struct UpgradeSuggestionRow: View {
 	private var facts: [(label: String, lines: [String])] {
 		[
 			(UpgradeWords.foundIn, [suggestion.foundIn]),
-			(UpgradeWords.why, why),
+			(UpgradeWords.why, UpgradeWords.why(suggestion, format: format)),
 			(UpgradeWords.whatChanges, changes)
 		]
-	}
-
-	private var why: [String] {
-		var seen = Set<String>()
-		return (suggestion.signals.filter { $0.code != "s3_name" }.map { UpgradeWords.signalText($0, format: format) } + suggestion.conflicts)
-			.filter { seen.insert($0).inserted }
 	}
 
 	private var changes: [String] {
@@ -401,13 +403,16 @@ private struct UpgradeSuggestionRow: View {
 				Text(UpgradeWords.effects(in: month))
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
-				Grid(alignment: .leading, horizontalSpacing: Spacing.s4, verticalSpacing: Spacing.s1) {
+				Grid(alignment: .leading, horizontalSpacing: Spacing.s2, verticalSpacing: Spacing.s1) {
 					ForEach(suggestion.effects, id: \.report) { effect in
 						GridRow {
-							Text(effect.report)
-							Text(UpgradeWords.figures(effect, format: format)).font(.figures(.body))
+							Text(effect.report).padding(.trailing, Spacing.s2)
+							BeforeFigure(format.amount(effect.before)).gridColumnAlignment(.trailing)
+							ChangeArrow()
+							AfterFigure(format.amount(effect.after)).gridColumnAlignment(.trailing)
 						}
-						.accessibilityElement(children: .combine)
+						.accessibilityElement(children: .ignore)
+						.accessibilityLabel("\(effect.report), \(UpgradeWords.figures(effect, format: format))")
 					}
 				}
 			}
@@ -514,7 +519,7 @@ private struct UpgradeBillsRow: View {
 	var body: some View {
 		let bills = model.rows(in: .bills)
 		let counts = model.billCounts
-		let line = UpgradeWords.bills(counts.all, icons: counts.icons, names: counts.names)
+		let line = UpgradeWords.bills(counts.kinds, icons: counts.icons, names: counts.names)
 		UpgradeRow(name: line, lines: [], identifier: "upgrade.open.\(UpgradeModel.billsRow)", isOpen: $isOpen) {
 			Toggle(sources: bills.map { Box(id: $0.key, isOn: isChecked($0, in: model)) }, isOn: \.isOn) { Text(line) }
 				.accessibilityIdentifier("upgrade.tick.\(UpgradeModel.billsRow)")
@@ -530,17 +535,17 @@ private struct UpgradeBillsRow: View {
 	private func bill(_ bill: MigrationSuggestion) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			HStack(spacing: Spacing.s2) {
-				Toggle(bill.subjectName, isOn: isChecked(bill, in: model))
+				Toggle(bill.shownName, isOn: isChecked(bill, in: model))
 					.labelsHidden()
 					.toggleStyle(.checkbox).veritasToggle()
 					.accessibilityIdentifier("upgrade.tick.\(bill.key)")
-				TextField("Name", text: Binding(get: { model.displayName(for: bill) }, set: { model.displayNames[bill.key] = $0 }))
+				TextField("Name", text: Binding(get: { model.displayName(for: bill) }, set: { model.displayNames[bill.key] = $0 }), prompt: Text(bill.shownName))
 					.labelsHidden()
 					.veritasField()
 					.frame(width: UpgradeLayout.billName)
-					.accessibilityLabel("\(bill.subjectName), name")
+					.accessibilityLabel("\(bill.shownName), name")
 					.accessibilityIdentifier("upgrade.billName.\(bill.key)")
-				IconTileButton(icon: model.icon(for: bill), name: model.displayName(for: bill), identifier: "upgrade.billIcon.\(bill.key)") { pickIcon(bill) }
+				IconTileButton(icon: model.icon(for: bill), name: tileName(bill, in: model), identifier: "upgrade.billIcon.\(bill.key)") { pickIcon(bill) }
 			}
 			VStack(alignment: .leading, spacing: Spacing.s0) {
 				ForEach(bill.signals, id: \.code) { Text($0.text).foregroundStyle(.textSecondary) }
@@ -564,13 +569,15 @@ private struct UpgradeAccountRow: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s0) {
 			HStack(spacing: Spacing.s3) {
-				Text(row.chosen.name)
-					.fixedSize(horizontal: false, vertical: true)
-					.frame(maxWidth: .infinity, alignment: .leading)
-				Text(format.currency(row.chosen.balance))
-					.font(.figures(.body))
-					.foregroundStyle(.textSecondary)
-					.fixedSize()
+				VStack(alignment: .leading, spacing: Spacing.s0) {
+					Text(row.chosen.name)
+						.fixedSize(horizontal: false, vertical: true)
+					Text(format.currency(row.chosen.balance))
+						.font(.figures(.body))
+						.foregroundStyle(.textSecondary)
+						.fixedSize()
+				}
+				.frame(maxWidth: .infinity, alignment: .leading)
 				Picker(row.chosen.name, selection: Binding(get: { row.chosen.label }, set: { code in
 					if let choice = row.chosen.choices.first(where: { $0.code == code }) { Task { await model.choose(choice, for: row) } }
 				})) {

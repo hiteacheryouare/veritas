@@ -95,7 +95,9 @@ struct OnboardingCopyTests {
 	]
 
 	@Test func whatWasFoundLeavesOutThePartsWithNone() {
+		#expect(OnboardingWords.Save.found(accounts: 5, envelopes: 13, bills: 9, paychecks: 4) == "5 accounts, 13 envelopes, 9 bills and 4 paychecks")
 		#expect(OnboardingWords.Save.found(accounts: 4, envelopes: 22, bills: 9) == "4 accounts, 22 envelopes and 9 bills")
+		#expect(OnboardingWords.Save.found(accounts: 2, paychecks: 1) == "2 accounts and 1 paycheck")
 		#expect(OnboardingWords.Save.found(accounts: 1, envelopes: 1) == "1 account and 1 envelope")
 		#expect(OnboardingWords.Save.found(accounts: 0, envelopes: 0, bills: 1) == "1 bill")
 		#expect(OnboardingWords.Save.found(accounts: 0) == nil)

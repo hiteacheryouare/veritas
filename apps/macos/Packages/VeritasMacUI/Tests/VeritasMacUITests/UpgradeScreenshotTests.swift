@@ -6,7 +6,7 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// What an import can set up, on the stub budget: onboarding's page and the File menu's dialog, light and
+/// What an import can set up, on the stub budget: onboarding's page and the Budget menu's dialog, light and
 /// dark, into target/screenshots/upgrade.
 @MainActor
 @Suite(.processGlobals)
@@ -16,16 +16,16 @@ struct UpgradeScreenshotTests {
 		.appending(path: "../../../../../../target/screenshots/upgrade")
 		.standardizedFileURL
 
-	private func loaded() async -> (WorkspaceModel, UpgradeModel) {
-		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+	private func loaded(longNames: Bool = false) async -> (WorkspaceModel, UpgradeModel) {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil, hasLongNames: longNames), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = UpgradeModel(workspace: workspace, today: "2026-11-22")
 		await model.load()
 		return (workspace, model)
 	}
 
-	private func page() async throws -> OnboardingFlow {
-		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+	private func page(longNames: Bool = false) async throws -> OnboardingFlow {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil, hasLongNames: longNames), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.importActualZip(StubLaunch.zip, skippingUpgrade: false)
 		let flow = try #require(workspace.onboarding)
 		try #require(flow.step == .upgrade)
@@ -55,6 +55,19 @@ struct UpgradeScreenshotTests {
 		}
 	}
 
+	@Test func longNamesAndLargeAmounts() async throws {
+		let flow = try await page(longNames: true)
+		try shoot(flow, named: "long-page")
+		try #require(flow.upgrade).opened = ["goal:vacation"]
+		try shoot(flow, named: "long-page-goal")
+		let (workspace, model) = await loaded(longNames: true)
+		let list = UpgradeList(model: model, format: workspace.format).frame(width: 424).padding(24)
+		for row in ["kind:carloan", UpgradeModel.accountsRow, UpgradeModel.billsRow] {
+			model.opened = [row]
+			try render(list, named: "long-row-\(row.replacingOccurrences(of: ":", with: "-"))")
+		}
+	}
+
 	@Test func theDialog() async throws {
 		let (workspace, model) = await loaded()
 		try render(UpgradeDialog(model: model, format: workspace.format), named: "dialog", size: CGSize(width: 560, height: 760))
@@ -63,7 +76,7 @@ struct UpgradeScreenshotTests {
 		#expect(await model.setUp())
 		await model.load()
 		try render(UpgradeDialog(model: model, format: workspace.format), named: "dialog-set-up", size: CGSize(width: 560, height: 760))
-		#expect(model.applied.map(UpgradeWords.label) == ["Goal", "Debt paydown", "Bill name and icon", "Bill name and icon"])
+		#expect(model.applied.map(UpgradeWords.label) == ["Goal", "Debt paydown", "Paycheck name and icon", "Bill name and icon"])
 	}
 
 	/// MIG-2.4 and MIG-5.4: every change to a figure is there with nothing opened, and what's unsure waits behind a line.
@@ -71,12 +84,12 @@ struct UpgradeScreenshotTests {
 		let (workspace, model) = await loaded()
 		let texts = try DrawnText.texts(in: UpgradeList(model: model, format: workspace.format), size: CGSize(width: 560, height: 1000))
 		let all = texts.joined(separator: " ")
-		#expect(all.contains("These envelopes move into Goals, so reports by group change, in past months too."), "\(all)")
+		#expect(all.contains("Envelopes that aren't in Goals yet move into it, which changes reports by group, in past months too."), "\(all)")
 		#expect(all.contains("12 past moves ($3,000.00) will count as debt paydown instead of spending, in past reports too."), "\(all)")
 		#expect(all.contains("1 more to check") && !all.contains("Home repairs"), "\(all)")
-		#expect(all.contains("2 bills get an icon or a clearer name"), "\(all)")
+		#expect(all.contains("1 bill and 1 paycheck get an icon or a clearer name"), "\(all)")
 		#expect(all.contains("Net worth 2026"), "Reports has only an unsure one, so it's listed: \(all)")
-		#expect(texts.filter { ["Goals", "Debt and savings", "Bills", "Reports"].contains($0) } == ["Goals", "Debt and savings", "Bills", "Reports"])
+		#expect(texts.filter { ["Goals", "Debt and savings", "Bills and paychecks", "Reports"].contains($0) } == ["Goals", "Debt and savings", "Bills and paychecks", "Reports"])
 	}
 
 	@Test func aGoalThatNeedsATargetOpensWhereItIs() async throws {

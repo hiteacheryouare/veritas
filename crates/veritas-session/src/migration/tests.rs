@@ -1424,6 +1424,78 @@ fn example_14_names_come_from_the_payee_and_collisions_get_told_apart() {
 }
 
 #[test]
+fn each_schedule_carries_its_filing_and_why_names_the_other_ones_kind() {
+	let mut budget = bill_budget();
+	schedule(&mut budget, "a-out", None, "gym", -4_000, Some("fitness"));
+	schedule(&mut budget, "b-in", None, "gym", 90_000, None);
+	schedule(&mut budget, "c-once", None, "netflix", -2_000, None);
+	schedule(&mut budget, "d-out", None, "netflix", -1_500, None);
+	budget.data.schedule_meta.insert(
+		ScheduleId::new("c-once"),
+		veritas_domain::ScheduleMeta {
+			filed_as: Some(Filing::Scheduled),
+			..Default::default()
+		},
+	);
+	let all = budget.suggestions(TODAY);
+	let read = |key: &str| {
+		let item = find(&all, key).unwrap();
+		(item.filing, why(item)[0].clone())
+	};
+	assert_eq!(
+		read("bill:a-out"),
+		(
+			Some(Filing::Bill),
+			"Another paycheck is also called Gym.".to_owned()
+		)
+	);
+	assert_eq!(
+		read("bill:b-in"),
+		(
+			Some(Filing::Paycheck),
+			"Another bill is also called Gym.".to_owned()
+		)
+	);
+	assert_eq!(
+		read("bill:c-once"),
+		(
+			Some(Filing::Scheduled),
+			"Another bill is also called Netflix.".to_owned()
+		)
+	);
+	assert_eq!(
+		read("bill:d-out"),
+		(
+			Some(Filing::Bill),
+			"Another scheduled transaction is also called Netflix.".to_owned()
+		)
+	);
+
+	let rows = budget
+		.apply(TODAY, &tick(&["bill:a-out", "bill:b-in", "bill:c-once"]))
+		.unwrap();
+	budget.commit(&rows);
+	let filings: Vec<Option<Filing>> = applied_items(&budget.data, day(TODAY))
+		.unwrap()
+		.into_iter()
+		.map(|item| item.filing)
+		.collect();
+	assert_eq!(filings, Filing::ALL.map(Some));
+}
+
+#[test]
+fn a_schedule_with_no_name_and_no_payee_leaves_its_name_empty() {
+	let mut budget = bill_budget();
+	schedule(&mut budget, "pay", None, "nobody", 90_000, None);
+	let all = budget.suggestions(TODAY);
+	let pay = find(&all, "bill:pay").unwrap();
+	assert_eq!(
+		(pay.subject_name.as_str(), pay.filing),
+		("", Some(Filing::Paycheck))
+	);
+}
+
+#[test]
 fn a_bill_that_would_look_the_same_writes_nothing() {
 	let mut budget = bill_budget();
 	schedule(&mut budget, "g1", None, "gym", -4_000, Some("fitness"));
@@ -1432,7 +1504,8 @@ fn a_bill_that_would_look_the_same_writes_nothing() {
 	kept.items[0].edits.display_name = Some(" Gym ".to_owned());
 	let rows = budget.apply(TODAY, &kept).unwrap();
 	budget.commit(&rows);
-	let items: Vec<(String, Option<String>)> = applied_items(&budget.data)
+	let items: Vec<(String, Option<String>)> = applied_items(&budget.data, day(TODAY))
+		.unwrap()
 		.into_iter()
 		.map(|item| (item.key, item.subject_name))
 		.collect();
@@ -1622,15 +1695,18 @@ fn example_17_one_apply_holds_every_conversion() {
 		.count();
 	assert_eq!(records, 3);
 	budget.commit(&rows);
-	let items: Vec<String> = applied_items(&budget.data)
+	let items: Vec<String> = applied_items(&budget.data, day(TODAY))
+		.unwrap()
 		.into_iter()
 		.map(|item| item.key)
 		.collect();
 	assert_eq!(items, ["bill:pay", "goal:vacation", "kind:carloan"]);
-	let named: Vec<(Option<String>, Option<CategoryKind>)> = applied_items(&budget.data)
-		.into_iter()
-		.map(|item| (item.subject_name, item.kind))
-		.collect();
+	let named: Vec<(Option<String>, Option<CategoryKind>)> =
+		applied_items(&budget.data, day(TODAY))
+			.unwrap()
+			.into_iter()
+			.map(|item| (item.subject_name, item.kind))
+			.collect();
 	assert_eq!(
 		named,
 		[
@@ -1796,7 +1872,7 @@ fn mig_4_7_a_closed_goal_is_not_reverted_and_shows_as_closed() {
 	}
 	assert!(!can_revert(&budget.data));
 	assert!(budget.try_revert(TODAY, "goal:vacation").is_err());
-	let items = applied_items(&budget.data);
+	let items = applied_items(&budget.data, day(TODAY)).unwrap();
 	assert!(
 		items
 			.iter()

@@ -76,17 +76,16 @@ public enum OnboardingWords {
 			switch source {
 			case .actual: "Check that it looks like your budget in Actual, then save it. It becomes a Veritas file of its own."
 			case .ynab: "Check that it looks like your budget in YNAB, then save it. It becomes a Veritas file of its own."
-			case .fresh, .bankFile, .appCsv, .veritas: "Your budget becomes a Veritas file of its own. Choose where to keep it."
+			case .fresh, .bankFile, .appCsv, .veritas: "Your budget is a Veritas file. Choose where to keep it."
 			}
 		}
 
-		/// "4 accounts, 22 envelopes and 9 bills". A part with none is left out.
-		public static func found(accounts: Int, envelopes: Int = 0, bills: Int = 0) -> String? {
-			let parts = [(accounts, "account"), (envelopes, "envelope"), (bills, "bill")]
+		/// "4 accounts, 22 envelopes, 9 bills and 2 paychecks". A part with none is left out.
+		public static func found(accounts: Int, envelopes: Int = 0, bills: Int = 0, paychecks: Int = 0) -> String? {
+			let parts = [(accounts, "account"), (envelopes, "envelope"), (bills, "bill"), (paychecks, "paycheck")]
 				.filter { $0.0 > 0 }
 				.map { $0.0 == 1 ? "1 \($0.1)" : "\($0.0.formatted()) \($0.1)s" }
-			guard let last = parts.last else { return nil }
-			return parts.count == 1 ? last : "\(parts.dropLast().joined(separator: ", ")) and \(last)"
+			return parts.isEmpty ? nil : ImportWords.list(parts)
 		}
 	}
 

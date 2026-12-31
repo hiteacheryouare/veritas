@@ -25,7 +25,7 @@ struct UpgradeModelTests {
 		#expect(model.onboarding == nil && !model.upgradeOfferPending, "not even after another import of the same file")
 
 		model.showUpgrade()
-		#expect(model.upgrade != nil, "the File menu opens it at any time")
+		#expect(model.upgrade != nil, "the Budget menu opens it at any time")
 	}
 
 	@Test func leavingBeforeThePageShowsOpensTheListOnceOnTheNextOpen() async throws {
@@ -427,7 +427,7 @@ struct UpgradeModelTests {
 		#expect(model.displayName(for: bill) == "Netflix", "the name it has, until one is typed")
 		model.displayNames["bill:netflix"] = "Streaming"
 		model.pick(.icon("tv"), for: bill)
-		#expect(model.billCounts == (1, 1, 1))
+		#expect(model.billCounts == ([.bill: 1], 1, 1))
 		#expect(await model.setUp())
 		let items = session.applied.first?.items ?? []
 		#expect(items.first { $0.key == "kind:carloan" }?.edits.kind == .savings)
@@ -437,9 +437,102 @@ struct UpgradeModelTests {
 	}
 
 	@Test func theWordsForABillFollowWhatTheBillsGet() {
-		#expect(UpgradeWords.bills(3, icons: 3, names: 0) == "3 bills get an icon")
-		#expect(UpgradeWords.bills(2, icons: 0, names: 2) == "2 bills get names that tell them apart")
-		#expect(UpgradeWords.bills(5, icons: 3, names: 2) == "5 bills get an icon or a clearer name")
+		#expect(UpgradeWords.bills([.bill: 3], icons: 3, names: 0) == "3 bills get an icon")
+		#expect(UpgradeWords.bills([.paycheck: 1], icons: 1, names: 0) == "1 paycheck gets an icon")
+		#expect(UpgradeWords.bills([.bill: 2, .paycheck: 1], icons: 3, names: 0) == "2 bills and 1 paycheck get an icon")
+		#expect(UpgradeWords.bills([.bill: 1], icons: 0, names: 1) == "1 bill gets a name that tells it apart")
+		#expect(UpgradeWords.bills([.paycheck: 3], icons: 0, names: 3) == "3 paychecks get names that tell them apart")
+		#expect(UpgradeWords.bills([.bill: 1], icons: 1, names: 1) == "1 bill gets an icon and a clearer name")
+		#expect(UpgradeWords.bills([.bill: 2, .paycheck: 1, .scheduled: 1], icons: 3, names: 2) == "2 bills, 1 paycheck and 1 scheduled transaction get an icon or a clearer name")
+		#expect(UpgradeWords.bills([:], icons: 0, names: 0) == "No icon or name changes chosen")
+	}
+
+	@Test(arguments: [
+		([BillFiling.bill], "Bills"), ([.paycheck], "Paychecks"), ([.scheduled], "Scheduled transactions"),
+		([.bill, .paycheck], "Bills and paychecks"), ([.bill, .scheduled], "Bills and scheduled transactions"),
+		([.paycheck, .scheduled], "Paychecks and scheduled transactions"), ([.bill, .paycheck, .scheduled], "Bills, paychecks and scheduled transactions")
+	]) func theHeadingNamesTheKindsInTheGroup(filings: [BillFiling], heading: String) {
+		#expect(UpgradeWords.group(.bills, filings: Set(filings)) == heading)
+	}
+
+	/// BL-7: one of each kind, and a row whose counts follow what's still chosen.
+	@Test func oneOfEachKindIsNamedAndCountedAsItself() async throws {
+		let session = UpgradeSession()
+		var paycheck = suggestion("bill:pay", .bill, name: "", confidence: .preTicked, filing: .paycheck)
+		paycheck.proposal.icon = "arrow.down.circle"
+		var bill = suggestion("bill:gym", .bill, name: "Gym", confidence: .preTicked, filing: .bill)
+		bill.proposal.displayName = "Gym (Health)"
+		var transfer = suggestion("bill:loan", .bill, name: "Car loan", confidence: .preTicked, filing: .scheduled)
+		transfer.proposal.icon = "banknote"
+		session.schedules = [bill, paycheck, transfer]
+		let (model, _) = await openUpgrade(session)
+		let line = { UpgradeWords.bills(model.billCounts.kinds, icons: model.billCounts.icons, names: model.billCounts.names) }
+		#expect(UpgradeWords.group(.bills, filings: model.billFilings) == "Bills, paychecks and scheduled transactions")
+		#expect(line() == "1 bill, 1 paycheck and 1 scheduled transaction get an icon or a clearer name")
+		#expect(paycheck.shownName == "Unnamed paycheck" && model.displayName(for: paycheck).isEmpty)
+
+		model.pick(.letter, for: transfer)
+		#expect(line() == "1 bill and 1 paycheck get an icon or a clearer name", "the transfer's icon was taken off")
+		model.check(bill, false)
+		#expect(line() == "1 paycheck gets an icon")
+		model.pick(.letter, for: paycheck)
+		#expect(line() == "No icon or name changes chosen")
+
+		#expect([BillFiling.bill, .paycheck, .scheduled].map { filing in
+			UpgradeWords.label(AppliedMigration(key: "bill:x", conversion: .bill, subjectId: "x", subjectName: nil, kind: nil, filing: filing, closed: false))
+		} == ["Bill name and icon", "Paycheck name and icon", "Name and icon"])
+	}
+
+	@Test func thePageKnowsWhetherItCameWithAnythingSelected() async throws {
+		let (model, _) = await openUpgrade()
+		#expect(model.startsWithSome)
+		uncheckAll(model)
+		#expect(model.startsWithSome, "it's how the page came")
+		let session = UpgradeSession()
+		session.schedules = []
+		session.goalConfidence = .shown
+		#expect(await openUpgrade(session).0.startsWithSome == false)
+	}
+
+	/// Two targets each say where they came from, whether they agree or not. One doesn't need to.
+	@Test func twoTargetsEachNameTheirSource() {
+		let signal = { (code: String, target: Int64, date: String?) in
+			MigrationSignal(code: code, text: "It names a target.", figures: [MigrationFigure(name: "target", value: target)], date: date)
+		}
+		var goal = suggestion("goal:vacation", .goal, name: "Vacation", confidence: .shown, target: 300_000)
+		goal.signals = [signal("s1_goal_def", 300_000, nil), signal("s1_template", 250_000, "2027-06-30"), signal("s1_long_goal", 300_000, nil)]
+		goal.conflicts = ["They give different targets, so check this one."]
+		#expect(UpgradeWords.why(goal, format: MoneyFormat()) == [
+			"Actual's goal settings give a target of $3,000.00.",
+			"The envelope's note gives a target of $2,500.00, due \(UpgradeWords.day("2027-06-30")).",
+			"Actual's long-term goal is $3,000.00.",
+			"They give different targets, so check this one."
+		])
+		goal.signals = [signal("s1_note", 300_000, nil)]
+		goal.conflicts = []
+		#expect(UpgradeWords.why(goal, format: MoneyFormat()) == ["It names a target of $3,000.00."])
+	}
+
+	/// Pressing the button while a changed account type is still being read waits for the rows it brings.
+	@Test func theButtonWaitsForAChangedAccountTypeToBeRead() async throws {
+		let session = UpgradeSession()
+		session.carLoanConfidence = .preTicked
+		session.typeChangeRemovesCarLoan = true
+		let (model, _) = await openUpgrade(session)
+		#expect(model.ticked.contains("kind:carloan"))
+		let gate = ImportGate()
+		session.suggestionsGate = gate
+		let row = try #require(model.accountRows.first)
+		let choosing = Task { await model.choose(UpgradeSession.offBudgetChoices[1], for: row) }
+		await eventually { gate.isWaiting }
+		let pressing = Task { await model.setUp() }
+		for _ in 0..<20 { await Task.yield() }
+		gate.open()
+		#expect(await pressing.value)
+		await choosing.value
+		let sent = try #require(session.applied.first)
+		#expect(session.applied.count == 1 && sent.accountTypes == model.pending)
+		#expect(!sent.items.contains { $0.key == "kind:carloan" }, "the row from before the change isn't sent")
 	}
 
 	/// MIG-2.4 and DEBT-8.1.
@@ -541,13 +634,14 @@ struct UpgradeModelTests {
 
 func suggestion(
 	_ key: String, _ conversion: MigrationConversion, name: String, confidence: MigrationConfidence,
-	target: Int64? = nil, blockedBy: String? = nil, hiddenGoalsGroup: String? = nil
+	target: Int64? = nil, blockedBy: String? = nil, hiddenGoalsGroup: String? = nil, filing: BillFiling? = nil
 ) -> MigrationSuggestion {
 	MigrationSuggestion(
 		key: key,
 		conversion: conversion,
 		subjectId: String(key.split(separator: ":").last ?? ""),
 		subjectName: name,
+		filing: filing,
 		confidence: confidence,
 		foundIn: "",
 		signals: [],
@@ -585,6 +679,11 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var carLoanConfidence = MigrationConfidence.shown
 	@Guarded var netflixIcon: String?
 	@Guarded var noSuggestions = false
+	@Guarded var goalConfidence = MigrationConfidence.preTicked
+	@Guarded var schedules = [suggestion("bill:netflix", .bill, name: "Netflix", confidence: .preTicked, filing: .bill)]
+	@Guarded var typeChangeRemovesCarLoan = false
+	/// Holds the next list until it's let go.
+	@Guarded var suggestionsGate: ImportGate?
 	@Guarded var readOnly: ReadOnlyKind?
 	@Guarded var accountTypeCalls: [[PendingAccountType]] = []
 	@Guarded var turned: [GoalRequest] = []
@@ -645,14 +744,16 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	func close() async {}
 
 	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] {
+		if let gate = suggestionsGate {
+			suggestionsGate = nil
+			await gate.wait()
+		}
 		if noSuggestions { return [] }
 		let unsure = hasUnsureGoal ? [suggestion("goal:repairs", .goal, name: "Repairs", confidence: .shown)] : []
 		return unsure + [
-			suggestion("goal:vacation", .goal, name: "Vacation", confidence: .preTicked, target: 300_000, hiddenGoalsGroup: goalsGroupHidden ? "Goals" : nil),
-			suggestion("goal:vacation2", .goal, name: "Vacation", confidence: .preTicked, target: 100_000, blockedBy: "goal:vacation"),
-			suggestion("kind:carloan", .kind, name: "Car Loan", confidence: carLoanConfidence),
-			suggestion("bill:netflix", .bill, name: "Netflix", confidence: .preTicked)
-		]
+			suggestion("goal:vacation", .goal, name: "Vacation", confidence: goalConfidence, target: 300_000, hiddenGoalsGroup: goalsGroupHidden ? "Goals" : nil),
+			suggestion("goal:vacation2", .goal, name: "Vacation", confidence: goalConfidence, target: 100_000, blockedBy: "goal:vacation")
+		] + (typeChangeRemovesCarLoan && !accountTypes.isEmpty ? [] : [suggestion("kind:carloan", .kind, name: "Car Loan", confidence: carLoanConfidence)]) + schedules
 	}
 
 	func bills(today: String) async throws -> [BillSummary] {
@@ -693,7 +794,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	func appliedMigrations() async throws -> [AppliedMigration] {
 		upgraded.map { key in
 			let conversion: MigrationConversion = key.hasPrefix("kind:") ? .kind : key.hasPrefix("goal:") ? .goal : .bill
-			return AppliedMigration(key: key, conversion: conversion, subjectId: String(key.split(separator: ":").last ?? ""), subjectName: nil, kind: nil, closed: closedGoals.contains(key))
+			return AppliedMigration(key: key, conversion: conversion, subjectId: String(key.split(separator: ":").last ?? ""), subjectName: nil, kind: nil, filing: nil, closed: closedGoals.contains(key))
 		}
 	}
 

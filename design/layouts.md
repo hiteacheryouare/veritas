@@ -159,10 +159,10 @@ One card on the left pane: a document symbol at 40 in `accent.ink`, the budget's
 One list, already chosen, under one primary button. Groups in order: Goals, Debt and savings, Bills, Reports. A row has a check box, a name and what changes. It opens in place for where it came from, why, and what can be edited. What we aren't sure of waits behind one line per group, off. A change to past reports is always in the closed row, never behind a click.
 
 - "What each account is" is the last row of Debt and savings.
-- Bills is one row, and only counts bills that will look different.
+- Bills is one row, and only counts bills, paychecks and scheduled transactions that will look different. Its heading names the kinds in it.
 - Skip (`secondary`, large) sits beside the primary. ✕ does the same.
 - The button is never gray for a missing target. Pressing it writes nothing, opens the first goal that needs one and puts the cursor there.
-- File › Upgrade to Veritas Features… shows the same list in a medium takeover, with what is already set up at the end, each with Revert.
+- Budget › Upgrade to Veritas Features… shows the same list in a medium takeover, with what is already set up at the end, each with Revert.
 - The list scrolls and the footer never does.
 
 Narrow windows: below 1100 wide the right pane hides and the left pane centers at 560 wide. The lesson then stacks its board above its words (§20).

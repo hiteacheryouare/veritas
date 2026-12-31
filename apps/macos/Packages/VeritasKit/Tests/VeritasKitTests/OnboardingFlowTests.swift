@@ -582,6 +582,45 @@ struct OnboardingFlowTests {
 		#expect(workspace.destination == .screen(.budget))
 	}
 
+	/// BL-7: a bill and a paycheck are what the core files as one, and only while they're still going.
+	@Test func theSaveStepCountsBillsAndPaychecksStillGoingAndOpenAccounts() async throws {
+		library.prepare = { session in
+			session.accountRows += [("old", "Old Savings")]
+			session.closedAccounts = ["old"]
+			session.billRows = (1...6).map { filedBill("bill-\($0)", .bill) }
+				+ [filedBill("pay", .paycheck), filedBill("transfer", .scheduled), filedBill("done", .bill, isEnded: true)]
+		}
+		let flow = try await openImportStep()
+		await flow.importActualZip(Self.export)
+		let found = try #require(flow.found)
+		#expect((found.accounts, found.bills, found.paychecks) == (2, 6, 1))
+	}
+
+	/// The window can close while the first save is still writing. The copy it writes from stays until it's done.
+	@Test(arguments: [true, false]) func closingTheWindowWaitsForTheSaveUnderWay(works: Bool) async throws {
+		let gate = ImportGate()
+		library.saveGate = gate
+		if !works { library.saveErrors = [DocumentError.io("No room")] }
+		let flow = try await openImportStep()
+		await flow.importActualZip(Self.export)
+		let draft = try #require(library.drafts.first)
+		let saving = Task { await flow.advance() }
+		await eventually { gate.isWaiting }
+		var hasClosed = false
+		let closing = Task {
+			await workspace.closeWindow()
+			hasClosed = true
+		}
+		for _ in 0..<20 { await Task.yield() }
+		#expect(!draft.isDiscarded && !hasClosed)
+		gate.open()
+		await saving.value
+		await closing.value
+		#expect(draft.isDiscarded == !works, "only a budget that wasn't saved goes")
+		#expect(workspace.phase == .empty && workspace.session == nil && workspace.onboarding == nil)
+		#expect(library.session.isClosed == works)
+	}
+
 	@Test func anImportCountsAsHavingBudgetedALittleUnlessThePersonHasSaid() async throws {
 		let hints = FirstTimeHints(defaults: defaults, preferences: defaults)
 		let turnedDown = try await openImportStep()

@@ -9,11 +9,17 @@ final class ReadyDraft: BudgetDraft, @unchecked Sendable {
 	@Guarded var saveErrors: [any Error] = []
 	@Guarded private(set) var triedToSaveTo: [URL] = []
 	@Guarded private(set) var isDiscarded = false
+	/// Holds the next save until it's let go.
+	@Guarded var saveGate: ImportGate?
 
 	init(_ session: any BudgetSession) { self.session = session }
 
 	func save(to document: URL) async throws -> any BudgetSession {
 		triedToSaveTo.append(document)
+		if let gate = saveGate {
+			saveGate = nil
+			await gate.wait()
+		}
 		if !saveErrors.isEmpty { throw saveErrors.removeFirst() }
 		return session
 	}

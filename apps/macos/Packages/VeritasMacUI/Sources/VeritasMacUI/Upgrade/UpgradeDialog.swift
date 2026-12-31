@@ -3,7 +3,7 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// File › Upgrade to Veritas Features… (docs/finance/migration.md MIG-1.1): onboarding's list, for any budget at any time.
+/// Budget › Upgrade to Veritas Features… (docs/finance/migration.md MIG-1.1): onboarding's list, for any budget at any time.
 struct UpgradeDialog: View {
 	@Bindable var model: UpgradeModel
 	let format: MoneyFormat

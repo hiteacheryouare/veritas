@@ -15,8 +15,8 @@ mod revert;
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	BudgetData, CategoryKind, CivilDate, CoreError, Money, Row, Setting, SettingKey, WidgetId,
-	WidgetOverride, YearMonth,
+	BudgetData, CategoryKind, CivilDate, CoreError, Filing, Money, Row, Setting, SettingKey,
+	WidgetId, WidgetOverride, YearMonth,
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::Classification;
@@ -157,7 +157,10 @@ pub struct Suggestion {
 	pub key: String,
 	pub conversion: Conversion,
 	pub subject_id: String,
+	/// Empty for a schedule with no name and no payee.
 	pub subject_name: String,
+	/// (d) Where the schedule is listed.
+	pub filing: Option<Filing>,
 	pub confidence: Confidence,
 	/// Where it came from, such as "Actual's goal settings".
 	pub found_in: String,
@@ -198,6 +201,7 @@ impl Suggestion {
 			conversion,
 			subject_id: subject_id.to_owned(),
 			subject_name: subject_name.to_owned(),
+			filing: None,
 			confidence: Confidence::Shown,
 			found_in: String::new(),
 			signals: Vec::new(),

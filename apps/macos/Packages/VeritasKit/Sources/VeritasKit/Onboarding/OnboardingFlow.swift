@@ -8,9 +8,11 @@ public struct ImportedBudget: Hashable, Sendable {
 	public let overview: BudgetOverview
 	/// `nil` when the month couldn't be read. The budget can still be saved.
 	public let sheet: BudgetMonth?
+	/// The ones still going, as the core files them (BL-7). Scheduled transactions aren't counted.
 	public let bills: Int
+	public let paychecks: Int
 
-	public var accounts: Int { overview.accounts.count }
+	public var accounts: Int { overview.accounts.filter { !$0.isInactive }.count }
 	public var envelopes: Int {
 		sheet?.groups.filter { !$0.isIncome && !$0.hidden }.reduce(0) { $0 + $1.envelopes.filter { !$0.hidden }.count } ?? 0
 	}
@@ -20,7 +22,9 @@ public struct ImportedBudget: Hashable, Sendable {
 		let today = WorkspaceModel.today()
 		overview = try await session.overview()
 		sheet = try? await session.budgetMonth(BudgetScreenModel.currentMonth(), today: today)
-		bills = (try? await session.bills(today: today))?.count ?? 0
+		let current = ((try? await session.bills(today: today)) ?? []).filter { !$0.isEnded }
+		bills = current.filter { $0.filing == .bill }.count
+		paychecks = current.filter { $0.filing == .paycheck }.count
 		let own = overview.name?.trimmingCharacters(in: .whitespaces) ?? ""
 		name = own.isEmpty ? fallback : own
 	}
@@ -163,6 +167,7 @@ public final class OnboardingFlow: Identifiable {
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let library: any BudgetLibrary
 	@ObservationIgnored private var reading: Task<any BudgetDraft, any Error>?
+	@ObservationIgnored private var saving: Task<WorkspaceModel.FirstSave, Never>?
 	/// The last file that filled the preview.
 	@ObservationIgnored private var arrivedFile: AnyHashable?
 	/// What an import read, until it's saved.
@@ -358,7 +363,7 @@ public final class OnboardingFlow: Identifiable {
 		await moveToUpgrade()
 	}
 
-	/// "Skip" on the upgrade page: nothing on it is set up, and File › Upgrade to Veritas Features… still has it.
+	/// "Skip" on the upgrade page: nothing on it is set up, and Budget › Upgrade to Veritas Features… still has it.
 	public func skipUpgrade() {
 		guard step == .upgrade, !isBusy else { return }
 		finishImport()
@@ -527,6 +532,11 @@ public final class OnboardingFlow: Identifiable {
 		reading = nil
 		isReading = false
 		isArriving = false
+		// A save under way finishes first: the copy it's writing from is the draft.
+		switch await saving?.value {
+		case .opened, .savedOnly: draft = nil
+		case .declined, .failed, nil: break
+		}
 		let unsaved = draft
 		draft = nil
 		if !hasBudget { found = nil }
@@ -580,11 +590,16 @@ public final class OnboardingFlow: Identifiable {
 		saveFailure = nil
 		saveLocation = document
 		let deposit = await paycheckAmount()
-		let outcome = await workspace.firstSave { [draft, newBudget, library] in
-			if let draft { return try await draft.save(to: document) }
-			guard let newBudget else { throw CancellationError() }
-			return try await library.createBudget(newBudget, saveAs: document)
+		let task = Task { [workspace, draft, newBudget, library] in
+			await workspace.firstSave {
+				if let draft { return try await draft.save(to: document) }
+				guard let newBudget else { throw CancellationError() }
+				return try await library.createBudget(newBudget, saveAs: document)
+			}
 		}
+		saving = task
+		let outcome = await task.value
+		saving = nil
 		switch outcome {
 		case .declined: return
 		case .failed(let error): return show(saveError: error)

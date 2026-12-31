@@ -104,6 +104,43 @@ struct CsvDraftTests {
 		}
 	}
 
+	/// A budget double-clicked in Finder waits for the import, which still reaches the save step.
+	@Test(arguments: [true, false]) func aBudgetOpenedMeanwhileWaitsForTheImport(saving: Bool) async throws {
+		try await withEmptyWindow { workspace, place in
+			try FileManager.default.createDirectory(at: place.panels.folder, withIntermediateDirectories: true)
+			let other = place.panels.folder.appending(path: "Other.veritas")
+			let budget = NewBudget(name: "Other", currencyCode: "USD", numberStyle: .commaDot, accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false)
+			await (try await place.library.createBudget(budget, saveAs: other)).close()
+
+			_ = try await walk(workspace, to: .pairs)
+			await workspace.openDocument(other)
+			#expect(workspace.phase == .empty && workspace.csvImport != nil, "the sheet stays")
+			closeSheet(workspace)
+			let flow = try await saveStep(workspace)
+			if saving {
+				await flow.advance()
+				#expect(place.panels.asked == ["Monarch export.veritas"] && workspace.overview?.document.lastPathComponent == "Monarch export.veritas")
+				await flow.skipBackupFolder()
+			} else {
+				flow.close()
+			}
+			await eventually { workspace.isOpen(other) && workspace.phase == .open }
+			#expect(workspace.isOpen(other) && workspace.csvDraft == nil && workspace.alert == nil)
+		}
+	}
+
+	@Test func aBudgetOpenedMeanwhileOpensOnceTheSheetIsGivenUp() async throws {
+		try await withEmptyWindow { workspace, place in
+			_ = try await walk(workspace, to: .mapper)
+			let missing = place.panels.folder.appending(path: "Gone.veritas")
+			await workspace.openDocument(missing)
+			#expect(workspace.alert == nil, "not looked for yet")
+			closeSheet(workspace)
+			await eventually { workspace.alert != nil }
+			#expect(workspace.csvDraft == nil && workspace.phase == .empty)
+		}
+	}
+
 	@Test func closingTheWindowLeavesNothingBehind() async throws {
 		try await withEmptyWindow { workspace, place in
 			_ = try await walk(workspace, to: .review)

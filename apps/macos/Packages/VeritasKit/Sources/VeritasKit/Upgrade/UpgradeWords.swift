@@ -5,6 +5,7 @@ import VeritasCore
 public enum UpgradeWords {
 	public static let title = "What we can set up"
 	public static let line = "We've selected the ones we're sure of."
+	public static let lineWithNoneSelected = "We've left these for you to choose."
 	public static let skip = "Skip"
 	public static let setUpBudget = "Set Up My Budget"
 	public static let dialogTitle = "Upgrade to Veritas features"
@@ -25,14 +26,15 @@ public enum UpgradeWords {
 	public static let exportsTarget = "Put this target in exports to Actual"
 	public static let countAs = "Count it as"
 	public static let accounts = "What each account is"
-	public static let billExports = "An export to Actual leaves the icons out, and takes a new name only where the bill had none there."
+	public static let billExports = "An export to Actual leaves the icons out, and takes a new name only where Actual had none."
 	public static let nameTaken = "Another envelope you picked as a goal has this name too. Rename one of them first."
 
-	public static func group(_ group: UpgradeModel.Group) -> String {
+	/// `filings` are the kinds in the Bills group, which its heading names.
+	public static func group(_ group: UpgradeModel.Group, filings: Set<BillFiling> = [.bill]) -> String {
 		switch group {
 		case .goals: "Goals"
 		case .debt: "Debt and savings"
-		case .bills: "Bills"
+		case .bills: capitalized(ImportWords.list(inOrder.filter(filings.contains).map { noun($0, count: 2) }))
 		case .reports: "Reports"
 		}
 	}
@@ -52,7 +54,7 @@ public enum UpgradeWords {
 	public static func goalsLine(makesGroup: Bool) -> String {
 		makesGroup
 			? "These envelopes move into a new Goals group, so reports by group change, in past months too."
-			: "These envelopes move into Goals, so reports by group change, in past months too."
+			: "Envelopes that aren't in Goals yet move into it, which changes reports by group, in past months too."
 	}
 
 	public static func goalsHidden(_ group: String) -> String { "\(group) is hidden. This shows it again." }
@@ -101,12 +103,28 @@ public enum UpgradeWords {
 
 	// MARK: Bills
 
-	/// `icons` and `names` are the bills that get one of each, and a bill can be in both.
-	public static func bills(_ count: Int, icons: Int, names: Int) -> String {
-		let bills = count == 1 ? "1 bill gets" : "\(count) bills get"
+	private static let inOrder: [BillFiling] = [.bill, .paycheck, .scheduled]
+
+	private static func noun(_ filing: BillFiling, count: Int) -> String {
+		let one = switch filing {
+		case .bill: "bill"
+		case .paycheck: "paycheck"
+		case .scheduled: "scheduled transaction"
+		}
+		return count == 1 ? one : "\(one)s"
+	}
+
+	private static func capitalized(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+
+	/// `counts` are the ones that change, by kind. `icons` and `names` are how many get one of each, and one can be in both.
+	public static func bills(_ counts: [BillFiling: Int], icons: Int, names: Int) -> String {
+		let kinds = inOrder.compactMap { filing in counts[filing].flatMap { $0 > 0 ? "\($0) \(noun(filing, count: $0))" : nil } }
+		guard !kinds.isEmpty else { return "No icon or name changes chosen" }
+		let isOne = counts.values.reduce(0, +) == 1
+		let bills = "\(ImportWords.list(kinds)) \(isOne ? "gets" : "get")"
 		if names == 0 { return "\(bills) an icon" }
-		if icons == 0 { return count == 1 ? "\(bills) a name that tells it apart" : "\(bills) names that tell them apart" }
-		return "\(bills) an icon \(count == 1 ? "and" : "or") a clearer name"
+		if icons == 0 { return isOne ? "\(bills) a name that tells it apart" : "\(bills) names that tell them apart" }
+		return "\(bills) an icon \(isOne ? "and" : "or") a clearer name"
 	}
 
 	// MARK: Reports
@@ -125,19 +143,38 @@ public enum UpgradeWords {
 		switch item.conversion {
 		case .goal: "Goal"
 		case .kind: kindTitle(item.kind ?? .debtPrincipal)
-		case .bill: "Bill name and icon"
+		case .bill:
+			switch item.filing {
+			case .paycheck: "Paycheck name and icon"
+			case .scheduled: "Name and icon"
+			case .bill, nil: "Bill name and icon"
+			}
 		case .report: "Net worth card"
 		}
 	}
 
 	// MARK: Why
 
+	/// Why a row is suggested, then what its sources disagree on. With two targets, each says where it came from.
+	public static func why(_ suggestion: MigrationSuggestion, format: MoneyFormat) -> [String] {
+		let namesSource = suggestion.signals.filter { $0.code.hasPrefix("s1") }.count > 1
+		var seen = Set<String>()
+		return (suggestion.signals.filter { $0.code != "s3_name" }.map { signalText($0, namingSource: namesSource, format: format) } + suggestion.conflicts)
+			.filter { seen.insert($0).inserted }
+	}
+
 	/// A target in Actual, with the date it's due. Then MIG-4.3: S2b's signal states the figure its test used, with the
 	/// month it is as of. It never says "now", because that figure is not this month's.
-	public static func signalText(_ signal: MigrationSignal, format: MoneyFormat) -> String {
+	public static func signalText(_ signal: MigrationSignal, namingSource: Bool = false, format: MoneyFormat) -> String {
 		func figure(_ name: String) -> Int64? { signal.figures.first { $0.name == name }?.value }
 		if signal.code.hasPrefix("s1"), let target = figure("target") {
-			return "It names a target of \(format.currency(target))\(signal.date.map { ", due \(day($0))" } ?? "")."
+			let source = switch namingSource ? signal.code : "" {
+			case "s1_goal_def": "Actual's goal settings give a target of"
+			case "s1_note", "s1_template": "The envelope's note gives a target of"
+			case "s1_long_goal": "Actual's long-term goal is"
+			default: "It names a target of"
+			}
+			return "\(source) \(format.currency(target))\(signal.date.map { ", due \(day($0))" } ?? "")."
 		}
 		guard signal.code == "s2b_builds", let held = figure("available_end"), let stamp = figure("available_end_month") else { return signal.text }
 		let month = ReportPeriod.monthYear(Month(year: Int32(stamp / 100), month: UInt32(stamp % 100)))

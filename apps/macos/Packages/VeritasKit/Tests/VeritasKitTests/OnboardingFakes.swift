@@ -27,6 +27,9 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	@Guarded private(set) var undone = 0
 	@Guarded private(set) var redone = 0
 	@Guarded var accountRows: [(id: String, name: String)] = [("checking", "Checking"), ("savings-account", "Savings")]
+	@Guarded var closedAccounts: Set<String> = []
+	@Guarded var billRows: [BillSummary] = []
+	@Guarded private(set) var isClosed = false
 	@Guarded private(set) var commands: [Command] = []
 	/// MIG-1.1: whether the core would say the upgrade offer is due.
 	@Guarded var offerDue = false
@@ -71,7 +74,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		let accounts = accountRows.map { SidebarAccount(id: $0.id, name: $0.name, balance: 0) }
+		let accounts = accountRows.map { SidebarAccount(id: $0.id, name: $0.name, balance: 0, isInactive: closedAccounts.contains($0.id)) }
 		return BudgetOverview(name: name, document: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, canUndo: canUndo, canRedo: canUndo, accountGroups: [SidebarGroup(name: "Cash", accounts: accounts)])
 	}
 
@@ -127,7 +130,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 		}
 	}
 
-	func bills(today: String) async throws -> [BillSummary] { [] }
+	func bills(today: String) async throws -> [BillSummary] { billRows }
 
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
 		let row = ImportPreviewRow(
@@ -154,7 +157,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	}
 	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
-	func close() async {}
+	func close() async { isClosed = true }
 }
 
 final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
@@ -183,6 +186,10 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var openError: FfiError?
 	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
 	@Guarded var importGate: ImportGate?
+	/// What the next budget it reads has in it.
+	@Guarded var prepare: (@Sendable (OnboardingSession) -> Void)?
+	/// Holds the next draft's save.
+	@Guarded var saveGate: ImportGate?
 	/// Handed to the next budget this library opens, so a test can act while it is open but not yet taken.
 	@Guarded var openedGate: ImportGate?
 	@Guarded var ynabGate: ImportGate?
@@ -235,6 +242,9 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		openedGate = nil
 		let draft = ReadyDraft(session)
 		draft.saveErrors = saveErrors
+		draft.saveGate = saveGate
+		saveGate = nil
+		prepare?(session)
 		saveErrors = []
 		drafts.append(draft)
 		self.session = session
@@ -302,4 +312,14 @@ extension OnboardingLibrary {
 			dateOrderUsed: .yearMonthDay, symbol: "$", findings: [], findingCount: 0, paymentReview: [], paymentTotal: 0, paymentText: "", refused: []
 		)
 	}
+}
+
+/// One of the budget's schedules, as the core lists it.
+func filedBill(_ id: String, _ filing: BillFiling, isEnded: Bool = false) -> BillSummary {
+	let isIncome = filing == .paycheck
+	return BillSummary(
+		id: id, name: id, payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil,
+		scheduledAmount: isIncome ? 200_000 : -4_000, isIncome: isIncome, flow: isIncome ? .in : .out, autoPost: false, nextDate: "2027-02-01",
+		state: isEnded ? .ended : .active, status: isEnded ? .completed : .upcoming, isEnded: isEnded, draft: nil, customRule: false, filing: filing, allowedFilings: [filing]
+	)
 }
