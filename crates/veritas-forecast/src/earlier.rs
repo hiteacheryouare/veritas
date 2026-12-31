@@ -209,8 +209,8 @@ impl<'a> Terms<'a> {
 		let (Some(first), Some(last)) = (left.first(), left.last()) else {
 			return Vec::new();
 		};
-		let from = (0..DAYS_APART).try_fold(first.row.date, |date, _| day_before(date));
-		let through = (0..DAYS_APART).try_fold(last.row.date, |date, _| day_after(date));
+		let from = (0..3 * DAYS_APART).try_fold(first.row.date, |date, _| day_before(date));
+		let through = (0..3 * DAYS_APART).try_fold(last.row.date, |date, _| day_after(date));
 		let (Ok(from), Ok(through)) = (from, through) else {
 			return Vec::new();
 		};

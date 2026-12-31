@@ -287,7 +287,7 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 - Backdrop: the window content blurs by `blur-scrim` (8) under a `surface-scrim` layer. Reduce Transparency: no blur, `surface-scrim-opaque`.
 - Card: `surface-raised`, `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
 - Title row 56: `text-title` semibold, leading `space-5`; a long title takes a second line and the row grows; × as an `.icon` button, 28, trailing `space-4`.
-- Body padded `space-5`, scrolls when taller than the space left.
+- Body padded `space-5`, scrolls when taller than the space left. In `.large` it takes all of that space even when it's short, so the title stays at the top of the card and the footer at the bottom.
 - Footer 64: buttons trailing, `space-3` apart, Cancel before the primary, `large` size. Its top hairline shows only while the body scrolls under it.
 - Motion: `overlay` for scrim, blur and card; the card rises 8 pt. Reduce Motion: a 150 ms fade.
 - Keys: Esc closes, Return triggers the primary, focus starts on the first field and returns to the page on close. The page is disabled and hidden from VoiceOver while covered.
