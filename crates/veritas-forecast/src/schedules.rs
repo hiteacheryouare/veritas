@@ -265,7 +265,7 @@ impl Forecaster<'_> {
 				today,
 				through,
 				linked,
-				&mut in_lines,
+				(&mut in_lines, &mut scheduled_loans),
 				&mut result,
 			)? {
 				result.unforecast.push(Unforecast {
@@ -302,7 +302,7 @@ impl Forecaster<'_> {
 		today: CivilDate,
 		through: CivilDate,
 		linked: &LinkedRows,
-		in_lines: &mut Vec<InLines<'a>>,
+		(in_lines, scheduled_loans): (&mut Vec<InLines<'a>>, &mut BTreeSet<AccountId>),
 		result: &mut ScheduledFlows,
 	) -> Result<Result<(), String>, CoreError> {
 		let Some(rule) = self
@@ -366,6 +366,15 @@ impl Forecaster<'_> {
 				name,
 			});
 			return Ok(Ok(()));
+		}
+		let goes_on = !schedule.completed
+			&& veritas_rules::is_one_time(self.budget, &schedule.id) == Some(false);
+		if goes_on && let FlowKind::Transfer { counterpart } = &kind {
+			scheduled_loans.insert(if amount.is_negative() {
+				counterpart.clone()
+			} else {
+				bill.account.clone()
+			});
 		}
 		for due in dues {
 			result.flows.push(KnownFlow {

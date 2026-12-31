@@ -9,8 +9,8 @@ mod support;
 use serde_json::{Value, json};
 use support::*;
 use veritas_domain::{
-	AccountKind, AccountMeta, CategoryKind, ConditionsOp, Rule, RuleId, RuleStage, Schedule,
-	ScheduleId, SplitRole,
+	AccountKind, AccountLabel, AccountMeta, CategoryKind, ConditionsOp, Rule, RuleId, RuleStage,
+	Schedule, ScheduleId, SplitRole,
 };
 use veritas_forecast::{
 	Certainty, ESTIMATED_SPLIT, FlowKind, Forecaster, NO_INTEREST_LINE, ScheduledFlows,
@@ -379,6 +379,100 @@ fn fc_2_loan_payments_come_from_loan_metadata() {
 		.project(date(TODAY), &result, None)
 		.unwrap();
 	assert_eq!(projection.months[1].balances[&acct("LOAN")], cents(-948003));
+}
+
+/// What a day's flows add to an account, from either side.
+fn moved(flows: &ScheduledFlows, account: &str, on: &str) -> i64 {
+	let on_day = flows.flows.iter().filter(|flow| flow.date == date(on));
+	on_day
+		.map(|flow| match &flow.kind {
+			_ if flow.account == acct(account) => flow.amount.minor(),
+			FlowKind::Transfer { counterpart } if *counterpart == acct(account) => {
+				-flow.amount.minor()
+			}
+			_ => 0,
+		})
+		.sum()
+}
+
+/// A transfer's schedule, which Actual keeps on either of its accounts.
+fn move_schedule<'a>(
+	book: &'a mut Book,
+	(on, other): (&str, &str),
+	(when, next): (Value, &str),
+	amount: i64,
+) -> &'a mut Schedule {
+	let amount = condition("amount", "is", json!(amount));
+	schedule(book, "Payment", when.clone(), amount.clone(), None, next);
+	let rule = book.budget.rules.get_mut(&RuleId::new("rule-Payment"));
+	let payee = Book::transfer_payee(other);
+	rule.unwrap().conditions_json = json!([
+		condition("account", "is", json!(on)),
+		condition("payee", "is", json!(payee.as_str())),
+		condition("date", "isapprox", when),
+		amount,
+	])
+	.to_string();
+	let id = ScheduleId::new("Payment");
+	book.budget.schedules.get_mut(&id).unwrap()
+}
+
+fn on_the_loan(book: &mut Book, amount: i64) -> &mut Schedule {
+	let when = (monthly_on("2026-12-10"), "2027-02-10");
+	move_schedule(book, ("LOAN", "CHK"), when, amount)
+}
+
+#[test]
+fn fc_2_a_schedule_on_the_loans_side_is_the_loans_payment() {
+	let mut book = loan_book();
+	on_the_loan(&mut book, 40000);
+	let result = flows(&book);
+	assert!(result.unforecast.is_empty(), "{:?}", result.unforecast);
+	assert!(result.loans.is_empty(), "nothing is split");
+	assert_eq!(result.flows.len(), 12, "one transfer a month");
+	for flow in &result.flows {
+		let on = flow.date.to_string();
+		assert!(matches!(flow.kind, FlowKind::Transfer { .. }), "{on}");
+		assert_eq!(moved(&result, "CHK", &on), -40000, "{on}");
+		assert_eq!(moved(&result, "LOAN", &on), 40000, "{on}");
+	}
+}
+
+#[test]
+fn fc_2_only_a_repeating_payment_replaces_the_stored_one() {
+	let stored = |book: &Book| of(&flows(book), "LOAN").len();
+	let mut book = loan_book();
+	let once = (json!("2027-02-20"), "2027-02-20");
+	move_schedule(&mut book, ("LOAN", "CHK"), once, 5000);
+	assert_eq!(stored(&book), 24);
+	assert_eq!(moved(&flows(&book), "CHK", "2027-02-20"), -5000);
+
+	let mut book = loan_book();
+	on_the_loan(&mut book, 40000).completed = true;
+	assert_eq!(stored(&book), 24, "an ended one");
+
+	let mut book = loan_book();
+	on_the_loan(&mut book, -40000);
+	assert_eq!(
+		moved(&flows(&book), "CHK", "2027-02-10"),
+		0,
+		"a draw and a payment"
+	);
+}
+
+/// A card's payment is one whole transfer, and still the only one.
+#[test]
+fn fc_2_a_cards_schedule_replaces_its_stored_payment() {
+	for (sides, amount) in [(("LOAN", "CHK"), 40000), (("CHK", "LOAN"), -40000)] {
+		let mut book = loan_book();
+		let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+		meta.label = Some(AccountLabel::CreditCard.code().to_owned());
+		let when = (monthly_on("2026-12-10"), "2027-02-10");
+		move_schedule(&mut book, sides, when, amount);
+		let result = flows(&book);
+		assert_eq!(moved(&result, "CHK", "2027-02-10"), -40000, "{sides:?}");
+		assert_eq!(moved(&result, "LOAN", "2027-02-10"), 40000, "{sides:?}");
+	}
 }
 
 #[test]

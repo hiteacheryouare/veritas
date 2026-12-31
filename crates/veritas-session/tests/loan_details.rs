@@ -25,6 +25,7 @@ use veritas_domain::{
 	CoreError, HeldDays, InterestPeriod, InterestPeriodRow, LoanMethod, Money, PayeeId,
 	PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId, day_after,
 };
+use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::{
 	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, WholePayment,
 };
@@ -889,6 +890,91 @@ fn its_bill_pauses_and_resumes_with_it() {
 	book.undo();
 	assert_eq!(paused(&book), Some(false));
 	assert!(book.data().account_interest.is_empty());
+}
+
+/// The same bill as Actual keeps it when it was made on the loan.
+fn kept_on_the_loan(start: &str, amount: i64) -> Bill {
+	Bill {
+		account: Some(loan()),
+		payee: Some(PayeeId::new("to-checking")),
+		category: None,
+		..loan_bill(start, -amount)
+	}
+}
+
+#[test]
+fn a_bill_kept_on_the_loan_pauses_and_resumes_with_it() {
+	let mut book = owing("2027-01-10", AccountLabel::StudentLoan, 1_200_000);
+	book.add("due", &kept_on_the_loan("2027-02-01", 20_000));
+	let paused = |book: &Book| form(book).bill.map(|bill| bill.paused);
+	assert_eq!(paused(&book), Some(false));
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2027-01-10");
+		details.bill = BillSwitch::Pause;
+	});
+	assert_eq!(paused(&book), Some(true));
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-02-01");
+		details.bill = BillSwitch::Resume;
+	});
+	assert_eq!(paused(&book), Some(false));
+}
+
+/// forecasting.md FC-2, Kept on the loan: it is one whole transfer, and only a
+/// loan whose interest is added to its balance gets any.
+#[test]
+fn a_bill_kept_on_the_loan_is_forecast_as_it_posts() {
+	let after = |tracked: bool, span: Option<SpanEntry>| {
+		let mut book = owing("2027-01-01", AccountLabel::PersonalLoan, 1_200_000);
+		book.found(|data: &BudgetData| {
+			let meta = AccountMeta {
+				loan_payment: Some(cents(40_000)),
+				loan_payment_day: Some(1),
+				..data.account_meta[&loan()].clone()
+			};
+			vec![Row::AccountMeta(veritas_domain::AccountMetaRow {
+				account: loan(),
+				meta,
+			})]
+		});
+		if tracked {
+			save(&mut book, |details| {
+				details.rate_e8 = Some(6_000_000);
+				details.method = LoanMethod::Monthly;
+				details.payment_day = Some(1);
+				details.last_payment = Some(day("2026-12-31"));
+			});
+		}
+		if span.is_some() {
+			set_span(&mut book, None, span).unwrap();
+		}
+		book.add("due", &kept_on_the_loan("2027-02-01", 40_000));
+		let coming = Forecaster::new(book.data())
+			.unwrap()
+			.scheduled_flows(book.today, day("2027-02-01"))
+			.unwrap();
+		assert!(coming.unforecast.is_empty(), "{:?}", coming.unforecast);
+		let (mut checking, mut debt) = (500_000, -1_200_000);
+		for flow in coming.flows {
+			let amount = flow.amount.minor();
+			if flow.account == loan() {
+				debt += amount;
+			}
+			if let FlowKind::Transfer { counterpart } = flow.kind {
+				assert_eq!(counterpart, AccountId::new("checking"));
+				checking -= amount;
+			}
+		}
+		(checking, debt, checking + debt)
+	};
+	let whole = SpanEntry {
+		reason: SpanReason::WholeTransfers,
+		..stretch("2027-01-01", None)
+	};
+	assert_eq!(after(false, None), (460_000, -1_160_000, -700_000));
+	assert_eq!(after(true, None), (460_000, -1_160_000, -700_000));
+	assert_eq!(after(true, Some(whole)), (460_000, -1_166_000, -706_000));
 }
 
 /// Each row a save changes, with its date and amount before and after.
