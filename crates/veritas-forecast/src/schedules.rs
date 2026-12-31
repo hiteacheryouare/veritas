@@ -1116,6 +1116,7 @@ impl Forecaster<'_> {
 		let mut all: Vec<(CivilDate, OncePaid, (bool, bool))> = Vec::new();
 		for found in payments {
 			let bill = found.row.and_then(|row| self.bill_rows.bill(row));
+			let bill = bill.or_else(|| self.bill_rows.of(found.split?));
 			if found.date > today && !is_tracked && bill.is_none() {
 				continue;
 			}

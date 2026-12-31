@@ -1117,6 +1117,36 @@ fn posting_a_one_time_payment_leaves_the_forecast_where_it_was() {
 	}
 }
 
+/// One no bigger than the interest and escrow due pays no principal.
+#[test]
+fn posting_a_one_time_payment_of_interest_alone_leaves_the_forecast_where_it_was() {
+	for tracked in [false, true] {
+		for (amount, escrow) in [(3_000, 0), (10_000, 5_000)] {
+			let mut book = with_a_stored_payment(20, AccountLabel::Mortgage, tracked);
+			if escrow > 0 {
+				let mut last = draft("2026-12-20", 40_000, 6_000);
+				last.parts.escrow = cents(escrow);
+				last.escrow_category = Some(CategoryId::new("escrow"));
+				book.act(|data, today, clock| {
+					let rules = RuleBook::new(data);
+					loans::record_payment(data, &last, &rules, today, clock).map(|(rows, _)| rows)
+				})
+				.unwrap();
+			}
+			book.today = day("2027-01-15");
+			book.add("extra", &once("2027-01-15", amount));
+			let before = quarter(&book);
+			let case = format!("{amount}, tracked {tracked}");
+			assert_eq!(before.0, [40_000 + amount, 40_000, 40_000], "{case}");
+			book.pay("extra", -amount, "2027-01-15", Rest::ThatsAll);
+			let rows = book.data().transactions.values();
+			let mut paid = rows.filter(|row| row.date == book.today && row.account == loan());
+			assert!(paid.next().is_none(), "none of it is principal, {case}");
+			assert_eq!(quarter(&book), before, "{case}");
+		}
+	}
+}
+
 #[test]
 fn a_cards_one_time_payment_leaves_its_stored_ones() {
 	for (amount, cash) in [(40_000, [40_000; 3]), (10_000, [50_000, 40_000, 40_000])] {
