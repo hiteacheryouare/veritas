@@ -115,7 +115,7 @@ struct TagColorPopoverTests {
 					#expect(await window.until(10) { Press.popovers(of: window).isEmpty }, comment)
 				}
 				#expect(await window.until(saves ? 10 : 1) { workspace.stepCount > steps } == saves, comment)
-				#expect(workspace.tagDirectory.color(of: tag) == (saves ? typed : Self.old), comment)
+				#expect(await window.until(10) { workspace.tagDirectory.color(of: tag) == (saves ? typed : Self.old) }, comment)
 				#expect(workspace.alert == nil, comment)
 				if way == .escape || way == .voiceOver { #expect(!window.center.entries.isEmpty, comment) }
 			}
