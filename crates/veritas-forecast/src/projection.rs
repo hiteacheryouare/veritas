@@ -15,10 +15,10 @@ use veritas_rules::LinkedRows;
 use crate::band::{Band, band};
 use crate::baseline::{Baseline, SEASON_MIN, WINDOW, complete_months};
 use crate::flows::{FlowKind, Known, KnownFlow};
-use crate::history::{BillRows, History, Series, Side, asset_purchase, balances};
+use crate::history::{BillRows, History, Series, Side, balances, is_capitalized};
 use crate::math::{median, round_half_away, to_money};
 use crate::scenario::{MAX_COMPARED, Overlay, in_the_past, validate};
-use crate::shared_splits::SharedSplits;
+use crate::shared_splits::{SharedSplits, loans_on};
 
 /// FC-3's horizons, in complete months after the current month.
 pub const HORIZONS: [u32; 4] = [3, 6, 10, 12];
@@ -222,7 +222,7 @@ impl<'a> Forecaster<'a> {
 		let classification = classify(budget);
 		let linked = LinkedRows::new(budget);
 		let bill_rows = BillRows::new(&linked);
-		let shared_splits = SharedSplits::new(budget, &classification);
+		let shared_splits = SharedSplits::new(budget, &linked, &classification)?;
 		let history = History::new(budget, &classification, &bill_rows)?;
 		let schedule_categories = schedule_categories(&classification, &bill_rows);
 		Ok(Forecaster {
@@ -277,7 +277,7 @@ impl<'a> Forecaster<'a> {
 			for row in self.classification.rows() {
 				if known.repeats(&row.id)
 					&& row.is_primary()
-					&& !asset_purchase(row)
+					&& !is_capitalized(row)
 					&& !self.bill_rows.has(row)
 					&& let Some(category) = &row.category
 				{
@@ -368,7 +368,7 @@ impl<'a> Forecaster<'a> {
 		let net_worth_today = worth;
 		let last = Period::month(current.offset(LAST_HORIZON)?).last();
 		let scenario_flows = overlay.flows(today, last)?;
-		let (asset_purchases, asset_purchase_total) = self.asset_purchases(current)?;
+		let (asset_purchases, asset_purchase_total) = self.asset_purchases(today)?;
 
 		let mut months = Vec::new();
 		for step in 0..=LAST_HORIZON {
@@ -629,7 +629,7 @@ impl<'a> Forecaster<'a> {
 					.as_ref()
 					.is_some_and(|id| spending.contains(id));
 				let spending = row.kind() == TransactionKind::Expense
-					&& !asset_purchase(row)
+					&& !is_capitalized(row)
 					&& !matches!(
 						row.decision,
 						Decision::MisfiledTransferCategory | Decision::AddedInterest
@@ -647,18 +647,24 @@ impl<'a> Forecaster<'a> {
 	}
 
 	/// FC-3's asset purchases in the baseline window: how many, and their
-	/// net amount as money out.
-	fn asset_purchases(&self, current: YearMonth) -> Result<(usize, Money), CoreError> {
-		let window = complete_months(current, WINDOW)?;
+	/// net amount as money out. Paying a loan or a card buys nothing.
+	fn asset_purchases(&self, today: CivilDate) -> Result<(usize, Money), CoreError> {
+		let window = complete_months(today.year_month(), WINDOW)?;
 		let (Some(first), Some(last)) = (window.first(), window.last()) else {
 			return Ok((0, Money::ZERO));
 		};
 		let period = Period::new(Period::month(*first).first(), Period::month(*last).last())?;
+		let loans = loans_on(self.budget, &self.linked, today)?;
+		let is_asset = |row: &&ClassifiedRow| {
+			let other = row.transfer_account.as_ref();
+			!other.is_some_and(|other| loans.contains(other))
+		};
 		let rows: Vec<_> = self
 			.classification
 			.within(period)
 			.iter()
-			.filter(|row| row.is_primary() && asset_purchase(row) && !self.bill_rows.has(row))
+			.filter(|row| row.is_primary() && is_capitalized(row) && !self.bill_rows.has(row))
+			.filter(is_asset)
 			.collect();
 		let total = Money::checked_sum(rows.iter().map(|row| row.amount))?.checked_neg()?;
 		Ok((rows.len(), total))
