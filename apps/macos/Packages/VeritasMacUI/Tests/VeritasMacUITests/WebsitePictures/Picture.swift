@@ -58,8 +58,6 @@ enum Picture {
 		TakeoverWindow(size: size) {
 			content()
 				.background(.surfaceWindow)
-				.environment(\.appearsActive, true)
-				.environment(\.controlActiveState, .key)
 				.veritasRootTint()
 		}
 	}
