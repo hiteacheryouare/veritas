@@ -231,7 +231,11 @@ struct MagicMoneyScreen: View {
 			selection = step > 0 ? ids.first : ids.last
 		}
 		scrollTarget = selection
-		SelectionSpeech.say(selected?.card.summary)
+		if case .group(let group) = selectedItem, let selected {
+			SelectionSpeech.say(MagicMoneyWords.spoken(selected.card.summary, isChecked: group.isChecked(selected)))
+		} else {
+			SelectionSpeech.say(selected?.card.summary)
+		}
 		return .handled
 	}
 

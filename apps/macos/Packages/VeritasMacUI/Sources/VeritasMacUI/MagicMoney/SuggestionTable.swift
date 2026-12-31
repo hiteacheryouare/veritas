@@ -111,10 +111,10 @@ struct SuggestionTable: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			if hasReason {
 				Attribution(isPlural: checks != nil)
-				Divider().overlay(Color.separator)
+				CardRule()
 			}
 			ForEach(changes) { change in
-				if change.id != changes.first?.id { Divider().overlay(Color.separator) }
+				if change.id != changes.first?.id { CardRule() }
 				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 					if let checks { CheckBox(change: change, checks: checks) }
 					VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -133,7 +133,7 @@ struct SuggestionTable: View {
 					}
 				}
 			}
-			if !toBudget.isEmpty { Divider().overlay(Color.separator) }
+			if !toBudget.isEmpty { CardRule() }
 			ForEach(toBudget, id: \.month) { pair in
 				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(MagicMoneyWords.toBudget(in: pair.month))
@@ -202,10 +202,10 @@ private struct EnvelopeTable: View {
 		}
 	}
 
-	private var blank: some View { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+	private var blank: some View { Color.clear.frame(width: 0, height: 0) }
 
 	private var rule: some View {
-		Divider().overlay(Color.separator)
+		CardRule()
 			.gridCellUnsizedAxes(.horizontal)
 			.padding(.top, Spacing.s2)
 	}
@@ -308,7 +308,7 @@ private struct GoalTable: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			if goal.reason != nil || hasBefore {
 				header
-				Divider().overlay(Color.separator)
+				CardRule()
 			}
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s6) {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
@@ -332,9 +332,9 @@ private struct GoalTable: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			if hasBefore {
 				Text(MagicMoneyWords.before).fontWeight(.semibold)
-				ChangeArrow().hidden()
+				ChangeArrow().font(.text(.body)).hidden()
 				ZStack(alignment: .trailingFirstTextBaseline) {
-					ForEach(goal.figures) { AfterAmount(text: $0.after, tone: $0.tone).hidden() }
+					ForEach(goal.figures) { AfterAmount(text: $0.after, tone: $0.tone).font(.text(.body)).hidden() }
 					Text(MagicMoneyWords.after).fontWeight(.semibold)
 				}
 			}
@@ -363,6 +363,16 @@ private struct GoalTable: View {
 				.accessibilityLabel(figure.spoken)
 			}
 		}
+	}
+}
+
+/// A line as light as the card's own.
+struct CardRule: View {
+	var body: some View {
+		Rectangle()
+			.fill(Color.separator)
+			.frame(height: 1)
+			.accessibilityHidden(true)
 	}
 }
 

@@ -145,6 +145,11 @@ struct SuggestionGroupTests {
 		#expect(MagicMoneyWords.toBudget(in: Month(year: 2025, month: 12), today: "2026-12-31") == "To Budget in December 2025")
 	}
 
+	@Test func anArrowKeySaysWhetherTheChangeIsChecked() {
+		#expect(MagicMoneyWords.spoken("Raise it to 5.00.", isChecked: true) == "Raise it to 5.00. Checked.")
+		#expect(MagicMoneyWords.spoken("Raise it to 5.00.", isChecked: false) == "Raise it to 5.00. Unchecked.")
+	}
+
 	@Test func theButtonsSayHowManyTheyCover() {
 		#expect([0, 1, 7].map(MagicMoneyWords.approve) == ["Approve", "Approve 1", "Approve 7"])
 		#expect([0, 1, 7].map(MagicMoneyWords.dismiss) == ["Dismiss", "Dismiss 1", "Dismiss 7"])

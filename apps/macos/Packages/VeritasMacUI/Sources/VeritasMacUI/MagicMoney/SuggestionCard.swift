@@ -45,7 +45,9 @@ struct SuggestionCard: View {
 				.accessibilityAddTraits(.isHeader)
 				.accessibilityIdentifier("suggestion.summary.\(card.changeId)")
 			status
-			VStack(alignment: .leading, spacing: Spacing.s1) { warnings }
+			if model.changedNotices[suggestion.id] != nil || !card.stale.isEmpty || !card.warnings.isEmpty {
+				VStack(alignment: .leading, spacing: Spacing.s1) { warnings }
+			}
 			SuggestionTable(changes: [SuggestionChange(suggestion, format: format)], toBudget: card.toBudget, format: format)
 			if let problem = model.cardProblems[suggestion.id] {
 				ProblemNote(text: problem)
@@ -54,7 +56,7 @@ struct SuggestionCard: View {
 				WarningLine(stopLine)
 					.accessibilityIdentifier("suggestion.stopped.\(card.changeId)")
 			}
-			Divider().overlay(Color.separator)
+			CardRule()
 			footer
 		}
 		.suggestionSurface(tone: card.stale.isEmpty ? nil : .warning, isSelected: isSelected)
@@ -155,7 +157,7 @@ struct SuggestionGroupCard: View {
 				WarningLine(stopLine)
 					.accessibilityIdentifier("suggestion.stopped.\(group.name)")
 			}
-			Divider().overlay(Color.separator)
+			CardRule()
 			MoreOptions(MagicMoneyWords.details, identifier: "suggestion.details.\(group.name)", isExpanded: $showsDetails) {
 				VStack(alignment: .leading, spacing: Spacing.s3) {
 					ForEach(Array(group.shown.details.enumerated()), id: \.offset) { Text($0.element) }

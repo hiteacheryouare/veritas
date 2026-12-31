@@ -156,6 +156,9 @@ public enum MagicMoneyWords {
 	public static let quotedLines = "Each quoted line is the AI app's reason"
 	public static let aiSaysHelp = "The reason is the AI app's own words, and we don't check anything in it."
 	public static let columnsHelp = "The columns show what approving would change, worked out from your budget. \(aiSaysHelp)"
+	/// A change in a group, as the arrow keys reach it. The last word is what VoiceOver says for a check box.
+	public static func spoken(_ change: String, isChecked: Bool) -> String { "\(change) \(isChecked ? "Checked." : "Unchecked.")" }
+
 	public static func spokenReason(_ reason: String) -> String { "The AI says: \(reason)" }
 	public static let details = "Details"
 	public static let showDetails = "Show Details"
