@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import SwiftUI
 import Testing
 import VeritasDesign
@@ -107,6 +108,37 @@ enum Picture {
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		let png = try #require(bitmap.representation(using: .png, properties: [:]))
 		try png.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
+	}
+
+	/// Pages of a PDF side by side, each `height` points tall, as one light picture.
+	static func pages(_ data: Data, _ indices: [Int], height: CGFloat, gap: CGFloat = 16) throws -> NSBitmapImageRep {
+		let pdf = try #require(PDFDocument(data: data))
+		let pages = try indices.map { index in try #require(pdf.page(at: index < 0 ? pdf.pageCount + index : index), "page \(index)") }
+		let widths = pages.map { page in
+			let box = page.bounds(for: .mediaBox)
+			return (box.width * height / box.height).rounded()
+		}
+		let size = CGSize(width: widths.reduce(0, +) + gap * CGFloat(pages.count - 1), height: height)
+		let bitmap = try #require(NSBitmapImageRep(
+			bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
+			bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+		))
+		bitmap.size = size
+		let context = try #require(NSGraphicsContext(bitmapImageRep: bitmap)).cgContext
+		var x: CGFloat = 0
+		for (page, width) in zip(pages, widths) {
+			let box = page.bounds(for: .mediaBox)
+			context.saveGState()
+			context.scaleBy(x: scale, y: scale)
+			context.translateBy(x: x, y: 0)
+			context.scaleBy(x: width / box.width, y: height / box.height)
+			context.setFillColor(.white)
+			context.fill(CGRect(origin: .zero, size: box.size))
+			page.draw(with: .mediaBox, to: context)
+			context.restoreGState()
+			x += width + gap
+		}
+		return bitmap
 	}
 
 	/// Where the element with `identifier` sits in `view`, in the view's own coordinates, ready for `settled(_:in:)`.

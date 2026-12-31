@@ -43,7 +43,7 @@ enum PictureHousehold {
 	}
 
 	/// What only Veritas keeps, set up the way a person would: account types, loan terms, savings
-	/// interest, goals, Wallet cards and a paused bill. The notices that would cover a page are dismissed.
+	/// interest, goals, Wallet cards, tax categories and a paused bill. The notices that would cover a page are dismissed.
 	static func prepare(_ workspace: WorkspaceModel) async throws {
 		let accounts = AccountsModel(workspace: workspace)
 		await accounts.load()
@@ -79,7 +79,7 @@ enum PictureHousehold {
 		settings.categoryID = try envelope("Interest")
 		try #require(await settings.save(), "savings interest: \(settings.problem ?? "no reason given")")
 
-		for (name, target, date) in [("Japan Trip", "12,000.00", "2027-09-30"), ("New Laptop", "1,800.00", "2027-03-31"), ("Winter Tires", "900.00", "2026-11-30"), ("Vet Bill", "340.00", "2025-07-31")] {
+		for (name, target, date) in [("Japan Trip", "15,000.00", "2027-09-30"), ("New Laptop", "1,800.00", "2027-03-31"), ("Winter Tires", "900.00", "2026-11-30"), ("Vet Bill", "340.00", "2025-07-31")] {
 			let goal = screen.turnIntoGoalEditor(for: try envelope(name))
 			await goal.load()
 			goal.target.type(target)
@@ -90,6 +90,10 @@ enum PictureHousehold {
 
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
+		for (name, icon) in [("Japan Trip", "🗾"), ("New Laptop", "laptopcomputer"), ("Winter Tires", "snowflake")] {
+			let goal = try #require(goals.open.first { $0.name == name })
+			try #require(await goals.setIcon(goal, to: icon) { Issue.record("\(name): \($0)") })
+		}
 		let closer = goals.closer(for: try #require(goals.open.first { $0.name == "Vet Bill" }))
 		await closer.open()
 		try #require(await closer.save(having: closer.linesToRead), "the vet bill's goal closes: \(closer.problem ?? "no reason given")")
@@ -103,6 +107,10 @@ enum PictureHousehold {
 		let loaded = CardLoad(amount: 2_360, date: "2026-12-01", source: .alreadyHad, payee: nil, notes: nil)
 		try await card(.storedValue(kind: .transit, name: "Metro Card", load: loaded, envelope: .none, followsPurchases: false), design: "crossing")
 		try await card(.face(kind: .debit, name: "Everyday Debit", accountId: try account("Checking"), print: CardPrint(lastFour: "0077", nameOnCard: nil)), design: "kingfisher")
+
+		for (name, bucket) in [("Charity", TaxBucket.charitable), ("Medical", .medical), ("Income", .w2Income)] {
+			try #require(await workspace.perform(.setCategoryTaxBucket(categoryId: try envelope(name), bucket: bucket)), "\(name) counts toward \(bucket)")
+		}
 
 		let bills = BillsModel(workspace: workspace)
 		await bills.load()
