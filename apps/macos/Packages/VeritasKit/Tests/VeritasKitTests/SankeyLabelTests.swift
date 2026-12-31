@@ -51,7 +51,7 @@ struct SankeyLabelTests {
 		let layout = SankeyLayout(report: report, size: CGSize(width: 960, height: 600))
 		let labels = layout.labels(report: report, size: CGSize(width: 960, height: 600), format: MoneyFormat())
 		let shown = Set(labels.map(\.node))
-		#expect(shown.contains(0) && shown.contains(2), "the paycheck and Income")
+		#expect(shown.contains(0) && shown.contains(2), "the paycheck and Total")
 		let biggestCategory = report.nodes.indices.filter { report.nodes[$0].column == 3 }.max { report.nodes[$0].value < report.nodes[$1].value }!
 		#expect(shown.contains(biggestCategory))
 		#expect(labels.first { $0.node == 1 }?.isTruncated == true, "a long source name is cut to the room beside its node")

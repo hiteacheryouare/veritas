@@ -142,7 +142,7 @@ struct SankeyHighlightTests {
 
 	@Test func theReadoutNamesTheNodeOrBothEndsWithTheAmount() {
 		#expect(report.readout(.node(7)) == SankeyReadout(title: "Dining out", amount: 100))
-		#expect(report.readout(.flow(3)) == SankeyReadout(title: "Income → Everyday", amount: 400))
+		#expect(report.readout(.flow(3)) == SankeyReadout(title: "Total → Everyday", amount: 400))
 		#expect(report.readout(.node(99)) == nil)
 	}
 

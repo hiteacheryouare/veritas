@@ -207,7 +207,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-REP-3 | Hidden and archived categories are included in every historical report and labeled as such. | P0 |
 | R-REP-4 | Native rendering of Ryan's existing Actual **custom reports** and **dashboard widgets** (known types). Edits are saved back in Actual's JSON format. Every Actual widget type is drawn natively with Actual's numbers (D73); a future type Veritas doesn't know shows a plain card with its name and is preserved, moved, resized and removed like any other. | P0 |
 | R-REP-5 | Standard reports: Net worth, Cash flow, Spending by category, Income vs expense. | P0 |
-| R-REP-6 | **Sankey**: income sources → total income → {category groups → categories, Savings, Debt paydown, Unallocated}. Month, quarter, year or custom range. Click a node to filter transactions. | P0 |
+| R-REP-6 | **Sankey**: sources → their total → {category groups → categories, Savings, Debt paydown, Unallocated}. Month, quarter, year or custom range. Click a node to filter transactions. | P0 |
 | R-REP-7 | **Statements**: Balance Sheet (assets vs liabilities from account balances), Income Statement (= Net Profit in accountant format), Statement of Owner's Equity (opening net worth + net income ± non-cash changes, such as off-budget asset revaluation = closing net worth, always reconciled to the cent), and Cash Flow Statement. PDF export. A configurable entity name and an "Unaudited. Obviously." footer. | P0 |
 | R-REP-8 | **US tax summary**: tag categories (and optionally single transactions, via tags) with tax buckets such as charitable, medical, education, HSA, W-2 income, interest income and business. Year-end PDF + CSV with totals and transaction detail. | P0 |
 

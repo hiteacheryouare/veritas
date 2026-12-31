@@ -248,9 +248,9 @@ struct SankeyCanvas: View {
 			return .handled
 		}
 		.position(x: placed.rect.midX, y: placed.rect.midY)
-		.help(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
+		.help(ReportWords.hint(for: node))
 		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value))")
-		.accessibilityHint(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
+		.accessibilityHint(ReportWords.hint(for: node))
 		.accessibilityIdentifier("sankey.node.\(Self.identifier(node.key))")
 	}
 
@@ -315,7 +315,7 @@ struct SankeyCanvas: View {
 		.position(Self.middle(of: ribbon))
 		.allowsHitTesting(false)
 		.accessibilityLabel(spoken(ribbon))
-		.accessibilityHint(opens.flatMap(ReportWords.drillAction(for:)) ?? ReportWords.shortfallCaption)
+		.accessibilityHint(opens.map(ReportWords.hint(for:)) ?? "")
 		.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
 	}
 
