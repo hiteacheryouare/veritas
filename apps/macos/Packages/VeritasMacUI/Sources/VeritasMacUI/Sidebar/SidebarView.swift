@@ -150,7 +150,6 @@ struct SidebarView: View {
 		.confirmsPuttingAway($puttingAway, in: wallet, updateBalance: { cardForm = .money($0, .updateBalance) }) { card in
 			Task { if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name, deletes: card.isDeletedWhenPutAway), in: model) } }
 		}
-		.background(NoSystemHighlight())
 		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.document)) {
 			let items = await model.pinnedItems()
 			if items != pinned { pinned = items }
@@ -264,88 +263,6 @@ private struct PinnedKey: Hashable {
 	let changeCount: Int
 	let cardTitles: Int
 	let directory: URL?
-}
-
-/// The current row's fill: neutral, inset like the system's highlight. A sidebar
-/// list on macOS 27 doesn't draw `listRowBackground`, so the row's own content draws it.
-private struct CurrentRowFill: ViewModifier {
-	let isCurrent: Bool
-
-	func body(content: Content) -> some View {
-		content
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.background {
-				if isCurrent {
-					RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-						.fill(.surfaceSelected)
-						.padding(.horizontal, -Spacing.s2)
-						.padding(.vertical, -Spacing.s1)
-				}
-			}
-	}
-}
-
-/// Finds the list's own table and turns its highlight off, so only
-/// `CurrentRowFill` marks the current row. Selection itself, and every key and
-/// accessibility behaviour that comes with it, stays the table's.
-struct NoSystemHighlight: NSViewRepresentable {
-	func makeNSView(context: Context) -> NSView { Finder() }
-	func updateNSView(_ view: NSView, context: Context) {
-		(view as? Finder)?.apply()
-	}
-
-	/// Sits behind the List, so it has the List's frame. It accepts only a table
-	/// whose scroll view spans exactly the List's columns and covers its frame
-	/// (the scroll view also runs under the pinned Settings row), so a screen's
-	/// table, such as the register, is never touched. Until the List's table
-	/// exists it does nothing, and tries again on the next layout pass or update.
-	/// Once found, the table is kept until it leaves the view tree or stops matching.
-	final class Finder: NSView {
-		private weak var table: NSTableView?
-
-		override func viewDidMoveToWindow() {
-			super.viewDidMoveToWindow()
-			apply()
-			DispatchQueue.main.async { [weak self] in self?.apply() }
-		}
-
-		override func layout() {
-			super.layout()
-			apply()
-		}
-
-		func apply() {
-			guard let table = listTable(), table.selectionHighlightStyle != .none else { return }
-			table.selectionHighlightStyle = .none
-		}
-
-		func listTable() -> NSTableView? {
-			guard !bounds.isEmpty, !isHiddenOrHasHiddenAncestor else { return nil }
-			let root = window?.contentView ?? Self.root(of: self)
-			let mine = convert(bounds, to: nil)
-			if let table, table.isDescendant(of: root), Self.table(table, spans: mine) { return table }
-			table = Self.tables(in: root).first { Self.table($0, spans: mine) }
-			return table
-		}
-
-		private static func table(_ table: NSTableView, spans list: CGRect) -> Bool {
-			guard let scroll = table.enclosingScrollView, !scroll.isHiddenOrHasHiddenAncestor else { return false }
-			let theirs = scroll.convert(scroll.bounds, to: nil)
-			return !theirs.isEmpty
-				&& abs(theirs.minX - list.minX) <= 1 && abs(theirs.width - list.width) <= 1
-				&& theirs.insetBy(dx: -1, dy: -1).contains(list)
-		}
-
-		private static func root(of view: NSView) -> NSView {
-			var top = view
-			while let parent = top.superview { top = parent }
-			return top
-		}
-
-		private static func tables(in view: NSView) -> [NSTableView] {
-			(view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables)
-		}
-	}
 }
 
 private struct SectionRow: View {

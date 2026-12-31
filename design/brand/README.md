@@ -64,6 +64,7 @@ In the app, the logo takes `color-accent`: primary in light mode and #98ACFF in 
 | `svg/*-{primary-on-light,white-on-primary,white-on-dark,black,white}.svg` | Color variants of each master |
 | `small/coin-{16,32}-{primary,black,white}.{svg,png}` | The small coin, at 1× and 2× |
 | `favicon/favicon.svg`, `favicon.ico`, `favicon-*.png` | A primary disc with a white $, for tabs, bookmarks and touch icons |
+| `social/og.png` | The white horizontal lockup on primary at 1200 × 630, the website's link preview (`og:image`). `build-brand.swift social` rebuilds only this |
 | `menubar/MenuBarTemplate.{svg,png}` | A black template image for the menu bar, 18 pt at 1×, 2× and 3×. macOS tints it; set `isTemplate` |
 | `app-icon/AppIcon.icon` | The Icon Composer app icon: rings and $ as two glass layers on primary, with a dark appearance. The system draws the clear and tinted ones. The app uses a copy at `apps/macos/Veritas/AppIcon.icon` |
 | `app-icon/png/icon_*.png` | The icon rendered by `ictool` at every size an `.appiconset` takes, for the web and for older macOS versions |

@@ -4,6 +4,7 @@
 //
 //     swift tools/brand/build-brand.swift          everything
 //     swift tools/brand/build-brand.swift icons    only the App icon variants
+//     swift tools/brand/build-brand.swift social   only the link preview, social/og.png
 //
 // Run it from the repository root. It rewrites design/brand/ (SVGs, PNGs,
 // favicon, menu bar template, the Icon Composer app icon, its variants and the
@@ -147,6 +148,10 @@ let faviconPath = circle(32).subtracting(dollar(CoinDesign(sStroke: 7.4, sHalfHe
 
 if CommandLine.arguments.dropFirst().first == "icons" {
 	try buildIconVariants()
+	exit(0)
+}
+if CommandLine.arguments.dropFirst().first == "social" {
+	try buildSocialCard()
 	exit(0)
 }
 
@@ -325,6 +330,25 @@ for scale in [1, 2, 3] {
 	let rep = render(svgFile: brand.appending(path: "menubar/MenuBarTemplate.svg"), width: 18 * scale)
 	try savePNG(rep, "menubar/MenuBarTemplate\(scale == 1 ? "" : "@\(scale)x").png")
 }
+
+// Link previews: the white lockup centred on primary, at the 1200 × 630 size sites read for og:image.
+func buildSocialCard() throws {
+	let lockup = NSImage(contentsOf: brand.appending(path: "svg/lockup-horizontal-white-on-primary.svg"))!
+	let width = 1200, height = 630
+	let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+	NSGraphicsContext.saveGraphicsState()
+	NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+	NSGraphicsContext.current?.imageInterpolation = .high
+	hex(Palette.primary).setFill()
+	NSRect(x: 0, y: 0, width: width, height: height).fill()
+	let w: CGFloat = 760
+	let h = w * lockup.size.height / lockup.size.width
+	lockup.draw(in: NSRect(x: (CGFloat(width) - w) / 2, y: (CGFloat(height) - h) / 2, width: w, height: h))
+	NSGraphicsContext.restoreGraphicsState()
+	try savePNG(rep, "social/og.png")
+}
+
+try buildSocialCard()
 
 // MARK: - App icon (Icon Composer)
 

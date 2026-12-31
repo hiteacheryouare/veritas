@@ -1,0 +1,105 @@
+---
+title: Automations
+description: Schedule a payment you'll make once or a move to savings that repeats, and set rules that fill in payees, envelopes and notes on new transactions.
+section: guide
+group: plan
+order: 3
+updated: 2026-12-28
+faq:
+  - q: What's the difference between a scheduled transaction and a bill?
+    a: A bill is money that leaves on a repeat, like rent. A scheduled transaction is one you set up ahead of time that isn't a bill or a paycheck, like a one-time payment or a weekly move to savings. Both count in the Bills page's figures, and File As moves one to the other.
+  - q: When do rules run?
+    a: On new transactions, whether you import them or type them in. On one you type in, a rule fills only the fields you left empty, and rules never run when you edit a transaction you already have. To change old transactions, use Apply to Existing.
+  - q: Will a rule overwrite something I typed?
+    a: No. On a transaction you type in, a rule only fills fields you left empty. Apply to Existing is the one place a rule changes fields that already have a value, and it shows you each transaction first.
+  - q: Do my Actual Budget rules and schedules work in Veritas?
+    a: Yes. Veritas runs Actual's rules the way Actual does, in the same order, and every schedule comes in as a bill, a paycheck or a scheduled transaction. A few rules use features Veritas doesn't run, like templates, and those are marked so you know Actual runs them instead.
+related:
+  - guide/bills
+  - guide/import-bank-file
+  - guide/transactions
+  - guide/working-with-actual
+---
+
+Some of the work in a budget is the same every time: the new tires you've already booked for next month, the weekly move to savings, the bank file that says "CORNER CAFE 0423 ANYTOWN" when you mean the corner café. An **automation** does that work once so you don't have to keep doing it: it's either a transaction scheduled for later or a rule that fills in transactions as they arrive.
+
+Both live under **Automations** in the sidebar, which <kbd>⌘</kbd><kbd>5</kbd> opens with the sidebar in its usual order. A switcher in the toolbar flips between its two pages, **Scheduled** and **Rules**.
+
+## Scheduled transactions
+
+A scheduled transaction is one you set up ahead of time that isn't a bill or a paycheck: a payment you'll make once, a tax refund you're expecting, or a move between your own accounts that repeats. Veritas files them here on its own. Anything that happens once lands on this page, and so does a repeating move to an account that isn't a card or a loan, like savings, or money drawn back from a brokerage account with no income envelope. Rent, card payments, loan payments and paychecks go to [Bills](../bills/).
+
+The page sorts them the way Bills does:
+
+- **Needs you** holds anything due today or missed, with the word beside its amount and a **Post Today** button on the row.
+- **Coming up** holds the rest at their next date, however far off.
+- **Paused** and **Finished**, folded at the bottom, hold what you've paused and what's done. A finished row says how it ended: one that went through shows the amount and date it last posted, and one you called off before it ever posted says "Ended, never posted".
+
+Each row shows the icon, the name, and a line with where the money goes and when, as in "Checking → Savings · Dec 30, weekly". When the money leaves your budget, the line ends with "counts in Left to pay", because the [Bills page's figures](../bills/#what-the-three-figures-count) count it whatever it's filed as. Click a row to edit it, or click its icon to change the icon.
+
+<Screenshot name="automations" alt="The Automations page on Scheduled. Needs you holds Snow Removal, 90.00 missed on Nov 27, with Post Today. Coming up holds New Tires, 640.00 once on Dec 19 from the Credit Card, Weekly Savings, 500.00 from Checking to Savings every week from Dec 21, and a Tax Refund of 1,210.00 into Checking on Mar 12, 2027. Every row but the tax refund says counts in Left to pay. Paused and Finished are folded at the bottom, with one in each." wide />
+
+### Schedule a transaction
+
+Press **New Scheduled Transaction** in the toolbar, or type it into <kbd>⌘</kbd><kbd>K</kbd>. It starts as a one-time transaction dated today, in the same editor bills use with one row more at the top: **What happens**, which is **Pay someone**, **Get paid** or **Move money**. Your choice there names the two rows under it, **Pay** and **From**, **From** and **Into**, or **From** and **To**. The rest are a bill's: Name, Envelope, an Exactly, About or Between amount, **When it's due** (**When it arrives** for money you get), and Once or Repeats. The [bill editor's section](../bills/#add-a-bill) walks through each field.
+
+A scheduled transaction set to We add it adds itself on its date while the budget is open. One set to You mark it paid moves to Needs you on its date and waits for **Post Today**, or for **Mark Paid…** in its menu if you want to set the date and amount yourself.
+
+### Post, skip, pause or move one
+
+Each row's ⋯ menu, or a right-click, has **Edit…**, **Mark Paid…**, **Skip Once**, **Change Amount for** a coming date, **Post for** its date, **Post Today**, **Pause**, **End**, **Change Icon…**, **File As** and **Delete…**. They work as they do on a [bill's card](../bills/#post-skip-pause-or-end-a-bill).
+
+**File As** moves a scheduled transaction to Bills, as a bill when money goes out or as a paycheck when it comes in. Filing a one-time payment as a bill is handy when you think of it as one, like an annual fee you'd rather see beside rent. Filing never changes an amount, a transaction or a figure, only which page the row is on, and the toast that says where it went has an **Undo** button.
+
+## Rules
+
+Bank files are full of names like "CORNER CAFE 0423 ANYTOWN" and "MOSSBELL MKT #114 POS". After the third time you change one by hand, it's time for a rule. A rule says: when a transaction looks like this, fill in that. It can rename the payee, pick the envelope, add a note or split the amount, and it does it every time a matching transaction arrives.
+
+Choose **Rules** in the toolbar's switcher. Rules are grouped by the stage they run in, **Before**, **Default** and **After**, and each reads as a sentence with its conditions and its actions, for example:
+
+> When imported payee contains "MOSSBELL" → set payee to Mossbell Market, set envelope to Groceries
+
+Type into **Search rules** to narrow the list. Double-click a rule to edit it, or use its ⋯ menu for **Edit…**, **Apply to Existing…** and **Delete…**. Deleting asks first, and transactions the rule already changed keep those changes.
+
+### Make a rule
+
+Press **New Rule**. The editor has two halves.
+
+**When** holds the conditions. Each condition picks a field, a test and a value: imported payee contains "CORNER CAFE", account is Credit card, notes has all tags #work. Amount on its own is signed, so money out is a negative number. Amount (outflow) and amount (inflow) compare money out or money in as a positive figure. The fields are the ones on a transaction, including the imported payee (the name exactly as the bank file had it), notes, date, envelope group and cleared. Notes can also be tested for tags. Most tests keep Actual Budget's names, like **one of** and **has all tags**, but a few read more plainly here: **is about** for is approx, **is at least** and **is at most** for amounts, and **is on or after** and **is on or before** for dates. A yes-or-no field like cleared takes **Yes** or **No**. The menu beside When decides whether **all of these match** or **any of these match**.
+
+**Then** holds the actions. Most rules set a field: set payee to Corner Café, set envelope to Dining Out, set notes to "Reimbursable". You can also prepend or append to notes, or delete the transaction, for something you never want in your register. **Split across envelopes** divides the amount: press **Add a Split** for each part, and choose whether it takes a fixed amount, a fixed percent of the remainder, or an equal portion of the remainder.
+
+Press **Save**, and the rule runs on every new transaction from then on. **Apply to Existing…** at the foot of the editor runs it on the transactions you already have, too.
+
+<Screenshot name="rule-editor" alt="The rule editor with one condition, imported payee contains MOSSBELL, and two actions, set payee to Mossbell Market and set envelope to Groceries." />
+
+### When rules run
+
+Rules run on new transactions, both when you import a bank file and when you add one yourself. On a transaction you type in they only fill fields you left empty, so a rule never overrides an envelope you picked by hand.
+
+They don't run when you edit a transaction that's already in your register.
+
+When more than one rule matches, they run one after another, and a later rule sees what an earlier one filled in. Every Before rule runs first, then every Default rule, then every After rule. Within a stage, rules with fewer and broader conditions run before more specific ones, so the specific rule gets the last word. The **Stage** row in the editor sets which one a rule is in.
+
+Most rules belong in Default. Use Before for a rule that cleans up a payee name so other rules can match the clean name, and After for a rule that should win over everything else.
+
+### Apply a rule to transactions you already have
+
+Choose **Apply to Existing…** from a rule's menu. Veritas finds every transaction the rule matches and lists each one with what would change and a checkbox. Uncheck any you want to leave alone, then press **Apply to** with the count. If nothing matches, the sheet says "No transactions match this rule."
+
+This does change fields that already have a value, which is why it shows you each one first. It's one step on Edit › Undo.
+
+Reconciled transactions are marked in the list, and a row whose change would move a reconciled balance says "Changes a reconciled balance". That balance is one you've already matched to a statement, so think twice before checking it.
+
+### Rules from Actual Budget
+
+If you came from Actual, your rules came with you and run the same way. A few of Actual's features go further than Veritas's editor:
+
+- A rule that uses a template or a formula to build a value is marked **Runs only in Actual**. Veritas keeps it but doesn't run it, and its editor says so beside the field: "We don't run rules with templates or formulas. Actual does, on transactions you add or import there."
+- A rule with a part the editor can't show has a **Can't Edit Here** button in place of its menu. Click it to see which settings only Actual can edit. You can't change, apply or delete it in Veritas, and its settings go back to Actual exactly as they came.
+
+Bills, paychecks and scheduled transactions show up in the list too, each with an **Open Bill**, **Open Paycheck** or **Open Scheduled Transaction** button, because you change them in their own editor.
+
+<Tip>
+A rule that sets the envelope on transactions from a payee does the same job as a payee's **Learns envelope** setting, but more strictly. If a payee keeps landing in the wrong envelope despite a rule, check whether the rule's conditions are matching the imported payee or the payee, since a bank file's name and the name you see can differ.
+</Tip>

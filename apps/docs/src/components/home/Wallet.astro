@@ -1,0 +1,81 @@
+---
+import type { ImageMetadata } from "astro";
+import { getImage } from "astro:assets";
+
+const files = import.meta.glob<{ default: ImageMetadata }>("../../assets/cards/*.png", { eager: true });
+const art = (design: string, appearance: string) => files[`../../assets/cards/${design}-${appearance}.png`].default;
+const sizes = "(max-width: 760px) 62vw, (min-width: 80rem) 24rem, 30vw";
+const render = (image: ImageMetadata) => getImage({ src: image, widths: [428, 856], format: "webp", sizes });
+
+const designs = ["kingfisher", "hill", "coffee", "truth"];
+const cards = await Promise.all(
+  designs.map(async (design) => ({
+    design,
+    day: await render(art(design, "light")),
+    lamp: await render(art(design, "dark")),
+  })),
+);
+---
+
+<section class="wallet" aria-labelledby="wallet-title">
+  <div class="wrap grid">
+    <div class="fan" aria-hidden="true">
+      {cards.map(({ design, day, lamp }) => (
+        <picture class:list={["card", design]}>
+          <source media="(prefers-color-scheme: dark)" srcset={lamp.srcSet.attribute} sizes={sizes} type="image/webp" />
+          <img src={day.src} srcset={day.srcSet.attribute} sizes={sizes} alt="" width="856" height="540" loading="lazy" decoding="async" />
+        </picture>
+      ))}
+    </div>
+    <div class="text">
+      <h2 class="title" id="wallet-title">A gift card is money you already have.</h2>
+      <div class="body">
+        <p>The Wallet holds your gift, transit, credit and debit cards beside your accounts. What's left on a gift card sits in your books like any other balance, and its budget can wait in an envelope, so you spend it instead of finding it in a drawer next year.</p>
+        <p>A gift card's number and PIN stay in your budget file, locked with a password you choose. The password can't be recovered, and the balance never needs it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .wallet { padding-block: clamp(3rem, 6vw, 5rem) clamp(4.5rem, 9vw, 7.5rem); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: 3rem clamp(2.5rem, 6vw, 6rem);
+    align-items: center;
+
+    @include below(760px) { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .text { max-width: 30rem; }
+  .text .body { margin-top: 1.5rem; }
+
+  .fan {
+    position: relative;
+    aspect-ratio: 1.25;
+    max-width: 38rem;
+
+    @include below(760px) { width: min(84%, 24rem); margin-inline: auto; }
+  }
+
+  .card {
+    position: absolute;
+    width: 64%;
+    line-height: 0;
+    border-radius: 3.7% / 5.9%;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgb(20 20 40 / 0.12), 0 26px 40px -24px var(--home-shadow);
+    transform-origin: 50% 120%;
+  }
+
+  .card img { display: block; width: 100%; height: auto; }
+
+  .kingfisher { left: 0; top: 4%; transform: rotate(-11deg); }
+  .hill { left: 10%; top: 13%; transform: rotate(-4deg); }
+  .coffee { left: 22%; top: 24%; transform: rotate(4deg); }
+  .truth { left: 34%; top: 34%; transform: rotate(10deg); }
+</style>

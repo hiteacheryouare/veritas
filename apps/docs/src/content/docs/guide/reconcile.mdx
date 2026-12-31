@@ -4,19 +4,20 @@ description: Match a register to your bank statement, find what's missing when t
 section: guide
 group: accounts
 order: 4
-updated: 2026-12-20
+updated: 2026-12-28
 faq:
   - q: How often should I reconcile?
     a: Once a month, when a statement arrives, is enough for most people. Reconciling more often makes each one shorter, because there are fewer transactions to check.
   - q: What if I can't find the difference?
-    a: Press Add Adjustment. Veritas adds one cleared transaction for the exact difference, dated today, so the register matches and you can finish. Give it an envelope if the difference was real spending.
+    a: Press Add Adjustment. Veritas adds one cleared transaction for the exact difference, dated today, so the register matches and you can finish.
   - q: Can I reconcile an investment or a house?
-    a: Accounts with a value history take their balance from Update Value instead. Reconcile still counts what's cleared, but it won't add an adjustment there. Fix a difference with a new value.
+    a: Yes, but an account with a value history takes its balance from the values you enter, so the bar offers Update Value… instead of an adjustment when the two don't match.
 related:
   - guide/transactions
   - guide/accounts
   - guide/loans-and-assets
   - guide/import-bank-file
+  - guide/savings-interest
 ---
 
 Reconciling means checking that your register agrees with your bank. Once a month, or whenever a statement arrives, you compare the two, find anything you missed or typed wrong, and lock what you've checked so it can't change by accident. It's the habit that keeps your budget's numbers honest, because a missing transaction in the register is money your envelopes don't know about.
@@ -33,9 +34,9 @@ Have your statement, or your bank's app, open at the ending balance for the peri
 4. Go down the register and compare it with the statement. Click the status glyph on each transaction that appears on the statement to mark it cleared. The Difference updates as you go.
 5. When the Difference reaches zero it turns green, and **Finish** becomes available. Press it.
 
-Finishing locks every cleared transaction in the account as reconciled, and their glyph changes to a lock. Locked transactions can still be opened, but changing one takes an extra step, **Unlock Reconciled**, so you won't edit last month's statement by accident.
+Finishing locks every cleared transaction in the account that isn't locked already, split lines included, and their glyph changes to a lock. Locked transactions can still be opened, but changing one takes an extra step, **Unlock Reconciled**, so you won't edit last month's statement by accident.
 
-<Screenshot name="reconcile" alt="The Checking register with the Reconcile bar open, a statement balance of 50,927.30, Cleared 50,927.30 and a Difference of 0.00 in green, with Finish ready to press." wide />
+<Screenshot name="reconcile" alt="The Checking register with the Reconcile bar open, a statement balance of 13,879.38, Cleared 13,879.38 and a Difference of 0.00 in green, with Finish ready to press." wide />
 
 ## When the difference isn't zero
 
@@ -44,9 +45,9 @@ If you've checked off everything on the statement and the Difference is still th
 - **A transaction you didn't record.** Look for a fee, interest, or a small purchase on the statement that isn't in the register. Add it and mark it cleared.
 - **A typo in an amount.** A difference of exactly 9 times some number (like 18.00 or 0.90) often means two digits were swapped, such as 42.15 typed as 24.15.
 - **Something marked cleared that isn't on the statement.** A check you wrote that hasn't been cashed yet should stay uncleared.
-- **A duplicate.** Importing the same bank file twice, or typing something you also imported, leaves two copies.
+- **A duplicate.** Two bank files that overlap, or a purchase you typed and also imported, can leave two copies.
 
-If you can't find it and want to move on, press **Add Adjustment**. Veritas adds one cleared transaction for exactly the difference, dated today, with the note "Reconciliation balance adjustment". It has no envelope, so open it and give it one if the money was really spent.
+If you can't find it and want to move on, press **Add Adjustment**. Veritas adds one cleared transaction for exactly the difference, dated today, with the note "Reconciliation balance adjustment" and no payee or envelope, and the Difference drops to zero. Reports count it as a reconciliation adjustment rather than as income or spending, and the [owner's equity statement](../statements-and-tax/#the-four-statements) gives adjustments a line of their own.
 
 Press **Cancel** at any time to close the bar. The transactions you marked cleared stay cleared, and nothing is locked.
 
@@ -54,8 +55,20 @@ Press **Cancel** at any time to close the bar. The transactions you marked clear
 Reconcile matches Actual Budget's behavior. Cleared and reconciled are the same two flags Actual uses, so an account you've reconciled in Veritas shows the same locks in Actual, and the other way around.
 </Tip>
 
+## When interest is waiting
+
+On an account that [keeps track of interest](../savings-interest/), Reconcile first asks about any interest still waiting, so it's in the register before you compare. The bar reads **First, October's interest**, with the rate, the dates it covers and our figure, and offers **Skip**, **Edit…** and **Add**, the same answers as on the account's page. Edit… is where you type the figure from your statement. Once every waiting month is answered, the bar moves on to **Statement balance**, and **Cancel** closes it at any point.
+
+When a deposit near interest day looks like the interest, the bar asks **Is this October's interest?** instead, with that deposit's payee, amount and date. **Yes, That's It** makes the deposit the month's interest, and the button with our figure, as in **No, Add 41.10**, adds ours beside it.
+
+### A month you've already reconciled past
+
+Adding a rate after you've reconciled, or choosing an earlier **Last arrived on**, can leave a month waiting that's dated on or before the day you last reconciled the account. Its row names that day, as in "You've reconciled past Nov 4, so this may already be in your balance." The statement you reconciled may already have included that interest, perhaps through an adjustment, so check it before you answer. If the interest is already in your balance, **Skip** it. An account set to add interest by itself waits for you on these months too.
+
+Interest that's been reconciled keeps its figure. When a rate changes later, only interest that's still an uncleared estimate offers to change. On a loan, a change in Loan details leaves cleared and reconciled interest as it is, and when the new details would have changed it, the sheet that opens before the save, as in **Interest changes for Car loan**, lists it under **Kept as they are**. A change that would take that interest out can't be saved, and says so, as in "The interest added on Nov 30 is cleared, so this change can't leave it out."
+
 ## Accounts that can't be reconciled
 
 The combined registers, All accounts, On budget and Off budget, have no Reconcile, because a statement belongs to one account.
 
-Accounts with a value history, like a house or a retirement account you update with [Update Value](../loans-and-assets/#track-what-an-asset-is-worth), take their balance from the values you enter. Reconcile still adds up what's cleared there, but if you press **Add Adjustment**, we say the balance is the account's value and add nothing. If the balance is off, enter a new value instead.
+Accounts with a value history, like a house or a retirement account you update with [Update Value](../loans-and-assets/#track-what-an-asset-is-worth), take their balance from the values you enter. Reconcile still adds up what's cleared there, value updates included, but when there's a difference the bar offers **Update Value…** instead of Add Adjustment, with the note "Update Value sets the whole balance, so uncleared transactions can still leave a difference." Finishing never locks a value update, so you can still edit it from Value History….

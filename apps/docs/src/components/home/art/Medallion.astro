@@ -1,0 +1,43 @@
+---
+import coinSvg from "../../../../../../design/brand/svg/coin.svg?raw";
+import { guillocheRing, rosette, ticks } from "../../../lib/engrave.ts";
+
+interface Props {
+  class?: string;
+}
+
+const coin = coinSvg.match(/ d="([^"]+)"/)![1];
+const c = 240;
+const outer = guillocheRing(c, c, 204, 13, 40, 9);
+const inner = guillocheRing(c, c, 150, 8, 28, 7);
+const rose = rosette(c, c, 128, 12, 12);
+const coinSize = 132;
+---
+
+<svg class:list={["medallion", Astro.props.class]} viewBox="0 0 480 480" aria-hidden="true" focusable="false">
+  <circle class="field" cx={c} cy={c} r="226" />
+  <path class="dentils" d={ticks(c, c, 226, 236, 120)} />
+  <circle class="rule heavy" cx={c} cy={c} r="236" />
+  <circle class="rule" cx={c} cy={c} r="224" />
+  <g class="engraving">{outer.map((d) => <path d={d} />)}</g>
+  <circle class="rule" cx={c} cy={c} r="182" />
+  <circle class="rule" cx={c} cy={c} r="176" />
+  <circle class="band" cx={c} cy={c} r="176" />
+  <g class="engraving fine">{inner.map((d) => <path d={d} />)}{rose.map((d) => <path d={d} />)}</g>
+  <circle class="plate" cx={c} cy={c} r="84" />
+  <circle class="rule heavy" cx={c} cy={c} r="84" />
+  <path class="coin" d={coin} transform={`translate(${c - coinSize / 2} ${c - coinSize / 2}) scale(${coinSize / 64})`} />
+</svg>
+
+<style>
+  .medallion { display: block; width: 100%; height: auto; overflow: visible; }
+  .field { fill: var(--medal-field); }
+  .band { fill: var(--medal-band); }
+  .rule { fill: none; stroke: var(--medal-line); stroke-width: 1; }
+  .heavy { stroke-width: 2.5; }
+  .dentils { stroke: var(--medal-line); stroke-width: 1.4; }
+  .engraving path { fill: none; stroke: var(--medal-line); stroke-width: 0.7; opacity: 0.8; }
+  .fine path { stroke-width: 0.55; }
+  .plate { fill: var(--medal-plate); }
+  .coin { fill: var(--medal-coin); }
+</style>

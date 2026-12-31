@@ -28,7 +28,7 @@ const main = light ?? dark;
 ---
 
 {main && (
-  <figure class:list={["screenshot", { wide }]} data-shot={shot.name}>
+  <figure class:list={["screenshot", { wide, dialog: shot.dialog }]} data-shot={shot.name} style={shot.dialog ? `max-width: ${main.image.width / 2}px` : undefined}>
     <picture>
       {light && dark && <source media="(prefers-color-scheme: dark)" srcset={dark.result.srcSet.attribute} sizes={dark.result.attributes.sizes} type="image/webp" />}
       <source srcset={main.result.srcSet.attribute} sizes={main.result.attributes.sizes} type="image/webp" />
@@ -51,6 +51,8 @@ const main = light ?? dark;
   }
 
   .wide { max-width: 56rem !important; }
+
+  .dialog img { border-radius: 20px; }
 
   figcaption {
     margin-top: 0.75rem;

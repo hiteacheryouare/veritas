@@ -1,13 +1,17 @@
 ---
 title: Loans and assets
-description: Keep a mortgage, car loan or student loan up to date with its interest rate and payments, and record what a house, car or investment account is worth.
+description: Keep a loan up to date with its rate, its payments and the interest between them, and record what a house, car or investment account is worth.
 section: guide
 group: accounts
 order: 5
-updated: 2026-12-20
+updated: 2026-12-30
 faq:
   - q: Why doesn't my loan balance match my lender's?
-    a: Veritas lowers a loan's balance by the principal you pay and records interest when you pay it. Lenders add interest daily, so between payments the lender's figure is a little higher. After each payment the two should be close again.
+    a: Balance owed is what your books say you owe, the principal plus any interest Veritas added to the balance or that was already in the balance you entered. Including interest, beside it with "about" in front, adds the interest that has built up and isn't in the balance yet. Compare that one with your lender's payoff amount or its balance with interest, since many statements show the principal alone. If the two drift further apart than a day or so of interest, check the rate and the last payment in Loan details.
+  - q: Why did Veritas add interest to my loan?
+    a: Either its Loan details say you're not paying it right now and interest is still building, or you chose Add Interest to the Balance from a payment's date to keep its payments whole. In both cases Veritas adds each month's interest to the balance. When payments start again on a loan you weren't paying, press Change… on its page and choose Yes for Paying it now?
+  - q: Does Veritas add interest to my credit card?
+    a: No. Veritas doesn't calculate or add interest on credit cards. A card's interest charge comes in from its statement or bank file like any other charge on the card.
   - q: Does a change in my house's value count as income?
     a: No. A new value is recorded as a change in value, which counts in net worth but never as income or spending, and never touches your envelopes.
   - q: Can I import a value from my brokerage?
@@ -17,42 +21,188 @@ faq:
 related:
   - guide/accounts
   - guide/move-money
+  - guide/loan-bills
+  - guide/pay-a-loan-early
   - guide/forecast
   - guide/statements-and-tax
+  - guide/home-and-mortgage
+  - guide/refinance-or-move-a-loan
+  - guide/sell-or-end-a-loan
+  - guide/savings-interest
 ---
 
 Most budgets have a few accounts you don't spend from: a mortgage, a car loan, a 401(k), the house itself. They're off budget, so they stay out of your envelopes, but they still matter. Loans tell you how much you owe and when you'll be done, and assets tell you what you own. Together they make up your net worth.
 
-This article covers the two extra things Veritas keeps for these accounts: loan details, and values for things whose worth changes on its own.
+For these accounts Veritas keeps two things a checking account doesn't need: loan details, with the interest that comes with them, and values for things whose worth changes on its own.
+
+Buying, refinancing and selling use these same tools, and each has a page that walks through it. [A home or car and the loan on it](../home-and-mortgage/) starts on the day you buy and goes on to escrow and what you own outright. [Refinance, consolidate or move a loan](../refinance-or-move-a-loan/) is for a new lender or a new loan, and [Sell a home or car with a loan, or end the loan](../sell-or-end-a-loan/) is for a sale, a trade-in, a total loss or debt that's forgiven.
 
 ## Loan details
 
-When you add an account with a loan kind (Student loan, Mortgage, Auto loan, Personal loan or Other loan), the New account sheet has a few optional extra fields. For an existing loan, right-click it on the Accounts screen and choose **Loan Details…**.
+When you add a loan on the Accounts screen, as a Student loan, Mortgage, Auto loan, Personal loan or Other loan, the New account sheet asks for its **Interest rate** and **Payment**, with **Payment day** and **Lender** under More Options. All of them are optional. Give it a rate and press **Add Account**, and **Loan details** opens next with the rest of the loan's terms. Later you'll find it under **Loan Details…**, in the toolbar of the loan's register or when you right-click the loan on the Accounts screen.
 
-- **Interest rate** is the yearly rate, as a percentage.
-- **Payment** is what you pay each time.
-- **Payment day** is the day of the month it's due, or None.
-- **Lender** is for your own reference.
+<Screenshot name="loan-details" alt="The Loan details sheet for a car loan, with Paying it now? on Yes, a 412.00 payment, Balance includes unpaid interest switched off, Check the rate on Once a year, and More Options open below." />
 
-All of them are optional, and Veritas never guesses them. They're used in two places. When you pay the loan with [Move money](../move-money/#pay-a-loan), a rate lets Veritas suggest how much of the payment is interest. And the [Forecast](../forecast/) uses the rate and payment to project the balance month by month until it's paid off.
+On the face of the sheet:
 
-<Screenshot name="loan-details" alt="The Loan Details sheet for a car loan with a 9.80% interest rate, a 412.00 payment, payment day 12 and Lakeshore Credit Union as the lender." />
+- **Interest rate** is the yearly rate interest builds at, which isn't the APR. The APR includes fees, so it's usually higher. The field shows only while the loan has no rate, or while a pause holds it at 0%. Otherwise you change the rate on the loan's page, as [When the rate changes](#when-the-rate-changes) describes.
+- **Paying it now?** is Yes for a loan you're paying, or Not right now for a deferment, a forbearance or any other pause, which [A loan you're not paying right now](#a-loan-youre-not-paying-right-now) covers.
+- **Payment** is the whole monthly payment: principal and interest, plus any escrow your lender collects for taxes and insurance. The forecast takes escrow out of it, so a payment without it comes up short.
+- **Last payment** and **First payment due** sit here on a new loan whose interest builds by the month and has no payment yet. Last payment starts at None yet, and the first payment carries one month of interest.
+- **Balance includes unpaid interest** starts off. Turn it on when the balance you entered already has unpaid interest in it, which [Interest between payments](#interest-between-payments) explains.
+- **Check the rate** sets how often Veritas asks whether the rate is still right: Every month, Every 3 months, Every 6 months, Once a year or "Never, it's fixed". It starts at Once a year.
+
+Under **More Options**:
+
+- **Interest builds** is Every day, like most car loans, or By the month, like most mortgages. A mortgage starts on By the month and every other kind on Every day.
+- **Last payment** is the date of the last payment your statement shows, and interest is counted from there.
+- **Unpaid interest** is all the interest left unpaid right after your last payment, as your statement shows it, including any Veritas has already added to the balance. It's offered only while **Paying it now?** is Yes. Its caption says how much of it is in the balance already, as in "From your statement, after the payment on Dec 12. 40.00 is already in the balance.", or "From your statement, on Oct 1." on a loan that's never been paid. Whatever you type beyond that goes into the next payment's interest. If the loan stops being paid while its interest is still building, whatever your payments haven't paid of it becomes an interest entry of its own, dated the day payments stopped. Type less than the balance has, and a warning says so: "The balance has 5.00 more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry." If you've changed that entry in the register, a higher figure says how far apart they are, as in "Your figure is 12.00 more than this loan holds. To add the difference, change the unpaid interest entry on Nov 1 in the register." Leave the field empty when nothing is unpaid.
+- **Payment day** is the day of the month the payment is due, or None. On a loan whose interest builds by the month, it's also the day each month's interest is due.
+- **Lender** is the name of the company you pay. When Veritas records a payment to the loan and splits it into principal and interest, the payment carries this name as its payee, so that's what you'll see in the register. When a repeating bill pays this loan, the [forecast](../forecast/#what-goes-into-it) also uses the name to match payments you've already made to them, so they aren't counted again. When no bill pays it, the name helps point out a bill that may be this loan's payment. It never changes a balance.
+
+Before you save, a line under the card says what saving adds, such as "Saving adds an interest entry of 40.00 on Oct 31.", and it counts an entry for unpaid interest you typed. When saving would change or take out interest already on the loan, or keep an entry that the new details would date or figure differently, Save reads **Review Changes…** and opens a sheet titled like "Interest changes for Car loan". It starts with "Interest goes up", "Interest goes down" or "Interest stays the same", with the difference, then lists each entry under **Changed**, **Added**, **Removed** and **Kept as they are**. A kept entry says why: Cleared, Reconciled or Amount you entered. If a payment in those days has no interest recorded, a warning says the balance will be too low by the interest in it. **Save** makes the whole change one step, with a toast such as "Changed October's interest" and **Undo**, and **Back** returns to Loan details with what you typed.
+
+A loan you keep on budget shows **Move Off Budget** where its rate would be, since Veritas keeps track of interest only on loans off budget.
 
 ## Paying a loan
 
 Every payment is a Move money from a budget account to the loan, split into principal and interest, and escrow and fees for a mortgage. Principal lowers what you owe. Interest, escrow and fees are what the loan costs you, and they're counted as expenses. Principal is counted as **Debt paydown**, its own line in your reports, because paying down a loan isn't spending.
 
-Veritas records interest when you pay it. It doesn't add interest to the loan between payments, so a loan's balance moves only by principal. Your lender adds interest every day, which is why its figure is usually a little higher than Veritas's just before a payment.
+While you're paying a loan, its interest is recorded with each payment, as that payment's interest part, so the balance moves only by principal. The payment sheet fills in the interest with "about" in front of it: what has built up since the last payment, or on a loan whose interest builds by the month, the month or months the payment is for. The figure on your lender's statement is the one to type over it. A [bill that pays the loan](../loan-bills/) does the same split each time it's paid.
 
 <Tip>
-If a loan was set up in Actual Budget or another app, its past payments may not have a principal and interest split. They'll show as Expenses rather than Debt paydown until you set their envelope to your Loan Principal envelope. The loan's Account Type… sheet lists what moved into it over the last 12 months by kind, which makes it easy to check.
+If a loan was set up in Actual Budget or another app, its past payments may not have a principal and interest split. They'll show as Expenses rather than Debt paydown until you set their envelope to your Loan Principal envelope. The loan's Account Type… sheet lists what moved into it over the last 12 months by kind.
 </Tip>
+
+The **Debt paydown** card on the [Reports](../reports/#the-five-report-cards) dashboard shows what went toward your loans' principal and what you still owe. When a payment to a loan isn't counted as debt paydown, it names the amount and the loan with **Fix…** beside it. Interest Veritas added to a loan shows beside Debt paydown, as in "120.00 of interest added to loans for these dates", and is never part of it.
+
+### A payment recorded as one transfer
+
+A payment typed or imported as one plain transfer takes all of it off the balance, interest included, so the loan reads lower than it should, and if it's filed in your Loan Principal envelope, Debt paydown counts the whole payment. On a loan whose interest Veritas keeps track of, its page points the payment out under **Needs you**. [A loan payment recorded as one transfer](../transactions/#a-loan-payment-recorded-as-one-transfer) shows how to split it, or how to keep it whole and have Veritas add the interest to the balance instead.
+
+## Interest between payments
+
+**Balance owed**, at the top of a loan's page, is what your books say you owe: the principal, plus any interest Veritas has added to the balance or that was already in the balance you entered. Beside it, **Including interest** adds the interest that has built up and isn't in the balance yet, with "about" in front because it's worked out from the rate and the days. That's the figure to compare with your lender's payoff amount or its balance with interest, since many statements show the principal alone. Expect the two to differ by about a day's interest, sometimes more. When the gap is bigger, check the rate and the last payment in Loan details.
+
+Including interest is an estimate, so net worth, the [statements](../statements-and-tax/) and your reports all use Balance owed. Unpaid interest is mentioned only for a loan you've fallen behind on: when no payment has come in for more than 45 days, or two or more months are unpaid on a loan whose interest builds by the month, the balance sheet and the Debt paydown card add a line such as "Plus about 120.00 of unpaid interest" under it. That line is in no total either.
+
+When you add a loan that's behind and type your lender's total as its balance, unpaid interest and all, turn on **Balance includes unpaid interest** in Loan details. Veritas then adds nothing for the days before you added the loan. The catch is that later interest builds on that whole balance, so it reads a little high until your lender adds the unpaid interest to the principal or it's paid. A statement that shows principal and unpaid interest apart avoids this. Type the principal as the balance and leave the switch off. For a loan you're not paying, set **Not paying since**, under More Options, to the day payments stopped, and Veritas adds its own estimate from that day. For one you're paying but behind on, set **Last payment** to the date of the last payment your statement shows, and **Unpaid interest** to what was unpaid right after that payment. If the statement is dated later and its figure includes interest built since then, leave that part out, because Veritas works it out from the payment date.
+
+Veritas doesn't calculate or add interest on credit cards. A card's interest charge comes in from its statement or bank file like any other charge. Interest a savings account earns is in [Interest on a savings account](../savings-interest/).
+
+In a currency without cents, like yen, every interest figure is rounded to a whole unit.
+
+## When the rate changes
+
+Once a loan has a rate, change it on the loan's page by clicking the rate beside Balance owed. The popover takes the new **Rate** and **From**, which starts on today, as in "Today, Nov 10". Choose **A date** to give the day the new rate started, earlier or later than today.
+
+Payments you've already recorded keep the interest they have. The new rate applies to what's still to come: the interest the next payment fills in, Including interest, the forecast, and any months of added interest still waiting for you, which change on their own.
+
+Months Veritas already added to the balance don't change by themselves. Each one the new rate touches waits under Needs you, as in "October's interest now comes to 42.00", with **Keep 40.00** to leave it as recorded and **Use 42.00** to take the new figure. They're listed oldest first, so work down from the top. They wait only while the row still holds Veritas's figure and isn't cleared, so a month you've cleared, reconciled or typed your own figure for stays as it is. More than four show as three rows and one more for the rest, with **Show Them**.
+
+**All Rates…**, in the popover, lists every rate with its dates, such as "From Jul 1, 2026" and "Before Jul 1, 2026". Add a rate with **Add a Rate…**, or edit or delete one from its ⋯ menu. A loan's list also has **When we add interest**, with each stretch Veritas adds the loan's interest to its balance and how much it has added, as in "Not being paid, interest added so far", or "Payments kept whole, interest added" if you chose that over splitting payments. A stretch's ⋯ menu has **Edit Stretch…** for its dates and **Delete Stretch…** for one you added by mistake, which takes out the interest added during it. When either would change or take out interest already on the loan, keep an entry it would date or figure differently, or leave a payment with no interest recorded, the Interest changes sheet opens first, with **Delete Stretch** or **Save**. To end a stretch because payments have started again, answer Yes as [When payments start again](#when-payments-start-again) describes.
+
+### A loan whose rate changed before you added it
+
+Start with the oldest rate on your statements. If you typed a rate on the New account sheet, it already covers the loan's whole history and Loan details has no rate field, so click the rate, choose **All Rates…**, and edit that first entry to the oldest rate. Otherwise save Loan details with the oldest rate. Then add each later rate in All Rates with **Add a Rate…** and the day it started, up to today's. If Veritas added interest for months you weren't paying, each of those months now waits as "now comes to", and pressing **Use** on each one, oldest first, puts the right figure on the balance.
+
+### A mortgage whose rate adjusts
+
+On a loan whose interest builds by the month, each payment pays for the month before it, so a new rate reaches your payments a month after it starts. Enter the date your lender's notice gives for the change, not the due date of the first payment at the new rate. If the notice says the rate changes on March 1, enter March 1, and on a loan due on the 1st, the April 1 payment is the first one at the new rate.
+
+### A 0% promotion
+
+Give the loan a rate of 0%, then add the rate that follows from the first day it applies, with A date in the popover. The loan's page reads 0%, with the later rate and its date under it. On a loan whose interest builds by the month, the first payment with interest in it comes a month after the new rate starts.
+
+A "no interest if paid in full" offer isn't 0%. If the balance isn't paid in time, it can charge all the interest back to the day of the purchase. Veritas doesn't model that, so entering such an offer as 0% won't warn you before it happens. Most of these offers are on credit cards, where Veritas doesn't keep track of interest at all.
+
+### Checking the rate
+
+When a loan is due for a check, the Accounts screen shows "Rate last checked" and the date beside its name, and **Update All Values…** in the toolbar has a **Loan rates** section. Tick "Still 7.25%" if it hasn't changed, or type the new one in its New rate field. A row you leave blank saves nothing and asks again, and **Don't Ask Again** in a row's ⋯ menu stops the question for that loan.
+
+## Payment day and the forecast
+
+Set **Payment day** to the day the payment is due, on either kind of loan. With no bill paying the loan, the [forecast](../forecast/#loans-in-the-forecast) projects its Payment on that day each month, and a regular payment you've recorded counts for one due date, as [Loans in the forecast](../forecast/#loans-in-the-forecast) explains. On a loan whose interest builds by the month, Payment day is also the day each month's interest is due. A [bill](../loan-bills/) on the loan leaves no doubt which date a payment was for, since each time you mark it paid, it pays one of the bill's dates.
+
+## Find the rate
+
+While a loan has no rate, **Don't Know the Rate?** under the rate field in Loan details works one out from two balances. Look at a statement first: a mortgage statement shows the rate, and other loan statements may.
+
+Type the balance your lender shows and its date, and choose when to ask again, ideally after your next payment. The button names that day, as in **Ask Again on Feb 1**, and until then the loan's page shows **Find It Now…** where the rate would be, with "We'll ask again on Feb 1" under it. On the day, Needs you asks "What's the balance now?". Record the payments in between first, split as usual, because the rate comes from how much less you owe after them. Then press **Enter Balance…**, type the new balance and its date, and press **Work It Out**.
+
+The answer reads like "Car loan charges about 7.25%", and **Use 7.25%** saves it as the loan's rate and turns its interest on. If that would change or take out interest already on the loan, or keep an entry it would date or figure differently, the Interest changes sheet opens first, with Use 7.25% as its button. One payment can fit two rates, one if interest builds every day and one if it's charged by the month, and the sheet shows both. Choose the one that matches your loan, or press **Wait for the Next One**, and the balance after another payment tells them apart. When no rate fits, the sheet says why and offers **Change the Numbers**.
+
+## A loan you're not paying right now
+
+During a deferment, a forbearance or any other pause, open Loan details and set **Paying it now?** to Not right now. The sheet then asks **Is interest still building?**, with the test under it: "Yes if your statement shows accrued or unpaid interest, even with nothing due."
+
+With Yes, Veritas adds the loan's interest to its balance each month without asking: on the last day of the month for a loan whose interest builds every day, and on its payment day for one that builds by the month. The line under the card says so before you save, as in "We'll add this loan's interest to the balance on the last day of each month." When saving adds interest straight away, for the months since payments stopped or for unpaid interest you typed while you were still paying, it says that too, as in "Saving adds interest entries from Sep 30 to Oct 31, 136.50 in all." If the loan has a bill, **Pause its bill** keeps it from posting while you're not paying.
+
+Under More Options, **Not paying since** is the day payments stopped, and **Interest on added interest** says when your lender starts charging interest on the interest it has added: Not yet, From a date, or As it's added. Leave it on Not yet unless your servicer gives you a date.
+
+Each month's interest goes into the loan's register with "Estimate" in its notes, and a toast such as "Added October's interest" with **Undo**. Unpaid interest you typed in Loan details goes in as an entry of its own, named like "Unpaid interest on Oct 1", so two interest rows close together aren't a duplicate. When your statement shows less than an entry Veritas added, type the statement's figure over it, or delete the entry if nothing was owed. Veritas keeps your figure, and a deleted entry doesn't come back, except that an unpaid interest entry returns when you type a new figure for it in Loan details. In Net profit it's an expense even though no money moved, on its own line, **Interest added to loans**, and it never touches an envelope or Debt paydown. The loan's page says "You're not paying this loan right now, so we add its interest each month." with **Change…**, which opens Loan details again, and **Details** shows the interest added so far.
+
+An entry can also wait for an answer under **Needs you**, with **Skip**, **Edit…** and **Add**, as one dated on or before your last reconciliation does. An unpaid interest entry there says "Brings the loan's unpaid interest up to what you entered". When payments after an entry already have more interest in them than had built up by then, it says how much of the entry they may have paid, as in "Later payments may already include 21.00 of this as interest, leaving 69.00 to record." Compare it with your statement, then press **Edit…** and type what's left, or **Skip** when nothing is.
+
+**Unpaid interest** isn't offered while a loan is marked Not right now. If the loan already had unpaid interest when payments stopped, as a deferred student loan often does, what to do depends on what the balance you entered holds:
+
+- **All the unpaid interest up to the day you added the loan:** turn on **Balance includes unpaid interest**.
+- **Only what was unpaid when payments stopped:** leave the switch off, and Veritas adds what has built up since.
+- **The unpaid interest up to a statement from after payments stopped, added into its balance rather than listed apart:** leave the switch off, and delete the interest entries dated up to that statement, because the balance already has them.
+- **Only the principal, and Veritas has added an interest entry:** open the oldest one in the loan's register and type its amount plus what was missing.
+- **Only the principal, and there's no interest entry yet:** add what was missing to the balance you entered.
+
+### When payments start again
+
+When a payment comes in for a loan marked Not right now, its page asks "Are you paying this loan again?" with the payment's amount and date. **Just This Once** leaves everything as it is, and that payment is all principal. **Yes…** opens Loan details with Yes chosen and **First payment** filled in, and the line under the card says when Veritas adds interest one last time, as in "We'll add interest one last time, through Oct 31." If it already added interest for days after that, Save reads Review Changes… and lists what comes out. If the loan's bill is paused, **Resume its bill** turns it back on.
+
+Your lender's statement may show the first payments after a pause as all interest, because the lender hasn't counted that interest yet, and Veritas already added it to the balance. The payment sheet fills in only what has built up since. If you type the statement's bigger figure, a warning says how much would be counted twice, and **Use** puts that much under principal instead, so the interest is counted once.
+
+The other way round, a loan that goes 90 days without a payment gets asked once, "Are you still paying this loan?", with **Yes, Still Paying** and **Not Right Now…**, which opens Loan details with Not right now chosen. It isn't asked while the loan's bill still has a date to come, or while its rate is 0%.
+
+### Interest that isn't charged for now
+
+Some loans charge nothing during a pause, like a subsidized student loan in deferment. Answer No to Is interest still building?, and **Interest starts again** asks for the date it does, or Not sure yet. Veritas records a rate of 0% from the day payments stopped, and the rate you type in the sheet comes back on the date you gave. The loan's page reads 0%, with the rate it goes back to under it when you gave a date. Nothing is added to the balance meanwhile, and payments you make are all principal.
+
+With Not sure yet, the loan stays at 0% until you choose Yes for Paying it now? with the first payment's date. On a loan whose interest builds every day, the rate comes back on that date. Not sure yet also moves Check the rate to Every 6 months if it was less often, so you're asked about the rate while the pause lasts.
+
+### A subsidized student loan, worked through
+
+Say your servicer bills two federal student loans together, a subsidized one owing 8,000.00 and an unsubsidized one owing 12,000.00, and both are in deferment. Interest doesn't build on Federal Direct Subsidized Loans during deferment, and it does on Unsubsidized ones ([20 U.S.C. 1087e(f)(1)](https://www.law.cornell.edu/uscode/text/20/1087e), [34 CFR 685.204(a)](https://www.law.cornell.edu/cfr/text/34/685.204)), so each needs its own account.
+
+1. **Give each loan an account.** On the Accounts screen, press **New Account** and add each as a Student loan, with **Owed today** at 8,000.00 and 12,000.00 and each one's rate. If you already have one account for the whole 20,000.00, add only the subsidized loan, at 0, then choose **Transactions › Move Money…** with the subsidized loan as From, the old account as To, 8,000.00 as the amount, and the day payments stopped as the date. A move dated today would charge the unsubsidized loan interest on the whole 20,000.00 for the months since payments stopped. The old account becomes the unsubsidized loan, and moving money between two loans changes no figure in your reports.
+2. **The subsidized loan.** In its Loan details, choose Not right now, answer No to Is interest still building?, and set Interest starts again to the day the deferment ends, or Not sure yet. Under More Options, set Not paying since to the day payments stopped.
+3. **The unsubsidized loan.** Choose Not right now and answer Yes. Under More Options, set Not paying since to the same day, and set Interest on added interest to From a date if your servicer says when unpaid interest is added to principal.
+
+From then on, the unsubsidized loan gains a row of interest at the end of each month and the subsidized one stays at 8,000.00. If the deferment turns into a forbearance, which does charge interest on subsidized loans, click the subsidized loan's rate, type the rate, and set From to A date, the day the forbearance started. Leave the rest of Loan details as it is.
+
+When repayment starts, open each loan's Loan details, choose Yes with the first payment's date, and type the subsidized loan's rate when the sheet asks for it. One bill with a line for each loan can pay both, as [One bill for several loans](../loan-bills/#one-bill-for-several-loans) describes.
+
+### Interest a repayment plan forgives
+
+Under some repayment plans, the interest an on-time payment doesn't cover isn't charged. If your servicer says yours works that way and the loan's interest builds every day, click the loan's rate, open **More Options** in the popover and tick "Interest a payment doesn't cover is forgiven", with the plan's start date in From. Veritas then forgives what's left after every payment, late or short ones too, so if you miss the on-time amount, check Including interest against your servicer. Untick it when the plan's forgiveness ends.
+
+If the plan also puts a credit toward principal, add it from your statement as a **Deposit** in the loan's register. Net worth goes up by that much, and it isn't income or debt paydown. The statement of owner's equity lists it under Other changes in loan balances.
+
+## When interest waits for you
+
+Interest Veritas adds to a loan you're not paying goes straight onto the balance. Now and then a month waits for you instead, under Needs you at the top of the loan's page: after you undo one it added, when you've reconciled the loan past that month's date, or when a row already in the register might be that interest. The waiting row names the month, the rate and the days, with its amount after "about", and three answers:
+
+- **Add** puts it on the balance as Veritas worked it out.
+- **Edit…** takes your lender's figure and the day it was charged.
+- **Skip** leaves that month off the balance for good.
+
+A row that may already be in the register asks "Is this October's interest?" instead, naming the row, with **Yes, That's It** and **No, Add 40.00**. One past a reconciled date says "You've reconciled past Oct 31, so this may already be in your balance."
+
+Months wait oldest first, and only the oldest can be answered, so the ones under it show just their amounts until their turn. **Add All 3** in the section header adds every one in order, as one step that **Undo** takes back. When more than four are waiting, the page shows the first three and one row for the rest, as in "5 more months of interest", with their total and **Show Them**. The sidebar's Accounts row counts the months waiting in every account.
+
+If Veritas couldn't add the interest that's due, a notice says "We couldn't add the interest that's due, so your balances may be missing some. We'll try again every few minutes." with **Show Accounts**. When one loan's amounts are the cause, the notice names it, as in "We aren't adding interest to Car loan because one of its amounts is too large for us to work with. Look through its transactions for one that was typed or imported wrong.", with **Show Account**. If Veritas can't work out a loan's interest at all, its page says "We couldn't work out this account's interest." with **Try Again**.
 
 ## Track what an asset is worth
 
 A house, a car or an investment account changes in value without any transaction. You didn't spend anything when the market moved, but the account is worth something different. **Update Value…** records that.
 
-Open the account's register and press **Update Value…** in the toolbar, or right-click the account on the Accounts screen. Type the value and the date it's for, which starts at today. The sheet shows what the update does before you save: the balance before it, the new value, and the change in value, which leaves out any transfers into or out of the account since the last update. If there's already a value on that date, the sheet says the new one replaces it.
+Open the account's register and press **Update Value…** in the toolbar, or right-click the account on the Accounts screen. Type the value and the date it's for, which starts at today, and a note if you want one. The sheet shows what the update does before you save: the balance before it, the new value, and the change in value, which leaves out any transfers into or out of the account since the last update. If there's already a value on that date, the sheet says the new one replaces it.
 
 For a brokerage or retirement account, choose **From Statement…** and pick an OFX or QFX investment statement from your provider. Veritas reads the ending market value and its date from the file.
 
@@ -60,16 +210,20 @@ The change is recorded as a change in value. It counts in net worth and on the b
 
 Values only go on off-budget accounts of the investment or asset kinds. A budget account takes its balance from transactions, so Veritas points you to Reconcile instead.
 
-<Screenshot name="update-value" alt="The Update value sheet for Brokerage with a new value of 33,120.00, showing a balance before of $31,800.00, a change in value of +$1,320.00 and, under Details, $0.00 of transfers in minus transfers out." />
-
 ### Value history and reminders
 
 Each valued account's register has a row under the balance with **Update every** and **Value History…**. The history lists every value you've entered, newest first, and you can edit or delete any of them.
 
-Update every sets how often you'd like to enter a new value: Off, Monthly, Quarterly or Yearly. An account you add in Veritas starts with a sensible choice for its kind: Brokerage monthly, Retirement quarterly, and House, Vehicle and Other asset yearly. When an account is due, it shows "Last updated" and the date on the Accounts screen, and an **Update All Values…** button appears in the toolbar to do them all in one sheet. A field you leave blank is skipped. Being due never changes a number.
+Update every sets how often you'd like to enter a new value: Off, Monthly, Quarterly or Yearly. An account you add in Veritas starts with a choice for its kind: Brokerage monthly, Retirement quarterly, and House, Vehicle and Other asset yearly. Accounts imported from Actual Budget start at Off. When an account is due, it shows "Last updated" and the date on the Accounts screen, and an **Update All Values…** button appears in the toolbar to do them all in one sheet. Tick **Skip** for any account you don't want to update this time, or leave its field blank.
 
-Charts draw the balance as a step on the day of each value and flat in between. Veritas never draws a line between two values, because nobody said what the account was worth on the days in between.
+The account's [balance graph](../accounts/#read-an-accounts-graph) stays level between values and eases into each new one just before its day, because nobody said what the account was worth on the days in between. Each value you entered is marked with a dot, and once a new value is due, the stretch after the last one is drawn faded.
 
 ## Closing a loan or selling an asset
 
-When a loan is paid off, its balance is zero and you can close it from its menu. When you sell a house or a car, close the account and Veritas asks for its value on the closing date. If you've recorded the sale as money moving into another account, the asset is gone, so type 0. Either way, the account keeps its history and stays in past reports.
+When a loan is paid off, Balance owed reads 0.00 and Including interest goes away. If the last payment was a little too much, the page leads with **Overpaid** and the amount instead, until the refund comes back, as [A refund after the loan is paid off](../pay-a-loan-early/#a-refund-after-the-loan-is-paid-off) shows. A loan bill's card turns to "Paid off" with **End Bill**, as [When the loan is paid off](../loan-bills/#when-the-loan-is-paid-off) describes.
+
+**Close Account…** from the loan's menu then only asks you to confirm, since it's at 0. If interest is waiting on the loan, the dialog shows that row at the top and dims the rest until you Skip, Edit… or Add it. Nothing is added to a closed loan.
+
+When you sell a house, a car or an investment, close its account and the sheet asks for a **Value** on a **Date**: "Enter what it was worth on the closing date, or 0 if it's gone." If you've recorded the sale as money moving into another account, the asset is gone, so type 0. [Sell a home or car with a loan](../sell-or-end-a-loan/) shows how to record the sale itself. A value other than 0 stays in the closed account, and in your net worth, until you change it.
+
+Either way, the account keeps its history and stays in past reports. [Close an account](../accounts/#close-an-account) covers the rest.

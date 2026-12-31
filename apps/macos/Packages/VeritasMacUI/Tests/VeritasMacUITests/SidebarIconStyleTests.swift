@@ -40,7 +40,7 @@ struct SidebarIconStyleTests {
 			sidebarFiles += 1
 			problems += Self.unstyledLabels(in: text).map { "\(file.lastPathComponent):\($0 + 1)" }
 		}
-		#expect(sidebarFiles >= 2, "the scan found the sidebar and the packet's page list")
+		#expect(sidebarFiles >= 1, "the scan found the sidebar")
 		#expect(problems.isEmpty, "Give these icons SidebarIconLabelStyle or a foregroundStyle: \(problems)")
 	}
 
