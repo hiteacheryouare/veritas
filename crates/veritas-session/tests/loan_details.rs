@@ -23,11 +23,12 @@ use debt::*;
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate,
 	CoreError, HeldDays, InterestPeriod, InterestPeriodRow, LoanMethod, Money, PayeeId,
-	PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId, day_after,
+	PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, SplitRole, Transaction, TransactionId,
+	day_after,
 };
 use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::{
-	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, WholePayment,
+	Bill, BillDate, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, WholePayment,
 };
 use veritas_session::interest::{
 	self, BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, Paying, RateEntry, SpanEntry,
@@ -975,6 +976,154 @@ fn a_bill_kept_on_the_loan_is_forecast_as_it_posts() {
 	assert_eq!(after(false, None), (460_000, -1_160_000, -700_000));
 	assert_eq!(after(true, None), (460_000, -1_160_000, -700_000));
 	assert_eq!(after(true, Some(whole)), (460_000, -1_166_000, -706_000));
+}
+
+/// Owes 1200000 at 6% with 40000 due on the `due`th, its last payment made on
+/// December 1.
+fn with_a_stored_payment(due: u8, label: AccountLabel, tracked: bool) -> Book {
+	let mut book = Book::with("2026-12-30", |data| {
+		let meta = AccountMeta {
+			label: Some(label.code().to_owned()),
+			loan_payment: Some(cents(40_000)),
+			loan_payment_day: Some(due),
+			..AccountMeta::default()
+		};
+		let rate_bps = Some(600);
+		add_loan(data, "debt", 1_234_000, Lent { meta, rate_bps });
+	});
+	pay(&mut book, "2026-12-01", 40_000, 6_000);
+	if tracked {
+		save(&mut book, |details| {
+			details.rate_e8 = Some(6_000_000);
+			details.method = LoanMethod::Monthly;
+			details.payment_day = Some(due);
+		});
+	}
+	book
+}
+
+fn once(date: &str, amount: i64) -> Bill {
+	Bill {
+		date: BillDate::Once(day(date)),
+		..loan_bill(date, amount)
+	}
+}
+
+/// What leaves checking from January through March, and what the loan owes then.
+fn quarter(book: &Book) -> ([i64; 3], i64) {
+	let through = day("2027-03-31");
+	let coming = Forecaster::new(book.data()).unwrap();
+	let coming = coming.scheduled_flows(book.today, through).unwrap();
+	assert!(coming.unforecast.is_empty(), "{:?}", coming.unforecast);
+	assert!(coming.loans.len() <= 1, "listed once: {:?}", coming.loans);
+	let rows = book.data().transactions.values();
+	let mut cash = [0; 3];
+	let mut left = 0;
+	for row in rows.filter(|row| row.date <= book.today) {
+		let in_quarter = row.date >= day("2027-01-01") && row.split != SplitRole::Parent;
+		if row.account == loan() {
+			left -= row.amount.minor();
+		} else if in_quarter {
+			cash[row.date.month() as usize - 1] -= row.amount.minor();
+		}
+	}
+	for flow in coming.flows {
+		let amount = flow.amount.minor();
+		let from_loan = flow.account == loan();
+		if let FlowKind::Transfer { .. } = flow.kind {
+			left -= amount.abs();
+		} else if from_loan {
+			left -= amount;
+			continue;
+		}
+		cash[flow.date.month() as usize - 1] += amount.abs();
+	}
+	(cash, left)
+}
+
+/// Fred's examples for forecasting.md FC-2, A payment already in the month.
+#[test]
+fn a_one_time_payment_is_a_months_payment_only_at_its_exact_amount() {
+	let cases = [
+		(None, [40_000; 3], 1_097_489),
+		(Some(("2027-01-01", 40_000)), [40_000; 3], 1_097_489),
+		(
+			Some(("2027-01-10", 10_000)),
+			[50_000, 40_000, 40_000],
+			1_087_389,
+		),
+		(
+			Some(("2027-01-01", 40_500)),
+			[80_500, 40_000, 40_000],
+			1_056_584,
+		),
+	];
+	for (extra, cash, left) in cases {
+		let mut book = with_a_stored_payment(1, AccountLabel::PersonalLoan, false);
+		if let Some((date, amount)) = extra {
+			book.add("extra", &once(date, amount));
+		}
+		assert_eq!(quarter(&book), (cash, left), "{extra:?}");
+	}
+}
+
+/// The forecast works out the one-time payment first, so one after the stored
+/// payment takes that month's interest. The loan is then under 1.00 from what
+/// its own entries come to.
+#[test]
+fn a_tracked_loans_one_time_payment_comes_to_what_its_entries_would() {
+	for (date, amount, first) in [
+		("2027-01-10", 10_000, 40_000),
+		("2027-01-01", 40_500, 40_000),
+		("2027-01-01", 40_000, 0),
+	] {
+		let mut planned = with_a_stored_payment(1, AccountLabel::PersonalLoan, true);
+		planned.add("extra", &once(date, amount));
+		let mut entered = with_a_stored_payment(1, AccountLabel::PersonalLoan, true);
+		entered.today = day("2027-01-10");
+		if first > 0 {
+			pay(&mut entered, "2027-01-01", first, 6_000);
+			pay(&mut entered, date, amount, 0);
+		} else {
+			pay(&mut entered, date, amount, 6_000);
+		}
+		let (planned, entered) = (quarter(&planned), quarter(&entered));
+		assert_eq!(planned.0, entered.0, "{date} {amount}");
+		let apart = (planned.1 - entered.1).abs();
+		assert!(apart < 100, "{date} {amount}: {planned:?} {entered:?}");
+	}
+}
+
+#[test]
+fn posting_a_one_time_payment_leaves_the_forecast_where_it_was() {
+	for tracked in [false, true] {
+		for (amount, cash) in [
+			(10_000, [50_000, 40_000, 40_000]),
+			(40_000, [40_000; 3]),
+			(40_500, [80_500, 40_000, 40_000]),
+		] {
+			let mut book = with_a_stored_payment(20, AccountLabel::PersonalLoan, tracked);
+			book.today = day("2027-01-09");
+			book.add("extra", &once("2027-01-15", amount));
+			let before = quarter(&book);
+			assert_eq!(before.0, cash, "{amount}, tracked {tracked}");
+			book.today = day("2027-01-15");
+			book.pay("extra", -amount, "2027-01-15", Rest::ThatsAll);
+			let rows = book.data().transactions.values();
+			let posted = rows.filter(|row| row.date == day("2027-01-15"));
+			assert!(posted.count() > 0, "it posted");
+			assert_eq!(quarter(&book), before, "{amount}, tracked {tracked}");
+		}
+	}
+}
+
+#[test]
+fn a_cards_one_time_payment_leaves_its_stored_ones() {
+	for (amount, cash) in [(40_000, [40_000; 3]), (10_000, [50_000, 40_000, 40_000])] {
+		let mut book = with_a_stored_payment(1, AccountLabel::CreditCard, false);
+		book.add("extra", &once("2027-01-01", amount));
+		assert_eq!(quarter(&book).0, cash, "{amount}");
+	}
 }
 
 /// Each row a save changes, with its date and amount before and after.

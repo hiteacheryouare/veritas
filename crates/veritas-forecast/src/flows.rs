@@ -157,6 +157,8 @@ pub struct Shortfall {
 pub struct LoanSplit {
 	pub flows: Vec<KnownFlow>,
 	pub shortfalls: Vec<Shortfall>,
+	/// The parts of each payment, `None` for its principal.
+	pub(crate) parts: Vec<(CivilDate, Option<LoanPart>, Money)>,
 }
 
 /// A loan payment schedule to expand into known flows (FC-2).
@@ -414,12 +416,16 @@ impl LoanSplit {
 				});
 			}
 		}
+		let lines = parts.lines().into_iter();
+		self.parts
+			.extend(lines.map(|(part, amount)| (date, part, amount)));
 		self.shortfalls.extend(parts.short.clone());
 	}
 }
 
-/// A payment in the register that is its month's regular one (FC-2, A payment
-/// already in the month).
+/// A payment that is its month's regular one (FC-2, A payment already in the
+/// month), or a one-time extra, whose `amount` is 0: it takes nothing off the
+/// stored payment, but its interest and escrow aren't paid again.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RegularPayment {
 	/// The month of the due date it is for, which can be the one before or after

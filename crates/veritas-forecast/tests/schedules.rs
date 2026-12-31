@@ -447,6 +447,17 @@ fn fc_2_only_a_repeating_payment_replaces_the_stored_one() {
 	assert_eq!(stored(&book), 24);
 	assert_eq!(moved(&flows(&book), "CHK", "2027-02-20"), -5000);
 
+	for (sides, amount) in [(("LOAN", "CHK"), 40000), (("CHK", "LOAN"), -40000)] {
+		let mut book = loan_book();
+		let once = (json!("2027-02-10"), "2027-02-10");
+		move_schedule(&mut book, sides, once, amount);
+		let result = flows(&book);
+		for due in ["2027-02-10", "2027-03-10", "2028-01-10"] {
+			assert_eq!(moved(&result, "CHK", due), -40000, "{sides:?} {due}");
+		}
+		assert_eq!(result.loans, [acct("LOAN")], "listed once");
+	}
+
 	let mut book = loan_book();
 	on_the_loan(&mut book, 40000).completed = true;
 	assert_eq!(stored(&book), 24, "an ended one");
