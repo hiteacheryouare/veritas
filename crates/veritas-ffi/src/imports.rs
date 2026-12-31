@@ -12,6 +12,7 @@ use veritas_providers::{
 	CsvExport, DateOrder, DuplicateKind, ExportOptions, ExportProvider, ExportScope, HoldReason,
 	ImportOptions, InterestFigure, JsonExport, OfxExport, OpenDecision, PlanFigure, ProviderId,
 	ReviewRow, RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
+	normalize_payee,
 };
 use veritas_rules::{AccountProblem, Entry, InterestBook, LinkedRows};
 use veritas_session::bill_offers::{self, BillOffer};
@@ -30,7 +31,7 @@ use crate::session::{Core, Session};
 pub enum ImportRowAction {
 	Skip,
 	Add,
-	/// Link the file's row to the matching row you entered, and change
+	/// Link the file's row to the matching row, and change
 	/// nothing else about it except filling what it left empty.
 	Attach,
 	/// v87. The row is the period's interest, at the bank's amount and date.
@@ -104,7 +105,7 @@ pub struct ImportRequest {
 pub struct ImportChoice {
 	pub row: u32,
 	pub action: ImportRowAction,
-	/// For `Attach`: the id of the row you entered that the review showed.
+	/// For `Attach`: the id of the matching row that the review showed.
 	/// Apply refuses the choice if the budget now matches a different row.
 	#[uniffi(default = None)]
 	pub existing: Option<String>,
@@ -147,7 +148,7 @@ pub enum ImportRowStatus {
 	Duplicate {
 		kind: ImportDuplicateKind,
 	},
-	/// Looks like a row you entered. `others` counts the other rows that fit.
+	/// Looks like a row already here. `others` counts the other rows that fit.
 	Matched {
 		existing: ImportExistingRow,
 		others: u32,
@@ -197,7 +198,7 @@ pub enum ImportInterestFigure {
 	Banks,
 }
 
-/// The row you entered that a file row looks like.
+/// The row already here that a file row looks like.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ImportExistingRow {
 	pub transaction_id: String,
@@ -206,6 +207,12 @@ pub struct ImportExistingRow {
 	pub payee: Option<String>,
 	pub notes: Option<String>,
 	pub reconciled: bool,
+	/// v90, IMP-6.3. An earlier file brought it in, and you didn't enter it.
+	#[uniffi(default = false)]
+	pub imported: bool,
+	/// v90. What that file called the payee, when it's not the payee now.
+	#[uniffi(default = None)]
+	pub imported_payee: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -366,6 +373,14 @@ fn existing_row(data: &BudgetData, id: &TransactionId) -> Option<ImportExistingR
 		.map(|id| data.resolve_payee(id).unwrap_or(id))
 		.and_then(|id| data.payees.get(id))
 		.map(|payee| payee.name.clone());
+	let imported = data.imported_from(id).is_some();
+	let imported_payee = row
+		.imported_payee
+		.clone()
+		.filter(|_| imported)
+		.filter(|name| {
+			normalize_payee(name) != normalize_payee(payee.as_deref().unwrap_or_default())
+		});
 	Some(ImportExistingRow {
 		transaction_id: id.to_string(),
 		date: row.date.to_string(),
@@ -373,6 +388,8 @@ fn existing_row(data: &BudgetData, id: &TransactionId) -> Option<ImportExistingR
 		payee,
 		notes: row.notes.clone(),
 		reconciled: row.reconciled,
+		imported,
+		imported_payee,
 	})
 }
 
@@ -386,7 +403,9 @@ fn status_of(data: &BudgetData, status: &RowStatus) -> Option<ImportRowStatus> {
 				DuplicateKind::RepeatedInFile => ImportDuplicateKind::RepeatedInFile,
 			},
 		},
-		RowStatus::Matched { existing, others } => ImportRowStatus::Matched {
+		RowStatus::Matched {
+			existing, others, ..
+		} => ImportRowStatus::Matched {
 			existing: existing_row(data, existing)?,
 			others: u32::try_from(*others).unwrap_or(u32::MAX),
 		},
@@ -1100,6 +1119,49 @@ mod tests {
 			.filter(|r| r.status == ImportRowStatus::New)
 			.count();
 		assert_eq!(live_rows(&core, &request.account_id), before + others);
+	}
+
+	#[test]
+	fn a_row_an_earlier_file_brought_says_so_and_what_that_file_called_it() {
+		let (_scratch, core) = imported("small");
+		let qif = |payee: &str| {
+			let mut request = request(&core, "ofx/checking-sgml-1252.ofx");
+			request.file = format!("!Type:Bank\nD01/20/2026\nT-42.50\nP{payee}\n^\n").into_bytes();
+			request.file_name = "jan.qif".to_owned();
+			request
+		};
+		apply(&core, &qif("CARD PURCHASE FERNWOOD"), Vec::new()).unwrap();
+		let existing = |request: &ImportRequest| {
+			let shown = core.import_preview(request, &token()).unwrap();
+			let ImportRowStatus::Matched { existing, .. } = shown.rows[0].status.clone() else {
+				panic!("the earlier row is offered: {:?}", shown.rows[0]);
+			};
+			assert_eq!(shown.rows[0].default_action, ImportRowAction::Skip);
+			existing
+		};
+		let first = existing(&qif("Fernwood Market"));
+		assert!(first.imported);
+		assert_eq!(first.imported_payee, None, "it still has that name");
+		core.perform(Command::EditTransaction {
+			transaction_id: first.transaction_id.clone(),
+			transaction: crate::TransactionDraft {
+				id: None,
+				account_id: request(&core, "ofx/checking-sgml-1252.ofx").account_id,
+				date: first.date.clone(),
+				amount: first.amount,
+				payee_id: None,
+				payee_name: Some("Fernwood".to_owned()),
+				category_id: None,
+				notes: None,
+				cleared: true,
+				splits: Vec::new(),
+			},
+		})
+		.unwrap();
+		assert_eq!(
+			existing(&qif("Fernwood Market")).imported_payee.as_deref(),
+			Some("CARD PURCHASE FERNWOOD")
+		);
 	}
 
 	#[test]

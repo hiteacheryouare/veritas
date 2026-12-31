@@ -14,8 +14,8 @@ use support::TempDir;
 use veritas_actual::Store;
 use veritas_domain::{
 	AccountId, AccountMeta, AccountMetaRow, BudgetData, CategoryGroupId, CategoryId, CategoryKind,
-	CivilDate, CoreError, Money, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle,
-	Row, Transaction, TransactionId, YearMonth,
+	CivilDate, CoreError, ImportSource, Money, NewAccount, NewAccountKind, NewBudget, NumberFormat,
+	NumberStyle, Row, Transaction, TransactionId, YearMonth,
 };
 use veritas_providers::csv_import::{
 	self, DateFormat, Delimiter, MapperInput, Mapping, Options, Preset, Role, SavedMapping,
@@ -814,26 +814,66 @@ fn ofx(rows: &str) -> String {
 	)
 }
 
-fn ofx_import(world: &mut World, file: &str, batch: &str) -> Result<(), CoreError> {
-	let command = TransactionImport {
+fn ofx_command(world: &World, file: &str, choices: Vec<Choice>, batch: &str) -> TransactionImport {
+	TransactionImport {
 		bytes: file.as_bytes().to_vec(),
 		file_name: "bank.ofx".to_owned(),
 		account: world.account("CHK"),
 		statement: 0,
 		options: veritas_providers::ImportOptions::default(),
-		choices: Vec::new(),
+		choices,
 		mark_cleared: false,
 		confirm_currency: false,
 		today: today(),
 		now_ms: NOW_MS,
 		batch: batch.to_owned(),
 		value: None,
-	};
+	}
+}
+
+fn ofx_import(world: &mut World, file: &str, batch: &str) -> Result<(), CoreError> {
+	let command = ofx_command(world, file, Vec::new(), batch);
 	world.session.perform(&command).map(|_| ())
 }
 
+fn ofx_review(world: &World, file: &str) -> veritas_session::import::Preview {
+	veritas_session::import::preview(
+		world.data(),
+		Source {
+			bytes: file.as_bytes(),
+			file_name: "bank.ofx",
+		},
+		&world.account("CHK"),
+		0,
+		&veritas_providers::ImportOptions::default(),
+		today(),
+	)
+	.unwrap()
+}
+
+fn link(row: usize, existing: &TransactionId) -> Choice {
+	Choice {
+		row,
+		action: RowAction::Attach,
+		existing: Some(existing.clone()),
+		toward: None,
+	}
+}
+
+/// CHK with one CSV row, -4250 on 01-10, and the mapping that read it.
+fn fernwood() -> (World, Spec, TransactionId) {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let spec = spec(date_payee_amount(), Some(world.account("CHK")));
+	world.import(FERNWOOD_A, &spec, "a").unwrap();
+	let row = world.rows("CHK")[0].id.clone();
+	(world, spec, row)
+}
+
+const FERNWOOD_A: &str = "Date,Payee,Amount\n2026-01-10,CARD PURCHASE FERNWOOD,-42.50\n";
+const FERNWOOD_B: &str = "Date,Payee,Amount\n2026-01-10,Fernwood Market,-42.50\n";
+
 #[test]
-fn csv_11_a_csv_after_an_ofx_skips_only_rows_with_equal_payee_text() {
+fn csv_11_a_csv_after_an_ofx_adds_no_row_the_ofx_brought() {
 	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
 	let bank_file = ofx(&format!(
 		"{}{}",
@@ -848,27 +888,229 @@ fn csv_11_a_csv_after_an_ofx_skips_only_rows_with_equal_payee_text() {
 	let file = "Date,Payee,Amount\n2026-01-10,MARKET,-12.00\n2026-01-11,Gas,-30.00\n";
 	let shown = world.summary(file, &spec, &[]);
 	assert_eq!(
-		(shown.added, shown.imported_before),
-		(1, 1),
-		"the payee the CSV spells differently is a new row"
+		(shown.added, shown.imported_before, shown.imported_left_out),
+		(0, 1, 1),
+		"the payee the CSV spells differently is offered as a match"
+	);
+	assert_eq!(shown.matched_left_out, 0);
+	assert_eq!(shown.terms(), shown.rows_in_file);
+}
+
+#[test]
+fn imp_e12_a_reworded_payee_is_left_out_and_a_link_is_remembered() {
+	let (mut world, spec, row) = fernwood();
+	let shown = world.summary(FERNWOOD_B, &spec, &[]);
+	assert_eq!((shown.added, shown.imported_left_out), (0, 1));
+
+	let add = Choice {
+		action: RowAction::Add,
+		..link(0, &row)
+	};
+	let command = world.command(FERNWOOD_B, &spec, vec![add], "b");
+	world.session.perform(&command).unwrap();
+	assert_eq!(world.balance("CHK"), -8_500);
+	world.session.undo().unwrap();
+
+	let before = (world.rows("CHK"), world.data().import_sources.clone());
+	let choice = link(0, &row);
+	let shown = world.summary(FERNWOOD_B, &spec, std::slice::from_ref(&choice));
+	assert_eq!((shown.linked, shown.linked_to_imported), (1, 1));
+	assert_eq!(shown.terms(), shown.rows_in_file);
+	let command = world.command(FERNWOOD_B, &spec, vec![choice], "b");
+	world.session.perform(&command).unwrap();
+	assert_eq!(world.balance("CHK"), -4_250);
+	let again = world.prepared(FERNWOOD_B, &spec);
+	assert!(again.already_imported().is_some());
+
+	world.session.undo().unwrap();
+	assert_eq!(
+		(world.rows("CHK"), world.data().import_sources.clone()),
+		before,
+		"undo brings back the earlier record and every field"
 	);
 }
 
 #[test]
-fn csv_11_an_ofx_after_a_csv_adds_the_overlap_again() {
+fn imp_e13_an_ofx_after_a_csv_offers_the_overlap_and_links_it() {
 	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
-	let chk = world.account("CHK");
-	let spec = spec(date_payee_amount(), Some(chk));
-	world
-		.import("Date,Payee,Amount\n2026-01-10,Shop,-12.00\n", &spec, "csv")
-		.unwrap();
-	ofx_import(
-		&mut world,
-		&ofx(&ofx_row("f1", "20260110", "-12.00", "Shop")),
-		"ofx",
-	)
-	.unwrap();
-	assert_eq!(world.rows("CHK").len(), 2, "IMP-6.8, now CSV then OFX");
+	let spec = spec(date_payee_amount(), Some(world.account("CHK")));
+	let file = "Date,Payee,Amount\n2026-01-10,Shop,-12.00\n2026-01-11,Shop,-12.00\n";
+	world.import(file, &spec, "csv").unwrap();
+	let bank_file = ofx(&format!(
+		"{}{}",
+		ofx_row("A", "20260110", "-12.00", "Shop"),
+		ofx_row("B", "20260111", "-12.00", "Shop")
+	));
+	let error = ofx_import(&mut world, &bank_file, "ofx").unwrap_err();
+	assert!(error.to_string().contains("Nothing is selected"), "{error}");
+
+	let rows = world.rows("CHK");
+	let choices = vec![link(0, &rows[0].id), link(1, &rows[1].id)];
+	let command = ofx_command(&world, &bank_file, choices, "ofx");
+	world.session.perform(&command).unwrap();
+	assert_eq!(world.balance("CHK"), -2_400);
+	assert!(ofx_review(&world, &bank_file).already_imported().is_some());
+	assert_eq!(world.summary(file, &spec, &[]).imported_before, 2);
+}
+
+#[test]
+fn imp_e19_an_ofx_linked_to_a_csv_row_keeps_both_files_recognized() {
+	let (mut world, spec, row) = fernwood();
+	let csv_print = world.data().import_sources[&row].fingerprint.clone();
+	let bank_file = ofx(&ofx_row("F1", "20260110", "-42.50", "Fernwood Market"));
+	let command = ofx_command(&world, &bank_file, vec![link(0, &row)], "ofx");
+	world.session.perform(&command).unwrap();
+	assert_eq!(
+		world.data().import_sources[&row],
+		ImportSource {
+			provider: ImportSource::OFX.to_owned(),
+			account: world.account("CHK"),
+			external_id: Some("F1".to_owned()),
+			fingerprint: csv_print,
+			batch: "ofx".to_owned(),
+		}
+	);
+	assert!(ofx_review(&world, &bank_file).already_imported().is_some());
+	let csv_again = world.prepared(FERNWOOD_A, &spec);
+	assert!(csv_again.already_imported().is_some());
+	assert_eq!(world.balance("CHK"), -4_250);
+}
+
+#[test]
+fn imp_e20_a_csv_linked_to_a_reconciled_ofx_row_changes_only_its_record() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let spec = spec(date_payee_amount(), Some(world.account("CHK")));
+	let bank_file = ofx(&ofx_row(
+		"F1",
+		"20260110",
+		"-42.50",
+		"CARD PURCHASE FERNWOOD",
+	));
+	ofx_import(&mut world, &bank_file, "ofx").unwrap();
+	let reconciled = Transaction {
+		cleared: true,
+		reconciled: true,
+		..world.rows("CHK").remove(0)
+	};
+	world.write(vec![Row::Transaction(reconciled.clone())]);
+
+	let command = world.command(FERNWOOD_B, &spec, vec![link(0, &reconciled.id)], "b");
+	world.session.perform(&command).unwrap();
+	assert_eq!(world.rows("CHK"), std::slice::from_ref(&reconciled));
+	let record = &world.data().import_sources[&reconciled.id];
+	assert_eq!(record.provider, ImportSource::OFX);
+	assert_eq!(record.external_id.as_deref(), Some("F1"));
+	assert!(ofx_review(&world, &bank_file).already_imported().is_some());
+	let csv_again = world.prepared(FERNWOOD_B, &spec);
+	assert!(csv_again.already_imported().is_some());
+}
+
+#[test]
+fn imp_e21_of_two_files_without_ids_the_earlier_is_offered_again() {
+	let (mut world, spec, row) = fernwood();
+	let command = world.command(FERNWOOD_B, &spec, vec![link(0, &row)], "b");
+	world.session.perform(&command).unwrap();
+	let shown = world.summary(FERNWOOD_A, &spec, &[]);
+	assert_eq!((shown.added, shown.imported_left_out), (0, 1));
+	assert_eq!(world.balance("CHK"), -4_250);
+}
+
+/// The person moves a row to another account in the register.
+fn moved(world: &mut World, row: &TransactionId, to: &AccountId) {
+	let data = world.data();
+	let mut draft = veritas_session::transactions::draft_of(data, row).unwrap();
+	draft.account = to.clone();
+	let rows = veritas_session::transactions::edit(data, row, &draft, None, NOW_MS).unwrap();
+	world.write(rows);
+}
+
+fn into(world: &World, account: &str, command: TransactionImport) -> TransactionImport {
+	TransactionImport {
+		account: world.account(account),
+		..command
+	}
+}
+
+#[test]
+fn imp_e26_a_moved_row_keeps_the_record_of_the_account_it_came_from() {
+	let mut world = open_world(&[
+		("CHK", NewAccountKind::Checking),
+		("SAV", NewAccountKind::Savings),
+	]);
+	let checking = ofx(&ofx_row("C1", "20260110", "-42.50", "Shop"));
+	let savings = ofx(&ofx_row("S7", "20260110", "-42.50", "Shop"));
+	ofx_import(&mut world, &checking, "chk").unwrap();
+	let row = world.rows("CHK")[0].id.clone();
+	let to = world.account("SAV");
+	moved(&mut world, &row, &to);
+	assert_eq!((world.balance("CHK"), world.balance("SAV")), (0, -4_250));
+	let record = world.data().import_sources[&row].clone();
+
+	let command =
+		|world: &World, choices| into(world, "SAV", ofx_command(world, &savings, choices, "sav"));
+	let left_out = command(&world, Vec::new());
+	assert!(
+		world.session.perform(&left_out).is_err(),
+		"offered and left out"
+	);
+
+	let noted = Transaction {
+		notes: None,
+		imported_payee: None,
+		..world.rows("SAV").remove(0)
+	};
+	world.write(vec![Row::Transaction(noted)]);
+	let linked = command(&world, vec![link(0, &row)]);
+	world.session.perform(&linked).unwrap();
+	assert_eq!(world.data().import_sources[&row], record);
+	assert_eq!(world.rows("SAV")[0].imported_payee.as_deref(), Some("Shop"));
+
+	assert!(ofx_review(&world, &checking).already_imported().is_some());
+	assert!(world.session.perform(&left_out).is_err(), "offered again");
+	let nothing = world.session.perform(&linked).unwrap_err();
+	assert!(
+		nothing.to_string().contains("Nothing is selected"),
+		"{nothing}"
+	);
+	assert_eq!((world.balance("CHK"), world.balance("SAV")), (0, -4_250));
+}
+
+#[test]
+fn a_file_imported_into_the_wrong_account_and_then_the_right_one_is_there_once() {
+	let bank_file = ofx(&format!(
+		"{}{}{}",
+		ofx_row("A", "20260110", "-42.50", "Shop"),
+		ofx_row("B", "20260111", "-12.00", "Cafe"),
+		ofx_row("C", "20260111", "-12.00", "Cafe")
+	));
+	let csv = "Date,Payee,Amount\n2026-01-10,Shop,-42.50\n2026-01-11,Cafe,-12.00\n2026-01-11,Cafe,-12.00\n";
+	for is_csv in [false, true] {
+		let mut world = open_world(&[
+			("CHK", NewAccountKind::Checking),
+			("SAV", NewAccountKind::Savings),
+		]);
+		let import = |world: &mut World, account: &str| {
+			if is_csv {
+				let spec = spec(date_payee_amount(), Some(world.account(account)));
+				world.import(csv, &spec, account)
+			} else {
+				let command = ofx_command(world, &bank_file, Vec::new(), account);
+				let command = into(world, account, command);
+				world.session.perform(&command).map(|_| ())
+			}
+		};
+		import(&mut world, "CHK").unwrap();
+		let to = world.account("SAV");
+		for row in world.rows("CHK") {
+			moved(&mut world, &row.id, &to);
+		}
+		for account in ["SAV", "CHK"] {
+			let error = import(&mut world, account).unwrap_err();
+			assert!(error.to_string().contains("Nothing is selected"), "{error}");
+		}
+		assert_eq!((world.balance("CHK"), world.balance("SAV")), (0, -6_650));
+		assert_eq!(world.rows("SAV").len(), 3);
+	}
 }
 
 #[test]

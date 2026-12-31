@@ -1,9 +1,15 @@
-# FFI surface (contract v89)
+# FFI surface (contract v90)
 
 `veritas-ffi` is the only crate the apps link. It exports with UniFFI proc macros, and `cargo xtask bindings` generates the Swift module `VeritasCore`, with its C module `VeritasCoreFFI`, into `apps/macos/Packages/VeritasKit`. Swift never sees SQL, Actual column names or business rules (PLAN §6.1, Appendix C).
 
 ## Changelog
 
+<!-- v90 begin (import matches, ws/import-matches). Built on v89. -->
+- **v90:** A file's row can match one an earlier file brought in (docs/finance/import-export.md IMP-6.3 to IMP-6.5). Additive.
+  - `ImportRowStatus.matched` now covers those rows too. `ImportExistingRow.imported: Bool` (default `false`) says the row came from an earlier file and wasn't entered. `importedPayee: String?` (default `nil`) is what that file called the payee, when it isn't the payee now.
+  - Read `defaultAction` for a matched row: it is `add`, and not `skip`, when the row already here is dated outside the file's dates. Such a row can have a `billOffer`.
+  - `CsvSummary.matchedLeftOut` counts only matches to entered rows. `importedLeftOut` (default 0) counts the ones to imported rows, and is a term of the sum. `linkedToImported` (default 0) is how many of `linked` are to imported rows, so it isn't.
+<!-- v90 end -->
 <!-- v89 begin (interest, ws/interest-fixes). Built on v88. -->
 - **v89:** Interest that was missed, and figures that were a day or a loan out (docs/finance/interest.md). Breaking.
   - `SessionState.interestProblem: InterestProblem?` is what kept the last `maintain` from adding interest, until one adds it all. `failed { message }` stopped the whole step. `skipped { accountId, accountName }` is the first account whose amounts are too large to work with; the others still get theirs. One account like that no longer fails `interestOverview`, which leaves it out.

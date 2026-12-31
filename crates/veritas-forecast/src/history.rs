@@ -308,8 +308,11 @@ impl<'a> BillRows<'a> {
 	}
 
 	pub fn bill(&self, row: &ClassifiedRow) -> Option<&'a ScheduleId> {
-		let of = |id: &TransactionId| self.0.get(id).copied();
-		of(&row.id).or_else(|| of(row.parent.as_ref()?))
+		self.of(&row.id).or_else(|| self.of(row.parent.as_ref()?))
+	}
+
+	pub fn of(&self, row: &TransactionId) -> Option<&'a ScheduleId> {
+		self.0.get(row).copied()
 	}
 
 	pub fn has(&self, row: &ClassifiedRow) -> bool {

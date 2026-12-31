@@ -9,8 +9,8 @@ use veritas_domain::{
 	day_after,
 };
 use veritas_providers::{
-	InterestFigure, InterestRow, Review, RowStatus, StagedTransaction, StagedTransactions,
-	normalize_payee,
+	InterestFigure, InterestRow, MatchedFrom, Review, RowStatus, StagedTransaction,
+	StagedTransactions, normalize_payee,
 };
 use veritas_rules::{Entry, InterestBook, Likeness, Line, RuleBook, can_be_interest, in_window};
 
@@ -186,9 +186,12 @@ pub(crate) fn match_interest<'a>(
 			continue;
 		};
 		let ours = |status: &RowStatus| match status {
-			RowStatus::New => true,
-			RowStatus::Matched { existing, .. } => data.is_added_interest(existing),
-			_ => false,
+			RowStatus::Matched {
+				existing,
+				from: MatchedFrom::Entered,
+				..
+			} => data.is_added_interest(existing),
+			status => status.is_new(),
 		};
 		let marked = row
 			.csv
@@ -273,7 +276,7 @@ pub(crate) fn match_interest<'a>(
 		let mut named = named.map(|text| text.to_lowercase());
 		let interest = line.typed || named.any(|text| text.contains("interest"));
 		let in_payments = loan && line.amount.is_negative() && !book.adds_on(account, line.date);
-		if in_payments && interest && review.rows[*at].status == RowStatus::New {
+		if in_payments && interest && review.rows[*at].status.is_new() {
 			review.rows[*at].status = RowStatus::InterestInPayments;
 		}
 	}

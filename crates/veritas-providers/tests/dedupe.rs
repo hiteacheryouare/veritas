@@ -1,5 +1,5 @@
 //! D86 section 3 and docs/finance/import-export.md IMP-4 to IMP-7: what a
-//! review says is new, already imported, held back or matching a typed row.
+//! review says is new, already imported, held back or matching a row already here.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -11,9 +11,9 @@ use veritas_domain::{
 	Transaction, TransactionId, TransactionMeta,
 };
 use veritas_providers::{
-	CorrectionAction, DuplicateKind, HoldReason, ImportOptions, LossKind, ProviderId, Review,
-	ReviewContext, RowAction, RowStatus, StagedAccount, StagedAccountKind, StagedTransaction,
-	StagedTransactions, review,
+	CorrectionAction, DuplicateKind, HoldReason, ImportOptions, LossKind, MatchedFrom, ProviderId,
+	Review, ReviewContext, RowAction, RowStatus, StagedAccount, StagedAccountKind,
+	StagedTransaction, StagedTransactions, review, review_together,
 };
 
 fn day(d: u32) -> CivilDate {
@@ -397,7 +397,7 @@ fn the_window_is_four_days_inclusive_and_the_amount_must_be_exact() {
 }
 
 #[test]
-fn only_rows_the_user_entered_are_candidates_imp_6_3() {
+fn a_row_the_bank_gave_another_id_and_rows_no_one_entered_are_not_candidates_imp_6_3() {
 	let mut data = budget();
 	let mut deleted = entered("deleted", 10, -500);
 	deleted.tombstone = true;
@@ -448,13 +448,31 @@ fn only_rows_the_user_entered_are_candidates_imp_6_3() {
 }
 
 #[test]
-fn matches_default_to_leaving_the_row_out_and_never_attach_on_their_own() {
-	let status = RowStatus::Matched {
-		existing: TransactionId::new("a"),
-		others: 0,
-	};
-	assert_eq!(status.default_action(), RowAction::Skip);
-	assert!(status.allows(RowAction::Attach) && status.allows(RowAction::Add));
+fn matches_never_attach_on_their_own_and_only_one_outside_the_files_dates_is_added() {
+	for (from, default) in [
+		(MatchedFrom::Entered, RowAction::Skip),
+		(
+			MatchedFrom::Imported {
+				in_file_dates: true,
+			},
+			RowAction::Skip,
+		),
+		(
+			MatchedFrom::Imported {
+				in_file_dates: false,
+			},
+			RowAction::Add,
+		),
+	] {
+		let status = RowStatus::Matched {
+			existing: TransactionId::new("a"),
+			from,
+			others: 0,
+		};
+		assert_eq!(status.default_action(), default, "{from:?}");
+		assert_eq!(status.is_new(), default == RowAction::Add, "{from:?}");
+		assert!(status.allows(RowAction::Attach) && status.allows(RowAction::Add));
+	}
 	assert!(!RowStatus::New.allows(RowAction::Attach));
 	assert!(!RowStatus::Duplicate(DuplicateKind::ExternalId).allows(RowAction::Add));
 	assert!(!RowStatus::CorrectionNotApplied.allows(RowAction::Add));
@@ -752,7 +770,9 @@ fn typed_rows_all_alike(count: usize) -> BudgetData {
 
 /// `count` typed rows and `count` file rows, each spread over `groups` amounts.
 /// Within one amount every row is alike, and half the typed rows share the
-/// file's payee, so the same-payee and the any-payee lookups are both used.
+/// file's payee, so the same-payee and the any-payee lookups are both used. A
+/// third came from a CSV and a third from an OFX, half of them outside the
+/// file's dates.
 fn alike_within_each_amount(count: usize, groups: usize) -> (BudgetData, StagedTransactions) {
 	let amount = |n: usize| -450 - (n % groups) as i64;
 	let mut data = typed_rows_all_alike(count);
@@ -776,6 +796,15 @@ fn alike_within_each_amount(count: usize, groups: usize) -> (BudgetData, StagedT
 		} else {
 			"p-other"
 		}));
+		typed.date = day(if n % 6 < 3 { 10 } else { 9 });
+	}
+	for n in 0..count {
+		let id = format!("t{n:06}");
+		match n % 3 {
+			1 => source(&mut data, &id, "csv", None, Some(id.clone())),
+			2 => source(&mut data, &id, "ofx", Some(&id), None),
+			_ => {}
+		}
 	}
 	let plan = plan_of(
 		(0..count)
@@ -839,7 +868,9 @@ fn identical_rows_are_paired_in_id_order_and_the_rest_stay_new_imp_6_4() {
 	let found: Vec<(String, usize)> = statuses(&result)
 		.into_iter()
 		.filter_map(|s| match s {
-			RowStatus::Matched { existing, others } => Some((existing.to_string(), others)),
+			RowStatus::Matched {
+				existing, others, ..
+			} => Some((existing.to_string(), others)),
 			_ => None,
 		})
 		.collect();
@@ -860,114 +891,432 @@ fn identical_rows_are_paired_in_id_order_and_the_rest_stay_new_imp_6_4() {
 	);
 }
 
-/// IMP-6.4 written the slow, obvious way: every pair, sorted by distance, file
-/// order, same payee, then id, and taken greedily.
-fn reference_matches(
-	typed: &[(String, u32, i64, String)],
-	file: &[(u32, i64, String)],
-) -> Vec<Option<(String, usize)>> {
-	let mut pairs = Vec::new();
-	let mut fits = vec![0_usize; file.len()];
-	for (position, (date, amount, payee)) in file.iter().enumerate() {
-		for (candidate, (_, d, a, p)) in typed.iter().enumerate() {
-			let distance = i64::from(*d).abs_diff(i64::from(*date)) as i64;
-			if a == amount && distance <= 4 {
-				fits[position] += 1;
-				let same_payee = !payee.is_empty() && p == payee;
-				pairs.push((
-					distance,
-					position,
-					!same_payee,
-					typed[candidate].0.clone(),
-					candidate,
-				));
-			}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+	Typed,
+	Csv,
+	/// From this file's own bank, so with an id.
+	Ofx,
+}
+
+#[derive(Clone, Debug)]
+struct Here {
+	id: String,
+	day: u32,
+	amount: i64,
+	payee: &'static str,
+	origin: Origin,
+}
+
+#[derive(Clone, Debug)]
+struct Line {
+	day: u32,
+	amount: i64,
+	payee: &'static str,
+	has_id: bool,
+}
+
+const PAYEES: [&str; 4] = ["", "Corner Cafe", "Gas", "corner  cafe"];
+
+struct Dice(u64);
+
+impl Dice {
+	fn roll(&mut self, bound: u64) -> u64 {
+		self.0 ^= self.0 << 13;
+		self.0 ^= self.0 >> 7;
+		self.0 ^= self.0 << 17;
+		self.0 % bound
+	}
+
+	fn payee(&mut self) -> &'static str {
+		PAYEES[self.roll(4) as usize]
+	}
+
+	fn here(&mut self) -> Vec<Here> {
+		let mut out: Vec<Here> = (0..self.roll(14))
+			.map(|n| Here {
+				id: format!("t{:02}", self.roll(40) * 100 + n),
+				day: 8 + self.roll(12) as u32,
+				amount: -100 * (1 + self.roll(2) as i64),
+				payee: self.payee(),
+				origin: [Origin::Typed, Origin::Csv, Origin::Ofx][self.roll(3) as usize],
+			})
+			.collect();
+		out.sort_by(|a, b| a.id.cmp(&b.id));
+		out.dedup_by(|a, b| a.id == b.id);
+		out
+	}
+
+	fn file(&mut self) -> Vec<Line> {
+		(0..self.roll(14))
+			.map(|_| Line {
+				day: 10 + self.roll(8) as u32,
+				amount: -100 * (1 + self.roll(2) as i64),
+				payee: self.payee(),
+				has_id: self.roll(2) == 0,
+			})
+			.collect()
+	}
+}
+
+fn budget_with(here: &[Here]) -> BudgetData {
+	let mut data = budget();
+	for of in here {
+		let mut r = entered(&of.id, of.day, of.amount);
+		if !of.payee.is_empty() {
+			let payee_id = veritas_domain::PayeeId::new(format!("p{}", of.payee));
+			data.payees.insert(
+				payee_id.clone(),
+				veritas_domain::Payee {
+					id: payee_id.clone(),
+					name: of.payee.to_owned(),
+					transfer_account: None,
+					favorite: false,
+					learn_categories: false,
+					tombstone: false,
+				},
+			);
+			r.payee = Some(payee_id);
+		}
+		data.transactions.insert(r.id.clone(), r);
+		match of.origin {
+			Origin::Typed => {}
+			Origin::Csv => source(&mut data, &of.id, "csv", None, Some(of.id.clone())),
+			Origin::Ofx => source(&mut data, &of.id, "ofx", Some(&of.id), None),
 		}
 	}
-	pairs.sort();
+	data
+}
+
+fn run_lines(data: &BudgetData, file: &[Line]) -> Vec<RowStatus> {
+	let rows = file
+		.iter()
+		.enumerate()
+		.map(|(n, line)| {
+			let id = format!("F{n}");
+			row(
+				line.has_id.then_some(id.as_str()),
+				line.day,
+				line.amount,
+				line.payee,
+			)
+		})
+		.collect();
+	statuses(&run(data, ProviderId::OFX, rows))
+}
+
+/// IMP-6.4 written the slow, obvious way: every pair of a pass, sorted by
+/// distance, file order, entered first, same payee, then id, and taken greedily.
+fn reference_matches(here: &[Here], file: &[Line]) -> Vec<Option<(String, MatchedFrom, usize)>> {
+	let same = |a: &str, b: &str| {
+		!a.is_empty()
+			&& veritas_providers::normalize_payee(a) == veritas_providers::normalize_payee(b)
+	};
+	let fits = |line: &Line, of: &Here| {
+		line.amount == of.amount
+			&& line.day.abs_diff(of.day) <= 4
+			&& !(line.has_id && of.origin == Origin::Ofx)
+	};
+	let first = file.iter().map(|line| line.day).min().unwrap_or(0);
+	let last = file.iter().map(|line| line.day).max().unwrap_or(0);
+	let mut out: Vec<Option<(String, MatchedFrom, usize)>> = vec![None; file.len()];
 	let mut taken = std::collections::HashSet::new();
-	let mut done = std::collections::HashSet::new();
-	let mut out = vec![None; file.len()];
-	for (_, position, _, id, candidate) in pairs {
-		if done.contains(&position) || taken.contains(&candidate) {
-			continue;
+	for in_first_pass in [true, false] {
+		let mut pairs = Vec::new();
+		for (at, line) in file.iter().enumerate() {
+			for of in here.iter().filter(|of| fits(line, of)) {
+				let is_typed = of.origin == Origin::Typed;
+				let inside = (first..=last).contains(&of.day);
+				if (is_typed || inside) == in_first_pass {
+					pairs.push((
+						line.day.abs_diff(of.day),
+						at,
+						!is_typed,
+						!same(line.payee, of.payee),
+						of.id.clone(),
+					));
+				}
+			}
 		}
-		taken.insert(candidate);
-		done.insert(position);
-		out[position] = Some((id, fits[position] - 1));
+		pairs.sort();
+		for (_, at, is_imported, _, id) in pairs {
+			if out[at].is_some() || taken.contains(&id) {
+				continue;
+			}
+			taken.insert(id.clone());
+			let from = if is_imported {
+				MatchedFrom::Imported {
+					in_file_dates: in_first_pass,
+				}
+			} else {
+				MatchedFrom::Entered
+			};
+			let others = here.iter().filter(|of| fits(&file[at], of)).count() - 1;
+			out[at] = Some((id, from, others));
+		}
 	}
 	out
 }
 
 #[test]
 fn the_pairing_agrees_with_the_slow_reference_on_crowded_inputs_imp_6_4() {
-	let mut seed = 0x2545_f491_4f6c_dd1d_u64;
-	let mut next = |bound: u64| {
-		seed ^= seed << 13;
-		seed ^= seed >> 7;
-		seed ^= seed << 17;
-		seed % bound
-	};
-	let payees = ["", "Corner Cafe", "Gas", "corner  cafe"];
-	for round in 0..300 {
-		let mut data = budget();
-		let mut typed = Vec::new();
-		for n in 0..next(14) {
-			let id = format!("t{:02}", next(40) * 100 + n);
-			let date = 8 + next(8) as u32;
-			let amount = -100 * (1 + next(2) as i64);
-			let payee = payees[next(4) as usize];
-			let mut r = entered(&id, date, amount);
-			if !payee.is_empty() {
-				let payee_id = veritas_domain::PayeeId::new(format!("p{payee}"));
-				data.payees.insert(
-					payee_id.clone(),
-					veritas_domain::Payee {
-						id: payee_id.clone(),
-						name: payee.to_owned(),
-						transfer_account: None,
-						favorite: false,
-						learn_categories: false,
-						tombstone: false,
-					},
-				);
-				r.payee = Some(payee_id);
-			}
-			if data.transactions.contains_key(&r.id) {
-				continue;
-			}
-			typed.push((id, date, amount, veritas_providers::normalize_payee(payee)));
-			data.transactions.insert(r.id.clone(), r);
-		}
-		let file: Vec<(u32, i64, String)> = (0..next(14))
-			.map(|_| {
-				(
-					8 + next(8) as u32,
-					-100 * (1 + next(2) as i64),
-					payees[next(4) as usize].to_owned(),
-				)
-			})
-			.collect();
-		let result = run(
-			&data,
-			ProviderId::OFX,
-			file.iter().map(|(d, a, p)| row(None, *d, *a, p)).collect(),
-		);
-		let normalized: Vec<(u32, i64, String)> = file
-			.iter()
-			.map(|(d, a, p)| (*d, *a, veritas_providers::normalize_payee(p)))
-			.collect();
-		let expected = reference_matches(&typed, &normalized);
-		let got: Vec<Option<(String, usize)>> = statuses(&result)
+	let mut dice = Dice(0x2545_f491_4f6c_dd1d);
+	for round in 0..600 {
+		let (here, file) = (dice.here(), dice.file());
+		let got: Vec<_> = run_lines(&budget_with(&here), &file)
 			.into_iter()
-			.map(|s| match s {
-				RowStatus::Matched { existing, others } => Some((existing.to_string(), others)),
+			.map(|status| match status {
+				RowStatus::Matched {
+					existing,
+					from,
+					others,
+				} => Some((existing.to_string(), from, others)),
 				_ => None,
 			})
 			.collect();
 		assert_eq!(
-			got, expected,
-			"round {round}: typed {typed:?}, file {file:?}"
+			got,
+			reference_matches(&here, &file),
+			"round {round}: here {here:?}, file {file:?}"
 		);
 	}
+}
+
+#[test]
+fn imported_rows_never_make_a_row_that_was_left_out_added_by_default_imp_6_4() {
+	let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+	let mut held = 0;
+	for round in 0..600 {
+		let (here, file) = (dice.here(), dice.file());
+		let typed: Vec<Here> = here
+			.iter()
+			.filter(|of| of.origin == Origin::Typed)
+			.cloned()
+			.collect();
+		let before = run_lines(&budget_with(&typed), &file);
+		let after = run_lines(&budget_with(&here), &file);
+		for (at, (before, after)) in before.iter().zip(&after).enumerate() {
+			if before.default_action() == RowAction::Skip {
+				held += 1;
+				assert_eq!(
+					after.default_action(),
+					RowAction::Skip,
+					"round {round}, row {at}: here {here:?}, file {file:?}"
+				);
+			}
+		}
+	}
+	assert!(held > 500, "only {held} rows were left out");
+}
+
+fn imported_at(data: &mut BudgetData, id: &str, d: u32, minor: i64) {
+	data.transactions
+		.insert(TransactionId::new(id), entered(id, d, minor));
+	source(data, id, "csv", None, Some(format!("print of {id}")));
+}
+
+fn matched(existing: &str, from: MatchedFrom, others: usize) -> RowStatus {
+	RowStatus::Matched {
+		existing: TransactionId::new(existing),
+		from,
+		others,
+	}
+}
+
+const INSIDE: MatchedFrom = MatchedFrom::Imported {
+	in_file_dates: true,
+};
+const OUTSIDE: MatchedFrom = MatchedFrom::Imported {
+	in_file_dates: false,
+};
+
+#[test]
+fn imp_e15_a_row_from_before_the_file_is_offered_and_the_new_one_still_added() {
+	let mut data = budget();
+	imported_at(&mut data, "last", 10, -450);
+	let file = |first: u32| {
+		vec![
+			row(Some("A"), 12, -450, "Coffee Co"),
+			row(Some("B"), first, -9_900, "Books"),
+		]
+	};
+	let at = |first| statuses(&run(&data, ProviderId::OFX, file(first)))[0].clone();
+	assert_eq!(at(12), matched("last", OUTSIDE, 0));
+	assert_eq!(at(11), matched("last", OUTSIDE, 0));
+	assert_eq!(at(10), matched("last", INSIDE, 0), "the first date counts");
+}
+
+#[test]
+fn held_back_and_duplicate_rows_count_toward_the_files_dates_imp_6_4() {
+	let mut data = budget();
+	imported_at(&mut data, "last", 10, -450);
+	source(&mut data, "gone", "ofx", Some("SEEN"), None);
+	let duplicate = run(
+		&data,
+		ProviderId::OFX,
+		vec![
+			row(Some("SEEN"), 5, -100, "Old"),
+			row(Some("A"), 12, -450, "Coffee Co"),
+		],
+	);
+	assert_eq!(statuses(&duplicate)[1], matched("last", INSIDE, 0));
+	let mut opening = row(Some("O"), 5, 70_000, "Opening");
+	opening.transfer_hint = Some("Checking".to_owned());
+	let held = run(
+		&data,
+		ProviderId::OFX,
+		vec![opening, row(Some("A"), 12, -450, "Coffee Co")],
+	);
+	assert_eq!(
+		statuses(&held),
+		vec![
+			RowStatus::HeldBack(HoldReason::TransferToSameAccount),
+			matched("last", INSIDE, 0)
+		]
+	);
+}
+
+#[test]
+fn imp_e16_one_imported_row_answers_for_one_of_two() {
+	let mut data = budget();
+	imported_at(&mut data, "one", 12, -800);
+	let result = run(
+		&data,
+		ProviderId::OFX,
+		vec![
+			row(Some("X2"), 13, -800, "X2"),
+			row(Some("X1"), 12, -800, "X1"),
+		],
+	);
+	assert_eq!(
+		statuses(&result),
+		vec![RowStatus::New, matched("one", INSIDE, 0)]
+	);
+}
+
+#[test]
+fn imp_e18_a_typed_row_beats_a_nearer_imported_one_outside_the_file() {
+	let mut data = budget();
+	let typed = entered("typed", 9, -450);
+	data.transactions.insert(typed.id.clone(), typed);
+	imported_at(&mut data, "last", 10, -450);
+	let file = vec![row(Some("A"), 11, -450, "Coffee Co")];
+	assert_eq!(
+		statuses(&run(&data, ProviderId::OFX, file)),
+		vec![matched("typed", MatchedFrom::Entered, 1)]
+	);
+}
+
+#[test]
+fn an_entered_row_is_offered_before_an_imported_one_as_near_imp_6_4() {
+	let mut data = budget();
+	imported_at(&mut data, "a", 10, -450);
+	let typed = entered("b", 12, -450);
+	data.transactions.insert(typed.id.clone(), typed);
+	let file = vec![
+		row(None, 11, -450, "Coffee Co"),
+		row(None, 10, -99, "x"),
+		row(None, 12, -98, "x"),
+	];
+	assert_eq!(
+		statuses(&run(&data, ProviderId::QIF, file))[0],
+		matched("b", MatchedFrom::Entered, 1)
+	);
+}
+
+#[test]
+fn imp_e14_a_row_the_file_already_counts_is_not_offered_again() {
+	let mut data = budget();
+	let file = || {
+		vec![
+			row(None, 15, -450, "Coffee Co"),
+			row(None, 15, -450, "Coffee Co"),
+		]
+	};
+	let first = run(&data, ProviderId::CSV, file());
+	let here = entered("one", 15, -450);
+	data.transactions.insert(here.id.clone(), here);
+	source(
+		&mut data,
+		"one",
+		"csv",
+		None,
+		Some(first.rows[0].fingerprint.clone()),
+	);
+	assert_eq!(
+		statuses(&run(&data, ProviderId::CSV, file())),
+		vec![
+			RowStatus::Duplicate(DuplicateKind::Fingerprint),
+			RowStatus::New
+		]
+	);
+}
+
+#[test]
+fn imp_e17_and_e22_two_ids_from_one_bank_are_two_rows_but_a_shared_id_is_not_an_id() {
+	let mut data = budget();
+	let here = entered("one", 10, -4_250);
+	data.transactions.insert(here.id.clone(), here);
+	source(
+		&mut data,
+		"one",
+		"ofx",
+		Some("S1"),
+		Some("other wording".to_owned()),
+	);
+	assert_eq!(
+		statuses(&run(
+			&data,
+			ProviderId::OFX,
+			vec![row(Some("S2"), 10, -4_250, "Shop")]
+		)),
+		vec![RowStatus::New]
+	);
+	assert_eq!(
+		statuses(&run(
+			&data,
+			ProviderId::MONARCH,
+			vec![row(Some("S1"), 10, -4_250, "Shop")]
+		)),
+		vec![matched("one", INSIDE, 0)],
+		"another source's id says nothing about this one"
+	);
+	assert_eq!(
+		statuses(&run(
+			&data,
+			ProviderId::OFX,
+			vec![
+				row(Some("S1"), 10, -4_250, "Shop"),
+				row(Some("S1"), 10, -1_000, "Fee")
+			]
+		)),
+		vec![matched("one", INSIDE, 0), RowStatus::New]
+	);
+}
+
+#[test]
+fn imp_e25_two_of_the_files_accounts_going_into_one_share_its_rows() {
+	let mut data = budget();
+	let typed = entered("typed", 15, -450);
+	data.transactions.insert(typed.id.clone(), typed);
+	let mut plan = plan_of(vec![
+		row(None, 15, -450, "Coffee Co"),
+		row(None, 15, -450, "Coffee Co"),
+	]);
+	plan.accounts.push(plan.accounts[0].clone());
+	plan.transactions[1].account = 1;
+	let reviews = review_together(
+		&ReviewContext {
+			data: &data,
+			target: &AccountId::new("checking"),
+			provider: ProviderId::CSV,
+			today: day(31),
+		},
+		&plan,
+		&[0, 1],
+	);
+	assert_eq!(
+		reviews.iter().flat_map(statuses).collect::<Vec<_>>(),
+		vec![matched("typed", MatchedFrom::Entered, 0), RowStatus::New]
+	);
 }

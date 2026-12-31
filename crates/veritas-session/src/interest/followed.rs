@@ -95,6 +95,9 @@ impl<'a> Followed<'a> {
 	/// Our entries are dated by their figure's day at once, and keep their
 	/// amount. One moved into days that are reconciled waits (INT-6.5).
 	fn move_entries(&self, rows: &mut Vec<Row>, today: CivilDate) -> Result<(), CoreError> {
+		if self.loans.is_empty() {
+			return Ok(());
+		}
 		let changed = crate::writes::applied(self.data, rows);
 		let linked = LinkedRows::new(&changed);
 		for loan in &self.loans {

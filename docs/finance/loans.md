@@ -46,7 +46,7 @@ Gaps in what exists today, which give wrong results and are fixed with this work
 
 ## LN-2 A bill that pays a loan
 
-**The link is the payee.** A bill or schedule whose payee is the transfer payee of a loan account pays that loan (FC-2). Bills, the loan, the forecast and interest all use this one test. There is no second field.
+**The link is the payee.** A bill or schedule whose payee is the transfer payee of a loan account pays that loan (FC-2). Bills, the loan, the forecast and interest all use this one test. There is no second field. A repeating schedule kept on the loan itself is not a linked bill. The forecast projects it as the one transfer it posts (forecasting.md FC-2), and Pause and Resume on the loan act on it.
 
 - **What counts as a loan.** An account set or labelled as an asset (House, Vehicle) never does, whatever envelope pays it. An off-budget account labelled credit card is never split and never waits: one plain transfer. A line of credit is a loan that is not a mortgage.
 - **Money coming in never pays a loan.** A line of an incoming bill that draws on a loan account (student aid, a line of credit draw) is one plain line: no interest, no escrow, and no say in which bill takes the interest. A paycheck deduction that pays a loan is money going out, but it is not split yet: also one plain line (known limit).

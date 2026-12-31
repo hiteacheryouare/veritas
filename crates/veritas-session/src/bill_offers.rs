@@ -191,7 +191,7 @@ pub(crate) fn with_file_rows(
 
 /// The rows of `review` that could pay a date some bill is waiting on: one
 /// equal to what is left of a date, or a smaller one with the bill's payee. A
-/// row that matches one already entered isn't new money, and one the bill's own
+/// row left out because it matches one already here isn't new money, and one the bill's own
 /// rule links and pays whole needs no offer.
 pub(crate) fn offers(
 	linked_rows: &LinkedRows,
@@ -204,11 +204,12 @@ pub(crate) fn offers(
 		.rows
 		.iter()
 		.filter(|row| {
-			row.status.allows(RowAction::Add)
-				&& !matches!(
-					row.status,
-					RowStatus::Matched { .. } | RowStatus::Interest(_)
-				)
+			row.status.is_new()
+				|| (row.status.allows(RowAction::Add)
+					&& !matches!(
+						row.status,
+						RowStatus::Matched { .. } | RowStatus::Interest(_)
+					))
 		})
 		.filter_map(|row| Some((row.index, staged.transactions.get(row.index)?)))
 		.filter(|(_, row)| row.splits.is_empty() && row.amount != Money::ZERO)

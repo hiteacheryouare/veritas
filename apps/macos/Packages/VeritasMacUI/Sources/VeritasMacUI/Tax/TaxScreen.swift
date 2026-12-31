@@ -241,6 +241,7 @@ private struct BucketRow: View {
 					Text(note)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
+						.multilineTextAlignment(.trailing)
 				}
 			}
 			.padding(.horizontal, Spacing.s4)
