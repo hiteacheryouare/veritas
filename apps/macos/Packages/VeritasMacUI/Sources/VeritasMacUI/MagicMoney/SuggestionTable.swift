@@ -184,7 +184,7 @@ private struct EnvelopeTable: View {
 					name(MagicMoneyWords.toBudget(in: pair.month))
 						.accessibilityLabel(table.spoken(pair))
 						.padding(.top, Spacing.s2)
-					blank.gridCellColumns(3)
+					blanks(3)
 					figures(before: table.format.currency(pair.before), after: table.format.currency(pair.after), tone: pair.afterTone.design)
 				}
 				.valueChange(pair)
@@ -204,6 +204,8 @@ private struct EnvelopeTable: View {
 
 	private var blank: some View { Color.clear.frame(width: 0, height: 0) }
 
+	private func blanks(_ count: Int) -> some View { ForEach(0..<count, id: \.self) { _ in blank } }
+
 	private var rule: some View {
 		CardRule()
 			.gridCellUnsizedAxes(.horizontal)
@@ -218,7 +220,7 @@ private struct EnvelopeTable: View {
 			}
 			.frame(minWidth: nameWidth, idealWidth: nameWidth, maxWidth: .infinity, alignment: .leading)
 			ForEach(titles, id: \.self) { title in
-				blank.gridCellColumns(2)
+				blanks(2)
 				Text(title)
 					.fontWeight(.semibold)
 					.fixedSize()
@@ -247,7 +249,7 @@ private struct EnvelopeTable: View {
 					.allowsHitTesting(checks != nil)
 					.marksBounds(of: change.id)
 					.padding(.top, Spacing.s2)
-				if line.figures.count == 1 { blank.gridCellColumns(3) }
+				if line.figures.count == 1 { blanks(3) }
 				ForEach(line.figures) { figure in
 					figures(before: figure.before, after: figure.after, tone: figure.tone, isQuiet: isQuiet, isSecond: figure.id == line.figures.last?.id)
 				}
@@ -257,6 +259,7 @@ private struct EnvelopeTable: View {
 			if reasonIsWide {
 				ReasonText(text: reason)
 					.accessibilityHidden(checks != nil)
+					.padding(.leading, checks == nil ? 0 : Spacing.s5)
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.gridCellUnsizedAxes(.horizontal)
 					.marksBounds(of: change.id)

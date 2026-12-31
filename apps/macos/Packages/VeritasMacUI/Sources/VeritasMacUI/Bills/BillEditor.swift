@@ -187,13 +187,7 @@ struct BillEditor: View {
 
 	private var filing: some View {
 		GroupedRows {
-			LabeledRow("Type") {
-				Picker("Type", selection: Binding(get: { editing.filing }, set: { editing.pickedFiling = $0 })) {
-					ForEach(editing.form?.filings ?? [editing.filing], id: \.self) { Text(BillWords.filing($0)).tag($0) }
-				}
-				.segmentedChoice()
-				.accessibilityIdentifier("billEditor.filing")
-			}
+			BillTypeRow(filings: editing.form?.filings ?? [editing.filing], selection: Binding(get: { editing.filing }, set: { editing.pickedFiling = $0 }))
 			divider
 			LabeledRow("Icon") {
 				HStack(spacing: Spacing.s2) {
@@ -322,6 +316,7 @@ struct BillEditor: View {
 					}
 				if let principalProblem {
 					ProblemNote(text: principalProblem)
+						.frame(maxWidth: .infinity, alignment: .leading)
 						.padding(.horizontal, Spacing.s4)
 						.padding(.bottom, Spacing.s2)
 						.accessibilityIdentifier("billEditor.principal.problem")
