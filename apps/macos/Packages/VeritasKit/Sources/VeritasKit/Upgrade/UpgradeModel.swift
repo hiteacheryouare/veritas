@@ -386,6 +386,11 @@ public final class UpgradeModel: Identifiable {
 		return nil
 	}
 
+	/// What the checked rows say they'll do.
+	private var checkedProposals: [String: MigrationProposal] {
+		Dictionary(visible.filter { ticked.contains($0.key) }.map { ($0.key, $0.proposal) }, uniquingKeysWith: { first, _ in first })
+	}
+
 	/// The page's one button. MIG-1.5: everything checked goes in as one command and one undo step.
 	/// `false` when there's something to see to first, and then nothing is written.
 	@discardableResult
@@ -398,12 +403,15 @@ public final class UpgradeModel: Identifiable {
 		isApplying = true
 		defer { isApplying = false }
 		// A type changed just before the press is still being read, and the rows here are from before it.
+		let seen = checkedProposals
 		while loaded != loads {
 			await load()
 			guard suggestions != nil, failure == nil else { return false }
 		}
 		problem = nil
 		missing = nil
+		// The new rows may be checked differently or do something else, and only what the person has seen goes in.
+		guard checkedProposals == seen else { return false }
 		typing.values.forEach { $0.cancel() }
 		if let first = await firstMissingTarget() {
 			opened.insert(first.key)

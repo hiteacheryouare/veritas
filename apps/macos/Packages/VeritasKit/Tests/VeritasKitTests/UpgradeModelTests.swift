@@ -513,13 +513,15 @@ struct UpgradeModelTests {
 		#expect(UpgradeWords.why(goal, format: MoneyFormat()) == ["It names a target of $3,000.00."])
 	}
 
-	/// Pressing the button while a changed account type is still being read waits for the rows it brings.
-	@Test func theButtonWaitsForAChangedAccountTypeToBeRead() async throws {
+	/// Pressing the button while a changed account type is still being read waits for the rows it brings. When they
+	/// come checked differently or do something else, nothing goes in until the person has seen them and presses again.
+	@Test(arguments: [(before: CategoryKind?.some(.savings), after: CategoryKind?.some(.savings)), (.savings, nil), (nil, .savings), (.savings, .debtPrincipal)])
+	func theButtonWaitsForAChangedAccountTypeToBeRead(carLoan: (before: CategoryKind?, after: CategoryKind?)) async throws {
 		let session = UpgradeSession()
 		session.carLoanConfidence = .preTicked
-		session.typeChangeRemovesCarLoan = true
+		session.carLoanKind = { typeChanged in typeChanged ? carLoan.after : carLoan.before }
 		let (model, _) = await openUpgrade(session)
-		#expect(model.ticked.contains("kind:carloan"))
+		#expect(model.ticked.contains("kind:carloan") == (carLoan.before != nil))
 		let gate = ImportGate()
 		session.suggestionsGate = gate
 		let row = try #require(model.accountRows.first)
@@ -528,11 +530,17 @@ struct UpgradeModelTests {
 		let pressing = Task { await model.setUp() }
 		for _ in 0..<20 { await Task.yield() }
 		gate.open()
-		#expect(await pressing.value)
+		let unchanged = carLoan.before == carLoan.after
+		#expect(await pressing.value == unchanged)
 		await choosing.value
+		#expect(model.ticked.contains("kind:carloan") == (carLoan.after != nil))
+		if !unchanged {
+			#expect(session.applied.isEmpty && model.problem == nil && !model.isApplying, "the new rows are on the page first")
+			#expect(await model.setUp())
+		}
 		let sent = try #require(session.applied.first)
 		#expect(session.applied.count == 1 && sent.accountTypes == model.pending)
-		#expect(!sent.items.contains { $0.key == "kind:carloan" }, "the row from before the change isn't sent")
+		#expect(sent.items.contains { $0.key == "kind:carloan" } == (carLoan.after != nil), "what's sent is what the page shows")
 	}
 
 	/// MIG-2.4 and DEBT-8.1.
@@ -681,7 +689,8 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var noSuggestions = false
 	@Guarded var goalConfidence = MigrationConfidence.preTicked
 	@Guarded var schedules = [suggestion("bill:netflix", .bill, name: "Netflix", confidence: .preTicked, filing: .bill)]
-	@Guarded var typeChangeRemovesCarLoan = false
+	/// What the car loan's row proposes before and after an account type changes. Nil leaves the row out.
+	@Guarded var carLoanKind: @Sendable (_ typeChanged: Bool) -> CategoryKind? = { _ in .debtPrincipal }
 	/// Holds the next list until it's let go.
 	@Guarded var suggestionsGate: ImportGate?
 	@Guarded var readOnly: ReadOnlyKind?
@@ -749,11 +758,13 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 			await gate.wait()
 		}
 		if noSuggestions { return [] }
+		var carLoan = suggestion("kind:carloan", .kind, name: "Car Loan", confidence: carLoanConfidence)
+		carLoan.proposal.kind = carLoanKind(!accountTypes.isEmpty)
 		let unsure = hasUnsureGoal ? [suggestion("goal:repairs", .goal, name: "Repairs", confidence: .shown)] : []
 		return unsure + [
 			suggestion("goal:vacation", .goal, name: "Vacation", confidence: goalConfidence, target: 300_000, hiddenGoalsGroup: goalsGroupHidden ? "Goals" : nil),
 			suggestion("goal:vacation2", .goal, name: "Vacation", confidence: goalConfidence, target: 100_000, blockedBy: "goal:vacation")
-		] + (typeChangeRemovesCarLoan && !accountTypes.isEmpty ? [] : [suggestion("kind:carloan", .kind, name: "Car Loan", confidence: carLoanConfidence)]) + schedules
+		] + (carLoan.proposal.kind == nil ? [] : [carLoan]) + schedules
 	}
 
 	func bills(today: String) async throws -> [BillSummary] {
