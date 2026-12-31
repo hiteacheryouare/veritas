@@ -136,7 +136,7 @@ enum PictureHousehold {
 		let bought = CardLoad(amount: 5_000, date: "2026-11-28", source: .alreadyHad, payee: nil, notes: nil)
 		try await card(.storedValue(kind: .gift, name: "Paper Lantern Books", load: bought, envelope: .giftCards, followsPurchases: true), design: "books")
 		let loaded = CardLoad(amount: 2_360, date: "2026-12-01", source: .alreadyHad, payee: nil, notes: nil)
-		try await card(.storedValue(kind: .transit, name: "Metro Card", load: loaded, envelope: .none, followsPurchases: false), design: "crossing")
+		try await card(.storedValue(kind: .transit, name: "Tram Card", load: loaded, envelope: .none, followsPurchases: false), design: "crossing")
 		try await card(.face(kind: .debit, name: "Everyday Debit", accountId: try account("Checking"), print: CardPrint(lastFour: "0077", nameOnCard: nil)), design: "kingfisher")
 		let movies = CardLoad(amount: 2_500, date: "2026-11-20", source: .alreadyHad, payee: nil, notes: nil)
 		try await card(.storedValue(kind: .gift, name: "Velvet Moth Cinema", load: movies, envelope: .giftCards, followsPurchases: true), design: "movies")
