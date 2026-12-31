@@ -237,7 +237,7 @@ enum Picture {
 	static func frame(of identifier: String, in view: NSView) throws -> CGRect {
 		let window = try #require(view.window)
 		let element = try #require(try element(identifier, in: view), "\(identifier) is on screen")
-		let screen = try #require((element.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: "AXFrame")?.takeUnretainedValue() as? NSValue)?.rectValue, "\(identifier) has a frame")
+		let screen = try #require((element.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue, "\(identifier) has a frame")
 		let inWindow = window.convertFromScreen(screen)
 		return view.convert(inWindow, from: nil)
 	}
