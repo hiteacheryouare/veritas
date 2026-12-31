@@ -94,6 +94,23 @@ struct BillEditorSavesTests {
 		}
 	}
 
+	@Test func changingOnlyTheTypeKeepsAnIncomeEnvelope() async throws {
+		try await RealBudget.with { budget in
+			let (model, places) = try await open(budget)
+			let salary = try income(model)
+			let bill = try #require(await stored(model, own: F.checking, other: .account(accountId: places.brokerage), amount: -30_000, envelope: salary, filedAs: .bill))
+			var editing = try await opened(model, bill)
+			editing.pickedFiling = .scheduled
+			#expect(await model.read(&editing))
+			#expect(editing.parties.happens == .moveMoney && editing.form?.envelopes == .noIncome)
+			#expect(editing.draft.categoryId == salary)
+			#expect(await model.readForSaving(&editing))
+			#expect(await model.save(editing))
+			let saved = try #require(model.bills.first { $0.id == bill.id })
+			#expect(saved.filing == .scheduled && saved.categoryId == salary)
+		}
+	}
+
 	@Test func anIncomeEnvelopeGoesOnlyWhenTheAccountsChange() async throws {
 		try await RealBudget.with { budget in
 			let (model, places) = try await open(budget)

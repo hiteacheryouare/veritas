@@ -85,7 +85,7 @@ public struct BillEditing: Hashable, Sendable {
 	mutating func take(_ form: BillForm, isIncome: (String?) -> Bool) {
 		parties = form.parties
 		self.form = form
-		let hasChanged = isNew || parties != opened
+		let hasChanged = isNew || parties.from != opened.from || parties.to != opened.to
 		func fits(_ envelope: String?) -> Bool { !hasChanged || form.envelopes != .noIncome || !isIncome(envelope) }
 		if let before = dropped, !form.dropsEnvelope, fits(before.envelope) {
 			if !isNew || draft.categoryId == nil { draft.categoryId = before.envelope }
