@@ -745,12 +745,18 @@ impl Forecaster<'_> {
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
 		let mut dues = Vec::new();
-		for (at, (bill, _)) in bills.iter().enumerate() {
+		for (at, (bill, (own, ..))) in bills.iter().enumerate() {
 			for due in &bill.dues {
+				let takes_charges = coming.takes_interest(loan, &bill.schedule, due.date)?;
 				let of_loan = LoanDue {
 					date: due.date,
 					amount: due.amount.checked_neg()?,
-					takes_charges: coming.takes_interest(loan, &bill.schedule, due.date)?,
+					takes_charges,
+					escrow: if takes_charges {
+						own.escrow
+					} else {
+						Money::ZERO
+					},
 				};
 				dues.push((of_loan, at, due.certainty));
 			}
@@ -773,6 +779,7 @@ impl Forecaster<'_> {
 				from: bill.account.clone(),
 				name: own.name.clone(),
 				principal_category: own.principal_category.clone(),
+				escrow_category: own.escrow_category.clone(),
 				..payment.clone()
 			};
 			let mut split = LoanSplit::default();
@@ -826,13 +833,8 @@ impl Forecaster<'_> {
 			if owing.owed == Money::ZERO {
 				break;
 			}
-			let escrow = if due.takes_charges {
-				payment.escrow
-			} else {
-				Money::ZERO
-			};
-			let parts =
-				payment.pay((due.date, due.amount), (owing.interest, escrow), owing.owed)?;
+			let charges = (owing.interest, due.escrow);
+			let parts = payment.pay((due.date, due.amount), charges, owing.owed)?;
 			coming.paid(&payment.loan, bill, due.date, &parts.lines())?;
 			all.push((at, parts));
 		}

@@ -236,6 +236,7 @@ impl LoanPayment {
 				date: *date,
 				amount: *amount,
 				takes_charges: true,
+				escrow: self.escrow,
 			})
 			.collect();
 		let mut split = LoanSplit::default();
@@ -291,17 +292,17 @@ impl LoanPayment {
 				.filter(|paid| paid.is_ahead && Some(paid.month) >= counted)
 				.map(|paid| paid.principal);
 			let later = Money::checked_sum(later)?;
-			let escrow = if is_paid_off_ahead {
-				Money::ZERO
-			} else {
-				self.escrow
-			};
 			for (at, due) in (start..).zip(&of_month) {
 				let (date, payment) = (&due.date, &due.amount);
-				let (interest, escrow) = if due.takes_charges {
-					(shares.next().unwrap_or(0), escrow)
+				let interest = if due.takes_charges {
+					shares.next().unwrap_or(0)
 				} else {
-					(0, Money::ZERO)
+					0
+				};
+				let escrow = if is_paid_off_ahead {
+					Money::ZERO
+				} else {
+					due.escrow
 				};
 				if is_paid_off_ahead && self.rates.on(*date).is_none() {
 					continue;
@@ -405,8 +406,9 @@ impl LoanPayment {
 pub(crate) struct LoanDue {
 	pub(crate) date: CivilDate,
 	pub(crate) amount: Money,
-	/// It takes the month's interest and the escrow. The rest is principal.
+	/// It takes the month's interest and its bill's escrow. The rest is principal.
 	pub(crate) takes_charges: bool,
+	pub(crate) escrow: Money,
 }
 
 /// One payment to a loan, as magnitudes.

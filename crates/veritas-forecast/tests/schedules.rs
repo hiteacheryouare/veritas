@@ -1732,6 +1732,60 @@ fn fc_2_bills_that_tie_share_a_months_interest_and_stop_at_the_payoff() {
 	assert!(flows.flows.iter().any(|flow| flow.account == acct("A")));
 }
 
+/// loans.md LN-3: escrow is what this bill last paid.
+#[test]
+fn fc_2_each_bill_on_a_loan_repeats_its_own_escrow() {
+	let mut book = Book::household();
+	book.account("A", false);
+	let parts = [("Loan interest", 5_525), ("Electric", 4_000)];
+	last_payment(&mut book, 1_200_000, 30_475, &parts);
+	let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+	(meta.loan_payment, meta.loan_payment_day) = (None, None);
+	book.row_with_id("nov", "A", "2026-11-01", -80_000).split = SplitRole::Parent;
+	book.transfer("A", "LOAN", "2026-11-01", -65_475)
+		.in_category("Loan principal")
+		.child_of("nov");
+	for (category, amount) in [("Loan interest", 5_525), ("Groceries", 9_000)] {
+		let line = book.spend(category, "2026-11-01", -amount);
+		line.account = acct("A");
+		line.child_of("nov");
+	}
+	let mut every_other = monthly_on("2027-01-01");
+	every_other["interval"] = json!(2);
+	for (name, account, when, amount) in [
+		("Small", "CHK", monthly_on("2027-01-01"), -40_000),
+		("Big", "A", every_other, -80_000),
+	] {
+		named_move(
+			&mut book,
+			name,
+			(account, "LOAN"),
+			(when, "2027-01-01"),
+			amount,
+		);
+	}
+	let flows = at_year_end(&book);
+	let escrow = |account: &str, on: &str| -> Vec<(i64, String)> {
+		let on_day = flows.flows.iter().filter(|flow| flow.date == date(on));
+		on_day
+			.filter(|flow| flow.account == acct(account) && flow.kind == FlowKind::Expense)
+			.filter(|flow| flow.category != Some(cat("Loan interest")))
+			.map(|flow| {
+				let category = flow.category.as_ref().unwrap();
+				(-flow.amount.minor(), category.to_string())
+			})
+			.collect()
+	};
+	let (small, big) = (
+		(4_000, "Electric".to_owned()),
+		(9_000, "Groceries".to_owned()),
+	);
+	assert_eq!(escrow("CHK", "2027-01-01"), std::slice::from_ref(&small));
+	assert_eq!(escrow("A", "2027-01-01"), [big]);
+	assert_eq!(escrow("CHK", "2027-02-01"), [small]);
+	assert!(escrow("A", "2027-02-01").is_empty());
+}
+
 #[test]
 fn fc_2_a_loan_that_never_owed_anything_is_listed_and_one_paid_off_is_not() {
 	let reason = "nothing owed on this loan is recorded yet, so we can't work out its payments until you enter what you owe.";
