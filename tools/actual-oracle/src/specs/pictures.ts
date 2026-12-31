@@ -92,7 +92,8 @@ const payees = {
 	county: id('payee', 'county'),
 	cinema: id('payee', 'cinema'),
 	records: id('payee', 'records'),
-	chimney: id('payee', 'chimney')
+	chimney: id('payee', 'chimney'),
+	snow: id('payee', 'snow')
 };
 
 const MORTGAGE_START = 31_850_000;
@@ -209,7 +210,8 @@ const structure = (): Op[] => [
 			[payees.county, 'County Tax Office'],
 			[payees.cinema, 'Starlight Cinema'],
 			[payees.records, 'Groove Street Records'],
-			[payees.chimney, 'Hearthside Chimney']
+			[payees.chimney, 'Hearthside Chimney'],
+			[payees.snow, 'Kettle Creek Snow Removal']
 		] as const
 	).map(([payee, name]): Op => ({ op: 'createPayee', id: payee, name })),
 
@@ -388,7 +390,7 @@ const build = (): Op[] => {
 
 		if (month === '2025-07') out(checking, 'vet', '2025-07-18', 34_000, payees.vet, envelope.vet, { notes: 'Dental cleaning' });
 		if (month === '2025-09') out(checking, 'roof', '2025-09-23', 385_000, payees.roofer, envelope.homeRepairs, { notes: 'Roof repair after the storm' });
-		if (month === '2026-02') out(checking, 'water-heater', '2026-02-17', 142_000, payees.plumber, envelope.homeRepairs, { notes: 'New water heater' });
+		if (month === '2026-02') out(checking, 'water-heater', '2026-02-17', 142_000, payees.plumber, envelope.homeRepairs, { notes: 'New water heater', schedule: scheduleId('water-heater') });
 		if (month === '2026-04') out(checking, 'checkup', '2026-04-02', 8_500, payees.clinic, envelope.medical, { notes: 'Checkup copay' });
 		if (month === '2025-11') out(card, 'winter-gear', '2025-11-08', 21_400, payees.hardware, envelope.household, { notes: 'Snow shovel and salt' });
 		if (month === LAST_MONTH) {
@@ -569,6 +571,10 @@ const schedules = (): Op[] => [
 	{ op: 'createSchedule', id: scheduleId('studio'), name: 'Paycheck', postsTransaction: false, payee: payees.studio, account: accounts.checking, amount: STUDIO_PAY, amountOp: 'is', date: monthly('2025-01-15', { patterns: [{ type: 'day', value: 15 }, { type: 'day', value: -1 }] }) },
 	{ op: 'createSchedule', id: scheduleId('schools'), name: 'School Paycheck', postsTransaction: false, payee: payees.schools, account: accounts.checking, amount: SCHOOL_PAY, amountOp: 'is', date: { start: '2025-01-03', frequency: 'weekly', interval: 2, patterns: [], skipWeekend: false, weekendSolveMode: 'after', endMode: 'never' } },
 	{ op: 'createSchedule', id: scheduleId('chimney'), name: 'Chimney Inspection', postsTransaction: false, payee: payees.chimney, account: accounts.checking, amount: -6_200, amountOp: 'is', date: '2026-12-07' },
+	{ op: 'createSchedule', id: scheduleId('snow'), name: 'Snow Removal', postsTransaction: false, payee: payees.snow, account: accounts.checking, amount: -9_000, amountOp: 'is', date: '2026-11-27' },
+	{ op: 'createSchedule', id: scheduleId('weekly-savings'), name: 'Weekly Savings', postsTransaction: false, payee: { transferTo: accounts.savings }, account: accounts.checking, amount: -50_000, amountOp: 'is', date: { start: '2026-12-21', frequency: 'weekly', interval: 1, patterns: [], skipWeekend: false, weekendSolveMode: 'after', endMode: 'never' } },
+	{ op: 'createSchedule', id: scheduleId('allowance'), name: 'Cash Allowance', postsTransaction: false, payee: { transferTo: accounts.cash }, account: accounts.checking, amount: -4_000, amountOp: 'is', date: monthly('2026-01-02') },
+	{ op: 'createSchedule', id: scheduleId('water-heater'), name: 'Water Heater', postsTransaction: false, payee: payees.plumber, account: accounts.checking, amount: -142_000, amountOp: 'is', date: '2026-02-17' },
 	{ op: 'createSchedule', id: scheduleId('tires'), name: 'New Tires', postsTransaction: false, payee: payees.hardware, account: accounts.card, amount: -64_000, amountOp: 'is', date: '2026-12-19' },
 	{ op: 'createSchedule', id: scheduleId('refund'), name: 'Tax Refund', postsTransaction: false, account: accounts.checking, amount: 121_000, amountOp: 'is', date: '2027-03-12' }
 ];

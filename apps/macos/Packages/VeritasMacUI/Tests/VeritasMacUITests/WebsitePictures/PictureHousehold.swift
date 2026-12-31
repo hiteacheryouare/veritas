@@ -160,6 +160,9 @@ enum PictureHousehold {
 			try #require(await bills.setIcon(try bill(name, in: bills).id, .icon(icon)) { Issue.record("\(name): \($0)") })
 		}
 		try #require(await bills.pause(try bill("Gym", in: bills).id), "the gym is paused")
+		let automations = BillsModel(workspace: workspace, page: .automations)
+		await automations.load()
+		try #require(await automations.pause(try bill("Cash Allowance", in: automations).id), "the cash allowance is paused")
 
 		for name in ["Savings", "Brokerage", "Mortgage", "Car Loan"] {
 			let register = RegisterModel(workspace: workspace, scope: .account(accountId: try account(name)))

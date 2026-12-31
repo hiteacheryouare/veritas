@@ -36,6 +36,17 @@ struct PictureHouseholdTests {
 			let states = (1...14).flatMap { calendar.day(String(format: "2026-12-%02d", $0))?.entries.map(\.state) ?? [] }
 			#expect(states.filter { $0 == .missed }.count == 1)
 			#expect(states.filter { $0 == .paid }.count == 4)
+
+			let automations = BillsModel(workspace: workspace, page: .automations)
+			await automations.load()
+			let scheduled = try #require(automations.automations)
+			#expect(scheduled.needsYou.map(\.shownName) == ["Snow Removal"])
+			#expect(scheduled.needsYou.first?.status == .missed)
+			let weekly = try #require(scheduled.comingUp.first { $0.shownName == "Weekly Savings" })
+			#expect(weekly.date == "2026-12-21")
+			#expect(automations.route(try #require(automations.bill(weekly.billId))) == "Checking → Savings")
+			#expect(scheduled.paused.map(\.shownName) == ["Cash Allowance"])
+			#expect(scheduled.finished.map(\.shownName) == ["Water Heater"])
 		}
 	}
 }
