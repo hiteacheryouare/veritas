@@ -62,6 +62,18 @@ enum PagePictures {
 				try await Picture.take("statements", [.light, .dark], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 1_140)))
 			}
 		},
+		WebsitePicture(name: "forecast", appearances: [.light, .dark]) {
+			try await PictureHousehold.open { workspace in
+				let forecast = ForecastModel(workspace: workspace, today: { PictureHousehold.today })
+				await forecast.load()
+				try #require(forecast.horizon == 12 && forecast.selected != nil && !forecast.goalRows.isEmpty, "a year ahead, with the goals")
+				let window = Picture.stage(CGSize(width: width, height: 1_300)) {
+					ForecastScreen(workspace: workspace, model: forecast)
+				}
+				defer { window.close() }
+				try await Picture.take("forecast", [.light, .dark], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 840)))
+			}
+		},
 		WebsitePicture(name: "wrapped-story", appearances: [.dark]) {
 			try await wrapped { workspace, model in
 				let biggest = try #require(model.moments.firstIndex { $0.kind == .shape }, "the year has a biggest month")
