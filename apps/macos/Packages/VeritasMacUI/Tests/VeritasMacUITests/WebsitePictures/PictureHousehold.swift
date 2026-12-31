@@ -18,6 +18,7 @@ enum PictureHousehold {
 
 	static func open<T>(_ body: (WorkspaceModel) async throws -> T) async throws -> T {
 		AppPreferences.store.set(false, forKey: SeasonalSettings.enabledKey)
+		if Picture.asked != nil { AppClock.pin(day: today) }
 		defer { AppPreferences.store.removeObject(forKey: SeasonalSettings.enabledKey) }
 		return try await AppClock.$override.withValue(AppClock(day: today)) {
 			let scratch = URL.temporaryDirectory.appending(path: "veritas-pictures-\(UUID().uuidString)", directoryHint: .isDirectory)
