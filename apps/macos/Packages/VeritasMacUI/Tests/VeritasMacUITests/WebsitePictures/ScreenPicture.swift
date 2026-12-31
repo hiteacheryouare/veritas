@@ -46,12 +46,12 @@ enum ScreenPicture {
 	/// window's buttons draw as they do in use. The window ignores the pointer, so nothing under it hovers.
 	static func bringForward(_ window: NSWindow) async throws {
 		useProcessDefaults()
+		keepPointerOut()
 		window.ignoresMouseEvents = true
 		window.acceptsMouseMovedEvents = false
 		NSApp.setActivationPolicy(.regular)
 		try await runApp()
 		window.makeFirstResponder(nil)
-		keepClear(ofPointer: window)
 		window.makeKeyAndOrderFront(nil)
 		window.makeMain()
 		NSApp.activate(ignoringOtherApps: true)
@@ -62,28 +62,56 @@ enum ScreenPicture {
 		try #require(NSApp.isActive, "the test process is the active app")
 		try #require(window.isKeyWindow && window.isMainWindow, "the picture's window is key and main")
 		overlayScrollers(in: window.contentView)
+		endHover(in: window)
+	}
+
+	private static var isPointerKeptOut = false
+
+	/// SwiftUI reads where the pointer is when a view appears, so a row under the real pointer opens hovered. This
+	/// process alone is told the pointer is far off screen; the real pointer doesn't move.
+	static func keepPointerOut() {
+		guard !isPointerKeptOut else { return }
+		isPointerKeptOut = true
+		if let real = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.mouseLocation)),
+		   let away = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.pictureMouseLocation)) {
+			method_exchangeImplementations(real, away)
+		}
+		if let real = class_getInstanceMethod(NSWindow.self, #selector(getter: NSWindow.mouseLocationOutsideOfEventStream)),
+		   let away = class_getInstanceMethod(NSWindow.self, #selector(getter: NSWindow.pictureMouseLocation)) {
+			method_exchangeImplementations(real, away)
+		}
 	}
 
 	private static var isRunningApp = false
 
-	/// A view under the pointer when it appears draws as hovered, whatever the window ignores, so the window opens
-	/// beside the pointer instead of under it: wholly on screen if it fits, and otherwise running off the right
-	/// edge, which the window server still draws.
-	private static func keepClear(ofPointer window: NSWindow) {
-		let pointer = NSEvent.mouseLocation
-		guard window.frame.insetBy(dx: -24, dy: -24).contains(pointer), let screen = window.screen ?? NSScreen.main else { return }
-		var frame = window.frame
-		let visible = screen.visibleFrame
-		if pointer.x - 40 - frame.width >= visible.minX {
-			frame.origin.x = pointer.x - 40 - frame.width
-		} else if pointer.y - 40 - frame.height >= visible.minY {
-			frame.origin.y = pointer.y - 40 - frame.height
-		} else if pointer.y + 40 + frame.height <= visible.maxY {
-			frame.origin.y = pointer.y + 40
-		} else {
-			frame.origin.x = pointer.x + 40
+	/// A view under the pointer draws as hovered whatever the window ignores, and a titled window this size can't
+	/// open clear of the pointer on a laptop screen. Telling each tracking area the pointer has left ends the hover
+	/// without moving the real pointer.
+	static func endHover(in window: NSWindow) {
+		let outside = NSPoint(x: -200, y: -200)
+		let now = ProcessInfo.processInfo.systemUptime
+		guard
+			let moved = NSEvent.mouseEvent(
+				with: .mouseMoved, location: outside, modifierFlags: [], timestamp: now, windowNumber: window.windowNumber,
+				context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+			),
+			let exited = NSEvent.enterExitEvent(
+				with: .mouseExited, location: outside, modifierFlags: [], timestamp: now, windowNumber: window.windowNumber,
+				context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+			)
+		else { return }
+		for view in views(in: window.contentView) {
+			for area in view.trackingAreas {
+				guard let owner = area.owner as? NSResponder else { continue }
+				if area.options.contains(.mouseMoved) { owner.mouseMoved(with: moved) }
+				if area.options.contains(.mouseEnteredAndExited) { owner.mouseExited(with: exited) }
+			}
 		}
-		window.setFrame(frame, display: false)
+	}
+
+	private static func views(in view: NSView?) -> [NSView] {
+		guard let view else { return [] }
+		return [view] + view.subviews.flatMap(views)
 	}
 
 	/// A test process never runs AppKit's event loop, so macOS's activation never reaches it, and any event that
@@ -163,4 +191,12 @@ enum ScreenPicture {
 		cropped.size = rect.size
 		return cropped
 	}
+}
+
+extension NSEvent {
+	@objc fileprivate class var pictureMouseLocation: NSPoint { NSPoint(x: -10_000, y: -10_000) }
+}
+
+extension NSWindow {
+	@objc fileprivate var pictureMouseLocation: NSPoint { NSPoint(x: -10_000, y: -10_000) }
 }
