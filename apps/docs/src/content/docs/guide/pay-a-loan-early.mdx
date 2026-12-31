@@ -1,0 +1,81 @@
+---
+title: Pay extra on a loan, pay ahead or pay it off
+description: Put extra money toward a loan's principal, pay ahead when your lender moves the due date, and record the last payment and any refund after it.
+section: guide
+group: accounts
+order: 8
+updated: 2026-12-30
+faq:
+  - q: I paid extra. Should I skip next month's payment?
+    a: Only if your lender's statement shows nothing due next month. If a payment is still due, the lender put the extra toward principal, and the bill stays as it is.
+  - q: Why is my loan's bill still due in full after I paid extra?
+    a: Veritas never assumes your lender moved the due date. Extra money goes to principal, and the next date stays due until you skip it or change its amount to match your statement.
+  - q: Do I need a bill to pay extra?
+    a: No. Move money from checking to the loan records a payment of any amount on any day, split into principal and interest the way your lender's statement shows it.
+related:
+  - guide/loan-bills
+  - guide/loans-and-assets
+  - guide/move-money
+  - guide/bills
+  - guide/reconcile
+  - guide/sell-or-end-a-loan
+  - guide/refinance-or-move-a-loan
+---
+
+A bonus lands, or a tax refund, and some of it is going to the car loan. What that money does depends on your lender. Many put money marked as extra toward the principal, so you owe less and next month's payment is due as usual. Others move your due date forward, so the next payment is already covered. Your statement says which one yours did, and Veritas records either with tools you already use: the loan's bill, **Skip Once** and Move money.
+
+This page assumes the loan has a bill that pays it, as [Bills that pay a loan](../loan-bills/) sets up. A loan without one works too, with [Move money](../move-money/#pay-a-loan) in place of **Mark Paid…**.
+
+## Pay more than the bill
+
+When the extra goes with a regular payment, press **Mark Paid…** on the loan's bill and type the whole amount you sent. The sheet opens with the interest and escrow it expects for that date, and **Principal** takes whatever is left, so when only one date is waiting, everything above the bill goes to principal. If you've missed a date, the money pays every date that's already due, oldest first, before any of it counts as extra. It never pays a date still to come. If your statement divided the payment differently, change the interest or escrow to match it, and Principal follows.
+
+The bill's next date stays due in full, which is right when the lender applied the extra to principal and still expects next month's payment. On a mortgage set to We add it, that next date waits for you to press Mark Paid…, because the bill's amount is no longer what you paid last time.
+
+## Pay ahead when your lender moves the due date
+
+Some lenders treat extra money as an early payment instead. The statement shows nothing due next month, or a due date a month or more later than usual. Record the payment the same way, with **Mark Paid…** and the whole amount, and then tell the bill which dates the money covered:
+
+- For each date your statement shows as paid, choose **Skip Once** from the bill card's **⋯** menu, or right-click the card. A skipped date drops out of Left to pay, the reminders and the forecast, and records no transaction.
+- For a date your statement shows as partly covered, choose **Change Amount for** that date from the same menu, as in **Change Amount for Feb 1…**, and type what's still due on it.
+
+Each is one step on **Edit › Undo**, so you can put a date back if the statement turns out to say something else.
+
+A mortgage lender that holds an early payment as a prepaid installment uses it for that month's whole payment, interest and escrow included, rather than putting it all toward principal. In that case, type the interest and escrow your statement shows for both months into the Mark Paid sheet, so Principal is only what's left, and then skip the month the payment covered. The second month's interest is usually a little less than a whole month's, and Veritas still counts that month as paid. The next time you press Mark Paid…, Escrow opens at the doubled figure from that payment, so type the one month's escrow from your statement over it.
+
+Paying next month's bill early on its own day needs none of this. Once this month's date is paid, the card moves on to next month's, and **Mark Paid…** pays that one whenever you send it.
+
+## An extra payment between bills
+
+Money you send on its own, partway through the month, isn't one of the bill's dates. Choose **Transactions › Move Money…**, with checking as From and the loan as To, and type the amount. The sheet asks **How much is principal, and how much is interest?** and fills in escrow from your last payment to the loan. Change the parts to what your lender's statement shows, so a payment the lender put entirely toward principal has 0 interest and 0 escrow. On a loan whose interest builds by the month, this month's interest still comes with the regular payment. On one whose interest builds every day, Veritas counts the next interest from this payment's date, so if your statement still shows the earlier interest as owed, type the lender's figure over Interest on your next payment.
+
+What Interest starts with depends on how the loan's interest builds, when it's set up in Loan Details…:
+
+- **Every day**, like most car and student loans: the interest built up since your last payment, along with any unpaid interest you typed in Loan details that isn't in the balance. A lender of this kind usually takes that interest out of any payment first, so leave the figure unless your statement says otherwise.
+- **By the month**, like most mortgages: nothing when the loan is up to date, because the month's interest is due with the regular payment. In the 15 days before a due date, though, the sheet expects this to be that month's payment and fills in its interest and escrow. If the lender put your extra money toward principal, clear Interest and Escrow to 0, or the regular payment that follows will open with no interest.
+
+Unless it matches the bill's amount and date, the payment leaves the bill alone, and its next date stays due in full.
+
+## The last payment
+
+Ask your lender for a payoff letter. It gives the exact amount to send by a certain day, and how much of it is interest. The loan's page gives you a rough idea before it arrives: when its interest is set up, [**Including interest**](../loans-and-assets/#interest-between-payments) beside **Balance owed** is about what you'd owe today, with the interest that has built up and isn't in the balance yet. It leaves out fees, and the letter counts interest to its own payoff day, so send the letter's figure.
+
+Press **Mark Paid…** on the loan's bill, type the payoff amount, and set Interest to the letter's figure.
+
+Principal is the loan's whole balance, and Interest is only what the letter asks beyond it, leaving out any fees or escrow. That's true even when Veritas has been adding the loan's interest to its balance, as it does while a loan is marked as not being paid, because part of the letter's interest is already in that balance. Say the loan reads 10,100.00, with 100.00 of interest Veritas added, and the letter asks for 10,150.00, 150.00 of it interest. The payoff is 50.00 of interest and 10,100.00 of principal, on a daily or a monthly loan and on any day of the month. It relies on the principal in Veritas matching the lender's, so check that first.
+
+If you type more interest than has built up and isn't in the balance yet, the sheet says how much of it would be counted twice. Typing the letter's whole 150.00 in the example says 100.00 would be counted twice, and **Use 50.00** puts it right.
+
+On a mortgage, set Escrow to whatever the letter includes for escrow, usually 0. Escrow starts at last time's figure, and anything left there comes out of the payoff before principal, so the loan would still owe that much and the date would stay due. With Interest and Escrow matching the letter, Principal comes to the whole balance and the loan reads 0. A payment that brings the loan to 0 settles the date even when it's less than the bill, so nothing is left showing as due.
+
+From then on the bill posts nothing for the loan. When the loan was all it paid, its card says **Paid off** with the date, and **End Bill** on the card moves it to Ended. A bill that also pays something else on a split line, such as dues, keeps paying that line.
+
+To close the loan, right-click it on the Accounts screen and choose **Close Account…**, which closes a loan at 0 without asking anything more. If the loan doesn't read exactly 0, [reconcile](../reconcile/) it against the lender's final statement first, so the balance you close on is the lender's.
+
+## A refund after the loan is paid off
+
+If your payoff came to a little more than the lender needed, the lender sends the difference back, and until it does, the loan shows a balance above 0: money the lender owes you.
+
+When the refund reaches checking, choose **Transactions › Move Money…** with the loan as From and checking as To. Veritas asks **Where is this money from?** and starts on **Loan or debt**, which files the refund in your Loan Principal envelope. If you choose Something else, income envelopes aren't listed, because the money was never income. In Reports the refund lowers that month's Debt paydown, and your net worth doesn't change. The refund adds to what's in Loan Principal, so use [Move budget](../move-budget/) to put it wherever you'd like, and close the loan once it reads 0. Before you close it, compare any interest entry dated after the payoff with the lender's final statement. Type the statement's figure over one that's different, or delete it if the lender charged nothing for it beyond what was in your payoff's Interest.
+
+A mortgage can bring a second refund: whatever was left in escrow. It was never part of the loan's balance, so it's an ordinary deposit rather than a move from the loan. In the US the servicer has to send it within 20 business days of the payoff, unless you agree to have it credited to the escrow of a new loan with the same lender, owner or servicer, in which case no money reaches you and there's nothing to record. When it does arrive, record it in checking in the envelope your escrow payments used, where it lowers what escrow cost you and doesn't count as income.

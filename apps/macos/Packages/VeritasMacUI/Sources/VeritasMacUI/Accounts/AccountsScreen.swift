@@ -798,6 +798,7 @@ struct PayeesSheet: View {
 				TableColumn("Name") { payee in
 					Text(payee.transferAccountId == nil ? payee.name : "\(payee.name) (account)")
 						.foregroundStyle(payee.transferAccountId == nil ? Color.textPrimary : Color.textSecondary)
+						.modifier(TableRowFill(isSelected: model.selection.contains(payee.id)))
 				}
 				TableColumn("Transactions") { payee in
 					Text(payee.transactions.formatted()).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing)
@@ -826,7 +827,7 @@ struct PayeesSheet: View {
 					Button("Merge \(model.mergeable.count) Payees…") { merging = true }
 				}
 			}
-			.frame(minHeight: 360)
+			.alternatingRowBackgrounds(.disabled)
 			.accessibilityIdentifier("payees.table")
 		}
 	}

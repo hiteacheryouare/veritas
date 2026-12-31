@@ -1,0 +1,44 @@
+---
+import Shot from "./Shot.astro";
+---
+
+<section class="wrapped" aria-labelledby="wrapped-title">
+  <div class="wrap head">
+    <h2 class="title" id="wrapped-title">In December, Wrapped plays your year back one card at a time.</h2>
+    <p class="body">What came in, where it went, the expensive month, the no-spend days and the goals you reached, each on its own card. When you save one to share, its amounts and names start hidden, and you choose what to show.</p>
+  </div>
+  <div class="wrap wall-wrap">
+    <Shot
+      name="wrapped-wall"
+      class="wall"
+      region={[100, 476, 2584, 1122]}
+      narrowRegion={[128, 1055, 1240, 520]}
+      sizes="(min-width: 80rem) 77.5rem, calc(100vw - 2rem)"
+      alt="Eight Wrapped cards on indigo: 49.4% of what came in was spent, Mortgage Interest took the largest share, Gablewick Home Loans is who you paid the most, 9.2% of what came in paid toward debt, February was the biggest month for spending, 178 no-spend days, 1 goal reached and net worth up 28.9%."
+    />
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .wrapped {
+    padding-top: clamp(4.5rem, 9vw, 7.5rem);
+    background: var(--wrapped);
+    color: var(--on-indigo);
+  }
+
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 1.5rem clamp(2rem, 5vw, 5rem);
+    align-items: end;
+
+    @include below(900px) { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .wrapped .title { color: var(--on-indigo); }
+  .wrapped .body { color: var(--on-indigo-soft); }
+
+  .wall-wrap { padding-block: clamp(2rem, 4vw, 3.5rem) clamp(3.5rem, 7vw, 6rem); }
+</style>

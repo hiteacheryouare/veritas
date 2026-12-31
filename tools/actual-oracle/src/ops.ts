@@ -303,13 +303,14 @@ export const opHandlers: Record<string, OpHandler> = {
 			throw new Error(`Actual couldn't parse the actions of rule ${op.rule}`);
 		}
 	},
-	createSchedule: (session, op) => {
+	createSchedule: async (session, op) => {
 		required(op, 'id', 'name', 'date');
+		const { payee } = await resolvePayeeRefs(session, { payee: op.payee });
 		return createWithId(session, 'schedules', op.id, () =>
 			session.api.createSchedule({
 				name: op.name,
 				posts_transaction: Boolean(op.postsTransaction),
-				payee: op.payee ?? null,
+				payee: payee ?? null,
 				account: op.account ?? null,
 				amount: op.amount,
 				amountOp: op.amountOp ?? 'is',

@@ -3,6 +3,8 @@ import { nameId } from '../rng.ts';
 
 export interface FixtureSpec {
 	budgetName: string;
+	/** The day Actual sees as today while it builds this spec, in place of --today. */
+	today?: string;
 	build: () => Op[];
 	// Start from Actual's "create new file" (create-budget), which keeps every
 	// seed row, instead of runImport, which deletes the expense seeds.

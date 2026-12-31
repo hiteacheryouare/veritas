@@ -1,80 +1,134 @@
 ---
 title: Forecast and what-ifs
-description: See where your net worth is heading over the next year, how sure that guess is, what to budget next month, and what a big purchase or a raise would change.
+description: See where your net worth is heading over the next year and how far off that could be, then try out a big purchase or a raise without touching your budget.
 section: guide
 group: reports
 order: 2
-updated: 2026-12-20
+updated: 2026-12-31
 faq:
   - q: How does Veritas guess my spending?
-    a: For each envelope it takes the middle month of your last six complete months, so one unusual month doesn't swing it. Bills and paychecks you've set up count at their scheduled amounts instead. With more than a year of history, it also accounts for envelopes that run high in certain months.
+    a: For each envelope it takes the middle month of your last six complete months, so one unusual month doesn't swing it. Bills, paychecks and scheduled transactions count at their scheduled amounts instead. With more than a year of history, it also allows for envelopes that run high in certain months.
   - q: Does the forecast assume my investments grow?
-    a: No. It assumes no market return and no inflation. Asset values stay at their last update unless a what-if says otherwise.
+    a: No. It assumes no market returns and no inflation, holds accounts you value by hand at their current balance, and counts revaluations and adjustments as zero.
   - q: Why is the range so wide?
     a: With enough history, the range comes from how far Veritas's own past forecasts missed your real months, so irregular spending makes it wider. With only a few months to go on, it's a rough range built from your lowest and highest months, and it can look narrower than it should. Either way, it widens the further out you look.
+  - q: Why does the forecast show a loan payment I've already made?
+    a: A payment counts for a due date when it has an interest or escrow line, or is exactly the Payment in the loan's Loan Details. Once the last due date is paid in full, your next such payment counts for the coming one. Until then, it counts for the coming date only if it's no more than a week early, and up to 15 days late it counts for the one just passed. Any other payment of principal alone is extra and leaves the next payment in place. Check, too, that Payment day is the day the payment is due.
   - q: Do what-ifs change my budget?
-    a: No. A what-if only changes the forecast line. Nothing is budgeted, no transaction is made, and you can delete it at any time.
+    a: No. A what-if only changes the forecast. Nothing is budgeted, no transaction is made, no bill changes, and you can delete it at any time.
 related:
   - guide/bills
   - guide/goals
-  - guide/loans-and-assets
   - guide/reports
+  - guide/loans-and-assets
+  - guide/loan-bills
 ---
 
-Reports look back. The **Forecast** looks ahead: if things keep going the way they have, what will your net worth be in three months, six months or a year? It's built from your own history, your bills and your loans, and it shows how sure it is. **What-ifs** let you change one thing, like buying a car next spring or getting a raise, and see the difference.
+Reports look back. The **Forecast** looks ahead: if your income, bills and spending carry on the way they have, what will your net worth be in three months, six months or a year? It's built from your own history and the bills, paychecks and scheduled transactions you've set up, and it shows how far off it could be. **What-ifs** let you change one thing, like buying a car next spring or getting a raise, and see the difference.
 
-Both live in the **Forecast** section of the sidebar, and a switcher in the toolbar flips between them.
+Both live under **Forecast** in the sidebar, and a switcher in the toolbar flips between the **Forecast** and **What-ifs** pages.
 
 ## Reading the forecast
 
-The top of the Forecast shows one figure: your net worth at the horizon you choose, **3**, **6**, **10** or **12 months** out, with a range around it. Under it, the chart draws your net worth for past months as a solid line and the next 12 months as a projection, with the range as a shaded band.
+Pick how far ahead to look with **3 months**, **6 months**, **10 months** or **12 months** in the toolbar. The top of the page shows your net worth at that horizon, as in "Net worth in December 2027", with a range beside it: **Likely range** when there's enough history to measure one, or **Rough range** when there isn't. Under the figure, one line points out what's worth knowing: the month net worth is lowest, a warning if it heads below zero, or how much a month of spending with no envelope, or in hidden envelopes, the forecast leaves out.
 
-With enough history, the band is measured one month ahead, sized so that 8 in 10 past forecasts of what your envelopes take in and spend would have landed inside it, and the screen calls it **Likely range**. Further out it's widened by estimate, and no percentage goes with it. With fewer than six past forecasts to check, it's a **Rough range** instead: it starts from how far your lowest and highest months sat from your median month, and it's a rough guide with no percentage, not a statistical range. Press **How the Range Is Made** for the details.
+The chart under it draws your net worth for up to 12 past months as a solid line, marks today, and carries on for the next 12 months as a projection with a shaded band for the likely range. The past months are the [Net worth report's](../reports/) month-end figures, so the two always agree.
 
-<Screenshot name="forecast" alt="The Forecast screen with net worth in twelve months, its likely range, and a chart of past months and a shaded projection." wide />
+<Screenshot name="forecast" alt="The Forecast page at 12 months: net worth in December 2027 of 261,814.27 with a likely range of 260,536.01 to 263,341.79, a chart with past months as a solid line and a dashed projection from Today that climbs steadily inside a thin shaded likely range, Compare at 12 months with As things are, and Goals with Japan Trip around February 2028 and marked as not on track, New Laptop around March 2027, and Winter Tires reached." wide />
+
+## How far off it could be
+
+The band is sized from Veritas checking its own past forecasts against what really happened in your budget. One month ahead, it's drawn so that 8 in 10 past forecasts of what your envelopes take in and spend would have landed inside it, and further out it's widened by estimate, faster than it would be if each month's miss stood alone. That 8 in 10 is only ever measured one month out.
+
+With fewer than 6 past forecasts to check against, the band starts from how far your lowest and highest months sat from your usual month instead. The page calls it **Rough range** and gives it no percentage, because there aren't yet enough past forecasts to measure how often one lands inside it.
+
+Only your envelopes' typical months feed the band. Bills, paychecks and scheduled transactions count at their expected amounts and add no width, About and Between amounts included, so a yearly cost like insurance or gifts can land outside the band unless a yearly bill already covers it.
+
+**Details**, under the figure, starts with what your range rests on, as in "8 in 10 one month ahead, from 14 past months" or "Rough range from 4 months of history". Any notes about your own budget come next, and it ends with what the forecast leaves out. Whether it starts open depends on the experience level you chose in Settings.
+
+When the budget doesn't have one full month of transactions yet, the page says "No history yet" in place of the forecast. It starts once you have that month.
 
 ## What goes into it
 
-Under the chart, the forecast lists everything it used, so nothing is hidden:
+Under the chart, the forecast lists what it used, so you can check it:
 
-- **Bills and payments ahead** are your bills and paychecks from the [Bills screen](../bills/) and the scheduled transactions on the **Automations** screen, at their scheduled amounts. An About bill counts at the median of what you've really paid recently, and a Between bill at the middle of its range. Anything due today or overdue and not yet posted counts as due now.
-- **Each envelope's typical month** is your usual month in each envelope, leaving out anything posted from a bill or paycheck, because those are already counted above. It's the median of the last six complete months, which for six months is halfway between the two middle ones, and a newer envelope uses the months it has. An income envelope fed by a paycheck that repeats has no typical month while the paycheck is active, since the paycheck covers it, and one-time income adds to its envelope's typical month instead of replacing it. After 13 months of history, an envelope that's always higher in December, like gifts, gets a seasonal adjustment.
-- **Loans** shrink by the principal of each payment, using the rate and payment from their [loan details](../loans-and-assets/#loan-details). A payment smaller than its interest and escrow is listed so you can fix it.
-- **Goals** show when each one should be reached at your current pace.
-- **Expected income** is your paychecks, plus a typical month for any income envelope without an active paycheck that repeats, and any one-time income still to come.
+- **Goals** shows when each goal should be reached at your current pace. A goal that won't make its date is marked.
+- **Accounts** lists every account's balance today and at the horizon you picked, folded until you open it.
+- **Bills and payments ahead** lists your bills, paychecks and scheduled transactions with their dates, routes and amounts. An About amount counts at the middle figure of what you've really paid recently, up to the last six payments, and a Between amount at the middle of its range. Anything due today or missed and not yet posted counts as **Due now**, and an amount that's a guess, like an About or Between bill, is marked **Estimated**.
+- **Each envelope's typical month** gives each envelope's usual month: the middle month of the last six complete months, or of the months a newer envelope has. It leaves out payments linked to a bill, paycheck or scheduled transaction, because those are counted above. It also leaves out payments that clearly belong to a repeating one even though nothing links them, such as those you recorded before setting it up. A payment counts as one of those when it's:
+  - on the same account, with the same payee
+  - in the same envelope, or in none
+  - within 7.5% of the amount, and within 2 days of one of its dates
 
-Some items carry a marker. **Estimated** means the amount is a guess, like a loan payment made in Actual Budget without a principal and interest split. **May be counted twice** marks an envelope whose typical month, from transactions that aren't linked to a bill or paycheck, is at least half of a bill or income the forecast also counts there, so the two may be the same money. Record payments with **Mark Paid…** or **Mark Received…** instead of typing them, so they're counted once.
+  For a bill that pays a loan, payments made out to the loan's **Lender** count as well, in any envelope, within the same 7.5% and 2 days.
+
+  A payment more than 7.5% off isn't matched, so older ones at a different amount can sit in the typical month beside the bill for up to six months. An income envelope fed by a paycheck has no typical month, since the paycheck covers it. After 13 months of history, an envelope that always runs higher in one month of the year, like gifts in December, is marked seasonal and forecast that way.
+
+Four more lists show up only when they have something in them:
+
+- **Payments short of interest and escrow** names a loan payment that's smaller than the interest and escrow it has to cover, as in "Car loan, March 10, 2027: the payment is $50.00 short of its interest and escrow, and the difference isn't recorded."
+- **Not forecast** names any bill, paycheck, scheduled transaction or loan the forecast couldn't turn into dates and amounts, with the reason.
+- **May be counted twice** names money the forecast may be counting in two places:
+  - An envelope whose typical month, from payments that aren't linked or matched, is at least half of a bill, paycheck or scheduled transaction the forecast also counts there. If the typical month is other money, there's nothing to change.
+  - A loan and a bill that look like the same payment. Loan Details has a payment, and a repeating bill that doesn't pay an account either has a payment that went into the loan or has the loan's **Lender** as its payee. Both are forecast. If the bill is the loan's payment, open it from the row and set **Pay** to the loan. On a scheduled transaction, choose **Move money** and pick the loan under **To**. On a bill with split lines, set the line that's the payment to the loan. Payments you've already recorded to the lender stay as they are. Enter the name they use as the **Lender** in the loan's **Loan Details…**, and the ones that match won't be counted again.
+- **Loans** lists every loan whose payments the forecast splits into interest, escrow and principal, with a note under any it had to read around, which [Loans in the forecast](#loans-in-the-forecast) explains.
 
 <Tip>
-The forecast assumes no investment return and no inflation, and holds asset values at their last update. It's a projection of what you've been doing, not a market prediction. Add a what-if if you want to see a return.
+The forecast assumes no market returns and no inflation, holds accounts you value by hand at their current balance, and counts revaluations, adjustments and starting balances as zero. It's a projection of what you've been doing, not a market prediction. Moving money into an off-budget asset, like a car or a house, doesn't lower the projected net worth either, because you still own what you bought.
 </Tip>
 
-## Suggested budget for next month
+## Loans in the forecast
 
-The Forecast also suggests a budget for next month, envelope by envelope: the bills due in it plus its usual spending, rounded to the whole dollar. Goals get their monthly figure instead, to the cent. Each suggestion has a one-line reason, so you can see where the figure came from.
+A loan is in the forecast when a [bill pays it](../loan-bills/), or when its **Loan Details…** has a **Payment** and a **Payment day**. Any money you move into the loan from a budget account counts as a payment to it, whatever envelope it's in, or none. Money moved in from an account outside the budget doesn't.
 
-Press **Apply Suggested Budget** to budget them all in one step. It's one Undo if you change your mind.
+When a repeating bill pays the loan, the bill's dates and amount win over Loan Details. A one-time bill doesn't take the Payment's place: it's forecast on its own date, and it counts as that month's payment only when it's exactly the Payment amount. At any other amount it's counted as extra, beside that month's Payment, so a one-time payment meant to stand in for the month's shows one payment too many.
+
+Each payment is split the way a real one would be. Interest and escrow are spending, so they lower your projected net worth, and principal lowers what you owe on the loan by the same amount it takes out of your account, so it leaves net worth where it was.
+
+The interest comes from the loan's rate, on what it still owes as the payments bring it down. When the loan's interest is set up in Loan Details…, the forecast works each payment's interest out the same way the payment sheet does, and a new rate you've entered for a later date is used from the payments it applies to. Without a rate, each payment repeats the interest from your last full payment. Escrow repeats what your last full payment put toward it, and fees aren't repeated.
+
+A loan a bill pays can be forecast before you've made the first payment. The bill sets the amount, the interest comes from the loan's rate, or counts as 0 if it has none, no escrow is counted, and the rest is principal. Those payments are marked Estimated, and the notes under the loan say so until a payment is recorded.
+
+A repeating bill kept on the loan's own account, bringing money in from a budget account, is the one exception to the split. It posts as one whole move of money, so the forecast moves it that way too: the full amount leaves the budget account and comes off what you owe, with no interest or escrow taken out. If you split those payments when you record them, the loan ends up owing more than the forecast showed, by the interest and escrow.
+
+With no bill paying a loan, the forecast projects its **Payment** on its **Payment day** each month, so set [Payment day](../loans-and-assets/#payment-day-and-the-forecast) to the day it's due, and Payment to the whole monthly payment: principal and interest, plus any escrow your lender collects for taxes and insurance. The forecast takes escrow out of it, so a payment without it comes up short. A payment you've recorded, or entered ahead, counts for one due date. While the last due date is unpaid, a payment counts for it, late or not, unless it comes more than 15 days after that date and within a week of the next, when it counts for the next instead. So a payment due January 1 and made January 20 still counts for January, because February 1 is more than a week away. Once the last due date is paid in full, a payment counts for the next one whenever it comes. It counts when it has an interest or escrow line, or is exactly the Payment amount, and the forecast's own payment on that date is only whatever is left. Any other payment of principal alone is extra and leaves the due dates as they are. On a loan whose interest builds by the month, each due date charges its own interest, so a late payment doesn't move the next one's. On one that builds every day, interest runs from the payment before, so paying late leaves fewer days for the next.
+
+The catch is a payment after a due date you haven't paid. Unless it's more than 15 days late and within a week of the next date, the forecast reads it as that date's payment, late, so if you skipped that date on purpose and paid early for the next, it shows one payment more than you'll make until the next due date passes. A loan with a bill has no such doubt, because each payment is marked paid on one of the bill's dates.
+
+A loan you're not paying right now has no payments in the forecast, unless a bill still pays it. Its interest is added to what it owes instead, one line a month under Bills and payments ahead, marked Estimated, so the loan grows and your net worth falls by that much. Interest on savings isn't projected on top of your history, because what lands in a budget account is already part of its income envelope's typical month. Interest on an account outside the budget isn't projected either.
+
+The notes under a loan in the **Loans** list say what the forecast couldn't take straight from its last payment:
+
+- **Estimated from the amounts**: the last payment doesn't say which line was interest and which was escrow, as when it was recorded in Actual Budget, so this loan's payments are marked Estimated.
+- **No interest recorded on its last payment, so its interest counts as 0**: the loan has no rate and its last payment had no interest, so the forecast charges none. If the loan does charge interest, give it its rate in Loan Details….
+- **Interest comes from its rate, since no payment is recorded yet**: a bill pays the loan and nothing has been paid to it yet, so the forecast works the interest out from the rate.
+- **Interest counts as 0 until you add a rate, since no payment is recorded yet**: the same, on a loan with no rate. Give it its rate in Loan Details… and the forecast charges interest.
+- **No escrow is counted until a recorded payment includes some, so any escrow in the bill leaves less for the loan than shown**: shown with either of the two above on a mortgage, or on a loan whose type isn't set. Once a payment with escrow is recorded, the forecast repeats it.
+- **Escrow taken from** an envelope and amount, as in "Escrow taken from Mortgage Escrow $450.00", with ", the same envelope as the interest" added when the two share an envelope.
+- **Not repeated:** an envelope and amount, for a fee on the last payment that the forecast leaves out of the months ahead.
+
+A loan whose payments have only ever been interest, like an interest-only loan, is forecast from them too. A loan with a Payment and Payment day in Loan Details, no bill, and no payment from a budget account recorded yet is under **Not forecast** instead, because nothing says which account pays it. Its reason reads "no payment to this loan from a budget account is recorded yet, so we can't tell how its payments split", and recording the first payment, or adding a bill, brings it in. A loan you've paid lately by hand, with neither a repeating bill nor a Payment and Payment day in Loan Details, is there too, and its reason says how to bring it in: "it has no payment amount and day in Loan Details and no repeating bill. Adding either one puts its payments in the forecast".
 
 ## What-ifs
 
-A what-if changes one thing and shows what it does to the forecast. Go to **What-ifs** in the Forecast section and press **New What-If**. Give it a name, like "New car" or "Raise in March", then add events to it.
+A what-if tries out one change against your forecast without touching your budget. Press **Add a What-If** on the Forecast, or go to the **What-ifs** page and press **New What-If**. Give it a name, like "New car" or "Raise in March", choose its first event, and press **Add What-If**.
 
 Each event is one of five kinds:
 
-- **One time**: a single amount of money in or out on a date, such as a 4,000 car down payment in April.
-- **Repeating**: an amount in or out on a schedule, such as a 380 car payment every month from May.
-- **Envelope change**: an envelope's spending going up or down by a percent, from one month through another or with no end.
-- **Income change**: your income going up or down, by an amount a month or a percent, from one month through another or with no end. Choose **All income** under Income to change all of it, or pick one income envelope.
+- **One time**: a single amount of money in or out of an account on a date, such as a down payment.
+- **Repeating**: an amount in or out of an account every so many weeks or months from a start date, such as a monthly car payment.
+- **Envelope change**: an envelope's spending going up or down by a percent, from one month on.
+- **Income change**: your income going up or down, by an amount a month or a percent, from one month on. Choose **All income** under Income to change all of it, or pick one income envelope.
 - **Goal contribution**: an extra amount put toward a goal each month, which moves its estimated finish.
 
-Choose the account a one-time or repeating event comes from or goes to. An event can't be in the past, and the sheet asks you to move or remove one that is.
+**More Options** in the event sheet holds an envelope for a one-time or repeating event, and a **Through** month for every kind that repeats, so a change can stop as well as start. An event can't be dated in the past, and the sheet asks you to move one that is.
 
-A what-if can hold several events, so "New car" might have the down payment, the monthly payment and a higher Car Insurance envelope.
+A what-if can hold several events, so "New car" might have the down payment, the monthly payment and a higher Car Insurance envelope. On the What-ifs page, each what-if's ⋯ menu has **Edit Events…**, **Add Event…**, **Rename…** and **Delete…**. Deleting says what goes with it, and Undo brings it all back.
+
+An event whose date has since passed stays in the what-if, marked as in the past, and the forecast leaves it out. Open it to move it to today or later, or remove it.
 
 ## Compare what-ifs
 
-On the Forecast, each what-if you've made has a **Compare** button that draws it beside the baseline, and **Add What-If** makes a new one. You can compare up to three at once. The table under the chart lines them up at the horizon you picked, as in "Compare at 12 months", with the difference from the baseline. Press the x next to a what-if to take it out of the comparison.
+Under the chart, **Compare at** your horizon lists **As things are** first, then each what-if you're comparing with its difference from As things are and its net worth at the horizon. Every other what-if waits under them with a **Compare** button, and the x beside a compared one takes it back out. You can compare up to three at once, and each one draws its own line on the chart. The Goals and Accounts lists show each compared what-if's effect too.
 
-What-ifs never touch your budget. They don't budget anything, make any transaction or change a bill. They exist only to answer "what would happen if".
-
-<Screenshot name="what-ifs" alt="The Forecast comparing the baseline with two what-ifs, Japan in March and Raise from February, at six months, with each goal's ETA below." wide />
+<Screenshot name="what-ifs" alt="The Forecast comparing As things are with two what-ifs at 12 months. Japan in September runs with As things are until August, drops in September and ends 15,000.00 lower at 246,814.27. Raise from February climbs a little faster and ends 4,378.40 higher at 266,192.67." wide />
