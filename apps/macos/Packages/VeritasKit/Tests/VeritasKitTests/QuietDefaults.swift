@@ -134,9 +134,19 @@ extension BudgetSession {
 	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion? { nil }
 	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? { nil }
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview { throw FfiError.Cancelled }
-	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? { nil }
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm { throw FfiError.Cancelled }
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? { nil }
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 { 0 }
+}
+
+extension BillForm {
+	/// A bill the core has nothing to say about.
+	static func quiet(for bill: BillDraft, loan: BillLoan? = nil) -> BillForm {
+		BillForm(
+			filing: bill.filedAs ?? .bill, filings: [.bill, .scheduled], parties: bill.parties ?? BillParties(happens: .paySomeone, from: nil, to: nil),
+			envelopes: .all, dropsEnvelope: false, receives: false, loan: loan, adds: 0, split: nil
+		)
+	}
 }
 
 extension LoanPaymentDefaults {

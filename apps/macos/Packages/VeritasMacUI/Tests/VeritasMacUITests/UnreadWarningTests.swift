@@ -368,7 +368,7 @@ struct UnreadWarningTests {
 				await bills.load()
 				await bills.startNew(.bill)
 				bills.editing?.draft.name = "Amber lamp"
-				bills.editing?.draft.accountId = J.checking
+				bills.editing?.own = .account(accountId: J.checking)
 				bills.editing?.draft.amount = .exact(amount: 150_000)
 				bills.editing?.extras?.draft.conditions.append(RuleCondition(field: .amountOutflow, op: .gt, value: .amount(amount: 100_000)))
 				let editing = try #require(bills.editing)

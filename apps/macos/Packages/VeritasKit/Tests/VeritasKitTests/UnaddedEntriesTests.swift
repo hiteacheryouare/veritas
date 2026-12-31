@@ -18,13 +18,13 @@ struct UnaddedEntriesTests {
 		var testDescription: String { words }
 	}
 
-	nonisolated private static let bills = "We couldn't add the transactions set to auto-post, so your balances may be missing some. We'll try again every few minutes."
+	nonisolated private static let bills = "We couldn't add the transactions that are due, so your balances may be missing some. We'll try again every few minutes."
 	nonisolated private static let cases = [
 		Case(bills: "locked", interest: nil, words: bills, page: .screen(.bills), showPage: "Show Bills"),
 		Case(bills: "locked", interest: loan, words: bills, page: .screen(.bills), showPage: "Show Bills"),
 		Case(
 			bills: "locked", interest: failed,
-			words: "We couldn't add the transactions set to auto-post or the interest that's due, so your balances may be missing some. We'll try again every few minutes.",
+			words: "We couldn't add the transactions or the interest that are due, so your balances may be missing some. We'll try again every few minutes.",
 			page: .screen(.bills), showPage: "Show Bills"
 		),
 		Case(

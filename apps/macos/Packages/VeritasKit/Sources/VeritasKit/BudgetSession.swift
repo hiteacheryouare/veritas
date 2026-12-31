@@ -410,8 +410,6 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion?
 	/// LN-5.4: what Mark Paid would do. Writes nothing.
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview
-	/// LN-2: the loan a bill's payee is, `nil` when it isn't one.
-	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan?
 	@discardableResult
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect?
 	/// Basis points: "9.80%" is 980.
@@ -501,8 +499,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar
 	/// Uploaded bill icons, apart from the cards so a page never carries them.
 	func billPictures() async throws -> [BillPicture]
-	/// Where an unsaved bill can be filed, from its own direction (BL-7 rule 4).
-	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices
+	/// What the bill editor shows for a draft as it stands (BL-9). Nil `billID` for a new one.
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm
 	/// Live rules in the order Actual runs them (R-RULE-2).
 	func rules() async throws -> [RuleSentence]
 	/// The rows "Apply to existing" would change, newest first.
@@ -836,7 +834,7 @@ public extension BudgetSession {
 
 	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { BillsCalendar(month: month, days: []) }
 	func billPictures() async throws -> [BillPicture] { [] }
-	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices {
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm {
 		throw FfiError.Cancelled
 	}
 

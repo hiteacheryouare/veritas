@@ -1034,9 +1034,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview {
 		interestStore.due(try billStore.paymentPreview(payment), isTyped: payment.lines != nil)
 	}
-	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? { billStore.loan(payeeID: payeeID) }
 	func billPictures() async throws -> [BillPicture] { billStore.billPictures() }
-	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices { billStore.filingChoices(bill) }
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm { billStore.form(billID, bill) }
 	func rules() async throws -> [RuleSentence] {
 		try troubles.read("rules")
 		return ruleStore.rules()

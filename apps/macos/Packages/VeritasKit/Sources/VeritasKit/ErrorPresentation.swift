@@ -27,7 +27,7 @@ public enum Operation: Hashable, Sendable {
 	case creating
 	case importing
 	case export
-	/// The check that adds auto-posted transactions and interest.
+	/// The check that adds the transactions and interest that are due.
 	case maintaining
 }
 
@@ -147,8 +147,8 @@ public enum ErrorPresentation: Hashable, Sendable {
 			ErrorAlert(title: "We couldn't export this budget", offersRetry: true)
 		case .maintaining:
 			ErrorAlert(
-				title: "We couldn't add auto-posted transactions or interest",
-				message: "Your balances may be missing some of them. We'll try again every few minutes while this budget is open, and add them as soon as we can."
+				title: "We couldn't add the transactions and interest that are due",
+				message: "Your balances may be missing some of them. We'll try again every few minutes while this budget is open."
 			)
 		}
 	}

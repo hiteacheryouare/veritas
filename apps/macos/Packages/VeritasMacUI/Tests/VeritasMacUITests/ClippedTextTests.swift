@@ -331,10 +331,10 @@ struct ClippedTextTests {
 				await model.startNew(filing)
 				var editing = try #require(model.editing)
 				editing.draft.name = "Quarterly water, sewer and trash \(Self.typed)"
-				editing.draft.payeeId = names.payees.first { $0.name.contains(Self.typed) }?.id
-				editing.draft.accountId = workspace.overview?.accounts.first { $0.name.contains(Self.typed) }?.id
+				editing.other = names.party(names.payees.first { $0.name.contains(Self.typed) }?.id)
+				editing.own = workspace.overview?.accounts.first { $0.name.contains(Self.typed) }.map { .account(accountId: $0.id) }
 				editing.draft.categoryId = names.categoryGroups.flatMap(\.envelopes).first { $0.name.contains(Self.typed) }?.id
-				try #require(editing.draft.payeeId != nil && editing.draft.accountId != nil && editing.draft.categoryId != nil)
+				try #require(editing.other != nil && editing.own != nil && editing.draft.categoryId != nil)
 				problems += try await Self.problems("New \(filing)", BillEditor(model: model, editing: editing), width: medium, height: 1_100)
 				problems += try await Self.problems("Icon, \(filing)", IconPicker(name: editing.draft.name ?? "", icon: .letter) { _ in nil }, width: medium)
 			}

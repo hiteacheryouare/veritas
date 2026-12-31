@@ -119,8 +119,8 @@ struct BillsScreenshotTests {
 			let payee = try #require(model.names.payees.first { $0.transferAccountId == nil })
 			await model.startNew(.bill)
 			model.editing?.draft.name = "Cabin rent"
-			model.editing?.draft.payeeId = payee.id
-			model.editing?.draft.accountId = TakeoverJourneyTests.checking
+			model.editing?.other = model.names.party(payee.id)
+			model.editing?.own = .account(accountId: TakeoverJourneyTests.checking)
 			model.editing?.draft.amount = .exact(amount: 50_000)
 			#expect(await model.save(), "\(String(describing: model.editing?.problem))")
 			let csv = CsvImportModel(

@@ -10,7 +10,8 @@ struct SplitLineRow<Amount: View, Notes: View>: View {
 	@Binding var envelope: String?
 	let groups: [EnvelopeGroup]
 	let accounts: [PayeeDetail]
-	let receives: Bool
+	/// Which way a transfer's arrow points. Nil shows the account's plain name.
+	let receives: Bool?
 	let asksEnvelope: Bool
 	var emptyTitle = EnvelopeWords.choose
 	let identifier: String
@@ -77,7 +78,7 @@ struct SplitLineRow<Amount: View, Notes: View>: View {
 	}
 
 	private func label(_ account: PayeeDetail) -> String {
-		PayeeText(payee: account.name, amount: receives ? 1 : -1, isTransfer: true).label
+		receives.map { PayeeText(payee: account.name, amount: $0 ? 1 : -1, isTransfer: true).label } ?? account.name
 	}
 
 	private func envelopeName(_ id: String?) -> String? {

@@ -49,8 +49,8 @@ struct LateFailureTests {
 	}
 
 	private static let notAdded = ErrorAlert(
-		title: "We couldn't add auto-posted transactions or interest",
-		message: "Your balances may be missing some of them. We'll try again every few minutes while this budget is open, and add them as soon as we can."
+		title: "We couldn't add the transactions and interest that are due",
+		message: "Your balances may be missing some of them. We'll try again every few minutes while this budget is open."
 	)
 
 	@Test func aCheckThatCantRunSaysWhatItLeftOut() async throws {

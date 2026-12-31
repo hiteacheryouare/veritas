@@ -286,7 +286,7 @@ struct AmountFieldKeysTests {
 		let before = Set(model.bills.map(\.id))
 		await model.startNew(.bill)
 		model.editing?.draft.name = "Amber lamp"
-		model.editing?.draft.accountId = J.checking
+		model.editing?.own = .account(accountId: J.checking)
 		model.editing?.draft.amount = .exact(amount: 1_100)
 		try #require(await model.save(), "\(model.editing?.problem ?? "")")
 		return try #require(model.cards.first { !before.contains($0.billId) })

@@ -2,15 +2,22 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// A bill open in the editor. Amounts are kept as magnitudes while editing;
-/// `isIncome` gives them their sign when saved (R-BILL-5).
+/// A bill open in the editor. Amounts are magnitudes, and the core works out
+/// their sign from `parties` (BL-9).
 public struct BillEditing: Hashable, Sendable {
 	/// Tells this editor from the next one, also when both are new or for the same bill.
 	let opening = UUID()
 	/// Nil for a new bill.
 	public let id: String?
 	public var draft: BillDraft
-	public var isIncome: Bool
+	/// Who the money goes between.
+	public var parties: BillParties
+	/// `parties` when it was opened.
+	public let opened: BillParties
+	/// What the core says to show for it as it stands.
+	public private(set) var form: BillForm?
+	/// The envelope a switch cleared, for switching back.
+	private var dropped: String?
 	/// The next dates and Paid's rule, for a saved bill.
 	public var detail: BillDetail?
 	/// The core's `Invalid` message, shown beside the fields.
@@ -22,10 +29,6 @@ public struct BillEditing: Hashable, Sendable {
 	public var fixedParts = false
 	/// Where the person filed it in this editor, or where a new one was made (BL-7 rule 7).
 	public var pickedFiling: BillFiling?
-	/// A saved bill's own stored choice, which outlives an edit that turns the money around (BL-7 rule 6).
-	public var storedFiling: BillFiling?
-	/// What the bill's direction allows, from the core.
-	public var filingChoices: BillFilingChoices?
 	/// The tile as edited; `nil` until it is changed here.
 	public var icon: IconChoice?
 	/// The tile as stored, or a new bill's suggestion.
@@ -35,17 +38,69 @@ public struct BillEditing: Hashable, Sendable {
 
 	public var isNew: Bool { id == nil }
 
-	/// Where it is filed now: the first of the person's choice, the stored one and the core's default that the direction allows.
-	public var filing: BillFiling {
-		guard let filingChoices else { return pickedFiling ?? storedFiling ?? .bill }
-		return [pickedFiling, storedFiling].compactMap(\.self).first(where: filingChoices.allowed.contains) ?? filingChoices.defaultFiling
+	public init(id: String?, draft: BillDraft, parties: BillParties, detail: BillDetail? = nil, extras: RuleEditing? = nil, fixedParts: Bool = false) {
+		self.id = id
+		self.draft = draft
+		self.parties = parties
+		opened = parties
+		self.detail = detail
+		self.extras = extras
+		self.fixedParts = fixedParts
 	}
 
-	/// The draft with the sign the core expects: negative for a bill, positive for income.
-	public var signedDraft: BillDraft {
+	/// Where Type says it is.
+	public var filing: BillFiling { pickedFiling ?? form?.filing ?? .bill }
+
+	/// The money goes into the bill's own account.
+	public var receives: Bool { form?.receives ?? (parties.happens == .getPaid) }
+
+	/// The bill's own side: the account its transactions go in.
+	public var own: BillParty? {
+		get { receives ? parties.to : parties.from }
+		set { if receives { parties.to = newValue } else { parties.from = newValue } }
+	}
+
+	/// Who or what is on the other side.
+	public var other: BillParty? {
+		get { receives ? parties.from : parties.to }
+		set { if receives { parties.from = newValue } else { parties.to = newValue } }
+	}
+
+	/// Between two accounts, so having no envelope isn't something to fix.
+	public var movesMoney: Bool {
+		if case .account = parties.from, case .account = parties.to { true } else { false }
+	}
+
+	/// BL-9 rule 8: another choice under What happens.
+	public mutating func turn(to happens: BillHappens) {
+		parties = switchBill(parties: parties, to: happens)
+	}
+
+	/// The core's answer for the form as it stands. An envelope for money going another way is cleared, and comes back with it.
+	mutating func take(_ form: BillForm) {
+		let dropped = self.form?.dropsEnvelope == true
+		if form.dropsEnvelope, !dropped {
+			self.dropped = draft.categoryId
+			draft.categoryId = nil
+		} else if !form.dropsEnvelope, dropped, draft.categoryId == nil {
+			draft.categoryId = self.dropped
+		}
+		parties = form.parties
+		self.form = form
+	}
+
+	/// Takes the core's answer to an earlier copy of this form.
+	public mutating func answer(from asked: BillEditing) {
+		form = asked.form
+		parties = asked.parties
+		dropped = asked.dropped
+	}
+
+	/// What a save sends.
+	public var savedDraft: BillDraft {
 		var draft = draft
-		draft.amount = draft.amount.signed(isIncome: isIncome)
-		draft.filedAs = isNew ? filing : pickedFiling.flatMap { filingChoices?.allowed.contains($0) == false ? nil : $0 }
+		draft.parties = parties
+		draft.filedAs = pickedFiling
 		draft.icon = icon?.pick
 		draft.extras = extras.map { BillExtras(conditions: $0.draft.conditions, actions: $0.draft.actions, conditionsOp: $0.draft.conditionsOp) }
 		return draft
@@ -55,7 +110,7 @@ public struct BillEditing: Hashable, Sendable {
 	public func warning(forExtraCondition index: Int) -> String? {
 		guard let extras, extras.draft.conditions.indices.contains(index) else { return nil }
 		let condition = extras.draft.conditions[index]
-		return (try? billExtraWarning(amount: draft.amount.signed(isIncome: isIncome), condition: condition, conditionsOp: extras.draft.conditionsOp)) ?? nil
+		return (try? billExtraWarning(amount: draft.amount.signed(isIncome: receives), condition: condition, conditionsOp: extras.draft.conditionsOp)) ?? nil
 	}
 
 	static func extras(of bill: BillSummary?) -> RuleEditing? {
@@ -359,19 +414,21 @@ public final class BillsModel {
 		let when: BillDate = filing == .scheduled ? .once(date: start)
 			: .repeat(repeat: BillRepeat(start: start, interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never))
 		let draft = BillDraft(name: nil, payeeId: nil, accountId: nil, amount: .exact(amount: 0), date: when, categoryId: nil, autoPost: false)
-		var editing = BillEditing(id: nil, draft: draft, isIncome: filing == .paycheck, extras: BillEditing.extras(of: nil))
+		let parties = BillParties(happens: filing == .paycheck ? .getPaid : .paySomeone, from: nil, to: nil)
+		var editing = BillEditing(id: nil, draft: draft, parties: parties, extras: BillEditing.extras(of: nil))
 		editing.pickedFiling = filing
-		editing.filingChoices = await filingChoices(for: editing)
+		await read(&editing)
 		self.editing = editing
 	}
 
-	/// Where the core allows an unsaved bill to be filed. The amount's size doesn't matter, only its direction, so an empty one counts as one cent.
-	public func filingChoices(for editing: BillEditing) async -> BillFilingChoices? {
-		var draft = editing.draft
-		if draft.amount.low == 0, draft.amount.high == 0 { draft.amount = .exact(amount: 1) }
-		draft.amount = draft.amount.signed(isIncome: editing.isIncome)
-		let today = today
-		return (try? await workspace.quietly { [draft] in try await $0.billFilingChoices(draft, today: today) }) ?? nil
+	/// Asks the core what to show for `editing` as it stands (BL-9). False when it couldn't say or was overtaken, which changes nothing.
+	@discardableResult
+	public func read(_ editing: inout BillEditing) async -> Bool {
+		let (id, draft, today) = (editing.id, editing.savedDraft, today)
+		guard let form = (try? await workspace.quietly({ try await $0.billForm(id, draft, today: today) })) ?? nil, !Task.isCancelled else { return false }
+		editing.take(form)
+		if form.envelopes == .noIncome, names.isIncome(editing.draft.categoryId) { editing.draft.categoryId = nil }
+		return true
 	}
 
 	@discardableResult
@@ -389,17 +446,18 @@ public final class BillsModel {
 
 	/// A bill Actual holds in a shape Veritas can't show has no draft and stays read-only.
 	public func edit(_ bill: BillSummary) async {
-		guard var draft = bill.draft else { return }
+		guard let stored = bill.draft else { return }
+		var draft = stored
 		draft.amount = draft.amount.magnitudes
 		let today = today
+		guard let form = await workspace.report({ try await $0.billForm(bill.id, stored, today: today) }) else { return }
 		let detail = await workspace.report { try await $0.bill(bill.id, today: today) }
 		var editing = BillEditing(
-			id: bill.id, draft: draft, isIncome: Self.receives(bill.scheduledAmount), detail: detail,
+			id: bill.id, draft: draft, parties: form.parties, detail: detail,
 			extras: BillEditing.extras(of: bill), fixedParts: !bill.extrasEditable && bill.customRule
 		)
+		editing.take(form)
 		editing.shownIcon = icon(bill.id, stored: bill.icon)
-		editing.filingChoices = await filingChoices(for: editing)
-		editing.storedFiling = bill.storedFiling
 		self.editing = editing
 	}
 
@@ -415,11 +473,11 @@ public final class BillsModel {
 		let isOpen = { self.editing?.opening == editing.opening }
 		if isOpen() { self.editing = editing }
 		let command: Command = if let envelope = principal?.envelopeChange {
-			.saveBillWithEnvelope(envelope: envelope, billId: editing.id, bill: editing.signedDraft)
+			.saveBillWithEnvelope(envelope: envelope, billId: editing.id, bill: editing.savedDraft)
 		} else if let id = editing.id {
-			.editBill(billId: id, bill: editing.signedDraft)
+			.editBill(billId: id, bill: editing.savedDraft)
 		} else {
-			.createBill(billId: nil, bill: editing.signedDraft)
+			.createBill(billId: nil, bill: editing.savedDraft)
 		}
 		if isOpen() { self.editing?.problem = nil }
 		let saved = await workspace.perform(command) { if isOpen() { self.editing?.problem = $0 } }

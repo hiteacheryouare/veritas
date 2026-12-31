@@ -21,11 +21,11 @@ public enum UnaddedEntries: Hashable, Sendable {
 	public var words: String {
 		switch self {
 		case .bills:
-			"We couldn't add the transactions set to auto-post, so your balances may be missing some. We'll try again every few minutes."
+			"We couldn't add the transactions that are due, so your balances may be missing some. We'll try again every few minutes."
 		case .interest:
 			"We couldn't add the interest that's due, so your balances may be missing some. We'll try again every few minutes."
 		case .billsAndInterest:
-			"We couldn't add the transactions set to auto-post or the interest that's due, so your balances may be missing some. We'll try again every few minutes."
+			"We couldn't add the transactions or the interest that are due, so your balances may be missing some. We'll try again every few minutes."
 		case .interestOn(_, let name):
 			"We aren't adding interest to \(name) because one of its amounts is too large for us to work with. Look through its transactions for one that was typed or imported wrong."
 		}

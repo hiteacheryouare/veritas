@@ -20,8 +20,8 @@ struct RealCoreBillToolsTests {
 		await model.startNew(.bill)
 		var editing = try #require(model.editing)
 		editing.draft.name = name
-		editing.draft.payeeId = try payee ?? #require(model.names.payees.first { $0.transferAccountId == nil }).id
-		editing.draft.accountId = F.checking
+		editing.other = model.names.party(try payee ?? #require(model.names.payees.first { $0.transferAccountId == nil }).id)
+		editing.own = .account(accountId: F.checking)
 		editing.draft.amount = .exact(amount: amount)
 		await change(&editing)
 		model.editing = editing
@@ -49,7 +49,7 @@ struct RealCoreBillToolsTests {
 			next.draft.name = "Boat slip"
 			await model.edit(cabin)
 			model.editing?.draft.amount = .exact(amount: 160_000)
-			if !isSaved { model.editing?.draft.accountId = "gone" }
+			if !isSaved { model.editing?.own = .account(accountId: "gone") }
 			let saving = Task { await model.save() }
 			await Task.yield()
 			model.cancelEditing()
@@ -70,11 +70,11 @@ struct RealCoreBillToolsTests {
 			let cabin = try await bill(model, "Cabin", 150_000)
 			await model.edit(cabin)
 			var held = try #require(model.editing)
-			held.draft.accountId = "gone"
+			held.own = .account(accountId: "gone")
 			model.cancelEditing()
 			#expect(await !model.save(held))
 			#expect(model.editing == nil)
-			held.draft.accountId = F.checking
+			held.own = .account(accountId: F.checking)
 			held.draft.amount = .exact(amount: 160_000)
 			#expect(await model.save(held))
 			#expect(model.editing == nil && model.bill(cabin.id)?.scheduledAmount == -160_000)
@@ -248,8 +248,8 @@ struct RealCoreBillToolsTests {
 		#expect(principal.isAnswered)
 		await model.startNew(.bill)
 		model.editing?.draft.name = name
-		model.editing?.draft.payeeId = payee
-		model.editing?.draft.accountId = F.checking
+		model.editing?.other = model.names.party(payee)
+		model.editing?.own = .account(accountId: F.checking)
 		model.editing?.draft.amount = .exact(amount: 30_000)
 		model.editing?.draft.categoryId = principal.categoryID
 		#expect(await model.save(principal: principal), "\(String(describing: model.editing?.problem))")
@@ -264,9 +264,12 @@ struct RealCoreBillToolsTests {
 			await model.load()
 			let payee = try #require(model.names.payees.first { $0.transferAccountId == loan })
 			await model.startNew(.bill)
-			let loans = BillLoanModel(model: model, bill: try #require(model.editing))
-			await loans.read(payee: payee.id, envelope: nil)
-			#expect(loans.loan?.accountId == loan && loans.isRead(payee.id))
+			var editing = try #require(model.editing)
+			editing.other = model.names.party(payee.id)
+			let loans = BillLoanModel(model: model, bill: editing)
+			#expect(await model.read(&editing))
+			await loans.take(editing)
+			#expect(loans.loan?.accountId == loan)
 
 			let boat = try await loanBill(model, budget, "Boat", payee: payee.id)
 

@@ -960,11 +960,6 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.billPaymentPreview(payment: payment, today: today) }
 	}
 
-	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? {
-		let session = session
-		return try await gated { try session.billLoan(billId: billID, payeeId: payeeID, today: today) }
-	}
-
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
 		try await performAddingInterest(.recordLoanPayment(payment: payment))
 	}
@@ -1144,9 +1139,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.billPictures() }
 	}
 
-	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices {
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm {
 		let session = session
-		return try await gated { try session.billFilingChoices(bill: bill, today: today) }
+		return try await gated { try session.billForm(billId: billID, bill: bill, today: today) }
 	}
 
 	func rules() async throws -> [RuleSentence] {

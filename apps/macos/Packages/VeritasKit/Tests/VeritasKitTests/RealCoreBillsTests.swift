@@ -116,8 +116,8 @@ struct RealCoreBillsTests {
 			let count = model.bills.count
 			await model.startNew(.bill)
 			model.editing?.draft.name = "Flat range"
-			model.editing?.draft.payeeId = payee
-			model.editing?.draft.accountId = AllFeatures.checking
+			model.editing?.other = model.names.party(payee)
+			model.editing?.own = .account(accountId: AllFeatures.checking)
 			model.editing?.draft.amount = .between(low: 5_000, high: 5_000)
 			#expect(await model.save() == false)
 			#expect(model.editing?.problem?.isEmpty == false, "R-BILL-4: the core refuses it and says why")
@@ -185,8 +185,8 @@ struct RealCoreBillsTests {
 	) async throws -> BillSummary {
 		await model.startNew(isIncome ? .paycheck : .bill)
 		model.editing?.draft.name = name
-		model.editing?.draft.payeeId = payee
-		model.editing?.draft.accountId = AllFeatures.checking
+		model.editing?.other = model.names.party(payee)
+		model.editing?.own = .account(accountId: AllFeatures.checking)
 		model.editing?.draft.amount = amount
 		model.editing?.firstDate = start
 		#expect(await model.save(), "\(name): \(String(describing: model.editing?.problem))")
