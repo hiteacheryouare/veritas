@@ -2,58 +2,60 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Choosing the Actual or YNAB export, then what was found in it, to confirm.
+/// Choosing the Actual or YNAB export. Once it's read, the flow goes on by itself.
 struct ImportStep: View {
 	let flow: OnboardingFlow
-	let advance: () -> Void
 	let chooseZip: () -> Void
 	@State private var isTargeted = false
+	@State private var isSlow = false
 
 	var body: some View {
 		StepScroll {
-			if let found = flow.found {
-				StepHeading(title: OnboardingWords.Import.foundTitle)
-				HStack(spacing: Spacing.s3) {
-					count(found.accounts, OnboardingWords.Import.accounts, id: "accounts")
-					count(found.envelopes, OnboardingWords.Import.envelopes, id: "envelopes")
-					count(found.bills, OnboardingWords.Import.bills, id: "bills")
-				}
-			} else {
-				StepHeading(title: isYnab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title, line: isYnab ? OnboardingWords.Import.ynabLine : OnboardingWords.Import.line)
-				dropZone
-			}
+			StepHeading(title: isYnab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title, line: isYnab ? OnboardingWords.Import.ynabLine : OnboardingWords.Import.line)
+			dropZone
 		} actions: {
-			if flow.found != nil {
-				Button(OnboardingWords.Import.another) {
-					Task { await flow.discardImport() }
-				}
-				.secondaryAction()
-				.accessibilityIdentifier("onboarding.import.another")
-				Button(OnboardingWords.Import.confirm, action: advance)
-					.primaryAction()
-					.accessibilityIdentifier("onboarding.continue")
-			}
+			EmptyView()
 		}
+		.noticesWait(flow.isReading, isLong: $isSlow)
+		.onChange(of: flow.readFailure) { _, failure in failure?.announce() }
 	}
 
 	private var isYnab: Bool { flow.source == .ynab }
+	private var isWaiting: Bool { flow.isReading && isSlow }
 
 	private var dropZone: some View {
 		VStack(spacing: Spacing.s3) {
-			if flow.isBusy {
-				ProgressView()
-					.controlSize(.small)
-				Text(OnboardingWords.Import.working)
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
+			if let failure = flow.readFailure {
+				VStack(spacing: Spacing.s1) {
+					Text(failure.title)
+						.font(.text(.heading, weight: .semibold))
+					if let message = failure.message {
+						Text(message)
+							.font(.text(.body))
+							.foregroundStyle(.textSecondary)
+					}
+				}
+				.multilineTextAlignment(.center)
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityElement(children: .combine)
+				.accessibilityIdentifier("onboarding.import.problem")
 			} else {
 				Text(isYnab ? OnboardingWords.Import.ynabDropTitle : OnboardingWords.Import.dropTitle)
 					.font(.text(.heading, weight: .semibold))
 					.multilineTextAlignment(.center)
-				Button(isYnab ? OnboardingWords.Import.ynabChoose : OnboardingWords.Import.choose, action: isYnab ? flow.chooseYnabFiles : chooseZip)
-					.primaryAction()
-					.accessibilityIdentifier("onboarding.import.choose")
 			}
+			Button(isYnab ? OnboardingWords.Import.ynabChoose : OnboardingWords.Import.choose, action: isYnab ? flow.chooseYnabFiles : chooseZip)
+				.primaryAction()
+				.disabled(flow.isReading)
+				.accessibilityIdentifier("onboarding.import.choose")
+			if let details = flow.readFailure?.details {
+				CopyDetailsButton(details: details)
+			}
+		}
+		.opacity(isWaiting ? 0 : 1)
+		.accessibilityHidden(isWaiting)
+		.overlay {
+			if isWaiting { ReadingLine() }
 		}
 		.frame(maxWidth: .infinity, minHeight: 200)
 		.padding(Spacing.s5)
@@ -74,22 +76,5 @@ struct ImportStep: View {
 			Task { await flow.importActualZip(zip) }
 			return true
 		} isTargeted: { isTargeted = $0 }
-	}
-
-	private func count(_ number: Int, _ label: String, id: String) -> some View {
-		VStack(alignment: .leading, spacing: Spacing.s1) {
-			Text("\(number)")
-				.font(.figures(.display, weight: .bold))
-				.foregroundStyle(.accent)
-			Text(label)
-				.font(.text(.body))
-				.foregroundStyle(.textSecondary)
-		}
-		.padding(Spacing.s4)
-		.frame(maxWidth: .infinity, alignment: .leading)
-		.cardSurface()
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(number) \(label)")
-		.accessibilityIdentifier("onboarding.found.\(id)")
 	}
 }

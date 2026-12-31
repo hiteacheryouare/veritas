@@ -79,7 +79,7 @@ final class CurrencyJourneyTests: XCTestCase {
 			app.menuBars.menuBarItems["File"].click()
 			app.menuBars.menuItems["New Budget…"].click()
 		}
-		app.createBudgetThroughOnboarding(named: name, currency: currency, asksAboutFolder: first)
+		app.createBudgetThroughOnboarding(named: name, currency: currency)
 		XCTAssertTrue(firstBudgetedCell(app).waitForExistence(timeout: 10))
 	}
 

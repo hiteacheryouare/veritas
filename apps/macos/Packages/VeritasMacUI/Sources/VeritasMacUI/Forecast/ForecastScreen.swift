@@ -77,8 +77,8 @@ private struct ReloadKey: Hashable {
 	let compared: [String]
 }
 
-/// Net worth at the horizon and its likely range. How the range is made waits in
-/// Details; what the forecast can't count is said beside the figure.
+/// Net worth at the horizon and its likely range. What the range is and what it
+/// leaves out wait in Details; what the forecast can't count is said beside the figure.
 private struct ForecastSummary: View {
 	let model: ForecastModel
 	let forecast: Forecast
@@ -92,9 +92,8 @@ private struct ForecastSummary: View {
 
 	private var notes: [String] {
 		[forecast.bandLabel]
-			+ ForecastWords.method(forecast.bandMethod, valuedAccounts: model.assetValueNote != nil)
-			+ (forecast.history.isEmpty ? [] : [ForecastWords.historyNote])
 			+ [context?.text == forecast.notForecastNote ? nil : forecast.notForecastNote, forecast.assetPurchaseNote, model.assetValueNote].compactMap(\.self)
+			+ ForecastWords.limits(forecast.bandMethod, valuedAccounts: model.assetValueNote != nil)
 	}
 
 	var body: some View {

@@ -2,20 +2,20 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// The gallery's sidebar (design/layouts.md §17, Add Card gallery).
+/// The gallery's sidebar (design/layouts.md §17, Add Card gallery). Every built-in card has one home here besides Suggested.
 public enum CardGroup: String, CaseIterable, Hashable, Sendable {
-	case suggested, spending, income, accounts, billsAndGoals, text, reports, actual
+	case suggested, spending, inAndOut, accounts, billsAndGoals, lookingAhead, notesAndNumbers, reports
 
 	public var kinds: [WidgetKind] {
 		switch self {
 		case .suggested: [.moneyWent, .netProfit, .debtPaydown, .bills, .goals]
-		case .spending: [.moneyWent, .spending]
-		case .income: [.netProfit]
-		case .accounts: [.debtPaydown, .netWorth]
-		case .billsAndGoals: [.bills, .goals, .balanceForecast]
-		case .text: [.markdown]
+		case .spending: [.moneyWent, .spending, .budgetAnalysis]
+		case .inAndOut: [.netProfit, .cashFlow, .sankey, .calendar]
+		case .accounts: [.debtPaydown, .netWorth, .ageOfMoney]
+		case .billsAndGoals: [.bills, .goals]
+		case .lookingAhead: [.balanceForecast, .crossover, .monteCarlo]
+		case .notesAndNumbers: [.markdown, .summary, .formula]
 		case .reports: []
-		case .actual: [.netWorth, .cashFlow, .spending, .budgetAnalysis, .sankey, .calendar, .ageOfMoney, .balanceForecast, .crossover, .monteCarlo, .summary, .formula]
 		}
 	}
 }

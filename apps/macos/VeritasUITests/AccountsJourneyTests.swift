@@ -144,10 +144,7 @@ final class AccountsJourneyTests: XCTestCase {
 		XCTAssertEqual(field.value as? String, "100.00+12.34", "typing + over the amount keeps it")
 		attachScreenshot(of: app, named: "transaction-amount-editing")
 		field.typeKey(.return, modifierFlags: [])
-		if sheet.exists {
-			sheet.buttons["transaction.save"].click()
-		}
-		XCTAssertTrue(sheet.waitForDisappearance())
+		XCTAssertTrue(sheet.waitForDisappearance(), "Return saves and closes")
 
 		row.doubleClick()
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
@@ -292,11 +289,14 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testClosingAnAccountMovesItsBalanceAndListsItAsClosed() {
+	func testClosingAnAccountMovesItsBalanceAndListsItAsClosed() throws {
 		let app = openAccounts()
 		let savings = app.descendants(matching: .any)["account.savings"]
 		XCTAssertTrue(savings.waitForExistence(timeout: 5))
-		savings.rightClick()
+		let closed = app.descendants(matching: .any)["accounts.closed"]
+		let before = closed.reveal(in: app.screen("accounts")).label
+		let count = try XCTUnwrap(before.split(separator: " ").last.flatMap { Int($0) }, before)
+		savings.reveal(in: app.screen("accounts")).rightClick()
 		app.menuItems["Close Account…"].click()
 		let sheet = app.descendants(matching: .any)["sheet.closeAccount"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
@@ -305,8 +305,7 @@ final class AccountsJourneyTests: XCTestCase {
 		sheet.buttons["closeAccount.close"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 		XCTAssertTrue(waitUntil { !savings.exists }, "a closed account leaves the open lanes")
-		let closed = app.descendants(matching: .any)["accounts.closed"].reveal(in: app.screen("accounts"))
-		XCTAssertEqual(closed.label, "Closed, 1")
+		XCTAssertEqual(closed.reveal(in: app.screen("accounts")).label, "Closed, \(count + 1)")
 		closed.click()
 		XCTAssertTrue(savings.reveal(in: app.screen("accounts")).exists, "and is listed under Closed")
 		XCTAssertTrue(waitUntil { savings.label.contains("balance 0.00") }, savings.label)
@@ -328,7 +327,7 @@ final class AccountsJourneyTests: XCTestCase {
 		}
 		XCTAssertTrue(shows("This changes how "))
 		XCTAssertTrue(shows("become Unreviewed transfers"))
-		XCTAssertTrue(shows("On Net profit for "))
+		XCTAssertFalse(shows("On Net profit for"), "Savings has nothing in October's Net profit")
 		attachScreenshot(of: app, named: "off-budget-flip-confirm")
 		XCTAssertEqual(sheet.buttons["flip.confirm"].label, "Move Off Budget")
 		sheet.buttons["flip.cancel"].click()

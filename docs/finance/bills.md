@@ -85,7 +85,7 @@ An action whose `options.template` (Handlebars) or `options.formula` (HyperFormu
 3. **The whole rule is skipped.** When Veritas applies rules to transactions itself, a rule with a template or formula action is skipped entirely, never run for its other actions only. A half-applied rule would leave a transaction that neither Veritas nor Actual would have produced.
 4. **A formula that sets an amount, a split amount or a date** is kept as stored and edited in Actual (rule 1). When Veritas leaves it alone, the usual split reconciliation applies to the transactions once Actual has written them, and a split that does not add up is reported as it always is.
 5. **No creating.** Veritas edits existing templates and formulas and does not offer to create new ones (decided 2026-12-17).
-6. **The risk, in plain words.** Editing a template or formula changes the text Actual writes on every future matching transaction, and Veritas cannot show it. The editor says so beside the field: "Actual works this out when it runs the rule." Amounts are kept out of this edit for that reason.
+6. **The risk, in plain words.** Editing a template or formula changes the text Actual writes on every future matching transaction, and Veritas cannot show it. The editor says so beside the field: "We don't run rules with templates or formulas. Actual does, on transactions you add or import there." Amounts are kept out of this edit for that reason.
 
 ### Worked example
 

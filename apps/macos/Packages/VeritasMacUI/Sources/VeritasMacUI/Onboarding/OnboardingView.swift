@@ -20,6 +20,7 @@ struct OnboardingView: View {
 		} preview: {
 			OnboardingPreviewPane(flow: flow, isCovered: isCovered)
 		}
+		.fillsPreview(for: flow)
 		.background(Color.surfaceWindow.ignoresSafeArea())
 		.closes(isOnBrand: flow.step == .hello, isDisabled: flow.entry == .bringing ? flow.isWaitingForBudget : flow.isBusy, action: flow.close)
 		.environment(\.onboardingBack, OnboardingBack(isEnabled: flow.canGoBack) {
@@ -66,7 +67,7 @@ struct OnboardingView: View {
 		case .source: OnboardingWords.Source.title
 		case .importFile: source == .ynab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title
 		case .backups: OnboardingWords.Backups.title
-		case .ready: OnboardingWords.Ready.title
+		case .save: OnboardingWords.Save.title
 		case .experience: OnboardingWords.Experience.title
 		case .lesson: LessonWords.headline(.payday)
 		case .basics: OnboardingWords.Basics.title
@@ -83,9 +84,9 @@ struct OnboardingView: View {
 		switch flow.step {
 		case .hello: HelloStep(flow: flow, advance: advance)
 		case .source: SourceStep(flow: flow, advance: advance)
-		case .importFile: ImportStep(flow: flow, advance: advance, chooseZip: chooseZip)
+		case .importFile: ImportStep(flow: flow, chooseZip: chooseZip)
 		case .backups: BackupsStep(flow: flow, advance: advance)
-		case .ready: ReadyStep(flow: flow, advance: advance)
+		case .save: SaveBudgetStep(flow: flow, advance: advance)
 		case .experience: ExperienceStep(flow: flow, advance: advance)
 		case .lesson: LessonStep(flow: flow, advance: advance)
 		case .basics: BasicsStep(flow: flow, advance: advance)

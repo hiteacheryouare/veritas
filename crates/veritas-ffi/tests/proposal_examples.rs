@@ -30,8 +30,6 @@ const LARGE_SHARE: &str =
 	"This is a large change, worth at least 5% of the income in the month's budget.";
 const LARGE_KIND: &str = "This changes how the transaction counts in your reports.";
 const UNCHECKED: &str = "The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.";
-const NO_EFFECT_GOAL: &str =
-	"To Budget stays the same, because a goal doesn't set money aside until you budget for it.";
 const NO_INCOME_BUDGET: &str = "Income envelopes don't have a budget, so there's nothing to set.";
 const NO_INCOME_MOVE: &str = "Income envelopes don't have a budget, so there's nothing to move.";
 const VALUE_UPDATE: &str = "This row is a value update. Change the account's value instead.";
@@ -670,7 +668,7 @@ fn e13_a_goal_update_shows_the_goal_reads_and_no_to_budget_effect() {
 		.unwrap();
 	assert_eq!(text_of(&progress.before), "20%");
 	assert!(card.to_budget.is_empty());
-	assert_notes(&card, &[NO_EFFECT_GOAL]);
+	assert_notes(&card, &[NO_EFFECT]);
 	assert_eq!(card.large, vec![LARGE_SHARE.to_owned()]);
 
 	fixture.approve(&id, &card);

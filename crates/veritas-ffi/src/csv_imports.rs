@@ -667,6 +667,7 @@ pub struct CsvSummary {
 	pub added: u32,
 	pub imported_before: u32,
 	pub repeated_ids: u32,
+	/// Rows left out for matching one you entered.
 	pub matched_left_out: u32,
 	pub linked: u32,
 	pub not_selected: u32,
@@ -675,9 +676,15 @@ pub struct CsvSummary {
 	pub money_in: i64,
 	/// A positive amount: the money that went out, not a negative one.
 	pub money_out: i64,
+	/// v90, IMP-9. Rows left out for matching one an earlier file brought in.
+	#[uniffi(default = 0)]
+	pub imported_left_out: u32,
+	/// v90. How many of `linked` are to a row an earlier file brought in.
+	#[uniffi(default = 0)]
+	pub linked_to_imported: u32,
 }
 
-/// A row that needs the user's say: one that looks like a row they entered,
+/// A row that needs the user's say: one that looks like a row already here,
 /// or one held back. `account` is the index into `CsvImportPreview.accounts`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CsvPreviewRow {
@@ -866,6 +873,8 @@ fn preview_of(
 			not_imported: count(summary.not_imported),
 			money_in: summary.money_in,
 			money_out: summary.money_out,
+			imported_left_out: count(summary.imported_left_out),
+			linked_to_imported: count(summary.linked_to_imported),
 		},
 		losses: prepared
 			.losses

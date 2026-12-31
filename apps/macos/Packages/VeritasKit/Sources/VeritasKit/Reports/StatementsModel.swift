@@ -75,7 +75,7 @@ public struct StatementLine: Identifiable, Hashable, Sendable {
 /// A statement ready to lay out on screen or paper: ST-3's header and its lines.
 public struct StatementDocument: Hashable, Sendable {
 	/// The footnote every statement carries, marked after its title.
-	public static let footnote = "We built this from your own records to show what such a statement would look like. No accountant prepared, reviewed or audited it, so don't rely on it for legal, tax, lending or investment decisions."
+	public static let footnote = "We built this from your own records. No accountant prepared, reviewed or audited it, so don't rely on it for legal, tax, lending or investment decisions."
 	public static let footnoteMark = "*"
 
 	public let kind: StatementKind

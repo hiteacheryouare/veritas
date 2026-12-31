@@ -424,9 +424,10 @@ private struct ActualRunsField: View {
 				.veritasField()
 				.labelsHidden()
 				.lineLimit(1...4)
-			Text("Actual works this out when it runs the rule.")
+			Text("We don't run rules with templates or formulas. Actual does, on transactions you add or import there.")
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
 		}
 	}
 }

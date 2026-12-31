@@ -98,8 +98,15 @@ final class TakeoverWindow {
 	/// Clicks at a point measured from the window's top left. `count` is 2 for a double-click's second click.
 	/// The app only sets `NSApp.currentEvent` for events from its own queue, so this sets it as the queue would.
 	func click(_ point: CGPoint, count: Int = 1) {
+		mouse([.leftMouseDown, .leftMouseUp], at: point, count: count)
+	}
+
+	/// One half of a click, for what happens while the button is held.
+	func mouse(_ types: [NSEvent.EventType], at point: CGPoint, count: Int = 1) {
 		defer { NSApp.setValue(nil, forKey: "currentEvent") }
-		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+		for type in types {
+			let finishes = finishesTracking(at: point)
+			defer { finishes() }
 			let event = NSEvent.mouseEvent(
 				with: type, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
 				timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
@@ -107,6 +114,29 @@ final class TakeoverWindow {
 			)!
 			NSApp.setValue(event, forKey: "currentEvent")
 			window.sendEvent(event)
+		}
+	}
+
+	/// AppKit's own controls and menus wait in a loop for the mouse to come up, and a click a test sends never does, so the
+	/// whole run would stop there. Until the returned closure is called, a wait like that ends after two seconds.
+	func finishesTracking(at point: CGPoint) -> () -> Void {
+		nonisolated(unsafe) var menu: NSMenu?
+		nonisolated(unsafe) let up = NSEvent.mouseEvent(
+			with: .leftMouseUp, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+			timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+			context: nil, eventNumber: 0, clickCount: 1, pressure: 0
+		)
+		let watch = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { menu = $0.object as? NSMenu }
+		let limit = Timer(timeInterval: 2, repeats: true) { _ in
+			MainActor.assumeIsolated {
+				menu?.cancelTracking()
+				up.map { NSApp.postEvent($0, atStart: true) }
+			}
+		}
+		for mode in [RunLoop.Mode.common, .eventTracking] { RunLoop.main.add(limit, forMode: mode) }
+		return {
+			limit.invalidate()
+			NotificationCenter.default.removeObserver(watch)
 		}
 	}
 

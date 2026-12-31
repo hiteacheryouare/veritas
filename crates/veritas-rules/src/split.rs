@@ -145,6 +145,15 @@ pub(crate) fn pays_out(budget: &BudgetData, id: &ScheduleId) -> bool {
 	})
 }
 
+/// The account a repeating move is kept on when that is the one it pays into,
+/// and the budget account it takes the money from.
+pub fn kept_where_paid(budget: &BudgetData, id: &ScheduleId) -> Option<(AccountId, AccountId)> {
+	let (payee, account, amount) = schedule_parts(budget, id)?;
+	let from = transfer_to(budget, payee.as_ref())?;
+	let is_paid = amount? > 0 && on_budget(budget, Some(from));
+	(is_paid && is_one_time(budget, id) == Some(false)).then_some((account?, from.clone()))
+}
+
 /// The lines a bill's money goes to. A bill without lines has one when it pays
 /// a loan. `None` for any other bill.
 pub fn paying_lines(

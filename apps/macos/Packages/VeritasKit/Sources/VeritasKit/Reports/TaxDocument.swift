@@ -8,7 +8,7 @@ import VeritasCore
 public struct TaxDocument: Hashable, Sendable {
 	public static let title = "Tax summary"
 	/// TAX-5's PDF footer.
-	public static let footer = "We put this together from your own envelopes and tags. It isn't tax advice."
+	public static let footer = "This isn't tax advice."
 	public static let limitsTitle = "Known limits"
 	public static let conflictsTitle = "Needs a decision"
 	/// Under Needs a decision: these rows show the amount as recorded, where
@@ -111,10 +111,10 @@ public struct TaxDocument: Hashable, Sendable {
 }
 
 public extension TaxBuckets {
-	/// What goes under a bucket's total, a line each: TAX-4's note, and how much of it is still our estimate of interest.
+	/// What goes under a bucket's total, a line each: TAX-4's note, TAX-8's for W-2 income, and how much of it is still our estimate of interest.
 	static func notes(for total: TaxBucketTotal, format: MoneyFormat) -> [String] {
 		let estimated = total.estimated == 0 ? nil : InterestWords(format: format, style: .commaDot, today: "").estimated(total.estimated, isPaid: !total.inflow)
-		return [note(for: total), estimated].compactMap(\.self)
+		return [note(for: total), total.bucket == .w2Income ? takeHomeNote : nil, estimated].compactMap(\.self)
 	}
 
 	/// The row's category as ST-10.3 labels it: "Old Gym (hidden)",

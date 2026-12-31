@@ -76,8 +76,8 @@ enum SettingsCatalog {
 		"Celebrate when To Budget reaches \(format.currency(0))"
 	}
 
-	/// The symbol's two controls only exist while the budget has a currency.
-	static func entries(format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true) -> [SettingsEntry] { [
+	/// The symbol's two controls only exist while the budget has a currency, and the folder's row while its folder can be watched.
+	static func entries(format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true, hasFolder: Bool = true) -> [SettingsEntry] { [
 		SettingsEntry(group: .backups, title: "Backup folder", keywords: "location directory path choose where save copy", target: "backups.folder"),
 		SettingsEntry(group: .backups, title: "Default backup folder", keywords: "location directory path choose where every budget all", target: "backups.defaultFolder"),
 		SettingsEntry(group: .backups, title: "Backup schedule", keywords: "frequency automatic daily weekly off often", target: "backups.schedule"),
@@ -89,6 +89,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .backups, title: "Days to keep snapshots taken before changes", keywords: "retention operation undo history delete prune", target: "snapshots.operationDays"),
 		SettingsEntry(group: .backups, title: "Restore a snapshot", keywords: "roll back undo revert previous version recover", target: "snapshots.list"),
 		SettingsEntry(group: .backups, title: "Budgets on this Mac", keywords: "storage working copies budgets files disk space size delete remove finder location path", target: "backups.budgets"),
+		SettingsEntry(group: .backups, title: BackupWords.Storage.watchTitle, keywords: "sync icloud dropbox drive shared second another mac copies conflict watching", target: "backups.watchFolder"),
 		SettingsEntry(group: .importExport, title: "Import from Actual", keywords: "open load bring migrate budget file zip", target: "importExport.actual"),
 		SettingsEntry(group: .importExport, title: "Import from YNAB", keywords: "open load bring migrate budget file plan register csv", target: "importExport.ynab"),
 		SettingsEntry(group: .importExport, title: "Import a bank file", keywords: "ofx qif qfx statement transactions download", target: "importExport.bankFile"),
@@ -132,11 +133,12 @@ enum SettingsCatalog {
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
 		SettingsEntry(group: .nudges, title: "Reset All Hints", keywords: "tour coach marks tips first time show again onboarding", target: "nudges.hints"),
 		SettingsEntry(group: .magicMoney, title: MagicMoneyWords.accessToggle, keywords: "magic money ai assistant apps claude chatgpt mcp share access connect read", target: "magicMoney.access")
-	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }
+	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") }
+	.filter { hasFolder || $0.target != "backups.watchFolder" } }
 
 	/// Every word of the query has to start a word in an entry's title, keywords or group.
 	/// Groups match on their own name and summary too, and open to their top.
-	static func search(_ query: String, groups: [SettingsGroup], format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true) -> [SettingsResult] {
+	static func search(_ query: String, groups: [SettingsGroup], format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true, hasFolder: Bool = true) -> [SettingsResult] {
 		let words = fold(query).split(separator: " ").map(String.init)
 		guard !words.isEmpty else { return [] }
 		let shown = Set(groups)
@@ -145,7 +147,7 @@ enum SettingsCatalog {
 			return words.allSatisfy { word in haystack.contains { $0.hasPrefix(word) } }
 		}
 		.map { SettingsResult(group: $0, title: $0.title, target: nil) }
-		let entryHits = entries(format: format, hasCurrency: hasCurrency).filter { entry in
+		let entryHits = entries(format: format, hasCurrency: hasCurrency, hasFolder: hasFolder).filter { entry in
 			guard shown.contains(entry.group) else { return false }
 			let haystack = fold("\(entry.title) \(entry.keywords) \(entry.group.title)").split(separator: " ")
 			return words.allSatisfy { word in haystack.contains { $0.hasPrefix(word) } }

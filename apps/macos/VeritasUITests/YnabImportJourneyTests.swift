@@ -106,6 +106,8 @@ final class YnabImportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["ynab.create"].waitForEnabled())
 		app.buttons["ynab.create"].click()
 		XCTAssertTrue(element(app, "sheet.ynabImport").waitForDisappearance())
+		app.saveNewBudget()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 	}
 
 	@MainActor

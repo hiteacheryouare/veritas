@@ -380,7 +380,7 @@ struct WorkspaceWindow: View {
 		if let flow = model.onboarding {
 			await flow.importActualZip(zip)
 		} else {
-			await model.importActualZip(zip)
+			await model.startImport(ofActualZip: zip)
 		}
 	}
 }

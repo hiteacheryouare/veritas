@@ -38,7 +38,7 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		XCTAssertTrue(switcher.waitForExistence(timeout: 10))
 		switcher.click()
 		switcher.menuItems["New Budget…"].click()
-		app.createBudgetThroughOnboarding(named: "Side business", account: "Business checking", balance: "100", asksAboutFolder: false)
+		app.createBudgetThroughOnboarding(named: "Side business", account: "Business checking", balance: "100")
 
 		switcher.click()
 		let household = switcher.menuItems.matching(NSPredicate(format: "identifier == %@ OR (title BEGINSWITH %@ AND NOT title ENDSWITH %@)", "recentBudget.Household", "Household", "\u{2026}")).element

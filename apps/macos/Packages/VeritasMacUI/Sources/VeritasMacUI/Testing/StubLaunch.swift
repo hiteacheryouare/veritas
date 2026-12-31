@@ -9,8 +9,8 @@ import VeritasKit
 /// `-VeritasStubHideDecimals YES`, or `-VeritasStubYnabRegister YES` (the CSV
 /// mapper says the file is a YNAB register). `-VeritasStubConflict YES` opens
 /// the budget with the conflict sheet up, `-VeritasStubLease <device>` has
-/// another Mac's lease on it, and `-VeritasStubFolderGrant YES` asks about
-/// watching its folder (`-VeritasStubWrongFolder YES` picks another folder
+/// another Mac's lease on it, and `-VeritasStubFolderGrant YES` lets
+/// its folder be watched (`-VeritasStubWrongFolder YES` picks another folder
 /// first). `-VeritasStubOtherMacSaves YES` lets the test save the budget
 /// from another Mac (`StubOtherMac`). `StubTroubles` has the failures. The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
@@ -154,10 +154,6 @@ struct StubLibrary: BudgetLibrary {
 		folders?.state = .watching
 	}
 
-	func declineFolder(for document: URL) {
-		folders?.state = .declined
-	}
-
 	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
 		if let problem = DocumentNames.renameProblem(name) { throw DocumentError.refused(problem) }
 		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
@@ -175,9 +171,9 @@ struct StubLibrary: BudgetLibrary {
 		return ConflictResolution(session: stub)
 	}
 
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		if let importError { throw importError }
-		return StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
+		return StubDraft(session: StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals))
 	}
 
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
@@ -193,8 +189,8 @@ struct StubLibrary: BudgetLibrary {
 
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview { StubYnab.preview(request) }
 
-	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
-		StubSession(readOnly: readOnly, name: name, groups: StubYnab.sidebar(request))
+	func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft {
+		StubDraft(session: StubSession(readOnly: readOnly, name: name, groups: StubYnab.sidebar(request)))
 	}
 
 	func currencies() async throws -> [CurrencyOption] {
@@ -215,10 +211,20 @@ struct StubLibrary: BudgetLibrary {
 	}
 }
 
+/// A budget the stub read and hasn't saved.
+final class StubDraft: BudgetDraft {
+	let session: any BudgetSession
+
+	init(session: any BudgetSession) { self.session = session }
+
+	func save(to document: URL) async throws -> any BudgetSession { session }
+	func discard() async {}
+}
+
 /// Whether the stub's folder is watched, across the windows of one launch.
 final class StubFolders: @unchecked Sendable {
 	private let lock = NSLock()
-	private var stored = FolderWatchState.unasked
+	private var stored = FolderWatchState.notWatching
 
 	var state: FolderWatchState {
 		get { lock.withLock { stored } }

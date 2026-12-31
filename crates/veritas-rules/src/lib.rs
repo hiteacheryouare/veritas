@@ -78,8 +78,8 @@ pub use sentence::{
 pub use sides::{Joins, OtherSide, Sides, join_loan};
 pub use split::{
 	Coming, ComingPayments, ComingSplit, CountedTwice, LoanBill, LoanDay, LoanFacts, Owing,
-	PaidLine, Prefill, PrefillFor, Wait, WholePayment, is_loan, paying_lines, splits_payments,
-	takes_escrow,
+	PaidLine, Prefill, PrefillFor, Wait, WholePayment, is_loan, kept_where_paid, paying_lines,
+	splits_payments, takes_escrow,
 };
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,

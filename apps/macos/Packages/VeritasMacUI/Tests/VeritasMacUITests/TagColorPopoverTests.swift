@@ -28,6 +28,8 @@ struct TagColorPopoverTests {
 
 	/// The dimmed part of the window, which closes the dialog and its popover with it.
 	private func clickOutside(_ window: TakeoverWindow) {
+		let finishes = window.finishesTracking(at: .zero)
+		defer { finishes() }
 		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
 			let event = NSEvent.mouseEvent(
 				with: type, location: CGPoint(x: 8, y: 8), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -113,7 +115,7 @@ struct TagColorPopoverTests {
 					#expect(await window.until(10) { Press.popovers(of: window).isEmpty }, comment)
 				}
 				#expect(await window.until(saves ? 10 : 1) { workspace.stepCount > steps } == saves, comment)
-				#expect(workspace.tagDirectory.color(of: tag) == (saves ? typed : Self.old), comment)
+				#expect(await window.until(10) { workspace.tagDirectory.color(of: tag) == (saves ? typed : Self.old) }, comment)
 				#expect(workspace.alert == nil, comment)
 				if way == .escape || way == .voiceOver { #expect(!window.center.entries.isEmpty, comment) }
 			}

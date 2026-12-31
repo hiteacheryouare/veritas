@@ -26,7 +26,6 @@ final class StatementFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	init(session: StatementFakeSession) { self.session = session }
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
 	func open(document: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }

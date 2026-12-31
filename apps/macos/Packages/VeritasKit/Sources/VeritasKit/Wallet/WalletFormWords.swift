@@ -192,7 +192,7 @@ public enum WalletFormWords {
 	public static let changeButton = "Change Password"
 
 	public static func forgotTitle(_ cards: Int) -> String { cards == 1 ? "Erase the number and PIN on 1 card?" : "Erase the numbers and PINs on \(cards) cards?" }
-	public static let forgotMessage = "This can't be undone. Pictures, balances and history stay, and you can set a new password afterward. Older backups and snapshots still hold the numbers and PINs, encrypted with the old password."
+	public static let forgotMessage = "This can't be undone. Older backups and snapshots still hold the numbers and PINs, encrypted with the old password."
 	public static let forgotButton = "Erase Numbers and PINs"
 
 	public static let tooShort = "Use at least 8 characters."
@@ -201,7 +201,7 @@ public enum WalletFormWords {
 	public static let passwordChanged = "The card password just changed. Enter the new one."
 	public static let tooLong = "That's too long to save. Use something shorter."
 	public static let noMemory = "There isn't enough free memory to check the password. Quit an app you aren't using and try again."
-	public static let passwordDamaged = "The part of the budget that checks the password is damaged, so no password can open these numbers and PINs. Erasing them lets you set a new password and changes no balance."
+	public static let passwordDamaged = "The part of the budget that checks the password is damaged, so no password can open these numbers and PINs. Erasing them lets you set a new password."
 	public static let newerVeritas = "A newer version of Veritas saved these numbers and PINs, so this one can't open them. Open the budget in the newer version, or erase them here."
 	public static let eraseButton = "Erase Numbers and PINs…"
 

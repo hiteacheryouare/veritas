@@ -178,8 +178,10 @@ struct SidebarView: View {
 									.foregroundStyle(.textSecondary)
 									.keepsSnowClear("birthday")
 									.accessibilityIdentifier("sidebar.birthday")
+									.motionTransition(.fade)
 							}
 						}
+						.motion(.fast, value: seasonal.budgetAge)
 					}
 					.padding(.horizontal, Spacing.s4)
 					.padding(.vertical, Spacing.s2)

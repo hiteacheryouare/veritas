@@ -19,6 +19,7 @@ final class ShellJourneyTests: XCTestCase {
 	func testImportThenNavigateWithTheSidebarAndShortcuts() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		app.startBudget(from: "importFromActual")
+		app.saveNewBudget()
 
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.sidebar("account.checking").exists)

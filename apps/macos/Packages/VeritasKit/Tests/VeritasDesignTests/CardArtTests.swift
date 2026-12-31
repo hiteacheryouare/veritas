@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Synchronization
 import Testing
 @testable import VeritasDesign
 
@@ -68,7 +69,7 @@ struct CardArtTests {
 	}
 
 	@Test func aCardDrawnEarlyStandsInAtAnySizeUntilItsOwnIsDrawn() async throws {
-		let cache = CardArtCache()
+		let cache = CardArtCache(pictures: KeptCardArt())
 		func key(_ width: CGFloat, isDark: Bool = false) -> CardArtCache.Key { CardArtCache.Key(design: "coffee", colorway: 0, isDark: isDark, width: width, scale: 2) }
 		await cache.drawEarly([.design(id: "coffee", colorway: 0)], isDark: false)
 		let early = try #require(cache.nearest(key(240)))
@@ -79,7 +80,7 @@ struct CardArtTests {
 	}
 
 	@Test func drawingEarlyStopsWhenItsBudgetCloses() async throws {
-		let cache = CardArtCache()
+		let cache = CardArtCache(pictures: KeptCardArt())
 		let ids = CardDesigns.all.map(\.id)
 		let early = Task { await cache.drawEarly(ids.map { .design(id: $0, colorway: 0) }, isDark: false) }
 		_ = await cache.picture(CardArtCache.Key(design: ids[0], colorway: 0, isDark: false, width: CardArtCache.earlyWidth, scale: 1))
@@ -90,7 +91,7 @@ struct CardArtTests {
 	}
 
 	@Test func eachCardIsDrawnOnceHoweverManyAskForIt() async throws {
-		let cache = CardArtCache()
+		let cache = CardArtCache(pictures: KeptCardArt())
 		let key = CardArtCache.Key(design: "coffee", colorway: 0, isDark: false, width: 60, scale: 1)
 		#expect(cache.ready(key) == nil)
 		let pictures = await withTaskGroup(of: ObjectIdentifier?.self) { group in
@@ -100,6 +101,25 @@ struct CardArtTests {
 		let ready = try #require(cache.ready(key))
 		#expect(ready.width == 64)
 		#expect(Set(pictures) == [ObjectIdentifier(ready)])
+	}
+
+	@Test func aPictureDroppedForMemoryIsDrawnAgain() async throws {
+		let store = KeptCardArt()
+		let cache = CardArtCache(pictures: store)
+		let key = CardArtCache.Key(design: "coffee", colorway: 0, isDark: false, width: 60, scale: 1)
+		let first = try #require(await cache.picture(key))
+		store.dropAll()
+		#expect(cache.ready(key) == nil)
+		let again = try #require(await cache.picture(key))
+		#expect(again !== first && again.dataProvider?.data == first.dataProvider?.data)
+		#expect(cache.ready(key) === again)
+	}
+
+	@Test func aPictureIsHandedOverEvenWhenNothingCanBeKept() async throws {
+		let store = KeptCardArt(keeps: false)
+		let cache = CardArtCache(pictures: store)
+		let key = CardArtCache.Key(design: "coffee", colorway: 0, isDark: false, width: 60, scale: 1)
+		for _ in 0..<2 { #expect(try #require(await cache.picture(key)).width == 64) }
 	}
 
 	@Test func aCardScrolledAwayStopsWaitingForItsPicture() async {
@@ -115,5 +135,28 @@ struct CardArtTests {
 		}
 		asking.cancel()
 		#expect(await asking.value < designs.count)
+	}
+}
+
+/// Drops a picture only when told to. The app's own store drops them whenever memory is short.
+private final class KeptCardArt: CardArtStore {
+	private let pictures = Mutex<[CardArtCache.Key: CGImage]>([:])
+	private let keeps: Bool
+
+	init(keeps: Bool = true) {
+		self.keeps = keeps
+	}
+
+	func picture(for key: CardArtCache.Key) -> CGImage? {
+		pictures.withLock { $0[key] }
+	}
+
+	func keep(_ image: CGImage, for key: CardArtCache.Key) {
+		guard keeps else { return }
+		pictures.withLock { $0[key] = image }
+	}
+
+	func dropAll() {
+		pictures.withLock { $0.removeAll() }
 	}
 }

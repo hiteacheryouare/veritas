@@ -85,14 +85,21 @@ struct OnboardingCopyTests {
 	private static let lines: [String] = [
 		OnboardingWords.Hello.title, OnboardingWords.Hello.line, OnboardingWords.Hello.start,
 		OnboardingWords.Source.title, OnboardingWords.Source.title(.fresh), OnboardingWords.Experience.importLine,
-		OnboardingWords.Import.title, OnboardingWords.Import.foundTitle,
+		OnboardingWords.Import.title, OnboardingWords.Save.title,
 		OnboardingWords.Experience.title, OnboardingWords.Experience.line,
 		OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.Income.line,
 		OnboardingWords.PaycheckSavings.title, OnboardingWords.Accounts.title, OnboardingWords.Accounts.line,
 		OnboardingWords.Envelopes.title, OnboardingWords.Envelopes.line, OnboardingWords.Backups.title, OnboardingWords.Backups.line,
 		OnboardingWords.Assign.title, OnboardingWords.Assign.line(zero: "$0.00"), OnboardingWords.Assign.overLine, OnboardingWords.Assign.nextPaycheck, OnboardingWords.BankFile.line,
-		OnboardingWords.Ready.title, OnboardingWords.Nudge.line
+		OnboardingWords.Save.line(.actual), OnboardingWords.Save.line(.ynab), OnboardingWords.Save.line(.fresh), OnboardingWords.Nudge.line
 	]
+
+	@Test func whatWasFoundLeavesOutThePartsWithNone() {
+		#expect(OnboardingWords.Save.found(accounts: 4, envelopes: 22, bills: 9) == "4 accounts, 22 envelopes and 9 bills")
+		#expect(OnboardingWords.Save.found(accounts: 1, envelopes: 1) == "1 account and 1 envelope")
+		#expect(OnboardingWords.Save.found(accounts: 0, envelopes: 0, bills: 1) == "1 bill")
+		#expect(OnboardingWords.Save.found(accounts: 0) == nil)
+	}
 
 	@Test func noReassuranceOrFillerPhrases() {
 		let banned = ["don't worry", "no worries", "nothing is uploaded", "exactly as", "kept as it is", "rest assured", "seamless", "effortless", "journey", "unlock", "powerful", "welcome to"]
@@ -104,14 +111,14 @@ struct OnboardingCopyTests {
 	}
 
 	@Test func everyScreenTitleIsOneShortSentence() {
-		for line in [OnboardingWords.Hello.title, OnboardingWords.Source.title, OnboardingWords.Experience.title, OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.PaycheckSavings.title, OnboardingWords.Accounts.title, OnboardingWords.Envelopes.title, OnboardingWords.Backups.title, OnboardingWords.Assign.title] {
+		for line in [OnboardingWords.Hello.title, OnboardingWords.Source.title, OnboardingWords.Experience.title, OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.PaycheckSavings.title, OnboardingWords.Accounts.title, OnboardingWords.Envelopes.title, OnboardingWords.Save.title, OnboardingWords.Backups.title, OnboardingWords.Assign.title] {
 			#expect(line.count <= 70, "\(line)")
 		}
 	}
 
 	@Test func onlyScreensThatAskForADecisionHaveAQuestionForATitle() {
 		let decisions = [OnboardingWords.Source.title, OnboardingWords.Experience.title, OnboardingWords.PaycheckSavings.title]
-		let names = [OnboardingWords.Hello.title, OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.Accounts.title, OnboardingWords.Envelopes.title, OnboardingWords.Backups.title, OnboardingWords.Assign.title, OnboardingWords.Ready.title]
+		let names = [OnboardingWords.Hello.title, OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.Accounts.title, OnboardingWords.Envelopes.title, OnboardingWords.Backups.title, OnboardingWords.Assign.title, OnboardingWords.Save.title]
 		for title in decisions {
 			#expect(title.hasSuffix("?"), "\(title)")
 		}
@@ -121,11 +128,6 @@ struct OnboardingCopyTests {
 		#expect(OnboardingWords.Backups.title == "A folder for backups")
 		#expect(OnboardingWords.Accounts.title == "Your accounts")
 		#expect(OnboardingWords.Envelopes.title == "Your envelopes")
-	}
-
-	@Test func theReadyLineSaysWhenTheMonthIsOverbudgeted() {
-		#expect(OnboardingWords.Ready.line(toBudget: "$120.00", month: "December", isAssigned: false, isOver: true) == "December is overbudgeted by $120.00.")
-		#expect(OnboardingWords.Ready.line(toBudget: "$0.00", month: "December", isAssigned: true) == "December is assigned.")
 	}
 
 	@Test func theAssignLineNamesZeroInTheBudgetsOwnFormat() {

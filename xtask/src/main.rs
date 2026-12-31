@@ -514,7 +514,7 @@ struct Budget {
 /// One frame at 120 Hz (R-PERF-3).
 const FRAME_MS: f64 = 1000.0 / 120.0;
 
-const BUDGETS: [Budget; 11] = [
+const BUDGETS: [Budget; 13] = [
 	Budget {
 		id: "R-PERF-1",
 		prefix: "perf-100k/R-PERF-1 open until editable",
@@ -533,6 +533,16 @@ const BUDGETS: [Budget; 11] = [
 	Budget {
 		id: "R-PERF-2",
 		prefix: "perf-100k/R-PERF-2 transaction edit with valued accounts",
+		most_ms: 16.0,
+	},
+	Budget {
+		id: "R-PERF-2",
+		prefix: "perf-100k/R-PERF-2 budget cell edit with a loan",
+		most_ms: 16.0,
+	},
+	Budget {
+		id: "R-PERF-2",
+		prefix: "perf-100k/R-PERF-2 transaction edit with a loan and 10,000 transactions",
 		most_ms: 16.0,
 	},
 	Budget {

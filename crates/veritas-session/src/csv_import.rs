@@ -14,9 +14,9 @@ use veritas_providers::csv_import::{
 	self, Analysis, Mapping, Options, SavedMapping, loss, parse_saved, stage, write_saved,
 };
 use veritas_providers::{
-	DuplicateKind, ImportPlan, Loss, LossKind, PlanContent, ProviderId, Review, ReviewContext,
-	ReviewRow, RowAction, RowStatus, StagedTransaction, StagedTransactions, normalize_payee,
-	review,
+	DuplicateKind, ImportPlan, Loss, LossKind, MatchedFrom, PlanContent, ProviderId, Review,
+	ReviewContext, ReviewRow, RowAction, RowStatus, StagedTransaction, StagedTransactions,
+	normalize_payee, review_together,
 };
 use veritas_rules::{InterestBook, LinkedRows, RuleBook};
 
@@ -405,24 +405,27 @@ pub fn prepare(
 	};
 	let staged = &staged;
 
-	let mut reviews: Vec<Option<Review>> = targets
-		.iter()
-		.enumerate()
-		.map(|(at, target)| {
-			target.as_ref().map(|target| {
-				review(
-					&ReviewContext {
-						data: &work,
-						target,
-						provider,
-						today,
-					},
-					staged,
-					at,
-				)
-			})
-		})
-		.collect();
+	let mut sources_of: BTreeMap<&AccountId, Vec<usize>> = BTreeMap::new();
+	for (at, target) in targets.iter().enumerate() {
+		if let Some(target) = target {
+			sources_of.entry(target).or_default().push(at);
+		}
+	}
+	let mut reviews: Vec<Option<Review>> = targets.iter().map(|_| None).collect();
+	for (target, sources) in sources_of {
+		let context = ReviewContext {
+			data: &work,
+			target,
+			provider,
+			today,
+		};
+		for (at, review) in sources
+			.iter()
+			.zip(review_together(&context, staged, &sources))
+		{
+			reviews[*at] = Some(review);
+		}
+	}
 
 	let tracked = |target: &AccountId| work.tracked_interest(target).is_some();
 	if targets.iter().flatten().any(tracked) {
@@ -840,8 +843,13 @@ pub struct Summary {
 	pub added: usize,
 	pub imported_before: usize,
 	pub repeated_ids: usize,
+	/// Left out for matching a row the person entered.
 	pub matched_left_out: usize,
+	/// Left out for matching a row an earlier file brought in.
+	pub imported_left_out: usize,
 	pub linked: usize,
+	/// How many of `linked` are to a row an earlier file brought in.
+	pub linked_to_imported: usize,
 	pub not_selected: usize,
 	pub not_imported: usize,
 	pub money_in: i64,
@@ -855,6 +863,7 @@ impl Summary {
 			+ self.imported_before
 			+ self.repeated_ids
 			+ self.matched_left_out
+			+ self.imported_left_out
 			+ self.linked
 			+ self.not_selected
 			+ self.not_imported
@@ -874,6 +883,13 @@ pub fn summary(prepared: &Prepared, choices: &[Choice]) -> Result<Summary, CoreE
 	out.not_imported = out.rows_in_file - readable + (readable - reviewed_rows);
 	for (reviewed, row_actions) in reviews.iter().zip(&actions) {
 		for (row, action) in reviewed.rows.iter().zip(row_actions) {
+			let is_imported = matches!(
+				row.status,
+				RowStatus::Matched {
+					from: MatchedFrom::Imported { .. },
+					..
+				}
+			);
 			match (&row.status, action) {
 				(status, action) if status.adds(*action) => {
 					out.added += 1;
@@ -887,9 +903,13 @@ pub fn summary(prepared: &Prepared, choices: &[Choice]) -> Result<Summary, CoreE
 						out.money_out -= amount;
 					}
 				}
-				(_, RowAction::Attach | RowAction::AsInterest) => out.linked += 1,
+				(_, RowAction::Attach | RowAction::AsInterest) => {
+					out.linked += 1;
+					out.linked_to_imported += usize::from(is_imported);
+				}
 				(RowStatus::Duplicate(DuplicateKind::RepeatedInFile), _) => out.repeated_ids += 1,
 				(RowStatus::Duplicate(_), _) => out.imported_before += 1,
+				(RowStatus::Matched { .. }, _) if is_imported => out.imported_left_out += 1,
 				(RowStatus::Matched { .. }, _) => out.matched_left_out += 1,
 				_ => out.not_selected += 1,
 			}

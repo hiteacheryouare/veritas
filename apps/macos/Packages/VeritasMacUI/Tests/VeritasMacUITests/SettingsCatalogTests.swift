@@ -95,6 +95,13 @@ struct SettingsCatalogTests {
 		}
 	}
 
+	@Test func theFoldersRowIsFoundWhileItsShown() {
+		for query in ["watch folder", "icloud", "another mac"] {
+			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "backups.watchFolder" }, Comment(rawValue: query))
+			#expect(!SettingsCatalog.search(query, groups: SettingsGroup.allCases, hasFolder: false).contains { $0.target == "backups.watchFolder" }, Comment(rawValue: query))
+		}
+	}
+
 	@Test func pretendItsIsFoundUnderAppearanceByItsOldPaneToo() {
 		for query in ["pretend", "advanced", "seasonal preview"] {
 			let hit = SettingsCatalog.search(query, groups: SettingsGroup.allCases).first { $0.target == "appearance.pretend" }

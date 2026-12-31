@@ -539,6 +539,7 @@ public final class CsvImportModel: Identifiable {
 
 	public var added: Int { Int(preview?.summary.added ?? 0) }
 	public var linked: Int { Int(preview?.summary.linked ?? 0) }
+	public var linkedToImported: Int { Int(preview?.summary.linkedToImported ?? 0) }
 
 	/// The core's "This file is already imported. …", while the value field
 	/// still holds what the file gave it.

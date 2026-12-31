@@ -75,6 +75,8 @@ struct ActualEditsTests {
 		#expect(workspace.actualEdits.isEmpty)
 		library.importError = nil
 		await workspace.retryFailedAction()
+		#expect(workspace.actualEdits.isEmpty, "not before it's saved")
+		await workspace.saveImport()
 		#expect(workspace.actualEdits.count == 1)
 	}
 

@@ -243,7 +243,7 @@ struct MonthAxisTests {
 		return planned.map(\.text)
 	}
 
-	static func draw(_ view: some View, size: CGSize, until key: String) async throws -> Frames {
+	static func draw(_ view: some View, size: CGSize, until key: String, scale: CGFloat? = nil) async throws -> Frames {
 		let frames = Frames()
 		let host = NSHostingView(rootView: view
 			.frame(width: size.width, height: size.height)
@@ -264,7 +264,7 @@ struct MonthAxisTests {
 			try await Task.sleep(for: .milliseconds(40))
 		}
 		try #require(frames.all[key] != nil, "the chart draws at \(size)")
-		frames.picture = AxisInk(try AxisInk.picture(host), width: size.width)
+		frames.picture = AxisInk(try AxisInk.picture(host, scale: scale), width: size.width)
 		return frames
 	}
 

@@ -53,7 +53,7 @@ struct StatementPacketOnRealBudgetTests {
 			let footnote = StatementsScreenshotTests.flattened(StatementDocument.footnote)
 
 			#expect(pages.joined(separator: " ").components(separatedBy: footnote).count - 1 == 1, "the footnote is printed once")
-			#expect(pages.dropLast().allSatisfy { !$0.contains("to show what such a statement would look like") }, "and nowhere before the back page, not even in part")
+			#expect(pages.dropLast().allSatisfy { !$0.contains("No accountant prepared, reviewed or audited it") }, "and nowhere before the back page, not even in part")
 			#expect(try #require(pages.last).contains("\(StatementDocument.footnoteMark) \(footnote)"), "on the back page")
 			#expect(pages[0].contains("Financial statements") && pages[0].contains(entity))
 

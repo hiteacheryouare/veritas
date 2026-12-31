@@ -31,8 +31,8 @@ final class ForecastJourneyTests: XCTestCase {
 		let notes = element(app, "forecast.method.notes")
 		XCTAssertTrue(notes.waitForExistence(timeout: 5), "FC-4's method opens on request")
 		XCTAssertTrue(notes.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "14 past months", "14 past months")).firstMatch.exists, "FC-4: what the range is made from")
-		XCTAssertTrue(app.staticTexts["Revaluations, adjustments and starting balances count as zero."].exists)
-		XCTAssertTrue(app.staticTexts["Past months are the Net worth report's month-end figures, revaluations and adjustments included."].exists, "FC-3: the chart's past says what it includes")
+		XCTAssertTrue(app.staticTexts["Past one month, the band is an estimate. Bills and paychecks count at their expected amounts, and a big cost with no bill can fall outside it."].exists)
+		XCTAssertTrue(app.staticTexts["Market returns, inflation and changes in what things are worth are left out unless a what-if adds them."].exists)
 		attachScreenshot(of: app, named: "forecast-method", wholeScreen: true)
 	}
 

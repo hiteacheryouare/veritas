@@ -268,6 +268,33 @@ public struct BindingStore: Sendable {
 		try? FileManager.default.removeItem(at: folder(for: id))
 	}
 
+	/// A budget no one has saved yet: a working copy with no file. The mark
+	/// goes once its first save lands.
+	func markDraft(id: String) {
+		FileManager.default.createFile(atPath: draftMark(id: id), contents: nil)
+	}
+
+	func unmarkDraft(id: String) {
+		try? FileManager.default.removeItem(atPath: draftMark(id: id))
+	}
+
+	private func draftMark(id: String) -> String {
+		folder(for: id).appending(path: "draft").path(percentEncoded: false)
+	}
+
+	/// The first save failed, so the working copy belongs to no file again.
+	func unbind(id: String) {
+		try? FileManager.default.removeItem(at: folder(for: id).appending(path: Self.fileName))
+	}
+
+	/// Takes away the drafts a quit left behind. One that was saved just before keeps its working copy.
+	func removeDrafts() {
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []
+		for id in names where FileManager.default.fileExists(atPath: draftMark(id: id)) && !isOpen(id: id) {
+			if binding(id: id)?.lastGeneration == nil { remove(id: id) } else { unmarkDraft(id: id) }
+		}
+	}
+
 	/// Whether a window of this app has the working copy open, for writing or
 	/// read-only, or another process holds its writer lock (a BSD `flock`,
 	/// as the core takes it).

@@ -4,7 +4,7 @@ import VeritasCore
 
 /// File, "Import from YNAB…": a YNAB export becomes a new budget. The core reads
 /// the files again on every call and decides every row. This model keeps what the
-/// user chose and sends it back, and nothing is written until Create budget.
+/// user chose and sends it back. Nothing is saved from here: the save step comes next.
 @MainActor
 @Observable
 public final class YnabImportModel: Identifiable {
@@ -35,7 +35,7 @@ public final class YnabImportModel: Identifiable {
 	@ObservationIgnored private let files: [YnabFile]
 	@ObservationIgnored private let readToday: () -> String
 	@ObservationIgnored private let debounce: Duration
-	@ObservationIgnored private let created: (@MainActor () async -> Void)?
+	@ObservationIgnored private let answered: (@MainActor (YnabRequest, String) async -> Void)?
 	@ObservationIgnored private let cancelled: (@MainActor () -> Void)?
 	@ObservationIgnored private var refreshTask: Task<Void, Never>?
 	@ObservationIgnored private var generation = 0
@@ -46,7 +46,7 @@ public final class YnabImportModel: Identifiable {
 		files: [YnabFile],
 		today: @autoclosure @escaping () -> String = WorkspaceModel.today(),
 		debounce: Duration = .milliseconds(200),
-		then created: (@MainActor () async -> Void)? = nil,
+		answered: (@MainActor (YnabRequest, String) async -> Void)? = nil,
 		cancelled: (@MainActor () -> Void)? = nil
 	) {
 		self.workspace = workspace
@@ -54,7 +54,7 @@ public final class YnabImportModel: Identifiable {
 		self.files = files
 		readToday = today
 		self.debounce = debounce
-		self.created = created
+		self.answered = answered
 		self.cancelled = cancelled
 		fileNames = files.map(\.name)
 	}
@@ -288,12 +288,14 @@ public final class YnabImportModel: Identifiable {
 
 	// MARK: Create
 
-	/// Hands the choices to the workspace, which closes this sheet and opens the new budget.
+	/// Closes this sheet and hands on the answers, for the budget to be read and saved.
 	public func create() async {
 		guard canCreate else { return }
 		isCreating = true
 		defer { isCreating = false }
-		await workspace.createYnabBudget(name: name.trimmingCharacters(in: .whitespaces), request: request, then: created)
+		let (request, name) = (request, name.trimmingCharacters(in: .whitespaces))
+		workspace.ynabImport = nil
+		if let answered { await answered(request, name) } else { await workspace.startImport(ofYnab: request, named: name) }
 	}
 
 	/// Closes the sheet with nothing created.
@@ -305,7 +307,7 @@ public final class YnabImportModel: Identifiable {
 
 	private func message(for error: any Error) -> String {
 		if case FfiError.Internal = error { return YnabWords.bug }
-		return switch ErrorPresentation(error, during: .creating) {
+		return switch ErrorPresentation(error, during: .importingYnab) {
 		case .inline(let text): text
 		case .alert(let alert): [alert.title + ".", alert.message].compactMap(\.self).joined(separator: " ")
 		default: YnabWords.unreadable

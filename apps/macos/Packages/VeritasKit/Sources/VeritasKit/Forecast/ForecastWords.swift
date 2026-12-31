@@ -167,33 +167,15 @@ public struct ForecastWords: Sendable {
 		"\(item.loanName), \(Self.day(item.date)): the payment is \(format.currencyMagnitude(item.uncovered)) short of its interest and escrow, and the difference isn't recorded."
 	}
 
-	/// FC-4's method detail and FC-3's non-cash assumption, shown on request
-	/// beside the band label rather than as a caption.
-	/// With a valued account, VAL-7.2's line under the projection is the
-	/// non-cash note, so FC-3's own line is left out (`valuedAccounts`).
-	public static func method(_ band: ForecastBandMethod, valuedAccounts: Bool = false) -> [String] {
-		let range: [String] = switch band {
-		case .residuals: [
-			"We checked how far each past month's forecast missed, and the range runs from the 10th to the 90th percentile of those misses.",
-			"It widens the further out it looks, and faster than it would if each month's miss stood alone, because one month's miss tends to carry into the next."
-		]
-		case .range: [
-			"With fewer than 6 past forecasts to check, the range runs from your lowest month so far to your highest, each measured against your median month.",
-			"It widens the further out it looks, and faster than it would if each month's miss stood alone, because one month's miss tends to carry into the next."
-		]
-		case .noHistory: []
-		}
-		let covers: [String] = band == .noHistory ? [] : [
-			"Only your envelopes' typical months feed the range. Bills and paychecks count at their expected amounts, and so do About and Between amounts.",
-			"Yearly costs like gifts or insurance can land outside it unless a yearly bill already covers them."
-		]
-		let nonCash = valuedAccounts ? [] : ["Revaluations, adjustments and starting balances count as zero."]
-		return range + covers + nonCash + ["It assumes no market returns or inflation unless a what-if adds them."]
+	/// The last lines of Details: what the band is, then what the forecast leaves out.
+	/// With a valued account, VAL-7.2's note says how value changes count, so they aren't named here.
+	public static func limits(_ band: ForecastBandMethod, valuedAccounts: Bool = false) -> [String] {
+		let estimate = "Past one month, the band is an estimate. Bills and paychecks count at their expected amounts, and a big cost with no bill can fall outside it."
+		let leftOut = valuedAccounts
+			? "Market returns and inflation are left out unless a what-if adds them."
+			: "Market returns, inflation and changes in what things are worth are left out unless a what-if adds them."
+		return band == .noHistory ? [leftOut] : [estimate, leftOut]
 	}
-
-	/// FC-3: the chart's past is the net worth report's, and that includes
-	/// what the projection leaves out.
-	public static let historyNote = "Past months are the Net worth report's month-end figures, revaluations and adjustments included."
 
 	/// "+$1,200.00" or "−$300.00": a what-if's difference from the baseline, as the
 	/// core sends it.

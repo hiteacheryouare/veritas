@@ -38,6 +38,7 @@ struct UpgradeModelTests {
 		#expect(model.alert?.offersRetry == true)
 		#expect(!model.upgradeOfferPending)
 		await model.retryFailedAction()
+		await model.saveImport()
 		#expect(model.phase == .open)
 		#expect(model.upgradeOfferPending, "the retry arms it as the first attempt would have")
 	}
@@ -576,10 +577,10 @@ private final class UpgradeLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory) }
 	func open(document: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		if !importErrors.isEmpty { throw importErrors.removeFirst() }
 		session.imported = true
-		return session
+		return ReadyDraft(session)
 	}
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }

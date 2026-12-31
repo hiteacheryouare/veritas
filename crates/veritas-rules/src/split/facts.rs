@@ -5,7 +5,10 @@ use veritas_domain::{
 	TransactionId, UnpaidFigureId, day_after, interest_day_from, interest_day_until,
 };
 
-use super::{LoanBook, facts, first_after, month_end, more, paying_lines, pays_out, times_a_year};
+use super::{
+	LoanBook, facts, first_after, kept_where_paid, month_end, more, paying_lines, pays_out,
+	times_a_year,
+};
 use crate::interest::{BillDate, LeftUnpaid, LoanInterest};
 use crate::lines::BillLine;
 use crate::linked::LinkedRows;
@@ -306,18 +309,20 @@ fn main_bill(
 		let id = &schedule.id;
 		let paused =
 			schedule.completed && budget.schedule_meta.get(id).is_some_and(|meta| meta.paused);
-		if (schedule.completed && !paused)
-			|| is_one_time(budget, id) == Some(true)
-			|| !pays_out(budget, id)
-		{
+		if (schedule.completed && !paused) || is_one_time(budget, id) == Some(true) {
 			continue;
 		}
-		let Some(lines) = paying_lines(budget, linked, id, today)? else {
+		let account = |line: &BillLine| super::transfer_to(budget, line.payee.as_ref()).cloned();
+		let paid = if let Some((into, _)) = kept_where_paid(budget, id) {
+			vec![into]
+		} else if pays_out(budget, id) {
+			let lines = paying_lines(budget, linked, id, today)?;
+			lines.iter().flatten().filter_map(account).collect()
+		} else {
 			continue;
 		};
-		let account = |line: &BillLine| super::transfer_to(budget, line.payee.as_ref()).cloned();
 		let mut loans = Vec::new();
-		for to in lines.iter().filter_map(account) {
+		for to in paid {
 			if super::is_loan(budget, linked, &to, today)? {
 				loans.push(to);
 			}

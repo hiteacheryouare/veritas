@@ -165,6 +165,9 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	/// What Actual changed in the next file imported, and whether the core offers the upgrade for it.
 	@Guarded var importedEdits: [ActualEdit] = []
 	@Guarded var importedOfferDue = false
+	/// What each import read, and what the first saves of the next one throw.
+	@Guarded private(set) var drafts: [ReadyDraft] = []
+	@Guarded var saveErrors: [any Error] = []
 	@Guarded private(set) var trashed: [URL] = []
 	@Guarded var trashError: FfiError?
 	@Guarded var session = OnboardingSession()
@@ -179,6 +182,9 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var importGate: ImportGate?
 	/// Handed to the next budget this library opens, so a test can act while it is open but not yet taken.
 	@Guarded var openedGate: ImportGate?
+	@Guarded var ynabGate: ImportGate?
+	/// Holds the next file opened until it's let go.
+	@Guarded var openGate: ImportGate?
 	@Guarded var createError: FfiError?
 	@Guarded var accountRows: [(id: String, name: String)]?
 
@@ -187,11 +193,15 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	func open(document: URL) async throws -> any BudgetSession {
+		if let gate = openGate {
+			openGate = nil
+			await gate.wait()
+		}
 		if let openError { throw openError }
 		return session
 	}
 
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		if let importError { throw importError }
 		if let gate = importGate {
 			importGate = nil
@@ -199,12 +209,10 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		}
 		if let importErrorAfterGate { throw importErrorAfterGate }
 		imported.append(zip)
-		session = OnboardingSession(name: "Imported")
+		let session = OnboardingSession(name: "Imported")
 		session.actualEdits = importedEdits
 		session.offerDue = importedOfferDue
-		session.maintainGate = openedGate
-		openedGate = nil
-		return session
+		return draft(of: session)
 	}
 
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
@@ -217,15 +225,28 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview { Self.cleanYnabPreview }
 
-	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
-		if let ynabError { throw ynabError }
-		createdFromYnab.append(name)
-		session = OnboardingSession(name: name)
-		session.offerDue = ynabOfferDue
-		session.ynabPairs = ynabPairs
+	private func draft(of session: OnboardingSession) -> ReadyDraft {
 		session.maintainGate = openedGate
 		openedGate = nil
-		return session
+		let draft = ReadyDraft(session)
+		draft.saveErrors = saveErrors
+		saveErrors = []
+		drafts.append(draft)
+		self.session = session
+		return draft
+	}
+
+	func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft {
+		if let gate = ynabGate {
+			ynabGate = nil
+			await gate.wait()
+		}
+		if let ynabError { throw ynabError }
+		createdFromYnab.append(name)
+		let session = OnboardingSession(name: name)
+		session.offerDue = ynabOfferDue
+		session.ynabPairs = ynabPairs
+		return draft(of: session)
 	}
 
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }

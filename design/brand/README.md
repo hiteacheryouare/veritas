@@ -14,7 +14,7 @@ Ryan's brand: the colors in `brand/colors.txt`, the logo he made in Canva (`bran
 
 ## Lattice & Company
 
-- **Horizontal.** The rosette, then the full name on one line. Use it everywhere it fits. The words are spaced as on Ryan's own one-line PNG, which isn't in this repo, and the rosette is 2.3× the cap height with a gap of 1× before the name, as ArenaSwap's footer sets them. It is centred on the capitals.
+- **Horizontal.** The rosette, then the full name on one line. Use it everywhere it fits. The words, and the gap between the rosette and the name, are spaced as on Ryan's own one-line logo, which isn't in this repo: the gap is 14.8% of the rosette's width. The rosette is 2.3× the cap height, as ArenaSwap's footer sets it. It is centred on the capitals.
 - **Stacked.** The rosette, then the name on two lines. Only for a space under about 190 px wide, where the horizontal one's thin strokes start to break up.
 - Both are one color, near black on light and near white on dark, with a lighter ampersand. Keep clear space of the cap height on every side, and never set the name in a font.
 

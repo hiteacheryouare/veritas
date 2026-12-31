@@ -5,10 +5,12 @@ import VeritasKit
 
 /// Settings › Backups › Budgets on this Mac: the working copies this Mac holds, one row per budget file (D85).
 struct StorageSettingsView: View {
+	private let model: WorkspaceModel
 	@State private var storage: StorageModel
 	@State private var removing: StoredBudget?
 
 	init(model: WorkspaceModel) {
+		self.model = model
 		_storage = State(initialValue: model.makeStorageModel())
 	}
 
@@ -32,6 +34,7 @@ struct StorageSettingsView: View {
 			if let problem = storage.problem {
 				ProblemNote(text: problem)
 			}
+			watchFolder
 		}
 		.settingsTarget("backups.budgets")
 		.task { await storage.load() }
@@ -42,6 +45,25 @@ struct StorageSettingsView: View {
 			cancelTakesReturn: true
 		) { budget in
 			ConfirmButton(BackupWords.Storage.removeConfirm, role: .destructive) { Task { await storage.remove(budget) } }
+		}
+	}
+
+	@ViewBuilder private var watchFolder: some View {
+		if model.canWatchFolder || model.watchedFolderName != nil {
+			GroupedRows {
+				CaptionedRow(
+					BackupWords.Storage.watchTitle,
+					caption: model.watchedFolderName.map(BackupWords.Storage.watching) ?? BackupWords.Storage.watchDetail
+				) {
+					if model.canWatchFolder {
+						Button(BackupWords.Storage.watchChoose) { Task { await model.chooseFolderToWatch() } }
+							.controlSize(.small)
+							.accessibilityIdentifier("settings.watchFolder.choose")
+					}
+				}
+				.padding(.vertical, Spacing.s2)
+			}
+			.settingsTarget("backups.watchFolder")
 		}
 	}
 
