@@ -55,7 +55,7 @@ export const screenshots: Shot[] = [
   { name: "import-actual", screen: "Setup, after importing from Actual", state: "The upgrade page after an import: What we can set up, We've selected the ones we're sure of., the Goals, Debt and savings, Bills and Reports groups with the sure ones checked, What each account is closing Debt and savings, a more to check line, Skip and Set Up My Budget", appearances: ["light"] },
   { name: "import-ynab", screen: "Import from YNAB sheet", state: "What kind of account is each one?, Checking and Credit card chosen, Continue enabled", appearances: ["light"] },
   { name: "import-bank-file", screen: "Import transactions sheet", state: "january.qif into Checking, two new rows ticked, Fernwood Market linked to your entry, Import 2 Transactions", appearances: ["light"] },
-  { name: "settings-accent", screen: "Settings, Appearance", state: "System selected in light and Dark in dark, sixteen accents with Amethyst chosen, the App icon picker with Standard chosen", appearances: ["light", "dark"] },
+  { name: "settings-accent", screen: "Settings, Appearance", state: "Match system selected in light and Dark in dark, sixteen accents with Amethyst chosen, the App icon picker with Standard chosen", appearances: ["light", "dark"] },
   { name: "palette", screen: "Go to Anything (⌘K)", state: "sav typed, Savings account with its balance highlighted", appearances: ["light"] },
 ];
 
