@@ -53,6 +53,9 @@ struct MagicMoneyScreenshotTests {
 		try #require(refusal == nil)
 		try await render(workspace, "waiting", height: 2900)
 		try await render(workspace, "waiting-experienced", height: 3500, level: .experienced)
+		workspace.go(to: .screen(.magicMoney))
+		#expect(workspace.pendingProposalChanges > 0)
+		try await render(SidebarView(model: workspace).background(.surfaceRaised), "sidebar-waiting", width: Size.sidebar, height: 1100)
 
 		let id = try #require(try await workspace.quietly { try await $0.proposals() }?.first?.id)
 		_ = await workspace.change { try await $0.rejectWaitingChanges(proposalId: id) }
