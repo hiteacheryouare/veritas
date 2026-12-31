@@ -20,6 +20,21 @@ enum SheetPictures {
 				try await dialog("move-money", size: .medium, identities: workspace.identities) { MoveMoneySheet(model: move) }
 			}
 		},
+		WebsitePicture(name: "close-envelope", appearances: [.light], drawsOnScreen: true) {
+			try await PictureHousehold.open { workspace in
+				let screen = BudgetScreenModel(workspace: workspace, month: PictureHousehold.month)
+				await screen.load()
+				let fun = try #require(screen.groups.flatMap(\.envelopes).first { $0.name == "Fun Money" }, "the household has Fun Money")
+				let close = screen.closer(for: fun.id, name: fun.name)
+				await close.open()
+				try #require(close.balance > 0, "Fun Money has money left")
+				let row = try #require(close.addRow(), "the rest can be split")
+				close.setPlace(BudgetPlace(categoryId: try await PictureHousehold.envelope("Dining Out", in: workspace)), for: row)
+				close.rows.first { $0.id == row }?.field?.type("30.00")
+				await close.refresh()
+				try await dialog("close-envelope", size: .medium, identities: workspace.identities) { BudgetSplit(close) }
+			}
+		},
 		WebsitePicture(name: "bill-editor", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let bills = BillsModel(workspace: workspace)

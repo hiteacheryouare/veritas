@@ -28,7 +28,6 @@ enum WebsitePictures {
 	static let notYetDrawn: Set<String> = [
 		"onboarding-source",
 		"onboarding-lesson",
-		"close-envelope",
 	]
 }
 
