@@ -5189,6 +5189,7 @@ pub(crate) mod tests {
 				filed_as: None,
 				icon: None,
 				lines: None,
+				parties: None,
 			}
 		}
 

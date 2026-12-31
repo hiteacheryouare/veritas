@@ -499,6 +499,26 @@ pub(crate) fn card_facts(
 	})
 }
 
+pub(crate) fn bill_loan(
+	data: &BudgetData,
+	bill: Option<&ScheduleId>,
+	loan: &AccountId,
+	today: CivilDate,
+) -> Result<BillLoan, CoreError> {
+	Ok(BillLoan {
+		name: data
+			.accounts
+			.get(loan)
+			.map(|account| account.name.clone())
+			.unwrap_or_default(),
+		account_id: loan.to_string(),
+		has_payments_outside: match bill {
+			Some(bill) => veritas_session::loans::paid_outside(data, bill, loan, today)?,
+			None => false,
+		},
+	})
+}
+
 #[uniffi::export]
 impl Session {
 	/// v86, LN-5.4. What Mark Paid would do with `payment` as it stands.
@@ -511,44 +531,6 @@ impl Session {
 			let today = civil_date(&today)?;
 			session.set_today(today);
 			preview(session.data()?, &payment, today)
-		})
-	}
-
-	/// v86, LN-2. What choosing `payee_id` as a bill's payee means: the loan
-	/// it is, or `nil`. `bill_id` is `nil` for a new bill.
-	pub fn bill_loan(
-		&self,
-		bill_id: Option<String>,
-		payee_id: String,
-		today: String,
-	) -> Result<Option<BillLoan>, FfiError> {
-		self.core.call(|session| {
-			let today = civil_date(&today)?;
-			session.set_today(today);
-			let data = session.data()?;
-			let payee = PayeeId::new(payee_id.as_str());
-			let Some(loan) = transfer_account(data, Some(&payee)) else {
-				return Ok(None);
-			};
-			if !veritas_rules::is_loan(data, &LinkedRows::new(data), &loan, today)? {
-				return Ok(None);
-			}
-			let outside = match bill_id {
-				Some(id) => {
-					let bill = ScheduleId::new(id);
-					veritas_session::loans::paid_outside(data, &bill, &loan, today)?
-				}
-				None => false,
-			};
-			Ok(Some(BillLoan {
-				name: data
-					.accounts
-					.get(&loan)
-					.map(|account| account.name.clone())
-					.unwrap_or_default(),
-				account_id: loan.to_string(),
-				has_payments_outside: outside,
-			}))
 		})
 	}
 

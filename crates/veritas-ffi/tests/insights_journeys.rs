@@ -2646,6 +2646,7 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 				filed_as: None,
 				icon: None,
 				lines: None,
+				parties: None,
 			},
 		},
 	);
@@ -3895,6 +3896,7 @@ fn a_loan_with_a_bill_and_no_payment_yet_says_how_it_is_counted() {
 			filed_as: None,
 			icon: None,
 			lines: None,
+			parties: None,
 		};
 		let bill_id = Some(name.to_owned());
 		perform(&session, Command::CreateBill { bill_id, bill });

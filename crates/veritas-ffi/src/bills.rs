@@ -15,9 +15,11 @@ use veritas_rules::{
 	bill_status,
 };
 
+use veritas_session::bill_editor::Saved;
 use veritas_session::filing::{self, BillIconChoice};
 
 use crate::FfiError;
+use crate::bill_editor::BillParties;
 use crate::bill_tools::BillLine;
 use crate::bills_page::{BillFlow, posts_amount};
 use crate::budget::civil_date;
@@ -145,6 +147,12 @@ pub struct BillDraft {
 	/// saved bill's draft has them unless only Actual can edit them.
 	#[uniffi(default = None)]
 	pub lines: Option<Vec<BillLine>>,
+	/// v91, BL-9. Who the money goes between, as the editor shows it. With
+	/// them the core works out the account, the payee, the sign and the next
+	/// date. `nil` saves `payeeId`, `accountId` and the signed amount as
+	/// they are.
+	#[uniffi(default = None)]
+	pub parties: Option<BillParties>,
 }
 
 /// v78, docs/finance/bills.md BL-7: where a schedule is listed and what it
@@ -207,16 +215,6 @@ impl From<&BillIconPick> for BillIconChoice {
 pub struct BillPicture {
 	pub bill_id: String,
 	pub png: Vec<u8>,
-}
-
-/// v78, BL-7 rule 4: where an unsaved draft may be filed, and where it is
-/// filed when the person doesn't choose.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BillFilingChoices {
-	pub flow: BillFlow,
-	/// The two places its direction allows, `scheduled` last.
-	pub allowed: Vec<BillFiling>,
-	pub default_filing: BillFiling,
 }
 
 /// v78, BL-7 rule 15: how a finished item finished.
@@ -509,20 +507,20 @@ fn some_id<T>(id: &Option<String>, make: impl Fn(&str) -> T) -> Option<T> {
 pub(crate) fn with_editor_rows(
 	data: &BudgetData,
 	id: &ScheduleId,
-	rows: Vec<veritas_domain::Row>,
+	saved: Saved,
 	draft: &BillDraft,
 	today: CivilDate,
 ) -> Result<Vec<veritas_domain::Row>, CoreError> {
-	let mut rows = with_extras(data, id, rows, draft)?;
+	let mut rows = with_extras(data, id, saved.rows, draft)?;
 	if let Some(lines) = &draft.lines {
 		let lines: Vec<_> = lines.iter().map(Into::into).collect();
-		rows = veritas_session::bills::with_lines(data, id, rows, &bill(draft)?, &lines)?;
+		rows = veritas_session::bills::with_lines(data, id, rows, &saved.bill, &lines)?;
 	}
 	rows.extend(filing::editor_rows(
 		data,
 		id,
-		&bill(draft)?,
-		draft.filed_as.map(Into::into),
+		&saved.bill,
+		saved.filed_as,
 		draft.icon.as_ref().map(Into::into).as_ref(),
 		today,
 	)?);
@@ -672,6 +670,7 @@ fn draft(bill: &Bill) -> BillDraft {
 		filed_as: None,
 		icon: None,
 		lines: None,
+		parties: None,
 	}
 }
 
@@ -1052,22 +1051,6 @@ fn pictures(data: &BudgetData) -> Vec<BillPicture> {
 		.collect()
 }
 
-fn filing_choices(
-	data: &BudgetData,
-	model: &BillDraft,
-	today: CivilDate,
-) -> Result<BillFilingChoices, CoreError> {
-	let route = bill(model)?.route(data);
-	Ok(BillFilingChoices {
-		flow: route.direction.into(),
-		allowed: filing::allowed(route.direction).map(Into::into).to_vec(),
-		default_filing: filing::default_filing(data, &route, |account| {
-			veritas_session::loans::balance_on(data, account, today)
-		})?
-		.into(),
-	})
-}
-
 /// The dates the schedule editor previews for a draft's date, up to
 /// `count` (Actual's editor shows 3, `dc/hooks/useScheduleEdit.ts:325-328`;
 /// its repeat picker 4, `dc/components/select/RecurringSchedulePicker.tsx:412-415`).
@@ -1142,20 +1125,6 @@ impl Session {
 	/// an emoji has none.
 	pub fn bill_pictures(&self) -> Result<Vec<BillPicture>, FfiError> {
 		self.core.call(|session| Ok(pictures(session.data()?)))
-	}
-
-	/// v78, BL-7: where `bill` may be filed as it stands in the editor.
-	/// Writes nothing.
-	pub fn bill_filing_choices(
-		&self,
-		bill: BillDraft,
-		today: String,
-	) -> Result<BillFilingChoices, FfiError> {
-		self.core.call(|session| {
-			let today = civil_date(&today)?;
-			session.set_today(today);
-			filing_choices(session.data()?, &bill, today)
-		})
 	}
 
 	/// One bill for the editor, with its next few dates.

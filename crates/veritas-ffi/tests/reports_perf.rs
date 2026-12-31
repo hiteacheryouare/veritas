@@ -185,6 +185,7 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 					filed_as: None,
 					icon: None,
 					lines: None,
+					parties: None,
 				},
 			})
 			.unwrap();

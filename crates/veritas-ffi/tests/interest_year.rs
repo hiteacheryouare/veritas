@@ -400,6 +400,7 @@ impl Household {
 				filed_as: None,
 				icon: None,
 				lines: None,
+				parties: None,
 			},
 		});
 		self.bill = created(&bill, EntityKind::Schedule);
@@ -1775,6 +1776,7 @@ fn months_away_earn_interest_on_the_transfers_that_posted_meanwhile() {
 				filed_as: None,
 				icon: None,
 				lines: None,
+				parties: None,
 			},
 		});
 	}

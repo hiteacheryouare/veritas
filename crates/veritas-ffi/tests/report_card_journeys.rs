@@ -1188,6 +1188,7 @@ fn bill(session: &Session, id: &str, account: &str, amount: i64, date: BillDate)
 				filed_as: None,
 				icon: None,
 				lines: None,
+				parties: None,
 			},
 		},
 	);
