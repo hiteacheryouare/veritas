@@ -9,8 +9,8 @@ import VeritasKit
 /// `-VeritasStubHideDecimals YES`, or `-VeritasStubYnabRegister YES` (the CSV
 /// mapper says the file is a YNAB register). `-VeritasStubConflict YES` opens
 /// the budget with the conflict sheet up, `-VeritasStubLease <device>` has
-/// another Mac's lease on it, and `-VeritasStubFolderGrant YES` asks about
-/// watching its folder (`-VeritasStubWrongFolder YES` picks another folder
+/// another Mac's lease on it, and `-VeritasStubFolderGrant YES` lets
+/// its folder be watched (`-VeritasStubWrongFolder YES` picks another folder
 /// first). `-VeritasStubOtherMacSaves YES` lets the test save the budget
 /// from another Mac (`StubOtherMac`). `StubTroubles` has the failures. The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
@@ -105,6 +105,7 @@ struct StubLibrary: BudgetLibrary {
 	var otherMac: StubOtherMac?
 	var troubles = StubTroubles()
 	var interest = StubInterest.Scene.plain
+	var hasLongNames = false
 
 	static let leaseSince = Date().addingTimeInterval(-3_600)
 	let storage = StubStorage()
@@ -132,6 +133,7 @@ struct StubLibrary: BudgetLibrary {
 		let session = StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
 		session.troubles = troubles
 		session.interestStore.scene = interest
+		session.upgradeStore.hasLongNames = hasLongNames
 		session.interestStore.payment = session.lastLoanPayment
 		if let booked = interest.bookedUnpaid { session.accountStore.addLoanInterest(booked, on: StubInterest.unpaidDate, notes: "Unpaid interest to match Loan details", cleared: interest == .unpaidBooked) }
 		if let charge = interest.bankCharge { session.accountStore.addLoanCharge(charge, on: "2026-10-14") }
@@ -154,10 +156,6 @@ struct StubLibrary: BudgetLibrary {
 		folders?.state = .watching
 	}
 
-	func declineFolder(for document: URL) {
-		folders?.state = .declined
-	}
-
 	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
 		if let problem = DocumentNames.renameProblem(name) { throw DocumentError.refused(problem) }
 		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
@@ -175,9 +173,15 @@ struct StubLibrary: BudgetLibrary {
 		return ConflictResolution(session: stub)
 	}
 
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		if let importError { throw importError }
-		return StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
+		let session = StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
+		session.upgradeStore.hasLongNames = hasLongNames
+		return StubDraft(session: session)
+	}
+
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft {
+		StubDraft(session: StubSession(readOnly: readOnly, name: budget.name, groups: []))
 	}
 
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
@@ -193,8 +197,8 @@ struct StubLibrary: BudgetLibrary {
 
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview { StubYnab.preview(request) }
 
-	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
-		StubSession(readOnly: readOnly, name: name, groups: StubYnab.sidebar(request))
+	func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft {
+		StubDraft(session: StubSession(readOnly: readOnly, name: name, groups: StubYnab.sidebar(request)))
 	}
 
 	func currencies() async throws -> [CurrencyOption] {
@@ -215,10 +219,20 @@ struct StubLibrary: BudgetLibrary {
 	}
 }
 
+/// A budget the stub read and hasn't saved.
+final class StubDraft: BudgetDraft {
+	let session: any BudgetSession
+
+	init(session: any BudgetSession) { self.session = session }
+
+	func save(to document: URL) async throws -> any BudgetSession { session }
+	func discard() async {}
+}
+
 /// Whether the stub's folder is watched, across the windows of one launch.
 final class StubFolders: @unchecked Sendable {
 	private let lock = NSLock()
-	private var stored = FolderWatchState.unasked
+	private var stored = FolderWatchState.notWatching
 
 	var state: FolderWatchState {
 		get { lock.withLock { stored } }
@@ -295,7 +309,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let billStore = StubBills()
 	private let ruleStore = StubRules()
 	private let forecastStore = StubForecast()
-	private let upgradeStore = StubUpgrade()
+	fileprivate let upgradeStore = StubUpgrade()
 	private let identityStore = StubIdentity()
 	private let csvStore = StubCsv()
 	private let proposalStore = StubProposals()
@@ -605,7 +619,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {
-		try accountStore.migrationAccounts(pending: pending)
+		upgradeStore.lengthening(try accountStore.migrationAccounts(pending: pending))
 	}
 
 	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo {

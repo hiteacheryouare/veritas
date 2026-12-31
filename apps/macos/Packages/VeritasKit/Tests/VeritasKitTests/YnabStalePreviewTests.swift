@@ -39,14 +39,11 @@ private final class HoldingLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	func open(document: URL) async throws -> any BudgetSession { try await real.open(document: document) }
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { try await real.importActualZip(zip, saveAs: document) }
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { try await real.createBudget(budget, saveAs: document) }
 	func currencies() async throws -> [CurrencyOption] { try await real.currencies() }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try await real.evaluateAmount(text, style: style) }
 	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws { try await real.trashBudget(document: document, settings: settings) }
-	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
-		try await real.createYnabBudget(name: name, request: request, saveAs: document)
-	}
+	func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft { try await real.readYnab(name: name, request: request) }
 }
 
 /// The sheet never treats an older preview as the answer to a newer change.

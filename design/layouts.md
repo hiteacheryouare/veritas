@@ -92,6 +92,10 @@ The conversation replaces the window's content, sidebar and toolbar included. Tw
 
 Copy speaks to the person in the second person or as plain instructions ("Name your budget"). Veritas never says "I".
 
+**The path.** A new budget: hello, source, experience, lesson, name, paycheck, 401(k) and HSA, accounts, save, starter envelopes, bank file, backups, first assignment. An import from Actual or YNAB: hello, source, import file, save, backups, upgrade. Backups shows only when this Mac has no backup folder, and upgrade only when there is something to set up. An import that starts from the File menu, a drop or the first screen begins at save. Another app's CSV with no budget open goes through its import dialog first, then save and backups. The last step's button opens the budget, and the tour comes after it.
+
+**Nothing is made before Save.** Until then Back works on every step and ✕ leaves nothing behind. After it there is no Back past it.
+
 ```
 ┌──────────────────────────── 1280 × 800 ─────────────────────────────────────┐
 │ ● ● ●                                                                    ✕  │ glass ✕, 28
@@ -141,7 +145,25 @@ What the preview shows per step:
 | Accounts | Each account joins the preview sidebar with its balance |
 | Starter envelopes | Rows appear and leave as tiles are picked |
 | First assignment | The full budget. Assigning on the left drains bars on the right; reaching $0 plays All assigned in the preview |
-| Import found | The imported budget as it will open: accounts, the latest month's envelopes |
+| Import file | An empty budget, still while the file is read |
+| Save | The budget as it will open: accounts with balances, To Budget, the latest month's envelopes. For an import it fills in once (`motion.md`). For a new budget it is what has been answered so far |
+| Backups | The same |
+| Upgrade | The same. It doesn't change as rows are checked |
+
+### Save
+
+One card on the left pane: a document symbol at 40 in `accent.ink`, the budget's name in `text-heading` semibold, and under it what an import found in `text-secondary`. The step's line may take three lines. One primary button opens the Mac's save panel with the name and Documents filled in, and Return accepts both. Cancel in the panel stays on the step.
+
+### Upgrade
+
+One list, already chosen, under one primary button. Groups in order: Goals, Debt and savings, Bills, Reports. A row has a check box, a name and what changes. It opens in place for where it came from, why, and what can be edited. What we aren't sure of waits behind one line per group, off. A change to past reports is always in the closed row, never behind a click.
+
+- "What each account is" is the last row of Debt and savings.
+- Bills is one row, and only counts bills, paychecks and scheduled transactions that will look different. Its heading names the kinds in it.
+- Skip (`secondary`, large) sits beside the primary. ✕ does the same.
+- The button is never gray for a missing target. Pressing it writes nothing, opens the first goal that needs one and puts the cursor there.
+- Budget › Upgrade to Veritas Features… shows the same list in a medium takeover, with what is already set up at the end, each with Revert.
+- The list scrolls and the footer never does.
 
 Narrow windows: below 1100 wide the right pane hides and the left pane centers at 560 wide. The lesson then stacks its board above its words (§20).
 
@@ -414,7 +436,7 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
   - CSV…
   - YNAB CSV…
   - OFX…
-- Watch Folder for Copies…
+- Watch Budget Folder…
 - ---
 - Back Up Now
 - Restore from Snapshot…
@@ -675,7 +697,7 @@ What the median person came for leads. What is one click away is the same click 
 | Automations | What will happen without me | Next scheduled transactions | Rule stages, extra conditions, Paused and Finished | Explainer on scheduled transactions, or on rules |
 | Goals | How close am I | Ring and figure per goal | Pace detail, archive | ⓘ on On track |
 | Dashboard | How this month is going | Where your money went, then net profit, debt, bills and goals | A card's report; every other report below | One Explainer about adding cards |
-| Statements | A record to read or send | The paper | Accounts and dates it covers, in Details under the paper | ⓘ on the statement's kind |
+| Statements | A record to read or send | The paper | Nothing | ⓘ on the statement's kind |
 | Tax | What to hand to the preparer | Totals and anything undecided | The transactions in a bucket | Explainer on what the buckets are for |
 | Forecast | Will I run short | One figure and a range, then the chart | How it was worked out, accounts one by one | Explainer on the range |
 | What-ifs | What if I change this | One card per idea | The transactions behind a change | Explainer on nothing here changing the budget |
@@ -1153,18 +1175,30 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 │ │                   │                                                │ │
 │ │  Suggested        │ ┌──── 242 ─────────┐ 16 ┌──── 242 ─────────┐   │ │
 │ │  Spending         │ │ ┌ live preview ┐ │    │                  │   │ │ 128
-│ │  Income           │ │ └──────────────┘ │    │                  │   │ │
+│ │  Money in and out │ │ └──────────────┘ │    │                  │   │ │
 │ │  Accounts         │ │ Name             │    │                  │   │ │ 15 semibold
 │ │  Bills and goals  │ │ [what question   │    │                  │   │ │ caption,
-│ │  Text             │ │  it answers]     │    │                  │   │ │ two lines
-│ │  From Actual      │ └──────────────────┘    └──────────────────┘   │ │ 212 tall
+│ │  Looking ahead    │ │  it answers]     │    │                  │   │ │ two lines
+│ │  Notes and numbers│ └──────────────────┘    └──────────────────┘   │ │ 212 tall
 │ │                   ├────────────────────────────────────────────────┤ │
 │ │                   │                  [ Customize… ]  [ Add Card ]  │ │ 64
 │ └───────────────────┴────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Groups are a sidebar list with counts of nothing: just names. Veritas's cards come first in each; Actual's own kinds sit in the last group, plainly named.
+- Groups are a sidebar list with counts of nothing: just names. A card is filed by the question it answers, never by which app its kind comes from, and every built-in card has exactly one home besides Suggested:
+
+  | Group | Cards |
+  |---|---|
+  | Suggested | Where your money went, Net profit, Debt paydown, Bills this month, Goal progress |
+  | Spending | Where your money went, Monthly spending, Budget analysis |
+  | Money in and out | Net profit, Cash flow, Money flow by envelope, Calendar |
+  | Accounts | Debt paydown, Net worth, Age of money |
+  | Bills and goals | Bills this month, Goal progress |
+  | Looking ahead | Balance with bills, Crossover point, Monte Carlo analysis |
+  | Notes and numbers | Text, Summary, Formula |
+  | Your reports | Each report the person made. The group is left out when there are none |
+
 - A tile is a card with a real preview: the card's own view, drawn from this budget at its minimum size and cropped, never scaled, never made-up numbers. Too little data shows the card's own "needs more history" form.
 - Previews load when their tile scrolls in, two at a time, holding their size and fading in over `fast`.
 - Click selects (2 pt `accent.ring`, `accent.soft`); double-click or Add Card adds it with good defaults and closes. Customize… replaces the gallery with the editor. Most people never need the editor.
@@ -1228,7 +1262,7 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 ```
 
 - The suggested budget section goes, with its Apply buttons and its words. Forecast says what is likely; it never proposes or changes a budget.
-- The notes that sat under the figure (history used, what was left out, how the range is made) go in Details, except one: if the forecast can't count something that matters, the summary says so in its context line.
+- The notes that sat under the figure go in Details, the same at every experience level: the band label, this budget's own warnings, then two lines on what the band is and what it leaves out. One is said sooner: if the forecast can't count something that matters, the summary says so in its context line.
 - If the balance is expected to go below zero, the context line says when in `money-overspent` with its symbol. No notice and no card of its own.
 - The figures are printed as the core gives them, cents included.
 - Goals are rows: tile, name, and when it gets there.
@@ -1524,7 +1558,7 @@ One password for the whole budget. It locks numbers and PINs and nothing else, s
 | **Set**, `small` | Saving the first number or PIN in a budget. It replaces the card's dialog and Cancel goes back to it with everything still typed | What it locks. Password, and again. A `warning` line with `exclamationmark.triangle.fill`: forget it and the numbers are gone, and we can't get them back. [Set Password] |
 | **Enter**, `small` | Show, Copy, or saving another number while locked | One field. A wrong one keeps the dialog, selects the text and says so in `danger.ink` under the field. [Forgot the Password…] |
 | **Change**, `small` | The page's ⋯ | Current, new, again. One line: older backups keep the old password |
-| **Forgot**, `confirm`, danger | From Enter or Change | What is lost, with the number of cards. Balances and history stay. [Erase Numbers and PINs] in `danger.fill`. Then Set, when a number or PIN is waiting to be saved |
+| **Forgot**, `confirm`, danger | From Enter or Change | What is lost, with the number of cards. [Erase Numbers and PINs] in `danger.fill`. Then Set, when a number or PIN is waiting to be saved |
 
 - No strength meter. A new password needs at least 8 characters (WAL-6.5b), and that is the only rule. Passwords that don't match say so when the second field is left, not on every key.
 - The system's AutoFill can save and fill it. The fields are marked as a password.
@@ -1749,7 +1783,7 @@ Rules: `docs/finance/loans.md` LN-17. Mockup views `moveback` to `markmove`. Eve
 Money leaving the budget already asks what it was for (`TransferPurposeSection`). The same section now asks where the money is from when it comes in, in the same place, with the same three radio rows and the same Envelope row under them. It shows only when one side is outside the budget.
 
 - **Preselected:** savings from a House or Car account, a loan or debt from a loan.
-- **From a loan, income envelopes aren't listed.** The caption saying why is under Envelope only when the person picks Something else, the one answer that would send them looking.
+- **From a loan, income envelopes aren't listed**, and nothing on screen says so.
 - **Transaction sheet:** the section sits under the card, as it does for money out. An existing transfer opens with its answer, and it can be changed.
 - **On a split line** the line's envelope pop-up is the answer, preselected the same way. A line takes a typed minus when it goes against the rest, as closing costs do on a sale.
 - **Mark as Move Money** joins two rows that are already there. When money comes in, a small takeover shows both accounts and the amount and asks the same question. When the deposit was filed as income, a warning line says which envelope it leaves. When nothing needs asking, it still happens at once.

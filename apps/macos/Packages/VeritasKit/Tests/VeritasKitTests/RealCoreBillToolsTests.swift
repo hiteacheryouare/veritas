@@ -498,7 +498,6 @@ struct RealCoreBillToolsTests {
 			#expect(linking.purpose.title == "Where is this money from?")
 			#expect(linking.purpose.answer == .debt)
 			linking.purpose.answer = .other
-			#expect(linking.purpose.borrowedCaption != nil)
 			let incomes = Set(linking.purpose.envelopes.filter(\.isIncome).map(\.name))
 			#expect(linking.purpose.choices.allSatisfy { !incomes.contains($0.group) })
 			await linking.purpose.choose(F.household)

@@ -36,4 +36,23 @@ struct ReportEditorScrollTests {
 		let after = try await add()
 		#expect(visible().contains(after), "Add Filter is at \(after) of \(visible())")
 	}
+
+	/// The row a press adds is below the fold, so the form goes to it.
+	@Test func addFilterBringsTheNewRowIntoView() async throws {
+		let workspace = try await InterestScreens.workspace(.plain), reports = CustomReportsModel(workspace: workspace)
+		await reports.startNew()
+		let window = TakeoverWindow(size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight)) { ReportEditor(model: reports) }
+		defer { window.close() }
+		try await ConfirmButtonPressTests.press("customReport.more", in: window)
+		_ = try await window.middle(of: "filters.add")
+		await window.settle(0.5)
+		let point = CGPoint(x: EditorShell<EmptyView, EmptyView>.controlsWidth / 2, y: window.host.bounds.midY)
+		let options = try #require(TakeoverWindow.views(in: window.host, of: NSScrollView.self).first { $0.convert($0.bounds, to: nil).contains(point) })
+
+		try await ConfirmButtonPressTests.press("filters.add", in: window)
+		let value = try #require(try await ConfirmButtonPressTests.find("filters.value", in: window) as? any NSAccessibilityElementProtocol)
+		let visible = options.convert(options.contentView.frame, to: nil)
+		let row = { window.window.convertFromScreen(value.accessibilityFrame()) }
+		#expect(await window.until(5) { visible.contains(row()) }, "the new filter is at \(row()) of \(visible)")
+	}
 }

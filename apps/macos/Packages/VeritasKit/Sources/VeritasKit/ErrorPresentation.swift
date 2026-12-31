@@ -26,6 +26,9 @@ public enum Operation: Hashable, Sendable {
 	case open
 	case creating
 	case importing
+	case importingYnab
+	/// A new budget's first save, from the step that asks where it goes.
+	case saving
 	case export
 	/// The check that adds the transactions and interest that are due.
 	case maintaining
@@ -75,7 +78,8 @@ public enum ErrorPresentation: Hashable, Sendable {
 		case .AuditFailed(let violations):
 			self = .integrityReport(violations: violations)
 		case .NotAnActualBudget(let message):
-			self = .alert(ErrorAlert(title: "That file isn't an Actual budget", message: Self.sentence(message)))
+			let title = operation == .importingYnab ? "We can't read those files" : "That file isn't an Actual budget"
+			self = .alert(ErrorAlert(title: title, message: Self.sentence(message)))
 		case .Storage:
 			self = .alert(Self.storage(during: operation))
 		case .Io(let message):
@@ -141,8 +145,10 @@ public enum ErrorPresentation: Hashable, Sendable {
 			ErrorAlert(title: "We couldn't open this budget", offersRetry: true)
 		case .creating:
 			ErrorAlert(title: "We couldn't create the budget", offersRetry: true)
-		case .importing:
+		case .importing, .importingYnab:
 			ErrorAlert(title: "We couldn't import that budget", offersRetry: true)
+		case .saving:
+			ErrorAlert(title: "We couldn't save the budget", offersRetry: true)
 		case .export:
 			ErrorAlert(title: "We couldn't export this budget", offersRetry: true)
 		case .maintaining:
@@ -153,8 +159,8 @@ public enum ErrorPresentation: Hashable, Sendable {
 	private static func bug(details: String, during operation: Operation, saved: Bool?) -> ErrorAlert {
 		let (title, message) = switch (operation, saved) {
 		case (.open, _): (storage(during: operation).title, "A bug stopped us partway, and nothing in the budget changed.")
-		case (.importing, _): (storage(during: operation).title, "A bug stopped us partway, so there's no new budget, and the file you chose hasn't changed.")
-		case (.creating, _): (storage(during: operation).title, "A bug stopped us partway, so no budget was made.")
+		case (.importing, _), (.importingYnab, _): (storage(during: operation).title, "A bug stopped us partway, so there's no new budget.")
+		case (.creating, _), (.saving, _): (storage(during: operation).title, "A bug stopped us partway, so no budget was made.")
 		case (.export, _): (storage(during: operation).title, "A bug stopped us before any file was saved.")
 		case (_, true?): ("We couldn't show these figures", "A bug stopped us while we were reading them. Every change you made before it is saved.")
 		case (_, false?): ("We couldn't make that change", "A bug stopped it before it was saved, so nothing in the budget changed.")

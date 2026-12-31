@@ -620,9 +620,9 @@ func traceLattice() throws -> Outlines {
 	)
 
 	/// Ryan's own one-line lettering, a Lattice & Company PNG kept outside this repo, leaves 0.404 of the
-	/// width of "Lattice" before "Company". The rosette and the gap after it are sized
-	/// against the capitals as ArenaSwap's footer sets them.
-	let wordSpace = 0.404, rosetteInCaps = 2.3, gapInCaps = 1.0
+	/// width of "Lattice" before "Company", and 0.148 of the rosette's width between it and the name.
+	/// The rosette is sized against the capitals as ArenaSwap's footer sets it.
+	let wordSpace = 0.404, rosetteInCaps = 2.3, gapInCaps = 0.34
 	let nameLeft = xs(lattice).min()!, latticeRight = xs(lattice).max()!
 	let baseline = dominantFlat(lattice, near: ys(lattice).max()!, window: 40)
 	let secondBaseline = dominantFlat(company, near: baseline + 730, window: 60)

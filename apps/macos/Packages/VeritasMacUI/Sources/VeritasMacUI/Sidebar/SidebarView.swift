@@ -178,8 +178,10 @@ struct SidebarView: View {
 									.foregroundStyle(.textSecondary)
 									.keepsSnowClear("birthday")
 									.accessibilityIdentifier("sidebar.birthday")
+									.motionTransition(.fade)
 							}
 						}
+						.motion(.fast, value: seasonal.budgetAge)
 					}
 					.padding(.horizontal, Spacing.s4)
 					.padding(.vertical, Spacing.s2)
@@ -194,7 +196,8 @@ struct SidebarView: View {
 			}
 			.padding(.top, Spacing.s2)
 		}
-		.scrollEdgeEffectStyle(.soft, for: .vertical)
+		.scrollEdgeEffectStyle(.soft, for: .top)
+		.scrollEdgeEffectStyle(.hard, for: .bottom)
 	}
 
 	private var cardActions: WalletCardActions {

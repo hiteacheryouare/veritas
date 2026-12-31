@@ -78,39 +78,6 @@ struct ExperienceStep: View {
 	}
 }
 
-/// The last screen of an import, on the delight allow-list: the budget as it
-/// will open sits in the preview, and this says what the month needs.
-struct ReadyStep: View {
-	let flow: OnboardingFlow
-	let advance: () -> Void
-	@Environment(\.accessibilityReduceMotion) private var reduceMotion
-	@State private var hasArrived = false
-
-	var body: some View {
-		StepScroll {
-			VStack(alignment: .leading, spacing: Spacing.s3) {
-				Image(systemName: "checkmark.circle.fill")
-					.font(.text(.display))
-					.foregroundStyle(Color.moneyAvailable)
-					.scaleEffect(hasArrived || reduceMotion ? 1 : 0.6)
-					.opacity(hasArrived ? 1 : 0)
-					.motion(.sheet, value: hasArrived)
-					.accessibilityHidden(true)
-				SaysText(OnboardingWords.Ready.title)
-				if let line = flow.readyLine {
-					SaysLine(line)
-						.accessibilityIdentifier("onboarding.readyLine")
-				}
-			}
-		} actions: {
-			Button(OnboardingWords.Ready.open, action: advance)
-				.primaryAction()
-				.accessibilityIdentifier("onboarding.continue")
-		}
-		.onAppear { hasArrived = true }
-	}
-}
-
 struct BankFileStep: View {
 	let flow: OnboardingFlow
 	let advance: () -> Void

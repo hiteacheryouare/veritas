@@ -82,6 +82,7 @@ struct RealCoreYnabImportTests {
 		#expect(model.canCreate)
 
 		await model.create()
+		await harness.workspace.saveImport()
 		#expect(harness.workspace.phase == .open, "\(String(describing: harness.workspace.alert))")
 		#expect(harness.workspace.overview?.name == "From YNAB")
 		#expect(harness.workspace.ynabImport == nil)
@@ -261,6 +262,7 @@ struct RealCoreYnabImportTests {
 		model.next()
 		model.next()
 		await model.create()
+		await harness.workspace.saveImport()
 		#expect(harness.workspace.phase == .open, "\(String(describing: harness.workspace.alert))")
 		let pairs = try #require(harness.workspace.ynabPairs)
 		#expect(pairs.pairs.count == 1)

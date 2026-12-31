@@ -12,7 +12,7 @@
 #[path = "support/children.rs"]
 mod children;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
@@ -23,8 +23,8 @@ use std::thread::Thread;
 
 use serde_json::Value;
 use veritas_ffi::{
-	CancelToken, Command, MigrationConfidence, MigrationConversion, MigrationEdits, MigrationItem,
-	MigrationRevert, MigrationSelection, Month, PendingAccountType, Session,
+	BillFiling, CancelToken, Command, MigrationConfidence, MigrationConversion, MigrationEdits,
+	MigrationItem, MigrationRevert, MigrationSelection, Month, PendingAccountType, Session,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -219,6 +219,25 @@ fn mig_7_3_apply_changes_only_the_allowed_actual_rows_and_undo_puts_them_back() 
 	assert_eq!(goal.confidence, MigrationConfidence::PreTicked);
 	assert_eq!(goal.proposal.target, Some(50_000));
 	assert!(goal.target_in_actual);
+	assert_eq!(goal.found_in, "The envelope's note in Actual");
+	assert_eq!(goal.filing, None);
+	let listed: HashMap<String, BillFiling> = session
+		.bills(TODAY.to_owned())
+		.unwrap()
+		.into_iter()
+		.map(|bill| (bill.id, bill.filing))
+		.collect();
+	for suggestion in suggestions
+		.iter()
+		.filter(|suggestion| suggestion.conversion == MigrationConversion::Bill)
+	{
+		assert_eq!(
+			suggestion.filing.as_ref(),
+			listed.get(&suggestion.subject_id),
+			"{} is filed as Bills lists it",
+			suggestion.key
+		);
+	}
 	let bills: Vec<&str> = suggestions
 		.iter()
 		.filter(|suggestion| {
@@ -695,17 +714,6 @@ fn st_11_10_a_label_is_one_undo_step_writes_no_actual_row_and_survives_a_reopen(
 		.find(|row| row.detected.account_id == on_budget.account_id)
 		.unwrap();
 	assert_eq!(row.chosen.headline, "Checking");
-	assert_eq!(
-		row.change_line.as_deref(),
-		Some(
-			format!(
-				"{} is labeled Checking and stays under Cash.",
-				row.chosen.name
-			)
-			.as_str()
-		),
-		"MIG-11.4: only the label changes"
-	);
 }
 
 fn off_budget_account(session: &Session) -> veritas_ffi::AccountTypeInfo {

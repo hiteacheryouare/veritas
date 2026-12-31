@@ -98,7 +98,6 @@ private final class TwoBudgetLibrary: BudgetLibrary, @unchecked Sendable {
 		guard let budget = budgets.first(where: { $0.file.lastPathComponent == document.lastPathComponent }) else { throw FfiError.Io(message: "no such budget") }
 		return budget
 	}
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { budgets[0] }
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { budgets[0] }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }

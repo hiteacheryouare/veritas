@@ -26,7 +26,7 @@ struct BackupsStep: View {
 					.primaryAction()
 					.accessibilityIdentifier("onboarding.continue")
 			} else {
-				Button(OnboardingWords.Backups.skip, action: flow.skipBackupFolder)
+				Button(OnboardingWords.Backups.skip) { Task { await flow.skipBackupFolder() } }
 					.secondaryAction()
 					.disabled(flow.isBusy)
 					.accessibilityIdentifier("onboarding.backups.skip")

@@ -54,10 +54,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 
 	public func folderWatchState(for document: URL) -> FolderWatchState {
 		let folder = document.deletingLastPathComponent()
-		switch grants.state(of: folder) {
-		case .watching: return grants.resolve(folder, files: files) == nil ? .unasked : .watching
-		case let state: return state
-		}
+		return grants.resolve(folder, files: files) == nil ? .notWatching : .watching
 	}
 
 	public func grantFolder(_ folder: URL, for document: URL) async throws {
@@ -69,10 +66,6 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch {
 			throw DocumentError.io("We couldn't keep access to \(folder.lastPathComponent). \(error.localizedDescription) Choose it again to try once more.")
 		}
-	}
-
-	public func declineFolder(for document: URL) {
-		grants.decline(document.deletingLastPathComponent())
 	}
 
 	public func renameBudget(_ session: any BudgetSession, to typed: String) async throws -> URL {
@@ -352,12 +345,17 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		session.documentURL.set(await saver.locate())
 		try await saver.markOpen()
 		try await session.setBudgetName(DocumentNames.name(of: await saver.documentURL))
+		try await follow(session, with: saver)
+		return saver
+	}
+
+	/// From here on `saver` saves what `session` commits, and follows its file.
+	private func follow(_ session: CoreBudgetSession, with saver: DocumentSaver) async throws {
 		try await session.attach(saver, clock: clock, folders: folders)
 		await saver.settleRename()
 		await session.checkCloudVersions()
 		await session.startWatchingFolder()
 		await session.refreshDocumentState()
-		return saver
 	}
 
 	/// Another Mac has the file open and the person chose to look only: the
@@ -470,71 +468,112 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		}
 	}
 
-	public func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
+	public func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		let zipPath = zip.path(percentEncoded: false)
 		var edits: [ActualEdit] = []
-		let session = try await makeNew(at: document) { folder in
+		let (session, id) = try await makeWorkingCopy(named: zip.deletingPathExtension().lastPathComponent) { folder in
 			let imported = try await Core.cancellable { try await Session.importActualZip(zip: zipPath, intoDirectory: folder, today: WorkspaceModel.today(), cancel: $0) }
 			edits = try await Core.run { try imported.actualEdits() }
 			return imported
 		}
 		session.importedEdits.set(edits)
-		return session
+		return CoreBudgetDraft(session, id: id, library: self)
+	}
+
+	public func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft {
+		let (session, id) = try await makeWorkingCopy(named: budget.name) { try await Self.build(budget, named: budget.name, in: $0) }
+		return CoreBudgetDraft(session, id: id, library: self)
 	}
 
 	public func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
+		let name = DocumentNames.name(of: document)
+		return try await makeNew(at: document) { try await Self.build(budget, named: name, in: $0) }
+	}
+
+	private static func build(_ budget: NewBudget, named name: String, in folder: String) async throws -> Session {
 		let format = NumberFormat(currency: budget.currencyCode.isEmpty ? nil : budget.currencyCode, style: budget.numberStyle, hideDecimals: false)
 		let options = NewBudgetOptions(
 			retirement401k: budget.hasRetirementPlan,
 			hsa: budget.hasHealthSavingsAccount,
 			accounts: budget.accounts.map { NewAccount(name: $0.name, kind: $0.type, startingBalance: $0.balance) }
 		)
-		let name = DocumentNames.name(of: document)
-		return try await makeNew(at: document) { folder in
-			try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, today: WorkspaceModel.today(), cancel: $0) }
-		}
+		return try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, today: WorkspaceModel.today(), cancel: $0) }
 	}
 
 	public func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview {
 		try await Core.cancellable { try await VeritasCore.ynabPreview(request: request, cancel: $0) }
 	}
 
-	public func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
-		let name = DocumentNames.name(of: document)
-		return try await makeNew(at: document) { folder in
+	public func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft {
+		let (session, id) = try await makeWorkingCopy(named: name) { folder in
 			try await Core.cancellable { try await Session.createYnabBudget(name: name, directory: folder, request: request, cancel: $0) }
 		}
+		return CoreBudgetDraft(session, id: id, library: self)
+	}
+
+	/// A new budget's working copy with no file yet. It's marked as one until
+	/// it's saved, so a copy left behind by a quit is found at the next launch.
+	private func makeWorkingCopy(named name: String, _ build: (String) async throws -> Session) async throws -> (session: CoreBudgetSession, id: String) {
+		try workingCopies.makeRoot()
+		let id = workingCopies.newID()
+		let session = CoreBudgetSession(try await build(workingCopies.folder(for: id).path(percentEncoded: false)), workingCopy: (workingCopies, id))
+		workingCopies.markDraft(id: id)
+		if case .auditFailed? = try? await session.readOnlyKind() {
+			await session.close()
+			workingCopies.remove(id: id)
+			throw DocumentError.refused(DocumentWords.damagedImport(name))
+		}
+		return (session, id)
 	}
 
 	/// Builds a new budget's working copy, then saves it to `document` at
 	/// once. A budget whose first save fails is taken away again.
 	func makeNew(at document: URL, _ build: (String) async throws -> Session) async throws -> CoreBudgetSession {
-		try workingCopies.makeRoot()
-		let id = workingCopies.newID()
-		let folder = workingCopies.folder(for: id)
-		let session = CoreBudgetSession(try await build(folder.path(percentEncoded: false)), workingCopy: (workingCopies, id))
-		switch try? await session.readOnlyKind() {
-		case .auditFailed?:
-			await session.close()
-			workingCopies.remove(id: id)
-			throw DocumentError.refused(DocumentWords.damagedImport(DocumentNames.name(of: document)))
-		case .some:
-			return try await writeOnce(session, id: id, to: document)
-		case nil:
-			break
-		}
+		let (session, id) = try await makeWorkingCopy(named: DocumentNames.name(of: document), build)
 		do {
-			let header = try await session.documentHeader()
-			var binding = DocumentBinding(id: id, budgetID: header.budgetId, bookmark: Data(), documentPath: document.path(percentEncoded: false))
-			binding.settingsFollowed(to: folder)
-			try workingCopies.save(binding)
-			try await bind(session, to: binding, at: document)
-			try await firstSave(session)
+			return try await save(session, id: id, to: document)
 		} catch {
 			await session.close()
 			workingCopies.remove(id: id)
 			throw error
 		}
+	}
+
+	/// A draft's first save. When it fails the working copy is a draft again, bound to nothing.
+	func save(_ session: CoreBudgetSession, id: String, to document: URL) async throws -> CoreBudgetSession {
+		let name = DocumentNames.name(of: document)
+		guard !files.isInTrash(document) else { throw DocumentError.io(DocumentWords.saveAsInTrash) }
+		switch try? await session.readOnlyKind() {
+		case .auditFailed?: throw DocumentError.refused(DocumentWords.damagedImport(name))
+		case .some: return try await writeOnce(session, id: id, to: document)
+		case nil: break
+		}
+		let header = try await session.documentHeader()
+		var binding = DocumentBinding(id: id, budgetID: header.budgetId, bookmark: Data(), documentPath: document.path(percentEncoded: false))
+		binding.settingsFollowed(to: workingCopies.folder(for: id))
+		do {
+			try workingCopies.save(binding)
+		} catch {
+			throw DocumentError.io(DocumentWords.copyNotMade)
+		}
+		let saver = DocumentSaver(binding: binding, store: workingCopies, files: files, copy: session, device: device)
+		do {
+			try await saver.markOpen()
+			try await session.setBudgetName(name)
+			switch await saver.save() {
+			case .saved: break
+			case .stopped(.inTrash): throw DocumentError.io(DocumentWords.saveAsInTrash)
+			case .stopped(let notice): throw DocumentError.io(notice.message)
+			case .failed: throw DocumentError.io(DocumentWords.notSavedThere(name))
+			}
+			session.documentURL.set(await saver.locate())
+			try await follow(session, with: saver)
+		} catch {
+			await saver.release()
+			workingCopies.unbind(id: id)
+			throw error
+		}
+		workingCopies.unmarkDraft(id: id)
 		return session
 	}
 
@@ -550,13 +589,14 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			_ = try await session.writeDocument(to: temp, device: device)
 			try files.replace(document, with: temp) { _, _ in }
 		} catch {
-			await session.close()
-			workingCopies.remove(id: id)
-			throw DocumentError.io(DocumentWords.saveFailed(DocumentNames.name(of: document), problem: DocumentSaver.problem(error)))
+			throw DocumentError.io(DocumentWords.notSavedThere(DocumentNames.name(of: document)))
 		}
+		let edits = session.importedEdits.value
 		await session.close()
 		workingCopies.remove(id: id)
-		return try await open(document, mode: .normal)
+		let opened = try await open(document, mode: .normal)
+		opened.importedEdits.set(edits)
+		return opened
 	}
 
 	private func firstSave(_ session: CoreBudgetSession) async throws {
@@ -701,6 +741,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	public func recoverUnsavedWork() async {
 		let library = self
 		await Recovery.shared.once(for: workingCopies.root) {
+			library.workingCopies.removeDrafts()
 			for binding in library.workingCopies.all() where !binding.closedCleanly && binding.stopped == nil && binding.lastGeneration != nil {
 				guard let url = try? library.files.resolve(binding.bookmark).url else { continue }
 				let accessing = library.files.startAccessing(url)

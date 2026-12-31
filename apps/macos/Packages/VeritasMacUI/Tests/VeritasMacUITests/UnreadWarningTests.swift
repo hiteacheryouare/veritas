@@ -246,7 +246,7 @@ struct UnreadWarningTests {
 					id: nil, accountId: J.checking, date: "2026-10-20", amount: -4_200, payeeId: nil, payeeName: "Corner Shop", categoryId: J.groceries, notes: nil, cleared: false, splits: []
 				))))
 				try await returnNeverSavesUnread(
-					.justAfter, in: window, of: workspace, clock: clock, save: "flip.confirm", warning: "flip.effects",
+					.justAfter, in: window, of: workspace, clock: clock, save: "flip.confirm", warning: "flip.envelope",
 					check: { await accounts.confirmFlip(having: drawn.linesToRead) }, isClosed: { accounts.flipConfirm == nil || accounts.flipConfirm == drawn }
 				)
 			}

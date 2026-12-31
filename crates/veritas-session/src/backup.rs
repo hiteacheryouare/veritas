@@ -574,11 +574,11 @@ fn beside_note(root: &Path, others: &[PathBuf], made: &Path) -> String {
 		[other] => {
 			let other = display_name(other);
 			format!(
-				"We put this backup in a new folder, {made}, because we can't tell whether {other} in {root} is the folder we last backed up into or a copy of it. We won't change or delete anything in {other}, so delete it yourself when you no longer need it."
+				"We put this backup in a new folder, {made}, because we can't tell whether {other} in {root} is the folder we last backed up into or a copy of it. Delete {other} yourself when you no longer need it."
 			)
 		}
 		_ => format!(
-			"We put this backup in a new folder, {made}, because we can't tell which of the {} folders in {root} with this budget's backups is the one we last backed up into. We won't change or delete anything in them, so delete them yourself when you no longer need them.",
+			"We put this backup in a new folder, {made}, because we can't tell which of the {} folders in {root} with this budget's backups is the one we last backed up into. Delete them yourself when you no longer need them.",
 			others.len()
 		),
 	}

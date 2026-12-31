@@ -91,20 +91,14 @@ struct ForecastWordsTests {
 		#expect(words.shortfall(item) == "Mortgage, January 1, 2027: the payment is $20.00 short of its interest and escrow, and the difference isn't recorded.")
 	}
 
-	@Test func theMethodNotesFollowTheBandMethod() {
-		let residuals = ForecastWords.method(.residuals)
-		#expect(residuals.first?.contains("10th to the 90th percentile") == true)
-		#expect(ForecastWords.method(.range).first?.hasPrefix("With fewer than 6 past forecasts") == true)
-		#expect(ForecastWords.method(.range).first?.contains("from your lowest month so far to your highest, each measured against your median month") == true, "FC-4.3")
-		let assumptions = [
-			"Revaluations, adjustments and starting balances count as zero.",
-			"It assumes no market returns or inflation unless a what-if adds them."
-		]
-		#expect(ForecastWords.method(.noHistory) == assumptions, "no range, so nothing about one")
+	@Test func detailsEndsWithWhatTheBandIsAndWhatIsLeftOut() {
+		let estimate = "Past one month, the band is an estimate. Bills and paychecks count at their expected amounts, and a big cost with no bill can fall outside it."
+		let leftOut = "Market returns, inflation and changes in what things are worth are left out unless a what-if adds them."
 		for band in [ForecastBandMethod.residuals, .range] {
-			#expect(ForecastWords.method(band).contains { $0.hasPrefix("Only your envelopes' typical months feed the range") })
-			#expect(Array(ForecastWords.method(band).suffix(2)) == assumptions)
+			#expect(ForecastWords.limits(band) == [estimate, leftOut])
+			#expect(ForecastWords.limits(band, valuedAccounts: true) == [estimate, "Market returns and inflation are left out unless a what-if adds them."], "a valued account has its own note on value changes")
 		}
+		#expect(ForecastWords.limits(.noHistory) == [leftOut], "no band, so nothing about one")
 	}
 
 	@Test func onlyARangeMeasuredFromPastMissesIsCalledLikely() {

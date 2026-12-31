@@ -94,8 +94,7 @@ struct MagicMoneyScreen: View {
 		}
 		.takeoverConfirm(
 			item: $model.dismissalRequest,
-			title: { MagicMoneyWords.dismissAllQuestion($0.suggestions.count) },
-			message: { _ in MagicMoneyWords.dismissAllLine }
+			title: { MagicMoneyWords.dismissAllQuestion($0.suggestions.count) }
 		) { batch in
 			ConfirmButton(MagicMoneyWords.dismissAll) {
 				let document = workspace.overview?.document

@@ -594,10 +594,7 @@ fn a_goal_and_a_rule_say_they_leave_to_budget_alone() {
 	assert_eq!(rule.status, ProposalCardStatus::Ready);
 	assert!(rule.rule.is_some());
 	assert!(rule.to_budget.is_empty());
-	assert_eq!(
-		rule.notes,
-		vec!["To Budget stays the same for now.".to_owned()]
-	);
+	assert_eq!(rule.notes, vec!["To Budget stays the same.".to_owned()]);
 	assert!(
 		rule.rule_matches
 			.as_deref()

@@ -150,12 +150,11 @@ public enum MagicMoneyWords {
 	public static func spokenDismiss(_ count: Int) -> String { "\(dismiss(count)) \(count == 1 ? "change" : "changes")" }
 	public static let dismissAll = "Dismiss All"
 	public static func dismissAllQuestion(_ count: Int) -> String { "Dismiss all \(count) suggestions?" }
-	public static let dismissAllLine = "You'll still find them under Earlier."
 	public static let aiSays = "The AI app's reason"
 	public static let quotedLine = "The quoted line is the AI app's reason"
 	public static let quotedLines = "Each quoted line is the AI app's reason"
-	public static let aiSaysHelp = "The reason is the AI app's own words, and we don't check anything in it."
-	public static let columnsHelp = "The columns show what approving would change, worked out from your budget. \(aiSaysHelp)"
+	public static let aiSaysHelp = "These are the AI app's own words, and we don't check them."
+	public static let columnsHelp = "The columns show what approving would change, worked out from your budget. The reason is the AI app's own words, and we don't check anything in it."
 	/// A change in a group, as the arrow keys reach it. The last word is what VoiceOver says for a check box.
 	public static func spoken(_ change: String, isChecked: Bool) -> String { "\(change) \(isChecked ? "Checked." : "Unchecked.")" }
 
@@ -196,7 +195,7 @@ public enum MagicMoneyWords {
 
 	public static let remove = "Remove"
 	public static let removeQuestion = "Remove these suggestions?"
-	public static let removeLine = "They'll be gone from Earlier, and any changes you approved stay in your budget."
+	public static let removeLine = "They'll be gone from Earlier."
 
 	public static let settingsLink = "Set Up in Magic Money"
 }

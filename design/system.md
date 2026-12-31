@@ -100,7 +100,7 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 | Floating control groups | `GlassEffectContainer(spacing: Spacing.s2)` around controls with `.glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.control))` | Wrapped's top bar, the onboarding preview's controls |
 | Command palette shell | `.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))` | Its field and result list are solid `surface-raised` inside |
 | Media behind chrome | `.backgroundExtensionEffect()` | Onboarding preview art and Wrapped's surface extend under the sidebar and toolbar |
-| Scroll edges | `.scrollEdgeEffectStyle(.soft, for: .top)`; `.hard` under pinned column heads | Multi-month budget uses `.hard` |
+| Scroll edges | `.scrollEdgeEffectStyle(.soft, for: .top)`; `.hard` under pinned column heads, and where the bar holds a bare text row, such as Settings | Multi-month budget uses `.hard` |
 
 Glass bans: no glass on glass, no glass behind amounts, no glass in list rows or cards, no tinted glass except a prominent button, no `.clear` glass except over Wrapped's brand surface. Morphing between glass shapes uses `glassEffectID(_:in:)` with `GlassEffectTransition.matchedGeometry`, only for controls that really become each other.
 

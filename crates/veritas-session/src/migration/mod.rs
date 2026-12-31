@@ -15,8 +15,8 @@ mod revert;
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	BudgetData, CategoryKind, CivilDate, CoreError, Money, Row, Setting, SettingKey, WidgetId,
-	WidgetOverride, YearMonth,
+	BudgetData, CategoryKind, CivilDate, CoreError, Filing, Money, Row, Setting, SettingKey,
+	WidgetId, WidgetOverride, YearMonth,
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::Classification;
@@ -102,6 +102,8 @@ pub struct Signal {
 	pub code: String,
 	pub text: String,
 	pub figures: Vec<Figure>,
+	/// The date a target in Actual is for.
+	pub date: Option<CivilDate>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -128,9 +130,7 @@ pub struct Effect {
 	pub after: Money,
 }
 
-/// MIG-2.4's goal lines for the Confirm step: the Goals screen lists the
-/// goal, Wrapped counts it in the year of its backfilled `reached_month`,
-/// and its DEBT-8.1 monthly suggestion and ETA appear.
+/// MIG-2.4: what the Goals screen will say once the goal is set up.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GoalPreview {
 	/// GOAL-9's backfill when the envelope already holds the target.
@@ -157,18 +157,23 @@ pub struct Suggestion {
 	pub key: String,
 	pub conversion: Conversion,
 	pub subject_id: String,
+	/// Empty for a schedule with no name and no payee.
 	pub subject_name: String,
+	/// (d) Where the schedule is listed.
+	pub filing: Option<Filing>,
 	pub confidence: Confidence,
+	/// Where it came from, such as "Actual's goal settings".
+	pub found_in: String,
 	pub signals: Vec<Signal>,
 	pub proposed: Proposed,
-	/// Differing figures the user picks between (MIG-4.2's conflicts).
+	/// What the user has to judge: targets that disagree, or an envelope
+	/// that already has the kind.
 	pub conflicts: Vec<String>,
 	/// Why it can't be ticked at all, such as "Rename one of them first."
 	pub blocked: Option<String>,
 	/// It can't be ticked while this other item is ticked (MIG-4.1).
 	pub blocked_by: Option<String>,
-	/// What the Confirm step says this writes besides its figures.
-	pub confirm_lines: Vec<String>,
+	/// (c) The report figures that change in the last complete month.
 	pub effects: Vec<Effect>,
 	pub kind_change: Option<KindChange>,
 	/// (b) MIG-2.4's goal lines, for the proposed or edited target.
@@ -177,11 +182,15 @@ pub struct Suggestion {
 	/// shown beside the target field and never tested.
 	pub available_now: Option<Money>,
 	/// (b) Actual already shows the target (a `#goal` line or long-term goal
-	/// rows), so "Also show this target in Actual" doesn't apply (MIG-4.5).
+	/// rows), so putting it in exports doesn't apply (MIG-4.5).
 	pub target_in_actual: bool,
-	/// (b) The Goals group is hidden, so Apply needs the user's yes to show
-	/// it again (MIG-4.5).
-	pub asks_to_show_goals_group: bool,
+	/// (b) There's no Goals group yet, so this makes one (MIG-4.5).
+	pub makes_goals_group: bool,
+	/// (b) The Goals group's name while it's hidden. Apply shows it again,
+	/// and needs the user's yes (MIG-4.5).
+	pub hidden_goals_group: Option<String>,
+	/// (a) The report's dates are fixed, and the card runs up to today.
+	pub fixed_dates: bool,
 	pub dismissed: bool,
 }
 
@@ -192,19 +201,22 @@ impl Suggestion {
 			conversion,
 			subject_id: subject_id.to_owned(),
 			subject_name: subject_name.to_owned(),
+			filing: None,
 			confidence: Confidence::Shown,
+			found_in: String::new(),
 			signals: Vec::new(),
 			proposed: Proposed::default(),
 			conflicts: Vec::new(),
 			blocked: None,
 			blocked_by: None,
-			confirm_lines: Vec::new(),
 			effects: Vec::new(),
 			kind_change: None,
 			goal_preview: None,
 			available_now: None,
 			target_in_actual: false,
-			asks_to_show_goals_group: false,
+			makes_goals_group: false,
+			hidden_goals_group: None,
+			fixed_dates: false,
 			dismissed: false,
 		}
 	}
@@ -215,6 +227,7 @@ fn signal(code: &str, text: impl Into<String>, figures: Vec<Figure>) -> Signal {
 		code: code.to_owned(),
 		text: text.into(),
 		figures,
+		date: None,
 	}
 }
 
@@ -380,8 +393,8 @@ pub fn overridden_reports(data: &BudgetData) -> BTreeSet<veritas_domain::CustomR
 		.collect()
 }
 
-/// The last complete month before today's, whose figures the Confirm step
-/// shows (MIG-5.4).
+/// The last complete month before today's, whose figures an opened row shows
+/// (MIG-5.4).
 pub(crate) fn last_complete_month(today: CivilDate) -> Result<YearMonth, CoreError> {
 	today.year_month().offset(-1)
 }

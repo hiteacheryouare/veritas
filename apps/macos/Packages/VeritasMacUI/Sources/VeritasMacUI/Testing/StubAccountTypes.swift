@@ -32,7 +32,7 @@ extension StubAccounts {
 		try lock.withLock {
 			guard let account = accounts.first(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "account", id: id) }
 			let pinned = (pending ?? pinnedLabels[id]).flatMap { code in Self.labelTable.first { $0.code == code } }
-			let isLoan = pinned.map { $0.type == .loan || $0.type == .credit } ?? (loans[id] != nil)
+			let isLoan = pinned.map { $0.type == .loan || $0.type == .credit } ?? (loans[id] != nil || account.total < 0)
 			let type: AccountType = switch (account.offBudget, isLoan) {
 			case (false, false): .cash
 			case (false, true): .credit
@@ -51,7 +51,7 @@ extension StubAccounts {
 				title: type.title,
 				groupTitle: type.groupTitle,
 				sentence: Self.sentence(type),
-				reason: pinned != nil ? "Set by you." : (loans[id] != nil ? "It has loan details." : "Nothing marks it as a debt."),
+				reason: pinned != nil ? "Set by you." : (loans[id] != nil ? "It has loan details." : account.total < 0 ? "Its balance is below zero." : "Nothing marks it as a debt."),
 				onBudgetLoanLine: !account.offBudget && loans[id] != nil ? "Payments into it are moving money, not Debt paydown. Move it off budget to count them as Debt paydown." : nil,
 				actualType: nil,
 				choices: Self.labelTable
@@ -67,14 +67,7 @@ extension StubAccounts {
 		return try open.map { account in
 			let detected = try typeInfo(account.id)
 			let chosen = try typeInfo(account.id, pending: pending.first { $0.accountId == account.id }?.label)
-			let line: String? = if chosen.accountType != detected.accountType {
-				"\(account.name) changes from \(detected.title) to \(chosen.title) and is listed under \(chosen.groupTitle)."
-			} else if chosen.label != detected.label, !pending.filter({ $0.accountId == account.id }).isEmpty {
-				"\(account.name) is labeled \(chosen.headline) and stays under \(chosen.groupTitle)."
-			} else {
-				nil
-			}
-			return MigrationAccount(detected: detected, chosen: chosen, changeLine: line)
+			return MigrationAccount(detected: detected, chosen: chosen)
 		}
 	}
 

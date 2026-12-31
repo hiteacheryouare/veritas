@@ -30,8 +30,6 @@ pub(super) const LATER_MONTHS: &str =
 	"Later months build on this one, so their figures can change too.";
 pub(super) const PAST_MONTH: &str = "This changes a month that's already over.";
 pub(super) const NO_EFFECT: &str = "To Budget stays the same.";
-pub(super) const NO_EFFECT_GOAL: &str = NO_EFFECT;
-pub(super) const NO_EFFECT_RULE: &str = "To Budget stays the same for now.";
 pub(super) const NO_GOAL_BEFORE: &str = "This is a new goal, and it gets its own envelope.";
 pub(super) const OVERSPENT: &str = "This leaves {name} overspent by {amount} in {month}.";
 pub(super) const OVERBUDGETED: &str =
@@ -617,7 +615,7 @@ pub(super) fn build<B: Backend>(
 			{
 				goal_figures(&writer, &mut card, None, Some(goal));
 			}
-			card.notes.push(NO_EFFECT_GOAL.to_owned());
+			card.notes.push(NO_EFFECT.to_owned());
 		}
 		ResolvedOp::GoalUpdate { goal_id, .. } => {
 			let find = |reading: &Reading| {
@@ -633,7 +631,7 @@ pub(super) fn build<B: Backend>(
 				find(&before).as_ref(),
 				find(&after).as_ref(),
 			);
-			card.notes.push(NO_EFFECT_GOAL.to_owned());
+			card.notes.push(NO_EFFECT.to_owned());
 		}
 		ResolvedOp::RuleCreate {
 			all,
@@ -654,7 +652,7 @@ pub(super) fn build<B: Backend>(
 				n => RULE_MATCHES.replace("{n}", &n.to_string()),
 			});
 			card.rule = Some(draft);
-			card.notes.push(NO_EFFECT_RULE.to_owned());
+			card.notes.push(NO_EFFECT.to_owned());
 		}
 		_ => {}
 	}

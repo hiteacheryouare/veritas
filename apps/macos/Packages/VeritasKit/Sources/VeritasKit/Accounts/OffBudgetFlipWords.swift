@@ -14,10 +14,14 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 	public let envelopeLine: String?
 	/// Savings' interest entries, which become income going on budget (INT-6.12).
 	public let interest: OffBudgetFlipInterest?
-	/// Absent until interest that waits is answered, since the core says nothing before then.
+	/// Absent when no figure on Net profit moves.
 	public let effectsHeading: String?
 	public let effects: [String]
 	public let action: String
+	/// False until interest that waits is answered, since the core says nothing before then.
+	public let isWorkedOut: Bool
+
+	public var saysWhatChanges: Bool { summary != nil || envelopeLine != nil || effectsHeading != nil }
 
 	public var id: String { accountID }
 
@@ -33,6 +37,7 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 		title = OffBudgetFlipWords.title(account.name, toOffBudget: toOffBudget)
 		action = OffBudgetFlipWords.action(toOffBudget: toOffBudget)
 		(summary, changes, envelopeLine, interest, effectsHeading, effects) = (nil, [], nil, nil, nil, [])
+		isWorkedOut = false
 	}
 
 	public init(_ preview: OffBudgetFlipPreview, format: MoneyFormat) {
@@ -46,8 +51,9 @@ public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
 		interest = preview.interest
 		let month = ReportPeriod.monthYear(preview.month)
 		let moved = preview.effects.filter { $0.before != $0.after }
-		effectsHeading = moved.isEmpty ? "Nothing on Net profit changes for \(month)." : "On Net profit for \(month):"
+		effectsHeading = moved.isEmpty ? nil : "On Net profit for \(month):"
 		effects = moved.map { "\(OffBudgetFlipWords.name($0.report)): \(format.amount($0.before)) → \(format.amount($0.after))" }
+		isWorkedOut = true
 	}
 }
 

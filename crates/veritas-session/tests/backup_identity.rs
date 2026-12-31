@@ -262,7 +262,7 @@ fn a_folder_moved_to_a_new_backup_folder_is_left_alone_and_a_new_one_carries_on(
 	assert_eq!(
 		first.note.as_deref(),
 		Some(
-			"We put this backup in a new folder, Household 2, because we can't tell whether Household in New Backups is the folder we last backed up into or a copy of it. We won't change or delete anything in Household, so delete it yourself when you no longer need it."
+			"We put this backup in a new folder, Household 2, because we can't tell whether Household in New Backups is the folder we last backed up into or a copy of it. Delete Household yourself when you no longer need it."
 		)
 	);
 
@@ -336,7 +336,7 @@ fn two_folders_holding_the_last_backup_are_left_alone_and_a_new_one_carries_on()
 	assert_eq!(
 		first.note.as_deref(),
 		Some(
-			"We put this backup in a new folder, Household 2, because we can't tell which of the 2 folders in New Backups with this budget's backups is the one we last backed up into. We won't change or delete anything in them, so delete them yourself when you no longer need them."
+			"We put this backup in a new folder, Household 2, because we can't tell which of the 2 folders in New Backups with this budget's backups is the one we last backed up into. Delete them yourself when you no longer need them."
 		)
 	);
 

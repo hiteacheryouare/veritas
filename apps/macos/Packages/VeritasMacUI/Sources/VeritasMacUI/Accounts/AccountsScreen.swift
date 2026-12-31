@@ -685,8 +685,8 @@ struct OffBudgetFlipSheet: View {
 					WaitingFirst(entry: waiting, answers: answers) {}
 				}
 				if let interest = confirm.interest { goesTo(interest) }
-				if let heading = confirm.effectsHeading {
-					effects(heading)
+				if confirm.saysWhatChanges {
+					effects
 						.foregroundStyle(waiting == nil ? Color.textPrimary : Color.textTertiary)
 				}
 				if let problem = model.flipProblem {
@@ -736,7 +736,7 @@ struct OffBudgetFlipSheet: View {
 		.disabled(waiting != nil)
 	}
 
-	private func effects(_ heading: String) -> some View {
+	private var effects: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			if let summary = confirm.summary {
 				Text(summary).accessibilityIdentifier("flip.summary")
@@ -745,8 +745,10 @@ struct OffBudgetFlipSheet: View {
 			if let envelope = confirm.envelopeLine {
 				Text(envelope).accessibilityIdentifier("flip.envelope")
 			}
-			Text(heading).accessibilityIdentifier("flip.effects")
-			ForEach(confirm.effects, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
+			if let heading = confirm.effectsHeading {
+				Text(heading).accessibilityIdentifier("flip.effects")
+				ForEach(confirm.effects, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
+			}
 		}
 	}
 }
