@@ -190,7 +190,7 @@ const structure = (): Op[] => [
 			[payees.autoLender, 'Tidewater Auto Finance'],
 			[payees.electric, 'Brightwater Electric'],
 			[payees.water, 'City Water & Sewer'],
-			[payees.internet, 'Riverline Internet'],
+			[payees.internet, 'Thistlewire Internet'],
 			[payees.phone, 'Cove Mobile'],
 			[payees.streaming, 'Flicker Plus'],
 			[payees.gym, 'Iron Gym'],
