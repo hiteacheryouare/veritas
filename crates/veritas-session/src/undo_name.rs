@@ -296,6 +296,7 @@ mod tests {
 			"Set",
 			"Show",
 			"Skip",
+			"Split",
 			"Stop",
 			"Turn",
 			"Unfavorite",
