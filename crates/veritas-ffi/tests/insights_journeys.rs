@@ -3851,3 +3851,86 @@ fn bl5_the_paycheck_answer_becomes_one_income_bill_that_waits_for_paid_and_leave
 	session.undo().unwrap();
 	assert!(paychecks().is_empty());
 }
+
+#[test]
+fn a_loan_with_a_bill_and_no_payment_yet_says_how_it_is_counted() {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, LoanTerms,
+		NewAccountKind,
+	};
+	let (_scratch, session) = fresh("never-paid-loans", "USD");
+	let account = |name, kind, amount, terms| new_account(&session, name, kind, amount, terms);
+	let checking = account("Checking", NewAccountKind::Checking, 5_000_000, None);
+	let rate = LoanTerms {
+		rate_e8: Some(6_000_000),
+		payment: None,
+		payment_day: None,
+		lender: None,
+	};
+	for (name, kind, terms) in [
+		("House", NewAccountKind::Mortgage, Some(rate)),
+		("Camper loan", NewAccountKind::Loan, None),
+	] {
+		let loan = account(name, kind, 1_200_000, terms);
+		let payees = session.payees().unwrap().into_iter();
+		let mut payees = payees.filter(|payee| payee.transfer_account_id.as_ref() == Some(&loan));
+		let bill = BillDraft {
+			name: Some(format!("{name} payment")),
+			payee_id: Some(payees.next().unwrap().id),
+			account_id: Some(checking.clone()),
+			amount: BillAmount::Exact { amount: -30_000 },
+			date: BillDate::Repeat {
+				repeat: BillRepeat {
+					start: "2026-12-15".to_owned(),
+					interval: 1,
+					frequency: BillFrequency::Monthly,
+					patterns: Vec::new(),
+					weekend: None,
+					end: BillRepeatEnd::Never,
+				},
+			},
+			category_id: None,
+			auto_post: false,
+			extras: None,
+			filed_as: None,
+			icon: None,
+			lines: None,
+		};
+		let bill_id = Some(name.to_owned());
+		perform(&session, Command::CreateBill { bill_id, bill });
+	}
+
+	let forecast =
+		block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+	assert!(forecast.unforecast.is_empty(), "{:?}", forecast.unforecast);
+	let escrow = "No escrow is counted until a recorded payment includes some, so any escrow in the bill leaves less for the loan than shown";
+	let notes = |notes: &[&str]| notes.iter().map(|&note| note.to_owned()).collect();
+	let listed: Vec<(String, bool, Vec<String>)> = forecast
+		.loans
+		.into_iter()
+		.map(|loan| {
+			assert!(!loan.estimated_from_amounts);
+			(loan.name, loan.interest_assumed_zero, loan.notes)
+		})
+		.collect();
+	assert_eq!(
+		listed,
+		[
+			(
+				"House".to_owned(),
+				false,
+				notes(&[
+					"Interest comes from its rate, since no payment is recorded yet",
+					escrow
+				])
+			),
+			(
+				"Camper loan".to_owned(),
+				true,
+				notes(&[
+					"Interest counts as 0 until you add a rate, since no payment is recorded yet"
+				])
+			),
+		]
+	);
+}
