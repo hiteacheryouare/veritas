@@ -4,6 +4,7 @@ on:
   push:
     branches: [dev, mega]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,9 +18,32 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  # A pull request runs only the jobs its files can affect (ciJobs.ts). A push to dev or
+  # mega runs all of them, and so does starting this workflow by hand on a branch.
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Jobs these files need
+        id: plan
+        run: node .github/scripts/ciJobs.ts
+
   # Apple Silicon, because the R-PERF budgets and the shipped app both live there.
   rust:
     name: rust
+    needs: plan
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"rust"')) }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -62,6 +86,8 @@ jobs:
   # built and tested away from macOS. Not a required check.
   vault-linux:
     name: vault on Linux
+    needs: plan
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"vault"')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -80,6 +106,8 @@ jobs:
   # when one is over its budget (docs/acceptance.md, Performance).
   perf:
     name: perf
+    needs: plan
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"perf"')) }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -109,6 +137,8 @@ jobs:
 
   docs:
     name: docs
+    needs: plan
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"docs"')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -139,6 +169,8 @@ jobs:
   # all network access, so this job runs on macOS too.
   oracle:
     name: oracle
+    needs: plan
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"oracle"')) }}
     runs-on: macos-latest
     timeout-minutes: 15
     defaults:
@@ -163,6 +195,8 @@ jobs:
   # package tests against the linked static library.
   swift:
     name: swift
+    needs: plan
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"swift"')) }}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -193,6 +227,8 @@ jobs:
   # UI tests may fail: hosted runners don't enable UI automation, so the runner starts no tests there.
   app-build:
     name: app build
+    needs: plan
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"app"')) }}
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
@@ -258,6 +294,8 @@ jobs:
   # their timeouts, so four run at once and the checkbox sweep runs on its own after them.
   window-tests:
     name: window tests (${{ matrix.shard }})
+    needs: plan
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"windows"')) }}
     runs-on: xcode-27
     timeout-minutes: 90
     strategy:
@@ -326,7 +364,8 @@ jobs:
           ../../../../.github/scripts/swiftTests.sh 10 "$RUNNER_TEMP/sweep.log" 1 --skip-build --filter '\.AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill'
           grep -Eq 'Test everyCheckboxIsDrawnOnTheFill[A-Za-z]*\(.*\) started' "$RUNNER_TEMP/sweep.log"
 
-  # One result for all of the above. A shard that timed out or was cancelled counts as a failure.
+  # One result for all of the above. A shard that timed out or was cancelled counts as a failure,
+  # and a job the plan left out doesn't.
   # Not a required check while the image is in preview.
   app:
     name: app
@@ -338,4 +377,6 @@ jobs:
       - name: The app builds and every shard passed
         run: |
           echo "app build: ${{ needs.app-build.result }}, window tests: ${{ needs.window-tests.result }}"
-          [ "${{ needs.app-build.result }}" = success ] && [ "${{ needs.window-tests.result }}" = success ]
+          for result in "${{ needs.app-build.result }}" "${{ needs.window-tests.result }}"; do
+            [ "$result" = success ] || [ "$result" = skipped ] || exit 1
+          done

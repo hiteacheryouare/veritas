@@ -17,6 +17,8 @@ Not covered here: PLAN §8 Phase 3's accessibility pass, and the rest of the sha
 
 ## What CI runs
 
+A pull request runs only the jobs its files can affect; `.github/scripts/ciJobs.ts` decides. Every push to `dev` or `mega` runs all of them, and so does starting the CI workflow by hand on a branch.
+
 - **Rust:** `cargo test --workspace` with `VERITAS_REQUIRE_ORACLE=1`, so an oracle test fails rather than skips. Two harnesses run small in CI and full size by hand (see [Full-size runs](#full-size-runs)).
 - **Swift:** `swift test` for VeritasKit only. VeritasMacUI tests run in `cargo xtask ci` on a Mac, not on GitHub. To run VeritasKit's tests by hand, use `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=6 swift test`, as CI and `cargo xtask ci` do. Without the cap every test starts at once and some run past their time limits.
 - **XCUITests:** they don't run on hosted runners. Ryan runs them. The table marks them "UI test".
