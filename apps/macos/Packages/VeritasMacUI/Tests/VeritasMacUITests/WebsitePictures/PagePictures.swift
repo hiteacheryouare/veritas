@@ -134,6 +134,19 @@ enum PagePictures {
 				try await Picture.take("import-actual", [.light], in: window)
 			}
 		},
+		WebsitePicture(name: "onboarding-source", appearances: [.light], drawsOnScreen: true) {
+			try await newBudget(at: .source, named: "onboarding-source") { flow in
+				try #require(flow.sources == OnboardingFlow.Source.allCases, "all six ways to start are offered, as in the app")
+				try #require(flow.source == .fresh, "New budget is chosen")
+			}
+		},
+		WebsitePicture(name: "onboarding-lesson", appearances: [.light], drawsOnScreen: true) {
+			try await newBudget(at: .lesson, named: "onboarding-lesson") { flow in
+				await flow.lesson.begin()
+				await flow.lesson.pick(.spread)
+				try #require(flow.lesson.choice == .spread, "the first payday gives every envelope a share")
+			}
+		},
 		WebsitePicture(name: "onboarding-envelopes", appearances: [.light], drawsOnScreen: true) {
 			try await newBudget(at: .envelopes, named: "onboarding-envelopes") { _ in }
 		},

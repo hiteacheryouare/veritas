@@ -33,7 +33,7 @@ enum PictureHousehold {
 			let bridgeDefaults = try #require(UserDefaults(suiteName: suite))
 			defer { bridgeDefaults.removePersistentDomain(forName: suite) }
 			let workspace = WorkspaceModel(
-				library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: panels,
+				library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), offersBankFile: true, panels: panels,
 				bridgeRoot: scratch.appending(path: "bridge", directoryHint: .isDirectory), bridgeDefaults: bridgeDefaults,
 				preferences: InMemoryDefaults()
 			)
@@ -222,7 +222,7 @@ enum PictureHousehold {
 		let scratch = URL.temporaryDirectory.appending(path: "veritas-pictures-setup-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let (library, panels) = RealBudgets.library(in: scratch)
-		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
+		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), offersBankFile: true, panels: panels, preferences: InMemoryDefaults())
 		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		await flow.loadCurrencies()

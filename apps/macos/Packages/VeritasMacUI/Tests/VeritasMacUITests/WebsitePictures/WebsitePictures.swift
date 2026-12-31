@@ -13,7 +13,7 @@ struct WebsitePicture: Sendable, CustomTestStringConvertible {
 	var testDescription: String { name }
 }
 
-/// Every picture in apps/docs/src/data/screenshots.ts. Each is drawn here, by the on-screen step, or not yet.
+/// Every picture in apps/docs/src/data/screenshots.ts. Each is drawn here or by the on-screen step.
 enum WebsitePictures {
 	static let views: [WebsitePicture] = PagePictures.all + PagePictures.accounts + SheetPictures.all
 	static let drawnHere = views.filter { !$0.drawsOnScreen }
@@ -23,12 +23,6 @@ enum WebsitePictures {
 	static let onScreen: [String: [Picture.Appearance]] = Dictionary(uniqueKeysWithValues:
 		WebsiteWindowPictureTests.windows.map { ($0.name, $0.appearances) } + drawnOnScreen.map { ($0.name, $0.appearances) }
 	)
-
-	/// Listed on the website with no way to draw them yet. This only shrinks.
-	static let notYetDrawn: Set<String> = [
-		"onboarding-source",
-		"onboarding-lesson",
-	]
 }
 
 /// `VERITAS_PICTURES=all swift test --filter WebsitePictureTests`, or a comma-separated list of names in place of `all`.
@@ -68,11 +62,11 @@ struct WebsitePictureListTests {
 	@Test func everyPictureOnTheWebsiteHasOneWayToBeDrawn() throws {
 		let listed = try Self.listed()
 		let here = Dictionary(uniqueKeysWithValues: WebsitePictures.drawnHere.map { ($0.name, $0.appearances) })
-		let ways = [Set(here.keys), Set(WebsitePictures.onScreen.keys), WebsitePictures.notYetDrawn]
+		let ways = [Set(here.keys), Set(WebsitePictures.onScreen.keys)]
 		let all = ways.reduce(into: Set<String>()) { $0.formUnion($1) }
 		#expect(ways.map(\.count).reduce(0, +) == all.count, "no picture is drawn two ways")
 		#expect(all.subtracting(listed.keys).sorted() == [], "every picture drawn is on the website")
-		#expect(Set(listed.keys).subtracting(all).sorted() == [], "every picture on the website is drawn, or waits in notYetDrawn")
+		#expect(Set(listed.keys).subtracting(all).sorted() == [], "every picture on the website is drawn")
 		let drawn = here.merging(WebsitePictures.onScreen) { first, _ in first }
 		let mismatched = drawn.filter { name, appearances in listed[name].map { $0 != appearances } ?? false }.keys.sorted()
 		#expect(mismatched == [], "each is drawn in the appearances the website lists")
