@@ -5,6 +5,9 @@ public enum TaxBuckets {
 	/// TAX-4: a negative bucket total stays negative, with this neutral note.
 	public static let negativeNote = "Refunds and reversals add up to more than what was counted."
 
+	/// TAX-8: under every W-2 income total.
+	public static let takeHomeNote = "This total is what was recorded. A paycheck kept as one deposit counts at take-home pay, which is usually less than the wages on your W-2."
+
 	/// The note under a bucket's total, when the core says it's due (contract v16's `negative`).
 	public static func note(for total: TaxBucketTotal) -> String? {
 		total.negative ? negativeNote : nil
