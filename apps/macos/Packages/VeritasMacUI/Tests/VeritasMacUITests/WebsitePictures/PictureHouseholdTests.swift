@@ -3,6 +3,7 @@ import VeritasCore
 import VeritasKit
 @testable import VeritasMacUI
 
+@Suite(.serialized, .processGlobals)
 @MainActor
 struct PictureHouseholdTests {
 	@Test func theDashboardIsTheOneANewBudgetOpensWith() async throws {
