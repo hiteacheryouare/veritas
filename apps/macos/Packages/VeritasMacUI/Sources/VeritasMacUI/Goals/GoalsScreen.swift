@@ -130,12 +130,10 @@ struct GoalsScreen: View {
 	}
 
 	@ViewBuilder private var sections: some View {
-		LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .top), count: Self.columns), spacing: Spacing.s4) {
-			ForEach(goals.open) { goal in
-				LargeGoalCard(goal: goal, format: goals.format, isSelected: goals.selection == goal.id, isOwnEdit: { workspace.isRightAfterOwnEdit }) { closing = goal }
-					.onTapGesture { select(goal) }
-					.contextMenu { menu(for: goal) }
-			}
+		CardRows(items: goals.open, itemID: \.id, columns: Self.columns) { goal in
+			LargeGoalCard(goal: goal, format: goals.format, isSelected: goals.selection == goal.id, isOwnEdit: { workspace.isRightAfterOwnEdit }) { closing = goal }
+				.onTapGesture { select(goal) }
+				.contextMenu { menu(for: goal) }
 		}
 		if !goals.archive.isEmpty {
 			CollapsedLane(title: "Archive", count: goals.archive.count, identifier: "goals.archive", isShown: Binding(get: { goals.isArchiveShown }, set: { goals.showArchive($0) })) {
@@ -293,8 +291,9 @@ private struct LargeGoalCard: View {
 			}
 		}
 		.padding(Spacing.s4)
-		.frame(maxWidth: .infinity, alignment: .leading)
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 		.cardSurface()
+		.reportsFrame("goals.card.\(goal.id)")
 		.overlay {
 			RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.focusRing, lineWidth: 2).opacity(isSelected ? 1 : 0)
 		}

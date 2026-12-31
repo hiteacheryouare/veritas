@@ -71,6 +71,25 @@ struct CardLayoutTests {
 		#expect(payment.value(forKey: "accessibilityHelp") as? String == InterestWords.paymentCaption)
 	}
 
+	/// A reached goal has a button the others don't.
+	@Test func goalCardsInARowShareAHeight() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let goals = GoalsScreenModel(workspace: workspace)
+		await goals.load()
+		let ids = goals.open.prefix(GoalsScreen.columns).map { "goals.card.\($0.id)" }
+		try #require(ids.count > 1 && Set(goals.open.prefix(GoalsScreen.columns).map(\.state)).count > 1)
+		let frames = Frames()
+		let host = NSHostingView(rootView: GoalsScreen(workspace: workspace, goals: goals).environment(\.frameReported) { id, frame in frames.byID[id] = frame })
+		host.frame = CGRect(x: 0, y: 0, width: 1100, height: 640)
+		for _ in 0..<250 where ids.contains(where: { frames.byID[$0] == nil }) {
+			host.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		let cards = try ids.map { try #require(frames.byID[$0], "\($0) is laid out") }
+		#expect(cards.allSatisfy { abs($0.height - cards[0].height) < 0.5 && abs($0.minY - cards[0].minY) < 0.5 && abs($0.width - cards[0].width) < 0.5 }, "\(cards)")
+	}
+
 	/// Filing money in as a paycheck takes the choices from three to two. The window is never shown.
 	@Test func theTypeKeepsTheKeyboardFocusWhenItsChoicesChange() async throws {
 		let host = NSHostingView(rootView: BillTypeRow(filings: [.bill, .paycheck, .scheduled], selection: .constant(.bill)))
