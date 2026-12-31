@@ -42,6 +42,18 @@ enum SheetPictures {
 				try #require(card.divides, "the mortgage bill splits into principal, interest and escrow")
 				let pay = BillPayModel(card: card, model: bills)
 				await pay.refresh()
+				let interest = try await PictureHousehold.envelope("Mortgage Interest", in: workspace)
+				let escrow = try await PictureHousehold.envelope("Property Tax & Insurance", in: workspace)
+				for line in pay.lines {
+					switch line.value.part {
+					case .interest: pay.choose(envelope: interest, for: line)
+					case .escrow:
+						pay.choose(envelope: escrow, for: line)
+						line.field?.type("512.00")
+					default: break
+					}
+				}
+				await pay.refresh()
 				try await dialog("bill-loan-pay", size: .medium) { BillPaySheet(pay: pay, model: bills) }
 			}
 		},
@@ -101,10 +113,11 @@ enum SheetPictures {
 		prepare: (TakeoverWindow) async throws -> Void = { _ in },
 		content: @escaping () -> Content
 	) async throws {
-		let window = Picture.stage(ScreenPicture.size) { PresentedOnce(size: size, content: content) }
+		let window = TakeoverWindow(size: ScreenPicture.size) { PresentedOnce(size: size, content: content).tint(Color.accentFill).background(.surfaceWindow) }
 		defer { window.close() }
 		try #require(await window.until { !window.center.entries.isEmpty }, "\(name) opens")
 		try await prepare(window)
+		await window.settle(1)
 		window.window.makeFirstResponder(nil)
 		try await Picture.take(name, appearances, in: window, crop: .card)
 	}
