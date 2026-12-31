@@ -50,6 +50,18 @@ enum PagePictures {
 				try await Picture.take("goal-reached", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: 580, height: 285)))
 			}
 		},
+		WebsitePicture(name: "statements", appearances: [.light, .dark]) {
+			try await PictureHousehold.open { workspace in
+				let statements = StatementsModel(workspace: workspace, today: PictureHousehold.today)
+				await statements.load()
+				try #require(statements.document != nil, "the balance sheet loads")
+				let window = Picture.stage(CGSize(width: width, height: 1_500)) {
+					StatementsScreen(workspace: workspace, model: statements)
+				}
+				defer { window.close() }
+				try await Picture.take("statements", [.light, .dark], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 1_140)))
+			}
+		},
 		WebsitePicture(name: "wrapped-story", appearances: [.dark]) {
 			try await wrapped { workspace, model in
 				let biggest = try #require(model.moments.firstIndex { $0.kind == .shape }, "the year has a biggest month")

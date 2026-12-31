@@ -32,7 +32,6 @@ enum WebsitePictures {
 		"onboarding-assign",
 		"close-envelope",
 		"forecast",
-		"statements",
 		"magic-money-suggestions",
 		"import-ynab",
 		"import-bank-file",
