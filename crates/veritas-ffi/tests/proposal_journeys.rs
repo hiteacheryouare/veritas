@@ -571,7 +571,7 @@ fn a_goal_and_a_rule_say_they_leave_to_budget_alone() {
 		goal.notes,
 		vec![
 			"This is a new goal, and it gets its own envelope.".to_owned(),
-			"To Budget stays the same, because a goal doesn't set money aside until you budget for it.".to_owned()
+			"To Budget stays the same.".to_owned()
 		]
 	);
 	let target = goal
@@ -596,10 +596,7 @@ fn a_goal_and_a_rule_say_they_leave_to_budget_alone() {
 	assert!(rule.to_budget.is_empty());
 	assert_eq!(
 		rule.notes,
-		vec![
-			"To Budget stays the same for now, because a rule only acts on transactions added after it."
-				.to_owned()
-		]
+		vec!["To Budget stays the same for now.".to_owned()]
 	);
 	assert!(
 		rule.rule_matches

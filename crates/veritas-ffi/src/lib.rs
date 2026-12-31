@@ -201,9 +201,10 @@ pub use packets::StatementPacketText;
 pub use paycheck_bill::{DepositCadence, PaycheckDates, paycheck_dates};
 pub use proposals::{
 	BridgeIngest, ProposalApproval, ProposalCard, ProposalCardStatus, ProposalChangeState,
-	ProposalChoice, ProposalDetail, ProposalFigure, ProposalImported, ProposalPick,
-	ProposalRefKind, ProposalSource, ProposalSummary, ProposalToBudget, ProposalTransaction,
-	ProposalUnresolved, ProposalValue, proposal_instructions,
+	ProposalChoice, ProposalDetail, ProposalFigure, ProposalGroup, ProposalGroupApproval,
+	ProposalImported, ProposalPick, ProposalRefKind, ProposalSource, ProposalSummary,
+	ProposalToBudget, ProposalTransaction, ProposalUnresolved, ProposalValue,
+	proposal_instructions,
 };
 pub use records::{
 	AccountGroup, AccountGroupSummary, AccountSummary, AuditCheck, AuditFinding, BackupInfo,

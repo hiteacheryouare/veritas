@@ -4,6 +4,7 @@
 
 mod card;
 mod commands;
+mod group;
 mod inbox;
 mod summary;
 mod vocabulary;
@@ -16,7 +17,7 @@ use veritas_domain::{CivilDate, CoreError, ProposalChangeKey, ProposalId};
 
 pub(crate) use inbox::pending_from_bridge;
 
-use crate::budget::{MoneyTone, civil_date};
+use crate::budget::{MoneyTone, civil_date, year_month};
 use crate::records::Change;
 use crate::rules::RuleDraft;
 use crate::session::Session;
@@ -198,6 +199,37 @@ pub struct ProposalCard {
 	pub fingerprint: String,
 }
 
+/// v91, PROP-11. Two or more clean budget changes for one month that share a
+/// card. Each one's row shows its own [`ProposalCard`]'s figures and reason.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ProposalGroup {
+	/// One group a month, so it names the group.
+	pub month: Month,
+	/// "7 budget changes for December".
+	pub title: String,
+	/// Its changes, in the AI's order.
+	pub change_ids: Vec<String>,
+	/// To Budget with the checked changes applied, for each month where it
+	/// changes. Empty when none does.
+	pub to_budget: Vec<ProposalToBudget>,
+	/// What the checked changes do together. They don't block.
+	pub warnings: Vec<String>,
+	/// Every line under Details, in order.
+	pub details: Vec<String>,
+	/// Pass back to `approveProposalGroup` with the same checked changes.
+	pub fingerprint: String,
+}
+
+/// v91. What approving a group did.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum ProposalGroupApproval {
+	/// Every checked change was applied, as one undo step.
+	Applied { change: Change },
+	/// Something in the group moved since it was shown. Nothing was applied,
+	/// and `message` says so.
+	Changed { message: String },
+}
+
 /// v62. A proposal with a card for each change, in the AI's order.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ProposalDetail {
@@ -207,6 +239,8 @@ pub struct ProposalDetail {
 	pub received_at: String,
 	pub as_of: String,
 	pub cards: Vec<ProposalCard>,
+	/// v91. The changes that share a card, with every one of them checked.
+	pub groups: Vec<ProposalGroup>,
 }
 
 /// v62. What one approve click did.
@@ -318,6 +352,62 @@ impl Session {
 				today,
 			)
 		})
+	}
+
+	/// v91, PROP-11.5. `month`'s group with only `checked` applied to its To
+	/// Budget. `nil` when there is no group for it now.
+	pub fn proposal_group(
+		&self,
+		proposal_id: String,
+		month: Month,
+		checked: Vec<String>,
+		picks: Vec<ProposalPick>,
+		today: String,
+	) -> Result<Option<ProposalGroup>, FfiError> {
+		self.core.call(|session| {
+			let (today, id, month) = (day(&today)?, pid(&proposal_id), year_month(month)?);
+			group::rebuilt(session, &id, month, today, &picks)?
+				.map(|members| group::group(session, &id, &members, month, Some(&checked), today))
+				.transpose()
+		})
+	}
+
+	/// v91, PROP-11.10 to 11.12. Applies the checked changes of `month`'s
+	/// group, all or none, as one undo step, "Approve Suggestions". The group
+	/// is rebuilt first, and nothing is applied when anything on it moved.
+	pub fn approve_proposal_group(
+		&self,
+		proposal_id: String,
+		month: Month,
+		checked: Vec<String>,
+		picks: Vec<ProposalPick>,
+		fingerprint: String,
+		today: String,
+	) -> Result<ProposalGroupApproval, FfiError> {
+		self.core.call(|session| {
+			let (today, month) = (day(&today)?, year_month(month)?);
+			commands::approve_group(
+				session,
+				&pid(&proposal_id),
+				month,
+				&checked,
+				&picks,
+				&fingerprint,
+				today,
+			)
+		})
+	}
+
+	/// v91, PROP-11.14. Marks these changes rejected, in one undo step,
+	/// "Dismiss Suggestions".
+	pub fn reject_proposal_changes(
+		&self,
+		proposal_id: String,
+		change_ids: Vec<String>,
+	) -> Result<Change, FfiError> {
+		self.core
+			.call(|session| commands::reject_several(session, &pid(&proposal_id), &change_ids))
+			.map(|changed| Change::from(&changed))
 	}
 
 	/// v62. Marks one change rejected. One undo step, "Dismiss Suggestion".

@@ -200,6 +200,7 @@ undo_names! {
 
 	ImportProposal => "Add Suggestion",
 	ApproveChange => "Approve Suggestion",
+	ApproveChanges => "Approve Suggestions",
 	RejectChange => "Dismiss Suggestion",
 	RejectChanges => "Dismiss Suggestions",
 	RemoveProposal => "Remove Suggestion",

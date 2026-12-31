@@ -12,6 +12,11 @@
   - `BillParties.splitsInterest` has `editBill` split off the interest in the same undo step, with `categoryId` as the principal's envelope. Refused when it is no longer offered.
   - New function `switchBill(parties:to:)`: the rows after another choice under What happens.
   - Undo name "Split Off the Interest".
+  - **Suggestions that share a card** (docs/finance/proposals.md PROP-11). `ProposalDetail.groups: [ProposalGroup]`: two or more clean budget changes for one month, with every one checked. A row's figures and reason are its own card's, in `cards`.
+  - New `Session.proposalGroup(proposalId:month:checked:picks:today:) throws -> ProposalGroup?`: the group with only `checked` applied to its To Budget. `nil` when there is no group for the month now.
+  - New `Session.approveProposalGroup(proposalId:month:checked:picks:fingerprint:today:) throws -> ProposalGroupApproval`: `applied` as one undo step, or `changed(message:)` with nothing applied. Undo name "Approve Suggestions".
+  - New `Session.rejectProposalChanges(proposalId:changeIds:) throws -> Change`, undone as "Dismiss Suggestions".
+  - A goal's figure label "Needed each month" is now "Needed this month", and the lines for a goal and a rule that leave To Budget alone lost their reasons.
 <!-- v91 end -->
 <!-- v90 begin (import matches, ws/import-matches). Built on v89. -->
 - **v90:** A file's row can match one an earlier file brought in (docs/finance/import-export.md IMP-6.3 to IMP-6.5). Additive.
