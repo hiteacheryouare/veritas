@@ -81,6 +81,7 @@ const payees = {
 	fuel: id('payee', 'fuel'),
 	hardware: id('payee', 'hardware'),
 	pharmacy: id('payee', 'pharmacy'),
+	clinic: id('payee', 'clinic'),
 	vet: id('payee', 'vet'),
 	foodBank: id('payee', 'food-bank'),
 	bank: id('payee', 'bank'),
@@ -192,6 +193,7 @@ const structure = (): Op[] => [
 			[payees.fuel, 'Pinecrest Fuel'],
 			[payees.hardware, 'Hilltop Hardware'],
 			[payees.pharmacy, 'Lakeside Pharmacy'],
+			[payees.clinic, 'Maple Street Clinic'],
 			[payees.vet, 'Willow Creek Vet'],
 			[payees.foodBank, 'Riverside Food Bank'],
 			[payees.bank, 'Tidewater Bank'],
@@ -379,7 +381,7 @@ const build = (): Op[] => {
 		if (month === '2025-07') out(checking, 'vet', '2025-07-18', 34_000, payees.vet, envelope.vet, { notes: 'Dental cleaning' });
 		if (month === '2025-09') out(checking, 'roof', '2025-09-23', 385_000, payees.roofer, envelope.homeRepairs, { notes: 'Roof repair after the storm' });
 		if (month === '2026-02') out(checking, 'water-heater', '2026-02-17', 142_000, payees.plumber, envelope.homeRepairs, { notes: 'New water heater' });
-		if (month === '2026-04') out(checking, 'vet-checkup', '2026-04-02', 8_500, payees.vet, envelope.medical);
+		if (month === '2026-04') out(checking, 'checkup', '2026-04-02', 8_500, payees.clinic, envelope.medical, { notes: 'Checkup copay' });
 		if (month === '2025-11') out(card, 'winter-gear', '2025-11-08', 21_400, payees.hardware, envelope.household, { notes: 'Snow shovel and salt' });
 		if (month === LAST_MONTH) {
 			out(card, 'holiday-dinner', '2026-12-12', 11_260, payees.trattoria, envelope.dining, { notes: 'Holiday dinner with the neighbors' });

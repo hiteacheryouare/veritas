@@ -136,6 +136,9 @@ enum Picture {
 			context.fill(box)
 			page.draw(with: .mediaBox, to: context)
 			context.restoreGState()
+			context.setStrokeColor(CGColor(gray: 0, alpha: 0.15))
+			context.setLineWidth(1)
+			context.stroke(CGRect(x: x, y: 0, width: width, height: height).insetBy(dx: 0.5, dy: 0.5))
 			x += width + gap
 		}
 		return bitmap
