@@ -120,8 +120,112 @@ enum SheetPictures {
 				let bridge = try #require(workspace.bridge)
 				try await dialog("magic-money-consent", size: .medium, identities: workspace.identities) { AIAccessConsent(workspace: workspace, bridge: bridge) }
 			}
+		},
+		WebsitePicture(name: "settings-accent", appearances: [.light, .dark], drawsOnScreen: true) {
+			try await PictureHousehold.open { workspace in
+				try await dialog("settings-accent", [.light, .dark], size: .large, identities: workspace.identities) { SettingsPopup(model: workspace) }
+			}
+		},
+		WebsitePicture(name: "import-bank-file", appearances: [.light], drawsOnScreen: true) {
+			try await PictureHousehold.open { workspace in
+				let checking = try await PictureHousehold.account("Checking", in: workspace)
+				let register = RegisterModel(workspace: workspace, scope: .account(accountId: checking))
+				await register.load()
+				let entered = try #require(
+					register.loadedRows.filter {
+						$0.payeeName != nil && $0.amount < 0 && $0.transferAccountId == nil && $0.scheduleId == nil && $0.date < PictureHousehold.today
+					}.max { $0.date < $1.date },
+					"Checking has a purchase to match"
+				)
+				let bankImport = ImportTransactionsModel(
+					workspace: workspace, file: Data(bankFile(matching: entered).utf8), fileName: "december.qif",
+					accountID: checking, accountName: "Checking", today: PictureHousehold.today
+				)
+				await bankImport.load()
+				try await dialog("import-bank-file", size: ImportTransactionsSheet.size, identities: workspace.identities) { _ in
+					let matched = try #require(bankImport.preview?.rows.first { $0.allowedActions.contains(.attach) }, "the hand-entered purchase is found")
+					bankImport.choose(.attach, for: matched)
+					try #require(bankImport.action(for: matched) == .attach, "it links to the entry")
+				} content: {
+					ImportTransactionsSheet(model: bankImport)
+				}
+			}
+		},
+		WebsitePicture(name: "import-ynab", appearances: [.light], drawsOnScreen: true) {
+			let scratch = URL.temporaryDirectory.appending(path: "veritas-pictures-ynab-\(UUID().uuidString)", directoryHint: .isDirectory)
+			defer { try? FileManager.default.removeItem(at: scratch) }
+			let (library, panels) = RealBudgets.library(in: scratch)
+			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
+			let ynab = YnabImportModel(workspace: workspace, library: library, files: ynabFiles, today: PictureHousehold.today)
+			await ynab.load()
+			ynab.choose(currency: "USD")
+			await ynab.settle()
+			ynab.next()
+			try #require(ynab.step == .accounts, "the basics need nothing: \(ynab.blockers)")
+			ynab.setKind(.checking, for: "Checking")
+			ynab.acceptSuggested()
+			await ynab.settle()
+			try #require(ynab.canContinue, "both accounts have a type")
+			try await dialog("import-ynab", size: .large, identities: workspace.identities) { YnabImportSheet(model: ynab) }
 		}
 	]
+
+	/// A bank's December file for Checking: two new rows, a purchase already entered by hand a day earlier,
+	/// and the opening balance QIF writes as a transfer to the same account.
+	private static func bankFile(matching entered: RegisterRow) -> String {
+		func qif(_ date: String) -> String {
+			let parts = date.split(separator: "-")
+			return "\(parts[1])/\(parts[2])/\(parts[0])"
+		}
+		func amount(_ minor: Int64) -> String { String(format: "%.2f", Double(minor) / 100) }
+		let day = Calendar.current.date(byAdding: .day, value: 1, to: CivilDate.date(entered.date) ?? .now) ?? .now
+		let after = CivilDate.text(day)
+		return """
+		!Type:Bank
+		D12/01/2026
+		T5000.00
+		POpening Balance
+		L[Checking]
+		^
+		D\(qif(after))
+		T\(amount(entered.amount))
+		P\(entered.payeeName ?? "")
+		^
+		D12/12/2026
+		T-4.50
+		PKettle Owl Cafe
+		^
+		D12/13/2026
+		T-18.00
+		PVelvet Moth Cinema
+		^
+
+		"""
+	}
+
+	/// A YNAB export with a checking account and a card, the card's payments under YNAB's own Credit Card Payments group.
+	private static var ynabFiles: [YnabFile] {
+		let register = [
+			#""Account","Flag","Date","Payee","Category Group/Category","Category Group","Category","Memo","Outflow","Inflow","Cleared""#,
+			#""Checking","","10/01/2026","Starting Balance","Inflow: Ready to Assign","Inflow","Ready to Assign","","$0.00","$2,500.00","Reconciled""#,
+			#""Checking","","10/15/2026","Kiteknot Studio","Inflow: Ready to Assign","Inflow","Ready to Assign","","$0.00","$2,385.00","Cleared""#,
+			#""Checking","","10/16/2026","Mossbell Market","Everyday: Groceries","Everyday","Groceries","","$84.12","$0.00","Cleared""#,
+			#""Checking","","10/28/2026","Transfer : Everyday Card","Credit Card Payments: Everyday Card","Credit Card Payments","Everyday Card","","$315.88","$0.00","Cleared""#,
+			#""Everyday Card","","10/09/2026","Kettle Owl Cafe","Everyday: Dining Out","Everyday","Dining Out","","$14.50","$0.00","Cleared""#,
+			#""Everyday Card","","10/20/2026","Mossbell Market","Everyday: Groceries","Everyday","Groceries","","$301.38","$0.00","Cleared""#,
+			#""Everyday Card","","10/28/2026","Transfer : Checking","","","","","$0.00","$315.88","Cleared""#,
+		]
+		let plan = [
+			#""Month","Category Group/Category","Category Group","Category","Assigned","Activity","Available""#,
+			#""Oct 2026","Everyday: Groceries","Everyday","Groceries","$400.00","-$385.50","$14.50""#,
+			#""Oct 2026","Everyday: Dining Out","Everyday","Dining Out","$50.00","-$14.50","$35.50""#,
+			#""Oct 2026","Credit Card Payments: Everyday Card","Credit Card Payments","Everyday Card","$0.00","$0.00","$0.00""#,
+		]
+		return [
+			YnabFile(name: "Budget - Register.csv", bytes: Data(register.joined(separator: "\n").utf8)),
+			YnabFile(name: "Budget - Plan.csv", bytes: Data(plan.joined(separator: "\n").utf8)),
+		]
+	}
 
 	private static func dialog<Content: View>(
 		_ name: String,

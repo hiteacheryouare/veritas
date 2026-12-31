@@ -50,7 +50,7 @@ enum PagePictures {
 				try await Picture.take("goal-reached", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: 580, height: 285)))
 			}
 		},
-		WebsitePicture(name: "statements", appearances: [.light, .dark]) {
+		WebsitePicture(name: "statements", appearances: [.light, .dark], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let statements = StatementsModel(workspace: workspace, today: PictureHousehold.today)
 				await statements.load()
@@ -132,6 +132,19 @@ enum PagePictures {
 				let window = try await upgradePage(flow)
 				defer { window.close() }
 				try await Picture.take("import-actual", [.light], in: window)
+			}
+		},
+		WebsitePicture(name: "onboarding-envelopes", appearances: [.light], drawsOnScreen: true) {
+			try await newBudget(at: .envelopes, named: "onboarding-envelopes") { _ in }
+		},
+		WebsitePicture(name: "onboarding-assign", appearances: [.light], drawsOnScreen: true) {
+			try await newBudget(at: .assign, named: "onboarding-assign") { flow in
+				let assign = try #require(flow.assign, "the assign step has its envelopes")
+				for (name, amount) in [("Rent", "1,650.00"), ("Groceries", "400.00"), ("Fuel and Transit", "150.00")] {
+					let row = try #require(assign.rows.first { $0.name == name }, "\(name) is picked")
+					assign.edit(row.id, text: amount)
+					try #require(await assign.commit(row.id), "\(name) takes \(amount)")
+				}
 			}
 		},
 		WebsitePicture(name: "budget-months", appearances: [.light, .dark]) {
@@ -310,6 +323,40 @@ enum PagePictures {
 		let room = NSScreen.main?.visibleFrame.height ?? ScreenPicture.size.height
 		if needed > room { print("import-actual: the list needs \(needed) points and the screen has \(room), so its end is under the footer") }
 		return await stage(height: max(ScreenPicture.size.height, min(needed, room)))
+	}
+
+	/// Setup for a new budget, answered the way the guide describes it, shown at `step` in the app window's size.
+	private static func newBudget(at step: OnboardingFlow.Step, named name: String, _ answer: (OnboardingFlow) async throws -> Void) async throws {
+		let scratch = URL.temporaryDirectory.appending(path: "veritas-pictures-setup-\(UUID().uuidString)", directoryHint: .isDirectory)
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (library, panels) = RealBudgets.library(in: scratch)
+		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
+		workspace.startNewBudgetAtHello()
+		let flow = try #require(workspace.onboarding)
+		await flow.loadCurrencies()
+		flow.choose(source: .fresh)
+		var steps = 0
+		while flow.step != step, steps < 20 {
+			switch flow.step {
+			case .basics: flow.setup.name = "Our Budget"
+			case .income:
+				flow.paycheckText = "2,400.50"
+				flow.cadence = .twiceMonthly
+			case .accounts:
+				flow.setup.accounts = NewBudgetSetup.AccountDraft.suggestions.filter(\.isOn)
+				flow.setup.accounts[0].balance = "3,200.00"
+				flow.setup.accounts[1].balance = "1,500.00"
+			default: break
+			}
+			await flow.advance()
+			steps += 1
+		}
+		try #require(flow.step == step, "setup reaches \(step): \(flow.problem ?? "stopped at \(flow.step)")")
+		try await answer(flow)
+		let window = Picture.stage(ScreenPicture.size, identities: workspace.identities) { OnboardingView(flow: flow, chooseZip: {}) }
+		defer { window.close() }
+		try await Picture.take(name, [.light], in: window)
+		await workspace.closeBudget()
 	}
 
 	private static func wrapped(_ body: (WorkspaceModel, WrappedModel) async throws -> Void) async throws {
