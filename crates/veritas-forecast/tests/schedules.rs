@@ -2091,7 +2091,7 @@ fn fc_2_only_what_the_forecast_takes_out_twice_is_listed() {
 
 fn projected(book: &Book) -> veritas_forecast::Projection {
 	let forecaster = Forecaster::new(&book.budget).unwrap();
-	let known = flows(book).flows;
+	let known = flows(book);
 	forecaster.project(date(TODAY), &known, None).unwrap()
 }
 
@@ -2487,6 +2487,29 @@ fn fc_1_a_split_bill_takes_the_whole_split_or_nothing() {
 		});
 	});
 	assert_eq!(one_line_linked, -220_000);
+}
+
+#[test]
+fn fc_1_a_bill_that_pays_a_loan_takes_earlier_payments_to_its_lender() {
+	let typed = |line: &str, lender: &str| {
+		let mut book = loan_book();
+		lent_by(&mut book, lender);
+		let payee = Book::transfer_payee(line);
+		let lines = json!([
+			{"op": "set", "field": "payee", "value": payee.as_str(), "type": "id", "options": {"splitIndex": 1}},
+			{"op": "set-split-amount", "value": -30_000, "options": {"splitIndex": 1, "method": "fixed-amount"}},
+			{"op": "set", "field": "category", "value": "Electric", "type": "id", "options": {"splitIndex": 2}},
+			{"op": "set-split-amount", "value": null, "options": {"splitIndex": 2, "method": "remainder"}},
+		]);
+		new_bill(&mut book, "Bill", -40_000, lines);
+		for month in HALF_YEAR {
+			from_payee(book.spend("Rent", &format!("{month}-03"), -40_000));
+		}
+		projected(&book).months[1].baselined_net_flow.minor()
+	};
+	assert_eq!(typed("LOAN", " payee"), 0, "in any envelope");
+	assert_eq!(typed("LOAN", "Someone else"), -40_000);
+	assert_eq!(typed("SAV", "Payee"), -40_000, "no loan is paid");
 }
 
 #[test]

@@ -4171,3 +4171,151 @@ fn bills_set_up_after_months_of_payments_count_once_in_the_forecast() {
 	assert_eq!(year.net_worth, 1_154_500 + to_come);
 	assert!(forecast.possible_double_counts.is_empty());
 }
+
+/// Five payments typed to a lender, then its bill is set to pay the loan as the
+/// row under May be counted twice says.
+#[test]
+fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, CategoryKind,
+		LoanPaymentDraft, LoanTerms, NewAccountKind,
+	};
+	let (_scratch, session) = fresh("lender-to-loan", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		NewAccountKind::Checking,
+		9_000_000,
+		None,
+	);
+	let terms = LoanTerms {
+		rate_e8: Some(6_000_000),
+		payment: Some(150_000),
+		payment_day: Some(15),
+		lender: Some("harbor bank".to_owned()),
+	};
+	let loan = new_account(
+		&session,
+		"Home loan",
+		NewAccountKind::Loan,
+		12_000_000,
+		Some(terms),
+	);
+	let veritas_ffi::KindTarget::One {
+		category_id: principal,
+	} = session.kind_target(CategoryKind::DebtPrincipal).unwrap()
+	else {
+		panic!("the starter set has one principal category");
+	};
+	let month = session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let envelopes: Vec<_> = month
+		.groups
+		.iter()
+		.flat_map(|group| &group.envelopes)
+		.collect();
+	let id = |name: &str| {
+		envelopes
+			.iter()
+			.find(|one| one.name == name)
+			.unwrap()
+			.id
+			.clone()
+	};
+	let (interest, housing) = (id("Miscellaneous"), id("Home Maintenance"));
+	let paid = LoanPaymentDraft {
+		id: None,
+		from_account_id: checking.clone(),
+		loan_account_id: loan.clone(),
+		date: "2026-05-15".to_owned(),
+		total: 150_000,
+		interest: 60_000,
+		escrow: 0,
+		fees: 0,
+		principal_category_id: principal.clone(),
+		interest_category_id: Some(interest),
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: true,
+		fund_principal: false,
+		sides: Vec::new(),
+	};
+	perform(&session, Command::RecordLoanPayment { payment: paid });
+	for month in 6..=10 {
+		let mut typed = entry(
+			&checking,
+			&format!("2026-{month:02}-15"),
+			-150_000,
+			&housing,
+			"",
+		);
+		if let Command::AddTransaction { transaction } = &mut typed {
+			transaction.payee_name = Some("Harbor Bank".to_owned());
+		}
+		perform(&session, typed);
+	}
+	let payees = session.payees().unwrap();
+	let harbor = payees
+		.iter()
+		.find(|one| one.name.to_lowercase() == "harbor bank")
+		.unwrap();
+	let the_loan = payees
+		.iter()
+		.find(|one| one.transfer_account_id.as_ref() == Some(&loan))
+		.unwrap();
+	let bill = |payee: &str, category: &str| BillDraft {
+		name: Some("House payment".to_owned()),
+		payee_id: Some(payee.to_owned()),
+		account_id: Some(checking.clone()),
+		amount: BillAmount::Exact { amount: -150_000 },
+		date: BillDate::Repeat {
+			repeat: BillRepeat {
+				start: "2026-12-15".to_owned(),
+				interval: 1,
+				frequency: BillFrequency::Monthly,
+				patterns: Vec::new(),
+				weekend: None,
+				end: BillRepeatEnd::Never,
+			},
+		},
+		category_id: Some(category.to_owned()),
+		auto_post: false,
+		extras: None,
+		filed_as: None,
+		icon: None,
+		lines: None,
+		parties: None,
+	};
+	let read = || {
+		let forecast =
+			block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+		let at = |horizon: usize| {
+			let accounts = &forecast.baseline.horizons[horizon].accounts;
+			accounts
+				.iter()
+				.find(|one| one.account_id == checking)
+				.unwrap()
+				.balance
+		};
+		let a_month = (at(0) - at(1)) / 3;
+		(forecast.loans_counted_twice.len(), a_month)
+	};
+	let bill_id = "house".to_owned();
+	let to_the_lender = bill(&harbor.id, &housing);
+	perform(
+		&session,
+		Command::CreateBill {
+			bill_id: Some(bill_id.clone()),
+			bill: to_the_lender,
+		},
+	);
+	assert_eq!(read(), (1, 300_000));
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id,
+			bill: bill(&the_loan.id, &principal),
+		},
+	);
+	assert_eq!(read(), (0, 150_000));
+}
