@@ -26,6 +26,8 @@ struct WebsiteWindowPictureTests {
 		var appearances: [Picture.Appearance] = [.light, .dark]
 		var cut = Cut.page
 		var height = ScreenPicture.size.height
+		/// The day the app is told it is, for a report that opens on the current month.
+		var today = PictureHousehold.today
 		var prepare: @MainActor @Sendable (ScreenPicture.Stage) async throws -> Void = { _ in }
 
 		var testDescription: String { name }
@@ -54,8 +56,8 @@ struct WebsiteWindowPictureTests {
 		},
 		Window(name: "automations", screen: .automations, height: roomForAPage),
 		Window(name: "dashboard", screen: .reports, height: roomForAPage),
-		Window(name: "net-profit", screen: .netProfit),
-		Window(name: "sankey", screen: .sankey),
+		Window(name: "net-profit", screen: .netProfit, today: "2026-11-30"),
+		Window(name: "sankey", screen: .sankey, today: "2026-11-30"),
 		Window(name: "palette", screen: .budget, appearances: [.light], cut: .palette) { stage in
 			stage.workspace.isPaletteShown = true
 			try await stage.settle()
@@ -99,8 +101,12 @@ struct WebsiteWindowPictureTests {
 		let appearances = try #require(WebsitePictures.onScreen[window.name])
 		try await PictureHousehold.open { workspace in
 			defer { AppPreferences.store.removeObject(forKey: DetailsKind.clearing.storageKey) }
-			for appearance in appearances {
-				try await Self.draw(window, appearance, of: workspace)
+			AppClock.pin(day: window.today)
+			defer { AppClock.pin(day: PictureHousehold.today) }
+			try await AppClock.$override.withValue(AppClock(day: window.today)) {
+				for appearance in appearances {
+					try await Self.draw(window, appearance, of: workspace)
+				}
 			}
 		}
 	}
