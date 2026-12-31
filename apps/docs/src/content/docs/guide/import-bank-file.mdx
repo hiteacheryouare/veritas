@@ -67,8 +67,6 @@ Some rows could pay a bill without matching it, such as rent your bank lists und
 - **Mark Rent paid for Dec 1**, for a row that's exactly what's left on that date, whatever payee the bank gave it. For a paycheck it reads "Mark Paycheck received for Nov 20".
 - **Put toward Rent for Dec 1**, for a smaller row with the bill's payee, dated within two days of the bill's date, or any time after it for the rest of a date you've already paid part of. Once you tick it, the review asks what becomes of the rest, under a label such as "The other 600.00", with **Still due** or **That's all**, as [Pay part of a bill](../bills/#pay-part-of-a-bill) describes.
 
-<Screenshot name="import-bill-offer" alt="The Import transactions sheet with a new 1,000.00 row from the landlord, and under it a ticked Put toward Rent for Dec 1 checkbox with The other 600.00 and Still due chosen." />
-
 Only rows in the bill's own account, going the bill's way, are offered, and only for a date the bill is still waiting on. Ticking one records the payment exactly as Mark Paid… would, linked to that date, and for a [bill that pays a loan](../loan-bills/) that means split into principal, interest and escrow. If the loan's own file already brought in the principal, the offer may ask **Which transaction in Car loan is this payment?** too. A loan bill's first payment isn't offered, because only Mark Paid… can ask how much of it is interest and escrow.
 
 A CSV import gathers these rows in its review under **These look like bills and paychecks you were expecting**.
@@ -87,8 +85,6 @@ When an account [keeps track of interest](../savings-interest/), its interest is
 A row with none of those signs, but within 50 cents or 10% of our figure, might be the interest, and the review starts it with nothing chosen and holds the Import button until you answer. In a currency without decimals, our figure is a whole number, and the 50 cents becomes 50 units. While the month is still waiting, it offers **Add as October's interest** or **Add as new**. With our estimate in the register it offers **Use**, **Keep** and **Add both**, and with a figure of your own, Keep, Use and Add both. A line further off than that isn't recognized at all, and [the savings article](../savings-interest/#when-your-banks-figure-arrives) shows how to mark it as the interest yourself.
 
 A transaction the bank's line takes over or links to is marked cleared, whatever **Mark imported transactions cleared** is set to. A CSV import asks the same questions in its review.
-
-<Screenshot name="import-interest" alt="The Import transactions sheet for a savings account, with a bank interest row under Is this the interest? and Use, Keep and Add both, Use chosen." />
 
 In a loan you're paying, the interest is already in each payment's split, so an interest line in the loan's file starts unticked under **Not selected**, with "This loan's interest comes from its payments." under it.
 
