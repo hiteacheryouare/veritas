@@ -54,6 +54,8 @@ struct PictureHouseholdTests {
 			#expect(cards.filter { $0.kind == .gift }.map(\.name) == ["Paper Lantern Books", "Starlight Cinema"])
 			#expect(cards.filter { $0.kind == .credit }.map(\.name).sorted() == ["Credit Card", "Travel Card"])
 			#expect(wallet.usedUp.map(\.name) == ["Bean There Cafe"])
+
+			#expect(await workspace.pinnedItems().map(\.title) == ["Checking"])
 		}
 	}
 }

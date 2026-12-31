@@ -63,7 +63,7 @@ enum PictureHousehold {
 	}
 
 	/// What only Veritas keeps, set up the way a person would: account types, savings envelopes, loan terms, savings
-	/// interest, goals, Wallet cards, tax categories, bill icons, what is paused, and cleared transfers. The notices that would cover a page are dismissed.
+	/// interest, goals, Wallet cards, tax categories, bill icons, what is paused or pinned, and cleared transfers. The notices that would cover a page are dismissed.
 	static func prepare(_ workspace: WorkspaceModel) async throws {
 		let accounts = AccountsModel(workspace: workspace)
 		await accounts.load()
@@ -180,6 +180,9 @@ enum PictureHousehold {
 		let automations = BillsModel(workspace: workspace, page: .automations)
 		await automations.load()
 		try #require(await automations.pause(try bill("Cash Allowance", in: automations).id), "the cash allowance is paused")
+
+		let checking = Pin.account(id: try account("Checking"))
+		if !workspace.isPinned(checking) { workspace.togglePin(checking) }
 
 		for name in ["Savings", "Brokerage", "Mortgage", "Car Loan"] {
 			let register = RegisterModel(workspace: workspace, scope: .account(accountId: try account(name)))
