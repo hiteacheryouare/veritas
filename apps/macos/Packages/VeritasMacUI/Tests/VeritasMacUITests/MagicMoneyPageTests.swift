@@ -60,6 +60,25 @@ struct MagicMoneyPageTests {
 		}
 	}
 
+	@Test func changesThatShareACardFitTheColumn() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let month = try #require(await workspace.budgetMonth(Month(year: 2026, month: 11)))
+			let groceries = try #require(month.groups.lazy.flatMap(\.envelopes).first { $0.id == TakeoverJourneyTests.groceries }).budgeted
+			let more = """
+			, { "id": "c2", "op": "budget.move", "month": "2026-11", "from": { "categoryId": "0c2998b7-d4f3-42d6-aca6-ef72ed399ca8" }, "to": { "categoryId": "fffcd498-80e7-4984-b378-87cee6b5625c" }, "amount": "1.00", "reason": "Dining out needs it more." }
+			"""
+			let text = try await Self.reply(for: workspace, amount: String(format: "%lld.%02lld", (groceries + 100) / 100, (groceries + 100) % 100), more: more)
+			try #require(await workspace.change { try await $0.importProposal(text: text, source: .paste) } != nil)
+			for width in [CGFloat(674), 1188] {
+				try await page(workspace, width: width, until: { $0.byID["suggestion.group.c1"] != nil }) { frames in
+					let card = try #require(frames.byID["suggestion.group.c1"])
+					#expect(card.width <= Size.conversation + 0.5 && card.minX >= Spacing.s5 - 0.5 && card.maxX <= width - Spacing.s5 + 0.5, "\(width): \(card)")
+					#expect(frames.byID["suggestion.card.c1"] == nil && frames.byID["suggestion.card.c2"] == nil, "a change is on one card")
+				}
+			}
+		}
+	}
+
 	@Test func detailsStartOpenOnlyForSomeoneExperienced() async throws {
 		try await withAllFeaturesBudget { workspace in
 			try #require(await workspace.change { try await $0.importProposal(text: try await Self.reply(for: workspace), source: .paste) } != nil)
@@ -97,7 +116,7 @@ struct MagicMoneyPageTests {
 	}
 
 	/// An envelope this budget has, renamed long, with figures wide enough to test the column.
-	private static func reply(for workspace: WorkspaceModel) async throws -> String {
+	private static func reply(for workspace: WorkspaceModel, amount: String = "1234567.89", more: String = "") async throws -> String {
 		let groceries = TakeoverJourneyTests.groceries
 		_ = await workspace.perform(.renameCategory(categoryId: groceries, name: "Groceries, household supplies and everything from the corner shop"))
 		let asOf = Date().ISO8601Format()
@@ -110,7 +129,7 @@ struct MagicMoneyPageTests {
 		  "basedOn": { "budgetId": "\(budgetId)", "asOf": "\(asOf)" },
 		  "title": "Raise groceries",
 		  "changes": [
-		    { "id": "c1", "op": "budget.set", "month": "2026-11", "category": { "categoryId": "\(groceries)", "name": "Groceries" }, "amount": "1234567.89", "reason": "You spent more than you budgeted on groceries in each of the last three months, so this gives that envelope enough to last." }
+		    { "id": "c1", "op": "budget.set", "month": "2026-11", "category": { "categoryId": "\(groceries)", "name": "Groceries" }, "amount": "\(amount)", "reason": "You spent more than you budgeted on groceries in each of the last three months, so this gives that envelope enough to last." }\(more)
 		  ]
 		}
 		"""

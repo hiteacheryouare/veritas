@@ -679,7 +679,12 @@ fn assert_sankey_conserves_money(
 			| NodeKind::InterestAdded
 			| NodeKind::IncomeReversals
 			| NodeKind::UnreviewedTransfers => -node.value.minor(),
-			NodeKind::Income => node.value.minor() - value(NodeKind::Shortfall),
+			NodeKind::Income
+				if value(NodeKind::Shortfall) == 0 && value(NodeKind::AddedToLoans) == 0 =>
+			{
+				node.value.minor()
+			}
+			NodeKind::Income => 0,
 			NodeKind::Shortfall | NodeKind::Unallocated => continue,
 		};
 		assert_eq!(

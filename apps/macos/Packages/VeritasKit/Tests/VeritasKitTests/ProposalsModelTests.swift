@@ -46,7 +46,7 @@ final class ProposalFakeSession: BudgetSession, @unchecked Sendable {
 	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail {
 		reads.append(picks)
 		while heldPicks == picks { try await Task.sleep(for: .milliseconds(5)) }
-		return ProposalDetail(id: id, title: "Cover groceries", source: .otherApp, receivedAt: "2026-12-05T14:02:11Z", asOf: "2026-12-05", cards: [card(picks: picks)])
+		return ProposalDetail(id: id, title: "Cover groceries", source: .otherApp, receivedAt: "2026-12-05T14:02:11Z", asOf: "2026-12-05", cards: [card(picks: picks)], groups: [])
 	}
 
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {

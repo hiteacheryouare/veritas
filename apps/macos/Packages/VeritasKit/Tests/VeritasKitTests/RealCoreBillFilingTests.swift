@@ -20,8 +20,8 @@ struct RealCoreBillFilingTests {
 	private func create(_ model: BillsModel, _ name: String, _ filing: BillFiling, amount: Int64 = 4_200, start: String? = nil) async throws -> BillSummary {
 		await model.startNew(filing, on: start)
 		model.editing?.draft.name = name
-		model.editing?.draft.payeeId = try #require(model.names.payees.first { $0.transferAccountId == nil }).id
-		model.editing?.draft.accountId = F.checking
+		model.editing?.other = model.names.party(try #require(model.names.payees.first { $0.transferAccountId == nil }).id)
+		model.editing?.own = .account(accountId: F.checking)
 		model.editing?.draft.amount = .exact(amount: amount)
 		#expect(await model.save(), "\(name): \(String(describing: model.editing?.problem))")
 		return try #require(model.bills.first { $0.name == name })
@@ -62,7 +62,7 @@ struct RealCoreBillFilingTests {
 			await bills.startNew(.bill)
 			bills.editing?.repeats = false
 			bills.editing?.draft.name = "One-time bill"
-			bills.editing?.draft.accountId = F.checking
+			bills.editing?.own = .account(accountId: F.checking)
 			bills.editing?.draft.amount = .exact(amount: 900)
 			#expect(await bills.save())
 			let kept = try #require(bills.bills.first { $0.name == "One-time bill" })
@@ -70,21 +70,43 @@ struct RealCoreBillFilingTests {
 		}
 	}
 
-	@Test func turningTheMoneyAroundInTheEditorFilesItWhereItsDirectionAllows() async throws {
+	@Test func whatHappensTurnsAScheduledTransactionAroundAndSavesItThatWay() async throws {
 		try await RealBudget.with { budget in
-			let (bills, _) = await pages(budget)
-			await bills.startNew(.bill)
-			var editing = try #require(bills.editing)
-			editing.draft.accountId = F.checking
-			#expect(editing.filing == .bill)
-			editing.isIncome = true
-			editing.filingChoices = await bills.filingChoices(for: editing)
-			#expect(editing.filing == .paycheck)
-			#expect(editing.filingChoices?.allowed.contains(.bill) == false)
-			#expect(editing.signedDraft.filedAs != .bill, "a choice the direction refuses is never sent")
-			editing.isIncome = false
-			editing.filingChoices = await bills.filingChoices(for: editing)
-			#expect(editing.filing == .bill, "and turning it back files it where it was")
+			let (_, automations) = await pages(budget)
+			let roof = try await create(automations, "Roof", .scheduled)
+			await automations.edit(roof)
+			var editing = try #require(automations.editing)
+			editing.draft.categoryId = F.household
+			#expect(await automations.read(&editing))
+			#expect(editing.parties.happens == .paySomeone && !editing.receives)
+			let payee = editing.other
+			editing.turn(to: .getPaid)
+			#expect(await automations.read(&editing))
+			#expect(editing.receives && editing.own == .account(accountId: F.checking) && editing.other == payee)
+			#expect(editing.draft.categoryId == nil, "the envelope was for money going out")
+			#expect(editing.form?.filings.contains(.bill) == false)
+			automations.editing = editing
+			#expect(await automations.save(), "\(String(describing: automations.editing?.problem))")
+			let turned = try #require(automations.bill(roof.id))
+			#expect(turned.flow == .in && turned.filing == .scheduled && turned.scheduledAmount == 4_200)
+		}
+	}
+
+	@Test func anEnvelopeASwitchClearedComesBackWithTheMoney() async throws {
+		try await RealBudget.with { budget in
+			let (_, automations) = await pages(budget)
+			let roof = try await create(automations, "Roof", .scheduled)
+			await automations.edit(roof)
+			automations.editing?.draft.categoryId = F.household
+			#expect(await automations.save())
+			await automations.edit(try #require(automations.bill(roof.id)))
+			var editing = try #require(automations.editing)
+			#expect(editing.draft.categoryId == F.household)
+			for (happens, envelope) in [(BillHappens.getPaid, String?.none), (.paySomeone, F.household)] {
+				editing.turn(to: happens)
+				#expect(await automations.read(&editing))
+				#expect(editing.draft.categoryId == envelope)
+			}
 		}
 	}
 
@@ -103,31 +125,7 @@ struct RealCoreBillFilingTests {
 		}
 	}
 
-	@Test func aChoiceHiddenByTheDirectionShowsAgainInTheEditorWhenTheMoneyTurnsBack() async throws {
-		try await RealBudget.with { budget in
-			let (bills, automations) = await pages(budget)
-			await bills.startNew(.bill)
-			bills.editing?.repeats = false
-			bills.editing?.draft.name = "Tires"
-			bills.editing?.draft.accountId = F.checking
-			bills.editing?.draft.amount = .exact(amount: 48_000)
-			#expect(await bills.save())
-			await bills.edit(try #require(bills.bills.first { $0.name == "Tires" }))
-			var turned = try #require(bills.editing)
-			turned.isIncome = true
-			turned.filingChoices = await bills.filingChoices(for: turned)
-			bills.editing = turned
-			#expect(await bills.save(), "\(String(describing: bills.editing?.problem))")
 
-			await automations.load()
-			await automations.edit(try #require(automations.bills.first { $0.name == "Tires" }))
-			var editing = try #require(automations.editing)
-			#expect(editing.filing == .scheduled)
-			editing.isIncome = false
-			editing.filingChoices = await automations.filingChoices(for: editing)
-			#expect(editing.filing == .bill, "the editor says where the save will file it")
-		}
-	}
 
 	@Test func anIconIsASymbolAnEmojiOrAPictureAndTheLetterTakesItOff() async throws {
 		try await RealBudget.with { budget in
@@ -252,22 +250,26 @@ struct RealCoreBillFilingTests {
 		}
 	}
 
-	@Test func aNewBillTurnedIntoAPaycheckIsUndoneAsAPaycheck() async throws {
+	@Test func aNewOneFiledSomewhereElseKeepsItsAccountAndIsSavedThere() async throws {
 		try await RealBudget.with { budget in
 			let (bills, _) = await pages(budget)
 			await bills.startNew(.bill)
 			var editing = try #require(bills.editing)
 			editing.draft.name = "Side job"
-			editing.draft.accountId = F.checking
+			editing.own = .account(accountId: F.checking)
 			editing.draft.amount = .exact(amount: 30_000)
-			editing.isIncome = true
-			editing.filingChoices = await bills.filingChoices(for: editing)
-			#expect(editing.signedDraft.filedAs == .paycheck)
+			editing.pickedFiling = .scheduled
+			#expect(await bills.read(&editing))
+			editing.turn(to: .getPaid)
+			#expect(await bills.read(&editing))
+			#expect(editing.own == .account(accountId: F.checking))
+			editing.pickedFiling = .paycheck
 			bills.editing = editing
-			#expect(await bills.save())
+			#expect(await bills.save(), "\(String(describing: bills.editing?.problem))")
 			#expect(bills.bills.first { $0.name == "Side job" }?.filing == .paycheck)
 		}
 	}
+
 
 	@Test func aMonthThatCantBeReadSaysSoAndTryingAgainReadsIt() async throws {
 		try await RealBudget.with { budget in

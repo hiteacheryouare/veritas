@@ -522,6 +522,10 @@ fn the_flow_of_money_shows_added_interest_on_both_sides() {
 	let flow = sankey(data, &classify(data), month(JANUARY.0, JANUARY.1)).unwrap();
 	let value = |kind: NodeKind| flow.node(&kind).map(|node| node.value.minor());
 	assert_eq!(value(NodeKind::Income), Some(410_590));
+	assert!(
+		flow.node(&NodeKind::Income).unwrap().rows.is_empty(),
+		"ST-8 rule 6: its rows leave out the interest that joined the loan"
+	);
 	assert_eq!(value(NodeKind::AddedToLoans), Some(6_926));
 	assert_eq!(value(NodeKind::InterestAdded), Some(6_926));
 	assert_eq!(value(NodeKind::DebtPaydown), Some(32_685));

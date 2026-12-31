@@ -285,7 +285,7 @@ The toolbar is the exception. A system segmented control there draws its selecti
 
 ### Sidebar rows
 
-System sidebar list. Row height system default; symbol in `text-secondary`, label in `text-primary`. Current row: neutral `surface-selected` with `text-primary` (accent-free, so every accent reads). A count shows as the system `.badge(n)`, only for something waiting on the person (Suggestions to approve). Sections reorder by drag in the sidebar itself (see `layouts.md`).
+System sidebar list. Row height system default; symbol in `text-secondary`, label in `text-primary`. Current row: neutral `surface-selected` with `text-primary` (accent-free, so every accent reads). A count sits at the row's trailing edge in `text-secondary` with monospaced digits, inside the current row's fill (the system `.badge(n)` shrinks the row, so the fill would stop before it). It shows only for something waiting on the person (suggestions to approve, interest to check). Sections reorder by drag in the sidebar itself (see `layouts.md`).
 
 ### Toasts
 

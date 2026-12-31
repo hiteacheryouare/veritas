@@ -207,6 +207,10 @@ struct SankeyCanvas: View {
 		}
 	}
 
+	private static func answersAPress(_ node: SankeyNode) -> Bool {
+		node.key.kind == .shortfall || ReportWords.drillAction(for: node) != nil
+	}
+
 	private func focusAnchor(_ layout: SankeyLayout) -> CGPoint {
 		switch chosen ?? focused {
 		case .node(let index):
@@ -248,9 +252,10 @@ struct SankeyCanvas: View {
 			return .handled
 		}
 		.position(x: placed.rect.midX, y: placed.rect.midY)
-		.help(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
+		.help(ReportWords.hint(for: node))
 		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value))")
-		.accessibilityHint(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
+		.accessibilityHint(ReportWords.hint(for: node))
+		.accessibilityRemoveTraits(Self.answersAPress(node) ? [] : .isButton)
 		.accessibilityIdentifier("sankey.node.\(Self.identifier(node.key))")
 	}
 
@@ -315,7 +320,8 @@ struct SankeyCanvas: View {
 		.position(Self.middle(of: ribbon))
 		.allowsHitTesting(false)
 		.accessibilityLabel(spoken(ribbon))
-		.accessibilityHint(opens.flatMap(ReportWords.drillAction(for:)) ?? ReportWords.shortfallCaption)
+		.accessibilityHint(opens.map(ReportWords.hint(for:)) ?? "")
+		.accessibilityRemoveTraits(opens.map(Self.answersAPress) == true ? [] : .isButton)
 		.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
 	}
 
@@ -357,7 +363,7 @@ struct SankeyCanvas: View {
 	}
 
 	/// Spending groups take the chart series in order, and each category its
-	/// group's. Income and its sources are the secondary blue and debt paydown is brown,
+	/// group's. Total and its sources are the secondary blue and debt paydown is brown,
 	/// so the groups skip sky and copper; savings keeps the good color.
 	static let groupTokens: [ColorToken] = ChartPalette.series.filter { ![ColorToken.chartSeries2, .chartSeries3].contains($0) }
 

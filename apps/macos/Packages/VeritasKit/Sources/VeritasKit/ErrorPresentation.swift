@@ -30,7 +30,7 @@ public enum Operation: Hashable, Sendable {
 	/// A new budget's first save, from the step that asks where it goes.
 	case saving
 	case export
-	/// The check that adds auto-posted transactions and interest.
+	/// The check that adds the transactions and interest that are due.
 	case maintaining
 }
 
@@ -152,10 +152,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		case .export:
 			ErrorAlert(title: "We couldn't export this budget", offersRetry: true)
 		case .maintaining:
-			ErrorAlert(
-				title: "We couldn't add auto-posted transactions or interest",
-				message: "Your balances may be missing some of them. We'll try again every few minutes while this budget is open, and add them as soon as we can."
-			)
+			ErrorAlert(title: UnaddedEntries.nothingAdded.title, message: UnaddedEntries.nothingAdded.message)
 		}
 	}
 

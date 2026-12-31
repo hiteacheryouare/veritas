@@ -671,6 +671,7 @@ func suggestion(
 
 private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm { BillForm.quiet(for: bill) }
 	@Guarded var offered = false
 	@Guarded var imported = false
 	@Guarded var offerMarks = 0

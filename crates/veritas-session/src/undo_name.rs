@@ -140,6 +140,7 @@ undo_names! {
 	FileAsPaycheck => "File as Paycheck",
 	FileAsScheduledTransaction => "File as Scheduled Transaction",
 	EditBill => "Edit",
+	SplitOffInterest => "Split Off the Interest",
 	PauseBill => "Pause",
 	EndBill => "End",
 	DeleteBill => "Delete",
@@ -199,6 +200,7 @@ undo_names! {
 
 	ImportProposal => "Add Suggestion",
 	ApproveChange => "Approve Suggestion",
+	ApproveChanges => "Approve Suggestions",
 	RejectChange => "Dismiss Suggestion",
 	RejectChanges => "Dismiss Suggestions",
 	RemoveProposal => "Remove Suggestion",
@@ -294,6 +296,7 @@ mod tests {
 			"Set",
 			"Show",
 			"Skip",
+			"Split",
 			"Stop",
 			"Turn",
 			"Unfavorite",

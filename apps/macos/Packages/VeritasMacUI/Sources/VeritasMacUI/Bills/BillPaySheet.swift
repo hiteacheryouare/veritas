@@ -184,7 +184,7 @@ struct BillPaySheet: View {
 	private func name(_ line: BillPayModel.Line) -> String {
 		if line.value.loanAccountId != nil { return BillWords.part(line.value.part) }
 		let payee = pay.names.payees.first { $0.id == line.value.payeeId }
-		if let payee, payee.transferAccountId != nil { return PayeeText(payee: payee.name, amount: line.value.amount, isTransfer: true).label }
+		if let payee, payee.transferAccountId != nil { return payee.name }
 		return pay.names.category(line.value.categoryId) ?? line.value.notes ?? EnvelopeWords.uncategorized
 	}
 

@@ -1527,6 +1527,7 @@ fn loan_bill(books: &Books, shares: &[i64]) -> String {
 		filed_as: None,
 		icon: None,
 		lines: None,
+		parties: None,
 	};
 	let made = books
 		.session

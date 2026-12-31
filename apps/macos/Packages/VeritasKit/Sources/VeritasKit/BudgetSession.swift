@@ -410,8 +410,6 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion?
 	/// LN-5.4: what Mark Paid would do. Writes nothing.
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview
-	/// LN-2: the loan a bill's payee is, `nil` when it isn't one.
-	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan?
 	@discardableResult
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect?
 	/// Basis points: "9.80%" is 980.
@@ -501,8 +499,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar
 	/// Uploaded bill icons, apart from the cards so a page never carries them.
 	func billPictures() async throws -> [BillPicture]
-	/// Where an unsaved bill can be filed, from its own direction (BL-7 rule 4).
-	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices
+	/// What the bill editor shows for a draft as it stands (BL-9). Nil `billID` for a new one.
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm
 	/// Live rules in the order Actual runs them (R-RULE-2).
 	func rules() async throws -> [RuleSentence]
 	/// The rows "Apply to existing" would change, newest first.
@@ -586,6 +584,12 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval
 	/// One undo step, "Dismiss Suggestion".
 	func rejectProposalChange(proposalId: String, changeId: String) async throws
+	/// PROP-11: a month's group with only `checked` applied to its To Budget. `nil` when there's no group now.
+	func proposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], today: String) async throws -> ProposalGroup?
+	/// The checked changes of a group, all or none. One undo step, "Approve Suggestions".
+	func approveProposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], fingerprint: String, today: String) async throws -> ProposalGroupApproval
+	/// One undo step, "Dismiss Suggestions".
+	func rejectProposalChanges(proposalId: String, changeIds: [String]) async throws
 	/// Every change still waiting in a proposal. One undo step, "Dismiss Suggestions".
 	func rejectWaitingChanges(proposalId: String) async throws
 	/// One undo step, "Remove Suggestion".
@@ -844,7 +848,7 @@ public extension BudgetSession {
 
 	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { BillsCalendar(month: month, days: []) }
 	func billPictures() async throws -> [BillPicture] { [] }
-	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices {
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm {
 		throw FfiError.Cancelled
 	}
 
@@ -978,6 +982,14 @@ public extension BudgetSession {
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval {
 		throw FfiError.Invalid(message: "This session takes no proposals.")
 	}
+
+	func proposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], today: String) async throws -> ProposalGroup? { nil }
+
+	func approveProposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], fingerprint: String, today: String) async throws -> ProposalGroupApproval {
+		throw FfiError.Invalid(message: "This session takes no proposals.")
+	}
+
+	func rejectProposalChanges(proposalId: String, changeIds: [String]) async throws { throw FfiError.Invalid(message: "This session takes no proposals.") }
 
 	func rejectWaitingChanges(proposalId: String) async throws { throw FfiError.Invalid(message: "This session takes no proposals.") }
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {

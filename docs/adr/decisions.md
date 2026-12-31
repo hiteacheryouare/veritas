@@ -522,6 +522,12 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - Money from a loan can't be newly filed as income.
 - **Supersedes:** docs/finance/bills.md BL-6 rule 8, decided item 1, and examples 4 and 16 as first written.
 
+### D96. Can one button approve several suggestions?
+- **Options:** a click on every change, as D87 has it / one button for a group of budget changes, with a check box on each / one button for a whole reply
+- **Decision:** One button for a group. Two or more clean budget changes for one month from one reply share a card, with a row and a check box for each. The button applies the checked ones, all or none, as one undo step, and says how many. A change with a warning, a moved figure, a name to choose, a refusal, a large amount or an envelope that is already in the group keeps a card of its own, and so does anything that isn't a budget change. Nothing approves a whole reply. The rules are PROP-11 in docs/finance/proposals.md.
+- **Date:** 2026-12-30 (Ryan)
+- **Amends:** D87, decision 2 and "No AI change is applied without a per-change click".
+
 ## Process
 
 ### D90. Do contract PRs still need an Architect sign-off?

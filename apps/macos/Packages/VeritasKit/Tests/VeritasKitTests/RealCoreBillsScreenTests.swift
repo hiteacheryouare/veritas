@@ -18,8 +18,8 @@ struct RealCoreBillsScreenTests {
 		let payee = try #require(model.names.payees.first { $0.transferAccountId == nil }).id
 		await model.startNew(isIncome ? .paycheck : .bill)
 		model.editing?.draft.name = name
-		model.editing?.draft.payeeId = payee
-		model.editing?.draft.accountId = F.checking
+		model.editing?.other = model.names.party(payee)
+		model.editing?.own = .account(accountId: F.checking)
 		model.editing?.draft.amount = amount
 		model.editing?.draft.autoPost = autoPost
 		model.editing?.firstDate = start

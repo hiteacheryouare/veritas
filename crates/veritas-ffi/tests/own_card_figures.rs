@@ -222,6 +222,7 @@ fn figures(name: &'static str, today: Option<&str>, periods: &[CardPeriod]) -> S
 				filed_as: None,
 				icon: None,
 				lines: None,
+				parties: None,
 			},
 		});
 	}

@@ -363,25 +363,33 @@ private struct SectionRow: View {
 	}
 
 	var body: some View {
-		Label(screen.title, systemImage: screen.symbol)
-			.labelStyle(SidebarIconLabelStyle())
-			.foregroundStyle(Color.textPrimary)
-			.fontWeight(isCurrent ? .medium : .regular)
-			.modifier(CurrentRowFill(isCurrent: isCurrent))
-			.badge(badge)
-			.tag(SidebarRow.destination(.screen(screen)))
-			.contextMenu {
-				Button("Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
-					.disabled(!layout.canMoveVisible(screen, by: -1))
-				Button("Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
-					.disabled(!layout.canMoveVisible(screen, by: 1))
-				Divider()
-				Button("Hide from Sidebar") { arrange { $0.setHidden(screen, true) } }
-					.disabled(layout.visible.count <= 1)
+		HStack(spacing: 0) {
+			Label(screen.title, systemImage: screen.symbol)
+				.labelStyle(SidebarIconLabelStyle())
+				.foregroundStyle(Color.textPrimary)
+				.fontWeight(isCurrent ? .medium : .regular)
+			if badge > 0 {
+				Spacer(minLength: Spacing.s2)
+				Text(badge, format: .number)
+					.monospacedDigit()
+					.foregroundStyle(Color.textSecondary)
 			}
-			.accessibilityAction(named: "Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
-			.accessibilityAction(named: "Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
-			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
+		}
+		.accessibilityElement(children: .combine)
+		.modifier(CurrentRowFill(isCurrent: isCurrent))
+		.tag(SidebarRow.destination(.screen(screen)))
+		.contextMenu {
+			Button("Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
+				.disabled(!layout.canMoveVisible(screen, by: -1))
+			Button("Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
+				.disabled(!layout.canMoveVisible(screen, by: 1))
+			Divider()
+			Button("Hide from Sidebar") { arrange { $0.setHidden(screen, true) } }
+				.disabled(layout.visible.count <= 1)
+		}
+		.accessibilityAction(named: "Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
+		.accessibilityAction(named: "Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
+		.accessibilityIdentifier("sidebar.\(screen.rawValue)")
 	}
 }
 

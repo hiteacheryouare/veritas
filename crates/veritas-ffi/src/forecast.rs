@@ -677,6 +677,10 @@ fn flow(data: &BudgetData, today: CivilDate, flow: &KnownFlow) -> ForecastFlow {
 			(ForecastFlowKind::Transfer, Some(counterpart.to_string()))
 		}
 	};
+	let other = match &flow.kind {
+		FlowKind::Transfer { counterpart } => Some(counterpart),
+		FlowKind::Income | FlowKind::Expense => None,
+	};
 	ForecastFlow {
 		date: flow.date.to_string(),
 		due_now: flow.date < today,
@@ -686,7 +690,11 @@ fn flow(data: &BudgetData, today: CivilDate, flow: &KnownFlow) -> ForecastFlow {
 		kind,
 		counterpart_account_id: counterpart,
 		category_id: flow.category.as_ref().map(ToString::to_string),
-		category_name: flow.category.as_ref().map(|id| category_name(data, id)),
+		category_name: flow
+			.category
+			.as_ref()
+			.filter(|_| veritas_rules::uses_envelope(data, Some(&flow.account), other))
+			.map(|id| category_name(data, id)),
 		bill_id: flow.schedule.as_ref().map(ToString::to_string),
 		name: flow.name.clone(),
 		certainty: match flow.certainty {

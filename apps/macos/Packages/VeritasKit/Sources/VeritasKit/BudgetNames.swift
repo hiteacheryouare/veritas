@@ -43,6 +43,22 @@ public struct BudgetNames: Hashable, Sendable {
 	public func account(_ id: String?) -> String? { id.flatMap { id in accounts.first { $0.id == id }?.name } }
 	public func categoryGroup(_ id: String?) -> String? { id.flatMap { id in categoryGroups.first { $0.id == id }?.name } }
 
+	public func isIncome(_ category: String?) -> Bool {
+		categoryGroups.contains { group in group.isIncome && group.envelopes.contains { $0.id == category } }
+	}
+
+	/// A payee as the bill editor's rows hold it: an account for another account's payee.
+	public func party(_ payeeID: String?) -> BillParty? {
+		payeeID.flatMap { id in payees.first { $0.id == id } }.map { payee in
+			payee.transferAccountId.map { .account(accountId: $0) } ?? .payee(payeeId: payee.id)
+		}
+	}
+
+	/// A payee in the bill editor. An account is its plain name, because the row says which way the money goes.
+	public func plainLabel(_ payee: PayeeDetail) -> String {
+		[payee.name, repeatedTransfers.balance(of: payee)].compactMap(\.self).joined(separator: "  ")
+	}
+
 	public func category(_ id: String?) -> String? {
 		guard let id else { return nil }
 		for group in categoryGroups {

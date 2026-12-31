@@ -118,34 +118,39 @@ struct BillsPageWordsTests {
 	@Test func replacingAShutAccountSaysWhatHappensToTheDatesThatPassed() {
 		let once = BillDate.once(date: "2026-12-10")
 		let monthly = BillDate.repeat(repeat: BillRepeat(start: "2026-10-10", interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never))
-		func draft(_ date: BillDate, payee: String = "old", account: String = "checking") -> BillDraft {
-			BillDraft(name: nil, payeeId: payee, accountId: account, amount: BillAmount(kind: .exact, low: -30_000, high: -30_000), date: date, categoryId: nil, autoPost: true)
+		let parties = BillParties(happens: .paySomeone, from: .account(accountId: "checking"), to: .account(accountId: "old"))
+		func changed(_ change: (inout BillParties) -> Void) -> BillParties {
+			var changed = parties
+			change(&changed)
+			return changed
 		}
-		func notice(
-			_ date: BillDate, _ problem: BillAccountProblem?, flow: BillFlow = .out, status: BillStatus = .missed, _ change: BillDraft
-		) -> String? {
-			BillWords.replacesShutAccount(BillSummary(
-				id: "move", name: nil, payeeId: "old", payeeName: nil, accountId: "checking", accountName: nil, categoryId: nil, scheduledAmount: -30_000,
+		let (newTo, newFrom) = (changed { $0.to = .account(accountId: "new") }, changed { $0.from = .account(accountId: "savings") })
+		func notice(_ date: BillDate, _ problem: BillAccountProblem?, flow: BillFlow = .out, status: BillStatus = .missed, _ now: BillParties) -> String? {
+			let draft = BillDraft(name: nil, payeeId: "to-old", accountId: "checking", amount: .exact(amount: -30_000), date: date, categoryId: nil, autoPost: true)
+			var editing = BillEditing(id: "move", draft: draft, parties: parties)
+			editing.parties = now
+			return BillWords.replacesShutAccount(BillSummary(
+				id: "move", name: nil, payeeId: "to-old", payeeName: nil, accountId: "checking", accountName: nil, categoryId: nil, scheduledAmount: -30_000,
 				isIncome: flow == .in, flow: flow, autoPost: true, accountProblem: problem, nextDate: "2026-12-10", state: .active, status: status,
-				draft: draft(date), customRule: false, filing: .scheduled, allowedFilings: [.scheduled]
-			), with: change)
+				draft: draft, customRule: false, filing: .scheduled, allowedFilings: [.scheduled]
+			), with: editing)
 		}
 		for problem in [BillAccountProblem.otherClosed, .otherDeleted] {
-			#expect(notice(once, problem, draft(once, payee: "new"))?.contains("until you use Mark Paid") == true)
-			#expect(notice(once, problem, flow: .in, draft(once, payee: "new"))?.contains("until you use Mark Received") == true)
-			#expect(notice(monthly, problem, draft(monthly, payee: "new"))?.contains("come off Left to pay") == true)
-			#expect(notice(monthly, problem, flow: .move, draft(monthly, payee: "new"))?.contains("Left to pay") == false, "a move was never in it")
-			#expect(notice(monthly, problem, draft(monthly)) == nil, "nothing replaced yet")
-			#expect(notice(monthly, problem, draft(monthly, account: "savings")) == nil, "the shut account is still there")
-			#expect(notice(monthly, problem, status: .upcoming, draft(monthly, payee: "new")) == nil, "no date has passed")
+			#expect(notice(once, problem, newTo)?.contains("\u{201C}You mark it paid\u{201D} and waits, unpaid,") == true)
+			#expect(notice(once, problem, flow: .in, newTo)?.contains("\u{201C}You mark it received\u{201D} and waits until") == true)
+			#expect(notice(monthly, problem, newTo)?.contains("come off Left to pay") == true)
+			#expect(notice(monthly, problem, flow: .move, newTo)?.contains("Left to pay") == false, "a move was never in it")
+			#expect(notice(monthly, problem, parties) == nil, "nothing replaced yet")
+			#expect(notice(monthly, problem, newFrom) == nil, "the shut account is still there")
+			#expect(notice(monthly, problem, status: .upcoming, newTo) == nil, "no date has passed")
 		}
 		for problem in [BillAccountProblem.closed, .deleted] {
-			#expect(notice(once, problem, draft(once, account: "savings"))?.contains("until you use Mark Paid") == true)
-			#expect(notice(once, problem, flow: .in, draft(once, account: "savings"))?.contains("until you use Mark Received") == true)
-			#expect(notice(monthly, problem, draft(monthly, account: "savings"))?.contains("come off Left to pay") == true)
-			#expect(notice(once, problem, draft(once, payee: "new")) == nil, "the shut account is still there")
+			#expect(notice(once, problem, newFrom)?.contains("\u{201C}You mark it paid\u{201D} and waits, unpaid,") == true)
+			#expect(notice(once, problem, flow: .in, newFrom)?.contains("\u{201C}You mark it received\u{201D} and waits until") == true)
+			#expect(notice(monthly, problem, newFrom)?.contains("come off Left to pay") == true)
+			#expect(notice(once, problem, newTo) == nil, "the shut account is still there")
 		}
-		#expect(notice(monthly, nil, draft(monthly, payee: "new")) == nil)
+		#expect(notice(monthly, nil, newTo) == nil)
 	}
 
 	@Test func thePaidLaneIsNamedForWhatItHolds() {
@@ -197,7 +202,7 @@ struct BillsPageWordsTests {
 			amount: BillFigure(low: 1_099, high: 1_099, about: false, noAmountCount: 0), date: "2026-12-30", status: .upcoming,
 			missedCount: 0, dueToday: false, laterDates: [], autoPost: true, postsAmount: -1_099, canSkip: true
 		)
-		#expect(BillWords.cardWord(posts) == "due", "Coming up reads one way; the foot says it auto-posts")
+		#expect(BillWords.cardWord(posts) == "due", "Coming up reads one way; the foot says we add it")
 		let paycheck = card(date: today, status: .due, dueToday: true, later: ["2026-12-31"], flow: .in, postsAmount: 250_000)
 		#expect(BillWords.laterDates(paycheck, today: today) == "Also expected \(BillWords.day("2026-12-31", today: today))")
 	}

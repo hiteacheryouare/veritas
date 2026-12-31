@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -111,6 +112,27 @@ impl ClassificationWhenAsked<'_> {
 	}
 }
 
+/// `before` brought up to date with `entities`, which `data` already has.
+pub(crate) fn followed<'a>(
+	before: &'a Classification,
+	data: &BudgetData,
+	entities: &BTreeSet<EntityRef>,
+) -> Cow<'a, Classification> {
+	let mut written = BTreeSet::new();
+	for entity in entities.iter().filter(|one| affects_classification(one)) {
+		let EntityRef::Transaction(id) = entity else {
+			return Cow::Owned(classify(data));
+		};
+		written.insert(id.clone());
+	}
+	if written.is_empty() {
+		return Cow::Borrowed(before);
+	}
+	let mut kept = before.clone();
+	kept.reclassify(data, &written);
+	Cow::Owned(kept)
+}
+
 /// Rows a classification never reads. Anything else, including entities
 /// added later, drops the cache.
 fn affects_classification(entity: &EntityRef) -> bool {
@@ -139,6 +161,8 @@ fn affects_classification(entity: &EntityRef) -> bool {
 			| EntityRef::ImportSource(_)
 			| EntityRef::Card(_)
 			| EntityRef::CardMove(_)
+			| EntityRef::AiProposal(_)
+			| EntityRef::AiDecision(_)
 	)
 }
 
