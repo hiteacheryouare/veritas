@@ -149,7 +149,7 @@ fn categorize(data: &BudgetData, id: &str, category: &str) -> Result<Command, Co
 		.filter(|row| !row.tombstone)
 		.ok_or_else(|| {
 			CoreError::Invalid(
-				"We couldn't find that transaction in this budget. It may have been deleted."
+				"We couldn't find that transaction in this budget, so it may have been deleted."
 					.to_owned(),
 			)
 		})?;

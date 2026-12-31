@@ -27,6 +27,8 @@ public final class AssignModel {
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let ownsBudget: @MainActor () -> Bool
+	/// The last amount being saved. The next waits for it, so leaving a field by pressing a button saves it once.
+	@ObservationIgnored private var saving: Task<Bool, Never>?
 
 	/// `ownsBudget` says whether the open budget is the one onboarding made, so nothing is written into another.
 	public init(workspace: WorkspaceModel, month: Month = BudgetScreenModel.currentMonth(), ownsBudget: @escaping @MainActor () -> Bool = { true }) {
@@ -88,31 +90,49 @@ public final class AssignModel {
 		rows[index].problem = nil
 	}
 
-	/// Saves what was typed for one envelope, when the core can read it.
-	public func commit(_ id: Row.ID) async {
-		guard ownsBudget(), let index = rows.firstIndex(where: { $0.id == id }) else { return }
+	/// Saves what was typed for one envelope. `false` when the core can't read it or it couldn't be saved.
+	@discardableResult
+	public func commit(_ id: Row.ID) async -> Bool {
+		let task = Task { [saving] in
+			_ = await saving?.value
+			return await save(id)
+		}
+		saving = task
+		return await task.value
+	}
+
+	/// Saves every amount still in its field.
+	func commitAll() async -> Bool {
+		var isSaved = true
+		for id in rows.map(\.id) where await !commit(id) { isSaved = false }
+		return isSaved
+	}
+
+	private func save(_ id: Row.ID) async -> Bool {
+		guard ownsBudget(), let index = rows.firstIndex(where: { $0.id == id }) else { return true }
 		let text = rows[index].text
 		let reader = workspace.budgetAmountReader
 		let style = workspace.numberStyle
 		if text == reader.editText(rows[index].budgeted, style: style) {
 			rows[index].problem = nil
-			return
+			return true
 		}
 		do {
 			let amount = try await reader.evaluate(text, style: style)
 			rows[index].problem = nil
-			guard amount != rows[index].budgeted else { return }
-			if await workspace.perform(.setBudget(month: month, categoryId: id, amount: amount)) {
-				await load()
-			}
+			guard amount != rows[index].budgeted else { return true }
+			guard await workspace.perform(.setBudget(month: month, categoryId: id, amount: amount)) else { return false }
+			await load()
+			return true
 		} catch {
 			rows[index].problem = "We can't read \(text) as an amount."
+			return false
 		}
 	}
 
 	/// Moves what is left in To Budget into one envelope, through the core.
 	public func putRest(into id: Row.ID) async {
-		guard ownsBudget(), toBudget > 0 else { return }
+		guard ownsBudget(), await commitAll(), toBudget > 0 else { return }
 		if await workspace.perform(.moveBudget(month: month, amount: toBudget, fromCategoryId: nil, toCategoryId: id)) {
 			await load()
 		}

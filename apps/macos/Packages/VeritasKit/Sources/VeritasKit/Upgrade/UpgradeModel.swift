@@ -228,7 +228,7 @@ public final class UpgradeModel: Identifiable {
 			switch suggestion.conversion {
 			case .goal:
 				guard let target = await targets[suggestion.key]?.commit(), target > 0 else {
-					problem = "Enter a target for \(suggestion.subjectName)."
+					problem = "Enter a target for \(endWithPeriod(suggestion.subjectName))"
 					return nil
 				}
 				edits.target = target

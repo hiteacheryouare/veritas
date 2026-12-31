@@ -56,8 +56,7 @@ struct DocumentConflictSheet: View {
 		.padding(Spacing.s4)
 		.frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
 		.cardSurface()
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier(version.side == .thisMac ? "conflict.card.thisMac" : "conflict.card.other")
+		.containerIdentifier(version.side == .thisMac ? "conflict.card.thisMac" : "conflict.card.other")
 	}
 }
 

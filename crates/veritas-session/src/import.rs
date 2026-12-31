@@ -25,7 +25,7 @@ use crate::undo_name::UndoName;
 use crate::valuations::{StatementReview, set_statement_value, statement_review};
 
 pub const OFF_BUDGET_WARNING: &str = "Rows imported into an off-budget account count as changes in its value, not as income or spending.";
-pub const LOAN_WARNING: &str = "This account is a loan. Payments you made from another account already show here as principal. Importing the lender's rows can count a payment twice, and the loan's interest is not recorded in this account.";
+pub const LOAN_WARNING: &str = "This account is a loan, and payments you made from another account already show here as principal. Importing the lender's rows can count a payment or its interest twice.";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Source<'a> {
@@ -107,8 +107,7 @@ impl Preview {
 	}
 }
 
-pub const CSV_FILE: &str =
-	"This is a CSV file. Import it with File, Import Transactions…, which maps its columns first.";
+pub const CSV_FILE: &str = "This is a CSV file, so import it with File › Import Transactions…, which matches its columns first.";
 
 fn is_csv_name(name: &str) -> bool {
 	name.rsplit_once('.')
@@ -124,7 +123,7 @@ fn parse(source: Source<'_>, options: &ImportOptions) -> Result<ImportPlan, Core
 		CoreError::Invalid(if is_csv_name(source.file_name) {
 			CSV_FILE.to_owned()
 		} else {
-			"Veritas doesn't recognize this file. It reads OFX, QFX and QIF.".to_owned()
+			"We don't recognize this file. We can import OFX, QFX and QIF files here.".to_owned()
 		})
 	})?;
 	Ok(provider.parse(&input, options)?)
@@ -306,7 +305,7 @@ pub struct TransactionImport {
 }
 
 pub(crate) const CHANGED: &str =
-	"The file or your transactions changed since the review. Review the import again.";
+	"The file or your transactions changed since you reviewed the import, so review it again.";
 
 fn clean(text: Option<&str>) -> Option<&str> {
 	text.map(str::trim).filter(|text| !text.is_empty())

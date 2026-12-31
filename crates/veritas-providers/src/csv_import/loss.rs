@@ -91,7 +91,7 @@ pub fn balance_disagrees(n: usize) -> Loss {
 		LossKind::BalanceDisagrees,
 		n,
 		format!(
-			"The balance column doesn't agree with the amounts on {} of rows, so it isn't offered as the statement balance.",
+			"The balance column doesn't agree with the amounts on {} of rows, so we don't offer it as the statement balance.",
 			plural(n, "pair", "pairs")
 		),
 	)
@@ -104,7 +104,7 @@ pub fn balance_wrong_side(amount: &str, account: &str) -> Loss {
 		LossKind::BalanceWrongSide,
 		1,
 		format!(
-			"The balance column shows {amount} as a positive balance on {account}, which owes money, so it isn't offered as the statement balance."
+			"The balance column shows {amount} as a positive balance on {account}, which owes money, so we don't offer it as the statement balance."
 		),
 	)
 }

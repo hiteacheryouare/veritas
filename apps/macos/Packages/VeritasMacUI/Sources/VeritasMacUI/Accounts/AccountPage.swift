@@ -65,8 +65,8 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 			}
 			.overlay(alignment: .top) { if edges.hasMoreAbove { edge } }
 			.overlay(alignment: .bottom) { if edges.hasMoreBelow { edge } }
-			.onKeyPress(keys: [.pageUp, .pageDown, .home, .end], action: scroll)
-			.onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { _ in
+			.pageKeyPress(keys: [.pageUp, .pageDown, .home, .end], action: scroll)
+			.pageKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { _ in
 				tabs += 1
 				return .ignored
 			}

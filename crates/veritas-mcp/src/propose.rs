@@ -9,7 +9,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 use veritas_bridge::proposal::{
 	self, AccountEntry, Amount, CategoryEntry, Check, GoalEntry, MAX_PENDING_FROM_BRIDGE,
-	MonthFigures, PayeeEntry, Problem, Resolution, Stale, TransactionEntry, Vocabulary,
+	MonthFigures, PayeeEntry, Resolution, Stale, TransactionEntry, Vocabulary,
 };
 use veritas_bridge::view::{self, INBOX, Reader};
 
@@ -237,9 +237,9 @@ pub fn propose(
 			map.insert("id".to_owned(), json!(change.id));
 			map.insert("op".to_owned(), json!(change.op));
 			match &change.body {
-				Err(problem @ (Problem::Unsupported | Problem::Invalid(_))) => {
+				Err(problem) => {
 					map.insert("check".to_owned(), json!("refused"));
-					map.insert("message".to_owned(), json!(problem.message(&change.op)));
+					map.insert("message".to_owned(), json!(problem.ai_message(&change.op)));
 				}
 				Ok(op) => match proposal::resolve(op, &vocabulary, &[], &compare) {
 					Check::Ready { stale, .. } if stale.is_empty() => {
@@ -268,6 +268,10 @@ pub fn propose(
 					Check::Invalid(message) => {
 						map.insert("check".to_owned(), json!("refused"));
 						map.insert("message".to_owned(), json!(message));
+					}
+					Check::Worded { ai, .. } => {
+						map.insert("check".to_owned(), json!("refused"));
+						map.insert("message".to_owned(), json!(ai));
 					}
 				},
 			}

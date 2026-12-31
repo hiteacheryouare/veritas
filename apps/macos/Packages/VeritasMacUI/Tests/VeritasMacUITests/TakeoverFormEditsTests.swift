@@ -265,6 +265,26 @@ struct TakeoverFormEditsTests {
 		}
 	}
 
+	// MARK: Two windows
+
+	@Test func typingLandsAfterAnotherWindowTakesTheTextEditor() async throws {
+		let first = TakeoverWindow { TypedField() }
+		defer { first.close() }
+		let second = TakeoverWindow { TypedField() }
+		defer { second.close() }
+		try await first.focusFirstPlainField()
+		try await second.focusFirstPlainField()
+		try await first.type("Corner Cafe")
+		#expect(Self.fieldShowing("Corner Cafe", in: first))
+		#expect(!Self.fieldShowing("Corner Cafe", in: second))
+	}
+
+	private struct TypedField: View {
+		@State private var text = ""
+
+		var body: some View { TextField("Name", text: $text) }
+	}
+
 	// MARK: Helpers
 
 	static func fieldShowing(_ text: String, in window: TakeoverWindow) -> Bool {

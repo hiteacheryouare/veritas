@@ -24,7 +24,7 @@ struct StatementValueRows: View {
 				}
 				Divider()
 				LabeledRow(field.label) {
-					AmountTextField(field: field.amount) { _ in }
+					AmountTextField(field: field.amount)
 						.frame(width: 140)
 						.accessibilityIdentifier("import.value.amount")
 				}

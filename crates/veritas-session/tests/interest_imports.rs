@@ -11,13 +11,17 @@
 #[path = "support/book.rs"]
 #[allow(dead_code, reason = "each test file uses its own part of the harness")]
 mod book;
+#[path = "support/debt.rs"]
+#[allow(dead_code, reason = "each test file uses its own part of the harness")]
+mod debt;
 mod support;
 
 use book::{Book, add_loan, cents, day};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, AccountRate, AddedInterest, BudgetData,
 	CategoryId, CoreError, InterestKind, InterestSpan, LoanMethod, PaidEvery, PeriodStatus,
-	Posting, RateBasis, SavingsCompounding, SpanReason, SplitRole, Transaction, TransactionId,
+	Posting, RateBasis, Row, SavingsCompounding, SpanReason, SplitRole, Transaction, TransactionId,
+	UnpaidFigure,
 };
 use veritas_providers::{ImportOptions, InterestFigure, RowAction, RowStatus};
 use veritas_rules::{InterestBook, LinkedRows};
@@ -400,7 +404,6 @@ fn loan(spans: &[(&str, Option<&str>)]) -> Book {
 				interest_day: 31,
 				accrue_from: day("2027-01-01"),
 				periods_from: day("2027-01-01"),
-				unpaid_at_start: None,
 				unpaid_asked_on: None,
 				rate_check_months: None,
 				rate_confirmed_on: None,
@@ -411,7 +414,6 @@ fn loan(spans: &[(&str, Option<&str>)]) -> Book {
 				first_due: None,
 				included_through: None,
 				set_up_paid: None,
-				left_unpaid: None,
 			},
 		);
 		for (from, until) in spans {
@@ -485,4 +487,145 @@ fn a_typed_row_nobody_marked_is_matched_as_before() {
 		status(&book, SAVINGS, &file),
 		RowStatus::Matched { .. }
 	));
+}
+
+/// INT-7 for unpaid interest the person typed: a file's line can be its entry.
+mod typed_unpaid {
+	use super::*;
+
+	const DEBT: &str = "debt";
+	const LINE: (&str, &str, &str, &str) = ("INT", "2026-12-17", "-9.45", "FIRST BANK");
+
+	/// 940 of the 9000 typed for December 16 is an entry of its own.
+	fn base() -> Book {
+		let mut book = debt::partly_paid("2027-01-05");
+		debt::says_unpaid(&mut book, 9_000);
+		assert_eq!(debt::typed(&book), [("2026-12-16".to_owned(), -940)]);
+		book
+	}
+
+	/// The same with that entry waiting.
+	fn waits() -> Book {
+		let mut book = base();
+		let stored = figure(&book);
+		let row = book.data().unpaid_row(&stored).unwrap().clone();
+		let held = UnpaidFigure {
+			status: PeriodStatus::Held,
+			transaction: None,
+			computed: None,
+			..stored
+		};
+		book.act(|_, _, _| {
+			Ok(vec![
+				Row::Transaction(Transaction {
+					tombstone: true,
+					..row.clone()
+				}),
+				Row::UnpaidFigure(held.clone().into()),
+			])
+		})
+		.unwrap();
+		assert_eq!(debt::waiting(&book), [("2026-12-16".to_owned(), -940)]);
+		book
+	}
+
+	fn figure(book: &Book) -> UnpaidFigure {
+		book.data().unpaid_of(&debt::loan())[0].clone()
+	}
+
+	fn change_row(book: &mut Book, change: impl Fn(&mut Transaction)) {
+		let mut row = book.data().unpaid_row(&figure(book)).unwrap().clone();
+		change(&mut row);
+		book.act(|_, _, _| Ok(vec![Row::Transaction(row.clone())]))
+			.unwrap();
+	}
+
+	fn found(book: &Book, bytes: &[u8]) -> InterestFigure {
+		match status(book, DEBT, bytes) {
+			RowStatus::Interest(row) => {
+				assert_eq!(row.unpaid, Some(figure(book).id));
+				assert_eq!((row.start, row.end), (day("2026-12-16"), day("2026-12-16")));
+				row.now
+			}
+			other => panic!("{other:?}"),
+		}
+	}
+
+	#[test]
+	fn the_lenders_line_takes_the_place_of_our_estimate() {
+		let file = file(&[LINE]);
+		let mut book = base();
+		let before = debt::added(&book);
+		assert!(matches!(found(&book, &file), InterestFigure::Estimate(_)));
+		bring(&mut book, DEBT, &file, &[]).unwrap();
+		assert_eq!(debt::typed(&book), [("2026-12-17".to_owned(), -945)]);
+		assert_eq!(debt::added(&book).len(), before.len());
+		assert_eq!(debt::offers(&book), []);
+		assert!(look(&book, DEBT, &file).already_imported().is_some());
+		book.undo();
+		assert_eq!(debt::added(&book), before);
+	}
+
+	#[test]
+	fn our_entry_can_be_kept_or_both_added() {
+		let file = file(&[LINE]);
+		let mut kept = base();
+		bring(&mut kept, DEBT, &file, &[(0, RowAction::Attach)]).unwrap();
+		assert_eq!(debt::typed(&kept), [("2026-12-16".to_owned(), -940)]);
+		assert_eq!(figure(&kept).computed, None);
+
+		let mut both = base();
+		let owed = debt::owed(&both);
+		bring(&mut both, DEBT, &file, &[(0, RowAction::Add)]).unwrap();
+		assert_eq!(debt::typed(&both), [("2026-12-16".to_owned(), -940)]);
+		assert_eq!(debt::owed(&both), owed + 945);
+	}
+
+	#[test]
+	fn an_entry_the_person_answered_is_only_linked() {
+		let file = file(&[LINE]);
+		let mut own = base();
+		change_row(&mut own, |row| row.amount = cents(-900));
+		assert!(matches!(
+			found(&own, &file),
+			InterestFigure::Own { same: false, .. }
+		));
+		bring(&mut own, DEBT, &file, &[]).unwrap();
+		assert_eq!(debt::typed(&own), [("2026-12-16".to_owned(), -900)]);
+
+		let mut locked = base();
+		change_row(&mut locked, |row| {
+			(row.cleared, row.reconciled) = (true, true);
+		});
+		assert!(matches!(found(&locked, &file), InterestFigure::Locked(_)));
+		assert!(bring(&mut locked, DEBT, &file, &[(0, RowAction::AsInterest)]).is_err());
+		bring(&mut locked, DEBT, &file, &[]).unwrap();
+		assert_eq!(debt::typed(&locked), [("2026-12-16".to_owned(), -940)]);
+	}
+
+	#[test]
+	fn an_entry_that_waits_takes_the_lenders_line() {
+		let file = file(&[LINE]);
+		let mut book = waits();
+		let owed = debt::owed(&book);
+		assert_eq!(found(&book, &file), InterestFigure::Missing);
+		bring(&mut book, DEBT, &file, &[]).unwrap();
+		assert_eq!(debt::typed(&book), [("2026-12-17".to_owned(), -945)]);
+		assert_eq!(
+			(debt::owed(&book), debt::waiting(&book)),
+			(owed + 945, vec![])
+		);
+		let now = figure(&book);
+		assert_eq!((now.status, now.computed), (PeriodStatus::Booked, None));
+	}
+
+	/// Two lines, one for each of the entries near them.
+	#[test]
+	fn a_line_goes_to_the_entry_it_fits() {
+		let file = file(&[LINE, ("INT", "2026-12-31", "-69.31", "FIRST BANK")]);
+		let mut book = base();
+		bring(&mut book, DEBT, &file, &[]).unwrap();
+		let rows: Vec<_> = debt::added(&book).into_iter().map(|row| row.1).collect();
+		assert_eq!(rows, [-6_707, -945, -6_931]);
+	}
 }

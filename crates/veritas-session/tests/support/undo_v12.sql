@@ -21,3 +21,4 @@ DROP TABLE account_interest;
 DROP TABLE account_rates;
 DROP TABLE interest_spans;
 DROP TABLE interest_periods;
+DROP TABLE account_unpaid_figures;

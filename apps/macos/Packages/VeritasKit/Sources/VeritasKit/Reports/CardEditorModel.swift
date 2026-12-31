@@ -79,7 +79,6 @@ public final class CardEditorModel: Identifiable {
 	public var numberStyle: NumberStyle { workspace.numberStyle }
 	public var isNew: Bool { target == .new }
 	public var hasChanges: Bool { config != opened }
-	public var canSave: Bool { (isNew || hasChanges) && problem == nil }
 	public var controls: WidgetControls? { preview?.controls }
 	public var savedName: String { opened.name.flatMap { $0.isEmpty ? nil : $0 } ?? kind.title }
 	public var canReset: Bool { defaults.map { $0 != config } ?? false }

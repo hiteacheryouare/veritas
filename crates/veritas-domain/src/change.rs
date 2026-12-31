@@ -10,8 +10,8 @@ use crate::{
 	ImportSourceRow, InterestPeriodRow, InterestSpanRow, LoanPaymentPart, LoanPaymentPartId,
 	MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey, ProposalId, ReportCardId, Rule,
 	RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta,
-	SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, ValuationId, Widget,
-	WidgetId, WidgetOverride, YearMonth,
+	SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, UnpaidFigureId,
+	UnpaidFigureRow, ValuationId, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.
@@ -61,6 +61,8 @@ pub enum EntityRef {
 	AccountRate(AccountId, Option<CivilDate>),
 	InterestSpan(AccountId, CivilDate),
 	InterestPeriod(AccountId, CivilDate),
+	/// The loan it is on, and its own id.
+	UnpaidFigure(AccountId, UnpaidFigureId),
 	Card(CardId),
 	/// The set-aside of one card row (GC-2.6).
 	CardMove(TransactionId),
@@ -423,6 +425,7 @@ rows!(
 	AccountRate(AccountRateRow),
 	InterestSpan(InterestSpanRow),
 	InterestPeriod(InterestPeriodRow),
+	UnpaidFigure(UnpaidFigureRow),
 	Card(CardRow),
 	CardMove(CardMoveRow),
 );
@@ -1382,6 +1385,38 @@ impl Record for InterestPeriodRow {
 
 	fn entity(key: &Self::Key) -> EntityRef {
 		EntityRef::InterestPeriod(key.0.clone(), key.1)
+	}
+}
+
+impl Record for UnpaidFigureRow {
+	type Key = (AccountId, UnpaidFigureId);
+
+	fn key(&self) -> Self::Key {
+		(self.account.clone(), self.id.clone())
+	}
+
+	fn read(data: &BudgetData, key: &Self::Key) -> Option<Self> {
+		Some(UnpaidFigureRow {
+			account: key.0.clone(),
+			id: key.1.clone(),
+			value: data.unpaid_figures.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &Self::Key, value: Option<Self>) {
+		put(
+			&mut data.unpaid_figures,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &Self::Key) -> EntityRef {
+		EntityRef::UnpaidFigure(key.0.clone(), key.1.clone())
 	}
 }
 

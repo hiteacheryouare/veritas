@@ -697,7 +697,7 @@ fn a_statement_in_another_currency_is_refused_and_one_below_zero_has_no_value() 
 	match session.asset_statement_value(brokerage.clone(), euros, TODAY.to_owned()) {
 		Err(FfiError::Invalid { message }) => assert_eq!(
 			message,
-			"This statement is in EUR. The budget is in USD. Nothing was imported."
+			"We didn't import this statement because it's in EUR and the budget is in USD."
 		),
 		other => panic!("expected a refusal, got {other:?}"),
 	}
@@ -1156,7 +1156,7 @@ fn a_sale_and_a_value_on_the_same_day_vt24() {
 	);
 	assert_eq!(
 		prompts[0].message,
-		"This leaves Second car below 0. Enter its value after this transfer? (0 if it is gone.)"
+		"This leaves Second car below 0. What is it worth after this move? Enter 0 if it's gone."
 	);
 	assert_eq!(balance(&session, &second), -3_000, "V-7 before an update");
 	set_value(&session, &second, "2098-02-10", 0);
@@ -2057,7 +2057,7 @@ fn a_statement_below_zero_imports_its_legs_without_a_value_vt38() {
 	assert!(
 		preview
 			.losses
-			.contains(&"1 short position is subtracted from the value.".to_owned()),
+			.contains(&"1 short position counts against the value.".to_owned()),
 		"VAL-10.8's line still prints: {:?}",
 		preview.losses
 	);
@@ -2242,7 +2242,7 @@ fn an_import_that_overdraws_a_valued_account_asks_once_vt39() {
 		))
 	};
 	let message =
-		"This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"
+		"This leaves Brokerage below 0. What is it worth after this move? Enter 0 if it's gone."
 			.to_owned();
 
 	let rows_only = import_command(&brokerage, file(), None);

@@ -12,8 +12,8 @@ use veritas_domain::{
 };
 use veritas_rules::{
 	Bill, BillLine, BudgetPayees, CountedTwice, Ledger, LinesProblem, LinkedRows, NextDateWrite,
-	NoPrefill, OtherSide, PaidLine, PayRequest, PostRequest, Prefill, PrefillFor, RuleBook,
-	SchedulePlan, ScheduleWrite, bill_from_schedule, schedule_name,
+	OtherSide, PaidLine, PayRequest, PostRequest, Prefill, PrefillFor, RuleBook, SchedulePlan,
+	ScheduleWrite, bill_from_schedule, schedule_name,
 };
 
 /// What `metadata.json`'s `lastScheduleRun` should become once a write commits.
@@ -71,6 +71,19 @@ fn new_payee_rows(created: &[(PayeeId, String)]) -> Vec<Row> {
 		.collect()
 }
 
+/// How far apart in milliseconds a plan's payments are, so that all of them come
+/// before anything entered later.
+const PLACE: f64 = 1.0 / 1024.0;
+
+/// Where a plan's first payment goes among the rows added in this millisecond.
+fn first_place(data: &BudgetData, now_ms: f64) -> f64 {
+	let places = data.transactions.values().map(|row| row.sort_order);
+	places
+		.filter(|place| (now_ms..now_ms + 1.0).contains(place))
+		.max_by(f64::total_cmp)
+		.map_or(now_ms, |last| last + PLACE)
+}
+
 /// The rows a plan writes, in its order: the payees its rules made, each
 /// post with its transfer leg, then the schedule writes. `lastScheduleRun`
 /// changes come back apart, since they live outside SQLite.
@@ -89,9 +102,10 @@ pub fn plan_rows(
 		created_payees = crate::writes::applied(data, &rows);
 		&created_payees
 	};
+	let mut place = first_place(data, now_ms);
 	for posting in &plan.posts {
-		let mut posted =
-			crate::transactions::post(with_payees, &posting.transaction, book, now_ms)?;
+		let mut posted = crate::transactions::post(with_payees, &posting.transaction, book, place)?;
+		place += PLACE;
 		crate::loans::join_rows(data, &mut posted.rows, &posting.joins);
 		rows.extend(crate::loans::posted_parts(&posted, &posting.lines));
 		rows.extend(posted.rows);
@@ -270,10 +284,10 @@ pub fn edit_bill(
 		.rules
 		.get(&schedule.rule)
 		.filter(|rule| !rule.tombstone)
-		.ok_or_else(|| invalid("This bill's settings are missing, so edit this bill in Actual"))?;
+		.ok_or_else(|| invalid("This bill's settings are missing, so edit it in Actual."))?;
 	if bill_from_schedule(schedule, rule, data).is_none() {
 		return Err(invalid(
-			"This bill uses a schedule shape Veritas can't show, so edit it in Actual",
+			"We can't show this bill's settings, so edit it in Actual.",
 		));
 	}
 	check(data, bill, today)?;
@@ -513,7 +527,7 @@ pub fn resume_bill(
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	if !live_schedule(data, id)?.completed {
-		return Err(invalid("This bill isn't paused or ended"));
+		return Err(invalid("This bill isn't paused or ended."));
 	}
 	let mut rows = plan_rows(
 		data,
@@ -635,8 +649,6 @@ pub struct PayBillPreview {
 	/// One for each loan whose interest was already counted when it was added
 	/// (INT-4.1e).
 	pub counted_twice: Vec<InterestTwice>,
-	/// The loans with interest typed for a day we add it (INT-4.1b).
-	pub already_adding: Vec<AccountId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -667,11 +679,9 @@ pub fn preview_pay(
 		} else {
 			BTreeMap::new()
 		};
-	let (counted_twice, already_adding) =
-		interest_again(data, linked, id, request, &preview, today)?;
+	let counted_twice = interest_again(data, linked, id, request, &preview, today)?;
 	Ok(PayBillPreview {
 		counted_twice,
-		already_adding,
 		payment: preview.payment,
 		funding: crate::loans::fund_lines(data, request.date, &preview.lines, &set_aside)?.0,
 		lines: preview.lines,
@@ -687,23 +697,27 @@ fn interest_again(
 	request: &PayRequest,
 	preview: &veritas_rules::PayPreview,
 	today: CivilDate,
-) -> Result<(Vec<InterestTwice>, Vec<AccountId>), CoreError> {
+) -> Result<Vec<InterestTwice>, CoreError> {
 	let dates: Vec<CivilDate> = preview
 		.payment
 		.dates
 		.iter()
 		.map(|(date, _)| *date)
 		.collect();
-	let mut by_loan: BTreeMap<&AccountId, (Money, bool)> = BTreeMap::new();
+	let mut by_loan: BTreeMap<&AccountId, (Money, Money)> = BTreeMap::new();
 	for line in &preview.lines {
-		if let (Some(loan), Some(LoanPart::Interest)) = (&line.loan, line.part) {
-			let (interest, typed) = by_loan.entry(loan).or_default();
-			*interest = interest.checked_add(line.amount.checked_abs()?)?;
-			*typed |= !line.estimate;
+		let Some(loan) = &line.loan else { continue };
+		let (interest, principal) = by_loan.entry(loan).or_default();
+		match line.part {
+			Some(LoanPart::Interest) => {
+				*interest = interest.checked_add(line.amount.checked_abs()?)?;
+			}
+			None => *principal = principal.checked_add(line.amount.checked_abs()?)?,
+			Some(_) => {}
 		}
 	}
-	let (mut found, mut adding) = (Vec::new(), Vec::new());
-	for (loan, (interest, typed)) in by_loan {
+	let mut found = Vec::new();
+	for (loan, (interest, principal)) in by_loan {
 		if interest <= Money::ZERO || data.tracked_interest(loan).is_none() {
 			continue;
 		}
@@ -716,16 +730,16 @@ fn interest_again(
 		let Some(ours) = Prefill::new(linked, payment, today)? else {
 			continue;
 		};
-		if typed && ours.due == Err(NoPrefill::Added) {
-			adding.push(loan.clone());
-		}
-		found.extend(ours.counted_twice(interest).map(|twice| InterestTwice {
-			loan: loan.clone(),
-			interest,
-			twice,
-		}));
+		found.extend(
+			ours.counted_twice(interest, principal)
+				.map(|twice| InterestTwice {
+					loan: loan.clone(),
+					interest,
+					twice,
+				}),
+		);
 	}
-	Ok((found, adding))
+	Ok(found)
 }
 
 /// Whether `pay_bill` ends an auto-post bill, so the service may run again today.

@@ -8,7 +8,7 @@ mod support;
 use support::*;
 use veritas_domain::{
 	Cadence, CoreError, GoalId, IncomeDelta, LiveRows, RateHistory, Scenario, ScenarioChange,
-	ScenarioId, ScheduleId, TransactionId,
+	ScenarioId, ScheduleId, SmallestUnit, TransactionId,
 };
 use veritas_forecast::{
 	BandMethod, Certainty, FlowKind, Forecaster, KnownFlow, LoanPayment, Projection,
@@ -214,6 +214,7 @@ fn fc_3_transfers_move_balances_not_net_worth() {
 #[test]
 fn fc_2_loan_payments_split_interest_and_principal() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
@@ -257,6 +258,7 @@ fn fc_2_loan_payments_split_interest_and_principal() {
 #[test]
 fn fc_2_final_loan_payment_is_capped_at_what_is_owed() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
@@ -381,7 +383,9 @@ fn fc_3_ap_1_an_asset_purchase_is_not_spending() {
 		projection
 			.asset_purchase_note(&book.budget.format)
 			.as_deref(),
-		Some("1 asset purchase excluded: $500")
+		Some(
+			"We left out 1 asset purchase of $500 from the past months this forecast is based on."
+		)
 	);
 	assert_eq!(projection.not_forecast_note(&book.budget.format), None);
 }
@@ -920,6 +924,7 @@ fn r_fc_2_what_ifs_count_from_today_and_reject_the_past() {
 #[test]
 fn fc_2_a_negative_loan_payment_is_rejected_not_wrapped() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Odd".to_owned(),
@@ -977,6 +982,7 @@ fn fc_2_warns_when_an_income_baseline_sits_next_to_an_income_flow() {
 
 fn mortgage(outstanding: i64, rate: Option<i64>, last_interest: i64, payment: i64) -> LoanPayment {
 	LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
@@ -1213,7 +1219,9 @@ fn fc_3_notes_round_half_up_without_overflow() {
 		projection
 			.asset_purchase_note(&book.budget.format)
 			.as_deref(),
-		Some("2 asset purchases excluded: −$2"),
+		Some(
+			"We left out 2 asset purchases, −$2 in all, from the past months this forecast is based on."
+		),
 		"half up, not away"
 	);
 	projection.asset_purchase_total = cents(250);
@@ -1221,7 +1229,9 @@ fn fc_3_notes_round_half_up_without_overflow() {
 		projection
 			.asset_purchase_note(&book.budget.format)
 			.as_deref(),
-		Some("2 asset purchases excluded: $3")
+		Some(
+			"We left out 2 asset purchases, $3 in all, from the past months this forecast is based on."
+		)
 	);
 }
 
@@ -1408,6 +1418,7 @@ fn fc_2_a_payment_below_interest_and_escrow_is_listed_for_a_warning() {
 #[test]
 fn fc_2_fl_6_biweekly_payments_share_one_month_of_interest() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
@@ -1465,6 +1476,7 @@ fn fc_2_fl_6_biweekly_payments_share_one_month_of_interest() {
 #[test]
 fn fc_2_the_current_month_books_only_the_interest_still_to_come() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
@@ -1497,6 +1509,7 @@ fn fc_2_the_current_month_books_only_the_interest_still_to_come() {
 #[test]
 fn fc_2_principal_entered_ahead_comes_off_the_same_months_last_payment() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		loan: acct("Car"),
 		name: "Car loan".to_owned(),
 		from: acct("Checking"),
@@ -1533,6 +1546,7 @@ fn fc_2_principal_entered_ahead_comes_off_the_same_months_last_payment() {
 #[test]
 fn fc_2_a_loan_paid_off_ahead_owes_only_that_months_interest() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		payment: cents(30_000),
 		escrow: cents(2_500),
 		outstanding: cents(50_000),

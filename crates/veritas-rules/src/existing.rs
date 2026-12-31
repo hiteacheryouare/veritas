@@ -164,7 +164,7 @@ fn regexp(condition: &Condition, text: &str) -> Result<bool, String> {
 	match &condition.value {
 		ConditionValue::Pattern(pattern) => pattern
 			.test(text)
-			.map_err(|_| "text a regex reads differently in JavaScript".to_owned()),
+			.map_err(|_| crate::jsregex::UNSURE.to_owned()),
 		_ => Ok(false),
 	}
 }
@@ -238,7 +238,10 @@ fn matches(budget: &BudgetData, condition: &Condition, row: &ViewRow) -> Result<
 			regexp(condition, &row.name(budget, field).unwrap_or_default())?
 		}
 		(FieldKind::Text, _, _) if field == Field::PayeeName => {
-			return Err("a payee name condition, which Actual's query can't run".to_owned());
+			return Err(
+				"a payee name condition, which Actual can't check against past transactions"
+					.to_owned(),
+			);
 		}
 		(FieldKind::Text, Op::Is, V::Text(value)) => {
 			let actual = row.text(field).map(str::to_lowercase);
@@ -300,7 +303,10 @@ fn matches(budget: &BudgetData, condition: &Condition, row: &ViewRow) -> Result<
 			day >= *num1.min(num2) && day <= *num1.max(num2)
 		}
 		(FieldKind::Date, _, V::Date(DateValue::Recur(_))) => {
-			return Err("a repeating date, which Veritas can't search for yet".to_owned());
+			return Err(
+				"a repeating date condition, which we can't check against past transactions"
+					.to_owned(),
+			);
 		}
 		(FieldKind::Date, op, V::Date(date)) => {
 			let day = t.date.naive();
@@ -454,14 +460,16 @@ impl RuleActions {
 			.collect();
 		if !lines.is_empty() && !transaction.is_child {
 			if name.is_some() {
-				return Err("a split while naming a new payee, which Actual stores wrongly".into());
+				return Err(
+					"a split that also names a new payee, which Actual saves wrongly".into(),
+				);
 			}
 			crate::run::split(transaction, &lines).map_err(str::to_owned)?;
 		}
 		if let Some(name) = name {
 			transaction.payee = match name.filter(|name| !name.is_empty()) {
 				Some(name) => Some(payees.find_or_create(&name).ok_or_else(|| {
-					format!("a payee name, {name}, that more than one payee shares")
+					format!("the payee name {name}, which more than one payee has, so Actual could pick either; merge or rename them to fix it")
 				})?),
 				None => None,
 			};

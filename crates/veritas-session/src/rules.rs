@@ -99,9 +99,11 @@ fn as_ruled(data: &BudgetData, row: &Transaction) -> RuleTransaction {
 }
 
 fn cannot_run(reason: &str) -> CoreError {
-	CoreError::Invalid(format!(
-		"We can't run this rule's actions because of {reason}, so apply it in Actual."
-	))
+	CoreError::Invalid(if reason.is_empty() {
+		"We can't run this rule's actions, so apply it in Actual.".to_owned()
+	} else {
+		format!("We can't run this rule's actions because of {reason}, so apply it in Actual.")
+	})
 }
 
 /// `applyActions` on the chosen rows: only the rule's actions, overwriting
@@ -358,9 +360,13 @@ fn changes(
 pub fn preview(data: &BudgetData, source: Source) -> Result<Vec<Match>, CoreError> {
 	let rule = rule_of(data, source)?;
 	let ids = matching(data, &rule).map_err(|reason| {
-		CoreError::Invalid(format!(
-			"We can't find this rule's matches because of {reason}, so use Actual for this one."
-		))
+		CoreError::Invalid(if reason.is_empty() {
+			"We can't find this rule's matches, so use Actual for this one.".to_owned()
+		} else {
+			format!(
+				"We can't find this rule's matches because of {reason}, so use Actual for this one."
+			)
+		})
 	})?;
 	let planned = apply_rule(data, &rule, &ids, 0.0)?;
 	let made: Vec<(PayeeId, String)> = planned
@@ -395,4 +401,63 @@ pub fn preview(data: &BudgetData, source: Source) -> Result<Vec<Match>, CoreErro
 			})
 		})
 		.collect())
+}
+
+#[cfg(test)]
+mod tests {
+	use veritas_domain::{BudgetType, ConditionsOp, RuleStage};
+
+	use super::*;
+
+	fn refusals(conditions: &str, actions: &str) -> (String, Result<Vec<Row>, CoreError>) {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		let id = RuleId::new("rule");
+		data.rules.insert(
+			id.clone(),
+			Rule {
+				id: id.clone(),
+				stage: RuleStage::Default,
+				conditions_op: ConditionsOp::And,
+				conditions_json: conditions.to_owned(),
+				actions_json: actions.to_owned(),
+				tombstone: false,
+			},
+		);
+		(
+			match preview(&data, Source::Saved(&id)) {
+				Err(CoreError::Invalid(message)) => message,
+				other => panic!("{other:?}"),
+			},
+			apply(&data, Source::Saved(&id), &[], 0.0),
+		)
+	}
+
+	#[test]
+	fn apply_to_existing_names_a_reason_only_when_it_has_one() {
+		let set_notes = r#"[{"op":"set","field":"notes","value":"x","type":"string"}]"#;
+		let (matches, _) = refusals(
+			r#"[{"op":"is","field":"category","value":5,"type":"id"}]"#,
+			set_notes,
+		);
+		assert_eq!(
+			matches,
+			"We can't find this rule's matches, so use Actual for this one."
+		);
+		let (matches, _) = refusals(
+			r#"[{"op":"matches","field":"notes","value":"\ud83d\ude00+","type":"string"}]"#,
+			set_notes,
+		);
+		assert_eq!(
+			matches,
+			"We can't find this rule's matches because of a regex we can't be sure we read the way Actual does, so use Actual for this one."
+		);
+		let (matches, actions) = refusals("not json", "not json");
+		assert_eq!(
+			matches,
+			"We can't find this rule's matches, so use Actual for this one."
+		);
+		assert!(
+			matches!(actions, Err(CoreError::Invalid(message)) if message == "We can't run this rule's actions, so apply it in Actual.")
+		);
+	}
 }

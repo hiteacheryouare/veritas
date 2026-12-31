@@ -1,5 +1,6 @@
 use veritas_domain::{
-	CivilDate, CoreError, InterestPeriod, Money, PeriodStatus, day_after, day_before,
+	CivilDate, CoreError, HeldDays, InterestPeriod, Money, PeriodStatus, UnpaidFigureId, day_after,
+	day_before,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,17 +42,25 @@ pub struct Tile {
 	/// What it comes to now, as a magnitude.
 	pub interest: Money,
 	pub state: TileState,
+	/// The days whose interest `interest` is. `None` for savings.
+	pub holds: Option<HeldDays>,
+	/// How much of it later payments may have paid while it waits (INT-4.1h).
+	pub paid: Money,
+	/// The unpaid interest a person typed that it is, instead of a period's.
+	pub unpaid: Option<UnpaidFigureId>,
 }
 
 pub(crate) type Stretch = (CivilDate, CivilDate, TileState);
 
 /// The periods from `from` that ended before `before`. One with a record keeps
-/// the dates it was recorded with.
+/// the dates it was recorded with, and takes in the days before it unless it is
+/// `apart` from them.
 pub(crate) fn tile(
 	records: &[InterestPeriod],
 	(from, until): (CivilDate, Option<CivilDate>),
 	before: CivilDate,
 	last_day: impl Fn(CivilDate) -> Result<CivilDate, CoreError>,
+	apart: impl Fn(&InterestPeriod, CivilDate) -> bool,
 ) -> Result<Vec<Stretch>, CoreError> {
 	let inside = |date: CivilDate| until.is_none_or(|until| date <= until);
 	let mut found = Vec::new();
@@ -66,7 +75,7 @@ pub(crate) fn tile(
 			end = end.min(until);
 		}
 		if let Some(period) = stored {
-			if period.start <= start || period.end <= end {
+			if period.start <= start || period.end <= end && !apart(period, start) {
 				end = period.end;
 				state = period.status.into();
 			} else if period.start <= end {

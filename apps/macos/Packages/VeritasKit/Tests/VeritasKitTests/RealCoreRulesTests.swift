@@ -80,6 +80,45 @@ struct RealCoreRulesTests {
 		}
 	}
 
+	/// The rule changes the rows as they are when it's applied, and those can change while the list is up.
+	@Test func aListThatIsntWhatTheRuleWouldChangeAnyMoreIsShownAgain() async throws {
+		try await RealBudget.with { budget in
+			func add(_ amount: Int64) async throws {
+				let draft = TransactionDraft(
+					id: UUID().uuidString.lowercased(), accountId: F.checking, date: "2026-11-10", amount: amount, payeeId: nil, payeeName: "Hardware",
+					categoryId: F.household, notes: "from the workshop", cleared: false, splits: []
+				)
+				try #require(await budget.workspace.perform(.addTransaction(transaction: draft)))
+			}
+			for amount in [-1_000, -2_000] as [Int64] { try await add(amount) }
+			let model = await rules(budget)
+			model.startNew()
+			model.editing?.draft = RuleDraft(
+				stage: .default, conditionsOp: .and, conditions: [RuleCondition(field: .notes, op: .contains, value: .text(text: "from the workshop"))],
+				actions: [set(.category, .id(id: F.gifts))]
+			)
+			await model.preview(.draft(draft: try #require(model.editing?.draft)))
+			let shown = try #require(model.applying?.rows)
+			#expect(shown.count == 2)
+			model.toggle(shown[0].id)
+
+			try await add(-3_000)
+			let steps = budget.workspace.stepCount
+			#expect(await !model.apply() && budget.workspace.stepCount == steps)
+			let again = try #require(model.applying)
+			#expect(again.rows.count == 3 && again.problem == RuleWords.changedWhileOpen(isEmpty: false))
+			#expect(again.selected == Set(again.rows.map(\.id)).subtracting([shown[0].id]), "the row they left out stays out")
+			model.toggle(shown[1].id)
+			#expect(await model.apply() && budget.workspace.stepCount == steps + 1, "\(model.applying?.problem ?? "")")
+			#expect(try await row(budget, shown[1].id).categoryId == F.household)
+
+			await model.preview(.draft(draft: try #require(model.editing?.draft)))
+			for _ in 1...4 { await budget.workspace.undo() }
+			#expect(await !model.apply())
+			#expect(model.applying?.rows.isEmpty == true && model.applying?.problem == RuleWords.changedWhileOpen(isEmpty: true))
+		}
+	}
+
 	@Test func aDraftPreviewsAndAppliesOnlyToTheTickedRows() async throws {
 		try await RealBudget.with { budget in
 			let model = await rules(budget)

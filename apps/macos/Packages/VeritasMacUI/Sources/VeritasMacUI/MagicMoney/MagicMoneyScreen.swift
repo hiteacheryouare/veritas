@@ -17,12 +17,18 @@ struct MagicMoneyScreen: View {
 	@State private var scrollTarget: Suggestion.ID?
 	@State private var opened: [Suggestion.ID: Bool] = [:]
 	@FocusState private var hasKeyFocus: Bool
+	@State private var press = SavePress()
+	@State private var stops: [Suggestion.ID: (line: String, at: LinesToRead)] = [:]
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(\.experienceLevel) private var level
 
 	init(workspace: WorkspaceModel, pasteboard: any TextPasteboard = SystemPasteboard()) {
+		self.init(workspace: workspace, model: ProposalsModel(workspace: workspace, pasteboard: pasteboard))
+	}
+
+	init(workspace: WorkspaceModel, model: ProposalsModel) {
 		self.workspace = workspace
-		_model = State(initialValue: ProposalsModel(workspace: workspace, pasteboard: pasteboard))
+		_model = State(initialValue: model)
 	}
 
 	var body: some View {
@@ -57,16 +63,16 @@ struct MagicMoneyScreen: View {
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
-		.onKeyPress(keys: [.upArrow, .downArrow]) { press in
+		.pageKeyPress(keys: [.upArrow, .downArrow]) { press in
 			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
 			return moveSelection(by: press.key == .upArrow ? -1 : 1)
 		}
-		.onKeyPress(keys: [.space], phases: .down) { _ in
+		.pageKeyPress(keys: [.space], phases: .down) { _ in
 			guard let selected, selected.card.hasDetails else { return .ignored }
 			toggleDetails(of: selected)
 			return .handled
 		}
-		.onKeyPress(keys: [.return, .delete], phases: .down) { press in
+		.pageKeyPress(keys: [.return, .delete], phases: .down) { press in
 			guard press.modifiers.contains(.command), let selected else { return .ignored }
 			if press.key == .delete {
 				dismiss(selected)
@@ -99,6 +105,7 @@ struct MagicMoneyScreen: View {
 			ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval(of: summary) } }
 				.accessibilityIdentifier("suggestions.remove.confirm")
 		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: workspace.changeCount) {
 			names = await workspace.budgetNames()
 			await model.loadIfChanged()
@@ -109,7 +116,7 @@ struct MagicMoneyScreen: View {
 			await takeReply { await model.paste() }
 		}
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
-		.outerContainerIdentifier("screen.magicMoney")
+		.containerIdentifier("screen.magicMoney")
 	}
 
 	@ViewBuilder private var parts: some View {
@@ -160,6 +167,7 @@ struct MagicMoneyScreen: View {
 								suggestion: suggestion,
 								isSelected: hasKeyFocus && selection == suggestion.id,
 								explainsReason: waiting.first(where: \.card.hasReason)?.id == suggestion.id,
+								stopLine: stopLine(on: suggestion.id),
 								showsDetails: Binding(get: { isOpen(suggestion.id) }, set: { open(suggestion.id, $0) }),
 								approve: { approve(suggestion) },
 								dismiss: { dismiss(suggestion) }
@@ -211,12 +219,19 @@ struct MagicMoneyScreen: View {
 		Motion.perform(isOpen(suggestion.id) ? .leave : .settle) { open(suggestion.id, !isOpen(suggestion.id)) }
 	}
 
+	private func stopLine(on id: Suggestion.ID) -> String? {
+		stops[id].flatMap { model.linesToRead(on: [id]).saysTheSame(as: $0.at) ? $0.line : nil }
+	}
+
 	private func approve(_ suggestion: Suggestion) {
-		guard !NSEvent.isRepeatClick(), model.canApprove(suggestion) else { return }
-		let document = workspace.overview?.document
+		guard !NSEvent.isRepeatClick(), model.canApprove(suggestion), let read = press.lines() else { return }
+		let document = workspace.overview?.document, id = suggestion.id, title = model.approveTitle(suggestion)
+		stops[id] = nil
 		Task {
-			let isDone = await model.approve(suggestion) { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }
-			if !isDone, let problem = model.cardProblems[suggestion.id] { AccessibilityNotification.Announcement(problem).post() }
+			if await model.approve(suggestion, having: read, decided: { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }) { return }
+			let now = model.linesToRead(on: [id])
+			// Approve can be called something else by now.
+			stops[id] = press.held(by: now, since: read, on: model.approveTitle(suggestion) == title ? title : nil, why: model.cardProblems[id] ?? model.changedNotices[id]).map { ($0, now) }
 		}
 	}
 

@@ -26,7 +26,6 @@ struct EnvelopeGroupView: View {
 			.contentShape(.rect)
 			.onHover { isHovered = $0 }
 			.onTapGesture { toggle(all: NSEvent.modifierFlags.contains(.option)) }
-			.contextMenu { groupMenu }
 			.onScrollVisibilityChange { isOnScreen = $0 }
 			// A popover can't open from a head scrolled out of view, so the request
 			// waits for the page to scroll this group in.
@@ -62,7 +61,7 @@ struct EnvelopeGroupView: View {
 				}
 				return true
 			}
-			.accessibilityElement(children: .contain)
+			.containerMenu { groupMenu }
 			.accessibilityLabel(spokenHead)
 			.accessibilityAddTraits([.isHeader, .isButton])
 			.accessibilityValue((isCollapsed ? "Collapsed" : "Expanded") + (group.note.map { ". Note: " + $0 } ?? ""))

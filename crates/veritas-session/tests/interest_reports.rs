@@ -88,7 +88,6 @@ fn lend(data: &mut BudgetData, loan: &str, owed: i64, method: LoanMethod, from: 
 			interest_day: 31,
 			accrue_from: day(from),
 			periods_from: day(from),
-			unpaid_at_start: None,
 			unpaid_asked_on: None,
 			rate_check_months: None,
 			rate_confirmed_on: None,
@@ -99,7 +98,6 @@ fn lend(data: &mut BudgetData, loan: &str, owed: i64, method: LoanMethod, from: 
 			first_due: None,
 			included_through: None,
 			set_up_paid: None,
-			left_unpaid: None,
 		},
 	);
 }

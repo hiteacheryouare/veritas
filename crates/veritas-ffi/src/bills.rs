@@ -124,8 +124,9 @@ pub struct BillDraft {
 	/// R-BILL-2: posts on its date, or waits in Upcoming for Paid.
 	pub auto_post: bool,
 	/// v64. The rule's other conditions and actions, as the bill editor
-	/// leaves them. `nil` keeps the stored ones. Refused with "Has settings
-	/// Veritas can't edit. Kept in the export." when the stored ones aren't
+	/// leaves them. `nil` keeps the stored ones. Refused with "Some of its
+	/// settings can only be changed in Actual, and the export keeps them."
+	/// when the stored ones aren't
 	/// `BillSummary.extrasEditable`, and when a condition or action would
 	/// read as the bill's own payee, account, amount, date or category.
 	#[uniffi(default = None)]
@@ -377,8 +378,9 @@ pub struct BillSummary {
 	#[uniffi(default = None)]
 	pub extras: Option<BillExtras>,
 	/// v64. The bill editor can change every one of `extras`. When false the
-	/// bill editor shows them read-only, "Has settings Veritas can't edit.
-	/// Kept in the export.", and saving keeps them as stored.
+	/// bill editor shows them read-only, "Some of its settings can only be
+	/// changed in Actual, and the export keeps them.", and saving keeps them
+	/// as stored.
 	#[uniffi(default = false)]
 	pub extras_editable: bool,
 	/// v13. The amount of the most recent live transaction linked to the

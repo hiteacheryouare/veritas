@@ -37,7 +37,6 @@ struct WrappedPDFSheet: View {
 			.accessibilityIdentifier("wrapped.pdf.save")
 		}
 		.task { await model.load() }
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("wrapped.pdf.sheet")
+		.containerIdentifier("wrapped.pdf.sheet")
 	}
 }

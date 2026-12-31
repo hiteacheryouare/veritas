@@ -81,7 +81,12 @@ public final class AccountsModel {
 	public func create(name: String, kind: NewAccountKind, startingBalance: Int64, loan: LoanTerms? = nil, savingsRate: InterestRateDraft? = nil) async -> Bool {
 		let account = NewAccount(name: name, kind: kind, startingBalance: startingBalance, savingsRate: savingsRate)
 		guard let loan else { return await run(.createAccount(account: account)) }
-		return await workspace.change { try await $0.createAccount(account, loan: loan) } != nil
+		return await createLoan(account, terms: loan) != nil
+	}
+
+	/// The new loan's id, or `nil` when it couldn't be added.
+	public func createLoan(_ account: NewAccount, terms: LoanTerms) async -> String? {
+		await workspace.change { try await $0.createAccount(account, loan: terms) }
 	}
 
 	@discardableResult
@@ -171,8 +176,12 @@ public final class AccountsModel {
 	/// answer replaces the sheet and writes nothing, and a flip the account has
 	/// already had is dropped. The sheet is checked again after the wait, so a
 	/// second Confirm or a Cancel during it is not overridden.
-	public func confirmFlip() async {
+	public func confirmFlip(having read: LinesToRead) async {
 		guard let shown = flipConfirm, !isFlipping, canFlip else { return }
+		if shown.linesToRead.hasNew(since: read) {
+			shown.linesToRead.stops(read)
+			return
+		}
 		isFlipping = true
 		defer { isFlipping = false }
 		guard let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }
@@ -184,10 +193,12 @@ public final class AccountsModel {
 			let current = OffBudgetFlipConfirm(preview, format: format)
 			if current != shown {
 				flipConfirm = current
+				current.linesToRead.stops(read)
 				return
 			}
 		}
 		flipProblem = nil
+		guard !shown.linesToRead.stops(read) else { return }
 		let command = Command.setAccountOffBudget(accountId: shown.accountID, offBudget: shown.toOffBudget, interestCategoryId: preview.interest == nil ? nil : flipCategoryID)
 		guard await workspace.perform(command, inline: { flipProblem = $0 }) else { return }
 		if flipConfirm?.accountID == shown.accountID { flipConfirm = nil }

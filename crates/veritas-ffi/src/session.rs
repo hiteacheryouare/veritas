@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use veritas_domain::{CoreError, NewBudget};
+use veritas_domain::{CoreError, LocalTime, NewBudget, ZoneOffset};
 use veritas_session::{
 	Backend, Cadence, CancelToken, ChangeSet, Session as CoreSession, SessionOptions,
 	SharedSession, SnapshotReason, run_backup,
@@ -17,10 +17,11 @@ use crate::closing::{ArchivedBalance, BudgetPlace, ClosePreview, CoverPreview, S
 use crate::commands::Command;
 use crate::from_actual::{ActualEdit, ActualExportOptions};
 use crate::goals::GoalList;
+use crate::interest::LoanStarts;
 use crate::records::NewBudgetOptions;
 use crate::records::{
-	AuditFinding, BackupInfo, CategoryHistory, Change, NumberFormat, Overview, Retention,
-	SessionState, SnapshotInfo, StepTaken,
+	AuditFinding, BackupInfo, CategoryHistory, Change, InterestProblem, NumberFormat, Overview,
+	Retention, SessionState, SnapshotInfo, StepTaken,
 };
 use crate::{FfiError, Month, guard};
 
@@ -212,6 +213,7 @@ impl<B: Backend> Core<B> {
 				snapshot_problem_is_import: session.snapshot_problem_reason()
 					== Some(SnapshotReason::Import),
 				schedule_problem: session.schedule_problem().map(ToOwned::to_owned),
+				interest_problem: interest_problem(session)?,
 				skipped_rows: session.load_report().skipped.len() as u64,
 				audit_findings: match session.audit_report() {
 					Some(report) => Some(
@@ -476,9 +478,19 @@ impl<B: Backend> Core<B> {
 				Command::Interest { command, .. } => command.before(session.data()?),
 				_ => None,
 			};
+			let starts = LoanStarts::of(session.data()?);
 			let mut change = Change::from(&session.perform(&command)?);
-			if let Some(before) = before {
-				change.interest_added = before.added(session.data()?);
+			let data = session.data()?;
+			change.interest_added = match &before {
+				Some(before) => before.added(data),
+				None => {
+					change.unpaid_moved_to = starts.moved_to(data).map(|on| on.to_string());
+					let added = starts.added(data);
+					(!added.is_empty()).then(|| crate::interest::interest_added(&added))
+				}
+			};
+			if let (Some(before), None) = (&before, &change.interest_added) {
+				change.interest_changed = before.changed(data);
 			}
 			Ok(change)
 		})
@@ -577,12 +589,16 @@ impl<B: Backend> Core<B> {
 			session.lock_cards_if_idle();
 			let flipped = session.poll();
 			session.snapshot_if_due()?;
+			let starts = LoanStarts::of(session.data()?);
 			let mut posted = session.run_schedules(today).unwrap_or_default();
-			let (interest, ends) = session.run_interest(today).unwrap_or_default();
+			let mut added = starts.added(session.data()?);
+			let (interest, due) = session.run_interest(today).unwrap_or_default();
+			added.extend(due);
 			posted.entities.extend(interest.entities);
 			Ok(Maintained {
 				change: Change::from(&flipped.unwrap_or(posted)),
-				interest_added: (!ends.is_empty()).then(|| crate::interest::interest_added(&ends)),
+				interest_added: (!added.is_empty())
+					.then(|| crate::interest::interest_added(&added)),
 			})
 		})
 	}
@@ -590,6 +606,32 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn close(&self) -> Result<(), FfiError> {
 		guard(|| self.shared.close())
 	}
+}
+
+fn interest_problem<B: Backend>(
+	session: &veritas_session::Session<B>,
+) -> Result<Option<InterestProblem>, CoreError> {
+	Ok(match session.interest_problem() {
+		None => None,
+		Some(veritas_session::InterestProblem::Failed(message)) => Some(InterestProblem::Failed {
+			message: message.clone(),
+		}),
+		Some(veritas_session::InterestProblem::Skipped(account)) => {
+			let found = session.data()?.accounts.get(account);
+			found.map(|found| InterestProblem::Skipped {
+				account_id: account.to_string(),
+				account_name: found.name.clone(),
+			})
+		}
+	})
+}
+
+/// How far a time zone is ahead of UTC from one moment on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct TimeZoneOffset {
+	/// Milliseconds since 1970.
+	pub from_ms: i64,
+	pub seconds: i32,
 }
 
 /// What `maintain` did.
@@ -986,6 +1028,21 @@ impl Session {
 		self.core.pin_today(&today)
 	}
 
+	/// v89. The person's time zone, as every change of its offset, for a day
+	/// that is stored as a moment, such as when an account was last
+	/// reconciled. Each moment takes the offset in force then. Until it is
+	/// set, those days are UTC's. The app sets it beside `setToday`.
+	pub fn set_time_zone(&self, offsets: Vec<TimeZoneOffset>) -> Result<(), FfiError> {
+		self.core.call(|session| {
+			let offsets = offsets.iter().map(|offset| ZoneOffset {
+				from_ms: offset.from_ms,
+				seconds: offset.seconds,
+			});
+			session.set_local_time(LocalTime::new(offsets.collect())?);
+			Ok(())
+		})
+	}
+
 	/// Releases the budget's connection and lock now. Later calls fail.
 	pub fn close(&self) -> Result<(), FfiError> {
 		self.core.close()
@@ -1290,11 +1347,9 @@ pub(crate) mod tests {
 			.unwrap()
 		};
 		let (notice, finding) = as_yen(&core);
-		assert!(
-			notice
-				.unwrap()
-				.starts_with("Amounts in this budget are read at 2 decimals")
-		);
+		assert!(notice.unwrap().starts_with(
+			"Some budget amounts, holds or goals in this budget may show 100 times too small"
+		));
 		let finding = finding.unwrap();
 		assert_eq!(finding.check, crate::AuditCheck::OldScaleAmounts);
 		assert!(finding.detail.unwrap().contains("budget amounts"));
@@ -5658,7 +5713,7 @@ pub(crate) mod tests {
 				monthly("2026-11-20"),
 				false,
 			);
-			assert_eq!(refused(range), "A range needs two different amounts");
+			assert_eq!(refused(range), "A range needs two different amounts.");
 			let mut weekly = rent(
 				&checking,
 				BillAmount::Exact { amount: -100 },
@@ -5671,7 +5726,7 @@ pub(crate) mod tests {
 			}
 			assert_eq!(
 				refused(weekly),
-				"Only monthly bills can repeat on chosen days"
+				"Only monthly bills can repeat on chosen days."
 			);
 
 			let mut paycheck = rent(

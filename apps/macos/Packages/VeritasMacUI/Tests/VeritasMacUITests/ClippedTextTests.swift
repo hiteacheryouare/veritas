@@ -264,7 +264,7 @@ struct ClippedTextTests {
 			problems += try await Self.problems("Envelope note", NotePopover(screen: screen, envelope: envelope, close: {}).fixedSize(), width: 400)
 			problems += try await Self.problems("Rename", NamePrompt(title: "Rename envelope", action: "Rename", name: envelope.name, close: {}) { _ in true }.fixedSize(), width: 400)
 			problems += try await Self.problems("New envelope", NamePrompt(title: "New envelope in \(group.name)", action: "Add Envelope", close: {}) { _ in true }.fixedSize(), width: 480)
-			problems += try await Self.problems("Move history", DeleteMovingHistorySheet(screen: screen, envelope: envelope, transactions: 1_400, budgetedMonths: 60, taxBucket: nil), width: medium)
+			problems += try await Self.problems("Move history", DeleteMovingHistorySheet(model: DeleteMovingModel(screen: screen, envelope: envelope, taxBucket: nil), transactions: 1_400, budgetedMonths: 60), width: medium)
 			problems += try await Self.problems("Turn into goal", TurnIntoGoalSheet(model: screen.turnIntoGoalEditor(for: envelope.id), name: envelope.name), width: medium)
 			problems += try await Self.problems("Emoji", CategoryEmojiSheet(model: screen.emojiEditor(for: envelope.id), name: envelope.name), width: small)
 			for kind in [NewFromMenuSheet.Kind.group, .envelope] {

@@ -203,6 +203,12 @@ public enum BillWords {
 		}
 	}
 
+	public static func enterInterval(_ frequency: BillFrequency) -> String {
+		"Enter a whole number of \(unit(frequency, count: 2)), such as 1 or 3."
+	}
+
+	public static let enterTimes = "Enter a whole number of times, such as 12."
+
 	public static func state(_ state: BillState) -> String {
 		switch state {
 		case .active: "Active"
@@ -404,13 +410,33 @@ public enum BillWords {
 	public static func becomesSpending(_ loan: String) -> String { "From now on, its payments count as spending and won't lower \(loan)'s balance." }
 	public static func lastEscrow(whenPaid amount: String) -> String { "Last time's, when you paid \(amount)" }
 	public static let firstEscrow = "Enter what your statement shows, or 0 if there isn't any."
-	/// "Budget 353.83 in Loan principal".
-	public static func budget(_ funding: [PrincipalFunding], format: MoneyFormat) -> String {
-		"Budget \(ListFormatter.localizedString(byJoining: funding.map { "\(format.amount($0.asked)) in \($0.categoryName)" }))"
+	/// "Budget 353.83 in Loan principal", "Budget the principal in Loan principal", or "Budget each loan's principal in Car loan and Mortgage".
+	public static func budget(_ principal: [PrincipalToBudget], format: MoneyFormat) -> String {
+		if principal.count > 1, principal.allSatisfy({ $0.amount == nil }) {
+			return "Budget each loan's principal in \(listed(principal.map(\.envelope)))"
+		}
+		return "Budget \(listed(principal.map { "\($0.amount.map(format.amount) ?? "the principal") in \($0.envelope)" }))"
+	}
+	/// "Car loan, Mortgage and Student loan", with no comma before "and".
+	private static func listed(_ items: [String]) -> String {
+		guard let last = items.last, items.count > 1 else { return items.first ?? "" }
+		return "\(items.dropLast().joined(separator: ", ")) and \(last)"
 	}
 	public static func whichTransaction(in loan: String) -> String { "Which transaction in \(loan) is this payment?" }
 	public static let chooseTransaction = "Choose a transaction"
 	public static let noneOfThese = "None of these, add a new one"
+
+	/// A payment that can't be saved until its other side is chosen.
+	public static func chooseTransaction(in loan: String) -> String { "Choose a transaction in \(loan), or add a new one." }
+
+	/// "Choose an envelope for the interest.", or "Choose envelopes for the interest, the escrow and the fees."
+	static func chooseEnvelopes(for parts: [LoanPaymentPart?]) -> String {
+		"Choose \(parts.count == 1 ? "an envelope" : "envelopes") for \(listed(parts.map { "the \(part($0).lowercased())" }))."
+	}
+
+	static func linesComeToMore(_ amount: String, isIncome: Bool) -> String {
+		"The lines come to \(amount) more than the amount \(isIncome ? "received" : "paid"), so change the amount or the lines."
+	}
 
 	/// The toast when To Budget couldn't give the principal all of it.
 	public static func markedPaid(_ name: String, short funding: [PrincipalFunding], format: MoneyFormat) -> String {

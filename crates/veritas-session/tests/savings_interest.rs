@@ -15,9 +15,10 @@ mod support;
 
 use book::{Book, cents, day};
 use veritas_domain::{
-	Account, AccountId, BudgetData, CategoryId, CoreError, InterestKind, Money, PaidEvery,
-	PeriodStatus, Posting, RateBasis, Row, SavingsCompounding, SplitRole, Transaction,
-	TransactionId, ValuationCadence, ValuationSource,
+	Account, AccountId, AccountInterest, AccountRate, AccountRateRow, BudgetData, CategoryId,
+	CoreError, InterestKind, LocalTime, Money, PaidEvery, PeriodStatus, Posting, RateBasis, Row,
+	SavingsCompounding, SplitRole, Transaction, TransactionId, ValuationCadence, ValuationSource,
+	ZoneOffset,
 };
 use veritas_rules::{Entry, InterestBook, LinkedRows, TileState};
 use veritas_session::interest::{self, InterestHome, RateEntry, SavingsSettings};
@@ -48,6 +49,40 @@ fn row(id: &str, account: &str, date: &str, amount: i64) -> Transaction {
 		tombstone: false,
 		split_error: None,
 	}
+}
+
+fn in_yen(book: &mut Book) {
+	book.act(|data, _, _| veritas_session::settings::set_currency(data, "JPY"))
+		.unwrap();
+}
+
+/// INT-9.2: 36.64 yen is 37.
+#[test]
+fn savings_in_yen_earn_whole_yen() {
+	let mut book = bank(Posting::Ask);
+	in_yen(&mut book);
+	book.today = day("2027-02-01");
+	assert_eq!(waiting(&book), [("2027-01-31".to_owned(), 3_700)]);
+	add(&mut book, "2027-01-31").unwrap();
+	assert_eq!(interest_rows(&book), [("2027-01-31".to_owned(), 3_700)]);
+}
+
+#[test]
+fn interest_from_before_whole_yen_is_never_offered_a_change() {
+	let mut book = bank(Posting::Auto);
+	run(&mut book, "2027-02-01");
+	in_yen(&mut book);
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	assert_eq!(interest.revised(&savings()).unwrap(), []);
+	assert_eq!(interest_rows(&book), [("2027-01-31".to_owned(), 3_664)]);
+
+	set_rate(&mut book, "2027-01-01", 5_000_000);
+	let linked = LinkedRows::new(book.data());
+	let interest = InterestBook::new(&linked, book.today).unwrap();
+	let revised = interest.revised(&savings()).unwrap();
+	let figures: Vec<_> = revised.iter().map(|one| (one.recorded, one.now)).collect();
+	assert_eq!(figures, [(cents(3_664), cents(4_200))]);
 }
 
 type Changed = fn(&mut Transaction);
@@ -116,7 +151,7 @@ fn run(book: &mut Book, today: &str) -> usize {
 	if !daily.added.is_empty() {
 		book.act(|_, _, _| Ok(daily.booked.clone())).unwrap();
 	}
-	daily.added.len()
+	daily.added.entries()
 }
 
 fn interest_rows(book: &Book) -> Vec<(String, i64)> {
@@ -455,6 +490,28 @@ fn a_month_the_account_was_reconciled_past_asks() {
 	assert_eq!(waiting(&book), []);
 }
 
+/// The evening of Jan 30 in New York is already Jan 31 in UTC.
+#[test]
+fn the_day_an_account_was_reconciled_is_the_persons_own() {
+	let added = |time: LocalTime| {
+		let mut book = bank(Posting::Auto);
+		book.bus.set_local_time(time);
+		book.found(|data| {
+			vec![Row::Account(Account {
+				last_reconciled: Some("1801357200000".to_owned()),
+				..data.accounts[&savings()].clone()
+			})]
+		});
+		run(&mut book, "2027-02-06")
+	};
+	let new_york = ZoneOffset {
+		from_ms: 0,
+		seconds: -5 * 60 * 60,
+	};
+	assert_eq!(added(LocalTime::new(vec![new_york]).unwrap()), 1);
+	assert_eq!(added(LocalTime::default()), 0);
+}
+
 /// INT-6.8 and INT-14.19.
 #[test]
 fn a_row_that_looks_like_the_interest_is_asked_about() {
@@ -690,6 +747,7 @@ fn closing_never_counts_a_month_the_bank_already_paid() {
 			status: PeriodStatus::Booked,
 			transaction: Some(paid.id.clone()),
 			computed: None,
+			holds: None,
 		};
 		Ok(vec![
 			Row::Transaction(paid),
@@ -835,6 +893,36 @@ fn on_again_inside_an_added_month_offers_nothing_for_it() {
 	assert_eq!(interest_rows(&book), added);
 }
 
+/// INT-2.1.
+#[test]
+fn savings_earn_no_more_than_100_percent() {
+	let mut book = bank(Posting::Ask);
+	set_rate(&mut book, "2027-02-01", 100_000_000);
+	let entry = |rate_e8| RateEntry {
+		from: Some(day("2027-02-01")),
+		rate_e8,
+		basis: RateBasis::Nominal,
+		waives_unpaid: false,
+	};
+	let refused = "Enter a rate from 0% to 100%.";
+	let set = interest::set_rate(book.data(), &savings(), &entry(101_000_000), book.today);
+	assert_eq!(set.unwrap_err().to_string(), refused);
+	let from = Some(day("2027-02-01"));
+	let edited = interest::replace_rate(
+		book.data(),
+		&savings(),
+		from,
+		&entry(101_000_000),
+		book.today,
+	);
+	assert_eq!(edited.unwrap_err().to_string(), refused);
+	let typed = SavingsSettings {
+		rate: Some((101_000_000, RateBasis::Apy)),
+		..settings(Posting::Ask)
+	};
+	assert_eq!(save(&mut book, &typed).unwrap_err().to_string(), refused);
+}
+
 #[test]
 fn the_only_rate_deleted_turns_it_off() {
 	let mut book = bank(Posting::Ask);
@@ -911,6 +999,62 @@ fn setup_refuses_what_cant_earn_interest() {
 		book.data().account_interest[&savings()].kind,
 		InterestKind::Savings { .. }
 	));
+}
+
+#[test]
+fn savings_are_the_rated_accounts_that_owe_nothing_today() {
+	let mut book = bank(Posting::Auto);
+	book.found(|data| {
+		let checking = &data.accounts[&AccountId::new("checking")];
+		let mut rows = Vec::new();
+		for (id, today, tomorrow) in [("holds", 50_000, -90_000), ("owes", -50_000, 90_000)] {
+			let account = AccountId::new(id);
+			rows.push(Row::Account(Account {
+				id: account.clone(),
+				name: id.to_owned(),
+				..checking.clone()
+			}));
+			rows.push(Row::AccountRate(AccountRateRow {
+				account: account.clone(),
+				from: None,
+				value: Some(AccountRate {
+					account: account.clone(),
+					from: None,
+					rate_e8: 4_000_000,
+					basis: RateBasis::Apy,
+					waives_unpaid: false,
+				}),
+			}));
+			let turned_off = AccountInterest {
+				account,
+				active: false,
+				..data.account_interest[&savings()].clone()
+			};
+			rows.push(Row::AccountInterest(turned_off.into()));
+			rows.push(Row::Transaction(row(
+				&format!("{id} 1"),
+				id,
+				"2027-01-01",
+				today,
+			)));
+			rows.push(Row::Transaction(row(
+				&format!("{id} 2"),
+				id,
+				"2027-03-02",
+				tomorrow,
+			)));
+		}
+		rows
+	});
+	book.today = day("2027-03-01");
+	let listed = interest::savings_postings(book.data(), book.today).unwrap();
+	assert_eq!(
+		listed,
+		[
+			(AccountId::new("holds"), Posting::Auto),
+			(savings(), Posting::Auto)
+		]
+	);
 }
 
 #[test]

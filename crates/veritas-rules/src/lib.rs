@@ -45,11 +45,12 @@ pub use condition::{
 pub use existing::{RuleActions, matching};
 pub use in_actual::{InActual, read_differently};
 pub use interest::{
-	Entry, InterestBook, LaterInterest, Likeness, Line, LoanQuestion, NoPrefill, Overlap,
-	RateStretch, Revised, Tile, TileState, Unpaid, behind_on_payments, can_be_interest, in_window,
-	is_adjustment, month_rated_on, paid_added_interest,
+	Answered, Before, Entry, InterestBook, LaterInterest, LeftUnpaid, Likeness, Line, LoanQuestion,
+	NoPrefill, Overlap, RateStretch, Revised, Tile, TileState, Unpaid, adds_interest,
+	behind_on_payments, can_be_interest, day_share, in_window, is_adjustment, month_rated_on,
+	paid_added_interest,
 };
-pub use jsregex::{JsPattern, Unreadable};
+pub use jsregex::{JsPattern, UNSURE, Unreadable};
 pub use ledger::{
 	DueDate, Ledger, Payment, Rest, Share, Terms, due_dates, reopened, stale_amounts, usual_terms,
 };
@@ -64,7 +65,7 @@ pub use posting::{
 };
 pub use recur::{Frequency, RecurError, Recurrence, WeekendSolveMode};
 pub use rule::{Item, ParsedRule, RuleSupport};
-pub use run::{BudgetPayees, PayeeDirectory, RuleBook, RunOutcome};
+pub use run::{BudgetPayees, PayeeDirectory, RuleBook, RunOutcome, reasons_in_parentheses};
 pub use schedule::{
 	ScheduleStatus, next_date, next_date_after, next_date_from, paid_window_start, schedule_dates,
 	status, upcoming_dates, upcoming_days, validate_schedule_date,

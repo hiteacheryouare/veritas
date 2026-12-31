@@ -8,6 +8,7 @@ use veritas_domain::{
 };
 
 use crate::json::Json;
+use crate::widget_meta::unreadable_card;
 
 /// Widget types Actual 26.12 knows (`lc/server/dashboard/app.ts:33-52`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,9 +199,7 @@ fn content(widget: &Widget) -> Result<Option<WidgetContent>, CoreError> {
 	};
 	let meta = match widget.meta.as_deref() {
 		None | Some("null") => None,
-		Some(text) => Some(Json::parse(text).map_err(|reason| {
-			CoreError::Invalid(format!("dashboard widget {}: {reason}", widget.id))
-		})?),
+		Some(text) => Some(Json::parse(text).map_err(|_| unreadable_card())?),
 	};
 	let text = |key: &str| {
 		meta.as_ref()

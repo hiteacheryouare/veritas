@@ -112,7 +112,7 @@ struct AccountsScreen: View {
 			.sharedBackgroundVisibility(.hidden)
 			.visibilityPriority(.high)
 		}
-		.takeover(isPresented: $isCreating, size: .small) { NewAccountSheet(model: model) }
+		.newAccountSheet(isPresented: $isCreating, model: model)
 		.takeover(isPresented: $isManagingPayees, size: .large) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
 		.takeover(item: $closing, size: .small) { account in
 			CloseAccountSheet(model: model, account: account, workspace: workspace)
@@ -351,23 +351,53 @@ struct NotePrompt: View {
 	}
 }
 
+extension View {
+	/// New Account, then Loan details for a loan that was added with a rate.
+	func newAccountSheet(isPresented: Binding<Bool>, model: AccountsModel, kind: NewAccountKind = .checking, onDismiss: (() -> Void)? = nil) -> some View {
+		modifier(NewAccountSheets(isPresented: isPresented, model: model, kind: kind, onDismiss: onDismiss))
+	}
+}
+
+private struct NewAccountSheets: ViewModifier {
+	@Binding var isPresented: Bool
+	let model: AccountsModel
+	let kind: NewAccountKind
+	let onDismiss: (() -> Void)?
+	@State private var next: InterestSheet?
+
+	func body(content: Content) -> some View {
+		content
+			.takeover(isPresented: $isPresented, size: .small, onDismiss: onDismiss) {
+				NewAccountSheet(model: model, kind: kind) { id, name in
+					next = .loanDetails(LoanDetailsModel(workspace: model.workspace, accountID: id, accountName: name))
+				}
+			}
+			.interestSheets($next, in: model.workspace)
+	}
+}
+
 /// A new account: name, kind, and what's in it today (or owed, for debt).
 struct NewAccountSheet: View {
 	let model: AccountsModel
+	/// The id and name of a loan that was added with a rate.
+	let addedLoanWithRate: (String, String) -> Void
 	@State private var name = ""
 	@State private var kind: NewAccountKind
 	@State private var balance = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
 	@State private var loan: LoanTermsModel?
 	@State private var savings: NewSavingsRateModel
+	@State private var press = SavePress()
 	@FocusState private var isNameFocused: Bool
 	@FocusState private var isRateFocused: Bool
 
 	private var isLoan: Bool { model.canSetLoanTerms && kind.isLoan }
 	@Environment(\.dismissTakeover) private var dismiss
 
-	init(model: AccountsModel, kind: NewAccountKind = .checking) {
+	init(model: AccountsModel, kind: NewAccountKind = .checking, loan: LoanTermsModel? = nil, addedLoanWithRate: @escaping (String, String) -> Void = { _, _ in }) {
 		self.model = model
+		self.addedLoanWithRate = addedLoanWithRate
 		_kind = State(initialValue: kind)
+		_loan = State(initialValue: loan)
 		_savings = State(initialValue: NewSavingsRateModel(workspace: model.workspace))
 	}
 
@@ -393,7 +423,7 @@ struct NewAccountSheet: View {
 					}
 					Divider()
 					LabeledRow(kind.isOwed ? "Owed today" : "Balance today") {
-						AmountTextField(field: balance, takesFocus: false) { _ in }
+						AmountTextField(field: balance, takesFocus: false)
 							.frame(width: 120)
 					}
 				}
@@ -403,39 +433,56 @@ struct NewAccountSheet: View {
 				if kind == .savings {
 					GroupedRows { SavingsRateRow(rateText: $savings.rateText, basis: $savings.basis, caption: savings.apyCaption, isFocused: $isRateFocused) }
 				}
-				if let problem = isLoan ? loan?.problem : kind == .savings ? savings.problem : nil {
+				if let problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("newAccount.problem")
+						.revealsInDialog("newAccount.problem")
 				}
 			}
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Add Account") {
-				Task {
-					guard let amount = await balance.commit() else { return }
-					var terms: LoanTerms?
-					if isLoan, let loan {
-						guard let typed = await loan.terms() else { return }
-						terms = typed
-					}
-					var rate: InterestRateDraft?
-					if kind == .savings, !savings.isEmpty {
-						guard let typed = savings.draft() else { return }
-						rate = typed
-					}
-					if await model.create(name: name.trimmingCharacters(in: .whitespaces), kind: kind, startingBalance: amount, loan: terms, savingsRate: rate) { dismiss() }
-				}
+			SaveButton("Add Account", press: press) {
+				$press.save("Add Account", lines: { linesToRead }, why: { problem }, by: add) { _ in dismiss() }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+			.disabled(typedName.isEmpty)
 			.accessibilityIdentifier("newAccount.add")
 		}
-		.task { loan = model.loanTermsEditor() }
+		.task { loan = loan ?? model.loanTermsEditor() }
+		.readsBeforeSaving(linesToRead, $press)
 		.focusOnAppear($isNameFocused)
-		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender, savings.rateText, savings.basis])
+		.tracksUnsavedEdits(form)
 		.containerIdentifier("sheet.newAccount")
+	}
+
+	private var typedName: String { name.trimmingCharacters(in: .whitespaces) }
+
+	private var form: [AnyHashable?] {
+		[name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender, savings.rateText, savings.basis]
+	}
+
+	private var linesToRead: LinesToRead { (isLoan ? loan?.linesToRead ?? LinesToRead() : LinesToRead()).typed(form) }
+
+	private var problem: String? { balance.problem ?? (isLoan ? loan?.problem : kind == .savings ? savings.problem : nil) }
+
+	private func add(having read: LinesToRead) async -> Bool {
+		let name = typedName, kind = kind
+		guard let amount = await balance.commit() else { return false }
+		if isLoan, let loan {
+			guard let terms = await loan.typedTerms(), !linesToRead.stops(read),
+				let id = await model.createLoan(NewAccount(name: name, kind: kind, startingBalance: amount), terms: terms) else { return false }
+			if terms.rateE8 != nil, !press.triedToLeave { addedLoanWithRate(id, name) }
+			return true
+		}
+		var rate: InterestRateDraft?
+		if kind == .savings, !savings.isEmpty {
+			guard let typed = savings.draft() else { return false }
+			rate = typed
+		}
+		guard !linesToRead.stops(read) else { return false }
+		return await model.create(name: name, kind: kind, startingBalance: amount, savingsRate: rate)
 	}
 }
 
@@ -549,7 +596,7 @@ struct CloseAccountSheet: View {
 					}
 					Divider()
 					LabeledRow("Value") {
-						AmountTextField(field: closingValue, takesFocus: true) { _ in }
+						AmountTextField(field: closingValue, takesFocus: true)
 							.frame(width: 140)
 							.accessibilityIdentifier("closeAccount.value")
 					}
@@ -558,7 +605,7 @@ struct CloseAccountSheet: View {
 				if interest.interest?.savings != nil, interest.interest?.isOn == true {
 					GroupedRows {
 						LabeledRow(InterestWords.finalInterest) {
-							AmountTextField(field: finalInterest, takesFocus: false) { _ in }
+							AmountTextField(field: finalInterest, takesFocus: false)
 								.frame(width: 140)
 								.accessibilityIdentifier("closeAccount.finalInterest")
 						}
@@ -618,6 +665,7 @@ private struct WaitingFirst: View {
 struct OffBudgetFlipSheet: View {
 	let model: AccountsModel
 	let confirm: OffBudgetFlipConfirm
+	@State private var press = SavePress()
 	@State private var answers: InterestAnswers
 	@State private var envelopes: [EnvelopeGroup] = []
 	@Environment(\.dismissTakeover) private var dismiss
@@ -644,6 +692,7 @@ struct OffBudgetFlipSheet: View {
 				if let problem = model.flipProblem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("flip.problem")
+						.revealsInDialog("flip.problem")
 				}
 			}
 			.task(id: waiting == nil) { if waiting == nil { await model.refreshFlip() } }
@@ -652,14 +701,18 @@ struct OffBudgetFlipSheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("flip.cancel")
-			Button(confirm.action) {
-				Task { await model.confirmFlip() }
+			SaveButton(confirm.action, press: press) {
+				$press.save(confirm.action, lines: { model.flipConfirm?.linesToRead ?? confirm.linesToRead }, why: { model.flipProblem }) { read in
+					await model.confirmFlip(having: read)
+					return model.flipConfirm == nil
+				} then: { _ in }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
 			.disabled(!model.canFlip)
 			.accessibilityIdentifier("flip.confirm")
 		}
+		.readsBeforeSaving(confirm.linesToRead, $press)
 		.containerIdentifier("sheet.offBudgetFlip")
 	}
 

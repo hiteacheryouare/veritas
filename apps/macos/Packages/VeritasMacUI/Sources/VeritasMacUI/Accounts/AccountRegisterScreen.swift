@@ -140,6 +140,7 @@ struct AccountRegisterScreen: View {
 			tags: workspace.tagDirectory,
 			edit: { row in open(row) },
 			setTagColor: { tag, color in Task { await workspace.setTagColor(tag, color) } },
+			tagColor: { TagColorModel(workspace: workspace, tag: $0) },
 			manageTags: { workspace.perform(.manageTags) },
 			isReadOnly: register.isReadOnly
 		)

@@ -4,17 +4,17 @@
 //! an untouched file changes nothing.
 
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_actual::ExportMarks;
 use veritas_domain::{
 	BudgetData, CategoryKind, CategoryMeta, CategoryMetaRow, CivilDate, CoreError, Filing, Goal,
 	GoalNote, GoalStatus, InterestPeriod, Money, PeriodStatus, Row, ScheduleId, ScheduleMeta,
-	ScheduleMetaRow, SplitRole, TaxTag, goal_note,
+	ScheduleMetaRow, SplitRole, TaxTag, UnpaidFigure, goal_note,
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_engine::goals as engine;
-use veritas_rules::LinkedRows;
+use veritas_rules::{InterestBook, LinkedRows};
 
 use crate::filing::filing;
 use crate::wallet::CardRowEdit;
@@ -96,14 +96,54 @@ pub fn apply_actual_edits(
 	archived(data, &mut rows, &mut edits);
 	bills(data, marks, today, &mut rows, &mut edits)?;
 	tags(data, marks, &mut rows, &mut edits);
-	interest(data, &mut rows);
+	interest(data, today, &mut rows)?;
 	Ok((rows, edits))
 }
 
 /// Interest deleted in Actual, or moved to another account, is a skipped
 /// period, so it isn't added again. One changed or split there is the person's
 /// own figure (docs/finance/interest.md INT-13).
-fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
+fn interest(data: &BudgetData, today: CivilDate, rows: &mut Vec<Row>) -> Result<(), CoreError> {
+	let loans: BTreeSet<_> = data
+		.unpaid_figures
+		.values()
+		.map(|figure| &figure.account)
+		.collect();
+	let linked = LinkedRows::new(data);
+	let (book, _) = InterestBook::read(&linked, today, |account| loans.contains(account));
+	let mut dates = BTreeMap::new();
+	for loan in book.accounts() {
+		// One that can't be worked out keeps the entries it has.
+		for entry in book.entries(loan).unwrap_or_default() {
+			dates.extend(entry.unpaid.map(|id| (id, entry.end)));
+		}
+	}
+	for figure in data.unpaid_figures.values() {
+		if figure.transaction.is_none() {
+			continue;
+		}
+		let answer = match data.unpaid_row(figure) {
+			None => UnpaidFigure {
+				status: PeriodStatus::Rejected,
+				transaction: None,
+				computed: None,
+				..figure.clone()
+			},
+			Some(row) => {
+				let is_dated = dates.get(&figure.id).is_none_or(|on| *on == row.date);
+				let ours = figure.computed == Some(row.amount)
+					&& is_dated && row.split != SplitRole::Parent;
+				if figure.computed.is_none() || row.cleared || ours {
+					continue;
+				}
+				UnpaidFigure {
+					computed: None,
+					..figure.clone()
+				}
+			}
+		};
+		rows.push(Row::UnpaidFigure(answer.into()));
+	}
 	let deleted = data.interest_periods.values().filter(|period| {
 		period.status == PeriodStatus::Booked && data.interest_row(period).is_none()
 	});
@@ -111,7 +151,7 @@ fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
 	let changed = data.interest_periods.values().filter(|period| {
 		data.interest_row(period).is_some_and(|row| {
 			let ours = period.computed == Some(row.amount)
-				&& row.date == period.end
+				&& row.date == data.last_day(period)
 				&& row.split != SplitRole::Parent;
 			period.computed.is_some() && !row.cleared && !ours
 		})
@@ -136,6 +176,7 @@ fn interest(data: &BudgetData, rows: &mut Vec<Row>) {
 			.into(),
 		)
 	}));
+	Ok(())
 }
 
 fn goals(

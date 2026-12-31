@@ -198,8 +198,8 @@ struct WorkspaceView: View {
 		if model.settings?.folderIsUnavailable == true {
 			add(NoticeDismissals.backupFolderUnavailable, .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)
 		}
-		if model.overview?.scheduleProblem != nil {
-			add(NoticeDismissals.schedules, .warning, "We couldn't add the transactions set to auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action(BillWords.show(.bills)) { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
+		if let unadded = model.overview?.unaddedEntries {
+			add(NoticeDismissals.schedules, .warning, unadded.words, happened: today, action: model.destination == unadded.page ? nil : Notice.Action(unadded.showPage) { model.go(to: unadded.page) }, lasts: .untilItChanges)
 		}
 		if let overview = model.overview, let problem = overview.snapshotProblem {
 			add(NoticeDismissals.snapshots, .warning, SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), happened: "\(today)|\(problem)", action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }, lasts: .untilItChanges)
@@ -216,7 +216,7 @@ struct WorkspaceView: View {
 			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: model.destination == .screen(page) ? nil : show) { model.dismissBillReminder() })
 		}
 		if let result = model.withholdingResult {
-			items.append(NoticeItem(id: "withholdingResult", kind: .success, message: result, action: Notice.Action("Undo", identifier: "withholdingUndo") { Task { await model.undoWithholding() } }) { model.dismissWithholdingResult() })
+			items.append(NoticeItem(id: "withholdingResult", kind: .success, isJustDone: true, message: result, action: Notice.Action("Undo", identifier: "withholdingUndo") { Task { await model.undoWithholding() } }) { model.dismissWithholdingResult() })
 		}
 		return items
 	}

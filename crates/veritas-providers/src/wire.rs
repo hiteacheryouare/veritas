@@ -11,7 +11,7 @@ use veritas_domain::{
 	AccountGroupId, AccountId, CardId, CategoryGroupId, CategoryId, CivilDate, CoreError,
 	CustomReportId, DashboardPageId, GoalId, LoanPaymentPartId, Money, PayeeId, ProposalId,
 	ReportCardId, RuleId, ScenarioEventId, ScenarioId, ScheduleId, TagId, TransactionId,
-	ValuationId, WidgetId, YearMonth,
+	UnpaidFigureId, ValuationId, WidgetId, YearMonth,
 };
 
 use crate::ImportError;
@@ -185,6 +185,7 @@ wire_id!(
 	AccountGroupId,
 	AccountId,
 	CardId,
+	UnpaidFigureId,
 	CategoryGroupId,
 	CategoryId,
 	CustomReportId,

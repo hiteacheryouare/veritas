@@ -144,9 +144,11 @@ pub fn category_refusal(
 		None
 	}
 }
-/// PROP-4.1.1.
-pub const FROM_TO_BUDGET_EXPECT: &str = "To Budget isn't an envelope, so ask for this change again with toBudget instead of fromAvailable.";
-pub const TO_TO_BUDGET_EXPECT: &str = "To Budget isn't an envelope, so ask for this change again with toBudget instead of toAvailable.";
+/// PROP-4.1.1: the card's line, then the AI app's for each end.
+pub const TO_BUDGET_EXPECT_CARD: &str = "To Budget isn't an envelope, so the AI app has to send this change again with the To Budget figure it saw.";
+pub const FROM_TO_BUDGET_EXPECT: &str = "To Budget isn't an envelope, so send this change again with toBudget instead of fromAvailable.";
+pub const TO_TO_BUDGET_EXPECT: &str =
+	"To Budget isn't an envelope, so send this change again with toBudget instead of toAvailable.";
 
 /// What a reference names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,6 +268,12 @@ pub enum Check {
 	Unresolved(Vec<Unresolved>),
 	/// Something the change needs is gone or can't take it.
 	Invalid(String),
+	/// A refusal worded plainly for the card and with field names for the
+	/// AI app.
+	Worded {
+		card: &'static str,
+		ai: &'static str,
+	},
 }
 
 /// How `expect` amounts compare with the budget now.
@@ -513,10 +521,16 @@ pub fn resolve(
 					None
 				}
 				(Some(None), Some(_)) if expect.from_available.is_some() => {
-					return Check::Invalid(FROM_TO_BUDGET_EXPECT.to_owned());
+					return Check::Worded {
+						card: TO_BUDGET_EXPECT_CARD,
+						ai: FROM_TO_BUDGET_EXPECT,
+					};
 				}
 				(Some(_), Some(None)) if expect.to_available.is_some() => {
-					return Check::Invalid(TO_TO_BUDGET_EXPECT.to_owned());
+					return Check::Worded {
+						card: TO_BUDGET_EXPECT_CARD,
+						ai: TO_TO_BUDGET_EXPECT,
+					};
 				}
 				(Some(from), Some(to)) => Some(ResolvedOp::BudgetMove {
 					month: *month,
@@ -613,7 +627,7 @@ pub fn resolve(
 		} => {
 			let Some(entry) = vocabulary.transactions.get(transaction) else {
 				return Check::Invalid(
-					"We couldn't find that transaction in this budget. It may have been deleted."
+					"We couldn't find that transaction in this budget, so it may have been deleted."
 						.to_owned(),
 				);
 			};

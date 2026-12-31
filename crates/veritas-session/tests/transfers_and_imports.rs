@@ -619,7 +619,7 @@ fn an_imported_transfer_leg_is_tested_in_the_valued_account_it_lands_in() {
 		vec![(
 			AccountId::new("sav"),
 			date("2026-03-12"),
-			"This leaves Savings below 0. Enter its value after this transfer? (0 if it is gone.)"
+			"This leaves Savings below 0. What is it worth after this move? Enter 0 if it's gone."
 		)]
 	);
 

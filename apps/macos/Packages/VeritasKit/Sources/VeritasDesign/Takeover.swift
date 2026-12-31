@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The widths a takeover dialog comes in (design/system.md §5).
@@ -42,6 +43,7 @@ public final class TakeoverCenter {
 	@ObservationIgnored private var closeActions: [UUID: () -> Void] = [:]
 	@ObservationIgnored private var withUnsavedEdits: Set<UUID> = []
 	@ObservationIgnored private var answered: Set<UUID> = []
+	@ObservationIgnored private var leaving: [UUID: Leaving] = [:]
 
 	public init() {}
 
@@ -61,6 +63,7 @@ public final class TakeoverCenter {
 		closeActions[id] = nil
 		withUnsavedEdits.remove(id)
 		answered.remove(id)
+		_ = leaving.removeValue(forKey: id)?.isAllowed()
 		entry.onDismiss?()
 	}
 
@@ -70,12 +73,20 @@ public final class TakeoverCenter {
 	}
 
 	func requestClose(_ entry: Entry) {
-		if let action = closeActions[entry.id] { action() } else { entry.close() }
+		if let action = closeActions[entry.id] { action() } else { dismiss(entry.id) }
+	}
+
+	func leaving(_ id: UUID) -> Leaving {
+		if let known = leaving[id] { return known }
+		let new = Leaving()
+		if entries.contains(where: { $0.id == id }) { leaving[id] = new }
+		return new
 	}
 
 	/// A dialog that finishes work after it was closed has nothing left to close, and what's showing by then is another's.
 	func dismiss(_ id: UUID) {
-		entries.first { $0.id == id }?.close()
+		guard let entry = entries.first(where: { $0.id == id }), leaving[id]?.isAllowed() != false else { return }
+		entry.close()
 	}
 
 	func takesAnswer(_ id: UUID) -> Bool {
@@ -113,6 +124,20 @@ public final class TakeoverCenter {
 	}
 }
 
+// MARK: Leaving
+
+/// What a dialog or a popover asks before it closes. A save that's still being checked is taken back,
+/// and one that's writing keeps it open, because closing would look as if it had been undone.
+@MainActor
+public final class Leaving {
+	private var asks: [ObjectIdentifier: () -> Bool] = [:]
+
+	public func ask(_ owner: AnyObject, _ isAllowed: @escaping () -> Bool) { asks[ObjectIdentifier(owner)] = isAllowed }
+	public func forget(_ owner: AnyObject) { asks[ObjectIdentifier(owner)] = nil }
+
+	func isAllowed() -> Bool { asks.values.map { $0() }.allSatisfy(\.self) }
+}
+
 // MARK: Answering
 
 /// A confirm takes one answer. Its buttons stay on screen while it fades out, so a second
@@ -135,6 +160,9 @@ public struct TakeoverDismissAction: Sendable {
 public extension EnvironmentValues {
 	/// Closes the takeover this view sits in. Replaces `\.dismiss`, which only knows about system sheets.
 	@Entry var dismissTakeover = TakeoverDismissAction {}
+	@Entry var leaving: Leaving?
+	/// A line over a dialog's footer, which stays in view while the body scrolls.
+	@Entry var takeoverNote: AnyView?
 	/// The tallest a dialog's card may be in this window.
 	@Entry internal var takeoverMaxHeight: CGFloat = .infinity
 	@Entry internal var isSecondaryConfirmAction = false
@@ -241,20 +269,22 @@ public extension View {
 		}
 	}
 
-	/// The same for a value, like `.alert(_:isPresented:presenting:)`.
+	/// The same for a value, like `.alert(_:isPresented:presenting:)`. `ignoresOpeningPress` is for one that
+	/// opens again with new figures, which the press that answered the last one mustn't answer too.
 	func takeoverConfirm<Item, Actions: View>(
 		item: Binding<Item?>,
 		title: @escaping (Item) -> String,
 		message: @escaping (Item) -> String? = { _ in nil },
 		cancelTitle: String? = "Cancel",
 		cancelTakesReturn: Bool = false,
+		ignoresOpeningPress: Bool = false,
 		option: @escaping (Item) -> ConfirmOption? = { _ in nil },
 		@ViewBuilder actions: @escaping (Item) -> Actions
 	) -> some View {
 		let isPresented = Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
 		return modifier(TakeoverPresentation(isPresented: isPresented, size: .confirm, onDismiss: nil, snapshot: { item.wrappedValue }) { captured in
 			let value = item.wrappedValue ?? captured
-			TakeoverConfirm(title: title(value), message: message(value), option: option(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: nil) { actions(value) }
+			TakeoverConfirm(title: title(value), message: message(value), option: option(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, ignoresOpeningPress: ignoresOpeningPress, onCancel: nil) { actions(value) }
 		})
 	}
 }
@@ -273,7 +303,13 @@ private struct TakeoverPresentation<Snapshot, Body: View>: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.onChange(of: isPresented, initial: true) { _, shown in
-				if shown { present() } else { center?.remove(id) }
+				if shown {
+					// One opened again while the last still fades out is a new dialog, not that one with what it held.
+					id = UUID()
+					present()
+				} else {
+					center?.remove(id)
+				}
 			}
 			.onChange(of: WindowTraits(environment)) {
 				if isPresented { present() }
@@ -413,6 +449,8 @@ private struct TakeoverLayer: View {
 		let (center, id) = (center, entry.id)
 		values.colorScheme = colorScheme
 		values.dismissTakeover = TakeoverDismissAction { center.dismiss(id) }
+		values.leaving = center.leaving(id)
+		values.takeoverNote = nil
 		values.takeoverAnswer = TakeoverAnswer(isTaken: { !center.takesAnswer(id) }, take: { center.answer(id) })
 		values.isEnabled = isTop
 		values.takeoverMaxHeight = height ?? maxHeight
@@ -463,28 +501,38 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	let title: String
 	let tone: TakeoverTone?
 	let scrolls: Bool
+	let scrollsWithKeys: Bool
 	let onClose: (() -> Void)?
 	let content: Content
 	let footer: Footer
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.takeoverMaxHeight) private var maxHeight
+	@Environment(\.takeoverNote) private var note
 	@Environment(\.rendersOffscreen) private var rendersOffscreen
 	@Environment(\.colorSchemeContrast) private var contrast
 	@State private var bandHeight: CGFloat = 0
 	@State private var bodyHeight: CGFloat?
 	@State private var isOverflowing = false
 	@State private var titleRowHeight = Self.titleHeight
+	@State private var noteHeight: CGFloat = 0
 	@State private var closeID = UUID()
+	@State private var revealed: [Revealed] = []
+	@State private var lastRevealed: String?
+	@State private var position = ScrollPosition()
+	@State private var typing = DialogTyping()
+	@State private var reach = DialogReach()
 
 	static var titleHeight: CGFloat { 56 }
 	static var footerHeight: CGFloat { 64 }
 
 	/// `scrolls: false` for a body that scrolls on its own (a list or a table) or lays out two panes.
+	/// `scrollsWithKeys` for a long list with nothing in it to focus: the arrows and Page Up and Page Down scroll it, and its scroll bar shows as it opens.
 	/// `onClose` runs instead of a plain close when × or Esc is used, for a dialog whose Cancel does more.
-	public init(_ title: String, tone: TakeoverTone? = nil, scrolls: Bool = true, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+	public init(_ title: String, tone: TakeoverTone? = nil, scrolls: Bool = true, scrollsWithKeys: Bool = false, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
 		self.title = title
 		self.tone = tone
 		self.scrolls = scrolls
+		self.scrollsWithKeys = scrollsWithKeys
 		self.onClose = onClose
 		self.content = content()
 		self.footer = footer()
@@ -500,10 +548,26 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 					.padding(Spacing.s5)
 					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 			}
-			if Footer.self != EmptyView.self {
-				footerRow
+			VStack(spacing: 0) {
+				if let note {
+					note
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.padding(.horizontal, Spacing.s5)
+						.padding(.top, Spacing.s3)
+						.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteHeight = $0 }
+				}
+				if Footer.self != EmptyView.self {
+					footerRow
+				}
+			}
+			.overlay(alignment: .top) {
+				Rectangle()
+					.fill(Color.separator)
+					.frame(height: 1)
+					.opacity(isOverflowing && Footer.self != EmptyView.self ? 1 : 0)
 			}
 		}
+		.modifier(ScrollsWithKeys(isOn: scrollsWithKeys, position: $position, reach: reach))
 		.takeoverCloseAction(onClose.map { TakeoverCloseAction(id: closeID, run: $0) })
 	}
 
@@ -568,15 +632,34 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	}
 
 	private var scrollingBody: some View {
-		let chrome = (tone == nil ? titleRowHeight : bandHeight) + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
+		let chrome = (tone == nil ? titleRowHeight : bandHeight) + (Footer.self == EmptyView.self ? 0 : Self.footerHeight) + (note == nil ? 0 : noteHeight)
 		let available: CGFloat? = maxHeight.isFinite ? max(maxHeight - chrome, 0) : nil
-		return ScrollView {
-			content
-				.padding(Spacing.s5)
-				.frame(maxWidth: .infinity, alignment: .topLeading)
-				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+		return ScrollViewReader { scroller in
+			ScrollView {
+				content
+					.padding(Spacing.s5)
+					.frame(maxWidth: .infinity, alignment: .topLeading)
+					.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+					.coordinateSpace(.named(DialogReveal.space))
+					.background { DialogTypingProbe(typing: typing) }
+			}
+			.scrollPosition($position)
+			.onPreferenceChange(RevealedKey.self) { [$revealed] in $revealed.wrappedValue = $0 }
+			.onChange(of: revealed.map(\.id)) { old, new in
+				guard let first = new.first(where: { !old.contains($0) }) else { return }
+				lastRevealed = first
+				Task { Motion.perform(.fast) { reveal(first, with: scroller) } }
+			}
+			// The line over the footer takes its room from the body, which can hide what it's about.
+			.onScrollGeometryChange(for: CGFloat.self, of: \.containerSize.height) { before, now in
+				guard note != nil, now < before, let lastRevealed, revealed.contains(where: { $0.id == lastRevealed }) else { return }
+				Task { Motion.perform(.fast) { reveal(lastRevealed, with: scroller) } }
+			}
 		}
 		.scrollBounceBehavior(.basedOnSize)
+		.scrollIndicatorsFlash(onAppear: scrollsWithKeys)
+		.onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { _, visible in reach.visible = visible }
+		.onScrollGeometryChange(for: CGFloat.self, of: \.contentSize.height) { _, height in reach.height = height }
 		.onScrollGeometryChange(for: Bool.self) { geometry in
 			geometry.contentSize.height > geometry.containerSize.height + 1
 				&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
@@ -584,6 +667,14 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 			isOverflowing = overflowing
 		}
 		.frame(height: bodyHeight.map { height in available.map { min(height, $0) } ?? height } ?? available)
+	}
+
+	private func reveal(_ id: String, with scroller: ScrollViewProxy) {
+		guard let warning = revealed.first(where: { $0.id == id })?.frame, let (field, visible) = typing.place() else {
+			scroller.scrollTo(id)
+			return
+		}
+		position.scrollTo(y: DialogReveal.offset(of: warning, from: visible, keeping: field))
 	}
 
 	private var footerRow: some View {
@@ -594,12 +685,140 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 		.controlSize(.large)
 		.padding(.horizontal, Spacing.s5)
 		.frame(height: Self.footerHeight)
-		.overlay(alignment: .top) {
-			Rectangle()
-				.fill(Color.separator)
-				.frame(height: 1)
-				.opacity(isOverflowing ? 1 : 0)
+	}
+}
+
+/// How far a dialog's body reaches, for the keys that scroll it.
+@MainActor
+private final class DialogReach {
+	var visible = CGRect.zero
+	var height: CGFloat = 0
+}
+
+private struct ScrollsWithKeys: ViewModifier {
+	let isOn: Bool
+	@Binding var position: ScrollPosition
+	let reach: DialogReach
+	@FocusState private var hasKeys: Bool
+
+	func body(content: Content) -> some View {
+		if isOn {
+			content
+				.focusable()
+				.focusEffectDisabled()
+				.focused($hasKeys)
+				.onAppear { Task { hasKeys = true } }
+				.onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .home, .end], action: scroll)
+		} else {
+			content
 		}
+	}
+
+	private func scroll(_ press: KeyPress) -> KeyPress.Result {
+		guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]) else { return .ignored }
+		let top = reach.visible.minY, page = max(Size.row, reach.visible.height - Size.row)
+		let end = max(0, reach.height - reach.visible.height)
+		let next = switch press.key {
+		case .upArrow: top - Size.row
+		case .downArrow: top + Size.row
+		case .pageUp: top - page
+		case .pageDown: top + page
+		case .home: 0.0
+		default: end
+		}
+		position.scrollTo(y: min(max(0, next), end))
+		return .handled
+	}
+}
+
+private struct Revealed: Equatable, Sendable {
+	let id: String
+	/// Where it is in the dialog's body.
+	let frame: CGRect
+}
+
+private struct RevealedKey: PreferenceKey {
+	static let defaultValue: [Revealed] = []
+	static func reduce(value: inout [Revealed], nextValue: () -> [Revealed]) {
+		value += nextValue()
+	}
+}
+
+public extension View {
+	/// For a warning or a refusal in a dialog, which can be below what a small window shows. The dialog
+	/// scrolls to it when it first appears, and not again when its words change. Of two at once it shows the first.
+	/// While someone types, the dialog goes only as far as leaves their field in view.
+	func revealsInDialog(_ id: String) -> some View {
+		self.id(id).background {
+			GeometryReader { proxy in
+				Color.clear.preference(key: RevealedKey.self, value: [Revealed(id: id, frame: proxy.frame(in: .named(DialogReveal.space)))])
+			}
+		}
+	}
+}
+
+enum DialogReveal {
+	static let space = "takeover.body"
+
+	/// The least scrolling that shows `warning` clear of the footer, stopped where it would take `field` out of view.
+	static func offset(of warning: CGRect, from visible: CGRect, keeping field: CGRect?) -> CGFloat {
+		let end = warning.maxY + Spacing.s3
+		var top = visible.minY
+		if end > visible.maxY { top = min(end - visible.height, warning.minY) }
+		if warning.minY < top { top = warning.minY }
+		guard let field else { return top }
+		return min(max(top, field.maxY - visible.height), field.minY)
+	}
+}
+
+/// The field being typed in inside a dialog's body. A field that only has the keys isn't one: AppKit says
+/// editing begins with the first character.
+@MainActor
+private final class DialogTyping {
+	weak var body: NSView?
+	private weak var editor: NSText?
+
+	func began(in editor: NSText?) {
+		if editor?.window === body?.window { self.editor = editor }
+	}
+
+	func ended(in editor: NSText?) {
+		if editor === self.editor { self.editor = nil }
+	}
+
+	/// The row of the field being typed in, if there is one, and what the dialog shows, both in the body's own coordinates.
+	func place() -> (field: CGRect?, visible: CGRect)? {
+		guard let body, let scroll = body.enclosingScrollView else { return nil }
+		let visible = scroll.contentView.convert(scroll.contentView.bounds, to: body)
+		guard let editor else { return (nil, visible) }
+		let field = editor.delegate as? NSView ?? editor
+		guard field.isDescendant(of: scroll) else { return (nil, visible) }
+		return (field.convert(field.bounds, to: body).insetBy(dx: 0, dy: -Spacing.s3), visible)
+	}
+}
+
+private struct DialogTypingProbe: NSViewRepresentable {
+	let typing: DialogTyping
+
+	func makeNSView(context: Context) -> NSView {
+		let view = Probe()
+		typing.body = view
+		let center = NotificationCenter.default
+		center.addObserver(view, selector: #selector(Probe.began), name: NSText.didBeginEditingNotification, object: nil)
+		center.addObserver(view, selector: #selector(Probe.ended), name: NSText.didEndEditingNotification, object: nil)
+		view.typing = typing
+		return view
+	}
+
+	func updateNSView(_ view: NSView, context: Context) {}
+
+	final class Probe: NSView {
+		var typing: DialogTyping?
+		override var isFlipped: Bool { true }
+		override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+		@objc func began(_ note: Notification) { typing?.began(in: note.object as? NSText) }
+		@objc func ended(_ note: Notification) { typing?.ended(in: note.object as? NSText) }
 	}
 }
 
@@ -688,8 +907,10 @@ struct TakeoverConfirm<Actions: View>: View {
 	var option: ConfirmOption?
 	let cancelTitle: String?
 	let cancelTakesReturn: Bool
+	var ignoresOpeningPress = false
 	let onCancel: (() -> Void)?
 	@ViewBuilder let actions: () -> Actions
+	@State private var opening = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.takeoverAnswer) private var answer
 	@Environment(\.takeoverMaxHeight) private var maxHeight
@@ -698,6 +919,12 @@ struct TakeoverConfirm<Actions: View>: View {
 	@State private var messageHeight: CGFloat = 0
 	@State private var actionsHeight: CGFloat = 0
 	@State private var optionHeight: CGFloat = 0
+
+	private var actionAnswer: TakeoverAnswer {
+		guard ignoresOpeningPress else { return answer }
+		let (answer, opening) = (answer, $opening)
+		return TakeoverAnswer(isTaken: { answer.isTaken() || opening.wrappedValue.isStillArriving() }, take: answer.take)
+	}
 
 	private var messageRoom: CGFloat {
 		let optionRoom = option == nil ? 0 : optionHeight + Spacing.s3
@@ -751,6 +978,7 @@ struct TakeoverConfirm<Actions: View>: View {
 					}
 				}
 				.buttonStyle(ConfirmActionStyle())
+				.environment(\.takeoverAnswer, actionAnswer)
 			}
 			.controlSize(.large)
 			.padding(.top, Spacing.s3)
@@ -766,6 +994,7 @@ struct TakeoverConfirm<Actions: View>: View {
 					.accessibilityHidden(true)
 			}
 		}
+		.onAppear { opening.shown() }
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("takeover.confirm")
 		.takeoverCloseAction(onCancel == nil ? nil : TakeoverCloseAction(id: closeID) { cancel() })

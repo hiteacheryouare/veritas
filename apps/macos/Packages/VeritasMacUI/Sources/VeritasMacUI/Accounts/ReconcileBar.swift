@@ -87,8 +87,8 @@ struct ReconcileBar: View {
 
 	private func figures(_ result: Reconciliation) -> some View {
 		HStack(spacing: Spacing.s4) {
-			LabeledFigure(title: "Cleared", value: format.amount(result.cleared))
-			LabeledFigure(title: "Difference", value: format.amount(result.difference))
+			LabeledFigure(title: "Cleared", value: format.reconciling(result.cleared))
+			LabeledFigure(title: "Difference", value: format.reconciling(result.difference))
 				.foregroundStyle(result.difference == 0 ? Color.moneyAvailable : Color.moneyOverspent)
 				.accessibilityIdentifier("reconcile.difference")
 		}

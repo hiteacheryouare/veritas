@@ -243,15 +243,13 @@ fn unmarked(note: Option<&str>) -> Option<Option<String>> {
 }
 
 fn loan_interest_rows(data: &BudgetData) -> Vec<TransactionId> {
-	data.interest_periods
-		.values()
-		.filter(|period| {
+	data.added_interest_rows()
+		.filter(|entry| {
 			data.account_interest
-				.get(&period.account)
+				.get(&entry.row.account)
 				.is_some_and(|settings| settings.is_loan())
 		})
-		.filter_map(|period| data.interest_row(period))
-		.map(|row| row.id.clone())
+		.map(|entry| entry.row.id.clone())
 		.collect()
 }
 
@@ -268,25 +266,30 @@ fn write_interest_notes(conn: &Connection, budget: &BudgetData) -> Result<(), Co
 }
 
 fn remove_interest_notes(conn: &Connection) -> Result<(), CoreError> {
-	for table in ["veritas_interest_period", "veritas_account_interest"] {
-		if !table_exists(conn, table)? {
-			return Ok(());
-		}
+	if !table_exists(conn, "veritas_account_interest")? {
+		return Ok(());
 	}
-	let notes = pairs(
-		conn,
-		"SELECT t.id, t.notes FROM transactions t
-		 JOIN veritas_interest_period p ON p.transaction_id = t.id
-		 JOIN veritas_account_interest a ON a.account_id = p.account_id
-		 WHERE a.loan_method IS NOT NULL AND typeof(t.notes) = 'text'",
-	)?;
-	for (id, note) in notes {
-		if let Some(note) = unmarked(Some(&note)) {
-			conn.execute(
-				"UPDATE transactions SET notes = ?2 WHERE id = ?1",
-				params![id, note],
-			)
-			.map_err(storage)?;
+	for table in ["veritas_interest_period", "veritas_unpaid_figure"] {
+		if !table_exists(conn, table)? {
+			continue;
+		}
+		let notes = pairs(
+			conn,
+			&format!(
+				"SELECT t.id, t.notes FROM transactions t
+				 JOIN {table} p ON p.transaction_id = t.id
+				 JOIN veritas_account_interest a ON a.account_id = p.account_id
+				 WHERE a.loan_method IS NOT NULL AND typeof(t.notes) = 'text'"
+			),
+		)?;
+		for (id, note) in notes {
+			if let Some(note) = unmarked(Some(&note)) {
+				conn.execute(
+					"UPDATE transactions SET notes = ?2 WHERE id = ?1",
+					params![id, note],
+				)
+				.map_err(storage)?;
+			}
 		}
 	}
 	Ok(())

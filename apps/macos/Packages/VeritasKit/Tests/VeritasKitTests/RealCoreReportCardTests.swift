@@ -145,7 +145,7 @@ struct RealCoreReportCardTests {
 			#expect(workspace.alert != nil, "it says the card wasn't added")
 			workspace.alert = nil
 			#expect([editor.config, adding.config] == typed)
-			#expect(editor.canSave && adding.canSave && !editor.isSaving)
+			#expect(editor.hasChanges && editor.problem == nil && adding.problem == nil && !editor.isSaving)
 			#expect(editor.preview?.config == typed[0], "the preview still shows what was typed")
 			await model.load()
 			#expect(model.sheet == sheet)
@@ -278,6 +278,21 @@ struct RealCoreReportCardTests {
 		}
 	}
 
+	@Test func anEnvelopePickedAfterTheCheckIsTheOneItsFiledUnder() async throws {
+		try await RealBudget.with { budget in
+			let fix = PaymentFixModel(workspace: budget.workspace, drill: .card(first: "2026-01-01", last: "2026-12-31", line: .unsorted(categoryId: AllFeatures.emergencyFund)))
+			await fix.load()
+			let payment = try #require(fix.payment)
+			fix.purpose.answer = .other
+			await fix.purpose.choose(AllFeatures.household)
+			try #require(await budget.workspace.perform(.renameCategory(categoryId: AllFeatures.household, name: "House")))
+			await fix.purpose.refreshChoices()
+			await fix.purpose.choose(AllFeatures.groceries)
+			_ = await fix.save()
+			#expect(await budget.workspace.report { try await $0.registerRow(payment.id) }?.categoryId == AllFeatures.groceries, "\(fix.problem ?? "")")
+		}
+	}
+
 	@Test func aSplitsLineIsLeftToItsOwnTransaction() async throws {
 		try await RealBudget.with { budget in
 			let fix = PaymentFixModel(workspace: budget.workspace, drill: .card(first: "2026-01-01", last: "2026-12-31", line: .unreviewedOut))
@@ -389,7 +404,7 @@ struct ReportFailureTests {
 			editor.config.period = .lastMonths(count: 500)
 			#expect(await editor.save() == false)
 			#expect(editor.refusal != nil && editor.problem == nil && editor.preview != nil)
-			#expect(editor.canSave, "the same settings can be saved again")
+			#expect(editor.hasChanges && editor.problem == nil, "the same settings can be saved again")
 			#expect(await editor.save() == false && editor.refusal != nil)
 			editor.config.period = .lastMonths(count: 6)
 			#expect(editor.refusal == nil)

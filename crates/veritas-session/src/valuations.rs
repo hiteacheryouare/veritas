@@ -631,7 +631,7 @@ fn below_zero_message(data: &BudgetData, account: &AccountId) -> String {
 		.accounts
 		.get(account)
 		.map_or("", |found| found.name.as_str());
-	format!("This leaves {name} below 0. Enter its value after this transfer? (0 if it is gone.)")
+	format!("This leaves {name} below 0. What is it worth after this move? Enter 0 if it's gone.")
 }
 
 /// VAL-8.4 after an import: `rows` are what the import writes, planned on
@@ -962,7 +962,7 @@ pub fn review_line(data: &BudgetData, valuation: &AssetValuation) -> Option<Stri
 	let date = date_text(valuation.date);
 	Some(match valuation.previous_value {
 		Some(old) if old != valuation.value => format!(
-			"Value on {date} reads {new} in this file. Veritas had {}.",
+			"Value on {date} reads {new} in this file. We had {}.",
 			money_text(data, old.minor())
 		),
 		_ => format!("Value on {date} reads {new} in this file."),

@@ -241,14 +241,23 @@ public final class UpdateAllValuesModel: Identifiable {
 		public var isSame = false
 		public var stopsAsking = false
 		public var text = "" {
-			didSet { if text != oldValue, !isBlank { isSame = false } }
+			didSet {
+				guard text != oldValue else { return }
+				question.typedAnother()
+				if !isBlank { isSame = false }
+			}
 		}
+		fileprivate var question: LoanRateQuestion
 
 		init(id: String, name: String, check: LoanRateCheck) {
 			self.id = id
 			self.name = name
 			self.check = check
+			question = LoanRateQuestion(known: check.rateE8)
 		}
+
+		/// A new rate above 100%, once they have tried to save it.
+		public func rateWarning(_ words: InterestWords) -> String? { isSame || stopsAsking ? nil : question.asked.map(words.aboveAHundred) }
 
 		var isBlank: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
 	}
@@ -257,6 +266,7 @@ public final class UpdateAllValuesModel: Identifiable {
 	public private(set) var rows: [Row] = []
 	public private(set) var rates: [RateRow] = []
 	public private(set) var hasLoaded = false
+	public private(set) var isSaving = false
 	public private(set) var problem: String?
 
 	@ObservationIgnored private let workspace: WorkspaceModel
@@ -283,14 +293,24 @@ public final class UpdateAllValuesModel: Identifiable {
 		hasLoaded = true
 	}
 
+	/// Each loan's warning with its name, for VoiceOver.
+	public var rateWarnings: [String] { rates.compactMap(namedWarning) }
+
+	private func namedWarning(_ row: RateRow) -> String? { row.rateWarning(words).map { "\(row.name): \($0)" } }
+
 	/// "{value} on {date}", the row's last stated value.
 	public func lastLine(_ row: Row) -> String? {
 		guard let value = row.status.latestValue, let date = row.status.latestDate else { return nil }
 		return "\(format.currency(value)) on \(RegisterDates.full(date))"
 	}
 
+	public var linesToRead: LinesToRead { LinesToRead(warnings: Dictionary(uniqueKeysWithValues: rates.map { ($0.id, namedWarning($0)) })) }
+
 	@discardableResult
-	public func save() async -> Bool {
+	public func save(having read: LinesToRead) async -> Bool {
+		guard !isSaving else { return false }
+		isSaving = true
+		defer { isSaving = false }
 		var values: [AccountValue] = []
 		for row in rows where !row.isBlank {
 			guard let value = await row.field.commit() else {
@@ -306,15 +326,17 @@ public final class UpdateAllValuesModel: Identifiable {
 			} else if row.isSame {
 				answers.append(AccountRateAnswer(accountId: row.id, answer: .still))
 			} else if !row.isBlank {
-				let read = readInterestRate(text: row.text)
-				guard case .rate(let rateE8) = read else {
-					problem = InterestWords.problem(read, typed: row.text).map { "\(row.name): \($0)" }
+				let typed = readLoanRate(text: row.text)
+				guard case .rate(let rateE8) = typed else {
+					problem = InterestWords.problem(typed, typed: row.text, isLoan: true).map { "\(row.name): \($0)" }
 					return false
 				}
+				row.question.ask(about: rateE8)
 				answers.append(AccountRateAnswer(accountId: row.id, answer: .new(rateE8: rateE8)))
 			}
 		}
 		problem = nil
+		guard !linesToRead.stops(read) else { return false }
 		guard !values.isEmpty || !answers.isEmpty else { return true }
 		return await workspace.perform(.updateAssetValues(values: values, today: today, rates: answers), inline: { problem = $0 })
 	}

@@ -1,7 +1,7 @@
 use chrono::Months;
 use veritas_domain::{
 	AccountId, AccountInterest, AccountMetaRow, AccountRate, BudgetData, CivilDate, CoreError,
-	LoanMethod, MAX_RATE_E8, RateBasis, Row, SpanReason,
+	LoanMethod, MAX_SAVINGS_RATE_E8, RateBasis, Row, SpanReason,
 };
 
 use super::{invalid, off, put_rate, put_settings, remove_rate, settings_of, words};
@@ -21,9 +21,14 @@ fn checked(
 	data: &BudgetData,
 	account: &AccountId,
 	entry: &RateEntry,
+	most: i64,
 ) -> Result<AccountRate, CoreError> {
-	if !(0..=MAX_RATE_E8).contains(&entry.rate_e8) {
-		return Err(invalid(words::RATE_RANGE));
+	if !(0..=most).contains(&entry.rate_e8) {
+		return Err(invalid(if most > MAX_SAVINGS_RATE_E8 {
+			words::LOAN_RATE_RANGE
+		} else {
+			words::SAVINGS_RATE_RANGE
+		}));
 	}
 	let settings = data.account_interest.get(account);
 	let loan = settings.is_some_and(AccountInterest::is_loan);
@@ -58,19 +63,20 @@ pub fn set_rate(
 			return Err(invalid(words::NOT_TRACKED));
 		}
 	}
-	put_new(data, account, entry, None, today)
+	put_new(data, account, entry, None, data.max_rate_of(account), today)
 }
 
 /// [`set_rate`], for a command that turns interest on with it. `gone` is an
-/// entry it takes the place of.
+/// entry it takes the place of, and `most` the highest rate it can have.
 pub(super) fn put_new(
 	data: &BudgetData,
 	account: &AccountId,
 	entry: &RateEntry,
 	gone: Option<&AccountRate>,
+	most: i64,
 	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	let rate = checked(data, account, entry)?;
+	let rate = checked(data, account, entry, most)?;
 	if data.account_rates.get(&rate.key()) == Some(&rate) {
 		return Ok(Vec::new());
 	}
@@ -117,7 +123,8 @@ pub fn replace_rate(
 	crate::accounts::live_account(data, account)?;
 	let gone = (entry.from != from).then_some(old);
 	let mut rows: Vec<Row> = gone.map(remove_rate).into_iter().collect();
-	rows.extend(put_new(data, account, entry, gone, today)?);
+	let most = data.max_rate_of(account);
+	rows.extend(put_new(data, account, entry, gone, most, today)?);
 	Ok(rows)
 }
 

@@ -39,8 +39,8 @@ const OUTSIDE_BUDGET: &str =
 	"This transaction is in an off-budget account, so it can't have an envelope.";
 const SPLIT_PARENT: &str =
 	"This transaction is split, so the envelope has to go on one of its lines.";
-const FROM_TO_BUDGET_CHECK: &str = "To Budget isn't an envelope, so ask for this change again with toBudget instead of fromAvailable.";
-const TO_TO_BUDGET_CHECK: &str = "To Budget isn't an envelope, so ask for this change again with toBudget instead of toAvailable.";
+const FROM_TO_BUDGET_CHECK: &str = "To Budget isn't an envelope, so the AI app has to send this change again with the To Budget figure it saw.";
+const TO_TO_BUDGET_CHECK: &str = FROM_TO_BUDGET_CHECK;
 
 fn ym(year: i32, month: u32) -> Month {
 	Month { year, month }

@@ -227,8 +227,7 @@ struct StepFooter<Actions: View>: View {
 		.padding(.horizontal, Spacing.s7)
 		.padding(.top, Spacing.s3)
 		.padding(.bottom, isShort ? Spacing.s5 : Spacing.s7)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("onboarding.actions")
+		.containerIdentifier("onboarding.actions")
 	}
 }
 

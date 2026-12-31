@@ -25,6 +25,8 @@ struct SuggestionCard: View {
 	let isSelected: Bool
 	/// The first reason on the page says whose words it is; the rest only carry the label.
 	let explainsReason: Bool
+	/// Why the last Approve saved nothing.
+	var stopLine: String?
 	@Binding var showsDetails: Bool
 	let approve: () -> Void
 	let dismiss: () -> Void
@@ -52,6 +54,9 @@ struct SuggestionCard: View {
 			if let problem = model.cardProblems[suggestion.id] {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("suggestion.problem.\(card.changeId)")
+			} else if let stopLine {
+				WarningLine(stopLine)
+					.accessibilityIdentifier("suggestion.stopped.\(card.changeId)")
 			}
 			Divider().overlay(Color.separator)
 			footer
@@ -178,9 +183,9 @@ private struct SuggestionFigures: View {
 								.foregroundStyle(.textSecondary)
 								.frame(maxWidth: .infinity, alignment: .leading)
 							if let before = row.before {
-								figure(before)
+								BeforeFigure(before)
 									.gridColumnAlignment(.trailing)
-								arrow
+								ChangeArrow()
 							}
 							after(row)
 								.gridColumnAlignment(.trailing)
@@ -198,8 +203,8 @@ private struct SuggestionFigures: View {
 								.fixedSize(horizontal: false, vertical: true)
 							HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 								if let before = row.before {
-									figure(before)
-									arrow
+									BeforeFigure(before)
+									ChangeArrow()
 								}
 								after(row)
 							}
@@ -214,28 +219,13 @@ private struct SuggestionFigures: View {
 		}
 	}
 
-	private var arrow: some View {
-		Image(systemName: "arrow.right")
-			.imageScale(.small)
-			.foregroundStyle(.textTertiary)
-	}
-
-	private func figure(_ text: String) -> some View {
-		Text(text)
-			.font(.figures(.body))
-			.foregroundStyle(.textSecondary)
-			.fixedSize()
-	}
-
 	private func after(_ row: Row) -> some View {
 		HStack(spacing: Spacing.s1) {
 			if let symbol = row.tone?.symbol {
 				Image(systemName: symbol)
 					.imageScale(.small)
 			}
-			Text(row.after)
-				.font(.figures(.body, weight: .semibold))
-				.fixedSize()
+			AfterFigure(row.after)
 		}
 		.foregroundStyle(row.tone.map { Color($0.text) } ?? .textPrimary)
 	}
@@ -263,8 +253,7 @@ private struct SuggestionReason: View {
 		}
 		.font(.text(.body))
 		.fixedSize(horizontal: false, vertical: true)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("suggestion.reason")
+		.containerIdentifier("suggestion.reason")
 	}
 }
 

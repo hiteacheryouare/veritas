@@ -1144,7 +1144,7 @@ fn fill_interest(data: &mut BudgetData, wanted: fn(&Row) -> bool) {
 }
 
 /// One table filled at a time, by its `veritas_*` name.
-const ACTUAL_TABLES: [(&str, Fill); 28] = [
+const ACTUAL_TABLES: [(&str, Fill); 29] = [
 	("veritas_account_interest", |d| {
 		fill_interest(d, |row| matches!(row, Row::AccountInterest(_)));
 	}),
@@ -1153,6 +1153,9 @@ const ACTUAL_TABLES: [(&str, Fill); 28] = [
 	}),
 	("veritas_interest_period", |d| {
 		fill_interest(d, |row| matches!(row, Row::InterestPeriod(_)));
+	}),
+	("veritas_unpaid_figure", |d| {
+		fill_interest(d, |row| matches!(row, Row::UnpaidFigure(_)));
 	}),
 	("veritas_interest_span", |d| {
 		fill_interest(d, |row| matches!(row, Row::InterestSpan(_)));

@@ -133,6 +133,7 @@ fn a_file_from_before_rates_had_history_keeps_its_loan_rate() {
 		"account_rates",
 		"interest_spans",
 		"interest_periods",
+		"account_unpaid_figures",
 	] {
 		budget.remove(key);
 	}

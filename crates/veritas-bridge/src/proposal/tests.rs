@@ -202,8 +202,12 @@ fn an_unknown_op_is_unsupported_and_the_rest_still_reads() {
 	.unwrap();
 	assert_eq!(read.changes[0].body, Err(Problem::Unsupported));
 	assert_eq!(
-		Problem::Unsupported.message("account.close"),
+		Problem::Unsupported.ai_message("account.close"),
 		"We can't make this kind of change (account.close)."
+	);
+	assert_eq!(
+		Problem::Unsupported.message(),
+		"We can't make this kind of change."
 	);
 	assert!(read.changes[1].body.is_ok());
 }
@@ -294,7 +298,18 @@ fn goal_update_tells_null_from_absent() {
 			..
 		})
 	));
-	problem(json!({"id": "c1", "op": "goal.update", "goal": {"name": "Trip"}, "reason": "r"}));
+	let neither =
+		one(json!({"id": "c1", "op": "goal.update", "goal": {"name": "Trip"}, "reason": "r"}))
+			.body
+			.unwrap_err();
+	assert_eq!(
+		neither.message(),
+		"A goal change needs a new target, a new date, or both."
+	);
+	assert_eq!(
+		neither.ai_message("goal.update"),
+		"A goal update needs a new target, a new targetDate, or both."
+	);
 }
 
 #[test]
@@ -702,6 +717,10 @@ fn the_prompt_carries_the_rounded_expect_line_word_for_word() {
 fn refused_with(change: Value, vocabulary: &Vocabulary) -> String {
 	match resolve(&op(change), vocabulary, &[], &()) {
 		Check::Invalid(message) => message,
+		Check::Worded { card, ai } => {
+			assert_eq!(card, TO_BUDGET_EXPECT_CARD);
+			ai.to_owned()
+		}
 		other => panic!("expected a refusal, got {other:?}"),
 	}
 }
@@ -709,7 +728,11 @@ fn refused_with(change: Value, vocabulary: &Vocabulary) -> String {
 #[test]
 fn an_expect_on_a_to_budget_end_is_refused_not_skipped() {
 	let spec = include_str!("../../../../docs/finance/proposals.md");
-	for message in [FROM_TO_BUDGET_EXPECT, TO_TO_BUDGET_EXPECT] {
+	for message in [
+		TO_BUDGET_EXPECT_CARD,
+		FROM_TO_BUDGET_EXPECT,
+		TO_TO_BUDGET_EXPECT,
+	] {
 		assert!(spec.contains(&format!("`{message}`")), "{message}");
 	}
 	let vocabulary = vocabulary();

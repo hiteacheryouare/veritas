@@ -125,7 +125,9 @@ pub fn summary(
 		Some("avgPerTransact") => SummaryContent::AveragePerTransaction,
 		Some("percentage") => SummaryContent::Percentage,
 		_ => {
-			return Err(CoreError::Invalid("Unsupported summary type".to_owned()));
+			return Err(CoreError::Invalid(
+				"We can't show this kind of summary.".to_owned(),
+			));
 		}
 	};
 	let mut amount = Money::ZERO;

@@ -1,7 +1,8 @@
 use veritas_domain::{
-	AccountId, AccountInterest, AccountRate, AddedInterest, CategoryId, CivilDate, InterestKind,
-	InterestPeriod, InterestSpan, LoanMethod, Money, PaidEvery, PeriodStatus, Posting, RateBasis,
-	Row, SavingsCompounding, SpanReason, TransactionId,
+	AccountId, AccountInterest, AccountRate, AddedInterest, CategoryId, CivilDate, HeldDays,
+	InterestKind, InterestPeriod, InterestSpan, LoanMethod, Money, PaidEvery, PeriodStatus,
+	Posting, RateBasis, Row, SavingsCompounding, SpanReason, TransactionId, UnpaidFigure,
+	UnpaidFigureId,
 };
 
 fn day(month: u32, day: u32) -> CivilDate {
@@ -31,7 +32,6 @@ pub fn interest_rows(
 		interest_day: 31,
 		accrue_from: day(1, 1),
 		periods_from: day(2, 1),
-		unpaid_at_start: None,
 		unpaid_asked_on: None,
 		rate_check_months: None,
 		rate_confirmed_on: None,
@@ -42,7 +42,6 @@ pub fn interest_rows(
 		first_due: None,
 		included_through: None,
 		set_up_paid: None,
-		left_unpaid: None,
 	};
 	let borrowed = AccountInterest {
 		account: loan.clone(),
@@ -52,7 +51,6 @@ pub fn interest_rows(
 			added: AddedInterest::Capitalizing,
 		},
 		interest_day: 15,
-		unpaid_at_start: Some(cents(2_315)),
 		unpaid_asked_on: Some(day(4, 11)),
 		rate_check_months: Some(12),
 		rate_confirmed_on: Some(day(1, 2)),
@@ -63,7 +61,6 @@ pub fn interest_rows(
 		first_due: Some(day(2, 1)),
 		included_through: Some(day(1, 25)),
 		set_up_paid: Some(day(1, 20)),
-		left_unpaid: Some((day(4, 10), cents(1_250))),
 		..settings.clone()
 	};
 	let rates = [
@@ -90,6 +87,7 @@ pub fn interest_rows(
 		status: PeriodStatus::Held,
 		transaction: None,
 		computed: None,
+		holds: None,
 	};
 	let answered = InterestPeriod {
 		start: day(1, 1),
@@ -97,9 +95,33 @@ pub fn interest_rows(
 		status: PeriodStatus::Booked,
 		transaction: Some(booked.clone()),
 		computed: Some(cents(3_664)),
+		holds: Some(HeldDays {
+			from: day(1, 1),
+			through: day(1, 31),
+		}),
 		..waiting.clone()
 	};
+	let typed = UnpaidFigure {
+		id: UnpaidFigureId::new("typed"),
+		account: loan.clone(),
+		never_paid: true,
+		day: day(4, 10),
+		figure: cents(9_000),
+		status: PeriodStatus::Booked,
+		computed: Some(cents(-940)),
+		transaction: Some(booked.clone()),
+	};
+	let covered = UnpaidFigure {
+		id: UnpaidFigureId::new("covered"),
+		never_paid: false,
+		figure: cents(0),
+		computed: Some(cents(0)),
+		transaction: None,
+		..typed.clone()
+	};
 	let mut rows = vec![
+		Row::UnpaidFigure(typed.into()),
+		Row::UnpaidFigure(covered.into()),
 		Row::AccountInterest(settings.into()),
 		Row::AccountInterest(borrowed.into()),
 		Row::InterestSpan(span.into()),

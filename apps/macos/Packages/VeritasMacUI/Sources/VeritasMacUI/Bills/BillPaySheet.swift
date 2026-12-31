@@ -7,7 +7,7 @@ import VeritasKit
 struct BillPaySheet: View {
 	@State private var pay: BillPayModel
 	let model: BillsModel
-	@State private var isPaying = false
+	@State private var press = SavePress()
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -30,14 +30,15 @@ struct BillPaySheet: View {
 				ForEach(pay.preview?.asks ?? [], id: \.loanAccountId) { question in
 					LoanSidePicker(question: question, answers: $pay.sides, format: model.format)
 				}
-				if let funding = pay.preview?.funding.filter({ $0.asked > 0 }), !funding.isEmpty {
-					Toggle(BillWords.budget(funding, format: model.format), isOn: $pay.budgetsPrincipal)
+				if !pay.principalToBudget.isEmpty {
+					Toggle(BillWords.budget(pay.principalToBudget, format: model.format), isOn: $pay.budgetsPrincipal)
 						.toggleStyle(.checkbox).veritasToggle()
 						.accessibilityIdentifier("\(id).budget")
 				}
-				if let message = pay.amount.problem ?? model.problem(for: card.billId) ?? pay.linesProblem {
+				if let message = problem {
 					ProblemNote(text: message)
 						.accessibilityIdentifier("\(id).problem")
+						.revealsInDialog("\(id).problem")
 				}
 			}
 			.font(.text(.body))
@@ -47,24 +48,28 @@ struct BillPaySheet: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("\(id).cancel")
 			if let twice = pay.countedTwice.first {
-				let isOne = pay.countedTwice.count == 1
-				Button(isOne ? pay.interestWords.keep(twice.interest) : InterestWords.keepAsTyped) { markPaid() }
+				let loans = pay.countedTwice.count
+				let keep = loans == 1 ? pay.interestWords.keep(twice.interest) : InterestWords.keepAsTyped(loans: loans)
+				let use = loans == 1 ? pay.interestWords.use(twice.twice.newInterest) : InterestWords.useNewInterest(loans: loans)
+				SaveButton(keep, press: press) { markPaid(keep, isNamed: false) }
 					.buttonStyle(.secondary)
-					.disabled(!pay.canSave || isPaying)
+					.disabled(!pay.takesPress)
 					.accessibilityIdentifier("\(id).keepTyped")
-				Button(isOne ? pay.interestWords.use(twice.twice.newInterest) : InterestWords.useNewInterest) { markPaid(usingNewInterest: true) }
+				SaveButton(use, press: press) { markPaid(use, isNamed: false, usingNewInterest: true) }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
-					.disabled(!pay.canUseNewInterest || isPaying)
+					.disabled(!pay.canUseNewInterest && (pay.canSave || !pay.takesPress))
 					.accessibilityIdentifier("\(id).useNew")
 			} else {
-				Button(BillWords.markPaid(isIncome: card.receives)) { markPaid() }
+				let title = BillWords.markPaid(isIncome: card.receives)
+				SaveButton(title, press: press) { markPaid(title) }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
-					.disabled(!(pay.canSave || pay.isRefused) || isPaying)
+					.disabled(!pay.takesPress)
 					.accessibilityIdentifier("\(id).confirm")
 			}
 		}
+		.readsBeforeSaving(pay.linesToRead, $press)
 		.task(id: pay.key) { await pay.follow() }
 		.tracksUnsavedEdits([pay.date, pay.amount.text, pay.hasOwnLines, pay.budgetsPrincipal])
 		.onDisappear { model.payingEnded(card) }
@@ -122,9 +127,10 @@ struct BillPaySheet: View {
 					row(line, in: section)
 				}
 			}
-			ForEach(pay.warnings(for: section), id: \.self) { warning in
+			if let warning = pay.warning(for: section) {
 				WarningLine(warning)
 					.accessibilityIdentifier("\(id).warning.\(section.id)")
+					.revealsInDialog("\(id).warning.\(section.id)")
 			}
 		}
 		.containerIdentifier("\(id).section.\(section.id)")
@@ -166,7 +172,7 @@ struct BillPaySheet: View {
 	private static let envelopeWidth: CGFloat = 176
 	private static let amountWidth: CGFloat = 120
 	/// Ends a figure that isn't typed where an amount field's digits end.
-	static let figureInset: CGFloat = 6
+	static let figureInset = Spacing.s1
 
 	private var statementLine: Int? { pay.lines.first { $0.value.part == .escrow }?.id }
 
@@ -190,9 +196,7 @@ struct BillPaySheet: View {
 	}
 
 	private func amount(_ field: AmountFieldModel, focus: Bool = false, id: String, label: String? = nil) -> some View {
-		AmountTextField(field: field, takesFocus: focus, label: label) { exit in
-			if exit == .cancel { dismiss() }
-		}
+		AmountTextField(field: field, takesFocus: focus, label: label)
 		.frame(width: Self.amountWidth)
 		.accessibilityIdentifier(id)
 	}
@@ -203,8 +207,9 @@ struct BillPaySheet: View {
 			Text(amount.map { model.format.amount(card.receives ? $0 : -$0) } ?? "")
 				.font(.figures(.body, weight: .semibold))
 				.padding(.trailing, Self.figureInset)
-				.frame(width: Self.amountWidth, alignment: .trailing)
 		}
+		.fixedSize()
+		.frame(minWidth: Self.amountWidth, alignment: .trailing)
 		.accessibilityElement(children: .combine)
 	}
 
@@ -219,11 +224,11 @@ struct BillPaySheet: View {
 
 	private var divider: some View { Divider().padding(.leading, Spacing.s4) }
 
-	private func markPaid(usingNewInterest: Bool = false) {
-		guard !isPaying, !NSEvent.isRepeatClick() else { return }
-		isPaying = true
-		Task {
-			if await model.payOfferingUndo(pay, usingNewInterest: usingNewInterest, toasts: toasts) { dismiss() } else { isPaying = false }
-		}
+	private var problem: String? { pay.amount.problem ?? model.problem(for: card.billId) ?? pay.linesProblem }
+
+	private func markPaid(_ button: String, isNamed: Bool = true, usingNewInterest: Bool = false) {
+		$press.save(button, isNamed: isNamed && pay.countedTwice.isEmpty, lines: { pay.linesToRead }, why: { problem }) {
+			await model.payOfferingUndo(pay, having: $0, usingNewInterest: usingNewInterest, toasts: toasts)
+		} then: { _ in dismiss() }
 	}
 }

@@ -4,16 +4,16 @@
 use veritas_domain::{
 	AccountId, AccountInterest, AddedInterest, BudgetData, Built, CivilDate, CoreError, DaysInYear,
 	InterestKind, LoanMethod, Money, PaidEvery, Posting, RateBasis, Row, SavingsCompounding,
-	Transaction, day_after, days_between, inferred_apy, inferred_rate, interest_day_from,
-	interest_day_until, month_interest,
+	SmallestUnit, Transaction, day_after, days_between, inferred_apy, inferred_rate,
+	interest_day_from, interest_day_until, month_interest,
 };
 use veritas_rules::{LinkedRows, LoanFacts, can_be_interest};
 
 use super::loan::{check_loan, usual_method};
 use super::savings::{check_savings, interest_category};
 use super::{
-	RateEntry, SavingsSettings, change_loan, invalid, put_settings, save_savings, savings_form,
-	set_rate, words,
+	LoanChange, RateEntry, SavingsSettings, change_loan, invalid, put_settings, save_savings,
+	savings_form, set_rate, words,
 };
 
 /// How long we wait when we don't know when interest comes.
@@ -23,7 +23,7 @@ const HIGH_SAVINGS_E8: i64 = 15_000_000;
 const HIGH_LOAN_E8: i64 = 40_000_000;
 /// Cents a rate can miss the next payment by and still fit it: half for each
 /// figure's own rounding, on both payments.
-const NEAR_CENTS: i64 = 2;
+const NEAR_UNITS: i64 = 2;
 
 /// A balance the person read from their bank. A loan's is what it owes, above
 /// 0.
@@ -78,7 +78,8 @@ pub enum Finding {
 		since: CivilDate,
 		after: CivilDate,
 	},
-	OverAYear,
+	/// More than an account like it can have.
+	TooHigh,
 }
 
 /// The interest between two balances and what it was charged or paid on.
@@ -196,7 +197,6 @@ pub(super) fn unset(
 		interest_day: 31,
 		accrue_from: today,
 		periods_from: today,
-		unpaid_at_start: None,
 		unpaid_asked_on: None,
 		rate_check_months: None,
 		rate_confirmed_on: None,
@@ -207,7 +207,6 @@ pub(super) fn unset(
 		first_due: None,
 		included_through: None,
 		set_up_paid: None,
-		left_unpaid: None,
 	}
 }
 
@@ -321,22 +320,21 @@ pub fn use_found(
 	account: &AccountId,
 	found: &FoundRate,
 	today: CivilDate,
-) -> Result<Vec<Row>, CoreError> {
+) -> Result<LoanChange, CoreError> {
 	let loan = check(data, account, today)?;
-	let mut rows = if data.tracked_interest(account).is_some() && !loan {
+	let mut change = if data.tracked_interest(account).is_some() && !loan {
 		let entry = RateEntry {
 			from: Some(today),
 			rate_e8: found.rate_e8,
 			basis: found.basis,
 			waives_unpaid: false,
 		};
-		set_rate(data, account, &entry, today)?
+		set_rate(data, account, &entry, today)?.into()
 	} else if loan {
 		change_loan(data, account, today, |details| {
 			details.rate_e8 = Some(found.rate_e8);
 			details.method = found.method.unwrap_or(details.method);
 		})?
-		.rows
 	} else {
 		let settings = SavingsSettings {
 			active: true,
@@ -344,11 +342,11 @@ pub fn use_found(
 			rate: Some((found.rate_e8, found.basis)),
 			..savings_form(data, account, today)?.settings
 		};
-		save_savings(data, account, &settings, today)?
+		save_savings(data, account, &settings, today)?.into()
 	};
-	let after = crate::writes::applied(data, &rows);
-	rows.extend(stop_finding(&after, account));
-	Ok(rows)
+	let after = crate::writes::applied(data, &change.rows);
+	change.rows.extend(stop_finding(&after, account));
+	Ok(change)
 }
 
 /// How a loan's interest builds, as it is kept or by what kind of loan it is.
@@ -389,6 +387,7 @@ pub fn work_out(
 		});
 	};
 	let interest = stretch.interest;
+	let unit = data.format.smallest_unit();
 	if interest == Money::ZERO {
 		return Ok(Finding::NoInterest);
 	}
@@ -401,7 +400,7 @@ pub fn work_out(
 		});
 	}
 	let Some(facts) = &facts else {
-		let found = inferred_apy(interest, stretch.daily, stretch.days)?;
+		let found = inferred_apy(interest, stretch.daily, stretch.days, unit)?;
 		return Ok(match found {
 			Some(rate_e8) => Finding::Rate {
 				interest,
@@ -412,7 +411,7 @@ pub fn work_out(
 					high: rate_e8 > HIGH_SAVINGS_E8,
 				},
 			},
-			None => Finding::OverAYear,
+			None => Finding::TooHigh,
 		});
 	};
 	let usual = method_of(data, account);
@@ -420,7 +419,7 @@ pub fn work_out(
 		LoanMethod::Monthly => LoanMethod::Daily365,
 		daily => daily,
 	};
-	let of = |stretch: &Stretch, method| charged(stretch, method);
+	let of = |stretch: &Stretch, method| charged(stretch, method, unit);
 	let rates = [of(&stretch, daily)?, of(&stretch, LoanMethod::Monthly)?];
 	let earlier = settings
 		.earlier_balance
@@ -435,9 +434,9 @@ pub fn work_out(
 				continue;
 			};
 			let apart = stretch
-				.charge(rate.rate_e8, method)?
+				.charge(rate.rate_e8, method, unit)?
 				.checked_sub(interest)?;
-			if apart.minor().abs() <= NEAR_CENTS {
+			if apart.minor().abs() <= unit.times(NEAR_UNITS).minor() {
 				fits.push(rate);
 			}
 		}
@@ -459,7 +458,7 @@ pub fn work_out(
 				};
 				match own.or(daily).or(monthly) {
 					Some(rate) => Finding::Newer { interest, rate },
-					None => Finding::OverAYear,
+					None => Finding::TooHigh,
 				}
 			}
 		});
@@ -471,17 +470,21 @@ pub fn work_out(
 			monthly,
 		},
 		[Some(rate), None] | [None, Some(rate)] => Finding::Rate { interest, rate },
-		[None, None] => Finding::OverAYear,
+		[None, None] => Finding::TooHigh,
 	})
 }
 
-fn charged(stretch: &Stretch, method: LoanMethod) -> Result<Option<FoundRate>, CoreError> {
+fn charged(
+	stretch: &Stretch,
+	method: LoanMethod,
+	unit: SmallestUnit,
+) -> Result<Option<FoundRate>, CoreError> {
 	let (base, per_year) = match method {
 		LoanMethod::Monthly => (stretch.monthly, 1_200),
 		LoanMethod::Daily365 => (stretch.daily, 36_500),
 		LoanMethod::Daily36525 => (stretch.daily, 36_525),
 	};
-	let rate = inferred_rate(stretch.interest, base, per_year)?;
+	let rate = inferred_rate(stretch.interest, base, per_year, unit)?;
 	Ok(rate.map(|rate_e8| FoundRate {
 		rate_e8,
 		basis: RateBasis::Nominal,
@@ -492,19 +495,25 @@ fn charged(stretch: &Stretch, method: LoanMethod) -> Result<Option<FoundRate>, C
 
 impl Stretch {
 	/// What a rate would have charged over it.
-	fn charge(&self, rate_e8: i64, method: LoanMethod) -> Result<Money, CoreError> {
+	fn charge(
+		&self,
+		rate_e8: i64,
+		method: LoanMethod,
+		unit: SmallestUnit,
+	) -> Result<Money, CoreError> {
 		let base = |sum: i128| {
 			i64::try_from(sum)
 				.map(Money::from_minor)
 				.map_err(|_| CoreError::Overflow)
 		};
 		match method {
-			LoanMethod::Monthly => month_interest(base(self.monthly)?, rate_e8),
+			LoanMethod::Monthly => month_interest(base(self.monthly)?, rate_e8, unit),
 			LoanMethod::Daily365 => {
-				Built::day(base(self.daily)?, Built::ZERO, rate_e8, DaysInYear::D365)?.cents()
+				Built::day(base(self.daily)?, Built::ZERO, rate_e8, DaysInYear::D365)?.rounded(unit)
 			}
 			LoanMethod::Daily36525 => {
-				Built::day(base(self.daily)?, Built::ZERO, rate_e8, DaysInYear::D36525)?.cents()
+				Built::day(base(self.daily)?, Built::ZERO, rate_e8, DaysInYear::D36525)?
+					.rounded(unit)
 			}
 		}
 	}
@@ -569,7 +578,7 @@ fn says_interest(data: &BudgetData, row: &Transaction) -> bool {
 	];
 	row.amount > Money::ZERO
 		&& can_be_interest(data, row)
-		&& (data.interest_period_of(&row.id).is_some()
+		&& (data.is_added_interest(&row.id)
 			|| texts
 				.iter()
 				.flatten()

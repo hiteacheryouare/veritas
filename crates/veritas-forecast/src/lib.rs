@@ -16,6 +16,7 @@ mod math;
 mod projection;
 mod scenario;
 mod schedules;
+mod shared_splits;
 mod wrapped;
 
 pub use backtest::{BACKTEST_HORIZONS, Backtest, Metrics};

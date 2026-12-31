@@ -7,9 +7,9 @@ use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
-	BudgetData, BudgetType, CardField, CardId, CardVault, Change, CivilDate, CoreError, EntityRef,
-	Money, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey, Store,
-	shown_name,
+	AccountId, BudgetData, BudgetType, CardField, CardId, CardVault, Change, CivilDate, CoreError,
+	EntityRef, LocalTime, Money, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange,
+	Setting, SettingKey, Store, shown_name,
 };
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
@@ -167,6 +167,16 @@ pub trait Backend: Store + Sized {
 
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 
+/// What the daily interest run couldn't add.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InterestProblem {
+	/// The run itself failed.
+	Failed(String),
+	/// An amount in this account is too large for its interest to be worked
+	/// out. Another account can have the same problem.
+	Skipped(AccountId),
+}
+
 #[derive(Clone)]
 pub struct SessionOptions {
 	pub retention: RetentionPolicy,
@@ -225,6 +235,7 @@ pub struct Session<B: Backend> {
 	prune_after_open: bool,
 	snapshot_problem: Option<(SnapshotReason, CoreError)>,
 	schedule_problem: Option<String>,
+	interest_problem: Option<InterestProblem>,
 	audit: Option<AuditReport>,
 	backup_folder: Option<PathBuf>,
 	volumes: Option<Volumes>,
@@ -235,6 +246,7 @@ pub struct Session<B: Backend> {
 	/// The local date the shell last read the budget as of. It decides the
 	/// months the envelope sheet covers.
 	today: CivilDate,
+	local_time: LocalTime,
 	from_actual: FromActual,
 	card_effects: CardEffects,
 	pub(crate) card_key: Option<OpenKey>,
@@ -295,6 +307,7 @@ impl<B: Backend> Session<B> {
 			prune_after_open: false,
 			snapshot_problem: None,
 			schedule_problem: None,
+			interest_problem: None,
 			audit: None,
 			backup_folder: None,
 			volumes: None,
@@ -303,6 +316,7 @@ impl<B: Backend> Session<B> {
 			register: None,
 			classification: ClassificationCache::default(),
 			today,
+			local_time: LocalTime::default(),
 			from_actual: FromActual::default(),
 			card_effects: CardEffects::default(),
 			card_key: None,
@@ -456,6 +470,14 @@ impl<B: Backend> Session<B> {
 		self.today = today;
 	}
 
+	/// The person's time zone, for the day a moment in the budget was theirs.
+	pub fn set_local_time(&mut self, time: LocalTime) {
+		if let State::Open(bus) = &mut self.state {
+			bus.set_local_time(time.clone());
+		}
+		self.local_time = time;
+	}
+
 	pub fn read_only(&self) -> Option<ReadOnlyReason> {
 		match &self.state {
 			State::Open(bus) => bus.read_only(),
@@ -528,6 +550,12 @@ impl<B: Backend> Session<B> {
 	/// run works. A failed run never stops editing or the rest of `maintain`.
 	pub fn schedule_problem(&self) -> Option<&str> {
 		self.schedule_problem.as_deref()
+	}
+
+	/// What the last daily interest run left out, until one leaves out
+	/// nothing.
+	pub fn interest_problem(&self) -> Option<&InterestProblem> {
+		self.interest_problem.as_ref()
 	}
 
 	/// What the background check found: SQLite's integrity check and the
@@ -821,19 +849,33 @@ impl<B: Backend> Session<B> {
 	/// The daily interest run (INT-6.1), after the bills. Its periods are
 	/// written as waiting first, outside undo, so undoing what it added leaves
 	/// them waiting (INT-6.9). Gives the last day of each it added, all of them
-	/// one undo step.
+	/// one undo step. What it couldn't add is also kept for `interest_problem`.
 	pub fn run_interest(
 		&mut self,
 		today: CivilDate,
-	) -> Result<(ChangeSet, Vec<CivilDate>), CoreError> {
+	) -> Result<(ChangeSet, crate::interest::Added), CoreError> {
+		self.interest_problem = None;
+		let ran = self.add_due_interest(today);
+		if let Err(error) = &ran {
+			self.interest_problem = Some(InterestProblem::Failed(error.to_string()));
+		}
+		ran
+	}
+
+	fn add_due_interest(
+		&mut self,
+		today: CivilDate,
+	) -> Result<(ChangeSet, crate::interest::Added), CoreError> {
 		self.poll();
 		if self.read_only().is_some() {
-			return Ok((ChangeSet::default(), Vec::new()));
+			return Ok(Default::default());
 		}
 		let now_ms = self.now().timestamp_millis() as f64;
 		let run = crate::interest::daily(self.data()?, today, now_ms)?;
+		let skipped = run.skipped.into_iter().next();
+		self.interest_problem = skipped.map(InterestProblem::Skipped);
 		if run.held.is_empty() {
-			return Ok((ChangeSet::default(), Vec::new()));
+			return Ok(Default::default());
 		}
 		let held = run.held;
 		let mut changed = self.perform_as(
@@ -1489,7 +1531,8 @@ impl<B: Backend> Session<B> {
 			listeners,
 			&self.options.clock,
 		) {
-			Ok((bus, report)) => {
+			Ok((mut bus, report)) => {
+				bus.set_local_time(self.local_time.clone());
 				self.state = State::Open(Box::new(bus));
 				self.load_report = report;
 				Ok(())

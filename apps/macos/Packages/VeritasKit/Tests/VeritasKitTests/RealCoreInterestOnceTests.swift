@@ -47,7 +47,9 @@ struct RealCoreInterestOnceTests {
 			try await Interest.on(Interest.start) {
 				try await Self.track(workspace)
 				try await Self.stopPaying(workspace)
-
+			}
+			try await Interest.on("2027-03-01") {
+				_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
 				let split = TransactionEditorModel(workspace: workspace, accountID: AllFeatures.checking)
 				await split.load()
 				let payee = try #require(split.payees.first { $0.transferAccountId == Interest.loan })
@@ -60,18 +62,37 @@ struct RealCoreInterestOnceTests {
 				split.splits[1].notes = "Interest"
 				#expect(split.draftKey != unnamed, "the note is read as it's typed")
 				await split.refreshCounted()
-				#expect(split.countedElsewhere == .added)
+				let twice = LoanInterestTwice(amount: 3_000, through: "2027-02-28", newInterest: 0, laterPayments: [])
+				#expect(split.countedElsewhere == .added(interest: 3_000, twice: twice))
+				let line = "We already added this loan's interest through Feb 28, so 30.00 of this 30.00 would be counted twice."
+				#expect(split.countedElsewhere.map(InterestWords(workspace).counted) == line)
 
 				let pay = MoveMoneyModel(workspace: workspace, fromID: AllFeatures.checking)
 				await pay.load()
 				pay.toID = Interest.loan
-				pay.date = try #require(CivilDate.date(Interest.start))
+				pay.date = try #require(CivilDate.date("2027-03-01"))
 				pay.typeAmount("100.00")
 				await pay.refreshPreview()
-				#expect(pay.loan?.due?.blank == .added && !pay.countsAddedInterest, "an empty field counts nothing")
+				#expect(pay.loan?.due?.blank == .added && pay.countedTwice == nil, "an empty field counts nothing")
 				pay.interest.type("30.00")
 				await pay.refreshPreview()
-				#expect(pay.countsAddedInterest)
+				#expect(pay.countedTwice == twice)
+			}
+			try await Interest.on("2027-03-20") {
+				let pay = MoveMoneyModel(workspace: workspace, fromID: AllFeatures.checking)
+				await pay.load()
+				pay.toID = Interest.loan
+				pay.typeAmount("500.00")
+				pay.interest.type("1.00")
+				await pay.refreshPreview()
+				#expect(pay.loan?.due?.blank == .added && pay.countedTwice == nil, "it comes off what built since")
+				pay.interest.type("400.00")
+				await pay.refreshPreview()
+				let built = try #require(pay.countedTwice).newInterest
+				#expect(built > 100)
+				pay.interest.type(CoreAmountReader().editText(built + 1_000, style: workspace.numberStyle))
+				await pay.refreshPreview()
+				#expect(pay.countedTwice?.amount == 1_000, "only what is above that is counted twice")
 			}
 		}
 	}
@@ -214,8 +235,8 @@ struct RealCoreInterestOnceTests {
 		#expect(warning([march, april, LaterInterest(date: "2027-04-26", interest: 4_790)]) == own + " Later payments already have interest: 50.00 on Mar 29, 48.20 on Apr 12 and 47.90 on Apr 26.")
 	}
 
-	/// A new payment day starts interest over from its own day, so what was added before that goes, and is named first (INT-11.1).
-	@Test func aNewWayToBuildNamesWhatItTakesOutAndWontTakeAClearedRow() async throws {
+	/// A new payment day starts interest over from its own day, so what was added before that changes, and is shown first (INT-6.15).
+	@Test func aNewWayToBuildShowsWhatItChangesAndWontTakeAClearedRow() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
 			try await Interest.on(Interest.start) {
@@ -224,24 +245,57 @@ struct RealCoreInterestOnceTests {
 			}
 			try await Interest.on("2027-03-01") {
 				_ = try await workspace.quietly { try await $0.maintainAddingInterest() }
-				@MainActor func changed() async throws -> LoanDetailsModel {
+				@MainActor func changed(to day: UInt8 = 20) async throws -> LoanDetailsModel {
 					let details = try await Interest.loanDetails(workspace)
-					#expect(details.preview?.removes == nil && details.refusal == nil, "opening it changes nothing")
+					#expect(!details.hasChanges && details.refusal == nil, "opening it changes nothing")
 					details.method = .monthly
-					details.paymentDay = 20
+					details.paymentDay = day
 					await details.refreshPreview()
 					return details
 				}
 				let details = try await changed()
-				let removed = try #require(details.preview?.removes)
-				#expect(details.note?.contains(try #require(details.words.removes(removed, also: false))) == true, "\(details.note ?? "")")
+				let changes = try #require(details.preview?.changes)
+				let first = try #require((changes.changed.map(\.was) + changes.removed).map(\.date).min())
 
-				let first = try #require(removed.dates.first)
+				#expect(!(await details.save()))
+				let review = try #require(details.review)
+				let editor = TransactionEditorModel(workspace: workspace, accountID: Interest.loan)
+				await editor.load()
+				editor.typeAmount("250.00")
+				editor.isDeposit = true
+				editor.date = try #require(CivilDate.date("2026-12-10"))
+				try #require(await editor.save())
+				let owed = try await Interest.balance(workspace, Interest.loan)
+				#expect(!(await review.save()), "the loan moved on while the list was open")
+				#expect(review.problem?.contains("we saved nothing") == true, "\(review.problem ?? "")")
+				#expect(review.changes != changes)
+				#expect(try await Interest.balance(workspace, Interest.loan) == owed)
+				#expect(await review.save(), "the new list was read: \(review.problem ?? "")")
+
+				let other = try await changed(to: 15)
+				#expect(!(await other.save()))
+				let left = try #require(other.review)
+				let elsewhere = try await changed(to: 15)
+				#expect(!(await elsewhere.save()))
+				#expect(await elsewhere.review?.save() == true)
+				#expect(!(await left.save()))
+				#expect(left.changes == nil && left.problem == "This loan changed while the list was open, so we saved nothing. Saving now won't change any interest already on it.")
+				let steps = workspace.stepCount
+				#expect(await left.save())
+				for _ in 0...(workspace.stepCount - steps) { try await workspace.quietly { try await $0.undo() } }
+				try await workspace.quietly {
+					try await $0.undo()
+					try await $0.undo()
+				}
+
 				let row = try #require(try await RealCoreAccountsTests.allRows(workspace, .account(accountId: Interest.loan)).first { $0.date == first && $0.isInterest })
 				try #require(await workspace.perform(.setCleared(transactionIds: [row.id], cleared: true)))
-				let refused = try await changed()
+				let kept = try #require(try await changed().preview?.changes)
+				#expect(kept.kept.map(\.reason) == [.cleared] && kept.kept.first?.entry.date == first, "it starts where the new way does, so it can stay")
+				let refused = try await changed(to: 25)
 				let reason = "The interest added on Oct 31, 2026 is cleared, so this change can't leave it out."
-				#expect(refused.preview == nil && refused.refusal == reason, "it's said before they try to save")
+				#expect(refused.preview == nil && refused.refusal == reason, "it's said before they try to save: \(refused.refusal ?? "")")
+				#expect(refused.lastPaymentProblem == nil, "they changed the payment day")
 				#expect(!(await refused.save()))
 				#expect(refused.problem == reason)
 				let paying = try await Interest.loanDetails(workspace, .payingAgain(date: "2026-10-31"))
@@ -252,6 +306,17 @@ struct RealCoreInterestOnceTests {
 				#expect(refused.refusal == nil && refused.problem == nil, "the reason leaves with the change")
 			}
 		}
+	}
+
+	/// They share one heading in All Rates, so each says why we add it.
+	@Test func everyStretchSaysWhyWeAddItsInterest() {
+		func caption(_ reason: LoanStretchReason, until: String?) -> String {
+			InterestWords.caption(LoanStretch(from: "2026-01-01", until: until, chargedFrom: nil, reason: reason))
+		}
+		#expect(caption(.notPaying, until: nil) == "Not being paid, interest added so far")
+		#expect(caption(.notPaying, until: "2026-06-30") == "Not being paid, interest added")
+		#expect(caption(.wholePayments, until: nil) == "Payments kept whole, interest added so far")
+		#expect(caption(.wholePayments, until: "2026-06-30") == "Payments kept whole, interest added")
 	}
 
 	@Test func anEstimateIsComparedOnlyWhenItWasOff() {
@@ -269,6 +334,7 @@ struct RealCoreInterestOnceTests {
 				let details = try await Interest.loanDetails(workspace)
 				#expect(!details.showsRate)
 				details.rateText = "9"
+				await details.refreshPreview()
 				details.lender = "Harbor Credit Union"
 				#expect(await details.save(), "\(details.problem ?? "")")
 				let page = await Interest.page(workspace, Interest.loan)
@@ -278,6 +344,7 @@ struct RealCoreInterestOnceTests {
 				#expect(!stopping.showsRate, "interest still builds at the same rate")
 				stopping.isBuilding = false
 				#expect(stopping.showsRate, "the rate it goes back to")
+				await stopping.refreshPreview()
 				#expect(await stopping.save(), "\(stopping.problem ?? "")")
 
 				let again = try await Interest.loanDetails(workspace)
@@ -311,11 +378,29 @@ struct RealCoreInterestOnceTests {
 				details.includesInterest = true
 				await details.refreshPreview()
 				#expect((details.preview?.adds?.total ?? 0) < adds.total)
+				details.includesInterest = false
+				await details.refreshPreview()
+				let said = details.preview?.adds
+				let editor = TransactionEditorModel(workspace: workspace, accountID: boat)
+				await editor.load()
+				editor.typeAmount("1000.00")
+				editor.isDeposit = true
+				editor.date = try #require(CivilDate.date("2026-07-01"))
+				try #require(await editor.save())
+				let paid = try await Interest.balance(workspace, boat)
+				#expect(!(await details.save()), "Save would add another total than the one beside it")
+				#expect(details.problem == "This loan changed while this was open, so we saved nothing. Check the new figures before you go ahead.")
+				#expect(try await Interest.balance(workspace, boat) == paid)
+				#expect(details.preview?.adds != nil && details.preview?.adds != said, "it says the new one by now")
+				try await workspace.quietly { try await $0.undo() }
+
+				details.includesInterest = true
+				await details.refreshPreview()
 				let expected = details.preview?.adds?.total ?? 0
 				let before = try await Interest.balance(workspace, boat)
 				#expect(await details.save(), "\(details.problem ?? "")")
 				#expect(try await Interest.balance(workspace, boat) == before - expected, "it adds what it said")
-				#expect(workspace.interestNews?.step == workspace.stepCount && workspace.interestNews?.added.entries ?? 0 > 0, "and says so, with Undo")
+				#expect(workspace.interestNews?.step == workspace.stepCount && workspace.interestNews?.message.hasPrefix("Added interest for ") == true, "and says so, with Undo")
 				try await workspace.quietly { try await $0.undo() }
 				#expect(try await Interest.balance(workspace, boat) == before, "one undo takes back both")
 				try await workspace.quietly { try await $0.redo() }
@@ -411,12 +496,96 @@ struct InterestSentenceTests {
 		#expect(words.line(changed) == "92.36 in your books, now about 88.25")
 	}
 
+	@Test func aWaitingEntrySaysWhatLaterPaymentsMayHavePaid() {
+		var entry = InterestEntry(
+			accountId: "carloan", start: "2026-10-01", end: "2026-10-31", isLoan: true, amount: 6_707,
+			rates: [InterestRateDays(rateE8: 6_800_000, basis: .interestRate, start: "2026-10-01", end: "2026-10-31")], noRate: nil, candidate: nil, reconciledPast: nil,
+			mayBePaid: InterestMayBePaid(paid: 2_459, left: 4_248)
+		)
+		let part = "Later payments may already include 24.59 of this as interest, leaving 42.48 to record."
+		#expect(words.line(entry) == part && words.spoken(entry, after: nil) == "October's interest, about 67.07, \(part)")
+		entry.mayBePaid = InterestMayBePaid(paid: 6_707, left: 0)
+		#expect(words.line(entry) == "Later payments may already include all of this as interest, leaving nothing to record.")
+		entry.reconciledPast = "2026-11-04"
+		#expect(words.line(entry).hasPrefix("You've reconciled past Nov 4"), "the first that applies")
+		entry.reconciledPast = nil
+		entry.noRate = InterestDays(start: "2026-10-01", end: "2026-10-09")
+		#expect(words.line(entry).hasPrefix("There's no rate for"), "without every day's rate the amount isn't whole, so what was paid of it can't be said yet")
+		(entry.noRate, entry.mayBePaid) = (nil, nil)
+		#expect(!entry.hasNote && words.line(entry).contains("6.80%"))
+	}
+
 	@Test func savingNamesOneEntryOrTheFirstAndLast() {
 		#expect(words.savingAdds(LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 3_310)) == "Saving adds an interest entry of 33.10 on Oct 31.")
 		#expect(words.savingAdds(LoanInterestToAdd(first: "2026-08-31", last: "2026-10-31", total: 9_840)) == "Saving adds interest entries from Aug 31 to Oct 31, 98.40 in all.")
 	}
 
+	@Test func aFoundRateNamesWhatUsingItAdds() {
+		#expect(words.usingRateAdds(LoanInterestToAdd(first: "2026-10-31", last: "2026-10-31", total: 4_000)) == "Using this rate adds an interest entry of 40.00 on Oct 31.")
+		#expect(words.usingRateAdds(LoanInterestToAdd(first: "2026-09-30", last: "2026-10-31", total: 8_040)) == "Using this rate adds interest entries from Sep 30 to Oct 31, 80.40 in all.")
+	}
+
+	@Test func keepingPaymentsWholeSaysWhatItStarts() {
+		func asked(_ adds: LoanInterestToAdd?, _ method: LoanInterestMethod = .monthly, hasChanged: Bool = false) -> InterestAnswers.KeepingWhole {
+			let payment = LoanWholePayment(transactionId: "p", date: "2026-10-16", amount: 41_200, interest: 6_150)
+			return InterestAnswers.KeepingWhole(accountID: "carloan", payment: payment, method: method, adds: adds, hasChanged: hasChanged)
+		}
+		let always = "We'll add this loan's interest to the balance each month. This doesn't put back any escrow or fees, which only splitting a payment into principal, escrow and fees does."
+		#expect(words.asksToKeepWhole(asked(nil)) == "Add interest to the balance from Oct 16?")
+		#expect(words.keepingWhole(asked(nil)) == always)
+		#expect(words.keepingWhole(asked(LoanInterestToAdd(first: "2026-10-16", last: "2026-10-16", total: 6_150))) == "This adds an interest entry of 61.50 on Oct 16. " + always)
+		let two = LoanInterestToAdd(first: "2026-09-16", last: "2026-10-31", total: 124_100)
+		#expect(words.keepingWhole(asked(two, .daily)).hasPrefix("This adds interest entries from Sep 16 to Oct 31, 1,241.00 in all. We'll add this loan's interest to the balance on the last day of each month. "))
+		#expect(
+			words.keepingWhole(asked(two, hasChanged: true)).hasPrefix("This loan changed before you pressed Add Interest, so we added nothing. These are the new figures.\n\nThis adds interest entries")
+		)
+	}
+
+	private func figure(_ date: String, _ amount: Int64) -> InterestFigure { InterestFigure(date: date, amount: amount) }
+
+	@Test func aListOfChangesReadsRowByRow() {
+		let first = figure("2025-11-30", 6_707), december = figure("2025-12-31", 3_801)
+		#expect(words.spoken(InterestChange(was: first, now: figure("2025-11-30", 4_471))) == "November 30, 2025, 67.07, changes to 44.71")
+		#expect(words.spoken(InterestChange(was: december, now: figure("2026-01-01", 3_801))) == "December 31, 2025, 38.01, moves to January 1, 2026")
+		#expect(words.spoken(InterestChange(was: december, now: figure("2026-01-01", 115_625))) == "December 31, 2025, 38.01, changes to 1,156.25 on January 1, 2026")
+		#expect(words.spoken(figure("2026-01-09", 2_012)) == "January 9, 2026, 20.12")
+		#expect(words.spoken(InterestKept(entry: figure("2025-12-31", 6_930), reason: .ownAmount)) == "December 31, 2025, 69.30, amount you entered")
+		#expect(words.spokenNet(-1_224) == "Interest goes down, 12.24" && words.spokenNet(1_224) == "Interest goes up, 12.24")
+		#expect(words.spokenNet(0) == "Interest stays the same")
+	}
+
+	@Test func onlyTheKindsOfChangeThatShowAreCounted() {
+		let row = figure("2025-12-31", 3_801), kept = InterestKept(entry: row, reason: .cleared)
+		func counts(_ changed: Int, _ added: Int, _ removed: Int, _ stay: Int) -> String? {
+			InterestWords.counts(InterestChanges(
+				changed: Array(repeating: InterestChange(was: row, now: row), count: changed), added: Array(repeating: row, count: added),
+				removed: Array(repeating: row, count: removed), kept: Array(repeating: kept, count: stay), net: 0, payments: []
+			))
+		}
+		#expect(counts(3, 1, 2, 1) == "3 changed, 1 added, 2 removed and 1 kept as they are")
+		#expect(counts(1, 0, 0, 2) == "1 changed and 2 kept as they are")
+		#expect(counts(4, 0, 0, 0) == nil)
+	}
+
+	@Test func aSetupChangeSaysWhichMonthsItChanged() {
+		func says(_ effect: InterestEffect) -> String { InterestNews(step: 1, effect: effect).message }
+		#expect(says(.changed(InterestAdded(entries: 1, months: 1, month: "2025-12-31"))) == "Changed December's interest")
+		#expect(says(.changed(InterestAdded(entries: 3, months: 3, month: nil))) == "Changed interest for 3 months")
+		#expect(says(.added(InterestAdded(entries: 2, months: 2, month: nil))) == "Added interest for 2 months")
+	}
+
+	@Test func theUnpaidFigureSaysWhatTheBalanceHas() {
+		func caption(_ interest: Int64, _ neverPaid: String? = nil) -> String { words.unpaidCaption(LoanUnpaidInBalance(interest: interest, more: nil, neverPaid: neverPaid)) }
+		#expect(caption(5_649) == "From your statement, after the last payment. 56.49 is already in the balance.")
+		#expect(caption(0) == "From your statement, after the last payment.")
+		#expect(caption(5_649, "2026-10-16") == "From your statement, on Oct 16. 56.49 is already in the balance.")
+		#expect(words.unpaidLower(649) == "The balance has 6.49 more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry.")
+	}
+
 	@Test func aMonthTheBankSendsFirstNamesOurFigure() {
-		#expect(words.comesTo("2026-10-31", about: 3_123) == "October's interest comes to about 31.23.")
+		let october = ImportInterest(start: "2026-10-01", end: "2026-10-31", figure: .missing, estimate: 3_123, existing: nil, asks: true)
+		#expect(words.comesTo(october, 3_123) == "October's interest comes to about 31.23.")
+		#expect(words.comesTo(october, -6_707) == "October's interest comes to about 67.07.", "a loan's line is below zero in the file")
+		#expect(words.addAs(october) == "Add as October's interest")
 	}
 }

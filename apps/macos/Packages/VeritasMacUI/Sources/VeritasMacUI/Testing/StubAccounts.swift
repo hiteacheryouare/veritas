@@ -663,6 +663,33 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { loans[account] != nil }
 	}
 
+	/// A payment on the car loan after the ones it starts with.
+	func addLoanPayment(_ amount: Int64, on date: String, notes: String) {
+		lock.withLock {
+			txns.append(Txn(id: "later-payment", account: "checking", date: date, amount: -amount, payee: "to-carloan", category: "principal", notes: notes, cleared: true, reconciled: false, transfer: "carloan", counterpart: "later-payment-in"))
+			txns.append(Txn(id: "later-payment-in", account: "carloan", date: date, amount: amount, payee: "to-checking", category: nil, notes: notes, cleared: true, reconciled: false, transfer: "checking", counterpart: "later-payment"))
+			recount()
+		}
+	}
+
+	/// Interest we add to the car loan, as the core files it.
+	func addLoanInterest(_ amount: Int64, on date: String, notes: String? = nil, cleared: Bool = false) {
+		addToLoan(amount, id: "loan-interest-\(date)", on: date, payee: ("interest", "Interest"), notes: notes, cleared: cleared)
+	}
+
+	/// A line of the bank's own on the car loan.
+	func addLoanCharge(_ amount: Int64, on date: String) {
+		addToLoan(amount, id: "carloan-charge", on: date, payee: ("harbor-credit", "Harbor Credit Union"), notes: nil, cleared: true)
+	}
+
+	private func addToLoan(_ amount: Int64, id: String, on date: String, payee: (id: String, name: String), notes: String?, cleared: Bool) {
+		lock.withLock {
+			payees[payee.id] = PayeeDetail(id: payee.id, name: payee.name, transferAccountId: nil, favorite: false, learnCategories: false, transactions: 0)
+			txns.append(Txn(id: id, account: "carloan", date: date, amount: -amount, payee: payee.id, category: nil, notes: notes, cleared: cleared, reconciled: false, transfer: nil, counterpart: nil))
+			recount()
+		}
+	}
+
 	func loanDefaults(_ loan: String) -> LoanPaymentDefaults {
 		lock.withLock {
 			guard let last = txns.filter({ $0.account == loan && $0.transfer != nil && $0.amount > 0 }).max(by: { $0.date < $1.date }) else {

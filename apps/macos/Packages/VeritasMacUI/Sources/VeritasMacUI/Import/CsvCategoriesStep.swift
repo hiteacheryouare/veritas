@@ -77,8 +77,7 @@ private struct CategoryLineView: View {
 		}
 		.padding(Spacing.s4)
 		.cardSurface()
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("csv.category.line.\(line.text)")
+		.containerIdentifier("csv.category.line.\(line.text)")
 	}
 
 	private var create: some View {

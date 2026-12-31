@@ -16,6 +16,7 @@ pub use cards::{
 };
 pub(crate) use cards::{bring_back, card_name as check_name, put_away, without_faces};
 pub use command::WalletCommand;
+pub(crate) use command::now_ms;
 pub(crate) use details::OpenKey;
 pub use details::{
 	CardDetailsError, CardDetailsState, ChangedPassword, CheckedPassword, DetailEdits, FieldEdit,

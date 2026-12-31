@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use veritas_domain::{
 	AccountInterest, BudgetData, Built, CategoryId, CivilDate, CoreError, DaysInYear, InterestKind,
 	InterestPeriod, Money, PaidEvery, PeriodStatus, Posting, RateHistory, SavingsCompounding,
-	Transaction, day_after, interest_day_from,
+	SmallestUnit, Transaction, day_after, interest_day_from,
 };
 
 use super::periods::{Stretch, Tile, tile};
@@ -19,6 +19,7 @@ pub(crate) struct SavingsInterest<'a> {
 	day: u8,
 	periods_from: CivilDate,
 	pub(crate) rates: RateHistory,
+	unit: SmallestUnit,
 	pub(crate) periods: Vec<InterestPeriod>,
 	pub(crate) rows: Vec<&'a Transaction>,
 	/// The balance at the end of each day that changes it.
@@ -49,6 +50,7 @@ impl<'a> SavingsInterest<'a> {
 			day: settings.interest_day,
 			periods_from: settings.periods_from,
 			rates: RateHistory::of(budget, &settings.account, compounding.a_year(*paid_every))?,
+			unit: budget.format.smallest_unit(),
 			periods: budget
 				.periods_of(&settings.account)
 				.filter(|period| {
@@ -76,9 +78,9 @@ impl<'a> SavingsInterest<'a> {
 			.filter(|period| period.end < self.periods_from && period.end < before)
 			.map(|period| (period.start, period.end, period.status.into()))
 			.collect();
-		let tiles = tile(&self.periods, (self.periods_from, None), before, |start| {
-			self.last_day(start)
-		})?;
+		let days = (self.periods_from, None);
+		let last_day = |start| self.last_day(start);
+		let tiles = tile(&self.periods, days, before, last_day, |_, _| false)?;
 		// One added before interest was turned on again still has its first days.
 		found.extend(tiles.into_iter().map(|(start, end, state)| {
 			let added = self.periods.iter().find(|period| period.end == end);
@@ -130,6 +132,9 @@ impl<'a> SavingsInterest<'a> {
 				end,
 				interest,
 				state,
+				holds: None,
+				paid: Money::ZERO,
+				unpaid: None,
 			});
 		}
 		Ok(tiles)
@@ -182,7 +187,7 @@ impl<'a> SavingsInterest<'a> {
 			}
 			day = day_after(day)?;
 		}
-		built.cents()
+		built.rounded(self.unit)
 	}
 }
 

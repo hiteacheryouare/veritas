@@ -94,7 +94,7 @@ private struct CardDeskSheets: ViewModifier {
 			.takeover(item: $desk.kindFix, size: .small) { KindFixSheet(model: $0, desk: desk) }
 			.takeover(item: $desk.paymentFix, size: .medium) { PaymentFixSheet(model: $0, desk: desk) }
 			.takeover(item: $desk.transaction, size: .medium) { TransactionSheet(model: $0) }
-			.takeover(isPresented: $desk.isAddingLoan, size: .small) { NewAccountSheet(model: desk.accounts, kind: .loan) }
+			.newAccountSheet(isPresented: $desk.isAddingLoan, model: desk.accounts, kind: .loan)
 			.takeover(isPresented: $desk.isAddingGoal, size: .medium) { NewGoalSheet(goals: desk.goals) }
 			.takeover(item: Binding(get: { desk.accounts.flipConfirm }, set: { if $0 == nil { desk.accounts.cancelFlip() } }), size: .medium) {
 				OffBudgetFlipSheet(model: desk.accounts, confirm: $0)

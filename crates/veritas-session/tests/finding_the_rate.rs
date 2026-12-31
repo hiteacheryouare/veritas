@@ -152,8 +152,10 @@ fn using_what_was_found_starts_savings_or_replaces_its_rate() {
 	start(&mut book, "savings", 1_000_000, "2027-01-10");
 	let use_it = |book: &mut Book, rate_e8: i64| {
 		let found = found_at(rate_e8);
-		book.act(|data, today, _| interest::use_found(data, &id("savings"), &found, today))
-			.unwrap();
+		book.act(|data, today, _| {
+			interest::use_found(data, &id("savings"), &found, today).map(|change| change.rows)
+		})
+		.unwrap();
 	};
 	book.today = day("2027-02-01");
 	use_it(&mut book, 4_400_000);
@@ -259,7 +261,7 @@ fn results_that_make_no_sense_say_why() {
 	);
 	assert_eq!(
 		read(&mut book, "savings", next(1_900_000, "2027-02-01")),
-		Finding::OverAYear
+		Finding::TooHigh
 	);
 	let high = read(&mut book, "savings", next(1_520_000, "2027-02-01"));
 	assert!(
@@ -375,6 +377,21 @@ fn one_loan_payment_fits_two_rates_and_the_next_decides() {
 	}
 }
 
+/// INT-2.1.
+#[test]
+fn a_loans_rate_is_found_up_to_1000_percent() {
+	let mut book = car();
+	start(&mut book, "car", 2_000_000, "2027-01-10");
+	pay(&mut book, "2027-02-10", 0);
+	let found = read(&mut book, "car", next(2_634_452, "2027-02-12"));
+	assert!(
+		matches!(found, Finding::Either { daily, .. } if daily.rate_e8 == 400_000_000 && daily.high),
+		"{found:?}"
+	);
+	let found = read(&mut book, "car", next(3_823_493, "2027-02-12"));
+	assert_eq!(found, Finding::TooHigh);
+}
+
 #[test]
 fn the_rate_found_starts_the_loans_interest() {
 	let mut book = car();
@@ -394,7 +411,7 @@ fn the_rate_found_starts_the_loans_interest() {
 	let typed = save_loan(book.data(), &id("car"), &details, book.today).unwrap();
 	let found = rate(7_250_000, LoanMethod::Daily365);
 	let used = interest::use_found(book.data(), &id("car"), &found, book.today).unwrap();
-	for rows in [used, typed.rows] {
+	for rows in [used.rows, typed.rows] {
 		book.act(|_, _, _| Ok(rows.clone())).unwrap();
 		let settings = book.data().tracked_interest(&id("car")).unwrap();
 		assert_eq!(settings.accrue_from, day("2027-02-10"));

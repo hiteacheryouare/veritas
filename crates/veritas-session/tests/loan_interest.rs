@@ -18,8 +18,9 @@ use std::collections::BTreeMap;
 use book::{Book, Lent, add_loan, bill, cents, day, exact, monthly};
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, AccountRate, AddedInterest, BudgetData,
-	CategoryId, InterestKind, InterestSpan, LoanMethod, LoanPart, PayeeId, Row, ScheduleId,
-	SpanReason, SplitRole, TransactionId, day_after,
+	CategoryId, InterestKind, InterestPeriod, InterestSpan, LOAN_INTEREST_NOTE, LoanMethod,
+	LoanPart, PayeeId, PeriodStatus, Row, ScheduleId, SpanReason, SplitRole, TransactionId,
+	day_after,
 };
 use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
@@ -59,7 +60,6 @@ fn track(data: &mut BudgetData, loan: &str, method: LoanMethod, due: u8, from: &
 			interest_day: due,
 			accrue_from: day(from),
 			periods_from: day(from),
-			unpaid_at_start: None,
 			unpaid_asked_on: None,
 			rate_check_months: None,
 			rate_confirmed_on: None,
@@ -70,7 +70,6 @@ fn track(data: &mut BudgetData, loan: &str, method: LoanMethod, due: u8, from: &
 			first_due: None,
 			included_through: None,
 			set_up_paid: None,
-			left_unpaid: None,
 		},
 	);
 }
@@ -181,6 +180,9 @@ fn a_payments_interest_is_warned_about_only_for_the_loan_it_is_for() {
 		data.category_mapping
 			.insert(merged, CategoryId::new("interest"));
 	});
+	let february = interest::daily(book.data(), day("2027-02-15"), 1.0).unwrap();
+	assert_eq!(february.added.ends, [day("2027-02-10")]);
+	book.act(|_, _, _| Ok(february.booked.clone())).unwrap();
 	let mut paid = |loan: &str, date: &str, total, interest, escrow| {
 		let before: Vec<_> = book.data().transactions.keys().cloned().collect();
 		record(&mut book, loan, date, total, interest, escrow);
@@ -193,20 +195,29 @@ fn a_payments_interest_is_warned_about_only_for_the_loan_it_is_for() {
 		new.unwrap().id.clone()
 	};
 	let to_home = paid("home", "2027-02-15", 204_000, 115_625, 45_000);
-	let to_car = paid("car", "2027-02-16", 45_000, 12_000, 0);
+	let to_car = paid("car", "2027-02-16", 14_000, 12_000, 0);
 	let all_interest = paid("car", "2027-02-17", 12_000, 12_000, 0);
-	let with_escrow = paid("car", "2027-02-18", 45_000, 0, 3_000);
+	let with_escrow = paid("car", "2027-02-18", 4_000, 0, 3_000);
 	let asks = |draft: &Draft, editing: Option<&TransactionId>| {
-		interest::counted_elsewhere(book.data(), draft, editing).unwrap()
+		let found = interest::counted_elsewhere(book.data(), draft, editing).unwrap();
+		found.map(|found| match found {
+			CountedElsewhere::Added { interest, twice } => {
+				assert_eq!(twice.through, day("2027-02-10"));
+				(interest.minor(), twice.amount.minor())
+			}
+			CountedElsewhere::InPayments => panic!("it's a payment"),
+		})
 	};
-	let added = Some(CountedElsewhere::Added);
 
 	let mut both = draft_of(&book, &to_home);
 	both.splits.push(new_line(Some("to-car"), None));
 	assert_eq!(asks(&both, Some(&to_home)), None, "it's the mortgage's");
-	assert_eq!(asks(&draft_of(&book, &to_car), Some(&to_car)), added);
+	assert_eq!(
+		asks(&draft_of(&book, &to_car), Some(&to_car)),
+		Some((12_000, 12_000))
+	);
 	let whole = draft_of(&book, &all_interest);
-	assert_eq!(asks(&whole, Some(&all_interest)), added);
+	assert_eq!(asks(&whole, Some(&all_interest)), Some((12_000, 10_712)));
 	let mut escrow = draft_of(&book, &with_escrow);
 	for line in &mut escrow.splits {
 		if line.category.is_some() && line.amount == cents(-3_000) {
@@ -221,8 +232,11 @@ fn a_payments_interest_is_warned_about_only_for_the_loan_it_is_for() {
 	};
 	let car = || new_line(Some("to-car"), None);
 	let interest = || new_line(None, Some("interest"));
-	assert_eq!(typed(vec![car(), interest()]), added);
-	assert_eq!(typed(vec![car(), new_line(None, Some("merged"))]), added);
+	assert_eq!(typed(vec![car(), interest()]), Some((5_000, 4_603)));
+	assert_eq!(
+		typed(vec![car(), new_line(None, Some("merged"))]),
+		Some((5_000, 4_603))
+	);
 	assert_eq!(typed(vec![car(), new_line(None, Some("escrow"))]), None);
 	let home = new_line(Some("to-home"), None);
 	assert_eq!(typed(vec![car(), home, interest()]), None);
@@ -545,6 +559,24 @@ fn a_daily_loans_bill_pays_the_days_since_the_last_payment() {
 	);
 }
 
+/// INT-4.2: extra principal entered on the day a bill posts leaves the bill its
+/// interest.
+#[test]
+fn a_bill_has_its_interest_beside_extra_principal_that_day() {
+	let mut book = home_due(204_000, monthly("2027-01-01"));
+	record(&mut book, "home", "2027-01-01", 500_000, 0, 0);
+	book.run("2027-01-01");
+	let january = posted(&book, "home", "2027-01-01");
+	assert_eq!(book.lines(&january), split(115_625, 45_000, 43_375));
+
+	let mut book = car();
+	book.add("car", &to("car", 45_000, monthly("2027-02-10")));
+	record(&mut book, "car", "2027-02-10", 50_000, 0, 0);
+	book.run("2027-02-10");
+	let february = posted(&book, "car", "2027-02-10");
+	assert_eq!(book.lines(&february), split(12_315, 0, 32_685));
+}
+
 /// INT-11: a payment with no principal line is still a payment to the loan.
 #[test]
 fn an_interest_only_payment_is_the_last_payment() {
@@ -743,6 +775,26 @@ fn a_year_of_added_interest_is_forecast_as_it_will_be_added() {
 		let expected = year_end(&book, "car");
 		assert!(expected.1 > 100_000, "{expected:?}");
 		assert_eq!(live(&mut book, "car"), expected, "{span:?} {added:?}");
+	}
+}
+
+#[test]
+fn a_year_at_1000_percent_is_forecast_as_it_will_be_added() {
+	for added in [AddedInterest::Simple, AddedInterest::Capitalizing] {
+		for method in [LoanMethod::Daily365, LoanMethod::Monthly] {
+			let mut book = car_with(|data| {
+				for rate in data.account_rates.values_mut() {
+					rate.rate_e8 = 1_000_000_000;
+				}
+				let settings = data.account_interest.get_mut(&AccountId::new("car"));
+				settings.unwrap().kind = InterestKind::Loan { method, added };
+				let deferred = SpanReason::NotPaying;
+				put_span(data, span("2027-01-11", None, deferred, None));
+			});
+			let expected = year_end(&book, "car");
+			assert!(expected.1 > 10_000_000, "{expected:?}");
+			assert_eq!(live(&mut book, "car"), expected, "{method:?} {added:?}");
+		}
 	}
 }
 
@@ -2034,4 +2086,149 @@ fn a_bills_own_interest_is_an_estimate_and_the_persons_is_not() {
 	let february = book.send("home", &request).unwrap();
 	assert_eq!(book.lines(&february), split(115_500, 45_000, 43_500));
 	assert_eq!(estimated(&book, &february), []);
+}
+
+/// INT-13's Count in Net profit, for rows added on `dates` whose records were
+/// lost: the days each rebuilt record covers.
+fn rebuilt(
+	lent: Lent,
+	dates: &[&str],
+	change: impl FnOnce(&mut BudgetData),
+) -> Vec<(String, String)> {
+	let mut book = Book::with("2027-04-10", |data| {
+		add_loan(data, "car", 2_000_000, lent);
+		for date in dates {
+			let mut row = typed(&format!("added-{date}"), "car", date, -12_083);
+			row.payee = None;
+			row.notes = Some(LOAN_INTEREST_NOTE.to_owned());
+			data.transactions.insert(row.id.clone(), row);
+		}
+		change(data);
+	});
+	let kept = book.data().interest_periods.clone();
+	book.act(|data, today, _| interest::count_lost_interest(data, today))
+		.unwrap();
+	let periods = book.data().interest_periods.iter();
+	let new = periods.filter(|(key, _)| !kept.contains_key(*key));
+	new.map(|(_, period)| {
+		assert_eq!((period.computed, &period.holds), (None, &None));
+		(period.start.to_string(), period.end.to_string())
+	})
+	.collect()
+}
+
+fn days(expected: &[(&str, &str)]) -> Vec<(String, String)> {
+	let days = expected.iter();
+	days.map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
+		.collect()
+}
+
+#[test]
+fn a_monthly_loans_rebuilt_records_start_the_day_after_a_due_date() {
+	let mortgage = || labeled(AccountLabel::Mortgage);
+	let fifteenth = ["2027-02-15", "2027-03-15"];
+	assert_eq!(
+		rebuilt(mortgage(), &fifteenth, |_| {}),
+		days(&[("2027-01-16", "2027-02-15"), ("2027-02-16", "2027-03-15")])
+	);
+
+	let mut due_the_10th = mortgage();
+	due_the_10th.meta.loan_payment_day = Some(10);
+	assert_eq!(
+		rebuilt(due_the_10th.clone(), &fifteenth, |_| {}),
+		days(&[("2027-02-11", "2027-02-15"), ("2027-02-16", "2027-03-15")]),
+		"the loan's payment day comes before the row's"
+	);
+
+	let first = ["2027-02-01", "2027-03-01"];
+	for lent in [mortgage(), labeled(AccountLabel::AutoLoan), due_the_10th] {
+		let tracked = |data: &mut BudgetData| {
+			track(data, "car", LoanMethod::Monthly, 1, "2027-03-02", 7_250_000);
+		};
+		assert_eq!(
+			rebuilt(lent, &first, tracked),
+			days(&[("2027-01-02", "2027-02-01"), ("2027-02-02", "2027-03-01")]),
+			"the settings that are left say how it builds"
+		);
+	}
+}
+
+#[test]
+fn a_daily_loans_first_rebuilt_record_starts_with_its_month_or_its_stretch() {
+	for (stretch, from) in [
+		(None, "2027-02-01"),
+		(Some("2027-01-05"), "2027-02-01"),
+		(Some("2027-02-10"), "2027-02-10"),
+		(Some("2027-03-05"), "2027-02-01"),
+	] {
+		let paused = |data: &mut BudgetData| {
+			if let Some(stretch) = stretch {
+				pause(data, "car", stretch, None);
+			}
+		};
+		let car = labeled(AccountLabel::AutoLoan);
+		assert_eq!(
+			rebuilt(car, &["2027-02-28", "2027-03-31"], paused),
+			days(&[(from, "2027-02-28"), ("2027-03-01", "2027-03-31")]),
+			"{stretch:?}"
+		);
+	}
+}
+
+#[test]
+fn a_rebuilt_record_never_takes_the_days_of_one_that_was_skipped_or_waits() {
+	for status in [PeriodStatus::Rejected, PeriodStatus::Held] {
+		let left = |data: &mut BudgetData| {
+			let row = typed("kept", "car", "2027-01-15", -4_000);
+			let added = Some(row.id.clone());
+			data.transactions.insert(row.id.clone(), row);
+			for (start, end, status, transaction) in [
+				("2026-12-16", "2027-01-15", PeriodStatus::Booked, added),
+				("2027-01-16", "2027-02-15", status, None),
+			] {
+				let period = InterestPeriod {
+					account: AccountId::new("car"),
+					start: day(start),
+					end: day(end),
+					status,
+					transaction,
+					computed: None,
+					holds: None,
+				};
+				data.interest_periods
+					.insert((period.account.clone(), period.end), period);
+			}
+		};
+		let mortgage = labeled(AccountLabel::Mortgage);
+		assert_eq!(
+			rebuilt(mortgage, &["2027-03-15"], left),
+			days(&[("2027-02-16", "2027-03-15")]),
+			"{status:?}"
+		);
+	}
+}
+
+#[test]
+fn a_rebuilt_record_starts_after_the_added_interest_that_kept_its_own() {
+	for label in [AccountLabel::AutoLoan, AccountLabel::Mortgage] {
+		let recorded = |data: &mut BudgetData| {
+			let row = typed("kept", "car", "2027-02-10", -4_000);
+			let period = InterestPeriod {
+				account: AccountId::new("car"),
+				start: day("2027-01-11"),
+				end: day("2027-02-10"),
+				status: PeriodStatus::Booked,
+				transaction: Some(row.id.clone()),
+				computed: None,
+				holds: None,
+			};
+			data.transactions.insert(row.id.clone(), row);
+			data.interest_periods
+				.insert((period.account.clone(), period.end), period);
+		};
+		assert_eq!(
+			rebuilt(labeled(label), &["2027-02-28", "2027-03-31"], recorded),
+			days(&[("2027-02-11", "2027-02-28"), ("2027-03-01", "2027-03-31")])
+		);
+	}
 }

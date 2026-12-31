@@ -220,6 +220,7 @@ struct RealCoreClosingJourneyTests {
 			let row = try #require(closer.addRow())
 			closer.setPlace(place(F.groceries), for: row)
 			closer.rows[1].field?.type("40")
+			await closer.refresh()
 			let steps = budget.workspace.stepCount
 			async let first = closer.save()
 			async let second = closer.save()
@@ -240,6 +241,7 @@ struct RealCoreClosingJourneyTests {
 			let row = try #require(cover.addRow())
 			cover.setPlace(place(F.groceries), for: row)
 			cover.rows[1].field?.type("4")
+			await cover.refresh()
 			let steps = budget.workspace.stepCount
 			async let first = cover.save()
 			async let second = cover.save()
@@ -296,6 +298,8 @@ struct RealCoreClosingJourneyTests {
 			#expect(cover.balance == -1_000)
 			#expect(cover.laterShortfall == LaterShortfall(place: place(F.funMoney), month: current, amount: -1_000))
 			#expect(cover.canSave, "it warns and doesn't block")
+			let steps = budget.workspace.stepCount
+			#expect(await !cover.save(having: LinesToRead()) && budget.workspace.stepCount == steps, "the warning isn't on screen yet")
 
 			try await set(F.funMoney, current, availableTo: 1_000)
 			await cover.refresh()

@@ -21,9 +21,9 @@ use veritas_domain::{
 };
 
 use veritas_domain::{
-	AccountId, AccountInterest, AccountRate, AddedInterest, CivilDate, InterestKind,
-	InterestPeriod, InterestSpan, LoanMethod, MAX_RATE_E8, PaidEvery, PeriodStatus, Posting,
-	RateBasis, SavingsCompounding, SpanReason,
+	AccountId, AccountInterest, AccountRate, AddedInterest, CivilDate, HeldDays, InterestKind,
+	InterestPeriod, InterestSpan, LoanMethod, LocalTime, MAX_LOAN_RATE_E8, PaidEvery, PeriodStatus,
+	Posting, RateBasis, SavingsCompounding, SpanReason, UnpaidFigure,
 };
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
@@ -427,8 +427,8 @@ impl Wire for AccountRate {
 			path,
 		)?;
 		let rate_e8: i64 = field(o, "rate_e8", path)?;
-		if !(0..=MAX_RATE_E8).contains(&rate_e8) {
-			return Err(bad(&format!("{path}.rate_e8"), "0 to 100000000"));
+		if !(0..=MAX_LOAN_RATE_E8).contains(&rate_e8) {
+			return Err(bad(&format!("{path}.rate_e8"), "0 to 1000000000"));
 		}
 		Ok(AccountRate {
 			account: field(o, "account", path)?,
@@ -473,7 +473,6 @@ impl Wire for AccountInterest {
 			("interest_day", self.interest_day.put()?),
 			("accrue_from", self.accrue_from.put()?),
 			("periods_from", self.periods_from.put()?),
-			("unpaid_at_start", self.unpaid_at_start.put()?),
 			("unpaid_asked_on", self.unpaid_asked_on.put()?),
 			("rate_check_months", self.rate_check_months.put()?),
 			("rate_confirmed_on", self.rate_confirmed_on.put()?),
@@ -494,11 +493,6 @@ impl Wire for AccountInterest {
 				"earlier_balance_on",
 				self.earlier_balance.map(|(on, _)| on).put()?,
 			),
-			(
-				"left_unpaid",
-				self.left_unpaid.map(|(_, amount)| amount).put()?,
-			),
-			("left_unpaid_on", self.left_unpaid.map(|(on, _)| on).put()?),
 			("last_paid_on", self.last_paid.put()?),
 			("first_due_on", self.first_due.put()?),
 			("interest_included_through", self.included_through.put()?),
@@ -512,13 +506,12 @@ impl Wire for AccountInterest {
 	}
 
 	fn get(value: &Value, path: &str) -> Get<Self> {
-		const SHARED: [&str; 20] = [
+		const SHARED: [&str; 17] = [
 			"account",
 			"active",
 			"interest_day",
 			"accrue_from",
 			"periods_from",
-			"unpaid_at_start",
 			"unpaid_asked_on",
 			"rate_check_months",
 			"rate_confirmed_on",
@@ -527,8 +520,6 @@ impl Wire for AccountInterest {
 			"known_balance_on",
 			"earlier_balance",
 			"earlier_balance_on",
-			"left_unpaid",
-			"left_unpaid_on",
 			"last_paid_on",
 			"first_due_on",
 			"interest_included_through",
@@ -559,7 +550,6 @@ impl Wire for AccountInterest {
 			interest_day: field(o, "interest_day", path)?,
 			accrue_from: field(o, "accrue_from", path)?,
 			periods_from: field(o, "periods_from", path)?,
-			unpaid_at_start: field(o, "unpaid_at_start", path)?,
 			unpaid_asked_on: field(o, "unpaid_asked_on", path)?,
 			rate_check_months: field(o, "rate_check_months", path)?,
 			rate_confirmed_on: field(o, "rate_confirmed_on", path)?,
@@ -570,7 +560,6 @@ impl Wire for AccountInterest {
 			first_due: field(o, "first_due_on", path)?,
 			included_through: field(o, "interest_included_through", path)?,
 			set_up_paid: field(o, "set_up_paid_on", path)?,
-			left_unpaid: balance_get(o, "left_unpaid", path)?,
 		};
 		match settings.problem() {
 			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
@@ -629,6 +618,8 @@ impl Wire for InterestPeriod {
 			("status", self.status.put()?),
 			("transaction", self.transaction.put()?),
 			("computed", self.computed.put()?),
+			("holds_from", self.holds.map(|days| days.from).put()?),
+			("holds_through", self.holds.map(|days| days.through).put()?),
 		]))
 	}
 
@@ -643,6 +634,8 @@ impl Wire for InterestPeriod {
 				"status",
 				"transaction",
 				"computed",
+				"holds_from",
+				"holds_through",
 			],
 			path,
 		)?;
@@ -653,10 +646,68 @@ impl Wire for InterestPeriod {
 			status: field(o, "status", path)?,
 			transaction: field(o, "transaction", path)?,
 			computed: field(o, "computed", path)?,
+			holds: match (
+				field(o, "holds_from", path)?,
+				field(o, "holds_through", path)?,
+			) {
+				(Some(from), Some(through)) => Some(HeldDays { from, through }),
+				(None, None) => None,
+				_ => {
+					let half = "it says where the days it holds start or end, but not both";
+					return Err(ImportError::Malformed(format!("{path}: {half}.")));
+				}
+			},
 		};
 		match period.problem() {
 			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
 			None => Ok(period),
+		}
+	}
+}
+
+impl Wire for UnpaidFigure {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("id", self.id.put()?),
+			("account", self.account.put()?),
+			("never_paid", self.never_paid.put()?),
+			("day", self.day.put()?),
+			("figure", self.figure.put()?),
+			("status", self.status.put()?),
+			("computed", self.computed.put()?),
+			("transaction", self.transaction.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(
+			o,
+			&[
+				"id",
+				"account",
+				"never_paid",
+				"day",
+				"figure",
+				"status",
+				"computed",
+				"transaction",
+			],
+			path,
+		)?;
+		let figure = UnpaidFigure {
+			id: field(o, "id", path)?,
+			account: field(o, "account", path)?,
+			never_paid: field(o, "never_paid", path)?,
+			day: field(o, "day", path)?,
+			figure: field(o, "figure", path)?,
+			status: field(o, "status", path)?,
+			computed: field(o, "computed", path)?,
+			transaction: field(o, "transaction", path)?,
+		};
+		match figure.problem() {
+			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
+			None => Ok(figure),
 		}
 	}
 }
@@ -1277,7 +1328,9 @@ fn budget_put(data: &BudgetData) -> Put {
 		account_rates,
 		interest_spans,
 		interest_periods,
+		unpaid_figures,
 		value_updates,
+		local_time: _,
 		ai_proposals,
 		ai_decisions,
 		// A card's number and PIN are in no `BudgetData`, so they can't be here (WAL-6.3).
@@ -1367,6 +1420,10 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("account_rates", values_put(account_rates.values())?);
 	add("interest_spans", values_put(interest_spans.values())?);
 	add("interest_periods", values_put(interest_periods.values())?);
+	add(
+		"account_unpaid_figures",
+		values_put(unpaid_figures.values())?,
+	);
 	add("cards", values_put(cards.values())?);
 	add("card_moves", values_put(card_moves.values())?);
 	Ok(Value::Object(out))
@@ -1421,6 +1478,7 @@ const BUDGET_KEYS: &[&str] = &[
 	"account_rates",
 	"interest_spans",
 	"interest_periods",
+	"account_unpaid_figures",
 	"cards",
 	"card_moves",
 ];
@@ -1447,7 +1505,7 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			.entry((account.clone(), None))
 			.or_insert_with(|| AccountRate::first(account, bps * 10_000));
 	}
-	Ok(BudgetData {
+	let data = BudgetData {
 		budget_type: field(o, "budget_type", path)?,
 		accounts: values_get(
 			at("accounts")?,
@@ -1632,6 +1690,14 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			)?,
 			None => BTreeMap::new(),
 		},
+		unpaid_figures: match o.get("account_unpaid_figures") {
+			Some(rows) => values_get(
+				rows,
+				|r: &UnpaidFigure| (r.account.clone(), r.id.clone()),
+				&here("account_unpaid_figures"),
+			)?,
+			None => BTreeMap::new(),
+		},
 		cards: match o.get("cards") {
 			Some(rows) => values_get(rows, |r: &Card| r.id.clone(), &here("cards"))?,
 			None => BTreeMap::new(),
@@ -1645,6 +1711,7 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			None => BTreeMap::new(),
 		},
 		value_updates: BTreeMap::new(),
+		local_time: LocalTime::default(),
 		ai_proposals: match o.get("ai_proposals") {
 			Some(rows) => values_get(rows, |r: &AiProposal| r.id.clone(), &here("ai_proposals"))?,
 			None => BTreeMap::new(),
@@ -1657,7 +1724,15 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			)?,
 			None => BTreeMap::new(),
 		},
-	})
+	};
+	let mut rates = data.account_rates.values();
+	if rates.any(|rate| rate.rate_e8 > data.max_rate_of(&rate.account)) {
+		return Err(bad(
+			&here("account_rates"),
+			"rates up to 100000000 for savings",
+		));
+	}
+	Ok(data)
 }
 
 impl ExportProvider for JsonExport {
@@ -1702,7 +1777,7 @@ impl ExportProvider for JsonExport {
 			losses.push(Loss::new(
 				LossKind::ActualOnlyData,
 				1,
-				"Columns and tables only Actual uses (bank-sync fields, sync history, unknown widget and rule types, templates) aren't in this file.",
+				"Things only Actual uses aren't in this file: bank sync details, sync history, templates, and dashboard cards and rules of kinds we don't know.",
 			));
 		}
 		losses.extend(crate::contents::json_review(
@@ -1766,7 +1841,7 @@ impl ImportProvider for JsonImport {
 			})?;
 		if version != EXPORT_VERSION.to_string() {
 			return Err(ImportError::Unsupported(format!(
-				"This export is version {version}. This version of Veritas reads version {EXPORT_VERSION}. Update Veritas and try again."
+				"This export is version {version}, and this copy of Veritas reads version {EXPORT_VERSION}. If it came from a newer Veritas, update this one and try again."
 			)));
 		}
 		check_keys(o, &["schema", "budget", "actual_origin"], "The file")?;

@@ -989,7 +989,7 @@ struct DocumentConflictTests {
 		let document = try #require(model.overview?.document)
 		#expect(model.folderQuestion == nil, "never asked over the conversation")
 
-		flow.skipAssignment()
+		await flow.skipAssignment()
 		let question = try #require(model.folderQuestion)
 		#expect(question.document == document && !question.mismatch)
 		#expect(library.folderWatchState(for: document) == .unasked)

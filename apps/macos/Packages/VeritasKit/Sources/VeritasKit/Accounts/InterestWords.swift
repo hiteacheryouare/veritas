@@ -38,7 +38,9 @@ public struct InterestWords: Equatable, Sendable {
 	}
 
 	/// "Feb 1", with its year once the day alone could be mistaken for another year's.
-	public func day(_ date: String) -> String {
+	public func day(_ date: String) -> String { Self.day(date, today: today) }
+
+	static func day(_ date: String, today: String) -> String {
 		guard let day = CivilDate.date(date), let now = CivilDate.date(today) else { return date }
 		let calendar = Calendar.current.civil
 		let months = abs(calendar.dateComponents([.month], from: now, to: day).month ?? 0)
@@ -73,15 +75,17 @@ public struct InterestWords: Equatable, Sendable {
 	public static func month(_ date: String) -> String { BillWords.monthName(String(date.prefix(7))) }
 
 	/// "Jan 31", "Jan 31 and Feb 28", "Jan 31, Feb 28 and Mar 31".
-	public func list(_ dates: [String]) -> String {
-		let days = dates.map(day)
-		guard let last = days.last, days.count > 1 else { return days.first ?? "" }
-		return days.dropLast().joined(separator: ", ") + " and " + last
+	static func listed(_ items: [String]) -> String {
+		guard let last = items.last, items.count > 1 else { return items.first ?? "" }
+		return items.dropLast().joined(separator: ", ") + " and " + last
 	}
 
 	// MARK: An account's summary
 
 	public static let about = "about"
+	public static let interest = "Interest"
+	/// The core's own words when a loan isn't as it was when its details opened.
+	static let movedOn = "This loan changed while this was open, so we saved nothing. Check the new figures before you go ahead."
 	public static let interestRate = "Interest rate"
 	public static let addRate = "Add a Rate…"
 	public static let findItNow = "Find It Now…"
@@ -142,18 +146,16 @@ public struct InterestWords: Equatable, Sendable {
 	public static let deleteRateMenu = "Delete Rate…"
 	public static let deleteRate = "Delete Rate"
 	public static let deleteLastTitle = "Delete the last rate?"
+	public static let stretchesHeading = "When we add interest"
 	public static let notBeingPaid = "Not being paid"
 	public static let keptWhole = "Payments kept whole"
-	public static let addedSoFar = "Interest added so far"
-	public static let added = "Interest added"
 	public static let editStretch = "Edit Stretch…"
 	public static let deleteStretch = "Delete Stretch…"
 	public static let to = "To"
 	public static let stillGoing = "Still going"
-	public static let removeInterest = "Remove Interest"
 
 	public var todayChoice: String { "Today, \(DatePreferences.text(civil: today, withYear: false))" }
-	public static func deleteLastBody(_ account: String) -> String { "This turns off interest for \(account)." }
+	public static func deleteLastBody(_ account: String) -> String { "This turns off interest for \(endWithPeriod(account))" }
 
 	public func covers(_ rate: InterestRate) -> String {
 		switch (rate.from, rate.until) {
@@ -176,26 +178,22 @@ public struct InterestWords: Equatable, Sendable {
 
 	public static func caption(_ stretch: LoanStretch) -> String {
 		switch (stretch.reason, stretch.until) {
-		case (.notPaying, nil): addedSoFar
-		case (.notPaying, _?): added
+		case (.notPaying, nil): "Not being paid, interest added so far"
+		case (.notPaying, _?): "Not being paid, interest added"
 		case (.wholePayments, nil): "Payments kept whole, interest added so far"
 		case (.wholePayments, _?): "Payments kept whole, interest added"
 		}
 	}
 
 	public static func title(_ reason: LoanStretchReason) -> String { reason == .notPaying ? notBeingPaid : keptWhole }
-	public static func changeStretchTitle(deletes: Bool) -> String { deletes ? "Delete this stretch?" : "Change this stretch?" }
 
-	public func removes(_ removed: InterestRemoved, also: Bool) -> String? {
-		guard !removed.dates.isEmpty else { return nil }
-		return "This \(also ? "also " : "")removes the interest we added on \(list(removed.dates)), \(amount(removed.amount)) in all."
-	}
-
-	public func unsplit(_ removed: InterestRemoved) -> String? {
-		switch removed.payments.count {
+	public func unsplit(_ payments: [InterestPayment], withYear: Bool, saving: Bool = false) -> String? {
+		let days = payments.map { withYear ? full($0.date) : day($0.date) }
+		let once = saving ? "once you save," : "after this"
+		return switch days.count {
 		case 0: nil
-		case 1: "The payment on \(day(removed.payments[0].date)) has no interest recorded, so after this the balance will be too low by the interest in it."
-		default: "The payments on \(list(removed.payments.map(\.date))) have no interest recorded, so after this the balance will be too low by the interest in them."
+		case 1: "The payment on \(days[0]) has no interest recorded, so \(once) the balance will be too low by the interest in it."
+		default: "The payments on \(Self.listed(days)) have no interest recorded, so \(once) the balance will be too low by the interest in them."
 		}
 	}
 
@@ -203,14 +201,20 @@ public struct InterestWords: Equatable, Sendable {
 		"The payment on \(day(overlap.date)) has \(amount(overlap.interest)) of interest, but only \(amount(overlap.built)) built up after this stretch, so \(amount(overlap.countedTwice)) of it would be counted twice."
 	}
 
-	public static func problem(_ read: InterestRateText, typed: String) -> String? {
+	public static func problem(_ read: InterestRateText, typed: String, isLoan: Bool) -> String? {
 		let typed = typed.trimmingCharacters(in: .whitespaces)
 		return switch read {
 		case .rate: nil
 		case .notANumber: (typed.isEmpty ? "" : "We can't read \(typed) as a rate. ") + "Enter a percent, such as 6.25."
-		case .outOfRange: "Enter a rate from 0% to 100%."
+		case .outOfRange: "Enter a rate from 0% to \(isLoan ? "1,000" : "100")%."
 		case .tooManyDecimals: "Round the rate to 5 decimal places."
 		}
+	}
+
+	public func aboveAHundred(_ rateE8: Int64) -> String { "\(percent(rateE8)) is more than 100% a year. If that's the loan's rate, go ahead." }
+	/// The same for a rate worked out from two balances.
+	public func foundAboveAHundred(_ rateE8: Int64) -> String {
+		"\(percent(rateE8)) is more than 100% a year. Check both balances, and if they're right, go ahead."
 	}
 
 	// MARK: Interest on a savings account
@@ -244,15 +248,29 @@ public struct InterestWords: Equatable, Sendable {
 	public static let pauseBill = "Pause its bill"
 	public static let resumeBill = "Resume its bill"
 	public static let checkTheRate = "Check the rate"
-	/// `still` follows a sentence about the interest that goes.
-	public static func addsInterest(_ method: LoanInterestMethod, still: Bool) -> String {
-		"We'll \(still ? "still add this loan's" : "add its") interest to the balance \(method == .monthly ? "each month" : "on the last day of each month")."
+	public static func addsInterest(_ method: LoanInterestMethod) -> String {
+		"We'll add this loan's interest to the balance \(method == .monthly ? "each month" : "on the last day of each month")."
 	}
 	public static let builds = "Interest builds"
 	public static let lastPayment = "Last payment"
 	public static let noneYet = "None yet"
 	public static let firstDue = "First payment due"
-	public static let unpaidSoFar = "Unpaid interest so far"
+	public static let unpaidInterest = "Unpaid interest"
+
+	public func unpaidCaption(_ balance: LoanUnpaidInBalance) -> String {
+		let when = balance.neverPaid.map { "on \(day($0))" } ?? balance.about.map { "after the payment on \(day($0))" } ?? "after the last payment"
+		let already = balance.interest > 0 ? " \(amount(balance.interest)) is already in the balance." : ""
+		return "From your statement, \(when).\(already)"
+	}
+
+	public func unpaidLower(_ more: Int64) -> String {
+		"The balance has \(amount(more)) more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry."
+	}
+
+	public func unpaidShort(_ short: LoanUnpaidShort) -> String {
+		"Your figure is \(amount(short.amount)) more than this loan holds. To add the difference, change the unpaid interest entry on \(day(short.entryDate)) in the register."
+	}
+
 	public static let paymentDay = "Payment day"
 	public static let notPayingSince = "Not paying since"
 	public static let lender = "Lender"
@@ -276,12 +294,86 @@ public struct InterestWords: Equatable, Sendable {
 	}
 
 	public static let includesUnpaid = "Balance includes unpaid interest"
-	public func savingAdds(_ adds: LoanInterestToAdd) -> String {
+	public func savingAdds(_ adds: LoanInterestToAdd) -> String { entries(adds, by: "Saving") }
+	public func usingRateAdds(_ adds: LoanInterestToAdd) -> String { entries(adds, by: "Using this rate") }
+
+	private func entries(_ adds: LoanInterestToAdd, by step: String) -> String {
 		adds.first == adds.last
-			? "Saving adds an interest entry of \(amount(adds.total)) on \(day(adds.last))."
-			: "Saving adds interest entries from \(day(adds.first)) to \(day(adds.last)), \(amount(adds.total)) in all."
+			? "\(step) adds an interest entry of \(amount(adds.total)) on \(day(adds.last))."
+			: "\(step) adds interest entries from \(day(adds.first)) to \(day(adds.last)), \(amount(adds.total)) in all."
 	}
 	public func addsThrough(_ date: String) -> String { "We'll add interest one last time, through \(day(date))." }
+
+	// MARK: Interest changes
+
+	public static let reviewChanges = "Review Changes…"
+	public static let changedEntries = "Changed"
+	public static let addedEntries = "Added"
+	public static let removedEntries = "Removed"
+	public static let keptEntries = "Kept as they are"
+
+	public static func changesTitle(_ account: String) -> String { "Interest changes for \(account)" }
+
+	public static func net(_ net: Int64) -> String {
+		net == 0 ? "Interest stays the same" : net > 0 ? "Interest goes up" : "Interest goes down"
+	}
+
+	public func spokenNet(_ net: Int64) -> String {
+		net == 0 ? Self.net(net) : "\(Self.net(net)), \(amount(abs(net)))"
+	}
+
+	/// Only when there's more than one kind to count.
+	public static func counts(_ changes: InterestChanges) -> String? {
+		let counts = [(changes.changed.count, "changed"), (changes.added.count, "added"), (changes.removed.count, "removed"), (changes.kept.count, "kept as they are")]
+		let shown = counts.filter { $0.0 > 0 }
+		return shown.count > 1 ? listed(shown.map { "\($0.0) \($0.1)" }) : nil
+	}
+
+	public static func kept(_ reason: InterestKeptReason) -> String {
+		switch reason {
+		case .cleared: "Cleared"
+		case .reconciled: "Reconciled"
+		case .ownAmount: "Amount you entered"
+		}
+	}
+
+	public func mainButton(_ way: InterestReview.Way) -> String {
+		switch way {
+		case .save: "Save"
+		case .deleteStretch: "Delete Stretch"
+		case .keepWhole: "Keep Payments Whole"
+		case .useRate(let rateE8): useRate(rateE8)
+		}
+	}
+
+	public static func backButton(_ way: InterestReview.Way) -> String {
+		switch way {
+		case .save, .useRate: "Back"
+		case .deleteStretch, .keepWhole: "Cancel"
+		}
+	}
+
+	/// "Cleared", or for what someone typed, "Unpaid interest, cleared".
+	public static func kept(_ kept: InterestKept) -> String { kept.entry.isUnpaid ? "\(unpaidInterest), \(spokenKept(kept.reason))" : Self.kept(kept.reason) }
+
+	public func spoken(_ change: InterestChange) -> String {
+		let was = spoken(change.was), date = DatePreferences.long(civil: change.now.date), figure = amount(change.now.amount)
+		if change.was.date == change.now.date { return "\(was), changes to \(figure)" }
+		return change.was.amount == change.now.amount ? "\(was), moves to \(date)" : "\(was), changes to \(figure) on \(date)"
+	}
+
+	public func spoken(_ entry: InterestFigure) -> String {
+		[DatePreferences.long(civil: entry.date), entry.isUnpaid ? Self.unpaidInterest.lowercased() : nil, amount(entry.amount)].compactMap(\.self).joined(separator: ", ")
+	}
+	public func spoken(_ kept: InterestKept) -> String { "\(spoken(kept.entry)), \(Self.spokenKept(kept.reason))" }
+
+	private static func spokenKept(_ reason: InterestKeptReason) -> String {
+		switch reason {
+		case .cleared: "cleared"
+		case .reconciled: "reconciled"
+		case .ownAmount: "amount you entered"
+		}
+	}
 
 	// MARK: Interest day
 
@@ -299,11 +391,20 @@ public struct InterestWords: Equatable, Sendable {
 	public static let skipInstead = "If there was no interest, skip it instead."
 
 	public static func interest(_ end: String) -> String { "\(month(end))'s interest" }
+	private func unpaid(on date: String) -> String { Self.unpaid(on: date, today: today) }
+	private static func unpaid(on date: String, today: String) -> String { "unpaid interest on \(day(date, today: today))" }
+
+	/// "January's interest", or for what the person typed, "Unpaid interest on Jan 20".
+	public func name(_ entry: InterestEntry) -> String { name(entry.end, unpaidId: entry.unpaidId) }
+	public func name(_ line: ImportInterest) -> String { name(line.end, unpaidId: line.unpaidId) }
+	private func name(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "\(Self.unpaidInterest) on \(day(end))" }
+	private func openingSentence(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "The unpaid interest entry on \(day(end))" }
+	private func inSentence(_ end: String, unpaidId: String?) -> String { unpaidId == nil ? Self.interest(end) : "the \(unpaid(on: end))" }
 	public static func addAll(_ count: UInt32) -> String { "Add All \(count)" }
 
 	public func title(_ entry: InterestEntry) -> String {
-		if entry.candidate != nil { return "Is this \(Self.month(entry.end))'s interest?" }
-		guard let missing = entry.noRate, let first = entry.rates.first?.start ?? Optional(Self.next(missing.end)) else { return Self.interest(entry.end) }
+		if entry.candidate != nil { return "Is this \(inSentence(entry.end, unpaidId: entry.unpaidId))?" }
+		guard let missing = entry.noRate, let first = entry.rates.first?.start ?? Optional(Self.next(missing.end)) else { return name(entry) }
 		return "\(Self.interest(entry.end)), from \(day(first))"
 	}
 
@@ -313,8 +414,15 @@ public struct InterestWords: Equatable, Sendable {
 		}
 		if let past = entry.reconciledPast { return "You've reconciled past \(day(past)), so this may already be in your balance." }
 		if let missing = entry.noRate { return "There's no rate for \(days(missing.start, missing.end))." }
-		return rates(entry, spoken: false)
+		if let later = entry.mayBePaid {
+			return later.left == 0
+				? "Later payments may already include all of this as interest, leaving nothing to record."
+				: "Later payments may already include \(amount(later.paid)) of this as interest, leaving \(amount(later.left)) to record."
+		}
+		return entry.unpaidId == nil ? rates(entry, spoken: false) : Self.bringsUp
 	}
+
+	private static let bringsUp = "Brings the loan's unpaid interest up to what you entered"
 
 	func rates(_ entry: InterestEntry, spoken: Bool) -> String {
 		func text(_ days: InterestRateDays) -> String { spoken ? spokenRate(days.rateE8, days.basis) : rate(days.rateE8, days.basis) }
@@ -327,9 +435,21 @@ public struct InterestWords: Equatable, Sendable {
 	}
 
 	public func noAdd(_ entry: InterestEntry) -> String { "No, Add \(amount(entry.amount))" }
-	public func revised(_ revision: InterestRevision) -> String { "\(Self.interest(revision.end)) now comes to \(amount(revision.now))" }
+	public func revised(_ revision: InterestRevision) -> String {
+		"\(openingSentence(revision.end, unpaidId: revision.unpaidId)) \(revision.unpaidId == nil ? "now comes to" : "is now") \(amount(revision.now))"
+	}
 	public func keep(_ amount: Int64) -> String { "Keep \(self.amount(amount))" }
 	public func use(_ amount: Int64) -> String { "Use \(self.amount(amount))" }
+	/// A loan's interest is below zero in a file, and nobody chooses between two minus signs.
+	public func choice(_ action: ImportRowAction, for row: ImportPreviewRow) -> String {
+		guard let interest = row.interest else { return "" }
+		return switch action {
+		case .asInterest: interest.figure == .missing ? addAs(interest) : use(abs(row.amount))
+		case .attach: keep(abs(interest.existing?.amount ?? row.amount))
+		case .add: interest.figure == .missing ? ImportWords.addAsNew : Self.addBoth
+		case .skip: ImportWords.leaveOut
+		}
+	}
 
 	// MARK: Months left out
 
@@ -355,19 +475,30 @@ public struct InterestWords: Equatable, Sendable {
 		[Self.title(hidden), about(hidden.total), rates(hidden, spoken: true)].compactMap(\.self).joined(separator: ", ")
 	}
 
-	/// `after` is the month before it that hasn't been answered.
+	/// `after` is the one before it that hasn't been answered.
 	public func spoken(_ entry: InterestEntry, after earlier: InterestEntry?) -> String {
-		let facts = entry.candidate == nil && entry.noRate == nil && entry.reconciledPast == nil ? rates(entry, spoken: true) : line(entry)
-		return [title(entry), about(entry.amount), facts, earlier.map { "after \(Self.month($0.end))'s" }].compactMap(\.self).joined(separator: ", ")
+		let facts = entry.candidate == nil && !entry.hasNote && entry.isEstimate ? rates(entry, spoken: true) : line(entry)
+		let after = earlier.map { $0.unpaidId == nil ? "after \(Self.month($0.end))'s" : "after the \(unpaid(on: $0.end))" }
+		return [title(entry), entry.isEstimate ? about(entry.amount) : amount(entry.amount), facts, after].compactMap(\.self).joined(separator: ", ")
 	}
 
 	// MARK: Toasts
 
 	public static let undo = "Undo"
 	public static func added(_ end: String) -> String { "Added \(month(end))'s interest" }
-	public static func added(_ added: InterestAdded) -> String {
-		added.month.map { Self.added($0) } ?? "Added interest for \(added.months) months"
+	/// `date` is where it went, which they can choose.
+	public func added(_ entry: InterestEntry, on date: String) -> String { entry.unpaidId == nil ? Self.added(entry.end) : "Added the \(unpaid(on: date))" }
+	public static func added(_ added: InterestAdded, today: String) -> String { "Added \(entries(added, today: today))" }
+	public static func changed(_ changed: InterestAdded, today: String) -> String { "Changed \(entries(changed, today: today))" }
+
+	/// Unpaid interest someone typed is no month's, so with one of those among them they are counted as entries.
+	private static func entries(_ entries: InterestAdded, today: String) -> String {
+		if let typed = entries.unpaidOn.first { return entries.entries == 1 ? "the \(unpaid(on: typed, today: today))" : "\(entries.entries) interest entries" }
+		return entries.month.map(interest) ?? "interest for \(entries.months) months"
 	}
+
+	/// It follows the payment it is about.
+	public static func movedUnpaid(to date: String, today: String) -> String { "Moved the unpaid interest to \(day(date, today: today))" }
 
 	public func spokenAdded(_ message: String, balance: Int64?) -> String {
 		balance.map { "\(message), balance \(amount($0))" } ?? message
@@ -378,8 +509,8 @@ public struct InterestWords: Equatable, Sendable {
 	public static let addAllInterest = "Add All Interest"
 	public static let answer = "Answer…"
 
-	public static func first(_ entry: InterestEntry, of count: Int) -> String {
-		count > 1 ? "\(interest(entry.end)), the first of \(count)" : interest(entry.end)
+	public func first(_ entry: InterestEntry, of count: Int) -> String {
+		count > 1 ? "\(name(entry)), the first of \(count)" : name(entry)
 	}
 
 	public func question(_ question: LoanQuestion) -> String {
@@ -448,14 +579,28 @@ public struct InterestWords: Equatable, Sendable {
 			? "All \(amount(whole.amount)) came off the balance, but none of it should have, since it all looks to have been interest."
 			: "All \(amount(whole.amount)) came off the balance, though about \(amount(whole.interest)) of it was interest and shouldn't have."
 	}
-	public func addFrom(_ whole: LoanWholePayment) -> String { "Add Interest to the Balance from \(day(whole.date))" }
+	public func addFrom(_ whole: LoanWholePayment) -> String { "Add Interest to the Balance from \(day(whole.date))…" }
+	public static let addInterest = "Add Interest"
+	public static let onlySplittingPutsBack = "This doesn't put back any escrow or fees, which only splitting a payment into principal, escrow and fees does."
+	public static let changedBeforeAdding = "This loan changed before you pressed Add Interest, so we added nothing. These are the new figures."
+
+	public func asksToKeepWhole(_ asked: InterestAnswers.KeepingWhole) -> String { "Add interest to the balance from \(day(asked.payment.date))?" }
+	public func keepingWhole(_ asked: InterestAnswers.KeepingWhole) -> String {
+		let line = [asked.adds.map { entries($0, by: "This") }, Self.addsInterest(asked.method), Self.onlySplittingPutsBack].compactMap(\.self).joined(separator: " ")
+		return asked.hasChanged ? "\(Self.changedBeforeAdding)\n\n\(line)" : line
+	}
 	public func splitTitle(_ date: String) -> String { "Split the payment on \(day(date))" }
 
 	// MARK: Paying a loan
 
-	public static let alreadyAdding = "We're already adding this loan's interest each month, so this would count it twice."
+	public static let typeWhatWentToInterest = "If your lender put part of this toward interest, type that here, and it comes off interest we haven't added yet."
 	public static let comesFromPayments = "This loan's interest comes from its payments, so this would count it twice."
-	public static func counted(_ elsewhere: InterestCountedElsewhere) -> String { elsewhere == .added ? alreadyAdding : comesFromPayments }
+	public func counted(_ elsewhere: InterestCountedElsewhere) -> String {
+		switch elsewhere {
+		case .added(let interest, let twice): countedTwice(twice, of: interest)
+		case .inPayments: Self.comesFromPayments
+		}
+	}
 	public func countedTwice(_ twice: LoanInterestTwice, of interest: Int64) -> String {
 		let warning = "We already added this loan's interest through \(day(twice.through)), so \(amount(twice.amount)) of this \(amount(interest)) would be counted twice."
 		return [warning, laterInterest(twice.laterPayments)].compactMap(\.self).joined(separator: " ")
@@ -469,9 +614,9 @@ public struct InterestWords: Equatable, Sendable {
 		return "Later payments already have interest: \(named.dropLast().joined(separator: ", ")) and \(named.last ?? "")."
 	}
 
-	/// The footer when a payment is warned about on more than one loan.
-	public static let keepAsTyped = "Keep as Typed"
-	public static let useNewInterest = "Use New Interest"
+	/// The footer when a payment is warned about on more than one loan, which both buttons answer for.
+	public static func keepAsTyped(loans: Int) -> String { "Keep \(loans == 2 ? "Both" : "All") as Typed" }
+	public static func useNewInterest(loans: Int) -> String { "Use New Interest for \(loans == 2 ? "Both" : "All")" }
 
 	public func laterPayment(_ date: String) -> String { "The payment on \(day(date)) may already include this interest." }
 
@@ -498,7 +643,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let recordedSince = "Recorded since then"
 	public static let missing = "Missing"
 	public static let noInterest = "No interest showed up between these dates."
-	public static let overAHundred = "That would be more than 100% a year. Check both balances."
+	public static func overTheLimit(isLoan: Bool) -> String { "That would be more than \(isLoan ? "1,000" : "100")% a year. Check both balances." }
 	public static let newerPayment = "These two payments don't fit one rate, so it may have changed. This is the rate from the newer one."
 	public static let showRegister = "Show the Register"
 
@@ -526,7 +671,7 @@ public struct InterestWords: Equatable, Sendable {
 	// MARK: Reconciling, closing and moving on budget
 
 	public func firstInterest(_ entry: InterestEntry) -> String {
-		entry.candidate == nil ? "First, \(Self.month(entry.end))'s interest" : title(entry)
+		entry.candidate == nil ? "First, \(inSentence(entry.end, unpaidId: entry.unpaidId))" : title(entry)
 	}
 
 	public static let finalInterest = "Final interest from the bank"
@@ -545,10 +690,20 @@ public struct InterestWords: Equatable, Sendable {
 
 	public static let isThisTheInterest = "Is this the interest?"
 	public static let addBoth = "Add both"
-	public func isWaiting(_ entry: InterestEntry) -> String { "\(Self.interest(entry.end)), about \(amount(entry.amount)), is waiting." }
-	public func comesTo(_ end: String, about amount: Int64) -> String { "\(Self.interest(end)) comes to about \(self.amount(amount))." }
-	public static func addAs(_ end: String) -> String { "Add as \(interest(end))" }
-	public static func alreadyFromBank(_ end: String) -> String { "\(month(end)) already has interest from your bank." }
+	public func isWaiting(_ entry: InterestEntry) -> String {
+		"\(openingSentence(entry.end, unpaidId: entry.unpaidId)), \(entry.isEstimate ? about(entry.amount) : amount(entry.amount)), is waiting."
+	}
+	/// `estimate` is signed as the file's line is, and a loan's interest takes its balance down.
+	public func comesTo(_ line: ImportInterest, _ estimate: Int64) -> String {
+		let figure = abs(estimate)
+		return "\(openingSentence(line.end, unpaidId: line.unpaidId)) \(line.unpaidId == nil ? "comes to \(about(figure))" : "is \(amount(figure))")."
+	}
+	public func addAs(_ line: ImportInterest) -> String {
+		line.unpaidId == nil ? "Add as \(Self.interest(line.end))" : "Add as the Unpaid Interest on \(day(line.end))"
+	}
+	public func alreadyFromBank(_ line: ImportInterest) -> String {
+		line.unpaidId == nil ? "\(Self.month(line.end)) already has interest from your bank." : "\(openingSentence(line.end, unpaidId: line.unpaidId)) already has your bank's figure."
+	}
 	public static let inPayments = "This loan's interest comes from its payments."
 	public static let estimate = "Estimate"
 	public static let spokenEstimate = "estimate"
@@ -608,10 +763,26 @@ public struct InterestWords: Equatable, Sendable {
 	public static let tryAgain = "Try Again"
 }
 
-/// What the daily run or a change added by itself, and the step that takes it back.
+/// What a change did to an account's interest by itself.
+public enum InterestEffect: Equatable, Sendable {
+	case added(InterestAdded)
+	/// It added none, only changed or took out what was there.
+	case changed(InterestAdded)
+	/// The payment that the typed unpaid interest is about moved, and its entry with it.
+	case movedUnpaid(to: String)
+}
+
+/// What the daily run or a change did by itself, and the step that takes it back.
 public struct InterestNews: Equatable, Sendable {
 	public let step: Int
-	public let added: InterestAdded
+	public let effect: InterestEffect
 
-	public var message: String { InterestWords.added(added) }
+	public var message: String {
+		let today = WorkspaceModel.today()
+		return switch effect {
+		case .added(let entries): InterestWords.added(entries, today: today)
+		case .changed(let entries): InterestWords.changed(entries, today: today)
+		case .movedUnpaid(let date): InterestWords.movedUnpaid(to: date, today: today)
+		}
+	}
 }

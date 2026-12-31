@@ -77,13 +77,18 @@ final class PinsJourneyTests: XCTestCase {
 		}
 		let first = app.sidebar("pinned.account.checking")
 		let second = app.sidebar("pinned.account.visa")
+		// Pinned is the sidebar's last section, below the fold of an 800 pt window, where rows report no real frame.
+		let list = app.scrollViews.containing(.any, identifier: "sidebar.pinned").firstMatch
+		first.reveal(in: list)
+		second.reveal(in: list)
 		XCTAssertLessThan(first.frame.minY, second.frame.minY)
 		first.rightClick()
 		XCTAssertFalse(app.menuItems["Move Up"].isEnabled, "the first pin can't move up")
 		app.typeKey(.escape, modifierFlags: [])
 		second.rightClick()
 		app.menuItems["Move Up"].click()
-		XCTAssertTrue(waitUntil { app.sidebar("pinned.account.visa").frame.minY < app.sidebar("pinned.account.checking").frame.minY })
+		second.reveal(in: list)
+		XCTAssertTrue(waitUntil { second.frame.minY < first.frame.minY }, "Move Up puts Visa above Checking")
 		attachScreenshot(of: app, named: "pins-reordered")
 	}
 

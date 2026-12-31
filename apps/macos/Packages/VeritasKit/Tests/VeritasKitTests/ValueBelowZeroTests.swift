@@ -42,8 +42,8 @@ final class BelowZeroLibrary: BudgetLibrary, @unchecked Sendable {
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
 
-private let car = ValueBelowZero(accountId: "car", date: "2028-02-10", message: "This leaves Car below 0. Enter its value after this transfer? (0 if it is gone.)")
-private let house = ValueBelowZero(accountId: "house", date: "2028-02-10", message: "This leaves House below 0. Enter its value after this transfer? (0 if it is gone.)")
+private let car = ValueBelowZero(accountId: "car", date: "2028-02-10", message: "This leaves Car below 0. What is it worth after this move? Enter 0 if it's gone.")
+private let house = ValueBelowZero(accountId: "house", date: "2028-02-10", message: "This leaves House below 0. What is it worth after this move? Enter 0 if it's gone.")
 
 private func draft(id: String?) -> TransactionDraft {
 	TransactionDraft(id: id, accountId: "car", date: "2028-02-10", amount: -4_500_000, payeeId: nil, payeeName: nil, categoryId: nil, notes: nil, cleared: false, splits: [])

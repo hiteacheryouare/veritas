@@ -69,8 +69,7 @@ private struct AccountLineView: View {
 		}
 		.padding(Spacing.s4)
 		.cardSurface()
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("csv.account.line.\(index)")
+		.containerIdentifier("csv.account.line.\(index)")
 	}
 
 	private var create: some View {

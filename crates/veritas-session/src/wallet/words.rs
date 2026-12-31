@@ -37,7 +37,7 @@ pub(crate) const NO_GROUP: &str = "No group can take a new Gift cards envelope, 
 pub(crate) const BALANCE_CHANGED: &str =
 	"The card's balance changed after you opened this. Check the new balance and try again.";
 pub(crate) const ALREADY_HAD_IS_FOR_NEW: &str =
-	"Already had it is only for a card you're adding, so choose where this money came from.";
+	"\"Already had it\" is only for a card you're adding, so choose where this money came from.";
 
 pub(crate) const PUT_AWAY_NOT_ZERO: &str = "Only a card at 0 can be put away. Spend or move what's left, or use Update Balance if the card is already empty.";
 pub(crate) const FUTURE_ROWS: &str = "This card can't change how its money is counted while it has transactions dated after today. Delete them or change their dates, or come back once those dates pass.";

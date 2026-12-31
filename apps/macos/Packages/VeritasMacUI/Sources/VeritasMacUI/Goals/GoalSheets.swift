@@ -39,9 +39,7 @@ struct NewGoalSheet: View {
 				}
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Target") {
-					AmountTextField(field: target, takesFocus: false) { exit in
-						if exit == .cancel { dismiss() }
-					}
+					AmountTextField(field: target, takesFocus: false)
 					.frame(width: 140)
 				}
 				Divider().padding(.leading, Spacing.s4)
@@ -137,10 +135,8 @@ struct RetargetGoalSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 			GroupedRows {
 				LabeledRow("Target") {
-					AmountTextField(field: target) { exit in
-						if exit == .cancel { dismiss() } else { save() }
-					}
-					.frame(width: 140)
+					AmountTextField(field: target)
+						.frame(width: 140)
 				}
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Target date") {

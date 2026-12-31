@@ -11,15 +11,15 @@ use crate::js;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RecurError {
-	#[error("Actual rejects this recurrence: {0}")]
+	#[error("Actual can't read its repeat settings")]
 	Rejected(String),
-	#[error("Veritas can't evaluate this recurrence: {0}")]
+	#[error("we can't work out its repeat settings")]
 	Unsupported(String),
-	#[error("the recurrence never lands on a date")]
+	#[error("its repeat never lands on a date")]
 	NoOccurrence,
-	#[error("a recurrence without an end can't be walked backwards")]
+	#[error("we can't work out its repeat settings")]
 	Unbounded,
-	#[error("a weekend date needs a weekend solve mode of before or after")]
+	#[error("it moves weekend dates without saying whether to the day before or after")]
 	WeekendSolveMode,
 }
 

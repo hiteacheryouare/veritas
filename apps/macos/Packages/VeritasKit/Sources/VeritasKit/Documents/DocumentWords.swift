@@ -7,7 +7,7 @@ public enum DocumentWords {
 	}
 
 	public static func earlierFilePrompt(_ name: String, folder: String) -> String {
-		"This is a copy of \(name) without the latest changes, so it opens as a separate budget. The up-to-date file is in \(folder)."
+		"This is a copy of \(name) without the latest changes, so it opens as a separate budget. The up-to-date file is in \(endWithPeriod(folder))"
 	}
 
 	public static let copyAccept = "Open as a Separate Budget"
@@ -218,7 +218,7 @@ public enum DocumentWords {
 	}
 
 	public static func folderMismatch(_ name: String) -> String {
-		"That folder doesn't contain \(name)."
+		"That folder doesn't contain \(endWithPeriod(name))"
 	}
 
 	public static func leasePrompt(device: String, since: Date, now: Date = Date()) -> String {

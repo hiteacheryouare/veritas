@@ -646,6 +646,11 @@ fn references(data: &BudgetData, findings: &mut Findings) {
 			data.interest_periods
 				.keys()
 				.map(|(account, _)| ("veritas_interest_period", account)),
+		)
+		.chain(
+			data.unpaid_figures
+				.values()
+				.map(|figure| ("veritas_unpaid_figure", &figure.account)),
 		);
 	for (table, account) in accounts {
 		let exists = data.accounts.get(account).map(|_| false);

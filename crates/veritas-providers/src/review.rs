@@ -7,8 +7,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, ImportSource, MATCH_WINDOW_DAYS, Money, SplitRole,
-	TransactionId,
+	AccountId, BudgetData, CivilDate, HeldDays, ImportSource, MATCH_WINDOW_DAYS, Money, SplitRole,
+	TransactionId, UnpaidFigureId,
 };
 
 use crate::plan::{CorrectionAction, plural};
@@ -54,13 +54,17 @@ pub enum RowStatus {
 	InterestInPayments,
 }
 
-/// The period a file row is the interest of, and what it has now.
+/// The entry a file row is the interest of, and what it has now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InterestRow {
 	pub start: CivilDate,
 	pub end: CivilDate,
+	/// The days of a loan its figure is for.
+	pub holds: Option<HeldDays>,
+	/// The unpaid interest a person typed that it is, instead of a period's.
+	pub unpaid: Option<UnpaidFigureId>,
 	pub now: InterestFigure,
-	/// What we work out for the period, signed as its row would be.
+	/// What we work out for it, signed as its row would be.
 	pub ours: Money,
 	/// Only the amounts are close, so the person has to say.
 	pub asks: bool,
@@ -717,10 +721,14 @@ fn losses(
 			LossKind::BeforeStartingBalance,
 			before_start,
 			format!(
-				"{} dated before this account's starting balance on {date}. The starting balance may already include {}. {} not selected.",
+				"{} dated before this account's starting balance on {date}, which may already include {}, so {} selected.",
 				plural(before_start, "row is", "rows are"),
 				if before_start == 1 { "it" } else { "them" },
-				if before_start == 1 { "It's" } else { "They're" }
+				if before_start == 1 {
+					"it isn't"
+				} else {
+					"they aren't"
+				}
 			),
 		);
 	}
@@ -796,7 +804,7 @@ fn losses(
 		LossKind::ExtraFields,
 		extra,
 		format!(
-			"{} bank fields (merchant codes, payee addresses) that Veritas doesn't keep.",
+			"{} bank fields (merchant codes, payee addresses) that we don't keep.",
 			plural(extra, "row has", "rows have")
 		),
 	);
@@ -828,8 +836,12 @@ fn losses(
 			LossKind::ShortPositions,
 			value.shorts,
 			format!(
-				"{} subtracted from the value.",
-				plural(value.shorts, "short position is", "short positions are")
+				"{} against the value.",
+				plural(
+					value.shorts,
+					"short position counts",
+					"short positions count"
+				)
 			),
 		);
 	}

@@ -168,6 +168,7 @@ struct CustomReportChart: View {
 	/// Each side's room for a donut's names; `nil` draws none and pads nothing.
 	var nameMargin: CGFloat?
 	@WithoutColor private var withoutColor
+	@State private var plot: CGFloat?
 
 	/// The legend's groups, top to bottom as a stack draws them when Differentiate Without Color is on.
 	static func legend(_ data: CustomReportData, settings: CustomReportSettings, withoutColor: Bool) -> [ReportSeries] {
@@ -213,7 +214,11 @@ struct CustomReportChart: View {
 				} else if settings.totalMode || graph.drawsTotals {
 					AxisMarks { _ in AxisValueLabel().foregroundStyle(Color.textTertiary) }
 				} else {
-					monthAxis(ReportPeriod.intervals(data.intervals.map(\.interval.interval), unit: settings.interval))
+					let keys = data.intervals.map(\.interval.interval)
+					monthAxis(
+						ReportPeriod.intervals(keys, unit: settings.interval), yearless: keys.map { ReportPeriod.interval($0, unit: settings.interval) },
+						starts: AxisLabelPlan.starts(keys), rhythm: AxisRhythm(unit: settings.interval, intervals: keys), plot: plot
+					)
 				}
 			}
 			.chartYAxis {
@@ -309,6 +314,7 @@ struct CustomReportChart: View {
 					}
 				}
 			}
+			.plotWidth($plot, reportedAs: "customReport.plot")
 		}
 	}
 }
@@ -542,8 +548,7 @@ struct ReportLegend: View {
 				.scrollIndicators(.automatic)
 			}
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("customReport.legend")
+		.containerIdentifier("customReport.legend")
 		.reportsFrame("customReport.legend")
 	}
 
@@ -578,8 +583,7 @@ private struct CustomReportTable: View {
 		let total = line(id: "total", title: "Total", height: 36, rule: .strong, weight: .bold, headings: headings,
 			amounts: (settings.totalMode ? [] : data.intervals.map(\.interval.amount)) + [data.total])
 		PinnedTable(leadingHeading: settings.groupBy.title, headings: headings, lines: groups + [total])
-			.accessibilityElement(children: .contain)
-			.accessibilityIdentifier("customReport.table")
+			.containerIdentifier("customReport.table")
 	}
 
 	/// The last amount is the line's total, set heavier than the intervals.

@@ -57,12 +57,10 @@ struct EnvelopeRowView: View {
 				.contentShape(.rect)
 				.onHover { isHovered = $0 }
 				.onTapGesture { screen.selection = envelope.id }
-				.contextMenu { menu(in: isMultiMonth ? screen.month : nil) }
 		)
-		.accessibilityElement(children: .contain)
+		.containerIdentifier("envelope.\(envelope.id)") { menu(in: isMultiMonth ? screen.month : nil) }
 		.accessibilityLabel(isMultiMonth ? envelope.name : Self.spoken(envelope, isIncome: isIncome, format: screen.format))
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
-		.containerIdentifier("envelope.\(envelope.id)")
 	}
 
 	private var name: some View {
@@ -158,8 +156,7 @@ struct EnvelopeRowView: View {
 			screen.focus(month)
 			screen.selection = envelope.id
 		}
-		.contextMenu { menu(in: month) }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu(in: month) }
 		.accessibilityLabel(row.map { "\(BudgetMonthsWords.monthName(month)), \(Self.spoken($0, isIncome: isIncome, format: screen.format))" } ?? "")
 		.accessibilityAddTraits(isCellSelected ? .isSelected : [])
 		.accessibilityIdentifier("envelope.\(envelope.id).\(month.firstDay.prefix(7))")
@@ -197,7 +194,7 @@ struct EnvelopeRowView: View {
 			.takeover(item: $goalEditor, size: .medium) { TurnIntoGoalSheet(model: $0, name: envelope.name) }
 			.takeover(isPresented: $isMovingHistory, size: .medium) {
 				if case .archive(let transactions, let months, let taxBucket) = archivedHistory {
-					DeleteMovingHistorySheet(screen: screen, envelope: envelope, transactions: transactions, budgetedMonths: months, taxBucket: taxBucket)
+					DeleteMovingHistorySheet(model: DeleteMovingModel(screen: screen, envelope: envelope, taxBucket: taxBucket), transactions: transactions, budgetedMonths: months)
 				}
 			}
 			.draggable(BudgetDrag.envelope(envelope.id)) {

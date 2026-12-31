@@ -46,7 +46,7 @@ pub fn decode_up_to(bytes: &[u8], limit: usize) -> Result<Decoded, ImportError> 
 pub fn decode_csv(bytes: &[u8]) -> Result<Decoded, ImportError> {
 	decode_with(bytes, MAX_INPUT_BYTES, false).map_err(|error| match error {
 		ImportError::UnsupportedEncoding(name) => ImportError::Unsupported(format!(
-			"This file is {name}. Save it as CSV UTF-8 and try again."
+			"This file is {name}, so save it as CSV UTF-8 and try again."
 		)),
 		other => other,
 	})

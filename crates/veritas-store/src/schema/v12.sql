@@ -37,7 +37,6 @@ CREATE TABLE account_interest (
 	category_id TEXT,
 	accrue_from INTEGER NOT NULL,
 	periods_from INTEGER NOT NULL,
-	unpaid_at_start INTEGER CHECK (unpaid_at_start >= 0),
 	unpaid_asked_on INTEGER,
 	rate_check_months INTEGER CHECK (rate_check_months IN (1, 3, 6, 12)),
 	rate_confirmed_on INTEGER,
@@ -46,16 +45,13 @@ CREATE TABLE account_interest (
 	known_balance_on INTEGER,
 	earlier_balance INTEGER,
 	earlier_balance_on INTEGER,
-	left_unpaid INTEGER CHECK (left_unpaid >= 0),
-	left_unpaid_on INTEGER,
 	last_paid_on INTEGER,
 	first_due_on INTEGER,
 	interest_included_through INTEGER,
 	set_up_paid_on INTEGER,
 	CHECK ((loan_method IS NULL) = (compounding IN ('daily', 'when_paid'))),
 	CHECK ((known_balance IS NULL) = (known_balance_on IS NULL)),
-	CHECK ((earlier_balance IS NULL) = (earlier_balance_on IS NULL)),
-	CHECK ((left_unpaid IS NULL) = (left_unpaid_on IS NULL))
+	CHECK ((earlier_balance IS NULL) = (earlier_balance_on IS NULL))
 ) STRICT;
 
 -- rate_e8 is the yearly rate times 100,000,000. effective_from 0 is from the
@@ -63,7 +59,7 @@ CREATE TABLE account_interest (
 CREATE TABLE account_rates (
 	account_id TEXT NOT NULL,
 	effective_from INTEGER NOT NULL,
-	rate_e8 INTEGER NOT NULL CHECK (rate_e8 BETWEEN 0 AND 100000000),
+	rate_e8 INTEGER NOT NULL CHECK (rate_e8 BETWEEN 0 AND 1000000000),
 	basis TEXT NOT NULL CHECK (basis IN ('nominal', 'apy')),
 	waives_unpaid INTEGER NOT NULL DEFAULT 0 CHECK (waives_unpaid IN (0, 1)),
 	PRIMARY KEY (account_id, effective_from)
@@ -86,8 +82,26 @@ CREATE TABLE interest_periods (
 	status TEXT NOT NULL CHECK (status IN ('booked', 'rejected', 'held')),
 	transaction_id TEXT,
 	computed INTEGER,
+	holds_from INTEGER,
+	holds_through INTEGER CHECK (holds_through >= holds_from),
 	PRIMARY KEY (account_id, period_end),
+	CHECK ((holds_from IS NULL) = (holds_through IS NULL)),
 	CHECK ((status = 'booked') = (transaction_id IS NOT NULL))
+) STRICT;
+
+-- INT-11.1: all the interest a person says was unpaid on a loan just after a
+-- day, and the entry for the part of it that wasn't in the books. Booked
+-- without a transaction is worked out at 0.
+CREATE TABLE account_unpaid_figures (
+	id TEXT NOT NULL PRIMARY KEY,
+	account_id TEXT NOT NULL,
+	never_paid INTEGER NOT NULL CHECK (never_paid IN (0, 1)),
+	day INTEGER NOT NULL,
+	figure INTEGER NOT NULL CHECK (figure >= 0),
+	status TEXT NOT NULL CHECK (status IN ('booked', 'rejected', 'held')),
+	computed INTEGER CHECK (computed <= 0),
+	transaction_id TEXT,
+	CHECK (transaction_id IS NULL OR status = 'booked')
 ) STRICT;
 
 -- INT-2.3: a loan's one rate, in basis points, becomes its first.

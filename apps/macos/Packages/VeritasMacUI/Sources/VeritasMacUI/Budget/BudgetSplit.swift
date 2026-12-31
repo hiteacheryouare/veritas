@@ -8,6 +8,7 @@ import VeritasKit
 struct BudgetSplit: View {
 	@State private var model: BudgetSplitModel
 	@State private var showsFilers = false
+	@State private var press = SavePress()
 	/// The added row whose field takes the keys as it appears.
 	@State private var newestRow: Int?
 	@FocusState private var isConfirmFocused: Bool
@@ -33,18 +34,19 @@ struct BudgetSplit: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(SplitWords.confirm(model.job), action: save)
+			SaveButton(SplitWords.confirm(model.job), press: press, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.focused($isConfirmFocused)
-				.disabled(!model.canSave)
+				.disabled(!model.canSave && !model.linesToRead.asksForMissing)
 				.accessibilityIdentifier("split.confirm")
 		}
 		.focusOnAppear($isConfirmFocused)
 		.task { await model.open() }
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: model.signature) { await model.refresh() }
 		.onChange(of: rest) { _, rest in announce(rest) }
-		.onChange(of: model.isSaved) { _, isSaved in if isSaved { finish() } }
+		.onChange(of: model.isSaved) { _, isSaved in if isSaved, !press.isBusy { finish() } }
 		.tracksUnsavedEdits([model.rows.map { $0.place?.categoryId }, model.rows.map { $0.field?.text }, model.movesLater], isReady: model.isReady)
 		.containerIdentifier("sheet.split")
 	}
@@ -57,10 +59,7 @@ struct BudgetSplit: View {
 		if let closing = model.closing {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				if !closing.laterBudget.isEmpty { later(closing) }
-				if let below = closing.belowZero {
-					warning(SplitWords.belowZeroLater(GoalWords.monthYear(below.month), amount: model.format.currency(-below.amount)))
-						.accessibilityIdentifier("split.belowZeroLater")
-				}
+				if closing.belowZero != nil { laterWarning }
 				if !closing.schedules.isEmpty || !closing.rules.isEmpty { filers(closing) }
 				if model.balance != 0 || (model.movesLater && !closing.laterBudget.isEmpty) {
 					Text(SplitWords.restoring(model.job))
@@ -70,12 +69,11 @@ struct BudgetSplit: View {
 				}
 			}
 		}
-		if let below = model.laterShortfall {
-			warning(SplitWords.coverBelowZeroLater(model.name(of: below.place), toBudget: below.place.categoryId == nil, month: GoalWords.monthYear(below.month), amount: model.format.currency(-below.amount)))
-				.accessibilityIdentifier("split.belowZeroLater")
-		}
+		if model.closing == nil { laterWarning }
 		if let problem = model.problem {
-			ProblemNote(text: problem).accessibilityIdentifier("split.problem")
+			ProblemNote(text: problem)
+				.accessibilityIdentifier("split.problem")
+				.revealsInDialog("split.problem")
 		}
 	}
 
@@ -119,6 +117,7 @@ struct BudgetSplit: View {
 			if let split = model.split, split.unassigned < 0 {
 				ProblemNote(text: SplitWords.over(model.format.currency(-split.unassigned), isShort: model.isShort))
 					.accessibilityIdentifier("split.over")
+					.revealsInDialog("split.over")
 			}
 			Button(action: addRow) {
 				Label(SplitWords.addRow, systemImage: "plus")
@@ -165,8 +164,12 @@ struct BudgetSplit: View {
 		.foregroundStyle(.textSecondary)
 	}
 
-	private func warning(_ text: String) -> some View {
-		SplitWarning(text: text)
+	@ViewBuilder private var laterWarning: some View {
+		if let warning = model.laterWarning {
+			SplitWarning(text: warning)
+				.accessibilityIdentifier("split.belowZeroLater")
+				.revealsInDialog("split.belowZeroLater")
+		}
 	}
 
 	/// The first row's amount, which follows the others.
@@ -184,14 +187,14 @@ struct BudgetSplit: View {
 	}
 
 	private func save() {
-		guard !NSEvent.isRepeatClick(NSApp.currentEvent) else { return }
-		Task { await model.save() }
+		$press.save(SplitWords.confirm(model.job), lines: { model.linesToRead }, why: { model.problem }, by: { await model.save(having: $0) }, then: finish)
 	}
 
 	/// However it was saved: from here, or by Try Again on the alert over it.
-	private func finish() {
+	private func finish(sayingToo rest: String? = nil) {
 		dismiss()
-		toasts?.offerUndo(SplitWords.done(model.job, name: model.name), in: model.workspace)
+		let done = SplitWords.done(model.job, name: model.name)
+		toasts?.offerUndo(done, in: model.workspace, spoken: rest.map { "\(done). \($0)" })
 	}
 }
 
@@ -251,9 +254,10 @@ private struct SplitRowView: View {
 					.foregroundStyle(.textSecondary)
 					.rowFigureChange(change.after)
 					.accessibilityLabel(SplitWords.spoken(isShort: model.isShort, place: model.name(of: place), amount: model.format.currency(preview?.amount ?? 0), before: before, after: after))
-				if change.warns {
-					SplitWarning(text: SplitWords.endsBelowZero(model.name(of: place), toBudget: isToBudget, amount: model.format.currency(-change.after)))
+				if let warning = model.warning(for: row) {
+					SplitWarning(text: warning)
 						.accessibilityIdentifier("split.warning.\(position)")
+						.revealsInDialog("split.warning.\(row.id)")
 				}
 			}
 			if let problem = row.field?.problem { ProblemNote(text: problem) }

@@ -96,7 +96,7 @@ struct BudgetScreen: View {
 			next: { Task { await screen.nextMonth() } }
 		) : nil)
 		.focusedSceneValue(\.budgetMenu, menuActions)
-		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+		.pageKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
 			guard screen.editing == nil, !isTypingInAField, let action = BudgetKeys.action(for: press.key, modifiers: press.modifiers) else {
 				return .ignored
 			}
@@ -113,12 +113,12 @@ struct BudgetScreen: View {
 			}
 			return .handled
 		}
-		.onKeyPress(.return) {
+		.pageKeyPress(.return) {
 			guard screen.editing == nil, !isTypingInAField, let selection = screen.selection else { return .ignored }
 			screen.beginEditing(selection)
 			return .handled
 		}
-		.onKeyPress(characters: CharacterSet(charactersIn: "0123456789.,+-*/^(")) { press in
+		.pageKeyPress(characters: CharacterSet(charactersIn: "0123456789.,+-*/^(")) { press in
 			guard screen.editing == nil, !isTypingInAField, let selection = screen.selection else { return .ignored }
 			screen.beginEditing(selection)
 			screen.editing?.type(press.characters)

@@ -17,6 +17,7 @@ struct LampCard: View {
 	@State private var size = CGSize.zero
 	@FocusState private var isFocused: Bool
 	@GestureState private var isPressed = false
+	@Environment(\.isEnabled) private var isEnabled
 
 	private static var ring: CGFloat { 2 }
 
@@ -38,7 +39,7 @@ struct LampCard: View {
 			.focusable(interactions: .activate)
 			.focusEffectDisabled()
 			.focused($isFocused)
-			.onKeyPress(keys: [.space], phases: .all) { key in
+			.pageKeyPress(keys: [.space], phases: .all) { key in
 				switch key.phase {
 				case .down: lamp.press(at: nil)
 				case .up: if lamp.release() { changeDesign?() }
@@ -46,13 +47,17 @@ struct LampCard: View {
 				}
 				return .handled
 			}
-			.onKeyPress(.return) {
+			.pageKeyPress(.return) {
 				guard let changeDesign else { return .ignored }
 				changeDesign()
 				return .handled
 			}
 			.onChange(of: isFocused) { _, focused in
 				if !focused { lamp.release() }
+			}
+			.onChange(of: isEnabled) { _, enabled in
+				// A dialog over the card keeps Space's key-up from it.
+				if !enabled { lamp.release() }
 			}
 			.onChange(of: isPressed) { _, pressed in
 				// The system took the press away.

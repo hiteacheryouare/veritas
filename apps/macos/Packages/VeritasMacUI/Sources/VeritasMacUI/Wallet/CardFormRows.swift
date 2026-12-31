@@ -24,7 +24,7 @@ struct AmountRow: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			LabeledRow(title) {
-				AmountTextField(field: field, takesFocus: takesFocus, hasProblem: refusal != nil) { _ in }
+				AmountTextField(field: field, takesFocus: takesFocus, hasProblem: refusal != nil)
 					.frame(width: Self.width)
 					.accessibilityIdentifier(identifier)
 			}

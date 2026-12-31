@@ -54,7 +54,6 @@ struct WrappedShareSheet: View {
 			.keyboardShortcut(.defaultAction)
 			.accessibilityIdentifier("wrapped.share.save")
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("wrapped.share.sheet")
+		.containerIdentifier("wrapped.share.sheet")
 	}
 }

@@ -9,7 +9,7 @@ mod support;
 use support::*;
 use veritas_domain::{
 	Cadence, CategoryKind, CoreError, GoalId, IncomeDelta, RateHistory, Scenario, ScenarioChange,
-	SplitRole,
+	SmallestUnit, SplitRole,
 };
 use veritas_forecast::{
 	BandMethod, Certainty, EtaStatus, FlowKind, Forecaster, KnownFlow, LoanPayment, Projection,
@@ -104,6 +104,7 @@ fn transfer(on: &str, to: &str, amount: i64, name: &str) -> KnownFlow {
 
 fn car_loan(outstanding: i64) -> LoanPayment {
 	LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
@@ -227,7 +228,7 @@ fn household_projection_moves_each_account_by_its_own_flows() {
 	);
 	assert_eq!(
 		projection.band.label(),
-		"Based on 6 months of history, not a statistical range"
+		"Rough range from 6 months of history"
 	);
 }
 
@@ -266,6 +267,7 @@ fn a_loan_paid_off_inside_the_horizon_stops_at_zero() {
 	book.opening("CHK", "2026-12-31", 100000)
 		.opening("LOAN", "2026-12-31", -20000);
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
@@ -745,6 +747,7 @@ fn interest_the_payment_does_not_cover_never_capitalizes() {
 	book.opening("CHK", "2026-12-31", 200000)
 		.opening("LOAN", "2026-12-31", -1_500_000);
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Student loan".to_owned(),
@@ -787,6 +790,7 @@ fn interest_the_payment_does_not_cover_never_capitalizes() {
 #[test]
 fn a_loan_below_its_interest_budgets_only_the_cash_that_leaves_checking() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Student loan".to_owned(),
@@ -805,6 +809,7 @@ fn a_loan_below_its_interest_budgets_only_the_cash_that_leaves_checking() {
 
 fn mortgage(payment: i64) -> LoanPayment {
 	LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),

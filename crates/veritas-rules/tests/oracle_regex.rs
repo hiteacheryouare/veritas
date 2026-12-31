@@ -15,7 +15,9 @@ use common::{
 };
 use serde_json::{Value, json};
 use veritas_domain::{Account, AccountId, BudgetData, BudgetType, Payee, PayeeId, RuleId};
-use veritas_rules::{BudgetPayees, ParsedRule, RuleBook, RuleSupport};
+use veritas_rules::{
+	BudgetPayees, JsPattern, ParsedRule, RuleBook, RuleSupport, UNSURE, Unreadable,
+};
 
 const TODAY: &str = "2026-11-09";
 const GENERATED_PATTERNS: usize = 360;
@@ -782,11 +784,12 @@ fn a_non_boundary_beside_non_ascii_text_is_left_to_actual() {
 	};
 	let account = uuid(1, 1);
 	let payee = "sé1".to_owned();
+	let pattern = "\\B|é";
 	let ops = vec![
 		json!({"op": "createAccount", "id": account, "name": "Joint checking", "offBudget": false}),
 		json!({"op": "createPayee", "id": payee, "name": "Odd id"}),
 		json!({"op": "createRule", "id": uuid(8, 0),
-			"conditions": [{"op": "matches", "field": "payee", "value": "\\B|é", "type": "id"}],
+			"conditions": [{"op": "matches", "field": "payee", "value": pattern, "type": "id"}],
 			"actions": [{"op": "append-notes", "value": " [0]"}]}),
 		json!({"op": "addTransactions", "account": account, "runTransfers": false,
 			"transactions": [{"id": uuid(9, 0), "date": "2026-11-01", "amount": -100, "payee": payee}]}),
@@ -816,5 +819,8 @@ fn a_non_boundary_beside_non_ascii_text_is_left_to_actual() {
 		&mut BudgetPayees::new(&budget, || PayeeId::new("made")),
 	);
 	assert_eq!(outcome.undetermined, [RuleId::new(uuid(8, 0))]);
-	assert!(outcome.reasons[&RuleId::new(uuid(8, 0))].contains("non-ASCII"));
+	assert_eq!(outcome.reasons[&RuleId::new(uuid(8, 0))], UNSURE);
+	// A pattern we can't read at all has the same reason. This one reads, and only its text stops it.
+	let read = JsPattern::new(pattern).unwrap();
+	assert_eq!(read.test(&payee), Err(Unreadable::NonBoundary));
 }

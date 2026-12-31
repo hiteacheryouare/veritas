@@ -34,9 +34,9 @@ struct InterestFitTests {
 
 	@Test func reconcilingKeepsTheTablesRows() async throws {
 		try await InterestScreens.on {
-			for scene in [StubInterest.Scene.waiting, .mayBeThere, .reconciledPast] {
-				let workspace = try await InterestScreens.workspace(scene)
-				let page = AccountRegisterScreen(workspace: workspace, accountID: "savings", reconcile: ReconcileModel(workspace: workspace, accountID: "savings"))
+			for scene in [StubInterest.Scene.waiting, .mayBeThere, .reconciledPast, .unpaidWaiting, .unpaidReconciledPast] {
+				let workspace = try await InterestScreens.workspace(scene), account = InterestScreens.account(scene)
+				let page = AccountRegisterScreen(workspace: workspace, accountID: account, reconcile: ReconcileModel(workspace: workspace, accountID: account))
 				let rows = try await wholeRows(page, size: InterestScreens.smallest)
 				#expect(rows >= 2, "\(scene) shows \(rows) rows")
 			}
@@ -76,7 +76,7 @@ struct InterestFitTests {
 		return max(0, ((shown.height - clip.contentInsets.top) / (table.rowHeight + table.intercellSpacing.height)).rounded(.down))
 	}
 
-	@Test(arguments: [StubInterest.Scene.waiting, .several, .many, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain])
+	@Test(arguments: [StubInterest.Scene.waiting, .several, .many, .mayBeThere, .balanceDue, .failing, .stillPaying, .payingAgain, .partlyPaid, .allPaid, .unpaidWaiting, .unpaidMayBeThere])
 	func accounts(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
@@ -85,12 +85,12 @@ struct InterestFitTests {
 		}
 	}
 
-	@Test(arguments: [StubInterest.Scene.waiting, .mayBeThere, .reconciledPast])
+	@Test(arguments: [StubInterest.Scene.waiting, .mayBeThere, .reconciledPast, .unpaidWaiting, .unpaidReconciledPast])
 	func reconciling(scene: StubInterest.Scene) async throws {
 		try await InterestScreens.on {
 			let workspace = try await InterestScreens.workspace(scene)
-			let interest = await InterestScreens.page(workspace, "savings")
-			let bar = ReconcileBar(model: ReconcileModel(workspace: workspace, accountID: "savings"), format: MoneyFormat(), updateValue: nil, interest: interest) {}
+			let account = InterestScreens.account(scene), interest = await InterestScreens.page(workspace, account)
+			let bar = ReconcileBar(model: ReconcileModel(workspace: workspace, accountID: account), format: MoneyFormat(), updateValue: nil, interest: interest) {}
 			try await expectWhole(widths: InterestScreens.widths, "\(scene) reconciling", bar, height: 200)
 		}
 	}

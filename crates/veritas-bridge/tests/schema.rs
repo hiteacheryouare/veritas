@@ -209,7 +209,7 @@ fn parser_accepts(value: &Value) -> Result<(), String> {
 	let read = proposal::parse_json(&value.to_string()).map_err(|refusal| refusal.message())?;
 	for change in &read.changes {
 		if let Err(problem) = &change.body {
-			return Err(format!("{}: {}", change.id, problem.message(&change.op)));
+			return Err(format!("{}: {}", change.id, problem.ai_message(&change.op)));
 		}
 	}
 	Ok(())

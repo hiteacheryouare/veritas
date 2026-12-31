@@ -93,14 +93,15 @@ fn net_worth(
 	let mut suggestion = Suggestion::new(Conversion::Report, widget.id.as_str(), &name);
 	suggestion.signals.push(signal(
 		"shape",
-		"Built like a net worth report: totals by account, net balance, off-budget accounts and uncategorized rows included",
+		"It's set up like a net worth report, with totals by account and the net balance, including off-budget accounts and uncategorized transactions.",
 		Vec::new(),
 	));
 	suggestion.signals.push(signal(
 		"equal",
 		format!(
-			"Equal to your net worth, account by account and to the cent, on {} dates",
-			totals.len()
+			"It matches your net worth to the cent, account by account, on {} {}.",
+			totals.len(),
+			if totals.len() == 1 { "date" } else { "dates" }
 		),
 		totals
 			.iter()
@@ -110,7 +111,7 @@ fn net_worth(
 	suggestion.confidence = if report.date_static {
 		suggestion.signals.push(signal(
 			"static_range",
-			"Its dates are fixed, and the native card moves with today",
+			"Its dates are fixed, and the Net worth card runs up to today.",
 			Vec::new(),
 		));
 		Confidence::Shown
@@ -120,7 +121,7 @@ fn net_worth(
 	suggestion.proposed.native_type = Some(NET_WORTH_CARD.to_owned());
 	suggestion.proposed.native_meta = Some(native_meta(row));
 	suggestion.confirm_lines.push(format!(
-		"Veritas shows its native Net worth card in this slot and hides \"{name}\" from its report list. Actual still shows the report in the same place."
+		"We'll put the Net worth card where this report is and hide \"{name}\" from your list of reports. Actual still shows the report in the same place."
 	));
 	Ok(Some(suggestion))
 }

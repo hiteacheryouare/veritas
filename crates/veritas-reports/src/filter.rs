@@ -133,12 +133,27 @@ impl Row<'_> {
 fn rejected_or_error(gap: Gap) -> Result<Option<Condition>, CoreError> {
 	match gap {
 		Gap::RejectedByActual(_) => Ok(None),
-		Gap::Unsupported(reason) => Err(unsupported(format!("a filter condition: {reason}"))),
+		Gap::Unsupported(reason) if reason.is_empty() => Err(CoreError::Invalid(
+			"One of this report's filters has no value, so we can't show the report. Edit the report and choose a value for that filter, or remove it."
+				.to_owned(),
+		)),
+		Gap::Unsupported(reason) => Err(filter_uses(&reason)),
 	}
 }
 
+pub(crate) fn filter_uses(what: &str) -> CoreError {
+	CoreError::Invalid(format!(
+		"One of this report's filters uses {what}. Change or remove that filter to show the report."
+	))
+}
+
 fn recur_days(recurrence: &Recurrence) -> Result<Vec<NaiveDate>, CoreError> {
-	let fail = |_| unsupported("a repeating date in a filter".to_owned());
+	let fail = |_| {
+		CoreError::Invalid(
+			"One of this report's filters uses a repeating date we can't work out. Change or remove that filter to show the report."
+				.to_owned(),
+		)
+	};
 	let mut days = Vec::new();
 	let mut from = NaiveDate::MIN;
 	while days.len() < RECUR_DATE_BOUNDS {
@@ -167,8 +182,12 @@ impl TransactionFilter {
 			{
 				continue;
 			}
-			let value: serde_json::Value = serde_json::from_str(&json.stringify())
-				.map_err(|error| CoreError::Invalid(format!("a filter condition: {error}")))?;
+			let value: serde_json::Value =
+				serde_json::from_str(&json.stringify()).map_err(|_| {
+					CoreError::Invalid(
+						"We can't read this report's filters, so we can't show it.".to_owned(),
+					)
+				})?;
 			let parsed = match Condition::parse(&value) {
 				Ok(condition) => Some(condition),
 				Err(gap) => rejected_or_error(gap)?,
@@ -177,8 +196,9 @@ impl TransactionFilter {
 				continue;
 			};
 			if condition.field == Field::PayeeName {
-				return Err(unsupported(
-					"a payee_name condition, which Actual's query can't run".to_owned(),
+				return Err(CoreError::Invalid(
+					"One of this report's filters is on the payee name, which Actual can't run either. Remove that filter to show the report."
+						.to_owned(),
 				));
 			}
 			clauses.push(special_case(condition)?);
@@ -775,6 +795,29 @@ fn date_matches(condition: &Condition, date: NaiveDate) -> Result<bool, CoreErro
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	fn refusal(conditions: &str) -> String {
+		match TransactionFilter::new(&[Json::parse(conditions).unwrap()], false) {
+			Err(CoreError::Invalid(message)) => message,
+			other => panic!("{conditions}: {other:?}"),
+		}
+	}
+
+	#[test]
+	fn a_filter_we_cant_use_says_which_and_what_to_do() {
+		assert_eq!(
+			refusal(r#"{"field":"category","op":"is","value":5,"type":"id"}"#),
+			"One of this report's filters has no value, so we can't show the report. Edit the report and choose a value for that filter, or remove it."
+		);
+		assert_eq!(
+			refusal(r#"{"field":"notes","op":"matches","value":"\ud83d\ude00+","type":"string"}"#),
+			"One of this report's filters uses a regex we can't be sure we read the way Actual does. Change or remove that filter to show the report."
+		);
+		assert_eq!(
+			refusal(r#"{"field":"payee_name","op":"is","value":"Corner shop","type":"string"}"#),
+			"One of this report's filters is on the payee name, which Actual can't run either. Remove that filter to show the report."
+		);
+	}
 
 	/// `matchesForecastFilters` (`forecast-filters.ts:303-315`): no filters
 	/// lets every made-up transaction through, whether the conditions are

@@ -151,54 +151,106 @@ struct LoanDetailsSheet: View {
 	@Bindable var model: LoanDetailsModel
 	let findRate: () -> Void
 	@State private var showsMore = false
+	@State private var hasOpened = false
+	@State private var press = SavePress()
+	@State private var back = OpeningPress()
 	@FocusState private var isRateFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
 	private var words: InterestWords { model.words }
 
 	var body: some View {
-		TakeoverDialog(InterestWords.loanDetails) {
+		TakeoverDialog(InterestWords.loanDetails, onClose: cancel) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if model.form != nil {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
-						face
+						face.onAppear {
+							hasOpened = true
+							press.shown()
+						}
 						if model.canFindRate, model.showsRate, model.rateText.isEmpty { UnknownRateLink(action: findRate) }
+						if let warning = model.rateWarning {
+							WarningLine(warning)
+								.accessibilityIdentifier("loan.rateWarning")
+								.revealsInDialog("loan.rateWarning")
+						}
 					}
 					MoreOptions(identifier: "loan.more", isExpanded: $showsMore) { assumed }
-					if let note = model.note {
+					if let warning = model.unpaidWarning {
+						let id = model.unpaidLower == nil ? "loan.unpaidShort" : "loan.unpaidLower"
+						WarningLine(warning)
+							.accessibilityIdentifier(id)
+							.revealsInDialog(id)
+					}
+					if model.refusal == nil, let note = model.note {
 						Text(note)
 							.font(.text(.body))
 							.foregroundStyle(.textSecondary)
 							.fixedSize(horizontal: false, vertical: true)
 							.accessibilityIdentifier("loan.note")
+							.revealsInDialog("loan.note")
 					}
 				}
-				if let problem = model.refusal ?? model.problem {
+				if let problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("loan.problem")
+						.revealsInDialog("loan.problem")
 				}
 			}
-			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest])
+			.motion(.settle, value: [model.isPaying, model.isBuilding, model.includesInterest, model.rateWarning != nil, model.unpaidWarning != nil, model.lastPaymentProblem != nil])
 		} footer: {
-			Button("Cancel", role: .cancel) { dismiss() }
+			Button("Cancel", role: .cancel, action: cancel)
 				.buttonStyle(.secondary)
-			Button("Save") {
-				guard !NSEvent.isRepeatClick() else { return }
-				Task { if await model.save() { dismiss() } }
+			SaveButton(saveTitle, press: press) {
+				$press.save(saveTitle, lines: { model.linesToRead }, why: { model.problem ?? (model.review == nil ? nil : "") }, by: { await model.save(having: $0) }) { _ in dismiss() }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(model.form == nil || model.isSaving)
+			.disabled(model.form == nil || model.refusal != nil)
 			.accessibilityIdentifier("loan.save")
 		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task { await model.load() }
 		.task(id: model.key) { await model.refreshPreview() }
+		.task(id: model.unpaid.text) {
+			try? await Task.sleep(for: .milliseconds(500))
+			if !Task.isCancelled { await model.settleUnpaid() }
+		}
+		.onChange(of: [model.rateWarning != nil, model.unpaidLower != nil, model.unpaidShort != nil], initial: true) { old, new in
+			let isNew = zip(old, new).map { $1 && (!$0 || old == new) }
+			guard isNew.contains(true) else { return }
+			if model.unpaidWarning != nil { showsMore = true }
+			press.shownAgain()
+			// What a press of Save found is said with why it stopped.
+			guard !press.isBusy, press.stopLine == nil else { return }
+			// The line under it can be new as well, and its own announcement would cut this one off.
+			AccessibilityNotification.Announcement([isNew[0] ? model.rateWarning : nil, model.unpaidWarning, model.note].compactMap(\.self).joined(separator: " ")).post()
+		}
+		.onChange(of: model.lastPaymentProblem != nil, initial: true) { _, isRefused in
+			if isRefused, assumesLastPayment { showsMore = true }
+		}
+		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
+			InterestChangesSheet(review: review) { dismiss() }
+		}
 		.focusOnAppear($isRateFocused)
 		.tracksUnsavedEdits([
 			model.rateText, model.isPaying, model.firstPayment, model.payment.text, model.isBuilding, model.startsAgain, model.switchesBill, model.includesInterest, model.checkMonths,
 			model.method, model.lastPayment, model.firstDue, model.unpaid.text, model.paymentDay, model.lender, model.notPayingSince, model.charging, model.chargedFrom
 		], isReady: model.form != nil)
 		.containerIdentifier("sheet.loanDetails")
+	}
+
+	private var saveTitle: String { model.hasChanges ? InterestWords.reviewChanges : "Save" }
+
+	private func cancel() {
+		guard !back.isStillArriving() else { return }
+		dismiss()
+	}
+
+	/// The press that closed the list of changes mustn't press something here too.
+	private func reopened() {
+		back.shownAgain()
+		press.shownAgain()
 	}
 
 	private var face: some View {
@@ -251,10 +303,10 @@ struct LoanDetailsSheet: View {
 			LabeledRow(InterestWords.firstPayment) { date(InterestWords.firstPayment, $model.firstPayment, id: "loan.firstPayment") }
 		}
 		Divider()
-		LabeledRow(InterestWords.payment) { amount(model.payment, id: "loan.payment") }
-		if model.form?.hasPayment == false, model.method == .monthly {
+		LabeledRow(InterestWords.payment) { amount(model.payment, id: "loan.payment", takesFocus: !model.showsRate && !hasOpened) }
+		if !assumesLastPayment {
 			Divider()
-			LabeledRow(InterestWords.lastPayment) { lastPayment }
+			lastPayment
 			if model.asksFirstDue {
 				Divider()
 				LabeledRow(InterestWords.firstDue) {
@@ -292,13 +344,15 @@ struct LoanDetailsSheet: View {
 				.accessibilityIdentifier("loan.builds")
 			}
 			if model.isPaying {
-				if model.form?.hasPayment == true || model.method != .monthly {
+				if assumesLastPayment {
 					Divider()
-					LabeledRow(InterestWords.lastPayment) { lastPayment }
+					lastPayment
 				}
 				if model.asksUnpaid {
 					Divider()
-					LabeledRow(InterestWords.unpaidSoFar) { amount(model.unpaid, id: "loan.unpaid") }
+					CaptionedRow(InterestWords.unpaidInterest, caption: model.inBalance.map(words.unpaidCaption)) {
+						amount(model.unpaid, id: "loan.unpaid", settled: { Task { await model.settleUnpaid() } })
+					}
 				}
 			} else {
 				Divider()
@@ -327,8 +381,29 @@ struct LoanDetailsSheet: View {
 		}
 	}
 
+	/// Last payment is under More Options, except on a monthly loan with no payment yet.
+	private var assumesLastPayment: Bool { model.form?.hasPayment != false || model.method != .monthly }
+
+	/// Why it can't be saved, unless the Last payment row on screen says so.
+	private var problem: String? {
+		let shown = model.refusal ?? model.problem
+		let showsLastPayment = model.isPaying && (showsMore || !assumesLastPayment)
+		return showsLastPayment && shown == model.lastPaymentProblem ? nil : shown
+	}
+
 	private var lastPayment: some View {
-		DateChoice(title: InterestWords.lastPayment, other: InterestWords.noneYet, date: $model.lastPayment, start: model.latest, latest: model.latest, identifier: "loan.lastPayment")
+		VStack(alignment: .leading, spacing: 0) {
+			LabeledRow(InterestWords.lastPayment) {
+				DateChoice(title: InterestWords.lastPayment, other: InterestWords.noneYet, date: $model.lastPayment, start: model.latest, latest: model.latest, identifier: "loan.lastPayment")
+			}
+			if let problem = model.lastPaymentProblem {
+				ProblemNote(text: problem)
+					.accessibilityIdentifier("loan.lastPayment.problem")
+					.padding(.horizontal, Spacing.s4)
+					.padding(.bottom, Spacing.s2)
+					.revealsInDialog("loan.lastPayment.problem")
+			}
+		}
 	}
 
 	private var charging: some View {
@@ -352,8 +427,8 @@ struct LoanDetailsSheet: View {
 			.accessibilityIdentifier(id)
 	}
 
-	private func amount(_ field: AmountFieldModel, id: String) -> some View {
-		AmountTextField(field: field, takesFocus: false) { _ in }
+	private func amount(_ field: AmountFieldModel, id: String, takesFocus: Bool = false, settled: (() -> Void)? = nil) -> some View {
+		AmountTextField(field: field, takesFocus: takesFocus, leaving: settled)
 			.frame(width: 120)
 			.accessibilityIdentifier(id)
 	}
@@ -365,6 +440,8 @@ struct FindRateSheet: View {
 	/// Interest on budget needs an envelope first, which the savings sheet asks for.
 	let chooseEnvelope: (FoundInterestRate) -> Void
 	let showRegister: () -> Void
+	@State private var press = SavePress()
+	@State private var back = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	private var words: InterestWords { model.words }
@@ -375,22 +452,42 @@ struct FindRateSheet: View {
 	}
 
 	var body: some View {
-		TakeoverDialog(title) {
+		TakeoverDialog(title, onClose: close) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				switch model.step {
 				case .first: first
 				case .second: second
-				case .answer(let answer): self.answer(answer)
+				case .answer(let answer):
+					self.answer(answer)
+					if let warning = model.rateWarning {
+						WarningLine(warning)
+							.accessibilityIdentifier("find.rateWarning")
+							.revealsInDialog("find.rateWarning")
+					}
+					if let adds = model.adds {
+						Text(words.usingRateAdds(adds))
+							.foregroundStyle(.textSecondary)
+							.fixedSize(horizontal: false, vertical: true)
+							.accessibilityIdentifier("find.adds")
+							.revealsInDialog("find.adds")
+					}
 				}
 				if let problem = model.problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("find.problem")
+						.revealsInDialog("find.problem")
 				}
 			}
 			.font(.text(.body))
 		} footer: {
 			footer
 		}
+		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
+			InterestChangesSheet(review: review) { dismiss() }
+		}
+		.readsBeforeSaving(model.linesToRead, $press)
+		.onChange(of: model.step) { press.shownAgain() }
+		.onChange(of: model.picksSecond) { Task { await model.refreshAdds() } }
 		.task(id: model.on) { if model.step == .first { await model.loadAskDate() } }
 		.task(id: [model.balance.text, CivilDate.text(model.on)]) { await model.fillInterest() }
 		.tracksUnsavedEdits([model.balance.text, model.on, model.askOn, model.interest.text], isReady: model.isReady)
@@ -460,7 +557,7 @@ struct FindRateSheet: View {
 		case .notYet(let since, let after):
 			Text(words.notYet(since: since, after: after)).fixedSize(horizontal: false, vertical: true)
 		case .overAHundred:
-			Text(InterestWords.overAHundred).fixedSize(horizontal: false, vertical: true)
+			Text(InterestWords.overTheLimit(isLoan: model.isLoan)).fixedSize(horizontal: false, vertical: true)
 		}
 	}
 
@@ -500,27 +597,27 @@ struct FindRateSheet: View {
 		switch model.step {
 		case .first:
 			cancel
-			primary(words.askAgainButton(CivilDate.text(model.askOn)), id: "find.start") { if await model.start() { dismiss() } }
+			primary(words.askAgainButton(CivilDate.text(model.askOn)), id: "find.start") { run { if await model.start() { dismiss() } } }
 		case .second:
 			cancel
-			primary(InterestWords.workItOut, id: "find.workOut") { await model.workOut() }
+			primary(InterestWords.workItOut, id: "find.workOut") { run { await model.workOut() } }
 		case .answer(let answer):
 			if let found = model.found {
 				if case .either = answer {
 					Button(InterestWords.waitForNext) { run { if await model.waitForNext() { dismiss() } } }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("find.wait")
-					primary(words.useRate(found.rateE8), id: "find.use") { await use(found) }
+					primary(words.useRate(found.rateE8), id: "find.use") { use(found) }
 				} else if found.isHigh {
-					Button(words.useRate(found.rateE8)) { run { await use(found) } }
+					SaveButton(words.useRate(found.rateE8), press: press) { use(found) }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("find.use")
-					primary(InterestWords.changeNumbers, id: "find.change") { model.changeTheNumbers() }
+					primary(InterestWords.changeNumbers, id: "find.change") { run { model.changeTheNumbers() } }
 				} else {
 					Button(InterestWords.changeNumbers) { model.changeTheNumbers() }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("find.change")
-					primary(words.useRate(found.rateE8), id: "find.use") { await use(found) }
+					primary(words.useRate(found.rateE8), id: "find.use") { use(found) }
 				}
 			} else {
 				Button(InterestWords.showRegister) {
@@ -529,39 +626,47 @@ struct FindRateSheet: View {
 				}
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("find.register")
-				primary(InterestWords.changeNumbers, id: "find.change") { model.changeTheNumbers() }
+				primary(InterestWords.changeNumbers, id: "find.change") { run { model.changeTheNumbers() } }
 			}
 		}
 	}
 
 	private var cancel: some View {
-		Button("Cancel", role: .cancel) { dismiss() }
+		Button("Cancel", role: .cancel, action: close)
 			.buttonStyle(.secondary)
 	}
 
-	private func primary(_ title: String, id: String, _ action: @escaping () async -> Void) -> some View {
-		Button(title) { run(action) }
+	private func close() {
+		guard !back.isStillArriving() else { return }
+		dismiss()
+	}
+
+	/// The press that closed the list of changes mustn't press something here too.
+	private func reopened() {
+		back.shownAgain()
+		press.shownAgain()
+	}
+
+	private func primary(_ title: String, id: String, _ action: @escaping () -> Void) -> some View {
+		SaveButton(title, press: press, action: action)
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(model.isWorking)
+			.disabled(model.isWorking && !press.isBusy)
 			.accessibilityIdentifier(id)
 	}
 
-	private func run(_ action: @escaping () async -> Void) {
-		guard !NSEvent.isRepeatClick() else { return }
+	private func run(_ action: @escaping @MainActor () async -> Void) {
+		guard !press.isBusy, press.lines() != nil else { return }
 		Task { await action() }
 	}
 
-	private func use(_ found: FoundInterestRate) async {
-		if model.needsEnvelope {
-			chooseEnvelope(found)
-		} else if await model.use() {
-			dismiss()
-		}
+	private func use(_ found: FoundInterestRate) {
+		if model.needsEnvelope { return run { chooseEnvelope(found) } }
+		$press.save(words.useRate(found.rateE8), lines: { model.linesToRead }, why: { model.problem ?? (model.review == nil ? nil : "") }, by: { await model.use(having: $0) }) { _ in dismiss() }
 	}
 
 	private func amount(_ field: AmountFieldModel, focus: Bool, id: String) -> some View {
-		AmountTextField(field: field, takesFocus: focus) { _ in }
+		AmountTextField(field: field, takesFocus: focus)
 			.frame(width: 140)
 			.accessibilityIdentifier(id)
 	}
@@ -603,7 +708,7 @@ enum InterestSheet {
 		guard let interest = await workspace.report({ try await $0.accountInterest(id, today: today) }) else { return nil }
 		return .findRate(FindRateModel(
 			workspace: workspace, accountID: id, accountName: account.name, isLoan: interest.loan != nil,
-			balance: interest.loan?.owed ?? account.total, finding: interest.finding,
+			balance: interest.loan?.owed ?? account.total, finding: interest.finding, known: interest.rate?.rateE8,
 			needsEnvelope: !account.offBudget && interest.savings?.interest.categoryId == nil
 		))
 	}
