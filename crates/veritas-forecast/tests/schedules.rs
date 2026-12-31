@@ -1831,6 +1831,34 @@ fn fc_2_a_bill_whose_loan_is_paid_off_first_names_no_escrow() {
 }
 
 #[test]
+fn fc_2_a_stored_payment_that_takes_no_escrow_names_none() {
+	let named = [
+		("escrow is paid", 1_105_000, 40_000),
+		("all interest", 1_105_000, 3_000),
+		("nothing owed", 0, 40_000),
+	]
+	.map(|(case, owed, stored)| {
+		let mut book = Book::household();
+		let parts = [("Loan interest", 5_525), ("Electric", 4_000)];
+		last_payment(&mut book, owed + 30_475, 30_475, &parts);
+		let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+		meta.loan_payment = Some(cents(stored));
+		let flows = at_year_end(&book);
+		assert_eq!(flows.loans, [acct("LOAN")], "{case}");
+		(case, escrows_named(&flows))
+	});
+	let paid = vec![(4_000, "Electric".to_owned())];
+	assert_eq!(
+		named,
+		[
+			("escrow is paid", paid),
+			("all interest", vec![]),
+			("nothing owed", vec![])
+		]
+	);
+}
+
+#[test]
 fn fc_2_a_payment_that_is_all_interest_names_no_escrow() {
 	for (amount, named) in [
 		(-5_000, vec![]),

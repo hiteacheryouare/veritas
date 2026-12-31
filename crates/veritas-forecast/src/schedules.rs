@@ -1525,7 +1525,11 @@ impl Forecaster<'_> {
 					result.interest_assumed_zero.push(loan.clone());
 				}
 			}
-			if !result.escrow_sources.iter().any(|of| of.loan == *loan) {
+			let pays_escrow = split
+				.parts
+				.iter()
+				.any(|(_, part, amount)| *part == Some(LoanPart::Escrow) && *amount > Money::ZERO);
+			if pays_escrow && !result.escrow_sources.iter().any(|of| of.loan == *loan) {
 				result.escrow_sources.extend(escrow_source);
 			}
 			if known {
