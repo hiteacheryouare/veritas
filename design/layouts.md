@@ -1233,7 +1233,7 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 ```
 
 - The suggested budget section goes, with its Apply buttons and its words. Forecast says what is likely; it never proposes or changes a budget.
-- The notes that sat under the figure (history used, what was left out, how the range is made) go in Details, except one: if the forecast can't count something that matters, the summary says so in its context line.
+- The notes that sat under the figure go in Details, the same at every experience level: the band label, this budget's own warnings, then two lines on what the band is and what it leaves out. One is said sooner: if the forecast can't count something that matters, the summary says so in its context line.
 - If the balance is expected to go below zero, the context line says when in `money-overspent` with its symbol. No notice and no card of its own.
 - The figures are printed as the core gives them, cents included.
 - Goals are rows: tile, name, and when it gets there.
