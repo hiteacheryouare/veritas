@@ -50,7 +50,7 @@ struct WebsitePictureListTests {
 
 	static func listed() throws -> [String: [Picture.Appearance]] {
 		let text = try String(contentsOf: manifest, encoding: .utf8)
-		let entry = /\{ name: "([^"]+)",[^{}]*?appearances: \[([^\]]*)\] \}/
+		let entry = /\{ name: "([^"]+)",[^{}]*?appearances: \[([^\]]*)\][^{}]*\}/
 		var listed: [String: [Picture.Appearance]] = [:]
 		for match in text.matches(of: entry) {
 			listed[String(match.1)] = match.2.split(separator: ",").compactMap {
