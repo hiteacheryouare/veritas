@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, ConditionsOp, CoreError, LoanPart,
 	Money, PayeeId, RateHistory, Schedule, ScheduleId, Transaction, TransactionId, YearMonth,
+	payee_key,
 };
 use veritas_reports::{ClassifiedRow, Period};
 use veritas_rules::{
@@ -47,6 +48,16 @@ impl Unforecast {
 	}
 }
 
+/// FC-2: a loan forecast from its stored payment, and a bill that may be the
+/// same payment under the lender's name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoanCountedTwice {
+	pub loan: AccountId,
+	pub bill: ScheduleId,
+	/// Empty for a bill with no name and no payee.
+	pub bill_name: String,
+}
+
 /// Known flows (FC-2) from the budget's bills, income schedules and loans.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScheduledFlows {
@@ -55,6 +66,8 @@ pub struct ScheduledFlows {
 	/// entered with a date after today.
 	pub flows: Vec<KnownFlow>,
 	pub unforecast: Vec<Unforecast>,
+	/// Shown only. No figure depends on it.
+	pub counted_twice: Vec<LoanCountedTwice>,
 	/// Loan payments below interest plus escrow, for the screen's warning.
 	pub shortfalls: Vec<Shortfall>,
 	/// Parts of a loan's last payment the forecast doesn't repeat (fees),
@@ -213,6 +226,16 @@ struct PaidBySchedule {
 	/// When the first part was paid of each date a paused or ended bill has
 	/// some left on.
 	first_parts: BTreeMap<(ScheduleId, CivilDate), CivilDate>,
+	/// The active, repeating bills that pay no account.
+	outside: Vec<OutsideBill>,
+}
+
+struct OutsideBill {
+	schedule: ScheduleId,
+	account: AccountId,
+	name: String,
+	/// Who it and its lines pay, as [`payee_key`] compares them.
+	payees: BTreeSet<String>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -339,6 +362,7 @@ impl Forecaster<'_> {
 		let mut result = ScheduledFlows {
 			flows: Vec::new(),
 			unforecast: Vec::new(),
+			counted_twice: Vec::new(),
 			shortfalls: Vec::new(),
 			not_repeated: Vec::new(),
 			escrow_sources: Vec::new(),
@@ -451,8 +475,8 @@ impl Forecaster<'_> {
 			None => vec![payee.as_ref()],
 		};
 		let into: Vec<AccountId> = payees
-			.into_iter()
-			.filter_map(|payee| match self.kind_of(payee, None).0 {
+			.iter()
+			.filter_map(|payee| match self.kind_of(*payee, None).0 {
 				FlowKind::Transfer { counterpart } if amount.is_negative() => Some(counterpart),
 				FlowKind::Transfer { .. } => Some(bill.account.clone()),
 				_ => None,
@@ -461,6 +485,18 @@ impl Forecaster<'_> {
 		let repeats = veritas_rules::is_one_time(self.budget, &schedule.id) == Some(false);
 		let goes_on = repeats && !schedule.completed;
 		if goes_on {
+			let is_ahead = dues.iter().any(|due| due.date > today);
+			if into.is_empty() && amount.is_negative() && is_ahead {
+				let names = payees
+					.iter()
+					.filter_map(|payee| self.kind_of(*payee, None).1);
+				paid.outside.push(OutsideBill {
+					schedule: schedule.id.clone(),
+					account: bill.account.clone(),
+					name: name.clone(),
+					payees: names.map(|name| payee_key(&name)).collect(),
+				});
+			}
 			paid.replaced.extend(into.iter().cloned());
 		} else if repeats {
 			for due in &dues {
@@ -1271,6 +1307,11 @@ impl Forecaster<'_> {
 		Ok(payments)
 	}
 
+	fn bill_of(&self, payment: &LoanPaid) -> Option<&ScheduleId> {
+		let bill = payment.row.and_then(|row| self.bill_rows.bill(row));
+		bill.or_else(|| self.bill_rows.of(payment.split?))
+	}
+
 	/// FC-2, A payment already in the month: the payments into a loan that carry
 	/// its interest or escrow, or are exactly its stored payment. One a one-time
 	/// schedule makes has to be exactly that. One entered ahead is only here when
@@ -1287,8 +1328,7 @@ impl Forecaster<'_> {
 		let is_tracked = self.budget.tracked_interest(loan).is_some();
 		let mut all: Vec<(CivilDate, OncePaid, (bool, bool))> = Vec::new();
 		for found in payments {
-			let bill = found.row.and_then(|row| self.bill_rows.bill(row));
-			let bill = bill.or_else(|| self.bill_rows.of(found.split?));
+			let bill = self.bill_of(found);
 			if found.date > today && !is_tracked && bill.is_none() {
 				continue;
 			}
@@ -1508,6 +1548,10 @@ impl Forecaster<'_> {
 				}
 				month = month.offset(1)?;
 			}
+			let paid_by: BTreeSet<_> = payments
+				.iter()
+				.filter_map(|paid| self.bill_of(paid))
+				.collect();
 			let payments = payments_like(payments, &loan_payment, &not_repeated);
 			let lines = payments.iter().flat_map(|paid| &paid.lines);
 			let repeated = lines.filter(|line| line.is_interest_or_escrow());
@@ -1518,6 +1562,10 @@ impl Forecaster<'_> {
 			let so_far = with_once(so_far, &once)?;
 			let regular = self.regular_payments(&loan_payment, &payments, &once, day, today)?;
 			let split = loan_split(&loan_payment, &dates, (&so_far, &regular), coming)?;
+			if !split.flows.is_empty() {
+				let twice = self.may_be_its_payment(loan, &paid.outside, &paid_by);
+				result.counted_twice.extend(twice);
+			}
 			if !result.loans.contains(loan) {
 				result.loans.push(loan.clone());
 				result.not_repeated.extend(not_repeated);
@@ -1548,6 +1596,30 @@ impl Forecaster<'_> {
 			result.shortfalls.extend(split.shortfalls);
 		}
 		Ok(())
+	}
+
+	/// FC-2, Double counting: the bills that look like `loan`'s own payment. One
+	/// of its payments went into the loan, or it pays the loan's lender by name.
+	fn may_be_its_payment(
+		&self,
+		loan: &AccountId,
+		bills: &[OutsideBill],
+		paid_by: &BTreeSet<&ScheduleId>,
+	) -> Vec<LoanCountedTwice> {
+		let meta = self.budget.account_meta.get(loan);
+		let lender = meta.and_then(|meta| meta.lender.as_deref()).map(payee_key);
+		let lender = lender.filter(|lender| !lender.is_empty());
+		let pays_it = |bill: &&OutsideBill| {
+			let is_lender = |lender| bill.payees.contains(lender);
+			bill.account != *loan
+				&& (paid_by.contains(&bill.schedule) || lender.as_ref().is_some_and(is_lender))
+		};
+		let found = bills.iter().filter(pays_it).map(|bill| LoanCountedTwice {
+			loan: loan.clone(),
+			bill: bill.schedule.clone(),
+			bill_name: bill.name.clone(),
+		});
+		found.collect()
 	}
 
 	/// FC-2: loans with payments of late and nothing that says what comes next.

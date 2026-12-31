@@ -2794,6 +2794,133 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 }
 
 #[test]
+fn a_loan_and_the_bill_to_its_lender_are_listed_until_the_bill_pays_the_loan() {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFiling, BillFrequency, BillRepeat, BillRepeatEnd,
+		CategoryKind, LoanCountedTwice, LoanPaymentDraft, LoanTerms, NewAccountKind,
+	};
+	let (_scratch, session) = fresh("counted-twice", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		NewAccountKind::Checking,
+		5_000_000,
+		None,
+	);
+	let terms = LoanTerms {
+		rate_e8: Some(6_000_000),
+		payment: Some(30_000),
+		payment_day: Some(15),
+		lender: Some("Credit union".to_owned()),
+	};
+	let loan = new_account(
+		&session,
+		"Car loan",
+		NewAccountKind::Loan,
+		1_200_000,
+		Some(terms),
+	);
+	let veritas_ffi::KindTarget::One {
+		category_id: principal,
+	} = session.kind_target(CategoryKind::DebtPrincipal).unwrap()
+	else {
+		panic!("the starter set has one principal category");
+	};
+	let month = session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let mut envelopes = month.groups.iter().flat_map(|group| &group.envelopes);
+	let interest = envelopes.find(|one| one.name == "Miscellaneous").unwrap();
+	let paid = LoanPaymentDraft {
+		id: Some("october".to_owned()),
+		from_account_id: checking.clone(),
+		loan_account_id: loan.clone(),
+		date: "2026-10-15".to_owned(),
+		total: 30_000,
+		interest: 6_000,
+		escrow: 0,
+		fees: 0,
+		principal_category_id: principal,
+		interest_category_id: Some(interest.id.clone()),
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: true,
+		fund_principal: false,
+		sides: Vec::new(),
+	};
+	perform(&session, Command::RecordLoanPayment { payment: paid });
+	let mut shop = entry(&checking, "2026-10-20", -500, &interest.id, "");
+	if let Command::AddTransaction { transaction } = &mut shop {
+		transaction.payee_name = Some("CREDIT Union".to_owned());
+	}
+	perform(&session, shop);
+	let payees = session.payees().unwrap();
+	let lender = payees
+		.iter()
+		.find(|one| one.name.to_lowercase() == "credit union");
+	let the_loan = payees
+		.iter()
+		.find(|one| one.transfer_account_id.as_ref() == Some(&loan));
+	let the_loan = the_loan.unwrap().id.clone();
+	let bill = |payee: &str, category: Option<&String>| BillDraft {
+		name: Some("Auto".to_owned()),
+		payee_id: Some(payee.to_owned()),
+		account_id: Some(checking.clone()),
+		amount: BillAmount::Exact { amount: -30_000 },
+		date: BillDate::Repeat {
+			repeat: BillRepeat {
+				start: "2026-12-15".to_owned(),
+				interval: 1,
+				frequency: BillFrequency::Monthly,
+				patterns: Vec::new(),
+				weekend: None,
+				end: BillRepeatEnd::Never,
+			},
+		},
+		category_id: category.cloned(),
+		auto_post: false,
+		extras: None,
+		filed_as: None,
+		icon: None,
+		lines: None,
+		parties: None,
+	};
+	let ahead = || {
+		let forecast = session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new());
+		let forecast = block_on(forecast).unwrap();
+		let flows = forecast.known_flows.iter();
+		let january = flows.filter(|flow| flow.date == "2027-01-15" && flow.account_id == checking);
+		let taken: i64 = january.map(|flow| flow.amount).sum();
+		(forecast.loans_counted_twice, taken)
+	};
+	assert_eq!(ahead(), (Vec::new(), -30_000));
+
+	perform(
+		&session,
+		Command::CreateBill {
+			bill_id: Some("auto".to_owned()),
+			bill: bill(&lender.unwrap().id, Some(&interest.id)),
+		},
+	);
+	let twice = LoanCountedTwice {
+		loan_account_id: loan.clone(),
+		loan_name: "Car loan".to_owned(),
+		bill_id: "auto".to_owned(),
+		bill_name: "Auto".to_owned(),
+		filing: BillFiling::Bill,
+	};
+	assert_eq!(ahead(), (vec![twice], -60_000));
+
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id: "auto".to_owned(),
+			bill: bill(&the_loan, None),
+		},
+	);
+	assert_eq!(ahead(), (Vec::new(), -30_000), "the bill pays the loan");
+}
+
+#[test]
 fn every_forecast_loan_is_listed_and_a_clean_one_has_no_notes() {
 	// Architect, #83: forecast.loans lists every loan the forecast splits,
 	// in Actual's account order, so the screen can show which loans are

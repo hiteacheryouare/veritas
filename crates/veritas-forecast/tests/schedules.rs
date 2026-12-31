@@ -1897,3 +1897,178 @@ fn fc_2_a_loan_that_never_owed_anything_is_listed_and_one_paid_off_is_not() {
 	assert!(left_out(&book).is_empty(), "it owes from January");
 	assert_eq!(moved(&later, "CHK", "2027-02-01"), -35_000);
 }
+
+/// 40000 a month from CHK on the loan's own day, to a payee that is no account.
+fn bill_to<'a>(book: &'a mut Book, id: &str, payee: &str) -> &'a mut Schedule {
+	book.payee(payee);
+	let amount = condition("amount", "is", json!(-40_000));
+	let when = monthly_on("2026-12-10");
+	schedule(book, id, when, amount, Some("Rent"), "2027-02-10");
+	let rule = RuleId::new(format!("rule-{id}"));
+	let rule = book.budget.rules.get_mut(&rule).unwrap();
+	let mut conditions: Vec<Value> = serde_json::from_str(&rule.conditions_json).unwrap();
+	conditions.push(condition("payee", "is", json!(payee)));
+	rule.conditions_json = json!(conditions).to_string();
+	book.budget.schedules.get_mut(&ScheduleId::new(id)).unwrap()
+}
+
+fn lent_by(book: &mut Book, lender: &str) {
+	let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+	meta.lender = Some(lender.to_owned());
+}
+
+fn link(book: &mut Book, row: &str, bill: &str) {
+	let id = veritas_domain::TransactionId::new(row);
+	book.budget.transactions.get_mut(&id).unwrap().schedule = Some(ScheduleId::new(bill));
+}
+
+fn twice(book: &Book) -> Vec<(String, String)> {
+	let found = flows(book).counted_twice.into_iter();
+	found
+		.map(|one| (one.loan.to_string(), one.bill_name))
+		.collect()
+}
+
+fn pair(bill: &str) -> (String, String) {
+	("LOAN".to_owned(), bill.to_owned())
+}
+
+#[test]
+fn fc_2_a_bill_whose_payment_went_into_the_loan_may_be_counted_twice() {
+	let mut book = loan_book();
+	bill_to(&mut book, "Auto", "Harbor");
+	assert!(
+		twice(&book).is_empty(),
+		"the same amount and day say nothing"
+	);
+	let without = flows(&book).flows;
+	link(&mut book, "pay", "Auto");
+	assert_eq!(twice(&book), [pair("Auto")], "one line of its split");
+	assert_eq!(moved(&flows(&book), "CHK", "2027-02-10"), -80_000);
+	assert_eq!(flows(&book).flows, without, "no figure changes");
+
+	let mut book = loan_book();
+	bill_to(&mut book, "Auto", "Harbor");
+	let whole = book
+		.transfer("CHK", "LOAN", "2026-12-28", -5_000)
+		.id
+		.clone();
+	link(&mut book, whole.as_str(), "Auto");
+	assert_eq!(twice(&book), [pair("Auto")], "all of it");
+}
+
+#[test]
+fn fc_2_a_bill_that_pays_the_loans_lender_may_be_counted_twice() {
+	for (payee, lender, is_it) in [
+		("Harbor Credit Union", "Harbor Credit Union", true),
+		("Harbor Credit Union", "  harbor  CREDIT union ", true),
+		("Harbor Credit Union", "Harbor", false),
+		("Harbor Credit Union", " ", false),
+		("", " ", false),
+	] {
+		let mut book = loan_book();
+		bill_to(&mut book, "Auto", payee);
+		let without = flows(&book).flows;
+		lent_by(&mut book, lender);
+		let expected: &[_] = if is_it { &[pair("Auto")] } else { &[] };
+		assert_eq!(twice(&book), expected, "{payee:?} for {lender:?}");
+		assert_eq!(flows(&book).flows, without, "no figure changes");
+	}
+}
+
+#[test]
+fn fc_2_every_bill_that_may_pay_the_loan_is_named() {
+	let mut book = loan_book();
+	lent_by(&mut book, "Harbor");
+	bill_to(&mut book, "Auto", "Harbor");
+	bill_to(&mut book, "Extra", "Someone else");
+	bill_to(&mut book, "Rent", "Landlord");
+	link(&mut book, "pay", "Extra");
+	assert_eq!(twice(&book), [pair("Auto"), pair("Extra")]);
+	let bill = ScheduleId::new("Auto");
+	book.budget.schedules.get_mut(&bill).unwrap().name = None;
+	assert_eq!(twice(&book), [pair("Harbor"), pair("Extra")]);
+}
+
+#[test]
+fn fc_2_only_what_the_forecast_takes_out_twice_is_listed() {
+	let listed = |change: &dyn Fn(&mut Book)| {
+		let mut book = loan_book();
+		lent_by(&mut book, "Harbor");
+		bill_to(&mut book, "Auto", "Harbor");
+		link(&mut book, "pay", "Auto");
+		change(&mut book);
+		twice(&book)
+	};
+	assert_eq!(listed(&|_| ()), [pair("Auto")]);
+	let rule = |book: &mut Book, change: &dyn Fn(&str) -> String| {
+		let rule = book.budget.rules.get_mut(&RuleId::new("rule-Auto"));
+		let rule = rule.unwrap();
+		rule.conditions_json = change(&rule.conditions_json);
+	};
+	let to = |account: &str| {
+		let payee = format!("\"value\":\"{}\"", Book::transfer_payee(account));
+		move |text: &str| text.replace("\"value\":\"Harbor\"", &payee)
+	};
+	assert!(
+		listed(&|book| rule(book, &to("LOAN"))).is_empty(),
+		"it pays the loan"
+	);
+	let other = |book: &mut Book| {
+		book.account("BOAT", true);
+		rule(book, &to("BOAT"));
+	};
+	assert!(listed(&other).is_empty(), "it pays another account now");
+	let as_well = |book: &mut Book| {
+		let when = (monthly_on("2026-12-10"), "2027-02-10");
+		move_schedule(book, ("CHK", "LOAN"), when, -40_000);
+	};
+	assert!(listed(&as_well).is_empty(), "another bill pays the loan");
+	let received = |text: &str| text.replace("-40000", "40000");
+	assert!(listed(&|book| rule(book, &received)).is_empty(), "money in");
+	let ended = |text: &str| {
+		let end = "\"endMode\":\"on_date\",\"endDate\":\"2027-01-10\"";
+		text.replace("\"endMode\":\"never\"", end)
+	};
+	let on_its_last_date = |book: &mut Book| {
+		rule(book, &ended);
+		let bill = book.budget.schedules.get_mut(&ScheduleId::new("Auto"));
+		bill.unwrap().next_date = Some(date("2027-01-10"));
+	};
+	assert!(listed(&on_its_last_date).is_empty(), "it ended");
+	let change = |change: fn(&mut Schedule)| {
+		move |book: &mut Book| {
+			let bill = ScheduleId::new("Auto");
+			change(book.budget.schedules.get_mut(&bill).unwrap());
+		}
+	};
+	assert!(
+		listed(&change(|bill| bill.completed = true)).is_empty(),
+		"paused"
+	);
+	assert!(
+		listed(&change(|bill| bill.tombstone = true)).is_empty(),
+		"deleted"
+	);
+	let once = |book: &mut Book| {
+		let amount = condition("amount", "is", json!(-40_000));
+		schedule(
+			book,
+			"Auto",
+			json!("2027-02-10"),
+			amount,
+			None,
+			"2027-02-10",
+		);
+	};
+	assert!(listed(&once).is_empty(), "one payment");
+	let not_stored = |change: fn(&mut AccountMeta)| {
+		move |book: &mut Book| change(book.budget.account_meta.get_mut(&acct("LOAN")).unwrap())
+	};
+	assert!(listed(&not_stored(|loan| loan.loan_payment = None)).is_empty());
+	assert!(listed(&not_stored(|loan| loan.loan_payment_day = None)).is_empty());
+	let paid_off = |book: &mut Book| {
+		book.transfer("CHK", "LOAN", "2027-01-12", -980_000);
+	};
+	assert!(listed(&paid_off).is_empty(), "nothing is owed");
+}

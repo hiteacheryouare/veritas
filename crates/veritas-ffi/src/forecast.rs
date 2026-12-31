@@ -14,8 +14,11 @@ use veritas_forecast::{
 	BandMethod, Certainty, ESTIMATED_SPLIT, EtaStatus, FlowKind, GoalEta, HorizonDifference,
 	INTEREST_FROM_RATE, KnownFlow, NO_ESCROW_YET, NO_INTEREST_LINE, NO_RATE_YET, Projection,
 };
+use veritas_rules::LinkedRows;
+use veritas_session::filing::filing;
 use veritas_session::forecast::{self as core, ForecastView};
 
+use crate::bills::BillFiling;
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::{civil_date, year_month};
 use crate::reports::NetWorthMonth;
@@ -227,6 +230,18 @@ pub struct ForecastCategory {
 	pub name: String,
 }
 
+/// v93, FC-2: a loan forecast from its payment in Loan Details, and a bill the
+/// forecast takes out too that may be the same payment.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LoanCountedTwice {
+	pub loan_account_id: String,
+	pub loan_name: String,
+	pub bill_id: String,
+	/// Empty for a bill with no name and no payee.
+	pub bill_name: String,
+	pub filing: BillFiling,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ForecastBandMethod {
 	/// P10 and P90 of the rolling-origin residuals (FC-4.2).
@@ -264,6 +279,9 @@ pub struct Forecast {
 	/// report's figures; months before the budget's first row are left out.
 	#[uniffi(default = [])]
 	pub history: Vec<NetWorthMonth>,
+	/// v93.
+	#[uniffi(default = [])]
+	pub loans_counted_twice: Vec<LoanCountedTwice>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -794,6 +812,21 @@ fn forecast_screen(
 			&differences,
 		));
 	}
+	let linked = LinkedRows::new(data);
+	let loans_counted_twice = view
+		.flows
+		.counted_twice
+		.iter()
+		.map(|twice| {
+			Ok(LoanCountedTwice {
+				loan_account_id: twice.loan.to_string(),
+				loan_name: account_name(data, &twice.loan),
+				bill_id: twice.bill.to_string(),
+				bill_name: twice.bill_name.clone(),
+				filing: filing(data, &linked, &twice.bill, today)?.into(),
+			})
+		})
+		.collect::<Result<_, CoreError>>()?;
 	Ok(Forecast {
 		today: today.to_string(),
 		net_worth_today: baseline.net_worth_today.minor(),
@@ -875,6 +908,7 @@ fn forecast_screen(
 				net_worth: point.net_worth.minor(),
 			})
 			.collect(),
+		loans_counted_twice,
 	})
 }
 

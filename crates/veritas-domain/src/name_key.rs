@@ -1,6 +1,13 @@
 //! CLS-13.1's name key (docs/finance/classification.md), which decides when
 //! two names mean the same envelope.
 
+/// A payee's or a lender's name as it's compared with another. Case and spacing
+/// make no difference.
+pub fn payee_key(name: &str) -> String {
+	let words: Vec<&str> = name.split_whitespace().collect();
+	words.join(" ").to_lowercase()
+}
+
 /// Lowercase letters of Latin-1 Supplement and Latin Extended-A and -B with
 /// their base letters, generated once from the Unicode decompositions and
 /// written out here, plus the letters that have no decomposition (ß, æ, ǣ,

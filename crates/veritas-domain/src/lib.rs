@@ -89,7 +89,7 @@ pub use local_time::{LocalTime, ZoneOffset};
 pub use matching::MATCH_WINDOW_DAYS;
 pub use model::*;
 pub use money::Money;
-pub use name_key::{NAME_ARTICLES, fold_name, name_key, name_words};
+pub use name_key::{NAME_ARTICLES, fold_name, name_key, name_words, payee_key};
 pub use new_budget::{LoanTerms, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle};
 pub use placement::{Placement, PlacementRule, placement};
 pub use proposal::{

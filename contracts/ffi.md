@@ -1,9 +1,13 @@
-# FFI surface (contract v92)
+# FFI surface (contract v93)
 
 `veritas-ffi` is the only crate the apps link. It exports with UniFFI proc macros, and `cargo xtask bindings` generates the Swift module `VeritasCore`, with its C module `VeritasCoreFFI`, into `apps/macos/Packages/VeritasKit`. Swift never sees SQL, Actual column names or business rules (PLAN §6.1, Appendix C).
 
 ## Changelog
 
+<!-- v93 begin (a loan counted twice, ws/escrow-note). Built on v92. -->
+- **v93:** The forecast says when a loan and a bill may be the same payment (docs/finance/forecasting.md FC-2). Additive.
+  - `Forecast.loansCountedTwice: [LoanCountedTwice]` (default empty). `LoanCountedTwice { loanAccountId, loanName, billId, billName, filing }` is a loan forecast from its payment in Loan Details and a bill the forecast takes out too. `billName` is empty for a bill with no name and no payee, and the shell fills it in as it does on Bills. No figure changes.
+<!-- v93 end -->
 <!-- v92 begin (the upgrade page, ws/review-import-save). Built on v91. -->
 - **v92:** The upgrade is one list with no Confirm step (docs/finance/migration.md MIG-1.3, MIG-1.4, MIG-2.4). Breaking.
   - `MigrationSuggestion` gains `foundIn` (a phrase, "Actual's goal settings"), `makesGoalsGroup`, `hiddenGoalsGroup` (the hidden group's own name, in place of `asksToShowGoalsGroup`) and `fixedDates` (a report whose range is static). `confirmLines` is gone. `conflicts` are whole sentences for a goal too.
@@ -705,6 +709,8 @@ v16, from WS-FORECAST (R-FC-1, R-FC-2 and R-FC-4, docs/finance/forecasting.md). 
 `loans` is `[LoanForecast { accountId, name, estimatedFromAmounts, interestAssumedZero, notes }]` (FC-2): every loan whose payment the forecast splits into flows, in Actual's account order, so the shell can show which loans are forecast. A cleanly mapped loan with no fee is listed with `notes` empty and both flags `false`; a loan the forecast can't use is in `unforecast` instead, with its reason. `notes` holds, in order: "Estimated from the amounts" when `estimatedFromAmounts`; "No interest recorded on its last payment, so its interest counts as 0" when `interestAssumedZero` (the core sets the flag, so the shell never infers it); "Escrow taken from {category} {amount}", plus ", the same envelope as the interest" when the two share a category, once for each different escrow paid when several bills pay the loan; and one "Not repeated: {category} {amount}" for each part that isn't repeated. For a loan forecast from its bill before any payment to it is recorded, `notes` holds instead "Interest comes from its rate, since no payment is recorded yet", or with no rate (`interestAssumedZero`) "Interest counts as 0 until you add a rate, since no payment is recorded yet"; then, when it can have escrow (loans.md LN-3), "No escrow is counted until a recorded payment includes some, so any escrow in the bill leaves less for the loan than shown". Its flows are `estimated` and `estimatedFromAmounts` is `false`.
 
 `unforecast` is `[UnforecastItem { billId, loanAccountId, name, reason }]`: a bill or loan the forecast couldn't use, listed, never dropped silently. `shortfalls` is `[ForecastShortfall { date, loanAccountId, loanName, uncovered }]`: a payment below its interest and escrow; warn that the uncovered part isn't recorded (DEBT-2.2, DEBT-2.6).
+
+`loansCountedTwice` (v93) is `[LoanCountedTwice { loanAccountId, loanName, billId, billName, filing }]`, by loan. A loan comes once for each bill that may be its payment.
 
 `ScenarioChange` uses Actual's sign. Its amounts are stored integers with 2 implied decimals, a goal contribution included (CLS-12.15):
 - `.oneTime(date:accountId:categoryId:amount:)`
