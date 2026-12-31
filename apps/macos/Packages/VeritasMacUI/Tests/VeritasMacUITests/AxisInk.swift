@@ -24,8 +24,15 @@ struct AxisInk {
 		scale = CGFloat(bitmap.pixelsWide) / width
 	}
 
-	static func picture(_ host: NSView) throws -> NSBitmapImageRep {
-		let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+	/// `scale` draws as a screen with that many pixels to a point would; without it, as this Mac's does.
+	static func picture(_ host: NSView, scale: CGFloat? = nil) throws -> NSBitmapImageRep {
+		let bitmap = try #require(scale.map { scale in
+			NSBitmapImageRep(
+				bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width * scale), pixelsHigh: Int(host.bounds.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+				hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+			)
+		} ?? host.bitmapImageRepForCachingDisplay(in: host.bounds))
+		bitmap.size = host.bounds.size
 		host.cacheDisplay(in: host.bounds, to: bitmap)
 		return bitmap
 	}
@@ -53,7 +60,7 @@ struct AxisInk {
 
 	/// The first and last points with ink in `view` drawn alone on `background`, and its width. The
 	/// picture's outermost pixels aren't painted, so only the inside of the padding is read.
-	static func alone(_ view: AnyView, on background: [Int]) throws -> (width: CGFloat, ink: ClosedRange<CGFloat>) {
+	static func alone(_ view: AnyView, on background: [Int], scale: CGFloat? = nil) throws -> (width: CGFloat, ink: ClosedRange<CGFloat>) {
 		let color = Color(red: Double(background[0]) / 255, green: Double(background[1]) / 255, blue: Double(background[2]) / 255)
 		let host = NSHostingView(rootView: view.padding(4).background(color))
 		host.frame.size = host.fittingSize
@@ -63,7 +70,7 @@ struct AxisInk {
 		window.contentView = host
 		defer { window.close() }
 		host.layoutSubtreeIfNeeded()
-		let drawn = AxisInk(try picture(host), width: host.bounds.width)
+		let drawn = AxisInk(try picture(host, scale: scale), width: host.bounds.width)
 		let edge = Int(2 * drawn.scale)
 		let columns = drawn.inkColumns(
 			rows: edge..<(drawn.bitmap.pixelsHigh - edge), columns: edge..<(drawn.bitmap.pixelsWide - edge), on: background
@@ -98,7 +105,7 @@ struct AxisInk {
 			let ink = inkColumns(rows: rows, columns: read, on: background).map { CGFloat($0) / scale }
 			var explained: [ClosedRange<CGFloat>] = []
 			for label in labels {
-				let alone = try Self.alone(label.lines[line], on: background)
+				let alone = try Self.alone(label.lines[line], on: background, scale: scale)
 				if alone.width > label.width + 0.5 { faults.append("label \(label.index) line \(line + 1) is \(alone.width) pt, planned \(label.width)") }
 				let center = plot.minX + (CGFloat(label.index) + 0.5) * band
 				let expected = (center - alone.width / 2 + alone.ink.lowerBound)...(center - alone.width / 2 + alone.ink.upperBound)

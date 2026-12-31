@@ -76,7 +76,11 @@ enum ShownMenu {
 				menu.cancelTracking()
 			}
 		}
-		defer { NotificationCenter.default.removeObserver(watch) }
+		let finishes = window.finishesTracking(at: .zero)
+		defer {
+			finishes()
+			NotificationCenter.default.removeObserver(watch)
+		}
 		open()
 		return await window.until(5) { isChosen }
 	}

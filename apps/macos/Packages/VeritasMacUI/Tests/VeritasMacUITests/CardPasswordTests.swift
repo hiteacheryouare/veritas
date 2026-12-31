@@ -69,6 +69,7 @@ struct CardPasswordTests {
 			form.pin.text = "0000"
 			let saving = Task { await form.save() }
 			for _ in 0..<500 where secrets.dialog != .set { try await Task.sleep(for: .milliseconds(10)) }
+			try #require(secrets.dialog == .set, "the save asks for a password")
 			await secrets.set(Self.password)
 			try #require(await saving.value != nil)
 			let card = try #require(workspace.cards.cards.first { $0.name == "Corner Coffee" })
