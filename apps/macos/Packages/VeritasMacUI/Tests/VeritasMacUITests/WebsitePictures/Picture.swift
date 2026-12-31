@@ -77,6 +77,8 @@ enum Picture {
 		if shown != nil { await window.settle(1.5) }
 		let drawing = shown ?? window.window
 		try await prepare(window.host)
+		ScreenPicture.useProcessDefaults()
+		ScreenPicture.overlayScrollers(in: window.host)
 		await window.settle(1)
 		for appearance in appearances {
 			drawing.appearance = NSAppearance(named: appearance.name)
