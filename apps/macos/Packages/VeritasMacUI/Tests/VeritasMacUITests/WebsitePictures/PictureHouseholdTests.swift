@@ -20,6 +20,22 @@ struct PictureHouseholdTests {
 			#expect(sankey.report?.nodes.first { $0.key.kind == .shortfall }?.value == 326_024)
 
 			_ = try await PictureHousehold.envelope("Tax & Insurance", in: workspace)
+
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let overview = try #require(bills.overview)
+			#expect(overview.needsYou.map(\.shownName) == ["Chimney Inspection", "Phone"])
+			#expect(overview.needsYou.first?.date == "2026-12-07")
+			#expect(overview.needsYou.first?.status == .missed)
+			#expect(overview.paidCards.map(\.shownName) == ["Mortgage", "Internet", "School Paycheck", "Electric", "Car Loan"])
+			#expect(overview.paid == 308_352)
+			#expect(overview.paused.map(\.shownName) == ["Gym"])
+			#expect(bills.bills.filter { $0.filing != .scheduled }.allSatisfy { $0.icon != nil })
+			let calendar = BillCalendarModel(workspace: workspace)
+			await calendar.load()
+			let states = (1...14).flatMap { calendar.day(String(format: "2026-12-%02d", $0))?.entries.map(\.state) ?? [] }
+			#expect(states.filter { $0 == .missed }.count == 1)
+			#expect(states.filter { $0 == .paid }.count == 4)
 		}
 	}
 }

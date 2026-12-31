@@ -63,7 +63,7 @@ enum PictureHousehold {
 	}
 
 	/// What only Veritas keeps, set up the way a person would: account types, savings envelopes, loan terms, savings
-	/// interest, goals, Wallet cards, tax categories, a paused bill and cleared transfers. The notices that would cover a page are dismissed.
+	/// interest, goals, Wallet cards, tax categories, bill icons, what is paused, and cleared transfers. The notices that would cover a page are dismissed.
 	static func prepare(_ workspace: WorkspaceModel) async throws {
 		let accounts = AccountsModel(workspace: workspace)
 		await accounts.load()
@@ -152,8 +152,14 @@ enum PictureHousehold {
 			bills.editing?.draft.categoryId = principal.categoryID
 			try #require(await bills.save(principal: principal), "\(name) pays \(loan): \(String(describing: bills.editing?.problem))")
 		}
-		let gym = try #require(bills.bills.first { $0.name == "Gym" }, "the household pays a gym")
-		try #require(await bills.pause(gym.id), "the gym is paused")
+		func bill(_ name: String, in model: BillsModel) throws -> BillSummary {
+			try #require(model.bills.first { $0.name == name }, "the household has a \(name) bill")
+		}
+		try #require(await bills.file(try bill("Chimney Inspection", in: bills).id, as: .bill), "the chimney inspection is a bill")
+		for (name, icon) in [("Mortgage", "house"), ("Car Loan", "car"), ("Internet", "wifi"), ("Electric", "bolt"), ("Water", "drop"), ("Phone", "iphone"), ("Flicker Plus", "tv"), ("Gym", "dumbbell"), ("Car Insurance", "shield"), ("Chimney Inspection", "flame"), ("Paycheck", "banknote"), ("School Paycheck", "graduationcap")] {
+			try #require(await bills.setIcon(try bill(name, in: bills).id, .icon(icon)) { Issue.record("\(name): \($0)") })
+		}
+		try #require(await bills.pause(try bill("Gym", in: bills).id), "the gym is paused")
 
 		for name in ["Savings", "Brokerage", "Mortgage", "Car Loan"] {
 			let register = RegisterModel(workspace: workspace, scope: .account(accountId: try account(name)))

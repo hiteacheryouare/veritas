@@ -91,7 +91,8 @@ const payees = {
 	plumber: id('payee', 'plumber'),
 	county: id('payee', 'county'),
 	cinema: id('payee', 'cinema'),
-	records: id('payee', 'records')
+	records: id('payee', 'records'),
+	chimney: id('payee', 'chimney')
 };
 
 const MORTGAGE_START = 31_850_000;
@@ -106,6 +107,10 @@ const STUDIO_PAY = 238_500;
 const SCHOOL_PAY = 141_200;
 
 const isPast = (date: string) => date <= TODAY;
+
+const scheduleId = (name: string) => id('schedule', name);
+// Links a payment to its schedule, so Bills and Automations count it as paid.
+const paidBy = (month: string, name: string) => (month === LAST_MONTH ? { schedule: scheduleId(name) } : {});
 
 const structure = (): Op[] => [
 	{ op: 'createAccountGroup', id: id('account-group', 'cash'), name: 'Cash' },
@@ -203,7 +208,8 @@ const structure = (): Op[] => [
 			[payees.plumber, 'Clearflow Plumbing'],
 			[payees.county, 'County Tax Office'],
 			[payees.cinema, 'Starlight Cinema'],
-			[payees.records, 'Groove Street Records']
+			[payees.records, 'Groove Street Records'],
+			[payees.chimney, 'Hearthside Chimney']
 		] as const
 	).map(([payee, name]): Op => ({ op: 'createPayee', id: payee, name })),
 
@@ -295,6 +301,7 @@ const build = (): Op[] => {
 				date: day(month, 1),
 				amount: -(MORTGAGE_PI + ESCROW),
 				payee: payees.lender,
+				...paidBy(month, 'mortgage'),
 				subtransactions: [
 					{ id: txn('mortgage-principal'), amount: -mortgagePrincipal, payee: { transferTo: accounts.mortgage }, category: envelope.principal },
 					{ id: txn('mortgage-interest'), amount: -mortgageInterest, category: envelope.mortgageInterest },
@@ -314,6 +321,7 @@ const build = (): Op[] => {
 				date: day(month, 12),
 				amount: -CAR_PAYMENT,
 				payee: payees.autoLender,
+				...paidBy(month, 'car'),
 				subtransactions: [
 					{ id: txn('car-principal'), amount: -(CAR_PAYMENT - carInterest), payee: { transferTo: accounts.carLoan }, category: envelope.principal },
 					{ id: txn('car-interest'), amount: -carInterest, category: envelope.carInterest }
@@ -323,8 +331,8 @@ const build = (): Op[] => {
 			note(month, envelope.carInterest, carInterest);
 		}
 
-		out(checking, 'internet', day(month, 3), 7_000, payees.internet, envelope.internet);
-		out(checking, 'electric', day(month, 8), seasonalElectric(month) + rng.int(-900, 900), payees.electric, envelope.electric);
+		out(checking, 'internet', day(month, 3), 7_000, payees.internet, envelope.internet, paidBy(month, 'internet'));
+		out(checking, 'electric', day(month, 8), seasonalElectric(month) + rng.int(-900, 900), payees.electric, envelope.electric, paidBy(month, 'electric'));
 		if (month !== LAST_MONTH) out(checking, 'water', day(month, 10), 5_200 + rng.int(0, 1_900), payees.water, envelope.water);
 		if (month !== LAST_MONTH) out(checking, 'phone', day(month, 14), 8_500, payees.phone, envelope.phone);
 		out(checking, 'food-bank', day(month, 15), 2_500, payees.foodBank, envelope.charity);
@@ -414,7 +422,7 @@ const build = (): Op[] => {
 		ops.push({
 			op: 'addTransactions',
 			account: accounts.checking,
-			transactions: [{ id: id('txn', `schools-${date}`), date, amount: SCHOOL_PAY, payee: payees.schools, category: INCOME_CATEGORY }]
+			transactions: [{ id: id('txn', `schools-${date}`), date, amount: SCHOOL_PAY, payee: payees.schools, category: INCOME_CATEGORY, ...paidBy(date.slice(0, 7), 'schools') }]
 		});
 		const month = date.slice(0, 7);
 		income.set(month, (income.get(month) ?? 0) + SCHOOL_PAY);
@@ -549,20 +557,20 @@ const monthly = (start: string, extra: object = {}) => ({
 });
 
 const schedules = (): Op[] => [
-	{ op: 'createSchedule', id: id('schedule', 'mortgage'), name: 'Mortgage', postsTransaction: false, payee: payees.lender, account: accounts.checking, amount: -(MORTGAGE_PI + ESCROW), amountOp: 'is', date: monthly('2025-01-01') },
-	{ op: 'createSchedule', id: id('schedule', 'car'), name: 'Car Loan', postsTransaction: false, payee: payees.autoLender, account: accounts.checking, amount: -CAR_PAYMENT, amountOp: 'is', date: monthly('2025-01-12') },
-	{ op: 'createSchedule', id: id('schedule', 'internet'), name: 'Internet', postsTransaction: true, payee: payees.internet, account: accounts.checking, amount: -7_000, amountOp: 'is', date: monthly('2025-01-03') },
-	{ op: 'createSchedule', id: id('schedule', 'electric'), name: 'Electric', postsTransaction: false, payee: payees.electric, account: accounts.checking, amount: -14_000, amountOp: 'isapprox', date: monthly('2025-01-08') },
-	{ op: 'createSchedule', id: id('schedule', 'water'), name: 'Water', postsTransaction: false, payee: payees.water, account: accounts.checking, amount: -6_000, amountOp: 'isapprox', date: monthly('2025-01-10') },
-	{ op: 'createSchedule', id: id('schedule', 'phone'), name: 'Phone', postsTransaction: false, payee: payees.phone, account: accounts.checking, amount: -8_500, amountOp: 'is', date: monthly('2025-01-14') },
-	{ op: 'createSchedule', id: id('schedule', 'streaming'), name: 'Flicker Plus', postsTransaction: true, payee: payees.streaming, account: accounts.card, amount: -1_549, amountOp: 'is', date: monthly('2025-01-22') },
-	{ op: 'createSchedule', id: id('schedule', 'gym'), name: 'Gym', postsTransaction: false, payee: payees.gym, account: accounts.card, amount: -4_500, amountOp: 'is', date: monthly('2025-01-02') },
-	{ op: 'createSchedule', id: id('schedule', 'insurance'), name: 'Car Insurance', postsTransaction: false, payee: payees.insurer, account: accounts.checking, amount: -61_800, amountOp: 'is', date: monthly('2025-03-05', { interval: 6 }) },
-	{ op: 'createSchedule', id: id('schedule', 'studio'), name: 'Paycheck', postsTransaction: false, payee: payees.studio, account: accounts.checking, amount: STUDIO_PAY, amountOp: 'is', date: monthly('2025-01-15', { patterns: [{ type: 'day', value: 15 }, { type: 'day', value: -1 }] }) },
-	{ op: 'createSchedule', id: id('schedule', 'schools'), name: 'School Paycheck', postsTransaction: false, payee: payees.schools, account: accounts.checking, amount: SCHOOL_PAY, amountOp: 'is', date: { start: '2025-01-03', frequency: 'weekly', interval: 2, patterns: [], skipWeekend: false, weekendSolveMode: 'after', endMode: 'never' } },
-	{ op: 'createSchedule', id: id('schedule', 'old-plan'), name: 'Old Phone Plan', postsTransaction: false, payee: payees.phone, account: accounts.checking, amount: -6_200, amountOp: 'is', date: monthly('2024-06-14', { endMode: 'on_date', endDate: '2024-12-14' }) },
-	{ op: 'createSchedule', id: id('schedule', 'tires'), name: 'New Tires', postsTransaction: false, payee: payees.hardware, account: accounts.card, amount: -64_000, amountOp: 'is', date: '2026-12-19' },
-	{ op: 'createSchedule', id: id('schedule', 'refund'), name: 'Tax Refund', postsTransaction: false, account: accounts.checking, amount: 121_000, amountOp: 'is', date: '2027-03-12' }
+	{ op: 'createSchedule', id: scheduleId('mortgage'), name: 'Mortgage', postsTransaction: false, payee: payees.lender, account: accounts.checking, amount: -(MORTGAGE_PI + ESCROW), amountOp: 'is', date: monthly('2025-01-01') },
+	{ op: 'createSchedule', id: scheduleId('car'), name: 'Car Loan', postsTransaction: false, payee: payees.autoLender, account: accounts.checking, amount: -CAR_PAYMENT, amountOp: 'is', date: monthly('2025-01-12') },
+	{ op: 'createSchedule', id: scheduleId('internet'), name: 'Internet', postsTransaction: true, payee: payees.internet, account: accounts.checking, amount: -7_000, amountOp: 'is', date: monthly('2025-01-03') },
+	{ op: 'createSchedule', id: scheduleId('electric'), name: 'Electric', postsTransaction: false, payee: payees.electric, account: accounts.checking, amount: -14_000, amountOp: 'isapprox', date: monthly('2025-01-08') },
+	{ op: 'createSchedule', id: scheduleId('water'), name: 'Water', postsTransaction: false, payee: payees.water, account: accounts.checking, amount: -6_000, amountOp: 'isapprox', date: monthly('2025-01-10') },
+	{ op: 'createSchedule', id: scheduleId('phone'), name: 'Phone', postsTransaction: false, payee: payees.phone, account: accounts.checking, amount: -8_500, amountOp: 'is', date: monthly('2025-01-14') },
+	{ op: 'createSchedule', id: scheduleId('streaming'), name: 'Flicker Plus', postsTransaction: true, payee: payees.streaming, account: accounts.card, amount: -1_549, amountOp: 'is', date: monthly('2025-01-22') },
+	{ op: 'createSchedule', id: scheduleId('gym'), name: 'Gym', postsTransaction: false, payee: payees.gym, account: accounts.card, amount: -4_500, amountOp: 'is', date: monthly('2025-01-02') },
+	{ op: 'createSchedule', id: scheduleId('insurance'), name: 'Car Insurance', postsTransaction: false, payee: payees.insurer, account: accounts.checking, amount: -61_800, amountOp: 'is', date: monthly('2025-03-05', { interval: 6 }) },
+	{ op: 'createSchedule', id: scheduleId('studio'), name: 'Paycheck', postsTransaction: false, payee: payees.studio, account: accounts.checking, amount: STUDIO_PAY, amountOp: 'is', date: monthly('2025-01-15', { patterns: [{ type: 'day', value: 15 }, { type: 'day', value: -1 }] }) },
+	{ op: 'createSchedule', id: scheduleId('schools'), name: 'School Paycheck', postsTransaction: false, payee: payees.schools, account: accounts.checking, amount: SCHOOL_PAY, amountOp: 'is', date: { start: '2025-01-03', frequency: 'weekly', interval: 2, patterns: [], skipWeekend: false, weekendSolveMode: 'after', endMode: 'never' } },
+	{ op: 'createSchedule', id: scheduleId('chimney'), name: 'Chimney Inspection', postsTransaction: false, payee: payees.chimney, account: accounts.checking, amount: -6_200, amountOp: 'is', date: '2026-12-07' },
+	{ op: 'createSchedule', id: scheduleId('tires'), name: 'New Tires', postsTransaction: false, payee: payees.hardware, account: accounts.card, amount: -64_000, amountOp: 'is', date: '2026-12-19' },
+	{ op: 'createSchedule', id: scheduleId('refund'), name: 'Tax Refund', postsTransaction: false, account: accounts.checking, amount: 121_000, amountOp: 'is', date: '2027-03-12' }
 ];
 
 const notes = (): Op[] => [
