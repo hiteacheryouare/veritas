@@ -218,6 +218,8 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		return draft(of: session)
 	}
 
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft { draft(of: OnboardingSession(name: budget.name)) }
+
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
 		if let createError { throw createError }
 		created.append(budget)

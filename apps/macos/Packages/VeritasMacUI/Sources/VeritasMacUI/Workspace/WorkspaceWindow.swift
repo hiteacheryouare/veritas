@@ -94,6 +94,9 @@ struct WorkspaceWindow: View {
 					lockupMoved: { if splash?.isShown == true { firstScreenLockup = $0 } }
 				)
 			}
+			if let desk = model.csvDraft?.desk {
+				Color.clear.allowsHitTesting(false).errorAlert(model: desk)
+			}
 			if let splash, splash.isShown {
 				LaunchSplashView(splash: splash, landing: landing)
 					.transition(.identity)

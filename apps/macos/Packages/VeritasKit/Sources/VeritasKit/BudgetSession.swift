@@ -602,6 +602,8 @@ public protocol BudgetLibrary: Sendable {
 	func openCopy(document: URL) async throws -> any BudgetSession
 	/// Reads an export into a budget that isn't saved yet.
 	func readActualZip(_ zip: URL) async throws -> any BudgetDraft
+	/// Makes a budget that isn't saved yet, for an import to fill.
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft
 	/// Saves the new budget to `document` before returning.
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession
 	func currencies() async throws -> [CurrencyOption]
@@ -689,6 +691,10 @@ public extension BudgetLibrary {
 
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview {
 		throw FfiError.Invalid(message: "This library can't read a YNAB export.")
+	}
+
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft {
+		throw FfiError.Invalid(message: "This library can't make a budget to import into.")
 	}
 
 	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {

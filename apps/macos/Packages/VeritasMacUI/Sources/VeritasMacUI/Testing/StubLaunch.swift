@@ -176,6 +176,10 @@ struct StubLibrary: BudgetLibrary {
 		return StubDraft(session: StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals))
 	}
 
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft {
+		StubDraft(session: StubSession(readOnly: readOnly, name: budget.name, groups: []))
+	}
+
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
 		let accounts = budget.accounts.enumerated().map { index, account in
 			(account.type.group, SidebarAccount(id: "new-\(index)", name: account.name, balance: account.isOwedBalance))

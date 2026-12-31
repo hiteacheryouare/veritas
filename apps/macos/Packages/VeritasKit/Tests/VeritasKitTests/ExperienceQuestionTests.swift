@@ -271,7 +271,7 @@ struct ExperienceQuestionTests {
 		Way(entry: "startBudget") { await $0.startBudget(fromAppCsv: csv, named: "Mint.csv", expecting: nil) },
 		Way(entry: "reviewAppCsv") { workspace in
 			workspace.reviewAppCsv(csv, named: "Mint.csv")
-			for _ in 0..<500 where workspace.phase != .open { try await Task.sleep(for: .milliseconds(5)) }
+			await eventually { workspace.csvImport != nil }
 		},
 		Way(entry: "createBudget") { await $0.createBudget(newBudget) },
 		Way(entry: "startNewBudget") { $0.startNewBudget() },
@@ -293,7 +293,7 @@ struct ExperienceQuestionTests {
 		// The same budget stays open.
 		"keep", "startFinishingSetup",
 		// Steps inside the entries above.
-		"open", "startOnboarding", "openWaitingDocument", "firstSave"
+		"open", "startOnboarding", "openWaitingDocument", "firstSave", "saveCsvDraft"
 	]
 
 	/// Try Again on a failure the person has moved on from would open the old file over the new budget.

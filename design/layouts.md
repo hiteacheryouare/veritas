@@ -92,7 +92,7 @@ The conversation replaces the window's content, sidebar and toolbar included. Tw
 
 Copy speaks to the person in the second person or as plain instructions ("Name your budget"). Veritas never says "I".
 
-**The path.** A new budget: hello, source, experience, lesson, name, paycheck, 401(k) and HSA, accounts, save, starter envelopes, bank file, backups, first assignment. An import from Actual or YNAB: hello, source, import file, save, backups, upgrade. Backups shows only when this Mac has no backup folder, and upgrade only when there is something to set up. An import that starts from the File menu, a drop or the first screen begins at save. The last step's button opens the budget, and the tour comes after it.
+**The path.** A new budget: hello, source, experience, lesson, name, paycheck, 401(k) and HSA, accounts, save, starter envelopes, bank file, backups, first assignment. An import from Actual or YNAB: hello, source, import file, save, backups, upgrade. Backups shows only when this Mac has no backup folder, and upgrade only when there is something to set up. An import that starts from the File menu, a drop or the first screen begins at save. Another app's CSV with no budget open goes through its import dialog first, then save and backups. The last step's button opens the budget, and the tour comes after it.
 
 **Nothing is made before Save.** Until then Back works on every step and ✕ leaves nothing behind. After it there is no Back past it.
 
