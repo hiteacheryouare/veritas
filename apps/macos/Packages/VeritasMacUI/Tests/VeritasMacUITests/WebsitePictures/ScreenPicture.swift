@@ -51,6 +51,7 @@ enum ScreenPicture {
 		NSApp.setActivationPolicy(.regular)
 		try await runApp()
 		window.makeFirstResponder(nil)
+		keepClear(ofPointer: window)
 		window.makeKeyAndOrderFront(nil)
 		window.makeMain()
 		NSApp.activate(ignoringOtherApps: true)
@@ -64,6 +65,26 @@ enum ScreenPicture {
 	}
 
 	private static var isRunningApp = false
+
+	/// A view under the pointer when it appears draws as hovered, whatever the window ignores, so the window opens
+	/// beside the pointer instead of under it: wholly on screen if it fits, and otherwise running off the right
+	/// edge, which the window server still draws.
+	private static func keepClear(ofPointer window: NSWindow) {
+		let pointer = NSEvent.mouseLocation
+		guard window.frame.insetBy(dx: -24, dy: -24).contains(pointer), let screen = window.screen ?? NSScreen.main else { return }
+		var frame = window.frame
+		let visible = screen.visibleFrame
+		if pointer.x - 40 - frame.width >= visible.minX {
+			frame.origin.x = pointer.x - 40 - frame.width
+		} else if pointer.y - 40 - frame.height >= visible.minY {
+			frame.origin.y = pointer.y - 40 - frame.height
+		} else if pointer.y + 40 + frame.height <= visible.maxY {
+			frame.origin.y = pointer.y + 40
+		} else {
+			frame.origin.x = pointer.x + 40
+		}
+		window.setFrame(frame, display: false)
+	}
 
 	/// A test process never runs AppKit's event loop, so macOS's activation never reaches it, and any event that
 	/// arrives stops Swift's own main loop, which ends the process without a result. Running AppKit's loop, as an
@@ -84,7 +105,7 @@ enum ScreenPicture {
 
 	static func overlayScrollers(in view: NSView?) {
 		guard let view else { return }
-		if let scroll = view as? NSScrollView { scroll.scrollerStyle = .overlay }
+		if let scroll = view as? NSScrollView, scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
 		view.subviews.forEach(overlayScrollers)
 	}
 

@@ -70,7 +70,7 @@ enum Picture {
 	static func take(_ name: String, _ appearances: [Appearance], in window: TakeoverWindow, crop: Crop = .whole) async throws {
 		let shown = onScreen ? try await show(window.host) : nil
 		defer { shown?.contentView = nil; shown?.close() }
-		if shown != nil { await window.settle(1) }
+		if shown != nil { await window.settle(1.5) }
 		let drawing = shown ?? window.window
 		for appearance in appearances {
 			drawing.appearance = NSAppearance(named: appearance.name)

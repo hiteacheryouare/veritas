@@ -8,7 +8,7 @@ import VeritasTestSupport
 
 /// The pictures that need a real window on screen: the app's own window, one per picture and appearance,
 /// and the views with an accent button or a switch, one window each.
-/// `VERITAS_PICTURES_ON_SCREEN=1 VERITAS_PICTURES=all swift test --filter WebsiteWindowPictureTests`.
+/// `.github/scripts/websitePictures.sh <folder>`, which also checks every planned picture was written.
 /// Without `VERITAS_PICTURES_ON_SCREEN` it opens nothing and only prints what it would open.
 @MainActor
 @Suite(.serialized, .processGlobals)
@@ -28,8 +28,13 @@ struct WebsiteWindowPictureTests {
 		Window(name: "accounts", screen: .accounts),
 		Window(name: "bills", screen: .bills),
 		Window(name: "bills-calendar", screen: .bills) { stage in
-			try await stage.choose(segment: 1, of: "bills.view")
-			_ = try await stage.element("bills.calendar")
+			for _ in 0..<3 {
+				try await stage.choose(segment: 1, of: "bills.view")
+				try await stage.settle()
+				try await Task.sleep(for: .seconds(1))
+				if try await stage.element("bills.calendar", within: 1) != nil { return }
+			}
+			Issue.record("the Bills calendar stays shown")
 		},
 		Window(name: "automations", screen: .automations),
 		Window(name: "dashboard", screen: .reports),
@@ -44,16 +49,24 @@ struct WebsiteWindowPictureTests {
 	]
 
 	/// One window at a time; about ten seconds each, from the trial runs of the views and a margin for the app's own.
-	static func plan() -> (windows: Int, minutes: Int) {
+	static func plan() -> (windows: Int, minutes: Int, files: [String]) {
 		let asked = { (name: String) in Picture.asked == nil || Picture.isAsked(name) }
-		let count = windows.filter { asked($0.name) }.map(\.appearances.count).reduce(0, +)
-			+ WebsitePictures.drawnOnScreen.filter { asked($0.name) }.count
-		return (count, max(1, Int((Double(count) * 10 / 60).rounded(.up))))
+		let windows = windows.filter { asked($0.name) }
+		let views = WebsitePictures.drawnOnScreen.filter { asked($0.name) }
+		let count = windows.map(\.appearances.count).reduce(0, +) + views.count
+		let files = windows.flatMap { window in window.appearances.map { "\(window.name)-\($0.rawValue).png" } }
+			+ views.flatMap { view in view.appearances.map { "\(view.name)-\($0.rawValue).png" } }
+		return (count, max(1, Int((Double(count) * 10 / 60).rounded(.up))), files)
 	}
 
-	@Test func whatItOpens() {
-		let (count, minutes) = Self.plan()
+	/// With `VERITAS_PICTURES_EXPECTED`, also lists the files the run will write, so websitePictures.sh can check
+	/// from outside that a run which ended early didn't pass.
+	@Test func whatItOpens() throws {
+		let (count, minutes, files) = Self.plan()
 		print("The on-screen step opens \(count) windows, one at a time, in about \(minutes) minutes. Nothing else should use the screen until it ends.")
+		if let path = ProcessInfo.processInfo.environment["VERITAS_PICTURES_EXPECTED"] {
+			try files.map { $0 + "\n" }.joined().write(toFile: path, atomically: true, encoding: .utf8)
+		}
 	}
 
 	@Test(.enabled(if: ScreenPicture.isAsked), arguments: WebsitePictures.drawnOnScreen)
@@ -82,7 +95,7 @@ struct WebsiteWindowPictureTests {
 				try await stage.settle()
 				ScreenPicture.overlayScrollers(in: stage.window.contentView)
 				try await stage.settle()
-				try await Task.sleep(for: .milliseconds(300))
+				try await Task.sleep(for: .seconds(1.5))
 				try Picture.write(try await ScreenPicture.capture(stage.window), named: window.name, appearance)
 			}
 		}
@@ -98,7 +111,7 @@ extension ScreenPicture.Stage {
 
 	/// Presses segment `index` of the segmented control `identifier`, as VoiceOver would.
 	func choose(segment index: Int, of identifier: String) async throws {
-		let found = try await element(identifier)
+		let found = try #require(try await element(identifier), "\(identifier) is in the window")
 		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
 		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
 		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
@@ -107,17 +120,17 @@ extension ScreenPicture.Stage {
 		_ = segments[index].perform(NSSelectorFromString("accessibilityPerformPress"))
 	}
 
-	/// The element with accessibility identifier `identifier`, waiting up to five seconds for it to appear.
-	func element(_ identifier: String) async throws -> NSObject {
+	/// The element with accessibility identifier `identifier`, waiting up to `seconds` for it to appear.
+	func element(_ identifier: String, within seconds: Double = 5) async throws -> NSObject? {
 		let frame = try #require(window.contentView?.superview)
 		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
 		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
 		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
 		var found: NSObject?
-		for _ in 0..<100 where found == nil {
+		for _ in 0..<Int(seconds * 20) where found == nil {
 			found = ConfirmButtonPressTests.element(identifier, in: frame)
 			if found == nil { try await Task.sleep(for: .milliseconds(50)) }
 		}
-		return try #require(found, "\(identifier) is in the window")
+		return found
 	}
 }
