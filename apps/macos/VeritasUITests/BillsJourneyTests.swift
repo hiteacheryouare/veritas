@@ -330,6 +330,7 @@ final class BillsJourneyTests: XCTestCase {
 		let title = element(app, lane)
 		XCTAssertTrue(title.waitForExistence(timeout: 5), lane)
 		title.reveal(in: app.screen("bills")).click()
+		XCTAssertTrue(waitUntil { title.value as? String == "expanded" }, "a click opens \(lane), which reads \(title.value ?? "nothing")")
 	}
 
 	@MainActor

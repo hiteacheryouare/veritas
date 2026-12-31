@@ -144,10 +144,7 @@ final class AccountsJourneyTests: XCTestCase {
 		XCTAssertEqual(field.value as? String, "100.00+12.34", "typing + over the amount keeps it")
 		attachScreenshot(of: app, named: "transaction-amount-editing")
 		field.typeKey(.return, modifierFlags: [])
-		if sheet.exists {
-			sheet.buttons["transaction.save"].click()
-		}
-		XCTAssertTrue(sheet.waitForDisappearance())
+		XCTAssertTrue(sheet.waitForDisappearance(), "Return saves and closes")
 
 		row.doubleClick()
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
