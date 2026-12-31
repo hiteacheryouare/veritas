@@ -341,13 +341,16 @@ pub fn post(
 }
 
 /// A row about to be added, written again as the lines of the bill it pays. It
-/// keeps its id and everything the bank said about it.
+/// keeps its id and everything the bank said about it. `carried` is the payee
+/// it came with, then its bill's.
 pub(crate) fn with_paid_lines(
 	data: &BudgetData,
 	row: &Transaction,
+	carried: [Option<&PayeeId>; 2],
 	lines: &[PaidLine],
 	book: &RuleBook,
 ) -> Result<Planned, CoreError> {
+	let mut payees = BudgetPayees::new(data, || PayeeId::new(veritas_actual::new_id()));
 	let whole = match lines {
 		[line] if line.part.is_none() => Some(line),
 		_ => None,
@@ -371,7 +374,7 @@ pub(crate) fn with_paid_lines(
 			.filter(|_| whole.is_none())
 			.map(|line| SplitLine {
 				amount: line.amount,
-				payee: line.payee.clone(),
+				payee: veritas_rules::line_payee(data, line, carried, &mut payees),
 				category: line.category.clone(),
 				notes: line.notes.clone(),
 				schedule: None,
@@ -379,13 +382,15 @@ pub(crate) fn with_paid_lines(
 			.collect(),
 		is_child: false,
 	};
-	write_new(
+	let mut planned = write_new(
 		data,
 		Some(row.id.clone()),
 		&added,
 		Some(book),
 		row.sort_order,
-	)
+	)?;
+	planned.rows.extend(made_payees(&payees));
+	Ok(planned)
 }
 
 pub(crate) fn made_payees(payees: &BudgetPayees) -> Vec<Row> {
@@ -1062,13 +1067,8 @@ pub fn payee_named(data: &BudgetData, name: &str) -> Result<(Vec<Row>, PayeeId),
 	if name.is_empty() {
 		return Err(CoreError::Invalid("Enter a payee name.".to_owned()));
 	}
-	let lower = name.to_lowercase();
-	if let Some(found) = data
-		.payees
-		.values()
-		.find(|p| !p.tombstone && p.transfer_account.is_none() && p.name.to_lowercase() == lower)
-	{
-		return Ok((Vec::new(), found.id.clone()));
+	if let Some(found) = veritas_rules::payee_called(data, name) {
+		return Ok((Vec::new(), found.clone()));
 	}
 	let id = PayeeId::new(veritas_actual::new_id());
 	Ok((

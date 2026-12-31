@@ -17,9 +17,10 @@ use crate::flows::{
 	RegularPayment, ScheduleAmount, Shortfall, left_to_pay, less,
 };
 use crate::history::balances;
+use crate::lender_rows::{Lent, Recorded};
 use crate::math::round_half_up;
 use crate::projection::Forecaster;
-use crate::shared_splits::{is_other_line, pays_into};
+use crate::shared_splits::{is_other_line, loans_on, pays_into};
 
 /// A schedule or loan the forecast couldn't turn into flows, and why. It is
 /// listed next to the forecast, never silently dropped.
@@ -1556,6 +1557,7 @@ impl Forecaster<'_> {
 		coming: &mut ComingPayments,
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
+		let mut booked = Vec::new();
 		for loan in self.budget.account_meta.keys() {
 			let Some((payment, day)) = self.stored_payment(loan) else {
 				continue;
@@ -1612,6 +1614,18 @@ impl Forecaster<'_> {
 			if !split.flows.is_empty() {
 				let twice = self.may_be_its_payment(loan, &paid.outside, &paid_by);
 				result.counted_twice.extend(twice);
+				if self.is_owed(loan, today)? {
+					let regular =
+						self.regular_payments(&loan_payment, &payments, &[], day, today)?;
+					let regular = regular.iter().filter(|paid| paid.amount != Money::ZERO);
+					booked.push(Lent::new(
+						self.budget,
+						loan,
+						(payment, day),
+						&recorded(&payments)?,
+						regular.map(|paid| paid.month),
+					)?);
+				}
 			}
 			if !result.loans.contains(loan) {
 				result.loans.push(loan.clone());
@@ -1642,7 +1656,35 @@ impl Forecaster<'_> {
 			}
 			result.shortfalls.extend(split.shortfalls);
 		}
+		let rivals = |booked: &BTreeSet<&AccountId>| self.rivals(booked, today);
+		let rows = self.lender_rows(booked, rivals, today)?;
+		result.repeated.extend(rows);
 		Ok(())
+	}
+
+	fn is_owed(&self, loan: &AccountId, today: CivilDate) -> Result<bool, CoreError> {
+		let account = self.budget.accounts.get(loan);
+		Ok(account.is_some_and(|loan| !loan.closed)
+			&& self.linked.balance_on(loan, today)?.is_negative())
+	}
+
+	/// LR-5: the other loans a row to a lender may be for.
+	fn rivals(
+		&self,
+		booked: &BTreeSet<&AccountId>,
+		today: CivilDate,
+	) -> Result<Vec<Lent<'_>>, CoreError> {
+		let mut rivals = Vec::new();
+		for loan in loans_on(self.budget, &self.linked, today)? {
+			if booked.contains(loan) || !self.is_owed(loan, today)? {
+				continue;
+			}
+			let payments = recorded(&self.payments_to(loan)?)?;
+			if let Some(latest) = payments.iter().rev().find(|paid| paid.date <= today) {
+				rivals.push(Lent::rival(self.budget, loan, latest.total, &payments)?);
+			}
+		}
+		Ok(rivals)
 	}
 
 	/// FC-2, Double counting: the bills that look like `loan`'s own payment. One
@@ -1726,6 +1768,19 @@ impl Forecaster<'_> {
 		}
 		Ok(())
 	}
+}
+
+fn recorded<'a>(payments: &[LoanPaid<'a>]) -> Result<Vec<Recorded<'a>>, CoreError> {
+	let recorded = payments.iter().filter_map(|paid| {
+		let row = paid.split.or(paid.row.map(|row| &row.id))?;
+		Some(paid.total(|_| true).map(|total| Recorded {
+			row,
+			date: paid.date,
+			from: paid.from,
+			total,
+		}))
+	});
+	recorded.collect()
 }
 
 /// `so_far` with the payments schedules make once. One with no principal is only
@@ -1848,7 +1903,7 @@ const LATE_DAYS: i64 = 15;
 const EARLY_DAYS: i64 = 7;
 
 /// The day in `month` a stored payment is due.
-fn due_in(month: YearMonth, day: u8) -> CivilDate {
+pub(crate) fn due_in(month: YearMonth, day: u8) -> CivilDate {
 	CivilDate::new(month.year(), month.month(), u32::from(day))
 		.unwrap_or(Period::month(month).last())
 }

@@ -28,7 +28,7 @@ use crate::linked::LinkedRows;
 use crate::run::{PayeeDirectory, RuleBook};
 use crate::schedule::{ScheduleStatus, next_date_after, next_date_from, paid_window_start, status};
 use crate::sides::{Joins, OtherSide, Sides};
-use crate::split::{Divided, Loans, PaidLine, Toward, Wait, transfer_to};
+use crate::split::{Divided, Loans, PaidLine, Toward, Wait, line_payee, transfer_to};
 use crate::trigger::{added_transaction, transfers};
 
 /// How a new next date is stored in `schedules_next_date`
@@ -442,7 +442,7 @@ impl Planner<'_, '_> {
 		let Some(lines) = self.lines_of(id, row)? else {
 			let given = given.unwrap_or_default();
 			if !given.is_empty() {
-				self.put_lines(row, given);
+				self.put_lines(facts, row, given);
 			}
 			return Ok((given.to_vec(), false, Joins::default()));
 		};
@@ -483,7 +483,7 @@ impl Planner<'_, '_> {
 		if let Some(given) = given {
 			let joins = self.loans.joins(&toward, given).map_err(Stop::Failed)?;
 			let clears = self.loans.clears(&toward, given).map_err(Stop::Failed)?;
-			self.put_lines(row, given);
+			self.put_lines(facts, row, given);
 			let given = self.estimated(&toward, given).map_err(Stop::Failed)?;
 			return Ok((given, clears, joins));
 		}
@@ -511,7 +511,7 @@ impl Planner<'_, '_> {
 			let total = lines.iter().map(|line| line.amount.minor()).sum();
 			row.amount = Money::from_minor(total);
 		}
-		self.put_lines(row, &lines);
+		self.put_lines(facts, row, &lines);
 		Ok((lines, clears, joins))
 	}
 
@@ -594,7 +594,7 @@ impl Planner<'_, '_> {
 
 	/// Actual's split takes the payee off its parent. A loan's payment carries
 	/// the lender's name instead (DEBT-6). One line for all of it isn't a split.
-	fn put_lines(&mut self, row: &mut RuleTransaction, lines: &[PaidLine]) {
+	fn put_lines(&mut self, facts: &Facts, row: &mut RuleTransaction, lines: &[PaidLine]) {
 		if let [line] = lines
 			&& line.part.is_none()
 			&& row.splits.is_empty()
@@ -603,6 +603,8 @@ impl Planner<'_, '_> {
 			row.category.clone_from(&line.category);
 			return;
 		}
+		let own = row.payee.clone();
+		let carried = [own.as_ref(), facts.payee.as_ref()];
 		let lender = transfer_to(self.budget, row.payee.as_ref())
 			.and_then(|loan| self.budget.account_meta.get(loan))
 			.and_then(|meta| meta.lender.clone());
@@ -612,7 +614,7 @@ impl Planner<'_, '_> {
 			.iter()
 			.map(|line| SplitLine {
 				amount: line.amount,
-				payee: line.payee.clone(),
+				payee: line_payee(self.budget, line, carried, self.payees),
 				category: line.category.clone(),
 				notes: line.notes.clone(),
 				schedule: None,

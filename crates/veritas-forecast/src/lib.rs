@@ -13,6 +13,7 @@ mod earlier;
 mod flows;
 mod goal;
 mod history;
+mod lender_rows;
 mod math;
 mod projection;
 mod scenario;
