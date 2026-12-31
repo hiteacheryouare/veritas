@@ -109,8 +109,8 @@ enum SheetPictures {
 				let rules = RulesModel(workspace: workspace)
 				await rules.load()
 				let greenleaf = try #require(rules.rules.first { rule in
-					rule.conditions.contains { if case .text(let text) = $0.value { text == "GREENLEAF" } else { false } }
-				}, "the household has the Greenleaf rule")
+					rule.conditions.contains { if case .text(let text) = $0.value { text == "MOSSBELL" } else { false } }
+				}, "the household has the Mossbell rule")
 				rules.edit(greenleaf)
 				try await dialog("rule-editor", size: .large) { RuleEditorSheet(model: rules) }
 			}
