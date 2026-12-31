@@ -10,6 +10,10 @@ if [ $# -lt 1 ]; then
 	echo "websitePictures.sh: give a folder for the pictures" >&2
 	exit 1
 fi
+if lsappinfo info -only name "$(lsappinfo front)" | grep -q '"loginwindow"'; then
+	echo "websitePictures.sh: the Mac is locked; unlock it and run again" >&2
+	exit 1
+fi
 mkdir -p "$1"
 folder=$(cd "$1" && pwd)
 expected=$(mktemp -t veritas-pictures)
