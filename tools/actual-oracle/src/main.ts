@@ -154,7 +154,7 @@ const generate = (determinism: Determinism, specName: string, out: string) => {
 	if (!spec) {
 		throw new Error(`Unknown fixture spec "${specName}". Known specs: ${Object.keys(fixtureSpecs).join(', ')}`);
 	}
-	return withActual(determinism, async session => {
+	return withActual({ ...determinism, today: spec.today ?? determinism.today }, async session => {
 		if (spec.freshBudget) {
 			const result = await session.internal.send('create-budget', { budgetName: spec.budgetName, avoidUpload: true });
 			if (result?.error) {

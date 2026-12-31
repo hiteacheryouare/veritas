@@ -17,7 +17,7 @@ commands:
 	perf               fail if a core-measurable R-PERF budget is exceeded on perf-100k
 	shadow <zip>       compare a real Actual export with Actual, printing only counts";
 
-const FIXTURE_SPECS: [&str; 3] = ["small", "all-features", "perf-100k"];
+const FIXTURE_SPECS: [&str; 4] = ["small", "all-features", "perf-100k", "pictures"];
 
 type Result<T = ()> = std::result::Result<T, String>;
 
