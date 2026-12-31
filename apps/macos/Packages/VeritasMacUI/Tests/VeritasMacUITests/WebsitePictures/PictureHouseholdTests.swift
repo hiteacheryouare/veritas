@@ -67,6 +67,7 @@ struct PictureHouseholdTests {
 			await forecast.load()
 			let projected = try #require(forecast.forecast)
 			#expect(projected.shortfalls.isEmpty, "\(projected.shortfalls)")
+			#expect(projected.baseline.horizons.map(\.netWorth) == [22_141_463, 23_409_390, 25_191_637, 26_181_427])
 		}
 	}
 }

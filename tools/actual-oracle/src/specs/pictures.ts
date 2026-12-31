@@ -112,7 +112,7 @@ const isPast = (date: string) => date <= TODAY;
 
 const scheduleId = (name: string) => id('schedule', name);
 // Links a payment to its schedule, so Bills and Automations count it as paid.
-const paidBy = (month: string, name: string) => (month === LAST_MONTH ? { schedule: scheduleId(name) } : {});
+const paidBy = (name: string) => ({ schedule: scheduleId(name) });
 
 const structure = (): Op[] => [
 	{ op: 'createAccountGroup', id: id('account-group', 'cash'), name: 'Cash' },
@@ -292,7 +292,7 @@ const build = (): Op[] => {
 
 		for (const date of [day(month, 15), day(month, daysInMonth(month))]) {
 			if (isPast(date)) {
-				checking.push({ id: txn(`studio-${date}`), date, amount: STUDIO_PAY, payee: payees.studio, category: INCOME_CATEGORY });
+				checking.push({ id: txn(`studio-${date}`), date, amount: STUDIO_PAY, payee: payees.studio, category: INCOME_CATEGORY, ...paidBy('studio') });
 				income.set(month, (income.get(month) ?? 0) + STUDIO_PAY);
 			}
 		}
@@ -306,7 +306,7 @@ const build = (): Op[] => {
 				date: day(month, 1),
 				amount: -(MORTGAGE_PI + ESCROW),
 				payee: payees.lender,
-				...paidBy(month, 'mortgage'),
+				...paidBy('mortgage'),
 				subtransactions: [
 					{ id: txn('mortgage-principal'), amount: -mortgagePrincipal, payee: { transferTo: accounts.mortgage }, category: envelope.principal },
 					{ id: txn('mortgage-interest'), amount: -mortgageInterest, category: envelope.mortgageInterest },
@@ -326,7 +326,7 @@ const build = (): Op[] => {
 				date: day(month, 12),
 				amount: -CAR_PAYMENT,
 				payee: payees.autoLender,
-				...paidBy(month, 'car'),
+				...paidBy('car'),
 				subtransactions: [
 					{ id: txn('car-principal'), amount: -(CAR_PAYMENT - carInterest), payee: { transferTo: accounts.carLoan }, category: envelope.principal },
 					{ id: txn('car-interest'), amount: -carInterest, category: envelope.carInterest }
@@ -336,12 +336,12 @@ const build = (): Op[] => {
 			note(month, envelope.carInterest, carInterest);
 		}
 
-		out(checking, 'internet', day(month, 3), 7_000, payees.internet, envelope.internet, paidBy(month, 'internet'));
-		out(checking, 'electric', day(month, 8), seasonalElectric(month) + rng.int(-900, 900), payees.electric, envelope.electric, paidBy(month, 'electric'));
-		if (month !== LAST_MONTH) out(checking, 'water', day(month, 10), 5_200 + rng.int(0, 1_900), payees.water, envelope.water);
-		if (month !== LAST_MONTH) out(checking, 'phone', day(month, 14), 8_500, payees.phone, envelope.phone);
+		out(checking, 'internet', day(month, 3), 7_000, payees.internet, envelope.internet, paidBy('internet'));
+		out(checking, 'electric', day(month, 8), seasonalElectric(month) + rng.int(-900, 900), payees.electric, envelope.electric, paidBy('electric'));
+		if (month !== LAST_MONTH) out(checking, 'water', day(month, 10), 5_200 + rng.int(0, 1_900), payees.water, envelope.water, paidBy('water'));
+		if (month !== LAST_MONTH) out(checking, 'phone', day(month, 14), 8_500, payees.phone, envelope.phone, paidBy('phone'));
 		out(checking, 'food-bank', day(month, 15), 2_500, payees.foodBank, envelope.charity);
-		if (month.endsWith('-03') || month.endsWith('-09')) out(checking, 'insurance', day(month, 5), 61_800, payees.insurer, envelope.carInsurance);
+		if (month.endsWith('-03') || month.endsWith('-09')) out(checking, 'insurance', day(month, 5), 61_800, payees.insurer, envelope.carInsurance, paidBy('insurance'));
 
 		if (isPast(day(month, 5))) {
 			checking.push({ id: txn('invest'), date: day(month, 5), amount: -80_000, payee: { transferTo: accounts.brokerage }, category: envelope.investing, notes: 'Monthly investment' });
@@ -380,10 +380,10 @@ const build = (): Op[] => {
 		out(card, 'dinner', day(month, 13), 4_800 + rng.int(0, 4_800), payees.trattoria, envelope.dining);
 		out(card, 'fuel-1', day(month, 6), 3_800 + rng.int(0, 1_800), payees.fuel, envelope.gas);
 		out(card, 'fuel-2', day(month, 20), 3_800 + rng.int(0, 1_800), payees.fuel, envelope.gas);
-		out(card, 'streaming', day(month, 22), 1_549, payees.streaming, envelope.streaming);
+		out(card, 'streaming', day(month, 22), 1_549, payees.streaming, envelope.streaming, paidBy('streaming'));
 		out(card, 'movies', day(month, 19), 2_400 + rng.int(0, 3_600), payees.cinema, envelope.fun);
 		if (rng.chance(0.5)) out(card, 'records', day(month, 26), 1_800 + rng.int(0, 4_200), payees.records, envelope.fun);
-		if (month <= '2026-09') out(card, 'gym', day(month, 2), 4_500, payees.gym, envelope.gym);
+		if (month <= '2026-09') out(card, 'gym', day(month, 2), 4_500, payees.gym, envelope.gym, paidBy('gym'));
 		if (rng.chance(0.6) && month !== LAST_MONTH) out(card, 'hardware', day(month, 11), 1_800 + rng.int(0, 6_700), payees.hardware, envelope.household);
 		if (rng.chance(0.5)) out(card, 'pharmacy', day(month, 7), 1_200 + rng.int(0, 2_800), payees.pharmacy, envelope.medical, { notes: 'Prescription #medical' });
 		if (month.endsWith('-11') || month.endsWith('-12')) {
@@ -427,7 +427,7 @@ const build = (): Op[] => {
 		ops.push({
 			op: 'addTransactions',
 			account: accounts.checking,
-			transactions: [{ id: id('txn', `schools-${date}`), date, amount: SCHOOL_PAY, payee: payees.schools, category: INCOME_CATEGORY, ...paidBy(date.slice(0, 7), 'schools') }]
+			transactions: [{ id: id('txn', `schools-${date}`), date, amount: SCHOOL_PAY, payee: payees.schools, category: INCOME_CATEGORY, ...paidBy('schools') }]
 		});
 		const month = date.slice(0, 7);
 		income.set(month, (income.get(month) ?? 0) + SCHOOL_PAY);
