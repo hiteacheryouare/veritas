@@ -1,0 +1,122 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasDesign
+@testable import VeritasMacUI
+
+/// The website's pictures: drawn at 2x in light and dark, settled, cropped, and written
+/// to apps/docs/src/assets/screenshots as `<name>-<appearance>.png`.
+@MainActor
+enum Picture {
+	enum Appearance: String, CaseIterable, Sendable {
+		case light, dark
+
+		var name: NSAppearance.Name { self == .light ? .aqua : .darkAqua }
+	}
+
+	static let folder = URL(filePath: #filePath)
+		.deletingLastPathComponent()
+		.appending(path: "../../../../../../docs/src/assets/screenshots")
+		.standardizedFileURL
+
+	/// `VERITAS_PICTURES=all`, or a comma-separated list of names. Unset, no picture is drawn.
+	static var asked: Set<String>? {
+		guard let value = ProcessInfo.processInfo.environment["VERITAS_PICTURES"], !value.isEmpty else { return nil }
+		return Set(value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+	}
+
+	static func isAsked(_ name: String) -> Bool {
+		guard let asked else { return false }
+		return asked.contains("all") || asked.contains(name)
+	}
+
+	static let scale: CGFloat = 2
+
+	enum Crop {
+		case whole
+		case rect(CGRect)
+		/// The element with this accessibility identifier, and `margin` points around it.
+		case element(String, margin: CGFloat = 0)
+
+		@MainActor func rect(in view: NSView) throws -> CGRect {
+			switch self {
+			case .whole: view.bounds
+			case .rect(let rect): rect
+			case .element(let identifier, let margin): try Picture.frame(of: identifier, in: view).insetBy(dx: -margin, dy: -margin).intersection(view.bounds)
+			}
+		}
+	}
+
+	/// A view in an invisible window that draws as the active one, with the window's own background and tint.
+	static func stage(_ size: CGSize, @ViewBuilder content: () -> some View) -> TakeoverWindow {
+		TakeoverWindow(size: size) {
+			content()
+				.background(.surfaceWindow)
+				.environment(\.appearsActive, true)
+				.environment(\.controlActiveState, .key)
+				.veritasRootTint()
+		}
+	}
+
+	/// Draws what `window` shows in each appearance and writes it, cropped, to the website's folder.
+	static func take(_ name: String, _ appearances: [Appearance], in window: TakeoverWindow, crop: Crop = .whole) async throws {
+		for appearance in appearances {
+			window.window.appearance = NSAppearance(named: appearance.name)
+			await window.settle(0.3)
+			let rect = try crop.rect(in: window.host)
+			try write(await settled(window.host, in: rect), named: name, appearance)
+		}
+	}
+
+	/// Draws `view` until two draws in a row match, so what it loads by itself is in it.
+	static func settled(_ view: NSView, in rect: CGRect? = nil) async throws -> NSBitmapImageRep {
+		let rect = rect ?? view.bounds
+		var last: Data?
+		for turn in 0..<40 {
+			view.layoutSubtreeIfNeeded()
+			let bitmap = try draw(view, in: rect)
+			let now = bitmap.tiffRepresentation
+			if now == last || turn == 39 { return bitmap }
+			last = now
+			try await Task.sleep(for: .milliseconds(200))
+		}
+		preconditionFailure("the last turn returns")
+	}
+
+	static func draw(_ view: NSView, in rect: CGRect) throws -> NSBitmapImageRep {
+		let bitmap = try #require(NSBitmapImageRep(
+			bitmapDataPlanes: nil,
+			pixelsWide: Int((rect.width * scale).rounded()),
+			pixelsHigh: Int((rect.height * scale).rounded()),
+			bitsPerSample: 8,
+			samplesPerPixel: 4,
+			hasAlpha: true,
+			isPlanar: false,
+			colorSpaceName: .deviceRGB,
+			bytesPerRow: 0,
+			bitsPerPixel: 0
+		))
+		bitmap.size = rect.size
+		view.cacheDisplay(in: rect, to: bitmap)
+		return bitmap
+	}
+
+	static func write(_ bitmap: NSBitmapImageRep, named name: String, _ appearance: Appearance) throws {
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		let png = try #require(bitmap.representation(using: .png, properties: [:]))
+		try png.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
+	}
+
+	/// Where the element with `identifier` sits in `view`, in the view's own coordinates, ready for `settled(_:in:)`.
+	static func frame(of identifier: String, in view: NSView) throws -> CGRect {
+		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
+		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
+		let window = try #require(view.window)
+		_ = window.accessibilityHitTest(window.convertPoint(toScreen: CGPoint(x: view.bounds.midX, y: view.bounds.midY)))
+		let element = try #require(ConfirmButtonPressTests.element(identifier, in: view), "\(identifier) is on screen")
+		let screen = try #require((element.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: "AXFrame")?.takeUnretainedValue() as? NSValue)?.rectValue, "\(identifier) has a frame")
+		let inWindow = window.convertFromScreen(screen)
+		return view.convert(inWindow, from: nil)
+	}
+}
