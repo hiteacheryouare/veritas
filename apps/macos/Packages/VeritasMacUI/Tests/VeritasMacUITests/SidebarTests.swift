@@ -56,14 +56,20 @@ struct SidebarTests {
 		defer { window.close() }
 		let parked = ParkedWindow.park(host, appearance: dark ? .darkAqua : .aqua)
 		defer { parked.remove() }
+		try await Task.sleep(for: .milliseconds(500))
+		settle(host)
 		try #require(await until(host) { (tables(in: host).last?.selectedRow ?? -1) >= 0 }, "the list on top has its current row")
 		let table = try #require(tables(in: host).last)
 		try #require(parked.makeFirstResponder(table), "the list takes focus")
 		expectHighlightOff(in: host, table: table, "ordered in, dark \(dark)")
 		let before = table.selectedRow
 		workspace.go(to: .account(id: "savings"))
-		try #require(await until(host) { table.selectedRow >= 0 && table.selectedRow != before }, "the current row moves to Savings")
-		expectHighlightOff(in: host, table: table, "after moving to Savings, dark \(dark)")
+		try #require(await until(host) {
+			let row = tables(in: host).last?.selectedRow ?? -1
+			return row >= 0 && row != before
+		}, "the current row moves to Savings")
+		let moved = try #require(tables(in: host).last)
+		expectHighlightOff(in: host, table: moved, "after moving to Savings, dark \(dark)")
 	}
 
 	private func expectHighlightOff(in host: NSView, table: NSTableView, _ step: String) {
