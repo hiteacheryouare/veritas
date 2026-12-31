@@ -4,7 +4,7 @@ description: Add transactions from an OFX, QFX, QIF or CSV file your bank gives 
 section: guide
 group: data
 order: 4
-updated: 2026-12-28
+updated: 2026-12-31
 faq:
   - q: Can Veritas download transactions from my bank?
     a: No. Veritas never connects to a bank. Download a file from your bank's website, usually under statements or activity, and import it here.
@@ -103,6 +103,8 @@ When you finish, **Remember this mapping** is on, with a name taken from the fil
 **File › Import › CSV from Another App…** takes an export from Mint, Monarch or Copilot, or any CSV with a column for the account. When the headers match one of those apps, the column step fills itself in. Copilot writes spending as positive, so its layout turns on Reverse the signs for you.
 
 A file with several accounts adds a step where you match each one to an account in your budget or create a new one. Afterwards, Veritas offers to link likely transfers between them, with nothing ticked until you choose.
+
+With no budget open, the file goes into a new budget named after it. Once the import and its transfers are done, **Save your new budget** asks where to keep it, so cancelling at any point before then leaves no budget behind.
 
 ## Into a gift or transit card
 

@@ -4,10 +4,10 @@ description: What happens the first time you open Veritas, every step of setup i
 section: guide
 group: start
 order: 1
-updated: 2026-12-28
+updated: 2026-12-31
 faq:
   - q: Can I go back and change an answer during setup?
-    a: Until Veritas creates the budget file, Back takes you to any earlier step. Once you press Continue on the accounts step the budget exists, so the steps before it are locked and you change those things on the Budget and Accounts screens instead.
+    a: Until you save the budget, Back takes you to any earlier step. Once you press Save… and choose where it goes, the budget exists, so the steps before it are locked and you change those things on the Budget and Accounts screens instead.
   - q: What if I close the window halfway through?
     a: If Veritas hadn't made the budget yet, nothing is kept. If it had, the budget opens as it is and the Budget screen offers to finish placing your money in envelopes.
   - q: Do I need to enter my paycheck?
@@ -43,23 +43,27 @@ After the first screen, "Let's set up your budget", which you can get past with 
 
 Pick one and press Continue. The preview beside the choices changes to show what each one gives you, using made-up names and amounts.
 
-Actual and YNAB take a short path because your accounts, envelopes and history come with you, while a new budget and a bank file take the longer path below, where you build the budget yourself. The last two leave setup and ask for the file. A CSV gets a new budget of its own, and a Veritas budget opens as it is.
+Actual and YNAB take a short path because your accounts, envelopes and history come with you, while a new budget and a bank file take the longer path below, where you build the budget yourself. The last two leave setup and ask for the file. A CSV goes into a new budget of its own, which asks where to save it once the import is done, and a Veritas budget opens as it is.
 
 <Screenshot name="onboarding-source" alt="The setup question How do you want to start?, with six tiles, New budget, Actual, YNAB, Bank file, Another app's CSV and A Veritas budget, and New budget chosen. The preview shows a sample budget with six empty envelopes, from Rent to Vacation." />
 
 ### Coming from Actual or YNAB
 
-You'll see a drop area. Drag the file onto it or press **Choose a File…** (**Choose Files…** for YNAB) and pick it. For YNAB, that's either the .zip YNAB gives you or the two CSV files inside it, and a review sheet opens so you can check account types and categories before anything is created. Veritas asks where to save the new budget, imports it, and then shows what it found: the number of accounts, envelopes and bills.
+You'll see a drop area. Drag the file onto it or press **Choose a File…** (**Choose Files…** for YNAB) and pick it. For YNAB, that's either the .zip YNAB gives you or the two CSV files inside it, and a sheet opens so you can check account types and categories first. Its last button, **Import**, reads the files.
 
-If the counts look right, press **That Looks Right**. If you picked the wrong file, **Choose a Different File** throws away what was just imported and lets you try again. The first time you bring a budget in on a Mac, the next question is whether you've budgeted with envelopes before. After that and the backup folder question, both covered below, "Your budget is ready" and **Open Your Budget** takes you to the Budget screen.
+Veritas reads the whole budget before it makes anything, then shows **Save your new budget**. The preview on the right is the budget as it will open, and the card on the left gives its name and what came across, such as "7 accounts, 22 envelopes, 9 bills and 2 paychecks". Check that it looks like your old budget, then press **Save…** and choose where to keep it. The save panel starts in your Documents folder with the name filled in, and the budget becomes a Veritas file of its own. If you picked the wrong file, **Back** returns to the drop area.
+
+Next comes the backup folder question, covered below, if this Mac doesn't have a folder yet. Then the import ends on **What we can set up**, which offers to turn parts of your old budget into Veritas features, such as goals and debt paydown envelopes. **Set Up My Budget** sets up the ones that are checked, **Skip** leaves them all, and either one takes you to the Budget screen. When there's nothing to set up, the budget opens straight after the save, or after the backup question if there is one.
+
+An import doesn't ask whether you've budgeted with envelopes before, because you have. Unless you've already answered on this Mac, **Explanations and hints** in Settings starts at Some experience, which puts an ⓘ beside terms you might not know.
 
 The [Actual](../import-from-actual/) and [YNAB](../import-from-ynab/) articles explain what each import keeps, what it leaves behind and what to do when a file won't open.
 
 ## Have you budgeted this way before?
 
-On the longer path, Veritas next asks whether you've budgeted with envelopes before. If you're bringing in a budget you already have, it asks this too, but only the first time on each Mac. There are three answers: **Yes, it's familiar**, **A little**, or **No, it's new**.
+On the longer path, Veritas next asks whether you've budgeted with envelopes before. If you open a Veritas budget you already have, it asks this too, but only the first time on each Mac. There are three answers: **Yes, it's familiar**, **A little**, or **No, it's new**.
 
-Your answer sets how much help the app shows from then on. On the longer path it also decides whether you see the lesson next, which anyone who says it's familiar skips. An import has no lesson. If it's new to you, screens carry short explanations under their main parts, and an ⓘ you can click beside each term you might not know. A little experience gets just the ⓘ. Experienced gets no extra help on screen, just the tooltip on each control. **Explanations and hints**, in Settings under Celebrations & nudges, changes the level whenever you like.
+Your answer sets how much help the app shows from then on. On the longer path it also decides whether you see the lesson next, which anyone who says it's familiar skips. Opening a budget you already have never shows the lesson. If it's new to you, screens carry short explanations under their main parts, and an ⓘ you can click beside each term you might not know. A little experience gets just the ⓘ. Experienced gets no extra help on screen, just the tooltip on each control. **Explanations and hints**, in Settings under Celebrations & nudges, changes the level whenever you like.
 
 ## The lesson: one month, six decisions
 
@@ -123,11 +127,13 @@ Veritas starts you with four rows: Checking and Savings ticked, and Credit card 
 
 Investment, asset and loan accounts are off budget. Veritas tracks their balances for your net worth, but they don't feed To Budget. Balances accept arithmetic, and an empty balance means zero.
 
-When you press **Continue** here, Veritas asks where to save the budget file. If you answered the paycheck question, this is also when the paycheck is added to Bills. The save panel starts in your Documents folder with the budget's name filled in. Once you save, the budget exists, and the steps before this one can't be walked back through.
-
 ### Adding a loan
 
-If you add a loan account, Veritas also picks the Loan Principal and Interest and Fees envelopes for you on the next screen, and Mortgage Escrow too if one of the loans is a mortgage. A loan payment splits into those parts, so the principal you pay down counts as debt paydown, not spending. [Loans, assets and their values](../loans-and-assets/) explains how.
+If you add a loan account, Veritas also picks the Loan Principal and Interest and Fees envelopes for you on the envelopes screen, and Mortgage Escrow too if one of the loans is a mortgage. A loan payment splits into those parts, so the principal you pay down counts as debt paydown, not spending. [Loans, assets and their values](../loans-and-assets/) explains how.
+
+## Save your new budget
+
+After your accounts, **Save your new budget** shows a card with the budget's name and how many accounts it has, and **Save…** asks where to keep the file. The save panel starts in your Documents folder with the name filled in. Once you save, the budget exists, so Back no longer reaches the steps before this one, and if you answered the paycheck question, this is when the paycheck is added to Bills.
 
 ## Your envelopes
 

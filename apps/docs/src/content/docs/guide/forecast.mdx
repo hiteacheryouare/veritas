@@ -4,7 +4,7 @@ description: See where your net worth is heading over the next year and how far 
 section: guide
 group: reports
 order: 2
-updated: 2026-12-28
+updated: 2026-12-31
 faq:
   - q: How does Veritas guess my spending?
     a: For each envelope it takes the middle month of your last six complete months, so one unusual month doesn't swing it. Bills, paychecks and scheduled transactions count at their scheduled amounts instead. With more than a year of history, it also allows for envelopes that run high in certain months.
@@ -70,9 +70,17 @@ The forecast assumes no market returns and no inflation, holds accounts you valu
 
 ## Loans in the forecast
 
-A loan is in the forecast when a [bill pays it](../loan-bills/), or when its **Loan Details…** has a **Payment** and a **Payment day**. When both are there, the bill's dates and amount win. Each payment is split the way a real one would be. Interest and escrow are spending, so they lower your projected net worth, and principal lowers what you owe on the loan by the same amount it takes out of your account, so it leaves net worth where it was.
+A loan is in the forecast when a [bill pays it](../loan-bills/), or when its **Loan Details…** has a **Payment** and a **Payment day**. Any money you move into the loan from a budget account counts as a payment to it, whatever envelope it's in, or none. Money moved in from an account outside the budget doesn't.
+
+When a repeating bill pays the loan, the bill's dates and amount win over Loan Details. A one-time bill doesn't take the Payment's place: it's forecast on its own date, and it counts as that month's payment only when it's exactly the Payment amount. At any other amount it's counted as extra, beside that month's Payment, so a one-time payment meant to stand in for the month's shows one payment too many.
+
+Each payment is split the way a real one would be. Interest and escrow are spending, so they lower your projected net worth, and principal lowers what you owe on the loan by the same amount it takes out of your account, so it leaves net worth where it was.
 
 The interest comes from the loan's rate, on what it still owes as the payments bring it down. When the loan's interest is set up in Loan Details…, the forecast works each payment's interest out the same way the payment sheet does, and a new rate you've entered for a later date is used from the payments it applies to. Without a rate, each payment repeats the interest from your last full payment. Escrow repeats what your last full payment put toward it, and fees aren't repeated.
+
+A loan a bill pays can be forecast before you've made the first payment. The bill sets the amount, the interest comes from the loan's rate, or counts as 0 if it has none, no escrow is counted, and the rest is principal. Those payments are marked Estimated, and the notes under the loan say so until a payment is recorded.
+
+A repeating bill kept on the loan's own account, bringing money in from a budget account, is the one exception to the split. It posts as one whole move of money, so the forecast moves it that way too: the full amount leaves the budget account and comes off what you owe, with no interest or escrow taken out. If you split those payments when you record them, the loan ends up owing more than the forecast showed, by the interest and escrow.
 
 With no bill paying a loan, the forecast projects its **Payment** on its **Payment day** each month, so set [Payment day](../loans-and-assets/#payment-day-and-the-forecast) to the day it's due. A payment you've recorded, or entered ahead, counts for one due date: up to 15 days late for the one just passed, and up to a week early for the one coming, or any time before it once the last one is paid in full. It counts when it has an interest or escrow line, or is exactly the Payment amount, and the forecast's own payment on that date is only whatever is left. Any other payment of principal alone is extra and leaves the due dates as they are. On a loan whose interest builds by the month, each due date charges its own interest, so a late payment doesn't move the next one's. On one that builds every day, interest runs from the payment before, so paying late leaves fewer days for the next.
 
@@ -84,10 +92,13 @@ The notes under a loan in the **Loans** list say what the forecast couldn't take
 
 - **Estimated from the amounts**: the last payment doesn't say which line was interest and which was escrow, as when it was recorded in Actual Budget, so this loan's payments are marked Estimated.
 - **No interest recorded on its last payment, so its interest counts as 0**: the loan has no rate and its last payment had no interest, so the forecast charges none. If the loan does charge interest, give it its rate in Loan Details….
+- **Interest comes from its rate, since no payment is recorded yet**: a bill pays the loan and nothing has been paid to it yet, so the forecast works the interest out from the rate.
+- **Interest counts as 0 until you add a rate, since no payment is recorded yet**: the same, on a loan with no rate. Give it its rate in Loan Details… and the forecast charges interest.
+- **No escrow is counted until a recorded payment includes some, so any escrow in the bill leaves less for the loan than shown**: shown with either of the two above on a mortgage, or on a loan whose type isn't set. Once a payment with escrow is recorded, the forecast repeats it.
 - **Escrow taken from** an envelope and amount, as in "Escrow taken from Mortgage Escrow $450.00", with ", the same envelope as the interest" added when the two share an envelope.
 - **Not repeated:** an envelope and amount, for a fee on the last payment that the forecast leaves out of the months ahead.
 
-A loan whose payments have only ever been interest, like an interest-only loan, is forecast from them too. A loan with no payment from a budget account recorded yet is under **Not forecast** instead, with the reason "no payment to this loan from a budget account is recorded yet, so we can't tell how its payments split". So is a loan you pay by hand with neither a bill nor a Payment and Payment day in Loan Details, and its reason says how to bring it in: "it has no payment amount and day in Loan Details and no repeating bill. Adding either one puts its payments in the forecast".
+A loan whose payments have only ever been interest, like an interest-only loan, is forecast from them too. A loan with a Payment and Payment day in Loan Details, no bill, and no payment from a budget account recorded yet is under **Not forecast** instead, because nothing says which account pays it. Its reason reads "no payment to this loan from a budget account is recorded yet, so we can't tell how its payments split", and recording the first payment, or adding a bill, brings it in. A loan you've paid lately by hand, with neither a repeating bill nor a Payment and Payment day in Loan Details, is there too, and its reason says how to bring it in: "it has no payment amount and day in Loan Details and no repeating bill. Adding either one puts its payments in the forecast".
 
 ## What-ifs
 
