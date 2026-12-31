@@ -16,7 +16,8 @@ enum PictureHousehold {
 		.appending(path: "../../../../../../../fixtures/synthetic/pictures.zip")
 		.standardizedFileURL
 
-	static func open<T>(_ body: (WorkspaceModel) async throws -> T) async throws -> T {
+	/// `asImported` stops on the import's upgrade page, before anything is set up.
+	static func open<T>(asImported: Bool = false, _ body: (WorkspaceModel) async throws -> T) async throws -> T {
 		AppPreferences.store.set(false, forKey: SeasonalSettings.enabledKey)
 		if Picture.asked != nil { AppClock.pin(day: today) }
 		defer { AppPreferences.store.removeObject(forKey: SeasonalSettings.enabledKey) }
@@ -36,10 +37,10 @@ enum PictureHousehold {
 				bridgeRoot: scratch.appending(path: "bridge", directoryHint: .isDirectory), bridgeDefaults: bridgeDefaults,
 				preferences: InMemoryDefaults()
 			)
-			await workspace.importActualZip(zip)
+			await workspace.importActualZip(zip, skippingUpgrade: !asImported)
 			do {
 				try #require(workspace.phase == .open)
-				try await prepare(workspace)
+				if !asImported { try await prepare(workspace) }
 				let result = try await body(workspace)
 				await workspace.closeBudget()
 				return result

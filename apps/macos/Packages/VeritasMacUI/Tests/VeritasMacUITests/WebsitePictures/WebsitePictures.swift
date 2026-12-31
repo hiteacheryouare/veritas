@@ -36,7 +36,6 @@ enum WebsitePictures {
 		"forecast",
 		"statements",
 		"magic-money-suggestions",
-		"import-actual",
 		"import-ynab",
 		"import-bank-file",
 		"settings-accent",

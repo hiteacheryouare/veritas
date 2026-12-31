@@ -87,6 +87,15 @@ enum PagePictures {
 	]
 
 	nonisolated static let accounts: [WebsitePicture] = [
+		WebsitePicture(name: "import-actual", appearances: [.light], drawsOnScreen: true) {
+			try await PictureHousehold.open(asImported: true) { workspace in
+				let flow = try #require(workspace.onboarding)
+				try #require(flow.step == .upgrade, "the household has something to set up")
+				let window = try await upgradePage(flow)
+				defer { window.close() }
+				try await Picture.take("import-actual", [.light], in: window)
+			}
+		},
 		WebsitePicture(name: "budget-months", appearances: [.light, .dark]) {
 			try await PictureHousehold.open { workspace in
 				workspace.chooseMonthCount(3)
@@ -174,6 +183,29 @@ enum PagePictures {
 			}
 		}
 	]
+
+	/// The import's last page at the app window's size, grown to show the whole list where the screen has room.
+	private static func upgradePage(_ flow: OnboardingFlow) async throws -> TakeoverWindow {
+		func stage(height: CGFloat) async -> TakeoverWindow {
+			let window = Picture.stage(CGSize(width: ScreenPicture.size.width, height: height)) { OnboardingView(flow: flow, chooseZip: {}) }
+			await window.settle(1)
+			return window
+		}
+		let window = await stage(height: ScreenPicture.size.height)
+		let list = try #require(
+			TakeoverWindow.views(in: window.host, of: NSScrollView.self)
+				.min { $0.convert($0.bounds, to: window.host).minX < $1.convert($1.bounds, to: window.host).minX },
+			"the page scrolls"
+		)
+		let document = try #require(list.documentView)
+		let hidden = document.frame.height + list.contentInsets.top + list.contentInsets.bottom - list.contentView.bounds.height
+		guard hidden > 0 else { return window }
+		window.close()
+		let needed = ScreenPicture.size.height + hidden.rounded(.up)
+		let room = NSScreen.main?.visibleFrame.height ?? ScreenPicture.size.height
+		if needed > room { print("import-actual: the list needs \(needed) points and the screen has \(room), so its end is under the footer") }
+		return await stage(height: max(ScreenPicture.size.height, min(needed, room)))
+	}
 
 	private static func wrapped(_ body: (WorkspaceModel, WrappedModel) async throws -> Void) async throws {
 		try await PictureHousehold.open { workspace in
