@@ -29,8 +29,10 @@ enum SheetPictures {
 				await close.open()
 				try #require(close.balance > 0, "Fun Money has money left")
 				let row = try #require(close.addRow(), "the rest can be split")
-				close.setPlace(BudgetPlace(categoryId: try await PictureHousehold.envelope("Dining Out", in: workspace)), for: row)
-				close.rows.first { $0.id == row }?.field?.type("30.00")
+				let dining = try #require(screen.groups.flatMap(\.envelopes).first { $0.name == "Dining Out" }, "the household has Dining Out")
+				try #require(dining.available == -7_226, "Dining Out is 72.26 over, which the split covers")
+				close.setPlace(BudgetPlace(categoryId: dining.id), for: row)
+				close.rows.first { $0.id == row }?.field?.type("72.26")
 				await close.refresh()
 				try await dialog("close-envelope", size: .medium, identities: workspace.identities) { BudgetSplit(close) }
 			}
