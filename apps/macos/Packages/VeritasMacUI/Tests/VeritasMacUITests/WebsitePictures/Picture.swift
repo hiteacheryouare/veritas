@@ -35,6 +35,9 @@ enum Picture {
 
 	static let scale: CGFloat = 2
 
+	/// Set by the on-screen step: `take` moves the view into a window the app makes key before drawing it.
+	static var onScreen = false
+
 	enum Crop {
 		case whole
 		case rect(CGRect)
@@ -53,7 +56,7 @@ enum Picture {
 		}
 	}
 
-	/// A view in an invisible window that draws as the active one, with the window's own background and tint.
+	/// A view in an invisible window, with the window's own background and tint.
 	static func stage(_ size: CGSize, @ViewBuilder content: () -> some View) -> TakeoverWindow {
 		TakeoverWindow(size: size) {
 			content()
@@ -64,9 +67,13 @@ enum Picture {
 
 	/// Draws what `window` shows in each appearance and writes it, cropped, to the website's folder.
 	static func take(_ name: String, _ appearances: [Appearance], in window: TakeoverWindow, crop: Crop = .whole) async throws {
+		let shown = onScreen ? show(window.host) : nil
+		defer { shown?.contentView = nil; shown?.close() }
+		if shown != nil { await window.settle(1) }
+		let drawing = shown ?? window.window
 		for appearance in appearances {
-			window.window.appearance = NSAppearance(named: appearance.name)
-			window.window.makeFirstResponder(nil)
+			drawing.appearance = NSAppearance(named: appearance.name)
+			drawing.makeFirstResponder(nil)
 			await window.settle(0.3)
 			let rect = try crop.rect(in: window.host)
 			let drawn = try await settled(window.host, in: rect)
@@ -76,6 +83,26 @@ enum Picture {
 				try write(drawn, named: name, appearance)
 			}
 		}
+	}
+
+	/// Moves `host` into a borderless window on screen and makes it key in the active app.
+	/// Borderless, so a view taller than the screen keeps its size.
+	static func show(_ host: NSView) -> NSWindow {
+		host.window?.contentView = nil
+		let shown = Shown(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+		shown.animationBehavior = .none
+		shown.isReleasedWhenClosed = false
+		shown.contentView = host
+		shown.center()
+		NSApp.setActivationPolicy(.regular)
+		NSApp.activate()
+		shown.makeKeyAndOrderFront(nil)
+		return shown
+	}
+
+	private final class Shown: NSWindow {
+		override var canBecomeKey: Bool { true }
+		override var canBecomeMain: Bool { true }
 	}
 
 	/// Draws `view` until two draws in a row match, so what it loads by itself is in it.

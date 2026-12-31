@@ -6,11 +6,11 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// Dialogs as they open over the window, cropped to the card.
+/// Dialogs as they open over the window, cropped to the card. Each has an accent button, so each draws on screen.
 @MainActor
 enum SheetPictures {
 	nonisolated static let all: [WebsitePicture] = [
-		WebsitePicture(name: "move-money", appearances: [.light]) {
+		WebsitePicture(name: "move-money", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let move = MoveMoneyModel(workspace: workspace, fromID: try await PictureHousehold.account("Checking", in: workspace))
 				await move.load()
@@ -20,7 +20,7 @@ enum SheetPictures {
 				try await dialog("move-money", size: .medium) { MoveMoneySheet(model: move) }
 			}
 		},
-		WebsitePicture(name: "loan-details", appearances: [.light, .dark]) {
+		WebsitePicture(name: "loan-details", appearances: [.light, .dark], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let loan = LoanDetailsModel(workspace: workspace, accountID: try await PictureHousehold.account("Car Loan", in: workspace), accountName: "Car Loan")
 				await loan.load()
@@ -33,7 +33,7 @@ enum SheetPictures {
 				}
 			}
 		},
-		WebsitePicture(name: "bill-loan-pay", appearances: [.light]) {
+		WebsitePicture(name: "bill-loan-pay", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let bills = BillsModel(workspace: workspace)
 				await bills.load()
@@ -57,7 +57,7 @@ enum SheetPictures {
 				try await dialog("bill-loan-pay", size: .medium) { BillPaySheet(pay: pay, model: bills) }
 			}
 		},
-		WebsitePicture(name: "refinance-split", appearances: [.light]) {
+		WebsitePicture(name: "refinance-split", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let accounts = AccountsModel(workspace: workspace)
 				await accounts.load()
@@ -87,7 +87,7 @@ enum SheetPictures {
 				try await dialog("refinance-split", size: .medium) { TransactionSheet(model: deposit) }
 			}
 		},
-		WebsitePicture(name: "rule-editor", appearances: [.light]) {
+		WebsitePicture(name: "rule-editor", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let rules = RulesModel(workspace: workspace)
 				await rules.load()
@@ -98,7 +98,7 @@ enum SheetPictures {
 				try await dialog("rule-editor", size: .large) { RuleEditorSheet(model: rules) }
 			}
 		},
-		WebsitePicture(name: "magic-money-consent", appearances: [.light]) {
+		WebsitePicture(name: "magic-money-consent", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let bridge = try #require(workspace.bridge)
 				try await dialog("magic-money-consent", size: .medium) { AIAccessConsent(workspace: workspace, bridge: bridge) }

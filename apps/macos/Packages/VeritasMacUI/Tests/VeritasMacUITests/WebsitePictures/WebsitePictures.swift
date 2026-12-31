@@ -6,6 +6,8 @@ import Testing
 struct WebsitePicture: Sendable, CustomTestStringConvertible {
 	let name: String
 	let appearances: [Picture.Appearance]
+	/// An accent button or a switch draws gray unless its window is key in the active app.
+	var drawsOnScreen = false
 	let take: @MainActor @Sendable () async throws -> Void
 
 	var testDescription: String { name }
@@ -13,10 +15,14 @@ struct WebsitePicture: Sendable, CustomTestStringConvertible {
 
 /// Every picture in apps/docs/src/data/screenshots.ts. Each is drawn here, by the on-screen step, or not yet.
 enum WebsitePictures {
-	static let drawnHere: [WebsitePicture] = PagePictures.all + PagePictures.accounts + SheetPictures.all
+	static let views: [WebsitePicture] = PagePictures.all + PagePictures.accounts + SheetPictures.all
+	static let drawnHere = views.filter { !$0.drawsOnScreen }
+	static let drawnOnScreen = views.filter(\.drawsOnScreen)
 
-	/// Drawn from the real app in a real window, because what they show only draws on screen.
-	static let onScreen: [String: [Picture.Appearance]] = Dictionary(uniqueKeysWithValues: WebsiteWindowPictureTests.windows.map { ($0.name, $0.appearances) })
+	/// Drawn by the on-screen step: the real app in a real window, or a view in a window made key.
+	static let onScreen: [String: [Picture.Appearance]] = Dictionary(uniqueKeysWithValues:
+		WebsiteWindowPictureTests.windows.map { ($0.name, $0.appearances) } + drawnOnScreen.map { ($0.name, $0.appearances) }
+	)
 
 	/// Listed on the website with no way to draw them yet. This only shrinks.
 	static let notYetDrawn: Set<String> = [

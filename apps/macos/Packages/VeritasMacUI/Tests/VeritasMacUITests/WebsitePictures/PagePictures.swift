@@ -111,7 +111,7 @@ enum PagePictures {
 				try await Picture.take("register", [.light, .dark], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 760)))
 			}
 		},
-		WebsitePicture(name: "reconcile", appearances: [.light]) {
+		WebsitePicture(name: "reconcile", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let checking = try await PictureHousehold.account("Checking", in: workspace)
 				let probe = ReconcileModel(workspace: workspace, accountID: checking)
@@ -160,7 +160,7 @@ enum PagePictures {
 				try await Picture.take("what-ifs", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 740)))
 			}
 		},
-		WebsitePicture(name: "magic-money-connect", appearances: [.light]) {
+		WebsitePicture(name: "magic-money-connect", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let bridge = try #require(workspace.bridge)
 				await bridge.turnOn()

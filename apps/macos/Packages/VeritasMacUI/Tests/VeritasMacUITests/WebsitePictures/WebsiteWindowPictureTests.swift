@@ -6,8 +6,10 @@ import VeritasKit
 import VeritasTestSupport
 @testable import VeritasMacUI
 
-/// The pictures that need a real window on screen, one window per picture and appearance.
+/// The pictures that need a real window on screen: the app's own window, one per picture and appearance,
+/// and the views with an accent button or a switch, one window each.
 /// `VERITAS_PICTURES_ON_SCREEN=1 VERITAS_PICTURES=all swift test --filter WebsiteWindowPictureTests`.
+/// Without `VERITAS_PICTURES_ON_SCREEN` it opens nothing and only prints what it would open.
 @MainActor
 @Suite(.serialized, .processGlobals)
 struct WebsiteWindowPictureTests {
@@ -47,6 +49,27 @@ struct WebsiteWindowPictureTests {
 		x: (ScreenPicture.size.width - Size.palette) / 2 - 24, y: ScreenPicture.size.height * 0.2 - 24,
 		width: Size.palette + 48, height: 400
 	)
+
+	/// One window at a time; about ten seconds each, from the trial runs of the views and a margin for the app's own.
+	static func plan() -> (windows: Int, minutes: Int) {
+		let asked = { (name: String) in Picture.asked == nil || Picture.isAsked(name) }
+		let count = windows.filter { asked($0.name) }.map(\.appearances.count).reduce(0, +)
+			+ WebsitePictures.drawnOnScreen.filter { asked($0.name) }.count
+		return (count, max(1, Int((Double(count) * 10 / 60).rounded(.up))))
+	}
+
+	@Test func whatItOpens() {
+		let (count, minutes) = Self.plan()
+		print("The on-screen step opens \(count) windows, one at a time, in about \(minutes) minutes. Nothing else should use the screen until it ends.")
+	}
+
+	@Test(.enabled(if: ScreenPicture.isAsked), arguments: WebsitePictures.drawnOnScreen)
+	func view(_ picture: WebsitePicture) async throws {
+		guard Picture.isAsked(picture.name) else { return }
+		Picture.onScreen = true
+		defer { Picture.onScreen = false }
+		try await picture.take()
+	}
 
 	@Test(.enabled(if: ScreenPicture.isAsked), arguments: windows)
 	func picture(_ window: Window) async throws {
