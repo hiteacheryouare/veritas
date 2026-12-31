@@ -213,7 +213,7 @@ const structure = (): Op[] => [
 			[payees.county, 'County Tax Office'],
 			[payees.cinema, 'Velvet Moth Cinema'],
 			[payees.records, 'Groove Street Records'],
-			[payees.chimney, 'Hearthside Chimney'],
+			[payees.chimney, 'Bramblecote Chimney'],
 			[payees.snow, 'Kettle Creek Snow Removal']
 		] as const
 	).map(([payee, name]): Op => ({ op: 'createPayee', id: payee, name })),
