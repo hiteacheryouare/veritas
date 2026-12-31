@@ -298,7 +298,7 @@ pub struct Forecaster<'a> {
 	pub(crate) budget: &'a BudgetData,
 	pub(crate) linked: LinkedRows<'a>,
 	pub(crate) bill_rows: BillRows<'a>,
-	earlier: EarlierRows<'a>,
+	pub(crate) earlier: EarlierRows<'a>,
 	pub(crate) shared_splits: SharedSplits,
 	pub(crate) classification: Classification,
 	pub(crate) history: History,

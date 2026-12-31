@@ -2520,23 +2520,40 @@ fn fc_1_a_split_bill_takes_the_whole_split_or_nothing() {
 	assert_eq!(one_line_linked, -220_000);
 }
 
+/// A typical month of `book` beside a bill with a line that pays `line`, after
+/// six payments in its envelope to a payee who may be the loan's `lender`.
+fn beside_a_bill_to(mut book: Book, line: &str, lender: &str) -> i64 {
+	lent_by(&mut book, lender);
+	let payee = Book::transfer_payee(line);
+	let lines = json!([
+		{"op": "set", "field": "payee", "value": payee.as_str(), "type": "id", "options": {"splitIndex": 1}},
+		{"op": "set-split-amount", "value": -30_000, "options": {"splitIndex": 1, "method": "fixed-amount"}},
+		{"op": "set", "field": "category", "value": "Electric", "type": "id", "options": {"splitIndex": 2}},
+		{"op": "set-split-amount", "value": null, "options": {"splitIndex": 2, "method": "remainder"}},
+	]);
+	new_bill(&mut book, "Bill", -40_000, lines);
+	for month in HALF_YEAR {
+		from_payee(book.spend("Rent", &format!("{month}-03"), -40_000));
+	}
+	projected(&book).months[1].baselined_net_flow.minor()
+}
+
+#[test]
+fn lr_1_payments_a_bill_to_savings_leaves_are_taken_by_the_loan_they_went_to() {
+	assert_eq!(beside_a_bill_to(loan_book(), "SAV", "Payee"), 0);
+	let left = beside_a_bill_to(loan_book(), "SAV", "Someone else");
+	assert_eq!(left, -40_000);
+}
+
 #[test]
 fn fc_1_a_bill_that_pays_a_loan_takes_earlier_payments_to_its_lender() {
 	let typed = |line: &str, lender: &str| {
 		let mut book = loan_book();
-		lent_by(&mut book, lender);
-		let payee = Book::transfer_payee(line);
-		let lines = json!([
-			{"op": "set", "field": "payee", "value": payee.as_str(), "type": "id", "options": {"splitIndex": 1}},
-			{"op": "set-split-amount", "value": -30_000, "options": {"splitIndex": 1, "method": "fixed-amount"}},
-			{"op": "set", "field": "category", "value": "Electric", "type": "id", "options": {"splitIndex": 2}},
-			{"op": "set-split-amount", "value": null, "options": {"splitIndex": 2, "method": "remainder"}},
-		]);
-		new_bill(&mut book, "Bill", -40_000, lines);
-		for month in HALF_YEAR {
-			from_payee(book.spend("Rent", &format!("{month}-03"), -40_000));
-		}
-		projected(&book).months[1].baselined_net_flow.minor()
+		let recorded = date("2026-12-10");
+		book.budget
+			.transactions
+			.retain(|_, row| row.date != recorded);
+		beside_a_bill_to(book, line, lender)
 	};
 	assert_eq!(typed("LOAN", " payee"), 0, "in any envelope");
 	assert_eq!(typed("LOAN", "Someone else"), -40_000);

@@ -6,9 +6,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CivilDate, CoreError, IdMap, Money, PayeeId, Schedule,
-	ScheduleId, SplitRole, Transaction, TransactionId, day_after, day_before, days_between,
-	payee_key,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, IdMap, Money, Payee, PayeeId,
+	Schedule, ScheduleId, SplitRole, Transaction, TransactionId, day_after, day_before,
+	days_between, payee_key,
 };
 use veritas_reports::ClassifiedRow;
 use veritas_rules::{BillLine, DateValue, LinkedRows, ParsedRule};
@@ -25,32 +25,37 @@ const DAYS_APART: i64 = 2;
 #[derive(Default)]
 pub(crate) struct EarlierRows<'a>(IdMap<&'a TransactionId, &'a ScheduleId>);
 
-/// What a schedule's payments look like.
+/// What a schedule's payments look like, and when they are.
 struct Terms<'a> {
 	schedule: &'a ScheduleId,
-	account: AccountId,
-	payees: BTreeMap<&'a PayeeId, Envelopes<'a>>,
+	looks: Looks<'a>,
 	date: DateValue,
-	/// The amounts it can be, by size, then the ones a row can have.
-	usual: (i64, i64),
-	near: (i64, i64),
-	is_out: bool,
+}
+
+/// What the payments of a schedule or a loan look like.
+pub(crate) struct Looks<'a> {
+	pub accounts: BTreeSet<AccountId>,
+	pub payees: BTreeMap<&'a PayeeId, Envelopes<'a>>,
+	/// The amounts one can be, by size, then the ones a row can have.
+	pub usual: (i64, i64),
+	pub near: (i64, i64),
+	pub is_out: bool,
 }
 
 /// The ones a payee's rows can be in. A row in none is taken too, but a split
 /// needs a line in one.
 #[derive(Default)]
-struct Envelopes<'a> {
-	any: bool,
-	of: BTreeSet<&'a CategoryId>,
+pub(crate) struct Envelopes<'a> {
+	pub any: bool,
+	pub of: BTreeSet<&'a CategoryId>,
 }
 
-type Lines<'a> = IdMap<&'a TransactionId, Vec<&'a Transaction>>;
+pub(crate) type Lines<'a> = IdMap<&'a TransactionId, Vec<&'a Transaction>>;
 
-struct Candidate<'a> {
-	row: &'a Transaction,
+pub(crate) struct Candidate<'a> {
+	pub row: &'a Transaction,
 	/// From the amounts it can be.
-	apart: i64,
+	pub apart: i64,
 }
 
 impl<'a> EarlierRows<'a> {
@@ -78,13 +83,15 @@ impl<'a> EarlierRows<'a> {
 		if all.is_empty() {
 			return Ok(EarlierRows(found));
 		}
-		let candidates = candidates(budget, &all, bill_rows);
+		let looks: Vec<&Looks> = all.iter().map(|terms| &terms.looks).collect();
+		let candidates = candidates(budget, &looks, bill_rows);
 		let lines = lines_of(budget, candidates.iter().flatten().map(|one| one.row));
 		let mut taken: IdMap<&TransactionId, ()> = IdMap::default();
 		for (terms, candidates) in all.iter().zip(candidates) {
 			let mut left = candidates;
 			left.retain(|one| {
-				!taken.contains_key(&one.row.id) && terms.takes(budget, one.row, &lines, bill_rows)
+				!taken.contains_key(&one.row.id)
+					&& terms.looks.takes(budget, one.row, &lines, bill_rows)
 			});
 			let paid = own_of(terms.schedule).iter().map(|row| {
 				let recorded = budget.bill_payments.get(&row.id);
@@ -110,7 +117,11 @@ impl<'a> EarlierRows<'a> {
 	}
 
 	pub fn has(&self, row: &ClassifiedRow) -> bool {
-		self.0.contains_key(&row.id)
+		self.of(&row.id)
+	}
+
+	pub fn of(&self, row: &TransactionId) -> bool {
+		self.0.contains_key(row)
 	}
 }
 
@@ -147,21 +158,22 @@ impl<'a> Terms<'a> {
 		let usual = (low.min(high), low.max(high));
 		Ok(Some(Terms {
 			schedule: &schedule.id,
-			account: bill.account,
-			payees,
-			usual,
-			near: (
-				usual.0 - margin(usual.0)?,
-				usual.1.saturating_add(margin(usual.1)?),
-			),
-			is_out,
+			looks: Looks {
+				accounts: BTreeSet::from([bill.account]),
+				payees,
+				usual,
+				near: near(usual)?,
+				is_out,
+			},
 			date: bill.date,
 		}))
 	}
+}
 
+impl<'a> Looks<'a> {
 	fn candidate(&self, row: &'a Transaction) -> Option<Candidate<'a>> {
 		let size = row.amount.minor().checked_abs()?;
-		let fits = row.account == self.account
+		let fits = self.accounts.contains(&row.account)
 			&& row.amount.is_negative() == self.is_out
 			&& (self.near.0..=self.near.1).contains(&size);
 		fits.then_some(Candidate {
@@ -170,7 +182,7 @@ impl<'a> Terms<'a> {
 		})
 	}
 
-	fn takes(
+	pub fn takes(
 		&self,
 		budget: &BudgetData,
 		row: &Transaction,
@@ -202,7 +214,9 @@ impl<'a> Terms<'a> {
 			None => *any || in_one(row) != Some(false),
 		}
 	}
+}
 
+impl<'a> Terms<'a> {
 	/// The rows its dates take, `paid` being the dates its own rows took.
 	fn matched(&self, mut left: Vec<Candidate<'a>>, paid: &[CivilDate]) -> Vec<&'a Transaction> {
 		left.sort_by_key(|one| (one.row.date, &one.row.id));
@@ -238,12 +252,16 @@ impl<'a> Terms<'a> {
 	}
 }
 
-/// 7.5% of an amount.
-fn margin(amount: i64) -> Result<i64, CoreError> {
-	Ok(to_money(round_half_up(i128::from(amount) * 75, 1000))?.minor())
+/// The amounts within 7.5% of `usual`.
+pub(crate) fn near(usual: (i64, i64)) -> Result<(i64, i64), CoreError> {
+	let margin = |amount: i64| to_money(round_half_up(i128::from(amount) * 75, 1000));
+	Ok((
+		usual.0 - margin(usual.0)?.minor(),
+		usual.1.saturating_add(margin(usual.1)?.minor()),
+	))
 }
 
-fn days(a: CivilDate, b: CivilDate) -> i64 {
+pub(crate) fn days(a: CivilDate, b: CivilDate) -> i64 {
 	days_between(a.min(b), a.max(b))
 }
 
@@ -286,15 +304,8 @@ fn payees<'a>(
 	if loans.is_empty() {
 		return Ok(found);
 	}
-	let lenders = loans
-		.iter()
-		.filter_map(|loan| budget.account_meta.get(*loan)?.lender.as_deref());
-	let lenders: BTreeSet<String> = lenders.map(payee_key).collect();
-	for payee in budget.payees.values() {
-		let name = payee_key(&payee.name);
-		if payee.transfer_account.is_none() && !name.is_empty() && lenders.contains(&name) {
-			found.entry(&payee.id).or_default().any = true;
-		}
+	for lender in lenders(budget, &loans) {
+		found.entry(lender).or_default().any = true;
 	}
 	for row in linked {
 		let whole = match &row.split {
@@ -314,15 +325,32 @@ fn payees<'a>(
 	Ok(found)
 }
 
-/// The rows each schedule could take, by payee, account and amount.
-fn candidates<'a>(
+/// The payees with the name of one of the loans' lenders.
+pub(crate) fn lenders<'a>(
 	budget: &'a BudgetData,
-	all: &[Terms<'a>],
+	loans: &BTreeSet<&AccountId>,
+) -> Vec<&'a PayeeId> {
+	let names = loans
+		.iter()
+		.filter_map(|loan| budget.account_meta.get(*loan)?.lender.as_deref());
+	let names: BTreeSet<String> = names.map(payee_key).collect();
+	let is_one = |payee: &&Payee| {
+		let name = payee_key(&payee.name);
+		payee.transfer_account.is_none() && !name.is_empty() && names.contains(&name)
+	};
+	let payees = budget.payees.values().filter(is_one);
+	payees.map(|payee| &payee.id).collect()
+}
+
+/// The rows each of `all` could take, by payee, account and amount.
+pub(crate) fn candidates<'a>(
+	budget: &'a BudgetData,
+	all: &[&Looks<'a>],
 	bill_rows: &BillRows<'a>,
 ) -> Vec<Vec<Candidate<'a>>> {
 	let mut by_payee: BTreeMap<&PayeeId, Vec<usize>> = BTreeMap::new();
-	for (at, terms) in all.iter().enumerate() {
-		for id in terms.payees.keys() {
+	for (at, looks) in all.iter().enumerate() {
+		for id in looks.payees.keys() {
 			by_payee.entry(id).or_default().push(at);
 		}
 	}
@@ -332,7 +360,7 @@ fn candidates<'a>(
 		.collect();
 	let mut found: Vec<Vec<Candidate>> = all.iter().map(|_| Vec::new()).collect();
 	for row in budget.transactions.values() {
-		let Some(schedules) = row.payee.as_ref().and_then(|payee| wanted.get(payee)) else {
+		let Some(ones) = row.payee.as_ref().and_then(|payee| wanted.get(payee)) else {
 			continue;
 		};
 		let is_whole = !row.tombstone
@@ -341,9 +369,9 @@ fn candidates<'a>(
 		if !is_whole || row.schedule.is_some() || bill_rows.of(&row.id).is_some() {
 			continue;
 		}
-		for at in *schedules {
-			if let Some((terms, found)) = all.get(*at).zip(found.get_mut(*at)) {
-				found.extend(terms.candidate(row));
+		for at in *ones {
+			if let Some((looks, found)) = all.get(*at).zip(found.get_mut(*at)) {
+				found.extend(looks.candidate(row));
 			}
 		}
 	}
@@ -351,7 +379,10 @@ fn candidates<'a>(
 }
 
 /// The live lines of the splits among `rows`.
-fn lines_of<'a>(budget: &'a BudgetData, rows: impl Iterator<Item = &'a Transaction>) -> Lines<'a> {
+pub(crate) fn lines_of<'a>(
+	budget: &'a BudgetData,
+	rows: impl Iterator<Item = &'a Transaction>,
+) -> Lines<'a> {
 	let splits = rows.filter(|row| row.split == SplitRole::Parent);
 	let mut lines: IdMap<_, Vec<_>> = splits.map(|row| (&row.id, Vec::new())).collect();
 	if lines.is_empty() {
