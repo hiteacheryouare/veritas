@@ -298,6 +298,17 @@ fn d2_a_bill_the_forecast_cannot_read_says_so_without_the_word_rule() {
 	.rule
 	.clone();
 	book.budget.rules.get_mut(&gone).unwrap().tombstone = true;
+	let torn = schedule(
+		&mut book,
+		"Torn",
+		monthly_on("2026-11-10"),
+		condition("amount", "is", json!(-2000)),
+		Some("Fun"),
+		"2027-02-10",
+	)
+	.rule
+	.clone();
+	book.budget.rules.get_mut(&torn).unwrap().conditions_json = "[{".to_owned();
 	let result = flows(&book);
 	let reasons: Vec<(String, String)> = result
 		.unforecast
@@ -314,9 +325,13 @@ fn d2_a_bill_the_forecast_cannot_read_says_so_without_the_word_rule() {
 		[
 			(
 				"Any".to_owned(),
-				"it has settings only Actual can apply".to_owned()
+				"it has settings only Actual can apply.".to_owned()
 			),
-			("Gone".to_owned(), "its settings are missing".to_owned()),
+			("Gone".to_owned(), "its settings are missing.".to_owned()),
+			(
+				"Torn".to_owned(),
+				"one of its conditions can't be read.".to_owned()
+			),
 		]
 	);
 	assert!(reasons.iter().all(|(_, reason)| !reason.contains("rule")));
@@ -1325,4 +1340,194 @@ fn fc_2_a_mapped_payment_with_no_interest_line_and_no_rate_is_flagged() {
 		NO_INTEREST_LINE,
 		"No interest recorded on its last payment, so its interest counts as 0"
 	);
+}
+
+/// LOAN paid 35000 a month from checking, and what says its next payments.
+fn paid_from(envelope: Option<&str>, stored: Option<(i64, u8)>) -> Book {
+	let mut book = Book::household();
+	book.category("Car Loan", "Bills");
+	book.opening("CHK", "2026-09-30", 405_000);
+	book.opening("LOAN", "2026-09-30", -1_105_000);
+	book.set_rate("LOAN", 600);
+	for on in ["2026-10-15", "2026-11-15", "2026-12-15"] {
+		let paid = book.transfer("CHK", "LOAN", on, -35_000);
+		paid.category = envelope.map(cat);
+	}
+	let meta = AccountMeta {
+		kind: Some(AccountKind::Liability),
+		loan_payment: stored.map(|(payment, _)| cents(payment)),
+		loan_payment_day: stored.map(|(_, day)| day),
+		..Default::default()
+	};
+	book.budget.account_meta.insert(acct("LOAN"), meta);
+	book
+}
+
+fn at_year_end(book: &Book) -> ScheduledFlows {
+	let forecaster = Forecaster::new(&book.budget).unwrap();
+	let flows = forecaster.scheduled_flows(date("2026-12-30"), date("2027-03-31"));
+	flows.unwrap()
+}
+
+fn left_out(book: &Book) -> Vec<(String, String)> {
+	let missed = at_year_end(book).unforecast.into_iter();
+	missed
+		.map(|one| {
+			let schedule = one.schedule.map(|id| id.to_string());
+			let name = schedule.or(one.loan.map(|id| id.to_string()));
+			(name.unwrap(), one.reason)
+		})
+		.collect()
+}
+
+/// Fred's example for FC-2, A payment into a loan.
+#[test]
+fn fc_2_a_payment_into_a_loan_counts_whatever_its_envelope() {
+	for envelope in [Some("Car Loan"), Some("Loan principal"), None] {
+		let book = paid_from(envelope, Some((35_000, 15)));
+		let flows = at_year_end(&book);
+		assert!(flows.unforecast.is_empty(), "{:?}", flows.unforecast);
+		let projection = Forecaster::new(&book.budget)
+			.unwrap()
+			.project(date("2026-12-30"), &flows, None)
+			.unwrap();
+		let march = &projection.months[3];
+		assert_eq!(march.month, ym("2027-03"));
+		assert_eq!(march.balances[&acct("CHK")], cents(195_000), "{envelope:?}");
+		assert_eq!(march.balances[&acct("LOAN")], cents(-909_549));
+		assert_eq!(march.net_worth, cents(-714_549));
+		assert_eq!(projection.asset_purchases, 0, "paying a loan buys nothing");
+	}
+}
+
+#[test]
+fn fc_2_a_payment_into_a_loan_comes_from_a_budget_account() {
+	let mut book = paid_from(None, Some((35_000, 15)));
+	book.budget
+		.transactions
+		.retain(|_, row| row.transfer.is_none());
+	book.transfer("SAV", "LOAN", "2026-12-15", -35_000);
+	let reason = "no payment to this loan from a budget account is recorded yet, so we can't tell how its payments split.";
+	assert_eq!(left_out(&book), [("LOAN".to_owned(), reason.to_owned())]);
+}
+
+/// Money a loan's split also moves to savings makes it no payment to two loans.
+#[test]
+fn fc_2_a_split_that_also_saves_keeps_its_interest_with_the_loan() {
+	let with_savings = |saves: bool| {
+		let mut book = paid_from(Some("Car Loan"), Some((35_000, 15)));
+		book.budget.account_rates.clear();
+		book.account("A", true);
+		let total = if saves { -45_000 } else { -35_000 };
+		book.row_with_id("last", "CHK", "2026-12-20", total).split = SplitRole::Parent;
+		book.transfer("CHK", "LOAN", "2026-12-20", -29_000)
+			.in_category("Car Loan")
+			.child_of("last");
+		book.spend("Loan interest", "2026-12-20", -6_000)
+			.child_of("last");
+		if saves {
+			book.transfer("CHK", "A", "2026-12-20", -10_000)
+				.in_category("Fun")
+				.child_of("last");
+		}
+		at_year_end(&book).flows
+	};
+	let flows = with_savings(true);
+	let interest = |flow: &&veritas_forecast::KnownFlow| flow.kind == FlowKind::Expense;
+	assert_eq!(flows.iter().find(interest).unwrap().amount, cents(-6_000));
+	assert_eq!(flows, with_savings(false));
+}
+
+#[test]
+fn fc_2_a_loan_paid_by_hand_is_listed_until_something_says_what_comes_next() {
+	let listed = |change: &dyn Fn(&mut Book)| {
+		let mut book = paid_from(Some("Car Loan"), None);
+		change(&mut book);
+		left_out(&book)
+	};
+	let reason = "it has no payment amount and day in Loan Details and no repeating bill. Adding either one puts its payments in the forecast.";
+	let by_hand = [("LOAN".to_owned(), reason.to_owned())];
+	assert_eq!(listed(&|_| ()), by_hand);
+	assert_eq!(
+		listed(&|book| {
+			book.budget.account_meta.clear();
+		}),
+		by_hand,
+		"a negative balance is a loan too"
+	);
+	assert_eq!(
+		listed(&|book| {
+			let meta = book.budget.account_meta.get_mut(&acct("LOAN"));
+			meta.unwrap().loan_payment = Some(cents(35_000));
+		}),
+		by_hand,
+		"an amount with no day"
+	);
+	let monthly = |book: &mut Book, sides, amount| {
+		let when = (monthly_on("2026-10-15"), "2027-01-15");
+		move_schedule(book, sides, when, amount).completed = false;
+	};
+	assert_eq!(
+		listed(&|book| {
+			monthly(book, ("CHK", "LOAN"), -35_000);
+			let id = ScheduleId::new("Payment");
+			book.budget.schedules.get_mut(&id).unwrap().completed = true;
+		}),
+		by_hand,
+		"an ended bill"
+	);
+	let once = |book: &mut Book| {
+		let once = (json!("2027-01-15"), "2027-01-15");
+		move_schedule(book, ("CHK", "LOAN"), once, -35_000);
+	};
+	assert_eq!(listed(&once), by_hand, "one payment says nothing after it");
+
+	assert!(listed(&|book| monthly(book, ("CHK", "LOAN"), -35_000)).is_empty());
+	assert!(listed(&|book| monthly(book, ("LOAN", "CHK"), 35_000)).is_empty());
+	let closed = |book: &mut Book| {
+		let loan = book.budget.accounts.get_mut(&acct("LOAN"));
+		loan.unwrap().closed = true;
+	};
+	assert!(listed(&closed).is_empty());
+	let card = |book: &mut Book| {
+		let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+		meta.label = Some(AccountLabel::CreditCard.code().to_owned());
+	};
+	assert!(listed(&card).is_empty(), "a card has no Loan Details");
+	let paid_off = |book: &mut Book| {
+		book.transfer("CHK", "LOAN", "2026-12-20", -1_000_000);
+	};
+	assert!(listed(&paid_off).is_empty());
+	let long_ago = |book: &mut Book| {
+		let rows = book.budget.transactions.values_mut();
+		rows.filter(|row| row.transfer.is_some())
+			.for_each(|row| row.date = date("2026-05-31"));
+	};
+	assert!(listed(&long_ago).is_empty());
+	let draws = |book: &mut Book| {
+		book.budget
+			.transactions
+			.retain(|_, row| row.transfer.is_none());
+		book.transfer("CHK", "LOAN", "2026-12-15", 35_000);
+	};
+	assert!(listed(&draws).is_empty(), "money borrowed is no payment");
+}
+
+/// Its own lines change nothing about which loan it pays.
+#[test]
+fn fc_2_a_split_schedule_on_the_loans_side_replaces_the_stored_payment() {
+	let mut book = loan_book();
+	on_the_loan(&mut book, 40000);
+	let rule = book.budget.rules.get_mut(&RuleId::new("rule-Payment"));
+	rule.unwrap().actions_json = json!([
+		{"op": "set-split-amount", "value": 30000, "options": {"splitIndex": 1, "method": "fixed-amount"}},
+		{"op": "set-split-amount", "value": null, "options": {"splitIndex": 2, "method": "remainder"}},
+	])
+	.to_string();
+	let result = flows(&book);
+	assert!(result.unforecast.is_empty(), "{:?}", result.unforecast);
+	for on in ["2027-02-10", "2027-03-10", "2028-01-10"] {
+		assert_eq!(moved(&result, "CHK", on), -40000, "{on}");
+		assert_eq!(moved(&result, "LOAN", on), 40000, "{on}");
+	}
 }

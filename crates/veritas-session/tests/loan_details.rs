@@ -1147,6 +1147,85 @@ fn posting_a_one_time_payment_of_interest_alone_leaves_the_forecast_where_it_was
 	}
 }
 
+/// It goes with the part already paid, so an old date's leaves the months to
+/// come whole, and a late one's isn't split between two of them.
+#[test]
+fn the_rest_of_a_stopped_bills_date_is_for_the_month_its_first_part_was() {
+	for (due, paid, today, first) in [
+		("2026-10-15", "2026-10-15", "2026-12-30", 40_000),
+		("2026-12-15", "2027-01-10", "2027-01-10", 0),
+	] {
+		let mut book = with_a_stored_payment(15, AccountLabel::PersonalLoan, false);
+		book.today = day(paid);
+		book.add_since(due, "due", &loan_bill(due, 40_000));
+		book.pay("due", -25_000, paid, Rest::StillDue);
+		book.act(|data, _, _| {
+			veritas_session::bills::end_bill(data, &ScheduleId::new("due"), true)
+		})
+		.unwrap();
+		book.today = day(today);
+		let coming = Forecaster::new(book.data()).unwrap();
+		let coming = coming
+			.scheduled_flows(book.today, day("2027-02-28"))
+			.unwrap();
+		let on = |date: &str| {
+			let flows = coming.flows.iter().filter(|flow| flow.date == day(date));
+			flows.map(|flow| -flow.amount.minor()).sum::<i64>()
+		};
+		assert_eq!(on(due), 15_000, "{due}");
+		assert_eq!(on("2027-01-15"), first, "{due}");
+		assert_eq!(on("2027-02-15"), 40_000, "{due}");
+	}
+}
+
+/// Actual keeps a transfer's schedule on either side, and posts it with no
+/// envelope on the budget's.
+#[test]
+fn posting_a_one_time_payment_kept_on_the_loan_leaves_the_forecast_where_it_was() {
+	for (amount, cash) in [
+		(10_000, [50_000, 40_000, 40_000]),
+		(40_000, [40_000; 3]),
+		(40_500, [80_500, 40_000, 40_000]),
+	] {
+		let mut book = with_a_stored_payment(20, AccountLabel::PersonalLoan, false);
+		book.today = day("2027-01-15");
+		let extra = Bill {
+			date: BillDate::Once(day("2027-01-15")),
+			..kept_on_the_loan("2027-01-15", amount)
+		};
+		book.add("extra", &extra);
+		let before = quarter(&book);
+		assert_eq!(before.0, cash, "{amount}");
+		book.pay("extra", amount, "2027-01-15", Rest::ThatsAll);
+		let rows = book.data().transactions.values();
+		let mut posted = rows.filter(|row| row.date == book.today && row.account != loan());
+		assert!(posted.next().unwrap().category.is_none());
+		assert_eq!(quarter(&book), before, "{amount}");
+	}
+}
+
+/// FC-2: what is left of a date after its bill stops is part of that month's
+/// stored payment.
+#[test]
+fn the_rest_of_a_stopped_bills_date_is_counted_once() {
+	for tracked in [false, true] {
+		for paused in [true, false] {
+			let mut book = with_a_stored_payment(15, AccountLabel::PersonalLoan, tracked);
+			book.add("due", &loan_bill("2027-01-15", 40_000));
+			let going_on = quarter(&book);
+			book.today = day("2027-01-10");
+			book.pay("due", -25_000, "2027-01-10", Rest::StillDue);
+			book.act(|data, _, _| {
+				veritas_session::bills::end_bill(data, &ScheduleId::new("due"), paused)
+			})
+			.unwrap();
+			let case = format!("paused {paused}, tracked {tracked}");
+			assert_eq!(quarter(&book).0, [40_000; 3], "{case}");
+			assert_eq!(quarter(&book), going_on, "{case}");
+		}
+	}
+}
+
 #[test]
 fn a_cards_one_time_payment_leaves_its_stored_ones() {
 	for (amount, cash) in [(40_000, [40_000; 3]), (10_000, [50_000, 40_000, 40_000])] {
