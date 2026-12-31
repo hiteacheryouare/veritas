@@ -143,7 +143,7 @@ enum UpgradeLayout {
 	/// Where an opened row's facts start, under its name.
 	static let indent = Spacing.s4 + checkbox + Spacing.s3
 	static let target: CGFloat = 104
-	static let billName: CGFloat = 220
+	static let billName: CGFloat = 320
 }
 
 @MainActor private func open<Value: Hashable>(_ opened: Binding<Set<Value>>, _ value: Value) -> Binding<Bool> {
@@ -542,7 +542,8 @@ private struct UpgradeBillsRow: View {
 				TextField("Name", text: Binding(get: { model.displayName(for: bill) }, set: { model.displayNames[bill.key] = $0 }), prompt: Text(bill.shownName))
 					.labelsHidden()
 					.veritasField()
-					.frame(width: UpgradeLayout.billName)
+					.frame(maxWidth: UpgradeLayout.billName)
+					.help(model.displayName(for: bill))
 					.accessibilityLabel("\(bill.shownName), name")
 					.accessibilityIdentifier("upgrade.billName.\(bill.key)")
 				IconTileButton(icon: model.icon(for: bill), name: tileName(bill, in: model), identifier: "upgrade.billIcon.\(bill.key)") { pickIcon(bill) }
