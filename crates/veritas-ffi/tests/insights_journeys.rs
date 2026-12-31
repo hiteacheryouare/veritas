@@ -4172,10 +4172,15 @@ fn bills_set_up_after_months_of_payments_count_once_in_the_forecast() {
 	assert!(forecast.possible_double_counts.is_empty());
 }
 
-/// Five payments typed to a lender, then its bill is set to pay the loan as the
-/// row under May be counted twice says.
-#[test]
-fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
+/// Payments typed to a mortgage company, some before its bill is set up and some
+/// after, which link to it. Then the bill is set to pay the loan. How many rows
+/// list the two, and what checking loses a month, before and after.
+fn set_to_pay_its_loan(
+	lender: Option<&str>,
+	is_recorded: bool,
+	typed: std::ops::RangeInclusive<u32>,
+	linked: std::ops::Range<u32>,
+) -> [(usize, i64); 2] {
 	use veritas_ffi::{
 		BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, CategoryKind,
 		LoanPaymentDraft, LoanTerms, NewAccountKind,
@@ -4192,7 +4197,7 @@ fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
 		rate_e8: Some(6_000_000),
 		payment: Some(150_000),
 		payment_day: Some(15),
-		lender: Some("harbor bank".to_owned()),
+		lender: lender.map(str::to_owned),
 	};
 	let loan = new_account(
 		&session,
@@ -4240,8 +4245,10 @@ fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
 		fund_principal: false,
 		sides: Vec::new(),
 	};
-	perform(&session, Command::RecordLoanPayment { payment: paid });
-	for month in 6..=10 {
+	if is_recorded {
+		perform(&session, Command::RecordLoanPayment { payment: paid });
+	}
+	let pay = |month: u32| {
 		let mut typed = entry(
 			&checking,
 			&format!("2026-{month:02}-15"),
@@ -4250,19 +4257,21 @@ fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
 			"",
 		);
 		if let Command::AddTransaction { transaction } = &mut typed {
-			transaction.payee_name = Some("Harbor Bank".to_owned());
+			transaction.payee_name = Some("HB Mortgage".to_owned());
 		}
 		perform(&session, typed);
-	}
+	};
+	typed.for_each(pay);
 	let payees = session.payees().unwrap();
-	let harbor = payees
+	let company = payees
 		.iter()
-		.find(|one| one.name.to_lowercase() == "harbor bank")
+		.find(|one| one.name.to_lowercase() == "hb mortgage")
 		.unwrap();
 	let the_loan = payees
 		.iter()
 		.find(|one| one.transfer_account_id.as_ref() == Some(&loan))
 		.unwrap();
+	let first = linked.clone().next().unwrap_or(12);
 	let bill = |payee: &str, category: &str| BillDraft {
 		name: Some("House payment".to_owned()),
 		payee_id: Some(payee.to_owned()),
@@ -4270,7 +4279,7 @@ fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
 		amount: BillAmount::Exact { amount: -150_000 },
 		date: BillDate::Repeat {
 			repeat: BillRepeat {
-				start: "2026-12-15".to_owned(),
+				start: format!("2026-{first:02}-15"),
 				interval: 1,
 				frequency: BillFrequency::Monthly,
 				patterns: Vec::new(),
@@ -4301,7 +4310,7 @@ fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
 		(forecast.loans_counted_twice.len(), a_month)
 	};
 	let bill_id = "house".to_owned();
-	let to_the_lender = bill(&harbor.id, &housing);
+	let to_the_lender = bill(&company.id, &housing);
 	perform(
 		&session,
 		Command::CreateBill {
@@ -4309,7 +4318,8 @@ fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
 			bill: to_the_lender,
 		},
 	);
-	assert_eq!(read(), (1, 300_000));
+	linked.for_each(pay);
+	let before = read();
 	perform(
 		&session,
 		Command::EditBill {
@@ -4317,5 +4327,17 @@ fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
 			bill: bill(&the_loan.id, &principal),
 		},
 	);
-	assert_eq!(read(), (0, 150_000));
+	[before, read()]
+}
+
+#[test]
+fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
+	let done = set_to_pay_its_loan(Some("hb mortgage"), true, 6..=10, 12..12);
+	assert_eq!(done, [(1, 300_000), (0, 150_000)]);
+}
+
+#[test]
+fn a_bill_set_to_pay_its_loan_keeps_the_payments_to_who_it_paid_before() {
+	let [_, after] = set_to_pay_its_loan(None, false, 5..=8, 9..11);
+	assert_eq!(after, (0, 150_000));
 }

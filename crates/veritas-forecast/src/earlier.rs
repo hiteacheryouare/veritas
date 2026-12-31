@@ -16,40 +16,39 @@ use veritas_rules::{BillLine, DateValue, LinkedRows, ParsedRule};
 use crate::flows::ScheduleAmount;
 use crate::history::BillRows;
 use crate::math::{round_half_up, to_money};
-use crate::schedules::bill;
+use crate::schedules::{Bill, bill};
 
 /// How far a row can be from a date.
 const DAYS_APART: i64 = 2;
 
 /// Each row that counts as a schedule's, a split's lines one by one.
+#[derive(Default)]
 pub(crate) struct EarlierRows<'a>(IdMap<&'a TransactionId, &'a ScheduleId>);
 
 /// What a schedule's payments look like.
 struct Terms<'a> {
 	schedule: &'a ScheduleId,
 	account: AccountId,
-	/// Its own, and the lender of a loan it pays.
-	payees: BTreeMap<PayeeId, Payee>,
+	payees: BTreeMap<&'a PayeeId, Envelopes<'a>>,
 	date: DateValue,
 	/// The amounts it can be, by size, then the ones a row can have.
 	usual: (i64, i64),
 	near: (i64, i64),
 	is_out: bool,
-	/// Its own or its lines'. Empty when it has none.
-	categories: BTreeSet<&'a CategoryId>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Payee {
-	Own,
-	/// Its rows are from before the schedule paid the loan, so they can be in
-	/// any envelope.
-	Lender,
+/// The ones a payee's rows can be in. A row in none is taken too, but a split
+/// needs a line in one.
+#[derive(Default)]
+struct Envelopes<'a> {
+	any: bool,
+	of: BTreeSet<&'a CategoryId>,
 }
+
+type Lines<'a> = IdMap<&'a TransactionId, Vec<&'a Transaction>>;
 
 struct Candidate<'a> {
 	row: &'a Transaction,
-	payee: Payee,
 	/// From the amounts it can be.
 	apart: i64,
 }
@@ -59,10 +58,21 @@ impl<'a> EarlierRows<'a> {
 		budget: &'a BudgetData,
 		linked: &LinkedRows<'a>,
 		bill_rows: &BillRows<'a>,
+		last: CivilDate,
 	) -> Result<Self, CoreError> {
+		let mut own: BTreeMap<&ScheduleId, Vec<&Transaction>> = BTreeMap::new();
+		for (row, schedule) in linked.owners() {
+			let rows = own.entry(schedule).or_default();
+			rows.extend(budget.transactions.get(row));
+		}
+		let own_of = |id: &ScheduleId| own.get(id).map_or(&[][..], Vec::as_slice);
+		let own_lines = lines_of(budget, own.values().flatten().copied());
+		let is_loan =
+			|account: &AccountId| veritas_rules::splits_payments(budget, linked, account, last);
 		let mut all = Vec::new();
 		for schedule in budget.schedules.values() {
-			all.extend(Terms::of(budget, schedule)?);
+			let linked = own_of(&schedule.id);
+			all.extend(Terms::of(budget, schedule, linked, &own_lines, is_loan)?);
 		}
 		let mut found = IdMap::default();
 		if all.is_empty() {
@@ -70,15 +80,17 @@ impl<'a> EarlierRows<'a> {
 		}
 		let candidates = candidates(budget, &all, bill_rows);
 		let lines = lines_of(budget, candidates.iter().flatten().map(|one| one.row));
-		let paid = paid_dates(budget, linked, &all);
 		let mut taken: IdMap<&TransactionId, ()> = IdMap::default();
 		for (terms, candidates) in all.iter().zip(candidates) {
 			let mut left = candidates;
 			left.retain(|one| {
-				!taken.contains_key(&one.row.id) && terms.takes(budget, one, &lines, bill_rows)
+				!taken.contains_key(&one.row.id) && terms.takes(budget, one.row, &lines, bill_rows)
 			});
-			let paid = paid.get(terms.schedule).map_or(&[][..], Vec::as_slice);
-			for row in terms.matched(left, paid) {
+			let paid = own_of(terms.schedule).iter().map(|row| {
+				let recorded = budget.bill_payments.get(&row.id);
+				recorded.map_or(row.date, |paid| paid.date)
+			});
+			for row in terms.matched(left, &paid.collect::<Vec<_>>()) {
 				taken.insert(&row.id, ());
 				match lines.get(&row.id) {
 					Some(lines) => {
@@ -105,7 +117,13 @@ impl<'a> EarlierRows<'a> {
 impl<'a> Terms<'a> {
 	/// `None` for a schedule that is over, happens once or names no payee a row
 	/// can have.
-	fn of(budget: &'a BudgetData, schedule: &'a Schedule) -> Result<Option<Self>, CoreError> {
+	fn of(
+		budget: &'a BudgetData,
+		schedule: &'a Schedule,
+		linked: &[&'a Transaction],
+		own_lines: &Lines<'a>,
+		is_loan: impl Fn(&AccountId) -> Result<bool, CoreError>,
+	) -> Result<Option<Self>, CoreError> {
 		let rule = budget.rules.get(&schedule.rule);
 		let Some(rule) =
 			rule.filter(|rule| !rule.tombstone && !schedule.tombstone && !schedule.completed)
@@ -116,8 +134,7 @@ impl<'a> Terms<'a> {
 			return Ok(None);
 		};
 		let lines = veritas_rules::bill_lines(budget, &schedule.id).unwrap_or_default();
-		let own = bill.payee.as_ref().map(|id| PayeeId::new(id.clone()));
-		let payees = payees(budget, own.as_ref(), &lines);
+		let payees = payees(budget, &bill, &lines, linked, own_lines, is_loan)?;
 		let (low, high) = match bill.amount {
 			ScheduleAmount::Is(amount) | ScheduleAmount::IsApprox(amount) => (amount, amount),
 			ScheduleAmount::IsBetween(low, high) => (low, high),
@@ -128,12 +145,9 @@ impl<'a> Terms<'a> {
 		}
 		let (low, high) = (low.checked_abs()?.minor(), high.checked_abs()?.minor());
 		let usual = (low.min(high), low.max(high));
-		let own = bill.category.as_ref();
-		let of_lines = lines.iter().filter_map(|line| line.category.as_ref());
-		let categories = own.into_iter().chain(of_lines);
 		Ok(Some(Terms {
 			schedule: &schedule.id,
-			account: bill.account.clone(),
+			account: bill.account,
 			payees,
 			usual,
 			near: (
@@ -141,21 +155,17 @@ impl<'a> Terms<'a> {
 				usual.1.saturating_add(margin(usual.1)?),
 			),
 			is_out,
-			categories: categories
-				.filter_map(|id| budget.resolve_category(id))
-				.collect(),
 			date: bill.date,
 		}))
 	}
 
-	fn candidate(&self, row: &'a Transaction, payee: Payee) -> Option<Candidate<'a>> {
+	fn candidate(&self, row: &'a Transaction) -> Option<Candidate<'a>> {
 		let size = row.amount.minor().checked_abs()?;
 		let fits = row.account == self.account
 			&& row.amount.is_negative() == self.is_out
 			&& (self.near.0..=self.near.1).contains(&size);
 		fits.then_some(Candidate {
 			row,
-			payee,
 			apart: (self.usual.0 - size).max(size - self.usual.1).max(0),
 		})
 	}
@@ -163,18 +173,21 @@ impl<'a> Terms<'a> {
 	fn takes(
 		&self,
 		budget: &BudgetData,
-		Candidate { row, payee, .. }: &Candidate,
-		lines: &IdMap<&TransactionId, Vec<&Transaction>>,
+		row: &Transaction,
+		lines: &Lines,
 		bill_rows: &BillRows,
 	) -> bool {
+		let payee = row.payee.as_ref().and_then(|id| budget.resolve_payee(id));
+		let Some(Envelopes { any, of }) = payee.and_then(|id| self.payees.get(id)) else {
+			return false;
+		};
 		let in_one = |row: &Transaction| {
 			let id = row
 				.category
 				.as_ref()
 				.and_then(|id| budget.resolve_category(id));
-			id.map(|id| self.categories.contains(id))
+			id.map(|id| of.contains(id))
 		};
-		let any = *payee == Payee::Lender || self.categories.is_empty();
 		match lines.get(&row.id) {
 			Some(lines) => {
 				let is_linked = |line: &&Transaction| {
@@ -184,9 +197,9 @@ impl<'a> Terms<'a> {
 						|| other.is_some_and(|other| bill_rows.of(other).is_some())
 				};
 				!lines.iter().any(is_linked)
-					&& (any || lines.iter().any(|line| in_one(line) == Some(true)))
+					&& (*any || lines.iter().any(|line| in_one(line) == Some(true)))
 			}
-			None => any || in_one(row) != Some(false),
+			None => *any || in_one(row) != Some(false),
 		}
 	}
 
@@ -234,35 +247,71 @@ fn days(a: CivilDate, b: CivilDate) -> i64 {
 	days_between(a.min(b), a.max(b))
 }
 
-/// Who a schedule's earlier rows can be paid to.
-fn payees(
-	budget: &BudgetData,
-	own: Option<&PayeeId>,
-	lines: &[BillLine],
-) -> BTreeMap<PayeeId, Payee> {
+/// Who a schedule's earlier rows can be paid to, and the envelopes they can be
+/// in. `linked` are its own payments and `lines` the lines of their splits.
+fn payees<'a>(
+	budget: &'a BudgetData,
+	bill: &Bill,
+	bill_lines: &[BillLine],
+	linked: &[&'a Transaction],
+	lines: &Lines<'a>,
+	is_loan: impl Fn(&AccountId) -> Result<bool, CoreError>,
+) -> Result<BTreeMap<&'a PayeeId, Envelopes<'a>>, CoreError> {
 	let of = |id: &PayeeId| {
 		let id = budget.resolve_payee(id)?;
 		Some((id, budget.payees.get(id)?.transfer_account.as_ref()))
 	};
-	let mut found = BTreeMap::new();
-	if let Some((id, None)) = own.and_then(of) {
-		found.insert(id.clone(), Payee::Own);
+	let mut found: BTreeMap<_, Envelopes> = BTreeMap::new();
+	let own = bill.payee.as_ref().map(|id| PayeeId::new(id.clone()));
+	if let Some((id, None)) = own.as_ref().and_then(of) {
+		let of_lines = bill_lines.iter().filter_map(|line| line.category.as_ref());
+		let set = bill.category.as_ref().into_iter().chain(of_lines);
+		let of: BTreeSet<_> = set.filter_map(|id| budget.resolve_category(id)).collect();
+		found.insert(
+			id,
+			Envelopes {
+				any: of.is_empty(),
+				of,
+			},
+		);
 	}
-	let paid = own
-		.into_iter()
-		.chain(lines.iter().filter_map(|line| line.payee.as_ref()));
-	let lenders: BTreeSet<String> = paid
-		.filter_map(|id| budget.account_meta.get(of(id)?.1?)?.lender.as_deref())
-		.map(payee_key)
-		.filter(|lender| !lender.is_empty())
-		.collect();
-	if !lenders.is_empty() {
-		let live = budget.payees.values().filter(|payee| {
-			payee.transfer_account.is_none() && lenders.contains(&payee_key(&payee.name))
-		});
-		found.extend(live.map(|payee| (payee.id.clone(), Payee::Lender)));
+	let paid = bill_lines.iter().filter_map(|line| line.payee.as_ref());
+	let accounts = own.iter().chain(paid).filter_map(|id| of(id)?.1);
+	let mut loans = BTreeSet::new();
+	for account in accounts.collect::<BTreeSet<_>>() {
+		if is_loan(account)? {
+			loans.insert(account);
+		}
 	}
-	found
+	if loans.is_empty() {
+		return Ok(found);
+	}
+	let lenders = loans
+		.iter()
+		.filter_map(|loan| budget.account_meta.get(*loan)?.lender.as_deref());
+	let lenders: BTreeSet<String> = lenders.map(payee_key).collect();
+	for payee in budget.payees.values() {
+		let name = payee_key(&payee.name);
+		if payee.transfer_account.is_none() && !name.is_empty() && lenders.contains(&name) {
+			found.entry(&payee.id).or_default().any = true;
+		}
+	}
+	for row in linked {
+		let whole = match &row.split {
+			SplitRole::Child { parent } => budget.transactions.get(parent),
+			_ => Some(*row),
+		};
+		let payee = whole.and_then(|whole| of(whole.payee.as_ref()?));
+		let Some((id, None)) = payee else { continue };
+		let lines = lines.get(&row.id).map_or(&[][..], Vec::as_slice);
+		let envelopes = lines
+			.iter()
+			.chain([row])
+			.filter_map(|row| row.category.as_ref());
+		let envelopes = envelopes.filter_map(|id| budget.resolve_category(id));
+		found.entry(id).or_default().of.extend(envelopes);
+	}
+	Ok(found)
 }
 
 /// The rows each schedule could take, by payee, account and amount.
@@ -271,14 +320,14 @@ fn candidates<'a>(
 	all: &[Terms<'a>],
 	bill_rows: &BillRows<'a>,
 ) -> Vec<Vec<Candidate<'a>>> {
-	let mut by_payee: BTreeMap<&PayeeId, Vec<(usize, Payee)>> = BTreeMap::new();
+	let mut by_payee: BTreeMap<&PayeeId, Vec<usize>> = BTreeMap::new();
 	for (at, terms) in all.iter().enumerate() {
-		for (id, payee) in &terms.payees {
-			by_payee.entry(id).or_default().push((at, *payee));
+		for id in terms.payees.keys() {
+			by_payee.entry(id).or_default().push(at);
 		}
 	}
 	let raw = budget.payee_mapping.iter();
-	let wanted: IdMap<&PayeeId, &Vec<(usize, Payee)>> = raw
+	let wanted: IdMap<&PayeeId, &Vec<usize>> = raw
 		.filter_map(|(raw, payee)| Some((raw, by_payee.get(payee)?)))
 		.collect();
 	let mut found: Vec<Vec<Candidate>> = all.iter().map(|_| Vec::new()).collect();
@@ -292,9 +341,9 @@ fn candidates<'a>(
 		if !is_whole || row.schedule.is_some() || bill_rows.of(&row.id).is_some() {
 			continue;
 		}
-		for (at, payee) in *schedules {
+		for at in *schedules {
 			if let Some((terms, found)) = all.get(*at).zip(found.get_mut(*at)) {
-				found.extend(terms.candidate(row, *payee));
+				found.extend(terms.candidate(row));
 			}
 		}
 	}
@@ -302,10 +351,7 @@ fn candidates<'a>(
 }
 
 /// The live lines of the splits among `rows`.
-fn lines_of<'a>(
-	budget: &'a BudgetData,
-	rows: impl Iterator<Item = &'a Transaction>,
-) -> IdMap<&'a TransactionId, Vec<&'a Transaction>> {
+fn lines_of<'a>(budget: &'a BudgetData, rows: impl Iterator<Item = &'a Transaction>) -> Lines<'a> {
 	let splits = rows.filter(|row| row.split == SplitRole::Parent);
 	let mut lines: IdMap<_, Vec<_>> = splits.map(|row| (&row.id, Vec::new())).collect();
 	if lines.is_empty() {
@@ -319,25 +365,4 @@ fn lines_of<'a>(
 		}
 	}
 	lines
-}
-
-/// The dates each schedule's own rows paid.
-fn paid_dates<'a>(
-	budget: &'a BudgetData,
-	linked: &LinkedRows<'a>,
-	all: &[Terms<'a>],
-) -> BTreeMap<&'a ScheduleId, Vec<CivilDate>> {
-	let mut paid: BTreeMap<&ScheduleId, Vec<CivilDate>> = all
-		.iter()
-		.map(|terms| (terms.schedule, Vec::new()))
-		.collect();
-	for (row, schedule) in linked.owners() {
-		let Some(dates) = paid.get_mut(schedule) else {
-			continue;
-		};
-		let recorded = budget.bill_payments.get(row).map(|paid| paid.date);
-		let own = budget.transactions.get(row).map(|row| row.date);
-		dates.extend(recorded.or(own));
-	}
-	paid
 }

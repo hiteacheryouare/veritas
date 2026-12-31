@@ -314,7 +314,11 @@ impl<'a> Forecaster<'a> {
 		let linked = LinkedRows::new(budget);
 		let bill_rows = BillRows::new(&linked);
 		let shared_splits = SharedSplits::new(budget, &linked, &classification)?;
-		let earlier = EarlierRows::new(budget, &linked, &bill_rows)?;
+		let rows = classification.rows();
+		let earlier = match rows.iter().map(|row| row.date).max() {
+			Some(last) => EarlierRows::new(budget, &linked, &bill_rows, last)?,
+			None => EarlierRows::default(),
+		};
 		let history = History::new(budget, &classification, |row| {
 			bill_rows.has(row) || earlier.has(row)
 		})?;

@@ -2512,6 +2512,71 @@ fn fc_1_a_bill_that_pays_a_loan_takes_earlier_payments_to_its_lender() {
 	assert_eq!(typed("SAV", "Payee"), -40_000, "no loan is paid");
 }
 
+/// A typical month beside a bill that pays `account` now, after two payments
+/// `linked` to it and four older ones nothing links.
+fn after_paying(
+	account: &str,
+	linked: impl Fn(&mut Book, &str),
+	older: impl Fn(&mut Book, &str),
+) -> i64 {
+	let mut book = loan_book();
+	book.payee(PAYEE);
+	let when = (monthly_on("2026-11-03"), "2027-02-03");
+	named_move(&mut book, "Bill", ("CHK", account), when, -40_000);
+	for month in &HALF_YEAR[..4] {
+		older(&mut book, month);
+	}
+	for month in &HALF_YEAR[4..] {
+		linked(&mut book, month);
+	}
+	projected(&book).months[1].baselined_net_flow.minor()
+}
+
+#[test]
+fn fc_1_a_bill_that_pays_a_loan_takes_earlier_payments_to_who_it_paid_before() {
+	let rent = |book: &mut Book, month: &str| {
+		from_payee(book.spend("Rent", &format!("{month}-03"), -40_000)).bill("Bill");
+	};
+	let typed = |category: &'static str| {
+		move |book: &mut Book, month: &str| {
+			from_payee(book.spend(category, &format!("{month}-03"), -40_000));
+		}
+	};
+	assert_eq!(after_paying("LOAN", rent, typed("Rent")), 0);
+	assert_eq!(after_paying("LOAN", rent, typed("Dining")), -40_000);
+	assert_eq!(after_paying("SAV", rent, typed("Rent")), -40_000, "no loan");
+	let into_the_loan = |book: &mut Book, month: &str| {
+		book.transfer("CHK", "LOAN", &format!("{month}-03"), -40_000)
+			.bill("Bill");
+	};
+	let after = after_paying("LOAN", into_the_loan, typed("Rent"));
+	assert_eq!(after, -40_000, "its payee is an account");
+
+	let split = |lines: &'static [(&str, i64)], is_linked: bool| {
+		move |book: &mut Book, month: &str| {
+			let id = earlier_split(book, month, lines);
+			if is_linked {
+				link(book, &id, "Bill");
+			}
+		}
+	};
+	let two = split(&[("Rent", -30_000), ("Electric", -10_000)], true);
+	assert_eq!(after_paying("LOAN", two, typed("Electric")), 0);
+	let one_of_them = split(&[("Dining", -30_000), ("Electric", -10_000)], false);
+	assert_eq!(after_paying("LOAN", two, one_of_them), 0);
+	let neither = split(&[("Dining", -40_000)], false);
+	assert_eq!(after_paying("LOAN", two, neither), -40_000);
+	let linked_line = |book: &mut Book, month: &str| {
+		let id = earlier_split(book, month, &[("Rent", -40_000)]);
+		for row in book.budget.transactions.values_mut() {
+			if matches!(&row.split, SplitRole::Child { parent } if parent.as_str() == id) {
+				row.bill("Bill");
+			}
+		}
+	};
+	assert_eq!(after_paying("LOAN", linked_line, typed("Rent")), 0);
+}
+
 #[test]
 fn fc_1_a_line_of_a_larger_split_is_never_taken_alone() {
 	let mut book = Book::household();
