@@ -68,6 +68,7 @@ enum Picture {
 	static func take(_ name: String, _ appearances: [Appearance], in window: TakeoverWindow, crop: Crop = .whole) async throws {
 		for appearance in appearances {
 			window.window.appearance = NSAppearance(named: appearance.name)
+			window.window.makeFirstResponder(nil)
 			await window.settle(0.3)
 			let rect = try crop.rect(in: window.host)
 			let drawn = try await settled(window.host, in: rect)

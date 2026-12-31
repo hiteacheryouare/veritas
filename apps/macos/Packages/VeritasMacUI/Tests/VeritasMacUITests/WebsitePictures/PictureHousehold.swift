@@ -62,7 +62,7 @@ enum PictureHousehold {
 	}
 
 	/// What only Veritas keeps, set up the way a person would: account types, loan terms, savings
-	/// interest, goals, Wallet cards, tax categories and a paused bill. The notices that would cover a page are dismissed.
+	/// interest, goals, Wallet cards, tax categories, a paused bill and cleared transfers. The notices that would cover a page are dismissed.
 	static func prepare(_ workspace: WorkspaceModel) async throws {
 		let accounts = AccountsModel(workspace: workspace)
 		await accounts.load()
@@ -151,6 +151,14 @@ enum PictureHousehold {
 		}
 		let gym = try #require(bills.bills.first { $0.name == "Gym" }, "the household pays a gym")
 		try #require(await bills.pause(gym.id), "the gym is paused")
+
+		for name in ["Savings", "Brokerage", "Mortgage", "Car Loan"] {
+			let register = RegisterModel(workspace: workspace, scope: .account(accountId: try account(name)))
+			await register.load()
+			try #require(register.loadedRows.count < RegisterModel.pageSize, "\(name) fits one page")
+			let settled = register.loadedRows.filter { !$0.cleared && $0.date < "2026-12-10" }.map(\.id)
+			if !settled.isEmpty { try #require(await register.setCleared(settled, true), "\(name)'s older rows are cleared") }
+		}
 
 		workspace.dismissBillReminder()
 		workspace.dismissals.dismiss(BackupFolderReminder.id, saying: BackupWords.folderBanner, lasts: .thisOpening)
