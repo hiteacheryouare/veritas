@@ -17,10 +17,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use veritas_domain::{BudgetData, CategoryId, CivilDate, CoreError, Money, Row};
+use veritas_domain::{
+	BudgetData, CategoryId, CategoryMapping, CivilDate, CoreError, Money, PayeeMapping, Row,
+	SplitRole, Transaction,
+};
 use veritas_engine::{BudgetEditor, EnvelopeSheet};
 use veritas_session::register::{self, Filter, Scope, Sort};
-use veritas_session::{Command, Session, SessionOptions};
+use veritas_session::{Command, Session, SessionOptions, interest};
 
 type BenchSession = Session<veritas_actual::Store>;
 
@@ -268,6 +271,75 @@ fn benches(c: &mut Criterion) {
 		});
 	});
 
+	let recent = session
+		.with_sheet(today, |data, _| {
+			Ok(since(data, CivilDate::new(2025, 5, 1)?))
+		})
+		.unwrap();
+	drop(session);
+
+	// R-PERF-2 with a loan: its rate and the unpaid interest typed for it
+	// (INT-11.1) are followed on every command.
+	let owing = root.join("owing");
+	veritas_actual::import_actual_zip(&fixture(), &owing).unwrap();
+	let mut session = BenchSession::open(&owing, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	add_loan(&mut session, today);
+	group.bench_function("R-PERF-2 budget cell edit with a loan", |b| {
+		b.iter(|| {
+			amount += 100;
+			session
+				.perform(&SetBudget {
+					category: category.clone(),
+					amount: Money::from_minor(amount),
+				})
+				.unwrap();
+			session
+				.with_sheet(today, |_, sheet| Ok(sheet.month(today.year_month())))
+				.unwrap()
+		});
+	});
+	drop(session);
+
+	// The same for someone who has kept a budget for years: the newest 10,000
+	// or so of its transactions.
+	let new = veritas_domain::NewBudget {
+		name: "Long-time".to_owned(),
+		format: veritas_domain::NumberFormat {
+			currency: None,
+			style: veritas_domain::NumberStyle::CommaDot,
+			hide_decimals: false,
+			symbol_first: true,
+			symbol_space: false,
+		},
+		retirement_401k: false,
+		hsa: false,
+		accounts: Vec::new(),
+	};
+	let smaller = root.join("smaller");
+	let mut session =
+		BenchSession::create_budget(&smaller, &new, SessionOptions::default()).unwrap();
+	session.perform(&recent).unwrap();
+	let plain = add_loan(&mut session, today);
+	let mut spent = plain.amount.minor();
+	group.bench_function(
+		"R-PERF-2 transaction edit with a loan and 10,000 transactions",
+		|b| {
+			b.iter(|| {
+				spent -= 100;
+				session
+					.perform(&EditAmount {
+						id: plain.id.clone(),
+						amount: Money::from_minor(spent),
+					})
+					.unwrap();
+				session
+					.with_sheet(today, |_, sheet| Ok(sheet.month(today.year_month())))
+					.unwrap()
+			});
+		},
+	);
+
 	let native = match veritas_actual::import_actual_zip_as_document(
 		&fixture(),
 		&root.join("native.veritas-wc"),
@@ -295,6 +367,63 @@ fn benches(c: &mut Criterion) {
 	drop(native);
 	drop(session);
 	std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// The rows of a budget with only the transactions from `first` on.
+fn since(data: &BudgetData, first: CivilDate) -> Copied {
+	let mut rows: Vec<Row> = Vec::new();
+	rows.extend(data.accounts.values().cloned().map(Row::Account));
+	let groups = data.category_groups.values().cloned();
+	rows.extend(groups.map(Row::CategoryGroup));
+	rows.extend(data.categories.values().cloned().map(Row::Category));
+	rows.extend(data.category_mapping.iter().map(|(from, to)| {
+		Row::CategoryMapping(CategoryMapping {
+			from: from.clone(),
+			to: to.clone(),
+		})
+	}));
+	rows.extend(data.payees.values().cloned().map(Row::Payee));
+	rows.extend(data.payee_mapping.iter().map(|(from, to)| {
+		Row::PayeeMapping(PayeeMapping {
+			from: from.clone(),
+			to: to.clone(),
+		})
+	}));
+	let recent = data.transactions.values().filter(|row| row.date >= first);
+	rows.extend(recent.cloned().map(Row::Transaction));
+	let cells = data.budget_cells.values();
+	let cells = cells.filter(|cell| cell.month >= first.year_month());
+	rows.extend(cells.cloned().map(Row::BudgetCell));
+	Copied(rows)
+}
+
+struct Copied(Vec<Row>);
+
+impl Command for Copied {
+	fn plan(&self, _: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		Ok(self.0.clone())
+	}
+}
+
+/// Adds a loan with a rate and typed unpaid interest, and gives a row that has
+/// nothing to do with it.
+fn add_loan(session: &mut BenchSession, today: CivilDate) -> Transaction {
+	let opened = CivilDate::new(2025, 1, 1).unwrap();
+	session.perform(&CreateLoan { opened }).unwrap();
+	session.perform(&TypeUnpaid { today }).unwrap();
+	session
+		.with_sheet(today, |data, _| {
+			assert_eq!(data.unpaid_figures.len(), 1);
+			let mut rows = data.transactions.values();
+			let plain = rows.find(|row| {
+				!row.tombstone
+					&& row.split == SplitRole::None
+					&& row.transfer.is_none()
+					&& !data.accounts[&row.account].off_budget
+			});
+			Ok(plain.unwrap().clone())
+		})
+		.unwrap()
 }
 
 /// What the app's SetBudget command plans, without the FFI crate.
@@ -339,6 +468,42 @@ impl Command for CreateValued {
 		};
 		veritas_session::accounts::create_account(data, &new, self.opened, 0.0)
 			.map(|(rows, _)| rows)
+	}
+}
+
+const LOAN: &str = "Bench loan";
+
+struct CreateLoan {
+	opened: CivilDate,
+}
+
+impl Command for CreateLoan {
+	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		let new = veritas_domain::NewAccount {
+			name: LOAN.to_owned(),
+			kind: veritas_domain::NewAccountKind::Loan,
+			starting_balance: Money::from_minor(1_200_000),
+			loan: None,
+		};
+		veritas_session::accounts::create_account(data, &new, self.opened, 0.0)
+			.map(|(rows, _)| rows)
+	}
+}
+
+/// A rate, a last payment and what was unpaid after it, saved in Loan details.
+struct TypeUnpaid {
+	today: CivilDate,
+}
+
+impl Command for TypeUnpaid {
+	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		let mut accounts = data.accounts.values();
+		let loan = accounts.find(|account| account.name == LOAN).unwrap();
+		let mut details = interest::loan_form(data, &loan.id, self.today)?.details;
+		details.rate_e8 = Some(6_800_000);
+		details.last_payment = Some(CivilDate::new(2026, 11, 1)?);
+		details.unpaid = Some(Money::from_minor(9_000));
+		interest::save_loan(data, &loan.id, &details, self.today).map(|change| change.rows)
 	}
 }
 
