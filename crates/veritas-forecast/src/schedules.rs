@@ -572,6 +572,7 @@ impl Forecaster<'_> {
 		let mut guessed = BTreeSet::new();
 		let mut together: BTreeMap<AccountId, Vec<(usize, Inferred)>> = BTreeMap::new();
 		let mut unknown_of = Vec::new();
+		let mut repeated: BTreeMap<AccountId, BTreeSet<TransactionId>> = BTreeMap::new();
 		for bill in &bills {
 			unknown_of.push(coming.unknown(&bill.schedule, &bill.ledger, &bill.lines)?);
 		}
@@ -614,6 +615,15 @@ impl Forecaster<'_> {
 				}
 				let found =
 					self.loan_payment(&loan, bill.name.clone(), amount, today, &payments)?;
+				if let Ok((payment, fees, ..)) = &found
+					&& bill.goes_on
+				{
+					let payments = payments_like(payments, payment, fees);
+					let lines = payments.iter().flat_map(|paid| &paid.lines);
+					let lines = lines.filter(|line| line.is_interest_or_escrow());
+					let rows = repeated.entry(loan.clone()).or_default();
+					rows.extend(lines.map(|line| line.row.clone()));
+				}
 				if let Ok(found) = &found
 					&& estimated.contains(&loan)
 					&& alone(bill)
@@ -726,6 +736,11 @@ impl Forecaster<'_> {
 						uncovered,
 					}),
 			);
+		}
+		for (loan, rows) in repeated {
+			if !result.shortfalls.iter().any(|short| short.loan == loan) {
+				result.repeated.extend(rows);
+			}
 		}
 		Ok(())
 	}

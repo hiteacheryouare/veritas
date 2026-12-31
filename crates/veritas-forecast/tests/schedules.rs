@@ -2230,3 +2230,30 @@ fn fc_2_a_share_of_the_rent_is_spending_coming_back() {
 	book.spend("Rent", "2026-10-01", 60_000).bill("Pay");
 	assert!(!is_income(&book));
 }
+
+#[test]
+fn fc_1_a_loan_bills_interest_and_escrow_are_in_no_typical_month() {
+	let baselined = |bill: Option<i64>, stored: bool| {
+		let mut book = unmapped(1_105_000, &[]);
+		for month in ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"] {
+			let parts = [("Loan interest", 5_525), ("Electric", 9_000)];
+			recorded(&mut book, "CHK", &format!("{month}-01"), 29_475, &parts);
+		}
+		if stored {
+			let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+			(meta.loan_payment, meta.loan_payment_day) = (Some(cents(44_000)), Some(1));
+		}
+		if let Some(amount) = bill {
+			let when = (monthly_on("2027-01-01"), "2027-01-01");
+			move_schedule(&mut book, ("CHK", "LOAN"), when, amount);
+		}
+		let forecaster = Forecaster::new(&book.budget).unwrap();
+		let known = at_year_end(&book);
+		let projection = forecaster.project(date("2026-12-30"), &known, None);
+		projection.unwrap().months[2].baselined_net_flow.minor()
+	};
+	assert_eq!(baselined(None, true), 0);
+	assert_eq!(baselined(Some(-44_000), false), 0);
+	assert_eq!(baselined(Some(-44_000), true), 0);
+	assert_eq!(baselined(Some(-5_000), false), -14_525);
+}
