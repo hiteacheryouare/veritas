@@ -480,17 +480,24 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		return CoreBudgetDraft(session, id: id, library: self)
 	}
 
+	public func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft {
+		let (session, id) = try await makeWorkingCopy(named: budget.name) { try await Self.build(budget, named: budget.name, in: $0) }
+		return CoreBudgetDraft(session, id: id, library: self)
+	}
+
 	public func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
+		let name = DocumentNames.name(of: document)
+		return try await makeNew(at: document) { try await Self.build(budget, named: name, in: $0) }
+	}
+
+	private static func build(_ budget: NewBudget, named name: String, in folder: String) async throws -> Session {
 		let format = NumberFormat(currency: budget.currencyCode.isEmpty ? nil : budget.currencyCode, style: budget.numberStyle, hideDecimals: false)
 		let options = NewBudgetOptions(
 			retirement401k: budget.hasRetirementPlan,
 			hsa: budget.hasHealthSavingsAccount,
 			accounts: budget.accounts.map { NewAccount(name: $0.name, kind: $0.type, startingBalance: $0.balance) }
 		)
-		let name = DocumentNames.name(of: document)
-		return try await makeNew(at: document) { folder in
-			try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, today: WorkspaceModel.today(), cancel: $0) }
-		}
+		return try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, today: WorkspaceModel.today(), cancel: $0) }
 	}
 
 	public func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview {

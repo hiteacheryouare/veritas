@@ -60,7 +60,7 @@ struct OnboardingBackupStepTests {
 		let flow = try await flow()
 		await walk(flow, to: .backups)
 
-		flow.skipBackupFolder()
+		await flow.skipBackupFolder()
 
 		#expect(flow.step == .assign)
 		#expect(flow.backupFolder == nil)

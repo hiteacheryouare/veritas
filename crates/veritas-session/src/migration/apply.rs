@@ -24,11 +24,22 @@ use crate::writes::{applied, rows as write_rows};
 pub struct Edits {
 	pub target: Option<Money>,
 	pub target_date: Option<CivilDate>,
-	/// (b) "Also show this target in Actual", off by default.
+	/// (b) The user took the proposed date off.
+	pub no_target_date: bool,
+	/// (b) "Put this target in exports to Actual", off by default.
 	pub write_note_in_actual: bool,
 	pub kind: Option<CategoryKind>,
 	pub display_name: Option<String>,
 	pub icon: Option<String>,
+}
+
+impl Edits {
+	fn target_date(&self, suggestion: &Suggestion) -> Option<CivilDate> {
+		if self.no_target_date {
+			return None;
+		}
+		self.target_date.or(suggestion.proposed.target_date)
+	}
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,7 +53,7 @@ pub struct Selection {
 	pub items: Vec<Selected>,
 	/// The user's yes to showing a hidden Goals group again (MIG-4.5).
 	pub consent_show_goals_group: bool,
-	/// MIG-11: the account types the user changed on the Accounts step.
+	/// MIG-11: the account types the user changed.
 	pub account_types: Vec<(AccountId, AccountLabel)>,
 }
 
@@ -112,8 +123,8 @@ pub fn apply(
 	Ok(planned)
 }
 
-/// The ticked suggestions with their Confirm figures recomputed for what the
-/// user edited (MIG-2.4): a goal's lines for its edited target and date, and
+/// The given suggestions with their figures recomputed for what the user
+/// edited (MIG-2.4): a goal's lines for its edited target and date, and
 /// a kind's counts and report figures for the kind the user picked.
 pub fn preview(inputs: &Inputs<'_>, selection: &Selection) -> Result<Vec<Suggestion>, CoreError> {
 	let current: BTreeMap<String, Suggestion> = suggestions(inputs)?
@@ -129,7 +140,7 @@ pub fn preview(inputs: &Inputs<'_>, selection: &Selection) -> Result<Vec<Suggest
 		match suggestion.conversion {
 			Conversion::Goal => {
 				let target = item.edits.target.or(suggestion.proposed.target);
-				let date = item.edits.target_date.or(suggestion.proposed.target_date);
+				let date = item.edits.target_date(&suggestion);
 				let category = CategoryId::new(suggestion.subject_id.as_str());
 				suggestion.goal_preview = super::goal::preview(inputs, &category, target, date)?;
 			}
@@ -139,11 +150,7 @@ pub fn preview(inputs: &Inputs<'_>, selection: &Selection) -> Result<Vec<Suggest
 					.kind
 					.filter(|kind| Some(*kind) != suggestion.proposed.kind)
 				{
-					let category = CategoryId::new(suggestion.subject_id.as_str());
-					let (change, effects) = super::kind::change_to(inputs, &category, Some(kind))?;
-					suggestion.proposed.kind = Some(kind);
-					suggestion.kind_change = Some(change);
-					suggestion.effects = effects;
+					super::kind::choose(inputs, &mut suggestion, kind)?;
 				}
 			}
 			Conversion::Report | Conversion::Bill => {}
@@ -216,7 +223,8 @@ fn kind_rows(
 	Ok(rows)
 }
 
-/// (d) MIG-6.5: the Veritas-only name and icon, and what they were.
+/// (d) MIG-6.5: the Veritas-only name and icon, and what they were. Nothing
+/// when the bill would look the same.
 fn bill_rows(
 	inputs: &Inputs<'_>,
 	suggestion: &Suggestion,
@@ -234,7 +242,10 @@ fn bill_rows(
 		.clone()
 		.or_else(|| suggestion.proposed.display_name.clone())
 		.map(|name| name.trim().to_owned())
-		.filter(|name| !name.is_empty())
+		.filter(|name| {
+			!name.is_empty()
+				&& Some(name) != super::bill::current_name(inputs.data, &schedule).as_ref()
+		})
 		.or_else(|| before.display_name.clone());
 	let icon = edits
 		.icon
@@ -246,6 +257,9 @@ fn bill_rows(
 		&& !is_goal_icon(icon)
 	{
 		return Err(refuse("Choose a symbol or one emoji."));
+	}
+	if display_name == before.display_name && icon == before.icon {
+		return Ok(Vec::new());
 	}
 	let prior = json!({ "display_name": before.display_name, "icon": before.icon });
 	Ok(vec![
@@ -337,7 +351,7 @@ pub(super) fn goal_rows(
 						veritas_domain::end_with_period(&original.name)
 					))
 				})?;
-			let target_date = edits.target_date.or(suggestion.proposed.target_date);
+			let target_date = edits.target_date(suggestion);
 			let mut rows = if original.group == group {
 				Vec::new()
 			} else {

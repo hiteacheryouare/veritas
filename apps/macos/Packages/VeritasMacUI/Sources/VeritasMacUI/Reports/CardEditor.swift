@@ -31,14 +31,17 @@ struct EditorShell<Controls: View, Preview: View>: View {
 	var body: some View {
 		TakeoverDialog(title, scrolls: false, onClose: close) {
 			HStack(spacing: 0) {
-				ScrollView {
-					VStack(alignment: .leading, spacing: Spacing.s4) { controls }
-						.frame(width: Self.controlsWidth - 2 * Spacing.s5, alignment: .topLeading)
-						.padding(.vertical, Spacing.s5)
-						.padding(.leading, Spacing.s5)
-						.frame(maxWidth: .infinity, alignment: .topLeading)
+				ScrollViewReader { scroller in
+					ScrollView {
+						VStack(alignment: .leading, spacing: Spacing.s4) { controls }
+							.frame(width: Self.controlsWidth - 2 * Spacing.s5, alignment: .topLeading)
+							.padding(.vertical, Spacing.s5)
+							.padding(.leading, Spacing.s5)
+							.frame(maxWidth: .infinity, alignment: .topLeading)
+					}
+					.environment(\.editorReveal) { id in Motion.perform(.fast) { scroller.scrollTo(id) } }
+					.scrollBounceBehavior(.basedOnSize)
 				}
-				.scrollBounceBehavior(.basedOnSize)
 				.frame(width: Self.controlsWidth)
 				Divider()
 				preview

@@ -90,15 +90,13 @@ pub struct PendingAccountType {
 	pub label: String,
 }
 
-/// One row of the wizard's Accounts step (MIG-11.1).
+/// One account under "What each account is" (MIG-11.1).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MigrationAccount {
 	/// The type with no pending change applied.
 	pub detected: AccountTypeInfo,
 	/// The type with the pending change applied.
 	pub chosen: AccountTypeInfo,
-	/// MIG-11.4's Confirm line, when the type changed.
-	pub change_line: Option<String>,
 }
 
 pub(crate) fn info(view: &AccountTypeView, moved: core::MovedInto) -> AccountTypeInfo {
@@ -212,35 +210,9 @@ impl Session {
 				Ok(detected
 					.iter()
 					.zip(&chosen)
-					.map(|(detected, chosen)| {
-						let pinned = pins.iter().any(|(id, _)| *id == detected.account);
-						let change_line = if !pinned {
-							None
-						} else if chosen.account_type != detected.account_type {
-							Some(format!(
-								"{} changes from {} to {} and is listed under {}.",
-								chosen.name,
-								detected.account_type.title(),
-								chosen.account_type.title(),
-								chosen.account_type.group_title()
-							))
-						} else if chosen.label != detected.label {
-							chosen.label.map(|label| {
-								format!(
-									"{} is labeled {} and stays under {}.",
-									chosen.name,
-									core::label_title(label),
-									chosen.account_type.group_title()
-								)
-							})
-						} else {
-							None
-						};
-						MigrationAccount {
-							detected: info(detected, core::MovedInto::default()),
-							chosen: info(chosen, core::MovedInto::default()),
-							change_line,
-						}
+					.map(|(detected, chosen)| MigrationAccount {
+						detected: info(detected, core::MovedInto::default()),
+						chosen: info(chosen, core::MovedInto::default()),
 					})
 					.collect())
 			})

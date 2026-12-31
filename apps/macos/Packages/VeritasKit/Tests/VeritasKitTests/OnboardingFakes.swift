@@ -27,6 +27,15 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	@Guarded private(set) var undone = 0
 	@Guarded private(set) var redone = 0
 	@Guarded var accountRows: [(id: String, name: String)] = [("checking", "Checking"), ("savings-account", "Savings")]
+	@Guarded var closedAccounts: Set<String> = []
+	@Guarded var billRows: [BillSummary] = []
+	@Guarded private(set) var isClosed = false
+	/// What's wrong with the budget's file, and what the next try at saving finds once its gate opens.
+	@Guarded var notice: DocumentNotice?
+	@Guarded var noticeAfterRetry: DocumentNotice?
+	@Guarded var retryGate: ImportGate?
+	/// Holds the next list of accounts until it's let go.
+	@Guarded var accountsGate: ImportGate?
 	@Guarded private(set) var commands: [Command] = []
 	/// MIG-1.1: whether the core would say the upgrade offer is due.
 	@Guarded var offerDue = false
@@ -71,12 +80,23 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		let accounts = accountRows.map { SidebarAccount(id: $0.id, name: $0.name, balance: 0) }
-		return BudgetOverview(name: name, document: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, canUndo: canUndo, canRedo: canUndo, accountGroups: [SidebarGroup(name: "Cash", accounts: accounts)])
+		let accounts = accountRows.map { SidebarAccount(id: $0.id, name: $0.name, balance: 0, isInactive: closedAccounts.contains($0.id)) }
+		return BudgetOverview(name: name, document: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, documentNotice: notice, canUndo: canUndo, canRedo: canUndo, accountGroups: [SidebarGroup(name: "Cash", accounts: accounts)])
+	}
+
+	func retrySave() async {
+		guard let gate = retryGate else { return }
+		retryGate = nil
+		await gate.wait()
+		notice = noticeAfterRetry
 	}
 
 	func accounts() async throws -> AccountList {
-		AccountList(accounts: accountRows.map {
+		if let gate = accountsGate {
+			accountsGate = nil
+			await gate.wait()
+		}
+		return AccountList(accounts: accountRows.map {
 			AccountDetail(id: $0.id, name: $0.name, offBudget: false, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil)
 		}, groups: [])
 	}
@@ -127,7 +147,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 		}
 	}
 
-	func bills(today: String) async throws -> [BillSummary] { [] }
+	func bills(today: String) async throws -> [BillSummary] { billRows }
 
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
 		let row = ImportPreviewRow(
@@ -140,6 +160,9 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 		)
 	}
 	func migrationOfferDue(today: String) async throws -> Bool { offerDue }
+	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] {
+		offerDue ? [suggestion("goal:trip", .goal, name: "Trip", confidence: .preTicked, target: 100_000)] : []
+	}
 	func ynabTransferPairs() async throws -> [CsvTransferPair] { ynabPairs }
 	func undo() async throws { undone += 1 }
 	func redo() async throws { redone += 1 }
@@ -151,7 +174,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	}
 	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
-	func close() async {}
+	func close() async { isClosed = true }
 }
 
 final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
@@ -180,6 +203,10 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var openError: FfiError?
 	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
 	@Guarded var importGate: ImportGate?
+	/// What the next budget it reads has in it.
+	@Guarded var prepare: (@Sendable (OnboardingSession) -> Void)?
+	/// Holds the next draft's save.
+	@Guarded var saveGate: ImportGate?
 	/// Handed to the next budget this library opens, so a test can act while it is open but not yet taken.
 	@Guarded var openedGate: ImportGate?
 	@Guarded var ynabGate: ImportGate?
@@ -215,11 +242,14 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		return draft(of: session)
 	}
 
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft { draft(of: OnboardingSession(name: budget.name)) }
+
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
 		if let createError { throw createError }
 		created.append(budget)
 		session = OnboardingSession(name: budget.name)
 		if let accountRows { session.accountRows = accountRows }
+		prepare?(session)
 		return session
 	}
 
@@ -230,6 +260,9 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		openedGate = nil
 		let draft = ReadyDraft(session)
 		draft.saveErrors = saveErrors
+		draft.saveGate = saveGate
+		saveGate = nil
+		prepare?(session)
 		saveErrors = []
 		drafts.append(draft)
 		self.session = session
@@ -297,4 +330,14 @@ extension OnboardingLibrary {
 			dateOrderUsed: .yearMonthDay, symbol: "$", findings: [], findingCount: 0, paymentReview: [], paymentTotal: 0, paymentText: "", refused: []
 		)
 	}
+}
+
+/// One of the budget's schedules, as the core lists it.
+func filedBill(_ id: String, _ filing: BillFiling, isEnded: Bool = false) -> BillSummary {
+	let isIncome = filing == .paycheck
+	return BillSummary(
+		id: id, name: id, payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil,
+		scheduledAmount: isIncome ? 200_000 : -4_000, isIncome: isIncome, flow: isIncome ? .in : .out, autoPost: false, nextDate: "2027-02-01",
+		state: isEnded ? .ended : .active, status: isEnded ? .completed : .upcoming, isEnded: isEnded, draft: nil, customRule: false, filing: filing, allowedFilings: [filing]
+	)
 }

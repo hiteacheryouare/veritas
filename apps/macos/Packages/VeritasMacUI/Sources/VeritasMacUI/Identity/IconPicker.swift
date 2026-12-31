@@ -9,6 +9,7 @@ import VeritasKit
 struct IconPicker: View {
 	@State private var model: IconPickerModel
 	let name: String
+	let takesPictures: Bool
 	let save: (IconChoice) async -> String?
 	@State private var isChoosingFile = false
 	@State private var isDropTargeted = false
@@ -25,8 +26,9 @@ struct IconPicker: View {
 	/// Half a row shows at the bottom, so it reads as more to scroll to.
 	static let gridHeight: CGFloat = 280
 
-	init(name: String, icon: IconChoice, model: IconPickerModel? = nil, save: @escaping (IconChoice) async -> String?) {
+	init(name: String, icon: IconChoice, takesPictures: Bool = true, model: IconPickerModel? = nil, save: @escaping (IconChoice) async -> String?) {
 		self.name = name
+		self.takesPictures = takesPictures
 		self.save = save
 		_model = State(initialValue: model ?? IconPickerModel(icon))
 	}
@@ -36,7 +38,7 @@ struct IconPicker: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				preview
 				Picker("Icon", selection: $model.tab) {
-					ForEach(IconPickerModel.Tab.allCases, id: \.self) { tab in
+					ForEach(IconPickerModel.Tab.allCases.filter { takesPictures || $0 != .image }, id: \.self) { tab in
 						Text(IconWords.tab(tab)).tag(tab)
 					}
 				}
@@ -66,7 +68,7 @@ struct IconPicker: View {
 				.disabled(model.isReading)
 				.accessibilityIdentifier("iconPicker.save")
 		}
-		.onPasteCommand(of: IconPickerModel.pictureTypes, perform: { model.takeImage(from: $0) })
+		.onPasteCommand(of: takesPictures ? IconPickerModel.pictureTypes : [], perform: { model.takeImage(from: $0) })
 		.fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.image]) { result in
 			guard case .success(let file) = result else { return }
 			model.takeImage(at: file)

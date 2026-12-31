@@ -1,9 +1,9 @@
 import Foundation
 import VeritasCore
 
-/// A budget read from another app's file and not saved yet: a working copy on this Mac with no `.veritas` file.
+/// A budget made or read from another app's file and not saved yet: a working copy on this Mac with no `.veritas` file.
 public protocol BudgetDraft: AnyObject, Sendable {
-	/// To look at. Nothing is changed through it before the draft is saved.
+	/// To look at, and for a CSV to be imported into. What it changes is saved with the draft or goes with it.
 	var session: any BudgetSession { get }
 	/// Saves it to `document` and gives the session a window opens. When that
 	/// fails nothing is lost, and it can be saved somewhere else.

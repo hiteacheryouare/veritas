@@ -159,10 +159,11 @@ struct StepScroll<Content: View, Accessory: View, Actions: View>: View {
 					.scrollBounceBehavior(.basedOnSize)
 					.onScrollGeometryChange(for: Bool.self) { geometry in
 						geometry.contentSize.height > geometry.containerSize.height + 1
-							&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
+							&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - Spacing.s5 - 1
 					} action: { _, under in
 						isUnderFooter = under
 					}
+					.scrollIndicatorsFlash(onAppear: true)
 				}
 			}
 			VStack(alignment: .leading, spacing: 0) {

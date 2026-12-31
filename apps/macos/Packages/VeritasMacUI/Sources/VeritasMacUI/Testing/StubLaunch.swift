@@ -105,6 +105,7 @@ struct StubLibrary: BudgetLibrary {
 	var otherMac: StubOtherMac?
 	var troubles = StubTroubles()
 	var interest = StubInterest.Scene.plain
+	var hasLongNames = false
 
 	static let leaseSince = Date().addingTimeInterval(-3_600)
 	let storage = StubStorage()
@@ -132,6 +133,7 @@ struct StubLibrary: BudgetLibrary {
 		let session = StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
 		session.troubles = troubles
 		session.interestStore.scene = interest
+		session.upgradeStore.hasLongNames = hasLongNames
 		session.interestStore.payment = session.lastLoanPayment
 		if let booked = interest.bookedUnpaid { session.accountStore.addLoanInterest(booked, on: StubInterest.unpaidDate, notes: "Unpaid interest to match Loan details", cleared: interest == .unpaidBooked) }
 		if let charge = interest.bankCharge { session.accountStore.addLoanCharge(charge, on: "2026-10-14") }
@@ -173,7 +175,13 @@ struct StubLibrary: BudgetLibrary {
 
 	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		if let importError { throw importError }
-		return StubDraft(session: StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals))
+		let session = StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
+		session.upgradeStore.hasLongNames = hasLongNames
+		return StubDraft(session: session)
+	}
+
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft {
+		StubDraft(session: StubSession(readOnly: readOnly, name: budget.name, groups: []))
 	}
 
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
@@ -301,7 +309,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let billStore = StubBills()
 	private let ruleStore = StubRules()
 	private let forecastStore = StubForecast()
-	private let upgradeStore = StubUpgrade()
+	fileprivate let upgradeStore = StubUpgrade()
 	private let identityStore = StubIdentity()
 	private let csvStore = StubCsv()
 	private let proposalStore = StubProposals()
@@ -611,7 +619,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {
-		try accountStore.migrationAccounts(pending: pending)
+		upgradeStore.lengthening(try accountStore.migrationAccounts(pending: pending))
 	}
 
 	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo {

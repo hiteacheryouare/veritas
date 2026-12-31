@@ -99,25 +99,32 @@ struct JoinedSentenceWordsTests {
 		#expect(plan == ["The register file has 3 rows, and we won't import any of them. We'll create 1 account and 1 envelope."])
 	}
 
-	@Test func aKindChangeReadsTheSameForOneMoveOrMany() {
-		let one = MigrationKindChange(rows: 2, transfers: 1, amount: 38_550, purchases: 1, kind: .debtPrincipal)
-		#expect(UpgradeWords.kindChange(one, format: MoneyFormat(), reverting: false)
-			== "1 move of 385.50 between accounts will count as debt paydown instead of spending, and 1 purchase will be flagged as misfiled.")
-		let many = MigrationKindChange(rows: 5, transfers: 3, amount: 115_650, purchases: 2, kind: .savings)
-		#expect(UpgradeWords.kindChange(many, format: MoneyFormat(), reverting: true)
-			== "3 moves between accounts, 1,156.50 in all, will count as spending again instead of savings, and 2 purchases will no longer be flagged as misfiled.")
+	/// docs/finance/migration.md MIG-5.4.
+	@Test func aKindChangeSaysEveryChangeInTheRow() {
+		func words(rows: UInt32, transfers: UInt32, amount: Int64 = 0, purchases: UInt32 = 0, kind: CategoryKind = .debtPrincipal) -> String {
+			UpgradeWords.kindChange(MigrationKindChange(rows: rows, transfers: transfers, amount: amount, purchases: purchases, kind: kind), format: MoneyFormat())
+		}
+		#expect(words(rows: 12, transfers: 12, amount: 300_000) == "12 past moves ($3,000.00) will count as debt paydown instead of spending, in past reports too.")
+		#expect(words(rows: 1, transfers: 1, amount: 25_000, kind: .savings) == "1 past move ($250.00) will count as savings instead of spending, in past reports too.")
+		#expect(words(rows: 14, transfers: 10, amount: 300_000, purchases: 3)
+			== "10 past moves ($3,000.00) will count as debt paydown instead of spending, in past reports too. 3 purchases will be flagged as misfiled. 14 entries will change.")
+		#expect(words(rows: 1, transfers: 0, purchases: 1) == "1 purchase will be flagged as misfiled, in past reports too.")
+		#expect(words(rows: 4, transfers: 0) == "4 entries will change, in past reports too.")
 	}
 
-	@Test func aKindChangeCountsEntriesOnlyWhenOthersChangeToo() {
+	@Test func aRevertedKindReadsTheSameForOneMoveOrMany() {
+		let format = MoneyFormat()
+		let one = MigrationKindChange(rows: 2, transfers: 1, amount: 38_550, purchases: 1, kind: .debtPrincipal)
+		#expect(UpgradeWords.kindRevert(one, format: format)
+			== "1 move of 385.50 between accounts will count as spending again instead of debt paydown, and 1 purchase will no longer be flagged as misfiled.")
+		let many = MigrationKindChange(rows: 5, transfers: 3, amount: 115_650, purchases: 2, kind: .savings)
+		#expect(UpgradeWords.kindRevert(many, format: format)
+			== "3 moves between accounts, 1,156.50 in all, will count as spending again instead of savings, and 2 purchases will no longer be flagged as misfiled.")
 		let others = MigrationKindChange(rows: 4, transfers: 2, amount: 77_100, purchases: 0, kind: .debtPrincipal)
-		#expect(UpgradeWords.kindChange(others, format: MoneyFormat(), reverting: false)
-			== "4 entries will change: 2 moves between accounts, 771.00 in all, will count as debt paydown instead of spending.")
+		#expect(UpgradeWords.kindRevert(others, format: format)
+			== "4 entries will change: 2 moves between accounts, 771.00 in all, will count as spending again instead of debt paydown.")
 		let single = MigrationKindChange(rows: 1, transfers: 0, amount: 0, purchases: 0, kind: .debtPrincipal)
-		#expect(UpgradeWords.kindChange(single, format: MoneyFormat(), reverting: false) == "1 entry will change.")
-		let purchases = MigrationKindChange(rows: 3, transfers: 0, amount: 0, purchases: 3, kind: .savings)
-		#expect(UpgradeWords.kindChange(purchases, format: MoneyFormat(), reverting: false) == "3 purchases will be flagged as misfiled.")
-		let purchase = MigrationKindChange(rows: 1, transfers: 0, amount: 0, purchases: 1, kind: .savings)
-		#expect(UpgradeWords.kindChange(purchase, format: MoneyFormat(), reverting: true) == "1 purchase will no longer be flagged as misfiled.")
+		#expect(UpgradeWords.kindRevert(single, format: format) == "1 entry will change.")
 	}
 
 	@Test func aNameThatEndsASentenceKeepsItsOwnMark() {
@@ -138,7 +145,7 @@ struct JoinedSentenceWordsTests {
 
 	@Test func aRevertWhoseEntriesAreAllGoneSaysNothingChanges() {
 		let none = MigrationKindChange(rows: 0, transfers: 0, amount: 0, purchases: 0, kind: .debtPrincipal)
-		#expect(UpgradeWords.kindChange(none, format: MoneyFormat(), reverting: true) == "No entries will change.")
+		#expect(UpgradeWords.kindRevert(none, format: MoneyFormat()) == "No entries will change.")
 	}
 
 	@Test func aGoalsLinesCoverEachMixOfPaceAndReachedMonth() {

@@ -8,9 +8,11 @@ public struct ImportedBudget: Hashable, Sendable {
 	public let overview: BudgetOverview
 	/// `nil` when the month couldn't be read. The budget can still be saved.
 	public let sheet: BudgetMonth?
+	/// The ones still going, as the core files them (BL-7). Scheduled transactions aren't counted.
 	public let bills: Int
+	public let paychecks: Int
 
-	public var accounts: Int { overview.accounts.count }
+	public var accounts: Int { overview.accounts.filter { !$0.isInactive }.count }
 	public var envelopes: Int {
 		sheet?.groups.filter { !$0.isIncome && !$0.hidden }.reduce(0) { $0 + $1.envelopes.filter { !$0.hidden }.count } ?? 0
 	}
@@ -20,7 +22,9 @@ public struct ImportedBudget: Hashable, Sendable {
 		let today = WorkspaceModel.today()
 		overview = try await session.overview()
 		sheet = try? await session.budgetMonth(BudgetScreenModel.currentMonth(), today: today)
-		bills = (try? await session.bills(today: today))?.count ?? 0
+		let current = ((try? await session.bills(today: today)) ?? []).filter { !$0.isEnded }
+		bills = current.filter { $0.filing == .bill }.count
+		paychecks = current.filter { $0.filing == .paycheck }.count
 		let own = overview.name?.trimmingCharacters(in: .whitespaces) ?? ""
 		name = own.isEmpty ? fallback : own
 	}
@@ -72,6 +76,8 @@ public final class OnboardingFlow: Identifiable {
 		case bankFile
 		/// Where backups go. Skipping it leaves a banner asking until a folder is set.
 		case backups
+		/// What an import can set up. It's there only when there's something to put on it.
+		case upgrade
 		case assign
 	}
 
@@ -101,6 +107,8 @@ public final class OnboardingFlow: Identifiable {
 	public let lesson = BudgetLesson()
 	public let picks = EnvelopePicks()
 	public private(set) var assign: AssignModel?
+	/// The upgrade page's list, once the budget is saved and there's something on it (MIG-1.1).
+	public private(set) var upgrade: UpgradeModel?
 	public private(set) var step: Step
 	public var source = Source.fresh
 	public var experience = Experience.new
@@ -130,9 +138,11 @@ public final class OnboardingFlow: Identifiable {
 	public let bringing: String?
 	/// The experience question is answered and the budget is still coming in.
 	public private(set) var isWaitingForBudget = false
+	/// The transfer pairs of a YNAB import are showing over the step, before the upgrade page.
+	private var isWaitingForPairs = false
 
 	/// The flow is working, or the workspace is opening a budget for it, such as a retry from the error alert.
-	public var isBusy: Bool { isWorking || workspace.phase == .working || workspace.isImportingBudget }
+	public var isBusy: Bool { isWorking || isWaitingForPairs || upgrade?.isApplying == true || workspace.phase == .working || workspace.isImportingBudget }
 	public private(set) var problem: String?
 	/// A budget exists, so the steps that made it can't be walked back through.
 	public private(set) var hasBudget = false
@@ -157,6 +167,7 @@ public final class OnboardingFlow: Identifiable {
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let library: any BudgetLibrary
 	@ObservationIgnored private var reading: Task<any BudgetDraft, any Error>?
+	@ObservationIgnored private var saving: Task<WorkspaceModel.FirstSave, Never>?
 	/// The last file that filled the preview.
 	@ObservationIgnored private var arrivedFile: AnyHashable?
 	/// What an import read, until it's saved.
@@ -246,9 +257,10 @@ public final class OnboardingFlow: Identifiable {
 		if entry == .finishSetup { return [.assign] }
 		if entry == .bringing { return [.experience] }
 		let backups: [Step] = asksForBackupFolder ? [.backups] : []
-		if entry == .importing { return [.save] + backups }
+		let upgrades: [Step] = upgrade == nil ? [] : [.upgrade]
+		if entry == .importing { return [.save] + backups + upgrades }
 		var path: [Step] = [.hello, .source]
-		if isImport { return path + [.importFile, .save] + backups }
+		if isImport { return path + [.importFile, .save] + backups + upgrades }
 		path.append(.experience)
 		if experience != .experienced { path.append(.lesson) }
 		path += [.basics, .income, .paycheckSavings, .accounts, .save, .envelopes]
@@ -318,6 +330,11 @@ public final class OnboardingFlow: Identifiable {
 		case .assign:
 			guard await assign?.commitAll() != false else { return }
 			finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
+		case .backups:
+			await moveToUpgrade()
+		case .upgrade:
+			guard requireOwnBudget(), await upgrade?.setUp() != false else { return }
+			finishImport()
 		case .source where source.opensFilePanel:
 			finish(.dismissed)
 			workspace.start(from: source)
@@ -339,9 +356,39 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	/// "Skip for now": the budget is made without a backup folder.
-	public func skipBackupFolder() {
-		guard step == .backups, !isBusy else { return }
+	public func skipBackupFolder() async {
+		guard step == .backups, !isBusy, !isAdvancing else { return }
+		isAdvancing = true
+		defer { isAdvancing = false }
+		await moveToUpgrade()
+	}
+
+	/// "Skip" on the upgrade page: nothing on it is set up, and Budget › Upgrade to Veritas Features… still has it.
+	public func skipUpgrade() {
+		guard step == .upgrade, !isBusy else { return }
+		finishImport()
+	}
+
+	/// An import ends on the upgrade page, with its transfer pairs answered first. The step before it stays up until
+	/// the list is ready. Every other budget, and an import with nothing to set up, just moves on.
+	private func moveToUpgrade() async {
+		if isImport, upgrade == nil, ownsOpenBudget {
+			guard !workspace.showHeldPairs() else {
+				isWaitingForPairs = true
+				return
+			}
+			isWorking = true
+			defer { isWorking = false }
+			upgrade = await workspace.upgradePage()
+		}
 		moveOn()
+	}
+
+	/// The transfer pairs sheet closed.
+	func pairsAnswered() async {
+		guard isWaitingForPairs else { return }
+		isWaitingForPairs = false
+		await moveToUpgrade()
 	}
 
 	/// "I'll do this later": ends with the budget made and the first assignment left for the Budget screen.
@@ -485,6 +532,11 @@ public final class OnboardingFlow: Identifiable {
 		reading = nil
 		isReading = false
 		isArriving = false
+		// A save under way finishes first, with the paycheck a new budget gets: the copy it's writing from is the draft.
+		switch await saving?.value {
+		case .opened, .savedOnly: draft = nil
+		case .declined, .failed, nil: break
+		}
 		let unsaved = draft
 		draft = nil
 		if !hasBudget { found = nil }
@@ -537,18 +589,30 @@ public final class OnboardingFlow: Identifiable {
 		defer { isWorking = false }
 		saveFailure = nil
 		saveLocation = document
-		let deposit = await paycheckAmount()
-		let outcome = await workspace.firstSave { [draft, newBudget, library] in
-			if let draft { return try await draft.save(to: document) }
-			guard let newBudget else { throw CancellationError() }
-			return try await library.createBudget(newBudget, saveAs: document)
+		let task = Task { [workspace, draft, newBudget, library] in
+			let deposit = await paycheckAmount()
+			let outcome = await workspace.firstSave {
+				if let draft { return try await draft.save(to: document) }
+				guard let newBudget else { throw CancellationError() }
+				return try await library.createBudget(newBudget, saveAs: document)
+			}
+			// A window that closes now waits for the rest of what was typed too.
+			if case .opened = outcome { await finishSaving(depositing: deposit) }
+			return outcome
 		}
+		saving = task
+		let outcome = await task.value
+		saving = nil
 		switch outcome {
 		case .declined: return
 		case .failed(let error): return show(saveError: error)
 		case .savedOnly: return finish(.dismissed)
 		case .opened: break
 		}
+		if asksForBackupFolder || !isImport { moveOn() } else { await moveToUpgrade() }
+	}
+
+	private func finishSaving(depositing deposit: Int64?) async {
 		draft = nil
 		ownedDocument = workspace.overview?.document
 		hasBudget = true
@@ -558,7 +622,6 @@ public final class OnboardingFlow: Identifiable {
 		} else {
 			await finishCreating(depositing: deposit)
 		}
-		moveOn()
 	}
 
 	private func show(saveError error: any Error) {

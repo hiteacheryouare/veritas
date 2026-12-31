@@ -68,6 +68,7 @@ struct OnboardingView: View {
 		case .importFile: source == .ynab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title
 		case .backups: OnboardingWords.Backups.title
 		case .save: OnboardingWords.Save.title
+		case .upgrade: UpgradeWords.title
 		case .experience: OnboardingWords.Experience.title
 		case .lesson: LessonWords.headline(.payday)
 		case .basics: OnboardingWords.Basics.title
@@ -87,6 +88,7 @@ struct OnboardingView: View {
 		case .importFile: ImportStep(flow: flow, chooseZip: chooseZip)
 		case .backups: BackupsStep(flow: flow, advance: advance)
 		case .save: SaveBudgetStep(flow: flow, advance: advance)
+		case .upgrade: if let upgrade = flow.upgrade { UpgradeStep(flow: flow, model: upgrade, advance: advance) }
 		case .experience: ExperienceStep(flow: flow, advance: advance)
 		case .lesson: LessonStep(flow: flow, advance: advance)
 		case .basics: BasicsStep(flow: flow, advance: advance)

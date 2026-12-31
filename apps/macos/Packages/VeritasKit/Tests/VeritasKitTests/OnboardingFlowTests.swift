@@ -582,6 +582,99 @@ struct OnboardingFlowTests {
 		#expect(workspace.destination == .screen(.budget))
 	}
 
+	/// BL-7: a bill and a paycheck are what the core files as one, and only while they're still going.
+	@Test func theSaveStepCountsBillsAndPaychecksStillGoingAndOpenAccounts() async throws {
+		library.prepare = { session in
+			session.accountRows += [("old", "Old Savings")]
+			session.closedAccounts = ["old"]
+			session.billRows = (1...6).map { filedBill("bill-\($0)", .bill) }
+				+ [filedBill("pay", .paycheck), filedBill("transfer", .scheduled), filedBill("done", .bill, isEnded: true)]
+		}
+		let flow = try await openImportStep()
+		await flow.importActualZip(Self.export)
+		let found = try #require(flow.found)
+		#expect((found.accounts, found.bills, found.paychecks) == (2, 6, 1))
+	}
+
+	/// The window can close while the first save is still writing. The copy it writes from stays until it's done.
+	@Test(arguments: [true, false]) func closingTheWindowWaitsForTheSaveUnderWay(works: Bool) async throws {
+		let gate = ImportGate()
+		library.saveGate = gate
+		if !works { library.saveErrors = [DocumentError.io("No room")] }
+		let flow = try await openImportStep()
+		await flow.importActualZip(Self.export)
+		let draft = try #require(library.drafts.first)
+		let saving = Task { await flow.advance() }
+		await eventually { gate.isWaiting }
+		var hasClosed = false
+		let closing = Task {
+			await workspace.closeWindow()
+			hasClosed = true
+		}
+		for _ in 0..<20 { await Task.yield() }
+		#expect(!draft.isDiscarded && !hasClosed)
+		gate.open()
+		await saving.value
+		await closing.value
+		#expect(draft.isDiscarded == !works, "only a budget that wasn't saved goes")
+		#expect(workspace.phase == .empty && workspace.session == nil && workspace.onboarding == nil)
+		#expect(library.session.isClosed == works)
+	}
+
+	/// A new budget's paycheck is written once it's open, so a window that closes then waits for that too.
+	@Test func closingTheWindowKeepsTheNewBudgetsPaycheck() async throws {
+		let gate = ImportGate()
+		library.prepare = { $0.accountsGate = gate }
+		let flow = try await startFlow()
+		await walk(flow, to: .income)
+		flow.paycheckText = "2,000"
+		flow.cadence = .weekly
+		await walk(flow, to: .save)
+		let saving = Task { await flow.advance() }
+		await eventually { gate.isWaiting }
+		#expect(workspace.phase == .open, "open, with the paycheck still to come")
+		var hasClosed = false
+		let closing = Task {
+			await workspace.closeWindow()
+			hasClosed = true
+		}
+		for _ in 0..<20 { await Task.yield() }
+		#expect(!hasClosed && !library.session.isClosed)
+		gate.open()
+		await saving.value
+		await closing.value
+		#expect(library.session.commands.contains(.createPaycheckBill(amount: 200_000, cadence: .weekly, accountId: "checking", nextPayday: nil)))
+		#expect(library.session.isClosed && workspace.phase == .empty && workspace.onboarding == nil)
+	}
+
+	/// The save first looks for the open budget's file. When the window closes during that, nobody can answer about a deleted one.
+	@Test func closingTheWindowAsksNothingAboutAFileFoundDeletedMeanwhile() async throws {
+		let real = await openBudget(named: "Real"), gate = ImportGate()
+		real.notice = .inTrash(name: "Real")
+		real.noticeAfterRetry = .deleted(name: "Real")
+		real.retryGate = gate
+		await workspace.refresh()
+		try #require(workspace.trouble?.isDeleted == false)
+		let flow = try await openImportStep()
+		await flow.importActualZip(Self.export)
+		let draft = try #require(library.drafts.first)
+		let saving = Task { await flow.advance() }
+		await eventually { gate.isWaiting }
+		var hasClosed = false
+		let closing = Task {
+			await workspace.closeWindow()
+			hasClosed = true
+		}
+		for _ in 0..<20 { await Task.yield() }
+		gate.open()
+		await eventually { hasClosed || workspace.isAskingToReplaceDeleted }
+		#expect(!workspace.isAskingToReplaceDeleted)
+		workspace.answerReplacingDeleted(false)
+		await saving.value
+		await closing.value
+		#expect(real.isClosed && !draft.isDiscarded && library.session.isClosed && workspace.phase == .empty)
+	}
+
 	@Test func anImportCountsAsHavingBudgetedALittleUnlessThePersonHasSaid() async throws {
 		let hints = FirstTimeHints(defaults: defaults, preferences: defaults)
 		let turnedDown = try await openImportStep()

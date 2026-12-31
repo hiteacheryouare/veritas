@@ -9,11 +9,17 @@ final class ReadyDraft: BudgetDraft, @unchecked Sendable {
 	@Guarded var saveErrors: [any Error] = []
 	@Guarded private(set) var triedToSaveTo: [URL] = []
 	@Guarded private(set) var isDiscarded = false
+	/// Holds the next save until it's let go.
+	@Guarded var saveGate: ImportGate?
 
 	init(_ session: any BudgetSession) { self.session = session }
 
 	func save(to document: URL) async throws -> any BudgetSession {
 		triedToSaveTo.append(document)
+		if let gate = saveGate {
+			saveGate = nil
+			await gate.wait()
+		}
 		if !saveErrors.isEmpty { throw saveErrors.removeFirst() }
 		return session
 	}
@@ -42,20 +48,21 @@ extension BudgetLibrary {
 
 /// An import by someone who goes straight through: read, saved where the panel says, and opened.
 extension WorkspaceModel {
-	func importActualZip(_ zip: URL) async {
+	func importActualZip(_ zip: URL, skippingUpgrade: Bool = true) async {
 		await startImport(ofActualZip: zip)
-		await saveImport()
+		await saveImport(skippingUpgrade: skippingUpgrade)
 	}
 
-	func createYnabBudget(name: String, request: YnabRequest) async {
+	func createYnabBudget(name: String, request: YnabRequest, skippingUpgrade: Bool = true) async {
 		await startImport(ofYnab: request, named: name)
-		await saveImport()
+		await saveImport(skippingUpgrade: skippingUpgrade)
 	}
 
-	func saveImport() async {
+	func saveImport(skippingUpgrade: Bool = true) async {
 		guard let flow = onboarding, flow.entry == .importing else { return }
 		await flow.advance()
-		if flow.step == .backups { flow.skipBackupFolder() }
+		if flow.step == .backups { await flow.skipBackupFolder() }
+		if skippingUpgrade { flow.skipUpgrade() }
 	}
 }
 
