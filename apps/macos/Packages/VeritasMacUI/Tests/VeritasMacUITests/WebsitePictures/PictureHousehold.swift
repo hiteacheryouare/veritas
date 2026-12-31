@@ -184,11 +184,11 @@ enum PictureHousehold {
 		let checking = Pin.account(id: try account("Checking"))
 		if !workspace.isPinned(checking) { workspace.togglePin(checking) }
 
-		for name in ["Savings", "Brokerage", "Mortgage", "Car Loan"] {
+		for name in ["Savings", "Brokerage", "Mortgage", "Car Loan", "Credit Card"] {
 			let register = RegisterModel(workspace: workspace, scope: .account(accountId: try account(name)))
-			await register.load()
-			try #require(register.loadedRows.count < RegisterModel.pageSize, "\(name) fits one page")
-			let settled = register.loadedRows.filter { !$0.cleared && $0.date < "2026-12-10" }.map(\.id)
+			await register.setFilter { $0.status = .uncleared; $0.to = "2026-12-09" }
+			try #require(register.total < RegisterModel.pageSize, "\(name)'s older open rows fit one page")
+			let settled = register.loadedRows.map(\.id)
 			if !settled.isEmpty { try #require(await register.setCleared(settled, true), "\(name)'s older rows are cleared") }
 		}
 
