@@ -31,7 +31,7 @@ enum PagePictures {
 					GoalsScreen(workspace: workspace, goals: goals)
 				}
 				defer { window.close() }
-				try await Picture.take("goals", [.light, .dark], in: window)
+				try await Picture.take("goals", [.light, .dark], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 390)))
 			}
 		},
 		WebsitePicture(name: "goal-reached", appearances: [.light]) {
@@ -45,7 +45,7 @@ enum PagePictures {
 					GoalsScreen(workspace: workspace, goals: goals)
 				}
 				defer { window.close() }
-				try await Picture.take("goal-reached", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: 520, height: 300)))
+				try await Picture.take("goal-reached", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: 580, height: 285)))
 			}
 		},
 		WebsitePicture(name: "wrapped-story", appearances: [.dark]) {

@@ -129,11 +129,11 @@ enum Picture {
 		for (page, width) in zip(pages, widths) {
 			let box = page.bounds(for: .mediaBox)
 			context.saveGState()
-			context.scaleBy(x: scale, y: scale)
 			context.translateBy(x: x, y: 0)
 			context.scaleBy(x: width / box.width, y: height / box.height)
+			context.translateBy(x: -box.minX, y: -box.minY)
 			context.setFillColor(.white)
-			context.fill(CGRect(origin: .zero, size: box.size))
+			context.fill(box)
 			page.draw(with: .mediaBox, to: context)
 			context.restoreGState()
 			x += width + gap

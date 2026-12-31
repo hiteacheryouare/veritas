@@ -94,9 +94,11 @@ enum PictureHousehold {
 			let goal = try #require(goals.open.first { $0.name == name })
 			try #require(await goals.setIcon(goal, to: icon) { Issue.record("\(name): \($0)") })
 		}
-		let closer = goals.closer(for: try #require(goals.open.first { $0.name == "Vet Bill" }))
-		await closer.open()
-		try #require(await closer.save(having: closer.linesToRead), "the vet bill's goal closes: \(closer.problem ?? "no reason given")")
+		try await AppClock.$override.withValue(AppClock(day: "2025-08-02")) {
+			let closer = goals.closer(for: try #require(goals.open.first { $0.name == "Vet Bill" }))
+			await closer.open()
+			try #require(await closer.save(having: closer.linesToRead), "the vet bill's goal closes: \(closer.problem ?? "no reason given")")
+		}
 
 		func card(_ card: NewCard, design: String) async throws {
 			let look = CardLook(design: design, colorway: 0, picture: nil)
