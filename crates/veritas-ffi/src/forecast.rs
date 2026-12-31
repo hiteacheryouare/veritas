@@ -12,7 +12,7 @@ use veritas_domain::{
 use veritas_engine::currency_text;
 use veritas_forecast::{
 	BandMethod, Certainty, ESTIMATED_SPLIT, EtaStatus, FlowKind, GoalEta, HorizonDifference,
-	KnownFlow, NO_INTEREST_LINE, Projection,
+	INTEREST_FROM_RATE, KnownFlow, NO_ESCROW_YET, NO_INTEREST_LINE, NO_RATE_YET, Projection,
 };
 use veritas_session::forecast::{self as core, ForecastView};
 
@@ -177,11 +177,14 @@ pub struct LoanForecast {
 	pub name: String,
 	/// No usable D76 record, so the split is read from the amounts.
 	pub estimated_from_amounts: bool,
-	/// A known split with no interest line and no rate: interest is 0.
+	/// Interest is 0: a known split with no interest line and no rate, or no
+	/// payment yet and no rate.
 	pub interest_assumed_zero: bool,
 	/// In order: "Estimated from the amounts", "No interest recorded on its last
 	/// payment, so its interest counts as 0", "Escrow taken from {category} {amount}"
-	/// and one "Not repeated: {category} {amount}" per part not repeated.
+	/// and one "Not repeated: {category} {amount}" per part not repeated. A loan
+	/// with a bill and no payment yet says how its interest and escrow are
+	/// counted instead.
 	pub notes: Vec<String>,
 }
 
@@ -711,8 +714,18 @@ fn loans(data: &BudgetData, view: &ForecastView) -> Vec<LoanForecast> {
 			if estimated {
 				notes.push(ESTIMATED_SPLIT.to_owned());
 			}
-			if zero {
+			if flows.never_paid.contains(loan) {
+				let interest = if zero {
+					NO_RATE_YET
+				} else {
+					INTEREST_FROM_RATE
+				};
+				notes.push(interest.to_owned());
+			} else if zero {
 				notes.push(NO_INTEREST_LINE.to_owned());
+			}
+			if flows.no_escrow_known.contains(loan) {
+				notes.push(NO_ESCROW_YET.to_owned());
 			}
 			notes.extend(
 				flows

@@ -71,6 +71,11 @@ pub struct ScheduledFlows {
 	/// taken as 0 (FC-2): "No interest recorded on its last payment, so
 	/// its interest counts as 0". The flag is the core's, so the screen never infers it.
 	pub interest_assumed_zero: Vec<AccountId>,
+	/// Loans forecast from their bill before any payment to them, whose flows
+	/// are `estimated` (FC-2).
+	pub never_paid: Vec<AccountId>,
+	/// The ones among them that can have escrow (LN-3).
+	pub no_escrow_known: Vec<AccountId>,
 	/// Every loan whose payment the forecast splits into flows (FC-2), with
 	/// or without a note.
 	pub loans: Vec<AccountId>,
@@ -94,6 +99,14 @@ pub const NO_INTEREST_LINE: &str =
 
 /// FC-2's label for a loan in `estimated_splits`.
 pub const ESTIMATED_SPLIT: &str = "Estimated from the amounts";
+
+/// FC-2's labels for a loan in `never_paid`: with a rate, with none, and one
+/// in `no_escrow_known`.
+pub const INTEREST_FROM_RATE: &str =
+	"Interest comes from its rate, since no payment is recorded yet";
+pub const NO_RATE_YET: &str =
+	"Interest counts as 0 until you add a rate, since no payment is recorded yet";
+pub const NO_ESCROW_YET: &str = "No escrow is counted until a recorded payment includes some, so any escrow in the bill leaves less for the loan than shown";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct EscrowSource {
@@ -329,6 +342,8 @@ impl Forecaster<'_> {
 			escrow_sources: Vec::new(),
 			estimated_splits: Vec::new(),
 			interest_assumed_zero: Vec::new(),
+			never_paid: Vec::new(),
+			no_escrow_known: Vec::new(),
 			loans: Vec::new(),
 			repeated: BTreeSet::new(),
 		};
@@ -512,6 +527,7 @@ impl Forecaster<'_> {
 		let mut dues = Vec::new();
 		let mut estimated = BTreeSet::new();
 		let mut unread = BTreeSet::new();
+		let mut guessed = BTreeSet::new();
 		for (at, bill) in bills.iter().enumerate() {
 			let unknown = coming.unknown(&bill.schedule, &bill.ledger, &bill.lines)?;
 			for line in &bill.lines {
@@ -523,6 +539,14 @@ impl Forecaster<'_> {
 				}
 				let amount = bill.amount.checked_neg()?;
 				let payments = self.payments_to(&loan)?;
+				if !payments.iter().any(|paid| paid.date <= today) {
+					if bill.goes_on || self.stored_payment(&loan).is_none() {
+						paid.counted.insert(loan.clone());
+					}
+					self.never_paid(&loan, today, result)?;
+					guessed.insert((at, loan));
+					continue;
+				}
 				let found =
 					self.loan_payment(&loan, bill.name.clone(), amount, today, &payments)?;
 				if let Ok(found) = &found
@@ -590,6 +614,12 @@ impl Forecaster<'_> {
 			for line in split.lines.into_iter().filter(known) {
 				let amount = line.amount.minor() * bill.amount.minor().signum();
 				let kind = self.kind_of(line.payee.as_ref(), line.category.as_ref()).0;
+				let is_guess = |loan: &AccountId| guessed.contains(&(at, loan.clone()));
+				let certainty = if line.loan.as_ref().is_some_and(is_guess) {
+					Certainty::Estimate
+				} else {
+					due.certainty
+				};
 				let into = match (&line.loan, &kind) {
 					(Some(loan), _) => Some(loan),
 					(None, FlowKind::Transfer { counterpart }) if amount < 0 => Some(counterpart),
@@ -607,7 +637,7 @@ impl Forecaster<'_> {
 					category: line.category,
 					schedule: Some(bill.schedule.clone()),
 					name: bill.name.clone(),
-					certainty: due.certainty,
+					certainty,
 					row: None,
 				});
 			}
@@ -623,6 +653,29 @@ impl Forecaster<'_> {
 					}),
 			);
 		}
+		Ok(())
+	}
+
+	/// FC-2: a loan with a bill and no payment yet. Its interest comes from its
+	/// rate and its escrow counts as 0.
+	fn never_paid(
+		&self,
+		loan: &AccountId,
+		today: CivilDate,
+		result: &mut ScheduledFlows,
+	) -> Result<(), CoreError> {
+		if result.never_paid.contains(loan) {
+			return Ok(());
+		}
+		let rate = RateHistory::of(self.budget, loan, 12)?.on(today);
+		result.loans.push(loan.clone());
+		if rate.is_none() {
+			result.interest_assumed_zero.push(loan.clone());
+		}
+		if veritas_rules::takes_escrow(self.budget, loan) {
+			result.no_escrow_known.push(loan.clone());
+		}
+		result.never_paid.push(loan.clone());
 		Ok(())
 	}
 

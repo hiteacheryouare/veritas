@@ -697,7 +697,7 @@ fn fc_2_a_mortgage_bill_is_split_not_one_transfer() {
 }
 
 #[test]
-fn fc_2_a_loan_bill_with_no_recorded_payment_is_not_forecast() {
+fn fc_2_a_loan_bill_with_no_recorded_payment_is_the_loans_payment() {
 	let mut book = Book::household();
 	book.opening("LOAN", "2026-12-31", -1_000_000);
 	let rule = schedule(
@@ -718,14 +718,9 @@ fn fc_2_a_loan_bill_with_no_recorded_payment_is_not_forecast() {
 		.push(condition("payee", "is", json!("payee-LOAN")));
 	rule.conditions_json = conditions.to_string();
 	let result = flows(&book);
-	assert!(
-		of(&result, "Car loan").is_empty(),
-		"never one transfer for the whole payment"
-	);
-	assert_eq!(
-		result.unforecast[0].schedule,
-		Some(ScheduleId::new("Car loan"))
-	);
+	assert!(result.unforecast.is_empty(), "{:?}", result.unforecast);
+	assert_eq!(moved(&result, "CHK", "2027-02-10"), -40000);
+	assert_eq!(result.interest_assumed_zero, [acct("LOAN")]);
 }
 
 /// The last payment as the wizard writes it: each part's line recorded in
@@ -1530,4 +1525,99 @@ fn fc_2_a_split_schedule_on_the_loans_side_replaces_the_stored_payment() {
 		assert_eq!(moved(&result, "CHK", on), -40000, "{on}");
 		assert_eq!(moved(&result, "LOAN", on), 40000, "{on}");
 	}
+}
+
+/// Fred's example for FC-2: a loan with a bill, before its first payment.
+fn never_paid(rate: Option<i64>) -> Book {
+	let mut book = paid_from(None, None);
+	let rows = &mut book.budget.transactions;
+	rows.retain(|_, row| row.transfer.is_none());
+	book.budget.account_rates.clear();
+	if let Some(bps) = rate {
+		book.set_rate("LOAN", bps);
+	}
+	label(&mut book, Some(AccountLabel::AutoLoan));
+	let when = (monthly_on("2027-01-01"), "2027-01-01");
+	move_schedule(&mut book, ("CHK", "LOAN"), when, -35_000);
+	book
+}
+
+fn label(book: &mut Book, label: Option<AccountLabel>) {
+	let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+	meta.label = label.map(|label| label.code().to_owned());
+}
+
+#[test]
+fn fc_2_a_loan_never_paid_is_forecast_from_its_bill() {
+	for (rate, owed, worth, months) in [
+		(
+			Some(600),
+			-1_016_133,
+			-716_133,
+			[(5525, 29475), (5378, 29622), (5230, 29770)],
+		),
+		(None, -1_000_000, -700_000, [(0, 35_000); 3]),
+	] {
+		let book = never_paid(rate);
+		let flows = at_year_end(&book);
+		assert!(flows.unforecast.is_empty(), "{:?}", flows.unforecast);
+		assert_eq!(flows.loans, [acct("LOAN")]);
+		assert_eq!(flows.never_paid, [acct("LOAN")]);
+		assert_eq!(flows.interest_assumed_zero.is_empty(), rate.is_some());
+		assert!(flows.no_escrow_known.is_empty(), "a car loan has none");
+		for flow in &flows.flows {
+			assert_eq!(flow.certainty, Certainty::Estimate);
+			assert_eq!(flow.category, None, "nothing says which envelope");
+		}
+		for (on, (interest, principal)) in ["2027-01-01", "2027-02-01", "2027-03-01"]
+			.into_iter()
+			.zip(months)
+		{
+			let on_day = flows.flows.iter().filter(|flow| flow.date == date(on));
+			let spent: i64 = on_day
+				.filter(|flow| flow.kind == FlowKind::Expense)
+				.map(|flow| -flow.amount.minor())
+				.sum();
+			assert_eq!(
+				(spent, moved(&flows, "LOAN", on)),
+				(interest, principal),
+				"{on}"
+			);
+		}
+		let projection = Forecaster::new(&book.budget)
+			.unwrap()
+			.project(date("2026-12-30"), &flows, None)
+			.unwrap();
+		let march = &projection.months[3];
+		assert_eq!(march.balances[&acct("CHK")], cents(300_000));
+		assert_eq!(march.balances[&acct("LOAN")], cents(owed));
+		assert_eq!(march.net_worth, cents(worth));
+	}
+}
+
+#[test]
+fn fc_2_a_mortgage_never_paid_says_no_escrow_is_counted() {
+	let mut book = never_paid(Some(600));
+	for kind in [Some(AccountLabel::Mortgage), None] {
+		label(&mut book, kind);
+		assert_eq!(at_year_end(&book).no_escrow_known, [acct("LOAN")]);
+	}
+
+	book.transfer("CHK", "LOAN", "2026-12-15", -35_000);
+	let paid = at_year_end(&book);
+	assert!(
+		paid.no_escrow_known.is_empty(),
+		"a payment says what it holds"
+	);
+}
+
+#[test]
+fn fc_2_a_one_time_bill_is_forecast_for_a_loan_never_paid() {
+	let mut book = never_paid(Some(600));
+	let once = (json!("2027-01-01"), "2027-01-01");
+	move_schedule(&mut book, ("CHK", "LOAN"), once, -35_000);
+	let flows = at_year_end(&book);
+	assert_eq!(moved(&flows, "CHK", "2027-01-01"), -35_000);
+	assert_eq!(moved(&flows, "LOAN", "2027-01-01"), 29_475);
+	assert_eq!(flows.flows.len(), 2);
 }
