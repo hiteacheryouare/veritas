@@ -134,6 +134,7 @@ Every field that takes a rate.
 | Question | Paying it now? |
 | Its choices | Yes, Not right now |
 | Paying | Payment |
+| Its caption | Principal and interest, plus any escrow |
 | Starting to pay again | First payment |
 | Not paying | Is interest still building? |
 | Its caption | Yes if your statement shows accrued or unpaid interest, even with nothing due. |

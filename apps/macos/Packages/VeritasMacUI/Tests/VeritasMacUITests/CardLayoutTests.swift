@@ -63,6 +63,14 @@ struct CardLayoutTests {
 		#expect(label.width >= whole.width - 0.5 && label.height >= whole.height - 0.5, "\(label) for \(whole)")
 	}
 
+	@Test func voiceOverReadsWhatALoansPaymentIncludes() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		let window = UnshownWindow(size: CGSize(width: TakeoverSize.small.width, height: 240)) { LoanTermsRows(terms: LoanTermsModel(workspace: workspace)) }
+		defer { window.close() }
+		let payment = try await window.element("loan.payment")
+		#expect(payment.value(forKey: "accessibilityHelp") as? String == InterestWords.paymentCaption)
+	}
+
 	/// Filing money in as a paycheck takes the choices from three to two. The window is never shown.
 	@Test func theTypeKeepsTheKeyboardFocusWhenItsChoicesChange() async throws {
 		let host = NSHostingView(rootView: BillTypeRow(filings: [.bill, .paycheck, .scheduled], selection: .constant(.bill)))
