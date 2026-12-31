@@ -71,7 +71,7 @@ public enum DocumentWords {
 	static let copyNotReady = "We couldn't get this budget ready to open. If your Mac's drive is full, free up some space and open it again."
 
 	static func exportNotSaved(_ name: String) -> String {
-		"We couldn't save \(name) in that folder, and any file already there with that name hasn't changed. Export again to a folder you can save in."
+		"We couldn't save \(name) in that folder. Export again to a folder you can save in."
 	}
 
 	static let notWritten = "We couldn't write the file. If its drive is full, free up some space and try again."
