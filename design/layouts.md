@@ -668,7 +668,7 @@ What the median person came for leads. What is one click away is the same click 
 | Automations | What will happen without me | Next scheduled transactions | Rule stages, extra conditions, Paused and Finished | Explainer on scheduled transactions, or on rules |
 | Goals | How close am I | Ring and figure per goal | Pace detail, archive | ⓘ on On track |
 | Dashboard | How this month is going | Where your money went, then net profit, debt, bills and goals | A card's report; every other report below | One Explainer about adding cards |
-| Statements | A record to read or send | The paper | Accounts and dates it covers, in Details under the paper | ⓘ on the statement's kind |
+| Statements | A record to read or send | The paper | Nothing | ⓘ on the statement's kind |
 | Tax | What to hand to the preparer | Totals and anything undecided | The transactions in a bucket | Explainer on what the buckets are for |
 | Forecast | Will I run short | One figure and a range, then the chart | How it was worked out, accounts one by one | Explainer on the range |
 | What-ifs | What if I change this | One card per idea | The transactions behind a change | Explainer on nothing here changing the budget |

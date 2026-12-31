@@ -181,7 +181,7 @@ public enum ReportCardWords {
 		case .spending: "Is more going out this month than last month?"
 		case .budgetAnalysis: "Did you spend what you budgeted, month by month?"
 		case .customReport: "One of your own reports, on the dashboard."
-		case .crossover: "When might your balances pay for a typical month?"
+		case .crossover: "When might your balances grow large enough to pay for a typical month, every month?"
 		case .markdown: "Notes of your own, with headings and lists."
 		case .summary: "One number: a total, an average or a share."
 		case .calendar: "Which days did money come in or go out?"

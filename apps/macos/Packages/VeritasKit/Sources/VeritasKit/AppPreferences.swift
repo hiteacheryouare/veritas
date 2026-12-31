@@ -106,7 +106,6 @@ public enum DetailsKind: String, CaseIterable, Sendable {
 	case suggestion
 	case clearing
 	case forecast
-	case statement
 	case card
 	case account
 	case tax
