@@ -22,9 +22,7 @@ for (const { file, text } of articles) {
   });
 }
 
-const awaitingFiles = new Set([
-  "close-envelope-light",
-]);
+const awaitingFiles = new Set<string>();
 
 const components = readdirSync(new URL("../", import.meta.url), { recursive: true, encoding: "utf8" })
   .filter((file) => file.endsWith(".astro"))
