@@ -62,19 +62,17 @@ struct WorkspaceModelTests {
 		#expect(model.alert == nil, "the losses are the shell's to show, not an alert after the save")
 	}
 
-	@Test func theFollowUpRunsOnlyWhenTheRetriedImportSucceeds() async {
+	@Test func tryAgainOnAnImportGoesOnToTheSaveStep() async {
 		let library = FakeLibrary()
 		library.importErrors = [.Storage(message: "disk I/O error"), .Storage(message: "disk I/O error")]
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
-		var followUps = 0
-		await model.importActualZip(URL(filePath: "/tmp/a.zip")) { followUps += 1 }
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		#expect(model.alert?.offersRetry == true)
 		await model.retryFailedAction()
-		#expect(followUps == 0, "the retry failed, so the caller has nothing to carry on with")
-		#expect(model.alert?.offersRetry == true, "Try again is offered again")
-		#expect(!model.isImportingBudget)
+		#expect(model.alert?.offersRetry == true && model.onboarding == nil, "Try Again is offered again")
 		await model.retryFailedAction()
-		#expect(followUps == 1)
+		#expect(model.onboarding?.step == .save && model.alert == nil)
+		await model.saveImport()
 		#expect(model.phase == .open)
 	}
 
@@ -193,15 +191,16 @@ struct WorkspaceModelTests {
 		#expect(model.alert?.title == "We couldn't open this budget")
 	}
 
-	@Test func retryingAFailedImportReusesItsFolder() async {
+	@Test func aFailedImportCanBeTriedAgain() async {
 		let library = FakeLibrary(importError: .Storage(message: "disk I/O error"))
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		#expect(model.alert?.title == "We couldn't import that budget")
 		await model.retryFailedAction()
+		#expect(library.importDirectories.isEmpty, "read, and not saved yet")
+		await model.saveImport()
 		#expect(model.phase == .open)
-		#expect(library.importDirectories.count == 2)
-		#expect(Set(library.importDirectories).count == 1)
+		#expect(library.importDirectories.count == 1)
 	}
 
 	@Test func aMissingRowDuringARefreshDoesntRefreshForever() async throws {
@@ -512,7 +511,8 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 private final class FakeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: FakeSession
 	@Guarded var importErrors: [FfiError]
-	@Guarded var importDirectories: [URL] = []
+	@Guarded var drafts: [ReadyDraft] = []
+	var importDirectories: [URL] { drafts.flatMap(\.triedToSaveTo) }
 	@Guarded var created: [NewBudget] = []
 
 	init(readOnly: ReadOnlyKind? = nil, importError: FfiError? = nil, exportError: FfiError? = nil, canExport: Bool = true) {
@@ -528,10 +528,11 @@ private final class FakeLibrary: BudgetLibrary, @unchecked Sendable {
 		session
 	}
 
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
-		importDirectories.append(document)
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		if !importErrors.isEmpty { throw importErrors.removeFirst() }
-		return session
+		let draft = ReadyDraft(session)
+		drafts.append(draft)
+		return draft
 	}
 
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {

@@ -111,7 +111,10 @@ struct VeritasCommands: Commands {
 				}
 				.disabled(!isOpen || pageCovered)
 			}
-			Button(DocumentWords.watchFolderMenu) { model?.askToWatchFolder() }
+			Button(DocumentWords.watchFolderMenu) {
+				guard let model else { return }
+				Task { await model.chooseFolderToWatch() }
+			}
 				.disabled(model?.canWatchFolder != true || pageCovered)
 				.accessibilityIdentifier("menu.watchFolder")
 			Divider()

@@ -106,7 +106,6 @@ public enum DetailsKind: String, CaseIterable, Sendable {
 	case suggestion
 	case clearing
 	case forecast
-	case statement
 	case card
 	case account
 	case tax
@@ -326,7 +325,7 @@ public enum DatePreferences {
 		/// The menu's sample, December 16, 2026.
 		public var title: String {
 			switch self {
-			case .system: "Like the system (\(Self.sample(.system)))"
+			case .system: "Match system (\(Self.sample(.system)))"
 			default: Self.sample(self)
 			}
 		}
@@ -336,7 +335,7 @@ public enum DatePreferences {
 		}
 
 		/// A date as text. `withYear` false drops the year where the format allows.
-		/// The parts are the core's Gregorian civil date. "Like the system" writes
+		/// The parts are the core's Gregorian civil date. "Match system" writes
 		/// it in `calendar`, so a Buddhist or Japanese calendar shows its own year.
 		public func text(year: Int, month: Int, day: Int, withYear: Bool, calendar: Calendar = .current) -> String {
 			switch self {
@@ -369,7 +368,7 @@ public enum DatePreferences {
 
 		public var title: String {
 			switch self {
-			case .system: "Like the system"
+			case .system: "Match system"
 			case .sunday: "Sunday"
 			case .monday: "Monday"
 			case .saturday: "Saturday"

@@ -71,7 +71,12 @@ public enum DocumentWords {
 	static let copyNotReady = "We couldn't get this budget ready to open. If your Mac's drive is full, free up some space and open it again."
 
 	static func exportNotSaved(_ name: String) -> String {
-		"We couldn't save \(name) in that folder, and any file already there with that name hasn't changed. Export again to a folder you can save in."
+		"We couldn't save \(name) in that folder. Export again to a folder you can save in."
+	}
+
+	/// A new budget's first save, on the step that asks where it goes.
+	static func notSavedThere(_ name: String) -> String {
+		"We couldn't save \(name) there. If the drive is full, free up some space, or choose another place."
 	}
 
 	static let notWritten = "We couldn't write the file. If its drive is full, free up some space and try again."
@@ -176,10 +181,8 @@ public enum DocumentWords {
 
 	public static let refusedTitle = "We can't open this budget"
 
-	public static let folderQuestion = "Let Veritas watch this folder for copies made on your other Macs?"
 	public static let folderAllow = "Allow"
-	public static let folderDecline = "Don't Allow"
-	public static let watchFolderMenu = "Watch Folder for Copies…"
+	public static let watchFolderMenu = "Watch Budget Folder…"
 
 	public static let renameMenu = "Rename…"
 	public static let renameBudgetMenu = "Rename Budget…"

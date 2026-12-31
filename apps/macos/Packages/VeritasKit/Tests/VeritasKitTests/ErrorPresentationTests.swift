@@ -105,7 +105,7 @@ struct ErrorPresentationTests {
 		struct Unexpected: Error {}
 		let said: [(Operation, String)] = [
 			(.open, "We couldn't open this budget: A bug stopped us partway, and nothing in the budget changed."),
-			(.importing, "We couldn't import that budget: A bug stopped us partway, so there's no new budget, and the file you chose hasn't changed."),
+			(.importing, "We couldn't import that budget: A bug stopped us partway, so there's no new budget."),
 			(.creating, "We couldn't create the budget: A bug stopped us partway, so no budget was made."),
 			(.export, "We couldn't export this budget: A bug stopped us before any file was saved.")
 		]

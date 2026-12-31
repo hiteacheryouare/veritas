@@ -76,6 +76,23 @@ struct SaveElsewhereTests {
 	}
 
 	@MainActor
+	@Test func savingInANewFolderNeverAsksToWatchIt() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (model, panels, _) = try await budgetInTheTrash()
+		let away = scratch.appending(path: "Away", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: away, withIntermediateDirectories: true)
+		panels.savesElsewhereAt = away.appending(path: "Household.veritas")
+		await model.saveElsewhere()
+		#expect(model.trouble == nil && model.alert == nil)
+		#expect(model.overview.map { FolderGrants.holds(away, $0.document) } == true)
+		#expect(panels.foldersAsked.isEmpty && model.canWatchFolder, "it can still be chosen")
+
+		await model.chooseFolderToWatch()
+		#expect(model.watchedFolderName == "Away")
+		await model.closeBudget()
+	}
+
+	@MainActor
 	@Test func emptyingTheTrashDuringTheTakeoverChangesWhatItSays() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let (model, panels, binned) = try await budgetInTheTrash()
@@ -232,15 +249,17 @@ struct SaveElsewhereTests {
 		await model.retrySave(quietly: true)
 		try #require(model.trouble?.isDeleted == true)
 
-		let zip = scratch.appending(path: "Actual.zip")
 		let ways: [(String, @MainActor @Sendable () async -> Void)] = [
 			("Finder and Open Other", { await model.openDocument(cabin) }),
 			("Open Budget and Open Recent", { await model.openListedBudget(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
 			("the switcher", { await model.switchTo(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
 			("a copy", { await model.openAsCopy(PendingCopy(document: cabin, original: "Cabin", settings: cabin)) }),
 			("one another Mac has open", { await model.openLeased(PendingLease(document: cabin, device: "Test Mac 2", since: .now), mode: .readOnly) }),
-			("From Actual", { await model.importActualZip(zip) }),
-			("From YNAB", { await model.createYnabBudget(name: "Cabin 2", request: ExperienceQuestionTests.ynab) }),
+			("an import", {
+				await model.importActualZip(RealBudget.fixture("small"))
+				#expect(model.onboarding?.step == .save && model.onboarding?.saveFailure == nil, "the import is still there to save")
+				model.onboarding?.close()
+			}),
 			("a new budget", { await model.createBudget(Self.named("Cabin 3")) })
 		]
 		for (way, open) in ways {

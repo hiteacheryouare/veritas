@@ -109,7 +109,7 @@ struct SettingsPopup: View {
 	}
 
 	private var results: some View {
-		let hits = SettingsCatalog.search(query, groups: groups, format: model.format, hasCurrency: model.overview?.currencyCode != nil)
+		let hits = SettingsCatalog.search(query, groups: groups, format: model.format, hasCurrency: model.overview?.currencyCode != nil, hasFolder: model.canWatchFolder || model.watchedFolderName != nil)
 		return ScrollView {
 			VStack(spacing: Spacing.s2) {
 				if hits.isEmpty {

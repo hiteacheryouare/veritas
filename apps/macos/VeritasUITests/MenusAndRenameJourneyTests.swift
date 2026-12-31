@@ -30,12 +30,12 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]
 		app.launch()
 		app.startBudget(from: "newBudget")
-		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "100", asksAboutFolder: true)
+		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "100")
 		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
 		XCTAssertTrue(waitUntil { app.text(of: switcher).contains("Household") })
 		switcher.click()
 		switcher.menuItems["New Budget…"].click()
-		app.createBudgetThroughOnboarding(named: "Cabin", account: "Cabin checking", balance: "100", asksAboutFolder: false)
+		app.createBudgetThroughOnboarding(named: "Cabin", account: "Cabin checking", balance: "100")
 		XCTAssertTrue(waitUntil { app.text(of: switcher).contains("Cabin") })
 
 		let rename = menuItem(app, "File", "Rename Budget…")

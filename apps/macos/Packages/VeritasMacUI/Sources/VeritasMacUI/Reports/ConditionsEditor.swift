@@ -13,6 +13,7 @@ struct ConditionsEditor: View {
 	/// The fields a card can filter by, when it can't take them all.
 	let fields: [RuleField]?
 	@State private var rows: RowIdentities
+	@Environment(\.editorReveal) private var reveal
 
 	init(conditions: Binding<[RuleCondition]>, matchAny: Binding<Bool>, names: BudgetNames, style: NumberStyle = .commaDot, fields: [RuleField]? = nil) {
 		(_conditions, _matchAny, self.names, self.style, self.fields) = (conditions, matchAny, names, style, fields)
@@ -55,6 +56,7 @@ struct ConditionsEditor: View {
 					.frame(maxWidth: .infinity, alignment: .leading)
 					removeButton(index)
 				}
+				.id(row.id)
 			} else {
 				HStack(spacing: Spacing.s2) {
 					Text(FilterWords.stored(condition))
@@ -68,6 +70,8 @@ struct ConditionsEditor: View {
 		Button {
 			rows.append()
 			conditions.append(fields?.first.map { FilterChoices.setting($0, of: FilterChoices.starter, today: WorkspaceModel.today()) } ?? FilterChoices.starter)
+			// The row is laid out first, and then the form can go to it.
+			if let added = rows.rows.last { Task { reveal(added.id) } }
 		} label: {
 			Label("Add Filter", systemImage: "plus")
 		}
@@ -115,6 +119,11 @@ struct ConditionsEditor: View {
 		.buttonStyle(.icon)
 		.accessibilityLabel("Remove Filter")
 	}
+}
+
+extension EnvironmentValues {
+	/// Scrolls the editor's form until the row with this id is in view.
+	@Entry var editorReveal: @MainActor (UUID) -> Void = { _ in }
 }
 
 /// The value part of a filter, chosen by the kind of value its op takes.

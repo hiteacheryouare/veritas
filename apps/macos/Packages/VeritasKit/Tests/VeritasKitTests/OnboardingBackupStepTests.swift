@@ -30,9 +30,9 @@ struct OnboardingBackupStepTests {
 
 	@Test func theStepComesBeforeTheLastOneWhenTheMacHasNoBackupFolder() async throws {
 		let fresh = try await flow()
-		#expect(fresh.path == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes, .backups, .assign])
+		#expect(fresh.path == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .save, .envelopes, .backups, .assign])
 		fresh.choose(source: .actual)
-		#expect(fresh.path == [.hello, .source, .importFile, .experience, .backups, .ready])
+		#expect(fresh.path == [.hello, .source, .importFile, .save, .backups])
 	}
 
 	@Test func theStepIsLeftOutWhenTheMacAlreadyHasAFolder() async throws {
@@ -60,7 +60,7 @@ struct OnboardingBackupStepTests {
 		let flow = try await flow()
 		await walk(flow, to: .backups)
 
-		flow.skipBackupFolder()
+		await flow.skipBackupFolder()
 
 		#expect(flow.step == .assign)
 		#expect(flow.backupFolder == nil)

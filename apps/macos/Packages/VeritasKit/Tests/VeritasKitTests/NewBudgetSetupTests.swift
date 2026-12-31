@@ -148,10 +148,6 @@ final class SetupLibrary: BudgetLibrary, @unchecked Sendable {
 		throw FfiError.NotFound(entity: "budget", id: document.lastPathComponent)
 	}
 
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
-		throw FfiError.NotAnActualBudget(message: "Not used here.")
-	}
-
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
 		createDirectories.append(document)
 		if !createErrors.isEmpty { throw createErrors.removeFirst() }

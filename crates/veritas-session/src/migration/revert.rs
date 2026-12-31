@@ -4,9 +4,10 @@
 use serde_json::{Value, json};
 use veritas_domain::{
 	BudgetCell, CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CategoryMetaRow,
-	CoreError, GoalId, GoalRemoval, MigrationAppliedRow, Money, Note, Row, ScheduleId,
-	ScheduleMetaRow, WidgetId, WidgetOverrideRow, YearMonth,
+	CivilDate, CoreError, Filing, GoalId, GoalRemoval, MigrationAppliedRow, Money, Note, Row,
+	ScheduleId, ScheduleMetaRow, WidgetId, WidgetOverrideRow, YearMonth,
 };
+use veritas_rules::LinkedRows;
 
 use super::{Conversion, Effect, Inputs, KindChange, kind};
 use crate::categories;
@@ -16,35 +17,83 @@ pub struct AppliedItem {
 	pub key: String,
 	pub conversion: Conversion,
 	pub subject_id: String,
+	/// What the item is called now. `None` once it's gone.
+	pub subject_name: Option<String>,
+	/// (c) The kind the upgrade gave the envelope.
+	pub kind: Option<CategoryKind>,
+	/// (d) Where the schedule is listed now.
+	pub filing: Option<Filing>,
 	/// MIG-4.7: the goal was closed since, so Revert isn't offered and the
-	/// Upgraded list marks it "Closed".
+	/// list marks it "Closed".
 	pub closed: bool,
 }
 
 /// Every converted item that can still be reverted.
-pub fn applied_items(data: &veritas_domain::BudgetData) -> Vec<AppliedItem> {
+pub fn applied_items(
+	data: &veritas_domain::BudgetData,
+	today: CivilDate,
+) -> Result<Vec<AppliedItem>, CoreError> {
+	let mut linked = None;
 	data.migration_applied
-		.keys()
-		.filter_map(|key| {
-			let (conversion, subject) = Conversion::parse_key(key)?;
-			let closed = conversion == Conversion::Goal
-				&& data.goals.values().any(|goal| {
-					goal.category.as_str() == subject
-						&& goal.status == veritas_domain::GoalStatus::Closed
-				});
-			Some(AppliedItem {
+		.iter()
+		.filter_map(|(key, record)| Some((key, record, Conversion::parse_key(key)?)))
+		.map(|(key, record, (conversion, subject))| {
+			let schedule = ScheduleId::new(subject);
+			let filing = if conversion == Conversion::Bill && data.schedules.contains_key(&schedule)
+			{
+				let linked = linked.get_or_insert_with(|| LinkedRows::new(data));
+				Some(crate::filing::filing(data, linked, &schedule, today)?)
+			} else {
+				None
+			};
+			Ok(AppliedItem {
 				key: key.clone(),
 				conversion,
 				subject_id: subject.to_owned(),
-				closed,
+				subject_name: subject_name(data, conversion, subject),
+				kind: (conversion == Conversion::Kind)
+					.then(|| serde_json::from_str::<Value>(&record.prior).ok())
+					.flatten()
+					.and_then(|prior| parse_kind(prior.get("kind")?.as_str()?)),
+				filing,
+				closed: is_closed(data, conversion, subject),
 			})
 		})
 		.collect()
 }
 
+fn is_closed(data: &veritas_domain::BudgetData, conversion: Conversion, subject: &str) -> bool {
+	conversion == Conversion::Goal
+		&& data.goals.values().any(|goal| {
+			goal.category.as_str() == subject && goal.status == veritas_domain::GoalStatus::Closed
+		})
+}
+
+fn subject_name(
+	data: &veritas_domain::BudgetData,
+	conversion: Conversion,
+	subject: &str,
+) -> Option<String> {
+	match conversion {
+		Conversion::Goal | Conversion::Kind => data
+			.categories
+			.get(&CategoryId::new(subject))
+			.map(|category| category.name.clone()),
+		Conversion::Bill => super::bill::current_name(data, &ScheduleId::new(subject)),
+		Conversion::Report => data
+			.widgets
+			.get(&WidgetId::new(subject))
+			.and_then(|widget| super::report::widget_report(data, widget))
+			.and_then(|report| report.name.clone()),
+	}
+}
+
 /// Whether Revert is offered for anything.
 pub fn can_revert(data: &veritas_domain::BudgetData) -> bool {
-	applied_items(data).iter().any(|item| !item.closed)
+	data.migration_applied
+		.keys()
+		.filter_map(|key| Conversion::parse_key(key))
+		.any(|(conversion, subject)| !is_closed(data, conversion, subject))
 }
 
 /// MIG-5.6's reversed CLS-3.3 confirm, shown before a (c) Revert writes.

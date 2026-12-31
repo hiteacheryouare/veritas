@@ -97,20 +97,23 @@ public final class CardArtCache: Sendable {
 	/// A tile's width in a common window on a 2x display, in pixels.
 	static let earlyWidth: CGFloat = 576
 
-	/// `NSCache` locks itself.
-	private nonisolated(unsafe) let pictures = NSCache<KeyObject, CGImage>()
+	private let pictures: any CardArtStore
 	private let drawings = Mutex<[Key: Drawing]>([:])
 	private let queue = OperationQueue()
 
-	public init() {
-		pictures.totalCostLimit = Self.limit
+	public convenience init() {
+		self.init(pictures: MemoryCardArt(limit: Self.limit))
+	}
+
+	init(pictures: any CardArtStore) {
+		self.pictures = pictures
 		queue.maxConcurrentOperationCount = 4
 		queue.qualityOfService = .userInitiated
 	}
 
 	/// The picture if it is already drawn.
 	public func ready(_ key: Key) -> CGImage? {
-		pictures.object(forKey: KeyObject(key))
+		pictures.picture(for: key)
 	}
 
 	/// The picture, or the early one to show until this size is drawn.
@@ -174,7 +177,7 @@ public final class CardArtCache: Sendable {
 
 	private func draw(_ key: Key) {
 		let image = Self.image(key)
-		if let image { pictures.setObject(image, forKey: KeyObject(key), cost: image.bytesPerRow * image.height) }
+		if let image { pictures.keep(image, for: key) }
 		let waiting = drawings.withLock { $0.removeValue(forKey: key)?.waiting.values.map(\.self) ?? [] }
 		for continuation in waiting { continuation.resume(returning: image) }
 	}
@@ -197,6 +200,30 @@ public final class CardArtCache: Sendable {
 		}
 		CardCanvas.draw(design.marks(key.colorway, isDark: key.isDark), in: context, pixelsPerUnit: unit)
 		return context.makeImage()
+	}
+}
+
+/// Where drawn pictures are kept. A store may drop one at any time, and the cache draws it again.
+protocol CardArtStore: Sendable {
+	func picture(for key: CardArtCache.Key) -> CGImage?
+	func keep(_ image: CGImage, for key: CardArtCache.Key)
+}
+
+/// macOS empties this one when memory runs short.
+private final class MemoryCardArt: CardArtStore {
+	/// `NSCache` locks itself.
+	private nonisolated(unsafe) let pictures = NSCache<KeyObject, CGImage>()
+
+	init(limit: Int) {
+		pictures.totalCostLimit = limit
+	}
+
+	func picture(for key: CardArtCache.Key) -> CGImage? {
+		pictures.object(forKey: KeyObject(key))
+	}
+
+	func keep(_ image: CGImage, for key: CardArtCache.Key) {
+		pictures.setObject(image, forKey: KeyObject(key), cost: image.bytesPerRow * image.height)
 	}
 }
 

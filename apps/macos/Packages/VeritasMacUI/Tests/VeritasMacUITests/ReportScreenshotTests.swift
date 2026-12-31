@@ -70,7 +70,7 @@ struct ReportScreenshotTests {
 		let gallery = CardGalleryModel(workspace: workspace, sheet: sheet, reports: await model.customReports())
 		for choice in gallery.choices { await gallery.draw(choice) }
 		try render(CardGallery(model: gallery, add: { _ in }, customize: { _ in }), named: "card-gallery", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
-		for group in [CardGroup.suggested, .actual] {
+		for group in [CardGroup.suggested, .inAndOut, .lookingAhead, .notesAndNumbers] {
 			gallery.group = group
 			for choice in gallery.choices { await gallery.draw(choice) }
 			try render(CardGallery(model: gallery, add: { _ in }, customize: { _ in }), named: "card-gallery-\(group)", size: CGSize(width: Size.dialogLarge, height: 1700))

@@ -81,9 +81,11 @@ public final class ScratchPanels: DocumentPanels {
 		toOpen
 	}
 
-	/// Folders to answer with, one per question, first to last; the folder
-	/// asked about once they run out.
+	/// Folders to answer with, one per panel, first to last; the folder
+	/// the panel starts on once they run out.
 	public var foldersToWatch: [URL] = []
+	public private(set) var foldersAsked: [URL] = []
+	public var declinesFolder = false
 	public private(set) var setAsideAsked: [String] = []
 
 	public func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL? {
@@ -92,7 +94,9 @@ public final class ScratchPanels: DocumentPanels {
 	}
 
 	public func folderToWatch(startingAt folder: URL) async -> URL? {
-		foldersToWatch.isEmpty ? folder : foldersToWatch.removeFirst()
+		foldersAsked.append(folder)
+		if declinesFolder { return nil }
+		return foldersToWatch.isEmpty ? folder : foldersToWatch.removeFirst()
 	}
 
 	/// For a budget whose file and folder are gone: cancel, or answer with

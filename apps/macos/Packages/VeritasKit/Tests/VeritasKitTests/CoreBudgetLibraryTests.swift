@@ -75,7 +75,7 @@ struct CoreBudgetLibraryTests {
 		let before = WorkspaceModel(library: library, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: panels)
 		await before.importActualZip(smallZip)
 		let imported = try #require(before.overview)
-		#expect(panels.asked == ["small.veritas"], "the save panel asked first, named after the zip")
+		#expect(panels.asked == ["Veritas Small.veritas"], "named after the budget")
 		await before.closeBudget()
 
 		let afterRelaunch = WorkspaceModel(library: library, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: panels)

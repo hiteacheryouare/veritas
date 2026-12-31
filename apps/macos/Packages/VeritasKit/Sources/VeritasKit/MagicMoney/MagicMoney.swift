@@ -146,9 +146,8 @@ public enum MagicMoneyWords {
 	public static let dismiss = "Dismiss"
 	public static let dismissAll = "Dismiss All"
 	public static func dismissAllQuestion(_ count: Int) -> String { "Dismiss all \(count) suggestions?" }
-	public static let dismissAllLine = "You'll still find them under Earlier."
 	public static let aiSays = "The AI app's reason"
-	public static let aiSaysHelp = "These are the AI app's own words. We write the sentence and work out the figures above, but we don't check anything in the reason."
+	public static let aiSaysHelp = "These are the AI app's own words, and we don't check them."
 	public static let details = "Details"
 	public static let showDetails = "Show Details"
 	public static let hideDetails = "Hide Details"
@@ -172,7 +171,7 @@ public enum MagicMoneyWords {
 
 	public static let remove = "Remove"
 	public static let removeQuestion = "Remove these suggestions?"
-	public static let removeLine = "They'll be gone from Earlier, and any changes you approved stay in your budget."
+	public static let removeLine = "They'll be gone from Earlier."
 
 	public static let settingsLink = "Set Up in Magic Money"
 }

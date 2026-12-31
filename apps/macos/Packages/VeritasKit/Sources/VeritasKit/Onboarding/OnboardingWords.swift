@@ -65,12 +65,28 @@ public enum OnboardingWords {
 		public static let ynabDropTitle = "Drag the .zip or its two CSV files here"
 		public static let ynabChoose = "Choose Files…"
 		public static let working = "Reading your budget…"
-		public static let foundTitle = "Does this match your old budget?"
-		public static let confirm = "That Looks Right"
-		public static let another = "Choose a Different File"
-		public static let accounts = "accounts"
-		public static let envelopes = "envelopes"
-		public static let bills = "bills"
+	}
+
+	public enum Save {
+		public static let title = "Save your new budget"
+		public static let save = "Save…"
+		public static let tryAgain = "Try Again"
+
+		public static func line(_ source: OnboardingFlow.Source) -> String {
+			switch source {
+			case .actual: "Check that it looks like your budget in Actual, then save it. It becomes a Veritas file of its own."
+			case .ynab: "Check that it looks like your budget in YNAB, then save it. It becomes a Veritas file of its own."
+			case .fresh, .bankFile, .appCsv, .veritas: "Your budget is a Veritas file. Choose where to keep it."
+			}
+		}
+
+		/// "4 accounts, 22 envelopes, 9 bills and 2 paychecks". A part with none is left out.
+		public static func found(accounts: Int, envelopes: Int = 0, bills: Int = 0, paychecks: Int = 0) -> String? {
+			let parts = [(accounts, "account"), (envelopes, "envelope"), (bills, "bill"), (paychecks, "paycheck")]
+				.filter { $0.0 > 0 }
+				.map { $0.0 == 1 ? "1 \($0.1)" : "\($0.0.formatted()) \($0.1)s" }
+			return parts.isEmpty ? nil : ImportWords.list(parts)
+		}
 	}
 
 	public enum Experience {
@@ -229,16 +245,6 @@ public enum OnboardingWords {
 
 		public static func fillRest(into name: String) -> String { "Put the Rest in \(name)" }
 		public static func assigned(_ month: String) -> String { "\(month) is assigned." }
-	}
-
-	public enum Ready {
-		public static let title = "Your budget is ready"
-		public static let open = "Open Your Budget"
-
-		public static func line(toBudget: String, month: String, isAssigned: Bool, isOver: Bool = false) -> String {
-			if isOver { return "\(month) is overbudgeted by \(toBudget)." }
-			return isAssigned ? "\(month) is assigned." : "\(month) has \(toBudget) left to assign."
-		}
 	}
 
 	/// The live preview beside each question.

@@ -132,11 +132,6 @@ public final class TransferPurposeModel {
 
 	public var title: String { incoming ? "Where is this money from?" : "What is this money for?" }
 
-	/// Something else can't be income when the money is borrowed.
-	public var borrowedCaption: String? {
-		incoming && question?.borrowed == true && answer == .other ? "Borrowed money isn't income, so income envelopes aren't listed." : nil
-	}
-
 	/// The income envelope a deposit moves out of, until another income envelope is picked.
 	public var leavesWarning: String? {
 		guard let question, let envelope = question.leaves, !isIncome(categoryID) else { return nil }
