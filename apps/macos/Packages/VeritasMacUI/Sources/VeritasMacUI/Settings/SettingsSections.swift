@@ -141,7 +141,7 @@ struct SidebarSettingsView: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
-				SectionHeader("Sections", subtitle: "Hidden sections stay in the Go menu and Go to Anything (⌘K).")
+				SectionHeader("Sections")
 				GroupedRows {
 					ForEach(Array(layout.order.enumerated()), id: \.element) { index, screen in
 						if index > 0 { Divider().padding(.leading, Spacing.s4) }
@@ -298,7 +298,7 @@ struct NudgesSettingsView: View {
 					Toggle(celebrateTitle, isOn: $celebrates)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("Confetti bursts over the To Budget card. With Reduce Motion on, only the card changes.")
+						.help("Confetti bursts over the To Budget card.")
 						.accessibilityIdentifier("settings.celebrate")
 				}
 				.settingsTarget("budget.celebrate")
@@ -307,7 +307,7 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.monthCoveredTitle, isOn: $glowsWhenCovered)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("An envelope's bar glows once when it's no longer overspent. With Reduce Motion on, nothing glows.")
+						.help("An envelope's bar glows once when it's no longer overspent.")
 						.accessibilityIdentifier("settings.monthCovered")
 				}
 				.settingsTarget("nudges.monthCovered")
@@ -316,7 +316,7 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.goalReachedTitle, isOn: $celebratesGoals)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("When a goal reaches its target, its ring closes with a check and a small burst. With Reduce Motion on, only the check appears.")
+						.help("When a goal reaches its target, its ring closes with a check and a small burst.")
 						.accessibilityIdentifier("settings.goalReached")
 				}
 				.settingsTarget("nudges.goalReached")
