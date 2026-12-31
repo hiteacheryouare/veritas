@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::Days;
 use veritas_domain::{
 	AccountId, BillPayment, BudgetData, CivilDate, CoreError, Money, PayeeId, Row, ScheduleId,
-	SplitRole, Transaction, TransactionId,
+	SplitRole, Transaction, TransactionId, payee_key,
 };
 use veritas_providers::{Review, RowAction, RowStatus, StagedTransactions};
 use veritas_rules::{
@@ -269,9 +269,9 @@ pub(crate) fn offers(
 		let name = payee
 			.as_ref()
 			.and_then(|id| work.payees.get(id))
-			.map(|payee| payee.name.trim().to_lowercase());
+			.map(|payee| payee_key(&payee.name));
 		let named = |due: &Waiting| {
-			let lender = due.lender.map(|lender| lender.trim().to_lowercase());
+			let lender = due.lender.map(payee_key);
 			(payee.is_some() && due.payee == payee) || (name.is_some() && lender == name)
 		};
 		// A link that keeps the bank's payee moves nothing to the bill's account.

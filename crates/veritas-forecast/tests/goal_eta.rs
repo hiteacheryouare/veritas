@@ -5,7 +5,7 @@
 mod support;
 
 use support::*;
-use veritas_domain::{GoalId, Scenario, ScenarioChange};
+use veritas_domain::{CategoryId, GoalId, Scenario, ScenarioChange};
 use veritas_engine::EnvelopeSheet;
 use veritas_forecast::{Certainty, EtaStatus, Reach, ScheduleAmount, goal_eta, goal_etas};
 use veritas_rules::{Ledger, LinkedRows};
@@ -277,6 +277,26 @@ fn fc_6_goal_etas_read_available_from_the_sheet() {
 		matches!(etas[0].status, EtaStatus::Eta { month, .. } if month == ym("2027-03")),
 		"E-1"
 	);
+}
+
+#[test]
+fn goal_etas_are_in_budget_order() {
+	let mut book = Book::household();
+	for (id, category, order) in [
+		("a", "Third", 3.0),
+		("b", "First", 1.0),
+		("c", "Second", 2.0),
+	] {
+		book.category(category, "Goals");
+		let row = book.budget.categories.get_mut(&CategoryId::new(category));
+		row.unwrap().sort_order = order;
+		book.goal(id, category, 1000, None);
+	}
+	let today = date("2027-01-20");
+	let sheet = EnvelopeSheet::compute(&book.budget, today).unwrap();
+	let etas = goal_etas(&book.budget, &sheet, today, None).unwrap();
+	let ids: Vec<&str> = etas.iter().map(|eta| eta.goal.as_str()).collect();
+	assert_eq!(ids, ["b", "c", "a"]);
 }
 
 #[test]

@@ -37,7 +37,7 @@ struct ForecastScreen: View {
 				if !forecast.baseline.goalEtas.isEmpty {
 					GoalEtaSection(model: model)
 				}
-				ForecastLists(model: model, forecast: forecast)
+				ForecastLists(workspace: workspace, model: model, forecast: forecast)
 			}
 		}
 		.loads(model.forecast == nil, failure: model.failure, in: workspace) { await model.load() }
@@ -325,6 +325,7 @@ private struct GoalEtaSection: View {
 // MARK: Lists
 
 private struct ForecastLists: View {
+	let workspace: WorkspaceModel
 	let model: ForecastModel
 	let forecast: Forecast
 
@@ -352,14 +353,9 @@ private struct ForecastLists: View {
 					}
 				}
 			}
-			if !forecast.possibleDoubleCounts.isEmpty {
-				ListSection(title: "May be counted twice", id: "forecast.doubleCounts") {
-					ForEach(Array(forecast.possibleDoubleCounts.enumerated()), id: \.element.categoryId) { index, category in
-						if index > 0 { Divider().overlay(Color.separator) }
-						Text(category.name)
-							.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-							.padding(.horizontal, Spacing.s4)
-					}
+			if !forecast.possibleDoubleCounts.isEmpty || !forecast.loansCountedTwice.isEmpty {
+				DoubleCountsSection(envelopes: forecast.possibleDoubleCounts, loans: forecast.loansCountedTwice) { id in
+					Task { await workspace.openBill(id) }
 				}
 			}
 			if !forecast.loans.isEmpty {
@@ -404,6 +400,53 @@ private struct ForecastLists: View {
 						.accessibilityElement(children: .combine)
 					}
 				}
+			}
+		}
+	}
+}
+
+struct DoubleCountsSection: View {
+	let envelopes: [ForecastCategory]
+	let loans: [LoanCountedTwice]
+	let openBill: (String) -> Void
+
+	var body: some View {
+		ListSection(title: ForecastWords.doubleCounts, id: "forecast.doubleCounts") {
+			ForEach(Array(envelopes.enumerated()), id: \.element.categoryId) { index, category in
+				if index > 0 { Divider().overlay(Color.separator) }
+				VStack(alignment: .leading, spacing: Spacing.s0) {
+					Text(category.name).font(.text(.body, weight: .medium))
+					Text(ForecastWords.envelopeCountedTwiceCaption).font(.text(.caption)).foregroundStyle(.textSecondary)
+				}
+				.fixedSize(horizontal: false, vertical: true)
+				.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+				.padding(.horizontal, Spacing.s4)
+				.padding(.vertical, Spacing.s2)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(ForecastWords.envelopeCountedTwiceSpoken(category.name))
+				.accessibilityIdentifier("forecast.countedTwice.\(category.categoryId)")
+			}
+			ForEach(Array(loans.enumerated()), id: \.offset) { index, twice in
+				if index > 0 || !envelopes.isEmpty { Divider().overlay(Color.separator) }
+				HStack(spacing: Spacing.s4) {
+					VStack(alignment: .leading, spacing: Spacing.s0) {
+						Text(ForecastWords.countedTwice(twice)).font(.text(.body, weight: .medium))
+						Text(ForecastWords.countedTwiceCaption(twice)).font(.text(.caption)).foregroundStyle(.textSecondary)
+					}
+					.fixedSize(horizontal: false, vertical: true)
+					.frame(maxWidth: .infinity, alignment: .leading)
+					.accessibilityElement(children: .ignore)
+					.accessibilityLabel(ForecastWords.countedTwiceSpoken(twice))
+					.accessibilityIdentifier("forecast.countedTwice.\(twice.loanAccountId).\(twice.billId)")
+					Button(BillWords.open(twice.filing)) { openBill(twice.billId) }
+						.buttonStyle(.accentLink)
+						.fixedSize()
+						.accessibilityLabel(ForecastWords.openBillSpoken(twice))
+						.accessibilityIdentifier("forecast.countedTwice.\(twice.loanAccountId).\(twice.billId).open")
+				}
+				.frame(minHeight: 36)
+				.padding(.horizontal, Spacing.s4)
+				.padding(.vertical, Spacing.s2)
 			}
 		}
 	}

@@ -15,7 +15,7 @@ struct LoanTermsRows: View {
 					RateField(title: InterestWords.interestRate, text: $terms.rateText, identifier: "loan.rate", isFocused: $isRateFocused)
 				}
 				Divider()
-				LabeledRow("Payment") {
+				CaptionedRow(InterestWords.payment, caption: InterestWords.paymentCaption) {
 					AmountTextField(field: terms.payment, takesFocus: false)
 						.frame(width: 120)
 						.accessibilityIdentifier("loan.payment")
